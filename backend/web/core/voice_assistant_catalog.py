@@ -155,6 +155,7 @@ SETTINGS_SCREENS: Dict[str, str] = {
     "doctor": "Doctor",
     "logs": "System logs",
     "advanced": "Updates & restart",
+    "experimental": "Experimental",
     "traffic": "Site traffic",
 }
 #: Screens the assistant never opens ("traffic" is a maintainer-only screen).

@@ -241,7 +241,9 @@ describe("the keymap in a pop-out", () => {
 
   it("the table says which entries a pop-out keeps: this pane's, nothing else", () => {
     const kept = KEYMAP.filter((e) => e.popout).map((e) => e.id || e.label);
-    expect(kept.sort()).toEqual(["close", "flock", "reload", "the Ctrl+K chord prefix", "workers"].sort());
+    // The chord prefix keeps both its keys there: Ctrl+K, and ⌘⇧K on a Mac
+    // (whose ⌘K is the main window's top box, OD-62).
+    expect(kept.sort()).toEqual(["close", "flock", "reload", "the Ctrl+K chord prefix (⌘K: the top box on a Mac)", "the ⌘⇧K chord prefix on a Mac", "workers"].sort());
     expect(typeof KEYMAP.find((e) => e.id === "close")!.popout).toBe("function");
   });
 });

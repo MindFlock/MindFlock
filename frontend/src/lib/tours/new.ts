@@ -1,6 +1,5 @@
-/** The New tour: the task, Start (a named project starts now; otherwise the
- * agent picks the folder and you review),
- * Set it up myself (pick it yourself), and what to do with the session
+/** The New tour: the task, Start (it starts now, in the chips' folder and on
+ * the Route row's route), More options (the full form), and what to do with the session
  * afterwards. Steps 1–3 point at the New dialog's own hooks (`new-task`,
  * `new-start`, `new-more`); step 4 at a session pane's Agent/Diff tabs and
  * its ⋯ menu (`pane-tabs`, `pane-menu`), and centres when no session is open
@@ -19,12 +18,12 @@ export const NEW_TOUR: TourDef = {
     {
       target: '[data-tour="new-start"], #new-describe-start, #new-create',
       title: "Start it",
-      body: "Name a project and Start begins right away; otherwise your agent picks the folder and you check it before anything starts.",
+      body: "Start begins right away, in the folder on its chip, on the route under it, which shows what it sends out before you press Start.",
     },
     {
       target: '[data-tour="new-more"], #new-describe-skip',
-      title: "Or pick the folder yourself",
-      body: "Set it up myself opens the full form, folder first, with your words as the task; each session still gets its own branch.",
+      title: "Or set it up yourself",
+      body: "More options opens the full form, folder first, with your words as the task; each session still gets its own branch.",
     },
     {
       target: '[data-tour="pane-tabs"], [data-tour="pane-menu"]',

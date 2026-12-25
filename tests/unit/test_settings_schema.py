@@ -284,3 +284,35 @@ def test_route_refuses_an_unreadable_store(client, tmp_path):
     (tmp_path / "settings.json").write_text("{not json", encoding="utf-8")
     S.invalidate()
     assert client.get("/api/settings/schema").status_code == 409
+
+
+def test_saved_accounts_and_ticket_sources_are_written_with_their_secrets_masked(home):
+    """The lists hold records, not plain dicts: the schema used to fail (500)
+    on any computer with a saved account. Their own secrets are masked."""
+    S.set_auth_profiles(
+        [
+            {
+                "id": "work",
+                "label": "Work",
+                "kind": "api_key",
+                "provider": "claude",
+                "api_key": "sk-secret-key-value",
+                "env": {"EXTRA_TOKEN": "env-secret-value"},
+            }
+        ]
+    )
+    S.set_ticketing_sources(
+        [{"id": "sc", "provider": "shortcut", "api_token": "sc-secret-token"}]
+    )
+    p = R.schema_payload()
+    text = json.dumps(p)  # writes: nothing in it is a record any more
+    for secret in ("sk-secret-key-value", "env-secret-value", "sc-secret-token"):
+        assert secret not in text
+    profile = _row(p, "auth_profiles.profiles")["value"][0]
+    assert profile["id"] == "work"
+    assert profile["api_key"] == "\u2022\u2022\u2022set"
+    assert profile["env"] == {"EXTRA_TOKEN": "\u2022\u2022\u2022set"}
+    source = _row(p, "ticketing.sources")["value"][0]
+    assert source["provider"] == "shortcut"
+    assert source["api_token"] == "\u2022\u2022\u2022set"
+    assert _row(p, "auth_profiles.profiles")["changed"] is True

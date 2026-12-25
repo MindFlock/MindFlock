@@ -1,14 +1,16 @@
-/** Settings: basic vs advanced (components/settings/settingsMode.tsx).
+/** Settings' nav since it became a page (SPEC §9.1), and what is left of
+ * basic vs advanced (components/settings/settingsMode.tsx) until T-061
+ * retires it.
  *
  * Pinned here:
- *  - basic mode (the default) lists only the ten screens most people need
- *    (Voice among them: the desktop mic and the phone page both use it);
- *    every other screen waits behind "Show all settings";
- *  - advanced mode lists every screen, under its group headings;
- *  - a deep link to an advanced screen still opens it in basic mode, listed
- *    under an "Advanced" heading, without flipping the saved mode;
- *  - the mode is a synced pref (`settings_advanced`, cached in
- *    localStorage `mf_settings_advanced`), never a per-browser flag;
+ *  - the nav lists every section under its five group headings, always:
+ *    no "Show all settings" switch, whatever the saved choice says;
+ *  - a deep link (a section, one of today's screen keys, an old or
+ *    feature-named key) opens the section that holds that screen, without
+ *    flipping the saved mode;
+ *  - the mode is still a synced pref (`settings_advanced`, cached in
+ *    localStorage `mf_settings_advanced`), never a per-browser flag: the
+ *    folds read it;
  *  - the device / phone / Tailscale-flavoured controls on basic screens sit
  *    in a collapsed Advanced fold. */
 
@@ -28,7 +30,8 @@ vi.stubGlobal("localStorage", {
   },
 });
 
-const { SettingsDialog, navTitle } = await import("../components/settings/SettingsDialog");
+const { navTitle } = await import("../components/settings/SettingsDialog");
+const { SettingsPage: SettingsDialog } = await import("../components/settings/SettingsPage");
 const { ADVANCED_LS, navHeading, navScreens, readAdvancedMode, writeAdvancedMode } = await import(
   "../components/settings/settingsMode"
 );
@@ -36,25 +39,31 @@ const { pendingFields, prefFieldFor, PREF_DEFAULTS } = await import("../lib/pref
 const { useUi } = await import("../state/store");
 const { QueryClient, QueryClientProvider } = await import("@tanstack/react-query");
 
-/** The short list since the 2026-12 settings sweep (the usability lab's
- * simulated personas preferred this grouped nav 17-0): Accounts, Disk cleanup
- * and Your phone joined it, Appearance moved up. */
-const BASIC = ["general", "appearance", "notifications", "coding", "accounts", "connections", "workspace", "cleanup", "voice", "mobile"];
-/** The short list's group headings (the everyday three lead ungrouped). */
-const BASIC_HEADINGS = ["Agents", "Projects", "Devices and people"];
-const ADVANCED = [
-  "providers",
-  "localmodel",
-  "orchestration",
-  "ide",
-  "devices",
-  "peer",
+/** The page's sections in nav order (SPEC §9.3; the registry's ids);
+ * Experimental is always there, last (SPEC §9.7). */
+const SECTION_ORDER = [
+  "general",
+  "appearance",
+  "notifications",
+  "voice",
+  "keyboard",
+  "agents",
+  "accounts",
+  "agent-teams",
+  "new-work",
+  "routes",
+  "projects-git",
+  "cleanup",
+  "computers",
+  "phone",
+  "people",
   "security",
+  "health",
+  "updates",
   "extensions",
-  "doctor",
-  "logs",
-  "advanced",
+  "experimental",
 ];
+const GROUP_HEADINGS = ["You", "Agents", "Work", "Devices & people", "MindFlock"];
 
 /** Render the open dialog (optionally deep-linked) and read its nav. */
 function renderNav(target: string | null = null) {
@@ -70,9 +79,9 @@ function renderNav(target: string | null = null) {
     createElement(QueryClientProvider, { client }, createElement(SettingsDialog, {}))
   );
   const nav = html.split('id="settings-nav"', 2)[1].split("</nav>", 1)[0];
-  const items = [...nav.matchAll(/class="set-nav-item[^"]*" data-screen="([^"]+)"/g)].map((m) => m[1]);
-  const headings = [...nav.matchAll(/class="set-nav-group"[^>]*>([^<]+)</g)].map((m) => m[1]);
-  const active = nav.match(/class="set-nav-item active" data-screen="([^"]+)"/)?.[1];
+  const items = [...nav.matchAll(/class="set-nav-item[^"]*" data-section="([^"]+)"/g)].map((m) => m[1]);
+  const headings = [...nav.matchAll(/class="set-nav-group"[^>]*>([^<]+)</g)].map((m) => m[1].replace(/&amp;/g, "&"));
+  const active = nav.match(/class="set-nav-item active" data-section="([^"]+)"/)?.[1];
   return { html, nav, items, headings, active };
 }
 
@@ -84,38 +93,29 @@ afterEach(() => {
   Object.assign(useUi.getInitialState(), useUi.getState());
 });
 
-describe("basic mode (the default)", () => {
-  it("lists only the basic screens, under their group headings, with the toggle at the foot", () => {
+describe("the page's nav: every section, always (SPEC §9.1)", () => {
+  it("lists every section under the five group headings, with no mode switch", () => {
     const { items, headings, nav, active } = renderNav();
-    expect(items).toEqual(BASIC);
-    expect(headings).toEqual(BASIC_HEADINGS);
-    // Round 5: Settings opens on Connections, the status page (r5-settings #4).
-    expect(active).toBe("connections");
-    expect(nav).toContain('data-mode="basic"');
-    expect(nav).toMatch(/id="settings-advanced-toggle"[^>]*aria-pressed="false"[^>]*>Show all settings</);
-    // The foot names the first few of what it adds, not just a count.
-    expect(nav).toContain(ADVANCED.length + " more: Custom agents, Local model, Agent orchestration, Editor, …");
+    expect(items).toEqual(SECTION_ORDER);
+    expect(headings).toEqual(GROUP_HEADINGS);
+    // A plain open lands on the default screen's section: Connections, the
+    // status page (r5-settings #4), is Health's first card now.
+    expect(active).toBe("health");
+    expect(nav).not.toContain("settings-advanced-toggle");
+    expect(nav).not.toContain("Show all settings");
+    // Back first, then Search, then the list; Changed from default at the foot.
+    expect(nav.indexOf('id="settings-back"')).toBeLessThan(nav.indexOf('id="settings-search"'));
+    expect(nav.indexOf('id="settings-search"')).toBeLessThan(nav.indexOf("set-nav-item"));
+    expect(nav).toContain("Back to your flock");
+    expect(nav).toMatch(/id="settings-changed"[\s\S]*Changed from default/);
   });
 
-  it("never lists another computer, people, security or troubleshooting screen", () => {
-    const { items } = renderNav();
-    for (const k of ADVANCED) expect(items, k).not.toContain(k);
-  });
-});
-
-describe("advanced mode", () => {
-  it("the persisted choice reveals every screen under its group headings", () => {
+  it("the saved advanced choice changes nothing in the nav", () => {
     store[ADVANCED_LS] = "true";
-    const { items, headings, nav } = renderNav();
-    expect(items).toEqual(expect.arrayContaining([...BASIC, ...ADVANCED]));
-    expect(items).toHaveLength(BASIC.length + ADVANCED.length);
-    expect(headings).toEqual(["Agents", "Projects", "Devices and people", "Help and upkeep"]);
-    expect(nav).toContain('data-mode="advanced"');
-    expect(nav).toMatch(/aria-pressed="true"[^>]*>Show fewer settings</);
-    expect(nav).not.toContain("set-mode-more");
+    expect(renderNav().items).toEqual(SECTION_ORDER);
   });
 
-  it("the toggle's write is the synced pref, not a per-browser flag", () => {
+  it("the toggle's write is still the synced pref (folds read it until T-061)", () => {
     expect(ADVANCED_LS).toBe("mf_settings_advanced");
     expect(prefFieldFor(ADVANCED_LS)).toBe("settings_advanced");
     expect(PREF_DEFAULTS.settings_advanced).toBeNull();
@@ -123,84 +123,46 @@ describe("advanced mode", () => {
     writeAdvancedMode(true);
     expect(store[ADVANCED_LS]).toBe("true");
     expect(readAdvancedMode()).toBe(true);
-    // Queued for POST /api/prefs (so settings sync carries it to every device).
     expect(pendingFields().has("settings_advanced")).toBe(true);
     writeAdvancedMode(false);
     expect(readAdvancedMode()).toBe(false);
-    expect(renderNav().items).toEqual(BASIC);
-  });
-
-  it("the dialog wires the toggle to that write", () => {
-    const dialog = src("components/settings/SettingsDialog.tsx");
-    expect(dialog).toContain("<AdvancedToggle advanced={advanced}");
-    expect(dialog).toMatch(/const changeMode = \(on: boolean\) => \{\s*setAdvanced\(on\);\s*writeAdvancedMode\(on\);/);
   });
 });
 
-describe("deep links to an advanced screen", () => {
-  for (const [target, key] of [
-    ["devices", "devices"],
-    ["localmodel", "localmodel"],
-    ["doctor", "doctor"],
-    ["providers", "providers"],
+describe("deep links land on the section that holds the screen", () => {
+  for (const [target, section, screen] of [
+    ["devices", "computers", "devices"],
+    ["localmodel", "agents", "localmodel"],
+    ["doctor", "health", "doctor"],
+    ["connections", "health", "connections"],
+    ["providers", "agents", "providers"],
+    ["security", "security", "security"],
+    ["access", "security", "security"],
+    ["workspace", "projects-git", "workspace"],
     // A legacy / feature-named key resolves first (screenKeys.ts).
-    ["tailnet-trust", "devices"],
-    ["fleet", "devices"],
+    ["tailnet-trust", "computers", "devices"],
+    ["fleet", "computers", "devices"],
+    ["mobile-voice", "voice", "voice"],
+    ["microphone", "voice", "voice"],
   ] as const) {
-    it(`${target} opens ${key} in basic mode, last, under an "Advanced" heading`, () => {
-      const { items, headings, active, html } = renderNav(target);
-      expect(active).toBe(key);
-      // The basic seven in order, then the linked screen LAST — so its
-      // "Advanced" heading never sits over Workspace or Appearance.
-      expect(items).toEqual([...[...BASIC].sort((a, b) => ORDER.indexOf(a) - ORDER.indexOf(b)), key]);
-      expect(headings).toEqual([...BASIC_HEADINGS, "Advanced"]);
-      // The screen itself is the one rendered.
-      expect(html).toMatch(new RegExp('class="set-screen active" data-screen="' + key + '"'));
+    it(`${target} opens ${section}, showing ${screen}`, () => {
+      const { items, active, html } = renderNav(target);
+      expect(active).toBe(section);
+      expect(items).toEqual(SECTION_ORDER);
+      expect(html).toMatch(new RegExp('class="set-screen active" data-screen="' + screen + '"'));
       // …and the saved mode did not flip.
       expect(store[ADVANCED_LS]).toBeUndefined();
     });
   }
 
-  it("a basic deep link stays basic", () => {
-    const { active, headings } = renderNav("workspace");
-    expect(active).toBe("workspace");
-    expect(headings).toEqual(BASIC_HEADINGS);
-  });
-
-  it("Voice is basic, so its old and feature names stay basic too", () => {
-    for (const target of ["voice", "mobile-voice", "speech", "microphone"]) {
-      const { active, headings, items } = renderNav(target);
-      expect(active, target).toBe("voice");
-      expect(headings, target).toEqual(BASIC_HEADINGS);
-      expect(items, target).toEqual(BASIC);
-    }
+  it("a drill-in shows alone under its section's crumb", () => {
+    const { active, html } = renderNav("health/logs");
+    expect(active).toBe("health");
+    expect(html).toMatch(/class="set-screen active" data-screen="logs"/);
+    expect(html).not.toMatch(/data-screen="connections" data-part/);
+    expect(html).toContain("Settings ›");
   });
 });
-
-/** The full nav order (SCREENS in SettingsDialog.tsx, less dev-only Site traffic). */
-const ORDER = [
-  "general",
-  "appearance",
-  "notifications",
-  "coding",
-  "accounts",
-  "providers",
-  "localmodel",
-  "orchestration",
-  "connections",
-  "workspace",
-  "ide",
-  "cleanup",
-  "voice",
-  "devices",
-  "mobile",
-  "peer",
-  "security",
-  "extensions",
-  "doctor",
-  "logs",
-  "advanced",
-];
 
 describe("navScreens / navHeading", () => {
   const S = [
@@ -285,18 +247,11 @@ describe("the nav's two layers", () => {
     expect(navTitle({ label: "Connections", term: "GitHub & trackers", lede: "X." })).toBe("Connections (GitHub & trackers) — X.");
     expect(navTitle({ label: "Voice", lede: "Talk to it." })).toBe("Talk to it.");
     expect(navTitle({ label: "Voice" })).toBeUndefined();
-    writeAdvancedMode(true);
+    // The page's nav: a section's tooltip is its lede; the label stays plain.
     const { nav } = renderNav();
-    const title = (k: string) => nav.match(new RegExp(`data-screen="${k}"[^>]*title="([^"]*)"`))?.[1];
-    expect(title("connections")).toBe(
-      "Connections (GitHub &amp; trackers) — GitHub, your ticket tracker and your agent: what MindFlock talks to."
-    );
-    expect(title("workspace")).toBe("Workspace (Projects &amp; git) — Folders, branches and shipping.");
-    expect(title("cleanup")).toBe(
-      "Disk cleanup (git worktrees) — Free disk space: remove the copies of your projects (worktrees) that agents leave behind, only when no work would be lost."
-    );
-    // the label itself stays plain
-    expect(nav).toMatch(/data-screen="connections"[^>]*>Connections<\/button>/);
+    const title = (k: string) => nav.match(new RegExp(`data-section="${k}"[^>]*title="([^"]*)"`))?.[1];
+    expect(title("projects-git")).toBe("Folders, branches, your editor and commits.");
+    expect(nav).toMatch(/data-section="health"[^>]*>[\s\S]*?<span class="set-nav-label">Health<\/span><\/button>/);
   });
 
   it("Connections points a tracker to Incoming work", () => {

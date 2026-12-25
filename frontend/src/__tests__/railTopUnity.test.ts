@@ -58,13 +58,13 @@ describe("the offline banner is one compact row (M11)", () => {
 });
 
 describe("one session finder (m12)", () => {
-  it("the top bar's magnifier opens the rail's finder, not the full palette", () => {
-    const top = code("components/TopBar.tsx");
-    const at = top.indexOf('id="palette-btn"');
-    const btn = top.slice(at, top.indexOf("</button>", at));
-    expect(btn).toContain("onClick={() => openSessionFinder()}");
-    expect(btn).toContain('aria-label="Find a session"');
-    expect(btn).not.toContain('openDialogFor("palette")');
+  it("the top box finds sessions; the rail's Find opens the top box to find (T-020)", () => {
+    expect(code("components/TopBar.tsx")).toContain("<TopBoxField");
+    const box = code("components/omnibox/TopBox.tsx");
+    const at = box.indexOf('id="palette-btn"');
+    const btn = box.slice(at, box.indexOf("</button>", at));
+    expect(btn).toContain("onClick={() => openTopBox()}");
+    expect(btn).toContain('aria-label="Tell your agents anything, or find a session"');
     // The rail's "Find a session" opens the same thing.
     expect(code("components/sidebar/RailFind.tsx")).toContain("onClick={() => openSessionFinder()}");
   });

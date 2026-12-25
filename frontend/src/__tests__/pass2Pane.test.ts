@@ -4,7 +4,7 @@
  *    at the click; a reopen the server refuses takes it back and says why
  *  - the row menu offers Pause, Resume, Sleep and Wake; Sleep shows on the
  *    row at the click, and a sleep the server refuses is taken back
- *  - a decided card leaves the top of the queue at once (it waits at the foot)
+ *  - a decided card leaves the top of the queue at once (struck through where it was)
  *  - the permission No says one thing on the card, the strip and the phone
  *  - counts of sessions are said in words, never "session(s)" */
 
@@ -13,7 +13,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { Instance } from "../api/types";
 import MOBILE from "../../../backend/web/static/mobile.js?raw";
 import MOBILE_CSS from "../../../backend/web/static/mobile.css?raw";
-import VIEW from "../components/decisions/DecisionsView.tsx?raw";
+import QUEUE from "../components/decisions/Queue.tsx?raw";
+import DECISIONS_CSS from "../components/decisions/Decisions.css?raw";
 import ROW_CSS from "../components/sidebar/SidebarRow.css?raw";
 
 const toast = vi.fn();
@@ -46,7 +47,7 @@ const { sessionMenu } = await import("../lib/sessionMenu");
 const { actionCtx, sessionAction } = await import("../lib/sessionActionTable");
 const { cardFace, PERMISSION_NO_DOES } = await import("../lib/cardFace");
 const { pairWords } = await import("../components/AnswerStrip");
-const { queueDone, DONE_BAND, queueHead, FRONT_BAND } = await import("../components/decisions/DecisionsView");
+const { queueGroups } = await import("../components/decisions/Queue");
 const { bulkDoneText } = await import("../components/dialogs/RecentDialog");
 
 (globalThis as Record<string, unknown>).document ??= {
@@ -205,20 +206,30 @@ describe("the row menu stops and starts the agent", () => {
   });
 });
 
-describe("a decided card leaves the top of the queue", () => {
-  it("lists what was decided at the foot, newest first, and only what left the deck", () => {
-    const decided = [{ key: "a" }, { key: "b" }, { key: "c" }];
-    expect(queueDone(decided, [{ key: "b" }, { key: "z" }])).toEqual([{ key: "c" }, { key: "a" }]);
-    expect(queueDone([], [{ key: "z" }])).toEqual([]);
+describe("a decided card leaves the top of the queue (T-034: struck through where it was)", () => {
+  const card = (key: string, since: number, kind = "permission") => ({ key, kind, since, title: key, want: "w" }) as never;
+  const done = (key: string, since: number) => ({ key, title: key, words: "All good", family: "ask", group: "waiting", since }) as never;
+  it("a decided card stays in its group, by when it asked, struck through", () => {
+    const g = queueGroups([card("b", 20), card("d", 40)], [done("a", 10), done("c", 30)]);
+    expect(g).toHaveLength(1);
+    expect(g[0].group).toBe("waiting");
+    expect(g[0].waiting).toBe(2);
+    expect(g[0].rows.map((r) => (r.live ? r.card.key : "✓" + r.done.key))).toEqual(["✓a", "b", "✓c", "d"]);
   });
-
-  it("the queue draws the waiting cards first and the done ones under their own heading", () => {
-    expect(DONE_BAND).toBe("Done");
-    const waiting = VIEW.indexOf("{natural.map((c, i) => (");
-    const done = VIEW.indexOf("{doneRows.map((x) => (");
-    expect(waiting).toBeGreaterThan(0);
-    expect(done).toBeGreaterThan(waiting);
-    expect(VIEW.slice(waiting, done)).toContain('className="dc-q-band dc-q-band-done"');
+  it("one the server still lists shows once, as waiting; nothing left but decided keeps its group", () => {
+    const g = queueGroups([card("a", 10)], [done("a", 10)]);
+    expect(g[0].rows).toHaveLength(1);
+    expect(g[0].rows[0].live).toBe(true);
+    const only = queueGroups([], [done("a", 10)]);
+    expect(only[0].waiting).toBe(0);
+    expect(only[0].rows[0].live).toBe(false);
+  });
+  it("the queue draws them struck through with a check, not under a Done heading", () => {
+    const q = QUEUE;
+    expect(q).toContain('<li key={"done:" + r.done.key} className="dc-q dc-q-done" data-tone="done">');
+    expect(q).toContain('<Icon name="check" size={14} />');
+    expect(q).not.toContain("Done ·");
+    expect(DECISIONS_CSS).toMatch(/\.dc-q-done \.dc-q-name,\n\.dc-q-done \.dc-q-words \{\n  text-decoration: line-through;/);
   });
 });
 
@@ -318,18 +329,21 @@ describe("a narrow rail: the hover ⋮ ✕ never sit on the route dots", () => {
 });
 
 describe("the queue's headings", () => {
-  it("one heading where each group starts", () => {
-    const b = ["ask", "ask", "stop", "check", "check"];
-    expect(b.map((_, i) => queueHead(b, i))).toEqual(["band", null, "band", "band", null]);
-    expect(queueHead([], 0)).toBeNull();
-    expect(queueHead(["check"], 0)).toBe("band");
+  const card = (key: string, kind: string, since: number, todo = false) => ({ key, kind, since, title: key, want: "w", ...(todo ? { todo: { id: key } } : {}) }) as never;
+  it("one heading per group, in the stack's order, each with how many wait", () => {
+    const g = queueGroups(
+      [card("a", "permission", 1), card("b", "permission", 2), card("c", "agent_stopped", 3), card("d", "ready_to_check", 4), card("e", "team", 5, true)],
+      []
+    );
+    expect(g.map((x) => [x.group, x.waiting])).toEqual([
+      ["waiting", 2],
+      ["stopped", 1],
+      ["check", 1],
+      ["yours", 1],
+    ]);
   });
-  it("a card brought to the front is headed Open now, not with its group's heading twice", () => {
-    const b = ["check", "ask", "stop", "check", "check"];
-    expect(b.map((_, i) => queueHead(b, i))).toEqual(["front", "band", "band", "band", null]);
-    expect(FRONT_BAND).toBe("Open now");
-  });
-  it("a first card whose group simply continues keeps the group's heading", () => {
-    expect(queueHead(["check", "check", "ask"], 0)).toBe("band");
+  it("a group with nothing has no heading", () => {
+    expect(queueGroups([card("d", "ready_to_check", 4)], []).map((x) => x.group)).toEqual(["check"]);
+    expect(queueGroups([], [])).toEqual([]);
   });
 });

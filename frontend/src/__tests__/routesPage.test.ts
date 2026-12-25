@@ -33,7 +33,15 @@ vi.mock("../state/queries", async (orig) => ({
   useFlightPlans: () => ({ data: PLANS, isLoading: false }),
   useInstances: () => ({ data: INSTANCES }),
   useFlightKinds: () => ({ data: [] }),
+  useFlights: () => ({ data: [] }),
+  useTestPlans: () => ({ data: undefined }),
   useConfig: () => ({ data: {} }),
+}));
+// Running's cards come from the Needs you stack's caches (T-045).
+vi.mock("../state/runs", async (orig) => ({ ...(await orig<typeof import("../state/runs")>()), useOutbox: () => ({ data: undefined }) }));
+vi.mock("../components/todo/review/data", async (orig) => ({
+  ...(await orig<typeof import("../components/todo/review/data")>()),
+  useReviewQuery: () => ({ data: undefined }),
 }));
 
 const { useUi } = await import("../state/store");

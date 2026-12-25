@@ -57,8 +57,8 @@ export interface FeatureTip {
 export const FEATURE_TIPS: readonly FeatureTip[] = [
   {
     id: "palette",
-    feature: "Command palette",
-    text: "The magnifier finds a session; the command palette (its shortcut) finds any action or setting by name.",
+    feature: "The top box",
+    text: "The top box sends what you write to the right session, or finds a session, a command or a setting by name.",
     anchor: "#palette-btn",
     keys: "palette",
     tryLabel: "Open it",

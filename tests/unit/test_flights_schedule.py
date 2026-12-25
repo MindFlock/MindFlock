@@ -168,7 +168,9 @@ def test_fire_goes_through_the_flights_start_call(monkeypatch):
     f = body["flight"]
     assert f["by"] == "schedule" and f["session"] == "nightly-oct29"
     assert f["subject"]["kind"] == "schedule"
-    assert made == [{"repo_path": "/repo", "prompt": "Tidy Nightly"}]
+    assert made == [
+        {"repo_path": "/repo", "prompt": "Tidy Nightly", "from": "schedule"}
+    ]
 
 
 def test_a_refused_take_off_is_a_failed_run(_isolated):

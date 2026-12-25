@@ -26,7 +26,7 @@ import { useInstances } from "../state/queries";
 import { Icon, type IconName } from "../icons";
 import { isLive } from "../lib/flights";
 import { needsYouCount, useNeedsYou } from "../lib/needsYou";
-import { openWaiting, placePill, todoTally, todoTallyLine } from "../lib/todoHub";
+import { openWaiting, placePill, todoTally, todoTallyLine, useNeedsYouPage, useStackPill, YOUR_LIST } from "../lib/todoHub";
 import { useTodoBadge } from "./todo/useTodoBadge";
 import { keymapVersion, subscribeKeymap } from "../lib/keymap";
 import { VIEW_BLURB, openRoutesView, setView } from "../lib/viewMode";
@@ -238,20 +238,31 @@ export function tabKeyTarget(key: string, at: number, n: number): number | null 
 export function LoopTabs({ ctx, folded }: BarItemProps) {
   useKeymapVersion();
   const incomingOpen = useUi((s) => s.openDialog === "intake");
+  // Settings is a page over the view (SPEC §9.1): no view tab is selected
+  // while it is open, and a view tab leaves it.
+  const settingsOpen = useUi((s) => s.openDialog === "settings");
+  const leave = (go: () => void) => () => {
+    if (useUi.getState().openDialog === "settings") useUi.getState().closeDialog();
+    go();
+  };
   const openDialogFor = useUi((s) => s.openDialogFor);
   const onRoute = useOnRoute();
   // The Needs you count: lib/needsYou's need-you rows, else the work to
   // check (lib/todoHub placePill); the breakdown is the tooltip's.
   const tally = todoTally(needsYouCount(useNeedsYou()), useTodoBadge());
   const pill = placePill(tally);
+  // While Needs you is open its stack says the number (lib/todoHub
+  // setStackPill), so the tab and the stack's head are one count (T-034).
+  const live = useStackPill();
+  const shown = live === undefined ? pill : live;
   const ref = useRef<HTMLDivElement>(null);
   const tabs = loopTabs(
     {
-      view: ctx.view,
+      view: settingsOpen ? "settings" : ctx.view,
       incomingOpen,
       onRoute,
-      needs: pill ? pill.n : 0,
-      needsWords: pill?.label,
+      needs: shown ? shown.n : 0,
+      needsWords: shown?.label,
       needsLine: todoTallyLine(tally),
       key: (id) => barKey(id),
     },
@@ -262,7 +273,7 @@ export function LoopTabs({ ctx, folded }: BarItemProps) {
       "needs-you": () => openWaiting(),
       terminals: () => setView("grid"),
     }
-  );
+  ).map((t) => (t.key === "incoming" ? t : { ...t, open: leave(t.open) }));
   const iconOnly = folded === "short";
   const onKeyDown = (e: ReactKeyboardEvent<HTMLDivElement>) => {
     const els = Array.from(ref.current?.querySelectorAll<HTMLElement>('[role="tab"]') || []);
@@ -353,6 +364,57 @@ registerBarItem({
   render: DeckModeItem,
   foldAs: { step: FOLD.lowerMiddle, to: "menu" },
   menuEntry: deckMenuEntry,
+});
+
+// ---- Needs you's middle: Your list · Your answers ---------------------------------
+
+/** Your list (Couldn't do and Left over are its tabs) and Your answers: the
+ * pages of Needs you beside the stack (SPEC §6.4; T-034 retired the view's
+ * own tab row). */
+export function NeedsYouPagesItem(_: BarItemProps) {
+  const open = todoTally(0, useTodoBadge()).open;
+  const page = useNeedsYouPage();
+  return (
+    <span className="lb-views" id="lb-needsyou-pages">
+      <button
+        type="button"
+        className={"mf-bar-btn" + (page === "yours" ? " is-active" : "")}
+        id="lb-yourlist"
+        aria-current={page === "yours" ? "page" : undefined}
+        onClick={() => useUi.getState().openDecisions({ tab: "todo" })}>
+        {YOUR_LIST}
+        {open > 0 && <span className="lb-n">{open}</span>}
+      </button>
+      <button
+        type="button"
+        className={"mf-bar-btn" + (page === "answers" ? " is-active" : "")}
+        id="lb-answers"
+        aria-current={page === "answers" ? "page" : undefined}
+        onClick={() => useUi.getState().openDecisions({ tab: "history" })}>
+        Your answers
+      </button>
+    </span>
+  );
+}
+
+registerBarItem({
+  id: "lower.needsyou.pages",
+  bar: "lower",
+  zone: "middle",
+  order: 20,
+  label: "Your list and Your answers",
+  view: "needs-you",
+  render: NeedsYouPagesItem,
+  foldAs: { step: FOLD.lowerMiddle, to: "menu" },
+  menuEntry: () => ({
+    id: "needs-you.pages",
+    label: YOUR_LIST,
+    icon: "st-asks",
+    submenu: [
+      { id: "needs-you.pages.todo", label: YOUR_LIST, onSelect: () => useUi.getState().openDecisions({ tab: "todo" }) },
+      { id: "needs-you.pages.history", label: "Your answers", onSelect: () => useUi.getState().openDecisions({ tab: "history" }) },
+    ],
+  }),
 });
 
 // ---- the bar ---------------------------------------------------------------------

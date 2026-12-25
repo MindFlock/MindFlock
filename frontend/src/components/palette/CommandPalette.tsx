@@ -1,18 +1,14 @@
-/** J2 — command palette (port of app.js section 22): one fuzzy-filtered
- * entry point for every UI action. Arrow keys + Enter run, Esc closes,
- * typed text filters (substring beats subsequence).
- *
- * It is also the session finder (lib/sessionFinder): opened by "/" or the
- * rail's Find button — or switched to from "Find a session…" — it lists only
- * live sessions, matched on name, branch, task and device, and Enter opens
- * the one picked. */
+/** The commands: every UI action, as the top box lists them under
+ * Commands (components/omnibox/TopBox, SPEC §5.6) and the voice assistant
+ * reads them (lib/assistantHost). The command palette's own window retired
+ * into the top box (T-020); this file is its catalogue: `buildPaletteActions`
+ * (the rows, in order) and `finderRows` (every live session, as the top box
+ * finds them). Ranking is palette/paletteRank.ts. */
 
 import { useHubUi } from "../../lib/hub";
-import { useEffect, useMemo, useRef, useState } from "react";
 import { newSession, openRoutesView, setView } from "../../lib/viewMode";
 import { useConfig, useExtensions } from "../../state/queries";
 import { useUi } from "../../state/store";
-import { Modal } from "../Modal";
 import { runCommand } from "../../extensions/host";
 import type { KeymapHost } from "../../lib/keymap";
 import { dockView, instances, popOutView, selectSession, undoLastClose } from "../../lib/sessionActions";
@@ -30,19 +26,16 @@ import {
 import { orderedInstances } from "../sidebar/ordering";
 import { windowName } from "../../lib/windowName";
 import { deriveSessionState } from "../../lib/sessionState";
-import type { StateTone } from "../../lib/stateWords";
-import { StateChip } from "../ui/StateChip";
 import { headChip, type HeadChip } from "../flights/skyChip";
 import { needsYouNow } from "../../lib/needsYou";
 import { inRailOrder } from "../../lib/railSort";
-import { openDevicesFor, routePastedCode } from "../../lib/deviceActions";
-import { fuzzyScore, isKeyHint, newSessionRow, paletteCode, rankActions, type PaletteAction } from "./paletteRank";
+import { openDevicesFor } from "../../lib/deviceActions";
+import { fuzzyScore, type PaletteAction } from "./paletteRank";
 
 export { fuzzyScore };
 import { openSettings } from "../../lib/openSettings";
-import { TEMPLATES_CHANGED, ensureTemplates, runProblem, templatesNow } from "../../lib/templates";
+import { runProblem, templatesNow } from "../../lib/templates";
 import { runTemplateNow } from "../../lib/templateRun";
-import { settingsActions, settingsMatchStrong } from "./settingsSearch";
 import { openBehaviors } from "../../lib/behaviorsFocus";
 import { TOURS, TOUR_IDS } from "../../lib/tours";
 import { replayTour } from "../onboarding/replayTour";
@@ -53,26 +46,10 @@ import { openFeedback } from "../../lib/feedback";
 import { openAskHelp } from "../../lib/helpAsk";
 import { openRouter, ROUTER_BLURB } from "../../lib/promptRouter";
 import { openTodo, YOUR_LIST } from "../../lib/todoHub";
-import {
-  MIN_QUERY,
-  openPastSession,
-  searchRows,
-  searchSessions,
-  setSearchEnabled,
-  type SearchResponse,
-} from "../../lib/sessionSearch";
-import { PastSessionDialog } from "../sessionSearch/PastSessionDialog";
 import { queryClient } from "../../state/queries";
 import type { DevicesResponse } from "../../api/types";
 import { taskLineOf } from "../sidebar/TaskLine";
-import {
-  findSessions,
-  finderManyDevices,
-  finderSub,
-  resetPaletteScope,
-  usePaletteScope,
-  type FinderRow,
-} from "../../lib/sessionFinder";
+import { usePaletteScope, type FinderRow } from "../../lib/sessionFinder";
 
 /** The finder's rows: every live session, in the order the rail shows them,
  * each with what it is searched by — the name its row reads, its branch, its
@@ -531,284 +508,4 @@ export function buildPaletteActions({ config, host, extensions }: PaletteSources
     }
   }
   return acts;
-}
-
-export function CommandPalette({ host }: { host: KeymapHost }) {
-  const open = useUi((s) => s.openDialog === "palette");
-  const closeDialog = useUi((s) => s.closeDialog);
-  const { data: config } = useConfig();
-  // Same cache the sidebar bars and Settings → Extensions read; no fetch of
-  // its own.
-  const { data: extensions } = useExtensions();
-  const [query, setQuery] = useState("");
-  const [sel, setSel] = useState(0);
-  // "sessions": opened as the session finder (lib/sessionFinder) — back to
-  // the full palette whenever it closes, so Ctrl+P is always all of it.
-  const scope = usePaletteScope((s) => s.scope);
-  const finding = scope === "sessions";
-  // The empty query is a short menu; "All commands…" opens the full index.
-  const [showAll, setShowAll] = useState(false);
-  // Bumped when the Templates list lands or changes, so "Run template: …"
-  // rows follow it (the first paint uses the cached/mirrored list).
-  const [tplVersion, setTplVersion] = useState(0);
-  const inputRef = useRef<HTMLInputElement | null>(null);
-  // Past sessions matching the query (lib/sessionSearch.ts): fetched after a
-  // pause in typing, only for MIN_QUERY+ characters; `searchFor` is the query
-  // the answer belongs to, so a late reply for an older query is dropped.
-  const [searched, setSearched] = useState<{ q: string; res: SearchResponse } | null>(null);
-  const [searching, setSearching] = useState(false);
-  const [searchTick, setSearchTick] = useState(0);
-
-  useEffect(() => {
-    const q = query.trim();
-    if (!open || finding || q.length < MIN_QUERY) {
-      setSearched(null);
-      setSearching(false);
-      return;
-    }
-    let live = true;
-    setSearching(true);
-    const t = setTimeout(() => {
-      searchSessions(q)
-        .then((res) => live && setSearched({ q, res }))
-        .catch(() => live && setSearched(null))
-        .finally(() => live && setSearching(false));
-    }, 250);
-    return () => {
-      live = false;
-      clearTimeout(t);
-    };
-  }, [open, finding, query, searchTick]);
-
-  useEffect(() => {
-    if (open) {
-      setQuery("");
-      setSel(0);
-      setShowAll(false);
-      setTimeout(() => inputRef.current?.focus(), 0);
-    } else resetPaletteScope();
-  }, [open]);
-  // Switched to the finder while open ("Find a session…"): a fresh box.
-  useEffect(() => {
-    if (!open || !finding) return;
-    setQuery("");
-    setSel(0);
-    inputRef.current?.focus();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [finding]);
-
-  useEffect(() => {
-    if (!open) return;
-    const bump = () => setTplVersion((v) => v + 1);
-    document.addEventListener(TEMPLATES_CHANGED, bump);
-    void ensureTemplates().catch(() => {});
-    return () => document.removeEventListener(TEMPLATES_CHANGED, bump);
-  }, [open]);
-
-  // The finder's rows, built when it opens (the instances cache).
-  const sessions = useMemo(() => (open && finding ? finderRows() : []), [open, finding]);
-
-  const actions = useMemo<PaletteAction[]>(() => {
-    if (!open || finding) return [];
-    return buildPaletteActions({ config, host, extensions });
-    // tplVersion: the Templates list landed or changed (templatesNow()).
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, finding, config, host, extensions, tplVersion]);
-
-  const filtered = useMemo(() => {
-    // The finder: live sessions only, best match first — the ones that need
-    // you first while nothing is typed (the bell's order).
-    if (finding) {
-      // More than one device: every row names its own ("This device" too).
-      const many = finderManyDevices(sessions);
-      return findSessions(sessions, query, needsYouNow()).map(
-        (r): PaletteAction => ({
-          label: r.name,
-          sub: finderSub(r, many) || undefined,
-          state: r.state,
-          run: () => selectSession(r.title, { open: true }),
-        })
-      );
-    }
-    const out = rankActions(actions, query, {
-      showAll,
-      allRow: (n) => ({
-        label: "All commands…",
-        hint: n + " — or type to search",
-        keepOpen: true,
-        run: () => setShowAll(true),
-      }),
-    });
-    // What the commands and sessions themselves matched (before the Settings
-    // rows and the code row join): "New session: <text>" leads when it is 0.
-    const commandHits = out.length;
-    // Settings rows ("Settings → GitHub") go right after the commands whose
-    // own names contain what was typed, before looser matches.
-    if (query.trim()) {
-      const direct = out.filter((a) => {
-        const s = fuzzyScore(query, a.label);
-        return s >= 0 && s < 1000;
-      }).length;
-      out.splice(direct, 0, ...settingsActions(query));
-    }
-    // The query IS a code (pasted straight into the palette): joining with
-    // it is the first thing offered, routed by its format.
-    // Second, not first, when a command's own name contains the query: "run
-    // template" reads as a device name + an 8-letter code too, and Enter must
-    // run the command that was typed, not try to join.
-    const code = paletteCode(query);
-    const named = out.some((a) => fuzzyScore(query, a.label) >= 0 && fuzzyScore(query, a.label) < 1000);
-    if (code.kind)
-      out[named ? "push" : "unshift"]({
-        label:
-          code.kind === "anywhere"
-            ? "Join your devices with this code"
-            : "Join with " + (code.kind === "peer" ? "invite " : "code ") + code.code,
-        hint: code.kind === "peer" ? "another person · People" : "your devices",
-        run: () => void routePastedCode(query),
-      });
-    // "New session: <text>" after everything that matched — first when no
-    // command or session did and Settings only found a term inside the
-    // sentence ("retry logic" holds "log"), so Enter on a task nothing knows
-    // opens New with it — and before the past sessions, so their late answer
-    // never moves it. (A code gets no create row: newSessionRow.)
-    const create = newSessionRow(query, (text) => useUi.getState().openNewWith(text, { batch: false }));
-    if (create) {
-      if (!commandHits && !settingsMatchStrong(query)) out.unshift(create);
-      else out.push(create);
-    }
-    // Past sessions go last: commands and live sessions answer first, and a
-    // search that is still on its way never moves the highlighted row.
-    const res = searched && searched.q === query.trim() ? searched.res : null;
-    for (const row of searchRows(query, res, searching)) {
-      out.push({
-        label: row.label,
-        sub: row.sub,
-        hint: row.hint,
-        keepOpen: row.keepOpen,
-        run: () => {
-          if (row.kind === "enable")
-            void setSearchEnabled(true)
-              .then(() => {
-                toast("Session search is on. The first index takes a few minutes.");
-                setSearchTick((n) => n + 1);
-              })
-              .catch((err) => toast("Couldn't turn on session search: " + (err as Error).message));
-          else if (row.kind === "hit" && row.hit) openPastSession({ target: { key: row.hit.key }, hit: row.hit });
-          else setSearchTick((n) => n + 1);
-        },
-      });
-    }
-    return out;
-  }, [actions, finding, sessions, query, showAll, searched, searching]);
-
-  useEffect(() => {
-    if (sel >= filtered.length) setSel(Math.max(0, filtered.length - 1));
-  }, [filtered.length, sel]);
-
-  // ↑/↓ past the list's edge: keep the highlighted row in view.
-  const listRef = useRef<HTMLUListElement | null>(null);
-  useEffect(() => {
-    listRef.current?.querySelector<HTMLElement>("#palette-opt-" + sel)?.scrollIntoView?.({ block: "nearest" });
-  }, [sel]);
-
-  // The Past session dialog lives here because the palette is always
-  // mounted; it draws in a portal, so it outlives the palette closing.
-  // Same position (a fragment's first child) open or closed, so React keeps
-  // the dialog's state when the palette closes under it.
-  if (!open)
-    return (
-      <>
-        <PastSessionDialog />
-      </>
-    );
-
-  const run = (a: PaletteAction | undefined) => {
-    if (!a) return;
-    if (a.keepOpen) {
-      a.run();
-      setSel(0);
-      return;
-    }
-    closeDialog();
-    a.run();
-  };
-
-  return (
-    <>
-      <PastSessionDialog />
-      <Modal id="palette" onClose={closeDialog}>
-        <div id="palette-panel">
-          <input
-            id="palette-input"
-            ref={inputRef}
-            type="text"
-            role="combobox"
-            aria-label={finding ? "Find a session" : "Command or session"}
-            aria-expanded="true"
-            aria-controls="palette-list"
-            aria-autocomplete="list"
-            aria-activedescendant={filtered.length ? "palette-opt-" + sel : undefined}
-            placeholder={finding ? "Find a session — name, branch, task or device…" : "Type a command or session name…"}
-            autoComplete="off"
-            spellCheck={false}
-            value={query}
-            onChange={(e) => {
-              setQuery(e.target.value);
-              setSel(0);
-            }}
-            onKeyDown={(e) => {
-              if (e.key === "ArrowDown") {
-                e.preventDefault();
-                setSel((s) => Math.min(filtered.length - 1, s + 1));
-              } else if (e.key === "ArrowUp") {
-                e.preventDefault();
-                setSel((s) => Math.max(0, s - 1));
-              } else if (e.key === "Enter") {
-                e.preventDefault();
-                run(filtered[sel]);
-              }
-            }}
-          />
-          <ul id="palette-list" role="listbox" aria-label={finding ? "Sessions" : "Commands"} ref={listRef}>
-            {filtered.map((a, i) => (
-              <li
-                key={a.label + i}
-                id={"palette-opt-" + i}
-                role="option"
-                aria-selected={i === sel}
-                className={"palette-item" + (i === sel ? " selected" : "")}
-                onMouseMove={() => setSel(i)}
-                onClick={() => run(a)}
-              >
-                {a.sub ? (
-                  <span className="palette-text">
-                    <span className="palette-label">{a.label}</span>
-                    <span className="palette-sub">{a.sub}</span>
-                  </span>
-                ) : (
-                  <span className="palette-label">{a.label}</span>
-                )}
-                {a.state && (
-                  <StateChip
-                    label={a.state.label}
-                    tone={a.state.tone as StateTone}
-                    size="sm"
-                    title={a.state.title || undefined}
-                    className="palette-state"
-                  />
-                )}
-                {a.hint && <span className={"palette-hint" + (isKeyHint(a.hint) ? "" : " is-desc")}>{a.hint}</span>}
-              </li>
-            ))}
-            {!filtered.length && (
-              <li className="palette-empty muted" role="option" aria-disabled="true" aria-selected={false}>
-                {finding ? "No session matches" : "No matching commands"}
-              </li>
-            )}
-          </ul>
-        </div>
-      </Modal>
-    </>
-  );
 }

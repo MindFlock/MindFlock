@@ -93,12 +93,11 @@ describe("the List shows the Stopped or failing group too", () => {
     const all = decisionCards(src);
     expect(troubleCards(src)).toEqual(all.filter((c) => bandOf(c) === "trouble"));
   });
-  it("Decisions' List draws it between Needs you and Ready to check", () => {
+  it("Needs you's List is the stack's queue, so the group is there by construction (T-034)", () => {
     const view = code("components/decisions/DecisionsView.tsx");
-    expect(view).toContain("middleCount={trouble.length}");
-    expect(view).toContain('<section className="todo-group todo-trouble" id="todo-group-trouble"');
-    const board = code("components/todo/TodoDialog.tsx");
-    expect(board).toContain("{parts.needs && middle}");
-    expect(board).toContain("const empty = rows.length === 0 && cards.length === 0 && middleCount === 0;");
+    // One queue in both modes: List no longer draws a board of its own.
+    expect(view).not.toContain("<TodoBoard");
+    expect(view).toContain('<div className={"dc-split" + (list ? " is-list" : "") + (queue ? "" : " no-queue")} data-mode={mode}>');
+    expect(code("components/decisions/Queue.tsx")).toContain('stopped: "Stopped or failing",');
   });
 });

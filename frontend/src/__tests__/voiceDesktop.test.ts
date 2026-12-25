@@ -1805,7 +1805,11 @@ describe("wiring", () => {
 
   it("sits at the right end of the top box, once (SPEC §5.1; no mac mirror any more)", () => {
     const box = TOPBAR.slice(TOPBAR.indexOf("function TopBoxSlot("), TOPBAR.indexOf("// ---- the bar"));
-    expect(box.indexOf("{showMic && <TopBarMic />}")).toBeGreaterThan(box.indexOf('id="palette-btn"'));
+    // Inside the top box's slot, after the box itself (omnibox/TopBox).
+    expect(box).toContain("<TopBoxField after={showMic ? <TopBarMic /> : undefined} />");
+    const field = src("components/omnibox/TopBox.tsx");
+    const fieldFn = field.slice(field.indexOf("export function TopBoxField("), field.indexOf("// The open box"));
+    expect(fieldFn.indexOf("{after}")).toBeGreaterThan(fieldFn.indexOf('id="palette-btn"'));
     expect(TOPBAR.split("<TopBarMic />").length - 1).toBe(1);
     expect(TOPBAR).not.toContain("tb-end");
     // One button for the whole app, styled as a bar item, never an emoji.

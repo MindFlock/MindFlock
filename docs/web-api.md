@@ -625,6 +625,53 @@ nothing. The checker rewrites its results file
 after every step (`"finished": false`); those partial answers are folded into
 the open run and stamp its `progress_at`.
 
+**The one start path** (`plan`, `start_at`, `from`; SPEC §8.5). Every start
+— New, the top box, Incoming, Ideas, Scheduled, a route's own session — goes
+through this create.
+
+- `plan` (optional): the route the new session starts on, by id — a saved
+  route, a built-in (`builtin:…`), or one of the four lane routes
+  (`builtin:lane-*`, which arm the session's lane; no flight). `"none"`,
+  `""` or absent is Just the agent: nothing runs after the agent. The server
+  never applies a repository's default route here; the caller sends the one it
+  preselected. `start_at` (optional, a flight route only): the stop to start
+  at. Both are checked before anything is made: **400** `{error, code,
+  field}` with `code` `bad_plan` (not a string; `start_at` without a
+  `plan`), `unknown_plan`, `unknown_step`, `needs_project` (a lane route on a
+  General session) or `preflight` (the route's own pre-check, with
+  `problems`). A create the launch gate queues hears these before it waits
+  and starts on its route when it is made. The route starts on the session as
+  `POST /api/flights/start {title, plan_id, start_at}` would (a session just
+  made is still loading, so its first Agent stop is the task it was given).
+  A lane route arms the session's lane at once, before its workspace exists,
+  with the `/lane` route's own refusals (no git, a folder or branch another
+  session drives); a shared-folder session takes no route (**400**).
+  The 202 says how in `route`: `{plan, flight}` (`flight` is the flight's id,
+  `null` for a lane route), or `{plan, error}` when the route could not start
+  after the session was made (the session stays, on Just the agent). Steps
+  drawn by hand are not taken here: they go through `POST /api/flights/start`,
+  which checks a paired phone's steps.
+- `from` (optional): where the start came from — `new`, `incoming`, `idea`,
+  `schedule`, `sent` (the top box), `agent` (an agent's spawn, a team run's
+  member) or `route` (a session a route stop makes). Anything else is **400**
+  `code: "bad_from"`. Absent: `agent` for `spawned: true` or a team run's
+  member, else `new`. Every start that makes a session emits one
+  `session.started` event, `data: {from, title, program, route, account?}`
+  (none for a `quiet` or `hidden_by` session); Incoming's ticket, issue, epic
+  and pull-request starts, which make their sessions themselves, emit it too
+  (`from: "incoming"`, `route` the route they armed).
+- **The account** (no `profile_id`, or a blank one): it comes from the
+  agent's pool, the next with room ([accounts.md](accounts.md)). The default
+  account stays unless it is cooling down after a limit, a reading under 30
+  minutes old has it at or past the pool's early switch (90 % of its 5-hour
+  window), or the start is automatic (a timer, a route, an agent, a queued
+  start) and it is the account kept for sessions you start. Then the pool's
+  own order picks the next eligible account (the same skips as a limit
+  switch); with none it stays on the default. The 202's `account` says which
+  and why: `{profile_id, label, from, why: "limit"|"early"|"kept"}`. A named
+  `profile_id` (including `"default"`, the CLI's own login) is never changed.
+  A pool of one account is never read.
+
 **Lineage** (`parent`, `spawned`). These are what the MindFlock MCP's
 `spawn_session` sends; see [mcp.md](mcp.md#lineage-parents-workers-limits).
 
@@ -923,6 +970,7 @@ still live.
 | Method | Path | Returns |
 |---|---|---|
 | GET | `/api/instances/{title}/diff-stamp` | `{stamp}` — a fingerprint of what the session's diff depends on (HEAD, the fork point, the changed paths with their mtime and size; two quick git reads, no diff), `null` when it can't be told. An open Diff tab asks about once a second and loads the diff again when it moves; nothing asks while no Diff tab is on screen |
+| GET | `/api/instances/{title}/diff/facts` | `{files: [{path, status, added, removed, also_changed_by: [title], also_more, imported_by}], imports_partial, at}` — a changed file's facts for the Diff tab (`core/file_facts.py`): `also_changed_by` = other started sessions on the same repo whose own change (uncommitted, or committed and not merged) touches the same path, at most 8 names in name order with `also_more` counting the rest; `imported_by` = how many files of this worktree import it, off the import index the Code tree keeps (`imports_partial` while a big repo's first read is still incomplete). Built on request from current data (the Diff tab asks when it opens and when any session of the repo moves its diff stats); nothing runs at session start. A guest link sees only the names of sessions it reaches |
 | GET | `/api/instances/{title}/diff?base=fork\|head` | `{added, removed, content, base, error}` — `base=fork` (default) diffs vs the session's fork point, `base=head` vs the current HEAD |
 | GET | `/api/instances/{title}/file-diff?path=<rel>&base=fork\|head` | Whole-file unified diff `{content, error}` |
 
@@ -4783,6 +4831,8 @@ ask: {state: ""|"asking"|"failed", at, until, error}, theirs_unsupported, link_i
 | GET/POST | `/api/mobile-scroll-speed` | The phone's own touch-scroll speed (`ui.mobile_scroll_speed`). GET → `{speed, default, min, max, desktop, lines_per_tick}` (`speed` = lines per row dragged, default 3; `lines_per_tick` = what tmux scrolls per wheel tick at the desktop `speed`). POST `{speed}` clamps to whole lines 1–8, saves the synced setting and answers as GET; a non-number is 400 |
 | GET/POST | `/api/window-refresh` | The scheduled coding-CLI keepalive: config + per-provider `last_fired` (Settings → Agent CLI) |
 | GET | `/api/repos/suggest` | `{suggestions, home}` — folders to offer instead of a bare tree: the recency ladder (`general.last_repo_path` → live sessions newest-touched → the closed-session undo store), the folder the server was launched from, then a shallow sweep of the usual code directories. `POST /api/session-plan` builds its numbered folder menu from the **same** `server._recent_repo_paths` ladder (plus up to three name lookups drawn from the sentence), so the dialog's suggestion chips and a plan can never offer different folders |
+| GET | `/api/repos/recent` | The first run's **Which project?** list: `{repos, home, git}` — the `/api/repos/suggest` folders, each with `branch` (checked out; the short commit when detached), `changed_at` (epoch seconds: the newest of `.git/index`, `.git/logs/HEAD`, `.git/HEAD`) and `github` (its `origin` is on github.com), the git repos most recently changed first. `git` is whether git is installed (without it a session runs in the folder itself). Read from the files under `.git`, no subprocess (`backend/web/core/project_pick.py`) |
+| POST | `/api/repos/clone` | The first run's **Clone from a URL…**: `{url, path}` → **201** one `/api/repos/recent` entry for the new clone. `git clone` never prompts (`GIT_TERMINAL_PROMPT=0`, ssh in batch mode): a URL that needs a password fails with git's words. **400** `{error}` for a URL git would not take, no path, no git or a failed clone (a folder it made is removed); **409** when `path` already holds something. Owner only (403) |
 | GET | `/api/repos/bases` | Settings → Workspace → **Per-repo branches**' read-only list: `{repos: [{repo, base: {branch, source, why, note, error}, pr: {…}}]}` for each repository MindFlock knows about (live sessions' checkouts, `repository.url`, `repository.repo_branches` rows; at most 12), resolved by `backend/repo_base.py`. `source` is `repo` \| `setting` \| `default` \| `guess`; `why` reads "main · the repository's default". Never an error status (a fault answers `{repos: []}`) |
 | GET | `/api/repos/branches?path=` | The New-session dialog's **Base branch** menu for the folder in its Folder field: `{path, is_git, current, default, branches: [{name, remote, current}], truncated}` — local branches first (the checked-out one on top, then newest-first), then remote-tracking refs (`origin/HEAD` left out), capped at 200 (`truncated: true` past that); memoised 10 s per folder. `default` is what the server cuts from when nothing is chosen (origin's HEAD, else `main`/`master`, else the checked-out branch). A folder that is not a repo answers `is_git: false` with an empty list; only a blank path is **400**. The dialog sends a pick as `base_ref` + `base_branch` (same name) on `POST /api/instances`, and only for a plain new-worktree session — the server refuses the pair for in-place and provisioned ones |
 | GET | `/api/repos/find?url=` | The local checkouts of the repository `url` names → `{url, matches: [{path, name, remote}]}`, best first (`[]` when there is none): the `/api/repos/suggest` places plus the provisioning base clone for the URL, kept when one of the folder's remotes is the same repository whatever the transport (`git@host:o/r.git` = `https://host/o/r`); `remote` is the matching remote's name, `origin` preferred. Local git config only, no network. What a session sent here from another of your devices starts in ([Send a session to another device](#send-a-session-to-another-device)). **400** without a url |
@@ -4851,7 +4901,7 @@ Live stream of the server-side session event bus (see
  "old": "loading", "new": "running", "ts": 1719900000.0, "data": {}}
 ```
 
-Events: `session.created|create_failed|deleted|paused|resumed|status_changed|
+Events: `session.created|started|create_failed|deleted|paused|resumed|status_changed|
 activity_changed|stage_changed|setup_started|setup_finished|check_started|
 check_finished|budget_exceeded|budget_raised|prompt_sent|queue_changed|
 usage_restored|turn_ended|question|message|presence_changed|driver_changed|
@@ -6364,11 +6414,12 @@ hook files a reply — see [Session events](#session-events-websocket); always o
 toggle, off under pytest unless `server._REPLY_WATCH_LOOP_ENABLED = True`);
 the persisted scroll speed is applied; a banner with
 the local + tailnet mobile URLs (the access token + a QR code if `segno` is
-installed) is printed; each addon's `on_startup` runs; the Code Map warmer
-builds every open session's `GET …/code-map` snapshot in the background (45 s
-after boot, past the quiet window and the revive's start; one worktree at a time, within 90 s; off with
-`MINDFLOCK_CODE_MAP_WARM=0` and always off under pytest), logging `code map
-warmed for N session(s)`. Shutdown reverses addon
+installed) is printed; each addon's `on_startup` runs. The Code Map warmer
+(which builds every open session's `GET …/code-map` snapshot in the background,
+45 s after boot, one worktree at a time, within 90 s, logging `code map warmed
+for N session(s)`) is **off**: the Code tree builds only when its tab is
+opened (OD-82); `MINDFLOCK_CODE_MAP_WARM=1` turns the warmer back on, and it
+is always off under pytest. Shutdown reverses addon
 hooks and cancels background tasks. tmux sessions are *not* touched — they
 outlive the server.
 

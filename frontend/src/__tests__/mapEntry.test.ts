@@ -77,8 +77,9 @@ describe("the Map tab is off the default header (the owner, 2026-12-15), one swi
 
   it("the pane passes it the Map's state and draws a tablist", () => {
     const pane = code("components/grid/Pane.tsx");
-    expect(pane).toContain("const arrived = mapSituation({");
-    expect(pane).toMatch(/headerItems\(paneHeader, \{[\s\S]{0,400}\bmapArrived: !!arrived,/);
+    // It arrives only with Settings › Experimental › Code tree on (OD-82).
+    expect(pane).toContain("const arrived = codeTree && mapSituation({");
+    expect(pane).toMatch(/headerItems\(paneHeader, \{[\s\S]{0,600}\bmapArrived: !!arrived \|\| \(codeTree && paneHeader === null\),/);
     expect(pane).not.toContain("mapBusy");
     // The tile head draws the tablist: each tab a role="tab" button that
     // says whether it is the one you are on.
@@ -182,12 +183,12 @@ describe("every Open map lands on the spot", () => {
 describe("Diff ⇄ Map per file", () => {
   const diff = code("components/grid/DiffTab.tsx");
 
-  it("each file header has a Map button that lands the Map on that file", () => {
-    expect(diff).toContain("<MapButton path={seg.file} onClick={() => showOnMap(seg.file)} />");
+  it("each file header has a Map button that lands the Map on that file (with the Code tree on)", () => {
+    expect(diff).toContain("{codeTree && <MapButton path={seg.file} onClick={() => showOnMap(seg.file)} />}");
     expect(diff).toContain("const showOnMap = (path: string) => useUi.getState().openMap(title, { path });");
     expect(diff).toContain("aria-label={`Show ${path} on the map`}");
     // Its click never collapses the file.
-    expect(diff).toContain('closest(".sd-file, .diff-file-map")');
+    expect(diff).toContain('closest(".sd-file, .diff-file-map, .diff-facts")');
   });
 
   it("follows store.openDiff to a file, and the Map's file card passes its file", () => {

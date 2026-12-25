@@ -146,12 +146,20 @@ describe("the top bar's one count", () => {
     expect(has(bar, "const tally = todoTally(needsYouCount(useNeedsYou()), useTodoBadge());")).toBe(true);
     expect(has(bar, "const pill = placePill(tally);")).toBe(true);
     // Its name says what the number counts ("Needs you, 6 need you").
-    expect(has(bar, "needsWords: pill?.label,")).toBe(true);
+    // While the stack is open the number is its own (T-034), the same rule.
+    expect(has(bar, "const shown = live === undefined ? pill : live;")).toBe(true);
+    expect(has(bar, "needsWords: shown?.label,")).toBe(true);
     expect(has(bar, 't.count > 0 ? t.label + ", " + (t.countWords || t.count) : iconOnly ? t.label : undefined')).toBe(true);
     expect(hub.NEEDS_YOU_DOOR).toBe("Needs you");
     // Needs you is the ONE door (the owner, 2026-12-15): no Your list tab.
+    // Your list is a link in Needs you's own middle (SPEC §6.4, T-034),
+    // shown only while Needs you is open — never a view of the loop.
     expect(bar).not.toContain("mylist");
-    expect(bar).not.toContain("YOUR_LIST");
+    const loop = bar.slice(0, bar.indexOf("export function NeedsYouPagesItem"));
+    expect(loop.length).toBeGreaterThan(1000);
+    expect(loop.length).toBeLessThan(bar.length - 500);
+    expect(loop.replace(/import \{[^}]*\} from "\.\.\/lib\/todoHub";/, "")).not.toContain("YOUR_LIST");
+    expect(has(bar, 'id: "lower.needsyou.pages", bar: "lower", zone: "middle", order: 20, label: "Your list and Your answers", view: "needs-you",')).toBe(true);
     // One colour for what needs you (the amber icon); the number is neutral.
     const sheet = css("components/LowerBar.css");
     expect(sheet).toMatch(/\.lb-n \{[^}]*color: var\(--muted\);/);

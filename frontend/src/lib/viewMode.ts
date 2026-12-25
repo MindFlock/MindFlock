@@ -64,9 +64,9 @@ export const VIEW_BLURB: Record<MainView, string> = {
 };
 
 export function setView(v: MainView) {
-  // Into Needs you from elsewhere: a door — it starts at the focused
-  // session's card (store openDecisions), like the lower bar's tab.
-  if (v === "decisions" && useUi.getState().view !== "decisions") return useUi.getState().openDecisions();
+  // Into Needs you from elsewhere: a plain door — it starts at the oldest
+  // card of the first group (SPEC §6.6), like the lower bar's tab.
+  if (v === "decisions" && useUi.getState().view !== "decisions") return useUi.getState().openDecisions({ target: "" });
   useUi.getState().setView(v);
 }
 

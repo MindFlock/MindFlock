@@ -43,6 +43,7 @@ Core vocabulary (emitted by the server):
 | Event | When | `old` → `new` |
 |---|---|---|
 | `session.created` | A session is created | — → initial status |
+| `session.started` | Any start made a session, whatever started it: New, the top box, Incoming, Ideas, Scheduled, an agent, a route stop (one event per start) | `data: {from: new·incoming·idea·schedule·sent·agent·route, title, program, route, account?}` |
 | `session.deleted` | Killed / closed / cleaned up | `data` may carry `{"closed": true}` or `{"cleaned": true}` |
 | `session.teardown_failed` | A closed or deleted session could not be fully cleaned up after its retries (tmux still running, or the folder could not be removed) | `data`: `{id, title, step, error, folder, wipe}` |
 | `session.paused` / `session.resumed` | Pause / resume lifecycle | — |

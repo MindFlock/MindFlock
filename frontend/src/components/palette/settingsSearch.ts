@@ -86,6 +86,13 @@ export const SETTINGS_SEARCH: readonly SettingsSearchEntry[] = [
   },
   {
     key: "general",
+    label: "General → Per-session budget",
+    sub: "One alert when a session's estimated cost passes this",
+    terms: ["per-session budget", "session budget", "budget", "cost alert", "spend limit"],
+    anchor: "#general-cost",
+  },
+  {
+    key: "general",
     label: "General → Cost, restarts, memory and sleep",
     sub: "Cost alerts, carrying on after a usage reset or restart, memory and sleep",
     terms: ["budget", "budgets", "cost", "spend", "money", "dollars", "usd", "usage resets", "resume", "revive", "restart sessions", "sleep", "idle", "memory", "scroll speed", "budgets, resume and sleep", "resume and sleep"],
@@ -404,6 +411,19 @@ export const SETTINGS_SEARCH: readonly SettingsSearchEntry[] = [
     sub: "Tickets as MindFlock sessions or a bare tmux session — set in Incoming work",
     terms: ["ticket sessions in mindflock", "tmux", "terminal tab", "engine enabled", "bare tmux"],
     anchor: "#engine-ticket-sessions",
+  },
+  {
+    key: "experimental",
+    label: "Experimental",
+    sub: "Advanced, rarely needed or unfinished things, off until you turn them on",
+    terms: ["experimental", "experiments", "labs", "beta", "advanced", "unfinished"],
+  },
+  {
+    key: "experimental",
+    label: "Experimental → Code tree",
+    sub: "The Map tab: the project's folders with the files your sessions changed",
+    terms: ["code tree", "code map", "map", "map tab", "tree", "folders", "picture of the code"],
+    anchor: "#experimental-code-tree",
   },
 ];
 

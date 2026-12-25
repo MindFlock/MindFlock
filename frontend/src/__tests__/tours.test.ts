@@ -14,11 +14,11 @@ import TOPBAR_SRC from "../components/TopBar.tsx?raw";
 import CALM_SRC from "../lib/calm.ts?raw";
 import GENERAL_SRC from "../components/settings/screens/General.tsx?raw";
 import PALETTE_SRC from "../components/palette/CommandPalette.tsx?raw";
-import SETTINGS_DIALOG_SRC from "../components/settings/SettingsDialog.tsx?raw";
+import SETTINGS_PAGE_SRC from "../components/settings/SettingsPage.tsx?raw";
+import SETTINGS_NAV_SRC from "../components/settings/SettingsNav.tsx?raw";
 import CONNECTIONS_SRC from "../components/settings/screens/Connections.tsx?raw";
 import CODING_SRC from "../components/settings/screens/CodingCli.tsx?raw";
 import WORKSPACE_SRC from "../components/settings/screens/Workspace.tsx?raw";
-import SETTINGS_MODE_SRC from "../components/settings/settingsMode.tsx?raw";
 import PEOPLE_SRC from "../components/settings/screens/PeerLinks.tsx?raw";
 import PEER_CARD_SRC from "../components/settings/screens/peer/PeerLinkCard.tsx?raw";
 import JOINT_SRC from "../components/settings/screens/peer/JointTask.tsx?raw";
@@ -135,7 +135,7 @@ describe("the tours registry", () => {
       "#settings-search",
       "settings-default-agent",
       "settings-worktrees",
-      "settings-advanced",
+      "settings-sections",
       "settings-tours",
     ]);
     // the screen each step shows: the first is why "?" restarts on Connections
@@ -199,13 +199,13 @@ describe("the Settings tour's hooks live on its screens", () => {
     expect(CONNECTIONS_SRC).toContain('c.kind === "github" && !githubOnButton ? "settings-github"');
     expect(CODING_SRC).toContain('<label className="set-row" data-tour="settings-default-agent">');
     expect(WORKSPACE_SRC).toMatch(/id="workspace-paths"\s+data-tour="settings-worktrees"/);
-    expect(SETTINGS_MODE_SRC).toContain('<div className="set-mode-foot" data-tour="settings-advanced">');
+    expect(SETTINGS_NAV_SRC).toContain('<div className="set-nav-list" data-tour="settings-sections">');
     expect(GENERAL_SRC).toContain('id="general-tours" data-tour="settings-tours"');
   });
 
   it("Settings follows the tour step's screen", () => {
-    expect(SETTINGS_DIALOG_SRC).toContain('s.coachTour?.id === "settings" ? s.coachTour.step : -1');
-    expect(SETTINGS_DIALOG_SRC).toContain("TOURS.settings.steps[tourStep]?.screen");
+    expect(SETTINGS_PAGE_SRC).toContain('s.coachTour?.id === "settings" ? s.coachTour.step : -1');
+    expect(SETTINGS_PAGE_SRC).toContain("TOURS.settings.steps[tourStep]?.screen");
   });
 });
 

@@ -47,7 +47,8 @@ import { SetupApproval } from "../setup/SetupApproval";
 import { isHeldOffline } from "../../lib/heldOffline";
 import { QueueTab } from "./QueueTab";
 import { ThreadTab } from "./ThreadTab";
-import { CodeMapTab, prefetchCodeMap } from "./CodeMapTab";
+import { CodeMapTab } from "./CodeMapTab";
+import { useCodeTree } from "../settings/experimental/CodeTree";
 import { SessionUsageChip } from "../usage/SessionUsageChip";
 import { useMe } from "../../lib/presence";
 import { PaneMoreMenu, type MenuAsker } from "./PaneMoreMenu";
@@ -114,8 +115,6 @@ type Tab = "agent" | "shell" | "diff" | "queue" | "map" | "flight" | "thread";
 
 /** Tabs that need git (the Map reads the worktree's files, diff and imports). */
 const GIT_TABS: ReadonlySet<string> = new Set(["diff", "map"]);
-/** Idle before the focused pane warms its Map (a click-through of several panes must not start several). */
-const MAP_PREFETCH_MS = 1500;
 
 /** Tabs this pane can draw a body for. A saved or requested tab outside it
  * shows the Agent tab instead of an empty pane. */
@@ -232,6 +231,8 @@ function PaneImpl({
   const mapSeen = useSyncExternalStore(subscribeCodemapSeen, seenAt, seenAt);
   const dismissedAt = useCallback(() => dismissedFor(title), [title]);
   const mapDismissed = useSyncExternalStore(subscribeMapDismissed, dismissedAt, dismissedAt);
+  // Settings › Experimental › Code tree: the Map tab in the head (OD-82).
+  const codeTree = useCodeTree().on;
   const rzChip = redZoneChip(inst.redzone, mapSeen);
   const mapBadge = mapTabBadge(rzChip, inst.diff_stat?.files || 0);
   // What the Diff tab reloads on: the session's diff stats moving.
@@ -626,14 +627,8 @@ function PaneImpl({
     return () => document.removeEventListener("keydown", onKey, true);
   }, [focused, missing, loading, histPane, paneFind, tab, title]);
 
-  // The Map is warmed for the pane you are looking at (focused, git, not
-  // already on the Map tab) after a short idle, so clicking Map paints at
-  // once — nine panes may exist, so never for all of them at once.
-  useEffect(() => {
-    if (!focused || !gitHere || missing || loading || tab === "map") return;
-    const t = setTimeout(() => void prefetchCodeMap(title), MAP_PREFETCH_MS);
-    return () => clearTimeout(t);
-  }, [focused, gitHere, missing, loading, tab, title]);
+  // Nothing warms the Map (the Code tree) ahead of a click any more: it is
+  // built when its tab is opened, never at session start or on focus (OD-82).
 
   const showTab = (t: Tab) => {
     // A tab click while the full-history overlay covers the body is
@@ -936,8 +931,10 @@ function PaneImpl({
   // The Map arrives by itself when a situation calls for it (lib/mapSituation:
   // merge trouble, a rule hit, a plan waiting) and leaves when it is over.
   // Arriving only ADDS the tab — it never switches this pane's tab or moves
-  // focus; a click on it opens the Map framed on what matters.
-  const arrived = mapSituation({
+  // focus; a click on it opens the Map framed on what matters. Only with
+  // Settings › Experimental › Code tree on (OD-82): off, the tile has no Map
+  // tab, and the rules it shows are reached by their own links.
+  const arrived = codeTree && mapSituation({
     git: gitHere,
     redzone: inst.redzone,
     merge_state: inst.merge_state,
@@ -953,7 +950,9 @@ function PaneImpl({
     thread: threadShown,
     calm,
     queueBusy,
-    mapArrived: !!arrived,
+    // Code tree on puts the Map tab back in a default head (a customized
+    // head keeps the person's choice, plus the Map arriving by itself).
+    mapArrived: !!arrived || (codeTree && paneHeader === null),
     flight: true,
   });
   // One tab row per grid (UX unity, pass 1): a default header shows Queue,
@@ -962,11 +961,15 @@ function PaneImpl({
   // "Add a stop…"), and the tab you are on always stays. A header the person
   // customized keeps their choice.
   const tabHasState = (id: PaneTabId) =>
-    id === "queue" ? queueBusy : id === "map" ? !!arrived : id === "flight" ? !!inst.flight : true;
-  const items =
+    id === "queue" ? queueBusy : id === "map" ? codeTree : id === "flight" ? !!inst.flight : true;
+  const itemsAll =
     paneHeader === null
       ? { ...headerAll, tabs: headerAll.tabs.filter((id) => id === tab || tabHasState(id)) }
       : headerAll;
+  // Code tree off: no Map tab in the head, pinned or not — except while you
+  // are on it (a link to a plan, a refused push or ⋯ › Code map opened it).
+  const items =
+    codeTree || tab === "map" ? itemsAll : { ...itemsAll, tabs: itemsAll.tabs.filter((id) => id !== "map") };
   const shows = (id: PaneButtonId) => items.buttons.includes(id);
   // The ⋯ menu: the session's one menu (lib/sessionMenu), less the tabs this
   // header already shows, plus what only a pane has — and everything the

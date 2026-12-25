@@ -41,13 +41,12 @@ import { keymapVersion, subscribeKeymap } from "../lib/keymap";
 import { usableShortcuts } from "./palette/ShortcutsSheet";
 import { newSession } from "../lib/viewMode";
 import { openWhatsNew } from "./whatsNew/WhatsNew";
-import { openSessionFinder } from "../lib/sessionFinder";
+import { TopBoxField } from "./omnibox/TopBox";
 import { FeatureTips } from "./tips/FeatureTips";
 import { HelpMenu } from "./sidebar/HelpMenu";
 import { registerBarItem } from "./bars/registry";
 import { useBarItemShown, useBarMenu } from "./bars/BarItem";
 import { btnClass } from "./ui/Button";
-import { Kbd } from "./ui/Kbd";
 import { Menu, useMenuTrigger, type MenuEntry, type MenuItem } from "./ui/Menu";
 import { Tooltip } from "./ui/Tooltip";
 import { usePopouts } from "../lib/popout";
@@ -260,34 +259,12 @@ function MoreMenu({ light }: { light: boolean }) {
   );
 }
 
-// ---- the top box's slot -----------------------------------------------------------
+// ---- the top box -------------------------------------------------------------------
 
-/** Where the top box goes (T-020): centred on the window, 180–540 px. Until
- * it lands, the slot holds what the old bar's magnifier did: the session
- * finder (one finder, however you reach it), with the mic beside it. */
+/** The top box (components/omnibox/TopBox, T-020): centred on the window,
+ * 180–540 px, the mic inside it. */
 function TopBoxSlot({ showMic }: { showMic: boolean }) {
-  useKeymapVersion();
-  const k = barKey("filter");
-  const pk = barKey("palette");
-  return (
-    <div className="tb-box-slot" id="tb-box">
-      <button
-        id="palette-btn"
-        type="button"
-        className="tb-box"
-        aria-label="Find a session"
-        title={
-          "Find a session by name, branch, task or device" + (k ? " · " + k : "") + (pk ? " — every command: the palette · " + pk : "")
-        }
-        onClick={() => openSessionFinder()}
-      >
-        <Icon name="search" size={14} />
-        <span className="tb-box-words">Find a session…</span>
-        {k && <Kbd>{k}</Kbd>}
-      </button>
-      {showMic && <TopBarMic />}
-    </div>
-  );
+  return <TopBoxField after={showMic ? <TopBarMic /> : undefined} />;
 }
 
 // ---- the bar ------------------------------------------------------------------------

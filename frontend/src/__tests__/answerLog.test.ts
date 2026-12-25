@@ -53,7 +53,7 @@ describe("the record", () => {
   });
 });
 
-describe("Decisions' Done group persists", () => {
+describe("Every answer in the stack is written down", () => {
   it("is read from the record: this half-day's answers, not the undone ones, one per card", () => {
     const list = [
       a({ key: "c", at: NOW - 60_000 }),
@@ -64,9 +64,13 @@ describe("Decisions' Done group persists", () => {
     ];
     expect(log.doneFromLog(list, NOW).map((x) => x.key)).toEqual(["a", "c"]);
   });
-  it("the deck starts its Done group from it and writes each answer down", () => {
+  it("the stack writes each answer down; its struck-through rows last the visit (SPEC §6.4)", () => {
     const view = code("components/decisions/DecisionsView.tsx");
-    expect(view).toContain("doneFromLog(answerLog(), Date.now()).map(");
+    // "Answered cards stay struck through with ✓ until you leave the view":
+    // the queue's decided rows start empty each visit; the log keeps every
+    // answer for Your answers.
+    expect(view).toContain("const [decided, setDecided] = useState<Decided[]>([]);");
+    expect(view).not.toContain("doneFromLog(");
     expect(view).toContain('logAnswer({ title: card.title || "", want: card.want || "", answer: word, key: card.key, from: "deck" });');
     expect(view).toContain("markUndone(last.key);");
   });
@@ -97,8 +101,9 @@ describe("Undo, where the answer can be taken back", () => {
     // A permission Yes is with the agent: no Undo is offered for it.
     expect(undoKind({ review: undefined }, { op: "answer", key: "1" } as never)).toBe("none");
   });
-  it("stays long enough to press, and the List has it as the cards do", () => {
-    expect(UNDO_MS).toBeGreaterThanOrEqual(8000);
+  it("stays the SPEC's 4 s, and the List has it as the cards do", () => {
+    // SPEC §6.3: "<the Yes words> — csv-export · Undo" for 4 s (8 s before 1.0).
+    expect(UNDO_MS).toBe(4000);
     const detail = code("components/todo/review/CheckCardDetail.tsx");
     expect(detail).toContain("const back = verdictUndoable(v, r)");
     expect(detail).toContain('void postVerdict(card.id, "reopen").then(');

@@ -50,11 +50,12 @@ describe("Terminal and Map hang off the person's choice, never `compact`", () =>
     expect(pane).not.toMatch(/\bcompact\b/);
     expect(pane).not.toContain("paneNarrow");
     expect(pane).toContain("const headerAll = headerItems(paneHeader, {");
-    // The default header draws Queue, Map and Route only when they hold
-    // something (or are the open tab); the rest wait in ⋯. A customized
-    // header keeps exactly the person's choice.
+    // The default header draws Queue and Route only when they hold
+    // something (or are the open tab), and Map while Settings › Experimental ›
+    // Code tree is on (OD-82); the rest wait in ⋯. A customized header keeps
+    // exactly the person's choice.
     expect(pane).toContain(
-      'id === "queue" ? queueBusy : id === "map" ? !!arrived : id === "flight" ? !!inst.flight : true;',
+      'id === "queue" ? queueBusy : id === "map" ? codeTree : id === "flight" ? !!inst.flight : true;',
     );
     expect(pane).toContain("? { ...headerAll, tabs: headerAll.tabs.filter((id) => id === tab || tabHasState(id)) }");
     // The tile head (grid/PaneHead) draws the tablist the pane describes.

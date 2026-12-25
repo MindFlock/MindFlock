@@ -1,32 +1,370 @@
-/* Settings dialog. The panel is a FIXED size — width and height don't change
-   with the selected screen; each screen's content scrolls inside
-   #settings-screens instead of resizing the dialog. Its top edge is the
-   top-bar dialogs' shared one (.modal.top-dialog, Modal.css), and so is its
-   ceiling: the 760px height gives way to it in a short window.
+/* Settings as a page (SettingsPage.tsx, SPEC §9.1): under the two top bars,
+   over the view you came from (still mounted beneath it), down to the bottom
+   bar. The 256 px nav on the left; the content in a 720 px column, centred.
 
    Spacing inside Settings runs on one scale — 4 / 8 / 12 / 16 / 24 / 32 — and
    one rule: things that belong together sit close, things that are different
    sit far apart. A field's label, control and hint are 6px apart; the next
    field starts --set-rhythm (24px) below, so a hint can never read as the
    label of the field under it. A section title leads its group by 16px and
-   gets 40px (16 + the rhythm) above it. */
+   gets 40px (16 + the rhythm) above it.
+
+   #settings-panel was the dialog's card; the screens' own rules are scoped to
+   it, so it stays as a wrapper that lays out nothing (display: contents) and
+   carries the scope and the spacing variables. */
 #settings-panel {
   --set-rhythm: 24px;
   --set-tight: 6px;
-  background: var(--panel);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
-  /* The dialog frame's top inset: 16px, the same in Settings, Intake, New,
-     Schedule and To-do, so every title row sits at one height under the
-     shared top edge (.modal.top-dialog, Modal.css). */
-  padding: 16px 24px 24px;
-  width: 860px;
-  max-width: calc(100vw - 32px);
-  box-sizing: border-box;
-  height: 760px;
+  display: contents;
+}
+
+/* The page box. An id beats the .modal backdrop it is drawn with (the shared
+   Modal shell: its Escape stack, keyboard guard and focus). Same level as a
+   .modal (50): under the two top bars (59, 60), which stay in view. */
+#settings-page.modal.set-page {
+  inset: var(--topbar-h, 40px) 0 0 0;
+  z-index: 50;
+  background: var(--bg);
+  display: grid;
+  grid-template-columns: 256px minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+  align-items: stretch;
+  justify-content: stretch;
+}
+
+body:has(.mf-bottom-bar) #settings-page.set-page {
+  bottom: var(--bottom-bar-h);
+}
+
+/* While the first-run card is up (firstRun.css, z 790, the whole window) the
+   page draws above it, so a link from the card opens where it can be seen;
+   leaving the page shows the card again. Under ui/Dialog and ui/Sheet (800). */
+body:has(.fr-layer) #settings-page.set-page {
+  z-index: 795;
+  inset: 0;
+}
+
+/* -- The nav --------------------------------------------------------------- */
+
+#settings-page #settings-nav {
+  width: auto;
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: 1px;
+  min-height: 0;
+  overflow: hidden;
+  box-sizing: border-box;
+  background: var(--panel);
+  border-right: 1px solid var(--hair);
+  padding: var(--s2) var(--s2) 0;
+}
+
+.set-nav-back {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 var(--s2);
+  border: 0;
+  border-radius: var(--r6);
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: var(--fs-md);
+  text-align: left;
+  cursor: pointer;
+}
+
+.set-nav-back:hover {
+  background: var(--hover);
+  color: var(--text);
+}
+
+#settings-page .set-search {
+  flex: none;
+  margin: var(--s1) 2px var(--s2);
+}
+
+/* Finish setting up · N left: a ring with the bird, the count, what is left. */
+.set-nav-finish {
+  flex: none;
+  display: grid;
+  grid-template-columns: 26px minmax(0, 1fr);
+  gap: 0 var(--s2);
+  align-items: center;
+  margin: 0 2px var(--s1);
+  padding: 7px 10px;
+  border: 0;
+  border-radius: var(--r8);
+  background: var(--hover);
+  color: var(--text);
+  font: inherit;
+  font-size: var(--fs-sm);
+  text-align: left;
+  cursor: pointer;
+}
+
+.set-nav-finish:hover {
+  background: var(--press);
+}
+
+.set-nav-finish-ring {
+  grid-row: 1 / 3;
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  box-sizing: border-box;
+  border: 3px solid var(--accent);
+  border-radius: 50%;
+  color: var(--text);
+}
+
+.set-nav-finish-title {
+  font-weight: 600;
+}
+
+.set-nav-finish-title,
+.set-nav-finish-sub {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  line-height: 17px;
+}
+
+.set-nav-finish-sub {
+  color: var(--muted);
+  font-size: var(--fs-micro);
+}
+
+/* The sections and projects scroll; Back, Search and the foot stay put. */
+.set-nav-list {
+  flex: 1 1 0;
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  margin: 0 calc(-1 * var(--s2));
+  padding: 0 var(--s2) var(--s2);
+}
+
+.set-nav-list > * {
+  flex: none;
+}
+
+#settings-page .set-nav-group {
+  margin: 0;
+  padding: 10px 10px 3px;
+  font-size: var(--fs-micro);
+  font-weight: 600;
+  letter-spacing: 0;
+  text-transform: none;
+  line-height: 13px;
+  color: var(--muted);
+  opacity: 1;
+}
+
+#settings-page .set-nav-item {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: 100%;
+  height: 28px;
+  box-sizing: border-box;
+  padding: 0 10px;
+  border-radius: var(--r6);
+  color: var(--text);
+  font-size: var(--fs-md);
+  font-weight: 400;
+}
+
+#settings-page .set-nav-item .mf-icon {
+  flex: none;
+  color: var(--muted);
+}
+
+#settings-page .set-nav-item:hover {
+  background: var(--hover);
+}
+
+#settings-page .set-nav-item.active {
+  background: var(--sel);
+  font-weight: 400;
+}
+
+#settings-page .set-nav-item.active .mf-icon {
+  color: var(--text);
+}
+
+.set-nav-label {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.set-nav-count {
+  margin-left: auto;
+  font-size: var(--fs-micro);
+  color: var(--muted);
+}
+
+.set-nav-foot {
+  flex: none;
+  margin: 0 calc(-1 * var(--s2));
+  padding: var(--s1) var(--s2) var(--s2);
+  border-top: 1px solid var(--hair);
+}
+
+/* -- The content ----------------------------------------------------------- */
+
+#settings-page #settings-screens {
+  min-width: 0;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 22px 28px 60px;
+}
+
+.set-page-col {
+  max-width: 720px;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: var(--set-rhythm, 24px);
+}
+
+.set-page-head {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s1);
+}
+
+.set-page-crumb {
+  font-size: var(--fs-micro);
+  color: var(--muted);
+}
+
+.set-page-crumb-link {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.set-page-crumb-link:hover {
+  color: var(--text);
+  text-decoration: underline;
+}
+
+.set-page-title-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.set-page-title {
+  margin: 0;
+  font-size: var(--fs-xl);
+  font-weight: 600;
+  line-height: 1.3;
+  color: var(--text);
+}
+
+.set-page-lede {
+  margin: 0;
+  font-size: var(--fs-md);
+  line-height: 1.5;
+  color: var(--muted);
+}
+
+.set-page-value {
+  font-size: var(--fs-sm);
+  color: var(--muted);
+}
+
+/* A section's drill-ins ("System logs ›"): rows of one card at its foot. */
+.set-drills {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border: 1px solid var(--hair);
+  border-radius: var(--r12);
+  background: var(--panel);
+}
+
+.set-drill {
+  display: flex;
+  align-items: center;
+  gap: var(--s3);
+  padding: 10px 14px;
+  border: 0;
+  border-top: 1px solid var(--hair);
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.set-drill:first-child {
+  border-top: 0;
+}
+
+.set-drill:hover {
+  background: var(--hover);
+}
+
+.set-drill .mf-icon {
+  flex: none;
+  color: var(--muted);
+}
+
+.set-drill-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  flex: 1;
+  min-width: 0;
+}
+
+.set-drill-title {
+  font-size: var(--fs-md);
+  font-weight: 500;
+}
+
+.set-drill-sub {
+  font-size: var(--fs-sm);
+  color: var(--muted);
+}
+
+/* A phone-width window: the nav is Back, Search and one select above the
+   content (screens.css hides the items and shows the select). */
+@media (max-width: 600px) {
+  #settings-page.modal.set-page {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr);
+  }
+
+  #settings-page #settings-nav {
+    overflow: visible;
+    border-right: 0;
+    border-bottom: 1px solid var(--hair);
+    padding-bottom: var(--s2);
+  }
+
+  #settings-page .set-nav-list,
+  #settings-page .set-nav-foot,
+  #settings-page .set-nav-finish {
+    display: none;
+  }
+
+  #settings-page #settings-screens {
+    padding: var(--s4);
+  }
 }
 
 .set-row {
@@ -351,9 +689,9 @@ p.set-hint {
   gap: 10px;
 }
 
-/* A screen that names itself for use outside Settings: the screen head
+/* A screen that names itself for use outside Settings: the page's head
    already says it, so it is not said twice. */
-#settings-screens .set-screen-head ~ .set-screen-own-title {
+#settings-screens .set-screen-own-title {
   display: none;
 }
 

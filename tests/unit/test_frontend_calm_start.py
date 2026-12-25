@@ -63,14 +63,17 @@ class TestNewDialog:
         assert "Insert saved text…" in code
         assert 'openDialogFor("prompts", "new")' in code
 
-    def test_the_tab_strip_waits_for_a_tracker(self):
+    def test_new_has_no_tab_strip(self):
+        # T-051 (decision 87, SPEC §8.4.1): one dialog, one screen, no tabs.
+        # The Session/Ticket strip (once drawn only with a tracker) is gone,
+        # whatever is connected.
         code = _code(_new())
-        assert "const ticketingOk = !!config?.caps?.ticketing;" in code
-        assert 'const shownTab: NewTab = ticketingOk ? tab : "session";' in code
-        # The strip only draws when there is a tracker (the title row's
-        # tab slot is fed ``tabs && (…)``).
-        assert re.search(r"\btabs\s*&&\s*\(", code)
-        assert "tabs={ticketingOk}" in code
+        assert "ticketingOk" not in code
+        assert "shownTab" not in code
+        assert "NEW_TABS" not in code
+        assert "nf-tabs" not in code
+        assert "<NewTicketPane" not in code
+        assert "<NewWorkHead" in code
 
     def test_page_one_start_reads_for_one_session_and_starts_a_list(self):
         # 2026-12-01: the separate "Let the agent pick the folder…" button is

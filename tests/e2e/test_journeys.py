@@ -140,9 +140,12 @@ def test_new_session(mf_server, page, open_app):
     expect(dialog).to_be_visible(timeout=10_000)
     expect(dialog).to_contain_text("New")
 
-    # The dialog opens on its "describe it" page; the form is one click away.
+    # The dialog opens on its one screen (T-051): the box, the chips, the
+    # Route row. The full form is one click away, under More options.
     skip = dialog.locator("#new-describe-skip")
     expect(skip).to_be_visible(timeout=10_000)
+    expect(skip).to_contain_text("More options")
+    expect(dialog.locator("#new-route-row")).to_be_visible()
     skip.click()
     folder = dialog.locator("#new-repo-path")
     expect(folder).to_be_visible(timeout=10_000)
@@ -228,16 +231,18 @@ def test_close_and_reopen(mf_server, page, open_app):
 # connections
 # --------------------------------------------------------------------------- #
 def test_connections(mf_server, page, open_app):
-    """Settings → Connections: every row names a service and shows a status
-    word. The words are read from the DOM and only asserted non-empty, so a
-    rename of the labels does not break this."""
+    """Settings › Health › What MindFlock talks to (the Connections screen):
+    every row names a service and shows a status word. The words are read
+    from the DOM and only asserted non-empty, so a rename of the labels does
+    not break this. Settings is a page (SPEC §9.1); Health is its section."""
     open_app(mf_server)
 
     page.locator("#settings-btn").click()
-    dialog = page.locator("#settings-dialog")
-    expect(dialog).to_be_visible(timeout=10_000)
-    dialog.locator(".set-nav-item[data-screen='connections']").click()
-    screen = dialog.locator(".set-screen[data-screen='connections']")
+    settings = page.locator("#settings-page")
+    expect(settings).to_be_visible(timeout=10_000)
+    settings.locator(".set-nav-item[data-section='health']").click()
+    expect(page).to_have_url(re.compile(r"#settings/health$"))
+    screen = settings.locator(".set-screen[data-screen='connections']")
     expect(screen).to_be_visible()
 
     rows = screen.locator(".conn-row")

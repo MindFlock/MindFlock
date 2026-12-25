@@ -204,11 +204,13 @@ describe("the context start", () => {
     expect(startAt(["a", "b"], -1)).toEqual(["a", "b"]);
   });
 
-  it("every door into Decisions starts at the focused session: the View switch, Alt+J, #decisions, the top bar", () => {
+  it("a plain door (the View switch, Alt+J, the lower bar's tab) starts at the oldest card; one that names a card starts there (T-034)", () => {
     useUi.setState({ focused: "halt" });
     setView("decisions");
     expect(useUi.getState().view).toBe("decisions");
-    expect(useUi.getState().deckStart).toMatchObject({ target: "halt" });
+    // SPEC §6.6: the oldest card of the first group, not the focused session.
+    expect(useUi.getState().deckStart).toMatchObject({ target: "" });
+    expect(useUi.getState().deckStart!.back).toBeUndefined();
     const n = useUi.getState().deckStart!.n;
     // Again from elsewhere (a bell row): its key, a new request.
     useUi.getState().openDecisions({ target: "flight:f_halted" });
@@ -316,9 +318,10 @@ describe("one at a time or the list (lib/deckMode)", () => {
     expect(STORE.indexOf("dropOldDeckMode();")).toBeGreaterThan(0);
     expect(STORE.indexOf("dropOldDeckMode();")).toBeLessThan(STORE.indexOf("export const useUi = create"));
     expect(STORE).not.toContain("settleDeckMode");
-    // Only the toggle writes the choice.
-    expect(squash(code("components/decisions/DecisionsView.tsx")).match(/setDeckMode\(/g)).toHaveLength(1);
-    expect(squash(code("components/decisions/DecisionsView.tsx"))).toContain("const chooseMode = (m: DeckMode) => { setDeckMode(m);");
+    // Only the toggle writes the choice: the lower bar's (T-034 took the
+    // view's own toggle out of its head).
+    expect(squash(code("components/decisions/DecisionsView.tsx"))).not.toContain("setDeckMode(");
+    expect(squash(code("components/LowerBar.tsx"))).toContain("onChange={(v) => setDeckMode(v)}");
   });
 
   it("the first open shows a one-time hint at the toggle, in words for the mode it opened in", () => {
@@ -332,8 +335,10 @@ describe("one at a time or the list (lib/deckMode)", () => {
     expect(modeHintWords("list")).toContain("For one card at a time, switch here.");
     // A new key: everyone v0.19.0 put on the List is told once where it went.
     expect(kv.has("mf_decisions_mode_hint2")).toBe(true);
+    // The view no longer draws it (T-034): the switch is always in the lower
+    // bar's middle while Needs you is open, so there is nothing to point at.
     const view = squash(code("components/decisions/DecisionsView.tsx"));
-    expect(view).toContain("const [hint, setHint] = useState(() => !windowed && !modeHintSeen());");
-    expect(view).toContain('<span className="dc-mode-hint" id="dc-mode-hint" role="note">');
+    expect(view).not.toContain("modeHintSeen(");
+    expect(view).not.toContain("dc-mode-hint");
   });
 });

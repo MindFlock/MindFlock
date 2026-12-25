@@ -61,7 +61,9 @@ describe("the upper bar is what you do; the lower bar is where you are (SPEC §5
     const lower = code("components/LowerBar.tsx");
     expect(lower).toContain("const tally = todoTally(needsYouCount(useNeedsYou()), useTodoBadge());");
     expect(lower).toContain("const pill = placePill(tally);");
-    expect(lower).toContain("needs: pill ? pill.n : 0,");
+    // While the stack is open it says the number itself (T-034).
+    expect(lower).toContain("const shown = live === undefined ? pill : live;");
+    expect(lower).toContain("needs: shown ? shown.n : 0,");
     expect(TOPBAR).not.toContain("useNeedsYou");
   });
 });
