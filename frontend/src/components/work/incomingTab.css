@@ -1,0 +1,147 @@
+/* Incoming, a view of its own (SPEC §8.4.2, T-053): a page under the two
+   top bars over the view under it — the same box as Settings
+   (settings/SettingsDialog.css #settings-page). Tokens only; colour only in
+   status icons and route dots (SPEC §4.3). */
+#incoming-page.modal.inc-page {
+  inset: var(--topbar-h, 40px) 0 0 0;
+  z-index: 50;
+  background: var(--bg);
+  display: block;
+  overflow: auto;
+}
+body:has(.mf-bottom-bar) #incoming-page.inc-page {
+  bottom: var(--bottom-bar-h);
+}
+.inc-wrap {
+  max-width: calc(var(--s6) * 25);
+  margin: 0 auto;
+  padding: var(--s5) var(--s5) var(--s6);
+  box-sizing: border-box;
+}
+/* The Intake panel's frame rules (IntakeDialog.css) were a card's: the page
+   is no card. */
+#incoming-page #intake-panel {
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+  width: auto;
+  max-width: none;
+  max-height: none;
+  padding: 0;
+  margin: 0;
+}
+
+/* The title row: "Incoming", its pill, one line; the page's buttons. */
+.inc-head {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--s3);
+  margin-bottom: var(--s3);
+}
+.inc-head-text {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.inc-title {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  margin: 0;
+  font-size: var(--fs-xl);
+  font-weight: var(--fw-semibold);
+  line-height: 1.3;
+  color: var(--text);
+}
+.inc-pill {
+  padding: 0 var(--s2);
+  border-radius: var(--r10);
+  background: var(--panel-2);
+  color: var(--muted);
+  font-size: var(--fs-micro);
+  font-weight: var(--fw-medium);
+  line-height: 18px;
+}
+.inc-line {
+  margin: var(--s1) 0 0;
+  color: var(--muted);
+  font-size: var(--fs-md);
+  line-height: var(--lh);
+}
+.inc-head-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  flex: none;
+}
+.inc-seg {
+  margin: var(--s2) 0 var(--s4);
+}
+
+/* A ticket source's heading: its route and Auto-start before Edit. */
+.inc-src-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s3);
+}
+.inc-takes {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s2);
+  color: var(--muted);
+  font-size: var(--fs-sm);
+  white-space: nowrap;
+}
+.inc-route-chip {
+  cursor: pointer;
+}
+.inc-auto {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s2);
+  color: var(--muted);
+  font-size: var(--fs-sm);
+}
+/* The source editor is a dialog drawn in place: its heading slot holds no box. */
+.ik-editor:has(> .ui-dlg-layer) {
+  display: contents;
+}
+
+/* Start ▾: one split button. */
+.ik-split {
+  display: inline-flex;
+  align-items: stretch;
+}
+.ik-split > .pr-review-btn:first-child {
+  border-top-right-radius: 0;
+  border-bottom-right-radius: 0;
+}
+.ik-split > .ik-start-more {
+  border-top-left-radius: 0;
+  border-bottom-left-radius: 0;
+  border-left: 1px solid color-mix(in srgb, currentColor 25%, transparent);
+  padding-left: var(--s1);
+  padding-right: var(--s1);
+  min-width: 0;
+}
+/* A started item: its route's dots and "Running in csv-export". */
+.ik-running-in {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s2);
+  color: var(--muted);
+  font-size: var(--fs-sm);
+  white-space: nowrap;
+}
+.ik-skipped {
+  margin: var(--s3) 0 0;
+  font-size: var(--fs-sm);
+}
+
+/* "Connect another source" at the foot. */
+.inc-connect {
+  display: flex;
+  align-items: center;
+  gap: var(--s3);
+  margin-top: var(--s4);
+  font-size: var(--fs-sm);
+}

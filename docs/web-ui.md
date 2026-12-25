@@ -4663,12 +4663,12 @@ built-in alias.
 | `Ctrl+P` / `Ctrl+Shift+P` | Command palette (fuzzy: focus session, rename, send/queue, commit/push/PR/IDE, work, settings, doctor, shortcuts…) |
 | `Ctrl+B` | Toggle sidebar |
 | `Ctrl+N` / `Alt+N` | New-session dialog — in the Overview, a new-session card in the middle of the view |
-| `Alt+I` | Incoming work — tickets, PRs and issues waiting to become sessions |
+| `Alt+I` | Incoming — tickets, PRs and issues waiting to become sessions (Arrived; `Alt+S` opens Scheduled) |
 | `Alt+T` | Your list — your own to-dos and notes, Decisions' Your list tab (the pinned pane instead, if you pinned it) |
 | `Ctrl+Y` | Switch views — Terminals, Routes and Needs you in turn (the Overview is Routes › Canvas; see [Two views](#two-views-terminals-and-overview)); fires from a terminal too, never from a text field or behind a dialog |
 | `Alt+J` | Decisions — everything waiting on you, one card at a time; again goes back to the Terminals view (see [Decisions](#decisions-what-waits-on-you-in-one-place)); fires from a terminal too, never from a text field or behind a dialog |
 | `Alt+V` | Verify — pushed changes nobody has checked |
-| `Alt+S` | Schedule — templates (and scheduled flyways) that start sessions on their own |
+| `Alt+S` | Incoming › Scheduled — templates (and scheduled flyways) that start sessions on their own |
 | `Alt+P` | The top box — tell your agents anything; each thought goes to the right session (see [Sending to a session](#sending-to-a-session)); again closes it. Not from a text field or a terminal |
 | `Ctrl+T` (`Alt+Space` is the browser-safe alias: Chrome reserves Ctrl+T for a new tab) | Talk to the focused session through the top-bar mic — hold it (hold-to-talk) or press once to start and again to stop (click-to-talk), following the mic's push-to-talk mode. Works while a terminal has focus; the keystroke never reaches the terminal (no readline transpose; Option+Space on a Mac types no non-breaking space either). Key-repeat while held is ignored, and letting go of either key — or switching away from the window — ends a hold. The keymap only reports the key: it fires a `mindflock:voice-talk` window event with `detail.phase` `"down"` / `"up"`, and the mic decides what that means. Rebindable like the rest; a rebind applies to the release as well as the press |
 | `Ctrl+Tab` / `Ctrl+Shift+Tab` (also `Ctrl+PgDn` / `Ctrl+PgUp`) | Next / previous window — sessions and open windows (assistant, logs, extension panes), one list |
@@ -7816,6 +7816,36 @@ on that device. A peer's shared session stays read-only (*only they can move
 its route on*).
 
 ## Incoming work
+
+**1.0: Incoming is a view of its own** (SPEC §8.4.2, T-053;
+`frontend/src/components/work/IncomingTab.tsx`). It is the first step of the
+lower bar's loop **Incoming › Routes › Needs you**: the **Incoming** tab
+(`#intake-btn`, `Alt+I`) opens it as a page under the two top bars, over the
+view you came from (the frame Settings uses), so `Esc`, the tab again or
+another view's tab puts you back. The lower bar's middle then shows its two
+tabs, **Arrived** (`#incoming`) and **Scheduled** (`#incoming/scheduled`,
+`Alt+S`: today's schedule, embedded); `#new/incoming` lands on Incoming. In
+the store it is still `openDialog === "intake"`, so every older link below
+keeps landing. Arrived (the Intake window's content,
+`components/intake/IntakeDialog.tsx`) has a title row (**Incoming**, *N new*,
+one line, **?**, **File a ticket…** on Tickets, **Auto-start…** with its
+count, **+ Add source**), then a `ui/Segment`: **Tickets · Pull requests ·
+Issues · Epics** (the old tab ids `#intake-tab-<key>` are its options). A
+ticket source's heading reads **New stories take [route ▾]** (its route,
+saved on the source as the editor's Route row saves it; a source never
+merges by itself) and carries the **Auto-start** switch (one switch for every
+ticket source: the pipeline's ticket half); **Edit** opens the source editor
+as an M dialog. A ticket row's **Start ▾** offers a route *for this ticket
+only* (the source keeps its own), **Save as an idea in Your list** (the idea
+says the ticket's reference, title and link, and the ticket leaves Arrived)
+and **Skip** (hidden here on this computer, with Undo; *N skipped · Show them
+again* at the foot). A started row says *Running in <session>* with its
+route's dots. Ticket starts send `from: "incoming"` and, from Start ▾, the
+route as `plan`. Today's **Auto-start** tab is the **Auto-start…** dialog:
+the three switches, sessions at once, the ticket session options and what
+will start next (an old `autostart` link opens it). **+ Connect another
+source** sits at the foot. What follows describes the pieces as they were
+built; where it says *dialog* or *tab strip*, read *page* and *Segment*.
 
 **Where your sessions come from.** (The dialog's head is the shared title row —
 *Incoming work*, the tour **?**, **+ Add source**, **Close** — then one line saying

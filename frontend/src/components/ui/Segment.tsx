@@ -18,6 +18,8 @@ import "./form.css";
 export type SegmentOption<T extends string = string> = {
   value: T;
   label: string;
+  /** The option button's id (a deep link or a test that points at it). */
+  id?: string;
   icon?: IconName;
   /** Why it cannot be chosen now (dims it; read as its description). */
   disabled?: string;
@@ -82,6 +84,7 @@ export function Segment<T extends string = string>({ options, value, onChange, l
         return (
           <button
             key={o.value}
+            id={o.id}
             ref={(el) => {
               refs.current[i] = el;
             }}

@@ -125,14 +125,17 @@ def test_verify_is_not_on_the_top_bar():
 
 def test_schedule_is_found_without_the_command_prompt():
     """The owner couldn't find templates ("only through the command prompt").
-    The upper bar lost its Schedule button in 1.0 (SPEC §5.1); until Incoming ›
-    Scheduled holds it (T-053), ⋯ More has a Schedule row that says how many
-    scheduled runs failed, and Alt+S opens it."""
+    The upper bar lost its Schedule button in 1.0 (SPEC §5.1); ⋯ More has a
+    Schedule row that says how many scheduled runs failed, and Alt+S opens
+    Incoming › Scheduled (SPEC §8.4.2, T-053), which holds the same schedule."""
     src = _code("components/TopBar.tsx")
     assert 'schedule: () => openDialogFor("schedule"),' in src
     assert '...row("schedule", "Schedule", "schedule", "schedule", a.schedule),' in src
-    assert 'run: () => useUi.getState().openDialogFor("schedule"),' in _code(
+    assert 'run: () => useUi.getState().openDialogFor("intake", "scheduled"),' in _code(
         "lib/keymap.ts"
+    )
+    assert "<TemplatesDialog embedded target={null} />" in _code(
+        "components/work/IncomingTab.tsx"
     )
     css = (_SRC / "components" / "TopBar.css").read_text()
     assert "#schedule-btn" not in css
