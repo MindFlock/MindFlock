@@ -277,14 +277,47 @@ async def post_release(hid: str, request: Request) -> JSONResponse:
     return JSONResponse(res, status_code=200 if res.get("ok") else 409)
 
 
+async def _discard_for_sender(hid: str, request: Request) -> dict:
+    """The answer to an abort for a move that made nothing here: what that
+    device sent for it is dropped. Only over the device link (the caller's
+    own identity decides whose transfers), never for a guest link."""
+    from backend.web.core import guests as _guests
+    from backend.web.core import remote as _remote
+    from backend.web.core import remote_origin as _remote_origin
+
+    out: dict = {"ok": True, "gone": True}
+    try:
+        body = await request.json()
+    except Exception:  # noqa: BLE001 — no body: nothing named
+        body = None
+    sent = body.get("transfers") if isinstance(body, dict) else None
+    if not isinstance(sent, list) or not sent:
+        return out
+    if _guests.scope_guest(request) is not None or not _remote.from_remote(request):
+        out["discarded"] = []
+        return out
+    who = _remote_origin.caller(request)
+    out["discarded"] = await asyncio.to_thread(
+        _handoff.discard_sent,
+        hid,
+        sent,
+        str(who.get("device") or ""),
+        bool(who.get("verified")),
+    )
+    return out
+
+
 @router.post("/api/placement/handoff/{hid}/abort")
 async def post_abort(hid: str, request: Request) -> JSONResponse:
     """The sender rolled back (or restarted mid-move): the copy made here for
     this move closes, and what a person queued on it goes back in the
-    answer (``queued``) so the sender keeps it. Unknown id = already gone."""
+    answer (``queued``) so the sender keeps it. Unknown id = already gone;
+    then the inbox transfers the body names (``{transfers: [id]}``: what
+    the sender sent for this move before it stopped) leave the inbox when
+    that device sent them (``discarded``, core.placement_handoff.discard_sent)."""
     r = _handoff.received(hid)
     if r is None:
-        return JSONResponse({"ok": True, "gone": True})
+        return JSONResponse(await _discard_for_sender(hid, request))
     title = str(r.get("title") or "")
     refused = _sender_refusal(request, title)
     if refused is not None:
