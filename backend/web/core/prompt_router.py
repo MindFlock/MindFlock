@@ -34,6 +34,17 @@ their own ``ask``.
 The history store (``<config dir>/router.json``, ``$MINDFLOCK_ROUTER_FILE``
 in tests) keeps the last :data:`HISTORY_MAX` sends and the "Always ask
 before sending" switch, so Recently sent survives a reload.
+
+**Dispatch** (SPEC §8.3, ``routes/dispatch.py``): :func:`split` turns a
+stream of thoughts into placed pieces with ONE model call (names still win
+per piece; a deterministic sentence split, the cues and the word overlap
+when the model is off or fails), and the same store keeps the last
+:data:`BATCHES_MAX` dispatched messages (``batches``) and Dispatch's
+settings (``dispatch``). Every change to a piece goes through
+:func:`change_piece` under the store's lock, so a piece is claimed for
+sending (or taking back) by one caller only. :func:`undo_words` says what
+Undo can honestly do: a prompt typed into an agent cannot be taken back.
+docs/web-api.md "Dispatch".
 """
 
 from __future__ import annotations
@@ -636,11 +647,18 @@ def store_path() -> str:
 
 
 def _load() -> dict:
+    """The store as read: the send history and its switch, with Dispatch's
+    ``batches`` and ``dispatch`` settings carried through untouched, so a
+    history write never drops them."""
     data = read_json(store_path(), {}, expect=dict)
     items = [
         i for i in (data.get("items") or []) if isinstance(i, dict) and i.get("id")
     ]
-    return {"items": items, "ask_first": data.get("ask_first") is True}
+    out = {"items": items, "ask_first": data.get("ask_first") is True}
+    for key in ("batches", "dispatch"):
+        if key in data:
+            out[key] = data[key]
+    return out
 
 
 def _save(data: dict) -> None:
@@ -650,7 +668,8 @@ def _save(data: dict) -> None:
 def state() -> dict:
     """``{"items": [oldest … newest], "ask_first"}``."""
     with _LOCK:
-        return _load()
+        data = _load()
+        return {"items": data["items"], "ask_first": data["ask_first"]}
 
 
 def set_ask_first(on: bool) -> dict:
@@ -658,7 +677,7 @@ def set_ask_first(on: bool) -> dict:
         data = _load()
         data["ask_first"] = bool(on)
         _save(data)
-        return data
+        return {"items": data["items"], "ask_first": data["ask_first"]}
 
 
 #: Fields a history line keeps.
@@ -713,7 +732,7 @@ def rename_session(old: str, new: str) -> int:
                 n += 1
         if n:
             _save(data)
-        return n
+    return n + rename_in_batches(old, new)
 
 
 def clear() -> dict:
@@ -721,11 +740,1081 @@ def clear() -> dict:
         data = _load()
         data["items"] = []
         _save(data)
-        return data
+        return {"items": data["items"], "ask_first": data["ask_first"]}
+
+
+# --------------------------------------------------------------------------- #
+# Dispatch: split a stream of thoughts, place each piece (SPEC §8.3)
+# --------------------------------------------------------------------------- #
+#: Most pieces one message may become.
+PIECES_MAX = 20
+#: Batches kept in the history (``router.json``'s ``batches``).
+BATCHES_MAX = 50
+#: Seconds a piece waits before it goes (Undo stops it), by default.
+GRACE_DEFAULT_S = 5
+#: Longest grace the setting takes.
+GRACE_MAX_S = 60
+#: Share of the message's content words the model's pieces must keep, or
+#: its split is not trusted (a thought must never be dropped silently).
+SPLIT_KEEPS = 0.6
+#: Words a piece must share with one session's task for the words alone to
+#: send it there; fewer is held with its two best places.
+WORDS_SURE = 2
+
+#: Dispatch's settings (Settings › New work › Dispatch) and their defaults.
+DISPATCH_DEFAULTS = {
+    "grace_s": GRACE_DEFAULT_S,
+    # Off turns every *new* piece into a held one.
+    "start_new": True,
+    # On holds a piece for a session that is working.
+    "ask_if_working": False,
+    # "auto": the small model; "words": names, cues and word overlap only.
+    "model": "auto",
+}
+
+#: Where a piece may go.
+PLACE_KINDS = ("session", "new", "idea", "schedule", "ticket")
+
+#: A piece's states. ``waiting``: its grace runs (Undo stops it); ``held``:
+#: waits for a person to pick a place; ``sending`` / ``undoing``: claimed by
+#: one caller, so nothing goes twice; ``sent``: it reached its place (for a
+#: session: typed in); ``queued``: in the session's queue, not typed yet;
+#: ``failed``: it never went; ``undone``: taken back.
+PIECE_STATES = (
+    "waiting",
+    "held",
+    "sending",
+    "sent",
+    "queued",
+    "failed",
+    "undoing",
+    "undone",
+)
+
+_IDEA_RE = re.compile(
+    r"\b(eventually|someday|some day|one day|maybe|at some point)\b", re.I
+)
+_DAY_NUM = {
+    "sunday": 0,
+    "monday": 1,
+    "tuesday": 2,
+    "wednesday": 3,
+    "thursday": 4,
+    "friday": 5,
+    "saturday": 6,
+}
+_DAYS = "|".join(_DAY_NUM)
+_SCHEDULE_RE = re.compile(
+    r"\b(?:(?:every|each)\s+(day|weekday|morning|evening|night|week|%s)s?"
+    r"|on\s+(%s)s)\b(?:\s+(?:morning|evening|night|afternoon))?"
+    r"(?:\s+at\s+\d{1,2}(?::\d{2})?\s*(?:am|pm)?)?" % (_DAYS, _DAYS),
+    re.I,
+)
+_CLOCK_RE = re.compile(
+    r"\bat\s+(\d{1,2})(?::(\d{2}))?\s*(am|pm)?\b|\b(\d{1,2})(?::(\d{2}))?\s*(am|pm)\b",
+    re.I,
+)
+_SENTENCE_RE = re.compile(r"(?<=[.!?])\s+|\n+")
+_LEAD_RE = re.compile(r"^(?:and|also|plus)\s+", re.I)
+
+
+def _tidy(text: str) -> str:
+    """A thought as a piece quotes it: trimmed, its first letter capitalised
+    (its lines kept: a pasted snippet goes as written)."""
+    t = str(text or "").strip()
+    return t[:1].upper() + t[1:] if t else t
+
+
+def sentences(text: str) -> List[str]:
+    """The no-model split: one thought per sentence or line, a leading "and",
+    "also" or "plus" taken off, empty pieces dropped."""
+    out = []
+    for part in _SENTENCE_RE.split(str(text or "")):
+        t = _LEAD_RE.sub("", part.strip()).strip()
+        if re.search(r"[A-Za-z0-9]", t):
+            out.append(_tidy(t))
+    return out
+
+
+def is_idea(text: str) -> bool:
+    """ "eventually", "someday", "maybe": a thought for later."""
+    return bool(_IDEA_RE.search(str(text or "")))
+
+
+def _clock(words: str) -> str:
+    m = _CLOCK_RE.search(words)
+    if m:
+        h = int(m.group(1) or m.group(4))
+        mins = m.group(2) or m.group(5) or "00"
+        ap = (m.group(3) or m.group(6) or "").lower()
+        if ap == "pm" and h < 12:
+            h += 12
+        if ap == "am" and h == 12:
+            h = 0
+        if h <= 23:
+            return "%d:%s" % (h, mins)
+    low = words.lower()
+    if "evening" in low:
+        return "18:00"
+    if re.search(r"\b(night|nightly|tonight)\b", low):
+        return "21:00"
+    if "noon" in low:
+        return "12:00"
+    return "9:00"
+
+
+def schedule_cue(text: str) -> Optional[dict]:
+    """A schedule in the thought ("every Friday morning", "each weekday at 8",
+    "on Mondays") → ``{"when", "schedule", "prompt"}``, or None. ``schedule``
+    is a template schedule (``{"cron"}`` or ``{"at", "days"}``); ``prompt``
+    is the task without the cue. "on Friday" alone is a date, not a
+    schedule."""
+    t = str(text or "")
+    m = _SCHEDULE_RE.search(t)
+    if not m:
+        return None
+    unit = (m.group(1) or m.group(2)).lower()
+    at = _clock(m.group(0))
+    h, mi = (int(x) for x in at.split(":"))
+    rest = (t[: m.start()] + " " + t[m.end() :]).strip(" ,;:-\u2014")
+    prompt = _tidy(re.sub(r"^[\s,;:-]+|[\s,;:-]+$", "", rest)) or _tidy(t)
+    hhmm = "%02d:%02d" % (h, mi)
+    if unit in _DAY_NUM:
+        when = "%ss at %s" % (unit.capitalize(), at)
+        sched = {"cron": "%d %d * * %d" % (mi, h, _DAY_NUM[unit])}
+    elif unit == "weekday":
+        when, sched = "Every weekday at " + at, {"at": hhmm, "days": "weekdays"}
+    elif unit == "week":
+        when, sched = "Mondays at " + at, {"cron": "%d %d * * 1" % (mi, h)}
+    else:
+        when, sched = "Every day at " + at, {"at": hhmm, "days": "daily"}
+    return {"when": when, "schedule": sched, "prompt": prompt}
+
+
+def _distinct(title: str) -> bool:
+    """A name distinct enough to be found inside a sentence: two words or
+    more, or one with a digit ("api-auth", "bot7"); never a lone "docs"."""
+    toks = [w for w in re.split(r"[-_\s./]+", title) if w]
+    return len(toks) >= 2 or bool(re.search(r"\d", title))
+
+
+def named_inside(text: str, rows: List[dict]) -> Tuple[Optional[dict], str]:
+    """A session whose distinct name stands inside ``text`` → ``(row,
+    how)``: ``"name"`` when written as named ("flaky-ci"), ``"words"`` when
+    its words stand together ("the csv export" ↔ csv-export). One row only:
+    two found is no answer. Longest names first."""
+    low = " " + re.sub(r"\s+", " ", str(text or "").lower()) + " "
+    spaced = " " + re.sub(r"[^a-z0-9]+", " ", low).strip() + " "
+    exact, loose = [], []
+    for r in sorted(rows, key=lambda r: -len(_name(r))):
+        title = _name(r)
+        if not title or not _distinct(title):
+            continue
+        t = title.lower()
+        if re.search(r"(?<![\w-])@?%s(?![\w-])" % re.escape(t), low):
+            exact.append(r)
+            continue
+        words = re.sub(r"[^a-z0-9]+", " ", t).strip()
+        if words and (" %s " % words) in spaced:
+            loose.append(r)
+    for found, how in ((exact, "name"), (loose, "words")):
+        if len(found) == 1:
+            return found[0], how
+        if len(found) > 1:
+            return None, ""
+    return None, ""
+
+
+# --- places ------------------------------------------------------------------- #
+def place_session(title: str, also: Optional[List[str]] = None) -> dict:
+    out = {"kind": "session", "title": title}
+    if also:
+        out["also"] = list(also)
+    return out
+
+
+def place_new(text: str, repo: Optional[dict] = None) -> dict:
+    from backend.web.core import session_create as _sc
+
+    out = {"kind": "new", "title": _sc.title_from_prompt(text) or "untitled"}
+    if repo and repo.get("path"):
+        out["repo_path"] = str(repo["path"])
+        out["repo_name"] = str(repo.get("name") or _folder({"path": repo["path"]}))
+    return out
+
+
+def place_idea() -> dict:
+    return {"kind": "idea"}
+
+
+def place_ticket(t: dict) -> dict:
+    return {
+        "kind": "ticket",
+        "source": str(t.get("source") or ""),
+        "id": str(t.get("id") or ""),
+        "title": str(t.get("title") or ""),
+    }
+
+
+def place_words(p: Optional[dict]) -> str:
+    """Where a place is, as the trail says it: "api-auth", "a new session",
+    "your ideas", "the schedule", "SC-1443"."""
+    if not p:
+        return "anyone"
+    kind = p.get("kind")
+    if kind == "session":
+        return ", ".join([p.get("title") or ""] + list(p.get("also") or []))
+    if kind == "new":
+        return "a new session"
+    if kind == "idea":
+        return "your ideas"
+    if kind == "schedule":
+        return "the schedule"
+    if kind == "ticket":
+        return p.get("id") or "the ticket"
+    return "anyone"
+
+
+def _same_place(a: Optional[dict], b: Optional[dict]) -> bool:
+    if not a or not b or a.get("kind") != b.get("kind"):
+        return False
+    kind = a.get("kind")
+    if kind == "session":
+        return a.get("title") == b.get("title")
+    if kind == "ticket":
+        return a.get("id") == b.get("id")
+    return True
+
+
+def _two(choices: List[dict], fill: List[dict]) -> List[dict]:
+    """The two best places: ``choices`` first, then ``fill``, no repeats."""
+    out: List[dict] = []
+    for c in list(choices) + list(fill):
+        if c and not any(_same_place(c, o) for o in out):
+            out.append(c)
+        if len(out) == 2:
+            break
+    return out
+
+
+# --- the model ---------------------------------------------------------------- #
+def _describe_ticket(t: dict) -> dict:
+    return {"ticket": str(t.get("id") or ""), "title": str(t.get("title") or "")}
+
+
+def build_split_prompt(text: str, rows: List[dict], tickets: List[dict]) -> str:
+    """The one question that splits AND places: the sessions and the
+    tickets waiting to be started as JSON lines, the message, the answer's
+    exact shape."""
+    lines = [json.dumps(describe(r), ensure_ascii=False) for r in rows]
+    tick = [json.dumps(_describe_ticket(t), ensure_ascii=False) for t in tickets]
+    return (
+        "A person wrote several thoughts at once for their coding-agent "
+        "sessions. Split the message into separate thoughts (sentences that "
+        "belong together stay one thought) and say where each goes.\n\n"
+        "Running sessions, one JSON object per line:\n"
+        + ("\n".join(lines) or "(none)")
+        + "\n\nTickets waiting to be started:\n"
+        + ("\n".join(tick) or "(none)")
+        + "\n\nThe message:\n<<<\n"
+        + text[:6000]
+        + "\n>>>\n\n"
+        "For each thought, place is one of: the exact title of the session "
+        'already on it; "new" (work no session is on: start one); "idea" '
+        '("eventually", "someday", "maybe": keep it for later); "schedule" '
+        '("every Friday", "each morning": it repeats; give when); '
+        '"ticket:<id>" (one of the tickets above asks for it). Answer with '
+        'ONLY this JSON: {"pieces": [{"text": "<the thought, tidied>", '
+        '"place": "...", "confidence": "high" or "low", "why": "<at most 14 '
+        'words>", "others": ["<another likely place>"], "when": "<for a '
+        'schedule: e.g. every Friday at 9:00>"}]}. "high" only when the '
+        "thought plainly belongs there; others lists at most 2 more places."
+    )
+
+
+def _model_place(word: str, by_title: dict, by_ticket: dict) -> Optional[dict]:
+    w = str(word or "").strip()
+    low = w.lower()
+    if low == "new":
+        return {"kind": "new"}
+    if low == "idea":
+        return place_idea()
+    if low == "schedule":
+        return {"kind": "schedule"}
+    if low.startswith("ticket:"):
+        t = by_ticket.get(w.split(":", 1)[1].strip().lower())
+        return place_ticket(t) if t else None
+    title = by_title.get(low)
+    return place_session(title) if title else None
+
+
+def parse_split(raw: str, rows: List[dict], tickets: List[dict]) -> Optional[list]:
+    """The model's answer → ``[{"text", "to", "confidence", "why",
+    "others", "when"}]``, or None when it is not the asked-for JSON. A piece
+    whose place names nothing known keeps ``to: None`` (the words decide
+    it)."""
+    s = str(raw or "")
+    start, end = s.find("{"), s.rfind("}")
+    if start < 0 or end <= start:
+        return None
+    try:
+        data = json.loads(s[start : end + 1])
+    except ValueError:
+        return None
+    items = data.get("pieces") if isinstance(data, dict) else None
+    if not isinstance(items, list) or not items:
+        return None
+    by_title = {_name(r).lower(): _name(r) for r in rows}
+    by_ticket = {str(t.get("id") or "").lower(): t for t in tickets if t.get("id")}
+    out = []
+    for it in items:
+        if not isinstance(it, dict):
+            continue
+        text = _tidy(it.get("text") or "")
+        if not text:
+            continue
+        others = []
+        for o in it.get("others") or []:
+            p = _model_place(o, by_title, by_ticket)
+            if p:
+                others.append(p)
+        out.append(
+            {
+                "text": text[:TEXT_MAX],
+                "to": _model_place(it.get("place"), by_title, by_ticket),
+                "confidence": (
+                    "high"
+                    if str(it.get("confidence") or "").lower() == "high"
+                    else "low"
+                ),
+                "why": " ".join(str(it.get("why") or "").split())[:200],
+                "others": others,
+                "when": " ".join(str(it.get("when") or "").split())[:80],
+            }
+        )
+    return out or None
+
+
+def _keeps_the_message(text: str, pieces: List[dict]) -> bool:
+    """Whether the model's pieces keep enough of the message's words."""
+    said = set(_repo_guess.words(text))
+    if not said:
+        return True
+    kept = set(_repo_guess.words(" ".join(p["text"] for p in pieces)))
+    return len(said & kept) >= SPLIT_KEEPS * len(said)
+
+
+# --- placing one piece -------------------------------------------------------- #
+def _no_model(prompt: str) -> str:
+    raise RuntimeError("words only")
+
+
+def _piece(text, to, confidence, why, how, choices=None, quote=None) -> dict:
+    return {
+        "quote": quote or text,
+        "text": text,
+        "to": to,
+        "confidence": confidence,
+        "why": why,
+        "how": how,
+        "choices": list(choices or []),
+    }
+
+
+def _held(text, why, how, choices, quote=None) -> dict:
+    return _piece(text, None, "low", why, how, choices, quote)
+
+
+def _by_name(text: str, rows: List[dict]) -> Optional[dict]:
+    """Step 1, per piece: a session the piece names. None: it names none."""
+    if not rows:
+        return None
+    many = addressed_many(text, rows)
+    if many is not None and many["rows"] and not many["missing"]:
+        names = [_name(r) for r in many["rows"]]
+        return _piece(
+            many["body"],
+            place_session(names[0], names[1:]),
+            "high",
+            "You named %s." % " and ".join(names),
+            "name",
+            quote=text,
+        )
+    got = addressed(text, rows)
+    if got is not None:
+        if got["row"] is not None:
+            title = _name(got["row"])
+            return _piece(
+                got["body"],
+                place_session(title),
+                "high",
+                "You named %s." % title,
+                "name",
+                quote=text,
+            )
+        names = [_name(r) for r in got["cands"]][:2]
+        return _held(
+            got["body"],
+            "More than one session is called “%s”." % got["name"],
+            "name",
+            [place_session(n) for n in names],
+            quote=text,
+        )
+    row, how = named_inside(text, rows)
+    if row is not None and how == "name":
+        title = _name(row)
+        return _piece(
+            text, place_session(title), "high", "You named %s." % title, "name"
+        )
+    return None
+
+
+def _by_cue(text: str) -> Optional[dict]:
+    """The cues, before any word overlap: a schedule, then an idea."""
+    sched = schedule_cue(text)
+    if sched is not None:
+        return _piece(
+            sched["prompt"],
+            dict({"kind": "schedule"}, **sched),
+            "high",
+            "It says when: %s." % sched["when"].lower(),
+            "cue",
+            quote=text,
+        )
+    m = _IDEA_RE.search(text)
+    if m:
+        return _piece(
+            text,
+            place_idea(),
+            "high",
+            "“%s” reads like an idea for later." % m.group(1).lower(),
+            "cue",
+        )
+    return None
+
+
+def _without_projects(text: str, rows: List[dict]) -> str:
+    """``text`` without the project names in it ("add a /health endpoint to
+    acme-api"): a project says where new work runs, not which session is
+    on it, so its words never pick a session."""
+    out = str(text or "")
+    for repo in sorted({_repo(r) for r in rows if _repo(r)}, key=len, reverse=True):
+        if _distinct(repo):
+            out = re.sub(
+                r"(?<![\w-])%s(?![\w-])" % re.escape(repo), " ", out, flags=re.I
+            )
+    return out
+
+
+def _piece_by_words(text: str, rows: List[dict], guess) -> dict:
+    """Step 3, per piece: the session's name in the words, then the router's
+    word overlap. A sure session takes it; nothing that fits is a new
+    session; an unsure pick is held with its two best places."""
+    if not rows:
+        return _piece(
+            text, place_new(text, guess(text)), "high", "No sessions are open.", "words"
+        )
+    row, how = named_inside(text, rows)
+    if row is not None:
+        title = _name(row)
+        return _piece(
+            text,
+            place_session(title),
+            "high",
+            "Its name is in what you wrote.",
+            "words",
+        )
+    said = _without_projects(text, rows)
+    pick = route(said, rows, ask=_no_model)
+    sessions = [place_session(c) for c in pick.get("choices") or [] if c]
+    by_title = {_name(r): r for r in rows}
+    target = pick.get("target")
+    if (
+        target
+        and pick.get("confidence") == "high"
+        and len(_shared(said, by_title.get(target) or {})) >= WORDS_SURE
+    ):
+        return _piece(
+            text,
+            place_session(target),
+            "high",
+            pick.get("reason") or "Shares words with its task.",
+            "words",
+        )
+    if pick.get("new") and not pick.get("target"):
+        return _piece(
+            text,
+            place_new(text, guess(text)),
+            "high",
+            "New work no session is on.",
+            "words",
+        )
+    why = pick.get("reason") or "Not sure where this goes."
+    if target and pick.get("confidence") == "high":
+        shared = _shared(said, by_title.get(target) or {})
+        why = "Only “%s” matches %s's task." % (", ".join(shared), target)
+    return _held(
+        text,
+        why,
+        "words",
+        _two(sessions, [place_new(text, guess(text)), place_idea()]),
+    )
+
+
+def _schedule_place(
+    to: dict, text: str, when: str, rows: List[dict], guess
+) -> Optional[dict]:
+    """A schedule place with its timing and folder, or None when neither the
+    model's ``when`` nor the thought says when it runs."""
+    cue = schedule_cue(when) if when else None
+    own = schedule_cue(text)
+    got = cue or own
+    if got is None:
+        return None
+    prompt = own["prompt"] if own else text
+    return dict(to, when=got["when"], schedule=got["schedule"], prompt=prompt)
+
+
+def _folder_for(prompt: str, rows: List[dict], guess) -> str:
+    """Where a scheduled run starts: the router's guess for its task, else
+    the folder of the session its words point at, else ""."""
+    g = guess(prompt) or {}
+    if g.get("path"):
+        return str(g["path"])
+    ranked = [r for s, r in overlap(prompt, rows) if s >= MIN_SCORE]
+    for r in ranked:
+        path = str(r.get("path") or "")
+        if path:
+            return path
+    return ""
+
+
+def _usual_folder(rows: List[dict]) -> Tuple[str, str]:
+    """The project most open sessions run in (ties: the most recently
+    active) → ``(path, name)``; ``("", "")`` with no sessions."""
+    counts: Dict[str, int] = {}
+    for r in rows:
+        path = str(r.get("path") or "")
+        if path:
+            counts[path] = counts.get(path, 0) + 1
+    if not counts:
+        return "", ""
+    order = {}
+    for i, r in enumerate(_recent_first(rows)):
+        order.setdefault(str(r.get("path") or ""), i)
+    best = sorted(counts, key=lambda p: (-counts[p], order.get(p, 0)))[0]
+    name = next((_repo(r) for r in rows if str(r.get("path") or "") == best), "")
+    return best, name or _folder({"path": best})
+
+
+def _finish(piece: dict, rows: List[dict], guess) -> dict:
+    """Fill in what sending needs (a new session's name and folder, a
+    schedule's folder) and hold what cannot go as placed."""
+    to = piece.get("to")
+    if to and to.get("kind") == "new" and "title" not in to:
+        piece["to"] = to = place_new(piece["text"], guess(piece["text"]))
+    if to and to.get("kind") == "schedule" and not to.get("repo_path"):
+        folder = _folder_for(to.get("prompt") or piece["text"], rows, guess)
+        if not folder:
+            folder, name = _usual_folder(rows)
+            if folder:
+                to["repo_why"] = "Runs in %s, where most of your sessions are." % name
+        if folder:
+            to["repo_path"] = folder
+        else:
+            return _held(
+                piece["text"],
+                "A schedule needs a folder to run in, and none fits.",
+                piece["how"],
+                [place_idea(), place_new(piece["text"], guess(piece["text"]))],
+                quote=piece["quote"],
+            )
+    for c in piece.get("choices") or []:
+        if c.get("kind") == "new" and "title" not in c:
+            c.update(place_new(piece["text"], guess(piece["text"])))
+    return piece
+
+
+def _apply_settings(piece: dict, rows: List[dict], settings: dict, guess) -> dict:
+    """ "Start new sessions without asking" off holds every new piece; "Ask
+    before sending to a session that is working" on holds one for a working
+    session."""
+    to = piece.get("to")
+    if not to:
+        return piece
+    if to.get("kind") == "new" and not settings.get("start_new", True):
+        best = [
+            place_session(_name(r))
+            for s, r in overlap(piece["text"], rows)
+            if s >= MIN_SCORE
+        ]
+        return _held(
+            piece["text"],
+            "New work: you asked to be asked before a new session starts.",
+            piece["how"],
+            _two([to], best + [place_idea()]),
+            quote=piece["quote"],
+        )
+    if to.get("kind") == "session" and settings.get("ask_if_working"):
+        by_title = {_name(r): r for r in rows}
+        row = by_title.get(to.get("title")) or {}
+        if str(row.get("activity") or row.get("status") or "") == "working":
+            return _held(
+                piece["text"],
+                "%s is working: you asked to be asked first." % to["title"],
+                piece["how"],
+                _two([to], [place_new(piece["text"], guess(piece["text"]))]),
+                quote=piece["quote"],
+            )
+    return piece
+
+
+def _from_model(item: dict, rows: List[dict], guess) -> Optional[dict]:
+    """One model piece as a placed piece, or None when its place is unknown
+    (the words then decide it)."""
+    text, to = item["text"], item["to"]
+    if to is None:
+        return None
+    if to["kind"] == "schedule":
+        to = _schedule_place(to, text, item.get("when") or "", rows, guess)
+        if to is None:
+            return None
+        text = to.get("prompt") or text
+    why = item["why"] or {
+        "session": "Best fit for its task.",
+        "new": "New work no session is on.",
+        "idea": "It reads like an idea for later.",
+        "schedule": "It says when.",
+        "ticket": "A ticket asks for the same thing.",
+    }.get(to["kind"], "")
+    if item["confidence"] == "high":
+        return _piece(text, to, "high", why, "model", quote=item["text"])
+    fill = [place_new(text, guess(text)), place_idea()]
+    return _held(text, why, "model", _two([to] + item["others"], fill), item["text"])
+
+
+def split(
+    text: str,
+    sessions: Iterable,
+    ask: Optional[Ask] = None,
+    tickets: Optional[List[dict]] = None,
+    settings: Optional[dict] = None,
+    guess=None,
+) -> List[dict]:
+    """A stream of thoughts → its pieces, each placed (SPEC §8.3)::
+
+        [{"quote", "text", "to": place | None, "confidence": "high" | "low",
+          "why", "how": "name" | "model" | "cue" | "words", "choices": [≤ 2]}]
+
+    ``to`` is a place (``{"kind": "session", "title", "also"?}``, ``{"kind":
+    "new", "title", "repo_path"?}``, ``{"kind": "idea"}``, ``{"kind":
+    "schedule", "when", "schedule", "prompt", "repo_path"}``, ``{"kind":
+    "ticket", "source", "id", "title"}``); None = held, with its two best
+    places in ``choices``. ``text`` is what goes (the addressing words taken
+    off); ``quote`` is the thought as split.
+
+    ONE model call splits and places (``ask``, default :func:`ask_model`:
+    the router's one-shot path, cheapest model, :data:`MODEL_TIMEOUT_S`).
+    Per piece, a name always wins over the model (:func:`addressed`); a
+    place the model names that is no session or offered ticket goes to the
+    cues and the words. When the model is off, fails, times out, answers
+    something else or drops words, the deterministic fallback splits by
+    sentence and places each piece: names, then the cues ("eventually /
+    someday / maybe" → idea, "every <day | morning …>" → schedule), then
+    word overlap. ``tickets``: ``[{source, id, title}]`` a piece may start
+    (the caller's Incoming). ``guess(text)``: where a new session would run
+    (``{"path", "name"}`` or None)."""
+    text = str(text or "").strip()[:TEXT_MAX]
+    if not text:
+        return []
+    rows = candidates(list(sessions or []))
+    tickets = [t for t in (tickets or []) if isinstance(t, dict) and t.get("id")]
+    settings = dict(DISPATCH_DEFAULTS, **(settings or {}))
+    guess = guess or (lambda _t: None)
+    items = None
+    if settings.get("model") != "words":
+        shown = _recent_first(rows)[:MODEL_SESSIONS_MAX]
+        try:
+            raw = (ask or ask_model)(build_split_prompt(text, shown, tickets))
+            items = parse_split(raw, shown, tickets)
+        except Exception:  # noqa: BLE001 — no model, a timeout: the fallback
+            items = None
+        if items is not None and not _keeps_the_message(text, items):
+            items = None
+    pieces = []
+    if items is not None:
+        for it in items:
+            p = _by_name(it["text"], rows) or _from_model(it, rows, guess)
+            p = p or _by_cue(it["text"]) or _piece_by_words(it["text"], rows, guess)
+            pieces.append(p)
+    else:
+        for t in sentences(text):
+            p = _by_name(t, rows) or _by_cue(t) or _piece_by_words(t, rows, guess)
+            pieces.append(p)
+    out = []
+    for p in pieces:
+        p = _finish(p, rows, guess)
+        out.append(_apply_settings(p, rows, settings, guess))
+    return out
+
+
+# --------------------------------------------------------------------------- #
+# Dispatch: batches (the history, the grace queue's state)
+# --------------------------------------------------------------------------- #
+#: This process: a piece left ``waiting`` or ``sending`` by another process
+#: (a restart) is held, never sent blind or twice.
+_PROCESS = uuid.uuid4().hex[:12]
+
+
+class DispatchError(Exception):
+    """A batch or piece that is not there, or not in a state for the
+    asked-for change. ``status`` is the HTTP answer."""
+
+    def __init__(self, msg: str, status: int = 409, **extra) -> None:
+        super().__init__(msg)
+        self.status = status
+        self.extra = extra
+
+
+def _norm_dispatch_settings(raw) -> dict:
+    out = dict(DISPATCH_DEFAULTS)
+    raw = raw if isinstance(raw, dict) else {}
+    try:
+        g = int(raw.get("grace_s", out["grace_s"]))
+        out["grace_s"] = max(0, min(GRACE_MAX_S, g))
+    except (TypeError, ValueError):
+        pass
+    for k in ("start_new", "ask_if_working"):
+        if isinstance(raw.get(k), bool):
+            out[k] = raw[k]
+    if raw.get("model") in ("auto", "words"):
+        out["model"] = raw["model"]
+    return out
+
+
+def _load_all() -> dict:
+    """The whole store: the send history, its switch, the batches and the
+    dispatch settings. A piece another process left going is held."""
+    base = _load()
+    batches = [
+        b
+        for b in (base.get("batches") or [])
+        if isinstance(b, dict) and b.get("id") and isinstance(b.get("pieces"), list)
+    ]
+    for b in batches:
+        if b.get("process") == _PROCESS:
+            continue
+        for p in b["pieces"]:
+            if p.get("state") in ("waiting", "sending"):
+                if p.get("to"):
+                    p["choices"] = [p["to"]]
+                p["to"] = None
+                p["state"] = "held"
+                p["goes_at"] = None
+                p["why"] = "MindFlock restarted before this went. Pick where it goes."
+            elif p.get("state") == "undoing":
+                p["state"] = "sent"
+        b["process"] = _PROCESS
+    base["batches"] = batches[-BATCHES_MAX:]
+    base["dispatch"] = _norm_dispatch_settings(base.get("dispatch"))
+    return base
+
+
+def dispatch_settings() -> dict:
+    with _LOCK:
+        return _load_all()["dispatch"]
+
+
+def set_dispatch_settings(patch: dict) -> dict:
+    """Change some of Dispatch's settings → all of them. Unknown keys and
+    bad values are ignored; the grace is 0–:data:`GRACE_MAX_S` seconds."""
+    with _LOCK:
+        data = _load_all()
+        merged = dict(data["dispatch"])
+        merged.update({k: v for k, v in (patch or {}).items() if k in merged})
+        data["dispatch"] = _norm_dispatch_settings(merged)
+        _save(data)
+        return data["dispatch"]
+
+
+def new_batch(
+    text: str,
+    pieces: List[dict],
+    grace_s: float,
+    person: str = "",
+    now: Optional[float] = None,
+) -> dict:
+    """Keep a dispatched message and its pieces: a placed piece waits
+    ``grace_s`` (0: it is due at once), a held one waits for a pick."""
+    now = time.time() if now is None else now
+    if len(pieces) > PIECES_MAX:
+        raise DispatchError(
+            "That is %d thoughts; Dispatch takes %d at a time."
+            % (len(pieces), PIECES_MAX),
+            status=400,
+        )
+    batch = {
+        "id": "b" + uuid.uuid4().hex[:10],
+        "at": now,
+        "text": str(text or "")[:TEXT_MAX],
+        "person": str(person or ""),
+        "process": _PROCESS,
+        "pieces": [],
+    }
+    for i, p in enumerate(pieces):
+        item = dict(p, id="p%d" % (i + 1))
+        if item.get("to"):
+            item["state"], item["goes_at"] = "waiting", now + max(0.0, grace_s)
+        else:
+            item["state"], item["goes_at"] = "held", None
+        batch["pieces"].append(item)
+    with _LOCK:
+        data = _load_all()
+        data["batches"].append(batch)
+        data["batches"] = data["batches"][-BATCHES_MAX:]
+        _save(data)
+    return batch
+
+
+def batches() -> List[dict]:
+    """The kept batches, oldest first."""
+    with _LOCK:
+        return _load_all()["batches"]
+
+
+def get_batch(batch_id: str) -> dict:
+    for b in batches():
+        if b["id"] == batch_id:
+            return b
+    raise DispatchError("No such message: %s" % batch_id, status=404)
+
+
+def clear_batches() -> None:
+    """Empty the history, but keep a batch with a piece still going (its
+    timer and its Undo need it)."""
+    with _LOCK:
+        data = _load_all()
+        data["batches"] = [
+            b
+            for b in data["batches"]
+            if any(
+                p.get("state") in ("waiting", "sending", "undoing") for p in b["pieces"]
+            )
+        ]
+        _save(data)
+
+
+def change_piece(batch_id: str, piece_id: str, fn) -> dict:
+    """Apply ``fn(piece, batch)`` to one piece under the store's lock and
+    keep the result → ``(batch, piece)`` as stored. ``fn`` raises
+    :class:`DispatchError` to refuse (nothing is written). This is the one
+    door every state change goes through, so two callers never both claim a
+    piece."""
+    with _LOCK:
+        data = _load_all()
+        batch = next((b for b in data["batches"] if b["id"] == batch_id), None)
+        if batch is None:
+            raise DispatchError("No such message: %s" % batch_id, status=404)
+        piece = next((p for p in batch["pieces"] if p.get("id") == piece_id), None)
+        if piece is None:
+            raise DispatchError("No such piece: %s" % piece_id, status=404)
+        fn(piece, batch)
+        _save(data)
+        return {"batch": batch, "piece": dict(piece)}
+
+
+def claim(batch_id: str, piece_id: str, now: Optional[float] = None) -> Optional[dict]:
+    """Claim a waiting piece whose grace is over for sending (``sending``)
+    → the piece, or None when it is not due, was undone or is gone. Only
+    one caller ever gets it."""
+    now = time.time() if now is None else now
+    got = {}
+
+    def fn(p, _b):
+        if p.get("state") == "waiting" and float(p.get("goes_at") or 0) <= now:
+            p["state"] = "sending"
+            got["piece"] = dict(p)
+
+    try:
+        change_piece(batch_id, piece_id, fn)
+    except DispatchError:
+        return None
+    return got.get("piece")
+
+
+def due(now: Optional[float] = None) -> List[Tuple[str, str]]:
+    """``[(batch id, piece id)]`` of every waiting piece whose grace is over."""
+    now = time.time() if now is None else now
+    return [
+        (b["id"], p["id"])
+        for b in batches()
+        for p in b["pieces"]
+        if p.get("state") == "waiting" and float(p.get("goes_at") or 0) <= now
+    ]
+
+
+def settle(batch_id: str, piece_id: str, state: str, **fields) -> dict:
+    """A claimed piece's outcome: ``sent`` / ``queued`` / ``failed`` /
+    ``undone`` / back to ``sent`` (an undo that could not), with what it
+    left (``result``) or why not (``error``)."""
+    if state not in PIECE_STATES:
+        raise ValueError(state)
+
+    def fn(p, _b):
+        p["state"] = state
+        p["goes_at"] = None
+        for k, v in fields.items():
+            if v is None:
+                p.pop(k, None)
+            else:
+                p[k] = v
+
+    return change_piece(batch_id, piece_id, fn)["piece"]
+
+
+def rename_in_batches(old: str, new: str) -> int:
+    """A renamed session: the batches' places name it by its new title."""
+    n = 0
+
+    def fix(place):
+        nonlocal n
+        if not isinstance(place, dict):
+            return
+        if place.get("kind") == "session":
+            if place.get("title") == old:
+                place["title"] = new
+                n += 1
+            place["also"] = [new if a == old else a for a in place.get("also") or []]
+            if not place["also"]:
+                place.pop("also")
+        res = place.get("session")
+        if res == old:
+            place["session"] = new
+            n += 1
+
+    with _LOCK:
+        data = _load_all()
+        for b in data["batches"]:
+            for p in b["pieces"]:
+                fix(p.get("to"))
+                for c in p.get("choices") or []:
+                    fix(c)
+                fix(p.get("result"))
+        if n:
+            _save(data)
+    return n
+
+
+# --- what Undo can honestly do ------------------------------------------------ #
+def undo_words(piece: dict) -> dict:
+    """``{"can": bool, "words"}``: whether Undo can take this piece back
+    now, and what it does (or why it cannot), in the trail's words. A prompt
+    typed into an agent cannot be taken back: the agent has read it."""
+    state = piece.get("state")
+    to = piece.get("to") or {}
+    res = piece.get("result") or {}
+    where = place_words(to)
+    if state == "waiting":
+        return {"can": True, "words": "Undo now and it never reaches %s." % where}
+    if state == "held":
+        return {"can": False, "words": "Nothing was sent. Pick where it goes."}
+    if state == "sending":
+        return {"can": False, "words": "It is going to %s now." % where}
+    if state == "undoing":
+        return {"can": False, "words": "Taking it back from %s." % where}
+    if state == "failed":
+        return {"can": False, "words": "It never went: %s" % (piece.get("error") or "")}
+    if state == "undone":
+        if piece.get("reached"):
+            return {"can": False, "words": "Taken back from %s." % where}
+        return {"can": False, "words": "Taken back · it never reached %s." % where}
+    if state == "queued":
+        return {
+            "can": True,
+            "words": "It waits in %s's queue. Undo takes it out before it is typed."
+            % where,
+        }
+    kind = to.get("kind")
+    title = res.get("session") or to.get("title") or ""
+    if kind == "session":
+        return {
+            "can": False,
+            "words": "%s already has it: a prompt typed into an agent can't be "
+            "taken back. Send a correction instead." % where,
+        }
+    if kind == "new":
+        return {
+            "can": True,
+            "words": "Undo stops %s and removes it with its branch. Anything it "
+            "already pushed or opened stays." % (title or "the new session"),
+        }
+    if kind == "idea":
+        return {"can": True, "words": "Undo takes it off Your list."}
+    if kind == "schedule":
+        return {
+            "can": True,
+            "words": "Undo removes the schedule. A run it already started keeps going.",
+        }
+    if kind == "ticket":
+        return {
+            "can": True,
+            "words": "Undo stops %s and removes it. The ticket keeps the state it "
+            "moved to in its tracker." % (title or "its session"),
+        }
+    return {"can": False, "words": ""}
+
+
+def batch_head(b: dict) -> str:
+    """ "6 thoughts · 5 sent · 1 needs you": a batch's head line. A waiting
+    piece counts as sent (Undo still stops it)."""
+    ps = b.get("pieces") or []
+    sent = sum(
+        1
+        for p in ps
+        if p.get("state") in ("waiting", "sending", "sent", "queued", "undoing")
+    )
+    held = sum(1 for p in ps if p.get("state") == "held")
+    failed = sum(1 for p in ps if p.get("state") == "failed")
+    head = "%d thought%s · %d sent" % (len(ps), "" if len(ps) == 1 else "s", sent)
+    if held:
+        head += " · %d needs you" % held if held == 1 else " · %d need you" % held
+    if failed:
+        head += " · %d didn't go" % failed
+    return head
+
+
+def view_batch(b: dict, now: Optional[float] = None) -> dict:
+    """A batch as the API answers it: its head line, and per piece what Undo
+    can do and the seconds left in its grace."""
+    now = time.time() if now is None else now
+    out = {k: v for k, v in b.items() if k != "process"}
+    out["head"] = batch_head(b)
+    pieces = []
+    for p in b.get("pieces") or []:
+        v = dict(p)
+        v["undo"] = undo_words(p)
+        if p.get("state") == "waiting" and p.get("goes_at"):
+            v["seconds_left"] = max(0.0, round(float(p["goes_at"]) - now, 1))
+        pieces.append(v)
+    out["pieces"] = pieces
+    return out
 
 
 __all__ = [
+    "DispatchError",
     "addressed",
+    "batches",
+    "change_piece",
+    "claim",
+    "dispatch_settings",
+    "due",
+    "get_batch",
+    "new_batch",
+    "set_dispatch_settings",
+    "settle",
+    "split",
+    "undo_words",
+    "view_batch",
     "ask_model",
     "build_prompt",
     "candidates",
