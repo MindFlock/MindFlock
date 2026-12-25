@@ -19,6 +19,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { toast } from "../../../lib/toast";
 import { agentName } from "../../../lib/agentNames";
+import { useExperiment } from "../../../lib/experiments";
 import {
   capsHeadline,
   credChips,
@@ -136,6 +137,7 @@ function DeviceCard({
 const EMPTY_RULE: RepoRule = { pin: "", stays: false, gpu: false, heavy: false, creds: [], prefer: "" };
 
 export function DevicesPlacement() {
+  const placementDetails = useExperiment("placement");
   const [devs, setDevs] = useState<PlacementDevices | null>(null);
   const [cfg, setCfg] = useState<PlacementSettings | null>(null);
   const [log, setLog] = useState<PlacementLogRow[]>([]);
@@ -212,30 +214,36 @@ export function DevicesPlacement() {
             : "Auto starts working once a second device is connected."}
       </p>
 
-      <ul className="devices-list placement-cards" id="placement-cards">
-        <DeviceCard name={devs.self.host || devs.self.device} report={devs.self} self />
-        {devs.peers.map((p) => (
-          <DeviceCard
-            key={p.device}
-            name={p.host || p.device}
-            report={p.report}
-            headline={peerHeadline(p)}
-            warn={p.stale || !p.supported}
-            note={
-              !p.supported
-                ? "runs an older MindFlock — update it to share its report"
-                : p.stale
-                  ? `not answering${p.offline_since ? " since " + ago(p.offline_since) : ""}`
-                  : `link ${p.rtt_ms ?? "?"} ms · report ${ago(p.fetched_at)}`
-            }
-          />
-        ))}
-      </ul>
-      <div className="devices-actions">
-        <button type="button" className="test-btn" id="placement-refresh" disabled={busy} onClick={() => void refresh()}>
-          {busy ? "Asking…" : "Ask the devices again"}
-        </button>
-      </div>
+      {/* Each computer's report (what it has, what it runs): Settings ›
+          Experimental › Placement details (lib/experiments). */}
+      {placementDetails && (
+        <>
+          <ul className="devices-list placement-cards" id="placement-cards">
+            <DeviceCard name={devs.self.host || devs.self.device} report={devs.self} self />
+            {devs.peers.map((p) => (
+              <DeviceCard
+                key={p.device}
+                name={p.host || p.device}
+                report={p.report}
+                headline={peerHeadline(p)}
+                warn={p.stale || !p.supported}
+                note={
+                  !p.supported
+                    ? "runs an older MindFlock — update it to share its report"
+                    : p.stale
+                      ? `not answering${p.offline_since ? " since " + ago(p.offline_since) : ""}`
+                      : `link ${p.rtt_ms ?? "?"} ms · report ${ago(p.fetched_at)}`
+                }
+              />
+            ))}
+          </ul>
+          <div className="devices-actions">
+            <button type="button" className="test-btn" id="placement-refresh" disabled={busy} onClick={() => void refresh()}>
+              {busy ? "Asking…" : "Ask the devices again"}
+            </button>
+          </div>
+        </>
+      )}
 
       {props.length > 0 && (
         <div className="placement-proposals" id="placement-proposals">

@@ -1,7 +1,8 @@
 /** What a sidebar row says about its session's state (SPEC §5.2, §5.3): the
  * status icon on the left, the words of its tooltip and aria label, and line
  * 2 while the session needs you. Rows never print the state word itself
- * (OD-39): the icon and its tooltip carry it.
+ * (OD-39): the icon and its tooltip carry it, unless the person turns on
+ * Appearance › Layout › "Show the state word on rows" (OD-80, T-162).
  *
  * Read from the one session state (lib/sessionState deriveSessionState), so
  * the row's icon can never disagree with the tile or the cards. */

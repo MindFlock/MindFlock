@@ -902,6 +902,14 @@ async def lifespan(app: FastAPI):
             await asyncio.to_thread(_rename.migrate_once, sys.modules[__name__])
         except Exception:  # noqa: BLE001 — never block startup on a migration
             pass
+        # Settings › Experimental (core.experimental): on the first 1.0
+        # start, keep on what this computer already used; the rest start off.
+        try:
+            from backend.web.core import experimental as _experimental
+
+            await asyncio.to_thread(_experimental.seed_once)
+        except Exception:  # noqa: BLE001 — never block startup on a migration
+            pass
     # Voice: warmed at boot only when "Read everything" is on (lines will be
     # spoken with nobody asking), 6 s after start on a daemon thread;
     # otherwise a local voice host (Voice Lab, gigabytes) is woken by the

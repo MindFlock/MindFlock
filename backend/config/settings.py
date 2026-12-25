@@ -1253,6 +1253,16 @@ class UiSettings:
     # "compact" (30 px rows, 12 px body, 24 px tile head). Empty = never set,
     # which is Comfortable. The browser applies it (frontend/src/state/density.ts).
     density: str = ""
+    # Settings › Experimental (SPEC §9.7): ``{"items": {experiment_id: on}}``.
+    # None = never set: the server seeds it once from what this computer
+    # already used (backend/web/core/experimental.py), so an updating user
+    # keeps what they had and a new install starts with everything off.
+    # Per computer (settings_sync LOCAL), like the section's norm.
+    experimental: Optional[dict] = None
+    # Appearance › Layout's optional row items (SPEC §12.0, OD-80): the state
+    # word and the running time on sidebar rows, ``{"items": {id: on}}``.
+    # None = never set (all off). The bar items live in ``bars``.
+    row_items: Optional[dict] = None
 
     def to_dict(self) -> dict:
         d: dict = {}
@@ -1272,6 +1282,10 @@ class UiSettings:
             d["bars"] = {"items": dict(self.bars.get("items") or {})}
         if self.density:
             d["density"] = self.density
+        if self.experimental is not None:
+            d["experimental"] = _flags_out(self.experimental)
+        if self.row_items is not None:
+            d["row_items"] = _flags_out(self.row_items)
         return d
 
     @classmethod
@@ -1285,6 +1299,8 @@ class UiSettings:
             surface=str(d.get("surface") or ""),
             bars=_opt_bars(d.get("bars")),
             density=_opt_density(d.get("density")),
+            experimental=_opt_flags(d.get("experimental")),
+            row_items=_opt_flags(d.get("row_items")),
         )
 
 
@@ -2937,6 +2953,49 @@ def _opt_bars(v: Any) -> Optional[dict]:
             if k and len(k) <= BARS_ITEM_ID_MAX:
                 items[k] = on
     return {"items": items}
+
+
+#: The most switches ``ui.experimental`` / ``ui.row_items`` keep.
+FLAGS_MAX = 64
+
+
+def _opt_flags(v: Any) -> Optional[dict]:
+    """``{"items": {id: bool}}`` for a set of named switches
+    (``ui.experimental``, ``ui.row_items``): ids up to BARS_ITEM_ID_MAX
+    characters, real booleans only, at most FLAGS_MAX; None when unset or not
+    an object. ``kept`` (Experimental only) lists the ids the 1.0 update kept
+    on because this computer had used them ("On: you used it before"); it is
+    kept only when given."""
+    if not isinstance(v, dict):
+        return None
+    raw = v.get("items")
+    items: Dict[str, bool] = {}
+    if isinstance(raw, dict):
+        for k, on in raw.items():
+            if len(items) >= FLAGS_MAX:
+                break
+            if not isinstance(k, str) or not isinstance(on, bool):
+                continue
+            k = k.strip()
+            if k and len(k) <= BARS_ITEM_ID_MAX:
+                items[k] = on
+    out: dict = {"items": items}
+    kept = v.get("kept")
+    if isinstance(kept, list):
+        out["kept"] = [
+            k.strip()
+            for k in kept[:FLAGS_MAX]
+            if isinstance(k, str) and k.strip() and len(k.strip()) <= BARS_ITEM_ID_MAX
+        ]
+    return out
+
+
+def _flags_out(v: dict) -> dict:
+    """A cleaned ``_opt_flags`` value as settings.json stores it."""
+    out: dict = {"items": dict(v.get("items") or {})}
+    if "kept" in v:
+        out["kept"] = list(v.get("kept") or [])
+    return out
 
 
 #: The ``general`` fields holding the spawn guard-rails (see GeneralSettings).

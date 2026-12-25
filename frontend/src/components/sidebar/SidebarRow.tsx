@@ -110,6 +110,7 @@ import type { FlightRow } from "../../lib/flights";
 import { agentName } from "../../lib/agentNames";
 import { rowAria, rowStatus } from "./rowStatus";
 import { useRowCard } from "./RowCard";
+import { useRowItem } from "../../lib/experiments";
 
 /** While Alt is held the rows show their 1–9 index (SPEC §5.2: off the
  * default row; Alt+N still focuses the Nth). One listener for the page,
@@ -292,6 +293,19 @@ export const selectFirstTabStop =
   (s: { focused: string | null }): boolean =>
     idx === 0 && !s.focused;
 
+/** "12m": how long a session has been going (its record's created_at),
+ * once a minute. Only drawn while Layout's "Show running time" is on. */
+function RunTime({ createdAt }: { createdAt?: number | null }) {
+  const now = useNow(60_000);
+  if (!createdAt || !(createdAt > 0)) return null;
+  const span = formatSpan(Math.max(0, now / 1000 - createdAt));
+  return (
+    <span className="row-time" title={"Running for " + span}>
+      {span}
+    </span>
+  );
+}
+
 export const SidebarRow = memo(function SidebarRow({
   inst,
   idx,
@@ -308,6 +322,11 @@ export const SidebarRow = memo(function SidebarRow({
   runTask = null,
   leadRun = null,
 }: Props) {
+  // Appearance › Layout's optional row items, off by default (SPEC §12.0
+  // rule 4, OD-80): the state word beside the name, the running time at the
+  // right end. The calm row never prints either.
+  const showWord = useRowItem("state-word");
+  const showTime = useRowItem("running-time");
   // The session menu, open: where it hangs (under the ⋮, or at the pointer of
   // a right-click) — null while closed.
   const [menuAt, setMenuAt] = useState<RowMenuOpen | null>(null);
@@ -1277,10 +1296,14 @@ export const SidebarRow = memo(function SidebarRow({
               <Icon name="device" size={12} label={moved.label || "Moved here from another computer"} />
             </span>
           )}
+          {/* The state word, when Layout turns it on: the icon's own word. */}
+          {showWord && !editing && status.word && <span className="row-word">{status.word}</span>}
           {/* A lead's flock: how many workers, and the fold that tucks them
               away (lib/familyFold). Their states are in the hover card. */}
           {flockBtn}
           <span className="row-end">
+            {/* How long it has been going, when Layout turns it on. */}
+            {showTime && !pending && <RunTime createdAt={(inst as { created_at?: number | null }).created_at} />}
             {/* The route dots (routes/ProgressLine, solid 5 px, 3 px apart). */}
             {routeRow && <ProgressLine size="dots" row={routeRow} className="row-dots" />}
           </span>
