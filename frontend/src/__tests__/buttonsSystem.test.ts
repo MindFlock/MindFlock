@@ -85,6 +85,7 @@ const ALLOWED: Record<string, string> = {
   "rb-item": "a folder row in the folder browser",
   "setup-chip": "the top bar's 'Finish setup' status chip",
   "fr-agent": "a first-run agent tile (firstrun/StepAgent): the whole tile picks that agent",
+  "fr-part": "a part of the first run's summary line (firstrun/StepTask): plain words that open what they name",
   "chip-noagent": "a pane's 'agent missing' status chip",
   "notif-waiting": "the bell's 'waiting in Decisions' line: a whole row",
   "path-cand": "a Tab-completion candidate chip",

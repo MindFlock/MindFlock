@@ -1,0 +1,366 @@
+/** T-083: first run, steps 2 and 3 (components/firstrun/StepProject and
+ * StepTask, SPEC §10.1 rows 2, 3, 3 (cont.) and the landing).
+ *
+ * Step 2: the repos most recently changed first (branch · "changed 2 h
+ * ago" · the path from ~), the first picked, Choose another folder… / Clone
+ * from a URL… / Start an empty project (the last two lead when none is
+ * found), the git-missing note. Step 3: the work box, three safe chips, the
+ * summary line with every part a button ("route: Just the agent" opens the
+ * route picker), the sources whose sign-ins wait in Finish setting up, the
+ * git identity row only when unset, and Start's one POST /api/instances.
+ *
+ * The vitest environment is node: the views through react-dom/server, the
+ * rest pure. */
+
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { describe, expect, it, vi } from "vitest";
+import PROJECT_SRC from "../components/firstrun/StepProject.tsx?raw";
+import TASK_SRC from "../components/firstrun/StepTask.tsx?raw";
+import PROJECT_CSS from "../components/firstrun/stepProject.css?raw";
+import TASK_CSS from "../components/firstrun/stepTask.css?raw";
+import FIRSTRUN_SRC from "../components/firstrun/FirstRun.tsx?raw";
+
+vi.mock("../api/client", () => ({ api: vi.fn(async () => ({})) }));
+vi.mock("../lib/toast", () => ({ toast: vi.fn() }));
+
+const storage = new Map<string, string>();
+(globalThis as Record<string, unknown>).localStorage = {
+  getItem: (k: string) => (storage.has(k) ? storage.get(k)! : null),
+  setItem: (k: string, v: string) => void storage.set(k, String(v)),
+  removeItem: (k: string) => void storage.delete(k),
+  clear: () => storage.clear(),
+};
+
+const P = await import("../components/firstrun/StepProject");
+const T = await import("../components/firstrun/StepTask");
+const { STEP_BODIES } = await import("../components/firstrun/FirstRun");
+const { queryClient } = await import("../state/queries");
+const { QueryClientProvider } = await import("@tanstack/react-query");
+type RecentRepo = import("../components/firstrun/StepProject").RecentRepo;
+type ProjectPick = import("../components/firstrun/StepProject").ProjectPick;
+
+const text = (html: string) =>
+  html
+    .replace(/<[^>]+>/g, " ")
+    .replace(/&#x27;/g, "'")
+    .replace(/&quot;/g, '"')
+    .replace(/&amp;/g, "&")
+    .replace(/\s+/g, " ")
+    .trim();
+const noop = () => {};
+const NOW = 1_800_000_000;
+const HOME = "/Users/me";
+const repo = (name: string, ago: number, extra: Partial<RecentRepo> = {}): RecentRepo => ({
+  path: `${HOME}/code/${name}`,
+  name,
+  is_git: true,
+  source: "recent",
+  branch: "main",
+  changed_at: NOW - ago,
+  github: false,
+  ...extra,
+});
+
+describe("the card takes both steps", () => {
+  it("STEP_BODIES has a body for every step, in the main bundle (no lazy import)", () => {
+    expect(STEP_BODIES[2]).toBe(P.default);
+    expect(STEP_BODIES[3]).toBe(T.default);
+    for (const src of [FIRSTRUN_SRC, PROJECT_SRC, TASK_SRC]) {
+      expect(src).not.toMatch(/React\.lazy|\blazy\(|import\(/);
+    }
+  });
+
+  it("a body can continue and go back to a step (the task box's Enter, the summary's agent and folder)", () => {
+    expect(FIRSTRUN_SRC).toContain("next={() => void next()} go={goFromBody}");
+    expect(TASK_SRC).toContain("onAgent={() => go?.(1)}");
+    expect(TASK_SRC).toContain("onProject={() => go?.(2)}");
+  });
+});
+
+describe("step 2: Which project?", () => {
+  it("says when a repo changed, the way a person says it", () => {
+    expect(P.changedWords(0, NOW)).toBe("");
+    expect(P.changedWords(NOW - 20, NOW)).toBe("changed just now");
+    expect(P.changedWords(NOW - 600, NOW)).toBe("changed 10 min ago");
+    expect(P.changedWords(NOW - 7200, NOW)).toBe("changed 2 h ago");
+    expect(P.changedWords(NOW - 90_000, NOW)).toBe("changed yesterday");
+    expect(P.changedWords(NOW - 3 * 86400, NOW)).toBe("changed 3 days ago");
+    expect(P.changedWords(NOW - 65 * 86400, NOW)).toBe("changed 2 months ago");
+    expect(P.changedWords(NOW - 400 * 86400, NOW)).toBe("changed over a year ago");
+  });
+
+  it("writes paths from ~", () => {
+    expect(P.tildePath("/Users/me/code/api", HOME)).toBe("~/code/api");
+    expect(P.tildePath("/Users/me", HOME + "/")).toBe("~");
+    expect(P.tildePath("/Users/meow/api", HOME)).toBe("/Users/meow/api");
+    expect(P.tildePath("/srv/api", "")).toBe("/srv/api");
+  });
+
+  it("puts a clone or an empty project beside the latest repo, else in ~/code", () => {
+    expect(P.newProjectParent([repo("api", 10)], HOME)).toBe(HOME + "/code");
+    expect(P.newProjectParent([{ ...repo("api", 10), path: "/srv/work/api" }], HOME)).toBe("/srv/work");
+    expect(P.newProjectParent([{ ...repo("dots", 10), path: HOME + "/dots" }], HOME)).toBe(HOME + "/code");
+    expect(P.newProjectParent([], HOME)).toBe(HOME + "/code");
+  });
+
+  it("names a clone's folder the way the server does (project_pick.repo_name)", () => {
+    expect(P.repoNameOf("git@github.com:acme/api.git")).toBe("api");
+    expect(P.repoNameOf("https://github.com/acme/web/")).toBe("web");
+    expect(P.repoNameOf("https://example.com/a/b c.git")).toBe("b-c");
+    expect(P.repoNameOf("")).toBe("");
+  });
+
+  it("an empty project needs a plain name", () => {
+    expect(P.nameProblem("my-project")).toBe("");
+    expect(P.nameProblem("  ")).toBe("Give it a name.");
+    expect(P.nameProblem("a/b")).toBe("Just a name, no slashes.");
+    expect(P.nameProblem("..")).toBe("Give it a name.");
+  });
+
+  it("keeps the server's order; a folder chosen here that it doesn't list goes on top, once", () => {
+    const found = [repo("api", 10), repo("web", 100)];
+    expect(P.listRows(found, []).map((r) => r.name)).toEqual(["api", "web"]);
+    const chosen = repo("notes", 0, { path: "/tmp/notes", is_git: false, source: "chosen" });
+    expect(P.listRows(found, [chosen]).map((r) => r.name)).toEqual(["notes", "api", "web"]);
+    // Already listed: it stays in its place with the server's facts.
+    expect(P.listRows(found, [{ ...found[1], changed_at: 0 }])[1].changed_at).toBe(NOW - 100);
+  });
+
+  it("remembers the pick for step 3 and a reload", () => {
+    const pick: ProjectPick = { kind: "repo", path: "/x/api", name: "api", branch: "main", github: true, isGit: true };
+    P.firstRunProject.set(pick);
+    expect(JSON.parse(storage.get("mf_first_run_project")!)).toEqual(pick);
+    expect(P.firstRunProject.get()).toEqual(pick);
+    P.firstRunProject.set(null);
+    expect(storage.has("mf_first_run_project")).toBe(false);
+    expect(P.firstRunProject.get()).toBeNull();
+  });
+
+  const view = (o: Partial<import("../components/firstrun/StepProject").StepProjectViewProps> = {}) =>
+    renderToStaticMarkup(
+      createElement(P.StepProjectBody, {
+        loading: false,
+        loadFailed: false,
+        onRetry: noop,
+        rows: [repo("acme-api", 7200), repo("acme-web", 90_000)],
+        now: NOW,
+        hidden: 0,
+        onShowAll: noop,
+        home: HOME,
+        git: true,
+        none: false,
+        pick: P.pickOf(repo("acme-api", 7200)),
+        onPick: noop,
+        panel: "",
+        onPanel: noop,
+        parent: HOME + "/code",
+        onAdd: noop,
+        onEmpty: noop,
+        ...o,
+      })
+    );
+
+  it("lists each repo: name, branch · changed …, the path; the picked one checked", () => {
+    const html = view();
+    const t = text(html);
+    expect(t).toContain("acme-api main · changed 2 h ago");
+    expect(t).toContain("~/code/acme-api");
+    expect(t).toContain("acme-web main · changed yesterday");
+    expect(html.match(/aria-checked="true"/g)).toHaveLength(1);
+    expect(html).toMatch(/aria-checked="true"[^>]*class="fr-repo is-on"/);
+    expect(t).toMatch(/Choose another folder… Clone from a URL… Start an empty project$/);
+  });
+
+  it("none found: says so, and Start an empty project and Clone lead", () => {
+    const html = view({ rows: [], none: true, pick: null });
+    const t = text(html);
+    expect(t).toContain(P.NONE_FOUND_LINE);
+    expect(t).toMatch(/Start an empty project Clone from a URL… Choose another folder…$/);
+    expect(html).not.toContain("fr-repo ");
+  });
+
+  it("without git: the one note (sessions still run, in the folder itself)", () => {
+    expect(text(view({ git: false }))).toContain("Git isn't installed — sessions still run, but in the folder itself.");
+    expect(text(view())).not.toContain("Git isn't installed");
+  });
+
+  it("the open way draws inline, in the card (the folder browser, the URL, the name)", () => {
+    expect(view({ panel: "folder" })).toContain('id="repo-browser"');
+    const clone = text(view({ panel: "clone" }));
+    expect(clone).toContain("Into");
+    expect(clone).toContain("Clone");
+    expect(view({ panel: "empty" })).toContain('value="my-project"');
+    expect(PROJECT_SRC).toContain('"/api/repos/clone"');
+    expect(PROJECT_SRC).toContain('"/api/repos/recent"');
+  });
+
+  it("more than five repos: four, then Show all", () => {
+    const t = text(view({ rows: [1, 2, 3, 4].map((i) => repo("r" + i, i)), hidden: 3 }));
+    expect(t).toContain("Show all 7");
+  });
+});
+
+describe("step 3: What should it do first?", () => {
+  const pick: ProjectPick = { kind: "repo", path: HOME + "/code/acme-api", name: "acme-api", branch: "main", github: true, isGit: true };
+
+  it("names the branch from the task (the server's rule), or the name typed", () => {
+    expect(T.branchName("add a /health endpoint", "")).toBe("add-health-endpoint");
+    expect(T.branchName("add a /health endpoint", "  mine ")).toBe("mine");
+    expect(T.branchName("", "")).toBe("");
+  });
+
+  it("a branch of its own only in a git repo (or an empty project made one)", () => {
+    expect(T.ownBranch(pick, true)).toBe(true);
+    expect(T.ownBranch({ ...pick, isGit: false }, true)).toBe(false);
+    expect(T.ownBranch({ kind: "empty", path: "/x/new", name: "new" }, true)).toBe(true);
+    expect(T.ownBranch(pick, false)).toBe(false);
+    expect(T.ownBranch(null, true)).toBe(false);
+  });
+
+  it("the route's words: Just the agent, else the saved route's name", () => {
+    expect(T.routeWords("none", [])).toBe("Just the agent");
+    expect(T.routeWords("", null)).toBe("Just the agent");
+    expect(T.routeWords("ship", [{ id: "ship", name: "Ship it" }])).toBe("Ship it");
+  });
+
+  it("GitHub issues and PRs is on when the project is on GitHub", () => {
+    expect(T.defaultSources(pick)).toEqual(["github"]);
+    expect(T.defaultSources({ ...pick, github: false })).toEqual([]);
+    expect(T.defaultSources(null)).toEqual([]);
+    expect(T.SOURCES.map((s) => s.label)).toEqual(["GitHub issues and PRs", "Shortcut", "Jira", "Linear"]);
+  });
+
+  it("a pick keeps its sign-in in Finish setting up; none picked takes it out; done items are left alone", () => {
+    const steps = [
+      { id: "github", done: false, skipped: false },
+      { id: "tracker", done: false, skipped: true },
+    ] as unknown as import("../api/types").SetupStatus["steps"];
+    expect(T.sourceSteps(["github", "jira"], steps)).toEqual([{ step: "tracker", act: "unskip" }]);
+    expect(T.sourceSteps([], steps)).toEqual([{ step: "github", act: "skip" }]);
+    const done = [{ id: "github", done: true, skipped: false }] as unknown as import("../api/types").SetupStatus["steps"];
+    expect(T.sourceSteps([], done)).toEqual([]);
+  });
+
+  it("Start is one POST /api/instances: the task, the agent, the folder, the route", () => {
+    const base = { task: " add a /health endpoint ", agent: "claude", git: true, plan: "none", name: "", skipFlag: "" };
+    expect(T.startBody({ ...base, project: pick })).toEqual({
+      prompt: "add a /health endpoint",
+      plan: "none",
+      program: "claude",
+      repo_path: HOME + "/code/acme-api",
+    });
+    // An empty project: the folder is made, a git repo when git is there.
+    expect(T.startBody({ ...base, project: { kind: "empty", path: "/x/new", name: "new" } })).toMatchObject({
+      repo_path: "/x/new",
+      create_folder: true,
+      init_repo: true,
+    });
+    expect(T.startBody({ ...base, git: false, project: { kind: "empty", path: "/x/new", name: "new" } })).not.toHaveProperty("init_repo");
+    // Not a repo: it works in the folder itself.
+    expect(T.startBody({ ...base, project: { ...pick, isGit: false } })).toMatchObject({ in_place: true });
+    // A typed name, a route, and "doesn't ask" (the agent's own flag, added to its defaults).
+    expect(
+      T.startBody({ ...base, project: pick, name: "health", plan: "ship", skipFlag: "--dangerously-skip-permissions" })
+    ).toMatchObject({ title: "health", plan: "ship", extra_launch_args: ["--dangerously-skip-permissions"] });
+    expect(T.startBody({ ...base, plan: "", project: pick }).plan).toBe("none");
+    expect(TASK_SRC).toContain('api<Instance & { route?: { plan: string; flight?: string; error?: string } }>("/api/instances"');
+    // The flag comes from the provider, never written here.
+    expect(TASK_SRC).not.toContain("--dangerously");
+  });
+
+  it("the landing: Your first bird is flying, and what to do next", () => {
+    expect(T.BIRD_TITLE).toBe("Your first bird is flying");
+    expect(T.landingLine("Claude Code", "health-endpoint")).toBe(
+      "Claude Code is working on health-endpoint. Keep working: Needs you tells you when it wants you."
+    );
+    expect(TASK_SRC).toContain("toastStore.show({");
+    expect(TASK_SRC).toContain("selectSession(made.title)");
+  });
+
+  const view = (o: Partial<import("../components/firstrun/StepTask").StepTaskViewProps> = {}) =>
+    renderToStaticMarkup(
+      createElement(QueryClientProvider, { client: queryClient }, createElement(T.StepTaskBody, {
+        task: "",
+        onTask: noop,
+        onEnter: noop,
+        agent: "claude",
+        project: pick,
+        ownBranch: true,
+        branch: "",
+        name: "",
+        onName: noop,
+        noAsk: false,
+        canSkipAsk: true,
+        onAsk: noop,
+        plan: "none",
+        routeLabel: "Just the agent",
+        onPlan: noop,
+        open: "",
+        onOpen: noop,
+        onAgent: noop,
+        onProject: noop,
+        sources: ["github"],
+        onSource: noop,
+        askIdentity: false,
+        idName: "",
+        idEmail: "",
+        onIdName: noop,
+        onIdEmail: noop,
+        error: "",
+        ...o,
+      }))
+    );
+
+  it("the work box, then the three safe chips", () => {
+    const html = view();
+    expect(html).toContain('class="wb-box"');
+    expect(html).toContain(`placeholder="${T.TASK_PLACEHOLDER}"`);
+    expect(text(html)).toContain("Explain how this project fits together Find and fix a failing test Improve the README");
+    expect(view({ task: "Improve the README" })).toMatch(/aria-pressed="true"[^>]*>(<[^>]+>)*Improve the README/);
+  });
+
+  it("the summary line: every part a button", () => {
+    const html = view({ branch: "health-endpoint" });
+    expect(text(html)).toContain(
+      "Claude Code · in acme-api · new branch health-endpoint · asks before it acts · route: Just the agent"
+    );
+    const parts = html.match(/<button type="button" class="fr-part"/g) || [];
+    expect(parts).toHaveLength(5);
+    expect(text(view({ noAsk: true }))).toContain("doesn't ask");
+    expect(text(view({ ownBranch: false }))).toContain("in the folder itself");
+  });
+
+  it("'route: Just the agent' opens the route picker under the line", () => {
+    expect(view()).not.toContain("fr-task-more");
+    const open = view({ open: "route" });
+    expect(open).toContain("fr-task-more");
+    expect(open).toMatch(/aria-expanded="true"[^>]*>route: Just the agent/);
+    expect(text(open)).toContain("Just the agent");
+  });
+
+  it("an agent without a 'don't ask' flag can't be switched to it", () => {
+    expect(view({ canSkipAsk: false })).toMatch(/disabled=""[^>]*>asks before it acts/);
+  });
+
+  it("work that comes in by itself: four chips, GitHub's on with a GitHub project", () => {
+    const html = view();
+    const t = text(html);
+    expect(t).toContain(T.SOURCES_LINE + " GitHub issues and PRs Shortcut Jira Linear");
+    expect(T.SOURCES_LINE).toBe("Work can also come in by itself, each on its route:");
+    expect(html.match(/aria-pressed="true"/g)).toHaveLength(1);
+  });
+
+  it("the git name and email only when git doesn't know them", () => {
+    expect(view()).not.toContain("fr-identity");
+    const t = text(view({ askIdentity: true }));
+    expect(t).toContain("Your name on commits");
+  });
+
+  it("tokens only: no colour or bespoke values in the step styles", () => {
+    for (const css of [PROJECT_CSS, TASK_CSS]) {
+      expect(css).not.toMatch(/#[0-9a-fA-F]{3,8}\b/);
+      expect(css).not.toMatch(/rgba?\(/);
+    }
+  });
+});
