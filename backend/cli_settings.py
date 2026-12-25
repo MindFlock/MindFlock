@@ -28,7 +28,7 @@ import difflib
 import getpass
 import json
 import sys
-from typing import Any, List, Optional, Tuple
+from typing import Any, List, Optional
 
 from backend import client
 
@@ -200,8 +200,12 @@ class _Backend:
         if rule is None:
             raise SettingsError("no notification rule called %r" % rule_id)
         n = settings_store.load_settings_strict().notifications
-        muted, opted_in = _rule_lists(
-            rule, enabled, list(n.muted_rules), list(n.enabled_rules)
+        # The server's own writer, for both channels: every other rule keeps
+        # the effect it had, on a first saved choice too.
+        muted, opted_in = notify._write_rule_states(
+            list(n.muted_rules),
+            list(n.enabled_rules),
+            {rule_id: {ch: enabled for ch in notify.CHANNELS}},
         )
         settings_store.update_settings(
             notifications={"muted_rules": muted, "enabled_rules": opted_in}
@@ -209,32 +213,6 @@ class _Backend:
         settings_addon._stamp_for_sync(
             "notifications.muted_rules", "notifications.enabled_rules"
         )
-
-
-def _rule_lists(
-    rule: dict, enabled: bool, muted: List[str], opted_in: List[str]
-) -> Tuple[List[str], List[str]]:
-    """The two rule lists after turning ``rule`` on or off: what
-    ``POST /api/notify/rules/<id>`` saves (backend/web/addons/notify.py). A
-    default-on rule is an opt-out (``muted_rules``), a default-off rule an
-    opt-in (``enabled_rules``); a once-opt-in rule records "on" in both."""
-    rid = rule["id"]
-    if rule.get("default_enabled", True):
-        muted = [m for m in muted if m != rid]
-        if not enabled:
-            muted.append(rid)
-        if rule.get("was_opt_in"):
-            opted_in = [e for e in opted_in if e != rid]
-            if enabled:
-                opted_in.append(rid)
-    else:
-        opted_in = [e for e in opted_in if e != rid]
-        if enabled:
-            opted_in.append(rid)
-    # For both channels, as the route sets it with no ``channel``: the rule's
-    # one-channel entries (``<id>@phone``, ``<id>@computer``) go.
-    muted = [m for m in muted if not m.startswith(rid + "@")]
-    return muted, opted_in
 
 
 def _backend(args) -> _Backend:

@@ -37,7 +37,7 @@ import { openTeamRun } from "../lib/flockActions";
 // graph, so they are reached here first still.
 import { VERIFY_NEEDS_YOU, blockingName } from "./todo/BlockingRow";
 import { runNote } from "../lib/runs";
-import { ruleOn, runLookups, useNotifyConfig, useRuns } from "../state/runs";
+import { runLookups, useNotifyConfig, useRuns } from "../state/runs";
 import { REASON_LABEL, STATE_LABEL } from "../lib/sessionState";
 import { useNeedsYou, type NeedsYouRow } from "../lib/needsYou";
 import { STATE_WORDS, askWordKey } from "../lib/stateWords";
@@ -525,7 +525,8 @@ export function NotificationsBell() {
     return bus.subscribe("*", (env) => {
       const n = notifFromEvent(env);
       if (!n) return;
-      if (n.rule && !ruleOn(n.rule)) return;
+      // No rule check: the bell lists everything (SPEC §12, Notifications). A
+      // rule's switches choose what reaches this computer and the phone.
       const seq = typeof env.seq === "number" ? env.seq : 0;
       const ts = env.ts || Date.now() / 1000;
       if (ts <= clearedTs.current) return; // cleared before this page loaded
