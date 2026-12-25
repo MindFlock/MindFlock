@@ -461,6 +461,9 @@ def pool_account(
             return None
         if ph.spec_for(name) is None:
             return None
+        if pool.get("on_limit") != "switch":
+            # "Ask me" and "Wait": a start never changes account by itself.
+            return None
         now = time.time() if now is None else float(now)
         current = ap.effective_profile_id("") or ap.AMBIENT_ID
         reading_id = "" if current == ap.AMBIENT_ID else current

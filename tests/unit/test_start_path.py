@@ -408,7 +408,9 @@ def test_an_automatic_start_asks_as_automatic(env, monkeypatch):
 class _Pool:
     """A two-account pool and the readings the pick looks at."""
 
-    def __init__(self, monkeypatch, *, pct=None, cooling=None, reserve=""):
+    def __init__(
+        self, monkeypatch, *, pct=None, cooling=None, reserve="", on_limit="switch"
+    ):
         from backend.providers import auth_profiles as ap
         from backend.providers import profile_home as ph
 
@@ -420,6 +422,7 @@ class _Pool:
             "policy": "in_order",
             "reserve_id": reserve,
             "early_pct": 90,
+            "on_limit": on_limit,
             "left_out": [],
         }
         monkeypatch.setattr(ap, "pool", lambda name: pool if name == "claude" else None)
@@ -470,6 +473,15 @@ def test_the_pool_moves_a_new_start_to_the_next_with_room(
 def test_the_default_account_stays_while_it_has_room(monkeypatch, kw, automatic):
     pool = _Pool(monkeypatch, **kw)
     assert SC.pool_account("claude", automatic=automatic, now=1_100.0) is None
+    assert pool.walks == []
+
+
+@pytest.mark.parametrize("on_limit", ["ask", "wait", ""])
+def test_a_pool_that_does_not_switch_by_itself_keeps_the_default(monkeypatch, on_limit):
+    """Only a pool set to switch changes a start's account; "Ask me" and
+    "Wait" leave it on the default even at the limit."""
+    pool = _Pool(monkeypatch, pct=100, cooling=2_000.0, on_limit=on_limit)
+    assert SC.pool_account("claude", now=1_100.0) is None
     assert pool.walks == []
 
 
