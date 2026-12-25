@@ -1,0 +1,119 @@
+/** The one table of words (SPEC §17): what a session is doing (its state) and
+ * what you can do (an action), with the word every surface says for each.
+ *
+ * The table is `words.json` beside this file. The web reads it here; the
+ * other surfaces get a copy from `scripts/check_words.py --write` (run by
+ * `npm run build`): `backend/words.py` for the CLI and the server, the
+ * stamped words in the phone files (`"Agent closed" /*w:state.offline*\/`),
+ * and the tables of `docs/vocabulary.md`. A lint in the same script fails on
+ * a word the table bans and on a state word written out instead of looked up.
+ *
+ * Usage:
+ *   import { stateWord, stateCli, actionWord, STATES } from "../words";
+ *   stateWord("offline")   // "Agent closed": the tooltip, aria and phone word
+ *   stateCli("offline")    // "closed": the CLI's STATE column and --json
+ *   actionWord("run-again") // "Run it again"
+ */
+
+import TABLE from "./words.json";
+
+/** A session's state (SPEC §17.1). */
+export type StateId = "working" | "asks" | "paused" | "review" | "failed" | "offline" | "waiting" | "idle" | "asleep" | "landed" | "moving";
+
+/** What you can do (SPEC §17.2). */
+export type ActionId =
+  | "new"
+  | "message"
+  | "answer"
+  | "sleep"
+  | "wake"
+  | "pause"
+  | "resume"
+  | "move"
+  | "bring-back"
+  | "route"
+  | "stop-route"
+  | "run-again"
+  | "skip"
+  | "restart"
+  | "close"
+  | "delete"
+  | "carry"
+  | "undo"
+  | "select";
+
+/** A group of Needs you (SPEC §6.4, §17.1). */
+export type GroupId = "waiting" | "stopped" | "check" | "yours";
+
+/** The status icons a state draws (icons/names `StateIconName`). */
+export type StateIcon = "st-working" | "st-asks" | "st-review" | "st-paused" | "st-failed" | "st-offline" | "st-waiting" | "st-idle" | "st-landed";
+
+export interface StateEntry {
+  id: StateId;
+  /** The word on the web and the phone: tooltip, aria label, card. */
+  word: string;
+  /** The word of the CLI's STATE column and of `--json`'s `state`. */
+  cli: string;
+  /** Its status icon (colour lives only there: SPEC §4.3). */
+  icon: StateIcon;
+  /** The Needs you group it falls in, or null when it asks nothing. */
+  group: GroupId | null;
+  /** What it means, for the docs. */
+  means: string;
+}
+
+export interface ActionEntry {
+  id: ActionId;
+  word: string;
+  key: string | null;
+  /** The line under a button, in a tooltip, in a confirm and in --help. */
+  consequence: string | null;
+  cli: string;
+  note: string | null;
+}
+
+export interface GroupEntry {
+  id: GroupId;
+  /** The group's heading: "Waiting on you". */
+  word: string;
+  /** Its word in a count: "5 waiting · 3 stopped". */
+  short: string;
+  /** The server's band for it (GET /api/decisions `counts`). */
+  band: string;
+}
+
+export interface BannedWord {
+  not: string;
+  say: string;
+}
+
+const byId = <T extends { id: string }>(rows: readonly T[]) => Object.fromEntries(rows.map((r) => [r.id, r]));
+
+export const STATE_IDS = TABLE.states.map((s) => s.id) as readonly StateId[];
+export const ACTION_IDS = TABLE.actions.map((a) => a.id) as readonly ActionId[];
+export const GROUP_IDS = TABLE.groups.map((g) => g.id) as readonly GroupId[];
+
+export const STATES = byId(TABLE.states as StateEntry[]) as Readonly<Record<StateId, StateEntry>>;
+export const ACTIONS = byId(TABLE.actions as ActionEntry[]) as Readonly<Record<ActionId, ActionEntry>>;
+export const GROUPS = byId(TABLE.groups as GroupEntry[]) as Readonly<Record<GroupId, GroupEntry>>;
+export const BANNED: readonly BannedWord[] = TABLE.banned;
+
+/** The state's word on the web and the phone ("Agent closed"). */
+export function stateWord(id: StateId): string {
+  return STATES[id].word;
+}
+
+/** The state's word in the CLI ("closed"). */
+export function stateCli(id: StateId): string {
+  return STATES[id].cli;
+}
+
+/** The action's word ("Run it again"). */
+export function actionWord(id: ActionId): string {
+  return ACTIONS[id].word;
+}
+
+/** The action's consequence line, "" when it has none of its own. */
+export function actionConsequence(id: ActionId): string {
+  return ACTIONS[id].consequence || "";
+}

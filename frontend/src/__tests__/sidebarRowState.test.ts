@@ -191,7 +191,8 @@ describe("SidebarRow — the status icon and its words come from the one state",
   it("a starting row waits, muted", () => {
     const html = render(row({ title: "new", status: "loading" }));
     expect(icon(html)).toBe("st-waiting");
-    expect(tip(html)).toBe("Starting");
+    // The table's word (words/words.json "waiting"), starting as its detail.
+    expect(tip(html)).toBe("Waits · starting");
   });
 });
 

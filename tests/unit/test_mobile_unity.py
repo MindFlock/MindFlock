@@ -179,7 +179,13 @@ def test_a_one_line_row_drops_the_route_glued_after_its_purpose():
 def table_labels() -> set[str]:
     ts = STATE_WORDS_TS.read_text()
     body = ts.split("export const STATE_WORDS")[1].split("};")[0]
-    return set(re.findall(r'label: "([^"]+)"', body))
+    labels = set(re.findall(r'label: "([^"]+)"', body))
+    # A label looked up in the words table (frontend/src/words/words.json).
+    words = json.loads((STATE_WORDS_TS.parents[1] / "words" / "words.json").read_text())
+    by_id = {st["id"]: st["word"] for st in words["states"]}
+    for state_id in re.findall(r'label: stateWord\("(\w+)"\)', body):
+        labels.add(by_id[state_id])
+    return labels
 
 
 @needs_node

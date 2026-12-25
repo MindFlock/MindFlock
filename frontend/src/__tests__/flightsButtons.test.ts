@@ -32,6 +32,9 @@ const TIERS: Record<string, string> = {
   "fl-toggle": "chip, a switch",
   "sky-ready-run": "chip, a ready chain's ▶ Run pill (SkyChain.css)",
   // quiet-icon — .fl-icon-btn (StopParts.css), the top bar's .tb-item
+  // the round "?" (onboarding/CoachTour.css): the Overview's guide button
+  // (SkyGuideButton), moved here from the retired onboarding/TourButton
+  "tour-btn": "icon (CoachTour.css)",
   "fl-icon-btn": "quiet",
   "fl-gap-add": "quiet, accent-edged (FlywayCanvas.css)",
   "skl-size": "quiet (SkyLine.css)",

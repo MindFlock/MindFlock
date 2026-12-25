@@ -27,6 +27,7 @@ import {
   type RefObject,
 } from "react";
 import { ariaKeyShortcuts } from "./Menu";
+import { shownKey } from "../../lib/platform";
 import { inLayer, useFloatPosition, type Align, type Side } from "./placement";
 import "./float.css";
 
@@ -44,7 +45,7 @@ export function TooltipBubble({ label, kbd, id }: { label: string; kbd?: string;
       </span>
       {kbd ? (
         <kbd className="mf-tip-kbd" aria-hidden="true">
-          {kbd}
+          {shownKey(kbd)}
         </kbd>
       ) : null}
     </>
@@ -115,7 +116,7 @@ export function Tooltip({ label, kbd, children, side = "bottom", align = "center
   const describes = own !== label;
   const extra: ChildProps = {};
   if (describes) extra["aria-describedby"] = [children.props["aria-describedby"], id].filter(Boolean).join(" ");
-  if (kbd && !children.props["aria-keyshortcuts"]) extra["aria-keyshortcuts"] = ariaKeyShortcuts(kbd);
+  if (kbd && !children.props["aria-keyshortcuts"]) extra["aria-keyshortcuts"] = ariaKeyShortcuts(shownKey(kbd));
 
   return (
     <span

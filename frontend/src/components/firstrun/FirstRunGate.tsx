@@ -13,7 +13,9 @@
  * desktop app and in a browser alike. Closing it, by Start or by Skip setup /
  * Esc, is for good: it also marks the welcome seen (the synced pref, so no
  * other device of theirs opens a welcome either) and settles What's new, so
- * a newcomer is not handed every past release as news. */
+ * a newcomer is not handed every past release as news. It also turns Birds
+ * on the Canvas on for the new install (decision 15): an updater never sees
+ * this card, so they keep their own setting. */
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "../../api/client";
@@ -26,6 +28,22 @@ import { queryClient, useConfig, useDoctor, useInstances } from "../../state/que
 import { useUi } from "../../state/store";
 import { settleWhatsNewForNewcomer } from "../onboarding/WelcomeTour";
 import { SETUP_KEY, useSetup } from "../setup/useSetup";
+
+/** The Canvas's flock key (state/store `skyBirds`). */
+const SKY_FLOCK_KEY = "mf_sky_flock";
+
+/** Birds on the Canvas, on by default for a new install (decision 15): the
+ * first run is the one sign of a new install, and a choice already made in
+ * this browser (the key is there) always wins. */
+export function birdsOnForNewInstall(): void {
+  let chosen = true;
+  try {
+    chosen = localStorage.getItem(SKY_FLOCK_KEY) !== null;
+  } catch {
+    /* storage blocked: leave the setting alone */
+  }
+  if (!chosen) useUi.getState().setSkyBirds(true);
+}
 
 
 /** How the card closed: Start began the first session, or Skip setup / Esc. */
@@ -110,6 +128,7 @@ export function FirstRunGate() {
   const onClose = useCallback((how: FirstRunExit) => {
     setClosed(how);
     useUi.getState().markWelcomeTourSeen();
+    birdsOnForNewInstall();
     void saveFirstRun(how === "done" ? { done: true } : { skipped: true });
   }, []);
 

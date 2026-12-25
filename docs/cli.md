@@ -807,21 +807,35 @@ Pass `--start-anyway` to any of the four to start it regardless (it sends
 
 ### `mindflock ls`
 
-List sessions as a fixed-width table — `TITLE  REPO  STATUS  ACTIVITY  STAGE
-DIFF  COST`. `REPO` is the session's source repository (its basename), so a
-flock spanning several repos is legible at a glance. `DIFF` shows `+n −m` when
-the server reports a `diff_stat`; `COST` shows the estimated USD spend when
-token pricing is available (both blank otherwise). `--json` dumps the raw
-`/api/instances` payload for scripting. Under the table, one line per
-session another of your devices started here says where it came from —
+List sessions as a fixed-width table — `NAME  STATE  SINCE  NEEDS` — in the
+sidebar's order (the server's order: a drag order kept in one browser is not
+seen here), then the one count of what needs you and its groups, as the
+sidebar and Needs you say it:
+
+```
+NAME        STATE    SINCE   NEEDS
+csv-export  review   12 min  Ready to review
+add-redis   asks     3 min   Allow uv add redis?
+api-auth    working  40 s
+old-server  closed
+
+3 need you: 1 waiting · 1 stopped · 1 to check
+```
+
+`STATE` is the session's state in the one table of words
+(`frontend/src/words/words.json`, [vocabulary.md](vocabulary.md#states-what-a-session-is-doing)):
+`working`, `asks`, `paused`, `review`, `failed`, `closed`, `waits`, `idle`,
+`asleep`, `landed` or `moving` — the same state the sidebar's status icon
+shows for that session (`backend/words.py` reads the row as the sidebar does),
+and never `running`. `waits` covers a start in the launch gate's queue, a
+usage limit and a start under way. `SINCE` is how long it has been in that
+state; `NEEDS` is the card's short line while it waits on you. The count line
+comes from `GET /api/decisions` (an older server without it: from the rows).
+`--json` prints the `/api/instances` rows, each with its `state` (the CLI
+word). Under the table, one line per session another of your devices started
+here says where it came from —
 `  tw-install: from tripwire-send on EthanLaptop2026 · closes in 9 min`
 (see [devices.md](devices.md#sessions-another-device-started-here)).
-
-`ACTIVITY` says what the raw `offline` would hide: `sleeping` for a sleeper,
-and `waiting #<position> (<why>)` for a session whose start waits in the
-launch gate's queue (its row's `waiting_for_memory`) — `why` is `memory`,
-`warming` (agents still starting), `cap` (the live agent cap), `spacing`,
-`queue` or `restart`; `#1` starts next.
 
 ### `mindflock attach TITLE [--start-anyway]`
 
@@ -910,7 +924,7 @@ session whose agent is offline or held offline it adds that `mindflock resume
 <title>` starts it).
 Opening the session anywhere, or sending it anything, wakes it too — and
 `attach` wakes a sleeper before landing in its tmux. `ls` shows a sleeper's
-ACTIVITY as `sleeping`. Titles resolve like `close`. While memory is low `wake`
+STATE as `asleep`. Titles resolve like `close`. While memory is low `wake`
 is refused with the memory confirm (under `new`); `wake --start-anyway` wakes
 them regardless.
 

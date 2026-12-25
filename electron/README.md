@@ -3,8 +3,8 @@
 **This is the MindFlock client** — the one supported way to use MindFlock on a
 desktop, on every platform. A single window renders the UI served by the local
 FastAPI server, auto-starting that server when it isn't running. The chrome is
-platform-conditional: **frameless** (`frame: false`) on Windows/Linux with our
-own injected – □ ✕, and on **macOS** `titleBarStyle: 'hidden'` with
+platform-conditional: **frameless** (`frame: false`) on Windows/Linux, where the
+UI's upper bar is the title bar and draws its own – □ ✕, and on **macOS** `titleBarStyle: 'hidden'` with
 `trafficLightPosition: { x: 13, y: 13 }`, keeping the OS traffic lights
 top-left (see [Window chrome](#window-chrome-and-the-preload-bridge)).
 
@@ -288,9 +288,9 @@ Substitute `<Distro>`, `<user>`, and `path\to\MindFlock`. If `npm install`
 misbehaves over the UNC path, copy this `electron/` folder to a Windows-local
 dir (e.g. `C:\mindflock-desktop`) and run it there instead.
 
-The window opens with our own title bar in place of the OS one; **drag** the bar
-to move, **drag any edge** to resize (native), and the **□ / ❐** button toggles
-maximize. On **macOS** there is no injected – □ ✕ at all: minimize / zoom / close
+The window opens with the UI's upper bar as its title bar; **drag** the bar's free
+space to move (double-click maximizes), **drag any edge** to resize (native), and
+the **□ / ❐** button toggles maximize. On **macOS** there is no – □ ✕ at all: minimize / zoom / close
 are the native red-yellow-green buttons top-left, so the glyph swap is a
 Windows/Linux detail; drag and edge-resize behave the same. If the server isn't
 up yet you'll see a "waiting…" page that auto-reconnects.
@@ -302,22 +302,23 @@ up yet you'll see a "waiting…" page that auto-reconnects.
 | | Windows / Linux | macOS |
 |---|---|---|
 | Frame | `frame: false` | `titleBarStyle: 'hidden'`, `trafficLightPosition: {x:13,y:13}` |
-| Controls | injected `#mf-winctl` – □ ✕ (top-right) | the OS traffic lights (top-left) |
-| `TITLEBAR_JS` | injects the buttons | returns early — two sets of controls otherwise |
+| Controls | the UI's own – □ ✕ at the upper bar's right end (`frontend/src/components/WindowControls.tsx`) | the OS traffic lights (top-left) |
+| `FALLBACK_FRAME_JS` | draws a fallback `#mf-winctl` – □ ✕ top-right, hidden by CSS wherever the page has its own (`.mf-winctl-app`): it shows only on the shell's own pages (offline, a pop-out's waiting/error page) and an older engine's UI | returns early — two sets of controls otherwise |
 
-The UI has to know, because it draws its own top bar in that same strip: on
-macOS it reserves ~78px top-left and mirrors its logo/theme/bell cluster to the
-right (`docs/web-ui.md` → Layout → Top bar). It learns this from the bridge, not
-from the platform — `preload.js` exposes:
+The UI has to know, because its upper bar is that strip (SPEC §5.1.1): on macOS
+it keeps the first 76 px free for the lights; on Windows/Linux it ends in the
+three buttons; in a browser it ends at the gear. It learns this from the
+bridge, not from the user agent — `preload.js` exposes:
 
 | Member | Meaning | Undefined in a browser (or an older shell) |
 |---|---|---|
-| `mfshell.platform` | `process.platform` | UI hides platform-specific controls |
+| `mfshell.platform` | `process.platform`: the window buttons (win32/linux), key hints written ⌘ ⌥ ⇧ (darwin; `frontend/src/lib/platform.ts`) | no window buttons; UI hides platform-specific controls |
 | `mfshell.nativeTitleBar` | **capability**: the OS draws this window's controls, top-left | falsy → the UI keeps the injected-controls layout |
 | `mfshell.dev` | dev build (red `-DEV` wordmark) | no badge |
 | `mfshell.showItem(p)` | reveal a path in Finder/Explorer → `{ ok }` | UI falls back to copying the path |
-| `winctl.minimize/maximize/close` | window commands for the injected bar | no-op; the browser has its own chrome |
-| `winctl.onMaximizedChanged(cb)` | `maximized-changed` pushes; returns nothing | never fires |
+| `winctl.minimize/toggleMaximize/close` | window commands for the – □ ✕ | no-op; the browser has its own chrome |
+| `winctl.onMaximizedChanged(cb)` | `maximized-changed` pushes (Maximize ↔ Restore); **returns an unsubscribe** | never fires |
+| `winctl.isMaximized()` | current state via `win:is-maximized`, for the first paint of a window restored maximized | resolves false |
 | `winctl.onFullScreenChanged(cb)` | `fullscreen-changed` on enter/leave-full-screen; **returns an unsubscribe** | returns a no-op unsubscribe |
 | `winctl.isFullScreen()` | current state via `win:is-fullscreen` — the event above only carries transitions, so a window already fullscreen at load needs this | resolves false |
 | `mfdiag.*` | offline-page diagnostics | offline page isn't reachable |
@@ -336,7 +337,7 @@ for. New bridge members must stay optional the same way — see
 A session can live in an OS window of its own, torn off the main window and
 docked back (`frontend/src/lib/popout.ts`). Every window, the main one and each
 pop-out, is built from the same `windowChrome()` (frame rules, preload,
-`webPreferences`) and wired by `wireWindow()`: shortcuts, injected – □ ✕,
+`webPreferences`) and wired by `wireWindow()`: shortcuts, the fallback – □ ✕,
 navigation guard, offline retry, crash recovery and repaint act on *that*
 window, and the `win:*` IPC handlers find their window from `event.sender`. A
 pop-out's ✕ closes the pop-out, not the app. The main window alone owns
@@ -516,18 +517,18 @@ no console to watch when something breaks. Two logs capture everything:
 ## Files
 
 - `main.js` — the main `BrowserWindow` (and the [pop-outs](#pop-out-windows)) loading the UI + injected chrome
-  (scrollbar/title-strip CSS, `#mf-winctl` buttons), window-control IPC,
+  (scrollbar CSS, the fallback `#mf-winctl` buttons), window-control IPC,
   auto-start of the hidden WSL server, offline/retry, log wiring. Window chrome
   is platform-branched (`frame: false` vs. darwin's `titleBarStyle: 'hidden'` +
-  `trafficLightPosition`), `TITLEBAR_JS` returns early on darwin so the OS keeps
+  `trafficLightPosition`), `FALLBACK_FRAME_JS` returns early on darwin so the OS keeps
   the only set of controls, `enter-full-screen` / `leave-full-screen` push a
   `fullscreen-changed` event to the renderer (guarded like `sendMax`), and
   `win:is-fullscreen` answers the state query the top bar makes on mount.
 - `logger.js` — file logging for the main process (rotation + crash/renderer
   capture); `init(app)` / `attachWindow(win)` / `paths()`.
 - `preload.js` — `contextBridge` exposing `window.mfshell` (`dev`, `platform`,
-  `nativeTitleBar`, `showItem`, …) to the UI, `window.winctl` to the injected bar
-  (plus `onFullScreenChanged`, which unlike `onMaximizedChanged` returns an
+  `nativeTitleBar`, `showItem`, …) to the UI, `window.winctl` to the window
+  buttons (`onMaximizedChanged` and `onFullScreenChanged` both return an
   unsubscribe), and `window.mfdiag` to the offline page. See
   [the bridge contract](#window-chrome-and-the-preload-bridge).
 - `popouts.js` — pop-out windows, pure: placement on a display's work area,

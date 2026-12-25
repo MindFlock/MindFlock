@@ -1,30 +1,34 @@
-/* The welcome card (one card, then the coach-mark Welcome tour). Rides the
-   shared .modal overlay. */
+/* The one welcome (components/onboarding/WelcomeTour.tsx, SPEC §10.1): a
+   card in the corner, the place and shape of an ask — bottom right, over
+   the lower bar, 380 px. Tokens only. Under the toasts (1000), ui/Dialog and
+   ui/Sheet (800) and the first-run card (790): anything asked for covers it.
+   It takes no focus; nothing here grabs the keyboard. */
 
-#welcome-tour {
-  z-index: 200;
-}
-
-.wt-card {
-  position: relative;
-  width: min(500px, calc(100vw - 32px));
+.welcome-corner {
+  position: fixed;
+  right: var(--s4);
+  bottom: calc(var(--lower-bar-h) + var(--s3));
+  z-index: 55;
   box-sizing: border-box;
-  max-height: calc(100vh - 40px);
-  display: flex;
-  flex-direction: column;
-  background: var(--panel);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
-  padding: 28px 26px 20px;
-  box-shadow: 0 18px 50px rgba(0, 0, 0, 0.5);
-  text-align: center;
-  animation: wt-in 180ms ease-out;
+  width: 380px;
+  max-width: calc(100vw - 2 * var(--s4));
+  display: grid;
+  gap: var(--s2);
+  padding: var(--s3) calc(var(--s3) + var(--s1) / 2);
+  background: var(--dialog);
+  color: var(--text);
+  border: 1px solid var(--hair);
+  border-radius: var(--r12);
+  box-shadow: var(--shadow-float);
+  font-size: var(--fs-sm);
+  line-height: var(--lh);
+  animation: wc-rise 160ms ease-out;
 }
 
-@keyframes wt-in {
+@keyframes wc-rise {
   from {
     opacity: 0;
-    transform: translateY(8px) scale(0.98);
+    transform: translateY(6px);
   }
   to {
     opacity: 1;
@@ -32,97 +36,56 @@
   }
 }
 
-.wt-skip {
-  position: absolute;
-  top: 12px;
-  right: 14px;
+@media (prefers-reduced-motion: reduce) {
+  .welcome-corner {
+    animation: none;
+  }
 }
 
-/* The logo, title and two lines as one centred group; scrolls on a very
-   short window rather than pushing the button off the card. */
-.wt-content {
-  flex: 1;
-  min-height: 0;
-  overflow-y: auto;
+/* A phone-sized window: the corner is the whole screen, so no card. */
+@media (max-width: 599px) {
+  .welcome-corner {
+    display: none;
+  }
+}
+
+.wc-head {
   display: flex;
-  flex-direction: column;
   align-items: center;
-  justify-content: center;
+  gap: var(--s2);
 }
 
-.wt-head {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 12px;
-  margin-bottom: 14px;
-}
-
-.wt-icon {
-  font-size: 38px;
-  line-height: 1;
-}
-
-/* MindFlock mark, recolored with the accent via CSS mask (same technique as the
-   top-bar logo) so it flips cleanly across themes. */
-.wt-logo {
-  width: 44px;
-  height: 44px;
-  background-color: var(--accent);
+/* The brand mark, as the top bar paints it (text colour, CSS mask). */
+.wc-logo {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  background-color: var(--text);
   -webkit-mask: url(/logo.png) center / contain no-repeat;
   mask: url(/logo.png) center / contain no-repeat;
 }
 
-.wt-title {
+.wc-title {
+  flex: 1;
+  min-width: 0;
+  font-weight: var(--fw-semibold);
+}
+
+.wc-line {
   margin: 0;
-  font-size: 19px;
-  color: var(--text);
+  text-wrap: pretty;
 }
 
-.wt-body {
-  margin: 0 auto;
-  max-width: 48ch;
-  font-size: 13.5px;
-  line-height: 1.6;
-  color: var(--muted);
-}
-
-.wt-body + .wt-body {
-  margin-top: 8px;
-}
-
-/* The lead sentence, then the picture (VisionPicture), then the rest. */
-.wt-lead {
-  font-size: 14.5px;
-}
-
-.wt-content .vision-picture {
-  margin: 12px 0 14px;
-}
-
-.wt-body b {
-  color: var(--text);
-  font-weight: 600;
-}
-
-.wt-body code {
-  font-family: var(--mono, ui-monospace, monospace);
-  font-size: 12px;
-  padding: 1px 5px;
-  border-radius: var(--radius-sm);
-  background: var(--panel-2);
-  color: var(--text);
-}
-
-/* The one button, centred under the two lines. */
-.wt-foot {
-  flex: none;
-  padding-top: 22px;
+.wc-acts {
   display: flex;
-  justify-content: center;
+  justify-content: flex-end;
+  gap: var(--s2);
 }
 
-.btn.wt-go {
-  min-width: 140px;
-  padding: 9px 22px;
+.wc-foot {
+  margin: 0;
+  padding-top: var(--s2);
+  border-top: 1px solid var(--hair);
+  color: var(--muted);
+  font-size: var(--fs-micro);
 }

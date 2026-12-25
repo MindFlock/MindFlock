@@ -28,6 +28,11 @@ vi.mock("../api/client", () => ({ api: vi.fn(async () => ({})) }));
 vi.mock("../lib/toast", () => ({ toast: vi.fn() }));
 
 const { Appearance } = await import("../components/settings/screens/Appearance");
+const { SettingsCtx } = await import("../components/settings/useSettings");
+
+/** The settings document the screen's rows read (Terminal › Scroll speed on
+ * the phone is a settings.json row since T-061). */
+const MODEL = { settings: {}, reload: async () => {}, saveField: async () => true, saveGroup: async () => true, saveGroups: async () => true, get: () => undefined };
 
 // One bird per color — every color exists in BOTH dimensions under one key;
 // Swallow (the default) and the multi-hue sets are surface-only.
@@ -72,7 +77,7 @@ function renderScreen(): string {
   const saved = g.document;
   g.document = { documentElement: { getAttribute: () => null } };
   try {
-    return renderToStaticMarkup(createElement(Appearance, {} as never));
+    return renderToStaticMarkup(createElement(SettingsCtx.Provider, { value: MODEL }, createElement(Appearance, {} as never)));
   } finally {
     g.document = saved;
   }
@@ -178,17 +183,18 @@ describe("the base palette", () => {
   });
 
   it("the desktop window buttons wear the top bar's text colour", () => {
-    // #mf-winctl is injected on <body>, outside #topbar, so the region rebind
-    // doesn't reach it: on a bar with its own hue (Macaw's blue) the – □ ✕
-    // took the window's --muted and could not be seen.
+    // The app draws – □ ✕ inside #topbar (WindowControls, T-142), so the
+    // region rebind reaches them: on a bar with its own hue (Macaw's blue)
+    // they wear the bar's text, never the window's --muted.
     const regions = src("styles/regions.css");
-    const m = regions.match(/body:has\(#topbar\) #mf-winctl \.mf-wbtn\s*\{([^}]*)\}/);
-    expect(m, "no rule colours the window buttons from the top bar").toBeTruthy();
-    expect(m![1]).toContain("color: var(--topbar-text)");
-    // Only where a top bar exists: a torn-off window has none.
-    expect(regions).not.toMatch(/^body #mf-winctl \.mf-wbtn\s*\{/m);
-    // Close keeps its red hover.
-    expect(regions).toMatch(/#mf-winctl \.mf-wbtn\.mf-close:hover\s*\{[^}]*#e5484d/);
+    expect(regions).not.toContain("#mf-winctl");
+    const wc = src("components/WindowControls.css");
+    const m = wc.match(/\.mf-winctl-app \.mf-wb\s*\{([^}]*)\}/);
+    expect(m, "no rule colours the window buttons").toBeTruthy();
+    expect(m![1]).toContain("color: color-mix(in srgb, var(--text) 80%, transparent)");
+    expect(src("components/TopBar.tsx")).toContain("<WindowControls />");
+    // Close keeps the system's red hover.
+    expect(wc).toMatch(/\.mf-wb-close:hover,[^{]*\{[^}]*background: #c42b1c/);
   });
 
   it("each region rebinds the generic surface tokens on itself", () => {

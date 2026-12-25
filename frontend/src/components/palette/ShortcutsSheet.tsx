@@ -275,13 +275,13 @@ export function ShortcutsSheet() {
           <button
             className="btn btn-ghost btn-sm shortcuts-tour"
             type="button"
-            title="Replay the welcome tour"
+            title="Show the welcome again"
             onClick={() => {
               closeDialog();
               useUi.getState().openTour();
             }}
           >
-            Tour
+            Welcome
           </button>
           <button className="shortcuts-close" type="button" aria-label="Close" title="Close" onClick={closeDialog}>
             <Icon name="x" size={14} />

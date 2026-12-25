@@ -44,9 +44,12 @@ describe("an extension's switch gets the inline Saved cue", () => {
     expect(cue).toContain('row.querySelector(".set-label") || row.querySelector(".prov-name") || row');
   });
   it("the switch sits inside that row and hands its element to the save", () => {
+    // A ui/Row (T-061): the row carries ext-row-head, the switch is its
+    // control, and the save cues the row by its id.
     const ext = code("components/settings/screens/Extensions.tsx");
-    const head = ext.slice(ext.indexOf('className="prov-conn-head ext-row-head"'));
-    expect(head.slice(0, head.indexOf("</div>"))).toContain("setEnabled(ext, e.target.checked, e.target)");
+    const head = ext.slice(ext.indexOf('className="ext-row-head"'));
+    expect(ext).toContain('const id = "ext-" + ext.id;');
+    expect(head.slice(0, head.indexOf("</Row>"))).toContain("onChange={(v) => void setEnabled(ext, v, document.getElementById(id))}");
   });
 });
 

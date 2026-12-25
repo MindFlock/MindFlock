@@ -4,7 +4,9 @@
  * here, so the rail, the grid, the Sky, To-do and the phone can't drift apart
  * ("Question" in one place, "Permission" in another; a Halted band yellow in
  * one place and red in the other). static/mobile.js can't import TS: its
- * words are kept in step by hand and must match `STATE_WORDS` below.
+ * words are kept in step by hand and must match `STATE_WORDS` below, except
+ * the ones words/words.json now holds (Agent closed), which
+ * scripts/check_words.py stamps into the phone files.
  *
  *   state                        key             chip            tone
  *   tool-approval prompt         permission      Asks permission attention
@@ -57,6 +59,7 @@
  */
 
 import type { SessionState, SessionTone } from "./sessionState";
+import { stateWord } from "../words";
 
 /** The four tones a state can wear. */
 export type StateTone = "attention" | "failed" | "working" | "quiet";
@@ -89,7 +92,7 @@ export const STATE_WORDS: Readonly<Record<StateWordKey, StateWord>> = {
   your_step: { label: "Your turn", tone: "attention", needsYou: true },
   paused: { label: "Paused", tone: "attention", needsYou: true },
   halted: { label: "Step failed", tone: "failed", needsYou: true },
-  offline: { label: "Agent closed", tone: "failed", needsYou: false },
+  offline: { label: stateWord("offline"), tone: "failed", needsYou: false },
   couldnt_start: { label: "Couldn't start", tone: "failed", needsYou: false },
   trying_again: { label: "Trying again", tone: "quiet", needsYou: false },
   working: { label: "Working", tone: "working", needsYou: false },

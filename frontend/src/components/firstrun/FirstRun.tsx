@@ -22,6 +22,10 @@
  * creates the session). Steps 1 and 2 may go on from the start (each has a
  * prefilled answer); step 3 waits for a task.
  *
+ * Behind the card the real flock flies (lib/flock.ts through breaks/Flock,
+ * decorative and aria-hidden, never under the pointer); with Reduce motion it
+ * is one still frame (lib/flock's own rule).
+ *
  * There is no theme or bird step: a new install starts in dark Swallow (the
  * defaults), and Settings › Appearance changes it later. */
 
@@ -36,12 +40,17 @@ import {
   type FirstRunStep,
 } from "../../lib/onboarding";
 import { Button } from "../ui/Button";
+import { Flock } from "../breaks/Flock";
 import { ModalPortal, enterRunsVerb, trapTab, useModalFocus } from "../ui/Dialog";
 import type { FirstRunExit } from "./FirstRunGate";
 import StepAgent from "./StepAgent";
 import StepProject from "./StepProject";
 import StepTask from "./StepTask";
 import "./firstRun.css";
+
+/** The flock behind the card: a loose few dozen, light enough that the card
+ * stays the thing to read. */
+export const FIRST_RUN_FLOCK = { areaPerBird: 36000, min: 11, max: 40, alpha: 0.55 } as const;
 
 /** What the card hands a step's body. */
 export interface FirstRunStepProps {
@@ -209,6 +218,7 @@ export default function FirstRun({ initialStep, onStep, onClose, inline }: First
   return (
     <ModalPortal inline={inline}>
       <div className="fr-layer" data-step={step}>
+        <Flock className="fr-flock" options={FIRST_RUN_FLOCK} />
         <div
           ref={card}
           className="fr-card"

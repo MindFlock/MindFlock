@@ -401,7 +401,7 @@ describe("the Overview", () => {
     expect(html.indexOf('data-region="multi"')).toBeLessThan(html.indexOf('data-tour="sky-catalog"'));
     expect(html).toContain('class="sky-stop-chip sky-catalog-chip" data-tour="sky-catalog"');
     expect(html).not.toContain("+ New flyway");
-    expect(html).toContain('data-tour-id="sky"');
+    expect(html).toContain('data-tour="sky-guide"');
     expect(html).toContain('data-tour="sky-line"');
   });
 

@@ -90,8 +90,6 @@ import {
   type TemplateForm,
   type WhenFields,
 } from "./TemplateEditor";
-import { TourButton } from "../onboarding/TourButton";
-import { useAutoTour } from "../onboarding/useAutoTour";
 import { embeddedGuard } from "../flights/embedGuard";
 import { Icon } from "../../icons";
 
@@ -1109,12 +1107,11 @@ export function TemplatesDialogView(p: ViewProps) {
         aria-labelledby={p.embedded ? undefined : "templates-title"}
       >
         {/* The dialog frame's title row (Modal.tsx DialogHead), as in New,
-            Incoming work, To-do and Settings: title, "?", then the primary action
+            Incoming work, To-do and Settings: title, then the primary action
             and Close at the far right. */}
         <DialogHead
           title={p.embedded ? null : "Schedule"}
           titleId="templates-title"
-          help={<TourButton tour="schedule" />}
           meta={p.embedded ? <span className="tpl-head-title muted">Templates</span> : undefined}
           actions={
             ui.editing !== "" &&
@@ -1262,7 +1259,6 @@ export function TemplatesDialogView(p: ViewProps) {
 export function TemplatesDialog({ embedded = false, target: embeddedTarget = null }: { embedded?: boolean; target?: string | null } = {}) {
   const storeOpen = useUi((s) => s.openDialog === "schedule");
   const open = embedded || storeOpen;
-  useAutoTour("schedule", open);
   const storeTarget = useUi((s) => s.dialogTarget);
   const target = embedded ? embeddedTarget : storeTarget;
   const closeDialog = useUi((s) => s.closeDialog);

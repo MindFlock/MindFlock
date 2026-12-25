@@ -178,8 +178,6 @@ import { PlanFirstRow, TaskField } from "./newSession/PromptFold";
 import { LaunchFold } from "./newSession/LaunchFold";
 import { FooterActions, SaveTemplateRow } from "./newSession/FooterActions";
 import { folderErrorText } from "./newSession/folderErrors";
-import { useAutoTour } from "../onboarding/useAutoTour";
-import { TourButton } from "../onboarding/TourButton";
 
 // The pure half (reducers, gates, the fast path's Enter rule) lives in
 // newSession.ts; re-exported so every name this module ever exported still is.
@@ -187,7 +185,6 @@ export * from "./newSession";
 
 export function NewSessionDialog() {
   const open = useUi((s) => s.openDialog === "new-session");
-  useAutoTour("new", open);
   const closeDialog = useUi((s) => s.closeDialog);
 
   // The route the session starts on (SPEC §8.4.1): a saved route's id,
@@ -1783,8 +1780,6 @@ export function NewSessionDialog() {
   });
 
   // ---- Page 1: New's one screen (components/work/NewWorkWindow) ----------
-  /** The dialog's tour, its "?" beside the × on both pages. */
-  const tourHelp = <TourButton tour="new" />;
   // (Not a hook: this runs below the dialog's closed-state return.)
   const liveTitles = (liveRows || []).map((r) => r.title);
   /** `@name …` at the front: the running session it goes to. */
@@ -2168,11 +2163,10 @@ export function NewSessionDialog() {
             onClose={closeDialog}
             onIdea={() => void keepAsIdea()}
             onSchedule={(sc) => void keepScheduled(sc)}
-            help={tourHelp}
           />
         ) : (
         <>
-        <NewHead onClose={closeDialog} help={tourHelp} />
+        <NewHead onClose={closeDialog} />
 
         <div className="nf-body">
           {(startable.length > 0 || autoActive) && !batch && (

@@ -78,9 +78,6 @@ function panel(over: Partial<Parameters<typeof LedgerPanel>[0]> = {}) {
     createElement(LedgerPanel, {
       ledger,
       mode: "auto",
-      busy: "",
-      canCollect: true,
-      onCollect: () => {},
       now: NOW,
       ...over,
     }),
@@ -205,11 +202,9 @@ describe("the Agent leftovers panel", () => {
     expect(html).toContain("123 (Claude temp folder, fix-bug)");
   });
 
-  it("has one Clean now button, off while busy or with nothing safe", () => {
-    expect(panel()).toMatch(/<button[^>]*id="cleanup-clean-now"[^>]*>Clean now</);
-    expect(panel()).not.toMatch(/id="cleanup-clean-now" disabled/);
-    expect(panel({ canCollect: false })).toMatch(/disabled=""[^>]*>Clean now|id="cleanup-clean-now" disabled/);
-    expect(panel({ busy: "collect" })).toContain("Cleaning…");
+  it("has no Clean now of its own: the screen's one is over the list (T-061)", () => {
+    expect(panel()).not.toContain("cleanup-clean-now");
+    expect(panel()).not.toMatch(/<button[^>]*>Clean now</);
   });
 
   it("says nothing was removed yet before the first pass, and an error plainly", () => {

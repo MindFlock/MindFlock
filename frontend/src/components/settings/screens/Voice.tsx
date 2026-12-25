@@ -21,7 +21,7 @@
  * its model, `voice.assistant_model`, plus the one-click "Install the
  * built-in voice" while Kokoro is missing); **On the phone page**, where the
  * phone page runs each (`voice.stt` / `voice.tts`, phone | server); **This
- * computer's mic** (per-browser prefs, and "Show me how" — the Voice tour);
+ * computer's mic** (per-browser prefs);
  * **Voice words** (`voice.words`, ./VoiceWords.tsx); **Permission dialogs** (the approve-by-voice switch); **Try it** (speak a
  * sentence, hear three seconds back); **Privacy**.
  *
@@ -48,7 +48,6 @@ import { MIC_CONSTRAINTS } from "../../../lib/voiceMic";
 import { onWakeStatus, wakeStatus, wakeSwitchHint, wakeSwitchLabel } from "../../../lib/wakeWord";
 import { applyVoiceView, quoted } from "../../../lib/voiceWords";
 import { useVoiceWords } from "../../../lib/useVoiceWords";
-import { replayTour } from "../../onboarding/replayTour";
 import { VoiceWordsBlock } from "./VoiceWords";
 import { PronounceBlock } from "./Pronounce";
 import type { ScreenProps } from "../SettingsDialog";
@@ -594,10 +593,7 @@ export function MicPrefs() {
     <>
       <h3 className="set-section-title">This computer's mic</h3>
       <p className="set-hint" id="voice-mic-hint">
-        The mic in the top bar; the same choices are in its popover. These are per browser.{" "}
-        <button type="button" className="linklike" id="voice-tour-link" data-tour-id="voice" onClick={() => replayTour("voice")}>
-          Show me how
-        </button>
+        The mic in the top bar; the same choices are in its popover. These are per browser.
       </p>
       <div className="set-row" id="voice-replies-row">
         <span className="notif-rule-text">

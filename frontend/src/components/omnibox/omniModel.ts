@@ -19,7 +19,7 @@
  * hints follow the list. */
 
 import { splitThoughts } from "./thoughts";
-import { platformKeys } from "./platformKeys";
+import { platformKeys } from "../../lib/platform";
 import { fuzzyScore } from "../palette/paletteRank";
 
 export type BoxMode = "empty" | "name" | "one" | "many";

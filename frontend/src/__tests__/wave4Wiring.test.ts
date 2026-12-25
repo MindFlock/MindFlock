@@ -147,9 +147,10 @@ describe("J5 — budget guardrail frontend", () => {
   });
 
   it("Settings has the per-session budget field", () => {
-    const general = code("components/settings/screens/General.tsx");
-    expect(general).toContain('"session_budget_usd"');
-    expect(general).toContain("Per-session budget (USD, 0 = off)");
+    // Accounts & limits › Spending since T-061 (SPEC §9.3).
+    const spending = code("components/settings/screens/Spending.tsx");
+    expect(spending).toContain('field="session_budget_usd"');
+    expect(spending).toContain('label="Per-session budget"');
   });
 });
 

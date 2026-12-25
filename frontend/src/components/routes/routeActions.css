@@ -1,0 +1,69 @@
+/* T-167's route powers on the 1.0 surfaces (RouteFileIO.tsx, RouteActions.tsx).
+ * Tokens only (styles/tokens.css); colour only in status icons and route dots
+ * (SPEC §4.3), and the danger text an error line already uses. */
+
+/* Routes › Saved: the picked route's ⋯ at the end of the editor's head. */
+.re-more {
+  flex: none;
+}
+
+/* Import routes (ui/Dialog M): a file, or a link to one, then what it did. */
+.re-import-row {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  min-width: 0;
+}
+.re-import-or {
+  flex: none;
+  font-size: var(--fs-sm);
+  color: var(--muted);
+}
+.re-import-link {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.re-import-lines {
+  list-style: none;
+  margin: var(--s3) 0 0;
+  padding: 0;
+  display: grid;
+  gap: var(--s1);
+  font-size: var(--fs-sm);
+  color: var(--text);
+}
+.re-import-error {
+  color: var(--danger-text);
+}
+
+/* Routes › Running › Finished today: "Run it again" after the strip. */
+.rl-line-again {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  min-width: 0;
+}
+.rl-line-again > .rl-strip,
+.rl-line-again > .pl {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.rl-acts {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s2);
+}
+
+/* The stop popover's "This session only ⋯" row, under its actions. */
+.pl-pop-only {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s2);
+  padding-top: var(--s2);
+  border-top: 1px solid var(--hair);
+}
+.pl-pop-only-label {
+  font-size: var(--fs-sm);
+  color: var(--muted);
+}

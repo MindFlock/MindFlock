@@ -658,17 +658,21 @@ NOTIFY_RULES: List[dict] = [
     },
     {
         # A top-level session's unshipped work is ready for you to check
-        # (addons/todo/review.py: a check card opened or reopened). Off by
-        # default: the To-do badge already counts it; turn it on to be told.
+        # (addons/todo/review.py: a check card opened or reopened). On by
+        # default for a new install (SPEC §6.6, OD-21): finished work is what
+        # a session is left running FOR. It was opt-in until 1.0, so anyone
+        # who has saved a rule choice keeps what they had — see
+        # ``was_opt_in`` in :func:`_rule_enabled`.
         "id": "todo_review_ready",
         "label": "Work ready to check",
-        "description": "A session finished work that hasn't shipped and it waits in To-do → Ready to check.",
+        "description": "A session finished work that hasn't shipped; it waits in Needs you → To check.",
         "event": "todo.review",
         "old": None,
         "new": "ready",
         "title": "Ready to check",
         "body": "{detail}",
-        "default_enabled": False,
+        "default_enabled": True,
+        "was_opt_in": True,
         "priority": 3,
         "tags": ["mag"],
     },
@@ -1151,13 +1155,17 @@ def one_tap_allowed(cfg) -> bool:
 
 
 def dialog_actions(
-    base: str, click: str, title: str, dialog: Optional[dict]
+    base: str, click: str, title: str, dialog: Optional[dict], note: str = ""
 ) -> List[dict]:
     """The buttons of a dialog push, ntfy's action shape, at most
-    :data:`MAX_ACTIONS`: **Yes** and (when the dialog offers one) **No** as
-    ``http`` POSTs to ``<base>/api/notify/act/<token>``, then **Open** as a
-    ``view`` of the click URL. ``[]`` unless the dialog parsed with a ``yes``
-    option — a free-text question has no one-tap answer.
+    :data:`MAX_ACTIONS`: **Yes** as an ``http`` POST to
+    ``<base>/api/notify/act/<token>``; **No…** (when the dialog offers a No)
+    as a ``view`` of ``note`` — the phone page on the session with its note
+    sheet open (``&no=1``, :func:`mobile_announce.click_for`): a No sends the
+    agent back to work, so it always says why (SPEC §6.3), and a lock-screen
+    tap cannot; then **Open** as a ``view`` of the click URL. ``[]`` unless
+    the dialog parsed with a ``yes`` option — a free-text question has no
+    one-tap answer.
 
     Each button is a single-use token bound to this dialog's id and key
     (:mod:`backend.web.core.voice_actions`) — nothing standing travels to the
@@ -1174,24 +1182,22 @@ def dialog_actions(
     no = next((o for o in options if o.get("kind") == "no"), None)
     actions: List[dict] = []
     dialog_id = str(dialog.get("id") or "")
-    if base and dialog_id:
-        for option, label in ((yes, "Yes"), (no, "No")):
-            if option is None:
-                continue
-            key = str(option.get("key") or "")
-            if key not in _agent_io.ANSWER_KEYS:
-                continue
-            token = voice_actions.issue(title, dialog_id, key)
-            url, _ = ntfy.strip_token_param("%s/api/notify/act/%s" % (base, token))
-            actions.append(
-                {
-                    "action": "http",
-                    "label": label,
-                    "url": url,
-                    "method": "POST",
-                    "clear": True,
-                }
-            )
+    key = str(yes.get("key") or "")
+    if base and dialog_id and key in _agent_io.ANSWER_KEYS:
+        token = voice_actions.issue(title, dialog_id, key)
+        url, _ = ntfy.strip_token_param("%s/api/notify/act/%s" % (base, token))
+        actions.append(
+            {
+                "action": "http",
+                "label": "Yes",
+                "url": url,
+                "method": "POST",
+                "clear": True,
+            }
+        )
+    if no is not None and note:
+        url, _ = ntfy.strip_token_param(note)
+        actions.append({"action": "view", "label": "No…", "url": url})
     if click:
         url, _ = ntfy.strip_token_param(click)
         actions.append({"action": "view", "label": "Open", "url": url})
@@ -1553,12 +1559,14 @@ class NotifyAddon(Addon):
                     # Straight to the phone's Approve card for this request.
                     click += "#approve=" + str(data["id"])
                 message, spoken = push_body(rule, envelope, dialog)
+                tap = dialog is not None and one_tap_allowed(cfg)
                 actions = (
                     dialog_actions(
-                        mobile_announce.act_base() if one_tap_allowed(cfg) else "",
+                        mobile_announce.act_base() if tap else "",
                         click,
                         session,
                         dialog,
+                        mobile_announce.click_for(session, note=True) if tap else "",
                     )
                     if dialog is not None
                     else []

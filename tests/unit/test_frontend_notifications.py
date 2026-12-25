@@ -97,7 +97,13 @@ const tick = () => new Promise((r) => setTimeout(r, 0));
   focused = false;
   // The click opens the session it is about.
   shown[0].onclick();
-  out.opened = opened;
+  out.opened = opened.slice();
+  // With the card door on the bridge, a rule that has a card lands there.
+  const cards = [];
+  globalThis.mindflock.openNeedsYou = (t) => cards.push(t);
+  shown[0].onclick();
+  out.cards = cards;
+  out.openedAfter = opened;
   console.log(JSON.stringify(out));
   process.exit(0);
 })();
@@ -129,7 +135,11 @@ def test_failed_rules_are_fetched_again_and_a_focused_page_gets_no_popup(tmp_pat
     assert out["afterBoot"] == {"fetches": 1, "shown": 0}
     assert out["afterEvent"] == {"fetches": 2, "shown": 1}
     assert out["whileFocused"] == 1
+    # An older bundle has no card door: the click opens the session.
     assert out["opened"] == ["alpha"]
+    # With it, a session asking opens Needs you on its card, not the session.
+    assert out["cards"] == ["alpha"]
+    assert out["openedAfter"] == ["alpha"]
 
 
 def test_rules_retry_on_a_timer_and_a_refresh_never_wipes_them():
@@ -144,5 +154,12 @@ def test_rules_retry_on_a_timer_and_a_refresh_never_wipes_them():
 
 def test_the_click_opens_the_session_through_the_apps_bridge():
     js = client.get("/addons/notify.js").text
-    assert "window.mindflock.openSession" in js
+    assert "const mf = window.mindflock || {};" in js
+    assert "mf.openSession" in js
+    # A rule with a card lands on the card (SPEC §6.6).
+    assert (
+        'const CARD_RULES = ["needs_input", "todo_review_ready", "session_offline"];'
+        in js
+    )
+    assert "card ? mf.openNeedsYou : mf.openSession" in js
     assert "document.hasFocus()" in js

@@ -22,7 +22,6 @@ const { TEMPLATES_UI_INIT, TemplatesDialogView, formFromTemplate, templateBody, 
 );
 const { daysPatch, defaultFolder, missingAgent } = await import("../components/dialogs/TemplateEditor");
 const { chipScheduleText } = await import("../components/dialogs/newSession/TemplatesStrip");
-const { TOURS } = await import("../lib/tours");
 
 const NOW = new Date(2026, 9, 15, 9, 0); // Thu Oct 15 2026
 const at = (d: number, h: number, m = 0, y = 2026, mo = 9) => new Date(y, mo, d, h, m).getTime() / 1000;
@@ -309,24 +308,7 @@ describe("findings 8, 18 — history links and the delete question", () => {
   });
 });
 
-describe("the Schedule tour", () => {
-  it("is the judge's six steps, on stable hooks", () => {
-    const steps = TOURS.schedule.steps;
-    expect(steps.map((s) => s.title)).toEqual([
-      "Sessions you'll want again",
-      "Create a template",
-      "Name it and pick the repo",
-      "Say what to do",
-      "Let it start by itself",
-      "Try it once now",
-    ]);
-    // ⋯ More holds Schedule's row since the bar lost its button (T-019).
-    expect(steps[0].target.split(",")[0]).toBe("#more-btn");
-    expect(steps[0].target).toContain("#templates-new");
-    for (const hook of ["schedule-new", "schedule-name", "schedule-folder", "schedule-task", "schedule-when", "schedule-run"])
-      expect(steps.map((s) => s.target).join(" ")).toContain(`[data-tour="${hook}"]`);
-  });
-
+describe("the Schedule hooks (help places point at them; no Schedule tour, SPEC §10.3)", () => {
   it("the hooks are on the page", () => {
     const list = view();
     expect(list).toContain('id="templates-new" data-tour="schedule-new"');
@@ -423,6 +405,5 @@ describe("one-offs — run once on a date at a time", () => {
   it("the copy names it beside daily, weekdays and cron", () => {
     expect(PALETTE).toContain('hint: "daily, weekdays, once or cron"');
     expect(DIALOG).toContain("every day, weekdays, once or on a cron");
-    expect(TOURS.schedule.steps[4].body).toContain("daily, weekdays, once or on a cron");
   });
 });

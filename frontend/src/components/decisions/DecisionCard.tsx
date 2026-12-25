@@ -107,7 +107,9 @@ interface Fold {
 }
 
 const DIFF_PRESS: FaceButton = { label: "Open the diff", effect: "", key: "D", run: { do: "diff" } };
-const CHOOSE_PRESS: FaceButton = { label: "Choose…", effect: "Every answer, in its own window", key: "", run: { do: "popup" } };
+/** A choice card's "Choose…" (Enter): every answer in the ask pop-up, over
+ * the stack; after Send the stack shows the next card (SPEC §6.5). */
+export const CHOOSE_PRESS: FaceButton = { label: "Choose…", effect: "Every answer, in its own window", key: "", run: { do: "popup" } };
 
 /** A review Yes whose own check failed: "Do it anyway: …" (SPEC §6.1.1). */
 export function isAnyway(b: Pick<FaceButton, "label"> | null | undefined): boolean {
@@ -474,14 +476,15 @@ function FullCard(p: DecisionCardProps) {
               </span>
             </button>
           ))}
-          {face.more && (
-            <button type="button" className="dc-row dc-row-more" onClick={() => f.press({ label: "More", effect: "", key: "", run: { do: "popup" } })}>
-              <span className="dc-row-text">
-                <span className="dc-row-label">More…</span>
-                <span className="dc-row-desc">Every answer, in its own window</span>
-              </span>
-            </button>
-          )}
+          {/* "Choose…" (Enter): the pop-up with every answer, over the
+              stack; "More…" when some answers are not listed here. */}
+          <button type="button" className="dc-row dc-row-more" data-key="Enter" onClick={() => f.press(CHOOSE_PRESS)}>
+            <kbd>↵</kbd>
+            <span className="dc-row-text">
+              <span className="dc-row-label">{face.more ? "More…" : CHOOSE_PRESS.label}</span>
+              <span className="dc-row-desc">{CHOOSE_PRESS.effect}</span>
+            </span>
+          </button>
         </div>
       ) : (
         <div className="dc-actions">
