@@ -139,6 +139,8 @@ describe("presence report (phone push stays quiet while you look)", () => {
   it("is installed app-wide and the switches are on the Notifications screen", () => {
     expect(TOASTS).toContain("unsubs.push(installPresenceReporter());");
     expect(NOTIF).toContain("/api/notify/policies/");
-    expect(NOTIF).toContain("When the phone stays quiet");
+    // In What sends one's More options, marked as the phone's.
+    expect(NOTIF).toMatch(/more=\{\{[\s\S]*policies\.map\(\(p\) => \(\s*<PolicyRow key=\{p\.id\} policy=\{p\} \/>/);
+    expect(NOTIF).toContain('<Row id={rowId} label={policy.label} help={policy.description} chips={["Phone"]}>');
   });
 });

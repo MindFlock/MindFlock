@@ -46,6 +46,7 @@ const ALLOWED: Record<string, string> = {
   "set-nav-finish": "Settings page nav's Finish setting up row: the whole row opens the checklist",
   "set-page-crumb-link": "a Settings page crumb's section name, a link back to it",
   "set-drill": "a Settings section's drill-in row (System logs ›): the whole row opens it",
+  "notif-mx-open": "a Notifications matrix row's group name (Sessions · 6 ›): opens that group's events",
   "voice-chip-x": "icon × on a word chip",
   "usage-period": "a segmented choice (7d / 30d, People / Clicks)",
   "accent-swatch": "a colour or theme swatch you pick",

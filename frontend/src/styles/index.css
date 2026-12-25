@@ -86,7 +86,6 @@
 @import "../components/customize/CustomizeDialog.css" layer(components); /* 258 —
    the frame the Sidebar and Prompts panels sit in; after Outbox.css */
 @import "../components/settings/screens/mobileLogs.css" layer(components); /* 260 */
-@import "../components/settings/screens/notifications.css" layer(components); /* 260 */
 @import "../components/capsGate.css" layer(components); /* 270 */
 @import "../components/dialogs/DeviceDialog.css" layer(components); /* 270 */
 @import "../components/sidebar/RunGroup.css" layer(components); /* 271 — after

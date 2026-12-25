@@ -7,7 +7,7 @@
  *  - Custom agents folds the agents that aren't installed into one closed
  *    "Not installed on this computer (N)";
  *  - Connections no longer calls 43 uninstalled agents "on this computer";
- *  - Notifications' longer alert list sits under small headings;
+ *  - Notifications' 42 alerts sit in the server's 8 groups (T-065);
  *  - General's power fold is grouped by job and shows (closed) in basic mode;
  *  - Customize names the bundled extensions' bars;
  *  - Help lists the tours and How MindFlock works;
@@ -21,7 +21,7 @@ import { describe, expect, it } from "vitest";
 import { SETTINGS_SEARCH, searchSettings } from "../components/palette/settingsSearch";
 import { splitProviderRows, type Row } from "../lib/providerRows";
 import { installableLine, otherAgentsView } from "../components/settings/screens/Connections";
-import { MORE_SUBGROUPS, RULE_GROUPS, groupMore, moreSummary } from "../components/settings/screens/notifyCopy";
+import { NOTIFY_GROUPS, OTHER_GROUP, cellState, groupRules } from "../components/settings/screens/notifyCopy";
 import { AdvancedFold } from "../components/settings/settingsMode";
 import { resolveScreenKey } from "../components/settings/screenKeys";
 import { ASSISTANT_SETTINGS_SCREENS } from "../lib/assistantHost";
@@ -157,25 +157,49 @@ const SERVER_IDS = [
   "template_run_skipped", "unattended_failed",
 ];
 
-describe("Notifications' longer list sits under headings", () => {
-  it("every server rule has a home: a top group or a sub-heading, each once", () => {
-    const placed = [...RULE_GROUPS, ...MORE_SUBGROUPS].flatMap((g) => g.ids);
+/** The server's groups (notify.py NOTIFY_GROUPS), in its order; the same
+ * python test pins this copy against the server. */
+const SERVER_GROUPS: Array<[string, string[]]> = [
+  ["sessions", ["needs_input", "session_idle", "session_offline", "run_needs_you", "run_finished", "run_task_shipped"]],
+  ["routes", ["flight_needs_you", "flight_finished"]],
+  ["prs", ["pr_approved", "pr_changes_requested", "pr_closed"]],
+  ["needs", ["todo_review_ready", "todo_approval_wanted", "todo_answered", "todo_checked", "todo_due", "followup_needs_you"]],
+  ["verify", ["verify_plan_due", "verify_needs_you", "verify_run_failed", "verify_run_finished", "verify_run_gave_up", "verify_plan_ready", "verify_plan_failed"]],
+  ["usage", ["usage_limit", "usage_restored", "budget_exceeded"]],
+  ["safety", ["red_zone_breached", "red_zone_tampered", "red_zone_blocked", "device_join", "device_pair_unfinished"]],
+  ["computer", ["long_command", "precommit_failed", "precommit_running", "unattended_failed", "template_run_failed", "template_run_skipped", "sessions_held", "sessions_slept", "helper_restarted", "cleanup_available"]],
+];
+
+describe("Notifications' 42 alerts sit in 8 groups (T-065)", () => {
+  it("every server rule is in one group, and the screen knows each group in the server's order", () => {
+    const placed = SERVER_GROUPS.flatMap(([, ids]) => ids);
     expect(new Set(placed).size).toBe(placed.length);
     expect([...placed].sort()).toEqual([...SERVER_IDS].sort());
+    expect(NOTIFY_GROUPS.map((g) => g.id)).toEqual(SERVER_GROUPS.map(([id]) => id));
+    for (const g of NOTIFY_GROUPS) expect(g.help.length, g.id).toBeLessThanOrEqual(80);
   });
 
-  it("groups in the sub-headings' order, unknown rules last under Other, empty headings dropped", () => {
-    const g = groupMore([{ id: "new_rule" }, { id: "run_finished" }, { id: "todo_due" }, { id: "flight_needs_you" }]);
-    expect(g.map((x) => x.title)).toEqual(["Routes and to-dos", "Team runs", "Other"]);
-    expect(g[0].rules.map((r) => r.id)).toEqual(["flight_needs_you", "todo_due"]);
-    expect(g[2].rules.map((r) => r.id)).toEqual(["new_rule"]);
-  });
-
-  it("the fold says what it holds and how many are on", () => {
-    expect(moreSummary(21, 29)).toBe("More alerts: routes, to-dos, Verify, team runs and this computer (21 of 29 on)");
-    const n = src("components/settings/screens/Notifications.tsx");
-    expect(n).toContain("{groupMore(grouped.more).map((g) => (");
-    expect(n).toContain("summary={moreSummary(moreOn, grouped.more.length)}");
+  it("the server's rules become 8 rows with the spec's counts; nothing is left out", () => {
+    const groupOf = new Map(SERVER_GROUPS.flatMap(([g, ids]) => ids.map((id) => [id, g] as const)));
+    const rules = SERVER_IDS.map((id) => ({ id, group: groupOf.get(id), enabled: true, phone: true }));
+    const rows = groupRules(rules);
+    expect(rows.map((g) => [g.title, g.rules.length])).toEqual([
+      ["Sessions", 6],
+      ["Routes", 2],
+      ["Pull requests", 3],
+      ["Needs you", 6],
+      ["Verify", 7],
+      ["Usage & money", 3],
+      ["Safety", 5],
+      ["This computer", 10],
+    ]);
+    expect(rows.reduce((n, g) => n + g.rules.length, 0)).toBe(42);
+    // A rule the server adds in no known group is never lost: a ninth row.
+    expect(groupRules([...rules, { id: "new_rule", group: "", enabled: true, phone: true }]).at(-1)).toMatchObject({
+      id: OTHER_GROUP.id,
+      rules: [{ id: "new_rule" }],
+    });
+    expect(cellState(rows[1].rules, "phone")).toEqual({ on: 2, total: 2, state: "on" });
   });
 });
 
@@ -273,7 +297,7 @@ describe("pointers where people looked first (the first-click test)", () => {
 
   it("Notifications' This computer group points at the long-command warning itself", () => {
     const n = src("components/settings/screens/Notifications.tsx");
-    expect(n).toMatch(/g\.key === "computer"[\s\S]*id="notif-long-command-pointer"[\s\S]*revealInSettings\("#general-long-command"\)/);
-    expect(MORE_SUBGROUPS.find((g) => g.key === "computer")?.ids).toContain("long_command");
+    expect(n).toMatch(/group\.id === "computer"[\s\S]*id="notif-long-command-pointer"[\s\S]*revealInSettings\("#general-long-command"\)/);
+    expect(SERVER_GROUPS.find(([g]) => g === "computer")?.[1]).toContain("long_command");
   });
 });

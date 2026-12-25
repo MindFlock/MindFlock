@@ -798,7 +798,9 @@ describe("Settings → Notifications", () => {
     expect(await ask.saveProseQuestions(false)).toBe(false); // an older server sends nothing: off
     const c = code("components/settings/screens/Notifications.tsx");
     expect(c).toContain('id="notif-prose-questions"');
-    expect(c).toMatch(/<AskPopupRow \/>\s*<ProseQuestionsRow \/>/);
+    // SPEC §9.3: the ask card is in Where alerts go, the count in More options.
+    expect(c).toMatch(/<AskPopupRow \/>\s*<\/Card>/);
+    expect(c).toMatch(/more=\{\{[\s\S]*<ProseQuestionsRow \/>/);
     const copy = code("components/settings/screens/notifyCopy.ts");
     expect(copy).toContain("PROSE_QUESTIONS_LABEL");
     expect(copy).toMatch(/Off: only a real prompt counts/);
@@ -808,10 +810,11 @@ describe("Settings → Notifications", () => {
     const c = code("components/settings/screens/Notifications.tsx");
     expect(c).toContain('id="notif-ask-popup"');
     expect(c).toMatch(/<AskPopupRow \/>/);
-    expect(c).toMatch(/rule\.id === "needs_input" &&/);
+    expect(c).toMatch(/rule\.id === "needs_input" \? \[desc, NEEDS_INPUT_EXTRA\]/);
     const copy = src("components/settings/screens/notifyCopy.ts");
-    expect(copy).toContain("Pop up a session's permission and choice prompts in the middle of the screen");
-    expect(copy).toMatch(/question the agent asks in plain words/);
+    expect(copy).toContain('ASK_POPUP_LABEL = "Show a card when asked"');
+    expect(copy).toContain("It never takes your typing. Click it, or press Alt+A, to answer with keys");
+    expect(copy).toMatch(/a question asked in plain words at the end of a reply/);
     const search = src("components/palette/settingsSearch.ts");
     expect(search).toMatch(/"question"[\s\S]*"pop up"[\s\S]*"ask"[\s\S]*anchor: "#notif-ask-row"/);
   });

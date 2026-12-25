@@ -1,88 +1,53 @@
-/** Settings → Notifications' groups and the words a rule row shows, kept
- * apart from the screen so tests can read them without a React tree.
+/** Settings › Notifications' words and the matrix's arithmetic (SPEC §9.3,
+ * T-065), kept apart from the screen so tests read them without a React tree.
  *
- * The server's rules (backend/web/addons/notify.py) carry a plain `label` and
- * a one-line `description` for this screen. Their `title`/`body` are the
- * NOTIFICATION's text — templates with `{session}`/`{detail}` filled in when
- * one fires — and read as a broken product as a description ("A team run
- * needs you — {detail}"), so a row never shows them unless they are a
- * finished sentence (a rule from before descriptions existed).
+ * The server owns the groups (backend/web/addons/notify.py NOTIFY_GROUPS:
+ * their ids, labels and which rule is in which) and sends each rule's
+ * `group`, its two switches (`enabled` = This computer, `phone`) and
+ * `default_on`. This file adds what the screen says about a group (one line
+ * of help) and decides what a matrix cell shows: on, off, or "2 of 6".
+ *
+ * The server's rules carry a plain `label` and a one-line `description` for
+ * this screen. Their `title`/`body` are the NOTIFICATION's text — templates
+ * with `{session}`/`{detail}` filled in when one fires — and read as a broken
+ * product as a description ("A team run needs you — {detail}"), so a row
+ * never shows them unless they are a finished sentence (a rule from before
+ * descriptions existed).
  *
  * Rule ids are the stable keys (POST /api/notify/rules/<id>, muted_rules /
- * enabled_rules in settings.json). */
+ * enabled_rules in settings.json); group ids too (POST /api/notify/groups/<id>). */
 
 export interface RuleCopy {
   label: string;
   desc: string;
 }
 
-/** The groups, in screen order. The first three are what a new user cares
- * about; "more" (team runs, pre-commit hooks, Verify, zones) is folded. */
-export const RULE_GROUPS: ReadonlyArray<{ key: string; title: string; ids: readonly string[] }> = [
-  { key: "needs", title: "Needs you", ids: ["needs_input", "session_idle", "session_offline", "device_join"] },
-  { key: "prs", title: "Pull requests", ids: ["pr_approved", "pr_closed", "pr_changes_requested"] },
-  { key: "usage", title: "Usage & cost", ids: ["usage_limit", "usage_restored", "budget_exceeded"] },
+/** The two places a rule sends to, in the matrix's column order. */
+export type Channel = "computer" | "phone";
+
+export const CHANNELS: ReadonlyArray<{ id: Channel; label: string }> = [
+  { id: "computer", label: "This computer" },
+  { id: "phone", label: "Phone" },
 ];
 
-/** The folded "More alerts" list under small headings (the 2026-12 settings
- * sweep: 29 switches in one flat run read as a wall, and finding "Verify
- * steps are written" meant reading all of them). Same rule ids, same
- * switches; a rule in none of these lands under "Other" at the end. */
-export const MORE_SUBGROUPS: ReadonlyArray<{ key: string; title: string; ids: readonly string[] }> = [
-  {
-    key: "routes",
-    title: "Routes and to-dos",
-    ids: ["flight_needs_you", "flight_finished", "todo_due", "todo_answered", "todo_checked", "todo_approval_wanted", "todo_review_ready", "followup_needs_you"],
-  },
-  {
-    key: "verify",
-    title: "Verify and commits",
-    ids: [
-      "verify_plan_due",
-      "verify_needs_you",
-      "verify_run_failed",
-      "verify_plan_ready",
-      "verify_plan_failed",
-      "verify_run_finished",
-      "verify_run_gave_up",
-      "precommit_running",
-      "precommit_failed",
-    ],
-  },
-  { key: "team", title: "Team runs", ids: ["run_needs_you", "run_finished", "run_task_shipped"] },
-  { key: "zones", title: "Protected files", ids: ["red_zone_blocked", "red_zone_breached", "red_zone_tampered"] },
-  {
-    key: "computer",
-    title: "This computer",
-    ids: ["long_command", "sessions_held", "sessions_slept", "helper_restarted", "cleanup_available", "device_pair_unfinished"],
-  },
-  // "A scheduled or automatic run didn't succeed" leads: on by default, one
-  // alert per failed run (backend core/unattended).
-  { key: "schedule", title: "Schedule", ids: ["unattended_failed", "template_run_failed", "template_run_skipped"] },
+/** The 8 groups in screen order: the server's ids and labels (a label the
+ * server sends wins), and one line on what each holds. */
+export const NOTIFY_GROUPS: ReadonlyArray<{ id: string; title: string; help: string }> = [
+  { id: "sessions", title: "Sessions", help: "A session asks, finishes or stops; team runs" },
+  { id: "routes", title: "Routes", help: "A route needs you or finishes" },
+  { id: "prs", title: "Pull requests", help: "Approved, changes asked for, merged or closed" },
+  { id: "needs", title: "Needs you", help: "Work ready to check, to-dos and follow-ups" },
+  { id: "verify", title: "Verify", help: "Steps to check, a check that failed or finished" },
+  { id: "usage", title: "Usage & money", help: "Out of usage, usage back, over budget" },
+  { id: "safety", title: "Safety", help: "Off-limits files, a computer asking to join" },
+  { id: "computer", title: "This computer", help: "Long commands, commit hooks, schedules, memory" },
 ];
 
-/** The fold's summary: what it holds, and how many of its switches are on. */
-export function moreSummary(on: number, total: number): string {
-  return `More alerts: routes, to-dos, Verify, team runs and this computer (${on} of ${total} on)`;
-}
+/** Where a rule the server put in no known group goes (shown only then). */
+export const OTHER_GROUP = { id: "other", title: "Other", help: "Alerts added since this screen was made" };
 
-/** The folded rules under MORE_SUBGROUPS' headings, in their order; the rest
- * (a rule added on the server since) under "Other", in the server's order.
- * Empty headings are dropped. */
-export function groupMore<T extends RuleLike>(more: readonly T[]): Array<{ key: string; title: string; rules: T[] }> {
-  const byId = new Map(more.map((r) => [r.id, r]));
-  const named = new Set(MORE_SUBGROUPS.flatMap((g) => g.ids));
-  const out = MORE_SUBGROUPS.map((g) => ({
-    key: g.key,
-    title: g.title,
-    rules: g.ids.map((id) => byId.get(id)).filter((r): r is T => !!r),
-  }));
-  out.push({ key: "other", title: "Other", rules: more.filter((r) => !named.has(r.id)) });
-  return out.filter((g) => g.rules.length);
-}
-
-/** Where a rule id that is in no named group goes. */
-export const MORE_GROUP = "more";
+/** The line over the matrix (SPEC §9.3). */
+export const BELL_LINE = "The bell always lists everything";
 
 export interface RuleLike {
   id: string;
@@ -92,7 +57,14 @@ export interface RuleLike {
   title?: string;
   event?: string;
   body?: string;
+  /** This computer's switch. */
   enabled?: boolean;
+  /** The phone's switch. */
+  phone?: boolean;
+  /** The server's group id. */
+  group?: string;
+  /** What a new install starts with. */
+  default_on?: boolean;
 }
 
 /** Whether `text` still carries a `{placeholder}` — template text, never a
@@ -110,60 +82,116 @@ export function ruleCopy(rule: RuleLike): RuleCopy {
   return { label, desc };
 }
 
-/** The rule's group key ("needs" | "prs" | "usage" | "more"). */
-export function ruleGroup(id: string): string {
-  return RULE_GROUPS.find((g) => g.ids.includes(id))?.key || MORE_GROUP;
+/** Whether `rule` sends to `channel` (a missing flag is on, as before). */
+export function ruleOnFor(rule: RuleLike, channel: Channel): boolean {
+  return channel === "phone" ? rule.phone !== false : rule.enabled !== false;
 }
 
-/** Rules sorted into the named groups (in the groups' own order) plus the
- * folded rest (in the server's order). Empty groups are dropped. */
-export function groupRules<T extends RuleLike>(
-  rules: readonly T[]
-): { groups: Array<{ key: string; title: string; rules: T[] }>; more: T[] } {
-  const byId = new Map(rules.map((r) => [r.id, r]));
-  const groups = RULE_GROUPS.map((g) => ({
-    key: g.key,
-    title: g.title,
-    rules: g.ids.map((id) => byId.get(id)).filter((r): r is T => !!r),
-  })).filter((g) => g.rules.length);
-  const more = rules.filter((r) => ruleGroup(r.id) === MORE_GROUP);
-  return { groups, more };
+export interface RuleGroup<T> {
+  id: string;
+  title: string;
+  help: string;
+  rules: T[];
+}
+
+/** The rules in their groups, in NOTIFY_GROUPS' order (each group's rules
+ * in the server's order); a rule in no known group under "Other" at the end.
+ * `labels` are the server's group labels by id (GET /api/notify/config
+ * `groups`). Empty groups are dropped. */
+export function groupRules<T extends RuleLike>(rules: readonly T[], labels: Readonly<Record<string, string>> = {}): Array<RuleGroup<T>> {
+  const known = new Set(NOTIFY_GROUPS.map((g) => g.id));
+  const out: Array<RuleGroup<T>> = NOTIFY_GROUPS.map((g) => ({
+    id: g.id,
+    title: labels[g.id] || g.title,
+    help: g.help,
+    rules: rules.filter((r) => r.group === g.id),
+  }));
+  out.push({ ...OTHER_GROUP, rules: rules.filter((r) => !known.has(r.group || "")) });
+  return out.filter((g) => g.rules.length);
+}
+
+/** What one matrix cell shows: how many of the group's rules send to the
+ * channel, and whether that is all, none or some. */
+export interface CellState {
+  on: number;
+  total: number;
+  state: "on" | "off" | "partial";
+}
+
+export function cellState(rules: readonly RuleLike[], channel: Channel): CellState {
+  const on = rules.filter((r) => ruleOnFor(r, channel)).length;
+  const total = rules.length;
+  return { on, total, state: on === 0 ? "off" : on === total ? "on" : "partial" };
+}
+
+/** The words beside a partly-on cell: "2 of 6". */
+export function partialWords(c: CellState): string {
+  return `${c.on} of ${c.total}`;
+}
+
+/** A matrix switch's name for a screen reader: "Sessions on This computer:
+ * 2 of 6 on". */
+export function cellLabel(group: string, channel: Channel, c: CellState): string {
+  const where = CHANNELS.find((x) => x.id === channel)?.label || channel;
+  const what = c.state === "partial" ? partialWords(c) + " on" : c.state === "on" ? "on" : "off";
+  return `${group} on ${where}: ${what}`;
+}
+
+/** Where a matrix switch goes when pressed: a partly-on group turns all on. */
+export function nextCellValue(c: CellState): boolean {
+  return c.state !== "on";
+}
+
+/** A rule's default, as the row's help ends: "Default: on". */
+export function ruleDefault(rule: RuleLike): string {
+  return rule.default_on === false ? "off" : "on";
+}
+
+/** Whether a rule differs from its default on either channel (the row's
+ * `changed` chip). */
+export function ruleChanged(rule: RuleLike): boolean {
+  const d = rule.default_on !== false;
+  return ruleOnFor(rule, "computer") !== d || ruleOnFor(rule, "phone") !== d;
+}
+
+/** Why a channel's column is greyed, or "" when it can send. */
+export function channelOffWhy(channel: Channel, computerState: string, phoneOn: boolean | null): string {
+  if (channel === "phone") return phoneOn === false ? "Phone alerts are off. Set them up to use this column." : "";
+  return computerState === "on" ? "" : "Alerts on this computer are off. Set them up to use this column.";
 }
 
 /* --------------------------------------------------------------------------
- * The ask pop-up (notifications.ask_popup, saved through the ntfy view like
- * the fields there): a session's permission or choice prompt opens a card in
- * the middle of the screen (components/dialogs/AskDialog); a question at the
- * end of its reply opens it only from its Reply.
+ * The ask card (notifications.ask_popup, saved through the ntfy view like
+ * the fields there): a session's permission or choice prompt shows a card
+ * that never takes your typing (components/dialogs/AskDialog); a question
+ * at the end of its reply opens it only from its Reply.
  * ------------------------------------------------------------------------ */
 
-export const ASK_POPUP_LABEL = "Pop up a session's permission and choice prompts in the middle of the screen";
+export const ASK_POPUP_LABEL = "Show a card when asked";
 
 export const ASK_POPUP_HINT =
-  "When an agent asks for permission or shows a choice — Claude's own questions included — answer it right there, by click, keys or voice. A question asked in plain words at the end of a reply doesn't pop up: the bell, the rail and the notification show it, and its Reply opens it here. Later puts it off; the bell keeps it.";
+  "When an agent asks for permission or shows a choice — Claude's own questions included — a card shows it, and you answer by click, keys or voice. A question asked in plain words at the end of a reply doesn't show one by itself: the bell and the notification show it, and its Reply opens the card. Later puts it off; the bell keeps it.";
 
-/** The one line shown under the switch; ASK_POPUP_HINT is its info tip. */
-export const ASK_POPUP_SHORT = "Answer by click, keys or voice without opening the session.";
+/** The one line shown under the switch (SPEC §9.3); ASK_POPUP_HINT is its info tip. */
+export const ASK_POPUP_SHORT = "It never takes your typing. Click it, or press Alt+A, to answer with keys";
 
 /** Under the "needs input" rule: what it covers now. */
-export const NEEDS_INPUT_EXTRA = "Also covers a question the agent asks in plain words at the end of its reply, when that switch is on.";
+export const NEEDS_INPUT_EXTRA = "Also a question asked in plain words at the end of a reply, when that is counted.";
 
 /* The second switch (notifications.prose_questions, off by default): whether
  * a reply that ends with a question in plain words counts as the session
  * asking at all. Off, only a real prompt — a permission, a plan approval,
  * Claude's question menu — raises a Question. */
-export const PROSE_QUESTIONS_LABEL = "Count a question asked in plain words at the end of a reply";
+export const PROSE_QUESTIONS_LABEL = "Count a question at the end of a reply";
 
 export const PROSE_QUESTIONS_HINT =
   "Off: only a real prompt counts — a permission, a plan approval, Claude's question menu. On: a reply that ends with a question also puts a Question on the session's row, in the bell and in the notification, answered with Reply.";
 
 /** The one line shown under the switch; PROSE_QUESTIONS_HINT is its info tip. */
-export const PROSE_QUESTIONS_SHORT = "Off: only real prompts. On: a reply ending in a question counts too.";
+export const PROSE_QUESTIONS_SHORT = "Off: only real prompts. On: a reply ending in a question counts too";
 
-/** The plain one-liner under "Where alerts go" when nothing but the bell is
- * on — the reason the switches below seem to do nothing. */
-export const ONLY_BELL_HINT =
-  "Right now alerts only show in the bell. Turn on desktop or phone alerts to hear about them when you're away.";
+/** The More options fold's one line: what it holds. */
+export const MORE_SUMMARY = "Count a question at the end, quiet while you're looking, phone only when away";
 
 /* --------------------------------------------------------------------------
  * Pocket mode: the agent's words in phone pushes (notifications.ntfy_agent_words,
@@ -174,15 +202,14 @@ export const ONLY_BELL_HINT =
  * ------------------------------------------------------------------------ */
 
 /** The switch's label. */
-export const AGENT_WORDS_LABEL = "Include the agent's words in pushes";
+export const AGENT_WORDS_LABEL = "Include the agent's words";
 
 /** What the words are and where they go. */
-export const AGENT_WORDS_HINT =
-  "The spoken summary of a finished turn and the question of a dialog travel through your ntfy server.";
+export const AGENT_WORDS_HINT = "A finished turn's spoken summary and a dialog's question, via your ntfy server";
 
 /** The consequence on the public default server — shown only there: on a
  * self-hosted ntfy the exposure is the user's own server. */
-export const AGENT_WORDS_PUBLIC_HINT = "Yours is the public ntfy.sh, so a public server stores them.";
+export const AGENT_WORDS_PUBLIC_HINT = "(a public server stores them)";
 
 /** The hint under the agent-words switch for the configured server. */
 export function agentWordsHint(publicServer: boolean): string {

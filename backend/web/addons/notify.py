@@ -20,8 +20,10 @@ blows its cost budget, and a few opt-in transitions besides. One rule list
   you're away from the machine.
 
 The rules stay server-side data so the backend remains the one source of truth
-for which transitions matter, and so both channels agree on what "notify me"
-means — the per-rule switches in Settings → Notifications govern both.
+for which transitions matter. Each rule has a switch per channel (This
+computer, Phone: :data:`CHANNELS`), set per group in Settings › Notifications'
+matrix (:data:`NOTIFY_GROUPS`) or per rule in a group's drill-in; a rule's
+own switch, as a 0.24 settings file saved it, still governs both.
 """
 
 from __future__ import annotations
@@ -832,6 +834,117 @@ NOTIFY_RULES: List[dict] = [
     },
 ]
 
+#: The 8 groups Settings › Notifications shows the rules in (SPEC §9.3, "What
+#: sends one"), in screen order, each with the ids of its rules. Every rule is
+#: in exactly one group (tests/unit/test_notify_groups.py); a rule added later
+#: must be placed here, or the screen would show it under an extra "Other".
+#: The ids are stable: the group switch posts to /api/notify/groups/<id>.
+NOTIFY_GROUPS: List[dict] = [
+    {
+        "id": "sessions",
+        "label": "Sessions",
+        "rules": (
+            "needs_input",
+            "session_idle",
+            "session_offline",
+            "run_needs_you",
+            "run_finished",
+            "run_task_shipped",
+        ),
+    },
+    {
+        "id": "routes",
+        "label": "Routes",
+        "rules": ("flight_needs_you", "flight_finished"),
+    },
+    {
+        "id": "prs",
+        "label": "Pull requests",
+        "rules": ("pr_approved", "pr_changes_requested", "pr_closed"),
+    },
+    {
+        "id": "needs",
+        "label": "Needs you",
+        "rules": (
+            "todo_review_ready",
+            "todo_approval_wanted",
+            "todo_answered",
+            "todo_checked",
+            "todo_due",
+            "followup_needs_you",
+        ),
+    },
+    {
+        "id": "verify",
+        "label": "Verify",
+        "rules": (
+            "verify_plan_due",
+            "verify_needs_you",
+            "verify_run_failed",
+            "verify_run_finished",
+            "verify_run_gave_up",
+            "verify_plan_ready",
+            "verify_plan_failed",
+        ),
+    },
+    {
+        "id": "usage",
+        "label": "Usage & money",
+        "rules": ("usage_limit", "usage_restored", "budget_exceeded"),
+    },
+    {
+        "id": "safety",
+        "label": "Safety",
+        "rules": (
+            "red_zone_breached",
+            "red_zone_tampered",
+            "red_zone_blocked",
+            "device_join",
+            "device_pair_unfinished",
+        ),
+    },
+    {
+        "id": "computer",
+        "label": "This computer",
+        "rules": (
+            "long_command",
+            "precommit_failed",
+            "precommit_running",
+            "unattended_failed",
+            "template_run_failed",
+            "template_run_skipped",
+            "sessions_held",
+            "sessions_slept",
+            "helper_restarted",
+            "cleanup_available",
+        ),
+    },
+]
+_GROUP_IDS = frozenset(g["id"] for g in NOTIFY_GROUPS)
+#: rule id -> its group id (a rule in no group has none; the test forbids it).
+_GROUP_OF = {rid: g["id"] for g in NOTIFY_GROUPS for rid in g["rules"]}
+
+#: The two places a rule can send to, each with its own switch per rule:
+#: ``computer`` (the desktop notification, the in-app toast and the tab badge
+#: — what ``static/addons/notify.js`` and the toasts read as a rule's
+#: ``enabled``) and ``phone`` (the ntfy push this module sends). The bell is
+#: not a channel here: it lists everything.
+#:
+#: Storage keeps a 0.24 settings.json meaning exactly what it meant: a rule's
+#: own on/off is still its id in ``muted_rules`` / ``enabled_rules`` and
+#: governs both channels; on top of that, ``"<rule>@<channel>"`` in
+#: ``muted_rules`` turns a rule that is on off for that one channel (the
+#: delivery switches already keep their ids in that list). A 0.24 file has
+#: no such entry, so both channels follow the rule as before; an older
+#: MindFlock reading a newer file ignores the ids it does not know, and
+#: sends to both.
+CHANNELS = ("computer", "phone")
+
+
+def _channel_key(rule_id: str, channel: str) -> str:
+    return rule_id + "@" + channel
+
+
 #: Rule fields the client never needs: opt-in/opt-out semantics (it gets the
 #: resolved ``enabled``) and the ntfy-only presentation hints.
 _INTERNAL_RULE_FIELDS = ("default_enabled", "was_opt_in", "priority", "tags", "ntfy")
@@ -884,43 +997,137 @@ def _rule_enabled(rule: dict, muted: set, opted_in: set) -> bool:
     return rid in opted_in
 
 
-def _enabled_rules() -> List[dict]:
-    """The raw rules currently switched on (internal fields intact — this is the
-    server-side dispatch view, not the client payload)."""
+def _rule_on(rule: dict, channel: Optional[str], muted: set, opted_in: set) -> bool:
+    """Whether ``rule`` sends to ``channel`` (one of :data:`CHANNELS`): on by
+    its own switch and not turned off for that channel. ``None`` asks for
+    the rule's own switch (on for at least one channel)."""
+    if not _rule_enabled(rule, muted, opted_in):
+        return False
+    return channel is None or _channel_key(rule["id"], channel) not in muted
+
+
+def _saved_lists() -> "tuple[set, set]":
+    """``(muted_rules, enabled_rules)`` as sets; empty when settings can't be
+    read (settings must never break dispatch or the config read)."""
     try:
         notifs = settings_store.load_settings().notifications
-        muted = set(notifs.muted_rules)
-        opted_in = set(notifs.enabled_rules)
-    except Exception:  # noqa: BLE001 — settings must never break dispatch
-        muted, opted_in = set(), set()
-    return [r for r in NOTIFY_RULES if _rule_enabled(r, muted, opted_in)]
+        return set(notifs.muted_rules), set(notifs.enabled_rules)
+    except Exception:  # noqa: BLE001
+        return set(), set()
 
 
-def rule_enabled(rule_id: str) -> bool:
+def _enabled_rules(channel: Optional[str] = None) -> List[dict]:
+    """The raw rules currently switched on for ``channel`` (``None``: on for
+    any), internal fields intact — the server-side dispatch view, not the
+    client payload."""
+    muted, opted_in = _saved_lists()
+    return [r for r in NOTIFY_RULES if _rule_on(r, channel, muted, opted_in)]
+
+
+def rule_enabled(rule_id: str, channel: Optional[str] = None) -> bool:
     """Whether one rule is switched on — for a sender outside this module that
-    owns a rule's push (``ntfy: False``) and must still honour its switch."""
-    return any(r["id"] == rule_id for r in _enabled_rules())
+    owns a rule's push (``ntfy: False``) and must still honour its switch:
+    pass ``channel="phone"`` for a phone push. ``None``: on for any channel."""
+    return any(r["id"] == rule_id for r in _enabled_rules(channel))
 
 
 def _rules_with_state() -> List[dict]:
-    """NOTIFY_RULES each tagged with its current ``enabled`` flag from settings.
+    """NOTIFY_RULES each tagged with its current state from settings:
+    ``enabled`` (This computer: what the desktop notification, the toasts and
+    the tab badge read, as they always have), ``phone`` (the push), its
+    ``group`` (:data:`NOTIFY_GROUPS`) and ``default_on`` (what a new install
+    starts with, shown on the screen).
 
     Internal fields (:data:`_INTERNAL_RULE_FIELDS`) are NOT exposed to the
-    client — the frontend only needs the resolved ``enabled``.
+    client.
     """
-    try:
-        notifs = settings_store.load_settings().notifications
-        muted = set(notifs.muted_rules)
-        opted_in = set(notifs.enabled_rules)
-    except Exception:  # noqa: BLE001 — settings must never break the config read
-        muted, opted_in = set(), set()
+    muted, opted_in = _saved_lists()
     return [
         {
             **{k: v for k, v in rule.items() if k not in _INTERNAL_RULE_FIELDS},
-            "enabled": _rule_enabled(rule, muted, opted_in),
+            "enabled": _rule_on(rule, "computer", muted, opted_in),
+            "phone": _rule_on(rule, "phone", muted, opted_in),
+            "group": _GROUP_OF.get(rule["id"], ""),
+            "default_on": bool(rule.get("default_enabled", True)),
         }
         for rule in NOTIFY_RULES
     ]
+
+
+def _groups_view() -> List[dict]:
+    """The groups for the screen: ``[{id, label}]`` in screen order."""
+    return [{"id": g["id"], "label": g["label"]} for g in NOTIFY_GROUPS]
+
+
+def _write_rule_states(
+    muted: List[str], opted_in: List[str], want: dict
+) -> "tuple[List[str], List[str]]":
+    """The ``(muted_rules, enabled_rules)`` that give each rule in ``want``
+    (``{rule_id: {channel: bool}}``; a channel left out keeps its state) its
+    new states, and every other rule exactly the effect it had.
+
+    A rule's own switch is on while either channel is; ``"<id>@<channel>"``
+    marks the channel that is off. Default-on rules persist as an opt-out
+    (``muted_rules``), default-off rules as an opt-in (``enabled_rules``),
+    and a once-opt-in rule (``was_opt_in``) records "on" as an opt-in too.
+    That last one is also why every once-opt-in rule that is on gets its
+    opt-in written here: its new default holds only while nothing at all is
+    saved, so the first saved choice (this one) would otherwise turn it off.
+    """
+    m0, o0 = set(muted), set(opted_in)
+    before = {
+        r["id"]: {ch: _rule_on(r, ch, m0, o0) for ch in CHANNELS} for r in NOTIFY_RULES
+    }
+    muted, opted_in = list(muted), list(opted_in)
+    for rule in NOTIFY_RULES:
+        rid = rule["id"]
+        states = {**before[rid], **(want.get(rid) or {})}
+        if rid not in want and not (rule.get("was_opt_in") and any(states.values())):
+            continue
+        on = any(states.values())
+        if rule.get("default_enabled", True):
+            muted = [m for m in muted if m != rid]
+            if not on:
+                muted.append(rid)
+            if rule.get("was_opt_in"):
+                opted_in = [e for e in opted_in if e != rid]
+                if on:
+                    opted_in.append(rid)
+        else:
+            opted_in = [e for e in opted_in if e != rid]
+            if on:
+                opted_in.append(rid)
+        for ch in CHANNELS:
+            key = _channel_key(rid, ch)
+            muted = [m for m in muted if m != key]
+            if on and not states[ch]:
+                muted.append(key)
+    return muted, opted_in
+
+
+def _save_rule_states(want: dict) -> Optional[JSONResponse]:
+    """Save :func:`_write_rule_states`' lists; a refusal response, or None."""
+    notifs = settings_store.load_settings().notifications
+    muted, opted_in = _write_rule_states(
+        list(notifs.muted_rules), list(notifs.enabled_rules), want
+    )
+    try:
+        settings_store.update_settings(
+            notifications={"muted_rules": muted, "enabled_rules": opted_in}
+        )
+    except settings_store.SettingsUnreadable:
+        return _unreadable_response()
+    return None
+
+
+def _channel_arg(payload: dict) -> "tuple[Optional[str], Optional[str]]":
+    """``(channel, error)`` from a save's ``channel`` (absent/empty: both)."""
+    ch = (payload or {}).get("channel")
+    if ch in (None, ""):
+        return None, None
+    if ch not in CHANNELS:
+        return None, "channel is one of: " + ", ".join(CHANNELS)
+    return str(ch), None
 
 
 def _matches(rule: dict, envelope: dict) -> bool:
@@ -949,7 +1156,11 @@ def _own_push(rule: dict, data: dict) -> bool:
     of another device's item (``push`` false: that device pushes)."""
     cover = str(data.get("covered_by") or "")
     if cover and cover != rule.get("id"):
-        return False
+        # This function judges the phone push: a covering rule that is off
+        # for the phone tells it nothing, so the covered rule still does.
+        known = any(r["id"] == cover for r in NOTIFY_RULES)
+        if not known or rule_enabled(cover, "phone"):
+            return False
     if rule.get("id") == "unattended_failed" and (
         data.get("push") is False or data.get("quiet")
     ):
@@ -1251,24 +1462,20 @@ DEFER_MAX_S = 3600.0
 DEFER_CHECK_S = 15.0
 _MAX_CLIENTS = 64
 
+#: The phone push's two delivery switches (Settings › Notifications › More
+#: options). Words follow the row grammar: a label of at most 6 words, one
+#: line of help under 80 characters (docs/web-ui.md has the full rule).
 DELIVERY_POLICIES: List[dict] = [
     {
         "id": "quiet_while_viewing",
         "label": "Quiet while you're looking",
-        "description": (
-            "No phone push about a session you have open in front of you, on "
-            "any device. If MindFlock can't tell, it notifies."
-        ),
+        "description": "No push about a session open in front of you, on any device",
         "default_enabled": True,
     },
     {
         "id": "push_only_when_away",
-        "label": "Phone only when you're away from the desktop",
-        "description": (
-            "While you're active at the desktop app, it tells you itself. A "
-            "question still reaches the phone once the desktop goes idle, "
-            "unless you answered it."
-        ),
+        "label": "Phone only when away",
+        "description": "While you use the desktop app, it tells you there; idle, the phone",
         "default_enabled": True,
     },
 ]
@@ -1495,7 +1702,7 @@ class NotifyAddon(Addon):
                 # A copy of a request waiting on another member (shown here
                 # so it can be approved here): that member already pushed it.
                 return
-            for rule in _enabled_rules():
+            for rule in _enabled_rules("phone"):
                 # ``ntfy: False``: another sender owns this moment's phone push
                 # (see the rule), so the generic dispatch stays out of it.
                 if rule.get("ntfy") is False or not _matches(rule, envelope):
@@ -1506,7 +1713,7 @@ class NotifyAddon(Addon):
                 if (
                     rule["id"] == "session_idle"
                     and data.get("question")
-                    and rule_enabled("needs_input")
+                    and rule_enabled("needs_input", "phone")
                 ):
                     # The turn ended on a question: needs_input pushes it
                     # (session.question) — one push, not "has finished" too.
@@ -1719,9 +1926,15 @@ class NotifyAddon(Addon):
         @router.get("/config")
         def get_config() -> JSONResponse:
             """The notification rules the frontend subscribes with, each tagged
-            with its current ``enabled`` state so the client skips muted ones."""
+            with its current ``enabled`` (This computer) and ``phone`` state so
+            the client skips muted ones, its ``group`` and ``default_on``; the
+            ``groups`` in screen order; the phone's delivery ``policies``."""
             return JSONResponse(
-                {"rules": _rules_with_state(), "policies": _policies_with_state()}
+                {
+                    "rules": _rules_with_state(),
+                    "groups": _groups_view(),
+                    "policies": _policies_with_state(),
+                }
             )
 
         @router.post("/presence")
@@ -1757,14 +1970,19 @@ class NotifyAddon(Addon):
                 )
             enabled = bool((payload or {}).get("enabled", True))
             notifs = settings_store.load_settings().notifications
-            muted = [m for m in notifs.muted_rules if m != policy_id]
+            # Every rule keeps its effect (a once-opt-in rule's new default
+            # holds only while nothing is saved: see _write_rule_states).
+            muted, opted_in = _write_rule_states(
+                list(notifs.muted_rules), list(notifs.enabled_rules), {}
+            )
+            muted = [m for m in muted if m != policy_id]
             if not enabled:
                 muted.append(policy_id)
             try:
                 settings_store.update_settings(
                     notifications={
                         "muted_rules": muted,
-                        "enabled_rules": list(notifs.enabled_rules),
+                        "enabled_rules": opted_in,
                     }
                 )
             except settings_store.SettingsUnreadable:
@@ -1777,11 +1995,15 @@ class NotifyAddon(Addon):
             payload: dict,
             allowed: bool = Depends(_web_auth.configure_allowed),
         ) -> JSONResponse:
-            """Turn one rule on/off (for BOTH channels). Default-on rules persist
-            as an opt-out (``muted_rules``); default-off rules persist as an
-            opt-in (``enabled_rules``). Unknown ids are rejected. Owner only
-            (``auth.may_configure``): the rules are synced, and muting
-            ``device_join`` everywhere would hide a stranger's join request."""
+            """Turn one rule on/off: ``{"enabled": bool, "channel":
+            "computer"|"phone"}``, or with no ``channel`` for BOTH channels.
+            Default-on rules persist as an opt-out (``muted_rules``);
+            default-off rules persist as an opt-in (``enabled_rules``); a
+            channel that is off while the other is on is ``<id>@<channel>``
+            in ``muted_rules`` (:func:`_write_rule_states`). Unknown ids are
+            rejected. Owner only (``auth.may_configure``): the rules are
+            synced, and muting ``device_join`` everywhere would hide a
+            stranger's join request. Returns ``{"rules": [...]}``."""
             if not allowed:
                 return _web_auth.configure_refused()
             rule = next((r for r in NOTIFY_RULES if r["id"] == rule_id), None)
@@ -1789,35 +2011,40 @@ class NotifyAddon(Addon):
                 return JSONResponse(
                     {"error": f"unknown rule: {rule_id}"}, status_code=404
                 )
+            channel, err = _channel_arg(payload)
+            if err:
+                return JSONResponse({"error": err}, status_code=400)
             enabled = bool((payload or {}).get("enabled", True))
-            notifs = settings_store.load_settings().notifications
-            muted = list(notifs.muted_rules)
-            opted_in = list(notifs.enabled_rules)
-            if rule.get("default_enabled", True):
-                # Opt-out: on = absent from muted, off = present in muted.
-                if enabled:
-                    muted = [m for m in muted if m != rule_id]
-                elif rule_id not in muted:
-                    muted.append(rule_id)
-                # A once-opt-in rule also records "on" as an opt-in, which is
-                # what keeps it on once any other choice has been saved.
-                if rule.get("was_opt_in"):
-                    opted_in = [e for e in opted_in if e != rule_id]
-                    if enabled:
-                        opted_in.append(rule_id)
-            else:
-                # Opt-in: on = present in enabled, off = absent from enabled.
-                if enabled and rule_id not in opted_in:
-                    opted_in.append(rule_id)
-                elif not enabled:
-                    opted_in = [e for e in opted_in if e != rule_id]
-            try:
-                settings_store.update_settings(
-                    notifications={"muted_rules": muted, "enabled_rules": opted_in}
+            chans = (channel,) if channel else CHANNELS
+            refused = _save_rule_states({rule_id: {ch: enabled for ch in chans}})
+            return refused or JSONResponse({"rules": _rules_with_state()})
+
+        @router.post("/groups/{group_id}")
+        def set_group(
+            group_id: str,
+            payload: dict,
+            allowed: bool = Depends(_web_auth.configure_allowed),
+        ) -> JSONResponse:
+            """Turn every rule of one group (:data:`NOTIFY_GROUPS`) on/off for
+            one channel, in one save: ``{"enabled": bool, "channel":
+            "computer"|"phone"}`` (no ``channel``: both). The matrix's
+            switch in Settings › Notifications. Owner only, like a rule.
+            Returns ``{"rules": [...]}``."""
+            if not allowed:
+                return _web_auth.configure_refused()
+            group = next((g for g in NOTIFY_GROUPS if g["id"] == group_id), None)
+            if group is None:
+                return JSONResponse(
+                    {"error": f"unknown group: {group_id}"}, status_code=404
                 )
-            except settings_store.SettingsUnreadable:
-                return _unreadable_response()
-            return JSONResponse({"rules": _rules_with_state()})
+            channel, err = _channel_arg(payload)
+            if err:
+                return JSONResponse({"error": err}, status_code=400)
+            enabled = bool((payload or {}).get("enabled", True))
+            chans = (channel,) if channel else CHANNELS
+            want = {rid: {ch: enabled for ch in chans} for rid in group["rules"]}
+            refused = _save_rule_states(want)
+            return refused or JSONResponse({"rules": _rules_with_state()})
 
         @router.get("/ntfy")
         def get_ntfy() -> JSONResponse:

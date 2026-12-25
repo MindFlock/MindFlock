@@ -19,8 +19,8 @@ import {
   type RunFailure,
 } from "../lib/unattended";
 import { notifFromEvent } from "../components/NotificationsBell";
+import { code } from "./sourceText";
 import { desktopNoteFor } from "../lib/desktopNotify";
-import { MORE_SUBGROUPS } from "../components/settings/screens/notifyCopy";
 import { waitingActions, waitingChip } from "../components/outbox/outbox";
 import { cardSubject, decisionCards, typeWords } from "../lib/decisions";
 import { rowAsk, rowChip } from "../components/todo/todoWords";
@@ -105,9 +105,11 @@ describe("one notification per run", () => {
     expect(desktopNoteFor("run.unattended_failed", { key: "x" })).toBeNull();
   });
 
-  it("its switch is under Settings → Notifications → Schedule, first", () => {
-    const g = MORE_SUBGROUPS.find((x) => x.key === "schedule");
-    expect(g?.ids[0]).toBe("unattended_failed");
+  it("its switches are in Settings → Notifications' This computer group (the server's, notify.py NOTIFY_GROUPS)", () => {
+    // The groups and their order are the server's now (T-065):
+    // tests/unit/test_notify_groups.py and sweepSettingsFirstrun's
+    // SERVER_GROUPS pin them; here, that the screen draws rules by group.
+    expect(code("components/settings/screens/Notifications.tsx")).toContain("groupRules(rules, labels)");
   });
 });
 

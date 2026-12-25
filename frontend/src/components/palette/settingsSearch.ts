@@ -163,7 +163,7 @@ export const SETTINGS_SEARCH: readonly SettingsSearchEntry[] = [
   {
     key: "notifications",
     label: "Notifications",
-    sub: "Which events alert you, and where: bell, desktop, phone",
+    sub: "Where alerts go, and which events send one",
     terms: ["notifications", "notification", "notify", "alerts", "alert", "bell", "desktop", "mute", "ping", "sound", "quiet", "do not disturb", "dnd", "silence", "too many alerts", "stop alerts"],
   },
   {
@@ -178,7 +178,7 @@ export const SETTINGS_SEARCH: readonly SettingsSearchEntry[] = [
     label: "Notifications → Phone alerts",
     sub: "Push notifications to your phone (ntfy)",
     terms: ["phone", "mobile", "push", "ntfy", "alerts on my phone", "notifications on phone"],
-    anchor: "#notif-advanced",
+    anchor: "#notif-phone-row",
   },
   {
     key: "coding",
