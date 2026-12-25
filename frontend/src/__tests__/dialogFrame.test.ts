@@ -169,10 +169,10 @@ describe("every dialog's head (pass 2, M9)", () => {
     expect(top("components/dialogs/NewSessionDialog.css", "#templates-card")).toBe("16px");
   });
 
-  it("Schedule: ? after the title, + New template in the primary slot, the hero only for an empty list", () => {
+  it("Schedule: the title (no tour ?, SPEC §10.3), + New template in the primary slot, the hero only for an empty list", () => {
     const sch = code("components/dialogs/TemplatesDialog.tsx");
     expect(sch).toMatch(/<DialogHead\s+title=\{p\.embedded \? null : "Schedule"\}/);
-    expect(sch).toContain('help={<TourButton tour="schedule" />}');
+    expect(sch).not.toContain("TourButton");
     expect(sch).toContain("templates.length === 0 && planList.length === 0");
     expect(code("components/intake/IntakeDialog.css")).toContain(".ws-head > #templates-new {");
     // The hint is a sentence, not a lowercase fragment.

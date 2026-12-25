@@ -46,7 +46,7 @@ export const SETTINGS_SEARCH: readonly SettingsSearchEntry[] = [
   {
     key: "general",
     label: "General",
-    sub: "Tours, hints and terminal scroll speed",
+    sub: "Help, the welcome, hints and terminal scroll speed",
     terms: ["general", "hints", "tips", "scroll"],
   },
   {
@@ -58,10 +58,10 @@ export const SETTINGS_SEARCH: readonly SettingsSearchEntry[] = [
   },
   {
     key: "general",
-    label: "General → Tours",
-    sub: "Replay the welcome tour and the menu tours",
-    terms: ["tour", "tours", "replay", "welcome", "walkthrough", "tutorial", "getting started", "help"],
-    anchor: "#general-tours",
+    label: "General → Show the welcome again",
+    sub: "The first-session card, with its one-minute look around",
+    terms: ["tour", "tours", "welcome", "show me around", "walkthrough", "tutorial", "getting started", "help"],
+    anchor: "#general-welcome",
   },
   {
     key: "general",

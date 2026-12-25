@@ -1,21 +1,24 @@
 /** What a What's new feature's "Show me" does: `action.run` in
  * whatsNew/releases.ts names one of these. Each goes through an existing
- * helper (the view switch, a tour replay, the Behaviors focus, Settings);
+ * helper (the view switch, the Sky's guide, the Behaviors focus, Settings);
  * an id not in this table draws no button (lib/whatsNew knownAction). */
 
 import { setView } from "../../lib/viewMode";
 import { openBehaviors } from "../../lib/behaviorsFocus";
 import { openSettings } from "../../lib/openSettings";
 import { useUi } from "../../state/store";
-import { replayTour } from "../onboarding/replayTour";
 import { openSkyGuide } from "../flights/SkyGuide";
 import { openRecentlySent } from "../omnibox/placer";
 
 export const WHATS_NEW_ACTIONS: Record<string, () => void> = {
   /** The Sky view. */
   sky: () => setView("sky"),
-  /** The Sky's tour, over the Sky. */
-  "sky-tour": () => replayTour("sky"),
+  /** Was the Sky's tour (0.x release notes name it); tours are gone
+   * (SPEC §10.3), so it opens the Sky's guide. */
+  "sky-tour": () => {
+    setView("sky");
+    openSkyGuide();
+  },
   /** The Sky's long-form guide. */
   "sky-guide": () => {
     setView("sky");

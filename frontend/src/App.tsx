@@ -101,10 +101,10 @@ export default function App() {
 
   // First-run: ONE surface. The checklist card on the empty grid (TerminalGrid)
   // while a required step is to do, the "Setup 3/5" chip (below) after, and
-  // the Setup modal when either opens it. App never opens a tour: the welcome
-  // card's one automatic opening is WelcomeTour's, each dialog's tour is
-  // useAutoTour's, and replays are the palette's, the ? sheet's, a dialog's
-  // "?" and Settings → General → Tours.
+  // the Setup modal when either opens it. App never opens a tour: the one
+  // welcome card (WelcomeTour) opens when the first-run card starts the first
+  // session, and again only when asked (the palette, the ? sheet, Settings →
+  // General → Help). Nothing else opens by itself (SPEC §10.3).
   // Seed the server's alias mirror once per load: renames made before the
   // mirror existed live only in this browser's localStorage, and ntfy pushes
   // are formatted server-side. Merge-only on the server, so this cannot erase

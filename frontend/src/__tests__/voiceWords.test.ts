@@ -41,11 +41,7 @@ const storage = new Map<string, string>();
 const W = await import("../lib/voiceWords");
 const V = await import("../lib/voiceDesktop");
 const { wakeSwitchHint, wakeSwitchLabel } = await import("../lib/wakeWord");
-const { TOURS } = await import("../lib/tours");
-const { voiceTourSteps } = await import("../lib/tours/voice");
 const { VoiceWordsBlock, savedWords, withWord, WORD_ROWS } = await import("../components/settings/screens/VoiceWords");
-const { firstUseTourDue, openTourOnFirstUse } = await import("../components/onboarding/useAutoTour");
-const { useUi } = await import("../state/store");
 
 const CUSTOM = {
   send: ["send it", "roger"],
@@ -344,84 +340,27 @@ describe("Settings → Voice → Voice words", () => {
   });
 });
 
-describe("the Voice tour", () => {
-  it("eight steps, each on a real element of the mic, the session, the rail, the card or the options", () => {
-    const steps = TOURS.voice.steps;
-    expect(steps.map((s) => s.target)).toEqual([
-      '[data-tour="voice-mic"], #mic-btn',
-      ".pane.focused .agent-term, .pane.focused, #grid",
-      '#mic-pill, [data-tour="voice-mic"], #mic-btn',
-      '[data-tour="voice-mic"], #mic-btn',
-      '[data-tour="session-row"], li.inst, #sidebar',
-      "#ask-mic, #notif-btn",
-      "#mic-wake-row",
-      "#mic-replies-row",
-    ]);
-    expect(steps.map((s) => s.screen ?? "")).toEqual(["", "", "", "", "", "", "mic-pop", "mic-pop"]);
+describe("the mic opens nothing by itself (SPEC §10.3: no Voice tour)", () => {
+  it("keeps the hooks help places point at", () => {
     const mic = src("components/TopBarMic.tsx");
     for (const hook of ['id="mic-btn"\n          data-tour="voice-mic"', 'id="mic-pill"', 'id="mic-wake-row"', 'id="mic-replies-row"'])
       expect(mic).toContain(hook);
-    expect(src("components/dialogs/AskDialog.tsx")).toContain('id="ask-mic"');
-    expect(src("components/NotificationsBell.tsx")).toContain('id="notif-btn"');
   });
 
-  it("speaks the current words and the Talk hotkey", () => {
-    const def = voiceTourSteps(W.BUILTIN_VOICE_WORDS, "Ctrl+T");
-    expect(def[0].body).toContain("press Ctrl+T");
-    expect(def[2].title).toBe("Say “over” to send");
-    expect(def[3].body).toBe("Say “over and out” to send what is left and stop, or “disregard” to take back the message and start it over.");
-    expect(def[6].body).toContain("“MindFlock”");
-    W.setVoiceWords(CUSTOM);
-    // TOURS.voice reads the words each time.
-    expect(TOURS.voice.steps[2].title).toBe("Say “send it” to send");
-    expect(TOURS.voice.steps[3].body).toContain("“roger and out”");
-    expect(TOURS.voice.steps[3].body).toContain("“scratch”");
-    expect(TOURS.voice.steps[6].body).toContain("“Hey Flock”");
-    expect(TOURS.voice.steps[7].body).toContain("“pipe down”");
-  });
-
-  it("opens by itself on the mic's first use — hints on, nothing else touring, not seen yet", () => {
-    const base = { seen: [] as string[], id: "voice" as const, pulled: true, hints: true, busy: false };
-    expect(firstUseTourDue(base)).toBe(true);
-    expect(firstUseTourDue({ ...base, seen: ["voice"] })).toBe(false);
-    expect(firstUseTourDue({ ...base, pulled: false })).toBe(false);
-    expect(firstUseTourDue({ ...base, hints: false })).toBe(false);
-    expect(firstUseTourDue({ ...base, busy: true })).toBe(false);
-  });
-
-  it("openTourOnFirstUse opens it once, and closing it marks it seen", async () => {
-    vi.useFakeTimers();
-    (globalThis as Record<string, unknown>).window = globalThis;
-    try {
-      await Promise.resolve(); // the first prefs pull (mocked as done)
-      useUi.setState({ toursSeen: [], hintsEnabled: true, coachTour: null, tourOpen: false });
-      expect(openTourOnFirstUse("voice")).toBe(true);
-      vi.runAllTimers();
-      expect(useUi.getState().coachTour).toEqual({ id: "voice", step: 0 });
-      useUi.getState().closeCoachTour();
-      expect(useUi.getState().toursSeen).toContain("voice");
-      expect(openTourOnFirstUse("voice")).toBe(false);
-    } finally {
-      vi.useRealTimers();
-    }
-  });
-
-  it("the mic's starts by a person (click, press, hotkey) go through userStart; the options follow the tour", () => {
+  it("the mic's starts by a person (click, press, hotkey) go through userStart, which opens no tour", () => {
     const mic = code("components/TopBarMic.tsx");
-    expect(mic).toMatch(/const userStart = \(into[^)]*\) => \{\s*const d = start\(into\);\s*if \(d\) openTourOnFirstUse\("voice"\);/);
+    expect(mic).toContain("const userStart = (into: HTMLInputElement | HTMLTextAreaElement | null) => start(into);");
     expect(mic.match(/userStart\(pressedField\.current\)/g)).toHaveLength(2);
     expect(mic).toContain("userStart(null);");
     expect(mic).toContain("const keyRef = useRef({ hold, start: userStart, finish });");
-    // The wake word and hands-free starts are not a first use.
     expect(mic).toContain('const d = start(textField(document.activeElement), { hint: WAKE_HINT, idle: false });');
-    expect(mic).toContain('TOURS.voice.steps[s.coachTour.step]?.screen === MIC_POP_SCREEN');
     expect(mic).toContain('!el?.closest(".coach-card")');
+    for (const gone of ["openTourOnFirstUse", "replayTour", "TOURS", "MIC_POP_SCREEN", "mic-pop-help", "in-tour", "coachTour"]) expect(mic, gone).not.toContain(gone);
   });
 
-  it("“Show me how”: the ? in the mic's options and the link in Settings → Voice replay it", () => {
-    const mic = src("components/TopBarMic.tsx");
-    expect(mic).toMatch(/className="tour-btn mic-pop-help"[\s\S]*?setMenuOpen\(false\);\s*replayTour\("voice"\);/);
-    expect(src("components/settings/screens/Voice.tsx")).toMatch(/id="voice-tour-link"[^>]*onClick=\{\(\) => replayTour\("voice"\)\}>\s*Show me how/);
-    expect(src("components/onboarding/replayTour.ts")).toMatch(/id === "voice"\) \{[\s\S]*?ui\.closeDialog\(\);/);
+  it("no “Show me how” in the mic's options or in Settings → Voice", () => {
+    expect(src("components/TopBarMic.tsx")).not.toContain("Show me how");
+    expect(src("components/settings/screens/Voice.tsx")).not.toContain("Show me how");
+    expect(src("components/settings/screens/Voice.tsx")).not.toContain("voice-tour-link");
   });
 });

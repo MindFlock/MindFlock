@@ -5,8 +5,8 @@
  *                       docs with pointers at the real UI (lib/helpAsk)
  *   Send feedback…      the feedback box (lib/feedback.ts), unchanged
  *   Keyboard shortcuts  the shortcut sheet ("?" still opens it too)
- *   Tours and how it works  Settings → General → Help: replay a tour, the
- *                       one-picture How MindFlock works
+ *   The welcome and how it works  Settings → General → Help: Show the
+ *                       welcome again, the one-picture How MindFlock works
  *   What's new          this release's notes (components/whatsNew)
  *
  * No Docs row: the app links to no documentation site, and a made-up URL is
@@ -106,12 +106,12 @@ export function HelpMenu({ variant = "foot" }: { variant?: "foot" | "bar" } = {}
       run: () => useUi.getState().openDialogFor("shortcuts"),
     },
     {
-      // The tours and the one-picture "How MindFlock works" lived only in
+      // The welcome and the one-picture "How MindFlock works" live in
       // Settings → General → Help; Help is where people look for them.
       key: "tours",
-      label: "Tours and how it works",
+      label: "The welcome and how it works",
       icon: "play",
-      title: "Replay a guided tour, or see how MindFlock works in one picture",
+      title: "Show the welcome again, or see how MindFlock works in one picture",
       run: () => {
         openSettings("general");
         revealInSettings("#general-tours");

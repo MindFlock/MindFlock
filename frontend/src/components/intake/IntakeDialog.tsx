@@ -41,8 +41,6 @@ import { collectQueued, isQueued } from "./queue";
 import { kindsText, useIntakeSwitches } from "./switches";
 import type { RepoUse } from "./repoUses";
 import type { DraftStash } from "./addDraft";
-import { TourButton } from "../onboarding/TourButton";
-import { useAutoTour } from "../onboarding/useAutoTour";
 
 export type IntakeTabKey = "tickets" | "epics" | "prs" | "issues" | "autostart";
 
@@ -304,7 +302,6 @@ export const INTAKE_LEDE =
 export function IntakeDialog({ embedded = false, target: embeddedTarget = null }: { embedded?: boolean; target?: string | null } = {}) {
   const storeOpen = useUi((s) => s.openDialog === "intake");
   const open = embedded || storeOpen;
-  useAutoTour("intake", open);
   const storeTarget = useUi((s) => s.dialogTarget);
   const target = embedded ? embeddedTarget : storeTarget;
   const closeDialog = useUi((s) => s.closeDialog);
@@ -380,12 +377,11 @@ export function IntakeDialog({ embedded = false, target: embeddedTarget = null }
   const panel = (
       <AddFlowOpenCtx.Provider value={onWizard}>
         <div id="intake-panel">
-          {/* The dialog frame's title row (Modal.tsx DialogHead): title, "?",
+          {/* The dialog frame's title row (Modal.tsx DialogHead): title,
               then the primary "+ Add source" and Close. Under it, one line
-              says what Incoming work is for (INTAKE_LEDE); the "?" tour goes deeper. */}
+              says what Incoming work is for (INTAKE_LEDE). */}
           <DialogHead
             title={embedded ? null : "Incoming work"}
-            help={<TourButton tour="intake" />}
             actions={
               // ONE door for every kind of source — a tracker, or a
               // repository with its uses as ticks. Gone while an add flow is

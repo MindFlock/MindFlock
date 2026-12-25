@@ -208,11 +208,12 @@ describe("Customize and Help", () => {
     expect(picker).toContain("Usage Optimizer extension");
   });
 
-  it("Help lists Tours and how it works, which opens Settings → General's Help", () => {
+  it("Help lists The welcome and how it works, which opens Settings → General's Help", () => {
     const help = src("components/sidebar/HelpMenu.tsx");
     const rows = help.slice(help.indexOf("const rows = (["));
-    expect(rows.indexOf('label: "Tours and how it works"')).toBeGreaterThan(rows.indexOf('label: "Keyboard shortcuts"'));
-    expect(rows.indexOf('label: "Tours and how it works"')).toBeLessThan(rows.indexOf('label: "What\'s new"'));
+    expect(rows.indexOf('label: "The welcome and how it works"')).toBeGreaterThan(rows.indexOf('label: "Keyboard shortcuts"'));
+    expect(rows.indexOf('label: "The welcome and how it works"')).toBeLessThan(rows.indexOf('label: "What\'s new"'));
+    expect(help).not.toMatch(/Replay a (guided )?tour/);
     expect(help).toMatch(/openSettings\("general"\);\s*revealInSettings\("#general-tours"\);/);
   });
 });

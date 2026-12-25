@@ -113,15 +113,16 @@ describe("the place registry", () => {
     }
   });
 
-  it("takes a toured surface's target from its tour", async () => {
-    const { TOURS } = await import("../lib/tours");
-    expect(placeById("intake.autostart")!.target).toBe(TOURS.intake.steps.find((s) => s.target.includes("intake-autostart"))!.target);
-    // the step that rings the hook first — not the opening step that names the top-bar button first
+  it("points a dialog's place at its own data-tour hook first, today's id after", () => {
+    expect(placeById("intake.autostart")!.target).toBe(
+      '[data-tour="intake-autostart"], #intake-panel:not(:has([data-tour="intake-autostart"])) #intake-tab-autostart'
+    );
     expect(placeById("schedule.new")!.target.split(",")[0]).toBe('[data-tour="schedule-new"]');
+    expect(placeById("new.task")!.target).toBe('[data-tour="new-task"], #new-describe-text');
     // every place's own hook comes first: a top-bar fallback never wins over a dialog's control
     for (const p of HELP_PLACES)
       if (p.reach.kind === "dialog") expect(p.target.split(",")[0], p.id).not.toMatch(/-btn$/);
-    expect(placeById("topbar.mic")!.target).toBe(TOURS.voice.steps[0].target);
+    expect(placeById("topbar.mic")!.target).toBe('[data-tour="voice-mic"], #mic-btn');
   });
 });
 

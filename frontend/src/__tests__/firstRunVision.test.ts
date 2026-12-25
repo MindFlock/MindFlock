@@ -74,9 +74,10 @@ describe("the picture in one breath", () => {
     expect(sheet).toContain("var(--accent)");
   });
 
-  it("the welcome card leads with it and shows the picture", () => {
-    expect(WELCOME_SRC).toContain("<VisionPicture />");
-    expect(WELCOME_SRC).toContain("VISION_BREATH[0]");
+  it("the picture is How it works' now; the welcome card is the landing card in the corner (SPEC §10.1)", () => {
+    expect(WELCOME_SRC).not.toContain("<VisionPicture />");
+    expect(WELCOME_SRC).toContain("{BIRD_TITLE}");
+    expect(WELCOME_SRC).toContain("FIRST_RUN_WELCOME_LINE");
   });
 });
 
@@ -98,10 +99,10 @@ describe("How MindFlock works (Settings → Help)", () => {
     expect(renderToStaticMarkup(createElement(HowItWorks, { open: false }))).toBe("");
   });
 
-  it("sits under Help, before the tours, and mounts its own card", () => {
+  it("sits under Help, after Show the welcome again, and mounts its own card", () => {
     const help = GENERAL_SRC.slice(GENERAL_SRC.indexOf('<h3 className="set-section-title">Help</h3>'));
-    expect(help.indexOf("{HOW_IT_WORKS_TITLE}")).toBeGreaterThan(-1);
-    expect(help.indexOf("{HOW_IT_WORKS_TITLE}")).toBeLessThan(help.indexOf('<h4 className="set-subtitle">Tours</h4>'));
+    expect(help.indexOf("{HOW_IT_WORKS_TITLE}")).toBeGreaterThan(help.indexOf("{SHOW_WELCOME_AGAIN}"));
+    expect(help.indexOf("{SHOW_WELCOME_AGAIN}")).toBeGreaterThan(-1);
     expect(help).toContain("onClick={openHowItWorks}");
     expect(help).toContain("<HowItWorks />");
   });
@@ -180,10 +181,9 @@ describe("every tour speaks the vocabulary", () => {
     }
   });
 
-  it("the Welcome tour is three steps; the Overview tour opens with what the Overview is for", () => {
+  it("the one tour is three steps (SPEC §10.1: About this page, Needs you, + New)", () => {
+    expect(TOUR_IDS).toEqual(["welcome"]);
     expect(TOURS.welcome.steps).toHaveLength(3);
-    expect(TOURS.sky.steps[0].title).toBe("What the Overview is for");
-    expect(TOURS.sky.steps[0].body).toBe(SKY_LINE);
   });
 });
 

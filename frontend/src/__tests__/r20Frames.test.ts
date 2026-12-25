@@ -24,7 +24,6 @@ const { HEAD_ID, chainColor, chainGraph } = await import("../lib/skyGraph");
 const { SkyLine } = await import("../components/flights/SkyLine");
 const C = await import("../components/flights/SkyChain");
 const { agentMenuItems } = await import("../components/flights/useChainMenu");
-const { TOURS } = await import("../lib/tours");
 
 (globalThis as Record<string, unknown>).document ??= {
   hidden: false,
@@ -304,14 +303,7 @@ describe("the Flight tab draws the same", () => {
 
 // Vision round (docs/vocabulary.md): a session has a ROUTE, drawn in a soft
 // outline — "chain" and "frame" are retired copy words.
-describe("the tour and the guide say route and agent", () => {
-  it("the Sky tour", () => {
-    const steps = TOURS.sky.steps;
-    const agent = steps.find((s) => s.target.startsWith('[data-tour="sky-session-box"]'))!;
-    expect(agent.title).toBe("Each session's route");
-    expect(agent.body).toContain("The agent comes first, then the stops its work goes through");
-  });
-
+describe("the guide says route and agent", () => {
   it("the guide", () => {
     const g = code("components/flights/SkyGuide.tsx");
     expect(g).toContain("Each session draws as a soft outline in its own colour round its <b>route</b>");

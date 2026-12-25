@@ -287,21 +287,18 @@ import { SkyWires, handoffWires } from "./SkyWires";
 import { runWireIntent, useChainRegistry, useSkyWiring, type PlacedChain } from "./useSkyWiring";
 import { StopShelf } from "./StopShelf";
 import { PALETTE_KEY, PALETTE_MODE_KEY, SkyPalette, type PaletteMode } from "./SkyPalette";
-import { SkyGuide } from "./SkyGuide";
+import { SkyGuide, SkyGuideButton } from "./SkyGuide";
 import { Minimap, OffscreenHints, type MinimapRect } from "./Minimap";
 import { flightChip, headChip } from "./skyChip";
 import { ZoomMenu } from "./ZoomMenu";
 import { SkyShortcuts } from "./SkyShortcuts";
 import { SKY_SHORTCUT_GROUPS } from "../../lib/skyShortcuts";
 import { TakeoffDialog } from "./TakeoffDialog";
-import { TourButton } from "../onboarding/TourButton";
 import { QuickAdd } from "./QuickAdd";
 import { PlacePicker } from "./PlacePicker";
 import { TOUR_REVEAL } from "../onboarding/CoachTour";
 import { revealCamera } from "../../lib/skyReveal";
 import { cardCamera, phoneRouteZoom, scrollToShow } from "../../lib/skyCamera";
-import { useAutoTour, useTourOnFirstSight } from "../onboarding/useAutoTour";
-import { behaviorsOnARoute } from "../../lib/behaviors";
 import { SkyEmpty } from "../onboarding/SkyEmpty";
 import "./Sky.css";
 import "./SkyObjects.css";
@@ -590,8 +587,6 @@ export function SkyView() {
   const [attachPick, setAttachPick] = useState<Flight | null>(null);
   // A Session chip dragged over a grounded line: that line's key.
   const [sessionOver, setSessionOver] = useState("");
-  // The Sky tour opens by itself the first time the sky is shown (once).
-  useAutoTour("sky", true);
   // The blocks: the bottom shelf, or floating on the board (a sky object,
   // layout key "palette"), remembered per device. A phone keeps the shelf.
   const [paletteMode, setPaletteModeState] = useState<PaletteMode>(() => (readPref(PALETTE_MODE_KEY) === "float" ? "float" : "shelf"));
@@ -720,9 +715,6 @@ export function SkyView() {
     if (mode === "one" && oneFocus) lastShown.current = oneFocus;
   }, [mode, oneFocus]);
   const titles = useMemo(() => skyLineTitles(rows, mode, { query, focus: oneFocus }), [rows, mode, query, oneFocus]);
-  // The Verify tour opens by itself once: the first time a Behaviors stop
-  // shows on a route here (docs/behaviors.md §4).
-  useTourOnFirstSight("verify", useMemo(() => behaviorsOnARoute(testPlans, rows, titles), [testPlans, rows, titles]));
   // The Behaviors board (docs/behaviors.md §3): the behaviors with no frame here.
   const behaviors = useBehaviorsBoard({ rows, titles, allowed: !narrow && mode !== "one" });
   // Routes with no session: none in This session; in Needs you the ones
@@ -2788,7 +2780,7 @@ export function SkyView() {
           ]}
         />
       )}
-      <TourButton tour="sky" />
+      <SkyGuideButton />
     </div>
   );
 

@@ -3,7 +3,7 @@ import { describe, it, expect } from "vitest";
 import { agentDisplayName, signInTarget } from "../components/dialogs/AgentSignIn";
 import { asksForPassword, installButtonLabel } from "../components/dialogs/InstallTerminal";
 import { consumeSetupIntent } from "../components/dialogs/SetupDialog";
-import { WELCOME_LINES, WELCOME_TITLE } from "../components/onboarding/WelcomeTour";
+import { BIRD_TITLE, NO_SESSION_LINE, ONLY_TOUR } from "../components/onboarding/WelcomeTour";
 
 describe("signInTarget (Sign in to <agent>)", () => {
   const row = { id: "agent-auth", status: "warn", cmd: "claude", provider: "claude" };
@@ -82,19 +82,12 @@ describe("consumeSetupIntent (the desktop's first-run hand-off)", () => {
 });
 
 describe("the welcome card", () => {
-  // Round 5: the five slides (whose last one said "You're all set" at 2 of 3
-  // done) became one card that never claims setup is finished — the Get set
-  // up checklist and its Welcome tour say what is left.
-  // Vision round: the card says the picture in one breath (docs/vocabulary.md)
-  // — the lead sentence, then session / route / Overview, in two layers (plain lead, precise model) — before the three steps.
-  it("says what MindFlock is and that three steps start the first agent, nothing more", () => {
-    expect(WELCOME_TITLE).toBe("Welcome to MindFlock");
-    expect(WELCOME_LINES).toHaveLength(3);
-    expect(WELCOME_LINES[0]).toBe("MindFlock runs AI agents for you, several at once, side by side.");
-    expect(WELCOME_LINES[1]).toContain("Each session is one agent on one task, on its own branch (its own copy of the code).");
-    expect(WELCOME_LINES[1]).toContain("Its route is the steps the work goes through until it is merged");
-    expect(WELCOME_LINES[1]).toContain("The Overview shows every route at once, and what needs you.");
-    expect(WELCOME_LINES[2]).toBe("Three steps and your first agent is running.");
-    expect(WELCOME_LINES.join(" ")).not.toMatch(/all set/i);
+  // Round 5 made five slides one card; 1.0 (SPEC §10.1, §10.3) made that
+  // card the one landing welcome in the corner, after the first session
+  // starts — no picture modal, and it never claims setup is finished.
+  it("is the landing card: the first bird, the only tour, nothing more", () => {
+    expect(BIRD_TITLE).toBe("Your first bird is flying");
+    expect(ONLY_TOUR).toMatch(/^This is the only tour\. /);
+    expect([BIRD_TITLE, ONLY_TOUR, NO_SESSION_LINE].join(" ")).not.toMatch(/all set|Welcome to MindFlock|Three steps/i);
   });
 });

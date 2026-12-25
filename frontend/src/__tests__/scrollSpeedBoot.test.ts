@@ -16,6 +16,6 @@ describe("terminal scroll speed survives a reload and a restart", () => {
     expect(row).toBeLessThan(fold);
     expect(GENERAL_SRC).toContain("summary={GENERAL_FOLD_SUMMARY} defaultOpen={false}");
     expect(GENERAL_SRC).toContain('export const GENERAL_FOLD_SUMMARY = "Cost, restarts, memory and sleep";');
-    expect(GENERAL_SRC.indexOf("<Tours />")).toBeGreaterThan(fold);
+    expect(GENERAL_SRC.indexOf("<Help />")).toBeGreaterThan(fold);
   });
 });

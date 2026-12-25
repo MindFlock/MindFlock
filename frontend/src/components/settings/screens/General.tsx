@@ -2,7 +2,7 @@
  * section 20): the terminal scroll speed and the "Search past sessions"
  * switch (omnibox/SessionSearchSetting.tsx); in the Advanced fold, the
  * cost budget, what happens when usage runs out or MindFlock restarts, idle
- * sleep, the plan estimate and terminal scroll speed; then, last, Help — the tours (replay any of them) and the
+ * sleep, the plan estimate and terminal scroll speed; then, last, Help — Show the welcome again and the
  * hints switch. One plain line per control; the long why sits in a "Learn
  * more" fold. The comfort switches (Reduce motion, Take a break, Idle flock)
  * live on Appearance — they are about how the app looks and feels. The
@@ -22,9 +22,7 @@ import type { ScreenProps } from "../SettingsDialog";
 import { InfoTip } from "../../InfoTip";
 import { AdvancedFold } from "../settingsMode";
 import { flashSaved } from "../savedCue";
-import { TOURS, TOUR_IDS, type TourId } from "../../../lib/tours";
-import { replayTour } from "../../onboarding/replayTour";
-import { replayPeopleTour } from "./peer/replayPeopleTour";
+import { SHOW_WELCOME_AGAIN, showWelcome } from "../../onboarding/WelcomeTour";
 import { openWhatsNew } from "../../whatsNew/WhatsNew";
 import { HOW_IT_WORKS_TITLE, HowItWorks, openHowItWorks } from "../../onboarding/HowItWorks";
 import { SessionSearchSetting } from "../../omnibox/SessionSearchSetting";
@@ -76,10 +74,10 @@ export function General(_: ScreenProps) {
         <LongCommandRow />
         <SleepIdleRow />
       </AdvancedFold>
-      {/* Last, under Help: where to replay a tour is a help question, not the
-          first thing General is for (the owner found it odd up top). Basic
-          mode shows only this; the Settings tour's last step points here. */}
-      <Tours />
+      {/* Last, under Help: seeing the welcome again is a help question, not
+          the first thing General is for (the owner found it odd up top).
+          Basic mode shows only this. */}
+      <Help />
     </>
   );
 }
@@ -410,19 +408,18 @@ function KeepAwakeRow() {
   );
 }
 
-/** Help: one Replay per tour (lib/tours) — each opens its surface and walks
- * it — and the hints switch. Turning hints back on re-arms every hint the
- * user had dismissed; with hints off, no tour opens by itself either
- * (onboarding/useAutoTour), though every Replay still works. Keeps the id
- * `general-tours` (deep links, the search index) and carries the Settings
- * tour's `settings-tours` hook on the same element. */
-function Tours() {
+/** Help: What's new, How MindFlock works, "Show the welcome again" (the one
+ * welcome card, in the corner: the only tour, SPEC §10.3 — no tour list),
+ * and the hints and tips switches. Turning hints back on re-arms every hint
+ * the user had dismissed. Keeps the id `general-tours` (deep links, the
+ * search index, the sidebar's Help menu). */
+function Help() {
   const enabled = useUi((s) => s.hintsEnabled);
   const setHintsEnabled = useUi((s) => s.setHintsEnabled);
   const tipsOn = useUi((s) => s.tipsEnabled);
   const setTipsEnabled = useUi((s) => s.setTipsEnabled);
   return (
-    <div className="onboarding-block general-help" id="general-tours" data-tour="settings-tours">
+    <div className="onboarding-block general-help" id="general-tours">
       <h3 className="set-section-title">Help</h3>
       <div className="set-row onboarding-action" id="general-whats-new">
         <div className="onboarding-action-text">
@@ -433,7 +430,17 @@ function Tours() {
           Show
         </button>
       </div>
-      {/* The welcome picture again, without re-running the checklist tour. */}
+      {/* The one welcome card again, in the corner: Got it, or Show me around. */}
+      <div className="set-row onboarding-action" id="general-welcome" data-help-row="welcome">
+        <div className="onboarding-action-text">
+          <span className="set-label">{SHOW_WELCOME_AGAIN}</span>
+          <span className="set-hint">The card from your first session, with its one-minute look around.</span>
+        </div>
+        <button type="button" className="test-btn" onClick={() => showWelcome()}>
+          Show
+        </button>
+      </div>
+      {/* The picture of how it fits together. */}
       <div className="set-row onboarding-action" data-help-row="how-it-works">
         <div className="onboarding-action-text">
           <span className="set-label">{HOW_IT_WORKS_TITLE}</span>
@@ -444,25 +451,13 @@ function Tours() {
         </button>
       </div>
       <HowItWorks />
-      <h4 className="set-subtitle">Tours</h4>
-      {TOUR_IDS.map((id) => (
-        <div className="set-row onboarding-action" key={id} data-tour-row={id}>
-          <div className="onboarding-action-text">
-            <span className="set-label">{id === "welcome" ? "Welcome tour" : TOURS[id].title}</span>
-            <span className="set-hint">{TOUR_HINT[id]}</span>
-          </div>
-          <button type="button" className="test-btn" title={`Replay the ${TOURS[id].title} tour`} onClick={() => (id === "people" ? replayPeopleTour() : replayTour(id))}>
-            Replay
-          </button>
-        </div>
-      ))}
       <div
         className="set-row set-switch-row"
         title="Small inline 💡 tips that point out features around the app. Turn them back on any time to see the ones you dismissed again."
       >
         <span className="notif-rule-text">
           <span className="set-label">Show hints</span>
-          <span className="set-hint notif-rule-desc">💡 tips around the app, and each tour the first time you open its menu.</span>
+          <span className="set-hint notif-rule-desc">💡 tips beside the controls they explain.</span>
         </span>
         {/* label wraps only the switch, so clicking the row text no longer flips it */}
         <label className="ca-switch">
@@ -502,19 +497,6 @@ function Tours() {
     </div>
   );
 }
-
-/** One line per tour: what it walks you through. */
-const TOUR_HINT: Record<TourId, string> = {
-  welcome: "The three steps to your first session.",
-  new: "Starting a session: the task, the repo, Start.",
-  sky: "What the Overview is for: each session's route, + to add a stop, the bird, Needs you.",
-  intake: "Where work arrives by itself: tickets, pull requests and issues.",
-  verify: "Checking that a change actually works.",
-  schedule: "Templates, and sessions that start by themselves.",
-  settings: "Where your connections and every setting live.",
-  people: "Working with another person: invite, share a folder, a joint task.",
-  voice: "Talking to sessions: the mic, the words that send and stop, the wake word.",
-};
 
 /** Card buttons: which of the three word sets a decision card's two buttons
  * use (lib/cardFace CARD_WORDS). Kept in this browser, like the theme; the

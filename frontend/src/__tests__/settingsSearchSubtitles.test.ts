@@ -44,16 +44,16 @@ describe("settings search subtitles", () => {
   });
 
   it("'tour' and 'dark' land on the control, not a bare screen name", () => {
-    expect(hits("tour")[0]).toEqual(["General → Tours", "Replay the welcome tour and the menu tours"]);
+    expect(hits("tour")[0]).toEqual(["General → Show the welcome again", "The first-session card, with its one-minute look around"]);
     expect(hits("dark")[0]).toEqual(["Appearance → Mode", "Light or dark (the moon in the top bar switches too)"]);
     expect(hits("parallel").map((h) => h[0])).toEqual(["Agents → Sessions running at once", "Agent orchestration"]);
   });
 
   it("the new control entries scroll to anchors their screens really have", () => {
-    const tours = SETTINGS_SEARCH.find((e) => e.label === "General → Tours")!;
+    const welcome = SETTINGS_SEARCH.find((e) => e.label === "General → Show the welcome again")!;
     const mode = SETTINGS_SEARCH.find((e) => e.label === "Appearance → Mode")!;
-    expect(tours.anchor).toBe("#general-tours");
-    expect(generalSrc).toContain('id="general-tours"');
+    expect(welcome.anchor).toBe("#general-welcome");
+    expect(generalSrc).toContain('id="general-welcome"');
     expect(mode.anchor).toBe("#mode-swatches");
     expect(appearanceSrc).toContain('id="mode-swatches"');
   });
@@ -63,9 +63,10 @@ describe("settings search subtitles", () => {
     const bySub: SettingsSearchEntry = { key: "general", label: "Beta", sub: "Tune the widgets", terms: [] };
     expect(settingsMatchScore(byTitle, "widgets")).toBeGreaterThanOrEqual(0);
     expect(settingsMatchScore(bySub, "widgets")).toBeGreaterThan(settingsMatchScore(byTitle, "widgets"));
-    // In the real index: "tour" is in General's subtitle and in the Tours title.
-    const labels = searchSettings("tour").map((e) => e.label);
-    expect(labels.indexOf("General → Tours")).toBeLessThan(labels.indexOf("General"));
+    // In the real index: "welcome" is in General's subtitle and in the Show the welcome again title.
+    const labels = searchSettings("welcome").map((e) => e.label);
+    expect(labels.indexOf("General")).toBeGreaterThan(-1);
+    expect(labels.indexOf("General → Show the welcome again")).toBeLessThan(labels.indexOf("General"));
     // The subtitle is searched only for whole-word starts of 3+ letters.
     expect(settingsMatchScore(bySub, "wi")).toBe(-1);
     expect(settingsMatchScore(bySub, "idgets")).toBe(-1);

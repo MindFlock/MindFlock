@@ -20,7 +20,7 @@ import { FAST_TRACK_LEVELS, NOTHING_TO_PUSH, CONNECT_GITHUB_FOR_PRS, SKIP_PERMS_
 import { PR_FALLBACK_HINT, closedToastText, deleteConfirmText } from "../lib/sessionActions";
 import { nothingToShip, sessionMenu } from "../lib/sessionMenu";
 import { actionCtx } from "../lib/sessionActionTable";
-import { TOURS } from "../lib/tours";
+import { TOUR_IDS } from "../lib/tours";
 import type { Instance } from "../api/types";
 
 describe("one primary that starts (findings 2, 3; firsthour 3, 18)", () => {
@@ -160,15 +160,9 @@ describe("after Start (findings 8, 10, 12, 20)", () => {
   });
 });
 
-describe("the New tour (four steps)", () => {
-  it("task box → Start → Set it up myself → the pane's tabs and ⋯", () => {
-    const t = TOURS.new.steps.map((s) => s.target);
-    expect(t).toHaveLength(4);
-    expect(t[0]).toContain('[data-tour="new-task"]');
-    expect(t[1]).toContain('[data-tour="new-start"]');
-    expect(t[2]).toContain('[data-tour="new-more"]');
-    expect(t[3]).toContain('[data-tour="pane-tabs"]');
-    expect(t[3]).toContain('[data-tour="pane-menu"]');
+describe("New's hooks (help places point at them; no New tour, SPEC §10.3)", () => {
+  it("the task box, Start and Set it up myself keep their data-tour hooks", () => {
+    expect(TOUR_IDS).not.toContain("new");
     expect(DESCRIBE).toContain('data-tour="new-task"');
     expect(FOOTER).toContain('data-tour="new-start"');
     expect(FOOTER).toContain('data-tour="new-more"');
@@ -176,15 +170,10 @@ describe("the New tour (four steps)", () => {
     expect(NEW_WINDOW).toContain('data-tour="new-task"');
     expect(NEW_WINDOW).toContain('data-tour="new-start"');
     expect(NEW_WINDOW).toContain('data-tour="new-more"');
-    // Page 1 names no folder any more, so no step may point at one: a step
-    // whose target is missing centres over nothing.
-    expect(t.join(" ")).not.toContain("new-folder");
-    expect(t.join(" ")).not.toContain("new-describe-folder");
+    // Page 1 names no folder any more.
     expect(DESCRIBE).not.toContain('data-tour="new-folder"');
-    // Start's step says it starts at once, in the chip's folder and on the
-    // Route row's route, and that the route says what it sends out first.
-    expect(TOURS.new.steps[1].body).toContain("Start begins right away");
-    expect(TOURS.new.steps[1].body).toContain("in the folder on its chip");
-    expect(TOURS.new.steps[1].body).toContain("before you press Start");
+    // and it opens nothing by itself
+    expect(DIALOG).not.toContain("useAutoTour");
+    expect(DIALOG).not.toContain("TourButton");
   });
 });

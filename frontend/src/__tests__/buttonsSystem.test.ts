@@ -30,7 +30,7 @@ const ALLOWED: Record<string, string> = {
   "shortcut-reset": "18px icon ↺ on a shortcut row",
   "wn-x": "icon ×: closes What's new",
   "hint-dismiss": "icon ×: dismisses a hint",
-  "tour-btn": "the ? icon beside a dialog's title that replays its tour",
+  "tour-btn": "the round ? beside the Overview's toolbar that opens its guide",
   "dlg-tab": "a dialog's tab strip (Modal.tsx DialogTabs)",
   "dlg-close": "icon ×: a dialog head's Close (Modal.tsx)",
   "infotip-btn": "the ? beside a title (InfoTip)",

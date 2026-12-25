@@ -18,7 +18,8 @@
  *   - the git name and email, only when git doesn't know them.
  *
  * Start is the one start path (POST /api/instances with `plan`); then the
- * card closes on the new session with "Your first bird is flying". */
+ * card closes on the new session and the one welcome card, "Your first bird
+ * is flying", shows in the corner (onboarding/WelcomeTour). */
 
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { QueryClientProvider, useQuery } from "@tanstack/react-query";
@@ -37,7 +38,7 @@ import { SETUP_KEY } from "../setup/useSetup";
 import { AgentLogo } from "../ui/AgentLogo";
 import { Chip } from "../ui/Chip";
 import { Field } from "../ui/Field";
-import { toastStore } from "../ui/Toast";
+import { showWelcome } from "../onboarding/WelcomeTour";
 import type { FirstRunStepProps } from "./FirstRun";
 import { firstRunProject, pickOf, useRecentRepos, type ProjectPick } from "./StepProject";
 import "../work/workBox.css";
@@ -67,12 +68,8 @@ export const SOURCES = [
 ] as const;
 export type SourceId = (typeof SOURCES)[number]["id"];
 
-export const BIRD_TITLE = "Your first bird is flying";
-
-/** The landing toast's line. */
-export function landingLine(agent: string, title: string): string {
-  return `${agent} is working on ${title}. Keep working: Needs you tells you when it wants you.`;
-}
+/** The landing card's words live with the card (onboarding/WelcomeTour). */
+export { BIRD_TITLE, landingLine } from "../onboarding/WelcomeTour";
 
 // --- Pure helpers (vitest) ----------------------------------------------------
 
@@ -255,12 +252,7 @@ function StepTaskLive({ setReady, setOnNext, next, go }: FirstRunStepProps) {
       }
       kept = { task: "", name: "", plan: JUST_THE_AGENT, noAsk: false, sources: null };
       void refreshInstances().then(() => selectSession(made.title));
-      toastStore.show({
-        title: BIRD_TITLE,
-        message: landingLine(agentName(c.agent || made.program || ""), made.title),
-        icon: "bird",
-        duration: 12_000,
-      });
+      showWelcome({ agent: agentName(c.agent || made.program || ""), title: made.title });
       if (made.route?.error) toast(made.route.error, { error: true });
       return true;
     });
