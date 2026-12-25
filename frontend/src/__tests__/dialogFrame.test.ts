@@ -46,12 +46,11 @@ describe("the dialog title row", () => {
     expect(html).not.toContain("Close");
   });
 
-  it("every dialog of the pass uses it: Decisions (where To-do folded in), Intake, Settings, New, Shared files", () => {
+  it("every dialog of the pass uses it: Decisions (where To-do folded in), Intake, Settings, Shared files", () => {
     for (const f of [
       "components/decisions/DecisionsView.tsx",
       "components/intake/IntakeDialog.tsx",
       "components/settings/SettingsDialog.tsx",
-      "components/dialogs/NewSessionDialog.tsx",
       "components/hub/HubPanel.tsx",
     ])
       expect(code(f), f).toContain("<DialogHead");
@@ -76,7 +75,6 @@ const FRAMED = [
   "components/dialogs/FavoritesDialog.tsx",
   "components/ideas/IdeasDialog.tsx",
   "components/dialogs/InstallTerminal.tsx",
-  "components/dialogs/NewSessionDialog.tsx",
   "components/dialogs/PromptsDialog.tsx",
   "components/dialogs/RecentDialog.tsx",
   "components/dialogs/RedZonesDialog.tsx",
@@ -132,6 +130,19 @@ describe("every dialog's head (pass 2, M9)", () => {
     for (const p of modals) expect(listed, p).toContain(p);
     // NewSessionDialog draws its head inside a host's <Modal>.
     for (const p of listed) expect(SRC[p], p).toBeDefined();
+  });
+
+  it("New (1.0, T-051) draws ui/Dialog's head: a title, one line, its \"?\", the ×", () => {
+    // SPEC §8.4.1: New is a ui/Dialog M. Its head is NewWorkHead (ui/Dialog's
+    // classes) on both pages, never DialogHead's "Close" word nor a hand-made row.
+    const c = code("components/dialogs/NewSessionDialog.tsx");
+    expect(c).toContain("<NewWorkHead");
+    expect(c).not.toContain("<DialogHead");
+    expect(c).not.toMatch(/<h2[\s>]/);
+    const head = code("components/work/NewWorkWindow.tsx");
+    expect(head).toContain('className="ui-dlg-head nw-head"');
+    expect(head).toContain('className="ui-dlg-x" aria-label="Close"');
+    expect(head).not.toMatch(/>\s*Close\s*</);
   });
 
   it("a framed dialog draws DialogHead and no head of its own", () => {

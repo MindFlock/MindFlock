@@ -1,0 +1,180 @@
+/* New's one screen (NewWorkWindow.tsx, SPEC §8.4.1): ui/Dialog M at 660 px,
+   inside New's own frame (#new-form). Tokens only; the one colour is the
+   amber line that says what Start sends out by itself (--warn). */
+#new-form.nw-form {
+  --dlg-pad: calc(var(--s4) + var(--s1));
+  width: min(660px, 94vw);
+  padding: 0;
+  gap: 0;
+}
+#new-form.nw-form > .nw-head {
+  flex: none;
+}
+.nw-body {
+  display: grid;
+  gap: var(--s3);
+  align-content: start;
+  padding: var(--s1) var(--dlg-pad) var(--s4);
+}
+.nw-box {
+  width: 100%;
+  box-sizing: border-box;
+  resize: vertical;
+  font: inherit;
+  font-size: var(--fs-md);
+  line-height: var(--lh);
+  color: var(--text);
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: var(--r8);
+  padding: var(--s2) var(--s3);
+}
+.nw-box:focus {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: var(--focus-ring);
+}
+.nw-box::placeholder {
+  color: var(--muted);
+}
+.nw-boxhint {
+  margin: calc(var(--s2) * -1) 0 0;
+  color: var(--muted);
+  font-size: var(--fs-sm);
+}
+.nw-hintline {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  padding: var(--s2) var(--s3);
+  border: 1px solid var(--hair);
+  border-radius: var(--r8);
+  font-size: var(--fs-sm);
+}
+.nw-hintline .mf-icon {
+  flex: none;
+  color: var(--muted);
+}
+.nw-hintline.nw-bad .mf-icon {
+  color: var(--bad);
+}
+.nw-grow {
+  flex: 1;
+  min-width: 0;
+}
+.nw-chips {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  flex-wrap: wrap;
+}
+.nw-chip {
+  max-width: 240px;
+}
+.nw-chip-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.nw-route {
+  display: grid;
+  gap: var(--s2);
+}
+.nw-route-label {
+  font-size: var(--fs-sm);
+}
+.nw-recent {
+  border-top: 1px solid var(--hair);
+  padding-top: var(--s2);
+}
+.nw-recent > summary {
+  list-style: none;
+  cursor: pointer;
+  color: var(--muted);
+  font-size: var(--fs-sm);
+  display: flex;
+  align-items: center;
+  gap: var(--s1);
+}
+.nw-recent > summary::-webkit-details-marker {
+  display: none;
+}
+.nw-recent[open] > summary .mf-icon {
+  transform: rotate(90deg);
+}
+.nw-recent-list {
+  display: grid;
+  gap: 2px;
+  margin-top: var(--s1);
+  max-height: 200px;
+  overflow: auto;
+}
+.nw-recent-row {
+  display: grid;
+  grid-template-columns: 16px minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: var(--s2);
+  padding: var(--s1) var(--s2);
+  border-radius: var(--r8);
+  font-size: var(--fs-sm);
+}
+.nw-recent-row:hover {
+  background: var(--hover);
+}
+.nw-recent-row .mf-icon {
+  color: var(--muted);
+}
+.nw-recent-text,
+.nw-recent-to {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.nw-sched {
+  display: flex;
+  align-items: flex-end;
+  gap: var(--s2);
+  flex-wrap: wrap;
+  padding: var(--s2) var(--s3);
+  border: 1px solid var(--hair);
+  border-radius: var(--r8);
+}
+.nw-time {
+  width: 120px;
+}
+.nw-error {
+  margin: 0;
+  color: var(--bad);
+  font-size: var(--fs-sm);
+}
+.nw-foot {
+  flex: none;
+}
+.nw-startnote {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s1);
+  color: var(--warn);
+  font-size: var(--fs-sm);
+  white-space: nowrap;
+}
+.nw-split {
+  display: inline-flex;
+  gap: 1px;
+}
+.nw-split > .btn:first-child:not(:last-child) {
+  border-top-right-radius: 0;
+  border-bottom-right-radius: 0;
+}
+.nw-split > .btn:last-child:not(:first-child) {
+  border-top-left-radius: 0;
+  border-bottom-left-radius: 0;
+  padding-left: var(--s1);
+  padding-right: var(--s1);
+}
+/* The agent's logo inside a sentence ("This looks like [logo] api-auth's work"). */
+.nw-logo {
+  display: inline-block;
+  vertical-align: -2px;
+  margin: 0 2px;
+}
