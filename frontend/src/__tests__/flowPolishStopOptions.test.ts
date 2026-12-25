@@ -93,7 +93,7 @@ describe("verifySentence: the Verify stop's options in one sentence", () => {
 
 describe("If it fails: a hint that follows the pick", () => {
   it("each choice says what the route does", () => {
-    expect(E.onFailHint("halt")).toBe("The route stops here, red; you Retry or Skip.");
+    expect(E.onFailHint("halt")).toBe("The route stops here, red; you Run it again or Skip.");
     expect(E.onFailHint("agent")).toBe("The failure goes to the agent; the stop runs again when its turn ends (up to 2 rounds, then the route halts).");
     expect(E.onFailHint("skip")).toBe("The route goes on as if this stop was not there.");
     expect(E.onFailHint("you")).toBe("The route waits on you, amber, showing the failure.");

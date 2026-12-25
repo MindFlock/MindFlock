@@ -163,7 +163,7 @@ export function durationWords(minutes: number): string {
 
 /** What a Verify failure does under each "If it fails" choice. */
 export const VERIFY_ON_FAIL: Readonly<Record<VerifyOnFail, string>> = {
-  halt: "the route halts here, red, with the failed steps — you Retry, Skip or Let the agent fix it",
+  halt: "the route halts here, red, with the failed steps — you Run it again, Skip or Let the agent fix it",
   agent: "the failed steps and their evidence go back to the session's agent, then it verifies again (up to " + FIX_ROUNDS + " rounds, then the route halts)",
   skip: "the route goes on as if this stop was not there",
   you: "the route waits on you, amber, showing the failed steps",

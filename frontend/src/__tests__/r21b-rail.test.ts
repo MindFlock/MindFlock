@@ -80,7 +80,7 @@ describe("a halted route's rail chip", () => {
 
   it("is a door to the bell (Retry / Skip there), rings as a route's finish", () => {
     const ss = deriveSessionState(inst("h", { flight: haltedRow() as FlightRow }));
-    expect(needsYouAction(ss)).toEqual({ act: "bell", aria: "Halted — Retry or Skip in the bell" });
+    expect(needsYouAction(ss)).toEqual({ act: "bell", aria: "Halted — Run it again or Skip in the bell" });
     expect(notifyRuleFor(ss)).toBe("flight_finished");
   });
 
