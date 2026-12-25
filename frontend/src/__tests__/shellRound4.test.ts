@@ -179,12 +179,16 @@ describe("surfaces in the URL hash", () => {
     // behaviors link (below).
     expect(hashFor("verify", null)).toBe("");
     expect(parseHash("#verify")).toBeNull();
-    expect(hashFor("schedule", "new")).toBe("#schedule");
-    expect(hashFor("schedule", null)).toBe("#schedule");
-    // Schedule was Templates: the old name and an old link both land on it.
-    expect(hashFor("templates", "new")).toBe("#schedule");
+    // Schedule (once Templates) is Incoming › Scheduled since T-055: the old
+    // names and old links all land there.
+    expect(hashFor("intake", "scheduled")).toBe("#incoming/scheduled");
+    expect(hashFor("intake", "scheduled:new")).toBe("#incoming/scheduled");
+    expect(hashFor("schedule", "new")).toBe("#incoming/scheduled");
+    expect(hashFor("schedule", null)).toBe("#incoming/scheduled");
+    expect(hashFor("templates", "new")).toBe("#incoming/scheduled");
     expect(parseHash("#templates")).toEqual({ name: "schedule", target: null });
     expect(parseHash("#schedule")).toEqual({ name: "schedule", target: null });
+    expect(parseHash("#new/scheduled")).toEqual({ name: "intake", target: "scheduled" });
     expect(hashFor("commit", "x")).toBe("");
     expect(hashFor("palette", null)).toBe("");
     expect(parseHash("#settings/accounts")).toEqual({ name: "settings", target: "accounts" });
@@ -249,15 +253,15 @@ describe("surfaces in the URL hash", () => {
     // own address, #terminals.)
     expect(calls.slice(-3)).toEqual(["push /#new", "back", "replace /#terminals"]);
     expect(useUi.getState().openDialog).toBeNull();
-    // Close and open the next surface in one tick (Schedule → back to New):
+    // Close and open the next surface in one tick (Scheduled → back to New):
     // a switch — the entry is replaced, never stepped back over. New's strip
-    // still asks for "templates"; the store opens Schedule.
+    // still asks for "templates"; the store opens Incoming › Scheduled.
     useUi.getState().openDialogFor("templates", "new");
-    expect(useUi.getState().openDialog).toBe("schedule");
+    expect(useUi.getState().openDialog).toBe("intake");
     useUi.getState().closeDialog();
     useUi.getState().openDialogFor("new-session");
     await Promise.resolve();
-    expect(calls.slice(-2)).toEqual(["push /#schedule", "replace /#new"]);
+    expect(calls.slice(-2)).toEqual(["push /#incoming/scheduled", "replace /#new"]);
     expect(useUi.getState().openDialog).toBe("new-session");
     off();
   });

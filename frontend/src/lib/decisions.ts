@@ -65,9 +65,20 @@ import { STATE_WORDS, type StateTone } from "./stateWords";
 import type { Flight } from "./flights";
 import { UNREAD_RETRY, UNREAD_RETRY_TITLE } from "./stopAsks";
 import { checkKey, startAt, startIndex, waitingList } from "./waiting";
-import { failureLine, rowFailure, runHeadline, type RunFailure } from "./unattended";
+import { failureLine, isScheduledRun, rowFailure, runHeadline, type RunFailure } from "./unattended";
 import { deriveSessionState, fmtClock, verifyOf } from "./sessionState";
 import { buttonWords, EXTRA_WORDS, ONE_WORDING } from "./buttonWords";
+import {
+  EXTRA_FAMILY,
+  EXTRA_KIND_WORDS,
+  EXTRA_TROUBLE,
+  EXTRA_TYPE_WORDS,
+  extraKindCard,
+  helperExtras,
+  isExtraKind,
+  type ExtraKind,
+  type ExtraOp,
+} from "../components/decisions/kinds/extra";
 
 // --- Types ----------------------------------------------------------------------
 
@@ -93,14 +104,18 @@ export type DecisionKind =
   /** Its checks (or its pre-commit) failed. */
   | "checks_failed"
   /** Its Verify failed, or left steps only a person can try. */
-  | "verify";
+  | "verify"
+  /** The asks 0.24 put elsewhere (T-165, components/decisions/kinds/extra):
+   * a project's setup, a budget, an edit outside its zone, the branch
+   * moved, the PR's checks. */
+  | ExtraKind;
 
 /** The kinds that are news about a session rather than a question from its
  * agent: an agent that stopped, a usage limit, failing checks, a Verify.
  * They are cards in the deck, after what an agent asks; the "need you"
  * number (lib/needsYou `COUNTED_KINDS`) does not count them, so the deck's
  * count stays the rail's, the bell's and the phone's. */
-export const TROUBLE_KINDS: readonly DecisionKind[] = ["agent_stopped", "usage_limit", "checks_failed", "verify"];
+export const TROUBLE_KINDS: readonly DecisionKind[] = ["agent_stopped", "usage_limit", "checks_failed", "verify", ...EXTRA_TROUBLE];
 
 /** What an action does — data, so the model is testable; lib/decisionsRun
  * carries it out. */
@@ -145,7 +160,9 @@ export type DecisionOp =
   /** A Verify: a person's verdict (the typed words ride with "not
    * verified"), hand what failed to the session's agent, take a failed one
    * off the list, or open its checks. */
-  | { op: "verify"; act: "verified" | "not_verified" | "fix" | "dismiss" | "open"; plan: string };
+  | { op: "verify"; act: "verified" | "not_verified" | "fix" | "dismiss" | "open"; plan: string }
+  /** An answer of a T-165 card (components/decisions/kinds/extra). */
+  | ExtraOp;
 
 export interface DecisionAction {
   /** The button's word. */
@@ -191,6 +208,9 @@ export interface DecisionPrep {
   diff?: { files: number; add: number; del: number };
   /** The commit message or PR title it will use. */
   message?: string;
+  /** The message can still be changed on the card (a ship held before its
+   * commit: the "The message" fold's pencil). */
+  editMessage?: boolean;
   /** A group's plan: one line per worker. */
   plan?: Array<{ title: string; paths: string[] }>;
   /** What the agent says it did (a check card's claims). */
@@ -249,6 +269,9 @@ export interface DecisionCard {
   failure?: RunFailure;
   /** A run with no session: its schedule's or route's name, for its toast. */
   runName?: string;
+  /** unattended: the run's key when a schedule started it — its card opens
+   * Incoming › Scheduled on its row (lib/unattended isScheduledRun). */
+  scheduledKey?: string;
   /** One card for several sessions (agents that stopped together): their
    * titles. `title` is "" then. */
   group?: { titles: string[] };
@@ -308,6 +331,10 @@ export interface DecisionSources {
   closed?: readonly ClosedLite[] | null;
   /** Sessions a decision found gone (a 404 that said so). */
   gone?: ReadonlySet<string> | null;
+  /** Card keys taken off the list for good on this browser: a session's
+   * next ask of the same kind comes up in their place (a zone card's next
+   * file). */
+  dismissed?: ReadonlySet<string> | null;
 }
 
 // --- Words ------------------------------------------------------------------------
@@ -508,6 +535,7 @@ function shipCard(w: OutboxWaiting, inst: Instance | undefined): DecisionCard {
     reason: agentWords(inst?.last_report?.summary || inst?.last_turn),
     prep: {
       message: (p.commit_message || p.pr_title || "").trim() || undefined,
+      editMessage: (w.actions || []).includes("edit_message") && (w.step || "commit") === "commit",
       diff: p.files || p.add || p.del ? { files: p.files || 0, add: p.add || 0, del: p.del || 0 } : diffOf(inst),
     },
     approve: { label: verb, op: { op: "ship_now" }, why: verb + " now, with the message shown — you asked to see it first" },
@@ -553,6 +581,7 @@ function unattendedCard(w: OutboxWaiting, inst: Instance | undefined): DecisionC
     since: failure?.at || w.since || 0,
     failure,
     runName: u?.name || "",
+    scheduledKey: u?.key && isScheduledRun(u) ? u.key : undefined,
   };
 }
 
@@ -803,6 +832,9 @@ function teamCard(w: OutboxWaiting, inst: Instance | undefined): DecisionCard {
         ? { label: skip.label, op: { op: "wait", key: skip.key }, why: skip.title }
         : off("Reject", "Nothing to turn down here — tell the lead in words instead"),
     steer: steerSend(inst ? w.title : "", { placeholder: "Tell the lead what to change…" }),
+    // The helper memory card's other answers (Allow it, Keep restarting it,
+    // Change the allowance…) in ⋯.
+    extras: w.kind === "helper_memory" ? helperExtras(w, [primary?.key || "", skip?.key || ""]) : undefined,
     hasDiff: hasDiffHere(inst),
     since: w.since || 0,
     run: runId ? { id: runId, task, name } : undefined,
@@ -1104,7 +1136,8 @@ export function withPresence(card: DecisionCard, presence: Presence, where: Card
   if (!card.title || presence === "up" || card.loading) return out;
   // News about the session itself: its buttons already say what they do to
   // a session that is down (Restart it, Dismiss), so they stay as they are.
-  if (TROUBLE_KINDS.includes(card.kind) && presence !== "gone") return out;
+  // So do the T-165 asks: none of their answers needs the agent up.
+  if ((TROUBLE_KINDS.includes(card.kind) || isExtraKind(card.kind)) && presence !== "gone") return out;
   const verb = where.revive || "Restart";
   if (presence === "down" || presence === "closed") {
     const back = (label: string, text?: string): DecisionAction => ({
@@ -1145,7 +1178,7 @@ export function withPresence(card: DecisionCard, presence: Presence, where: Card
   // Gone: nothing to bring back. Steer and Approve start a new session with
   // what this one was doing; Reject takes the card away.
   const place = where.repo ? "in " + where.repo : "as a General session";
-  const fresh: DecisionAction = { label: "Start a new session", op: { op: "fresh" }, why: "Starts one " + place + " with what this one was doing" };
+  const fresh: DecisionAction = { label: "Start a new one with this", op: { op: "fresh" }, why: "Starts one " + place + " with what this one was doing" };
   out.steer = { label: "Start a new session with a note", op: { op: "fresh" }, why: "The new session gets what this one was doing, and your note", placeholder: "What should the new session do?" };
   if (needsSession(card.approve.op) || !card.approve.op) out.approve = fresh;
   if (needsSession(card.reject.op) || !card.reject.op) out.reject = { label: "Dismiss", op: { op: "dismiss" }, why: "Takes it off this list. Nothing else changes" };
@@ -1286,6 +1319,7 @@ export const FAMILY_OF: Readonly<Record<DecisionKind, DecisionFamily>> = {
   usage_limit: "route",
   checks_failed: "halted",
   verify: "check",
+  ...EXTRA_FAMILY,
 };
 /** The card's type badge: its family's word, except a run that started by
  * itself, which keeps the failed look under its own name. */
@@ -1295,6 +1329,7 @@ export function typeWords(card: Pick<DecisionCard, "kind"> & { todo?: unknown },
   if (card.kind === "usage_limit") return "Usage limit";
   if (card.kind === "checks_failed") return "Checks failing";
   if (card.kind === "verify") return "Verify";
+  if (isExtraKind(card.kind)) return EXTRA_TYPE_WORDS[card.kind];
   return card.kind === "unattended" ? "Automatic run" : FAMILY_WORDS[family];
 }
 
@@ -1449,6 +1484,16 @@ export function decisionCards(src: DecisionSources): DecisionCard[] {
   // Several at once (a crash): one card for all of them.
   if (stopped.length >= STOPPED_TOGETHER) trouble.unshift(agentsStoppedCard(stopped));
   else trouble.unshift(...stopped);
+  // The asks 0.24 put in a strip, an overlay or the map (T-165): a project's
+  // setup, a budget, an edit outside its zone wait on you; the branch moved
+  // and the PR's checks are news. One card a session: not one that has a
+  // card already.
+  const taken = new Set([...out.map((c) => c.title), ...troubleTitles(trouble)]);
+  for (const inst of instances) {
+    if (taken.has(inst.title)) continue;
+    const c = extraKindCard(inst, src.dismissed);
+    if (c) push(c, TROUBLE_KINDS.includes(c.kind) ? trouble : out);
+  }
   // One card a session: lib/waiting's list already left out the check
   // card of a session that waits on you (`waitingList`); one whose agent
   // stopped or whose checks fail says THAT here, and its "finished, does it
@@ -1555,8 +1600,8 @@ export type DeckCommand =
   /** Yes (Y) and No (N): the card's two buttons. */
   | { cmd: "approve" }
   | { cmd: "reject" }
-  /** Open the note form for words to the agent (no key: "Tell it
-   * something…" in ⋯; not a decision). */
+  /** Open the note form for words to the agent: "Tell it something…" (S,
+   * and in ⋯; not a decision — 0.24's Steer key). */
   | { cmd: "steer" }
   /** Not now (J, ↓): the next card; nothing is decided. */
   | { cmd: "later" }
@@ -1614,6 +1659,9 @@ export function deckKey(e: { key: string; ctrlKey?: boolean; metaKey?: boolean; 
     case "r":
     case "R":
       return { cmd: "again" };
+    case "s":
+    case "S":
+      return { cmd: "steer" };
   }
   if (/^[1-9]$/.test(k) && !e.shiftKey) return { cmd: "pick", key: k };
   return null;
@@ -1661,6 +1709,7 @@ export const KIND_WORDS: Readonly<Record<DecisionKind, string>> = {
   usage_limit: "A session waiting out its usage limit",
   checks_failed: "Checks or a pre-commit that failed",
   verify: "A Verify that failed, or waits on you",
+  ...EXTRA_KIND_WORDS,
 };
 
 /** "3 left" — the counter's words. */

@@ -1118,14 +1118,20 @@ new session's route, `POST /api/ideas`, `POST /api/templates`).
 
 ### Ideas
 
-The idea backlog: ideas the person dumps in, started one at a time by
-themselves when there are free cycles (`backend/web/core/idea_backlog.py`,
+The idea backlog: ideas the person parks for later. Each waits until it is
+started, unless the person turns on "Start ideas by themselves when usage is
+low" (`settings.auto`, off for a new install; SPEC §8.4.3); then they start
+one at a time when there are free cycles (`backend/web/core/idea_backlog.py`,
 routes in `backend/web/routes/ideas.py`; the UI is in
 [web-ui.md](web-ui.md#ideas); agents add with the MCP `add_idea`). Stored in
 `~/.mindflock/ideas.json` (`$MINDFLOCK_IDEAS_FILE` overrides it; atomic
-writes, at most 500 ideas) as `{ideas: [Idea], settings}`. An Idea is `{id,
+writes, at most 500 ideas) as `{v: 2, ideas: [Idea], settings, auto_kept}`.
+A file without `v` was saved before 1.0: its switch is read as on only when
+it was not turned off and ideas were waiting (`auto_kept` then says so, for
+What moved, until the person turns it off); otherwise off. An Idea is `{id,
 text, repo, created, order, status, session, started_at, ended_at, note,
-source, tried_at}`: `status` is `waiting`, `started`, `done` or `dropped`;
+source, tried_at, route}`: `route` is the route it starts on (a saved
+route's id or a lane route's; `""` = Just the agent); `status` is `waiting`, `started`, `done` or `dropped`;
 `repo` is a folder, `""` to guess one from the text when it starts
 (`core.repo_guess`, else General); `order` puts the waiting ones in line
 (lowest first); `session` is the session's title once started; `source` is
@@ -1135,7 +1141,8 @@ that failed (the picker skips that idea for 30 minutes). `text` is capped at
 
 **The picker** (`idea_backlog.run_loop`, started by the server's lifespan,
 off under pytest) looks every 60 s and starts AT MOST ONE idea per pass, the
-top waiting one, when all of these hold: `settings.auto` is on (default);
+top waiting one, when all of these hold: `settings.auto` is on (off by
+default);
 this device runs automation (a group's automation device; a lone device
 always); fewer than `settings.max_running` (default 1) backlog sessions are
 still busy (working, asking, at a limit, inside their first 3 minutes, or
@@ -1143,7 +1150,7 @@ waiting in the launch gate; an idle one does not count); no session is at a
 usage limit (a Claude session at its limit on a pool account only takes
 that account out of the figure); the reading of the account the idea will
 run on is known and its 5-hour window is under `settings.session_limit` %
-(default 60) and its week under `settings.weekly_limit` % (default 80); and
+(default 50) and its week under `settings.weekly_limit` % (default 80); and
 the launch gate has room (its `capacity().room` is not 0) and memory is not
 critical. Nothing picks an idea's account from the pool yet: it starts on
 the default profile, else the agent's own login
@@ -1164,18 +1171,19 @@ A start goes through `core.session_create` with the person's default agent
 (the picker's through the launch gate, like a scheduled start; Start now
 directly), titled from the idea's words, with the prompt *"From your idea
 backlog. Explore it, build it on this branch, commit; don't push or open a
-PR."* followed by the idea. When that session is gone (closed or deleted)
+PR."* followed by the idea, with `from: "idea"` and the idea's route as
+`plan` (the one start path, SPEC §8.5). When that session is gone (closed or deleted)
 the idea is marked done on the next pass; this also catches up after a
 restart.
 
 | Method | Path | Returns |
 |---|---|---|
-| GET | `/api/ideas` | `{ideas: [Idea + session_open], settings, status_line, ready, rule, running, usage: {five_hour, weekly, pool?, launch?}}` — started first, then waiting in line, then done and dropped. `status_line`: why it is or isn't picking up right now (*"Waiting: the 5-hour window is 72% used (limit 60%)."*, *"Waiting: every Claude account ideas may use is at its limit; Personal is back at 3:40 pm."*, *"Ready: the next idea starts within a minute."*); `rule`: the thresholds in one line; `usage` is the pool's figure (for display), and with a pool `pool: {counted, unknown, out, unfree: [[label, why]], back_at}` names the accounts in each group and `launch: {id, label, five_hour, weekly}` is the reading of the pool account ideas start on, the one the decision reads (*"Waiting: ideas start on Personal, which is at its limit; it's back at 3:40 pm."*); `session_open`: the idea's session is open on this machine |
-| POST | `/api/ideas` | Body `{text}` or `{texts: [str]}`, plus `repo?`, `session?` (who added it) → **201** `{ideas: [Idea]}`, added at the bottom of the line. 400: empty text, too long, a full backlog |
-| PATCH | `/api/ideas/{id}` | Body `{text?, repo?, note?, status?}` → `{idea}`. `status`: `waiting` (back in line at the bottom; clears its session), `done`, `dropped`. 400 for anything else or an empty body, 404 when it is gone |
+| GET | `/api/ideas` | `{ideas: [Idea + session_open], settings, status_line, ready, rule, running, usage: {five_hour, weekly, pool?, launch?}, auto_kept}` — started first, then waiting in line, then done and dropped. `status_line`: why it is or isn't picking up right now (*"Waiting: the 5-hour window is 72% used (limit 50%)."*, *"Waiting: every Claude account ideas may use is at its limit; Personal is back at 3:40 pm."*, *"Ready: the next idea starts within a minute."*); `rule`: the thresholds in one line; `usage` is the pool's figure (for display), and with a pool `pool: {counted, unknown, out, unfree: [[label, why]], back_at}` names the accounts in each group and `launch: {id, label, five_hour, weekly}` is the reading of the pool account ideas start on, the one the decision reads (*"Waiting: ideas start on Personal, which is at its limit; it's back at 3:40 pm."*); `session_open`: the idea's session is open on this machine; `auto_kept`: the switch is on only because the backlog predates 1.0 |
+| POST | `/api/ideas` | Body `{text}` or `{texts: [str]}`, plus `repo?`, `session?` (who added it), `route?` → **201** `{ideas: [Idea]}`, added at the bottom of the line. 400: empty text, too long, a full backlog |
+| PATCH | `/api/ideas/{id}` | Body `{text?, repo?, note?, status?, route?}` → `{idea}`. `route`: the route it starts on (`""` or `"none"` = Just the agent). `status`: `waiting` (back in line at the bottom; clears its session), `done`, `dropped`. 400 for anything else or an empty body, 404 when it is gone |
 | DELETE | `/api/ideas/{id}` | `{ok: true}`; 404 when it is gone |
 | POST | `/api/ideas/reorder` | Body `{ids: [id]}` → `{ideas}`: those waiting ideas first, in that order; the rest keep theirs after them. 400 for an id that is not waiting |
-| POST | `/api/ideas/{id}/start` | Start now → **202** `{idea, session, create}`; no free-cycles check (the person asked). 409 when it is not waiting; the create's own error otherwise (the idea goes back in line with a note) |
+| POST | `/api/ideas/{id}/start` | Start now, body `{route?}` (another route for this start only; the idea keeps its own) → **202** `{idea, session, create}`; no free-cycles check (the person asked). 409 when it is not waiting; the create's own error otherwise (the idea goes back in line with a note) |
 | POST | `/api/ideas/{id}/done` | `{idea}` with `status: "done"` (idempotent) |
 | GET | `/api/ideas/settings` | `{auto, session_limit, weekly_limit, max_running}` |
 | PUT | `/api/ideas/settings` | Any of those → the settings. 400: an unknown key, `auto` not a boolean, a limit outside 1–100, `max_running` outside 1–10 |
@@ -1617,7 +1625,12 @@ is in force, `"red"` with red zones only, `null`) with `guard` one of `guarded` 
 record seen since arming, or no tool call yet), `arming` (a hook fired since
 arming but no feed record yet), `detect` (the provider has no hard guard),
 `off` (not armed and re-arming failed, or the hooks file isn't valid JSON),
-`none` (no zones) — or `null` when there is nothing to say. `plan_pending`
+`none` (no zones) — or `null` when there is nothing to say.
+`scope_requests` (present only when there are some) is `[{path, ts,
+reason}]`, newest first, at most 5: files a green zone kept the agent out
+of that are still outside it — the Needs you card "Wants to edit outside its
+zone" asks about the newest; widening the zone or turning green off clears
+them. `plan_pending`
 (present only when non-zero) is the file count of a declared `mindflock-plan`
 the agent is waiting on Go for — the plan `…/code-map/live` shows, computed by
 the loop (never on this read) while the agent isn't working, for providers
@@ -1755,7 +1768,7 @@ not ready"}` without a worktree, and 409 "git is not installed" without git.
 | POST | `/api/instances/{title}/code-map/go` | Body `{zone_ids: [...], scope_to_plan?: bool}` (zones staged during plan review) → one "go ahead, and don't modify these" message → `{ok, told, reason?}`. `scope_to_plan: true` = **Go — only the planned files**: the plan's items become anchored worktree green zones (an existing path exactly; a new file's parent dir; a new root-level file itself — every path glob-escaped, so `pages/[id].tsx` is literal), earlier work outside is exempted, the guard synced, and the message names the scope → also `{zones: [created], exempt: [rel]}`; 409 when the plan names no usable path |
 | GET | `/api/instances/{title}/red-zones` | `{repo: {id, label}\|null, plan_first, zones: [effective, with kind], mode, exempt: {rel: "sha [sha …]"}, companions: [repo patterns], sessions_here}` (`sessions_here` = sessions sharing this worktree — a green zone applies to all of them) |
 | POST | `/api/instances/{title}/red-zones` | Body `{pattern, name?, note?, kind: "red"\|"green" (default red), scope: "repo"\|"worktree" (default repo for red, worktree for green), tell_agent?, exempt?: bool}` → adds the zone, syncs the guard of every live worktree it reaches (repo scope: every live session on that repo id plus the repo's `git worktree list`) **before returning**, records files already changed inside it as pre-existing → `{ok, zone, zones, told, already_changed: [rel], reason?}`. 400 invalid pattern (empty, `..`, absolute, > 400 chars) or scope; 409 when repo scope is asked for and git can't identify the repo, or when the same pattern is already the other kind. `tell_agent` sends the zone notice. **Green**: `scope: "repo"` → 400; paths already changed outside the new scope are exempted (unless `exempt: false`) → also `{exempt: [rel], committed_outside: n}`; no `already_changed` seeding. A `scope: "repo"` zone reaches every worktree of the repo (and settings sync spreads it): owner only (`auth.may_configure`, **403** otherwise), like `POST /api/red-zones` |
-| POST | `/api/instances/{title}/red-zones/allow` | Body `{path, tell_agent?: bool (default true)}` — **[Allow this file]** on a scope request: an anchored worktree green zone for exactly `path` (glob-escaped by `red_zones.glob_escape`, so `app/[slug]/page.tsx` is literal, not a character class; synced now) and a "you may now edit it" notice → `{ok, zone, zones, told, reason?}`; 409 when the worktree has no green zone (a first one would scope the whole session to one file) or a red zone covers the path; 400 for an absolute / `..` path |
+| POST | `/api/instances/{title}/red-zones/allow` | Body `{path, tell_agent?: bool (default true)}` — **[Allow this file]** on a scope request: an anchored worktree green zone for exactly `path` (glob-escaped by `red_zones.glob_escape`, so `app/[slug]/page.tsx` is literal, not a character class; synced now) and a "you may now edit it" notice → `{ok, zone, zones, told, reason?}`; 409 when the worktree has no green zone (a first one would scope the whole session to one file) or a red zone covers the path; 400 for an absolute / `..` path and for a folder (its pattern would allow everything under it, and the answer is "this file") |
 | POST | `/api/instances/{title}/red-zones/exempt` | Body `{exempt: bool, paths?: [rel]}` — `false` = "Treat as breaches" (drop those / all exemptions); `true` + `paths` = exempt them at their current content (working tree, `HEAD` and `origin/<branch>` blobs) → `{ok, exempt: {rel: "sha [sha …]"}}` |
 | POST | `/api/instances/{title}/red-zones/preview` | Body `{pattern, kind?}` → dry run, nothing saved: `{re, count, sample: [≤20 rel], ignored_count, changed: [rel], truncated}`; 400 invalid pattern. `kind: "green"` adds `{writable_files, changed_outside: [rel], committed_outside: n, roots: [distinct matched top paths], unanchored: bool, anchored: "/<root>"\|null (offered when exactly one root), warnings: [str]}` — warns on an unanchored basename pattern (it matches at any depth) and on zero matches ("nothing exists here yet; the agent may only create new files under it") |
 | DELETE | `/api/instances/{title}/red-zones/{zone_id}?tell_agent=` | Remove the zone (any scope) and re-sync the guards it reached → `{ok, zones, told}`; 404 unknown id. Removing a GREEN zone exempts the work already done inside it and tells the agent the scope narrowed (`?tell_agent=0` to skip). Only a zone scoped to THIS session's worktree is anyone-who-drives-the-session's to remove; any other (a repo zone, another worktree's) is owner only (`auth.may_configure`, **403**) |
@@ -3596,7 +3609,12 @@ Card:
                                  // device_takes ("Can mac-mini take sessions…?", placement.md) |
                                  // memory_move (Ask me: move a session while memory is tight, placement.md) |
                                  // share_history ("Share conversation history between your N Claude accounts?",
-                                 //   accounts.md: Yes posts to /api/connections/accounts, Not now closes it)
+                                 //   accounts.md: Yes posts to /api/connections/accounts, Not now closes it) |
+                                 // setup ("Wants to run this project's setup": Approve and run · Don't run…) |
+                                 // budget ("Reached its budget": Raise for 1 hour, extras 4 h / 24 h / for good ·
+                                 //   Leave it stopped) | scope ("Wants to edit outside its zone": Allow this file ·
+                                 //   No…) | branch_moved ("The branch moved": Rebase and push · Not now…) |
+                                 // pr_checks ("PR #N's checks failed": Please fix it · Leave it)
   "glyph": "k-review",           // the icon (SPEC §4.5)
   "band": "to_check",            // blocked | trouble | to_check | yours
   "session": {"title": "csv-export", "lineage_id": "9f1c…", "agent": "claude",  // lineage_id: the row's
@@ -3635,9 +3653,26 @@ Card:
   own check failed (its label then starts "Do it anyway").
 - **`note_required`** is true only when the No hands work back to an agent;
   MindFlock's own questions ("Leave it", "Stop the run") take no note. The
-  kinds `account`, `move`, `bring_back`, `scheduled_failure`, `memory` and
-  `agent_closed` never carry it, whatever else is on the card
+  kinds `account`, `move`, `bring_back`, `scheduled_failure`, `memory`,
+  `budget` and `agent_closed` never carry it, whatever else is on the card
   (`decisions.OWN_ASKS`, OD-5).
+- **The 0.24 asks** (`core/decision_kinds.py`, built from the row): `setup`
+  when a project's setup or check command waits for approval (`setup` /
+  `check` `state: "approval"`; Yes posts `/api/setup-trust/approve` with the
+  hash read, No `/decline`, an optional note goes to the agent); `budget`
+  when its budget locked typing (Yes raises past the spend with
+  `/budget/raise`); `scope`, one card a file a green zone kept it out of
+  (`redzone.scope_requests`; one card a session at a time, the oldest ask
+  first, the next once one is answered; Yes is `red-zones/allow`, No sends
+  the why and leaves it); `branch_moved` when a shared branch has new
+  commits upstream (`behind`; Yes is `/rebase-remote` then `/push-branch`,
+  never a force-push, and is `outward`); `pr_checks` when its PR's checks
+  failed (Yes is `/pr-checks/fix`, which queues the Fix checks prompt: the
+  agent commits and pushes the fix itself; the id is keyed on
+  `merge_state.head`, so "Leave it" holds until a new push). A `memory`
+  card also carries "Allow it" and "Keep restarting it" when the ask offers
+  them. A note fills only the `{note}` that ends a step's `text` or `note`
+  field (`decisions.fill_note`), never a path an agent chose.
 - `unreadable: true` on a permission card: the prompt's buttons could not be
   read; it is answered in the session (`open`).
 
@@ -3653,7 +3688,7 @@ agent that closed is kept in `~/.mindflock/decisions.json` (under
 | Method | Path | Behavior |
 |---|---|---|
 | GET | `/api/instances/{title}/budget` | The session's effective budget + current estimated cost |
-| POST | `/api/instances/{title}/budget/raise` | Body `{limit, hours}` — raise the budget for this session (unlocks a `budget_locked` send); emits `session.budget_raised` |
+| POST | `/api/instances/{title}/budget/raise` | Body `{limit, hours?, forever?}` — raise the budget for this session (unlocks a `budget_locked` send); emits `session.budget_raised`. For good when `hours` is left out or null, is exactly 0, or `forever: true`; otherwise it lasts `hours` (at most a year). 400 for a limit that is not a finite positive amount, or is past 100× the larger of the current budget and the spend (at least $1,000: `max` says the cap), and for hours that are not a finite number from 0 to 8760 |
 
 ### Terminals (WebSocket)
 
@@ -5267,7 +5302,7 @@ or the UI starts writing the literal mask into the store as a password.
 | GET | `/api/settings/workspace-paths` | Settings → Workspace's *where do my worktrees live?* Query `dir` (optional) = the folder being typed; without it, the saved `repository.workspace_dir`. → `{sessions_dir, tickets_dir, tickets_default, tickets_state: "ok·create·not_dir·not_writable", tickets_warning, env_override}` — `sessions_dir` is where sessions you start get their worktree (`<config dir>/worktrees`), `tickets_dir` where ticket/PR sessions and fresh clones go (`MINDFLOCK_WORKSPACE_DIR`, else `dir`/the saved field, else `./workspaces`; a relative one anchored at the ticket pipeline's root, `~` expanded), both absolute. `tickets_warning` is one plain sentence when the folder is missing ("MindFlock creates it") or can't be written. A `POST /api/settings` that sets `repository.workspace_dir` to a `~/…` path stores it expanded (the field is machine-local, never synced) |
 | POST | `/api/settings/test/github` | The Connect GitHub dialog's **Test** — a real `GET /user` with the token the one chain resolves (settings → `$GH_TOKEN` / `$GITHUB_TOKEN` → gh CLI → config.toml, deprecated) plus one `GET /repos/{repo}` against the first configured repo (`github.repos`, else `github.issue_repos`) → `{ok, token_source: "settings·env:GH_TOKEN·env:GITHUB_TOKEN·gh-cli·config.toml·none", login, scopes[], user_error, repo, repo_ok (null when no repo is configured), repo_error, can_push, private, default_branch, detail, gh_installed, gh_authenticated, gh_detail}`. `ok` is the whole verdict (token resolved, GitHub accepted it, the repo check passed or there was none); `detail` is its one-line reading. Never the token. **Always 200.** Backs the dialog's Test (no other surface has a GitHub test button any more) |
 | POST | `/api/settings/test/github-repo` | Body `{repo: "owner/name"}` — the per-repo twin of the row above: that one answers "is there a credential", this one answers "does it reach THIS repo", which is the failure people actually hit (a typo'd slug, a private repo the token has no scope for). One `GET /repos/{repo}` with the resolved token → `{ok: true, name, private, default_branch, can_push}` — `name` is GitHub's own `full_name`, `can_push` the token's push permission (reviewing pushes nothing, issue handling needs a branch, so read-only is worth saying out loud). Otherwise `{ok: false, error}`: a slug that isn't `owner/name`, no token available, an unreachable `api.github.com`, or GitHub's own `message` — a 404 reads as "no such repo, or this token cannot see it", because that is also what a private repo returns. **Always 200**, like the other probes, so branch on `ok`. Backs the **Test access** button on every repo card in Incoming work → Pull requests / Issues |
-| GET / POST | `/api/connections/accounts` | Per `account` profile, what its config dir shares with the real CLI home (`profiles: {id: {share_history, share_history_state, history_waiting, history_refusal, entries[{name, label, kind, state}], history_kept, copied_login_with, …}}`) and the limit-swap option; read-only, no network. POST (owner only): `{profile_id \| agent, share_history: bool}` sets that pool's history switch and re-provisions every account of it (`true` is the person's yes: an account's own history moves in; anything but a JSON `true`/`false`, such as the string `"false"`, is a **400** and nothing is saved); `{profile_id, share_history_folder}` is the yes for an account with a folder of its own (`config_dir`) and must name that folder (**400** otherwise); `{limit_swap}`. See [accounts.md](accounts.md) "Accounts in a pool share conversation history" |
+| GET / POST | `/api/connections/accounts` | Per `account` profile, what its config dir shares with the real CLI home (`profiles: {id: {share_history, share_history_state, history_waiting, history_refusal, entries[{name, label, kind, state}], history_kept, copied_login_with, signed_in, identity {email, plan} | null, same_account_as [labels], …}}`) and the limit-swap option; read-only, no network (`identity` is read from the files the CLI wrote, never a token). POST (owner only): `{profile_id \| agent, share_history: bool}` sets that pool's history switch and re-provisions every account of it (`true` is the person's yes: an account's own history moves in; anything but a JSON `true`/`false`, such as the string `"false"`, is a **400** and nothing is saved); `{profile_id, share_history_folder}` is the yes for an account with a folder of its own (`config_dir`) and must name that folder (**400** otherwise); `{limit_swap}`. See [accounts.md](accounts.md) "Accounts in a pool share conversation history" |
 | POST | `/api/connections/test/agent` | An agent card's **Test** → `{ok, detail, cli, auth}`: the same probe as `/api/settings/test/agent`, plus `detail`, one plain sentence (*Signed in as you@example.com*, *Signed in*, *Signed in with an API key*, *Installed, not signed in yet*, *Claude Code isn't installed*) — never the file the login was found in. Body `{provider}`; none = the default |
 | POST | `/api/settings/test/agent` | Probe an agent CLI → `{ok, cli, auth}` (binary resolvable + login evidence). Body `{provider}` picks any known provider (Settings → Agent CLI's **Test agent CLI** picker); no body = the default. The rows keep the `agent-cli` / `agent-auth` ids whichever provider was probed, so the **Sign in** button reads them as usual |
 | POST | `/api/settings/test/local-model` | Probe a local model server (body `{runtime, base_url, model}`, each falling back to the stored value — so it can be tested *before* saving) → `{ok, runtime, base_url, models, error, supported_agents, default_base_urls}`. `models` turns the model field into a dropdown; `supported_agents` lists the installed CLIs that can actually be pointed at it (never `claude`) |
@@ -5284,7 +5319,8 @@ or the UI starts writing the literal mask into the store as a password.
 | PUT | `/api/providers/{name}/binary-path` | `{path}` sets THIS device's binary for any known provider, built-ins included — `coding_cli.binary_paths[name]`, which the launcher honours before PATH; `{path: ""}` clears it. Device-local: `settings_sync.LOCAL` never carries it. A path that isn't an executable file is saved with a `warning` (install it next), not refused; an env pin (`MINDFLOCK_PROVIDER_BIN_<NAME>`) is named in the warning because it still wins. Answers `{ok, binary_path, warning, status}` — `status` is the provider's fresh `/api/providers/status` row. **404** for an unknown provider (or `generic`); **403** for a caller `auth.may_configure` refuses. |
 | GET | `/api/providers/status` | Per-provider connection status → `{providers: [{name, aliases, binary, installed, path, authenticated, auth_detail, auth_known, auth_probe, login_command, has_login, install_hint, launch_hint, is_default, binary_override, binary_override_env}], default, errors: [{file, error}], providers_dir}`. `providers_dir` is the folder this server reads custom-agent TOMLs from (`MINDFLOCK_PROVIDERS_DIR` / `MINDFLOCK_ASSISTANT_DIR` honoured, `$HOME` shown as `~`, trailing `/`) — the add form's TOML note names it. The catch-all `generic` provider is omitted. Settings → **Custom agents** renders one row per entry: `installed`/`path`, the sign-in chip (`authenticated` + `auth_detail` = signed in; `has_login: false` = *no sign-in needed*, the provider declares no login step; `auth_probe` says whether a miss means anything — a CLI that named its credential files/env and has none is *not signed in*, one that named nothing is *unknown*), the **Sign in** button (`has_login`, not yet authenticated), the install command, and the **Binary path** field (`binary_override` is this device's saved `coding_cli.binary_paths[name]`; `binary_override_env` the env var pinning one instead). `errors` lists the custom TOMLs in the providers dir that failed to load (file name + parse/validation error — also logged at load time), shown as red rows. Settings → **Agents** reads it for the default-provider picker (every provider, the absent ones disabled) and self-corrects a missing default. |
 | WS | `/api/providers/{name}/login-terminal` | PTY↔websocket bridge to a throwaway tmux session (a plain PTY on a host without tmux) running the provider's login flow in `$HOME`. Opened by the **Sign in to <agent>** button in Setup's *Sign in to your agent* step and on the doctor's `agent-auth` row. Takes `?profile=<id>` to run the login under an auth profile's isolation env (the credential lands in that account's config dir — see [accounts.md](accounts.md)). Closes 4500 with an `{type:"error"}` frame for an unknown provider/profile or a spawn failure. **Privileged** like the install terminal (close 4403 otherwise): a sign-in lands credentials on this device. |
-| POST | `/api/providers/{name}/login-close` | Best-effort teardown of a login session (`?profile=<id>` matches the terminal above); the sign-in window calls it on close. `200 {ok: true}`; **403** for a caller `auth.may_configure` refuses. |
+| POST | `/api/providers/{name}/login-close` | Best-effort teardown of a login session (`?profile=<id>` matches the terminal above); the sign-in window calls it on close. `200 {ok: true}`; **403** for a caller `auth.may_configure` refuses. With `&discard=1` (Add an account, left before it finished) it also removes the new account and its folder when it is not signed in or is a second login of one account → `{ok, discarded, reason}` (refused with the reason otherwise; see [accounts.md](accounts.md)). |
+| GET | `/api/providers/{name}/login-link` | `{url}`: the last sign-in link the login terminal printed (`?profile=<id>`), joined across wrapped lines; `""` until it shows one. For *Copy sign-in link*. **403** like `login-close`; never logged. |
 
 **Doctor** (addon id `doctor`) — `GET /api/doctor` (listed above). Beyond
 `checks` and `ok`, the payload carries two fields that ride along because this
@@ -6242,6 +6278,10 @@ record per phone: name, SHA-256 of the credential, created, last seen,
   | ship, ready for a PR, a team's release | **Yes** | commits, pushes, opens a pull request or merges |
   | a tool permission | **Allow always** | allows that tool from now on, not just this once |
   | a route out of budget | resume | resumes with the budget doubled |
+  | setup, budget | **Yes** and the other raises | refused (403 `answer_only`): running a project's commands or raising what it may spend waits for a computer or a typing phone; **Don't run** (its decline step is let through as a card step), **Leave it stopped** and Open session work (`phone_gate.ANSWER_ONLY_CARD_OPS`) |
+  | scope, branch moved | **Yes** | refused, for now: Allow this file writes a lasting zone and Rebase and push sends work out (the conservative default until the owner decides); **No…**, **Not now…** and Open session work |
+  | helper memory | Allow it, Keep restarting it | refused: they change its memory allowance; Restart it and Leave it alone work |
+  | PR checks | every choice | asks the agent to fix the checks, or leaves it |
   | many | **No** | can send work back to the agent, stop a route, or start an agent turn |
 
   Signing a phone out, or switching it to answer only, ends what it can do

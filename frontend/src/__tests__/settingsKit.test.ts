@@ -44,6 +44,7 @@ const SCREENS = {
   Spending: (await import("../components/settings/screens/Spending")).Spending,
   ThisComputer: (await import("../components/settings/screens/ThisComputer")).ThisComputer,
   Cleanup: (await import("../components/settings/screens/Cleanup")).Cleanup,
+  Experimental: (await import("../components/settings/screens/Experimental")).Experimental,
 };
 
 const MODEL = {

@@ -568,7 +568,10 @@ async def pr_merge_state(wt: str, branch: str) -> Optional[dict]:
 
         {"number": int, "url": str, "state": str, "mergeable": bool|None,
          "checks": "ok"|"failed"|"pending"|"none"|"unknown",
-         "can_merge": bool, "blockers": [str]}
+         "can_merge": bool, "blockers": [str], "head": str}
+
+    ``head`` is the commit the PR's head is at (the checks ran on it; "" if
+    GitHub did not say).
 
     ``state`` is GitHub's ``mergeable_state``: ``clean`` (good), ``dirty``
     (conflicts), ``blocked`` (a required review or required check is unsatisfied),
@@ -647,6 +650,7 @@ async def pr_merge_state(wt: str, branch: str) -> Optional[dict]:
         "checks": checks,
         "can_merge": not blockers,
         "blockers": blockers,
+        "head": str((pr.get("head") or {}).get("sha") or ""),
     }
 
 

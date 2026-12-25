@@ -396,6 +396,59 @@ def test_an_answer_only_phone_declines_with_a_fixed_note(gate, monkeypatch):
     assert r.status_code == 400 and r.json()["code"] == "note_required"
 
 
+def test_an_answer_only_phone_may_decline_but_not_approve_setup_or_raise_a_budget(
+    gate, monkeypatch
+):
+    """T-165: a card whose Yes runs a repository's commands or spends money
+    is answered on the computer; such a phone may still say no. Every other
+    new kind takes all its ops."""
+    from backend.web.core import decisions as core_decisions
+
+    def card(cid, kind):
+        step = [{"method": "POST", "path": "/api/x/%s" % cid, "json": {}}]
+        return {
+            "id": cid,
+            "kind": kind,
+            "session": {"title": "x"},
+            "yes": {"op": "yes"},
+            "no": {"op": "no"},
+            "extras": [{"label": "Raise for good", "op": "raise_always"}],
+            "_acts": {"yes": step, "no": step, "raise_always": step},
+        }
+
+    cards = [
+        card("s", "setup"),
+        card("b", "budget"),
+        card("m", "branch_moved"),
+        card("c", "pr_checks"),
+    ]
+    monkeypatch.setattr(core_decisions, "decisions", lambda: cards)
+    sent = []
+
+    async def spy(request, method, path, body):
+        sent.append(path)
+        return 200, {"ok": True}
+
+    monkeypatch.setattr("backend.web.routes.decisions._call", spy)
+    phone, _ = _answer_only_phone(_owner())
+    refused = (("s", "yes"), ("b", "yes"), ("b", "raise_always"), ("m", "yes"))
+    for cid, op in refused:
+        r = phone.post("/api/decisions/%s/%s" % (cid, op), json={}, headers=BROWSER)
+        assert r.status_code == 403, (cid, op)
+        assert r.json() == {
+            "error": pg.ANSWER_ONLY_CARD_REFUSAL,
+            "code": "answer_only",
+        }
+    assert sent == []
+    for cid, op in (("s", "no"), ("b", "no"), ("m", "no"), ("c", "yes")):
+        r = phone.post("/api/decisions/%s/%s" % (cid, op), json={}, headers=BROWSER)
+        assert r.status_code == 200, (cid, op, r.text)
+    assert sent == ["/api/x/s", "/api/x/b", "/api/x/m", "/api/x/c"]
+    # The computer itself presses every op.
+    r = _owner().post("/api/decisions/s/yes", json={}, headers=BROWSER)
+    assert r.status_code == 200
+
+
 def test_an_answer_only_phone_is_not_a_credential_for_configuring(gate, monkeypatch):
     _phone, j = _answer_only_phone(_owner())
     scope = {
@@ -1723,3 +1776,141 @@ def test_importing_a_phones_export_never_stores_the_mask(gate, flights_home):
     text = json.dumps(new, ensure_ascii=False)
     assert "•••set" not in text and "SECRET" not in text
     assert new["steps"][1]["config"]["headers"] == ""
+
+
+def _real_cards(monkeypatch, rows, waiting=()):
+    """The cards the server really builds for ``rows`` (no stubbed step)."""
+    from backend.web.core import decisions as core_decisions
+
+    cards = core_decisions.build(rows, list(waiting), now=time.time())
+    monkeypatch.setattr(core_decisions, "decisions", lambda session="": cards)
+    monkeypatch.setattr(core_decisions, "poke", lambda: None)
+    return {c["kind"]: c for c in cards}
+
+
+def _setup_row(title, approval):
+    return {
+        "title": title,
+        "repo": "/src/acme",
+        "branch": "feat/x",
+        "status": "running",
+        "started": True,
+        "activity": "idle",
+        "activity_since": time.time() - 60,
+        "setup": {"state": "approval", "approval": approval},
+    }
+
+
+def test_an_answer_only_phone_declines_setup_through_the_real_route(
+    gate, monkeypatch, tmp_path
+):
+    """Don't run… goes all the way: the card's step reaches
+    /api/setup-trust/decline in-process and the request is gone; Approve and
+    run never leaves the phone; the same decline straight from the phone
+    (not a card step) is still the owner's."""
+    from backend.web.core import setup_trust as st
+
+    trust = tmp_path / "setup_trust.json"
+    monkeypatch.setenv("MINDFLOCK_SETUP_TRUST_FILE", str(trust))
+    approval = {
+        "id": "p1",
+        "repo": "acme",
+        "repo_label": "acme",
+        "kind": "setup",
+        "hash": "h" * 64,
+        "text": "npm ci",
+        "first_seen": time.time(),
+        "sessions": {},
+    }
+    trust.write_text(
+        json.dumps(
+            {"version": 1, "migrated_at": 1.0, "repos": {}, "pending": {"p1": approval}}
+        )
+    )
+    card = _real_cards(monkeypatch, [_setup_row("api", approval)])["setup"]
+    phone, _ = _answer_only_phone(_owner())
+    r = phone.post("/api/decisions/%s/yes" % card["id"], json={}, headers=BROWSER)
+    assert r.status_code == 403 and r.json()["code"] == "answer_only"
+    assert [p["id"] for p in st.pending_list()] == ["p1"]
+    r = phone.post("/api/setup-trust/decline", json={"id": "p1"}, headers=BROWSER)
+    assert r.status_code == 403
+    r = phone.post("/api/decisions/%s/open" % card["id"], json={}, headers=BROWSER)
+    assert r.status_code == 200 and r.json()["open"] == "api"
+    r = phone.post("/api/decisions/%s/no" % card["id"], json={}, headers=BROWSER)
+    assert r.status_code == 200, r.text
+    assert r.json()["steps"][0] == {"path": "/api/setup-trust/decline", "status": 200}
+    assert st.pending_list() == []
+
+
+def test_an_answer_only_phone_may_not_widen_a_zone_push_or_change_an_allowance(
+    gate, monkeypatch
+):
+    """The phone rule's conservative default (pending the owner): Allow this
+    file and Rebase and push are refused before any step runs, as are a
+    helper's Allow it and Keep restarting it; their No still answers."""
+    from backend.web.core import outbox
+
+    now = time.time()
+    base = {
+        "repo": "/src/acme",
+        "status": "running",
+        "started": True,
+        "activity": "idle",
+    }
+    rows = [
+        dict(
+            base,
+            title="zone",
+            branch="feat/z",
+            activity_since=now - 60,
+            redzone={"mode": "green", "scope_requests": [{"path": "a.py", "ts": now}]},
+        ),
+        dict(base, title="moved", branch="feat/m", activity_since=now - 60, behind=2),
+    ]
+    helpers = [
+        {
+            "key": "helper::shared:aws",
+            "id": "shared:aws",
+            "kind": "shared",
+            "label": "aws MCP server",
+            "reason": "it holds too much",
+            "since": now - 60,
+            "actions": [
+                "restart_helper",
+                "leave_helper",
+                "allow_helper",
+                "keep_helper",
+            ],
+            "mb": 2100,
+            "budget_mb": 300,
+        }
+    ]
+    waiting = outbox.build(
+        [], [], {}, now=now, today_start=now - 3600, helpers=helpers
+    )["groups"]["waiting"]
+    cards = _real_cards(monkeypatch, rows, waiting)
+    sent = []
+
+    async def spy(request, method, path, body):
+        sent.append(path)
+        return 200, {"ok": True}
+
+    monkeypatch.setattr("backend.web.routes.decisions._call", spy)
+    phone, _ = _answer_only_phone(_owner())
+    for kind, op in (
+        ("scope", "yes"),
+        ("branch_moved", "yes"),
+        ("memory", "allow"),
+        ("memory", "keep"),
+    ):
+        r = phone.post(
+            "/api/decisions/%s/%s" % (cards[kind]["id"], op), json={}, headers=BROWSER
+        )
+        assert r.status_code == 403, (kind, op, r.text)
+        assert r.json() == {"error": pg.ANSWER_ONLY_CARD_REFUSAL, "code": "answer_only"}
+    assert sent == []
+    for kind, op in (("scope", "no"), ("branch_moved", "no"), ("memory", "no")):
+        r = phone.post(
+            "/api/decisions/%s/%s" % (cards[kind]["id"], op), json={}, headers=BROWSER
+        )
+        assert r.status_code == 200, (kind, op, r.text)

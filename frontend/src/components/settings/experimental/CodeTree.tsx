@@ -20,7 +20,6 @@
  * later by itself as the 30 days run out. */
 
 import { useSyncExternalStore } from "react";
-import { Card } from "../../ui/Card";
 import { Row } from "../../ui/Row";
 import { Switch } from "../../ui/Switch";
 
@@ -123,7 +122,8 @@ export function useCodeTree(): { on: boolean; used: boolean } {
 /** The row's help line (at most 80 characters, SPEC §9.1). */
 export const CODE_TREE_HELP = "A tab with the project's folders and the files your sessions changed";
 
-/** The Code tree row, for the Experimental screen to place in its card. */
+/** The Code tree row, in Experimental's "Sessions and routes" card
+ * (screens/Experimental.tsx). */
 export function CodeTreeRow() {
   const { on, used } = useCodeTree();
   return (
@@ -135,15 +135,5 @@ export function CodeTreeRow() {
     >
       <Switch checked={on} onChange={setCodeTree} />
     </Row>
-  );
-}
-
-/** Settings › Experimental's Code tree card (until the Experimental screen,
- * T-162, gathers every experiment into its cards). */
-export function CodeTree() {
-  return (
-    <Card title="Session tabs" sub="A changed file's facts are always on the Diff tab.">
-      <CodeTreeRow />
-    </Card>
   );
 }

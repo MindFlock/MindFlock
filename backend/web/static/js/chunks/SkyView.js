@@ -1,4 +1,4 @@
-import { $ as MARQUEE_MIN, $a as useUi, $i as nearLines, $n as dropGroup, $r as INTAKE_MAX_W, $t as handoffLinks, A as SkyWires, Aa as useInstances, Ai as catalogFrame, An as prefersReducedMotion, Ar as registerSkyHost, At as tinted, B as SkyChain, Ba as popOutView, Bi as fitRoute, Bn as OVERVIEW_EMPTY_LEAD, Br as loopStepTo, Bt as addedToRouteText, C as StopDialog, Ca as useAgentChoices, Ci as SKY_GAP, Cn as liveBoxParts, Cr as fetchVerifyRepos, Ct as TakeoffDialog, D as withSteps, Da as useFlightPlans, Di as ZOOM_MIN, Dn as SPRITE_H, Dr as templatesNow, Dt as pendingTitleFor, E as stopToOpen, Ea as useFlightKinds, Ei as ZOOM_MAX, En as HINGE, Er as ensureTemplates, Et as isNameQuery, F as useChainRegistry, Fa as clearStaleAlias, Fi as easeOut, Fn as StateChip, Fr as collapseGroups, Ft as StopPalette, G as SaveRouteAsk, Ga as nextNeedingYou, Gi as intakeFrame, Gn as fetchPeerSessions, Gr as BLOCK_H, Gt as editedPlanOf, H as TileIcon, Ha as startPendingCreate, Hi as groundedLanding, Hn as headChip, Hr as askOffers, Ht as chainRunFor, I as useNodeMoves, Ia as failPendingSession, Ii as estimateLine, In as SkyGuide, Ir as drawnCanvas, It as kindName, J as useShelfPick, Ja as planName, Ji as lineLayout, Jn as startSavedRoute, Jr as FLYWAY_MIME, Jt as groundedDiagram, K as StopShelf, Ka as orphanPlans, Ki as intakeSize, Kn as sharePeerSession, Kr as BLOCK_W, Kt as editorLabel, L as useSkyWiring, La as landPendingSession, Li as fillWidth, Ln as SkyGuideButton, Lr as findNode, Lt as ChipRow, M as HEAD, Ma as useSettingsDoc, Mi as clampZoom, Mn as useNow, Mr as useNeedsYou, Mt as onShelf, N as runWireIntent, Na as useTestPlans, Ni as clearRightColumn, Nn as BehaviorsCard, Nr as atHaltPoint, Nt as savedChainLabel, O as withoutSteps, Oa as useFlights, Oi as assignSpots, On as SPRITE_W, Or as overlayOpen, Ot as PathField, P as useChainEntry, Pa as useUsage, Pi as closeSkyWindows, Pn as TOUR_REVEAL, Pr as birdPerch, Pt as toggleShelf, Q as undoAction, Qa as rememberNewSessionChoice, Qi as menuSpot, Qn as deleteFlight, Qr as INTAKE_MAX_H, Qt as groundedShown, R as useTourHooks, Ra as moveErrorText, Ri as firstFit, Rn as OVERVIEW_EMPTY_ACTION, Rr as firstStepOf, Rt as TextField, S as shelfPlanFor, Sa as refreshInstances, Si as SKY_DRAWER_KEY, Sn as openConnectGitHub, So as __toESM, Sr as askBehaviorsForBranch, St as StopCatalogBody, T as optimisticDelete, Ta as useDevices, Ti as SKY_MODES, Tn as Bird, Tr as onSessionRenamed, Tt as accountSetter, U as pillAimer, Ua as windowName, Ui as grownOver, Un as MODE_CHOICES, Ur as askRetries, Ut as defaultChanged, V as stopTileBoxes, Va as selectSession, Vi as fitSelection, Vn as flightChip, Vr as sessionDiagram, Vt as buildingRoute, W as useChainMenu, Wa as behaviorSummary, Wi as inSky, Wn as canShare, Wr as flightAsk, Wt as defaultStepFor, X as popUndo, Xa as withMemoryConfirm, Xi as loadSkyLayout, Xn as attachGrounded, Xr as GROUNDED_HIDDEN_LINE, Xt as groundedIdOf, Y as popRedo, Ya as useOutbox, Yi as linePerched, Yn as DEFAULT_SESSION, Yr as FULL_DETAIL_LODS, Yt as groundedFlights, Z as pushUndo, Za as effectiveViewMode, Zi as lodFor, Zn as controlFlight, Zr as INTAKE_KEY, Zt as groundedKey, _ as atGlance, _a as SettingsCtx, _i as PALETTE_MIN, _n as tokenize, _o as useQuery, _r as tackOnNew, _t as selectLines, a as RepoEditor, aa as renameSkyLine, ai as LANDING_KEY, an as perchWhy, ao as api, ar as renameFlight, at as gestureFor, b as inspectorDef, ba as Icon, bi as QUICK_ADD_SIZE, bn as deviceTitle, bo as require_react_dom, br as tackOnSteps, bt as toggleLine, c as useWaiting, ca as screenBoxCovers, ci as LANDING_W, cn as runChip, co as STOP_MIME, cr as setHalt, ct as mergeTargetAt, d as WorkGroup, da as skyLineTitles, di as NOTE_H, dn as sourcePlanId, do as newStep, dr as startGrounded, dt as pruneSelection, ea as objectFrame, ei as INTAKE_MIN_H, en as isDefaultEditor, eo as findPlan, er as dropStop, et as NO_SELECTION, f as templateFiller, fa as spotNear, fi as NOTE_MAX, fn as triggerHeadFor, fo as toneClass, fr as stepDone, ft as rectFrom, g as SkyLine, ga as zoomAt, gi as PALETTE_MAX, gn as FlagChips, go as pathLeaf, gr as tackOn, gt as select, h as moveSelectedStops, ha as withLiveFlights, hi as PALETTE_H$1, hn as chainGraph, ho as fullPathHint, hr as stepSkip, ht as screenToPlane, i as AddRepoFlow, ia as pinnedPositions, ii as LANDING_H, in as lastRunWords, io as viewPopoutSupported, ir as patchStopGroup, it as deleteFor, j as handoffWires, ja as usePeerLinks, ji as centerOn, jn as OverflowMenu, jr as needsYouTitles, jt as catalogMatch, k as ChainPanels, ka as useGithubConnected, ki as boundsOf, kn as StopIcon, kr as reducedMotion, kt as useClickOrDouble, l as AutomationSwitch, la as skyDrawerOpen, li as LINES_LEFT, ln as savedStopOrder, lo as canFixStep, lr as setIntakeDefault, lt as nodeById, m as SkySelectionBar, ma as toPlane, mi as NOTE_W, mn as PITCH_X, mo as relTime, mr as stepRetry, mt as saveSkyTool, n as SkyDrawer, na as patchSkyLine, ni as INTAKE_OPEN_W, nn as isGroundedKey, no as useBehaviorsFocus, nr as moveStop, nt as addSelection, o as IntakeLane, oa as rightColumn, oi as LANDING_MAX, on as planToSave, oo as instApi, or as savePlan, ot as isStopNode, p as newSessionSubmit, pa as tidySkyLayout, pi as NOTE_MIN, pn as NODE_H, po as errMsg, pr as stepFix, pt as removableBox, q as sessionDragData, qa as planForSession, qi as lerpCamera, qn as shareableSessions, qr as CAM_EASE_MS, qt as editorTitle, r as VisionPicture, ra as pickThisSession, ri as INTAKE_W, rn as isRemoveKey, ro as deriveSessionState, rr as patchStop, rt as clickSelect, s as openDefaultEditor, sa as sameCamera, si as LANDING_MIN, sn as readRouteEdits, so as toast, sr as saveStop, st as loadSkyTool, t as DrawerBandTab, ta as paletteFrame$1, ti as INTAKE_MIN_W, tn as isFreeRun, to as openBehaviors, tr as getIntakeDefault, tt as SKY_TOOLS, u as HeadAction, ua as skyIsNarrow, ui as NEW_SESSION_MIME, un as savedWords, uo as isShown, ur as startFlightOn, ut as planeToScreen, v as legibleFit, va as useSettings, vi as PALETTE_W$1, vn as deviceApi, vo as QueryClientContext, vr as tackOnParallel, vt as selectionEmpty, w as optimistic, wa as useAuthProfiles, wi as SKY_MARGIN, wn as useCancelAsk, wr as viewTearProps, wt as useBaseBranches, x as orderedPlans, xa as queryClient, xi as ROUTE_FIT_MIN, xn as startableDevices, xo as require_react, xr as ungroupStops, xt as undoAt, y as NEW_ROUTE_STARTS_ON, ya as useSettingsModel, yi as PLACE_GAP, yn as deviceLabel, yo as require_jsx_runtime, yr as tackOnPlan, yt as stopSelection, z as groupByDevice, za as moveRefusal, zi as fitCamera, zn as OVERVIEW_EMPTY_DETAIL, zr as loopSlotAfter, zt as ROUTE_EDITS_KEY } from "../../app.js";
+import { $ as loadSkyTool, $a as withMemoryConfirm, $i as pinnedPositions, $n as moveStop, $r as LANDING_H, $t as groundedShown, A as useTourHooks, Aa as useFlightPlans, Ai as easeOut, An as BehaviorsCard, Ar as collapseGroups, At as pendingTitleFor, B as useShelfPick, Ba as landPendingSession, Bi as intakeFrame, Bn as MODE_CHOICES, Br as BLOCK_H, Bt as ROUTE_EDITS_KEY, C as handoffWires, Ca as Icon, Ci as assignSpots, Cn as HINGE, Co as require_jsx_runtime, Cr as overlayOpen, Ct as StopCatalogBody, D as useChainRegistry, Da as useAuthProfiles, Di as clampZoom, Dn as prefersReducedMotion, Dr as useNeedsYou, Dt as PathField, E as useChainEntry, Ea as useAgentChoices, Ei as centerOn, En as StopIcon, Eo as __toESM, Er as needsYouTitles, Et as useBaseBranches, F as pillAimer, Fa as useSettingsDoc, Fi as fitRoute, Fn as OVERVIEW_EMPTY_ACTION, Fr as loopStepTo, Ft as toggleShelf, G as MARQUEE_MIN, Ga as startPendingCreate, Gi as loadSkyLayout, Gn as startSavedRoute, Gr as GROUNDED_HIDDEN_LINE, Gt as defaultStepFor, H as popUndo, Ha as moveRefusal, Hi as lerpCamera, Hn as fetchPeerSessions, Hr as CAM_EASE_MS, Ht as buildingRoute, I as useChainMenu, Ia as useTestPlans, Ii as fitSelection, In as OVERVIEW_EMPTY_DETAIL, Ir as sessionDiagram, It as StopPalette, J as addSelection, Ja as nextNeedingYou, Ji as nearLines, Jn as controlFlight, Jr as INTAKE_MAX_W, Jt as editorTitle, K as NO_SELECTION, Ka as windowName, Ki as lodFor, Kn as DEFAULT_SESSION, Kr as INTAKE_KEY, Kt as editedPlanOf, L as SaveRouteAsk, La as useUsage, Li as groundedLanding, Ln as OVERVIEW_EMPTY_LEAD, Lr as askOffers, Lt as kindName, M as SkyChain, Ma as useGithubConnected, Mi as fillWidth, Mn as StateChip, Mr as findNode, Mt as catalogMatch, N as stopTileBoxes, Na as useInstances, Ni as firstFit, Nn as SkyGuide, Nr as firstStepOf, Nt as onShelf, O as useNodeMoves, Oa as useDevices, Oi as clearRightColumn, On as OverflowMenu, Or as atHaltPoint, Ot as accountSetter, P as TileIcon, Pa as usePeerLinks, Pi as fitCamera, Pn as SkyGuideButton, Pr as loopSlotAfter, Pt as savedChainLabel, Q as isStopNode, Qa as useOutbox, Qi as pickThisSession, Qn as getIntakeDefault, Qr as INTAKE_W, Qt as groundedKey, R as StopShelf, Ra as clearStaleAlias, Ri as grownOver, Rn as flightChip, Rr as askRetries, Rt as ChipRow, S as SkyWires, Sa as useSettingsModel, Si as ZOOM_MIN, Sn as Bird, So as QueryClientContext, Sr as onSessionRenamed, St as WorkGroup, T as runWireIntent, Ta as refreshInstances, Ti as catalogFrame, Tn as SPRITE_W, To as require_react, Tr as registerSkyHost, Tt as useClickOrDouble, U as pushUndo, Ua as popOutView, Ui as lineLayout, Un as sharePeerSession, Ur as FLYWAY_MIME, Ut as chainRunFor, V as popRedo, Va as moveErrorText, Vi as intakeSize, Vn as canShare, Vr as BLOCK_W, Vt as addedToRouteText, W as undoAction, Wa as selectSession, Wi as linePerched, Wn as shareableSessions, Wr as FULL_DETAIL_LODS, Wt as defaultChanged, X as deleteFor, Xa as planForSession, Xi as paletteFrame$1, Xn as dropGroup, Xr as INTAKE_MIN_W, Xt as groundedFlights, Y as clickSelect, Ya as orphanPlans, Yi as objectFrame, Yn as deleteFlight, Yr as INTAKE_MIN_H, Yt as groundedDiagram, Z as gestureFor, Za as planName, Zi as patchSkyLine, Zn as dropStop, Zr as INTAKE_OPEN_W, Zt as groundedIdOf, _ as optimisticDelete, _a as useMenuTrigger, _i as SKY_DRAWER_KEY, _n as FlagChips, _o as errMsg, _r as tackOnSteps, _t as IntakeLane, a as newSessionSubmit, aa as skyIsNarrow, ai as NEW_SESSION_MIME, an as lastRunWords, ao as useBehaviorsFocus, ar as setHalt, at as removableBox, b as withoutSteps, ba as SettingsCtx, bi as SKY_MODES, bn as liveBoxParts, bo as pathLeaf, br as fetchVerifyRepos, bt as AutomationSwitch, c as SkyLine, ca as tidySkyLayout, ci as NOTE_MIN, cn as readRouteEdits, co as experimentOn, cr as startGrounded, ct as select, d as NEW_ROUTE_STARTS_ON, da as zoomAt, di as PALETTE_MAX, dn as savedWords, do as toast, dr as stepRetry, dt as stopSelection, ea as renameSkyLine, ei as LANDING_KEY, en as handoffLinks, eo as effectiveViewMode, er as patchStop, et as mergeTargetAt, f as inspectorDef, fa as deviceApi, fi as PALETTE_MIN, fn as sourcePlanId, fo as STOP_MIME, fr as stepSkip, ft as toggleLine, g as optimistic, ga as Menu, gi as ROUTE_FIT_MIN, gn as chainGraph, go as toneClass, gr as tackOnPlan, gt as RepoEditor, h as StopDialog, ha as startableDevices, hi as QUICK_ADD_SIZE, hn as PITCH_X, ho as newStep, hr as tackOnParallel, ht as AddRepoFlow, i as templateFiller, ia as skyDrawerOpen, ii as LINES_LEFT, in as isRemoveKey, io as openBehaviors, ir as saveStop, it as rectFrom, j as groupByDevice, ja as useFlights, ji as estimateLine, jn as TOUR_REVEAL, jr as drawnCanvas, jt as tinted, k as useSkyWiring, ka as useFlightKinds, ki as closeSkyWindows, kn as useNow, kr as birdPerch, kt as isNameQuery, l as atGlance, la as toPlane, li as NOTE_W, ln as runChip, lo as api, lr as stepDone, lt as selectLines, m as shelfPlanFor, ma as deviceTitle, mi as PLACE_GAP, mn as NODE_H, mo as isShown, mr as tackOnNew, mt as openRoutes, n as SkyDrawer, na as sameCamera, ni as LANDING_MIN, nn as isFreeRun, no as useUi, nr as renameFlight, nt as planeToScreen, o as SkySelectionBar, oa as skyLineTitles, oi as NOTE_H, on as perchWhy, oo as deriveSessionState, or as setIntakeDefault, ot as saveSkyTool, p as orderedPlans, pa as deviceLabel, pi as PALETTE_W$1, pn as triggerHeadFor, po as canFixStep, pr as tackOn, pt as undoAt, q as SKY_TOOLS, qa as behaviorSummary, qi as menuSpot, qn as attachGrounded, qr as INTAKE_MAX_H, qt as editorLabel, r as VisionPicture, ra as screenBoxCovers, ri as LANDING_W, rn as isGroundedKey, ro as findPlan, rr as savePlan, rt as pruneSelection, s as moveSelectedStops, sa as spotNear, si as NOTE_MAX, sn as planToSave, so as viewPopoutSupported, sr as startFlightOn, st as screenToPlane, t as DrawerBandTab, ta as rightColumn, ti as LANDING_MAX, tn as isDefaultEditor, to as rememberNewSessionChoice, tr as patchStopGroup, tt as nodeById, u as legibleFit, ua as withLiveFlights, ui as PALETTE_H$1, un as savedStopOrder, uo as instApi, ur as stepFix, ut as selectionEmpty, v as stopToOpen, va as ensureTemplates, vi as SKY_GAP, vn as tokenize, vo as relTime, vr as ungroupStops, vt as openDefaultEditor, w as HEAD, wa as queryClient, wi as boundsOf, wn as SPRITE_H, wo as require_react_dom, wr as reducedMotion, wt as TakeoffDialog, x as ChainPanels, xa as useSettings, xi as ZOOM_MAX, xn as useCancelAsk, xo as useQuery, xr as viewTearProps, xt as HeadAction, y as withSteps, ya as templatesNow, yi as SKY_MARGIN, yn as openConnectGitHub, yo as fullPathHint, yr as askBehaviorsForBranch, yt as useWaiting, z as sessionDragData, za as failPendingSession, zi as inSky, zn as headChip, zr as flightAsk, zt as TextField } from "../../app.js";
 //#region src/api/skyApi.ts
 var import_react = /* @__PURE__ */ __toESM(require_react(), 1);
 function fetchLanding() {
@@ -1859,7 +1859,7 @@ var SKY_OBJECTS = [
 			w: BLOCK_W,
 			h: BLOCK_H
 		},
-		on: (view) => view.mode === "one" || view.narrow ? [] : view.links.map((l) => ({
+		on: (view) => view.mode === "one" || view.narrow || !experimentOn("people-canvas") ? [] : view.links.map((l) => ({
 			key: personKey(l.link_id),
 			data: l
 		})),
@@ -4754,146 +4754,35 @@ function zoomMenuItems(p) {
 	}));
 	return items;
 }
-function zoomMenuKey(key, at, live) {
-	if (key === "Escape" || key === "Tab") return "close";
-	if (!live) return null;
-	const wrap = (j) => ({ to: (j + live) % live });
-	if (key === "ArrowDown") return wrap(at + 1);
-	if (key === "ArrowUp") return wrap(at < 0 ? -1 : at - 1);
-	if (key === "Home") return { to: 0 };
-	if (key === "End") return { to: live - 1 };
-	return null;
-}
-function Caps({ keys }) {
-	if (!keys.length) return null;
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-		className: "sky-zoom-menu-keys",
-		"aria-hidden": "true",
-		children: keys.map((combo, i) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
-			className: "sky-zoom-menu-combo",
-			children: [i > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-				className: "sky-zoom-menu-or",
-				children: "/"
-			}), combo.map((k) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("kbd", { children: k }, k))]
-		}, i))
-	});
-}
-function ZoomMenuList(p) {
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-		className: "sky-zoom-menu",
-		role: "menu",
-		"aria-label": "Zoom",
-		onKeyDown: p.onKeyDown,
-		children: zoomMenuItems(p).map((it) => [it.gapBefore ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-			className: "sky-zoom-menu-sep",
-			role: "separator"
-		}, it.id + ":sep") : null, /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
-			type: "button",
-			role: "menuitem",
-			"aria-current": it.checked || void 0,
-			className: "fl-stopmenu-item sky-zoom-menu-item" + (it.checked ? " is-current" : ""),
-			"data-item": it.id,
-			disabled: it.disabled,
-			"aria-keyshortcuts": it.keys.map((c) => c.join("+")).join(" ") || void 0,
-			onClick: () => {
+function zoomMenuEntries(p, onPicked) {
+	const out = [];
+	for (const it of zoomMenuItems(p)) {
+		if (it.gapBefore) out.push({ kind: "group" });
+		out.push({
+			id: it.id,
+			label: it.label,
+			shortcut: it.keys[0]?.join("+"),
+			checked: it.id.startsWith("zoom-") ? it.checked : void 0,
+			disabled: it.disabled ? it.id === "fit-selection" ? "nothing selected" : it.id === "fit-focused" ? "no route focused" : "out of range" : void 0,
+			onSelect: () => {
 				it.run();
-				p.onPicked?.();
-			},
-			children: [
-				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-					className: "sky-zoom-menu-tick",
-					"aria-hidden": "true",
-					children: it.checked && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
-						name: "check",
-						size: 14
-					})
-				}),
-				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-					className: "sky-zoom-menu-label",
-					children: it.label
-				}),
-				/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Caps, { keys: it.keys })
-			]
-		}, it.id)])
-	});
+				onPicked?.();
+			}
+		});
+	}
+	return out;
 }
 function ZoomMenu(p) {
-	const [open, setOpen] = (0, import_react.useState)(false);
-	const [at, setAt] = (0, import_react.useState)(null);
-	const btn = (0, import_react.useRef)(null);
-	const menu = (0, import_react.useRef)(null);
-	const live = () => [...menu.current?.querySelectorAll("button[role=menuitem]:not(:disabled)") || []];
-	const close = (refocus) => {
-		setOpen(false);
-		setAt(null);
-		if (refocus) btn.current?.focus();
-	};
-	(0, import_react.useLayoutEffect)(() => {
-		if (!open || !btn.current) return;
-		const r = btn.current.getBoundingClientRect();
-		const right = Math.max(8, window.innerWidth - r.right);
-		setAt(r.bottom + 280 > window.innerHeight && r.top > 280 ? {
-			bottom: window.innerHeight - r.top + 4,
-			right
-		} : {
-			top: r.bottom + 4,
-			right
-		});
-	}, [open]);
-	(0, import_react.useEffect)(() => {
-		if (!open) return;
-		(live().find((b) => b.classList.contains("is-current")) || live()[0])?.focus();
-		const onDown = (e) => {
-			const t = e.target;
-			if (menu.current?.contains(t) || btn.current?.contains(t)) return;
-			close(false);
-		};
-		const onEsc = (e) => {
-			if (e.key !== "Escape") return;
-			e.preventDefault();
-			e.stopPropagation();
-			close(true);
-		};
-		const onAway = () => close(false);
-		document.addEventListener("pointerdown", onDown, true);
-		document.addEventListener("keydown", onEsc, true);
-		window.addEventListener("resize", onAway);
-		window.addEventListener("blur", onAway);
-		return () => {
-			document.removeEventListener("pointerdown", onDown, true);
-			document.removeEventListener("keydown", onEsc, true);
-			window.removeEventListener("resize", onAway);
-			window.removeEventListener("blur", onAway);
-		};
-	}, [open, at]);
-	const onKey = (e) => {
-		const all = live();
-		const r = zoomMenuKey(e.key, all.indexOf(document.activeElement), all.length);
-		if (!r) return;
-		e.preventDefault();
-		e.stopPropagation();
-		if (r === "close") close(true);
-		else all[r.to]?.focus();
-	};
-	const onBtnKey = (e) => {
-		if (e.key === "ArrowDown" || e.key === "ArrowUp") {
-			e.preventDefault();
-			setOpen(true);
-		}
-	};
+	const m = useMenuTrigger();
 	const label = zoomLabel(p.zoom);
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
 		className: "sky-zoom-menu-wrap",
 		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
-			ref: btn,
 			type: "button",
-			className: "sky-zoom-btn sky-zoom-read sky-zoom-menu-btn" + (open ? " is-open" : ""),
-			"aria-haspopup": "menu",
-			"aria-expanded": open,
-			"aria-label": "Zoom " + label + " — fit and presets",
+			...m.triggerProps,
+			className: "sky-zoom-btn sky-zoom-read sky-zoom-menu-btn" + (m.open ? " is-open" : ""),
+			"aria-label": "Zoom " + label + ": fit and presets",
 			title: "Zoom: fit and presets",
-			onClick: () => open ? close(false) : setOpen(true),
-			onKeyDown: onBtnKey,
 			children: [label, /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 				className: "sky-zoom-menu-caret",
 				"aria-hidden": "true",
@@ -4902,22 +4791,13 @@ function ZoomMenu(p) {
 					size: 12
 				})
 			})]
-		}), open && at && (0, import_react_dom.createPortal)(/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-			ref: menu,
-			className: "sky-zoom-menu-pop",
-			style: {
-				top: at.top,
-				bottom: at.bottom,
-				right: at.right
-			},
-			"data-no-drag": true,
-			onPointerDown: (e) => e.stopPropagation(),
-			children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ZoomMenuList, {
-				...p,
-				onPicked: () => close(true),
-				onKeyDown: onKey
-			})
-		}), document.body)]
+		}), m.open && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Menu, {
+			...m.menuProps,
+			label: "Zoom",
+			align: "end",
+			className: "sky-zoom-menu",
+			entries: zoomMenuEntries(p)
+		})]
 	});
 }
 //#endregion
@@ -5395,7 +5275,7 @@ function QuickAdd(p) {
 		}
 	};
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-		className: "sky-ground-menu sky-quick-add",
+		className: "mf-float mf-menu ui-picker-menu sky-ground-menu sky-quick-add",
 		role: "dialog",
 		"aria-label": "Add a stop here",
 		style: {
@@ -5404,60 +5284,83 @@ function QuickAdd(p) {
 		},
 		onContextMenu: (e) => e.preventDefault(),
 		children: [
-			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
-				className: "sky-quick-field",
-				autoFocus: true,
-				placeholder: "Add a stop…",
-				"aria-label": "Search stops",
-				value: q,
-				onChange: (e) => {
-					setQ(e.target.value);
-					setAt(0);
-				},
-				onKeyDown: onKey
+			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+				className: "ui-picker-search",
+				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+					name: "search",
+					size: 14
+				}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
+					className: "sky-quick-field",
+					autoFocus: true,
+					placeholder: "Add a stop…",
+					"aria-label": "Search stops",
+					spellCheck: false,
+					autoComplete: "off",
+					value: q,
+					onChange: (e) => {
+						setQ(e.target.value);
+						setAt(0);
+					},
+					onKeyDown: onKey
+				})]
 			}),
 			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-				className: "sky-quick-list",
+				className: "ui-picker-list sky-quick-list",
 				role: "listbox",
 				"aria-label": "Stops",
 				children: [rows.slice(0, 40).map((r, i) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
 					type: "button",
 					role: "option",
 					"aria-selected": i === sel,
-					className: "fl-stopmenu-item sky-quick-row" + (i === sel ? " is-sel" : ""),
+					className: "mf-mrow sky-quick-row" + (i === sel ? " is-active" : ""),
+					title: r.hint || void 0,
 					onMouseEnter: () => setAt(i),
 					onClick: () => p.onPick(r.pick),
-					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-						className: "sky-quick-icon",
-						"aria-hidden": "true",
-						children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(TileIcon, {
-							kind: r.icon,
-							size: 16
-						})
-					}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
-						className: "sky-quick-text",
-						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-							className: "sky-quick-label",
-							children: r.label
-						}), r.hint && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-							className: "sky-quick-hint",
-							children: r.hint
-						})]
-					})]
-				}, r.key)), !rows.length && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-					className: "sky-quick-none",
 					children: [
-						"No stop matches “",
+						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+							className: "mf-mrow-ic",
+							"aria-hidden": "true",
+							children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(TileIcon, {
+								kind: r.icon,
+								size: 14
+							})
+						}),
+						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+							className: "mf-mrow-label",
+							children: r.label
+						}),
+						"plan" in r.pick && r.hint ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+							className: "mf-mrow-detail",
+							children: r.hint
+						}) : null
+					]
+				}, r.key)), !rows.length && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+					className: "ui-picker-none",
+					children: [
+						"Nothing matches “",
 						q,
 						"”"
 					]
 				})]
 			}),
-			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-				type: "button",
-				className: "fl-stopmenu-item sky-quick-note",
-				onClick: p.onNote,
-				children: "Add a note"
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+				className: "ui-picker-foot",
+				children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+					type: "button",
+					className: "mf-mrow sky-quick-note",
+					onClick: p.onNote,
+					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+						className: "mf-mrow-ic",
+						"aria-hidden": "true",
+						children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+							name: "plus",
+							size: 14
+						})
+					}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+						className: "mf-mrow-label",
+						children: "Add a note"
+					})]
+				})
 			})
 		]
 	});
@@ -5575,69 +5478,101 @@ function PlacePicker(p) {
 		className: "sky-place-scrim",
 		onPointerDown: (e) => e.target === e.currentTarget && p.onClose(),
 		children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-			className: "sky-place",
+			className: "mf-float mf-menu ui-picker-menu sky-place",
 			role: "dialog",
 			"aria-label": "Where should “" + p.name + "” run?",
 			children: [
-				/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-					className: "sky-place-head",
-					children: [
-						"Run ",
-						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("b", { children: p.name }),
-						" in…"
-					]
-				}),
-				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
-					className: "sky-quick-field",
-					autoFocus: true,
-					placeholder: "Search a session or a folder, or type a path",
-					"aria-label": "Search places",
-					value: q,
-					onChange: (e) => {
-						setQ(e.target.value);
-						setAt(0);
-					},
-					onKeyDown: onKey
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+					className: "mf-mhead sky-place-head",
+					children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+						className: "mf-mhead-text",
+						children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+							className: "mf-mhead-title",
+							children: [
+								"Run “",
+								p.name,
+								"” in…"
+							]
+						})
+					})
 				}),
 				/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-					className: "sky-place-list",
+					className: "ui-picker-search",
+					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+						name: "search",
+						size: 14
+					}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
+						className: "sky-quick-field",
+						autoFocus: true,
+						placeholder: "Search a session or a folder, or type a path",
+						"aria-label": "Search places",
+						spellCheck: false,
+						autoComplete: "off",
+						value: q,
+						onChange: (e) => {
+							setQ(e.target.value);
+							setAt(0);
+						},
+						onKeyDown: onKey
+					})]
+				}),
+				/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+					className: "ui-picker-list sky-place-list",
 					role: "listbox",
 					"aria-label": "Places",
 					children: [rows.map((r, i) => {
 						return [r.section !== last ? (last = r.section, /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-							className: "sky-place-section",
+							className: "mf-mlabel sky-place-section",
 							children: r.section
 						}, "h:" + r.section)) : null, /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
 							type: "button",
 							role: "option",
 							"aria-selected": i === sel,
-							className: "fl-stopmenu-item sky-place-row" + (i === sel ? " is-sel" : ""),
+							className: "mf-mrow sky-place-row" + (i === sel ? " is-active" : ""),
+							title: r.hint || void 0,
 							onMouseEnter: () => setAt(i),
 							onClick: () => p.onPick(r.place),
-							children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-								className: "sky-quick-label",
-								children: r.label
-							}), r.hint && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-								className: "sky-quick-hint",
-								children: r.hint
-							})]
+							children: [
+								/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+									className: "mf-mrow-ic",
+									"aria-hidden": "true",
+									children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+										name: r.place.kind === "session" ? "terminal" : "folder",
+										size: 14
+									})
+								}),
+								/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+									className: "mf-mrow-label",
+									children: r.label
+								}),
+								r.hint && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+									className: "mf-mrow-detail sky-place-hint",
+									children: r.hint
+								})
+							]
 						}, r.key)];
 					}), !rows.length && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-						className: "sky-quick-none",
+						className: "ui-picker-none",
 						children: [
 							"Nothing matches “",
 							q,
-							"” — type a path (~/… or /…) for a new session there"
+							"”. Type a path (~/… or /…) for a new session there."
 						]
 					})]
 				}),
 				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-					className: "sky-place-foot",
-					children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+					className: "ui-picker-foot sky-place-foot",
+					children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
 						type: "button",
-						className: "linklike",
+						className: "mf-mrow",
 						onClick: p.onClose,
-						children: "Cancel"
+						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+							className: "mf-mrow-ic",
+							"aria-hidden": "true"
+						}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+							className: "mf-mrow-label",
+							children: "Cancel"
+						})]
 					})
 				})
 			]
@@ -7125,26 +7060,7 @@ function SkyView() {
 		if (!plan) setGroundFocus(groundedKey(f.id));
 		groundedLanded(f);
 	};
-	const editPlan = async (plan) => {
-		const f = await startGrounded({ steps: plan.steps.map((st) => ({
-			...st,
-			group: void 0
-		})) });
-		if (!f) return;
-		markRouteEdit(f.id, plan.id);
-		renameFlight(f.id, plan.name);
-		if (!alive.current) return;
-		const at = spotRef.current(f, "shelf");
-		setLayout((l) => patchSkyLine(l, groundedKey(f.id), {
-			x: at.x,
-			y: at.y,
-			pinned: true
-		}));
-		placing.current.set(groundedKey(f.id), "shelf");
-		setGroundFocus(groundedKey(f.id));
-		groundedLanded(f);
-		toast("Editing “" + plan.name + "” — change its stops, then Save on its bar");
-	};
+	const editPlan = (plan) => openRoutes("saved", { id: plan.id });
 	const pendingFly = (0, import_react.useRef)("");
 	const focusFlight = (id) => {
 		const key = groundedKey(id);
@@ -8351,7 +8267,7 @@ function SkyView() {
 			onFloat: narrow ? void 0 : () => setPaletteMode("float"),
 			onCatalog: narrow ? void 0 : openCatalog,
 			onSession: newHere,
-			onEditPlan: (plan) => void editPlan(plan),
+			onEditPlan: editPlan,
 			folded: shelfFolded,
 			onFold: foldShelf
 		}), takeoff && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(TakeoffDialog, {
@@ -8574,7 +8490,7 @@ function SkyView() {
 			onDock: () => setPaletteMode("shelf"),
 			onClose: () => setPaletteMode("shelf"),
 			focusFilter: !!catalogOpen || filterFocus,
-			onEditPlan: (plan) => void editPlan(plan),
+			onEditPlan: editPlan,
 			onSession: newHere
 		})
 	});
@@ -8683,6 +8599,7 @@ function SkyView() {
 		id: "sky-view",
 		className: "sky",
 		"data-tool": liveTool,
+		"data-still": motionOff ? "" : void 0,
 		onDragOver: onSkyDragOver,
 		onDrop: onSkyDrop,
 		children: [

@@ -231,6 +231,78 @@ def kill_login_session(name: str, profile_id: str = "") -> None:
     kill_session(login_session_name(name, profile_id))
 
 
+def login_session_live(name: str, profile_id: str = "") -> bool:
+    """Whether provider ``name``'s login terminal (for ``profile_id``) is
+    open: a tmux session, or a plain PTY that still runs. Never raises."""
+    session = login_session_name(name, profile_id)
+    try:
+        from backend.web.core import pty_run
+
+        run = pty_run.get(session)
+        if run is not None and run.alive():
+            return True
+    except Exception:  # noqa: BLE001
+        pass
+    if not _have_tmux():
+        return False
+    try:
+        return (
+            mux.run(
+                ["tmux", "has-session", "-t=" + session],
+                stdout=_DN,
+                stderr=_DN,
+                timeout=5,
+            ).returncode
+            == 0
+        )
+    except Exception:  # noqa: BLE001
+        return False
+
+
+#: A web link in a terminal line.
+_LINK_RE = re.compile(r"https://[^\s\"'<>\x1b\x07]+")
+#: Terminal escapes (OSC sequences such as hyperlinks, then CSI and the rest).
+_ANSI_RE = re.compile(
+    r"\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)|\x1b\[[0-?]*[ -/]*[@-~]|\x1b[@-_]"
+)
+
+
+def login_link(name: str, profile_id: str = "") -> str:
+    """The last sign-in link the login terminal printed, joined across the
+    lines the terminal wrapped it onto (``capture-pane -J``), or ``""``. For
+    "Copy sign-in link": open it in a private window to sign in another
+    account. Read from the screen only, never logged."""
+    session = login_session_name(name, profile_id)
+    text = ""
+    try:
+        from backend.web.core import pty_run
+
+        run = pty_run.get(session)
+        if run is not None:
+            # A plain PTY keeps what the CLI wrote, escapes and all: the CLI
+            # printed the link on one line (only a screen wraps it).
+            raw = bytes(getattr(run, "_backlog", b"") or b"")
+            text = _ANSI_RE.sub("", raw.decode("utf-8", "replace"))
+    except Exception:  # noqa: BLE001
+        text = ""
+    if not text and _have_tmux():
+        try:
+            cp = mux.run(
+                ["tmux", "capture-pane", "-p", "-J", "-S", "-200", "-t"]
+                + [exact_pane_target(session)],
+                stdout=subprocess.PIPE,
+                stderr=_DN,
+                timeout=5,
+            )
+            if cp.returncode == 0:
+                out = cp.stdout or b""
+                text = out.decode("utf-8", "replace") if isinstance(out, bytes) else out
+        except Exception:  # noqa: BLE001
+            text = ""
+    links = _LINK_RE.findall(text or "")
+    return links[-1] if links else ""
+
+
 def kill_session(session: str) -> None:
     """Tear down a terminal :func:`ensure_command_session` made (best-effort).
 

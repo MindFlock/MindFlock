@@ -13,8 +13,8 @@
  *     name and a row of dots, one per step (a perch's gold, "+N" past ten).
  *     Each carries its id under `FLYWAY_MIME` and its name as plain text.
  *     Right-click (or the context-menu key): Rename (a field in the chip),
- *     Edit its stops (`onEditPlan`: an editable copy on the Sky whose Save
- *     writes back), Takes off… (the TakeoffDialog), Reset to default (a
+ *     Edit in Routes (`onEditPlan`: the route editor on Routes › Saved),
+ *     What starts it… (the TakeoffDialog), Reset to default (a
  *     built-in), Delete (yours; confirmed inline). With no saved route at
  *     all the region says what a route is and offers Start a route.
  *  3. **All blocks…**: `onCatalog` — the host floats the palette large over
@@ -37,6 +37,7 @@
  * are exported. */
 
 import { useEffect, useRef, useState, type DragEvent, type JSX, type KeyboardEvent, type MouseEvent } from "react";
+import { ContextMenu } from "../ui/Menu";
 import type { FlightPlan, StepKindDef } from "../../lib/flights";
 import { deletePlan } from "../../lib/flightsApi";
 import { useClickOrDouble } from "../../lib/clickOrDouble";
@@ -162,11 +163,11 @@ export function SessionChip({ onSession }: { onSession?(): void }) {
 type MenuKey = "rename" | "edit" | "takeoff" | "export" | "reset" | "delete" | "unshelve";
 
 /** A saved stop's menu: what it offers, by whether it is a built-in, and
- * "Edit its stops" when the host can put an editable copy on the Sky. */
+ * "Edit in Routes" when the host can open the route editor. */
 export function savedMenuItems(plan: Pick<FlightPlan, "builtin">, opts: { edit?: boolean } = {}): Array<{ key: MenuKey; label: string; danger?: boolean }> {
   return [
     { key: "rename", label: "Rename" },
-    ...(opts.edit ? [{ key: "edit" as const, label: "Edit its stops" }] : []),
+    ...(opts.edit ? [{ key: "edit" as const, label: "Edit in Routes" }] : []),
     { key: "takeoff", label: "What starts it…" },
     { key: "unshelve", label: "Take off the shelf" },
     { key: "export", label: "Export to a file" },
@@ -174,55 +175,20 @@ export function savedMenuItems(plan: Pick<FlightPlan, "builtin">, opts: { edit?:
   ];
 }
 
-/** The menu at the pointer, in the shape of a box's (StopMenu): ↑ / ↓, Enter,
- * Esc or a press elsewhere closes it. */
+/** The menu at the pointer: the one menu look (ui/ContextMenu, SPEC §4.7),
+ * the same as a box's and a session's ⋯. ↑ / ↓, Enter, Esc or a press
+ * elsewhere closes it; Delete sits last, in red, behind a hairline. */
 function SavedMenu({ label, items, x, y, onPick, onClose }: { label: string; items: Array<{ key: MenuKey; label: string; danger?: boolean }>; x: number; y: number; onPick(k: MenuKey): void; onClose(): void }) {
-  const ref = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    ref.current?.querySelector<HTMLButtonElement>("button")?.focus();
-    const onDown = (e: Event) => {
-      if (ref.current && !ref.current.contains(e.target as Node)) onClose();
-    };
-    const onKey = (e: globalThis.KeyboardEvent) => {
-      if (e.key !== "Escape") return;
-      e.stopPropagation();
-      e.preventDefault();
-      onClose();
-    };
-    document.addEventListener("pointerdown", onDown, true);
-    document.addEventListener("keydown", onKey, true);
-    return () => {
-      document.removeEventListener("pointerdown", onDown, true);
-      document.removeEventListener("keydown", onKey, true);
-    };
-  }, []); // eslint-disable-line react-hooks/exhaustive-deps
-  const onKey = (e: KeyboardEvent<HTMLDivElement>) => {
-    const all = [...(ref.current?.querySelectorAll<HTMLButtonElement>("button[role=menuitem]") || [])];
-    const i = all.indexOf(document.activeElement as HTMLButtonElement);
-    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
-      e.preventDefault();
-      all[(i + (e.key === "ArrowDown" ? 1 : -1) + all.length) % all.length]?.focus();
-    } else if (e.key === "Tab") {
-      e.preventDefault();
-      onClose();
-    }
-  };
   return (
-    <div
-      ref={ref}
-      className="fl-stopmenu sky-saved-menu"
-      role="menu"
-      aria-label={"“" + label + "” — what you can do"}
-      style={{ position: "fixed", left: x, top: y }}
-      onKeyDown={onKey}
-      onContextMenu={(e) => e.preventDefault()}
-    >
-      {items.map((it) => (
-        <button key={it.key} type="button" role="menuitem" className={"fl-stopmenu-item" + (it.danger ? " danger" : "")} onClick={() => onPick(it.key)}>
-          {it.label}
-        </button>
-      ))}
-    </div>
+    <ContextMenu
+      at={{ x, y }}
+      label={"“" + label + "” — what you can do"}
+      className="sky-saved-menu"
+      entries={items.map((it) => ({ id: it.key, label: it.label, danger: it.danger, onSelect: () => onPick(it.key) }))}
+      onClose={(r) => {
+        if (r !== "select") onClose();
+      }}
+    />
   );
 }
 
@@ -509,8 +475,8 @@ export interface StopShelfProps {
    * board — every block, the board around it. Without it, the catalog opens
    * as a dialog (`StopCatalog`). */
   onCatalog?(): void;
-  /** A saved route's "Edit its stops": the host puts an editable copy of its
-   * stops on the Sky whose Save writes back to it. */
+  /** A saved route's "Edit in Routes": the host opens it in the route
+   * editor (Routes › Saved). */
   onEditPlan?(plan: FlightPlan): void;
 }
 

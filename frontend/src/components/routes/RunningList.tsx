@@ -33,6 +33,7 @@ import { pushedDialog } from "../../lib/askPush";
 import { logAnswer } from "../../lib/answerLog";
 import { ROUTE_LABEL, routeOfLane, type Lane } from "../../lib/autopilot";
 import { openBehaviors } from "../../lib/behaviorsFocus";
+import { openScheduledRun } from "../work/ScheduledTab";
 import { cardFace, type FaceButton, type FaceRow } from "../../lib/cardFace";
 import { useCardWordSet } from "../../lib/cardWords";
 import { bandOf, decisionCards, titlesToRead, type DecisionCard as Card, type DecisionOp } from "../../lib/decisions";
@@ -55,6 +56,7 @@ import { Button } from "../ui/Button";
 import { Empty } from "../ui/Empty";
 import { ProgressLine } from "./ProgressLine";
 import { RunAgainButton, runAgainFrom, sessionOnlyEdits } from "./RouteActions";
+import { IdeasRunningRow } from "../work/IdeasTab";
 import "./runningList.css";
 
 // ---- the groups (pure, for tests) ----------------------------------------------
@@ -210,6 +212,8 @@ export type PressPlan =
   | { kind: "op"; op: DecisionOp; text: string; revive: boolean }
   | { kind: "open"; tab?: string }
   | { kind: "behaviors"; plan: string }
+  | { kind: "canvas" }
+  | { kind: "scheduled"; key: string }
   | { kind: "off"; why: string };
 
 /** The plan for pressing `b` on `card` with the words `words` (a note form's,
@@ -238,10 +242,16 @@ export function pressPlan(card: Card, b: FaceButton | FaceRow, words = ""): Pres
       return { kind: "open", tab: "diff" };
     case "verify_open":
       return card.verifyOpen?.op?.op === "verify" ? { kind: "behaviors", plan: card.verifyOpen.op.plan } : { kind: "off", why: "No checks to open" };
+    case "scheduled":
+      return { kind: "scheduled", key: r.key };
     case "end_route":
       return { kind: "op", op: { op: "flight", verb: "cancel" }, text, revive: false };
     case "route":
       return { kind: "op", op: { op: "flight", verb: r.verb }, text, revive: false };
+    case "op":
+      return { kind: "op", op: r.op, text, revive: false };
+    case "canvas":
+      return { kind: "canvas" };
   }
 }
 
@@ -256,6 +266,8 @@ function press(card: Card, b: FaceButton | FaceRow, words: string, inst: Instanc
   if (plan.kind === "off") return void toast(plan.why);
   if (plan.kind === "open") return card.title ? openIt(card.title, plan.tab) : undefined;
   if (plan.kind === "behaviors") return openBehaviors({ planId: plan.plan });
+  if (plan.kind === "canvas") return card.title ? useUi.getState().showSky(card.title) : undefined;
+  if (plan.kind === "scheduled") return openScheduledRun(plan.key);
   const word = b.label.replace(/…$/, "");
   const name = card.title ? windowName(card.title) : "";
   toast(word + (name ? " — " + name : ""));
@@ -481,6 +493,9 @@ export function RunningList({ initialOpen = "" }: RunningListProps) {
           </div>
         ))
       )}
+      {/* Ideas, while "Start ideas by themselves" is on (T-054; T-184 folds
+          it into its Starts by itself group). */}
+      <IdeasRunningRow />
     </section>
   );
 }

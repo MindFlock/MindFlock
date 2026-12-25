@@ -100,7 +100,9 @@ export type MenuHead = {
 };
 
 export type CloseReason = "select" | "escape" | "outside" | "tab";
-export type InitialFocus = "first" | "last" | "none";
+/** Which row has the focus when a menu opens; a number is that row's index
+ * (a menu whose default is not its first row: Enter takes the default). */
+export type InitialFocus = "first" | "last" | "none" | number;
 
 export type MenuSection = { label?: string; sep: boolean; items: MenuItem[] };
 
@@ -316,7 +318,7 @@ function MenuSurface(props: SurfaceProps) {
       if (level === 0) surfaceRef.current?.focus({ preventScroll: true });
       return;
     }
-    focusRow(initialFocus === "last" ? items.length - 1 : 0);
+    focusRow(initialFocus === "last" ? items.length - 1 : typeof initialFocus === "number" ? Math.max(0, Math.min(items.length - 1, initialFocus)) : 0);
   }, [placed]);
 
   useEffect(
@@ -497,7 +499,7 @@ function MenuSurface(props: SurfaceProps) {
       {sub && subItem?.submenu
         ? inLayer(
             <MenuSurface
-              key={sub.index + sub.focus}
+              key={`${sub.index}:${sub.focus}`}
               label={subItem.label}
               entries={subItem.submenu}
               anchor={{ el: rowRefs.current[sub.index] }}

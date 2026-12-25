@@ -38,6 +38,14 @@ ANSWER_ONLY_REFUSAL = (
     "in Settings › Your phone on your computer."
 )
 
+#: What an answer-only phone is told when it presses a card answer that does
+#: more than answer (:data:`ANSWER_ONLY_CARD_OPS`).
+ANSWER_ONLY_CARD_REFUSAL = (
+    "This phone can only answer, and this answer runs commands, changes what "
+    "an agent may touch, sends work out or spends money. Answer it on your "
+    "computer, or turn on typing for this phone in Settings › Your phone."
+)
+
 #: What a phone is told when it asks for a lasting credential.
 CREDENTIAL_REFUSAL = (
     "This holds a credential that would keep working after this phone is "
@@ -144,6 +152,42 @@ ANSWER_ONLY_ALLOWED = (
         "no keyboard, no resize",
     ),
 )
+
+#: What an answer-only phone may press on a card, by the card's kind: a set
+#: of ops it may make, or None for every op the card offers. A card's steps
+#: pass the allow-list above (:data:`CARD_STEP_SCOPE_KEY`), so this is where
+#: a kind whose Yes does more than answer is narrowed. A kind not named here
+#: is answerable with every op (the asks of an agent and MindFlock's own
+#: questions). Every kind of ``core.decision_kinds`` (T-165) is named here;
+#: ``tests/unit/test_decision_kinds.py`` pins that.
+ANSWER_ONLY_CARD_OPS = {
+    # Runs commands the repository wrote on this computer: such a phone may
+    # decline them (the decline route takes a card step), never approve them
+    # (the approve route is the device owner's, auth.may_configure).
+    "setup": frozenset({"no", "open"}),
+    # Raising a budget spends money: such a phone may leave the session
+    # stopped, never raise it (Spending is a setting).
+    "budget": frozenset({"no", "open"}),
+    # Allow this file writes a lasting zone (configuration): No only.
+    # Conservative default, pending the owner's answer.
+    "scope": frozenset({"no", "open"}),
+    # Rebase and push sends work out of this computer: Not now only.
+    # Conservative default, pending the owner's answer.
+    "branch_moved": frozenset({"no", "open"}),
+    # Fixed words to the agent, or off the list.
+    "pr_checks": None,
+    # MindFlock's own helper: restart it or leave it; Allow it and Keep
+    # restarting it change its memory allowance, a setting.
+    "memory": frozenset({"yes", "no"}),
+}
+
+
+def answer_only_card_op(kind: str, op: str) -> bool:
+    """Whether an answer-only phone may make ``op`` on a card of ``kind``
+    (``POST /api/decisions/{id}/{op}``; see :data:`ANSWER_ONLY_CARD_OPS`)."""
+    ops = ANSWER_ONLY_CARD_OPS.get(str(kind or ""))
+    return ops is None or op in ops
+
 
 _ALLOWED_RX = [(m, re.compile(p)) for m, p, _why in ANSWER_ONLY_ALLOWED]
 _TERMINAL_RX = re.compile(r"/api/instances/%s/terminal" % _LOCAL_TITLE)

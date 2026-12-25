@@ -17,8 +17,7 @@
  *                     target and a count hook.
  *   IncomingPage      the page frame; Arrived is ../intake/IntakeDialog (the
  *                     Intake window's content, now the page's body), Scheduled
- *                     is today's schedule (TemplatesDialog, embedded) until
- *                     T-055 redraws it.
+ *                     is ./ScheduledTab (T-055).
  *   IncomingHead      the page's title row: "Incoming", its pill, one line.
  *
  * And the pieces the rows and source headings share (TicketsTab uses them):
@@ -26,7 +25,7 @@
  * menu (a route for this ticket only · Save as an idea in Your list · Skip),
  * the Auto-start switch on a ticket source's heading, and the skipped list. */
 
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useState, useSyncExternalStore } from "react";
 import { api } from "../../api/client";
 import { Icon } from "../../icons";
 import { laneOfRoute, routeOfLane } from "../../lib/autopilot";
@@ -36,12 +35,12 @@ import { toast } from "../../lib/toast";
 import { useFlightKinds, useFlightPlans, useMindflockStatus } from "../../state/queries";
 import { useUi } from "../../state/store";
 import { FOLD, registerBarItem, type BarItemProps } from "../bars/registry";
-import { TemplatesDialog } from "../dialogs/TemplatesDialog";
 import { embeddedGuard } from "../flights/embedGuard";
 import { flipTickets } from "../intake/AutoStartSwitches";
 import { IntakeDialog, useArrivedCount } from "../intake/IntakeDialog";
 import { useScheduledTemplates, scheduledRows } from "../intake/ScheduledTemplates";
 import { Modal } from "../Modal";
+import { ScheduledFailedMark, ScheduledTab } from "./ScheduledTab";
 import { JUST_THE_AGENT, routePickerItems } from "../routes/RoutePicker";
 import { chipClass } from "../ui/Chip";
 import { Menu, useMenuTrigger, type MenuEntry, type MenuItem } from "../ui/Menu";
@@ -90,7 +89,7 @@ export function tabWords(label: string, n: number): string {
 
 function useScheduledCount(): number {
   const { templates, status } = useScheduledTemplates();
-  const timed = (useFlightPlans().data || []).filter((p) => p.trigger?.kind === "schedule").length;
+  const timed = (useFlightPlans().data || []).filter((p) => p.trigger?.kind === "schedule" && !!p.trigger.schedule).length;
   return scheduledRows(templates, status).length + timed;
 }
 
@@ -112,6 +111,7 @@ export function IncomingTabsItem(_: BarItemProps) {
           >
             {t.label}
             {counts[t.key] > 0 && <span className="lb-n">{counts[t.key]}</span>}
+            {t.key === "scheduled" && <ScheduledFailedMark />}
           </button>
         </Tooltip>
       ))}
@@ -165,22 +165,6 @@ export function IncomingHead({
   );
 }
 
-/** Scheduled (`#incoming/scheduled`, Alt+S): today's schedule, embedded,
- * until T-055 draws its own rows. */
-function ScheduledBody() {
-  const n = useScheduledCount();
-  useEffect(() => () => void (embeddedGuard.current = null), []);
-  return (
-    <section className="inc-body" id="incoming-scheduled" aria-labelledby="incoming-title">
-      <IncomingHead
-        pill={n > 0 ? n + " on a timer" : undefined}
-        line="Everything on a timer, its last result and what each run costs. A run that fails or does not start is a card in Needs you."
-      />
-      <TemplatesDialog embedded target={null} />
-    </section>
-  );
-}
-
 export function IncomingPage() {
   const open = useUi((s) => s.openDialog === "intake");
   const target = useUi((s) => s.dialogTarget);
@@ -199,7 +183,7 @@ export function IncomingPage() {
       onClose={close}
     >
       <div className="inc-wrap" data-incoming-tab={tab}>
-        {tab === "scheduled" ? <ScheduledBody /> : <IntakeDialog target={target} />}
+        {tab === "scheduled" ? <ScheduledTab target={target} /> : <IntakeDialog target={target} />}
       </div>
     </Modal>
   );

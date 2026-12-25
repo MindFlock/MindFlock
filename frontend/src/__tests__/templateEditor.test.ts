@@ -15,9 +15,10 @@ import { cssRule, src } from "./sourceText";
 vi.mock("../api/client", () => ({ api: vi.fn() }));
 vi.mock("../lib/toast", () => ({ toast: vi.fn() }));
 
-const { TEMPLATES_UI_INIT, TemplatesDialogView, formFromTemplate, templateBody } = await import(
+const { TEMPLATES_UI_INIT, formFromTemplate, templateBody } = await import(
   "../components/dialogs/TemplatesDialog"
 );
+const { ScheduledTabView } = await import("../components/work/ScheduledTab");
 const { TEMPLATE_BROWSE_INIT, templateFolderStep } = await import("../components/dialogs/TemplateEditor");
 
 const CSS = src("components/dialogs/NewSessionDialog.css");
@@ -40,9 +41,9 @@ const SUGGEST = [
   { path: "/home/me/notes", name: "notes", is_git: false, source: "nearby" },
 ];
 
-function editor(over: Partial<Parameters<typeof TemplatesDialogView>[0]> = {}) {
+function editor(over: Partial<Parameters<typeof ScheduledTabView>[0]> = {}) {
   return renderToStaticMarkup(
-    createElement(TemplatesDialogView, {
+    createElement(ScheduledTabView, {
       templates: [NIGHTLY],
       ui: { ...TEMPLATES_UI_INIT, editing: "" },
       form: formFromTemplate(null),
@@ -52,7 +53,6 @@ function editor(over: Partial<Parameters<typeof TemplatesDialogView>[0]> = {}) {
       dispatch: () => {},
       onSave: () => {},
       onDelete: () => {},
-      onClose: () => {},
       agents: ["claude", "codex"],
       folderSuggestions: SUGGEST,
       homePath: "/home/me",
@@ -192,7 +192,7 @@ describe("Browse… on a path the form owns", () => {
   });
 
   it("the dialog's Escape asks the editor first, so it closes the browser before the editor", () => {
-    const dlg = src("components/dialogs/TemplatesDialog.tsx");
+    const dlg = src("components/work/ScheduledTab.tsx");
     expect(dlg).toContain("if (ui.editing !== null && escapeRef.current?.()) return true;");
     expect(EDITOR).toContain('folderDo({ t: "browse-cancel" });');
   });

@@ -30,6 +30,7 @@ vi.stubGlobal("localStorage", {
 
 const { exportDoneText, exportErrorText, isCutOffInvite, isPeerSender, rememberSas, sasChanged } = await import("../lib/peer");
 const { PeerLinkCard } = await import("../components/settings/screens/peer/PeerLinkCard");
+const { _adoptForTests: adoptExperiments } = await import("../lib/experiments");
 const { MessageLog, senderText } = await import("../components/settings/screens/peer/MessageThread");
 
 import type { PeerLink } from "../lib/peer";
@@ -137,10 +138,17 @@ describe("Share", () => {
   });
 
   it("the joint task and its tour hook live in Share", () => {
+    // Settings › Experimental › Joint tasks, contracts and Mirror (T-162).
+    adoptExperiments({ ui: { experimental: { items: { joint: true } } } });
     const html = card({ sas_verified: true });
     const share = html.slice(html.indexOf("peer-group-share"), html.indexOf("peer-group-talk"));
     expect(share).toContain('data-tour="people-joint"');
     expect(share).toContain('data-tour="people-share"');
+    // Off, there is no joint task to start; sharing stays.
+    adoptExperiments({ ui: { experimental: { items: {} } } });
+    const off = card({ sas_verified: true });
+    expect(off).not.toContain('data-tour="people-joint"');
+    expect(off).toContain('data-tour="people-share"');
   });
 });
 

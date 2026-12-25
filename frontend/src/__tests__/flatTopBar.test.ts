@@ -27,9 +27,10 @@ const { useUi } = await import("../state/store");
 const { KEYMAP } = await import("../lib/keymap");
 const { installSurfaceHash, hashFor, parseHash } = await import("../lib/surfaceHash");
 const { useBehaviorsFocus } = await import("../lib/behaviorsFocus");
-const { TEMPLATES_UI_INIT, TemplatesDialogView, formFromTemplate, scheduledFlyways, scheduleEntries, nextAcross, planWithSkip, planWithWhen, barePlan } = await import(
+const { TEMPLATES_UI_INIT, formFromTemplate, scheduledFlyways, scheduleEntries, nextAcross, planWithSkip, planWithWhen, barePlan, planAsTemplate } = await import(
   "../components/dialogs/TemplatesDialog"
 );
+const { ScheduledTabView, timerMenu } = await import("../components/work/ScheduledTab");
 
 const TOPBAR = code("components/TopBar.tsx");
 
@@ -140,9 +141,11 @@ describe("the Flights dialog is retired", () => {
     // on #behaviors — shellRound4.test.ts).
     expect(hashFor("verify", "feature/x")).toBe("");
     expect(parseHash("#verify")).toBeNull();
+    // The Schedule window retired into Incoming › Scheduled (T-055).
     useUi.getState().openDialogFor("templates", "new");
-    expect(open()).toEqual(["schedule", "new"]);
-    expect(hashFor("schedule", "new")).toBe("#schedule");
+    expect(open()).toEqual(["intake", "scheduled:new"]);
+    expect(hashFor("intake", "scheduled:new")).toBe("#incoming/scheduled");
+    expect(hashFor("schedule", "new")).toBe("#incoming/scheduled");
     // Nothing embeds them any more.
     for (const f of ["App.tsx", "components/flights/SkyView.tsx", "components/flights/SkyDrawer.tsx"]) expect(code(f), f).not.toContain("embedded");
   });
@@ -187,7 +190,7 @@ describe("the old #flights links land where they belong now", () => {
     // Checklists are behaviors in the Sky now: the board, or that branch's.
     ["#flights/checklists", [null, null], "sky", null, "#behaviors", { board: true }],
     ["#flights/checklists/feature%2Fx", [null, null], "sky", null, "#routes/canvas", { branch: "feature/x" }],
-    ["#flights/schedule", ["schedule", null], "grid", null, "#schedule"],
+    ["#flights/schedule", ["intake", "scheduled"], "grid", null, "#incoming/scheduled"],
   ];
 
   it.each(TABLE)("%s", (hash, dialog, view, shelf, after, behaviors = null) => {
@@ -247,15 +250,16 @@ describe("flyways live in the Overview", () => {
     expect(useUi.getState().skyShelf).toBeNull();
   });
 
-  it("the Overview opens its shelf and the saved stop's Takes off dialog on the request; the drawer opens behaviors / Incoming work", () => {
+  it("the Overview opens its shelf and the saved stop's Takes off dialog on the request; the drawer lists no waiting work (Incoming starts it)", () => {
     const sky = code("components/flights/SkyView.tsx");
     expect(sky).toContain("const shelfAsk = useUi((s) => s.skyShelf);");
     expect(sky).toContain("useUi.getState().takeSkyShelf();");
     expect(sky).toContain("if (plan) setTakeoff(plan);");
     expect(sky).not.toContain("onTab=");
     const drawer = code("components/flights/SkyDrawer.tsx");
-    expect(drawer).toContain("onOpen={(planId) => openBehaviors({ planId })}");
-    expect(drawer).toContain('onClick={() => openDialogFor("intake")}');
+    // SPEC §7.8: the drawer's "Waiting to start" list retires (Incoming's Start ▾).
+    expect(drawer).not.toContain("Waiting to start");
+    expect(drawer).not.toContain("useWaiting(");
   });
 
   it("a saved stop's chip menu resets a built-in or deletes yours (asked inline); Takes off… opens the route's Starts row", () => {
@@ -295,7 +299,7 @@ describe("Schedule lists the scheduled chains", () => {
   ];
   const view = (flyways: FlightPlan[] | null) =>
     renderToStaticMarkup(
-      createElement(TemplatesDialogView, {
+      createElement(ScheduledTabView, {
         templates: [],
         ui: TEMPLATES_UI_INIT,
         form: formFromTemplate(null),
@@ -305,7 +309,6 @@ describe("Schedule lists the scheduled chains", () => {
         dispatch: () => {},
         onSave: () => {},
         onDelete: () => {},
-        onClose: () => {},
         now: NOW,
         flyways,
       })
@@ -324,7 +327,7 @@ describe("Schedule lists the scheduled chains", () => {
     expect(nextAcross([tpl], status, FLYWAYS)).toEqual({ name: "Standup notes", at: at(11) });
   });
 
-  it("each saved stop is a template card with a template card's verbs: Run now, Edit, Change schedule, Skip next, Pause", () => {
+  it("each saved route on a timer is a row with a setup's verbs: Run now ▾ (Edit schedule…, Skip next, Pause, Delete…)", () => {
     const html = view(FLYWAYS);
     const sec = html.slice(html.indexOf('id="schedule-scheduled"'));
     expect(sec).not.toContain("Scheduled stops");
@@ -332,35 +335,34 @@ describe("Schedule lists the scheduled chains", () => {
     expect([...sec.matchAll(/data-plan="([^"]+)"/g)].map((m) => m[1])).toEqual(["p_soon", "p_late", "p_held"]);
     const late = sec.slice(sec.indexOf('data-plan="p_late"'), sec.indexOf('data-plan="p_held"'));
     expect(late).toContain("Nightly deps");
-    expect(late).toContain("2 stops · app · claude");
-    expect(late).toContain('<span class="sch-cadence">Every day at 21:00 · next today 21:00</span>');
-    expect(late).toContain('<span class="sch-next">in 12h</span>');
-    expect(late).toContain("Last run");
-    expect(late).toContain("nightly-oct14");
-    expect(late).toMatch(/data-icon="play"[^>]*>[\s\S]*?<\/svg> Run now<\/button>/);
-    expect(late).toContain(">Edit</button>");
-    expect(late).toContain(">Change schedule</button>");
-    expect(late).toContain(">Skip next</button>");
-    expect(late).toContain(">Pause</button>");
+    expect(late).toContain("Saved route · 2 stops · app · claude");
+    expect(late).toContain('<span class="scd-when">Every day at 21:00 · next today 21:00</span>');
+    expect(late).toContain("Ran today 08:00 · nightly-oct14");
+    expect(late).toContain(">Run now</button>");
+    expect(late).toContain('aria-label="More for “Nightly deps”"');
     expect(late).not.toContain("Fly now");
     expect(late).not.toContain("Edit in the Overview");
+    const { t, info } = planAsTemplate(FLYWAYS[1] as never);
+    const acts = { onSchedule() {}, onSkip() {}, onPause() {}, onDelete() {}, busy: false };
+    const words = timerMenu(t, info, acts, NOW).flatMap((e) => (e.kind === "group" ? [] : [e.label + (e.detail ? " (" + e.detail + ")" : "")]));
+    // A route's schedule is set in its Starts row (SPEC §7.6); it has no Edit… of its own.
+    expect(words).toEqual(["Edit schedule… (in Routes)", "Skip next (today 21:00)", "Pause", "Delete…"]);
     const soon = sec.slice(sec.indexOf('data-plan="p_soon"'), sec.indexOf('data-plan="p_late"'));
-    expect(sec).toContain('class="tpl-card sch-flyway is-scheduled is-failing" data-plan="p_soon"');
-    expect(soon).toContain("Last run failed: repo moved");
+    expect(soon).toContain('data-icon="st-failed"');
+    expect(soon).toContain("repo moved");
     const held = sec.slice(sec.indexOf('data-plan="p_held"'));
-    expect(sec).toContain('class="tpl-card sch-flyway is-scheduled is-paused" data-plan="p_held"');
-    expect(held).toContain("Paused");
-    expect(held).toContain(">Resume</button>");
+    expect(sec).toContain('class="scd-row is-paused" data-plan="p_held"');
+    expect(held).toContain(">Paused<");
+    const heldInfo = planAsTemplate(FLYWAYS[3] as never);
+    expect(timerMenu(heldInfo.t, heldInfo.info, acts, NOW).some((e) => "label" in e && e.label === "Resume")).toBe(true);
   });
 
-  it("a saved stop has Delete behind an inline confirm row; a built-in has no Delete", () => {
-    const late = (h: string) => h.slice(h.indexOf('data-plan="p_late"'), h.indexOf('data-plan="p_held"'));
+  it("a saved route's Delete… asks first in a ui/Confirm; a built-in has none", () => {
     const html = view(FLYWAYS);
-    expect(late(html)).toContain('class="btn btn-ghost btn-sm btn-broken tpl-del sch-plan-del"');
-    expect(late(html)).not.toContain("tpl-confirm");
+    expect(html).not.toContain("ui-confirm");
     const asking = (ask: { id: string; busy: boolean; error: string }) =>
       renderToStaticMarkup(
-        createElement(TemplatesDialogView, {
+        createElement(ScheduledTabView, {
           templates: [],
           ui: TEMPLATES_UI_INIT,
           form: formFromTemplate(null),
@@ -370,24 +372,25 @@ describe("Schedule lists the scheduled chains", () => {
           dispatch: () => {},
           onSave: () => {},
           onDelete: () => {},
-          onClose: () => {},
           now: NOW,
           flyways: FLYWAYS,
           planDelete: ask,
         })
       );
-    const open = late(asking({ id: "p_late", busy: false, error: "" }));
-    expect(open).toContain("Delete “Nightly deps”?");
-    expect(open).toContain('class="btn btn-danger btn-sm tpl-confirm-yes"');
-    expect(open).toContain(">Cancel</button>");
-    // Only the asking card asks.
-    expect(asking({ id: "p_late", busy: false, error: "" }).match(/tpl-confirm-yes/g)).toHaveLength(1);
-    expect(late(asking({ id: "p_late", busy: true, error: "" }))).toContain("Deleting…");
-    expect(late(asking({ id: "p_late", busy: false, error: "Could not delete: gone" }))).toContain("Could not delete: gone");
+    const open = asking({ id: "p_late", busy: false, error: "" });
+    expect(open).toContain("Delete the route “Nightly deps”?");
+    expect(open).toContain(">Delete route<");
+    expect(open).toContain(">Keep it<");
+    expect(open.match(/ui-confirm/g)?.length).toBeGreaterThan(0);
+    expect(asking({ id: "p_late", busy: true, error: "" })).toContain("Deleting…");
+    expect(asking({ id: "p_late", busy: false, error: "Could not delete: gone" })).toContain("Could not delete: gone");
     const builtin = plan({ id: "builtin:nightly", name: "Built in", builtin: true, runs: { next_at: at(22) } });
-    const b = view([builtin]);
-    expect(b).toContain('data-plan="builtin:nightly"');
-    expect(b).not.toContain("sch-plan-del");
+    expect(view([builtin])).toContain('data-plan="builtin:nightly"');
+    const b = planAsTemplate(builtin as never);
+    const del = timerMenu(b.t, b.info, { onSchedule() {}, onSkip() {}, onPause() {}, onDelete: null, busy: false }, NOW).find(
+      (e) => "id" in e && e.id === "delete"
+    );
+    expect(del && "disabled" in del && del.disabled).toBe("built in: Pause stops it");
   });
 
   it("a saved stop on a schedule with no time set is Not scheduled, with Schedule…", () => {
@@ -405,7 +408,7 @@ describe("Schedule lists the scheduled chains", () => {
     expect(html).toContain("Run now and schedules need a folder.");
     expect(html).toContain(">Pick one</button>");
     const open = renderToStaticMarkup(
-      createElement(TemplatesDialogView, {
+      createElement(ScheduledTabView, {
         templates: [],
         ui: TEMPLATES_UI_INIT,
         form: formFromTemplate(null),
@@ -415,7 +418,6 @@ describe("Schedule lists the scheduled chains", () => {
         dispatch: () => {},
         onSave: () => {},
         onDelete: () => {},
-        onClose: () => {},
         now: NOW,
         flyways: [bare],
         planFolder: { id: "p_bare", path: "/home/me/app", keep: true },
@@ -444,11 +446,12 @@ describe("Schedule lists the scheduled chains", () => {
     expect("runs" in barePlan({ ...p0, runs: {} } as never)).toBe(false);
   });
 
-  it("Run now takes off (a folder first when it has none); Edit opens its Takes off dialog over Schedule", () => {
+  it("Run now takes off (a folder first when it has none); Edit schedule… opens the route's Starts row", () => {
     const src = code("components/dialogs/TemplatesDialog.tsx");
     expect(src).toContain("const flight = await takeOff(path ? { plan_id: f.id, repo_path: repo } : { plan_id: f.id });");
     expect(src).toContain("setPlanFolder({ id: f.id, path: defaultFolder(folderSuggestions), keep: true });");
-    expect(src).toContain("{takeoff && <TakeoffDialog plan={takeoff} onClose={() => setTakeoff(null)} />}");
+    expect(src).toContain("onEditPlan: (f) => editRouteStarts(f.id),");
+    expect(src).toContain('openRoutes("saved", { id });');
     expect(src).toContain("(b) => ({ ...b, trigger: { ...b.trigger, paused } })");
     expect(src).not.toContain("showFlyways(");
   });

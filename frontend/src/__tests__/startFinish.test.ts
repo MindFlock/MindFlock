@@ -181,7 +181,7 @@ describe("finishing says what happened", () => {
     const d = squash(code("components/dialogs/TemplatesDialog.tsx"));
     expect(d).toContain("toast(`Saved “${body.name}” — ${templateScheduleLine(body, st)}`)");
     expect(d).toContain('action: { label: "Undo", onClick: () => void undoStop(before) }');
-    expect(d).toContain("onStopSchedule={() => void save({ ...form, scheduled: false }, true)}");
+    expect(d).toContain("onStopSchedule: () => void save({ ...form, scheduled: false }, true),");
   });
 });
 

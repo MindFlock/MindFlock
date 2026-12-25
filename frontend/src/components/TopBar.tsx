@@ -4,11 +4,13 @@
  *
  *   [macOS: 76 px kept free for the traffic lights]
  *   logo + "MindFlock"   What's new in 1.0 (DEV builds add a red DEV chip;
- *                        no version number here: Help shows it)
+ *                        no version number unless Appearance › Layout
+ *                        turns it on: Help shows it)
  *   sidebar toggle       Sidebar · Ctrl+B
  *   a hairline, + New    the primary button: New session · Alt+N
  *   ░ drag ░ the top box (centred on the window, ≤ 540 px; T-020) ░ drag ░
- *   bell · ⋯ More · ? Help · Settings
+ *   [Scheduled · Ideas, off until Layout turns them on] bell · ⋯ More ·
+ *   ? Help · Settings
  *   [Windows/Linux: – □ ✕, drawn by the app (WindowControls, T-142)]
  *
  * The two side groups take equal flex so the box sits on the window's
@@ -55,6 +57,7 @@ import { poppedOutEntries, poppedOutMenuEntries } from "./PoppedOutMenu";
 import { useHubUi } from "../lib/hub";
 import { useScheduleStatus } from "../lib/useScheduleStatus";
 import { failingSchedules } from "../lib/templates";
+import { IdeasItem, IDEAS_ITEM_ID, ScheduledItem, SCHEDULED_ITEM_ID, VersionItem, VERSION_ITEM_ID } from "./bars/items/optional/OptionalBarItems";
 import "./TopBar.css";
 
 // The upper bar's optional items (SPEC §5.1 "All three bars"): right-click
@@ -278,6 +281,10 @@ export function TopBar() {
   const light = useUi((s) => s.themeLight);
   const showMic = useBarItemShown("upper.mic");
   const showHelp = useBarItemShown("upper.help");
+  // Off until turned on (Appearance › Layout › Optional items, T-162).
+  const showVersion = useBarItemShown(VERSION_ITEM_ID);
+  const showScheduled = useBarItemShown(SCHEDULED_ITEM_ID);
+  const showIdeas = useBarItemShown(IDEAS_ITEM_ID);
   const barMenu = useBarMenu("upper");
   useKeymapVersion();
   // The bar is mounted for the life of the page, which keeps the (cheap,
@@ -331,6 +338,7 @@ export function TopBar() {
             <span id="brand-logo" aria-hidden="true" />
             <span className="tb-word">MindFlock</span>
             {dev && <span className="tb-dev">DEV</span>}
+            {showVersion && <VersionItem />}
           </button>
         </Tooltip>
         <Tooltip label="Sidebar" kbd={barKey("sidebar")}>
@@ -357,6 +365,8 @@ export function TopBar() {
       <TopBoxSlot showMic={showMic} />
       <div className="tb-side tb-side-r">
         <span className="tb-drag" aria-hidden="true" />
+        {showScheduled && <ScheduledItem />}
+        {showIdeas && <IdeasItem />}
         <NotificationsBell />
         <MoreMenu light={light} />
         {showHelp && <HelpMenu variant="bar" />}

@@ -18,6 +18,7 @@ import { bandOf, cardName, FAMILY_OF, type DecisionCard, type DecisionFamily } f
 import { agoWords, cardFace } from "../../lib/cardFace";
 import { windowName } from "../../lib/windowName";
 import { btnClass } from "../ui/Button";
+import { Menu, useMenuTrigger, type MenuEntry } from "../ui/Menu";
 import { Icon } from "../../icons";
 import { DecisionIcon } from "./DecisionIcons";
 
@@ -135,6 +136,41 @@ export function queueGroups(cards: readonly DecisionCard[], decided: readonly De
   return out;
 }
 
+/** The computers the cards are on, with how many each ("" = this one),
+ * this computer first: the queue head's filter (S19). Pure. */
+export function deviceCounts(cards: readonly Pick<DecisionCard, "device">[]): Array<{ device: string; n: number }> {
+  const m = new Map<string, number>();
+  for (const c of cards) m.set(c.device || "", (m.get(c.device || "") || 0) + 1);
+  return [...m.entries()].map(([device, n]) => ({ device, n })).sort((a, b) => (a.device === "" ? -1 : b.device === "" ? 1 : a.device.localeCompare(b.device)));
+}
+
+/** The filter's word for a device scope: undefined = every computer. */
+export function deviceWord(device: string | undefined): string {
+  return device === undefined ? "All computers" : device || "This computer";
+}
+
+/** The queue head's device filter: shown while the cards are on more than
+ * one computer, or a filter is on. Sets the stack's scope (the same one a
+ * rail device header's count opens). */
+function DeviceFilter({ devices, device, onDevice }: { devices: Array<{ device: string; n: number }>; device: string | undefined; onDevice(d: string | undefined): void }) {
+  const m = useMenuTrigger();
+  if (devices.length < 2 && device === undefined) return null;
+  const total = devices.reduce((a, d) => a + d.n, 0);
+  const entries: MenuEntry[] = [
+    { id: "all", label: "All computers", shortcut: String(total), onSelect: () => onDevice(undefined) },
+    ...devices.map((d) => ({ id: "d:" + d.device, label: deviceWord(d.device), shortcut: String(d.n), onSelect: () => onDevice(d.device) })),
+  ];
+  return (
+    <>
+      <button type="button" {...m.triggerProps} className={btnClass("ghost", "sm") + " dc-queue-device"} id="dc-queue-device" title="Show the cards of one computer">
+        {deviceWord(device)}
+        <Icon name="chev-d" size={12} />
+      </button>
+      {m.open && <Menu {...m.menuProps} label="Which computer" entries={entries} />}
+    </>
+  );
+}
+
 export interface QueueProps {
   /** The cards that wait, in the stack's order. */
   cards: readonly DecisionCard[];
@@ -149,13 +185,21 @@ export interface QueueProps {
   yourList: number;
   onYourList(): void;
   onAnswers(): void;
+  /** The head's device filter: the computers every live card is on, the
+   * one shown now (undefined = all) and how to pick one. */
+  devices?: Array<{ device: string; n: number }>;
+  device?: string;
+  onDevice?(d: string | undefined): void;
 }
 
-export function Queue({ cards, current, decided, now, full = false, onPick, yourList, onYourList, onAnswers }: QueueProps) {
+export function Queue({ cards, current, decided, now, full = false, onPick, yourList, onYourList, onAnswers, devices, device, onDevice }: QueueProps) {
   const groups = queueGroups(cards, decided);
   return (
     <nav className={"dc-queue-col" + (full ? " is-full" : "")} id="dc-queue-col" aria-label={QUEUE_HEAD}>
-      <div className="dc-queue-head">{QUEUE_HEAD}</div>
+      <div className="dc-queue-head">
+        <span className="dc-queue-head-words">{QUEUE_HEAD}</span>
+        {devices && onDevice && <DeviceFilter devices={devices} device={device} onDevice={onDevice} />}
+      </div>
       <ol className="dc-queue" id="dc-queue">
         {groups.map(({ group, waiting, rows }) => [
           <li key={"g:" + group} className="dc-q-band" data-band={group}>

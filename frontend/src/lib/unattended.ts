@@ -136,6 +136,13 @@ export interface UnattendedWaiting {
   action: UnattendedItem["action"];
 }
 
+/** A run a schedule started (a saved setup's or a saved route's timer, or
+ * a due time that passed with no run): its card opens Incoming › Scheduled,
+ * where it is a red row at the top (SPEC §8.4.2). */
+export function isScheduledRun(u: Pick<UnattendedWaiting, "by"> | null | undefined): boolean {
+  return u?.by === "schedule";
+}
+
 /** Its notify rule's id (backend addons/notify.py, Settings → Notifications). */
 export const UNATTENDED_RULE = "unattended_failed";
 

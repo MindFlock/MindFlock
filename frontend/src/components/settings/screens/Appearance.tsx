@@ -10,6 +10,8 @@
  *   Motion & comfort  Reduce motion · Birds on the Canvas · Idle flock after
  *                     · Take a break after
  *   Layout            Sidebar and Tile head: the Customize window's pages
+ *   Optional items    the removed display items, back as switches that
+ *                     start off (AppearanceLayout.tsx, T-162)
  *   Terminal          Font size · Scroll speed on desktop · on the phone
  *
  * Server (ui.accent / ui.surface) is the source of truth; localStorage
@@ -48,6 +50,7 @@ import { Row } from "../../ui/Row";
 import { Segment } from "../../ui/Segment";
 import { Switch } from "../../ui/Switch";
 import { savedAt, SettingNumberRow } from "../rows";
+import { OptionalItemsCard } from "./AppearanceLayout";
 
 /* The aviary, in the order theme.css defines it: the quiet sets, then round the
    color wheel by the hue the window wears. Where a name exists in both
@@ -309,6 +312,7 @@ export function Appearance(_: ScreenProps) {
         <TakeABreakRow />
       </Card>
       <LayoutCard />
+      <OptionalItemsCard />
       <Card title="Terminal">
         <TerminalFontSizeRow />
         <ScrollSpeedRow />

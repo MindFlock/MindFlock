@@ -223,10 +223,10 @@ describe("every surface reads it", () => {
     expect(has(bell, "{waitingLine(attn.length)}")).toBe(true);
   });
 
-  it("the Sky's Needs you strip and panel", () => {
+  it("the Sky's drawer keeps no second Needs you list or count (T-046: Needs you is its own view)", () => {
     const drawer = fn("components/flights/SkyDrawer.tsx", "SkyDrawer");
-    expect(has(drawer, "const needs = useNeedsYou();")).toBe(true);
-    expect(has(drawer, "const count = needs.length;")).toBe(true);
+    expect(has(drawer, "useNeedsYou(")).toBe(false);
+    expect(has(fn("components/flights/SkyDrawer.tsx", "DrawerBandTab"), "useNeedsYou(")).toBe(false);
     expect(code("components/flights/SkyDrawer.tsx")).not.toContain("needsYouFlights");
   });
 

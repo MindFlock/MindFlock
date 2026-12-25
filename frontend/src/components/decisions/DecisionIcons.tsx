@@ -28,6 +28,12 @@ export const KIND_GLYPH: Readonly<Record<DecisionKind, IconName>> = {
   ready_for_pr: "k-ship",
   agent_stopped: "st-offline",
   usage_limit: "k-account",
+  // T-165 (components/decisions/kinds/extra)
+  setup: "k-permission",
+  budget: "k-paused",
+  scope: "k-permission",
+  branch_moved: "k-ship",
+  pr_checks: "k-failed",
 };
 
 /** The glyph of each card family (lib/decisions FAMILY_OF), for a surface

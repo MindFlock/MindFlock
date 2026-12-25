@@ -33,6 +33,7 @@
 import { questionChips, reviewEffect, TROUBLE_KINDS, type DecisionCard, type DecisionExtra, type DecisionKind, type DecisionOp } from "./decisions";
 import { UNREAD_DONE, UNREAD_FIX, UNREAD_RETRY } from "./stopAsks";
 import { buttonWords, reviewYes, EXTRA_WORDS, ONE_WORDING, type Pair, type WordKind, type WordSet } from "./buttonWords";
+import { CANVAS_BUTTON, canvasFits, EXTRA_TONE, extraFace, extraOpButton, noteFills } from "../components/decisions/kinds/extra";
 
 // --- The words -------------------------------------------------------------------
 
@@ -56,7 +57,7 @@ export const PERMISSION_NO_DOES = "Answers No and tells it why";
 /** The keys a card answers to, for the view's ? help: the head of the stack
  * carries no legend, and each button shows its own key. */
 export const DECK_KEYS_HELP =
-  "Keys: Y yes · N no, with your why · 1–9 pick an answer on a question · J not now · K back · E details · O open the session · D open the diff · R run a failed stop again · Z undo. A button that commits, pushes or merges has no key: click it.";
+  "Keys: Y yes · N no, with your why · 1–9 pick an answer on a question · S tell it something, without deciding · J not now · K back · E details · O open the session · D open the diff · R run a failed stop again · Z undo. A button that commits, pushes or merges has no key: click it.";
 
 // --- The face --------------------------------------------------------------------
 
@@ -77,9 +78,17 @@ export type FaceRun =
   | { do: "verify_open" }
   /** End the route at this stop. */
   | { do: "end_route" }
+  /** A run a schedule started: Incoming › Scheduled, on its row (`key`: the
+   * run's key, lib/unattended). */
+  | { do: "scheduled"; key: string }
   /** A route stop's own op: count it as passed (done), the agent fixes it
    * and it runs again (fix), run it again as it is (retry), skip it. */
-  | { do: "route"; verb: Extract<DecisionOp, { op: "flight" }>["verb"] };
+  | { do: "route"; verb: Extract<DecisionOp, { op: "flight" }>["verb"] }
+  /** One of the card's other operations (a budget's 4-hour raise, the
+   * helper memory card's Allow it): decided like its Yes. */
+  | { do: "op"; op: DecisionOp }
+  /** Open Routes › Canvas at the card's session. */
+  | { do: "canvas" };
 
 /** The note form a button opens instead of acting. */
 export interface FaceNote {
@@ -91,6 +100,8 @@ export interface FaceNote {
   prefix?: string;
   /** After the words went: also end the route (Stop here…). */
   then?: "end_route";
+  /** Suggested replies: one tap puts the words in the box (Q6). */
+  fills?: string[];
 }
 
 export interface FaceButton {
@@ -159,6 +170,9 @@ export function asksYesOrNo(text: string): boolean {
   return /^(?:so,?\s+|and\s+|ok,?\s+)?(?:should|shall|can|could|would|will|do|does|did|is|are|was|may|have|has|want me to|ready to|ok to|okay to)\b/i.test(q);
 }
 
+/** A scheduled run's door to its row (SPEC §6.2: the kind's extra). */
+export const SCHEDULED_PLACE = "Open in Incoming › Scheduled";
+
 /** The No of a card that only takes itself off the list. */
 const LEAVE_IT = "Leave it";
 const OPEN: FaceButton = { label: EXTRA_WORDS.openSession, effect: "Shows its terminal", key: "O", run: { do: "open" } };
@@ -180,6 +194,7 @@ const TONE: Readonly<Record<DecisionKind, FaceTone>> = {
   usage_limit: "attention",
   checks_failed: "failed",
   verify: "attention",
+  ...EXTRA_TONE,
 };
 
 /** What a ship button says it does. The word names the act. */
@@ -219,7 +234,8 @@ const wordsLabel = (card: DecisionCard) => (card.steer.label === "Steer" ? EXTRA
 /** One of the card's extras (lib/decisions `extras`) as a button. A route
  * stop's op runs as `route`; an extra that can't be pressed is left out. */
 function extraButton(x: DecisionExtra): FaceButton | null {
-  if (!x.op || x.op.op !== "flight") return null;
+  if (!x.op) return null;
+  if (x.op.op !== "flight") return extraOpButton(x);
   return { label: x.label, effect: x.why || "", key: x.key || "", run: { do: "route", verb: x.op.verb } };
 }
 /** The card's extras as buttons: `full` = only those the full card shows
@@ -270,7 +286,21 @@ export function outwardKeyLine(b: Pick<FaceButton, "label">): string {
 
 /** The face of `card` in word set `set`. Pure. */
 export function cardFace(card: DecisionCard, set: WordSet = "friendly"): CardFace {
-  return guardOutward(buildFace(card, set));
+  return guardOutward(withExtras(buildFace(card, set), card));
+}
+
+/** What every face gets on top of its kind's (T-165): "Show on the canvas"
+ * in ⋯ on a route's card, and suggested replies in the No's note form (a
+ * question's own answers first). */
+function withExtras(face: CardFace, card: DecisionCard): CardFace {
+  if (canvasFits(card)) face.extras.push(CANVAS_BUTTON);
+  if (face.no?.note) {
+    // A question's own answers, but never "Yes" / "No" as a reason for No.
+    const chips = card.kind === "question" ? questionChips(card.prep.question || "").filter((c) => !/^(yes|no)$/i.test(c)) : [];
+    const fills = noteFills(card.kind, chips);
+    if (fills.length) face.no = { ...face.no, note: { ...face.no.note, fills } };
+  }
+  return face;
 }
 
 function buildFace(card: DecisionCard, set: WordSet): CardFace {
@@ -313,6 +343,10 @@ function buildFace(card: DecisionCard, set: WordSet): CardFace {
     if (words) face.extras.push({ ...words, note: { ask: card.steer.placeholder || "What should the new session do?", send: "Start it" } });
     return face;
   }
+  // The asks 0.24 put elsewhere (T-165): their answers need no agent, so
+  // their face is the same whether it is up or not.
+  const extra = extraFace(card, face, [...(words ? [words] : []), ...diffIf, ...openIf]);
+  if (extra) return extra;
   // (News about the session itself — it stopped, a limit, failing checks, a
   // Verify — keeps its own two buttons whether the agent is up or down. So
   // does a failed stop: its fix brings the agent back first, and ending the
@@ -508,6 +542,7 @@ function buildFace(card: DecisionCard, set: WordSet): CardFace {
       face.no = card.reject.op ? { label: w("scheduled_failure")[1], effect: "Takes it off the list. Nothing runs", key: "N", run: { do: "reject" } } : null;
       if (words) face.extras.push(words);
       if (card.approve.op) face.extras.push(...openIf);
+      if (card.scheduledKey) face.extras.push({ label: SCHEDULED_PLACE, effect: "Shows it with everything else on a timer", key: "", run: { do: "scheduled", key: card.scheduledKey } });
       return face;
     }
     default: {
@@ -521,6 +556,7 @@ function buildFace(card: DecisionCard, set: WordSet): CardFace {
         ? { label: card.reject.op.op === "dismiss" || (card.reject.op.op === "verify" && card.reject.op.act === "dismiss") ? LEAVE_IT : card.reject.label, effect: card.reject.why || "", key: "N", run: { do: "reject" } }
         : noteNo(card, card.kind === "team" ? "Not this…" : wordsLabel(card), card.steer.why || "Your words go to the agent", card.steer.placeholder || "Tell it what to do");
       if (card.reject.op && words) face.extras.push(words);
+      face.extras.push(...extrasOf(card, false));
       if (card.verifyOpen && card.approve.op !== card.verifyOpen.op) face.extras.push({ label: card.verifyOpen.label, effect: card.verifyOpen.why || "", key: "", run: { do: "verify_open" } });
       face.extras.push(...diffIf, ...openIf);
       return face;
