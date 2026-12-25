@@ -149,11 +149,15 @@ function useNotifyState(): string {
   return st;
 }
 
-/** Ask once, the first time something needs you (SPEC §10.2). */
+/** Ask once, the first time something needs you (SPEC §10.2) — on Needs you
+ * or Terminals, so the toast covers neither the Canvas's map nor a Settings
+ * page (setupModel `shouldNudge`); elsewhere it waits until you get there. */
 function useNotifyNudge(): void {
   const needs = useNeedsYouCount();
+  const view = useUi((s) => s.view);
+  const dialog = useUi((s) => s.openDialog);
   useEffect(() => {
-    if (!shouldNudge({ needs, notif: notifyState(), asked: readFlag(NUDGE_ASKED_KEY) })) return;
+    if (!shouldNudge({ needs, notif: notifyState(), asked: readFlag(NUDGE_ASKED_KEY), view, dialog })) return;
     writeFlag(NUDGE_ASKED_KEY, true);
     toastStore.show({
       icon: "bell",
@@ -162,7 +166,7 @@ function useNotifyNudge(): void {
       action: { label: NUDGE_BUTTON, onRun: () => void turnOnNotifications() },
       duration: 15_000,
     });
-  }, [needs]);
+  }, [needs, view, dialog]);
 }
 
 // ---------------------------------------------------------------------------
