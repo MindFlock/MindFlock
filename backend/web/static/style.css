@@ -1,70 +1,3 @@
-/* The "drop to pop out" edge (grid/TearOffEdge.tsx): a strip down the
-   window's right edge, only while a session or a view is being dragged and
-   could go into a window of its own. Under the top bar, over everything else
-   (a pane, the Sky, a dialog: To-do is dragged from the bar while its dialog
-   may be open). */
-#tear-off-edge {
-  position: fixed;
-  top: 48px;
-  right: 8px;
-  bottom: 8px;
-  width: 132px;
-  z-index: 65;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 10px;
-  padding: 12px;
-  box-sizing: border-box;
-  border: 2px dashed rgba(var(--accent-rgb), 0.55);
-  border-radius: var(--radius-lg);
-  background: rgba(var(--accent-rgb), 0.08);
-  color: var(--muted);
-  font-size: 12.5px;
-  line-height: 1.4;
-  text-align: center;
-  transition: background 120ms ease, border-color 120ms ease, color 120ms ease;
-  animation: tear-off-in 140ms ease-out;
-}
-
-#tear-off-edge.is-over {
-  border-color: var(--accent);
-  border-style: solid;
-  background: rgba(var(--accent-rgb), 0.2);
-  color: var(--text);
-}
-
-#tear-off-edge .tear-off-glyph {
-  font-size: 26px;
-  line-height: 1;
-  color: var(--accent);
-}
-
-#tear-off-edge b {
-  color: var(--text);
-  font-weight: 600;
-  word-break: break-word;
-}
-
-/* Nothing in the strip takes the drop but the strip itself. */
-#tear-off-edge > * {
-  pointer-events: none;
-}
-
-@keyframes tear-off-in {
-  from {
-    opacity: 0;
-    transform: translateX(12px);
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  #tear-off-edge {
-    animation: none;
-    transition: none;
-  }
-}
 /* <Icon> (icons/Icon.tsx). The glyph keeps its box and sits on the text's
    centre line; colour is currentColor except for the status glyphs, which
    carry their state colour (SPEC §4.3). The 1.0 state tokens come with the
@@ -799,6 +732,354 @@ button.ui-chip:disabled {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+/* The floating surfaces (SPEC §4.7): Menu, ContextMenu, Popover, Tooltip.
+ * One surface — --float, a 1 px --hair edge, radius 10, --shadow-float —
+ * and one 28 px row. Tokens only (styles/tokens.css); colour only where the
+ * spec puts it: a destructive row's red, and the accent focus ring. */
+
+/* --- The surface ---------------------------------------------------------- */
+.mf-float {
+  position: fixed;
+  z-index: 4500;
+  box-sizing: border-box;
+  background: var(--float);
+  color: var(--text);
+  border: 1px solid var(--hair);
+  border-radius: var(--r10);
+  box-shadow: var(--shadow-float);
+  font-size: var(--fs-md);
+  line-height: var(--lh);
+  font-weight: var(--fw-regular);
+  text-align: left;
+  outline: none;
+  animation: mf-float-in 120ms ease-out;
+}
+
+@keyframes mf-float-in {
+  from {
+    opacity: 0;
+    transform: translateY(var(--s1));
+  }
+}
+
+/* Opened upward: rise from above instead. */
+.mf-float[data-side="top"] {
+  animation-name: mf-float-in-up;
+}
+@keyframes mf-float-in-up {
+  from {
+    opacity: 0;
+    transform: translateY(calc(-1 * var(--s1)));
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mf-float {
+    animation: none;
+  }
+}
+.reduce-motion .mf-float {
+  animation: none;
+}
+
+/* --- Menu ----------------------------------------------------------------- */
+.mf-menu {
+  padding: var(--s1);
+  min-width: 220px;
+  max-width: 340px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.mf-mhead {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  padding: var(--s1) var(--s2) var(--s2);
+  margin-bottom: var(--s1);
+  border-bottom: 1px solid var(--hair);
+  min-width: 0;
+}
+.mf-mhead-logo {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  width: var(--s4);
+  height: var(--s4);
+}
+.mf-mhead-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.mf-mhead-title,
+.mf-mhead-sub {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.mf-mhead-title {
+  font-weight: var(--fw-semibold);
+}
+.mf-mhead-sub {
+  font-size: var(--fs-micro);
+  color: var(--muted);
+}
+
+/* The row: 16 px icon column · label · detail · key or chevron. */
+.mf-mrow {
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  width: 100%;
+  height: var(--menu-item-h);
+  padding: 0 var(--s2);
+  margin: 0;
+  border: 0;
+  border-radius: var(--r6);
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  white-space: nowrap;
+  cursor: default;
+  outline: none;
+  user-select: none;
+}
+.mf-mrow.is-active,
+.mf-mrow:hover {
+  background: var(--hover);
+}
+.mf-mrow:active:not(.is-disabled) {
+  background: var(--press);
+}
+.mf-mrow:focus-visible {
+  background: var(--hover);
+  box-shadow: inset var(--focus-ring);
+}
+.mf-mrow-ic {
+  flex: none;
+  width: var(--s4);
+  display: inline-grid;
+  place-items: center;
+  color: var(--muted);
+}
+.mf-mrow.is-checked .mf-mrow-ic {
+  color: var(--text);
+}
+.mf-mrow-label {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.mf-mrow-detail,
+.mf-mrow-key {
+  flex: none;
+  padding-left: var(--s3);
+  color: var(--muted);
+  font-size: var(--fs-micro);
+}
+.mf-mrow-key {
+  font-family: inherit;
+  font-weight: var(--fw-regular);
+}
+.mf-mrow-detail + .mf-mrow-key {
+  padding-left: var(--s2);
+}
+.mf-mrow-sub {
+  color: var(--muted);
+  margin-left: var(--s1);
+}
+.mf-mrow.is-disabled {
+  opacity: 0.45;
+}
+.mf-mrow.is-disabled:hover,
+.mf-mrow.is-disabled.is-active {
+  background: var(--hover);
+}
+.mf-mrow.is-danger,
+.mf-mrow.is-danger .mf-mrow-ic {
+  color: var(--danger-text);
+}
+
+/* Groups: an 11 px muted label, or a hairline with 4 px margins. */
+.mf-mlabel {
+  padding: var(--s2) var(--s2) var(--s1);
+  font-size: var(--fs-micro);
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.mf-msep {
+  height: 1px;
+  margin: var(--s1);
+  background: var(--hair);
+}
+
+/* --- Popover -------------------------------------------------------------- */
+.mf-pop {
+  display: flex;
+  flex-direction: column;
+  max-width: calc(100vw - 2 * var(--s2));
+  overflow: hidden;
+}
+.mf-pophead {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  min-height: calc(var(--s5) + var(--s4));
+  padding: var(--s1) var(--s2) var(--s1) var(--s3);
+  border-bottom: 1px solid var(--hair);
+}
+.mf-pophead-title {
+  font-size: var(--fs-md);
+  font-weight: var(--fw-semibold);
+  white-space: nowrap;
+}
+.mf-pophead-status {
+  min-width: 0;
+  font-size: var(--fs-micro);
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+/* The head's one icon action: a ghost button (ui/Button), squared to 24. */
+.mf-pop .mf-pophead .mf-pophead-action {
+  flex: none;
+  margin-left: auto;
+  width: var(--button-h-sm);
+  height: var(--button-h-sm);
+  min-height: 0;
+  padding: 0;
+  border-radius: var(--r6);
+}
+.mf-pop .mf-pophead .mf-pophead-action:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+/* No action: the head keeps its right padding even. */
+.mf-pophead:not(:has(.mf-pophead-action)) {
+  padding-right: var(--s3);
+}
+.mf-popbody {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  padding: var(--s3);
+}
+.mf-popfoot {
+  flex: none;
+  padding: var(--s1);
+  border-top: 1px solid var(--hair);
+}
+.mf-pophead + .mf-popfoot {
+  border-top: 0;
+}
+/* Footer rows line their words up with the body: no empty icon slot. */
+.mf-popfoot .mf-mrow-ic:empty {
+  display: none;
+}
+
+/* --- Tooltip -------------------------------------------------------------- */
+.mf-tip-host {
+  display: contents;
+}
+.mf-tip {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  max-width: 280px;
+  padding: var(--s1) var(--s2);
+  border-radius: var(--r6);
+  font-size: var(--fs-sm);
+  line-height: var(--lh);
+  pointer-events: none;
+  z-index: 5000;
+}
+.mf-tip-kbd {
+  flex: none;
+  padding: 0 var(--s1);
+  border: 1px solid var(--hair);
+  border-radius: var(--r4);
+  font-family: inherit;
+  font-size: var(--fs-micro);
+  font-weight: var(--fw-medium);
+  line-height: 1.45;
+  color: var(--muted);
+  white-space: nowrap;
+}
+/* The "drop to pop out" edge (grid/TearOffEdge.tsx): a strip down the
+   window's right edge, only while a session or a view is being dragged and
+   could go into a window of its own. Under the top bar, over everything else
+   (a pane, the Sky, a dialog: To-do is dragged from the bar while its dialog
+   may be open). */
+#tear-off-edge {
+  position: fixed;
+  top: 48px;
+  right: 8px;
+  bottom: 8px;
+  width: 132px;
+  z-index: 65;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 12px;
+  box-sizing: border-box;
+  border: 2px dashed rgba(var(--accent-rgb), 0.55);
+  border-radius: var(--radius-lg);
+  background: rgba(var(--accent-rgb), 0.08);
+  color: var(--muted);
+  font-size: 12.5px;
+  line-height: 1.4;
+  text-align: center;
+  transition: background 120ms ease, border-color 120ms ease, color 120ms ease;
+  animation: tear-off-in 140ms ease-out;
+}
+
+#tear-off-edge.is-over {
+  border-color: var(--accent);
+  border-style: solid;
+  background: rgba(var(--accent-rgb), 0.2);
+  color: var(--text);
+}
+
+#tear-off-edge .tear-off-glyph {
+  font-size: 26px;
+  line-height: 1;
+  color: var(--accent);
+}
+
+#tear-off-edge b {
+  color: var(--text);
+  font-weight: 600;
+  word-break: break-word;
+}
+
+/* Nothing in the strip takes the drop but the strip itself. */
+#tear-off-edge > * {
+  pointer-events: none;
+}
+
+@keyframes tear-off-in {
+  from {
+    opacity: 0;
+    transform: translateX(12px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #tear-off-edge {
+    animation: none;
+    transition: none;
+  }
 }
 /* The Behaviors card (docs/behaviors.md §2) — opened in place on the Sky (a
    tile's slot, a Verify stop, a board row) and in a plain panel. On the
@@ -2377,287 +2658,6 @@ button.linklike.fl-owed-note[aria-expanded="true"] {
     animation: none;
   }
 }
-/* The floating surfaces (SPEC §4.7): Menu, ContextMenu, Popover, Tooltip.
- * One surface — --float, a 1 px --hair edge, radius 10, --shadow-float —
- * and one 28 px row. Tokens only (styles/tokens.css); colour only where the
- * spec puts it: a destructive row's red, and the accent focus ring. */
-
-/* --- The surface ---------------------------------------------------------- */
-.mf-float {
-  position: fixed;
-  z-index: 4500;
-  box-sizing: border-box;
-  background: var(--float);
-  color: var(--text);
-  border: 1px solid var(--hair);
-  border-radius: var(--r10);
-  box-shadow: var(--shadow-float);
-  font-size: var(--fs-md);
-  line-height: var(--lh);
-  font-weight: var(--fw-regular);
-  text-align: left;
-  outline: none;
-  animation: mf-float-in 120ms ease-out;
-}
-
-@keyframes mf-float-in {
-  from {
-    opacity: 0;
-    transform: translateY(var(--s1));
-  }
-}
-
-/* Opened upward: rise from above instead. */
-.mf-float[data-side="top"] {
-  animation-name: mf-float-in-up;
-}
-@keyframes mf-float-in-up {
-  from {
-    opacity: 0;
-    transform: translateY(calc(-1 * var(--s1)));
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .mf-float {
-    animation: none;
-  }
-}
-.reduce-motion .mf-float {
-  animation: none;
-}
-
-/* --- Menu ----------------------------------------------------------------- */
-.mf-menu {
-  padding: var(--s1);
-  min-width: 220px;
-  max-width: 340px;
-  overflow-y: auto;
-  overscroll-behavior: contain;
-}
-
-.mf-mhead {
-  display: flex;
-  align-items: center;
-  gap: var(--s2);
-  padding: var(--s1) var(--s2) var(--s2);
-  margin-bottom: var(--s1);
-  border-bottom: 1px solid var(--hair);
-  min-width: 0;
-}
-.mf-mhead-logo {
-  flex: none;
-  display: inline-grid;
-  place-items: center;
-  width: var(--s4);
-  height: var(--s4);
-}
-.mf-mhead-text {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-}
-.mf-mhead-title,
-.mf-mhead-sub {
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.mf-mhead-title {
-  font-weight: var(--fw-semibold);
-}
-.mf-mhead-sub {
-  font-size: var(--fs-micro);
-  color: var(--muted);
-}
-
-/* The row: 16 px icon column · label · detail · key or chevron. */
-.mf-mrow {
-  box-sizing: border-box;
-  display: flex;
-  align-items: center;
-  gap: var(--s2);
-  width: 100%;
-  height: var(--menu-item-h);
-  padding: 0 var(--s2);
-  margin: 0;
-  border: 0;
-  border-radius: var(--r6);
-  background: none;
-  color: inherit;
-  font: inherit;
-  text-align: left;
-  white-space: nowrap;
-  cursor: default;
-  outline: none;
-  user-select: none;
-}
-.mf-mrow.is-active,
-.mf-mrow:hover {
-  background: var(--hover);
-}
-.mf-mrow:active:not(.is-disabled) {
-  background: var(--press);
-}
-.mf-mrow:focus-visible {
-  background: var(--hover);
-  box-shadow: inset var(--focus-ring);
-}
-.mf-mrow-ic {
-  flex: none;
-  width: var(--s4);
-  display: inline-grid;
-  place-items: center;
-  color: var(--muted);
-}
-.mf-mrow.is-checked .mf-mrow-ic {
-  color: var(--text);
-}
-.mf-mrow-label {
-  flex: 1 1 auto;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.mf-mrow-detail,
-.mf-mrow-key {
-  flex: none;
-  padding-left: var(--s3);
-  color: var(--muted);
-  font-size: var(--fs-micro);
-}
-.mf-mrow-key {
-  font-family: inherit;
-  font-weight: var(--fw-regular);
-}
-.mf-mrow-detail + .mf-mrow-key {
-  padding-left: var(--s2);
-}
-.mf-mrow-sub {
-  color: var(--muted);
-  margin-left: var(--s1);
-}
-.mf-mrow.is-disabled {
-  opacity: 0.45;
-}
-.mf-mrow.is-disabled:hover,
-.mf-mrow.is-disabled.is-active {
-  background: var(--hover);
-}
-.mf-mrow.is-danger,
-.mf-mrow.is-danger .mf-mrow-ic {
-  color: var(--danger-text);
-}
-
-/* Groups: an 11 px muted label, or a hairline with 4 px margins. */
-.mf-mlabel {
-  padding: var(--s2) var(--s2) var(--s1);
-  font-size: var(--fs-micro);
-  color: var(--muted);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.mf-msep {
-  height: 1px;
-  margin: var(--s1);
-  background: var(--hair);
-}
-
-/* --- Popover -------------------------------------------------------------- */
-.mf-pop {
-  display: flex;
-  flex-direction: column;
-  max-width: calc(100vw - 2 * var(--s2));
-  overflow: hidden;
-}
-.mf-pophead {
-  flex: none;
-  display: flex;
-  align-items: center;
-  gap: var(--s2);
-  min-height: calc(var(--s5) + var(--s4));
-  padding: var(--s1) var(--s2) var(--s1) var(--s3);
-  border-bottom: 1px solid var(--hair);
-}
-.mf-pophead-title {
-  font-size: var(--fs-md);
-  font-weight: var(--fw-semibold);
-  white-space: nowrap;
-}
-.mf-pophead-status {
-  min-width: 0;
-  font-size: var(--fs-micro);
-  color: var(--muted);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-/* The head's one icon action: a ghost button (ui/Button), squared to 24. */
-.mf-pop .mf-pophead .mf-pophead-action {
-  flex: none;
-  margin-left: auto;
-  width: var(--button-h-sm);
-  height: var(--button-h-sm);
-  min-height: 0;
-  padding: 0;
-  border-radius: var(--r6);
-}
-.mf-pop .mf-pophead .mf-pophead-action:focus-visible {
-  outline: none;
-  box-shadow: var(--focus-ring);
-}
-/* No action: the head keeps its right padding even. */
-.mf-pophead:not(:has(.mf-pophead-action)) {
-  padding-right: var(--s3);
-}
-.mf-popbody {
-  flex: 1 1 auto;
-  min-height: 0;
-  overflow-y: auto;
-  padding: var(--s3);
-}
-.mf-popfoot {
-  flex: none;
-  padding: var(--s1);
-  border-top: 1px solid var(--hair);
-}
-.mf-pophead + .mf-popfoot {
-  border-top: 0;
-}
-/* Footer rows line their words up with the body: no empty icon slot. */
-.mf-popfoot .mf-mrow-ic:empty {
-  display: none;
-}
-
-/* --- Tooltip -------------------------------------------------------------- */
-.mf-tip-host {
-  display: contents;
-}
-.mf-tip {
-  display: flex;
-  align-items: center;
-  gap: var(--s2);
-  max-width: 280px;
-  padding: var(--s1) var(--s2);
-  border-radius: var(--r6);
-  font-size: var(--fs-sm);
-  line-height: var(--lh);
-  pointer-events: none;
-  z-index: 5000;
-}
-.mf-tip-kbd {
-  flex: none;
-  padding: 0 var(--s1);
-  border: 1px solid var(--hair);
-  border-radius: var(--r4);
-  font-family: inherit;
-  font-size: var(--fs-micro);
-  font-weight: var(--fw-medium);
-  line-height: 1.45;
-  color: var(--muted);
-  white-space: nowrap;
-}
 /* The voice cheat sheet (VoiceCommands.tsx): under the top bar's mic, the
    same surface as the mic's options (.mic-pop in TopBarMic.css). */
 .voice-cmds {
@@ -2954,6 +2954,242 @@ button.assist-chip:hover {
 .mic-pop .mic-assistant-btn .mic-pop-key {
   color: var(--muted);
   font-weight: 400;
+}
+/* The one welcome (components/onboarding/WelcomeTour.tsx, SPEC §10.1): a
+   card in the corner, the place and shape of an ask — bottom right, over
+   the lower bar, 380 px. Tokens only. Under the toasts (1000), ui/Dialog and
+   ui/Sheet (800) and the first-run card (790): anything asked for covers it.
+   It takes no focus; nothing here grabs the keyboard. */
+
+.welcome-corner {
+  position: fixed;
+  right: var(--s4);
+  bottom: calc(var(--lower-bar-h) + var(--s3));
+  z-index: 55;
+  box-sizing: border-box;
+  width: 380px;
+  max-width: calc(100vw - 2 * var(--s4));
+  display: grid;
+  gap: var(--s2);
+  padding: var(--s3) calc(var(--s3) + var(--s1) / 2);
+  background: var(--dialog);
+  color: var(--text);
+  border: 1px solid var(--hair);
+  border-radius: var(--r12);
+  box-shadow: var(--shadow-float);
+  font-size: var(--fs-sm);
+  line-height: var(--lh);
+  animation: wc-rise 160ms ease-out;
+}
+
+@keyframes wc-rise {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .welcome-corner {
+    animation: none;
+  }
+}
+
+/* A phone-sized window: the corner is the whole screen, so no card. */
+@media (max-width: 599px) {
+  .welcome-corner {
+    display: none;
+  }
+}
+
+.wc-head {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+}
+
+/* The brand mark, as the top bar paints it (text colour, CSS mask). */
+.wc-logo {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  background-color: var(--text);
+  -webkit-mask: url(/logo.png) center / contain no-repeat;
+  mask: url(/logo.png) center / contain no-repeat;
+}
+
+.wc-title {
+  flex: 1;
+  min-width: 0;
+  font-weight: var(--fw-semibold);
+}
+
+.wc-line {
+  margin: 0;
+  text-wrap: pretty;
+}
+
+.wc-acts {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--s2);
+}
+
+.wc-foot {
+  margin: 0;
+  padding-top: var(--s2);
+  border-top: 1px solid var(--hair);
+  color: var(--muted);
+  font-size: var(--fs-micro);
+}
+/* The page-level coach tour (onboarding/CoachTour.tsx): a ring on a live
+   control and a card beside it. Fixed to the viewport and portalled to <body>:
+   above every open .modal (they carry no z-index; the top bar is 60, the old
+   welcome card 200) and below the bell's dropdown, the shortcuts sheet, toasts
+   and the connection banner (3000+). The layer and ring never take a click —
+   what the ring points at stays usable; only the card does. The Map's
+   contained tour keeps its own .mt-* rules (grid/CodeMapTab.css). */
+
+.coach-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 2500;
+  pointer-events: none;
+}
+
+.coach-ring {
+  position: fixed;
+  border: 2px solid var(--accent);
+  border-radius: var(--radius-lg);
+  box-shadow:
+    0 0 0 4px color-mix(in srgb, var(--accent) 24%, transparent),
+    0 0 0 9999px rgba(0, 0, 0, 0.22);
+  transition:
+    left 200ms ease,
+    top 200ms ease,
+    width 200ms ease,
+    height 200ms ease;
+}
+
+.coach-card {
+  position: fixed;
+  width: min(320px, calc(100vw - 16px));
+  box-sizing: border-box;
+  pointer-events: auto;
+  background: var(--panel);
+  border: 1px solid var(--accent);
+  border-radius: var(--radius-lg);
+  padding: 12px 14px 10px;
+  box-shadow: 0 14px 40px rgba(0, 0, 0, 0.45);
+  color: var(--text);
+  font-size: 13px;
+  line-height: 1.5;
+  text-align: left;
+  outline: none;
+  animation: coach-in 160ms ease-out;
+}
+
+.coach-card:focus-visible {
+  box-shadow:
+    0 0 0 2px color-mix(in srgb, var(--accent) 40%, transparent),
+    0 14px 40px rgba(0, 0, 0, 0.45);
+}
+
+@keyframes coach-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.coach-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 4px;
+}
+
+.coach-step {
+  font-size: 10px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.coach-card h3 {
+  margin: 0 0 4px;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.coach-body {
+  margin: 0 0 10px;
+  color: color-mix(in srgb, var(--text) 88%, var(--muted));
+}
+
+.coach-foot {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.coach-dots {
+  display: inline-flex;
+  gap: 4px;
+  margin-right: auto;
+}
+
+.coach-dots i {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--border);
+}
+
+.coach-dots i.on {
+  background: var(--accent);
+}
+
+/* The "?" in a dialog header (onboarding/TourButton.tsx): replays that
+   dialog's tour. Quiet until hovered, sized to sit beside Close. */
+.tour-btn {
+  flex: none;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border-radius: 50%;
+  border: 1px solid var(--border);
+  background: transparent;
+  color: var(--muted);
+  font: 600 12px/1 inherit;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.tour-btn:hover,
+.tour-btn:focus-visible {
+  color: var(--text);
+  border-color: var(--accent);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .coach-card {
+    animation: none;
+  }
+
+  .coach-ring {
+    transition: none;
+  }
 }
 /* The Sky guide (SkyGuide.tsx): a wide card, the section list on the left,
    the section on the right scrolling on its own. The sketches draw in
@@ -3942,119 +4178,6 @@ button.assist-chip:hover {
 .setup-approval-secrets code {
   font-family: var(--mono, ui-monospace, monospace);
 }
-/* Basic vs advanced Settings (settingsMode.tsx).
-
-   The switch sits at the foot of the nav, pushed to the bottom of the column
-   so it reads as "there is more below the line", not as one more screen. */
-.set-mode-foot {
-  margin-top: auto;
-  padding-top: 12px;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-
-.set-mode-toggle {
-  text-align: left;
-  background: transparent;
-  border: none;
-  border-top: 1px solid var(--border);
-  border-radius: 0;
-  color: var(--muted);
-  padding: 10px 10px 4px;
-  font-size: 12px;
-  font-family: inherit;
-  line-height: 1.35;
-  cursor: pointer;
-}
-
-.set-mode-toggle:hover,
-.set-mode-toggle:focus-visible {
-  color: var(--text);
-}
-
-.set-mode-toggle[aria-pressed="true"] {
-  color: var(--text);
-}
-
-.set-mode-more {
-  padding: 0 10px;
-  font-size: 11px;
-  color: var(--muted);
-  opacity: 0.8;
-}
-
-/* Phone width (the nav is a short stack: search, a screen select, this): the
-   switch and its count on ONE line, left-aligned, so it reads as a switch and
-   not as one more tab. Here and not in screens.css, which sits in a cascade
-   layer — this sheet is imported unlayered and would win over it. */
-@media (max-width: 600px) {
-  #settings-nav .set-mode-foot {
-    margin-top: 0;
-    padding-top: 0;
-    flex-direction: row;
-    align-items: baseline;
-    gap: 8px;
-  }
-
-  #settings-nav .set-mode-toggle {
-    border-top: none;
-    padding: 2px 0;
-  }
-
-  #settings-nav .set-mode-more {
-    padding: 0;
-  }
-}
-
-/* The "Advanced" fold on a basic screen: the screen's own sections, one
-   click away. The body keeps the screen's own rhythm, so a moved row looks
-   the same inside the fold as it did outside it. */
-.set-adv-fold > summary {
-  padding: 2px 0;
-}
-
-.set-adv-fold-body {
-  gap: 16px;
-}
-
-.set-adv-fold-body > .set-section-title:first-child {
-  margin-top: 0;
-}
-
-/* "✓ Saved" after the changed control's label (savedCue.ts) — every save in
-   Settings, toggles included, says so right where you are. Inline, so it
-   never moves the control. */
-[data-saved]::after {
-  content: "✓ Saved";
-  margin-left: 8px;
-  font-size: 11px;
-  font-weight: 500;
-  color: var(--green);
-  animation: set-saved-in 0.15s ease-out;
-}
-
-@keyframes set-saved-in {
-  from {
-    opacity: 0;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  [data-saved]::after {
-    animation: none;
-  }
-}
-
-/* A value a field refused (SettingField): the reason, under the field. */
-.set-field-error {
-  font-size: 12px;
-  color: var(--red);
-}
-
-.set-row input[aria-invalid="true"] {
-  border-color: var(--red);
-}
 /* The route picker's preview line (RoutePicker.tsx, SPEC §7.3): the stops'
  * glyphs in a row, then when the route will need you. The glyphs are muted:
  * colour lives only in status icons and route dots (SPEC §4.3). */
@@ -4767,150 +4890,92 @@ button.assist-chip:hover {
 .tbx-acts .tbx-muted {
   font-size: var(--fs-micro);
 }
-/* The page-level coach tour (onboarding/CoachTour.tsx): a ring on a live
-   control and a card beside it. Fixed to the viewport and portalled to <body>:
-   above every open .modal (they carry no z-index; the top bar is 60, the old
-   welcome card 200) and below the bell's dropdown, the shortcuts sheet, toasts
-   and the connection banner (3000+). The layer and ring never take a click —
-   what the ring points at stays usable; only the card does. The Map's
-   contained tour keeps its own .mt-* rules (grid/CodeMapTab.css). */
+/* The window buttons – □ ✕ (WindowControls.tsx; SPEC §5.1.1): Windows and
+   Linux only, at the right end of the upper bar and of a pop-out's bar. */
 
-.coach-layer {
-  position: fixed;
-  inset: 0;
-  z-index: 2500;
+.mf-winctl-app {
+  flex: none;
+  display: flex;
+  align-self: stretch;
+  height: 100%;
+  /* The bar's group ends at the gear, 10 px before the buttons (its own
+     4 px gap plus this). */
+  margin-left: 6px;
+  -webkit-app-region: no-drag;
+}
+
+.mf-winctl-app .mf-wb {
+  width: 46px;
+  height: 100%;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  /* The glyph is --text at 80%; the hover fill is not faded with it. */
+  color: color-mix(in srgb, var(--text) 80%, transparent);
+  cursor: default;
+  -webkit-app-region: no-drag;
+}
+
+.mf-winctl-app .mf-wb:hover {
+  background: var(--hover);
+  color: var(--text);
+}
+
+.mf-winctl-app .mf-wb:active {
+  background: var(--press);
+}
+
+.mf-winctl-app .mf-wb:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+/* The system's own close red, not a state colour (SPEC §4.3, §5.1.1). */
+.mf-winctl-app .mf-wb-close:hover,
+.mf-winctl-app .mf-wb-close:active {
+  background: #c42b1c;
+  color: #fff;
+}
+
+.mf-wb-glyph {
+  display: block;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1;
+  shape-rendering: crispEdges;
   pointer-events: none;
 }
 
-.coach-ring {
+/* The shell's fallback set (electron/main.js FALLBACK_FRAME_JS) is for pages
+   that bring no buttons of their own; an older shell lays it over every
+   page. Once the app draws its own, that set never shows. */
+body:has(.mf-winctl-app) #mf-winctl {
+  display: none !important;
+}
+
+/* The first-run card's layer covers the whole window, the upper bar with it
+   (firstRun.css .fr-layer, z 790). A window with no frame must still close,
+   minimize and move then: the buttons lift above the layer at the same
+   place, and the top 38 px of the layer drags the window. */
+body:has(.fr-layer) .mf-winctl-app {
   position: fixed;
-  border: 2px solid var(--accent);
-  border-radius: var(--radius-lg);
-  box-shadow:
-    0 0 0 4px color-mix(in srgb, var(--accent) 24%, transparent),
-    0 0 0 9999px rgba(0, 0, 0, 0.22);
-  transition:
-    left 200ms ease,
-    top 200ms ease,
-    width 200ms ease,
-    height 200ms ease;
+  top: 0;
+  right: 0;
+  height: 38px;
+  z-index: 800;
 }
 
-.coach-card {
-  position: fixed;
-  width: min(320px, calc(100vw - 16px));
-  box-sizing: border-box;
-  pointer-events: auto;
-  background: var(--panel);
-  border: 1px solid var(--accent);
-  border-radius: var(--radius-lg);
-  padding: 12px 14px 10px;
-  box-shadow: 0 14px 40px rgba(0, 0, 0, 0.45);
-  color: var(--text);
-  font-size: 13px;
-  line-height: 1.5;
-  text-align: left;
-  outline: none;
-  animation: coach-in 160ms ease-out;
-}
-
-.coach-card:focus-visible {
-  box-shadow:
-    0 0 0 2px color-mix(in srgb, var(--accent) 40%, transparent),
-    0 14px 40px rgba(0, 0, 0, 0.45);
-}
-
-@keyframes coach-in {
-  from {
-    opacity: 0;
-    transform: translateY(6px);
-  }
-  to {
-    opacity: 1;
-    transform: none;
-  }
-}
-
-.coach-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  margin-bottom: 4px;
-}
-
-.coach-step {
-  font-size: 10px;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  color: var(--muted);
-}
-
-.coach-card h3 {
-  margin: 0 0 4px;
-  font-size: 14px;
-  font-weight: 600;
-}
-
-.coach-body {
-  margin: 0 0 10px;
-  color: color-mix(in srgb, var(--text) 88%, var(--muted));
-}
-
-.coach-foot {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-
-.coach-dots {
-  display: inline-flex;
-  gap: 4px;
-  margin-right: auto;
-}
-
-.coach-dots i {
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: var(--border);
-}
-
-.coach-dots i.on {
-  background: var(--accent);
-}
-
-/* The "?" in a dialog header (onboarding/TourButton.tsx): replays that
-   dialog's tour. Quiet until hovered, sized to sit beside Close. */
-.tour-btn {
-  flex: none;
-  width: 24px;
-  height: 24px;
-  padding: 0;
-  border-radius: 50%;
-  border: 1px solid var(--border);
-  background: transparent;
-  color: var(--muted);
-  font: 600 12px/1 inherit;
-  cursor: pointer;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-}
-
-.tour-btn:hover,
-.tour-btn:focus-visible {
-  color: var(--text);
-  border-color: var(--accent);
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .coach-card {
-    animation: none;
-  }
-
-  .coach-ring {
-    transition: none;
-  }
+.fr-layer::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 38px;
+  -webkit-app-region: drag;
 }
 /* The three bars (SPEC §5.1, §5.5; components/bars/BarItem.tsx).
  *
@@ -5122,15 +5187,6 @@ body #grid {
   align-self: auto !important;
 }
 
-/* Same legacy-injection defense for the window-controls strip. The old main.js
-   stretched #mf-winctl across the whole top as a drag region at max z-index,
-   so it sat ON TOP of the bar's buttons and swallowed their clicks. Force it
-   back to a right-anchored, content-width cluster. */
-body #mf-winctl {
-  left: auto !important;
-  width: auto !important;
-}
-
 /* What sits under the bars keeps their strip: the upper bar alone, or the
    upper and the lower bar together (LowerBar.css). Dialogs, the drawer and
    the panels that hang from the top read --topbar-h. */
@@ -5188,9 +5244,13 @@ body:has(#topbar) {
 
 #topbar .tb-side-r {
   justify-content: flex-end;
-  /* Browser and macOS: 8 px to the edge. Windows/Linux: the group ends
-     10 px before the window buttons the shell draws (--winctl-w). */
-  padding-right: calc(var(--winctl-w, 0px) + var(--s2));
+  /* Browser and macOS: 8 px to the edge. Windows/Linux: the window buttons
+     close the group, the gear 10 px before them (WindowControls.css). */
+  padding-right: var(--s2);
+}
+
+#topbar .tb-side-r:has(> .mf-winctl-app) {
+  padding-right: 0;
 }
 
 /* The drag region: the free space beside the box, never under 16 px. */
@@ -7590,6 +7650,103 @@ button.mf-agents-row:focus-visible {
 .gh-cli-alt .gh-cli-note {
   flex-basis: 100%;
 }
+/* The More options fold for rows outside a ui/Card (settingsMode.tsx
+   AdvancedFold): the same head as ui/Card's fold, a chevron that turns. */
+.set-more-fold > summary {
+  list-style: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 0;
+  font-size: 12px;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.set-more-fold > summary::-webkit-details-marker {
+  display: none;
+}
+
+.set-more-fold > summary:hover,
+.set-more-fold > summary:focus-visible {
+  color: var(--text);
+}
+
+.set-more-fold > summary .mf-icon {
+  transition: transform var(--dur-fast, 0.12s) ease;
+}
+
+.set-more-fold[open] > summary .mf-icon {
+  transform: rotate(90deg);
+}
+
+.set-more-fold-body {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding-top: 4px;
+}
+
+/* A ui/Card in a screen (T-061): the screen's gap spaces the cards, so the
+   card's own sibling margin stands down. Here, unlayered: ui/form.css
+   is unlayered too, and screens.css's layer would lose to it. */
+.set-screen > .ui-card-wrap + .ui-card-wrap,
+.set-screen > * + .ui-card-wrap {
+  margin-top: 0;
+}
+
+/* The row kit's controls (settings/rows.tsx): a number box sized for a few
+   digits, a text box for a short value, a wide one for a path. */
+.ui-row-ctl .set-num {
+  width: calc(var(--s6) * 4);
+}
+
+.ui-row-ctl .set-text {
+  width: calc(var(--s6) * 7);
+}
+
+.ui-row-ctl .set-text-wide {
+  width: calc(var(--s6) * 10);
+}
+
+.ui-row-ctl .set-unit {
+  color: var(--muted);
+  font-size: var(--fs-sm);
+}
+
+/* "✓ Saved" after the changed control's label (savedCue.ts) — every save in
+   Settings, toggles included, says so right where you are. Inline, so it
+   never moves the control. */
+[data-saved]::after {
+  content: "✓ Saved";
+  margin-left: 8px;
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--green);
+  animation: set-saved-in 0.15s ease-out;
+}
+
+@keyframes set-saved-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-saved]::after {
+    animation: none;
+  }
+}
+
+/* A value a field refused (SettingField): the reason, under the field. */
+.set-field-error {
+  font-size: 12px;
+  color: var(--red);
+}
+
+.set-row input[aria-invalid="true"] {
+  border-color: var(--red);
+}
 /* Settings → Connections dashboard (Connections.tsx). The base row/pill
    styles live in ticketingConnections.css; this adds the groups, the
    three-state pills, the action column, the fix line and the Test result. */
@@ -8472,6 +8629,549 @@ body:has(#topbar):has(.mf-lower-bar) {
 
 .peer-joint-check .peer-joint-error {
   color: var(--red);
+}
+/* The stop palette, the stop inspector, Describe a stop…, and a flyway's
+ * trigger (FlywayInspector.tsx) — prefix fl-. Shared by the flyway card on
+ * the Sky's shelf (FlywayCard) and the pane's Flight tab (useSessionLine's
+ * palette and inspector, through StopParts). */
+
+/* --- The stop palette, the inspector, describe ------------------------------- */
+
+.fl-palette {
+  border: 1px solid color-mix(in srgb, var(--accent) 45%, var(--border));
+  border-radius: var(--radius-lg);
+  background: var(--panel);
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.25);
+}
+
+.fl-palette-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 13px;
+}
+
+/* The quiet-icon tier — the top bar's .tb-item, the ⋯ summaries: no fill and
+   a transparent border until hovered (panel-2 + the border), the accent ring
+   on focus. Every glyph button in components/flights is this or wears its
+   rules (docs/flights.md "As built: round 11 style"). */
+.fl-icon-btn {
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--fl-ink-muted, var(--muted));
+  cursor: pointer;
+  font-family: inherit;
+  font-size: 13px;
+  line-height: 1.2;
+  padding: var(--ctl-pad-xs);
+  min-height: var(--ctl-h-xs);
+  border-radius: var(--fl-btn-radius, var(--radius));
+}
+
+.fl-icon-btn:hover:not(:disabled) {
+  color: var(--text);
+  background: var(--panel-2);
+  border-color: var(--border);
+}
+
+.fl-icon-btn:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.fl-icon-btn:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+/* The filter (round 21: "when i click the plus i should be able to just
+   start typing and it narrows down the list"): the house field, focused as
+   the palette opens. The row ↓ / ↑ walk to (Enter picks it) wears the
+   hover's accent edge on a faint accent fill — the keyboard's place while
+   the focus stays in the field. */
+.fl-palette-filter.fl-input {
+  font-size: 13px;
+  padding: 7px 10px;
+}
+
+.fl-palette-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+
+.fl-palette-item.is-hi,
+.fl-palette-item.fl-kind-you.is-hi {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 12%, var(--panel-2));
+}
+
+.fl-palette-flyways .fl-pick.is-hi {
+  border-color: var(--accent);
+  background: rgba(var(--accent-rgb), 0.12);
+}
+
+.fl-palette-none {
+  margin: 0;
+}
+
+.fl-palette-groups {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.fl-palette-group {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+  gap: 6px;
+  align-content: start;
+}
+
+.fl-palette-head {
+  grid-column: 1 / -1;
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.fl-palette-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  text-align: left;
+  font: inherit;
+  color: var(--text);
+  background: var(--panel-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  padding: 8px 10px;
+  cursor: pointer;
+}
+
+.fl-palette-item:hover {
+  border-color: var(--accent);
+}
+
+.fl-palette-item:focus-visible {
+  border-color: var(--accent);
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.fl-palette-item.fl-kind-you {
+  border-radius: var(--radius-xl);
+  border-color: color-mix(in srgb, var(--tone-attention) 60%, var(--border));
+}
+
+.fl-palette-item.fl-kind-you:hover {
+  border-color: var(--tone-attention);
+}
+
+.fl-palette-icon {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: var(--radius);
+  color: var(--fl-ink-accent, var(--accent));
+  background: rgba(var(--accent-rgb), 0.13);
+}
+
+.fl-kind-you .fl-palette-icon {
+  color: var(--tone-attention);
+  background: color-mix(in srgb, var(--tone-attention) 16%, transparent);
+  border-radius: 50%;
+}
+
+.fl-palette-words {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.fl-palette-label {
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+.fl-palette-summary {
+  font-size: 11.5px;
+  color: var(--muted);
+  line-height: 1.35;
+  overflow: hidden;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+}
+
+.fl-palette-flyways {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-top: 8px;
+  border-top: 1px solid var(--border);
+}
+
+.fl-inspector,
+.fl-section {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--panel-2);
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+
+.fl-inspector-perch {
+  border-color: color-mix(in srgb, var(--tone-attention) 55%, var(--border));
+}
+
+.fl-inspector-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.fl-inspector-head .fl-box-icon {
+  width: 28px;
+  height: 28px;
+  border-radius: var(--radius-md);
+}
+
+.fl-inspector-perch .fl-inspector-head .fl-box-icon {
+  color: var(--tone-attention);
+  background: color-mix(in srgb, var(--tone-attention) 16%, transparent);
+  border-radius: 50%;
+}
+
+.fl-inspector-kind {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  font-size: 12px;
+  min-width: 0;
+}
+
+.fl-inspector-kind strong {
+  font-size: 13px;
+}
+
+.fl-inspector-acts {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.fl-readonly .fl-form {
+  opacity: 0.75;
+}
+
+.fl-described-note {
+  color: var(--accent);
+  margin: 0;
+}
+
+.fl-describe {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.fl-describe-row {
+  display: flex;
+  gap: 8px;
+  align-items: flex-end;
+}
+
+.fl-describe-row .fl-prompt {
+  flex: 1;
+  min-height: 44px;
+}
+
+.fl-builtin-tag {
+  font-size: 10.5px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-pill);
+  padding: 1px 7px;
+  color: var(--muted);
+}
+
+.fl-unsaved {
+  font-size: 11.5px;
+}
+
+.fl-unsaved {
+  color: var(--tone-attention);
+}
+
+@media (max-width: 600px) {
+  .fl-describe-row {
+    flex-direction: column;
+    align-items: stretch;
+  }
+}
+
+/* --- Only when (round 15): the stop's condition, its ⓘ grammar -------------- */
+
+.fl-when-row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+
+.fl-when-row .fl-when-input {
+  flex: 1;
+  min-width: 0;
+}
+
+.fl-when-input.fl-when-bad {
+  border-color: var(--red);
+}
+
+.fl-when-error {
+  font-size: 12.5px;
+  color: var(--red);
+}
+
+/* The popover drops under the field, inside the form (no portal: the stop
+   dialog is already the top layer). */
+.fl-when-help {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--panel);
+  padding: 8px 10px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.25);
+  font-size: 12.5px;
+}
+
+.fl-when-help-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 4px;
+}
+
+.fl-when-grammar {
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.fl-when-gram-row dt code {
+  font-family: var(--mono, ui-monospace, SFMono-Regular, Menlo, monospace);
+  font-size: 12px;
+}
+
+.fl-when-gram-row dd {
+  margin: 0 0 0 12px;
+}
+
+.fl-skipped-note {
+  color: var(--fl-ink-muted, var(--muted));
+}
+
+/* A duration: the amount, then its unit (seconds / minutes / hours). */
+.fl-duration {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+}
+.fl-duration-unit {
+  width: auto;
+  padding-right: 22px;
+}
+
+/* --- The Verify stop's editor (VerifyStopFields.tsx) --------------------------- */
+
+/* ① written → ② checked on <where> → ③ yours park the route: three compact
+   lines over the fields, in the hint's ink. */
+.vf-explain {
+  list-style: none;
+  margin: 0;
+  padding: 8px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 12.5px;
+  color: var(--fl-ink-muted, var(--muted));
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--bg);
+}
+
+.vf-explain li {
+  display: flex;
+  gap: 6px;
+  align-items: baseline;
+}
+
+.vf-explain-n {
+  flex: none;
+  color: var(--fl-ink-accent, var(--accent));
+}
+
+.vf-where-hint {
+  white-space: pre-line;
+}
+
+/* Who checks: three radio rows, each its label and what it means. */
+.vf-who {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.vf-who-opt {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 1px;
+  text-align: left;
+  border: 1px solid var(--border);
+  background: var(--bg);
+  color: var(--text);
+  border-radius: var(--radius-md);
+  padding: var(--ctl-pad);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.vf-who-opt .muted {
+  font-size: 12px;
+}
+
+.vf-who-opt:hover {
+  background: var(--panel-2);
+}
+
+.vf-who-opt.on {
+  border-color: var(--accent);
+  background: rgba(var(--accent-rgb), 0.16);
+}
+
+.vf-who-opt:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+/* A Verify stop's live Verify inside its dialog (VerifyStopLive): the state
+   word, how far its agent got, Steps. */
+.vf-live {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-top: 4px;
+}
+
+.vf-live-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  font-size: 13px;
+}
+
+.vf-live-word.is-passed {
+  color: var(--tone-working);
+}
+
+.vf-live-word.is-needs_you {
+  color: var(--tone-attention);
+}
+
+.vf-live-word:is(.is-failed, .is-blocked) {
+  color: var(--tone-broken);
+}
+
+/* A refusal under its own field (StopForm's `errors`): the field's hint,
+   in red. */
+.fl-fld-hint .fl-fld-error,
+.fl-fld-error {
+  color: var(--red);
+}
+/* T-167's route powers on the 1.0 surfaces (RouteFileIO.tsx, RouteActions.tsx).
+ * Tokens only (styles/tokens.css); colour only in status icons and route dots
+ * (SPEC §4.3), and the danger text an error line already uses. */
+
+/* Routes › Saved: the picked route's ⋯ at the end of the editor's head. */
+.re-more {
+  flex: none;
+}
+
+/* Import routes (ui/Dialog M): a file, or a link to one, then what it did. */
+.re-import-row {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  min-width: 0;
+}
+.re-import-or {
+  flex: none;
+  font-size: var(--fs-sm);
+  color: var(--muted);
+}
+.re-import-link {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.re-import-lines {
+  list-style: none;
+  margin: var(--s3) 0 0;
+  padding: 0;
+  display: grid;
+  gap: var(--s1);
+  font-size: var(--fs-sm);
+  color: var(--text);
+}
+.re-import-error {
+  color: var(--danger-text);
+}
+
+/* Routes › Running › Finished today: "Run it again" after the strip. */
+.rl-line-again {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  min-width: 0;
+}
+.rl-line-again > .rl-strip,
+.rl-line-again > .pl {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.rl-acts {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s2);
+}
+
+/* The stop popover's "This session only ⋯" row, under its actions. */
+.pl-pop-only {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s2);
+  padding-top: var(--s2);
+  border-top: 1px solid var(--hair);
+}
+.pl-pop-only-label {
+  font-size: var(--fs-sm);
+  color: var(--muted);
 }
 /* ProgressLine (SPEC §7.4): one route line in three sizes.
  *
@@ -12721,480 +13421,6 @@ p.dc-muted {
    tooltip carries it everywhere else (SPEC §5.4). */
 .pane-decision[data-focused="false"] .dcc-eff {
   display: none;
-}
-/* The stop palette, the stop inspector, Describe a stop…, and a flyway's
- * trigger (FlywayInspector.tsx) — prefix fl-. Shared by the flyway card on
- * the Sky's shelf (FlywayCard) and the pane's Flight tab (useSessionLine's
- * palette and inspector, through StopParts). */
-
-/* --- The stop palette, the inspector, describe ------------------------------- */
-
-.fl-palette {
-  border: 1px solid color-mix(in srgb, var(--accent) 45%, var(--border));
-  border-radius: var(--radius-lg);
-  background: var(--panel);
-  padding: 12px;
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.25);
-}
-
-.fl-palette-top {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  font-size: 13px;
-}
-
-/* The quiet-icon tier — the top bar's .tb-item, the ⋯ summaries: no fill and
-   a transparent border until hovered (panel-2 + the border), the accent ring
-   on focus. Every glyph button in components/flights is this or wears its
-   rules (docs/flights.md "As built: round 11 style"). */
-.fl-icon-btn {
-  border: 1px solid transparent;
-  background: transparent;
-  color: var(--fl-ink-muted, var(--muted));
-  cursor: pointer;
-  font-family: inherit;
-  font-size: 13px;
-  line-height: 1.2;
-  padding: var(--ctl-pad-xs);
-  min-height: var(--ctl-h-xs);
-  border-radius: var(--fl-btn-radius, var(--radius));
-}
-
-.fl-icon-btn:hover:not(:disabled) {
-  color: var(--text);
-  background: var(--panel-2);
-  border-color: var(--border);
-}
-
-.fl-icon-btn:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 1px;
-}
-
-.fl-icon-btn:disabled {
-  opacity: 0.4;
-  cursor: default;
-}
-
-/* The filter (round 21: "when i click the plus i should be able to just
-   start typing and it narrows down the list"): the house field, focused as
-   the palette opens. The row ↓ / ↑ walk to (Enter picks it) wears the
-   hover's accent edge on a faint accent fill — the keyboard's place while
-   the focus stays in the field. */
-.fl-palette-filter.fl-input {
-  font-size: 13px;
-  padding: 7px 10px;
-}
-
-.fl-palette-list {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  min-width: 0;
-}
-
-.fl-palette-item.is-hi,
-.fl-palette-item.fl-kind-you.is-hi {
-  border-color: var(--accent);
-  background: color-mix(in srgb, var(--accent) 12%, var(--panel-2));
-}
-
-.fl-palette-flyways .fl-pick.is-hi {
-  border-color: var(--accent);
-  background: rgba(var(--accent-rgb), 0.12);
-}
-
-.fl-palette-none {
-  margin: 0;
-}
-
-.fl-palette-groups {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-}
-
-.fl-palette-group {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
-  gap: 6px;
-  align-content: start;
-}
-
-.fl-palette-head {
-  grid-column: 1 / -1;
-  font-size: var(--fs-sm);
-  font-weight: 600;
-  color: var(--muted);
-}
-
-.fl-palette-item {
-  display: flex;
-  align-items: flex-start;
-  gap: 9px;
-  text-align: left;
-  font: inherit;
-  color: var(--text);
-  background: var(--panel-2);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-md);
-  padding: 8px 10px;
-  cursor: pointer;
-}
-
-.fl-palette-item:hover {
-  border-color: var(--accent);
-}
-
-.fl-palette-item:focus-visible {
-  border-color: var(--accent);
-  outline: 2px solid var(--accent);
-  outline-offset: 1px;
-}
-
-.fl-palette-item.fl-kind-you {
-  border-radius: var(--radius-xl);
-  border-color: color-mix(in srgb, var(--tone-attention) 60%, var(--border));
-}
-
-.fl-palette-item.fl-kind-you:hover {
-  border-color: var(--tone-attention);
-}
-
-.fl-palette-icon {
-  flex: none;
-  display: inline-grid;
-  place-items: center;
-  width: 24px;
-  height: 24px;
-  border-radius: var(--radius);
-  color: var(--fl-ink-accent, var(--accent));
-  background: rgba(var(--accent-rgb), 0.13);
-}
-
-.fl-kind-you .fl-palette-icon {
-  color: var(--tone-attention);
-  background: color-mix(in srgb, var(--tone-attention) 16%, transparent);
-  border-radius: 50%;
-}
-
-.fl-palette-words {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  min-width: 0;
-}
-
-.fl-palette-label {
-  font-size: 12.5px;
-  font-weight: 600;
-}
-
-.fl-palette-summary {
-  font-size: 11.5px;
-  color: var(--muted);
-  line-height: 1.35;
-  overflow: hidden;
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
-}
-
-.fl-palette-flyways {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  padding-top: 8px;
-  border-top: 1px solid var(--border);
-}
-
-.fl-inspector,
-.fl-section {
-  border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
-  background: var(--panel-2);
-  padding: 12px 14px;
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  min-width: 0;
-}
-
-.fl-inspector-perch {
-  border-color: color-mix(in srgb, var(--tone-attention) 55%, var(--border));
-}
-
-.fl-inspector-head {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-
-.fl-inspector-head .fl-box-icon {
-  width: 28px;
-  height: 28px;
-  border-radius: var(--radius-md);
-}
-
-.fl-inspector-perch .fl-inspector-head .fl-box-icon {
-  color: var(--tone-attention);
-  background: color-mix(in srgb, var(--tone-attention) 16%, transparent);
-  border-radius: 50%;
-}
-
-.fl-inspector-kind {
-  display: flex;
-  flex-direction: column;
-  gap: 1px;
-  font-size: 12px;
-  min-width: 0;
-}
-
-.fl-inspector-kind strong {
-  font-size: 13px;
-}
-
-.fl-inspector-acts {
-  display: flex;
-  gap: 8px;
-  flex-wrap: wrap;
-}
-
-.fl-readonly .fl-form {
-  opacity: 0.75;
-}
-
-.fl-described-note {
-  color: var(--accent);
-  margin: 0;
-}
-
-.fl-describe {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-
-.fl-describe-row {
-  display: flex;
-  gap: 8px;
-  align-items: flex-end;
-}
-
-.fl-describe-row .fl-prompt {
-  flex: 1;
-  min-height: 44px;
-}
-
-.fl-builtin-tag {
-  font-size: 10.5px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-pill);
-  padding: 1px 7px;
-  color: var(--muted);
-}
-
-.fl-unsaved {
-  font-size: 11.5px;
-}
-
-.fl-unsaved {
-  color: var(--tone-attention);
-}
-
-@media (max-width: 600px) {
-  .fl-describe-row {
-    flex-direction: column;
-    align-items: stretch;
-  }
-}
-
-/* --- Only when (round 15): the stop's condition, its ⓘ grammar -------------- */
-
-.fl-when-row {
-  position: relative;
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  min-width: 0;
-}
-
-.fl-when-row .fl-when-input {
-  flex: 1;
-  min-width: 0;
-}
-
-.fl-when-input.fl-when-bad {
-  border-color: var(--red);
-}
-
-.fl-when-error {
-  font-size: 12.5px;
-  color: var(--red);
-}
-
-/* The popover drops under the field, inside the form (no portal: the stop
-   dialog is already the top layer). */
-.fl-when-help {
-  border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
-  background: var(--panel);
-  padding: 8px 10px;
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.25);
-  font-size: 12.5px;
-}
-
-.fl-when-help-top {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  margin-bottom: 4px;
-}
-
-.fl-when-grammar {
-  margin: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-
-.fl-when-gram-row dt code {
-  font-family: var(--mono, ui-monospace, SFMono-Regular, Menlo, monospace);
-  font-size: 12px;
-}
-
-.fl-when-gram-row dd {
-  margin: 0 0 0 12px;
-}
-
-.fl-skipped-note {
-  color: var(--fl-ink-muted, var(--muted));
-}
-
-/* A duration: the amount, then its unit (seconds / minutes / hours). */
-.fl-duration {
-  display: inline-flex;
-  gap: 6px;
-  align-items: center;
-}
-.fl-duration-unit {
-  width: auto;
-  padding-right: 22px;
-}
-
-/* --- The Verify stop's editor (VerifyStopFields.tsx) --------------------------- */
-
-/* ① written → ② checked on <where> → ③ yours park the route: three compact
-   lines over the fields, in the hint's ink. */
-.vf-explain {
-  list-style: none;
-  margin: 0;
-  padding: 8px 10px;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  font-size: 12.5px;
-  color: var(--fl-ink-muted, var(--muted));
-  border: 1px solid var(--border);
-  border-radius: var(--radius-md);
-  background: var(--bg);
-}
-
-.vf-explain li {
-  display: flex;
-  gap: 6px;
-  align-items: baseline;
-}
-
-.vf-explain-n {
-  flex: none;
-  color: var(--fl-ink-accent, var(--accent));
-}
-
-.vf-where-hint {
-  white-space: pre-line;
-}
-
-/* Who checks: three radio rows, each its label and what it means. */
-.vf-who {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-
-.vf-who-opt {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 1px;
-  text-align: left;
-  border: 1px solid var(--border);
-  background: var(--bg);
-  color: var(--text);
-  border-radius: var(--radius-md);
-  padding: var(--ctl-pad);
-  font: inherit;
-  font-size: 13px;
-  cursor: pointer;
-}
-
-.vf-who-opt .muted {
-  font-size: 12px;
-}
-
-.vf-who-opt:hover {
-  background: var(--panel-2);
-}
-
-.vf-who-opt.on {
-  border-color: var(--accent);
-  background: rgba(var(--accent-rgb), 0.16);
-}
-
-.vf-who-opt:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 1px;
-}
-
-/* A Verify stop's live Verify inside its dialog (VerifyStopLive): the state
-   word, how far its agent got, Steps. */
-.vf-live {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  margin-top: 4px;
-}
-
-.vf-live-row {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-  margin: 0;
-  font-size: 13px;
-}
-
-.vf-live-word.is-passed {
-  color: var(--tone-working);
-}
-
-.vf-live-word.is-needs_you {
-  color: var(--tone-attention);
-}
-
-.vf-live-word:is(.is-failed, .is-blocked) {
-  color: var(--tone-broken);
-}
-
-/* A refusal under its own field (StopForm's `errors`): the field's hint,
-   in red. */
-.fl-fld-hint .fl-fld-error,
-.fl-fld-error {
-  color: var(--red);
 }
 /* Routes › Saved: the list (RouteList.tsx) and the editor (RouteEditor.tsx)
  * — prefix re-. Tokens only (styles/tokens.css); no colour but the route
@@ -21322,22 +21548,10 @@ body:has(.mf-bottom-bar) #incoming-page.inc-page {
   font-size: 11.5px;
   color: var(--muted);
 }
-/* Help (the tours and the hints switch) sits LAST on General, after the
-   Advanced fold: its divider goes above it rather than below (the shared
-   .onboarding-block rule in SettingsDialog.css draws one underneath, from
-   when it led the screen). */
-.onboarding-block.general-help {
-  padding-top: var(--set-rhythm, 24px);
-  padding-bottom: 0;
-  border-top: 1px solid var(--border);
-  border-bottom: 0;
-}
-
-/* Basic mode renders no fold, so Help is all General shows: no rule over
-   nothing. */
-.set-screen > .onboarding-block.general-help:first-child {
-  padding-top: 0;
-  border-top: 0;
+/* General's Help card: the wrapper only carries the id the search index
+   scrolls to and the Settings tour's hook (General.tsx Tours). */
+.general-help {
+  display: block;
 }
 /* "Tailscale on this device" (TailscaleCard.tsx). Reuses .sl-snippet,
    .sl-admin-link and .qr-card from mobileLogs.css. */
@@ -23257,6 +23471,34 @@ body:has(.mf-bottom-bar) #incoming-page.inc-page {
   line-height: 1.3;
   color: var(--muted);
 }
+
+/* The results take the nav list's place (SPEC §9.2): the section's icon,
+   then the title (match marked) over "Section · what is behind it". */
+.set-search-results .set-search-hit {
+  flex-direction: row;
+  align-items: flex-start;
+  gap: var(--s2, 8px);
+  text-align: left;
+}
+
+.set-search-results .set-search-hit > .mf-icon {
+  flex: none;
+  margin-top: 2px;
+  color: var(--muted);
+}
+
+.set-search-text {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.set-search-title mark {
+  background: var(--sel);
+  color: inherit;
+  border-radius: var(--r4);
+}
 /* The ask pop-up (AskDialog.tsx): a small card in the middle of the screen
    — the plain centred `.modal`, never `.top-dialog` — gold-edged like every
    "needs your answer" surface (the answer strip, the bell's Needs you). */
@@ -24594,134 +24836,6 @@ body:has(.mf-bottom-bar) #incoming-page.inc-page {
   border-top: 1px solid var(--border);
 }
 
-/* The welcome card (one card, then the coach-mark Welcome tour). Rides the
-   shared .modal overlay. */
-
-#welcome-tour {
-  z-index: 200;
-}
-
-.wt-card {
-  position: relative;
-  width: min(500px, calc(100vw - 32px));
-  box-sizing: border-box;
-  max-height: calc(100vh - 40px);
-  display: flex;
-  flex-direction: column;
-  background: var(--panel);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
-  padding: 28px 26px 20px;
-  box-shadow: 0 18px 50px rgba(0, 0, 0, 0.5);
-  text-align: center;
-  animation: wt-in 180ms ease-out;
-}
-
-@keyframes wt-in {
-  from {
-    opacity: 0;
-    transform: translateY(8px) scale(0.98);
-  }
-  to {
-    opacity: 1;
-    transform: none;
-  }
-}
-
-.wt-skip {
-  position: absolute;
-  top: 12px;
-  right: 14px;
-}
-
-/* The logo, title and two lines as one centred group; scrolls on a very
-   short window rather than pushing the button off the card. */
-.wt-content {
-  flex: 1;
-  min-height: 0;
-  overflow-y: auto;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-}
-
-.wt-head {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 12px;
-  margin-bottom: 14px;
-}
-
-.wt-icon {
-  font-size: 38px;
-  line-height: 1;
-}
-
-/* MindFlock mark, recolored with the accent via CSS mask (same technique as the
-   top-bar logo) so it flips cleanly across themes. */
-.wt-logo {
-  width: 44px;
-  height: 44px;
-  background-color: var(--accent);
-  -webkit-mask: url(/logo.png) center / contain no-repeat;
-  mask: url(/logo.png) center / contain no-repeat;
-}
-
-.wt-title {
-  margin: 0;
-  font-size: 19px;
-  color: var(--text);
-}
-
-.wt-body {
-  margin: 0 auto;
-  max-width: 48ch;
-  font-size: 13.5px;
-  line-height: 1.6;
-  color: var(--muted);
-}
-
-.wt-body + .wt-body {
-  margin-top: 8px;
-}
-
-/* The lead sentence, then the picture (VisionPicture), then the rest. */
-.wt-lead {
-  font-size: 14.5px;
-}
-
-.wt-content .vision-picture {
-  margin: 12px 0 14px;
-}
-
-.wt-body b {
-  color: var(--text);
-  font-weight: 600;
-}
-
-.wt-body code {
-  font-family: var(--mono, ui-monospace, monospace);
-  font-size: 12px;
-  padding: 1px 5px;
-  border-radius: var(--radius-sm);
-  background: var(--panel-2);
-  color: var(--text);
-}
-
-/* The one button, centred under the two lines. */
-.wt-foot {
-  flex: none;
-  padding-top: 22px;
-  display: flex;
-  justify-content: center;
-}
-
-.btn.wt-go {
-  min-width: 140px;
-  padding: 9px 22px;
-}
 /* First run, step 1's body (components/firstrun/StepAgent.tsx, SPEC §10.1).
    Tokens only. Colour lives in the status icons on the tiles; the chosen
    tile carries the selection (the accent edge, as the focus ring does);
@@ -25204,6 +25318,16 @@ body:has(.mf-bottom-bar) #incoming-page.inc-page {
   padding: max(var(--s6), calc(50vh - 372px)) var(--s4) var(--s4);
   background: var(--bg);
   overflow: auto;
+}
+
+/* The real flock behind the card (lib/flock.ts): the whole window, under
+   the card, never under the pointer. Reduce motion: a still frame. */
+.fr-flock {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
 }
 
 .fr-card {
@@ -28978,13 +29102,12 @@ body.popout-window {
   height: 100vh;
 }
 
-/* The bar: the same height and colours as the main window's top bar, and the
-   window's native drag region (Electron; a browser ignores it). Controls opt
-   out with no-drag. 40px is also the height of the desktop shell's own
-   – □ ✕ (#mf-winctl, injected top-right on Windows/Linux). */
+/* The bar: the main window's frame without the views (SPEC §5.1.1): the
+   upper bar's height and colours, and the window's native drag region
+   (Electron; a browser ignores it). Controls opt out with no-drag. */
 #popout-bar {
   flex: none;
-  height: var(--topbar-h, 40px);
+  height: var(--upper-bar-h, 38px);
   display: flex;
   align-items: center;
   gap: 8px;
@@ -28996,16 +29119,16 @@ body.popout-window {
   user-select: none;
 }
 
-/* macOS: the native traffic lights sit top-left (TopBar.css explains the
-   78px). Hidden in fullscreen, and so is the gap. */
+/* macOS: the native traffic lights sit top-left in the first 76 px, as on
+   the upper bar (TopBar.css). Hidden in fullscreen, and so is the gap. */
 #popout-bar[data-mac-lights] {
-  padding-left: 78px;
+  padding-left: 76px;
 }
 
-/* Windows / Linux desktop app: the shell's three 46px buttons sit over the
-   bar's right end, so the bar's own controls stop short of them. */
+/* Windows / Linux desktop app: the app's – □ ✕ end the bar, full height
+   (WindowControls), so the bar stops at them. */
 #popout-bar[data-shell-buttons] {
-  padding-right: calc(3 * 46px + 8px);
+  padding-right: 0;
 }
 
 #popout-bar button,
@@ -29923,15 +30046,6 @@ body #grid {
   align-self: auto !important;
 }
 
-/* Same legacy-injection defense for the window-controls strip. The old main.js
-   stretched #mf-winctl across the whole top as a drag region at max z-index,
-   so it sat ON TOP of the bar's buttons and swallowed their clicks. Force it
-   back to a right-anchored, content-width cluster. */
-body #mf-winctl {
-  left: auto !important;
-  width: auto !important;
-}
-
 /* What sits under the bars keeps their strip: the upper bar alone, or the
    upper and the lower bar together (LowerBar.css). Dialogs, the drawer and
    the panels that hang from the top read --topbar-h. */
@@ -29989,9 +30103,13 @@ body:has(#topbar) {
 
 #topbar .tb-side-r {
   justify-content: flex-end;
-  /* Browser and macOS: 8 px to the edge. Windows/Linux: the group ends
-     10 px before the window buttons the shell draws (--winctl-w). */
-  padding-right: calc(var(--winctl-w, 0px) + var(--s2));
+  /* Browser and macOS: 8 px to the edge. Windows/Linux: the window buttons
+     close the group, the gear 10 px before them (WindowControls.css). */
+  padding-right: var(--s2);
+}
+
+#topbar .tb-side-r:has(> .mf-winctl-app) {
+  padding-right: 0;
 }
 
 /* The drag region: the free space beside the box, never under 16 px. */
@@ -31680,8 +31798,8 @@ p.set-hint {
   font-weight: 600;
 }
 
-/* "Search settings…" (SettingsSearch.tsx): the first thing in the nav, with
-   its matches listed right under it while you type. */
+/* "Search settings…" (SettingsSearch.tsx): the first thing in the nav; while
+   you type, its matches take the place of the nav's list (SPEC §9.2). */
 .set-search {
   display: flex;
   flex-direction: column;
@@ -31700,8 +31818,16 @@ p.set-hint {
   display: flex;
   flex-direction: column;
   gap: 1px;
-  padding: 4px 0 6px;
-  border-bottom: 1px solid var(--border);
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 0 0 6px;
+}
+
+/* While there are results, the rows below the box step aside: the results
+   are the nav's list until the box is cleared. */
+.set-nav:has(.set-search-results) :is(.set-nav-list, .set-nav-finish, .set-nav-foot) {
+  display: none;
 }
 
 .set-search-hit {
@@ -32825,6 +32951,16 @@ p.set-hint {
   font-size: 12px;
   overflow-wrap: anywhere;
   user-select: all;
+}
+
+/* Projects & git › Folders: the path on its own line under the row's label. */
+.ws-path.ws-path-under {
+  display: block;
+  margin: 2px 0 0;
+  padding: 2px 6px;
+  font-family: var(--mono, monospace);
+  font-size: var(--fs-sm);
+  font-weight: normal;
 }
 
 /* A guest link's Revoke asks on its own line under the link. */
@@ -36610,17 +36746,6 @@ button.stagechip.bgchip.bg-stuck:focus-visible {
   display: inline-flex;
   align-items: center;
   gap: 8px;
-}
-/* The "?" beside the title: the Voice tour (the shared .tour-btn, smaller). */
-.mic-pop .mic-pop-help {
-  width: 18px;
-  height: 18px;
-  font-size: 11px;
-}
-/* While the Voice tour points into the options: under its layer (2500), so
-   its card and ring sit on top and the rest of the options dims with the page. */
-.mic-pop.in-tour {
-  z-index: 2400;
 }
 .mic-pop-close {
   background: none;
@@ -57747,8 +57872,8 @@ button.infotip-btn:focus-visible {
 }
 
 /* A dialog's "?" (HelpTip, in DialogHead's title row): the round outlined
-   "?" a tour's button draws there (.tour-btn, CoachTour.css), so a dialog
-   with help text and one with a tour read the same. */
+   "?" the Overview's guide button draws (.tour-btn, CoachTour.css), so
+   every "?" reads the same. */
 button.infotip-btn.infotip-help {
   flex: none;
   width: 24px;
@@ -58995,29 +59120,9 @@ button.mf-chip:focus-visible {
   --muted: var(--topbar-muted);
 }
 
-/* The desktop shell's – □ ✕ (#mf-winctl) sit OVER the top bar but are injected
-   on <body>, outside #topbar, so they need the same rebind: without it they
-   wear the window's --muted and vanish on a bar with a hue of its own (white
-   on Macaw's blue read as nothing). Only where there IS a top bar: a torn-off
-   window has none, and its buttons sit on the window colour. The close button
-   keeps its red hover. */
-body:has(#topbar) #mf-winctl {
-  --text: var(--topbar-text);
-  --muted: var(--topbar-muted);
-}
-body:has(#topbar) #mf-winctl .mf-wbtn {
-  color: var(--topbar-text);
-  opacity: 0.85;
-}
-body:has(#topbar) #mf-winctl .mf-wbtn:hover {
-  opacity: 1;
-  background: color-mix(in srgb, var(--topbar-text) 16%, transparent);
-  color: var(--topbar-text);
-}
-body:has(#topbar) #mf-winctl .mf-wbtn.mf-close:hover {
-  background: #e5484d;
-  color: #fff;
-}
+/* The window buttons – □ ✕ (WindowControls) live INSIDE #topbar and read
+   --text, so the rebind above gives them the bar's own hue (white on Macaw's
+   blue) with no rule of their own. */
 
 #sidebar {
   --panel: var(--sidebar-bg);

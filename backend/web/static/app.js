@@ -24312,6 +24312,530 @@ function firstLine$3(text) {
 	}
 	return "";
 }
+var words_default = {
+	about: "The one table of words for states and actions (SPEC §17). The web reads it directly; scripts/check_words.py --write copies it into backend/words.py, the phone files' stamped words and docs/vocabulary.md. Edit this file, then run that script (npm run build runs it).",
+	states: [
+		{
+			"id": "working",
+			"word": "Working",
+			"cli": "working",
+			"icon": "st-working",
+			"group": null,
+			"means": "the agent is in a turn"
+		},
+		{
+			"id": "asks",
+			"word": "Asks you",
+			"cli": "asks",
+			"icon": "st-asks",
+			"group": "waiting",
+			"means": "it stopped on a question, a permission, a plan or a choice"
+		},
+		{
+			"id": "paused",
+			"word": "Paused",
+			"cli": "paused",
+			"icon": "st-paused",
+			"group": "waiting",
+			"means": "it stopped before a stop because you asked it to"
+		},
+		{
+			"id": "review",
+			"word": "Review it",
+			"cli": "review",
+			"icon": "st-review",
+			"group": "check",
+			"means": "it finished and there is work to check"
+		},
+		{
+			"id": "failed",
+			"word": "Failed",
+			"cli": "failed",
+			"icon": "st-failed",
+			"group": "stopped",
+			"means": "a stop failed and it will not go on by itself"
+		},
+		{
+			"id": "offline",
+			"word": "Agent closed",
+			"cli": "closed",
+			"icon": "st-offline",
+			"group": "stopped",
+			"means": "the agent process ended; it will not start by itself"
+		},
+		{
+			"id": "waiting",
+			"word": "Waits",
+			"cli": "waits",
+			"icon": "st-waiting",
+			"group": null,
+			"means": "it will start or go on by itself (account reset, memory, its turn)"
+		},
+		{
+			"id": "idle",
+			"word": "Idle",
+			"cli": "idle",
+			"icon": "st-idle",
+			"group": null,
+			"means": "nothing to do; your turn if you want one"
+		},
+		{
+			"id": "asleep",
+			"word": "Asleep",
+			"cli": "asleep",
+			"icon": "st-waiting",
+			"group": null,
+			"means": "idle and put to sleep; wakes on your next message"
+		},
+		{
+			"id": "landed",
+			"word": "Landed",
+			"cli": "landed",
+			"icon": "st-landed",
+			"group": null,
+			"means": "its work is merged or closed out"
+		},
+		{
+			"id": "moving",
+			"word": "Moving",
+			"cli": "moving",
+			"icon": "st-waiting",
+			"group": null,
+			"means": "on its way to another computer"
+		}
+	],
+	groups: [
+		{
+			"id": "waiting",
+			"word": "Waiting on you",
+			"short": "waiting",
+			"band": "blocked"
+		},
+		{
+			"id": "stopped",
+			"word": "Stopped or failing",
+			"short": "stopped",
+			"band": "trouble"
+		},
+		{
+			"id": "check",
+			"word": "To check",
+			"short": "to check",
+			"band": "to_check"
+		},
+		{
+			"id": "yours",
+			"word": "From your list",
+			"short": "from your list",
+			"band": "yours"
+		}
+	],
+	actions: [
+		{
+			"id": "new",
+			"word": "New",
+			"key": "Alt+N",
+			"consequence": "Starts a session on its own branch",
+			"cli": "mindflock new [--from FILE]",
+			"note": "one line of FILE per session"
+		},
+		{
+			"id": "message",
+			"word": "Message…",
+			"key": null,
+			"consequence": "Types your words into the session; queued if it is busy",
+			"cli": "mindflock msg NAME... -- TEXT",
+			"note": "several names: each gets it; the receipt counts \"2 of 2 sessions got it\""
+		},
+		{
+			"id": "answer",
+			"word": "the card's Yes / No",
+			"key": "Y / N",
+			"consequence": null,
+			"cli": "mindflock answer NAME yes|no [--note TEXT] [--pick N]",
+			"note": "the consequence is the effect line on the card"
+		},
+		{
+			"id": "sleep",
+			"word": "Sleep",
+			"key": null,
+			"consequence": "Frees its memory. Wakes on your next message",
+			"cli": "mindflock sleep NAME...",
+			"note": null
+		},
+		{
+			"id": "wake",
+			"word": "Wake",
+			"key": null,
+			"consequence": null,
+			"cli": "mindflock wake NAME...",
+			"note": null
+		},
+		{
+			"id": "pause",
+			"word": "Pause",
+			"key": null,
+			"consequence": "Stops at the end of its turn. Nothing is lost",
+			"cli": "mindflock pause NAME...",
+			"note": null
+		},
+		{
+			"id": "resume",
+			"word": "Resume",
+			"key": null,
+			"consequence": null,
+			"cli": "mindflock resume NAME...",
+			"note": null
+		},
+		{
+			"id": "move",
+			"word": "Move to ›",
+			"key": null,
+			"consequence": "Continues on {computer} at its next pause",
+			"cli": "mindflock send NAME COMPUTER",
+			"note": "alias move"
+		},
+		{
+			"id": "bring-back",
+			"word": "Bring back",
+			"key": null,
+			"consequence": "Returns it to this computer",
+			"cli": "mindflock send NAME --back",
+			"note": null
+		},
+		{
+			"id": "route",
+			"word": "Put on a route ›",
+			"key": "0–9 in the picker",
+			"consequence": "Starts {route} at its first stop, at once",
+			"cli": "mindflock route NAME ROUTE",
+			"note": null
+		},
+		{
+			"id": "stop-route",
+			"word": "Stop",
+			"key": null,
+			"consequence": "Ends the route where it is; the session, its work and its branch stay",
+			"cli": "mindflock route NAME --stop",
+			"note": "on Running by itself too"
+		},
+		{
+			"id": "run-again",
+			"word": "Run it again",
+			"key": "R",
+			"consequence": "Runs the stop again as it is",
+			"cli": "mindflock route NAME --again",
+			"note": null
+		},
+		{
+			"id": "skip",
+			"word": "Skip this stop",
+			"key": null,
+			"consequence": "Moves on; the stop is marked skipped, not done",
+			"cli": "mindflock route NAME --skip",
+			"note": null
+		},
+		{
+			"id": "restart",
+			"word": "Restart it",
+			"key": null,
+			"consequence": "Starts the agent again in the same session, with its history",
+			"cli": "mindflock restart NAME",
+			"note": null
+		},
+		{
+			"id": "close",
+			"word": "Close",
+			"key": "Ctrl+W",
+			"consequence": "Closes the session. Its branch stays; Recently closed brings it back",
+			"cli": "mindflock close NAME... [--yes]",
+			"note": null
+		},
+		{
+			"id": "delete",
+			"word": "Delete…",
+			"key": null,
+			"consequence": "Removes the session and its copy of the project. The branch stays unless you tick it",
+			"cli": "mindflock delete NAME... [--yes]",
+			"note": null
+		},
+		{
+			"id": "carry",
+			"word": "{word}: commit, push, open PR",
+			"key": "click",
+			"consequence": null,
+			"cli": "mindflock answer NAME yes --far review|commit|push|pr|merge",
+			"note": "the review Yes; its consequence is the project's rule, as a sentence; the CLI asks to confirm when it sends work out, unless --yes"
+		},
+		{
+			"id": "undo",
+			"word": "Undo",
+			"key": "Z",
+			"consequence": "Takes back your last answer, while that is still possible",
+			"cli": "mindflock answer --undo",
+			"note": null
+		},
+		{
+			"id": "select",
+			"word": "Select ▾",
+			"key": "Ctrl+click",
+			"consequence": null,
+			"cli": "--state asks|working|idle|asleep|review",
+			"note": "names or --state on any verb that takes NAME..."
+		}
+	],
+	banned: [
+		{
+			"not": "Asks permission",
+			"say": "Asks you"
+		},
+		{
+			"not": "Ready to check",
+			"say": "Review it"
+		},
+		{
+			"not": "Step failed",
+			"say": "Failed"
+		},
+		{
+			"not": "Halted",
+			"say": "Failed"
+		},
+		{
+			"not": "Awaiting task",
+			"say": "Idle"
+		},
+		{
+			"not": "Retry",
+			"say": "Run it again"
+		},
+		{
+			"not": "Rerun",
+			"say": "Run it again"
+		},
+		{
+			"not": "Ask agent to fix",
+			"say": "Let the agent fix it"
+		},
+		{
+			"not": "Approve & ship",
+			"say": "Looks great: commit, push, open PR"
+		},
+		{
+			"not": "Autopilot",
+			"say": "Running by itself"
+		},
+		{
+			"not": "Running routes",
+			"say": "Running by itself"
+		},
+		{
+			"not": "background jobs",
+			"say": "Running by itself"
+		},
+		{
+			"not": "Kill",
+			"say": "Stop"
+		},
+		{
+			"not": "Decisions",
+			"say": "Needs you"
+		},
+		{
+			"not": "Inbox",
+			"say": "Needs you"
+		},
+		{
+			"not": "waiting for you",
+			"say": "Needs you"
+		},
+		{
+			"not": "Perched",
+			"say": "Needs you"
+		},
+		{
+			"not": "this device",
+			"say": "This computer"
+		},
+		{
+			"not": "This device",
+			"say": "This computer"
+		},
+		{
+			"not": "Your devices",
+			"say": "Your computers"
+		},
+		{
+			"not": "Add a device",
+			"say": "Add a computer"
+		},
+		{
+			"not": "low on memory",
+			"say": "Memory: tight"
+		},
+		{
+			"not": "short on memory",
+			"say": "Memory: tight"
+		},
+		{
+			"not": "under pressure",
+			"say": "runs short"
+		},
+		{
+			"not": "overloaded",
+			"say": "CPU: busy"
+		},
+		{
+			"not": "Flew",
+			"say": "Moved to"
+		},
+		{
+			"not": "offload",
+			"say": "Move to"
+		},
+		{
+			"not": "Offload",
+			"say": "Move to"
+		},
+		{
+			"not": "offloaded",
+			"say": "moved for memory"
+		},
+		{
+			"not": "Offloaded",
+			"say": "Moved for memory"
+		},
+		{
+			"not": "send away",
+			"say": "Move to"
+		},
+		{
+			"not": "Move it back",
+			"say": "Bring back"
+		},
+		{
+			"not": "Keep it here",
+			"say": "Don't move it"
+		},
+		{
+			"not": "Repo stats",
+			"say": "Reports"
+		},
+		{
+			"not": "Optimizer",
+			"say": "Reports"
+		},
+		{
+			"not": "To-dos",
+			"say": "Your list"
+		},
+		{
+			"not": "agent mark",
+			"say": "the agent's logo"
+		},
+		{
+			"not": "agent icon",
+			"say": "the agent's logo"
+		},
+		{
+			"not": "Flight",
+			"say": "Route"
+		},
+		{
+			"not": "Flyway",
+			"say": "Route"
+		},
+		{
+			"not": "Cancel flight",
+			"say": "Stop"
+		},
+		{
+			"not": "the Sky",
+			"say": "Routes › Canvas"
+		},
+		{
+			"not": "the Overview",
+			"say": "Routes › Canvas"
+		},
+		{
+			"not": "the Router",
+			"say": "the top box"
+		},
+		{
+			"not": "Intake",
+			"say": "New"
+		},
+		{
+			"not": "New work",
+			"say": "New"
+		},
+		{
+			"not": "the status bar",
+			"say": "the bottom bar"
+		},
+		{
+			"not": "Mem",
+			"say": "Memory"
+		},
+		{
+			"not": "blast radius",
+			"say": "N files import it"
+		},
+		{
+			"not": "the Map",
+			"say": "also changed by <session>"
+		},
+		{
+			"not": "swarm",
+			"say": "a team"
+		},
+		{
+			"not": "Swarm",
+			"say": "A team"
+		},
+		{
+			"not": "sub-agents",
+			"say": "workers"
+		},
+		{
+			"not": "Catch up",
+			"say": "While you were away"
+		},
+		{
+			"not": "Digest",
+			"say": "While you were away"
+		},
+		{
+			"not": "Recap",
+			"say": "While you were away"
+		},
+		{
+			"not": "Tour",
+			"say": "About this page"
+		},
+		{
+			"not": "Coach",
+			"say": "About this page"
+		},
+		{
+			"not": "running time",
+			"say": "since"
+		}
+	]
+};
+//#endregion
+//#region src/words/index.ts
+var byId = (rows) => Object.fromEntries(rows.map((r) => [r.id, r]));
+words_default.states.map((s) => s.id);
+words_default.actions.map((a) => a.id);
+words_default.groups.map((g) => g.id);
+var STATES = byId(words_default.states);
+byId(words_default.actions);
+byId(words_default.groups);
+words_default.banned;
+function stateWord$1(id) {
+	return STATES[id].word;
+}
 //#endregion
 //#region src/lib/stateWords.ts
 var STATE_WORDS = {
@@ -24341,7 +24865,7 @@ var STATE_WORDS = {
 		needsYou: true
 	},
 	offline: {
-		label: "Agent closed",
+		label: stateWord$1("offline"),
 		tone: "failed",
 		needsYou: false
 	},
@@ -24720,11 +25244,11 @@ function fieldOptions(f) {
 		const value = typeof o === "string" ? o : String(o.value);
 		return {
 			value,
-			label: optionLabel$1(f, value, typeof o === "string" ? o : String(o.label || o.value))
+			label: optionLabel$2(f, value, typeof o === "string" ? o : String(o.label || o.value))
 		};
 	});
 }
-function optionLabel$1(f, value, fallback) {
+function optionLabel$2(f, value, fallback) {
 	const l = f?.option_labels?.[value];
 	return typeof l === "string" && l.trim() ? l : fallback;
 }
@@ -25819,9 +26343,6 @@ function storage$4() {
 function prefFieldFor(lsKey) {
 	return BY_LS.get(lsKey)?.field ?? null;
 }
-function lsKeyFor(field) {
-	return BY_FIELD.get(field).ls;
-}
 function coerce(p, v) {
 	switch (p.kind) {
 		case "json-object": return v && typeof v === "object" && !Array.isArray(v) ? v : void 0;
@@ -26147,32 +26668,32 @@ function flushPrefsOnHide(kv = storage$4()) {
 }
 //#endregion
 //#region src/lib/shell.ts
-function winctl() {
+function winctl$1() {
 	if (typeof window === "undefined") return void 0;
 	return window.winctl;
 }
 async function isFullScreen() {
 	try {
-		return await winctl()?.isFullScreen?.() === true;
+		return await winctl$1()?.isFullScreen?.() === true;
 	} catch {
 		return false;
 	}
 }
-function bridge$2() {
+function bridge$3() {
 	if (typeof window === "undefined") return void 0;
 	return window.mfshell;
 }
 function inShell() {
-	return !!bridge$2();
+	return !!bridge$3();
 }
 function isDevShell() {
-	return bridge$2()?.dev === true;
+	return bridge$3()?.dev === true;
 }
 function hasNativeWindowControls() {
-	return bridge$2()?.nativeTitleBar === true;
+	return bridge$3()?.nativeTitleBar === true;
 }
 function onFullScreenChanged(cb) {
-	const off = winctl()?.onFullScreenChanged?.(cb);
+	const off = winctl$1()?.onFullScreenChanged?.(cb);
 	return typeof off === "function" ? off : () => {};
 }
 //#endregion
@@ -26205,7 +26726,7 @@ function keyView(key) {
 	const v = key.slice(6);
 	return POP_VIEWS.includes(v) ? v : null;
 }
-function bridge$1() {
+function bridge$2() {
 	if (typeof window === "undefined") return void 0;
 	return window.mfwin;
 }
@@ -26251,13 +26772,13 @@ function popoutMayWrite(key) {
 }
 function popoutSupported() {
 	if (typeof window === "undefined" || isPopoutWindow()) return false;
-	if (inShell()) return !!bridge$1();
+	if (inShell()) return !!bridge$2();
 	if (typeof BroadcastChannel === "undefined") return false;
 	return (window.innerWidth || 0) > MIN_MAIN_WIDTH;
 }
 function viewPopoutSupported() {
 	if (!popoutSupported()) return false;
-	return !inShell() || !!bridge$1()?.views;
+	return !inShell() || !!bridge$2()?.views;
 }
 function splitKeys$1(keys) {
 	const titles = /* @__PURE__ */ new Set();
@@ -26331,7 +26852,7 @@ var registryInstalled = false;
 function installPopoutRegistry() {
 	if (registryInstalled || popoutTitle() !== null || typeof window === "undefined") return () => {};
 	registryInstalled = true;
-	const b = bridge$1();
+	const b = bridge$2();
 	if (b) {
 		const off = b.onChanged((titles) => usePopouts.getState().set(titles || []));
 		b.list().then((titles) => usePopouts.getState().set(titles || []), () => {});
@@ -26374,7 +26895,7 @@ async function openViewPopout(v, at = {}) {
 async function openKey(title, at) {
 	const width = Math.round(Math.max(at.width || DEFAULT_SIZE.width, MIN_SIZE.width));
 	const height = Math.round(Math.max(at.height || DEFAULT_SIZE.height, MIN_SIZE.height));
-	const b = bridge$1();
+	const b = bridge$2();
 	if (b) try {
 		return !!await b.open({
 			title,
@@ -26406,7 +26927,7 @@ async function openKey(title, at) {
 }
 function focusPopout(title) {
 	if (!isKeyOut(title)) return false;
-	const b = bridge$1();
+	const b = bridge$2();
 	if (b) {
 		b.focus(title).catch(() => {});
 		return true;
@@ -26421,7 +26942,7 @@ function focusPopout(title) {
 	return true;
 }
 function closePopout(title) {
-	const b = bridge$1();
+	const b = bridge$2();
 	if (b) {
 		b.close(title).catch(() => {});
 		return;
@@ -26442,7 +26963,7 @@ function closeViewPopout(v) {
 }
 function renamePopout(from, to) {
 	if (!from || !to || from === to) return;
-	const b = bridge$1();
+	const b = bridge$2();
 	if (b) {
 		b.rename(from, to).catch(() => {});
 		return;
@@ -26459,7 +26980,7 @@ function renamePopout(from, to) {
 	});
 }
 function focusMainWindow() {
-	bridge$1()?.focusMain().catch(() => {});
+	bridge$2()?.focusMain().catch(() => {});
 }
 function popoutName(title) {
 	let h = 0;
@@ -26467,7 +26988,7 @@ function popoutName(title) {
 	return `mf-popout-${(h >>> 0).toString(36)}`;
 }
 function announcePopout(getTitle, h = {}) {
-	if (bridge$1()) return () => {};
+	if (bridge$2()) return () => {};
 	const c = chan$1();
 	if (!c) return () => {};
 	const here = () => post$2({
@@ -26502,7 +27023,7 @@ function announcePopout(getTitle, h = {}) {
 }
 function closeThisPopout() {
 	const title = thisWindowKey();
-	const b = bridge$1();
+	const b = bridge$2();
 	if (b && title) {
 		b.close(title).catch(() => window.close());
 		return;
@@ -26992,7 +27513,13 @@ function tileMenuEntries(model, x) {
 				label: "Edit “" + r.name + "”…",
 				icon: "edit",
 				onSelect: r.onEdit
-			}
+			},
+			...r.onAddStop ? [{
+				id: "route-add-stop",
+				label: "Add a stop for this session…",
+				icon: "plus",
+				onSelect: r.onAddStop
+			}] : []
 		]
 	});
 	else if (x.onPutOnRoute && take("flyway")) push({
@@ -31778,11 +32305,6 @@ function planForSession(plans, row) {
 	if (!row || isVerifySession(row)) return null;
 	return planForSession$1([...plans || []], row);
 }
-function behaviorsOnARoute(plans, rows, titles) {
-	if (!plans?.length) return false;
-	const shown = new Set(titles);
-	return rows.some((r) => shown.has(r.title) && !!planForSession(plans, r));
-}
 function orphanPlans(plans, rows) {
 	const list = plans || [];
 	const owned = /* @__PURE__ */ new Set();
@@ -33389,7 +33911,7 @@ var NOT_YET = 4404;
 var NOT_READY = 4409;
 var PAUSED_CLOSE = 4423;
 var HELD_CLOSE = 4424;
-var RETRY_MS$1 = [
+var RETRY_MS = [
 	700,
 	1500,
 	3e3
@@ -33398,8 +33920,8 @@ var RETRY_MAX_MS = 3e3;
 var RETRY_LIMIT = 100;
 function retryAfter(code, attempts, reconnect) {
 	if (!reconnect || attempts >= RETRY_LIMIT || code === PAUSED_CLOSE || code === HELD_CLOSE) return null;
-	if (code === NOT_YET || code === NOT_READY) return RETRY_MS$1[attempts] ?? RETRY_MAX_MS;
-	if (code === 1006 || code === 1001 || attempts === 0) return RETRY_MS$1[attempts] ?? RETRY_MAX_MS;
+	if (code === NOT_YET || code === NOT_READY) return RETRY_MS[attempts] ?? RETRY_MAX_MS;
+	if (code === 1006 || code === 1001 || attempts === 0) return RETRY_MS[attempts] ?? RETRY_MAX_MS;
 	return null;
 }
 function isStarting(code) {
@@ -34692,6 +35214,7 @@ function publishWindowName() {
 	w.mindflock.displayName = windowName;
 	w.mindflock.slotNumber = slotNumber;
 	w.mindflock.openSession = openSession$2;
+	w.mindflock.openNeedsYou = (title) => useUi.getState().openDecisions(title ? { target: title } : {});
 }
 function openSession$2(title) {
 	if (!title) return;
@@ -38129,35 +38652,6 @@ function useFlightKinds(enabled = true) {
 	});
 }
 //#endregion
-//#region src/components/settings/savedCue.ts
-var ROW = ".set-row, .notif-channel, .ntfy-field-row, .set-switch-row, .ext-row-head";
-var SHOW_MS = 1600;
-var FRESH_MS = 5e3;
-var touched = null;
-var timers$1 = /* @__PURE__ */ new WeakMap();
-function noteTouched(target) {
-	if (target && typeof target.closest === "function") touched = {
-		el: target,
-		at: Date.now()
-	};
-}
-function cueTarget(el) {
-	const row = el.closest(ROW);
-	if (!row) return null;
-	return row.querySelector(".set-label") || row.querySelector(".prov-name") || row;
-}
-function flashSaved(el) {
-	const source = el ?? (touched && Date.now() - touched.at < FRESH_MS ? touched.el : null);
-	if (!source || !source.isConnected) return false;
-	const target = cueTarget(source);
-	if (!target) return false;
-	target.setAttribute("data-saved", "");
-	const prev = timers$1.get(target);
-	if (prev) clearTimeout(prev);
-	timers$1.set(target, setTimeout(() => target.removeAttribute("data-saved"), SHOW_MS));
-	return true;
-}
-//#endregion
 //#region src/lib/theme.ts
 function isLightNow() {
 	try {
@@ -38418,6 +38912,1678 @@ function InfoTip({ children, label = "More info", id, className, glyph = "info" 
 	] });
 }
 //#endregion
+//#region src/state/density.ts
+var DENSITIES = Object.freeze(["comfortable", "compact"]);
+var DEFAULT_DENSITY = "comfortable";
+var DENSITY_LABELS = Object.freeze({
+	comfortable: "Comfortable",
+	compact: "Compact"
+});
+var DENSITY_ATTR = "data-density";
+function normalizeDensity(raw) {
+	const w = typeof raw === "string" ? raw.trim().toLowerCase() : "";
+	return DENSITIES.includes(w) ? w : DEFAULT_DENSITY;
+}
+function densityFromSettings(doc) {
+	const ui = doc && typeof doc === "object" ? doc.ui : void 0;
+	return normalizeDensity(ui && typeof ui === "object" ? ui.density : void 0);
+}
+function applyDensity(d, root = defaultRoot()) {
+	if (!root) return;
+	if (d === "compact") root.setAttribute(DENSITY_ATTR, "compact");
+	else root.removeAttribute(DENSITY_ATTR);
+}
+function defaultRoot() {
+	return typeof document === "undefined" ? null : document.documentElement;
+}
+var DENSITY_STORAGE_KEY = "mf_density";
+function storage$3() {
+	try {
+		return typeof localStorage === "undefined" ? null : localStorage;
+	} catch {
+		return null;
+	}
+}
+function readStored$1() {
+	try {
+		return normalizeDensity(storage$3()?.getItem(DENSITY_STORAGE_KEY));
+	} catch {
+		return DEFAULT_DENSITY;
+	}
+}
+var current$5 = readStored$1();
+var listeners$17 = /* @__PURE__ */ new Set();
+function adoptDensity(d) {
+	applyDensity(d);
+	if (d === current$5) return;
+	current$5 = d;
+	try {
+		storage$3()?.setItem(DENSITY_STORAGE_KEY, d);
+	} catch {}
+	for (const l of [...listeners$17]) l();
+}
+function getDensity() {
+	return current$5;
+}
+var installed$4 = false;
+function installDensity() {
+	applyDensity(current$5);
+	if (installed$4) return;
+	installed$4 = true;
+	queryClient.getQueryCache().subscribe((ev) => {
+		if (ev.type !== "updated" || ev.query.queryKey[0] !== "settings" || ev.query.queryKey.length !== 1) return;
+		const doc = ev.query.state.data;
+		if (doc && ev.action.type === "success") adoptDensity(densityFromSettings(doc));
+	});
+	if (typeof window !== "undefined") window.addEventListener("storage", (e) => {
+		if (e.key === DENSITY_STORAGE_KEY) adoptDensity(readStored$1());
+	});
+	queryClient.fetchQuery({
+		queryKey: ["settings"],
+		queryFn: async () => (await api("/api/settings"))?.settings || {},
+		staleTime: 3e4
+	}).catch(() => {});
+}
+function subscribeDensity(fn) {
+	listeners$17.add(fn);
+	return () => listeners$17.delete(fn);
+}
+function useDensity() {
+	return (0, import_react.useSyncExternalStore)(subscribeDensity, getDensity, getDensity);
+}
+async function setDensity(d) {
+	const before = current$5;
+	const next = normalizeDensity(d);
+	adoptDensity(next);
+	try {
+		const res = await api("/api/settings", { json: { ui: { density: next } } });
+		if (res?.settings) putSettingsDoc(res.settings);
+	} catch {
+		adoptDensity(before);
+		toast("Couldn't save the density. Try again.");
+	}
+}
+//#endregion
+//#region src/icons/names.ts
+var ICON_FAMILIES = {
+	Views: [
+		"v-terminals",
+		"route",
+		"sidebar",
+		"popout",
+		"bird"
+	],
+	States: [
+		"st-working",
+		"st-asks",
+		"st-review",
+		"st-paused",
+		"st-failed",
+		"st-offline",
+		"st-waiting",
+		"st-idle",
+		"st-landed"
+	],
+	"Git and shipping": [
+		"branch",
+		"commit",
+		"push",
+		"pr",
+		"merge",
+		"ci",
+		"diff"
+	],
+	Places: [
+		"plus",
+		"incoming",
+		"send",
+		"idea",
+		"schedule",
+		"shared",
+		"gear",
+		"help",
+		"bell",
+		"mic",
+		"folder"
+	],
+	Actions: [
+		"agent",
+		"terminal",
+		"search",
+		"restart",
+		"play",
+		"pause",
+		"stop",
+		"copy",
+		"edit",
+		"trash",
+		"more",
+		"x",
+		"chev-l",
+		"chev-r",
+		"chev-u",
+		"chev-d",
+		"check",
+		"external",
+		"pin",
+		"star",
+		"filter",
+		"sort",
+		"keyboard",
+		"undo",
+		"grip",
+		"dot"
+	],
+	"Bar pills and popovers": [
+		"device",
+		"phone",
+		"queue",
+		"port",
+		"memory",
+		"cpu",
+		"update",
+		"account",
+		"flock",
+		"cloud",
+		"moon"
+	],
+	Decisions: [
+		"send-back",
+		"k-permission",
+		"k-review",
+		"k-stop",
+		"k-failed",
+		"k-paused",
+		"k-plan",
+		"k-question",
+		"k-followup",
+		"k-ship",
+		"k-account",
+		"k-move"
+	],
+	"Route stops": [
+		"stop-agent",
+		"stop-task",
+		"stop-session",
+		"stop-ship",
+		"stop-verify",
+		"stop-wait",
+		"stop-reviews",
+		"stop-checks",
+		"stop-command",
+		"stop-ticket",
+		"stop-notify",
+		"stop-add",
+		"stop-flown",
+		"stop-split",
+		"stop-join",
+		"stop-test",
+		"stop-sync",
+		"stop-checkpoint",
+		"stop-land",
+		"stop-budget",
+		"stop-review",
+		"stop-judge",
+		"stop-call",
+		"stop-listen",
+		"stop-someone",
+		"stop-preview",
+		"stop-loop",
+		"stop-screenshot",
+		"stop-you",
+		"stop-other"
+	]
+};
+var ICON_NAMES = Object.values(ICON_FAMILIES).flat();
+var STATE_TONE = {
+	"st-working": "text",
+	"st-asks": "attn",
+	"st-review": "attn",
+	"st-paused": "attn",
+	"st-failed": "danger",
+	"st-offline": "danger",
+	"st-waiting": "muted",
+	"st-idle": "muted",
+	"st-landed": "done"
+};
+var STATE_WORD$3 = {
+	"st-working": stateWord$1("working"),
+	"st-asks": stateWord$1("asks"),
+	"st-review": stateWord$1("review"),
+	"st-paused": stateWord$1("paused"),
+	"st-failed": stateWord$1("failed"),
+	"st-offline": stateWord$1("offline"),
+	"st-waiting": "Waiting",
+	"st-idle": stateWord$1("idle"),
+	"st-landed": stateWord$1("landed")
+};
+function stopIconName(kind) {
+	if (kind === "you" || kind === "perch") return "stop-you";
+	const name = "stop-" + kind;
+	return ICON_FAMILIES["Route stops"].includes(name) ? name : "stop-other";
+}
+function isIconName(name) {
+	return ICON_NAMES.includes(name);
+}
+//#endregion
+//#region src/icons/Icon.tsx
+function Icon({ name, size = 16, label, className, style }) {
+	const tone = STATE_TONE[name];
+	const cls = "mf-icon" + (tone ? " mf-icon-" + tone : "") + (className ? " " + className : "");
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("svg", {
+		className: cls,
+		"data-icon": name,
+		width: size,
+		height: size,
+		viewBox: "0 0 24 24",
+		fill: "none",
+		stroke: "currentColor",
+		strokeWidth: 1.6,
+		strokeLinecap: "round",
+		strokeLinejoin: "round",
+		focusable: "false",
+		style,
+		...label ? {
+			role: "img",
+			"aria-label": label
+		} : { "aria-hidden": true },
+		dangerouslySetInnerHTML: { __html: glyphMarkup(name) }
+	});
+}
+//#endregion
+//#region src/lib/platform.ts
+function bridge$1() {
+	if (typeof window === "undefined") return void 0;
+	return window.mfshell;
+}
+function shellPlatform() {
+	const p = bridge$1()?.platform;
+	return p === "win32" || p === "linux" || p === "darwin" ? p : null;
+}
+function drawsWindowButtons() {
+	const p = shellPlatform();
+	if (p !== "win32" && p !== "linux") return false;
+	return typeof window.winctl?.close === "function";
+}
+function onMac() {
+	if (typeof window === "undefined") return false;
+	const shell = bridge$1();
+	if (shell?.platform) return shell.platform === "darwin";
+	const nav = typeof navigator !== "undefined" ? navigator : null;
+	if (!nav) return false;
+	const p = nav.userAgentData?.platform || nav.platform || "";
+	return /mac/i.test(p) && !(nav.maxTouchPoints > 1);
+}
+var MAC_MOD = {
+	ctrl: "⌘",
+	cmd: "⌘",
+	alt: "⌥",
+	option: "⌥",
+	shift: "⇧"
+};
+function platformKey(hint, mac) {
+	const h = String(hint || "").trim();
+	if (!mac || !h) return h;
+	if (/^ctrl[+ ]space$/i.test(h)) return "⌘K";
+	const parts = h.split(/[+ ](?=.)/);
+	if (parts.length < 2) return h;
+	let out = "";
+	for (const p of parts) {
+		const m = MAC_MOD[p.toLowerCase()];
+		out += m ?? p;
+	}
+	return out;
+}
+function platformKeys(text, mac) {
+	if (!mac) return text;
+	return text.replace(/\b(?:Ctrl|Alt|Shift)(?:\+(?:Ctrl|Alt|Shift))*\+[A-Za-z0-9,/?]+(?:\b|(?=\s|$))/g, (k) => platformKey(k, true));
+}
+function shownKey(hint, mac = onMac()) {
+	const h = String(hint || "").trim();
+	if (!mac || !h) return hint;
+	if (/^ctrl[+ ]space$/i.test(h)) return "⌘K";
+	const out = [];
+	let mods = "";
+	for (const t of h.split(/\s+/)) {
+		const m = MAC_MOD[t.toLowerCase()];
+		if (m) {
+			mods += m;
+			continue;
+		}
+		out.push(mods + (t.length > 1 && t.includes("+") ? platformKey(t, true) : t));
+		mods = "";
+	}
+	if (mods) out.push(mods);
+	return out.join(" ");
+}
+function topBoxKey(mac) {
+	return mac ? "⌘K" : "Ctrl Space";
+}
+//#endregion
+//#region src/components/ui/Kbd.tsx
+function Kbd({ children, keys, label, className }) {
+	const a11y = label ? { "aria-label": label } : { "aria-hidden": true };
+	if (keys && keys.length) return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+		className: "ui-kbds" + (className ? " " + className : ""),
+		...label ? { role: "img" } : {},
+		...a11y,
+		children: keys.map((k, i) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("kbd", {
+			className: "ui-kbd",
+			children: shownKey(k)
+		}, i))
+	});
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("kbd", {
+		className: "ui-kbd" + (className ? " " + className : ""),
+		...a11y,
+		children: typeof children === "string" ? shownKey(children) : children
+	});
+}
+//#endregion
+//#region src/components/ui/Button.tsx
+function btnClass(variant = "secondary", size = "md") {
+	return "btn btn-" + (variant === "quiet" ? "ghost" : variant) + (size === "sm" ? " btn-sm" : size === "lg" ? " btn-lg" : "");
+}
+function Button({ variant = "secondary", size = "md", icon, kbd, className, type = "button", children, ...rest }) {
+	const iconOnly = icon !== void 0 && (children === void 0 || children === null || children === false);
+	const cls = btnClass(variant, size) + (iconOnly ? " btn-icon" : "") + (className ? " " + className : "");
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+		type,
+		className: cls,
+		...rest,
+		children: [
+			icon ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+				name: icon,
+				size: size === "lg" ? 16 : 14
+			}) : null,
+			children,
+			kbd ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Kbd, { children: kbd }) : null
+		]
+	});
+}
+//#endregion
+//#region src/components/ui/Card.tsx
+var REVEAL_EVENT = "mf-reveal-row";
+var LANDED_MS = 3e3;
+function rowById(id) {
+	if (typeof document === "undefined" || !id) return null;
+	return document.getElementById(id);
+}
+function land(el, focus) {
+	el.scrollIntoView?.({
+		block: "center",
+		behavior: "smooth"
+	});
+	el.classList.add("is-landed");
+	const t = Number(el.dataset.uiLanded || 0);
+	if (t) clearTimeout(t);
+	el.dataset.uiLanded = String(setTimeout(() => el.classList.remove("is-landed"), LANDED_MS));
+	if (focus) el.querySelector(".ui-row-ctl button:not(:disabled), .ui-row-ctl input:not(:disabled), .ui-row-ctl select, .ui-row-ctl textarea, .ui-row-ctl [tabindex='0']")?.focus({ preventScroll: true });
+}
+function moreLabel(count) {
+	return count ? `More options · ${count}` : "More options";
+}
+function Card({ title, sub, action, children, more, moreOpen, onMoreOpenChange, id, className }) {
+	const [ownOpen, setOwnOpen] = (0, import_react.useState)(false);
+	const open = moreOpen ?? ownOpen;
+	const setOpen = (0, import_react.useCallback)((v) => {
+		if (moreOpen === void 0) setOwnOpen(v);
+		onMoreOpenChange?.(v);
+	}, [moreOpen, onMoreOpenChange]);
+	const fold = (0, import_react.useRef)(null);
+	const wrap = (0, import_react.useRef)(null);
+	const auto = (0, import_react.useId)();
+	const titleId = auto + "-title";
+	const foldId = auto + "-fold";
+	(0, import_react.useEffect)(() => {
+		if (typeof document === "undefined") return;
+		const holds = (rid) => {
+			const el = rowById(rid);
+			return !!el && !!fold.current && fold.current.contains(el);
+		};
+		const onReveal = (e) => {
+			const rid = e.detail?.id;
+			if (rid && holds(rid)) setOpen(true);
+		};
+		const fromHash = () => {
+			const rid = decodeURIComponent(location.hash.slice(1));
+			const el = rid ? rowById(rid) : null;
+			if (!el || !wrap.current?.contains(el)) return;
+			if (holds(rid)) setOpen(true);
+			requestAnimationFrame(() => requestAnimationFrame(() => land(el, true)));
+		};
+		document.addEventListener(REVEAL_EVENT, onReveal);
+		window.addEventListener("hashchange", fromHash);
+		fromHash();
+		return () => {
+			document.removeEventListener(REVEAL_EVENT, onReveal);
+			window.removeEventListener("hashchange", fromHash);
+		};
+	}, [setOpen]);
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("section", {
+		ref: wrap,
+		id,
+		className: "ui-card-wrap" + (className ? " " + className : ""),
+		"aria-labelledby": titleId,
+		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("header", {
+			className: "ui-card-head",
+			children: [
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h3", {
+					id: titleId,
+					className: "ui-card-title",
+					children: title
+				}),
+				sub ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+					className: "ui-card-sub",
+					children: sub
+				}) : null,
+				action ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+					className: "ui-card-action",
+					children: action
+				}) : null
+			]
+		}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+			className: "ui-card",
+			children: [children, more ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+				type: "button",
+				className: "ui-card-more",
+				"aria-expanded": open,
+				"aria-controls": foldId,
+				onClick: () => setOpen(!open),
+				children: [
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+						name: "chev-r",
+						size: 12
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+						className: "ui-card-more-label",
+						children: moreLabel(more.count)
+					}),
+					more.summary && !open ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+						className: "ui-card-more-sum",
+						children: ["· ", more.summary]
+					}) : null
+				]
+			}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+				ref: fold,
+				id: foldId,
+				className: "ui-card-fold",
+				hidden: !open,
+				children: more.children
+			})] }) : null]
+		})]
+	});
+}
+//#endregion
+//#region src/components/ui/Chip.tsx
+function chipClass(o = {}) {
+	return "ui-chip" + (o.selected ? " is-sel" : "") + (o.outline ? " is-outline" : "") + (o.strong ? " is-strong" : "");
+}
+function Chip(props) {
+	const { children, icon, lead, n, selected, outline, strong, onClick, onRemove, removeLabel, disabled, title, className } = props;
+	const cls = chipClass({
+		selected,
+		outline,
+		strong
+	}) + (className ? " " + className : "");
+	const inner = /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
+		lead ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+			className: "ui-chip-lead",
+			children: lead
+		}) : icon ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+			name: icon,
+			size: 12
+		}) : null,
+		children !== void 0 ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+			className: "ui-chip-label",
+			children
+		}) : null,
+		n !== void 0 && n !== "" ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+			className: "ui-chip-n",
+			"aria-hidden": "true",
+			children: n
+		}) : null
+	] });
+	const remove = onRemove ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+		type: "button",
+		className: "ui-chip-x",
+		"aria-label": removeLabel ?? "Remove",
+		title: removeLabel ?? "Remove",
+		onClick: onRemove,
+		children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+			name: "x",
+			size: 12
+		})
+	}) : null;
+	if (onClick) return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+		type: "button",
+		className: cls,
+		"aria-pressed": selected === void 0 ? void 0 : selected,
+		disabled,
+		title,
+		onClick,
+		children: inner
+	}), remove] });
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+		className: cls,
+		title,
+		children: [inner, remove]
+	});
+}
+//#endregion
+//#region src/components/ui/Row.tsx
+var RowContext = (0, import_react.createContext)(null);
+function useRowLabels() {
+	return (0, import_react.useContext)(RowContext);
+}
+function rowHelpText(help, dflt) {
+	return [help, dflt === void 0 || dflt === "" ? "" : "Default: " + dflt].filter(Boolean).join(" · ");
+}
+function Row$2({ label, help, default: dflt, chips, id, children, className }) {
+	const auto = (0, import_react.useId)();
+	const labelId = auto + "-label";
+	const helpText = rowHelpText(help, dflt);
+	const helpId = helpText ? auto + "-help" : void 0;
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+		id,
+		className: "ui-row" + (className ? " " + className : ""),
+		"data-ui-row": "",
+		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+			className: "ui-row-text",
+			children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+				className: "ui-row-head",
+				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+					id: labelId,
+					className: "ui-row-label",
+					children: label
+				}), chips?.length ? chips.map((c, i) => typeof c === "string" ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Chip, {
+					outline: true,
+					children: c
+				}, i) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+					className: "ui-chips",
+					children: c
+				}, i)) : null]
+			}), helpText ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+				id: helpId,
+				className: "ui-row-help",
+				title: helpText,
+				children: helpText
+			}) : null]
+		}), children !== void 0 && children !== null ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+			className: "ui-row-ctl",
+			children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(RowContext.Provider, {
+				value: {
+					labelId,
+					helpId
+				},
+				children
+			})
+		}) : null]
+	});
+}
+function controlNaming(own, row) {
+	const labelledBy = own.labelledBy ?? (own.label ? void 0 : row?.labelId);
+	return {
+		"aria-label": own.label,
+		"aria-labelledby": labelledBy,
+		"aria-describedby": own.describedBy ?? row?.helpId
+	};
+}
+//#endregion
+//#region src/components/ui/Field.tsx
+function Field({ value, onChange, icon, end, label, invalid, inputRef, className, disabled, type = "text", ...rest }) {
+	const row = useRowLabels();
+	const naming = controlNaming({
+		label,
+		labelledBy: rest["aria-labelledby"],
+		describedBy: rest["aria-describedby"]
+	}, row);
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
+		className: "ui-field" + (invalid ? " is-invalid" : "") + (disabled ? " is-disabled" : "") + (className ? " " + className : ""),
+		children: [
+			icon ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+				name: icon,
+				size: 14
+			}) : null,
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
+				...rest,
+				ref: inputRef,
+				type,
+				className: "ui-field-input",
+				value,
+				disabled,
+				"aria-invalid": invalid || void 0,
+				onChange: (e) => onChange(e.target.value),
+				...naming
+			}),
+			end ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+				className: "ui-field-end",
+				children: end
+			}) : null
+		]
+	});
+}
+//#endregion
+//#region src/components/ui/Segment.tsx
+function segmentStep(options, from, step) {
+	const n = options.length;
+	for (let k = 1; k <= n; k++) {
+		const i = ((from + step * k) % n + n) % n;
+		if (!options[i].disabled) return i;
+	}
+	return from;
+}
+function Segment({ options, value, onChange, label, disabled, className }) {
+	const row = useRowLabels();
+	const refs = (0, import_react.useRef)([]);
+	const current = Math.max(0, options.findIndex((o) => o.value === value));
+	const choose = (i) => {
+		const o = options[i];
+		if (!o || o.disabled || disabled) return;
+		refs.current[i]?.focus();
+		if (o.value !== value) onChange(o.value);
+	};
+	const onKeyDown = (e) => {
+		let to = -1;
+		if (e.key === "ArrowRight" || e.key === "ArrowDown") to = segmentStep(options, current, 1);
+		else if (e.key === "ArrowLeft" || e.key === "ArrowUp") to = segmentStep(options, current, -1);
+		else if (e.key === "Home") to = segmentStep(options, -1, 1);
+		else if (e.key === "End") to = segmentStep(options, options.length, -1);
+		if (to < 0) return;
+		e.preventDefault();
+		choose(to);
+	};
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+		role: "radiogroup",
+		className: "ui-seg" + (className ? " " + className : ""),
+		"aria-disabled": disabled || void 0,
+		onKeyDown,
+		...controlNaming({ label }, row),
+		children: options.map((o, i) => {
+			const on = i === current;
+			return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+				id: o.id,
+				ref: (el) => {
+					refs.current[i] = el;
+				},
+				type: "button",
+				role: "radio",
+				"aria-checked": on,
+				tabIndex: on ? 0 : -1,
+				disabled: disabled || !!o.disabled,
+				title: o.disabled,
+				className: "ui-seg-opt" + (on ? " is-on" : ""),
+				onClick: () => choose(i),
+				children: [o.icon ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+					name: o.icon,
+					size: 14
+				}) : null, o.label]
+			}, o.value);
+		})
+	});
+}
+//#endregion
+//#region src/components/ui/Switch.tsx
+function Switch({ checked, onChange, label, disabled, id, className }) {
+	const row = useRowLabels();
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+		id,
+		type: "button",
+		role: "switch",
+		"aria-checked": checked,
+		disabled,
+		className: "ui-switch" + (className ? " " + className : ""),
+		onClick: () => onChange(!checked),
+		...controlNaming({ label }, row),
+		children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+			className: "ui-switch-knob",
+			"aria-hidden": "true"
+		})
+	});
+}
+//#endregion
+//#region src/components/ui/placement.ts
+var OPPOSITE = {
+	bottom: "top",
+	top: "bottom",
+	right: "left",
+	left: "right"
+};
+function room(a, vp, side, gap, margin) {
+	switch (side) {
+		case "bottom": return vp.height - margin - (a.y + a.height + gap);
+		case "top": return a.y - gap - margin;
+		case "right": return vp.width - margin - (a.x + a.width + gap);
+		case "left": return a.x - gap - margin;
+	}
+}
+function clamp(v, lo, hi) {
+	return hi < lo ? lo : Math.min(Math.max(v, lo), hi);
+}
+function place(anchor, size, vp, opts = {}) {
+	const { gap = 4, margin = 8, offset = 0 } = opts;
+	let side = opts.side ?? "bottom";
+	let align = opts.align ?? "start";
+	const vertical = side === "bottom" || side === "top";
+	const need = vertical ? size.height : size.width;
+	let maxHeight;
+	if (room(anchor, vp, side, gap, margin) < need) {
+		const other = OPPOSITE[side];
+		if (room(anchor, vp, other, gap, margin) >= need) side = other;
+		else {
+			if (room(anchor, vp, other, gap, margin) > room(anchor, vp, side, gap, margin)) side = other;
+			if (vertical) maxHeight = Math.max(0, room(anchor, vp, side, gap, margin));
+		}
+	}
+	let x;
+	let y;
+	const h = maxHeight !== void 0 ? Math.min(size.height, maxHeight) : size.height;
+	if (vertical) {
+		y = side === "bottom" ? anchor.y + anchor.height + gap : anchor.y - gap - h;
+		const lo = margin;
+		const hi = vp.width - margin - size.width;
+		const at = (al) => (al === "start" ? anchor.x : al === "end" ? anchor.x + anchor.width - size.width : anchor.x + (anchor.width - size.width) / 2) + offset;
+		x = at(align);
+		if (x < lo || x > hi) {
+			const flipped = align === "start" ? "end" : align === "end" ? "start" : "center";
+			const fx = at(flipped);
+			if (fx >= lo && fx <= hi) {
+				x = fx;
+				align = flipped;
+			}
+		}
+		x = clamp(x, lo, hi);
+	} else {
+		x = side === "right" ? anchor.x + anchor.width + gap : anchor.x - gap - size.width;
+		x = clamp(x, margin, vp.width - margin - size.width);
+		const lo = margin;
+		const hi = vp.height - margin - size.height;
+		const at = (al) => (al === "start" ? anchor.y : al === "end" ? anchor.y + anchor.height - size.height : anchor.y + (anchor.height - size.height) / 2) + offset;
+		y = at(align);
+		if (y < lo || y > hi) {
+			const flipped = align === "start" ? "end" : align === "end" ? "start" : "center";
+			const fy = at(flipped);
+			if (fy >= lo && fy <= hi) {
+				y = fy;
+				align = flipped;
+			}
+		}
+		if (size.height > vp.height - 2 * margin) maxHeight = vp.height - 2 * margin;
+		y = clamp(y, lo, hi);
+	}
+	const out = {
+		x: Math.round(x),
+		y: Math.round(y),
+		side,
+		align
+	};
+	if (maxHeight !== void 0) out.maxHeight = Math.floor(maxHeight);
+	return out;
+}
+function anchorElement(a) {
+	if ("el" in a) return a.el;
+	if ("ref" in a) return a.ref.current;
+	return null;
+}
+function anchorBox(a) {
+	if ("point" in a) return {
+		x: a.point.x,
+		y: a.point.y,
+		width: 0,
+		height: 0
+	};
+	if ("rect" in a) return a.rect;
+	const el = anchorElement(a);
+	if (!el) return null;
+	const r = el.getBoundingClientRect();
+	return {
+		x: r.left,
+		y: r.top,
+		width: r.width,
+		height: r.height
+	};
+}
+var hasDom = typeof document !== "undefined";
+var useIsoLayoutEffect = hasDom ? import_react.useLayoutEffect : import_react.useEffect;
+function inLayer(node) {
+	if (typeof document === "undefined") return node;
+	return (0, import_react_dom.createPortal)(node, document.body);
+}
+function useFloatPosition(anchor, surface, opts) {
+	const [placement, setPlacement] = (0, import_react.useState)(null);
+	const optsKey = JSON.stringify(opts);
+	const anchorKey = "point" in anchor ? `${anchor.point.x},${anchor.point.y}` : "rect" in anchor ? JSON.stringify(anchor.rect) : "";
+	const anchorRef = (0, import_react.useRef)(anchor);
+	anchorRef.current = anchor;
+	const update = (0, import_react.useCallback)(() => {
+		const el = surface.current;
+		const box = anchorBox(anchorRef.current);
+		if (!el || !box) return;
+		const prev = el.style.maxHeight;
+		el.style.maxHeight = "";
+		const size = {
+			width: el.offsetWidth,
+			height: el.offsetHeight
+		};
+		el.style.maxHeight = prev;
+		const next = place(box, size, {
+			width: window.innerWidth,
+			height: window.innerHeight
+		}, JSON.parse(optsKey));
+		setPlacement((p) => p && p.x === next.x && p.y === next.y && p.side === next.side && p.align === next.align && p.maxHeight === next.maxHeight ? p : next);
+	}, [surface, optsKey]);
+	useIsoLayoutEffect(() => {
+		update();
+	}, [update, anchorKey]);
+	(0, import_react.useEffect)(() => {
+		if (!hasDom) return;
+		window.addEventListener("resize", update);
+		window.addEventListener("scroll", update, true);
+		const ro = typeof ResizeObserver !== "undefined" && surface.current ? new ResizeObserver(() => update()) : null;
+		if (ro && surface.current) ro.observe(surface.current);
+		return () => {
+			window.removeEventListener("resize", update);
+			window.removeEventListener("scroll", update, true);
+			ro?.disconnect();
+		};
+	}, [update]);
+	return {
+		style: placement ? {
+			left: placement.x,
+			top: placement.y,
+			...placement.maxHeight !== void 0 ? { maxHeight: placement.maxHeight } : {}
+		} : {
+			left: 0,
+			top: 0,
+			visibility: "hidden"
+		},
+		placement
+	};
+}
+var FLOAT_TREE_ATTR = "data-mf-float-tree";
+function useTreeId(given) {
+	const auto = (0, import_react.useId)();
+	return given ?? "mf-tree-" + auto.replace(/[^A-Za-z0-9_-]/g, "");
+}
+function useDismiss(opts) {
+	const ref = (0, import_react.useRef)(opts);
+	ref.current = opts;
+	const enabled = opts.enabled ?? true;
+	(0, import_react.useEffect)(() => {
+		if (!hasDom || !enabled) return;
+		const onDown = (e) => {
+			const t = e.target;
+			if (!t || !(t instanceof Element)) return;
+			if (inTree(t, ref.current.tree)) return;
+			const a = ref.current.anchor ? anchorElement(ref.current.anchor) : null;
+			if (a && a.contains(t)) return;
+			ref.current.onOutside();
+		};
+		const onKey = (e) => {
+			if (e.key !== "Escape" || e.defaultPrevented) return;
+			e.preventDefault();
+			(ref.current.onEscape ?? ref.current.onOutside)();
+		};
+		document.addEventListener("pointerdown", onDown, true);
+		document.addEventListener("keydown", onKey);
+		return () => {
+			document.removeEventListener("pointerdown", onDown, true);
+			document.removeEventListener("keydown", onKey);
+		};
+	}, [enabled]);
+}
+function useReturnFocus(inside, prefer) {
+	const before = (0, import_react.useRef)(null);
+	const ref = (0, import_react.useRef)({
+		inside,
+		prefer
+	});
+	ref.current = {
+		inside,
+		prefer
+	};
+	useIsoLayoutEffect(() => {
+		if (!hasDom) return;
+		before.current = document.activeElement;
+		return () => {
+			const active = document.activeElement;
+			if (!(!active || active === document.body || ref.current.inside(active))) return;
+			const back = ref.current.prefer && anchorElement(ref.current.prefer) || before.current;
+			if (back && back.isConnected) back.focus({ preventScroll: true });
+		};
+	}, []);
+}
+function inTree(el, tree) {
+	return el.closest(`[${FLOAT_TREE_ATTR}="${tree}"]`) !== null;
+}
+//#endregion
+//#region src/components/ui/Picker.tsx
+function pickerRank(item, q) {
+	const s = q.trim().toLowerCase();
+	if (!s) return 0;
+	const name = item.label.toLowerCase();
+	if (name.startsWith(s)) return 0;
+	if (name.split(/[\s\-_/.·]+/).some((w) => w.startsWith(s))) return 1;
+	if (name.includes(s)) return 2;
+	if (item.id.toLowerCase().includes(s) || (item.keywords ?? []).some((k) => k.toLowerCase().includes(s))) return 3;
+	return -1;
+}
+function filterPicker(items, q) {
+	if (!q.trim()) return items;
+	return items.map((item, i) => ({
+		item,
+		i,
+		r: pickerRank(item, q)
+	})).filter((x) => x.r >= 0).sort((a, b) => a.r - b.r || a.i - b.i).map((x) => x.item);
+}
+function pickerDigits(items, numbered = false) {
+	const out = /* @__PURE__ */ new Map();
+	const taken = /* @__PURE__ */ new Set();
+	for (const it of items) if (it.digit !== void 0) out.set(it.id, it.digit), taken.add(it.digit);
+	if (numbered) {
+		const free = [
+			1,
+			2,
+			3,
+			4,
+			5,
+			6,
+			7,
+			8,
+			9,
+			0
+		].filter((d) => !taken.has(d));
+		for (const it of items) {
+			if (out.has(it.id) || it.disabled) continue;
+			const d = free.shift();
+			if (d === void 0) break;
+			out.set(it.id, d);
+		}
+	}
+	return out;
+}
+function itemForDigit(items, digits, key) {
+	if (!/^[0-9]$/.test(key)) return void 0;
+	const d = Number(key);
+	return items.find((it) => digits.get(it.id) === d && !it.disabled);
+}
+function unusableFoldLabel(u) {
+	return `${u.label} · ${u.items.length} more`;
+}
+function pickerEntries(items, unusable, q, expanded, footer) {
+	const entries = filterPicker(items, q).map((item) => ({
+		kind: "item",
+		item
+	}));
+	let unusableLabelAt = -1;
+	if (unusable && unusable.items.length) {
+		if (!q.trim() && !expanded) entries.push({ kind: "expand" });
+		else {
+			const more = filterPicker(unusable.items, q);
+			if (more.length) unusableLabelAt = entries.length;
+			for (const item of more) entries.push({
+				kind: "unusable",
+				item
+			});
+		}
+	}
+	if (footer) entries.push({ kind: "foot" });
+	return {
+		entries,
+		unusableLabelAt
+	};
+}
+function PickerList(props) {
+	const { label, items, unusable, footer, value, onPick, onClose, anchor, numbered } = props;
+	const tree = useTreeId();
+	const auto = (0, import_react.useId)();
+	const id = props.id ?? auto;
+	const surface = (0, import_react.useRef)(null);
+	const input = (0, import_react.useRef)(null);
+	const list = (0, import_react.useRef)(null);
+	const [q, setQ] = (0, import_react.useState)(props.initialQuery ?? "");
+	const [expanded, setExpanded] = (0, import_react.useState)(false);
+	const digits = (0, import_react.useMemo)(() => pickerDigits(items, numbered), [items, numbered]);
+	const { entries, unusableLabelAt } = pickerEntries(items, unusable, q, expanded, footer);
+	const firstActive = () => {
+		if (!q.trim()) {
+			const cur = entries.findIndex((e) => e.kind === "item" && e.item.id === value);
+			if (cur >= 0) return cur;
+		}
+		return entries.findIndex((e) => e.kind !== "item" || !e.item.disabled);
+	};
+	const [active, setActive] = (0, import_react.useState)(firstActive);
+	const lastQ = (0, import_react.useRef)(q);
+	if (lastQ.current !== q) {
+		lastQ.current = q;
+		const i = entries.findIndex((e) => e.kind !== "item" || !e.item.disabled);
+		if (i !== active) setActive(i);
+	}
+	useDismiss({
+		tree,
+		anchor,
+		onOutside: () => onClose("outside"),
+		onEscape: () => onClose("escape")
+	});
+	useReturnFocus((el) => inTree(el, tree), anchor);
+	const { style, placement } = useFloatPosition(anchor, surface, {
+		side: "bottom",
+		align: "start",
+		gap: 4
+	});
+	const placed = placement !== null;
+	useIsoLayoutEffect(() => {
+		if (placed) input.current?.focus({ preventScroll: true });
+	}, [placed]);
+	const rowId = (i) => `${id}-r${i}`;
+	(0, import_react.useEffect)(() => {
+		if (active < 0 || typeof document === "undefined") return;
+		document.getElementById(rowId(active))?.scrollIntoView?.({ block: "nearest" });
+	}, [active, expanded]);
+	const activate = (i) => {
+		const e = entries[i];
+		if (!e) return;
+		if (e.kind === "item") {
+			if (e.item.disabled) return;
+			onClose("select");
+			onPick(e.item.id);
+		} else if (e.kind === "unusable") {
+			if (!unusable?.onPick) return;
+			onClose("select");
+			unusable.onPick(e.item);
+		} else if (e.kind === "expand") {
+			setExpanded(true);
+			setActive(i);
+		} else {
+			onClose("select");
+			footer?.onSelect();
+		}
+	};
+	const move = (step) => {
+		const n = entries.length;
+		if (!n) return;
+		let i = active;
+		for (let k = 0; k < n; k++) {
+			i = ((i + step) % n + n) % n;
+			const e = entries[i];
+			if (e.kind !== "item" || !e.item.disabled) break;
+		}
+		setActive(i);
+	};
+	const onKeyDown = (e) => {
+		let handled = true;
+		if (e.key === "ArrowDown") move(1);
+		else if (e.key === "ArrowUp") move(-1);
+		else if (e.key === "Enter") activate(active);
+		else if (e.key === "Escape") {
+			if (q) setQ("");
+			else onClose("escape");
+		} else if (e.key === "Tab") onClose("tab");
+		else if (!q && !e.ctrlKey && !e.metaKey && !e.altKey && itemForDigit(items, digits, e.key)) {
+			const it = itemForDigit(items, digits, e.key);
+			onClose("select");
+			onPick(it.id);
+		} else handled = false;
+		if (handled) {
+			e.preventDefault();
+			e.stopPropagation();
+		}
+	};
+	const row = (i, content, cls, extra = {}) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+		id: rowId(i),
+		role: "option",
+		"aria-selected": active === i,
+		className: "mf-mrow" + (active === i ? " is-active" : "") + cls,
+		onPointerMove: (ev) => {
+			if (ev.pointerType === "mouse" && active !== i) setActive(i);
+		},
+		onMouseDown: (ev) => ev.preventDefault(),
+		onClick: () => activate(i),
+		...extra,
+		children: content
+	}, i + "-" + cls);
+	const itemContent = (it, detail, checked) => {
+		const d = digits.get(it.id);
+		const right = it.disabled ?? detail ?? it.detail;
+		return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+				className: "mf-mrow-ic",
+				"aria-hidden": "true",
+				children: it.logo ?? (it.icon ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+					name: it.icon,
+					size: 14
+				}) : null)
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+				className: "mf-mrow-label",
+				children: it.label
+			}),
+			right ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+				className: "mf-mrow-detail",
+				children: right
+			}) : null,
+			checked ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+				name: "check",
+				size: 14,
+				className: "mf-mrow-sub"
+			}) : null,
+			d !== void 0 && !q ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("kbd", {
+				className: "mf-mrow-key",
+				"aria-hidden": "true",
+				children: d
+			}) : null
+		] });
+	};
+	const body = [];
+	const footRow = [];
+	entries.forEach((e, i) => {
+		if (i === unusableLabelAt && unusable) body.push(/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+			className: "mf-mlabel",
+			role: "presentation",
+			children: unusable.label
+		}, "u-label"));
+		if (e.kind === "item") {
+			const checked = e.item.id === value;
+			body.push(row(i, itemContent(e.item, void 0, checked), (e.item.disabled ? " is-disabled" : "") + (checked ? " is-checked" : ""), {
+				"aria-disabled": e.item.disabled ? true : void 0,
+				"aria-label": [e.item.label, e.item.disabled ?? e.item.detail].filter(Boolean).join(", ")
+			}));
+		} else if (e.kind === "unusable") body.push(row(i, itemContent(e.item, unusable?.detail), unusable?.onPick ? "" : " is-disabled", { "aria-label": [
+			e.item.label,
+			unusable?.label,
+			unusable?.detail
+		].filter(Boolean).join(", ") }));
+		else if (e.kind === "expand" && unusable) body.push(row(i, /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+				className: "mf-mrow-ic",
+				"aria-hidden": "true"
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+				className: "mf-mrow-label",
+				children: unusableFoldLabel(unusable)
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+				name: "chev-d",
+				size: 12,
+				className: "mf-mrow-sub"
+			})
+		] }), " ui-picker-fold", { "aria-expanded": false }));
+		else if (e.kind === "foot" && footer) footRow.push(row(i, /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+			className: "mf-mrow-ic",
+			"aria-hidden": "true",
+			children: footer.icon ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+				name: footer.icon,
+				size: 14
+			}) : null
+		}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+			className: "mf-mrow-label",
+			children: footer.label
+		})] }), " ui-picker-action"));
+	});
+	const nothing = !entries.some((e) => e.kind === "item" || e.kind === "unusable" || e.kind === "expand");
+	const width = Math.min(340, Math.max(260, props.minWidth ?? 0));
+	return inLayer(/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+		ref: surface,
+		className: "mf-float mf-menu ui-picker-menu",
+		"data-side": placement?.side,
+		[FLOAT_TREE_ATTR]: tree,
+		style: {
+			...style,
+			width
+		},
+		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+			className: "ui-picker-search",
+			children: [
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+					name: "search",
+					size: 14
+				}),
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
+					ref: input,
+					type: "text",
+					role: "combobox",
+					"aria-label": props.searchPlaceholder ?? "Find",
+					"aria-expanded": true,
+					"aria-controls": id,
+					"aria-autocomplete": "list",
+					"aria-activedescendant": active >= 0 ? rowId(active) : void 0,
+					placeholder: props.searchPlaceholder ?? "Find…",
+					value: q,
+					spellCheck: false,
+					autoComplete: "off",
+					onChange: (e) => setQ(e.target.value),
+					onKeyDown
+				}),
+				!q && digits.size ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Kbd, { children: "0–9" }) : null
+			]
+		}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+			id,
+			role: "listbox",
+			"aria-label": label,
+			className: "ui-picker-box",
+			children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+				ref: list,
+				className: "ui-picker-list",
+				role: "presentation",
+				children: [body, nothing ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+					className: "ui-picker-none",
+					children: q.trim() ? `Nothing matches “${q.trim()}”` : "Nothing to pick yet"
+				}) : null]
+			}), footRow.length ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+				className: "ui-picker-foot",
+				role: "presentation",
+				children: footRow
+			}) : null]
+		})]
+	}));
+}
+function Picker(props) {
+	const { label, items, unusable, value, onChange, numbered, disabled } = props;
+	const row = useRowLabels();
+	const field = (0, import_react.useRef)(null);
+	const [ownOpen, setOwnOpen] = (0, import_react.useState)(false);
+	const [seed, setSeed] = (0, import_react.useState)("");
+	const open = props.open ?? ownOpen;
+	const setOpen = (v) => {
+		if (props.open === void 0) setOwnOpen(v);
+		props.onOpenChange?.(v);
+	};
+	const listId = (0, import_react.useId)();
+	const digits = (0, import_react.useMemo)(() => pickerDigits(items, numbered), [items, numbered]);
+	const picked = items.find((i) => i.id === value) ?? unusable?.items.find((i) => i.id === value);
+	const onKeyDown = (e) => {
+		if (disabled || e.ctrlKey || e.metaKey || e.altKey) return;
+		if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+			e.preventDefault();
+			setSeed("");
+			setOpen(true);
+			return;
+		}
+		const it = itemForDigit(items, digits, e.key);
+		if (it) {
+			e.preventDefault();
+			onChange(it.id);
+			return;
+		}
+		if (e.key.length === 1 && e.key !== " ") {
+			e.preventDefault();
+			setSeed(e.key);
+			setOpen(true);
+		}
+	};
+	const naming = controlNaming({ label: void 0 }, row);
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+		ref: field,
+		id: props.id,
+		type: "button",
+		className: "ui-picker" + (props.className ? " " + props.className : ""),
+		"aria-haspopup": "listbox",
+		"aria-expanded": open,
+		"aria-controls": open ? listId : void 0,
+		"aria-labelledby": naming["aria-labelledby"],
+		"aria-describedby": naming["aria-describedby"],
+		"aria-label": naming["aria-labelledby"] ? void 0 : [label, picked?.label].filter(Boolean).join(": ") || void 0,
+		disabled,
+		onClick: () => {
+			setSeed("");
+			setOpen(!open);
+		},
+		onKeyDown,
+		children: [
+			picked?.logo || picked?.icon ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+				className: "ui-picker-lead",
+				children: picked.logo ?? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+					name: picked.icon,
+					size: 14
+				})
+			}) : null,
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+				className: "ui-picker-value" + (picked ? "" : " is-empty"),
+				children: picked?.label ?? props.placeholder ?? "Choose…"
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+				name: "chev-d",
+				size: 12
+			})
+		]
+	}), open ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(PickerList, {
+		id: listId,
+		label: label ?? "Choose",
+		items,
+		unusable,
+		footer: props.footer,
+		value,
+		numbered,
+		searchPlaceholder: props.searchPlaceholder,
+		initialQuery: seed,
+		anchor: { ref: field },
+		minWidth: field.current?.offsetWidth,
+		onPick: onChange,
+		onClose: () => setOpen(false)
+	}) : null] });
+}
+//#endregion
+//#region src/components/settings/savedCue.ts
+var ROW = ".ui-row, .set-row, .notif-channel, .ntfy-field-row, .set-switch-row, .ext-row-head";
+var SHOW_MS = 1600;
+var FRESH_MS = 5e3;
+var touched = null;
+var timers$1 = /* @__PURE__ */ new WeakMap();
+function noteTouched(target) {
+	if (target && typeof target.closest === "function") touched = {
+		el: target,
+		at: Date.now()
+	};
+}
+function cueTarget(el) {
+	const row = el.closest(ROW);
+	if (!row) return null;
+	return row.querySelector(".ui-row-label") || row.querySelector(".set-label") || row.querySelector(".prov-name") || row;
+}
+function flashSaved(el) {
+	const source = el ?? (touched && Date.now() - touched.at < FRESH_MS ? touched.el : null);
+	if (!source || !source.isConnected) return false;
+	const target = cueTarget(source);
+	if (!target) return false;
+	target.setAttribute("data-saved", "");
+	const prev = timers$1.get(target);
+	if (prev) clearTimeout(prev);
+	timers$1.set(target, setTimeout(() => target.removeAttribute("data-saved"), SHOW_MS));
+	return true;
+}
+//#endregion
+//#region src/components/InlineConfirm.tsx
+function InlineConfirm(props) {
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+		className: "set-confirm",
+		role: "alertdialog",
+		"aria-label": props.title,
+		id: props.id,
+		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
+			className: "set-confirm-text",
+			children: [
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("strong", { children: props.title }),
+				" ",
+				props.body
+			]
+		}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+			className: "set-confirm-actions",
+			children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+				type: "button",
+				className: "btn btn-secondary btn-sm",
+				autoFocus: true,
+				disabled: props.busy,
+				onClick: props.onCancel,
+				children: props.cancelLabel ?? "Cancel"
+			}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+				type: "button",
+				className: props.kind === "primary" ? "btn btn-primary btn-sm set-confirm-yes" : "btn btn-danger btn-sm set-confirm-yes",
+				disabled: props.busy,
+				onClick: props.onConfirm,
+				children: props.confirmLabel
+			})]
+		})]
+	});
+}
+//#endregion
+//#region src/components/settings/useSettings.tsx
+var SECRET_MASK = "•••set";
+function settingsStatus(q) {
+	if (q.data !== void 0) return "ready";
+	return q.isError && !q.isFetching ? "error" : "loading";
+}
+var EMPTY_SETTINGS = {};
+function useSettingsModel(open) {
+	const doc = useSettingsDoc(open);
+	const settings = doc.data ?? EMPTY_SETTINGS;
+	const status = settingsStatus(doc);
+	const reload = (0, import_react.useCallback)(async () => {
+		try {
+			await fetchSettingsDoc();
+		} catch {}
+	}, []);
+	const saveField = (0, import_react.useCallback)(async (group, field, value) => {
+		try {
+			putSettingsDoc((await api("/api/settings", { json: { [group]: { [field]: value } } }))?.settings || {});
+			refreshConfig();
+			if (!flashSaved()) toast("Saved");
+			return true;
+		} catch (err) {
+			toast("Save failed: " + (err.message || field));
+			reload();
+			return false;
+		}
+	}, [reload]);
+	const saveGroups = (0, import_react.useCallback)(async (patches, okMsg) => {
+		const groups = Object.keys(patches);
+		if (!groups.length) return true;
+		try {
+			putSettingsDoc((await api("/api/settings", { json: patches }))?.settings || {});
+			refreshConfig();
+			if (okMsg) toast(okMsg);
+			return true;
+		} catch (err) {
+			toast("Save failed: " + (err.message || groups.join(", ")));
+			reload();
+			return false;
+		}
+	}, [reload]);
+	return {
+		settings,
+		status,
+		reload,
+		saveField,
+		saveGroup: (0, import_react.useCallback)((group, patch, okMsg) => saveGroups({ [group]: patch }, okMsg), [saveGroups]),
+		saveGroups,
+		get: (0, import_react.useCallback)((group, field) => {
+			const g = settings[group];
+			return g && typeof g === "object" ? g[field] : void 0;
+		}, [settings])
+	};
+}
+var SettingsCtx = (0, import_react.createContext)(null);
+function useSettings() {
+	const ctx = (0, import_react.useContext)(SettingsCtx);
+	if (!ctx) throw new Error("useSettings outside SettingsDialog");
+	return ctx;
+}
+function numberFieldError(raw, min = 0, placeholder = "") {
+	const v = raw.trim();
+	if (!v) return "";
+	const n = Number(v);
+	if (Number.isFinite(n) && n >= min) return "";
+	const blank = placeholder && !/^[\d.]+$/.test(placeholder) ? ", or leave it blank for " + placeholder : "";
+	return "Enter a number, " + min + " or more" + blank + ".";
+}
+function SettingField(props) {
+	const s = useSettings();
+	const stored = s.get(props.group, props.field);
+	const isSecret = props.type === "password";
+	const display = isSecret ? "" : stored == null ? "" : String(stored);
+	const [value, setValue] = (0, import_react.useState)(display);
+	const [error, setError] = (0, import_react.useState)("");
+	(0, import_react.useEffect)(() => setValue(display), [display]);
+	const commit = () => {
+		if (isSecret && value === "") return;
+		if (props.type === "number") {
+			const why = numberFieldError(value, props.min ?? 0, props.placeholder || "");
+			setError(why);
+			if (why) return;
+		}
+		if (value === display && !isSecret) return;
+		s.saveField(props.group, props.field, value).then((ok) => {
+			if (ok && isSecret) setValue((cur) => cur === value ? "" : cur);
+		});
+	};
+	if (props.options) return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("select", {
+		"data-group": props.group,
+		"data-field": props.field,
+		className: props.className,
+		title: props.title,
+		value: display,
+		onChange: (e) => s.saveField(props.group, props.field, e.target.value),
+		children: props.options.map((o) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
+			value: o.value,
+			children: o.label
+		}, o.value))
+	});
+	const input = /* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
+		"data-group": props.group,
+		"data-field": props.field,
+		type: props.type || "text",
+		min: props.type === "number" ? props.min ?? 0 : void 0,
+		"aria-invalid": error ? true : void 0,
+		className: props.className,
+		autoComplete: "off",
+		spellCheck: false,
+		placeholder: isSecret && stored === SECRET_MASK ? "•••set (saved)" : props.placeholder,
+		title: props.title,
+		value,
+		onChange: (e) => {
+			setValue(e.target.value);
+			if (error) setError("");
+		},
+		onBlur: commit,
+		onKeyDown: (e) => {
+			if (e.key === "Enter") e.target.blur();
+		}
+	});
+	if (!error) return input;
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [input, /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+		className: "set-field-error",
+		role: "alert",
+		children: error
+	})] });
+}
+//#endregion
+//#region src/components/settings/rows.tsx
+function storedOn(v, dflt) {
+	if (v === void 0 || v === null || v === "") return dflt;
+	return v !== false && v !== "false" && v !== "0" && v !== 0;
+}
+function savedAt(id) {
+	if (!id || typeof document === "undefined") return false;
+	return flashSaved(document.getElementById(id));
+}
+function SettingSwitchRow({ group, field, dflt = false, extra, ...row }) {
+	const s = useSettings();
+	const on = storedOn(s.get(group, field), dflt);
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(Row$2, {
+		id: row.id ?? group + "." + field,
+		...row,
+		children: [extra, /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Switch, {
+			checked: on,
+			onChange: (v) => void s.saveField(group, field, v)
+		})]
+	});
+}
+function SettingNumberRow({ group, field, unit, min = 0, max, step, placeholder, default: dflt, ...row }) {
+	const s = useSettings();
+	const stored = s.get(group, field);
+	const shown = stored == null ? "" : String(stored);
+	const [v, setV] = (0, import_react.useState)(shown);
+	const [err, setErr] = (0, import_react.useState)("");
+	(0, import_react.useEffect)(() => setV(shown), [shown]);
+	const commit = () => {
+		const why = numberFieldError(v, min, placeholder || "");
+		setErr(why);
+		if (why || v.trim() === shown) return;
+		s.saveField(group, field, v.trim());
+	};
+	const id = row.id ?? group + "." + field;
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Row$2, {
+		...row,
+		id,
+		help: err || row.help,
+		default: err ? void 0 : dflt,
+		children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Field, {
+			className: "set-num",
+			type: "number",
+			inputMode: "numeric",
+			min,
+			max,
+			step,
+			value: v,
+			placeholder: placeholder ?? (dflt !== void 0 ? String(dflt) : void 0),
+			invalid: !!err,
+			end: unit ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+				className: "set-unit",
+				children: unit
+			}) : void 0,
+			"data-group": group,
+			"data-field": field,
+			onChange: (x) => {
+				setV(x);
+				if (err) setErr("");
+			},
+			onBlur: commit,
+			onKeyDown: (e) => {
+				if (e.key === "Enter") e.target.blur();
+			}
+		})
+	});
+}
+function SettingTextRow({ group, field, placeholder, wide, ...row }) {
+	const s = useSettings();
+	const stored = s.get(group, field);
+	const shown = stored == null ? "" : String(stored);
+	const [v, setV] = (0, import_react.useState)(shown);
+	(0, import_react.useEffect)(() => setV(shown), [shown]);
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Row$2, {
+		...row,
+		id: row.id ?? group + "." + field,
+		children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Field, {
+			className: wide ? "set-text set-text-wide" : "set-text",
+			value: v,
+			placeholder,
+			autoComplete: "off",
+			spellCheck: false,
+			"data-group": group,
+			"data-field": field,
+			onChange: setV,
+			onBlur: () => {
+				if (v !== shown) s.saveField(group, field, v);
+			},
+			onKeyDown: (e) => {
+				if (e.key === "Enter") e.target.blur();
+			}
+		})
+	});
+}
+function ChoiceControl({ value, options, onChange, label }) {
+	if (options.length <= 4) return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Segment, {
+		value,
+		onChange,
+		options: options.map((o) => ({
+			value: o.value,
+			label: o.label
+		})),
+		label
+	});
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Picker, {
+		value,
+		onChange,
+		items: options.map((o) => ({
+			id: o.value,
+			label: o.label
+		})),
+		label
+	});
+}
+function SettingChoiceRow({ group, field, options, dflt = "", ...row }) {
+	const s = useSettings();
+	const raw = s.get(group, field);
+	const value = raw == null || raw === "" ? dflt : String(raw);
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Row$2, {
+		...row,
+		id: row.id ?? group + "." + field,
+		children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ChoiceControl, {
+			value,
+			options,
+			onChange: (v) => void s.saveField(group, field, v)
+		})
+	});
+}
+//#endregion
 //#region src/components/settings/screens/Appearance.tsx
 var SURFACES = [
 	["", "Swallow"],
@@ -38539,7 +40705,7 @@ function adoptAccent(name) {
 	} catch {}
 	rethemeAll();
 }
-function current$5(dim) {
+function current$4(dim) {
 	return document.documentElement.getAttribute(dim.attr) || "";
 }
 function apply$1(dim, name) {
@@ -38552,12 +40718,15 @@ function apply$1(dim, name) {
 	api("/api/settings", { json: { ui: { [dim.field]: name } } }).catch((e) => toast("Couldn't save the " + dim.field + " for your other devices — " + (e?.message || "the server refused it"), { duration: 8e3 }));
 	rethemeAll();
 }
+var BIRDS_IN_VIEW = 10;
 function Appearance(_) {
 	const themeLight = useUi((s) => s.themeLight);
-	const [accent, setAccent] = (0, import_react.useState)(() => current$5(DIMS.accent));
-	const [surface, setSurface] = (0, import_react.useState)(() => current$5(DIMS.surface));
+	const [accent, setAccent] = (0, import_react.useState)(() => current$4(DIMS.accent));
+	const [surface, setSurface] = (0, import_react.useState)(() => current$4(DIMS.surface));
 	const surfaceSwatch = ([name, label]) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
 		type: "button",
+		role: "radio",
+		"aria-checked": surface === name,
 		className: "accent-swatch surface-swatch" + (surface === name ? " active" : ""),
 		"data-surface-choice": name,
 		onClick: () => {
@@ -38580,82 +40749,182 @@ function Appearance(_) {
 		]
 	}, name || "default");
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
-		/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h3", {
-			className: "set-section-title",
-			children: "Mode"
+		/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Card, {
+			title: "Mode",
+			children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Row$2, {
+				id: "mode-swatches",
+				label: "Light or dark",
+				help: "Every bird has both. The theme button in the top bar switches too.",
+				children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Segment, {
+					value: themeLight ? "light" : "dark",
+					onChange: (v) => setTheme(v === "light"),
+					options: [{
+						value: "dark",
+						label: "Dark"
+					}, {
+						value: "light",
+						label: "Light"
+					}]
+				})
+			})
 		}),
-		/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
-			className: "set-hint",
-			children: "Every theme below has both. The theme button in the top bar switches too."
+		/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Card, {
+			title: "Your bird",
+			sub: "Each preview is the theme itself, in the mode you are in",
+			more: {
+				summary: SURFACES.length - BIRDS_IN_VIEW + " more birds",
+				children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+					id: "surface-swatches-more",
+					className: "accent-swatches set-swatch-grid",
+					role: "radiogroup",
+					"aria-label": "More birds",
+					children: SURFACES.slice(BIRDS_IN_VIEW).map(surfaceSwatch)
+				})
+			},
+			children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+				id: "surface-swatches",
+				className: "accent-swatches set-swatch-grid",
+				role: "radiogroup",
+				"aria-label": "Your bird",
+				children: SURFACES.slice(0, BIRDS_IN_VIEW).map(surfaceSwatch)
+			})
 		}),
-		/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-			id: "mode-swatches",
-			className: "accent-swatches",
-			role: "radiogroup",
-			"aria-label": "Light or dark",
-			children: [[false, "Dark"], [true, "Light"]].map(([isLight, label]) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-				type: "button",
-				role: "radio",
-				"aria-checked": themeLight === isLight,
-				className: "accent-swatch" + (themeLight === isLight ? " active" : ""),
-				"data-mode-choice": isLight ? "light" : "dark",
-				onClick: () => setTheme(isLight),
-				children: label
-			}, label))
+		/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Card, {
+			title: "Accent",
+			sub: "Highlights, buttons and the terminal cursor",
+			children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+				id: "accent-swatches",
+				className: "accent-swatches set-swatch-grid",
+				role: "radiogroup",
+				"aria-label": "Accent",
+				children: ACCENTS.map(([name, label]) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+					type: "button",
+					role: "radio",
+					"aria-checked": accent === name,
+					className: "accent-swatch" + (accent === name ? " active" : ""),
+					"data-accent-choice": name,
+					onClick: () => {
+						setAccent(name);
+						apply$1(DIMS.accent, name);
+					},
+					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+						className: "sw-dot theme-preview",
+						"data-accent-preview": name,
+						"data-mode": themeLight ? "light" : "dark"
+					}), label]
+				}, name || "default"))
+			})
 		}),
-		/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h3", {
-			className: "set-section-title",
-			children: "Theme"
+		/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Card, {
+			title: "Density",
+			children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(DensityRow, {})
 		}),
-		/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
-			className: "set-hint",
-			children: "Each preview is the theme itself: its bar, sidebar, page and a card on it, text, an accent button and the working, needs-you, failed and waiting colours."
+		/* @__PURE__ */ (0, import_jsx_runtime.jsxs)(Card, {
+			title: "Motion & comfort",
+			children: [
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)(ReduceMotionRow, {}),
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)(SkyBirdsRow, {}),
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)(IdleFlockRow, {}),
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)(TakeABreakRow, {})
+			]
 		}),
-		/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-			id: "surface-swatches",
-			className: "accent-swatches",
-			children: SURFACES.map(surfaceSwatch)
-		}),
-		/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h3", {
-			className: "set-section-title",
-			children: "Accent"
-		}),
-		/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
-			className: "set-hint",
-			children: "Highlights, buttons and the terminal cursor. Mix with any theme."
-		}),
-		/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-			id: "accent-swatches",
-			className: "accent-swatches",
-			children: ACCENTS.map(([name, label]) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
-				type: "button",
-				className: "accent-swatch" + (accent === name ? " active" : ""),
-				"data-accent-choice": name,
-				onClick: () => {
-					setAccent(name);
-					apply$1(DIMS.accent, name);
-				},
-				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-					className: "sw-dot theme-preview",
-					"data-accent-preview": name,
-					"data-mode": themeLight ? "light" : "dark"
-				}), label]
-			}, name || "default"))
-		}),
-		/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h3", {
-			className: "set-section-title",
-			children: "Comfort"
-		}),
-		/* @__PURE__ */ (0, import_jsx_runtime.jsx)(ReduceMotionRow, {}),
-		/* @__PURE__ */ (0, import_jsx_runtime.jsx)(SkyBirdsRow, {}),
-		/* @__PURE__ */ (0, import_jsx_runtime.jsx)(TakeABreakRow, {}),
-		/* @__PURE__ */ (0, import_jsx_runtime.jsx)(IdleFlockRow, {}),
-		/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h3", {
-			className: "set-section-title",
-			children: "Terminal"
-		}),
-		/* @__PURE__ */ (0, import_jsx_runtime.jsx)(TerminalFontSizeRow, {})
+		/* @__PURE__ */ (0, import_jsx_runtime.jsx)(LayoutCard, {}),
+		/* @__PURE__ */ (0, import_jsx_runtime.jsxs)(Card, {
+			title: "Terminal",
+			children: [
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)(TerminalFontSizeRow, {}),
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)(ScrollSpeedRow, {}),
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)(SettingNumberRow, {
+					id: "ui.mobile_scroll_speed",
+					group: "ui",
+					field: "mobile_scroll_speed",
+					min: 1,
+					max: 9,
+					default: 3,
+					unit: "lines",
+					label: "Scroll speed on the phone",
+					help: "Lines per row your finger drags on the phone page"
+				})
+			]
+		})
 	] });
+}
+function DensityRow() {
+	const d = useDensity();
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Row$2, {
+		id: "appearance-density",
+		label: "Row height",
+		help: "Compact fits more rows on small screens",
+		default: DENSITY_LABELS.comfortable,
+		children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Segment, {
+			value: d,
+			onChange: (v) => {
+				setDensity(v).then(() => savedAt("appearance-density"));
+			},
+			options: DENSITIES.map((k) => ({
+				value: k,
+				label: DENSITY_LABELS[k]
+			}))
+		})
+	});
+}
+function LayoutCard() {
+	const openDialogFor = useUi((s) => s.openDialogFor);
+	const setPage = useUi((s) => s.setCustomizePage);
+	const open = (page) => {
+		setPage(page);
+		openDialogFor("customize");
+	};
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(Card, {
+		title: "Layout",
+		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Row$2, {
+			id: "appearance-layout-sidebar",
+			label: "Sidebar",
+			help: "Which bars it shows, and in what order",
+			children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
+				size: "sm",
+				variant: "quiet",
+				onClick: () => open("sidebar"),
+				children: "Customize…"
+			})
+		}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Row$2, {
+			id: "appearance-layout-tile",
+			label: "Tile head",
+			help: "The tabs and buttons along the top of a session tile",
+			children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
+				size: "sm",
+				variant: "quiet",
+				onClick: () => open("pane"),
+				children: "Customize…"
+			})
+		})]
+	});
+}
+function MinutesField({ value, min, max, clamp, onCommit, label }) {
+	const [draft, setDraft] = (0, import_react.useState)(String(value));
+	(0, import_react.useEffect)(() => setDraft(String(value)), [value]);
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Field, {
+		className: "set-num",
+		type: "number",
+		label,
+		min,
+		max,
+		step: 5,
+		value: draft,
+		end: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+			className: "set-unit",
+			children: "min"
+		}),
+		onChange: setDraft,
+		onBlur: () => {
+			const next = clamp(draft === "" ? value : draft);
+			setDraft(String(next));
+			if (next !== value) onCommit(next);
+		},
+		onKeyDown: (e) => {
+			if (e.key === "Enter") e.target.blur();
+		}
+	});
 }
 function TerminalFontSizeRow() {
 	const [size, setSize] = (0, import_react.useState)(termFontSize);
@@ -38664,106 +40933,76 @@ function TerminalFontSizeRow() {
 		if (why === "size") setSize(termFontSize());
 	}), []);
 	(0, import_react.useEffect)(() => setDraft(String(size)), [size]);
-	const commit = (el) => {
-		const raw = el.value;
-		const next = clampTermFontSize(raw === "" ? size : raw);
+	const commit = () => {
+		const next = clampTermFontSize(draft === "" ? size : draft);
 		setDraft(String(next));
 		if (next === size) return;
 		setTermFontSize(next);
 		setSize(next);
 		api("/api/settings", { json: { ui: { terminal_font_size: next } } }).then(() => {
-			if (!flashSaved(el)) toast("Terminal font size " + next + " px");
+			if (!savedAt("ui.terminal_font_size")) toast("Terminal font size " + next + " px");
 		}).catch((e) => {
 			const why = e instanceof Error ? e.message : "";
 			toast("Couldn't save the terminal font size" + (why ? ": " + why : ""));
 		});
 	};
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-		className: "set-row set-switch-row",
-		children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
-			className: "notif-rule-text",
-			children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-				className: "set-label",
-				children: "Font size"
-			}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
-				className: "set-hint notif-rule-desc break-every",
-				children: [
-					"Text in every terminal is",
-					" ",
-					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
-						type: "number",
-						"aria-label": "Terminal font size in pixels",
-						"data-setting": "ui.terminal_font_size",
-						min: TERM_FONT_SIZE_MIN,
-						max: TERM_FONT_SIZE_MAX,
-						step: 1,
-						value: draft,
-						onChange: (e) => setDraft(e.target.value),
-						onBlur: (e) => commit(e.target),
-						onKeyDown: (e) => {
-							if (e.key === "Enter") e.target.blur();
-						}
-					}),
-					" ",
-					"px."
-				]
-			})]
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Row$2, {
+		id: "ui.terminal_font_size",
+		label: "Font size",
+		help: "Size of the text in every terminal",
+		default: "13 px",
+		children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Field, {
+			className: "set-num",
+			type: "number",
+			"data-setting": "ui.terminal_font_size",
+			min: TERM_FONT_SIZE_MIN,
+			max: TERM_FONT_SIZE_MAX,
+			step: 1,
+			value: draft,
+			end: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+				className: "set-unit",
+				children: "px"
+			}),
+			onChange: setDraft,
+			onBlur: commit,
+			onKeyDown: (e) => {
+				if (e.key === "Enter") e.target.blur();
+			}
 		})
 	});
 }
 function ReduceMotionRow() {
 	const reduceMotion = useUi((s) => s.reduceMotion);
 	const setReduceMotion = useUi((s) => s.setReduceMotion);
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-		className: "set-row set-switch-row",
-		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
-			className: "notif-rule-text",
-			children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-				className: "set-label",
-				children: "Reduce motion"
-			}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
-				className: "set-hint notif-rule-desc",
-				children: ["Hide a running agent's scrolling output behind a still panel.", /* @__PURE__ */ (0, import_jsx_runtime.jsx)(InfoTip, { children: "Clicking, scrolling or typing in that window brings the live output back; the panel returns after 10 seconds with no input. Only the Agent tab is covered." })]
-			})]
-		}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
-			className: "ca-switch",
-			children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
-				type: "checkbox",
-				checked: reduceMotion,
-				onChange: (e) => {
-					setReduceMotion(e.target.checked);
-					if (!flashSaved(e.target)) toast(e.target.checked ? "Reduce motion on" : "Reduce motion off");
-				}
-			}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "ca-slider" })]
-		})]
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Row$2, {
+		id: "prefs.reduce_motion",
+		label: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: ["Reduce motion", /* @__PURE__ */ (0, import_jsx_runtime.jsx)(InfoTip, { children: "Clicking, scrolling or typing in that window brings the live output back; the panel returns after 10 seconds with no input. Only the Agent tab is covered." })] }),
+		help: "Hide a running agent's scrolling output behind a still panel",
+		children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Switch, {
+			checked: reduceMotion,
+			onChange: (on) => {
+				setReduceMotion(on);
+				if (!savedAt("prefs.reduce_motion")) toast(on ? "Reduce motion on" : "Reduce motion off");
+			}
+		})
 	});
 }
+var SKY_BIRDS_LABEL = "Birds on the Canvas";
+var SKY_BIRDS_HELP = "A flock drifting behind Routes › Canvas. Off by default; the birds on your routes always stay.";
 function SkyBirdsRow() {
 	const on = useUi((s) => s.skyBirds);
 	const setOn = useUi((s) => s.setSkyBirds);
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-		className: "set-row set-switch-row",
-		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
-			className: "notif-rule-text",
-			children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-				className: "set-label",
-				children: "Birds in the Overview"
-			}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-				className: "set-hint notif-rule-desc",
-				children: "A flock drifting across the Overview's background. Off by default; the birds on your routes always stay."
-			})]
-		}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
-			className: "ca-switch",
-			children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
-				type: "checkbox",
-				"aria-label": "Birds in the Overview",
-				checked: on,
-				onChange: (e) => {
-					setOn(e.target.checked);
-					if (!flashSaved(e.target)) toast(e.target.checked ? "Birds in the Overview on" : "Birds in the Overview off");
-				}
-			}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "ca-slider" })]
-		})]
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Row$2, {
+		id: "appearance-sky-birds",
+		label: SKY_BIRDS_LABEL,
+		help: SKY_BIRDS_HELP,
+		children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Switch, {
+			checked: on,
+			onChange: (v) => {
+				setOn(v);
+				if (!savedAt("appearance-sky-birds")) toast(v ? SKY_BIRDS_LABEL + " on" : SKY_BIRDS_LABEL + " off");
+			}
+		})
 	});
 }
 function TakeABreakRow() {
@@ -38771,54 +41010,26 @@ function TakeABreakRow() {
 	const every = useUi((s) => s.breakEveryMin);
 	const setOn = useUi((s) => s.setBreakReminder);
 	const setEvery = useUi((s) => s.setBreakEveryMin);
-	const [draft, setDraft] = (0, import_react.useState)(String(every));
-	(0, import_react.useEffect)(() => setDraft(String(every)), [every]);
-	const commit = (el) => {
-		const raw = el.value;
-		const next = clampBreakMinutes(raw === "" ? every : raw);
-		setEvery(next);
-		setDraft(String(next));
-		if (!flashSaved(el) && on) toast("Break reminder every " + next + " min");
-	};
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-		className: "set-row set-switch-row",
-		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
-			className: "notif-rule-text",
-			children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-				className: "set-label",
-				children: "Take a break"
-			}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
-				className: "set-hint notif-rule-desc break-every",
-				children: [
-					"Reminder to take a break every",
-					" ",
-					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
-						type: "number",
-						"aria-label": "Minutes between break reminders",
-						min: BREAK_MIN_MINUTES,
-						max: BREAK_MAX_MINUTES,
-						step: 5,
-						value: draft,
-						onChange: (e) => setDraft(e.target.value),
-						onBlur: (e) => commit(e.target),
-						onKeyDown: (e) => {
-							if (e.key === "Enter") e.target.blur();
-						}
-					}),
-					" ",
-					"minutes."
-				]
-			})]
-		}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
-			className: "ca-switch",
-			children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
-				type: "checkbox",
-				checked: on,
-				onChange: (e) => {
-					setOn(e.target.checked);
-					if (!flashSaved(e.target)) toast(e.target.checked ? "Break reminder on — every " + every + " min" : "Break reminder off");
-				}
-			}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "ca-slider" })]
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(Row$2, {
+		id: "prefs.break_on",
+		label: "Take a break after",
+		help: "Reminder to take a break every so many minutes of work",
+		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(MinutesField, {
+			label: "Minutes between break reminders",
+			value: every,
+			min: BREAK_MIN_MINUTES,
+			max: BREAK_MAX_MINUTES,
+			clamp: clampBreakMinutes,
+			onCommit: (n) => {
+				setEvery(n);
+				if (!savedAt("prefs.break_on") && on) toast("Break reminder every " + n + " min");
+			}
+		}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Switch, {
+			checked: on,
+			onChange: (v) => {
+				setOn(v);
+				if (!savedAt("prefs.break_on")) toast(v ? "Break reminder on — every " + every + " min" : "Break reminder off");
+			}
 		})]
 	});
 }
@@ -38827,55 +41038,89 @@ function IdleFlockRow() {
 	const after = useUi((s) => s.idleFlockAfterMin);
 	const setOn = useUi((s) => s.setIdleFlock);
 	const setAfter = useUi((s) => s.setIdleFlockAfterMin);
-	const [draft, setDraft] = (0, import_react.useState)(String(after));
-	(0, import_react.useEffect)(() => setDraft(String(after)), [after]);
-	const commit = (el) => {
-		const raw = el.value;
-		const next = clampIdleMinutes(raw === "" ? after : raw);
-		setAfter(next);
-		setDraft(String(next));
-		if (!flashSaved(el) && on) toast("Idle flock after " + next + " min");
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(Row$2, {
+		id: "prefs.idle_flock",
+		label: "Idle flock after",
+		help: "Fly the flock over your grid after this many idle minutes",
+		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(MinutesField, {
+			label: "Minutes idle before the flock appears",
+			value: after,
+			min: IDLE_MIN_MINUTES,
+			max: IDLE_MAX_MINUTES,
+			clamp: clampIdleMinutes,
+			onCommit: (n) => {
+				setAfter(n);
+				if (!savedAt("prefs.idle_flock") && on) toast("Idle flock after " + n + " min");
+			}
+		}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Switch, {
+			checked: on,
+			onChange: (v) => {
+				setOn(v);
+				if (!savedAt("prefs.idle_flock")) toast(v ? "Idle flock on — after " + after + " min" : "Idle flock off");
+			}
+		})]
+	});
+}
+function ScrollSpeedRow() {
+	const [pos, setPos] = (0, import_react.useState)(3);
+	const fmt = (v) => String(Math.round(v * 100) / 100);
+	const unit = (v) => fmt(v) === "1" ? "line" : "lines";
+	(0, import_react.useEffect)(() => {
+		(async () => {
+			try {
+				const s = await api("/api/scroll-speed");
+				if (s?.speed) {
+					setPos(Math.round(s.speed * 3));
+					setWheelDamping(s.speed);
+				}
+			} catch {}
+		})();
+	}, []);
+	const commit = async (p) => {
+		const want = p / 3;
+		try {
+			const s = await api("/api/scroll-speed", { json: { speed: want } });
+			if (s?.speed) {
+				setPos(Math.round(s.speed * 3));
+				setWheelDamping(s.speed);
+			}
+			if (!savedAt("scroll-speed-row")) toast("Terminal scroll speed: " + fmt(s?.speed ?? want) + " " + unit(s?.speed ?? want));
+		} catch (err) {
+			const why = err?.message;
+			toast("Scroll speed change failed" + (why ? ": " + why : ""));
+		}
 	};
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-		className: "set-row set-switch-row",
-		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
-			className: "notif-rule-text",
-			children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-				className: "set-label",
-				children: "Idle flock"
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Row$2, {
+		id: "scroll-speed-row",
+		label: "Scroll speed on desktop",
+		help: "How far the mouse wheel scrolls a terminal; below 1 a notch is damped",
+		default: "1 line",
+		children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+			className: "ss-row",
+			children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
+				type: "range",
+				id: "scroll-speed",
+				"aria-label": "Terminal scroll speed on desktop",
+				min: 1,
+				max: 9,
+				step: 1,
+				value: pos,
+				onChange: (e) => setPos(parseInt(e.target.value, 10)),
+				onMouseUp: () => commit(pos),
+				onTouchEnd: () => commit(pos),
+				onKeyUp: (e) => {
+					if (e.key === "ArrowLeft" || e.key === "ArrowRight") commit(pos);
+				}
 			}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
-				className: "set-hint notif-rule-desc break-every",
+				id: "scroll-speed-val",
+				className: "ss-val",
 				children: [
-					"Fly the flock over your grid after",
+					fmt(pos / 3),
 					" ",
-					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
-						type: "number",
-						"aria-label": "Minutes idle before the flock appears",
-						min: IDLE_MIN_MINUTES,
-						max: IDLE_MAX_MINUTES,
-						step: 5,
-						value: draft,
-						onChange: (e) => setDraft(e.target.value),
-						onBlur: (e) => commit(e.target),
-						onKeyDown: (e) => {
-							if (e.key === "Enter") e.target.blur();
-						}
-					}),
-					" ",
-					"minutes of no input. The first touch sends them home."
+					unit(pos / 3)
 				]
 			})]
-		}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
-			className: "ca-switch",
-			children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
-				type: "checkbox",
-				checked: on,
-				onChange: (e) => {
-					setOn(e.target.checked);
-					if (!flashSaved(e.target)) toast(e.target.checked ? "Idle flock on — after " + after + " min" : "Idle flock off");
-				}
-			}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "ca-slider" })]
-		})]
+		})
 	});
 }
 //#endregion
@@ -43954,11 +46199,11 @@ var known = /* @__PURE__ */ new Map();
 var synced = false;
 var epochCounter = 0;
 var version$2 = 0;
-var listeners$17 = /* @__PURE__ */ new Set();
+var listeners$16 = /* @__PURE__ */ new Set();
 function subscribeHost(cb) {
-	listeners$17.add(cb);
+	listeners$16.add(cb);
 	return () => {
-		listeners$17.delete(cb);
+		listeners$16.delete(cb);
 	};
 }
 function hostVersion() {
@@ -43966,7 +46211,7 @@ function hostVersion() {
 }
 function bump() {
 	version$2++;
-	for (const cb of listeners$17) cb();
+	for (const cb of listeners$16) cb();
 }
 function buildTarget(extId, surfaceId, ref) {
 	return extId + ":" + surfaceId + (ref ? ":" + ref : "");
@@ -45008,44 +47253,6 @@ function openSessionFinder() {
 	if (!open) ui.openDialogFor("palette");
 }
 //#endregion
-//#region src/components/omnibox/platformKeys.ts
-function onMac() {
-	if (typeof window === "undefined") return false;
-	const shell = window.mfshell;
-	if (shell?.platform) return shell.platform === "darwin";
-	const nav = typeof navigator !== "undefined" ? navigator : null;
-	if (!nav) return false;
-	const p = nav.userAgentData?.platform || nav.platform || "";
-	return /mac/i.test(p) && !(nav.maxTouchPoints > 1);
-}
-var MAC_MOD = {
-	ctrl: "⌘",
-	cmd: "⌘",
-	alt: "⌥",
-	option: "⌥",
-	shift: "⇧"
-};
-function platformKey(hint, mac) {
-	const h = String(hint || "").trim();
-	if (!mac || !h) return h;
-	if (/^ctrl[+ ]space$/i.test(h)) return "⌘K";
-	const parts = h.split(/[+ ](?=.)/);
-	if (parts.length < 2) return h;
-	let out = "";
-	for (const p of parts) {
-		const m = MAC_MOD[p.toLowerCase()];
-		out += m ?? p;
-	}
-	return out;
-}
-function platformKeys(text, mac) {
-	if (!mac) return text;
-	return text.replace(/\b(?:Ctrl|Alt|Shift)(?:\+(?:Ctrl|Alt|Shift))*\+[A-Za-z0-9,/?]+(?:\b|(?=\s|$))/g, (k) => platformKey(k, true));
-}
-function topBoxKey(mac) {
-	return mac ? "⌘K" : "Ctrl Space";
-}
-//#endregion
 //#region src/lib/keymap.ts
 var VOICE_TALK_EVENT = "mindflock:voice-talk";
 var VOICE_ASSISTANT_EVENT = "mindflock:voice-assistant";
@@ -45920,7 +48127,7 @@ var TEMPLATES_CHANGED = "mf-presets-changed";
 var TEMPLATES_MIRROR_KEY = "mindflock.templates_cache";
 var OLD_PRESETS_STORAGE_KEY = "mindflock.prompt_presets";
 var PRESETS_MIGRATED_KEY = "mf_presets_migrated";
-function storage$3() {
+function storage$2() {
 	try {
 		return typeof localStorage !== "undefined" ? localStorage : null;
 	} catch {
@@ -45946,7 +48153,7 @@ function runInfoFor(name) {
 function notify$2() {
 	if (typeof document !== "undefined") document.dispatchEvent(new Event(TEMPLATES_CHANGED));
 }
-function setTemplates(list, kv = storage$3()) {
+function setTemplates(list, kv = storage$2()) {
 	cache$4 = cleanList(list);
 	try {
 		kv?.setItem(TEMPLATES_MIRROR_KEY, JSON.stringify(cache$4));
@@ -45954,7 +48161,7 @@ function setTemplates(list, kv = storage$3()) {
 	notify$2();
 	return cache$4;
 }
-function templatesNow(kv = storage$3()) {
+function templatesNow(kv = storage$2()) {
 	if (cache$4) return cache$4;
 	try {
 		return cleanList(JSON.parse(kv?.getItem(TEMPLATES_MIRROR_KEY) || "[]"));
@@ -46254,7 +48461,7 @@ function planPresetMigration(local, server) {
 		skipped
 	};
 }
-async function migratePresetsOnce(server, kv = storage$3(), post = (t) => api("/api/templates", { json: t })) {
+async function migratePresetsOnce(server, kv = storage$2(), post = (t) => api("/api/templates", { json: t })) {
 	if (!kv) return 0;
 	let done = false;
 	let local = [];
@@ -46538,10 +48745,10 @@ var settleFirstPull = () => {};
 var firstPrefsPull = new Promise((r) => {
 	settleFirstPull = r;
 });
-var installed$4 = false;
+var installed$3 = false;
 function installPrefsSync() {
-	if (installed$4) return;
-	installed$4 = true;
+	if (installed$3) return;
+	installed$3 = true;
 	setRefusedListener((_fields, message) => toast(message, { duration: 1e4 }));
 	pullPrefs();
 	if (typeof window !== "undefined" && typeof window.addEventListener === "function") {
@@ -46568,76 +48775,6 @@ function installPrefsSync() {
 		if (connectedOnce) repull();
 		connectedOnce = true;
 	});
-}
-//#endregion
-//#region src/state/density.ts
-var DENSITIES = Object.freeze(["comfortable", "compact"]);
-var DEFAULT_DENSITY = "comfortable";
-Object.freeze({
-	comfortable: "Comfortable",
-	compact: "Compact"
-});
-var DENSITY_ATTR = "data-density";
-function normalizeDensity(raw) {
-	const w = typeof raw === "string" ? raw.trim().toLowerCase() : "";
-	return DENSITIES.includes(w) ? w : DEFAULT_DENSITY;
-}
-function densityFromSettings(doc) {
-	const ui = doc && typeof doc === "object" ? doc.ui : void 0;
-	return normalizeDensity(ui && typeof ui === "object" ? ui.density : void 0);
-}
-function applyDensity(d, root = defaultRoot()) {
-	if (!root) return;
-	if (d === "compact") root.setAttribute(DENSITY_ATTR, "compact");
-	else root.removeAttribute(DENSITY_ATTR);
-}
-function defaultRoot() {
-	return typeof document === "undefined" ? null : document.documentElement;
-}
-var DENSITY_STORAGE_KEY = "mf_density";
-function storage$2() {
-	try {
-		return typeof localStorage === "undefined" ? null : localStorage;
-	} catch {
-		return null;
-	}
-}
-function readStored$1() {
-	try {
-		return normalizeDensity(storage$2()?.getItem(DENSITY_STORAGE_KEY));
-	} catch {
-		return DEFAULT_DENSITY;
-	}
-}
-var current$4 = readStored$1();
-var listeners$16 = /* @__PURE__ */ new Set();
-function adoptDensity(d) {
-	applyDensity(d);
-	if (d === current$4) return;
-	current$4 = d;
-	try {
-		storage$2()?.setItem(DENSITY_STORAGE_KEY, d);
-	} catch {}
-	for (const l of [...listeners$16]) l();
-}
-var installed$3 = false;
-function installDensity() {
-	applyDensity(current$4);
-	if (installed$3) return;
-	installed$3 = true;
-	queryClient.getQueryCache().subscribe((ev) => {
-		if (ev.type !== "updated" || ev.query.queryKey[0] !== "settings" || ev.query.queryKey.length !== 1) return;
-		const doc = ev.query.state.data;
-		if (doc && ev.action.type === "success") adoptDensity(densityFromSettings(doc));
-	});
-	if (typeof window !== "undefined") window.addEventListener("storage", (e) => {
-		if (e.key === DENSITY_STORAGE_KEY) adoptDensity(readStored$1());
-	});
-	queryClient.fetchQuery({
-		queryKey: ["settings"],
-		queryFn: async () => (await api("/api/settings"))?.settings || {},
-		staleTime: 3e4
-	}).catch(() => {});
 }
 //#endregion
 //#region src/lib/peer.ts
@@ -47741,193 +49878,6 @@ function tearOffPlacement(pt, grabX, size) {
 	return at;
 }
 //#endregion
-//#region src/icons/names.ts
-var ICON_FAMILIES = {
-	Views: [
-		"v-terminals",
-		"route",
-		"sidebar",
-		"popout",
-		"bird"
-	],
-	States: [
-		"st-working",
-		"st-asks",
-		"st-review",
-		"st-paused",
-		"st-failed",
-		"st-offline",
-		"st-waiting",
-		"st-idle",
-		"st-landed"
-	],
-	"Git and shipping": [
-		"branch",
-		"commit",
-		"push",
-		"pr",
-		"merge",
-		"ci",
-		"diff"
-	],
-	Places: [
-		"plus",
-		"incoming",
-		"send",
-		"idea",
-		"schedule",
-		"shared",
-		"gear",
-		"help",
-		"bell",
-		"mic",
-		"folder"
-	],
-	Actions: [
-		"agent",
-		"terminal",
-		"search",
-		"restart",
-		"play",
-		"pause",
-		"stop",
-		"copy",
-		"edit",
-		"trash",
-		"more",
-		"x",
-		"chev-l",
-		"chev-r",
-		"chev-u",
-		"chev-d",
-		"check",
-		"external",
-		"pin",
-		"star",
-		"filter",
-		"sort",
-		"keyboard",
-		"undo",
-		"grip",
-		"dot"
-	],
-	"Bar pills and popovers": [
-		"device",
-		"phone",
-		"queue",
-		"port",
-		"memory",
-		"cpu",
-		"update",
-		"account",
-		"flock",
-		"cloud",
-		"moon"
-	],
-	Decisions: [
-		"send-back",
-		"k-permission",
-		"k-review",
-		"k-stop",
-		"k-failed",
-		"k-paused",
-		"k-plan",
-		"k-question",
-		"k-followup",
-		"k-ship",
-		"k-account",
-		"k-move"
-	],
-	"Route stops": [
-		"stop-agent",
-		"stop-task",
-		"stop-session",
-		"stop-ship",
-		"stop-verify",
-		"stop-wait",
-		"stop-reviews",
-		"stop-checks",
-		"stop-command",
-		"stop-ticket",
-		"stop-notify",
-		"stop-add",
-		"stop-flown",
-		"stop-split",
-		"stop-join",
-		"stop-test",
-		"stop-sync",
-		"stop-checkpoint",
-		"stop-land",
-		"stop-budget",
-		"stop-review",
-		"stop-judge",
-		"stop-call",
-		"stop-listen",
-		"stop-someone",
-		"stop-preview",
-		"stop-loop",
-		"stop-screenshot",
-		"stop-you",
-		"stop-other"
-	]
-};
-var ICON_NAMES = Object.values(ICON_FAMILIES).flat();
-var STATE_TONE = {
-	"st-working": "text",
-	"st-asks": "attn",
-	"st-review": "attn",
-	"st-paused": "attn",
-	"st-failed": "danger",
-	"st-offline": "danger",
-	"st-waiting": "muted",
-	"st-idle": "muted",
-	"st-landed": "done"
-};
-var STATE_WORD$3 = {
-	"st-working": "Working",
-	"st-asks": "Asks you",
-	"st-review": "Review it",
-	"st-paused": "Paused",
-	"st-failed": "Failed",
-	"st-offline": "Agent closed",
-	"st-waiting": "Waiting",
-	"st-idle": "Idle",
-	"st-landed": "Landed"
-};
-function stopIconName(kind) {
-	if (kind === "you" || kind === "perch") return "stop-you";
-	const name = "stop-" + kind;
-	return ICON_FAMILIES["Route stops"].includes(name) ? name : "stop-other";
-}
-function isIconName(name) {
-	return ICON_NAMES.includes(name);
-}
-//#endregion
-//#region src/icons/Icon.tsx
-function Icon({ name, size = 16, label, className, style }) {
-	const tone = STATE_TONE[name];
-	const cls = "mf-icon" + (tone ? " mf-icon-" + tone : "") + (className ? " " + className : "");
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("svg", {
-		className: cls,
-		"data-icon": name,
-		width: size,
-		height: size,
-		viewBox: "0 0 24 24",
-		fill: "none",
-		stroke: "currentColor",
-		strokeWidth: 1.6,
-		strokeLinecap: "round",
-		strokeLinejoin: "round",
-		focusable: "false",
-		style,
-		...label ? {
-			role: "img",
-			"aria-label": label
-		} : { "aria-hidden": true },
-		dangerouslySetInnerHTML: { __html: glyphMarkup(name) }
-	});
-}
-//#endregion
 //#region src/components/grid/TearOffEdge.tsx
 function TearOffEdge() {
 	const active = useTearDrag((s) => s.active);
@@ -48638,7 +50588,7 @@ function cardQueue(queue, memory, now) {
 var askMemory = new AskMemory();
 function askSuppressed(item, ctx) {
 	if (!ctx.popupOn) return "off";
-	if (ctx.deck) return "deck";
+	if (ctx.deck && !(ctx.stackAsk && ctx.stackAsk === item.title)) return "deck";
 	if (item.kind === "question") return "prose";
 	if (!item.parsed) return "unparsed";
 	if (ctx.memory.handled(item, ctx.now)) return "handled";
@@ -48733,46 +50683,37 @@ function openAsk(title) {
 	askArm.set(true);
 	useUi.getState().openDialogFor("ask", title);
 }
-//#endregion
-//#region src/components/ui/Kbd.tsx
-function Kbd({ children, keys, label, className }) {
-	const a11y = label ? { "aria-label": label } : { "aria-hidden": true };
-	if (keys && keys.length) return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-		className: "ui-kbds" + (className ? " " + className : ""),
-		...label ? { role: "img" } : {},
-		...a11y,
-		children: keys.map((k, i) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("kbd", {
-			className: "ui-kbd",
-			children: k
-		}, i))
-	});
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("kbd", {
-		className: "ui-kbd" + (className ? " " + className : ""),
-		...a11y,
-		children
-	});
+var stackAskNow = null;
+var stackAskSubs = /* @__PURE__ */ new Set();
+var stackAskEnds = /* @__PURE__ */ new Set();
+function setStackAsk(a) {
+	stackAskNow = a;
+	stackAskSubs.forEach((f) => f());
 }
-//#endregion
-//#region src/components/ui/Button.tsx
-function btnClass(variant = "secondary", size = "md") {
-	return "btn btn-" + (variant === "quiet" ? "ghost" : variant) + (size === "sm" ? " btn-sm" : size === "lg" ? " btn-lg" : "");
-}
-function Button({ variant = "secondary", size = "md", icon, kbd, className, type = "button", children, ...rest }) {
-	const iconOnly = icon !== void 0 && (children === void 0 || children === null || children === false);
-	const cls = btnClass(variant, size) + (iconOnly ? " btn-icon" : "") + (className ? " " + className : "");
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
-		type,
-		className: cls,
-		...rest,
-		children: [
-			icon ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
-				name: icon,
-				size: size === "lg" ? 16 : 14
-			}) : null,
-			children,
-			kbd ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Kbd, { children: kbd }) : null
-		]
+var stackAsk = {
+	get: () => stackAskNow,
+	subscribe(fn) {
+		stackAskSubs.add(fn);
+		return () => void stackAskSubs.delete(fn);
+	},
+	onEnd(fn) {
+		stackAskEnds.add(fn);
+		return () => void stackAskEnds.delete(fn);
+	},
+	end(title, how) {
+		const a = stackAskNow;
+		if (!a || a.title !== title) return;
+		setStackAsk(null);
+		stackAskEnds.forEach((f) => f(a, how));
+	}
+};
+function openAskFromStack(title, card) {
+	if (!title) return;
+	setStackAsk({
+		title,
+		card
 	});
+	openAsk(title);
 }
 //#endregion
 //#region src/lib/answerLog.ts
@@ -52014,7 +53955,7 @@ function grantsPair(d) {
 	if (!d) return false;
 	return askKindLabel("dialog", d) === "Permission" && d.options.some((o) => o.kind === "yes") && d.options.some((o) => o.kind === "always" && DONT_ASK_AGAIN.test(o.label.replace(/’/g, "'")));
 }
-function optionLabel(o, variant, d) {
+function optionLabel$1(o, variant, d) {
 	const grants = grantsPair(d);
 	if (o.kind === "yes") return grants ? "Yes, once" : "Yes";
 	if (o.kind === "always") return grants && DONT_ASK_AGAIN.test(o.label.replace(/’/g, "'")) || variant === "thread" ? "Yes, don't ask again" : "Always";
@@ -52062,7 +54003,7 @@ function AnswerStripView({ state, rootRef, variant, hint, onPick, onOpen, childr
 	const words = pair ? pairWords(d) : null;
 	const options = pair ? [pair.no, pair.yes] : d.options;
 	const shown = state.phase === "answered" ? d.options.filter((o) => o.key === state.picked) : options;
-	const label = (o) => pair && words ? o === pair.yes ? words.yes : o === pair.no ? words.no : optionLabel(o, variant, d) : optionLabel(o, variant, d);
+	const label = (o) => pair && words ? o === pair.yes ? words.yes : o === pair.no ? words.no : optionLabel$1(o, variant, d) : optionLabel$1(o, variant, d);
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 		ref: rootRef,
 		className: "flock-answer fa-" + variant + (busy ? " is-busy" : "") + (d.parsed ? "" : " is-unparsed"),
@@ -52913,40 +54854,6 @@ function VerifyConfirm({ verify, session, hideSteps }) {
 				})]
 			})
 		]
-	});
-}
-//#endregion
-//#region src/components/InlineConfirm.tsx
-function InlineConfirm(props) {
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-		className: "set-confirm",
-		role: "alertdialog",
-		"aria-label": props.title,
-		id: props.id,
-		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
-			className: "set-confirm-text",
-			children: [
-				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("strong", { children: props.title }),
-				" ",
-				props.body
-			]
-		}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-			className: "set-confirm-actions",
-			children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-				type: "button",
-				className: "btn btn-secondary btn-sm",
-				autoFocus: true,
-				disabled: props.busy,
-				onClick: props.onCancel,
-				children: props.cancelLabel ?? "Cancel"
-			}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-				type: "button",
-				className: props.kind === "primary" ? "btn btn-primary btn-sm set-confirm-yes" : "btn btn-danger btn-sm set-confirm-yes",
-				disabled: props.busy,
-				onClick: props.onConfirm,
-				children: props.confirmLabel
-			})]
-		})]
 	});
 }
 //#endregion
@@ -55674,7 +57581,7 @@ function whatsNewCovers(releases, to, from) {
 //#region src/lib/updateRestart.ts
 var EXPECT_MAX_MS = 27e5;
 var BACK_WAIT_MS = 18e4;
-var POLL_MS$10 = 2e3;
+var POLL_MS$9 = 2e3;
 var expected = null;
 var dropped = false;
 var listeners$13 = /* @__PURE__ */ new Set();
@@ -55733,7 +57640,7 @@ function watchForNewBuild() {
 		if (restartLanded(c)) return reload();
 		if (c.state === "failed" || c.state === "rolled_back") return clearUpdateRestart();
 		stopPoll();
-	}, POLL_MS$10);
+	}, POLL_MS$9);
 }
 function installUpdateRecovery(ev) {
 	return ev.onStatus((s) => {
@@ -55819,7 +57726,7 @@ function followOldServerRun() {
 			clearUpdateRestart();
 			toast(runFailText(st), { error: true });
 		}
-	}, POLL_MS$10);
+	}, POLL_MS$9);
 }
 //#endregion
 //#region src/whatsNew/releases.ts
@@ -57297,221 +59204,6 @@ function quietBellRow(env) {
 	}
 }
 //#endregion
-//#region src/components/ui/placement.ts
-var OPPOSITE = {
-	bottom: "top",
-	top: "bottom",
-	right: "left",
-	left: "right"
-};
-function room(a, vp, side, gap, margin) {
-	switch (side) {
-		case "bottom": return vp.height - margin - (a.y + a.height + gap);
-		case "top": return a.y - gap - margin;
-		case "right": return vp.width - margin - (a.x + a.width + gap);
-		case "left": return a.x - gap - margin;
-	}
-}
-function clamp(v, lo, hi) {
-	return hi < lo ? lo : Math.min(Math.max(v, lo), hi);
-}
-function place(anchor, size, vp, opts = {}) {
-	const { gap = 4, margin = 8, offset = 0 } = opts;
-	let side = opts.side ?? "bottom";
-	let align = opts.align ?? "start";
-	const vertical = side === "bottom" || side === "top";
-	const need = vertical ? size.height : size.width;
-	let maxHeight;
-	if (room(anchor, vp, side, gap, margin) < need) {
-		const other = OPPOSITE[side];
-		if (room(anchor, vp, other, gap, margin) >= need) side = other;
-		else {
-			if (room(anchor, vp, other, gap, margin) > room(anchor, vp, side, gap, margin)) side = other;
-			if (vertical) maxHeight = Math.max(0, room(anchor, vp, side, gap, margin));
-		}
-	}
-	let x;
-	let y;
-	const h = maxHeight !== void 0 ? Math.min(size.height, maxHeight) : size.height;
-	if (vertical) {
-		y = side === "bottom" ? anchor.y + anchor.height + gap : anchor.y - gap - h;
-		const lo = margin;
-		const hi = vp.width - margin - size.width;
-		const at = (al) => (al === "start" ? anchor.x : al === "end" ? anchor.x + anchor.width - size.width : anchor.x + (anchor.width - size.width) / 2) + offset;
-		x = at(align);
-		if (x < lo || x > hi) {
-			const flipped = align === "start" ? "end" : align === "end" ? "start" : "center";
-			const fx = at(flipped);
-			if (fx >= lo && fx <= hi) {
-				x = fx;
-				align = flipped;
-			}
-		}
-		x = clamp(x, lo, hi);
-	} else {
-		x = side === "right" ? anchor.x + anchor.width + gap : anchor.x - gap - size.width;
-		x = clamp(x, margin, vp.width - margin - size.width);
-		const lo = margin;
-		const hi = vp.height - margin - size.height;
-		const at = (al) => (al === "start" ? anchor.y : al === "end" ? anchor.y + anchor.height - size.height : anchor.y + (anchor.height - size.height) / 2) + offset;
-		y = at(align);
-		if (y < lo || y > hi) {
-			const flipped = align === "start" ? "end" : align === "end" ? "start" : "center";
-			const fy = at(flipped);
-			if (fy >= lo && fy <= hi) {
-				y = fy;
-				align = flipped;
-			}
-		}
-		if (size.height > vp.height - 2 * margin) maxHeight = vp.height - 2 * margin;
-		y = clamp(y, lo, hi);
-	}
-	const out = {
-		x: Math.round(x),
-		y: Math.round(y),
-		side,
-		align
-	};
-	if (maxHeight !== void 0) out.maxHeight = Math.floor(maxHeight);
-	return out;
-}
-function anchorElement(a) {
-	if ("el" in a) return a.el;
-	if ("ref" in a) return a.ref.current;
-	return null;
-}
-function anchorBox(a) {
-	if ("point" in a) return {
-		x: a.point.x,
-		y: a.point.y,
-		width: 0,
-		height: 0
-	};
-	if ("rect" in a) return a.rect;
-	const el = anchorElement(a);
-	if (!el) return null;
-	const r = el.getBoundingClientRect();
-	return {
-		x: r.left,
-		y: r.top,
-		width: r.width,
-		height: r.height
-	};
-}
-var hasDom = typeof document !== "undefined";
-var useIsoLayoutEffect = hasDom ? import_react.useLayoutEffect : import_react.useEffect;
-function inLayer(node) {
-	if (typeof document === "undefined") return node;
-	return (0, import_react_dom.createPortal)(node, document.body);
-}
-function useFloatPosition(anchor, surface, opts) {
-	const [placement, setPlacement] = (0, import_react.useState)(null);
-	const optsKey = JSON.stringify(opts);
-	const anchorKey = "point" in anchor ? `${anchor.point.x},${anchor.point.y}` : "rect" in anchor ? JSON.stringify(anchor.rect) : "";
-	const anchorRef = (0, import_react.useRef)(anchor);
-	anchorRef.current = anchor;
-	const update = (0, import_react.useCallback)(() => {
-		const el = surface.current;
-		const box = anchorBox(anchorRef.current);
-		if (!el || !box) return;
-		const prev = el.style.maxHeight;
-		el.style.maxHeight = "";
-		const size = {
-			width: el.offsetWidth,
-			height: el.offsetHeight
-		};
-		el.style.maxHeight = prev;
-		const next = place(box, size, {
-			width: window.innerWidth,
-			height: window.innerHeight
-		}, JSON.parse(optsKey));
-		setPlacement((p) => p && p.x === next.x && p.y === next.y && p.side === next.side && p.align === next.align && p.maxHeight === next.maxHeight ? p : next);
-	}, [surface, optsKey]);
-	useIsoLayoutEffect(() => {
-		update();
-	}, [update, anchorKey]);
-	(0, import_react.useEffect)(() => {
-		if (!hasDom) return;
-		window.addEventListener("resize", update);
-		window.addEventListener("scroll", update, true);
-		const ro = typeof ResizeObserver !== "undefined" && surface.current ? new ResizeObserver(() => update()) : null;
-		if (ro && surface.current) ro.observe(surface.current);
-		return () => {
-			window.removeEventListener("resize", update);
-			window.removeEventListener("scroll", update, true);
-			ro?.disconnect();
-		};
-	}, [update]);
-	return {
-		style: placement ? {
-			left: placement.x,
-			top: placement.y,
-			...placement.maxHeight !== void 0 ? { maxHeight: placement.maxHeight } : {}
-		} : {
-			left: 0,
-			top: 0,
-			visibility: "hidden"
-		},
-		placement
-	};
-}
-var FLOAT_TREE_ATTR = "data-mf-float-tree";
-function useTreeId(given) {
-	const auto = (0, import_react.useId)();
-	return given ?? "mf-tree-" + auto.replace(/[^A-Za-z0-9_-]/g, "");
-}
-function useDismiss(opts) {
-	const ref = (0, import_react.useRef)(opts);
-	ref.current = opts;
-	const enabled = opts.enabled ?? true;
-	(0, import_react.useEffect)(() => {
-		if (!hasDom || !enabled) return;
-		const onDown = (e) => {
-			const t = e.target;
-			if (!t || !(t instanceof Element)) return;
-			if (inTree(t, ref.current.tree)) return;
-			const a = ref.current.anchor ? anchorElement(ref.current.anchor) : null;
-			if (a && a.contains(t)) return;
-			ref.current.onOutside();
-		};
-		const onKey = (e) => {
-			if (e.key !== "Escape" || e.defaultPrevented) return;
-			e.preventDefault();
-			(ref.current.onEscape ?? ref.current.onOutside)();
-		};
-		document.addEventListener("pointerdown", onDown, true);
-		document.addEventListener("keydown", onKey);
-		return () => {
-			document.removeEventListener("pointerdown", onDown, true);
-			document.removeEventListener("keydown", onKey);
-		};
-	}, [enabled]);
-}
-function useReturnFocus(inside, prefer) {
-	const before = (0, import_react.useRef)(null);
-	const ref = (0, import_react.useRef)({
-		inside,
-		prefer
-	});
-	ref.current = {
-		inside,
-		prefer
-	};
-	useIsoLayoutEffect(() => {
-		if (!hasDom) return;
-		before.current = document.activeElement;
-		return () => {
-			const active = document.activeElement;
-			if (!(!active || active === document.body || ref.current.inside(active))) return;
-			const back = ref.current.prefer && anchorElement(ref.current.prefer) || before.current;
-			if (back && back.isConnected) back.focus({ preventScroll: true });
-		};
-	}, []);
-}
-function inTree(el, tree) {
-	return el.closest(`[${FLOAT_TREE_ATTR}="${tree}"]`) !== null;
-}
-//#endregion
 //#region src/components/ui/Menu.tsx
 function isItem(e) {
 	return e.kind !== "group";
@@ -57586,7 +59278,7 @@ function menuItemName(item) {
 	return [
 		item.label,
 		item.disabled ?? item.detail,
-		item.shortcut
+		item.shortcut && shownKey(item.shortcut)
 	].filter(Boolean).join(", ");
 }
 function MenuRowContent({ item, chevron }) {
@@ -57614,7 +59306,7 @@ function MenuRowContent({ item, chevron }) {
 		item.shortcut && !item.submenu ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("kbd", {
 			className: "mf-mrow-key",
 			"aria-hidden": "true",
-			children: item.shortcut
+			children: shownKey(item.shortcut)
 		}) : null,
 		item.submenu || chevron ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
 			name: "chev-r",
@@ -57820,7 +59512,7 @@ function MenuSurface(props) {
 					tabIndex: active === i || active < 0 && i === 0 ? 0 : -1,
 					className: menuRowClass(item, active === i),
 					"aria-label": menuItemName(item),
-					"aria-keyshortcuts": item.shortcut ? ariaKeyShortcuts(item.shortcut) : void 0,
+					"aria-keyshortcuts": item.shortcut ? ariaKeyShortcuts(shownKey(item.shortcut)) : void 0,
 					"aria-disabled": item.disabled ? true : void 0,
 					"aria-checked": item.checked !== void 0 ? item.checked : void 0,
 					"aria-haspopup": item.submenu ? "menu" : void 0,
@@ -57986,7 +59678,7 @@ function TooltipBubble({ label, kbd, id }) {
 	}), kbd ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("kbd", {
 		className: "mf-tip-kbd",
 		"aria-hidden": "true",
-		children: kbd
+		children: shownKey(kbd)
 	}) : null] });
 }
 function Tooltip({ label, kbd, children, side = "bottom", align = "center", delay = TOOLTIP_DELAY, open, disabled }) {
@@ -58027,7 +59719,7 @@ function Tooltip({ label, kbd, children, side = "bottom", align = "center", dela
 	const describes = children.props["aria-label"] !== label;
 	const extra = {};
 	if (describes) extra["aria-describedby"] = [children.props["aria-describedby"], id].filter(Boolean).join(" ");
-	if (kbd && !children.props["aria-keyshortcuts"]) extra["aria-keyshortcuts"] = ariaKeyShortcuts(kbd);
+	if (kbd && !children.props["aria-keyshortcuts"]) extra["aria-keyshortcuts"] = ariaKeyShortcuts(shownKey(kbd));
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
 		ref: wrapRef,
 		className: "mf-tip-host",
@@ -59866,7 +61558,7 @@ function fuzzyScore(query, text) {
 var SYNONYMS = [
 	["New session", "create start add agent task"],
 	["Keyboard shortcuts", "help keys hotkeys keyboard"],
-	["Tour", "help intro welcome guide how getting started"],
+	["Show the welcome again", "help intro tour guide how getting started"],
 	["Open Setup checklist", "install setup get started onboarding sign in login"],
 	["Open Doctor", "install fix health check dependencies missing tools"],
 	["Open Settings", "preferences options config configure"],
@@ -59950,838 +61642,6 @@ async function runTemplateNow(name) {
 		ensureTemplates(true).catch(() => {});
 		return "";
 	}
-}
-//#endregion
-//#region src/lib/tours/welcome.ts
-var WELCOME_TOUR = {
-	id: "welcome",
-	title: "Welcome",
-	steps: [
-		{
-			target: "[data-tour=\"setup-step-tools\"], .setup-step[data-step=\"tools\"]",
-			title: "① Install your agent",
-			body: "One click installs the coding agent MindFlock runs for you; each step ticks itself once it is really done."
-		},
-		{
-			target: "[data-tour=\"setup-step-agent_login\"], .setup-step[data-step=\"agent_login\"]",
-			title: "② Sign in to your agent",
-			body: "Sign in once in the window that opens, with that agent's own account."
-		},
-		{
-			target: "[data-tour=\"setup-step-repo\"], .setup-step[data-step=\"repo\"]",
-			title: "③ Start your first agent",
-			body: "Pick a repo and say what to do — that is a session: the agent works on its own branch, and the Overview shows its route."
-		}
-	]
-};
-//#endregion
-//#region src/lib/tours/new.ts
-var NEW_TOUR = {
-	id: "new",
-	title: "New",
-	steps: [
-		{
-			target: "[data-tour=\"new-task\"], #new-describe-text",
-			title: "Say what to work on",
-			body: "A session is one agent on its own branch — describe its task in plain words, and the agent starts on exactly this."
-		},
-		{
-			target: "[data-tour=\"new-start\"], #new-describe-start, #new-create",
-			title: "Start it",
-			body: "Start begins right away, in the folder on its chip, on the route under it, which shows what it sends out before you press Start."
-		},
-		{
-			target: "[data-tour=\"new-more\"], #new-describe-skip",
-			title: "Or set it up yourself",
-			body: "More options opens the full form, folder first, with your words as the task; each session still gets its own branch."
-		},
-		{
-			target: "[data-tour=\"pane-tabs\"], [data-tour=\"pane-menu\"]",
-			title: "Then, in its pane",
-			body: "Diff shows what changed; when the agent stops, More → Push or Open PR ships it; Close ends it (reopen it from Recently closed)."
-		}
-	]
-};
-//#endregion
-//#region src/lib/tours/intake.ts
-var INTAKE_TOUR = {
-	id: "intake",
-	title: "Incoming work",
-	steps: [
-		{
-			target: "[data-tour=\"intake-tiles\"], #intake-panel:not(:has([data-tour=\"intake-tiles\"])) #intake-add-source",
-			title: "Pick where your work lives",
-			body: "Work arrives here by itself — tickets, pull requests, issues; pick your tracker, or Repository for a GitHub repo."
-		},
-		{
-			target: "[data-tour=\"intake-token\"]",
-			title: "Paste a token",
-			body: "Create a token opens the tracker's page for one; Test & continue checks it, and nothing is saved until Finish."
-		},
-		{
-			target: "[data-tour=\"intake-repo\"]",
-			title: "Name the repo",
-			body: "Each ticket starts as a session on its own branch of this repo — the one thing Finish needs."
-		},
-		{
-			target: "[data-tour=\"intake-start\"]",
-			title: "Start one by hand first",
-			body: "Start opens a ticket as a session — its route shows in the Overview — and Open session › takes you to it."
-		},
-		{
-			target: "[data-tour=\"intake-autostart\"], #intake-panel:not(:has([data-tour=\"intake-autostart\"])) #intake-tab-autostart",
-			title: "Auto-start, when you trust it",
-			body: "One switch each for tickets, PR review comments and new issues; each source says which route its items take."
-		}
-	]
-};
-//#endregion
-//#region src/lib/tours/verify.ts
-var VERIFY_TOUR = {
-	id: "verify",
-	title: "Verify",
-	steps: [
-		{
-			target: "[data-tour=\"behaviors-stop\"], .sky-node.sky-behaviors",
-			title: "Verify lives on the route",
-			body: "What the work should do in real use sits on its route as a Verify stop, and its face says how they stand."
-		},
-		{
-			target: "[data-tour=\"behaviors-card\"], .bh-card",
-			title: "Open it in place",
-			body: "Click it to open the card in place: the agent checks what it can, you answer the rest, and a failure halts the route."
-		},
-		{
-			target: "[data-tour=\"behaviors-board\"], .sky-bh",
-			title: "The Verify board",
-			body: "Behaviors with no session in the Overview wait on this board, and Alt+V flies to the next one that needs you."
-		}
-	]
-};
-//#endregion
-//#region src/lib/tours/schedule.ts
-var SCHEDULE_TOUR = {
-	id: "schedule",
-	title: "Schedule",
-	steps: [
-		{
-			target: "#more-btn, [data-tour=\"schedule-new\"], #templates-new, #schedule-empty-create",
-			title: "Sessions you'll want again",
-			body: "Schedule starts sessions and saved routes on a timer — a template is a folder, an agent and a task, ready in one click."
-		},
-		{
-			target: "[data-tour=\"schedule-new\"], #templates-new, #schedule-empty-create",
-			title: "Create a template",
-			body: "Start with a job you repeat, like a nightly test run or a dependency bump."
-		},
-		{
-			target: "[data-tour=\"schedule-name\"], [data-tour=\"schedule-folder\"]",
-			title: "Name it and pick the repo",
-			body: "The folder is what makes a template runnable — every session from it works there."
-		},
-		{
-			target: "[data-tour=\"schedule-task\"]",
-			title: "Say what to do",
-			body: "Every session from this template is told this task first."
-		},
-		{
-			target: "[data-tour=\"schedule-when\"]",
-			title: "Let it start by itself",
-			body: "Tick Run on a schedule — daily, weekdays, once or on a cron — and the line below it shows exactly when it runs next."
-		},
-		{
-			target: "[data-tour=\"schedule-run\"]",
-			title: "Try it once now",
-			body: "Run now starts a new session in the sidebar, and the card logs it under Last run."
-		}
-	]
-};
-//#endregion
-//#region src/lib/tours/settings.ts
-var SETTINGS_TOUR = {
-	id: "settings",
-	title: "Settings",
-	steps: [
-		{
-			target: "[data-tour=\"settings-status\"]",
-			screen: "connections",
-			title: "Your status page",
-			body: "Connections lists everything MindFlock talks to: what is connected and what needs you."
-		},
-		{
-			target: "[data-tour=\"settings-github\"]",
-			screen: "connections",
-			title: "Connect GitHub when you need PRs",
-			body: "Agents need GitHub to open pull requests; pushing already works without it."
-		},
-		{
-			target: "#settings-search",
-			screen: "connections",
-			title: "Search finds any setting",
-			body: "Type a word like dark, phone or parallel and jump straight to it."
-		},
-		{
-			target: "[data-tour=\"settings-default-agent\"], #default-provider-select",
-			screen: "coding",
-			title: "Pick your default agent",
-			body: "New sessions start with this agent; you can still pick another one when you start a session."
-		},
-		{
-			target: "[data-tour=\"settings-worktrees\"], #workspace-paths",
-			screen: "workspace",
-			title: "Where your worktrees live",
-			body: "Each session gets a separate worktree, its own branch and copy of your repo, kept in these folders."
-		},
-		{
-			target: "[data-tour=\"settings-sections\"], #settings-nav",
-			title: "Every section, always",
-			body: "Other computers, people, local models, logs and updates each have a section here, none hidden."
-		},
-		{
-			target: "[data-tour=\"settings-tours\"], #general-tours",
-			screen: "general",
-			title: "Replay any tour",
-			body: "How MindFlock works and every tour live here under Help (the ? Help menu opens them too), next to the switch for hints."
-		}
-	]
-};
-//#endregion
-//#region src/lib/tours/people.ts
-var PEOPLE_TOUR = {
-	id: "people",
-	title: "People",
-	steps: [
-		{
-			target: "[data-tour=\"people-invite\"]",
-			title: "Invite someone",
-			body: "Create invite makes a one-time code — send it to the person you want to work with."
-		},
-		{
-			target: "[data-tour=\"people-join\"]",
-			title: "Or join them",
-			body: "Got an invite instead? Paste the whole message here and press Join."
-		},
-		{
-			target: "[data-tour=\"people-safety\"]",
-			title: "Check the safety number",
-			body: "Read it to each other: if it matches press It matches, if it differs unlink."
-		},
-		{
-			target: "[data-tour=\"people-share\"]",
-			title: "Share a folder",
-			body: "An agent works in one shared folder inside a sandbox and talks to their agent."
-		},
-		{
-			target: "[data-tour=\"people-joint\"]",
-			title: "Build one feature together",
-			body: "Start a joint task to agree a contract, then watch their session and mirror their work into your repo."
-		}
-	]
-};
-//#endregion
-//#region src/lib/voiceWords.ts
-var PHRASE_KINDS = [
-	"send",
-	"end",
-	"clear",
-	"undo",
-	"stop",
-	"hush"
-];
-var BUILTIN_VOICE_WORDS = {
-	send: ["over"],
-	end: ["over and out", "over, out"],
-	clear: ["disregard"],
-	undo: ["scratch that"],
-	stop: [
-		"stop",
-		"stop listening",
-		"mic off",
-		"pause listening",
-		"that's all",
-		"done talking"
-	],
-	hush: [
-		"stop talking",
-		"be quiet",
-		"quiet",
-		"hush",
-		"shut up",
-		"enough"
-	],
-	wake: "mindflock"
-};
-var PHRASE_KIN = {
-	stop: {
-		"stop listening": [
-			"stop recording",
-			"stop dictating",
-			"stop the mic",
-			"stop the microphone"
-		],
-		"mic off": [
-			"microphone off",
-			"turn mic off",
-			"turn microphone off",
-			"turn off the mic",
-			"turn off the microphone",
-			"turn the mic off"
-		],
-		"that's all": ["that is all"],
-		"done talking": ["i'm done talking", "i am done talking"]
-	},
-	hush: {
-		"stop talking": [
-			"stop speaking",
-			"stop reading",
-			"stop saying that",
-			"ok stop",
-			"okay stop"
-		],
-		enough: [
-			"that's enough",
-			"that is enough",
-			"enough talking",
-			"enough of that"
-		]
-	}
-};
-var STOP_ALONE = [
-	"stop",
-	"that's all",
-	"that is all",
-	"that's al",
-	"that's hall",
-	"done talking",
-	"i'm done talking",
-	"i am done talking",
-	"done talkin",
-	"dun talking",
-	"done torking",
-	"then talking"
-];
-var STOP_FILLERS = [
-	"ok",
-	"okay",
-	"um",
-	"umm",
-	"uh",
-	"uhm",
-	"er",
-	"erm",
-	"ah",
-	"hmm",
-	"oh",
-	"so",
-	"well",
-	"alright"
-];
-function stopAlone(phrase) {
-	const ws = phraseWords(phrase).map(wordKey);
-	return ws.length === 1 || STOP_ALONE.some((p) => phraseWords(p).map(wordKey).join(" ") === ws.join(" "));
-}
-function withKin(w, k) {
-	return [...new Set(w[k].flatMap((p) => [p, ...PHRASE_KIN[k]?.[p] || []]))];
-}
-function heardOf(w, k) {
-	const own = k === "wake" ? [w.wake] : w[k];
-	return (w.heard?.[k] || []).filter((f) => !own.includes(f));
-}
-var WORDS_MAX = 6;
-var HEARD_MAX = 24;
-var PHRASE_MAX_CHARS = 40;
-var WAKE_MAX_WORDS = 2;
-var WAKE_MIN_CHARS = 3;
-var WAKE_MAX_CHARS = 20;
-function normPhrase(p) {
-	return String(p || "").toLowerCase().replace(/[’`]/g, "'").replace(/\s+/g, " ").trim();
-}
-function phraseWords(p) {
-	return normPhrase(p).replace(/[^\p{L}\p{N}' ]+/gu, " ").split(" ").filter((w) => w.replace(/'/g, ""));
-}
-var wordKey = (w) => w.replace(/'/g, "");
-function wordsFrom(raw, fallback) {
-	const r = raw && typeof raw === "object" ? raw : {};
-	const out = { ...fallback };
-	for (const k of PHRASE_KINDS) {
-		const v = r[k];
-		if (!Array.isArray(v)) continue;
-		const list = [...new Set(v.map((p) => normPhrase(String(p))).filter((p) => phraseWords(p).length))];
-		if (list.length) out[k] = list;
-	}
-	const wake = typeof r.wake === "string" ? normPhrase(r.wake) : "";
-	const n = phraseWords(wake).length;
-	if (n >= 1 && n <= WAKE_MAX_WORDS) out.wake = wake;
-	delete out.heard;
-	const h = r.heard && typeof r.heard === "object" ? r.heard : null;
-	if (h) {
-		const heard = {};
-		for (const k of [...PHRASE_KINDS, "wake"]) {
-			const v = h[k];
-			const list = Array.isArray(v) ? v.filter((p) => typeof p === "string").map(normPhrase).filter((p) => phraseWords(p).length) : [];
-			heard[k] = [...new Set(list)].slice(0, HEARD_MAX);
-		}
-		out.heard = heard;
-	}
-	return out;
-}
-var defaults = BUILTIN_VOICE_WORDS;
-var current$3 = BUILTIN_VOICE_WORDS;
-var version$1 = 0;
-var listeners$12 = /* @__PURE__ */ new Set();
-function voiceWords() {
-	return current$3;
-}
-function voiceWordsVersion() {
-	return version$1;
-}
-function setVoiceWords(words, wordsDefault) {
-	const d = wordsDefault === void 0 ? defaults : wordsFrom(wordsDefault, BUILTIN_VOICE_WORDS);
-	const w = wordsFrom(words, d);
-	if (JSON.stringify(w) === JSON.stringify(current$3) && JSON.stringify(d) === JSON.stringify(defaults)) return;
-	defaults = d;
-	current$3 = w;
-	version$1++;
-	for (const fn of [...listeners$12]) fn(w);
-}
-function onVoiceWords(fn) {
-	listeners$12.add(fn);
-	return () => void listeners$12.delete(fn);
-}
-function applyVoiceView(j) {
-	const v = j && typeof j === "object" ? j : {};
-	if (v.words && typeof v.words === "object") setVoiceWords(v.words, v.words_default);
-}
-var quoted = (p) => "“" + p + "”";
-function wakeName(w = current$3) {
-	if (w.wake === "mindflock") return "MindFlock";
-	return w.wake.replace(/(^|\s)(\p{L})/gu, (_, a, b) => a + b.toUpperCase());
-}
-function phraseError(phrase, list) {
-	const p = normPhrase(phrase);
-	if (!phraseWords(p).length) return "Type a word or a phrase.";
-	if (/[^a-z0-9 ',]/.test(p)) return "Letters, digits, spaces, apostrophes and commas only.";
-	if (p.length > PHRASE_MAX_CHARS) return "At most 40 characters.";
-	if (list.includes(p)) return "Already in the list.";
-	if (list.length >= WORDS_MAX) return "At most 6 phrases — remove one first.";
-	return "";
-}
-function wakeError(wake) {
-	const p = normPhrase(wake);
-	if (!p) return "";
-	if (/[^a-z ]/.test(p)) return "Letters only — one or two words.";
-	if (phraseWords(p).length > WAKE_MAX_WORDS) return "One or two words — a sentence never wakes it.";
-	if (p.length < WAKE_MIN_CHARS || p.length > WAKE_MAX_CHARS) return "3–20 characters.";
-	return "";
-}
-var SOUND_RULES = [
-	[/^[kgp]n/g, "n"],
-	[/^wr/g, "r"],
-	[/^x/g, "s"],
-	[/^wh/g, "w"],
-	[/mb$/g, "m"],
-	[/x/g, "ks"],
-	[/ph/g, "f"],
-	[/sch/g, "sk"],
-	[/ch/g, "X"],
-	[/sh/g, "X"],
-	[/th/g, "0"],
-	[/gh$/g, "f"],
-	[/gh/g, ""],
-	[/ck/g, "k"],
-	[/q/g, "k"],
-	[/c(?=[eiy])/g, "s"],
-	[/c/g, "k"],
-	[/dg(?=[eiy])/g, "j"],
-	[/g(?=[eiy])/g, "j"],
-	[/b/g, "p"],
-	[/d/g, "t"],
-	[/v/g, "f"],
-	[/z/g, "s"],
-	[/g/g, "k"]
-];
-var letters = (text) => String(text || "").toLowerCase().replace(/[^a-z0-9]+/g, "");
-function soundKey(text) {
-	let s = letters(text);
-	if (!s) return "";
-	for (const [rx, to] of SOUND_RULES) s = s.replace(rx, to);
-	if (!s) return "";
-	return (s[0] + s.slice(1).replace(/[aeiouhwy]/g, "")).replace(/(.)\1+/g, "$1");
-}
-function edits(a, b) {
-	const d = [];
-	for (let i = 0; i <= a.length; i++) d.push([i, ...new Array(b.length).fill(0)]);
-	for (let j = 0; j <= b.length; j++) d[0][j] = j;
-	for (let i = 1; i <= a.length; i++) for (let j = 1; j <= b.length; j++) {
-		const cost = a[i - 1] === b[j - 1] ? 0 : 1;
-		d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + cost);
-		if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) d[i][j] = Math.min(d[i][j], d[i - 2][j - 2] + 1);
-	}
-	return d[a.length][b.length];
-}
-var slack = (n) => n >= 8 ? 2 : n >= 5 ? 1 : 0;
-function soundsLike(said, phrase) {
-	const a = letters(said);
-	const b = letters(phrase);
-	if (!a || !b) return false;
-	if (a === b) return true;
-	const d = edits(a, b);
-	const n = slack(b.length);
-	const ka = soundKey(a);
-	const kb = soundKey(b);
-	if (d <= n) return ka === kb || kb.length >= 5 && edits(ka, kb) <= 1;
-	return b.length >= 8 && d === n + 1 && Math.abs(a.length - b.length) <= 1 && ka === kb;
-}
-function soundsLikeAny(text, phrases) {
-	return phrases.some((p) => soundsLike(text, p));
-}
-function soundTail(text, phrases, tails = [], lead = false) {
-	const toks = String(text || "").trim().split(/\s+/).filter(Boolean);
-	const idx = toks.flatMap((t, i) => letters(t) ? [i] : []);
-	if (!idx.length) return null;
-	const ordered = phrases.filter((p) => letters(p)).sort((a, b) => letters(b).length - letters(a).length);
-	if (!ordered.length) return null;
-	const most = Math.max(...ordered.map((p) => phraseWords(p).length)) + 1;
-	const ends = [idx.length];
-	if (idx.length > 1 && tails.includes(letters(toks[idx[idx.length - 1]]))) ends.push(idx.length - 1);
-	for (const end of ends) for (let k = Math.min(most, end); k >= 1; k--) {
-		const said = idx.slice(end - k, end).map((i) => letters(toks[i])).join("");
-		for (const p of ordered) {
-			if (lead && k < end && said[0] !== letters(p)[0]) continue;
-			if (soundsLike(said, p)) return {
-				before: toks.slice(0, idx[end - k]).join(" ").replace(/[\s,.!?]+$/, ""),
-				phrase: p
-			};
-		}
-	}
-	return null;
-}
-var WAKE_LEADS = [
-	"hey",
-	"ok",
-	"okay",
-	"please",
-	"ask"
-];
-var WAKE_PLAIN = [
-	"mindflock",
-	"mind flock",
-	"mine flock",
-	"minflock",
-	"min flock",
-	"mindlock",
-	"mind lock",
-	"mindflog",
-	"mind flog",
-	"minh flock"
-];
-var PAUSE_AFTER = /[,.:;!?—–-]$/;
-var WAKE_SOUND = {
-	first: "(?:mind|mined|mine|mynd|min|minh|mint|mend|men|myn)",
-	second: "(?:(?:[fcbpkg]l|fr|ph)[aeiouy]|f[aou])[a-z]{0,5}",
-	my: "(?:my|mi|mai)",
-	my_second: "(?:[fck]l|fr|f)[ou][a-z]{0,4}"
-};
-var WAKE_ONE = new RegExp(`^(?:${WAKE_SOUND.first}${WAKE_SOUND.second}|${WAKE_SOUND.my}${WAKE_SOUND.my_second})$`);
-var WAKE_FIRST$1 = new RegExp(`^${WAKE_SOUND.first}$`);
-var WAKE_SECOND = new RegExp(`^${WAKE_SOUND.second}$`);
-var WAKE_MY = new RegExp(`^${WAKE_SOUND.my}$`);
-var WAKE_MY_SECOND = new RegExp(`^${WAKE_SOUND.my_second}$`);
-var WAKE_TAILS = [
-	"ill",
-	"ive",
-	"luck",
-	"lock",
-	"look",
-	"out"
-];
-var WAKE_NEAR = 2;
-var WAKE_MINE = [
-	"my",
-	"mi",
-	"mai",
-	"me"
-];
-var WAKE_ASKS = [
-	"open",
-	"opened",
-	"go",
-	"show",
-	"tell me",
-	"which",
-	"what",
-	"whats",
-	"where",
-	"who",
-	"how",
-	"list",
-	"start",
-	"new",
-	"create",
-	"spin",
-	"switch",
-	"next",
-	"previous",
-	"session",
-	"scroll",
-	"page",
-	"read",
-	"summarize",
-	"summarise",
-	"status",
-	"help",
-	"turn",
-	"focus",
-	"jump"
-];
-var WAKE_ASK_FILLERS = [
-	"please",
-	"um",
-	"uh",
-	"so",
-	"now",
-	"ok",
-	"okay"
-];
-var WAKE_ASK_YOU = [
-	"can",
-	"could",
-	"would",
-	"will"
-];
-var wordsOf$1 = (t) => String(t || "").toLowerCase().replace(/['’]/g, "").split(/[^a-z0-9]+/).filter(Boolean);
-var tokensOf = (text) => String(text || "").trim().split(/\s+/).filter(Boolean);
-var hasApos = (toks) => /['’]/.test(toks.join(""));
-function wakeForms(w) {
-	const own = normPhrase(w.wake || "") || BUILTIN_VOICE_WORDS.wake;
-	return {
-		names: own === BUILTIN_VOICE_WORDS.wake ? [own] : [own, BUILTIN_VOICE_WORDS.wake],
-		plain: new Set([...WAKE_PLAIN, own].map(letters)),
-		heard: new Set(heardOf(w, "wake").map(letters))
-	};
-}
-function wakeLike(words, w = current$3) {
-	const ws = words.filter(Boolean);
-	if (!ws.length || ws.length > 2) return "";
-	const heard = ws.join("");
-	const word = BUILTIN_VOICE_WORDS.wake;
-	if (heard === word) return "word";
-	if (wakeForms(w).heard.has(heard)) return "form";
-	if (ws.length === 1 && WAKE_ONE.test(heard)) return "sound";
-	if (ws.length === 2 && (WAKE_FIRST$1.test(ws[0]) && WAKE_SECOND.test(ws[1]) || WAKE_MY.test(ws[0]) && WAKE_MY_SECOND.test(ws[1]) || ws[0] === "mindful" && WAKE_TAILS.includes(ws[1]))) return "sound";
-	if (Math.abs(heard.length - word.length) <= WAKE_NEAR && edits(heard, word) <= WAKE_NEAR) return "near";
-	return "";
-}
-function wakeAsks(text) {
-	const ws = wordsOf$1(text);
-	if (!ws.length) return true;
-	let i = 0;
-	while (i < ws.length && i < 2 && WAKE_ASK_FILLERS.includes(ws[i])) i++;
-	if (i + 1 < ws.length && WAKE_ASK_YOU.includes(ws[i]) && ws[i + 1] === "you") i += 2;
-	if (i >= ws.length) return false;
-	return WAKE_ASKS.includes(ws[i]) || WAKE_ASKS.includes(ws.slice(i, i + 2).join(" "));
-}
-function wakeSpan(span, w) {
-	const ws = span.flatMap(wordsOf$1);
-	if (hasApos(span)) {
-		if (!(span.length === 2 && !hasApos(span.slice(0, 1)) && ws[0] === "mindful") || !["ill", "ive"].includes(ws[ws.length - 1])) return "";
-	}
-	return wakeLike(ws, w);
-}
-var leadStart = (toks) => toks.length > 1 && WAKE_LEADS.includes(wordsOf$1(toks[0]).join(" ")) ? 1 : 0;
-function wakeAt(text, w = current$3) {
-	const toks = tokensOf(text);
-	const f = wakeForms(w);
-	const start = leadStart(toks);
-	for (const k of [1, 2]) {
-		const span = toks.slice(start, start + k);
-		if (span.length < k) continue;
-		const said = span.map((t) => wordsOf$1(t).join("")).join("");
-		if (!said) continue;
-		const paused = PAUSE_AFTER.test(span[span.length - 1]);
-		if (!hasApos(span)) {
-			if (f.plain.has(said)) return start + k;
-			if (paused && (f.heard.has(said) || f.names.some((n) => soundsLike(said, n)))) return start + k;
-		}
-		const mine = k === 2 && WAKE_MINE.includes(wordsOf$1(span[0]).join(" "));
-		if (wakeSpan(span, w) && (paused || !mine) && wakeAsks(toks.slice(start + k).join(" "))) return start + k;
-	}
-	return null;
-}
-function wakeRest(text, w = current$3) {
-	const at = wakeAt(text, w);
-	if (at === null) return null;
-	const toks = tokensOf(text);
-	let rest = toks.slice(at).join(" ").replace(/^[\s:;,.!?—–-]+/, "").trim();
-	if (at >= 1 && wordsOf$1(toks[at - 1]).join(" ") === "ive") rest = rest.replace(/^opened\b/i, "open");
-	return rest;
-}
-function isWakePhrase(text, w = current$3) {
-	return !!wakeRest(text, w);
-}
-function mayAsk(after) {
-	if (!after.length || wakeAsks(after.join(" "))) return true;
-	return after.every((x, i) => WAKE_ASK_FILLERS.includes(x) || WAKE_ASK_YOU.includes(x) || x === "you" || i === after.length - 1 && x === "tell");
-}
-function mayBeWake(text, w = current$3) {
-	if (wakeAt(text, w) !== null) return true;
-	const toks = tokensOf(text).filter((t) => wordsOf$1(t).length);
-	if (!toks.length) return false;
-	const f = wakeForms(w);
-	const forms = [
-		...WAKE_PLAIN,
-		...f.names,
-		...heardOf(w, "wake")
-	].map(wordsOf$1);
-	const s = WAKE_LEADS.includes(wordsOf$1(toks[0]).join(" ")) ? 1 : 0;
-	const rest = toks.slice(s).map((t) => wordsOf$1(t).join(""));
-	if (!rest.length) return false;
-	const span = toks.slice(s, s + 2);
-	const one = rest[0];
-	if (hasApos(span) && !(span.length === 2 && !hasApos(span.slice(0, 1)) && one === "mindful" && ["ill", "ive"].includes(rest[1]))) return false;
-	if (forms.some((p) => p.join("") === one) || f.names.some((n) => soundsLike(one, n))) return true;
-	for (const k of [1, 2]) if (rest.length >= k && wakeSpan(span.slice(0, k), w) && mayAsk(rest.slice(k))) return true;
-	if (rest.length < 2) return forms.some((p) => p[0] === one) || WAKE_FIRST$1.test(one) || WAKE_MY.test(one) || one === "mindful";
-	const two = one + rest[1];
-	return forms.some((p) => p.join("") === two) || f.names.some((n) => soundsLike(two, n));
-}
-//#endregion
-//#region src/lib/tours/voice.ts
-var talkKey = () => "";
-function setTalkKeyLabel(fn) {
-	talkKey = fn;
-}
-var MIC_POP_SCREEN = "mic-pop";
-function voiceTourSteps(w = voiceWords(), key = talkKey()) {
-	return [
-		{
-			target: "[data-tour=\"voice-mic\"], #mic-btn",
-			title: "Press or hold to talk",
-			body: "Click the mic" + (key ? " or press " + key : "") + " and talk to the session in front of you — with Hold to talk, hold it while you speak."
-		},
-		{
-			target: ".pane.focused .agent-term, .pane.focused, #grid",
-			title: "Your words go in as you speak",
-			body: "They are typed into the session as you say them, and corrected when the accurate pass hears one otherwise."
-		},
-		{
-			target: "#mic-pill, [data-tour=\"voice-mic\"], #mic-btn",
-			title: "Say " + quoted(w.send[0]) + " to send",
-			body: "End a sentence with " + quoted(w.send[0]) + " to send it — listening stays on, so the next sentence is the next message."
-		},
-		{
-			target: "[data-tour=\"voice-mic\"], #mic-btn",
-			title: "Stop, or start over",
-			body: "Say " + quoted(w.end[0]) + " to send what is left and stop, or " + quoted(w.clear[0]) + " to take back the message and start it over."
-		},
-		{
-			target: "[data-tour=\"session-row\"], li.inst, #sidebar",
-			title: "Switch sessions by voice",
-			body: "Say “session three”, “next session” or “switch to” and a session's name — the numbers are the sidebar's."
-		},
-		{
-			target: "#ask-mic, #notif-btn",
-			title: "Answer a question",
-			body: "When a session asks you something, answer with its card's mic or say “yes”, “no” or a number — the bell keeps it for later."
-		},
-		{
-			target: "#mic-wake-row",
-			screen: MIC_POP_SCREEN,
-			title: "The wake word",
-			body: "Turn this on, then say " + quoted(wakeName(w)) + " on its own — not inside a sentence — to open the mic without a click."
-		},
-		{
-			target: "#mic-replies-row",
-			screen: MIC_POP_SCREEN,
-			title: "Replies read aloud",
-			body: "Off by default: Mine reads the replies to what you sent by voice, Everything every session's, and " + quoted(w.hush[0]) + " cuts it short."
-		}
-	];
-}
-//#endregion
-//#region src/lib/tours/index.ts
-var TOURS = {
-	welcome: WELCOME_TOUR,
-	new: NEW_TOUR,
-	sky: {
-		id: "sky",
-		title: "Overview",
-		steps: [
-			{
-				target: "",
-				title: "What the Overview is for",
-				body: "Air traffic control for your agents — every piece of work in flight, the route it's cleared to fly, and the ones that need you."
-			},
-			{
-				target: "[data-tour=\"sky-session-box\"], .sky-head",
-				title: "Each session's route",
-				body: "The agent comes first, then the stops its work goes through until it is merged; Ctrl+Y shows the same sessions in Terminals."
-			},
-			{
-				target: ".sky-plus, [data-tour=\"sky-shelf\"]",
-				title: "+ adds a stop",
-				body: "A stop moves the work, checks the work, or asks you — click + after the last stop, or drag one up from the shelf."
-			},
-			{
-				target: "[data-tour=\"flights-bird\"]",
-				title: "The bird shows where the work is",
-				body: "It stands on the stop the work is at; Run sets the route going and the bird moves along it."
-			},
-			{
-				target: "#notif-btn",
-				title: "Needs you",
-				body: "A stop that waits for your OK, or a route that halts, lands under Needs you on the bell; the Overview's ? has the full guide."
-			}
-		]
-	},
-	intake: INTAKE_TOUR,
-	verify: VERIFY_TOUR,
-	schedule: SCHEDULE_TOUR,
-	settings: SETTINGS_TOUR,
-	people: PEOPLE_TOUR,
-	voice: {
-		id: "voice",
-		title: "Voice",
-		get steps() {
-			return voiceTourSteps();
-		}
-	}
-};
-var TOUR_IDS = [
-	"welcome",
-	"new",
-	"sky",
-	"intake",
-	"verify",
-	"schedule",
-	"settings",
-	"people",
-	"voice"
-];
-//#endregion
-//#region src/components/onboarding/replayTour.ts
-var SURFACE = {
-	new: "new-session",
-	intake: "intake",
-	schedule: "schedule"
-};
-function replayTour(id) {
-	const ui = useUi.getState();
-	if (ui.coachTour) ui.closeCoachTour();
-	if (id === "welcome") {
-		ui.closeDialog();
-		ui.openTour();
-		return;
-	}
-	if (id === "settings") openSettings("connections");
-	else if (id === "people") openSettings("peer");
-	else if (id === "sky") ui.showSky();
-	else if (id === "verify") {
-		ui.closeDialog();
-		openBehaviors({ next: true });
-	} else if (id === "voice") ui.closeDialog();
-	else ui.openDialogFor(SURFACE[id]);
-	useUi.getState().openCoachTour(id);
 }
 //#endregion
 //#region src/lib/onboarding.ts
@@ -60903,6 +61763,127 @@ function pushFailedNote(session, data) {
 	};
 }
 //#endregion
+//#region src/components/onboarding/WelcomeTour.tsx
+var BIRD_TITLE = "Your first bird is flying";
+var GOT_IT = "Got it";
+var SHOW_ME_AROUND = "Show me around (1 min)";
+var ONLY_TOUR = "This is the only tour. Every page has “About this page” at its bottom right.";
+var SHOW_WELCOME_AGAIN = "Show the welcome again";
+function landingLine(agent, title) {
+	return `${agent} is working on ${title}. Keep working: Needs you tells you when it wants you.`;
+}
+var NO_SESSION_LINE = FIRST_RUN_WELCOME_LINE + " Needs you tells you when it wants you.";
+var useWelcomeAbout = create(() => ({ about: null }));
+function showWelcome(about) {
+	useWelcomeAbout.setState({ about: about ?? null });
+	const ui = useUi.getState();
+	if (ui.coachTour) ui.closeCoachTour();
+	ui.openTour();
+}
+function showMeAround() {
+	const ui = useUi.getState();
+	ui.finishTour();
+	ui.openCoachTour("welcome");
+}
+function welcomeLine(about, sessions, focused) {
+	if (about) return landingLine(about.agent, about.title);
+	const s = sessions.find((i) => i.title === focused) || sessions[0];
+	return s ? landingLine(agentName(s.program || ""), s.title) : NO_SESSION_LINE;
+}
+function newcomerSeen(running, seen) {
+	return isReleaseVersion(running) ? laterVersion(running, seen) : null;
+}
+function settleWhatsNewForNewcomer(running) {
+	const seen = newcomerSeen(running, laterVersion(useWhatsNew.getState().seen, readLocalSeen()));
+	if (!seen) return;
+	saveSeen(seen);
+	useWhatsNew.setState({ seen });
+}
+function useSeenOnClose() {
+	const open = useUi((s) => s.tourOpen);
+	const [wasOpen, setWasOpen] = (0, import_react.useState)(false);
+	(0, import_react.useEffect)(() => {
+		if (open) setWasOpen(true);
+		else if (wasOpen) {
+			setWasOpen(false);
+			useUi.getState().markWelcomeTourSeen();
+		}
+	}, [open, wasOpen]);
+}
+function WelcomeTour() {
+	useSeenOnClose();
+	if (!useUi((s) => s.tourOpen)) return null;
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(LiveWelcomeCard, {});
+}
+function LiveWelcomeCard() {
+	const about = useWelcomeAbout((s) => s.about);
+	const focused = useUi((s) => s.focused);
+	const { data } = useInstances();
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(WelcomeCard, { line: welcomeLine(about, (data || []).filter((i) => !i.device), focused) });
+}
+function WelcomeCard({ line }) {
+	const finishTour = () => useUi.getState().finishTour();
+	const onKeyDown = (e) => {
+		if (e.key !== "Escape") return;
+		e.stopPropagation();
+		finishTour();
+	};
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("aside", {
+		className: "welcome-corner",
+		id: "welcome-corner",
+		role: "group",
+		"aria-label": "Welcome",
+		onKeyDown,
+		children: [
+			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+				className: "wc-head",
+				children: [
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+						className: "wc-logo",
+						"aria-hidden": "true"
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("b", {
+						className: "wc-title",
+						children: BIRD_TITLE
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
+						variant: "quiet",
+						size: "sm",
+						icon: "x",
+						className: "wc-x",
+						"aria-label": "Close",
+						title: "Close",
+						onClick: finishTour
+					})
+				]
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+				className: "wc-line",
+				children: line
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+				className: "wc-acts",
+				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
+					size: "sm",
+					className: "wc-got",
+					onClick: finishTour,
+					children: GOT_IT
+				}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
+					variant: "primary",
+					size: "sm",
+					className: "wc-tour",
+					onClick: showMeAround,
+					children: SHOW_ME_AROUND
+				})]
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+				className: "wc-foot",
+				children: ONLY_TOUR
+			})
+		]
+	});
+}
+//#endregion
 //#region src/components/flights/SkyGuide.tsx
 var SKY_GUIDE_SECTIONS = [
 	{
@@ -60960,6 +61941,20 @@ var useSkyGuide = create((set) => ({
 }));
 var openSkyGuide = (section) => useSkyGuide.getState().open(section);
 var closeSkyGuide = () => useSkyGuide.getState().close();
+function SkyGuideButton() {
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+		className: "tour-btn-wrap",
+		"data-tour": "sky-guide",
+		children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+			type: "button",
+			className: "tour-btn",
+			"aria-label": "Learn the Overview",
+			title: "Learn the Overview: the guide",
+			onClick: () => openSkyGuide(),
+			children: "?"
+		})
+	});
+}
 var SKY_GUIDE_KEYS = [
 	["V", "Select tool: routes move by their bars, a drag on empty space selects"],
 	["H", "Pan tool: any drag pans the Overview, a click selects"],
@@ -61623,7 +62618,7 @@ var WORDS = {
 					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("b", { children: "Help." }),
 					" The Overview's ",
 					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("b", { children: "?" }),
-					" replays the tour or opens this guide; the ",
+					" opens this guide; the ",
 					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("kbd", { children: "?" }),
 					" key lists every shortcut."
 				] })
@@ -61883,10 +62878,6 @@ function SkyGuide(p) {
 function SkyGuideBody({ start, onClose, portal }) {
 	const [at, setAt] = (0, import_react.useState)(start);
 	const title = SKY_GUIDE_SECTIONS.find((s) => s.id === at).title;
-	const replay = () => {
-		onClose();
-		replayTour("sky");
-	};
 	const k = SKY_GUIDE_SECTIONS.findIndex((s) => s.id === at);
 	const onNavKey = (e) => {
 		const d = e.key === "ArrowDown" ? 1 : e.key === "ArrowUp" ? -1 : 0;
@@ -61908,26 +62899,17 @@ function SkyGuideBody({ start, onClose, portal }) {
 			className: "sky-guide",
 			children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("header", {
 				className: "sky-guide-head",
-				children: [
-					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h2", {
-						id: "sky-guide-title",
-						children: "Learn the Overview"
-					}),
-					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-						type: "button",
-						className: "test-btn",
-						onClick: replay,
-						children: "Replay the tour"
-					}),
-					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-						type: "button",
-						className: "fl-icon-btn sky-guide-x",
-						"aria-label": "Close the guide",
-						title: "Close (Esc)",
-						onClick: onClose,
-						children: "×"
-					})
-				]
+				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h2", {
+					id: "sky-guide-title",
+					children: "Learn the Overview"
+				}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+					type: "button",
+					className: "fl-icon-btn sky-guide-x",
+					"aria-label": "Close the guide",
+					title: "Close (Esc)",
+					onClick: onClose,
+					children: "×"
+				})]
 			}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 				className: "sky-guide-body",
 				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("nav", {
@@ -61998,14 +62980,6 @@ function SkyGuideBody({ start, onClose, portal }) {
 			})]
 		})
 	});
-}
-//#endregion
-//#region src/components/settings/screens/peer/replayPeopleTour.ts
-function replayPeopleTour() {
-	const ui = useUi.getState();
-	if (ui.coachTour) ui.closeCoachTour();
-	openSettings(PEER_SCREEN);
-	useUi.getState().openCoachTour("people");
 }
 //#endregion
 //#region src/lib/tileState.ts
@@ -62384,7 +63358,10 @@ function openRecentlySent() {
 //#region src/components/whatsNew/actions.ts
 var WHATS_NEW_ACTIONS = {
 	sky: () => setView("sky"),
-	"sky-tour": () => replayTour("sky"),
+	"sky-tour": () => {
+		setView("sky");
+		openSkyGuide();
+	},
 	"sky-guide": () => {
 		setView("sky");
 		openSkyGuide();
@@ -63720,16 +64697,13 @@ function buildPaletteActions({ config, host, extensions }) {
 		top: TOP.setup,
 		run: () => ui.openDialogFor("setup")
 	});
-	for (const id of TOUR_IDS) {
-		const t = TOURS[id];
-		acts.push({
-			label: `Replay ${id === "welcome" ? "welcome" : t.title} tour`,
-			hint: id === "welcome" ? "the three steps to your first session" : `how ${t.title} works`,
-			keywords: "tour help how guide tutorial walkthrough show me around " + t.title.toLowerCase(),
-			top: id === "welcome" ? TOP.tour : void 0,
-			run: () => id === "people" ? replayPeopleTour() : replayTour(id)
-		});
-	}
+	acts.push({
+		label: SHOW_WELCOME_AGAIN,
+		hint: "the first-session card and its one-minute look around",
+		keywords: "tour help how guide tutorial walkthrough show me around welcome",
+		top: TOP.tour,
+		run: () => showWelcome()
+	});
 	acts.push({
 		label: "What's new",
 		hint: "this release's new features",
@@ -64793,7 +65767,7 @@ function slowLevel(prev, level, dtMs) {
 }
 var HEARING_HOLD_MS = 700;
 var STALE_MS = 250;
-var POLL_MS$9 = 85;
+var POLL_MS$8 = 85;
 function noiseFloor(floor, rms) {
 	return floor === 0 ? rms : Math.min(rms, floor * 1.05 + .001);
 }
@@ -64847,7 +65821,7 @@ function paint$1() {
 function frame(t) {
 	raf = 0;
 	const now = Date.now();
-	if (poll && now - lastPoll >= POLL_MS$9) {
+	if (poll && now - lastPoll >= POLL_MS$8) {
 		lastPoll = now;
 		meterFeed(poll(), now);
 	}
@@ -64949,6 +65923,473 @@ function voicePass(ms) {
 	passes = [...passes, Math.round(ms)].slice(-20);
 	if (typeof window !== "undefined") window.__mfVoicePasses = passes;
 	if (debugOn()) console.debug("[voice] pass " + Math.round(ms) + " ms");
+}
+//#endregion
+//#region src/lib/voiceWords.ts
+var PHRASE_KINDS = [
+	"send",
+	"end",
+	"clear",
+	"undo",
+	"stop",
+	"hush"
+];
+var BUILTIN_VOICE_WORDS = {
+	send: ["over"],
+	end: ["over and out", "over, out"],
+	clear: ["disregard"],
+	undo: ["scratch that"],
+	stop: [
+		"stop",
+		"stop listening",
+		"mic off",
+		"pause listening",
+		"that's all",
+		"done talking"
+	],
+	hush: [
+		"stop talking",
+		"be quiet",
+		"quiet",
+		"hush",
+		"shut up",
+		"enough"
+	],
+	wake: "mindflock"
+};
+var PHRASE_KIN = {
+	stop: {
+		"stop listening": [
+			"stop recording",
+			"stop dictating",
+			"stop the mic",
+			"stop the microphone"
+		],
+		"mic off": [
+			"microphone off",
+			"turn mic off",
+			"turn microphone off",
+			"turn off the mic",
+			"turn off the microphone",
+			"turn the mic off"
+		],
+		"that's all": ["that is all"],
+		"done talking": ["i'm done talking", "i am done talking"]
+	},
+	hush: {
+		"stop talking": [
+			"stop speaking",
+			"stop reading",
+			"stop saying that",
+			"ok stop",
+			"okay stop"
+		],
+		enough: [
+			"that's enough",
+			"that is enough",
+			"enough talking",
+			"enough of that"
+		]
+	}
+};
+var STOP_ALONE = [
+	"stop",
+	"that's all",
+	"that is all",
+	"that's al",
+	"that's hall",
+	"done talking",
+	"i'm done talking",
+	"i am done talking",
+	"done talkin",
+	"dun talking",
+	"done torking",
+	"then talking"
+];
+var STOP_FILLERS = [
+	"ok",
+	"okay",
+	"um",
+	"umm",
+	"uh",
+	"uhm",
+	"er",
+	"erm",
+	"ah",
+	"hmm",
+	"oh",
+	"so",
+	"well",
+	"alright"
+];
+function stopAlone(phrase) {
+	const ws = phraseWords(phrase).map(wordKey);
+	return ws.length === 1 || STOP_ALONE.some((p) => phraseWords(p).map(wordKey).join(" ") === ws.join(" "));
+}
+function withKin(w, k) {
+	return [...new Set(w[k].flatMap((p) => [p, ...PHRASE_KIN[k]?.[p] || []]))];
+}
+function heardOf(w, k) {
+	const own = k === "wake" ? [w.wake] : w[k];
+	return (w.heard?.[k] || []).filter((f) => !own.includes(f));
+}
+var WORDS_MAX = 6;
+var HEARD_MAX = 24;
+var PHRASE_MAX_CHARS = 40;
+var WAKE_MAX_WORDS = 2;
+var WAKE_MIN_CHARS = 3;
+var WAKE_MAX_CHARS = 20;
+function normPhrase(p) {
+	return String(p || "").toLowerCase().replace(/[’`]/g, "'").replace(/\s+/g, " ").trim();
+}
+function phraseWords(p) {
+	return normPhrase(p).replace(/[^\p{L}\p{N}' ]+/gu, " ").split(" ").filter((w) => w.replace(/'/g, ""));
+}
+var wordKey = (w) => w.replace(/'/g, "");
+function wordsFrom(raw, fallback) {
+	const r = raw && typeof raw === "object" ? raw : {};
+	const out = { ...fallback };
+	for (const k of PHRASE_KINDS) {
+		const v = r[k];
+		if (!Array.isArray(v)) continue;
+		const list = [...new Set(v.map((p) => normPhrase(String(p))).filter((p) => phraseWords(p).length))];
+		if (list.length) out[k] = list;
+	}
+	const wake = typeof r.wake === "string" ? normPhrase(r.wake) : "";
+	const n = phraseWords(wake).length;
+	if (n >= 1 && n <= WAKE_MAX_WORDS) out.wake = wake;
+	delete out.heard;
+	const h = r.heard && typeof r.heard === "object" ? r.heard : null;
+	if (h) {
+		const heard = {};
+		for (const k of [...PHRASE_KINDS, "wake"]) {
+			const v = h[k];
+			const list = Array.isArray(v) ? v.filter((p) => typeof p === "string").map(normPhrase).filter((p) => phraseWords(p).length) : [];
+			heard[k] = [...new Set(list)].slice(0, HEARD_MAX);
+		}
+		out.heard = heard;
+	}
+	return out;
+}
+var defaults = BUILTIN_VOICE_WORDS;
+var current$3 = BUILTIN_VOICE_WORDS;
+var version$1 = 0;
+var listeners$12 = /* @__PURE__ */ new Set();
+function voiceWords() {
+	return current$3;
+}
+function voiceWordsVersion() {
+	return version$1;
+}
+function setVoiceWords(words, wordsDefault) {
+	const d = wordsDefault === void 0 ? defaults : wordsFrom(wordsDefault, BUILTIN_VOICE_WORDS);
+	const w = wordsFrom(words, d);
+	if (JSON.stringify(w) === JSON.stringify(current$3) && JSON.stringify(d) === JSON.stringify(defaults)) return;
+	defaults = d;
+	current$3 = w;
+	version$1++;
+	for (const fn of [...listeners$12]) fn(w);
+}
+function onVoiceWords(fn) {
+	listeners$12.add(fn);
+	return () => void listeners$12.delete(fn);
+}
+function applyVoiceView(j) {
+	const v = j && typeof j === "object" ? j : {};
+	if (v.words && typeof v.words === "object") setVoiceWords(v.words, v.words_default);
+}
+var quoted = (p) => "“" + p + "”";
+function wakeName(w = current$3) {
+	if (w.wake === "mindflock") return "MindFlock";
+	return w.wake.replace(/(^|\s)(\p{L})/gu, (_, a, b) => a + b.toUpperCase());
+}
+function phraseError(phrase, list) {
+	const p = normPhrase(phrase);
+	if (!phraseWords(p).length) return "Type a word or a phrase.";
+	if (/[^a-z0-9 ',]/.test(p)) return "Letters, digits, spaces, apostrophes and commas only.";
+	if (p.length > PHRASE_MAX_CHARS) return "At most 40 characters.";
+	if (list.includes(p)) return "Already in the list.";
+	if (list.length >= WORDS_MAX) return "At most 6 phrases — remove one first.";
+	return "";
+}
+function wakeError(wake) {
+	const p = normPhrase(wake);
+	if (!p) return "";
+	if (/[^a-z ]/.test(p)) return "Letters only — one or two words.";
+	if (phraseWords(p).length > WAKE_MAX_WORDS) return "One or two words — a sentence never wakes it.";
+	if (p.length < WAKE_MIN_CHARS || p.length > WAKE_MAX_CHARS) return "3–20 characters.";
+	return "";
+}
+var SOUND_RULES = [
+	[/^[kgp]n/g, "n"],
+	[/^wr/g, "r"],
+	[/^x/g, "s"],
+	[/^wh/g, "w"],
+	[/mb$/g, "m"],
+	[/x/g, "ks"],
+	[/ph/g, "f"],
+	[/sch/g, "sk"],
+	[/ch/g, "X"],
+	[/sh/g, "X"],
+	[/th/g, "0"],
+	[/gh$/g, "f"],
+	[/gh/g, ""],
+	[/ck/g, "k"],
+	[/q/g, "k"],
+	[/c(?=[eiy])/g, "s"],
+	[/c/g, "k"],
+	[/dg(?=[eiy])/g, "j"],
+	[/g(?=[eiy])/g, "j"],
+	[/b/g, "p"],
+	[/d/g, "t"],
+	[/v/g, "f"],
+	[/z/g, "s"],
+	[/g/g, "k"]
+];
+var letters = (text) => String(text || "").toLowerCase().replace(/[^a-z0-9]+/g, "");
+function soundKey(text) {
+	let s = letters(text);
+	if (!s) return "";
+	for (const [rx, to] of SOUND_RULES) s = s.replace(rx, to);
+	if (!s) return "";
+	return (s[0] + s.slice(1).replace(/[aeiouhwy]/g, "")).replace(/(.)\1+/g, "$1");
+}
+function edits(a, b) {
+	const d = [];
+	for (let i = 0; i <= a.length; i++) d.push([i, ...new Array(b.length).fill(0)]);
+	for (let j = 0; j <= b.length; j++) d[0][j] = j;
+	for (let i = 1; i <= a.length; i++) for (let j = 1; j <= b.length; j++) {
+		const cost = a[i - 1] === b[j - 1] ? 0 : 1;
+		d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + cost);
+		if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) d[i][j] = Math.min(d[i][j], d[i - 2][j - 2] + 1);
+	}
+	return d[a.length][b.length];
+}
+var slack = (n) => n >= 8 ? 2 : n >= 5 ? 1 : 0;
+function soundsLike(said, phrase) {
+	const a = letters(said);
+	const b = letters(phrase);
+	if (!a || !b) return false;
+	if (a === b) return true;
+	const d = edits(a, b);
+	const n = slack(b.length);
+	const ka = soundKey(a);
+	const kb = soundKey(b);
+	if (d <= n) return ka === kb || kb.length >= 5 && edits(ka, kb) <= 1;
+	return b.length >= 8 && d === n + 1 && Math.abs(a.length - b.length) <= 1 && ka === kb;
+}
+function soundsLikeAny(text, phrases) {
+	return phrases.some((p) => soundsLike(text, p));
+}
+function soundTail(text, phrases, tails = [], lead = false) {
+	const toks = String(text || "").trim().split(/\s+/).filter(Boolean);
+	const idx = toks.flatMap((t, i) => letters(t) ? [i] : []);
+	if (!idx.length) return null;
+	const ordered = phrases.filter((p) => letters(p)).sort((a, b) => letters(b).length - letters(a).length);
+	if (!ordered.length) return null;
+	const most = Math.max(...ordered.map((p) => phraseWords(p).length)) + 1;
+	const ends = [idx.length];
+	if (idx.length > 1 && tails.includes(letters(toks[idx[idx.length - 1]]))) ends.push(idx.length - 1);
+	for (const end of ends) for (let k = Math.min(most, end); k >= 1; k--) {
+		const said = idx.slice(end - k, end).map((i) => letters(toks[i])).join("");
+		for (const p of ordered) {
+			if (lead && k < end && said[0] !== letters(p)[0]) continue;
+			if (soundsLike(said, p)) return {
+				before: toks.slice(0, idx[end - k]).join(" ").replace(/[\s,.!?]+$/, ""),
+				phrase: p
+			};
+		}
+	}
+	return null;
+}
+var WAKE_LEADS = [
+	"hey",
+	"ok",
+	"okay",
+	"please",
+	"ask"
+];
+var WAKE_PLAIN = [
+	"mindflock",
+	"mind flock",
+	"mine flock",
+	"minflock",
+	"min flock",
+	"mindlock",
+	"mind lock",
+	"mindflog",
+	"mind flog",
+	"minh flock"
+];
+var PAUSE_AFTER = /[,.:;!?—–-]$/;
+var WAKE_SOUND = {
+	first: "(?:mind|mined|mine|mynd|min|minh|mint|mend|men|myn)",
+	second: "(?:(?:[fcbpkg]l|fr|ph)[aeiouy]|f[aou])[a-z]{0,5}",
+	my: "(?:my|mi|mai)",
+	my_second: "(?:[fck]l|fr|f)[ou][a-z]{0,4}"
+};
+var WAKE_ONE = new RegExp(`^(?:${WAKE_SOUND.first}${WAKE_SOUND.second}|${WAKE_SOUND.my}${WAKE_SOUND.my_second})$`);
+var WAKE_FIRST$1 = new RegExp(`^${WAKE_SOUND.first}$`);
+var WAKE_SECOND = new RegExp(`^${WAKE_SOUND.second}$`);
+var WAKE_MY = new RegExp(`^${WAKE_SOUND.my}$`);
+var WAKE_MY_SECOND = new RegExp(`^${WAKE_SOUND.my_second}$`);
+var WAKE_TAILS = [
+	"ill",
+	"ive",
+	"luck",
+	"lock",
+	"look",
+	"out"
+];
+var WAKE_NEAR = 2;
+var WAKE_MINE = [
+	"my",
+	"mi",
+	"mai",
+	"me"
+];
+var WAKE_ASKS = [
+	"open",
+	"opened",
+	"go",
+	"show",
+	"tell me",
+	"which",
+	"what",
+	"whats",
+	"where",
+	"who",
+	"how",
+	"list",
+	"start",
+	"new",
+	"create",
+	"spin",
+	"switch",
+	"next",
+	"previous",
+	"session",
+	"scroll",
+	"page",
+	"read",
+	"summarize",
+	"summarise",
+	"status",
+	"help",
+	"turn",
+	"focus",
+	"jump"
+];
+var WAKE_ASK_FILLERS = [
+	"please",
+	"um",
+	"uh",
+	"so",
+	"now",
+	"ok",
+	"okay"
+];
+var WAKE_ASK_YOU = [
+	"can",
+	"could",
+	"would",
+	"will"
+];
+var wordsOf$1 = (t) => String(t || "").toLowerCase().replace(/['’]/g, "").split(/[^a-z0-9]+/).filter(Boolean);
+var tokensOf = (text) => String(text || "").trim().split(/\s+/).filter(Boolean);
+var hasApos = (toks) => /['’]/.test(toks.join(""));
+function wakeForms(w) {
+	const own = normPhrase(w.wake || "") || BUILTIN_VOICE_WORDS.wake;
+	return {
+		names: own === BUILTIN_VOICE_WORDS.wake ? [own] : [own, BUILTIN_VOICE_WORDS.wake],
+		plain: new Set([...WAKE_PLAIN, own].map(letters)),
+		heard: new Set(heardOf(w, "wake").map(letters))
+	};
+}
+function wakeLike(words, w = current$3) {
+	const ws = words.filter(Boolean);
+	if (!ws.length || ws.length > 2) return "";
+	const heard = ws.join("");
+	const word = BUILTIN_VOICE_WORDS.wake;
+	if (heard === word) return "word";
+	if (wakeForms(w).heard.has(heard)) return "form";
+	if (ws.length === 1 && WAKE_ONE.test(heard)) return "sound";
+	if (ws.length === 2 && (WAKE_FIRST$1.test(ws[0]) && WAKE_SECOND.test(ws[1]) || WAKE_MY.test(ws[0]) && WAKE_MY_SECOND.test(ws[1]) || ws[0] === "mindful" && WAKE_TAILS.includes(ws[1]))) return "sound";
+	if (Math.abs(heard.length - word.length) <= WAKE_NEAR && edits(heard, word) <= WAKE_NEAR) return "near";
+	return "";
+}
+function wakeAsks(text) {
+	const ws = wordsOf$1(text);
+	if (!ws.length) return true;
+	let i = 0;
+	while (i < ws.length && i < 2 && WAKE_ASK_FILLERS.includes(ws[i])) i++;
+	if (i + 1 < ws.length && WAKE_ASK_YOU.includes(ws[i]) && ws[i + 1] === "you") i += 2;
+	if (i >= ws.length) return false;
+	return WAKE_ASKS.includes(ws[i]) || WAKE_ASKS.includes(ws.slice(i, i + 2).join(" "));
+}
+function wakeSpan(span, w) {
+	const ws = span.flatMap(wordsOf$1);
+	if (hasApos(span)) {
+		if (!(span.length === 2 && !hasApos(span.slice(0, 1)) && ws[0] === "mindful") || !["ill", "ive"].includes(ws[ws.length - 1])) return "";
+	}
+	return wakeLike(ws, w);
+}
+var leadStart = (toks) => toks.length > 1 && WAKE_LEADS.includes(wordsOf$1(toks[0]).join(" ")) ? 1 : 0;
+function wakeAt(text, w = current$3) {
+	const toks = tokensOf(text);
+	const f = wakeForms(w);
+	const start = leadStart(toks);
+	for (const k of [1, 2]) {
+		const span = toks.slice(start, start + k);
+		if (span.length < k) continue;
+		const said = span.map((t) => wordsOf$1(t).join("")).join("");
+		if (!said) continue;
+		const paused = PAUSE_AFTER.test(span[span.length - 1]);
+		if (!hasApos(span)) {
+			if (f.plain.has(said)) return start + k;
+			if (paused && (f.heard.has(said) || f.names.some((n) => soundsLike(said, n)))) return start + k;
+		}
+		const mine = k === 2 && WAKE_MINE.includes(wordsOf$1(span[0]).join(" "));
+		if (wakeSpan(span, w) && (paused || !mine) && wakeAsks(toks.slice(start + k).join(" "))) return start + k;
+	}
+	return null;
+}
+function wakeRest(text, w = current$3) {
+	const at = wakeAt(text, w);
+	if (at === null) return null;
+	const toks = tokensOf(text);
+	let rest = toks.slice(at).join(" ").replace(/^[\s:;,.!?—–-]+/, "").trim();
+	if (at >= 1 && wordsOf$1(toks[at - 1]).join(" ") === "ive") rest = rest.replace(/^opened\b/i, "open");
+	return rest;
+}
+function isWakePhrase(text, w = current$3) {
+	return !!wakeRest(text, w);
+}
+function mayAsk(after) {
+	if (!after.length || wakeAsks(after.join(" "))) return true;
+	return after.every((x, i) => WAKE_ASK_FILLERS.includes(x) || WAKE_ASK_YOU.includes(x) || x === "you" || i === after.length - 1 && x === "tell");
+}
+function mayBeWake(text, w = current$3) {
+	if (wakeAt(text, w) !== null) return true;
+	const toks = tokensOf(text).filter((t) => wordsOf$1(t).length);
+	if (!toks.length) return false;
+	const f = wakeForms(w);
+	const forms = [
+		...WAKE_PLAIN,
+		...f.names,
+		...heardOf(w, "wake")
+	].map(wordsOf$1);
+	const s = WAKE_LEADS.includes(wordsOf$1(toks[0]).join(" ")) ? 1 : 0;
+	const rest = toks.slice(s).map((t) => wordsOf$1(t).join(""));
+	if (!rest.length) return false;
+	const span = toks.slice(s, s + 2);
+	const one = rest[0];
+	if (hasApos(span) && !(span.length === 2 && !hasApos(span.slice(0, 1)) && one === "mindful" && ["ill", "ive"].includes(rest[1]))) return false;
+	if (forms.some((p) => p.join("") === one) || f.names.some((n) => soundsLike(one, n))) return true;
+	for (const k of [1, 2]) if (rest.length >= k && wakeSpan(span.slice(0, k), w) && mayAsk(rest.slice(k))) return true;
+	if (rest.length < 2) return forms.some((p) => p[0] === one) || WAKE_FIRST$1.test(one) || WAKE_MY.test(one) || one === "mindful";
+	const two = one + rest[1];
+	return forms.some((p) => p.join("") === two) || f.names.some((n) => soundsLike(two, n));
 }
 //#endregion
 //#region src/lib/spokenText.ts
@@ -71158,14 +72599,15 @@ var ASSISTANT_SETTINGS_SCREENS = {
 	connections: "Connections",
 	notifications: "Notifications",
 	coding: "Agents",
-	providers: "Custom agents",
+	providers: "Installed agents",
 	accounts: "Accounts",
+	spending: "Spending",
 	localmodel: "Local model",
-	orchestration: "Agent orchestration",
+	orchestration: "Agent teams",
 	workspace: "Workspace",
 	ide: "Editor",
 	cleanup: "Disk cleanup",
-	security: "Security",
+	security: "Access & security",
 	appearance: "Appearance",
 	devices: "Your devices",
 	mobile: "Your phone",
@@ -71174,7 +72616,8 @@ var ASSISTANT_SETTINGS_SCREENS = {
 	extensions: "Extensions",
 	doctor: "Doctor",
 	logs: "System logs",
-	advanced: "Updates & restart",
+	thiscomputer: "This computer",
+	advanced: "Updates",
 	experimental: "Experimental"
 };
 function normLabel(s) {
@@ -71976,171 +73419,162 @@ function useVoiceWords() {
 	return (0, import_react.useSyncExternalStore)(onVoiceWords, voiceWords, voiceWords);
 }
 //#endregion
-//#region src/components/setup/useSetup.ts
-var SETUP_KEY = ["setup"];
-function useSetup(enabled = true) {
-	return useQuery({
-		queryKey: SETUP_KEY,
-		queryFn: () => api("/api/setup"),
-		staleTime: 3e4,
-		enabled
-	});
+//#region src/lib/desktopNotify.ts
+function bridge() {
+	if (typeof window === "undefined") return null;
+	const w = window;
+	return w.mfnotify && typeof w.mfnotify.show === "function" ? w.mfnotify : null;
 }
-async function refreshSetup(reprobe = false) {
-	if (!reprobe) {
-		await queryClient.invalidateQueries({ queryKey: SETUP_KEY });
-		return;
-	}
-	try {
-		const d = await api("/api/setup?refresh=1");
-		queryClient.setQueryData(SETUP_KEY, d);
-	} catch {
-		await queryClient.invalidateQueries({ queryKey: SETUP_KEY });
-	}
+var SESSION_TARGET = "session:";
+var DECISIONS_TARGET = "decisions:";
+function openNeedsYouAt(target) {
+	useUi.getState().openDecisions(target ? { target } : {});
 }
-async function skipSetupStep(step, undo = false) {
-	const r = await api("/api/setup/" + encodeURIComponent(step) + (undo ? "/unskip" : "/skip"), { method: "POST" });
-	queryClient.setQueryData(SETUP_KEY, (old) => old ? {
-		...old,
-		steps: r.steps,
-		summary: r.summary
-	} : old);
+function slotted(title) {
+	const n = slotNumber(title);
+	return (n ? "[" + n + "] " : "") + windowName(title);
 }
-async function chooseSetupAgent(provider) {
-	const d = await api("/api/setup/agent", { json: { provider } });
-	queryClient.setQueryData(SETUP_KEY, d);
+function clip$4(text, max = 200) {
+	const t = text.replace(/\s+/g, " ").trim();
+	return t.length > max ? t.slice(0, max - 1).trimEnd() + "…" : t;
 }
-//#endregion
-//#region src/lib/calm.ts
-var NEWCOMER_DAYS = 7;
-var CALM_MAX_SESSIONS = 3;
-function isNewcomer(status, onboarded, now = Date.now()) {
-	if (!status) return onboarded === false ? true : null;
-	const repo = (status.steps || []).find((s) => s.id === "repo");
-	if (!repo) return null;
-	if (!repo.done) return true;
-	const at = repo.at ? Date.parse(repo.at) : NaN;
-	if (!isFinite(at)) return false;
-	return now - at < NEWCOMER_DAYS * 864e5;
+function cachedRow(title) {
+	return (queryClient.getQueryData(["instances"]) || []).find((i) => i.title === title);
 }
-function calmDecision(opts) {
-	if (opts.sessions >= CALM_MAX_SESSIONS) return false;
-	return isNewcomer(opts.status, opts.onboarded, opts.now);
-}
-function undecidedCalm(hint) {
-	return hint ?? true;
-}
-var CALM_HINT_KEY = "mf_calm_hint";
-function readCalmHint() {
-	try {
-		const v = localStorage.getItem(CALM_HINT_KEY);
-		return v === "1" ? true : v === "0" ? false : null;
-	} catch {
-		return null;
-	}
-}
-function writeCalmHint(calm) {
-	try {
-		if (localStorage.getItem(CALM_HINT_KEY) !== (calm ? "1" : "0")) localStorage.setItem(CALM_HINT_KEY, calm ? "1" : "0");
-	} catch {}
-}
-var CALM_HIDDEN_BARS = [
-	"usage",
-	"memory",
-	"assistant",
-	"hub"
-];
-function calmHidesBar(key) {
-	return CALM_HIDDEN_BARS.includes(key) || key.startsWith("ext:");
-}
-//#endregion
-//#region src/components/onboarding/useAutoTour.ts
-var AUTO_TOUR_DELAY_MS = 400;
-var RETRY_MS = 500;
-var RETRIES = 10;
-function autoTourDue(o) {
-	return o.open && o.pulled && o.calm === true && o.hints && !o.busy && !o.seen.includes(o.id);
-}
-var pulled = false;
-firstPrefsPull.then(() => {
-	pulled = true;
-});
-function calmNow() {
-	const instances = queryClient.getQueryData(["instances"]);
-	if (!instances) return null;
-	const sessions = instances.filter((i) => !i.device && !isVerifySession(i)).length;
-	return calmDecision({
-		sessions,
-		status: queryClient.getQueryData(SETUP_KEY),
-		onboarded: queryClient.getQueryData(["config"])?.onboarded
-	});
-}
-function useAutoTour(id, open) {
-	(0, import_react.useEffect)(() => {
-		if (!open) return;
-		let tries = 0;
-		let t = 0;
-		const look = () => {
-			const ui = useUi.getState();
-			const calm = calmNow();
-			if (autoTourDue({
-				open: true,
-				calm,
-				seen: ui.toursSeen,
-				id,
-				pulled,
-				hints: ui.hintsEnabled,
-				busy: ui.coachTour !== null || ui.tourOpen
-			})) ui.openCoachTour(id);
-			else if ((calm === null || !pulled) && ++tries < RETRIES) t = window.setTimeout(look, RETRY_MS);
+function desktopNoteFor(event, data, env) {
+	const d = data || {};
+	switch (event) {
+		case "session.activity_changed": {
+			const title = String(env?.session || "");
+			if (env?.new !== "clarify" || !title) return null;
+			const text = String(d.question || d.text || "").trim();
+			const word = askWordKey(cachedRow(title));
+			return {
+				title: slotted(title) + (word === "permission" ? " " + STATE_WORDS.permission.label.toLowerCase() : " needs you: " + STATE_WORDS[word].label),
+				body: text ? clip$4(text) : "It's waiting on a dialog — answer it in MindFlock",
+				target: DECISIONS_TARGET + title
+			};
+		}
+		case "session.question": {
+			const title = String(env?.session || d.title || "");
+			if (!title) return null;
+			const text = String(d.text || "").trim();
+			return {
+				title: slotted(title) + " needs you: " + STATE_WORDS.question.label,
+				body: text ? clip$4(text) : "It asked you a question in its reply",
+				target: DECISIONS_TARGET + title
+			};
+		}
+		case "run.unattended_failed": {
+			const n = unattendedNote(d);
+			if (!n) return null;
+			return {
+				title: n.title,
+				body: clip$4(n.body, 240),
+				target: DECISIONS_TARGET + String(d.session || "")
+			};
+		}
+		case "device.join_requested": {
+			const host = String(d.host || d.device || "A computer");
+			const via = d.via ? " (asked " + String(d.via_host || d.via) + ")" : "";
+			return {
+				title: host + " wants to join your devices",
+				body: (d.code ? "Code " + String(d.code) + " — check it shows the same, then Approve" : "Approve it in MindFlock") + via,
+				target: "devices"
+			};
+		}
+		case "device.pair_unfinished": return {
+			title: "Check your devices",
+			body: clip$4(String(d.detail || "A pairing code was used but the join didn't finish")),
+			target: "devices"
 		};
-		t = window.setTimeout(look, AUTO_TOUR_DELAY_MS);
-		return () => window.clearTimeout(t);
-	}, [open, id]);
-	const wasOpen = (0, import_react.useRef)(open);
-	(0, import_react.useEffect)(() => {
-		if (wasOpen.current && !open && useUi.getState().coachTour?.id === id) useUi.getState().closeCoachTour();
-		wasOpen.current = open;
-	}, [open, id]);
-}
-function firstUseTourDue(o) {
-	return o.pulled && o.hints && !o.busy && !o.seen.includes(o.id);
-}
-function openTourOnFirstUse(id) {
-	const ui = useUi.getState();
-	if (!firstUseTourDue({
-		seen: ui.toursSeen,
-		id,
-		pulled,
-		hints: ui.hintsEnabled,
-		busy: ui.coachTour !== null || ui.tourOpen
-	})) return false;
-	window.setTimeout(() => {
-		const now = useUi.getState();
-		if (!now.coachTour && !now.tourOpen && !now.toursSeen.includes(id)) now.openCoachTour(id);
-	}, AUTO_TOUR_DELAY_MS);
-	return true;
-}
-function firstSightTourDue(o) {
-	return o.shown && !o.busy && !o.seen.includes(o.id);
-}
-function useTourOnFirstSight(id, shown) {
-	const due = firstSightTourDue({
-		shown,
-		seen: useUi((s) => s.toursSeen),
-		id,
-		busy: useUi((s) => s.coachTour !== null || s.tourOpen)
-	});
-	(0, import_react.useEffect)(() => {
-		if (!due) return;
-		let gone = false;
-		firstPrefsPull.then(() => {
-			if (!gone) openTourOnFirstUse(id);
-		});
-		return () => {
-			gone = true;
+		case "peer.link_added": return {
+			title: String(d.peer_name || "Someone") + (d.repaired ? " reconnected" : " joined your invite"),
+			body: d.sas ? "Compare the safety number " + String(d.sas) + " with them" : "People",
+			target: "peer"
 		};
-	}, [due, id]);
+		case "peer.joint_proposed": {
+			const name = String(d.peer_name || "Someone");
+			const brief = String(d.brief || "").trim();
+			return {
+				title: name + " proposes a joint task",
+				body: brief ? brief.length > 120 ? brief.slice(0, 119).trimEnd() + "…" : brief : "Accept or decline it in People",
+				target: "peer"
+			};
+		}
+		case "peer.mirror_failed": {
+			const name = String(d.peer_name || "your peer");
+			const repo = String(d.repo_name || "").trim() || baseName$2(String(d.repo_path || "")) || "your repo";
+			return {
+				title: "Couldn't mirror " + name + "'s work into " + repo,
+				body: String(d.error || "").trim() || "See the Mirror row in People",
+				target: "peer"
+			};
+		}
+		case "peer.link_removed": {
+			if (d.by !== "peer") return null;
+			const name = String(d.peer_name || "Your peer");
+			const kept = String(d.kept_folder || "").trim();
+			return {
+				title: name + " unlinked",
+				body: kept ? "Your shared folder is kept at " + kept : "You're no longer connected",
+				target: "peer"
+			};
+		}
+		case "update.available": {
+			const v = String(d.latest || d.version || "").replace(/^v/i, "");
+			const behind = Array.isArray(d.behind) ? d.behind.length : 0;
+			return {
+				title: "MindFlock " + (v ? v + " " : "") + "is available",
+				body: String(d.detail || "") || (behind ? "Update your devices in Settings → Your devices" : "Open MindFlock to update"),
+				target: behind ? "devices" : "update",
+				version: v
+			};
+		}
+		default: return null;
+	}
+}
+var SESSION_NOTE_GAP_MS = 3e4;
+function sessionAsk(event) {
+	return event === "session.activity_changed" || event === "session.question";
+}
+var sessionNotedAt = /* @__PURE__ */ new Map();
+function desktopNotify(event, data, env) {
+	if (isPopoutWindow()) return false;
+	const b = bridge();
+	if (!b) return false;
+	if (typeof document !== "undefined" && document.hasFocus()) return false;
+	const n = desktopNoteFor(event, data, env);
+	if (!n) return false;
+	if (n.target.startsWith(SESSION_TARGET) || n.target.startsWith(DECISIONS_TARGET) && sessionAsk(event)) {
+		const now = Date.now();
+		if (now - (sessionNotedAt.get(n.target) || 0) < SESSION_NOTE_GAP_MS) return false;
+		sessionNotedAt.set(n.target, now);
+	}
+	try {
+		b.show(n);
+		return true;
+	} catch {
+		return false;
+	}
+}
+function openNotifyTarget(target) {
+	if (target.startsWith(DECISIONS_TARGET)) openNeedsYouAt(target.slice(10));
+	else if (target.startsWith(SESSION_TARGET)) {
+		const title = target.slice(8);
+		if (!title) return;
+		selectSession(title, { noKeyboard: true });
+		openAsk(title);
+	} else if (target === "devices") openSettings("devices");
+	else if (target === "peer") openSettings(PEER_SCREEN);
+	else if (target === "update") openSettings("advanced");
+}
+function installDesktopNotifyClicks() {
+	if (isPopoutWindow()) return () => {};
+	const b = bridge();
+	if (!b || typeof b.onClick !== "function") return () => {};
+	const off = b.onClick((target) => openNotifyTarget(String(target || "")));
+	return typeof off === "function" ? off : () => {};
 }
 //#endregion
 //#region src/components/TopBarMic.tsx
@@ -72277,7 +73711,6 @@ function talkHotkey() {
 	const e = KEYMAP.find((b) => !b.aliasOf && /\btalk\b/i.test(String(b.help?.[2] || "")));
 	return e?.id && shortcutLabels(e.id)[0] || "";
 }
-setTalkKeyLabel(talkHotkey);
 function recEngine(c) {
 	const e = sttEngine(c, serverRec.available());
 	return e === "browser" && !browserRec.available() ? "none" : e;
@@ -72403,17 +73836,6 @@ function TopBarMic() {
 	const words = useVoiceWords();
 	const [assistantOn, setAssistantOn] = (0, import_react.useState)(false);
 	const assistantMode = (0, import_react.useRef)(false);
-	const tourPop = useUi((s) => s.coachTour?.id === "voice" && TOURS.voice.steps[s.coachTour.step]?.screen === MIC_POP_SCREEN);
-	const tourOpened = (0, import_react.useRef)(false);
-	(0, import_react.useEffect)(() => {
-		if (tourPop && !menuOpen) {
-			tourOpened.current = true;
-			setMenuOpen(true);
-		} else if (!tourPop && tourOpened.current) {
-			tourOpened.current = false;
-			setMenuOpen(false);
-		}
-	}, [tourPop]);
 	const [, setViewport] = (0, import_react.useState)("");
 	const focusedName = useUi((s) => s.focused ? s.aliases[s.focused] || s.focused : "");
 	const btnRef = (0, import_react.useRef)(null);
@@ -73113,6 +74535,10 @@ function TopBarMic() {
 			case "condense":
 				say("");
 				return;
+			case "needs":
+				announce(r.say || "");
+				if (r.title) openNeedsYouAt(r.title);
+				return;
 			default:
 				announce(r.say || "");
 				if (!r.say) say("“" + text + "” — not typed", true);
@@ -73337,11 +74763,7 @@ function TopBarMic() {
 		if (wake.line && prefsRef.current.wake && !live.current) say(wake.line);
 	}, [wake.line]);
 	const hold = prefs.ptt === "hold";
-	const userStart = (into) => {
-		const d = start(into);
-		if (d) openTourOnFirstUse("voice");
-		return d;
-	};
+	const userStart = (into) => start(into);
 	const openCommands = () => {
 		setMenuOpen(false);
 		setCheat(builtinCommands());
@@ -73529,7 +74951,7 @@ function TopBarMic() {
 			})]
 		}),
 		menuOpen && (0, import_react_dom.createPortal)(/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-			className: "mic-pop" + (tourPop ? " in-tour" : ""),
+			className: "mic-pop",
 			id: "mic-pop",
 			ref: menuRef,
 			style: popStyle,
@@ -73538,21 +74960,9 @@ function TopBarMic() {
 			children: [
 				/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 					className: "mic-pop-head",
-					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 						className: "mic-pop-title",
-						children: ["Voice", /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-							type: "button",
-							className: "tour-btn mic-pop-help",
-							id: "mic-pop-help",
-							"aria-label": "Show me how",
-							title: "Show me how — the Voice tour",
-							"data-tour-id": "voice",
-							onClick: () => {
-								setMenuOpen(false);
-								replayTour("voice");
-							},
-							children: "?"
-						})]
+						children: "Voice"
 					}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 						type: "button",
 						className: "mic-pop-close",
@@ -73939,160 +75349,6 @@ function installToastLook(store = toastStore) {
 		retract: (msg) => retractSaid(msg, store)
 	});
 	return () => setToastSink(null);
-}
-//#endregion
-//#region src/lib/desktopNotify.ts
-function bridge() {
-	if (typeof window === "undefined") return null;
-	const w = window;
-	return w.mfnotify && typeof w.mfnotify.show === "function" ? w.mfnotify : null;
-}
-var SESSION_TARGET = "session:";
-var DECISIONS_TARGET = "decisions:";
-function slotted(title) {
-	const n = slotNumber(title);
-	return (n ? "[" + n + "] " : "") + windowName(title);
-}
-function clip$4(text, max = 200) {
-	const t = text.replace(/\s+/g, " ").trim();
-	return t.length > max ? t.slice(0, max - 1).trimEnd() + "…" : t;
-}
-function cachedRow(title) {
-	return (queryClient.getQueryData(["instances"]) || []).find((i) => i.title === title);
-}
-function desktopNoteFor(event, data, env) {
-	const d = data || {};
-	switch (event) {
-		case "session.activity_changed": {
-			const title = String(env?.session || "");
-			if (env?.new !== "clarify" || !title) return null;
-			const text = String(d.question || d.text || "").trim();
-			const word = askWordKey(cachedRow(title));
-			return {
-				title: slotted(title) + (word === "permission" ? " " + STATE_WORDS.permission.label.toLowerCase() : " needs you: " + STATE_WORDS[word].label),
-				body: text ? clip$4(text) : "It's waiting on a dialog — answer it in MindFlock",
-				target: SESSION_TARGET + title
-			};
-		}
-		case "session.question": {
-			const title = String(env?.session || d.title || "");
-			if (!title) return null;
-			const text = String(d.text || "").trim();
-			return {
-				title: slotted(title) + " needs you: " + STATE_WORDS.question.label,
-				body: text ? clip$4(text) : "It asked you a question in its reply",
-				target: SESSION_TARGET + title
-			};
-		}
-		case "run.unattended_failed": {
-			const n = unattendedNote(d);
-			if (!n) return null;
-			return {
-				title: n.title,
-				body: clip$4(n.body, 240),
-				target: DECISIONS_TARGET + String(d.session || "")
-			};
-		}
-		case "device.join_requested": {
-			const host = String(d.host || d.device || "A computer");
-			const via = d.via ? " (asked " + String(d.via_host || d.via) + ")" : "";
-			return {
-				title: host + " wants to join your devices",
-				body: (d.code ? "Code " + String(d.code) + " — check it shows the same, then Approve" : "Approve it in MindFlock") + via,
-				target: "devices"
-			};
-		}
-		case "device.pair_unfinished": return {
-			title: "Check your devices",
-			body: clip$4(String(d.detail || "A pairing code was used but the join didn't finish")),
-			target: "devices"
-		};
-		case "peer.link_added": return {
-			title: String(d.peer_name || "Someone") + (d.repaired ? " reconnected" : " joined your invite"),
-			body: d.sas ? "Compare the safety number " + String(d.sas) + " with them" : "People",
-			target: "peer"
-		};
-		case "peer.joint_proposed": {
-			const name = String(d.peer_name || "Someone");
-			const brief = String(d.brief || "").trim();
-			return {
-				title: name + " proposes a joint task",
-				body: brief ? brief.length > 120 ? brief.slice(0, 119).trimEnd() + "…" : brief : "Accept or decline it in People",
-				target: "peer"
-			};
-		}
-		case "peer.mirror_failed": {
-			const name = String(d.peer_name || "your peer");
-			const repo = String(d.repo_name || "").trim() || baseName$2(String(d.repo_path || "")) || "your repo";
-			return {
-				title: "Couldn't mirror " + name + "'s work into " + repo,
-				body: String(d.error || "").trim() || "See the Mirror row in People",
-				target: "peer"
-			};
-		}
-		case "peer.link_removed": {
-			if (d.by !== "peer") return null;
-			const name = String(d.peer_name || "Your peer");
-			const kept = String(d.kept_folder || "").trim();
-			return {
-				title: name + " unlinked",
-				body: kept ? "Your shared folder is kept at " + kept : "You're no longer connected",
-				target: "peer"
-			};
-		}
-		case "update.available": {
-			const v = String(d.latest || d.version || "").replace(/^v/i, "");
-			const behind = Array.isArray(d.behind) ? d.behind.length : 0;
-			return {
-				title: "MindFlock " + (v ? v + " " : "") + "is available",
-				body: String(d.detail || "") || (behind ? "Update your devices in Settings → Your devices" : "Open MindFlock to update"),
-				target: behind ? "devices" : "update",
-				version: v
-			};
-		}
-		default: return null;
-	}
-}
-var SESSION_NOTE_GAP_MS = 3e4;
-var sessionNotedAt = /* @__PURE__ */ new Map();
-function desktopNotify(event, data, env) {
-	if (isPopoutWindow()) return false;
-	const b = bridge();
-	if (!b) return false;
-	if (typeof document !== "undefined" && document.hasFocus()) return false;
-	const n = desktopNoteFor(event, data, env);
-	if (!n) return false;
-	if (n.target.startsWith(SESSION_TARGET)) {
-		const now = Date.now();
-		if (now - (sessionNotedAt.get(n.target) || 0) < SESSION_NOTE_GAP_MS) return false;
-		sessionNotedAt.set(n.target, now);
-	}
-	try {
-		b.show(n);
-		return true;
-	} catch {
-		return false;
-	}
-}
-function openNotifyTarget(target) {
-	if (target.startsWith(DECISIONS_TARGET)) {
-		const title = target.slice(10);
-		useUi.getState().openDecisions(title ? { target: title } : {});
-	} else if (target.startsWith(SESSION_TARGET)) {
-		const title = target.slice(8);
-		if (!title) return;
-		selectSession(title, { noKeyboard: true });
-		openAsk(title);
-	} else if (target === "devices") openSettings("devices");
-	else if (target === "peer") openSettings(PEER_SCREEN);
-	else if (target === "update") openSettings("advanced");
-}
-function installDesktopNotifyClicks() {
-	if (isPopoutWindow()) return () => {};
-	const b = bridge();
-	if (!b || typeof b.onClick !== "function") return () => {};
-	const off = b.onClick((target) => openNotifyTarget(String(target || "")));
-	return typeof off === "function" ? off : () => {};
 }
 //#endregion
 //#region src/lib/toastOnScreen.ts
@@ -75157,9 +76413,8 @@ function clipSnippet(text, max = 120) {
 	const t = text.replace(/\s+/g, " ").trim();
 	return t.length > max ? t.slice(0, max - 1).trimEnd() + "…" : t;
 }
-function openAskFromToast(title) {
-	selectSession(title, { noKeyboard: true });
-	openAsk(title);
+function openCardFromToast(title) {
+	openNeedsYouAt(title);
 }
 function instByTitle(title) {
 	return instances().find((i) => i.title === title) || null;
@@ -75239,7 +76494,7 @@ function MainWindowToasts() {
 				if (repeatsScreen(env.session)) return;
 				notifyOnce(env.session, "clarify", attentionToast(namedSlot(env.session), ss, inst.asking?.text || inst.last_turn), {
 					icon: "st-asks",
-					onClick: () => openAskFromToast(env.session)
+					onClick: () => openCardFromToast(env.session)
 				});
 			} else if (env.new === "offline" && inst) {
 				const ss = deriveSessionState(inst, { activity: "offline" });
@@ -75247,6 +76502,7 @@ function MainWindowToasts() {
 				if (repeatsScreen(env.session)) return;
 				notifyOnce(env.session, "offline", attentionToast(namedSlot(env.session), ss), {
 					icon: "st-offline",
+					onClick: () => openCardFromToast(env.session),
 					action: {
 						label: "Restart",
 						onClick: () => void reviveSession(env.session)
@@ -75276,7 +76532,7 @@ function MainWindowToasts() {
 			const text = String(env.data?.text || "").trim();
 			notifyOnce(env.session, "question", attentionToast(namedSlot(env.session), ss, text ? clipSnippet(text) : null), {
 				icon: "st-asks",
-				onClick: () => openAskFromToast(env.session),
+				onClick: () => openCardFromToast(env.session),
 				duration: 8e3
 			});
 		}));
@@ -75947,12 +77203,12 @@ function ShortcutsSheet() {
 						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 							className: "btn btn-ghost btn-sm shortcuts-tour",
 							type: "button",
-							title: "Replay the welcome tour",
+							title: "Show the welcome again",
 							onClick: () => {
 								closeDialog();
 								useUi.getState().openTour();
 							},
-							children: "Tour"
+							children: "Welcome"
 						}),
 						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 							className: "shortcuts-close",
@@ -76207,48 +77463,20 @@ function usePastSession() {
 	}, () => current$2, () => null);
 }
 //#endregion
-//#region src/components/settings/settingsMode.tsx
-var ADVANCED_LS = lsKeyFor("settings_advanced");
-function readAdvancedMode(kv) {
-	return readLocal("settings_advanced", kv) === true;
-}
-function writeAdvancedMode(on, kv) {
-	writeLocal("settings_advanced", on, kv);
-	notePrefWrite(ADVANCED_LS, kv);
-}
-var SettingsModeCtx = (0, import_react.createContext)(false);
-function useAdvancedSettings() {
-	return (0, import_react.useContext)(SettingsModeCtx);
-}
-function AdvancedFold({ id, summary = "Advanced", defaultOpen, children }) {
-	const advanced = useAdvancedSettings();
-	const initial = defaultOpen ?? advanced;
-	const [open, setOpen] = (0, import_react.useState)(initial);
-	(0, import_react.useEffect)(() => setOpen(initial), [initial]);
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("details", {
-		className: "pr-advanced set-adv-fold",
-		id,
-		"data-advanced-fold": "",
-		open,
-		onToggle: (e) => setOpen(e.currentTarget.open),
-		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("summary", { children: summary }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-			className: "pr-advanced-body set-adv-fold-body",
-			children
-		})]
-	});
-}
-//#endregion
 //#region src/components/palette/settingsSearch.ts
 var SETTINGS_SEARCH = [
 	{
 		key: "general",
 		label: "General",
-		sub: "Tours, hints and terminal scroll speed",
+		sub: "Help and the welcome, the words on Needs you cards, sessions and start-up",
 		terms: [
 			"general",
 			"hints",
 			"tips",
-			"scroll"
+			"card buttons",
+			"button words",
+			"start-up",
+			"default folder"
 		]
 	},
 	{
@@ -76269,19 +77497,19 @@ var SETTINGS_SEARCH = [
 	},
 	{
 		key: "general",
-		label: "General → Tours",
-		sub: "Replay the welcome tour and the menu tours",
+		label: "General → Show the welcome again",
+		sub: "The first-session card, with its one-minute look around",
 		terms: [
 			"tour",
 			"tours",
-			"replay",
 			"welcome",
+			"show me around",
 			"walkthrough",
 			"tutorial",
 			"getting started",
 			"help"
 		],
-		anchor: "#general-tours"
+		anchor: "#general-welcome"
 	},
 	{
 		key: "general",
@@ -76298,7 +77526,7 @@ var SETTINGS_SEARCH = [
 	},
 	{
 		key: "orchestration",
-		label: "Agent orchestration → Workers",
+		label: "Agent teams → Workers",
 		sub: "What Alt+G types, and Workers on every prompt adds",
 		terms: [
 			"workers",
@@ -76314,7 +77542,7 @@ var SETTINGS_SEARCH = [
 	},
 	{
 		key: "orchestration",
-		label: "Agent orchestration → Guard hooks",
+		label: "Agent teams → Guard hooks",
 		sub: "Your own scripts, run before a session starts or a prompt is sent",
 		terms: [
 			"guard hooks",
@@ -76328,8 +77556,8 @@ var SETTINGS_SEARCH = [
 		anchor: "#orch-guard-hooks"
 	},
 	{
-		key: "general",
-		label: "General → Per-session budget",
+		key: "spending",
+		label: "Accounts & limits → Per-session budget",
 		sub: "One alert when a session's estimated cost passes this",
 		terms: [
 			"per-session budget",
@@ -76338,12 +77566,12 @@ var SETTINGS_SEARCH = [
 			"cost alert",
 			"spend limit"
 		],
-		anchor: "#general-cost"
+		anchor: "#accounts-session-budget"
 	},
 	{
-		key: "general",
-		label: "General → Cost, restarts, memory and sleep",
-		sub: "Cost alerts, carrying on after a usage reset or restart, memory and sleep",
+		key: "spending",
+		label: "Accounts & limits → Spending",
+		sub: "Cost alerts, and carrying on when usage comes back",
 		terms: [
 			"budget",
 			"budgets",
@@ -76354,20 +77582,27 @@ var SETTINGS_SEARCH = [
 			"usd",
 			"usage resets",
 			"resume",
-			"revive",
-			"restart sessions",
-			"sleep",
-			"idle",
-			"memory",
-			"scroll speed",
+			"plan window",
 			"budgets, resume and sleep",
 			"resume and sleep"
-		],
-		anchor: "#general-advanced"
+		]
 	},
 	{
-		key: "general",
-		label: "General → Make room for new work when the CPU is busy",
+		key: "thiscomputer",
+		label: "Health → This computer",
+		sub: "Keep it awake, room for new work, MindFlock's helpers, idle agents' memory",
+		terms: [
+			"this computer",
+			"machine",
+			"memory",
+			"ram",
+			"power",
+			"helpers"
+		]
+	},
+	{
+		key: "thiscomputer",
+		label: "Health → Make room for new work",
 		sub: "Busy agents step back so a new or small job isn't slowed down",
 		terms: [
 			"slow",
@@ -76386,7 +77621,7 @@ var SETTINGS_SEARCH = [
 	},
 	{
 		key: "general",
-		label: "General → Long-running commands",
+		label: "General → Long-command alert",
 		sub: "When an agent's command still runs after this many minutes, say so",
 		terms: [
 			"long command",
@@ -76402,8 +77637,8 @@ var SETTINGS_SEARCH = [
 		anchor: "#general-long-command"
 	},
 	{
-		key: "general",
-		label: "General → Keep this computer awake",
+		key: "thiscomputer",
+		label: "Health → Keep this computer awake",
 		sub: "Stop the computer sleeping while agents work",
 		terms: [
 			"awake",
@@ -76420,7 +77655,7 @@ var SETTINGS_SEARCH = [
 	},
 	{
 		key: "general",
-		label: "General → After a shutdown or crash",
+		label: "General → Bring agents back after a crash",
 		sub: "Whether agents come back by themselves when MindFlock restarts",
 		terms: [
 			"crash",
@@ -76436,8 +77671,8 @@ var SETTINGS_SEARCH = [
 		anchor: "#general-revive-on-start"
 	},
 	{
-		key: "general",
-		label: "General → Put idle agents to sleep",
+		key: "thiscomputer",
+		label: "Health → Put idle agents to sleep",
 		sub: "Free memory from agents that sit unwatched",
 		terms: [
 			"idle",
@@ -76640,8 +77875,8 @@ var SETTINGS_SEARCH = [
 	},
 	{
 		key: "providers",
-		label: "Custom agents",
-		sub: "Point an agent at its own build, or add one MindFlock doesn't ship",
+		label: "Installed agents",
+		sub: "Every agent MindFlock knows; point one at its own build, or add your own",
 		terms: [
 			"custom agent",
 			"add agent",
@@ -76688,7 +77923,7 @@ var SETTINGS_SEARCH = [
 	},
 	{
 		key: "orchestration",
-		label: "Agent orchestration",
+		label: "Agent teams",
 		sub: "Let agents start and steer sessions of their own, and how far",
 		terms: [
 			"orchestration",
@@ -76705,7 +77940,7 @@ var SETTINGS_SEARCH = [
 	},
 	{
 		key: "workspace",
-		label: "Workspace",
+		label: "Projects & git",
 		sub: "Where sessions' files live, and the branches they start from",
 		terms: [
 			"workspace",
@@ -76742,7 +77977,7 @@ var SETTINGS_SEARCH = [
 	},
 	{
 		key: "workspace",
-		label: "Workspace → Default live branch",
+		label: "Projects & git → Default live branch",
 		sub: "The branch that means shipped, unless a repository sets its own",
 		terms: [
 			"live branch",
@@ -76751,11 +77986,11 @@ var SETTINGS_SEARCH = [
 			"production branch",
 			"release branch"
 		],
-		anchor: "#workspace-advanced"
+		anchor: "#workspace-live-branch"
 	},
 	{
 		key: "workspace",
-		label: "Workspace → Where worktrees live",
+		label: "Projects & git → Where worktrees live",
 		sub: "The folders new sessions' worktrees are made in",
 		terms: [
 			"where are worktrees",
@@ -76769,7 +78004,7 @@ var SETTINGS_SEARCH = [
 	},
 	{
 		key: "workspace",
-		label: "Workspace → Worktree or clone",
+		label: "Projects & git → Worktree or clone",
 		sub: "How ticket sessions copy the repo — set in Incoming work",
 		terms: [
 			"worktree mode",
@@ -76782,8 +78017,8 @@ var SETTINGS_SEARCH = [
 		anchor: "#workspace-copy-mode"
 	},
 	{
-		key: "workspace",
-		label: "Workspace → Default route for batches",
+		key: "routes",
+		label: "Routes & checks → Default route for batches",
 		sub: "How far batches and ticket runs go alone: commit, push, open a PR, merge",
 		terms: [
 			"merge",
@@ -76805,7 +78040,7 @@ var SETTINGS_SEARCH = [
 	},
 	{
 		key: "workspace",
-		label: "Workspace → Retryable pre-commit hooks",
+		label: "Projects & git → Retryable pre-commit hooks",
 		sub: "Hooks MindFlock may skip when they fail without changing files",
 		terms: [
 			"pre-commit",
@@ -76846,7 +78081,7 @@ var SETTINGS_SEARCH = [
 	},
 	{
 		key: "security",
-		label: "Security",
+		label: "Access & security",
 		sub: "Require an access token to open MindFlock from a browser",
 		terms: [
 			"security",
@@ -76882,6 +78117,35 @@ var SETTINGS_SEARCH = [
 			"colors",
 			"look"
 		]
+	},
+	{
+		key: "appearance",
+		label: "Appearance → Density",
+		sub: "Comfortable or Compact: how much fits on screen",
+		terms: [
+			"density",
+			"compact",
+			"comfortable",
+			"row height",
+			"smaller",
+			"dense",
+			"more on screen"
+		],
+		anchor: "#appearance-density"
+	},
+	{
+		key: "appearance",
+		label: "Appearance → Terminal scroll speed",
+		sub: "How far the mouse wheel scrolls a terminal, on desktop and on the phone",
+		terms: [
+			"scroll",
+			"scroll speed",
+			"wheel",
+			"mouse wheel",
+			"scrolling",
+			"terminal scroll"
+		],
+		anchor: "#scroll-speed-row"
 	},
 	{
 		key: "appearance",
@@ -77064,7 +78328,7 @@ var SETTINGS_SEARCH = [
 	},
 	{
 		key: "advanced",
-		label: "Updates & restart → Updates",
+		label: "Updates → Updates",
 		sub: "Automatic updates, the version you're on, Update now",
 		terms: [
 			"update",
@@ -77083,7 +78347,7 @@ var SETTINGS_SEARCH = [
 	},
 	{
 		key: "advanced",
-		label: "Updates & restart",
+		label: "Updates",
 		sub: "Updates, restarting the server, uninstall",
 		terms: [
 			"engine",
@@ -77099,17 +78363,18 @@ var SETTINGS_SEARCH = [
 		]
 	},
 	{
-		key: "advanced",
-		label: "Updates & restart → Ticket sessions in MindFlock",
-		sub: "Tickets as MindFlock sessions or a bare tmux session — set in Incoming work",
+		key: "new-work",
+		label: "New work → Ticket sessions",
+		sub: "Tickets as MindFlock sessions, how many at once, and how they copy the repo",
 		terms: [
 			"ticket sessions in mindflock",
+			"ticket sessions",
 			"tmux",
 			"terminal tab",
 			"engine enabled",
 			"bare tmux"
 		],
-		anchor: "#engine-ticket-sessions"
+		anchor: "[data-door=\"incoming\"]"
 	},
 	{
 		key: "experimental",
@@ -77163,6 +78428,7 @@ function searchSettings(query, limit = 5) {
 		s: settingsMatchScore(e, q)
 	})).filter((x) => x.s >= 0).sort((a, b) => a.s - b.s || a.i - b.i).slice(0, limit).map((x) => x.e);
 }
+var revealSeq = 0;
 function revealInSettings(selector) {
 	if (typeof document === "undefined") return;
 	let tries = 0;
@@ -77174,6 +78440,12 @@ function revealInSettings(selector) {
 		}
 		for (let d = el.closest("details"); d; d = d.parentElement?.closest("details") ?? null) d.open = true;
 		if (el instanceof HTMLDetailsElement) el.open = true;
+		if (el.closest(".ui-card-fold, [data-more-fold]")) {
+			if (!el.id) el.id = "mf-reveal-" + ++revealSeq;
+			document.dispatchEvent(new CustomEvent(REVEAL_EVENT, { detail: { id: el.id } }));
+			setTimeout(() => el.scrollIntoView?.({ block: "start" }), 40);
+			return;
+		}
 		el.scrollIntoView?.({ block: "start" });
 	};
 	setTimeout(look, 0);
@@ -77184,7 +78456,6 @@ function settingsActions(query) {
 		sub: e.sub,
 		hint: "settings",
 		run: () => {
-			if (e.advanced && !readAdvancedMode()) writeAdvancedMode(true);
 			openSettings(e.key);
 			if (e.anchor) revealInSettings(e.anchor);
 		}
@@ -77233,7 +78504,29 @@ var BUNDLED_LOGOS = {
 	kiro: "kiro.png",
 	"mistral-vibe": "mistral-vibe.png",
 	opencode: "opencode.png",
-	qwen: "qwen.png"
+	qwen: "qwen.png",
+	ante: "ante.png",
+	auggie: "auggie.svg",
+	autohand: "autohand.svg",
+	codebuddy: "codebuddy.svg",
+	"command-code": "command-code.png",
+	continue: "continue.png",
+	devin: "devin.png",
+	dsh: "dsh.png",
+	freebuff: "freebuff.png",
+	jcode: "jcode.png",
+	kilo: "kilo.svg",
+	kimi: "kimi.png",
+	omp: "omp.svg",
+	openclaude: "openclaude.svg",
+	openclaw: "openclaw.svg",
+	pi: "pi.svg",
+	"prime-agent": "prime-agent.png",
+	qoder: "qoder.svg",
+	"qoder-cn": "qoder-cn.svg",
+	reasonix: "reasonix.svg",
+	trae: "trae.png",
+	zcode: "zcode.png"
 };
 var AGENT_LOGO_DIR = "/agents/";
 var LOGO_FILE_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}\.(?:svg|png)$/;
@@ -77299,620 +78592,6 @@ function AgentLogo({ agent, logo, name, size = 16, decorative, className }) {
 		...a11y,
 		children: monogramLetters(label, two)
 	});
-}
-//#endregion
-//#region src/components/ui/Chip.tsx
-function chipClass(o = {}) {
-	return "ui-chip" + (o.selected ? " is-sel" : "") + (o.outline ? " is-outline" : "") + (o.strong ? " is-strong" : "");
-}
-function Chip(props) {
-	const { children, icon, lead, n, selected, outline, strong, onClick, onRemove, removeLabel, disabled, title, className } = props;
-	const cls = chipClass({
-		selected,
-		outline,
-		strong
-	}) + (className ? " " + className : "");
-	const inner = /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
-		lead ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-			className: "ui-chip-lead",
-			children: lead
-		}) : icon ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
-			name: icon,
-			size: 12
-		}) : null,
-		children !== void 0 ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-			className: "ui-chip-label",
-			children
-		}) : null,
-		n !== void 0 && n !== "" ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-			className: "ui-chip-n",
-			"aria-hidden": "true",
-			children: n
-		}) : null
-	] });
-	const remove = onRemove ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-		type: "button",
-		className: "ui-chip-x",
-		"aria-label": removeLabel ?? "Remove",
-		title: removeLabel ?? "Remove",
-		onClick: onRemove,
-		children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
-			name: "x",
-			size: 12
-		})
-	}) : null;
-	if (onClick) return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-		type: "button",
-		className: cls,
-		"aria-pressed": selected === void 0 ? void 0 : selected,
-		disabled,
-		title,
-		onClick,
-		children: inner
-	}), remove] });
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
-		className: cls,
-		title,
-		children: [inner, remove]
-	});
-}
-//#endregion
-//#region src/components/ui/Row.tsx
-var RowContext = (0, import_react.createContext)(null);
-function useRowLabels() {
-	return (0, import_react.useContext)(RowContext);
-}
-function rowHelpText(help, dflt) {
-	return [help, dflt === void 0 || dflt === "" ? "" : "Default: " + dflt].filter(Boolean).join(" · ");
-}
-function Row$2({ label, help, default: dflt, chips, id, children, className }) {
-	const auto = (0, import_react.useId)();
-	const labelId = auto + "-label";
-	const helpText = rowHelpText(help, dflt);
-	const helpId = helpText ? auto + "-help" : void 0;
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-		id,
-		className: "ui-row" + (className ? " " + className : ""),
-		"data-ui-row": "",
-		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-			className: "ui-row-text",
-			children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-				className: "ui-row-head",
-				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-					id: labelId,
-					className: "ui-row-label",
-					children: label
-				}), chips?.length ? chips.map((c, i) => typeof c === "string" ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Chip, {
-					outline: true,
-					children: c
-				}, i) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-					className: "ui-chips",
-					children: c
-				}, i)) : null]
-			}), helpText ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
-				id: helpId,
-				className: "ui-row-help",
-				title: helpText,
-				children: helpText
-			}) : null]
-		}), children !== void 0 && children !== null ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-			className: "ui-row-ctl",
-			children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(RowContext.Provider, {
-				value: {
-					labelId,
-					helpId
-				},
-				children
-			})
-		}) : null]
-	});
-}
-function controlNaming(own, row) {
-	const labelledBy = own.labelledBy ?? (own.label ? void 0 : row?.labelId);
-	return {
-		"aria-label": own.label,
-		"aria-labelledby": labelledBy,
-		"aria-describedby": own.describedBy ?? row?.helpId
-	};
-}
-//#endregion
-//#region src/components/ui/Field.tsx
-function Field({ value, onChange, icon, end, label, invalid, inputRef, className, disabled, type = "text", ...rest }) {
-	const row = useRowLabels();
-	const naming = controlNaming({
-		label,
-		labelledBy: rest["aria-labelledby"],
-		describedBy: rest["aria-describedby"]
-	}, row);
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
-		className: "ui-field" + (invalid ? " is-invalid" : "") + (disabled ? " is-disabled" : "") + (className ? " " + className : ""),
-		children: [
-			icon ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
-				name: icon,
-				size: 14
-			}) : null,
-			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
-				...rest,
-				ref: inputRef,
-				type,
-				className: "ui-field-input",
-				value,
-				disabled,
-				"aria-invalid": invalid || void 0,
-				onChange: (e) => onChange(e.target.value),
-				...naming
-			}),
-			end ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-				className: "ui-field-end",
-				children: end
-			}) : null
-		]
-	});
-}
-//#endregion
-//#region src/components/ui/Segment.tsx
-function segmentStep(options, from, step) {
-	const n = options.length;
-	for (let k = 1; k <= n; k++) {
-		const i = ((from + step * k) % n + n) % n;
-		if (!options[i].disabled) return i;
-	}
-	return from;
-}
-function Segment({ options, value, onChange, label, disabled, className }) {
-	const row = useRowLabels();
-	const refs = (0, import_react.useRef)([]);
-	const current = Math.max(0, options.findIndex((o) => o.value === value));
-	const choose = (i) => {
-		const o = options[i];
-		if (!o || o.disabled || disabled) return;
-		refs.current[i]?.focus();
-		if (o.value !== value) onChange(o.value);
-	};
-	const onKeyDown = (e) => {
-		let to = -1;
-		if (e.key === "ArrowRight" || e.key === "ArrowDown") to = segmentStep(options, current, 1);
-		else if (e.key === "ArrowLeft" || e.key === "ArrowUp") to = segmentStep(options, current, -1);
-		else if (e.key === "Home") to = segmentStep(options, -1, 1);
-		else if (e.key === "End") to = segmentStep(options, options.length, -1);
-		if (to < 0) return;
-		e.preventDefault();
-		choose(to);
-	};
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-		role: "radiogroup",
-		className: "ui-seg" + (className ? " " + className : ""),
-		"aria-disabled": disabled || void 0,
-		onKeyDown,
-		...controlNaming({ label }, row),
-		children: options.map((o, i) => {
-			const on = i === current;
-			return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
-				id: o.id,
-				ref: (el) => {
-					refs.current[i] = el;
-				},
-				type: "button",
-				role: "radio",
-				"aria-checked": on,
-				tabIndex: on ? 0 : -1,
-				disabled: disabled || !!o.disabled,
-				title: o.disabled,
-				className: "ui-seg-opt" + (on ? " is-on" : ""),
-				onClick: () => choose(i),
-				children: [o.icon ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
-					name: o.icon,
-					size: 14
-				}) : null, o.label]
-			}, o.value);
-		})
-	});
-}
-//#endregion
-//#region src/components/ui/Picker.tsx
-function pickerRank(item, q) {
-	const s = q.trim().toLowerCase();
-	if (!s) return 0;
-	const name = item.label.toLowerCase();
-	if (name.startsWith(s)) return 0;
-	if (name.split(/[\s\-_/.·]+/).some((w) => w.startsWith(s))) return 1;
-	if (name.includes(s)) return 2;
-	if (item.id.toLowerCase().includes(s) || (item.keywords ?? []).some((k) => k.toLowerCase().includes(s))) return 3;
-	return -1;
-}
-function filterPicker(items, q) {
-	if (!q.trim()) return items;
-	return items.map((item, i) => ({
-		item,
-		i,
-		r: pickerRank(item, q)
-	})).filter((x) => x.r >= 0).sort((a, b) => a.r - b.r || a.i - b.i).map((x) => x.item);
-}
-function pickerDigits(items, numbered = false) {
-	const out = /* @__PURE__ */ new Map();
-	const taken = /* @__PURE__ */ new Set();
-	for (const it of items) if (it.digit !== void 0) out.set(it.id, it.digit), taken.add(it.digit);
-	if (numbered) {
-		const free = [
-			1,
-			2,
-			3,
-			4,
-			5,
-			6,
-			7,
-			8,
-			9,
-			0
-		].filter((d) => !taken.has(d));
-		for (const it of items) {
-			if (out.has(it.id) || it.disabled) continue;
-			const d = free.shift();
-			if (d === void 0) break;
-			out.set(it.id, d);
-		}
-	}
-	return out;
-}
-function itemForDigit(items, digits, key) {
-	if (!/^[0-9]$/.test(key)) return void 0;
-	const d = Number(key);
-	return items.find((it) => digits.get(it.id) === d && !it.disabled);
-}
-function unusableFoldLabel(u) {
-	return `${u.label} · ${u.items.length} more`;
-}
-function pickerEntries(items, unusable, q, expanded, footer) {
-	const entries = filterPicker(items, q).map((item) => ({
-		kind: "item",
-		item
-	}));
-	let unusableLabelAt = -1;
-	if (unusable && unusable.items.length) {
-		if (!q.trim() && !expanded) entries.push({ kind: "expand" });
-		else {
-			const more = filterPicker(unusable.items, q);
-			if (more.length) unusableLabelAt = entries.length;
-			for (const item of more) entries.push({
-				kind: "unusable",
-				item
-			});
-		}
-	}
-	if (footer) entries.push({ kind: "foot" });
-	return {
-		entries,
-		unusableLabelAt
-	};
-}
-function PickerList(props) {
-	const { label, items, unusable, footer, value, onPick, onClose, anchor, numbered } = props;
-	const tree = useTreeId();
-	const auto = (0, import_react.useId)();
-	const id = props.id ?? auto;
-	const surface = (0, import_react.useRef)(null);
-	const input = (0, import_react.useRef)(null);
-	const list = (0, import_react.useRef)(null);
-	const [q, setQ] = (0, import_react.useState)(props.initialQuery ?? "");
-	const [expanded, setExpanded] = (0, import_react.useState)(false);
-	const digits = (0, import_react.useMemo)(() => pickerDigits(items, numbered), [items, numbered]);
-	const { entries, unusableLabelAt } = pickerEntries(items, unusable, q, expanded, footer);
-	const firstActive = () => {
-		if (!q.trim()) {
-			const cur = entries.findIndex((e) => e.kind === "item" && e.item.id === value);
-			if (cur >= 0) return cur;
-		}
-		return entries.findIndex((e) => e.kind !== "item" || !e.item.disabled);
-	};
-	const [active, setActive] = (0, import_react.useState)(firstActive);
-	const lastQ = (0, import_react.useRef)(q);
-	if (lastQ.current !== q) {
-		lastQ.current = q;
-		const i = entries.findIndex((e) => e.kind !== "item" || !e.item.disabled);
-		if (i !== active) setActive(i);
-	}
-	useDismiss({
-		tree,
-		anchor,
-		onOutside: () => onClose("outside"),
-		onEscape: () => onClose("escape")
-	});
-	useReturnFocus((el) => inTree(el, tree), anchor);
-	const { style, placement } = useFloatPosition(anchor, surface, {
-		side: "bottom",
-		align: "start",
-		gap: 4
-	});
-	const placed = placement !== null;
-	useIsoLayoutEffect(() => {
-		if (placed) input.current?.focus({ preventScroll: true });
-	}, [placed]);
-	const rowId = (i) => `${id}-r${i}`;
-	(0, import_react.useEffect)(() => {
-		if (active < 0 || typeof document === "undefined") return;
-		document.getElementById(rowId(active))?.scrollIntoView?.({ block: "nearest" });
-	}, [active, expanded]);
-	const activate = (i) => {
-		const e = entries[i];
-		if (!e) return;
-		if (e.kind === "item") {
-			if (e.item.disabled) return;
-			onClose("select");
-			onPick(e.item.id);
-		} else if (e.kind === "unusable") {
-			if (!unusable?.onPick) return;
-			onClose("select");
-			unusable.onPick(e.item);
-		} else if (e.kind === "expand") {
-			setExpanded(true);
-			setActive(i);
-		} else {
-			onClose("select");
-			footer?.onSelect();
-		}
-	};
-	const move = (step) => {
-		const n = entries.length;
-		if (!n) return;
-		let i = active;
-		for (let k = 0; k < n; k++) {
-			i = ((i + step) % n + n) % n;
-			const e = entries[i];
-			if (e.kind !== "item" || !e.item.disabled) break;
-		}
-		setActive(i);
-	};
-	const onKeyDown = (e) => {
-		let handled = true;
-		if (e.key === "ArrowDown") move(1);
-		else if (e.key === "ArrowUp") move(-1);
-		else if (e.key === "Enter") activate(active);
-		else if (e.key === "Escape") {
-			if (q) setQ("");
-			else onClose("escape");
-		} else if (e.key === "Tab") onClose("tab");
-		else if (!q && !e.ctrlKey && !e.metaKey && !e.altKey && itemForDigit(items, digits, e.key)) {
-			const it = itemForDigit(items, digits, e.key);
-			onClose("select");
-			onPick(it.id);
-		} else handled = false;
-		if (handled) {
-			e.preventDefault();
-			e.stopPropagation();
-		}
-	};
-	const row = (i, content, cls, extra = {}) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-		id: rowId(i),
-		role: "option",
-		"aria-selected": active === i,
-		className: "mf-mrow" + (active === i ? " is-active" : "") + cls,
-		onPointerMove: (ev) => {
-			if (ev.pointerType === "mouse" && active !== i) setActive(i);
-		},
-		onMouseDown: (ev) => ev.preventDefault(),
-		onClick: () => activate(i),
-		...extra,
-		children: content
-	}, i + "-" + cls);
-	const itemContent = (it, detail, checked) => {
-		const d = digits.get(it.id);
-		const right = it.disabled ?? detail ?? it.detail;
-		return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
-			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-				className: "mf-mrow-ic",
-				"aria-hidden": "true",
-				children: it.logo ?? (it.icon ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
-					name: it.icon,
-					size: 14
-				}) : null)
-			}),
-			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-				className: "mf-mrow-label",
-				children: it.label
-			}),
-			right ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-				className: "mf-mrow-detail",
-				children: right
-			}) : null,
-			checked ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
-				name: "check",
-				size: 14,
-				className: "mf-mrow-sub"
-			}) : null,
-			d !== void 0 && !q ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("kbd", {
-				className: "mf-mrow-key",
-				"aria-hidden": "true",
-				children: d
-			}) : null
-		] });
-	};
-	const body = [];
-	const footRow = [];
-	entries.forEach((e, i) => {
-		if (i === unusableLabelAt && unusable) body.push(/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-			className: "mf-mlabel",
-			role: "presentation",
-			children: unusable.label
-		}, "u-label"));
-		if (e.kind === "item") {
-			const checked = e.item.id === value;
-			body.push(row(i, itemContent(e.item, void 0, checked), (e.item.disabled ? " is-disabled" : "") + (checked ? " is-checked" : ""), {
-				"aria-disabled": e.item.disabled ? true : void 0,
-				"aria-label": [e.item.label, e.item.disabled ?? e.item.detail].filter(Boolean).join(", ")
-			}));
-		} else if (e.kind === "unusable") body.push(row(i, itemContent(e.item, unusable?.detail), unusable?.onPick ? "" : " is-disabled", { "aria-label": [
-			e.item.label,
-			unusable?.label,
-			unusable?.detail
-		].filter(Boolean).join(", ") }));
-		else if (e.kind === "expand" && unusable) body.push(row(i, /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
-			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-				className: "mf-mrow-ic",
-				"aria-hidden": "true"
-			}),
-			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-				className: "mf-mrow-label",
-				children: unusableFoldLabel(unusable)
-			}),
-			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
-				name: "chev-d",
-				size: 12,
-				className: "mf-mrow-sub"
-			})
-		] }), " ui-picker-fold", { "aria-expanded": false }));
-		else if (e.kind === "foot" && footer) footRow.push(row(i, /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-			className: "mf-mrow-ic",
-			"aria-hidden": "true",
-			children: footer.icon ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
-				name: footer.icon,
-				size: 14
-			}) : null
-		}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-			className: "mf-mrow-label",
-			children: footer.label
-		})] }), " ui-picker-action"));
-	});
-	const nothing = !entries.some((e) => e.kind === "item" || e.kind === "unusable" || e.kind === "expand");
-	const width = Math.min(340, Math.max(260, props.minWidth ?? 0));
-	return inLayer(/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-		ref: surface,
-		className: "mf-float mf-menu ui-picker-menu",
-		"data-side": placement?.side,
-		[FLOAT_TREE_ATTR]: tree,
-		style: {
-			...style,
-			width
-		},
-		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-			className: "ui-picker-search",
-			children: [
-				/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
-					name: "search",
-					size: 14
-				}),
-				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
-					ref: input,
-					type: "text",
-					role: "combobox",
-					"aria-label": props.searchPlaceholder ?? "Find",
-					"aria-expanded": true,
-					"aria-controls": id,
-					"aria-autocomplete": "list",
-					"aria-activedescendant": active >= 0 ? rowId(active) : void 0,
-					placeholder: props.searchPlaceholder ?? "Find…",
-					value: q,
-					spellCheck: false,
-					autoComplete: "off",
-					onChange: (e) => setQ(e.target.value),
-					onKeyDown
-				}),
-				!q && digits.size ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Kbd, { children: "0–9" }) : null
-			]
-		}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-			id,
-			role: "listbox",
-			"aria-label": label,
-			className: "ui-picker-box",
-			children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-				ref: list,
-				className: "ui-picker-list",
-				role: "presentation",
-				children: [body, nothing ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-					className: "ui-picker-none",
-					children: q.trim() ? `Nothing matches “${q.trim()}”` : "Nothing to pick yet"
-				}) : null]
-			}), footRow.length ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-				className: "ui-picker-foot",
-				role: "presentation",
-				children: footRow
-			}) : null]
-		})]
-	}));
-}
-function Picker(props) {
-	const { label, items, unusable, value, onChange, numbered, disabled } = props;
-	const row = useRowLabels();
-	const field = (0, import_react.useRef)(null);
-	const [ownOpen, setOwnOpen] = (0, import_react.useState)(false);
-	const [seed, setSeed] = (0, import_react.useState)("");
-	const open = props.open ?? ownOpen;
-	const setOpen = (v) => {
-		if (props.open === void 0) setOwnOpen(v);
-		props.onOpenChange?.(v);
-	};
-	const listId = (0, import_react.useId)();
-	const digits = (0, import_react.useMemo)(() => pickerDigits(items, numbered), [items, numbered]);
-	const picked = items.find((i) => i.id === value) ?? unusable?.items.find((i) => i.id === value);
-	const onKeyDown = (e) => {
-		if (disabled || e.ctrlKey || e.metaKey || e.altKey) return;
-		if (e.key === "ArrowDown" || e.key === "ArrowUp") {
-			e.preventDefault();
-			setSeed("");
-			setOpen(true);
-			return;
-		}
-		const it = itemForDigit(items, digits, e.key);
-		if (it) {
-			e.preventDefault();
-			onChange(it.id);
-			return;
-		}
-		if (e.key.length === 1 && e.key !== " ") {
-			e.preventDefault();
-			setSeed(e.key);
-			setOpen(true);
-		}
-	};
-	const naming = controlNaming({ label: void 0 }, row);
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
-		ref: field,
-		id: props.id,
-		type: "button",
-		className: "ui-picker" + (props.className ? " " + props.className : ""),
-		"aria-haspopup": "listbox",
-		"aria-expanded": open,
-		"aria-controls": open ? listId : void 0,
-		"aria-labelledby": naming["aria-labelledby"],
-		"aria-describedby": naming["aria-describedby"],
-		"aria-label": naming["aria-labelledby"] ? void 0 : [label, picked?.label].filter(Boolean).join(": ") || void 0,
-		disabled,
-		onClick: () => {
-			setSeed("");
-			setOpen(!open);
-		},
-		onKeyDown,
-		children: [
-			picked?.logo || picked?.icon ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-				className: "ui-picker-lead",
-				children: picked.logo ?? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
-					name: picked.icon,
-					size: 14
-				})
-			}) : null,
-			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-				className: "ui-picker-value" + (picked ? "" : " is-empty"),
-				children: picked?.label ?? props.placeholder ?? "Choose…"
-			}),
-			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
-				name: "chev-d",
-				size: 12
-			})
-		]
-	}), open ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(PickerList, {
-		id: listId,
-		label: label ?? "Choose",
-		items,
-		unusable,
-		footer: props.footer,
-		value,
-		numbered,
-		searchPlaceholder: props.searchPlaceholder,
-		initialQuery: seed,
-		anchor: { ref: field },
-		minWidth: field.current?.offsetWidth,
-		onPick: onChange,
-		onClose: () => setOpen(false)
-	}) : null] });
 }
 //#endregion
 //#region src/components/ui/ChipPicker.tsx
@@ -79694,25 +80373,6 @@ function Empty({ title, line, icon, flock, action, className }) {
 	});
 }
 //#endregion
-//#region src/components/ui/Switch.tsx
-function Switch({ checked, onChange, label, disabled, id, className }) {
-	const row = useRowLabels();
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-		id,
-		type: "button",
-		role: "switch",
-		"aria-checked": checked,
-		disabled,
-		className: "ui-switch" + (className ? " " + className : ""),
-		onClick: () => onChange(!checked),
-		...controlNaming({ label }, row),
-		children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-			className: "ui-switch-knob",
-			"aria-hidden": "true"
-		})
-	});
-}
-//#endregion
 //#region src/components/work/RecentlySent.tsx
 function errText$5(err) {
 	return err instanceof Error ? err.message : "Couldn't reach MindFlock. Try again.";
@@ -80937,6 +81597,29 @@ function Trail({ batch }) {
 	});
 }
 //#endregion
+//#region src/lib/tours/index.ts
+var TOURS = { welcome: {
+	id: "welcome",
+	title: "Welcome",
+	steps: [
+		{
+			target: "[data-tour=\"about-this-page\"]",
+			title: "About this page",
+			body: "Every page has About this page at the right end of the lower bar: what the page is for, opened only when you ask."
+		},
+		{
+			target: "[data-tour=\"needs-you\"], #todo-btn",
+			title: "Needs you",
+			body: "When an agent wants you (a question, a check, a stop) it lands here, so keep working until the count says otherwise."
+		},
+		{
+			target: "[data-tour=\"new\"], #new-btn",
+			title: "+ New",
+			body: "Start the next session here: each agent works on its own branch, so several can run at once."
+		}
+	]
+} };
+//#endregion
 //#region src/components/onboarding/CoachTour.tsx
 var CARD_W$1 = 320;
 var TOUR_REVEAL = "mf:tour-reveal";
@@ -81670,9 +82353,9 @@ function HelpMenu({ variant = "foot" } = {}) {
 		},
 		{
 			key: "tours",
-			label: "Tours and how it works",
+			label: "The welcome and how it works",
 			icon: "play",
-			title: "Replay a guided tour, or see how MindFlock works in one picture",
+			title: "Show the welcome again, or see how MindFlock works in one picture",
 			run: () => {
 				openSettings("general");
 				revealInSettings("#general-tours");
@@ -81743,6 +82426,104 @@ function HelpMenu({ variant = "foot" } = {}) {
 		align: "end",
 		entries: rows.map(helpMenuItem)
 	})] });
+}
+//#endregion
+//#region src/components/WindowControls.tsx
+function winctl() {
+	if (typeof window === "undefined") return void 0;
+	return window.winctl;
+}
+function useMaximized(on) {
+	const [max, setMax] = (0, import_react.useState)(false);
+	(0, import_react.useEffect)(() => {
+		if (!on) return;
+		const w = winctl();
+		let live = true;
+		Promise.resolve(w?.isMaximized?.()).then((m) => {
+			if (live && typeof m === "boolean") setMax(m);
+		}).catch(() => {});
+		const off = w?.onMaximizedChanged?.((m) => {
+			if (live) setMax(!!m);
+		});
+		return () => {
+			live = false;
+			if (typeof off === "function") off();
+		};
+	}, [on]);
+	return max;
+}
+function Glyph$1({ name }) {
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("svg", {
+		className: "mf-wb-glyph",
+		viewBox: "0 0 10 10",
+		width: "10",
+		height: "10",
+		"aria-hidden": "true",
+		children: [
+			name === "min" && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("path", { d: "M0 5.5h10" }),
+			name === "max" && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("rect", {
+				x: ".5",
+				y: ".5",
+				width: "9",
+				height: "9"
+			}),
+			name === "restore" && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("path", { d: "M2.5 2.5V.5h7v7h-2" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("rect", {
+				x: ".5",
+				y: "2.5",
+				width: "7",
+				height: "7"
+			})] }),
+			name === "close" && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("path", { d: "M.5.5l9 9M9.5.5l-9 9" })
+		]
+	});
+}
+function WindowControls({ show }) {
+	const [drawn] = (0, import_react.useState)(() => show ?? drawsWindowButtons());
+	const max = useMaximized(drawn);
+	if (!drawn) return null;
+	const press = (fn) => () => {
+		try {
+			winctl()?.[fn]?.();
+		} catch {}
+	};
+	const maxLabel = max ? "Restore" : "Maximize";
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+		className: "mf-winctl-app",
+		role: "group",
+		"aria-label": "Window",
+		children: [
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Tooltip, {
+				label: "Minimize",
+				children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+					type: "button",
+					className: "mf-wb mf-wb-min",
+					"aria-label": "Minimize",
+					onClick: press("minimize"),
+					children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Glyph$1, { name: "min" })
+				})
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Tooltip, {
+				label: maxLabel,
+				children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+					type: "button",
+					className: "mf-wb mf-wb-max",
+					"aria-label": maxLabel,
+					onClick: press("toggleMaximize"),
+					children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Glyph$1, { name: max ? "restore" : "max" })
+				})
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Tooltip, {
+				label: "Close",
+				children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+					type: "button",
+					className: "mf-wb mf-wb-close",
+					"aria-label": "Close",
+					onClick: press("close"),
+					children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Glyph$1, { name: "close" })
+				})
+			})
+		]
+	});
 }
 //#endregion
 //#region src/components/bars/registry.ts
@@ -82471,23 +83252,6 @@ function MoreMenu({ light }) {
 function TopBoxSlot({ showMic }) {
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(TopBoxField, { after: showMic ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(TopBarMic, {}) : void 0 });
 }
-function useWinctlWidth() {
-	const [w, setW] = (0, import_react.useState)(0);
-	(0, import_react.useEffect)(() => {
-		const read = () => {
-			const el = document.getElementById("mf-winctl");
-			setW(el ? Math.ceil(el.getBoundingClientRect().width) : 0);
-		};
-		read();
-		const t = setTimeout(read, 1500);
-		window.addEventListener("resize", read);
-		return () => {
-			clearTimeout(t);
-			window.removeEventListener("resize", read);
-		};
-	}, []);
-	return w;
-}
 function TopBar() {
 	const sidebarHidden = useUi((s) => s.sidebarHidden);
 	const toggleSidebar = useUi((s) => s.toggleSidebar);
@@ -82499,7 +83263,6 @@ function TopBar() {
 	useTestPlans();
 	const [mac] = (0, import_react.useState)(hasNativeWindowControls);
 	const [fullScreen, setFullScreen] = (0, import_react.useState)(false);
-	const winctl = useWinctlWidth();
 	const dev = !!(typeof window !== "undefined" && window.mfshell?.dev);
 	(0, import_react.useEffect)(() => {
 		const onTheme = () => {
@@ -82528,7 +83291,6 @@ function TopBar() {
 		"aria-label": "The upper bar",
 		"data-mac": mac ? "" : void 0,
 		"data-mac-lights": mac && !fullScreen ? "" : void 0,
-		style: winctl ? { "--winctl-w": winctl + "px" } : void 0,
 		...barMenu.targetProps,
 		children: [
 			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
@@ -82622,7 +83384,8 @@ function TopBar() {
 								size: 16
 							})
 						})
-					})
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)(WindowControls, {})
 				]
 			}),
 			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(FeatureTips, {}),
@@ -86477,6 +87240,80 @@ function AgentSignIn({ provider, profile, label, onDone, className, dataTour, pr
 	})] });
 }
 //#endregion
+//#region src/components/setup/useSetup.ts
+var SETUP_KEY = ["setup"];
+function useSetup(enabled = true) {
+	return useQuery({
+		queryKey: SETUP_KEY,
+		queryFn: () => api("/api/setup"),
+		staleTime: 3e4,
+		enabled
+	});
+}
+async function refreshSetup(reprobe = false) {
+	if (!reprobe) {
+		await queryClient.invalidateQueries({ queryKey: SETUP_KEY });
+		return;
+	}
+	try {
+		const d = await api("/api/setup?refresh=1");
+		queryClient.setQueryData(SETUP_KEY, d);
+	} catch {
+		await queryClient.invalidateQueries({ queryKey: SETUP_KEY });
+	}
+}
+async function skipSetupStep(step, undo = false) {
+	const r = await api("/api/setup/" + encodeURIComponent(step) + (undo ? "/unskip" : "/skip"), { method: "POST" });
+	queryClient.setQueryData(SETUP_KEY, (old) => old ? {
+		...old,
+		steps: r.steps,
+		summary: r.summary
+	} : old);
+}
+async function chooseSetupAgent(provider) {
+	const d = await api("/api/setup/agent", { json: { provider } });
+	queryClient.setQueryData(SETUP_KEY, d);
+}
+//#endregion
+//#region src/components/settings/settingsMode.tsx
+function foldSummary(summary) {
+	const s = String(summary || "").trim();
+	if (!s || s === "Advanced") return moreLabel();
+	return moreLabel() + " · " + s;
+}
+function AdvancedFold({ id, summary, defaultOpen = false, children }) {
+	const [open, setOpen] = (0, import_react.useState)(defaultOpen);
+	(0, import_react.useEffect)(() => setOpen(defaultOpen), [defaultOpen]);
+	(0, import_react.useEffect)(() => {
+		if (typeof document === "undefined") return;
+		const onReveal = (e) => {
+			const rid = e.detail?.id;
+			const el = rid ? document.getElementById(rid) : null;
+			const me = document.getElementById(id);
+			if (el && me && me.contains(el)) setOpen(true);
+		};
+		document.addEventListener(REVEAL_EVENT, onReveal);
+		return () => document.removeEventListener(REVEAL_EVENT, onReveal);
+	}, [id]);
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("details", {
+		className: "set-more-fold",
+		id,
+		"data-more-fold": "",
+		open,
+		onToggle: (e) => setOpen(e.currentTarget.open),
+		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("summary", {
+			className: "set-more-fold-head",
+			children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+				name: "chev-r",
+				size: 12
+			}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: foldSummary(summary) })]
+		}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+			className: "set-more-fold-body",
+			children
+		})]
+	});
+}
+//#endregion
 //#region src/components/settings/screens/Connections.tsx
 var CONNECTIONS_CHANGED_EVENT = "mf:connections-changed";
 function notifyConnectionsChanged() {
@@ -87961,7 +88798,7 @@ function SharedPeople({ drawn }) {
 	}) });
 }
 var GUESTS_ITEM_ID = "bottom.guests";
-var POLL_MS$8 = 1e4;
+var POLL_MS$7 = 1e4;
 function guestLinksText(links, tunnel) {
 	if (links > 0) return links === 1 ? "1 guest link" : links + " guest links";
 	if (tunnel?.state === "up") return "Public link up";
@@ -87997,7 +88834,7 @@ function GuestLinksItem() {
 			feedGuestFocus(r.links || []);
 		}).catch(() => {});
 		tick();
-		const stop = pollWhileVisible(() => void tick(), POLL_MS$8);
+		const stop = pollWhileVisible(() => void tick(), POLL_MS$7);
 		return () => {
 			live = false;
 			stop();
@@ -91977,136 +92814,6 @@ function FlagChips({ provider, value, onChange }) {
 	});
 }
 //#endregion
-//#region src/components/settings/useSettings.tsx
-var SECRET_MASK = "•••set";
-function settingsStatus(q) {
-	if (q.data !== void 0) return "ready";
-	return q.isError && !q.isFetching ? "error" : "loading";
-}
-var EMPTY_SETTINGS = {};
-function useSettingsModel(open) {
-	const doc = useSettingsDoc(open);
-	const settings = doc.data ?? EMPTY_SETTINGS;
-	const status = settingsStatus(doc);
-	const reload = (0, import_react.useCallback)(async () => {
-		try {
-			await fetchSettingsDoc();
-		} catch {}
-	}, []);
-	const saveField = (0, import_react.useCallback)(async (group, field, value) => {
-		try {
-			putSettingsDoc((await api("/api/settings", { json: { [group]: { [field]: value } } }))?.settings || {});
-			refreshConfig();
-			if (!flashSaved()) toast("Saved");
-			return true;
-		} catch (err) {
-			toast("Save failed: " + (err.message || field));
-			reload();
-			return false;
-		}
-	}, [reload]);
-	const saveGroups = (0, import_react.useCallback)(async (patches, okMsg) => {
-		const groups = Object.keys(patches);
-		if (!groups.length) return true;
-		try {
-			putSettingsDoc((await api("/api/settings", { json: patches }))?.settings || {});
-			refreshConfig();
-			if (okMsg) toast(okMsg);
-			return true;
-		} catch (err) {
-			toast("Save failed: " + (err.message || groups.join(", ")));
-			reload();
-			return false;
-		}
-	}, [reload]);
-	return {
-		settings,
-		status,
-		reload,
-		saveField,
-		saveGroup: (0, import_react.useCallback)((group, patch, okMsg) => saveGroups({ [group]: patch }, okMsg), [saveGroups]),
-		saveGroups,
-		get: (0, import_react.useCallback)((group, field) => {
-			const g = settings[group];
-			return g && typeof g === "object" ? g[field] : void 0;
-		}, [settings])
-	};
-}
-var SettingsCtx = (0, import_react.createContext)(null);
-function useSettings() {
-	const ctx = (0, import_react.useContext)(SettingsCtx);
-	if (!ctx) throw new Error("useSettings outside SettingsDialog");
-	return ctx;
-}
-function numberFieldError(raw, min = 0, placeholder = "") {
-	const v = raw.trim();
-	if (!v) return "";
-	const n = Number(v);
-	if (Number.isFinite(n) && n >= min) return "";
-	const blank = placeholder && !/^[\d.]+$/.test(placeholder) ? ", or leave it blank for " + placeholder : "";
-	return "Enter a number, " + min + " or more" + blank + ".";
-}
-function SettingField(props) {
-	const s = useSettings();
-	const stored = s.get(props.group, props.field);
-	const isSecret = props.type === "password";
-	const display = isSecret ? "" : stored == null ? "" : String(stored);
-	const [value, setValue] = (0, import_react.useState)(display);
-	const [error, setError] = (0, import_react.useState)("");
-	(0, import_react.useEffect)(() => setValue(display), [display]);
-	const commit = () => {
-		if (isSecret && value === "") return;
-		if (props.type === "number") {
-			const why = numberFieldError(value, props.min ?? 0, props.placeholder || "");
-			setError(why);
-			if (why) return;
-		}
-		if (value === display && !isSecret) return;
-		s.saveField(props.group, props.field, value).then((ok) => {
-			if (ok && isSecret) setValue((cur) => cur === value ? "" : cur);
-		});
-	};
-	if (props.options) return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("select", {
-		"data-group": props.group,
-		"data-field": props.field,
-		className: props.className,
-		title: props.title,
-		value: display,
-		onChange: (e) => s.saveField(props.group, props.field, e.target.value),
-		children: props.options.map((o) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
-			value: o.value,
-			children: o.label
-		}, o.value))
-	});
-	const input = /* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
-		"data-group": props.group,
-		"data-field": props.field,
-		type: props.type || "text",
-		min: props.type === "number" ? props.min ?? 0 : void 0,
-		"aria-invalid": error ? true : void 0,
-		className: props.className,
-		autoComplete: "off",
-		spellCheck: false,
-		placeholder: isSecret && stored === SECRET_MASK ? "•••set (saved)" : props.placeholder,
-		title: props.title,
-		value,
-		onChange: (e) => {
-			setValue(e.target.value);
-			if (error) setError("");
-		},
-		onBlur: commit,
-		onKeyDown: (e) => {
-			if (e.key === "Enter") e.target.blur();
-		}
-	});
-	if (!error) return input;
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [input, /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-		className: "set-field-error",
-		role: "alert",
-		children: error
-	})] });
-}
-//#endregion
 //#region src/components/settings/screens/SetInIntake.tsx
 function openIntakeAt(tab, selector) {
 	useUi.getState().openDialogFor("intake", tab);
@@ -95033,6 +95740,2823 @@ function PortsMenu({ ports, host, onDone }) {
 	});
 }
 //#endregion
+//#region src/lib/skyGraph.ts
+var TILE = 64;
+var NODE_W = 132;
+var NODE_H = 140;
+var PITCH_X = 150;
+var PITCH_Y = 150;
+var GRID_SNAP = 8;
+var PLUS_REACH = 52;
+var PLUS_SIZE = 24;
+var BEHAVIORS_GAP = 40;
+var LOOP_CLEAR = 16;
+var LOOP_LANE = 20;
+var LOOP_HOOK = 40;
+var LABEL_CHAR = 5.8;
+var PILL_CHAR = 6.4;
+var PILL_PAD = 20;
+var HEAD_ID = "head";
+var isStopish$1 = (n) => n.kind === "stop" || n.kind === "group";
+var isBranchRow = (n) => n.row === "branch" || n.row === "below";
+var savedPos = (n) => {
+	const p = firstStepOf(n)?.pos ?? n.pos;
+	return p && Number.isFinite(p.x) && Number.isFinite(p.y) ? {
+		x: Math.round(p.x),
+		y: Math.round(p.y)
+	} : null;
+};
+function canFollow(n, insertFrom) {
+	if (n.kind !== "stop" && n.kind !== "group") return false;
+	const slot = loopSlotAfter(n);
+	return slot !== void 0 && slot >= insertFrom;
+}
+function loopable(n) {
+	return (n.kind === "stop" ? !!n.step && n.step.kind !== "loop" : n.kind === "group") && n.index !== void 0;
+}
+function headDiagramNode(head) {
+	if (head.node) return head.node;
+	return {
+		id: HEAD_ID,
+		kind: "session",
+		row: "main",
+		title: head.title,
+		sub: head.sub,
+		state: head.kind === "session" ? "session" : "pending",
+		icon: head.kind === "trigger" ? "handoff" : "session",
+		...head.session ? { session: head.session } : {}
+	};
+}
+function chainGraph(d, opts) {
+	const head = opts.head;
+	const headNode = head.kind === "none" ? null : {
+		id: HEAD_ID,
+		node: headDiagramNode(head),
+		x: 0,
+		y: 0,
+		w: NODE_W,
+		h: NODE_H,
+		pinned: true,
+		inPort: false,
+		outPort: true
+	};
+	const sessionIds = new Set(d.nodes.filter((n) => n.kind === "session").map((n) => n.id));
+	const idOf = (id) => sessionIds.has(id) ? HEAD_ID : id;
+	const main = d.nodes.filter((n) => n.row === "main" && n.kind !== "session" && n.kind !== "add" && n.kind !== "parent");
+	const branches = d.nodes.filter((n) => isBranchRow(n) && n.kind !== "parent");
+	const firstId = main[0]?.id;
+	const stopsOnly = head.kind !== "session";
+	const insertFrom = d.insertFrom || 0;
+	const toNode = (n) => {
+		const pos = savedPos(n);
+		const editable = isStopish$1(n) && !!n.editable;
+		const first = stopsOnly && n.id === firstId;
+		return {
+			id: n.id,
+			node: n.branch ? {
+				...n,
+				branch: {
+					...n.branch,
+					from: idOf(n.branch.from),
+					to: idOf(n.branch.to)
+				}
+			} : n,
+			x: pos ? pos.x : 0,
+			y: pos ? pos.y : 0,
+			w: Math.max(NODE_W, opts.big?.[n.id]?.w ?? 0),
+			h: Math.max(NODE_H, opts.big?.[n.id]?.h ?? 0),
+			pinned: !!pos,
+			inPort: editable || first,
+			outPort: canFollow(n, insertFrom)
+		};
+	};
+	const placed = autoPlace([
+		...headNode ? [headNode] : [],
+		...main.map(toNode),
+		...branches.map(toNode)
+	]);
+	const hn = headNode ? placed[0] : null;
+	const nodes = hn ? placed.slice(1) : placed;
+	const ids = new Set(placed.map((n) => n.id));
+	const specs = [];
+	const seen = /* @__PURE__ */ new Set();
+	const push = (s) => {
+		const k = s.from + ">" + s.to + ">" + s.kind + ">" + (s.via?.id || "");
+		if (seen.has(k)) return;
+		seen.add(k);
+		specs.push(s);
+	};
+	let addFrom = null;
+	for (const e of d.edges) {
+		const from = idOf(e.from);
+		const to = idOf(e.to);
+		if (e.kind === "add") {
+			if (ids.has(from)) addFrom = from;
+			continue;
+		}
+		if (!ids.has(from) || !ids.has(to)) continue;
+		const kind = wireKindOf(e, from);
+		if (!kind) continue;
+		push({
+			from,
+			to,
+			kind,
+			...marksOf(e)
+		});
+	}
+	if (hn && main.length && !specs.some((s) => s.from === HEAD_ID)) {
+		const pid = main[0].parallel?.id;
+		let end = 1;
+		while (pid && end < main.length && main[end].parallel?.id === pid) end++;
+		const first = main.slice(0, end);
+		if (first.length > 1) for (const n of first) push({
+			from: HEAD_ID,
+			to: n.id,
+			kind: "fan"
+		});
+		else push({
+			from: HEAD_ID,
+			to: main[0].id,
+			kind: "head"
+		});
+	}
+	const hasAdd = d.nodes.some((n) => n.kind === "add");
+	const stops = main.filter((n) => n.kind !== "behaviors");
+	if (hasAdd && !addFrom) addFrom = stops.length ? stops[stops.length - 1].id : hn ? HEAD_ID : null;
+	if (addFrom) push({
+		from: addFrom,
+		to: "add",
+		kind: "add"
+	});
+	return assemble({
+		key: opts.key,
+		flightId: opts.flightId,
+		head,
+		insertFrom
+	}, hn, nodes, specs);
+}
+var marksOf = (s) => ({
+	...s.loop ? { loop: s.loop } : {},
+	...s.via ? { via: s.via } : {},
+	...s.done ? { done: true } : {},
+	...s.ret ? { ret: s.ret } : {}
+});
+function wireKindOf(e, from) {
+	switch (e.kind) {
+		case "line": return from === HEAD_ID ? "head" : "line";
+		case "fan":
+		case "branch": return "fan";
+		case "join": return "join";
+		case "loop": return "loop";
+		case "fix": return "fix";
+		default: return null;
+	}
+}
+function assemble(base, headNode, nodes, specs) {
+	const all = headNode ? [headNode, ...nodes] : nodes;
+	const byId = new Map(all.map((n) => [n.id, n]));
+	const order = new Map(all.map((n, i) => [n.id, i]));
+	const wires = [];
+	let plus = null;
+	const loops = specs.filter((s) => s.kind === "loop" || s.kind === "fix");
+	const spanOf = (s) => {
+		const a = order.get(s.from) ?? 0;
+		const b = order.get(s.to) ?? 0;
+		return [Math.min(a, b), Math.max(a, b)];
+	};
+	const laneOf = /* @__PURE__ */ new Map();
+	[...loops].sort((p, q) => spanOf(p)[1] - spanOf(p)[0] - (spanOf(q)[1] - spanOf(q)[0])).forEach((s, k, sorted) => {
+		const [lo, hi] = spanOf(s);
+		let lane = 0;
+		for (const t of sorted.slice(0, k)) {
+			const [l2, h2] = spanOf(t);
+			if (l2 <= hi && h2 >= lo) lane = Math.max(lane, (laneOf.get(t) ?? 0) + 1);
+		}
+		laneOf.set(s, lane);
+	});
+	for (const s of specs) {
+		const a = byId.get(s.from);
+		if (!a) continue;
+		if (s.kind === "add") {
+			const o = outPortOf(a);
+			const at = {
+				x: o.x + PLUS_REACH,
+				y: o.y
+			};
+			plus = {
+				after: a.id,
+				at
+			};
+			wires.push({
+				id: a.id + ">add",
+				from: a.id,
+				to: "add",
+				kind: "add",
+				d: `M ${o.x} ${o.y} H ${at.x - PLUS_SIZE / 2}`,
+				mid: {
+					x: (o.x + at.x) / 2,
+					y: o.y
+				}
+			});
+			continue;
+		}
+		const b = byId.get(s.to);
+		if (!b) continue;
+		const extra = marksOf(s);
+		if (s.kind === "loop" || s.kind === "fix") {
+			const [lo, hi] = spanOf(s);
+			const between = all.filter((n) => {
+				const i = order.get(n.id);
+				return i > lo && i < hi && !isBranchRow(n.node);
+			});
+			const lane = laneOf.get(s) ?? 0;
+			const r = loopWirePathG(a, b, between, lane, all);
+			const w = {
+				id: s.kind === "fix" ? "fix:" + s.from + ">" + s.to : "loop:" + (s.via?.id || s.from + ">" + s.to),
+				from: a.id,
+				to: b.id,
+				kind: s.kind,
+				d: r.d,
+				mid: r.mid,
+				lane,
+				arrow: arrowAt(inPortOf(b)),
+				...extra
+			};
+			const label = wireLabel(w, outPortOf(a).x, inPortOf(b).x, b.id === HEAD_ID ? "the agent" : b.node.title);
+			wires.push(label ? {
+				...w,
+				label
+			} : w);
+			continue;
+		}
+		if (s.kind === "join" && isBranchRow(a.node)) continue;
+		if (s.kind === "fan" && isBranchRow(b.node)) {
+			const ax = a.x + a.w / 2;
+			const ay = a.y + TILE;
+			const bx = b.x + b.w / 2;
+			const bus = b.y - 18;
+			const d = ax === bx ? `M ${ax} ${ay} V ${b.y - 2}` : `M ${ax} ${ay} V ${bus} H ${bx} V ${b.y - 2}`;
+			wires.push({
+				id: a.id + ">" + b.id + ":fan",
+				from: a.id,
+				to: b.id,
+				kind: "fan",
+				d,
+				mid: {
+					x: (ax + bx) / 2,
+					y: bus
+				},
+				...extra
+			});
+			continue;
+		}
+		const o = outPortOf(a);
+		const i = inPortOf(b);
+		wires.push({
+			id: a.id + ">" + b.id + (s.kind === "fan" || s.kind === "join" ? ":" + s.kind : ""),
+			from: a.id,
+			to: b.id,
+			kind: s.kind,
+			d: wirePath(o, i),
+			mid: {
+				x: (o.x + i.x) / 2,
+				y: (o.y + i.y) / 2
+			},
+			...extra
+		});
+	}
+	const g = {
+		...base,
+		headNode,
+		nodes,
+		wires,
+		plus,
+		bbox: {
+			x: 0,
+			y: 0,
+			w: 0,
+			h: 0
+		}
+	};
+	g.bbox = chainBBox(g);
+	return g;
+}
+var BRANCH_COLS = 4;
+var BRANCH_Y = 200;
+function autoPlace(nodes) {
+	const out = [];
+	const byId = /* @__PURE__ */ new Map();
+	const rows = /* @__PURE__ */ new Map();
+	let prev = null;
+	let col = null;
+	let colLow = -Infinity;
+	for (const n of nodes) {
+		let next;
+		const split = n.node.branch ? byId.get(n.node.branch.from) : void 0;
+		if (isBranchRow(n.node)) {
+			const from = n.node.branch?.from || "";
+			const at = split || prev;
+			let st = rows.get(from);
+			if (!st) {
+				const x0 = (at ? at.x : 0) + PITCH_X / 2;
+				st = {
+					col: 0,
+					x0,
+					x: x0,
+					y: Math.max((at ? at.y : 0) + BRANCH_Y, colLow + BRANCH_Y),
+					rowH: 0
+				};
+				rows.set(from, st);
+			}
+			if (st.col >= BRANCH_COLS) {
+				st.col = 0;
+				st.x = st.x0;
+				st.y += st.rowH;
+				st.rowH = 0;
+			}
+			next = n.pinned ? { ...n } : {
+				...n,
+				x: st.x,
+				y: st.y
+			};
+			st.x += Math.max(PITCH_X, n.w + 18);
+			st.rowH = Math.max(st.rowH, PITCH_Y, n.h + 10);
+			st.col++;
+		} else if (n.node.parallel && col && col.id === n.node.parallel.id && n.node.parallel.index > 0) {
+			next = n.pinned ? { ...n } : {
+				...n,
+				x: col.head.x,
+				y: col.last.y + Math.max(PITCH_Y, col.last.h + 10)
+			};
+			col.last = next;
+			if (!n.pinned) colLow = Math.max(colLow, next.y);
+		} else {
+			const gap = n.node.kind === "behaviors" ? BEHAVIORS_GAP : 0;
+			const step = prev ? Math.max(PITCH_X, prev.w + 18) : 0;
+			next = n.pinned ? { ...n } : {
+				...n,
+				x: prev ? prev.x + step + gap : 0,
+				y: prev ? prev.y : 0
+			};
+			if (next.h > NODE_H) colLow = Math.max(colLow, next.y + next.h - NODE_H);
+			prev = next;
+			col = n.node.parallel && n.node.parallel.size > 1 ? {
+				id: n.node.parallel.id,
+				head: next,
+				last: next
+			} : null;
+		}
+		byId.set(next.id, next);
+		out.push(next);
+	}
+	return out;
+}
+function moveNodes(g, spots) {
+	const all = g.headNode ? [g.headNode, ...g.nodes] : g.nodes;
+	if (!all.some((n) => n.id !== HEAD_ID && spots.has(n.id))) return g;
+	const placed = autoPlace(all.map((n) => {
+		const pos = n.id === HEAD_ID ? void 0 : spots.get(n.id);
+		return pos ? {
+			...n,
+			x: Math.round(pos.x),
+			y: Math.round(pos.y),
+			pinned: true
+		} : n;
+	}));
+	const hn = g.headNode ? placed[0] : null;
+	const specs = g.wires.map((w) => ({
+		from: w.from,
+		to: w.to,
+		kind: w.kind,
+		...marksOf(w)
+	}));
+	return assemble({
+		key: g.key,
+		flightId: g.flightId,
+		head: g.head,
+		insertFrom: g.insertFrom
+	}, hn, hn ? placed.slice(1) : placed, specs);
+}
+function snapPos(p, free = false) {
+	if (free) return {
+		x: Math.round(p.x),
+		y: Math.round(p.y)
+	};
+	return {
+		x: Math.round(p.x / GRID_SNAP) * GRID_SNAP,
+		y: Math.round(p.y / GRID_SNAP) * GRID_SNAP
+	};
+}
+function chainBBox(g) {
+	const all = g.headNode ? [g.headNode, ...g.nodes] : g.nodes;
+	if (!all.length) return {
+		x: 0,
+		y: 0,
+		w: 0,
+		h: 0
+	};
+	let x0 = Infinity;
+	let y0 = Infinity;
+	let x1 = -Infinity;
+	let y1 = -Infinity;
+	const take = (x, y, x2, y2) => {
+		x0 = Math.min(x0, x);
+		y0 = Math.min(y0, y);
+		x1 = Math.max(x1, x2);
+		y1 = Math.max(y1, y2);
+	};
+	for (const n of all) take(n.x, n.y, n.x + n.w, n.y + n.h);
+	if (g.plus) take(g.plus.at.x - PLUS_SIZE / 2, g.plus.at.y - PLUS_SIZE / 2, g.plus.at.x + PLUS_SIZE / 2, g.plus.at.y + PLUS_SIZE / 2);
+	const byId = new Map(all.map((n) => [n.id, n]));
+	for (const w of g.wires) {
+		if (w.kind !== "loop" && w.kind !== "fix") continue;
+		const a = byId.get(w.from);
+		const b = byId.get(w.to);
+		if (!a || !b) continue;
+		const o = outPortOf(a);
+		const i = inPortOf(b);
+		take(Math.min(i.x - LOOP_HOOK * .75, w.mid.x - 40), w.mid.y - 12, Math.max(o.x + LOOP_HOOK * .75, w.mid.x + 40), w.mid.y + 12);
+	}
+	return {
+		x: x0,
+		y: y0,
+		w: x1 - x0,
+		h: y1 - y0
+	};
+}
+function outPortOf(n) {
+	return {
+		x: n.x + (n.w + TILE) / 2,
+		y: n.y + TILE / 2
+	};
+}
+function inPortOf(n) {
+	return {
+		x: n.x + (n.w - TILE) / 2,
+		y: n.y + TILE / 2
+	};
+}
+function wirePath(a, b) {
+	const dx = Math.max(40, Math.abs(b.x - a.x) / 2);
+	return `M ${a.x} ${a.y} C ${a.x + dx} ${a.y}, ${b.x - dx} ${b.y}, ${b.x} ${b.y}`;
+}
+function loopWirePathG(a, b, others, lane = 0, obstacles = []) {
+	const o = outPortOf(a);
+	const i = inPortOf(b);
+	const headRoom = a.id === HEAD_ID || b.id === HEAD_ID ? 60 : 0;
+	const low = Math.max(a.y + a.h, b.y + b.h, ...others.map((n) => n.y + n.h)) + headRoom;
+	const k = LOOP_HOOK;
+	const path = (y) => ({
+		d: `M ${o.x} ${o.y} C ${o.x + k} ${o.y}, ${o.x + k} ${y}, ${o.x} ${y} L ${i.x} ${y} C ${i.x - k} ${y}, ${i.x - k} ${i.y}, ${i.x} ${i.y}`,
+		mid: {
+			x: (o.x + i.x) / 2,
+			y
+		}
+	});
+	const under = low + LOOP_CLEAR + lane * LOOP_LANE;
+	const rest = obstacles.filter((n) => n.id !== a.id && n.id !== b.id);
+	const hitsUnder = rest.length ? loopHits(o, i, under, rest) : 0;
+	if (!hitsUnder) return path(under);
+	const x0 = Math.min(i.x, o.x) - k;
+	const x1 = Math.max(i.x, o.x) + k;
+	const reach = rest.filter((n) => n.x < x1 && n.x + n.w > x0 && !isBranchRow(n.node));
+	const over = Math.min(a.y, b.y, ...others.map((n) => n.y), ...reach.map((n) => n.y)) - LOOP_CLEAR - lane * LOOP_LANE;
+	return loopHits(o, i, over, rest) < hitsUnder ? path(over) : path(under);
+}
+function arrowAt(i) {
+	return `M ${i.x - 7} ${i.y - 4} L ${i.x} ${i.y} L ${i.x - 7} ${i.y + 4} Z`;
+}
+var labelWidth = (text) => Math.ceil(text.length * LABEL_CHAR + 16);
+function fitLabel(text, w) {
+	if (labelWidth(text) <= w) return text;
+	const n = Math.floor((w - 16) / LABEL_CHAR) - 1;
+	return n >= 6 ? text.slice(0, n).trimEnd() + "…" : "";
+}
+function wireLabel(w, ox, ix, toTitle = "the agent") {
+	const x0 = Math.min(ix, ox) + 6;
+	const x1 = Math.max(ix, ox) - 6;
+	if (w.kind === "fix" && w.ret) {
+		const room = x1 - x0;
+		const f = w.ret.fix;
+		let text = fitLabel(returnLabel(w.ret), room);
+		if (w.ret.shown === "fixing" && f && labelWidth(returnLabel(w.ret)) > room) {
+			const tail = fixingWord(w.ret, f);
+			const why = f.reason ? fitLabel(f.reason, room - tail.length * LABEL_CHAR - 3 * LABEL_CHAR) : "";
+			text = why ? why + " · " + tail : fitLabel(tail, room);
+		}
+		if (!text) return null;
+		return {
+			text,
+			title: returnTitle(w.ret, toTitle === "the agent" ? toTitle : "“" + toTitle + "”"),
+			at: {
+				x: (x0 + x1) / 2,
+				y: w.mid.y
+			},
+			w: labelWidth(text)
+		};
+	}
+	if (w.kind === "loop" && w.loop) {
+		const cap = loopCaption(w.loop, w.via);
+		if (!cap) return null;
+		const pill = (loopPill(w.loop) || loopIdlePill(w.loop, w.via)).length * PILL_CHAR + PILL_PAD;
+		const from = w.mid.x + pill / 2 + 4;
+		const text = fitLabel(cap, x1 - from);
+		if (!text) return null;
+		const lw = labelWidth(text);
+		return {
+			text,
+			title: "Loop: " + cap,
+			at: {
+				x: from + lw / 2,
+				y: w.mid.y
+			},
+			w: lw
+		};
+	}
+	return null;
+}
+function loopHits(o, i, y, boxes) {
+	const k = LOOP_HOOK * .75;
+	const legs = [
+		{
+			x0: o.x,
+			x1: o.x + k,
+			y0: Math.min(o.y, y),
+			y1: Math.max(o.y, y)
+		},
+		{
+			x0: i.x - k,
+			x1: i.x,
+			y0: Math.min(i.y, y),
+			y1: Math.max(i.y, y)
+		},
+		{
+			x0: Math.min(i.x, o.x),
+			x1: Math.max(i.x, o.x),
+			y0: y - 2,
+			y1: y + 2
+		}
+	];
+	return boxes.filter((n) => legs.some((l) => n.x < l.x1 && n.x + n.w > l.x0 && n.y < l.y1 && n.y + n.h > l.y0)).length;
+}
+var CHAIN_HUES = [
+	265,
+	200,
+	150,
+	310,
+	95,
+	180
+];
+function chainColor(session) {
+	if (!session || session === "new") return "var(--muted)";
+	let h = 0;
+	for (const c of session) h = h * 31 + c.charCodeAt(0) >>> 0;
+	return `hsl(${CHAIN_HUES[h % CHAIN_HUES.length]} 70% 60%)`;
+}
+var NONE$1 = { op: "none" };
+var isHead = (n) => n.id === HEAD_ID;
+var firstNodeOf = (c) => c.nodes.find((n) => !isBranchRow(n.node)) || null;
+var stopsOnlyChain = (c) => c.head.kind !== "session";
+var isChainStart = (c, n) => isHead(n) || n.id === firstNodeOf(c)?.id;
+var insertFromOf = (c) => c.insertFrom ?? 0;
+var lineOf = (c) => c.nodes.filter((n) => !isBranchRow(n.node));
+function groupLast(c, n) {
+	const pid = n.node.parallel?.id;
+	if (!pid) return n;
+	const line = lineOf(c);
+	let k = line.findIndex((m) => m.id === n.id);
+	if (k < 0) return n;
+	while (k + 1 < line.length && line[k + 1].node.parallel?.id === pid) k++;
+	return line[k];
+}
+function nextOf(c, n) {
+	const line = lineOf(c);
+	if (n.id === HEAD_ID) return line[0] || null;
+	const k = line.findIndex((m) => m.id === groupLast(c, n).id);
+	return k >= 0 ? line[k + 1] || null : null;
+}
+function parallelOk(c, next, kinds) {
+	if (!next || next.node.kind !== "stop" || !next.node.step) return false;
+	if (!isParallelSafe(next.node.step.kind, kinds)) return false;
+	if (next.node.editable) return true;
+	if (!next.node.parallel) return false;
+	const last = groupLast(c, next).node;
+	return last.index !== void 0 && last.index + 1 >= (c.insertFrom ?? 0);
+}
+function wireIntent(src, dst, ctx = {}) {
+	if ("sky" in src) return NONE$1;
+	const A = src.chain;
+	const X = src.node;
+	if (src.side === "in") {
+		if (!("sky" in dst) || isHead(X) || !isStopish$1(X.node) || !X.node.editable) return NONE$1;
+		if (stopsOnlyChain(A) && X.id === firstNodeOf(A)?.id) return NONE$1;
+		return {
+			op: "split",
+			chain: A.key,
+			step: X.node,
+			at: dst.sky
+		};
+	}
+	if (!X.outPort) return NONE$1;
+	if (isHead(X)) {
+		if (A.head.kind !== "session") return NONE$1;
+		if ("sky" in dst) return {
+			op: "palette",
+			chain: A.key,
+			after: null,
+			at: dst.sky
+		};
+		const B = dst.chain;
+		if (B.key === A.key || !stopsOnlyChain(B) || !isChainStart(B, dst.node) || !A.head.session) return NONE$1;
+		return {
+			op: "attach",
+			session: A.head.session,
+			chain: B.key
+		};
+	}
+	if (!canFollow(X.node, insertFromOf(A))) return NONE$1;
+	const N = nextOf(A, X);
+	const Xa = groupLast(A, X).node;
+	if ("sky" in dst) {
+		if (parallelOk(A, N, ctx.kinds)) return {
+			op: "parallel",
+			chain: A.key,
+			after: Xa,
+			with: N.node,
+			at: dst.sky
+		};
+		return {
+			op: "palette",
+			chain: A.key,
+			after: Xa,
+			at: dst.sky
+		};
+	}
+	const B = dst.chain;
+	const Y = dst.node;
+	if (B.key === A.key && ctx.shift) {
+		if (isHead(Y) || isBranchRow(Y.node) || Y.node.kind !== "stop" || !Y.node.step || !Y.node.editable) return NONE$1;
+		if (!parallelOk(A, N, ctx.kinds) || Y.id === N.id || Y.id === X.id) return NONE$1;
+		if (Y.node.parallel && Y.node.parallel.id === N.node.parallel?.id) return NONE$1;
+		if (!isParallelSafe(Y.node.step.kind, ctx.kinds)) return NONE$1;
+		return {
+			op: "parallel",
+			chain: A.key,
+			after: Xa,
+			with: N.node,
+			step: Y.node
+		};
+	}
+	if (B.key === A.key && isHead(Y)) {
+		if (A.head.kind !== "session" || !A.headNode || !loopable(X.node)) return NONE$1;
+		return {
+			op: "loop",
+			chain: A.key,
+			from: Xa,
+			to: A.headNode.node,
+			agent: true
+		};
+	}
+	if (B.key === A.key) {
+		if (isHead(Y) || Y.node.index === void 0 || X.node.index === void 0 || isBranchRow(Y.node)) return NONE$1;
+		if (Y.node.index > X.node.index) {
+			if (Y.node.kind !== "stop" || !Y.node.editable) return NONE$1;
+			if (Y.node.parallel && Y.node.parallel.id === X.node.parallel?.id) return NONE$1;
+			if (Y.node.index === loopSlotAfter(Xa)) return NONE$1;
+			return {
+				op: "move",
+				chain: A.key,
+				step: Y.node,
+				after: Xa
+			};
+		}
+		if (!loopable(X.node) || !loopable(Y.node)) return NONE$1;
+		return {
+			op: "loop",
+			chain: A.key,
+			from: Xa,
+			to: Y.node
+		};
+	}
+	if (!stopsOnlyChain(B) || !isChainStart(B, Y)) return NONE$1;
+	if (!!ctx.shift || B.head.kind === "trigger") {
+		if (A.head.kind !== "session" || !B.flightId) return NONE$1;
+		return {
+			op: "handoff",
+			chain: A.key,
+			from: Xa,
+			target: "flight:" + B.flightId
+		};
+	}
+	if (isHead(Y)) return NONE$1;
+	return {
+		op: "merge",
+		chain: A.key,
+		after: Xa,
+		from: B.key
+	};
+}
+//#endregion
+//#region src/lib/groundedLines.ts
+var GROUNDED_PREFIX = "flight:";
+var groundedKey = (id) => GROUNDED_PREFIX + id;
+var isGroundedKey = (key) => key.startsWith(GROUNDED_PREFIX);
+var groundedIdOf = (key) => isGroundedKey(key) ? key.slice(7) : "";
+function buildingRoute(focusKey, flights) {
+	const id = groundedIdOf(focusKey);
+	if (!id) return null;
+	const f = (flights || []).find((x) => x.id === id);
+	return f && f.state === "grounded" ? f : null;
+}
+function addedToRouteText(stop, route) {
+	return "Added “" + stop + "” to the end of “" + route + "” — click empty space first to start another route";
+}
+var isFreeRun = (f) => !!f.free && !f.session && isLive(f);
+function groundedFlights(flights) {
+	return (flights || []).filter((f) => f.state === "grounded" || isFreeRun(f)).sort((a, b) => (b.started || 0) - (a.started || 0) || (a.id < b.id ? 1 : -1));
+}
+function groundedDiagram(f, kinds) {
+	if (isFreeRun(f)) return {
+		...flightDiagram(f, kinds),
+		flightId: f.id,
+		mode: "flight"
+	};
+	let d = flightDiagram(f, kinds);
+	const nodes = d.nodes.map((n) => n.kind === "stop" ? {
+		...n,
+		state: "pending",
+		editable: true
+	} : n);
+	d = {
+		...d,
+		edges: d.edges.map((e) => e.via ? {
+			...e,
+			via: {
+				...e.via,
+				state: "pending",
+				editable: true
+			}
+		} : e)
+	};
+	if (!nodes.some((n) => n.kind === "add")) {
+		const last = [...nodes].reverse().find((n) => n.row === "main");
+		nodes.push({
+			id: "add",
+			kind: "add",
+			row: "main",
+			title: "Add a stop",
+			sub: "",
+			state: "pending",
+			icon: "add"
+		});
+		const edges = last ? [...d.edges, {
+			from: last.id,
+			to: "add",
+			kind: "add"
+		}] : d.edges;
+		return {
+			...d,
+			nodes,
+			edges,
+			flightId: f.id,
+			mode: "flight",
+			insertFrom: 0
+		};
+	}
+	return {
+		...d,
+		nodes,
+		flightId: f.id,
+		mode: "flight",
+		insertFrom: 0
+	};
+}
+function defaultStepFor(def) {
+	return newStep(def, []);
+}
+function sourcePlanId(steps, plans) {
+	if (!steps.length) return "";
+	const id = steps[0].group?.plan_id || "";
+	if (!id || id === "adhoc") return "";
+	if (!steps.every((s) => s.group?.plan_id === id)) return "";
+	return plans.some((p) => p.id === id) ? id : "";
+}
+function planToSave(name, steps, plans, opts = {}) {
+	const into = opts.into && plans.some((p) => p.id === opts.into) ? opts.into : "";
+	const id = opts.fresh ? "" : into || sourcePlanId(steps, plans);
+	const base = id ? plans.find((p) => p.id === id) : null;
+	const fresh = planFromSteps(base ? base.name : name || "New route", steps, base?.trigger);
+	if (!base) return {
+		...fresh,
+		id: "",
+		updated: 0
+	};
+	return {
+		...fresh,
+		id: base.id,
+		builtin: base.builtin,
+		description: base.description,
+		session: { ...base.session },
+		updated: base.updated
+	};
+}
+function planDots(steps, kinds, max = 10) {
+	return {
+		dots: steps.slice(0, max).map((s) => ({ perch: stepActor(s, kinds) === "you" })),
+		more: Math.max(0, steps.length - max)
+	};
+}
+function savedStopOrder(plans) {
+	return [...plans.filter((p) => p.builtin), ...plans.filter((p) => !p.builtin)];
+}
+var NAME_MAX = 120;
+function checkRename(raw, plans, selfId) {
+	const name = raw.trim();
+	if (!name) return {
+		ok: false,
+		error: "A saved route needs a name"
+	};
+	if (name.length > NAME_MAX) return {
+		ok: false,
+		error: "Keep the name under 120 characters"
+	};
+	const clash = plans.find((p) => p.id !== selfId && p.name.trim().toLowerCase() === name.toLowerCase());
+	if (clash) return {
+		ok: false,
+		error: "Another saved route is already called “" + clash.name.trim() + "”"
+	};
+	return {
+		ok: true,
+		name
+	};
+}
+var isRemoveKey = (key) => key === "Delete" || key === "Backspace";
+var HANDOFF_KIND = "handoff";
+function handoffLinks(flights) {
+	const out = [];
+	for (const f of flights || []) for (const st of f.steps || []) {
+		if (st.kind !== HANDOFF_KIND) continue;
+		const detail = f.step_states?.[st.id]?.detail || {};
+		const child = typeof detail.child === "string" ? detail.child : "";
+		const raw = String(st.config?.target ?? "");
+		const target = child || (isGroundedKey(raw) ? groundedIdOf(raw) : "");
+		if (!target) continue;
+		const session = String((child && typeof detail.session === "string" ? detail.session : st.config?.session) || "new");
+		out.push({
+			fromFlight: f.id,
+			fromStep: st.id,
+			stepTitle: st.title || "Start a route",
+			fromSession: f.session || "",
+			fromName: f.plan_name || "",
+			target,
+			started: !!child,
+			session
+		});
+	}
+	return out;
+}
+var sessionWord$1 = (s, nameOf = (t) => t) => !s || s === "new" ? "a new session" : nameOf(s);
+function triggerHeadFor(f, flights, nameOf = (t) => t) {
+	const link = handoffLinks(flights).find((l) => l.target === f.id && !l.started);
+	if (!link) return null;
+	return {
+		kind: "trigger",
+		title: "When " + (link.fromSession ? nameOf(link.fromSession) : link.fromName || "a route") + " reaches " + link.stepTitle,
+		sub: "runs on " + sessionWord$1(link.session, nameOf),
+		session: link.session,
+		color: chainColor(link.fromSession),
+		from: {
+			flight: link.fromFlight,
+			step: link.fromStep,
+			title: link.stepTitle
+		}
+	};
+}
+function handoffStepFor(def, taken, target) {
+	const st = newStep(def, taken);
+	return {
+		...st,
+		config: {
+			...st.config,
+			target,
+			session: "new",
+			wait: false
+		}
+	};
+}
+var DEFAULT_EDITOR_PREFIX = "Default · ";
+var defaultEditorName = (label) => DEFAULT_EDITOR_PREFIX + label;
+var sameSource = (a, b) => !!a && !!b && a.kind === b.kind && a.target === b.target;
+var isDefaultEditor = (f) => !!f?.edits_default?.kind && !!f.edits_default.target;
+function editorFor(flights, ref) {
+	return (flights || []).find((f) => f.state === "grounded" && sameSource(f.edits_default, ref)) || null;
+}
+function editorLabel(f) {
+	const n = (f.plan_name || "").trim();
+	if (n.startsWith(DEFAULT_EDITOR_PREFIX) && n.length > 10) return n.slice(10);
+	return n && n !== "Stops" ? n : f.edits_default?.target || "";
+}
+function chainRunFor(f, headKind, make) {
+	if (isDefaultEditor(f) || !f.steps.length || headKind === "trigger") return null;
+	return make();
+}
+function editorTitle(label) {
+	const at = label.indexOf(" · ");
+	if (at <= 0 || at + 3 >= label.length) return {
+		kind: "",
+		name: label
+	};
+	return {
+		kind: label.slice(0, at),
+		name: label.slice(at + 3)
+	};
+}
+function sameValue(a, b) {
+	if (a === b) return true;
+	if (Array.isArray(a) || Array.isArray(b)) {
+		if (!Array.isArray(a) || !Array.isArray(b) || a.length !== b.length) return false;
+		return a.every((v, i) => sameValue(v, b[i]));
+	}
+	if (!a || !b || typeof a !== "object" || typeof b !== "object") return false;
+	const ka = Object.keys(a).filter((k) => a[k] !== void 0);
+	const kb = Object.keys(b).filter((k) => b[k] !== void 0);
+	return ka.length === kb.length && ka.every((k) => sameValue(a[k], b[k]));
+}
+function defaultChanged(steps, base) {
+	if (steps.length !== base.length) return true;
+	return steps.some((s, i) => {
+		const b = base[i];
+		return s.kind !== b.kind || s.title !== b.title || (s.on_fail || "") !== (b.on_fail || "") || !!s.halt !== !!b.halt || (s.when || "") !== (b.when || "") || !sameValue(s.config || {}, b.config || {});
+	});
+}
+function lastRunWords(last, now) {
+	const label = last.state === "done" ? "Last run done" : "Last run stopped";
+	return {
+		label,
+		title: label + (last.at ? " · " + relTime(last.at, now === void 0 ? {} : { now }) : "") + (last.reason ? " — " + last.reason : "")
+	};
+}
+function runChip(f) {
+	const step = f.steps[f.cursor];
+	if (atHaltPoint(f)) return {
+		label: haltPointLabel(step?.title),
+		tone: "attention",
+		title: "Paused at your halt point before “" + (step?.title || "the next stop") + "” — Carry on to go on"
+	};
+	if (f.state === "halted") {
+		const why = haltedWhy(step?.title, f.reason);
+		return {
+			label: STATE_WORDS.halted.label,
+			tone: "broken",
+			title: STATE_WORDS.halted.label + (step ? " at “" + step.title + "”" : "") + (why ? " — " + why : "") + ". Retry or Skip it on the stop."
+		};
+	}
+	if (f.state === "waiting_you") {
+		const why = perchWhy(f);
+		return {
+			label: perchedOnYou(step?.title),
+			tone: "attention",
+			title: (why || "Waiting on you") + (step ? " — at “" + step.title + "”" : "")
+		};
+	}
+	if (f.state === "paused") return f.reason ? {
+		label: "Paused",
+		tone: "muted",
+		title: "Paused: " + f.reason + " — Carry on (in More, or on its stop) to go on"
+	} : {
+		label: PAUSED_BY_YOU_LABEL,
+		tone: "muted",
+		title: "Paused by you: Carry on (in More, or on its stop) to go on"
+	};
+	if (f.state === "running") return {
+		label: "Running",
+		tone: "working",
+		title: "Running" + (step ? " “" + step.title + "”" : "")
+	};
+	return {
+		label: f.state === "ready" ? "Ready" : f.state === "done" ? "Done" : f.state === "cancelled" ? "Stopped" : "Not started",
+		tone: "muted",
+		title: ""
+	};
+}
+function freeRunNeedsYou(f) {
+	if (!isFreeRun(f)) return false;
+	return f.state === "halted" || f.state === "waiting_you" || atHaltPoint(f);
+}
+function groundedShown(flights, mode, query, nameOf) {
+	if (mode === "one") return [];
+	const q = query.trim().toLowerCase();
+	const all = groundedFlights(flights);
+	return (mode === "perched" ? all.filter(freeRunNeedsYou) : all).filter((f) => !q || nameOf(f).toLowerCase().includes(q));
+}
+function perchWhy(f) {
+	const step = f.steps[f.cursor];
+	if (atHaltPoint(f)) return "Paused at your halt point — Carry on when you're ready";
+	const rec = step ? f.step_states?.[step.id] : void 0;
+	const failed = String((rec?.detail)?.failed_reason ?? "").trim();
+	if (f.state === "halted") return haltedWhy(step?.title, f.reason || failed);
+	if (f.state !== "waiting_you" && f.state !== "paused") return "";
+	const words = [
+		String(rec?.note || "").trim(),
+		failed,
+		String(f.reason || "").trim()
+	].find((w) => w && !/^needs you\.?$/i.test(w)) || "";
+	return words ? haltedWhy(step?.title, words) : "";
+}
+var ROUTE_EDITS_KEY = "mf_sky_route_edits";
+function readRouteEdits(raw) {
+	if (!raw) return {};
+	try {
+		const v = JSON.parse(raw);
+		if (!v || typeof v !== "object" || Array.isArray(v)) return {};
+		return Object.fromEntries(Object.entries(v).filter((e) => typeof e[1] === "string" && !!e[1]));
+	} catch {
+		return {};
+	}
+}
+function editedPlanOf(flightId, edits, plans) {
+	const id = edits[flightId];
+	return id && plans.find((p) => p.id === id) || null;
+}
+var savedWords$1 = (name, updated) => (updated ? "Updated “" : "Saved “") + name + "” — routes already running keep their own copy";
+//#endregion
+//#region src/lib/whenHelp.ts
+var WHEN_GRAMMAR = [
+	{
+		condition: "diff touches <glob>[, <glob>…]",
+		meaning: "a changed file (vs the base) matches any glob: frontend/**, *.sql, migrations/"
+	},
+	{
+		condition: "diff lines > N  /  < N",
+		meaning: "added + removed lines vs the base"
+	},
+	{
+		condition: "files > N  /  < N",
+		meaning: "changed files vs the base"
+	},
+	{
+		condition: "weekday  /  weekend",
+		meaning: "the server's local day"
+	},
+	{
+		condition: "hour between H and H",
+		meaning: "the local hour is in [H, H) — may wrap past midnight"
+	},
+	{
+		condition: "branch matches <glob>",
+		meaning: "the session's branch"
+	},
+	{
+		condition: "label <name>",
+		meaning: "the PR / issue carries that label"
+	},
+	{
+		condition: "judge is <value>  /  judge <sid> is <value>",
+		meaning: "the nearest earlier Judge stop's answer (or that stop's)"
+	},
+	{
+		condition: "always  /  never",
+		meaning: "—"
+	}
+];
+var WHEN_COMBINE = "Case doesn't matter. Combine with and / or (and binds tighter), put not in front to flip one.";
+var WHEN_MAX = 300;
+var WHEN_DEBOUNCE_MS = 300;
+function looksLikeWhen(text) {
+	const t = String(text ?? "");
+	return !!t.trim() && !/[\r\n]/.test(t) && t.length <= WHEN_MAX;
+}
+async function checkWhen(expr) {
+	try {
+		return asCheck(await api("/api/flights/when?expr=" + encodeURIComponent(expr)));
+	} catch (err) {
+		if (err instanceof ApiError && err.status !== 404) return asCheck(err.body);
+		return null;
+	}
+}
+function asCheck(d) {
+	if (!d || typeof d !== "object" || typeof d.ok !== "boolean") return null;
+	const r = d;
+	return {
+		ok: !!r.ok,
+		canonical: String(r.canonical ?? ""),
+		error: String(r.error ?? ""),
+		field: String(r.field ?? "")
+	};
+}
+function whenError(text, res) {
+	if (!String(text ?? "").trim()) return "";
+	if (/[\r\n]/.test(text)) return "One line, please.";
+	if (text.length > WHEN_MAX) return "Too long — 300 characters at most.";
+	return res && !res.ok ? res.error || "That condition doesn't parse." : "";
+}
+function whenChecker(opts) {
+	const delay = opts.delay ?? WHEN_DEBOUNCE_MS;
+	let latest = "";
+	let timer = null;
+	let answered = null;
+	let blurred = false;
+	let unsupported = false;
+	let dead = false;
+	const stop = () => {
+		if (timer) clearTimeout(timer);
+		timer = null;
+	};
+	const settle = (text, res) => {
+		if (dead || text !== latest) return;
+		answered = {
+			text,
+			res
+		};
+		opts.onResult(text, res);
+		if (blurred && res?.ok && res.canonical && res.canonical !== text) opts.onCanonical(res.canonical);
+	};
+	const ask = (text) => {
+		stop();
+		if (answered?.text === text) return settle(text, answered.res);
+		if (unsupported || !looksLikeWhen(text)) return settle(text, null);
+		opts.check(text).then((res) => {
+			if (res === null) unsupported = true;
+			settle(text, res);
+		}, () => settle(text, null));
+	};
+	return {
+		input(text) {
+			latest = text;
+			blurred = false;
+			stop();
+			if (!text.trim() || unsupported || !looksLikeWhen(text)) return settle(text, null);
+			timer = setTimeout(() => ask(text), delay);
+		},
+		blur(text) {
+			latest = text;
+			blurred = true;
+			if (text.trim()) ask(text);
+		},
+		focus() {
+			blurred = false;
+		},
+		cancel() {
+			dead = true;
+			stop();
+		}
+	};
+}
+//#endregion
+//#region src/components/routes/LaneRoutePicker.tsx
+var NOT_FROM_HERE = "Start it on the session once it is made (its Route tab)";
+function lanesFirst(plans) {
+	const all = [...plans ?? []];
+	return [...all.filter((p) => p.lane), ...all.filter((p) => !p.lane)];
+}
+function laneRouteWhy(id, offered, disabledReason) {
+	const lane = laneOfRoute(id);
+	if (!lane) return NOT_FROM_HERE;
+	if (offered && !offered.includes(lane)) return "Not offered here";
+	return disabledReason?.[lane] || "";
+}
+function LaneRoutePicker({ id, label = "Route", value, onChange, lanes, disabledReason, noPreview }) {
+	const plans = useFlightPlans();
+	const kinds = useFlightKinds();
+	const ordered = (0, import_react.useMemo)(() => lanesFirst(plans.data), [plans.data]);
+	const why = (0, import_react.useCallback)((rid) => laneRouteWhy(rid, lanes, disabledReason), [lanes, disabledReason]);
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+		id,
+		className: "lane-route-picker",
+		children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(RoutePickerView, {
+			label,
+			value: routeOfLane(value),
+			onChange: (rid) => {
+				const lane = laneOfRoute(rid);
+				if (lane && !why(rid)) onChange(lane);
+			},
+			plans: ordered,
+			kinds: kinds.data,
+			why,
+			noPreview
+		})
+	});
+}
+//#endregion
+//#region src/components/dialogs/FastTrackChoice.tsx
+function Seg({ value, options, onChange, label, id }) {
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+		className: "rt-seg",
+		role: "group",
+		"aria-label": label,
+		id,
+		children: options.map((o) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+			type: "button",
+			className: "rt-seg-opt" + (o.v === value ? " on" : ""),
+			"aria-pressed": o.v === value,
+			title: o.title,
+			disabled: o.disabled || void 0,
+			onClick: () => onChange(o.v),
+			children: o.label
+		}, o.v))
+	});
+}
+function FastTrackChoice({ id, label, value, onChange, askFirst, onAskFirst, lanes = LANE_CHOICES, laneLabel, laneTitle, disabledReason, askReason, routes }) {
+	const askWhy = askReason || (askFirstApplies(value) ? "" : "Just the agent: nothing is committed, pushed or merged for you");
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [routes ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(LaneRoutePicker, {
+		id,
+		label,
+		value,
+		onChange,
+		lanes,
+		disabledReason
+	}) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Seg, {
+		id,
+		label,
+		value,
+		options: lanes.map((l) => ({
+			v: l,
+			label: laneLabel?.[l] || LANE_LABEL[l],
+			title: disabledReason?.[l] || laneTitle?.[l] || LANE_DESC[l],
+			disabled: !!disabledReason?.[l]
+		})),
+		onChange
+	}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
+		className: "check rt-ask" + (askWhy ? " disabled" : ""),
+		title: askWhy || ASK_FIRST_DESC,
+		children: [
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
+				type: "checkbox",
+				id: id + "-ask",
+				checked: !askWhy && askFirst,
+				disabled: !!askWhy,
+				onChange: (e) => onAskFirst(e.target.checked)
+			}),
+			ASK_FIRST_LABEL,
+			askWhy && !askReason && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+				className: "muted",
+				children: " (needs a route that commits)"
+			})
+		]
+	})] });
+}
+//#endregion
+//#region src/components/flights/controls.tsx
+function FlField({ label, hint, children, wide }) {
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+		className: "fl-fld" + (wide ? " fl-fld-wide" : ""),
+		children: [
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+				className: "fl-fld-label",
+				children: label
+			}),
+			children,
+			hint && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+				className: "fl-fld-hint",
+				children: hint
+			})
+		]
+	});
+}
+function TextField({ value, onChange, placeholder, label, mono, id, onEnter }) {
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
+		id,
+		type: "text",
+		className: "fl-input" + (mono ? " fl-mono" : ""),
+		"aria-label": label,
+		value,
+		placeholder,
+		spellCheck: !mono,
+		onChange: (e) => onChange(e.target.value),
+		onKeyDown: (e) => {
+			if (e.key === "Enter" && onEnter) {
+				e.preventDefault();
+				onEnter();
+			}
+		}
+	});
+}
+function PromptBox({ value, onChange, placeholder, label, rows = 3, mono, onSubmit, id }) {
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("textarea", {
+		id,
+		className: "fl-prompt" + (mono ? " fl-mono" : ""),
+		"aria-label": label,
+		rows,
+		value,
+		placeholder,
+		spellCheck: !mono,
+		onChange: (e) => onChange(e.target.value),
+		onKeyDown: (e) => {
+			if (onSubmit && e.key === "Enter" && (e.ctrlKey || e.metaKey)) {
+				e.preventDefault();
+				onSubmit();
+			}
+		}
+	});
+}
+function NumberField$1({ value, onChange, unit, label, min = 0 }) {
+	const shown = value === void 0 || value === null || value === "" ? "" : String(value);
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+		className: "fl-num",
+		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
+			type: "text",
+			inputMode: "numeric",
+			className: "fl-input fl-num-input",
+			"aria-label": label + (unit ? " (" + unit + ")" : ""),
+			value: shown,
+			onChange: (e) => {
+				const raw = e.target.value.replace(/[^\d]/g, "");
+				onChange(raw === "" ? "" : Math.max(min, Math.trunc(Number(raw))));
+			}
+		}), unit && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+			className: "fl-num-unit",
+			children: unit
+		})]
+	});
+}
+function Toggle({ on, onChange, label, title }) {
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+		type: "button",
+		className: "fl-toggle" + (on ? " on" : ""),
+		"aria-pressed": on,
+		title,
+		onClick: () => onChange(!on),
+		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+			className: "fl-toggle-track",
+			"aria-hidden": "true",
+			children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "fl-toggle-knob" })
+		}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+			className: "fl-toggle-label",
+			children: label
+		})]
+	});
+}
+function ChipRow({ value, options, onChange, label, className, field }) {
+	const id = (0, import_react.useId)();
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+		className: "fl-chiprow" + (className ? " " + className : ""),
+		role: "radiogroup",
+		"aria-label": label,
+		id,
+		...field,
+		children: options.map((o) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+			type: "button",
+			role: "radio",
+			"aria-checked": o.value === value,
+			className: "fl-pick" + (o.value === value ? " on" : "") + (o.value === "" ? " fl-pick-default" : ""),
+			title: o.title,
+			"data-value": o.value,
+			onClick: () => onChange(o.value),
+			children: o.label
+		}, o.value || "default"))
+	});
+}
+function DurationField({ value, onChange, label }) {
+	const secs = value === void 0 || value === null || value === "" ? null : Math.max(0, Math.trunc(Number(value) || 0));
+	const auto = secs && secs % 3600 === 0 ? "h" : secs && secs % 60 === 0 ? "min" : secs ? "s" : "min";
+	const [picked, setPicked] = (0, import_react.useState)(null);
+	const unit = picked ?? auto;
+	const per = DURATION_UNITS[unit];
+	const amount = secs === null ? "" : secs % per === 0 ? secs / per : Math.round(secs / per * 100) / 100;
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+		className: "fl-num fl-duration",
+		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
+			type: "text",
+			inputMode: "decimal",
+			className: "fl-input fl-num-input",
+			"aria-label": label + " (" + unit + ")",
+			value: String(amount),
+			onChange: (e) => {
+				const raw = e.target.value.replace(/[^\d.]/g, "");
+				onChange(raw === "" ? "" : Math.max(0, Math.round(Number(raw) * per)));
+			}
+		}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Seg, {
+			label: label + " unit",
+			value: unit,
+			options: [
+				{
+					v: "s",
+					label: "sec"
+				},
+				{
+					v: "min",
+					label: "min"
+				},
+				{
+					v: "h",
+					label: "hours"
+				}
+			],
+			onChange: (x) => {
+				const next = x;
+				setPicked(next);
+				if (secs !== null) onChange(Math.max(0, Math.round(Number(amount) * DURATION_UNITS[next])));
+			}
+		})]
+	});
+}
+var DURATION_UNITS = {
+	s: 1,
+	min: 60,
+	h: 3600
+};
+//#endregion
+//#region src/components/flights/VerifyStopFields.tsx
+var VERIFY_OWN_FIELDS = [
+	"where",
+	"ready",
+	"ready_minutes",
+	"who",
+	"notes",
+	"post_to_pr",
+	"wait_live"
+];
+var isVerifyEditor = (kind, def) => kind === "verify" && !!def?.fields?.some((f) => f.name === "where");
+function verifySteps(v, envs) {
+	const when = verifyWhenWords({
+		where: v.where,
+		ready: v.ready || "now",
+		ready_minutes: v.ready_minutes || 0
+	}, envs);
+	return [
+		"Its agent comes up with its own steps from what it built, runs them, and shows evidence for each.",
+		v.where === WHERE_BRANCH ? "It runs on this branch's code — a fresh checkout, nothing deployed — " + when + "." : "It runs against " + v.where + " — the deployed environment of that name in this repo's Verify settings — " + when + ".",
+		v.who === "agent" ? "The route goes on by itself when every step passes; it waits on you only if something ends blocked or failed." : v.who === "you" ? "The route always waits for you to confirm, even when every step passes." : "The route waits on you for the steps only a person can do; when every step passes it goes on."
+	];
+}
+function VerifyExplainer({ v, envs }) {
+	const lines = verifySteps(v, envs);
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("ol", {
+		className: "vf-explain fl-fld-wide",
+		"aria-label": "What this stop does",
+		children: lines.map((t, i) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("li", { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+			className: "vf-explain-n",
+			"aria-hidden": "true",
+			children: "①②③"[i]
+		}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: t })] }, i))
+	});
+}
+function VerifyStopFields({ config, def, readOnly, onChange, renderField }) {
+	const v = verifyConfig(config);
+	const envs = useVerifyEnvironments(!readOnly);
+	const set = (patch) => !readOnly && onChange(withVerifyChoice(config, patch));
+	const fieldOf = (name) => def?.fields.find((f) => f.name === name);
+	const label = (name, d) => fieldOf(name)?.label || d;
+	const askField = fieldOf("ask");
+	const extra = (def?.fields || []).filter((f) => !VERIFY_OWN_FIELDS.includes(f.name) && f !== askField);
+	const minutes = showsReadyMinutes(v.ready);
+	const envList = envs.isError ? null : envs.data || null;
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
+		/* @__PURE__ */ (0, import_jsx_runtime.jsx)(VerifyExplainer, {
+			v,
+			envs: envList
+		}),
+		/* @__PURE__ */ (0, import_jsx_runtime.jsx)(WherePicker, {
+			label: label("where", "Where"),
+			value: v.where,
+			envs: envList,
+			failed: envs.isError,
+			readOnly,
+			onChange: (where) => set({ where })
+		}),
+		/* @__PURE__ */ (0, import_jsx_runtime.jsx)(FlField, {
+			label: label("ready", "Ready when"),
+			children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Seg, {
+				label: label("ready", "Ready when"),
+				value: v.ready,
+				options: readyChoices(v.where).map((o) => ({
+					v: o.value,
+					label: optionLabel$2(fieldOf("ready"), o.value, o.label),
+					disabled: readOnly
+				})),
+				onChange: (ready) => set({ ready })
+			})
+		}),
+		minutes && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(FlField, {
+			label: label("ready_minutes", "Minutes"),
+			hint: (v.where === WHERE_BRANCH ? "0 = right after it" : READY_MINUTES_HINT) + " · 0 to " + READY_MINUTES_MAX + " min (24 h)",
+			children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(NumberField$1, {
+				label: label("ready_minutes", "Minutes"),
+				unit: "min",
+				value: v.ready_minutes,
+				onChange: (x) => set({ ready_minutes: x === "" ? 0 : Math.min(READY_MINUTES_MAX, x) })
+			})
+		}),
+		/* @__PURE__ */ (0, import_jsx_runtime.jsx)(FlField, {
+			label: label("who", "Who checks"),
+			wide: true,
+			children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+				className: "vf-who",
+				role: "radiogroup",
+				"aria-label": label("who", "Who checks"),
+				children: WHO_CHOICES.map((c) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+					type: "button",
+					role: "radio",
+					"aria-checked": v.who === c.value,
+					className: "vf-who-opt" + (v.who === c.value ? " on" : ""),
+					"data-value": c.value,
+					onClick: () => set({ who: c.value }),
+					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("strong", { children: c.label }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+						className: "muted",
+						children: c.explain
+					})]
+				}, c.value))
+			})
+		}),
+		askField && renderField(askField),
+		/* @__PURE__ */ (0, import_jsx_runtime.jsx)(FlField, {
+			label: label("notes", "Notes for this check"),
+			wide: true,
+			hint: "For this stop only — on top of the repo's standing notes.",
+			children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(PromptBox, {
+				label: label("notes", "Notes for this check"),
+				rows: 2,
+				value: v.notes,
+				placeholder: "e.g. Log in as the QA user; check the export button too.",
+				onChange: (t) => set({ notes: t.slice(0, VERIFY_NOTES_MAX) })
+			})
+		}),
+		/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+			className: "fl-fld",
+			children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Toggle, {
+				on: v.post_to_pr,
+				label: label("post_to_pr", "Post the results to the PR"),
+				title: "When the stop finishes, its results go on the session's PR as a comment",
+				onChange: (x) => set({ post_to_pr: x })
+			}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+				className: "fl-fld-hint",
+				children: "Off: the results stay in MindFlock. On: when the stop finishes they also go on the session's PR as a comment (needs a PR)."
+			})]
+		}),
+		extra.map((f) => renderField(f))
+	] });
+}
+function WherePicker({ label, value, envs, failed, readOnly, onChange }) {
+	if (failed) return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(FlField, {
+		label,
+		wide: true,
+		hint: WHERE_TYPED_HINT,
+		children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(TextField, {
+			label,
+			value,
+			placeholder: "branch or an environment name",
+			onChange: (x) => !readOnly && onChange(x.trim())
+		})
+	});
+	const opts = whereOptions(envs, value);
+	const unknown = !!envs && opts.some((o) => o.custom && o.value === value);
+	const hint = whereHint(value, envs, unknown);
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(FlField, {
+		label,
+		wide: true,
+		hint: hint ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+			className: "vf-where-hint" + (unknown ? " vf-where-unknown" : ""),
+			children: hint
+		}) : void 0,
+		children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ChipRow, {
+			label,
+			value,
+			options: opts.map((o) => ({
+				value: o.value,
+				label: o.custom ? o.label + " (unknown)" : o.label,
+				title: o.title
+			})),
+			onChange: (x) => !readOnly && onChange(x)
+		})
+	});
+}
+var WHERE_TYPED_HINT = "“branch” = this branch's own code; any other name must match an environment in this repo's Verify settings";
+function whereHint(value, envs, unknown) {
+	if (value === WHERE_BRANCH) return "A fresh checkout of this branch — nothing deployed. Pick an environment to check a deployed copy instead.";
+	if (unknown) return "“" + value + "” is not an environment of any watched repo — pick one above, or add it on the repo's Verify card (Incoming work). The stop fails while it is unknown.";
+	const t = envTitle(value, envs);
+	return t ? "The deployed copy: " + t : "";
+}
+function stopVerifyOf(v, stopPlan, here) {
+	if (!v || typeof v.state !== "string") return null;
+	if (stopPlan) return v.plan === stopPlan ? v : null;
+	return here ? v : null;
+}
+function VerifyStopLive({ verify, session }) {
+	if (!verify) return null;
+	const word = verifyWord(verify.state);
+	if (!word) return null;
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("section", {
+		className: "vf-live",
+		"aria-label": "This stop's Verify",
+		"data-verify": verify.state,
+		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+			className: "fl-fld-label",
+			children: "Verify"
+		}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
+			className: "vf-live-row",
+			children: [
+				/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("strong", {
+					className: "vf-live-word is-" + verify.state,
+					children: [
+						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+							"aria-hidden": "true",
+							children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Mark, { mark: verifyGlyph(verify.state) })
+						}),
+						" ",
+						word
+					]
+				}),
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+					className: "muted",
+					children: verifyProgress(verify)
+				}),
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+					type: "button",
+					className: "test-btn",
+					title: "The steps and their evidence",
+					onClick: () => openBehaviors({
+						planId: verify.plan,
+						title: session
+					}),
+					children: "Steps"
+				})
+			]
+		})]
+	});
+}
+//#endregion
+//#region src/components/flights/StopParts.tsx
+function kindName(def, kind = "") {
+	const k = def?.kind || kind;
+	if (k === "you") return "Wait for me";
+	if (k === "someone") return "Someone";
+	return def?.label || kind;
+}
+var escapeRe$1 = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+function paletteRank(query, primary, ...rest) {
+	const q = query.trim().toLowerCase();
+	if (!q) return 0;
+	if (!catalogMatch(q, primary, ...rest)) return -1;
+	const atWord = new RegExp("(^|[^\\p{L}\\p{N}])" + escapeRe$1(q), "u");
+	const p = primary.toLowerCase();
+	if (p.startsWith(q)) return 0;
+	if (atWord.test(p)) return 1;
+	if (rest.some((t) => !!t && atWord.test(t.toLowerCase()))) return 2;
+	return 3;
+}
+function paletteRows(kinds, saved, query) {
+	const ranked = (list, rank) => list.map((t, i) => ({
+		t,
+		i,
+		r: rank(t)
+	})).filter((x) => x.r >= 0).sort((a, b) => a.r - b.r || a.i - b.i);
+	const kindRank = (k) => paletteRank(query, kindName(k), k.label, k.kind, k.summary);
+	return [
+		...ranked(kinds.filter((k) => k.actor !== "you"), kindRank).map((x) => ({
+			group: "robot",
+			kind: x.t,
+			rank: x.r
+		})),
+		...ranked(kinds.filter((k) => k.actor === "you"), kindRank).map((x) => ({
+			group: "you",
+			kind: x.t,
+			rank: x.r
+		})),
+		...ranked(saved, (p) => paletteRank(query, p.name, p.title)).map((x) => ({
+			group: "saved",
+			saved: x.t,
+			rank: x.r
+		}))
+	];
+}
+function bestRow(rows) {
+	let best = -1;
+	rows.forEach((r, i) => {
+		if (best < 0 || r.rank < rows[best].rank) best = i;
+	});
+	return best;
+}
+function paletteKey(key, query, hi, count) {
+	if (key === "ArrowDown") return count ? { hi: hi < 0 ? 0 : (hi + 1) % count } : {};
+	if (key === "ArrowUp") return count ? { hi: hi <= 0 ? count - 1 : hi - 1 } : {};
+	if (key === "Enter") return hi >= 0 && hi < count ? { pick: hi } : {};
+	if (key === "Escape") return query ? { query: "" } : { close: true };
+	return null;
+}
+function StopPalette({ kinds, onPick, onClose, title = "Add a stop", saved = [], savedHead = "A saved route — all of its stops", extra, initialQuery = "" }) {
+	const [query, setQuery] = (0, import_react.useState)(initialQuery);
+	const [hiPick, setHi] = (0, import_react.useState)(null);
+	const listRef = (0, import_react.useRef)(null);
+	const rows = paletteRows(kinds, saved, query);
+	const hi = hiPick !== null && hiPick < rows.length ? hiPick : bestRow(rows);
+	(0, import_react.useEffect)(() => {
+		listRef.current?.querySelector(".is-hi")?.scrollIntoView?.({ block: "nearest" });
+	}, [hi, query]);
+	const pick = (r) => {
+		if (r.group !== "saved") onPick(r.kind);
+		else if (!r.saved.disabled) r.saved.onPick();
+	};
+	const typed = query.trim();
+	const uid = (0, import_react.useId)();
+	const listId = uid + "-list";
+	const rowId = (n) => uid + "-row-" + n;
+	const onFilterKey = (e) => {
+		e.stopPropagation();
+		if (e.nativeEvent.isComposing) return;
+		const out = paletteKey(e.key, query, hi, rows.length);
+		if (!out) return;
+		e.preventDefault();
+		if (out.hi !== void 0) setHi(out.hi);
+		if (out.query !== void 0) {
+			setQuery(out.query);
+			setHi(null);
+		}
+		if (out.pick !== void 0 && rows[out.pick]) pick(rows[out.pick]);
+		if (out.close) onClose();
+	};
+	const groups = [["robot", "MindFlock does"], ["you", "You do"]];
+	const numbered = rows.map((r, n) => ({
+		r,
+		n
+	}));
+	const chips = numbered.filter((x) => x.r.group === "saved");
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+		className: "fl-palette",
+		role: "dialog",
+		"aria-label": title,
+		onKeyDown: (e) => {
+			if (e.key === "Escape") {
+				e.stopPropagation();
+				e.preventDefault();
+				onClose();
+			}
+		},
+		children: [
+			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+				className: "fl-palette-top",
+				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("strong", { children: title }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+					type: "button",
+					className: "fl-icon-btn",
+					"aria-label": "Close",
+					title: "Close",
+					onClick: onClose,
+					children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+						name: "x",
+						size: 14
+					})
+				})]
+			}),
+			kinds.length === 0 && saved.length === 0 ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+				className: "fl-note muted",
+				children: "The stop list didn't load — this server may not know routes yet."
+			}) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
+				className: "fl-input fl-palette-filter",
+				type: "text",
+				placeholder: "Type to filter…",
+				"aria-label": "Filter stops",
+				role: "combobox",
+				"aria-expanded": "true",
+				"aria-autocomplete": "list",
+				"aria-controls": listId,
+				"aria-activedescendant": hi >= 0 ? rowId(hi) : void 0,
+				autoComplete: "off",
+				spellCheck: false,
+				autoFocus: true,
+				value: query,
+				onChange: (e) => {
+					setQuery(e.target.value);
+					setHi(null);
+				},
+				onKeyDown: onFilterKey
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+				className: "fl-palette-list",
+				id: listId,
+				role: "listbox",
+				"aria-label": "Stops",
+				ref: listRef,
+				children: [
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+						className: "fl-palette-groups",
+						children: groups.map(([id, head]) => {
+							const list = numbered.filter((x) => x.r.group === id);
+							return list.length ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+								className: "fl-palette-group fl-palette-" + id,
+								children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+									className: "fl-palette-head",
+									children: head
+								}), list.map(({ r, n }) => r.group === "saved" ? null : /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+									id: rowId(n),
+									type: "button",
+									role: "option",
+									"aria-selected": n === hi,
+									className: "fl-palette-item fl-kind-" + r.kind.actor + (n === hi ? " is-hi" : ""),
+									onClick: () => onPick(r.kind),
+									children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+										className: "fl-palette-icon",
+										children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(StopIcon, { kind: r.kind.actor === "you" ? "perch" : r.kind.kind })
+									}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+										className: "fl-palette-words",
+										children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+											className: "fl-palette-label",
+											children: kindName(r.kind)
+										}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+											className: "fl-palette-summary",
+											children: r.kind.summary
+										})]
+									})]
+								}, r.kind.kind))]
+							}, id) : null;
+						})
+					}),
+					chips.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+						className: "fl-palette-flyways",
+						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+							className: "fl-palette-head",
+							children: savedHead
+						}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+							className: "fl-chiprow",
+							children: chips.map(({ r, n }) => r.group === "saved" ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+								id: rowId(n),
+								type: "button",
+								role: "option",
+								"aria-selected": n === hi,
+								className: "fl-pick" + (n === hi ? " is-hi" : ""),
+								disabled: r.saved.disabled,
+								title: r.saved.title,
+								onClick: () => r.saved.onPick(),
+								children: r.saved.name
+							}, r.saved.id) : null)
+						})]
+					}),
+					typed && rows.length === 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
+						className: "fl-note muted fl-palette-none",
+						children: [
+							"No stop matches “",
+							typed,
+							"”"
+						]
+					})
+				]
+			}),
+			extra
+		]
+	});
+}
+var CHOICE_WORDS = {
+	"join.of": {
+		all: "All workers",
+		spawned: "Its Split's workers"
+	},
+	"join.on_failed": {
+		halt: "Fail this stop",
+		continue: "Go on"
+	},
+	"budget.scope": {
+		flight: "Whole route",
+		here: "Here only"
+	}
+};
+function choiceLabel(field, value, label, kind = "") {
+	const words = CHOICE_WORDS[kind + "." + field]?.[value];
+	if (words) return words;
+	if (field === "lane") {
+		const lane = normalizeLane(value);
+		return lane ? LANE_LABEL[lane] : label;
+	}
+	if (field === "who") return value === "agent" ? "The agent" : value === "you" ? "You" : value === "both" ? "Both" : label;
+	return label;
+}
+function unitOf(f) {
+	if (/minutes$/.test(f.name) || /minutes/i.test(f.label)) return "min";
+	if (/rounds/.test(f.name)) return "rounds";
+	return "";
+}
+function cleanLabel$1(f) {
+	return f.label.replace(/\s*\((minutes|one per line)\)\s*$/i, "");
+}
+var boardDynamic = (f) => {
+	const d = String(f.dynamic || "");
+	return d === "chains" || d === "sessions" ? d : "";
+};
+function chainChoices(flights, plans) {
+	const out = [];
+	for (const f of groundedFlights(flights)) out.push({
+		value: "flight:" + f.id,
+		label: f.plan_name || "Route",
+		group: "On the Overview"
+	});
+	for (const p of plans || []) out.push({
+		value: "plan:" + p.id,
+		label: p.name,
+		group: "Saved routes — a fresh copy each time"
+	});
+	return out;
+}
+function sessionChoices(rows, nameOf = (t) => t) {
+	return [{
+		value: "new",
+		label: "a new session"
+	}, ...(rows || []).map((r) => ({
+		value: r.title,
+		label: nameOf(r.title)
+	}))];
+}
+function boardChoices(d) {
+	if (d === "chains") return chainChoices(queryClient.getQueryData(["flights"]), queryClient.getQueryData(["flight-plans"]));
+	return sessionChoices(queryClient.getQueryData(["instances"]), windowName);
+}
+function StopField({ f, value, onChange, readOnly, choices, kind = "", hint: hintIn, dim }) {
+	const v = value === void 0 ? f.default : value;
+	const label = cleanLabel$1(f);
+	const hint = hintIn ?? (kind ? fieldHint(kind, f.name) : "") ?? "";
+	const range = kind ? FIELD_RANGE[kind + "." + f.name] : void 0;
+	const num = (x) => kind ? clampField(kind, f.name, x) : x;
+	if (f.type === "select" && f.dynamic === "stops_before") return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(StopsBeforeField, {
+		label,
+		value: String(v ?? ""),
+		choices: choices || stopsBefore([], { id: "" }),
+		readOnly,
+		onChange,
+		hint: hint || void 0
+	});
+	const board = f.type === "select" ? boardDynamic(f) : "";
+	if (board) return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(BoardChoiceField, {
+		label,
+		kind: board,
+		value: String(v ?? ""),
+		choices: choices || boardChoices(board),
+		readOnly,
+		onChange
+	});
+	if (f.type === "bool") return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+		className: "fl-fld",
+		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Toggle, {
+			on: !!v,
+			onChange: (x) => !readOnly && onChange(x),
+			label: f.label
+		}), hint && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+			className: "fl-fld-hint",
+			children: hint
+		})]
+	});
+	if (f.type === "select") return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(FlField, {
+		label,
+		hint: hint || void 0,
+		children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Seg, {
+			label,
+			value: String(v ?? ""),
+			options: fieldOptions(f).map((o) => ({
+				v: o.value,
+				label: choiceLabel(f.name, o.value, o.label, kind),
+				disabled: readOnly
+			})),
+			onChange: (x) => onChange(x)
+		})
+	});
+	if (f.type === "duration") return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(FlField, {
+		label,
+		hint: hint || void 0,
+		children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+			className: "fl-dim-wrap" + (dim ? " fl-dim" : ""),
+			style: dim ? { opacity: .45 } : void 0,
+			"aria-disabled": dim || void 0,
+			children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(DurationField, {
+				label,
+				value: v,
+				onChange: (x) => !readOnly && onChange(num(x))
+			})
+		})
+	});
+	if (f.type === "int") return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(FlField, {
+		label,
+		hint: hint || void 0,
+		children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(NumberField$1, {
+			label,
+			unit: unitOf(f),
+			value: v,
+			min: range ? range[0] : 0,
+			onChange: (x) => !readOnly && onChange(num(x))
+		})
+	});
+	if (f.type === "textarea") {
+		const items = f.name === "items";
+		const text = Array.isArray(v) ? v.map(String).join("\n") : String(v ?? "");
+		return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(FlField, {
+			label,
+			wide: true,
+			hint: hint || (items ? "One item per line — each becomes a tick box." : void 0),
+			children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(PromptBox, {
+				label,
+				value: text,
+				rows: f.name === "prompt" ? 4 : 3,
+				mono: f.name === "command",
+				placeholder: f.placeholder,
+				onChange: (x) => !readOnly && onChange(x)
+			})
+		});
+	}
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(FlField, {
+		label,
+		hint: hint || void 0,
+		children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(TextField, {
+			label,
+			value: String(v ?? ""),
+			placeholder: f.placeholder,
+			onChange: (x) => !readOnly && onChange(x)
+		})
+	});
+}
+function StopsBeforeField({ label, value, choices, onChange, readOnly, hint = "The route goes back to this stop for each new run." }) {
+	const runs = [];
+	for (const c of choices) {
+		const g = c.group || "";
+		const last = runs[runs.length - 1];
+		if (last && last.group === g) last.items.push(c);
+		else runs.push({
+			group: g,
+			items: [c]
+		});
+	}
+	if (value && !choices.some((c) => c.value === value)) runs.push({
+		group: "",
+		items: [{
+			value,
+			label: "a stop no longer before this one"
+		}]
+	});
+	const pick = (x) => !readOnly && onChange(x);
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(FlField, {
+		label,
+		wide: true,
+		hint,
+		children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+			className: "fl-stops-before",
+			"data-dynamic": "stops_before",
+			children: runs.map((r, i) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+				className: "fl-stops-before-run" + (r.group ? " fl-stops-before-group" : ""),
+				children: [r.group && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+					className: "fl-stops-before-name",
+					children: r.group
+				}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ChipRow, {
+					label: r.group ? label + " — " + r.group : label,
+					value,
+					options: r.items.map((c) => ({
+						value: c.value,
+						label: c.label,
+						title: c.value ? void 0 : "Where the route (or this group) starts"
+					})),
+					onChange: pick
+				})]
+			}, i))
+		})
+	});
+}
+function BoardChoiceField({ label, kind, value, choices, onChange, readOnly }) {
+	const runs = [];
+	for (const c of choices) {
+		const g = c.group || "";
+		const last = runs[runs.length - 1];
+		if (last && last.group === g) last.items.push(c);
+		else runs.push({
+			group: g,
+			items: [c]
+		});
+	}
+	if (value && !choices.some((c) => c.value === value)) runs.push({
+		group: "",
+		items: [{
+			value,
+			label: kind === "chains" ? "a route no longer on the Overview" : value
+		}]
+	});
+	const pick = (x) => !readOnly && onChange(x);
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(FlField, {
+		label,
+		wide: true,
+		hint: kind === "chains" ? "A route on the Overview takes off (it leaves the Overview); a saved route starts a fresh copy each time." : "Where the route runs: a new session forks from this one.",
+		children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+			className: "fl-stops-before fl-board-choice",
+			"data-dynamic": kind,
+			children: [!choices.length && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+				className: "fl-note muted",
+				children: kind === "chains" ? "No route on the Overview yet — drop some stops on empty space first." : "No session yet."
+			}), runs.map((r, i) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+				className: "fl-stops-before-run" + (r.group ? " fl-stops-before-group" : ""),
+				children: [r.group && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+					className: "fl-stops-before-name",
+					children: r.group
+				}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ChipRow, {
+					label: r.group ? label + " — " + r.group : label,
+					value,
+					options: r.items.map((c) => ({
+						value: c.value,
+						label: c.label
+					})),
+					onChange: pick
+				})]
+			}, i))]
+		})
+	});
+}
+function fieldState(step, f) {
+	const c = step.config || {};
+	if (step.kind === "agent" && (f.name === "program" || f.name === "model")) return c.fresh ? {} : { hidden: true };
+	if (step.kind === "wait" && f.name === "seconds" && String(c.until ?? "").trim()) return {
+		dim: true,
+		hint: "Not used: a time is set below, and a time wins over How long. Clear the time to wait this long instead."
+	};
+	return {};
+}
+function formFieldNames(step, def) {
+	const names = /* @__PURE__ */ new Set([
+		"title",
+		"when",
+		"on_fail"
+	]);
+	const verify = isVerifyEditor(step.kind, def);
+	for (const f of def?.fields || []) if (!fieldState(step, f).hidden && !(verify && VERIFY_OWN_FIELDS.includes(f.name))) names.add(f.name);
+	return names;
+}
+function StopForm({ step, def, onChange, readOnly, lineSteps, errors }) {
+	const errHint = (name) => errors?.[name] ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+		className: "fl-fld-error",
+		role: "alert",
+		children: errors[name]
+	}) : void 0;
+	const fallback = defaultOnFail(def);
+	const onFail = step.on_fail || fallback;
+	const setField = (name, v) => onChange({ config: {
+		...step.config,
+		[name]: v
+	} });
+	const verify = isVerifyEditor(step.kind, def);
+	const field = (f) => {
+		const extra = fieldState(step, f);
+		return extra.hidden ? null : /* @__PURE__ */ (0, import_jsx_runtime.jsx)(StopField, {
+			f,
+			kind: step.kind,
+			value: step.config?.[f.name],
+			readOnly,
+			hint: errHint(f.name) ?? extra.hint,
+			dim: extra.dim,
+			choices: f.dynamic === "stops_before" ? stopsBefore(lineSteps, step) : void 0,
+			onChange: (v) => setField(f.name, v)
+		}, f.name);
+	};
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+		className: "fl-form",
+		children: [
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+				className: "fl-form-note fl-stop-sentence fl-fld-wide" + (verify ? " vf-sentence" : " muted"),
+				role: "status",
+				"aria-label": "What the route does here",
+				children: verify ? stopSentence(step, fallback, verifySentence(step.config, onFail)) : [stopDoes(step), stopSentence(step, fallback, "", [def])].filter(Boolean).join(" ")
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(FlField, {
+				label: "Title",
+				wide: false,
+				hint: errHint("title"),
+				children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(TextField, {
+					label: "Stop title",
+					value: step.title,
+					onChange: (t) => !readOnly && onChange({ title: t })
+				})
+			}),
+			verify ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(VerifyStopFields, {
+				config: step.config,
+				def,
+				readOnly,
+				onChange: (config) => onChange({ config }),
+				renderField: (f) => field(f)
+			}) : (def?.fields || []).map((f) => step.kind === "loop" && f.name === "until" && f.type !== "select" && f.type !== "bool" && f.type !== "int" ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(WhenField, {
+				label: cleanLabel$1(f),
+				placeholder: f.placeholder,
+				hint: fieldHint("loop", "until") || "Empty: only the count stops it. ⓘ lists the conditions.",
+				value: String(step.config?.[f.name] ?? ""),
+				readOnly,
+				error: errors?.[f.name],
+				onChange: (w) => setField(f.name, w)
+			}, f.name) : field(f)),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(WhenField, {
+				value: step.when || "",
+				readOnly,
+				error: errors?.when,
+				onChange: (w) => onChange({ when: w || void 0 }),
+				hint: "Empty: always runs. When false, the stop is skipped and the route goes on. ⓘ lists the conditions."
+			}),
+			canFail(step.kind, [def]) && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(FlField, {
+				label: "If it fails",
+				wide: true,
+				hint: errHint("on_fail") ?? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+					className: "fl-onfail-hint",
+					"data-on-fail": onFail,
+					children: [onFailHint(onFail, step.kind), (onFail !== fallback || !!def?.default_on_fail) && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+						className: "muted",
+						children: " Default for " + kindName(def, step.kind) + ": " + ON_FAIL_LABEL[fallback] + "."
+					})]
+				}),
+				children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Seg, {
+					label: "If it fails",
+					value: onFail,
+					options: Object.keys(ON_FAIL_LABEL).map((k) => ({
+						v: k,
+						label: ON_FAIL_LABEL[k],
+						title: k === fallback ? "The default for this kind of stop" : void 0,
+						disabled: readOnly
+					})),
+					onChange: (k) => !readOnly && onChange({ on_fail: k })
+				})
+			})
+		]
+	});
+}
+function WhenField({ value, onChange, readOnly, label = "Only when", placeholder = "e.g. diff touches frontend/** and weekday", hint = "Empty: always. ⓘ lists the conditions.", error }) {
+	const [help, setHelp] = (0, import_react.useState)(false);
+	const [answer, setAnswer] = (0, import_react.useState)(null);
+	const change = (0, import_react.useRef)(onChange);
+	change.current = onChange;
+	const checker = (0, import_react.useRef)(null);
+	if (!checker.current) checker.current = whenChecker({
+		check: checkWhen,
+		onResult: (text, res) => setAnswer({
+			text,
+			res
+		}),
+		onCanonical: (c) => change.current(c)
+	});
+	(0, import_react.useEffect)(() => () => checker.current?.cancel(), []);
+	const err = whenError(value, answer?.text === value ? answer.res : null) || error || "";
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(FlField, {
+		label,
+		wide: true,
+		hint: err ? void 0 : hint,
+		children: [
+			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+				className: "fl-when-row",
+				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
+					type: "text",
+					className: "fl-input fl-mono fl-when-input" + (err ? " fl-when-bad" : ""),
+					"aria-label": label,
+					"aria-invalid": err ? true : void 0,
+					value,
+					maxLength: WHEN_MAX,
+					placeholder: placeholder || "e.g. diff touches frontend/** and weekday",
+					spellCheck: false,
+					readOnly,
+					onChange: (e) => {
+						if (readOnly) return;
+						onChange(e.target.value);
+						checker.current?.input(e.target.value);
+					},
+					onFocus: () => checker.current?.focus(),
+					onBlur: (e) => !readOnly && checker.current?.blur(e.target.value)
+				}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+					type: "button",
+					className: "fl-icon-btn fl-when-help-btn",
+					"aria-label": "What can go here",
+					title: "What can go here",
+					"aria-expanded": help,
+					onClick: () => setHelp((h) => !h),
+					children: "ⓘ"
+				})]
+			}),
+			err && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+				className: "fl-when-error",
+				role: "alert",
+				children: err
+			}),
+			help && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(WhenHelp, { onClose: () => setHelp(false) })
+		]
+	});
+}
+function WhenHelp({ onClose }) {
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+		className: "fl-when-help",
+		role: "dialog",
+		"aria-label": "Only when — the conditions",
+		onKeyDown: (e) => {
+			if (e.key === "Escape") {
+				e.stopPropagation();
+				e.preventDefault();
+				onClose();
+			}
+		},
+		children: [
+			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+				className: "fl-when-help-top",
+				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("strong", { children: "The stop runs only when…" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+					type: "button",
+					className: "fl-icon-btn",
+					"aria-label": "Close",
+					title: "Close",
+					autoFocus: true,
+					onClick: onClose,
+					children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+						name: "x",
+						size: 14
+					})
+				})]
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("dl", {
+				className: "fl-when-grammar",
+				children: WHEN_GRAMMAR.map((r) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+					className: "fl-when-gram-row",
+					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("dt", { children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("code", { children: r.condition }) }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("dd", {
+						className: "muted",
+						children: r.meaning
+					})]
+				}, r.condition))
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
+				className: "fl-note muted",
+				children: [WHEN_COMBINE, " A stop whose condition is false is skipped, never run."]
+			})
+		]
+	});
+}
+function DescribeField({ want = "step", taken, onStops, placeholder = "Describe a stop… e.g. wait 5 minutes, then ask me to approve", button = "Describe", dataTour }) {
+	const [text, setText] = (0, import_react.useState)("");
+	const [busy, setBusy] = (0, import_react.useState)(false);
+	const [note, setNote] = (0, import_react.useState)("");
+	const go = async () => {
+		const t = text.trim();
+		if (!t || busy) return;
+		setBusy(true);
+		setNote("");
+		try {
+			const got = await describeSteps(t, want);
+			if (!got.length) {
+				setNote("Nothing came back — try saying it another way.");
+				return;
+			}
+			const ids = [...taken];
+			await onStops(got.map((s) => {
+				let n = ids.length + 1;
+				while (ids.includes("s" + n)) n++;
+				const id = ids.includes(s.id) || !s.id ? "s" + n : s.id;
+				ids.push(id);
+				return {
+					...s,
+					id,
+					config: s.config || {},
+					on_fail: s.on_fail || "halt"
+				};
+			}));
+			setText("");
+		} catch (err) {
+			const st = err instanceof ApiError ? err.status : 0;
+			const code = err instanceof ApiError ? err.body?.error : "";
+			setNote(code === "no_model" || st === 409 ? "No agent CLI is set up to describe stops — add one in Settings, or pick stops with +." : code === "could_not_describe" || st === 422 ? "Couldn't turn that into stops — try saying it another way." : errMsg(err));
+		} finally {
+			setBusy(false);
+		}
+	};
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+		className: "fl-describe",
+		"data-tour": dataTour,
+		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+			className: "fl-describe-row",
+			children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(PromptBox, {
+				label: button === "Describe" ? "Describe a stop" : button,
+				value: text,
+				rows: 2,
+				placeholder,
+				onChange: setText,
+				onSubmit: () => void go()
+			}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+				type: "button",
+				className: "btn btn-primary btn-sm fl-btn",
+				disabled: !text.trim() || busy,
+				onClick: () => void go(),
+				children: busy ? "Describing…" : button
+			})]
+		}), note && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+			className: "fl-note fl-describe-note",
+			role: "status",
+			children: note
+		})]
+	});
+}
+//#endregion
+//#region src/lib/stopCatalog.ts
+var DEFAULT_KINDS = [
+	"agent",
+	"you",
+	"ship",
+	"verify",
+	"wait",
+	"loop"
+];
+function defaultKinds(kinds) {
+	const out = [];
+	for (const k of DEFAULT_KINDS) {
+		const def = kinds.find((d) => d.kind === k);
+		if (def) out.push(def);
+	}
+	return out;
+}
+function catalogKinds(kinds) {
+	const first = defaultKinds(kinds);
+	return [...first, ...kinds.filter((k) => !first.includes(k))];
+}
+function catalogMatch(query, ...texts) {
+	const words = query.toLowerCase().split(/\s+/).filter(Boolean);
+	if (!words.length) return true;
+	const hay = texts.filter(Boolean).join("\n").toLowerCase();
+	return words.every((w) => hay.includes(w));
+}
+function filterKinds(kinds, query) {
+	return kinds.filter((k) => catalogMatch(query, kindName(k), k.label, k.kind, k.summary));
+}
+function filterPlans(plans, query) {
+	return plans.filter((p) => catalogMatch(query, p.name, p.description, ...(p.steps || []).map((s) => s.title)));
+}
+function savedChainLabel(stops) {
+	return "Saved route · " + stops + (stops === 1 ? " stop" : " stops");
+}
+function planPath(plan) {
+	return plan.steps.map((s) => s.title).join(" → ");
+}
+function stopDragData(def) {
+	return [[STOP_MIME, def.kind], ["text/plain", kindName(def)]];
+}
+function savedDragData(plan) {
+	return [[FLYWAY_MIME, plan.id], ["text/plain", plan.name]];
+}
+var SHELF_KEY = "mf_sky_shelf";
+var defaultShelf = () => ({
+	kinds: [...DEFAULT_KINDS],
+	plans: []
+});
+function readShelf(raw) {
+	if (!raw) return defaultShelf();
+	try {
+		const v = JSON.parse(raw);
+		const list = (x) => Array.isArray(x) ? x.filter((k) => typeof k === "string") : null;
+		const kinds = list(v?.kinds);
+		const plans = list(v?.plans);
+		if (!kinds || !plans) return defaultShelf();
+		return {
+			kinds,
+			plans
+		};
+	} catch {
+		return defaultShelf();
+	}
+}
+var onShelf = (pick, d) => "kind" in d ? pick.kinds.includes(d.kind) : pick.plans.includes(d.planId);
+function toggleShelf(pick, d) {
+	if ("kind" in d) {
+		const on = pick.kinds.includes(d.kind);
+		return {
+			...pick,
+			kinds: on ? pick.kinds.filter((k) => k !== d.kind) : [...pick.kinds, d.kind]
+		};
+	}
+	const on = pick.plans.includes(d.planId);
+	return {
+		...pick,
+		plans: on ? pick.plans.filter((k) => k !== d.planId) : [...pick.plans, d.planId]
+	};
+}
+function shelfKinds(pick, kinds) {
+	const by = new Map(kinds.map((k) => [k.kind, k]));
+	return pick.kinds.map((k) => by.get(k)).filter((k) => !!k);
+}
+function shelfPlans(pick, plans) {
+	return plans.filter((p) => pick.plans.includes(p.id));
+}
+var familyOrder = [
+	"work",
+	"ship",
+	"outside",
+	"people"
+];
+function familyLabel(family) {
+	const f = (family || "").trim();
+	if (!f) return "Other";
+	return f.charAt(0).toUpperCase() + f.slice(1);
+}
+var hasFamilies = (kinds) => kinds.some((k) => !!k.family);
+function familyGroups(kinds, grouped = hasFamilies(kinds)) {
+	if (!grouped) return kinds.length ? [{
+		family: "",
+		label: "",
+		items: [...kinds]
+	}] : [];
+	const by = new Map(familyOrder.map((f) => [f, []]));
+	const other = [];
+	for (const k of kinds) {
+		const f = (k.family || "").trim();
+		if (!f || f === "other") other.push(k);
+		else by.set(f, [...by.get(f) || [], k]);
+	}
+	return [...[...by].map(([family, items]) => ({
+		family,
+		label: familyLabel(family),
+		items
+	})), {
+		family: "other",
+		label: "Other",
+		items: other
+	}].filter((g) => g.items.length);
+}
+function catalogCards(kinds, plans, query) {
+	const grouped = hasFamilies(kinds);
+	const groups = familyGroups(filterKinds(catalogKinds(kinds), query), grouped).map((g) => ({
+		...g,
+		items: g.items.map((def) => ({
+			section: "blocks",
+			key: "kind:" + def.kind,
+			drop: { kind: def.kind },
+			name: kindName(def),
+			perch: def.actor === "you",
+			def
+		}))
+	}));
+	const blocks = groups.flatMap((g) => g.items);
+	const multi = filterPlans(plans, query).map((plan) => ({
+		section: "multi",
+		key: "plan:" + plan.id,
+		drop: { planId: plan.id },
+		name: plan.name,
+		builtin: !!plan.builtin,
+		path: planPath(plan),
+		plan
+	}));
+	return {
+		blocks,
+		groups,
+		grouped,
+		multi,
+		all: [...blocks, ...multi]
+	};
+}
+function gridMove(at, key, sizes, cols) {
+	const n = sizes.reduce((a, b) => a + b, 0);
+	if (!n) return -1;
+	if (at < 0 || at >= n) return 0;
+	const c = Math.max(1, Math.floor(cols) || 1);
+	if (key === "ArrowRight") return Math.min(at + 1, n - 1);
+	if (key === "ArrowLeft") return Math.max(at - 1, 0);
+	if (key !== "ArrowDown" && key !== "ArrowUp") return at;
+	const starts = [];
+	sizes.reduce((s, size) => (starts.push(s), s + size), 0);
+	let s = 0;
+	while (at >= starts[s] + sizes[s]) s++;
+	const i = at - starts[s];
+	const col = i % c;
+	const row = Math.floor(i / c);
+	if (key === "ArrowDown") {
+		if (row < Math.floor((sizes[s] - 1) / c)) return starts[s] + Math.min(i + c, sizes[s] - 1);
+		for (let t = s + 1; t < sizes.length; t++) if (sizes[t]) return starts[t] + Math.min(col, sizes[t] - 1);
+		return at;
+	}
+	if (row > 0) return at - c;
+	for (let t = s - 1; t >= 0; t--) {
+		if (!sizes[t]) continue;
+		const last = Math.floor((sizes[t] - 1) / c) * c;
+		return starts[t] + Math.min(last + col, sizes[t] - 1);
+	}
+	return at;
+}
+var renamable = (plan) => !/^builtin:[a-z]+@/.test(plan.id);
+function cardMenu(plan, shelved, opts = {}) {
+	return [
+		...renamable(plan) ? [{
+			key: "rename",
+			label: "Rename"
+		}] : [],
+		...opts.edit ? [{
+			key: "edit",
+			label: "Edit its stops"
+		}] : [],
+		{
+			key: "takeoff",
+			label: "What starts it…"
+		},
+		{
+			key: "shelf",
+			label: shelved ? "Take off the shelf" : "Put on the shelf"
+		},
+		{
+			key: "export",
+			label: "Export to a file"
+		},
+		plan.builtin ? {
+			key: "reset",
+			label: "Reset to default"
+		} : {
+			key: "delete",
+			label: "Delete",
+			danger: true
+		}
+	];
+}
+//#endregion
+//#region src/components/routes/RouteActions.tsx
+var endedCanRunAgain = (f) => canFlyAgain(f);
+function runAgainFrom(flight) {
+	if (!endedCanRunAgain(flight)) return void 0;
+	return (stepId) => void flyAgain(flight.id, stepId);
+}
+function runAgainEntries(f, run = (at) => void flyAgain(f.id, at)) {
+	const own = ownSteps(f);
+	const k = carryIndex(f);
+	const rows = [];
+	if (k > 0 && k < own.length) rows.push({
+		id: "again-carry",
+		label: "From where it stopped",
+		icon: "play",
+		detail: own[k].title,
+		onSelect: () => run("")
+	});
+	if (own.length) rows.push({
+		id: "again-start",
+		label: "From the beginning",
+		icon: "restart",
+		detail: own[0].title,
+		onSelect: () => run(own[0].id)
+	});
+	const rest = own.filter((_, i) => i !== 0 && i !== k);
+	if (rest.length) {
+		rows.push({
+			kind: "group",
+			label: "From a stop"
+		});
+		for (const s of rest) rows.push({
+			id: "again:" + s.id,
+			label: s.title,
+			icon: stopIconName(s.kind),
+			onSelect: () => run(s.id)
+		});
+	}
+	return rows;
+}
+function RunAgainButton({ flight, size = "sm" }) {
+	const m = useMenuTrigger();
+	if (!endedCanRunAgain(flight)) return null;
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)(Button, {
+		size,
+		variant: "quiet",
+		icon: "restart",
+		className: "re-again",
+		title: "Run “" + flight.plan_name + "” again",
+		...m.triggerProps,
+		children: ["Run it again", /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+			name: "chev-d",
+			size: 12
+		})]
+	}), m.open && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Menu, {
+		label: "Run “" + flight.plan_name + "” again",
+		head: {
+			icon: "route",
+			title: "Run “" + flight.plan_name + "” again"
+		},
+		entries: runAgainEntries(flight),
+		...m.menuProps,
+		align: "end"
+	})] });
+}
+function sessionOnlyCan(stop) {
+	const ahead = stop.tone === "future" && !stop.current;
+	return {
+		edit: ahead,
+		add: ahead || stop.current,
+		remove: ahead
+	};
+}
+function addAfterEntries(kinds, pick) {
+	const fams = /* @__PURE__ */ new Map();
+	for (const k of kinds) {
+		const f = familyLabel(k.family);
+		fams.set(f, [...fams.get(f) || [], k]);
+	}
+	const out = [];
+	for (const [f, list] of fams) {
+		if (fams.size > 1) out.push({
+			kind: "group",
+			label: f
+		});
+		for (const k of list) out.push({
+			id: "add:" + k.kind,
+			label: k.label,
+			icon: stopIconName(k.kind),
+			onSelect: () => pick(k)
+		});
+	}
+	return out;
+}
+function sessionOnlyEntries(stop, e, done = () => {}) {
+	const can = sessionOnlyCan(stop);
+	const rows = [];
+	if (can.edit && e.onEdit) rows.push({
+		id: "so-edit",
+		label: "Edit…",
+		icon: "edit",
+		detail: "on the Canvas",
+		onSelect: () => (e.onEdit?.(stop), done())
+	});
+	if (can.add && e.onAddAfter && e.kinds?.length) rows.push({
+		id: "so-add",
+		label: "Add a stop after",
+		icon: "plus",
+		submenu: addAfterEntries(e.kinds, (def) => (e.onAddAfter?.(stop, def), done()))
+	});
+	if (can.remove && e.onRemove) rows.push({
+		id: "so-remove",
+		label: "Remove",
+		icon: "trash",
+		danger: true,
+		onSelect: () => (e.onRemove?.(stop), done())
+	});
+	return rows;
+}
+function SessionOnlyMenu({ stop, edits, onDone }) {
+	const m = useMenuTrigger();
+	const entries = sessionOnlyEntries(stop, edits, onDone);
+	if (!entries.length) return null;
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+		className: "pl-pop-only",
+		children: [
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+				className: "pl-pop-only-label",
+				children: "This session only"
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
+				size: "sm",
+				variant: "ghost",
+				icon: "more",
+				"aria-label": "Change “" + stop.title + "” for this session only",
+				title: "Changes this session's copy of the route; the saved route stays as it is",
+				...m.triggerProps
+			}),
+			m.open && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Menu, {
+				label: "This session only: " + stop.title,
+				entries,
+				...m.menuProps,
+				align: "end"
+			})
+		]
+	});
+}
+function sessionOnlyEdits(flight, kinds) {
+	if (!flight?.id) return void 0;
+	const fid = flight.id;
+	const session = flight.session || "";
+	return {
+		kinds,
+		onEdit: session ? (stop) => {
+			showInSky(session);
+			toast("“" + stop.title + "” is on the Canvas: open it there to change it for this session only.");
+		} : void 0,
+		onAddAfter: (stop, def) => {
+			const step = newStep(def, flight.steps.map((s) => s.id));
+			tackOn(fid, step, stop.last + 1).then((ok) => ok && toast("Added “" + step.title + "” after “" + stop.title + "”, for this session only."));
+		},
+		onRemove: (stop) => {
+			const step = flight.steps.find((s) => s.id === stop.stepId);
+			dropStop(fid, stop.stepId).then((ok) => {
+				if (!ok) return;
+				toast("Removed “" + stop.title + "” for this session only.", step ? { action: {
+					label: "Undo",
+					onClick: () => void tackOn(fid, step, stop.index)
+				} } : {});
+			});
+		}
+	};
+}
+function addStopForSession(title, route) {
+	showInSky(title);
+	toast("Add the stop on “" + route + "” here: it changes this session only.");
+}
+function freeRouteName(want, plans) {
+	const base = want.trim() || "Route";
+	const names = new Set(plans.map((p) => p.name));
+	if (!names.has(base)) return base;
+	let n = 2;
+	while (names.has(base + " " + n)) n++;
+	return base + " " + n;
+}
+function sourceRouteOf(name, steps, plans) {
+	return {
+		...blankPlan(),
+		name: freeRouteName(name, plans),
+		description: "Made for " + name + ".",
+		steps: steps.map((s) => ({
+			...s,
+			config: { ...s.config }
+		}))
+	};
+}
+async function duplicateForSource(name, steps, plans, pick, open) {
+	if (!steps.length) {
+		toast("This source runs no stops yet: pick a route first.", { error: true });
+		return "";
+	}
+	const res = await savePlanResult(sourceRouteOf(name, steps, plans));
+	if (!res.plan) {
+		toast(res.detail || "The route could not be saved.", { error: true });
+		return "";
+	}
+	pick(res.plan.id);
+	open(res.plan.id);
+	toast("Made “" + res.plan.name + "” for this source. Change it here; only this source uses it.");
+	return res.plan.id;
+}
+//#endregion
 //#region src/components/routes/ProgressLine.tsx
 function ProgressLine(props) {
 	const { size, flight, row, plan, kinds, chip, cardSlot, className } = props;
@@ -95269,7 +98793,7 @@ function travelled(s) {
 	return s.tone !== "future";
 }
 function StopPopover(props) {
-	const { stop, at, onClose, onRunAgain, onSkip, onJump } = props;
+	const { stop, at, onClose, onRunAgain, onSkip, onJump, onRunAgainFrom, sessionOnly } = props;
 	const box = (0, import_react.useRef)(null);
 	const closeRef = (0, import_react.useRef)(onClose);
 	closeRef.current = onClose;
@@ -95282,7 +98806,7 @@ function StopPopover(props) {
 		};
 		const down = (e) => {
 			const t = e.target;
-			if (box.current && t && !box.current.contains(t) && !(t instanceof Element && t.closest(".pl-hit"))) closeRef.current(false);
+			if (box.current && t && !box.current.contains(t) && !(t instanceof Element && t.closest(".pl-hit, .mf-menu"))) closeRef.current(false);
 		};
 		document.addEventListener("keydown", key, true);
 		document.addEventListener("pointerdown", down, true);
@@ -95377,6 +98901,20 @@ function StopPopover(props) {
 						children: "Jump here"
 					})
 				]
+			}),
+			onRunAgainFrom && stop.stepId && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+				className: "pl-pop-acts",
+				children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
+					size: "sm",
+					icon: "restart",
+					onClick: act(onRunAgainFrom),
+					children: "Run again from here"
+				})
+			}),
+			sessionOnly && !onRunAgainFrom && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(SessionOnlyMenu, {
+				stop,
+				edits: sessionOnly,
+				onDone: () => onClose(true)
 			})
 		]
 	});
@@ -95431,8 +98969,9 @@ function askWords(inst) {
 	};
 }
 function rowStatus(inst, ss, noAgent) {
-	const out = (icon, word, detail = "", needsYou = false, line = "") => ({
-		icon,
+	const out = (state, word = stateWord$1(state), detail = "", needsYou = false, line = "") => ({
+		state,
+		icon: STATES[state].icon,
 		word,
 		detail,
 		tip: statusTip(word, detail),
@@ -95441,51 +98980,50 @@ function rowStatus(inst, ss, noAgent) {
 	});
 	const fl = inst.flight || null;
 	const step = oneLine(fl?.step?.title);
-	if (noAgent) return out("st-asks", STATE_WORD$3["st-asks"], lower$1(oneLine(ss.hint) || ss.label), false, ss.label);
-	if (inst.workspace_missing) return out("st-failed", STATE_WORD$3["st-failed"], "its folder is gone");
+	if (noAgent) return out("asks", void 0, lower$1(oneLine(ss.hint) || ss.label), false, ss.label);
+	if (inst.workspace_missing) return out("failed", void 0, "its folder is gone");
 	if (ss.waiting) {
 		const memory = /memory/i.test(ss.label + " " + (ss.hint || ""));
-		return out("st-waiting", memory ? "Waits for memory" : "Waits", memory ? "" : lower$1(oneLine(ss.hint)));
+		return out("waiting", memory ? stateWord$1("waiting") + " for memory" : void 0, memory ? "" : lower$1(oneLine(ss.hint)));
 	}
-	if (ss.startFailed) return out("st-failed", STATE_WORD$3["st-failed"], lower$1(oneLine(ss.hint).split(/[\n.]/)[0] || "it couldn't start"));
-	if (ss.held) return out("st-offline", STATE_WORD$3["st-offline"], "after a crash", true);
-	if (inst.sleeping) return out("st-waiting", "Asleep", "wakes on your next message");
+	if (ss.startFailed) return out("failed", void 0, lower$1(oneLine(ss.hint).split(/[\n.]/)[0] || "it couldn't start"));
+	if (ss.held) return out("offline", void 0, "after a crash", true);
+	if (inst.sleeping) return out("asleep", void 0, "wakes on your next message");
 	if (ss.state === "needs_you") switch (ss.reason) {
 		case "question": {
 			const w = askWords(inst);
-			return out("st-asks", STATE_WORD$3["st-asks"], w.detail, true, w.line);
+			return out("asks", void 0, w.detail, true, w.line);
 		}
-		case "flight_you": return out("st-asks", STATE_WORD$3["st-asks"], step ? "waiting for you at " + step : "waiting for you", true, step || "Your turn on its route");
-		case "flight_paused": return out("st-paused", STATE_WORD$3["st-paused"], step ? "before " + step : "", true, step ? "Paused before " + step : "Paused on its route");
+		case "flight_you": return out("asks", void 0, step ? "waiting for you at " + step : "waiting for you", true, step || "Your turn on its route");
+		case "flight_paused": return out("paused", void 0, step ? "before " + step : "", true, step ? "Paused before " + step : "Paused on its route");
 		case "flight_halted": {
 			const n = failedCount(fl?.reason);
-			const detail = [step, n].filter(Boolean).join(", ");
-			return out("st-failed", STATE_WORD$3["st-failed"], detail, true, n || (step ? step + " failed" : "A stop failed"));
+			return out("failed", void 0, [step, n].filter(Boolean).join(", "), true, n || (step ? step + " failed" : "A stop failed"));
 		}
-		case "precommit_failed": return out("st-failed", STATE_WORD$3["st-failed"], "pre-commit", true, "Pre-commit failed");
-		case "checks_failing": return out("st-failed", STATE_WORD$3["st-failed"], "its checks", true, "Checks failed");
-		case "setup_failed": return out("st-failed", STATE_WORD$3["st-failed"], "setup", true, "Setup failed");
-		case "verify_failed": return out("st-failed", STATE_WORD$3["st-failed"], lower$1(ss.label), true, ss.label);
-		case "verify_confirm": return out("st-review", STATE_WORD$3["st-review"], lower$1(ss.label), true, ss.label);
-		default: return out("st-asks", STATE_WORD$3["st-asks"], lower$1(ss.label), true, ss.label);
+		case "precommit_failed": return out("failed", void 0, "pre-commit", true, "Pre-commit failed");
+		case "checks_failing": return out("failed", void 0, "its checks", true, "Checks failed");
+		case "setup_failed": return out("failed", void 0, "setup", true, "Setup failed");
+		case "verify_failed": return out("failed", void 0, lower$1(ss.label), true, ss.label);
+		case "verify_confirm": return out("review", void 0, lower$1(ss.label), true, ss.label);
+		default: return out("asks", void 0, lower$1(ss.label), true, ss.label);
 	}
-	if (ss.state === "offline") return out("st-offline", STATE_WORD$3["st-offline"], "", true);
+	if (ss.state === "offline") return out("offline", void 0, "", true);
 	if (ss.state === "limit") {
 		const at = ss.resumeAt ? fmtClock$1(ss.resumeAt) : "";
 		const who = oneLine(inst.profile_label);
-		return out("st-waiting", at ? "Waits · " + at : "Waits", at ? who ? who + " resets " + at : "resets " + at : "for its account limit");
+		return out("waiting", at ? stateWord$1("waiting") + " · " + at : void 0, at ? who ? who + " resets " + at : "resets " + at : "for its account limit");
 	}
-	if (ss.state === "starting") return out("st-waiting", ss.label === "Moving…" ? "Moving" : "Starting");
-	if (ss.state === "working") return out("st-working", STATE_WORD$3["st-working"]);
-	if (inst.pr_merged) return out("st-landed", STATE_WORD$3["st-landed"], mergedWords(inst));
-	if (ss.readyToCheck) return out("st-review", STATE_WORD$3["st-review"], "", true, "Ready to review");
-	if (ss.end === "stopped") return out("st-idle", STATE_WORD$3["st-idle"], "stopped by you");
-	if (ss.end === "unconfirmed") return out("st-idle", STATE_WORD$3["st-idle"], "can't confirm it finished");
+	if (ss.state === "starting") return ss.label === "Moving…" ? out("moving") : out("waiting", void 0, "starting");
+	if (ss.state === "working") return out("working");
+	if (inst.pr_merged) return out("landed", void 0, mergedWords(inst));
+	if (ss.readyToCheck) return out("review", void 0, "", true, "Ready to review");
+	if (ss.end === "stopped") return out("idle", void 0, "stopped by you");
+	if (ss.end === "unconfirmed") return out("idle", void 0, "can't confirm it finished");
 	if (ss.uncommitted) {
 		const n = ss.uncommitted.files;
-		return out("st-idle", STATE_WORD$3["st-idle"], n + " uncommitted file" + (n === 1 ? "" : "s"));
+		return out("idle", void 0, n + " uncommitted file" + (n === 1 ? "" : "s"));
 	}
-	return out("st-idle", STATE_WORD$3["st-idle"], "your turn");
+	return out("idle", void 0, "your turn");
 }
 function rowAria(name, s, agent) {
 	return [
@@ -101021,6 +104559,49 @@ function FinishSetupCount({ open = true }) {
 	}) : null] });
 }
 //#endregion
+//#region src/lib/calm.ts
+var NEWCOMER_DAYS = 7;
+var CALM_MAX_SESSIONS = 3;
+function isNewcomer(status, onboarded, now = Date.now()) {
+	if (!status) return onboarded === false ? true : null;
+	const repo = (status.steps || []).find((s) => s.id === "repo");
+	if (!repo) return null;
+	if (!repo.done) return true;
+	const at = repo.at ? Date.parse(repo.at) : NaN;
+	if (!isFinite(at)) return false;
+	return now - at < NEWCOMER_DAYS * 864e5;
+}
+function calmDecision(opts) {
+	if (opts.sessions >= CALM_MAX_SESSIONS) return false;
+	return isNewcomer(opts.status, opts.onboarded, opts.now);
+}
+function undecidedCalm(hint) {
+	return hint ?? true;
+}
+var CALM_HINT_KEY = "mf_calm_hint";
+function readCalmHint() {
+	try {
+		const v = localStorage.getItem(CALM_HINT_KEY);
+		return v === "1" ? true : v === "0" ? false : null;
+	} catch {
+		return null;
+	}
+}
+function writeCalmHint(calm) {
+	try {
+		if (localStorage.getItem(CALM_HINT_KEY) !== (calm ? "1" : "0")) localStorage.setItem(CALM_HINT_KEY, calm ? "1" : "0");
+	} catch {}
+}
+var CALM_HIDDEN_BARS = [
+	"usage",
+	"memory",
+	"assistant",
+	"hub"
+];
+function calmHidesBar(key) {
+	return CALM_HIDDEN_BARS.includes(key) || key.startsWith("ext:");
+}
+//#endregion
 //#region src/lib/useCalm.ts
 function useCalm() {
 	const { data: instances } = useInstances();
@@ -102044,119 +105625,6 @@ function HubAddButton({ title, path }) {
 			addSessionFile(title, path);
 		},
 		children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "+ Shared" })
-	});
-}
-//#endregion
-//#region src/components/ui/Card.tsx
-var REVEAL_EVENT = "mf-reveal-row";
-var LANDED_MS = 3e3;
-function rowById(id) {
-	if (typeof document === "undefined" || !id) return null;
-	return document.getElementById(id);
-}
-function land(el, focus) {
-	el.scrollIntoView?.({
-		block: "center",
-		behavior: "smooth"
-	});
-	el.classList.add("is-landed");
-	const t = Number(el.dataset.uiLanded || 0);
-	if (t) clearTimeout(t);
-	el.dataset.uiLanded = String(setTimeout(() => el.classList.remove("is-landed"), LANDED_MS));
-	if (focus) el.querySelector(".ui-row-ctl button:not(:disabled), .ui-row-ctl input:not(:disabled), .ui-row-ctl select, .ui-row-ctl textarea, .ui-row-ctl [tabindex='0']")?.focus({ preventScroll: true });
-}
-function moreLabel(count) {
-	return count ? `More options · ${count}` : "More options";
-}
-function Card({ title, sub, action, children, more, moreOpen, onMoreOpenChange, id, className }) {
-	const [ownOpen, setOwnOpen] = (0, import_react.useState)(false);
-	const open = moreOpen ?? ownOpen;
-	const setOpen = (0, import_react.useCallback)((v) => {
-		if (moreOpen === void 0) setOwnOpen(v);
-		onMoreOpenChange?.(v);
-	}, [moreOpen, onMoreOpenChange]);
-	const fold = (0, import_react.useRef)(null);
-	const wrap = (0, import_react.useRef)(null);
-	const auto = (0, import_react.useId)();
-	const titleId = auto + "-title";
-	const foldId = auto + "-fold";
-	(0, import_react.useEffect)(() => {
-		if (typeof document === "undefined") return;
-		const holds = (rid) => {
-			const el = rowById(rid);
-			return !!el && !!fold.current && fold.current.contains(el);
-		};
-		const onReveal = (e) => {
-			const rid = e.detail?.id;
-			if (rid && holds(rid)) setOpen(true);
-		};
-		const fromHash = () => {
-			const rid = decodeURIComponent(location.hash.slice(1));
-			const el = rid ? rowById(rid) : null;
-			if (!el || !wrap.current?.contains(el)) return;
-			if (holds(rid)) setOpen(true);
-			requestAnimationFrame(() => requestAnimationFrame(() => land(el, true)));
-		};
-		document.addEventListener(REVEAL_EVENT, onReveal);
-		window.addEventListener("hashchange", fromHash);
-		fromHash();
-		return () => {
-			document.removeEventListener(REVEAL_EVENT, onReveal);
-			window.removeEventListener("hashchange", fromHash);
-		};
-	}, [setOpen]);
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("section", {
-		ref: wrap,
-		id,
-		className: "ui-card-wrap" + (className ? " " + className : ""),
-		"aria-labelledby": titleId,
-		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("header", {
-			className: "ui-card-head",
-			children: [
-				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h3", {
-					id: titleId,
-					className: "ui-card-title",
-					children: title
-				}),
-				sub ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
-					className: "ui-card-sub",
-					children: sub
-				}) : null,
-				action ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-					className: "ui-card-action",
-					children: action
-				}) : null
-			]
-		}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-			className: "ui-card",
-			children: [children, more ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
-				type: "button",
-				className: "ui-card-more",
-				"aria-expanded": open,
-				"aria-controls": foldId,
-				onClick: () => setOpen(!open),
-				children: [
-					/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
-						name: "chev-r",
-						size: 12
-					}),
-					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-						className: "ui-card-more-label",
-						children: moreLabel(more.count)
-					}),
-					more.summary && !open ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
-						className: "ui-card-more-sum",
-						children: ["· ", more.summary]
-					}) : null
-				]
-			}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-				ref: fold,
-				id: foldId,
-				className: "ui-card-fold",
-				hidden: !open,
-				children: more.children
-			})] }) : null]
-		})]
 	});
 }
 //#endregion
@@ -119351,7 +122819,7 @@ function nBlocked(agents, z) {
 	for (const A of agents) for (const bk of A.blocked) if (bk.z && bk.z.z.id === z.id) n++;
 	return n;
 }
-function sessionWord$1(title) {
+function sessionWord(title) {
 	const inst = instances$2().find((i) => i.title === title);
 	return inst ? deriveSessionState(inst).label : "";
 }
@@ -119635,7 +123103,7 @@ function AgentRow({ p, A, subs, open, onToggle }) {
 		secs: A.clock.server + (performance.now() / 1e3 - A.clock.view) - A.lastAt.ts,
 		where: lastWhere(M, A.lastAt.path)
 	} : null;
-	const words = birdWords(st, A.ag.primary, A.activity, A.ag.parent ? "" : sessionWord$1(A.ag.key), working, idleFor);
+	const words = birdWords(st, A.ag.primary, A.activity, A.ag.parent ? "" : sessionWord(A.ag.key), working, idleFor);
 	const now = st === "blocked" && bk ? `⛔ tried ${bk.f ? dispName(M, bk.f) : bk.path}` : words.now;
 	const guide = (0, import_react.useContext)(MapGuideContext);
 	const binding = A.ag.primary ? p.tzones : p.tzones.filter((z) => z.type === "keep" && z.z.scope !== "worktree");
@@ -122998,7 +126466,7 @@ function MapTour({ rootRef, onClose, ctx, steps }) {
 //#region src/components/grid/CodeMapTab.tsx
 var ENTRIES = /* @__PURE__ */ new Map();
 var ENTRY_MAX = 12;
-var POLL_MS$7 = 2e3;
+var POLL_MS$6 = 2e3;
 var NULL_FP_REFRESH_MS = 2e4;
 var PARTIAL_REFRESH_MS = 3e3;
 function entryFor(title) {
@@ -123126,7 +126594,6 @@ function CodeMap({ title, active }) {
 	const [goExempt, setGoExempt] = (0, import_react.useState)(null);
 	const [toast, setToast] = (0, import_react.useState)(null);
 	const [tour, setTour] = (0, import_react.useState)(false);
-	const tourSeen = useUi((s) => s.mapTourSeen);
 	const markTourSeen = useUi((s) => s.markMapTourSeen);
 	const rootRef = (0, import_react.useRef)(null);
 	const themeKey = useThemeKey();
@@ -123238,7 +126705,7 @@ function CodeMap({ title, active }) {
 		if (!entryFor(title).snap) loadSnap();
 		const t = setInterval(() => {
 			if (!document.hidden) poll();
-		}, POLL_MS$7);
+		}, POLL_MS$6);
 		const onVis = () => {
 			if (!document.hidden) poll();
 		};
@@ -123990,17 +127457,6 @@ function CodeMap({ title, active }) {
 			} else if (ctlRef.current?.key(ev.nativeEvent)) ev.preventDefault();
 		}
 	};
-	(0, import_react.useEffect)(() => {
-		if (!active || !model || tourSeen || tour || TOUR_ON && TOUR_ON !== title) return;
-		TOUR_ON = title;
-		setTour(true);
-	}, [
-		active,
-		model,
-		tourSeen,
-		tour,
-		title
-	]);
 	(0, import_react.useEffect)(() => {
 		if (!active && tour) {
 			setTour(false);
@@ -126418,25 +129874,21 @@ function FullCard(p) {
 							children: r.desc
 						})]
 					})]
-				}, r.key)), face.more && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+				}, r.key)), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
 					type: "button",
 					className: "dc-row dc-row-more",
-					onClick: () => f.press({
-						label: "More",
-						effect: "",
-						key: "",
-						run: { do: "popup" }
-					}),
-					children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+					"data-key": "Enter",
+					onClick: () => f.press(CHOOSE_PRESS),
+					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("kbd", { children: "↵" }), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
 						className: "dc-row-text",
 						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 							className: "dc-row-label",
-							children: "More…"
+							children: face.more ? "More…" : CHOOSE_PRESS.label
 						}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 							className: "dc-row-desc",
-							children: "Every answer, in its own window"
+							children: CHOOSE_PRESS.effect
 						})]
-					})
+					})]
 				})]
 			}) : /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 				className: "dc-actions",
@@ -127177,2612 +130629,6 @@ function PaneDecisionCard({ card, instances, focused, alone, returned, onPress }
 			onPress: (b, words) => onPress(card, b, words),
 			onOpen: () => openCard(card)
 		})
-	});
-}
-//#endregion
-//#region src/lib/skyGraph.ts
-var TILE = 64;
-var NODE_W = 132;
-var NODE_H = 140;
-var PITCH_X = 150;
-var PITCH_Y = 150;
-var GRID_SNAP = 8;
-var PLUS_REACH = 52;
-var PLUS_SIZE = 24;
-var BEHAVIORS_GAP = 40;
-var LOOP_CLEAR = 16;
-var LOOP_LANE = 20;
-var LOOP_HOOK = 40;
-var LABEL_CHAR = 5.8;
-var PILL_CHAR = 6.4;
-var PILL_PAD = 20;
-var HEAD_ID = "head";
-var isStopish$1 = (n) => n.kind === "stop" || n.kind === "group";
-var isBranchRow = (n) => n.row === "branch" || n.row === "below";
-var savedPos = (n) => {
-	const p = firstStepOf(n)?.pos ?? n.pos;
-	return p && Number.isFinite(p.x) && Number.isFinite(p.y) ? {
-		x: Math.round(p.x),
-		y: Math.round(p.y)
-	} : null;
-};
-function canFollow(n, insertFrom) {
-	if (n.kind !== "stop" && n.kind !== "group") return false;
-	const slot = loopSlotAfter(n);
-	return slot !== void 0 && slot >= insertFrom;
-}
-function loopable(n) {
-	return (n.kind === "stop" ? !!n.step && n.step.kind !== "loop" : n.kind === "group") && n.index !== void 0;
-}
-function headDiagramNode(head) {
-	if (head.node) return head.node;
-	return {
-		id: HEAD_ID,
-		kind: "session",
-		row: "main",
-		title: head.title,
-		sub: head.sub,
-		state: head.kind === "session" ? "session" : "pending",
-		icon: head.kind === "trigger" ? "handoff" : "session",
-		...head.session ? { session: head.session } : {}
-	};
-}
-function chainGraph(d, opts) {
-	const head = opts.head;
-	const headNode = head.kind === "none" ? null : {
-		id: HEAD_ID,
-		node: headDiagramNode(head),
-		x: 0,
-		y: 0,
-		w: NODE_W,
-		h: NODE_H,
-		pinned: true,
-		inPort: false,
-		outPort: true
-	};
-	const sessionIds = new Set(d.nodes.filter((n) => n.kind === "session").map((n) => n.id));
-	const idOf = (id) => sessionIds.has(id) ? HEAD_ID : id;
-	const main = d.nodes.filter((n) => n.row === "main" && n.kind !== "session" && n.kind !== "add" && n.kind !== "parent");
-	const branches = d.nodes.filter((n) => isBranchRow(n) && n.kind !== "parent");
-	const firstId = main[0]?.id;
-	const stopsOnly = head.kind !== "session";
-	const insertFrom = d.insertFrom || 0;
-	const toNode = (n) => {
-		const pos = savedPos(n);
-		const editable = isStopish$1(n) && !!n.editable;
-		const first = stopsOnly && n.id === firstId;
-		return {
-			id: n.id,
-			node: n.branch ? {
-				...n,
-				branch: {
-					...n.branch,
-					from: idOf(n.branch.from),
-					to: idOf(n.branch.to)
-				}
-			} : n,
-			x: pos ? pos.x : 0,
-			y: pos ? pos.y : 0,
-			w: Math.max(NODE_W, opts.big?.[n.id]?.w ?? 0),
-			h: Math.max(NODE_H, opts.big?.[n.id]?.h ?? 0),
-			pinned: !!pos,
-			inPort: editable || first,
-			outPort: canFollow(n, insertFrom)
-		};
-	};
-	const placed = autoPlace([
-		...headNode ? [headNode] : [],
-		...main.map(toNode),
-		...branches.map(toNode)
-	]);
-	const hn = headNode ? placed[0] : null;
-	const nodes = hn ? placed.slice(1) : placed;
-	const ids = new Set(placed.map((n) => n.id));
-	const specs = [];
-	const seen = /* @__PURE__ */ new Set();
-	const push = (s) => {
-		const k = s.from + ">" + s.to + ">" + s.kind + ">" + (s.via?.id || "");
-		if (seen.has(k)) return;
-		seen.add(k);
-		specs.push(s);
-	};
-	let addFrom = null;
-	for (const e of d.edges) {
-		const from = idOf(e.from);
-		const to = idOf(e.to);
-		if (e.kind === "add") {
-			if (ids.has(from)) addFrom = from;
-			continue;
-		}
-		if (!ids.has(from) || !ids.has(to)) continue;
-		const kind = wireKindOf(e, from);
-		if (!kind) continue;
-		push({
-			from,
-			to,
-			kind,
-			...marksOf(e)
-		});
-	}
-	if (hn && main.length && !specs.some((s) => s.from === HEAD_ID)) {
-		const pid = main[0].parallel?.id;
-		let end = 1;
-		while (pid && end < main.length && main[end].parallel?.id === pid) end++;
-		const first = main.slice(0, end);
-		if (first.length > 1) for (const n of first) push({
-			from: HEAD_ID,
-			to: n.id,
-			kind: "fan"
-		});
-		else push({
-			from: HEAD_ID,
-			to: main[0].id,
-			kind: "head"
-		});
-	}
-	const hasAdd = d.nodes.some((n) => n.kind === "add");
-	const stops = main.filter((n) => n.kind !== "behaviors");
-	if (hasAdd && !addFrom) addFrom = stops.length ? stops[stops.length - 1].id : hn ? HEAD_ID : null;
-	if (addFrom) push({
-		from: addFrom,
-		to: "add",
-		kind: "add"
-	});
-	return assemble({
-		key: opts.key,
-		flightId: opts.flightId,
-		head,
-		insertFrom
-	}, hn, nodes, specs);
-}
-var marksOf = (s) => ({
-	...s.loop ? { loop: s.loop } : {},
-	...s.via ? { via: s.via } : {},
-	...s.done ? { done: true } : {},
-	...s.ret ? { ret: s.ret } : {}
-});
-function wireKindOf(e, from) {
-	switch (e.kind) {
-		case "line": return from === HEAD_ID ? "head" : "line";
-		case "fan":
-		case "branch": return "fan";
-		case "join": return "join";
-		case "loop": return "loop";
-		case "fix": return "fix";
-		default: return null;
-	}
-}
-function assemble(base, headNode, nodes, specs) {
-	const all = headNode ? [headNode, ...nodes] : nodes;
-	const byId = new Map(all.map((n) => [n.id, n]));
-	const order = new Map(all.map((n, i) => [n.id, i]));
-	const wires = [];
-	let plus = null;
-	const loops = specs.filter((s) => s.kind === "loop" || s.kind === "fix");
-	const spanOf = (s) => {
-		const a = order.get(s.from) ?? 0;
-		const b = order.get(s.to) ?? 0;
-		return [Math.min(a, b), Math.max(a, b)];
-	};
-	const laneOf = /* @__PURE__ */ new Map();
-	[...loops].sort((p, q) => spanOf(p)[1] - spanOf(p)[0] - (spanOf(q)[1] - spanOf(q)[0])).forEach((s, k, sorted) => {
-		const [lo, hi] = spanOf(s);
-		let lane = 0;
-		for (const t of sorted.slice(0, k)) {
-			const [l2, h2] = spanOf(t);
-			if (l2 <= hi && h2 >= lo) lane = Math.max(lane, (laneOf.get(t) ?? 0) + 1);
-		}
-		laneOf.set(s, lane);
-	});
-	for (const s of specs) {
-		const a = byId.get(s.from);
-		if (!a) continue;
-		if (s.kind === "add") {
-			const o = outPortOf(a);
-			const at = {
-				x: o.x + PLUS_REACH,
-				y: o.y
-			};
-			plus = {
-				after: a.id,
-				at
-			};
-			wires.push({
-				id: a.id + ">add",
-				from: a.id,
-				to: "add",
-				kind: "add",
-				d: `M ${o.x} ${o.y} H ${at.x - PLUS_SIZE / 2}`,
-				mid: {
-					x: (o.x + at.x) / 2,
-					y: o.y
-				}
-			});
-			continue;
-		}
-		const b = byId.get(s.to);
-		if (!b) continue;
-		const extra = marksOf(s);
-		if (s.kind === "loop" || s.kind === "fix") {
-			const [lo, hi] = spanOf(s);
-			const between = all.filter((n) => {
-				const i = order.get(n.id);
-				return i > lo && i < hi && !isBranchRow(n.node);
-			});
-			const lane = laneOf.get(s) ?? 0;
-			const r = loopWirePathG(a, b, between, lane, all);
-			const w = {
-				id: s.kind === "fix" ? "fix:" + s.from + ">" + s.to : "loop:" + (s.via?.id || s.from + ">" + s.to),
-				from: a.id,
-				to: b.id,
-				kind: s.kind,
-				d: r.d,
-				mid: r.mid,
-				lane,
-				arrow: arrowAt(inPortOf(b)),
-				...extra
-			};
-			const label = wireLabel(w, outPortOf(a).x, inPortOf(b).x, b.id === HEAD_ID ? "the agent" : b.node.title);
-			wires.push(label ? {
-				...w,
-				label
-			} : w);
-			continue;
-		}
-		if (s.kind === "join" && isBranchRow(a.node)) continue;
-		if (s.kind === "fan" && isBranchRow(b.node)) {
-			const ax = a.x + a.w / 2;
-			const ay = a.y + TILE;
-			const bx = b.x + b.w / 2;
-			const bus = b.y - 18;
-			const d = ax === bx ? `M ${ax} ${ay} V ${b.y - 2}` : `M ${ax} ${ay} V ${bus} H ${bx} V ${b.y - 2}`;
-			wires.push({
-				id: a.id + ">" + b.id + ":fan",
-				from: a.id,
-				to: b.id,
-				kind: "fan",
-				d,
-				mid: {
-					x: (ax + bx) / 2,
-					y: bus
-				},
-				...extra
-			});
-			continue;
-		}
-		const o = outPortOf(a);
-		const i = inPortOf(b);
-		wires.push({
-			id: a.id + ">" + b.id + (s.kind === "fan" || s.kind === "join" ? ":" + s.kind : ""),
-			from: a.id,
-			to: b.id,
-			kind: s.kind,
-			d: wirePath(o, i),
-			mid: {
-				x: (o.x + i.x) / 2,
-				y: (o.y + i.y) / 2
-			},
-			...extra
-		});
-	}
-	const g = {
-		...base,
-		headNode,
-		nodes,
-		wires,
-		plus,
-		bbox: {
-			x: 0,
-			y: 0,
-			w: 0,
-			h: 0
-		}
-	};
-	g.bbox = chainBBox(g);
-	return g;
-}
-var BRANCH_COLS = 4;
-var BRANCH_Y = 200;
-function autoPlace(nodes) {
-	const out = [];
-	const byId = /* @__PURE__ */ new Map();
-	const rows = /* @__PURE__ */ new Map();
-	let prev = null;
-	let col = null;
-	let colLow = -Infinity;
-	for (const n of nodes) {
-		let next;
-		const split = n.node.branch ? byId.get(n.node.branch.from) : void 0;
-		if (isBranchRow(n.node)) {
-			const from = n.node.branch?.from || "";
-			const at = split || prev;
-			let st = rows.get(from);
-			if (!st) {
-				const x0 = (at ? at.x : 0) + PITCH_X / 2;
-				st = {
-					col: 0,
-					x0,
-					x: x0,
-					y: Math.max((at ? at.y : 0) + BRANCH_Y, colLow + BRANCH_Y),
-					rowH: 0
-				};
-				rows.set(from, st);
-			}
-			if (st.col >= BRANCH_COLS) {
-				st.col = 0;
-				st.x = st.x0;
-				st.y += st.rowH;
-				st.rowH = 0;
-			}
-			next = n.pinned ? { ...n } : {
-				...n,
-				x: st.x,
-				y: st.y
-			};
-			st.x += Math.max(PITCH_X, n.w + 18);
-			st.rowH = Math.max(st.rowH, PITCH_Y, n.h + 10);
-			st.col++;
-		} else if (n.node.parallel && col && col.id === n.node.parallel.id && n.node.parallel.index > 0) {
-			next = n.pinned ? { ...n } : {
-				...n,
-				x: col.head.x,
-				y: col.last.y + Math.max(PITCH_Y, col.last.h + 10)
-			};
-			col.last = next;
-			if (!n.pinned) colLow = Math.max(colLow, next.y);
-		} else {
-			const gap = n.node.kind === "behaviors" ? BEHAVIORS_GAP : 0;
-			const step = prev ? Math.max(PITCH_X, prev.w + 18) : 0;
-			next = n.pinned ? { ...n } : {
-				...n,
-				x: prev ? prev.x + step + gap : 0,
-				y: prev ? prev.y : 0
-			};
-			if (next.h > NODE_H) colLow = Math.max(colLow, next.y + next.h - NODE_H);
-			prev = next;
-			col = n.node.parallel && n.node.parallel.size > 1 ? {
-				id: n.node.parallel.id,
-				head: next,
-				last: next
-			} : null;
-		}
-		byId.set(next.id, next);
-		out.push(next);
-	}
-	return out;
-}
-function moveNodes(g, spots) {
-	const all = g.headNode ? [g.headNode, ...g.nodes] : g.nodes;
-	if (!all.some((n) => n.id !== HEAD_ID && spots.has(n.id))) return g;
-	const placed = autoPlace(all.map((n) => {
-		const pos = n.id === HEAD_ID ? void 0 : spots.get(n.id);
-		return pos ? {
-			...n,
-			x: Math.round(pos.x),
-			y: Math.round(pos.y),
-			pinned: true
-		} : n;
-	}));
-	const hn = g.headNode ? placed[0] : null;
-	const specs = g.wires.map((w) => ({
-		from: w.from,
-		to: w.to,
-		kind: w.kind,
-		...marksOf(w)
-	}));
-	return assemble({
-		key: g.key,
-		flightId: g.flightId,
-		head: g.head,
-		insertFrom: g.insertFrom
-	}, hn, hn ? placed.slice(1) : placed, specs);
-}
-function snapPos(p, free = false) {
-	if (free) return {
-		x: Math.round(p.x),
-		y: Math.round(p.y)
-	};
-	return {
-		x: Math.round(p.x / GRID_SNAP) * GRID_SNAP,
-		y: Math.round(p.y / GRID_SNAP) * GRID_SNAP
-	};
-}
-function chainBBox(g) {
-	const all = g.headNode ? [g.headNode, ...g.nodes] : g.nodes;
-	if (!all.length) return {
-		x: 0,
-		y: 0,
-		w: 0,
-		h: 0
-	};
-	let x0 = Infinity;
-	let y0 = Infinity;
-	let x1 = -Infinity;
-	let y1 = -Infinity;
-	const take = (x, y, x2, y2) => {
-		x0 = Math.min(x0, x);
-		y0 = Math.min(y0, y);
-		x1 = Math.max(x1, x2);
-		y1 = Math.max(y1, y2);
-	};
-	for (const n of all) take(n.x, n.y, n.x + n.w, n.y + n.h);
-	if (g.plus) take(g.plus.at.x - PLUS_SIZE / 2, g.plus.at.y - PLUS_SIZE / 2, g.plus.at.x + PLUS_SIZE / 2, g.plus.at.y + PLUS_SIZE / 2);
-	const byId = new Map(all.map((n) => [n.id, n]));
-	for (const w of g.wires) {
-		if (w.kind !== "loop" && w.kind !== "fix") continue;
-		const a = byId.get(w.from);
-		const b = byId.get(w.to);
-		if (!a || !b) continue;
-		const o = outPortOf(a);
-		const i = inPortOf(b);
-		take(Math.min(i.x - LOOP_HOOK * .75, w.mid.x - 40), w.mid.y - 12, Math.max(o.x + LOOP_HOOK * .75, w.mid.x + 40), w.mid.y + 12);
-	}
-	return {
-		x: x0,
-		y: y0,
-		w: x1 - x0,
-		h: y1 - y0
-	};
-}
-function outPortOf(n) {
-	return {
-		x: n.x + (n.w + TILE) / 2,
-		y: n.y + TILE / 2
-	};
-}
-function inPortOf(n) {
-	return {
-		x: n.x + (n.w - TILE) / 2,
-		y: n.y + TILE / 2
-	};
-}
-function wirePath(a, b) {
-	const dx = Math.max(40, Math.abs(b.x - a.x) / 2);
-	return `M ${a.x} ${a.y} C ${a.x + dx} ${a.y}, ${b.x - dx} ${b.y}, ${b.x} ${b.y}`;
-}
-function loopWirePathG(a, b, others, lane = 0, obstacles = []) {
-	const o = outPortOf(a);
-	const i = inPortOf(b);
-	const headRoom = a.id === HEAD_ID || b.id === HEAD_ID ? 60 : 0;
-	const low = Math.max(a.y + a.h, b.y + b.h, ...others.map((n) => n.y + n.h)) + headRoom;
-	const k = LOOP_HOOK;
-	const path = (y) => ({
-		d: `M ${o.x} ${o.y} C ${o.x + k} ${o.y}, ${o.x + k} ${y}, ${o.x} ${y} L ${i.x} ${y} C ${i.x - k} ${y}, ${i.x - k} ${i.y}, ${i.x} ${i.y}`,
-		mid: {
-			x: (o.x + i.x) / 2,
-			y
-		}
-	});
-	const under = low + LOOP_CLEAR + lane * LOOP_LANE;
-	const rest = obstacles.filter((n) => n.id !== a.id && n.id !== b.id);
-	const hitsUnder = rest.length ? loopHits(o, i, under, rest) : 0;
-	if (!hitsUnder) return path(under);
-	const x0 = Math.min(i.x, o.x) - k;
-	const x1 = Math.max(i.x, o.x) + k;
-	const reach = rest.filter((n) => n.x < x1 && n.x + n.w > x0 && !isBranchRow(n.node));
-	const over = Math.min(a.y, b.y, ...others.map((n) => n.y), ...reach.map((n) => n.y)) - LOOP_CLEAR - lane * LOOP_LANE;
-	return loopHits(o, i, over, rest) < hitsUnder ? path(over) : path(under);
-}
-function arrowAt(i) {
-	return `M ${i.x - 7} ${i.y - 4} L ${i.x} ${i.y} L ${i.x - 7} ${i.y + 4} Z`;
-}
-var labelWidth = (text) => Math.ceil(text.length * LABEL_CHAR + 16);
-function fitLabel(text, w) {
-	if (labelWidth(text) <= w) return text;
-	const n = Math.floor((w - 16) / LABEL_CHAR) - 1;
-	return n >= 6 ? text.slice(0, n).trimEnd() + "…" : "";
-}
-function wireLabel(w, ox, ix, toTitle = "the agent") {
-	const x0 = Math.min(ix, ox) + 6;
-	const x1 = Math.max(ix, ox) - 6;
-	if (w.kind === "fix" && w.ret) {
-		const room = x1 - x0;
-		const f = w.ret.fix;
-		let text = fitLabel(returnLabel(w.ret), room);
-		if (w.ret.shown === "fixing" && f && labelWidth(returnLabel(w.ret)) > room) {
-			const tail = fixingWord(w.ret, f);
-			const why = f.reason ? fitLabel(f.reason, room - tail.length * LABEL_CHAR - 3 * LABEL_CHAR) : "";
-			text = why ? why + " · " + tail : fitLabel(tail, room);
-		}
-		if (!text) return null;
-		return {
-			text,
-			title: returnTitle(w.ret, toTitle === "the agent" ? toTitle : "“" + toTitle + "”"),
-			at: {
-				x: (x0 + x1) / 2,
-				y: w.mid.y
-			},
-			w: labelWidth(text)
-		};
-	}
-	if (w.kind === "loop" && w.loop) {
-		const cap = loopCaption(w.loop, w.via);
-		if (!cap) return null;
-		const pill = (loopPill(w.loop) || loopIdlePill(w.loop, w.via)).length * PILL_CHAR + PILL_PAD;
-		const from = w.mid.x + pill / 2 + 4;
-		const text = fitLabel(cap, x1 - from);
-		if (!text) return null;
-		const lw = labelWidth(text);
-		return {
-			text,
-			title: "Loop: " + cap,
-			at: {
-				x: from + lw / 2,
-				y: w.mid.y
-			},
-			w: lw
-		};
-	}
-	return null;
-}
-function loopHits(o, i, y, boxes) {
-	const k = LOOP_HOOK * .75;
-	const legs = [
-		{
-			x0: o.x,
-			x1: o.x + k,
-			y0: Math.min(o.y, y),
-			y1: Math.max(o.y, y)
-		},
-		{
-			x0: i.x - k,
-			x1: i.x,
-			y0: Math.min(i.y, y),
-			y1: Math.max(i.y, y)
-		},
-		{
-			x0: Math.min(i.x, o.x),
-			x1: Math.max(i.x, o.x),
-			y0: y - 2,
-			y1: y + 2
-		}
-	];
-	return boxes.filter((n) => legs.some((l) => n.x < l.x1 && n.x + n.w > l.x0 && n.y < l.y1 && n.y + n.h > l.y0)).length;
-}
-var CHAIN_HUES = [
-	265,
-	200,
-	150,
-	310,
-	95,
-	180
-];
-function chainColor(session) {
-	if (!session || session === "new") return "var(--muted)";
-	let h = 0;
-	for (const c of session) h = h * 31 + c.charCodeAt(0) >>> 0;
-	return `hsl(${CHAIN_HUES[h % CHAIN_HUES.length]} 70% 60%)`;
-}
-var NONE$1 = { op: "none" };
-var isHead = (n) => n.id === HEAD_ID;
-var firstNodeOf = (c) => c.nodes.find((n) => !isBranchRow(n.node)) || null;
-var stopsOnlyChain = (c) => c.head.kind !== "session";
-var isChainStart = (c, n) => isHead(n) || n.id === firstNodeOf(c)?.id;
-var insertFromOf = (c) => c.insertFrom ?? 0;
-var lineOf = (c) => c.nodes.filter((n) => !isBranchRow(n.node));
-function groupLast(c, n) {
-	const pid = n.node.parallel?.id;
-	if (!pid) return n;
-	const line = lineOf(c);
-	let k = line.findIndex((m) => m.id === n.id);
-	if (k < 0) return n;
-	while (k + 1 < line.length && line[k + 1].node.parallel?.id === pid) k++;
-	return line[k];
-}
-function nextOf(c, n) {
-	const line = lineOf(c);
-	if (n.id === HEAD_ID) return line[0] || null;
-	const k = line.findIndex((m) => m.id === groupLast(c, n).id);
-	return k >= 0 ? line[k + 1] || null : null;
-}
-function parallelOk(c, next, kinds) {
-	if (!next || next.node.kind !== "stop" || !next.node.step) return false;
-	if (!isParallelSafe(next.node.step.kind, kinds)) return false;
-	if (next.node.editable) return true;
-	if (!next.node.parallel) return false;
-	const last = groupLast(c, next).node;
-	return last.index !== void 0 && last.index + 1 >= (c.insertFrom ?? 0);
-}
-function wireIntent(src, dst, ctx = {}) {
-	if ("sky" in src) return NONE$1;
-	const A = src.chain;
-	const X = src.node;
-	if (src.side === "in") {
-		if (!("sky" in dst) || isHead(X) || !isStopish$1(X.node) || !X.node.editable) return NONE$1;
-		if (stopsOnlyChain(A) && X.id === firstNodeOf(A)?.id) return NONE$1;
-		return {
-			op: "split",
-			chain: A.key,
-			step: X.node,
-			at: dst.sky
-		};
-	}
-	if (!X.outPort) return NONE$1;
-	if (isHead(X)) {
-		if (A.head.kind !== "session") return NONE$1;
-		if ("sky" in dst) return {
-			op: "palette",
-			chain: A.key,
-			after: null,
-			at: dst.sky
-		};
-		const B = dst.chain;
-		if (B.key === A.key || !stopsOnlyChain(B) || !isChainStart(B, dst.node) || !A.head.session) return NONE$1;
-		return {
-			op: "attach",
-			session: A.head.session,
-			chain: B.key
-		};
-	}
-	if (!canFollow(X.node, insertFromOf(A))) return NONE$1;
-	const N = nextOf(A, X);
-	const Xa = groupLast(A, X).node;
-	if ("sky" in dst) {
-		if (parallelOk(A, N, ctx.kinds)) return {
-			op: "parallel",
-			chain: A.key,
-			after: Xa,
-			with: N.node,
-			at: dst.sky
-		};
-		return {
-			op: "palette",
-			chain: A.key,
-			after: Xa,
-			at: dst.sky
-		};
-	}
-	const B = dst.chain;
-	const Y = dst.node;
-	if (B.key === A.key && ctx.shift) {
-		if (isHead(Y) || isBranchRow(Y.node) || Y.node.kind !== "stop" || !Y.node.step || !Y.node.editable) return NONE$1;
-		if (!parallelOk(A, N, ctx.kinds) || Y.id === N.id || Y.id === X.id) return NONE$1;
-		if (Y.node.parallel && Y.node.parallel.id === N.node.parallel?.id) return NONE$1;
-		if (!isParallelSafe(Y.node.step.kind, ctx.kinds)) return NONE$1;
-		return {
-			op: "parallel",
-			chain: A.key,
-			after: Xa,
-			with: N.node,
-			step: Y.node
-		};
-	}
-	if (B.key === A.key && isHead(Y)) {
-		if (A.head.kind !== "session" || !A.headNode || !loopable(X.node)) return NONE$1;
-		return {
-			op: "loop",
-			chain: A.key,
-			from: Xa,
-			to: A.headNode.node,
-			agent: true
-		};
-	}
-	if (B.key === A.key) {
-		if (isHead(Y) || Y.node.index === void 0 || X.node.index === void 0 || isBranchRow(Y.node)) return NONE$1;
-		if (Y.node.index > X.node.index) {
-			if (Y.node.kind !== "stop" || !Y.node.editable) return NONE$1;
-			if (Y.node.parallel && Y.node.parallel.id === X.node.parallel?.id) return NONE$1;
-			if (Y.node.index === loopSlotAfter(Xa)) return NONE$1;
-			return {
-				op: "move",
-				chain: A.key,
-				step: Y.node,
-				after: Xa
-			};
-		}
-		if (!loopable(X.node) || !loopable(Y.node)) return NONE$1;
-		return {
-			op: "loop",
-			chain: A.key,
-			from: Xa,
-			to: Y.node
-		};
-	}
-	if (!stopsOnlyChain(B) || !isChainStart(B, Y)) return NONE$1;
-	if (!!ctx.shift || B.head.kind === "trigger") {
-		if (A.head.kind !== "session" || !B.flightId) return NONE$1;
-		return {
-			op: "handoff",
-			chain: A.key,
-			from: Xa,
-			target: "flight:" + B.flightId
-		};
-	}
-	if (isHead(Y)) return NONE$1;
-	return {
-		op: "merge",
-		chain: A.key,
-		after: Xa,
-		from: B.key
-	};
-}
-//#endregion
-//#region src/lib/groundedLines.ts
-var GROUNDED_PREFIX = "flight:";
-var groundedKey = (id) => GROUNDED_PREFIX + id;
-var isGroundedKey = (key) => key.startsWith(GROUNDED_PREFIX);
-var groundedIdOf = (key) => isGroundedKey(key) ? key.slice(7) : "";
-function buildingRoute(focusKey, flights) {
-	const id = groundedIdOf(focusKey);
-	if (!id) return null;
-	const f = (flights || []).find((x) => x.id === id);
-	return f && f.state === "grounded" ? f : null;
-}
-function addedToRouteText(stop, route) {
-	return "Added “" + stop + "” to the end of “" + route + "” — click empty space first to start another route";
-}
-var isFreeRun = (f) => !!f.free && !f.session && isLive(f);
-function groundedFlights(flights) {
-	return (flights || []).filter((f) => f.state === "grounded" || isFreeRun(f)).sort((a, b) => (b.started || 0) - (a.started || 0) || (a.id < b.id ? 1 : -1));
-}
-function groundedDiagram(f, kinds) {
-	if (isFreeRun(f)) return {
-		...flightDiagram(f, kinds),
-		flightId: f.id,
-		mode: "flight"
-	};
-	let d = flightDiagram(f, kinds);
-	const nodes = d.nodes.map((n) => n.kind === "stop" ? {
-		...n,
-		state: "pending",
-		editable: true
-	} : n);
-	d = {
-		...d,
-		edges: d.edges.map((e) => e.via ? {
-			...e,
-			via: {
-				...e.via,
-				state: "pending",
-				editable: true
-			}
-		} : e)
-	};
-	if (!nodes.some((n) => n.kind === "add")) {
-		const last = [...nodes].reverse().find((n) => n.row === "main");
-		nodes.push({
-			id: "add",
-			kind: "add",
-			row: "main",
-			title: "Add a stop",
-			sub: "",
-			state: "pending",
-			icon: "add"
-		});
-		const edges = last ? [...d.edges, {
-			from: last.id,
-			to: "add",
-			kind: "add"
-		}] : d.edges;
-		return {
-			...d,
-			nodes,
-			edges,
-			flightId: f.id,
-			mode: "flight",
-			insertFrom: 0
-		};
-	}
-	return {
-		...d,
-		nodes,
-		flightId: f.id,
-		mode: "flight",
-		insertFrom: 0
-	};
-}
-function defaultStepFor(def) {
-	return newStep(def, []);
-}
-function sourcePlanId(steps, plans) {
-	if (!steps.length) return "";
-	const id = steps[0].group?.plan_id || "";
-	if (!id || id === "adhoc") return "";
-	if (!steps.every((s) => s.group?.plan_id === id)) return "";
-	return plans.some((p) => p.id === id) ? id : "";
-}
-function planToSave(name, steps, plans, opts = {}) {
-	const into = opts.into && plans.some((p) => p.id === opts.into) ? opts.into : "";
-	const id = opts.fresh ? "" : into || sourcePlanId(steps, plans);
-	const base = id ? plans.find((p) => p.id === id) : null;
-	const fresh = planFromSteps(base ? base.name : name || "New route", steps, base?.trigger);
-	if (!base) return {
-		...fresh,
-		id: "",
-		updated: 0
-	};
-	return {
-		...fresh,
-		id: base.id,
-		builtin: base.builtin,
-		description: base.description,
-		session: { ...base.session },
-		updated: base.updated
-	};
-}
-function planDots(steps, kinds, max = 10) {
-	return {
-		dots: steps.slice(0, max).map((s) => ({ perch: stepActor(s, kinds) === "you" })),
-		more: Math.max(0, steps.length - max)
-	};
-}
-function savedStopOrder(plans) {
-	return [...plans.filter((p) => p.builtin), ...plans.filter((p) => !p.builtin)];
-}
-var NAME_MAX = 120;
-function checkRename(raw, plans, selfId) {
-	const name = raw.trim();
-	if (!name) return {
-		ok: false,
-		error: "A saved route needs a name"
-	};
-	if (name.length > NAME_MAX) return {
-		ok: false,
-		error: "Keep the name under 120 characters"
-	};
-	const clash = plans.find((p) => p.id !== selfId && p.name.trim().toLowerCase() === name.toLowerCase());
-	if (clash) return {
-		ok: false,
-		error: "Another saved route is already called “" + clash.name.trim() + "”"
-	};
-	return {
-		ok: true,
-		name
-	};
-}
-var isRemoveKey = (key) => key === "Delete" || key === "Backspace";
-var HANDOFF_KIND = "handoff";
-function handoffLinks(flights) {
-	const out = [];
-	for (const f of flights || []) for (const st of f.steps || []) {
-		if (st.kind !== HANDOFF_KIND) continue;
-		const detail = f.step_states?.[st.id]?.detail || {};
-		const child = typeof detail.child === "string" ? detail.child : "";
-		const raw = String(st.config?.target ?? "");
-		const target = child || (isGroundedKey(raw) ? groundedIdOf(raw) : "");
-		if (!target) continue;
-		const session = String((child && typeof detail.session === "string" ? detail.session : st.config?.session) || "new");
-		out.push({
-			fromFlight: f.id,
-			fromStep: st.id,
-			stepTitle: st.title || "Start a route",
-			fromSession: f.session || "",
-			fromName: f.plan_name || "",
-			target,
-			started: !!child,
-			session
-		});
-	}
-	return out;
-}
-var sessionWord = (s, nameOf = (t) => t) => !s || s === "new" ? "a new session" : nameOf(s);
-function triggerHeadFor(f, flights, nameOf = (t) => t) {
-	const link = handoffLinks(flights).find((l) => l.target === f.id && !l.started);
-	if (!link) return null;
-	return {
-		kind: "trigger",
-		title: "When " + (link.fromSession ? nameOf(link.fromSession) : link.fromName || "a route") + " reaches " + link.stepTitle,
-		sub: "runs on " + sessionWord(link.session, nameOf),
-		session: link.session,
-		color: chainColor(link.fromSession),
-		from: {
-			flight: link.fromFlight,
-			step: link.fromStep,
-			title: link.stepTitle
-		}
-	};
-}
-function handoffStepFor(def, taken, target) {
-	const st = newStep(def, taken);
-	return {
-		...st,
-		config: {
-			...st.config,
-			target,
-			session: "new",
-			wait: false
-		}
-	};
-}
-var DEFAULT_EDITOR_PREFIX = "Default · ";
-var defaultEditorName = (label) => DEFAULT_EDITOR_PREFIX + label;
-var sameSource = (a, b) => !!a && !!b && a.kind === b.kind && a.target === b.target;
-var isDefaultEditor = (f) => !!f?.edits_default?.kind && !!f.edits_default.target;
-function editorFor(flights, ref) {
-	return (flights || []).find((f) => f.state === "grounded" && sameSource(f.edits_default, ref)) || null;
-}
-function editorLabel(f) {
-	const n = (f.plan_name || "").trim();
-	if (n.startsWith(DEFAULT_EDITOR_PREFIX) && n.length > 10) return n.slice(10);
-	return n && n !== "Stops" ? n : f.edits_default?.target || "";
-}
-function chainRunFor(f, headKind, make) {
-	if (isDefaultEditor(f) || !f.steps.length || headKind === "trigger") return null;
-	return make();
-}
-function editorTitle(label) {
-	const at = label.indexOf(" · ");
-	if (at <= 0 || at + 3 >= label.length) return {
-		kind: "",
-		name: label
-	};
-	return {
-		kind: label.slice(0, at),
-		name: label.slice(at + 3)
-	};
-}
-function sameValue(a, b) {
-	if (a === b) return true;
-	if (Array.isArray(a) || Array.isArray(b)) {
-		if (!Array.isArray(a) || !Array.isArray(b) || a.length !== b.length) return false;
-		return a.every((v, i) => sameValue(v, b[i]));
-	}
-	if (!a || !b || typeof a !== "object" || typeof b !== "object") return false;
-	const ka = Object.keys(a).filter((k) => a[k] !== void 0);
-	const kb = Object.keys(b).filter((k) => b[k] !== void 0);
-	return ka.length === kb.length && ka.every((k) => sameValue(a[k], b[k]));
-}
-function defaultChanged(steps, base) {
-	if (steps.length !== base.length) return true;
-	return steps.some((s, i) => {
-		const b = base[i];
-		return s.kind !== b.kind || s.title !== b.title || (s.on_fail || "") !== (b.on_fail || "") || !!s.halt !== !!b.halt || (s.when || "") !== (b.when || "") || !sameValue(s.config || {}, b.config || {});
-	});
-}
-function lastRunWords(last, now) {
-	const label = last.state === "done" ? "Last run done" : "Last run stopped";
-	return {
-		label,
-		title: label + (last.at ? " · " + relTime(last.at, now === void 0 ? {} : { now }) : "") + (last.reason ? " — " + last.reason : "")
-	};
-}
-function runChip(f) {
-	const step = f.steps[f.cursor];
-	if (atHaltPoint(f)) return {
-		label: haltPointLabel(step?.title),
-		tone: "attention",
-		title: "Paused at your halt point before “" + (step?.title || "the next stop") + "” — Carry on to go on"
-	};
-	if (f.state === "halted") {
-		const why = haltedWhy(step?.title, f.reason);
-		return {
-			label: STATE_WORDS.halted.label,
-			tone: "broken",
-			title: STATE_WORDS.halted.label + (step ? " at “" + step.title + "”" : "") + (why ? " — " + why : "") + ". Retry or Skip it on the stop."
-		};
-	}
-	if (f.state === "waiting_you") {
-		const why = perchWhy(f);
-		return {
-			label: perchedOnYou(step?.title),
-			tone: "attention",
-			title: (why || "Waiting on you") + (step ? " — at “" + step.title + "”" : "")
-		};
-	}
-	if (f.state === "paused") return f.reason ? {
-		label: "Paused",
-		tone: "muted",
-		title: "Paused: " + f.reason + " — Carry on (in More, or on its stop) to go on"
-	} : {
-		label: PAUSED_BY_YOU_LABEL,
-		tone: "muted",
-		title: "Paused by you: Carry on (in More, or on its stop) to go on"
-	};
-	if (f.state === "running") return {
-		label: "Running",
-		tone: "working",
-		title: "Running" + (step ? " “" + step.title + "”" : "")
-	};
-	return {
-		label: f.state === "ready" ? "Ready" : f.state === "done" ? "Done" : f.state === "cancelled" ? "Stopped" : "Not started",
-		tone: "muted",
-		title: ""
-	};
-}
-function freeRunNeedsYou(f) {
-	if (!isFreeRun(f)) return false;
-	return f.state === "halted" || f.state === "waiting_you" || atHaltPoint(f);
-}
-function groundedShown(flights, mode, query, nameOf) {
-	if (mode === "one") return [];
-	const q = query.trim().toLowerCase();
-	const all = groundedFlights(flights);
-	return (mode === "perched" ? all.filter(freeRunNeedsYou) : all).filter((f) => !q || nameOf(f).toLowerCase().includes(q));
-}
-function perchWhy(f) {
-	const step = f.steps[f.cursor];
-	if (atHaltPoint(f)) return "Paused at your halt point — Carry on when you're ready";
-	const rec = step ? f.step_states?.[step.id] : void 0;
-	const failed = String((rec?.detail)?.failed_reason ?? "").trim();
-	if (f.state === "halted") return haltedWhy(step?.title, f.reason || failed);
-	if (f.state !== "waiting_you" && f.state !== "paused") return "";
-	const words = [
-		String(rec?.note || "").trim(),
-		failed,
-		String(f.reason || "").trim()
-	].find((w) => w && !/^needs you\.?$/i.test(w)) || "";
-	return words ? haltedWhy(step?.title, words) : "";
-}
-var ROUTE_EDITS_KEY = "mf_sky_route_edits";
-function readRouteEdits(raw) {
-	if (!raw) return {};
-	try {
-		const v = JSON.parse(raw);
-		if (!v || typeof v !== "object" || Array.isArray(v)) return {};
-		return Object.fromEntries(Object.entries(v).filter((e) => typeof e[1] === "string" && !!e[1]));
-	} catch {
-		return {};
-	}
-}
-function editedPlanOf(flightId, edits, plans) {
-	const id = edits[flightId];
-	return id && plans.find((p) => p.id === id) || null;
-}
-var savedWords$1 = (name, updated) => (updated ? "Updated “" : "Saved “") + name + "” — routes already running keep their own copy";
-//#endregion
-//#region src/lib/stopCatalog.ts
-var DEFAULT_KINDS = [
-	"agent",
-	"you",
-	"ship",
-	"verify",
-	"wait",
-	"loop"
-];
-function defaultKinds(kinds) {
-	const out = [];
-	for (const k of DEFAULT_KINDS) {
-		const def = kinds.find((d) => d.kind === k);
-		if (def) out.push(def);
-	}
-	return out;
-}
-function catalogKinds(kinds) {
-	const first = defaultKinds(kinds);
-	return [...first, ...kinds.filter((k) => !first.includes(k))];
-}
-function catalogMatch(query, ...texts) {
-	const words = query.toLowerCase().split(/\s+/).filter(Boolean);
-	if (!words.length) return true;
-	const hay = texts.filter(Boolean).join("\n").toLowerCase();
-	return words.every((w) => hay.includes(w));
-}
-function filterKinds(kinds, query) {
-	return kinds.filter((k) => catalogMatch(query, kindName(k), k.label, k.kind, k.summary));
-}
-function filterPlans(plans, query) {
-	return plans.filter((p) => catalogMatch(query, p.name, p.description, ...(p.steps || []).map((s) => s.title)));
-}
-function savedChainLabel(stops) {
-	return "Saved route · " + stops + (stops === 1 ? " stop" : " stops");
-}
-function planPath(plan) {
-	return plan.steps.map((s) => s.title).join(" → ");
-}
-function stopDragData(def) {
-	return [[STOP_MIME, def.kind], ["text/plain", kindName(def)]];
-}
-function savedDragData(plan) {
-	return [[FLYWAY_MIME, plan.id], ["text/plain", plan.name]];
-}
-var SHELF_KEY = "mf_sky_shelf";
-var defaultShelf = () => ({
-	kinds: [...DEFAULT_KINDS],
-	plans: []
-});
-function readShelf(raw) {
-	if (!raw) return defaultShelf();
-	try {
-		const v = JSON.parse(raw);
-		const list = (x) => Array.isArray(x) ? x.filter((k) => typeof k === "string") : null;
-		const kinds = list(v?.kinds);
-		const plans = list(v?.plans);
-		if (!kinds || !plans) return defaultShelf();
-		return {
-			kinds,
-			plans
-		};
-	} catch {
-		return defaultShelf();
-	}
-}
-var onShelf = (pick, d) => "kind" in d ? pick.kinds.includes(d.kind) : pick.plans.includes(d.planId);
-function toggleShelf(pick, d) {
-	if ("kind" in d) {
-		const on = pick.kinds.includes(d.kind);
-		return {
-			...pick,
-			kinds: on ? pick.kinds.filter((k) => k !== d.kind) : [...pick.kinds, d.kind]
-		};
-	}
-	const on = pick.plans.includes(d.planId);
-	return {
-		...pick,
-		plans: on ? pick.plans.filter((k) => k !== d.planId) : [...pick.plans, d.planId]
-	};
-}
-function shelfKinds(pick, kinds) {
-	const by = new Map(kinds.map((k) => [k.kind, k]));
-	return pick.kinds.map((k) => by.get(k)).filter((k) => !!k);
-}
-function shelfPlans(pick, plans) {
-	return plans.filter((p) => pick.plans.includes(p.id));
-}
-var familyOrder = [
-	"work",
-	"ship",
-	"outside",
-	"people"
-];
-function familyLabel(family) {
-	const f = (family || "").trim();
-	if (!f) return "Other";
-	return f.charAt(0).toUpperCase() + f.slice(1);
-}
-var hasFamilies = (kinds) => kinds.some((k) => !!k.family);
-function familyGroups(kinds, grouped = hasFamilies(kinds)) {
-	if (!grouped) return kinds.length ? [{
-		family: "",
-		label: "",
-		items: [...kinds]
-	}] : [];
-	const by = new Map(familyOrder.map((f) => [f, []]));
-	const other = [];
-	for (const k of kinds) {
-		const f = (k.family || "").trim();
-		if (!f || f === "other") other.push(k);
-		else by.set(f, [...by.get(f) || [], k]);
-	}
-	return [...[...by].map(([family, items]) => ({
-		family,
-		label: familyLabel(family),
-		items
-	})), {
-		family: "other",
-		label: "Other",
-		items: other
-	}].filter((g) => g.items.length);
-}
-function catalogCards(kinds, plans, query) {
-	const grouped = hasFamilies(kinds);
-	const groups = familyGroups(filterKinds(catalogKinds(kinds), query), grouped).map((g) => ({
-		...g,
-		items: g.items.map((def) => ({
-			section: "blocks",
-			key: "kind:" + def.kind,
-			drop: { kind: def.kind },
-			name: kindName(def),
-			perch: def.actor === "you",
-			def
-		}))
-	}));
-	const blocks = groups.flatMap((g) => g.items);
-	const multi = filterPlans(plans, query).map((plan) => ({
-		section: "multi",
-		key: "plan:" + plan.id,
-		drop: { planId: plan.id },
-		name: plan.name,
-		builtin: !!plan.builtin,
-		path: planPath(plan),
-		plan
-	}));
-	return {
-		blocks,
-		groups,
-		grouped,
-		multi,
-		all: [...blocks, ...multi]
-	};
-}
-function gridMove(at, key, sizes, cols) {
-	const n = sizes.reduce((a, b) => a + b, 0);
-	if (!n) return -1;
-	if (at < 0 || at >= n) return 0;
-	const c = Math.max(1, Math.floor(cols) || 1);
-	if (key === "ArrowRight") return Math.min(at + 1, n - 1);
-	if (key === "ArrowLeft") return Math.max(at - 1, 0);
-	if (key !== "ArrowDown" && key !== "ArrowUp") return at;
-	const starts = [];
-	sizes.reduce((s, size) => (starts.push(s), s + size), 0);
-	let s = 0;
-	while (at >= starts[s] + sizes[s]) s++;
-	const i = at - starts[s];
-	const col = i % c;
-	const row = Math.floor(i / c);
-	if (key === "ArrowDown") {
-		if (row < Math.floor((sizes[s] - 1) / c)) return starts[s] + Math.min(i + c, sizes[s] - 1);
-		for (let t = s + 1; t < sizes.length; t++) if (sizes[t]) return starts[t] + Math.min(col, sizes[t] - 1);
-		return at;
-	}
-	if (row > 0) return at - c;
-	for (let t = s - 1; t >= 0; t--) {
-		if (!sizes[t]) continue;
-		const last = Math.floor((sizes[t] - 1) / c) * c;
-		return starts[t] + Math.min(last + col, sizes[t] - 1);
-	}
-	return at;
-}
-var renamable = (plan) => !/^builtin:[a-z]+@/.test(plan.id);
-function cardMenu(plan, shelved, opts = {}) {
-	return [
-		...renamable(plan) ? [{
-			key: "rename",
-			label: "Rename"
-		}] : [],
-		...opts.edit ? [{
-			key: "edit",
-			label: "Edit its stops"
-		}] : [],
-		{
-			key: "takeoff",
-			label: "What starts it…"
-		},
-		{
-			key: "shelf",
-			label: shelved ? "Take off the shelf" : "Put on the shelf"
-		},
-		{
-			key: "export",
-			label: "Export to a file"
-		},
-		plan.builtin ? {
-			key: "reset",
-			label: "Reset to default"
-		} : {
-			key: "delete",
-			label: "Delete",
-			danger: true
-		}
-	];
-}
-//#endregion
-//#region src/lib/whenHelp.ts
-var WHEN_GRAMMAR = [
-	{
-		condition: "diff touches <glob>[, <glob>…]",
-		meaning: "a changed file (vs the base) matches any glob: frontend/**, *.sql, migrations/"
-	},
-	{
-		condition: "diff lines > N  /  < N",
-		meaning: "added + removed lines vs the base"
-	},
-	{
-		condition: "files > N  /  < N",
-		meaning: "changed files vs the base"
-	},
-	{
-		condition: "weekday  /  weekend",
-		meaning: "the server's local day"
-	},
-	{
-		condition: "hour between H and H",
-		meaning: "the local hour is in [H, H) — may wrap past midnight"
-	},
-	{
-		condition: "branch matches <glob>",
-		meaning: "the session's branch"
-	},
-	{
-		condition: "label <name>",
-		meaning: "the PR / issue carries that label"
-	},
-	{
-		condition: "judge is <value>  /  judge <sid> is <value>",
-		meaning: "the nearest earlier Judge stop's answer (or that stop's)"
-	},
-	{
-		condition: "always  /  never",
-		meaning: "—"
-	}
-];
-var WHEN_COMBINE = "Case doesn't matter. Combine with and / or (and binds tighter), put not in front to flip one.";
-var WHEN_MAX = 300;
-var WHEN_DEBOUNCE_MS = 300;
-function looksLikeWhen(text) {
-	const t = String(text ?? "");
-	return !!t.trim() && !/[\r\n]/.test(t) && t.length <= WHEN_MAX;
-}
-async function checkWhen(expr) {
-	try {
-		return asCheck(await api("/api/flights/when?expr=" + encodeURIComponent(expr)));
-	} catch (err) {
-		if (err instanceof ApiError && err.status !== 404) return asCheck(err.body);
-		return null;
-	}
-}
-function asCheck(d) {
-	if (!d || typeof d !== "object" || typeof d.ok !== "boolean") return null;
-	const r = d;
-	return {
-		ok: !!r.ok,
-		canonical: String(r.canonical ?? ""),
-		error: String(r.error ?? ""),
-		field: String(r.field ?? "")
-	};
-}
-function whenError(text, res) {
-	if (!String(text ?? "").trim()) return "";
-	if (/[\r\n]/.test(text)) return "One line, please.";
-	if (text.length > WHEN_MAX) return "Too long — 300 characters at most.";
-	return res && !res.ok ? res.error || "That condition doesn't parse." : "";
-}
-function whenChecker(opts) {
-	const delay = opts.delay ?? WHEN_DEBOUNCE_MS;
-	let latest = "";
-	let timer = null;
-	let answered = null;
-	let blurred = false;
-	let unsupported = false;
-	let dead = false;
-	const stop = () => {
-		if (timer) clearTimeout(timer);
-		timer = null;
-	};
-	const settle = (text, res) => {
-		if (dead || text !== latest) return;
-		answered = {
-			text,
-			res
-		};
-		opts.onResult(text, res);
-		if (blurred && res?.ok && res.canonical && res.canonical !== text) opts.onCanonical(res.canonical);
-	};
-	const ask = (text) => {
-		stop();
-		if (answered?.text === text) return settle(text, answered.res);
-		if (unsupported || !looksLikeWhen(text)) return settle(text, null);
-		opts.check(text).then((res) => {
-			if (res === null) unsupported = true;
-			settle(text, res);
-		}, () => settle(text, null));
-	};
-	return {
-		input(text) {
-			latest = text;
-			blurred = false;
-			stop();
-			if (!text.trim() || unsupported || !looksLikeWhen(text)) return settle(text, null);
-			timer = setTimeout(() => ask(text), delay);
-		},
-		blur(text) {
-			latest = text;
-			blurred = true;
-			if (text.trim()) ask(text);
-		},
-		focus() {
-			blurred = false;
-		},
-		cancel() {
-			dead = true;
-			stop();
-		}
-	};
-}
-//#endregion
-//#region src/components/routes/LaneRoutePicker.tsx
-var NOT_FROM_HERE = "Start it on the session once it is made (its Route tab)";
-function lanesFirst(plans) {
-	const all = [...plans ?? []];
-	return [...all.filter((p) => p.lane), ...all.filter((p) => !p.lane)];
-}
-function laneRouteWhy(id, offered, disabledReason) {
-	const lane = laneOfRoute(id);
-	if (!lane) return NOT_FROM_HERE;
-	if (offered && !offered.includes(lane)) return "Not offered here";
-	return disabledReason?.[lane] || "";
-}
-function LaneRoutePicker({ id, label = "Route", value, onChange, lanes, disabledReason, noPreview }) {
-	const plans = useFlightPlans();
-	const kinds = useFlightKinds();
-	const ordered = (0, import_react.useMemo)(() => lanesFirst(plans.data), [plans.data]);
-	const why = (0, import_react.useCallback)((rid) => laneRouteWhy(rid, lanes, disabledReason), [lanes, disabledReason]);
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-		id,
-		className: "lane-route-picker",
-		children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(RoutePickerView, {
-			label,
-			value: routeOfLane(value),
-			onChange: (rid) => {
-				const lane = laneOfRoute(rid);
-				if (lane && !why(rid)) onChange(lane);
-			},
-			plans: ordered,
-			kinds: kinds.data,
-			why,
-			noPreview
-		})
-	});
-}
-//#endregion
-//#region src/components/dialogs/FastTrackChoice.tsx
-function Seg({ value, options, onChange, label, id }) {
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-		className: "rt-seg",
-		role: "group",
-		"aria-label": label,
-		id,
-		children: options.map((o) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-			type: "button",
-			className: "rt-seg-opt" + (o.v === value ? " on" : ""),
-			"aria-pressed": o.v === value,
-			title: o.title,
-			disabled: o.disabled || void 0,
-			onClick: () => onChange(o.v),
-			children: o.label
-		}, o.v))
-	});
-}
-function FastTrackChoice({ id, label, value, onChange, askFirst, onAskFirst, lanes = LANE_CHOICES, laneLabel, laneTitle, disabledReason, askReason, routes }) {
-	const askWhy = askReason || (askFirstApplies(value) ? "" : "Just the agent: nothing is committed, pushed or merged for you");
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [routes ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(LaneRoutePicker, {
-		id,
-		label,
-		value,
-		onChange,
-		lanes,
-		disabledReason
-	}) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Seg, {
-		id,
-		label,
-		value,
-		options: lanes.map((l) => ({
-			v: l,
-			label: laneLabel?.[l] || LANE_LABEL[l],
-			title: disabledReason?.[l] || laneTitle?.[l] || LANE_DESC[l],
-			disabled: !!disabledReason?.[l]
-		})),
-		onChange
-	}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
-		className: "check rt-ask" + (askWhy ? " disabled" : ""),
-		title: askWhy || ASK_FIRST_DESC,
-		children: [
-			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
-				type: "checkbox",
-				id: id + "-ask",
-				checked: !askWhy && askFirst,
-				disabled: !!askWhy,
-				onChange: (e) => onAskFirst(e.target.checked)
-			}),
-			ASK_FIRST_LABEL,
-			askWhy && !askReason && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-				className: "muted",
-				children: " (needs a route that commits)"
-			})
-		]
-	})] });
-}
-//#endregion
-//#region src/components/flights/controls.tsx
-function FlField({ label, hint, children, wide }) {
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-		className: "fl-fld" + (wide ? " fl-fld-wide" : ""),
-		children: [
-			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-				className: "fl-fld-label",
-				children: label
-			}),
-			children,
-			hint && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-				className: "fl-fld-hint",
-				children: hint
-			})
-		]
-	});
-}
-function TextField({ value, onChange, placeholder, label, mono, id, onEnter }) {
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
-		id,
-		type: "text",
-		className: "fl-input" + (mono ? " fl-mono" : ""),
-		"aria-label": label,
-		value,
-		placeholder,
-		spellCheck: !mono,
-		onChange: (e) => onChange(e.target.value),
-		onKeyDown: (e) => {
-			if (e.key === "Enter" && onEnter) {
-				e.preventDefault();
-				onEnter();
-			}
-		}
-	});
-}
-function PromptBox({ value, onChange, placeholder, label, rows = 3, mono, onSubmit, id }) {
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("textarea", {
-		id,
-		className: "fl-prompt" + (mono ? " fl-mono" : ""),
-		"aria-label": label,
-		rows,
-		value,
-		placeholder,
-		spellCheck: !mono,
-		onChange: (e) => onChange(e.target.value),
-		onKeyDown: (e) => {
-			if (onSubmit && e.key === "Enter" && (e.ctrlKey || e.metaKey)) {
-				e.preventDefault();
-				onSubmit();
-			}
-		}
-	});
-}
-function NumberField$1({ value, onChange, unit, label, min = 0 }) {
-	const shown = value === void 0 || value === null || value === "" ? "" : String(value);
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
-		className: "fl-num",
-		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
-			type: "text",
-			inputMode: "numeric",
-			className: "fl-input fl-num-input",
-			"aria-label": label + (unit ? " (" + unit + ")" : ""),
-			value: shown,
-			onChange: (e) => {
-				const raw = e.target.value.replace(/[^\d]/g, "");
-				onChange(raw === "" ? "" : Math.max(min, Math.trunc(Number(raw))));
-			}
-		}), unit && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-			className: "fl-num-unit",
-			children: unit
-		})]
-	});
-}
-function Toggle({ on, onChange, label, title }) {
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
-		type: "button",
-		className: "fl-toggle" + (on ? " on" : ""),
-		"aria-pressed": on,
-		title,
-		onClick: () => onChange(!on),
-		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-			className: "fl-toggle-track",
-			"aria-hidden": "true",
-			children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "fl-toggle-knob" })
-		}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-			className: "fl-toggle-label",
-			children: label
-		})]
-	});
-}
-function ChipRow({ value, options, onChange, label, className, field }) {
-	const id = (0, import_react.useId)();
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-		className: "fl-chiprow" + (className ? " " + className : ""),
-		role: "radiogroup",
-		"aria-label": label,
-		id,
-		...field,
-		children: options.map((o) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-			type: "button",
-			role: "radio",
-			"aria-checked": o.value === value,
-			className: "fl-pick" + (o.value === value ? " on" : "") + (o.value === "" ? " fl-pick-default" : ""),
-			title: o.title,
-			"data-value": o.value,
-			onClick: () => onChange(o.value),
-			children: o.label
-		}, o.value || "default"))
-	});
-}
-function DurationField({ value, onChange, label }) {
-	const secs = value === void 0 || value === null || value === "" ? null : Math.max(0, Math.trunc(Number(value) || 0));
-	const auto = secs && secs % 3600 === 0 ? "h" : secs && secs % 60 === 0 ? "min" : secs ? "s" : "min";
-	const [picked, setPicked] = (0, import_react.useState)(null);
-	const unit = picked ?? auto;
-	const per = DURATION_UNITS[unit];
-	const amount = secs === null ? "" : secs % per === 0 ? secs / per : Math.round(secs / per * 100) / 100;
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
-		className: "fl-num fl-duration",
-		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
-			type: "text",
-			inputMode: "decimal",
-			className: "fl-input fl-num-input",
-			"aria-label": label + " (" + unit + ")",
-			value: String(amount),
-			onChange: (e) => {
-				const raw = e.target.value.replace(/[^\d.]/g, "");
-				onChange(raw === "" ? "" : Math.max(0, Math.round(Number(raw) * per)));
-			}
-		}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Seg, {
-			label: label + " unit",
-			value: unit,
-			options: [
-				{
-					v: "s",
-					label: "sec"
-				},
-				{
-					v: "min",
-					label: "min"
-				},
-				{
-					v: "h",
-					label: "hours"
-				}
-			],
-			onChange: (x) => {
-				const next = x;
-				setPicked(next);
-				if (secs !== null) onChange(Math.max(0, Math.round(Number(amount) * DURATION_UNITS[next])));
-			}
-		})]
-	});
-}
-var DURATION_UNITS = {
-	s: 1,
-	min: 60,
-	h: 3600
-};
-//#endregion
-//#region src/components/flights/VerifyStopFields.tsx
-var VERIFY_OWN_FIELDS = [
-	"where",
-	"ready",
-	"ready_minutes",
-	"who",
-	"notes",
-	"post_to_pr",
-	"wait_live"
-];
-var isVerifyEditor = (kind, def) => kind === "verify" && !!def?.fields?.some((f) => f.name === "where");
-function verifySteps(v, envs) {
-	const when = verifyWhenWords({
-		where: v.where,
-		ready: v.ready || "now",
-		ready_minutes: v.ready_minutes || 0
-	}, envs);
-	return [
-		"Its agent comes up with its own steps from what it built, runs them, and shows evidence for each.",
-		v.where === WHERE_BRANCH ? "It runs on this branch's code — a fresh checkout, nothing deployed — " + when + "." : "It runs against " + v.where + " — the deployed environment of that name in this repo's Verify settings — " + when + ".",
-		v.who === "agent" ? "The route goes on by itself when every step passes; it waits on you only if something ends blocked or failed." : v.who === "you" ? "The route always waits for you to confirm, even when every step passes." : "The route waits on you for the steps only a person can do; when every step passes it goes on."
-	];
-}
-function VerifyExplainer({ v, envs }) {
-	const lines = verifySteps(v, envs);
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("ol", {
-		className: "vf-explain fl-fld-wide",
-		"aria-label": "What this stop does",
-		children: lines.map((t, i) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("li", { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-			className: "vf-explain-n",
-			"aria-hidden": "true",
-			children: "①②③"[i]
-		}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: t })] }, i))
-	});
-}
-function VerifyStopFields({ config, def, readOnly, onChange, renderField }) {
-	const v = verifyConfig(config);
-	const envs = useVerifyEnvironments(!readOnly);
-	const set = (patch) => !readOnly && onChange(withVerifyChoice(config, patch));
-	const fieldOf = (name) => def?.fields.find((f) => f.name === name);
-	const label = (name, d) => fieldOf(name)?.label || d;
-	const askField = fieldOf("ask");
-	const extra = (def?.fields || []).filter((f) => !VERIFY_OWN_FIELDS.includes(f.name) && f !== askField);
-	const minutes = showsReadyMinutes(v.ready);
-	const envList = envs.isError ? null : envs.data || null;
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
-		/* @__PURE__ */ (0, import_jsx_runtime.jsx)(VerifyExplainer, {
-			v,
-			envs: envList
-		}),
-		/* @__PURE__ */ (0, import_jsx_runtime.jsx)(WherePicker, {
-			label: label("where", "Where"),
-			value: v.where,
-			envs: envList,
-			failed: envs.isError,
-			readOnly,
-			onChange: (where) => set({ where })
-		}),
-		/* @__PURE__ */ (0, import_jsx_runtime.jsx)(FlField, {
-			label: label("ready", "Ready when"),
-			children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Seg, {
-				label: label("ready", "Ready when"),
-				value: v.ready,
-				options: readyChoices(v.where).map((o) => ({
-					v: o.value,
-					label: optionLabel$1(fieldOf("ready"), o.value, o.label),
-					disabled: readOnly
-				})),
-				onChange: (ready) => set({ ready })
-			})
-		}),
-		minutes && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(FlField, {
-			label: label("ready_minutes", "Minutes"),
-			hint: (v.where === WHERE_BRANCH ? "0 = right after it" : READY_MINUTES_HINT) + " · 0 to " + READY_MINUTES_MAX + " min (24 h)",
-			children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(NumberField$1, {
-				label: label("ready_minutes", "Minutes"),
-				unit: "min",
-				value: v.ready_minutes,
-				onChange: (x) => set({ ready_minutes: x === "" ? 0 : Math.min(READY_MINUTES_MAX, x) })
-			})
-		}),
-		/* @__PURE__ */ (0, import_jsx_runtime.jsx)(FlField, {
-			label: label("who", "Who checks"),
-			wide: true,
-			children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-				className: "vf-who",
-				role: "radiogroup",
-				"aria-label": label("who", "Who checks"),
-				children: WHO_CHOICES.map((c) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
-					type: "button",
-					role: "radio",
-					"aria-checked": v.who === c.value,
-					className: "vf-who-opt" + (v.who === c.value ? " on" : ""),
-					"data-value": c.value,
-					onClick: () => set({ who: c.value }),
-					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("strong", { children: c.label }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-						className: "muted",
-						children: c.explain
-					})]
-				}, c.value))
-			})
-		}),
-		askField && renderField(askField),
-		/* @__PURE__ */ (0, import_jsx_runtime.jsx)(FlField, {
-			label: label("notes", "Notes for this check"),
-			wide: true,
-			hint: "For this stop only — on top of the repo's standing notes.",
-			children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(PromptBox, {
-				label: label("notes", "Notes for this check"),
-				rows: 2,
-				value: v.notes,
-				placeholder: "e.g. Log in as the QA user; check the export button too.",
-				onChange: (t) => set({ notes: t.slice(0, VERIFY_NOTES_MAX) })
-			})
-		}),
-		/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-			className: "fl-fld",
-			children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Toggle, {
-				on: v.post_to_pr,
-				label: label("post_to_pr", "Post the results to the PR"),
-				title: "When the stop finishes, its results go on the session's PR as a comment",
-				onChange: (x) => set({ post_to_pr: x })
-			}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-				className: "fl-fld-hint",
-				children: "Off: the results stay in MindFlock. On: when the stop finishes they also go on the session's PR as a comment (needs a PR)."
-			})]
-		}),
-		extra.map((f) => renderField(f))
-	] });
-}
-function WherePicker({ label, value, envs, failed, readOnly, onChange }) {
-	if (failed) return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(FlField, {
-		label,
-		wide: true,
-		hint: WHERE_TYPED_HINT,
-		children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(TextField, {
-			label,
-			value,
-			placeholder: "branch or an environment name",
-			onChange: (x) => !readOnly && onChange(x.trim())
-		})
-	});
-	const opts = whereOptions(envs, value);
-	const unknown = !!envs && opts.some((o) => o.custom && o.value === value);
-	const hint = whereHint(value, envs, unknown);
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(FlField, {
-		label,
-		wide: true,
-		hint: hint ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-			className: "vf-where-hint" + (unknown ? " vf-where-unknown" : ""),
-			children: hint
-		}) : void 0,
-		children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ChipRow, {
-			label,
-			value,
-			options: opts.map((o) => ({
-				value: o.value,
-				label: o.custom ? o.label + " (unknown)" : o.label,
-				title: o.title
-			})),
-			onChange: (x) => !readOnly && onChange(x)
-		})
-	});
-}
-var WHERE_TYPED_HINT = "“branch” = this branch's own code; any other name must match an environment in this repo's Verify settings";
-function whereHint(value, envs, unknown) {
-	if (value === WHERE_BRANCH) return "A fresh checkout of this branch — nothing deployed. Pick an environment to check a deployed copy instead.";
-	if (unknown) return "“" + value + "” is not an environment of any watched repo — pick one above, or add it on the repo's Verify card (Incoming work). The stop fails while it is unknown.";
-	const t = envTitle(value, envs);
-	return t ? "The deployed copy: " + t : "";
-}
-function stopVerifyOf(v, stopPlan, here) {
-	if (!v || typeof v.state !== "string") return null;
-	if (stopPlan) return v.plan === stopPlan ? v : null;
-	return here ? v : null;
-}
-function VerifyStopLive({ verify, session }) {
-	if (!verify) return null;
-	const word = verifyWord(verify.state);
-	if (!word) return null;
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("section", {
-		className: "vf-live",
-		"aria-label": "This stop's Verify",
-		"data-verify": verify.state,
-		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-			className: "fl-fld-label",
-			children: "Verify"
-		}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
-			className: "vf-live-row",
-			children: [
-				/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("strong", {
-					className: "vf-live-word is-" + verify.state,
-					children: [
-						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-							"aria-hidden": "true",
-							children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Mark, { mark: verifyGlyph(verify.state) })
-						}),
-						" ",
-						word
-					]
-				}),
-				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-					className: "muted",
-					children: verifyProgress(verify)
-				}),
-				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-					type: "button",
-					className: "test-btn",
-					title: "The steps and their evidence",
-					onClick: () => openBehaviors({
-						planId: verify.plan,
-						title: session
-					}),
-					children: "Steps"
-				})
-			]
-		})]
-	});
-}
-//#endregion
-//#region src/components/flights/StopParts.tsx
-function kindName(def, kind = "") {
-	const k = def?.kind || kind;
-	if (k === "you") return "Wait for me";
-	if (k === "someone") return "Someone";
-	return def?.label || kind;
-}
-var escapeRe$1 = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-function paletteRank(query, primary, ...rest) {
-	const q = query.trim().toLowerCase();
-	if (!q) return 0;
-	if (!catalogMatch(q, primary, ...rest)) return -1;
-	const atWord = new RegExp("(^|[^\\p{L}\\p{N}])" + escapeRe$1(q), "u");
-	const p = primary.toLowerCase();
-	if (p.startsWith(q)) return 0;
-	if (atWord.test(p)) return 1;
-	if (rest.some((t) => !!t && atWord.test(t.toLowerCase()))) return 2;
-	return 3;
-}
-function paletteRows(kinds, saved, query) {
-	const ranked = (list, rank) => list.map((t, i) => ({
-		t,
-		i,
-		r: rank(t)
-	})).filter((x) => x.r >= 0).sort((a, b) => a.r - b.r || a.i - b.i);
-	const kindRank = (k) => paletteRank(query, kindName(k), k.label, k.kind, k.summary);
-	return [
-		...ranked(kinds.filter((k) => k.actor !== "you"), kindRank).map((x) => ({
-			group: "robot",
-			kind: x.t,
-			rank: x.r
-		})),
-		...ranked(kinds.filter((k) => k.actor === "you"), kindRank).map((x) => ({
-			group: "you",
-			kind: x.t,
-			rank: x.r
-		})),
-		...ranked(saved, (p) => paletteRank(query, p.name, p.title)).map((x) => ({
-			group: "saved",
-			saved: x.t,
-			rank: x.r
-		}))
-	];
-}
-function bestRow(rows) {
-	let best = -1;
-	rows.forEach((r, i) => {
-		if (best < 0 || r.rank < rows[best].rank) best = i;
-	});
-	return best;
-}
-function paletteKey(key, query, hi, count) {
-	if (key === "ArrowDown") return count ? { hi: hi < 0 ? 0 : (hi + 1) % count } : {};
-	if (key === "ArrowUp") return count ? { hi: hi <= 0 ? count - 1 : hi - 1 } : {};
-	if (key === "Enter") return hi >= 0 && hi < count ? { pick: hi } : {};
-	if (key === "Escape") return query ? { query: "" } : { close: true };
-	return null;
-}
-function StopPalette({ kinds, onPick, onClose, title = "Add a stop", saved = [], savedHead = "A saved route — all of its stops", extra, initialQuery = "" }) {
-	const [query, setQuery] = (0, import_react.useState)(initialQuery);
-	const [hiPick, setHi] = (0, import_react.useState)(null);
-	const listRef = (0, import_react.useRef)(null);
-	const rows = paletteRows(kinds, saved, query);
-	const hi = hiPick !== null && hiPick < rows.length ? hiPick : bestRow(rows);
-	(0, import_react.useEffect)(() => {
-		listRef.current?.querySelector(".is-hi")?.scrollIntoView?.({ block: "nearest" });
-	}, [hi, query]);
-	const pick = (r) => {
-		if (r.group !== "saved") onPick(r.kind);
-		else if (!r.saved.disabled) r.saved.onPick();
-	};
-	const typed = query.trim();
-	const uid = (0, import_react.useId)();
-	const listId = uid + "-list";
-	const rowId = (n) => uid + "-row-" + n;
-	const onFilterKey = (e) => {
-		e.stopPropagation();
-		if (e.nativeEvent.isComposing) return;
-		const out = paletteKey(e.key, query, hi, rows.length);
-		if (!out) return;
-		e.preventDefault();
-		if (out.hi !== void 0) setHi(out.hi);
-		if (out.query !== void 0) {
-			setQuery(out.query);
-			setHi(null);
-		}
-		if (out.pick !== void 0 && rows[out.pick]) pick(rows[out.pick]);
-		if (out.close) onClose();
-	};
-	const groups = [["robot", "MindFlock does"], ["you", "You do"]];
-	const numbered = rows.map((r, n) => ({
-		r,
-		n
-	}));
-	const chips = numbered.filter((x) => x.r.group === "saved");
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-		className: "fl-palette",
-		role: "dialog",
-		"aria-label": title,
-		onKeyDown: (e) => {
-			if (e.key === "Escape") {
-				e.stopPropagation();
-				e.preventDefault();
-				onClose();
-			}
-		},
-		children: [
-			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-				className: "fl-palette-top",
-				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("strong", { children: title }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-					type: "button",
-					className: "fl-icon-btn",
-					"aria-label": "Close",
-					title: "Close",
-					onClick: onClose,
-					children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
-						name: "x",
-						size: 14
-					})
-				})]
-			}),
-			kinds.length === 0 && saved.length === 0 ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
-				className: "fl-note muted",
-				children: "The stop list didn't load — this server may not know routes yet."
-			}) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
-				className: "fl-input fl-palette-filter",
-				type: "text",
-				placeholder: "Type to filter…",
-				"aria-label": "Filter stops",
-				role: "combobox",
-				"aria-expanded": "true",
-				"aria-autocomplete": "list",
-				"aria-controls": listId,
-				"aria-activedescendant": hi >= 0 ? rowId(hi) : void 0,
-				autoComplete: "off",
-				spellCheck: false,
-				autoFocus: true,
-				value: query,
-				onChange: (e) => {
-					setQuery(e.target.value);
-					setHi(null);
-				},
-				onKeyDown: onFilterKey
-			}),
-			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-				className: "fl-palette-list",
-				id: listId,
-				role: "listbox",
-				"aria-label": "Stops",
-				ref: listRef,
-				children: [
-					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-						className: "fl-palette-groups",
-						children: groups.map(([id, head]) => {
-							const list = numbered.filter((x) => x.r.group === id);
-							return list.length ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-								className: "fl-palette-group fl-palette-" + id,
-								children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-									className: "fl-palette-head",
-									children: head
-								}), list.map(({ r, n }) => r.group === "saved" ? null : /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
-									id: rowId(n),
-									type: "button",
-									role: "option",
-									"aria-selected": n === hi,
-									className: "fl-palette-item fl-kind-" + r.kind.actor + (n === hi ? " is-hi" : ""),
-									onClick: () => onPick(r.kind),
-									children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-										className: "fl-palette-icon",
-										children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(StopIcon, { kind: r.kind.actor === "you" ? "perch" : r.kind.kind })
-									}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
-										className: "fl-palette-words",
-										children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-											className: "fl-palette-label",
-											children: kindName(r.kind)
-										}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-											className: "fl-palette-summary",
-											children: r.kind.summary
-										})]
-									})]
-								}, r.kind.kind))]
-							}, id) : null;
-						})
-					}),
-					chips.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-						className: "fl-palette-flyways",
-						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-							className: "fl-palette-head",
-							children: savedHead
-						}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-							className: "fl-chiprow",
-							children: chips.map(({ r, n }) => r.group === "saved" ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-								id: rowId(n),
-								type: "button",
-								role: "option",
-								"aria-selected": n === hi,
-								className: "fl-pick" + (n === hi ? " is-hi" : ""),
-								disabled: r.saved.disabled,
-								title: r.saved.title,
-								onClick: () => r.saved.onPick(),
-								children: r.saved.name
-							}, r.saved.id) : null)
-						})]
-					}),
-					typed && rows.length === 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
-						className: "fl-note muted fl-palette-none",
-						children: [
-							"No stop matches “",
-							typed,
-							"”"
-						]
-					})
-				]
-			}),
-			extra
-		]
-	});
-}
-var CHOICE_WORDS = {
-	"join.of": {
-		all: "All workers",
-		spawned: "Its Split's workers"
-	},
-	"join.on_failed": {
-		halt: "Fail this stop",
-		continue: "Go on"
-	},
-	"budget.scope": {
-		flight: "Whole route",
-		here: "Here only"
-	}
-};
-function choiceLabel(field, value, label, kind = "") {
-	const words = CHOICE_WORDS[kind + "." + field]?.[value];
-	if (words) return words;
-	if (field === "lane") {
-		const lane = normalizeLane(value);
-		return lane ? LANE_LABEL[lane] : label;
-	}
-	if (field === "who") return value === "agent" ? "The agent" : value === "you" ? "You" : value === "both" ? "Both" : label;
-	return label;
-}
-function unitOf(f) {
-	if (/minutes$/.test(f.name) || /minutes/i.test(f.label)) return "min";
-	if (/rounds/.test(f.name)) return "rounds";
-	return "";
-}
-function cleanLabel$1(f) {
-	return f.label.replace(/\s*\((minutes|one per line)\)\s*$/i, "");
-}
-var boardDynamic = (f) => {
-	const d = String(f.dynamic || "");
-	return d === "chains" || d === "sessions" ? d : "";
-};
-function chainChoices(flights, plans) {
-	const out = [];
-	for (const f of groundedFlights(flights)) out.push({
-		value: "flight:" + f.id,
-		label: f.plan_name || "Route",
-		group: "On the Overview"
-	});
-	for (const p of plans || []) out.push({
-		value: "plan:" + p.id,
-		label: p.name,
-		group: "Saved routes — a fresh copy each time"
-	});
-	return out;
-}
-function sessionChoices(rows, nameOf = (t) => t) {
-	return [{
-		value: "new",
-		label: "a new session"
-	}, ...(rows || []).map((r) => ({
-		value: r.title,
-		label: nameOf(r.title)
-	}))];
-}
-function boardChoices(d) {
-	if (d === "chains") return chainChoices(queryClient.getQueryData(["flights"]), queryClient.getQueryData(["flight-plans"]));
-	return sessionChoices(queryClient.getQueryData(["instances"]), windowName);
-}
-function StopField({ f, value, onChange, readOnly, choices, kind = "", hint: hintIn, dim }) {
-	const v = value === void 0 ? f.default : value;
-	const label = cleanLabel$1(f);
-	const hint = hintIn ?? (kind ? fieldHint(kind, f.name) : "") ?? "";
-	const range = kind ? FIELD_RANGE[kind + "." + f.name] : void 0;
-	const num = (x) => kind ? clampField(kind, f.name, x) : x;
-	if (f.type === "select" && f.dynamic === "stops_before") return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(StopsBeforeField, {
-		label,
-		value: String(v ?? ""),
-		choices: choices || stopsBefore([], { id: "" }),
-		readOnly,
-		onChange,
-		hint: hint || void 0
-	});
-	const board = f.type === "select" ? boardDynamic(f) : "";
-	if (board) return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(BoardChoiceField, {
-		label,
-		kind: board,
-		value: String(v ?? ""),
-		choices: choices || boardChoices(board),
-		readOnly,
-		onChange
-	});
-	if (f.type === "bool") return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-		className: "fl-fld",
-		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Toggle, {
-			on: !!v,
-			onChange: (x) => !readOnly && onChange(x),
-			label: f.label
-		}), hint && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-			className: "fl-fld-hint",
-			children: hint
-		})]
-	});
-	if (f.type === "select") return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(FlField, {
-		label,
-		hint: hint || void 0,
-		children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Seg, {
-			label,
-			value: String(v ?? ""),
-			options: fieldOptions(f).map((o) => ({
-				v: o.value,
-				label: choiceLabel(f.name, o.value, o.label, kind),
-				disabled: readOnly
-			})),
-			onChange: (x) => onChange(x)
-		})
-	});
-	if (f.type === "duration") return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(FlField, {
-		label,
-		hint: hint || void 0,
-		children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-			className: "fl-dim-wrap" + (dim ? " fl-dim" : ""),
-			style: dim ? { opacity: .45 } : void 0,
-			"aria-disabled": dim || void 0,
-			children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(DurationField, {
-				label,
-				value: v,
-				onChange: (x) => !readOnly && onChange(num(x))
-			})
-		})
-	});
-	if (f.type === "int") return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(FlField, {
-		label,
-		hint: hint || void 0,
-		children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(NumberField$1, {
-			label,
-			unit: unitOf(f),
-			value: v,
-			min: range ? range[0] : 0,
-			onChange: (x) => !readOnly && onChange(num(x))
-		})
-	});
-	if (f.type === "textarea") {
-		const items = f.name === "items";
-		const text = Array.isArray(v) ? v.map(String).join("\n") : String(v ?? "");
-		return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(FlField, {
-			label,
-			wide: true,
-			hint: hint || (items ? "One item per line — each becomes a tick box." : void 0),
-			children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(PromptBox, {
-				label,
-				value: text,
-				rows: f.name === "prompt" ? 4 : 3,
-				mono: f.name === "command",
-				placeholder: f.placeholder,
-				onChange: (x) => !readOnly && onChange(x)
-			})
-		});
-	}
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(FlField, {
-		label,
-		hint: hint || void 0,
-		children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(TextField, {
-			label,
-			value: String(v ?? ""),
-			placeholder: f.placeholder,
-			onChange: (x) => !readOnly && onChange(x)
-		})
-	});
-}
-function StopsBeforeField({ label, value, choices, onChange, readOnly, hint = "The route goes back to this stop for each new run." }) {
-	const runs = [];
-	for (const c of choices) {
-		const g = c.group || "";
-		const last = runs[runs.length - 1];
-		if (last && last.group === g) last.items.push(c);
-		else runs.push({
-			group: g,
-			items: [c]
-		});
-	}
-	if (value && !choices.some((c) => c.value === value)) runs.push({
-		group: "",
-		items: [{
-			value,
-			label: "a stop no longer before this one"
-		}]
-	});
-	const pick = (x) => !readOnly && onChange(x);
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(FlField, {
-		label,
-		wide: true,
-		hint,
-		children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-			className: "fl-stops-before",
-			"data-dynamic": "stops_before",
-			children: runs.map((r, i) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-				className: "fl-stops-before-run" + (r.group ? " fl-stops-before-group" : ""),
-				children: [r.group && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-					className: "fl-stops-before-name",
-					children: r.group
-				}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ChipRow, {
-					label: r.group ? label + " — " + r.group : label,
-					value,
-					options: r.items.map((c) => ({
-						value: c.value,
-						label: c.label,
-						title: c.value ? void 0 : "Where the route (or this group) starts"
-					})),
-					onChange: pick
-				})]
-			}, i))
-		})
-	});
-}
-function BoardChoiceField({ label, kind, value, choices, onChange, readOnly }) {
-	const runs = [];
-	for (const c of choices) {
-		const g = c.group || "";
-		const last = runs[runs.length - 1];
-		if (last && last.group === g) last.items.push(c);
-		else runs.push({
-			group: g,
-			items: [c]
-		});
-	}
-	if (value && !choices.some((c) => c.value === value)) runs.push({
-		group: "",
-		items: [{
-			value,
-			label: kind === "chains" ? "a route no longer on the Overview" : value
-		}]
-	});
-	const pick = (x) => !readOnly && onChange(x);
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(FlField, {
-		label,
-		wide: true,
-		hint: kind === "chains" ? "A route on the Overview takes off (it leaves the Overview); a saved route starts a fresh copy each time." : "Where the route runs: a new session forks from this one.",
-		children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-			className: "fl-stops-before fl-board-choice",
-			"data-dynamic": kind,
-			children: [!choices.length && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
-				className: "fl-note muted",
-				children: kind === "chains" ? "No route on the Overview yet — drop some stops on empty space first." : "No session yet."
-			}), runs.map((r, i) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-				className: "fl-stops-before-run" + (r.group ? " fl-stops-before-group" : ""),
-				children: [r.group && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-					className: "fl-stops-before-name",
-					children: r.group
-				}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ChipRow, {
-					label: r.group ? label + " — " + r.group : label,
-					value,
-					options: r.items.map((c) => ({
-						value: c.value,
-						label: c.label
-					})),
-					onChange: pick
-				})]
-			}, i))]
-		})
-	});
-}
-function fieldState(step, f) {
-	const c = step.config || {};
-	if (step.kind === "agent" && (f.name === "program" || f.name === "model")) return c.fresh ? {} : { hidden: true };
-	if (step.kind === "wait" && f.name === "seconds" && String(c.until ?? "").trim()) return {
-		dim: true,
-		hint: "Not used: a time is set below, and a time wins over How long. Clear the time to wait this long instead."
-	};
-	return {};
-}
-function formFieldNames(step, def) {
-	const names = /* @__PURE__ */ new Set([
-		"title",
-		"when",
-		"on_fail"
-	]);
-	const verify = isVerifyEditor(step.kind, def);
-	for (const f of def?.fields || []) if (!fieldState(step, f).hidden && !(verify && VERIFY_OWN_FIELDS.includes(f.name))) names.add(f.name);
-	return names;
-}
-function StopForm({ step, def, onChange, readOnly, lineSteps, errors }) {
-	const errHint = (name) => errors?.[name] ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-		className: "fl-fld-error",
-		role: "alert",
-		children: errors[name]
-	}) : void 0;
-	const fallback = defaultOnFail(def);
-	const onFail = step.on_fail || fallback;
-	const setField = (name, v) => onChange({ config: {
-		...step.config,
-		[name]: v
-	} });
-	const verify = isVerifyEditor(step.kind, def);
-	const field = (f) => {
-		const extra = fieldState(step, f);
-		return extra.hidden ? null : /* @__PURE__ */ (0, import_jsx_runtime.jsx)(StopField, {
-			f,
-			kind: step.kind,
-			value: step.config?.[f.name],
-			readOnly,
-			hint: errHint(f.name) ?? extra.hint,
-			dim: extra.dim,
-			choices: f.dynamic === "stops_before" ? stopsBefore(lineSteps, step) : void 0,
-			onChange: (v) => setField(f.name, v)
-		}, f.name);
-	};
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-		className: "fl-form",
-		children: [
-			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
-				className: "fl-form-note fl-stop-sentence fl-fld-wide" + (verify ? " vf-sentence" : " muted"),
-				role: "status",
-				"aria-label": "What the route does here",
-				children: verify ? stopSentence(step, fallback, verifySentence(step.config, onFail)) : [stopDoes(step), stopSentence(step, fallback, "", [def])].filter(Boolean).join(" ")
-			}),
-			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(FlField, {
-				label: "Title",
-				wide: false,
-				hint: errHint("title"),
-				children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(TextField, {
-					label: "Stop title",
-					value: step.title,
-					onChange: (t) => !readOnly && onChange({ title: t })
-				})
-			}),
-			verify ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(VerifyStopFields, {
-				config: step.config,
-				def,
-				readOnly,
-				onChange: (config) => onChange({ config }),
-				renderField: (f) => field(f)
-			}) : (def?.fields || []).map((f) => step.kind === "loop" && f.name === "until" && f.type !== "select" && f.type !== "bool" && f.type !== "int" ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(WhenField, {
-				label: cleanLabel$1(f),
-				placeholder: f.placeholder,
-				hint: fieldHint("loop", "until") || "Empty: only the count stops it. ⓘ lists the conditions.",
-				value: String(step.config?.[f.name] ?? ""),
-				readOnly,
-				error: errors?.[f.name],
-				onChange: (w) => setField(f.name, w)
-			}, f.name) : field(f)),
-			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(WhenField, {
-				value: step.when || "",
-				readOnly,
-				error: errors?.when,
-				onChange: (w) => onChange({ when: w || void 0 }),
-				hint: "Empty: always runs. When false, the stop is skipped and the route goes on. ⓘ lists the conditions."
-			}),
-			canFail(step.kind, [def]) && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(FlField, {
-				label: "If it fails",
-				wide: true,
-				hint: errHint("on_fail") ?? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
-					className: "fl-onfail-hint",
-					"data-on-fail": onFail,
-					children: [onFailHint(onFail, step.kind), (onFail !== fallback || !!def?.default_on_fail) && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-						className: "muted",
-						children: " Default for " + kindName(def, step.kind) + ": " + ON_FAIL_LABEL[fallback] + "."
-					})]
-				}),
-				children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Seg, {
-					label: "If it fails",
-					value: onFail,
-					options: Object.keys(ON_FAIL_LABEL).map((k) => ({
-						v: k,
-						label: ON_FAIL_LABEL[k],
-						title: k === fallback ? "The default for this kind of stop" : void 0,
-						disabled: readOnly
-					})),
-					onChange: (k) => !readOnly && onChange({ on_fail: k })
-				})
-			})
-		]
-	});
-}
-function WhenField({ value, onChange, readOnly, label = "Only when", placeholder = "e.g. diff touches frontend/** and weekday", hint = "Empty: always. ⓘ lists the conditions.", error }) {
-	const [help, setHelp] = (0, import_react.useState)(false);
-	const [answer, setAnswer] = (0, import_react.useState)(null);
-	const change = (0, import_react.useRef)(onChange);
-	change.current = onChange;
-	const checker = (0, import_react.useRef)(null);
-	if (!checker.current) checker.current = whenChecker({
-		check: checkWhen,
-		onResult: (text, res) => setAnswer({
-			text,
-			res
-		}),
-		onCanonical: (c) => change.current(c)
-	});
-	(0, import_react.useEffect)(() => () => checker.current?.cancel(), []);
-	const err = whenError(value, answer?.text === value ? answer.res : null) || error || "";
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(FlField, {
-		label,
-		wide: true,
-		hint: err ? void 0 : hint,
-		children: [
-			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
-				className: "fl-when-row",
-				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
-					type: "text",
-					className: "fl-input fl-mono fl-when-input" + (err ? " fl-when-bad" : ""),
-					"aria-label": label,
-					"aria-invalid": err ? true : void 0,
-					value,
-					maxLength: WHEN_MAX,
-					placeholder: placeholder || "e.g. diff touches frontend/** and weekday",
-					spellCheck: false,
-					readOnly,
-					onChange: (e) => {
-						if (readOnly) return;
-						onChange(e.target.value);
-						checker.current?.input(e.target.value);
-					},
-					onFocus: () => checker.current?.focus(),
-					onBlur: (e) => !readOnly && checker.current?.blur(e.target.value)
-				}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-					type: "button",
-					className: "fl-icon-btn fl-when-help-btn",
-					"aria-label": "What can go here",
-					title: "What can go here",
-					"aria-expanded": help,
-					onClick: () => setHelp((h) => !h),
-					children: "ⓘ"
-				})]
-			}),
-			err && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-				className: "fl-when-error",
-				role: "alert",
-				children: err
-			}),
-			help && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(WhenHelp, { onClose: () => setHelp(false) })
-		]
-	});
-}
-function WhenHelp({ onClose }) {
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-		className: "fl-when-help",
-		role: "dialog",
-		"aria-label": "Only when — the conditions",
-		onKeyDown: (e) => {
-			if (e.key === "Escape") {
-				e.stopPropagation();
-				e.preventDefault();
-				onClose();
-			}
-		},
-		children: [
-			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-				className: "fl-when-help-top",
-				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("strong", { children: "The stop runs only when…" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-					type: "button",
-					className: "fl-icon-btn",
-					"aria-label": "Close",
-					title: "Close",
-					autoFocus: true,
-					onClick: onClose,
-					children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
-						name: "x",
-						size: 14
-					})
-				})]
-			}),
-			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("dl", {
-				className: "fl-when-grammar",
-				children: WHEN_GRAMMAR.map((r) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-					className: "fl-when-gram-row",
-					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("dt", { children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("code", { children: r.condition }) }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("dd", {
-						className: "muted",
-						children: r.meaning
-					})]
-				}, r.condition))
-			}),
-			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
-				className: "fl-note muted",
-				children: [WHEN_COMBINE, " A stop whose condition is false is skipped, never run."]
-			})
-		]
-	});
-}
-function DescribeField({ want = "step", taken, onStops, placeholder = "Describe a stop… e.g. wait 5 minutes, then ask me to approve", button = "Describe", dataTour }) {
-	const [text, setText] = (0, import_react.useState)("");
-	const [busy, setBusy] = (0, import_react.useState)(false);
-	const [note, setNote] = (0, import_react.useState)("");
-	const go = async () => {
-		const t = text.trim();
-		if (!t || busy) return;
-		setBusy(true);
-		setNote("");
-		try {
-			const got = await describeSteps(t, want);
-			if (!got.length) {
-				setNote("Nothing came back — try saying it another way.");
-				return;
-			}
-			const ids = [...taken];
-			await onStops(got.map((s) => {
-				let n = ids.length + 1;
-				while (ids.includes("s" + n)) n++;
-				const id = ids.includes(s.id) || !s.id ? "s" + n : s.id;
-				ids.push(id);
-				return {
-					...s,
-					id,
-					config: s.config || {},
-					on_fail: s.on_fail || "halt"
-				};
-			}));
-			setText("");
-		} catch (err) {
-			const st = err instanceof ApiError ? err.status : 0;
-			const code = err instanceof ApiError ? err.body?.error : "";
-			setNote(code === "no_model" || st === 409 ? "No agent CLI is set up to describe stops — add one in Settings, or pick stops with +." : code === "could_not_describe" || st === 422 ? "Couldn't turn that into stops — try saying it another way." : errMsg(err));
-		} finally {
-			setBusy(false);
-		}
-	};
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-		className: "fl-describe",
-		"data-tour": dataTour,
-		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-			className: "fl-describe-row",
-			children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(PromptBox, {
-				label: button === "Describe" ? "Describe a stop" : button,
-				value: text,
-				rows: 2,
-				placeholder,
-				onChange: setText,
-				onSubmit: () => void go()
-			}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-				type: "button",
-				className: "btn btn-primary btn-sm fl-btn",
-				disabled: !text.trim() || busy,
-				onClick: () => void go(),
-				children: busy ? "Describing…" : button
-			})]
-		}), note && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
-			className: "fl-note fl-describe-note",
-			role: "status",
-			children: note
-		})]
 	});
 }
 //#endregion
@@ -132961,6 +133807,151 @@ function useInstalledAgents() {
 	return map;
 }
 //#endregion
+//#region src/components/routes/RouteFileIO.tsx
+async function exportRoutes(ids) {
+	try {
+		toast("Saved " + await downloadRoutes(ids) + ". Send it to whoever should have it.");
+	} catch (e) {
+		toast("Export failed: " + errMsg(e), { error: true });
+	}
+}
+function routeMoreEntries(plan, run = (ids) => void exportRoutes(ids)) {
+	return [{
+		id: "export",
+		label: "Export to a file",
+		icon: "send",
+		detail: "to send it to someone",
+		onSelect: () => run([plan.id])
+	}];
+}
+function RouteMoreButton({ plan }) {
+	const m = useMenuTrigger();
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
+		variant: "ghost",
+		size: "sm",
+		icon: "more",
+		"aria-label": "More about the route “" + plan.name + "”",
+		title: "More: Export to a file",
+		className: "re-more",
+		...m.triggerProps
+	}), m.open && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Menu, {
+		label: "Route: " + plan.name,
+		entries: routeMoreEntries(plan),
+		...m.menuProps,
+		align: "end"
+	})] });
+}
+function importEntry(onImport) {
+	return {
+		id: "import",
+		label: "Import…",
+		icon: "folder",
+		detail: "a route file",
+		onSelect: onImport
+	};
+}
+function importOutcome(res) {
+	return {
+		lines: importLines(res),
+		first: res.plans[0]?.id || ""
+	};
+}
+function ImportRoutesDialog({ onCancel, onOpen, initialLines, initialFirst = "" }) {
+	const [link, setLink] = (0, import_react.useState)("");
+	const [busy, setBusy] = (0, import_react.useState)(false);
+	const [lines, setLines] = (0, import_react.useState)(initialLines || []);
+	const [first, setFirst] = (0, import_react.useState)(initialFirst);
+	const fileRef = (0, import_react.useRef)(null);
+	const run = async (go) => {
+		setBusy(true);
+		setLines([]);
+		try {
+			const out = importOutcome(await go());
+			setLines(out.lines);
+			setFirst(out.first);
+			setLink("");
+		} catch (e) {
+			setLines([{
+				text: errMsg(e),
+				error: true
+			}]);
+		} finally {
+			setBusy(false);
+		}
+	};
+	const fromLink = () => {
+		if (isRouteLink(link)) run(() => importRouteLink(link));
+		else setLines([{
+			text: "A route link starts with https://",
+			error: true
+		}]);
+	};
+	const verb = first ? {
+		label: "Open it",
+		onRun: () => onOpen(first)
+	} : {
+		label: busy ? "Importing…" : "Import",
+		onRun: fromLink,
+		disabled: busy || !link.trim()
+	};
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(Dialog, {
+		size: "M",
+		title: "Import routes",
+		purpose: "Adds the routes of a file somebody sent you. Nothing starts by itself.",
+		onCancel,
+		cancelLabel: first ? "Done" : void 0,
+		verb,
+		className: "re-import",
+		children: [
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
+				ref: fileRef,
+				type: "file",
+				hidden: true,
+				accept: ROUTE_FILE_SUFFIX + ",.json,application/json",
+				onChange: (e) => {
+					const f = e.target.files?.[0];
+					e.target.value = "";
+					if (f) run(() => importRouteFile(f));
+				}
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+				className: "re-import-row",
+				children: [
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
+						icon: "folder",
+						disabled: busy,
+						onClick: () => fileRef.current?.click(),
+						children: "Choose a file…"
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+						className: "re-import-or",
+						children: "or"
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Field, {
+						className: "re-import-link",
+						type: "url",
+						label: "A link to a route file",
+						placeholder: "Paste a link to one (https://…)",
+						autoComplete: "off",
+						spellCheck: false,
+						value: link,
+						disabled: busy,
+						onChange: setLink
+					})
+				]
+			}),
+			lines.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("ul", {
+				className: "re-import-lines",
+				role: "status",
+				children: lines.map((l, j) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("li", {
+					className: l.error ? "re-import-error" : "",
+					children: l.text
+				}, j))
+			})
+		]
+	});
+}
+//#endregion
 //#region src/components/routes/RouteList.tsx
 var GLYPH_PITCH = 20;
 function isFixedRoute(p) {
@@ -133076,7 +134067,8 @@ function RouteListView(props) {
 					plans,
 					onBlank: props.onBlank,
 					onDescribe: props.onDescribe,
-					onDuplicate: props.onDuplicate
+					onDuplicate: props.onDuplicate,
+					onImport: props.onImport
 				})]
 			}),
 			groups.picker.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("h2", {
@@ -133102,7 +134094,7 @@ function RouteListView(props) {
 	});
 }
 function newRouteEntries(plans, on) {
-	return [
+	const rows = [
 		{
 			id: "blank",
 			label: "Blank",
@@ -133128,6 +134120,8 @@ function newRouteEntries(plans, on) {
 			}))
 		}
 	];
+	if (on.onImport) rows.push(importEntry(on.onImport));
+	return rows;
 }
 function NewRouteButton(p) {
 	const m = useMenuTrigger();
@@ -134856,7 +135850,8 @@ function RouteEditor({ plan, plans, kinds, onDuplicate, initialOpen }) {
 								onChange: (on) => void toggleStar(on)
 							})
 						]
-					})
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)(RouteMoreButton, { plan })
 				]
 			}),
 			preview && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
@@ -135066,6 +136061,7 @@ function SavedRoutes({ picked, onPick }) {
 	const { data: instances } = useInstances();
 	const { data: config } = useConfig();
 	const [describing, setDescribing] = (0, import_react.useState)(false);
+	const [importing, setImporting] = (0, import_react.useState)(false);
 	const list = plans || [];
 	const plan = list.find((p) => p.id === picked) || list[0] || null;
 	const running = (0, import_react.useMemo)(() => {
@@ -135119,7 +136115,8 @@ function SavedRoutes({ picked, onPick }) {
 				defaultRoute: config?.default_route,
 				onBlank: blank,
 				onDescribe: () => setDescribing(true),
-				onDuplicate: duplicate
+				onDuplicate: duplicate,
+				onImport: () => setImporting(true)
 			}),
 			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
 				className: "re-col",
@@ -135135,6 +136132,13 @@ function SavedRoutes({ picked, onPick }) {
 				})
 			}),
 			plan && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(RouteSide, { plan }),
+			importing && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ImportRoutesDialog, {
+				onCancel: () => setImporting(false),
+				onOpen: (id) => {
+					setImporting(false);
+					onPick(id);
+				}
+			}),
 			describing && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(DescribeRouteDialog, {
 				kinds,
 				onCancel: () => setDescribing(false),
@@ -135506,9 +136510,16 @@ function RunRow({ item, inst, open, onToggle, primary, instances, plans }) {
 							children: [" · on ", item.device]
 						})]
 					}),
-					!open && item.group !== "needs" && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+					!open && item.group === "working" && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
 						className: "rl-line",
 						children: strip
+					}),
+					!open && item.group === "finished" && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+						className: "rl-line rl-line-again",
+						children: [strip, /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+							onClick: stop,
+							children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(RunAgainButton, { flight: item.flight })
+						})]
 					}),
 					!open && item.group === "finished" && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 						className: "rl-when",
@@ -135524,15 +136535,15 @@ function RunRow({ item, inst, open, onToggle, primary, instances, plans }) {
 						size: 16,
 						label: "Finished"
 					}),
-					open && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+					open && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
 						className: "rl-acts",
 						onClick: stop,
-						children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
+						children: [item.group === "finished" && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(RunAgainButton, { flight: item.flight }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
 							size: "sm",
 							variant: "quiet",
 							onClick: () => openIt(item.title),
 							children: "Open"
-						})
+						})]
 					}),
 					/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
 						name: open ? "chev-u" : "chev-d",
@@ -135569,7 +136580,9 @@ function RunRow({ item, inst, open, onToggle, primary, instances, plans }) {
 					cardSlot: card("full"),
 					onRunAgain: fid && item.group !== "finished" ? (stepId) => void stepRetry(fid, stepId) : void 0,
 					onSkip: fid && item.group !== "finished" ? (stepId) => void stepSkip(fid, stepId) : void 0,
-					onJump: fid && item.group !== "finished" ? (stepId) => void jumpFlight(fid, stepId, item.title) : void 0
+					onJump: fid && item.group !== "finished" ? (stepId) => void jumpFlight(fid, stepId, item.title) : void 0,
+					onRunAgainFrom: item.group === "finished" ? runAgainFrom(item.flight) : void 0,
+					sessionOnly: item.group !== "finished" ? sessionOnlyEdits(item.flight, kinds) : void 0
 				})
 			})
 		]
@@ -139240,7 +140253,7 @@ async function runWireIntent(intent, ctx, d) {
 		if (!def) return void toast("This server has no “Start a route” stop yet");
 		const target = d.flights.find((x) => groundedKey(x.id) === intent.target);
 		const step = handoffStepFor(def, f ? f.steps.map((st) => st.id) : [], intent.target);
-		if (f ? await tackOn(f.id, step, atOrEnd(f, loopSlotAfter(intent.from))) : !!await tackOnNew(intent.chain, [step])) toast("“" + intent.from.title + "” starts “" + (target ? groundedName(target) : "that route") + "” on " + sessionWord("new"));
+		if (f ? await tackOn(f.id, step, atOrEnd(f, loopSlotAfter(intent.from))) : !!await tackOnNew(intent.chain, [step])) toast("“" + intent.from.title + "” starts “" + (target ? groundedName(target) : "that route") + "” on " + sessionWord$1("new"));
 		return;
 	}
 	if (!f) return;
@@ -143813,7 +144826,8 @@ function PaneImpl({ inst, drag = NO_DRAG, dragging = false, embedded = false }) 
 				question: "The session and its work stay as they are; only the route stops driving it.",
 				run: () => controlFlight(routeRow.id, "cancel")
 			}),
-			onEdit: () => void editRouteOf(routeRow.id, () => showTab("flight"))
+			onEdit: () => void editRouteOf(routeRow.id, () => showTab("flight")),
+			onAddStop: () => addStopForSession(title, routeRow.plan_name)
 		} : null,
 		onPutOnRoute: () => openRouteSwitch(title) || showTab("flight"),
 		cost: readout("Cost") ? { detail: readout("Cost") } : null,
@@ -145881,83 +146895,6 @@ function JobUsageLine({ summary, now }) {
 	});
 }
 //#endregion
-//#region src/components/onboarding/TourButton.tsx
-function TourButton({ tour }) {
-	const openCoachTour = useUi((s) => s.openCoachTour);
-	if (tour === "sky") return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(SkyTourButton, {});
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-		type: "button",
-		className: "tour-btn",
-		"aria-label": "Show me around",
-		title: `Replay the ${TOURS[tour].title} tour`,
-		"data-tour-id": tour,
-		onClick: () => openCoachTour(tour),
-		children: "?"
-	});
-}
-function SkyTourButton() {
-	const openCoachTour = useUi((s) => s.openCoachTour);
-	const [open, setOpen] = (0, import_react.useState)(false);
-	const wrap = (0, import_react.useRef)(null);
-	(0, import_react.useEffect)(() => {
-		if (!open) return;
-		const onDown = (e) => {
-			if (!wrap.current?.contains(e.target)) setOpen(false);
-		};
-		const onKey = (e) => {
-			if (e.key !== "Escape") return;
-			e.preventDefault();
-			e.stopPropagation();
-			setOpen(false);
-			wrap.current?.querySelector(".tour-btn")?.focus();
-		};
-		document.addEventListener("mousedown", onDown, true);
-		window.addEventListener("keydown", onKey, true);
-		return () => {
-			document.removeEventListener("mousedown", onDown, true);
-			window.removeEventListener("keydown", onKey, true);
-		};
-	}, [open]);
-	(0, import_react.useEffect)(() => {
-		if (open) wrap.current?.querySelector(".tour-menu button")?.focus();
-	}, [open]);
-	const pick = (go) => {
-		setOpen(false);
-		go();
-	};
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
-		className: "tour-btn-wrap",
-		ref: wrap,
-		"data-tour": "sky-guide",
-		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-			type: "button",
-			className: "tour-btn",
-			"aria-label": "Show me around",
-			"aria-haspopup": "menu",
-			"aria-expanded": open,
-			title: "The Overview tour and guide",
-			"data-tour-id": "sky",
-			onClick: () => setOpen((o) => !o),
-			children: "?"
-		}), open && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
-			className: "tour-menu",
-			role: "menu",
-			"aria-label": "Show me around",
-			children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-				type: "button",
-				role: "menuitem",
-				onClick: () => pick(() => openCoachTour("sky")),
-				children: "Replay the tour"
-			}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-				type: "button",
-				role: "menuitem",
-				onClick: () => pick(() => openSkyGuide()),
-				children: "Open the guide"
-			})]
-		})]
-	});
-}
-//#endregion
 //#region src/components/flights/embedGuard.ts
 var embeddedGuard = { current: null };
 //#endregion
@@ -146764,7 +147701,6 @@ function TemplatesDialogView(p) {
 			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(DialogHead, {
 				title: p.embedded ? null : "Schedule",
 				titleId: "templates-title",
-				help: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(TourButton, { tour: "schedule" }),
 				meta: p.embedded ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 					className: "tpl-head-title muted",
 					children: "Templates"
@@ -146939,7 +147875,6 @@ function TemplatesDialogView(p) {
 function TemplatesDialog({ embedded = false, target: embeddedTarget = null } = {}) {
 	const storeOpen = useUi((s) => s.openDialog === "schedule");
 	const open = embedded || storeOpen;
-	useAutoTour("schedule", open);
 	const storeTarget = useUi((s) => s.dialogTarget);
 	const target = embedded ? embeddedTarget : storeTarget;
 	const closeDialog = useUi((s) => s.closeDialog);
@@ -148305,7 +149240,7 @@ function triesLabel(tries) {
 }
 var COULDNT_DO_KEY = ["couldnt-do"];
 var COULDNT_DO_TODO_TARGET = "couldnt-do";
-var POLL_MS$6 = 6e4;
+var POLL_MS$5 = 6e4;
 var EMPTY$2 = {
 	items: [],
 	counts: {
@@ -148329,7 +149264,7 @@ function useCouldntDo() {
 	return useQuery({
 		queryKey: COULDNT_DO_KEY,
 		queryFn: fetchList$1,
-		refetchInterval: POLL_MS$6
+		refetchInterval: POLL_MS$5
 	});
 }
 function refreshCouldntDo() {
@@ -149392,7 +150327,6 @@ function folderErrorText(msg, from) {
 //#region src/components/dialogs/NewSessionDialog.tsx
 function NewSessionDialog() {
 	const open = useUi((s) => s.openDialog === "new-session");
-	useAutoTour("new", open);
 	const closeDialog = useUi((s) => s.closeDialog);
 	const [route, setRouteState] = (0, import_react.useState)("none");
 	const routeTouched = (0, import_react.useRef)(false);
@@ -150389,7 +151323,6 @@ function NewSessionDialog() {
 		setDescribeFailed,
 		setPage
 	});
-	const tourHelp = /* @__PURE__ */ (0, import_jsx_runtime.jsx)(TourButton, { tour: "new" });
 	const liveTitles = (liveRows || []).map((r) => r.title);
 	const sendTo = page === 1 && !batch ? addressed(boxMatch, describe, liveTitles) : null;
 	const sendToAgent = sendTo ? (liveRows || []).find((r) => r.title === sendTo)?.program || boxMatch?.agent || "" : "";
@@ -150779,13 +151712,9 @@ function NewSessionDialog() {
 				onCancel: closeDialog,
 				onClose: closeDialog,
 				onIdea: () => void keepAsIdea(),
-				onSchedule: (sc) => void keepScheduled(sc),
-				help: tourHelp
+				onSchedule: (sc) => void keepScheduled(sc)
 			}) : /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
-				/* @__PURE__ */ (0, import_jsx_runtime.jsx)(NewHead, {
-					onClose: closeDialog,
-					help: tourHelp
-				}),
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)(NewHead, { onClose: closeDialog }),
 				/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 					className: "nf-body",
 					children: [(startable.length > 0 || autoActive) && !batch && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
@@ -151264,6 +152193,7 @@ var SCOPE_WORDS = {
 	synced: "All devices"
 };
 var FOLD_WORDS = "More options";
+var SEARCH_LIMIT = 50;
 function fetchSettingsSchema(opts = {}) {
 	const q = new URLSearchParams();
 	if (opts.changed) q.set("changed", "1");
@@ -153340,6 +154270,8 @@ function PlanSelect({ kind, target, depth, plan, onChange, className, field }) {
 		useUi.getState().showSky();
 		if (f) toast("“" + (f.plan_name || "Default stops") + "” is on the Overview. Save as default there to change where this source goes.", { duration: 6e3 });
 	};
+	const nowSteps = (reach.own ? (plans || []).find((p) => "plan:" + p.id === reach.choice) : void 0)?.steps || server?.steps || [];
+	const duplicate = () => void duplicateForSource(server?.label || reach.words, nowSteps, plans || [], (id) => onChange({ plan: id }), (id) => openRoutes("saved", { id }));
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 		className: "set-row fl-source-reach" + (className ? " " + className : ""),
 		"data-reach": reach.choice,
@@ -153351,56 +154283,67 @@ function PlanSelect({ kind, target, depth, plan, onChange, className, field }) {
 			}),
 			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 				className: "fl-reach-line",
-				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-					className: "fl-chiprow fl-reach-row",
-					role: "radiogroup",
-					"aria-labelledby": labelId,
-					[field.attr]: "reach",
-					children: [
-						SOURCE_RUNGS.map((l) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-							type: "button",
-							role: "radio",
-							"aria-checked": reach.choice === l,
-							className: "fl-pick" + (reach.choice === l ? " on" : ""),
-							"data-value": l,
-							onClick: () => pickRung(l),
-							children: sourceRungLabel(l)
-						}, l)),
-						saved.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-							className: "fl-reach-sep",
-							"aria-hidden": "true"
-						}),
-						saved.map((p) => {
-							const on = reach.choice === "plan:" + p.value;
-							return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+				children: [
+					/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+						className: "fl-chiprow fl-reach-row",
+						role: "radiogroup",
+						"aria-labelledby": labelId,
+						[field.attr]: "reach",
+						children: [
+							SOURCE_RUNGS.map((l) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 								type: "button",
 								role: "radio",
-								"aria-checked": on,
-								className: "fl-pick fl-reach-plan" + (on ? " on" : ""),
-								title: p.builtin ? "Our built-in route for these items" : "Your saved route",
-								"data-value": "plan:" + p.value,
-								onClick: () => onChange({ plan: p.value }),
-								children: p.label
-							}, p.value);
-						}),
-						reach.own && !saved.some((p) => "plan:" + p.value === reach.choice) && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-							type: "button",
-							role: "radio",
-							"aria-checked": true,
-							className: "fl-pick fl-reach-plan on",
-							"data-value": reach.choice,
-							onClick: () => onChange({ plan }),
-							children: reach.words
-						})
-					]
-				}), plans !== null && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-					type: "button",
-					className: "linklike fl-reach-edit",
-					disabled: !target,
-					title: target ? "Edit this source's default stops in the Overview" : "Save the source first",
-					onClick: () => void editInSky(),
-					children: "Edit in the Overview…"
-				})]
+								"aria-checked": reach.choice === l,
+								className: "fl-pick" + (reach.choice === l ? " on" : ""),
+								"data-value": l,
+								onClick: () => pickRung(l),
+								children: sourceRungLabel(l)
+							}, l)),
+							saved.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+								className: "fl-reach-sep",
+								"aria-hidden": "true"
+							}),
+							saved.map((p) => {
+								const on = reach.choice === "plan:" + p.value;
+								return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+									type: "button",
+									role: "radio",
+									"aria-checked": on,
+									className: "fl-pick fl-reach-plan" + (on ? " on" : ""),
+									title: p.builtin ? "Our built-in route for these items" : "Your saved route",
+									"data-value": "plan:" + p.value,
+									onClick: () => onChange({ plan: p.value }),
+									children: p.label
+								}, p.value);
+							}),
+							reach.own && !saved.some((p) => "plan:" + p.value === reach.choice) && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+								type: "button",
+								role: "radio",
+								"aria-checked": true,
+								className: "fl-pick fl-reach-plan on",
+								"data-value": reach.choice,
+								onClick: () => onChange({ plan }),
+								children: reach.words
+							})
+						]
+					}),
+					plans !== null && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+						type: "button",
+						className: "linklike fl-reach-edit",
+						disabled: !target,
+						title: target ? "Edit this source's default stops in the Overview" : "Save the source first",
+						onClick: () => void editInSky(),
+						children: "Edit in the Overview…"
+					}),
+					plans !== null && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+						type: "button",
+						className: "linklike fl-reach-dup",
+						disabled: !target || !nowSteps.length,
+						title: target ? "Save a copy of this route under the source's name, for this source only, and edit it" : "Save the source first",
+						onClick: duplicate,
+						children: "Duplicate and edit for this source…"
+					})
+				]
 			}),
 			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 				className: "set-hint fl-reach-summary",
@@ -159522,7 +160465,6 @@ var ARRIVED_LINE = "Work that arrived by itself. Each source starts its items on
 var kindLabel = (label, n) => n > 0 ? label + " " + n : label;
 function IntakeDialog({ target = null } = {}) {
 	const open = true;
-	useAutoTour("intake", open);
 	const [tab, setTab] = (0, import_react.useState)("tickets");
 	const [focus, setFocus] = (0, import_react.useState)("");
 	const [adding, setAdding] = (0, import_react.useState)(null);
@@ -159606,7 +160548,6 @@ function IntakeDialog({ target = null } = {}) {
 							pill: arrived > 0 ? arrived + " new" : void 0,
 							line: connected ? ARRIVED_LINE : INTAKE_LEDE,
 							actions: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
-								/* @__PURE__ */ (0, import_jsx_runtime.jsx)(TourButton, { tour: "intake" }),
 								tab === "tickets" && savedSources.length > 0 ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 									type: "button",
 									id: "intake-file-ticket",
@@ -159910,19 +160851,70 @@ function HowItWorks(p) {
 //#region src/components/omnibox/SessionSearchSetting.tsx
 var SEARCH_SETTING_LABEL = "Search past sessions";
 var SEARCH_SETTING_NOTE = "Find old conversations from the top box. Keeps a copy of your sessions' conversation text on this computer; turning it off deletes the copy.";
-var POLL_MS$5 = 1e4;
-function SessionSearchSetting() {
+//#endregion
+//#region src/components/settings/screens/General.tsx
+function General(_) {
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
+		/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Help, {}),
+		/* @__PURE__ */ (0, import_jsx_runtime.jsx)(CardWordsCard, {}),
+		/* @__PURE__ */ (0, import_jsx_runtime.jsxs)(Card, {
+			title: "Sessions",
+			children: [
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)(SettingSwitchRow, {
+					id: "general-revive-on-start",
+					group: "general",
+					field: "revive_on_start",
+					label: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [REVIVE_LABEL, /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(InfoTip, { children: [REVIVE_NOTE, " On: agents that were running start again, two at a time, and an agent the system killed for memory comes back once memory recovers, at most 3 times an hour."] })] }),
+					help: "Off: they come back asleep, and a crashed one waits for Start"
+				}),
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)(SettingSwitchRow, {
+					id: "general-save-scrollback",
+					group: "general",
+					field: "save_scrollback",
+					dflt: true,
+					label: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [SCROLLBACK_LABEL, /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(InfoTip, { children: [SCROLLBACK_NOTE, " The text is saved on this computer (in ~/.mindflock/scrollback, readable only by you) and deleted with the session. It is shown, never sent to the agent."] })] }),
+					help: "Shows the old output, dimmed, above the new"
+				}),
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)(SettingNumberRow, {
+					id: "general-long-command",
+					group: "general",
+					field: "long_command_minutes",
+					unit: "min",
+					default: 10,
+					label: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: ["Long-command alert after", /* @__PURE__ */ (0, import_jsx_runtime.jsx)(InfoTip, { children: "A command an agent started that still uses CPU or disk after this long shows on its session's row and in a card, where you can stop it or leave it. Dev servers, watchers and jobs the agent said would take long are never counted. 0 turns it off." })] }),
+					help: "Says when an agent's command runs this long; 0 is off"
+				}),
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)(SessionSearchRow, {})
+			]
+		}),
+		/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Card, {
+			title: "Start-up",
+			children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(SettingTextRow, {
+				id: "general.default_folder",
+				group: "general",
+				field: "default_folder",
+				wide: true,
+				placeholder: "~/.mindflock/default",
+				label: "Default folder for new sessions",
+				help: "Where a session starts when no project is picked"
+			})
+		})
+	] });
+}
+var REVIVE_LABEL = "Bring agents back after a crash";
+var REVIVE_NOTE = "Off: after the computer was turned off, sessions come back asleep and wake when you open them; after a crash their agent stays closed until you press Start, so a crash can't refill memory.";
+var SCROLLBACK_LABEL = "Keep earlier output after a restart";
+var SCROLLBACK_NOTE = "After a reboot or a sleep, the agent's new screen starts with what it showed before, dimmed and marked as earlier output.";
+function SessionSearchRow() {
 	const [st, setSt] = (0, import_react.useState)(null);
 	const [busy, setBusy] = (0, import_react.useState)(false);
 	const load = (0, import_react.useCallback)(() => {
 		searchStatus().then(setSt).catch(() => {});
 	}, []);
-	(0, import_react.useEffect)(() => {
-		load();
-	}, [load]);
+	(0, import_react.useEffect)(() => load(), [load]);
 	(0, import_react.useEffect)(() => {
 		if (!st?.enabled) return;
-		const t = window.setInterval(load, POLL_MS$5);
+		const t = window.setInterval(load, 1e4);
 		return () => window.clearInterval(t);
 	}, [st?.enabled, load]);
 	const flip = (on) => {
@@ -159933,347 +160925,190 @@ function SessionSearchSetting() {
 		}).catch((err) => toast("Couldn't change session search: " + err.message)).finally(() => setBusy(false));
 	};
 	const unavailable = st !== null && !st.available;
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-		className: "set-row set-switch-row",
+	const status = st ? searchStatusText(st) : "";
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Row$2, {
 		id: "general-session-search",
-		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
-			className: "notif-rule-text",
+		label: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [SEARCH_SETTING_LABEL, /* @__PURE__ */ (0, import_jsx_runtime.jsx)(InfoTip, { children: SEARCH_SETTING_NOTE })] }),
+		help: status || "Keeps a local copy of conversations so search can find them",
+		children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Switch, {
+			checked: !!st?.enabled,
+			disabled: busy || st === null || unavailable,
+			onChange: flip
+		})
+	});
+}
+function Help() {
+	const enabled = useUi((s) => s.hintsEnabled);
+	const setHintsEnabled = useUi((s) => s.setHintsEnabled);
+	const tipsOn = useUi((s) => s.tipsEnabled);
+	const setTipsEnabled = useUi((s) => s.setTipsEnabled);
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+		className: "general-help",
+		id: "general-tours",
+		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)(Card, {
+			title: "Help",
 			children: [
-				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-					className: "set-label",
-					children: SEARCH_SETTING_LABEL
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Row$2, {
+					id: "general-whats-new",
+					label: "What's new",
+					help: "The new features in this release",
+					children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
+						size: "sm",
+						variant: "quiet",
+						onClick: openWhatsNew,
+						children: "Show"
+					})
 				}),
-				/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
-					className: "set-hint notif-rule-desc",
-					children: [SEARCH_SETTING_NOTE, /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(InfoTip, { children: [
-						"Indexes what you typed and what the agent replied in Claude Code and Codex sessions on this computer, open or closed. Tool output and the agent's thinking are left out. The copy is a local file",
-						st?.path ? " (" + st.path + ")" : "",
-						", read only by MindFlock; other devices keep their own switch."
-					] })]
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Row$2, {
+					id: "general-welcome",
+					label: SHOW_WELCOME_AGAIN,
+					help: "The card from your first session, with its one-minute look around",
+					children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
+						size: "sm",
+						variant: "quiet",
+						"data-help-row": "welcome",
+						onClick: () => showWelcome(),
+						children: "Show"
+					})
 				}),
-				st && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-					className: "set-hint muted session-search-status",
-					children: searchStatusText(st)
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Row$2, {
+					label: HOW_IT_WORKS_TITLE,
+					help: "Sessions, routes and what needs you, in one picture",
+					className: "general-how",
+					children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
+						size: "sm",
+						variant: "quiet",
+						"data-help-row": "how-it-works",
+						onClick: openHowItWorks,
+						children: "Show"
+					})
+				}),
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Row$2, {
+					id: "general-hints",
+					label: "Show hints",
+					help: "Small tips beside the controls they explain",
+					children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Switch, {
+						checked: enabled,
+						onChange: (on) => {
+							setHintsEnabled(on);
+							if (!savedAt("general-hints")) toast(on ? "Hints re-enabled" : "Hints turned off");
+						}
+					})
+				}),
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Row$2, {
+					id: "general-feature-tips",
+					label: "Show feature tips",
+					help: "Now and then, one line about something you haven't tried",
+					chips: ["This browser"],
+					children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Switch, {
+						checked: tipsOn,
+						onChange: (on) => {
+							setTipsEnabled(on);
+							if (!savedAt("general-feature-tips")) toast(on ? "Feature tips on" : "Feature tips off");
+						}
+					})
 				})
 			]
-		}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
-			className: "ca-switch",
-			children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
-				type: "checkbox",
-				"aria-label": SEARCH_SETTING_LABEL,
-				checked: !!st?.enabled,
-				disabled: busy || st === null || unavailable,
-				onChange: (e) => flip(e.target.checked)
-			}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "ca-slider" })]
-		})]
+		}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(HowItWorks, {})]
 	});
 }
-//#endregion
-//#region src/components/settings/screens/General.tsx
-var GENERAL_FOLD_SUMMARY = "Cost, restarts, memory and sleep";
-function General(_) {
+function wordSetParts(label) {
+	const at = label.indexOf(" (");
+	return at < 0 ? [label, ""] : [label.slice(0, at), label.slice(at + 2).replace(/\)$/, "")];
+}
+function CardWordsCard() {
+	const set = useCardWordSet();
+	const example = wordSetParts(WORD_SET_LABELS[set])[1];
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Card, {
+		title: "Card buttons",
+		children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Row$2, {
+			id: "card-words",
+			label: "Words on the buttons",
+			help: "The Yes and No on a Needs you card" + (example ? ": " + example : ""),
+			chips: ["This browser"],
+			children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Segment, {
+				value: set,
+				onChange: (v) => {
+					setCardWordSet(v);
+					savedAt("card-words");
+				},
+				options: WORD_SETS.map((k) => ({
+					value: k,
+					label: wordSetParts(WORD_SET_LABELS[k])[0]
+				}))
+			})
+		})
+	});
+}
+function ThisComputerRows() {
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
-		/* @__PURE__ */ (0, import_jsx_runtime.jsx)(ScrollSpeedRow, {}),
-		/* @__PURE__ */ (0, import_jsx_runtime.jsx)(SessionSearchSetting, {}),
-		/* @__PURE__ */ (0, import_jsx_runtime.jsx)(CardWordsRow, {}),
-		/* @__PURE__ */ (0, import_jsx_runtime.jsxs)(AdvancedFold, {
-			id: "general-advanced",
-			summary: GENERAL_FOLD_SUMMARY,
-			defaultOpen: false,
-			children: [
-				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h4", {
-					className: "set-subtitle",
-					id: "general-cost",
-					children: "Cost"
-				}),
-				/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
-					className: "set-row",
-					children: [
-						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-							className: "set-label",
-							children: "Per-session budget (USD, 0 = off)"
-						}),
-						/* @__PURE__ */ (0, import_jsx_runtime.jsx)(SettingField, {
-							group: "general",
-							field: "session_budget_usd",
-							type: "number",
-							placeholder: "0"
-						}),
-						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-							className: "set-hint",
-							children: "One alert when a session's estimated cost passes this."
-						})
-					]
-				}),
-				/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
-					className: "set-row",
-					children: [
-						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-							className: "set-label",
-							children: "Plan window budget (≈USD per window, 0 = off)"
-						}),
-						/* @__PURE__ */ (0, import_jsx_runtime.jsx)(SettingField, {
-							group: "general",
-							field: "window_budget_usd",
-							type: "number",
-							placeholder: "0"
-						}),
-						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-							className: "set-hint",
-							children: "Powers the \"% left\" in the sidebar's Usage bar. An estimate, not billed dollars."
-						})
-					]
-				}),
-				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h4", {
-					className: "set-subtitle",
-					id: "general-restarts",
-					children: "When usage runs out or MindFlock restarts"
-				}),
-				/* @__PURE__ */ (0, import_jsx_runtime.jsx)(ResumeOnUsageResetRow, {}),
-				/* @__PURE__ */ (0, import_jsx_runtime.jsx)(ReviveOnStartRow, {}),
-				/* @__PURE__ */ (0, import_jsx_runtime.jsx)(SaveScrollbackRow, {}),
-				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h4", {
-					className: "set-subtitle",
-					id: "general-computer",
-					children: "This computer"
-				}),
-				/* @__PURE__ */ (0, import_jsx_runtime.jsx)(KeepAwakeRow, {}),
-				/* @__PURE__ */ (0, import_jsx_runtime.jsx)(FairShareRow, {}),
-				/* @__PURE__ */ (0, import_jsx_runtime.jsx)(SelfWatchRow, {}),
-				/* @__PURE__ */ (0, import_jsx_runtime.jsx)(LongCommandRow, {}),
-				/* @__PURE__ */ (0, import_jsx_runtime.jsx)(SleepIdleRow, {})
-			]
-		}),
-		/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Tours, {})
+		/* @__PURE__ */ (0, import_jsx_runtime.jsx)(KeepAwakeRow, {}),
+		/* @__PURE__ */ (0, import_jsx_runtime.jsx)(FairShareRow, {}),
+		/* @__PURE__ */ (0, import_jsx_runtime.jsx)(SelfWatchRow, {}),
+		/* @__PURE__ */ (0, import_jsx_runtime.jsx)(SleepIdleRow, {})
 	] });
 }
-function ResumeOnUsageResetRow() {
-	const s = useSettings();
-	const stored = s.get("general", "resume_on_usage_reset");
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-		className: "set-row set-switch-row",
-		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
-			className: "notif-rule-text",
-			children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-				className: "set-label",
-				children: "Resume sessions when usage comes back"
-			}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
-				className: "set-hint notif-rule-desc",
-				children: ["Tell a session that ran out of usage to carry on once your usage resets.", /* @__PURE__ */ (0, import_jsx_runtime.jsx)(InfoTip, { children: "An agent that runs out of usage waits on its limit screen, even after the window resets. With this on, MindFlock tells it to continue the moment usage returns. Sessions with something queued resume either way." })]
-			})]
-		}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
-			className: "ca-switch",
-			children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
-				type: "checkbox",
-				checked: stored !== false && stored !== "false" && stored !== "0",
-				onChange: (e) => {
-					s.saveField("general", "resume_on_usage_reset", e.target.checked);
-				}
-			}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "ca-slider" })]
-		})]
-	});
-}
-var REVIVE_LABEL = "Bring agents back by themselves after a shutdown or crash";
-var REVIVE_NOTE = "Off: after the computer was turned off, sessions come back asleep and wake when you open them; after a crash their agent stays closed until you press Start, so a crash can't refill memory.";
-function ReviveOnStartRow() {
-	const s = useSettings();
-	const on = s.get("general", "revive_on_start") === true;
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-		className: "set-row set-switch-row",
-		id: "general-revive-on-start",
-		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
-			className: "notif-rule-text",
-			children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-				className: "set-label",
-				children: REVIVE_LABEL
-			}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
-				className: "set-hint notif-rule-desc",
-				children: [REVIVE_NOTE, /* @__PURE__ */ (0, import_jsx_runtime.jsx)(InfoTip, { children: "On: after MindFlock restarts, agents that were running start again by themselves, two at a time, and an agent the system killed for memory comes back once memory recovers, at most 3 times an hour. Paused sessions and sessions out of usage are left alone either way." })]
-			})]
-		}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
-			className: "ca-switch",
-			children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
-				type: "checkbox",
-				checked: on,
-				onChange: (e) => {
-					s.saveField("general", "revive_on_start", e.target.checked);
-				}
-			}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "ca-slider" })]
-		})]
-	});
-}
 function SleepIdleRow() {
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
-		className: "set-row",
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(SettingNumberRow, {
 		id: "general-sleep-idle",
-		title: "0 turns sleeping off. Empty = 45 minutes. While memory is low, idle agents sleep after 5 minutes.",
-		children: [
-			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-				className: "set-label",
-				children: "Put idle agents to sleep after (minutes, 0 = never)"
-			}),
-			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(SettingField, {
-				group: "general",
-				field: "sleep_idle_minutes",
-				type: "number",
-				placeholder: "45"
-			}),
-			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-				className: "set-hint",
-				children: "An agent that finished its turn and sits unwatched, with nothing queued, stops its CLI and MCP servers to free their memory and shows Sleeping. Opening it or sending it anything wakes it, back in the same conversation. While memory is low this happens after 5 minutes."
-			})
-		]
-	});
-}
-function LongCommandRow() {
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
-		className: "set-row",
-		id: "general-long-command",
-		title: "0 turns this off. Empty = 10 minutes. You are told only while the CPU is busy; otherwise the session's row shows a quiet ⏱. Dev servers, watchers and jobs the agent said would take long are never counted.",
-		children: [
-			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-				className: "set-label",
-				children: "Tell me when an agent's command runs longer than (minutes, 0 = never)"
-			}),
-			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(SettingField, {
-				group: "general",
-				field: "long_command_minutes",
-				type: "number",
-				placeholder: "10"
-			}),
-			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-				className: "set-hint",
-				children: "A command an agent started that is still using CPU or disk after this long — a search over your whole home folder, say — shows on its session's row and in a card, where you can stop it or leave it."
-			})
-		]
+		group: "general",
+		field: "sleep_idle_minutes",
+		unit: "min",
+		default: 45,
+		label: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: ["Put idle agents to sleep after", /* @__PURE__ */ (0, import_jsx_runtime.jsx)(InfoTip, { children: "An agent that finished its turn and sits unwatched, with nothing queued, stops its CLI and MCP servers to free their memory and shows Sleeping. Opening it or sending it anything wakes it, back in the same conversation. While memory is low this happens after 5 minutes." })] }),
+		help: "Frees an unwatched agent's memory; it wakes when you open it. 0 is never"
 	});
 }
 var FAIR_SHARE_LABEL = "Make room for new work when the CPU is busy";
 var FAIR_SHARE_NOTE = "A session whose commands have kept the CPU busy for minutes steps back while the machine is busy, so a new or small job gets the CPU first. Nothing is stopped or capped: it still uses every idle cycle.";
 function FairShareRow() {
 	const s = useSettings();
-	const stored = s.get("general", "fair_share");
-	const on = stored !== false && stored !== "false" && stored !== "0";
+	const on = storedOn(s.get("general", "fair_share"), true);
 	const [st, setSt] = (0, import_react.useState)(null);
 	const load = () => api("/api/fair-share").then(setSt).catch(() => setSt(null));
 	(0, import_react.useEffect)(() => {
 		load();
 	}, [on]);
 	const pinned = st?.pinned ?? [];
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-		className: "set-row set-switch-row",
+	const help = st?.mode === "unavailable" ? "Not available here: it needs Linux with systemd user scopes" : "Busy sessions step back so a new or small job starts first";
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Row$2, {
 		id: "general-fair-share",
-		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
-			className: "notif-rule-text",
-			children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-				className: "set-label",
-				children: FAIR_SHARE_LABEL
-			}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
-				className: "set-hint notif-rule-desc",
-				children: [
-					FAIR_SHARE_NOTE,
-					st?.mode === "unavailable" ? " Not available on this computer (it needs Linux with systemd user scopes)." : "",
-					pinned.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
-						className: "fair-share-pins",
-						children: [
-							" ",
-							"Never slowed:",
-							" ",
-							pinned.map((t) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
-								className: "fair-share-pin",
-								children: [
-									displayName(t),
-									" ",
-									/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-										type: "button",
-										className: "linklike",
-										title: "Let MindFlock slow " + displayName(t) + " again to make room",
-										onClick: async () => {
-											await pinFairShare(t, false);
-											load();
-										},
-										children: "allow"
-									}),
-									" "
-								]
-							}, t))
-						]
-					}),
-					/* @__PURE__ */ (0, import_jsx_runtime.jsx)(InfoTip, { children: "On Linux each session runs in its own systemd scope; MindFlock lowers a heavy session's CPU weight (the one that started first keeps more) and gives a new session a higher one for its first minutes. Weights come back once the CPU has been calm for a minute, when you turn this off, and whenever MindFlock restarts. The slowed session's row says so; click it to give it full speed." })
-				]
-			})]
-		}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
-			className: "ca-switch",
-			children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
-				type: "checkbox",
-				checked: on,
-				onChange: (e) => {
-					s.saveField("general", "fair_share", e.target.checked);
-				}
-			}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "ca-slider" })]
-		})]
-	});
+		label: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [FAIR_SHARE_LABEL, /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(InfoTip, { children: [FAIR_SHARE_NOTE, " On Linux each session runs in its own systemd scope; MindFlock lowers a heavy session's CPU weight and gives a new session a higher one for its first minutes. Weights come back once the CPU has been calm for a minute, when you turn this off, and whenever MindFlock restarts."] })] }),
+		help,
+		children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Switch, {
+			checked: on,
+			onChange: (v) => void s.saveField("general", "fair_share", v)
+		})
+	}), pinned.map((t) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Row$2, {
+		className: "fair-share-pin",
+		label: displayName(t),
+		help: "Never slowed down",
+		children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
+			size: "sm",
+			variant: "quiet",
+			title: "Let MindFlock slow " + displayName(t) + " again to make room",
+			onClick: async () => {
+				await pinFairShare(t, false);
+				load();
+			},
+			children: "Allow"
+		})
+	}, t))] });
 }
 var SELF_WATCH_LABEL = "Keep MindFlock's own helpers in check";
 var SELF_WATCH_NOTE = "MindFlock measures what its own helpers hold (its server, shared MCP servers, the ticket pipeline, tmux). A shared server holding far more memory than it should with nothing running is restarted; the next call brings it back. One that keeps growing back, one with a call running, or MindFlock itself is asked about instead. Sizes are in the Mem gauge.";
 function SelfWatchRow() {
-	const s = useSettings();
-	const stored = s.get("general", "self_watch");
-	const on = stored !== false && stored !== "false" && stored !== "0";
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-		className: "set-row set-switch-row",
+	const on = storedOn(useSettings().get("general", "self_watch"), true);
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(SettingSwitchRow, {
 		id: "general-self-watch",
-		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
-			className: "notif-rule-text",
-			children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-				className: "set-label",
-				children: SELF_WATCH_LABEL
-			}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
-				className: "set-hint notif-rule-desc",
-				children: [SELF_WATCH_NOTE, on ? "" : " Off: MindFlock only measures. It restarts, caps and asks about nothing."]
-			})]
-		}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
-			className: "ca-switch",
-			children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
-				type: "checkbox",
-				checked: on,
-				onChange: (e) => {
-					s.saveField("general", "self_watch", e.target.checked);
-				}
-			}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "ca-slider" })]
-		})]
+		group: "general",
+		field: "self_watch",
+		dflt: true,
+		label: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [SELF_WATCH_LABEL, /* @__PURE__ */ (0, import_jsx_runtime.jsx)(InfoTip, { children: SELF_WATCH_NOTE })] }),
+		help: on ? "Restarts a shared helper that holds far too much memory" : "Off: MindFlock only measures, and restarts nothing"
 	});
 }
-var SCROLLBACK_LABEL = "Keep each agent's earlier output after a restart";
-var SCROLLBACK_NOTE = "After a reboot or a sleep, the agent's new screen starts with what it showed before, dimmed and marked as earlier output.";
-function SaveScrollbackRow() {
-	const s = useSettings();
-	const stored = s.get("general", "save_scrollback");
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-		className: "set-row set-switch-row",
-		id: "general-save-scrollback",
-		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
-			className: "notif-rule-text",
-			children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-				className: "set-label",
-				children: SCROLLBACK_LABEL
-			}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
-				className: "set-hint notif-rule-desc",
-				children: [SCROLLBACK_NOTE, /* @__PURE__ */ (0, import_jsx_runtime.jsx)(InfoTip, { children: "The text of each agent's terminal is saved on this computer (in ~/.mindflock/scrollback, readable only by you) when it changes, and deleted with the session. It is shown, never sent to the agent. Off stops saving and showing it." })]
-			})]
-		}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
-			className: "ca-switch",
-			children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
-				type: "checkbox",
-				checked: stored !== false && stored !== "false" && stored !== "0",
-				onChange: (e) => {
-					s.saveField("general", "save_scrollback", e.target.checked);
-				}
-			}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "ca-slider" })]
-		})]
-	});
-}
-var KEEP_AWAKE_LABEL = "Keep this computer awake while agents work";
+var KEEP_AWAKE_LABEL = "Keep this computer awake";
 var KEEP_AWAKE_OPTIONS = [
 	{
 		value: "",
@@ -160281,11 +161116,11 @@ var KEEP_AWAKE_OPTIONS = [
 	},
 	{
 		value: "auto",
-		label: "While agents are working"
+		label: "While agents work"
 	},
 	{
 		value: "on",
-		label: "Always, while MindFlock runs"
+		label: "Always"
 	}
 ];
 function keepAwakeLine(st) {
@@ -160311,258 +161146,13 @@ function KeepAwakeRow() {
 		};
 	}, [mode]);
 	const line = keepAwakeLine(st);
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
-		className: "set-row",
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(SettingChoiceRow, {
 		id: "general-keep-awake",
-		children: [
-			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-				className: "set-label",
-				children: KEEP_AWAKE_LABEL
-			}),
-			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(SettingField, {
-				group: "general",
-				field: "keep_awake",
-				options: KEEP_AWAKE_OPTIONS
-			}),
-			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
-				className: "set-hint",
-				children: ["Stops this computer from going to sleep in the middle of a run; it lets go a minute and a half after the last agent finishes, and at once if MindFlock stops. Closing the lid still sleeps.", line ? " " + line : ""]
-			})
-		]
-	});
-}
-function Tours() {
-	const enabled = useUi((s) => s.hintsEnabled);
-	const setHintsEnabled = useUi((s) => s.setHintsEnabled);
-	const tipsOn = useUi((s) => s.tipsEnabled);
-	const setTipsEnabled = useUi((s) => s.setTipsEnabled);
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-		className: "onboarding-block general-help",
-		id: "general-tours",
-		"data-tour": "settings-tours",
-		children: [
-			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h3", {
-				className: "set-section-title",
-				children: "Help"
-			}),
-			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-				className: "set-row onboarding-action",
-				id: "general-whats-new",
-				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-					className: "onboarding-action-text",
-					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-						className: "set-label",
-						children: "What's new"
-					}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-						className: "set-hint",
-						children: "The new features in this release."
-					})]
-				}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-					type: "button",
-					className: "test-btn",
-					onClick: openWhatsNew,
-					children: "Show"
-				})]
-			}),
-			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-				className: "set-row onboarding-action",
-				"data-help-row": "how-it-works",
-				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-					className: "onboarding-action-text",
-					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-						className: "set-label",
-						children: HOW_IT_WORKS_TITLE
-					}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-						className: "set-hint",
-						children: "Sessions, routes, the Overview and what needs you, in one picture."
-					})]
-				}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-					type: "button",
-					className: "test-btn",
-					onClick: openHowItWorks,
-					children: "Show"
-				})]
-			}),
-			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(HowItWorks, {}),
-			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h4", {
-				className: "set-subtitle",
-				children: "Tours"
-			}),
-			TOUR_IDS.map((id) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-				className: "set-row onboarding-action",
-				"data-tour-row": id,
-				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-					className: "onboarding-action-text",
-					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-						className: "set-label",
-						children: id === "welcome" ? "Welcome tour" : TOURS[id].title
-					}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-						className: "set-hint",
-						children: TOUR_HINT[id]
-					})]
-				}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-					type: "button",
-					className: "test-btn",
-					title: `Replay the ${TOURS[id].title} tour`,
-					onClick: () => id === "people" ? replayPeopleTour() : replayTour(id),
-					children: "Replay"
-				})]
-			}, id)),
-			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-				className: "set-row set-switch-row",
-				title: "Small inline 💡 tips that point out features around the app. Turn them back on any time to see the ones you dismissed again.",
-				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
-					className: "notif-rule-text",
-					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-						className: "set-label",
-						children: "Show hints"
-					}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-						className: "set-hint notif-rule-desc",
-						children: "💡 tips around the app, and each tour the first time you open its menu."
-					})]
-				}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
-					className: "ca-switch",
-					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
-						type: "checkbox",
-						checked: enabled,
-						onChange: (e) => {
-							setHintsEnabled(e.target.checked);
-							if (!flashSaved(e.currentTarget)) toast(e.target.checked ? "Hints re-enabled" : "Hints turned off");
-						}
-					}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "ca-slider" })]
-				})]
-			}),
-			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-				className: "set-row set-switch-row",
-				id: "general-feature-tips",
-				title: "One short tip at a time beside a control you haven't used yet. A tip goes for good once you use its feature or dismiss it. Kept in this browser only.",
-				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
-					className: "notif-rule-text",
-					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-						className: "set-label",
-						children: "Show feature tips"
-					}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-						className: "set-hint notif-rule-desc",
-						children: "Now and then, one line about something you haven't tried yet."
-					})]
-				}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
-					className: "ca-switch",
-					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
-						type: "checkbox",
-						checked: tipsOn,
-						onChange: (e) => {
-							setTipsEnabled(e.target.checked);
-							if (!flashSaved(e.currentTarget)) toast(e.target.checked ? "Feature tips on" : "Feature tips off");
-						}
-					}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "ca-slider" })]
-				})]
-			})
-		]
-	});
-}
-var TOUR_HINT = {
-	welcome: "The three steps to your first session.",
-	new: "Starting a session: the task, the repo, Start.",
-	sky: "What the Overview is for: each session's route, + to add a stop, the bird, Needs you.",
-	intake: "Where work arrives by itself: tickets, pull requests and issues.",
-	verify: "Checking that a change actually works.",
-	schedule: "Templates, and sessions that start by themselves.",
-	settings: "Where your connections and every setting live.",
-	people: "Working with another person: invite, share a folder, a joint task.",
-	voice: "Talking to sessions: the mic, the words that send and stop, the wake word."
-};
-function CardWordsRow() {
-	const set = useCardWordSet();
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
-		className: "set-row",
-		title: "The words on a decision card's two buttons. The line under each button, which says what it will do, stays the same. Kept in this browser; the phone page follows its own browser.",
-		children: [
-			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-				className: "set-label",
-				children: "Card buttons"
-			}),
-			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("select", {
-				id: "card-words",
-				value: set,
-				onChange: (e) => {
-					setCardWordSet(e.target.value);
-					flashSaved(document.getElementById("card-words"));
-				},
-				children: WORD_SETS.map((k) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
-					value: k,
-					children: WORD_SET_LABELS[k]
-				}, k))
-			}),
-			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-				className: "set-hint",
-				children: "The words on a Needs you card's Yes and No."
-			})
-		]
-	});
-}
-function ScrollSpeedRow() {
-	const [pos, setPos] = (0, import_react.useState)(3);
-	const fmt = (v) => String(Math.round(v * 100) / 100);
-	const unit = (v) => fmt(v) === "1" ? "line" : "lines";
-	(0, import_react.useEffect)(() => {
-		(async () => {
-			try {
-				const s = await api("/api/scroll-speed");
-				if (s?.speed) {
-					setPos(Math.round(s.speed * 3));
-					setWheelDamping(s.speed);
-				}
-			} catch {}
-		})();
-	}, []);
-	const commit = async (p) => {
-		const want = p / 3;
-		try {
-			const s = await api("/api/scroll-speed", { json: { speed: want } });
-			if (s?.speed) {
-				setPos(Math.round(s.speed * 3));
-				setWheelDamping(s.speed);
-			}
-			if (!flashSaved(document.getElementById("scroll-speed"))) toast("Terminal scroll speed: " + fmt(s?.speed ?? want) + " " + unit(s?.speed ?? want));
-		} catch (err) {
-			const why = err?.message;
-			toast("Scroll speed change failed" + (why ? ": " + why : ""));
-		}
-	};
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
-		className: "set-row",
-		title: "How many lines the mouse wheel scrolls in the terminal, in thirds of a line (0.33–3). Below 1, wheel input is damped so a notch scrolls less than a line. Applies immediately to all open terminals. The phone has its own speed (More → Scroll speed on /m).",
-		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-			className: "set-label",
-			children: "Terminal scroll speed (desktop)"
-		}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
-			className: "ss-row",
-			children: [
-				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
-					type: "range",
-					id: "scroll-speed",
-					min: 1,
-					max: 9,
-					step: 1,
-					value: pos,
-					onChange: (e) => setPos(parseInt(e.target.value, 10)),
-					onMouseUp: () => commit(pos),
-					onTouchEnd: () => commit(pos),
-					onKeyUp: (e) => {
-						if (e.key === "ArrowLeft" || e.key === "ArrowRight") commit(pos);
-					}
-				}),
-				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-					id: "scroll-speed-val",
-					className: "ss-val",
-					children: fmt(pos / 3)
-				}),
-				/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
-					className: "set-hint",
-					children: [unit(pos / 3), " per wheel notch"]
-				})
-			]
-		})]
+		group: "general",
+		field: "keep_awake",
+		options: KEEP_AWAKE_OPTIONS,
+		label: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [KEEP_AWAKE_LABEL, /* @__PURE__ */ (0, import_jsx_runtime.jsx)(InfoTip, { children: "Stops this computer from going to sleep in the middle of a run; it lets go a minute and a half after the last agent finishes, and at once if MindFlock stops. Closing the lid still sleeps." })] }),
+		help: line || "Stops sleep in the middle of a run; closing the lid still sleeps"
 	});
 }
 //#endregion
@@ -162453,21 +163043,10 @@ function MicPrefs() {
 			className: "set-section-title",
 			children: "This computer's mic"
 		}),
-		/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
+		/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
 			className: "set-hint",
 			id: "voice-mic-hint",
-			children: [
-				"The mic in the top bar; the same choices are in its popover. These are per browser.",
-				" ",
-				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-					type: "button",
-					className: "linklike",
-					id: "voice-tour-link",
-					"data-tour-id": "voice",
-					onClick: () => replayTour("voice"),
-					children: "Show me how"
-				})
-			]
+			children: "The mic in the top bar; the same choices are in its popover. These are per browser."
 		}),
 		/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 			className: "set-row",
@@ -166438,12 +167017,12 @@ function PeerLinks(_) {
 	};
 	const linkOf = (id) => st?.links.find((l) => l.link_id === id) || null;
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
-		/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+		/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
 			className: "peer-head",
-			children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h3", {
+			children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("h3", {
 				className: "set-section-title",
 				children: "People"
-			}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(TourButton, { tour: "people" })]
+			})
 		}),
 		/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 			className: "peer-actions",
@@ -169374,32 +169953,21 @@ function pathsUrl(typed) {
 	return "/api/settings/workspace-paths" + (typed === void 0 ? "" : "?dir=" + encodeURIComponent(typed));
 }
 function PathLine({ id, label, path, hint }) {
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-		className: "set-row ws-path-row",
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Row$2, {
 		id,
-		children: [
-			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-				className: "set-label",
-				children: label
-			}),
-			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
-				className: "ws-path-line",
-				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("code", {
-					className: "ws-path",
-					children: path || "…"
-				}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-					type: "button",
-					className: "test-btn",
-					disabled: !path,
-					onClick: () => void copyText(path).then((ok) => toast(ok ? "Path copied" : "Copy failed")),
-					children: "Copy"
-				})]
-			}),
-			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-				className: "set-hint",
-				children: hint
-			})
-		]
+		className: "ws-path-row",
+		label: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [label, /* @__PURE__ */ (0, import_jsx_runtime.jsx)("code", {
+			className: "ws-path ws-path-under",
+			children: path || "…"
+		})] }),
+		help: hint,
+		children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
+			size: "sm",
+			variant: "quiet",
+			disabled: !path,
+			onClick: () => void copyText(path).then((ok) => toast(ok ? "Path copied" : "Copy failed")),
+			children: "Copy"
+		})
 	});
 }
 function WorktreeHome() {
@@ -169420,36 +169988,31 @@ function WorktreeHome() {
 	}, [typed, stored]);
 	const warn = paths?.tickets_warning || "";
 	const bad = paths?.tickets_state === "not_dir" || paths?.tickets_state === "not_writable";
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("section", {
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
 		className: "ws-home",
 		id: "workspace-paths",
 		"data-tour": "settings-worktrees",
-		"aria-label": "Where sessions keep their code",
-		children: [
-			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h4", {
-				className: "set-subtitle",
-				children: "Where sessions keep their code"
-			}),
-			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(PathLine, {
-				id: "workspace-sessions-dir",
-				label: "Sessions you start",
-				path: paths?.sessions_dir || "",
-				hint: "Each one gets its own folder here, unless you pick “this folder directly”."
-			}),
-			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(PathLine, {
-				id: "workspace-tickets-dir",
-				label: "Ticket and PR sessions",
-				path: paths?.tickets_dir || "",
-				hint: paths?.env_override ? "Set by " + paths.env_override + " on this computer, which wins over the folder below." : "Change it with the folder below."
-			}),
-			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
-				className: "set-row",
-				children: [
-					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-						className: "set-label",
-						children: "Workspace folder (ticket and PR sessions)"
-					}),
-					/* @__PURE__ */ (0, import_jsx_runtime.jsx)(PathField, {
+		children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(Card, {
+			title: "Folders",
+			sub: "Where sessions keep their code",
+			children: [
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)(PathLine, {
+					id: "workspace-sessions-dir",
+					label: "Sessions you start",
+					path: paths?.sessions_dir || "",
+					hint: "Each gets its own folder here, unless you pick “this folder directly”"
+				}),
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)(PathLine, {
+					id: "workspace-tickets-dir",
+					label: "Ticket and PR sessions",
+					path: paths?.tickets_dir || "",
+					hint: paths?.env_override ? "Set by " + paths.env_override + " on this computer" : "Change it with the folder below"
+				}),
+				/* @__PURE__ */ (0, import_jsx_runtime.jsxs)(Row$2, {
+					id: "repository.workspace_dir",
+					label: "Folder for ticket and PR sessions",
+					help: warn || "A full path like ~/mindflock/workspaces is clearest · Default: ./workspaces",
+					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(PathField, {
 						"data-group": "repository",
 						"data-field": "workspace_dir",
 						id: "workspace-dir-input",
@@ -169464,22 +170027,30 @@ function WorktreeHome() {
 						onKeyDown: (e) => {
 							if (e.key === "Enter") e.target.blur();
 						}
-					}),
-					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+					}), bad ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 						id: "workspace-dir-check",
-						className: bad ? "set-field-error" : "set-hint",
-						role: bad ? "alert" : void 0,
-						children: warn || "A full path like ~/mindflock/workspaces is clearest. Blank = ./workspaces."
+						className: "set-field-error",
+						role: "alert",
+						children: warn
+					}) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+						id: "workspace-dir-check",
+						hidden: true
+					})]
+				}),
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Row$2, {
+					id: "workspace-copy-mode",
+					label: "How ticket sessions copy the repo",
+					help: "Worktree or full clone, with the rest of ticket setup",
+					children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
+						size: "sm",
+						variant: "quiet",
+						"data-open-intake": "autostart",
+						onClick: () => openIntakeAt("autostart", "#ik-copy-mode"),
+						children: "Set in Incoming ›"
 					})
-				]
-			}),
-			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(SetInIntake, {
-				id: "workspace-copy-mode",
-				label: "How ticket sessions copy the repo",
-				hint: "Worktree or full clone, with the rest of ticket setup.",
-				selector: "#ik-copy-mode"
-			})
-		]
+				})
+			]
+		})
 	});
 }
 function Workspace({ gotoScreen }) {
@@ -169508,184 +170079,110 @@ function Workspace({ gotoScreen }) {
 			] })]
 		}),
 		/* @__PURE__ */ (0, import_jsx_runtime.jsx)(WorktreeHome, {}),
-		/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
-			className: "set-row",
+		/* @__PURE__ */ (0, import_jsx_runtime.jsxs)(Card, {
+			title: "Branches",
 			children: [
-				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-					className: "set-label",
-					children: "Default base branch"
-				}),
-				/* @__PURE__ */ (0, import_jsx_runtime.jsx)(SettingField, {
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)(SettingTextRow, {
+					id: "repository.base_branch",
 					group: "repository",
 					field: "base_branch",
-					placeholder: "main"
+					placeholder: "main",
+					label: "Default base branch",
+					help: "New session branches start here; blank uses the repo's default"
 				}),
-				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-					className: "set-hint",
-					children: "New session branches start from this, unless told otherwise."
-				})
-			]
-		}),
-		/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
-			className: "set-row",
-			children: [
-				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-					className: "set-label",
-					children: "Default PR base branch"
-				}),
-				/* @__PURE__ */ (0, import_jsx_runtime.jsx)(SettingField, {
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)(SettingTextRow, {
+					id: "repository.pr_base_branch",
 					group: "repository",
 					field: "pr_base_branch",
-					placeholder: "use the session's own base"
+					placeholder: "the session's own base",
+					label: "Default PR base branch",
+					help: "Where Open PR points; blank is the branch the session started from"
 				}),
-				/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
-					className: "set-hint",
-					children: [
-						"Where ",
-						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("strong", { children: "Open PR" }),
-						" points. Blank = the branch the session started from."
-					]
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)(SettingTextRow, {
+					id: "workspace-live-branch",
+					group: "repository",
+					field: "live_branch",
+					placeholder: "main",
+					label: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: ["Default live branch", /* @__PURE__ */ (0, import_jsx_runtime.jsx)(InfoTip, { children: "The branch that means shipped. Verify asks you to check a change once it lands here. A repository can set its own in Incoming. Blank = the PR base branch, then the default base branch." })] }),
+					help: "The branch that means shipped to users"
 				})
 			]
 		}),
-		/* @__PURE__ */ (0, import_jsx_runtime.jsx)(PrReviewRoute, {}),
 		/* @__PURE__ */ (0, import_jsx_runtime.jsx)(RepoBranches, {}),
-		/* @__PURE__ */ (0, import_jsx_runtime.jsxs)(AdvancedFold, {
-			id: "workspace-advanced",
+		/* @__PURE__ */ (0, import_jsx_runtime.jsxs)(Card, {
+			title: "Commits",
 			children: [
-				/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
-					className: "set-row",
-					children: [
-						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-							className: "set-label",
-							children: "Default live branch"
-						}),
-						/* @__PURE__ */ (0, import_jsx_runtime.jsx)(SettingField, {
-							group: "repository",
-							field: "live_branch",
-							placeholder: "main"
-						}),
-						/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
-							className: "set-hint",
-							children: [
-								"The branch that means ",
-								/* @__PURE__ */ (0, import_jsx_runtime.jsx)("em", { children: "shipped" }),
-								". Verify asks you to check a change once it lands here. A repository can set its own in Incoming work. Blank = the PR base branch, then the default base branch."
-							]
-						})
-					]
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)(SettingTextRow, {
+					id: "person.git_name",
+					group: "person",
+					field: "git_name",
+					label: "Your name for commits",
+					help: "The author on commits MindFlock makes; blank uses git's"
 				}),
-				/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
-					className: "set-row",
-					id: "workspace-goes-as-far",
-					children: [
-						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-							className: "set-label",
-							children: "Default route for batches"
-						}),
-						/* @__PURE__ */ (0, import_jsx_runtime.jsx)(SettingField, {
-							group: "repository",
-							field: "fasttrack_depth",
-							options: [
-								{
-									value: "",
-									label: "Just the agent (default)"
-								},
-								{
-									value: "commit",
-									label: "Commit"
-								},
-								{
-									value: "push",
-									label: "Push"
-								},
-								{
-									value: "pr",
-									label: "Open a PR"
-								},
-								{
-									value: "merge",
-									label: "Merge when green"
-								}
-							]
-						}),
-						/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
-							className: "set-hint",
-							children: [
-								/* @__PURE__ */ (0, import_jsx_runtime.jsx)("strong", { children: "New sessions start on Just the agent; batches and ticket runs start on this route." }),
-								" ",
-								"Change one session any time in its ",
-								/* @__PURE__ */ (0, import_jsx_runtime.jsx)("strong", { children: "Route" }),
-								" tab.",
-								/* @__PURE__ */ (0, import_jsx_runtime.jsxs)(InfoTip, { children: [
-									"A batch is a list in the New dialog or Incoming work's ",
-									/* @__PURE__ */ (0, import_jsx_runtime.jsx)("em", { children: "Start together" }),
-									". MindFlock waits for the agent to finish, then commits, pushes and carries on as far as this route goes. A ticket source keeps its own ",
-									/* @__PURE__ */ (0, import_jsx_runtime.jsx)("em", { children: "route" }),
-									" (Incoming work), which never merges."
-								] })
-							]
-						})
-					]
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)(SettingTextRow, {
+					id: "person.git_email",
+					group: "person",
+					field: "git_email",
+					label: "Your email for commits",
+					help: "The author email on commits MindFlock makes; blank uses git's"
 				}),
-				/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
-					className: "set-row",
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)(SettingTextRow, {
 					id: "workspace-retry-hooks",
-					children: [
-						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-							className: "set-label",
-							children: "Retryable pre-commit hooks"
-						}),
-						/* @__PURE__ */ (0, import_jsx_runtime.jsx)(SettingField, {
-							group: "repository",
-							field: "precommit_retry_hooks",
-							placeholder: "e.g. black"
-						}),
-						/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
-							className: "set-hint",
-							children: ["Hooks MindFlock may skip when they fail without changing any files.", /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(InfoTip, { children: [
-								"Comma-separated pre-commit hook ",
-								/* @__PURE__ */ (0, import_jsx_runtime.jsx)("strong", { children: "IDs" }),
-								" (not display names:",
-								" ",
-								/* @__PURE__ */ (0, import_jsx_runtime.jsx)("code", { children: "Black format" }),
-								" is the hook ",
-								/* @__PURE__ */ (0, import_jsx_runtime.jsx)("code", { children: "black" }),
-								"). MindFlock retries the commit once, then re-runs it with ",
-								/* @__PURE__ */ (0, import_jsx_runtime.jsx)("code", { children: "SKIP=<id>" }),
-								" and says which hook it skipped. Test and secret-scanning hooks are refused here."
-							] })]
-						})
-					]
-				}),
-				/* @__PURE__ */ (0, import_jsx_runtime.jsx)(FailureNotesRow, {})
+					group: "repository",
+					field: "precommit_retry_hooks",
+					placeholder: "e.g. black",
+					label: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: ["Retryable pre-commit hooks", /* @__PURE__ */ (0, import_jsx_runtime.jsx)(InfoTip, { children: "Comma-separated pre-commit hook IDs (not display names: Black format is the hook black). MindFlock retries the commit once, then re-runs it with SKIP=<id> and says which hook it skipped. Test and secret-scanning hooks are refused here." })] }),
+					help: "Hooks MindFlock may skip when they fail without changing files"
+				})
 			]
 		})
 	] });
 }
+var FAST_TRACK_OPTIONS = [
+	{
+		value: "",
+		label: "Just the agent"
+	},
+	{
+		value: "commit",
+		label: "Commit"
+	},
+	{
+		value: "push",
+		label: "Push"
+	},
+	{
+		value: "pr",
+		label: "Open a PR"
+	},
+	{
+		value: "merge",
+		label: "Merge when green"
+	}
+];
+function FastTrackRow() {
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(SettingChoiceRow, {
+		id: "workspace-goes-as-far",
+		group: "repository",
+		field: "fasttrack_depth",
+		options: FAST_TRACK_OPTIONS,
+		label: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: ["Default route for batches", /* @__PURE__ */ (0, import_jsx_runtime.jsx)(InfoTip, { children: "New sessions start on Just the agent; batches and ticket runs start on this route. A batch is a list in the New dialog or Incoming's Start together. MindFlock waits for the agent to finish, then commits, pushes and carries on as far as this route goes. A ticket source keeps its own route, which never merges. Change one session any time in its Route tab." })] }),
+		help: "How far a batch or ticket run goes by itself"
+	});
+}
+var ROUTE_ROWS = {
+	"repository.fasttrack_depth": () => /* @__PURE__ */ (0, import_jsx_runtime.jsx)(FastTrackRow, {}),
+	"repository.fasttrack_failure_notes": () => /* @__PURE__ */ (0, import_jsx_runtime.jsx)(FailureNotesRow, {}),
+	"flights.pr_review_plan": () => /* @__PURE__ */ (0, import_jsx_runtime.jsx)(PrReviewRoute, {})
+};
 function FailureNotesRow() {
-	const s = useSettings();
-	const on = s.get("repository", "fasttrack_failure_notes") !== false;
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-		className: "set-row set-switch-row",
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(SettingSwitchRow, {
 		id: "workspace-failure-notes",
-		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
-			className: "notif-rule-text",
-			children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-				className: "set-label",
-				children: "Tell the agent when shipping halts"
-			}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-				className: "set-hint notif-rule-desc",
-				children: "When a pre-commit step or the verification check fails, CI goes red or the PR conflicts with its base, shipping halts and MindFlock leaves the agent a one-line note: what failed and to fix it — or, when it is a conflict with someone else's change, to stop and tell you. You still get the usual \"shipping halted\" notice."
-			})]
-		}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
-			className: "ca-switch",
-			children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
-				type: "checkbox",
-				checked: on,
-				onChange: (e) => void s.saveField("repository", "fasttrack_failure_notes", e.target.checked)
-			}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "ca-slider" })]
-		})]
+		group: "repository",
+		field: "fasttrack_failure_notes",
+		dflt: true,
+		label: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: ["Tell the agent when shipping halts", /* @__PURE__ */ (0, import_jsx_runtime.jsx)(InfoTip, { children: "When a pre-commit step or the verification check fails, CI goes red or the PR conflicts with its base, shipping halts and MindFlock leaves the agent a one-line note: what failed and to fix it — or, when it is a conflict with someone else's change, to stop and tell you. You still get the usual \"shipping halted\" notice." })] }),
+		help: "It gets a one-line note on what failed, and tries again"
 	});
 }
 function PrReviewRoute() {
@@ -169694,45 +170191,32 @@ function PrReviewRoute() {
 	const stored = String(s.get("flights", "pr_review_plan") ?? "");
 	const match = (plans || []).find((p) => p.id === stored || p.name === stored);
 	const value = match ? match.id : stored;
-	const options = [{
-		value: "",
+	const items = [{
+		id: "",
 		label: "None"
 	}, ...(plans || []).map((p) => ({
-		value: p.id,
+		id: p.id,
 		label: p.name || p.id
 	}))];
-	if (stored && !match && plans) options.push({
-		value: stored,
+	if (stored && !match && plans) items.push({
+		id: stored,
 		label: stored + " (no longer saved)"
 	});
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
-		className: "set-row",
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Row$2, {
 		id: "workspace-pr-review-route",
-		children: [
-			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-				className: "set-label",
-				children: "PR review route"
-			}),
-			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("select", {
-				"data-group": "flights",
-				"data-field": "pr_review_plan",
+		label: "PR review route",
+		help: plans === null ? "This server has no saved routes yet" : "The saved route Run PR review runs on an open PR",
+		children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+			"data-group": "flights",
+			"data-field": "pr_review_plan",
+			children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Picker, {
 				value,
+				items,
 				disabled: plans === null,
-				onChange: (e) => void s.saveField("flights", "pr_review_plan", e.target.value),
-				children: options.map((o) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
-					value: o.value,
-					children: o.label
-				}, o.value || "none"))
-			}),
-			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-				className: "set-hint",
-				children: plans === null ? "This server has no saved routes yet." : /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
-					"The saved route ",
-					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("strong", { children: "Run PR review" }),
-					" runs on an open PR — e.g. CodeRabbit plus your team's rules."
-				] })
+				placeholder: "None",
+				onChange: (v) => void s.saveField("flights", "pr_review_plan", v)
 			})
-		]
+		})
 	});
 }
 //#endregion
@@ -169974,77 +170458,60 @@ function CleanupView(p) {
 			className: "set-section-title set-screen-own-title",
 			children: "Disk cleanup"
 		}),
-		/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-			className: "set-row",
-			id: "cleanup-mode-row",
-			children: [
-				/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
-					className: "set-label",
-					id: "cleanup-mode-label",
-					children: [
-						"Clean up",
-						" ",
-						/* @__PURE__ */ (0, import_jsx_runtime.jsxs)(InfoTip, {
-							label: "What counts as safe",
-							children: [
-								"A worktree is removed only when no session, route or run uses it, nothing in it is uncommitted, every commit is in the base branch or on a remote (squash merges count), and nobody has used it for ",
-								rep?.settings?.after_days || 14,
-								" days. Its branch goes too only when it is merged. An agent's own worktree goes only once its branch is merged. An agent's temp folder, preview or clone goes when no process uses it, no checkout inside it holds uncommitted files, unpushed commits or a stash, and it hasn't changed for the same days (a preview: an hour). Everything else stays, with the reason."
-							]
-						})
-					]
-				}),
-				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-					className: "upd-mode-choices",
-					role: "radiogroup",
-					"aria-labelledby": "cleanup-mode-label",
-					children: CLEANUP_MODES.map((m) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
-						className: "upd-mode-choice",
-						title: m.hint,
-						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
-							type: "radio",
-							name: "cleanup-mode",
-							value: m.value,
-							checked: mode === m.value,
-							onChange: () => p.onMode(m.value)
-						}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: m.label })]
-					}, m.value))
-				}),
-				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-					className: "set-hint",
-					children: CLEANUP_MODES.find((m) => m.value === mode)?.hint
-				})
-			]
-		}),
-		/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-			className: "set-row",
-			children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("label", {
-				className: "set-label",
-				htmlFor: "cleanup-days",
-				children: "Unused for"
-			}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
-				className: "cleanup-days",
-				children: [
-					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
-						id: "cleanup-days",
-						type: "number",
-						min: 1,
-						max: 3650,
-						value: p.days,
-						onChange: (e) => p.onDays(e.currentTarget.value),
-						onBlur: p.onSaveDays
-					}),
+		/* @__PURE__ */ (0, import_jsx_runtime.jsxs)(Card, {
+			title: "Cleanup",
+			sub: "Copies of your projects that agents leave behind",
+			children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Row$2, {
+				id: "cleanup-mode-row",
+				label: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
+					"Clean up",
 					" ",
-					"days before a worktree or temp folder counts as safe"
-				]
+					/* @__PURE__ */ (0, import_jsx_runtime.jsxs)(InfoTip, {
+						label: "What counts as safe",
+						children: [
+							"A worktree is removed only when no session, route or run uses it, nothing in it is uncommitted, every commit is in the base branch or on a remote (squash merges count), and nobody has used it for ",
+							rep?.settings?.after_days || 14,
+							" days. Its branch goes too only when it is merged. An agent's own worktree goes only once its branch is merged. An agent's temp folder, preview or clone goes when no process uses it, no checkout inside it holds uncommitted files, unpushed commits or a stash, and it hasn't changed for the same days (a preview: an hour). Everything else stays, with the reason."
+						]
+					})
+				] }),
+				help: CLEANUP_MODES.find((m) => m.value === mode)?.hint,
+				children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+					id: "cleanup-mode-label",
+					className: "set-cleanup-mode",
+					children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Segment, {
+						value: mode,
+						onChange: (v) => p.onMode(v),
+						options: CLEANUP_MODES.map((m) => ({
+							value: m.value,
+							label: m.label
+						}))
+					})
+				})
+			}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Row$2, {
+				id: "cleanup.after_days",
+				label: "Unused for",
+				help: "Days before a worktree or temp folder counts as safe",
+				default: 14,
+				children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Field, {
+					id: "cleanup-days",
+					className: "set-num",
+					type: "number",
+					min: 1,
+					max: 3650,
+					value: p.days,
+					end: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+						className: "set-unit",
+						children: "days"
+					}),
+					onChange: p.onDays,
+					onBlur: p.onSaveDays
+				})
 			})]
 		}),
 		rep?.ledger && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(LedgerPanel, {
 			ledger: rep.ledger,
-			mode,
-			busy: p.busy,
-			canCollect: !!s?.safe_count,
-			onCollect: p.onCollect
+			mode
 		}),
 		/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 			className: "set-row cleanup-head",
@@ -170200,20 +170667,13 @@ function LedgerPanel(p) {
 		id: "cleanup-ledger",
 		"aria-labelledby": "cleanup-ledger-title",
 		children: [
-			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
 				className: "cleanup-head cleanup-ledger-head",
-				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+				children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 					className: "cleanup-ledger-title",
 					id: "cleanup-ledger-title",
 					children: "Agent leftovers"
-				}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-					type: "button",
-					className: "test-btn",
-					id: "cleanup-clean-now",
-					disabled: !p.canCollect || !!p.busy,
-					onClick: p.onCollect,
-					children: p.busy === "collect" ? "Cleaning…" : "Clean now"
-				})]
+				})
 			}),
 			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
 				className: "cleanup-ledger-line",
@@ -171071,6 +171531,10 @@ function Providers({ gotoScreen }) {
 }
 //#endregion
 //#region src/components/settings/screens/Security.tsx
+var PRIVACY_LINE = "No usage data is collected. MindFlock goes online to check for updates and to talk to the services you connect.";
+function serveWords(mode) {
+	return String(mode || "").toLowerCase() === "tailscale" ? "Your devices, over Tailscale" : "Only this computer";
+}
 var AUTH_TOKEN_MASK = "••••••••••••••••";
 var authTokenCache = null;
 var authTokenWithheld = "";
@@ -171112,78 +171576,65 @@ function Security(p) {
 			setConfirmRotate(false);
 		}
 	};
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
-		/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h3", {
-			className: "set-section-title",
-			children: "Access token"
-		}),
-		/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
-			className: "set-row",
-			title: "Whether opening MindFlock in a browser requires this device's access token (shown below, or `mindflock token`).",
-			children: [
-				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-					className: "set-label",
-					children: "Require access token"
-				}),
-				/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("select", {
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)(Card, {
+		title: "Access",
+		sub: "Kept on this computer",
+		children: [
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Row$2, {
+				id: "general.auth_mode",
+				label: "Require an access token",
+				help: "Auto asks for it only when MindFlock can be reached from other machines",
+				children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+					id: "auth-mode-select",
 					"data-group": "general",
 					"data-field": "auth_mode",
-					id: "auth-mode-select",
-					value: authMode,
-					onChange: (e) => setAuthMode(e.target.value),
-					children: [
-						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
-							value: "auto",
-							children: "Auto — only when exposed beyond localhost (default)"
-						}),
-						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
-							value: "on",
-							children: "Always on — always require the token"
-						}),
-						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
-							value: "off",
-							children: "Always off — never require a token"
-						})
-					]
-				}),
-				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-					className: "set-hint",
-					id: "auth-mode-hint",
-					children: "The token guards a server reachable over your tailnet/LAN (it can drive agents and commit code). \"Off\" removes that gate entirely."
+					children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Segment, {
+						value: authMode,
+						onChange: setAuthMode,
+						options: [
+							{
+								value: "auto",
+								label: "Auto"
+							},
+							{
+								value: "on",
+								label: "Always"
+							},
+							{
+								value: "off",
+								label: "Off"
+							}
+						]
+					})
 				})
-			]
-		}),
-		confirmOff && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(InlineConfirm, {
-			id: "auth-mode-confirm",
-			title: "Turn the access-token gate off?",
-			body: "Anyone who can reach this server's URL (e.g. on your tailnet/LAN) will be able to drive your agents and commit code with no sign-in. Only do this on a network you fully trust.",
-			confirmLabel: "Turn it off",
-			onConfirm: () => {
-				setConfirmOff(false);
-				s.saveField("general", "auth_mode", "off");
-			},
-			onCancel: () => setConfirmOff(false)
-		}),
-		/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-			className: "set-row",
-			id: "auth-token-row",
-			"data-control": "access-token",
-			title: "The token another MindFlock device enters to control this one, and the browser sign-in token.",
-			children: [
-				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-					className: "set-label",
-					children: "This device's access token"
-				}),
-				/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-					className: "token-reveal",
+			}),
+			confirmOff && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(InlineConfirm, {
+				id: "auth-mode-confirm",
+				title: "Turn the access-token gate off?",
+				body: "Anyone who can reach this server's URL (e.g. on your tailnet/LAN) will be able to drive your agents and commit code with no sign-in. Only do this on a network you fully trust.",
+				confirmLabel: "Turn it off",
+				onConfirm: () => {
+					setConfirmOff(false);
+					s.saveField("general", "auth_mode", "off");
+				},
+				onCancel: () => setConfirmOff(false)
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+				id: "auth-token-row",
+				"data-control": "access-token",
+				className: "set-token-row",
+				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)(Row$2, {
+					label: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: ["This device's token", /* @__PURE__ */ (0, import_jsx_runtime.jsx)(InfoTip, { children: "Enter it at the browser sign-in page when the token gate is on. Another MindFlock can use it to control this one (Your computers › Pair by pasted token). After Regenerate, every signed-in browser and token-paired device must sign in with the new token, your phone must scan the QR again, and your devices move to a new shared key." })] }),
+					help: "Regenerate it if it may have leaked",
 					children: [
 						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("code", {
 							id: "auth-token-value",
+							className: "set-token-value",
 							children: shown ? tokenText : AUTH_TOKEN_MASK
 						}),
-						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-							type: "button",
-							className: "test-btn",
+						/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
+							size: "sm",
+							variant: "quiet",
 							id: "auth-token-toggle",
 							onClick: async () => {
 								if (shown) {
@@ -171200,9 +171651,9 @@ function Security(p) {
 							},
 							children: shown ? "Hide" : "Show"
 						}),
-						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-							type: "button",
-							className: "test-btn",
+						/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
+							size: "sm",
+							variant: "quiet",
 							id: "auth-token-copy",
 							onClick: async () => {
 								try {
@@ -171218,17 +171669,16 @@ function Security(p) {
 							},
 							children: "Copy"
 						}),
-						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-							type: "button",
-							className: "test-btn",
+						/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
+							size: "sm",
+							variant: "quiet",
 							id: "auth-token-rotate",
 							disabled: confirmRotate,
 							onClick: () => setConfirmRotate(true),
 							children: "Regenerate"
 						})
 					]
-				}),
-				confirmRotate && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(InlineConfirm, {
+				}), confirmRotate && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(InlineConfirm, {
 					id: "auth-token-rotate-confirm",
 					title: "Regenerate the access token?",
 					body: "Every other signed-in browser and token-paired MindFlock stops working until it signs in with the new token, and your phone must scan the QR again. If this computer is one of your devices, their shared device key is replaced too — they get the new one on their own (one that's offline, when it's back). This browser stays signed in.",
@@ -171236,30 +171686,30 @@ function Security(p) {
 					busy: rotating,
 					onConfirm: () => void rotate(),
 					onCancel: () => setConfirmRotate(false)
-				}),
-				/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
-					className: "set-hint",
-					children: ["Enter this at the browser sign-in page when the token gate is on. Regenerate it if it may have leaked.", /* @__PURE__ */ (0, import_jsx_runtime.jsx)(InfoTip, { children: "Another MindFlock can use it to control this one (Your devices → Advanced → Pair by pasted token, there). After Regenerate, every signed-in browser and token-paired device must sign in with the new token, your phone must scan the QR again, and your devices move to a new shared key." })]
-				})
-			]
-		}),
-		/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
-			className: "set-hint set-block-hint",
-			id: "security-devices-pointer",
-			children: [
-				"Trusting your own devices lives in",
-				" ",
-				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-					type: "button",
-					className: "linklike",
+				})]
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)(Row$2, {
+				id: "general.serve_mode",
+				label: "Who may open MindFlock in a browser",
+				help: "Changed in Your computers, where MindFlock restarts to take it",
+				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+					className: "set-row-value",
+					id: "security-devices-pointer",
+					children: serveWords(s.get("general", "serve_mode"))
+				}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
+					size: "sm",
+					variant: "quiet",
 					id: "security-open-devices",
 					onClick: () => p.gotoScreen("devices"),
-					children: "Your devices"
-				}),
-				": pair by code, Make reachable, settings sync, and under Advanced the trusted Tailscale accounts, Allow remote control and pairing by pasted token."
-			]
-		})
-	] });
+					children: "Open Your computers"
+				})]
+			})
+		]
+	}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+		className: "set-hint set-privacy-line",
+		id: "security-privacy",
+		children: PRIVACY_LINE
+	})] });
 }
 //#endregion
 //#region src/components/settings/useServerRestart.ts
@@ -175114,72 +175564,42 @@ function Advanced(_) {
 	const showPlatform = onWindows() || !!String(s.get("platform", "wsl_distro") ?? "").trim() || !!String(s.get("platform", "wt_command") ?? "").trim();
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
 		/* @__PURE__ */ (0, import_jsx_runtime.jsx)(UpdatesBlock, {}),
-		showPlatform && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
-			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("h3", {
-				className: "set-section-title",
-				children: ["Platform ", /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-					className: "set-hint",
-					children: "(Windows / WSL only)"
-				})]
-			}),
-			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
-				className: "set-row",
-				children: [
-					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-						className: "set-label",
-						children: "WSL distro"
-					}),
-					/* @__PURE__ */ (0, import_jsx_runtime.jsx)(SettingField, {
-						group: "platform",
-						field: "wsl_distro",
-						placeholder: "(your default distro)"
-					}),
-					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-						className: "set-hint",
-						children: "Name used for `wsl.exe -d <distro>`. Leave empty to use your default distro — the one the Windows installer put MindFlock in (`wsl -l -v` lists them)."
-					})
-				]
-			}),
-			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
-				className: "set-row",
-				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-					className: "set-label",
-					children: "Windows Terminal command"
-				}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(SettingField, {
-					group: "platform",
-					field: "wt_command",
-					placeholder: "wt.exe"
-				})]
+		/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Card, {
+			title: "Server",
+			children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Row$2, {
+				id: "upd-restart",
+				label: "Restart server & UI",
+				help: "Your sessions keep running; this window reloads once it answers",
+				children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
+					size: "sm",
+					disabled: restarting,
+					onClick: () => restart({ reload: true }),
+					children: restarting ? "Restarting…" : "Restart"
+				})
 			})
-		] }),
-		/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h3", {
-			className: "set-section-title",
-			children: "Server"
-		}),
-		/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
-			className: "set-hint",
-			children: "Restarts the server process, then reloads this window once it answers again — so both halves come back fresh. Your sessions are tmux sessions and the ingestion pipeline is its own process, so nothing running is lost. Use it to pick up a config change that needs a fresh boot, or to clear a server that has gotten stuck."
-		}),
-		/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-			type: "button",
-			className: "test-btn",
-			disabled: restarting,
-			onClick: () => restart({ reload: true }),
-			children: restarting ? "Restarting…" : "Restart server & UI"
 		}),
 		timedOut && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
 			className: "error",
-			children: "The server didn’t come back within 30s. Check Settings → System logs, or restart it from the terminal."
+			children: "The server didn’t come back within 30s. Check Settings › Health › System logs, or restart it from the terminal."
 		}),
-		/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h3", {
-			className: "set-section-title",
-			children: "Tickets"
-		}),
-		/* @__PURE__ */ (0, import_jsx_runtime.jsx)(SetInIntake, {
-			id: "engine-ticket-sessions",
-			label: "Ticket sessions in MindFlock",
-			hint: "Whether tickets become MindFlock sessions, and how they copy the repo.",
-			selector: "#ik-engine-sessions-row"
+		showPlatform && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(Card, {
+			title: "Windows",
+			sub: "Only used on Windows",
+			children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(SettingTextRow, {
+				id: "platform.wsl_distro",
+				group: "platform",
+				field: "wsl_distro",
+				placeholder: "(your default distro)",
+				label: "WSL distro",
+				help: "The Linux distro MindFlock runs in; blank is your default (wsl -l -v)"
+			}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(SettingTextRow, {
+				id: "platform.wt_command",
+				group: "platform",
+				field: "wt_command",
+				placeholder: "wt.exe",
+				label: "Windows Terminal command",
+				help: "The command that opens Windows Terminal · Default: wt.exe"
+			})]
 		}),
 		/* @__PURE__ */ (0, import_jsx_runtime.jsx)(UninstallSection, {})
 	] });
@@ -175373,218 +175793,236 @@ function UpdatesBlock() {
 	const lastNote = error || pending || waiting ? "" : info?.state === "rolled_back" ? vLabel(last.version || "?") + " didn’t start, so " + vLabel(last.from_version || "?") + " was put back (Settings → System logs has the installer output)." : info?.state === "failed" && last.error === "interrupted" ? "The last update was interrupted. Try again." : info?.state === "failed" ? "The last update failed. Settings → System logs has the installer output." : "";
 	const buttonLabel = shellDrives ? latest ? "Update to " + latest : "Update" : updateButtonLabel(info);
 	const showButton = available && !pending && !waiting && !installing;
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
-		/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h3", {
-			className: "set-section-title",
-			id: "set-updates",
-			children: "Updates"
-		}),
-		mode && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-			className: "set-row",
-			id: "upd-mode-row",
-			children: [
-				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-					className: "set-label",
-					id: "upd-mode-label",
-					children: "Install updates"
-				}),
-				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-					className: "upd-mode-choices",
-					role: "radiogroup",
-					"aria-labelledby": "upd-mode-label",
-					children: UPDATE_MODES.map((m) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
-						className: "upd-mode-choice",
-						title: m.hint,
-						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
-							type: "radio",
-							name: "upd-mode",
-							value: m.value,
-							checked: mode === m.value,
-							onChange: (e) => void setMode(m.value, e.currentTarget)
-						}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: m.label })]
-					}, m.value))
-				}),
-				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-					className: "set-hint",
-					children: UPDATE_MODES.find((m) => m.value === mode)?.hint
-				})
-			]
-		}),
-		legacyAuto && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-			className: "set-row set-switch-row",
-			children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-				className: "set-label",
-				children: "Install updates automatically"
-			}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
-				className: "ca-switch",
-				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
-					type: "checkbox",
-					id: "upd-auto",
-					checked: shellInfo?.autoUpdate !== false,
-					disabled: !mfupdate?.setAuto,
-					onChange: (e) => setLegacyAuto(e.target.checked)
-				}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "ca-slider" })]
-			})]
-		}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
-			className: "set-hint",
-			children: autoUpdateHint(shellInfo?.autoUpdate !== false)
-		})] }),
-		(info || shellInfo) && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
-			className: "set-hint",
-			id: "upd-version",
-			children: [
-				"This is ",
-				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("strong", { children: current }),
-				dev?.branch ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
-					" (a development checkout on ",
-					dev.branch,
+	const output = lines.length ? lines : run?.lines || [];
+	const versionLine = (info || shellInfo) && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+		id: "upd-version",
+		children: [
+			"This is ",
+			current,
+			dev?.branch ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
+				" (a development checkout on ",
+				dev.branch,
+				")"
+			] }) : null,
+			available && latest ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
+				" ",
+				"· ",
+				latest,
+				" is available",
+				info?.release_url && !dev ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
+					" ",
+					"(",
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("a", {
+						href: info.release_url,
+						target: "_blank",
+						rel: "noreferrer",
+						children: "release notes"
+					}),
 					")"
-				] }) : null,
-				".",
-				available && latest ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
-					" ",
-					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("strong", { children: latest }),
-					" is available",
-					info?.release_url && !dev ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
-						" ",
-						"(",
-						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("a", {
-							href: info.release_url,
-							target: "_blank",
-							rel: "noreferrer",
-							children: "release notes"
-						}),
-						")"
-					] }) : null,
-					"."
-				] }) : available && dev?.behind ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
-					" ",
-					dev.behind,
-					" new commit",
-					dev.behind === 1 ? "" : "s",
-					" on ",
-					dev.default_branch || dev.branch,
-					"."
-				] }) : info && checked && !available && !cantUpdate ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_jsx_runtime.Fragment, { children: " It’s the newest version." }) : info && !checked ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_jsx_runtime.Fragment, { children: " Couldn’t check for a newer version just now." }) : null,
-				shellDrives && available && shellInfo?.appUpdate ? " The app is behind too: Update does both." : ""
-			]
-		}),
-		shellInfo?.skew && !available ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
-			className: "set-hint",
-			id: "upd-skew",
-			children: shellInfo.skew
-		}) : null,
-		stateLine && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
-			className: "set-hint",
-			id: "upd-state",
-			children: stateLine
-		}),
-		pending || waiting ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
-			className: "set-hint",
-			id: "upd-restarting",
-			children: [
-				"Installed",
-				last.version ? " " + vLabel(last.version) : "",
-				". Restarting onto it; this window reloads on its own once the server answers again."
-			]
-		}) : installing ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
-			className: "set-hint",
-			id: "upd-installing",
-			children: [
-				"Installing",
-				last.version ? " " + vLabel(last.version) : " the update",
-				"…"
-			]
-		}) : null,
-		lastNote && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
-			className: "set-hint",
-			id: "upd-last",
-			children: lastNote
-		}),
-		/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-			className: "upd-btn-row",
-			children: [showButton && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-				type: "button",
-				className: "test-btn",
-				id: "upd-install",
-				disabled: busy,
-				onClick: () => path === "shell" ? viaShell() : void viaServer(),
-				children: busy ? "Updating…" : failed ? "Retry" : buttonLabel
-			}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-				type: "button",
-				className: "test-btn",
-				disabled: checking || busy || waiting,
-				onClick: checkNow,
-				children: checking ? "Checking…" : "Check now"
-			})]
-		}),
-		run?.message ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
-			className: failed ? "error" : "set-hint",
-			id: "upd-run",
-			children: run.message
-		}) : failed ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
-			className: "error",
-			children: "The update didn’t finish. Try again, or check Settings → System logs."
-		}) : null,
-		error && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
-			className: "error",
-			children: error
-		}),
-		waitTimedOut && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
-			className: "error",
-			children: [
-				"The update finished, but the server didn’t come back on it. Check Settings → System logs, or run ",
-				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("code", { children: "mindflock restart" }),
-				" on that machine."
-			]
-		}),
-		(lines.length > 0 || (run?.lines || []).length > 0) && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("details", {
-			className: "upd-fold",
-			children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("summary", { children: "Installer output" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("pre", {
-				className: "upd-log",
-				children: (lines.length ? lines : run?.lines || []).join("\n")
-			})]
-		})
-	] });
+				] }) : null
+			] }) : available && dev?.behind ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
+				" ",
+				"· ",
+				dev.behind,
+				" new commit",
+				dev.behind === 1 ? "" : "s",
+				" on ",
+				dev.default_branch || dev.branch
+			] }) : null
+		]
+	});
+	const versionHelp = info && checked && !available && !cantUpdate ? "It’s the newest version" : info && !checked ? "Couldn’t check for a newer version just now" : shellDrives && available && shellInfo?.appUpdate ? "The app is behind too: Update does both" : void 0;
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+		id: "set-updates",
+		className: "set-updates",
+		children: [
+			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)(Card, {
+				title: "Updates",
+				more: output.length ? {
+					summary: "Installer output",
+					children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("pre", {
+						className: "upd-log",
+						children: output.join("\n")
+					})
+				} : void 0,
+				children: [
+					mode && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Row$2, {
+						id: "upd-mode-row",
+						label: "Install updates",
+						help: UPDATE_MODES.find((m) => m.value === mode)?.hint,
+						children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+							id: "upd-mode-label",
+							children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Segment, {
+								value: mode,
+								onChange: (v) => void setMode(v, document.getElementById("upd-mode-row")),
+								options: UPDATE_MODES.map((m) => ({
+									value: m.value,
+									label: m.label
+								}))
+							})
+						})
+					}),
+					legacyAuto && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Row$2, {
+						id: "upd-auto-row",
+						label: "Install updates automatically",
+						help: autoUpdateHint(shellInfo?.autoUpdate !== false),
+						children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Switch, {
+							id: "upd-auto",
+							checked: shellInfo?.autoUpdate !== false,
+							disabled: !mfupdate?.setAuto,
+							onChange: (on) => {
+								setLegacyAuto(on);
+								savedAt("upd-auto-row");
+							}
+						})
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsxs)(Row$2, {
+						id: "upd-version-row",
+						label: versionLine || "This version",
+						help: versionHelp,
+						children: [showButton && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
+							size: "sm",
+							id: "upd-install",
+							disabled: busy,
+							onClick: () => path === "shell" ? viaShell() : void viaServer(),
+							children: busy ? "Updating…" : failed ? "Retry" : buttonLabel
+						}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
+							size: "sm",
+							variant: "quiet",
+							disabled: checking || busy || waiting,
+							onClick: checkNow,
+							children: checking ? "Checking…" : "Check now"
+						})]
+					})
+				]
+			}),
+			shellInfo?.skew && !available ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+				className: "set-hint",
+				id: "upd-skew",
+				children: shellInfo.skew
+			}) : null,
+			stateLine && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+				className: "set-hint",
+				id: "upd-state",
+				children: stateLine
+			}),
+			pending || waiting ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
+				className: "set-hint",
+				id: "upd-restarting",
+				children: [
+					"Installed",
+					last.version ? " " + vLabel(last.version) : "",
+					". Restarting onto it; this window reloads on its own once the server answers again."
+				]
+			}) : installing ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
+				className: "set-hint",
+				id: "upd-installing",
+				children: [
+					"Installing",
+					last.version ? " " + vLabel(last.version) : " the update",
+					"…"
+				]
+			}) : null,
+			lastNote && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+				className: "set-hint",
+				id: "upd-last",
+				children: lastNote
+			}),
+			run?.message ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+				className: failed ? "error" : "set-hint",
+				id: "upd-run",
+				children: run.message
+			}) : failed ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+				className: "error",
+				children: "The update didn’t finish. Try again, or check Settings › Health › System logs."
+			}) : null,
+			error && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+				className: "error",
+				children: error
+			}),
+			waitTimedOut && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
+				className: "error",
+				children: [
+					"The update finished, but the server didn’t come back on it. Check Settings › Health › System logs, or run ",
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("code", { children: "mindflock restart" }),
+					" on that machine."
+				]
+			})
+		]
+	});
 }
 function UninstallSection() {
 	const shell = window.mfshell;
 	const mfapp = window.mfapp;
 	if (!shell) return null;
 	const isWindows = shell.platform === "win32";
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
-		/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h3", {
-			className: "set-section-title",
-			children: "Uninstall"
-		}),
-		isWindows ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
-			className: "set-hint",
-			children: [
-				"Uninstall MindFlock from ",
-				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("strong", { children: "Windows Settings → Apps" }),
-				". That removes the app and the engine inside WSL (worktrees, agent hooks, and the ",
-				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("code", { children: "mindflock" }),
-				" ",
-				"tool) together. Your history & settings are kept."
-			]
-		}) : /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
-			className: "set-hint",
-			children: [
-				"Removes MindFlock and its engine: stops the server, reverses its changes to your repos (worktrees + agent hooks), and removes the ",
-				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("code", { children: "mindflock" }),
-				" tool. Your history & settings are kept unless you opt in when asked. MindFlock then quits."
-			]
-		}),
-		/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-			type: "button",
-			className: "test-btn",
-			onClick: () => mfapp?.uninstall?.(),
-			children: isWindows ? "Open Windows uninstall…" : "Uninstall MindFlock…"
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Card, {
+		title: "Uninstall",
+		children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Row$2, {
+			id: "upd-uninstall",
+			label: isWindows ? "Uninstall from Windows Settings › Apps" : "Uninstall MindFlock",
+			help: isWindows ? "Removes the app and the engine inside WSL; your history and settings stay" : "Removes the app, its engine and its changes to your repos; then it quits",
+			children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
+				size: "sm",
+				variant: "quiet",
+				onClick: () => mfapp?.uninstall?.(),
+				children: isWindows ? "Open Windows uninstall…" : "Uninstall…"
+			})
 		})
-	] });
+	});
+}
+//#endregion
+//#region src/components/settings/screens/Spending.tsx
+function Spending(_) {
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(Card, {
+		title: "Spending",
+		sub: "Estimates from each agent's usage, not billed dollars",
+		children: [
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(SettingNumberRow, {
+				id: "accounts-session-budget",
+				group: "general",
+				field: "session_budget_usd",
+				unit: "USD",
+				default: 0,
+				label: "Per-session budget",
+				help: "One alert when a session's estimated cost passes this; 0 is off"
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(SettingNumberRow, {
+				id: "accounts-window-budget",
+				group: "general",
+				field: "window_budget_usd",
+				unit: "USD",
+				default: 0,
+				label: "Plan-window budget",
+				help: "Powers the “% left” in the sidebar's Usage bar; 0 is off"
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(SettingSwitchRow, {
+				id: "accounts-resume-on-reset",
+				group: "general",
+				field: "resume_on_usage_reset",
+				dflt: true,
+				label: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: ["Resume when usage comes back", /* @__PURE__ */ (0, import_jsx_runtime.jsx)(InfoTip, { children: "An agent that runs out of usage waits on its limit screen, even after the window resets. With this on, MindFlock tells it to continue the moment usage returns. Sessions with something queued resume either way." })] }),
+				help: "Tells a session that ran out to carry on once usage resets"
+			})
+		]
+	});
+}
+//#endregion
+//#region src/components/settings/screens/ThisComputer.tsx
+function ThisComputer(_) {
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Card, {
+		title: "This computer",
+		sub: "Sleep, CPU and memory on this machine",
+		children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ThisComputerRows, {})
+	});
 }
 //#endregion
 //#region src/components/settings/screens/Extensions.tsx
+var OPEN_ROWS = 6;
+function addsLine(ext) {
+	const n = ext.extension.commands.length;
+	return "Bar “" + (ext.extension.bar_label || ext.label) + "” · " + n + (n === 1 ? " command" : " commands");
+}
 function readDisabled(raw) {
 	return Array.isArray(raw) ? raw.map((x) => String(x)) : void 0;
 }
@@ -175605,7 +176043,7 @@ function openCustomize() {
 function Extensions(_) {
 	const s = useSettings();
 	const { data: extensions, isLoading, isError } = useExtensions();
-	(0, import_react.useSyncExternalStore)(subscribeHost, hostVersion);
+	(0, import_react.useSyncExternalStore)(subscribeHost, hostVersion, hostVersion);
 	const disabled = readDisabled(s.get("extensions", "disabled"));
 	const [failed, setFailed] = (0, import_react.useState)([]);
 	(0, import_react.useEffect)(() => {
@@ -175623,161 +176061,83 @@ function Extensions(_) {
 		}
 		refreshExtensions();
 	};
+	const row = (ext) => {
+		const on = disabled ? !disabled.includes(ext.id) : ext.enabled;
+		const err = extActivationError(ext.id);
+		const id = "ext-" + ext.id;
+		return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Row$2, {
+			id,
+			className: "ext-row-head",
+			label: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+				className: "prov-name",
+				children: ext.label
+			}), ext.origin === "user" ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(InfoTip, { children: "Disabling removes its bar, commands and windows here; its backend (routes, event subscriptions) stays loaded until MindFlock restarts." }) : null] }),
+			help: err ? "Failed to activate: " + err + ". Turn it off and on again after fixing it." : addsLine(ext),
+			chips: [ext.origin === "user" ? "Your own" : "Built-in"],
+			children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+				"data-extension": ext.id,
+				children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Switch, {
+					checked: on,
+					label: (on ? "Disable " : "Enable ") + ext.label,
+					onChange: (v) => void setEnabled(ext, v, document.getElementById(id))
+				})
+			})
+		}, ext.id);
+	};
+	const list = extensions || [];
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
-		/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
-			className: "set-hint",
+		/* @__PURE__ */ (0, import_jsx_runtime.jsxs)(Card, {
+			title: "Extensions",
+			sub: "Each adds a sidebar bar and commands in the top box",
+			id: "ext-list",
+			action: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
+				size: "sm",
+				variant: "quiet",
+				id: "ext-open-customize",
+				onClick: openCustomize,
+				children: "Arrange bars…"
+			}),
+			more: list.length > OPEN_ROWS ? {
+				summary: list.slice(OPEN_ROWS, 9).map((e) => e.label).join(", "),
+				count: list.length - OPEN_ROWS,
+				children: list.slice(OPEN_ROWS).map(row)
+			} : void 0,
 			children: [
-				"Their bars drag and hide like the built-in ones (",
-				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-					type: "button",
-					className: "linklike",
-					id: "ext-open-customize",
-					onClick: openCustomize,
-					children: "Customize"
-				}),
-				"); their commands are in the command palette."
+				isLoading ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Row$2, { label: "Loading…" }) : null,
+				isError ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Row$2, { label: "Could not read the extension list from the server." }) : null,
+				extensions && !extensions.length ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Row$2, {
+					label: "No extensions installed yet.",
+					help: "Write your own: see below"
+				}) : null,
+				list.slice(0, OPEN_ROWS).map(row)
 			]
 		}),
-		isLoading && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
-			className: "set-hint",
-			children: "Loading…"
-		}),
-		isError && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
-			className: "set-hint",
-			children: "Could not read the extension list from the server."
-		}),
-		extensions && !extensions.length && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
-			className: "set-hint",
-			children: "No extensions installed yet. To write one, open Create an extension below."
-		}),
-		extensions && extensions.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-			className: "prov-conn-list",
-			id: "ext-list",
-			children: extensions.map((ext) => {
-				const on = disabled ? !disabled.includes(ext.id) : ext.enabled;
-				const err = extActivationError(ext.id);
-				const spec = ext.extension;
-				const n = spec.commands.length;
-				return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-					className: "prov-conn",
-					"data-extension": ext.id,
-					children: [
-						/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-							className: "prov-conn-head ext-row-head",
-							children: [
-								/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-									className: "prov-name",
-									children: ext.label
-								}),
-								/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-									className: "prov-badge",
-									children: ext.origin === "user" ? "~/.mindflock/extensions" : "built-in"
-								}),
-								!on && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-									className: "prov-badge",
-									children: "disabled"
-								}),
-								/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
-									className: "ca-switch",
-									title: on ? "Disable this extension" : "Enable this extension",
-									children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
-										type: "checkbox",
-										checked: on,
-										onChange: (e) => void setEnabled(ext, e.target.checked, e.target)
-									}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "ca-slider" })]
-								})
-							]
-						}),
-						/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
-							className: "set-hint",
-							children: [
-								/* @__PURE__ */ (0, import_jsx_runtime.jsx)("code", { children: ext.id }),
-								" · bar \"",
-								spec.bar_label || ext.label,
-								"\" · ",
-								n,
-								" ",
-								n === 1 ? "command" : "commands"
-							]
-						}),
-						err && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
-							className: "set-hint ext-row-error",
-							children: [
-								"Failed to activate: ",
-								err,
-								". Turn it off and on again to retry after fixing the module."
-							]
-						}),
-						ext.origin === "user" && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
-							className: "set-hint",
-							children: "Disabling removes its bar, commands and windows here; its backend (routes, event subscriptions) stays loaded until MindFlock restarts."
-						})
-					]
-				}, ext.id);
-			})
-		}),
-		failed.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-			className: "prov-conn-list",
+		failed.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Card, {
+			title: "Couldn't load",
+			sub: "Found at startup, but they failed",
 			id: "ext-failed-list",
-			children: failed.map((f) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-				className: "prov-conn ext-failed",
-				"data-extension-failed": f.id,
-				children: [
-					/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-						className: "prov-conn-head ext-row-head",
-						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-							className: "prov-name",
-							children: f.id
-						}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-							className: "prov-badge",
-							children: "failed to load"
-						})]
-					}),
-					/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
-						className: "set-hint ext-row-error",
-						children: [
-							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("code", { children: f.file }),
-							": ",
-							f.error
-						]
-					}),
-					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
-						className: "set-hint",
-						children: "Extensions are discovered once at startup: fix it, then restart MindFlock to load it."
-					})
-				]
+			children: failed.map((f) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Row$2, {
+				className: "ext-failed",
+				label: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+					"data-extension-failed": f.id,
+					children: f.id
+				}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(InfoTip, { children: [
+					f.file,
+					": ",
+					f.error,
+					". Extensions are discovered once at startup: fix it, then restart MindFlock to load it."
+				] })] }),
+				help: f.error,
+				chips: ["Failed to load"]
 			}, f.id))
 		}),
-		/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("details", {
-			className: "pr-advanced ext-create-fold",
-			children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("summary", { children: "Create an extension" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-				className: "pr-advanced-body",
-				children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
-					className: "set-hint",
-					children: [
-						"Make a folder ",
-						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("code", { children: "~/.mindflock/extensions/<id>/" }),
-						" containing an",
-						" ",
-						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("code", { children: "extension.py" }),
-						" that exposes ",
-						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("code", { children: "build(ctx)" }),
-						" and returns an Addon whose",
-						" ",
-						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("code", { children: "extension()" }),
-						" declares the bar, commands and surfaces. Put the ES module and its ",
-						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("code", { children: "style.css" }),
-						" in an optional ",
-						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("code", { children: "frontend/" }),
-						" folder next to it (served at ",
-						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("code", { children: "/extensions/<id>/" }),
-						"). Extensions are discovered once at startup: restart MindFlock to load a new one. The manifest and API reference is in",
-						" ",
-						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("code", { children: "docs/extensions.md" }),
-						"."
-					]
-				})
-			})]
+		/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Card, {
+			title: "Write your own",
+			children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Row$2, {
+				id: "ext-create",
+				label: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: ["Create an extension", /* @__PURE__ */ (0, import_jsx_runtime.jsx)(InfoTip, { children: "Make a folder ~/.mindflock/extensions/<id>/ containing an extension.py that exposes build(ctx) and returns an Addon whose extension() declares the bar, commands and surfaces. Put the ES module and its style.css in an optional frontend/ folder next to it (served at /extensions/<id>/). Extensions are discovered once at startup: restart MindFlock to load a new one." })] }),
+				help: "A folder in ~/.mindflock/extensions; the guide is docs/extensions.md"
+			})
 		})
 	] });
 }
@@ -177131,7 +177491,7 @@ var SCREENS = [
 	{
 		key: "general",
 		label: "General",
-		lede: "How sessions behave day to day, and the guided tours.",
+		lede: "How sessions behave day to day, and help.",
 		el: (p) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)(General, { ...p })
 	},
 	{
@@ -177149,45 +177509,42 @@ var SCREENS = [
 	{
 		key: "coding",
 		label: "Agents",
-		group: "Agents",
 		lede: "The agent new sessions start with, and how many run at once.",
 		el: (p) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)(CodingCli, { ...p })
 	},
 	{
 		key: "accounts",
 		label: "Accounts",
-		group: "Agents",
 		lede: "Run sessions under different logins or API keys, side by side.",
 		el: (p) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Accounts, { ...p })
 	},
 	{
+		key: "spending",
+		label: "Spending",
+		lede: "What a session may cost, and what happens when usage comes back.",
+		el: (p) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Spending, { ...p })
+	},
+	{
 		key: "providers",
-		label: "Custom agents",
-		group: "Agents",
-		advanced: true,
+		label: "Installed agents",
 		lede: "Every agent MindFlock knows, and where each one runs from.",
 		el: (p) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Providers, { ...p })
 	},
 	{
 		key: "localmodel",
 		label: "Local model",
-		group: "Agents",
-		advanced: true,
 		lede: "Run an agent on a model on this computer: no key, nothing leaves it.",
 		el: (p) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)(LocalModel, { ...p })
 	},
 	{
 		key: "orchestration",
-		label: "Agent orchestration",
-		group: "Agents",
-		advanced: true,
+		label: "Agent teams",
 		lede: "Let agents see each other, send messages and start workers.",
 		el: (p) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)(AgentOrchestration, { ...p })
 	},
 	{
 		key: "connections",
 		label: "Connections",
-		group: "Projects",
 		lede: "GitHub, your ticket tracker and your agent: what MindFlock talks to.",
 		term: "GitHub & trackers",
 		el: (p) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Connections, { ...p })
@@ -177195,7 +177552,6 @@ var SCREENS = [
 	{
 		key: "workspace",
 		label: "Workspace",
-		group: "Projects",
 		lede: "Folders, branches and shipping.",
 		term: "Projects & git",
 		el: (p) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Workspace, { ...p })
@@ -177203,8 +177559,6 @@ var SCREENS = [
 	{
 		key: "ide",
 		label: "Editor",
-		group: "Projects",
-		advanced: true,
 		lede: "The editor that opens a session's folder.",
 		term: "IDE",
 		el: (p) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Ide, { ...p })
@@ -177212,7 +177566,6 @@ var SCREENS = [
 	{
 		key: "cleanup",
 		label: "Disk cleanup",
-		group: "Projects",
 		lede: "Free disk space: remove the copies of your projects (worktrees) that agents leave behind, only when no work would be lost.",
 		term: "git worktrees",
 		el: (p) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Cleanup, { ...p })
@@ -177220,71 +177573,60 @@ var SCREENS = [
 	{
 		key: "voice",
 		label: "Voice",
-		group: "Devices and people",
 		lede: "Talk to your sessions and hear them answer, here and on your phone.",
 		el: (p) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Voice, { ...p })
 	},
 	{
 		key: "devices",
 		label: "Your devices",
-		group: "Devices and people",
-		advanced: true,
 		lede: "Your other computers: pair them, reach them, share settings.",
 		el: (p) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Devices, { ...p })
 	},
 	{
 		key: "mobile",
 		label: "Your phone",
-		group: "Devices and people",
 		lede: "Use MindFlock from your phone.",
 		el: (p) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Mobile, { ...p })
 	},
 	{
 		key: "peer",
 		label: "People",
-		group: "Devices and people",
-		advanced: true,
 		lede: "Invite someone or join them, then share sessions, a folder or a feature.",
-		tour: "people",
 		el: (p) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)(PeerLinks, { ...p })
 	},
 	{
 		key: "security",
-		label: "Security",
-		group: "Devices and people",
-		advanced: true,
+		label: "Access & security",
 		lede: "The access token, and who may open MindFlock in a browser.",
 		el: (p) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Security, { ...p })
 	},
 	{
 		key: "extensions",
 		label: "Extensions",
-		group: "Help and upkeep",
-		advanced: true,
 		lede: "Add-ons that bring their own sidebar bar, dialogs and windows.",
 		el: (p) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Extensions, { ...p })
 	},
 	{
 		key: "doctor",
 		label: "Doctor",
-		group: "Help and upkeep",
-		advanced: true,
 		lede: "Check the tools MindFlock needs, and install what is missing.",
 		el: (p) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Doctor, { ...p })
 	},
 	{
 		key: "logs",
 		label: "System logs",
-		group: "Help and upkeep",
-		advanced: true,
 		lede: "The server's logs, for when something misbehaves.",
 		el: (p) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)(SystemLogs, { ...p })
 	},
 	{
+		key: "thiscomputer",
+		label: "This computer",
+		lede: "Sleep, CPU and memory on this machine.",
+		el: (p) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ThisComputer, { ...p })
+	},
+	{
 		key: "advanced",
-		label: "Updates & restart",
-		group: "Help and upkeep",
-		advanced: true,
+		label: "Updates",
 		lede: "Updates, restarting the server, and uninstalling.",
 		term: "Engine & updates",
 		el: (p) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Advanced, { ...p })
@@ -177292,28 +177634,25 @@ var SCREENS = [
 	{
 		key: "traffic",
 		label: "Site traffic",
-		group: "Help and upkeep",
-		advanced: true,
 		lede: "MindFlock's own reach: stars, downloads and link clicks.",
 		el: (p) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Traffic, { ...p })
 	},
 	{
 		key: "experimental",
 		label: "Experimental",
-		group: "Help and upkeep",
 		lede: "Advanced, rarely needed or unfinished. Each is off until you turn it on, unless you already used it.",
 		el: () => /* @__PURE__ */ (0, import_jsx_runtime.jsx)(CodeTree$1, {})
 	}
 ];
-function ScreenHead({ label, lede, tour }) {
+function ScreenHead({ label, lede }) {
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("header", {
 		className: "set-screen-head",
-		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
 			className: "set-screen-title-row",
-			children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h3", {
+			children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("h3", {
 				className: "set-screen-title",
 				children: label
-			}), tour ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(TourButton, { tour }) : null]
+			})
 		}), lede ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
 			className: "set-screen-lede",
 			children: lede
@@ -177330,8 +177669,7 @@ function ScreenSection({ screen, title, head, props }) {
 		"data-caps-need": def.key === "workspace" ? "git" : void 0,
 		children: [head ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ScreenHead, {
 			label: title || def.label,
-			lede: def.lede,
-			tour: "tour" in def ? def.tour : void 0
+			lede: def.lede
 		}) : null, def.el(props)]
 	});
 }
@@ -177364,7 +177702,10 @@ var SECTIONS = [
 		label: "General",
 		icon: "gear",
 		lede: "Help, sessions and start-up.",
-		parts: [{ screen: "general" }]
+		parts: [{
+			screen: "general",
+			bare: true
+		}]
 	},
 	{
 		id: "appearance",
@@ -177372,7 +177713,10 @@ var SECTIONS = [
 		label: "Appearance",
 		icon: "moon",
 		lede: "How MindFlock looks, on all your devices.",
-		parts: [{ screen: "appearance" }]
+		parts: [{
+			screen: "appearance",
+			bare: true
+		}]
 	},
 	{
 		id: "notifications",
@@ -177426,7 +177770,11 @@ var SECTIONS = [
 		label: "Accounts & limits",
 		icon: "account",
 		lede: "Your accounts, what happens at a limit, and spending.",
-		parts: [{ screen: "accounts" }]
+		parts: [{ screen: "accounts" }, {
+			screen: "spending",
+			title: "Spending",
+			bare: true
+		}]
 	},
 	{
 		id: "agent-teams",
@@ -177460,7 +177808,8 @@ var SECTIONS = [
 		lede: "Folders, branches, your editor and commits.",
 		parts: [{
 			screen: "workspace",
-			title: "Folders and branches"
+			title: "Folders and branches",
+			bare: true
 		}, {
 			screen: "ide",
 			title: "Editor"
@@ -177472,7 +177821,10 @@ var SECTIONS = [
 		label: "Disk cleanup",
 		icon: "trash",
 		lede: "When finished copies of your repos are removed.",
-		parts: [{ screen: "cleanup" }]
+		parts: [{
+			screen: "cleanup",
+			bare: true
+		}]
 	},
 	{
 		id: "computers",
@@ -177504,7 +177856,10 @@ var SECTIONS = [
 		label: "Access & security",
 		icon: "k-permission",
 		lede: "Who may open MindFlock, and with what.",
-		parts: [{ screen: "security" }]
+		parts: [{
+			screen: "security",
+			bare: true
+		}]
 	},
 	{
 		id: "health",
@@ -177522,6 +177877,11 @@ var SECTIONS = [
 				title: "Tools on this computer"
 			},
 			{
+				screen: "thiscomputer",
+				title: "This computer",
+				bare: true
+			},
+			{
 				screen: "logs",
 				title: "System logs",
 				drill: true
@@ -177534,7 +177894,10 @@ var SECTIONS = [
 		label: "Updates",
 		icon: "update",
 		lede: "How this computer takes a new version.",
-		parts: [{ screen: "advanced" }]
+		parts: [{
+			screen: "advanced",
+			bare: true
+		}]
 	},
 	{
 		id: "extensions",
@@ -177542,7 +177905,10 @@ var SECTIONS = [
 		label: "Extensions",
 		icon: "popout",
 		lede: "Extra windows and commands.",
-		parts: [{ screen: "extensions" }, {
+		parts: [{
+			screen: "extensions",
+			bare: true
+		}, {
 			screen: "traffic",
 			title: "Site traffic",
 			drill: true,
@@ -177628,7 +177994,7 @@ function placeScreen(p, sections) {
 }
 //#endregion
 //#region src/components/settings/SettingsSearch.tsx
-var HIT_MS = 2e3;
+var HIT_MS = LANDED_MS;
 var SEARCH_PLACEHOLDER = "Search settings… (Ctrl+F)";
 function isFindKey(e) {
 	return (e.key === "f" || e.key === "F") && (e.ctrlKey || e.metaKey) && !e.altKey;
@@ -177641,16 +178007,49 @@ function highlight(selector) {
 			if (++tries < 30) setTimeout(look, 35);
 			return;
 		}
-		el.setAttribute("data-search-hit", "");
-		setTimeout(() => el.removeAttribute("data-search-hit"), HIT_MS);
+		const row = el.closest(".ui-row") || (el.classList.contains("ui-row") ? el : null);
+		const mark = row || el;
+		if (row) row.classList.add("is-landed");
+		else mark.setAttribute("data-search-hit", "");
+		setTimeout(() => {
+			mark.removeAttribute("data-search-hit");
+			mark.classList.remove("is-landed");
+		}, HIT_MS);
 	};
 	setTimeout(look, 0);
+}
+function matchCount(query) {
+	const q = query.trim().toLowerCase();
+	return q ? SETTINGS_SEARCH.filter((e) => settingsMatchScore(e, q) >= 0).length : 0;
+}
+function matchLine(n, query) {
+	return n + (n === 1 ? " setting matches" : " settings match") + " “" + query.trim() + "”";
+}
+function hitTitle(e) {
+	const i = e.label.indexOf(" → ");
+	return i < 0 ? e.label : e.label.slice(i + 3);
+}
+function hitSection(e, sections) {
+	const p = resolvePlace(e.key, sections);
+	return p && p.kind === "section" ? sections.find((s) => s.id === p.section) : void 0;
+}
+function Marked({ text, query }) {
+	const q = query.trim().toLowerCase();
+	const at = q ? text.toLowerCase().indexOf(q) : -1;
+	if (at < 0) return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_jsx_runtime.Fragment, { children: text });
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
+		text.slice(0, at),
+		/* @__PURE__ */ (0, import_jsx_runtime.jsx)("mark", { children: text.slice(at, at + q.length) }),
+		text.slice(at + q.length)
+	] });
 }
 function SettingsSearch({ onPick }) {
 	const [q, setQ] = (0, import_react.useState)("");
 	const [cursor, setCursor] = (0, import_react.useState)(0);
 	const query = q.trim();
-	const hits = query ? searchSettings(query, 8) : [];
+	const hits = query ? searchSettings(query, SEARCH_LIMIT) : [];
+	const total = query ? matchCount(query) : 0;
+	const sections = liveSections();
 	const inputRef = (0, import_react.useRef)(null);
 	(0, import_react.useEffect)(() => {
 		const onKey = (e) => {
@@ -177666,15 +178065,15 @@ function SettingsSearch({ onPick }) {
 	const pick = (e) => {
 		setQ("");
 		setCursor(0);
-		onPick(e.key, !!e.advanced);
+		onPick(e.key);
 		if (e.anchor) {
 			revealInSettings(e.anchor);
 			highlight(e.anchor);
 		} else document.getElementById("settings-screens")?.scrollTo?.({ top: 0 });
 	};
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
 		className: "set-search",
-		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
+		children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
 			ref: inputRef,
 			type: "search",
 			id: "settings-search",
@@ -177705,35 +178104,58 @@ function SettingsSearch({ onPick }) {
 					pick(hits[Math.min(cursor, hits.length - 1)]);
 				}
 			}
-		}), query ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-			id: "settings-search-results",
-			className: "set-search-results",
-			role: "listbox",
-			"aria-label": "Matching settings",
-			children: hits.length ? hits.map((h, i) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
-				type: "button",
-				role: "option",
-				"aria-selected": i === cursor,
-				className: "set-search-hit" + (i === cursor ? " active" : ""),
-				onMouseEnter: () => setCursor(i),
-				onClick: () => pick(h),
-				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-					className: "set-search-title",
-					children: h.label
-				}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-					className: "set-search-sub",
-					children: h.sub
-				})]
-			}, h.label)) : /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
+		})
+	}), query ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+		id: "settings-search-results",
+		className: "set-search-results",
+		role: "listbox",
+		"aria-label": "Matching settings",
+		children: [
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+				className: "set-nav-group set-search-count",
+				role: "presentation",
+				children: matchLine(total, query)
+			}),
+			hits.length ? hits.map((h, i) => {
+				const sec = hitSection(h, sections);
+				return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+					type: "button",
+					role: "option",
+					"aria-selected": i === cursor,
+					className: "set-search-hit" + (i === cursor ? " active" : ""),
+					onMouseEnter: () => setCursor(i),
+					onClick: () => pick(h),
+					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+						name: sec?.icon || "gear",
+						size: 14
+					}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+						className: "set-search-text",
+						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+							className: "set-search-title",
+							children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Marked, {
+								text: hitTitle(h),
+								query
+							})
+						}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+							className: "set-search-sub",
+							children: [sec?.label, h.sub].filter(Boolean).join(" · ")
+						})]
+					})]
+				}, h.label);
+			}) : /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
 				className: "set-search-none",
 				children: [
 					"No setting matches “",
 					query,
 					"”."
 				]
-			})
-		}) : null]
-	});
+			}),
+			total > hits.length ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+				className: "set-search-none",
+				children: "Keep typing to narrow it down."
+			}) : null
+		]
+	}) : null] });
 }
 //#endregion
 //#region src/components/settings/SettingsNav.tsx
@@ -177879,6 +178301,151 @@ function SettingsNav({ sections, place, go, onBack, onSearchPick, open }) {
 	});
 }
 //#endregion
+//#region src/components/settings/SectionRows.tsx
+var CARD_ROWS = 6;
+function settingsKey(def) {
+	if (def.storage !== "settings.json") return null;
+	const dot = def.id.indexOf(".");
+	if (dot <= 0 || def.id.indexOf(".", dot + 1) >= 0) return null;
+	return {
+		group: def.id.slice(0, dot),
+		field: def.id.slice(dot + 1)
+	};
+}
+function liveRow(def) {
+	if (def.editor_surface !== "settings" || def.secret || !settingsKey(def)) return false;
+	if (def.control === "switch" || def.control === "number" || def.control === "text" || def.control === "path") return true;
+	return def.control === "select" && !!def.options?.length;
+}
+var OPTION_WORDS = {
+	pr: "Open a PR",
+	off: "Off",
+	auto: "Automatically",
+	ask: "Ask me",
+	on: "On"
+};
+function optionLabel(v) {
+	if (OPTION_WORDS[v]) return OPTION_WORDS[v];
+	if (!v) return "Default";
+	return v.charAt(0).toUpperCase() + v.slice(1).replace(/[_-]+/g, " ");
+}
+function valueWords(def, value) {
+	if (def.secret) return value ? "Set" : "Not set";
+	if (Array.isArray(value)) return value.length ? value.length + " set" : "None yet";
+	if (value && typeof value === "object") {
+		const n = Object.keys(value).length;
+		return n ? n + " set" : "None yet";
+	}
+	if (typeof value === "boolean") return value ? "On" : "Off";
+	if (value === null || value === void 0 || value === "") return "Not set";
+	return String(value) + (def.unit ? " " + def.unit : "");
+}
+function sectionCards(schema, section, max = CARD_ROWS) {
+	const cards = [];
+	for (const d of schema.settings) {
+		if (d.section !== section || d.file_only) continue;
+		let c = cards.find((x) => x.card === d.card);
+		if (!c) cards.push(c = {
+			card: d.card,
+			rows: [],
+			more: []
+		});
+		if (!d.fold && c.rows.length < max) c.rows.push(d);
+		else c.more.push(d);
+	}
+	return cards;
+}
+function RegistryRow({ def, door }) {
+	const key = settingsKey(def);
+	const help = def.help.replace(/\s*·\s*Default:.*$/, "");
+	const dflt = def.control === "number" && typeof def.default === "number" ? def.default : void 0;
+	const chips = def.set_by_env ? ["Set by environment"] : void 0;
+	if (key && liveRow(def)) {
+		const common = {
+			id: def.id,
+			group: key.group,
+			field: key.field,
+			label: def.label,
+			help,
+			chips
+		};
+		if (def.control === "switch") return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(SettingSwitchRow, {
+			...common,
+			dflt: def.default === true
+		});
+		if (def.control === "number") return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(SettingNumberRow, {
+			...common,
+			unit: def.unit || void 0,
+			min: def.min ?? 0,
+			max: def.max ?? void 0,
+			default: dflt
+		});
+		if (def.control === "select") return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(SettingChoiceRow, {
+			...common,
+			dflt: String(def.default ?? ""),
+			options: (def.options || []).map((v) => ({
+				value: v,
+				label: optionLabel(v)
+			}))
+		});
+		return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(SettingTextRow, {
+			...common,
+			wide: def.control === "path",
+			placeholder: def.default ? String(def.default) : void 0
+		});
+	}
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(Row$2, {
+		id: def.id,
+		label: def.label,
+		help,
+		default: dflt,
+		chips,
+		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+			className: "set-row-value",
+			children: valueWords(def, def.value)
+		}), door ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
+			size: "sm",
+			variant: "quiet",
+			onClick: door.open,
+			children: door.label
+		}) : null]
+	});
+}
+function SectionRows({ section, doors, lead, custom = {} }) {
+	const draw = (d) => custom[d.id] ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_react.Fragment, { children: custom[d.id]() }, d.id) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)(RegistryRow, {
+		def: d,
+		door: doors[d.editor_surface]
+	}, d.id);
+	const q = useSettingsSchema(true);
+	const schema = q.data;
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [lead, schema ? sectionCards(schema, section).map((c) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Card, {
+		title: c.card,
+		more: c.more.length ? {
+			summary: c.more.slice(0, 3).map((d) => d.label).join(", ") + (c.more.length > 3 ? ", …" : ""),
+			count: c.more.length,
+			children: c.more.map(draw)
+		} : void 0,
+		children: c.rows.map(draw)
+	}, c.card)) : q.isError ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
+		className: "set-hint",
+		role: "alert",
+		children: [
+			"Couldn't read these settings.",
+			" ",
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+				type: "button",
+				className: "linklike",
+				onClick: () => void q.refetch(),
+				children: "Read them again"
+			})
+		]
+	}) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+		className: "set-hint",
+		role: "status",
+		children: "Reading settings…"
+	})] });
+}
+//#endregion
 //#region src/components/settings/SettingsPage.tsx
 function landingPlace(target, sections, last = lastSettingsScreen()) {
 	return resolvePlace(target, sections) || resolvePlace(last, sections) || resolvePlace(DEFAULT_SETTINGS_SCREEN, sections) || {
@@ -177921,23 +178488,25 @@ function PageHead({ crumb, title, lede, help }) {
 var DOORS = {
 	keyboard: {
 		card: "Shortcuts",
-		line: "Every shortcut is listed in the shortcut sheet. Click one there to change it.",
-		button: "Open keyboard shortcuts"
+		label: "Change a shortcut",
+		line: "Click one in the shortcut sheet to change it; each has its own reset",
+		button: "Open the shortcut sheet"
 	},
 	incoming: {
 		card: "Where new work comes from",
-		line: "Ticket sources, pull requests, issues and the schedule are set in Incoming.",
-		button: "Open Incoming"
+		label: "Sources",
+		line: "Ticket sources, pull requests and issues are set in Incoming",
+		button: "Edit in Incoming"
 	},
 	routes: {
 		card: "Routes",
-		line: "Routes are made and changed on the Routes page.",
+		label: "Make or change a route",
+		line: "Routes are made and changed on the Routes page",
 		button: "Open Routes"
 	}
 };
 function SettingsPage({ onOpenSysLogsPane }) {
 	const open = useUi((s) => s.openDialog === "settings");
-	useAutoTour("settings", open && !firstRunShowing());
 	const target = useUi((s) => s.dialogTarget);
 	const closeDialog = useUi((s) => s.closeDialog);
 	const openDialogFor = useUi((s) => s.openDialogFor);
@@ -177947,10 +178516,6 @@ function SettingsPage({ onOpenSysLogsPane }) {
 	const canonical = placeTarget(place);
 	const section = place.kind === "section" ? sections.find((s) => s.id === place.section) : void 0;
 	const drill = section && place.kind === "section" ? section.parts?.find((p) => p.drill && p.screen === place.sub) : void 0;
-	const [advanced, setAdvanced] = (0, import_react.useState)(readAdvancedMode);
-	(0, import_react.useEffect)(() => {
-		if (open) setAdvanced(readAdvancedMode());
-	}, [open]);
 	(0, import_react.useEffect)(() => {
 		if (!open) return;
 		const tab = target ? LEGACY_SCREEN_TABS[target] : void 0;
@@ -178000,12 +178565,6 @@ function SettingsPage({ onOpenSysLogsPane }) {
 		model.status,
 		place
 	]);
-	const tourStep = useUi((s) => s.coachTour?.id === "settings" ? s.coachTour.step : -1);
-	(0, import_react.useEffect)(() => {
-		if (!open || tourStep < 0) return;
-		const want = TOURS.settings.steps[tourStep]?.screen;
-		if (want) go(want);
-	}, [open, tourStep]);
 	if (!open) return null;
 	const props = {
 		active: true,
@@ -178023,10 +178582,36 @@ function SettingsPage({ onOpenSysLogsPane }) {
 			openRoutesView();
 		}
 	};
+	const surfaceDoors = {
+		incoming: {
+			label: "Edit in Incoming",
+			open: () => openDoor("incoming")
+		},
+		routes: {
+			label: "Open Routes",
+			open: () => openDoor("routes")
+		},
+		keyboard: {
+			label: "Open the sheet",
+			open: () => openDoor("keyboard")
+		},
+		layout: {
+			label: "Customize…",
+			open: () => openDialogFor("customize")
+		},
+		accounts: {
+			label: "Open",
+			open: () => go("accounts")
+		},
+		project: {
+			label: "Open",
+			open: () => go("projects-git")
+		}
+	};
 	const part = (p, head) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ScreenSection, {
 		screen: p.screen,
 		title: p.title,
-		head,
+		head: head && !p.bare,
 		props
 	}, p.screen);
 	let body;
@@ -178057,21 +178642,26 @@ function SettingsPage({ onOpenSysLogsPane }) {
 	} else if (section) {
 		const stacked = stackedParts(section);
 		const drills = (section.parts || []).filter((p) => p.drill);
-		const first = stacked[0] ? screenDef(stacked[0].screen) : void 0;
-		const tour = first && "tour" in first && stacked.length === 1 ? first.tour : void 0;
 		body = /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(PageHead, {
 			crumb: "Settings › " + section.label,
 			title: section.label,
-			lede: section.lede,
-			help: tour ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(TourButton, { tour }) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)(TourButton, { tour: "settings" })
-		}), section.door ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Card, {
-			title: DOORS[section.door].card,
-			children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Row$2, {
-				label: DOORS[section.door].line,
-				children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
-					size: "sm",
-					onClick: () => openDoor(section.door),
-					children: DOORS[section.door].button
+			lede: section.lede
+		}), section.door ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(SectionRows, {
+			section: section.id,
+			doors: surfaceDoors,
+			custom: section.id === "routes" ? ROUTE_ROWS : void 0,
+			lead: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Card, {
+				title: DOORS[section.door].card,
+				children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Row$2, {
+					id: "door-" + section.door,
+					label: DOORS[section.door].label,
+					help: DOORS[section.door].line,
+					children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
+						size: "sm",
+						"data-door": section.door,
+						onClick: () => openDoor(section.door),
+						children: DOORS[section.door].button
+					})
 				})
 			})
 		}) : model.status === "ready" ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [stacked.map((p) => part(p, stacked.length > 1)), drills.length ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
@@ -178099,102 +178689,163 @@ function SettingsPage({ onOpenSysLogsPane }) {
 	}
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(SettingsCtx.Provider, {
 		value: model,
-		children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(SettingsModeCtx.Provider, {
-			value: advanced,
-			children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Modal, {
-				id: "settings-page",
-				className: "set-page",
-				role: "region",
-				"aria-labelledby": "settings-title",
-				closeOnBackdrop: false,
-				onClose: closeDialog,
-				children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-					id: "settings-panel",
-					ref: panel,
-					children: [
-						firstRunShowing() ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(HoldFocus, { panel }) : null,
-						/* @__PURE__ */ (0, import_jsx_runtime.jsx)(SettingsNav, {
-							sections,
-							place,
-							go,
-							open,
-							onBack: closeDialog,
-							onFinish: () => openDialogFor("setup"),
-							onSearchPick: (key, adv) => {
-								if (adv) setAdvanced(true);
-								go(key);
-							}
-						}),
-						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-							id: "settings-screens",
-							className: "set-page-content",
-							ref: content,
-							"data-place": canonical,
-							onChangeCapture: (e) => noteTouched(e.target),
-							onBlurCapture: (e) => noteTouched(e.target),
-							children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-								className: "set-page-col",
-								children: [
-									body,
-									model.status === "loading" && place.kind === "section" && !section?.door && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
-										className: "set-hint",
-										id: "settings-load-state",
-										role: "status",
-										children: "Loading settings…"
-									}),
-									model.status === "error" && place.kind === "section" && !section?.door && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
-										className: "set-hint",
-										id: "settings-load-state",
-										role: "alert",
-										children: [
-											"Couldn't read settings.",
-											" ",
-											/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-												type: "button",
-												className: "linklike",
-												onClick: () => void model.reload(),
-												children: "Retry"
-											})
-										]
-									})
-								]
-							})
+		children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Modal, {
+			id: "settings-page",
+			className: "set-page",
+			role: "region",
+			"aria-labelledby": "settings-title",
+			closeOnBackdrop: false,
+			onClose: closeDialog,
+			children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+				id: "settings-panel",
+				ref: panel,
+				children: [
+					firstRunShowing() ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(HoldFocus, { panel }) : null,
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)(SettingsNav, {
+						sections,
+						place,
+						go,
+						open,
+						onBack: closeDialog,
+						onFinish: () => openDialogFor("setup"),
+						onSearchPick: (key) => go(key)
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+						id: "settings-screens",
+						className: "set-page-content",
+						ref: content,
+						"data-place": canonical,
+						onChangeCapture: (e) => noteTouched(e.target),
+						onBlurCapture: (e) => noteTouched(e.target),
+						children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+							className: "set-page-col",
+							children: [
+								body,
+								model.status === "loading" && place.kind === "section" && !section?.door && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+									className: "set-hint",
+									id: "settings-load-state",
+									role: "status",
+									children: "Loading settings…"
+								}),
+								model.status === "error" && place.kind === "section" && !section?.door && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
+									className: "set-hint",
+									id: "settings-load-state",
+									role: "alert",
+									children: [
+										"Couldn't read settings.",
+										" ",
+										/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+											type: "button",
+											className: "linklike",
+											onClick: () => void model.reload(),
+											children: "Retry"
+										})
+									]
+								})
+							]
 						})
-					]
-				})
+					})
+				]
 			})
 		})
 	});
 }
+var PROJECT_MAPS = [
+	{
+		group: "github",
+		field: "repo_settings",
+		label: "Pull requests",
+		help: "Minimum age, whose comments to skip, the agent",
+		door: "incoming"
+	},
+	{
+		group: "github",
+		field: "issue_repo_settings",
+		label: "Issues",
+		help: "Minimum age, whose issues to skip, the agent",
+		door: "incoming"
+	},
+	{
+		group: "repository",
+		field: "verify_repo_settings",
+		label: "Verify",
+		help: "Environments, the wait after a deploy, notes",
+		door: "incoming"
+	},
+	{
+		group: "repository",
+		field: "worktree_setup",
+		label: "Worktree setup",
+		help: "What runs in a new copy of this repo",
+		door: ""
+	}
+];
+function projectEntry(map, repo) {
+	if (!map || typeof map !== "object") return void 0;
+	const m = map;
+	if (repo in m) return m[repo];
+	const want = normalizeRepo(repo);
+	const k = Object.keys(m).find((x) => normalizeRepo(x) === want);
+	return k === void 0 ? void 0 : m[k];
+}
 function ProjectPage({ repo, go }) {
 	const repos = useKnownRepos(true);
+	const s = useSettings();
+	const openDialogFor = useUi((x) => x.openDialogFor);
 	const row = (repos.data || []).find((r) => r.repo === repo);
 	const note = row ? usedNote(row) : "";
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(PageHead, {
-		crumb: "Settings › Projects",
-		title: repoName$1(repo),
-		lede: "This project's own settings. Everything else comes from your defaults."
-	}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(Card, {
-		title: "Branches",
-		sub: repo,
-		children: [row ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Row$2, {
-			label: "New sessions start from",
-			help: note || void 0,
-			children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-				className: "set-page-value",
-				children: usedLine(row)
-			})
-		}) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Row$2, { label: repos.isLoading ? "Reading this project…" : "MindFlock has not seen this project on this computer." }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Row$2, {
-			label: "Branches for each project",
-			help: "Set in Projects & git",
-			children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
-				size: "sm",
-				variant: "quiet",
-				onClick: () => go("projects-git"),
-				children: "Open Projects & git"
-			})
-		})]
-	})] });
+	const own = PROJECT_MAPS.map((m) => ({
+		m,
+		v: projectEntry(s.get(m.group, m.field), repo)
+	})).filter((x) => x.v !== void 0 && x.v !== null);
+	const branchOverride = projectEntry(s.get("repository", "repo_branches"), repo);
+	const changed = own.length + (branchOverride ? 1 : 0);
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
+		/* @__PURE__ */ (0, import_jsx_runtime.jsx)(PageHead, {
+			crumb: "Settings › Projects",
+			title: repoName$1(repo),
+			lede: "This project's own settings. Everything else comes from your defaults."
+		}),
+		/* @__PURE__ */ (0, import_jsx_runtime.jsxs)(Card, {
+			title: "Branches",
+			sub: repo,
+			children: [row ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Row$2, {
+				id: "project-base",
+				label: "New sessions start from",
+				help: note || void 0,
+				chips: branchOverride ? ["Project: " + repoName$1(repo)] : void 0,
+				children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+					className: "set-row-value",
+					children: usedLine(row)
+				})
+			}) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Row$2, { label: repos.isLoading ? "Reading this project…" : "MindFlock has not seen this project on this computer." }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Row$2, {
+				label: "Branches for each project",
+				help: "Set in Projects & git",
+				children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
+					size: "sm",
+					variant: "quiet",
+					onClick: () => go("projects-git"),
+					children: "Open Projects & git"
+				})
+			})]
+		}),
+		/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Card, {
+			title: "Different from your defaults",
+			sub: changed ? changed + (changed === 1 ? " setting" : " settings") : void 0,
+			children: own.length ? own.map(({ m }) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Row$2, {
+				id: "project-" + m.field,
+				label: m.label,
+				help: m.help,
+				chips: ["Project: " + repoName$1(repo)],
+				children: m.door === "incoming" ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
+					size: "sm",
+					variant: "quiet",
+					onClick: () => openDialogFor("intake"),
+					children: "Edit in Incoming"
+				}) : null
+			}, m.field)) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Row$2, { label: "Nothing else. This project uses your defaults." })
+		})
+	] });
 }
 function ChangedList({ go, sections }) {
 	const q = useSettingsSchema(true);
@@ -180165,6 +180816,10 @@ function AskDialog() {
 	const open = useUi((s) => s.openDialog === "ask");
 	const target = useUi((s) => s.openDialog === "ask" ? s.dialogTarget : null);
 	const focused = useUi((s) => s.focused);
+	const fromStack = (0, import_react.useSyncExternalStore)(stackAsk.subscribe, stackAsk.get, () => null);
+	const overStack = open && !!target && fromStack?.title === target;
+	const overStackRef = (0, import_react.useRef)(overStack);
+	overStackRef.current = overStack;
 	const popupOn = useAskPopup();
 	const wnStage = useWhatsNew(whatsNewStage);
 	const touring = useUi((s) => s.tourOpen || !!s.coachTour);
@@ -180246,6 +180901,7 @@ function AskDialog() {
 					typedAt: lastTypedAt(item.title),
 					otherDialog: other,
 					deck: useUi.getState().view === "decisions",
+					stackAsk: stackAsk.get()?.title,
 					now
 				});
 				if (why === "typing") askMemory.handle(item, "typing");
@@ -180300,6 +180956,8 @@ function AskDialog() {
 	const armed = (0, import_react.useSyncExternalStore)(askArm.subscribe, askArm.get, () => true);
 	(0, import_react.useEffect)(() => {
 		if (!open) askArm.set(true);
+		const a = stackAsk.get();
+		if (!open && a) stackAsk.end(a.title, "later");
 	}, [open]);
 	const firstAsk = queue[0]?.title || all.find((i) => i.kind === "dialog")?.title || "";
 	(0, import_react.useEffect)(() => {
@@ -180338,6 +180996,11 @@ function AskDialog() {
 	]);
 	(0, import_react.useEffect)(() => {
 		if (!open || !target || currentKey) return;
+		if (overStackRef.current) {
+			stackAsk.end(target, "answered");
+			useUi.getState().closeDialog();
+			return;
+		}
 		const next = nextAfter(queueRef.current, target, shown.current);
 		if (next) useUi.getState().openDialogFor("ask", next);
 		else useUi.getState().closeDialog();
@@ -180353,6 +181016,10 @@ function AskDialog() {
 		askMemory.handle(current, how, dialogId);
 		if (how !== "answered") selectFlows.drop(current.title);
 		bump();
+		if (overStack) {
+			stackAsk.end(current.title, how);
+			useUi.getState().closeDialog();
+		}
 	};
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Modal, {
 		id: "ask-dialog",
@@ -180368,9 +181035,10 @@ function AskDialog() {
 		onClose: () => laterRef.current?.(),
 		children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(AskPanel, {
 			item: current,
-			index: Math.max(0, at),
-			count: at < 0 ? 1 : queue.length,
+			index: overStack ? 0 : Math.max(0, at),
+			count: overStack || at < 0 ? 1 : queue.length,
 			onStep: (delta) => {
+				if (overStack) return;
 				const t = stepAsk(queue, current.title, delta);
 				if (t) useUi.getState().openDialogFor("ask", t);
 			},
@@ -180868,7 +181536,7 @@ function AskPanel({ item, index, count, onStep, onDone, laterRef, armed }) {
 						children: o.key
 					}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 						className: "ask-opt-label",
-						children: optionLabel(o, "thread", d)
+						children: optionLabel$1(o, "thread", d)
 					})]
 				}, o.key)), strip.state.phase === "sending" && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 					className: "ask-state",
@@ -185377,107 +186045,6 @@ function Companions({ repoId, label }) {
 	});
 }
 //#endregion
-//#region src/components/onboarding/WelcomeTour.tsx
-var WELCOME_TITLE = "Welcome to MindFlock";
-var WELCOME_LINES = [
-	VISION_BREATH[0],
-	VISION_BREATH.slice(1).join(" "),
-	"Three steps and your first agent is running."
-];
-function startWelcomeTour() {
-	const ui = useUi.getState();
-	if (typeof document !== "undefined" && !findTarget(document, ".setup-checklist")) ui.openDialogFor("setup");
-	ui.openCoachTour("welcome");
-}
-function Logo() {
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-		className: "wt-logo",
-		role: "img",
-		"aria-label": "MindFlock"
-	});
-}
-function newcomerSeen(running, seen) {
-	return isReleaseVersion(running) ? laterVersion(running, seen) : null;
-}
-function settleWhatsNewForNewcomer(running) {
-	const seen = newcomerSeen(running, laterVersion(useWhatsNew.getState().seen, readLocalSeen()));
-	if (!seen) return;
-	saveSeen(seen);
-	useWhatsNew.setState({ seen });
-}
-function useSeenOnClose() {
-	const open = useUi((s) => s.tourOpen);
-	const [wasOpen, setWasOpen] = (0, import_react.useState)(false);
-	(0, import_react.useEffect)(() => {
-		if (open) setWasOpen(true);
-		else if (wasOpen) {
-			setWasOpen(false);
-			useUi.getState().markWelcomeTourSeen();
-		}
-	}, [open, wasOpen]);
-}
-function WelcomeTour() {
-	useSeenOnClose();
-	const open = useUi((s) => s.tourOpen);
-	const covered = useUi((s) => s.openDialog === "settings" || s.openDialog === "intake" || s.openDialog === "setup");
-	const finishTour = useUi((s) => s.finishTour);
-	if (!open || covered) return null;
-	const letsGo = () => {
-		finishTour();
-		startWelcomeTour();
-	};
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Modal, {
-		id: "welcome-tour",
-		role: "dialog",
-		"aria-modal": "true",
-		"aria-labelledby": "wt-title",
-		onClose: finishTour,
-		children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-			className: "wt-card",
-			children: [
-				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-					type: "button",
-					className: "btn btn-ghost btn-sm wt-skip",
-					onClick: finishTour,
-					children: "Skip"
-				}),
-				/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-					className: "wt-content",
-					children: [
-						/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-							className: "wt-head",
-							children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Logo, {}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("h2", {
-								className: "wt-title",
-								id: "wt-title",
-								children: WELCOME_TITLE
-							})]
-						}),
-						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
-							className: "wt-body wt-lead",
-							children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("b", { children: WELCOME_LINES[0] })
-						}),
-						/* @__PURE__ */ (0, import_jsx_runtime.jsx)(VisionPicture, {}),
-						WELCOME_LINES.slice(1).map((line) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
-							className: "wt-body",
-							children: line
-						}, line))
-					]
-				}),
-				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-					className: "wt-foot",
-					children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-						type: "button",
-						className: "btn btn-primary wt-go",
-						autoFocus: true,
-						onClick: letsGo,
-						children: "Let's go"
-					})
-				})
-			]
-		})
-	});
-}
-//#endregion
 //#region src/lib/firstRunHandoff.ts
 var NONE = {
 	step: null,
@@ -185515,6 +186082,28 @@ function takeFirstRunHandoff(loc = window.location, hist = window.history) {
 }
 function handoffAgent() {
 	return taken?.agent ?? "";
+}
+//#endregion
+//#region src/components/breaks/Flock.tsx
+function Flock({ id, className, options, apiRef }) {
+	const ref = (0, import_react.useRef)(null);
+	const opts = (0, import_react.useRef)(options);
+	(0, import_react.useEffect)(() => {
+		const canvas = ref.current;
+		if (!canvas) return;
+		const flock = startFlock(canvas, opts.current);
+		if (apiRef) apiRef.current = flock;
+		return () => {
+			flock.stop();
+			if (apiRef && apiRef.current === flock) apiRef.current = null;
+		};
+	}, [apiRef]);
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("canvas", {
+		id,
+		ref,
+		className,
+		"aria-hidden": "true"
+	});
 }
 //#endregion
 //#region src/components/firstrun/StepAgent.tsx
@@ -186902,10 +187491,6 @@ var SOURCES = [
 		step: "tracker"
 	}
 ];
-var BIRD_TITLE = "Your first bird is flying";
-function landingLine(agent, title) {
-	return `${agent} is working on ${title}. Keep working: Needs you tells you when it wants you.`;
-}
 function branchName(task, typed) {
 	return typed.trim() || titleFromPrompt(task);
 }
@@ -187094,11 +187679,9 @@ function StepTaskLive({ setReady, setOnNext, next, go }) {
 				sources: null
 			};
 			refreshInstances().then(() => selectSession(made.title));
-			toastStore.show({
-				title: BIRD_TITLE,
-				message: landingLine(agentName(c.agent || made.program || ""), made.title),
-				icon: "bird",
-				duration: 12e3
+			showWelcome({
+				agent: agentName(c.agent || made.program || ""),
+				title: made.title
 			});
 			if (made.route?.error) toast(made.route.error, { error: true });
 			return true;
@@ -187307,6 +187890,12 @@ function StepTaskBody(p) {
 }
 //#endregion
 //#region src/components/firstrun/FirstRun.tsx
+var FIRST_RUN_FLOCK = {
+	areaPerBird: 36e3,
+	min: 11,
+	max: 40,
+	alpha: .55
+};
 var STEP_BODIES = {
 	1: StepAgent,
 	2: StepProject,
@@ -187420,10 +188009,13 @@ function FirstRun({ initialStep, onStep, onClose, inline }) {
 	}, []);
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ModalPortal, {
 		inline,
-		children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+		children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 			className: "fr-layer",
 			"data-step": step,
-			children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+			children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Flock, {
+				className: "fr-flock",
+				options: FIRST_RUN_FLOCK
+			}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 				ref: card,
 				className: "fr-card",
 				role: "dialog",
@@ -187522,12 +188114,20 @@ function FirstRun({ initialStep, onStep, onClose, inline }) {
 						]
 					})
 				]
-			})
+			})]
 		})
 	});
 }
 //#endregion
 //#region src/components/firstrun/FirstRunGate.tsx
+var SKY_FLOCK_KEY = "mf_sky_flock";
+function birdsOnForNewInstall() {
+	let chosen = true;
+	try {
+		chosen = localStorage.getItem(SKY_FLOCK_KEY) !== null;
+	} catch {}
+	if (!chosen) useUi.getState().setSkyBirds(true);
+}
 var saving = Promise.resolve();
 function saveFirstRun(body) {
 	saving = saving.then(async () => {
@@ -187583,6 +188183,7 @@ function FirstRunGate() {
 	const onClose = (0, import_react.useCallback)((how) => {
 		setClosed(how);
 		useUi.getState().markWelcomeTourSeen();
+		birdsOnForNewInstall();
 		saveFirstRun(how === "done" ? { done: true } : { skipped: true });
 	}, []);
 	const handedOver = (0, import_react.useRef)(false);
@@ -187603,28 +188204,6 @@ function FirstRunGate() {
 		initialStep: Math.max(status.first_run.step, handoff.step ?? 1),
 		onStep,
 		onClose
-	});
-}
-//#endregion
-//#region src/components/breaks/Flock.tsx
-function Flock({ id, className, options, apiRef }) {
-	const ref = (0, import_react.useRef)(null);
-	const opts = (0, import_react.useRef)(options);
-	(0, import_react.useEffect)(() => {
-		const canvas = ref.current;
-		if (!canvas) return;
-		const flock = startFlock(canvas, opts.current);
-		if (apiRef) apiRef.current = flock;
-		return () => {
-			flock.stop();
-			if (apiRef && apiRef.current === flock) apiRef.current = null;
-		};
-	}, [apiRef]);
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("canvas", {
-		id,
-		ref,
-		className,
-		"aria-hidden": "true"
 	});
 }
 //#endregion
@@ -188553,7 +189132,7 @@ function PromptChoices({ state, pick, wide }) {
 			children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 				className: "todo-choice-key",
 				children: o.key
-			}), wide ? fullLabel(o) : optionLabel(o, "bell", d)]
+			}), wide ? fullLabel(o) : optionLabel$1(o, "bell", d)]
 		}, o.key)),
 		state.phase === "sending" && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 			className: "todo-choice-state muted",
@@ -188566,7 +189145,7 @@ function PromptChoices({ state, pick, wide }) {
 	] });
 }
 function fullLabel(o) {
-	const words = o.label.replace(/\s*\(esc\)\s*$/i, "").trim() || optionLabel(o, "thread");
+	const words = o.label.replace(/\s*\(esc\)\s*$/i, "").trim() || optionLabel$1(o, "thread");
 	return o.kind === "no" && !words.endsWith("…") ? words + "…" : words;
 }
 function rowKey(e) {
@@ -191626,6 +192205,24 @@ function Deck({ frame, head, start, nonce, scope, windowed, mode, yourList, onPa
 			}]);
 		});
 	}, [send]);
+	const cardsNow = (0, import_react.useRef)(cards);
+	cardsNow.current = cards;
+	(0, import_react.useEffect)(() => stackAsk.onEnd((a, how) => {
+		if (how !== "answered") return;
+		const card = cardsNow.current.find((c) => c.key === a.card);
+		setHeld(null);
+		setDone((m) => new Map(m).set(a.card, Date.now()));
+		if (!card) return;
+		setDecided((l) => [...l.filter((x) => x.key !== card.key), {
+			key: card.key,
+			family: FAMILY_OF[card.kind],
+			title: card.title,
+			words: "Answered",
+			want: card.want,
+			group: groupOf(card),
+			since: card.since
+		}]);
+	}), []);
 	const putLater = (0, import_react.useCallback)((card) => {
 		flyOff(card, "down", () => {
 			setHeld(null);
@@ -191668,7 +192265,7 @@ function Deck({ frame, head, start, nonce, scope, windowed, mode, yourList, onPa
 			});
 			case "open": return openCard(card);
 			case "diff": return openDiff(card);
-			case "popup": return card.title ? openAsk(card.title) : void 0;
+			case "popup": return card.title ? openAskFromStack(card.title, card.key) : void 0;
 			case "verify_open": return card.verifyOpen?.op?.op === "verify" ? openBehaviors({ planId: card.verifyOpen.op.plan }) : void 0;
 			case "end_route": return decide(card, "reject", text, "left", {
 				op: "flight",
@@ -191793,7 +192390,7 @@ function Deck({ frame, head, start, nonce, scope, windowed, mode, yourList, onPa
 				e.preventDefault();
 				e.stopPropagation();
 				if (more === "enter") {
-					if (face && !face.yes && face.rows.length) return press(face.rows[0]);
+					if (face && !face.yes && face.rows.length) return press(!top.presence || top.presence === "up" ? CHOOSE_PRESS : face.rows[0]);
 					return run({ cmd: isAnyway(face?.yes) ? "reject" : "approve" });
 				}
 				if (!arrowHinted.current) {
@@ -196609,12 +197206,6 @@ function Box({ want, onClose }) {
 }
 //#endregion
 //#region src/lib/helpPlaces.ts
-function tourTarget(tour, hook) {
-	const attr = "data-tour=\"" + hook + "\"";
-	const steps = TOURS[tour]?.steps || [];
-	const step = steps.find((s) => s.target.split(",")[0].includes(attr)) || steps.find((s) => s.target.includes(attr));
-	return step ? step.target : "";
-}
 var slug = (s) => s.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
 function settingsPlace(e) {
 	const parts = e.label.split(" → ");
@@ -196626,8 +197217,7 @@ function settingsPlace(e) {
 		target: e.anchor ? "#settings-screens " + e.anchor : ".set-nav-item[data-screen=\"" + e.key + "\"], #settings-screens [data-screen=\"" + e.key + "\"]",
 		reach: {
 			kind: "settings",
-			screen: e.key,
-			advanced: e.advanced
+			screen: e.key
 		},
 		how: "Open Settings (the gear in the top bar) and pick " + parts.join(" → ") + "."
 	};
@@ -196666,7 +197256,7 @@ var UI_PLACES = [
 			"start a session",
 			"first session"
 		],
-		target: tourTarget("new", "new-task"),
+		target: "[data-tour=\"new-task\"], #new-describe-text",
 		reach: {
 			kind: "dialog",
 			dialog: "new-session"
@@ -196712,7 +197302,7 @@ var UI_PLACES = [
 			"asana",
 			"intake"
 		],
-		target: tourTarget("intake", "intake-tiles"),
+		target: "[data-tour=\"intake-tiles\"], #intake-panel:not(:has([data-tour=\"intake-tiles\"])) #intake-add-source",
 		reach: {
 			kind: "dialog",
 			dialog: "intake"
@@ -196732,7 +197322,7 @@ var UI_PLACES = [
 			"start on their own",
 			"intake"
 		],
-		target: tourTarget("intake", "intake-autostart"),
+		target: "[data-tour=\"intake-autostart\"], #intake-panel:not(:has([data-tour=\"intake-autostart\"])) #intake-tab-autostart",
 		reach: {
 			kind: "dialog",
 			dialog: "intake",
@@ -196776,7 +197366,7 @@ var UI_PLACES = [
 			"template",
 			"cron"
 		],
-		target: tourTarget("schedule", "schedule-new"),
+		target: "[data-tour=\"schedule-new\"], #templates-new, #schedule-empty-create",
 		reach: {
 			kind: "dialog",
 			dialog: "schedule"
@@ -196909,7 +197499,7 @@ var UI_PLACES = [
 			"say",
 			"spoken replies"
 		],
-		target: tourTarget("voice", "voice-mic"),
+		target: "[data-tour=\"voice-mic\"], #mic-btn",
 		reach: { kind: "none" },
 		how: "Click the mic in the top bar."
 	},
@@ -197060,7 +197650,7 @@ var UI_PLACES = [
 			"files changed",
 			"pane header"
 		],
-		target: tourTarget("new", "pane-tabs"),
+		target: "[data-tour=\"pane-tabs\"], [data-tour=\"pane-menu\"]",
 		reach: {
 			kind: "view",
 			view: "grid"
@@ -197083,7 +197673,7 @@ var UI_PLACES = [
 			"flights",
 			"fly"
 		],
-		target: tourTarget("sky", "sky-shelf"),
+		target: ".sky-plus, [data-tour=\"sky-shelf\"]",
 		reach: {
 			kind: "view",
 			view: "sky"
@@ -197101,7 +197691,7 @@ var UI_PLACES = [
 			"current stop",
 			"flying"
 		],
-		target: tourTarget("sky", "flights-bird"),
+		target: "[data-tour=\"flights-bird\"]",
 		reach: {
 			kind: "view",
 			view: "sky"
@@ -197282,10 +197872,8 @@ function reachPlace(place) {
 	const r = place.reach;
 	if (r.kind === "sidebar") {
 		if (ui.sidebarHidden) ui.toggleSidebar();
-	} else if (r.kind === "settings") {
-		if (r.advanced && !readAdvancedMode()) writeAdvancedMode(true);
-		openSettings(r.screen);
-	} else if (r.kind === "dialog") ui.openDialogFor(r.dialog, r.tab ?? null);
+	} else if (r.kind === "settings") openSettings(r.screen);
+	else if (r.kind === "dialog") ui.openDialogFor(r.dialog, r.tab ?? null);
 	else if (r.kind === "view") {
 		if (ui.view !== r.view) setView(r.view);
 	} else if (r.kind === "hub") useHubUi.getState().setOpen(true);
@@ -197866,7 +198454,7 @@ function onHandleDragStart(e, title, mime = SESSION_DRAG_MIME) {
 }
 function useWindowChrome() {
 	const [mac] = (0, import_react.useState)(hasNativeWindowControls);
-	const [shellButtons] = (0, import_react.useState)(() => inShell() && !hasNativeWindowControls());
+	const [shellButtons] = (0, import_react.useState)(drawsWindowButtons);
 	const [fullScreen, setFullScreen] = (0, import_react.useState)(false);
 	(0, import_react.useEffect)(() => {
 		if (!mac) return;
@@ -197958,7 +198546,8 @@ function PopoutBar({ title, name, inst, macLights = false, shellButtons = false,
 				title: "Back to main window (Ctrl+W)",
 				onClick: onBack,
 				children: "Back to main window"
-			})
+			}),
+			shellButtons && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(WindowControls, { show: true })
 		]
 	});
 }
@@ -198280,4 +198869,4 @@ if (!popout) requestAnimationFrame(() => {
 if (!popout) requestAnimationFrame(() => installPrefsSync());
 if (!popout) requestAnimationFrame(() => installJoinLink());
 //#endregion
-export { undoAction as $, withMemoryConfirm as $a, lerpCamera as $i, startSavedRoute as $n, CAM_EASE_MS as $r, handoffLinks as $t, ChainPanels as A, useFlights as Aa, SKY_MARGIN as Ai, HINGE$1 as An, Icon as Ar, useClickOrDouble as At, groupByDevice as B, moveErrorText as Ba, closeSkyWindows as Bi, useAutoTour as Bn, birdPerch as Br, addedToRouteText as Bt, shelfPlanFor as C, queryClient as Ca, PALETTE_MIN as Ci, deviceLabel as Cn, require_react_dom as Co, tackOnParallel as Cr, StopCatalogBody as Ct, stopToOpen as D, useDevices as Da, ROUTE_FIT_MIN as Di, liveBoxParts as Dn, askBehaviorsForBranch as Dr, isNameQuery as Dt, optimisticDelete as E, useAuthProfiles as Ea, QUICK_ADD_SIZE as Ei, openConnectGitHub as En, ungroupStops as Er, accountSetter as Et, useChainEntry as F, useTestPlans as Fa, boundsOf as Fi, OverflowMenu as Fn, reducedMotion$3 as Fr, catalogMatch as Ft, useChainMenu as G, windowName as Ga, fitCamera as Gi, OVERVIEW_EMPTY_LEAD as Gn, loopSlotAfter as Gr, editedPlanOf as Gt, stopTileBoxes as H, popOutView as Ha, estimateLine as Hi, SkyGuide as Hn, drawnCanvas as Hr, chainRunFor as Ht, useChainRegistry as I, useUsage as Ia, catalogFrame as Ii, useNow as In, registerSkyHost as Ir, onShelf as It, sessionDragData as J, nextNeedingYou as Ja, groundedLanding as Ji, MODE_CHOICES as Jn, askOffers as Jr, groundedDiagram as Jt, SaveRouteAsk as K, behaviorSummary as Ka, fitRoute as Ki, flightChip as Kn, loopStepTo as Kr, editorLabel as Kt, useNodeMoves as L, clearStaleAlias as La, centerOn as Li, BehaviorsCard as Ln, needsYouTitles as Lr, savedChainLabel as Lt, handoffWires as M, useInstances as Ma, ZOOM_MAX as Mi, SPRITE_W$1 as Mn, ensureTemplates as Mr, kindName as Mt, HEAD as N, usePeerLinks as Na, ZOOM_MIN as Ni, StopIcon as Nn, templatesNow as Nr, ChipRow as Nt, withSteps as O, useFlightKinds as Oa, SKY_DRAWER_KEY as Oi, useCancelAsk as On, fetchVerifyRepos as Or, pendingTitleFor as Ot, runWireIntent as P, useSettingsDoc as Pa, assignSpots as Pi, prefersReducedMotion$1 as Pn, overlayOpen as Pr, TextField as Pt, pushUndo as Q, useOutbox as Qa, intakeSize as Qi, shareableSessions as Qn, BLOCK_W as Qr, groundedShown as Qt, useSkyWiring as R, failPendingSession as Ra, clampZoom as Ri, TOUR_REVEAL as Rn, useNeedsYou as Rr, toggleShelf as Rt, orderedPlans as S, zoomAt as Sa, PALETTE_MAX as Si, deviceApi as Sn, require_jsx_runtime as So, tackOnNew as Sr, undoAt as St, optimistic as T, useAgentChoices$1 as Ta, PLACE_GAP as Ti, startableDevices as Tn, __toESM as To, tackOnSteps as Tr, useBaseBranches as Tt, TileIcon as U, selectSession as Ua, fillWidth as Ui, OVERVIEW_EMPTY_ACTION as Un, findNode as Ur, defaultChanged as Ut, SkyChain as V, moveRefusal as Va, easeOut as Vi, useTourOnFirstSight as Vn, collapseGroups as Vr, buildingRoute as Vt, pillAimer as W, startPendingCreate as Wa, firstFit as Wi, OVERVIEW_EMPTY_DETAIL as Wn, firstStepOf as Wr, defaultStepFor as Wt, popRedo as X, planForSession as Xa, inSky as Xi, fetchPeerSessions as Xn, flightAsk as Xr, groundedIdOf as Xt, useShelfPick as Y, orphanPlans as Ya, grownOver as Yi, canShare as Yn, askRetries as Yr, groundedFlights as Yt, popUndo as Z, planName as Za, intakeFrame as Zi, sharePeerSession as Zn, BLOCK_H as Zr, groundedKey as Zt, SkyLine as _, skyLineTitles as _a, NOTE_H as _i, SettingsCtx as _n, relTime as _o, stepDone as _r, select as _t, RepoEditor as a, nearLines as aa, INTAKE_MAX_W as ai, perchWhy as an, useBehaviorsFocus as ao, dropStop as ar, deleteFor as at, NEW_ROUTE_STARTS_ON as b, toPlane as ba, NOTE_W as bi, FlagChips as bn, useQuery as bo, stepSkip as br, stopSelection as bt, useWaiting as c, patchSkyLine as ca, INTAKE_OPEN_W as ci, runChip as cn, api as co, patchStop as cr, loadSkyTool as ct, WorkGroup as d, renameSkyLine as da, LANDING_KEY as di, sourcePlanId as dn, STOP_MIME as do, savePlan as dr, planeToScreen as dt, lineLayout as ea, FLYWAY_MIME as ei, isDefaultEditor as en, effectiveViewMode as eo, DEFAULT_SESSION as er, MARQUEE_MIN as et, templateFiller as f, rightColumn as fa, LANDING_MAX as fi, triggerHeadFor as fn, canFixStep as fo, saveStop as fr, pruneSelection as ft, moveSelectedStops as g, skyIsNarrow as ga, NEW_SESSION_MIME as gi, tinted as gn, errMsg as go, startGrounded as gr, screenToPlane as gt, SkySelectionBar as h, skyDrawerOpen as ha, LINES_LEFT as hi, chainGraph as hn, toneClass as ho, startFlightOn as hr, saveSkyTool as ht, AddRepoFlow as i, menuSpot as ia, INTAKE_MAX_H as ii, lastRunWords as in, openBehaviors as io, dropGroup as ir, clickSelect as it, SkyWires as j, useGithubConnected as ja, SKY_MODES$1 as ji, SPRITE_H$1 as jn, onSessionRenamed as jr, StopPalette as jt, withoutSteps as k, useFlightPlans as ka, SKY_GAP as ki, Bird as kn, viewTearProps as kr, PathField as kt, AutomationSwitch as l, pickThisSession as la, INTAKE_W as li, savedStopOrder as ln, instApi as lo, patchStopGroup as lr, mergeTargetAt as lt, TourButton as m, screenBoxCovers as ma, LANDING_W as mi, PITCH_X as mn, newStep as mo, setIntakeDefault as mr, removableBox as mt, SkyDrawer as n, loadSkyLayout as na, GROUNDED_HIDDEN_LINE as ni, isGroundedKey as nn, useUi as no, controlFlight as nr, SKY_TOOLS as nt, IntakeLane as o, objectFrame as oa, INTAKE_MIN_H as oi, planToSave as on, deriveSessionState as oo, getIntakeDefault as or, gestureFor as ot, newSessionSubmit as p, sameCamera as pa, LANDING_MIN as pi, NODE_H as pn, isShown$1 as po, setHalt as pr, rectFrom as pt, StopShelf as q, behaviorsOnARoute as qa, fitSelection as qi, headChip as qn, sessionDiagram as qr, editorTitle as qt, VisionPicture as r, lodFor as ra, INTAKE_KEY as ri, isRemoveKey as rn, findPlan as ro, deleteFlight as rr, addSelection as rt, openDefaultEditor as s, paletteFrame as sa, INTAKE_MIN_W as si, readRouteEdits as sn, viewPopoutSupported as so, moveStop as sr, isStopNode as st, DrawerBandTab as t, linePerched as ta, FULL_DETAIL_LODS as ti, isFreeRun as tn, rememberNewSessionChoice as to, attachGrounded as tr, NO_SELECTION as tt, HeadAction as u, pinnedPositions as ua, LANDING_H as ui, savedWords$1 as un, toast as uo, renameFlight as ur, nodeById as ut, atGlance as v, spotNear as va, NOTE_MAX as vi, useSettings as vn, fullPathHint as vo, stepFix as vr, selectLines as vt, StopDialog as w, refreshInstances as wa, PALETTE_W as wi, deviceTitle$1 as wn, require_react as wo, tackOnPlan as wr, TakeoffDialog as wt, inspectorDef as x, withLiveFlights as xa, PALETTE_H as xi, tokenize as xn, QueryClientContext as xo, tackOn as xr, toggleLine as xt, legibleFit as y, tidySkyLayout as ya, NOTE_MIN as yi, useSettingsModel as yn, pathLeaf as yo, stepRetry as yr, selectionEmpty as yt, useTourHooks as z, landPendingSession as za, clearRightColumn as zi, StateChip$1 as zn, atHaltPoint as zr, ROUTE_EDITS_KEY as zt };
+export { MARQUEE_MIN as $, useUi as $a, nearLines as $i, dropGroup as $n, INTAKE_MAX_W as $r, handoffLinks as $t, SkyWires as A, useInstances as Aa, catalogFrame as Ai, prefersReducedMotion$1 as An, registerSkyHost as Ar, tinted as At, SkyChain as B, popOutView as Ba, fitRoute as Bi, OVERVIEW_EMPTY_LEAD as Bn, loopStepTo as Br, addedToRouteText as Bt, StopDialog as C, useAgentChoices$1 as Ca, SKY_GAP as Ci, liveBoxParts as Cn, fetchVerifyRepos as Cr, TakeoffDialog as Ct, withSteps as D, useFlightPlans as Da, ZOOM_MIN as Di, SPRITE_H$1 as Dn, templatesNow as Dr, pendingTitleFor as Dt, stopToOpen as E, useFlightKinds as Ea, ZOOM_MAX as Ei, HINGE$1 as En, ensureTemplates as Er, isNameQuery as Et, useChainRegistry as F, clearStaleAlias as Fa, easeOut as Fi, StateChip$1 as Fn, collapseGroups as Fr, StopPalette as Ft, SaveRouteAsk as G, nextNeedingYou as Ga, intakeFrame as Gi, fetchPeerSessions as Gn, BLOCK_H as Gr, editedPlanOf as Gt, TileIcon as H, startPendingCreate as Ha, groundedLanding as Hi, headChip as Hn, askOffers as Hr, chainRunFor as Ht, useNodeMoves as I, failPendingSession as Ia, estimateLine as Ii, SkyGuide as In, drawnCanvas as Ir, kindName as It, useShelfPick as J, planName as Ja, lineLayout as Ji, startSavedRoute as Jn, FLYWAY_MIME as Jr, groundedDiagram as Jt, StopShelf as K, orphanPlans as Ka, intakeSize as Ki, sharePeerSession as Kn, BLOCK_W as Kr, editorLabel as Kt, useSkyWiring as L, landPendingSession as La, fillWidth as Li, SkyGuideButton as Ln, findNode as Lr, ChipRow as Lt, HEAD as M, useSettingsDoc as Ma, clampZoom as Mi, useNow as Mn, useNeedsYou as Mr, onShelf as Mt, runWireIntent as N, useTestPlans as Na, clearRightColumn as Ni, BehaviorsCard as Nn, atHaltPoint as Nr, savedChainLabel as Nt, withoutSteps as O, useFlights as Oa, assignSpots as Oi, SPRITE_W$1 as On, overlayOpen as Or, PathField as Ot, useChainEntry as P, useUsage as Pa, closeSkyWindows as Pi, TOUR_REVEAL as Pn, birdPerch as Pr, toggleShelf as Pt, undoAction as Q, rememberNewSessionChoice as Qa, menuSpot as Qi, deleteFlight as Qn, INTAKE_MAX_H as Qr, groundedShown as Qt, useTourHooks as R, moveErrorText as Ra, firstFit as Ri, OVERVIEW_EMPTY_ACTION as Rn, firstStepOf as Rr, TextField as Rt, shelfPlanFor as S, refreshInstances as Sa, SKY_DRAWER_KEY as Si, openConnectGitHub as Sn, __toESM as So, askBehaviorsForBranch as Sr, StopCatalogBody as St, optimisticDelete as T, useDevices as Ta, SKY_MODES$1 as Ti, Bird as Tn, onSessionRenamed as Tr, accountSetter as Tt, pillAimer as U, windowName as Ua, grownOver as Ui, MODE_CHOICES as Un, askRetries as Ur, defaultChanged as Ut, stopTileBoxes as V, selectSession as Va, fitSelection as Vi, flightChip as Vn, sessionDiagram as Vr, buildingRoute as Vt, useChainMenu as W, behaviorSummary as Wa, inSky as Wi, canShare as Wn, flightAsk as Wr, defaultStepFor as Wt, popUndo as X, withMemoryConfirm as Xa, loadSkyLayout as Xi, attachGrounded as Xn, GROUNDED_HIDDEN_LINE as Xr, groundedIdOf as Xt, popRedo as Y, useOutbox as Ya, linePerched as Yi, DEFAULT_SESSION as Yn, FULL_DETAIL_LODS as Yr, groundedFlights as Yt, pushUndo as Z, effectiveViewMode as Za, lodFor as Zi, controlFlight as Zn, INTAKE_KEY as Zr, groundedKey as Zt, atGlance as _, SettingsCtx as _a, PALETTE_MIN as _i, tokenize as _n, useQuery as _o, tackOnNew as _r, selectLines as _t, RepoEditor as a, renameSkyLine as aa, LANDING_KEY as ai, perchWhy as an, api as ao, renameFlight as ar, gestureFor as at, inspectorDef as b, Icon as ba, QUICK_ADD_SIZE as bi, deviceTitle$1 as bn, require_react_dom as bo, tackOnSteps as br, toggleLine as bt, useWaiting as c, screenBoxCovers as ca, LANDING_W as ci, runChip as cn, STOP_MIME as co, setHalt as cr, mergeTargetAt as ct, WorkGroup as d, skyLineTitles as da, NOTE_H as di, sourcePlanId as dn, newStep as do, startGrounded as dr, pruneSelection as dt, objectFrame as ea, INTAKE_MIN_H as ei, isDefaultEditor as en, findPlan as eo, dropStop as er, NO_SELECTION as et, templateFiller as f, spotNear as fa, NOTE_MAX as fi, triggerHeadFor as fn, toneClass as fo, stepDone as fr, rectFrom as ft, SkyLine as g, zoomAt as ga, PALETTE_MAX as gi, FlagChips as gn, pathLeaf as go, tackOn as gr, select as gt, moveSelectedStops as h, withLiveFlights as ha, PALETTE_H as hi, chainGraph as hn, fullPathHint as ho, stepSkip as hr, screenToPlane as ht, AddRepoFlow as i, pinnedPositions as ia, LANDING_H as ii, lastRunWords as in, viewPopoutSupported as io, patchStopGroup as ir, deleteFor as it, handoffWires as j, usePeerLinks as ja, centerOn as ji, OverflowMenu as jn, needsYouTitles as jr, catalogMatch as jt, ChainPanels as k, useGithubConnected as ka, boundsOf as ki, StopIcon as kn, reducedMotion$3 as kr, useClickOrDouble as kt, AutomationSwitch as l, skyDrawerOpen as la, LINES_LEFT as li, savedStopOrder as ln, canFixStep as lo, setIntakeDefault as lr, nodeById as lt, SkySelectionBar as m, toPlane as ma, NOTE_W as mi, PITCH_X as mn, relTime as mo, stepRetry as mr, saveSkyTool as mt, SkyDrawer as n, patchSkyLine as na, INTAKE_OPEN_W as ni, isGroundedKey as nn, useBehaviorsFocus as no, moveStop as nr, addSelection as nt, IntakeLane as o, rightColumn as oa, LANDING_MAX as oi, planToSave as on, instApi as oo, savePlan as or, isStopNode as ot, newSessionSubmit as p, tidySkyLayout as pa, NOTE_MIN as pi, NODE_H as pn, errMsg as po, stepFix as pr, removableBox as pt, sessionDragData as q, planForSession as qa, lerpCamera as qi, shareableSessions as qn, CAM_EASE_MS as qr, editorTitle as qt, VisionPicture as r, pickThisSession as ra, INTAKE_W as ri, isRemoveKey as rn, deriveSessionState as ro, patchStop as rr, clickSelect as rt, openDefaultEditor as s, sameCamera as sa, LANDING_MIN as si, readRouteEdits as sn, toast as so, saveStop as sr, loadSkyTool as st, DrawerBandTab as t, paletteFrame as ta, INTAKE_MIN_W as ti, isFreeRun as tn, openBehaviors as to, getIntakeDefault as tr, SKY_TOOLS as tt, HeadAction as u, skyIsNarrow as ua, NEW_SESSION_MIME as ui, savedWords$1 as un, isShown$1 as uo, startFlightOn as ur, planeToScreen as ut, legibleFit as v, useSettings as va, PALETTE_W as vi, deviceApi as vn, QueryClientContext as vo, tackOnParallel as vr, selectionEmpty as vt, optimistic as w, useAuthProfiles as wa, SKY_MARGIN as wi, useCancelAsk as wn, viewTearProps as wr, useBaseBranches as wt, orderedPlans as x, queryClient as xa, ROUTE_FIT_MIN as xi, startableDevices as xn, require_react as xo, ungroupStops as xr, undoAt as xt, NEW_ROUTE_STARTS_ON as y, useSettingsModel as ya, PLACE_GAP as yi, deviceLabel as yn, require_jsx_runtime as yo, tackOnPlan as yr, stopSelection as yt, groupByDevice as z, moveRefusal as za, fitCamera as zi, OVERVIEW_EMPTY_DETAIL as zn, loopSlotAfter as zr, ROUTE_EDITS_KEY as zt };
