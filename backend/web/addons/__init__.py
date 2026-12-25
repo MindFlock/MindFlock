@@ -240,6 +240,12 @@ def discover_extensions(
     root = extensions_dir()
     # A rediscovery reports what THIS sweep found, never a stale failure.
     _LOAD_FAILURES.clear()
+    # Unsandboxed code: only while Settings › Experimental › Your own
+    # extensions is on (on by itself where the folder was already in use).
+    from backend.web.core import experimental
+
+    if not experimental.is_on("own-ext"):
+        return []
     try:
         subdirs = sorted(
             (d for d in root.iterdir() if d.is_dir()), key=lambda d: d.name

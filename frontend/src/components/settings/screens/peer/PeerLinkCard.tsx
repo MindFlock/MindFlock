@@ -48,6 +48,7 @@ import { MirrorRow } from "./MirrorRow";
 import { ShareSessionsDialog, TheirSessions, usePeerSessions } from "./ShareSessions";
 import { errText, useAct } from "./useAct";
 import { Icon } from "../../../../icons";
+import { useExperiment } from "../../../../lib/experiments";
 
 const PERM_LABELS: Array<[keyof PeerLink["perms"], string]> = [
   ["messages", "message me"],
@@ -68,6 +69,9 @@ export function PeerLinkCard(props: {
   fresh?: boolean;
 }) {
   const { link, agents, sandbox, tick, reload, onVerified, fresh } = props;
+  // Joint tasks, contracts and Mirror: Settings › Experimental. One already
+  // under way stays in reach, so it can be finished or stopped.
+  const jointOn = useExperiment("joint");
   const base = "/api/peer/links/" + encodeURIComponent(link.link_id);
   const { busy, err, setErr, act } = useAct(reload);
   const [repo, setRepo] = useState("");
@@ -373,8 +377,8 @@ export function PeerLinkCard(props: {
         />
       )}
 
-      <JointSection link={link} agents={agents} sandbox={sandbox} tick={tick} reload={reload} />
-      {link.joint?.state !== "active" && (link.mirror || link.their_share?.shared) && <MirrorRow link={link} reload={reload} />}
+      {(jointOn || !!link.joint) && <JointSection link={link} agents={agents} sandbox={sandbox} tick={tick} reload={reload} />}
+      {(jointOn || !!link.mirror) && link.joint?.state !== "active" && (link.mirror || link.their_share?.shared) && <MirrorRow link={link} reload={reload} />}
     </section>
   );
 

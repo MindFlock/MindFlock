@@ -1269,6 +1269,29 @@ Settable from the UI settings dialog (⚙) and persisted server-side:
   the optional items you turned on or off. An id you never ticked takes its
   item's default; the bars themselves cannot be hidden. Only string ids and
   real booleans are kept. Synced, labelled *Items shown in the bars*.
+  Four of these start hidden and are listed again under Settings → Appearance →
+  Layout → *Optional items*: the version beside the logo (`upper.version`),
+  Memory and CPU in the bottom bar while the computer is calm
+  (`bottom.memcpu`), and the Scheduled and Ideas buttons (`upper.scheduled`,
+  `upper.ideas`).
+- **Optional items on rows** (`ui.row_items`, Settings → Appearance → Layout →
+  *Optional items*) — `{"items": {"state-word": true, "running-time": true}}`:
+  the state word ("Asks you", "Failed") and how long the session has been
+  running, on each sidebar row. Off until turned on. Synced, labelled
+  *Optional items on rows*.
+- **Experiments** (`ui.experimental`, Settings → Experimental) —
+  `{"items": {"<id>": true|false}, "kept": ["<id>", …]}`: the advanced and
+  unfinished things, each off until turned on. Ids: `own-ext` (load
+  `~/.mindflock/extensions`; read at start-up), `shell-hooks` (run the scripts
+  in `~/.mindflock/hooks`), `placement`, `wait-run`, `loops` (queue loops),
+  `engine` (heavy slots and memory allowances), `own-window`, `logs-pane`,
+  `joint`, `guest-chat` (off: a guest's message to a session is refused),
+  `people-canvas`, `trust`. **Per computer**, never synced. On the first start
+  of 1.0 the server writes it once from what this computer already used (a
+  looping queued prompt, scripts in the hooks folder, an extension, engine
+  numbers, a joint task, guest links, trusted logins…); those ids are listed
+  in `kept`, and the screen marks them *On: you used it before* until the
+  person moves the switch. A new install starts with every experiment off.
 - **Default provider** (`coding_cli.default_provider`, Settings → Agent CLI) —
   the provider new sessions launch by default. It **must reference an installed
   CLI**: the Settings picker lists only installed providers and a `POST

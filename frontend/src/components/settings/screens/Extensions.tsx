@@ -27,6 +27,8 @@ import { Button } from "../../ui/Button";
 import { Card } from "../../ui/Card";
 import { Row } from "../../ui/Row";
 import { Switch } from "../../ui/Switch";
+import { useExperiment } from "../../../lib/experiments";
+import { openSettings } from "../../../lib/openSettings";
 
 /** Rows a card shows before its More options (SPEC §9.1). */
 const OPEN_ROWS = 6;
@@ -67,6 +69,7 @@ export function openCustomize(): void {
 
 export function Extensions(_: ScreenProps) {
   const s = useSettings();
+  const ownOn = useExperiment("own-ext");
   const { data: extensions, isLoading, isError } = useExtensions();
   // Activation errors land after the fact (a module loads on first click), so
   // the rows re-render on host changes rather than reading a stale snapshot.
@@ -194,6 +197,16 @@ export function Extensions(_: ScreenProps) {
           }
           help="A folder in ~/.mindflock/extensions; the guide is docs/extensions.md"
         />
+        {/* Loading them is unsandboxed code: Settings › Experimental (T-162). */}
+        <Row
+          id="ext-own-door"
+          label="Your own extensions"
+          help={ownOn ? "On: MindFlock loads that folder at start" : "Off until you turn it on in Experimental"}
+        >
+          <Button size="sm" variant="quiet" onClick={() => openSettings("experimental")}>
+            In Experimental ›
+          </Button>
+        </Row>
       </Card>
     </>
   );

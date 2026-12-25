@@ -180,6 +180,7 @@ import { FooterActions, SaveTemplateRow } from "./newSession/FooterActions";
 import { folderErrorText } from "./newSession/folderErrors";
 import { useAutoTour } from "../onboarding/useAutoTour";
 import { TourButton } from "../onboarding/TourButton";
+import { useExperiment } from "../../lib/experiments";
 
 // The pure half (reducers, gates, the fast path's Enter rule) lives in
 // newSession.ts; re-exported so every name this module ever exported still is.
@@ -481,6 +482,7 @@ export function NewSessionDialog() {
   const [autoPicked, setAutoPicked] = useState(true);
   const [decision, setDecision] = useState<PlacementDecision | null>(null);
   const [deciding, setDeciding] = useState(false);
+  const placementDetails = useExperiment("placement");
   const device =
     batch || (autoActive && autoPicked) || !startable.some((d) => d.device === devicePick) ? "" : devicePick;
   const auto = !batch && autoActive && autoPicked;
@@ -2205,9 +2207,13 @@ export function NewSessionDialog() {
                   <span
                     id="new-auto-line"
                     className={"nf-auto-line muted" + (decision && !decision.here ? " nf-auto-away" : "")}
-                    title={(decision?.candidates || [])
-                      .map((c) => `${c.label}: ${c.eligible ? "score " + c.score : c.excluded}`)
-                      .join("\n")}
+                    // Each computer's fit score: Settings › Experimental ›
+                    // Placement details (lib/experiments).
+                    title={
+                      placementDetails
+                        ? (decision?.candidates || []).map((c) => `${c.label}: ${c.eligible ? "score " + c.score : c.excluded}`).join("\n")
+                        : undefined
+                    }
                   >
                     {autoLine(decision, deciding)}
                   </span>

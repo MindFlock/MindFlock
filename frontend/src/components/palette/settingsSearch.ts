@@ -439,6 +439,37 @@ export const SETTINGS_SEARCH: readonly SettingsSearchEntry[] = [
     terms: ["code tree", "code map", "map", "map tab", "tree", "folders", "picture of the code"],
     anchor: "#experimental-code-tree",
   },
+  // The rest of Settings › Experimental (SPEC §9.7, T-162): each row, by the
+  // words people used for it in 0.x.
+  ...(
+    [
+      ["own-ext", "Your own extensions", "Load your own code from ~/.mindflock/extensions, with no sandbox", ["own extensions", "user extensions", "custom extension", "extensions folder", "plugin", "plugins"]],
+      ["shell-hooks", "Shell hooks folder", "Run your scripts in ~/.mindflock/hooks when a session event happens", ["hooks", "shell hooks", "hooks folder", "event scripts", "script on event"]],
+      ["guard-hooks", "Guard hooks", "Scripts that can stop a launch or a prompt (edited in Agent teams)", ["guard hooks", "guards", "block a prompt", "user guards"]],
+      ["placement", "Placement details", "Each computer's fit score in New, and its report in Your computers", ["placement", "fit score", "scores", "device report", "why here", "where it ran"]],
+      ["wait-run", "Picked routes wait for Run", "A route picked for a session waits for you to press Run", ["ready", "press run", "start on run", "two step", "wait for run", "wait for run after picking a route"]],
+      ["loops", "Queue loops", "Keep re-running a queued prompt, or every N min", ["loop", "loops", "keep re-running", "repeat prompt", "every n minutes", "queue loop"]],
+      ["engine", "Engine tuning", "Heavy commands at once, memory allowances for agents and helpers", ["heavy slots", "heavy_slots", "agent memory", "helper memory", "memory allowance", "warmup", "engine"]],
+      ["own-window", "Views in their own window", "The Canvas or Needs you in a window of its own, or dragged out", ["pop out", "popout", "own window", "new window", "tear off", "second window"]],
+      ["logs-pane", "Logs as a pane", "System logs beside your sessions", ["logs pane", "log pane", "open as pane", "system logs"]],
+      ["classic-phone", "The phone's classic layout", "The phone page as it was before 1.0, switched on the phone", ["classic layout", "old phone page", "layout=classic", "mobile classic"]],
+      ["joint", "Joint tasks, contracts and Mirror", "Share a task with a linked person and agree what each side delivers", ["joint task", "contract", "mirror", "shared task"]],
+      ["guest-chat", "Session chat for guests", "A guest can send you messages in the session their link opens", ["chat", "guest chat", "session chat", "talk to guest"]],
+      ["people-canvas", "People blocks on the Canvas", "A block per linked person on Routes › Canvas", ["people blocks", "person block", "people on canvas"]],
+      ["trust", "Other ways to trust a computer", "Trusted Tailscale accounts, remote control, or a pasted token", ["trusted accounts", "tailnet trust", "remote control", "pair by token", "pasted token"]],
+    ] as const
+  ).map(([id, label, sub, terms]): SettingsSearchEntry => ({ key: "experimental", label: "Experimental → " + label, sub, terms: [...terms], anchor: "#experimental-" + id })),
+  // Appearance › Layout › Optional items (SPEC §12.0, T-162): off by default.
+  ...(
+    [
+      ["state-word", "Show the state word on rows", "“Asks you” or “Failed” in words on sidebar rows", ["state word", "status word", "state chip", "words on rows"]],
+      ["running-time", "Show running time", "How long each session has been going, on its row", ["running time", "run time", "how long", "elapsed", "age"]],
+      ["upper-version", "Version in the bar", "The version beside the logo", ["version", "version number", "show version"]],
+      ["bottom-memcpu", "Memory and CPU when calm", "Their numbers in the bottom bar all the time", ["memory", "cpu", "ram", "gauges", "memory numbers"]],
+      ["upper-scheduled", "Scheduled button in the bar", "One click to Incoming › Scheduled", ["schedule button", "scheduled button", "schedule in the bar"]],
+      ["upper-ideas", "Ideas button in the bar", "One click to your ideas", ["ideas button", "ideas in the bar"]],
+    ] as const
+  ).map(([id, label, sub, terms]): SettingsSearchEntry => ({ key: "appearance", label: "Appearance → " + label, sub, terms: [...terms], anchor: "#appearance-layout-" + id })),
 ];
 
 /** How well `entry` matches `q` (already lower-cased, trimmed): lower is
