@@ -44,12 +44,13 @@ import { replayPeopleTour } from "../settings/screens/peer/replayPeopleTour";
 import { openWhatsNew } from "../whatsNew/WhatsNew";
 import { openFeedback } from "../../lib/feedback";
 import { openAskHelp } from "../../lib/helpAsk";
-import { openRouter, ROUTER_BLURB } from "../../lib/promptRouter";
+import { openRecentlySent } from "../omnibox/placer";
 import { openTodo, YOUR_LIST } from "../../lib/todoHub";
 import { queryClient } from "../../state/queries";
 import type { DevicesResponse } from "../../api/types";
 import { taskLineOf } from "../sidebar/TaskLine";
 import { usePaletteScope, type FinderRow } from "../../lib/sessionFinder";
+import { reportsActions } from "../reports/actions";
 
 /** The finder's rows: every live session, in the order the rail shows them,
  * each with what it is searched by — the name its row reads, its branch, its
@@ -258,6 +259,8 @@ export function buildPaletteActions({ config, host, extensions }: PaletteSources
     acts.push({ label: "Go to Routes", hint: "Alt+R", keywords: "view routes saved running by itself flights chains stops", run: () => openRoutesView() });
   if (ui.view !== "sky")
     acts.push({ label: "Go to the Canvas (Routes)", keywords: "view overview sky canvas routes chains lines bird board flock map flights", run: () => setView("sky") });
+  // Reports (components/reports): the page, each tab, each project.
+  acts.push(...reportsActions());
   // Decisions (lib/decisions): everything waiting on you, one card at a time.
   acts.push(
     ui.view === "decisions"
@@ -345,14 +348,16 @@ export function buildPaletteActions({ config, host, extensions }: PaletteSources
     });
   acts.push({ label: "Open Settings", top: TOP.settings, run: () => openSettings() });
   acts.push({ label: "Open Doctor", run: () => host.openDoctor() });
-  // The Router (lib/promptRouter): one box, each prompt to the right
-  // session. Never for a guest (the server refuses one too).
+  // What the top box and the work box sent (omnibox/placer), shown in the
+  // top box itself: each with Send again and Wrong one?. Never for a guest
+  // (the server refuses one too).
   if (!config?.guest)
     acts.push({
-      label: "Router…",
-      hint: ROUTER_BLURB,
-      keywords: "router route prompt send chat which session dispatch one box tell ask",
-      run: () => openRouter(),
+      label: "Recently sent…",
+      hint: "what you sent to your sessions, to send again or elsewhere",
+      keywords: "router route prompt send sent history chat which session dispatch wrong one again",
+      keepOpen: true,
+      run: () => openRecentlySent(),
     });
   // Ask how something works (lib/helpAsk): the docs' answer and pointers at
   // the real UI. Never for a guest (the server refuses one too).

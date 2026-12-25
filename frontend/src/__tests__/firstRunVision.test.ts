@@ -153,15 +153,20 @@ describe("the empty Overview", () => {
 });
 
 describe("the empty Grid", () => {
-  // SPEC §3.1 (T-027): the resting flock, one line (the loop), one button.
-  it("shows the resting flock, the loop in one line, and New session", async () => {
+  // SPEC §3.1 (T-027, T-053): the resting flock, one line (the loop), the
+  // loop as three cards with a button each, and New session.
+  it("shows the resting flock, the loop in one line, its three cards, and New session", async () => {
     const { GRID_EMPTY_LINE } = await import("../components/onboarding/GridEmpty");
     const html = renderToStaticMarkup(createElement(GridEmpty));
     expect(html).toContain("No sessions yet");
     expect(html).toContain("ui-empty-flock");
     expect(html).toContain(GRID_EMPTY_LINE);
     expect(GRID_EMPTY_LINE).toBe("Work comes in, flies a route, and stops at Needs you when it needs you.");
-    expect(html.match(/<button/g)?.length).toBe(1);
+    expect(html.match(/<button/g)?.length).toBe(4);
+    for (const w of [" Comes in</b>", " Flies a route</b>", " Stops at Needs you</b>", "Connect a source", "See the routes", "Open Needs you"])
+      expect(html, w).toContain(w);
+    expect(html.indexOf("Comes in")).toBeLessThan(html.indexOf("Flies a route"));
+    expect(html.indexOf("Flies a route")).toBeLessThan(html.indexOf("Stops at Needs you"));
     expect(html).toContain(">New session<");
     expect(GRID_SRC).toContain("{noneAtAll ? <GridEmpty /> :");
   });
@@ -224,7 +229,7 @@ describe("the Setup chip never says 2 of 3 beside a running agent", () => {
     expect(agentWorked(undefined)).toBe(false);
     const stale = status(["tools"]); // the sign-in happened in the session's terminal
     expect(chipLabel(stale)).toBe("Finish setting up · 4");
-    expect(chipLabel(stale, true)).toBe("Finish setting up · 2");
+    expect(chipLabel(stale, true)).toBe("Finish setting up · 3");
     expect(setupCount(stale, true)).toEqual({ done: 3, total: 3, optional: 2 });
   });
 

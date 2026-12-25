@@ -71,17 +71,17 @@ describe("the upper bar is what you do; the lower bar is where you are (SPEC §5
 describe("the keys", () => {
   const run = (id: string) => KEYMAP.find((k) => k.id === id)!.run({} as KeyboardEvent);
 
-  it("Alt+I → Incoming work, Alt+S → Schedule, under their old ids (a rebind survives)", () => {
-    for (const [id, key, help] of [
-      ["intake", "i", "Incoming work — tickets, PRs and issues"],
-      ["schedule", "s", "Schedule — templates that start sessions on their own"],
+  it("Alt+I → Incoming › Arrived, Alt+S → Incoming › Scheduled, under their old ids (a rebind survives)", () => {
+    for (const [id, key, help, target] of [
+      ["intake", "i", "Incoming — tickets, PRs and issues that arrived (Arrived)", null],
+      ["schedule", "s", "Incoming › Scheduled — everything on a timer", "scheduled"],
     ] as const) {
       const k = KEYMAP.find((e) => e.id === id)!;
       expect(k, id).toMatchObject({ key, alt: true });
       if (typeof help === "string") expect(k.help?.[2]).toBe(help);
       else expect(k.help?.[2]).toMatch(help);
       run(id);
-      expect(open(), id).toEqual([id, null]);
+      expect(open(), id).toEqual(["intake", target]);
     }
   });
 
@@ -258,13 +258,14 @@ describe("flyways live in the Overview", () => {
     expect(drawer).toContain('onClick={() => openDialogFor("intake")}');
   });
 
-  it("a saved stop's chip menu resets a built-in or deletes yours (asked inline); Takes off… is a dialog", () => {
+  it("a saved stop's chip menu resets a built-in or deletes yours (asked inline); Takes off… opens the route's Starts row", () => {
     const shelf = code("components/flights/StopShelf.tsx");
     expect(shelf).toContain('label: "Reset to default"');
     expect(shelf).toContain('label: "Delete"');
     expect(shelf).toContain("<InlineConfirm");
     expect(shelf).not.toMatch(/\bconfirm\(/);
-    expect(code("components/flights/TakeoffDialog.tsx")).toContain("<TakeoffFields");
+    expect(code("components/flights/TakeoffDialog.tsx")).toContain('openRoutes("saved", { id: plan.id });');
+    expect(code("components/routes/RouteEditor.tsx")).toContain("<RouteStarts");
   });
 });
 

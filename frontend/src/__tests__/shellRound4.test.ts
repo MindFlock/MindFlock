@@ -347,8 +347,9 @@ describe("a quieter main screen", () => {
     expect(row).not.toContain('className={"dot');
   });
 
-  it("the Setup chip goes once the required steps are done (pass-1 m8)", () => {
-    expect(code("components/sidebar/Sidebar.tsx")).toContain("setupChip={!setupReqDone ? <SetupChip /> : null}");
+  it("the Finish setting up chip goes once nothing counted is left, or once hidden (SPEC §5.2)", () => {
+    expect(code("components/sidebar/Sidebar.tsx")).toContain("setupChip={<SetupChip />}");
+    expect(code("components/setup/SetupChip.tsx")).toContain("if (!showFinish({ status, dismissed: f.hidden, worked: worked || workingNow })) return null;");
   });
 
   it("Verify's ways in say Behaviors, one way", () => {

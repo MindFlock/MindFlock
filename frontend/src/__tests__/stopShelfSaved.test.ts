@@ -165,32 +165,18 @@ describe("rename rules (checkRename)", () => {
   });
 });
 
-describe("Takes off… (TakeoffDialog)", () => {
-  it("a Modal: its heading, the trigger chips, Save and Cancel", () => {
-    const html = render(createElement(TakeoffDialog, { plan: MINE, onClose() {} }));
-    expect(html).toContain('id="takeoff-dialog"');
-    expect(html).toContain("<h2>When “Mine” starts</h2>");
-    expect(html).toContain(">Starts<");
-    expect(html).toContain('class="modal-actions fl-takeoff-foot"');
-    expect(html).toContain(">Cancel</button>");
-    expect(html).toContain(">Save</button>");
-    // By hand: the repository and agent its sessions start in.
-    expect(html).toContain("Repository");
+describe("Takes off… (TakeoffDialog, now a door to the Starts row)", () => {
+  it("draws nothing: Routes › Saved opens on the route, its Starts row focused", () => {
+    expect(render(createElement(TakeoffDialog, { plan: MINE, onClose() {} }))).toBe("");
+    const src = code("components/flights/TakeoffDialog.tsx");
+    expect(src).toContain("focusStartsOf(plan.id);");
+    expect(src).toContain('openRoutes("saved", { id: plan.id });');
+    expect(src).toContain("onClose();");
   });
 
-  it("a schedule shows its when; the cron the server previews", () => {
+  it("the cron the server previews for a schedule", () => {
     const sched = { ...MINE, trigger: { kind: "schedule" as const, schedule: { at: "21:00", days: "weekdays" as const }, paused: false } };
-    const html = render(createElement(TakeoffDialog, { plan: sched, onClose() {} }));
-    expect(html).toContain("Weekdays");
-    expect(html).toContain(">Starts by itself</span>");
     expect(triggerCron(sched)).toBe("0 21 * * 1-5");
     expect(triggerCron(MINE)).toBe("");
-  });
-
-  it("saves with savePlan; a refusal stays in the dialog", () => {
-    const src = code("components/flights/TakeoffDialog.tsx");
-    expect(src).toContain("const saved = await savePlan(draft);");
-    expect(src).toContain("setError(errMsg(err));");
-    expect(src).toContain('<Modal id="takeoff-dialog" portal onClose={onClose}>');
   });
 });

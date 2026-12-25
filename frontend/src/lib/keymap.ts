@@ -662,7 +662,7 @@ export const KEYMAP: KeymapEntry[] = [
     key: "i",
     alt: true,
     id: "intake",
-    help: ["Navigation", "Alt+I", "Incoming work — tickets, PRs and issues"],
+    help: ["Navigation", "Alt+I", "Incoming — tickets, PRs and issues that arrived (Arrived)"],
     // Guarded unlike Alt+N: on macOS Option+I types a dead-key accent, and a
     // surface you open a few times an hour is not worth eating a keystroke
     // someone meant for a text field or a terminal.
@@ -733,9 +733,10 @@ export const KEYMAP: KeymapEntry[] = [
     key: "s",
     alt: true,
     id: "schedule",
-    help: ["Navigation", "Alt+S", "Schedule — templates that start sessions on their own"],
+    // Incoming › Scheduled (SPEC §8.4.2, `#incoming/scheduled`).
+    help: ["Navigation", "Alt+S", "Incoming › Scheduled — everything on a timer"],
     when: () => !isEditingTarget(document.activeElement),
-    run: () => useUi.getState().openDialogFor("schedule"),
+    run: () => useUi.getState().openDialogFor("intake", "scheduled"),
   },
   {
     // Your list — Decisions' "Your list" tab (or the grid pane when the
@@ -774,7 +775,7 @@ export const KEYMAP: KeymapEntry[] = [
     key: "p",
     alt: true,
     id: "router",
-    help: ["Navigation", "Alt+P", "The top box (the old Router key)"],
+    help: ["Navigation", "Alt+P", "The top box, to tell your agents anything"],
     when: () => !isEditingTarget(document.activeElement),
     run: () => _host?.togglePalette(),
   },

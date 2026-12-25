@@ -13,7 +13,6 @@ const MODAL_CSS = src("components/Modal.css");
 /** [dialog source, the shell's id, the card's id, the card's own sheet(s)] */
 const DIALOGS: [string, string, string, string[]][] = [
   ["components/dialogs/NewSessionDialog.tsx", "new-dialog", "new-form", ["components/dialogs/NewSessionDialog.css"]],
-  ["components/intake/IntakeDialog.tsx", "intake-dialog", "intake-panel", ["components/intake/IntakeDialog.css"]],
   [
     "components/dialogs/TemplatesDialog.tsx",
     "templates-dialog",

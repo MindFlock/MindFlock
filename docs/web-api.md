@@ -1070,11 +1070,13 @@ and one from another device (`/api/origin-inbox`).
 
 Every route answers **403** `{code: "guest"}` to a guest link.
 
-### Router
+### Sending to a session
 
-One chat box that sends each prompt to the session it belongs to
-(`backend/web/core/prompt_router.py`, routes in `backend/web/routes/router.py`;
-the UI is in [web-ui.md](web-ui.md#router)). The pick, in order: a session
+The engine behind the top box's and the work box's sends: it places a piece
+of text in the session it belongs to (`backend/web/core/prompt_router.py`,
+routes in `backend/web/routes/router.py`; the paths keep their 0.x
+`/api/router` names; the UI is in
+[web-ui.md](web-ui.md#sending-to-a-session)). The pick, in order: a session
 the text names (`@name …`, `tell|ask <name> (to|:) …`, `for|to <name>: …`,
 `<name>: …` — `core/voice_router.find_sessions`, the colon form only for a
 whole name or its start), else a one-shot model call through the provider's
@@ -1112,7 +1114,7 @@ new session's route, `POST /api/ideas`, `POST /api/templates`).
 
 | Method | Path | Returns |
 |---|---|---|
-| POST | `/api/work/destinations` | Body `{text, place?: "top"\|"new"}` → `{text, lines, match, others, preselect: "send"\|"new", ask_first, idea: {auto, rule}, agent, repo?}`. Nothing is sent. `match` is the Router's pick (`null` for none): `{title, agent, activity, limited_until, how, why, confidence}`, `why` being "You named it", "Picked by a small model" or "Matched on its task's words"; `limited_until` (epoch, 0 = not) is when a session stopped at its account limit runs again. `others` lists the other sessions ("Wrong one?"), the Router's next choices first. `preselect` is `send` only for a sure match in the top box with `ask_first` off. `idea.rule` is "Kept in Your list until you start it", or with the Ideas switch on "Starts by itself when Claude is under N%". `lines` counts the non-empty lines. `agent` is the default agent; `repo` (no sure match) where a new session would start. 400 for an empty text or an unknown `place`; **403** to a guest link |
+| POST | `/api/work/destinations` | Body `{text, place?: "top"\|"new"}` → `{text, lines, match, others, preselect: "send"\|"new", ask_first, idea: {auto, rule}, agent, repo?}`. Nothing is sent. `match` is the placer's pick (`null` for none): `{title, agent, activity, limited_until, how, why, confidence}`, `why` being "You named it", "Picked by a small model" or "Matched on its task's words"; `limited_until` (epoch, 0 = not) is when a session stopped at its account limit runs again. `others` lists the other sessions ("Wrong one?"), the placer's next choices first. `preselect` is `send` only for a sure match in the top box with `ask_first` off. `idea.rule` is "Kept in Your list until you start it", or with the Ideas switch on "Starts by itself when Claude is under N%". `lines` counts the non-empty lines. `agent` is the default agent; `repo` (no sure match) where a new session would start. 400 for an empty text or an unknown `place`; **403** to a guest link |
 
 ### Ideas
 
@@ -5694,6 +5696,20 @@ route's Verified on its Verify stop, and — while the Workflow extension runs �
 `session.pr_state_changed` → `MERGED`. A route's Retry after a failed check,
 an agent's own retries, failed hooks and CI failures are not counted: the
 person didn't send anything back.
+
+### Reports
+
+The Reports page's own numbers (`core/project_stats.py`; the page is
+[web-ui.md › Reports](web-ui.md#reports)). The other tabs read the routes
+they always did: Work's chart and table `/api/workflow/summary` and `/item`,
+Sent back `/api/workflow/sent-back`, Usage `/api/optimizer/summary` and the
+usage routes, Couldn't do `/api/couldnt-do`. A guest link gets 403; a
+failure is `{error}` with 200, never a 500.
+
+| Method | Path | Returns |
+|---|---|---|
+| GET | `/api/reports/projects` | `{now, devices, weeks, projects: [Row]}` — one row per project, named the way the sidebar names it (the checkout folder's name), most active first, at most 30. Counted on this computer and on every linked computer that answers in 4 s (`devices` names them), added up per project. Row: `name`; `github {state, why, url, slug}` with `state` `connected`, `no_token` (*Connect GitHub to see checks*), `no_remote` (not on GitHub), `no_copy` (a token, but no checkout here to read the remote from) or `error`; `branch` and `checks` (`ok` / `failed` / `pending` / `none` / `unknown`, `null` without GitHub) for the default branch, `checks_why`; `last_merge {at, number, url}`; `merged_week` and `merged_weeks` (8 weeks, oldest first) with `merges_from` `github` (the repo's merged PRs) or `mindflock` (merges MindFlock saw); `sent_back {rejected, judged}` this week (`rework.jsonl`); `median_to_commit`, `p90_to_commit`, `median_active_to_commit` (seconds, the last 7 days of units that committed; `null` with none), `committed`, `in_progress`; `prs_open`, `prs_failing` (open PRs whose checks fail, the newest 10 looked at; `null` without GitHub); `verify {passed, failed}` this week; `couldnt_do` open items. GitHub answers are kept 5 minutes. `?here=1` gives this computer's raw counts instead (`{now, device, counts}`), the call a linked computer makes |
+| GET | `/api/reports/work` | `/api/workflow/summary`'s answer, same parameters (`range`, `include_me`, `hide`, `count_after`), plus `project=<name>`: only that project's units and the heartbeats of its time, so every card's number is the Workflow report's own for that project. Echoes `project` |
 
 ### To-do
 

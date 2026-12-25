@@ -44,7 +44,7 @@ import { api } from "../../api/client";
 import { RoutePickerView } from "../routes/RoutePicker";
 import { NewWorkHead, NewWorkWindow, type RecentSent } from "../work/NewWorkWindow";
 import { scheduleName, scheduleWords, type ScheduleFields } from "../work/WorkBox";
-import { loadRouter } from "../router/routerModel";
+import { loadSent, recentFirst } from "../omnibox/placer";
 import type { MenuEntry } from "../ui/Menu";
 import {
   NEW_PURPOSE,
@@ -1326,14 +1326,11 @@ export function NewSessionDialog() {
   useEffect(() => {
     if (!open) return;
     let live = true;
-    loadRouter()
+    loadSent()
       .then((st) => {
         if (!live) return;
-        const rows = [...st.items]
-          .filter((i) => i.text.trim())
-          .sort((a, b) => b.at - a.at)
-          .slice(0, 20)
-          .map((i) => ({ id: i.id, text: i.text, target: i.target, isNew: i.new, at: i.at }));
+        // The same list, in the same order, as the top box's Recently sent.
+        const rows = recentFirst(st.items.filter((i) => i.text.trim())).map((i) => ({ id: i.id, text: i.text, target: i.target, isNew: i.new, at: i.at }));
         setRecent(rows);
       })
       .catch(() => live && setRecent([]));

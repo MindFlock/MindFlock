@@ -194,60 +194,6 @@
   flex: 1;
 }
 
-/* Rail: "Shared with you" — one row per person whose session you can watch. */
-#peer-shared-rows {
-  margin: 0 0 2px;
-  padding: 4px 6px;
-  border-top: 1px solid var(--border);
-  border-bottom: 1px solid var(--border);
-  background: var(--panel-2);
-}
-
-#peer-shared-rows .psr-head {
-  padding: 2px 4px 3px;
-  font-size: 10.5px;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
-  color: var(--muted);
-}
-
-#peer-shared-rows .psr-row {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  width: 100%;
-  padding: 4px 6px;
-  border: 0;
-  border-radius: var(--radius);
-  background: none;
-  color: var(--text);
-  font-size: 12px;
-  text-align: left;
-  cursor: pointer;
-}
-
-#peer-shared-rows .psr-row:hover {
-  background: var(--panel);
-}
-
-#peer-shared-rows .psr-dot {
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: var(--muted);
-  flex: none;
-}
-
-#peer-shared-rows .psr-dot.running {
-  background: var(--green);
-}
-
-#peer-shared-rows .psr-sub {
-  margin-left: auto;
-  font-size: 10.5px;
-  color: var(--muted);
-}
-
 /* The conversation, right above the send box: a reply shows where you look. */
 #peer-session-dialog .psv-thread {
   padding: 6px 14px 0;

@@ -630,7 +630,7 @@ errors the browser reported under each file.
 | `routes` | one route per state: running at a Wait stop, waiting for me, paused at a halt point, a failed Command stop (with Retry/Skip), finished, a gone session's route, a session-less route |
 | `routes-failed` | just the failed stop and the halt point |
 | `unattended` | a scheduled route whose tests failed (Decisions' card with the reason), plus a saved route and a template due in the next minute — one fails, one has no folder — for Schedule's health a minute later |
-| `schedule` | what starts by itself (view `schedule`): two scheduled templates (one with the spread on), one not scheduled, and saved routes on a schedule, on a hook and watching main — a card's Edit opens the "When … starts" dialog |
+| `schedule` | what starts by itself (view `schedule`): two scheduled templates (one with the spread on), one not scheduled, and saved routes on a schedule, on a hook and watching main — a card's Edit opens that route's Starts row on Routes › Saved |
 | `decisions` / `decisions-empty` | the Decisions deck: a permission prompt, a route waiting for me, one paused at a halt point, a failed stop, Ready to check cards and a working session / nothing waiting, two agents at work (view `decisions`) |
 | `decisions-steer` | only the Decisions cards whose session isn't up: a Ready to check card for an offline (crashed) session, a closed one (Recently closed) and a gone (deleted) one — `decisions` has them too, behind the others (view `decisions`) |
 | `todo` | a busy To-do (view `#todo`): three permission prompts, a route waiting for me, one paused, a failed stop, five Ready to check cards and eight to-dos of your own, beside every session of `sky` |

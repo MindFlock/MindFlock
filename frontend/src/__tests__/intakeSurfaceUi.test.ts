@@ -29,7 +29,7 @@ import CAPS_CSS_RAW from "../components/capsGate.css?raw";
 import CONN_CSS_RAW from "../components/ConnBanner.css?raw";
 import SCREENS_CSS_RAW from "../components/settings/screens/screens.css?raw";
 
-const { INTAKE_LEDE, LEGACY_SCREEN_TABS, parseIntakeTarget } = await import("../components/intake/IntakeDialog");
+const { INTAKE_LEDE, LEGACY_SCREEN_TABS, parseIntakeTarget, kindLabel } = await import("../components/intake/IntakeDialog");
 const { visibleBuckets, countInBuckets } = await import("../components/intake/buckets");
 
 /** Source minus comments, layout-blind (`norm`), and a method chain's line
@@ -69,33 +69,41 @@ function rule(raw: string, selector: string): string {
 }
 
 describe("the Incoming work dialog shell", () => {
-  it("is a surface of its own, opened by the lower bar's Incoming tab (the Flights dialog is retired)", () => {
-    // The loop's first tab (LowerBar.tsx, T-019) opens it until Incoming is
-    // a view of its own (T-053).
+  it("is a view of its own, opened by the lower bar's Incoming tab (the Flights dialog is retired)", () => {
+    // The loop's first tab (LowerBar.tsx, T-019) opens it; it is a page over
+    // the view under it (components/work/IncomingTab, T-053).
     expect(LOWER).toContain('id: "intake-btn",');
     expect(LOWER).toContain('incoming: () => openDialogFor("intake"),');
     expect(TOPBAR).not.toContain('id="intake-btn"');
     expect(TOPBAR).not.toContain('id="flights-btn"');
-    expect(DIALOG).toContain('<div id="intake-panel">');
-    // A blocking modal: its cards carry Remove buttons, so a stray Ctrl+W /
-    // Delete must not kill the session behind it instead.
-    expect(DIALOG).toContain('<Modal id="intake-dialog"');
+    expect(DIALOG).toContain('<div id="intake-panel" className="inc-body" aria-labelledby="incoming-title">');
+    // Still the shared modal shell underneath (the page frame): its cards
+    // carry Remove buttons, so a stray Ctrl+W / Delete must not kill the
+    // session behind it instead.
+    const page = code(SRC["components/work/IncomingTab.tsx"]);
+    expect(page).toContain('id="incoming-page"');
+    expect(page).toMatch(/<Modal\s+id="incoming-page"\s+className="inc-page"\s+role="region"/);
+    expect(DIALOG).not.toContain("<Modal");
   });
 
-  it("the tab strip names the three queues (and the fourth) and counts them", () => {
-    // The GitHub tabs say "GitHub" (round 3: an "Issues" tab beside a GitHub
-    // Issues ticket provider read as two homes for one thing). Keys unchanged.
-    for (const label of ['label: "Tickets"', 'label: "GitHub PRs"', 'label: "GitHub issues"', 'label: "Auto-start"'])
+  it("a Segment names the four kinds and counts them (SPEC §8.4.2)", () => {
+    // Tickets · Pull requests · Issues · Epics, in that order. Keys unchanged.
+    const at = (l: string) => DIALOG.indexOf(l);
+    for (const label of ['label: "Tickets"', 'label: "Pull requests"', 'label: "Issues"', 'label: "Epics"'])
       expect(DIALOG, label).toContain(label);
-    expect(DIALOG).toContain('{ key: "autostart", label: "Auto-start"');
-    expect(DIALOG).toContain('className="ik-tab-count"');
-    // A real tablist — the shared DialogTabs (Modal.tsx), which To-do uses
-    // too: tabs say which is selected and which panel they drive, and arrow
-    // keys move along the strip.
-    expect(DIALOG).toMatch(/<DialogTabs\s+id="intake-tabs"/);
-    expect(DIALOG).toContain("controls: panelId(t)");
-    expect(DIALOG).toContain('role="tabpanel"');
+    expect(at('label: "Tickets"')).toBeLessThan(at('label: "Pull requests"'));
+    expect(at('label: "Pull requests"')).toBeLessThan(at('label: "Issues"'));
+    expect(at('label: "Issues"')).toBeLessThan(at('label: "Epics"'));
+    // Auto-start is no kind any more: its switch is on the source headings
+    // and the rest is the head's "Auto-start…" dialog.
+    expect(DIALOG).not.toContain('label: "Auto-start"');
+    // ui/Segment: one tab stop, arrows move and choose; each option keeps
+    // the old tab's id (deep links, the e2e journeys) and its count.
+    expect(DIALOG).toMatch(/<Segment\s+label="Kinds of incoming work"/);
+    expect(DIALOG).toContain('id: "intake-tab-" + t.key, label: kindLabel(t.label, counts[t.key])');
     expect(DIALOG).toContain('aria-labelledby={"intake-tab-" + t.key}');
+    expect(kindLabel("Tickets", 4)).toBe("Tickets 4");
+    expect(kindLabel("Tickets", 0)).toBe("Tickets");
   });
 
   it("the legacy Settings screen keys still route", () => {
@@ -134,9 +142,12 @@ describe("the Incoming work dialog shell", () => {
     expect(css(CAPS_CSS_RAW)).toContain('body.no-ticketing .ik-panel[data-caps-need~="ticketing"]');
   });
 
-  it("the fourth tab (Auto-start) ships", () => {
+  it("today's Auto-start tab is the head's Auto-start… dialog (an old \"autostart\" link opens it)", () => {
     expect(DIALOG).toContain('"autostart"');
-    expect(DIALOG).toContain("<QueueTab {...p} />");
+    expect(DIALOG).toContain('id="intake-autostart-btn"');
+    expect(DIALOG).toMatch(/<Dialog\s+size="M"\s+title="Auto-start"/);
+    expect(DIALOG).toContain("<QueueTab {...props} />");
+    expect(DIALOG).toContain('if (t.tab === "autostart") {');
   });
 });
 
@@ -161,18 +172,17 @@ describe("the work lists group by source", () => {
     expect(TICKETS).toContain("workflows.filter(Boolean).length > 1");
   });
 
-  it("the tab badge counts what the tab will show", () => {
+  it("the kind's count counts what the list will show", () => {
     // It counted every ticket the provider ever assigned you — Completed and
     // Won't-do included — so it read `1221` over a list of 52.
     expect(BUCKETS_RAW).toMatch(/^export function countInBuckets\(/m);
     expect(BUCKETS_RAW).toMatch(/^export function visibleBuckets\(/m);
-    const badge = fn(DIALOG_RAW, "TabCount");
-    expect(badge).toContain("countInBuckets(");
-    expect(badge).toContain("visibleBuckets(");
-    expect(badge).toContain("loadShownBuckets()");
-    expect(badge).toContain('className="ik-tab-count"');
-    // …and counts what needs you: rows ready to start, not every row listed.
-    expect(badge).toContain(".filter(isQueued)");
+    const counts = fn(DIALOG_RAW, "useIncomingCounts");
+    expect(counts).toContain("countInBuckets(");
+    expect(counts).toContain("visibleBuckets(");
+    expect(counts).toContain("loadShownBuckets()");
+    // …and counts what is new: rows with no session yet (Arrived's "4 new").
+    expect(counts).toContain("const fresh = (r: CountRow) => !r.has_session;");
   });
 
   it("done buckets are what that filter excludes", () => {
@@ -356,14 +366,15 @@ describe("Reopen window (intake reopen)", () => {
 });
 
 describe("the line under Incoming work's title", () => {
-  it("says what Incoming work is for, in plain words, on the dialog only", () => {
+  it("says what Incoming is for, in plain words, until a source is connected", () => {
     expect(INTAKE_LEDE).toBe(
       "Connect where your tasks live (Jira, Linear, Shortcut, Asana or GitHub). New items can start an agent by themselves, or you start them by hand."
     );
     const dialog = code(DIALOG_RAW);
-    // Under the title row, before the auto-start line; not when embedded.
-    expect(dialog).toContain('{!embedded && (<p className="ik-lede muted" id="intake-lede"> {INTAKE_LEDE} </p>)}');
-    expect(dialog.indexOf('id="intake-lede"')).toBeLessThan(dialog.indexOf("<AutoStartLine"));
-    expect(code(INTAKE_CSS_RAW)).toContain(".ik-lede {");
+    // The title row's line (IncomingHead, `#intake-lede`), before the
+    // auto-start line; once something is connected it says what Arrived is.
+    expect(dialog).toContain("line={connected ? ARRIVED_LINE : INTAKE_LEDE}");
+    expect(dialog.indexOf("<IncomingHead")).toBeLessThan(dialog.indexOf("<AutoStartLine"));
+    expect(code(SRC["components/work/IncomingTab.tsx"])).toContain('<p className="inc-line" id="intake-lede">');
   });
 });

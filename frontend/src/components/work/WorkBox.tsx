@@ -34,6 +34,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, 
 import { Icon, type IconName } from "../../icons";
 import { api, ApiError } from "../../api/client";
 import { toast } from "../../lib/toast";
+import { sendLater } from "../omnibox/placer";
 import { agentName } from "../../lib/agentNames";
 import type { FlightPlan, StepKindDef } from "../../lib/flights";
 import { useFlightKinds, useFlightPlans } from "../../state/queries";
@@ -241,7 +242,7 @@ export type WorkBoxViewProps = {
   foot?: boolean;
 };
 
-function WrongOne({ others, onPick }: { others: WorkSession[]; onPick(s: WorkSession): void }) {
+export function WrongOne({ others, onPick }: { others: WorkSession[]; onPick(s: WorkSession): void }) {
   const m = useMenuTrigger<HTMLButtonElement>();
   const entries: MenuEntry[] = others.length
     ? others.map((s) => ({ id: s.title, label: s.title, detail: agentName(s.agent), onSelect: () => onPick(s) }))
@@ -375,6 +376,9 @@ export type UseWorkBoxOpts = {
   onDone?(done: WorkDone): void;
   /** Milliseconds to wait for typing to settle before asking the server. */
   debounceMs?: number;
+  /** Send's toast Undo was pressed in its 4 s: nothing reached the session;
+   * `text` is what was typed (the top box puts it back, to send elsewhere). */
+  onUndo?(text: string): void;
 };
 
 function errText(err: unknown): string {
@@ -383,7 +387,7 @@ function errText(err: unknown): string {
 
 type Confirm = { text: string; yes: string; go(): void };
 
-export function useWorkBox({ text, place = "top", onDone, debounceMs = 250 }: UseWorkBoxOpts) {
+export function useWorkBox({ text, place = "top", onDone, debounceMs = 250, onUndo }: UseWorkBoxOpts) {
   const [data, setData] = useState<WorkDestinations | null>(null);
   const [selected, setSelected] = useState(1);
   const [picked, setPicked] = useState<WorkSession | null>(null);
@@ -441,28 +445,26 @@ export function useWorkBox({ text, place = "top", onDone, debounceMs = 250 }: Us
     [onDone]
   );
 
+  // Send: the toast "Sent to api-auth" with Undo for 4 s, and nothing
+  // reaches the session before then (omnibox/placer sendLater); its tile
+  // then says "You sent: …".
   const sendTo = useCallback(
-    async (s: WorkSession) => {
-      setBusy(true);
+    (s: WorkSession) => {
       const viaMatch = !picked && data?.match?.title === s.title;
-      try {
-        const r = await api<{ item?: { status?: string } }>("/api/router/send", {
-          json: {
-            text: viaMatch ? data!.text : trimmed,
-            target: s.title,
-            how: viaMatch ? data!.match!.how : "picked",
-            reason: viaMatch ? data!.match!.why : "picked in the work box",
-            confidence: viaMatch ? data!.match!.confidence : "",
-          },
-        });
-        toast((r.item?.status === "queued" ? "Queued for " : "Sent to ") + s.title);
-        finish({ dest: "send", title: s.title });
-      } catch (err) {
-        setBusy(false);
-        setError("Couldn't send it: " + errText(err));
-      }
+      const typed = trimmed;
+      sendLater(
+        {
+          text: viaMatch ? data!.text : trimmed,
+          target: s.title,
+          how: viaMatch ? data!.match!.how : "picked",
+          reason: viaMatch ? data!.match!.why : "picked in the work box",
+          confidence: viaMatch ? data!.match!.confidence : "",
+        },
+        { onUndo: () => onUndo?.(typed) }
+      );
+      finish({ dest: "send", title: s.title });
     },
-    [data, picked, trimmed, finish]
+    [data, picked, trimmed, finish, onUndo]
   );
 
   const startNew = useCallback(

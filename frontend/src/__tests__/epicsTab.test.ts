@@ -9,7 +9,7 @@ import { describe, expect, it } from "vitest";
 import { src } from "./sourceText";
 import { epicMeta, epicSourceNote, epicsToStart, groupEpics, type EpicRow, type EpicsResponse } from "../components/intake/epics";
 
-const { TAB_KEYS, parseIntakeTarget, EpicsCount } = await import("../components/intake/IntakeDialog");
+const { TAB_KEYS, parseIntakeTarget, kindLabel } = await import("../components/intake/IntakeDialog");
 const { EpicsTab } = await import("../components/intake/EpicsTab");
 
 const epic = (over: Partial<EpicRow>): EpicRow => ({
@@ -56,8 +56,8 @@ function render(el: React.ReactElement, data: EpicsResponse | undefined) {
 const tabProps = { gotoTab: () => {}, adding: null, startAdd: () => {}, endAdd: () => {} };
 
 describe("the Epics tab", () => {
-  it("sits right after Tickets and parses as a target", () => {
-    expect(TAB_KEYS.slice(0, 2)).toEqual(["tickets", "epics"]);
+  it("is the Segment's last kind (Tickets · Pull requests · Issues · Epics) and parses as a target", () => {
+    expect(TAB_KEYS.slice(0, 4)).toEqual(["tickets", "prs", "issues", "epics"]);
     expect(parseIntakeTarget("epics")).toEqual({ tab: "epics", focus: "" });
     expect(parseIntakeTarget("epics:sc")).toEqual({ tab: "epics", focus: "sc" });
     const dialog = src("components/intake/IntakeDialog.tsx");
@@ -123,15 +123,15 @@ describe("the badge", () => {
   it("counts eligible epics with no lead yet", () => {
     expect(epicsToStart(DATA.epics).map((e) => e.id)).toEqual(["3"]);
     expect(epicsToStart(undefined)).toEqual([]);
-    const html = render(createElement(EpicsCount), DATA);
-    expect(html).toContain('class="ik-tab-count"');
-    expect(html).toContain(">1</span>");
-    expect(html).toContain("1 ready to start — the ones auto-start would take (4 listed)");
+    // The Segment's "Epics 1": the epics auto-start would take, read from
+    // the same query the list shows (IntakeDialog useIncomingCounts).
+    expect(kindLabel("Epics", epicsToStart(DATA.epics).length)).toBe("Epics 1");
+    expect(src("components/intake/IntakeDialog.tsx")).toContain("epics: epicsToStart(epics.data?.epics).length,");
   });
 
-  it("shows nothing at zero or before the list loads", () => {
-    expect(render(createElement(EpicsCount), undefined)).toBe("");
-    expect(render(createElement(EpicsCount), { ...DATA, epics: [epic({})] })).toBe("");
+  it("shows no number at zero or before the list loads", () => {
+    expect(kindLabel("Epics", epicsToStart(undefined).length)).toBe("Epics");
+    expect(kindLabel("Epics", epicsToStart([epic({})]).length)).toBe("Epics");
   });
 });
 

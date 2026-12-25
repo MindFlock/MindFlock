@@ -148,9 +148,10 @@ files in that worktree, run commands as you, and spend your agent's credits.
 The block says so in red and won't make a link until you tick *I
 understand*; send one only to someone you would hand your keyboard to.
 
-**Kill the connection.** The red ⏻ button — on the People block, and on the
-rail (a "N guest links · public link up" bar) whenever a link or the tunnel
-is live — revokes every link and closes the public address at once
+**Kill the connection.** The red ⏻ button on the People block, and **End
+all** in the bottom bar's "N guest links" item (shown whenever a link or the
+tunnel is live; its popover lists the links) — each revokes every link and
+closes the public address at once
 (`DELETE /api/guests/tunnel`). A guest's open terminal closes on its next
 frame, not at their next page load; the same happens to one link's sockets
 when you **Revoke** it alone, or narrow it to fewer sessions.

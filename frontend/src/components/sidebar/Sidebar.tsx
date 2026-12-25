@@ -24,14 +24,23 @@ import { canDisconnect } from "../../lib/devices";
 import { SidebarRow } from "./SidebarRow";
 import { windowRows, WindowRowItem, type WindowRow } from "./WindowList";
 import { guestNote } from "../../lib/guest";
-import { GuestBar } from "./GuestBar";
 import { useRailSort } from "./useRailSort";
 import { CLASS_IDLE, railClassOf, type RailClass } from "../../lib/railSort";
 import type { NeedsYouKind } from "../../lib/needsYou";
 import { SidebarResizer } from "./SidebarResizer";
 import { BulkBar } from "./BulkBar";
 import { OfflineBar } from "./OfflineBar";
-import { PeerSharedRows } from "./PeerSharedRows";
+import {
+  GroupMenu,
+  PersonShareRow,
+  SharedPeople,
+  deviceMenuEntries,
+  personMenuEntries,
+  usePeerLinkMap,
+  useSharesWithYou,
+} from "./PeopleGroups";
+import type { MenuEntry } from "../ui/Menu";
+import { selectionListProps } from "./Selection";
 import { installPeerFocus, isPeerRow, peerGroups, peerGroupWords } from "../../lib/peerSessions";
 import { useExtensionBarDefs } from "../../extensions/ExtensionBar";
 import { BarSlot, barContent, SECTION_MIME } from "./SidebarBars";
@@ -86,7 +95,7 @@ import { sidebarDeviceNote } from "../../lib/fleet";
 import { openDevicesFor } from "../../lib/deviceActions";
 import { SetupChip } from "../setup/SetupChip";
 import { MODAL_OPEN_EVENT } from "../Modal";
-import { setupCount, showSetupCard, showSetupChip } from "../setup/setupModel";
+import { showSetupCard, showSetupChip } from "../setup/setupModel";
 import { useSetup } from "../setup/useSetup";
 import { useCalm } from "../../lib/useCalm";
 import { CALM_HIDDEN_BARS, calmHidesBar } from "../../lib/calm";
@@ -406,6 +415,10 @@ export function Sidebar({ onOpenChat }: Props) {
   // or more of them. All on this device: no headers.
   const remoteDevs = devices?.devices || [];
   const peers = useMemo(() => peerGroups(allRows), [allRows]);
+  // The people whose shared session you can watch: a row in their group
+  // (./PeopleGroups), or a group of their own when they share no rows.
+  const peerLinks = usePeerLinkMap();
+  const shares = useSharesWithYou();
   const localRows = useMemo(() => allRows.filter((i) => !i.device), [allRows]);
   const byDev = useMemo(() => {
     const m = new Map<string, Instance[]>();
@@ -807,8 +820,6 @@ export function Sidebar({ onOpenChat }: Props) {
   // ONE setup signal in the footer: while the "Setup 1 of 3" chip is up, the
   // doctor's "setup issues" line is the same checklist said twice (with a
   // different count) — the chip opens the same modal, which lists the issue.
-  const setupReq = setupCount(setup);
-  const setupReqDone = !!setup && setupReq.total > 0 && setupReq.done === setupReq.total;
   const setupChip = showSetupChip({
     sessions: instances.length,
     status: setup,
@@ -872,8 +883,6 @@ export function Sidebar({ onOpenChat }: Props) {
               <BulkBar />
               <MemoryWaitBar />
               <OfflineBar />
-              <GuestBar />
-              <PeerSharedRows />
               {config?.guest && (
                 <div className="guest-note" id="guest-note" title="Only the sessions on your link are listed">
                   {guestNote(config.guest)}
@@ -881,6 +890,9 @@ export function Sidebar({ onOpenChat }: Props) {
               )}
               <ul
                 id="instance-list"
+                // Ctrl/Shift+click selects the row whatever is under the
+                // pointer; Ctrl+A selects every row (./Selection).
+                {...selectionListProps}
                 onPointerEnter={() => setOverList(true)}
                 onPointerLeave={() => setOverList(false)}
                 // Only KEYBOARD focus freezes the order: a clicked row keeps
@@ -966,14 +978,19 @@ export function Sidebar({ onOpenChat }: Props) {
                           showForget={false}
                           peer={g.label}
                           peerOffline={words.offline}
+                          menu={personMenuEntries(
+                            peerLinks.get(g.link) ?? { link_id: g.link, peer_name: g.label, connected: !words.offline, their_share: null }
+                          )}
                           onToggle={() => ui.toggleDeviceCollapsed(sec.dkey)}
                         />
                         {renderRail(sec.pinned)}
                         {!sec.collapsed && renderRail(sec.rest)}
                         {quietLine(sec)}
+                        {!sec.collapsed && shares.has(g.link) && <PersonShareRow link={shares.get(g.link)!} />}
                       </Fragment>
                     );
                   })}
+                <SharedPeople drawn={new Set(peers.map((g) => g.link))} />
               </ul>
               {/* No sessions at all (read, not still loading): ONE quiet line
                   — the main area holds the New session button; a second one
@@ -1011,10 +1028,9 @@ export function Sidebar({ onOpenChat }: Props) {
       <SidebarFooter
         closedCount={closedCount}
         favCount={favCount}
-        // Amber while a REQUIRED step is left; gone once every required step
-        // is done — the optional ones are offers, and Setup stays in
-        // Settings and the palette.
-        setupChip={!setupReqDone ? <SetupChip /> : null}
+        // Finish setting up (SPEC §5.2): the chip draws itself until nothing
+        // counted is left or it is hidden, and asks for notifications once.
+        setupChip={<SetupChip />}
       >
         {/* Setup: the doctor's warning (it waits out the grid's first-run
             card — that card IS the checklist). */}
@@ -1085,13 +1101,14 @@ function DeviceHeader(props: {
    * Your devices → Advanced's pasted-token pairing with this device
    * preselected, for a MindFlock too old to join. */
   action?: "add" | "connect" | null;
+  /** A person's group: its ⋯ rows (./PeopleGroups personMenuEntries). */
+  menu?: MenuEntry[];
   onToggle(): void;
 }) {
   // The Disconnect forgets the device's token — pairing it again is the only
   // way back — so it asks first, on a strip under the header (the row ✕'s
   // close-confirm; never confirm(): the desktop app has none).
   const [armed, setArmed] = useState(false);
-  const [menu, setMenu] = useState(false);
   const disconnect = async () => {
     setArmed(false);
     try {
@@ -1105,8 +1122,18 @@ function DeviceHeader(props: {
     }
   };
   const counts = deviceCounts(props.count ?? 0, props.needs || 0);
-  const hasMenu = !!props.note || !!props.action || props.showForget;
-  const menuId = "dev-menu-" + props.devKey.replace(/[^\w-]/g, "_");
+  // The ⋯ (./PeopleGroups GroupMenu, on ui/Menu): a person's rows, or the
+  // computer's — its note as the head, Add to my devices… / Connect…, and
+  // Disconnect…, which asks on the strip below.
+  const entries =
+    props.menu ??
+    deviceMenuEntries({
+      note: props.note,
+      action: props.action,
+      canDisconnect: props.showForget,
+      onAction: () => openDevicesFor({ device: props.devKey }),
+      onDisconnect: () => setArmed(true),
+    });
   return (
     <>
       <li
@@ -1151,61 +1178,14 @@ function DeviceHeader(props: {
         {/* No needs-you count here (SPEC §5.2: a group label is a muted
             name and its session count, no box): the rows' icons say it, and
             Needs you holds the list. */}
-        {hasMenu && (
-          <button
-            type="button"
-            className={"dev-more" + (menu ? " open" : "") + (props.action ? " has-action" : "")}
-            title={props.note ? props.note + " — more" : "More for " + props.label}
-            aria-label={"More for " + props.label}
-            aria-haspopup="menu"
-            aria-expanded={menu}
-            aria-controls={menu ? menuId : undefined}
-            onClick={(e) => {
-              e.stopPropagation();
-              setMenu(!menu);
-              setArmed(false);
-            }}
-          >
-            <Icon name="more" size={14} />
-          </button>
-        )}
+        <GroupMenu
+          label={props.label}
+          entries={entries}
+          head={props.note ? { icon: "device", title: props.label, sub: props.note } : undefined}
+          flagged={!!props.action}
+          title={props.note ? props.note + " — more" : undefined}
+        />
       </li>
-      {menu && (
-        <li className="device-menu" id={menuId} role="menu" aria-label={props.label}>
-          {props.note && <span className="dev-menu-note">{props.note}</span>}
-          {props.action && (
-            <button
-              type="button"
-              role="menuitem"
-              className="dev-connect"
-              data-add-device={props.action === "add" ? props.devKey : undefined}
-              autoFocus
-              onClick={(e) => {
-                e.stopPropagation();
-                setMenu(false);
-                openDevicesFor({ device: props.devKey });
-              }}
-            >
-              {props.action === "add" ? "Add to my devices…" : "Connect…"}
-            </button>
-          )}
-          {props.showForget && (
-            <button
-              type="button"
-              role="menuitem"
-              className="dev-forget"
-              autoFocus={!props.action}
-              onClick={(e) => {
-                e.stopPropagation();
-                setMenu(false);
-                setArmed(true);
-              }}
-            >
-              Disconnect…
-            </button>
-          )}
-        </li>
-      )}
       {armed && props.showForget && (
         <li className="device-forget-confirm" role="group" aria-label={`Disconnect ${props.label}?`}>
           <span className="del-q">

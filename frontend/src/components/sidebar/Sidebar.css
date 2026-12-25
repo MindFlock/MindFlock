@@ -396,37 +396,6 @@ body.narrow .sidebar-resizer {
   border-color: var(--red);
 }
 
-/* The guest-link kill switch (GuestBar): shown while a link or the public
-   tunnel is live, never to a guest. */
-#guest-bar {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin: 4px 8px 2px;
-  padding: 4px 8px;
-  font-size: 11px;
-  border-radius: var(--radius);
-  border: 1px solid color-mix(in srgb, var(--red) 55%, var(--border));
-  background: color-mix(in srgb, var(--red) 10%, transparent);
-}
-#guest-bar .gb-text {
-  flex: 1;
-  color: var(--text);
-}
-#guest-bar .gb-kill {
-  font: inherit;
-  padding: var(--ctl-pad-xs);
-  min-height: var(--ctl-h-xs);
-  border-radius: var(--radius-sm);
-  border: 1px solid var(--red);
-  color: var(--red);
-  background: transparent;
-  cursor: pointer;
-}
-#guest-bar .gb-kill:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--red) 15%, transparent);
-}
-
 /* A peer's group header: a dot (connected / offline) before "Erik ·
    connected". While their link is down the group and its remembered rows
    stay a minute, greyed (lib/peerSessions installPeerRowMemory). */
@@ -669,46 +638,6 @@ body.narrow .sidebar-resizer {
   height: 5px;
   border-radius: 50%;
   background: var(--accent);
-}
-
-/* The header's ⋯ menu: an inline strip under the header (like Disconnect's
-   confirm), so it never floats over the rows. */
-#sidebar .device-menu {
-  list-style: none;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px 8px;
-  margin: 0 4px 6px 22px;
-  padding: 6px 8px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-md);
-  background: var(--panel-2);
-  font-size: 11px;
-  color: var(--muted);
-}
-
-#sidebar .device-menu .dev-menu-note {
-  flex: 1 0 100%;
-}
-
-#sidebar .device-menu button {
-  padding: 2px 8px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
-  background: var(--panel);
-  color: var(--text);
-  font: inherit;
-  cursor: pointer;
-}
-
-#sidebar .device-menu button.dev-connect {
-  border-color: var(--accent);
-  color: var(--accent);
-}
-
-#sidebar .device-menu button:hover {
-  filter: brightness(1.1);
 }
 
 /* "+8 quiet": the idle rows of a long section, folded (./railPin). */

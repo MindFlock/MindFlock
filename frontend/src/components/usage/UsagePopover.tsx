@@ -14,6 +14,7 @@ import { useUsage } from "../../state/queries";
 import { useNow } from "../../lib/useNow";
 import { fmtTokens, fmtUsd } from "../../lib/format";
 import { openSettings } from "../../lib/openSettings";
+import { openReports } from "../reports/address";
 import { fetchJobUsage, scheduledJobRows } from "../../lib/jobUsage";
 import { AgentLogo } from "../ui/AgentLogo";
 import type { BarPopoverFrame } from "../bars/registry";
@@ -354,6 +355,15 @@ export function useUsagePopoverFrame({ close }: { close: () => void }): BarPopov
     status,
     action: { icon: "restart", label: "Refresh", onClick: () => void fresh.refetch() },
     footer: [
+      // Reports › Usage: the Usage Optimizer, history and costs on one page.
+      {
+        id: "reports",
+        label: "Am I using my plan well?",
+        onSelect: () => {
+          close();
+          openReports("usage");
+        },
+      },
       { id: "scheduled", label: "What scheduled runs cost", keepOpen: true, onSelect: () => setView("scheduled") },
       { id: "history", label: "Usage history", keepOpen: true, onSelect: () => setView("history") },
       {
