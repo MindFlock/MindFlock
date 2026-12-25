@@ -1603,6 +1603,35 @@ pane's under `window-size latest` on every alt-tab: the agent re-rendered and
 the pane jumped around its history. `useWsTerm` now sends a size only when it
 changed on that connection, like the Terminals view panes (`repaintNoResize.test.ts`).
 
+## Reports
+
+One page for "how is it going" (`frontend/src/components/reports/`, the
+main view `reports`, address `#reports/<tab>`; Work narrowed to a project is
+`#reports/work/<project>`). One 1080 px column: the title, its lede, five
+tabs with **Export** at their right (the open tab as CSV), then the tab.
+
+| Tab | What it shows | Was |
+|---|---|---|
+| Projects | One row per project: checks on main, open PRs with failing checks, last merge, merged this week, sent back, median time to commit, Verify results, Couldn't do; and each project's merges by week. A row opens Work narrowed to it. Without GitHub the checks column says *Connect GitHub to see checks* | new |
+| Work | The Workflow report, every card, with a project filter | the Workflow Optimizer dialog |
+| Sent back | The Sent back card: this week's share, 8 weeks, the projects sent back most, your own words | the Workflow report's Sent back card |
+| Usage | An account switch, that account's usage, the Usage Optimizer (score, tips, each provider's windows, uptime, time split, tokens), Usage history and what scheduled runs cost | the Usage Optimizer dialog, the Usage popover's history |
+| Couldn't do | The counts by reason and the list, with Mark done and Try again… | the counts in Your list › Couldn't do (the list stays there too) |
+
+Projects are counted across your linked computers
+([web-api.md › Reports](web-api.md#reports)); the other tabs count this
+computer. Charts are greys; amber and red only on a number that needs you or
+failed.
+
+Doors: **Reports** in the lower bar (after Terminals ▾, outside the loop's
+arrows); the top box ("reports", "sent back", "usage", "how is acme-api
+doing"); the Usage popover's **Am I using my plan well? ›**; the foot of Needs
+you › Your answers (Reports › Sent back); and each project's **How it's
+doing** card (`HowItsDoing`, four numbers and *Open in Reports ›*) for
+Settings › Projects to show. The old **Workflow: Optimizer** and **Usage
+Optimizer** commands (their sidebar bars and palette rows) open the Work and
+Usage tabs; their *as a window* commands still open the old panes.
+
 ## Pop-out windows
 
 Any session, and the Overview and Decisions views, can live in a window of its own,

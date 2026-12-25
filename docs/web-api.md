@@ -5697,6 +5697,20 @@ route's Verified on its Verify stop, and — while the Workflow extension runs �
 an agent's own retries, failed hooks and CI failures are not counted: the
 person didn't send anything back.
 
+### Reports
+
+The Reports page's own numbers (`core/project_stats.py`; the page is
+[web-ui.md › Reports](web-ui.md#reports)). The other tabs read the routes
+they always did: Work's chart and table `/api/workflow/summary` and `/item`,
+Sent back `/api/workflow/sent-back`, Usage `/api/optimizer/summary` and the
+usage routes, Couldn't do `/api/couldnt-do`. A guest link gets 403; a
+failure is `{error}` with 200, never a 500.
+
+| Method | Path | Returns |
+|---|---|---|
+| GET | `/api/reports/projects` | `{now, devices, weeks, projects: [Row]}` — one row per project, named the way the sidebar names it (the checkout folder's name), most active first, at most 30. Counted on this computer and on every linked computer that answers in 4 s (`devices` names them), added up per project. Row: `name`; `github {state, why, url, slug}` with `state` `connected`, `no_token` (*Connect GitHub to see checks*), `no_remote` (not on GitHub), `no_copy` (a token, but no checkout here to read the remote from) or `error`; `branch` and `checks` (`ok` / `failed` / `pending` / `none` / `unknown`, `null` without GitHub) for the default branch, `checks_why`; `last_merge {at, number, url}`; `merged_week` and `merged_weeks` (8 weeks, oldest first) with `merges_from` `github` (the repo's merged PRs) or `mindflock` (merges MindFlock saw); `sent_back {rejected, judged}` this week (`rework.jsonl`); `median_to_commit`, `p90_to_commit`, `median_active_to_commit` (seconds, the last 7 days of units that committed; `null` with none), `committed`, `in_progress`; `prs_open`, `prs_failing` (open PRs whose checks fail, the newest 10 looked at; `null` without GitHub); `verify {passed, failed}` this week; `couldnt_do` open items. GitHub answers are kept 5 minutes. `?here=1` gives this computer's raw counts instead (`{now, device, counts}`), the call a linked computer makes |
+| GET | `/api/reports/work` | `/api/workflow/summary`'s answer, same parameters (`range`, `include_me`, `hide`, `count_after`), plus `project=<name>`: only that project's units and the heartbeats of its time, so every card's number is the Workflow report's own for that project. Echoes `project` |
+
 ### To-do
 
 **To-do** (addon id `todo`, prefix `/api/todo`; an Addon API v3 extension, bar

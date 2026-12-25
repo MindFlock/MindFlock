@@ -42,7 +42,7 @@ export const VIEWS: readonly MainView[] = ["grid", "routes", "decisions"];
  * old names, so saved layouts don't break; the hashes say the new words
  * (lib/surfaceHash). */
 export const viewLabel = (v: MainView) =>
-  v === "sky" ? "Canvas" : v === "routes" ? "Routes" : v === "decisions" ? "Needs you" : "Terminals";
+  v === "sky" ? "Canvas" : v === "routes" ? "Routes" : v === "decisions" ? "Needs you" : v === "reports" ? "Reports" : "Terminals";
 
 /** The name a view had before 1.0 (SPEC §14.4 "What moved"), said once in
  * its tooltip so people who learned the old word still find it; the palette
@@ -61,6 +61,7 @@ export const VIEW_BLURB: Record<MainView, string> = {
   routes: "Your saved routes, what runs by itself, and the Canvas",
   sky: "Every task as a line on one map: where each one is, and what comes next",
   decisions: "Everything that waits on you, one card at a time or as a list",
+  reports: "How the work and each project are doing",
 };
 
 export function setView(v: MainView) {

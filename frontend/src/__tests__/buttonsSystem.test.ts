@@ -68,6 +68,8 @@ const ALLOWED: Record<string, string> = {
   "re-item": "a saved route in Routes › Saved's list (routes/RouteList): the whole row picks it",
   "re-row-main": "a stop row of the route editor (routes/RouteEditor): the whole row opens its settings",
   "rl-name": "a session's name on a Routes › Running row (routes/RunningList): opens or closes its full line",
+  "rpt-key": "a phase chip in Reports › Work's legend (reports/WorkTab): shows or hides, counts or leaves out that phase",
+  "rpt-unit-head": "a unit of work's head line in Reports › Work (reports/WorkTab): opens or closes its detail",
   "re-plus-btn": "icon + between two stop rows of the route editor: adds a stop there",
   "re-more-toggle": "the route editor's More settings fold line: opens the fold",
   "wb-wrong": "the work box's 'Wrong one?' link in a destination's detail line: opens the other sessions",
