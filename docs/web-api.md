@@ -5545,7 +5545,7 @@ the generic extension path (see [docs/extensions.md](extensions.md)):
 | GET | `/api/notify/ntfy` | The ntfy channel's state: `{enabled, server, server_default, topic, has_token, click_url, agent_words, ask_popup, prose_questions, configured, active, public_server, subscribe_url, qr_svg, suggested_topic, last}`. Never the token — only `has_token`; `agent_words` is `notifications.ntfy_agent_words` (pocket mode, below); `ask_popup` is `notifications.ask_popup` (pop a session's question up mid-screen — desktop and phone follow it); `suggested_topic` is a fresh random name, `last` is `{ts, ok, error}` of the most recent push |
 | POST | `/api/notify/ntfy` | Save `{enabled?, server?, topic?, token?, click_url?, clear_token?, agent_words?, ask_popup?, prose_questions?}` (only the keys present are touched); returns the `GET` view, plus a `note` when something was rewritten. `topic` and `server` keep their saved values when they are `•••set`, and on any save from a paired phone (its view never showed them). `clear_token: true` removes the saved token — the escape hatch from "empty = keep", and it wins over a `token` in the same payload. `agent_words` is the pocket-mode toggle, saved as `notifications.ntfy_agent_words` (synced like the rest of the channel); `ask_popup` is saved as `notifications.ask_popup`. `400 {error}` on an invalid topic/server URL |
 | POST | `/api/notify/ntfy/test` | Send one test push — `{ok, error}`. Takes its config from the body when supplied, so a topic can be verified before it is saved; the saved topic and token are used only for exactly the saved server (scheme, host, port, user and path; a test aimed anywhere else brings its own topic and goes without a token), and a paired phone's `server` is ignored; exempt from the rate cap |
-| POST | `/api/notify/act/{token}` | A dialog push's **Yes** / **No** button, pressed on the phone. **Public** — no bearer token, since the ntfy app holds none of ours: the gate opens POST on exactly `/api/notify/act/<32 lower-case hex>` and nothing else under `/api/notify` ([Authentication](#authentication)). The token is the credential (`core/voice_actions.py`): minted when the push is sent, it stands for one `(session, dialog id, key)`, is good **once** and for **ten minutes**, lives in memory only (a restart forgets every outstanding button — the right failure for a button older than the server), at most 200 live with the oldest evicted. Consuming it also spends its siblings (the other buttons of the same dialog), so after a Yes the No can't land on an identical prompt that comes up later under the same id. It then does exactly what `POST /api/instances/{title}/answer {keys: [key], dialog_id, by: "user"}` does, through the same helper — so the dialog-id pin, the per-session answer lock, the budget lock and the "just answered" guard all apply — and answers the same way: **200** `{ok: true, activity_before}`; the answer route's own **409**s passed through (`dialog_changed` when the prompt on screen is no longer the one the button was made for, `dialog_answered`, not waiting, over budget); **502** when tmux refused the key. **404** `{error: "that button has expired — open MindFlock to answer"}` for a token that is unknown, already used or older than ten minutes — the same answer for all three, on purpose — and for a session that is gone |
+| POST | `/api/notify/act/{token}` | A dialog push's **Yes** button, pressed on the phone (its **No…** opens the phone page's note sheet instead). **Public** — no bearer token, since the ntfy app holds none of ours: the gate opens POST on exactly `/api/notify/act/<32 lower-case hex>` and nothing else under `/api/notify` ([Authentication](#authentication)). The token is the credential (`core/voice_actions.py`): minted when the push is sent, it stands for one `(session, dialog id, key)`, is good **once** and for **ten minutes**, lives in memory only (a restart forgets every outstanding button — the right failure for a button older than the server), at most 200 live with the oldest evicted. Consuming it also spends its siblings (the other buttons of the same dialog), so after a Yes the No can't land on an identical prompt that comes up later under the same id. It then does exactly what `POST /api/instances/{title}/answer {keys: [key], dialog_id, by: "user"}` does, through the same helper — so the dialog-id pin, the per-session answer lock, the budget lock and the "just answered" guard all apply — and answers the same way: **200** `{ok: true, activity_before}`; the answer route's own **409**s passed through (`dialog_changed` when the prompt on screen is no longer the one the button was made for, `dialog_answered`, not waiting, over budget); **502** when tmux refused the key. **404** `{error: "that button has expired — open MindFlock to answer"}` for a token that is unknown, already used or older than ten minutes — the same answer for all three, on purpose — and for a session that is gone |
 
 The ntfy channel is a **server-side** delivery path for the same rules
 (`web/core/ntfy.py`): the server publishes to the topic over ntfy's JSON publish
@@ -5597,16 +5597,20 @@ page's **voice deep link**, `/m?s=<title>&voice=1`
 are on: the page opens on the session, and one tap speaks the line and
 listens. A `needs_input` push whose dialog parsed with a `yes` option also
 carries up to three ntfy **action buttons** (`actions` in the JSON publish —
-ntfy shows at most three), independent of the words toggle: **Yes** and,
-when the dialog offers one, **No** as `http` POSTs to
-`<base>/api/notify/act/<token>` (`clear: true`, so the notification goes
-when pressed), then **Open** as a `view` of the click URL. `always` is never
+ntfy shows at most three), independent of the words toggle: **Yes** as an
+`http` POST to `<base>/api/notify/act/<token>` (`clear: true`, so the
+notification goes when pressed); when the dialog offers a No, **No…** as a
+`view` of the phone page on the session with its note sheet open
+(`mobile_announce.click_for(session, note=True)`, `/m?s=<title>&no=1`): a No
+sends the agent back to work, so it always says why (SPEC §6.3) and is never
+answered from the lock screen; then **Open** as a `view` of the click URL. `always` is never
 offered — a standing permission must not be one tap away — and a free-text
 question gets no buttons. `<base>` is this device's own phone URL with `/m`
 stripped (`mobile_announce.act_base`); with no tailnet, or while the shared
 phone link is the advertised URL (it is answered by whichever device is up,
 and a POST landing on another device finds no such token), there are no
-`http` buttons and the push carries Open alone. Access tokens never travel
+`http` buttons and the push carries No… and Open (page links, which any
+device answers). Access tokens never travel
 in a button URL (`strip_token_param`). On Android the buttons fire from the
 lock screen; iOS runs an `http` action only after unlock, and neither
 platform can take a spoken reply from a notification.
@@ -5915,8 +5919,9 @@ person's step answers and a checker's evidence.
 `review.open_count()` is the badge's `ready`. **Event** `todo.review` after
 every card change: `new: "ready"` when a card opened or reopened, else
 `"changed"`; `data: {reason, id, session, open, detail?}`; `reason: "outcome"` adds `outcome` (the line) and `final` (the ship finished or stopped). The
-`todo_review_ready` notify rule ("Work ready to check", **off** by default)
-pushes the `ready` ones.
+`todo_review_ready` notify rule ("Work ready to check") pushes the `ready`
+ones: **on** for a new install (SPEC §6.6), while an install that saved any
+rule choice before 1.0 keeps it off unless it was turned on (`was_opt_in`).
 
 ### Follow-ups
 

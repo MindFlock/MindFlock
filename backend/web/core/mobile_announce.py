@@ -162,7 +162,7 @@ def _is_shared_link(url: str) -> bool:
         return False
 
 
-def click_for(session: str = "", voice: bool = False) -> str:
+def click_for(session: str = "", voice: bool = False, note: bool = False) -> str:
     """The tap-target for a push: this machine's phone URL, deep-linked to
     ``session`` — or ``""`` when we don't know it.
 
@@ -176,6 +176,10 @@ def click_for(session: str = "", voice: bool = False) -> str:
     the pushes that carry the agent's words (a finished turn, a dialog) — the
     page opens on the session, shows the line, and one tap speaks it and
     starts listening.
+
+    ``note=True`` appends ``&no=1``: the phone page on the session with the
+    note sheet open (SPEC §6.3) — a dialog push's **No…** button, since a No
+    that sends the agent back always says why.
 
     Reads the cache only — never probes on the caller's thread, which is
     whatever thread emitted the event. A stale (or missing) answer starts a
@@ -199,6 +203,8 @@ def click_for(session: str = "", voice: bool = False) -> str:
     out = "%s%ss=%s" % (url, sep, urllib.parse.quote(session, safe=""))
     if voice:
         out += "&voice=1"
+    if note:
+        out += "&no=1"
     return out
 
 

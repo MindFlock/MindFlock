@@ -345,8 +345,13 @@ def test_needs_is_the_bell_in_its_order():
         "kind": "needs",
         "say": "API docs is asking: Should I push? login-page is closed. "
         "login-fix is waiting on failing checks.",
+        # The one read first: the app opens Needs you on its card (SPEC §6.6).
+        "title": "docs",
     }
-    assert ans("what needs my attention", rows=ROWS[:1])["say"] == "Nothing needs you."
+    assert ans("what needs my attention", rows=ROWS[:1]) == {
+        "kind": "needs",
+        "say": "Nothing needs you.",
+    }
 
 
 def test_idle_on_uncommitted_changes_is_noted_but_never_in_the_bell():
