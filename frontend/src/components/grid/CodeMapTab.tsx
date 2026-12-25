@@ -311,7 +311,6 @@ function CodeMap({ title, active }: { title: string; active: boolean }) {
   const [goExempt, setGoExempt] = useState<{ paths: string[]; state: string } | null>(null);
   const [toast, setToast] = useState<Toast | null>(null);
   const [tour, setTour] = useState(false);
-  const tourSeen = useUi((s) => s.mapTourSeen);
   const markTourSeen = useUi((s) => s.markMapTourSeen);
   const rootRef = useRef<HTMLDivElement | null>(null);
   const themeKey = useThemeKey();
@@ -1125,12 +1124,7 @@ function CodeMap({ title, active }: { title: string; active: boolean }) {
     }
   };
 
-  // --- The tour: opens itself on the first Map you see (any device), once the tree is up
-  useEffect(() => {
-    if (!active || !model || tourSeen || tour || (TOUR_ON && TOUR_ON !== title)) return;
-    TOUR_ON = title;
-    setTour(true);
-  }, [active, model, tourSeen, tour, title]);
+  // --- The tour: only from the Guide button — nothing opens by itself (SPEC §10.3)
   useEffect(() => {
     // switching away hides it; the next showing of this tab picks it up again unless it was finished
     if (!active && tour) {

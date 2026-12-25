@@ -6,10 +6,11 @@
  * Seeded from what the app already knows, so it cannot drift on its own:
  *  - every Settings search entry (palette/settingsSearch SETTINGS_SEARCH)
  *    is a place — its screen, its anchor, its words — generated, not copied;
- *  - a place inside a toured surface takes its target from that tour's step
- *    (lib/tours: `tourTarget`), so a hook the tour renames moves here too;
+ *  - a place inside a dialog points at that dialog's own `data-tour="…"`
+ *    hook first (the hooks the old per-surface tours named; they stay),
+ *    with today's id as its fallback;
  *  - the rest are the top bar's and the sidebar's own stable ids, the ones
- *    the palette and the tours already name.
+ *    the palette already names.
  * A test (helpPlaces.test.ts) pins that every target's hook exists in a
  * component's source and that the words find the right place.
  *
@@ -23,7 +24,6 @@
  * needs before it is spotlit. */
 
 import { SETTINGS_SEARCH, type SettingsSearchEntry } from "../components/palette/settingsSearch";
-import { TOURS, type TourId } from "./tours";
 import type { SettingsScreen } from "./openSettings";
 import type { DialogName } from "../state/store";
 
@@ -51,18 +51,6 @@ export interface HelpPlace {
   reach: PlaceReach;
   /** Said plainly when it is not on screen even after `reach`. */
   how: string;
-}
-
-/** A toured surface's target for its `data-tour` hook — the tour's own
- * selector list, so the registry follows the tour. "" when the tour has no
- * such step (the test fails on it). */
-export function tourTarget(tour: TourId, hook: string): string {
-  const attr = 'data-tour="' + hook + '"';
-  const steps = TOURS[tour]?.steps || [];
-  // The step that rings the hook FIRST (Schedule's opening step names the
-  // top-bar button before "schedule-new"), else any step that names it.
-  const step = steps.find((s) => s.target.split(",")[0].includes(attr)) || steps.find((s) => s.target.includes(attr));
-  return step ? step.target : "";
 }
 
 const slug = (s: string) =>
@@ -106,7 +94,7 @@ const UI_PLACES: HelpPlace[] = [
     label: "New session → the task box",
     caption: "Describe the work in a sentence here; the folder and the start button sit just below.",
     keywords: ["describe", "task", "prompt", "what to do", "new session", "start a session", "first session"],
-    target: tourTarget("new", "new-task"),
+    target: '[data-tour="new-task"], #new-describe-text',
     reach: { kind: "dialog", dialog: "new-session" },
     how: "Click + New in the top bar and type the task in the first box.",
   },
@@ -124,7 +112,7 @@ const UI_PLACES: HelpPlace[] = [
     label: "Incoming work → add a source",
     caption: "Connect a ticket tracker or GitHub here, then pick the repo its work lands in.",
     keywords: ["add source", "connect", "tracker", "ticket source", "github issues", "jira", "linear", "shortcut", "asana", "intake"],
-    target: tourTarget("intake", "intake-tiles"),
+    target: '[data-tour="intake-tiles"], #intake-panel:not(:has([data-tour="intake-tiles"])) #intake-add-source',
     reach: { kind: "dialog", dialog: "intake" },
     how: "Open Incoming work from the top bar; the sources are at the top.",
   },
@@ -133,7 +121,7 @@ const UI_PLACES: HelpPlace[] = [
     label: "Incoming work → Auto-start",
     caption: "What starts sessions on its own: new tickets, review comments, new issues.",
     keywords: ["auto-start", "autostart", "automatic", "automatically", "on its own", "start on their own", "intake"],
-    target: tourTarget("intake", "intake-autostart"),
+    target: '[data-tour="intake-autostart"], #intake-panel:not(:has([data-tour="intake-autostart"])) #intake-tab-autostart',
     reach: { kind: "dialog", dialog: "intake", tab: "autostart" },
     how: "Open Incoming work from the top bar and pick the Auto-start tab.",
   },
@@ -151,7 +139,7 @@ const UI_PLACES: HelpPlace[] = [
     label: "Schedule → new template",
     caption: "Make a template here: a name, a folder, the task, and when it runs.",
     keywords: ["new template", "make a template", "create template", "schedule a template", "template", "cron"],
-    target: tourTarget("schedule", "schedule-new"),
+    target: '[data-tour="schedule-new"], #schedule-task',
     reach: { kind: "dialog", dialog: "schedule" },
     how: "Open Incoming › Scheduled (Alt+S) and click Schedule a task.",
   },
@@ -214,7 +202,7 @@ const UI_PLACES: HelpPlace[] = [
     label: "Voice (the mic)",
     caption: "Talk to the focused session; its options hold the wake word and spoken replies.",
     keywords: ["voice", "mic", "microphone", "talk", "speak", "dictate", "speech", "wake word", "say", "spoken replies"],
-    target: tourTarget("voice", "voice-mic"),
+    target: '[data-tour="voice-mic"], #mic-btn',
     reach: { kind: "none" },
     how: "Click the mic in the top bar.",
   },
@@ -287,7 +275,7 @@ const UI_PLACES: HelpPlace[] = [
     label: "A pane's menu (Terminals)",
     caption: "Each pane's tabs and More menu: the agent, a terminal, the diff, and what to do with the work.",
     keywords: ["pane", "pane menu", "tabs", "terminal", "diff", "changes", "files changed", "pane header"],
-    target: tourTarget("new", "pane-tabs"),
+    target: '[data-tour="pane-tabs"], [data-tour="pane-menu"]',
     reach: { kind: "view", view: "grid" },
     how: "Switch to Terminals (Ctrl+Y) and look at the top of a session's pane.",
   },
@@ -296,7 +284,7 @@ const UI_PLACES: HelpPlace[] = [
     label: "Saved routes (the Overview's shelf)",
     caption: "Routes you saved, ready to fly again; + adds a stop to a session's route.",
     keywords: ["route", "routes", "saved routes", "shelf", "stops", "stop", "chain", "flight", "flights", "fly"],
-    target: tourTarget("sky", "sky-shelf"),
+    target: '.sky-plus, [data-tour="sky-shelf"]',
     reach: { kind: "view", view: "sky" },
     how: "Switch to the Overview (Ctrl+Y); the shelf is along its edge.",
   },
@@ -305,7 +293,7 @@ const UI_PLACES: HelpPlace[] = [
     label: "The bird (Overview)",
     caption: "Where a session is on its route: the stop it is flying now.",
     keywords: ["bird", "where is my session", "progress", "current stop", "flying"],
-    target: tourTarget("sky", "flights-bird"),
+    target: '[data-tour="flights-bird"]',
     reach: { kind: "view", view: "sky" },
     how: "Switch to the Overview (Ctrl+Y) and look along a session's route.",
   },

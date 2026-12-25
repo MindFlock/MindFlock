@@ -28,6 +28,7 @@
  * lib/decisionsRun carries it out through the existing helpers. */
 
 import { ReportsLink } from "../reports/HowItsDoing";
+import { IdeasSection } from "../work/IdeasTab";
 import { AnswerHistory } from "./AnswerHistory";
 import { logAnswer, markUndone } from "../../lib/answerLog";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
@@ -84,7 +85,7 @@ import { deckMode, subscribeDeckMode, type DeckMode } from "../../lib/deckMode";
 import { inScope, scopeWords, startIndex, useScopedWaiting, useWaiting, type WaitScope } from "../../lib/waiting";
 import { pinTodoAsPane, setNeedsYouPage, setStackPill, stackPill, todoTally, YOUR_LIST } from "../../lib/todoHub";
 import { useTodoBadge } from "../todo/useTodoBadge";
-import { groupCounts, groupOf, partsWords, Queue, stackOrder, type Decided } from "./Queue";
+import { deviceCounts, groupCounts, groupOf, partsWords, Queue, stackOrder, type Decided } from "./Queue";
 import { DECISIONS_PICK_HELP, decisionsPick, doorStart, setDecisionsPicker, type PickSources } from "../../lib/decisionsPick";
 import { useCouldntDo } from "../../lib/couldntDo";
 import { useLeftovers } from "../tidy/useLeftovers";
@@ -169,7 +170,7 @@ function saveDismissed(keys: string[]) {
 
 /** The deck's data: the caches every needs-you surface reads, plus the
  * prompts of the sessions asking (read like the AnswerStrip reads them). */
-function useDeckSources(gone: ReadonlySet<string>) {
+function useDeckSources(gone: ReadonlySet<string>, dismissed: ReadonlySet<string>) {
   const { data: instances } = useInstances();
   const { data: outbox } = useOutbox();
   const { data: flights } = useFlights();
@@ -229,7 +230,7 @@ function useDeckSources(gone: ReadonlySet<string>) {
     for (const [t] of sigs) out[t] = known[t] ? known[t].d : undefined;
     return out;
   }, [sigs, known]);
-  const cards = useMemo(() => decisionCards({ ...base, dialogs: shown, reviews, closed, gone }), [base, shown, reviews, closed, gone]);
+  const cards = useMemo(() => decisionCards({ ...base, dialogs: shown, reviews, closed, gone, dismissed }), [base, shown, reviews, closed, gone, dismissed]);
   return { cards, instances: instances || [], dialogs: known, read, sigs };
 }
 
@@ -281,7 +282,9 @@ function Deck({
   onDeck(titles: readonly string[], top: string): void;
 }) {
   const [gone, setGone] = useState<ReadonlySet<string>>(() => new Set());
-  const { cards: allCards, instances, dialogs, read, sigs } = useDeckSources(gone);
+  const [dismissed, setDismissed] = useState<string[]>(loadDismissed);
+  const dismissedSet = useMemo(() => new Set(dismissed), [dismissed]);
+  const { cards: allCards, instances, dialogs, read, sigs } = useDeckSources(gone, dismissedSet);
   const dialogsRef = useRef(dialogs);
   dialogsRef.current = dialogs;
   // The view's scope (a rail device header's count): its cards only. In THE
@@ -322,7 +325,6 @@ function Deck({
       asked.current = { target: "", at: 0 };
     }
   }, [cards, nonce]);
-  const [dismissed, setDismissed] = useState<string[]>(loadDismissed);
   // What you decided in this visit: struck through in the queue where it
   // was, until you leave the view (SPEC §6.4). Every answer is also written
   // down (lib/answerLog) for Your answers.
@@ -723,6 +725,12 @@ function Deck({
         return decide(card, "reject", text, "left", { op: "flight", verb: "cancel" }, word);
       case "route":
         return decide(card, "approve", text, "right", { op: "flight", verb: r.verb }, word);
+      case "op":
+        return decide(card, "approve", text, "right", r.op, word);
+      case "canvas":
+        // Routes › Canvas, at this session (the canvas's old "What needs
+        // you" drawer jumped the other way).
+        return card.title ? useUi.getState().showSky(card.title) : undefined;
     }
   };
 
@@ -735,7 +743,7 @@ function Deck({
       setShake((n) => n + 1);
       return void toast(btn.off);
     }
-    const opens = btn.run.do === "open" || btn.run.do === "diff" || btn.run.do === "popup" || btn.run.do === "scheduled";
+    const opens = btn.run.do === "open" || btn.run.do === "diff" || btn.run.do === "popup" || btn.run.do === "canvas" || btn.run.do === "scheduled";
     if (!opens && !btn.note && tooSoon(topChange.current.at)) return;
     if (btn.note) {
       setConfirming(null);
@@ -889,6 +897,9 @@ function Deck({
   // The queue: every card that waits, in THE order (not the deck's: Not now
   // moves the highlight, never the rows), the decided ones struck among them.
   const queued = useMemo(() => cards.filter((c) => !doneSet.has(c.key)), [cards, doneSet]);
+  // The queue head's device filter: every live card's computer, not only the
+  // scope's (S19).
+  const devices = useMemo(() => deviceCounts(allCards.filter((c) => !doneSet.has(c.key))), [allCards, doneSet]);
   const strip = useMemo(
     () => [
       ...decided.filter((x) => !deck.some((c) => c.key === x.key)).map((x) => ({ key: x.key, family: x.family, done: true })),
@@ -912,6 +923,9 @@ function Deck({
       yourList={yourList}
       onYourList={() => onPage("todo")}
       onAnswers={() => onPage("history")}
+      devices={devices}
+      device={scope?.device}
+      onDevice={(d) => useUi.getState().setDeckScope(d === undefined ? null : { device: d })}
     />
   );
   return frame(
@@ -1347,6 +1361,8 @@ export function DecisionsView({ windowed = false }: { windowed?: boolean }) {
         <ListView view={tab} leave={leave} target={shownOn?.tab === tab ? shownOn.title : ""} nonce={nonce} />
         {/* History's foot: how much you sent back, in Reports (SPEC §5.8). */}
         {tab === "history" && <ReportsLink tab="sent-back" words="How often you sent work back, week by week:" label="Reports › Sent back" />}
+        {/* Ideas, a section of Your list (T-054). */}
+        {tab === "todo" && <IdeasSection />}
       </>
     );
   return (

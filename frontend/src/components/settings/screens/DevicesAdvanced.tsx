@@ -17,6 +17,7 @@ import { api } from "../../../api/client";
 import { toast } from "../../../lib/toast";
 import { queryClient, refreshInstances, useDevices } from "../../../state/queries";
 import { useSettings } from "../useSettings";
+import { useExperiment } from "../../../lib/experiments";
 
 /** GET /api/settings/tailnet-trust (backend.web.core.tailnet_trust.status). */
 interface TailnetTrust {
@@ -235,6 +236,10 @@ export function DevicesAdvanced({ focusDevice }: { focusDevice?: string }) {
   useEffect(() => {
     if (legacy) setOpen(true);
   }, [legacy]);
+  // Settings › Experimental › Other ways to trust a computer. A Connect… to a
+  // device that can only pair by token still opens it, so that stays possible.
+  const trustOn = useExperiment("trust");
+  if (!trustOn && !legacy) return null;
   return (
     <details className="devices-advanced" id="devices-advanced" open={open} onToggle={(e) => setOpen(e.currentTarget.open)}>
       <summary className="set-section-title">Advanced — other ways to trust a machine</summary>

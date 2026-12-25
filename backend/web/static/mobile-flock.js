@@ -522,7 +522,7 @@ var MindFlockFlock = (function () {
                           : { chip: "Your turn", tone: "attention", act: "done", verb: "Done" };
     if (s.needs === "halted") return { chip: "Step failed", tone: "failed", act: "retry", verb: "Retry" };
     // Offline is NOT needs-you: red, with its Restart, but never counted.
-    if (s.offline) return { chip: "Agent closed", tone: "failed", act: "restart", verb: "Restart" };
+    if (s.offline) return { chip: "Agent closed" /*w:state.offline*/, tone: "failed", act: "restart", verb: "Restart" };
     // Finished and not looked at yet: what the summary line's "N to check"
     // counts, so each of them can be found on Home. Quiet: it asks nothing.
     if (s.checkable && !s.needs && !BUSY[s.state]) return { chip: "Ready to check", tone: "quiet", act: "open", verb: "Open" };

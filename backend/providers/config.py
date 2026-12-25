@@ -1838,6 +1838,7 @@ BUILTIN_CONFIGS: List[ProviderConfig] = [
     ProviderConfig(
         name="devin",
         label="Devin",
+        logo="devin.png",
         program_aliases=("devin",),
         # All from docs.devin.ai/cli/reference/commands: a positional prompt
         # starts the session with it (`devin -- your prompt`; -p is headless);
@@ -1891,6 +1892,7 @@ BUILTIN_CONFIGS: List[ProviderConfig] = [
     ProviderConfig(
         name="qoder",
         label="Qoder",
+        logo="qoder.svg",
         # The documented binary is `qoder`; `qodercli` is the npm package's
         # (and older installs') name.
         program_aliases=("qoder", "qodercli"),
@@ -1922,6 +1924,7 @@ BUILTIN_CONFIGS: List[ProviderConfig] = [
     ProviderConfig(
         name="codebuddy",
         label="CodeBuddy Code",
+        logo="codebuddy.svg",
         program_aliases=("codebuddy",),
         # CodeBuddy Code's CLI reference (workbuddy.ai/docs/cli/cli-reference,
         # Tencent Cloud): `codebuddy "query"` "Start REPL with initial prompt";
@@ -1976,6 +1979,7 @@ BUILTIN_CONFIGS: List[ProviderConfig] = [
     ProviderConfig(
         name="kimi",
         label="Kimi Code",
+        logo="kimi.png",
         program_aliases=("kimi", "kimi-code"),
         # Kimi Code CLI reference (kimi.com/code/docs/en/kimi-code-cli): no
         # interactive-with-prompt start (-p/--prompt "does not open the TUI"),
@@ -2027,6 +2031,7 @@ BUILTIN_CONFIGS: List[ProviderConfig] = [
     ProviderConfig(
         name="openclaude",
         label="OpenClaude",
+        logo="openclaude.svg",
         program_aliases=("openclaude",),
         command="openclaude",
         # github.com/Twigpine/openclaude (README, src/main.tsx): a positional
@@ -2058,6 +2063,7 @@ BUILTIN_CONFIGS: List[ProviderConfig] = [
     ProviderConfig(
         name="autohand",
         label="Autohand Code",
+        logo="autohand.svg",
         # Not its `ah` / `agent` aliases: names that generic claim other CLIs.
         program_aliases=("autohand",),
         command="autohand",
@@ -2081,6 +2087,7 @@ BUILTIN_CONFIGS: List[ProviderConfig] = [
     ProviderConfig(
         name="ante",
         label="Ante",
+        logo="ante.png",
         program_aliases=("ante",),
         command="ante",
         # docs.antigma.ai CLI reference: -p/--prompt runs one headless task and
@@ -2126,6 +2133,7 @@ BUILTIN_CONFIGS: List[ProviderConfig] = [
     ProviderConfig(
         name="pi",
         label="Pi",
+        logo="pi.svg",
         program_aliases=("pi",),
         command="pi",
         # docs.pi.dev CLI: `pi [options] [--] [@files...] [messages...]`, a
@@ -2152,6 +2160,7 @@ BUILTIN_CONFIGS: List[ProviderConfig] = [
     ProviderConfig(
         name="omp",
         label="Oh My Pi",
+        logo="omp.svg",
         program_aliases=("omp",),
         command="omp",
         # github.com/can1357/oh-my-pi docs/cli-reference (a pi fork): `omp
@@ -2180,6 +2189,7 @@ BUILTIN_CONFIGS: List[ProviderConfig] = [
     ProviderConfig(
         name="prime-agent",
         label="Prime Agent",
+        logo="prime-agent.png",
         program_aliases=("prime-agent",),
         command="prime-agent",
         # github.com/PrimeIntellect-ai/prime-agent README: run from the
@@ -2199,6 +2209,7 @@ BUILTIN_CONFIGS: List[ProviderConfig] = [
     ProviderConfig(
         name="qoder-cn",
         label="Qoder CN",
+        logo="qoder-cn.svg",
         # The China build of Qoder CLI: its own binary, installer, account and
         # token, so its own provider rather than an alias of `qoder`. `qodercn`
         # is from a public agent catalog only.
@@ -2248,6 +2259,7 @@ BUILTIN_CONFIGS: List[ProviderConfig] = [
     ProviderConfig(
         name="auggie",
         label="Auggie",
+        logo="auggie.svg",
         program_aliases=("auggie",),
         command="auggie",
         # docs.augmentcode.com/cli/reference: `auggie "<instruction>"` gives
@@ -2277,6 +2289,7 @@ BUILTIN_CONFIGS: List[ProviderConfig] = [
     ProviderConfig(
         name="kilo",
         label="Kilo Code",
+        logo="kilo.svg",
         program_aliases=("kilo",),
         command="kilo",
         # kilo.ai/docs CLI reference (an OpenCode fork): the TUI takes
@@ -2320,6 +2333,7 @@ BUILTIN_CONFIGS: List[ProviderConfig] = [
     ProviderConfig(
         name="freebuff",
         label="Freebuff",
+        logo="freebuff.png",
         # Codebuff shut down on 2026-12-01 (the codebuff 1.0.689 npm README):
         # `codebuff` now only offers to start Freebuff, its free replacement,
         # so a session asking for codebuff runs freebuff.
@@ -2342,6 +2356,7 @@ BUILTIN_CONFIGS: List[ProviderConfig] = [
     ProviderConfig(
         name="continue",
         label="Continue CLI",
+        logo="continue.png",
         program_aliases=("cn", "continue"),
         command="cn",
         # Continue CLI README (continuedev/continue extensions/cli) and
@@ -2445,6 +2460,7 @@ BUILTIN_CONFIGS: List[ProviderConfig] = [
     ProviderConfig(
         name="openclaw",
         label="OpenClaw",
+        logo="openclaw.svg",
         program_aliases=("openclaw",),
         command="openclaw tui",
         # docs.openclaw.ai/cli/tui: a personal-assistant gateway whose `tui`
@@ -2486,6 +2502,7 @@ BUILTIN_CONFIGS: List[ProviderConfig] = [
     ProviderConfig(
         name="dsh",
         label="DeepSeek Harness",
+        logo="dsh.png",
         # DeepSeek Harness: `dsh` (@deepseek-ai/dsh) is the engine; its TUI
         # `dsh-tui` / `dst` is a community package (ccch1mneyyy/dsh-TUI) that
         # runs it, so a session runs the TUI and counts `dsh` as the agent.
@@ -2514,6 +2531,7 @@ BUILTIN_CONFIGS: List[ProviderConfig] = [
     ProviderConfig(
         name="zcode",
         label="ZCode",
+        logo="zcode.png",
         # It sets its process title to zcode-cli.
         program_aliases=("zcode", "zcode-cli"),
         command="zcode",
@@ -2536,6 +2554,7 @@ BUILTIN_CONFIGS: List[ProviderConfig] = [
     ProviderConfig(
         name="jcode",
         label="jcode",
+        logo="jcode.png",
         program_aliases=("jcode",),
         command="jcode",
         # jcode.sh/docs and github.com/1jehuang/jcode (src/cli/args.rs): no
@@ -2561,6 +2580,7 @@ BUILTIN_CONFIGS: List[ProviderConfig] = [
     ProviderConfig(
         name="reasonix",
         label="Reasonix",
+        logo="reasonix.svg",
         program_aliases=("reasonix",),
         command="reasonix",
         # github.com/esengine/DeepSeek-Reasonix docs/CLI (an independent
@@ -2589,6 +2609,7 @@ BUILTIN_CONFIGS: List[ProviderConfig] = [
     ProviderConfig(
         name="command-code",
         label="Command Code",
+        logo="command-code.png",
         # Not its `cmd` alias, which is Windows' cmd.exe.
         program_aliases=("command-code",),
         command="command-code --trust",
@@ -2616,6 +2637,7 @@ BUILTIN_CONFIGS: List[ProviderConfig] = [
     ProviderConfig(
         name="trae",
         label="TRAE CLI",
+        logo="trae.png",
         # TRAE CN's CLI; ByteDance's unrelated open-source trae-agent installs
         # `trae-cli`, which is not claimed.
         program_aliases=("traecli", "trae"),

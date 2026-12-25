@@ -37,10 +37,8 @@ import { openSettings } from "../../lib/openSettings";
 import { runProblem, templatesNow } from "../../lib/templates";
 import { runTemplateNow } from "../../lib/templateRun";
 import { openBehaviors } from "../../lib/behaviorsFocus";
-import { TOURS, TOUR_IDS } from "../../lib/tours";
-import { replayTour } from "../onboarding/replayTour";
+import { SHOW_WELCOME_AGAIN, showWelcome } from "../onboarding/WelcomeTour";
 import { openSkyGuide } from "../flights/SkyGuide";
-import { replayPeopleTour } from "../settings/screens/peer/replayPeopleTour";
 import { openWhatsNew } from "../whatsNew/WhatsNew";
 import { openFeedback } from "../../lib/feedback";
 import { openAskHelp } from "../../lib/helpAsk";
@@ -401,19 +399,14 @@ export function buildPaletteActions({ config, host, extensions }: PaletteSources
     run: () => openDevicesFor({ focusPaste: true }),
   });
   acts.push({ label: "Open Setup checklist", top: TOP.setup, run: () => ui.openDialogFor("setup") });
-  // One "Replay <X> tour" per tour (lib/tours); the Welcome one is on the
-  // short menu. Found by "tour", "help", "how" or the surface's name.
-  for (const id of TOUR_IDS) {
-    const t = TOURS[id];
-    acts.push({
-      label: `Replay ${id === "welcome" ? "welcome" : t.title} tour`,
-      hint: id === "welcome" ? "the three steps to your first session" : `how ${t.title} works`,
-      keywords: "tour help how guide tutorial walkthrough show me around " + t.title.toLowerCase(),
-      top: id === "welcome" ? TOP.tour : undefined,
-      // People is a Settings screen, not a top-bar dialog: its own replay.
-      run: () => (id === "people" ? replayPeopleTour() : replayTour(id)),
-    });
-  }
+  // The one welcome card (the only tour, SPEC §10.3), on the short menu.
+  acts.push({
+    label: SHOW_WELCOME_AGAIN,
+    hint: "the first-session card and its one-minute look around",
+    keywords: "tour help how guide tutorial walkthrough show me around welcome",
+    top: TOP.tour,
+    run: () => showWelcome(),
+  });
   acts.push({ label: "What's new", hint: "this release's new features", keywords: "release new features update version help", run: () => openWhatsNew() });
   acts.push({ label: "Toggle sidebar", hint: "Ctrl+B", run: () => ui.toggleSidebar() });
   acts.push({ label: "Keyboard shortcuts", hint: "?", top: TOP.shortcuts, run: () => host.toggleShortcuts() });

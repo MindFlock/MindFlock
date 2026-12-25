@@ -73,7 +73,6 @@ const FRAMED = [
   "components/dialogs/AssistantAgentDialog.tsx",
   "components/dialogs/ConnectGitHub.tsx",
   "components/dialogs/FavoritesDialog.tsx",
-  "components/ideas/IdeasDialog.tsx",
   "components/dialogs/InstallTerminal.tsx",
   "components/dialogs/PromptsDialog.tsx",
   "components/dialogs/RecentDialog.tsx",
@@ -169,12 +168,13 @@ describe("every dialog's head (pass 2, M9)", () => {
     expect(top("components/dialogs/NewSessionDialog.css", "#templates-card")).toBe("16px");
   });
 
-  it("Scheduled: no window of its own; Incoming's head with ? beside it, the empty line only for an empty list", () => {
+  it("Scheduled: no window of its own; Incoming's head with no tour ? (SPEC §10.3), the empty line only for an empty list", () => {
     // The Schedule window retired into Incoming › Scheduled (T-055).
     expect(code("components/dialogs/TemplatesDialog.tsx")).not.toContain("<Modal");
     const sch = code("components/work/ScheduledTab.tsx");
     expect(sch).toContain("<IncomingHead");
-    expect(sch).toContain('actions={<TourButton tour="schedule" />}');
+    expect(sch).not.toContain("TourButton");
+    expect(sch).not.toContain("useAutoTour");
     expect(sch).toContain("{loaded && n === 0 && !loose.length && (");
     // The hint is a sentence, not a lowercase fragment.
     expect(sch).toContain('<span className="scd-head-hint">Run now, or schedule one</span>');

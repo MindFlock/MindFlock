@@ -19,14 +19,19 @@
 import { firstStepOf, fixingWord, loopCaption, loopIdlePill, loopPill, loopSlotAfter, returnLabel, returnTitle, type Diagram, type DiagramEdge, type DiagramNode, type LoopMark, type ReturnMark } from "./flightDiagram";
 import { isParallelSafe, type StepKindDef } from "./flights";
 import type { Pos, Rect } from "./skyLayout";
+import { PITCH } from "./routeLine";
 
-/** Tile metrics (plane px). The tile is the square; the node's box adds the
- * label area under it. */
-export const TILE = 64;
-export const NODE_W = 132;
-export const NODE_H = 140;
-/** Left→right pitch of auto-placed nodes, and the row gap for branches. */
-export const PITCH_X = 150;
+/** Tile metrics (plane px). The tile is the square (a stop draws it as a
+ * solid dot, SkyChain.css); the node's box adds the label area under it. */
+export const TILE = 40;
+export const NODE_W = 96;
+export const NODE_H = 116;
+/** Left→right pitch of auto-placed nodes: the Routes page's 96 px line pitch
+ * (lib/routeLine `PITCH`, SPEC §7.2), so a 2-stop route draws short and a
+ * 5-stop one long, the same on the Canvas as on the Routes page. A node is
+ * as wide as the pitch: its name wraps inside it. PITCH_Y is the row gap for
+ * branches. */
+export const PITCH_X = PITCH;
 export const PITCH_Y = 150;
 export const GRID_SNAP = 8;
 /** The trailing "+" stub: its button's centre this far right of the last
@@ -40,7 +45,9 @@ export const BEHAVIORS_GAP = 40;
  * loop (`lane`) another `LOOP_LANE` lower; its hooks bulge this far out. */
 export const LOOP_CLEAR = 16;
 export const LOOP_LANE = 20;
-export const LOOP_HOOK = 40;
+/** 36: a hook bulges ¾ of it (27 px) beside a port, inside the 28 px a 96 px
+ * pitch leaves between a stop's in port and the box before it (T-046). */
+export const LOOP_HOOK = 36;
 /** A return wire's label: font px (plane), the width per character it is
  * measured by, and its side padding. */
 export const LABEL_PX = 10;
@@ -630,13 +637,16 @@ export function wireLabel(w: Pick<GraphWire, "kind" | "mid" | "ret" | "loop" | "
 
 /** How many boxes of `boxes` a loop wire out of `o`, along `y`, back into
  * `i` crosses. Its three legs as boxes: the hook down (or up) beside each
- * port (the cubic bulges ¾ of its handle) and the run between them. */
+ * port (the cubic bulges ¾ of its handle) and the run between them, as tall
+ * as the pill that sits on it (~12 px half height): at the 96 px pitch
+ * (T-046) a run can pass a few px over a row hung below, and its pill must
+ * not sit on those tiles. */
 export function loopHits(o: Pos, i: Pos, y: number, boxes: readonly Pick<GraphNode, "x" | "y" | "w" | "h">[]): number {
   const k = LOOP_HOOK * 0.75;
   const legs = [
     { x0: o.x, x1: o.x + k, y0: Math.min(o.y, y), y1: Math.max(o.y, y) },
     { x0: i.x - k, x1: i.x, y0: Math.min(i.y, y), y1: Math.max(i.y, y) },
-    { x0: Math.min(i.x, o.x), x1: Math.max(i.x, o.x), y0: y - 2, y1: y + 2 },
+    { x0: Math.min(i.x, o.x), x1: Math.max(i.x, o.x), y0: y - 12, y1: y + 12 },
   ];
   return boxes.filter((n) => legs.some((l) => n.x < l.x1 && n.x + n.w > l.x0 && n.y < l.y1 && n.y + n.h > l.y0)).length;
 }

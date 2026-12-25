@@ -134,7 +134,10 @@ describe("the wires on the Sky", () => {
     const s1 = g.nodes.find((n) => n.id === "stop:s1")!;
     expect(w.mid.y).toBeGreaterThan(s1.y + s1.h);
     expect(w.arrow).toMatch(/^M .* Z$/);
-    expect(w.label?.text).toBe("if pre-commit fails");
+    // At the Routes page's 96 px pitch (T-046) the run is short: the case is
+    // cut to fit, whole in the label's title.
+    expect(w.label?.text).toMatch(/^if pre-commit/);
+    expect(w.label?.title).toContain("if pre-commit fails");
   });
 
   it("two return wires on overlapping spans stack a lane apart, and so do their labels", () => {
@@ -174,10 +177,11 @@ describe("the wires on the Sky", () => {
     const html = renderToStaticMarkup(createElement(SkyChain, { graph: g, zoom: 1, bird: { nodeId: "stop:s1", tone: "working" } }));
     expect(html).toContain('class="sky-wire sky-wire-fix sky-ret-fixing"');
     expect(html).toContain("sky-wire-arrow");
-    expect(html).toMatch(/class="sky-ret-label sky-ret-label-fix sky-ret-fixing"[^>]*title="pre-commit failed at ruff — the agent is fixing it \(round 1 of 2\)"[^>]*>pre-commit…? ?[^<]*· fixing 1\/2</);
-    // Between neighbours the run is short: the reason gives way, the round stays whole.
+    expect(html).toMatch(/class="sky-ret-label sky-ret-label-fix sky-ret-fixing"[^>]*title="pre-commit failed at ruff — the agent is fixing it \(round 1 of 2\)"[^>]*>(?:pre-commit…? ?[^<]*· )?fixing 1\/2</);
+    // Between neighbours the run is short (96 px apart, T-046): the reason
+    // gives way, the round stays whole, the reason stays in the title.
     const w = g.wires.find((x) => x.id === "fix:stop:s2>stop:s1")!;
-    expect(w.label!.text.endsWith(" · fixing 1/2")).toBe(true);
+    expect(w.label!.text.endsWith("fixing 1/2")).toBe(true);
     const at = (id: string) => g.nodes.find((n) => n.id === id)!;
     expect(w.label!.at.x - w.label!.w / 2).toBeGreaterThanOrEqual(inPortOf(at("stop:s1")).x);
     expect(w.label!.at.x + w.label!.w / 2).toBeLessThanOrEqual(outPortOf(at("stop:s2")).x);

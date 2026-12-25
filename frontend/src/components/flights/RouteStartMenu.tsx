@@ -1,27 +1,27 @@
-/** The route-start menu (lib/routeStart): one small menu at the click — never
- * a dialog — for the three choices a start can need:
+/** The route-start menu (lib/routeStart): one small menu beside what opened
+ * it — the one menu look (ui/Menu, SPEC §4.7), never a dialog — for the
+ * three choices a start can need:
  *
  *  - a saved route that an earlier run on this session / branch / ticket left
  *    part way: "Carries on at Push — where it stopped 2h ago (…)", then
- *    Carry on at Push (the default: an accent bar, focused once the menu is
- *    placed, so Enter takes it), Start from the
+ *    Carry on at Push (the default: focused once the menu is placed, so
+ *    Enter takes it), Start from the
  *    beginning, Start at another stop…;
  *  - "Start at…": the route's own stops, numbered, each with its kind's icon;
  *  - "Fly again from another stop…": an ended route's stops.
  *
  * Mounted once (App); opened from anywhere through `useRouteStartMenu`. ↑ / ↓
- * move, Enter picks, Esc or a press outside closes it. It also keeps where
+ * move, Enter picks, Esc or a press outside closes it (ui/Menu's keys). It also keeps where
  * the person last pressed (`lastPress`), so a menu opened from a ⋯ item
  * appears by it. */
 
-import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from "react";
-import { createPortal } from "react-dom";
+import { useEffect } from "react";
 import { flyAgain } from "../../lib/flightsApi";
 import type { StepKindDef } from "../../lib/flights";
-import { carryIndex, choiceLine, lastPress, ownSteps, placeMenu, resumeSentence, stopChoices, useRouteStartMenu, type RouteStartOpen, type StopChoice } from "../../lib/routeStart";
+import { carryIndex, choiceLine, lastPress, ownSteps, resumeSentence, stopChoices, useRouteStartMenu, type RouteStartOpen, type StopChoice } from "../../lib/routeStart";
 import { useFlightKinds } from "../../state/queries";
-import { StopIcon } from "./Bird";
-import "./StopMenu.css";
+import { stopIconName } from "../../icons";
+import { Menu, type MenuEntry, type MenuHead } from "../ui/Menu";
 import "./RouteStartMenu.css";
 
 /** One line of the menu. `note` is a sentence, not a choice; `kind` draws the
@@ -103,19 +103,33 @@ export function routeMenuLines(open: RouteStartOpen, kinds?: readonly StepKindDe
   ];
 }
 
-/** Focus the menu's default row (`.is-default`), else its first one. */
-export function focusDefault(menu: Pick<HTMLElement, "querySelector"> | null): void {
-  (menu?.querySelector<HTMLButtonElement>("button[role=menuitem].is-default") || menu?.querySelector<HTMLButtonElement>("button[role=menuitem]"))?.focus();
+/** The lines as one ui/Menu (SPEC §4.7): the sentence is its head, a stop
+ * is a row with its kind's glyph, "N. title" and its mark or kind on the
+ * right, and `initial` is the default row's index (focused on open, so
+ * Enter takes it). Pure but for the `pick` callback: the tests read it. */
+export function routeMenuEntries(open: RouteStartOpen, lines: readonly RouteMenuLine[], pick: (l: RouteMenuLine) => void): { head: MenuHead; entries: MenuEntry[]; initial: number } {
+  const note = lines.find((l) => l.note);
+  const name = open.mode === "again" ? open.flight.plan_name : open.plan.name;
+  const sentence = note && !note.label.startsWith("Start “") && !note.label.startsWith("Run “") ? note.label : "";
+  const head: MenuHead = { icon: "route", title: note && !sentence ? note.label : "“" + name + "”", sub: sentence || undefined };
+  const rows = lines.filter((l) => !l.note);
+  const entries: MenuEntry[] = rows.map((l) => {
+    const c = l.stop?.choice;
+    return {
+      id: l.key,
+      label: c ? c.n + ". " + c.title : l.key === "back" ? "Back" : l.label,
+      icon: l.kind ? stopIconName(l.kind === "you" ? "perch" : l.kind) : l.key === "back" ? "chev-l" : undefined,
+      detail: l.stop ? l.stop.mark || (c && c.label && c.label !== c.title ? c.label : undefined) : undefined,
+      onSelect: () => pick(l),
+    };
+  });
+  return { head, entries, initial: Math.max(0, rows.findIndex((l) => l.primary)) };
 }
 
 export function RouteStartMenu() {
   const open = useRouteStartMenu((s) => s.open);
   const set = useRouteStartMenu((s) => s.set);
   const kinds = useFlightKinds(!!open).data;
-  const ref = useRef<HTMLDivElement>(null);
-  // Where it sits: measured once drawn (hidden until then), beside what
-  // opened it (lib/routeStart `placeMenu`).
-  const [pos, setPos] = useState<{ x: number; y: number } | null>(null);
 
   // Where the person last pressed: a menu opened from a ⋯ item opens there.
   useEffect(() => {
@@ -127,115 +141,36 @@ export function RouteStartMenu() {
     return () => document.removeEventListener("pointerdown", onDown, true);
   }, []);
 
-  const view = open ? (open.mode === "start" ? open.view : "again") : "";
-  useLayoutEffect(() => {
-    const el = ref.current;
-    if (!open || !el) return setPos(null);
-    setPos(placeMenu(open.anchor, { w: el.offsetWidth, h: el.offsetHeight }, { w: window.innerWidth, h: window.innerHeight }));
-  }, [open, view]);
-  // The default row takes the focus (Enter picks it) only once the menu is
-  // PLACED: while it is measured it is visibility: hidden, and a hidden
-  // button can't take focus. `placed` is in the deps for that reason.
-  const placed = !!pos;
-  useEffect(() => {
-    if (!open || !placed) return;
-    focusDefault(ref.current);
-  }, [open, view, placed]);
-  useEffect(() => {
-    if (!open) return;
-    const onDown = (e: Event) => {
-      if (ref.current && !ref.current.contains(e.target as Node)) set(null);
-    };
-    const onKey = (e: globalThis.KeyboardEvent) => {
-      if (e.key !== "Escape") return;
-      e.stopPropagation();
-      e.preventDefault();
-      set(null);
-    };
-    document.addEventListener("pointerdown", onDown, true);
-    document.addEventListener("keydown", onKey, true);
-    return () => {
-      document.removeEventListener("pointerdown", onDown, true);
-      document.removeEventListener("keydown", onKey, true);
-    };
-  }, [open, view, set]);
-
   if (!open || typeof document === "undefined") return null;
+  const view = open.mode === "start" ? open.view : "again";
   const lines = routeMenuLines(open, kinds);
-
   const pick = (l: RouteMenuLine) => {
     if (open.mode === "start" && l.key === "pick") return set({ ...open, view: "pick", back: true });
     if (open.mode === "start" && l.key === "back") return set({ ...open, view: "resume", back: false });
     set(null);
     l.run?.();
   };
-  const onKey = (e: KeyboardEvent<HTMLDivElement>) => {
-    const all = [...(ref.current?.querySelectorAll<HTMLButtonElement>("button[role=menuitem]") || [])];
-    if (!all.length) return;
-    const i = all.indexOf(document.activeElement as HTMLButtonElement);
-    const go = (j: number) => {
-      e.preventDefault();
-      all[(j + all.length) % all.length].focus();
-    };
-    if (e.key === "ArrowDown") go(i + 1);
-    else if (e.key === "ArrowUp") go(i < 0 ? -1 : i - 1);
-    else if (e.key === "Home") go(0);
-    else if (e.key === "End") go(-1);
-    else if (e.key === "Tab") {
-      e.preventDefault();
-      set(null);
-    }
-  };
+  const { head, entries, initial } = routeMenuEntries(open, lines, pick);
   const label = open.mode === "again" ? "Run “" + open.flight.plan_name + "” again from…" : "Where “" + open.plan.name + "” starts";
-
-  return createPortal(
-    <div className="fl-routestart-host" style={{ position: "fixed", left: 0, top: 0, width: 0, height: 0, zIndex: 85 }}>
-      <div
-        ref={ref}
-        className="fl-stopmenu fl-routestart"
-        role="menu"
-        aria-label={label}
-        style={pos ? { left: pos.x, top: pos.y } : { left: 0, top: 0, visibility: "hidden" }}
-        data-no-drag
-        onKeyDown={onKey}
-        onPointerDown={(e) => e.stopPropagation()}
-        onClick={(e) => e.stopPropagation()}
-        onContextMenu={(e) => e.preventDefault()}
-      >
-        {lines.map((l) =>
-          l.note ? (
-            <div key={l.key} className="fl-stopmenu-note fl-routestart-note" role="menuitem" aria-disabled="true">
-              {l.label}
-            </div>
-          ) : (
-            <button
-              key={l.key}
-              type="button"
-              role="menuitem"
-              className={"fl-stopmenu-item fl-routestart-item" + (l.primary ? " is-default" : "")}
-              title={l.title}
-              onClick={() => pick(l)}
-            >
-              {l.kind && (
-                <span className="fl-routestart-icon" aria-hidden="true">
-                  <StopIcon kind={l.kind === "you" ? "perch" : l.kind} size={13} />
-                </span>
-              )}
-              {l.stop ? (
-                <span className="fl-routestart-stop" aria-label={l.label}>
-                  <span className="fl-routestart-num">{l.stop.choice.n}.</span>
-                  <span className="fl-routestart-title">{l.stop.choice.title}</span>
-                  {l.stop.choice.label && l.stop.choice.label !== l.stop.choice.title && <span className="fl-routestart-kind">· {l.stop.choice.label}</span>}
-                  {l.stop.mark && <span className="fl-routestart-mark">— {l.stop.mark}</span>}
-                </span>
-              ) : (
-                <span>{l.label}</span>
-              )}
-            </button>
-          )
-        )}
-      </div>
-    </div>,
-    document.body
+  const a = open.anchor;
+  return (
+    // Beside what opened it, never over it (the opener's row, lib/routeStart
+    // `anchorOf`); keyed by its view so a switch to the stops opens afresh.
+    <Menu
+      key={view}
+      label={label}
+      head={head}
+      entries={entries}
+      initialFocus={initial}
+      anchor={{ rect: { x: a.left, y: a.top, width: a.right - a.left, height: a.bottom - a.top } }}
+      side="right"
+      align="start"
+      width={340}
+      className="fl-routestart"
+      onClose={(r) => {
+        // A pick sets the menu itself (closed, or the other view).
+        if (r !== "select") set(null);
+      }}
+    />
   );
 }

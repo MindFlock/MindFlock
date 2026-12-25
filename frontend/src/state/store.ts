@@ -389,7 +389,9 @@ interface UiState {
    * default; the cover lifts on interaction and re-covers after a short idle. */
   reduceMotion: boolean;
   /** The ambient flock drifting across the Sky's background (SkyFlock's
-   * birds). Off by default: the Settings → Appearance switch turns it on.
+   * birds). Off by default here; a new install's first run turns it on
+   * (firstrun/FirstRunGate birdsOnForNewInstall), and Settings → Appearance
+   * switches it.
    * Off keeps the weather (clouds, the night tint) and the birds on your
    * chains. Stored under `mf_sky_flock`; the old `mf_sky_birds` key (saved
    * when the default was on) is deliberately never read, so everyone starts
@@ -415,10 +417,10 @@ interface UiState {
    * General → Help → Show feature tips. Per browser (`mf_feature_tips_on`);
    * never set, it follows the Show hints switch. */
   tipsEnabled: boolean;
-  /** The walkthrough overlay is currently open (transient, not persisted).
-   * The palette's "Tour", the ? sheet and Settings → General's Replay open
-   * it; it opens by itself once, on a first launch (onboarding/WelcomeTour's
-   * useFirstLaunchTour), until `welcomeTourSeen`. */
+  /** The one welcome card is in the corner (onboarding/WelcomeTour;
+   * transient, not persisted). The first-run card's Start opens it; after
+   * that only the palette, the ? sheet and Settings → General → Help's "Show
+   * the welcome again" do. Nothing opens it by itself. */
   tourOpen: boolean;
   /** The welcome tour has been shown (synced pref `welcome_tour`). */
   welcomeTourSeen: boolean;
@@ -427,18 +429,18 @@ interface UiState {
   themeLight: boolean;
   /** Remember the welcome tour as shown — on every device. */
   markWelcomeTourSeen(): void;
-  /** The Map tab's tour has been seen (synced pref `map_tour`): it opens itself on a first Map only until then. */
+  /** The Map tab's tour has been seen (synced pref `map_tour`); it opens only from the Map's Guide button. */
   mapTourSeen: boolean;
   /** Remember the Map tour as seen (Done / Skip / Esc). */
   markMapTourSeen(): void;
   /** The coach-mark tour on screen (components/onboarding/CoachTour.tsx), and
    * its step; null = none. Transient: a reload never resumes one. */
   coachTour: { id: TourId; step: number } | null;
-  /** Tours seen or dismissed, on any device (synced pref `tours_seen`): a
-   * tour opens by itself (useAutoTour) only while its id is not in here. */
+  /** Tours seen or dismissed, on any device (synced pref `tours_seen`). No
+   * tour opens by itself (SPEC §10.3); this only remembers. */
   toursSeen: string[];
-  /** Show tour `id` from its first step (a "?" button, a Replay, or
-   * useAutoTour's one automatic opening). */
+  /** Show tour `id` from its first step (the welcome card's "Show me
+   * around"). */
   openCoachTour(id: TourId): void;
   /** Move the open coach tour to `step`. */
   setCoachStep(step: number): void;

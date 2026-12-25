@@ -1,5 +1,5 @@
 /// <reference types="vite/client" />
-/** Agent logos (SPEC §4.6, ticket T-004): every file in public/agents/ has a
+/** Agent logos (SPEC §4.6, tickets T-004 and T-013): every file in public/agents/ has a
  * PROVENANCE.md row and every row has a file; <AgentLogo> draws the file as
  * it is (no tile, no tint) and a grey monogram when there is none. */
 import { createElement } from "react";
@@ -19,13 +19,16 @@ const fs = (await import(/* @vite-ignore */ "node:" + "fs")) as {
   readdirSync(p: string): string[];
   readFileSync(p: string): { subarray(a: number, b: number): { toString(enc: string): string } };
 };
+const crypto = (await import(/* @vite-ignore */ "node:" + "crypto")) as {
+  createHash(alg: string): { update(data: unknown): { digest(enc: string): string } };
+};
 const at = (p: string) => decodeURIComponent(new URL(p, import.meta.url).pathname);
 const DIR = at("../../public/agents/");
 
 /** The logo files: everything in the folder but the provenance file itself. */
 const files = fs.readdirSync(DIR).filter((f) => f !== "PROVENANCE.md" && !f.startsWith("."));
 
-/** PROVENANCE.md's table rows: `| agent | file | where | date | sha |`. */
+/** PROVENANCE.md's table rows: `| agent | file | where | date | sha | licence |`. */
 const rows = provenance
   .split("\n")
   .filter((l) => /^\| [a-z0-9-]+ \| /.test(l))
@@ -34,8 +37,8 @@ const rows = provenance
 const render = (props: AgentLogoProps) => renderToStaticMarkup(createElement(AgentLogo, props));
 
 describe("the folder and its provenance table", () => {
-  it("has the 18 collected logos", () => {
-    expect(files.length).toBe(18);
+  it("has the 40 vendor logos (18 from T-004, 22 from T-013)", () => {
+    expect(files.length).toBe(40);
   });
 
   it("every file has a row, and every row has a file", () => {
@@ -44,12 +47,24 @@ describe("the folder and its provenance table", () => {
     expect([...rowFiles].sort()).toEqual([...files].sort());
   });
 
-  it("every row names the agent, where the file came from and a date", () => {
-    for (const [agent, file, where, date] of rows) {
+  it("every row names the agent, where the file came from, a date and its licence or brand terms", () => {
+    for (const [agent, file, where, date, , licence] of rows) {
       expect(file.replace(/\.(svg|png)$/, "")).toBe(agent);
       expect(where.length).toBeGreaterThan(10);
       expect(date).toMatch(/^\d{4}-\d{2}-\d{2}$/);
       if (/^https?:|https?:\/\//.test(where)) expect(where).toMatch(/https:\/\/\S+/);
+      expect(licence?.length ?? 0, file).toBeGreaterThan(10);
+    }
+  });
+
+  it("every logo fetched by T-013 points at the vendor's own site or repo, with the file's checksum", () => {
+    const sha = (f: string) => crypto.createHash("sha256").update(fs.readFileSync(DIR + f)).digest("hex").slice(0, 12);
+    const t013 = rows.filter((r) => r[3] === "2026-12-24");
+    expect(t013.length).toBe(22);
+    for (const [, file, where, , short] of t013) {
+      expect(where, file).toMatch(/https:\/\/\S+/);
+      expect(where, file).not.toMatch(/directory|catalog/i);
+      expect(short, file).toBe(sha(file));
     }
   });
 
@@ -76,7 +91,8 @@ describe("agentLogoSrc", () => {
   });
 
   it("is empty for an agent with no logo, so it gets the monogram", () => {
-    expect(agentLogoSrc("devin")).toBe("");
+    expect(agentLogoSrc("rovo")).toBe("");
+    expect(agentLogoSrc("muse")).toBe("");
     expect(agentLogoSrc("my-cli")).toBe("");
     expect(agentLogoSrc("codex", "")).toBe("");
     expect(agentLogoSrc("codex", null)).toBe("");
@@ -110,14 +126,14 @@ describe("<AgentLogo>", () => {
   });
 
   it("gives an agent with no logo a grey monogram tile: --text on --panel-2, radius about 28 %", () => {
-    const html = render({ agent: "devin", size: 16 });
+    const html = render({ agent: "rovo", size: 16 });
     expect(html).not.toContain("<img");
     expect(html).toContain("mf-agent-mono");
     expect(html).toContain("background:var(--panel-2)");
     expect(html).toContain("color:var(--text)");
     expect(html).toContain("border-radius:4px");
-    expect(html).toContain('aria-label="Devin"');
-    expect(html).toMatch(/>D<\/span>$/);
+    expect(html).toContain('aria-label="Rovo Dev"');
+    expect(html).toMatch(/>R<\/span>$/);
   });
 
   it("a custom TOML agent with no logo key gets the monogram, never a colour", () => {
@@ -133,7 +149,7 @@ describe("<AgentLogo>", () => {
   });
 
   it("never carries a state badge", () => {
-    for (const props of [{ agent: "claude" }, { agent: "devin" }]) {
+    for (const props of [{ agent: "claude" }, { agent: "rovo" }]) {
       expect(render(props)).not.toMatch(/data-icon|st-|mf-icon/);
     }
   });

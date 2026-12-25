@@ -289,12 +289,12 @@ describe("the wiring", () => {
     expect(v).toContain("behaviors: { rows: behaviors.rows, expanded: behaviors.expanded, setExpanded: behaviors.setExpanded, hide: behaviors.hide },");
   });
 
-  it("the drawer's Needs-you rows fly to the behaviors, not the old Verify dialog", () => {
+  it("the drawer lists no behaviors that need you (Needs you is its own view) and never opens the old Verify dialog", () => {
     const d = code("components/flights/SkyDrawer.tsx");
-    expect(d).toContain("onOpen={(planId) => openBehaviors({ planId })}");
+    expect(d).not.toContain("openBehaviors(");
+    expect(d).not.toContain("ChecklistRow");
     expect(d).not.toContain('openDialogFor("verify"');
-    expect(d).toContain('"Show the behaviors that need you"');
     expect(d).not.toContain("Open this checklist in Verify");
-    expect(d).toContain("Waiting items and behaviors still work.");
+    expect(d).toContain("This server can't run routes yet. Update MindFlock to run them.");
   });
 });

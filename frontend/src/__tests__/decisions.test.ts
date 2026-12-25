@@ -483,11 +483,13 @@ describe("the keyboard", () => {
     expect(k("k")).toEqual({ cmd: "back" });
     expect(k("ArrowUp")).toEqual({ cmd: "back" });
   });
-  it("no arrow key decides a card, and S no longer steers", () => {
+  it("no arrow key decides a card; S tells it something without deciding (T-165)", () => {
     // → approved whatever was on top; an arrow is how a person moves about.
     expect(k("ArrowRight")).toBeNull();
     expect(k("ArrowLeft")).toBeNull();
-    expect(k("s")).toBeNull();
+    // 0.24's Steer key is back, as "Tell it something…" (SPEC §12.2 Q4/K16).
+    expect(k("s")).toEqual({ cmd: "steer" });
+    expect(k("S")).toEqual({ cmd: "steer" });
     expect(k("u")).toBeNull();
     expect(k("Enter")).toBeNull();
     expect(k(" ")).toBeNull();

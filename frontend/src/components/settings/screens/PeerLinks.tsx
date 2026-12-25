@@ -38,7 +38,6 @@ import { reprobeDoctor, type EventEnvelope } from "../../../state/queries";
 import { useSettings } from "../useSettings";
 import type { ScreenProps } from "../SettingsDialog";
 import { InstallMissing, type InstallStep } from "../../dialogs/InstallTerminal";
-import { TourButton } from "../../onboarding/TourButton";
 import {
   isCutOffInvite,
   joinPeerCode,
@@ -266,7 +265,6 @@ export function PeerLinks(_: ScreenProps) {
     <>
       <div className="peer-head">
         <h3 className="set-section-title">People</h3>
-        <TourButton tour="people" />
       </div>
 
       <div className="peer-actions" id="peer-actions">

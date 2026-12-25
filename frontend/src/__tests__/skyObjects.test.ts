@@ -25,6 +25,7 @@ vi.mock("../lib/toast", () => ({ toast: vi.fn() }));
 
 const sky = await import("../lib/skyLayout");
 const O = await import("../lib/skyObjects");
+const { _adoptForTests: adoptExperiments } = await import("../lib/experiments");
 const { PersonBlock, shareBlockReason } = await import("../components/flights/PeopleBlocks");
 const { DeviceBlock, DeviceDock, deviceBlockReason, deviceMoveError, deviceTargetWords, NO_DEVICE_MOVE } = await import("../components/flights/DeviceBlocks");
 const { StickyNote, NOTE_MAX_CHARS } = await import("../components/flights/StickyNote");
@@ -67,6 +68,10 @@ describe("the registry", () => {
 
   it("which objects are on the Sky: the lane when on, the palette when floating, the strip and blocks in All / Mine / Perched, never on a phone or in This session, a note per note", () => {
     const d = data({ links: [link()], devices: [device(), device({ device: "pi", host: "pi" })], notes: [note(), note({ id: "n2" })] });
+    // People blocks: Settings › Experimental › People blocks on the Canvas (T-162).
+    adoptExperiments({ ui: { experimental: { items: {} } } });
+    expect(O.skyObjects(d).map((o) => o.key)).not.toContain("person:L1");
+    adoptExperiments({ ui: { experimental: { items: { "people-canvas": true } } } });
     expect(O.skyObjects(d).map((o) => o.key)).toEqual(["intake", "landing", "device:mini", "device:pi", "person:L1", "note:n1", "note:n2"]);
     expect(O.skyObjects({ ...d, paletteOn: true }).map((o) => o.key).slice(0, 2)).toEqual(["intake", "palette"]);
     expect(O.skyObjects({ ...d, intakeOn: false, mode: "one" }).map((o) => o.key)).toEqual([]);

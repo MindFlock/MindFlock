@@ -173,6 +173,7 @@ SYNCED: Dict[str, Tuple[str, ...]] = {
         "accent",
         "bars",
         "density",
+        "row_items",
     ),
     "general": (
         "session_budget_usd",
@@ -246,7 +247,9 @@ LOCAL: Dict[str, Tuple[str, ...]] = {
     "repository": ("workspace_dir", "worktree_setup"),
     "engine": ("enabled", "mode", "open_cursor", "max_sessions"),
     "local_model": ("enabled", "runtime", "base_url", "model"),
-    "ui": ("cursor_autoadopt", "surface"),
+    # Experiments are per computer (Settings › Experimental's norm): each
+    # computer seeds its own from what it used (core.experimental).
+    "ui": ("cursor_autoadopt", "surface", "experimental"),
     "platform": ("wsl_distro", "wt_command", "ide_command"),
     "general": (
         # THIS machine's saved terminal output (core.scrollback_store).
@@ -492,6 +495,7 @@ LABELS: Dict[str, str] = {
     "ui.accent": "Accent colour",
     "ui.bars": "Items shown in the bars",
     "ui.density": "Density",
+    "ui.row_items": "Optional items on rows",
     "general.session_budget_usd": "Session budget",
     "general.window_budget_usd": "Window budget",
     "general.tailnet_trusted_logins": "Trusted Tailscale accounts",

@@ -1,28 +1,23 @@
 /// <reference types="vite/client" />
-/** Round 5's tours: the registry (lib/tours), the coach mark
- * (onboarding/CoachTour), when one opens by itself (onboarding/useAutoTour),
- * that every exit marks it seen, the welcome card that hands over to the
- * Welcome tour, and the top bar's calm first hour. */
+/** The one tour (SPEC §10.3, decision 83): nothing opens by itself over your
+ * work. The registry holds only "Show me around (1 min)" (lib/tours), which
+ * the one welcome card in the corner starts (onboarding/WelcomeTour); the
+ * coach mark (onboarding/CoachTour) draws it, and every exit marks it seen.
+ * No dialog, view or control opens a tour, coach mark or pop-up on its own,
+ * and Settings › General › Help has "Show the welcome again", no tour list. */
 
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { describe, expect, it, vi } from "vitest";
 import COACH_SRC from "../components/onboarding/CoachTour.tsx?raw";
-import AUTO_SRC from "../components/onboarding/useAutoTour.ts?raw";
 import WELCOME_SRC from "../components/onboarding/WelcomeTour.tsx?raw";
+import WELCOME_CSS from "../components/onboarding/WelcomeTour.css?raw";
 import TOPBAR_SRC from "../components/TopBar.tsx?raw";
 import CALM_SRC from "../lib/calm.ts?raw";
 import GENERAL_SRC from "../components/settings/screens/General.tsx?raw";
 import PALETTE_SRC from "../components/palette/CommandPalette.tsx?raw";
-import SETTINGS_PAGE_SRC from "../components/settings/SettingsPage.tsx?raw";
-import SETTINGS_NAV_SRC from "../components/settings/SettingsNav.tsx?raw";
-import CONNECTIONS_SRC from "../components/settings/screens/Connections.tsx?raw";
-import CODING_SRC from "../components/settings/screens/CodingCli.tsx?raw";
-import WORKSPACE_SRC from "../components/settings/screens/Workspace.tsx?raw";
-import PEOPLE_SRC from "../components/settings/screens/PeerLinks.tsx?raw";
-import PEER_CARD_SRC from "../components/settings/screens/peer/PeerLinkCard.tsx?raw";
-import JOINT_SRC from "../components/settings/screens/peer/JointTask.tsx?raw";
-import REPLAY_PEOPLE_SRC from "../components/settings/screens/peer/replayPeopleTour.ts?raw";
+import STEP_TASK_SRC from "../components/firstrun/StepTask.tsx?raw";
 
 vi.mock("../api/client", () => ({ api: vi.fn(async () => ({})) }));
 vi.mock("../lib/toast", () => ({ toast: vi.fn() }));
@@ -37,196 +32,173 @@ const storage = new Map<string, string>();
 
 const { TOURS, TOUR_IDS, isTourId } = await import("../lib/tours");
 const { CoachTour, placeCard, findTarget, revealTarget } = await import("../components/onboarding/CoachTour");
-const { TourButton } = await import("../components/onboarding/TourButton");
-const { autoTourDue } = await import("../components/onboarding/useAutoTour");
+const W = await import("../components/onboarding/WelcomeTour");
 const { useUi } = await import("../state/store");
 
-describe("the tours registry", () => {
-  it("has the nine tours, each under its own id", () => {
-    expect([...TOUR_IDS]).toEqual(["welcome", "new", "sky", "intake", "verify", "schedule", "settings", "people", "voice"]);
-    expect(Object.keys(TOURS).sort()).toEqual([...TOUR_IDS].sort());
-    for (const id of TOUR_IDS) expect(TOURS[id].id).toBe(id);
-    expect(isTourId("intake")).toBe(true);
-    expect(isTourId("map")).toBe(false);
+/** Every app source file (no tests), by path. */
+const SOURCES = import.meta.glob<string>(["../**/*.ts", "../**/*.tsx", "!../**/__tests__/**", "!../**/*.test.ts"], {
+  query: "?raw",
+  import: "default",
+  eager: true,
+});
+const filesWith = (re: RegExp) =>
+  Object.entries(SOURCES)
+    .filter(([, src]) => re.test(src))
+    .map(([path]) => path.replace(/^\.\.\//, ""))
+    .sort();
+
+describe("the tours registry: one tour", () => {
+  it("has only the welcome's Show me around", () => {
+    expect([...TOUR_IDS]).toEqual(["welcome"]);
+    expect(Object.keys(TOURS)).toEqual(["welcome"]);
+    expect(TOURS.welcome.id).toBe("welcome");
+    expect(isTourId("welcome")).toBe(true);
+    for (const gone of ["new", "sky", "intake", "verify", "schedule", "settings", "people", "voice"]) expect(isTourId(gone), gone).toBe(false);
   });
 
-  it("keeps every tour short: 3–7 steps of one plain sentence each (Voice: the mic's eight)", () => {
-    for (const id of TOUR_IDS) {
-      const { steps, title } = TOURS[id];
-      expect(title, id).toMatch(/^[A-Z]/);
-      expect(steps.length, id).toBeGreaterThanOrEqual(3);
-      expect(steps.length, id).toBeLessThanOrEqual(id === "voice" ? 8 : 7);
-      for (const s of steps) {
-        expect(s.title.trim(), id).not.toBe("");
-        expect(s.body.trim(), id).not.toBe("");
-        expect(s.body, id).not.toContain("\n");
-        // one sentence: no full stop before the last character
-        expect(s.body.replace(/\.$/, ""), `${id}: ${s.title}`).not.toMatch(/\.\s/);
-        expect(s.body.length, `${id}: ${s.title}`).toBeLessThanOrEqual(130);
-        // GLOSSARY: "tour" is the name; nothing internal leaks into copy
-        expect(s.title + s.body, id).not.toMatch(/walkthrough|tutorial|engine|orchestrator|\{|`/i);
-      }
+  it("walks About this page, then Needs you, then + New: three steps of one plain sentence", () => {
+    const steps = TOURS.welcome.steps;
+    expect(steps.map((s) => s.title)).toEqual(["About this page", "Needs you", "+ New"]);
+    expect(steps.map((s) => s.target.split(",")[0])).toEqual(['[data-tour="about-this-page"]', '[data-tour="needs-you"]', '[data-tour="new"]']);
+    // today's ids as the fallbacks: the lower bar's Needs you tab and + New
+    expect(steps[1].target).toContain("#todo-btn");
+    expect(steps[2].target).toContain("#new-btn");
+    for (const s of steps) {
+      expect(s.body, s.title).not.toContain("\n");
+      expect(s.body.replace(/\.$/, ""), s.title).not.toMatch(/\.\s/);
+      expect(s.body.length, s.title).toBeLessThanOrEqual(130);
+      expect(s.title + s.body, s.title).not.toMatch(/walkthrough|tutorial|engine|orchestrator|\{|`/i);
+      expect((s.target.match(/"/g) || []).length % 2, s.target).toBe(0);
+      expect((s.target.match(/\[/g) || []).length, s.target).toBe((s.target.match(/\]/g) || []).length);
     }
   });
+});
 
-  it("names every target as a selector or \"\" — never whitespace, never a broken selector", () => {
-    for (const id of TOUR_IDS)
-      for (const s of TOURS[id].steps) {
-        expect(s.target === "" || s.target.trim() === s.target, `${id}: ${s.title}`).toBe(true);
-        if (s.target) expect(s.target.trim().length, id).toBeGreaterThan(0);
-        // balanced quotes and brackets: querySelector would throw otherwise
-        expect((s.target.match(/"/g) || []).length % 2, s.target).toBe(0);
-        expect((s.target.match(/\[/g) || []).length, s.target).toBe((s.target.match(/\]/g) || []).length);
-      }
+describe("nothing opens by itself (decision 83)", () => {
+  it("the auto-open hooks, the ? tour buttons and the replays are gone", () => {
+    expect(filesWith(/useAutoTour|openTourOnFirstUse|useTourOnFirstSight|autoTourDue/)).toEqual([]);
+    expect(filesWith(/onboarding\/TourButton|onboarding\/replayTour|replayPeopleTour|replayTour\(/)).toEqual([]);
+    expect(filesWith(/Replay (the |a )?[\w ]*tour|Replay \$\{/i)).toEqual([]);
+    expect(CALM_SRC).not.toContain("firstLaunchTour");
   });
 
-  it("points the Welcome tour at the Get set up checklist's three steps — at most 3 before the user acts", () => {
-    // Vision round: the card says the picture; the tour only walks ①–③.
-    expect(TOURS.welcome.steps.map((s) => s.target.split(",")[0])).toEqual([
-      '[data-tour="setup-step-tools"]',
-      '[data-tour="setup-step-agent_login"]',
-      '[data-tour="setup-step-repo"]',
+  it("only the welcome card starts a coach tour", () => {
+    expect(filesWith(/openCoachTour\(/)).toEqual(["components/onboarding/WelcomeTour.tsx", "state/store.ts"]);
+  });
+
+  it("the welcome card opens from Start, and otherwise only when asked for", () => {
+    // showWelcome: the first-run card's Start, Settings › General › Help, the palette
+    expect(filesWith(/showWelcome\(/)).toEqual([
+      "components/firstrun/StepTask.tsx",
+      "components/onboarding/WelcomeTour.tsx",
+      "components/palette/CommandPalette.tsx",
+      "components/settings/screens/General.tsx",
     ]);
-    expect(TOURS.welcome.steps.length).toBeLessThanOrEqual(3);
+    // the store's openTour: the shortcuts sheet's Welcome button (and the card's own showWelcome)
+    expect(filesWith(/\.openTour\(\)/)).toEqual(["components/onboarding/WelcomeTour.tsx", "components/palette/ShortcutsSheet.tsx"]);
+    expect(STEP_TASK_SRC).toContain("showWelcome({ agent:");
+    // the stand-in toast is gone
+    expect(STEP_TASK_SRC).not.toContain("toastStore.show(");
   });
 
-  it("walks Incoming work in setup order by its data-tour hooks", () => {
-    expect(TOURS.intake.steps.map((s) => s.target.match(/data-tour="([^"]+)"/)?.[1])).toEqual([
-      "intake-tiles",
-      "intake-token",
-      "intake-repo",
-      "intake-start",
-      "intake-autostart",
-    ]);
+  it("the Map tab's tour opens only from its Guide button", () => {
+    const map = SOURCES["../components/grid/CodeMapTab.tsx"];
+    expect(map).not.toContain("opens itself on the first Map");
+    expect(map).not.toContain("mapTourSeen");
+    expect(map).toContain("(tour ? closeTour() : openTour())");
   });
+});
 
-  it("walks People from pairing to a joint task by its data-tour hooks", () => {
-    expect(TOURS.people.steps.map((s) => s.target.match(/data-tour="([^"]+)"/)?.[1])).toEqual([
-      "people-invite",
-      "people-join",
-      "people-safety",
-      "people-share",
-      "people-joint",
-    ]);
-    expect(TOURS.people.title).toBe("People");
-  });
+describe("the one welcome, in the corner", () => {
+  // zustand renders its initial state on the server (tourOpen false), so the
+  // open card is drawn by WelcomeCard with its line; WelcomeTour gates it.
+  const render = () =>
+    renderToStaticMarkup(createElement(QueryClientProvider, { client: new QueryClient() }, createElement(W.WelcomeTour)));
+  const card = (line: string) => renderToStaticMarkup(createElement(W.WelcomeCard, { line }));
 
-  it("uses the dialogs' stable ids where they exist", () => {
-    const all = (id: keyof typeof TOURS) => TOURS[id].steps.map((s) => s.target).join(" ");
-    expect(all("new")).toContain("#new-describe-text");
-    expect(all("intake")).toContain("#intake-add-source");
-    expect(all("intake")).toContain("#intake-tab-autostart");
-    // Verify is a stop on the route: its tour walks the Sky (the stop, its
-    // card in place, the board), never a dialog.
-    expect(all("verify")).toContain('[data-tour="behaviors-stop"]');
-    expect(all("verify")).toContain('[data-tour="behaviors-card"]');
-    expect(all("verify")).toContain('[data-tour="behaviors-board"]');
-    expect(TOURS.verify.steps).toHaveLength(3);
-    expect(all("schedule")).toContain('[data-tour="schedule-new"]');
-    expect(all("settings")).toContain("#settings-search");
-  });
-
-  it("walks Settings across its screens, starting on Connections", () => {
-    const steps = TOURS.settings.steps;
-    expect(steps.length).toBeGreaterThanOrEqual(6);
-    expect(steps.map((s) => s.target.match(/data-tour="([^"]+)"/)?.[1] ?? s.target)).toEqual([
-      "settings-status",
-      "settings-github",
-      "#settings-search",
-      "settings-default-agent",
-      "settings-worktrees",
-      "settings-sections",
-      "settings-tours",
-    ]);
-    // the screen each step shows: the first is why "?" restarts on Connections
-    expect(steps.map((s) => s.screen ?? null)).toEqual([
-      "connections",
-      "connections",
-      "connections",
-      "coding",
-      "workspace",
-      null,
-      "general",
-    ]);
-    // a fallback must never come before its hook in the page (a selector list
-    // matches in document order): the nav button for Connections would win
-    expect(steps[0].target).not.toContain("set-nav-item");
-    expect(steps[1].target).not.toContain("data-conn");
-  });
-
-  it("only Settings' tour switches screens (the others live on one surface) — and Voice opens the mic's options", () => {
-    for (const id of TOUR_IDS)
-      if (id !== "settings" && id !== "voice") for (const s of TOURS[id].steps) expect(s.screen, id).toBeUndefined();
-    for (const s of TOURS.voice.steps) expect([undefined, "mic-pop"], s.title).toContain(s.screen);
-  });
-
-  it("the Overview tour is the on-ramp: what the Overview is for, then four essentials, the rest in the guide — never a Flights tab", () => {
-    const steps = TOURS.sky.steps;
-    expect(TOURS.sky.id).toBe("sky");
-    expect(TOURS.sky.title).toBe("Overview");
-    expect(steps).toHaveLength(5);
-    // first: the Sky in one line (docs/vocabulary.md), centred
-    expect(steps[0].target).toBe("");
-    expect(steps[0].body).toBe(
-      "Air traffic control for your agents — every piece of work in flight, the route it's cleared to fly, and the ones that need you."
+  it("says the exact words: the first bird, Got it, Show me around (1 min), the only tour", () => {
+    expect(W.BIRD_TITLE).toBe("Your first bird is flying");
+    expect(W.SHOW_ME_AROUND).toBe("Show me around (1 min)");
+    expect(W.GOT_IT).toBe("Got it");
+    expect(W.ONLY_TOUR.startsWith("This is the only tour. Every page has “About this page”")).toBe(true);
+    expect(W.landingLine("Claude Code", "health-endpoint")).toBe(
+      "Claude Code is working on health-endpoint. Keep working: Needs you tells you when it wants you."
     );
-    // the first selector of each target: its hook (or class) on the sky, then the bell
-    expect(steps.map((s) => s.target.split(",")[0])).toEqual([
-      "",
-      '[data-tour="sky-session-box"]',
-      ".sky-plus",
-      '[data-tour="flights-bird"]',
-      "#notif-btn",
-    ]);
-    // A selector list matches in DOCUMENT order and the top bar comes first:
-    // a fallback to the toggle would always win, so no step names it — a
-    // missing target centres the card instead.
-    for (const s of steps) expect(s.target).not.toContain("view-sky");
-    expect(steps.some((s) => /flights-tab|flights-plans/.test(s.target))).toBe(false);
-    // what the Sky is for, each session's route, + adds a stop, the bird, Needs you
-    const words = steps.map((s) => s.title + " " + s.body).join(" ");
-    for (const w of ["route", "agent", "+", "shelf", "moves the work, checks the work, or asks you", "Run sets the route going", "Needs you", "bird", "guide", "Ctrl+Y"]) expect(words, w).toContain(w);
-    // the nouns the guide keeps out of the on-ramp, and the retired words
-    for (const w of ["Perch", "frame", "socket", "stops-only", "Group into a stop", "intake", "Drag or Click", "chain", "flyway"]) expect(words, w).not.toContain(w);
+  });
+
+  it("draws nothing until shown, then a group in the corner that never takes the keyboard", () => {
+    useUi.setState({ tourOpen: false, coachTour: null });
+    expect(render()).toBe("");
+    W.showWelcome({ agent: "Claude Code", title: "health-endpoint" });
+    expect(useUi.getState().tourOpen).toBe(true);
+    expect(WELCOME_SRC).toContain("if (!open) return null;");
+    const html = card(W.landingLine("Claude Code", "health-endpoint"));
+    expect(html).toContain('role="group"');
+    expect(html).toContain('aria-label="Welcome"');
+    expect(html).not.toContain('role="dialog"');
+    expect(html).not.toContain("autofocus");
+    expect(html).toContain("Your first bird is flying");
+    expect(html).toContain("Claude Code is working on health-endpoint.");
+    expect(html).toContain(">Got it<");
+    expect(html).toContain("Show me around (1 min)");
+    expect(html).toContain("This is the only tour.");
+    // no focus grab, no trap, no page-wide keys
+    expect(WELCOME_SRC).not.toMatch(/autoFocus|\.focus\(|useModalFocus|trapTab|addEventListener\("keydown"/);
+    // bottom right over the lower bar, under dialogs and toasts; gone on a phone
+    expect(WELCOME_CSS).toMatch(/\.welcome-corner \{[^}]*position: fixed;[^}]*right: var\(--s4\);[^}]*bottom: calc\(var\(--lower-bar-h\) \+ var\(--s3\)\);[^}]*z-index: 55;[^}]*width: 380px;/);
+    expect(WELCOME_CSS).toMatch(/@media \(max-width: 599px\) \{\s*\.welcome-corner \{\s*display: none;/);
+  });
+
+  it("Show me around closes the card and starts the one tour; any close marks it seen", () => {
+    useUi.setState({ tourOpen: true, coachTour: null });
+    W.showMeAround();
+    expect(useUi.getState().tourOpen).toBe(false);
+    expect(useUi.getState().coachTour).toEqual({ id: "welcome", step: 0 });
+    // asked for again over the tour: the tour ends, the card shows
+    W.showWelcome();
+    expect(useUi.getState().coachTour).toBeNull();
+    expect(useUi.getState().tourOpen).toBe(true);
+    useUi.getState().finishTour();
+    expect(WELCOME_SRC).toMatch(/else if \(wasOpen\)[\s\S]{0,120}markWelcomeTourSeen\(\)/);
+  });
+
+  it("names the session Start made, else the focused one, else the first; with none, what MindFlock does", () => {
+    const rows = [
+      { title: "a", program: "claude" },
+      { title: "b", program: "codex" },
+    ];
+    expect(W.welcomeLine({ agent: "Claude Code", title: "x" }, rows, "b")).toContain("Claude Code is working on x.");
+    expect(W.welcomeLine(null, rows, "b")).toContain("is working on b.");
+    expect(W.welcomeLine(null, rows, null)).toContain("is working on a.");
+    expect(W.welcomeLine(null, [], null)).toBe(W.NO_SESSION_LINE);
+    expect(W.NO_SESSION_LINE).toContain("Needs you tells you when it wants you.");
   });
 });
 
-describe("the Settings tour's hooks live on its screens", () => {
-  it("each screen carries the hook its step rings", () => {
-    expect(CONNECTIONS_SRC).toContain('<p className="set-hint conn-summary" data-tour="settings-status">');
-    // GitHub: Connect when it shows, else the whole card
-    expect(CONNECTIONS_SRC).toContain('githubOnButton ? "settings-github"');
-    expect(CONNECTIONS_SRC).toContain('c.kind === "github" && !githubOnButton ? "settings-github"');
-    expect(CODING_SRC).toContain('<label className="set-row" data-tour="settings-default-agent">');
-    expect(WORKSPACE_SRC).toMatch(/id="workspace-paths"\s+data-tour="settings-worktrees"/);
-    expect(SETTINGS_NAV_SRC).toContain('<div className="set-nav-list" data-tour="settings-sections">');
-    expect(GENERAL_SRC).toContain('id="general-tours" data-tour="settings-tours"');
+describe("Settings › General › Help and the palette", () => {
+  it("Help has Show the welcome again and no tour list, on the same Card + Row kit", () => {
+    // General opens on Help (SPEC §9.3: "Help, sessions and start-up").
+    const body = GENERAL_SRC.slice(GENERAL_SRC.indexOf("export function General("));
+    expect(body).toMatch(/return \(\s*<>\s*<Help \/>/);
+    const help = GENERAL_SRC.slice(GENERAL_SRC.indexOf("function Help() {"));
+    expect(help).toContain('<Card title="Help">');
+    expect(W.SHOW_WELCOME_AGAIN).toBe("Show the welcome again");
+    expect(help).toContain('<Row id="general-welcome" label={SHOW_WELCOME_AGAIN}');
+    expect(help).toContain("onClick={() => showWelcome()}");
+    // no tour list, no replays, not even in the card's More options
+    expect(GENERAL_SRC).not.toContain("TOUR_IDS");
+    expect(GENERAL_SRC).not.toContain("Replay a tour");
+    expect(GENERAL_SRC).not.toMatch(/>\s*Replay\s*</);
+    expect(GENERAL_SRC).not.toContain("more={{");
+    expect(GENERAL_SRC).toContain('id="general-tours"');
+    expect(GENERAL_SRC).toContain("Show hints");
   });
 
-  it("Settings follows the tour step's screen", () => {
-    expect(SETTINGS_PAGE_SRC).toContain('s.coachTour?.id === "settings" ? s.coachTour.step : -1');
-    expect(SETTINGS_PAGE_SRC).toContain("TOURS.settings.steps[tourStep]?.screen");
-  });
-});
-
-describe("the People tour's hooks live on the People screen", () => {
-  it("each hook is on the control its step rings, and the ? sits in the header", () => {
-    expect(PEOPLE_SRC).toContain('<div className="peer-action" data-tour="people-invite">');
-    expect(PEOPLE_SRC).toContain('<div className="peer-action" data-tour="people-join">');
-    // the safety number: the "they joined" box, and every link card's row
-    expect(PEOPLE_SRC).toContain('id="peer-joined" className="peer-invite" data-tour="people-safety"');
-    expect(PEER_CARD_SRC.match(/data-tour="people-safety"/g)).toHaveLength(2);
-    // the share form, the shared row, or the "needs Linux or macOS" line
-    expect(PEER_CARD_SRC.match(/data-tour="people-share"/g)).toHaveLength(3);
-    expect(JOINT_SRC).toContain('<div className="peer-joint" data-tour="people-joint"');
-    expect(PEOPLE_SRC).toMatch(/<h3 className="set-section-title">People<\/h3>\s*<TourButton tour="people" \/>/);
-  });
-
-  it("replays from Settings → General and the palette by opening People first", () => {
-    expect(GENERAL_SRC).toContain('id === "people" ? replayPeopleTour() : replayTour(id)');
-    expect(PALETTE_SRC).toContain('id === "people" ? replayPeopleTour() : replayTour(id)');
-    expect(REPLAY_PEOPLE_SRC).toContain("openSettings(PEER_SCREEN)");
-    expect(REPLAY_PEOPLE_SRC).toContain('openCoachTour("people")');
+  it("the palette has one Show the welcome again row, found by tour / help / how", () => {
+    expect(PALETTE_SRC).toContain("label: SHOW_WELCOME_AGAIN");
+    expect(PALETTE_SRC).toContain("run: () => showWelcome()");
+    expect(PALETTE_SRC).toMatch(/keywords: "tour help how/);
+    expect(PALETTE_SRC).not.toContain("TOUR_IDS");
   });
 });
 
@@ -371,87 +343,22 @@ describe("every exit marks the tour seen", () => {
     expect(COACH_SRC).toMatch(/e\.key === "Escape"[\s\S]{0,80}onClose\(\)/);
     expect(COACH_SRC).toContain("last ? onClose() : go(i + 1)");
     expect(COACH_SRC).toContain("onClose={closeCoachTour}");
-    // its dialog closing is an exit too
-    expect(AUTO_SRC).toMatch(/!open && useUi\.getState\(\)\.coachTour\?\.id === id\) useUi\.getState\(\)\.closeCoachTour\(\)/);
   });
 
   it("closeCoachTour remembers the tour in the synced list, once", () => {
     storage.clear();
     useUi.setState({ coachTour: null, toursSeen: [] });
-    useUi.getState().openCoachTour("intake");
-    expect(useUi.getState().coachTour).toEqual({ id: "intake", step: 0 });
+    useUi.getState().openCoachTour("welcome");
+    expect(useUi.getState().coachTour).toEqual({ id: "welcome", step: 0 });
     useUi.getState().setCoachStep(2);
     expect(useUi.getState().coachTour?.step).toBe(2);
     useUi.getState().closeCoachTour();
     expect(useUi.getState().coachTour).toBeNull();
-    expect(useUi.getState().toursSeen).toEqual(["intake"]);
-    expect(JSON.parse(storage.get("mf_tours_seen")!)).toEqual(["intake"]);
-    useUi.getState().openCoachTour("intake");
+    expect(useUi.getState().toursSeen).toEqual(["welcome"]);
+    expect(JSON.parse(storage.get("mf_tours_seen")!)).toEqual(["welcome"]);
+    useUi.getState().openCoachTour("welcome");
     useUi.getState().closeCoachTour();
-    expect(useUi.getState().toursSeen).toEqual(["intake"]);
-  });
-
-  it("the welcome card is seen by any exit, and only Let's go starts the Welcome tour", () => {
-    expect(WELCOME_SRC).toMatch(/else if \(wasOpen\)[\s\S]{0,120}markWelcomeTourSeen\(\)/);
-    expect(WELCOME_SRC).toContain('openCoachTour("welcome")');
-    expect(WELCOME_SRC).toContain("Let's go");
-    // the old exits that left it half-finished and re-armed are gone
-    expect(WELCOME_SRC).not.toContain("Set up now");
-    expect(WELCOME_SRC).not.toContain("Open Setup");
-    expect(WELCOME_SRC).not.toContain("SLIDES");
-  });
-});
-
-describe("a tour opens by itself only in the calm first hour, and only once", () => {
-  const base = { open: true, calm: true as boolean | null, seen: [] as string[], id: "new" as const, pulled: true, hints: true, busy: false };
-  it("opens on a first open in the first hour", () => {
-    expect(autoTourDue(base)).toBe(true);
-  });
-  it("never once seen, on any device", () => {
-    expect(autoTourDue({ ...base, seen: ["new"] })).toBe(false);
-    expect(autoTourDue({ ...base, seen: ["intake"] })).toBe(true);
-  });
-  it("never outside the first hour, and never while the server hasn't said", () => {
-    expect(autoTourDue({ ...base, calm: false })).toBe(false);
-    expect(autoTourDue({ ...base, calm: null })).toBe(false);
-  });
-  it("never before the prefs pull, with hints off, over another tour, or with the dialog shut", () => {
-    expect(autoTourDue({ ...base, pulled: false })).toBe(false);
-    expect(autoTourDue({ ...base, hints: false })).toBe(false);
-    expect(autoTourDue({ ...base, busy: true })).toBe(false);
-    expect(autoTourDue({ ...base, open: false })).toBe(false);
-  });
-});
-
-describe("the ? button and the replays", () => {
-  it("the ? says what it does", () => {
-    const html = renderToStaticMarkup(createElement(TourButton, { tour: "intake" }));
-    expect(html).toContain('class="tour-btn"');
-    expect(html).toContain('aria-label="Show me around"');
-    expect(html).toContain('title="Replay the Incoming work tour"');
-  });
-
-  it("Settings → General → Help lists the hints switch, with one Replay per tour in its More options", () => {
-    // General opens on Help (SPEC §9.3: "Help, sessions and start-up").
-    expect(GENERAL_SRC).toContain('title="Help"');
-    const from = GENERAL_SRC.slice(GENERAL_SRC.indexOf("export function General("));
-    const body = from.slice(0, from.indexOf("\n}\n"));
-    expect(body).toMatch(/return \(\s*<>\s*<Tours \/>/);
-    expect(GENERAL_SRC).not.toContain("Getting started");
-    expect(GENERAL_SRC).toContain("Show hints");
-    // The replays wait in the card's closed More options fold.
-    const more = GENERAL_SRC.slice(GENERAL_SRC.indexOf('summary: "Replay a tour"'));
-    expect(more).toContain("TOUR_IDS.map(");
-    expect(more).toContain("replayTour(id)");
-    // The controls a first-hour user can't use yet left General for their sections.
-    for (const key of ['"session_budget_usd"', "<ResumeOnUsageResetRow />", "<SleepIdleRow />"])
-      expect(body, key).not.toContain(key);
-  });
-
-  it("the palette has a Replay <X> tour row per tour, found by tour / help / how", () => {
-    expect(PALETTE_SRC).toContain("for (const id of TOUR_IDS)");
-    expect(PALETTE_SRC).toContain("`Replay ${id === \"welcome\" ? \"welcome\" : t.title} tour`");
-    expect(PALETTE_SRC).toMatch(/keywords: "tour help how/);
+    expect(useUi.getState().toursSeen).toEqual(["welcome"]);
   });
 });
 

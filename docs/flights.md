@@ -4087,8 +4087,8 @@ the Overview's selection is on a box that is not the session itself.
   tutorial — sections with a small inline SVG sketch each: What the Overview is ·
   Lines and boxes · Stops and saved stops · The bird · Halt points and Remove ·
   Grounded stops · Selection · Tools and the keyboard · The Incoming work lane ·
-  Where things are saved. Opened from the Overview's ? (Replay the tour / Open the
-  guide) and the palette ("Learn the Overview").
+  Where things are saved. Opened from the Overview's ? (it opens the guide; there
+  is no Overview tour since T-085) and the palette ("Learn the Overview").
 
 ### The new-session block (frontend)
 
@@ -4308,14 +4308,12 @@ theme tokens). Exports:
 - `SkyGuide(props?: {open, onClose, section?, portal?})` — given `open` it is
   controlled; with no props it renders itself from `useSkyGuide`, so a host
   mounts a bare `<SkyGuide />`. Keyed by the asked-for section, so asking
-  again while open follows it. Its **Replay the tour** goes through
-  `replayTour("sky")` (onboarding.test.ts lists the files allowed to call
-  `openCoachTour`).
+  again while open follows it. It has no *Replay the tour* since T-085
+  (there is no Overview tour; onboarding.test.ts lists the files allowed to
+  call `openCoachTour`).
 
-**Ways in.** The Overview's **?** (`TourButton tour="sky"`, unchanged in
-SkyView) is now a two-item menu — *Replay the tour* · *Open the guide* —
-an inline DOM menu (`role="menu"`, Esc / a press elsewhere folds it; styles
-in `SkyGuide.css`); every other tour's ? is the one button it was. The
+**Ways in.** The Overview's **?** (`SkyGuideButton` in `SkyGuide.tsx`, since
+T-085; it was a two-item menu with *Replay the tour*) opens the guide. The
 palette's **Learn the Overview** runs `setView("sky")` then `openSkyGuide()`.
 
 **For the orchestrator — edits outside this worker's fence:**

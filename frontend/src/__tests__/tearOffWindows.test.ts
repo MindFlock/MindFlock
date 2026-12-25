@@ -39,6 +39,7 @@ import { poppedOutEntries } from "../components/PoppedOutMenu";
 import { handOffTerms, inHandoff, leaveGridAction, sizeQuery } from "../lib/terminals";
 import { useUi } from "../state/store";
 import { popOutCurrent, selectSession } from "../lib/sessionActions";
+import { _adoptForTests as adoptExperiments } from "../lib/experiments";
 
 const g = globalThis as Record<string, unknown>;
 const KEYS = ["location", "window", "document"] as const;
@@ -124,6 +125,11 @@ describe("a view's window: its key, its URL, what kind of window this is", () =>
   it("views go out from a wide browser window, and from a shell that says it opens views", () => {
     at("");
     g.window = { innerWidth: 1400 };
+    // Settings › Experimental › Views in their own window (T-162): off, no
+    // view goes out at all.
+    adoptExperiments({ ui: { experimental: { items: {} } } });
+    expect(viewPopoutSupported()).toBe(false);
+    adoptExperiments({ ui: { experimental: { items: { "own-window": true } } } });
     expect(viewPopoutSupported()).toBe(true);
     // A desktop shell from before view windows: it would open a view's key as
     // a session that does not exist.
@@ -283,6 +289,7 @@ describe("the main window, while a view is out", () => {
 
   it("Alt+O takes what is in front: Decisions or the Overview, else the focused session", () => {
     at("");
+    adoptExperiments({ ui: { experimental: { items: { "own-window": true } } } });
     const open = vi.fn((..._args: unknown[]) => ({}));
     g.window = { innerWidth: 1400, outerHeight: 900, innerHeight: 860, screenX: 0, screenY: 0, open };
     g.document = { querySelector: () => null, querySelectorAll: () => [] };

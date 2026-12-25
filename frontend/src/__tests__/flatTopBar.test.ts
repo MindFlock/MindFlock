@@ -250,15 +250,16 @@ describe("flyways live in the Overview", () => {
     expect(useUi.getState().skyShelf).toBeNull();
   });
 
-  it("the Overview opens its shelf and the saved stop's Takes off dialog on the request; the drawer opens behaviors / Incoming work", () => {
+  it("the Overview opens its shelf and the saved stop's Takes off dialog on the request; the drawer lists no waiting work (Incoming starts it)", () => {
     const sky = code("components/flights/SkyView.tsx");
     expect(sky).toContain("const shelfAsk = useUi((s) => s.skyShelf);");
     expect(sky).toContain("useUi.getState().takeSkyShelf();");
     expect(sky).toContain("if (plan) setTakeoff(plan);");
     expect(sky).not.toContain("onTab=");
     const drawer = code("components/flights/SkyDrawer.tsx");
-    expect(drawer).toContain("onOpen={(planId) => openBehaviors({ planId })}");
-    expect(drawer).toContain('onClick={() => openDialogFor("intake")}');
+    // SPEC §7.8: the drawer's "Waiting to start" list retires (Incoming's Start ▾).
+    expect(drawer).not.toContain("Waiting to start");
+    expect(drawer).not.toContain("useWaiting(");
   });
 
   it("a saved stop's chip menu resets a built-in or deletes yours (asked inline); Takes off… opens the route's Starts row", () => {

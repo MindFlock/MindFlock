@@ -37,7 +37,7 @@ vi.mock("../lib/errorPop", () => ({ errorPop: (...a: unknown[]) => errorPop(...a
 
 const RS = await import("../lib/routeStart");
 const API = await import("../lib/flightsApi");
-const { routeMenuLines, focusDefault } = await import("../components/flights/RouteStartMenu");
+const { routeMenuLines, routeMenuEntries } = await import("../components/flights/RouteStartMenu");
 const { code, css } = await import("./sourceText");
 const { withAgainItem, AGAIN_HERE_KEY } = await import("../components/flights/useChainMenu");
 const { flyAgainItems, sessionGone } = await import("../components/flights/FlightStrip");
@@ -262,33 +262,43 @@ describe("where the menu opens", () => {
 });
 
 describe("the default row takes the focus once the menu is visible", () => {
-  it("focusDefault focuses the .is-default row, else the first", () => {
-    const def = { focus: vi.fn() };
-    const first = { focus: vi.fn() };
-    focusDefault({ querySelector: (sel: string) => (sel.includes(".is-default") ? def : first) } as unknown as HTMLElement);
-    expect(def.focus).toHaveBeenCalled();
-    expect(first.focus).not.toHaveBeenCalled();
-    focusDefault({ querySelector: (sel: string) => (sel.includes(".is-default") ? null : first) } as unknown as HTMLElement);
-    expect(first.focus).toHaveBeenCalled();
+  it("routeMenuEntries says which row is the default (the menu focuses it, so Enter takes it)", () => {
+    const go = vi.fn();
+    const base = { mode: "start" as const, plan: { id: "p1", name: "Ship it", steps: STEPS }, title: "sc-42", anchor: { left: 0, top: 0, right: 0, bottom: 0 }, back: false, go };
+    // Carry on: the first row is the default; the sentence is the head.
+    const resume = { ...base, view: "resume" as const, check: { ok: true, steps: STEPS, start: null, skipped: [], problems: [], warnings: [], resume: RESUME } };
+    const r = routeMenuEntries(resume, routeMenuLines(resume, KINDS), () => {});
+    expect(r.initial).toBe(0);
+    expect(r.entries.map((e) => (e.kind === "group" ? "|" : e.label))).toEqual(["Carry on at " + RESUME.title, "Start from the beginning", "Start at another stop…"]);
+    expect(r.head.sub).toContain(RESUME.title);
+    // The stops: where it stopped is the default, not the first stop.
+    const pick = { ...resume, view: "pick" as const, back: true };
+    const lines = routeMenuLines(pick, KINDS);
+    const p = routeMenuEntries(pick, lines, () => {});
+    const at = lines.filter((l) => !l.note).findIndex((l) => l.primary);
+    expect(at).toBeGreaterThan(0);
+    expect(p.initial).toBe(at);
+    expect(p.head.title).toBe("Start “Ship it” at…");
+    const row = p.entries[at];
+    expect(row.kind === "group" ? null : row.detail).toBe("where it stopped");
+    expect(row.kind === "group" ? null : row.icon).toMatch(/^stop-/);
+    // ← Back is a plain row with the chevron, last.
+    const last = p.entries[p.entries.length - 1];
+    expect(last.kind === "group" ? null : [last.label, last.icon]).toEqual(["Back", "chev-l"]);
   });
 
-  it("focuses only after placement (a hidden button can't take focus): its effect waits on `placed`", () => {
+  it("is the one menu look, focused on its default once placed (ui/Menu's initialFocus)", () => {
     const src = code("components/flights/RouteStartMenu.tsx");
-    const effect = src.match(/useEffect\(\(\) => \{\s*if \(!open \|\| !placed\) return;\s*focusDefault\(ref\.current\);\s*\}, \[([^\]]*)\]\)/);
-    expect(effect, "the focus effect is gated on the menu being placed").not.toBeNull();
-    expect(effect![1].split(",").map((x) => x.trim())).toEqual(["open", "view", "placed"]);
-    expect(src).toMatch(/const placed = !!pos;/);
-    // The measuring (layout) effect never focuses.
-    const layout = src.slice(src.indexOf("useLayoutEffect(() =>"), src.indexOf("const placed"));
-    expect(layout).not.toMatch(/focus/);
+    expect(src).toContain("<Menu");
+    expect(src).toContain("initialFocus={initial}");
+    expect(src).not.toContain("createPortal");
+    const menu = code("components/ui/Menu.tsx");
+    expect(menu).toContain('typeof initialFocus === "number"');
   });
 
-  it("the default is an accent bar, not the hover fill", () => {
+  it("the head's sentence wraps instead of being cut", () => {
     const rules = css("components/flights/RouteStartMenu.css");
-    const def = rules.slice(rules.indexOf(".fl-routestart-item.is-default"));
-    const body = def.slice(0, def.indexOf("}"));
-    expect(body).toMatch(/box-shadow:\s*inset 3px 0 0 var\(--accent\)/);
-    expect(body).not.toMatch(/background/);
+    expect(rules).toMatch(/\.fl-routestart \.mf-mhead-sub\s*\{[^}]*white-space:\s*normal/);
   });
 });
 

@@ -177,8 +177,7 @@ import { PlanFirstRow, TaskField } from "./newSession/PromptFold";
 import { LaunchFold } from "./newSession/LaunchFold";
 import { FooterActions, SaveTemplateRow } from "./newSession/FooterActions";
 import { folderErrorText } from "./newSession/folderErrors";
-import { useAutoTour } from "../onboarding/useAutoTour";
-import { TourButton } from "../onboarding/TourButton";
+import { useExperiment } from "../../lib/experiments";
 
 // The pure half (reducers, gates, the fast path's Enter rule) lives in
 // newSession.ts; re-exported so every name this module ever exported still is.
@@ -189,7 +188,6 @@ export function NewSessionDialog() {
   // Incoming › Scheduled's "+ Schedule a task": New with "Schedule it
   // instead…" already chosen.
   const scheduleFirst = useUi((s) => s.openDialog === "new-session" && s.dialogTarget === "schedule");
-  useAutoTour("new", open);
   const closeDialog = useUi((s) => s.closeDialog);
 
   // The route the session starts on (SPEC §8.4.1): a saved route's id,
@@ -483,6 +481,7 @@ export function NewSessionDialog() {
   const [autoPicked, setAutoPicked] = useState(true);
   const [decision, setDecision] = useState<PlacementDecision | null>(null);
   const [deciding, setDeciding] = useState(false);
+  const placementDetails = useExperiment("placement");
   const device =
     batch || (autoActive && autoPicked) || !startable.some((d) => d.device === devicePick) ? "" : devicePick;
   const auto = !batch && autoActive && autoPicked;
@@ -1781,8 +1780,6 @@ export function NewSessionDialog() {
   });
 
   // ---- Page 1: New's one screen (components/work/NewWorkWindow) ----------
-  /** The dialog's tour, its "?" beside the × on both pages. */
-  const tourHelp = <TourButton tour="new" />;
   // (Not a hook: this runs below the dialog's closed-state return.)
   const liveTitles = (liveRows || []).map((r) => r.title);
   /** `@name …` at the front: the running session it goes to. */
@@ -2167,11 +2164,10 @@ export function NewSessionDialog() {
             onIdea={() => void keepAsIdea()}
             onSchedule={(sc) => void keepScheduled(sc)}
             scheduleFirst={scheduleFirst}
-            help={tourHelp}
           />
         ) : (
         <>
-        <NewHead onClose={closeDialog} help={tourHelp} />
+        <NewHead onClose={closeDialog} />
 
         <div className="nf-body">
           {(startable.length > 0 || autoActive) && !batch && (
@@ -2204,9 +2200,13 @@ export function NewSessionDialog() {
                   <span
                     id="new-auto-line"
                     className={"nf-auto-line muted" + (decision && !decision.here ? " nf-auto-away" : "")}
-                    title={(decision?.candidates || [])
-                      .map((c) => `${c.label}: ${c.eligible ? "score " + c.score : c.excluded}`)
-                      .join("\n")}
+                    // Each computer's fit score: Settings › Experimental ›
+                    // Placement details (lib/experiments).
+                    title={
+                      placementDetails
+                        ? (decision?.candidates || []).map((c) => `${c.label}: ${c.eligible ? "score " + c.score : c.excluded}`).join("\n")
+                        : undefined
+                    }
                   >
                     {autoLine(decision, deciding)}
                   </span>

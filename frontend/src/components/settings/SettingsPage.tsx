@@ -35,12 +35,9 @@ import { openRoutesView } from "../../lib/viewMode";
 import { usedLine, usedNote } from "../../lib/repoBranches";
 import { changedSettings, scopeChip, whereLine, type SettingDef } from "../../lib/settingsSchema";
 import { normalizeRepo } from "../../lib/repoBranches";
-import { TOURS } from "../../lib/tours";
 import { useUi } from "../../state/store";
 import { Modal } from "../Modal";
 import { LEGACY_SCREEN_TABS } from "../intake/IntakeDialog";
-import { TourButton } from "../onboarding/TourButton";
-import { useAutoTour } from "../onboarding/useAutoTour";
 import { Button } from "../ui/Button";
 import { useModalFocus } from "../ui/Dialog";
 import { Card } from "../ui/Card";
@@ -138,8 +135,6 @@ const DOORS: Record<SettingsDoor, { card: string; label: string; line: string; b
 
 export function SettingsPage({ onOpenSysLogsPane }: { onOpenSysLogsPane?: () => void }) {
   const open = useUi((s) => s.openDialog === "settings");
-  // Its tour waits for the first run to be over (the card's own steps first).
-  useAutoTour("settings", open && !firstRunShowing());
   const target = useUi((s) => s.dialogTarget);
   const closeDialog = useUi((s) => s.closeDialog);
   const openDialogFor = useUi((s) => s.openDialogFor);
@@ -200,15 +195,6 @@ export function SettingsPage({ onOpenSysLogsPane }: { onOpenSysLogsPane?: () => 
     else el.scrollTop = 0;
   }, [open, canonical, drill, model.status, place]);
 
-  // The Settings tour's step names the screen it shows.
-  const tourStep = useUi((s) => (s.coachTour?.id === "settings" ? s.coachTour.step : -1));
-  useEffect(() => {
-    if (!open || tourStep < 0) return;
-    const want = TOURS.settings.steps[tourStep]?.screen;
-    if (want) go(want);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, tourStep]);
-
   if (!open) return null;
 
   const props: ScreenProps = {
@@ -267,15 +253,12 @@ export function SettingsPage({ onOpenSysLogsPane }: { onOpenSysLogsPane?: () => 
   } else if (section) {
     const stacked = stackedParts(section);
     const drills = (section.parts || []).filter((p) => p.drill);
-    const first = stacked[0] ? screenDef(stacked[0].screen) : undefined;
-    const tour = first && "tour" in first && stacked.length === 1 ? first.tour : undefined;
     body = (
       <>
         <PageHead
           crumb={"Settings › " + section.label}
           title={section.label}
           lede={section.lede}
-          help={tour ? <TourButton tour={tour} /> : <TourButton tour="settings" />}
         />
         {section.door ? (
           <SectionRows

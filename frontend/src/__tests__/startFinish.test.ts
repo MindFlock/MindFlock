@@ -119,7 +119,7 @@ describe("one name per thing", () => {
   it("the welcome tour names no agent of its own", () => {
     const tour = code("lib/tours/welcome.ts");
     expect(tour).not.toContain("Claude");
-    expect(tour).toContain("① Install your agent");
+    expect(tour).toContain('title: "About this page"');
   });
 
   it("Intake's scheduled rows say THE schedule line", () => {

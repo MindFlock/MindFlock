@@ -1,62 +1,91 @@
-/** The welcome card, opened by hand (a replay): the picture in one breath
- * (docs/vocabulary.md), in two layers: a plain lead anyone reads (MindFlock
- * runs AI agents for you, several at once), then the precise model (a
- * session is one agent on its own branch — its own copy of the code; its
- * route is the steps until it is merged; the Overview shows every route and
- * what needs you), the three-part sketch of it (VisionPicture: session → route → Needs
- * you), and one button. "Let's go" hands over to the Welcome tour
- * (lib/tours/welcome.ts): three coach marks over the Get set up checklist,
- * the three steps to a first session. Skip, Esc and the backdrop just close
- * it.
+/** The one welcome (SPEC §10.1, the landing row; §10.3; decision 83): a card
+ * in the corner, the place and shape of an ask, after the first session
+ * starts.
  *
- * Every exit marks it seen (the synced `welcome_tour` pref, on every device),
- * so it never comes back by itself — there is no button here that leaves it
- * half-finished and re-armed. It used to be five slides describing a grid,
- * shipping and Intake that weren't on screen yet, over the checklist that
- * was the actual path; those surfaces now have their own tours, from the
- * "?" in each dialog's header. The picture alone is reopenable from
- * Settings → General → Help → How MindFlock works (./HowItWorks).
+ *   [logo] Your first bird is flying                               [×]
+ *   Claude Code is working on health-endpoint. Keep working: Needs you
+ *   tells you when it wants you.
+ *                                   Got it   [Show me around (1 min)]
+ *   ─────────────────────────────────────────────────────────────────
+ *   This is the only tour. Every page has “About this page” …
  *
- * It no longer opens by itself. A first run's one surface is the first-run
- * card (components/firstrun, SPEC §10.3), which marks this welcome seen when
- * it closes, so an updater who saw it on 0.x and a newcomer who finished or
- * skipped the card are told apart from someone on their very first launch.
- * It opens only when asked: the palette ("Replay welcome tour"), the ? sheet
- * and Settings → General → Tours. */
+ * It never takes the keyboard: nothing in it is focused when it appears, it
+ * has no focus trap and no global keys, so typing stays where it was. Esc
+ * closes it only while focus is inside it. "Show me around (1 min)" is the
+ * only tour (lib/tours/welcome.ts: About this page, Needs you, + New; Esc
+ * ends it).
+ *
+ * Opened by the first-run card's Start (components/firstrun/StepTask
+ * `showWelcome({ agent, title })`), and after that only when asked for:
+ * Settings › General › Help "Show the welcome again", the palette and the
+ * shortcuts sheet (the store's `openTour`). Asked for later, it speaks of the
+ * focused session (else the first on the rail), or, with none, says what MindFlock does.
+ * Nothing else opens by itself. The open flag is the store's `tourOpen`; every
+ * close marks the welcome seen (synced pref `welcome_tour`). Not drawn on a
+ * phone-sized window (under 600 px), where the corner is the whole screen. */
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, type KeyboardEvent } from "react";
+import { create } from "zustand";
 import { useUi } from "../../state/store";
+import { useInstances } from "../../state/queries";
+import { agentName } from "../../lib/agentNames";
 import { isReleaseVersion, laterVersion } from "../../lib/whatsNew";
+import { FIRST_RUN_WELCOME_LINE } from "../../lib/onboarding";
 import { readLocalSeen, saveSeen, useWhatsNew } from "../whatsNew/seen";
-import { Modal } from "../Modal";
-import { findTarget } from "./CoachTour";
-import { VISION_BREATH } from "../../lib/onboarding";
-import { VisionPicture } from "./VisionPicture";
+import { Button } from "../ui/Button";
 import "./WelcomeTour.css";
 
-/** The card's words (pinned by the tests): the picture in one breath — its
- * first sentence as the lead, the rest as one paragraph — then what happens
- * next. */
-export const WELCOME_TITLE = "Welcome to MindFlock";
-export const WELCOME_LINES = [
-  VISION_BREATH[0],
-  VISION_BREATH.slice(1).join(" "),
-  "Three steps and your first agent is running.",
-];
+// --- The words (exact copy, SPEC §10.1) ------------------------------------
 
-/** "Let's go": the Welcome tour over the checklist. On the empty grid the
- * checklist is already there; anywhere else (a replay with sessions open) the
- * Setup dialog brings it up first. */
-export function startWelcomeTour(): void {
+export const BIRD_TITLE = "Your first bird is flying";
+export const GOT_IT = "Got it";
+export const SHOW_ME_AROUND = "Show me around (1 min)";
+export const ONLY_TOUR = "This is the only tour. Every page has “About this page” at its bottom right.";
+export const SHOW_WELCOME_AGAIN = "Show the welcome again";
+
+/** The card's line for a session: who is working on what. */
+export function landingLine(agent: string, title: string): string {
+  return `${agent} is working on ${title}. Keep working: Needs you tells you when it wants you.`;
+}
+
+/** The card's line with no session to name. */
+export const NO_SESSION_LINE = FIRST_RUN_WELCOME_LINE + " Needs you tells you when it wants you.";
+
+// --- What it speaks of ---------------------------------------------------------
+
+/** The session the card names: the one Start just made, when it says so. */
+interface WelcomeAbout {
+  agent: string;
+  title: string;
+}
+const useWelcomeAbout = create<{ about: WelcomeAbout | null }>(() => ({ about: null }));
+
+/** Show the one welcome card: from Start with the new session, or asked for
+ * again (no argument: it names the focused session). Ends any coach tour. */
+export function showWelcome(about?: WelcomeAbout): void {
+  useWelcomeAbout.setState({ about: about ?? null });
   const ui = useUi.getState();
-  if (typeof document !== "undefined" && !findTarget(document, ".setup-checklist")) ui.openDialogFor("setup");
+  if (ui.coachTour) ui.closeCoachTour();
+  ui.openTour();
+}
+
+/** "Show me around (1 min)": the card goes, the one tour starts. */
+export function showMeAround(): void {
+  const ui = useUi.getState();
+  ui.finishTour();
   ui.openCoachTour("welcome");
 }
 
-/** The brand mark, painted with the current accent via CSS mask. */
-function Logo() {
-  return <div className="wt-logo" role="img" aria-label="MindFlock" />;
+/** The line for a session pick (pure, for the tests): the session Start made,
+ * else the focused one, else the first on the rail; none → what MindFlock
+ * does. */
+export function welcomeLine(about: WelcomeAbout | null, sessions: readonly { title: string; program?: string }[], focused: string | null): string {
+  if (about) return landingLine(about.agent, about.title);
+  const s = sessions.find((i) => i.title === focused) || sessions[0];
+  return s ? landingLine(agentName(s.program || ""), s.title) : NO_SESSION_LINE;
 }
+
+// --- What's new for a newcomer (kept from the old welcome) --------------------
 
 /** The What's new version a newcomer's first welcome settles on: the
  * version they just installed (never lower than one already seen), so What's
@@ -66,13 +95,12 @@ export function newcomerSeen(running: string | null | undefined, seen: string | 
   return isReleaseVersion(running) ? laterVersion(running, seen) : null;
 }
 
-/** Record that a newcomer has nothing new to read (see newcomerSeen). Why it
- * is needed: What's new decides once GET /api/doctor gives it the running
- * version, which on a first launch takes seconds — and by then the welcome
- * has usually been closed, which makes What's new read the person as someone
- * who used MindFlock before and pop the whole 0.11–0.12 changelog over the
- * Get set up checklist. The first-run card's gate calls it when the card
- * closes (components/firstrun/FirstRunGate). */
+/** Record that a newcomer has nothing new to read (see newcomerSeen). What's
+ * new decides once GET /api/doctor gives it the running version, which on a
+ * first launch takes seconds — by then the first-run card has usually closed,
+ * which would make What's new read the person as someone who used MindFlock
+ * before and pop the whole changelog. The first-run card's gate calls it when
+ * the card closes (components/firstrun/FirstRunGate). */
 export function settleWhatsNewForNewcomer(running: string | null | undefined): void {
   const seen = newcomerSeen(running, laterVersion(useWhatsNew.getState().seen, readLocalSeen()));
   if (!seen) return;
@@ -80,8 +108,9 @@ export function settleWhatsNewForNewcomer(running: string | null | undefined): v
   useWhatsNew.setState({ seen });
 }
 
-/** Seen once it is CLOSED, by any exit (Let's go, Skip, Esc, the backdrop):
- * a replay marks the synced pref too, on every device. */
+// --- The card ------------------------------------------------------------------
+
+/** Seen once it is CLOSED, by any exit (Got it, ×, Show me around, Esc). */
 function useSeenOnClose() {
   const open = useUi((s) => s.tourOpen);
   const [wasOpen, setWasOpen] = useState(false);
@@ -97,48 +126,45 @@ function useSeenOnClose() {
 export function WelcomeTour() {
   useSeenOnClose();
   const open = useUi((s) => s.tourOpen);
-  // Hidden (not closed) while a setup dialog is up over it: .modal carries no
-  // z-index and this renders last in App.tsx, so it would paint on top of
-  // Settings, Flights (Intake) or the Setup checklist opened from elsewhere.
-  const covered = useUi((s) => s.openDialog === "settings" || s.openDialog === "intake" || s.openDialog === "setup");
-  const finishTour = useUi((s) => s.finishTour);
-  if (!open || covered) return null;
+  if (!open) return null;
+  return <LiveWelcomeCard />;
+}
 
-  const letsGo = () => {
+/** The card with its line from the live state. */
+function LiveWelcomeCard() {
+  const about = useWelcomeAbout((s) => s.about);
+  const focused = useUi((s) => s.focused);
+  const { data } = useInstances();
+  return <WelcomeCard line={welcomeLine(about, (data || []).filter((i) => !i.device), focused)} />;
+}
+
+/** The card itself, given its line. Every button closes it (the store's
+ * `finishTour`); Show me around then starts the one tour. */
+export function WelcomeCard({ line }: { line: string }) {
+  const finishTour = () => useUi.getState().finishTour();
+  // Esc closes it only from inside: the card never listens to the page.
+  const onKeyDown = (e: KeyboardEvent<HTMLElement>) => {
+    if (e.key !== "Escape") return;
+    e.stopPropagation();
     finishTour();
-    startWelcomeTour();
   };
-
   return (
-    <Modal id="welcome-tour" role="dialog" aria-modal="true" aria-labelledby="wt-title" onClose={finishTour}>
-      <div className="wt-card">
-        <button type="button" className="btn btn-ghost btn-sm wt-skip" onClick={finishTour}>
-          Skip
-        </button>
-        <div className="wt-content">
-          <div className="wt-head">
-            <Logo />
-            <h2 className="wt-title" id="wt-title">
-              {WELCOME_TITLE}
-            </h2>
-          </div>
-          <p className="wt-body wt-lead">
-            <b>{WELCOME_LINES[0]}</b>
-          </p>
-          <VisionPicture />
-          {WELCOME_LINES.slice(1).map((line) => (
-            <p key={line} className="wt-body">
-              {line}
-            </p>
-          ))}
-        </div>
-        <div className="wt-foot">
-          {/* autoFocus: Enter is "Let's go", the one thing to do here. */}
-          <button type="button" className="btn btn-primary wt-go" autoFocus onClick={letsGo}>
-            Let's go
-          </button>
-        </div>
+    <aside className="welcome-corner" id="welcome-corner" role="group" aria-label="Welcome" onKeyDown={onKeyDown}>
+      <div className="wc-head">
+        <span className="wc-logo" aria-hidden="true" />
+        <b className="wc-title">{BIRD_TITLE}</b>
+        <Button variant="quiet" size="sm" icon="x" className="wc-x" aria-label="Close" title="Close" onClick={finishTour} />
       </div>
-    </Modal>
+      <p className="wc-line">{line}</p>
+      <div className="wc-acts">
+        <Button size="sm" className="wc-got" onClick={finishTour}>
+          {GOT_IT}
+        </Button>
+        <Button variant="primary" size="sm" className="wc-tour" onClick={showMeAround}>
+          {SHOW_ME_AROUND}
+        </Button>
+      </div>
+      <p className="wc-foot">{ONLY_TOUR}</p>
+    </aside>
   );
 }

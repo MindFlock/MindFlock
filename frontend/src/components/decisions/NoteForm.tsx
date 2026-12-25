@@ -78,6 +78,9 @@ export interface NoteFormProps {
   /** A muted line under the form ("Restarting api…, your note goes in when
    * it's ready"). */
   hint?: string;
+  /** Suggested replies: a tap puts the words in the box, to send as they
+   * are or to add to (lib/cardFace `FaceNote.fills`). */
+  fills?: readonly string[];
 }
 
 /** The note form, in place of a card's buttons (see the header). */
@@ -92,6 +95,7 @@ export function NoteForm(p: NoteFormProps) {
   };
   const size = p.compact ? "sm" : "md";
   const also = p.alsoSent || [];
+  const fills = p.fills || [];
   return (
     <form
       className={"dc-note" + (p.compact ? " dcc-note" : "")}
@@ -119,6 +123,23 @@ export function NoteForm(p: NoteFormProps) {
           else send();
         }}
       />
+      {fills.length > 0 && (
+        <div className="dc-note-fills" role="group" aria-label="Suggested replies">
+          {fills.map((t) => (
+            <Chip
+              key={t}
+              outline
+              title={"Use: " + t}
+              onClick={() => {
+                p.onText(t);
+                ref.current?.focus();
+              }}
+            >
+              {t}
+            </Chip>
+          ))}
+        </div>
+      )}
       {also.length > 0 && (
         <div className="dc-note-also">
           <span className="dc-note-also-label">Also sent:</span>

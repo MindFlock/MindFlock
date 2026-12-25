@@ -18,7 +18,9 @@
   Map): ``{ok, view, session?}``.
 
 A guest link gets 403; so does a note from a paired phone that may only
-answer (``code: "answer_only"``). Such a phone's No on a card that needs a
+answer (``code: "answer_only"``), and an op such a phone may not make on
+that kind of card (``core.phone_gate.ANSWER_ONLY_CARD_OPS``: approving a
+repository's setup, raising a budget). Such a phone's No on a card that needs a
 note goes with a fixed one instead: "Declined from an answer-only iPhone, no
 note." (:func:`declined_note`). ``decisions.changed`` (``data: {count, counts, ids}``)
 is emitted on the event bus whenever the list really changes.
@@ -220,6 +222,13 @@ async def decisions_op(card_id: str, op: str, request: Request) -> JSONResponse:
         return JSONResponse(
             {"error": "this card has no %r action" % op, "code": "unknown_op"},
             status_code=400,
+        )
+    if _answer_only_phone(request) and not _phone_gate.answer_only_card_op(
+        str(card.get("kind") or ""), op
+    ):
+        return JSONResponse(
+            {"error": _phone_gate.ANSWER_ONLY_CARD_REFUSAL, "code": "answer_only"},
+            status_code=403,
         )
     # The note rule (SPEC §6.3): the one place a No without a note is
     # refused; MindFlock's own asks never carry ``note_required``.

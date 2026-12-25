@@ -1370,6 +1370,31 @@ button.stagechip.bgchip.bg-stuck:focus-visible {
   color: var(--muted);
 }
 
+/* Appearance › Layout's optional row items (off by default, T-162): the
+   state word after the name, and the running time before the route dots. */
+/* The state word gives way first. The row wraps, and a wrapping row breaks
+ * lines by each item's own width before anything shrinks: so the word's
+ * width counts as nothing, it takes the room that is left (the large grow
+ * beats .row-end's), and it is cut with an ellipsis when there is little. */
+.inst .row-word {
+  flex: 999 1 0;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--muted);
+  font-size: var(--fs-micro);
+  white-space: nowrap;
+}
+
+.inst .row-time {
+  flex: none;
+  margin-right: var(--s1);
+  color: var(--muted);
+  font-size: var(--fs-micro);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
 /* A lead's flock count and its fold. */
 .inst .row-flock {
   flex: none;

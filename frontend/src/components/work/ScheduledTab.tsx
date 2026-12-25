@@ -30,7 +30,7 @@
  * (ScheduledTabView) so it is tested without a DOM, and the pure helpers its
  * rows read. */
 
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import { Icon } from "../../icons";
 import type { OutboxResponse, OutboxWaiting } from "../../api/types";
 import { buttonWords, type Pair } from "../../lib/buttonWords";
@@ -71,8 +71,6 @@ import {
   type ScheduledFlyway,
 } from "../dialogs/TemplatesDialog";
 import { embeddedGuard } from "../flights/embedGuard";
-import { TourButton } from "../onboarding/TourButton";
-import { useAutoTour } from "../onboarding/useAutoTour";
 import { STATE_WORDS } from "../../lib/stateWords";
 import { PathField } from "../PathField";
 import { routeStarts } from "../routes/RouteList";
@@ -282,7 +280,6 @@ function SplitRun({
   menuLabel,
   entries,
   primary,
-  tour,
 }: {
   label: ReactNode;
   onRun(): void;
@@ -291,12 +288,11 @@ function SplitRun({
   menuLabel: string;
   entries: MenuEntry[];
   primary?: boolean;
-  tour?: string;
 }) {
   const m = useMenuTrigger<HTMLButtonElement>();
   return (
     <span className="scd-split">
-      <Button size="sm" variant={primary ? "primary" : "secondary"} className="scd-run" disabled={disabled} title={why} onClick={onRun} data-tour={tour}>
+      <Button size="sm" variant={primary ? "primary" : "secondary"} className="scd-run" disabled={disabled} title={why} onClick={onRun}>
         {label}
       </Button>
       <Button
@@ -344,6 +340,17 @@ export type ScheduledTabViewProps = ScheduleViewProps & {
 };
 
 const NO_WORDS: Pair = buttonWords("scheduled_failure");
+
+/** A delete question opens on "Keep it", never on the dialog (where Enter
+ * runs Delete): ui/Confirm's own initialFocus, pointed at its Keep it button
+ * once it is drawn (as SessionMenu's Delete… does). */
+const KEEP_FOCUS = {
+  get current() {
+    if (typeof document === "undefined") return null;
+    const all = document.querySelectorAll<HTMLElement>(".ui-confirm .ui-dlg-cancel");
+    return all[all.length - 1] ?? null;
+  },
+} as RefObject<HTMLElement | null>;
 
 /** Markup only: everything it shows comes in as props. */
 export function ScheduledTabView(p: ScheduledTabViewProps) {
@@ -620,7 +627,6 @@ export function ScheduledTabView(p: ScheduledTabViewProps) {
               why={!isPlan && runProblem(t) ? "Run now needs a folder" : "Starts a new session now"}
               menuLabel={menuLabel}
               entries={menu}
-              tour="schedule-run"
             />
           )}
         </span>
@@ -812,7 +818,6 @@ export function ScheduledTabView(p: ScheduledTabViewProps) {
       <IncomingHead
         pill={n > 0 ? n + " on a timer" : undefined}
         line="Everything here starts a new session by itself on a timer, or now with Run now. To send text to a session that's already running, use Prompts."
-        actions={<TourButton tour="schedule" />}
       />
       {elsewhere ? (
         <p className="scd-note" id="schedule-elsewhere">
@@ -904,6 +909,7 @@ export function ScheduledTabView(p: ScheduledTabViewProps) {
           }
           verb={busy ? "Deleting…" : "Delete"}
           destructive
+          initialFocus={KEEP_FOCUS}
           onConfirm={() => p.onDelete(askTpl.name)}
           onCancel={() => p.dispatch({ t: "cancel" })}
         >
@@ -916,6 +922,7 @@ export function ScheduledTabView(p: ScheduledTabViewProps) {
           body="Its schedule goes with it. Sessions it started stay."
           verb={p.planDelete.busy ? "Deleting…" : "Delete route"}
           destructive
+          initialFocus={KEEP_FOCUS}
           onConfirm={() => p.onDeletePlan?.(askPlan)}
           onCancel={() => p.onAskDeletePlan?.(null)}
         >
@@ -933,7 +940,6 @@ export function ScheduledTabView(p: ScheduledTabViewProps) {
  * "scheduled:run:<key>", "scheduled:<schedule link>"). */
 export function ScheduledTab({ target }: { target: string | null }) {
   const { run, link } = readScheduledTarget(target);
-  useAutoTour("schedule", true);
   const sched = useSchedule(link);
   const failures = useScheduledFailures();
   const set = useCardWordSet();

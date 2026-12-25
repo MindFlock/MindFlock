@@ -57,10 +57,8 @@ import { Advanced } from "./screens/Advanced";
 import { Spending } from "./screens/Spending";
 import { ThisComputer } from "./screens/ThisComputer";
 import { Extensions } from "./screens/Extensions";
-import { CodeTree } from "./experimental/CodeTree";
+import { Experimental } from "./screens/Experimental";
 import { Traffic } from "./screens/Traffic";
-import { TourButton } from "../onboarding/TourButton";
-import type { TourId } from "../../lib/tours";
 
 export interface ScreenProps {
   active: boolean;
@@ -86,13 +84,11 @@ interface ScreenDef {
    * trackers" and "Projects & git", non-programmers the plain names). It
    * rides the nav item's tooltip with the lede, so the label stays plain. */
   term?: string;
-  /** A guided tour of this one screen: its "?" sits beside the title. */
-  tour?: TourId;
   el: (p: ScreenProps) => React.ReactNode;
 }
 
 export const SCREENS = [
-  { key: "general", label: "General", lede: "How sessions behave day to day, and the guided tours.", el: (p) => <General {...p} /> },
+  { key: "general", label: "General", lede: "How sessions behave day to day, and help.", el: (p) => <General {...p} /> },
   { key: "appearance", label: "Appearance", lede: "Light or dark, theme, accent, and motion.", el: (p) => <Appearance {...p} /> },
   { key: "notifications", label: "Notifications", lede: "Where alerts reach you, and which events send one.", el: (p) => <Notifications {...p} /> },
   { key: "coding", label: "Agents", lede: "The agent new sessions start with, and how many run at once.", el: (p) => <CodingCli {...p} /> },
@@ -112,7 +108,7 @@ export const SCREENS = [
   { key: "voice", label: "Voice", lede: "Talk to your sessions and hear them answer, here and on your phone.", el: (p) => <Voice {...p} /> },
   { key: "devices", label: "Your devices", lede: "Your other computers: pair them, reach them, share settings.", el: (p) => <Devices {...p} /> },
   { key: "mobile", label: "Your phone", lede: "Use MindFlock from your phone.", el: (p) => <Mobile {...p} /> },
-  { key: "peer", label: "People", lede: "Invite someone or join them, then share sessions, a folder or a feature.", tour: "people", el: (p) => <PeerLinks {...p} /> },
+  { key: "peer", label: "People", lede: "Invite someone or join them, then share sessions, a folder or a feature.", el: (p) => <PeerLinks {...p} /> },
   { key: "security", label: "Access & security", lede: "The access token, and who may open MindFlock in a browser.", el: (p) => <Security {...p} /> },
   { key: "extensions", label: "Extensions", lede: "Add-ons that bring their own sidebar bar, dialogs and windows.", el: (p) => <Extensions {...p} /> },
   { key: "doctor", label: "Doctor", lede: "Check the tools MindFlock needs, and install what is missing.", el: (p) => <Doctor {...p} /> },
@@ -125,9 +121,9 @@ export const SCREENS = [
   // clicks), not something an end user's build needs — filtered out below
   // unless this is a --mindflock-dev shell.
   { key: "traffic", label: "Site traffic", lede: "MindFlock's own reach: stars, downloads and link clicks.", el: (p) => <Traffic {...p} /> },
-  // The last section, always in the nav (SPEC §9.7). Holds the Code tree
-  // switch today (OD-82); T-162 gathers the other experiments into it.
-  { key: "experimental", label: "Experimental", lede: "Advanced, rarely needed or unfinished. Each is off until you turn it on, unless you already used it.", el: () => <CodeTree /> },
+  // The last section, always in the nav (SPEC §9.7, T-162): every
+  // experiment, each off until turned on unless this computer used it.
+  { key: "experimental", label: "Experimental", lede: "Advanced, rarely needed or unfinished. Each is off until you turn it on, unless you already used it.", el: (p) => <Experimental {...p} /> },
 ] as const satisfies readonly ScreenDef[];
 
 /** A nav item's tooltip: its lede, and the precise term when the label is
@@ -144,12 +140,11 @@ export function navTitle(s: { label: string; lede?: string; term?: string }): st
  * whatever came first — a small capitals section label that repeated the nav
  * ("ACCOUNTS"), a status line, or straight into a field (General) — so no
  * two screens started the same way. */
-export function ScreenHead({ label, lede, tour }: { label: string; lede?: string; tour?: TourId }) {
+export function ScreenHead({ label, lede }: { label: string; lede?: string }) {
   return (
     <header className="set-screen-head">
       <div className="set-screen-title-row">
         <h3 className="set-screen-title">{label}</h3>
-        {tour ? <TourButton tour={tour} /> : null}
       </div>
       {lede ? <p className="set-screen-lede">{lede}</p> : null}
     </header>
@@ -171,7 +166,7 @@ export function ScreenSection({ screen, title, head, props }: { screen: string; 
       data-part={def.key}
       data-caps-need={def.key === "workspace" ? "git" : undefined}
     >
-      {head ? <ScreenHead label={title || def.label} lede={def.lede} tour={"tour" in def ? def.tour : undefined} /> : null}
+      {head ? <ScreenHead label={title || def.label} lede={def.lede} /> : null}
       {def.el(props)}
     </section>
   );
@@ -295,8 +290,8 @@ export const SECTIONS = [
       { screen: "traffic", title: "Site traffic", drill: true, dev: true },
     ],
   },
-  // Always in the nav, last (SPEC §9.7, OD-82). T-162 fills it out.
-  { id: "experimental", group: "mindflock", label: "Experimental", icon: "idea", lede: "Advanced, rarely needed or unfinished.", parts: [{ screen: "experimental" }] },
+  // Always in the nav, last (SPEC §9.7, OD-82, T-162).
+  { id: "experimental", group: "mindflock", label: "Experimental", icon: "idea", lede: "Advanced, rarely needed or unfinished.", parts: [{ screen: "experimental", bare: true }] },
 ] as const satisfies readonly SettingsSectionDef[];
 
 export type SettingsSectionId = (typeof SECTIONS)[number]["id"];
