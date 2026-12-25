@@ -16,7 +16,7 @@
  * Nothing here fetches; `placeFromPick` turns the router's answer into a
  * place. */
 
-import { whyLine, type RoutePick } from "../router/routerModel";
+import { namesLine, whyLine, type RoutePick } from "./placer";
 
 // --------------------------------------------------------------------------- //
 // Splitting
@@ -45,7 +45,9 @@ export function tidyThought(t: string): string {
 export type ScheduleSpec = { at: string; days: "daily" | "weekdays" } | { cron: string };
 
 export type Place =
-  | { kind: "session"; title: string; how: string; why: string; confidence: string }
+  /** `also`: the other sessions named with it ("@a @b pull main"): each
+   * gets the same words. */
+  | { kind: "session"; title: string; how: string; why: string; confidence: string; also?: string[] }
   | { kind: "new"; repoPath?: string; repoName?: string; why: string }
   | { kind: "idea"; why: string }
   | { kind: "schedule"; when: string; schedule: ScheduleSpec; prompt: string; why: string; repoPath?: string };
@@ -80,6 +82,22 @@ export function namedSession(thought: string, names: readonly string[]): { title
     return { title: name, text: body ? tidyThought(body) : t };
   }
   return null;
+}
+
+/** The sessions named at the very front, "@a @b pull main" → [a, b] and
+ * "Pull main"; null unless two or more names lead and every one matches. */
+export function leadingNames(thought: string, names: readonly string[]): { titles: string[]; text: string } | null {
+  const lower = new Map(names.filter(Boolean).map((n) => [n.toLowerCase(), n]));
+  const titles: string[] = [];
+  let rest = thought.trim();
+  for (let m = /^@([A-Za-z0-9_.-]+)[\s,]*/.exec(rest); m; m = /^@([A-Za-z0-9_.-]+)[\s,]*/.exec(rest)) {
+    const hit = lower.get(m[1].toLowerCase());
+    if (!hit) return null;
+    if (!titles.includes(hit)) titles.push(hit);
+    rest = rest.slice(m[0].length);
+  }
+  if (titles.length < 2 || !rest.trim()) return null;
+  return { titles, text: tidyThought(rest) };
 }
 
 /** "eventually", "someday", "one day", "maybe": an idea for later. */
@@ -142,6 +160,11 @@ export function scheduleCue(thought: string): { when: string; schedule: Schedule
  * an idea, a schedule; null = ask the router. Names first (T-139's order). */
 export function placeByCue(thought: string, names: readonly string[]): Piece | null {
   const quote = tidyThought(thought);
+  const several = leadingNames(thought, names);
+  if (several) {
+    const [title, ...also] = several.titles;
+    return { quote, text: several.text, to: { kind: "session", title, also, how: "name", why: "You named them", confidence: "high" }, why: "", choices: [] };
+  }
   const named = namedSession(thought, names);
   if (named) return { quote, text: named.text, to: { kind: "session", title: named.title, how: "name", why: "You named it", confidence: "high" }, why: "", choices: [] };
   const sched = scheduleCue(thought);
@@ -160,7 +183,8 @@ export function placeFromPick(thought: string, pick: RoutePick): Piece {
   const why = whyLine({ how: pick.how, reason: pick.reason }) || pick.reason;
   const target = pick.target || (pick.targets.length ? pick.targets[0] : null);
   if (target && pick.confidence === "high") {
-    return { quote, text, to: { kind: "session", title: target, how: pick.how, why, confidence: "high" }, why: "", choices: [] };
+    const also = pick.targets.filter((t) => t !== target);
+    return { quote, text, to: { kind: "session", title: target, ...(also.length ? { also } : {}), how: pick.how, why, confidence: "high" }, why: "", choices: [] };
   }
   if (!target && pick.new) return { quote, text, to: newPlace, why: "", choices: [] };
   const sessions = [...(target ? [target] : []), ...pick.choices].filter((t, i, a) => t && a.indexOf(t) === i);
@@ -192,7 +216,7 @@ export function waitingPiece(thought: string): Piece {
 /** "csv-export", "New session · in acme-api", "Saved as an idea",
  * "Scheduled · Fridays at 9:00": where a place is, as a row says it. */
 export function placeWords(p: Place): string {
-  if (p.kind === "session") return p.title;
+  if (p.kind === "session") return namesLine([p.title, ...(p.also || [])]);
   if (p.kind === "new") return "New session" + (p.repoName ? " · in " + p.repoName : "");
   if (p.kind === "idea") return "Saved as an idea";
   return "Scheduled · " + p.when;

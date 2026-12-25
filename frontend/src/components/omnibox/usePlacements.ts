@@ -5,7 +5,7 @@
  * the others. */
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { routePrompt, type RoutePick } from "../router/routerModel";
+import { routePrompt, type RoutePick } from "./placer";
 import { placeByCue, placeFromPick, splitThoughts, waitingPiece, type Piece } from "./thoughts";
 
 /** Milliseconds typing must pause before the router is asked. */

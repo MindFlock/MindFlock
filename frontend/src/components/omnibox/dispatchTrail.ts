@@ -18,7 +18,7 @@ import { api, ApiError } from "../../api/client";
 import { holdWorking, releaseWorking } from "../../state/queries";
 import { noteSent } from "../../lib/tileState";
 import { scheduleName } from "../work/WorkBox";
-import { routePrompt } from "../router/routerModel";
+import { routePrompt } from "./placer";
 import { instances } from "../../lib/sessionActions";
 import { placeWords, type Piece, type Place } from "./thoughts";
 
@@ -92,16 +92,19 @@ function errText(err: unknown): string {
 export const sendPiece: Send = async (p) => {
   const to = p.to as Place;
   if (to.kind === "session") {
-    holdWorking(to.title); // its row says Working at once
-    try {
-      const r = await api<{ item?: { status?: string } }>("/api/router/send", {
-        json: { text: p.text, target: to.title, how: to.how, reason: to.why, confidence: to.confidence },
-      });
-      if (r?.item?.status === "queued") releaseWorking(to.title);
-      noteSent(to.title, p.text);
-    } catch (err) {
-      releaseWorking(to.title);
-      throw err;
+    // Each session named gets the same words, one after the other.
+    for (const title of [to.title, ...(to.also || [])]) {
+      holdWorking(title); // its row says Working at once
+      try {
+        const r = await api<{ item?: { status?: string } }>("/api/router/send", {
+          json: { text: p.text, target: title, how: to.how, reason: to.why, confidence: to.confidence },
+        });
+        if (r?.item?.status === "queued") releaseWorking(title);
+        noteSent(title, p.text);
+      } catch (err) {
+        releaseWorking(title);
+        throw err;
+      }
     }
   } else if (to.kind === "new") {
     await api("/api/router/send", { json: { text: p.text, new: true, repo_path: to.repoPath || undefined, start_anyway: p.startAnyway || undefined } });

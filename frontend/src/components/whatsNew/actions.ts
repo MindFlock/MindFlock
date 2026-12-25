@@ -9,7 +9,7 @@ import { openSettings } from "../../lib/openSettings";
 import { useUi } from "../../state/store";
 import { replayTour } from "../onboarding/replayTour";
 import { openSkyGuide } from "../flights/SkyGuide";
-import { openRouter } from "../../lib/promptRouter";
+import { openRecentlySent } from "../omnibox/placer";
 
 export const WHATS_NEW_ACTIONS: Record<string, () => void> = {
   /** The Sky view. */
@@ -29,8 +29,9 @@ export const WHATS_NEW_ACTIONS: Record<string, () => void> = {
   schedule: () => useUi.getState().openDialogFor("schedule"),
   /** The idea backlog. */
   ideas: () => useUi.getState().openDialogFor("ideas"),
-  /** The Router window (one box, the right session). */
-  router: () => openRouter(),
+  /** 0.24's one box for every session: now the top box, on what was sent
+   * (the id stays: 0.24's release notes name it). */
+  router: () => openRecentlySent(),
   settings: () => openSettings(),
   /** Settings → Coding agents (which agent CLIs a session can run). */
   agents: () => openSettings("coding"),

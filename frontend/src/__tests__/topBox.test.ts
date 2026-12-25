@@ -23,7 +23,7 @@ const { useUi } = await import("../state/store");
 const { TopBox, TopBoxField } = await import("../components/omnibox/TopBox");
 const { QueryClient, QueryClientProvider } = await import("@tanstack/react-query");
 
-import type { RoutePick } from "../components/router/routerModel";
+import type { RoutePick } from "../components/omnibox/placer";
 
 // The queries' poll intervals read `document.hidden`; a server render has no
 // document, so a quiet one stands in (after the store has loaded).
@@ -312,7 +312,8 @@ describe("the trail after Enter", () => {
   it("a session's piece goes through the router's send and its tile says You sent", () => {
     const src = code("components/omnibox/dispatchTrail.ts");
     expect(src).toContain('await api<{ item?: { status?: string } }>("/api/router/send", {');
-    expect(src).toContain("noteSent(to.title, p.text);");
+    expect(src).toContain("for (const title of [to.title, ...(to.also || [])]) {");
+    expect(src).toContain("noteSent(title, p.text);");
     expect(src).toContain('await api("/api/ideas", { json: { text: p.text } });');
   });
 });

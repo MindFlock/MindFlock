@@ -774,7 +774,7 @@ export const KEYMAP: KeymapEntry[] = [
     key: "p",
     alt: true,
     id: "router",
-    help: ["Navigation", "Alt+P", "The top box (the old Router key)"],
+    help: ["Navigation", "Alt+P", "The top box, to tell your agents anything"],
     when: () => !isEditingTarget(document.activeElement),
     run: () => _host?.togglePalette(),
   },
