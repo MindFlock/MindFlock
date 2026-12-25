@@ -147,6 +147,12 @@ GLYPHS = {
     "verify": "k-review",
     "memory": "k-move",
     "share_history": "k-question",
+    # core.decision_kinds (T-165)
+    "setup": "k-permission",
+    "budget": "k-paused",
+    "scope": "k-permission",
+    "branch_moved": "k-ship",
+    "pr_checks": "k-failed",
 }
 
 #: How far a Yes on a review can carry the work (SPEC §6.1.1), in words.
@@ -307,7 +313,7 @@ def _no(label: str, effect: str, op: str = "no", *, note=False):
 #: MindFlock's own questions: nobody would read a note, so their No is one
 #: click on every surface (switch account, move a session, bring it back,
 #: leave a failed scheduled run, leave a helper that holds too much memory,
-#: leave an agent closed). :func:`_card` clears ``note_required`` on these
+#: leave an agent closed, leave a session stopped at its budget). :func:`_card` clears ``note_required`` on these
 #: kinds whatever their builder said.
 OWN_ASKS = frozenset(
     {
@@ -317,6 +323,7 @@ OWN_ASKS = frozenset(
         "scheduled_failure",
         "memory",
         "agent_closed",
+        "budget",
     }
 )
 
@@ -1142,8 +1149,19 @@ def _helper_card(ctx: _Ctx, w: dict) -> dict:
     if "leave_helper" in actions:
         acts["no"] = [_post("/api/self/leave/%s" % _enc(hid))]
         no = _no(
-            "Leave it", "No restart; it is not raised again until it grows by half"
+            "Leave it alone",
+            "No restart; it is not raised again until it grows by half",
         )
+    # The 0.24 card's other answers [Q12], as extras: Allow it (a server that
+    # settles above its allowance), Keep restarting it. Changing the
+    # allowance takes a number: the web card's note form, never the phone.
+    extras: List[dict] = []
+    if "allow_helper" in actions:
+        acts["allow"] = [_post("/api/self/allow/%s" % _enc(hid))]
+        extras.append({"label": "Allow it", "op": "allow"})
+    if "keep_helper" in actions:
+        acts["keep"] = [_post("/api/self/keep/%s" % _enc(hid))]
+        extras.append({"label": "Keep restarting it", "op": "keep"})
     return _card(
         ctx,
         "memory",
@@ -1158,6 +1176,7 @@ def _helper_card(ctx: _Ctx, w: dict) -> dict:
         yes=yes,
         no=no,
         acts=acts,
+        extras=extras,
         subject=str(h.get("label") or "MindFlock"),
     )
 
