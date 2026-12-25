@@ -27,6 +27,7 @@
  * (a tile, or Continue), the sign-in on Sign in. */
 
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from "react";
+import { handoffAgent } from "../../lib/firstRunHandoff";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "../../api/client";
 import type { AuthProfile, AuthProfilesResponse, SetupStatus } from "../../api/types";
@@ -124,10 +125,12 @@ export function shownTiles(tiles: AgentTile[], pick = ""): AgentTile[] {
   return out;
 }
 
-/** The prefilled pick: the first signed-in agent, else the first installed
- * one, else Claude Code (else the first there is). */
-export function defaultPick(tiles: AgentTile[]): string {
+/** The prefilled pick: the agent picked on the desktop app's install card
+ * when there was one and it is offered here, else the first signed-in agent,
+ * else the first installed one, else Claude Code (else the first there is). */
+export function defaultPick(tiles: AgentTile[], handedOver = ""): string {
   return (
+    (handedOver && tiles.find((t) => t.name === handedOver)?.name) ||
     tiles.find((t) => t.state === "signed-in")?.name ||
     tiles.find(isInstalled)?.name ||
     tiles.find((t) => t.name === "claude")?.name ||
@@ -283,7 +286,7 @@ export default function StepAgent({ setReady, setOnNext }: FirstRunStepProps) {
     (p) => p.id === profiles?.default_profile && p.kind === "api_key"
   );
   const tiles = agentTiles(status, { installing, failed, keyFor: keyProfile?.provider || "" });
-  const chosen = pick || defaultPick(tiles);
+  const chosen = pick || defaultPick(tiles, handoffAgent());
   const tile = tiles.find((t) => t.name === chosen);
 
   const setPick = (name: string) => {

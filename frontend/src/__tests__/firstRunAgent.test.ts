@@ -165,6 +165,9 @@ describe("the tiles", () => {
     const noClaude = setup(CATALOGUE.filter((a) => a.name !== "claude"));
     expect(defaultPick(agentTiles(noClaude))).toBe("codex");
     expect(defaultPick([])).toBe("");
+    // The desktop app's install card already asked: its pick wins when offered.
+    expect(defaultPick(agentTiles(signedIn()), "claude")).toBe("claude");
+    expect(defaultPick(agentTiles(signedIn()), "no-such-agent")).toBe("codex");
   });
 
   it("show the installed agents, then the featured ones, four at first; the rest behind Show all", () => {
