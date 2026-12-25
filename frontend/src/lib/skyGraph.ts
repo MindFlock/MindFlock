@@ -57,6 +57,23 @@ export const LABEL_PAD = 8;
  * beside it. */
 const PILL_CHAR = 6.4;
 const PILL_PAD = 20;
+/** The bird over a session's current stop (SkyChain `sky-chain-bird`): its
+ * drawn width, how high its sprite is at that width (Bird `spriteBox`,
+ * 216×160, then SkyLine.css's `zoom: 1.35`), the gap it keeps over the
+ * stop's top, its hover, and how much the far level of detail grows it
+ * (SkyLine.css `--sky-far-ui`, at most 1.4, with the gap). */
+export const BIRD_W = 22;
+const BIRD_H = Math.round(((BIRD_W * 160) / 216) * 1.35);
+const BIRD_GAP = 6;
+const BIRD_HOVER = 3;
+const BIRD_FAR = 1.4;
+/** The bird's own lane between a lane's task sentence (`.skl-purpose`) and
+ * its stops, plane px, the same at every zoom: the bird at its biggest
+ * (far out), its gap and its hover, and 3 px clear of the sentence. The
+ * bird never covers a letter and never stands on a stop. SkyLine sets it
+ * as `--sky-bird-lane`. */
+export const BIRD_LANE = Math.ceil((BIRD_H + BIRD_GAP + BIRD_HOVER) * BIRD_FAR) + 3;
+
 /** The id every chain's head node goes by. */
 export const HEAD_ID = "head";
 
