@@ -1,0 +1,189 @@
+/* Incoming › Scheduled (components/work/ScheduledTab, SPEC §8.4.2): rows of
+   what starts on a timer. Tokens only; colour only in status icons (the red
+   st-failed of a run that failed or did not start) — a red row is its icon
+   and its words, never a tinted band (SPEC §4.3). */
+
+/* A heading over a group of rows: icon, words, a count, a muted hint. */
+.scd-head {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--s2);
+  margin: 0;
+  padding: var(--s4) var(--s3) var(--s2);
+  font-size: var(--fs-sm);
+  font-weight: var(--fw-semibold);
+  color: var(--text);
+}
+.scd-head:first-child {
+  padding-top: var(--s2);
+}
+.scd-count {
+  color: var(--muted);
+  font-weight: var(--fw-medium);
+}
+.scd-head-hint {
+  color: var(--muted);
+  font-weight: normal;
+}
+
+/* One row: icon · name, then its lines · the buttons on the right. */
+.scd-row {
+  display: grid;
+  grid-template-columns: 18px minmax(0, 1fr) auto;
+  column-gap: var(--s3);
+  row-gap: 2px;
+  align-items: center;
+  padding: var(--s2) var(--s3);
+  border-radius: var(--r8);
+}
+.scd-row:hover {
+  background: var(--hover);
+}
+.scd-row.is-cur {
+  background: var(--sel);
+}
+.scd-ico {
+  grid-column: 1;
+  grid-row: 1;
+  display: inline-grid;
+  place-items: center;
+  color: var(--muted);
+}
+.scd-t {
+  grid-column: 2;
+  grid-row: 1;
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  min-width: 0;
+  font-weight: var(--fw-medium);
+  color: var(--text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.scd-chip {
+  padding: 0 var(--s2);
+  border-radius: var(--r10);
+  background: var(--panel-2);
+  color: var(--muted);
+  font-size: var(--fs-micro);
+  font-weight: var(--fw-medium);
+  line-height: 18px;
+}
+.scd-m {
+  grid-column: 2;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  column-gap: var(--s3);
+  row-gap: 2px;
+  min-width: 0;
+  font-size: var(--fs-sm);
+  color: var(--muted);
+}
+.scd-m > span {
+  min-width: 0;
+}
+.scd-last {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s1);
+}
+/* The words of a failed run stay the text colour: its icon carries the red. */
+.scd-last.is-failed {
+  color: var(--text);
+}
+.scd-a {
+  grid-column: 3;
+  grid-row: 1 / span 3;
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+}
+/* What opens under a row: the schedule row, the whole form, the folder
+   question, the recent runs. */
+.scd-under {
+  grid-column: 2 / -1;
+  min-width: 0;
+}
+.scd-under:empty {
+  display: none;
+}
+.scd-fold {
+  font-size: var(--fs-sm);
+  color: var(--muted);
+}
+.scd-fold > summary {
+  cursor: pointer;
+  width: max-content;
+}
+.scd-fold[open] > summary {
+  margin-bottom: var(--s1);
+}
+.scd-history {
+  margin: 0 0 var(--s1);
+  padding-left: var(--s4);
+}
+.scd-edit {
+  margin: var(--s2) 0;
+}
+
+/* Run now ▾: one split button. */
+.scd-split {
+  display: inline-flex;
+  align-items: stretch;
+}
+.scd-split > .scd-run,
+.scd-split > :first-child {
+  border-top-right-radius: 0;
+  border-bottom-right-radius: 0;
+}
+.scd-split > .scd-more {
+  border-top-left-radius: 0;
+  border-bottom-left-radius: 0;
+  border-left: 1px solid color-mix(in srgb, currentColor 25%, transparent);
+  padding-left: var(--s1);
+  padding-right: var(--s1);
+  min-width: 0;
+}
+.scd-more-solo {
+  padding-left: var(--s1);
+  padding-right: var(--s1);
+  min-width: 0;
+}
+.scd-add {
+  margin: var(--s2) 0 0 var(--s1);
+}
+.scd-add > .scd-more {
+  border-left-color: transparent;
+}
+
+.scd-none,
+.scd-note,
+.scd-load-error {
+  margin: 0;
+  padding: var(--s2) var(--s3);
+  font-size: var(--fs-sm);
+}
+.scd-note {
+  color: var(--muted);
+}
+
+/* The lower bar's Scheduled tab: a red dot and "1 failed". */
+.scd-failed-mark {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s1);
+  margin-left: var(--s2);
+  color: var(--muted);
+  font-weight: normal;
+}
+.scd-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--danger, var(--red));
+  flex: none;
+}

@@ -60,13 +60,16 @@ const BY_HASH: Record<string, DialogName> = {
   intake: "intake",
   todo: "todo",
   settings: "settings",
+  // The Schedule window's links (and Templates', its name before): they land
+  // on Incoming › Scheduled (T-055), rewritten by parseHash below.
   schedule: "schedule",
-  // Schedule's name before it moved to the top bar: an old link still lands.
   templates: "schedule",
 };
 const BY_DIALOG: Partial<Record<DialogName, string>> = {
   ...Object.fromEntries(Object.entries(BY_HASH).map(([h, d]) => [d, h])),
   intake: "incoming",
+  // Never held by the store (it opens Incoming › Scheduled), but a door that
+  // asks for it is said as where it lands.
   schedule: "schedule",
   templates: "schedule",
 };
@@ -77,14 +80,16 @@ export interface Surface {
 }
 
 /** The hash for an open dialog, or "" when it isn't a surface. The target
- * (a Settings screen, an Intake tab) rides after a slash; Schedule's "new"
- * (reopen New on close) is internal and left out. */
+ * (a Settings screen, an Incoming tab) rides after a slash; what follows
+ * Incoming's "scheduled:" (the run a card opened it on, "new" = hand back to
+ * New) is internal and left out: the address is `#incoming/scheduled`. */
 export function hashFor(name: DialogName | null, target: string | null): string {
   const h = name ? BY_DIALOG[name] : undefined;
   if (!h) return "";
   // Settings' places keep their slashes (`#settings/health/logs`, SPEC §9.1).
   const enc = h === "settings" ? target?.split("/").map(encodeURIComponent).join("/") : target && encodeURIComponent(target);
-  const t = target && !(h === "schedule" && target === "new") ? "/" + enc : "";
+  if ((h === "incoming" && target?.startsWith("scheduled:")) || h === "schedule") return "#incoming/scheduled";
+  const t = target ? "/" + enc : "";
   return "#" + h + t;
 }
 
@@ -94,6 +99,9 @@ export function parseHash(hash: string): Surface | null {
   if (!m || !BY_HASH[m[1]]) return null;
   // New's Incoming tab before 1.0: Incoming is a view of its own (T-053).
   if (m[1] === "new" && m[2] === "incoming") return { name: "intake", target: null };
+  // New's Scheduled tab before 1.0, and the Schedule window: Incoming ›
+  // Scheduled (T-055).
+  if (m[1] === "new" && m[2] === "scheduled") return { name: "intake", target: "scheduled" };
   let target: string | null = null;
   if (m[2]) {
     try {
@@ -245,7 +253,7 @@ export function installSurfaceHash(win: Window = window): () => void {
 
   // A link (or a reload) that names a surface opens it — and an old one
   // (#flights/sources/tickets, #templates) is rewritten in place to where it
-  // landed (#intake/tickets, #schedule), so Back from it closes rather than
+  // landed (#incoming/tickets, #incoming/scheduled), so Back from it closes rather than
   // re-opens. A view hash sets the view; no hash keeps the one this device
   // remembers.
   const first = parseHash(loc.hash);

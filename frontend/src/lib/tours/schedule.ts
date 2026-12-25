@@ -2,9 +2,8 @@
  * Schedule lives, Create a template, Name + Folder (what makes it runnable),
  * Task, Run on a schedule (and its next-runs line), ▶ Run now.
  *
- * Step 1 rings ⋯ More, where Schedule's row is until Incoming › Scheduled
- * holds it (T-019 took its top-bar button away), else the dialog's own
- * create button. Steps 3–5 ring the form's fields once it is open (they
+ * Steps 1 and 2 ring Incoming › Scheduled's "Schedule a task" (the page
+ * holds Schedule since T-055), else ⋯ More, which opens it. Steps 3–5 ring the form's fields once it is open (they
  * centre while it isn't), and step 5 rings the compact Schedule… row too. */
 import type { TourDef } from ".";
 
@@ -13,12 +12,12 @@ export const SCHEDULE_TOUR: TourDef = {
   title: "Schedule",
   steps: [
     {
-      target: '#more-btn, [data-tour="schedule-new"], #templates-new, #schedule-empty-create',
+      target: '[data-tour="schedule-new"], #more-btn',
       title: "Sessions you'll want again",
       body: "Schedule starts sessions and saved routes on a timer — a template is a folder, an agent and a task, ready in one click.",
     },
     {
-      target: '[data-tour="schedule-new"], #templates-new, #schedule-empty-create',
+      target: '[data-tour="schedule-new"]',
       title: "Create a template",
       body: "Start with a job you repeat, like a nightly test run or a dependency bump.",
     },
@@ -40,7 +39,7 @@ export const SCHEDULE_TOUR: TourDef = {
     {
       target: '[data-tour="schedule-run"]',
       title: "Try it once now",
-      body: "Run now starts a new session in the sidebar, and the card logs it under Last run.",
+      body: "Run now starts a new session in the sidebar, and its row says how the run went.",
     },
   ],
 };

@@ -122,7 +122,7 @@ describe("the tours registry", () => {
     expect(all("verify")).toContain('[data-tour="behaviors-card"]');
     expect(all("verify")).toContain('[data-tour="behaviors-board"]');
     expect(TOURS.verify.steps).toHaveLength(3);
-    expect(all("schedule")).toContain("#templates-new");
+    expect(all("schedule")).toContain('[data-tour="schedule-new"]');
     expect(all("settings")).toContain("#settings-search");
   });
 

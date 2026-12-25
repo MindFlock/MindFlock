@@ -77,6 +77,9 @@ export type FaceRun =
   | { do: "verify_open" }
   /** End the route at this stop. */
   | { do: "end_route" }
+  /** A run a schedule started: Incoming › Scheduled, on its row (`key`: the
+   * run's key, lib/unattended). */
+  | { do: "scheduled"; key: string }
   /** A route stop's own op: count it as passed (done), the agent fixes it
    * and it runs again (fix), run it again as it is (retry), skip it. */
   | { do: "route"; verb: Extract<DecisionOp, { op: "flight" }>["verb"] };
@@ -158,6 +161,9 @@ export function asksYesOrNo(text: string): boolean {
   if (!q || /\bor\b/i.test(q)) return false;
   return /^(?:so,?\s+|and\s+|ok,?\s+)?(?:should|shall|can|could|would|will|do|does|did|is|are|was|may|have|has|want me to|ready to|ok to|okay to)\b/i.test(q);
 }
+
+/** A scheduled run's door to its row (SPEC §6.2: the kind's extra). */
+export const SCHEDULED_PLACE = "Open in Incoming › Scheduled";
 
 /** The No of a card that only takes itself off the list. */
 const LEAVE_IT = "Leave it";
@@ -508,6 +514,7 @@ function buildFace(card: DecisionCard, set: WordSet): CardFace {
       face.no = card.reject.op ? { label: w("scheduled_failure")[1], effect: "Takes it off the list. Nothing runs", key: "N", run: { do: "reject" } } : null;
       if (words) face.extras.push(words);
       if (card.approve.op) face.extras.push(...openIf);
+      if (card.scheduledKey) face.extras.push({ label: SCHEDULED_PLACE, effect: "Shows it with everything else on a timer", key: "", run: { do: "scheduled", key: card.scheduledKey } });
       return face;
     }
     default: {

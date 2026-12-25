@@ -79,7 +79,6 @@ const FRAMED = [
   "components/dialogs/RecentDialog.tsx",
   "components/dialogs/RedZonesDialog.tsx",
   "components/dialogs/SetupDialog.tsx",
-  "components/dialogs/TemplatesDialog.tsx",
   "components/hub/HubPanel.tsx",
 ];
 /** A question or a short form: a title, the fields, and its buttons
@@ -170,14 +169,15 @@ describe("every dialog's head (pass 2, M9)", () => {
     expect(top("components/dialogs/NewSessionDialog.css", "#templates-card")).toBe("16px");
   });
 
-  it("Schedule: ? after the title, + New template in the primary slot, the hero only for an empty list", () => {
-    const sch = code("components/dialogs/TemplatesDialog.tsx");
-    expect(sch).toMatch(/<DialogHead\s+title=\{p\.embedded \? null : "Schedule"\}/);
-    expect(sch).toContain('help={<TourButton tour="schedule" />}');
-    expect(sch).toContain("templates.length === 0 && planList.length === 0");
-    expect(code("components/intake/IntakeDialog.css")).toContain(".ws-head > #templates-new {");
+  it("Scheduled: no window of its own; Incoming's head with ? beside it, the empty line only for an empty list", () => {
+    // The Schedule window retired into Incoming › Scheduled (T-055).
+    expect(code("components/dialogs/TemplatesDialog.tsx")).not.toContain("<Modal");
+    const sch = code("components/work/ScheduledTab.tsx");
+    expect(sch).toContain("<IncomingHead");
+    expect(sch).toContain('actions={<TourButton tour="schedule" />}');
+    expect(sch).toContain("{loaded && n === 0 && !loose.length && (");
     // The hint is a sentence, not a lowercase fragment.
-    expect(sch).toContain('<span className="sch-section-hint">Run now, or add a schedule</span>');
+    expect(sch).toContain('<span className="scd-head-hint">Run now, or schedule one</span>');
   });
 });
 

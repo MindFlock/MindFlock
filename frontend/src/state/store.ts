@@ -222,13 +222,14 @@ export type DialogName =
   | "shortcuts"
   // Repo-level red zones + Plan-first, managed outside any one session.
   | "red-zones"
-  // Schedule (TemplatesDialog): Alt+S, New's templates strip, the palette's
-  // "Schedule…" / "Templates…". Its target "new" = reopen New on close
-  // (lib/templates' readTemplatesTarget).
+  // The Schedule window, retired into Incoming › Scheduled (T-055). Still
+  // accepted by openDialogFor (New's templates strip, the palette, ⋯ More,
+  // the bell, a saved #schedule link) and opened as Incoming on its
+  // Scheduled tab, the target riding after "scheduled:" ("new" = hand back
+  // to New on leaving: lib/templates readTemplatesTarget) — the store never
+  // holds it.
   | "schedule"
-  // The surface's name before it was Schedule. Still accepted by
-  // openDialogFor (old call sites, a saved #templates link) and opened as
-  // "schedule" — the store never holds it.
+  // Schedule's name before that: the same door.
   | "templates"
   // The retired Flights dialog. Still accepted by openDialogFor (an old call
   // site, a saved #flights/… link) and routed where it lands now (lib/flights
@@ -1086,8 +1087,12 @@ export const useUi = create<UiState>((set, get) => ({
       get().openDecisions(tab ? { tab } : { target: target || "", ...(target ? {} : { tab: "todo" as const }) });
       return;
     }
+    if (name === "schedule" || name === "templates") {
+      set({ openDialog: "intake", dialogTarget: target ? "scheduled:" + target : "scheduled" });
+      return;
+    }
     if (name !== "flights") {
-      set({ openDialog: name === "templates" ? "schedule" : name, dialogTarget: target });
+      set({ openDialog: name, dialogTarget: target });
       return;
     }
     const r = legacyFlightsRoute(target);
@@ -1097,7 +1102,7 @@ export const useUi = create<UiState>((set, get) => ({
       // that branch's frame) — docs/behaviors.md §4.
       if (r.behaviors) openBehaviors(r.behaviors);
     } else if (r.to === "flyways") get().showFlyways(r.plan);
-    else set({ openDialog: r.to, dialogTarget: r.target });
+    else get().openDialogFor(r.to, r.target);
   },
   closeDialog: () => set({ openDialog: null, dialogTarget: null }),
   setPrBase: (repo, base) => {

@@ -1,8 +1,8 @@
-/** Schedule on the top bar: the item (between Intake and Settings, Alt+S, a
- * red count only for scheduled runs that FAILED), the old "templates" name
- * still landing on it, and the surface's sections — what runs next, the
- * scheduled templates with their strip (Change schedule / Skip next / Pause),
- * then the ones not scheduled — plus the pure helpers behind them. */
+/** Schedule, now Incoming › Scheduled (T-055): the doors (⋯ More with a
+ * red count only for scheduled runs that FAILED, Alt+S), the old "schedule"
+ * and "templates" names landing on the tab, and the tab's sections — on a
+ * timer (each row's Run now ▾: Edit schedule… / Skip next / Pause), then the
+ * saved setups with no timer — plus the pure helpers behind them. */
 
 /// <reference types="vite/client" />
 import { createElement } from "react";
@@ -19,9 +19,10 @@ vi.mock("../lib/toast", () => ({ toast: vi.fn() }));
 const { useUi } = await import("../state/store");
 const { KEYMAP } = await import("../lib/keymap");
 const { failingSchedules, inLabel, nextUp, withScheduleFlags } = await import("../lib/templates");
-const { TEMPLATES_UI_INIT, TemplatesDialogView, formFromTemplate, scheduledOrder, templateBody } = await import(
+const { TEMPLATES_UI_INIT, formFromTemplate, scheduledOrder, templateBody } = await import(
   "../components/dialogs/TemplatesDialog"
 );
+const { ScheduledTabView, timerMenu } = await import("../components/work/ScheduledTab");
 
 const NOW = new Date(2026, 9, 14, 9, 0);
 const at = (h: number, m = 0, dayOffset = 0) => new Date(2026, 9, 14 + dayOffset, h, m).getTime() / 1000;
@@ -42,9 +43,9 @@ const RUNS = {
   runs_on: "",
 };
 
-function view(over: Partial<Parameters<typeof TemplatesDialogView>[0]> = {}) {
+function view(over: Partial<Parameters<typeof ScheduledTabView>[0]> = {}) {
   return renderToStaticMarkup(
-    createElement(TemplatesDialogView, {
+    createElement(ScheduledTabView, {
       templates: T,
       runs: RUNS,
       ui: TEMPLATES_UI_INIT,
@@ -55,7 +56,6 @@ function view(over: Partial<Parameters<typeof TemplatesDialogView>[0]> = {}) {
       dispatch: () => {},
       onSave: () => {},
       onDelete: () => {},
-      onClose: () => {},
       now: NOW,
       ...over,
     })
@@ -87,10 +87,13 @@ describe("where Schedule opens from (T-019)", () => {
 });
 
 describe("the old name still lands", () => {
-  it('openDialogFor("templates") opens Schedule, keeping the target', () => {
+  it('openDialogFor("schedule" | "templates") opens Incoming › Scheduled, keeping the target', () => {
     useUi.getState().openDialogFor("templates", "new");
-    expect(useUi.getState().openDialog).toBe("schedule");
-    expect(useUi.getState().dialogTarget).toBe("new");
+    expect(useUi.getState().openDialog).toBe("intake");
+    expect(useUi.getState().dialogTarget).toBe("scheduled:new");
+    useUi.getState().openDialogFor("schedule");
+    expect(useUi.getState().openDialog).toBe("intake");
+    expect(useUi.getState().dialogTarget).toBe("scheduled");
     useUi.getState().closeDialog();
   });
 
@@ -108,47 +111,46 @@ describe("the old name still lands", () => {
   });
 });
 
-describe("the surface", () => {
-  it("is titled Schedule: next up, then Scheduled, then Not scheduled", () => {
+describe("the tab", () => {
+  const row = (html: string, n: string) => {
+    const i = html.indexOf('data-name="' + n + '"');
+    const j = html.indexOf('data-name="', i + 1);
+    return html.slice(i, j < 0 ? undefined : j);
+  };
+  const labels = (t: (typeof T)[number]) =>
+    timerMenu(t, (RUNS.runs as Record<string, object>)[t.name] || {}, { onSchedule() {}, onSkip() {}, onPause() {}, onEdit() {}, onDelete() {}, busy: false }, NOW)
+      .filter((e) => "label" in e)
+      .map((e) => ("label" in e ? e.label : ""));
+
+  it("is Incoming's page: On a timer, then Not scheduled", () => {
     const html = view();
-    expect(html).toContain('<h2 id="templates-title">Schedule</h2>');
-    const next = html.indexOf('id="schedule-next"');
+    expect(html).toContain('id="incoming-title"');
+    expect(html).toContain("3 on a timer");
     const sched = html.indexOf('id="schedule-scheduled"');
     const saved = html.indexOf('id="schedule-saved"');
-    expect(next > 0 && next < sched && sched < saved).toBe(true);
-    // Next: the soonest run of a template that isn't paused.
-    expect(html.slice(next, sched)).toContain("<strong>standup</strong>");
-    expect(html.slice(next, sched)).toContain("in 2h");
-    // Scheduled: soonest first, paused last; the unscheduled one is below.
+    expect(sched > 0 && sched < saved).toBe(true);
+    // On a timer: soonest first, paused last; the one with no timer is below.
     const order = ["standup", "nightly", "held", "loose"].map((n) => html.indexOf('data-name="' + n + '"'));
     expect(order.every((x, i) => x > 0 && (i === 0 || x > order[i - 1]))).toBe(true);
     expect(html.slice(saved)).toContain("Not scheduled");
-    expect(html.slice(saved)).toContain("Run now, or add a schedule");
-    expect(html).not.toMatch(/Saved setups|on a setup/);
+    expect(html.slice(saved)).toContain("Run now, or schedule one");
   });
 
-  it("a scheduled card has its strip; paused says Resume, a skip says Undo skip", () => {
+  it("a row says its schedule and its last result; Run now ▾ has Edit schedule…, Skip next, Pause, Edit…, Delete…", () => {
     const html = view();
-    const card = (n: string) => {
-      const i = html.indexOf('data-name="' + n + '"');
-      const j = html.indexOf('data-name="', i + 1);
-      return html.slice(i, j < 0 ? undefined : j);
-    };
-    expect(card("nightly")).toContain(">Skip next<");
-    expect(card("nightly")).toContain(">Pause<");
-    expect(card("nightly")).toContain("Last run failed: repo moved");
-    expect(html).toContain('class="tpl-card is-scheduled is-failing" data-name="nightly"');
-    expect(html).toContain('class="tpl-card is-scheduled is-paused" data-name="held"');
-    expect(card("standup")).toContain(">Undo skip<");
+    expect(labels(T[1])).toEqual(["Edit schedule…", "Skip next", "Pause", "Edit…", "Delete…"]);
+    expect(row(html, "nightly")).toContain("repo moved");
+    expect(row(html, "nightly")).toContain('data-icon="st-failed"');
+    expect(html).toContain('class="scd-row is-paused" data-name="held"');
+    expect(labels(T[2])).toContain("Undo skip");
     // The skip rides THE schedule line: "… · next … (today skipped)"
-    expect(card("standup")).toMatch(/class="sch-cadence">Weekdays at 11:00[^<]* · next [^<]*\(today skipped\)</);
-    expect(card("held")).toContain(">Resume<");
-    expect(card("held")).toContain(">Paused<");
-    expect(card("held")).not.toContain("Skip next");
+    expect(row(html, "standup")).toMatch(/class="scd-when">Weekdays at 11:00[^<]* · next [^<]*\(today skipped\)</);
+    expect(labels(T[3])).toContain("Resume");
+    expect(labels(T[3])).not.toContain("Skip next");
+    expect(row(html, "held")).toContain(">Paused<");
     for (const n of ["nightly", "standup", "held", "loose"]) {
-      expect(card(n)).toMatch(/data-icon="play"[^>]*>[\s\S]*?<\/svg> Run now/);
-      expect(card(n)).toContain(">Edit<");
-      expect(card(n)).toContain(">Delete<");
+      expect(row(html, n)).toContain(">Run now<");
+      expect(row(html, n)).toContain('aria-label="More for “' + n + '”"');
     }
   });
 
@@ -157,13 +159,11 @@ describe("the surface", () => {
     expect(html).toContain("Schedules start on <strong>mac-mini</strong>");
   });
 
-  it("with only unscheduled templates, Scheduled says how to get one", () => {
+  it("with only setups that have no timer, On a timer says how to get one", () => {
     const html = view({ templates: [T[0]], runs: { runs: {}, runs_here: true, runs_on: "" } });
-    expect(html).toContain("Nothing runs by itself yet");
-    expect(html).not.toContain('id="schedule-next"');
+    expect(html).toContain("Nothing starts on a timer yet");
   });
 });
-
 describe("helpers", () => {
   it("failingSchedules counts scheduled, unpaused templates whose last run failed", () => {
     const runs = { runs: { nightly: { last_error: "x" }, loose: { last_error: "y" }, held: { last_error: "z" } } };

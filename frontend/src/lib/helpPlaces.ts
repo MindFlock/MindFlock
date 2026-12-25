@@ -142,9 +142,9 @@ const UI_PLACES: HelpPlace[] = [
     label: "Schedule",
     caption: "Templates that start sessions on their own: daily, on weekdays, once or by cron.",
     keywords: ["schedule", "scheduled", "template", "templates", "cron", "recurring", "daily", "nightly", "weekly", "timer", "every day"],
-    target: '[data-tour="schedule-new"], #templates-new, #schedule-empty-create',
+    target: '[data-tour="schedule-new"], #schedule-task',
     reach: { kind: "dialog", dialog: "schedule" },
-    how: "Press Alt+S, or type Schedule in the command palette (Ctrl+P).",
+    how: "Press Alt+S for Incoming › Scheduled, or type Schedule in the command palette (Ctrl+P).",
   },
   {
     id: "schedule.new",
@@ -153,7 +153,7 @@ const UI_PLACES: HelpPlace[] = [
     keywords: ["new template", "make a template", "create template", "schedule a template", "template", "cron"],
     target: tourTarget("schedule", "schedule-new"),
     reach: { kind: "dialog", dialog: "schedule" },
-    how: "Open Schedule from the top bar and click New template.",
+    how: "Open Incoming › Scheduled (Alt+S) and click Schedule a task.",
   },
   {
     id: "topbar.settings",

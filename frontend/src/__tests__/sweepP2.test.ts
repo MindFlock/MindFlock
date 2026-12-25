@@ -241,11 +241,15 @@ describe("#33 undo and confirm wording", () => {
     expect(code("lib/sessionActions.ts")).toContain('toast(reopenedText(inst?.title || ent.title || ""));');
   });
 
-  it("the template delete question says Cancel and focuses it", () => {
-    const tpl = code("components/dialogs/TemplatesDialog.tsx");
-    const q = tpl.slice(tpl.indexOf('className="tpl-confirm"'));
-    const no = q.slice(q.indexOf("tpl-confirm-no"));
-    expect(no.slice(0, no.indexOf("</button>"))).toMatch(/autoFocus[\s\S]*Cancel/);
-    expect(q.slice(0, q.indexOf("</div>"))).not.toContain(">Keep<");
+  it("the delete question on Incoming › Scheduled is the shared ui/Confirm: Keep it / Delete", () => {
+    // Since T-055 the Schedule window's own inline question is gone: the tab
+    // asks in ui/Confirm (T-006), whose way out is "Keep it" (KEEP_IT), as
+    // every other delete question in 1.0 does (endSession.test.ts).
+    const tab = code("components/work/ScheduledTab.tsx");
+    const q = tab.slice(tab.indexOf('title={"Delete “" + askTpl.name + "”?"}'));
+    expect(tab).toContain('import { Confirm } from "../ui/Confirm";');
+    expect(q.slice(0, q.indexOf("</Confirm>"))).toMatch(/verb=\{busy \? "Deleting…" : "Delete"\}\s*destructive/);
+    expect(q.slice(0, q.indexOf("</Confirm>"))).not.toContain("keepLabel");
+    expect(code("components/dialogs/TemplatesDialog.tsx")).not.toContain("tpl-confirm-no");
   });
 });

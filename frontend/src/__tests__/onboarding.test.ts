@@ -296,10 +296,10 @@ describe("first-run state has exactly one authority", () => {
       .sort();
     expect(users).toEqual([
       ["components/dialogs/NewSessionDialog.tsx", "new"],
-      ["components/dialogs/TemplatesDialog.tsx", "schedule"],
       ["components/flights/SkyView.tsx", "sky"],
       ["components/intake/IntakeDialog.tsx", "intake"],
       ["components/settings/SettingsPage.tsx", "settings"],
+      ["components/work/ScheduledTab.tsx", "schedule"],
     ]);
     // ...and each puts its "?" beside Close.
     for (const [path, id] of users) {

@@ -1,4 +1,4 @@
-/** The four top-bar dialogs — New, Intake, Verify, Schedule — open at the SAME
+/** The top-bar dialogs open at the SAME
  * place: one fixed top edge, written once on the modal shell (Modal.css,
  * `.modal.top-dialog`), so hopping between them with Alt+N / I / V / S never
  * jumps and a tab, fold or editor inside one never moves its top. The owner
@@ -13,12 +13,7 @@ const MODAL_CSS = src("components/Modal.css");
 /** [dialog source, the shell's id, the card's id, the card's own sheet(s)] */
 const DIALOGS: [string, string, string, string[]][] = [
   ["components/dialogs/NewSessionDialog.tsx", "new-dialog", "new-form", ["components/dialogs/NewSessionDialog.css"]],
-  [
-    "components/dialogs/TemplatesDialog.tsx",
-    "templates-dialog",
-    "templates-card",
-    ["components/dialogs/ScheduleDialog.css", "components/dialogs/NewSessionDialog.css"],
-  ],
+  // Schedule was one until it became Incoming › Scheduled, a page (T-055).
 ];
 
 describe("the shared top-bar dialog placement", () => {
