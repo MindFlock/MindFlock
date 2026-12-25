@@ -3817,14 +3817,17 @@ ipcMain.handle('win:is-fullscreen', (e) => {
 // devices (it expires in ten minutes), someone arriving on a peer link, an
 // update, a session asking you something. Clicking one brings the window back
 // and tells the page which screen to open (`target`: "devices" | "peer" |
-// "update" | "session:<title>" — that session's ask pop-up).
+// "update" | "session:<title>" — that session — | "decisions:[<title>]" —
+// Needs you on that session's card, where a session asking lands).
 const NOTIFY_TARGETS = new Set(['devices', 'peer', 'update'])
 const SESSION_TARGET = /^session:[^\n]{1,512}$/
+const DECISIONS_TARGET = /^decisions:[^\n]{0,512}$/
 
-// A notify target the page may name: one of the screens, or a session.
+// A notify target the page may name: one of the screens, a session, or
+// Needs you (on a session's card).
 function notifyTarget(t) {
   const s = typeof t === 'string' ? t : ''
-  return NOTIFY_TARGETS.has(s) || SESSION_TARGET.test(s) ? s : ''
+  return NOTIFY_TARGETS.has(s) || SESSION_TARGET.test(s) || DECISIONS_TARGET.test(s) ? s : ''
 }
 
 // A session asking: the taskbar button flashes (Windows / Linux) or the dock
@@ -3879,7 +3882,7 @@ ipcMain.handle('notify:show', async (_e, o) => {
   // Any app window counts: the person is looking at MindFlock in a pop-out
   // too.
   if (BrowserWindow.getFocusedWindow()) return { ok: false }
-  if (target.startsWith('session:')) { drawAttention(); if (presence) presence.refreshSoon() }
+  if (target.startsWith('session:') || target.startsWith('decisions:')) { drawAttention(); if (presence) presence.refreshSoon() }
   // An update (the engine's update.available, from the page): one notice per
   // release — none when this shell already announced that version (its own
   // update toast, or its own notification below).

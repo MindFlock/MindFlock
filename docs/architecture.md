@@ -175,7 +175,7 @@ FastAPI app `backend.web.server:app`. Key pieces:
   (the one headless model call, only when a listener asks) and the view;
   `server._voice_suffix` types the instruction after a prompt for CLIs whose
   hooks can't inject it. **`core/voice_actions.py`** mints the single-use,
-  ten-minute capability tokens behind a dialog push's Yes / No buttons
+  ten-minute capability tokens behind a dialog push's Yes button
   (`POST /api/notify/act/<token>`, the notify addon's one public route) so
   no standing credential ever reaches the ntfy server or a lock screen,
   and keeps each session's last answer (`answered_at`), stamped by

@@ -286,8 +286,8 @@ def test_agent_words_off_keeps_every_body_generic(pushes, phone, monkeypatch):
     assert "Done." not in idle["message"]
     assert ask["message"].startswith("The agent is waiting on a clarification.")
     assert "git push" not in ask["message"]
-    # The buttons carry no words, so they stay: Yes / No / Open.
-    assert [a["label"] for a in ask["actions"]] == ["Yes", "No", "Open"]
+    # The buttons carry no words, so they stay: Yes / No… / Open.
+    assert [a["label"] for a in ask["actions"]] == ["Yes", "No…", "Open"]
 
 
 def test_agent_words_is_on_by_default():
@@ -310,25 +310,32 @@ def test_dialog_push_carries_the_question_and_three_buttons(pushes, phone, monke
     assert push["click"] == _PHONE + "?s=alpha&voice=1"
     yes, no, open_ = push["actions"]
     assert len(push["actions"]) <= 3
-    for btn in (yes, no):
-        assert btn["action"] == "http" and btn["method"] == "POST"
-        assert btn["clear"] is True
-        assert btn["url"].startswith("http://box.tail.net:8765/api/notify/act/")
-        assert _HEX32.match(btn["url"].rsplit("/", 1)[1])
-    assert (yes["label"], no["label"]) == ("Yes", "No")
+    assert yes["action"] == "http" and yes["method"] == "POST"
+    assert yes["clear"] is True
+    assert yes["url"].startswith("http://box.tail.net:8765/api/notify/act/")
+    assert _HEX32.match(yes["url"].rsplit("/", 1)[1])
+    assert yes["label"] == "Yes"
+    # No sends the agent back, so it says why (SPEC §6.3): it opens the
+    # phone page on the session with its note sheet, never answers by itself.
+    assert no == {
+        "action": "view",
+        "label": "No…",
+        "url": _PHONE + "?s=alpha&no=1",
+    }
+    assert "notify/act" not in no["url"]
     assert open_ == {
         "action": "view",
         "label": "Open",
         "url": _PHONE + "?s=alpha&voice=1",
     }
-    # Each button is bound to THIS dialog and the option's own key.
-    assert voice_actions.consume(yes["url"].rsplit("/", 1)[1]) == {
+    # Yes is bound to THIS dialog and the option's own key, spent once.
+    token = yes["url"].rsplit("/", 1)[1]
+    assert voice_actions.consume(token) == {
         "title": "alpha",
         "dialog_id": "abc123def456",
         "key": "1",
     }
-    # (Spending Yes spent No too.)
-    assert voice_actions.consume(no["url"].rsplit("/", 1)[1]) is None
+    assert voice_actions.consume(token) is None
 
 
 def test_dialog_push_never_offers_always(pushes, phone, monkeypatch):
@@ -386,9 +393,10 @@ def test_dialog_push_without_a_phone_url_has_no_http_buttons(pushes, monkeypatch
     assert voice_actions.live_count() == 0  # nothing minted for nobody
 
 
-def test_shared_link_dialog_push_has_open_only(pushes, phone, monkeypatch):
+def test_shared_link_dialog_push_has_no_http_buttons(pushes, phone, monkeypatch):
     """The shared link is answered by whichever device is up; a token minted
-    here would 404 on another one. So: Open, and no http buttons."""
+    here would 404 on another one. So: no http buttons. No… and Open are
+    page links with no token, which any device answers."""
     _ntfy_on()
     monkeypatch.setattr(mobile_access._shared_link, "advertised_url", lambda: _PHONE)
     from backend.web.core import remote as _remote
@@ -398,7 +406,12 @@ def test_shared_link_dialog_push_has_open_only(pushes, phone, monkeypatch):
     notify_addon.NotifyAddon()._on_event(_clarify())
     (push,) = pushes
     assert push["actions"] == [
-        {"action": "view", "label": "Open", "url": _PHONE + "?s=box%3A%3Aalpha&voice=1"}
+        {"action": "view", "label": "No…", "url": _PHONE + "?s=box%3A%3Aalpha&no=1"},
+        {
+            "action": "view",
+            "label": "Open",
+            "url": _PHONE + "?s=box%3A%3Aalpha&voice=1",
+        },
     ]
     assert voice_actions.live_count() == 0
 
@@ -514,7 +527,7 @@ def test_dialog_push_reads_the_live_screen_at_fire_time(pushes, phone, monkeypat
     notify_addon.NotifyAddon()._on_event(_clarify())
     (push,) = pushes
     assert push["message"].startswith("Bash command — git push origin main.")
-    assert [a["label"] for a in push["actions"]] == ["Yes", "No", "Open"]
+    assert [a["label"] for a in push["actions"]] == ["Yes", "No…", "Open"]
 
 
 def test_only_the_two_spoken_rules_get_the_voice_link(pushes, phone):
@@ -581,3 +594,30 @@ def test_one_tap_allowed_fails_closed(monkeypatch):
         lambda: (_ for _ in ()).throw(RuntimeError("x")),
     )
     assert notify_addon.one_tap_allowed(Boom()) is False
+
+
+# --- ready to review: on for a new install, kept for an updated one ------- #
+def test_ready_to_review_is_on_for_a_new_install_and_kept_on_update():
+    """SPEC §6.6 / OD-21: a fresh install is told when work is ready to
+    check; an install that saved any rule choice before 1.0 kept it off by
+    not opting in, and keeps that."""
+    rule = next(r for r in notify_addon.NOTIFY_RULES if r["id"] == "todo_review_ready")
+    assert rule["default_enabled"] is True and rule["was_opt_in"] is True
+    # Fresh: nothing saved.
+    assert notify_addon._rule_enabled(rule, set(), set()) is True
+    # Updated: some rule choice saved, this one never opted in -> stays off.
+    assert notify_addon._rule_enabled(rule, {"pr_opened"}, set()) is False
+    assert notify_addon._rule_enabled(rule, set(), {"precommit_running"}) is False
+    # Updated, and it had been turned on -> stays on; muted -> off.
+    assert notify_addon._rule_enabled(rule, set(), {"todo_review_ready"}) is True
+    assert notify_addon._rule_enabled(rule, {"todo_review_ready"}, set()) is False
+
+
+def test_dialog_push_has_no_no_button_without_a_phone_link(monkeypatch):
+    """No… opens the phone page's note sheet: with no phone URL there is no
+    page to open, so it is left off (Yes alone still answers)."""
+    monkeypatch.setattr(voice_actions, "issue", lambda t, d, k: "a" * 32)
+    acts = notify_addon.dialog_actions(
+        "http://box.tail.net:8765", "", "alpha", _dialog(), ""
+    )
+    assert [a["label"] for a in acts] == ["Yes"]

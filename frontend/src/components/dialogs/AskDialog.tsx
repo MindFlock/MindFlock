@@ -77,6 +77,7 @@ import {
   nextAfter,
   openAsk,
   sendAnswer,
+  stackAsk,
   stepAsk,
   TYPED_RECENTLY_MS,
   useAskPopup,
@@ -206,6 +207,12 @@ export function AskDialog() {
   const open = useUi((s) => s.openDialog === "ask");
   const target = useUi((s) => (s.openDialog === "ask" ? s.dialogTarget : null));
   const focused = useUi((s) => s.focused);
+  // Opened by the Needs you stack (lib/ask openAskFromStack): that ask
+  // alone, and back to the stack once it is answered or put away.
+  const fromStack = useSyncExternalStore(stackAsk.subscribe, stackAsk.get, () => null);
+  const overStack = open && !!target && fromStack?.title === target;
+  const overStackRef = useRef(overStack);
+  overStackRef.current = overStack;
   const popupOn = useAskPopup();
   // What's new and the tours go first (popupTurn): re-try when they close.
   const wnStage = useWhatsNew(whatsNewStage);
@@ -302,6 +309,7 @@ export function AskDialog() {
           typedAt: lastTypedAt(item.title),
           otherDialog: other,
           deck: useUi.getState().view === "decisions",
+          stackAsk: stackAsk.get()?.title,
           now,
         });
         // You are handling it in its pane: that ask never pops up.
@@ -360,6 +368,10 @@ export function AskDialog() {
   // Closed: the next opener decides (by hand = armed).
   useEffect(() => {
     if (!open) askArm.set(true);
+    // Closed some other way (another door, another dialog): the stack's
+    // pop-up is over, its card stays.
+    const a = stackAsk.get();
+    if (!open && a) stackAsk.end(a.title, "later");
   }, [open]);
   // Alt+A — "go to the ask": arms the pop-up that is up, or opens the oldest
   // ask (armed). Window capture, so it works from a terminal too.
@@ -408,6 +420,13 @@ export function AskDialog() {
   }, [target, sentFlow, bump]);
   useEffect(() => {
     if (!open || !target || currentKey) return;
+    // Over the stack: never on to another session's ask — back to the stack
+    // (answered elsewhere, or gone: the stack's own reading decides).
+    if (overStackRef.current) {
+      stackAsk.end(target, "answered");
+      useUi.getState().closeDialog();
+      return;
+    }
     // Answered, put off, or answered elsewhere: the next one, or close.
     const next = nextAfter(queueRef.current, target, shown.current);
     if (next) useUi.getState().openDialogFor("ask", next);
@@ -424,6 +443,12 @@ export function AskDialog() {
     // (its flow would otherwise hold the pop-up on it: lib/askSelect drop).
     if (how !== "answered") selectFlows.drop(current.title);
     bump();
+    // Opened by the stack: it closes now and the stack carries on — on to
+    // the next card after an answer, on the same card after Later.
+    if (overStack) {
+      stackAsk.end(current.title, how);
+      useUi.getState().closeDialog();
+    }
   };
   return (
     <Modal
@@ -443,9 +468,10 @@ export function AskDialog() {
       <AskPanel
         key={current.title + "|" + current.key}
         item={current}
-        index={Math.max(0, at)}
-        count={at < 0 ? 1 : queue.length}
+        index={overStack ? 0 : Math.max(0, at)}
+        count={overStack || at < 0 ? 1 : queue.length}
         onStep={(delta) => {
+          if (overStack) return; // the stack is the stepper
           const t = stepAsk(queue, current.title, delta);
           if (t) useUi.getState().openDialogFor("ask", t);
         }}
