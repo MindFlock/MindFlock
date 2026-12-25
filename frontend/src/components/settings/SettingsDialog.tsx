@@ -86,6 +86,7 @@ import { Doctor } from "./screens/Doctor";
 import { SystemLogs } from "./screens/SystemLogs";
 import { Advanced } from "./screens/Advanced";
 import { Extensions } from "./screens/Extensions";
+import { CodeTree } from "./experimental/CodeTree";
 import { Traffic } from "./screens/Traffic";
 import { TourButton } from "../onboarding/TourButton";
 import { useAutoTour } from "../onboarding/useAutoTour";
@@ -168,6 +169,9 @@ const SCREENS = [
   // clicks), not something an end user's build needs — filtered out below
   // unless this is a --mindflock-dev shell.
   { key: "traffic", label: "Site traffic", group: "Help and upkeep", advanced: true, lede: "MindFlock's own reach: stars, downloads and link clicks.", el: (p) => <Traffic {...p} /> },
+  // The last section, always in the nav (SPEC §9.7). Holds the Code tree
+  // switch today (OD-82); T-162 gathers the other experiments into it.
+  { key: "experimental", label: "Experimental", group: "Help and upkeep", lede: "Advanced, rarely needed or unfinished. Each is off until you turn it on, unless you already used it.", el: () => <CodeTree /> },
 ] as const satisfies readonly ScreenDef[];
 
 /** A nav item's tooltip: its lede, and the precise term when the label is

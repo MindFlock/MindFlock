@@ -297,6 +297,8 @@ def test_settings_nav_order_and_groups():
         "logs",
         "advanced",
         "traffic",
+        # SPEC §9.7: the last section, always in the nav (OD-82's Code tree).
+        "experimental",
     ]
     for k in ("general", "appearance", "notifications"):
         assert not groups[k], k
@@ -308,7 +310,7 @@ def test_settings_nav_order_and_groups():
     for k in ("voice", "devices", "mobile", "peer", "security"):
         assert groups[k] == "Devices and people", k
     # Add-ons, checks, logs and updates (Extensions was a group of one).
-    for k in ("extensions", "doctor", "logs", "advanced", "traffic"):
+    for k in ("extensions", "doctor", "logs", "advanced", "traffic", "experimental"):
         assert groups[k] == "Help and upkeep", k
     # `group` comes AFTER label, so `{ key: "coding", label: "Agents"` stays
     # one contiguous phrase (round 2: "Agent CLI" became "Agents", GLOSSARY).

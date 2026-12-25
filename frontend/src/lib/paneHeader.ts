@@ -80,7 +80,7 @@ export const PANE_TABS: PaneItemDef[] = [
     id: "map",
     kind: "tab",
     label: "Map",
-    note: "A picture of the code: where each agent is working, what could break, and which folders an agent may touch. Off, it still shows up by itself when it helps (a merge with conflicts, a rule hit, a plan to approve)",
+    note: "A picture of the code: where each agent is working, what could break, and which folders an agent may touch. Only with Settings › Experimental › Code tree on; then, off here, it still shows up by itself when it helps (a merge with conflicts, a rule hit, a plan to approve)",
     on: false,
   },
   {

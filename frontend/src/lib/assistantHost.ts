@@ -96,6 +96,7 @@ export const ASSISTANT_SETTINGS_SCREENS: Record<Exclude<SettingsScreen, "traffic
   doctor: "Doctor",
   logs: "System logs",
   advanced: "Updates & restart",
+  experimental: "Experimental",
 };
 
 // --- names ----------------------------------------------------------------------- //

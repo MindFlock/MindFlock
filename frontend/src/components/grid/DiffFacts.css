@@ -1,0 +1,44 @@
+/* A changed file's facts in its Diff header (DiffFacts.tsx): UI font, small,
+   after the file's own buttons. "also changed by" is the one amber fact
+   (SPEC §5.4: the attention ink, with the merge icon); "N files import it"
+   is muted. They give way first when the header is narrow. */
+.diff-facts {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s2);
+  min-width: 0;
+  /* Shrinks far ahead of the file name beside it: the name is what you read. */
+  flex: 0 1000 auto;
+  overflow: hidden;
+  font-family: var(--sans);
+  font-size: var(--fs-micro);
+  font-weight: 400;
+  cursor: default;
+}
+
+.diff-facts .mf-tip-host {
+  min-width: 0;
+  display: inline-flex;
+}
+
+.diff-fact {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s1);
+  min-width: 0;
+  white-space: nowrap;
+  color: var(--muted);
+}
+
+.diff-fact-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.diff-fact-also {
+  color: var(--attn-text);
+}
+
+.diff-fact-also .mf-icon {
+  flex: none;
+}

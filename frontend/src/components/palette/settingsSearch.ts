@@ -405,6 +405,19 @@ export const SETTINGS_SEARCH: readonly SettingsSearchEntry[] = [
     terms: ["ticket sessions in mindflock", "tmux", "terminal tab", "engine enabled", "bare tmux"],
     anchor: "#engine-ticket-sessions",
   },
+  {
+    key: "experimental",
+    label: "Experimental",
+    sub: "Advanced, rarely needed or unfinished things, off until you turn them on",
+    terms: ["experimental", "experiments", "labs", "beta", "advanced", "unfinished"],
+  },
+  {
+    key: "experimental",
+    label: "Experimental → Code tree",
+    sub: "The Map tab: the project's folders with the files your sessions changed",
+    terms: ["code tree", "code map", "map", "map tab", "tree", "folders", "picture of the code"],
+    anchor: "#experimental-code-tree",
+  },
 ];
 
 /** How well `entry` matches `q` (already lower-cased, trimmed): lower is

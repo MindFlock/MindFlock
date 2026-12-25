@@ -2,7 +2,8 @@
  *
  * Pinned here:
  *  - basic mode (the default) lists only the ten screens most people need
- *    (Voice among them: the desktop mic and the phone page both use it);
+ *    (Voice among them: the desktop mic and the phone page both use it),
+ *    plus Experimental, which SPEC §9.7 keeps always in the nav (OD-82);
  *    every other screen waits behind "Show all settings";
  *  - advanced mode lists every screen, under its group headings;
  *  - a deep link to an advanced screen still opens it in basic mode, listed
@@ -39,9 +40,10 @@ const { QueryClient, QueryClientProvider } = await import("@tanstack/react-query
 /** The short list since the 2026-12 settings sweep (the usability lab's
  * simulated personas preferred this grouped nav 17-0): Accounts, Disk cleanup
  * and Your phone joined it, Appearance moved up. */
-const BASIC = ["general", "appearance", "notifications", "coding", "accounts", "connections", "workspace", "cleanup", "voice", "mobile"];
-/** The short list's group headings (the everyday three lead ungrouped). */
-const BASIC_HEADINGS = ["Agents", "Projects", "Devices and people"];
+const BASIC = ["general", "appearance", "notifications", "coding", "accounts", "connections", "workspace", "cleanup", "voice", "mobile", "experimental"];
+/** The short list's group headings (the everyday three lead ungrouped;
+ * Experimental, always in the nav, sits last under Help and upkeep). */
+const BASIC_HEADINGS = ["Agents", "Projects", "Devices and people", "Help and upkeep"];
 const ADVANCED = [
   "providers",
   "localmodel",
@@ -200,6 +202,7 @@ const ORDER = [
   "doctor",
   "logs",
   "advanced",
+  "experimental",
 ];
 
 describe("navScreens / navHeading", () => {
