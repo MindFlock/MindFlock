@@ -186,6 +186,6 @@ describe("the wiring", () => {
 
   it("Settings has the Experimental section, always in the nav, holding the switch", () => {
     const dlg = code("components/settings/SettingsDialog.tsx");
-    expect(dlg).toMatch(/\{ key: "experimental", label: "Experimental", group: "Help and upkeep", lede: "[^"]+", el: \(\) => <CodeTree \/> \}/);
+    expect(dlg).toMatch(/\{ key: "experimental", label: "Experimental", lede: "[^"]+", el: \(\) => <CodeTree \/> \}/);
   });
 });

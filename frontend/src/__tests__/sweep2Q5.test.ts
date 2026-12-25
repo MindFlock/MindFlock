@@ -48,7 +48,7 @@ describe("New → Ticket's source list", () => {
 
 describe("Settings → Advanced, a failed update check", () => {
   it("says so, and Check now says Checking… while it runs", () => {
-    expect(ADVANCED).toContain("Couldn’t check for a newer version just now.");
+    expect(ADVANCED).toContain('"Couldn’t check for a newer version just now"');
     expect(ADVANCED).toContain('{checking ? "Checking…" : "Check now"}');
     expect(ADVANCED).toContain("onClick={checkNow}");
   });

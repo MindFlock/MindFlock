@@ -46,7 +46,7 @@ describe("settings search subtitles", () => {
   it("'tour' and 'dark' land on the control, not a bare screen name", () => {
     expect(hits("tour")[0]).toEqual(["General → Tours", "Replay the welcome tour and the menu tours"]);
     expect(hits("dark")[0]).toEqual(["Appearance → Mode", "Light or dark (the moon in the top bar switches too)"]);
-    expect(hits("parallel").map((h) => h[0])).toEqual(["Agents → Sessions running at once", "Agent orchestration"]);
+    expect(hits("parallel").map((h) => h[0])).toEqual(["Agents → Sessions running at once", "Agent teams"]);
   });
 
   it("the new control entries scroll to anchors their screens really have", () => {
@@ -78,7 +78,8 @@ describe("settings search subtitles", () => {
   });
 
   it("both result lists draw it small under the title", () => {
-    expect(searchBoxSrc).toContain('<span className="set-search-sub">{h.sub}</span>');
+    // Settings search names the section it lands in first (T-061).
+    expect(searchBoxSrc).toContain('<span className="set-search-sub">{[sec?.label, h.sub].filter(Boolean).join(" · ")}</span>');
     expect(searchBoxSrc).toContain('import "./SettingsSearch.css";');
     expect(searchBoxCss).toContain(".set-search-sub");
     expect(paletteSrc).toContain('{r.sub ? <span className="tbx-sub">{r.sub}</span> : null}');

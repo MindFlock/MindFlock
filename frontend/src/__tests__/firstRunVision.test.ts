@@ -99,9 +99,12 @@ describe("How MindFlock works (Settings → Help)", () => {
   });
 
   it("sits under Help, before the tours, and mounts its own card", () => {
-    const help = GENERAL_SRC.slice(GENERAL_SRC.indexOf('<h3 className="set-section-title">Help</h3>'));
+    const help = GENERAL_SRC.slice(GENERAL_SRC.indexOf("function Tours() {"));
+    expect(help).toContain('title="Help"');
     expect(help.indexOf("{HOW_IT_WORKS_TITLE}")).toBeGreaterThan(-1);
-    expect(help.indexOf("{HOW_IT_WORKS_TITLE}")).toBeLessThan(help.indexOf('<h4 className="set-subtitle">Tours</h4>'));
+    // The tours to replay are the Help card's More options, after its rows.
+    expect(help.indexOf('summary: "Replay a tour"')).toBeGreaterThan(-1);
+    expect(help.indexOf("{HOW_IT_WORKS_TITLE}")).toBeGreaterThan(help.indexOf('summary: "Replay a tour"'));
     expect(help).toContain("onClick={openHowItWorks}");
     expect(help).toContain("<HowItWorks />");
   });

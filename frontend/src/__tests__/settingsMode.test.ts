@@ -1,18 +1,15 @@
-/** Settings' nav since it became a page (SPEC §9.1), and what is left of
- * basic vs advanced (components/settings/settingsMode.tsx) until T-061
- * retires it.
+/** Settings' nav since it became a page (SPEC §9.1), and the end of basic
+ * vs advanced (components/settings/settingsMode.tsx, T-061).
  *
  * Pinned here:
  *  - the nav lists every section under its five group headings, always:
- *    no "Show all settings" switch, whatever the saved choice says;
+ *    no "Show all settings" switch, whatever an old saved choice says;
  *  - a deep link (a section, one of today's screen keys, an old or
- *    feature-named key) opens the section that holds that screen, without
- *    flipping the saved mode;
- *  - the mode is still a synced pref (`settings_advanced`, cached in
- *    localStorage `mf_settings_advanced`), never a per-browser flag: the
- *    folds read it;
- *  - the device / phone / Tailscale-flavoured controls on basic screens sit
- *    in a collapsed Advanced fold. */
+ *    feature-named key) opens the section that holds that screen;
+ *  - no mode is left to read: settingsMode exports no reader or writer, and
+ *    nothing in the app reads `settings_advanced` any more;
+ *  - the rare rows outside a ui/Card sit in a closed More options fold that
+ *    opens only when asked (or when search lands on a row inside it). */
 
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -32,10 +29,10 @@ vi.stubGlobal("localStorage", {
 
 const { navTitle } = await import("../components/settings/SettingsDialog");
 const { SettingsPage: SettingsDialog } = await import("../components/settings/SettingsPage");
-const { ADVANCED_LS, navHeading, navScreens, readAdvancedMode, writeAdvancedMode } = await import(
-  "../components/settings/settingsMode"
-);
-const { pendingFields, prefFieldFor, PREF_DEFAULTS } = await import("../lib/prefs");
+const MODE = await import("../components/settings/settingsMode");
+const { AdvancedFold, foldSummary } = MODE;
+/** The old "Show all settings" choice's localStorage key. */
+const ADVANCED_LS = "mf_settings_advanced";
 const { useUi } = await import("../state/store");
 const { QueryClient, QueryClientProvider } = await import("@tanstack/react-query");
 
@@ -110,22 +107,25 @@ describe("the page's nav: every section, always (SPEC §9.1)", () => {
     expect(nav).toMatch(/id="settings-changed"[\s\S]*Changed from default/);
   });
 
-  it("the saved advanced choice changes nothing in the nav", () => {
+  it("an old saved advanced choice changes nothing in the nav", () => {
     store[ADVANCED_LS] = "true";
     expect(renderNav().items).toEqual(SECTION_ORDER);
   });
 
-  it("the toggle's write is still the synced pref (folds read it until T-061)", () => {
-    expect(ADVANCED_LS).toBe("mf_settings_advanced");
-    expect(prefFieldFor(ADVANCED_LS)).toBe("settings_advanced");
-    expect(PREF_DEFAULTS.settings_advanced).toBeNull();
-    expect(readAdvancedMode()).toBe(false);
-    writeAdvancedMode(true);
-    expect(store[ADVANCED_LS]).toBe("true");
-    expect(readAdvancedMode()).toBe(true);
-    expect(pendingFields().has("settings_advanced")).toBe(true);
-    writeAdvancedMode(false);
-    expect(readAdvancedMode()).toBe(false);
+  it("no mode is left to read or write (T-061)", () => {
+    expect(Object.keys(MODE).sort()).toEqual(["AdvancedFold", "foldSummary"]);
+    for (const f of [
+      "components/settings/SettingsPage.tsx",
+      "components/settings/SettingsNav.tsx",
+      "components/settings/settingsMode.tsx",
+      "components/palette/settingsSearch.ts",
+      "components/helpAsk/askApi.ts",
+      "lib/helpPlaces.ts",
+    ]) {
+      const text = src(f);
+      expect(text, f).not.toMatch(/readAdvancedMode|writeAdvancedMode|useAdvancedSettings|SettingsModeCtx/);
+      expect(text, f).not.toContain(ADVANCED_LS);
+    }
   });
 });
 
@@ -150,7 +150,7 @@ describe("deep links land on the section that holds the screen", () => {
       expect(active).toBe(section);
       expect(items).toEqual(SECTION_ORDER);
       expect(html).toMatch(new RegExp('class="set-screen active" data-screen="' + screen + '"'));
-      // …and the saved mode did not flip.
+      // …and nothing was written for it.
       expect(store[ADVANCED_LS]).toBeUndefined();
     });
   }
@@ -164,23 +164,29 @@ describe("deep links land on the section that holds the screen", () => {
   });
 });
 
-describe("navScreens / navHeading", () => {
-  const S = [
-    { key: "a", group: undefined, advanced: false },
-    { key: "b", group: "G", advanced: false },
-    { key: "c", group: "G", advanced: true },
-    { key: "d", group: "H", advanced: true },
-  ];
-  it("filters by mode and keeps the active screen", () => {
-    expect(navScreens(S, false, "a").map((s) => s.key)).toEqual(["a", "b"]);
-    expect(navScreens(S, false, "d").map((s) => s.key)).toEqual(["a", "b", "d"]);
-    expect(navScreens(S, true, "a").map((s) => s.key)).toEqual(["a", "b", "c", "d"]);
+describe("the More options fold", () => {
+  it("says what it holds after More options, and never the word Advanced alone", () => {
+    expect(foldSummary()).toBe("More options");
+    expect(foldSummary("Advanced")).toBe("More options");
+    expect(foldSummary("Phone alerts (ntfy)")).toBe("More options · Phone alerts (ntfy)");
   });
-  it("headings: groups in both modes, 'Advanced' over a peek in basic", () => {
-    const all = navScreens(S, true, "");
-    expect(all.map((_, i) => navHeading(all, i, true))).toEqual(["", "G", "", "H"]);
-    const peek = navScreens(S, false, "d");
-    expect(peek.map((_, i) => navHeading(peek, i, false))).toEqual(["", "G", "Advanced"]);
+
+  it("is closed until asked, whatever an old saved choice says, and opens when told", () => {
+    store[ADVANCED_LS] = "true";
+    const closed = renderToStaticMarkup(createElement(AdvancedFold, { id: "f", summary: "Extra", children: "inside" }));
+    expect(closed).toMatch(/^<details class="set-more-fold" id="f" data-more-fold="">/);
+    expect(closed).toContain("More options · Extra");
+    expect(closed).toContain("inside");
+    const open = renderToStaticMarkup(createElement(AdvancedFold, { id: "f", defaultOpen: true, children: "inside" }));
+    expect(open).toMatch(/^<details class="set-more-fold" id="f" data-more-fold="" open="">/);
+  });
+
+  it("opens when search lands on a row inside it", () => {
+    const mode = src("components/settings/settingsMode.tsx");
+    expect(mode).toContain("document.addEventListener(REVEAL_EVENT, onReveal);");
+    expect(mode).toContain("if (el && me && me.contains(el)) setOpen(true);");
+    const search = src("components/palette/settingsSearch.ts");
+    expect(search).toMatch(/closest\("\.ui-card-fold, \[data-more-fold\]"\)/);
   });
 });
 
@@ -191,8 +197,6 @@ describe("advanced controls on basic screens are folded", () => {
     ["screens/Notifications.tsx", "notif-advanced", /<AdvancedFold id="notif-advanced" summary="Phone alerts \(ntfy\)" basic>\s*<Ntfy /],
     ["screens/Notifications.tsx", "notif-more-events", /<AdvancedFold\s+id="notif-more-events"\s+basic/],
     ["screens/CodingCli.tsx", "coding-advanced", /<AdvancedFold id="coding-advanced">\s*<WindowRefresh \/>/],
-    ["screens/General.tsx", "general-advanced", /<ScrollSpeedRow \/>[\s\S]*<AdvancedFold id="general-advanced" summary=\{GENERAL_FOLD_SUMMARY\} defaultOpen=\{false\}>[\s\S]*window_budget_usd/],
-    ["screens/Workspace.tsx", "workspace-advanced", /<AdvancedFold id="workspace-advanced">[\s\S]*live_branch[\s\S]*fasttrack_depth[\s\S]*precommit_retry_hooks/],
     // Folded by default even in advanced mode (r5 settings #8).
     ["screens/Connections.tsx", "connections-advanced", /<AdvancedFold id="connections-advanced" summary="More connections" defaultOpen=\{false\}>\s*\{more\.map\(renderGroup\)\}/],
     // "Other agents on this computer" is a plain fold on purpose: visible
@@ -213,15 +217,15 @@ describe("advanced controls on basic screens are folded", () => {
       expect(isBasicKind(k), String(k)).toBe(false);
   });
 
-  it("the fold is closed in basic mode and open in advanced mode", () => {
-    const mode = src("components/settings/settingsMode.tsx");
-    // Open in advanced mode unless the fold says `defaultOpen={false}`.
-    expect(mode).toContain("const initial = defaultOpen ?? advanced;");
-    expect(mode).toContain("const [open, setOpen] = useState(initial);");
-    expect(mode).toContain("useEffect(() => setOpen(initial), [initial]);");
-    // The 2026-12 sweep: a rare setting folds, it never disappears — basic
-    // mode renders the fold (closed), so search and a reader both reach it.
-    expect(mode).not.toContain("return null;");
+  it("the screens T-061 rebuilt fold on their cards, never in an AdvancedFold or a raw <details>", () => {
+    for (const f of ["General", "Appearance", "Advanced", "Workspace", "Security", "Extensions", "Spending", "ThisComputer"]) {
+      const text = src("components/settings/screens/" + f + ".tsx");
+      expect(text, f).not.toContain("AdvancedFold");
+      expect(text, f).not.toMatch(/<details[\s>]/);
+      expect(text, f).not.toContain("set-switch-row");
+    }
+    // A fold never disappears: it renders closed, so search and a reader reach it.
+    expect(src("components/settings/settingsMode.tsx")).not.toContain("return null;");
   });
 
   it("only Notifications' optional folds opt back into basic mode", () => {

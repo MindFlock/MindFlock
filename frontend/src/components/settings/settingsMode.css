@@ -1,81 +1,65 @@
-/* Basic vs advanced Settings (settingsMode.tsx).
-
-   The switch sits at the foot of the nav, pushed to the bottom of the column
-   so it reads as "there is more below the line", not as one more screen. */
-.set-mode-foot {
-  margin-top: auto;
-  padding-top: 12px;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-
-.set-mode-toggle {
-  text-align: left;
-  background: transparent;
-  border: none;
-  border-top: 1px solid var(--border);
-  border-radius: 0;
-  color: var(--muted);
-  padding: 10px 10px 4px;
+/* The More options fold for rows outside a ui/Card (settingsMode.tsx
+   AdvancedFold): the same head as ui/Card's fold, a chevron that turns. */
+.set-more-fold > summary {
+  list-style: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 0;
   font-size: 12px;
-  font-family: inherit;
-  line-height: 1.35;
+  color: var(--muted);
   cursor: pointer;
 }
 
-.set-mode-toggle:hover,
-.set-mode-toggle:focus-visible {
+.set-more-fold > summary::-webkit-details-marker {
+  display: none;
+}
+
+.set-more-fold > summary:hover,
+.set-more-fold > summary:focus-visible {
   color: var(--text);
 }
 
-.set-mode-toggle[aria-pressed="true"] {
-  color: var(--text);
+.set-more-fold > summary .mf-icon {
+  transition: transform var(--dur-fast, 0.12s) ease;
 }
 
-.set-mode-more {
-  padding: 0 10px;
-  font-size: 11px;
-  color: var(--muted);
-  opacity: 0.8;
+.set-more-fold[open] > summary .mf-icon {
+  transform: rotate(90deg);
 }
 
-/* Phone width (the nav is a short stack: search, a screen select, this): the
-   switch and its count on ONE line, left-aligned, so it reads as a switch and
-   not as one more tab. Here and not in screens.css, which sits in a cascade
-   layer — this sheet is imported unlayered and would win over it. */
-@media (max-width: 600px) {
-  #settings-nav .set-mode-foot {
-    margin-top: 0;
-    padding-top: 0;
-    flex-direction: row;
-    align-items: baseline;
-    gap: 8px;
-  }
-
-  #settings-nav .set-mode-toggle {
-    border-top: none;
-    padding: 2px 0;
-  }
-
-  #settings-nav .set-mode-more {
-    padding: 0;
-  }
-}
-
-/* The "Advanced" fold on a basic screen: the screen's own sections, one
-   click away. The body keeps the screen's own rhythm, so a moved row looks
-   the same inside the fold as it did outside it. */
-.set-adv-fold > summary {
-  padding: 2px 0;
-}
-
-.set-adv-fold-body {
+.set-more-fold-body {
+  display: flex;
+  flex-direction: column;
   gap: 16px;
+  padding-top: 4px;
 }
 
-.set-adv-fold-body > .set-section-title:first-child {
+/* A ui/Card in a screen (T-061): the screen's gap spaces the cards, so the
+   card's own sibling margin stands down. Here, unlayered: ui/form.css
+   is unlayered too, and screens.css's layer would lose to it. */
+.set-screen > .ui-card-wrap + .ui-card-wrap,
+.set-screen > * + .ui-card-wrap {
   margin-top: 0;
+}
+
+/* The row kit's controls (settings/rows.tsx): a number box sized for a few
+   digits, a text box for a short value, a wide one for a path. */
+.ui-row-ctl .set-num {
+  width: calc(var(--s6) * 4);
+}
+
+.ui-row-ctl .set-text {
+  width: calc(var(--s6) * 7);
+}
+
+.ui-row-ctl .set-text-wide {
+  width: calc(var(--s6) * 10);
+}
+
+.ui-row-ctl .set-unit {
+  color: var(--muted);
+  font-size: var(--fs-sm);
 }
 
 /* "✓ Saved" after the changed control's label (savedCue.ts) — every save in

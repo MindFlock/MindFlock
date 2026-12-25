@@ -76,9 +76,8 @@ describe("#29 the inline Saved cue, Intake included", () => {
     expect(flat("components/settings/screens/CodingCli.tsx")).toContain(
       'if (!flashSaved(from ?? document.getElementById("default-launch-args-input"))) toast("Saved launch flags");'
     );
-    expect(flat("components/settings/screens/General.tsx")).toContain(
-      'if (!flashSaved(document.getElementById("scroll-speed")))'
-    );
+    // The scroll speed moved to Appearance › Terminal; it cues by its row.
+    expect(flat("components/settings/screens/Appearance.tsx")).toContain('if (!savedAt("scroll-speed-row"))');
     expect(flat("components/settings/screens/Accounts.tsx")).toContain(
       'if (!(from && flashSaved(from))) toast("Accounts saved");'
     );
@@ -94,7 +93,7 @@ describe("#29 the inline Saved cue, Intake included", () => {
     expect(flat("components/settings/screens/CodingCli.tsx")).toContain(
       'toast("Save failed: " + ((err as Error)?.message || "launch flags"));'
     );
-    expect(flat("components/settings/screens/General.tsx")).toContain(
+    expect(flat("components/settings/screens/Appearance.tsx")).toContain(
       'toast("Scroll speed change failed" + (why ? ": " + why : ""));'
     );
   });
@@ -134,8 +133,9 @@ describe("#30 the pointers in a sentence are links", () => {
     openCustomize();
     expect(useUi.getState().customizePage).toBe("sidebar");
     expect(useUi.getState().openDialog).toBe("customize");
+    // The card's action button since T-061 (was a link in a sentence).
     expect(flat("components/settings/screens/Extensions.tsx")).toContain(
-      'className="linklike" id="ext-open-customize" onClick={openCustomize}> Customize </button>'
+      '<Button size="sm" variant="quiet" id="ext-open-customize" onClick={openCustomize}> Arrange bars… </Button>'
     );
     expect(flat("components/settings/screens/Extensions.tsx")).not.toContain("footer Customize");
   });

@@ -431,21 +431,21 @@ describe("the ? button and the replays", () => {
     expect(html).toContain('title="Replay the Incoming work tour"');
   });
 
-  it("Settings → General → Help lists one Replay per tour plus the hints switch, after the fold", () => {
-    expect(GENERAL_SRC).toContain('<h3 className="set-section-title">Help</h3>');
-    expect(GENERAL_SRC).toContain('<h4 className="set-subtitle">Tours</h4>');
-    // at the bottom of General now, not the top
-    const body = GENERAL_SRC.slice(GENERAL_SRC.indexOf("export function General("));
-    expect(body.indexOf("<Tours />")).toBeGreaterThan(body.indexOf('<AdvancedFold id="general-advanced"'));
-    expect(body.indexOf("<Tours />")).toBeGreaterThan(body.indexOf("</AdvancedFold>"));
+  it("Settings → General → Help lists the hints switch, with one Replay per tour in its More options", () => {
+    // General opens on Help (SPEC §9.3: "Help, sessions and start-up").
+    expect(GENERAL_SRC).toContain('title="Help"');
+    const from = GENERAL_SRC.slice(GENERAL_SRC.indexOf("export function General("));
+    const body = from.slice(0, from.indexOf("\n}\n"));
+    expect(body).toMatch(/return \(\s*<>\s*<Tours \/>/);
     expect(GENERAL_SRC).not.toContain("Getting started");
-    expect(GENERAL_SRC).toContain("TOUR_IDS.map(");
-    expect(GENERAL_SRC).toContain("replayTour(id)");
     expect(GENERAL_SRC).toContain("Show hints");
-    // the four controls a first-hour user can't use yet wait in the fold
-    const fold = GENERAL_SRC.slice(GENERAL_SRC.indexOf('<AdvancedFold id="general-advanced"'));
-    for (const key of ['"session_budget_usd"', "<ResumeOnUsageResetRow />", "<ReviveOnStartRow />", "<SleepIdleRow />"])
-      expect(fold.slice(0, fold.indexOf("</AdvancedFold>")), key).toContain(key);
+    // The replays wait in the card's closed More options fold.
+    const more = GENERAL_SRC.slice(GENERAL_SRC.indexOf('summary: "Replay a tour"'));
+    expect(more).toContain("TOUR_IDS.map(");
+    expect(more).toContain("replayTour(id)");
+    // The controls a first-hour user can't use yet left General for their sections.
+    for (const key of ['"session_budget_usd"', "<ResumeOnUsageResetRow />", "<SleepIdleRow />"])
+      expect(body, key).not.toContain(key);
   });
 
   it("the palette has a Replay <X> tour row per tour, found by tour / help / how", () => {

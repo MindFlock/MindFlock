@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import APP_SRC from "../App.tsx?raw";
 import GENERAL_SRC from "../components/settings/screens/General.tsx?raw";
+import APPEARANCE_SRC from "../components/settings/screens/Appearance.tsx?raw";
 
 describe("terminal scroll speed survives a reload and a restart", () => {
   it("the app applies the stored wheel speed at boot, not only when General mounts", () => {
@@ -9,13 +10,12 @@ describe("terminal scroll speed survives a reload and a restart", () => {
     expect(APP_SRC).toContain('import { setWheelDamping } from "./lib/terminals"');
   });
 
-  it("General leads with the scroll speed; budgets wait in a named, closed fold", () => {
-    const row = GENERAL_SRC.indexOf("<ScrollSpeedRow />");
-    const fold = GENERAL_SRC.indexOf('<AdvancedFold id="general-advanced"');
-    expect(row).toBeGreaterThan(-1);
-    expect(row).toBeLessThan(fold);
-    expect(GENERAL_SRC).toContain("summary={GENERAL_FOLD_SUMMARY} defaultOpen={false}");
-    expect(GENERAL_SRC).toContain('export const GENERAL_FOLD_SUMMARY = "Cost, restarts, memory and sleep";');
-    expect(GENERAL_SRC.indexOf("<Tours />")).toBeGreaterThan(fold);
+  it("the scroll speed is Appearance › Terminal's; the budgets left General for Accounts & limits (T-061)", () => {
+    const terminal = APPEARANCE_SRC.indexOf('<Card title="Terminal">');
+    expect(terminal).toBeGreaterThan(-1);
+    expect(APPEARANCE_SRC.indexOf("<ScrollSpeedRow />")).toBeGreaterThan(terminal);
+    expect(GENERAL_SRC).not.toContain("ScrollSpeedRow");
+    expect(GENERAL_SRC).not.toContain("session_budget_usd");
+    expect(GENERAL_SRC).not.toContain("AdvancedFold");
   });
 });

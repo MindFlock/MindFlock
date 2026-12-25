@@ -219,10 +219,11 @@ describe("the page", () => {
     for (const s of sections) expect(nav).toContain('data-section="' + s.id + '"');
   });
 
-  it("a section without a screen yet is a door to where its controls live", () => {
-    expect(render("keyboard")).toContain("Open keyboard shortcuts");
-    expect(render("new-work")).toContain("Open Incoming");
-    expect(render("routes")).toContain("Open Routes");
+  it("a section whose controls live on a surface opens with a door to it", () => {
+    // The door leads the section; its registry rows follow (SectionRows).
+    expect(render("keyboard")).toMatch(/id="door-keyboard"[\s\S]*data-door="keyboard"[^>]*>Open the shortcut sheet</);
+    expect(render("new-work")).toMatch(/id="door-incoming"[\s\S]*data-door="incoming"[^>]*>Edit in Incoming</);
+    expect(render("routes")).toMatch(/id="door-routes"[\s\S]*data-door="routes"[^>]*>Open Routes</);
   });
 
   it("is a page under the two top bars, over the view, and over the first-run card", () => {
