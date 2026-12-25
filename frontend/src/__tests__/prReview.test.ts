@@ -196,10 +196,12 @@ describe("Intake → GitHub PRs", () => {
 
 describe("Settings → Workspace → PR review route", () => {
   it("picks a saved route from the Sky's plans, stored in flights.pr_review_plan", () => {
+    // Defined beside Projects & git; drawn in Routes & checks (ROUTE_ROWS).
     const ws = code("components/settings/screens/Workspace.tsx");
-    expect(ws).toContain("<PrReviewRoute />");
+    expect(ws).toContain('"flights.pr_review_plan": () => <PrReviewRoute />');
+    expect(code("components/settings/SettingsPage.tsx")).toContain('custom={section.id === "routes" ? ROUTE_ROWS : undefined}');
     expect(ws).toContain("useFlightPlans()");
-    expect(ws).toContain('s.saveField("flights", "pr_review_plan", e.target.value)');
+    expect(ws).toContain('onChange={(v) => void s.saveField("flights", "pr_review_plan", v)}');
     expect(ws).toContain('id="workspace-pr-review-route"');
   });
 

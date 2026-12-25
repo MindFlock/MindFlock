@@ -28,6 +28,11 @@ vi.mock("../api/client", () => ({ api: vi.fn(async () => ({})) }));
 vi.mock("../lib/toast", () => ({ toast: vi.fn() }));
 
 const { Appearance } = await import("../components/settings/screens/Appearance");
+const { SettingsCtx } = await import("../components/settings/useSettings");
+
+/** The settings document the screen's rows read (Terminal › Scroll speed on
+ * the phone is a settings.json row since T-061). */
+const MODEL = { settings: {}, reload: async () => {}, saveField: async () => true, saveGroup: async () => true, saveGroups: async () => true, get: () => undefined };
 
 // One bird per color — every color exists in BOTH dimensions under one key;
 // Swallow (the default) and the multi-hue sets are surface-only.
@@ -72,7 +77,7 @@ function renderScreen(): string {
   const saved = g.document;
   g.document = { documentElement: { getAttribute: () => null } };
   try {
-    return renderToStaticMarkup(createElement(Appearance, {} as never));
+    return renderToStaticMarkup(createElement(SettingsCtx.Provider, { value: MODEL }, createElement(Appearance, {} as never)));
   } finally {
     g.document = saved;
   }

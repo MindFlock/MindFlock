@@ -1,9 +1,9 @@
-/** Settings → Security: the access token (show / copy / regenerate) and the
- * gate that asks for it — nothing else. Trusting another machine lives on
- * Settings → Your devices (pair by code, Make reachable, and under Advanced
- * the trusted Tailscale accounts, Allow remote control and pair-by-token that
- * used to sit here); the pointer line below says so. Settings sync lives
- * there too. */
+/** Settings › Access & security (SPEC §9.3), on ui/Card + ui/Row: Require
+ * an access token · This device's token (show / copy / regenerate) · Who may
+ * open MindFlock in a browser · the line on what MindFlock sends. Trusting
+ * another machine lives in Your computers (pair by code, Make reachable, the
+ * trusted Tailscale accounts, remote control, pair-by-token); the browser row
+ * opens it, since changing who may connect restarts the server there. */
 
 import { useState } from "react";
 import { api } from "../../../api/client";
@@ -13,6 +13,19 @@ import { toast } from "../../../lib/toast";
 import { InlineConfirm, useSettings } from "../useSettings";
 import type { ScreenProps } from "../SettingsDialog";
 import { InfoTip } from "../../InfoTip";
+import { Button } from "../../ui/Button";
+import { Card } from "../../ui/Card";
+import { Row } from "../../ui/Row";
+import { Segment } from "../../ui/Segment";
+
+/** The line every Access & security page ends on (SPEC §9.3). */
+export const PRIVACY_LINE =
+  "No usage data is collected. MindFlock goes online to check for updates and to talk to the services you connect.";
+
+/** Who may open MindFlock in a browser, in words, for a stored serve mode. */
+export function serveWords(mode: unknown): string {
+  return String(mode || "").toLowerCase() === "tailscale" ? "Your devices, over Tailscale" : "Only this computer";
+}
 
 const AUTH_TOKEN_MASK = "••••••••••••••••";
 
@@ -75,143 +88,140 @@ export function Security(p: ScreenProps) {
 
   return (
     <>
-      <h3 className="set-section-title">Access token</h3>
-      <label
-        className="set-row"
-        title="Whether opening MindFlock in a browser requires this device's access token (shown below, or `mindflock token`)."
-      >
-        <span className="set-label">Require access token</span>
-        <select
-          data-group="general"
-          data-field="auth_mode"
-          id="auth-mode-select"
-          value={authMode}
-          onChange={(e) => setAuthMode(e.target.value)}
+      <Card title="Access" sub="Kept on this computer">
+        <Row
+          id="general.auth_mode"
+          label="Require an access token"
+          help="Auto asks for it only when MindFlock can be reached from other machines"
         >
-          <option value="auto">Auto — only when exposed beyond localhost (default)</option>
-          <option value="on">Always on — always require the token</option>
-          <option value="off">Always off — never require a token</option>
-        </select>
-        <span className="set-hint" id="auth-mode-hint">
-          The token guards a server reachable over your tailnet/LAN (it can drive agents and
-          commit code). "Off" removes that gate entirely.
-        </span>
-      </label>
-      {confirmOff && (
-        <InlineConfirm
-          id="auth-mode-confirm"
-          title="Turn the access-token gate off?"
-          body={
-            "Anyone who can reach this server's URL (e.g. on your tailnet/LAN) will be able " +
-            "to drive your agents and commit code with no sign-in. Only do this on a network " +
-            "you fully trust."
-          }
-          confirmLabel="Turn it off"
-          onConfirm={() => {
-            setConfirmOff(false);
-            s.saveField("general", "auth_mode", "off");
-          }}
-          onCancel={() => setConfirmOff(false)}
-        />
-      )}
-      <div
-        className="set-row"
-        id="auth-token-row"
-        data-control="access-token"
-        title="The token another MindFlock device enters to control this one, and the browser sign-in token."
-      >
-        <span className="set-label">This device's access token</span>
-        <div className="token-reveal">
-          <code id="auth-token-value">{shown ? tokenText : AUTH_TOKEN_MASK}</code>
-          <button
-            type="button"
-            className="test-btn"
-            id="auth-token-toggle"
-            onClick={async () => {
-              if (shown) {
-                setShown(false);
-                return;
-              }
-              try {
-                const t = await fetchAuthToken();
-                setTokenText(t || (authTokenWithheld ? "(hidden: " + authTokenWithheld + ")" : "(none set)"));
-                setShown(true);
-              } catch (e) {
-                toast("Couldn't load the access token: " + (e as Error).message);
-              }
-            }}
-          >
-            {shown ? "Hide" : "Show"}
-          </button>
-          <button
-            type="button"
-            className="test-btn"
-            id="auth-token-copy"
-            onClick={async () => {
-              try {
-                const t = await fetchAuthToken();
-                if (!t) {
-                  toast(
-                    authTokenWithheld
-                      ? "The token isn't shown here (" + authTokenWithheld + ") — copy it on this computer"
-                      : "No access token is set"
-                  );
-                  return;
-                }
-                const ok = await copyText(t);
-                toast(ok ? "Access token copied" : "Copy failed — use Show and copy manually");
-              } catch (e) {
-                toast("Couldn't load the access token: " + (e as Error).message);
-              }
-            }}
-          >
-            Copy
-          </button>
-          <button
-            type="button"
-            className="test-btn"
-            id="auth-token-rotate"
-            disabled={confirmRotate}
-            onClick={() => setConfirmRotate(true)}
-          >
-            Regenerate
-          </button>
-        </div>
-        {confirmRotate && (
+          <span id="auth-mode-select" data-group="general" data-field="auth_mode">
+            <Segment
+              value={authMode}
+              onChange={setAuthMode}
+              options={[
+                { value: "auto", label: "Auto" },
+                { value: "on", label: "Always" },
+                { value: "off", label: "Off" },
+              ]}
+            />
+          </span>
+        </Row>
+        {confirmOff && (
           <InlineConfirm
-            id="auth-token-rotate-confirm"
-            title="Regenerate the access token?"
+            id="auth-mode-confirm"
+            title="Turn the access-token gate off?"
             body={
-              "Every other signed-in browser and token-paired MindFlock stops working until it " +
-              "signs in with the new token, and your phone must scan the QR again. If this " +
-              "computer is one of your devices, their shared device key is replaced too — they " +
-              "get the new one on their own (one that's offline, when it's back). This browser " +
-              "stays signed in."
+              "Anyone who can reach this server's URL (e.g. on your tailnet/LAN) will be able " +
+              "to drive your agents and commit code with no sign-in. Only do this on a network " +
+              "you fully trust."
             }
-            confirmLabel={rotating ? "Regenerating…" : "Regenerate"}
-            busy={rotating}
-            onConfirm={() => void rotate()}
-            onCancel={() => setConfirmRotate(false)}
+            confirmLabel="Turn it off"
+            onConfirm={() => {
+              setConfirmOff(false);
+              s.saveField("general", "auth_mode", "off");
+            }}
+            onCancel={() => setConfirmOff(false)}
           />
         )}
-        <span className="set-hint">
-          Enter this at the browser sign-in page when the token gate is on. Regenerate it if it
-          may have leaked.
-          <InfoTip>
-            Another MindFlock can use it to control this one (Your devices → Advanced → Pair by
-            pasted token, there). After Regenerate, every signed-in browser and token-paired device
-            must sign in with the new token, your phone must scan the QR again, and your devices
-            move to a new shared key.
-          </InfoTip>
-        </span>
-      </div>
-      <p className="set-hint set-block-hint" id="security-devices-pointer">
-        Trusting your own devices lives in{" "}
-        <button type="button" className="linklike" id="security-open-devices" onClick={() => p.gotoScreen("devices")}>
-          Your devices
-        </button>
-        : pair by code, Make reachable, settings sync, and under Advanced the trusted Tailscale
-        accounts, Allow remote control and pairing by pasted token.
+        <div id="auth-token-row" data-control="access-token" className="set-token-row">
+          <Row
+            label={
+              <>
+                This device's token
+                <InfoTip>
+                  Enter it at the browser sign-in page when the token gate is on. Another MindFlock can use it to
+                  control this one (Your computers › Pair by pasted token). After Regenerate, every signed-in browser
+                  and token-paired device must sign in with the new token, your phone must scan the QR again, and your
+                  devices move to a new shared key.
+                </InfoTip>
+              </>
+            }
+            help="Regenerate it if it may have leaked"
+          >
+            <code id="auth-token-value" className="set-token-value">
+              {shown ? tokenText : AUTH_TOKEN_MASK}
+            </code>
+            <Button
+              size="sm"
+              variant="quiet"
+              id="auth-token-toggle"
+              onClick={async () => {
+                if (shown) {
+                  setShown(false);
+                  return;
+                }
+                try {
+                  const t = await fetchAuthToken();
+                  setTokenText(t || (authTokenWithheld ? "(hidden: " + authTokenWithheld + ")" : "(none set)"));
+                  setShown(true);
+                } catch (e) {
+                  toast("Couldn't load the access token: " + (e as Error).message);
+                }
+              }}
+            >
+              {shown ? "Hide" : "Show"}
+            </Button>
+            <Button
+              size="sm"
+              variant="quiet"
+              id="auth-token-copy"
+              onClick={async () => {
+                try {
+                  const t = await fetchAuthToken();
+                  if (!t) {
+                    toast(
+                      authTokenWithheld
+                        ? "The token isn't shown here (" + authTokenWithheld + ") — copy it on this computer"
+                        : "No access token is set"
+                    );
+                    return;
+                  }
+                  const ok = await copyText(t);
+                  toast(ok ? "Access token copied" : "Copy failed — use Show and copy manually");
+                } catch (e) {
+                  toast("Couldn't load the access token: " + (e as Error).message);
+                }
+              }}
+            >
+              Copy
+            </Button>
+            <Button size="sm" variant="quiet" id="auth-token-rotate" disabled={confirmRotate} onClick={() => setConfirmRotate(true)}>
+              Regenerate
+            </Button>
+          </Row>
+          {confirmRotate && (
+            <InlineConfirm
+              id="auth-token-rotate-confirm"
+              title="Regenerate the access token?"
+              body={
+                "Every other signed-in browser and token-paired MindFlock stops working until it " +
+                "signs in with the new token, and your phone must scan the QR again. If this " +
+                "computer is one of your devices, their shared device key is replaced too — they " +
+                "get the new one on their own (one that's offline, when it's back). This browser " +
+                "stays signed in."
+              }
+              confirmLabel={rotating ? "Regenerating…" : "Regenerate"}
+              busy={rotating}
+              onConfirm={() => void rotate()}
+              onCancel={() => setConfirmRotate(false)}
+            />
+          )}
+        </div>
+        <Row
+          id="general.serve_mode"
+          label="Who may open MindFlock in a browser"
+          help="Changed in Your computers, where MindFlock restarts to take it"
+        >
+          <span className="set-row-value" id="security-devices-pointer">
+            {serveWords(s.get("general", "serve_mode"))}
+          </span>
+          <Button size="sm" variant="quiet" id="security-open-devices" onClick={() => p.gotoScreen("devices")}>
+            Open Your computers
+          </Button>
+        </Row>
+      </Card>
+      <p className="set-hint set-privacy-line" id="security-privacy">
+        {PRIVACY_LINE}
       </p>
     </>
   );

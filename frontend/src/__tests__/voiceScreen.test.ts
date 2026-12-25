@@ -1049,6 +1049,8 @@ describe("plain words first, engine names under Advanced (pass 2, M12)", () => {
     // The fold holds the model-server note and the live-words row.
     const fold = render({ stt_backend: "local" }, WHISPER, undefined, fast());
     expect(fold.slice(fold.indexOf('id="voice-advanced"'))).toMatch(/id="voice-live-words"[\s\S]*id="voice-own-models"/);
-    expect(fold).toMatch(/<summary>Advanced<\/summary>/);
+    // The fold is Settings' one More options fold (T-061: "Advanced" alone
+    // says nothing about what is inside, so the head reads More options).
+    expect(fold).toMatch(/<summary class="set-more-fold-head">.*?<span>More options<\/span><\/summary>/);
   });
 });

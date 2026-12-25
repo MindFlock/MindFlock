@@ -901,7 +901,7 @@ as `state.json.newer-<ts>` (the downgrade notice).
 The person's guard hooks: scripts run before a session is created, an agent
 is launched or a prompt is sent, which can refuse it or rewrite the prompt
 (protocol and events: [extensions.md](extensions.md#1b-guard-hooks-can-refuse-or-rewrite-a-prompt)).
-Written by Settings → Agent orchestration → Guard hooks (`PUT
+Written by Settings → Agent teams → Guard hooks (`PUT
 /api/user-guards`, owner-only), mode 0600. Never read from a repository and
 never changed by an MCP tool. Absent = no hooks, and nothing runs.
 
@@ -1148,7 +1148,7 @@ how to turn it off:
 | `MINDFLOCK_MAILBOX_FILE` | `~/.mindflock/mailbox.json` | Path of the inter-agent mailbox store |
 | `MINDFLOCK_RUNS_DIR` | `~/.mindflock/runs` | Directory of the team-run files (`<id>.json` + `<id>.lease`; finished runs move to `archive/` after 30 days) |
 | `MINDFLOCK_MSG_MAX_HOPS` | `6` | Reply-chain ceiling for inter-agent messages. A pushed reply deeper than this is held in the recipient's inbox instead of typed in. Read on every send |
-| `MINDFLOCK_MAX_CHILDREN` | `8` | Live children one session may have (`POST /api/instances` with `parent`, and adopting through `POST /api/instances/{title}/parent`; 409 beyond). Also the most pieces a split may have. Read per request. When set it **overrides** `general.agent_max_children` (Settings → Agent orchestration); a malformed or negative value is ignored, falling back to the setting, then the default |
+| `MINDFLOCK_MAX_CHILDREN` | `8` | Live children one session may have (`POST /api/instances` with `parent`, and adopting through `POST /api/instances/{title}/parent`; 409 beyond). Also the most pieces a split may have. Read per request. When set it **overrides** `general.agent_max_children` (Settings → Agent teams); a malformed or negative value is ignored, falling back to the setting, then the default |
 | `MINDFLOCK_MAX_SPAWN_DEPTH` | `3` | Deepest a session may sit in a parent chain (root = 0), checked at create and on adoption. Overrides `general.agent_max_spawn_depth` |
 | `MINDFLOCK_MAX_SPAWNED` | `24` | Agent-spawned (`spawned: true`) sessions live at once, with or without a parent. Overrides `general.agent_max_spawned` |
 | `MINDFLOCK_FINISHED_CHILDREN_FILE` | `~/.mindflock/finished_children.json` | Path of the finished-children store an orchestrator's Thread lists its closed / deleted workers from |
@@ -1578,7 +1578,7 @@ Settable from the UI settings dialog (⚙) and persisted server-side:
   per device: never synced (it is about this machine's memory). Read per
   sweep, so a save applies within a minute.
 - **Finished sub-sessions close themselves** (`general.auto_close_children`,
-  `general.auto_close_grace_minutes`; Settings → Agent orchestration →
+  `general.auto_close_grace_minutes`; Settings → Agent teams →
   **Close finished sub-sessions automatically**): a worker an agent spawned
   is CLOSED (worktree and branch kept, in Recently closed) once it reported
   done or failed (or never reported but its commits are all merged), sits
@@ -1592,7 +1592,7 @@ Settable from the UI settings dialog (⚙) and persisted server-side:
   how the person likes their rail). Read per sweep, so a save applies within
   a minute.
 - **Switch to the next model when one runs out** (`general.model_downshift`;
-  Settings → Agent orchestration): when a session's newest notice is a limit
+  Settings → Agent teams): when a session's newest notice is a limit
   on ONE model while the plan still has room (Claude Code: "your Fable limit
   resets Nov 30"), MindFlock types `/model opus` (the next model down: Fable →
   Opus → Sonnet → Haiku) and tells the agent to carry on with the request that
@@ -1668,7 +1668,7 @@ Settable from the UI settings dialog (⚙) and persisted server-side:
   (`{"general": {"agent_mcp": false}}`); `GET /api/config` reports the live
   state as `caps.agent_mcp`.
 - **Shared MCP servers** (`general.mcp_shared_servers`; Settings → Agent
-  orchestration → **Shared MCP servers**): names of your own user-scope
+  teams → **Shared MCP servers**): names of your own user-scope
   stdio MCP servers (from your Claude config) to run **once per machine** in
   MindFlock's bridge instead of once per agent window. `[]` (the default)
   shares nothing. Per device, never synced. `mindflock` is refused. Read
@@ -1703,7 +1703,7 @@ Settable from the UI settings dialog (⚙) and persisted server-side:
   `.flock` flag so its next prompt carries the new words. `GET /api/config`
   serves the filled-in text as `flock.request`.
 - **Let the agent decide where each prompt goes** (`general.workers_decide`;
-  synced; Settings → Agent orchestration → Workers). What **Workers on every
+  synced; Settings → Agent teams → Workers). What **Workers on every
   prompt** adds. On (the default, and what unset means): the agent places
   each prompt. A small follow-up to what the session is doing, it does
   itself. A large one it splits across workers with the workers request above

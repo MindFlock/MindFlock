@@ -31,7 +31,7 @@ import type { DialogName } from "../state/store";
 export type PlaceReach =
   | { kind: "none" }
   | { kind: "sidebar" }
-  | { kind: "settings"; screen: SettingsScreen; advanced?: boolean }
+  | { kind: "settings"; screen: SettingsScreen }
   | { kind: "dialog"; dialog: DialogName; tab?: string }
   | { kind: "view"; view: "grid" | "sky" }
   | { kind: "hub" };
@@ -84,7 +84,7 @@ export function settingsPlace(e: SettingsSearchEntry): HelpPlace {
     target: e.anchor
       ? "#settings-screens " + e.anchor
       : '.set-nav-item[data-screen="' + e.key + '"], #settings-screens [data-screen="' + e.key + '"]',
-    reach: { kind: "settings", screen: e.key, advanced: e.advanced },
+    reach: { kind: "settings", screen: e.key },
     how: "Open Settings (the gear in the top bar) and pick " + parts.join(" → ") + ".",
   };
 }

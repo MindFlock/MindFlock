@@ -27,12 +27,15 @@ const cssBlock = (css: string, selector: string) => {
 };
 
 const DIALOG = src("components/settings/SettingsDialog.tsx");
-/** SCREENS, in order: key, label, nav group ("" for the ungrouped head). */
+/** SCREENS, in order: key and label (the nav groups are the SECTIONS'). */
 const SCREENS = [
   ...squash(DIALOG.split("const SCREENS = [", 2)[1].split("] as const", 1)[0]).matchAll(
-    /\{ key: "([^"]+)", label: "([^"]+)",(?: group: "([^"]+)",)?/g
+    /\{ key: "([^"]+)", label: "([^"]+)",/g
   ),
-].map((m) => ({ key: m[1], label: m[2], group: m[3] || "" }));
+].map((m) => ({ key: m[1], label: m[2] }));
+/** The section (SPEC §9.3) that holds each screen, by the SECTIONS rows. */
+const groupOf = (key: string) =>
+  squash(DIALOG).match(new RegExp('\\{ id: "[a-z-]+", group: "([a-z]+)", label: "[^"]+",[^}]*?parts: \\[[^\\]]*\\{ screen: "' + key + '"'))?.[1];
 const KEYS = SCREENS.map((s) => s.key);
 const screen = (key: string) => SCREENS.find((s) => s.key === key);
 
@@ -75,10 +78,12 @@ describe("settings screens", () => {
     expect(conn).toContain('"/api/connections'); // reads the status endpoint
   });
 
-  it("relabels coding + providers to Agents / Custom agents (keys unchanged)", () => {
-    // GLOSSARY (round 2): "Agents" and "Custom agents", never "Agent CLI".
+  it("relabels coding + providers to Agents / Installed agents (keys unchanged)", () => {
+    // GLOSSARY (round 2): "Agents", never "Agent CLI". Custom agents merged
+    // into Agents as its Installed agents card (SPEC §9.3, T-061).
     expect(screen("coding")?.label).toBe("Agents");
-    expect(screen("providers")?.label).toBe("Custom agents");
+    expect(screen("providers")?.label).toBe("Installed agents");
+    expect(ALL_CODE).not.toContain('label: "Custom agents"');
     expect(ALL_CODE).not.toContain('label: "Agent CLI"');
     expect(ALL_CODE).not.toContain('label: "Agent providers"');
     expect(ALL_CODE).not.toContain('label: "Coding CLI"');
@@ -95,17 +100,17 @@ describe("settings screens", () => {
   });
 
   it("groups the nav under headings without touching keys or labels", () => {
-    const group = (k: string) => screen(k)?.group;
-    for (const k of ["general", "appearance", "notifications"]) expect(group(k)).toBe("");
+    // Each screen's section sits in one of the five groups (SPEC §9.3).
     const expectGroups: Record<string, string[]> = {
-      Agents: ["coding", "accounts", "providers", "localmodel", "orchestration"],
-      Projects: ["connections", "workspace", "ide", "cleanup"],
-      "Devices and people": ["voice", "devices", "mobile", "peer", "security"],
-      "Help and upkeep": ["extensions", "doctor", "logs", "advanced", "traffic"],
+      you: ["general", "appearance", "notifications", "voice"],
+      agents: ["coding", "accounts", "spending", "providers", "localmodel", "orchestration"],
+      work: ["workspace", "ide", "cleanup"],
+      devices: ["devices", "mobile", "peer", "security"],
+      mindflock: ["connections", "doctor", "logs", "thiscomputer", "advanced", "extensions"],
     };
-    for (const [g, keys] of Object.entries(expectGroups)) for (const k of keys) expect(group(k), k).toBe(g);
-    // The group follows the label, so the label pin above stays contiguous.
-    expect(squash(DIALOG)).toContain('{ key: "coding", label: "Agents", group: "Agents"');
+    for (const [g, keys] of Object.entries(expectGroups)) for (const k of keys) expect(groupOf(k), k).toBe(g);
+    // The screens carry no group of their own any more: the section does.
+    expect(squash(DIALOG)).toContain('{ key: "coding", label: "Agents", lede: ');
     // The page's nav (SettingsNav.tsx) draws the 1.0 sections under their
     // five group headings, a non-clickable heading before each group.
     const nav = src("components/settings/SettingsNav.tsx");

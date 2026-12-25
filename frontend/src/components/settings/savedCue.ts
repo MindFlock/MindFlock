@@ -15,7 +15,8 @@
 
 // `.ext-row-head`: Settings → Extensions' rows (an extension's name and its
 // switch), marked on the name.
-const ROW = ".set-row, .notif-channel, .ntfy-field-row, .set-switch-row, .ext-row-head";
+// `.ui-row`: a ui/Row (the row kit, settings/rows.tsx), marked on its label.
+const ROW = ".ui-row, .set-row, .notif-channel, .ntfy-field-row, .set-switch-row, .ext-row-head";
 const SHOW_MS = 1600;
 /** A control touched longer ago than this is not what a save is about. */
 const FRESH_MS = 5000;
@@ -35,7 +36,7 @@ export function noteTouched(target: EventTarget | null): void {
 function cueTarget(el: Element): Element | null {
   const row = el.closest(ROW);
   if (!row) return null;
-  return row.querySelector(".set-label") || row.querySelector(".prov-name") || row;
+  return row.querySelector(".ui-row-label") || row.querySelector(".set-label") || row.querySelector(".prov-name") || row;
 }
 
 /** Show "✓ Saved" by `el` (default: the last touched control). */

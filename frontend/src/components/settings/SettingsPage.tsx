@@ -22,15 +22,19 @@
  * page draws above it, so a "Set up…" link from the card opens where you can
  * see it, and leaving returns to the card.
  *
- * The section's own content is today's screens (SettingsDialog.tsx SCREENS);
- * their new layout is T-061's. */
+ * A section's content is its screens (SettingsDialog.tsx SCREENS), one under
+ * the other, or, for a section with no screen of its own (Keyboard, New work,
+ * Routes & checks), its registry rows (SectionRows.tsx) and a button to where
+ * the rest is edited. Every section is always in the nav; there is no basic
+ * mode (SPEC §9.1). */
 
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, type RefObject } from "react";
 import { DEFAULT_SETTINGS_SCREEN, showSettingsPlace } from "../../lib/openSettings";
 import { lastSettingsScreen, rememberSettingsScreen } from "../../lib/settingsLastScreen";
 import { openRoutesView } from "../../lib/viewMode";
 import { usedLine, usedNote } from "../../lib/repoBranches";
-import { changedSettings, scopeChip, whereLine } from "../../lib/settingsSchema";
+import { changedSettings, scopeChip, whereLine, type SettingDef } from "../../lib/settingsSchema";
+import { normalizeRepo } from "../../lib/repoBranches";
 import { TOURS } from "../../lib/tours";
 import { useUi } from "../../state/store";
 import { Modal } from "../Modal";
@@ -58,8 +62,9 @@ import {
 } from "./SettingsDialog";
 import { repoName, SettingsNav, useKnownRepos, useSettingsSchema } from "./SettingsNav";
 import { noteTouched } from "./savedCue";
-import { readAdvancedMode, SettingsModeCtx } from "./settingsMode";
-import { SettingsCtx, useSettingsModel } from "./useSettings";
+import { SectionRows, type SurfaceDoor } from "./SectionRows";
+import { ROUTE_ROWS } from "./screens/Workspace";
+import { SettingsCtx, useSettings, useSettingsModel } from "./useSettings";
 
 /** Where the page lands for `target`: the place it names, else where you
  * last were, else the default screen. Pure, for the test. */
@@ -108,21 +113,25 @@ function PageHead({ crumb, title, lede, help }: { crumb: React.ReactNode; title:
   );
 }
 
-/** The doors of the sections whose controls live elsewhere today. */
-const DOORS: Record<SettingsDoor, { card: string; line: string; button: string }> = {
+/** The doors of the sections whose editor lives elsewhere: a card that
+ * leads the section's registry rows. */
+const DOORS: Record<SettingsDoor, { card: string; label: string; line: string; button: string }> = {
   keyboard: {
     card: "Shortcuts",
-    line: "Every shortcut is listed in the shortcut sheet. Click one there to change it.",
-    button: "Open keyboard shortcuts",
+    label: "Change a shortcut",
+    line: "Click one in the shortcut sheet to change it; each has its own reset",
+    button: "Open the shortcut sheet",
   },
   incoming: {
     card: "Where new work comes from",
-    line: "Ticket sources, pull requests, issues and the schedule are set in Incoming.",
-    button: "Open Incoming",
+    label: "Sources",
+    line: "Ticket sources, pull requests and issues are set in Incoming",
+    button: "Edit in Incoming",
   },
   routes: {
     card: "Routes",
-    line: "Routes are made and changed on the Routes page.",
+    label: "Make or change a route",
+    line: "Routes are made and changed on the Routes page",
     button: "Open Routes",
   },
 };
@@ -142,13 +151,6 @@ export function SettingsPage({ onOpenSysLogsPane }: { onOpenSysLogsPane?: () => 
   const canonical = placeTarget(place);
   const section = place.kind === "section" ? sections.find((s) => s.id === place.section) : undefined;
   const drill = section && place.kind === "section" ? section.parts?.find((p) => p.drill && p.screen === place.sub) : undefined;
-
-  // Folds start open in advanced mode (settingsMode.tsx, until T-061 retires
-  // it). A search pick into a fold opens folds for this visit only.
-  const [advanced, setAdvanced] = useState(readAdvancedMode);
-  useEffect(() => {
-    if (open) setAdvanced(readAdvancedMode());
-  }, [open]);
 
   // A retired screen key hands off to Intake; any other target is said in
   // the new form once it has landed (replacing the history entry).
@@ -226,9 +228,18 @@ export function SettingsPage({ onOpenSysLogsPane }: { onOpenSysLogsPane?: () => 
       openRoutesView();
     }
   };
+  // Where a registry row edited outside Settings opens (SectionRows).
+  const surfaceDoors: Partial<Record<SettingDef["editor_surface"], SurfaceDoor>> = {
+    incoming: { label: "Edit in Incoming", open: () => openDoor("incoming") },
+    routes: { label: "Open Routes", open: () => openDoor("routes") },
+    keyboard: { label: "Open the sheet", open: () => openDoor("keyboard") },
+    layout: { label: "Customize…", open: () => openDialogFor("customize") },
+    accounts: { label: "Open", open: () => go("accounts") },
+    project: { label: "Open", open: () => go("projects-git") },
+  };
 
   const part = (p: SettingsPart, head: boolean) => (
-    <ScreenSection key={p.screen} screen={p.screen} title={p.title} head={head} props={props} />
+    <ScreenSection key={p.screen} screen={p.screen} title={p.title} head={head && !p.bare} props={props} />
   );
 
   let body: React.ReactNode;
@@ -267,13 +278,20 @@ export function SettingsPage({ onOpenSysLogsPane }: { onOpenSysLogsPane?: () => 
           help={tour ? <TourButton tour={tour} /> : <TourButton tour="settings" />}
         />
         {section.door ? (
-          <Card title={DOORS[section.door].card}>
-            <Row label={DOORS[section.door].line}>
-              <Button size="sm" onClick={() => openDoor(section.door!)}>
-                {DOORS[section.door].button}
-              </Button>
-            </Row>
-          </Card>
+          <SectionRows
+            section={section.id}
+            doors={surfaceDoors}
+            custom={section.id === "routes" ? ROUTE_ROWS : undefined}
+            lead={
+              <Card title={DOORS[section.door].card}>
+                <Row id={"door-" + section.door} label={DOORS[section.door].label} help={DOORS[section.door].line}>
+                  <Button size="sm" data-door={section.door} onClick={() => openDoor(section.door!)}>
+                    {DOORS[section.door].button}
+                  </Button>
+                </Row>
+              </Card>
+            }
+          />
         ) : model.status === "ready" ? (
           <>
             {stacked.map((p) => part(p, stacked.length > 1))}
@@ -304,7 +322,6 @@ export function SettingsPage({ onOpenSysLogsPane }: { onOpenSysLogsPane?: () => 
 
   return (
     <SettingsCtx.Provider value={model}>
-      <SettingsModeCtx.Provider value={advanced}>
         <Modal
           id="settings-page"
           className="set-page"
@@ -325,10 +342,7 @@ export function SettingsPage({ onOpenSysLogsPane }: { onOpenSysLogsPane?: () => 
             open={open}
             onBack={closeDialog}
             onFinish={() => openDialogFor("setup")}
-            onSearchPick={(key, adv) => {
-              if (adv) setAdvanced(true);
-              go(key);
-            }}
+            onSearchPick={(key) => go(key)}
           />
           <div
             id="settings-screens"
@@ -360,18 +374,44 @@ export function SettingsPage({ onOpenSysLogsPane }: { onOpenSysLogsPane?: () => 
           </div>
           </div>
         </Modal>
-      </SettingsModeCtx.Provider>
     </SettingsCtx.Provider>
   );
 }
 
-/** A project's page: what MindFlock uses for it today. Its own settings
- * (default route, how far work goes, where it runs) join here as they gain
- * per-project storage. */
+/** A project's own settings, from the per-project maps in settings.json
+ * (the registry's Projects rows), each found by the repo's name as the map
+ * keys it. Pure, for the test. */
+export const PROJECT_MAPS: ReadonlyArray<{ group: string; field: string; label: string; help: string; door: "incoming" | "projects-git" | "" }> = [
+  { group: "github", field: "repo_settings", label: "Pull requests", help: "Minimum age, whose comments to skip, the agent", door: "incoming" },
+  { group: "github", field: "issue_repo_settings", label: "Issues", help: "Minimum age, whose issues to skip, the agent", door: "incoming" },
+  { group: "repository", field: "verify_repo_settings", label: "Verify", help: "Environments, the wait after a deploy, notes", door: "incoming" },
+  { group: "repository", field: "worktree_setup", label: "Worktree setup", help: "What runs in a new copy of this repo", door: "" },
+];
+
+/** The entry for `repo` in a per-project map, matched as typed or as
+ * owner/name. */
+export function projectEntry(map: unknown, repo: string): unknown {
+  if (!map || typeof map !== "object") return undefined;
+  const m = map as Record<string, unknown>;
+  if (repo in m) return m[repo];
+  const want = normalizeRepo(repo);
+  const k = Object.keys(m).find((x) => normalizeRepo(x) === want);
+  return k === undefined ? undefined : m[k];
+}
+
+/** A project's page (SPEC §9.3 PROJECTS): where its sessions start and what
+ * it sets apart from your defaults today. How far work goes, its default
+ * route, agent and where it runs join here as they gain per-project storage
+ * (their own tickets). */
 function ProjectPage({ repo, go }: { repo: string; go(to: string): void }) {
   const repos = useKnownRepos(true);
+  const s = useSettings();
+  const openDialogFor = useUi((x) => x.openDialogFor);
   const row = (repos.data || []).find((r) => r.repo === repo);
   const note = row ? usedNote(row) : "";
+  const own = PROJECT_MAPS.map((m) => ({ m, v: projectEntry(s.get(m.group, m.field), repo) })).filter((x) => x.v !== undefined && x.v !== null);
+  const branchOverride = projectEntry(s.get("repository", "repo_branches"), repo);
+  const changed = own.length + (branchOverride ? 1 : 0);
   return (
     <>
       <PageHead
@@ -381,8 +421,8 @@ function ProjectPage({ repo, go }: { repo: string; go(to: string): void }) {
       />
       <Card title="Branches" sub={repo}>
         {row ? (
-          <Row label="New sessions start from" help={note || undefined}>
-            <span className="set-page-value">{usedLine(row)}</span>
+          <Row id="project-base" label="New sessions start from" help={note || undefined} chips={branchOverride ? ["Project: " + repoName(repo)] : undefined}>
+            <span className="set-row-value">{usedLine(row)}</span>
           </Row>
         ) : (
           <Row label={repos.isLoading ? "Reading this project…" : "MindFlock has not seen this project on this computer."} />
@@ -392,6 +432,21 @@ function ProjectPage({ repo, go }: { repo: string; go(to: string): void }) {
             Open Projects & git
           </Button>
         </Row>
+      </Card>
+      <Card title="Different from your defaults" sub={changed ? changed + (changed === 1 ? " setting" : " settings") : undefined}>
+        {own.length ? (
+          own.map(({ m }) => (
+            <Row key={m.field} id={"project-" + m.field} label={m.label} help={m.help} chips={["Project: " + repoName(repo)]}>
+              {m.door === "incoming" ? (
+                <Button size="sm" variant="quiet" onClick={() => openDialogFor("intake")}>
+                  Edit in Incoming
+                </Button>
+              ) : null}
+            </Row>
+          ))
+        ) : (
+          <Row label="Nothing else. This project uses your defaults." />
+        )}
       </Card>
     </>
   );
