@@ -365,9 +365,10 @@ async def _drive_actions(dport: int, url: str) -> dict:
 
 
 def test_mobile_session_actions_sheet(server, chrome):
-    # The classic page's header + Sessions sheet (the Flock layout, the
-    # default, opens on Home instead; ?layout=classic keeps this one).
-    url = "http://127.0.0.1:%d/m?layout=classic" % server
+    # The one-session page's header + Sessions sheet (the default opens on
+    # the 1.0 Home instead; ?layout=classic is 0.24's Home, and ?layout=one
+    # keeps this page, which 0.24 called classic).
+    url = "http://127.0.0.1:%d/m?layout=one" % server
     result = asyncio.run(_drive_actions(chrome, url))
     assert not result["error"], result["error"]
     flow = result["flow"]
@@ -391,7 +392,7 @@ def test_mobile_session_actions_sheet(server, chrome):
         "Keys",  # arrange the terminal key bar (per browser)
         "Paired phones",  # listed here; signing in per phone is a Settings switch
         "Scroll speed",  # the phone's own touch-scroll speed, apart from the desktop's
-        "Flock layout",  # back to the default layout from the classic page
+        "Standard layout",  # back to the default layout from the one-session page
     ]
     # Delete asks on its own inline strip, focus on Cancel; no native dialog.
     # Round 5: the Delete strip says what is lost, like the desktop's.

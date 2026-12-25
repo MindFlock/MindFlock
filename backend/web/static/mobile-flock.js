@@ -662,7 +662,187 @@ var MindFlockFlock = (function () {
     return { kind: "send", title: state.current };
   }
 
+  // ---- 1.0: the page, and what its Home says (T-090, SPEC §11) --------------
+  // Three pages, one switch (⋯ › Classic layout, or the link's ?layout=):
+  //   "v1"     the 1.0 Home: what needs you first (the default)
+  //   "flock"  0.24's Home, kept one release as ?layout=classic (OD-34)
+  //   "one"    the page before the Flock: one session on screen, the others
+  //            behind its name (0.24 stored it as "classic"; now ?layout=one)
+  // query: the link's ?layout= value; stored: localStorage mf_m_layout. A
+  // link's value is for that visit; the stored one is what ⋯ chose.
+  // mobile.html's first-paint script says the same in a line: keep in step.
+  function layoutOf(query, stored) {
+    var q = String(query || "");
+    if (q === "v1") return "v1";
+    if (q === "classic" || q === "flock") return "flock";
+    if (q === "one") return "one";
+    var s = String(stored || "");
+    if (s === "classic") return "one";
+    if (s === "classic-home") return "flock";
+    return "v1";
+  }
+  // The stored value for a page (layoutOf reads it back as the same page).
+  function layoutStored(mode) { return mode === "one" ? "classic" : mode === "flock" ? "classic-home" : "v1"; }
+
+  // The state words (words.json, stamped by scripts/check_words.py --write)
+  // and each state's icon (words.json `icon`; the sprite's st-* glyphs). A
+  // row never prints the word: it is the icon's label and its long press.
+  var STATE_WORD = {
+    working: "Working" /*w:state.working*/,
+    asks: "Asks you" /*w:state.asks*/,
+    paused: "Paused" /*w:state.paused*/,
+    review: "Review it" /*w:state.review*/,
+    failed: "Failed" /*w:state.failed*/,
+    offline: "Agent closed" /*w:state.offline*/,
+    waiting: "Waits" /*w:state.waiting*/,
+    idle: "Idle" /*w:state.idle*/,
+    asleep: "Asleep" /*w:state.asleep*/,
+    landed: "Landed" /*w:state.landed*/,
+    moving: "Moving" /*w:state.moving*/,
+  };
+  var STATE_ICON = {
+    working: "st-working", asks: "st-asks", paused: "st-paused", review: "st-review", failed: "st-failed",
+    offline: "st-offline", waiting: "st-waiting", idle: "st-idle", asleep: "st-waiting", landed: "st-landed",
+    moving: "st-waiting",
+  };
+  // The one colour of each status glyph (frontend/src/icons/names.ts): the
+  // only colour a row carries, with its route dots (SPEC §4.3).
+  var ICON_TONE = {
+    "st-working": "text", "st-asks": "attn", "st-review": "attn", "st-paused": "attn", "st-failed": "danger",
+    "st-offline": "danger", "st-waiting": "muted", "st-idle": "muted", "st-landed": "done",
+  };
+
+  // Which 1.0 state a session is in (SPEC §5.3's table).
+  // s: { needs: "" | kind (mobile.js needsYouKind), reason (sessionState),
+  //      state (rail word), offline, asleep, landed, moving, checkable }
+  // → a words.json state id.
+  function stateOf(s) {
+    s = s || {};
+    if (s.reason === "flight_paused") return "paused";
+    // A question, a permission, a plan, a stop that waits for you (§5.3:
+    // "waits for you at a stop" is Asks you).
+    if (s.needs === "asking" || s.needs === "approval" || s.needs === "plan" || s.needs === "wait_for_me") return "asks";
+    if (s.needs === "halted" || s.needs === "broken" || s.needs === "checks") return "failed";
+    if (s.needs) return "review";   // ready to ship, what Verify found: work to look at
+    if (s.offline) return "offline";
+    if (s.moving) return "moving";
+    if (s.state === "limit") return "waiting";
+    if (BUSY[s.state]) return "working";
+    if (s.asleep) return "asleep";
+    if (s.landed) return "landed";
+    if (s.checkable) return "review";
+    return "idle";
+  }
+  function stateWord(id) { return STATE_WORD[id] || STATE_WORD.idle; }
+  function stateIcon(id) { return STATE_ICON[id] || STATE_ICON.idle; }
+  function iconTone(icon) { return ICON_TONE[icon] || "muted"; }
+
+  // A route as dots, the small progress line (SPEC §7.4): one per stop,
+  // done ones in --done, the one it is on in --text (--attn when it waits on
+  // you, --danger when it failed), the rest hollow. [] off a route or done.
+  // fl: the row's flight { id, total, cursor, state }.
+  var DOTS_MAX = 8;
+  function dots(fl) {
+    if (!fl || !fl.id || fl.state === "done") return [];
+    var total = n(fl.total);
+    if (!total) return [];
+    var cur = Math.min(n(fl.cursor), total - 1);
+    var here = fl.state === "halted" ? "fail" : fl.state === "waiting_you" || fl.state === "paused" ? "attn" : "now";
+    var out = [];
+    // A long route keeps its last dots: the one it is on stays in view.
+    var from = Math.max(0, Math.min(cur - DOTS_MAX + 2, total - DOTS_MAX));
+    for (var i = from; i < Math.min(total, from + DOTS_MAX); i++) out.push(i < cur ? "done" : i === cur ? here : "todo");
+    return out;
+  }
+  function onRoute(fl) { return !!(fl && fl.id && fl.state !== "done"); }
+
+  // The head's loop, three pills (SPEC §11): "4 incoming › 5 on routes › 8
+  // need you", each opening its list. c: { incoming: n | null (no count to
+  // give yet: the pill says "Incoming"), routes, need }.
+  function loop(c) {
+    c = c || {};
+    var inc = c.incoming == null ? null : n(c.incoming), need = n(c.need), routes = n(c.routes);
+    return [
+      { key: "incoming", n: inc, text: inc == null ? "Incoming" : inc + " incoming" },
+      { key: "routes", n: routes, text: routes + " on routes" },
+      { key: "needs", n: need, text: needWords(need), hot: need > 0 },
+    ];
+  }
+
+  // The 5-hour share of the agent with the least room, from GET /api/usage:
+  // { name: "Claude", pct } or null (no agent on a plan window). The same
+  // reading as the desktop's usage item (bars/items/usage/usageItemModel
+  // usageItemModel, its first agent): per agent, the account with the most
+  // room (its `pools`), else its own reading; every account out is 100%;
+  // a window that has not started is 0%. Ties go to the server's order.
+  // nowSec: the clock (seconds), for accounts cooling down.
+  function pctOf(m) {
+    var v = m && m.percent_used;
+    return v == null || !isFinite(Number(v)) ? null : Math.max(0, Math.round(Number(v)));
+  }
+  function headOf(w) {   // its 5-hour meter, else its week's (a weekly-only plan)
+    if (!w) return null;
+    if (w.session && pctOf(w.session) != null) return pctOf(w.session);
+    if (pctOf(w) != null) return pctOf(w);
+    return w.weekly ? pctOf(w.weekly) : null;
+  }
+  function usageTop(body, nowSec) {
+    var now = nowSec == null ? Date.now() / 1000 : Number(nowSec);
+    var pools = (body && body.pools && typeof body.pools === "object") ? body.pools : {};
+    var best = null;
+    ((body && body.providers) || []).forEach(function (p) {
+      if (!p || p.mode !== "windowed") return;
+      var own = headOf(p.window);
+      var accts = ((pools[p.name] && pools[p.name].accounts) || []).filter(function (a) { return a && !a.left_out; });
+      var room = null, out = accts.length > 0;
+      accts.forEach(function (a) {
+        var cooling = a.cooling_until != null && Number(a.cooling_until) > now;
+        var h = headOf(a.reading);
+        if (!cooling && !(h != null && h >= 100)) out = false;
+        if (!cooling && h != null && (room == null || h < room)) room = h;
+      });
+      if (!accts.length) out = own != null && own >= 100;
+      var pct = out ? 100 : room != null ? room : own != null ? own : 0;
+      var name = String(p.label || p.name || "").replace(/ Code$/, "").replace(/ CLI$/, "");
+      if (name && (!best || pct > best.pct)) best = { name: name, pct: pct };
+    });
+    return best;
+  }
+  // The status line under the pills: "6 working · Claude 42%".
+  function statusLine(c) {
+    c = c || {};
+    var bits = [n(c.working) + " working"];
+    if (c.usage && c.usage.name) bits.push(c.usage.name + " " + n(c.usage.pct) + "%");
+    return bits.join(" \u00b7 ");
+  }
+
+  // The Needs you block's second line, from GET /api/decisions `counts`
+  // (one per band): "5 waiting · 3 stopped · 3 to check · 1 from your list".
+  var GROUP_SHORT = {
+    blocked: "waiting" /*w:group.waiting.short*/,
+    trouble: "stopped" /*w:group.stopped.short*/,
+    to_check: "to check" /*w:group.check.short*/,
+    yours: "from your list" /*w:group.yours.short*/,
+  };
+  function groupsLine(counts) {
+    counts = counts || {};
+    return ["blocked", "trouble", "to_check", "yours"].filter(function (b) { return n(counts[b]) > 0; })
+      .map(function (b) { return n(counts[b]) + " " + GROUP_SHORT[b]; }).join(" \u00b7 ");
+  }
+  // "First: docs-refresh: Rewrote the guide for you to look over". card: a
+  // /api/decisions card; name(title) the session's name as the page shows it.
+  function firstLine(card, name) {
+    if (!card) return "";
+    var t = card.session && card.session.title ? String(card.session.title) : "";
+    var who = t ? (name ? name(t) : t) : String(card.subject || "");
+    var head = oneLine(card.headline);
+    return "First: " + (who && head ? who + ": " + head : who || head);
+  }
+
   return {
+    layoutOf: layoutOf, layoutStored: layoutStored, stateOf: stateOf, stateWord: stateWord, stateIcon: stateIcon,
+    iconTone: iconTone, dots: dots, onRoute: onRoute, loop: loop, usageTop: usageTop, statusLine: statusLine,
+    groupsLine: groupsLine, firstLine: firstLine, STATE_WORD: STATE_WORD, STATE_ICON: STATE_ICON,
     GROUPS: GROUPS, VIEWS: VIEWS,
     group: group, home: home, quietBreakdown: quietBreakdown, devices: devices, onDevice: onDevice, shipStep: shipStep, fresh: fresh,
     start: start, nav: nav, socketFor: socketFor, composeTo: composeTo,
