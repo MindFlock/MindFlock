@@ -1,0 +1,175 @@
+"""Dispatch on the phone (T-140, SPEC §8.3 and §11): mobile-dispatch.js's
+rules run under node, and the page's wiring read as text.
+
+The bar on the 1.0 Home opens Dispatch full screen; every piece is drawn
+from the server's batch, its actions from the server's state and
+``undo.can`` (never "taken back" unless the server says ``undone``); an
+answer-only phone, which the gate refuses, never gets the bar."""
+
+from __future__ import annotations
+
+import json
+import shutil
+import subprocess
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parents[2]
+STATIC = ROOT / "backend" / "web" / "static"
+DISPATCH = STATIC / "mobile-dispatch.js"
+HTML = STATIC / "mobile.html"
+
+needs_node = pytest.mark.skipif(
+    shutil.which("node") is None, reason="node not installed"
+)
+
+
+def run(expr: str):
+    code = (
+        f"const D = require({json.dumps(str(DISPATCH))});\n"
+        f"process.stdout.write(JSON.stringify(({expr})));"
+    )
+    out = subprocess.run(
+        ["node", "-e", code], capture_output=True, text=True, timeout=30
+    )
+    assert out.returncode == 0, out.stderr
+    return json.loads(out.stdout)
+
+
+def labels(piece: dict) -> list:
+    return [a["label"] for a in run(f"D.actionsFor({json.dumps(piece)})")]
+
+
+@needs_node
+def test_where_a_piece_went_and_its_places_as_buttons():
+    got = run(
+        "["
+        "D.placeLabel({kind: 'session', title: 'api-auth', also: ['flaky-ci']}),"
+        "D.placeLabel({kind: 'new', title: 'add-health-endpoint'}),"
+        "D.placeLabel({kind: 'idea'}),"
+        "D.placeLabel({kind: 'schedule', when: 'Fridays at 9:00'}),"
+        "D.placeLabel({kind: 'ticket', id: 'SC-1443'}),"
+        "D.choiceLabel({kind: 'idea'}),"
+        "D.choiceLabel({kind: 'ticket', id: 'SC-1443'}),"
+        "D.choiceLabel({kind: 'session', title: 'api-auth'}),"
+        "D.choiceLabel({kind: 'new'})"
+        "]"
+    )
+    assert got == [
+        "api-auth, flaky-ci",
+        "New session · add-health-endpoint",
+        "Saved as an idea",
+        "Scheduled · Fridays at 9:00",
+        "Started SC-1443",
+        "Save as an idea",
+        "Start SC-1443",
+        "Send to api-auth",
+        "Start a new session",
+    ]
+
+
+@needs_node
+def test_the_actions_follow_the_servers_state_and_undo_can():
+    session = {"kind": "session", "title": "api-auth"}
+    # Inside the grace: Undo, Elsewhere.
+    assert labels({"state": "waiting", "to": session, "undo": {"can": True}}) == [
+        "Undo",
+        "Elsewhere…",
+    ]
+    # Typed into an agent: it cannot be taken back.
+    assert labels({"state": "sent", "to": session, "undo": {"can": False}}) == [
+        "Send a correction…",
+        "Elsewhere…",
+    ]
+    # A new session still starting: no action until the server says more.
+    assert (
+        labels({"state": "stopping", "to": {"kind": "new"}, "undo": {"can": False}})
+        == []
+    )
+    # Held: its two places, the first filled, then Elsewhere.
+    held = run(
+        "D.actionsFor({state: 'held', to: null, undo: {can: false},"
+        " choices: [{kind: 'idea'}, {kind: 'ticket', id: 'SC-1443'}]})"
+    )
+    assert held == [
+        {"act": "pick", "label": "Save as an idea", "primary": True, "choice": 0},
+        {"act": "pick", "label": "Start SC-1443", "primary": False, "choice": 1},
+        {"act": "elsewhere", "label": "Elsewhere…"},
+    ]
+    assert labels({"state": "undone", "to": session, "undo": {"can": False}}) == [
+        "Send it again",
+        "Elsewhere…",
+    ]
+    assert labels(
+        {
+            "state": "failed",
+            "to": {"kind": "new"},
+            "memory_confirm": True,
+            "undo": {"can": False},
+        }
+    ) == ["Start anyway", "Elsewhere…"]
+
+
+@needs_node
+def test_a_batch_is_read_again_only_while_something_in_it_moves():
+    got = run(
+        "["
+        "D.readAgainIn({pieces: [{state: 'waiting'}]}),"
+        "D.readAgainIn({pieces: [{state: 'stopping'}]}),"
+        "D.readAgainIn({pieces: [{state: 'sent', stopping: {words: 'x'}}]}),"
+        "D.readAgainIn({pieces: [{state: 'sent'}, {state: 'held'}, {state: 'undone'}]}),"
+        "D.movingWords({state: 'waiting', goes_at: 103.2}, 100000),"
+        "D.movingWords({state: 'queued'}, 0),"
+        "D.thoughtsSoFar('Fix the login. Also add a test.'),"
+        "D.thoughtsSoFar(Array.from({length: 20}, (_, i) => 'Thought ' + i + '.').join(' '))"
+        "]"
+    )
+    assert got == [
+        1000,
+        3000,
+        3000,
+        None,
+        "goes in 4 s",
+        "in its queue",
+        "2 thoughts so far",
+        "12 thoughts so far",
+    ]
+
+
+def test_text_from_sessions_and_the_model_is_never_markup():
+    src = DISPATCH.read_text()
+    assert "innerHTML" not in src
+    assert "insertAdjacentHTML" not in src
+    # Every piece string goes in through el(…, text) → textContent.
+    assert "if (text != null) e.textContent = String(text);" in src
+
+
+def test_only_a_phone_that_may_dispatch_gets_the_bar():
+    src = DISPATCH.read_text()
+    probe = src[src.index("function mount()") :]
+    assert 'call("GET", "/api/dispatch/settings").then(function () {' in probe
+    assert "D.ok = true;\n      mountBar();" in probe
+    # And Dispatch full screen never opens without it.
+    assert "function show(withVoice) {\n    if (!D.ok) return;" in src
+
+
+def test_the_page_loads_it_after_the_home_and_before_mobile_js():
+    html = HTML.read_text()
+    a, b, c = (
+        html.index('<script src="/%s"></script>' % f)
+        for f in ("mobile-home.js", "mobile-dispatch.js", "mobile.js")
+    )
+    assert a < b < c
+
+
+def test_every_phone_may_load_the_script_but_an_answer_only_phone_cannot_dispatch():
+    from backend.web.core import phone_gate
+
+    assert phone_gate.answer_only_allowed("http", "GET", "/mobile-dispatch.js")
+    for method, path in (
+        ("GET", "/api/dispatch/settings"),
+        ("POST", "/api/dispatch"),
+        ("POST", "/api/dispatch/b1/p1/undo"),
+    ):
+        assert not phone_gate.answer_only_allowed("http", method, path), path
