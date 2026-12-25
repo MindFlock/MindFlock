@@ -3,14 +3,7 @@
  * agents neutrally; the palette finds settings by the words people type. */
 import { describe, expect, it } from "vitest";
 import type { ConnectionRow } from "../api/types";
-import {
-  groupRules,
-  hasPlaceholder,
-  MORE_GROUP,
-  RULE_GROUPS,
-  ruleCopy,
-  ruleGroup,
-} from "../components/settings/screens/notifyCopy";
+import { groupRules, hasPlaceholder, NOTIFY_GROUPS, ruleCopy } from "../components/settings/screens/notifyCopy";
 import {
   isCoreRow,
   plainDetail,
@@ -83,22 +76,31 @@ describe("Notifications copy", () => {
     });
   });
 
-  it("groups: Needs you (session finished included), Pull requests, Usage & cost, then the folded rest", () => {
-    expect(RULE_GROUPS.map((g) => g.title)).toEqual(["Needs you", "Pull requests", "Usage & cost"]);
-    expect(ruleGroup("session_idle")).toBe("needs");
-    for (const id of ["red_zone_tampered", "precommit_running", "run_task_shipped", "verify_plan_ready"])
-      expect(ruleGroup(id), id).toBe(MORE_GROUP);
-    const { groups, more } = groupRules(SERVER_RULES);
+  it("groups: the server's 8 groups in the spec's order, every rule exactly once, a stranger under Other", () => {
+    expect(NOTIFY_GROUPS.map((g) => g.title)).toEqual([
+      "Sessions",
+      "Routes",
+      "Pull requests",
+      "Needs you",
+      "Verify",
+      "Usage & money",
+      "Safety",
+      "This computer",
+    ]);
+    const tagged = SERVER_RULES.map((r, i) => ({ ...r, group: i === 0 ? "nowhere" : NOTIFY_GROUPS[i % 8].id }));
+    const groups = groupRules(tagged);
     const shown = groups.flatMap((g) => g.rules.map((r) => r.id));
-    // Every rule lands somewhere exactly once.
-    expect([...shown, ...more.map((r) => r.id)].sort()).toEqual(SERVER_RULES.map((r) => r.id).sort());
+    // Every rule lands somewhere exactly once; an unknown group goes last.
+    expect(shown.sort()).toEqual(SERVER_RULES.map((r) => r.id).sort());
+    expect(groups[groups.length - 1]).toMatchObject({ id: "other", title: "Other" });
+    expect(groups[groups.length - 1].rules.map((r) => r.id)).toEqual(["session_offline"]);
   });
 
   it("the screen renders our words, the channels block first, and never rule.body", () => {
     expect(notifSrc).toContain("ruleCopy(rule)");
     expect(notifSrc).not.toContain("{rule.body");
-    expect(notifSrc.indexOf("Where alerts go")).toBeLessThan(notifSrc.indexOf("What you're alerted about"));
-    expect(notifSrc).toContain(">Desktop notifications<");
+    expect(notifSrc.indexOf('title="Where alerts go"')).toBeLessThan(notifSrc.indexOf('title="What sends one"'));
+    expect(notifSrc).toContain('label="This computer"');
     expect(notifSrc).not.toContain("Desktop / Chrome notifications");
   });
 });

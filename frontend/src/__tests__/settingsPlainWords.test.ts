@@ -41,9 +41,10 @@ describe("Workspace and Agents say it without git jargon", () => {
 });
 
 describe("Notifications: one control per row", () => {
-  it("the always-on bell is a locked switch, not a static green On", () => {
+  it("the always-on bell says so as text (SPEC §9.3), never a static green On", () => {
     const n = code("components/settings/screens/Notifications.tsx");
-    expect(n).toMatch(/<label className="ca-switch" title="Always on">\s*<input type="checkbox" id="notif-bell" checked disabled/);
+    expect(n).toMatch(/<Row id="notif-bell" label="The bell" help="Lists everything, always">\s*<span className="notif-always">Always on<\/span>/);
+    expect(css("components/settings/screens/notifications.css")).toMatch(/\.notif-always \{[^}]*color: var\(--muted\)/);
     expect(n).not.toContain("notif-channel-state");
     expect(css("components/settings/screens/notifications.css")).not.toContain(".notif-channel-state");
     // A locked switch looks locked.

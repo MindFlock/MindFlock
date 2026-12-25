@@ -192,10 +192,6 @@ describe("the More options fold", () => {
 
 describe("advanced controls on basic screens are folded", () => {
   const folds: Array<[string, string, RegExp]> = [
-    // Phone push (ntfy) — the phone, during basic use.
-    // Optional, not expert: these two stay on the basic screen, folded.
-    ["screens/Notifications.tsx", "notif-advanced", /<AdvancedFold id="notif-advanced" summary="Phone alerts \(ntfy\)" basic>\s*<Ntfy /],
-    ["screens/Notifications.tsx", "notif-more-events", /<AdvancedFold\s+id="notif-more-events"\s+basic/],
     ["screens/CodingCli.tsx", "coding-advanced", /<AdvancedFold id="coding-advanced">\s*<WindowRefresh \/>/],
     // Folded by default even in advanced mode (r5 settings #8).
     ["screens/Connections.tsx", "connections-advanced", /<AdvancedFold id="connections-advanced" summary="More connections" defaultOpen=\{false\}>\s*\{more\.map\(renderGroup\)\}/],
@@ -218,7 +214,7 @@ describe("advanced controls on basic screens are folded", () => {
   });
 
   it("the screens T-061 rebuilt fold on their cards, never in an AdvancedFold or a raw <details>", () => {
-    for (const f of ["General", "Appearance", "Advanced", "Workspace", "Security", "Extensions", "Spending", "ThisComputer"]) {
+    for (const f of ["General", "Appearance", "Advanced", "Workspace", "Security", "Extensions", "Spending", "ThisComputer", "Notifications"]) {
       const text = src("components/settings/screens/" + f + ".tsx");
       expect(text, f).not.toContain("AdvancedFold");
       expect(text, f).not.toMatch(/<details[\s>]/);
@@ -228,8 +224,8 @@ describe("advanced controls on basic screens are folded", () => {
     expect(src("components/settings/settingsMode.tsx")).not.toContain("return null;");
   });
 
-  it("only Notifications' optional folds opt back into basic mode", () => {
-    for (const f of ["General", "Workspace", "CodingCli", "Connections"]) {
+  it("no screen opts a fold back into basic mode", () => {
+    for (const f of ["General", "Workspace", "CodingCli", "Connections", "Notifications"]) {
       const text = src("components/settings/screens/" + f + ".tsx");
       expect(text, f).not.toMatch(/<AdvancedFold[^>]*\sbasic[\s>]/);
     }
