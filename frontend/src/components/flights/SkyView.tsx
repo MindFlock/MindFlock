@@ -158,7 +158,7 @@ import { overlayOpen } from "../../lib/keymap";
 import { layoutDiagram, sessionDiagram, type Diagram, type DiagramNode } from "../../lib/flightDiagram";
 import { STOP_MIME, isShown, newStep, type Flight, type FlightPlan, type FlightRow, type FlightStep, type IntakeSourceRef, type StepKindDef } from "../../lib/flights";
 import { startSavedRoute } from "../../lib/routeStart";
-import { attachGrounded, DEFAULT_SESSION, deleteFlight, renameFlight, startFlightOn, startGrounded, tackOn, tackOnNew, tackOnPlan, tackOnSteps } from "../../lib/flightsApi";
+import { attachGrounded, DEFAULT_SESSION, deleteFlight, startFlightOn, startGrounded, tackOn, tackOnNew, tackOnPlan, tackOnSteps } from "../../lib/flightsApi";
 import { NODE_H, PITCH_X, type WireEnd, type WireIntent } from "../../lib/skyGraph";
 import type { CatalogDrop } from "../../lib/stopCatalog";
 import { toast } from "../../lib/toast";
@@ -282,7 +282,8 @@ import { SkyFlock, WeatherWord } from "./SkyFlock";
 import { SkyLine, type LineDelete } from "./SkyLine";
 import { SkySelectionBar, moveSelectedStops, type SelectionAsk } from "./SkySelection";
 import "./SkySelection.css";
-import { GroundedLine, groundedName, markRouteEdit } from "./GroundedLine";
+import { GroundedLine, groundedName } from "./GroundedLine";
+import { openRoutes } from "../routes/RoutesPage";
 import { SkyWires, handoffWires } from "./SkyWires";
 import { runWireIntent, useChainRegistry, useSkyWiring, type PlacedChain } from "./useSkyWiring";
 import { StopShelf } from "./StopShelf";
@@ -1634,24 +1635,11 @@ export function SkyView() {
     // This session and Needs you draw no grounded line: say where it went.
     groundedLanded(f);
   };
-  /** A saved route's "Edit its stops": an editable copy of its stops on the
-   * board (placed as a shelf click places, its name the route's), marked so
-   * its Save writes back to that saved route (GroundedLine `markRouteEdit`). */
-  const editPlan = async (plan: FlightPlan) => {
-    // Its stops one by one (no name on the start: that would fold them into
-    // one group box), then the route's name.
-    const f = await startGrounded({ steps: plan.steps.map((st) => ({ ...st, group: undefined })) });
-    if (!f) return;
-    markRouteEdit(f.id, plan.id);
-    void renameFlight(f.id, plan.name);
-    if (!alive.current) return;
-    const at = spotRef.current(f, "shelf");
-    setLayout((l) => patchSkyLine(l, groundedKey(f.id), { x: at.x, y: at.y, pinned: true }));
-    placing.current.set(groundedKey(f.id), "shelf");
-    setGroundFocus(groundedKey(f.id));
-    groundedLanded(f);
-    toast("Editing “" + plan.name + "” — change its stops, then Save on its bar");
-  };
+  /** A saved route's "Edit in Routes": its stops are edited in the list
+   * editor (Routes › Saved, that route picked), never as a copy on the board
+   * (SPEC §7.8 retires the canvas's "Edit its stops"). A copy an older
+   * version left on the board still saves back from its bar. */
+  const editPlan = (plan: FlightPlan) => openRoutes("saved", { id: plan.id });
   /** The drawer's press on a route with no session: the camera flies to it
    * (switching to All first when this view doesn't draw it). */
   const pendingFly = useRef("");
@@ -2846,7 +2834,7 @@ export function SkyView() {
           onFloat={narrow ? undefined : () => setPaletteMode("float")}
           onCatalog={narrow ? undefined : openCatalog}
           onSession={newHere}
-          onEditPlan={(plan) => void editPlan(plan)}
+          onEditPlan={editPlan}
           folded={shelfFolded}
           onFold={foldShelf}
         />
@@ -3076,7 +3064,7 @@ export function SkyView() {
         onDock={() => setPaletteMode("shelf")}
         onClose={() => setPaletteMode("shelf")}
         focusFilter={!!catalogOpen || filterFocus}
-        onEditPlan={(plan) => void editPlan(plan)}
+        onEditPlan={editPlan}
         onSession={newHere}
       />
     </div>

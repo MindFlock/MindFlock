@@ -241,21 +241,6 @@
   color: var(--fl-ink-red);
 }
 
-/* A box's right-click menu (StopMenu.css) on a line reads at the ⋯'s size. */
-.skl .fl-stopmenu {
-  min-width: 232px;
-  padding: 5px;
-}
-
-.skl .fl-stopmenu-item {
-  display: flex;
-  align-items: center;
-  min-height: 32px;
-  padding: 0 12px;
-  font-size: 14px;
-  line-height: 1.2;
-}
-
 .skl-gone {
   margin: 8px 2px 0;
   font-size: 12px;

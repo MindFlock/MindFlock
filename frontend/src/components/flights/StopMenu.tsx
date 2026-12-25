@@ -1,14 +1,22 @@
-/** A box's right-click menu on the flyway canvas (lib/stopEditing
- * `menuItemsFor` says what is in it): drawn at the pointer inside the line's
- * stage, so it pans and zooms with the line — counter-scaled by the Sky's
- * `--sky-z` to stay screen-sized. ↑ / ↓ move between items, Enter presses
- * one, Esc or a press anywhere else closes it. Never a native menu: the
- * desktop app has none worth showing here. */
+/** A box's right-click menu on the Canvas (lib/stopEditing `menuItemsFor`
+ * says what is in it): the one menu look (ui/Menu, SPEC §4.7), the same
+ * surface and rows as a session's ⋯. It opens at the spot the host gives in
+ * its own pixels (the line's stage, or a fixed layer at 0,0): an empty
+ * point is put there and the menu hangs from it, portalled to <body> and
+ * kept on screen. ↑ / ↓ move, Enter picks, Esc or a press anywhere else
+ * closes it. Never a native menu: the desktop app has none worth showing
+ * here.
+ *
+ * The rows: a `note` item is a group's label (a hairline and a muted head),
+ * a pressed toggle draws the check, an `external` one the external glyph, a
+ * key in its title's brackets ("(Delete)", "(←)") is shown in the key
+ * column, and a dimmed row says why ("already first"). Danger rows go last
+ * behind a hairline, as every menu's do. */
 
-import { useEffect, useRef, type KeyboardEvent } from "react";
+import { useRef, type SyntheticEvent } from "react";
 import type { StopMenuItem, StopMenuKey } from "../../lib/stopEditing";
+import { Menu, type CloseReason, type MenuEntry } from "../ui/Menu";
 import "./StopMenu.css";
-import { Icon } from "../../icons";
 
 /** The menu's keys: lib/stopEditing's, plus the canvas's own `rewind` (round
  * 15: a flown checkpoint's "Rewind to here", confirmed inline on the stage). */
@@ -18,7 +26,7 @@ export type SkyMenuKey = StopMenuKey | "rewind";
 export type SkyMenuItem = Omit<StopMenuItem, "key"> & { key: SkyMenuKey };
 
 export interface StopMenuProps {
-  /** Where it opens, in the stage's own (unzoomed) pixels. */
+  /** Where it opens, in the host's own (unzoomed) pixels. */
   x: number;
   y: number;
   /** Its accessible name ("“Push” — what you can do"). */
@@ -29,87 +37,53 @@ export interface StopMenuProps {
   onClose(returnFocus: boolean): void;
 }
 
-export function StopMenu(p: StopMenuProps) {
-  const ref = useRef<HTMLDivElement>(null);
-  const live = () => [...(ref.current?.querySelectorAll<HTMLButtonElement>("button[role=menuitem]:not(:disabled)") || [])];
+/** A key named at the end of a title, "(Delete)", "(←)", "(Ctrl+D)": shown
+ * in the row's key column. Only key-shaped words count, never a phrase. */
+const KEY_IN_TITLE = /\(((?:(?:Ctrl|Shift|Alt|Cmd)\+)*(?:[A-Z0-9]|←|→|↑|↓|Delete|Enter|Space|Esc|F\d{1,2}))\)\s*$/;
+export function titleKey(title: string | undefined): string | undefined {
+  const m = KEY_IN_TITLE.exec(title || "");
+  return m ? m[1] : undefined;
+}
 
-  useEffect(() => {
-    live()[0]?.focus();
-    const onDown = (e: Event) => {
-      if (ref.current && !ref.current.contains(e.target as Node)) p.onClose(false);
-    };
-    // Capture + stopPropagation: the Sky's (and a dialog's) own Escape must
-    // not also close the open box under the menu.
-    const onKey = (e: globalThis.KeyboardEvent) => {
-      if (e.key !== "Escape") return;
-      e.stopPropagation();
-      e.preventDefault();
-      p.onClose(true);
-    };
-    document.addEventListener("pointerdown", onDown, true);
-    document.addEventListener("keydown", onKey, true);
-    return () => {
-      document.removeEventListener("pointerdown", onDown, true);
-      document.removeEventListener("keydown", onKey, true);
-    };
-  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+/** Why a row is dimmed: its own words where the menu knows them. */
+const DIMMED_WHY: Partial<Record<SkyMenuKey, string>> = { earlier: "already first", later: "already last" };
 
-  const onKey = (e: KeyboardEvent<HTMLDivElement>) => {
-    const all = live();
-    if (!all.length) return;
-    const i = all.indexOf(document.activeElement as HTMLButtonElement);
-    const go = (j: number) => {
-      e.preventDefault();
-      all[(j + all.length) % all.length].focus();
-    };
-    if (e.key === "ArrowDown") go(i + 1);
-    else if (e.key === "ArrowUp") go(i < 0 ? -1 : i - 1);
-    else if (e.key === "Home") go(0);
-    else if (e.key === "End") go(-1);
-    else if (e.key === "Tab") {
-      e.preventDefault();
-      p.onClose(true);
+/** The items as ui/Menu entries (pure: the tests read it). */
+export function stopMenuEntries(items: readonly SkyMenuItem[], onPick: (key: SkyMenuKey) => void): MenuEntry[] {
+  const out: MenuEntry[] = [];
+  items.forEach((it, i) => {
+    if (it.note) {
+      out.push({ kind: "group", label: it.label });
+      return;
     }
-  };
+    out.push({
+      id: it.key + ":" + i,
+      label: it.label,
+      icon: it.external ? "external" : undefined,
+      checked: it.pressed ? true : undefined,
+      shortcut: titleKey(it.title),
+      disabled: it.disabled ? DIMMED_WHY[it.key] || "not here" : undefined,
+      danger: it.danger,
+      onSelect: () => onPick(it.key),
+    });
+  });
+  return out;
+}
 
+export function StopMenu(p: StopMenuProps) {
+  const at = useRef<HTMLSpanElement>(null);
+  const close = (r: CloseReason) => {
+    // A pick is the host's to close (some picks open a submenu in place).
+    if (r !== "select") p.onClose(r === "escape" || r === "tab");
+  };
+  // The menu is portalled, but React still bubbles its events through this
+  // spot: a press on a row must not reach the tile or the board under it
+  // (a drag, a select, the board's own right-click).
+  const stop = (e: SyntheticEvent) => e.stopPropagation();
   return (
-    <div
-      ref={ref}
-      className="fl-stopmenu"
-      role="menu"
-      aria-label={p.label}
-      style={{ left: p.x, top: p.y }}
-      data-no-drag
-      onKeyDown={onKey}
-      onPointerDown={(e) => e.stopPropagation()}
-      onClick={(e) => e.stopPropagation()}
-      onContextMenu={(e) => e.preventDefault()}
-    >
-      {p.items.map((it, i) =>
-        it.note ? (
-          <div key={"note" + i} className="fl-stopmenu-note" role="menuitem" aria-disabled="true" title={it.title}>
-            {it.label}
-          </div>
-        ) : (
-          <button
-            key={it.key}
-            type="button"
-            role="menuitem"
-            className={"fl-stopmenu-item" + (it.danger ? " danger" : "")}
-            disabled={it.disabled}
-            title={it.title}
-            onClick={() => p.onPick(it.key)}
-          >
-            {it.label}
-            {it.external && (
-              <>
-                {" "}
-                <Icon name="external" size={12} />
-              </>
-            )}
-          </button>
-        )
-      )}
-    </div>
+    <span className="fl-stopmenu-host" data-no-drag onPointerDown={stop} onMouseDown={stop} onClick={stop} onDoubleClick={stop} onContextMenu={(e) => (e.preventDefault(), e.stopPropagation())}>
+      <span ref={at} className="fl-stopmenu-at" style={{ left: p.x, top: p.y }} aria-hidden="true" />
+      <Menu label={p.label} entries={stopMenuEntries(p.items, p.onPick)} anchor={{ ref: at }} side="bottom" align="start" gap={0} onClose={close} className="fl-stopmenu" />
+    </span>
   );
 }
