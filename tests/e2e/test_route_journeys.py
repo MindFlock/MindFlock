@@ -99,13 +99,13 @@ def _start_wait_for_me(srv, title: str, stops: int = 1) -> str:
 
 
 def _badge(page):
-    """The top bar's Needs you count while something needs you (the shared attention
-    tone, lib/stateWords NEED_YOU_COUNT_CLASS); absent at zero."""
-    return page.locator("#todo-btn .tb-count-todo.mf-count-need-you")
+    """The lower bar's Needs you count while something needs you (the tab's
+    icon turns amber, the number stays plain); absent at zero."""
+    return page.locator("#todo-btn .lb-n")
 
 
 def _open_deck(page):
-    """Open Decisions from the top bar's Needs you: one card at a time (the
+    """Open Decisions from the lower bar's Needs you: one card at a time (the
     default mode), on the Needs you tab."""
     page.locator("#todo-btn").click()
     view = page.locator("#decisions-view[data-mode='cards'][data-tab='waiting']")

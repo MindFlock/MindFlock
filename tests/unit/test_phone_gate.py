@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import time
 import re
 
 import pytest
@@ -934,7 +935,11 @@ def test_a_signed_out_phone_loses_its_live_event_socket(gate):
         owner.post("/api/mobile/phones/%s/revoke" % j["phone_id"], headers=BROWSER)
         with pytest.raises(WebSocketDisconnect) as ei:
             ws.send_text("ping")
-            for _ in range(50):  # an event published by the revoke may come first
+            # Events may come first: the revoke publishes one, and in a full
+            # run other tests' events are still on the bus. Read until the
+            # close, for a bounded time, not a bounded count.
+            deadline = time.monotonic() + 20
+            while time.monotonic() < deadline:
                 ws.receive_json()
         assert ei.value.code == 4401
 
