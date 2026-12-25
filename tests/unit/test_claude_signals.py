@@ -186,13 +186,30 @@ def test_turn_failure_kinds(env, error, kind):
 @pytest.mark.parametrize(
     "error,message,cause",
     [
-        ("unknown", 'API Error: 403 {"type":"permission_error"}', "refused"),
         (
             "invalid_request",
             "This conversation came from another organization",
             "refused",
         ),
-        ("permission_error", "", "refused"),
+        (
+            "unknown",
+            'API Error: 403 {"type":"permission_error","message":"This '
+            'organization cannot access this conversation"}',
+            "refused",
+        ),
+        (
+            "unknown",
+            "Conversation belongs to another organization. Start a new one and "
+            "try again.",
+            "refused",
+        ),
+        # Review of #584 item 9: a bare 403 names no cause (it gets the one
+        # retry), and a passing fault that quotes a 403 is a passing fault.
+        ("unknown", 'API Error: 403 {"type":"permission_error"}', ""),
+        ("permission_error", "", ""),
+        ("unknown", "API Error: 503 upstream: 403", "transient"),
+        ("invalid_request", "API Error: 400 messages.403: image too large", ""),
+        ("unknown", "Something broke, please try again", "transient"),
         ("server_error", "", "transient"),
         ("unknown", "API Error: 529 Overloaded", "transient"),
         ("unknown", "Request timed out", "transient"),
