@@ -98,9 +98,12 @@ describe("wiring", () => {
   });
 
   it("group labels open the one ui/Menu, never an inline strip", () => {
-    expect(SIDEBAR).toMatch(/<GroupMenu\s+label=\{props\.label\}\s+entries=\{entries\}/);
-    expect(SIDEBAR).not.toContain('role="menu"');
-    expect(SIDEBAR).not.toContain("device-menu");
+    const GROUPS = code("components/sidebar/DeviceGroups.tsx");
+    expect(GROUPS).toMatch(/<GroupMenu\s+label=\{props\.label\}\s+entries=\{entries\}/);
+    for (const src of [SIDEBAR, GROUPS]) {
+      expect(src).not.toContain('role="menu"');
+      expect(src).not.toContain("device-menu");
+    }
     const PEOPLE = code("components/sidebar/PeopleGroups.tsx");
     expect(PEOPLE).toMatch(/\{m\.open && <Menu \{\.\.\.m\.menuProps\} label=\{props\.label\}/);
   });

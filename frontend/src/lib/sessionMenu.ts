@@ -62,6 +62,8 @@ import { isAutoClosable, setKeepOpen } from "./autoClose";
 import { favoriteMenuLabel, setFavorite } from "./favorites";
 import { leadsTeamRun } from "./thread";
 import type { IconName } from "../icons";
+import type { MenuEntry as UiMenuEntry } from "../components/ui/Menu";
+import { moveToSubmenu } from "../components/devices/MoveToMenu";
 
 export interface MenuItem {
   /** Stable id (data-menu): tests and the pane/row tell items apart by it. */
@@ -78,6 +80,8 @@ export interface MenuItem {
   checked?: boolean;
   /** A glyph of the icon set drawn before the label (Close's x). */
   icon?: IconName;
+  /** A menu one level in (Move to ›: the computers, devices/MoveToMenu). */
+  submenu?: UiMenuEntry[];
   /** Drawn, greyed, and says why in its title. */
   disabled?: boolean;
   danger?: boolean;
@@ -328,12 +332,24 @@ export function sessionMenu(inst: Instance, ctx: ActionCtx, opts: SessionMenuOpt
         ? "Give it a repo: a new branch there, the conversation carried where the agent can resume it"
         : "A fresh worktree in another repo — for a session that started in the wrong one",
     }),
-    // Move to device… (docs/placement.md): only once a second device answers.
+    // Move to › (SPEC §13.1.1, devices/MoveToMenu): your computers, each
+    // with its room or why it can't take this session; Bring back on a
+    // session that was moved from here. Only once a second computer answers.
     hasOtherDevice() &&
-      fromTable("moveToDevice", {
-        disabled: moving,
-        title: "Hand it to another of your devices: its branch, uncommitted files and a brief go across; logins never do",
-      }),
+      (remote
+        ? !peer && {
+            key: "moveToDevice",
+            label: "Move to",
+            icon: "k-move" as IconName,
+            title: "Bring it back to this computer",
+            submenu: moveToSubmenu(inst),
+            run: () => undefined,
+          }
+        : fromTable("moveToDevice", {
+            disabled: moving,
+            title: "Move it to another of your computers: its branch and uncommitted files go with it; logins never do",
+            submenu: moveToSubmenu(inst),
+          })),
     // Pop-out windows (lib/popout): out, or — once it is out — back, and to it.
     fromTable("popout", { title: "Opens it in a window of its own (or drag its header out of this window)" }),
     fromTable("dock", { title: "Closes its own window; it comes back to its place in Terminals" }),

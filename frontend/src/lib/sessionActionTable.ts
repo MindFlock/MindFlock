@@ -207,13 +207,14 @@ export const SESSION_ACTIONS = {
       c.caps.git !== false,
     run: (t) => useUi.getState().openDialogFor("move-repo", t),
   },
-  // A live handoff to another of your devices (docs/placement.md "Moving a
-  // running session"): this machine's own, settled sessions in a git
-  // worktree. The dialog lists each device's fit; the server waits for a
-  // turn boundary, proves the work arrived, and rolls back on failure.
+  // Move to › (SPEC §13.1.1, devices/MoveToMenu): a live handoff to another
+  // of your computers — this machine's own, settled sessions in a git
+  // worktree. The menus carry the computers as its submenu (no dialog); the
+  // server waits for a turn boundary, proves the work arrived, and rolls
+  // back on failure.
   moveToDevice: {
-    label: "Move to device…",
-    note: "hand it to another of your devices",
+    label: "Move to",
+    note: "another of your computers",
     enabled: (c) =>
       settled(c) &&
       !c.shared &&
@@ -221,7 +222,8 @@ export const SESSION_ACTIONS = {
       c.inst!.status !== "loading" &&
       !general(c) &&
       c.caps.git !== false,
-    run: (t) => useUi.getState().openDialogFor("move-device", t),
+    // The menus open its submenu; nothing runs from the item itself.
+    run: () => undefined,
   },
   // Opens the Queue tab's box, whose Send goes in now — what you type there
   // goes in as YOU, never through the agents' mailbox. (It opened the Thread

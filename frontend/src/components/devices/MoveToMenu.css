@@ -1,0 +1,18 @@
+/* A row's line 2 while it moves (MoveToMenu.tsx MoveRowLine): the sentence
+   gives way (its tooltip has it whole) so Cancel, or Move anyway, is always
+   in sight at the sidebar's narrowest. */
+.lineage.move-line {
+  display: flex;
+  align-items: baseline;
+  min-width: 0;
+  white-space: nowrap;
+}
+.lineage.move-line .move-line-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.lineage.move-line .move-line-act {
+  flex: none;
+  white-space: pre;
+}

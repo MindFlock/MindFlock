@@ -49,7 +49,6 @@ import { ChatPanel } from "./components/chat/ChatPanel";
 import { RenameDialog } from "./components/dialogs/RenameDialog";
 import { MoveSessionDialog } from "./components/dialogs/MoveSessionDialog";
 import { MoveToRepoDialog } from "./components/dialogs/MoveToRepoDialog";
-import { MoveDeviceDialog } from "./components/dialogs/MoveDeviceDialog";
 import { CouldntDoDialog } from "./components/dialogs/CouldntDoDialog";
 import { GuestNameDialog } from "./components/dialogs/GuestNameDialog";
 import { RecentDialog } from "./components/dialogs/RecentDialog";
@@ -408,7 +407,6 @@ export default function App() {
       <RenameDialog />
       <MoveSessionDialog />
       <MoveToRepoDialog />
-      <MoveDeviceDialog />
       <CouldntDoDialog />
       <GuestNameDialog />
       <RecentDialog />

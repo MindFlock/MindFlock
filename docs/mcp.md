@@ -2426,7 +2426,7 @@ checkout of the same repository, under every rule above. A device with no
 checkout of the repo keeps it here.
 
 **Sessions placement put on another device** (Auto, or a move with
-"Move to device…") stay reachable from here: any session on the device that
+⋯ › Move to ›) stay reachable from here: any session on the device that
 placed it may `send_message` to it and read its status, as before it moved.
 `kill_session` stays with a person or with the agent that started it.
 

@@ -33,6 +33,7 @@ import {
   sessionsWord,
 } from "../../lib/sessionActions";
 import { Icon } from "../../icons";
+import { MoveManyButton } from "./DeviceGroups";
 
 type Ask = "close" | "delete" | "cleanmissing" | null;
 
@@ -228,6 +229,8 @@ export function BulkBar() {
         </div>
       ) : (
         <div className="bulk-acts bulk-verbs">
+          {/* Move to ▾ (./DeviceGroups): each moves at its own next pause. */}
+          <MoveManyButton titles={selected} disabled={!n || busy} onDone={() => useUi.getState().clearBulk()} />
           <button
             type="button"
             title="Close selected sessions (keeps their worktrees)"
