@@ -1,0 +1,129 @@
+{
+  "mindflock_routes": 1,
+  "exported_by": "0.24.0",
+  "routes": [
+    {
+      "name": "Fix, test and open a PR",
+      "description": "Made in 0.24",
+      "trigger": {
+        "kind": "manual",
+        "schedule": null,
+        "quiet_minutes": 60
+      },
+      "session": {
+        "repo_path": "",
+        "program": "claude",
+        "model": "",
+        "in_place": false
+      },
+      "steps": [
+        {
+          "id": "work",
+          "kind": "agent",
+          "title": "Agent works",
+          "config": {
+            "prompt": "Fix the bug in the ticket",
+            "fresh": false,
+            "join": true,
+            "program": "",
+            "model": ""
+          },
+          "on_fail": "halt"
+        },
+        {
+          "id": "tests",
+          "kind": "test",
+          "title": "Run the tests",
+          "config": {
+            "command": "",
+            "expect": "pass",
+            "rerun_failures": true,
+            "timeout_minutes": 30
+          },
+          "on_fail": "halt"
+        },
+        {
+          "id": "again",
+          "kind": "loop",
+          "title": "Loop \u00d72",
+          "config": {
+            "back_to": "work",
+            "times": 2,
+            "every_minutes": 0,
+            "every_seconds": 0,
+            "wait_limits": true,
+            "fresh": false,
+            "until": "",
+            "prompt": ""
+          },
+          "on_fail": "halt"
+        },
+        {
+          "id": "pr",
+          "kind": "ship",
+          "title": "Open PR",
+          "config": {
+            "lane": "pr",
+            "ask_first": false,
+            "message": ""
+          },
+          "on_fail": "halt"
+        },
+        {
+          "id": "me",
+          "kind": "you",
+          "title": "Check it",
+          "config": {
+            "text": "",
+            "items": [],
+            "notify": true
+          },
+          "on_fail": "halt"
+        }
+      ]
+    },
+    {
+      "name": "Nightly docs",
+      "description": "",
+      "trigger": {
+        "kind": "schedule",
+        "schedule": {
+          "at": "03:00",
+          "days": "daily"
+        },
+        "quiet_minutes": 60
+      },
+      "session": {
+        "repo_path": "https://github.com/acme/site.git",
+        "program": "",
+        "model": "",
+        "in_place": false
+      },
+      "steps": [
+        {
+          "id": "d",
+          "kind": "agent",
+          "title": "Agent works",
+          "config": {
+            "prompt": "Update the docs",
+            "fresh": false,
+            "join": true,
+            "program": "",
+            "model": ""
+          },
+          "on_fail": "halt"
+        },
+        {
+          "id": "c",
+          "kind": "command",
+          "title": "Run a command",
+          "config": {
+            "command": "make docs",
+            "timeout_minutes": 30
+          },
+          "on_fail": "halt"
+        }
+      ]
+    }
+  ]
+}
