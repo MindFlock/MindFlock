@@ -72,6 +72,7 @@ import { installVerifyRedirect } from "./lib/behaviorsFocus";
 import { installViewFlip } from "./lib/viewMode";
 import { RoutesPage } from "./components/routes/RoutesPage";
 import { DecisionsView } from "./components/decisions/DecisionsView";
+import { ReportsPage } from "./components/reports/ReportsPage";
 import { RouteStartMenu } from "./components/flights/RouteStartMenu";
 import { HubPanel } from "./components/hub/HubPanel";
 import { FeedbackDialog } from "./components/feedback/FeedbackDialog";
@@ -385,6 +386,9 @@ export default function App() {
       ) : view === "decisions" && !deckOut ? (
         // Decisions: everything waiting on you as a deck of cards (lib/decisions).
         <DecisionsView />
+      ) : view === "reports" ? (
+        // Reports: how the work and each project are doing (components/reports).
+        <ReportsPage />
       ) : (
         <TerminalGrid specialPanes={specialPanes} />
       )}

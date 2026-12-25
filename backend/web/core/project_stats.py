@@ -462,6 +462,18 @@ def build_rows(counts: Dict[str, dict], now: float) -> List[dict]:
     return rows[:MAX_PROJECTS]
 
 
+async def _no_copy() -> dict:
+    """The GitHub state of a project with no checkout on this computer."""
+    from backend.web.core import github_pr
+
+    if not await github_pr.api_token():
+        return {"state": "no_token", "why": "Connect GitHub to see checks"}
+    return {
+        "state": "no_copy",
+        "why": "Not on this computer, so GitHub can't be read for it",
+    }
+
+
 async def _with_github(counts: Dict[str, dict], now: float) -> None:
     """Read GitHub for each project with a local checkout and no facts yet."""
 
@@ -469,9 +481,11 @@ async def _with_github(counts: Dict[str, dict], now: float) -> None:
         if isinstance(c.get("gh"), dict) and c["gh"].get("state") == "connected":
             return
         loc = next((p for p in c.get("paths") or [] if os.path.isdir(p)), "")
-        if not loc:
-            return
         try:
+            if not loc:
+                # Known only from its history here: still say why no checks.
+                c["gh"] = await _no_copy()
+                return
             c["gh"] = await github_facts(loc, now)
         except Exception as err:  # noqa: BLE001 — a row says so, nothing errors
             c["gh"] = {"state": "error", "why": str(err)}

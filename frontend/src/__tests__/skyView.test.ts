@@ -209,7 +209,7 @@ describe("the switch points", () => {
     // ... unless the Sky (or Decisions) is in a window of its own
     // (lib/popout): the grid stays.
     expect(norm(app.replace(/\/\/[^\n]*\n/g, ""))).toContain(
-      norm('{view === "routes" || (view === "sky" && !skyOut) ? ( <RoutesPage /> ) : view === "decisions" && !deckOut ? ( <DecisionsView /> ) : ( <TerminalGrid specialPanes={specialPanes} /> )}')
+      norm('{view === "routes" || (view === "sky" && !skyOut) ? ( <RoutesPage /> ) : view === "decisions" && !deckOut ? ( <DecisionsView /> ) : view === "reports" ? ( <ReportsPage /> ) : ( <TerminalGrid specialPanes={specialPanes} /> )}')
     );
     expect(app).toContain('const deckOut = popped.has("todo");');
     expect(app).toContain("useEffect(() => installViewFlip(), []);");

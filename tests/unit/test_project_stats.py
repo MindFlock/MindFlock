@@ -288,6 +288,30 @@ def test_projects_route_without_a_github_token_says_connect_and_does_not_error(
     assert body["weeks"] == PS.WEEKS and body["devices"]
 
 
+@pytest.mark.parametrize(
+    "token, state, why",
+    [
+        ("", "no_token", "Connect GitHub to see checks"),
+        ("t0ken", "no_copy", "Not on this computer, so GitHub can't be read for it"),
+    ],
+)
+def test_a_project_with_no_copy_here_still_says_why_it_has_no_checks(
+    monkeypatch, token, state, why
+):
+    # Known only from its history (the checkout is gone or elsewhere).
+    rework.record("sent_back", "s1", repo="/gone/acme-docs", branch="b")
+
+    async def api_token():
+        return token
+
+    monkeypatch.setattr(github_pr, "api_token", api_token)
+    monkeypatch.setattr(PS, "_known_locations", lambda: {})
+    body = client.get("/api/reports/projects").json()
+    row = next(r for r in body["projects"] if r["name"] == "acme-docs")
+    assert (row["github"]["state"], row["github"]["why"]) == (state, why)
+    assert row["checks"] is None
+
+
 def test_projects_route_here_gives_raw_counts_for_another_computer(
     tmp_path, monkeypatch
 ):
