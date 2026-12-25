@@ -13521,6 +13521,10 @@ app.include_router(_work_routes.router)
 from backend.web.routes import ideas as _ideas_routes  # noqa: E402
 
 app.include_router(_ideas_routes.router)
+# --- The first run's project step: routes/projects.py (core.project_pick) ---
+from backend.web.routes import projects as _projects_routes  # noqa: E402
+
+app.include_router(_projects_routes.router)
 # --- Unattended runs that didn't succeed: routes/unattended.py ---------------
 app.include_router(_unattended_routes.router)
 # --- Decision cards, built once for every surface: routes/decisions.py -------
