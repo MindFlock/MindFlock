@@ -126,13 +126,15 @@ describe("no Outbox: the bell and the group header", () => {
       expect(top, gone).not.toContain(gone);
     const at = ['id="new-btn"', "<TopBoxSlot", "<NotificationsBell />", "<MoreMenu", 'id="settings-btn"'].map((x) => top.indexOf(x));
     expect(at.every((x, i) => x >= 0 && (i === 0 || x > at[i - 1])), at.join(",")).toBe(true);
-    // The top box's stand-in is the session finder (pass-2 m12); its tooltip
-    // names the finder's key from the live keymap, never a hand-typed string.
+    // The top box itself (omnibox/TopBox, T-020), the mic inside it; its
+    // key chip is the platform's (Ctrl Space, ⌘K on a Mac), never hand-typed
+    // twice.
     const box = fn("components/TopBar.tsx", "TopBoxSlot");
-    expect(box).toContain("onClick={() => openSessionFinder()}");
-    expect(box).toContain('const k = barKey("filter");');
-    expect(box).toContain('{k && <Kbd>{k}</Kbd>}');
-    expect(box).toContain('(pk ? " — every command: the palette · " + pk : "")');
+    expect(box).toContain("<TopBoxField after={showMic ? <TopBarMic /> : undefined} />");
+    const field = fn("components/omnibox/TopBox.tsx", "TopBoxField");
+    expect(field).toContain("const key = topBoxKey(mac);");
+    expect(field).toContain("<Kbd>{key}</Kbd>");
+    expect(field).toContain("onClick={() => openTopBox()}");
     expect(top).not.toContain("waitingCount");
     expect(top).not.toContain("useOutbox");
     // Always rendered: no earn-its-slot gate, no per-device memory of one.

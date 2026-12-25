@@ -320,7 +320,8 @@ describe("shortcut text matches the real keymap", () => {
     expect(shortcutLabels("new")).toEqual(["Ctrl+N", "Alt+N"]);
     expect(shortcutLabels("intake")).toEqual(["Alt+I"]);
     expect(shortcutLabels("verify")).toEqual(["Alt+V"]);
-    expect(shortcutLabels("palette")).toEqual(["Ctrl+P"]);
+    // The top box: Ctrl+P and its own Ctrl+Space (⌘K on a Mac, OD-62).
+    expect(shortcutLabels("palette")).toEqual(["Ctrl+P", "Ctrl+Space"]);
     // The upper bar's tooltips read the live keymap, browser-reserved keys
     // left out (barKey), never a hand-typed key.
     const top = code("components/TopBar.tsx");

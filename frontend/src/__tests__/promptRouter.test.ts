@@ -109,12 +109,14 @@ describe("open state and wiring", () => {
     toggleRouter();
     expect(useRouterUi.getState().open).toBe(false);
   });
-  it("Alt+P toggles it, and no other entry has Alt+P", () => {
+  it("Alt+P, the old Router key, opens the top box (SPEC §5.6), and no other entry has Alt+P", () => {
     const k = KEYMAP.find((e) => e.id === "router");
     expect(k).toMatchObject({ key: "p", alt: true });
     expect(KEYMAP.filter((e) => e.key === "p" && e.alt && !e.shift)).toHaveLength(1);
-    k!.run({} as KeyboardEvent);
-    expect(useRouterUi.getState().open).toBe(true);
+    const km = code("lib/keymap.ts");
+    const entry = km.slice(km.indexOf('id: "router",'), km.indexOf('id: "router",') + 300);
+    expect(entry).toContain("run: () => _host?.togglePalette(),");
+    expect(entry).toContain('"The top box (the old Router key)"');
   });
   it("is on its key and in the palette, and mounted once; the upper bar has no Router button (the top box takes its job, SPEC §5.1)", () => {
     expect(code("components/TopBar.tsx")).not.toContain('id="router-btn"');

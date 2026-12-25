@@ -4,8 +4,8 @@
  * lets a NEW session continue it, in a short (focused) or long (full) form,
  * to copy or to start right away in any installed CLI.
  *
- * Mounted once by the command palette (always in the tree) and drawn in a
- * portal, so it stacks over the palette or the Recently closed dialog. Its
+ * Mounted once by the top box (always in the tree) and drawn in a
+ * portal, so it stacks over the top box or the Recently closed dialog. Its
  * state is lib/sessionSearch.ts's tiny store, not a store dialog id.
  * No window.prompt/alert/confirm: they do nothing in the desktop app. */
 

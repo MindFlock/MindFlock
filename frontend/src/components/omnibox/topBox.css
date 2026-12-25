@@ -1,0 +1,313 @@
+/* The top box (TopBox.tsx, SPEC §5.6). Closed, it is the upper bar's centre
+ * field (TopBar.css lays out its slot); open, it is one floating surface
+ * (ui/float.css `.mf-float`) on the same centre line, 640 px, no scrim:
+ * the field (growing to five lines), the list, the footer's key hints.
+ * Tokens only; colour only in status icons (the held mark's amber). */
+
+/* --- Closed: the field's words fold on a narrow bar (SPEC §5.1) ------------- */
+#topbar .tb-box-short {
+  display: none;
+}
+@media (max-width: 1100px) {
+  #topbar .tb-box-long {
+    display: none;
+  }
+  #topbar .tb-box-short {
+    display: inline;
+  }
+}
+
+/* --- Open: the surface ------------------------------------------------------ */
+.tbx {
+  top: var(--s1);
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(640px, calc(100vw - var(--s6)));
+  max-height: calc(100vh - var(--s6) * 2);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  /* No translate in the entrance: the box is centred by its transform. */
+  animation: none;
+}
+
+.tbx-head {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--s2);
+  padding: var(--s2) var(--s3);
+  border-bottom: 1px solid var(--hair);
+  color: var(--muted);
+}
+.tbx-head > .mf-icon,
+.tbx-head > svg {
+  flex: none;
+  margin-top: 3px;
+}
+.tbx-head .ui-kbd {
+  flex: none;
+  margin-top: 2px;
+}
+
+.tbx-field {
+  flex: 1 1 auto;
+  width: 100%;
+  min-width: 0;
+  min-height: 0;
+  height: auto;
+  resize: none;
+  border: 0;
+  padding: 0;
+  margin: 0;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-size: var(--fs-md);
+  line-height: var(--lh);
+  outline: none;
+}
+.tbx-field::placeholder {
+  color: var(--muted);
+}
+
+.tbx-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: var(--s1) var(--s1) var(--s2);
+}
+
+.tbx-foot {
+  flex: none;
+  padding: var(--s1) var(--s3) var(--s2);
+  border-top: 1px solid var(--hair);
+  font-size: var(--fs-micro);
+  color: var(--muted);
+}
+
+/* --- The hint card (an empty box) ------------------------------------------- */
+.tbx-hintcard {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--s2);
+  margin: var(--s1);
+  padding: var(--s2) var(--s3);
+  border: 1px solid var(--hair);
+  border-radius: var(--r8);
+  color: var(--muted);
+  font-size: var(--fs-sm);
+  line-height: var(--lh);
+}
+.tbx-hintcard b {
+  color: var(--text);
+  font-weight: var(--fw-medium);
+}
+.tbx-hintcard .ui-btn {
+  margin-left: var(--s1);
+  vertical-align: middle;
+}
+
+/* --- Sections and rows -------------------------------------------------------- */
+.tbx-section + .tbx-section,
+.tbx-dests + .tbx-section,
+.tbx-section + .tbx-dests {
+  margin-top: var(--s1);
+}
+.tbx-slabel {
+  padding: var(--s2) var(--s2) var(--s1);
+  font-size: var(--fs-micro);
+  font-weight: var(--fw-medium);
+  color: var(--muted);
+}
+
+.tbx-row {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  min-height: var(--menu-item-h);
+  padding: var(--s1) var(--s2);
+  border-radius: var(--r6);
+  cursor: default;
+  user-select: none;
+}
+.tbx-row.is-on {
+  background: var(--sel);
+}
+.tbx-row:not(.is-on):hover {
+  background: var(--hover);
+}
+.tbx-ic {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  width: var(--s4);
+  color: var(--muted);
+}
+.tbx-row.is-on .tbx-ic {
+  color: var(--text);
+}
+.tbx-text {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.tbx-label,
+.tbx-sub {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.tbx-row.is-dispatch .tbx-label {
+  font-weight: var(--fw-semibold);
+}
+.tbx-sub {
+  font-size: var(--fs-sm);
+  color: var(--muted);
+}
+.tbx-hint {
+  flex: none;
+  max-width: 40%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--fs-sm);
+  color: var(--muted);
+}
+.tbx-state {
+  flex: none;
+}
+
+/* The work box's four destinations sit in the list as its own block. */
+.tbx-dests .wb-label {
+  padding: var(--s2) var(--s2) var(--s1);
+}
+
+.tbx-empty {
+  padding: var(--s3);
+  color: var(--muted);
+  font-size: var(--fs-sm);
+}
+
+/* --- Several thoughts: where each one goes ----------------------------------- */
+.tbx-previews {
+  display: grid;
+  gap: 2px;
+  padding: var(--s1) var(--s2) var(--s1) calc(var(--s4) + var(--s2) * 2);
+}
+.tbx-prev,
+.tbx-piece {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, auto);
+  align-items: center;
+  gap: var(--s3);
+  min-height: 24px;
+  font-size: var(--fs-sm);
+}
+.tbx-q {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text);
+}
+.tbx-to {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s1);
+  min-width: 0;
+  white-space: nowrap;
+  color: var(--muted);
+}
+.tbx-to b {
+  color: var(--text);
+  font-weight: var(--fw-medium);
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.tbx-arrow {
+  color: var(--muted);
+}
+.tbx-mark,
+.tbx-warn {
+  color: var(--attn-text, var(--warn));
+}
+.tbx-muted {
+  color: var(--muted);
+}
+.tbx-bad {
+  color: var(--danger-text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.tbx-more {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  width: 100%;
+  min-height: var(--menu-item-h);
+  margin-top: var(--s1);
+  padding: 0 var(--s2);
+  border: 0;
+  border-radius: var(--r6);
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  font-size: var(--fs-sm);
+  text-align: left;
+  cursor: pointer;
+}
+.tbx-more:hover {
+  background: var(--hover);
+  color: var(--text);
+}
+.tbx-more:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+.tbx-more .ui-kbd {
+  margin-left: auto;
+}
+
+/* --- The trail ----------------------------------------------------------------- */
+.tbx-trail {
+  display: grid;
+  gap: 2px;
+  padding: 0 var(--s1);
+}
+.tbx-trail-head {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  padding: var(--s2) var(--s1);
+  font-size: var(--fs-sm);
+  font-weight: var(--fw-medium);
+}
+.tbx-grow {
+  flex: 1 1 auto;
+}
+.tbx-trail-head .tbx-muted {
+  font-weight: var(--fw-regular);
+  font-size: var(--fs-micro);
+}
+.tbx-piece {
+  grid-template-columns: minmax(0, 1fr) minmax(0, auto) auto;
+  padding: 2px var(--s1);
+  border-radius: var(--r6);
+}
+.tbx-piece.is-gone .tbx-q {
+  color: var(--muted);
+  text-decoration: line-through;
+}
+.tbx-acts {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--s1);
+  white-space: nowrap;
+}
+.tbx-acts .tbx-muted {
+  font-size: var(--fs-micro);
+}

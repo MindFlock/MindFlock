@@ -69,6 +69,7 @@ const ALLOWED: Record<string, string> = {
   "re-plus-btn": "icon + between two stop rows of the route editor: adds a stop there",
   "re-more-toggle": "the route editor's More settings fold line: opens the fold",
   "wb-wrong": "the work box's 'Wrong one?' link in a destination's detail line: opens the other sessions",
+  "tbx-more": "the top box's last line: 'Or send all of it to one place' / 'Everything you have sent…' — a whole-width text row",
   "rzd-x": "icon ×: removes a zone",
   "dlg-filter-clear": "icon ×: clears a filter box",
   "dlg-sort-dir": "icon ↑/↓: flips a sort",

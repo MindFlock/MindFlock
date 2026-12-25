@@ -5,7 +5,7 @@
  * second create path, never a batch. */
 
 import { describe, expect, it, vi } from "vitest";
-import PALETTE_SRC from "../components/palette/CommandPalette.tsx?raw";
+import { code } from "./sourceText";
 import DIALOG_SRC from "../components/dialogs/NewSessionDialog.tsx?raw";
 import TICKETS_SRC from "../components/intake/TicketsTab.tsx?raw";
 
@@ -77,22 +77,27 @@ describe("when the row leads", () => {
     expect(settingsMatchStrong("github")).toBe(true);
   });
 
-  it("leads when no command or session matched and Settings only matched loosely; else goes last", () => {
-    expect(PALETTE_SRC).toContain("const commandHits = out.length;");
-    expect(PALETTE_SRC).toMatch(/if \(!commandHits && !settingsMatchStrong\(query\)\) out\.unshift\(create\);\s*else out\.push\(create\);/);
+  it("the top box leads with Dispatch for a task, and with a match only for a short search (omnibox/omniModel)", () => {
+    // "New session: <text>" retired with the palette's window (T-020): a task
+    // typed in the top box gets "Dispatch · Send it" and the work box's
+    // "Start a new session" instead.
+    const box = code("components/omnibox/TopBox.tsx");
+    expect(box).not.toContain("newSessionRow(");
+    expect(box).toContain("if (!hit && (guest || looksLikeFind(text))) {");
+    expect(box).toContain('out.push({ id: "lead", label: "Best match", rows: [lead] });');
   });
 });
 
-describe("the palette's wiring", () => {
-  it("adds the row after every match and before the past sessions, through openNewWith(…, {batch: false})", () => {
-    const create = PALETTE_SRC.indexOf("const create = newSessionRow(query");
-    const past = PALETTE_SRC.indexOf("for (const row of searchRows(query, res, searching))");
-    const settings = PALETTE_SRC.indexOf("out.splice(direct, 0, ...settingsActions(query))");
-    expect(create).toBeGreaterThan(settings);
-    expect(past).toBeGreaterThan(create);
-    expect(PALETTE_SRC).toContain("useUi.getState().openNewWith(text, { batch: false })");
-    // No second create path: the palette never posts a session itself.
-    expect(PALETTE_SRC).not.toMatch(/api\/instances|createSession\(|submitNewSession/);
+describe("the top box's wiring", () => {
+  it("lists commands, then Settings, then the past sessions; never posts a session itself", () => {
+    const box = code("components/omnibox/TopBox.tsx");
+    const commands = box.indexOf('out.push({ id: "commands", label: "Commands", rows: commandRows });');
+    const past = box.indexOf("searchRows(findText, res, searching)");
+    const settings = box.indexOf("settingRows.filter((r) => !(lead && lead.label === r.label)).forEach((r) => commandRows.push(r));");
+    expect(settings).toBeGreaterThan(-1);
+    expect(commands).toBeGreaterThan(settings);
+    expect(past).toBeGreaterThan(commands);
+    expect(box).not.toMatch(/api\/instances|createSession\(|submitNewSession/);
   });
 });
 

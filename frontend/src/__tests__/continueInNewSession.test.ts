@@ -5,7 +5,7 @@
 
 import { describe, expect, it } from "vitest";
 import RECENT from "../components/dialogs/RecentDialog.tsx?raw";
-import PAST from "../components/sessionSearch/PastSessionDialog.tsx?raw";
+import PAST from "../components/omnibox/PastSessionDialog.tsx?raw";
 import SEARCH from "../lib/sessionSearch.ts?raw";
 
 const constant = (name: string) => {
