@@ -655,7 +655,7 @@ def _load() -> dict:
         i for i in (data.get("items") or []) if isinstance(i, dict) and i.get("id")
     ]
     out = {"items": items, "ask_first": data.get("ask_first") is True}
-    for key in ("batches", "dispatch"):
+    for key in ("batches", "dispatch", "stops"):
         if key in data:
             out[key] = data[key]
     return out
@@ -746,8 +746,10 @@ def clear() -> dict:
 # --------------------------------------------------------------------------- #
 # Dispatch: split a stream of thoughts, place each piece (SPEC §8.3)
 # --------------------------------------------------------------------------- #
-#: Most pieces one message may become.
-PIECES_MAX = 20
+#: Most pieces one message becomes: past it, the first PIECES_MAX - 1 go
+#: as usual and the last piece holds the rest of the message, for the person
+#: to place (never dropped).
+PIECES_MAX = 12
 #: Batches kept in the history (``router.json``'s ``batches``).
 BATCHES_MAX = 50
 #: Seconds a piece waits before it goes (Undo stops it), by default.
@@ -788,6 +790,7 @@ PIECE_STATES = (
     "queued",
     "failed",
     "undoing",
+    "stopping",
     "undone",
 )
 
@@ -814,7 +817,6 @@ _CLOCK_RE = re.compile(
     r"\bat\s+(\d{1,2})(?::(\d{2}))?\s*(am|pm)?\b|\b(\d{1,2})(?::(\d{2}))?\s*(am|pm)\b",
     re.I,
 )
-_SENTENCE_RE = re.compile(r"(?<=[.!?])\s+|\n+")
 _LEAD_RE = re.compile(r"^(?:and|also|plus)\s+", re.I)
 
 
@@ -825,15 +827,113 @@ def _tidy(text: str) -> str:
     return t[:1].upper() + t[1:] if t else t
 
 
+#: A line that starts a fenced block (or ends one).
+_FENCE_RE = re.compile(r"^\s*(```|~~~)")
+#: A list item: "- x", "* x", "• x", "1. x", "2) x".
+_BULLET_RE = re.compile(r"^\s*(?:[-*\u2022+]|\d{1,3}[.)])\s+\S")
+#: A line that reads as code, a command, a log or a stack trace, not as an
+#: instruction of its own.
+_CODEISH_RE = re.compile(
+    r"^(?:Traceback \(most recent call last\)|File \"|at \S+\(|\w*(?:Error|Exception|"
+    r"Warning)\b[:(]|\$ |>>> |\.\.\. |[{}\[\]()<>#=|/\\@`~;]|\d+\s*[:|] )"
+    r"|[{};]\s*$|=>|->|::|==|!=|\w\(\)"
+)
+#: A line that carries on the sentence before it.
+_CARRY_RE = re.compile(
+    r"^(?:because|since|so that|which|that|but|or|with|where|when|while|"
+    r"unless|until|e\.g\.|i\.e\.|for example)\b",
+    re.I,
+)
+#: A line ending like this asks for what follows (a list, a snippet).
+_OPENS_RE = re.compile(r"[:,(\[{\\-]\s*$")
+
+
+def _blocks(text: str) -> List[List[str]]:
+    """The message's lines, grouped: each group is one line that reads as a
+    thought of its own, then the lines that belong to it — a fenced block,
+    indented lines, code / log / stack-trace lines, the list after a line
+    ending in ":", a line that carries the sentence on ("because …", "which
+    …"). A blank line ends a group unless what follows is indented or code."""
+    groups: List[List[str]] = []
+    fenced = False
+    blank = False
+    intro = False
+    for raw in str(text or "").replace("\r\n", "\n").split("\n"):
+        line = raw.rstrip()
+        if _FENCE_RE.match(line):
+            if not groups:
+                groups.append([])
+            groups[-1].append(line)
+            fenced = not fenced
+            blank = False
+            continue
+        if fenced:
+            groups[-1].append(line)
+            continue
+        if not line.strip():
+            blank = True
+            continue
+        prev = groups[-1][-1] if groups and groups[-1] else ""
+        indented = line[:1] in (" ", "\t")
+        bullet = bool(_BULLET_RE.match(line))
+        carries = bool(groups) and (
+            indented
+            or bool(_CODEISH_RE.search(line.strip()))
+            or (bullet and intro)
+            or (
+                not blank
+                and not bullet
+                and (bool(_OPENS_RE.search(prev)) or bool(_CARRY_RE.match(line)))
+            )
+        )
+        if carries:
+            if blank:
+                groups[-1].append("")
+            groups[-1].append(line)
+        else:
+            groups.append([line])
+            intro = line.endswith(":")
+        if line.endswith(":"):
+            intro = True
+        blank = False
+    return [g for g in groups if any(x.strip() for x in g)]
+
+
 def sentences(text: str) -> List[str]:
-    """The no-model split: one thought per sentence or line, a leading "and",
-    "also" or "plus" taken off, empty pieces dropped."""
+    """The no-model split. A line on its own is split by sentence; a line
+    with lines that belong to it (:func:`_blocks`: a snippet, a stack
+    trace, its list) stays whole with them, newlines kept. A leading "and",
+    "also" or "plus" is taken off; empty pieces are dropped. When in doubt
+    lines stay together: one long prompt beats ten wrong ones."""
     out = []
-    for part in _SENTENCE_RE.split(str(text or "")):
-        t = _LEAD_RE.sub("", part.strip()).strip()
-        if re.search(r"[A-Za-z0-9]", t):
-            out.append(_tidy(t))
+    for group in _blocks(text):
+        if len(group) == 1:
+            parts = [p for p in re.split(r"(?<=[.!?])\s+", group[0].strip())]
+        else:
+            parts = ["\n".join(group).strip("\n")]
+        for part in parts:
+            t = _LEAD_RE.sub("", part.strip()) if "\n" not in part else part
+            if re.search(r"[A-Za-z0-9]", t):
+                out.append(_tidy(t))
     return out
+
+
+def _over_cap(quotes: List[str]) -> Optional[str]:
+    """The rest of a message past :data:`PIECES_MAX` pieces, as one text, or
+    None when it fits."""
+    if len(quotes) <= PIECES_MAX:
+        return None
+    return "\n".join(q for q in quotes[PIECES_MAX - 1 :] if q)
+
+
+def _rest_piece(rest: str, guess) -> dict:
+    return _held(
+        rest,
+        "Dispatch sends %d thoughts at a time; the rest waits here as one "
+        "piece. Place it, or send it again on its own." % (PIECES_MAX - 1),
+        "words",
+        [place_new(rest, guess(rest)), place_idea()],
+    )
 
 
 def is_idea(text: str) -> bool:
@@ -1419,11 +1519,14 @@ def split(
     place the model names that is no session or offered ticket goes to the
     cues and the words. When the model is off, fails, times out, answers
     something else or drops words, the deterministic fallback splits by
-    sentence and places each piece: names, then the cues ("eventually /
+    line and sentence, keeping a snippet, a stack trace or a list with the
+    line before it (:func:`sentences`), and places each piece: names, then the cues ("eventually /
     someday / maybe" → idea, "every <day | morning …>" → schedule), then
     word overlap. ``tickets``: ``[{source, id, title}]`` a piece may start
     (the caller's Incoming). ``guess(text)``: where a new session would run
-    (``{"path", "name"}`` or None)."""
+    (``{"path", "name"}`` or None). A message of more than
+    :data:`PIECES_MAX` pieces keeps its first ``PIECES_MAX - 1``; the last
+    piece holds the rest, for the person to place."""
     text = str(text or "").strip()[:TEXT_MAX]
     if not text:
         return []
@@ -1443,18 +1546,23 @@ def split(
             items = None
     pieces = []
     if items is not None:
-        for it in items:
+        rest = _over_cap([it["text"] for it in items])
+        for it in items[: PIECES_MAX - 1] if rest is not None else items:
             p = _by_name(it["text"], rows) or _from_model(it, rows, guess)
             p = p or _by_cue(it["text"]) or _piece_by_words(it["text"], rows, guess)
             pieces.append(p)
     else:
-        for t in sentences(text):
+        thoughts = sentences(text)
+        rest = _over_cap(thoughts)
+        for t in thoughts[: PIECES_MAX - 1] if rest is not None else thoughts:
             p = _by_name(t, rows) or _by_cue(t) or _piece_by_words(t, rows, guess)
             pieces.append(p)
     out = []
     for p in pieces:
         p = _finish(p, rows, guess)
         out.append(_apply_settings(p, rows, settings, guess))
+    if rest is not None:
+        out.append(_rest_piece(rest, guess))
     return out
 
 
@@ -1517,6 +1625,9 @@ def _load_all() -> dict:
         b["process"] = _PROCESS
     base["batches"] = batches[-BATCHES_MAX:]
     base["dispatch"] = _norm_dispatch_settings(base.get("dispatch"))
+    base["stops"] = [
+        s for s in (base.get("stops") or []) if isinstance(s, dict) and s.get("id")
+    ]
     return base
 
 
@@ -1598,7 +1709,9 @@ def clear_batches() -> None:
             b
             for b in data["batches"]
             if any(
-                p.get("state") in ("waiting", "sending", "undoing") for p in b["pieces"]
+                p.get("state") in ("waiting", "sending", "undoing", "stopping")
+                or p.get("stopping")
+                for p in b["pieces"]
             )
         ]
         _save(data)
@@ -1705,6 +1818,79 @@ def rename_in_batches(old: str, new: str) -> int:
     return n
 
 
+# --- sessions Undo asked to stop (still starting when it was pressed) ------- #
+def add_stop(batch_id: str, piece_id: str, mode: str, result: dict) -> dict:
+    """Remember a session to stop once it appears: a new session or a
+    ticket's that was still starting when Undo (``mode: "undo"``) or a move
+    away (``"move"``) took the piece back. ``result`` is what the piece's
+    landing left (its ``session`` title, the create's ``lineage_id`` or,
+    for a start that names none, ``since``). Kept in the store, so a
+    restart still stops it."""
+    stop = {
+        "id": "s" + uuid.uuid4().hex[:10],
+        "batch": batch_id,
+        "piece": piece_id,
+        "mode": mode,
+        "result": dict(result or {}),
+        "at": time.time(),
+        "tries": 0,
+    }
+    with _LOCK:
+        data = _load_all()
+        data["stops"].append(stop)
+        _save(data)
+    return stop
+
+
+def stops() -> List[dict]:
+    """The sessions still to stop, oldest first."""
+    with _LOCK:
+        return _load_all()["stops"]
+
+
+def update_stop(stop_id: str, **fields) -> None:
+    """Note an attempt on a stop (``tries``, ``error``) or the session's id
+    once it is first seen (``lineage_id``)."""
+    with _LOCK:
+        data = _load_all()
+        for s in data["stops"]:
+            if s["id"] == stop_id:
+                for k, v in fields.items():
+                    if k == "lineage_id":
+                        s["result"]["lineage_id"] = v
+                    else:
+                        s[k] = v
+        _save(data)
+
+
+def finish_stop(stop_id: str, failed: str = "") -> Optional[dict]:
+    """The session is gone (or never started): drop the stop and settle its
+    piece: an Undo is ``undone`` now, a move loses its ``stopping`` note.
+    ``failed``: it could not be stopped (the words why): an Undo's piece is
+    ``sent`` again with ``undo_error``, a move's says so in ``kept_by``.
+    → the stop, or None when it was finished already."""
+    with _LOCK:
+        data = _load_all()
+        stop = next((s for s in data["stops"] if s["id"] == stop_id), None)
+        if stop is None:
+            return None
+        data["stops"] = [s for s in data["stops"] if s["id"] != stop_id]
+        batch = next((b for b in data["batches"] if b["id"] == stop["batch"]), None)
+        for p in (batch or {}).get("pieces") or []:
+            if p.get("id") != stop["piece"]:
+                continue
+            note = p.pop("stopping", None) or {}
+            if failed and stop["mode"] == "move":
+                p["kept_by"] = {"place": note.get("place"), "words": failed}
+            if stop["mode"] == "undo" and p.get("state") == "stopping":
+                if failed:
+                    p["state"], p["undo_error"] = "sent", failed
+                else:
+                    p["state"], p["reached"] = "undone", True
+        _save(data)
+        return stop
+
+
 # --- what Undo can honestly do ------------------------------------------------ #
 def undo_words(piece: dict) -> dict:
     """``{"can": bool, "words"}``: whether Undo can take this piece back
@@ -1722,6 +1908,12 @@ def undo_words(piece: dict) -> dict:
         return {"can": False, "words": "It is going to %s now." % where}
     if state == "undoing":
         return {"can": False, "words": "Taking it back from %s." % where}
+    if state == "stopping":
+        return {
+            "can": False,
+            "words": "Stopping %s: it was still starting. It is removed as soon "
+            "as it appears." % (res.get("session") or "the new session"),
+        }
     if state == "failed":
         return {"can": False, "words": "It never went: %s" % (piece.get("error") or "")}
     if state == "undone":
@@ -1802,6 +1994,10 @@ def view_batch(b: dict, now: Optional[float] = None) -> dict:
 
 __all__ = [
     "DispatchError",
+    "add_stop",
+    "finish_stop",
+    "stops",
+    "update_stop",
     "addressed",
     "batches",
     "change_piece",

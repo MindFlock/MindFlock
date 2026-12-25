@@ -1120,12 +1120,24 @@ it), then the model's place. A place that is no session or offered ticket
 goes to the cues and the words. When the model is off (`model: "words"`),
 fails, times out, answers something else, or drops more than 40% of the
 message's words, the deterministic fallback runs instead: one piece per
-sentence or line, then names, then the cues ("eventually / someday / maybe" →
+line or sentence, then names, then the cues ("eventually / someday / maybe" →
 idea; "every Friday", "each weekday at 8", "on Mondays" → schedule), checked
 before word overlap. Word overlap sends a piece only when a session's name
 stands in it ("the csv export" ↔ `csv-export`), or when it shares at least two
 words with one session's task. A project's name ("acme-api") never picks a
 session. A one-word match is held.
+
+The fallback keeps together what belongs together: a fenced block (three
+backticks), indented lines, lines that read as code, a command, a log or a
+stack trace, a list after a line ending in ":", and a line that carries the
+one before on ("because …", "which …") stay with the thought before them,
+newlines kept. When unsure, lines stay together: one long prompt is better
+than ten wrong ones. Plain lines that each read as a thought still split.
+
+**At most 12 pieces** (`PIECES_MAX`) per message, model or fallback: past that
+the first 11 go as usual and the 12th is **held** with the rest of the message
+as its text ("Dispatch sends 11 thoughts at a time; the rest waits here as one
+piece."), for the person to place or send again. Nothing is dropped.
 
 **A place** is one of:
 
@@ -1144,7 +1156,8 @@ the session its words point at, else the folder most open sessions use (then
 **A piece:** `{id: "p1", quote, text, to: place | null, confidence: "high" |
 "low", why, how: "name" | "model" | "cue" | "words" | "moved" | "picked",
 choices: [≤ 2 places], state, goes_at, seconds_left?, result?, error?,
-memory_confirm?, reached?, kept_by?, undo_error?, undo: {can, words}}`.
+memory_confirm?, reached?, kept_by?, undo_error?, stopping?, undo: {can,
+words}}`.
 `quote` is the thought as split; `text` is what goes (addressing words taken
 off). `to: null` is **held**: `choices` holds its two best places, the first
 the likeliest. `state` is one of:
@@ -1157,10 +1170,14 @@ the likeliest. `state` is one of:
 | `sent` | it reached its place; for a session, typed in (`result.typed`) |
 | `queued` | in the session's queue, not typed yet (`result.queued: {title: queue item id}`) |
 | `failed` | it never went (`error`; `memory_confirm: true` when the computer is short of memory) |
+| `stopping` | Undo was pressed while the session it started was still starting: it is removed when it appears (or its queued start is called back), then the piece turns `undone`. Undo is not claimed before then |
 | `undone` | taken back (`reached: true` when it had landed and was removed) |
 
-`result` says what it left: `{typed, queued}` for a session, `{session}` for a
-new session or a ticket's, `{idea}` (its id), `{template}` (its name).
+`result` says what it left: `{typed, queued}` for a session, `{session,
+lineage_id?, since}` for a new session or a ticket's, `{idea}` (its id),
+`{template}` (its name). `lineage_id` (added in the T-139 follow-up) is the
+created session's own id. `since` is when the start was asked. Undo
+matches on them, never on the title alone (see below).
 
 **What Undo can do** (`undo.words` says it, in the trail's words):
 
@@ -1169,12 +1186,28 @@ new session or a ticket's, `{idea}` (its id), `{template}` (its name).
 | anything, inside the grace | it never reaches anyone |
 | a session's queue, not typed yet | taken out of the queue |
 | **a prompt typed into an agent** | **cannot be taken back**: the agent has read it. 409 `{cannot_undo: true}`; the UI offers "Send a correction…" |
-| a new session, a ticket's session | stopped and removed with its branch (`DELETE /api/instances/{title}`). Anything it already pushed or opened stays, and a ticket keeps the state it moved to in its tracker |
+| a new session, a ticket's session | stopped and removed with its branch (`DELETE /api/instances/{title}`). Anything it already pushed or opened stays, and a ticket keeps the state it moved to in its tracker. **Still starting or queued**: a start still waiting in the launch queue is called back. One in flight makes the piece `stopping`, and the session is removed as soon as it appears. |
 | an idea | taken off Your list (not once it started a session) |
 | a schedule | the template removed; a run it already started keeps going |
 
 If a queued prompt was typed in before Undo reached it, the answer is 409 and
 the piece turns `sent` with the session under `result.typed`.
+
+**Stopping a session that is still starting.** Undo, or a move away, of a
+new-session or ticket piece whose session is not there yet (or is too new to
+remove) does not answer `undone`. It remembers a stop in `router.json`
+under `stops`, so a restart keeps it. The piece says so: `state: "stopping"`
+(Undo) or, after a move, a `stopping: {place, session, words}` field (added
+in the T-139 follow-up) beside its new place. A sweeper retries the stop
+whenever a session is made, and with a backoff up to 15 s between passes.
+It only removes the session this piece made: the one with the create's
+`lineage_id`. For a start that named no id, it is the one with the title
+made after `since`, whose id is then pinned. A session that took the same
+title is never touched. When the session has been gone for good (removed,
+never started, or its queued start called back), the stop ends and the piece
+turns `undone`, or loses `stopping` after a move. After 30 minutes of
+refusals the stop gives up: the piece turns back to `sent` with
+`undo_error` ("… could not be stopped: …").
 
 **A batch:** `{id, at, text, person, head, pieces}`. `head` reads "6 thoughts
 · 5 sent · 1 needs you" (a waiting piece counts as sent). The last 50 batches
@@ -1186,10 +1219,10 @@ also add a line to the router history (`how: "dispatch"`: Recently sent).
 
 | Method | Path | Returns |
 |---|---|---|
-| POST | `/api/dispatch` | Body `{text, tickets?: [{source, id, title}]}` → `{batch}`. `tickets`: the Incoming items a piece may start (≤ 50; the caller already has them). With a grace of 0 the pieces have gone when it answers; otherwise they wait, one timer per batch sending its due pieces in the order written. 400 for an empty text, bad `tickets`, or more than 20 thoughts |
+| POST | `/api/dispatch` | Body `{text, tickets?: [{source, id, title}]}` → `{batch}`. `tickets`: the Incoming items a piece may start (≤ 50; the caller already has them). With a grace of 0 the pieces have gone when it answers; otherwise they wait, one timer per batch sending its due pieces in the order written. 400 for an empty text or bad `tickets`. More than 12 thoughts are not refused: the rest is held as one piece (above) |
 | GET | `/api/dispatch` | `{batches: [batch, …] (oldest first), settings}` |
 | GET | `/api/dispatch/{batch}` | `{batch}`; 404 for an unknown id |
-| POST | `/api/dispatch/{batch}/{piece}/undo` | → `{batch, piece}`. 409 `{error, cannot_undo: true}` when it cannot be taken back (see above), or for a held, failed or undone piece |
+| POST | `/api/dispatch/{batch}/{piece}/undo` | → `{batch, piece}`. 409 `{error, cannot_undo: true}` when it cannot be taken back (see above), or for a held, failed, stopping or undone piece. A piece whose session is still starting answers 200 with `state: "stopping"` |
 | POST | `/api/dispatch/{batch}/{piece}/move` | Body `{to?: place, start_anyway?}` → `{batch, piece}`. The old place loses it as Undo would; a typed prompt stays, and `kept_by: {place, words}` says "api-auth keeps it: it was already typed in.". The new place gets it after a fresh grace. `to` needs only `kind` plus `title` (session), `source`+`id` (ticket) or `when` (schedule, e.g. "every Friday at 9"); `repo_path` optional. No `to`: the same place again ("Send it again" after Undo; with `start_anyway` after a low-memory refusal). 400 for an unknown session or a schedule with no time; 409 while it is `sending` or `undoing` |
 | POST | `/api/dispatch/{batch}/{piece}/pick` | Body `{choice: 0 \| 1}` or `{to}` → `{batch, piece}`: a held piece given one of its places. 409 for a piece that is not held |
 | GET | `/api/dispatch/settings` | `{grace_s: 5, start_new: true, ask_if_working: false, model: "auto" \| "words"}` |
