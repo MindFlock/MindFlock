@@ -1,16 +1,16 @@
 /** The bottom bar's memory item (memoryItemModel): `● Memory tight` or
- * `● CPU busy` while this computer runs short, `Eased` for 10 minutes after,
- * nothing while it is calm. It opens today's memory popover (usage/
- * OverallMemory MemoryPopAt) upward from itself; the This computer popover
- * that replaces it is T-109's. */
+ * `● CPU busy` while this computer runs short, `Eased · 1 moved` for 10
+ * minutes after (the episode's moves, read only then), nothing while it is
+ * calm. It opens the This computer popover (MemoryPopover) upward from
+ * itself. */
 
 import { useEffect, useState } from "react";
 import { useMemory } from "../../../../state/queries";
 import { useNow } from "../../../../lib/useNow";
 import { BarButton } from "../../BarItem";
 import { registerBarItem } from "../../registry";
-import { MemoryPopAt } from "../../../usage/OverallMemory";
-import { memoryItemState, type ShortTrack } from "./memoryItemModel";
+import { ThisComputerPopover, useMemoryEpisode } from "./MemoryPopover";
+import { easedMoved, memoryItemState, type ShortTrack } from "./memoryItemModel";
 
 export const MEMORY_ITEM_ID = "bottom.memory";
 
@@ -26,7 +26,11 @@ export function _resetMemoryItem(): void {
 export function MemoryItem() {
   const { data } = useMemory();
   const now = useNow(30_000);
-  const state = memoryItemState(data, track, now);
+  // "Eased · 1 moved": what the episode that just eased moved, asked for
+  // only while the item says Eased.
+  const eased = memoryItemState(data, track, now).view?.kind === "eased";
+  const episode = useMemoryEpisode(eased);
+  const state = memoryItemState(data, track, now, eased ? easedMoved(episode, now) : 0);
   track = state.track;
   const [anchor, setAnchor] = useState<HTMLElement | null>(null);
   const view = state.view;
@@ -46,7 +50,7 @@ export function MemoryItem() {
       >
         {view.text}
       </BarButton>
-      {anchor && <MemoryPopAt anchor={anchor} onClose={() => setAnchor(null)} />}
+      {anchor && <ThisComputerPopover anchor={anchor} onClose={() => setAnchor(null)} />}
     </>
   );
 }

@@ -2,8 +2,8 @@
  * `▭ ethan-laptop +2`, a red st-offline icon while one of your computers is
  * not connected. It opens Devices upward: each computer with its memory, its
  * CPU and its "Takes sessions when another runs short" switch (read-only
- * until T-110), then This computer › (today's memory popover until T-109's
- * This computer popover lands), Add a computer… (Settings › Your devices
+ * until T-110), then This computer › (the This computer popover,
+ * memory/MemoryPopover), Add a computer… (Settings › Your devices
  * until T-145's dialog lands) and Your phone… (Settings › Your phone). */
 
 import { useState } from "react";
@@ -15,7 +15,7 @@ import { Icon } from "../../../../icons";
 import { Popover } from "../../../ui/Popover";
 import { Switch } from "../../../ui/Switch";
 import type { MenuItem } from "../../../ui/Menu";
-import { MemoryPopAt } from "../../../usage/OverallMemory";
+import { ThisComputerPopover } from "../memory/MemoryPopover";
 import { BarButton } from "../../BarItem";
 import { FOLD, registerBarItem } from "../../registry";
 import { TAKES_LABEL, computerRows, devicesItemView, type ComputerRow } from "./devicesItemModel";
@@ -48,7 +48,7 @@ export function DevicesItem() {
           onClose={() => setOpen((o) => (o?.what === "devices" ? null : o))}
         />
       )}
-      {open?.what === "this" && <MemoryPopAt anchor={open.el} onClose={() => setOpen(null)} />}
+      {open?.what === "this" && <ThisComputerPopover anchor={open.el} onClose={() => setOpen(null)} />}
     </>
   );
 }

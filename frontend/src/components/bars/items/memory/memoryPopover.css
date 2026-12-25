@@ -1,0 +1,205 @@
+/* The This computer popover (MemoryPopover.tsx; SPEC §13.1 "What you see").
+ * Inside ui/Popover's body. Quiet text; the only colour is the amber of the
+ * meter that runs short (the bottom bar's dot's own). */
+
+.mf-comp {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s3);
+  font-size: var(--fs-sm);
+  color: var(--text);
+}
+
+/* ---- the two thin meters ---------------------------------------------------- */
+
+.mf-comp-meters {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s2);
+}
+.mf-comp-meter {
+  display: grid;
+  grid-template-columns: 4.5em 1fr auto;
+  align-items: center;
+  gap: var(--s2);
+}
+.mf-comp-meter-label {
+  color: var(--muted);
+}
+.mf-comp-meter-bar {
+  height: var(--s1);
+  border-radius: var(--radius-pill);
+  background: var(--hover);
+  overflow: hidden;
+}
+.mf-comp-meter-bar > span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--muted);
+}
+.mf-comp-meter[data-hot] .mf-comp-meter-bar > span {
+  background: var(--attn);
+}
+.mf-comp-meter-text {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.mf-comp-parts {
+  margin: var(--s1) 0 0 calc(4.5em + var(--s2));
+  color: var(--muted);
+  font-size: var(--fs-xs);
+}
+
+/* ---- the one sentence, and Don't move it ------------------------------------- */
+
+.mf-comp-lead {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--s2);
+  line-height: 1.45;
+}
+
+/* ---- the sections --------------------------------------------------------------- */
+
+.mf-comp-sec {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s1);
+  padding-top: var(--s3);
+  border-top: 1px solid var(--hair);
+}
+.mf-comp-sec-head {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  min-height: 24px;
+  color: var(--muted);
+  font-size: var(--fs-xs);
+  font-weight: var(--fw-medium);
+}
+.mf-comp-sleepidle {
+  margin-left: auto;
+}
+
+/* What MindFlock does, gentlest first: a numbered badge, a check when done. */
+.mf-comp-steps {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.mf-comp-step {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  min-height: 22px;
+}
+.mf-comp-step-n {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 18px;
+  height: 18px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--hair);
+  color: var(--muted);
+  font-size: var(--fs-xs);
+  font-variant-numeric: tabular-nums;
+}
+.mf-comp-step[data-done] .mf-comp-step-n {
+  border-color: transparent;
+  background: var(--hover);
+  color: var(--text);
+}
+.mf-comp-step[data-now] .mf-comp-step-n {
+  border-color: var(--text);
+  color: var(--text);
+}
+.mf-comp-step[data-now] .mf-comp-step-text {
+  font-weight: var(--fw-medium);
+}
+.mf-comp-step-note {
+  margin-left: auto;
+  color: var(--muted);
+  white-space: nowrap;
+}
+.mf-comp-step[data-na] .mf-comp-step-text,
+.mf-comp-step[data-na] .mf-comp-step-n {
+  color: var(--muted);
+  opacity: 0.7;
+}
+
+/* Biggest sessions here, and Your other computers: one line each. */
+.mf-comp-big,
+.mf-comp-others {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.mf-comp-big-row {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  min-height: 30px;
+}
+.mf-comp-big-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.mf-comp-big-amount {
+  flex: none;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.mf-comp-big-act {
+  flex: none;
+  margin-left: auto;
+}
+.mf-comp-big-why {
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.mf-comp-other {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  width: 100%;
+  min-height: 30px;
+  padding: 0 var(--s1);
+  border: 0;
+  border-radius: var(--radius-control);
+  background: none;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.mf-comp-other:hover,
+.mf-comp-other:focus-visible {
+  background: var(--hover);
+}
+.mf-comp-other-name {
+  flex: none;
+}
+.mf-comp-other-line {
+  min-width: 0;
+  margin-left: auto;
+  overflow: hidden;
+  color: var(--muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.mf-comp-other > svg:last-child {
+  flex: none;
+  color: var(--muted);
+}
