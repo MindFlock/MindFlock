@@ -11,6 +11,8 @@ import { Bar } from "./BarItem";
 import type { BarContext, BarView } from "./registry";
 import "./items/session/SessionItems";
 import "./items/fleet/FleetItem";
+// Guest links ("2 guest links" while any is open) live with the people.
+import "../sidebar/PeopleGroups";
 import "./items/devices/DevicesItem";
 import "./items/memory/MemoryItem";
 import "./items/usage/UsageItem";
