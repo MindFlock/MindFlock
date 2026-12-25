@@ -78,7 +78,6 @@ import type { FleetStatus } from "../../api/types";
 import { useConfig, useFlightPlans, useGithubConnected, useInstances } from "../../state/queries";
 import { scheduleOfWhen, whenFormOf, type FlightPlan, type FlightSchedule, type WhenForm } from "../../lib/flights";
 import { deletePlan, savePlan, takeOff } from "../../lib/flightsApi";
-import { Bird } from "../flights/Bird";
 import { TakeoffDialog } from "../flights/TakeoffDialog";
 import { PathField } from "../PathField";
 import { leafName, newSessionResume, type InstalledMap, type RepoSuggestion } from "./newSession";
@@ -223,7 +222,7 @@ export function templateMeta(t: Template): string {
         : "separate worktree"
   );
   if (t.init_repo) bits.push("git init");
-  if (t.autopilot) bits.push("goes as far as " + (AUTOPILOT_THEN[t.autopilot] || t.autopilot));
+  if (t.autopilot) bits.push("route: " + (AUTOPILOT_THEN[t.autopilot] || t.autopilot));
   return bits.join(" · ");
 }
 
@@ -245,7 +244,7 @@ export function historyLine(h: TemplateRunEntry, now: Date = new Date()): string
   let line = bits.join(" · ");
   if (h.skipped) line += " — skipped: " + h.skipped;
   else if (failedRow(h)) line += " — failed: " + (h.error || "it couldn't start");
-  else if (h.session) line += " → " + h.session + (h.autopilot ? " (goes as far as " + levelWord(h.autopilot) + ")" : "");
+  else if (h.session) line += " → " + h.session + (h.autopilot ? " (route: " + levelWord(h.autopilot) + ")" : "");
   return line;
 }
 
@@ -966,7 +965,6 @@ export function TemplatesDialogView(p: ViewProps) {
         <div className="tpl-card-top">
           <div className="tpl-card-text">
             <div className="tpl-name">
-              <Bird size={12} className="sch-flyway-bird" />
               {f.name}
             </div>
             <div className="tpl-meta" title={f.session?.repo_path || undefined}>

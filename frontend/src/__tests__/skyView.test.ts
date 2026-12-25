@@ -33,7 +33,7 @@ afterEach(() => {
 describe("the view store", () => {
   it("is Terminals by default, remembered per device as mf_view", () => {
     // Decisions (lib/decisions) is the third view, behind its own seam.
-    expect(VIEWS).toEqual(["grid", "sky", "decisions"]);
+    expect(VIEWS).toEqual(["grid", "routes", "decisions"]);
     expect(useUi.getState().view).toBe("grid");
     setView("sky");
     expect(useUi.getState().view).toBe("sky");
@@ -44,7 +44,7 @@ describe("the view store", () => {
     toggleView();
     expect(useUi.getState().view).toBe("grid");
     expect(storage.get("mf_view")).toBe("grid");
-    expect([viewLabel("grid"), viewLabel("routes"), viewLabel("sky")]).toEqual(["Terminals", "Routes", "Overview"]);
+    expect([viewLabel("grid"), viewLabel("routes"), viewLabel("sky")]).toEqual(["Terminals", "Routes", "Canvas"]);
   });
 
   it("the Overview's lines default to This session and every pick is remembered", () => {
@@ -153,32 +153,31 @@ describe("the isomorphism", () => {
 });
 
 describe("the switch points", () => {
-  it("the top bar: a Terminals · Overview pair beside Flights, the Overview's half the tour's target, the shortcut in the tooltip", () => {
+  it("the lower bar: the loop's tabs and Terminals, each a tab with its key in the tooltip; the upper bar has no view toggle", () => {
+    const lower = code("components/LowerBar.tsx");
+    expect(lower).toContain('role="tablist" aria-label="Views"');
+    expect(lower).toContain('role="tab"');
+    expect(lower).toContain("aria-selected={t.selected}");
+    expect(lower).toContain('id: "view-routes-btn"');
+    expect(lower).toContain('id: "view-terminals-btn"');
+    expect(lower).toContain('kbd: s.key("view")');
+    expect(lower).toContain('kbd: s.key("routes")');
+    expect(lower).toContain("routes: () => openRoutesView(),");
+    expect(lower).toContain('terminals: () => setView("grid"),');
+    expect(lower).toContain('"needs-you": () => openWaiting(),');
     const top = code("components/TopBar.tsx");
-    expect(top.indexOf('id="flights-btn"')).toBeLessThan(top.indexOf('<span className={"tb-views"'));
-    expect(top).toContain('data-tour={v === "sky" ? "view-sky" : undefined}');
-    expect(top).toContain('" — " + VIEW_BLURB[v]');
-    expect(top).toContain('keys("view")');
-    // The Sky's half tears off into a window of its own (grid/viewTear).
-    expect(top).toContain('{...(v === "sky" ? viewTearProps("sky") : {})}');
-    expect(top).toContain("onClick={() => setView(v)}");
-    expect(top).toContain("aria-pressed={ui.view === v}");
-    // The words go on a phone; the pair folds only after Settings, into ⋯.
-    expect(top).toContain('<span className={"tb-views" + (isFolded("view") ? " tb-folded" : "")} data-fold="view"');
-    expect(top.indexOf('key: "view"')).toBeLessThan(top.indexOf('{ key: "settings"'));
-    expect(css("components/TopBar.css")).toMatch(/body\.narrow #topbar \.tb-view-word \{[^}]*display: none;/);
+    expect(top).not.toContain("tb-views");
+    expect(top).not.toContain("setView(");
   });
 
-  it("the sidebar's View row: Auto · 1 · 2 · 4 · 9 (only in Terminals) │ the views' segmented control", () => {
+  it("the sidebar has no View row any more: Panes on screen is Terminals ▾ in the lower bar", () => {
     const side = code("components/sidebar/Sidebar.tsx");
-    expect(side).toContain('className={"vt" + (ui.view === v ? " active" : "")}');
-    expect(side).toContain('data-tour={v === "sky" ? "view-sky" : undefined}');
-    expect(side).not.toContain("vm-sky");
-    // Both halves of the toggle carry their view (VIEWS = grid, sky).
-    expect(side).toContain("data-view={v}");
-    // The numbers show only in Terminals, so a number only sets its layout.
-    expect(side).toContain("onClick={() => ui.setViewMode(v)}");
-    expect(side).toContain('className={"vm" + (ui.viewMode === v ? " active" : "")}');
+    expect(side).not.toContain("ViewRow");
+    expect(side).not.toContain('id="view-modes"');
+    const lower = code("components/LowerBar.tsx");
+    expect(lower).toContain('id="panes-btn"');
+    expect(lower).toContain("entries={paneEntries(viewMode, (v) => {");
+    expect(lower).toContain("setViewMode(v);");
   });
 
   it("Ctrl+Y (⌘Y) cycles Terminals → Routes → Needs you, in the Navigation group, on a letter no other binding uses; Alt+Y is gone", () => {
@@ -196,10 +195,12 @@ describe("the switch points", () => {
     expect(useUi.getState().view).toBe("grid");
   });
 
-  it("the palette offers the other view", () => {
+  it("the palette offers the views you are not on, Routes on its own key", () => {
     const p = code("components/palette/CommandPalette.tsx");
-    expect(p).toContain('label: "Switch to Terminals", hint: "Ctrl+Y"');
-    expect(p).toContain('label: "Switch to the Overview", hint: "Ctrl+Y"');
+    expect(p).toContain('label: "Go to Terminals",');
+    expect(p).toContain('label: "Go to Routes", hint: "Alt+R",');
+    expect(p).toContain('label: "Go to the Canvas (Routes)",');
+    expect(p).not.toContain("Switch to the Overview");
   });
 
   it("App draws the Routes page (its Canvas is the Overview) in Terminals's place — nothing else on the page changes", () => {
@@ -208,13 +209,16 @@ describe("the switch points", () => {
     // ... unless the Sky (or Decisions) is in a window of its own
     // (lib/popout): the grid stays.
     expect(norm(app.replace(/\/\/[^\n]*\n/g, ""))).toContain(
-      norm('{view === "routes" || (view === "sky" && !skyOut) ? ( <RoutesPage /> ) : view === "decisions" && !deckOut ? ( <DecisionsView /> ) : ( <TerminalGrid specialPanes={specialPanes} /> )}')
+      norm('{view === "routes" || (view === "sky" && !skyOut) ? ( <RoutesPage /> ) : view === "decisions" && !deckOut ? ( <DecisionsView /> ) : view === "reports" ? ( <ReportsPage /> ) : ( <TerminalGrid specialPanes={specialPanes} /> )}')
     );
     expect(app).toContain('const deckOut = popped.has("todo");');
     expect(app).toContain("useEffect(() => installViewFlip(), []);");
     expect(app).toContain("<TopBar />");
+    expect(app).toContain("<LowerBar />");
     // The flat dialogs, each its own; no Flights dialog any more.
-    for (const d of ["<IntakeDialog />"]) expect(app).toContain(d);
+    // Incoming is a view drawn as a page (components/work/IncomingTab, T-053).
+    for (const d of ["<IncomingPage />"]) expect(app).toContain(d);
+    expect(app).not.toContain("<IntakeDialog />");
     // Verify is a stop on the route: no dialog (docs/behaviors.md §4).
     expect(app).not.toContain("<VerifyDialog />");
     expect(app).not.toContain("FlightsDialog");
@@ -249,8 +253,9 @@ describe("the hash", () => {
     return { win, loc, calls, pop: () => listeners.forEach((f) => f()) };
   };
 
-  it("#routes/canvas and #routes/canvas/<title> say the view (an old #sky still lands); Terminals has no hash", () => {
-    expect(viewHash({ view: "grid", skyMode: "mine", focused: "a" })).toBe("");
+  it("#routes/canvas and #routes/canvas/<title> say the view (an old #sky still lands); Terminals is #terminals", () => {
+    expect(viewHash({ view: "grid", skyMode: "mine", focused: "a" })).toBe("#terminals");
+    expect(parseViewHash("#terminals")).toEqual({ view: "grid", focus: "" });
     expect(viewHash({ view: "sky", skyMode: "all", focused: "a" })).toBe("#routes/canvas");
     expect(viewHash({ view: "sky", skyMode: "one", focused: "a b" })).toBe("#routes/canvas/a%20b");
     expect(parseViewHash("#routes/canvas/a%20b")).toEqual({ view: "sky", focus: "a b" });
@@ -270,8 +275,10 @@ describe("the hash", () => {
   it("a switch replaces the entry (Back is for surfaces), a surface over the Canvas closes back onto #routes/canvas, Back to no hash is Terminals", async () => {
     const w = fakeWin("");
     const off = installSurfaceHash(w.win);
+    // No hash is Terminals, said in its own form from then on (SPEC §14.1).
+    expect(w.calls).toEqual(["replace /#terminals"]);
     setView("sky");
-    expect(w.calls).toEqual(["replace /#routes/canvas"]);
+    expect(w.calls).toEqual(["replace /#terminals", "replace /#routes/canvas"]);
     useUi.getState().openDialogFor("settings", "accounts");
     expect(w.calls.at(-1)).toBe("push /#settings/accounts");
     useUi.getState().closeDialog();

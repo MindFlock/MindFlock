@@ -1,0 +1,93 @@
+/* Routes › Running by itself (RunningList.tsx) — prefix rl-. Tokens only
+ * (styles/tokens.css). Colour only in the status icons and the line's stops
+ * (SPEC §4.3): rows are hairline boxes on the panel, no tint, no edge. */
+
+.rl-group + .rl-group {
+  margin-top: var(--s2);
+}
+
+.rl-rows {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--s1);
+}
+
+.rl-row {
+  border: 1px solid var(--hair);
+  border-radius: var(--r8);
+  background: var(--panel);
+  font-size: var(--fs-md);
+  min-width: 0;
+}
+
+/* One line: logo · session · the strip (route chip + segments + step) · state. */
+.rl-head {
+  display: grid;
+  grid-template-columns: 16px minmax(0, 160px) minmax(0, 1fr) auto auto 12px;
+  align-items: center;
+  gap: var(--s3);
+  min-height: 44px;
+  padding: 0 var(--s3);
+  cursor: pointer;
+}
+.rl-head > .rl-chev {
+  grid-column: 6;
+  color: var(--muted);
+}
+.rl-open .rl-head > .rl-acts {
+  grid-column: 4 / 6;
+  justify-self: end;
+}
+
+.rl-name {
+  all: unset;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 500;
+  color: var(--text);
+  cursor: pointer;
+}
+.rl-name:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+  border-radius: var(--r4);
+}
+.rl-device {
+  font-weight: 400;
+  color: var(--muted);
+}
+
+.rl-line {
+  min-width: 0;
+  grid-column: 3;
+}
+.rl-when {
+  font-size: var(--fs-sm);
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+/* Needs you: the compact card above its strip, under the head line. */
+.rl-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s2);
+  padding: 0 var(--s3) var(--s3) calc(16px + var(--s3) * 2);
+  min-width: 0;
+}
+.rl-card {
+  min-width: 0;
+}
+
+/* Open: the full line, the full card above it. The line is left-aligned at
+   its fixed pitch and never wider than the column. */
+.rl-full {
+  padding: 0 var(--s3) var(--s3) calc(16px + var(--s3) * 2);
+  min-width: 0;
+  cursor: auto;
+}

@@ -44,7 +44,8 @@ import {
   pushSession,
   resumeSession,
 } from "./sessionActions";
-import { LANE_LABEL, laneChoice, openFastTrackMenu, splitBlockReason, splitSession } from "./laneActions";
+import { laneChoice, openRouteTab, splitBlockReason, splitSession } from "./laneActions";
+import { ROUTE_LABEL } from "./autopilot";
 import { fastTrackStep } from "./stage";
 import { focusQueueInput, isRemote } from "./playbooks";
 import { sleepSession, sleepWhy, wakeSession } from "./wake";
@@ -241,15 +242,16 @@ export const SESSION_ACTIONS = {
     enabled: () => true,
     run: (t) => focusQueueInput(t),
   },
-  // Opens the pane's ⏩ picker — the ONE fast-track control, never a second
-  // copy of its choices; each item acts at once, nothing is pasted.
+  // Opens the session's Route tab, where its route is shown and switched
+  // (the four lanes are routes, SPEC §7.3; the tile's ⏩ picker is gone).
+  // The id stays `fastTrack` so a saved shortcut keeps working.
   fastTrack: {
-    label: "Goes as far as…",
+    label: "Route…",
     keys: "Ctrl+K F",
     chord: "f",
-    note: (c) => (c.inst ? LANE_LABEL[laneChoice(c.inst).lane] : ""),
+    note: (c) => (c.inst ? ROUTE_LABEL[laneChoice(c.inst).lane] : ""),
     enabled: (c) => settled(c) && !c.shared && !general(c) && !!fastTrackStep(c.inst!),
-    run: (t) => openFastTrackMenu(t),
+    run: (t) => openRouteTab(t),
   },
   // Workers — sessions this one starts. ONE entry, "Workers…", opens the
   // picker hung under the pane's Workers control (components/grid/

@@ -1627,6 +1627,24 @@ def land(title: str, number: int) -> Callable:
     return landed
 
 
+def on_lane(title: str, lane: str) -> Callable:
+    """``title`` on the built-in lane route ``lane`` (Commit · Push · Open a
+    PR · Merge when green): POST /lane, no flight — the lane is its route."""
+
+    def laned(sb: Sandbox, made: Dict[str, Any], repos, log: List[str]) -> None:
+        if title not in made["sessions"]:
+            log.append("lane %s: the session is missing" % title)
+            return
+        status, body = call(
+            sb.base_url, "POST", "/api/instances/%s/lane" % title, {"lane": lane}
+        )
+        if status >= 400:
+            log.append("lane %s: refused %s %s" % (title, status, body))
+
+    laned.__name__ = "lane_%s_%s" % (title, lane)
+    return laned
+
+
 def scheduled_failure(title: str) -> Callable:
     """A route that started by itself on ``title`` (``by: schedule``) and
     failed its first stop: the scheduled failure card."""
@@ -1977,12 +1995,23 @@ V1_SCENARIOS: Dict[str, Dict[str, Any]] = {
         "after": [scheduled_failure("weekly-digest")],
     },
     "routes-running": {
-        "summary": "Routes at work: a 2-stop route and a 5-stop route running, "
-        "and one whose Command stop failed; Ship it, Ticket to merge and Docs "
-        "review in the route picker.",
-        "sessions": ["api-auth", "docs-refresh", "flaky-ci"],
-        "routes": ["two-stop", "five-stop", "failed"],
+        "summary": "Routes at work, seven sessions: a 2-stop and a 5-stop route "
+        "running and one on the Push lane (Working); a failed Command stop, a "
+        "stop paused before Push and an Open a PR lane whose agent asks "
+        "(Needs you); one route finished (Finished today). Ship it, Ticket to "
+        "merge and Docs review in the route picker.",
+        "sessions": [
+            "api-auth",
+            "docs-refresh",
+            "flaky-ci",
+            "search-index",
+            "billing-export",
+            "orchestrator",
+            "release-notes",
+        ],
+        "routes": ["two-stop", "five-stop", "failed", "halted", "finished"],
         "picker": True,
+        "after": [on_lane("billing-export", "pr"), on_lane("orchestrator", "push")],
     },
     "first-run-install": {
         "summary": "The first run while the agent installs underneath: not "

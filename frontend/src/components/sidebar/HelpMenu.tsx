@@ -24,7 +24,9 @@
  * so a Delete or Ctrl+W pressed in it never reaches the session behind. */
 
 import { useEffect, useState } from "react";
-import type { IconName } from "../../icons";
+import { Icon, type IconName } from "../../icons";
+import { btnClass } from "../ui/Button";
+import { Tooltip } from "../ui/Tooltip";
 import { Menu, useMenuTrigger, type MenuItem } from "../ui/Menu";
 import { useUi } from "../../state/store";
 import { useConfig } from "../../state/queries";
@@ -63,7 +65,10 @@ export function helpMenuItem(r: Row): MenuItem {
   };
 }
 
-export function HelpMenu() {
+/** `foot`: the sidebar foot's "? Help" (opens upward). `bar`: the upper
+ * bar's ? between ⋯ and the gear (SPEC §5.1 row 8), an icon that opens
+ * the same rows downward. */
+export function HelpMenu({ variant = "foot" }: { variant?: "foot" | "bar" } = {}) {
   const guest = !!useConfig().data?.guest;
   const drafts = useFeedbackDrafts(!guest);
   const m = useMenuTrigger();
@@ -121,6 +126,26 @@ export function HelpMenu() {
       run: () => openWhatsNew(),
     },
   ] as (Row | false)[]).filter((r): r is Row => !!r);
+
+  if (variant === "bar") {
+    return (
+      <>
+        <Tooltip label="Help" kbd={usableShortcuts("help", !inShell())[0]}>
+          <button
+            {...m.triggerProps}
+            id="tb-help-btn"
+            type="button"
+            className={btnClass("ghost", "sm") + " tb-icon"}
+            aria-label={drafts > 0 ? "Help, " + draftLine.toLowerCase() : "Help"}
+          >
+            <Icon name="help" size={16} />
+            {drafts > 0 && <span className="tb-dot" aria-hidden="true" />}
+          </button>
+        </Tooltip>
+        {m.open && <Menu {...m.menuProps} id="help-menu" label="Help" side="bottom" align="end" entries={rows.map(helpMenuItem)} />}
+      </>
+    );
+  }
 
   return (
     <>

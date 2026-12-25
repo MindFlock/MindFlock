@@ -151,10 +151,13 @@ describe("accessible names and live regions", () => {
     expect(agent).not.toContain('<label className="nf-agent">');
   });
 
-  it("Settings and Setup are modal dialogs to assistive tech", () => {
-    expect(code("components/settings/SettingsDialog.tsx")).toContain(
-      '<div id="settings-panel" role="dialog" aria-modal="true" aria-labelledby="settings-title">'
+  it("Settings is a labelled page region and Setup a modal dialog to assistive tech", () => {
+    // Settings is a page under the two top bars (SPEC §9.1): a region named
+    // by its title, not a modal that hides the bars from a screen reader.
+    expect(squash(code("components/settings/SettingsPage.tsx"))).toContain(
+      '<Modal id="settings-page" className="set-page" role="region" aria-labelledby="settings-title"'
     );
+    expect(code("components/settings/SettingsPage.tsx")).toContain('<h1 className="set-page-title" id="settings-title">');
     expect(code("components/dialogs/SetupDialog.tsx")).toContain(
       '<div id="setup-panel-dlg" role="dialog" aria-modal="true" aria-labelledby="setup-title">'
     );
@@ -192,6 +195,7 @@ describe("settings search reaches advanced-only controls", () => {
     expect(squash(code("components/palette/settingsSearch.ts"))).toContain(
       "if (e.advanced && !readAdvancedMode()) writeAdvancedMode(true); openSettings(e.key);"
     );
-    expect(squash(code("components/settings/SettingsDialog.tsx"))).toContain("if (adv && !advanced) changeMode(true);");
+    // A pick inside a fold opens the page's folds for this visit.
+    expect(squash(code("components/settings/SettingsPage.tsx"))).toContain("if (adv) setAdvanced(true); go(key);");
   });
 });

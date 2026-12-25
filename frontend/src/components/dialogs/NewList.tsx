@@ -19,7 +19,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api } from "../../api/client";
 import { errMsg } from "../../lib/format";
 import { pathLeaf } from "../../lib/serverPaths";
-import { LANE_LABEL, SERVER_NO_TOGETHER, type Lane } from "../../lib/laneActions";
+import { SERVER_NO_TOGETHER, type Lane } from "../../lib/laneActions";
+import { ROUTE_LABEL } from "../../lib/autopilot";
 import { FastTrackChoice, Seg } from "./FastTrackChoice";
 import {
   CONCURRENCY_DEFAULT,
@@ -112,6 +113,9 @@ export function useRunDraft(o: {
   /** Settings → Workspace "Fast-track goes as far as" — what a BATCH starts
    * on (Off when unset). A single session starts Off. */
   fasttrackDefault: string | undefined;
+  /** Settings › Routes & checks "Default route for new sessions" (`/api/config`
+   * default_route): what ONE session starts on when it is a lane route. */
+  defaultRoute?: string;
   /** The dialog is creating ONE session whatever the box holds (the "Set it
    * up myself" form): it starts Off. */
   single?: boolean;
@@ -216,7 +220,7 @@ export function useRunDraft(o: {
   const oneForAll =
     o.split || (listMode && grouping === "together" && (rows.length || items.length) >= 2);
   const batch = !o.single && (listMode || o.split);
-  const chosen = laneChoice ?? defaultLaneFor(batch, o.fasttrackDefault);
+  const chosen = laneChoice ?? defaultLaneFor(batch, o.fasttrackDefault, o.defaultRoute);
   const lane = oneForAll ? oneForAllLane(chosen) : chosen;
 
   const start: RunDraft["start"] = async ({ split, maxPieces, name: splitName, initRepo }) => {
@@ -301,7 +305,7 @@ export function useRunDraft(o: {
     warnings: fresh?.data?.warnings || [],
     lane,
     setLane: setLaneChoice,
-    defaultLane: defaultLaneFor(batch, o.fasttrackDefault),
+    defaultLane: defaultLaneFor(batch, o.fasttrackDefault, o.defaultRoute),
     askFirst: oneForAll ? false : askFirst,
     setAskFirst,
     grouping,
@@ -388,7 +392,7 @@ function rememberOptionsOpen(on: boolean) {
 /** The folded Options line: what a closed fold is holding, so nothing it hides
  * is a surprise. */
 export function optionsSummary(lane: Lane, askFirst: boolean): string {
-  return "Options · Goes as far as " + LANE_LABEL[lane] + (askFirst ? ", asks first" : "");
+  return "Options · Route: " + ROUTE_LABEL[lane] + (askFirst ? ", asks first" : "");
 }
 
 /** Everything under the list: the fast-track (always), the batch rows (two or
@@ -444,11 +448,12 @@ export function RunOptions({
   const body = (
     <>
       <div className="rt-row rt-row-top">
-        <span className="rt-label">{many ? "Each goes as far as" : "Goes as far as"}</span>
+        <span className="rt-label">{many ? "Each one's route" : "Route"}</span>
         <div className="rt-ctl">
           <FastTrackChoice
+            routes
             id="new-lane"
-            label={many ? "Each goes as far as" : "Goes as far as"}
+            label={many ? "Each one's route" : "Route"}
             value={draft.lane}
             onChange={draft.setLane}
             askFirst={draft.askFirst}

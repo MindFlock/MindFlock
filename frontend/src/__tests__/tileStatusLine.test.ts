@@ -214,7 +214,9 @@ describe("the tile: status line under the head, a hairline frame, no tint", () =
 
   it("Pane mounts the line, the full line when alone, and the bodies; never a tint", () => {
     const pane = code("components/grid/Pane.tsx");
-    expect(pane).toContain("<PaneStatus status={status} focused={focused} line={fullLine ? <PaneFullLine inst={inst} /> : null} />");
+    expect(pane).toContain(
+      "<PaneStatus\n        status={status}\n        focused={focused}\n        decision={decision}\n        route={(size) => <PaneRouteStrip inst={inst} size={size} />}\n        line={fullLine ? <PaneFullLine inst={inst} chip={<PaneRouteChip inst={inst} />} /> : null}\n      />"
+    );
     expect(pane).toContain('<PaneStatusBody key="rest" title={title} status={status} hidden={tab !== "agent"} />');
     expect(pane).not.toContain('" tile-" + tile.tone');
     expect(pane).toContain("const fullLine = alone && !!inst.flight && routeShown(inst.flight);");

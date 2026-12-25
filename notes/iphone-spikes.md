@@ -247,6 +247,59 @@ Two more facts that the spikes rest on, also checked against Apple:
 
 ---
 
+## For the app (T-155): where the phone credential may go
+
+Set by the security review of T-151 (the server side). The app follows these; the server cannot enforce them
+for it.
+
+1. **The credential is sent only over https on the tailnet name, or over the pinned P-256 connection.** Never
+   over plain http, whatever the hello says. The hello (`GET /api/mobile/hello`) proves which computer signed
+   it, not who the app is talking to: a relay on a plain-http path with the same name could pass a real hello
+   through and keep the Bearer it is then sent.
+2. **Use what the server says.** The pair answer and the hello list https origins in `addresses` and the
+   plain-http ones apart in `plain_http`, each marked `credential: false`; `credential_rule` says the rule in
+   words. The hello (`v: 2`) signs these exact bytes: `"mfphone-hello-v2\n" + host + "\n" + nonce + "\n" + N`,
+   then `"\n" + len + ":" + origin` for each of the N https origins in the order sent (`len` the origin's
+   UTF-8 length in decimal). So a relay cannot drop, add, swap or run together origins without breaking it, and
+   no v1 signature verifies as v2: check `v == 2` and build the bytes the same way. Store the https origins at
+   pairing; send the credential to an address only when it is one of them, or over the pinned connection
+   (whose key the identity vouches for: `identity.tls_key.vouch`). The server lists an https origin only for
+   the `tailscale serve` entry MindFlock itself serves (443 on the computer's tailnet name, `/` proxied to
+   MindFlock's port), never another app's entry nor a shared link's service.
+   **When the https list is empty** (no such entry: Make reachable is off, Tailscale HTTPS certificates are
+   disabled, or another app holds 443), the app sends the credential nowhere (except over the pinned
+   connection, once it exists), and tells the person: "Turn on Make reachable on your computer (Settings ›
+   Your devices) so this iPhone can reach it over https."
+3. **The pair call itself.** When the QR's origin is plain http (no `tailscale serve` yet), the pair call
+   travels over plain http and its answer carries the credential once. The server still allows this, because
+   the documented web path signs a browser in by a cookie on `http://<tailnet name or IP>:<port>/m`. Refusing
+   to issue or accept a phone Bearer over non-loopback plain http would not break that cookie path, but it
+   would stop the app from pairing (and from answering a notification) on any computer where Make reachable's
+   https is off: Tailscale HTTPS certificates disabled for the tailnet, MagicDNS off, or another app holding
+   port 443 on the name. Not done; the lead decides.
+4. **Answer-only phones answer through the decision cards.** A phone set to answer only gets 403 from
+   `POST /api/instances/{title}/send`, `…/answer` and every other route that types, sends a prompt, starts a
+   session or runs a command. A notification action answers with `POST /api/decisions/{id}/{op}`, using an op
+   the card offers, with no note (a note is free text: 403 `code: "answer_only"`). The reply field of a
+   notification types free text, so do not offer it to an answer-only phone (`can_type: false` in the pair
+   answer). A **No** that needs a note is accepted from an answer-only phone without one: the server writes
+   "Declined from an answer-only iPhone, no note." So offer No on every card. An answer-only phone reaches
+   only a short allow-list (`docs/web-api.md`, "Answer only": the phone page's own reads, the cards, the
+   events socket, its own sign-out); everything else is 403 with the answer-only words, so build its screens
+   only on that list. A terminal socket attaches watch-only and never wakes a sleeping session (close 4409
+   with "This session isn't running…"); flipping the typing switch closes a terminal with 4012: reconnect.
+5. **Lasting credentials never go to a phone** (403 "This holds a credential that would keep working…"),
+   whether it may type or not: the access token, the settings export, device invites and join codes. The
+   settings, ntfy, devices, flights and shared-files answers drop their secret fields for a phone instead.
+   `docs/web-api.md`, "No phone receives a credential that outlives its sign-out", has the list.
+6. **Sign out from the app.** `POST /api/mobile/phones/<its own id>/revoke` with its own credential as the
+   Bearer signs it out (200 `{ok: true}`); any other id is 403. Delete the credential from the Keychain after.
+7. **Sign-out is immediate.** A signed-out phone's next call gets 401 `{error: "This iPhone was signed out",
+   signed_out: true}` and its open sockets close with code 4401 and the same words. Delete the credential from
+   the Keychain when that happens.
+
+---
+
 ## For the owner: what only you can do
 
 1. **The App Store name (OD-75), first.** "MindFlock" is taken: an app of that exact name by another seller is

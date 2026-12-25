@@ -590,6 +590,8 @@ async def _default_create(payload: dict) -> Tuple[int, dict]:
     Run now is not queued."""
     from backend.web.core import session_create
 
+    # A timer's fire and Scheduled's Run now both start "from schedule".
+    payload = dict(payload, **{"from": "schedule"})
     if _TRIGGER.get() == "schedule":
         return await session_create.create_result(payload, auto="schedule")
     return await session_create.create_result(payload)

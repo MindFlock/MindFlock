@@ -20,6 +20,14 @@ FLYWAYS = [
     "builtin:release",
     "builtin:bugreport",
 ]
+#: 1.0 (OD-24): "Goes as far as" as four one-stop built-in routes, after
+#: the routes and before the presets.
+LANE_ROUTES = [
+    "builtin:lane-commit",
+    "builtin:lane-push",
+    "builtin:lane-pr",
+    "builtin:lane-merge",
+]
 PRESETS = {
     "builtin:preset-docs": "Update the docs",
     "builtin:preset-tests": "Write tests",
@@ -51,7 +59,7 @@ def sentences(text):
 
 
 def test_the_new_built_ins_come_after_the_original_four_in_order():
-    assert list(F.BUILTIN_IDS) == ORIGINAL + FLYWAYS + list(PRESETS)
+    assert list(F.BUILTIN_IDS) == ORIGINAL + FLYWAYS + LANE_ROUTES + list(PRESETS)
     plans = F.list_plans()
     assert [p["id"] for p in plans[: len(F.BUILTIN_IDS)]] == list(F.BUILTIN_IDS)
     assert all(p["builtin"] for p in plans[: len(F.BUILTIN_IDS)])

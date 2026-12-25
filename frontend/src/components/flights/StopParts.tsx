@@ -302,7 +302,7 @@ export const CHOICE_WORDS: Readonly<Record<string, Readonly<Record<string, strin
 };
 
 /** A select's choices in the words the app already uses for them. */
-function choiceLabel(field: string, value: string, label: string, kind = ""): string {
+export function choiceLabel(field: string, value: string, label: string, kind = ""): string {
   const words = CHOICE_WORDS[kind + "." + field]?.[value];
   if (words) return words;
   if (field === "lane") {
@@ -321,7 +321,7 @@ export function unitOf(f: Pick<StepKindField, "name" | "label">): string {
 }
 
 /** A field's label without the unit its control already shows. */
-function cleanLabel(f: StepKindField): string {
+export function cleanLabel(f: StepKindField): string {
   return f.label.replace(/\s*\((minutes|one per line)\)\s*$/i, "");
 }
 

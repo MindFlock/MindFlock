@@ -312,11 +312,11 @@ describe("Intake → Start together", () => {
 });
 
 describe("the single-session Options fold", () => {
-  it("names the rung it is hiding, and says when it will ask first", () => {
+  it("names the route it is hiding, and says when it will ask first", () => {
     // A closed fold must still say what a start does: New's first page is
     // one box, and the summary is the only trace of the choice under it.
-    expect(optionsSummary("leave", false)).toBe("Options · Goes as far as Agent only");
-    expect(optionsSummary("pr", false)).toBe("Options · Goes as far as Open PR");
-    expect(optionsSummary("commit", true)).toBe("Options · Goes as far as Commit, asks first");
+    expect(optionsSummary("leave", false)).toBe("Options · Route: Just the agent");
+    expect(optionsSummary("pr", false)).toBe("Options · Route: Open a PR");
+    expect(optionsSummary("commit", true)).toBe("Options · Route: Commit, asks first");
   });
 });

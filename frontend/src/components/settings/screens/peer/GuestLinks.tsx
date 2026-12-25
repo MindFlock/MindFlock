@@ -24,7 +24,7 @@
  *
  * The kill switch — DELETE /api/guests/tunnel — revokes every link and takes
  * the public address down; a guest's open terminal closes on its next
- * frame. It sits here and on the rail (sidebar/GuestBar). */
+ * frame. It sits here and in the bottom bar (sidebar/PeopleGroups GuestLinksItem: End all). */
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { api } from "../../../../api/client";

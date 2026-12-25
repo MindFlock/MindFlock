@@ -26,6 +26,7 @@ import {
   useRef,
   useState,
   type Dispatch,
+  type ReactNode,
   type SetStateAction,
 } from "react";
 import type { Config, PlanAnswer, RepoBranches } from "../../api/types";
@@ -35,8 +36,31 @@ import {
   useAuthProfiles,
   useConfig,
   useDevices,
+  useFlightKinds,
+  useFlightPlans,
   useInstances,
 } from "../../state/queries";
+import { api } from "../../api/client";
+import { RoutePickerView } from "../routes/RoutePicker";
+import { NewWorkHead, NewWorkWindow, type RecentSent } from "../work/NewWorkWindow";
+import { scheduleName, scheduleWords, type ScheduleFields } from "../work/WorkBox";
+import { loadSent, recentFirst } from "../omnibox/placer";
+import type { MenuEntry } from "../ui/Menu";
+import {
+  NEW_PURPOSE,
+  NEW_TITLE,
+  addressed,
+  addressedBody,
+  defaultRouteFor,
+  matchHint,
+  newRouteWhy,
+  routeName as routeNameOf,
+  routeWhose,
+  sendInsteadText,
+  startNote,
+  unknownName,
+  type BoxMatch,
+} from "./newSession/startWords";
 import {
   deviceApi,
   deviceLabel,
@@ -69,18 +93,11 @@ import { openSettings } from "../../lib/openSettings";
 import { errMsg } from "../../lib/format";
 import { TemplatesDialog } from "./TemplatesDialog";
 import { useFileDropTextarea } from "../../lib/fileDropTextarea";
-import { NewTicketPane } from "./NewTicketPane";
 import { SplitCheck } from "./SplitCheck";
 import { useRunDraft } from "./NewList";
-import { Seg } from "./FastTrackChoice";
-import {
-  ASK_FIRST_DESC,
-  ASK_FIRST_LABEL,
-  LANE_DESC,
-  LANE_LABEL,
-  askFirstApplies,
-} from "../../lib/laneActions";
-import { FAST_TRACK_LEVELS } from "../../lib/vocab";
+import { LaneRoutePicker } from "../routes/LaneRoutePicker";
+import { ASK_FIRST_DESC, ASK_FIRST_LABEL, askFirstApplies } from "../../lib/laneActions";
+import { LANE_ORDER, laneOfRoute, routeOfLane } from "../../lib/autopilot";
 import { MAX_TITLE_LEN, PR_FALLBACK_HINT, hasPrSupport } from "../../lib/sessionActions";
 import { agentName } from "../../lib/agentNames";
 import { splitGate } from "../../lib/playbooks";
@@ -94,7 +111,7 @@ import {
   clampSplit,
   summarySentence,
 } from "../../lib/runStart";
-import { newSessionSubmit } from "../../lib/newSessionSubmit";
+import { newSessionSubmit, type AtPress } from "../../lib/newSessionSubmit";
 import {
   GENERAL_SAYS,
   GUESS_DEBOUNCE_MS,
@@ -112,7 +129,6 @@ import {
   advancedSummary,
   homeRelative,
   prNeedsGithubReason,
-  NEW_TABS,
   PLAN_FOLDER_NONE,
   cancelPlanRun,
   ctrlEnterAction,
@@ -142,7 +158,6 @@ import {
   templateFromForm,
   templateNameTaken,
   type InstalledMap,
-  type NewTab,
   type PlanRun,
   type Provider,
   type RepoSuggestion,
@@ -163,9 +178,8 @@ import { PlanFirstRow, TaskField } from "./newSession/PromptFold";
 import { LaunchFold } from "./newSession/LaunchFold";
 import { FooterActions, SaveTemplateRow } from "./newSession/FooterActions";
 import { folderErrorText } from "./newSession/folderErrors";
-import { TourButton } from "../onboarding/TourButton";
-import { DialogHead } from "../Modal";
 import { useAutoTour } from "../onboarding/useAutoTour";
+import { TourButton } from "../onboarding/TourButton";
 
 // The pure half (reducers, gates, the fast path's Enter rule) lives in
 // newSession.ts; re-exported so every name this module ever exported still is.
@@ -176,10 +190,21 @@ export function NewSessionDialog() {
   useAutoTour("new", open);
   const closeDialog = useUi((s) => s.closeDialog);
 
-  // Which of the two things this dialog is making. Not persisted across opens:
-  // the session tab is what Alt+N is for, and reopening into whatever was last
-  // looked at is how a keyboard shortcut stops being predictable.
-  const [tab, setTab] = useState<NewTab>("session");
+  // The route the session starts on (SPEC §8.4.1): a saved route's id,
+  // builtin:* or builtin:lane-*, "none" = Just the agent. Preselected from
+  // Settings' "Default route for new sessions" (config.default_route) on
+  // every fresh opening until the person picks one — never a repository's
+  // saved 0.x value. It rides on the create (`plan`), so there is no second
+  // call after it.
+  const [route, setRouteState] = useState("none");
+  const routeTouched = useRef(false);
+  /** The running session the box's words match with confidence (POST
+   * /api/work/destinations, place "new"), for "This looks like …'s work". */
+  const [boxMatch, setBoxMatch] = useState<BoxMatch | null>(null);
+  /** "Recently sent": the last tasks sent (GET /api/router's history). */
+  const [recent, setRecent] = useState<RecentSent[]>([]);
+  /** A send, an idea or a schedule from page 1 is on its way. */
+  const [keeping, setKeeping] = useState(false);
 
   const [title, setTitle] = useState("");
   const [program, setProgram] = useState("");
@@ -694,13 +719,11 @@ export function NewSessionDialog() {
     carried.current = "";
     prefilledPrompt.current = "";
     openedFocus.current = "describe";
-    // Back to Session on every open, for the reason the tab state's own
-    // comment gives: Alt+N is a shortcut for starting work, and a shortcut
-    // that lands somewhere different depending on what you last looked at is
-    // not one. It also rides in this reset rather than on its own effect so
-    // the failed-reopen guard above covers it too — a refused create must not
-    // throw the user back to a tab they had left.
-    setTab("session");
+    // Back to the default route on every fresh open (the route effect
+    // below fills it in once the config and the routes have landed).
+    routeTouched.current = false;
+    setBoxMatch(null);
+    setKeeping(false);
     setTitle("");
     setError("");
     setPrompt("");
@@ -871,7 +894,6 @@ export function NewSessionDialog() {
       }
       openedPage.current = page;
       openedFocus.current = page === 2 ? "title" : "describe";
-      setTab("session");
       // The close cancelled any read in flight; its spinner goes with it.
       setDescribing(false);
       setDescribeSlow(false);
@@ -1032,13 +1054,10 @@ export function NewSessionDialog() {
   );
   const togetherOk = teamRunCaps(config?.caps).together;
   const splitLimit = teamRunCaps(config?.caps).maxPieces;
-  /** The Ticket tab files a ticket in a connected tracker, so with no tracker
-   * there is nothing behind it: the strip is not drawn at all, and a dialog
-   * somehow left on Ticket (the tracker disconnected mid-open) shows Session.
-   * A two-tab strip whose second tab can only fail is noise on the one dialog
-   * every new user opens first. */
-  const ticketingOk = !!config?.caps?.ticketing;
-  const shownTab: NewTab = ticketingOk ? tab : "session";
+  const plans = useFlightPlans();
+  const kinds = useFlightKinds();
+  /** What New preselects: Settings' default route for new sessions. */
+  const defaultRoute = defaultRouteFor(config?.default_route, plans.data);
 
   /** A batch's box read as a list, and every choice about how the things in
    * it ship. Any other box is one prompt: unticked, the single-session flow
@@ -1053,6 +1072,8 @@ export function NewSessionDialog() {
     // What a BATCH starts on (Settings → Workspace; Off when unset). Never
     // the resolved `fasttrack_depth`, which reads "pr" when nothing is set.
     fasttrackDefault: config?.fasttrack_default,
+    // What ONE session starts on: Settings' default route for new sessions.
+    defaultRoute: config?.default_route,
     // The "Set it up myself" form makes ONE session: it starts Off.
     single: page !== 1,
     batch: page === 1 && batch,
@@ -1067,6 +1088,9 @@ export function NewSessionDialog() {
   /** Create starts a RUN (POST /api/runs) rather than one session: a batch
    * (Intake's tickets, page 1) or an auto-split (the form). */
   const runMode = (page === 1 && draft.listMode) || splitOn;
+  /** New's one screen (SPEC §8.4.1): page 1 of one session. A batch from
+   * Intake keeps the list page; More options is the full form (page 2). */
+  const oneScreen = page === 1 && !batch;
   /** What a ticked Auto-split will do, in a sentence, under the box. */
   const splitSum = splitOn
     ? summarySentence({
@@ -1083,8 +1107,36 @@ export function NewSessionDialog() {
   useEffect(() => {
     if (!open) setRunBrowse(false);
   }, [open]);
-  const laneAtPress = useRef<{ lane: Lane; askFirst: boolean }>({ lane: "leave", askFirst: false });
-  laneAtPress.current = { lane: draft.lane, askFirst: draft.askFirst };
+  /** Pick a route: the session's route, and the lane a run (a batch, a
+   * split) carries out when it is one of the four lane routes. */
+  const setRoute = useCallback(
+    (id: string, touched = true) => {
+      if (touched) routeTouched.current = true;
+      setRouteState(id);
+      draft.setLane(laneOfRoute(id) || "leave");
+    },
+    // draft.setLane is a state setter's wrapper: stable for the dialog's life.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    []
+  );
+  // The preselection: Settings' default, as soon as the config and the
+  // routes are known, until the person picks one this opening.
+  useEffect(() => {
+    if (!open || routeTouched.current) return;
+    setRouteState(defaultRoute);
+  }, [open, defaultRoute]);
+  // A General session has no branch to ship: a lane route can't be its route.
+  useEffect(() => {
+    if (general && laneOfRoute(route) && laneOfRoute(route) !== "leave") setRoute("none", false);
+  }, [general, route, setRoute]);
+  const laneAtPress = useRef<AtPress>({ lane: "leave", askFirst: false, route: "none", routeName: "" });
+  laneAtPress.current = {
+    lane: draft.lane,
+    askFirst: draft.askFirst,
+    // A run's split carries its own lane; a session carries its route.
+    route,
+    routeName: routeNameOf(route, plans.data),
+  };
   // Fast-track COMMITS for this session: it never drives a checkout other
   // sessions share (two in-place sessions on main had one approval card, and
   // approving it committed both sessions' files). With fast-track on, the
@@ -1121,7 +1173,8 @@ export function NewSessionDialog() {
     setInitRepo,
     setActiveTemplate,
     setAdvancedOpen,
-    setLane: draft.setLane,
+    // A template carries its lane: the session's route follows it.
+    setLane: (l: Lane) => setRoute(routeOfLane(l)),
     setAskFirst: draft.setAskFirst,
   });
 
@@ -1211,8 +1264,9 @@ export function NewSessionDialog() {
   const folderTouched = useRef(false);
   folderTouched.current = folder.touched;
   useEffect(() => {
-    if (!open || page !== 2 || runMode || batch) return;
-    const text = prompt;
+    // Page 1 guesses from the box (the folder chip follows), the form from its Task.
+    if (!open || runMode || batch) return;
+    const text = page === 1 ? describe : prompt;
     if (!shouldGuess(text)) {
       setGuessing(false);
       return;
@@ -1241,7 +1295,49 @@ export function NewSessionDialog() {
     };
     // The picks are read through refs at answer time; a typed folder re-runs
     // nothing (it is already the person's pick).
-  }, [open, page, prompt, dapi, runMode, batch]);
+  }, [open, page, prompt, describe, dapi, runMode, batch]);
+
+  // "This looks like api-auth's work": the work box's own answer for the
+  // box's words (POST /api/work/destinations, place "new"), on page 1 only.
+  useEffect(() => {
+    if (!open || page !== 1 || batch || device) {
+      setBoxMatch(null);
+      return;
+    }
+    const text = describe.trim();
+    if (text.length < 8 && !text.startsWith("@")) {
+      setBoxMatch(null);
+      return;
+    }
+    let live = true;
+    const t = window.setTimeout(() => {
+      api<{ match?: BoxMatch | null }>("/api/work/destinations", { json: { text, place: "new" } })
+        .then((d) => live && setBoxMatch(d.match || null))
+        .catch(() => live && setBoxMatch(null));
+    }, GUESS_DEBOUNCE_MS);
+    return () => {
+      live = false;
+      window.clearTimeout(t);
+    };
+  }, [open, page, batch, device, describe]);
+
+  // "Recently sent": the router's history (every task sent from the top
+  // box and the work box), newest first, once per opening.
+  useEffect(() => {
+    if (!open) return;
+    let live = true;
+    loadSent()
+      .then((st) => {
+        if (!live) return;
+        // The same list, in the same order, as the top box's Recently sent.
+        const rows = recentFirst(st.items.filter((i) => i.text.trim())).map((i) => ({ id: i.id, text: i.text, target: i.target, isNew: i.new, at: i.at }));
+        setRecent(rows);
+      })
+      .catch(() => live && setRecent([]));
+    return () => {
+      live = false;
+    };
+  }, [open]);
 
   // The Templates dialog is this dialog's manager (New → Manage… hands over
   // to it and it hands back), so it rides here, in the one component that is
@@ -1325,7 +1421,7 @@ export function NewSessionDialog() {
   /** More options' summary line: what in it is NOT the default. */
   const moreBits: string[] = [];
   if (title.trim()) moreBits.push("named " + title.trim());
-  if (draft.lane !== "leave") moreBits.push("goes as far as " + LANE_LABEL[draft.lane]);
+  if (route !== "none") moreBits.push("route " + routeNameOf(route, plans.data));
   if (splitOn) moreBits.push("split into workers");
   if (provisionOn) moreBits.push("provisioned");
   if (baseBranch) moreBits.push("from " + baseBranch);
@@ -1333,17 +1429,17 @@ export function NewSessionDialog() {
   if (launchArgs.trim()) moreBits.push("flags");
   // The model lives in More options too (workspace sweep): a pick says so here.
   if (profileModel) moreBits.unshift("model " + profileModel);
-  const moreSummary = moreBits.length ? moreBits.join(" · ") : "model, name, how far it goes, templates";
+  const moreSummary = moreBits.length ? moreBits.join(" · ") : "model, name, route, templates";
   // A General session has no repo: every git choice of the form rests.
   const gitOn = config?.caps?.git !== false && !general;
   /** Open PR / Merge can be done for you (GitHub connected) — another
    * device's session is that device's business, so never greyed there. */
   const prOk = !!device || hasPrSupport(config?.caps);
   const prWhy = prNeedsGithubReason(PR_FALLBACK_HINT);
-  /** Why a Goes as far as rung can't be picked here ("" = it can). */
+  /** Why a lane route can't be picked here ("" = it can). */
   const laneWhy = (lane: string): string =>
     plainFolder && !initRepo && lane !== "leave"
-      ? "No git repo here, so nothing to commit — pick “Make it a git repo first” to go further than Agent only"
+      ? "No git repo here, so nothing to commit — pick “Make it a git repo first” to go further than Just the agent"
       : splitOn && lane === "leave"
       ? "Splitting into workers commits each worker into its branch — Commit keeps it all on this machine"
       : !prOk && (lane === "pr" || lane === "merge")
@@ -1354,7 +1450,7 @@ export function NewSessionDialog() {
     ? "Splitting into workers always asks you before anything leaves this machine"
     : askFirstApplies(draft.lane)
     ? ""
-    : "Goes as far as Agent only: nothing is committed, pushed or merged for you";
+    : "Just the agent: nothing is committed, pushed or merged for you";
   const deepSummary = advancedSummary([
     ["ask me first", gitOn],
     ["workers", gitOn && mcpOk.reason !== SERVER_NO_SPLIT],
@@ -1538,7 +1634,7 @@ export function NewSessionDialog() {
     folderDo({ t: "user-set", path: c.path });
   };
 
-  const submit = () => {
+  const submit = (over: { prompt?: string } = {}) => {
     if (startBlocked) {
       setError(startBlocked);
       return;
@@ -1549,7 +1645,7 @@ export function NewSessionDialog() {
       setError("Can't start yet — pick an agent that's installed.");
       return;
     }
-    void submitRaw();
+    void submitRaw(over);
   };
 
   /** Save as template…: the whole form, under the typed name. */
@@ -1686,6 +1782,201 @@ export function NewSessionDialog() {
     setPage,
   });
 
+  // ---- Page 1: New's one screen (components/work/NewWorkWindow) ----------
+  /** The dialog's tour, its "?" beside the × on both pages. */
+  const tourHelp = <TourButton tour="new" />;
+  // (Not a hook: this runs below the dialog's closed-state return.)
+  const liveTitles = (liveRows || []).map((r) => r.title);
+  /** `@name …` at the front: the running session it goes to. */
+  const sendTo = page === 1 && !batch ? addressed(boxMatch, describe, liveTitles) : null;
+  const sendToAgent = sendTo ? (liveRows || []).find((r) => r.title === sendTo)?.program || boxMatch?.agent || "" : "";
+  const badName = page === 1 && !batch && !sendTo ? unknownName(describe, liveTitles) : "";
+  const hint = page === 1 && !batch ? matchHint(boxMatch, describe) : null;
+
+  /** Start (Enter, Ctrl+Enter, the button): one session, through the one
+   * start path, with the chips' agent, account, folder and computer and the
+   * Route row's route — or, with `@name` at the front, a send. */
+  const startNow = () => {
+    const text = describe.trim();
+    if (!text || keeping) return;
+    if (sendTo) {
+      void sendToSession(sendTo, addressedBody(describe));
+      return;
+    }
+    if (badName) {
+      setError(badName);
+      return;
+    }
+    setError("");
+    // Into the form too, so a refused create reopens on a form that holds it.
+    setPrompt(text);
+    carried.current = text;
+    submit({ prompt: text });
+  };
+  /** `@api-auth …`: typed into that session (queued if it is busy). */
+  const sendToSession = async (target: string, words: string) => {
+    if (!words) {
+      setError("Write what " + target + " should do after its name.");
+      return;
+    }
+    setKeeping(true);
+    setError("");
+    try {
+      const r = await api<{ item?: { status?: string } }>("/api/router/send", {
+        json: { text: words, target, how: "name", reason: "You named it", confidence: "high" },
+      });
+      toast((r.item?.status === "queued" ? "Queued for " : "Sent to ") + target);
+      draftSpent.current = true;
+      closeDialog();
+    } catch (err) {
+      setError("Couldn't send it to " + target + ": " + errMsg(err));
+    } finally {
+      setKeeping(false);
+    }
+  };
+  /** Start ▾ › Save as an idea in Your list instead: nothing starts. */
+  const keepAsIdea = async () => {
+    const text = describe.trim();
+    if (!text || keeping) return;
+    setKeeping(true);
+    setError("");
+    try {
+      await api("/api/ideas", { json: { text } });
+      toast("Saved as an idea in Your list");
+      draftSpent.current = true;
+      closeDialog();
+    } catch (err) {
+      setError("Couldn't save it: " + errMsg(err));
+    } finally {
+      setKeeping(false);
+    }
+  };
+  /** Start ▾ › Schedule it instead…: a template with the dialog's whole
+   * setup (agent, folder, route as far as a template carries one) and the
+   * schedule, as Scheduled runs it. */
+  const keepScheduled = async (sched: ScheduleFields) => {
+    const text = describe.trim();
+    if (!text || keeping) return;
+    const name = scheduleName(text);
+    const body = {
+      ...templateFromForm(
+        {
+          name,
+          program: canonAgent(program),
+          repoPath: general ? "" : folderPath,
+          prompt: text,
+          inPlace: false,
+          provision: false,
+          strategy,
+          initRepo: false,
+          lane: draft.lane,
+          askFirst: draft.askFirst,
+        },
+        device ? templates : templatesNow()
+      ),
+      schedule: { at: sched.at, days: sched.days },
+    };
+    setKeeping(true);
+    setError("");
+    try {
+      await dapi("/api/templates", { json: body });
+      toast(`Scheduled: ${name} · ${scheduleWords(sched)}`);
+      draftSpent.current = true;
+      closeDialog();
+    } catch (err) {
+      setError("Couldn't schedule it: " + errMsg(err));
+    } finally {
+      setKeeping(false);
+    }
+  };
+
+  /** The chips row's menus: agent, account, folder, computer. */
+  const agentEntries: MenuEntry[] = (() => {
+    const shown = providers.filter((p) => !installed || installed[p.name] !== false || p.name === program);
+    const rows: MenuEntry[] = shown.map((p) => ({
+      id: p.name,
+      label: agentName(p.name),
+      checked: canonAgent(program) === p.name,
+      detail: installed && installed[p.name] === false ? "not installed" : undefined,
+      onSelect: () => setAgent(p.name),
+    }));
+    return rows.length ? rows : [{ label: "No agent found", disabled: "install one in Setup" }];
+  })();
+  const accountChip =
+    !device && (authProfiles?.profiles || []).length > 0
+      ? (() => {
+          const profs = authProfiles?.profiles || [];
+          const def = profs.find((p) => p.id === authProfiles?.default_profile);
+          const picked = profs.find((p) => p.id === profileId);
+          const label = "@" + (picked ? picked.label || picked.id : profileId === "default" ? "CLI's own login" : def ? def.label || def.id : "Next with room");
+          const entries: MenuEntry[] = [
+            { id: "", label: "The next one with room", detail: def ? "now " + (def.label || def.id) : undefined, checked: !profileId, onSelect: () => setAccount("") },
+            { id: "default", label: "CLI's own login", checked: profileId === "default", onSelect: () => setAccount("default") },
+            { kind: "group" },
+            ...profs.map((p) => ({ id: p.id, label: p.label || p.id, checked: profileId === p.id, onSelect: () => setAccount(p.id) })),
+          ];
+          return { label, entries, title: "Which account it runs on: the next one with room unless you pick one. Settings › Accounts & limits" };
+        })()
+      : null;
+  const folderChip = {
+    general,
+    label: general ? "General, no project" : leafName(folderPath) || "Pick a folder",
+    title: general ? "No folder, no git: ask or do anything on this computer" : folderPath,
+    entries: [
+      ...suggestions.slice(0, 8).map((f) => ({
+        id: f.path,
+        label: f.name || leafName(f.path),
+        detail: homeRelative(f.path, homePath),
+        checked: !general && f.path === folderPath,
+        onSelect: () => pickPlace({ kind: "repo", path: f.path, label: f.name || leafName(f.path), why: "", guessed: false }),
+      })),
+      ...(folderPath && !general && !suggestions.some((f) => f.path === folderPath)
+        ? [{ id: folderPath, label: leafName(folderPath), detail: homeRelative(folderPath, homePath), checked: true }]
+        : []),
+      { kind: "group" as const },
+      { id: "general", label: GENERAL_SAYS, icon: "terminal" as const, checked: general, onSelect: () => pickPlace({ kind: "general", path: "", label: GENERAL_SAYS, why: "", guessed: false }) },
+      {
+        id: "other",
+        label: "Another folder…",
+        icon: "folder" as const,
+        onSelect: () => {
+          setUpMyself();
+          focusFolderNext.current = true;
+        },
+      },
+    ] as MenuEntry[],
+  };
+  const computerChip =
+    startable.length > 0 || autoActive
+      ? {
+          label: auto ? "Auto" : device ? deviceLabel(startable.find((d) => d.device === device)!, startable, devicesResp?.self?.host || "") : "this computer",
+          title: auto ? autoLine(decision, deciding) : "The computer the session lives on: its folders, its agents, its accounts",
+          entries: [
+            ...(autoActive ? [{ id: AUTO, label: "Auto", detail: "the computer with the most room", checked: auto, onSelect: () => setAutoPicked(true) }] : []),
+            {
+              id: "here",
+              label: "This computer",
+              detail: devicesResp?.self?.host || undefined,
+              checked: !auto && !device,
+              onSelect: () => {
+                setAutoPicked(false);
+                setDevicePick("");
+              },
+            },
+            ...startable.map((d) => ({
+              id: d.device,
+              label: deviceLabel(d, startable, devicesResp?.self?.host || ""),
+              checked: !auto && device === d.device,
+              onSelect: () => {
+                setAutoPicked(false);
+                setDevicePick(d.device);
+              },
+            })),
+          ] as MenuEntry[],
+        }
+      : null;
+  const routeWhy = (id: string) => newRouteWhy(id, plans.data, { git: config?.caps?.git !== false, general, prOk, prWhy });
+
   /** The agent would stop at its own sign-in: said before Create, with the
    * way to fix it. Sign in… opens the sign-in window OVER the dialog (as the
    * pane's AgentBlocked banner does), so the form and its draft stay put;
@@ -1803,11 +2094,12 @@ export function NewSessionDialog() {
           if (browserOpen) folderDo({ t: "browse-cancel" });
           else closeDialog();
         } else if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) {
-          // Only the session tab. The Ticket pane owns its own Ctrl+Enter and
-          // stops it here, and a fallthrough would submit an empty session form
-          // out from under a tab that is not showing one.
-          if (shownTab !== "session") return;
           e.preventDefault();
+          // Page 1 (one session): Start, as Enter and the button do.
+          if (oneScreen) {
+            startNow();
+            return;
+          }
           // Page 1 has no visible form to submit: Start, as Enter does — the
           // agent reads the sentence and the form opens for review (see
           // ctrlEnterAction), never an unseen "untitled" session.
@@ -1816,36 +2108,71 @@ export function NewSessionDialog() {
         }
       }}
     >
-      {shownTab === "ticket" ? (
-        /* A sibling of the form, not a branch inside it: nesting a second form
-           is invalid HTML, and hanging the ticket pane off #new-form's submit
-           would mean its Enter key and its validation belong to a form whose
-           fields are not on screen. The two panes share only the head. */
-        <div
-          id="new-ticket-form"
-          className="ta-drop"
-          ref={dropZoneRef}
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="new-dialog-title"
-        >
-          <NewHead tab={shownTab} tabs={ticketingOk} onTab={setTab} onClose={closeDialog} />
-          <NewTicketPane />
-        </div>
-      ) : (
       <form
         id="new-form"
         ref={dropZoneRef}
-        className="ta-drop"
+        className={"ta-drop" + (oneScreen ? " nw-form" : "")}
         role="dialog"
         aria-modal="true"
         aria-labelledby="new-dialog-title"
         onSubmit={(e) => {
           e.preventDefault();
-          submit();
+          if (oneScreen) startNow();
+          else submit();
         }}
       >
-        <NewHead tab={shownTab} tabs={ticketingOk} onTab={setTab} onClose={closeDialog} />
+        {oneScreen ? (
+          <NewWorkWindow
+            titleId="new-dialog-title"
+            text={describe}
+            setText={(t) => {
+              setDescribe(t);
+              if (error) setError("");
+            }}
+            boxRef={describeRef}
+            onStart={startNow}
+            busy={keeping || error === "Creating…"}
+            sendTo={sendTo}
+            sendToAgent={sendToAgent}
+            unknownName={badName}
+            hint={hint}
+            onSendInstead={(t) => {
+              setDescribe(sendInsteadText(t, describe));
+              describeRef.current?.focus();
+            }}
+            agent={{
+              program: canonAgent(program),
+              label: program ? agentName(canonAgent(program)) : "Pick an agent",
+              title: "The agent that does the work",
+              entries: agentEntries,
+            }}
+            account={accountChip}
+            folder={folderChip}
+            computer={computerChip}
+            note={agentMissing ? missingNote : agentSignedOut ? signedOutNote : missingRow}
+            route={route}
+            onRoute={(id) => setRoute(id)}
+            plans={plans.data}
+            kinds={kinds.data}
+            routeWhy={routeWhy}
+            routeWhose={routeWhose(defaultRoute, plans.data)}
+            startNote={startNote(route, plans.data)}
+            recent={recent}
+            onRecent={(r) => {
+              setDescribe(r.isNew || !r.target ? r.text : sendInsteadText(r.target, r.text));
+              describeRef.current?.focus();
+            }}
+            error={error === "Creating…" ? "" : error}
+            onMore={setUpMyself}
+            onCancel={closeDialog}
+            onClose={closeDialog}
+            onIdea={() => void keepAsIdea()}
+            onSchedule={(sc) => void keepScheduled(sc)}
+            help={tourHelp}
+          />
+        ) : (
+        <>
+        <NewHead onClose={closeDialog} help={tourHelp} />
 
         <div className="nf-body">
           {(startable.length > 0 || autoActive) && !batch && (
@@ -2090,26 +2417,38 @@ export function NewSessionDialog() {
                   </label>
 
                   {gitOn && (
-                    // The one Fast-track choice for a single session: a
-                    // session made from the form goes as far as this says.
-                    // Open PR / Merge need GitHub: greyed, with the menu's
-                    // own sentence as the reason, until it is connected.
+                    // The route of a single session (SPEC §7.3): Just the
+                    // agent or one of the four lane routes. Open a PR / Merge
+                    // need GitHub: greyed, with the sentence as the reason,
+                    // until it is connected.
                     <div id="new-ft-row" className="rt-row rt-row-top" data-caps="git">
-                      <span className="rt-label">Goes as far as</span>
+                      <span className="rt-label">Route</span>
                       <div className="rt-ctl">
-                        <Seg
-                          id="new-lane-form"
-                          label="Goes as far as"
-                          value={draft.lane}
-                          onChange={draft.setLane}
-                          options={FAST_TRACK_LEVELS.map(({ lane, label }) => {
-                            const why = laneWhy(lane);
-                            return { v: lane, label, title: why || LANE_DESC[lane], disabled: !!why };
-                          })}
-                        />
+                        {splitOn ? (
+                          // A split run carries a lane: the four lane routes.
+                          <LaneRoutePicker
+                            id="new-lane-form"
+                            label="Route"
+                            value={draft.lane}
+                            onChange={(l) => setRoute(routeOfLane(l))}
+                            disabledReason={Object.fromEntries(LANE_ORDER.map((l) => [l, laneWhy(l)]).filter(([, w]) => w))}
+                          />
+                        ) : (
+                          // One session: every saved route (the one start path takes `plan`).
+                          <div id="new-lane-form" className="lane-route-picker">
+                            <RoutePickerView
+                              label="Route"
+                              value={route}
+                              onChange={(id) => setRoute(id)}
+                              plans={plans.data}
+                              kinds={kinds.data}
+                              why={(id) => routeWhy(id) || (laneOfRoute(id) ? laneWhy(laneOfRoute(id)) : "")}
+                            />
+                          </div>
+                        )}
                         {!prOk && (
                           <p className="nf-opt-help muted" id="new-ft-github" title={prWhy}>
-                            Open PR and Merge when green need GitHub — connect it in{" "}
+                            Open a PR and Merge when green need GitHub — connect it in{" "}
                             <button
                               type="button"
                               className="linklike"
@@ -2272,8 +2611,9 @@ export function NewSessionDialog() {
           setUpMyself={setUpMyself}
           startBlocked={startBlocked}
         />
+        </>
+        )}
       </form>
-      )}
       {/* Portalled over the dialog. Its keys stop here: the dialog's own
           Escape / Ctrl+Enter must not see what is typed into the login. */}
       {signInFor && (
@@ -2292,56 +2632,8 @@ export function NewSessionDialog() {
   );
 }
 
-/** The New dialog's head: title, the two tabs (only once a tracker is
- * connected — see ticketingOk), and Close.
-
- * Shared by both panes rather than written twice, because the strip is the one
- * thing that has to look identical from either side of it — a tab row that
- * shifts by a pixel when you switch tabs reads as the whole dialog being
- * replaced, which (structurally) it is.
- *
- * "New" rather than "New session": the heading now names the dialog and the
- * tabs name the thing being made. */
-function NewHead({
-  tab,
-  tabs,
-  onTab,
-  onClose,
-}: {
-  tab: NewTab;
-  /** Draw the Session/Ticket strip at all. */
-  tabs: boolean;
-  onTab(t: NewTab): void;
-  onClose(): void;
-}) {
-  // The dialog frame's title row (Modal.tsx DialogHead): title, "?", then
-  // what is being made (Session / Ticket), Close at the far right.
-  return (
-    <DialogHead
-      className="nf-head"
-      title="New"
-      titleId="new-dialog-title"
-      help={<TourButton tour="new" />}
-      meta={
-        tabs && (
-          <nav className="nf-tabs" aria-label="New">
-            {NEW_TABS.map((t) => (
-              <button
-                key={t.key}
-                type="button"
-                className={"nf-tab" + (tab === t.key ? " active" : "")}
-                data-new-tab={t.key}
-                aria-current={tab === t.key ? "page" : undefined}
-                onClick={() => onTab(t.key)}
-              >
-                {t.label}
-              </button>
-            ))}
-          </nav>
-        )
-      }
-      onClose={onClose}
-      closeId="new-close"
-    />
-  );
+/** The full form's head (More options, and a batch from Intake): the same
+ * title and line as New's one screen, the ×. No tabs (decision 87). */
+function NewHead({ onClose, help }: { onClose(): void; help?: ReactNode }) {
+  return <NewWorkHead title={NEW_TITLE} purpose={NEW_PURPOSE} onClose={onClose} titleId="new-dialog-title" help={help} />;
 }

@@ -1,0 +1,34 @@
+/* Density (SPEC §4.2, OD-14): Comfortable is the plain rule of every sheet;
+   Compact is `data-density="compact"` on <html> (state/density.ts sets it from
+   `ui.density`) and lives here, so one file says what Compact changes.
+
+   Compact = 30 px sidebar rows, a 12 px body and a 24 px tile head. It moves
+   the size tokens of styles/tokens.css, so every sheet that sizes itself
+   through them follows; the one rule below is the part a token alone cannot
+   reach (a button that would fill the shorter head). No colour here, and
+   nothing that changes the layout's structure: only heights and type.
+
+   Imported after every component sheet (styles/index.css; only system.css
+   comes later, and it sets none of these), so these tokens win over :root's
+   (tokens layer) and the rule below wins over the sheets' own at equal
+   specificity. The light theme only changes colours, so it
+   needs no Compact twin. */
+
+[data-density="compact"] {
+  --row-h: 30px;
+  --tile-head-h: 24px;
+  --fs-md: 12px;
+}
+
+/* --- Sidebar: one line per row ---------------------------------------------
+   Nothing here: the row's height is --row-h, and SidebarRow.css already folds
+   line 2 away and pins the row's marks for Compact. Rows sit flush, so a
+   900 px window shows 20 and more. */
+
+/* --- The tile head: 24 px --------------------------------------------------
+   The ⋯ button is the small button size, which would fill the shorter head
+   edge to edge; it keeps a 2 px breath above and below. */
+[data-density="compact"] .pane-head.tile-head .act.pane-more {
+  width: calc(var(--tile-head-h) - var(--s1));
+  height: calc(var(--tile-head-h) - var(--s1));
+}

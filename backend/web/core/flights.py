@@ -51,6 +51,7 @@ from backend.config.home_guard import guard
 from backend.fsutil import atomic_write_json, read_json
 from backend.web.core import flight_kinds as _kinds
 from backend.web.core import flight_when as _when
+from backend.web.core import lanes as _lanes
 
 # A Verify stop in words ("Verify on sandbox · agent, then you · 15 min after
 # the stop before"): one helper, in the stdlib-only cookbook.
@@ -83,6 +84,8 @@ __all__ = [
     "delete_plan",
     "reset_plan",
     "plan_for_depth",
+    "intake_plan_of",
+    "LANE_ROUTE_IDS",
     "fill_prompt",
     "take_off",
     "arm_pending",
@@ -471,7 +474,13 @@ STEP_KINDS: Dict[str, dict] = {
         "summary": "Commit, push, open the PR or merge it when green — as far as you pick.",
         "default_title": "Push",
         "fields": [
-            _f("lane", "select", "Goes as far as", default="push", options=SHIP_LANES),
+            _f(
+                "lane",
+                "select",
+                "Carries the work to",
+                default="push",
+                options=SHIP_LANES,
+            ),
             _f(
                 "ask_first",
                 "bool",
@@ -1638,6 +1647,14 @@ _PRESETS = {
 }
 
 
+_LANE_LABEL = {
+    "commit": "Commit",
+    "push": "Push",
+    "pr": "Open PR",
+    "merge": "Merge when green",
+}
+
+
 def _builtin_defaults() -> Dict[str, dict]:
     raw = {
         "builtin:ticket": {
@@ -1816,6 +1833,17 @@ def _builtin_defaults() -> Dict[str, dict]:
             ],
         },
     }
+    # 1.0 (SPEC §7.3, OD-24): "Goes as far as" is four one-stop built-in
+    # routes. Their one stop is the lane itself; starting one on a session
+    # arms that lane (core.lanes.start_route), so they ship exactly as the
+    # ⏩ button did. Fixed: a stored copy keeps only its star (_stored_plan).
+    for lane, (pid, desc) in _LANE_ROUTES.items():
+        raw[pid] = {
+            "name": _lanes.ROUTE_NAME[lane],
+            "description": desc,
+            "trigger": {"kind": "manual"},
+            "steps": [_s("s1", "ship", _LANE_LABEL[lane], lane=lane)],
+        }
     for pid, (name, description, prompt) in _PRESETS.items():
         raw[pid] = {
             "name": name,
@@ -1829,10 +1857,35 @@ def _builtin_defaults() -> Dict[str, dict]:
         plan["id"] = pid
         plan["builtin"] = True
         plan["updated"] = 0.0
+        if pid in LANE_ROUTE_IDS:
+            # The lane that carries it: the client starts it as that lane.
+            plan["lane"] = _lanes.lane_of_route(pid)
         out[pid] = plan
     return out
 
 
+#: The lane routes, ``{lane: (id, description)}``, nearest first.
+_LANE_ROUTES = {
+    "commit": (
+        _lanes.ROUTE_OF_LANE["commit"],
+        "Once the agent is done and your hooks pass, commit its work with a "
+        "message written from the diff.",
+    ),
+    "push": (
+        _lanes.ROUTE_OF_LANE["push"],
+        "Once the agent is done and your hooks pass, commit and push.",
+    ),
+    "pr": (
+        _lanes.ROUTE_OF_LANE["pr"],
+        "Once the agent is done and your hooks pass, commit, push and open a "
+        "pull request.",
+    ),
+    "merge": (
+        _lanes.ROUTE_OF_LANE["merge"],
+        "Commit, push, open a pull request and merge it once its checks pass.",
+    ),
+}
+LANE_ROUTE_IDS = tuple(pid for pid, _ in _LANE_ROUTES.values())
 BUILTIN_IDS = tuple(_builtin_defaults().keys())
 #: Which built-in a trigger kind's depth cut starts from. An issue is worked
 #: like a ticket (there is no separate built-in for it).
@@ -1942,8 +1995,15 @@ def read_plans_strict() -> Dict[str, dict]:
 
 
 def _stored_plan(raw: dict) -> dict:
-    plan = normalize_plan(raw, strict=False)
     pid = str(raw.get("id") or "")
+    if pid in LANE_ROUTE_IDS:
+        # A lane route is fixed (it is the lane); only its place in the
+        # picker is the person's, so only the star survives the store.
+        plan = _builtin_defaults()[pid]
+        plan["starred"] = _bool(raw.get("starred"), False)
+        plan["order"] = _int(raw.get("order"), 0, 0, MAX_STARRED)
+        return plan
+    plan = normalize_plan(raw, strict=False)
     plan["id"] = pid
     plan["builtin"] = pid in BUILTIN_IDS
     if not plan["steps"] and plan["builtin"]:
@@ -2124,14 +2184,6 @@ def get_plan(plan_id: str) -> Optional[dict]:
     return _ladder_plan(pid, base, m.group(2))
 
 
-_LANE_LABEL = {
-    "commit": "Commit",
-    "push": "Push",
-    "pr": "Open PR",
-    "merge": "Merge when green",
-}
-
-
 def _ladder_plan(pid: str, base: dict, depth: str) -> dict:
     """The SHIP LADDER for ``depth``: ``base``'s first agent step (as edited),
     then commit → push → pr → merge cut at ``depth``, nothing else. This is
@@ -2154,7 +2206,9 @@ def _ladder_plan(pid: str, base: dict, depth: str) -> dict:
         )
     return {
         "id": pid,
-        "name": "Goes as far as %s" % _LANE_LABEL[depth],
+        # The route this depth is (SPEC §14.3): a source's saved depth now
+        # reads as its default route, by the same name.
+        "name": _lanes.ROUTE_NAME[depth],
         "description": "The plain ladder: the agent, then %s."
         % " → ".join(_LANE_LABEL[l] for l in SHIP_LANES[: SHIP_LANES.index(depth) + 1]),
         "builtin": True,
@@ -2178,6 +2232,24 @@ def plan_for_depth(kind: str, depth: str) -> str:
     return "%s@%s" % (base, depth)
 
 
+def intake_plan_of(kind: str, plan_id: str, *, source: bool = False) -> str:
+    """The plan an intake start of ``kind`` flies for ``plan_id``: a lane
+    route (Commit / Push / Open a PR / Merge when green) is the plain ladder
+    of that depth (:func:`plan_for_depth`) — the agent works the item, then
+    the ladder, exactly what that depth flew before routes had names —
+    and any other id is itself. A lane route on a kind with no ladder is
+    ``""`` (no flight). ``source``: a source's STANDING choice, which never
+    merges by itself (Merge when green reads as Open a PR, as
+    ``server._cap_source_depth`` reads a merge depth)."""
+    pid = str(plan_id or "").strip()
+    lane = _lanes.lane_of_route(pid) if _lanes.is_lane_route(pid) else ""
+    if not lane:
+        return pid
+    if source and lane == "merge":
+        lane = "pr"
+    return plan_for_depth(kind, lane)
+
+
 def _new_id(prefix: str, taken) -> str:
     while True:
         pid = prefix + secrets.token_hex(3)
@@ -2196,6 +2268,12 @@ def save_plan(raw, now: Optional[float] = None) -> dict:
         if pid:
             if _CUT_RE.match(pid):
                 raise PlanError("a depth cut of a built-in can't be edited", "id")
+            if pid in LANE_ROUTE_IDS:
+                raise PlanError(
+                    "%s is built in and can't be edited — duplicate it to make "
+                    "your own" % plans[pid]["name"],
+                    "id",
+                )
             if pid not in plans:
                 raise FlightError("unknown_plan", 404, "no such saved route: %s" % pid)
         else:
@@ -2224,6 +2302,17 @@ def put_plan(pid: str, raw, now: Optional[float] = None) -> dict:
     """Write a plan under ``pid`` whether or not it exists (the sync store's
     write: an id minted on another device). Lenient — a synced plan is never
     refused for a step this build does not know; that step is dropped."""
+    if pid in LANE_ROUTE_IDS:
+        # Fixed: another device may only move its star.
+        plan = _builtin_defaults()[pid]
+        if isinstance(raw, dict):
+            plan["starred"] = _bool(raw.get("starred"), False)
+            plan["order"] = _int(raw.get("order"), 0, 0, MAX_STARRED)
+        with _store_write(plans_path()):
+            plans = _plans_locked()
+            plans[pid] = plan
+            _save_plans_locked(plans, writing=pid)
+        return plan
     plan = normalize_plan(raw, strict=False)
     if not plan["steps"]:
         raise ValueError("a synced plan with no usable steps")
@@ -4550,6 +4639,16 @@ def _judge_ship(flight, step, ss, obs, now) -> dict:
     rec = obs.get("autopilot")
     lane = step["config"]["lane"]
     if not rec:
+        # The record can be gone once its lane has finished (Just the agent
+        # picked, a reset, a restart's prune). A rung git proves reached is
+        # DONE: recording it failed made Retry ship it a second time.
+        reached = agent_did(step, obs)
+        if reached is not None:
+            receipt = str((reached.get("detail") or {}).get("receipt") or "")
+            detail = {"receipt": receipt}
+            if (reached.get("detail") or {}).get("url"):
+                detail["url"] = reached["detail"]["url"]
+            return {"action": "done", "note": receipt, "detail": detail}
         return {
             "action": "fail",
             "reason": "the shipping for %s was turned off before it finished — "

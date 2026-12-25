@@ -1,0 +1,176 @@
+/** New's words around a start (SPEC §8.4.1), pure so tests pin them: the
+ * dialog's title and the line under the box, which route is preselected and
+ * whose default it is, the amber line that says what Start sends out by
+ * itself, why a route can't be picked here, the start path's refusals
+ * (POST /api/instances 400 `{error, code, field}`) and its 202's `route` /
+ * `account` blocks said in plain words, the "Send it there instead" hint,
+ * and a box addressed to a running session (`@name …`). */
+
+import type { FlightPlan } from "../../../lib/flights";
+import { JUST_THE_AGENT, JUST_THE_AGENT_LABEL } from "../../routes/RoutePicker";
+
+export const NEW_TITLE = "New session";
+export const NEW_PURPOSE = "Say what you want done. It starts on its own branch.";
+export const SEND_TITLE = "Send to a session";
+export const SEND_PURPOSE = "The name at the front says who gets it. No new session starts.";
+/** The one muted line under the box. Several lines (T-175) and completing
+ * `@name` (T-176) extend it when they land. */
+export const BOX_HINT = "Enter starts it, Shift+Enter adds a line. @name at the front sends it to a session that is already running.";
+export const BOX_PLACEHOLDER = "e.g. add a /health endpoint that returns the build version";
+/** The Route row's label: what a route is, the first time it is met. */
+export const ROUTE_SAYS = "The steps after the agent is done: tests, a review, a PR";
+
+/** A route's name for people: Just the agent, a saved route's name, else its id. */
+export function routeName(id: string | null | undefined, plans: readonly Pick<FlightPlan, "id" | "name">[] | null | undefined): string {
+  const r = String(id || "").trim();
+  if (!r || r === JUST_THE_AGENT) return JUST_THE_AGENT_LABEL;
+  return (plans ?? []).find((p) => p.id === r)?.name || r;
+}
+
+/** The route New preselects: Settings' "Default route for new sessions"
+ * (`config.default_route`, already checked by the server: a saved route's
+ * id, else "none"). Never a repository's saved 0.x depth. A route the list
+ * no longer has (deleted since) falls back to Just the agent. */
+export function defaultRouteFor(configured: string | null | undefined, plans: readonly Pick<FlightPlan, "id">[] | null | undefined): string {
+  const r = String(configured || "").trim();
+  if (!r || r === JUST_THE_AGENT) return JUST_THE_AGENT;
+  if (plans && !plans.some((p) => p.id === r)) return JUST_THE_AGENT;
+  return r;
+}
+
+/** The end of the Route row's label: whose default is preselected. */
+export function routeWhose(defaultId: string, plans: readonly Pick<FlightPlan, "id" | "name">[] | null | undefined): string {
+  if (!defaultId || defaultId === JUST_THE_AGENT) return "Just the agent: no default route set";
+  return routeName(defaultId, plans) + " is your default for new sessions";
+}
+
+type ShipLane = "push" | "pr" | "merge";
+const OUT_WORDS: Record<ShipLane, string> = {
+  push: "push the branch",
+  pr: "open a PR",
+  merge: "open a PR and merge it",
+};
+const OUT_RANK: ShipLane[] = ["push", "pr", "merge"];
+
+/** The amber line beside Start: what the chosen route sends out without
+ * asking ("Ship it will open a PR by itself"); "" for Just the agent and for
+ * a route whose every outward stop asks first. */
+export function startNote(id: string | null | undefined, plans: readonly FlightPlan[] | null | undefined): string {
+  const r = String(id || "").trim();
+  if (!r || r === JUST_THE_AGENT) return "";
+  const plan = (plans ?? []).find((p) => p.id === r);
+  if (!plan) return "";
+  let most = -1;
+  if (plan.lane) most = OUT_RANK.indexOf(plan.lane as ShipLane);
+  for (const s of plan.steps || []) {
+    if (s.kind !== "ship" || s.halt) continue;
+    const cfg = s.config || {};
+    if (cfg.ask_first === true) continue;
+    most = Math.max(most, OUT_RANK.indexOf(String(cfg.lane || "") as ShipLane));
+  }
+  return most < 0 ? "" : `${plan.name} will ${OUT_WORDS[OUT_RANK[most]]} by itself`;
+}
+
+/** Why a route can't be picked in New ("" = it can). Every saved route can
+ * be started now (the one start path takes `plan`); only the four lane
+ * routes have needs of their own: git, a project, and GitHub for a PR. */
+export function newRouteWhy(
+  id: string,
+  plans: readonly Pick<FlightPlan, "id" | "lane">[] | null | undefined,
+  o: { git: boolean; general: boolean; prOk: boolean; prWhy?: string }
+): string {
+  const lane = (plans ?? []).find((p) => p.id === id)?.lane;
+  if (!lane) return "";
+  if (o.general) return "Needs a project: a General session has no branch to ship";
+  if (!o.git) return "Needs git, and git isn't installed here";
+  if ((lane === "pr" || lane === "merge") && !o.prOk) return o.prWhy || "Needs GitHub: connect it in Settings › Connections";
+  return "";
+}
+
+/** The start path's 400 (`{error, code, field, problems?}`), in plain words.
+ * Anything without a route code is the server's own sentence. */
+export function startRefusal(body: unknown, fallback: string, route: string): string {
+  const b = body && typeof body === "object" ? (body as Record<string, unknown>) : {};
+  const err = typeof b.error === "string" && b.error.trim() ? b.error.trim() : fallback;
+  switch (b.code) {
+    case "unknown_plan":
+      return `The route ${route} no longer exists. Pick another route, or Just the agent.`;
+    case "unknown_step":
+      return `${route} has no stop to start at by that name. Pick the route again.`;
+    case "needs_project":
+      return `${route} ships a branch, and a General session has none. Pick a project folder, or Just the agent.`;
+    case "preflight": {
+      const probs = Array.isArray(b.problems) ? b.problems : [];
+      const words = probs
+        .map((p) => (p && typeof p === "object" ? String((p as Record<string, unknown>).detail || "") : ""))
+        .filter(Boolean);
+      return `${route} can't start here: ${(words.length ? words.join("; ") : err).replace(/\.$/, "")}. Nothing was started.`;
+    }
+    case "bad_plan":
+      return `That route can't be started from here (${err}). Nothing was started.`;
+    case "bad_from":
+      return `The server didn't accept this start (${err}). Nothing was started.`;
+    default:
+      return err;
+  }
+}
+
+export type StartAccount = { profile_id?: string; label?: string; from?: string; why?: string };
+
+/** The 202's `account` (the pool picked another one): a toast. */
+export function accountWords(a: StartAccount | null | undefined): string {
+  if (!a || !(a.label || a.profile_id)) return "";
+  const on = a.label || a.profile_id;
+  const from = a.from ? a.from : "your default account";
+  const why =
+    a.why === "limit"
+      ? `${from} is at its limit`
+      : a.why === "early"
+      ? `${from} is past 90% of its 5-hour window`
+      : a.why === "kept"
+      ? `${from} is kept for sessions you start`
+      : "";
+  return `Started on ${on}` + (why ? `: ${why}` : "");
+}
+
+/** The 202's `route: {plan, error}`: the session was made, its route was not. */
+export function routeFailedWords(title: string, route: string, error: string): string {
+  const e = String(error || "").trim().replace(/\.$/, "");
+  return `${title || "The session"} started on Just the agent: ${route} didn't start${e ? ` (${e})` : ""}.`;
+}
+
+/** The session the work box matched with confidence, for "This looks like
+ * api-auth's work". Not when the box already names it (`@api-auth …`). */
+export type BoxMatch = { title: string; agent: string; how: string; why: string; confidence: string };
+export function matchHint(match: BoxMatch | null | undefined, text: string): BoxMatch | null {
+  if (!match || match.confidence !== "high" || match.how === "name") return null;
+  if (/^\s*@/.test(text)) return null;
+  return match;
+}
+
+/** "Send it there instead": the name written in front of the task. */
+export function sendInsteadText(title: string, text: string): string {
+  return `@${title} ${text.replace(/^\s+/, "")}`;
+}
+
+/** The running session a box that starts with `@name` goes to: the work
+ * box's own answer when it says the person named it. null = a new session. */
+export function addressed(match: BoxMatch | null | undefined, text: string, liveTitles: readonly string[]): string | null {
+  const m = /^\s*@([^\s,]+)/.exec(text);
+  if (!m) return null;
+  if (match && match.how === "name" && match.title) return match.title;
+  return liveTitles.includes(m[1]) ? m[1] : null;
+}
+
+/** A name at the front that matches no session: said under the box, and
+ * nothing is sent until it does. */
+export function unknownName(text: string, liveTitles: readonly string[]): string {
+  const m = /^\s*@([^\s,]+)/.exec(text);
+  if (!m || liveTitles.includes(m[1])) return "";
+  return `No session is called @${m[1]}. Nothing will be sent until the name matches.`;
+}
+
+/** The words after the name, which is what the session gets. */
+export function addressedBody(text: string): string {
+  return text.replace(/^\s*@[^\s,]+[\s,]*/, "").trim();
+}

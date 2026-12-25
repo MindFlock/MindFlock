@@ -2,7 +2,7 @@
 
 backend/web/core/mobile_access.py (the store) and the routes beside ``/m``
 in server.py. The auth gate's half (accepting a phone credential, letting
-``GET /m?ticket=`` through) lives in core/auth.py behind the person's
+the pair call through) lives in core/auth.py behind the person's
 switch ``general.phone_pairing`` (``auth.phone_pairing_on``); :func:`hooked`
 below turns it on through the settings store, so the whole round trip —
 scan, sign in, use, revoke — runs through the real gate end to end.
@@ -17,6 +17,7 @@ from starlette.requests import Request
 from backend.web import server
 from backend.web.core import auth
 from backend.web.core import mobile_access as ma
+from backend.web.core import mobile_pair as mp
 from backend.web.server import app
 
 REAL_PAIRING_LIVE = ma.pairing_live
@@ -33,7 +34,18 @@ def store(tmp_path, monkeypatch):
     monkeypatch.setattr(ma, "_TICKETS", {})
     monkeypatch.setattr(ma, "_SEEN_WRITTEN", {})
     monkeypatch.setattr(ma, "_PHONES_CACHE", {"mtime": None, "path": "", "phones": {}})
+    monkeypatch.setattr(mp, "_RATE", {})
     return tmp_path / "phones.json"
+
+
+def _redeem(client, ticket: str, ua: str = IPHONE):
+    """The ``/pair`` page's web button: trade the ticket for this browser's
+    own sign-in (an ``HttpOnly`` cookie on ``client``)."""
+    return client.post(
+        "/api/mobile/pair",
+        json={"ticket": ticket, "mode": "cookie"},
+        headers={"user-agent": ua},
+    )
 
 
 # --- the store --------------------------------------------------------------- #
@@ -151,7 +163,11 @@ def test_the_settings_qr_carries_the_ticket_not_the_token(monkeypatch):
     monkeypatch.setattr(ma, "_phone_app", lambda inc: {})
     t = ma.mint_ticket()
     info = ma._mobile_info(include_tokens=True, ticket=t)
-    assert info["qr_target"].endswith("/m?ticket=" + t["ticket"])
+    # T-151: the ticket rides in the /pair page's fragment, never the query.
+    assert info["qr_target"].startswith("http://box.ts.net:")
+    assert "/pair#" in info["qr_target"]
+    assert _ticket_of(info["qr_target"]) == t["ticket"]
+    assert "?" not in info["qr_target"]
     assert "OWNER-TOKEN" not in info["qr_target"]
     assert info["ticket"]["expires_at"] == t["expires_at"]
     # Without a ticket: today's QR, token and all.
@@ -202,7 +218,8 @@ def test_minting_needs_a_persons_browser(live):
     r = c.post("/api/mobile/ticket", headers=BROWSER)
     assert r.status_code == 200, r.text
     j = r.json()
-    assert j["url"].startswith("http://box.ts.net:9000/m?ticket=")
+    assert j["url"].startswith("http://box.ts.net:9000/pair#")
+    assert ma._TICKETS and _ticket_of(j["url"])
     assert j["ttl_s"] == 600 and "<svg>" in j["qr_svg"]
 
 
@@ -224,24 +241,37 @@ def test_no_mcp_tool_or_cli_command_mints_a_ticket():
             assert "/api/mobile/phones" not in f.read_text(encoding="utf-8"), f
 
 
-def test_opening_the_link_signs_the_phone_in_and_spends_the_ticket(live):
+def test_the_web_pair_call_signs_the_phone_in_and_spends_the_ticket(live):
     t = ma.mint_ticket()
     phone = TestClient(app)
-    r = phone.get(
-        "/m",
-        params={"ticket": t["ticket"], "layout": "classic"},
-        headers={"user-agent": IPHONE},
-        follow_redirects=False,
-    )
-    assert r.status_code == 302 and r.headers["location"] == "/m?layout=classic"
+    r = _redeem(phone, t["ticket"])
+    assert r.status_code == 200 and r.json()["next"] == "/m"
     cookie = r.headers["set-cookie"]
     assert cookie.startswith("mf_auth_") and "HttpOnly" in cookie
     cred = cookie.split("=", 1)[1].split(";", 1)[0]
     assert ma.phone_credential_valid(cred)
     assert [p["name"] for p in ma.list_phones()] == ["iPhone · Safari"]
-    # The spent link, opened again: with the gate off it just goes on.
-    r = phone.get("/m", params={"ticket": t["ticket"]}, follow_redirects=False)
-    assert r.status_code == 302 and r.headers["location"] == "/m"
+    assert _redeem(phone, t["ticket"]).status_code == 410  # spent
+
+
+def test_m_never_takes_a_ticket_from_its_address(live):
+    """Item 9: ``/m?ticket=`` redeemed nothing since T-151 minted only
+    ``/pair#`` links (tickets live 10 minutes, in memory): it is gone. The
+    page loads as itself; the ticket is not spent and no cookie is set."""
+    t = ma.mint_ticket()
+    r = TestClient(app).get(
+        "/m", params={"ticket": t["ticket"]}, follow_redirects=False
+    )
+    assert r.status_code == 200 and "set-cookie" not in r.headers
+    assert any(v["ticket"] == t["ticket"] for v in ma._TICKETS.values())
+    assert ma.list_phones() == []
+    assert not hasattr(server, "_mobile_ticket_answer")
+    assert not hasattr(ma, "TICKET_PARAM") and not hasattr(ma, "TICKET_SPENT_HTML")
+
+
+def _ticket_of(url: str) -> str:
+    """The ticket in a pairing link (``…/pair#<ticket>.<fingerprint>``)."""
+    return url.split("#", 1)[1].split(".", 1)[0]
 
 
 def _request(path: str, query: str, headers=None) -> Request:
@@ -259,18 +289,10 @@ def _request(path: str, query: str, headers=None) -> Request:
     )
 
 
-def test_a_spent_link_with_the_gate_on_says_how_to_get_a_new_one(monkeypatch):
-    monkeypatch.setattr(auth, "auth_enabled", lambda: True)
-    resp = server._mobile_ticket_answer(_request("/m", "ticket=gone"), "gone")
-    assert resp.status_code == 410
-    assert b"already used, or it expired" in resp.body
-    assert b"Your phone" in resp.body
-
-
 def test_the_phone_list_marks_this_phone(live):
     t = ma.mint_ticket()
     phone = TestClient(app)
-    phone.get("/m", params={"ticket": t["ticket"]}, follow_redirects=False)
+    assert _redeem(phone, t["ticket"]).status_code == 200
     j = phone.get("/api/mobile/phones").json()
     assert j["pairing"] is True and j["this"] == j["phones"][0]["id"]
     assert j["phones"][0]["this"] is True
@@ -294,6 +316,28 @@ def test_rename_and_revoke_need_a_persons_browser(live):
     assert c.post(url + "/revoke", headers=BROWSER).json() == {"ok": True}
     assert c.post(url + "/revoke", headers=BROWSER).status_code == 404
     assert ma.list_phones() == []
+
+
+def test_a_phone_signs_only_itself_out_and_renames_no_phone(hooked):
+    """Item 9: a phone credential (typing or answer only) may sign ITSELF out;
+    renaming any phone, or signing out another, is for the person at the
+    computer (this computer's own sign-in)."""
+    owner = TestClient(app)
+    owner.cookies.set("mf_auth", OWNER)
+    phone, other = _pair(owner), _pair(owner)
+    mine = phone.get("/api/mobile/phones").json()["this"]
+    theirs = other.get("/api/mobile/phones").json()["this"]
+    url = "/api/mobile/phones/%s/"
+    for target in (mine, theirs):
+        r = phone.post(url % target + "rename", json={"name": "x"}, headers=BROWSER)
+        assert r.status_code == 403
+    assert phone.post(url % theirs + "revoke", headers=BROWSER).status_code == 403
+    assert {p["id"] for p in ma.list_phones()} == {mine, theirs}
+    # The owner renames; the phone signs itself out.
+    r = owner.post(url % theirs + "rename", json={"name": "Desk"}, headers=BROWSER)
+    assert r.status_code == 200
+    assert phone.post(url % mine + "revoke", headers=BROWSER).json() == {"ok": True}
+    assert [p["id"] for p in ma.list_phones()] == [theirs]
 
 
 def test_adopt_is_409_when_this_browser_has_no_old_link(live):
@@ -331,27 +375,22 @@ def test_scan_sign_in_use_and_revoke_one_phone(hooked):
     owner.cookies.set("mf_auth", OWNER)
     link = owner.post("/api/mobile/ticket", headers=BROWSER)
     assert link.status_code == 200, link.text
-    ticket = link.json()["url"].split("ticket=", 1)[1]
+    ticket = _ticket_of(link.json()["url"])
 
     stranger = TestClient(app)
     assert stranger.get("/api/mobile/phones").status_code == 401
 
     phone, other = TestClient(app), TestClient(app)
-    r = phone.get("/m", params={"ticket": ticket}, follow_redirects=False)
-    assert r.status_code == 302
+    assert _redeem(phone, ticket).status_code == 200
     assert phone.get("/api/mobile/phones").status_code == 200
     # The phone holds its own credential, never the owner's token.
     assert "OWNER-TOKEN" not in "".join(phone.cookies.values())
     # The same link a second time: spent, and this browser isn't signed in.
-    r = stranger.get("/m", params={"ticket": ticket}, follow_redirects=False)
-    assert r.status_code == 410
+    assert _redeem(stranger, ticket).status_code == 410
+    assert stranger.get("/api/mobile/phones").status_code == 401
 
-    t2 = (
-        owner.post("/api/mobile/ticket", headers=BROWSER)
-        .json()["url"]
-        .split("ticket=")[1]
-    )
-    other.get("/m", params={"ticket": t2}, follow_redirects=False)
+    t2 = _ticket_of(owner.post("/api/mobile/ticket", headers=BROWSER).json()["url"])
+    assert _redeem(other, t2, ua="Android Chrome").status_code == 200
     rows = owner.get("/api/mobile/phones").json()["phones"]
     assert len(rows) == 2
     mine = phone.get("/api/mobile/phones").json()["this"]
@@ -365,28 +404,17 @@ def test_scan_sign_in_use_and_revoke_one_phone(hooked):
 def test_a_paired_phone_cannot_mint_a_ticket_for_another(hooked):
     owner = TestClient(app)
     owner.cookies.set("mf_auth", OWNER)
-    ticket = (
-        owner.post("/api/mobile/ticket", headers=BROWSER)
-        .json()["url"]
-        .split("ticket=")[1]
-    )
+    ticket = _ticket_of(owner.post("/api/mobile/ticket", headers=BROWSER).json()["url"])
     phone = TestClient(app)
-    phone.get("/m", params={"ticket": ticket}, follow_redirects=False)
+    assert _redeem(phone, ticket).status_code == 200
     assert phone.post("/api/mobile/ticket", headers=BROWSER).status_code == 403
 
 
 # --- the switch (Settings → Your phone) ----------------------------------- #
 def _pair(owner):
-    ticket = (
-        owner.post("/api/mobile/ticket", headers=BROWSER)
-        .json()["url"]
-        .split("ticket=")[1]
-    )
+    ticket = _ticket_of(owner.post("/api/mobile/ticket", headers=BROWSER).json()["url"])
     phone = TestClient(app)
-    assert (
-        phone.get("/m", params={"ticket": ticket}, follow_redirects=False).status_code
-        == 302
-    )
+    assert _redeem(phone, ticket).status_code == 200
     return phone
 
 
@@ -429,11 +457,14 @@ def test_a_phone_sign_in_is_never_the_access_token(hooked):
     assert auth.token_valid(cred) is False
     r = TestClient(app).get("/m", params={"token": cred}, follow_redirects=False)
     assert r.status_code != 302
+    # T-151: the phone's own credential works as a bearer too (the iPhone
+    # app's notification actions send it that way) — for that one phone,
+    # still not as the access token.
     assert (
         TestClient(app)
         .get("/api/mobile/phones", headers={"authorization": "Bearer " + cred})
         .status_code
-        == 401
+        == 200
     )
     shown = phone.get("/api/settings/auth-token").json()
     assert shown.get("token") in (None, "")
@@ -443,10 +474,15 @@ def test_a_phone_sign_in_is_never_the_access_token(hooked):
     assert auth.may_see_own_token(scope) is False
 
 
-def test_a_ticket_link_is_not_public_while_the_switch_is_off(live, monkeypatch):
+@pytest.mark.parametrize("switch", [False, True])
+def test_a_ticket_in_the_m_address_is_never_a_public_path(live, monkeypatch, switch):
+    from backend.config import settings as settings_store
+
+    monkeypatch.setattr(ma, "pairing_live", REAL_PAIRING_LIVE)
     monkeypatch.setattr(auth, "auth_enabled", lambda: True)
     monkeypatch.setattr(auth, "get_token", lambda: OWNER)
     monkeypatch.setattr(auth, "_configured_token", lambda: OWNER)
+    settings_store.update_settings(general={"phone_pairing": switch})
     t = ma.mint_ticket()
     r = TestClient(app).get(
         "/m",

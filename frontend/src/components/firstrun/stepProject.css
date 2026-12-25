@@ -1,0 +1,156 @@
+/* First run, step 2's body (components/firstrun/StepProject.tsx, SPEC §10.1).
+   Tokens only. The picked repo carries the selection (the accent edge, as
+   step 1's chosen tile does); Continue, in the card's footer, stays the
+   screen's one filled button. */
+
+.fr-project-step {
+  display: grid;
+  gap: var(--s3);
+  min-width: 0;
+}
+
+.fr-project-note,
+.fr-panel-line,
+.fr-panel-error {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--fs-sm);
+}
+.fr-panel-line.is-bad,
+.fr-panel-error {
+  color: var(--text);
+}
+
+/* ---- The repos: name · branch · changed …, the path at the end ---------- */
+
+.fr-repos {
+  display: grid;
+  gap: var(--s1);
+}
+
+.fr-repo {
+  display: grid;
+  grid-template-columns: 14px auto auto minmax(0, 1fr);
+  align-items: center;
+  gap: var(--s2);
+  min-width: 0;
+  padding: var(--s2) var(--s3);
+  border: 1px solid var(--hair);
+  border-radius: var(--r8);
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+  font-size: var(--fs-sm);
+  text-align: left;
+  cursor: pointer;
+}
+.fr-repo > .icon,
+.fr-repo > svg {
+  color: var(--muted);
+}
+.fr-repo:hover {
+  background: color-mix(in srgb, var(--bg), var(--text) 4%);
+}
+.fr-repo:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.fr-repo.is-on {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent);
+}
+
+.fr-repo-name {
+  font-weight: var(--fw-semibold);
+  white-space: nowrap;
+}
+
+.fr-repo-facts,
+.fr-repo-path {
+  overflow: hidden;
+  color: var(--muted);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+/* The path keeps its end (the folder's own name) when it is cut. */
+.fr-repo-path {
+  direction: rtl;
+  font-family: var(--mono);
+  font-size: var(--fs-micro);
+  text-align: right;
+}
+
+.fr-repo-more {
+  justify-self: start;
+}
+
+/* ---- The other ways: Choose another folder… · Clone · Start empty ------- */
+
+.fr-ways {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s2);
+}
+.fr-way.is-open {
+  background: var(--press);
+}
+
+/* ---- The open way: a browser, a URL, a name ----------------------------- */
+
+.fr-panel {
+  display: grid;
+  gap: var(--s2);
+  padding: var(--s3);
+  border: 1px solid var(--hair);
+  border-radius: var(--r8);
+  background: var(--bg);
+}
+
+.fr-form {
+  display: grid;
+  gap: var(--s2);
+}
+
+.fr-form-row {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+}
+
+.fr-form-label {
+  min-width: calc(var(--s5) + var(--s4));
+  color: var(--muted);
+  font-size: var(--fs-sm);
+}
+
+.fr-form-grow {
+  flex: 1;
+  min-width: 0;
+}
+
+/* The New dialog's folder browser, inline: a fixed height so the card grows
+   once, not with every folder it opens. */
+.fr-browse #repo-browser {
+  max-height: 240px;
+  padding: 0;
+  border: 0;
+  background: none;
+}
+.fr-browse #rb-error:empty {
+  display: none;
+}
+
+@media (max-width: 600px) {
+  .fr-repo {
+    grid-template-columns: 14px minmax(0, 1fr);
+  }
+  .fr-repo-facts,
+  .fr-repo-path {
+    grid-column: 2;
+    text-align: left;
+  }
+}

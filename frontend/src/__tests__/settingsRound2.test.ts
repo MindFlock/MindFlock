@@ -23,7 +23,7 @@ import { flagsPlaceholder } from "../components/settings/screens/CodingCli";
 import { navHeading, navScreens } from "../components/settings/settingsMode";
 import { SETTINGS_SEARCH, searchSettings, settingsActions } from "../components/palette/settingsSearch";
 import dialogSrc from "../components/settings/SettingsDialog.tsx?raw";
-import paletteSrc from "../components/palette/CommandPalette.tsx?raw";
+import paletteSrc from "../components/omnibox/TopBox.tsx?raw";
 import notifSrc from "../components/settings/screens/Notifications.tsx?raw";
 import codingSrc from "../components/settings/screens/CodingCli.tsx?raw";
 import generalSrc from "../components/settings/screens/General.tsx?raw";
@@ -220,9 +220,10 @@ describe("palette settings search", () => {
     expect(settingsActions("github")[0].label).toMatch(/^Settings → /);
   });
 
-  it("is merged into the palette's results in one place", () => {
-    // (settingsMatchStrong rides the same import: when "New session: <text>" leads.)
-    expect(paletteSrc).toMatch(/import \{ settingsActions(, settingsMatchStrong)? \} from "\.\/settingsSearch";/);
+  it("is merged into the top box's results in one place", () => {
+    // (searchSettings and settingsMatchScore ride the same import: when a
+    // Settings row leads a short search.)
+    expect(paletteSrc).toContain('import { searchSettings, settingsActions, settingsMatchScore } from "../palette/settingsSearch";');
     expect(paletteSrc.match(/settingsActions\(/g)).toHaveLength(1);
   });
 });

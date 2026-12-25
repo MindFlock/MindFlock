@@ -75,14 +75,14 @@ export function PaneStatus({ status, focused, decision, route, line }: PaneStatu
 /** The full progress line of a tile alone on screen (SPEC §5.4, §7.4): the
  * session's route, read from the flight when it is loaded (names and glyphs
  * for every stop), else from the row's brief. Nothing off a route. */
-export function PaneFullLine({ inst }: { inst: Pick<Instance, "flight"> }) {
+export function PaneFullLine({ inst, chip }: { inst: Pick<Instance, "flight">; chip?: ReactNode }) {
   const row = (inst.flight as FlightRow | null | undefined) || null;
   const shown = !!row && isShown(row);
   const flights = useFlights(shown).data;
   const kinds = useFlightKinds(shown).data;
   if (!row || !shown) return null;
   const flight = flights?.find((f) => f.id === row.id) || null;
-  return <ProgressLine size="full" flight={flight} row={flight ? null : row} kinds={kinds || null} />;
+  return <ProgressLine size="full" flight={flight} row={flight ? null : row} kinds={kinds || null} chip={chip} />;
 }
 
 /** What a tile shows in place of its terminal while it moves or sleeps. */

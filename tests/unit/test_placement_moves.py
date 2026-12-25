@@ -549,3 +549,46 @@ class TestTwoProcessesOnOneHome:
         left = sorted(f for f in os.listdir(tmp_path) if f.endswith(".tmp"))
         assert left == []
         assert "a" in _file(tmp_path)["running"] and "a" in _file(tmp_path)["recent"]
+
+
+# --------------------------------------------------------------------------- #
+# Why a session stays (This computer's Biggest sessions here, T-109)
+# --------------------------------------------------------------------------- #
+class TestStays:
+    def _client(self, monkeypatch):
+        from fastapi.testclient import TestClient
+
+        from backend.web import server
+
+        monkeypatch.delenv("CS_WEB_MODE", raising=False)
+        monkeypatch.setenv("MINDFLOCK_AUTH", "0")
+        return TestClient(server.app)
+
+    def test_each_named_session_gets_its_words(self, monkeypatch):
+        words = {"web": "dev server on :5173", "suite": ""}
+        monkeypatch.setattr(Hd, "stays", lambda t: words[t])
+        r = self._client(monkeypatch).get(
+            "/api/placement/stays", params=[("title", "web"), ("title", "suite")]
+        )
+        assert r.status_code == 200, r.text
+        assert r.json() == {"stays": {"web": "dev server on :5173", "suite": ""}}
+
+    def test_a_check_that_fails_reads_as_staying(self, monkeypatch):
+        def boom(t):
+            raise RuntimeError("git broke")
+
+        monkeypatch.setattr(Hd, "stays", boom)
+        r = self._client(monkeypatch).get("/api/placement/stays?title=web")
+        assert r.json()["stays"]["web"] == "couldn't check it (git broke)"
+
+    def test_at_most_eight_and_no_repeats(self, monkeypatch):
+        seen = []
+        monkeypatch.setattr(Hd, "stays", lambda t: seen.append(t) or "")
+        names = [("title", "s%d" % (i % 10)) for i in range(20)]
+        r = self._client(monkeypatch).get("/api/placement/stays", params=names)
+        assert list(r.json()["stays"]) == ["s%d" % i for i in range(8)]
+        assert seen == ["s%d" % i for i in range(8)]
+
+    def test_none_named_is_empty(self, monkeypatch):
+        r = self._client(monkeypatch).get("/api/placement/stays")
+        assert r.json() == {"stays": {}}

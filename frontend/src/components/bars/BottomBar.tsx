@@ -10,13 +10,17 @@ import type { MainView } from "../../state/store";
 import { Bar } from "./BarItem";
 import type { BarContext, BarView } from "./registry";
 import "./items/session/SessionItems";
+import "./items/fleet/FleetItem";
+// Guest links ("2 guest links" while any is open) live with the people.
+import "../sidebar/PeopleGroups";
+import "./items/devices/DevicesItem";
 import "./items/memory/MemoryItem";
 import "./items/usage/UsageItem";
 
 /** Today's main views in the bars' words: the grid is Terminals, the Routes
  * page and its Canvas (the sky) are Routes, the deck is Needs you. */
 export function barViewOf(view: MainView): BarView {
-  return view === "routes" || view === "sky" ? "routes" : view === "decisions" ? "needs-you" : "terminals";
+  return view === "routes" || view === "sky" ? "routes" : view === "decisions" ? "needs-you" : view === "reports" ? "reports" : "terminals";
 }
 
 export function BottomBar() {

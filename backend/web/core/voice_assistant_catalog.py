@@ -155,6 +155,7 @@ SETTINGS_SCREENS: Dict[str, str] = {
     "doctor": "Doctor",
     "logs": "System logs",
     "advanced": "Updates & restart",
+    "experimental": "Experimental",
     "traffic": "Site traffic",
 }
 #: Screens the assistant never opens ("traffic" is a maintainer-only screen).
@@ -173,7 +174,7 @@ SESSION_ACTIONS: Dict[str, str] = {
     "moveToDevice": "Move to another device",
     "message": "Message another session",
     "queue": "Queue a prompt",
-    "fastTrack": "Goes as far as (autopilot)",
+    "fastTrack": "Put on a route (Commit, Push, Open a PR…)",
     "workers": "Workers",
     "split": "Split into workers",
     "askWorkers": "Ask for workers",

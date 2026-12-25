@@ -143,8 +143,12 @@ describe("the list", () => {
     expect(render()).not.toContain("todo-tally");
     vi.stubGlobal("localStorage", memStorage({ mf_decisions_mode_pick: "list" }));
     const view = renderView();
-    expect(view).toMatch(/>Needs you<span class="dlg-tab-count tone-attention mf-count-need-you">1<\/span>/);
+    // Needs you's head says its count once, in the title (T-034): no tab
+    // row repeating it, no second count line.
+    expect(view).toMatch(/<h1 class="dc-title" id="dc-title">Needs you/);
+    expect(view).not.toContain("dlg-tab-count");
     expect(view).not.toContain('class="dc-count"');
+    expect((view.match(/class="dc-pill/g) || []).length).toBeLessThanOrEqual(1);
   });
 
   it("hands the embedded list the calm flag", () => {
@@ -161,46 +165,43 @@ describe("the list", () => {
   });
 });
 
-describe("Decisions' head: one place, every capability", () => {
-  it("tabs: Needs you (THE count) and your list's views; the mode toggle; + Add; ⋯ with New window and Pin", () => {
+describe("Needs you's head: one place, every capability (T-034)", () => {
+  it("the title and its one count; no tab row, no mode toggle; ⋯ with Pin; every old tab still reachable", () => {
     rows = [row("asking", "fix-login"), row("plan", "docs", { plan: 1 })];
     const html = renderView();
     expect(html).toContain('id="decisions-view"');
-    expect(html).toContain("<h2>Decisions</h2>");
-    // The tabs: what needs you first, then your list's four views.
-    expect(html).toContain('id="dc-tabs"');
-    const tabs = html.slice(html.indexOf('id="dc-tabs"'));
-    for (const t of ["Needs you", "Your list", "Couldn’t do", "Left over", "History"]) expect(tabs).toContain(t);
-    expect(tabs.indexOf("Needs you")).toBeLessThan(tabs.indexOf("Your list"));
-    expect(html).toMatch(/id="dc-tab-waiting"[\s\S]{0,400}mf-count-need-you[^>]*>2</);
-    // One at a time / List — the person's choice; one card at a time by
-    // default. Right of the title in this order: the mode, + Add, ⋯.
-    expect(html).toMatch(/id="dc-mode-cards"[^>]*aria-pressed="true"/);
-    expect(html).toMatch(/id="dc-mode-list"[^>]*aria-pressed="false"/);
-    const acts = html.slice(html.indexOf('id="dc-head-acts"'));
-    expect(acts.indexOf('id="dc-mode"')).toBeLessThan(acts.indexOf('id="todo-add-door"'));
-    expect(acts.indexOf('id="todo-add-door"')).toBeLessThan(acts.indexOf('id="dc-menu"'));
-    expect(html).toContain(">One at a time<");
-    expect(html).toContain(">List<");
-    // + Add goes straight to your list's Add box.
-    expect(html).toContain('id="todo-add-door"');
-    expect(html).toContain(">+ Add<");
+    expect(html).toContain('aria-label="Needs you"');
+    expect(html).toMatch(/<h1 class="dc-title" id="dc-title">Needs you/);
+    // The view's own tabs and toggle are gone: One at a time / List is the
+    // lower bar's middle (T-019), and so are Your list and Your answers.
+    expect(html).not.toContain('id="dc-tabs"');
+    expect(html).not.toContain('id="dc-mode"');
+    const bar = code("components/LowerBar.tsx");
+    expect(bar).toContain('id: "lower.needsyou.mode",');
+    expect(bar).toContain('id: "lower.needsyou.pages",');
+    expect(bar).toContain('onClick={() => useUi.getState().openDecisions({ tab: "todo" })}>');
+    expect(bar).toContain('onClick={() => useUi.getState().openDecisions({ tab: "history" })}>');
+    // Where each old tab went: Your list holds Couldn't do and Left over as
+    // its tabs, History is Your answers; the queue's foot opens both too.
+    const v = code("components/decisions/DecisionsView.tsx");
+    expect(v).toContain('const yourListTabs = listTabs.filter((t) => t.key !== "history");');
+    expect(v).toContain('onYourList={() => onPage("todo")}');
+    expect(v).toContain('onAnswers={() => onPage("history")}');
+    expect(v).toContain('{tab !== "history" && <AddDoor onAdd={addToList} />}');
     // ⋯: a window of its own, your list as a pane.
     expect(html).toMatch(/<details class="todo-menu dc-menu" id="dc-menu">/);
     expect(html).toContain('id="dc-pin"');
   });
 
-  it("List mode draws the board under the same head", () => {
+  it("List mode draws the same stack, wide, under the same head", () => {
     vi.stubGlobal("localStorage", memStorage({ mf_decisions_mode_pick: "list" }));
     rows = [row("plan", "docs", { plan: 1 }), row("asking", "fix-login", { attn: { p: 0, title: "fix-login", reason: "Question", question: "Which branch?" } })];
     const html = renderView();
     expect(html).toContain('data-mode="list"');
-    expect(html).toMatch(/id="dc-mode-list"[^>]*aria-pressed="true"/);
-    expect(html).toContain('data-layout="list"');
-    expect(html.indexOf('data-needs="fix-login"')).toBeLessThan(html.indexOf('data-needs="docs"'));
-    expect(html).toContain("Which branch?");
-    // No head line repeating the tab's count ("2 need you · …").
-    expect(html).not.toContain("2 need you");
+    expect(html).toContain('class="dc-split is-list');
+    expect(html).not.toContain('data-layout="list"');
+    expect(html).not.toContain('id="dc-mode"');
+    expect(html).toMatch(/<h1 class="dc-title" id="dc-title">Needs you/);
   });
 
   it("+ Add opens your list's tab and focuses its Add box; the ⋯ closes on a press elsewhere", () => {

@@ -1,0 +1,433 @@
+/** The lower bar (SPEC §5.1): where you are. 34 px on --bg, a hairline
+ * under it, drawn from the bar registry (components/bars) in three zones:
+ *
+ *   left    the views, read as the product's loop, then Terminals:
+ *           ⇩ Incoming › ⋯ Routes 4 › ◔ Needs you 5 │ ▦ Terminals ▾
+ *           (13 px, weight 500; the › are muted, not buttons; counts are
+ *           neutral and hide at 0, the labels stay; Needs you's icon is
+ *           amber while its count is above 0; the open view has the accent
+ *           underline, the bar's only accent). Terminals ▾ opens Panes on
+ *           screen.
+ *   middle  the open view's own controls: Saved · Running by itself ·
+ *           Canvas on Routes (registered by components/routes/RoutesPage);
+ *           One at a time · List on Needs you (below).
+ *   right   the focused session's items and About this page, as their own
+ *           tickets register them.
+ *
+ * Incoming is a view of its own (components/work/IncomingTab, T-053), drawn
+ * as a page over the view under it while the store's `openDialog` is
+ * "intake"; its middle is Arrived · Scheduled.
+ *
+ * Keys: Ctrl+Y cycles Terminals → Routes → Needs you; Alt+R opens Routes;
+ * Alt+J opens and closes Needs you; Alt+I opens Incoming (lib/keymap). */
+
+import { useEffect, useRef, useState, useSyncExternalStore, type KeyboardEvent as ReactKeyboardEvent } from "react";
+import { useUi, type ViewMode } from "../state/store";
+import { useInstances } from "../state/queries";
+import { Icon, type IconName } from "../icons";
+import { isLive } from "../lib/flights";
+import { needsYouCount, useNeedsYou } from "../lib/needsYou";
+import { openWaiting, placePill, todoTally, todoTallyLine, useNeedsYouPage, useStackPill, YOUR_LIST } from "../lib/todoHub";
+import { useTodoBadge } from "./todo/useTodoBadge";
+import { keymapVersion, subscribeKeymap } from "../lib/keymap";
+import { VIEW_BLURB, openRoutesView, setView } from "../lib/viewMode";
+import { DECK_MODE_WORDS, deckMode, setDeckMode, subscribeDeckMode, type DeckMode } from "../lib/deckMode";
+import { Bar } from "./bars/BarItem";
+import { barViewOf } from "./bars/BottomBar";
+import { FOLD, registerBarItem, type BarContext, type BarItemProps } from "./bars/registry";
+import { Menu, useMenuTrigger, type MenuItem } from "./ui/Menu";
+import { Segment } from "./ui/Segment";
+import { Tooltip } from "./ui/Tooltip";
+import { barKey } from "./TopBar";
+import "./LowerBar.css";
+
+// ---- the views ----------------------------------------------------------------
+
+export type LoopTab = "incoming" | "routes" | "needs-you" | "terminals";
+
+export type TabSpec = {
+  key: LoopTab;
+  /** The button's id (tours and tips anchor on the old ones). */
+  id: string;
+  icon: IconName;
+  label: string;
+  /** The tooltip's words. */
+  tip: string;
+  kbd?: string;
+  /** Neutral, hidden at 0. */
+  count: number;
+  /** The count in words, for a screen reader ("6 need you"). */
+  countWords?: string;
+  /** The icon in amber (Needs you while its count is above 0). */
+  attn?: boolean;
+  selected: boolean;
+  open: () => void;
+};
+
+export type LoopState = {
+  /** The main view, in the bars' words. */
+  view: string;
+  /** Incoming is open (a page over the view, components/work/IncomingTab). */
+  incomingOpen: boolean;
+  /** Sessions on a route now. */
+  onRoute: number;
+  /** The Needs you count and its breakdown in words. */
+  needs: number;
+  /** The Needs you count in words ("6 need you", "3 to check"). */
+  needsWords?: string;
+  needsLine: string;
+  key: (id: string) => string | undefined;
+};
+
+/** The four tabs, in the bar's order (the loop, then Terminals). Pure, for
+ * the test. */
+export function loopTabs(s: LoopState, open: Record<LoopTab, () => void>): TabSpec[] {
+  const routesLine =
+    s.onRoute === 1 ? "1 session is on a route now" : s.onRoute > 1 ? s.onRoute + " sessions are on a route now" : "";
+  return [
+    {
+      key: "incoming",
+      id: "intake-btn",
+      icon: "incoming",
+      label: "Incoming",
+      tip: "Incoming: tickets, issues and pull requests that arrived by themselves",
+      kbd: s.key("intake"),
+      count: 0,
+      selected: s.incomingOpen,
+      open: open.incoming,
+    },
+    {
+      key: "routes",
+      id: "view-routes-btn",
+      icon: "route",
+      label: "Routes",
+      tip: "Routes: the steps a session goes through after its agent is done" + (routesLine ? ". " + routesLine : ""),
+      kbd: s.key("routes"),
+      count: s.onRoute,
+      selected: !s.incomingOpen && s.view === "routes",
+      open: open.routes,
+    },
+    {
+      key: "needs-you",
+      id: "todo-btn",
+      icon: "st-asks",
+      label: "Needs you",
+      tip: "Needs you: everything that waits on you" + (s.needsLine ? " · " + s.needsLine : ""),
+      kbd: s.key("decisions"),
+      count: s.needs,
+      countWords: s.needsWords,
+      attn: s.needs > 0,
+      selected: !s.incomingOpen && s.view === "needs-you",
+      open: open["needs-you"],
+    },
+    {
+      key: "terminals",
+      id: "view-terminals-btn",
+      icon: "v-terminals",
+      label: "Terminals",
+      tip: "Terminals: " + VIEW_BLURB.grid.charAt(0).toLowerCase() + VIEW_BLURB.grid.slice(1),
+      kbd: s.key("view"),
+      count: 0,
+      selected: !s.incomingOpen && s.view === "terminals",
+      open: open.terminals,
+    },
+  ];
+}
+
+function useKeymapVersion(): number {
+  return useSyncExternalStore(subscribeKeymap, keymapVersion, keymapVersion);
+}
+
+/** Sessions on a route now (what the Routes tab counts; the Routes page's
+ * Running tab counts the same rows). */
+function useOnRoute(): number {
+  const { data } = useInstances();
+  return (data || []).filter((i) => !!i.flight && isLive(i.flight)).length;
+}
+
+function ViewTab({ t, iconOnly }: { t: TabSpec; iconOnly: boolean }) {
+  return (
+    <Tooltip label={t.tip} kbd={t.kbd}>
+      <button
+        id={t.id}
+        type="button"
+        role="tab"
+        aria-selected={t.selected}
+        tabIndex={t.selected ? 0 : -1}
+        aria-label={
+          t.count > 0 ? t.label + ", " + (t.countWords || t.count) : iconOnly ? t.label : undefined
+        }
+        className={"lb-tab" + (t.selected ? " is-on" : "")}
+        data-view={t.key}
+        onClick={t.open}
+      >
+        <Icon name={t.icon} size={14} className={t.attn ? "lb-attn" : undefined} />
+        {!iconOnly && <span className="lb-label">{t.label}</span>}
+        {t.count > 0 && (
+          <span className="lb-n" aria-live={t.key === "needs-you" ? "polite" : undefined}>
+            {t.count}
+          </span>
+        )}
+      </button>
+    </Tooltip>
+  );
+}
+
+/** The choices of Terminals ▾ (Panes on screen). */
+export const PANE_CHOICES: ReadonlyArray<{ value: ViewMode; label: string; detail?: string }> = [
+  { value: "auto", label: "Auto" },
+  { value: "1" as ViewMode, label: "1" },
+  { value: "2", label: "2" },
+  { value: "4", label: "4" },
+  { value: "9", label: "9", detail: "small panes" },
+];
+
+/** Terminals' layout, in a tooltip: what each choice does. */
+export const LAYOUT_TITLE =
+  "Panes on screen: Auto grows with sessions; 1, 2, 4 or 9 show only the top N panes, the rest stay running but hidden until reordered into the top slots";
+
+/** Panes on screen as menu rows (the ▾ beside Terminals). Pure. */
+export function paneEntries(on: ViewMode, choose: (v: ViewMode) => void): MenuItem[] {
+  return PANE_CHOICES.map((c) => ({
+    id: "panes." + c.value,
+    label: c.label,
+    detail: c.detail,
+    checked: on === c.value,
+    keepOpen: false,
+    onSelect: () => choose(c.value),
+  }));
+}
+
+function PanesMenu() {
+  const viewMode = useUi((s) => s.viewMode);
+  const setViewMode = useUi((s) => s.setViewMode);
+  const m = useMenuTrigger();
+  return (
+    <>
+      <Tooltip label={LAYOUT_TITLE}>
+        <button {...m.triggerProps} id="panes-btn" type="button" className="lb-chev" aria-label="Panes on screen">
+          <Icon name="chev-d" size={12} />
+        </button>
+      </Tooltip>
+      {m.open && (
+        <Menu
+          {...m.menuProps}
+          label="Panes on screen"
+          head={{ title: "Panes on screen" }}
+          entries={paneEntries(viewMode, (v) => {
+            setViewMode(v);
+            if (useUi.getState().view !== "grid") setView("grid");
+          })}
+        />
+      )}
+    </>
+  );
+}
+
+/** ← → move between the tabs, Home / End to the ends (SPEC §15.1: tabs are
+ * a tablist). */
+export function tabKeyTarget(key: string, at: number, n: number): number | null {
+  if (n <= 0) return null;
+  if (key === "ArrowRight") return (at + 1) % n;
+  if (key === "ArrowLeft") return (at - 1 + n) % n;
+  if (key === "Home") return 0;
+  if (key === "End") return n - 1;
+  return null;
+}
+
+/** The lower bar's left zone: the loop's three tabs, then Terminals ▾. */
+export function LoopTabs({ ctx, folded }: BarItemProps) {
+  useKeymapVersion();
+  const incomingOpen = useUi((s) => s.openDialog === "intake");
+  // Settings is a page over the view (SPEC §9.1): no view tab is selected
+  // while it is open, and a view tab leaves it.
+  const settingsOpen = useUi((s) => s.openDialog === "settings");
+  const leave = (go: () => void) => () => {
+    const over = useUi.getState().openDialog;
+    if (over === "settings" || over === "intake") useUi.getState().closeDialog();
+    go();
+  };
+  const openDialogFor = useUi((s) => s.openDialogFor);
+  const onRoute = useOnRoute();
+  // The Needs you count: lib/needsYou's need-you rows, else the work to
+  // check (lib/todoHub placePill); the breakdown is the tooltip's.
+  const tally = todoTally(needsYouCount(useNeedsYou()), useTodoBadge());
+  const pill = placePill(tally);
+  // While Needs you is open its stack says the number (lib/todoHub
+  // setStackPill), so the tab and the stack's head are one count (T-034).
+  const live = useStackPill();
+  const shown = live === undefined ? pill : live;
+  const ref = useRef<HTMLDivElement>(null);
+  const tabs = loopTabs(
+    {
+      view: settingsOpen ? "settings" : ctx.view,
+      incomingOpen,
+      onRoute,
+      needs: shown ? shown.n : 0,
+      needsWords: shown?.label,
+      needsLine: todoTallyLine(tally),
+      key: (id) => barKey(id),
+    },
+    {
+      // Over Settings or a view alike: Incoming's page, where it last was.
+      incoming: () => openDialogFor("intake"),
+      routes: () => openRoutesView(),
+      // At the focused session's item, as the old top-bar button did.
+      "needs-you": () => openWaiting(),
+      terminals: () => setView("grid"),
+    }
+  ).map((t) => (t.key === "incoming" ? t : { ...t, open: leave(t.open) }));
+  const iconOnly = folded === "short";
+  const onKeyDown = (e: ReactKeyboardEvent<HTMLDivElement>) => {
+    const els = Array.from(ref.current?.querySelectorAll<HTMLElement>('[role="tab"]') || []);
+    const at = els.indexOf(document.activeElement as HTMLElement);
+    const to = tabKeyTarget(e.key, at < 0 ? 0 : at, els.length);
+    if (to === null) return;
+    e.preventDefault();
+    els[to].focus();
+  };
+  const [incoming, routes, needs, terminals] = tabs;
+  return (
+    <div className="lb-views">
+      <div ref={ref} className="lb-tabs" role="tablist" aria-label="Views" onKeyDown={onKeyDown}>
+        <ViewTab t={incoming} iconOnly={iconOnly} />
+        <span className="lb-arrow" aria-hidden="true">
+          <Icon name="chev-r" size={12} />
+        </span>
+        <ViewTab t={routes} iconOnly={iconOnly} />
+        <span className="lb-arrow" aria-hidden="true">
+          <Icon name="chev-r" size={12} />
+        </span>
+        <ViewTab t={needs} iconOnly={iconOnly} />
+        <span className="lb-hair" aria-hidden="true" />
+        <ViewTab t={terminals} iconOnly={iconOnly} />
+      </div>
+      <PanesMenu />
+    </div>
+  );
+}
+
+registerBarItem({
+  id: "lower.views",
+  bar: "lower",
+  zone: "left",
+  order: 10,
+  label: "Views",
+  render: LoopTabs,
+  // The last fold: the labels drop to icons (the tooltips stay).
+  foldAs: { step: FOLD.viewLabels, to: "short" },
+});
+
+// ---- Needs you's middle: One at a time · List -------------------------------------
+
+function useDeckMode(): DeckMode {
+  const [mode, setMode] = useState<DeckMode>(() => deckMode());
+  useEffect(() => subscribeDeckMode(setMode), []);
+  return mode;
+}
+
+const DECK_OPTIONS = (["cards", "list"] as const).map((v) => ({ value: v, label: DECK_MODE_WORDS[v].label }));
+
+export function DeckModeItem(_: BarItemProps) {
+  const mode = useDeckMode();
+  return (
+    <Segment<DeckMode>
+      className="lb-seg"
+      label="How Needs you shows its cards"
+      options={DECK_OPTIONS}
+      value={mode}
+      onChange={(v) => setDeckMode(v)}
+    />
+  );
+}
+
+function deckMenuEntry(_ctx: BarContext): MenuItem {
+  const on = deckMode();
+  return {
+    id: "needs-you.mode",
+    label: "Needs you",
+    icon: "st-asks",
+    detail: DECK_MODE_WORDS[on].label,
+    submenu: (["cards", "list"] as const).map((v) => ({
+      id: "needs-you.mode." + v,
+      label: DECK_MODE_WORDS[v].label,
+      checked: on === v,
+      onSelect: () => setDeckMode(v),
+    })),
+  };
+}
+
+registerBarItem({
+  id: "lower.needsyou.mode",
+  bar: "lower",
+  zone: "middle",
+  order: 10,
+  label: "One at a time or List",
+  view: "needs-you",
+  render: DeckModeItem,
+  foldAs: { step: FOLD.lowerMiddle, to: "menu" },
+  menuEntry: deckMenuEntry,
+});
+
+// ---- Needs you's middle: Your list · Your answers ---------------------------------
+
+/** Your list (Couldn't do and Left over are its tabs) and Your answers: the
+ * pages of Needs you beside the stack (SPEC §6.4; T-034 retired the view's
+ * own tab row). */
+export function NeedsYouPagesItem(_: BarItemProps) {
+  const open = todoTally(0, useTodoBadge()).open;
+  const page = useNeedsYouPage();
+  return (
+    <span className="lb-views" id="lb-needsyou-pages">
+      <button
+        type="button"
+        className={"mf-bar-btn" + (page === "yours" ? " is-active" : "")}
+        id="lb-yourlist"
+        aria-current={page === "yours" ? "page" : undefined}
+        onClick={() => useUi.getState().openDecisions({ tab: "todo" })}>
+        {YOUR_LIST}
+        {open > 0 && <span className="lb-n">{open}</span>}
+      </button>
+      <button
+        type="button"
+        className={"mf-bar-btn" + (page === "answers" ? " is-active" : "")}
+        id="lb-answers"
+        aria-current={page === "answers" ? "page" : undefined}
+        onClick={() => useUi.getState().openDecisions({ tab: "history" })}>
+        Your answers
+      </button>
+    </span>
+  );
+}
+
+registerBarItem({
+  id: "lower.needsyou.pages",
+  bar: "lower",
+  zone: "middle",
+  order: 20,
+  label: "Your list and Your answers",
+  view: "needs-you",
+  render: NeedsYouPagesItem,
+  foldAs: { step: FOLD.lowerMiddle, to: "menu" },
+  menuEntry: () => ({
+    id: "needs-you.pages",
+    label: YOUR_LIST,
+    icon: "st-asks",
+    submenu: [
+      { id: "needs-you.pages.todo", label: YOUR_LIST, onSelect: () => useUi.getState().openDecisions({ tab: "todo" }) },
+      { id: "needs-you.pages.history", label: "Your answers", onSelect: () => useUi.getState().openDecisions({ tab: "history" }) },
+    ],
+  }),
+});
+
+// ---- the bar ---------------------------------------------------------------------
+
+export function LowerBar() {
+  const view = useUi((s) => s.view);
+  const session = useUi((s) => s.focused);
+  // Incoming is a view (a page over the one under it): its middle shows.
+  const incoming = useUi((s) => s.openDialog === "intake");
+  const overlay = useUi((s) => s.openDialog !== null && s.openDialog !== "intake");
+  const ctx: BarContext = { view: incoming ? "incoming" : barViewOf(view), session, overlay };
+  return <Bar name="lower" ctx={ctx} className="mf-lower-bar" />;
+}

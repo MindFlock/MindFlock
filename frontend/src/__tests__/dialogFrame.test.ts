@@ -46,19 +46,18 @@ describe("the dialog title row", () => {
     expect(html).not.toContain("Close");
   });
 
-  it("every dialog of the pass uses it: Decisions (where To-do folded in), Intake, Settings, New, Shared files", () => {
-    for (const f of [
-      "components/decisions/DecisionsView.tsx",
-      "components/intake/IntakeDialog.tsx",
-      "components/settings/SettingsDialog.tsx",
-      "components/dialogs/NewSessionDialog.tsx",
-      "components/hub/HubPanel.tsx",
-    ])
-      expect(code(f), f).toContain("<DialogHead");
+  it("every dialog of the pass uses it: Shared files (Needs you is a view with its own head, T-034; Settings is a page, T-060; New has ui/Dialog's head, T-051; Incoming is a view, T-053)", () => {
+    for (const f of ["components/hub/HubPanel.tsx"]) expect(code(f), f).toContain("<DialogHead");
+    // Incoming is a view drawn as a page (SPEC §8.4.2): its own title row
+    // (IncomingHead), no dialog head, no top edge.
+    expect(code("components/intake/IntakeDialog.tsx")).not.toContain("<DialogHead");
+    expect(code("components/intake/IntakeDialog.tsx")).toContain("<IncomingHead");
+    expect(code("components/work/IncomingTab.tsx")).not.toContain("top-dialog");
     // The drawer closes with the word, like the dialogs.
     expect(code("components/hub/HubPanel.tsx")).toContain('closeId="hub-close"');
-    // Settings sits at the same top edge as the others.
-    expect(code("components/settings/SettingsDialog.tsx")).toContain('className="top-dialog"');
+    // Settings is a page now (SPEC §9.1): no dialog head, no top edge.
+    expect(code("components/settings/SettingsPage.tsx")).not.toContain("<DialogHead");
+    expect(code("components/settings/SettingsPage.tsx")).not.toContain("top-dialog");
   });
 });
 
@@ -76,15 +75,12 @@ const FRAMED = [
   "components/dialogs/FavoritesDialog.tsx",
   "components/ideas/IdeasDialog.tsx",
   "components/dialogs/InstallTerminal.tsx",
-  "components/dialogs/NewSessionDialog.tsx",
   "components/dialogs/PromptsDialog.tsx",
   "components/dialogs/RecentDialog.tsx",
   "components/dialogs/RedZonesDialog.tsx",
   "components/dialogs/SetupDialog.tsx",
   "components/dialogs/TemplatesDialog.tsx",
   "components/hub/HubPanel.tsx",
-  "components/intake/IntakeDialog.tsx",
-  "components/settings/SettingsDialog.tsx",
 ];
 /** A question or a short form: a title, the fields, and its buttons
  * (Cancel among them) at the foot — no head row, no Close. */
@@ -100,12 +96,12 @@ const FORM = [
   "components/dialogs/RenameDialog.tsx",
   "components/dialogs/TodoReminder.tsx",
   "components/flights/StopDialog.tsx",
-  "components/flights/TakeoffDialog.tsx",
   "components/settings/screens/peer/GuestLinks.tsx",
   "components/settings/screens/peer/InviteSessions.tsx",
   "components/settings/screens/peer/ShareSessions.tsx",
 ];
-/** Not a dialog card: a tour, a picture, the palette, a full-size viewer. */
+/** Not a dialog card: a tour, a picture, the palette, a full-size viewer,
+ * a page (Settings). */
 const OWN_LOOK = [
   "components/PeerSessionViewer.tsx",
   "components/feedback/FeedbackDialog.tsx",
@@ -114,8 +110,10 @@ const OWN_LOOK = [
   "components/onboarding/HowItWorks.tsx",
   "components/onboarding/WelcomeTour.tsx",
   "components/palette/CommandPalette.tsx",
-  "components/sessionSearch/PastSessionDialog.tsx",
+  "components/omnibox/PastSessionDialog.tsx",
+  "components/settings/SettingsPage.tsx",
   "components/whatsNew/WhatsNew.tsx",
+  "components/work/IncomingTab.tsx",
 ];
 /** Still its own head, outside pass 2's dialogs worker's files: the
  * integrator moves it to DialogHead. Shrinks, never grows. */
@@ -132,6 +130,19 @@ describe("every dialog's head (pass 2, M9)", () => {
     for (const p of modals) expect(listed, p).toContain(p);
     // NewSessionDialog draws its head inside a host's <Modal>.
     for (const p of listed) expect(SRC[p], p).toBeDefined();
+  });
+
+  it("New (1.0, T-051) draws ui/Dialog's head: a title, one line, its \"?\", the ×", () => {
+    // SPEC §8.4.1: New is a ui/Dialog M. Its head is NewWorkHead (ui/Dialog's
+    // classes) on both pages, never DialogHead's "Close" word nor a hand-made row.
+    const c = code("components/dialogs/NewSessionDialog.tsx");
+    expect(c).toContain("<NewWorkHead");
+    expect(c).not.toContain("<DialogHead");
+    expect(c).not.toMatch(/<h2[\s>]/);
+    const head = code("components/work/NewWorkWindow.tsx");
+    expect(head).toContain('className="ui-dlg-head nw-head"');
+    expect(head).toContain('className="ui-dlg-x" aria-label="Close"');
+    expect(head).not.toMatch(/>\s*Close\s*</);
   });
 
   it("a framed dialog draws DialogHead and no head of its own", () => {
@@ -154,7 +165,6 @@ describe("every dialog's head (pass 2, M9)", () => {
       const body = css(sheet).match(new RegExp(sel.replace(/[#-]/g, "\\$&") + " \\{([^}]*)\\}"))?.[1] ?? "";
       return body.match(/(?:^|;|\s)padding:\s*([\d.]+px)/)?.[1];
     };
-    expect(top("components/settings/SettingsDialog.css", "#settings-panel")).toBe("16px");
     expect(top("components/intake/IntakeDialog.css", "#intake-panel")).toBe("16px");
     expect(top("components/dialogs/NewSessionDialog.css", "#new-form")).toBe("16px");
     expect(top("components/dialogs/NewSessionDialog.css", "#templates-card")).toBe("16px");
@@ -206,13 +216,16 @@ describe("tabs under the title", () => {
 
   it("Decisions' views are tabs (your list's among them), and the leftovers view has one name", () => {
     const todo = code("components/todo/TodoDialog.tsx");
-    expect(code("components/decisions/DecisionsView.tsx")).toContain("<DialogTabs");
-    expect(code("components/decisions/DecisionsView.tsx")).toContain("...listTabs,");
+    // Your list's own tabs (Couldn't do and Left over among them, T-034);
+    // History is the page Your answers, not a tab of it.
+    expect(code("components/decisions/DecisionsView.tsx")).toContain("<DialogTabs tabs={yourListTabs}");
+    expect(code("components/decisions/DecisionsView.tsx")).toContain('const yourListTabs = listTabs.filter((t) => t.key !== "history");');
     expect(todo).toContain('export const LEFT_OVER = "Left over";');
     expect(todo).toContain("finished agent sessions you can tidy up");
     for (const id of ["todo-leftovers", "todo-couldnt", "todo-history"]) expect(todo).toContain('id: "' + id + '"');
-    // Intake's tablist is the same component.
-    expect(code("components/intake/IntakeDialog.tsx")).toMatch(/<DialogTabs\s+id="intake-tabs"/);
+    // Incoming's kinds are a ui/Segment (SPEC §8.4.2), not a tab strip.
+    expect(code("components/intake/IntakeDialog.tsx")).toMatch(/<div className="inc-seg" id="intake-tabs">\s*<Segment/);
+    expect(code("components/intake/IntakeDialog.tsx")).not.toContain("<DialogTabs");
   });
 });
 
@@ -255,11 +268,9 @@ describe("one To-do row, its words", () => {
 });
 
 describe("the shared words and count fill (lib/stateWords)", () => {
-  it("the Needs you tab's badge wears the need-you fill and counts with needsYouCount (lib/waiting's count)", () => {
-    // Said once, on Decisions' tab; the group under it has no count of its own.
-    expect(code("components/decisions/DecisionsView.tsx")).toContain(
-      '{ key: WAITING_TAB, label: "Needs you", count: deckNeeds ?? list.count, tone: "attention", id: "dc-tab-waiting",'
-    );
+  it("the Needs you count is the stack's own, the lower bar's number (lib/waiting's count)", () => {
+    // Said once, in the stack's head and on the lower bar's tab (T-034).
+    expect(code("components/decisions/DecisionsView.tsx")).toContain("const pill = stackPill(tally);");
     // The group under it is headed with the same number (lib/waiting's count).
     expect(code("components/todo/TodoDialog.tsx")).toContain('<span className={"todo-count " + NEED_YOU_COUNT_CLASS}>{list.count}</span>');
     expect(code("lib/waiting.ts")).toContain("count: needsYouCount(");
@@ -282,7 +293,8 @@ describe("the small fixes", () => {
   });
 
   it("Intake hides + Add source while the add wizard is open", () => {
-    expect(code("components/intake/IntakeDialog.tsx")).toContain("!adding && wizards === 0 ?");
+    expect(code("components/intake/IntakeDialog.tsx")).toContain("const doorOpen = !adding && wizards === 0;");
+    expect(code("components/intake/IntakeDialog.tsx")).toContain("{doorOpen ? (");
     expect(code("components/intake/kit.tsx")).toContain("AddFlowOpenCtx");
   });
 

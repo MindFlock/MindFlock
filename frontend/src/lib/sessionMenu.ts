@@ -39,7 +39,8 @@ import { PR_FALLBACK_HINT, cleanupMissing, deleteConfirmText, deleteMenuTitle, d
 import { api } from "../api/client";
 import { CONNECT_GITHUB_FOR_PRS, NOTHING_TO_PUSH } from "./vocab";
 import { actionLabel, actionNote, sessionAction, type ActionCtx, type SessionActionId } from "./sessionActionTable";
-import { LANE_SHORT, detachableGroup, laneChoice, moveOutOfGroup, splitBlockReason, splitSession } from "./laneActions";
+import { detachableGroup, laneChoice, moveOutOfGroup, splitBlockReason, splitSession } from "./laneActions";
+import { ROUTE_LABEL } from "./autopilot";
 import { fastTrackStep } from "./stage";
 import { isRemote } from "./playbooks";
 import { openChecklist } from "./checklistLink";
@@ -248,8 +249,8 @@ export function sessionMenu(inst: Instance, ctx: ActionCtx, opts: SessionMenuOpt
       !peer &&
       !inst.general && {
         key: "fast-track",
-        label: "Goes as far as…",
-        note: LANE_SHORT[laneChoice(inst).lane],
+        label: "Route…",
+        note: ROUTE_LABEL[laneChoice(inst).lane],
         keys: sessionAction("fastTrack").keys,
         title: ft.title,
         run: () => sessionAction("fastTrack").run(title),

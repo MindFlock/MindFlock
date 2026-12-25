@@ -282,13 +282,7 @@ describe("#20 errors that repeat", () => {
   });
 });
 
-describe("#32 focus after the ⏩ picker and the chat", () => {
-  it("hands the keyboard back to the terminal when a pick comes from the keyboard", () => {
-    const src = code("components/grid/FastTrackMenu.tsx");
-    expect(src).toContain("activate(entries[sel], true);");
-    expect(src).toContain("activate(entries[i], true);");
-    expect(src).toContain("close(byKey);");
-  });
+describe("#32 focus after the chat (the ⏩ picker is gone, T-042)", () => {
 
   it("puts the cursor in a hand-opened chat once, never in an auto-pop", () => {
     openChatByHand("s1");

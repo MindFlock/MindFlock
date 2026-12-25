@@ -1685,12 +1685,17 @@ def test_warm_all_builds_every_sessions_snapshot(sess, repo, monkeypatch, no_gap
     assert r2.json() == {"unchanged": True, "fingerprint": r.json()["fingerprint"]}
 
 
-def test_warm_all_is_off_under_pytest_and_by_env(monkeypatch):
+def test_warm_all_is_off_by_default_and_opt_in_by_env(monkeypatch):
+    # OD-82: the Code tree builds only when its tab is opened, so the boot
+    # warm-up is off unless a developer asks for it (and never under pytest).
+    monkeypatch.delenv("MINDFLOCK_CODE_MAP_WARM", raising=False)
     assert server._code_map_warm_on_start_enabled() is False
     monkeypatch.setattr(server._restart, "_under_pytest", lambda: False)
-    assert server._code_map_warm_on_start_enabled() is True
+    assert server._code_map_warm_on_start_enabled() is False
     monkeypatch.setenv("MINDFLOCK_CODE_MAP_WARM", "0")
     assert server._code_map_warm_on_start_enabled() is False
+    monkeypatch.setenv("MINDFLOCK_CODE_MAP_WARM", "1")
+    assert server._code_map_warm_on_start_enabled() is True
 
 
 def test_warm_all_with_no_budget_skips_everything(sess, repo, no_gap, monkeypatch):

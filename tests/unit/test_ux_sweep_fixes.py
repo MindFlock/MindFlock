@@ -88,10 +88,14 @@ def test_tiny_controls_get_a_24px_hit_area():
             "#sidebar-footer .foot-link::after",
         ),
         (FE / "components" / "sidebar" / "SidebarRow.css", ".inst .fold-kids::after"),
-        (FE / "components" / "TopBar.css", "#topbar .tb-version::after"),
         (
             FE / "components" / "grid" / "Pane.css",
             ".prompt-pin .prompt-pin-mark::after",
         ),
     ):
         assert sel + " {" in _read(path), sel
+    # The bars' small controls are 24 px themselves (the version word that
+    # needed a hit area left the upper bar in 1.0, T-019).
+    chev = _read(FE / "components" / "LowerBar.css")
+    chev = chev[chev.index(".lb-chev {") :].split("}")[0]
+    assert "width: 24px;" in chev and "height: var(--button-h-sm);" in chev

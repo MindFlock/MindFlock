@@ -66,7 +66,7 @@ describe("the default set and the rules", () => {
       buttons: [],
     });
     const r = resolvePaneHeader(null);
-    for (const off of ["map", "thread", "fasttrack", "copy", "memory", "next", "history", "cost", "diffstat", "hide"] as const)
+    for (const off of ["map", "thread", "copy", "memory", "next", "history", "cost", "diffstat", "hide"] as const)
       expect(r.shown.has(off), off).toBe(false);
   });
 
@@ -79,17 +79,17 @@ describe("the default set and the rules", () => {
   it("switches and reorders within each kind", () => {
     let p = togglePaneItem(null, "map"); // Map is off by default: this shows it
     expect(headerItems(p, ctx()).tabs).toContain("map");
-    p = togglePaneItem(p, "fasttrack");
     p = togglePaneItem(p, "copy");
     p = togglePaneItem(p, "history");
     p = togglePaneItem(p, "memory");
     p = togglePaneItem(p, "queue");
     expect(headerItems(p, ctx())).toEqual({
       tabs: ["agent", "shell", "diff", "map"],
-      buttons: ["fasttrack", "copy", "history", "memory"],
+      buttons: ["copy", "history", "memory"],
     });
-    p = movePaneItem(p, "copy", -1);
-    expect(headerItems(p, ctx()).buttons).toEqual(["copy", "fasttrack", "history", "memory"]);
+    // (One step can land beside a button in ⋯, so drag places it.)
+    p = placePaneItem(p, "memory", "copy");
+    expect(headerItems(p, ctx()).buttons).toEqual(["memory", "copy", "history"]);
     // A tab never moves among the buttons, and the ends don't wrap.
     expect(movePaneItem(p, "agent", -1)).toEqual(p);
     p = placePaneItem(p, "map", "agent");
@@ -126,16 +126,18 @@ describe("the default set and the rules", () => {
     expect(headerItems(null, ctx({ active: "map", git: false })).tabs).not.toContain("map");
   });
 
-  it("calm folds Queue and ⏩ only from an untouched header, and never their state", () => {
+  it("calm folds Queue only from an untouched header, and never its state (the ⏩ button is gone, OD-24)", () => {
     // Every button starts in ⋯ (SPEC §5.4), so calm has only Queue to fold.
     expect(headerItems(null, ctx({ calm: true }))).toEqual({ tabs: ["agent", "shell", "diff"], buttons: [] });
-    expect(headerItems(null, ctx({ calm: true, queueBusy: true, ftBusy: true }))).toEqual({
+    expect(headerItems(null, ctx({ calm: true, queueBusy: true }))).toEqual({
       tabs: ["agent", "shell", "diff", "queue"],
       buttons: [],
     });
-    // ⏩ pinned back is a choice: calm leaves a customized header alone.
-    const ftPinned = togglePaneItem(null, "fasttrack");
-    expect(headerItems(ftPinned, ctx({ calm: true })).buttons).toEqual(["fasttrack"]);
+    // A button pinned back is a choice: calm leaves a customized header alone.
+    const pinned = togglePaneItem(null, "copy");
+    expect(headerItems(pinned, ctx({ calm: true })).buttons).toEqual(["copy"]);
+    // An updater's saved header that still names the ⏩ button drops it.
+    expect(headerItems({ order: ["fasttrack" as never, "copy"], hidden: [] }, ctx()).buttons).toEqual(["copy"]);
     expect(headerItems(null, ctx({ calm: true, active: "queue" })).tabs).toContain("queue");
     // Customized (even to the same set): calm leaves it alone.
     const custom = togglePaneItem(togglePaneItem(null, "map"), "map");
@@ -407,9 +409,10 @@ describe("the header's four steps: every word, ⏩ words, the old look, icons", 
     expect(fitStep(FIT_START, 0, 900)).toBe(FIT_START);
   });
 
-  it("the classes name the steps, and ⏩ off carries its words until .head-tight", () => {
+  it("the classes name the steps (the ⏩ button and its words are gone, T-042)", () => {
     const pane = code("components/grid/Pane.tsx");
-    expect(pane).toMatch(/<Icon name="route" size=\{14\} \/>\s*<span className="ft-word"> Goes as far as…<\/span>/);
+    expect(pane).not.toContain('className="ft-word"');
+    expect(pane).not.toContain("Goes as far as");
     const css = code("components/grid/Pane.css");
     expect(css).toMatch(/\.pane-head\.head-words \.tabs button:not\(\.active\) \.tab-label,\s*\.pane-head\.head-lean \.tabs button:not\(\.active\) \.tab-label \{\s*position: static;/);
     expect(css).toMatch(/\.pane-head\.head-tight \.nextstep-fast \.ft-word,\s*\.pane-head\.head-icons \.nextstep-fast \.ft-word \{\s*display: none;/);

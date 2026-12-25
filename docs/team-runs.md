@@ -1,4 +1,4 @@
-# Team runs and Goes as far as
+# Team runs and their routes
 
 "Work on these tickets together, 3 at a time, PR each." A **team run** takes a few ticket IDs and task lines, starts one session
 per item, keeps at most N running with the rest queued, ships each
@@ -6,7 +6,7 @@ one **as far as** you chose, and surfaces only what needs you. The server
 does the plumbing — spawning, queueing, retries, nudges, restart safety —
 deterministically; an agent only does the work.
 
-- [Goes as far as](#goes-as-far-as)
+- [Routes: Commit, Push, Open a PR, Merge when green](#routes-commit-push-open-a-pr-merge-when-green)
 - [Starting a team run](#starting-a-team-run)
 - [What the server does on its own](#what-the-server-does-on-its-own)
 - [What needs you](#what-needs-you)
@@ -17,9 +17,11 @@ deterministically; an agent only does the work.
 - [Splitting one task](#splitting-one-task)
 - [Where it lives](#where-it-lives)
 
-## Goes as far as
+## Routes: Commit, Push, Open a PR, Merge when green
 
-**Goes as far as** is your answer to "when it's done, what then?" — the one
+In 1.0 these are four built-in routes in the route picker, with **Just the
+agent** as Off (docs/flights.md "The four lane routes"); 0.x called the
+choice **Goes as far as**, the name the rest of this page still uses. It is your answer to "when it's done, what then?" — the one
 name every screen uses (the session's route, the New and Commit dialogs,
 Settings, Incoming work); it IS the last ship stop of the session's route. The API
 calls its target a `lane` (`POST /api/instances/{t}/lane`, the row's `lane`,
@@ -82,7 +84,7 @@ twice, and they halt.
   Goes as far as of its own is refused (409).
 - A team run's **lead** ships once, through the team run's release, and a
   **one-for-all member**'s work is the team run's one PR: neither takes a
-  Goes as far as of its own (409; the ⏩ picker says so). A **paused** team run's member cannot be
+  Goes as far as of its own (409; the Route tab greys its routes and says so). A **paused** team run's member cannot be
   shipped now; a Goes as far as set on it while paused is recorded and armed on resume.
 - A Goes as far as (and "ask first") you set on a member of an each-their-own team run is
   recorded on the task (`task.lane`, `task.ask_first`): every re-arm — a fix

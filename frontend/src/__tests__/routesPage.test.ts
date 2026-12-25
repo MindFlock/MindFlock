@@ -32,6 +32,18 @@ vi.mock("../state/queries", async (orig) => ({
   ...(await orig<typeof import("../state/queries")>()),
   useFlightPlans: () => ({ data: PLANS, isLoading: false }),
   useInstances: () => ({ data: INSTANCES }),
+  useFlightKinds: () => ({ data: [] }),
+  useFlights: () => ({ data: [] }),
+  useTestPlans: () => ({ data: undefined }),
+  useConfig: () => ({ data: {} }),
+  useTicketingSources: () => ({ data: [] }),
+  useTicketingCatalog: () => ({ data: [] }),
+}));
+// Running's cards come from the Needs you stack's caches (T-045).
+vi.mock("../state/runs", async (orig) => ({ ...(await orig<typeof import("../state/runs")>()), useOutbox: () => ({ data: undefined }) }));
+vi.mock("../components/todo/review/data", async (orig) => ({
+  ...(await orig<typeof import("../components/todo/review/data")>()),
+  useReviewQuery: () => ({ data: undefined }),
 }));
 
 const { useUi } = await import("../state/store");
@@ -147,10 +159,12 @@ describe("the tabs sit in the lower bar's middle while Routes is open", () => {
     expect(sheet.match(/var\(--accent\)/g)).toHaveLength(1);
   });
 
-  it("the page draws the lower bar itself only while the shell has none (T-019)", () => {
+  it("the shell's lower bar draws the tabs; the page's stand-in is gone (T-019)", () => {
     const page = code("components/routes/RoutesPage.tsx");
-    expect(page).toContain('document.querySelector(".mf-bar--lower:not(.rp-standin)")');
-    expect(page).toContain('<Bar name="lower" ctx={{ view: "routes", session }} className="rp-standin" />');
+    expect(page).not.toContain("rp-standin");
+    expect(page).not.toContain('<Bar name="lower"');
+    expect(code("App.tsx")).toContain("<LowerBar />");
+    expect(code("components/LowerBar.tsx")).toContain('<Bar name="lower" ctx={ctx} className="mf-lower-bar" />');
   });
 });
 
@@ -159,10 +173,15 @@ describe("the page", () => {
     const html = renderToStaticMarkup(createElement(RP.RoutesPageView, { on: "saved" }));
     expect(html).toContain('id="routes-page"');
     expect(html).toContain('data-tab="saved"');
-    expect(html).toContain("By hand · 2 stops · 1 running");
-    expect(html).toContain("On a schedule · 1 stop");
-    // The first route is picked when none is named.
-    expect(html).toMatch(/<h1 class="rp-title">Ship it<\/h1>/);
+    expect(html).toContain('<span class="re-item-sub">By hand · 1 running</span>');
+    expect(html).toContain('<span class="re-item-sub">On a schedule</span>');
+    // The first route is picked when none is named: the list editor opens it.
+    expect(html).toMatch(/<section class="re-editor" aria-label="Route: Ship it" data-route="builtin:ship">/);
+    expect(html).toContain('value="Ship it"');
+    // Its Starts row and the right column (T-044).
+    expect(html).toContain('<section class="rs-starts" aria-label="What starts it">');
+    expect(html).toContain('<aside class="rs-side" aria-label="About Ship it">');
+    expect(html).toContain("1 session on it now: api-auth");
   });
 
   it("Running lists every session on a route, and only those", () => {

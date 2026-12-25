@@ -499,6 +499,8 @@ from backend.web.core import update_watch as _update_watch
 from backend.web.core import voice as _voice
 from backend.web.core import flock_mode as _flock_mode
 from backend.web.core import mobile_access as _mobile_access
+from backend.web.core import mobile_pair as _mobile_pair
+from backend.web.core import phone_gate as _phone_gate
 from backend.web.core.mobile_access import (
     _local_only_mode,
     _mobile_banner,
@@ -780,6 +782,7 @@ from backend.web.routes import speech as _speech_routes
 from backend.web.routes import voice as _voice_routes
 from backend.web.routes import memory as _memory_routes
 from backend.web.routes import cleanup as _cleanup_routes
+from backend.web.routes import file_facts as _file_facts_routes
 from backend.web.routes import fair_share as _fair_share_routes
 from backend.web.routes import self_watch as _self_watch_routes
 from backend.web.routes import hub as _hub_routes
@@ -4768,13 +4771,14 @@ def _intake_plan(
     standing one; the source's ``plan`` setting, when that plan still exists;
     the built-in cut at the source's ``depth``. ``off``/``agent`` is no flight,
     which is today's behaviour exactly. Never raises."""
-    if plan:
-        return plan
     try:
+        # A lane route (Commit … Merge when green) is the ladder of its depth.
+        if plan:
+            return _flights.intake_plan_of(kind, plan)
         if depth_override:
             return _flights.plan_for_depth(kind, depth_override)
         if configured and _flights.get_plan(configured) is not None:
-            return configured
+            return _flights.intake_plan_of(kind, configured, source=True)
         return _flights.plan_for_depth(kind, depth)
     except Exception:  # noqa: BLE001 — an unreadable store is "no flight"
         return ""
@@ -5072,6 +5076,11 @@ def get_config(request: Request) -> JSONResponse:
             # Start together): a rung, or "off" — which the resolved rung above
             # can never say.
             "fasttrack_default": _fasttrack_default(),
+            # The routes New starts on (SPEC §7.3): a single session's (Settings
+            # › Routes & checks, "none" = Just the agent) and a batch's (the
+            # fast-track default above, as its route).
+            "default_route": _default_route(),
+            "batch_route": _lanes.route_of_lane(_fasttrack_default()),
             # A guest link (backend.web.core.guests): {label, sessions} — the
             # rail crosses out every other session; None for the owner.
             "guest": _guests.public_scope(request),
@@ -8181,9 +8190,11 @@ def _code_map_warm_all(budget_s: float = _CODE_MAP_WARM_BUDGET_S) -> dict:
 
 
 def _code_map_warm_on_start_enabled() -> bool:
-    """``MINDFLOCK_CODE_MAP_WARM=0`` switches the boot warm-up off (a scratch
-    ``serve`` on a slow disk); it is always off under pytest."""
-    if os.environ.get("MINDFLOCK_CODE_MAP_WARM", "1") == "0":
+    """Off: the Code tree (the Map's picture, Settings › Experimental) builds
+    only when its tab is opened, never at boot or session start (OD-82).
+    ``MINDFLOCK_CODE_MAP_WARM=1`` brings the boot warm-up back for a
+    developer who wants it; it is always off under pytest."""
+    if os.environ.get("MINDFLOCK_CODE_MAP_WARM", "0") != "1":
         return False
     return not _restart._under_pytest()
 
@@ -12547,7 +12558,7 @@ async def instance_reset_stage(title: str) -> JSONResponse:
         cleared = []
         run = _autopilot.get(title)
         if run and run.get("state") == "halted" and _autopilot.disarm(title):
-            cleared.append("Goes as far as")
+            cleared.append("its route")
         chk = _wt_setup.check_summary(wt)
         if (
             chk
@@ -13216,7 +13227,7 @@ async def instance_fast_track(
     if held:
         return JSONResponse(
             {
-                "error": "its team run is paused — Goes as far as is kept and armed on resume",
+                "error": "its team run is paused — the route is kept and starts again on resume",
                 "held": True,
             },
             status_code=409,
@@ -13237,7 +13248,7 @@ async def instance_fast_track(
     except _lanes.LaneError as err:
         return JSONResponse({"error": err.message}, status_code=err.status)
     if rec is None:
-        return JSONResponse({"error": "could not arm Goes as far as"}, status_code=500)
+        return JSONResponse({"error": "could not put it on the route"}, status_code=500)
     # Cheap: no probes, no network. Arming changes a field in a JSON file, so the
     # press must not wait on a PR lookup (that cost ~700ms on a cold cache, ON the
     # event loop). The response carries the authoritative record so the client can
@@ -13312,6 +13323,24 @@ async def instance_set_lane(title: str, payload: Optional[dict] = None) -> JSONR
             "autopilot": _autopilot_dto(title),
         }
     )
+
+
+def _default_route() -> str:
+    """Settings › Routes & checks "Default route for new sessions": a saved
+    route's id, else ``"none"`` (Just the agent) — blank, unreadable, or a
+    route since deleted. Read fresh, like every settings consumer."""
+    try:
+        from backend.config import settings as _settings
+
+        rid = str(_settings.load_settings().repository.default_route or "").strip()
+    except Exception:  # noqa: BLE001
+        return _lanes.JUST_THE_AGENT
+    if not rid or _lanes.lane_of_route(rid) == "leave":
+        return _lanes.JUST_THE_AGENT
+    try:
+        return rid if _flights.get_plan(rid) is not None else _lanes.JUST_THE_AGENT
+    except Exception:  # noqa: BLE001
+        return _lanes.JUST_THE_AGENT
 
 
 def _lane_chooser(raw) -> str:
@@ -13435,6 +13464,8 @@ async def instance_fast_track_cancel(title: str) -> JSONResponse:
     return JSONResponse({"ok": True, "stopped": bool(stopped)})
 
 
+# --- Phone pairing (/pair, the pair call, hello, https): core/mobile_pair.py ---
+app.include_router(_mobile_pair.router)
 # --- Team runs + the outbox: routes/team_runs.py ------------------------------
 app.include_router(_team_runs_routes.router)
 # --- Flights: routes/flights.py ------------------------------------------------
@@ -13453,6 +13484,8 @@ app.include_router(_memory_routes.router)
 
 # --- Disk cleanup (the worktree garbage collector): routes/cleanup.py ---------
 app.include_router(_cleanup_routes.router)
+# --- A changed file's facts for the Diff tab: routes/file_facts.py ----------
+app.include_router(_file_facts_routes.router)
 app.include_router(_fair_share_routes.router)
 
 # --- MindFlock's own memory (core.self_watch): routes/self_watch.py ---------
@@ -13485,10 +13518,18 @@ app.include_router(_job_usage_routes.router)
 from backend.web.routes import router as _router_routes  # noqa: E402
 
 app.include_router(_router_routes.router)
+# --- The work box's four destinations: routes/work.py -----------------------
+from backend.web.routes import work as _work_routes  # noqa: E402
+
+app.include_router(_work_routes.router)
 # --- The idea backlog: routes/ideas.py (core.idea_backlog) -----------------
 from backend.web.routes import ideas as _ideas_routes  # noqa: E402
 
 app.include_router(_ideas_routes.router)
+# --- The first run's project step: routes/projects.py (core.project_pick) ---
+from backend.web.routes import projects as _projects_routes  # noqa: E402
+
+app.include_router(_projects_routes.router)
 # --- Unattended runs that didn't succeed: routes/unattended.py ---------------
 app.include_router(_unattended_routes.router)
 # --- Decision cards, built once for every surface: routes/decisions.py -------
@@ -13535,6 +13576,11 @@ from backend.web.core import pr_watch as _pr_watch  # noqa: E402
 
 app.include_router(_pr_checks.router)
 app.include_router(_pr_watch.router)
+
+# --- Reports › Projects and Work's project filter: core/project_stats.py ------
+from backend.web.core import project_stats as _project_stats  # noqa: E402
+
+app.include_router(_project_stats.router)
 
 
 # --- Forced PR review (Intake → Pull requests) ----------------------------------
@@ -17054,9 +17100,10 @@ app.include_router(_guest_routes.router)
 app.include_router(_devices_anywhere_routes.router)
 
 
-async def _attach_pty(ws: WebSocket, name: str, guest: bool):
+async def _attach_pty(ws: WebSocket, name: str, guest: bool, watch: bool = False):
     """A tmux client on ``name`` for a terminal websocket (a guest's
-    READ-ONLY, see terminal_ws), or None once the socket is closed with why.
+    READ-ONLY, see terminal_ws; an answer-only phone's also never sizes the
+    window: ``watch``), or None once the socket is closed with why.
 
     Never on the event loop (incident 2026-11-10: a spawn that forked a
     1.7 GB server on the loop never returned and froze every request):
@@ -17075,6 +17122,10 @@ async def _attach_pty(ws: WebSocket, name: str, guest: bool):
             _pane_scroll_find.heal(name)
         except Exception:  # noqa: BLE001 — never block an attach on it
             pass
+        if watch:
+            return _guest_terminal.spawn_readonly_attach(
+                name, rows, cols, ignore_size=True
+            )
         if guest:
             return _guest_terminal.spawn_readonly_attach(name, rows, cols)
         return mux.attach(name, dimensions=(rows, cols))
@@ -18365,7 +18416,13 @@ async def terminal_ws(ws: WebSocket, title: str) -> None:
     # same way: the pane shows its Start placeholder and never retries.
     # An ordered worker still WAITING ITS TURN closes with 4410 ("waiting its
     # turn"), which the pane reads as waiting rather than gone.
-    name, err = await asyncio.to_thread(ensure_terminal_session, inst, title)
+    # An answer-only phone watches: no wake, no relaunch, no keyboard, a
+    # read-only attach that never sizes the window (core.phone_gate.watch_only).
+    watch = _phone_gate.watch_only(ws)
+    if watch:
+        name, err = await asyncio.to_thread(_phone_gate.watch_terminal_name, title)
+    else:
+        name, err = await asyncio.to_thread(ensure_terminal_session, inst, title)
     if err is not None:
         paused = err == PAUSED_REFUSED
         held = err == HELD_REFUSED
@@ -18419,7 +18476,7 @@ async def terminal_ws(ws: WebSocket, title: str) -> None:
         _pane_scroll_find.cancel_background(name)
     except Exception:  # noqa: BLE001 — an attach never fails on find
         pass
-    proc = await _attach_pty(ws, name, guest)
+    proc = await _attach_pty(ws, name, guest or watch, watch=watch)
     if proc is None:
         return
     # Keystrokes reach the client on their own thread: a blocking PTY write
@@ -18483,8 +18540,14 @@ async def terminal_ws(ws: WebSocket, title: str) -> None:
         except RuntimeError:
             pass  # loop closing
 
-    conn = _ownership.attach(title, person, device, notify=_tell)
-    out_q.put_nowait(json.dumps(_ownership.mode(title, person)))
+    conn = None if watch else _ownership.attach(title, person, device, notify=_tell)
+    out_q.put_nowait(
+        json.dumps(
+            {"type": "readonly", "message": _phone_gate.ANSWER_ONLY_REFUSAL}
+            if watch
+            else _ownership.mode(title, person)
+        )
+    )
     # Typed into an agent that memory pressure keeps from running: say so
     # over the pane instead of leaving a prompt that looks dead
     # (core.agent_cgroups.StallWatch).
@@ -18506,6 +18569,8 @@ async def terminal_ws(ws: WebSocket, title: str) -> None:
             # and the person is told why.
             out_q.put_nowait(json.dumps({"type": "readonly", "message": moving}))
             return False
+        if conn is None:
+            return False  # watching only
         ok, notice = _ownership.may_type(conn)
         if not ok and notice:
             out_q.put_nowait(json.dumps({"type": "readonly", "message": notice}))
@@ -18551,9 +18616,11 @@ async def terminal_ws(ws: WebSocket, title: str) -> None:
                     continue
                 if isinstance(j, dict) and j.get("type") == "resize":
                     # NOT presence: resizes fire on layout changes with nobody
-                    # at the keyboard.
+                    # at the keyboard. A watching phone never sizes the window.
+                    if watch:
+                        continue
                     try:
-                        proc.setwinsize(int(j["rows"]), int(j["cols"]))
+                        proc.setwinsize(*_terminal_ws.bounded_dims(j))
                     except Exception:  # noqa: BLE001
                         pass
                 else:
@@ -18581,7 +18648,7 @@ async def terminal_ws(ws: WebSocket, title: str) -> None:
         _terminal_ws.reap(proc, writer)
         for step in (
             stall.close,
-            lambda: _ownership.detach(conn),
+            (lambda: _ownership.detach(conn)) if conn is not None else None,
             typist.close if typist is not None else None,
         ):
             try:
@@ -18770,6 +18837,7 @@ def _phone_pairing_state() -> dict:
         "auth_enabled": _auth.auth_enabled(),
         "phones": len(_mobile_access.list_phones()),
         "ttl_s": _mobile_access.TICKET_TTL_S,
+        **_mobile_pair.pairing_extras(),
     }
 
 
@@ -18858,6 +18926,11 @@ def mobile_phones(request: Request) -> JSONResponse:
     phone asking (None for a computer), ``old_link`` whether this browser
     still signs in with the shared token."""
     mine = _mobile_access.phones_from_cookies(request.scope.get("headers") or [])
+    # The phone the gate let in (its cookie or its Bearer: the iPhone app).
+    state = request.scope.get("state") or {}
+    signed = state.get("phone") if isinstance(state, dict) else None
+    if signed and signed not in mine:
+        mine.insert(0, signed)
     rows = _mobile_access.list_phones()
     for r in rows:
         r["this"] = r["id"] in mine
@@ -18871,14 +18944,17 @@ def mobile_phones(request: Request) -> JSONResponse:
     )
 
 
-def _phone_manager(request: Request) -> bool:
+def _phone_manager(request: Request, pid: str = "", revoke: bool = False) -> bool:
     """Who may rename or revoke a phone: a person's browser (never a bearer
-    call or a relay) that is the owner's or a paired phone's."""
+    call or a relay) holding this computer's own sign-in. A paired phone may
+    only sign ITSELF out (``revoke`` of its own ``pid``, by its cookie or its
+    Bearer: core.mobile_pair.signs_itself_out), never rename or sign out
+    another phone."""
+    if revoke and _mobile_pair.signs_itself_out(request.scope, pid):
+        return True
     if not _phone_link_person(request.scope):
         return False
-    return _auth.may_see_own_token(request.scope, open_gate=True) or bool(
-        _mobile_access.phones_from_cookies(request.scope.get("headers") or [])
-    )
+    return _auth.may_see_own_token(request.scope, open_gate=True)
 
 
 @app.post("/api/mobile/phones/{pid}/rename")
@@ -18886,7 +18962,7 @@ def mobile_phone_rename(
     pid: str, request: Request, payload: dict = None
 ) -> JSONResponse:
     """``{name}`` → ``{ok, phone}``; 403 not the person, 404 unknown."""
-    if not _phone_manager(request):
+    if not _phone_manager(request, pid):
         return JSONResponse({"error": _PHONE_LINK_REFUSED}, status_code=403)
     name = str((payload or {}).get("name") or "")
     if not name.strip():
@@ -18900,9 +18976,9 @@ def mobile_phone_rename(
 @app.post("/api/mobile/phones/{pid}/revoke")
 def mobile_phone_revoke(pid: str, request: Request) -> JSONResponse:
     """Sign one phone out: its credential stops working on its next request;
-    every other phone and browser stays signed in. 403 not the person, 404
-    unknown."""
-    if not _phone_manager(request):
+    every other phone and browser stays signed in. 403 not the person (a
+    phone may sign only itself out), 404 unknown."""
+    if not _phone_manager(request, pid, revoke=True):
         return JSONResponse({"error": _PHONE_LINK_REFUSED}, status_code=403)
     if not _mobile_access.revoke_phone(pid):
         return JSONResponse({"error": "no such phone"}, status_code=404)
@@ -18946,35 +19022,6 @@ def mobile_phone_adopt(request: Request) -> JSONResponse:
     return resp
 
 
-def _mobile_ticket_answer(request: Request, ticket: str):
-    """``/m?ticket=…``: trade the ticket for this phone's own sign-in and go
-    on to ``/m`` (the other query parameters kept). A spent or expired one
-    goes on too when the browser is signed in already, else it gets a page
-    that says how to get a new link (410)."""
-    from urllib.parse import urlencode
-
-    rest = [
-        (k, v)
-        for k, v in request.query_params.multi_items()
-        if k != _mobile_access.TICKET_PARAM
-    ]
-    target = "/m" + ("?" + urlencode(rest) if rest else "")
-    got = _mobile_access.redeem_ticket(ticket, request.headers.get("user-agent", ""))
-    if got is not None:
-        resp = RedirectResponse(url=target, status_code=302)
-        _auth.set_guest_cookie(resp, got[0], secure=request.url.scheme == "https")
-        resp.headers["Cache-Control"] = "no-store"
-        return resp
-    headers = request.scope.get("headers") or []
-    if (
-        not _auth.auth_enabled()
-        or _auth.presented_token(request.scope)
-        or _mobile_access.phones_from_cookies(headers)
-    ):
-        return RedirectResponse(url=target, status_code=302)
-    return HTMLResponse(_mobile_access.TICKET_SPENT_HTML, status_code=410)
-
-
 # --------------------------------------------------------------------------- #
 # Mobile single-terminal view
 #
@@ -18991,11 +19038,8 @@ def mobile_view(request: Request):
 
     A load from off this machine is a phone (or another device) that made it
     here, which is what the first-run checklist's "Your phone" step means.
-    A phone link's ``?ticket=`` is traded for the phone's own sign-in
-    first (:func:`_mobile_ticket_answer`)."""
-    ticket = request.query_params.get(_mobile_access.TICKET_PARAM)
-    if ticket is not None:
-        return _mobile_ticket_answer(request, ticket)
+    (Phones pair through ``/pair`` and ``POST /api/mobile/pair``,
+    core.mobile_pair: no ticket is ever taken from this URL.)"""
     try:
         host = (request.client.host if request.client else "") or ""
         if host and host not in ("127.0.0.1", "::1", "localhost", "testclient"):

@@ -345,9 +345,11 @@ function buildFace(card: DecisionCard, set: WordSet): CardFace {
       // Every other answer the prompt offers, by its own words.
       for (const o of options) {
         if (o.key === yesKey || o.key === noKey) continue;
+        // "Allow always" lives only here, in ⋯, never as a third button
+        // (OD-11); its effect line keeps what the CLI's own words said.
         face.extras.push({
-          label: clean(o.label),
-          effect: o.kind === "always" ? "It won't ask for this again" : o.desc || "Answers with this",
+          label: o.kind === "always" ? EXTRA_WORDS.allowAlways : clean(o.label),
+          effect: o.kind === "always" ? "It won't ask for this again" + (clean(o.label) ? ": " + clean(o.label) : "") : o.desc || "Answers with this",
           key: "",
           run: { do: "pick", key: o.key },
         });

@@ -1,0 +1,808 @@
+/** The top box (SPEC §5.6, OD-59): one box at the centre of the upper bar
+ * that tells your agents, or finds. It replaced the command palette, the
+ * session finder and the 0.x prompt window (what you sent before is
+ * Recently sent, shown in this box: "Everything you have sent…").
+ *
+ *   <TopBoxField />          the box as the bar shows it (TopBar's slot):
+ *                            "➤ Tell your agents anything, or find a
+ *                            session…" and its key; a click opens it
+ *   <TopBox host={host} />   the open box (mounted once, in App): the field
+ *                            grows to five lines, the list opens under it,
+ *                            640 px, centred on the same line, no scrim
+ *
+ * Open it with Ctrl+Space, Ctrl+P, `/` or Alt+P (⌘K or ⌘P on macOS); Enter
+ * sends or opens, Shift+Enter is a new line, Tab reaches the work box's four
+ * destinations, ↑↓ move, Esc closes. What the list shows is omniModel.ts;
+ * where each thought goes is thoughts.ts and usePlacements.ts; after Enter
+ * the list is the trail (dispatchTrail.ts). No panel opens and no pane moves.
+ *
+ * Open is the store's `openDialog === "palette"` (the id stays, so the
+ * keymap's overlay guard, the feature tip and every "is the palette open"
+ * check keep working), and the panel keeps the palette's element ids
+ * (`#palette`, `#palette-input`). */
+
+import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
+import { Icon, type IconName } from "../../icons";
+import { useUi } from "../../state/store";
+import { useConfig, useExtensions, useFlightPlans } from "../../state/queries";
+import type { KeymapHost } from "../../lib/keymap";
+import { selectSession } from "../../lib/sessionActions";
+import { openRoutesView } from "../../lib/viewMode";
+import { windowName } from "../../lib/windowName";
+import { toast } from "../../lib/toast";
+import { needsYouNow } from "../../lib/needsYou";
+import { TEMPLATES_CHANGED, ensureTemplates } from "../../lib/templates";
+import { routePastedCode } from "../../lib/deviceActions";
+import { findSessions, finderManyDevices, finderSub, resetPaletteScope, usePaletteScope } from "../../lib/sessionFinder";
+import { MIN_QUERY, openPastSession, searchRows, searchSessions, setSearchEnabled, type SearchResponse } from "../../lib/sessionSearch";
+import { buildPaletteActions, finderRows } from "../palette/CommandPalette";
+import { fuzzyScore, isKeyHint, paletteCode, rankActions, type PaletteAction } from "../palette/paletteRank";
+import { searchSettings, settingsActions, settingsMatchScore } from "../palette/settingsSearch";
+import { Button } from "../ui/Button";
+import { Kbd } from "../ui/Kbd";
+import { StateChip } from "../ui/StateChip";
+import type { StateTone } from "../../lib/stateWords";
+import { useWorkBox, WorkBoxView, cycleDest, DEST_ORDER } from "../work/WorkBox";
+import { PastSessionDialog } from "./PastSessionDialog";
+import { boxMode, commandHolds, exactName, EXAMPLE_TEXT, fieldRows, footerWords, looksLikeFind, settingsRowLabel } from "./omniModel";
+import { heldAsIs, placeByCue, sendAllWords, choiceWords, placeWords, type Piece, type Place } from "./thoughts";
+import { usePlacements } from "./usePlacements";
+import { namesLine, useSentView } from "./placer";
+import { RecentlySent } from "../work/RecentlySent";
+import { GRACE_MS, shownBatch, trailHead, useTrail, type TrailPiece } from "./dispatchTrail";
+import { onMac, platformKey, topBoxKey } from "./platformKeys";
+import "./topBox.css";
+
+// --------------------------------------------------------------------------- //
+// Open / close
+// --------------------------------------------------------------------------- //
+
+/** Open the top box (with `text` in it, when given). */
+export function openTopBox(text?: string): void {
+  const ui = useUi.getState();
+  if (text !== undefined) useTopBoxText.text = text;
+  if (ui.openDialog !== "palette") ui.openDialogFor("palette");
+}
+
+/** The keys' toggle: open it, or close it when it is open. */
+export function toggleTopBox(): void {
+  const ui = useUi.getState();
+  if (ui.openDialog === "palette") ui.closeDialog();
+  else ui.openDialogFor("palette");
+}
+
+/** Text handed to the next opening (openTopBox(text)). */
+const useTopBoxText: { text: string | null } = { text: null };
+
+/** The placeholder, in full and as a narrow bar folds it (SPEC §5.1). */
+export const TOP_BOX_PLACEHOLDER = "Tell your agents anything, or find a session…";
+export const TOP_BOX_PLACEHOLDER_SHORT = "Tell your agents, or search";
+/** What a guest link can do: find, never send. */
+export const TOP_BOX_PLACEHOLDER_GUEST = "Find a session or a command…";
+
+// --------------------------------------------------------------------------- //
+// The field in the bar
+// --------------------------------------------------------------------------- //
+
+/** The box as the upper bar shows it while closed. */
+export function TopBoxField({ after }: { after?: ReactNode }) {
+  const [mac] = useState(onMac);
+  const open = useUi((s) => s.openDialog === "palette");
+  const key = topBoxKey(mac);
+  return (
+    <div className="tb-box-slot" id="tb-box">
+      <button
+        id="palette-btn"
+        type="button"
+        className="tb-box"
+        aria-label="Tell your agents anything, or find a session"
+        aria-haspopup="dialog"
+        aria-expanded={open}
+        aria-keyshortcuts={mac ? "Meta+K" : "Control+Space"}
+        title={"Tell your agents anything, or find a session · " + platformKey(mac ? "Ctrl+K" : "Ctrl+Space", mac)}
+        onClick={() => openTopBox()}
+      >
+        <Icon name="send" size={14} />
+        <span className="tb-box-words">
+          <span className="tb-box-long">{TOP_BOX_PLACEHOLDER}</span>
+          <span className="tb-box-short">{TOP_BOX_PLACEHOLDER_SHORT}</span>
+        </span>
+        <Kbd>{key}</Kbd>
+      </button>
+      {after}
+    </div>
+  );
+}
+
+// --------------------------------------------------------------------------- //
+// The open box
+// --------------------------------------------------------------------------- //
+
+type Row = {
+  key: string;
+  kind: "lead" | "open" | "dispatch" | "dest" | "session" | "command" | "setting" | "route" | "past";
+  label: string;
+  sub?: string;
+  hint?: string;
+  icon?: IconName;
+  state?: { label: string; tone: string; title?: string };
+  /** The destination's index (kind "dest"). */
+  dest?: number;
+  keepOpen?: boolean;
+  run?: () => void;
+};
+
+type Section = { id: string; label: string; rows: Row[]; dests?: boolean };
+
+const SESSIONS_MAX = 4;
+const COMMANDS_MAX = 6;
+const SETTINGS_MAX = 3;
+const ROUTES_MAX = 3;
+
+function fromAction(a: PaletteAction, kind: Row["kind"], i: number): Row {
+  return { key: kind + ":" + a.label + ":" + i, kind, label: a.label, sub: a.sub, hint: a.hint, state: a.state, keepOpen: a.keepOpen, run: () => a.run() };
+}
+
+export function TopBox({ host }: { host: KeymapHost }) {
+  const open = useUi((s) => s.openDialog === "palette");
+  const closeDialog = useUi((s) => s.closeDialog);
+  const { data: config } = useConfig();
+  const { data: extensions } = useExtensions();
+  const plans = useFlightPlans(open);
+  const guest = !!config?.guest;
+  const scope = usePaletteScope((s) => s.scope);
+  const [mac] = useState(onMac);
+  const [text, setText] = useState("");
+  const [cursor, setCursor] = useState(0);
+  const [onePlace, setOnePlace] = useState(false);
+  const [showAll, setShowAll] = useState(false);
+  const [tplVersion, setTplVersion] = useState(0);
+  const trail = useTrail();
+  const batch = shownBatch(trail);
+  const sentOn = useSentView((s) => s.on);
+  const fieldRef = useRef<HTMLTextAreaElement | null>(null);
+  const panelRef = useRef<HTMLDivElement | null>(null);
+  const backTo = useRef<HTMLElement | null>(null);
+
+  // Opening: a fresh box (or the text handed over), focus in the field.
+  useEffect(() => {
+    if (open) {
+      backTo.current = document.activeElement as HTMLElement | null;
+      const handed = useTopBoxText.text;
+      useTopBoxText.text = null;
+      setText(handed ?? "");
+      setCursor(0);
+      setOnePlace(false);
+      setShowAll(false);
+      setTimeout(() => fieldRef.current?.focus(), 0);
+      void ensureTemplates().catch(() => {});
+    } else {
+      resetPaletteScope();
+      useTrail.getState().hide();
+      useSentView.getState().set(false);
+      const back = backTo.current;
+      backTo.current = null;
+      // Focus goes back where it was, unless something else took it.
+      if (back && back.isConnected && (document.activeElement === document.body || panelRef.current?.contains(document.activeElement))) back.focus?.();
+    }
+  }, [open]);
+
+  // Recently sent asked for (its palette row, "Everything you have sent…"):
+  // the box is empty, room to write more.
+  useEffect(() => {
+    if (open && sentOn) setText("");
+  }, [open, sentOn]);
+
+  // Switched to finding while open ("Find a session…"): a fresh box.
+  useEffect(() => {
+    if (!open || scope !== "sessions") return;
+    setText("");
+    setCursor(0);
+    fieldRef.current?.focus();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [scope]);
+
+  useEffect(() => {
+    if (!open) return;
+    const bump = () => setTplVersion((v) => v + 1);
+    document.addEventListener(TEMPLATES_CHANGED, bump);
+    return () => document.removeEventListener(TEMPLATES_CHANGED, bump);
+  }, [open]);
+
+  // A press outside closes it (menus the box opened are inside its tree).
+  useEffect(() => {
+    if (!open) return;
+    const onDown = (e: MouseEvent) => {
+      const t = e.target as Element | null;
+      if (!t || panelRef.current?.contains(t)) return;
+      if (t.closest?.(".mf-float, #tb-box, [role='dialog']:not(#palette)")) return;
+      closeDialog();
+    };
+    document.addEventListener("mousedown", onDown, true);
+    return () => document.removeEventListener("mousedown", onDown, true);
+  }, [open, closeDialog]);
+
+  // --- what the box knows -----------------------------------------------------
+  const sessions = useMemo(() => (open ? finderRows() : []), [open]);
+  const nameToTitle = useMemo(() => {
+    const m = new Map<string, string>();
+    for (const s of sessions) {
+      m.set(s.title, s.title);
+      if (s.name) m.set(s.name, s.title);
+    }
+    return m;
+  }, [sessions]);
+  const names = useMemo(() => [...nameToTitle.keys()], [nameToTitle]);
+  const mode = guest ? (text.trim() ? "one" : "empty") : boxMode(text, sessions);
+  const many = mode === "many" && !onePlace;
+  const actions = useMemo<PaletteAction[]>(
+    () => (open ? buildPaletteActions({ config, host, extensions }) : []),
+    // tplVersion: the Templates list landed or changed.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [open, config, host, extensions, tplVersion]
+  );
+
+  // Past sessions (lib/sessionSearch): after a pause, MIN_QUERY+ characters.
+  const [searched, setSearched] = useState<{ q: string; res: SearchResponse } | null>(null);
+  const [searching, setSearching] = useState(false);
+  const [searchTick, setSearchTick] = useState(0);
+  const findText = mode === "one" && looksLikeFind(text) ? text.trim() : "";
+  useEffect(() => {
+    const q = findText;
+    if (!open || q.length < MIN_QUERY) {
+      setSearched(null);
+      setSearching(false);
+      return;
+    }
+    let live = true;
+    setSearching(true);
+    const t = setTimeout(() => {
+      searchSessions(q)
+        .then((res) => live && setSearched({ q, res }))
+        .catch(() => live && setSearched(null))
+        .finally(() => live && setSearching(false));
+    }, 250);
+    return () => {
+      live = false;
+      clearTimeout(t);
+    };
+  }, [open, findText, searchTick]);
+
+  // Where each thought goes (several thoughts), and the work box (one).
+  const placed = usePlacements(text, open && mode === "many", names);
+  const resolve = useCallback(
+    (p: Piece): Piece => {
+      if (p.to?.kind !== "session") return p;
+      const title = (n: string) => nameToTitle.get(n) ?? n;
+      return { ...p, to: { ...p.to, title: title(p.to.title), ...(p.to.also ? { also: p.to.also.map(title) } : {}) } };
+    },
+    [nameToTitle]
+  );
+  const close = useCallback(() => closeDialog(), [closeDialog]);
+  const wbText = !guest && (mode === "one" || (mode === "many" && onePlace)) ? text : "";
+  const wb = useWorkBox({
+    text: wbText,
+    place: "top",
+    onDone: () => {
+      setText("");
+      close();
+    },
+    // The send's toast Undo: the words come back in the box, to send elsewhere.
+    onUndo: (t) => openTopBox(t),
+  });
+
+  // The one thought's place: a cue (a name, "eventually", "every Friday"),
+  // else the work box's pick (a sure session, else a new session).
+  const onePiece = useMemo<Piece | null>(() => {
+    if (mode !== "one" || guest || !text.trim()) return null;
+    const cue = placeByCue(text.trim(), names);
+    if (cue) return resolve(cue);
+    const d = wb.data;
+    const quote = text.trim();
+    if (!d) return { quote, text: quote, to: null, why: "", choices: [] };
+    if (d.preselect === "send" && d.match && !d.ask_first)
+      return { quote, text: d.text || quote, to: { kind: "session", title: d.match.title, how: d.match.how, why: d.match.why, confidence: d.match.confidence }, why: "", choices: [] };
+    if (d.ask_first && d.match)
+      return { quote, text: d.text || quote, to: null, why: "You asked to pick every time", choices: [{ kind: "session", title: d.match.title, how: "picked", why: "You picked it", confidence: "" }, { kind: "new", repoPath: d.repo?.path, repoName: d.repo?.name, why: "" }] };
+    return { quote, text: quote, to: { kind: "new", repoPath: d.repo?.path, repoName: d.repo?.name, why: "No session is on this" }, why: "", choices: [] };
+  }, [mode, guest, text, names, resolve, wb.data]);
+
+  const send = useCallback(
+    (pieces: Piece[]) => {
+      if (!pieces.length) return;
+      useTrail.getState().dispatch(pieces.map((p) => heldAsIs(resolve(p))));
+      setText("");
+      setOnePlace(false);
+      setCursor(0);
+    },
+    [resolve]
+  );
+
+  // --- the list ---------------------------------------------------------------
+  const sections = useMemo<Section[]>(() => {
+    const out: Section[] = [];
+    const q = text.trim();
+    const sessionRow = (r: (typeof sessions)[number], i: number, many: boolean): Row => ({
+      key: "s:" + r.title + ":" + i,
+      kind: "session",
+      label: r.name,
+      sub: finderSub(r, many) || undefined,
+      state: r.state,
+      run: () => selectSession(r.title, { open: true }),
+    });
+    const manyDevices = finderManyDevices(sessions);
+
+    if (mode === "empty") {
+      if (scope === "sessions") {
+        out.push({ id: "sessions", label: "Sessions", rows: findSessions(sessions, "", needsYouNow()).map((r, i) => sessionRow(r, i, manyDevices)) });
+        return out;
+      }
+      const menu = rankActions(actions, "", {
+        showAll,
+        allRow: (n) => ({ label: "All commands…", hint: n + " — or type to search", keepOpen: true, run: () => setShowAll(true) }),
+      });
+      const focus = menu.filter((a) => a.label.startsWith("Focus: "));
+      const rest = menu.filter((a) => !a.label.startsWith("Focus: "));
+      if (focus.length)
+        out.push({
+          id: "sessions",
+          label: "Sessions",
+          rows: focus.map((a, i) => ({ ...fromAction(a, "session", i), label: a.label.slice("Focus: ".length) })),
+        });
+      out.push({ id: "commands", label: "Commands", rows: rest.map((a, i) => fromAction(a, "command", i)) });
+      return out;
+    }
+
+    if (many) {
+      out.push({
+        id: "dispatch",
+        label: "Dispatch",
+        rows: [{ key: "dispatch", kind: "dispatch", label: sendAllWords(placed.pieces.length), sub: "each goes to the right session, or starts one", icon: "send" }],
+      });
+      return out;
+    }
+
+    const hit = mode === "name" ? exactName(text, sessions) : null;
+    // A short search that something holds leads with that match.
+    let lead: Row | null = null;
+    const ranked = rankActions(actions, q).filter((a) => !a.label.startsWith("Focus: "));
+    const settings = q.length >= 2 ? settingsActions(q).slice(0, SETTINGS_MAX) : [];
+    const settingRows: Row[] = settings.map((a, i) => ({ ...fromAction(a, "setting", i), label: settingsRowLabel(a.label.replace(/^Settings → /, "")), icon: "gear", hint: undefined }));
+    const foundSessions = findSessions(sessions, q).filter((r) => r.title !== hit?.title);
+    if (!hit && (guest || looksLikeFind(text))) {
+      const strongSetting = searchSettings(q, 1).find((e) => {
+        const s = settingsMatchScore(e, q.toLowerCase());
+        return s >= 0 && s <= 4;
+      });
+      const nameStarts = foundSessions.find((r) => r.name.toLowerCase().startsWith(q.toLowerCase()));
+      if (nameStarts) lead = { ...sessionRow(nameStarts, 0, manyDevices), kind: "lead" };
+      else if (ranked.length && commandHolds(q, ranked[0].label) && !ranked[0].outward) lead = { ...fromAction(ranked[0], "lead", 0), icon: "chev-r" };
+      else if (strongSetting && settingRows.length) lead = { ...settingRows[0], kind: "lead" };
+    }
+    if (hit) {
+      out.push({
+        id: "open",
+        label: "Session",
+        rows: [{ key: "open:" + hit.title, kind: "open", label: "Open " + hit.name, sub: "That's its name · Enter opens it", icon: "chev-r", state: hit.state, run: () => selectSession(hit.title, { open: true }) }],
+      });
+    } else if (lead) {
+      out.push({ id: "lead", label: "Best match", rows: [lead] });
+    }
+    if (!guest && (mode === "one" || mode === "many")) {
+      const where = onePiece?.to ? "→ " + placeLabel(onePiece.to) : onePiece && onePiece.choices.length ? "held until you pick a place" : "each goes to the right session, or starts one";
+      out.push({
+        id: "dispatch",
+        label: "Dispatch",
+        rows: [{ key: "dispatch", kind: "dispatch", label: mode === "many" ? sendAllWords(placed.pieces.length) : sendAllWords(1), sub: where, icon: "send" }],
+      });
+      out.push({ id: "dests", label: "Where should your task go?", dests: true, rows: DEST_ORDER.map((id, i) => ({ key: "dest:" + id, kind: "dest", label: id, dest: i })) });
+    }
+    if (onePlace) return out;
+    const sessionRows = foundSessions
+      .filter((r) => !(lead?.kind === "lead" && lead.key.startsWith("s:" + r.title + ":")))
+      .slice(0, SESSIONS_MAX)
+      .map((r, i) => sessionRow(r, i, manyDevices));
+    if (sessionRows.length) out.push({ id: "sessions", label: "Sessions", rows: sessionRows });
+    const commandRows: Row[] = [];
+    const code = paletteCode(q);
+    if (code.kind)
+      commandRows.push({
+        key: "code",
+        kind: "command",
+        label: code.kind === "anywhere" ? "Join your devices with this code" : "Join with " + (code.kind === "peer" ? "invite " : "code ") + code.code,
+        hint: code.kind === "peer" ? "another person · People" : "your devices",
+        run: () => void routePastedCode(q),
+      });
+    ranked
+      .filter((a) => !(lead && lead.kind === "lead" && lead.label === a.label))
+      .slice(0, COMMANDS_MAX)
+      .forEach((a, i) => commandRows.push(fromAction(a, "command", i)));
+    settingRows.filter((r) => !(lead && lead.label === r.label)).forEach((r) => commandRows.push(r));
+    if (commandRows.length) out.push({ id: "commands", label: "Commands", rows: commandRows });
+    const routeRows: Row[] = (plans.data || [])
+      .filter((p) => q && fuzzyScore(q, p.name) >= 0 && fuzzyScore(q, p.name) < 1000)
+      .slice(0, ROUTES_MAX)
+      .map((p, i) => ({ key: "route:" + p.id + ":" + i, kind: "route", label: "Routes › " + p.name, icon: "route", run: () => openRoutesView() }));
+    if (routeRows.length) out.push({ id: "routes", label: "Routes", rows: routeRows });
+    const res = searched && searched.q === findText ? searched.res : null;
+    const past: Row[] = searchRows(findText, res, searching).map((row, i) => ({
+      key: "past:" + i,
+      kind: "past",
+      label: row.label,
+      sub: row.sub,
+      hint: row.hint,
+      keepOpen: row.keepOpen,
+      run: () => {
+        if (row.kind === "enable")
+          void setSearchEnabled(true)
+            .then(() => {
+              toast("Session search is on. The first index takes a few minutes.");
+              setSearchTick((n) => n + 1);
+            })
+            .catch((err) => toast("Couldn't turn on session search: " + (err as Error).message));
+        else if (row.kind === "hit" && row.hit) openPastSession({ target: { key: row.hit.key }, hit: row.hit });
+        else setSearchTick((n) => n + 1);
+      },
+    }));
+    if (past.length) out.push({ id: "past", label: "Past sessions", rows: past });
+    return out;
+  }, [mode, many, onePlace, scope, text, sessions, actions, showAll, placed.pieces.length, onePiece, guest, plans.data, searched, searching, findText]);
+
+  const rows = useMemo(() => sections.flatMap((s) => s.rows), [sections]);
+  useEffect(() => {
+    if (cursor >= rows.length) setCursor(Math.max(0, rows.length - 1));
+  }, [rows.length, cursor]);
+  // A new kind of list puts the cursor on its first row (or where Tab asked).
+  const cursorAfter = useRef<number | null>(null);
+  useEffect(() => {
+    setCursor(cursorAfter.current ?? 0);
+    cursorAfter.current = null;
+  }, [mode, onePlace]);
+
+  const active = rows[cursor];
+  const destSel = active?.kind === "dest" ? active.dest! : -1;
+  const destStart = rows.findIndex((r) => r.kind === "dest");
+
+  useEffect(() => {
+    if (!active) return;
+    panelRef.current?.querySelector<HTMLElement>(`[data-row="${CSS.escape(active.key)}"]`)?.scrollIntoView?.({ block: "nearest" });
+  }, [active]);
+
+  if (!open) return <PastSessionDialog />;
+
+  // --- doing ---------------------------------------------------------------------
+  const runRow = (r: Row | undefined) => {
+    if (!r) return;
+    if (r.kind === "dispatch") {
+      if (many || mode === "many") send(placed.pieces);
+      else if (onePiece) send([onePiece]);
+      return;
+    }
+    if (r.kind === "dest") {
+      wb.viewProps.onDo(r.dest!);
+      return;
+    }
+    if (r.keepOpen) {
+      r.run?.();
+      setCursor(0);
+      return;
+    }
+    close();
+    r.run?.();
+  };
+
+  const onKey = (e: ReactKeyboardEvent<HTMLTextAreaElement>) => {
+    const ne = e.nativeEvent;
+    if (ne.isComposing) return;
+    if (e.key === "Escape") {
+      e.preventDefault();
+      close();
+      return;
+    }
+    if ((batch || sentOn) && !text) {
+      if (e.key === "Enter" && !e.shiftKey) e.preventDefault();
+      return;
+    }
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      if (e.altKey || e.shiftKey || e.metaKey || e.ctrlKey) return;
+      // Inside several lines the caret moves first; at the edge, the list.
+      const el = e.currentTarget;
+      const pos = el.selectionStart ?? 0;
+      if (e.key === "ArrowUp" && text.lastIndexOf("\n", pos - 1) >= 0) return;
+      if (e.key === "ArrowDown" && text.indexOf("\n", pos) >= 0) return;
+      e.preventDefault();
+      if (!rows.length) return;
+      setCursor((c) => (e.key === "ArrowDown" ? Math.min(rows.length - 1, c + 1) : Math.max(0, c - 1)));
+      return;
+    }
+    if (e.key === "Tab" && !e.altKey && !e.ctrlKey && !e.metaKey && text.trim() && !guest) {
+      if (mode === "many" && !onePlace) {
+        e.preventDefault();
+        // The rows rebuild as list 2; land on the first destination.
+        cursorAfter.current = 1;
+        wb.viewProps.onSelect(0);
+        setOnePlace(true);
+        return;
+      }
+      if (destStart >= 0) {
+        e.preventDefault();
+        const next = destSel < 0 ? (e.shiftKey ? DEST_ORDER.length - 1 : 0) : cycleDest(destSel, e.shiftKey ? -1 : 1);
+        setCursor(destStart + next);
+        wb.viewProps.onSelect(next);
+        return;
+      }
+    }
+    if (e.key === "Enter" && !e.shiftKey && !e.altKey) {
+      e.preventDefault();
+      if (wb.viewProps.confirm) {
+        wb.viewProps.onConfirm?.();
+        return;
+      }
+      if (many) send(placed.pieces);
+      else runRow(active);
+    }
+  };
+
+  // --- drawing -------------------------------------------------------------------
+  const footState = (batch || sentOn) && !text ? "sent" : many ? "many" : "list";
+  const placeholder = guest ? TOP_BOX_PLACEHOLDER_GUEST : scope === "sessions" ? "Find a session — name, branch, task or device…" : TOP_BOX_PLACEHOLDER;
+  const optId = (r: Row) => "palette-opt-" + rows.indexOf(r);
+
+  const drawRow = (r: Row) => {
+    const on = r === active;
+    return (
+      <div
+        key={r.key}
+        id={optId(r)}
+        data-row={r.key}
+        role="option"
+        aria-selected={on}
+        className={"tbx-row" + (on ? " is-on" : "") + (r.kind === "dispatch" ? " is-dispatch" : "")}
+        onMouseMove={() => !on && setCursor(rows.indexOf(r))}
+        onClick={() => runRow(r)}
+      >
+        <span className="tbx-ic" aria-hidden="true">
+          {r.icon ? <Icon name={r.icon} size={14} /> : null}
+        </span>
+        <span className="tbx-text">
+          <span className="tbx-label">{r.label}</span>
+          {r.sub ? <span className="tbx-sub">{r.sub}</span> : null}
+        </span>
+        {r.state ? <StateChip label={r.state.label} tone={r.state.tone as StateTone} size="sm" title={r.state.title || undefined} className="tbx-state" /> : null}
+        {r.hint && !on ? <span className={"tbx-hint" + (isKeyHint(r.hint) ? " is-key" : "")}>{isKeyHint(r.hint) ? platformKey(r.hint, mac) : r.hint}</span> : null}
+        {on ? <Kbd>Enter</Kbd> : null}
+      </div>
+    );
+  };
+
+  return (
+    <>
+      <PastSessionDialog />
+      <div id="palette" ref={panelRef} className="mf-float tbx" role="dialog" aria-label="The top box">
+        <div className="tbx-head">
+          <Icon name={guest ? "search" : "send"} size={14} />
+          <textarea
+            id="palette-input"
+            ref={fieldRef}
+            className="tbx-field"
+            rows={fieldRows(text)}
+            role="combobox"
+            aria-label={guest ? "Find a session or a command" : "Tell your agents anything, or find a session"}
+            aria-expanded="true"
+            aria-controls="palette-list"
+            aria-autocomplete="list"
+            aria-activedescendant={active && active.kind !== "dest" ? optId(active) : active?.kind === "dest" ? "tbx-dests-" + DEST_ORDER[active.dest!] : undefined}
+            placeholder={placeholder}
+            autoComplete="off"
+            spellCheck={false}
+            value={text}
+            onChange={(e) => {
+              setText(e.target.value);
+              if (batch) useTrail.getState().hide();
+              if (sentOn) useSentView.getState().set(false);
+              if (!e.target.value.trim()) setOnePlace(false);
+              setCursor(0);
+            }}
+            onKeyDown={onKey}
+          />
+          <Kbd>Esc</Kbd>
+        </div>
+        <div className="tbx-body" id="palette-list">
+          {sentOn ? (
+            <RecentlySent
+              onAgain={(t) => {
+                useSentView.getState().set(false);
+                setText(t);
+                setCursor(0);
+                fieldRef.current?.focus();
+              }}
+              onOpen={(title) => {
+                close();
+                selectSession(title, { open: true });
+              }}
+            />
+          ) : batch && !text ? (
+            <Trail batch={batch.pieces} />
+          ) : (
+            <>
+              {mode === "empty" && !guest && scope !== "sessions" ? (
+                <div className="tbx-hintcard">
+                  <Icon name="send" size={14} />
+                  <span>
+                    <b>Write as much as you like.</b> Dispatch splits it into thoughts and sends each one to the session it is about, or starts a new one. Type a
+                    session's name to open it.{" "}
+                    <Button size="sm" variant="secondary" onClick={() => (setText(EXAMPLE_TEXT), fieldRef.current?.focus())}>
+                      Try an example
+                    </Button>
+                  </span>
+                </div>
+              ) : null}
+              {sections.map((s) =>
+                s.dests ? (
+                  <div key={s.id} className="tbx-dests">
+                    <WorkBoxView
+                      {...wb.viewProps}
+                      id="tbx"
+                      selected={destSel}
+                      foot={false}
+                      onSelect={(i) => {
+                        wb.viewProps.onSelect(i);
+                        setCursor(destStart + i);
+                      }}
+                      onDo={(i) => {
+                        setCursor(destStart + i);
+                        wb.viewProps.onDo(i);
+                      }}
+                    />
+                  </div>
+                ) : (
+                  <div key={s.id} className="tbx-section" role="listbox" aria-label={s.label}>
+                    <div className="tbx-slabel" aria-hidden="true">
+                      {s.label}
+                    </div>
+                    {s.rows.map(drawRow)}
+                    {s.id === "dispatch" && many ? <Previews pieces={placed.pieces} /> : null}
+                    {s.id === "dispatch" && many ? (
+                      <button type="button" className="tbx-more" onClick={() => (setOnePlace(true), fieldRef.current?.focus())}>
+                        Or send all of it to one place
+                        <Kbd>Tab</Kbd>
+                      </button>
+                    ) : null}
+                  </div>
+                )
+              )}
+              {!rows.length && mode !== "empty" ? <div className="tbx-empty">Nothing matches</div> : null}
+            </>
+          )}
+        </div>
+        <div className="tbx-foot">{wb.viewProps.busy ? "Working on it…" : footerWords(footState, mac)}</div>
+      </div>
+    </>
+  );
+}
+
+/** "csv-export", "New session · in acme-api": a place, sessions by the name
+ * their row shows. */
+function placeLabel(p: Place): string {
+  return p.kind === "session" ? namesLine([p.title, ...(p.also || [])].map(windowName)) : placeWords(p);
+}
+
+function placeIcon(p: Place): IconName {
+  return p.kind === "session" ? "terminal" : p.kind === "new" ? "plus" : p.kind === "idea" ? "idea" : "schedule";
+}
+
+/** Where each thought will go (several thoughts), one line each. */
+function Previews({ pieces }: { pieces: Piece[] }) {
+  return (
+    <div className="tbx-previews" aria-label="Where each thought will go">
+      {pieces.map((p, i) => (
+        <div key={i} className={"tbx-prev" + (p.to ? "" : " is-held")}>
+          <span className="tbx-q">“{p.quote}”</span>
+          <span className="tbx-to">
+            {p.to ? (
+              <>
+                <span className="tbx-arrow" aria-hidden="true">
+                  →
+                </span>
+                <Icon name={placeIcon(p.to)} size={12} />
+                <b>{placeLabel(p.to)}</b>
+              </>
+            ) : p.choices.length ? (
+              <>
+                <Icon name="st-asks" size={12} className="tbx-mark" />
+                <span className="tbx-warn">held until you pick a place</span>
+              </>
+            ) : (
+              <span className="tbx-muted">finding its place…</span>
+            )}
+          </span>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/** The trail: what you just sent, each piece with Undo while it waits. */
+function Trail({ batch }: { batch: TrailPiece[] }) {
+  const t = useTrail();
+  const [, tick] = useState(0);
+  // Redraw while something waits, so Undo goes when its few seconds are up.
+  useEffect(() => {
+    if (!batch.some((p) => p.state === "waiting" || p.state === "sending")) return;
+    const id = setInterval(() => tick((n) => n + 1), 500);
+    return () => clearInterval(id);
+  }, [batch]);
+  const head = trailHead(batch);
+  const [sentPart, ...rest] = head.split(" · ");
+  return (
+    <div className="tbx-trail" role="status" aria-live="polite">
+      <div className="tbx-trail-head">
+        <Icon name="check" size={12} />
+        <span>
+          {sentPart}
+          {rest.map((r) => (
+            <span key={r} className={r.includes("place") ? "tbx-warn" : undefined}>
+              {" · " + r}
+            </span>
+          ))}
+        </span>
+        <span className="tbx-grow" />
+        <span className="tbx-muted">each waits {Math.round(GRACE_MS / 1000)} s, so Undo stops it</span>
+      </div>
+      {batch.map((p) => (
+        <div key={p.id} className={"tbx-piece" + (p.state === "undone" ? " is-gone" : "") + (p.state === "held" ? " is-held" : "")}>
+          <span className="tbx-q">“{p.quote}”</span>
+          <span className="tbx-to">
+            {p.state === "undone" ? (
+              <span className="tbx-muted">Taken back</span>
+            ) : p.state === "held" ? (
+              <>
+                <Icon name="st-asks" size={12} className="tbx-mark" />
+                <span className="tbx-warn">Where should this go?</span>
+              </>
+            ) : p.state === "failed" ? (
+              <span className="tbx-bad">Didn't go: {p.error}</span>
+            ) : p.to ? (
+              <>
+                <span className="tbx-arrow" aria-hidden="true">
+                  →
+                </span>
+                <Icon name={placeIcon(p.to)} size={12} />
+                <b>{placeLabel(p.to)}</b>
+              </>
+            ) : null}
+          </span>
+          <span className="tbx-acts">
+            {p.state === "waiting" ? (
+              <Button size="sm" variant="quiet" onClick={() => t.undo(p.id)}>
+                Undo
+              </Button>
+            ) : p.state === "undone" ? (
+              <Button size="sm" variant="quiet" onClick={() => t.redo(p.id)}>
+                Send it again
+              </Button>
+            ) : p.state === "held" ? (
+              p.choices.map((ch, k) => (
+                <Button key={k} size="sm" variant={k ? "secondary" : "primary"} onClick={() => t.pick(p.id, ch)}>
+                  {choiceWords(ch)}
+                </Button>
+              ))
+            ) : p.state === "failed" ? (
+              <Button size="sm" variant="secondary" onClick={() => t.retry(p.id)}>
+                {p.startAnyway ? "Start anyway" : "Try again"}
+              </Button>
+            ) : p.state === "sending" ? (
+              <span className="tbx-muted">Sending…</span>
+            ) : (
+              <span className="tbx-muted">Sent</span>
+            )}
+          </span>
+        </div>
+      ))}
+      <button type="button" className="tbx-more" onClick={() => useSentView.getState().set(true)}>
+        Everything you have sent, and room to write more
+        <Icon name="chev-r" size={12} />
+      </button>
+    </div>
+  );
+}

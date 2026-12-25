@@ -280,7 +280,7 @@ describe("wiring", () => {
     expect(TOASTS).toContain("unsubs.push(installUpdateRecovery(ev));");
   });
   it("in the desktop app, Updated is left to the shell where it drives", () => {
-    expect(TOASTS).toContain("if (c?.managed_by_shell !== true) say();");
+    expect(TOASTS).toContain("if (c?.managed_by_shell !== true) sayDone();");
   });
   it("in the desktop app, update.available toasts for a dev engine (no shell toast there)", () => {
     expect(TOASTS).toContain("if (c?.managed_by_shell === false) show();");

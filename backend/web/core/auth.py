@@ -409,44 +409,44 @@ def phone_pairing_on() -> bool:
         return False
 
 
-def phone_credential_presented(candidates: Iterable[Optional[str]]) -> bool:
-    """Whether one of ``candidates`` (cookie values) is a paired phone's own
-    sign-in (:func:`backend.web.core.mobile_access.phone_credential_valid`)
-    while :func:`phone_pairing_on`. Deliberately NOT part of
-    :func:`token_valid`: everything that hands out or forwards the access
-    token (the ``?token=`` redirect, :func:`may_see_own_token`, the fleet
-    routes) must keep refusing a phone's credential, which signs in that
-    one phone and nothing else."""
+def phone_signed_in(candidates: Iterable[Optional[str]]) -> Optional[dict]:
+    """The paired phone (its public record: ``id``, ``name``, ``kind``,
+    ``can_type``…) whose own sign-in is one of ``candidates`` — the cookies
+    and the ``Authorization: Bearer`` value — while :func:`phone_pairing_on`;
+    else None. Deliberately NOT part of :func:`token_valid`: everything that
+    hands out or forwards the access token (the ``?token=`` redirect,
+    :func:`may_see_own_token`, the fleet routes) must keep refusing a phone's
+    credential, which signs in that one phone and nothing else. Never
+    raises (a broken store signs nobody in)."""
     cands = [c for c in candidates if c][:_MAX_CANDIDATES]
     if not cands or not phone_pairing_on():
-        return False
+        return None
     try:
         from backend.web.core import mobile_access as _mobile_access
 
-        return any(_mobile_access.phone_credential_valid(c) for c in cands)
-    except Exception:  # noqa: BLE001 — a broken store signs nobody in
-        return False
+        for c in cands:
+            phone = _mobile_access.phone_for(c)
+            if phone is not None:
+                return phone
+    except Exception:  # noqa: BLE001
+        pass
+    return None
 
 
-def _public_ticket_route(scope) -> bool:
-    """``GET /m?ticket=…`` while phone pairing is on: the phone has no
-    sign-in yet — the route trades the one-time ticket for one (or answers
-    410 for a spent one). Nothing else is public about ``/m``."""
-    if scope.get("type") != "http" or scope.get("path") != "/m":
+def _public_pair_route(scope) -> bool:
+    """The phone pairing routes (``GET /pair``, ``POST /api/mobile/pair``,
+    ``GET /api/mobile/hello``) while phone pairing is on: the phone has no
+    sign-in yet. See :func:`backend.web.core.mobile_pair.public_route`."""
+    if scope.get("type") != "http":
         return False
-    if scope.get("method", "GET") not in ("GET", "HEAD"):
-        return False
-    qs = scope.get("query_string") or b""
-    if b"ticket=" not in qs:
+    if scope.get("path") not in ("/pair", "/api/mobile/pair", "/api/mobile/hello"):
         return False
     try:
-        from urllib.parse import parse_qs
+        from backend.web.core import mobile_pair as _mobile_pair
 
-        if not parse_qs(qs.decode("latin-1")).get("ticket"):
-            return False
+        return _mobile_pair.public_route(scope)
     except Exception:  # noqa: BLE001
         return False
-    return phone_pairing_on()
 
 
 def cookie_name_for(token: str) -> str:
@@ -488,11 +488,13 @@ def presented_token(scope) -> bool:
     middleware, but only a credential holder may read credentials."""
     headers = scope.get("headers") or []
     cookies = _cookies_from(headers)
-    return (
-        any_token_valid(cookies)
-        or token_valid(_bearer_from(headers))
-        or phone_credential_presented(cookies)
-    )
+    bearer = _bearer_from(headers)
+    if any_token_valid(cookies) or token_valid(bearer):
+        return True
+    # A paired phone's own sign-in, cookie or bearer — but not a phone the
+    # person set to "answer and send": it may not change settings.
+    phone = phone_signed_in(list(cookies) + [bearer])
+    return phone is not None and phone.get("can_type") is not False
 
 
 def tunneled(scope) -> bool:
@@ -1231,7 +1233,7 @@ class AuthMiddleware:
             or _public_voice_act_route(scope)
             or _public_flight_hook_route(scope)
             or _public_flyway_hook_route(scope)
-            or _public_ticket_route(scope)
+            or _public_pair_route(scope)
         )
         member_route = _member_fleet_route(scope)
 
@@ -1283,7 +1285,24 @@ class AuthMiddleware:
         if not auth_enabled() and not tunneled(scope):
             await self.app(scope, receive, send)
             return
-        if public or member_route:
+        if public:
+            await self.app(scope, receive, send)
+            return
+        if member_route:
+            # A member route's handler checks the fleet key or the owner's
+            # token itself. A paired phone calling one (no fleet key, no
+            # owner's token in a cookie or the bearer) still goes through the
+            # phone branch, so what a phone is refused (phone_gate) holds here.
+            mcookies = _cookies_from(headers)
+            mbearer = _bearer_from(headers)
+            phone = None
+            if not (any_token_valid(mcookies) or token_valid(mbearer)):
+                phone = phone_signed_in(list(mcookies) + [mbearer])
+            if phone is not None:
+                from backend.web.core import phone_gate as _phone_gate
+
+                await _phone_gate.serve_phone(self.app, phone, scope, receive, send)
+                return
             await self.app(scope, receive, send)
             return
 
@@ -1296,10 +1315,16 @@ class AuthMiddleware:
             return
 
         # A paired phone's own sign-in (Settings → Your phone, "Each phone
-        # signs in on its own"): a cookie only, never a bearer or ?token=,
-        # and only while the switch is on (phone_pairing_on).
-        if phone_credential_presented(cookies):
-            await self.app(scope, receive, send)
+        # signs in on its own"): its cookie, or its bearer (what the iPhone
+        # app's notification actions and widgets send), never ?token=, and
+        # only while the switch is on (phone_pairing_on). What a phone
+        # reaches is core.phone_gate's: an answer-only phone only its
+        # allow-list, no phone a credential that outlives its sign-out.
+        phone = phone_signed_in(list(cookies) + [bearer])
+        if phone is not None:
+            from backend.web.core import phone_gate as _phone_gate
+
+            await _phone_gate.serve_phone(self.app, phone, scope, receive, send)
             return
 
         # A guest link (backend.web.core.guests): signed in, but only to the
@@ -1386,6 +1411,14 @@ class AuthMiddleware:
                 resp, guest_tok, secure=scope.get("scheme") in ("https", "wss")
             )
             await resp(scope, receive, send)
+            return
+        # A phone that was signed out on the computer: told so, in so many
+        # words ("This iPhone was signed out"), and its dead cookie cleared.
+        from backend.web.core import mobile_pair as _mobile_pair
+
+        gone = _mobile_pair.signed_out_response(headers, _wants_html(headers))
+        if gone is not None:
+            await gone(scope, receive, send)
             return
         if _wants_html(headers):
             await HTMLResponse(login_page_html(), status_code=200)(scope, receive, send)

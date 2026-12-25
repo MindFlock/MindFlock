@@ -7,6 +7,7 @@
 
 import { fullPathHint } from "./serverPaths";
 import { withMemoryConfirm } from "./memoryConfirm";
+import { ApiError } from "../api/client";
 import type { Dispatch, MutableRefObject, SetStateAction } from "react";
 import type { Instance } from "../api/types";
 import { refreshInstances } from "../state/queries";
@@ -24,7 +25,8 @@ import {
 } from "./sessionActions";
 import { tokenize } from "../components/dialogs/FlagChips";
 import type { RunDraft } from "../components/dialogs/NewList";
-import { LANE_LABEL, setLaneWhenReady, type Lane } from "./laneActions";
+import { setLaneWhenReady, type Lane } from "./laneActions";
+import { ROUTE_LABEL, laneOfRoute } from "./autopilot";
 import { clampSplit } from "./runStart";
 import {
   baseBranchFields,
@@ -33,6 +35,26 @@ import {
   submitHoldReason,
   type PlanFolderAction,
 } from "../components/dialogs/newSession";
+import {
+  accountWords,
+  routeFailedWords,
+  startRefusal,
+  type StartAccount,
+} from "../components/dialogs/newSession/startWords";
+
+/** What the dialog had chosen at the press: the route (a saved route's id,
+ * builtin:* or builtin:lane-*; "none" = Just the agent) and its name, and
+ * the "Ask me before it ships" toggle. Read through a ref, because an
+ * immediate start reaches postCreate from a closure several renders old. */
+export type AtPress = { lane: Lane; askFirst: boolean; route: string; routeName: string };
+
+/** The 202 of the one start path (POST /api/instances): the session, how its
+ * route went, and the account the pool picked when it was not the default. */
+export type StartAnswer = Instance & {
+  route?: { plan?: string; flight?: string | null; error?: string };
+  account?: StartAccount;
+  placement?: PlacementDecision;
+};
 
 /** What the create path reads from the dialog at the render it was built in. */
 export interface NewSessionSubmitCtx {
@@ -64,7 +86,7 @@ export interface NewSessionSubmitCtx {
   newFolderBlocked: string;
   provisionBlocked: string;
   draft: RunDraft;
-  laneAtPress: MutableRefObject<{ lane: Lane; askFirst: boolean }>;
+  laneAtPress: MutableRefObject<AtPress>;
   deviceRef: MutableRefObject<string>;
   /** Runs on = Auto: the create carries `place: "auto"` (docs/placement.md). */
   autoRef?: MutableRefObject<boolean>;
@@ -154,7 +176,7 @@ export function newSessionSubmit(ctx: NewSessionSubmitCtx) {
     else if (n >= 2) {
       const c = Math.min(n, draft.concurrency);
       toast(
-        `Started “${name}” — ${n} sessions, ${c === n ? "all at once" : c + " at a time"} · goes as far as ${LANE_LABEL[draft.lane]}`,
+        `Started “${name}” — ${n} sessions, ${c === n ? "all at once" : c + " at a time"} · route ${ROUTE_LABEL[draft.lane]}`,
         { duration: 6000 }
       );
     } else toast("Starting it — the session appears in the rail", { duration: 4000 });
@@ -249,10 +271,14 @@ export function newSessionSubmit(ctx: NewSessionSubmitCtx) {
    * the two apart. Resolves true once the server made the session, false
    * when it refused (the form is back on screen saying why). */
   const postCreate = async (body: Record<string, unknown>): Promise<boolean> => {
-    // The fast-track picked in the dialog, as it stood at the press.
-    // Read through a ref: an immediate start reaches here after a model turn,
-    // from a closure that is several renders old.
-    const { lane, askFirst } = laneAtPress.current;
+    // The route picked in the dialog, as it stood at the press. Read through
+    // a ref: an immediate start reaches here from a closure that is several
+    // renders old. It rides on the create itself (the one start path, SPEC
+    // §8.5): the server checks it before anything is made and starts it on
+    // the session it makes, so there is no second call after the create.
+    const { askFirst, route, routeName } = laneAtPress.current;
+    body.plan = route || "none";
+    body.from = "new";
     setError("Creating…");
     // Close NOW with an optimistic "provisioning" row — the POST can take
     // seconds; on failure the dialog re-opens with fields and error intact.
@@ -273,12 +299,18 @@ export function newSessionSubmit(ctx: NewSessionSubmitCtx) {
       // Start anyway resends it (lib/memoryConfirm). Cancel lands back on the
       // form, which says why.
       const made = await withMemoryConfirm("a new agent", (anyway) =>
-        deviceApi(target)<Instance>("/api/instances", { json: anyway ? { ...body, start_anyway: true } : body })
+        deviceApi(target)<StartAnswer>("/api/instances", { json: anyway ? { ...body, start_anyway: true } : body })
       );
       const inst = { ...made, title: deviceTitle(target, made.title) };
       // Auto sent it elsewhere (or fell back here): say where and why.
-      const placed = placedToast((made as { placement?: PlacementDecision }).placement);
+      const placed = placedToast(made.placement);
       if (placed) toast(placed);
+      // The session was made but its route was not (the session stays, on
+      // Just the agent): say so, in words, rather than leave it to be found.
+      if (made.route?.error) toast(routeFailedWords(inst.title, routeName, made.route.error), { error: true, duration: 9000 });
+      // The pool started it on another account than the default: say which and why.
+      const moved = accountWords(made.account);
+      if (moved) toast(moved, { duration: 6000 });
       // The pending row BECOMES the answer, in place — renamed when the
       // server numbered it ("-2") — before the refresh, so there is never a
       // moment with no row, or with two.
@@ -305,13 +337,18 @@ export function newSessionSubmit(ctx: NewSessionSubmitCtx) {
       // and press Go there; anything else on the Agent tab.
       if (body.plan_first) useUi.getState().openMap(inst.title, { section: "plan" });
       else selectSession(inst.title);
-      // Arming waits for the worktree; it never holds the dialog. A General
-      // session has no route to fly (no commit, no PR).
-      if (lane !== "leave" && !body.general) void setLaneWhenReady(inst.title, lane, askFirst);
+      // "Ask me before it ships" is the one choice the create can't carry
+      // (a lane route arms its lane without it): only when it is ticked does
+      // the lane get re-armed with it, once the workspace is there.
+      const lane = laneOfRoute(route);
+      if (askFirst && lane && lane !== "leave" && !body.general && !made.route?.error)
+        void setLaneWhenReady(inst.title, lane, true);
       return true;
     } catch (err) {
       if (guess) failPendingSession(guess);
-      failCreate((err as Error).message);
+      // A refused route (400 {error, code, field}) is said in plain words;
+      // anything else is the server's own sentence.
+      failCreate(err instanceof ApiError ? startRefusal(err.body, err.message, routeName) : (err as Error).message);
       const ui = useUi.getState();
       // Armed only when there is a reopen to arm it for. Someone who reopened
       // the dialog by hand while the POST was in flight is already looking at

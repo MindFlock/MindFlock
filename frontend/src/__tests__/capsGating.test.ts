@@ -36,7 +36,7 @@ describe("the body-class switch", () => {
 describe("screens and panels declare what they need, and say how to get it", () => {
   it("tags the Workspace screen as needing git, with a git gate linking to its setup", () => {
     expect(src("components/settings/SettingsDialog.tsx")).toContain(
-      'data-caps-need={s.key === "workspace" ? "git" : undefined}'
+      'data-caps-need={def.key === "workspace" ? "git" : undefined}'
     );
     const ws = src("components/settings/screens/Workspace.tsx");
     expect(tagsWith(ws, "data-caps-gate", "git")).toHaveLength(1);

@@ -30,12 +30,14 @@ import { useUi } from "../state/store";
 import { openBehaviors } from "./behaviorsFocus";
 import { jumpToNeedsYou } from "./needsYou";
 import { openTodo } from "./todoHub";
-import { newSession, setView, toggleView } from "./viewMode";
+import { newSession, openRoutesView, setView, toggleView } from "./viewMode";
+import { setTheme } from "./theme";
+import { openSettings } from "./openSettings";
 import { useHubUi } from "./hub";
 import { closeThisPopout, focusMainWindow, isPopoutWindow, popoutView } from "./popout";
 import { postLink } from "./windowLink";
 import { openSessionFinder } from "./sessionFinder";
-import { toggleRouter } from "./promptRouter";
+import { onMac } from "../components/omnibox/platformKeys";
 
 /** One key combination as matched by the dispatcher and stored in the
  * "mf_keymap" overrides ({key, mod, shift, alt}). `mod` true = Ctrl/⌘;
@@ -102,7 +104,8 @@ function voiceTalk(phase: HoldPhase) {
  * components the integrator owns: sidebar order, palette, sheet, settings
  * screens). Injected via installKeymap() and the palette's props. */
 export interface KeymapHost {
-  /** Ctrl+P / Ctrl+Shift+P — open/close the command palette. */
+  /** Ctrl+Space, Ctrl+P / Ctrl+Shift+P, Alt+P (⌘K / ⌘P on macOS) — open or
+   * close the top box (components/omnibox/TopBox). */
   togglePalette(): void;
   /** "?" — open/close the shortcuts cheat sheet. */
   toggleShortcuts(): void;
@@ -192,7 +195,7 @@ export function terminalFocused(): boolean {
  * Visible = present, no `hidden` attribute, no `.hidden` class on it or an
  * ancestor, and not `display:none` where computed style is available. */
 export const OVERLAY_SELECTOR = '[role="dialog"], .modal, .dialog, .palette, [data-modal], .mf-menu';
-const POPOVER_IDS = ["break-screen", "fast-track-menu", "prompts-menu", "notif-pop", "help-menu"];
+const POPOVER_IDS = ["break-screen", "prompts-menu", "notif-pop", "help-menu", "more-menu"];
 
 function elementVisible(el: Element): boolean {
   const h = el as HTMLElement;
@@ -490,7 +493,7 @@ export function chordKeyFor(id: string): string {
 
 /** A chord as a tooltip says it, under the user's rebinding: "Ctrl+K M". */
 export function chordLabel(id: string): string {
-  return "Ctrl+K " + chordKeyFor(id).toUpperCase();
+  return (onMac() ? "⌘⇧K " : "Ctrl+K ") + chordKeyFor(id).toUpperCase();
 }
 
 /** The chord whose user-chosen key took `id`'s DEFAULT letter, or null.
@@ -519,7 +522,7 @@ let _chordPending = false;
 let _chordTimer: ReturnType<typeof setTimeout> | undefined;
 function _enterChord() {
   _chordPending = true;
-  toast("Ctrl+K — waiting for the second key… (Esc cancels)", { duration: 3000 });
+  toast((onMac() ? "⌘⇧K" : "Ctrl+K") + " — waiting for the second key… (Esc cancels)", { duration: 3000 });
   clearTimeout(_chordTimer);
   _chordTimer = setTimeout(() => {
     _chordPending = false;
@@ -617,11 +620,23 @@ export function backToMainWindow() {
 export const KEYMAP: KeymapEntry[] = [
   // -- Navigation ---------------------------------------------------------
   {
+    // The top box (SPEC §5.6): tell your agents, or find. The id stays
+    // "palette" so a rebinding saved under it keeps working.
     key: "p",
     mod: true,
     shift: "any",
     id: "palette",
-    help: ["Navigation", "Ctrl+P / Ctrl+Shift+P", "Command palette"],
+    help: ["Navigation", "Ctrl+Space / Ctrl+P", "The top box: tell your agents, or find (⌘K on a Mac)"],
+    run: () => _host?.togglePalette(),
+  },
+  {
+    // Ctrl+Space, the top box's own key on Windows and Linux. Not on macOS,
+    // where Ctrl+Space switches the input language: ⌘K is the box there
+    // (the Ctrl+K chord prefix below, OD-62).
+    key: " ",
+    mod: "ctrl",
+    aliasOf: "palette",
+    when: () => !onMac(),
     run: () => _host?.togglePalette(),
   },
   {
@@ -647,7 +662,7 @@ export const KEYMAP: KeymapEntry[] = [
     key: "i",
     alt: true,
     id: "intake",
-    help: ["Navigation", "Alt+I", "Incoming work — tickets, PRs and issues"],
+    help: ["Navigation", "Alt+I", "Incoming — tickets, PRs and issues that arrived (Arrived)"],
     // Guarded unlike Alt+N: on macOS Option+I types a dead-key accent, and a
     // surface you open a few times an hour is not worth eating a keystroke
     // someone meant for a text field or a terminal.
@@ -669,6 +684,19 @@ export const KEYMAP: KeymapEntry[] = [
     run: () => toggleView(),
   },
   {
+    // Routes (components/routes/RoutesPage): the lower bar's middle tab of
+    // the loop, on the tab it was last on. Alt like Alt+I / J (SPEC §14.2);
+    // guarded like Alt+I — a terminal or text field keeps the key (readline's
+    // M-r reverts a line; Option+R types ® on macOS) — and nothing happens
+    // behind a dialog.
+    key: "r",
+    alt: true,
+    id: "routes",
+    help: ["Navigation", "Alt+R", "Routes — your saved routes, what runs by itself, and the Canvas"],
+    when: () => !overlayOpen() && !isEditingTarget(document.activeElement),
+    run: () => openRoutesView(),
+  },
+  {
     // Decisions (components/decisions): everything waiting on you as a deck
     // of cards; pressed again, back to the grid. Alt like Alt+I / G (Ctrl+Y's
     // own Y stays the views' toggle alone): Alt+J is free in Chrome, Electron
@@ -678,7 +706,7 @@ export const KEYMAP: KeymapEntry[] = [
     key: "j",
     alt: true,
     id: "decisions",
-    help: ["Navigation", "Alt+J", "Decisions — everything waiting on you, starting at the session you are on (cards: Y yes · N no · J not now · K back · Z undo; a button that commits or pushes takes a click)"],
+    help: ["Navigation", "Alt+J", "Needs you — everything waiting on you, starting at the oldest card; again to go back (cards: Y yes · N no · Enter the filled button · J not now · K back · E details · O open · D diff · Z undo; → and ← still answer this release; a button that commits or pushes takes a click)"],
     when: () => !overlayOpen() && (terminalFocused() || !isEditingTarget(document.activeElement)),
     run: () => setView(useUi.getState().view === "decisions" ? "grid" : "decisions"),
   },
@@ -705,9 +733,10 @@ export const KEYMAP: KeymapEntry[] = [
     key: "s",
     alt: true,
     id: "schedule",
-    help: ["Navigation", "Alt+S", "Schedule — templates that start sessions on their own"],
+    // Incoming › Scheduled (SPEC §8.4.2, `#incoming/scheduled`).
+    help: ["Navigation", "Alt+S", "Incoming › Scheduled — everything on a timer"],
     when: () => !isEditingTarget(document.activeElement),
-    run: () => useUi.getState().openDialogFor("schedule"),
+    run: () => useUi.getState().openDialogFor("intake", "scheduled"),
   },
   {
     // Your list — Decisions' "Your list" tab (or the grid pane when the
@@ -737,17 +766,18 @@ export const KEYMAP: KeymapEntry[] = [
     run: () => popOutCurrent(),
   },
   {
-    // The Router (lib/promptRouter): one box that sends each prompt to the
-    // session it belongs to. Alt+P ("prompt") on the same terms as Alt+S /
-    // Alt+H: free in Chrome, Electron and the pane find bar, and guarded —
-    // a text field or a terminal keeps the key (readline's M-p is history
-    // search; Option+P types π on macOS).
+    // The old Router key opens the top box too (SPEC §5.6): one box that
+    // sends each thought to the session it belongs to. Alt+P ("prompt") on
+    // the same terms as Alt+S / Alt+H: free in Chrome, Electron and the pane
+    // find bar, and guarded — a text field or a terminal keeps the key
+    // (readline's M-p is history search; Option+P types π on macOS). The id
+    // stays "router" so a rebinding saved under it keeps working.
     key: "p",
     alt: true,
     id: "router",
-    help: ["Navigation", "Alt+P", "Router — type a prompt once, it goes to the right session"],
+    help: ["Navigation", "Alt+P", "The top box, to tell your agents anything"],
     when: () => !isEditingTarget(document.activeElement),
-    run: () => toggleRouter(),
+    run: () => _host?.togglePalette(),
   },
   {
     // Shared files (components/hub): open or close the drawer. Guarded like
@@ -813,14 +843,14 @@ export const KEYMAP: KeymapEntry[] = [
   },
   { key: "PageUp", mod: "ctrl", run: () => _host?.cycleWindow(-1) },
   {
-    // Find a session (lib/sessionFinder): the palette, sessions only, matched
-    // on name, branch, task and device. The id stays "filter" — it was the
+    // Find a session (lib/sessionFinder): the top box, sessions first,
+    // matched on name, branch, task and device. The id stays "filter" — it was the
     // rail's filter box — so a rebinding saved under it keeps working. Never
     // from a text field or a terminal (a shell types "/" all day), nor
     // inside a Map tab, where "/" is that map's find box (CodeMapTab).
     key: "/",
     id: "filter",
-    help: ["Navigation", "/", "Find a session — by name, branch, task or device"],
+    help: ["Navigation", "/", "The top box, to find a session — by name, branch, task or device"],
     when: () => {
       if (isEditingTarget(document.activeElement)) return false;
       if ((document.activeElement as HTMLElement | null)?.closest?.(".cm-root")) return false;
@@ -840,7 +870,26 @@ export const KEYMAP: KeymapEntry[] = [
     when: () => !isEditingTarget(document.activeElement) && !skyOwnsSheet(),
     run: () => _host?.toggleShortcuts(),
   },
+  {
+    // Settings (a page, SPEC §9). Ctrl+, (⌘, on a Mac), the key every
+    // desktop app gives its settings; a text field keeps nothing it needs.
+    key: ",",
+    mod: true,
+    id: "settings",
+    help: ["Navigation", "Ctrl+,", "Settings"],
+    run: () => openSettings(),
+  },
   // -- View ----------------------------------------------------------------
+  {
+    // Light ⇄ dark (SPEC §14.2): the theme row of the upper bar's ⋯ More.
+    // Fires from a terminal too (readline has no C-S-l), and behind nothing.
+    key: "l",
+    mod: true,
+    shift: true,
+    id: "theme",
+    help: ["View", "Ctrl+Shift+L", "Light theme / dark theme"],
+    run: () => setTheme(!useUi.getState().themeLight),
+  },
   // Ctrl+R reloads ONLY while no terminal is focused: with a terminal
   // focused the key falls through to the shell as reverse-i-search (\x12),
   // matching VSCode's "the terminal owns the keys" rule. The desktop
@@ -857,7 +906,16 @@ export const KEYMAP: KeymapEntry[] = [
   // -- Focused session -----------------------------------------------------
   // Commit lives on the Ctrl+K C chord (with the other git verbs) — see
   // CHORDS above.
-  { key: "k", mod: true, label: "the Ctrl+K chord prefix", popout: true, run: () => _enterChord() }, // chord prefix
+  // On macOS ⌘K is the top box and the chords move to ⌘⇧K (OD-62); a pop-out
+  // window has no top box, so ⌘K stays its chord prefix there.
+  {
+    key: "k",
+    mod: true,
+    label: "the Ctrl+K chord prefix (⌘K: the top box on a Mac)",
+    popout: true,
+    run: () => (onMac() && !isPopoutWindow() ? _host?.togglePalette() : _enterChord()),
+  }, // chord prefix
+  { key: "k", mod: true, shift: true, label: "the ⌘⇧K chord prefix on a Mac", popout: true, when: () => onMac(), run: () => _enterChord() },
   {
     key: "w",
     mod: true,

@@ -57,8 +57,8 @@ export interface FeatureTip {
 export const FEATURE_TIPS: readonly FeatureTip[] = [
   {
     id: "palette",
-    feature: "Command palette",
-    text: "The magnifier finds a session; the command palette (its shortcut) finds any action or setting by name.",
+    feature: "The top box",
+    text: "The top box sends what you write to the right session, or finds a session, a command or a setting by name.",
     anchor: "#palette-btn",
     keys: "palette",
     tryLabel: "Open it",
@@ -90,13 +90,15 @@ export const FEATURE_TIPS: readonly FeatureTip[] = [
     used: (w) => Object.values(w.lastTab).includes("queue"),
   },
   {
+    // The Overview is Routes › Canvas since 1.0; its door is the lower
+    // bar's Routes tab (the id keeps the progress people already have).
     id: "sky",
-    feature: "The Overview",
-    text: "The Overview shows every session's route at once, and which ones wait on you.",
-    anchor: "#view-sky-btn",
-    keys: "view",
-    tryLabel: "Show the Overview",
-    used: (w) => w.view === "sky",
+    feature: "Routes",
+    text: "Routes shows every session's route, what runs by itself, and the Canvas: every route at once on one map.",
+    anchor: "#view-routes-btn",
+    keys: "routes",
+    tryLabel: "Show Routes",
+    used: (w) => w.view === "sky" || w.view === "routes",
   },
   {
     id: "intake",
@@ -106,15 +108,6 @@ export const FEATURE_TIPS: readonly FeatureTip[] = [
     keys: "intake",
     tryLabel: "Open Incoming work",
     used: (w) => w.openDialog === "intake",
-  },
-  {
-    id: "schedule",
-    feature: "Schedule",
-    text: "Schedule starts a session from a saved template on a timer: daily, on weekdays or once.",
-    anchor: "#schedule-btn",
-    keys: "schedule",
-    tryLabel: "Open Schedule",
-    used: (w) => w.openDialog === "schedule",
   },
   {
     id: "phone",

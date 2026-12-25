@@ -2,8 +2,8 @@
  * Schedule lives, Create a template, Name + Folder (what makes it runnable),
  * Task, Run on a schedule (and its next-runs line), ▶ Run now.
  *
- * Step 1 rings the top-bar button; in the first hour that button is hidden
- * until a template exists, so the list falls through to the dialog's own
+ * Step 1 rings ⋯ More, where Schedule's row is until Incoming › Scheduled
+ * holds it (T-019 took its top-bar button away), else the dialog's own
  * create button. Steps 3–5 ring the form's fields once it is open (they
  * centre while it isn't), and step 5 rings the compact Schedule… row too. */
 import type { TourDef } from ".";
@@ -13,7 +13,7 @@ export const SCHEDULE_TOUR: TourDef = {
   title: "Schedule",
   steps: [
     {
-      target: '#schedule-btn, #more-btn, [data-tour="schedule-new"], #templates-new, #schedule-empty-create',
+      target: '#more-btn, [data-tour="schedule-new"], #templates-new, #schedule-empty-create',
       title: "Sessions you'll want again",
       body: "Schedule starts sessions and saved routes on a timer — a template is a folder, an agent and a task, ready in one click.",
     },

@@ -2,7 +2,7 @@
  * is the table of .100x common.md, and the chip code reads it. */
 
 import { describe, expect, it } from "vitest";
-import { code, css } from "./sourceText";
+import { css } from "./sourceText";
 import {
   ACTION_WORDS,
   NEED_YOU_COUNT_CLASS,
@@ -95,10 +95,11 @@ describe("the tones in CSS", () => {
     expect(idx.indexOf("tones.css")).toBeGreaterThan(idx.lastIndexOf("layer(components); /* 350"));
   });
 
-  it("the top bar's need-you counts wear it; the bell's alert badge does not", () => {
-    expect(css("components/TopBar.css")).toMatch(/#topbar \.tb-count\.mf-count-need-you \{[^}]*background: var\(--tone-attention\);/);
-    const bar = code("components/TopBar.tsx");
-    expect(bar).toContain('className={"tb-count " + NEED_YOU_COUNT_CLASS}');
+  it("the lower bar's Needs you tab wears the attention colour; the bell's alert badge does not", () => {
+    // The upper bar has no counts since 1.0; the Needs you tab's state icon
+    // turns the attention colour while anything needs you (LowerBar, T-019).
+    expect(css("components/LowerBar.css")).toMatch(/\.lb-tab \.lb-attn \{[^}]*color: var\(--attn\);/);
+    expect(css("components/TopBar.css")).not.toContain("tb-count");
     // The bell's "N need you" row: its state icon wears it (a ui/Menu row, T-024).
     expect(css("components/NotificationsBell.css")).toMatch(/\.notif-waiting \.mf-mrow-ic \{[^}]*color: var\(--tone-attention\);/);
   });

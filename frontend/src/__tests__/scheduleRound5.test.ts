@@ -320,7 +320,8 @@ describe("the Schedule tour", () => {
       "Let it start by itself",
       "Try it once now",
     ]);
-    expect(steps[0].target.split(",")[0]).toBe("#schedule-btn");
+    // ⋯ More holds Schedule's row since the bar lost its button (T-019).
+    expect(steps[0].target.split(",")[0]).toBe("#more-btn");
     expect(steps[0].target).toContain("#templates-new");
     for (const hook of ["schedule-new", "schedule-name", "schedule-folder", "schedule-task", "schedule-when", "schedule-run"])
       expect(steps.map((s) => s.target).join(" ")).toContain(`[data-tour="${hook}"]`);

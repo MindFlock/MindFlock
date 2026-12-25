@@ -26,7 +26,7 @@ describe("the New form's order", () => {
     expect(page2.slice(0, at('id="new-advanced"'))).not.toContain("<ModelRow");
   });
   it("More options' summary names the model, and a picked one", () => {
-    expect(DIALOG).toContain('"model, name, how far it goes, templates"');
+    expect(DIALOG).toContain('"model, name, route, templates"');
     expect(DIALOG).toContain('if (profileModel) moreBits.unshift("model " + profileModel);');
   });
   it("Runs on stays above the form", () => {

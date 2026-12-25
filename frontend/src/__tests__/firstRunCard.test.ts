@@ -1,7 +1,7 @@
 /** T-080: the first-run card (components/firstrun). One full-window card,
  * three steps (Agent · Project · First task), the welcome line above the
  * agent step, Enter / Back / Esc, the step kept on the server so quitting on
- * step 2 opens step 2 again, Skip setup on every step, a lazy chunk, and no
+ * step 2 opens step 2 again, Skip setup on every step, in the main bundle, and no
  * theme or bird step. */
 
 import { createElement } from "react";
@@ -170,13 +170,15 @@ describe("where the person is, on the server", () => {
   });
 });
 
-describe("a lazy chunk", () => {
-  it("App mounts the gate; only the gate imports the card, lazily", () => {
+describe("in the main bundle", () => {
+  // Not a lazy chunk: a second one beside the Canvas makes the bundler move
+  // every module they share with the app out of app.js into one more file.
+  it("App mounts the gate; only the gate imports the card, and not lazily", () => {
     expect(APP_SRC).toContain('import { FirstRunGate } from "./components/firstrun/FirstRunGate";');
     expect(APP_SRC).toContain("<FirstRunGate />");
     expect(APP_SRC).not.toMatch(/from "\.\/components\/firstrun\/FirstRun"/);
-    expect(GATE_SRC).toContain('const FirstRun = lazy(() => import("./FirstRun"));');
-    expect(GATE_SRC).not.toMatch(/^import [^;]* from "\.\/FirstRun";/m);
+    expect(GATE_SRC).toContain('import FirstRun from "./FirstRun";');
+    expect(GATE_SRC).not.toMatch(/import\("\.\/FirstRun"\)/);
   });
 
   it("draws with tokens only: no colour literal, the accent only on Continue", () => {
@@ -221,10 +223,14 @@ describe("after Skip setup: the empty Terminals view and the Finish setting up c
     expect(showSetupCard({ sessions: 0, status: status([]), onboarded: false })).toBe(true);
   });
 
-  it("counts what is left: required steps to do, steps to connect still open, never the phone", () => {
-    expect(setupLeft(status([]))).toBe(5);
-    expect(setupLeft(status(["tools", "agent_login", "repo"]))).toBe(2);
-    expect(setupLeft(status(["tools"]), true)).toBe(2);
+  it("counts what is left (SPEC §10.2): your agent while a required step is to do, then GitHub, your tracker, your phone", () => {
+    expect(setupLeft(status([]))).toBe(4);
+    expect(setupLeft(status(["tools", "agent_login", "repo"]))).toBe(3);
+    expect(setupLeft(status(["tools"]), true)).toBe(3);
+    // Finishing the first run with Start picked the agent and started it:
+    // only Skip setup leaves the agent to the list.
+    expect(setupLeft(status(["tools"], { step: 3, done: true, skipped: false }))).toBe(3);
+    expect(setupLeft(status(["tools"], { step: 2, done: true, skipped: true }))).toBe(4);
     expect(chipLabel(undefined)).toBe("Finish setting up");
   });
 });

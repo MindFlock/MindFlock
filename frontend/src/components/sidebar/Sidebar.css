@@ -396,37 +396,6 @@ body.narrow .sidebar-resizer {
   border-color: var(--red);
 }
 
-/* The guest-link kill switch (GuestBar): shown while a link or the public
-   tunnel is live, never to a guest. */
-#guest-bar {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin: 4px 8px 2px;
-  padding: 4px 8px;
-  font-size: 11px;
-  border-radius: var(--radius);
-  border: 1px solid color-mix(in srgb, var(--red) 55%, var(--border));
-  background: color-mix(in srgb, var(--red) 10%, transparent);
-}
-#guest-bar .gb-text {
-  flex: 1;
-  color: var(--text);
-}
-#guest-bar .gb-kill {
-  font: inherit;
-  padding: var(--ctl-pad-xs);
-  min-height: var(--ctl-h-xs);
-  border-radius: var(--radius-sm);
-  border: 1px solid var(--red);
-  color: var(--red);
-  background: transparent;
-  cursor: pointer;
-}
-#guest-bar .gb-kill:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--red) 15%, transparent);
-}
-
 /* A peer's group header: a dot (connected / offline) before "Erik ·
    connected". While their link is down the group and its remembered rows
    stay a minute, greyed (lib/peerSessions installPeerRowMemory). */
@@ -443,123 +412,6 @@ body.narrow .sidebar-resizer {
 .device-group.peer-offline .dev-name {
   color: var(--muted);
   font-style: italic;
-}
-
-/* The View row (ViewRow in Sidebar.tsx): one line, calm. At its start
-   either "View" or — only while Terminals is the view — Terminals' pane
-   counts (Auto 1 2 4 9, the .vm chips of SidebarRow.css); at its end the
-   three views as ONE segmented control of icons (Terminals, Overview,
-   Decisions), named by their tooltips and aria-labels. No words on the view
-   buttons, so the row fits the default rail width beside nothing else. */
-#view-modes {
-  justify-content: space-between;
-  gap: 6px;
-}
-
-/* "Panes on screen" over Auto 1 2 4 9 (only while they show). */
-#sidebar .vm-caption {
-  margin: 0 0 -2px 2px;
-  color: var(--muted);
-  font-size: 10.5px;
-  line-height: 1.3;
-}
-
-#view-modes .vm-nums {
-  display: flex;
-  flex: 1;
-  min-width: 0;
-  max-width: 150px;
-  gap: 3px;
-}
-
-/* A little side padding, so a squeezed chip ("Auto" is a word among digits)
-   never runs its label into its border; Auto takes a bigger share. */
-#view-modes .vm-nums .vm {
-  padding: 3px;
-}
-
-#view-modes .vm-nums .vm[data-view="auto"] {
-  flex: 1.6;
-}
-
-/* The segmented control: one bordered group, a hairline between segments,
-   the active one filled with the accent. */
-#view-modes .vt-seg {
-  display: inline-flex;
-  flex: none;
-  margin-left: auto;
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  background: var(--panel-2);
-  overflow: hidden;
-}
-
-#view-modes .vt {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 3px;
-  cursor: pointer;
-  font-size: 11px;
-  min-width: 26px;
-  padding: 3px 7px;
-  min-height: var(--ctl-h-sm);
-  border: 0;
-  border-radius: 0;
-  background: transparent;
-  color: var(--muted);
-}
-
-#view-modes .vt + .vt {
-  border-left: 1px solid var(--border);
-}
-
-#view-modes .vt:hover {
-  color: var(--text);
-  background: var(--panel);
-}
-
-#view-modes .vt:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: -2px;
-}
-
-#view-modes .vt.active {
-  background: var(--accent);
-  color: var(--accent-ink);
-}
-
-#view-modes .vt-icon {
-  flex: none;
-}
-
-/* What needs you (lib/needsYou): the top bar's count (TopBar.css .tb-count),
-   a hair shorter so the segment keeps the row's height. The attention tone
-   (styles/tones.css .mf-count-need-you, restated here for the id's weight),
-   a halted route included: the count is one idea. */
-#view-modes .vt-count {
-  min-width: 12px;
-  height: 12px;
-  padding: 0 3px;
-  border-radius: var(--radius);
-  font-size: 9px;
-  font-weight: 700;
-  line-height: 12px;
-  text-align: center;
-  font-variant-numeric: tabular-nums;
-  background: var(--tone-attention);
-  color: var(--tone-attention-ink);
-}
-
-/* The Overview in a window of its own (lib/popout): the rail row's ⧉, here. */
-#view-modes .vt-out {
-  font-size: 11px;
-  line-height: 1;
-  color: var(--accent);
-}
-
-#view-modes .vt.active .vt-out {
-  color: inherit;
 }
 
 /* A favorite's star before its name (lib/favorites). */
@@ -786,46 +638,6 @@ body.narrow .sidebar-resizer {
   height: 5px;
   border-radius: 50%;
   background: var(--accent);
-}
-
-/* The header's ⋯ menu: an inline strip under the header (like Disconnect's
-   confirm), so it never floats over the rows. */
-#sidebar .device-menu {
-  list-style: none;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px 8px;
-  margin: 0 4px 6px 22px;
-  padding: 6px 8px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-md);
-  background: var(--panel-2);
-  font-size: 11px;
-  color: var(--muted);
-}
-
-#sidebar .device-menu .dev-menu-note {
-  flex: 1 0 100%;
-}
-
-#sidebar .device-menu button {
-  padding: 2px 8px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
-  background: var(--panel);
-  color: var(--text);
-  font: inherit;
-  cursor: pointer;
-}
-
-#sidebar .device-menu button.dev-connect {
-  border-color: var(--accent);
-  color: var(--accent);
-}
-
-#sidebar .device-menu button:hover {
-  filter: brightness(1.1);
 }
 
 /* "+8 quiet": the idle rows of a long section, folded (./railPin). */

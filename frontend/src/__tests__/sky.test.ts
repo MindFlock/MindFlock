@@ -297,7 +297,8 @@ describe("the address", () => {
     expect(parseViewHash("#routes/canvas")).toEqual({ view: "sky", focus: "" });
     expect(parseViewHash("#sky")).toEqual({ view: "sky", focus: "" });
     expect(parseViewHash("#sky/fix%20login%2Fx")).toEqual({ view: "sky", focus: "fix login/x" });
-    expect(viewHash({ view: "grid", skyMode: "one", focused: "x" })).toBe("");
+    // Terminals has an address of its own since 1.0 (T-019).
+    expect(viewHash({ view: "grid", skyMode: "one", focused: "x" })).toBe("#terminals");
     const old = parseFlightsHash("#flights/sky/fix%20login%2Fx");
     expect(legacyFlightsRoute(old)).toEqual({ to: "sky", focus: "fix login/x" });
     expect(legacyFlightsRoute(parseFlightsHash("#flights/board"))).toEqual({ to: "sky", focus: "" });

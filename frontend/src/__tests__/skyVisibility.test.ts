@@ -306,7 +306,7 @@ describe("lineWhere: the bar's 'at <stop>'", () => {
 
   it("a fast-track rung", () => {
     const d = sessionDiagram([rowOf("me", { stage: "committed", autopilot: { depth: "pr", state: "running", step: "", reason: "", note: "" } })], "me");
-    expect(lineWhere(d)).toBe("goes as far as Push");
+    expect(lineWhere(d)).toBe("route: Push");
   });
 });
 

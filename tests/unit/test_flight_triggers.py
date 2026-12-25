@@ -599,7 +599,14 @@ def test_hook_route_fires_the_plan_by_token(bare):
         "title": "hook: Grafana: CPU high",
         "url": "",
     }
-    assert made == [{"repo_path": "/repo", "prompt": "Look: hook: Grafana: CPU high"}]
+    assert made == [
+        {
+            "repo_path": "/repo",
+            "prompt": "Look: hook: Grafana: CPU high",
+            # session.started's from: a trigger's start is the route's own.
+            "from": "route",
+        }
+    ]
     assert _state()[p["id"]]["fired_at"] > 0
     rec = ts.load_runs(ts.flight_runs_path())[p["id"]]
     assert rec["last_trigger"] == "hook"

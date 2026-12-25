@@ -45,9 +45,9 @@ export const SETTINGS_TOUR: TourDef = {
       body: "Each session gets a separate worktree, its own branch and copy of your repo, kept in these folders.",
     },
     {
-      target: '[data-tour="settings-advanced"], #settings-advanced-toggle',
-      title: "The rest waits here",
-      body: "Other computers, people, local models, logs and updates live behind Show all settings.",
+      target: '[data-tour="settings-sections"], #settings-nav',
+      title: "Every section, always",
+      body: "Other computers, people, local models, logs and updates each have a section here, none hidden.",
     },
     {
       target: '[data-tour="settings-tours"], #general-tours',

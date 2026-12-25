@@ -1603,6 +1603,35 @@ pane's under `window-size latest` on every alt-tab: the agent re-rendered and
 the pane jumped around its history. `useWsTerm` now sends a size only when it
 changed on that connection, like the Terminals view panes (`repaintNoResize.test.ts`).
 
+## Reports
+
+One page for "how is it going" (`frontend/src/components/reports/`, the
+main view `reports`, address `#reports/<tab>`; Work narrowed to a project is
+`#reports/work/<project>`). One 1080 px column: the title, its lede, five
+tabs with **Export** at their right (the open tab as CSV), then the tab.
+
+| Tab | What it shows | Was |
+|---|---|---|
+| Projects | One row per project: checks on main, open PRs with failing checks, last merge, merged this week, sent back, median time to commit, Verify results, Couldn't do; and each project's merges by week. A row opens Work narrowed to it. Without GitHub the checks column says *Connect GitHub to see checks* | new |
+| Work | The Workflow report, every card, with a project filter | the Workflow Optimizer dialog |
+| Sent back | The Sent back card: this week's share, 8 weeks, the projects sent back most, your own words | the Workflow report's Sent back card |
+| Usage | An account switch, that account's usage, the Usage Optimizer (score, tips, each provider's windows, uptime, time split, tokens), Usage history and what scheduled runs cost | the Usage Optimizer dialog, the Usage popover's history |
+| Couldn't do | The counts by reason and the list, with Mark done and Try again… | the counts in Your list › Couldn't do (the list stays there too) |
+
+Projects are counted across your linked computers
+([web-api.md › Reports](web-api.md#reports)); the other tabs count this
+computer. Charts are greys; amber and red only on a number that needs you or
+failed.
+
+Doors: **Reports** in the lower bar (after Terminals ▾, outside the loop's
+arrows); the top box ("reports", "sent back", "usage", "how is acme-api
+doing"); the Usage popover's **Am I using my plan well? ›**; the foot of Needs
+you › Your answers (Reports › Sent back); and each project's **How it's
+doing** card (`HowItsDoing`, four numbers and *Open in Reports ›*) for
+Settings › Projects to show. The old **Workflow: Optimizer** and **Usage
+Optimizer** commands (their sidebar bars and palette rows) open the Work and
+Usage tabs; their *as a window* commands still open the old panes.
+
 ## Pop-out windows
 
 Any session, and the Overview and Decisions views, can live in a window of its own,
@@ -2041,8 +2070,7 @@ for it, and ⋯ → *Map* opens it any time. A customized header draws
 exactly your choice. Every tab is drawn as its icon, at every width, with its
 name on hover; the open tab adds its word beside the icon while the header
 has room, and a header too narrow for that word drops it too (measured, never
-cut mid-word). Then ⏩
-[Fast-track](#fast-track-) and **Copy all** (copy entire history), and the
+cut mid-word). Then **Copy all** (copy entire history), and the
 session's **memory** number once the server sends one (see *The memory
 number* below). Switched
 off until you want them: the guided
@@ -2456,8 +2484,9 @@ as their first prompt. A worktree with uncommitted or unshipped work is refused
   greyed, noted *Nothing to push yet*; without GitHub connected **Open PR**
   and **Merge PR** are greyed *Connect GitHub to open PRs* — the pane's guided
   button and the `Ctrl+K` chords still answer) ·
-  **Fast-track…** (opens the pane's [⏩ picker](#fast-track-), with the current
-  choice under it) · **Checklist…** (when the session has a branch: Verify on
+  **Route…** (opens the session's Route tab, where its
+  [route](#routes-commit-push-open-a-pr-merge-when-green) is switched, with
+  the current one under it) · **Checklist…** (when the session has a branch: Verify on
   that branch's checklist, `openDialogFor("verify", branch)`) · **Run checks
   now** · **Bring work home…** on a shared folder
 - **Session** — **Rename…** · **Move to a folder…** (this machine's own
@@ -2887,26 +2916,26 @@ dialog or the send box shows "… refused by your guard hook “name”: reason"
 A prompt sent rewritten, or a hook that failed and let the action through,
 raises a toast with both texts or the warning.
 
-### Fast-track (⏩)
+### Routes: Commit, Push, Open a PR, Merge when green
 
-**Fast-track** is the one name for "how far MindFlock carries this session
-once its agent is done". Every control that sets it shows the same five
-choices and the same toggle, and every one **acts right away through the
-server — nothing is pasted into the agent**:
+How far MindFlock carries a session once its agent is done is its **route**.
+1.0 has four one-stop built-in routes for it, beside **Just the agent** (0.x
+called this choice *Fast-track* and *Goes as far as*, and drew it as the ⏩
+button). Every control that sets one **acts right away through the server —
+nothing is pasted into the agent**:
 
-| Choice | What MindFlock does once the agent stops and your hooks pass |
+| Route | What MindFlock does once the agent stops and your hooks pass |
 |---|---|
-| **Off** | Nothing — you take it from there |
+| **Just the agent** | Nothing — you take it from there |
 | **Commit** | Commits with a message written from the diff |
 | **Push** | …and pushes the branch |
-| **Open PR** | …and opens the PR |
+| **Open a PR** | …and opens the PR |
 | **Merge when green** | …and merges it once its checks pass |
 
 **Ask me before it ships** stops one step short of the first outward step
 (a Commit target stops before committing; Push / PR / Merge stop once
 committed) and waits for your go in the bell, which shows the commit message
-and PR title before anything is pushed. It means nothing while fast-track is
-Off.
+and PR title before anything is pushed. It means nothing on Just the agent.
 
 "Once the agent stops" includes the jobs it backgrounded. While the session
 reads Idle but a job it started is still **waiting**
@@ -2915,20 +2944,14 @@ job the agent started is still waiting*, because that job's completion will
 wake the agent. The hold is bounded: after 15 quiet minutes the job counts as
 **stuck** and stops holding, so a wedged job can't block shipping forever.
 
-**The ⏩ button** in each pane head, beside the guided **Commit… / Push /
-Open PR** button, is THE per-session control. It names the target —
-**⏩ Commit**, **⏩ Push**, **⏩ PR**, **⏩ Merge**, with a small circled **?**
-when it asks first, and just **⏩** while it is Off — and a click opens the
-picker:
-Off (`O`), Commit (`C`), Push (`U`), Open PR (`P`), Merge when green (`M`),
-then **Ask me before it ships** (`A`). The current choice is ticked and
-highlighted; arrows, Enter, Esc (back to the terminal) and the letters work,
-and a screen reader follows the highlighted item. The button is a control,
-not a status chip: it is **filled while a run is working** toward the target,
-turns red with **✗** (and the reason in its tooltip) when a run halts, and
-is never hidden while a run is armed — even while the workspace is still
-provisioning. To do *one* step yourself, use the guided button beside it;
-fast-track never takes that slot over.
+**The session's Route tab** shows its route and switches it: with no
+saved route flying, it draws the route picker (Just the agent, Commit, Push,
+Open a PR, Merge when green; saved routes start from the cards below it).
+The tile's ⏩ button and its picker are gone (1.0). A route that is working,
+halted (with the reason) or armed reads on the session's row and in its
+menu's **Route…** note, even while the workspace is still provisioning. To
+do *one* step yourself, use the pane's guided **Commit… / Push / Open PR**
+button; a route never takes that slot over.
 
 **When a run stops on something the agent can fix** — a pre-commit step or
 the repo's verification check failed, CI went red on the PR, or the PR
@@ -2965,31 +2988,32 @@ the failure.
 
 A session that shares its branch with another (a copy session), a team run's
 lead (its team run ships it once) and a one-for-all member (its work merges
-into the team run's one PR) show the picker greyed, with the reason.
+into the team run's one PR) show the route picker greyed, with the reason.
 
-**Other ways in**, all to the same picker or the same choices:
+**Other ways in**, all to the same routes:
 
-- `Ctrl+K F`, the row's › menu (**Fast-track…**, with the current choice)
-  and the palette (**Fast-track… — name**) open the ⏩ picker on that pane.
-- The **New** dialog: **Fast-track to** (one line, and on the "Set it up
-  myself" form) or **Fast-track each to** (a list — Incoming work's **Start
-  together…** opens New this way). **Off unless you pick**: a single session
-  (one line, or the form) always starts Off; a list starts on the Settings
-  default below.
-  Fast-track commits for *this* session, so it gets its own worktree:
-  choosing **This folder directly** turns fast-track Off (the radio
-  says so).
-- The **Commit** dialog: **Then fast-track to** Off / Push / Open PR /
-  Merge when green, plus ask-first — the commit happens now, the rest
+- `Ctrl+K F`, the row's › menu (**Route…**, with the current route) and the
+  palette (**Route… — name**) open that session's Route tab.
+- The **New** dialog: **Route** (one line, and on the "Set it up myself"
+  form) or **Each one's route** (a list — Incoming work's **Start
+  together…** opens New this way). A single session starts on **Settings →
+  Routes & checks → Default route for new sessions** (`repository.default_route`;
+  unset, Just the agent — what 0.x did); a list starts on the batch default
+  below. New offers Just the agent and the four lane routes; other saved
+  routes are greyed there for now. A route that ships commits for *this*
+  session, so it gets its own worktree: choosing **This folder directly**
+  sets the route to Just the agent (the radio says so).
+- The **Commit** dialog: **Then, by itself** Just the agent / Push / Open a
+  PR / Merge when green, plus ask-first — the commit happens now, the rest
   follows.
-- **Settings → Workspace → Fast-track goes as far as**: *"New sessions
-  start Off; batches and ticket runs start at this default."* A batch is a
-  list in New or Incoming work's Start together; a team run the MCP's
-  `start_team_run` starts without a fast-track takes it too. Unset, it is **Off**.
-  A ticket source keeps its own **Fast-track tickets to** in Incoming work, which
+- **Settings → Workspace → Default route for batches**: *"New sessions start
+  on Just the agent; batches and ticket runs start on this route."* A batch
+  is a list in New or Incoming work's Start together; a team run the MCP's
+  `start_team_run` starts without a route takes it too. Unset, it is **Just
+  the agent**. A ticket source keeps its own route in Incoming work, which
   never offers Merge and never falls back to this setting.
 
-Under the hood a fast-track target is what the API calls a `lane`:
+Under the hood a lane route is what the API calls a `lane`:
 `POST /api/instances/{title}/lane` (`{lane: "leave"|"commit"|"push"|"pr"|
 "merge", ask_first}`; `leave` is Off), the row's `lane` field and the MCP's
 `lane` parameters. See [web-api.md](web-api.md) and
@@ -3060,16 +3084,58 @@ that listed the Thread drops it silently. The agents' mailbox (MCP
 
 ## Code map (Map tab): the Code Tree, zones and the plan loop
 
-Every git session can open a **Map** (⋯ → *Map*, the palette's *Map*, the
-`M` chord; never without git). It answers "what is this code, where is this
-agent working, what depends on what it changed, and what may it touch at all"
-— as one picture of the worktree, the **Code Tree**. It is not a default tab
-of the pane header any more (switch it on in Customize → Pane header to keep
-it there): it comes when it helps.
+Every git session can open a **Map** (⋯ → *Code map*, the palette's *Map*,
+the `Ctrl+K M` chord; never without git). It answers "what is this code, where
+is this agent working, what depends on what it changed, and what may it touch
+at all" — as one picture of the worktree, the **Code Tree**.
+
+**The Code tree switch (OD-82).** The tile has **no Map tab** unless
+**Settings › Experimental › Code tree** is on (per browser, `mf_code_tree`,
+`components/settings/experimental/CodeTree.tsx`). It is off on a new install;
+a browser that opened a Map in the last 30 days (`mf_codemap_seen`) finds it
+on, marked *On: you used it before*, and that first value is written down so
+it never flips later by itself. On, the default tile head shows the Map tab
+again for git sessions (a customized head keeps the person's choice), the Map
+arrives by itself as below, and each Diff file header gets its **Map** button
+back. Either way nothing builds the tree ahead of a click: no pane prefetches
+it and the server does not warm it at boot; it is built when its tab is
+opened.
+
+**The rules are not behind the switch.** Keep out, Only here, fences, the
+push gate and Plan first are enforced by the server whether the switch is on
+or off. Every link that lands on them still opens the Map panel, as the tab
+you are on, with the switch off: ⋯ → *Code map*, `Ctrl+K M`, the palette's
+*Map*, the rail's zone chip, a refused push or a commit warning (*Open map*), the Make PR dialog's
+*Could break*, a red-zone toast, a plan card in Needs you, Your list's plan rows, the Sky's
+*Review the plan*, and New's *Plan first*. Leave that tab and, with the
+switch off, it leaves the head.
+
+**What the Map knew that mattered** is on the Diff tab (below), always.
+
+### A changed file's facts (Diff tab)
+
+Each file header on the Diff tab (and the one-file view's toolbar) carries,
+when true, two facts (`components/grid/DiffFacts.tsx`):
+
+- **also changed by billing-export** — amber, with the merge icon: another
+  started session on the same repo has its own uncommitted or unmerged change
+  in the same file. Tooltip: *billing-export changed this file too. Whichever
+  is merged second has to be redone on top of the first.* Several names read
+  "a, b and 3 more".
+- **3 files import it** — muted: how many files of this worktree import it.
+  Tooltip: *A change here can break them.*
+
+The server works them out (`GET /api/instances/{title}/diff/facts`,
+`backend/web/core/file_facts.py`) from each session's changed files (against
+its fork point) and the import index the Code tree keeps; nothing runs at
+session start. The tab asks when it opens and again whenever any session of
+the same repo moves its diff stats in the session list (a turn that ended with
+an edit, a commit, a revert), so both sides name each other within one turn.
+An older server without the route shows no facts.
 
 ### When the Map shows up by itself
 
-The Map **arrives**; it never takes over. In the moments below, the session's
+Only with the Code tree switch on. The Map **arrives**; it never takes over. In the moments below, the session's
 pane header gains a **Map** tab with a small gold dot, and its tooltip says
 why it is there (*Map — the agent's plan names 4 files — see them before you
 say Go.*). It never switches the tab you are on, never moves the keyboard,
@@ -3405,25 +3471,17 @@ course (hover for the paths that were in force).
 draws unless it is showing and the window is visible (`GET …/code-map/live`
 every 2 s).
 
-**Preload.** Opening the Map used to pay for everything at once: the server
-listed the files and read every source file for the import graph (about 3 s for
-a 3k-file repo after a restart), then the browser laid the tree out. Now three
-things happen ahead of the click, so the first open is a cache hit:
+**No preload (OD-82).** The Map is the **Code tree** now, off by default in
+Settings › Experimental, and nothing builds it ahead of a click: no pane
+prefetches it on focus and the server does not warm every session at boot
+(`MINDFLOCK_CODE_MAP_WARM=1` brings that boot warm-up back for a developer; it
+never runs under pytest). The tree is built when its tab is opened:
 
-- **The focused pane prefetches** its Map 1.5 s after it gets focus (git
-  sessions, not already on the Map): `GET …/code-map` once, then the layout, into
-  the same caches the tab reads. Nothing polls until the tab is opened, and
-  only the focused pane does this, never all nine.
-- **The server warms every session at boot**, one worktree at a time, starting
-  45 s after boot (past the 30 s quiet window and the background revive's
-  start, so it never competes with terminals and agents coming up), within 90 s
-  in all (`MINDFLOCK_CODE_MAP_WARM=0` turns it off; it never runs under
-  pytest). A Map opened before then still gets the prefetch below.
 - **The per-file scan memo is kept on disk**
   (`~/.mindflock-assistant/.code-map-cache/`), so a restart re-reads only the
   files that changed since.
 
-Measured with a server made to take 3 s for the snapshot: the Map became usable
+Measured before OD-82 removed the prefetch, with a server made to take 3 s for the snapshot: the Map became usable
 3.2 s after the click without the prefetch and 0.4 s after it with the prefetch. The layout search runs in a Web Worker (`/codetree-worker.js`)
 behind a "Growing the tree…" state with progress (a failed layout says
 "Couldn't grow the tree" with **Retry**); its placements are cached
@@ -4156,18 +4214,26 @@ text is shown as text. Holding Enter sends one question; a question asked
 within 1.2 s of the last waits out the gap. Not shown to a guest (no row, no
 palette entry, and the server refuses one).
 
-## Router
+## Sending to a session
 
-One chat box for all your sessions: type what you want done, and it goes to
-the session working on it (`frontend/src/components/router/`,
-`lib/promptRouter.ts`; the server's `core/prompt_router.py`, the
-[Router routes](web-api.md#router)). Open it with the top bar's **Router**
-button (it folds into ⋯ on a narrow bar, like Schedule), **Router…** in the
-palette, or `Alt+P`. Never for a guest.
+Type what you want done and the work box sends it to the right session: the
+one already on it, or one you name. There is no separate window for it (0.x
+had one, Alt+P; Alt+P now opens the top box). The pieces:
+`frontend/src/components/omnibox/` (the top box; `placer.ts` is the client
+side of the engine), `frontend/src/components/work/` (the work box, Recently
+sent); the server's `core/prompt_router.py` and its
+[routes](web-api.md#sending-to-a-session). Never for a guest.
 
-**Where it sits.** A floating card on the right, under the top bar; a
-full-width sheet on a phone. Not a modal: the app stays live behind it. ✕ or
-Esc closes it (Esc during the Undo pause undoes instead).
+**Where you type.** The top box (Ctrl+Space, Ctrl+P, Alt+P): Enter sends each
+thought where it belongs, and the list under the box becomes the trail, each
+piece waiting 5 seconds with **Undo** before anything reaches anyone. Tab
+reaches the work box's four destinations; its **Send to api-auth** shows the
+toast "Sent to api-auth — <first words>" with **Undo** for 4 seconds, and
+nothing is typed into the session until they are up, so Undo truly takes it
+back unread (the words come back in the top box, to send elsewhere). Either
+way the session's tile then says "You sent: <first words>" until the agent
+replies. Several names at the front (`@api-auth @billing-export pull the
+latest main`) send the same words to each.
 
 **How it picks.** In order, the first that answers:
 
@@ -4186,31 +4252,29 @@ Esc closes it (Esc during the Undo pause undoes instead).
    session whose name, repo, branch or task shares the prompt's rarer words.
    A word most sessions share (their common repo's name) counts for little.
 
-**Sure → sent, with Undo.** A sure pick shows "→ session" with **Undo** and
-a bar that empties over 3 seconds, then sends. Nothing is typed until the
-pause ends, so Undo really takes it back (the text returns to the box).
+**Not sure → it waits for you.** A thought it is not sure about is held, with
+its two best places as buttons (a session, a new session, an idea); a single
+thought also has the work box's **Wrong one?**, which lists every other
+session. **Always ask before sending** (in Recently sent) makes the work box
+never pre-select Send. A new session needs no extra click from the top box;
+while memory is low its piece says so and offers **Start anyway**.
 
-**Not sure → it asks.** Up to three sessions as buttons, the likeliest first,
-then **New session in <repo>** (where `core/repo_guess` would start it;
-filled when the pick is new work), then Cancel. Nothing is sent until you
-click. A new session is never started without that click: its name comes from
-the task, the prompt is its first message, and while memory is low it asks
-**Start anyway** first, as the New dialog does. **Always ask before sending**
-(under the box, off by default) makes every prompt ask.
-
-**Bubbles.** Each sent prompt stays as a bubble with "→ <session>" (click it
-to open the session), a small line saying how it was picked and why, and what
-happened: "waiting its turn" when the session was showing a question or the
-usage-limit menu (it is queued, never typed over), "new session", or "didn't
-send: <why>". **Wrong one?** asks again with the other likely sessions and
-sends it there; the first bubble is marked "wrong one". The history (the last
-200) lives on the server, so a reload or another browser shows the same
-window; **Clear** empties it.
+**Recently sent.** The last 20 sends, newest first, in the top box: the
+trail's **Everything you have sent, and room to write more**, the palette's
+**Recently sent…**, or What's new's 0.24 "Show me". Each row: the words, "to
+<session>" (click it to open the session), when, and what happened ("waiting
+its turn" when the session was showing a question or the usage-limit menu, so
+it was queued and never typed over; "new session"; "didn't send: <why>";
+"wrong one"); the row's tooltip says how it was picked. **Send again** puts
+the words back in the box. **Wrong one?** sends a delivered one to the session
+you pick (with the same 4-second Undo) and marks the first "wrong one". The
+head has **Always ask before sending** and **Clear**. The history (the last
+200) lives on the server, so a reload or another browser shows the same list.
 
 Sending goes through the same path as typing into a session
 (`POST /api/instances/{title}/send` with `dialog_safe`), so a paused, held or
-over-budget session refuses it the same way, and the reason shows on the
-bubble.
+over-budget session refuses it the same way, and the reason shows in the
+trail or the toast.
 
 ## Shared files
 
@@ -4628,13 +4692,13 @@ built-in alias.
 | `Ctrl+P` / `Ctrl+Shift+P` | Command palette (fuzzy: focus session, rename, send/queue, commit/push/PR/IDE, work, settings, doctor, shortcuts…) |
 | `Ctrl+B` | Toggle sidebar |
 | `Ctrl+N` / `Alt+N` | New-session dialog — in the Overview, a new-session card in the middle of the view |
-| `Alt+I` | Incoming work — tickets, PRs and issues waiting to become sessions |
+| `Alt+I` | Incoming — tickets, PRs and issues waiting to become sessions (Arrived; `Alt+S` opens Scheduled) |
 | `Alt+T` | Your list — your own to-dos and notes, Decisions' Your list tab (the pinned pane instead, if you pinned it) |
 | `Ctrl+Y` | Switch views — Terminals, Routes and Needs you in turn (the Overview is Routes › Canvas; see [Two views](#two-views-terminals-and-overview)); fires from a terminal too, never from a text field or behind a dialog |
 | `Alt+J` | Decisions — everything waiting on you, one card at a time; again goes back to the Terminals view (see [Decisions](#decisions-what-waits-on-you-in-one-place)); fires from a terminal too, never from a text field or behind a dialog |
 | `Alt+V` | Verify — pushed changes nobody has checked |
-| `Alt+S` | Schedule — templates (and scheduled flyways) that start sessions on their own |
-| `Alt+P` | Router — type a prompt once, it goes to the right session (see [Router](#router)); again closes it. Not from a text field or a terminal |
+| `Alt+S` | Incoming › Scheduled — templates (and scheduled flyways) that start sessions on their own |
+| `Alt+P` | The top box — tell your agents anything; each thought goes to the right session (see [Sending to a session](#sending-to-a-session)); again closes it. Not from a text field or a terminal |
 | `Ctrl+T` (`Alt+Space` is the browser-safe alias: Chrome reserves Ctrl+T for a new tab) | Talk to the focused session through the top-bar mic — hold it (hold-to-talk) or press once to start and again to stop (click-to-talk), following the mic's push-to-talk mode. Works while a terminal has focus; the keystroke never reaches the terminal (no readline transpose; Option+Space on a Mac types no non-breaking space either). Key-repeat while held is ignored, and letting go of either key — or switching away from the window — ends a hold. The keymap only reports the key: it fires a `mindflock:voice-talk` window event with `detail.phase` `"down"` / `"up"`, and the mic decides what that means. Rebindable like the rest; a rebind applies to the release as well as the press |
 | `Ctrl+Tab` / `Ctrl+Shift+Tab` (also `Ctrl+PgDn` / `Ctrl+PgUp`) | Next / previous window — sessions and open windows (assistant, logs, extension panes), one list |
 | `Ctrl+1…9` / `Alt+1…9` | Focus the Nth sidebar row — a session or a window, matching the number badges |
@@ -5007,7 +5071,7 @@ and *To send text to a session that's already running, use Prompts.*, with
   (*today 09:00 · 12 min · 3% of 5-hour · 0.6% of week · 41k tokens*, with
   *(window reset)* and *shared* where they apply) and a note when some runs
   shared the limit with other sessions. Before any run: *No runs measured
-  yet*. A saved route's **When … starts** dialog shows the same line.
+  yet*. A saved route's right column on Routes › Saved says it as **Usually**.
 - **Not scheduled (n)** *run now or add a schedule* — the templates without a
   schedule, each with **▶ Run now**, **Schedule…**, **Edit** and **Delete**.
 - **Scheduled flyways (n)** *flyways that take off by themselves* — the
@@ -5029,38 +5093,65 @@ and *To send text to a session that's already running, use Prompts.*, with
   starting. With no scheduled flyway the section is not drawn
   at all (`scheduledFlyways` / `flywayNextLine` in `TemplatesDialog.tsx`).
 
-<a id="route-starts"></a>**When “<route>” starts** (`TakeoffDialog.tsx`; a scheduled saved
-route's **Edit** here, and **What starts it…** in a saved route's menu on the
-shelf or in All stops). Left-aligned labelled rows; the head and the footer
-(**Cancel** / **Save**) stay in view while the rows scroll:
+<a id="route-starts"></a>**Starts** (`routes/RouteStarts.tsx`, T-044): what starts a saved
+route, edited in its row in the Routes › Saved editor, under the title. The
+"When “<route>” starts" dialog retired into it (SPEC §7.6): every door that
+opened it (a scheduled saved route's **Edit** here, which closes Schedule
+first, and **What starts it…** in a saved route's menu on the shelf or in All
+stops) now opens Routes › Saved on that route with its Starts row scrolled
+into view and focused (`TakeoffDialog.tsx` is that door). Each change saves
+the route at once, like the rest of the editor (a typed field after a short
+pause). Labelled rows, label left, the ui/ control right (under its label in
+a narrow column):
 
 - **Starts** — one question: **By hand** · **On a schedule** · **When
-  something happens** — until the third is picked, a muted line under it
-  lists what it holds (*A ticket, a PR, an issue, main moves or goes red, a
-  hook.*, `EVENT_GROUP_HINT`). Only the third asks which thing, as chips: **A
-  ticket**, **A pull request**, **An issue** (Incoming work starts it, when
-  that item's source takes this route), **Main moves**, **Main is red** (a
-  repository it **Watches**, with Browse…), **A hook fires** (the
-  **Address** outside systems POST to, with **Copy**, once saved). One line
-  under the chosen kind says what starts it (`TRIGGER_GROUPS`,
-  `EVENT_TRIGGERS`, `EVENT_LABEL`, `TRIGGER_HINT` in `lib/flights.ts`; a
-  card's *Starts:* chip keeps `TRIGGER_LABEL`). Only the chosen kind's fields
-  show.
+  something happens** (`ui/Segment`) — until the third is picked, a muted line
+  under it lists what it holds (*A ticket, a PR, an issue, main moves or goes
+  red, a hook.*, `EVENT_GROUP_HINT`); By hand also says *Nothing starts it by
+  itself: you pick it when you start work.* Only the third asks which thing,
+  in a Picker (**When this happens**): **A ticket**, **A pull request**, **An
+  issue** (Incoming work starts it, when that item's source takes this
+  route), **Main moves**, **Main is red** (a repository it **Watches**, with
+  Browse…), **A hook fires** (the **Address** outside systems POST to, with
+  **Copy**, once saved). One line under the chosen kind says what starts it
+  (`TRIGGER_GROUPS`, `EVENT_TRIGGERS`, `EVENT_LABEL`, `TRIGGER_HINT` in
+  `lib/flights.ts`). Only the chosen kind's fields show.
 - **When** (a schedule) — Schedule's own editor (`ScheduleWhen`): the days, a
-  24-hour time or a cron, the server's preview of the next runs.
-- **On** (a schedule or a watcher) — a switch reading **Starts by itself**;
-  ON means it starts by itself, OFF is paused (`trigger.paused`) and the line
-  under it says *Paused: nothing is deleted, it just won't start until you switch this back on.* It
-  used to be a switch labelled *Paused* that looked ON while paused.
-- **Repository** and **Agent** (the kinds that start their own session) —
-  the repository box with **Browse…** (*Needed: without a folder it can't
-  start by itself.* when empty and not By hand); the agent as **Default ·
-  <the app's default>**, the agents installed on this computer (at most
-  four), the one chosen, and **More…**, which opens a search over every agent
-  MindFlock knows (`AgentPick.tsx`) — not a wall of 45 chips.
+  24-hour time or a cron, the server's preview of the next runs (*Every day
+  at 03:00 EST — next tomorrow 03:00, …*).
+- **On** (a schedule, a watcher, a hook) — a switch beside the words
+  **Starts by itself**; OFF is paused (`trigger.paused`) and the line under
+  it says *Paused: nothing is deleted, it just
+  won't start until you switch this back on.*
+- **Repository** and **Agent** (a schedule, a watcher, a hook: the kinds that
+  start their own session) — the repository box with **Browse…** (*Needed:
+  without a folder it can't start by itself.* when empty); the agent in a
+  Picker: **Default · <the app's default>**, the agents installed here, the
+  one chosen, the rest folded as *Not installed*.
 - **More options**, folded (open by itself when something in it is set, its
   summary naming what is on): **Model**; a schedule's **Before it runs** —
-  **Check first** and **Spread the start**; a watcher's **Quiet** minutes.
+  **Check first** and **Spread the start**; a watcher's or hook's **Quiet**
+  minutes; for By hand, the **Repository** and **Agent** a session-less run
+  starts in.
+
+A built-in lane route (Commit · Push · Open a PR · Merge when green) is
+fixed: its Starts reads as words.
+
+<a id="route-side"></a>**The editor's right column** (`routes/RouteSide.tsx`, T-044):
+**What it does** — the route's own description, else one sentence said from
+its stops and when it asks you (*Works, runs the tests, gets a second
+opinion, opens a PR and waits for green CI. Asks you once, at green CI.*);
+**Used by** — *Default at New* (`default_route`), *Default for batches at
+New* (`batch_route`), *New tickets from <source>* (a ticket source whose
+route it is), and the sessions on it now (*1 session on it now: api-auth*,
+or *No session on it now*); **Usually** — from job usage (`GET
+/api/job-usage`, the route's job is `route:<plan id>`): *24 min start to
+green · about 6% of a 5-hour window* (*start to merged* when it ends by
+merging, *per run* when it is scheduled), *From the last 8 runs* under it,
+or *No run timed yet. Runs on a schedule or with Run now are timed.*; and
+**Open on the canvas** for a route with parallel stops or a loop. Below
+1100 px wide the column drops under the editor, its three facts side by
+side.
 
 A schedule's **Check first** and **Spread the start** fold under **More
 options** in Schedule's own editors too (**Change schedule**, a template's
@@ -7755,6 +7846,36 @@ its route on*).
 
 ## Incoming work
 
+**1.0: Incoming is a view of its own** (SPEC §8.4.2, T-053;
+`frontend/src/components/work/IncomingTab.tsx`). It is the first step of the
+lower bar's loop **Incoming › Routes › Needs you**: the **Incoming** tab
+(`#intake-btn`, `Alt+I`) opens it as a page under the two top bars, over the
+view you came from (the frame Settings uses), so `Esc`, the tab again or
+another view's tab puts you back. The lower bar's middle then shows its two
+tabs, **Arrived** (`#incoming`) and **Scheduled** (`#incoming/scheduled`,
+`Alt+S`: today's schedule, embedded); `#new/incoming` lands on Incoming. In
+the store it is still `openDialog === "intake"`, so every older link below
+keeps landing. Arrived (the Intake window's content,
+`components/intake/IntakeDialog.tsx`) has a title row (**Incoming**, *N new*,
+one line, **?**, **File a ticket…** on Tickets, **Auto-start…** with its
+count, **+ Add source**), then a `ui/Segment`: **Tickets · Pull requests ·
+Issues · Epics** (the old tab ids `#intake-tab-<key>` are its options). A
+ticket source's heading reads **New stories take [route ▾]** (its route,
+saved on the source as the editor's Route row saves it; a source never
+merges by itself) and carries the **Auto-start** switch (one switch for every
+ticket source: the pipeline's ticket half); **Edit** opens the source editor
+as an M dialog. A ticket row's **Start ▾** offers a route *for this ticket
+only* (the source keeps its own), **Save as an idea in Your list** (the idea
+says the ticket's reference, title and link, and the ticket leaves Arrived)
+and **Skip** (hidden here on this computer, with Undo; *N skipped · Show them
+again* at the foot). A started row says *Running in <session>* with its
+route's dots. Ticket starts send `from: "incoming"` and, from Start ▾, the
+route as `plan`. Today's **Auto-start** tab is the **Auto-start…** dialog:
+the three switches, sessions at once, the ticket session options and what
+will start next (an old `autostart` link opens it). **+ Connect another
+source** sits at the foot. What follows describes the pieces as they were
+built; where it says *dialog* or *tab strip*, read *page* and *Segment*.
+
 **Where your sessions come from.** (The dialog's head is the shared title row —
 *Incoming work*, the tour **?**, **+ Add source**, **Close** — then one line saying
 what it is for, *Incoming work brings work in from your tracker or GitHub. Connect a
@@ -10334,9 +10455,12 @@ labels above the inputs.
   ever talks to your devices; another MindFlock on the tailnet is never a
   source. Full field list: the `/api/settings/sync*` rows in
   [web-api.md → Authentication](web-api.md#authentication).
-- **Shared with you** (rail, `sidebar/PeerSharedRows.tsx`): above the session
-  list, one row per connected peer whose end reports a shared session
-  (`their_share` on `GET /api/peer`, polled every 10 s). It opens the
+- **A group per person** (sidebar, `sidebar/PeopleGroups.tsx`): one row per
+  connected peer whose end reports a shared session (`their_share` on
+  `GET /api/peer`, polled every 10 s), "Erik’s session", in that person's
+  group under the computers (with the rows they share over the link, or in a
+  group of its own); the group label's ⋯ has **Watch their session** and
+  **People settings…**. It opens the
   **shared-session viewer** (`PeerSessionViewer`, dialog `peer-session`):
   **Session** (their terminal, re-asked every 1.5 s, colours only —
   `lib/ansiSpans` renders spans, never HTML), **Files** (their folder; click to

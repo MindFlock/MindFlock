@@ -1,9 +1,8 @@
-/* The pane's verify row (PaneVerifyStrip): the route strip's shape
-   (flights/Flights.css .fl-strip), in the verify tone while the agent checks,
-   the needs-you tint when it waits on a person, red when it failed or is
-   blocked, green for its ten minutes once passed. The first line (.pv-row)
-   keeps ONE height in every state — buttons never wrap, the text ellipsizes —
-   so the terminal under it doesn't jump when the state changes. */
+/* The strip's shape (flights/Flights.css .fl-strip): the pane's arriving
+   row (grid/Pane PaneArrivingStrip) and the Verify start form
+   (PaneVerifyStrip). The verify row itself retired with 1.0 (T-038): a
+   Verify that waits on you or failed is the tile's decision card. The first
+   line (.pv-row) keeps ONE height, so the terminal under it doesn't jump. */
 .pv-strip {
   display: flex;
   flex-direction: column;
@@ -15,22 +14,11 @@
   min-width: 0;
 }
 
-.pv-strip.is-needs_you {
-  background: color-mix(in srgb, var(--tone-attention) 14%, var(--panel-2));
-  padding-bottom: 8px;
-}
-
-.pv-strip.is-failed,
-.pv-strip.is-blocked {
-  background: color-mix(in srgb, var(--tone-broken) 12%, var(--panel-2));
-}
-
-.pv-strip.is-passed {
-  background: color-mix(in srgb, var(--tone-working) 10%, var(--panel-2));
-}
-
+/* The Verify start form (the only thing PaneVerifyStrip draws now): never
+   tinted, like the status line above it. */
 .pv-strip.is-form {
   padding: 6px 10px;
+  background: var(--panel);
 }
 
 .pv-row {
@@ -65,40 +53,12 @@
   }
 }
 
-.pv-strip.is-needs_you .pv-glyph {
-  color: var(--text);
-}
-
-.pv-strip.is-failed .pv-glyph,
-.pv-strip.is-blocked .pv-glyph {
-  color: var(--tone-broken);
-}
-
-.pv-strip.is-passed .pv-glyph {
-  color: var(--tone-working);
-}
-
 .pv-text {
   flex: 1;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-
-.pv-btn {
-  flex: none;
-  font-size: 12px;
-  white-space: nowrap;
-}
-
-.pv-btn[aria-busy="true"] {
-  cursor: progress;
-}
-
-.pv-file-error {
-  margin: 0 0 0 calc(1.2em + 8px);
-  color: var(--tone-broken);
 }
 
 /* The start form (VerifyStartForm), in place under the row. */

@@ -148,10 +148,14 @@
   --s6: 32px;
 
   /* --- Fixed heights ------------------------------------------------------
-     The two bars of the 1.0 shell (there is no bottom status bar any more),
+     The two bars at the top of the 1.0 shell (the bottom bar has its own,
+     components/bars/bars.css),
      then the rows and controls inside them. */
   --upper-bar-h: 38px;
   --lower-bar-h: 34px;
+  /* One content column (SPEC §5.1): every reading view's main content, at
+     most this wide, centred after its rail. Terminals and Canvas run full. */
+  --col: 800px;
   --tile-head-h: 32px;
   --tile-status-h: 28px;
   --route-strip-h: 22px;

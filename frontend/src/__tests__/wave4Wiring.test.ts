@@ -11,20 +11,21 @@ import { BUILTIN_PRESETS, PRESET_STORE_KEY } from "../lib/presets";
 import { blockFrom, code, codeFilesWith, css } from "./sourceText";
 
 const PALETTE = "components/palette/CommandPalette.tsx";
+/** The palette's window retired into the top box (T-020); its rows stay in
+ * PALETTE. */
+const TOPBOX = "components/omnibox/TopBox.tsx";
 
-describe("J2 — command palette (Ctrl+P / Ctrl+Shift+P)", () => {
-  it("renders its panel, input and list, and the footer button opens it", () => {
-    const pal = code(PALETTE);
-    expect(pal).toContain('"palette"');
-    expect(pal).toContain('"palette-panel"');
-    expect(pal).toContain('"palette-input"');
-    expect(pal).toContain('"palette-list"');
-    // The shortcut is surfaced on the always-visible button.
-    const top = code("components/TopBar.tsx");
-    expect(top).toContain('"palette-btn"');
-    // Ctrl+P / Ctrl+Shift+P (Cmd on Mac); Ctrl+K is the chord prefix for
-    // focused-session git actions.
-    expect(top).toContain('keys("palette")');
+describe("J2 — the command palette, now the top box (Ctrl+Space / Ctrl+P)", () => {
+  it("renders its panel, input and list, and the bar's box opens it", () => {
+    const box = code(TOPBOX);
+    expect(box).toContain('id="palette"');
+    expect(box).toContain('id="palette-input"');
+    expect(box).toContain('id="palette-list"');
+    // The key is surfaced on the always-visible box in the upper bar.
+    expect(box).toContain('id="palette-btn"');
+    expect(box).toContain("<Kbd>{key}</Kbd>");
+    expect(code("components/TopBar.tsx")).toContain("<TopBoxField");
+    expect(code("App.tsx")).toContain("<TopBox host={host} />");
   });
 
   it("toggles through the capture-phase keymap, so it works over a terminal", () => {
@@ -35,8 +36,8 @@ describe("J2 — command palette (Ctrl+P / Ctrl+Shift+P)", () => {
 
   it("filters with a fuzzy subsequence score over the action list", () => {
     const pal = code(PALETTE);
-    expect(pal).toContain("fuzzyScore");
-    expect(pal).toContain("palette-item");
+    expect(code(TOPBOX)).toContain("rankActions(actions, q)");
+    expect(code(TOPBOX)).toContain("tbx-row");
     for (const label of [
       '"New session…"',
       '"Focus: "',
@@ -61,23 +62,17 @@ describe("J2 — command palette (Ctrl+P / Ctrl+Shift+P)", () => {
   });
 
   it("arrows + Enter run, Escape closes", () => {
-    const pal = code(PALETTE);
-    expect(pal).toContain("ArrowDown");
-    expect(pal).toContain("ArrowUp");
-    expect(pal).toContain("filtered[sel]");
-    expect(pal).toContain("closeDialog");
+    const box = code(TOPBOX);
+    expect(box).toContain('e.key === "ArrowDown"');
+    expect(box).toContain('e.key === "ArrowUp"');
+    expect(box).toContain("else runRow(active);");
+    expect(box).toContain('if (e.key === "Escape") {');
+    expect(box).toContain("closeDialog");
   });
 
-  it("palette CSS rules", () => {
-    const sheet = css("components/palette/CommandPalette.css");
-    for (const sel of [
-      "#palette-panel",
-      "#palette-input",
-      ".palette-item",
-      ".palette-item.selected",
-      ".palette-hint",
-      "#palette-btn",
-    ]) {
+  it("the top box's CSS rules", () => {
+    const sheet = css("components/omnibox/topBox.css");
+    for (const sel of [".tbx {", ".tbx-field {", ".tbx-row {", ".tbx-row.is-on {", ".tbx-hint {", "#topbar .tb-box-short {"]) {
       expect(sheet, sel).toContain(sel);
     }
   });

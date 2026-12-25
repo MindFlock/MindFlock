@@ -17,68 +17,10 @@
   display: none;
 }
 
-/* EVERY pane of New — Session page 1, the full form (page 2) and the Ticket
-   tab — hangs from the top-bar dialogs' ONE fixed top edge and grows downward
-   from it (`.modal.top-dialog`, Modal.css, which also says why). Switching
-   Session/Ticket or opening More options never moves the card's top. */
-
-/* New header: title, then the tab strip, then Close pinned top-right.
-
-   The h2 no longer takes the leftover width — the tabs do — so the strip
-   sits next to the title rather than floating in the middle of the row. */
-.nf-head h2 {
-  flex: none;
-}
-
-.nf-head #new-close {
-  margin-left: auto;
-}
-
-.nf-tabs {
-  display: flex;
-  gap: 4px;
-  flex: none;
-  margin-left: 10px;
-  align-self: stretch;
-  align-items: stretch;
-  border-bottom: 1px solid var(--border);
-}
-
-/* Underline tabs, the same ones Intake uses (.ik-tab) — this is the app's one
-   tab idiom and the New dialog should not invent a second.
-
-   Specificity is load-bearing, not habit: `.ws-head button` in smallDialogs.css
-   paints EVERY button in a dialog header as a bordered pill, and it outranks a
-   bare `.nf-tab`. So the tabs shipped looking like two more buttons in a row of
-   buttons, next to Close, with nothing saying which one you were on. Three
-   classes beat it; anything less loses to the header rule again. */
-.nf-head .nf-tabs .nf-tab {
-  display: inline-flex;
-  align-items: center;
-  background: transparent;
-  border: none;
-  border-radius: 0;
-  border-bottom: 2px solid transparent;
-  color: var(--muted);
-  padding: var(--ctl-pad);
-  min-height: var(--ctl-h);
-  margin-bottom: -1px;
-  font-size: 13px;
-  font-family: inherit;
-  cursor: pointer;
-}
-
-.nf-head .nf-tabs .nf-tab:hover {
-  color: var(--text);
-  border-color: transparent;
-  border-bottom-color: var(--border);
-}
-
-.nf-head .nf-tabs .nf-tab.active {
-  color: var(--text);
-  font-weight: 600;
-  border-bottom-color: var(--accent);
-}
+/* EVERY page of New — its one screen and the full form (More options) —
+   hangs from the top-bar dialogs' ONE fixed top edge and grows downward from
+   it (`.modal.top-dialog`, Modal.css, which also says why). Its head is
+   ui/Dialog's (NewWorkWindow's NewWorkHead): title, one line, "?", ×. */
 
 #new-form {
   background: var(--panel);

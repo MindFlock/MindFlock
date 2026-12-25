@@ -140,7 +140,7 @@ describe("the pane header", () => {
     // task it was made with.
     const tileState = code("lib/tileState.ts");
     expect(tileState).toMatch(/clean\(inst\.purpose\) \|\|\s+clean\(inst\.task_headline\) \|\|\s+clean\(inst\.last_prompt\) \|\|/);
-    expect(pane).toContain("<PaneStatus status={status}");
+    expect(pane).toContain("<PaneStatus\n        status={status}");
     // The transcript's newest prompt, else the task it was created with —
     // the server's Instance.Task, the same on every browser.
     expect(pane).toContain("const createTask = firstLine(inst.task);");
@@ -168,9 +168,12 @@ describe("the pane header", () => {
 });
 
 describe("surfaces in the URL hash", () => {
-  it("names the four top-bar surfaces, and nothing else", () => {
+  it("names the four surfaces, and nothing else", () => {
     expect(hashFor("settings", "accounts")).toBe("#settings/accounts");
-    expect(hashFor("intake", "tickets")).toBe("#intake/tickets");
+    // Incoming work reads #incoming since 1.0; #intake still lands (SPEC §14.1).
+    expect(hashFor("intake", "tickets")).toBe("#incoming/tickets");
+    expect(parseHash("#intake/tickets")).toEqual({ name: "intake", target: "tickets" });
+    expect(parseHash("#incoming/tickets")).toEqual({ name: "intake", target: "tickets" });
     expect(hashFor("new-session", null)).toBe("#new");
     // Verify is a stop on the route, not a surface: an old #verify link is a
     // behaviors link (below).
@@ -220,17 +223,20 @@ describe("surfaces in the URL hash", () => {
     } as unknown as Window;
     useUi.getState().closeDialog();
     const off = installSurfaceHash(win);
-    // The link opened Intake on its tab, without a new history entry.
+    // The old link opened Intake on its tab, without a new history entry: its
+    // address is rewritten in place to the 1.0 name (SPEC §14.1).
     expect(useUi.getState().openDialog).toBe("intake");
     expect(useUi.getState().dialogTarget).toBe("prs");
-    expect(calls).toEqual([]);
-    // Closing it in the app strips the hash.
+    expect(calls).toEqual(["replace /#incoming/prs"]);
+    calls.length = 0;
+    // Closing it in the app puts back the view's own address (Terminals has
+    // one since 1.0).
     useUi.getState().closeDialog();
-    expect(calls).toEqual(["replace /"]);
+    expect(calls).toEqual(["replace /#terminals"]);
     // Opening Settings pushes one entry; switching to Intake replaces it.
     useUi.getState().openDialogFor("settings", "accounts");
     useUi.getState().openDialogFor("intake", "tickets");
-    expect(calls.slice(1)).toEqual(["push /#settings/accounts", "replace /#intake/tickets"]);
+    expect(calls.slice(1)).toEqual(["push /#settings/accounts", "replace /#incoming/tickets"]);
     // Browser Back: the hash goes, the surface closes.
     loc.hash = "";
     listeners.forEach((f) => f());
@@ -239,7 +245,9 @@ describe("surfaces in the URL hash", () => {
     useUi.getState().openDialogFor("new-session");
     useUi.getState().closeDialog();
     await Promise.resolve();
-    expect(calls.slice(-2)).toEqual(["push /#new", "back"]);
+    // (The fake back() fires popstate at once: landing, it says the view's
+    // own address, #terminals.)
+    expect(calls.slice(-3)).toEqual(["push /#new", "back", "replace /#terminals"]);
     expect(useUi.getState().openDialog).toBeNull();
     // Close and open the next surface in one tick (Schedule → back to New):
     // a switch — the entry is replaced, never stepped back over. New's strip
@@ -312,9 +320,13 @@ describe("shortcut text matches the real keymap", () => {
     expect(shortcutLabels("new")).toEqual(["Ctrl+N", "Alt+N"]);
     expect(shortcutLabels("intake")).toEqual(["Alt+I"]);
     expect(shortcutLabels("verify")).toEqual(["Alt+V"]);
-    expect(shortcutLabels("palette")).toEqual(["Ctrl+P"]);
+    // The top box: Ctrl+P and its own Ctrl+Space (⌘K on a Mac, OD-62).
+    expect(shortcutLabels("palette")).toEqual(["Ctrl+P", "Ctrl+Space"]);
+    // The upper bar's tooltips read the live keymap, browser-reserved keys
+    // left out (barKey), never a hand-typed key.
     const top = code("components/TopBar.tsx");
-    expect(top).toContain('title={"New session" + keys("new")}');
+    expect(top).toContain('<Tooltip label="New session" kbd={barKey("new")}>');
+    expect(top).toContain("return usableShortcuts(id, inBrowser)[0];");
     expect(top).not.toMatch(/\(Ctrl\+N\)/);
   });
 
@@ -335,8 +347,9 @@ describe("a quieter main screen", () => {
     expect(row).not.toContain('className={"dot');
   });
 
-  it("the Setup chip goes once the required steps are done (pass-1 m8)", () => {
-    expect(code("components/sidebar/Sidebar.tsx")).toContain("setupChip={!setupReqDone ? <SetupChip /> : null}");
+  it("the Finish setting up chip goes once nothing counted is left, or once hidden (SPEC §5.2)", () => {
+    expect(code("components/sidebar/Sidebar.tsx")).toContain("setupChip={<SetupChip />}");
+    expect(code("components/setup/SetupChip.tsx")).toContain("if (!showFinish({ status, dismissed: f.hidden, worked: worked || workingNow })) return null;");
   });
 
   it("Verify's ways in say Behaviors, one way", () => {

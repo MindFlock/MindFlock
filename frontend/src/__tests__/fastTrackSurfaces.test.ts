@@ -65,7 +65,7 @@ const SHIP_MODULES = [
   "lib/laneActions.ts",
   "lib/runStart.ts",
   "lib/playbooks.ts",
-  "components/grid/FastTrackMenu.tsx",
+  "components/routes/LaneRoutePicker.tsx",
   "lib/sessionMenu.ts",
   "components/sidebar/SessionMenu.tsx",
   "components/dialogs/FastTrackChoice.tsx",
@@ -95,6 +95,7 @@ const newDialog = () => NEW_DIALOG_MODULES.map(mod).join("\n");
 
 const PANE = "components/grid/Pane.tsx";
 const MENU = "components/grid/FastTrackMenu.tsx";
+const ROUTE_TAB = "components/flights/SessionFlight.tsx";
 // The session's one menu (row ⋯ and pane ⋯ draw the same model).
 const ROW_ITEMS = "lib/sessionMenu.ts";
 const TABLE = "lib/sessionActionTable.ts";
@@ -269,75 +270,58 @@ describe("every item is a server call", () => {
     expect(f).toContain('if (lane === "leave") return true;');
     // 409 "workspace not ready" is retried; anything else is said.
     expect(f).toContain("err.status === 409");
-    expect(f).toContain("Couldn't set ${title} to go as far as ");
-    // (a General session has no route to fly)
-    expect(newDialog()).toContain('if (lane !== "leave" && !body.general) void setLaneWhenReady(inst.title, lane, askFirst);');
+    expect(f).toContain("Couldn't put ${title} on the route ");
+    // T-052/T-051: the route rides on the create (`plan`), so a new session
+    // is never armed by a second call — only "Ask me before it ships", which
+    // the create can't carry, re-arms its lane, and never on a General
+    // session or after the route failed to start.
+    expect(newDialog()).toContain("body.plan = route || \"none\";");
+    expect(newDialog()).toContain("if (askFirst && lane && lane !== \"leave\" && !body.general && !made.route?.error)");
+    expect(newDialog()).toContain("void setLaneWhenReady(inst.title, lane, true);");
+    expect(newDialog()).not.toContain("setLaneWhenReady(inst.title, lane, askFirst)");
   });
 });
 
-// --- The ⏩ button and its picker -------------------------------------------------
+// --- The ⏩ button and its picker are gone (T-042, OD-24, SPEC §7.8) -------------
 
-describe("the ⏩ button and its picker", () => {
-  it("the button names the target and opens the picker", () => {
+describe("the ⏩ button and its picker are gone: the four lanes are routes", () => {
+  it("no ⏩ in the tile head, no picker, no store slot for it", () => {
+    // The OLD call sites are absent, not just the new control present.
+    expect(Object.keys(SRC).some((p) => p.endsWith("grid/FastTrackMenu.tsx")), MENU).toBe(false);
     const pane = mod(PANE);
-    // …unless a flight drives the session: then the flight owns the ladder.
-    expect(pane).toContain("const ft = flying ? null : fastTrackStep(inst);");
-    expect(
-      has(
-        pane,
-        'className={ "nextstep nextstep-fast" + (ft.active ? " is-on" : "") + ' +
-          '(ft.halted ? " nextstep-fast-halted" : "") + (ft.lane !== "leave" ? " is-set" : "") + ' +
-          '(ftMenu ? " open" : "") }'
-      )
-    ).toBe(true);
-    expect(pane).toContain('aria-haspopup="menu"');
-    expect(pane).toContain("useUi.getState().setFastTrackMenu(ftMenu ? null : { title });");
-    expect(pane).toContain("<FastTrackMenu");
-    expect(pane).toContain('className="ft-ask"');
-    // A control, not a status chip (a .stagechip in a pane head is never drawn).
-    let btn = pane.slice(pane.indexOf('"nextstep nextstep-fast"'));
-    btn = btn.slice(0, btn.indexOf("history: ("));
-    expect(btn.length).toBeGreaterThan(0);
-    expect(btn).not.toContain("stagechip");
-    // The old one-press toggle is gone: a click never arms by itself.
-    expect(pane).not.toContain("ft.run()");
-    expect(btn).not.toContain("aria-pressed");
-    const step = fn("fastTrackStep");
-    // Words only: the pane draws the route icon before them and the failed
-    // icon after them while halted (T-026: no ⏩ / ✗ glyphs in the label).
-    expect(has(step, "label: LANE_SHORT[lane],")).toBe(true);
-    expect(step).toContain("Click to change how far it goes (Ctrl+K F).");
+    expect(pane).not.toContain("<FastTrackMenu");
+    expect(pane).not.toContain("nextstep-fast");
+    expect(pane).not.toContain("setFastTrackMenu");
+    expect(pane).not.toContain("fastTrackStep(inst)");
+    expect(ALL).not.toContain("fastTrackMenu");
+    expect(ALL).not.toContain("openFastTrackMenu");
+    expect(mod("lib/paneHeader.ts")).not.toContain('"fasttrack"');
+    // The guided button stays (Commit…, Push, Open PR).
+    expect(norm(pane)).toContain('"nextstep" + (shownStep.hint ?');
+    // fastTrackStep is still the row's stage word (the sidebar chip's tip).
+    expect(fn("fastTrackStep")).toContain("Pick another route in its Route tab (Ctrl+K F).");
     expect(LANE_SHORT).toEqual({ leave: "off", commit: "Commit", push: "Push", pr: "PR", merge: "Merge" });
   });
 
-  it("the picker offers every rung and ask-first", () => {
-    const menu = mod(MENU);
-    expect(menu).toContain('id="fast-track-menu"');
-    expect(menu).toMatch(/<b>\s*<Icon name="route" size=\{14\} \/> Goes as far as\s*<\/b>/);
-    expect(menu).toContain(">When the agent is done, it goes as far as<");
-    expect(menu).toContain("ASK_FIRST_LABEL");
-    expect(menu).toContain("fastTrackModel(inst || {})");
-    // Each pick is ONE call, through the server.
-    expect(menu).toContain("pickFastTrack(title, name, e.lane, cur.askFirst)");
-    expect(menu).toContain("pickFastTrack(title, name, cur.lane, !model.ask.on)");
-    // The current rung is ticked and pre-selected.
-    expect(has(menu, "model.items.findIndex((i) => i.current)")).toBe(true);
-    // Arrows, Enter, Esc and each item's letter.
-    for (const key of ['"ArrowDown"', '"ArrowUp"', '"Escape"', '"Enter"']) expect(menu, key).toContain(key);
-    expect(menu).toContain("keyOf(x) === k.toUpperCase()");
-    // Nothing in it pastes or messages: Message… stays in the Thread.
-    expect(menu).not.toContain("threadOpen(");
+  it("the Route tab switches a session's lane route, through the server", () => {
+    const tab = mod(ROUTE_TAB);
+    expect(tab).toContain("<LaneRoutePicker");
+    expect(tab).toContain("pickFastTrack(title, windowName(title), lane, laneChoice(row).askFirst)");
+    expect(tab).toContain("ROUTE_LABEL[laneChoice(row).lane]");
+    const picker = mod("components/routes/LaneRoutePicker.tsx");
+    expect(picker).toContain("<RoutePickerView");
+    expect(picker).toContain("value={routeOfLane(value)}");
+    expect(picker).toContain("if (lane && !why(rid)) onChange(lane);");
     expect(LANE_LABEL).toEqual({ leave: "Agent only", commit: "Commit", push: "Push", pr: "Open PR", merge: "Merge when green" });
     expect(LANE_KEY).toEqual({ leave: "O", commit: "C", push: "U", pr: "P", merge: "M" });
-    // All five are offered — Push included (the old menu lacked it).
     expect(LANE_ORDER).toEqual(["leave", "commit", "push", "pr", "merge"]);
     expect(LANE_CHOICES).toBe(LANE_ORDER);
     expect(ASK_FIRST_LABEL).toBe("Ask me before it ships");
   });
 
-  it("the picker holds the keyboard like a modal", () => {
+  it("the picker no longer holds the keyboard: it is gone", () => {
     const ids = popoverIds();
-    expect(ids).toContain('"fast-track-menu"');
+    expect(ids).not.toContain('"fast-track-menu"');
     expect(ids).not.toContain('"ship-menu"');
   });
 
@@ -347,38 +331,6 @@ describe("the ⏩ button and its picker", () => {
     // it until the popover joined the modal guard.
     expect(popoverIds()).toContain('"notif-pop"');
     expect(mod("components/NotificationsBell.tsx")).toContain('id="notif-pop"');
-  });
-
-  it("the picker survives its own pane head scrolling", () => {
-    // Found with the screenshot harness: on a busy header (a running run's
-    // live step) a click on ⏩ scrolls the pane head sideways to show it, and
-    // the picker's close-on-any-scroll shut it the instant it opened. A
-    // scroll of something that HOLDS the button now repositions the picker;
-    // any other scroll still closes it. And ⏩ sits right after the guided
-    // button, ahead of the live step's free text, so a scrolled-away target
-    // is rare anyway.
-    const menu = mod(MENU);
-    expect(
-      has(menu, "if (t instanceof Node && t !== document && t.contains(anchor)) { placeRef.current(); return; }")
-    ).toBe(true);
-    expect(menu).toContain("useLayoutEffect(() => placeRef.current())");
-    const pane = norm(mod(PANE));
-    const guided = pane.indexOf('"nextstep" + (shownStep.hint ?');
-    const fast = pane.indexOf('"nextstep nextstep-fast"');
-    expect(guided).toBeGreaterThanOrEqual(0);
-    expect(guided).toBeLessThan(fast);
-    // The live step's free text left the tile head (SPEC §5.4: title ·
-    // branch · chips · tabs · ⋯); nothing follows a pinned ⏩ but ⋯.
-    expect(pane).not.toContain('className={"stepnow is-"');
-  });
-
-  it("the picker items are announced", () => {
-    const menu = mod(MENU);
-    expect(menu).toContain("aria-activedescendant={itemId(sel)}");
-    expect(menu).toContain("id={itemId(i)}");
-    expect(menu).toContain('"menuitemradio"');
-    expect(menu).toContain('"menuitemcheckbox"');
-    expect(menu.split("tabIndex={-1}").length - 1).toBeGreaterThanOrEqual(2); // the menu + its items
   });
 });
 
@@ -391,15 +343,15 @@ describe("the other doors: row › menu, palette, chords", () => {
     expect(mod(PANE)).toContain("tileMenuEntries(menu(), {");
     expect(mod(PANE)).toContain("sessionMenu(inst, menuCtx, {");
     const group = mod(ROW_ITEMS);
-    // Fast-track… opens THE picker (the table's row), never a second copy of
-    // its choices.
+    // Route… opens the session's Route tab (the table's row), never a second
+    // copy of its choices.
     expect(group).toContain('run: () => sessionAction("fastTrack").run(title)');
-    expect(group).toContain('label: "Goes as far as…"');
+    expect(group).toContain('label: "Route…"');
     expect(group).toContain('keys: sessionAction("fastTrack").keys');
-    expect(SESSION_ACTIONS.fastTrack).toMatchObject({ label: "Goes as far as…", keys: "Ctrl+K F", chord: "f" });
-    expect(has(mod(TABLE), 'label: "Goes as far as…", keys: "Ctrl+K F", chord: "f",')).toBe(true);
-    expect(mod(TABLE)).toContain("run: (t) => openFastTrackMenu(t)");
-    expect(group).toContain("LANE_SHORT[laneChoice(inst).lane]");
+    expect(SESSION_ACTIONS.fastTrack).toMatchObject({ label: "Route…", keys: "Ctrl+K F", chord: "f" });
+    expect(has(mod(TABLE), 'label: "Route…", keys: "Ctrl+K F", chord: "f",')).toBe(true);
+    expect(mod(TABLE)).toContain("run: (t) => openRouteTab(t)");
+    expect(group).toContain("ROUTE_LABEL[laneChoice(inst).lane]");
     expect(group).not.toContain("setLane(");
     expect(group).not.toContain("pickFastTrack(");
     // Split is a mode of the ONE Workers… entry (its picker), no longer its
@@ -424,7 +376,7 @@ describe("the other doors: row › menu, palette, chords", () => {
     expect(has(palette, "label: `${actionLabel(id, c)} — ${name}`")).toBe(true);
     expect(has(palette, "const name = windowName(t);")).toBe(true);
     for (const [id, label] of [
-      ["fastTrack", 'label: "Goes as far as…"'],
+      ["fastTrack", 'label: "Route…"'],
       ["split", 'label: "Workers: let the agent split this now"'],
       ["thread", 'label: "Team run"'],
     ]) {
@@ -437,7 +389,7 @@ describe("the other doors: row › menu, palette, chords", () => {
     // list on its own) — one action, one entry.
     expect(palette).not.toContain("Start several sessions…");
     expect(palette).not.toContain('openNewWith("")');
-    expect(table).toContain("run: (t) => openFastTrackMenu(t)");
+    expect(table).toContain("run: (t) => openRouteTab(t)");
     // The two hard-wired lane entries and the menu entry are gone.
     expect(palette).not.toContain("Ship:");
     expect(palette).not.toContain("Ship & split");
@@ -456,7 +408,7 @@ describe("the other doors: row › menu, palette, chords", () => {
           "run: (t) => focusQueueInput(t)"
       )
     ).toBe(true);
-    expect(has(table, 'label: "Goes as far as…", keys: "Ctrl+K F", chord: "f",')).toBe(true);
+    expect(has(table, 'label: "Route…", keys: "Ctrl+K F", chord: "f",')).toBe(true);
     expect(has(table, 'label: "Team run", keys: "Ctrl+K T", chord: "t", note: "the plan, the merge order and the workers of the run it leads",')).toBe(true);
     expect(SESSION_ACTIONS.message).toMatchObject({ label: "Message…", keys: "Ctrl+K S", chord: "s" });
     expect(SESSION_ACTIONS.thread).toMatchObject({
@@ -492,22 +444,31 @@ describe("the dialogs draw the same choice", () => {
     expect(choice).toContain("lanes = LANE_CHOICES");
     expect(choice).toContain("LANE_LABEL[l]");
     expect(choice).toContain("ASK_FIRST_LABEL");
+    // New draws it as the route picker (the four lane routes, SPEC §7.3).
+    expect(has(choice, "{routes ? ( <LaneRoutePicker id={id} label={label} value={value} onChange={onChange} lanes={lanes} disabledReason={disabledReason} />")).toBe(true);
     const nl = mod("components/dialogs/NewList.tsx");
-    expect(nl).toContain('"Each goes as far as" : "Goes as far as"');
+    expect(nl).toContain(`"Each one's route" : "Route"`);
     expect(nl).toContain("<FastTrackChoice");
+    expect(nl).toMatch(/<FastTrackChoice\s+routes\s+id="new-lane"/);
     // THE default is Settings', for every shape: the preview's own is unread.
     // "Off unless I pick": a single session starts Off, a batch on Settings'
     // default (Off when unset).
     expect(nl).toContain("const batch = !o.single && (listMode || o.split);");
     // Typing never makes a list: only a New opened as a batch reads one.
     expect(nl).toContain("const listMode = o.batch && items.length > 0;");
-    expect(nl).toContain("defaultLaneFor(batch, o.fasttrackDefault)");
+    expect(nl).toContain("defaultLaneFor(batch, o.fasttrackDefault, o.defaultRoute)");
     expect(nl).not.toContain("lane_default");
-    expect(fn("defaultLaneFor")).toContain('return batch ? laneDefault(setting) : "leave";');
+    expect(fn("defaultLaneFor")).toContain('return batch ? laneDefault(setting) : laneOfRoute(route) || "leave";');
     expect(fn("laneDefault")).toContain('return normalizeLane(setting) || "leave";');
     // …and so they behave.
     expect(defaultLaneFor(false, "merge")).toBe("leave");
     expect(defaultLaneFor(true, "merge")).toBe("merge");
+    // One session starts on Settings' default route for new sessions, and an
+    // updater (no such setting) still starts on Just the agent.
+    expect(defaultLaneFor(false, "merge", "builtin:lane-push")).toBe("push");
+    expect(defaultLaneFor(false, "merge", "none")).toBe("leave");
+    expect(defaultLaneFor(false, "merge", "p_ship_it")).toBe("leave");
+    expect(defaultLaneFor(false, "merge", undefined)).toBe("leave");
     expect(defaultLaneFor(true, undefined)).toBe("leave");
     expect(laneDefault("bogus")).toBe("leave");
     expect(laneDefault(" PR ")).toBe("pr");
@@ -519,11 +480,13 @@ describe("the dialogs draw the same choice", () => {
     expect(dlg).not.toContain("config?.fasttrack_depth");
     expect(dlg).toContain("single: page !== 1");
     // The shared-folder radio turns fast-track off instead of being disabled.
-    expect(dlg).toContain("Sets Goes as far as to Agent only (it commits for this session");
+    expect(dlg).toContain("Sets the route to Just the agent (a route that ships commits for this session");
+    expect(dlg).toContain("defaultRoute: config?.default_route,");
+    expect(dlg).toContain("<LaneRoutePicker");
     expect(dlg).toContain('if (laneNeedsWorktree) draft.setLane("leave");');
     expect(dlg).not.toContain("(not with a lane");
     const commit = mod("components/dialogs/CommitDialog.tsx");
-    expect(commit).toContain(">Then goes as far as<");
+    expect(commit).toContain(">Then, by itself<");
     expect(
       has(
         commit,
@@ -538,15 +501,16 @@ describe("the dialogs draw the same choice", () => {
 
   it("Settings holds the one default, Off out of the box", () => {
     const ws = mod("components/settings/screens/Workspace.tsx");
-    expect(ws).toContain(">Goes as far as<");
-    // Unset is Off, and the screen says who reads it.
-    expect(has(ws, '{ value: "", label: "Agent only (default)" }')).toBe(true);
+    expect(ws).toContain(">Default route for batches<");
+    expect(ws).not.toContain("Goes as far as");
+    // Unset is Just the agent, and the screen says who reads it.
+    expect(has(ws, '{ value: "", label: "Just the agent (default)" }')).toBe(true);
     expect(ws).not.toContain("Open a PR (default)");
-    expect(ws).toContain(">New sessions start at Agent only; batches and ticket runs start at this default.<");
+    expect(ws).toContain(">New sessions start on Just the agent; batches and ticket runs start on this route.<");
     for (const [value, label] of [
       ["commit", "Commit"],
       ["push", "Push"],
-      ["pr", "Open PR"],
+      ["pr", "Open a PR"],
       ["merge", "Merge when green"],
     ])
       expect(has(ws, `{ value: "${value}", label: "${label}" }`), value).toBe(true);
@@ -649,26 +613,20 @@ describe("New dialog: auto-split is an optional split run", () => {
 });
 
 describe("styles", () => {
-  it("the picker, the button and the split pill are styled; the removed menus' rules are gone", () => {
+  it("the split pill is styled; the ⏩ picker's sheet and the removed menus' rules are gone", () => {
     const owners: [string, string][] = [
-      [".pane-head .actions .nextstep.nextstep-fast.open", "components/grid/FastTrackMenu.css"],
-      [".pane-head .actions .nextstep-fast .ft-ask", "components/grid/FastTrackMenu.css"],
-      [".pb-menu", "components/grid/FastTrackMenu.css"],
-      [".pb-menu .pb-item.sel", "components/grid/FastTrackMenu.css"],
-      [".pb-menu .ft-check", "components/grid/FastTrackMenu.css"],
       [".nf-split-pill", "components/dialogs/NewSessionDialog.css"],
-      [".light .pb-menu", "styles/theme-light.css"],
       ["#commit-form #commit-ft-row", "components/dialogs/smallDialogs.css"],
-      // A set target keeps the button on screen in a narrow pane.
-      [
-        ".pane-head .actions .nextstep.nextstep-fast:not(.is-on):not(.is-set):not(.nextstep-fast-halted)",
-        "components/grid/Pane.css",
-      ],
     ];
     for (const [sel, file] of owners) {
       expect(CSS[file], file).toBeDefined();
       expect(CSS[file], sel).toContain(sel);
     }
+    // The ⏩ picker went with its button (T-042): its sheet, its import, its
+    // light-theme shadow.
+    expect(CSS["components/grid/FastTrackMenu.css"]).toBeUndefined();
+    expect(ALL_CSS).not.toContain(".pb-menu");
+    expect(CSS["styles/index.css"]).not.toContain("FastTrackMenu.css");
     // The fork-icon button, the row's unfolded lanes and the Ask › picker went.
     for (const gone of [".pane-head .act.playbooks", ".pb-row-sub", ".pb-sub", "#commit-depth"])
       expect(ALL_CSS, gone).not.toContain(gone);

@@ -2,11 +2,11 @@
  * tabs: Saved · Running by itself · Canvas. In the code a route is a flight
  * (lib/flights); the page only ever says "route".
  *
- *   Saved     the saved routes: a list at the left, the picked one at the
- *             right (`#routes`, `#routes/saved/<id>`). A simple list for now;
- *             the editor comes with T-043.
- *   Running   every session on a route (`#routes/running`). A simple list for
- *             now; the full "Running by itself" page comes with T-045.
+ *   Saved     the saved routes: a list at the left, the picked one in the
+ *             list editor at the right (`#routes`, `#routes/saved/<id>`;
+ *             RouteList + RouteEditor).
+ *   Running   every session on a route (`#routes/running`): Needs you ·
+ *             Working · Finished today, the card inline (RunningList, T-045).
  *   Canvas    today's Overview (components/flights/SkyView), mounted
  *             unchanged with its prefs (`#routes/canvas`, `#routes/canvas/<title>`).
  *             Its code is a chunk of its own, fetched the first time the tab
@@ -14,29 +14,23 @@
  *
  * The tabs are not on the page: they sit in the lower bar's middle while
  * Routes is open (SPEC §5.1), registered below as the bar item
- * `lower.routes.tabs`. Until the shell mounts a lower bar (T-019), the page
- * draws that bar itself at its top (`StandInLowerBar`), so the tabs can be
- * reached; it stops the moment a real one is on screen.
+ * `lower.routes.tabs` and drawn by the shell's lower bar
+ * (components/LowerBar.tsx).
  *
  * The views underneath: Saved and Running are the main view `routes`; the
  * Canvas is the main view `sky`, which every "Show in the Sky" door and the
  * Canvas's own window already speak. Which of Saved and Running the `routes`
  * view shows is this module's `useRoutesTab`. */
 
-import { Suspense, lazy, useLayoutEffect, useMemo, useState } from "react";
+import { Suspense, lazy } from "react";
 import { create } from "zustand";
 import { useUi } from "../../state/store";
-import { useFlightPlans, useInstances } from "../../state/queries";
-import { isLive, TRIGGER_LABEL, type FlightPlan } from "../../lib/flights";
-import { selectSession } from "../../lib/sessionActions";
-import type { Instance } from "../../api/types";
-import { Bar, BarButton } from "../bars/BarItem";
+import { useFlightPlans } from "../../state/queries";
+import { BarButton } from "../bars/BarItem";
 import { FOLD, registerBarItem, type BarItemProps, type BarContext } from "../bars/registry";
 import type { MenuItem } from "../ui/Menu";
-import { AgentLogo } from "../ui/AgentLogo";
-import { Button } from "../ui/Button";
-import { Empty } from "../ui/Empty";
-import { ProgressLine } from "./ProgressLine";
+import { SavedRoutes } from "./RouteEditor";
+import { RunningList, runningCount, useRunning } from "./RunningList";
 import "./routesPage.css";
 
 // ---- the address ------------------------------------------------------------
@@ -138,15 +132,12 @@ export function openRoutes(tab?: RoutesTab, opts: { id?: string; title?: string 
 
 // ---- the tabs in the lower bar ----------------------------------------------
 
-/** The rows each list tab shows, counted the same way the tab counts them. */
-function onRoute(instances: readonly Instance[] | undefined): Instance[] {
-  return (instances || []).filter((i) => !!i.flight && isLive(i.flight));
-}
-
+/** Saved counts the saved routes; Running the sessions on a route now, the
+ * same number its page head says (RunningList `runningCount`). */
 function useTabCounts(): Record<RoutesTab, number | null> {
   const { data: plans } = useFlightPlans();
-  const { data: instances } = useInstances();
-  return { saved: plans ? plans.length : null, running: onRoute(instances).length, canvas: null };
+  const running = runningCount(useRunning());
+  return { saved: plans ? plans.length : null, running, canvas: null };
 }
 
 function tabEntry(t: RoutesTab, on: RoutesTab | null, n: number | null): MenuItem {
@@ -214,22 +205,6 @@ registerBarItem({
   menuEntry: tabsMenuEntry,
 });
 
-/** Whether the shell has a lower bar of its own on screen. */
-function shellLowerBar(): boolean {
-  if (typeof document === "undefined") return false;
-  return !!document.querySelector(".mf-bar--lower:not(.rp-standin)");
-}
-
-/** The lower bar, drawn by the page until the shell mounts one (T-019):
- * the same registry, so the tabs are the same item either way. */
-function StandInLowerBar() {
-  const session = useUi((s) => s.focused);
-  const [shellHasOne, setShellHasOne] = useState(shellLowerBar);
-  useLayoutEffect(() => setShellHasOne(shellLowerBar()), []);
-  if (shellHasOne) return null;
-  return <Bar name="lower" ctx={{ view: "routes", session }} className="rp-standin" />;
-}
-
 // ---- the Canvas -----------------------------------------------------------------
 
 /** Today's Overview, fetched the first time it is shown: its code is a chunk
@@ -248,121 +223,17 @@ export function CanvasView() {
 
 // ---- Saved --------------------------------------------------------------------
 
-/** What starts a route, in the list's words ("By hand", "On a schedule"…). */
-export function startsWords(p: Pick<FlightPlan, "trigger">): string {
-  const k = p.trigger?.kind;
-  if (!k) return TRIGGER_LABEL.manual;
-  if (k === "schedule") return "On a schedule";
-  return TRIGGER_LABEL[k] ?? TRIGGER_LABEL.manual;
-}
-
-function stopsWords(n: number): string {
-  return n === 1 ? "1 stop" : n + " stops";
-}
-
+/** The saved routes: the list and the list editor (RouteEditor, T-043). */
 function SavedTab() {
-  const { data: plans, isLoading } = useFlightPlans();
-  const { data: instances } = useInstances();
   const savedId = useRoutesTab((s) => s.savedId);
-  const list = plans || [];
-  const picked = list.find((p) => p.id === savedId) || list[0] || null;
-  const runningOn = useMemo(() => {
-    const m = new Map<string, number>();
-    for (const i of onRoute(instances)) {
-      const name = i.flight?.plan_name || "";
-      m.set(name, (m.get(name) || 0) + 1);
-    }
-    return m;
-  }, [instances]);
-
-  if (plans === null) {
-    return <Empty icon="route" title="Routes are not available" line="This server has no routes." />;
-  }
-  if (!isLoading && !list.length) {
-    return <Empty icon="route" title="No saved routes yet" line="A route is the list of stops a session goes through after its agent is done." />;
-  }
-  return (
-    <div className="rp-saved">
-      <nav className="rp-list" aria-label="Saved routes">
-        {list.map((p) => {
-          const n = runningOn.get(p.name) || 0;
-          const on = picked?.id === p.id;
-          return (
-            <button
-              key={p.id}
-              type="button"
-              className={"rp-item" + (on ? " rp-item-on" : "")}
-              aria-current={on ? "true" : undefined}
-              onClick={() => openRoutes("saved", { id: p.id })}
-            >
-              <span className="rp-item-name">{p.name}</span>
-              <span className="rp-item-sub">
-                {[startsWords(p), stopsWords(p.steps.length), n ? n + " running" : ""].filter(Boolean).join(" · ")}
-              </span>
-            </button>
-          );
-        })}
-      </nav>
-      <section className="rp-col" aria-label={picked ? picked.name : "Saved route"}>
-        {picked && (
-          <>
-            <h1 className="rp-title">{picked.name}</h1>
-            {picked.description && <p className="rp-line">{picked.description}</p>}
-            <p className="rp-sub">
-              {startsWords(picked)} · {stopsWords(picked.steps.length)}
-            </p>
-            {picked.steps.length > 0 && (
-              <ProgressLine size="full" plan={{ name: picked.name, steps: picked.steps }} className="rp-route-line" />
-            )}
-          </>
-        )}
-      </section>
-    </div>
-  );
+  return <SavedRoutes picked={savedId} onPick={(id) => openRoutes("saved", { id })} />;
 }
 
 // ---- Running ------------------------------------------------------------------
 
+/** Every session on a route: Needs you · Working · Finished today (T-045). */
 function RunningTab() {
-  const { data: instances } = useInstances();
-  const rows = onRoute(instances);
-  return (
-    <section className="rp-col rp-running" aria-label="Running by itself">
-      <h1 className="rp-title">
-        Running by itself <span className="rp-count">{rows.length}</span>
-      </h1>
-      <p className="rp-line">Everything that works or starts without you, on all your computers.</p>
-      {rows.length === 0 ? (
-        <Empty icon="route" title="No session is on a route" line="Pick a route where work starts, or on a pane." />
-      ) : (
-        <>
-          <h2 className="rp-group">
-            On a route <span className="rp-count">{rows.length}</span>
-          </h2>
-          <ul className="rp-rows">
-            {rows.map((i) => (
-              <li key={i.title} className="rp-row">
-                <AgentLogo agent={i.program} size={16} />
-                <span className="rp-row-name">{i.title}</span>
-                <span className="rp-row-route">{i.flight?.plan_name}</span>
-                <ProgressLine size="strip" row={i.flight} className="rp-row-line" />
-                <Button
-                  size="sm"
-                  variant="quiet"
-                  onClick={() => {
-                    selectSession(i.title);
-                    useUi.getState().setView("grid");
-                  }}
-                >
-                  Open
-                </Button>
-              </li>
-            ))}
-          </ul>
-        </>
-      )}
-    </section>
-  );
+  return <RunningList />;
 }
 
 // ---- the page -----------------------------------------------------------------
@@ -379,7 +250,6 @@ export function RoutesPage() {
 export function RoutesPageView({ on }: { on: RoutesTab }) {
   return (
     <div id="routes-page" className={"rp-page rp-on-" + on} data-tab={on}>
-      <StandInLowerBar />
       {on === "canvas" ? (
         <CanvasView />
       ) : (

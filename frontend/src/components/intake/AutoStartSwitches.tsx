@@ -142,8 +142,9 @@ export function useAutoStartModel(github: Record<string, unknown> | null | undef
   };
 }
 
-/** Flip the ticket half of the pipeline. */
-async function flipTickets(on: boolean): Promise<void> {
+/** Flip the ticket half of the pipeline (also the Auto-start switch on
+ * Incoming's ticket source headings, components/work/IncomingTab). */
+export async function flipTickets(on: boolean): Promise<void> {
   await api(`/api/mindflock/${on ? "start" : "stop"}`, { method: "POST" });
 }
 

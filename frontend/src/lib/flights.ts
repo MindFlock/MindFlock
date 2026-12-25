@@ -157,6 +157,10 @@ export interface FlightPlan {
   /** GET /api/flights/plans: when it will need you, one sentence ("asks you
    * once, at green CI"; backend flights.needs_you_sentence). */
   needs_you?: string;
+  /** One of the four built-in routes a lane carries out (Commit · Push ·
+   * Open a PR · Merge when green, backend lanes.ROUTE_OF_LANE): its lane.
+   * Starting it on a session arms that lane (SPEC §7.3, OD-24). */
+  lane?: "commit" | "push" | "pr" | "merge";
   updated: number;
 }
 

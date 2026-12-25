@@ -234,8 +234,9 @@ describe("the rail's need-you kinds follow common.md", () => {
     expect(code("components/sidebar/railPin.ts")).not.toContain("RAIL_NEEDS_KINDS");
     // The team-run headers count from the same set.
     expect(sb).toMatch(/splitRail\(local\.rest, runs, \{[^}]*needs: needsSet/);
-    // Every need-you count wears the attention tone, never red.
-    expect(sb).toContain('"vt-count " + NEED_YOU_COUNT_CLASS');
+    // Never red; the View row and its count are gone (the lower bar's Needs
+    // you tab holds the one count, T-019).
+    expect(sb).not.toContain("vt-count");
     expect(sb).not.toContain("is-failing");
     // SPEC §5.2: a device group's label is its name and count, no needs-you pill.
     expect(sb).not.toContain('"dev-needs " + NEED_YOU_COUNT_CLASS');
@@ -269,10 +270,12 @@ describe("the Tools fold (B3: sessions first)", () => {
     expect(sb).toContain("hiddenBars");
   });
 
-  it("drops the setup pill once required setup is done, and keeps Recently closed under the list (m8)", () => {
+  it("the setup pill draws itself until done or hidden, and keeps Recently closed under the list (m8)", () => {
     const sb = code("components/sidebar/Sidebar.tsx");
-    // The footer's Finish setting up slot (SPEC §5.3) holds the chip until then.
-    expect(sb).toContain("setupChip={!setupReqDone ? <SetupChip /> : null}");
+    // The footer's Finish setting up slot (SPEC §5.3) holds the chip; the chip
+    // decides (setupModel showFinish: something counted left, not hidden).
+    expect(sb).toContain("setupChip={<SetupChip />}");
+    expect(code("components/setup/SetupChip.tsx")).toContain("showFinish({ status, dismissed: f.hidden");
     const css = code("components/sidebar/Sidebar.css");
     expect(css).toMatch(/#sidebar #instance-list\s*\{\s*flex: 0 1 auto;/);
   });

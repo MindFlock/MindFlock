@@ -14,10 +14,22 @@ export type { SettingsScreen };
  * opens on budgets and sleep timers a new user can't use yet). */
 export const DEFAULT_SETTINGS_SCREEN: SettingsScreen = "connections";
 
-/** Open Settings on `screen`, or — with none named (the gear button,
- * Ctrl+,) — on the screen you last had open this page life (lib/
- * settingsLastScreen), else General. A named screen is a deep link and
- * always wins. */
+/** Open Settings on `screen` (a section, or one of today's screen keys:
+ * it lands on the section that holds it), or — with none named (the gear
+ * button, Ctrl+,) — on the place you last had open this page life (lib/
+ * settingsLastScreen), else the default. A named screen is a deep link and
+ * always wins. With none named while Settings is open, it closes: the gear
+ * again returns to where you were (SPEC §9.1). */
 export function openSettings(screen?: SettingsScreen): void {
-  useUi.getState().openDialogFor("settings", screen ?? null);
+  const ui = useUi.getState();
+  if (!screen && ui.openDialog === "settings") ui.closeDialog();
+  else ui.openDialogFor("settings", screen ?? null);
+}
+
+/** The Settings page's own move to a place it has already resolved against
+ * its registry (SettingsPage.tsx): `<section>[/<sub>]`, `projects/<repo>` or
+ * `changed`, as the URL says it. Everything else opens Settings with
+ * {@link openSettings}, where a key is type-checked. */
+export function showSettingsPlace(target: string): void {
+  useUi.getState().openDialogFor("settings", target);
 }

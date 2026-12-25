@@ -1,0 +1,209 @@
+/** The Needs you queue (SPEC §6.4, T-034): the stack's table of contents,
+ * in the column on the left (264 px), or the whole width in List mode with
+ * the same card on its right.
+ *
+ *   head    "Everything that waits on you"
+ *   groups  Waiting on you · Stopped or failing · To check · From your list,
+ *           each with how many it holds, oldest first inside each [OD-8]
+ *   a row   glyph · name · a few words · how long it has waited ("12 min",
+ *           the one running time in the view [OD-47])
+ *   decided struck through with ✓ where it was, until you leave the view
+ *   foot    Your list · N and Your answers
+ *
+ * The order is fixed (`stackOrder`); Not now (J) and Back (K) move the
+ * highlight along it, they never reorder it. Pure helpers first, for vitest
+ * in node. */
+
+import { bandOf, cardName, FAMILY_OF, type DecisionCard, type DecisionFamily } from "../../lib/decisions";
+import { agoWords, cardFace } from "../../lib/cardFace";
+import { windowName } from "../../lib/windowName";
+import { btnClass } from "../ui/Button";
+import { Icon } from "../../icons";
+import { DecisionIcon } from "./DecisionIcons";
+
+/** The queue's groups, in their order. */
+export type Group = "waiting" | "stopped" | "check" | "yours";
+export const GROUPS: readonly Group[] = ["waiting", "stopped", "check", "yours"];
+
+/** A group's heading in the queue (SPEC §6.4). */
+export const GROUP_WORDS: Readonly<Record<Group, string>> = {
+  waiting: "Waiting on you",
+  stopped: "Stopped or failing",
+  check: "To check",
+  yours: "From your list",
+};
+
+/** A group's short word, for the head's parts ("5 waiting · 3 stopped"). */
+export const GROUP_SHORT: Readonly<Record<Group, string>> = {
+  waiting: "waiting",
+  stopped: "stopped",
+  check: "to check",
+  yours: "from your list",
+};
+
+/** The queue's own heading. */
+export const QUEUE_HEAD = "Everything that waits on you";
+
+type Groupable = Pick<DecisionCard, "kind"> & { todo?: unknown };
+
+/** Kinds the deck counts as what needs you that SPEC §6.4 still files
+ * under Stopped or failing: something broke and will not fix itself (a
+ * failed stop, a scheduled run that failed or did not start). */
+const STOPPED_KINDS: readonly string[] = ["halted", "unattended"];
+
+/** Which group a card sits in (SPEC §6.4): a to-do of Your list is From
+ * your list; a failed stop or a failed scheduled run is Stopped or
+ * failing, with the deck's news band (lib/decisions `bandOf`: an agent
+ * that closed, a limit, failing checks, a Verify); finished work is To
+ * check; the rest is what an agent is stopped on, Waiting on you. */
+export function groupOf(card: Groupable): Group {
+  if (card.todo) return "yours";
+  if (STOPPED_KINDS.includes(card.kind)) return "stopped";
+  const b = bandOf(card);
+  return b === "trouble" ? "stopped" : b === "check" ? "check" : "waiting";
+}
+
+/** The stack's order: the groups in turn, the oldest card first inside
+ * each (a card with no time last in its group); ties keep the order they
+ * came in. Pure, stable. */
+export function stackOrder<T extends Groupable & Pick<DecisionCard, "since">>(cards: readonly T[]): T[] {
+  return cards
+    .map((c, i) => ({ c, i, g: GROUPS.indexOf(groupOf(c)), s: c.since > 0 ? c.since : Infinity }))
+    .sort((a, b) => a.g - b.g || a.s - b.s || a.i - b.i)
+    .map((x) => x.c);
+}
+
+/** How many cards each group holds. */
+export function groupCounts(cards: readonly Groupable[]): Record<Group, number> {
+  const out: Record<Group, number> = { waiting: 0, stopped: 0, check: 0, yours: 0 };
+  for (const c of cards) out[groupOf(c)]++;
+  return out;
+}
+
+/** The head's parts: "5 waiting · 3 stopped · 3 to check · 1 from your
+ * list", a group with nothing left out ("" when all are empty). */
+export function partsWords(n: Readonly<Record<Group, number>>): string {
+  return GROUPS.filter((g) => n[g] > 0)
+    .map((g) => n[g] + " " + GROUP_SHORT[g])
+    .join(" · ");
+}
+
+/** "12 min": how long a card has waited ("now" under a minute; "" with no
+ * time). The queue's one running time. */
+export function queueAge(since: number, nowMs: number): string {
+  return agoWords(since, nowMs).replace(/ ago$/, "").replace(/^just now$/, "now");
+}
+
+/** A card decided in this visit: struck through where it was. */
+export interface Decided {
+  key: string;
+  title?: string;
+  /** What was answered ("All good"). */
+  words?: string;
+  want?: string;
+  family: DecisionFamily;
+  group: Group;
+  since: number;
+}
+
+/** One row of the queue: a card that waits, or one decided in this visit. */
+export type QueueRow = { live: true; card: DecisionCard } | { live: false; done: Decided };
+
+/** The queue's rows, group by group: the cards that wait, in `cards`'
+ * order (the stack's), with the decided ones struck through among them by
+ * when they asked. A decided card still in `cards` (the server has not
+ * caught up) shows once, as waiting. Pure. */
+export function queueGroups(cards: readonly DecisionCard[], decided: readonly Decided[]): Array<{ group: Group; waiting: number; rows: QueueRow[] }> {
+  const live = new Set(cards.map((c) => c.key));
+  const out: Array<{ group: Group; waiting: number; rows: QueueRow[] }> = [];
+  for (const g of GROUPS) {
+    const rows: QueueRow[] = cards.filter((c) => groupOf(c) === g).map((card) => ({ live: true as const, card }));
+    const waiting = rows.length;
+    for (const d of decided) {
+      if (d.group !== g || live.has(d.key)) continue;
+      const s = d.since > 0 ? d.since : Infinity;
+      const at = rows.findIndex((r) => {
+        const rs = r.live ? r.card.since : r.done.since;
+        return (rs > 0 ? rs : Infinity) > s;
+      });
+      const row: QueueRow = { live: false, done: d };
+      if (at < 0) rows.push(row);
+      else rows.splice(at, 0, row);
+    }
+    if (rows.length) out.push({ group: g, waiting, rows });
+  }
+  return out;
+}
+
+export interface QueueProps {
+  /** The cards that wait, in the stack's order. */
+  cards: readonly DecisionCard[];
+  /** The card shown now ("" = none). */
+  current: string;
+  decided: readonly Decided[];
+  now: number;
+  /** List mode: the queue takes the width, the card sits on its right. */
+  full?: boolean;
+  onPick(card: DecisionCard): void;
+  /** Your list's open to-dos (the foot link's number). */
+  yourList: number;
+  onYourList(): void;
+  onAnswers(): void;
+}
+
+export function Queue({ cards, current, decided, now, full = false, onPick, yourList, onYourList, onAnswers }: QueueProps) {
+  const groups = queueGroups(cards, decided);
+  return (
+    <nav className={"dc-queue-col" + (full ? " is-full" : "")} id="dc-queue-col" aria-label={QUEUE_HEAD}>
+      <div className="dc-queue-head">{QUEUE_HEAD}</div>
+      <ol className="dc-queue" id="dc-queue">
+        {groups.map(({ group, waiting, rows }) => [
+          <li key={"g:" + group} className="dc-q-band" data-band={group}>
+            {GROUP_WORDS[group]}
+            {waiting > 0 && <span className="dc-q-band-n"> {waiting}</span>}
+          </li>,
+          ...rows.map((r) =>
+            r.live ? (
+              <li key={r.card.key} className={"dc-q" + (r.card.key === current ? " dc-q-now" : "")} data-tone={cardFace(r.card).tone}>
+                <button
+                  type="button"
+                  className="dc-q-btn"
+                  aria-current={r.card.key === current ? "true" : undefined}
+                  title={cardName(r.card, windowName) + ": " + r.card.want}
+                  onClick={() => onPick(r.card)}
+                >
+                  <span className="dc-q-mark" aria-hidden="true">
+                    <DecisionIcon family={FAMILY_OF[r.card.kind]} size={14} />
+                  </span>
+                  <span className="dc-q-name">{cardName(r.card, windowName)}</span>
+                  <span className="dc-q-age">{queueAge(r.card.since, now)}</span>
+                  <span className="dc-q-words">{r.card.want}</span>
+                </button>
+              </li>
+            ) : (
+              <li key={"done:" + r.done.key} className="dc-q dc-q-done" data-tone="done">
+                <span className="dc-q-mark" aria-hidden="true">
+                  <Icon name="check" size={14} />
+                </span>
+                <span className="dc-q-name">{r.done.title ? windowName(r.done.title) : "Done"}</span>
+                <span className="dc-q-age" />
+                <span className="dc-q-words">
+                  <span className="sr-only">Answered: </span>
+                  {r.done.words || r.done.want || ""}
+                </span>
+              </li>
+            )
+          ),
+        ])}
+      </ol>
+      <div className="dc-queue-foot" id="dc-queue-foot">
+        <button type="button" className={btnClass("ghost", "sm") + " dc-queue-link"} id="dc-yourlist-link" title="Your own to-dos and notes" onClick={onYourList}>
+          Your list{yourList > 0 && <span className="dc-q-band-n"> · {yourList}</span>}
+        </button>
+        <button type="button" className={btnClass("ghost", "sm") + " dc-queue-link"} id="dc-answers-link" title="Every answer you gave: what you said, to which session, when" onClick={onAnswers}>
+          Your answers
+        </button>
+      </div>
+    </nav>
+  );
+}

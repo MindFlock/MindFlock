@@ -11,6 +11,7 @@
  * answers. */
 
 import { laneDefault, type Lane } from "./laneActions";
+import { laneOfRoute } from "./autopilot";
 import { pathLeaf } from "./serverPaths";
 
 // --- Reading the box ------------------------------------------------------------
@@ -316,8 +317,12 @@ export function runBody(o: {
  *
  * The preview's own `lane_default` is not read: the setting is the one
  * default. */
-export function defaultLaneFor(batch: boolean, setting: string | null | undefined): Lane {
-  return batch ? laneDefault(setting) : "leave";
+export function defaultLaneFor(batch: boolean, setting: string | null | undefined, route?: string | null): Lane {
+  // One session: Settings › Routes & checks "Default route for new sessions"
+  // (`/api/config` default_route) when it is a lane route, else Just the
+  // agent — an updater's 0.x value never seeds it (0.x started one session
+  // at Agent only). A route that is not a lane can't be sent from New yet.
+  return batch ? laneDefault(setting) : laneOfRoute(route) || "leave";
 }
 
 /** The primary button. One session keeps today's words — an auto-split too,

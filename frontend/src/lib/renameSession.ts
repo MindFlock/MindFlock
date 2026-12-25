@@ -60,7 +60,6 @@ export const TITLE_KEYED_STATE = [
   "threadComposeTarget",
   "mapFocus",
   "diffFocus",
-  "fastTrackMenu",
 ] as const;
 
 /** A window token for a verify run's pane (store windowKey("verify", t)). */
@@ -181,7 +180,6 @@ export function moveSessionTitle(from: string, to: string): void {
     patch.threadComposeTarget = { ...ct, title: tok(ct.title), to: tok(ct.to) };
   if (s.mapFocus?.title === from) patch.mapFocus = { ...s.mapFocus, title: to };
   if (s.diffFocus?.title === from) patch.diffFocus = { ...s.diffFocus, title: to };
-  if (s.fastTrackMenu?.title === from) patch.fastTrackMenu = { ...s.fastTrackMenu, title: to };
 
   if (Object.keys(patch).length) useUi.setState(patch as never);
 

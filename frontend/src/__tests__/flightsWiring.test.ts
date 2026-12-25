@@ -128,18 +128,20 @@ describe("a waiting item's Fly", () => {
 });
 
 describe("the pane strip replaces the guided next step while a flight is in the air", () => {
-  it("hides the guided button and the ⏩ toggle while the flight drives the session", () => {
+  it("hides the guided button while the flight drives the session (the ⏩ toggle is gone, T-042)", () => {
     const pane = code("components/grid/Pane.tsx");
     expect(pane).toContain("const flying = flightDrives(inst.flight);");
-    expect(pane).toContain("const ft = flying ? null : fastTrackStep(inst);");
+    expect(pane).not.toContain("fastTrackStep(inst)");
     expect(pane).toContain('flying || (ns && ns.label === "Commit…" && !hasUncommitted(inst)) ? null : ns');
   });
 
   it("renders in its own row above the terminal, never inside .pane-head", () => {
     const pane = code("components/grid/Pane.tsx");
-    // The tile head is its own component (grid/PaneHead), mounted first.
+    // The tile head is its own component (grid/PaneHead), mounted first; the
+    // route is in the status line's route slot (grid/PaneRouteStrip, T-041),
+    // which replaced the old PaneFlightStrip row.
     const head = pane.indexOf("<PaneHead\n");
-    const strip = pane.indexOf("<PaneFlightStrip inst={inst} />");
+    const strip = pane.indexOf("route={(size) => <PaneRouteStrip inst={inst} size={size} />}");
     const body = pane.indexOf('<div className="pane-body" ref={bodyRef}>');
     expect(head).toBeGreaterThan(0);
     expect(head < strip && strip < body).toBe(true);

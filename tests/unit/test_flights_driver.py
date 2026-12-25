@@ -546,7 +546,13 @@ def test_start_attach_and_create(srv, monkeypatch):
         )
     )
     assert created == [
-        {"repo_path": "/r", "prompt": "do nightly", "profile_model": "opus"}
+        {
+            "repo_path": "/r",
+            "prompt": "do nightly",
+            "profile_model": "opus",
+            # session.started's from: a start by a person (by "user").
+            "from": "new",
+        }
     ]
     assert g["session"] == "new-1" and g["step_states"]["s1"]["state"] == "running"
     assert g["step_states"]["s1"]["detail"] == {"seeded": True}
@@ -1091,7 +1097,7 @@ def test_adhoc_start_needs_a_session_or_a_folder(srv, monkeypatch):
             }
         )
     )
-    assert created == [{"repo_path": "/r", "prompt": "go"}]
+    assert created == [{"repo_path": "/r", "prompt": "go", "from": "new"}]
     assert (f["session"], f["plan_name"], f["plan_id"]) == (
         "new-1",
         "Route on new-1",

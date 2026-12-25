@@ -1,70 +1,38 @@
-/** Settings dialog (ports section 21's shell + nav): left nav picks one
- * screen; useUi.dialogTarget preselects a screen (palette/doctor links).
+/** Settings' registry: today's screens (SCREENS), the 1.0 sections that hold
+ * them (SECTIONS, SPEC §9.3), and how a place in Settings is named in the URL
+ * (`#settings/<section>[/<sub>]`, SPEC §9.1, §14.1). The page that draws it
+ * is SettingsPage.tsx; its nav is SettingsNav.tsx.
+ *
+ * SCREENS are the screens as they are today, each a component under
+ * screens/. Their keys are what deep links, the palette, the server's
+ * Connections cards and `openSettings("<key>")` use, so they never change:
+ * an old key lands on the section that holds its screen now, and the URL
+ * then says the new form (`#settings/connections` → `#settings/health`,
+ * `#settings/doctor` → `#settings/health/doctor`). screenKeys.ts maps the
+ * older and feature-named keys onto SCREENS keys first.
+ *
+ * SECTIONS follow the settings registry (backend/config/settings_schema.py,
+ * T-011): its ids, groups and ledes, so search and Changed from default name
+ * the same places as the nav. A section shows its screens one under the
+ * other; a `drill` screen is a row at the section's foot that opens on its own
+ * (`#settings/health/logs`). A section with no screen of its own yet is a
+ * door to where its controls live today (Keyboard → the shortcut sheet, New
+ * work → Incoming, Routes & checks → the Routes page). The sections' own
+ * layout (cards, rows, More options) is T-061's.
  *
  * Ticketing, PR review and issue handling used to be screens here. They moved
- * to the Intake dialog — they are somewhere you visit to see what came in, not
- * somewhere you configure once — and what is left is genuinely set-and-forget.
- * Their old screen keys still route: `gotoScreen("ticketing" | "repo" |
- * "issues")` opens Intake on the matching tab instead of a blank pane, which
- * matters because the server hands those keys back on Connections cards.
+ * to the Intake dialog; their old screen keys still route: `gotoScreen(
+ * "ticketing" | "repo" | "issues")` opens Intake on the matching tab
+ * (LEGACY_SCREEN_TABS), which matters because the server hands those keys
+ * back on Connections cards.
  *
- * Trusting another machine has two ways and each control one screen (the
- * "Devices and people" group): Your devices (key "devices") holds pairing,
- * the fleet key, Make reachable, the shared phone link, settings sync and
- * an Advanced fold with the older routes; Your phone ("mobile") is the QR
- * and /m link; Voice ("voice") is speech for the desktop mic and the phone
- * page; People ("peer") is peer links; Security keeps the access
- * token and the gate. Keys never changed — screenKeys.ts maps the new
- * names and the moved controls' names onto them.
- *
- * Basic vs advanced (settingsMode.tsx): the nav lists the ten screens most
- * people need — General, Appearance, Notifications; Agents and Accounts;
- * Connections, Workspace and Disk cleanup; Voice and Your phone, under their
- * group headings — until "Show all settings" at its foot reveals the rest (a
- * synced pref), the line under it naming the first few. Screens marked
- * `advanced` below are the rest; a deep link to one still opens it, listed
- * last under an "Advanced" heading. (The 2026-12 settings sweep regrouped
- * it: Appearance up top, Security beside devices and people, "Help and
- * upkeep" for extensions, Doctor, logs and updates; the usability lab's
- * simulated personas preferred that nav to the old one 17-0.)
- *
- * The nav opens with "Search settings…" (SettingsSearch.tsx, the palette's
- * index). Below 600 px the screen buttons give way to one <select>: a wrap
- * of tabs re-flowed whenever the bold active tab changed width.
- *
- * Every save marks the control it came from with "✓ Saved" (savedCue.ts):
- * the screens pane notes the last control changed or left, and
- * useSettings' saveField marks it.
- *
- * The Settings tour walks several screens: each of its steps names one
- * (lib/tours/settings.ts `screen`), and while that tour is open the dialog
- * switches to the current step's screen whenever the step changes — Next,
- * Back, or the "?" restarting it on Connections. Clicking another screen
- * mid-step is left alone until the next step.
- *
- * Labels follow the shared glossary ("Agents", "Custom agents"); the keys
- * ("coding", "providers") never change — palette/settingsSearch.ts, deep
- * links and the server's Connections rows use them. */
+ * Labels follow the shared glossary; the keys ("coding", "providers") never
+ * change — palette/settingsSearch.ts, deep links and the server's
+ * Connections rows use them. */
 
-import { DEFAULT_SETTINGS_SCREEN } from "../../lib/openSettings";
-import { openingScreen, rememberSettingsScreen } from "../../lib/settingsLastScreen";
-import { Fragment, useEffect, useMemo, useState } from "react";
-import { useUi } from "../../state/store";
-import { DialogHead, Modal } from "../Modal";
-import { SettingsCtx, useSettingsModel } from "./useSettings";
-import { LEGACY_SCREEN_TABS } from "../intake/IntakeDialog";
-import { resolveScreenKey } from "./screenKeys";
-import {
-  AdvancedToggle,
-  navHeading,
-  navScreens,
-  readAdvancedMode,
-  SettingsModeCtx,
-  writeAdvancedMode,
-} from "./settingsMode";
+import type { IconName } from "../../icons";
 import { isDevShell } from "../../lib/shell";
-import { SettingsSearch } from "./SettingsSearch";
-import { noteTouched } from "./savedCue";
+import { resolveScreenKey } from "./screenKeys";
 import { General } from "./screens/General";
 import { Appearance } from "./screens/Appearance";
 import { Mobile } from "./screens/Mobile";
@@ -86,10 +54,10 @@ import { Doctor } from "./screens/Doctor";
 import { SystemLogs } from "./screens/SystemLogs";
 import { Advanced } from "./screens/Advanced";
 import { Extensions } from "./screens/Extensions";
+import { CodeTree } from "./experimental/CodeTree";
 import { Traffic } from "./screens/Traffic";
 import { TourButton } from "../onboarding/TourButton";
-import { useAutoTour } from "../onboarding/useAutoTour";
-import { TOURS, type TourId } from "../../lib/tours";
+import type { TourId } from "../../lib/tours";
 
 export interface ScreenProps {
   active: boolean;
@@ -127,7 +95,7 @@ interface ScreenDef {
   el: (p: ScreenProps) => React.ReactNode;
 }
 
-const SCREENS = [
+export const SCREENS = [
   // The everyday three lead, ungrouped. Appearance sits here (it was under
   // "This device" beside Security): "make it darker" is an everyday job.
   { key: "general", label: "General", lede: "How sessions behave day to day, and the guided tours.", el: (p) => <General {...p} /> },
@@ -168,6 +136,9 @@ const SCREENS = [
   // clicks), not something an end user's build needs — filtered out below
   // unless this is a --mindflock-dev shell.
   { key: "traffic", label: "Site traffic", group: "Help and upkeep", advanced: true, lede: "MindFlock's own reach: stars, downloads and link clicks.", el: (p) => <Traffic {...p} /> },
+  // The last section, always in the nav (SPEC §9.7). Holds the Code tree
+  // switch today (OD-82); T-162 gathers the other experiments into it.
+  { key: "experimental", label: "Experimental", group: "Help and upkeep", lede: "Advanced, rarely needed or unfinished. Each is off until you turn it on, unless you already used it.", el: () => <CodeTree /> },
 ] as const satisfies readonly ScreenDef[];
 
 /** A nav item's tooltip: its lede, and the precise term when the label is
@@ -196,197 +167,213 @@ export function ScreenHead({ label, lede, tour }: { label: string; lede?: string
   );
 }
 
-/** A Settings screen key, derived from SCREENS: open one with
- * lib/openSettings, where a typo'd key fails tsc. */
-export type SettingsScreen = (typeof SCREENS)[number]["key"];
 
-export function SettingsDialog({ onOpenSysLogsPane }: { onOpenSysLogsPane?: () => void }) {
-  const open = useUi((s) => s.openDialog === "settings");
-  useAutoTour("settings", open);
-  const target = useUi((s) => s.dialogTarget);
-  const closeDialog = useUi((s) => s.closeDialog);
-  const model = useSettingsModel(open);
-  const openDialogFor = useUi((s) => s.openDialogFor);
-  // Site traffic is MindFlock's own maintainer dashboard — hidden from nav,
-  // deep-link and fallback resolution alike unless this is a dev-shell build.
-  const screens = useMemo(
-    (): readonly ScreenDef[] => SCREENS.filter((s) => s.key !== "traffic" || isDevShell()),
-    []
-  );
-
-  // A retired screen key hands off to Intake rather than selecting nothing (which
-  // rendered a blank right-hand pane, since .set-screen.active would match no
-  // section). Unknown keys still fall back to General.
-  const keys = useMemo(() => screens.map((s) => s.key), [screens]);
-  // Seeded from the deep link too (not only the effect below), so the first
-  // paint is already the linked screen rather than a flash of General.
-  const [screen, setScreenState] = useState(() => openingScreen(target, keys));
-  // Where you were is where you come back to (until the page reloads).
-  const setScreen = (key: string) => {
-    rememberSettingsScreen(key);
-    setScreenState(key);
-  };
-  const [advanced, setAdvanced] = useState(readAdvancedMode);
-  const changeMode = (on: boolean) => {
-    setAdvanced(on);
-    writeAdvancedMode(on);
-  };
-  const gotoScreen = (name: string) => {
-    const tab = LEGACY_SCREEN_TABS[name];
-    if (tab) openDialogFor("intake", tab);
-    else setScreen(resolveScreenKey(name, keys) || DEFAULT_SETTINGS_SCREEN);
-  };
-
-  useEffect(() => {
-    if (!open) return;
-    const tab = target ? LEGACY_SCREEN_TABS[target] : undefined;
-    if (tab) {
-      // Someone deep-linked a screen that now lives in Intake — send them there.
-      openDialogFor("intake", tab);
-      return;
-    }
-    setScreenState(openingScreen(target, keys));
-    // Re-read on every open: a sync may have brought another device's choice.
-    setAdvanced(readAdvancedMode());
-  }, [open, target, openDialogFor, keys]);
-
-  // The Settings tour's step names the screen it shows (see the header).
-  const tourStep = useUi((s) => (s.coachTour?.id === "settings" ? s.coachTour.step : -1));
-  useEffect(() => {
-    if (!open || tourStep < 0) return;
-    const want = TOURS.settings.steps[tourStep]?.screen;
-    const key = want ? resolveScreenKey(want, keys) : null;
-    if (key) setScreen(key);
-  }, [open, tourStep, keys]);
-
-  if (!open) return null;
-
-  const shown = navScreens(screens, advanced, screen);
-  const hidden = screens.filter((s) => s.advanced).map((s) => s.label);
-
-  const props: ScreenProps = {
-    active: true,
-    gotoScreen,
-    onOpenSysLogsPane: () => {
-      onOpenSysLogsPane?.();
-      closeDialog();
-    },
-  };
-
+/** One of today's screens on the Settings page: its `data-screen` hook (help
+ * places and tours point at it, so it is drawn here, beside the keys), what it
+ * needs to work (data-caps-need), and its own head when its section stacks
+ * more than one screen. */
+export function ScreenSection({ screen, title, head, props }: { screen: string; title?: string; head: boolean; props: ScreenProps }) {
+  const def = SCREENS.find((s) => s.key === screen);
+  if (!def) return null;
   return (
-    <SettingsCtx.Provider value={model}>
-      <SettingsModeCtx.Provider value={advanced}>
-      {/* The top-bar dialogs' one top edge (Modal.css .top-dialog) and the
-          dialog frame's title row (DialogHead): "?" beside the title, Close
-          at the far right, as in New, Incoming work, To-do and Schedule. */}
-      <Modal id="settings-dialog" className="top-dialog" onClose={closeDialog}>
-        <div id="settings-panel" role="dialog" aria-modal="true" aria-labelledby="settings-title">
-          <DialogHead
-            title="Settings"
-            titleId="settings-title"
-            help={<TourButton tour="settings" />}
-            onClose={closeDialog}
-            closeId="settings-close"
-          />
-          <div id="settings-body">
-            <nav
-              id="settings-nav"
-              aria-label="Settings sections"
-              data-mode={advanced ? "advanced" : "basic"}
-            >
-              <SettingsSearch
-                onPick={(key, adv) => {
-                  // An advanced-only control renders nothing in basic mode.
-                  if (adv && !advanced) changeMode(true);
-                  gotoScreen(key);
-                }}
-              />
-              {/* Phone width: one select instead of a wrap of tabs. Same list
-                  as the buttons (CSS shows one or the other). */}
-              <select
-                id="settings-nav-select"
-                className="set-nav-select"
-                aria-label="Settings screen"
-                value={screen}
-                onChange={(e) => setScreen(e.target.value)}
-              >
-                {shown.map((s) => (
-                  <option key={s.key} value={s.key}>
-                    {s.label}
-                  </option>
-                ))}
-              </select>
-              {shown.map((s, i) => {
-                // A heading before each group's first screen (advanced mode),
-                // or "Advanced" over a deep-linked advanced screen (basic) —
-                // text, not a control, so it takes no Tab stop and no click.
-                const heading = navHeading(shown, i, advanced);
-                return (
-                  <Fragment key={s.key}>
-                    {heading ? (
-                      <div className="set-nav-group" role="presentation">
-                        {heading}
-                      </div>
-                    ) : null}
-                    <button
-                      type="button"
-                      className={"set-nav-item" + (screen === s.key ? " active" : "")}
-                      data-screen={s.key}
-                      data-advanced={s.advanced ? "" : undefined}
-                      title={navTitle(s)}
-                      onClick={() => setScreen(s.key)}
-                    >
-                      {s.label}
-                    </button>
-                  </Fragment>
-                );
-              })}
-              <AdvancedToggle advanced={advanced} hidden={hidden} onChange={changeMode} />
-            </nav>
-            <div
-              id="settings-screens"
-              onChangeCapture={(e) => noteTouched(e.target)}
-              onBlurCapture={(e) => noteTouched(e.target)}
-            >
-              {/* Until the settings document has loaded, fields would read
-                  empty and switches off — values that aren't real. Say so
-                  instead of showing them. */}
-              {model.status === "loading" && (
-                <p className="set-hint" id="settings-load-state" role="status">
-                  Loading settings…
-                </p>
-              )}
-              {model.status === "error" && (
-                <p className="set-hint" id="settings-load-state" role="alert">
-                  Couldn't read settings.{" "}
-                  <button type="button" className="linklike" onClick={() => void model.reload()}>
-                    Retry
-                  </button>
-                </p>
-              )}
-              {model.status === "ready" &&
-                screens.map((s) => (
-                  <section
-                    key={s.key}
-                    className={"set-screen" + (screen === s.key ? " active" : "")}
-                    data-screen={s.key}
-                    data-caps-need={s.key === "workspace" ? "git" : undefined}
-                  >
-                    {screen === s.key && (
-                      <>
-                        {/* Every screen opens the same way: its name and
-                            one line on what it is for (ScreenHead). */}
-                        <ScreenHead label={s.label} lede={s.lede} tour={s.tour} />
-                        {s.el(props)}
-                      </>
-                    )}
-                  </section>
-                ))}
-            </div>
-          </div>
-        </div>
-      </Modal>
-      </SettingsModeCtx.Provider>
-    </SettingsCtx.Provider>
+    <section
+      className="set-screen active"
+      data-screen={def.key}
+      data-part={def.key}
+      data-caps-need={def.key === "workspace" ? "git" : undefined}
+    >
+      {head ? <ScreenHead label={title || def.label} lede={def.lede} tour={"tour" in def ? def.tour : undefined} /> : null}
+      {def.el(props)}
+    </section>
   );
+}
+
+/** A screen key of SCREENS. */
+export type ScreenKey = (typeof SCREENS)[number]["key"];
+
+/** The nav's five groups, in order (the registry's `groups`, less Projects:
+ * the projects list is drawn from the repos MindFlock knows). */
+export const SETTINGS_GROUPS = [
+  { id: "you", label: "You" },
+  { id: "agents", label: "Agents" },
+  { id: "work", label: "Work" },
+  { id: "devices", label: "Devices & people" },
+  { id: "mindflock", label: "MindFlock" },
+] as const;
+
+export type SettingsGroupId = (typeof SETTINGS_GROUPS)[number]["id"];
+
+/** One of today's screens inside a section. `title` heads it when the
+ * section holds more than one; `drill` makes it a row at the section's foot
+ * that opens on its own page. */
+export interface SettingsPart {
+  screen: ScreenKey;
+  title?: string;
+  drill?: boolean;
+  /** Only in a --mindflock-dev shell (Site traffic). */
+  dev?: boolean;
+}
+
+/** Where a section without a screen of its own sends you. */
+export type SettingsDoor = "keyboard" | "incoming" | "routes";
+
+export interface SettingsSectionDef {
+  id: string;
+  group: SettingsGroupId;
+  label: string;
+  icon: IconName;
+  lede: string;
+  parts?: readonly SettingsPart[];
+  door?: SettingsDoor;
+}
+
+/** The sections (SPEC §9.3), in nav order. Ids, labels and ledes are the
+ * registry's (docs/schemas/settings.registry.json). */
+export const SECTIONS = [
+  { id: "general", group: "you", label: "General", icon: "gear", lede: "Help, sessions and start-up.", parts: [{ screen: "general" }] },
+  { id: "appearance", group: "you", label: "Appearance", icon: "moon", lede: "How MindFlock looks, on all your devices.", parts: [{ screen: "appearance" }] },
+  { id: "notifications", group: "you", label: "Notifications", icon: "bell", lede: "Where alerts go and what sends one.", parts: [{ screen: "notifications" }] },
+  { id: "voice", group: "you", label: "Voice", icon: "mic", lede: "Talk to your sessions and hear them back.", parts: [{ screen: "voice" }] },
+  { id: "keyboard", group: "you", label: "Keyboard", icon: "keyboard", lede: "Every shortcut, and your own.", door: "keyboard" },
+  {
+    id: "agents",
+    group: "agents",
+    label: "Agents",
+    icon: "agent",
+    lede: "Which agent starts and how new sessions begin.",
+    parts: [
+      { screen: "coding", title: "Default agent" },
+      { screen: "providers", title: "Installed agents" },
+      { screen: "localmodel", title: "Local model", drill: true },
+    ],
+  },
+  { id: "accounts", group: "agents", label: "Accounts & limits", icon: "account", lede: "Your accounts, what happens at a limit, and spending.", parts: [{ screen: "accounts" }] },
+  { id: "agent-teams", group: "agents", label: "Agent teams", icon: "flock", lede: "Workers that sessions start, and the tools they share.", parts: [{ screen: "orchestration" }] },
+  { id: "new-work", group: "work", label: "New work", icon: "incoming", lede: "Tickets, ideas, sending tasks and the schedule.", door: "incoming" },
+  { id: "routes", group: "work", label: "Routes & checks", icon: "route", lede: "How far work goes by itself, and how it is checked.", door: "routes" },
+  {
+    id: "projects-git",
+    group: "work",
+    label: "Projects & git",
+    icon: "branch",
+    lede: "Folders, branches, your editor and commits.",
+    parts: [
+      { screen: "workspace", title: "Folders and branches" },
+      { screen: "ide", title: "Editor" },
+    ],
+  },
+  { id: "cleanup", group: "work", label: "Disk cleanup", icon: "trash", lede: "When finished copies of your repos are removed.", parts: [{ screen: "cleanup" }] },
+  { id: "computers", group: "devices", label: "Your computers", icon: "device", lede: "This device, your other computers, and what moves between them.", parts: [{ screen: "devices" }] },
+  { id: "phone", group: "devices", label: "Your phone", icon: "phone", lede: "Get MindFlock on your phone.", parts: [{ screen: "mobile" }] },
+  { id: "people", group: "devices", label: "People", icon: "shared", lede: "Connections to other people's MindFlock.", parts: [{ screen: "peer" }] },
+  { id: "security", group: "devices", label: "Access & security", icon: "k-permission", lede: "Who may open MindFlock, and with what.", parts: [{ screen: "security" }] },
+  {
+    id: "health",
+    group: "mindflock",
+    label: "Health",
+    icon: "ci",
+    lede: "What MindFlock talks to, and how this computer copes.",
+    parts: [
+      { screen: "connections", title: "What MindFlock talks to" },
+      { screen: "doctor", title: "Tools on this computer" },
+      { screen: "logs", title: "System logs", drill: true },
+    ],
+  },
+  { id: "updates", group: "mindflock", label: "Updates", icon: "update", lede: "How this computer takes a new version.", parts: [{ screen: "advanced" }] },
+  {
+    id: "extensions",
+    group: "mindflock",
+    label: "Extensions",
+    icon: "popout",
+    lede: "Extra windows and commands.",
+    parts: [
+      { screen: "extensions" },
+      { screen: "traffic", title: "Site traffic", drill: true, dev: true },
+    ],
+  },
+  // Always in the nav, last (SPEC §9.7, OD-82). T-162 fills it out.
+  { id: "experimental", group: "mindflock", label: "Experimental", icon: "idea", lede: "Advanced, rarely needed or unfinished.", parts: [{ screen: "experimental" }] },
+] as const satisfies readonly SettingsSectionDef[];
+
+export type SettingsSectionId = (typeof SECTIONS)[number]["id"];
+
+/** What `openSettings` takes: a section, or one of today's screen keys (it
+ * lands on the section that holds it). A typo fails tsc. */
+export type SettingsScreen = ScreenKey | SettingsSectionId;
+
+/** Other names a section is linked by: SPEC §14.1's words, and the
+ * prototype's. */
+export const SECTION_ALIASES: Readonly<Record<string, SettingsSectionId>> = {
+  access: "security",
+  teams: "agent-teams",
+  "routes-checks": "routes",
+  keys: "keyboard",
+  shortcuts: "keyboard",
+  "your-computers": "computers",
+  incoming: "new-work",
+};
+
+/** The sections this build shows, each with only its live parts (Site
+ * traffic only in a dev shell). */
+export function liveSections(dev: boolean = isDevShell()): SettingsSectionDef[] {
+  return SECTIONS.map((s) => {
+    const parts = "parts" in s ? s.parts.filter((p: SettingsPart) => dev || !p.dev) : undefined;
+    return parts ? { ...s, parts } : { ...s };
+  });
+}
+
+/** The screens a section shows one under the other (not its drill-ins). */
+export function stackedParts(s: SettingsSectionDef): SettingsPart[] {
+  return (s.parts || []).filter((p) => !p.drill);
+}
+
+/** A place in Settings. `sub` is one of the section's screens ("" for its
+ * top): a drill-in shows alone, a stacked one is scrolled to. */
+export type SettingsPlace =
+  | { kind: "section"; section: string; sub: string }
+  | { kind: "project"; repo: string }
+  | { kind: "changed" };
+
+/** What a Settings target ("health", "health/doctor", "connections",
+ * "projects/acme/api", "changed", an old or feature-named key) names, or
+ * null for nothing we know. Pure, for the test. */
+export function resolvePlace(target: string | null | undefined, sections: readonly SettingsSectionDef[]): SettingsPlace | null {
+  const t = String(target || "").trim();
+  if (!t) return null;
+  if (t === "changed") return { kind: "changed" };
+  const slash = t.indexOf("/");
+  const head = slash < 0 ? t : t.slice(0, slash);
+  const rest = slash < 0 ? "" : t.slice(slash + 1);
+  // `projects/<repo>` is that project's page; a bare `projects` is where
+  // every project's folders and branches are set.
+  if (head === "projects") return rest ? { kind: "project", repo: rest } : { kind: "section", section: "projects-git", sub: "" };
+  const screens = sections.flatMap((s) => (s.parts || []).map((p) => p.screen as string));
+  const sid = SECTION_ALIASES[head] || head;
+  const section = sections.find((s) => s.id === sid);
+  if (section) {
+    const sub = rest ? resolveScreenKey(rest, screens) : "";
+    const part = (section.parts || []).find((p) => p.screen === sub);
+    return { kind: "section", section: section.id, sub: part && part !== section.parts?.[0] ? part.screen : "" };
+  }
+  // One of today's screen keys: the section that holds it now.
+  const key = resolveScreenKey(head, screens);
+  if (!key) return null;
+  const home = sections.find((s) => (s.parts || []).some((p) => p.screen === key));
+  if (!home) return null;
+  return { kind: "section", section: home.id, sub: home.parts?.[0]?.screen === key ? "" : key };
+}
+
+/** A place, said as the target the URL carries (`#settings/<target>`). */
+export function placeTarget(p: SettingsPlace): string {
+  if (p.kind === "changed") return "changed";
+  if (p.kind === "project") return "projects/" + p.repo;
+  return p.sub ? p.section + "/" + p.sub : p.section;
+}
+
+/** The screen key a place shows first (what "where you were" remembers,
+ * and what other code reads as the open screen), or "" for none. */
+export function placeScreen(p: SettingsPlace, sections: readonly SettingsSectionDef[]): string {
+  if (p.kind !== "section") return "";
+  if (p.sub) return p.sub;
+  return sections.find((s) => s.id === p.section)?.parts?.[0]?.screen || "";
 }

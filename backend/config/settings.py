@@ -775,6 +775,16 @@ class RepositorySettings:
     # together start on it): one of "commit" / "push" / "pr" / "merge", or
     # "off". Blank = the built-in default ("pr").
     fasttrack_depth: str = ""
+    # THE default route for a new session (1.0, SPEC §7.3 / §9.3: Settings ›
+    # Routes & checks › Default route for new sessions): a saved route's id
+    # (``builtin:lane-push``, ``p_7f3a2c``…) or ``"none"`` (Just the agent).
+    # Blank = Just the agent. Deliberately NOT migrated from
+    # ``fasttrack_depth`` above: in 0.x that value seeded only batches and
+    # ticket runs ("New sessions start at Agent only"), so a single new
+    # session of an updating user starts exactly where it always started.
+    # ``fasttrack_depth`` keeps its meaning (the route a batch starts on,
+    # read as a route by core.lanes.saved_routes).
+    default_route: str = ""
     # Comma-separated pre-commit hook IDs (NOT display names) whose failure the
     # fast-track driver may retry, and then skip via ``SKIP=`` on a final
     # attempt. Exists because the hooks that fail spuriously live in the repos
@@ -935,6 +945,8 @@ class RepositorySettings:
         # the blank and stop the config.toml layer from supplying a value.
         if self.fasttrack_depth:
             d["fasttrack_depth"] = self.fasttrack_depth
+        if self.default_route:
+            d["default_route"] = self.default_route
         if self.precommit_retry_hooks:
             d["precommit_retry_hooks"] = self.precommit_retry_hooks
         if not self.fasttrack_failure_notes:
@@ -993,6 +1005,7 @@ class RepositorySettings:
             live_branch=str(d.get("live_branch", "") or ""),
             git_transport=_git_transport(d.get("git_transport")),
             fasttrack_depth=str(d.get("fasttrack_depth", "") or ""),
+            default_route=str(d.get("default_route", "") or "").strip(),
             precommit_retry_hooks=str(d.get("precommit_retry_hooks", "") or ""),
             fasttrack_failure_notes=d.get("fasttrack_failure_notes", True) is not False,
             verify_repos=_str_list(d.get("verify_repos")),
@@ -1236,6 +1249,10 @@ class UiSettings:
     # None = never set (every item at its default). Synced like the other UI
     # prefs; the browser keeps the item ids (frontend/src/state/bars.ts).
     bars: Optional[dict] = None
+    # Density (SPEC §4.2, Settings › Appearance › Density): "comfortable" or
+    # "compact" (30 px rows, 12 px body, 24 px tile head). Empty = never set,
+    # which is Comfortable. The browser applies it (frontend/src/state/density.ts).
+    density: str = ""
 
     def to_dict(self) -> dict:
         d: dict = {}
@@ -1253,6 +1270,8 @@ class UiSettings:
             d["surface"] = self.surface
         if self.bars is not None:
             d["bars"] = {"items": dict(self.bars.get("items") or {})}
+        if self.density:
+            d["density"] = self.density
         return d
 
     @classmethod
@@ -1265,6 +1284,7 @@ class UiSettings:
             accent=str(d.get("accent") or ""),
             surface=str(d.get("surface") or ""),
             bars=_opt_bars(d.get("bars")),
+            density=_opt_density(d.get("density")),
         )
 
 
@@ -2879,6 +2899,18 @@ def _opt_terminal_font_size(v: Any) -> Optional[int]:
         return None
     f = max(TERMINAL_FONT_SIZE_MIN, min(TERMINAL_FONT_SIZE_MAX, f))
     return int(round(f))
+
+
+#: The two densities (``ui.density``, SPEC §4.2). The browser keeps the same
+#: words (frontend/src/state/density.ts).
+DENSITIES = ("comfortable", "compact")
+
+
+def _opt_density(v: Any) -> str:
+    """One of DENSITIES (case and spaces ignored); "" when unset or unknown
+    (the app then draws Comfortable)."""
+    w = str(v or "").strip().lower()
+    return w if w in DENSITIES else ""
 
 
 #: The longest item id ``ui.bars`` keeps, and how many items it keeps.

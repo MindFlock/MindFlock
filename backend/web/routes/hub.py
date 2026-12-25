@@ -140,11 +140,50 @@ def _bad(msg: str, code: str = "bad_request") -> JSONResponse:
 # --------------------------------------------------------------------------- #
 # the owner's hub
 # --------------------------------------------------------------------------- #
+#: What a paired phone is told when a secret-looking shared file is asked for.
+PHONE_SECRET_REFUSAL = (
+    "This shared file looks like it holds a secret, so it opens only on your "
+    "computer, not on a paired phone."
+)
+
+
+def _phone(request: Request) -> bool:
+    """A caller that may not take a secret-looking file away with it (a
+    paired phone: ``phone_gate.may_receive_lasting_credential``)."""
+    from backend.web.core import phone_gate as _phone_gate
+
+    return not _phone_gate.may_receive_lasting_credential(request.scope)
+
+
+def _phone_view(row: dict) -> dict:
+    """A secret-looking item as a paired phone sees it: no preview."""
+    return dict(row, preview="") if row.get("secret") else row
+
+
+def _phone_refusal(iid: str) -> Optional[JSONResponse]:
+    """A secret-looking item's text or bytes are not for a paired phone."""
+    try:
+        if not _hub.get(iid).get("secret"):
+            return None
+    except Refusal:
+        return None  # the route itself answers 404 / 410
+    return JSONResponse(
+        {"error": PHONE_SECRET_REFUSAL, "code": "secret"}, status_code=403
+    )
+
+
 @router.get("/api/hub")
 async def hub_list(request: Request) -> JSONResponse:
     refused = _refusal(request)
     if refused is not None:
         return refused
+    if _phone(request):
+
+        def listing() -> dict:
+            doc = _hub.list_items()
+            return dict(doc, items=[_phone_view(r) for r in doc["items"]])
+
+        return await _run(listing)
     return await _run(_hub.list_items)
 
 
@@ -244,12 +283,16 @@ async def hub_get(iid: str, request: Request) -> JSONResponse:
     refused = _refusal(request)
     if refused is not None:
         return refused
+    if _phone(request):
+        return await _run(lambda: _phone_view(_hub.get(iid)))
     return await _run(_hub.get, iid)
 
 
 @router.get("/api/hub/items/{iid}/text")
 async def hub_text(iid: str, request: Request) -> JSONResponse:
     refused = _refusal(request)
+    if refused is None and _phone(request):
+        refused = await asyncio.to_thread(_phone_refusal, iid)
     if refused is not None:
         return refused
     return await _run(_hub.read_text, iid)
@@ -274,6 +317,8 @@ async def hub_raw(iid: str, request: Request, download: int = 0) -> Response:
     ``application/octet-stream`` as an attachment. Always ``nosniff`` and a
     sandboxing CSP, so nothing from the hub can run in the app's origin."""
     refused = _refusal(request)
+    if refused is None and _phone(request):
+        refused = await asyncio.to_thread(_phone_refusal, iid)
     if refused is not None:
         return refused
     try:

@@ -1,18 +1,17 @@
-/** The views' toggle lives on the sidebar's View row, next to 9 (the
- * owner: "I wish the grid/sky icon was at the bottom next to 9 instead of
- * just Sky down there"): since the usability round (2026-12) a segmented
- * control of three icons — Terminals, Overview, Decisions — with Terminals'
- * pane counts beside it only while Terminals shows. The row is always
- * there; the calm first hour hides only its numbers. The top bar wears the toggle only while that row is out of
- * sight — the sidebar hidden, or a phone-narrow window — so there is exactly
- * one visible toggle. */
+/** The upper and the lower bar (SPEC §5.1, T-019). The upper bar is what you
+ * do, app-wide: logo, sidebar, + New, the top box's slot, then bell · ⋯ ·
+ * ? · Settings. The lower bar is where you are: the views read as the loop
+ * (Incoming › Routes › Needs you), a hairline, Terminals ▾ (Panes on
+ * screen), then the open view's own controls in its middle. The sidebar's
+ * View row and the upper bar's old view toggle are gone; the old fold of
+ * the bar's words into ⋯ (fitTopBar) is gone with them: the side groups keep
+ * their full width and the box gives way. */
 
 /// <reference types="vite/client" />
 import { createElement, type ReactElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { code, css } from "./sourceText";
-import type { Flight } from "../lib/flights";
 
 /** A Map-backed localStorage, installed BEFORE the store module loads. */
 const storage = new Map<string, string>();
@@ -31,13 +30,15 @@ vi.mock("../components/EventToasts", () => ({ redrawFavicon: vi.fn() }));
 
 const { QueryClient, QueryClientProvider } = await import("@tanstack/react-query");
 const { useUi } = await import("../state/store");
-const { ViewRow } = await import("../components/sidebar/Sidebar");
-const { TopBar } = await import("../components/TopBar");
+const { TopBar, moreEntries } = await import("../components/TopBar");
+const { LowerBar, loopTabs, paneEntries, tabKeyTarget } = await import("../components/LowerBar");
+// The Routes page registers its tabs as the lower bar's middle on Routes.
+await import("../components/routes/RoutesPage");
+const { KEYMAP } = await import("../lib/keymap");
 
 // The queries' poll intervals read `document.hidden`; a server render has no
 // document, so a quiet one stands in (after the imports: some modules probe
-// for a real one when they load). TopBar reads `window` (the dev shell's
-// badge): a bare one is a browser tab.
+// for a real one when they load). A bare `window` is a browser tab.
 (globalThis as Record<string, unknown>).document ??= {
   hidden: false,
   title: "MindFlock",
@@ -55,180 +56,247 @@ function setUi(patch: Record<string, unknown>) {
   Object.assign(useUi.getInitialState(), useUi.getState());
 }
 
-/** A flight perched on a `you` stop (`halted` = it failed and waits for a
- * retry or a skip). */
-const perched = (id: string, state: "waiting_you" | "halted" = "waiting_you") =>
-  ({
-    id,
-    session: "s-" + id,
-    state,
-    cursor: 0,
-    steps: [{ kind: "you", label: "Approve" }],
-  }) as unknown as Flight;
-
-function render(el: ReactElement, flights: Flight[] = []) {
+function render(el: ReactElement) {
   const c = new QueryClient({ defaultOptions: { queries: { retry: false, enabled: false } } });
-  c.setQueryData(["flights"], flights);
   return renderToStaticMarkup(createElement(QueryClientProvider, { client: c }, el));
 }
 
-const buttons = (html: string) => [...html.matchAll(/<button[^>]*>/g)].map((m) => m[0]);
-const viewButtons = (html: string, cls: string) =>
-  buttons(html).filter((b) => b.includes(`class="${cls}`) && /data-view="(grid|sky)"/.test(b));
+const at = (html: string, needle: string) => {
+  const i = html.indexOf(needle);
+  expect(i, needle).toBeGreaterThanOrEqual(0);
+  return i;
+};
 
 afterEach(() => {
-  setUi({ view: "grid", viewMode: "auto", sidebarHidden: false, narrow: false });
+  setUi({ view: "grid", viewMode: "auto", sidebarHidden: false, narrow: false, openDialog: null });
 });
 
-describe("the sidebar's View row: one calm line — Terminals' pane counts only in Terminals, the views as one segmented control", () => {
-  it("in Terminals: Auto 1 2 4 9, then the three views as icons, the active one filled", () => {
-    setUi({ view: "grid", viewMode: "4" });
-    const html = render(createElement(ViewRow, { calm: false }));
-    // The counts take the row's start; no "View" word beside them.
-    expect(html).toMatch(/^<div class="vm-caption" id="vm-caption" aria-hidden="true">Panes on screen<\/div><div id="view-modes"><span class="vm-nums" role="group" aria-label="Terminals layout"/);
-    expect(html).not.toContain('class="vm-label"');
-    for (const v of ["auto", "1", "2", "4", "9"]) expect(html).toContain(`data-view="${v}"`);
-    expect(html).toMatch(/class="vm active" aria-pressed="true" data-view="4">4</);
-    // The counts, then the segmented control: ⊞ sits right after 9.
-    expect(html.indexOf('data-view="9"')).toBeLessThan(html.indexOf('class="vt-seg"'));
-    expect(html).toContain('<span class="vt-seg" role="group" aria-label="View">');
-    const [grid, sky] = viewButtons(html, "vt");
-    expect(grid).toContain('data-view="grid"');
-    expect(grid).toContain('class="vt active"');
-    expect(grid).toContain('aria-pressed="true"');
-    expect(sky).toContain('data-view="sky"');
-    expect(sky).toContain('data-tour="view-sky"');
-    expect(sky).toContain('class="vt"');
-    expect(sky).toContain('aria-pressed="false"');
-    expect(html).toContain('data-view="decisions"');
-    // Icons only — four panes, the bird, the card stack — named by aria-label.
-    expect(html).toMatch(/<svg class="mf-icon vt-icon" data-icon="v-terminals"/);
-    expect(html).toMatch(/<svg class="mf-icon[^"]* vt-icon" data-icon="st-asks"/);
-    expect(html).toMatch(/<svg class="fl-bird vt-icon"/);
-    expect(html).not.toContain("vt-word");
-    expect(grid).toContain('aria-label="Terminals"');
-    expect(sky).toContain('aria-label="Overview"');
-    expect(html).toContain('aria-label="Decisions"');
-    // The tooltips: the view's name (and its old one, once), its blurb, its shortcut.
-    expect(grid).toMatch(/title="Terminals \(was Grid\) — Every agent&#x27;s terminal and tabs[^"]*\(Ctrl\+Y\)"/);
-    expect(sky).toMatch(/title="Overview \(was Sky\) — Every task as a line on one map[^"]*\(Ctrl\+Y\)"/);
-    expect(html).toMatch(/title="Decisions — [^"]*"/);
-  });
-
-  it("a number sets Terminals' layout only; the counts' tooltip says what each does", () => {
-    const side = code("components/sidebar/Sidebar.tsx");
-    expect(side).toContain("onClick={() => ui.setViewMode(v)}");
-    expect(side).toContain('const showNums = ui.view === "grid" && (!calm || ui.viewMode !== "auto");');
-    expect(side).toContain("onClick={() => setView(v)}");
-    setUi({ view: "grid", viewMode: "auto" });
-    expect(render(createElement(ViewRow, { calm: false }))).toContain('title="Terminals layout — Auto grows with sessions;');
-  });
-
-  it("in the Overview and Decisions: no counts — the row says View, then the control", () => {
-    for (const view of ["sky", "decisions"]) {
-      setUi({ view, viewMode: "4" });
-      const html = render(createElement(ViewRow, { calm: false }));
-      expect(html).toMatch(/^<div id="view-modes"><span class="vm-label">View<\/span><span class="vt-seg"/);
-      expect(html).not.toContain("vm-nums");
-      expect(html).not.toMatch(/class="vm( active)?"/);
-      const [grid, sky] = viewButtons(html, "vt");
-      expect(grid).not.toContain("active");
-      if (view === "sky") expect(sky).toContain('class="vt active"');
-    }
-  });
-
-  it("the Overview segment wears the need-you count — nothing at zero, the attention tone even when one halted", () => {
-    expect(render(createElement(ViewRow, { calm: false }))).not.toContain("vt-count");
-    const two = render(createElement(ViewRow, { calm: false }), [perched("a"), perched("b")]);
-    expect(two).toMatch(/<svg class="fl-bird vt-icon"[\s\S]*?<\/svg><span class="vt-count mf-count-need-you">2<\/span><\/button>/);
-    expect(two).toMatch(/aria-label="Overview, 2 need you"/);
-    expect(two).toMatch(/title="Overview \(was Sky\) — [^"]*\n2 need you"/);
-    const halted = render(createElement(ViewRow, { calm: false }), [perched("a", "halted")]);
-    // One idea, one tone (common.md): a halted route is still counted in
-    // the attention tone; its tooltip says one is halted.
-    expect(halted).toContain('<span class="vt-count mf-count-need-you">1</span>');
-    expect(halted).not.toContain("is-failing");
-    expect(halted).toMatch(/title="Overview \(was Sky\) — [^"]*\n1 need you — a route is halted"/);
-  });
-
-  it("the calm first hour hides the numbers, never the views", () => {
-    const calm = render(createElement(ViewRow, { calm: true }));
-    expect(calm).toContain('id="view-modes"');
-    expect(calm).toContain('<span class="vm-label">View</span>');
-    expect(calm).not.toContain("vm-nums");
-    expect(calm).not.toContain('data-view="auto"');
-    expect(viewButtons(calm, "vt")).toHaveLength(2);
-    expect(calm).toContain('data-view="decisions"');
-    expect(calm).toContain('data-tour="view-sky"');
-    // A count already picked stays visible (it is in effect).
-    setUi({ view: "grid", viewMode: "2" });
-    expect(render(createElement(ViewRow, { calm: true }))).toContain('class="vm active" aria-pressed="true" data-view="2"');
-  });
-
-  it("styles: one bordered group, a hairline between segments, the accent fill when active; no narrow-row word rule", () => {
-    const s = css("components/sidebar/Sidebar.css");
-    expect(s).toMatch(/#view-modes \.vt-seg \{[^}]*border: 1px solid var\(--border\);[^}]*border-radius: var\(--radius\);/);
-    expect(s).toMatch(/#view-modes \.vt \{[^}]*font-size: 11px;[^}]*min-height: var\(--ctl-h-sm\);/);
-    expect(s).toMatch(/#view-modes \.vt \+ \.vt \{\s*border-left: 1px solid var\(--border\);/);
-    expect(s).toMatch(/#view-modes \.vt\.active \{[^}]*background: var\(--accent\);/);
-    expect(s).not.toContain("vt-word");
-    expect(s).not.toContain("@container view-row");
-  });
-});
-
-describe("the top bar wears the toggle only on a phone-narrow window", () => {
+describe("the upper bar: exactly SPEC §5.1's items, in order", () => {
   const bar = () => render(createElement(TopBar));
 
-  it("sidebar shown: no toggle on the bar — the sidebar's is the one", () => {
-    setUi({ sidebarHidden: false, narrow: false });
+  it("logo + wordmark · sidebar · a hairline · + New · the top box · ⋯ · ? · Settings", () => {
     const html = bar();
-    expect(html).not.toContain("tb-views");
-    expect(html).not.toContain('data-tour="view-sky"');
-    expect(html).toContain('id="new-btn"');
-    expect(html).toContain('id="intake-btn"');
+    const order = [
+      'id="brand-logo-btn"',
+      'id="sidebar-toggle"',
+      'class="tb-hair"',
+      'id="new-btn"',
+      'id="tb-box"',
+      'id="more-btn"',
+      'id="tb-help-btn"',
+      'id="settings-btn"',
+    ].map((n) => at(html, n));
+    expect(order).toEqual([...order].sort((a, b) => a - b));
+    // The wordmark is in the logo's button; What's new is its tooltip.
+    expect(html).toMatch(/id="brand-logo-btn"[^>]*>.*<span class="tb-word">MindFlock<\/span>/);
+    // + New is the primary button, the bar's one accent.
+    expect(html).toMatch(/<button id="new-btn" type="button" class="btn btn-primary btn-sm tb-new"/);
+    // The window's title bar: a toolbar.
+    expect(html).toMatch(/^<header id="topbar" class="mf-upper-bar" role="toolbar" aria-label="The upper bar"/);
   });
 
-  it("sidebar hidden on a wide window: still no toggle on the bar (Ctrl+Y / the palette switch)", () => {
-    setUi({ sidebarHidden: true, narrow: false });
+  it("no version number, no gauges, no theme toggle, no views, and none of the old words on it", () => {
     const html = bar();
-    expect(html).not.toContain("tb-views");
-    expect(html).not.toContain('data-fold="view"');
-    expect(html).not.toContain('id="view-sky-btn"');
-    expect(html).toContain('id="new-btn"');
-    expect(html).toContain('id="intake-btn"');
-  });
-
-  it("phone-narrow: the pair beside New (where the ⋯ fold can take it), Overview the tour's target", () => {
-    // The narrow store hides the sidebar by itself; an overlay drawer opened
-    // over it doesn't take the bar's toggle away.
-    for (const sidebarHidden of [false, true]) {
-      setUi({ sidebarHidden, narrow: true });
-      const html = bar();
-      expect(html).toContain('data-fold="view"');
-      expect(html).toContain('id="view-grid-btn"');
-      expect(html).toContain('id="view-sky-btn"');
-      expect(html).toContain('data-tour="view-sky"');
-      expect(html.indexOf('id="new-btn"')).toBeLessThan(html.indexOf('data-fold="view"'));
-      expect(html.indexOf('data-fold="view"')).toBeLessThan(html.indexOf('id="intake-btn"'));
-      // Incoming work never folds: on a phone-narrow bar its label is one
-      // word, the full name in its aria-label, so To-do still fits.
-      expect(html).toMatch(/id="intake-btn"[^>]*aria-label="Incoming work"[^>]*>Incoming<\/button>/);
-    }
-    setUi({ sidebarHidden: false, narrow: false });
-    expect(bar()).toMatch(/id="intake-btn"[^>]*>Incoming work<\/button>/);
-    expect(bar()).not.toMatch(/id="intake-btn"[^>]*aria-label=/);
+    // (Text only: an icon's path data has "v3.2" in it.)
+    expect(html.replace(/<svg[\s\S]*?<\/svg>/g, "")).not.toMatch(/v\d+\.\d+/);
+    for (const gone of [
+      "tb-gauge",
+      'id="theme-btn"',
+      "tb-views",
+      'id="intake-btn"',
+      'id="todo-btn"',
+      'id="schedule-btn"',
+      'id="ideas-btn"',
+      'id="router-btn"',
+      'id="popped-btn"',
+      "tb-version-word",
+    ])
+      expect(html, gone).not.toContain(gone);
     const top = code("components/TopBar.tsx");
-    expect(top).toContain("const barViews = ui.narrow;");
-    expect(top).toMatch(/barViews && \{\s*key: "view",/);
+    expect(top).not.toContain("fitTopBar");
+    expect(top).not.toContain("TopGauges");
   });
 
-  it("the view glyphs are the icon set's, not copies of their own (ViewGlyphs is retired, T-026)", () => {
-    for (const f of ["components/TopBar.tsx", "components/sidebar/Sidebar.tsx"]) {
-      const src = code(f);
-      expect(src).toContain('<Icon name="v-terminals" size={12}');
-      expect(src).toContain('<Icon name="st-asks" size={12}');
-      expect(src).not.toContain("ViewGlyphs");
-      expect(src).not.toContain("function GridGlyph");
-    }
+  it("a browser tab keeps no room for traffic lights", () => {
+    const html = bar();
+    expect(html).not.toContain("data-mac");
+  });
+
+  it("the side groups share the free space and keep their full width; each drag gutter keeps 16 px", () => {
+    const s = css("components/TopBar.css");
+    expect(s).toMatch(/#topbar \{[^}]*grid-template-columns: minmax\(max-content, 1fr\) minmax\(180px, 540px\) minmax\(max-content, 1fr\);/);
+    expect(s).toMatch(/#topbar \{[^}]*height: var\(--upper-bar-h\);[^}]*background: var\(--panel\);/);
+    expect(s).toMatch(/#topbar \.tb-side \{[^}]*min-width: max-content;/);
+    expect(s).toMatch(/#topbar \.tb-drag \{[^}]*min-width: 16px;/);
+    expect(s).toMatch(/#topbar\[data-mac-lights\] \.tb-side-l \{\s*padding-left: 76px;/);
+    expect(s).toMatch(/#topbar \{[^}]*-webkit-app-region: drag;/);
+    expect(s).toMatch(/#topbar button,[^{]*\{\s*-webkit-app-region: no-drag;/);
+  });
+});
+
+describe("⋯ More", () => {
+  const actions = {
+    restartToUpdate: vi.fn(),
+    sharedFiles: vi.fn(),
+    prompts: vi.fn(),
+    recent: vi.fn(),
+    favorites: vi.fn(),
+    theme: vi.fn(),
+  };
+  const labels = (e: ReturnType<typeof moreEntries>) => e.map((r) => ("label" in r ? r.label : "—"));
+  const keys: Record<string, string> = { hub: "Alt+H", reopen: "Ctrl+Shift+T", theme: "Ctrl+Shift+L" };
+
+  it("Shared files, Prompts, Recently closed, Favorites, then the theme; no Help row", () => {
+    const e = moreEntries({ update: "", windows: [], windowCount: 0, light: false, key: (id) => keys[id] }, actions);
+    expect(labels(e)).toEqual(["Shared files", "Prompts", "Recently closed", "Favorites", "—", "Light theme"]);
+    expect(e.find((r) => "id" in r && r.id === "theme")).toMatchObject({ shortcut: "Ctrl+Shift+L" });
+    expect(e.find((r) => "id" in r && r.id === "shared")).toMatchObject({ shortcut: "Alt+H" });
+    expect(labels(moreEntries({ update: "", windows: [], windowCount: 0, light: true, key: () => undefined }, actions)).at(-1)).toBe(
+      "Dark theme"
+    );
+  });
+
+  it("an update that has downloaded, and windows of their own, come first — only when there are any", () => {
+    const e = moreEntries(
+      { update: "1.0.2", windows: [{ id: "x", label: "api" }], windowCount: 2, light: false, key: () => undefined },
+      actions
+    );
+    expect(labels(e).slice(0, 3)).toEqual(["Update ready · Restart to update", "2 in their own windows", "—"]);
+    expect(e[0]).toMatchObject({ detail: "v1.0.2" });
+    expect(e[1]).toMatchObject({ submenu: [{ id: "x", label: "api" }] });
+    (e[0] as { onSelect: () => void }).onSelect();
+    expect(actions.restartToUpdate).toHaveBeenCalledTimes(1);
+    expect(labels(moreEntries({ update: "", windows: [], windowCount: 1, light: false, key: () => undefined }, actions))[0]).toBe(
+      "1 in its own window"
+    );
+  });
+
+  it("is a ui/Menu under the bar, and the keymap knows it is a popover", () => {
+    const top = code("components/TopBar.tsx");
+    expect(top).toContain('<Menu {...m.menuProps} id="more-menu" label="More" side="bottom" align="end" entries={entries} />');
+    expect(code("lib/keymap.ts")).toContain('"help-menu", "more-menu"]');
+  });
+});
+
+describe("the lower bar: the loop, then Terminals ▾, then the open view's controls", () => {
+  const bar = () => render(createElement(LowerBar));
+
+  it("Incoming › Routes › Needs you │ Terminals, as one tablist; the open view is the selected tab", () => {
+    setUi({ view: "grid" });
+    const html = bar();
+    expect(html).toContain('role="tablist" aria-label="Views"');
+    const order = ['id="intake-btn"', 'id="view-routes-btn"', 'id="todo-btn"', 'id="view-terminals-btn"', 'id="panes-btn"'].map((n) =>
+      at(html, n)
+    );
+    expect(order).toEqual([...order].sort((a, b) => a - b));
+    expect(html.match(/class="lb-arrow"/g)).toHaveLength(2);
+    expect(html.match(/class="lb-hair"/g)).toHaveLength(1);
+    expect(html).toMatch(/id="view-terminals-btn"[^>]*role="tab" aria-selected="true"[^>]*class="lb-tab is-on"/);
+    expect(html).toMatch(/id="view-routes-btn"[^>]*aria-selected="false"/);
+    // Nothing counted: the labels stay, no counts.
+    expect(html).not.toContain('class="lb-n"');
+    for (const w of ["Incoming", "Routes", "Needs you", "Terminals"]) expect(html).toContain(`<span class="lb-label">${w}</span>`);
+  });
+
+  it("Routes puts Saved · Running by itself · Canvas in the middle; Needs you puts One at a time · List there", () => {
+    setUi({ view: "routes" });
+    let html = bar();
+    expect(html).toMatch(/id="view-routes-btn"[^>]*aria-selected="true"/);
+    expect(html).toContain('aria-label="Routes"');
+    for (const w of ["Saved", "Running by itself", "Canvas"]) expect(html).toContain(w);
+    expect(html).not.toContain("One at a time");
+    // The Canvas is a tab of Routes: the Routes tab stays selected there.
+    setUi({ view: "sky" });
+    expect(bar()).toMatch(/id="view-routes-btn"[^>]*aria-selected="true"/);
+    setUi({ view: "decisions" });
+    html = bar();
+    expect(html).toMatch(/id="todo-btn"[^>]*aria-selected="true"/);
+    expect(html).toContain("One at a time");
+    expect(html).toContain(">List<");
+    expect(html).not.toContain("Running by itself");
+  });
+
+  it("the tabs' words, counts and keys (pure)", () => {
+    const open = { incoming: vi.fn(), routes: vi.fn(), "needs-you": vi.fn(), terminals: vi.fn() };
+    const keys: Record<string, string> = { intake: "Alt+I", routes: "Alt+R", decisions: "Alt+J", view: "Ctrl+Y" };
+    const t = loopTabs(
+      { view: "needs-you", incomingOpen: false, onRoute: 4, needs: 5, needsLine: "5 need you", key: (id) => keys[id] },
+      open
+    );
+    expect(t.map((x) => x.label)).toEqual(["Incoming", "Routes", "Needs you", "Terminals"]);
+    expect(t.map((x) => x.kbd)).toEqual(["Alt+I", "Alt+R", "Alt+J", "Ctrl+Y"]);
+    expect(t.map((x) => x.count)).toEqual([0, 4, 5, 0]);
+    expect(t.map((x) => x.selected)).toEqual([false, false, true, false]);
+    // Needs you's icon is amber while its count is above 0, and only then.
+    expect(t[2].attn).toBe(true);
+    expect(loopTabs({ view: "x", incomingOpen: false, onRoute: 0, needs: 0, needsLine: "", key: () => undefined }, open)[2].attn).toBe(false);
+    expect(t[1].tip).toContain("4 sessions are on a route now");
+    expect(t[2].tip).toBe("Needs you: everything that waits on you · 5 need you");
+    // Incoming open (today's dialog): it is the selected one.
+    const inc = loopTabs({ view: "terminals", incomingOpen: true, onRoute: 0, needs: 0, needsLine: "", key: () => undefined }, open);
+    expect(inc.map((x) => x.selected)).toEqual([true, false, false, false]);
+  });
+
+  it("← → Home End move along the tablist", () => {
+    expect(tabKeyTarget("ArrowRight", 3, 4)).toBe(0);
+    expect(tabKeyTarget("ArrowLeft", 0, 4)).toBe(3);
+    expect(tabKeyTarget("Home", 2, 4)).toBe(0);
+    expect(tabKeyTarget("End", 0, 4)).toBe(3);
+    expect(tabKeyTarget("a", 0, 4)).toBeNull();
+  });
+
+  it("Terminals ▾ is Panes on screen: Auto · 1 · 2 · 4 · 9, the one on screen checked", () => {
+    const choose = vi.fn();
+    const rows = paneEntries("4", choose);
+    expect(rows.map((r) => r.label)).toEqual(["Auto", "1", "2", "4", "9"]);
+    expect(rows.map((r) => r.checked)).toEqual([false, false, false, true, false]);
+    expect(rows[4].detail).toBe("small panes");
+    rows[0].onSelect!();
+    expect(choose).toHaveBeenCalledWith("auto");
+  });
+
+  it("is fixed under the upper bar; counts are neutral and the open tab's line is the only accent", () => {
+    const s = css("components/LowerBar.css");
+    expect(s).toMatch(/\.mf-lower-bar \{[^}]*position: fixed;[^}]*top: var\(--upper-bar-h\);/);
+    expect(s).toMatch(/body:has\(#topbar\):has\(\.mf-lower-bar\) \{\s*--topbar-h: calc\(var\(--upper-bar-h\) \+ var\(--lower-bar-h\)\);/);
+    expect(s).toMatch(/\.lb-tab \{[^}]*font-size: 13px;[^}]*font-weight: 500;/);
+    expect(s).toMatch(/\.lb-tab\.is-on::after \{[^}]*background: var\(--accent\);/);
+    expect(s).toMatch(/\.lb-n \{[^}]*color: var\(--muted\);/);
+    expect(s).toMatch(/\.lb-tab \.lb-attn \{\s*color: var\(--attn\);/);
+    // The accent appears once in the sheet: the open tab's underline.
+    expect(s.match(/var\(--accent\)/g)).toHaveLength(1);
+    // The bell's count is neutral too (SPEC §4.3: no count in colour).
+    expect(css("components/NotificationsBell.css")).toMatch(/\.notif-badge\.unread \{[^}]*background: var\(--text\);/);
+    expect(css("components/NotificationsBell.css")).not.toMatch(/\.notif-badge\.unread \{[^}]*accent/);
+  });
+
+  it("is mounted under the upper bar, and the Routes page draws no stand-in", () => {
+    const app = code("App.tsx");
+    expect(app.indexOf("<TopBar />")).toBeLessThan(app.indexOf("<LowerBar />"));
+    const page = code("components/routes/RoutesPage.tsx");
+    expect(page).not.toContain("rp-standin");
+    expect(page).not.toContain("StandInLowerBar");
+  });
+});
+
+describe("the keys (SPEC §14.2, §15.2)", () => {
+  it("Alt+R opens Routes; Ctrl+Shift+L turns the theme; Ctrl+, opens Settings", () => {
+    const r = KEYMAP.find((k) => k.id === "routes")!;
+    expect(r).toMatchObject({ key: "r", alt: true });
+    expect(r.help?.[1]).toBe("Alt+R");
+    expect(KEYMAP.filter((k) => k.key === "r" && k.alt && !k.mod)).toHaveLength(1);
+    setUi({ view: "grid" });
+    r.run({} as KeyboardEvent);
+    expect(useUi.getState().view).toBe("routes");
+    // On the Canvas it stays: the Canvas is a tab of Routes.
+    setUi({ view: "sky" });
+    r.run({} as KeyboardEvent);
+    expect(useUi.getState().view).toBe("sky");
+
+    const l = KEYMAP.find((k) => k.id === "theme")!;
+    expect(l).toMatchObject({ key: "l", mod: true, shift: true });
+    expect(l.help?.[1]).toBe("Ctrl+Shift+L");
+    const s = KEYMAP.find((k) => k.id === "settings")!;
+    expect(s).toMatchObject({ key: ",", mod: true });
   });
 });

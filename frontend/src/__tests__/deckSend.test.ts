@@ -192,7 +192,8 @@ describe("Undo only for what can really be taken back", () => {
     expect(undoKind(c, { op: "send" })).toBe("none");
     expect(undoKind(c, { op: "flight", verb: "done" })).toBe("none");
     expect(undoKind(c, { op: "ship_now" })).toBe("none");
-    expect(UNDO_MS).toBe(8000); // long enough to read the toast and press it
+    // SPEC §6.3: the Yes toast's Undo stays 4 s (it was 8 s before 1.0).
+    expect(UNDO_MS).toBe(4000);
   });
 
   it("Looks good that shipped nothing: the reply carries an Undo that reopens the card", async () => {

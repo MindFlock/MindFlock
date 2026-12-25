@@ -40,10 +40,12 @@
 /* Badge = unread rows that NEED you (lib/notifClass); news is listed, never
    counted. The accent, never the red or the amber of To-do's "act now"; the
    hairline in the region's text colour keeps it legible on a tinted bar. */
+/* Unread alerts: neutral, never the accent (SPEC §4.3: counts carry no
+   colour; the accent is + New, the focus ring and the open view's line). */
 .notif-badge.unread {
-  background: rgba(var(--accent-rgb), 0.92);
-  color: #fff;
-  box-shadow: 0 0 0 1px var(--text);
+  background: var(--text);
+  color: var(--bg);
+  box-shadow: 0 0 0 1px var(--panel);
 }
 
 .notif-badge.hidden {

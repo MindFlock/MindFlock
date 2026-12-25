@@ -15,7 +15,7 @@ import { refreshInstances, useAuthProfiles, useConfig, useMemory } from "../../s
 import { fmtMb, memoryReading, memoryTip, memoryTone, type MemoryTone } from "../../lib/sessionMemory";
 import { useUi } from "../../state/store";
 import { fmtUsd, displayBranch, firstLine } from "../../lib/format";
-import { fastTrackStep, nextStep, resetStep, withVerifyVerdict } from "../../lib/stage";
+import { nextStep, resetStep, withVerifyVerdict } from "../../lib/stage";
 import { cleanupMissing, popOutSession, selectSession } from "../../lib/sessionActions";
 import { sessionLabel } from "../../lib/sessionLabel";
 import {
@@ -47,10 +47,10 @@ import { SetupApproval } from "../setup/SetupApproval";
 import { isHeldOffline } from "../../lib/heldOffline";
 import { QueueTab } from "./QueueTab";
 import { ThreadTab } from "./ThreadTab";
-import { CodeMapTab, prefetchCodeMap } from "./CodeMapTab";
+import { CodeMapTab } from "./CodeMapTab";
+import { useCodeTree } from "../settings/experimental/CodeTree";
 import { SessionUsageChip } from "../usage/SessionUsageChip";
 import { useMe } from "../../lib/presence";
-import { FastTrackMenu } from "./FastTrackMenu";
 import { PaneMoreMenu, type MenuAsker } from "./PaneMoreMenu";
 import { PaneChips, PaneHead, type PaneHeadTab } from "./PaneHead";
 import { AgentLogo } from "../ui/AgentLogo";
@@ -69,13 +69,12 @@ import { hasUncommitted, sessionMenu, workersModes } from "../../lib/sessionMenu
 import { actionCtx, sessionAction } from "../../lib/sessionActionTable";
 import { useCalm } from "../../lib/useCalm";
 import { agentBlocked, agentBlockedState, deriveSessionState } from "../../lib/sessionState";
-import { routeParked as flightParked, tileStatus } from "../../lib/tileState";
+import { tileStatus } from "../../lib/tileState";
 import { isShown as routeShown } from "../../lib/flights";
 import { PaneFullLine, PaneStatus, PaneStatusBody } from "./PaneStatus";
+import { usePaneDecision } from "./PaneDecision";
 import { AgentBlockedBanner } from "../setup/AgentBlocked";
-import { PaneFlightStrip } from "../flights/FlightStrip";
-// After FlightStrip, whose Flights.css (unlayered) these tile rules adjust.
-import "./paneRouteStrip.css";
+import { PaneRouteChip, PaneRouteStrip, editRouteOf, openRouteSwitch } from "./PaneRouteStrip";
 import { SessionFlight } from "../flights/SessionFlight";
 import { flightDrives, rowWaitsOnYou } from "../../lib/flights";
 import { useSetup } from "../setup/useSetup";
@@ -116,8 +115,6 @@ type Tab = "agent" | "shell" | "diff" | "queue" | "map" | "flight" | "thread";
 
 /** Tabs that need git (the Map reads the worktree's files, diff and imports). */
 const GIT_TABS: ReadonlySet<string> = new Set(["diff", "map"]);
-/** Idle before the focused pane warms its Map (a click-through of several panes must not start several). */
-const MAP_PREFETCH_MS = 1500;
 
 /** Tabs this pane can draw a body for. A saved or requested tab outside it
  * shows the Agent tab instead of an empty pane. */
@@ -234,6 +231,8 @@ function PaneImpl({
   const mapSeen = useSyncExternalStore(subscribeCodemapSeen, seenAt, seenAt);
   const dismissedAt = useCallback(() => dismissedFor(title), [title]);
   const mapDismissed = useSyncExternalStore(subscribeMapDismissed, dismissedAt, dismissedAt);
+  // Settings › Experimental › Code tree: the Map tab in the head (OD-82).
+  const codeTree = useCodeTree().on;
   const rzChip = redZoneChip(inst.redzone, mapSeen);
   const mapBadge = mapTabBadge(rzChip, inst.diff_stat?.files || 0);
   // What the Diff tab reloads on: the session's diff stats moving.
@@ -242,14 +241,6 @@ function PaneImpl({
   const diffStamp = stat
     ? [stat.files, stat.additions, stat.deletions, un?.files ?? "", un?.additions ?? "", un?.deletions ?? ""].join(",")
     : "";
-  // This pane's ⏩ fast-track picker, when it is the one open (Ctrl+K F, the
-  // row › menu and the palette open it from anywhere, so it lives in the
-  // store rather than here).
-  const ftMenu = useUi((s) => (s.fastTrackMenu?.title === title ? s.fastTrackMenu : null));
-  // State, not a ref: the picker measures itself against the ⏩ button, and a
-  // picker opened in the same frame the pane mounts must re-render once it
-  // exists.
-  const [ftEl, setFtEl] = useState<HTMLButtonElement | null>(null);
   // This pane's Workers… picker (lib/workersRequest keeps which one is open:
   // the ⋯ menus and the palette open it from anywhere), hung under the
   // Workers control.
@@ -636,14 +627,8 @@ function PaneImpl({
     return () => document.removeEventListener("keydown", onKey, true);
   }, [focused, missing, loading, histPane, paneFind, tab, title]);
 
-  // The Map is warmed for the pane you are looking at (focused, git, not
-  // already on the Map tab) after a short idle, so clicking Map paints at
-  // once — nine panes may exist, so never for all of them at once.
-  useEffect(() => {
-    if (!focused || !gitHere || missing || loading || tab === "map") return;
-    const t = setTimeout(() => void prefetchCodeMap(title), MAP_PREFETCH_MS);
-    return () => clearTimeout(t);
-  }, [focused, gitHere, missing, loading, tab, title]);
+  // Nothing warms the Map (the Code tree) ahead of a click any more: it is
+  // built when its tab is opened, never at session start or on focus (OD-82).
 
   const showTab = (t: Tab) => {
     // A tab click while the full-history overlay covers the body is
@@ -745,12 +730,6 @@ function PaneImpl({
     },
   };
 
-  // A picker whose ⏩ button has gone (the pane lost its workspace, is still
-  // loading, or has no git) closes rather than waiting to reappear later.
-  const ftGone = missing || loading || flightDrives(inst.flight) || !fastTrackStep(inst);
-  useEffect(() => {
-    if (ftMenu && ftGone) useUi.getState().setFastTrackMenu(null);
-  }, [ftMenu, ftGone]);
   // Likewise the Workers… picker once its control has gone.
   const wkGone = missing || loading || !flockAvailable(inst, config);
   useEffect(() => {
@@ -767,6 +746,12 @@ function PaneImpl({
   // that means and where the fix is.
   const { data: setupStatus } = useSetup();
   const noAgent = agentBlocked(inst, setupStatus?.logins);
+  // The decision card in the status line while the session needs you
+  // (grid/PaneDecision, T-038): compact, or the full card on a tile alone.
+  const decision = usePaneDecision(inst, {
+    needsYou: tileStatus(inst, noAgent ? agentBlockedState(noAgent) : deriveSessionState(inst)).needsYou,
+    alone,
+  });
 
   if (missing) {
     return (
@@ -896,10 +881,10 @@ function PaneImpl({
   const sharedFolder = !!inst.peer_share;
   const ns = nextStep(inst);
   // While a flight drives the session (running, parked on you, paused) the
-  // flight owns the ship ladder: no ⏩ toggle to fight it, no guided button —
-  // its strip is the next step. Both come back once it halts or lands.
+  // flight owns the ship ladder: no guided button — its strip is the next
+  // step. It comes back once it halts or lands. (The ⏩ toggle is gone: the
+  // four lanes are routes now, SPEC §7.8.)
   const flying = flightDrives(inst.flight);
-  const ft = flying ? null : fastTrackStep(inst);
   // Workers (the Workers… picker; "Workers ✓" while every prompt asks for
   // them): this machine's own sessions, never a guest's, a peer's, a shared
   // folder or another device's.
@@ -946,8 +931,10 @@ function PaneImpl({
   // The Map arrives by itself when a situation calls for it (lib/mapSituation:
   // merge trouble, a rule hit, a plan waiting) and leaves when it is over.
   // Arriving only ADDS the tab — it never switches this pane's tab or moves
-  // focus; a click on it opens the Map framed on what matters.
-  const arrived = mapSituation({
+  // focus; a click on it opens the Map framed on what matters. Only with
+  // Settings › Experimental › Code tree on (OD-82): off, the tile has no Map
+  // tab, and the rules it shows are reached by their own links.
+  const arrived = codeTree && mapSituation({
     git: gitHere,
     redzone: inst.redzone,
     merge_state: inst.merge_state,
@@ -963,9 +950,10 @@ function PaneImpl({
     thread: threadShown,
     calm,
     queueBusy,
-    mapArrived: !!arrived,
+    // Code tree on puts the Map tab back in a default head (a customized
+    // head keeps the person's choice, plus the Map arriving by itself).
+    mapArrived: !!arrived || (codeTree && paneHeader === null),
     flight: true,
-    ftBusy: !!ft && (ft.lane !== "leave" || ft.halted || ft.active || !!ftMenu),
   });
   // One tab row per grid (UX unity, pass 1): a default header shows Queue,
   // Map and Route only for a session that HAS a queue, a map with something
@@ -973,13 +961,16 @@ function PaneImpl({
   // "Add a stop…"), and the tab you are on always stays. A header the person
   // customized keeps their choice.
   const tabHasState = (id: PaneTabId) =>
-    id === "queue" ? queueBusy : id === "map" ? !!arrived : id === "flight" ? !!inst.flight : true;
-  const items =
+    id === "queue" ? queueBusy : id === "map" ? codeTree : id === "flight" ? !!inst.flight : true;
+  const itemsAll =
     paneHeader === null
       ? { ...headerAll, tabs: headerAll.tabs.filter((id) => id === tab || tabHasState(id)) }
       : headerAll;
+  // Code tree off: no Map tab in the head, pinned or not — except while you
+  // are on it (a link to a plan, a refused push or ⋯ › Code map opened it).
+  const items =
+    codeTree || tab === "map" ? itemsAll : { ...itemsAll, tabs: itemsAll.tabs.filter((id) => id !== "map") };
   const shows = (id: PaneButtonId) => items.buttons.includes(id);
-  const ftShown = !!ft && shows("fasttrack");
   // The ⋯ menu: the session's one menu (lib/sessionMenu), less the tabs this
   // header already shows, plus what only a pane has — and everything the
   // header leaves out (History, the next step) is in it.
@@ -1043,7 +1034,7 @@ function PaneImpl({
         ? {
             name: routeRow.plan_name,
             paused: routeRow.state === "paused",
-            onSwitch: () => showTab("flight"),
+            onSwitch: () => openRouteSwitch(title) || showTab("flight"),
             onPause: () => void controlFlight(routeRow.id, "pause"),
             onResume: () => void controlFlight(routeRow.id, "resume"),
             onStop: () =>
@@ -1054,10 +1045,10 @@ function PaneImpl({
                 question: "The session and its work stay as they are; only the route stops driving it.",
                 run: () => controlFlight(routeRow.id, "cancel"),
               }),
-            onEdit: () => showTab("flight"),
+            onEdit: () => void editRouteOf(routeRow.id, () => showTab("flight")),
           }
         : null,
-      onPutOnRoute: () => showTab("flight"),
+      onPutOnRoute: () => openRouteSwitch(title) || showTab("flight"),
       cost: readout("Cost") ? { detail: readout("Cost")! } : null,
       memory: readout("Memory") ?? null,
       accounts,
@@ -1084,7 +1075,6 @@ function PaneImpl({
     mem ? 1 : 0,
     displayName,
     shownStep?.label ?? "",
-    ft?.label ?? "",
     pending,
     holding ? 1 : 0,
     badge.count,
@@ -1253,58 +1243,6 @@ function PaneImpl({
         )}
       </button>
     ) : null,
-    fasttrack: ft ? (
-      // THE per-session fast-track control: it names the target and opens
-      // the picker. A control, not a status chip.
-      <button
-        key="fasttrack"
-        ref={setFtEl}
-        className={
-          "nextstep nextstep-fast" +
-          (ft.active ? " is-on" : "") +
-          (ft.halted ? " nextstep-fast-halted" : "") +
-          (ft.lane !== "leave" ? " is-set" : "") +
-          (ftMenu ? " open" : "")
-        }
-        type="button"
-        aria-haspopup="menu"
-        aria-expanded={!!ftMenu}
-        aria-label={
-          "Goes as far as: " +
-          (ft.lane === "leave" ? "Agent only" : ft.label) +
-          (ft.halted ? ", halted" : "") +
-          (ft.askFirst ? ", asks first" : "")
-        }
-        title={ft.title}
-        data-ft-lane={ft.lane}
-        onClick={(ev) => {
-          ev.stopPropagation();
-          useUi.getState().setFastTrackMenu(ftMenu ? null : { title });
-        }}
-      >
-        {/* Off: the glyph and what it is, "Goes as far as…", while the
-            header has room; just the glyph once it is icons. The bare glyph
-            was found by 3 of 20 simulated people asked to make a session
-            commit and push by itself, the words by 19 (workspace sweep,
-            2026-12-14). The aria-label says "Goes as far as: Agent only". */}
-        {ft.lane === "leave" && !ft.halted ? (
-          <>
-            <Icon name="route" size={14} />
-            <span className="ft-word"> Goes as far as…</span>
-          </>
-        ) : (
-          <>
-            <Icon name="route" size={14} /> {ft.label}
-            {ft.halted && <Icon name="st-failed" size={12} />}
-          </>
-        )}
-        {ft.askFirst && (
-          <span className="ft-ask" aria-hidden="true">
-            ?
-          </span>
-        )}
-      </button>
-    ) : null,
     history: (
       <button
         key="history"
@@ -1427,7 +1365,6 @@ function PaneImpl({
         menu={
           <PaneMoreMenu
             btnRef={(el) => {
-              if (ft && !ftShown) setFtEl(el);
               setWkEl(el);
             }}
             build={menuEntries}
@@ -1446,16 +1383,17 @@ function PaneImpl({
           sentence. Its slots: the compact card while the session needs you
           (T-038) and the route strip (T-041); a tile alone on screen shows
           the full progress line under it instead of the strip. */}
-      <PaneStatus status={status} focused={focused} line={fullLine ? <PaneFullLine inst={inst} /> : null} />
+      <PaneStatus
+        status={status}
+        focused={focused}
+        decision={decision}
+        route={(size) => <PaneRouteStrip inst={inst} size={size} />}
+        line={fullLine ? <PaneFullLine inst={inst} chip={<PaneRouteChip inst={inst} />} /> : null}
+      />
       <AgentBlockedBanner block={noAgent} title={title} />
-      {/* Its own row, not in .pane-head (which hides chips): the flight's
-          bird · chain · ●●●○○ · stop (elapsed), with Done / Skip on a Wait
-          for me stop; the line itself opens the Chain tab. */}
-      {inst.flight && (!fullLine || flightParked(inst.flight)) && <PaneFlightStrip inst={inst} />}
-      {/* Verify: the agent checking its own work, and — when a person's
-          steps are left — those steps with Confirm verified. Drawn on a
-          never-verified session too (it returns null until "Verify" opens
-          its start form). */}
+      {/* Verify's start form, opened in place by ⋯ › Verify (it returns
+          null until then). A Verify that waits on you or failed is a card
+          in the status line (T-038). */}
       <PaneVerifyStrip inst={inst} />
       {/* Moved here from another device and held for its sender: what it
           waits for, and Cancel move (lib/placement arrivingLine). */}
@@ -1610,20 +1548,6 @@ function PaneImpl({
         )}
         {budget?.locked && <BudgetLock title={title} budget={budget} />}
       </div>
-      {ftMenu && ft && ftEl && (
-        <FastTrackMenu
-          title={title}
-          anchor={ftEl}
-          onClose={(refocus) => {
-            const ui = useUi.getState();
-            if (ui.fastTrackMenu?.title === title) ui.setFastTrackMenu(null);
-            // Esc hands the keyboard back to the terminal the picker took it
-            // from. Nothing else does: an outside click has put it wherever
-            // the user clicked.
-            if (refocus) setTimeout(() => focusTerm(title), 0);
-          }}
-        />
-      )}
       {wkMenu && flockShown && wkEl && (
         <WorkersMenu
           title={title}

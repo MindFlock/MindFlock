@@ -723,7 +723,7 @@ function startStatus() {
 
 ipcMain.handle('diag:get', () => {
   refreshDiag()
-  return Object.assign({}, diag, { start: startStatus() })
+  return Object.assign({}, diag, { start: startStatus(), agents: cardAgents() })
 })
 
 // Everything the offline page can copy for a bug report, in one text blob.
@@ -755,7 +755,11 @@ function diagnosticsText() {
 //   open-logs         the app's own log folder (what Ctrl+Shift+L opens)
 //   retry-load        the server-error page's Retry: load the sending
 //                     window's own page now (main window or pop-out)
+//   firstrun-agent:<id> / firstrun-step:<n> / firstrun-skip
+//                     the first-run card's choices (see firstRunCard)
 ipcMain.handle('diag:action', (_e, name) => {
+  const card = cardAction(name)
+  if (card) return card
   switch (String(name || '')) {
     case 'retry-load': {
       const reload = _e && _e.sender ? pageLoaders.get(_e.sender) : null
@@ -1214,7 +1218,127 @@ ipcMain.handle('install:state', () => ({
   waiting: install.waiting || '',
   // The manual escape hatch the offline page shows when an install fails.
   command: installCommandLine(),
+  // The first-run card's choices, so a reloaded page opens where it was.
+  card: Object.assign({}, firstRunCard),
 }))
+
+// ---------------------------------------------------------------------------
+// THE FIRST-RUN CARD (SPEC §10.1). On a computer without the engine the
+// offline page is step 1 of the first run: the person picks the agent while
+// the engine installs underneath (the first click on a tile or Continue
+// starts it), then waits on step 2 until the app opens and carries on there.
+//
+// What the person chose lives here, in main, beside the install: the page
+// can be reloaded under it, and the app URL hands it over once the server
+// answers (appUrl: `fr_step`, `fr_agent`, `fr_skip`, only with the `?setup=1`
+// hand-off, so only on the launch that installed the engine).
+//   active   the card was used (a tile, Continue or Skip setup)
+//   agent    the agent picked on step 1 ('' = the card's default)
+//   step     where the card is: 1 or 2 (step 2 waits for the app)
+//   skipped  Skip setup / Esc: the app opens on Terminals, no card
+let firstRunCard = { active: false, agent: '', step: 1, skipped: false }
+
+// The page's choices arrive as action names: 'firstrun-agent:codex',
+// 'firstrun-step:2', 'firstrun-skip'. Returns null for any other action.
+function cardAction(name) {
+  const m = /^firstrun-(agent|step|skip)(?::([a-z0-9-]{1,32}))?$/.exec(String(name || ''))
+  if (!m) return null
+  const card = Object.assign({}, firstRunCard, { active: true })
+  if (m[1] === 'agent') {
+    if (!CARD_AGENTS.some((a) => a.id === m[2])) return { ok: false, error: 'unknown agent' }
+    card.agent = m[2]
+  } else if (m[1] === 'step') {
+    if (m[2] !== '1' && m[2] !== '2') return { ok: false, error: 'bad step' }
+    card.step = Number(m[2])
+  } else {
+    card.skipped = true
+  }
+  firstRunCard = card
+  return { ok: true, card: Object.assign({}, card) }
+}
+
+// The query the app opens with after the first-run install: where the card
+// was, so the app's own card opens on the same step with the same agent (or
+// not at all, after Skip setup). Empty unless the `?setup=1` hand-off is owed.
+// Step 2 only for an agent already on this computer: one that still has to
+// be installed opens on step 1, picked, where the app's agent step installs
+// it and signs it in (this page can't).
+function cardQuery(card, owed, agents) {
+  if (!owed || !card || !card.active) return {}
+  if (card.skipped) return { fr_skip: '1' }
+  const picked = (agents || []).find((a) => a.id === card.agent)
+  const step = card.step === 2 && picked && picked.found === true ? 2 : 1
+  const q = { fr_step: String(step) }
+  if (card.agent) q.fr_agent = card.agent
+  return q
+}
+
+// Step 1's tiles before the engine exists. The agents are the four the card
+// leads with; the rest are a click away in the app ("Show all") once it is
+// up. Whether one is on this computer is read from the folders agent
+// installers put their command in (no command runs, nothing is asked):
+// Windows keeps its agents inside the engine's world (WSL or the native
+// engine's own tools), so there they show no state.
+const CARD_AGENTS = [
+  { id: 'claude', name: 'Claude Code', bin: 'claude', logo: 'claude.svg' },
+  { id: 'codex', name: 'Codex', bin: 'codex', logo: 'codex.svg' },
+  { id: 'gemini', name: 'Gemini CLI', bin: 'gemini', logo: 'gemini.png' },
+  { id: 'opencode', name: 'OpenCode', bin: 'opencode', logo: 'opencode.png' },
+]
+
+// Where an agent's command lands: the PATH this app was given, then the
+// usual user and Homebrew folders a GUI app's PATH leaves out.
+function agentBinDirs(env, home) {
+  const dirs = String((env && env.PATH) || '').split(path.delimiter).filter(Boolean)
+  for (const d of ['.local/bin', '.npm-global/bin', '.bun/bin', '.volta/bin', '.claude/local',
+    '.opencode/bin', 'bin']) dirs.push(path.join(home, d))
+  dirs.push('/opt/homebrew/bin', '/usr/local/bin', '/usr/bin')
+  return Array.from(new Set(dirs))
+}
+
+// The tiles: [{ id, name, found, logo }] — `found` null where it isn't
+// looked for (Windows), `logo` a file URL ('' when the build has none).
+// `exists` is fs.existsSync; `logoDir` holds the agents' logo files.
+function listCardAgents({ platform, env, home, exists, logoDir }) {
+  const dirs = platform === 'win32' ? null : agentBinDirs(env, home)
+  return CARD_AGENTS.map((a) => {
+    let found = null
+    if (dirs) {
+      found = false
+      for (const d of dirs) {
+        try { if (exists(path.join(d, a.bin))) { found = true; break } } catch (e) { /* unreadable */ }
+      }
+    }
+    let logo = ''
+    try {
+      const f = logoDir ? path.join(logoDir, a.logo) : ''
+      if (f && exists(f)) logo = require('url').pathToFileURL(f).href
+    } catch (e) { logo = '' }
+    return { id: a.id, name: a.name, found, logo }
+  })
+}
+
+// The real logo files: shipped beside install.sh in a packaged build
+// (electron-builder extraResources), read from the frontend in a dev run.
+const AGENT_LOGO_DIR = app.isPackaged
+  ? path.join(process.resourcesPath, 'agents')
+  : path.join(__dirname, '..', 'frontend', 'public', 'agents')
+
+// Looked up once a launch: an agent installed while the card is open shows
+// as found in the app's own step, which reads the real state.
+let cardAgentsCache = null
+function cardAgents() {
+  if (!cardAgentsCache) {
+    cardAgentsCache = listCardAgents({
+      platform: process.platform,
+      env: process.env,
+      home: os.homedir(),
+      exists: fs.existsSync,
+      logoDir: AGENT_LOGO_DIR,
+    })
+  }
+  return cardAgentsCache
+}
 
 // ---------------------------------------------------------------------------
 // Engine lifecycle: restart-to-finish-an-update, and uninstall.
@@ -2930,6 +3054,9 @@ function appUrl(extra) {
   const u = new URL(APP_URL)
   const q = fl.setupQuery(firstRunDeps, isFirstLaunchDone())
   for (const k of Object.keys(q)) u.searchParams.set(k, q[k])
+  // ...and where the offline page's first-run card was (see firstRunCard).
+  const card = cardQuery(firstRunCard, !!q.setup, cardAgents())
+  for (const k of Object.keys(card)) u.searchParams.set(k, card[k])
   for (const k of Object.keys(extra || {})) u.searchParams.set(k, extra[k])
   if (pendingJoinCode) u.hash = 'join=' + encodeURIComponent(pendingJoinCode)
   return u.toString()

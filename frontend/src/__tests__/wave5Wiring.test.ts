@@ -49,10 +49,11 @@ describe("L5 → keymap era: palette on Ctrl+P, Ctrl+K chords", () => {
 
   it("the footer button advertises the always-global binding", () => {
     // Read from the live keymap (rebinds included), so it can't drift.
-    // Pass-2 m12: the magnifier is the session finder; its tooltip still
-    // names the palette's binding.
-    expect(code("components/TopBar.tsx")).toContain('" — every command: the palette" + keys("palette")');
+    // The top box (T-020) shows its own key the platform's way: Ctrl Space,
+    // ⌘K on a Mac (omnibox/platformKeys).
+    expect(code("components/omnibox/TopBox.tsx")).toContain("const key = topBoxKey(mac);");
     expect(shortcutLabels("palette")).toContain("Ctrl+P");
+    expect(shortcutLabels("palette")).toContain("Ctrl+Space");
   });
 });
 

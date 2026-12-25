@@ -43,9 +43,6 @@
    DiffTab.css, whose .stagechip base the rail's red-zone chip extends */
 @import "../components/grid/paneOverlays.css" layer(components); /* 160 */
 @import "../components/grid/HistoryOverlay.css" layer(components); /* 160 */
-@import "../components/grid/FastTrackMenu.css" layer(components); /* 165 — after
-   Pane.css, whose .nextstep-fast the ⏩ button's marks extend, and after
-   SidebarRow.css, whose .row-menu the row's session items extend */
 @import "../components/sidebar/SessionMenu.css" layer(components); /* 165 — the
    one per-session menu, in the row's .row-menu and the pane's
    .pane-more-menu: after SidebarRow.css and Pane.css, whose hosts it fills */
@@ -114,6 +111,10 @@
 @import "./tones.css" layer(components); /* 360 — the shared state tones
    (lib/stateWords): last of the components, so an equal-specificity tone
    class wins over a sheet's own colour */
+@import "./density.css" layer(components); /* Compact (SPEC §4.2,
+   state/density.ts): after every component sheet, so its size tokens win
+   over :root's and its rules over each sheet's own Comfortable ones; before
+   system.css, which stays the last word */
 @import "./system.css" layer(components); /* 370 — the design system's chip,
    buttons and section label (components/ui): after tones.css, whose
    .mf-tone-* variables the chip reads, and after every component sheet, so

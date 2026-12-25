@@ -1,0 +1,236 @@
+/** The top box's Dispatch side, pure (SPEC §5.6, §8.3): split what was
+ * written into thoughts and say where each one will go before it goes.
+ *
+ * Until the dispatch engine lands (T-139: one model call, `POST
+ * /api/dispatch`), the split is its deterministic fallback, done here:
+ *
+ *   1. a sentence or a line is one thought;
+ *   2. a session named in it ("tell api-auth to …", "api-auth: …") takes it;
+ *   3. "eventually / someday / maybe" makes it an idea, "every Friday
+ *      morning" a schedule (checked before any word overlap);
+ *   4. the rest goes to the router (`POST /api/router/route`: names, the
+ *      small model, then the task's words): a sure session takes it, nothing
+ *      running fits → a new session, an unsure pick is HELD with its two best
+ *      places as buttons.
+ *
+ * Nothing here fetches; `placeFromPick` turns the router's answer into a
+ * place. */
+
+import { namesLine, whyLine, type RoutePick } from "./placer";
+
+// --------------------------------------------------------------------------- //
+// Splitting
+// --------------------------------------------------------------------------- //
+
+/** The thoughts in `text`: one per sentence or line, a leading "and" or
+ * "also" taken off. Empty pieces are dropped. */
+export function splitThoughts(text: string): string[] {
+  return String(text || "")
+    .split(/(?<=[.!?])\s+|\n+/)
+    .map((t) => t.trim().replace(/^(?:and|also|plus)\s+/i, ""))
+    .map((t) => t.trim())
+    .filter((t) => /[A-Za-z0-9]/.test(t));
+}
+
+/** "the csv export…" → "The csv export…": a thought as a row quotes it. */
+export function tidyThought(t: string): string {
+  const s = t.trim();
+  return s ? s[0].toUpperCase() + s.slice(1) : s;
+}
+
+// --------------------------------------------------------------------------- //
+// Places
+// --------------------------------------------------------------------------- //
+
+export type ScheduleSpec = { at: string; days: "daily" | "weekdays" } | { cron: string };
+
+export type Place =
+  /** `also`: the other sessions named with it ("@a @b pull main"): each
+   * gets the same words. */
+  | { kind: "session"; title: string; how: string; why: string; confidence: string; also?: string[] }
+  | { kind: "new"; repoPath?: string; repoName?: string; why: string }
+  | { kind: "idea"; why: string }
+  | { kind: "schedule"; when: string; schedule: ScheduleSpec; prompt: string; why: string; repoPath?: string };
+
+/** One thought and where it goes. `to` null = held until you pick a place
+ * (`choices` holds the two best). `text` is what is sent (the addressing
+ * words taken off). */
+export type Piece = {
+  /** The thought as written. */
+  quote: string;
+  /** What reaches its place. */
+  text: string;
+  to: Place | null;
+  /** Why it is held (when `to` is null). */
+  why: string;
+  choices: Place[];
+};
+
+const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+/** The session a thought names as a whole word, and the thought with the
+ * addressing ("tell api-auth to", "api-auth:", "@api-auth") taken off. */
+export function namedSession(thought: string, names: readonly string[]): { title: string; text: string } | null {
+  const t = thought.trim();
+  // Longest names first, so "api-auth-v2" wins over "api-auth".
+  for (const name of [...names].filter(Boolean).sort((a, b) => b.length - a.length)) {
+    const n = esc(name);
+    const word = new RegExp("(^|[^A-Za-z0-9_-])@?" + n + "(?![A-Za-z0-9_-])", "i");
+    if (!word.test(t)) continue;
+    const lead = new RegExp("^(?:(?:please\\s+)?(?:tell|ask|have)\\s+@?" + n + "\\s+(?:to\\s+)?|@?" + n + "\\s*[:,]\\s*)", "i");
+    const body = t.replace(lead, "").trim();
+    return { title: name, text: body ? tidyThought(body) : t };
+  }
+  return null;
+}
+
+/** The sessions named at the very front, "@a @b pull main" → [a, b] and
+ * "Pull main"; null unless two or more names lead and every one matches. */
+export function leadingNames(thought: string, names: readonly string[]): { titles: string[]; text: string } | null {
+  const lower = new Map(names.filter(Boolean).map((n) => [n.toLowerCase(), n]));
+  const titles: string[] = [];
+  let rest = thought.trim();
+  for (let m = /^@([A-Za-z0-9_.-]+)[\s,]*/.exec(rest); m; m = /^@([A-Za-z0-9_.-]+)[\s,]*/.exec(rest)) {
+    const hit = lower.get(m[1].toLowerCase());
+    if (!hit) return null;
+    if (!titles.includes(hit)) titles.push(hit);
+    rest = rest.slice(m[0].length);
+  }
+  if (titles.length < 2 || !rest.trim()) return null;
+  return { titles, text: tidyThought(rest) };
+}
+
+/** "eventually", "someday", "one day", "maybe": an idea for later. */
+export function isIdeaCue(thought: string): boolean {
+  return /\b(eventually|someday|some day|one day|maybe|at some point)\b/i.test(thought);
+}
+
+const DAY_NUM: Record<string, number> = { sunday: 0, monday: 1, tuesday: 2, wednesday: 3, thursday: 4, friday: 5, saturday: 6 };
+
+/** "9:00", "17:30": a clock time from "at 9", "at 9:30", "5pm", or the part
+ * of the day; "" when the thought names none. */
+function timeOf(t: string): string {
+  const m = /\bat\s+(\d{1,2})(?::(\d{2}))?\s*(am|pm)?\b|\b(\d{1,2})(?::(\d{2}))?\s*(am|pm)\b/i.exec(t);
+  if (m) {
+    let h = Number(m[1] ?? m[4]);
+    const min = m[2] ?? m[5] ?? "00";
+    const ap = (m[3] ?? m[6] ?? "").toLowerCase();
+    if (ap === "pm" && h < 12) h += 12;
+    if (ap === "am" && h === 12) h = 0;
+    if (h <= 23) return h + ":" + min;
+  }
+  if (/\b(evening)\b/i.test(t)) return "18:00";
+  if (/\b(night|nightly|tonight)\b/i.test(t)) return "21:00";
+  if (/\bnoon\b/i.test(t)) return "12:00";
+  return "9:00";
+}
+
+const pad = (at: string) => (at.length === 4 ? "0" + at : at);
+
+/** A schedule in the thought ("every Friday morning", "every weekday at 8",
+ * "every night"), with its words and the task without the cue; null when it
+ * names none. */
+export function scheduleCue(thought: string): { when: string; schedule: ScheduleSpec; prompt: string } | null {
+  // "every Friday", "each weekday", "on Fridays" ("on Friday" alone is a
+  // date, not a schedule: "on" needs the plural).
+  const days = "monday|tuesday|wednesday|thursday|friday|saturday|sunday";
+  const re = new RegExp(
+    `\\b(?:(?:every|each)\\s+(day|weekday|morning|evening|night|week|${days})s?|on\\s+(${days})s)\\b(?:\\s+(?:morning|evening|night|afternoon))?(?:\\s+at\\s+\\d{1,2}(?::\\d{2})?\\s*(?:am|pm)?)?`,
+    "i"
+  );
+  const m = re.exec(thought);
+  if (!m) return null;
+  const unit = (m[1] ?? m[2]).toLowerCase();
+  const at = timeOf(m[0]);
+  const prompt = tidyThought(thought.replace(m[0], "").replace(/^[\s,;:-]+|[\s,;:-]+$/g, "").replace(/\s{2,}/g, " ")) || tidyThought(thought);
+  if (unit in DAY_NUM) {
+    const [h, mi] = at.split(":");
+    const day = unit[0].toUpperCase() + unit.slice(1);
+    return { when: day + "s at " + at, schedule: { cron: `${Number(mi)} ${Number(h)} * * ${DAY_NUM[unit]}` }, prompt };
+  }
+  if (unit === "weekday") return { when: "Every weekday at " + at, schedule: { at: pad(at), days: "weekdays" }, prompt };
+  if (unit === "week") {
+    const [h, mi] = at.split(":");
+    return { when: "Mondays at " + at, schedule: { cron: `${Number(mi)} ${Number(h)} * * 1` }, prompt };
+  }
+  return { when: "Every day at " + at, schedule: { at: pad(at), days: "daily" }, prompt };
+}
+
+/** The place a thought takes before the router is asked: a named session,
+ * an idea, a schedule; null = ask the router. Names first (T-139's order). */
+export function placeByCue(thought: string, names: readonly string[]): Piece | null {
+  const quote = tidyThought(thought);
+  const several = leadingNames(thought, names);
+  if (several) {
+    const [title, ...also] = several.titles;
+    return { quote, text: several.text, to: { kind: "session", title, also, how: "name", why: "You named them", confidence: "high" }, why: "", choices: [] };
+  }
+  const named = namedSession(thought, names);
+  if (named) return { quote, text: named.text, to: { kind: "session", title: named.title, how: "name", why: "You named it", confidence: "high" }, why: "", choices: [] };
+  const sched = scheduleCue(thought);
+  if (sched) return { quote, text: sched.prompt, to: { kind: "schedule", ...sched, why: "It says when" }, why: "", choices: [] };
+  if (isIdeaCue(thought)) return { quote, text: quote, to: { kind: "idea", why: "It reads like an idea for later" }, why: "", choices: [] };
+  return null;
+}
+
+/** The router's answer as a place. A sure session takes it; nothing running
+ * that fits starts a new session; an unsure pick is held with its two best
+ * places (the likeliest session, then the next one or a new session). */
+export function placeFromPick(thought: string, pick: RoutePick): Piece {
+  const quote = tidyThought(thought);
+  const text = pick.text && pick.text !== thought ? tidyThought(pick.text) : quote;
+  const newPlace: Place = { kind: "new", repoPath: pick.repo?.path || undefined, repoName: pick.repo?.name || undefined, why: "No session is on this" };
+  const why = whyLine({ how: pick.how, reason: pick.reason }) || pick.reason;
+  const target = pick.target || (pick.targets.length ? pick.targets[0] : null);
+  if (target && pick.confidence === "high") {
+    const also = pick.targets.filter((t) => t !== target);
+    return { quote, text, to: { kind: "session", title: target, ...(also.length ? { also } : {}), how: pick.how, why, confidence: "high" }, why: "", choices: [] };
+  }
+  if (!target && pick.new) return { quote, text, to: newPlace, why: "", choices: [] };
+  const sessions = [...(target ? [target] : []), ...pick.choices].filter((t, i, a) => t && a.indexOf(t) === i);
+  const choices: Place[] = sessions
+    .slice(0, 2)
+    .map((t): Place => ({ kind: "session", title: t, how: "picked", why: "You picked it", confidence: "" }));
+  if (choices.length < 2) choices.push(newPlace);
+  if (choices.length < 2) choices.push({ kind: "idea", why: "You picked it" });
+  return { quote, text, to: null, why: pick.reason || "Not sure where this goes", choices };
+}
+
+/** A piece still without an answer when Enter is pressed: held, with a new
+ * session and an idea as its two places. */
+export function heldAsIs(p: Piece): Piece {
+  if (p.to || p.choices.length) return p;
+  return { ...p, why: "Not sure where this goes", choices: [{ kind: "new", why: "No session is on this" }, { kind: "idea", why: "You picked it" }] };
+}
+
+/** A piece the router has not answered yet: held, no buttons, until it does. */
+export function waitingPiece(thought: string): Piece {
+  const quote = tidyThought(thought);
+  return { quote, text: quote, to: null, why: "Looking for its place…", choices: [] };
+}
+
+// --------------------------------------------------------------------------- //
+// Words
+// --------------------------------------------------------------------------- //
+
+/** "csv-export", "New session · in acme-api", "Saved as an idea",
+ * "Scheduled · Fridays at 9:00": where a place is, as a row says it. */
+export function placeWords(p: Place): string {
+  if (p.kind === "session") return namesLine([p.title, ...(p.also || [])]);
+  if (p.kind === "new") return "New session" + (p.repoName ? " · in " + p.repoName : "");
+  if (p.kind === "idea") return "Saved as an idea";
+  return "Scheduled · " + p.when;
+}
+
+/** A held piece's button: "Send to api-auth", "New session", "Save as an idea". */
+export function choiceWords(p: Place): string {
+  if (p.kind === "session") return "Send to " + p.title;
+  if (p.kind === "new") return "New session";
+  if (p.kind === "idea") return "Save as an idea";
+  return "Schedule it · " + p.when;
+}
+
+/** "Send it" / "Send all 6 thoughts": the Dispatch row's words. */
+export function sendAllWords(n: number): string {
+  return n <= 1 ? "Send it" : `Send all ${n} thoughts`;
+}

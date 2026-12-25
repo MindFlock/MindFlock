@@ -25,18 +25,19 @@ function top(query: string): string[] {
 }
 
 describe("the new names", () => {
-  it("views: Terminals, Overview, Decisions — under the old ids", () => {
-    expect(VIEWS).toEqual(["grid", "sky", "decisions"]);
-    expect(VIEWS.map(viewLabel)).toEqual(["Terminals", "Overview", "Decisions"]);
-    expect(viewPhrase("sky")).toBe("the Overview");
+  it("views: Terminals, Routes, Needs you — under the old ids; the Overview is Routes' Canvas", () => {
+    expect(VIEWS).toEqual(["grid", "routes", "decisions"]);
+    expect(VIEWS.map(viewLabel)).toEqual(["Terminals", "Routes", "Needs you"]);
+    expect(viewLabel("sky")).toBe("Canvas");
+    expect(viewPhrase("sky")).toBe("the Canvas");
     expect(viewPhrase("grid")).toBe("Terminals");
   });
 
-  it("each renamed view's tooltip head says its old name once", () => {
-    expect(VIEW_WAS).toEqual({ sky: "Sky", grid: "Grid" });
-    expect(viewTitleName("sky")).toBe("Overview (was Sky)");
-    expect(viewTitleName("grid")).toBe("Terminals (was Grid)");
-    expect(viewTitleName("decisions")).toBe("Decisions");
+  it("each renamed view's tooltip head says its old name once (SPEC §14.4)", () => {
+    expect(VIEW_WAS).toEqual({ sky: "the Overview", decisions: "Decisions" });
+    expect(viewTitleName("sky")).toBe("Canvas (was the Overview)");
+    expect(viewTitleName("decisions")).toBe("Needs you (was Decisions)");
+    expect(viewTitleName("grid")).toBe("Terminals");
   });
 
   it("the top bar's Incoming work tooltip names the old word and where work comes from", () => {
@@ -59,18 +60,18 @@ describe("the palette finds them by the old words", () => {
     expect(top("incoming")[0]).toBe("Incoming work…");
   });
 
-  it('"sky" finds the Overview from Terminals', () => {
+  it('"sky" and "overview" find the Canvas from Terminals', () => {
     useUi.setState({ view: "grid" });
-    // The Overview's other rows (its tour, its guide) share the word: the
+    // The Canvas's other rows (its tour, its guide) share the word: the
     // switch is among the first few.
-    expect(top("sky").slice(0, 3)).toContain("Switch to the Overview");
-    expect(top("overview").slice(0, 3)).toContain("Switch to the Overview");
+    expect(top("sky").slice(0, 3)).toContain("Go to the Canvas (Routes)");
+    expect(top("overview").slice(0, 3)).toContain("Go to the Canvas (Routes)");
   });
 
-  it('"grid" finds Terminals from the Overview', () => {
+  it('"grid" finds Terminals from the Canvas', () => {
     useUi.setState({ view: "sky" });
-    expect(top("grid").slice(0, 3)).toContain("Switch to Terminals");
-    expect(top("terminals").slice(0, 3)).toContain("Switch to Terminals");
+    expect(top("grid").slice(0, 3)).toContain("Go to Terminals");
+    expect(top("terminals").slice(0, 3)).toContain("Go to Terminals");
     useUi.setState({ view: "grid" });
   });
 });
