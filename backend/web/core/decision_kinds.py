@@ -23,7 +23,7 @@ contract and with the same helpers as :mod:`backend.web.core.decisions`
 * **The branch moved** (``branch_moved``, Stopped or failing) [DV21]: the
   remote branch has commits this one lacks (the row's ``behind``: a shared
   branch someone pushed to, or a push refused as diverged). *Rebase and
-  push* is ``POST …/rebase-remote`` then ``POST …/push`` — outward, so no
+  push* is ``POST …/rebase-remote`` then ``POST …/push-branch`` — outward, so no
   key presses it; *Not now…* takes it off the list until it moves again.
 * **The PR's checks failed** (``pr_checks``, Stopped or failing) [P19]: its
   pull request's checks failed on GitHub (the row's ``merge_state.checks``).
@@ -211,13 +211,20 @@ def budget_card(ctx: "D._Ctx", row: dict) -> Optional[dict]:
 # --------------------------------------------------------------------------- #
 # Wants to edit outside its zone
 # --------------------------------------------------------------------------- #
-def scope_card(ctx: "D._Ctx", row: dict) -> Optional[dict]:
-    """The guard stopped an edit outside the green zone (newest request)."""
+def scope_card(ctx: "D._Ctx", row: dict) -> List[dict]:
+    """The guard stopped edits outside the green zone: one card a file. One
+    card a session reaches the list at a time, so once one is answered
+    (allowed, or No… takes it off the list) the next file's comes up."""
     rz = row.get("redzone") if isinstance(row.get("redzone"), dict) else {}
-    reqs = [r for r in rz.get("scope_requests") or [] if isinstance(r, dict)]
-    req = next((r for r in reqs if r.get("path")), None)
-    if req is None:
-        return None
+    reqs = [
+        r
+        for r in rz.get("scope_requests") or []
+        if isinstance(r, dict) and r.get("path")
+    ]
+    return [_scope_card(ctx, row, req, len(reqs) - 1) for req in reqs]
+
+
+def _scope_card(ctx: "D._Ctx", row: dict, req: dict, more: int) -> dict:
     title = str(row.get("title") or "")
     path = str(req["path"])
     acts: Dict[str, List[dict]] = {
@@ -234,7 +241,6 @@ def scope_card(ctx: "D._Ctx", row: dict) -> Optional[dict]:
         "open": [D._open(title)],
         "map": [X._view(X.VIEW_MAP, title)],
     }
-    more = len(reqs) - 1
     return D._card(
         ctx,
         "scope",
@@ -285,7 +291,7 @@ def branch_moved_card(ctx: "D._Ctx", row: dict) -> Optional[dict]:
             D._post(
                 "/api/instances/%s/rebase-remote" % D._enc(title), {"remote": "origin"}
             ),
-            D._post("/api/instances/%s/push" % D._enc(title)),
+            D._post("/api/instances/%s/push-branch" % D._enc(title)),
         ],
         "no": [
             D._send(title, "Not now: " + D.NOTE, if_note=True),
@@ -326,6 +332,9 @@ def pr_checks_card(ctx: "D._Ctx", row: dict) -> Optional[dict]:
     title = str(row.get("title") or "")
     number = ms.get("number") or ""
     since = D._num(row.get("activity_since"))
+    # Keyed on the commit the checks ran on: "Leave it" holds until a new
+    # push brings new checks, whatever the session does meanwhile.
+    head = str(ms.get("head") or "")
     acts: Dict[str, List[dict]] = {
         "yes": [D._post("/api/instances/%s/pr-checks/fix" % D._enc(title))],
         "no": [D._local("dismiss")],
@@ -335,7 +344,7 @@ def pr_checks_card(ctx: "D._Ctx", row: dict) -> Optional[dict]:
     return D._card(
         ctx,
         "pr_checks",
-        "prchecks:%s#%s@%s" % (title, number, since),
+        "prchecks:%s#%s@%s" % (title, number, head),
         title,
         since,
         "%s's checks failed" % pr,

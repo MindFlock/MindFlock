@@ -104,6 +104,53 @@ def test_raise_requires_positive_limit(client):
         server._forget_budget(title)
 
 
+def test_a_raise_takes_only_a_finite_sane_limit_and_hours(client, monkeypatch):
+    """T-165: an infinity, a NaN, a negative or an endless number of hours is
+    400, never "for good" by accident; a limit past 100x the budget or the
+    spend (at least $1,000) is 400; for good is hours left out, exactly 0,
+    or forever: true."""
+    title = "bl-sane"
+    _fake_session(title, cost=1.0)
+    monkeypatch.setattr(server, "_session_tokens", lambda inst: {"cost": 1.0, "out": 0})
+    path = f"/api/instances/{title}/budget/raise"
+
+    def raw(body):
+        return client.post(
+            path, content=body, headers={"content-type": "application/json"}
+        )
+
+    try:
+        for body in (
+            '{"limit": Infinity}',
+            '{"limit": NaN}',
+            '{"limit": -3}',
+            '{"limit": 1e308}',
+            '{"limit": 1001}',  # $5 budget, $1 spent: the cap is $1,000
+            '{"limit": true}',
+            '{"limit": 20, "hours": NaN}',
+            '{"limit": 20, "hours": Infinity}',
+            '{"limit": 20, "hours": -1}',
+            '{"limit": 20, "hours": "soon"}',
+            '{"limit": 20, "hours": 100000}',
+        ):
+            r = raw(body)
+            assert r.status_code == 400, (body, r.text)
+        assert raw('{"limit": 1001}').json()["max"] == 1000.0
+        assert server._budget_overrides().get(title) is None
+        assert raw('{"limit": 1000, "hours": 2}').status_code == 200
+        assert server._budget_overrides()[title]["expires"] > time.time() + 7000
+        for body in (
+            '{"limit": 20, "hours": 0}',
+            '{"limit": 20}',
+            '{"limit": 20, "forever": true}',
+        ):
+            assert raw(body).status_code == 200, body
+            assert server._budget_overrides()[title]["expires"] is None, body
+    finally:
+        server.ENGINE.instances.pop(title, None)
+        server._forget_budget(title)
+
+
 def test_config_exposes_auth_and_onboarded(client):
     cfg = client.get("/api/config").json()
     assert "auth_mode" in cfg and "auth_enabled" in cfg and "onboarded" in cfg

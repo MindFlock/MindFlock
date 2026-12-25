@@ -46,6 +46,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import math
 import os
 import re
 import threading
@@ -229,10 +230,13 @@ def _enc(part: str) -> str:
 
 
 def _num(value) -> float:
+    """``value`` as a finite float, else 0.0 (a NaN or an infinity in a row
+    would make the list's JSON unanswerable)."""
     try:
-        return float(value or 0.0)
-    except (TypeError, ValueError):
+        out = float(value or 0.0)
+    except (TypeError, ValueError, OverflowError):
         return 0.0
+    return out if math.isfinite(out) else 0.0
 
 
 def _card_id(kind: str, key: str) -> str:
@@ -1576,19 +1580,22 @@ def acts(card: dict, op: str) -> Optional[List[dict]]:
     return list((card.get("_acts") or {}).get(op) or [])
 
 
+#: The body fields a step may carry the note in. Every builder puts
+#: :data:`NOTE` at the end of one of them; anything else in a step (a path,
+#: an id) is never filled, whatever it holds.
+NOTE_FIELDS = ("text", "note")
+
+
 def fill_note(call: dict, note: str) -> dict:
-    """``call`` with the note put where it goes."""
-
-    def sub(v):
-        if isinstance(v, str):
-            return v.replace(NOTE, note).strip() if NOTE in v else v
-        if isinstance(v, dict):
-            return {k: sub(x) for k, x in v.items()}
-        if isinstance(v, list):
-            return [sub(x) for x in v]
-        return v
-
-    return dict(call, json=sub(call.get("json") or {}))
+    """``call`` with the note put where it goes: the :data:`NOTE` that ends a
+    :data:`NOTE_FIELDS` field of its body. A ``{note}`` an agent wrote into a
+    path or into the words before it stays as written."""
+    body = dict(call.get("json") or {})
+    for k in NOTE_FIELDS:
+        v = body.get(k)
+        if isinstance(v, str) and v.endswith(NOTE):
+            body[k] = (v[: -len(NOTE)] + note).strip()
+    return dict(call, json=body)
 
 
 # --------------------------------------------------------------------------- #

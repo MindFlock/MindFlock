@@ -186,13 +186,16 @@ export function budgetCard(inst: Instance): DecisionCard | null {
 }
 
 /** An edit the green zone stopped: the newest one still outside. */
-export function scopeCard(inst: Instance): DecisionCard | null {
+export function scopeCard(inst: Instance, dismissed?: ReadonlySet<string> | null): DecisionCard | null {
   const reqs = (inst.redzone?.scope_requests || []).filter((r) => r && r.path);
-  const req = reqs[0];
+  // The oldest ask first (the server's order); one left with No… is passed
+  // over, so the next file's card comes up in its place.
+  const keyOf = (r: { path: string; ts: number }) => "scope:" + inst.title + "@" + r.path + ":" + r.ts;
+  const req = [...reqs].reverse().find((r) => !dismissed?.has(keyOf(r)));
   if (!req) return null;
   const more = reqs.length - 1;
   return {
-    ...base(inst, "scope", "scope:" + inst.title + "@" + req.path + ":" + req.ts, { label: "Outside its zone", tone: "attention" }, "Wants to edit outside its zone", req.ts),
+    ...base(inst, "scope", keyOf(req), { label: "Outside its zone", tone: "attention" }, "Wants to edit outside its zone", req.ts),
     reason: more > 0 ? "It also asked for " + more + (more === 1 ? " more file." : " more files.") : "",
     prep: { command: req.path },
     approve: { label: "Allow this file", op: { op: "extra", act: "allow_file", path: req.path }, why: "Adds " + req.path + " to its zone and tells it so" },
@@ -220,7 +223,8 @@ export function prChecksCard(inst: Instance): DecisionCard | null {
   if (!ms || ms.checks !== "failed" || inst.pr_merged) return null;
   const pr = ms.number ? "PR #" + ms.number : "Its PR";
   return {
-    ...base(inst, "pr_checks", "prchecks:" + inst.title + "#" + (ms.number || "") + "@" + (inst.activity_since || 0), { label: "PR checks failed", tone: "failed" }, pr + "'s checks failed", 0),
+    // Keyed on the commit the checks ran on: Leave it holds until a new push.
+    ...base(inst, "pr_checks", "prchecks:" + inst.title + "#" + (ms.number || "") + "@" + (ms.head || ""), { label: "PR checks failed", tone: "failed" }, pr + "'s checks failed", 0),
     reason: ms.url || "",
     prep: {},
     approve: { label: "Please fix it", op: { op: "extra", act: "fix_pr_checks" }, why: "The agent gets the failed checks and their logs, fixes them and pushes" },
@@ -228,15 +232,15 @@ export function prChecksCard(inst: Instance): DecisionCard | null {
   };
 }
 
-const BUILDERS = [setupCard, budgetCard, scopeCard, branchMovedCard, prChecksCard];
+const BUILDERS: Array<(inst: Instance, dismissed?: ReadonlySet<string> | null) => DecisionCard | null> = [setupCard, budgetCard, scopeCard, branchMovedCard, prChecksCard];
 
 /** The one card of these kinds a session raises (the first of setup,
  * budget, scope, the branch moved, the PR's checks), or null. A session on
  * another device, or whose folder is gone, raises none here. */
-export function extraKindCard(inst: Instance): DecisionCard | null {
+export function extraKindCard(inst: Instance, dismissed?: ReadonlySet<string> | null): DecisionCard | null {
   if (inst.device || inst.workspace_missing || inst.title.includes("::")) return null;
   for (const b of BUILDERS) {
-    const c = b(inst);
+    const c = b(inst, dismissed);
     if (c) return c;
   }
   return null;

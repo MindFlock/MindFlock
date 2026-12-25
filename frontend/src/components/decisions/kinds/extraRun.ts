@@ -28,8 +28,8 @@ export async function runExtraOp(card: Pick<DecisionCard, "title">, op: ExtraOp,
       await instApi(title, "/red-zones/allow", { json: { path: op.path } });
       return true;
     case "rebase_push":
-      await rebaseRemoteAndPush(title, "origin");
-      return true;
+      // A rebase that stopped keeps the card: it is still a question.
+      return await rebaseRemoteAndPush(title, "origin");
     case "fix_pr_checks":
       await fixChecks(title);
       return true;

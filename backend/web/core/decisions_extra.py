@@ -750,7 +750,7 @@ def row_cards(ctx: "D._Ctx", row: dict) -> List[dict]:
 
     out: List[dict] = []
     for fn in (verify_card, checks_card, plan_card, *_kinds.ROW_BUILDERS):
-        card = fn(ctx, row)
-        if card is not None:
-            out.append(card)
+        got = fn(ctx, row)
+        # A builder answers a card, None, or (one card a file) a list.
+        out.extend(c for c in (got if isinstance(got, list) else [got]) if c)
     return out
