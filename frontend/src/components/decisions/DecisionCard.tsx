@@ -49,6 +49,8 @@ import { FailureFacts } from "../unattended/FailureFacts";
 import { Icon } from "../../icons";
 import { DecisionIcon } from "./DecisionIcons";
 import { alsoSentOf, NoteForm } from "./NoteForm";
+import { yesMenu } from "./kinds/extra";
+import { ShipMessage } from "./kinds/ShipMessage";
 import "./Decisions.css";
 import "./DecisionCard.css";
 
@@ -141,8 +143,9 @@ function HeadMark({ card, agent }: { card: Card; agent: string }) {
   return null;
 }
 
-/** The ⋯ of a card: everything that is not one of the two answers. */
-function MoreButton({ items, onPress, who }: { items: FaceButton[]; onPress(b: FaceButton): void; who: string }) {
+/** The ⋯ of a card: everything that is not one of the two answers. With
+ * `yes`, the Yes's ▾ instead (a budget's other raises). */
+function MoreButton({ items, onPress, who, yes }: { items: FaceButton[]; onPress(b: FaceButton): void; who: string; yes?: boolean }) {
   const m = useMenuTrigger();
   if (!items.length) return null;
   const entries: MenuEntry[] = items.map((b, i) => ({
@@ -152,11 +155,17 @@ function MoreButton({ items, onPress, who }: { items: FaceButton[]; onPress(b: F
     disabled: b.off || undefined,
     onSelect: () => onPress(b),
   }));
-  const label = "More for " + who;
+  const label = (yes ? "Other answers like Yes for " : "More for ") + who;
   return (
     <>
-      <button type="button" {...m.triggerProps} className={btnClass("ghost", "sm") + " dc-more-btn"} aria-label={label} title={"More: " + items.map((b) => b.label).join(" · ")}>
-        <Icon name="more" size={14} />
+      <button
+        type="button"
+        {...m.triggerProps}
+        className={yes ? btnClass("secondary") + " dc-yes-more" : btnClass("ghost", "sm") + " dc-more-btn"}
+        aria-label={label}
+        title={(yes ? "" : "More: ") + items.map((b) => b.label).join(" · ")}
+      >
+        <Icon name={yes ? "chev-d" : "more"} size={14} />
       </button>
       {m.open && <Menu {...m.menuProps} label={label} entries={entries} />}
     </>
@@ -257,6 +266,11 @@ export function cardKeyAct(
       const row = face.rows.find((x) => x.key === c.key);
       return row ? { act: "press", button: row } : null;
     }
+    case "steer": {
+      // S: "Tell it something…", words to the agent without deciding.
+      const words = face.extras.find((b) => b.run.do === "say" && !!b.note && !b.off);
+      return words ? { act: "press", button: words } : null;
+    }
     default:
       return null;
   }
@@ -292,6 +306,7 @@ function CardNote({ card, f, compact }: { card: Card; f: ReturnType<typeof useOw
       onCancel={f.closeNote}
       compact={compact}
       alsoSent={alsoSentOf(card)}
+      fills={f.note?.note?.fills}
       hint={!compact && presence !== "up" ? card.steer.why : undefined}
     />
   );
@@ -350,6 +365,9 @@ function FullCard(p: DecisionCardProps) {
     card.kind === "question" || (card.kind === "permission" && asked && !/^(do you want to|would you like to) proceed\??$/i.test(asked)) ? asked : "";
   const folds = cardFolds(card);
   const isOpen = (id: string) => f.details || fold === id;
+  // A budget's Yes ▾ (its other raises): beside the Yes, not in ⋯ too.
+  const yesMore = yesMenu(card, face);
+  const moreItems = face.extras.filter((b) => !yesMore.includes(b));
 
   const button = (b: FaceButton, yes: boolean) => (
     <button
@@ -401,7 +419,7 @@ function FullCard(p: DecisionCardProps) {
           </span>
         )}
         <span className="dc-sp" />
-        <MoreButton items={face.extras} onPress={f.press} who={whoWords(card)} />
+        <MoreButton items={moreItems} onPress={f.press} who={whoWords(card)} />
       </header>
 
       {p.returned && (
@@ -497,6 +515,7 @@ function FullCard(p: DecisionCardProps) {
           {face.quiet.length > 0 && <span className="dc-sp" />}
           {face.no && button(face.no, false)}
           {face.yes && button(face.yes, true)}
+          {face.yes && yesMore.length > 0 && <MoreButton items={yesMore} onPress={f.press} who={whoWords(card)} yes />}
         </div>
       )}
     </article>
@@ -686,6 +705,9 @@ function cardFolds(card: Card): Fold[] {
         </ol>
       ),
     });
+  // A ship held before its commit: its message, with a pencil [Q11].
+  if (card.kind === "ship" && card.prep.editMessage)
+    folds.push({ id: "message", title: "The message", body: <ShipMessage card={card} /> });
   if (card.prep.plan && card.prep.plan.length > 0)
     folds.push({
       id: "plan",

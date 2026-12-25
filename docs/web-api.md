@@ -1625,7 +1625,12 @@ is in force, `"red"` with red zones only, `null`) with `guard` one of `guarded` 
 record seen since arming, or no tool call yet), `arming` (a hook fired since
 arming but no feed record yet), `detect` (the provider has no hard guard),
 `off` (not armed and re-arming failed, or the hooks file isn't valid JSON),
-`none` (no zones) — or `null` when there is nothing to say. `plan_pending`
+`none` (no zones) — or `null` when there is nothing to say.
+`scope_requests` (present only when there are some) is `[{path, ts,
+reason}]`, newest first, at most 5: files a green zone kept the agent out
+of that are still outside it — the Needs you card "Wants to edit outside its
+zone" asks about the newest; widening the zone or turning green off clears
+them. `plan_pending`
 (present only when non-zero) is the file count of a declared `mindflock-plan`
 the agent is waiting on Go for — the plan `…/code-map/live` shows, computed by
 the loop (never on this read) while the agent isn't working, for providers
@@ -3604,7 +3609,12 @@ Card:
                                  // device_takes ("Can mac-mini take sessions…?", placement.md) |
                                  // memory_move (Ask me: move a session while memory is tight, placement.md) |
                                  // share_history ("Share conversation history between your N Claude accounts?",
-                                 //   accounts.md: Yes posts to /api/connections/accounts, Not now closes it)
+                                 //   accounts.md: Yes posts to /api/connections/accounts, Not now closes it) |
+                                 // setup ("Wants to run this project's setup": Approve and run · Don't run…) |
+                                 // budget ("Reached its budget": Raise for 1 hour, extras 4 h / 24 h / for good ·
+                                 //   Leave it stopped) | scope ("Wants to edit outside its zone": Allow this file ·
+                                 //   No…) | branch_moved ("The branch moved": Rebase and push · Not now…) |
+                                 // pr_checks ("PR #N's checks failed": Please fix it · Leave it)
   "glyph": "k-review",           // the icon (SPEC §4.5)
   "band": "to_check",            // blocked | trouble | to_check | yours
   "session": {"title": "csv-export", "lineage_id": "9f1c…", "agent": "claude",  // lineage_id: the row's
@@ -3643,9 +3653,21 @@ Card:
   own check failed (its label then starts "Do it anyway").
 - **`note_required`** is true only when the No hands work back to an agent;
   MindFlock's own questions ("Leave it", "Stop the run") take no note. The
-  kinds `account`, `move`, `bring_back`, `scheduled_failure`, `memory` and
-  `agent_closed` never carry it, whatever else is on the card
+  kinds `account`, `move`, `bring_back`, `scheduled_failure`, `memory`,
+  `budget` and `agent_closed` never carry it, whatever else is on the card
   (`decisions.OWN_ASKS`, OD-5).
+- **The 0.24 asks** (`core/decision_kinds.py`, built from the row): `setup`
+  when a project's setup or check command waits for approval (`setup` /
+  `check` `state: "approval"`; Yes posts `/api/setup-trust/approve` with the
+  hash read, No `/decline`, an optional note goes to the agent); `budget`
+  when its budget locked typing (Yes raises past the spend with
+  `/budget/raise`); `scope` for the newest file a green zone kept it out of
+  (`redzone.scope_requests`; Yes is `red-zones/allow`, No sends the why);
+  `branch_moved` when a shared branch has new commits upstream (`behind`;
+  Yes rebases on the remote and pushes, never a force-push, and is
+  `outward`); `pr_checks` when its PR's checks failed (Yes is
+  `/pr-checks/fix`). A `memory` card also carries "Allow it" and "Keep
+  restarting it" when the ask offers them.
 - `unreadable: true` on a permission card: the prompt's buttons could not be
   read; it is answered in the session (`open`).
 
@@ -6250,6 +6272,8 @@ record per phone: name, SHA-256 of the credential, created, last seen,
   | ship, ready for a PR, a team's release | **Yes** | commits, pushes, opens a pull request or merges |
   | a tool permission | **Allow always** | allows that tool from now on, not just this once |
   | a route out of budget | resume | resumes with the budget doubled |
+  | setup, budget | **Yes** | refused (403 `answer_only`): running a project's commands or raising what it may spend waits for a computer or a typing phone; **Don't run** and **Leave it stopped** work (`phone_gate.ANSWER_ONLY_CARD_OPS`) |
+  | scope, branch moved, PR checks, helper memory | every choice | allows that one file / rebases and pushes / asks the agent to fix the checks / restarts, allows or keeps a helper |
   | many | **No** | can send work back to the agent, stop a route, or start an agent turn |
 
   Signing a phone out, or switching it to answer only, ends what it can do

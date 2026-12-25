@@ -396,6 +396,53 @@ def test_an_answer_only_phone_declines_with_a_fixed_note(gate, monkeypatch):
     assert r.status_code == 400 and r.json()["code"] == "note_required"
 
 
+def test_an_answer_only_phone_may_decline_but_not_approve_setup_or_raise_a_budget(
+    gate, monkeypatch
+):
+    """T-165: a card whose Yes runs a repository's commands or spends money
+    is answered on the computer; such a phone may still say no. Every other
+    new kind takes all its ops."""
+    from backend.web.core import decisions as core_decisions
+
+    def card(cid, kind):
+        step = [{"method": "POST", "path": "/api/x/%s" % cid, "json": {}}]
+        return {
+            "id": cid,
+            "kind": kind,
+            "session": {"title": "x"},
+            "yes": {"op": "yes"},
+            "no": {"op": "no"},
+            "extras": [{"label": "Raise for good", "op": "raise_always"}],
+            "_acts": {"yes": step, "no": step, "raise_always": step},
+        }
+
+    cards = [card("s", "setup"), card("b", "budget"), card("m", "branch_moved")]
+    monkeypatch.setattr(core_decisions, "decisions", lambda: cards)
+    sent = []
+
+    async def spy(request, method, path, body):
+        sent.append(path)
+        return 200, {"ok": True}
+
+    monkeypatch.setattr("backend.web.routes.decisions._call", spy)
+    phone, _ = _answer_only_phone(_owner())
+    for cid, op in (("s", "yes"), ("b", "yes"), ("b", "raise_always")):
+        r = phone.post("/api/decisions/%s/%s" % (cid, op), json={}, headers=BROWSER)
+        assert r.status_code == 403, (cid, op)
+        assert r.json() == {
+            "error": pg.ANSWER_ONLY_CARD_REFUSAL,
+            "code": "answer_only",
+        }
+    assert sent == []
+    for cid, op in (("s", "no"), ("b", "no"), ("m", "yes")):
+        r = phone.post("/api/decisions/%s/%s" % (cid, op), json={}, headers=BROWSER)
+        assert r.status_code == 200, (cid, op, r.text)
+    assert sent == ["/api/x/s", "/api/x/b", "/api/x/m"]
+    # The computer itself presses every op.
+    r = _owner().post("/api/decisions/s/yes", json={}, headers=BROWSER)
+    assert r.status_code == 200
+
+
 def test_an_answer_only_phone_is_not_a_credential_for_configuring(gate, monkeypatch):
     _phone, j = _answer_only_phone(_owner())
     scope = {

@@ -84,7 +84,7 @@ import { deckMode, subscribeDeckMode, type DeckMode } from "../../lib/deckMode";
 import { inScope, scopeWords, startIndex, useScopedWaiting, useWaiting, type WaitScope } from "../../lib/waiting";
 import { pinTodoAsPane, setNeedsYouPage, setStackPill, stackPill, todoTally, YOUR_LIST } from "../../lib/todoHub";
 import { useTodoBadge } from "../todo/useTodoBadge";
-import { groupCounts, groupOf, partsWords, Queue, stackOrder, type Decided } from "./Queue";
+import { deviceCounts, groupCounts, groupOf, partsWords, Queue, stackOrder, type Decided } from "./Queue";
 import { DECISIONS_PICK_HELP, decisionsPick, doorStart, setDecisionsPicker, type PickSources } from "../../lib/decisionsPick";
 import { useCouldntDo } from "../../lib/couldntDo";
 import { useLeftovers } from "../tidy/useLeftovers";
@@ -721,6 +721,12 @@ function Deck({
         return decide(card, "reject", text, "left", { op: "flight", verb: "cancel" }, word);
       case "route":
         return decide(card, "approve", text, "right", { op: "flight", verb: r.verb }, word);
+      case "op":
+        return decide(card, "approve", text, "right", r.op, word);
+      case "canvas":
+        // Routes › Canvas, at this session (the canvas's old "What needs
+        // you" drawer jumped the other way).
+        return card.title ? useUi.getState().showSky(card.title) : undefined;
     }
   };
 
@@ -733,7 +739,7 @@ function Deck({
       setShake((n) => n + 1);
       return void toast(btn.off);
     }
-    const opens = btn.run.do === "open" || btn.run.do === "diff" || btn.run.do === "popup";
+    const opens = btn.run.do === "open" || btn.run.do === "diff" || btn.run.do === "popup" || btn.run.do === "canvas";
     if (!opens && !btn.note && tooSoon(topChange.current.at)) return;
     if (btn.note) {
       setConfirming(null);
@@ -887,6 +893,9 @@ function Deck({
   // The queue: every card that waits, in THE order (not the deck's: Not now
   // moves the highlight, never the rows), the decided ones struck among them.
   const queued = useMemo(() => cards.filter((c) => !doneSet.has(c.key)), [cards, doneSet]);
+  // The queue head's device filter: every live card's computer, not only the
+  // scope's (S19).
+  const devices = useMemo(() => deviceCounts(allCards.filter((c) => !doneSet.has(c.key))), [allCards, doneSet]);
   const strip = useMemo(
     () => [
       ...decided.filter((x) => !deck.some((c) => c.key === x.key)).map((x) => ({ key: x.key, family: x.family, done: true })),
@@ -910,6 +919,9 @@ function Deck({
       yourList={yourList}
       onYourList={() => onPage("todo")}
       onAnswers={() => onPage("history")}
+      devices={devices}
+      device={scope?.device}
+      onDevice={(d) => useUi.getState().setDeckScope(d === undefined ? null : { device: d })}
     />
   );
   return frame(

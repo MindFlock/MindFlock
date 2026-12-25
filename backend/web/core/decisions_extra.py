@@ -743,9 +743,13 @@ WAITING_BUILDERS = {
 
 def row_cards(ctx: "D._Ctx", row: dict) -> List[dict]:
     """The cards one live session row raises here: its Verify, failing
-    checks, a plan waiting for Go."""
+    checks, a plan waiting for Go — and the asks of
+    :mod:`backend.web.core.decision_kinds` (setup, budget, scope, the
+    branch moved, the PR's checks)."""
+    from backend.web.core import decision_kinds as _kinds
+
     out: List[dict] = []
-    for fn in (verify_card, checks_card, plan_card):
+    for fn in (verify_card, checks_card, plan_card, *_kinds.ROW_BUILDERS):
         card = fn(ctx, row)
         if card is not None:
             out.append(card)

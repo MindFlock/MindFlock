@@ -649,6 +649,8 @@ def _feed_pass(
         # swallowed by) an edit block of the zone that path happens to be in.
         push = bool(d.get("push"))
         green = d.get("kind") == "green"
+        if green and not push and d.get("path"):
+            _note_scope_request(ss, d, ts, now)
         if push:
             key = "push"
         elif green:
@@ -709,6 +711,44 @@ def _feed_pass(
     if activity.get(title) in _IDLE:
         ss["cycle"].clear()
     return out
+
+
+#: Most scope requests one session keeps (newest win).
+SCOPE_REQUESTS_MAX = 20
+
+
+def _note_scope_request(ss: dict, deny: dict, ts: Any, now: float) -> None:
+    """A green deny is a scope request ("the agent wanted this file"): kept
+    per path, newest time, until the path is no longer outside the green
+    zone (:func:`_scope_requests`). Its Needs you card answers it (T-165)."""
+    reqs = ss.setdefault("scope_reqs", {})
+    path = str(deny.get("path"))
+    ok = isinstance(ts, (int, float)) and not isinstance(ts, bool)
+    reqs[path] = {
+        "path": path,
+        "ts": float(ts) if ok else now,
+        "reason": str(deny.get("reason") or ""),
+    }
+    if len(reqs) > SCOPE_REQUESTS_MAX:
+        for old in sorted(reqs, key=lambda p: reqs[p]["ts"])[:-SCOPE_REQUESTS_MAX]:
+            reqs.pop(old, None)
+
+
+def _scope_requests(ss: dict, doc: Any, ci: bool) -> List[dict]:
+    """The scope requests still open, newest first: a path the green zone
+    now covers (allowed), or a red zone took (allowing would be refused), or
+    no green zone at all any more, is dropped."""
+    reqs = ss.get("scope_reqs") or {}
+    if not reqs:
+        return []
+    if not isinstance(doc, dict) or not doc.get("green"):
+        reqs.clear()
+        return []
+    for path in list(reqs):
+        v = _verdict(doc, path, ci)
+        if not v or v.get("kind") != "green":
+            reqs.pop(path, None)
+    return sorted(reqs.values(), key=lambda r: -r["ts"])
 
 
 def _emit_blocked(title: str, groups: List[dict], push: bool = False) -> None:
@@ -1331,6 +1371,9 @@ def _summarize(it: dict, rs: dict, doc: Any, now: float) -> None:
     }
     if ss.get("plan_pending"):
         ss["summary"]["plan_pending"] = int(ss["plan_pending"])
+    scope = _scope_requests(ss, doc, bool(rs.get("ci")))
+    if scope:
+        ss["summary"]["scope_requests"] = [dict(r) for r in scope[:5]]
     ss["guard_ctx"] = {
         "off_reason": rs.get("off_reason") or "",
         "armed_at": float(rs.get("armed_at") or 0.0),
@@ -1353,7 +1396,9 @@ def summary(title: str) -> Optional[dict]:
     """The row's ``redzone`` field: ``{"zones", "breaches", "last_block_ts",
     "guard", "mode"}`` (``mode`` = "green" while a green scope is in force,
     "red" with red zones only, None) plus ``plan_pending`` (the planned-file
-    count of a plan waiting for Go, :func:`_plan_pass`; absent when none), or
+    count of a plan waiting for Go, :func:`_plan_pass`; absent when none) and
+    ``scope_requests`` (``[{"path", "ts", "reason"}]``, newest first, at most
+    five: edits the guard refused outside the green zone, still outside), or
     None when there is nothing to say (no zones, no breaches, never blocked,
     no plan waiting — or the loop hasn't seen the session yet). A pure
     in-memory read: safe on the snapshot path."""
@@ -1367,6 +1412,7 @@ def summary(title: str) -> Optional[dict]:
         and not s["breaches"]
         and s["last_block_ts"] is None
         and not s.get("plan_pending")
+        and not s.get("scope_requests")
     ):
         return None
     return s

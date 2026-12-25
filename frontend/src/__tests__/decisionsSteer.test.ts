@@ -266,7 +266,7 @@ describe("Steer never dead-ends", () => {
   it("gone with no repo known: a General session; a held ship's Approve starts fresh too", async () => {
     const w: OutboxWaiting = { key: "a", title: "lost", kind: "approve", step: "commit", actions: ["ship"], preview: { commit_message: "Fix it" } };
     const [c] = decisionCards({ instances: [], waiting: [w] });
-    expect(c.approve).toMatchObject({ label: "Start a new session", op: { op: "fresh" }, why: "Starts one as a General session with what this one was doing" });
+    expect(c.approve).toMatchObject({ label: "Start a new one with this", op: { op: "fresh" }, why: "Starts one as a General session with what this one was doing" });
     reply = () => ({ title: "general-1" });
     await runDecision(c, c.approve.op!);
     expect(calls[0].json).toMatchObject({ repo_path: "", general: true });
@@ -479,7 +479,7 @@ describe("the view", () => {
     expect(html).toContain('<span class="dc-parts" id="dc-parts">2 stopped</span>');
     expect(html).toMatch(/id="dc-keys-tog" aria-expanded="false"[^>]*>[\s\S]*? Keys /);
     expect(html).not.toContain('id="dc-keys"');
-    expect(html).toContain("Keys: Y yes · N no, with your why · 1–9 pick an answer on a question · J not now · K back · E details · O open the session · D open the diff · R run a failed stop again · Z undo.");
+    expect(html).toContain("Keys: Y yes · N no, with your why · 1–9 pick an answer on a question · S tell it something, without deciding · J not now · K back · E details · O open the session · D open the diff · R run a failed stop again · Z undo.");
     expect(html).toMatch(/<li class="dc-q-band" data-band="stopped">Stopped or failing<span class="dc-q-band-n"> 2<\/span><\/li>/);
     expect(html.match(/class="dc-q-band"/g)).toHaveLength(1);
     expect(html).not.toMatch(/<kbd>[←→]<\/kbd>/);
@@ -527,7 +527,7 @@ describe("the view", () => {
     // It says it is gone once, and nothing more: the buttons say the rest.
     expect(html).toContain('<p class="dc-banner" data-presence="gone"><b>web is gone — it was deleted.</b></p>');
     expect(html.match(/is gone/g)).toHaveLength(1);
-    expect(html).toMatch(/<span class="dc-btn-label">Start a new session<\/span><kbd>Y<\/kbd><\/span><span class="dc-btn-effect">Starts one in acme-web with what this one was doing</);
+    expect(html).toMatch(/<span class="dc-btn-label">Start a new one with this<\/span><kbd>Y<\/kbd><\/span><span class="dc-btn-effect">Starts one in acme-web with what this one was doing</);
     expect(html).toMatch(/<span class="dc-btn-label">Leave it<\/span><kbd>N<\/kbd><\/span><span class="dc-btn-effect">Takes it off this list\. Nothing else changes</);
     expect(html.indexOf("dc-btn dc-no")).toBeLessThan(html.indexOf("dc-btn dc-yes"));
   });
