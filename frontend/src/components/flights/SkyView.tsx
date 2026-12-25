@@ -3158,7 +3158,7 @@ export function SkyView() {
     );
 
   return (
-    <main id="sky-view" className="sky" data-tool={liveTool} onDragOver={onSkyDragOver} onDrop={onSkyDrop}>
+    <main id="sky-view" className="sky" data-tool={liveTool} data-still={motionOff ? "" : undefined} onDragOver={onSkyDragOver} onDrop={onSkyDrop}>
       {toolbar}
       <SkyGuide />
       {pick}

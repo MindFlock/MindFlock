@@ -151,7 +151,7 @@ describe("this round's classes have styles", () => {
     expect(dialog).toMatch(/\.stop-dialog-settings > summary \{[^}]*cursor: pointer/);
     expect(dialog).toMatch(/\.stop-dialog-error,\s*\.stop-dialog-lost \{[^}]*color: var\(--fl-ink-red, var\(--red\)\)/);
     const line = (await import("../components/flights/SkyLine.css?raw")).default;
-    expect(line).toContain('.skl-frame[data-frame="paused"] > .skl-frame-box');
+    expect(line).toContain('.skl-frame:is([data-frame="paused"], [data-frame="held"]) > .skl-frame-box');
     expect(line).toMatch(/\.skl-save-route input \{\s*width: 16em;/);
     const src = (await import("../components/flights/SkyLine.tsx?raw")).default;
     expect(src).not.toContain("frameBoxStyle");

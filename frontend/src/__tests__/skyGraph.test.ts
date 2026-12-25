@@ -290,7 +290,9 @@ describe("colour and hit tests", () => {
     const g = liveChain();
     expect(nodeAt(g, { x: 5, y: 5 })?.id).toBe(HEAD_ID);
     expect(nodeAt(g, { x: PITCH_X + 10, y: 100 })?.id).toBe("stop:s1");
-    expect(nodeAt(g, { x: 140, y: 5 })).toBeNull();
+    // Nodes sit edge to edge at the 96 px pitch; under the boxes is empty.
+    expect(PITCH_X).toBe(96);
+    expect(nodeAt(g, { x: PITCH_X + 10, y: NODE_H + 10 })).toBeNull();
     const s3 = node(g, "stop:s3");
     expect(portAt(g, inPortOf(s3))).toEqual({ node: s3, side: "in" });
     expect(portAt(g, { x: outPortOf(s3).x + 4, y: outPortOf(s3).y })).toEqual({ node: s3, side: "out" });

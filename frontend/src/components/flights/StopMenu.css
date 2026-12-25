@@ -54,3 +54,11 @@
 .fl-stopmenu-item.danger:focus-visible {
   background: color-mix(in srgb, var(--red) 14%, transparent);
 }
+
+/* A note with no row after it is the menu's head (StopMenu `stopMenuHead`):
+   a sentence, so it wraps instead of being cut, in the muted note voice. */
+.fl-stopmenu .mf-mhead-title {
+  white-space: normal;
+  font-weight: var(--fw-regular);
+  color: var(--muted);
+}

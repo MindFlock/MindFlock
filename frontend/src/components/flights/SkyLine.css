@@ -1284,58 +1284,18 @@
   font-size: 12.5px;
 }
 
-/* --- Round 21: the frame's border is the route's STATE ----------------
-   (SkyLine.tsx `frameState` → `data-frame`). Screen-sized at any zoom.
-   Needs you: amber, 2px, a soft glow. Halted (or the session broken): red,
-   2px. Working: the accent, with a slow breathing ring (still under
-   prefers-reduced-motion). Done: the whole route at reduced emphasis, full
-   on hover / focus. Ready and idle: the neutral frame. */
-.skl-frame[data-frame="you"] > .skl-frame-box {
-  border: calc(2px / var(--sky-z, 1)) solid var(--tone-attention);
-  box-shadow: 0 0 calc(16px / var(--sky-z, 1)) calc(2px / var(--sky-z, 1)) color-mix(in srgb, var(--tone-attention) 38%, transparent);
+/* --- The frame is neutral (T-046, SPEC §4.3: no coloured card edges) -----
+   A lane's state is carried by its stop dots (the current one in its state's
+   colour) and the bar's state chip, never by the frame round it: every frame
+   is the same hairline, screen-sized at any zoom. Paused (a person paused
+   it) and held (its agent waits on a limit) draw it dashed, so neither reads
+   as work going on. Done: the whole route at reduced emphasis (below). */
+.skl-frame:is([data-frame="you"], [data-frame="halted"], [data-frame="broken"], [data-frame="working"]) > .skl-frame-box {
+  border: calc(1px / var(--sky-z, 1)) solid var(--hair, var(--border));
+  box-shadow: none;
 }
-.skl-frame:is([data-frame="halted"], [data-frame="broken"]) > .skl-frame-box {
-  border: calc(2px / var(--sky-z, 1)) solid var(--tone-broken);
-}
-.skl-frame[data-frame="working"] > .skl-frame-box {
-  border: calc(1.5px / var(--sky-z, 1)) solid color-mix(in srgb, var(--accent) 75%, transparent);
-}
-/* Paused (a person paused it): a calm dashed neutral frame — no red, no
-   amber, no breathing — so it never reads as one still running. */
-.skl-frame[data-frame="paused"] > .skl-frame-box {
-  border: calc(1.5px / var(--sky-z, 1)) dashed color-mix(in srgb, var(--muted) 70%, transparent);
-}
-/* Held (round 5): the route runs, but its stop waits on the session's agent
-   (at its usage limit): still and dashed in the waiting tone — no breathing,
-   so it never reads as work going on. */
-.skl-frame[data-frame="held"] > .skl-frame-box {
-  border: calc(1.5px / var(--sky-z, 1)) dashed var(--tone-waiting);
-}
-/* The working cue: a ring that breathes (opacity only: no repaint). */
-.skl-frame[data-frame="working"] > .skl-frame-box::after {
-  content: "";
-  position: absolute;
-  inset: calc(-1.5px / var(--sky-z, 1));
-  border-radius: inherit;
-  box-shadow: 0 0 0 calc(3px / var(--sky-z, 1)) rgba(var(--accent-rgb), 0.28);
-  opacity: 0;
-  animation: skl-frame-breathe 2.8s ease-in-out infinite;
-  pointer-events: none;
-}
-@keyframes skl-frame-breathe {
-  0%,
-  100% {
-    opacity: 0;
-  }
-  50% {
-    opacity: 1;
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .skl-frame[data-frame="working"] > .skl-frame-box::after {
-    animation: none;
-    opacity: 0;
-  }
+.skl-frame:is([data-frame="paused"], [data-frame="held"]) > .skl-frame-box {
+  border: calc(1px / var(--sky-z, 1)) dashed color-mix(in srgb, var(--muted) 70%, transparent);
 }
 /* Done: the route steps back (still readable); a hover, focus, selection
    or an open card brings it to full. */

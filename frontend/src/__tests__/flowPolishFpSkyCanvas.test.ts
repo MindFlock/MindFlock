@@ -188,7 +188,7 @@ describe("4. a paused route looks paused", () => {
     expect(frameState({ flight: "paused", tone: "broken" })).toBe("broken");
     expect(frameState({ flight: "halted" })).toBe("halted");
     // The dashed frame lives in SkyLine.css (fp-seams), not inline.
-    expect(code("components/flights/SkyLine.css")).toContain('.skl-frame[data-frame="paused"] > .skl-frame-box {\n  border: calc(1.5px / var(--sky-z, 1)) dashed color-mix(in srgb, var(--muted) 70%, transparent);');
+    expect(code("components/flights/SkyLine.css")).toContain('.skl-frame:is([data-frame="paused"], [data-frame="held"]) > .skl-frame-box {\n  border: calc(1px / var(--sky-z, 1)) dashed color-mix(in srgb, var(--muted) 70%, transparent);');
     expect(code("components/flights/SkyLine.tsx")).toContain("style={{ left: frameX, top: frameY }}");
   });
 });

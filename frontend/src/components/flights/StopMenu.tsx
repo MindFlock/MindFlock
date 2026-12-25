@@ -7,7 +7,8 @@
  * closes it. Never a native menu: the desktop app has none worth showing
  * here.
  *
- * The rows: a `note` item is a group's label (a hairline and a muted head),
+ * The rows: a `note` item is the label of the group of rows after it (a
+ * muted head), or, with no row after it, the menu's head line,
  * a pressed toggle draws the check, an `external` one the external glyph, a
  * key in its title's brackets ("(Delete)", "(←)") is shown in the key
  * column, and a dimmed row says why ("already first"). Danger rows go last
@@ -15,7 +16,7 @@
 
 import { useRef, type SyntheticEvent } from "react";
 import type { StopMenuItem, StopMenuKey } from "../../lib/stopEditing";
-import { Menu, type CloseReason, type MenuEntry } from "../ui/Menu";
+import { Menu, type CloseReason, type MenuEntry, type MenuHead } from "../ui/Menu";
 import "./StopMenu.css";
 
 /** The menu's keys: lib/stopEditing's, plus the canvas's own `rewind` (round
@@ -48,12 +49,21 @@ export function titleKey(title: string | undefined): string | undefined {
 /** Why a row is dimmed: its own words where the menu knows them. */
 const DIMMED_WHY: Partial<Record<SkyMenuKey, string>> = { earlier: "already first", later: "already last" };
 
-/** The items as ui/Menu entries (pure: the tests read it). */
+/** The menu's head: the notes no row follows ("This stop has run", a lane
+ * rung's "Route — this stop moves as the session ships"), so a menu of only
+ * a sentence still says it. undefined when every note heads rows. */
+export function stopMenuHead(items: readonly SkyMenuItem[]): MenuHead | undefined {
+  const lone = items.filter((it, i) => it.note && !items.slice(i + 1).some((x) => !x.note));
+  return lone.length ? { title: lone.map((it) => it.label).join(" · ") } : undefined;
+}
+
+/** The items as ui/Menu entries (pure: the tests read it). A note that rows
+ * follow is their group's label; a note no row follows is the head's. */
 export function stopMenuEntries(items: readonly SkyMenuItem[], onPick: (key: SkyMenuKey) => void): MenuEntry[] {
   const out: MenuEntry[] = [];
   items.forEach((it, i) => {
     if (it.note) {
-      out.push({ kind: "group", label: it.label });
+      if (items.slice(i + 1).some((x) => !x.note)) out.push({ kind: "group", label: it.label });
       return;
     }
     out.push({
@@ -83,7 +93,7 @@ export function StopMenu(p: StopMenuProps) {
   return (
     <span className="fl-stopmenu-host" data-no-drag onPointerDown={stop} onMouseDown={stop} onClick={stop} onDoubleClick={stop} onContextMenu={(e) => (e.preventDefault(), e.stopPropagation())}>
       <span ref={at} className="fl-stopmenu-at" style={{ left: p.x, top: p.y }} aria-hidden="true" />
-      <Menu label={p.label} entries={stopMenuEntries(p.items, p.onPick)} anchor={{ ref: at }} side="bottom" align="start" gap={0} onClose={close} className="fl-stopmenu" />
+      <Menu label={p.label} head={stopMenuHead(p.items)} entries={stopMenuEntries(p.items, p.onPick)} anchor={{ ref: at }} side="bottom" align="start" gap={0} onClose={close} className="fl-stopmenu" />
     </span>
   );
 }

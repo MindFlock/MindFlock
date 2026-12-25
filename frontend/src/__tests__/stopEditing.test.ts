@@ -18,7 +18,8 @@ vi.mock("../lib/toast", () => ({ toast: vi.fn() }));
 vi.mock("../lib/errorPop", () => ({ errorPop: vi.fn() }));
 
 const { FlywayCanvas } = await import("../components/flights/FlywayCanvas");
-const { stopMenuEntries, titleKey } = await import("../components/flights/StopMenu");
+const { stopMenuEntries, stopMenuHead, titleKey } = await import("../components/flights/StopMenu");
+type SkyMenuItem = import("../components/flights/StopMenu").SkyMenuItem;
 const { code } = await import("./sourceText");
 const { flightDiagram, flywayDiagram, layoutDiagram } = await import("../lib/flightDiagram");
 const { STOP_MIME, toggleHalt } = await import("../lib/flights");
@@ -199,9 +200,19 @@ describe("a box's right-click menu", () => {
     const rows = entries.filter((e) => e.kind !== "group");
     expect(rows).toHaveLength(items.filter((i) => !i.note).length);
     expect(rows).toHaveLength(3);
-    // The note is a group's muted label, not a dead row.
-    expect(entries.filter((e) => e.kind === "group").map((e) => e.label)).toEqual([items.find((i) => i.note)!.label]);
+    // A note no row follows (here the last item) is the menu's head line,
+    // never a dead row nor a group label with nothing under it (ui/Menu
+    // drops an empty group, which left a rung's note-only menu blank).
+    expect(entries.filter((e) => e.kind === "group")).toEqual([]);
     expect(items.find((i) => i.note)!.label).toMatch(/^The route is here/);
+    expect(stopMenuHead(items)).toEqual({ title: items.find((i) => i.note)!.label });
+    // A note rows follow is their group's label; a note-only menu still says it.
+    const ahead = [{ key: "note", label: "Ahead", note: true }, { key: "open", label: "Open" }] as SkyMenuItem[];
+    expect(stopMenuEntries(ahead, () => {})[0]).toEqual({ kind: "group", label: "Ahead" });
+    expect(stopMenuHead(ahead)).toBeUndefined();
+    const lone = [{ key: "note", label: "Route — this stop moves as the session ships", note: true }] as SkyMenuItem[];
+    expect(stopMenuEntries(lone, () => {})).toEqual([]);
+    expect(stopMenuHead(lone)?.title).toMatch(/^Route/);
     // A row picks its own key.
     for (const r of rows) (r as { onSelect?: () => void }).onSelect?.();
     expect(picked).toEqual(items.filter((i) => !i.note).map((i) => i.key));
@@ -215,7 +226,7 @@ describe("a box's right-click menu", () => {
     expect(titleKey("Move this stop one place earlier on the route (←)")).toBe("←");
     expect(titleKey("Stops already on the Overview stay (they keep their own copy)")).toBeUndefined();
     const src = code("components/flights/StopMenu.tsx");
-    expect(src).toContain("<Menu label={p.label}");
+    expect(src).toContain("<Menu label={p.label} head={stopMenuHead(p.items)}");
     expect(src).not.toContain("<select");
     expect(src).not.toContain('role="menuitem"');
   });
