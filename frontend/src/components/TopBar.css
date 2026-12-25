@@ -21,15 +21,6 @@ body #grid {
   align-self: auto !important;
 }
 
-/* Same legacy-injection defense for the window-controls strip. The old main.js
-   stretched #mf-winctl across the whole top as a drag region at max z-index,
-   so it sat ON TOP of the bar's buttons and swallowed their clicks. Force it
-   back to a right-anchored, content-width cluster. */
-body #mf-winctl {
-  left: auto !important;
-  width: auto !important;
-}
-
 /* What sits under the bars keeps their strip: the upper bar alone, or the
    upper and the lower bar together (LowerBar.css). Dialogs, the drawer and
    the panels that hang from the top read --topbar-h. */
@@ -87,9 +78,13 @@ body:has(#topbar) {
 
 #topbar .tb-side-r {
   justify-content: flex-end;
-  /* Browser and macOS: 8 px to the edge. Windows/Linux: the group ends
-     10 px before the window buttons the shell draws (--winctl-w). */
-  padding-right: calc(var(--winctl-w, 0px) + var(--s2));
+  /* Browser and macOS: 8 px to the edge. Windows/Linux: the window buttons
+     close the group, the gear 10 px before them (WindowControls.css). */
+  padding-right: var(--s2);
+}
+
+#topbar .tb-side-r:has(> .mf-winctl-app) {
+  padding-right: 0;
 }
 
 /* The drag region: the free space beside the box, never under 16 px. */

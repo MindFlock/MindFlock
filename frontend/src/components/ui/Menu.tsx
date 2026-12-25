@@ -48,6 +48,7 @@ import {
   type ReactNode,
 } from "react";
 import { Icon, type IconName } from "../../icons";
+import { shownKey } from "../../lib/platform";
 import {
   FLOAT_TREE_ATTR,
   inLayer,
@@ -180,7 +181,7 @@ export function ariaKeyShortcuts(shortcut: string): string {
 /** The name a screen reader says for a row: label, then why it is dimmed
  * (or its detail), then its key — "Rename, F2". */
 export function menuItemName(item: MenuItem): string {
-  return [item.label, item.disabled ?? item.detail, item.shortcut].filter(Boolean).join(", ");
+  return [item.label, item.disabled ?? item.detail, item.shortcut && shownKey(item.shortcut)].filter(Boolean).join(", ");
 }
 
 /** The inside of a row (icon column, label, detail, key, chevron): the one
@@ -196,7 +197,7 @@ export function MenuRowContent({ item, chevron }: { item: MenuItem; chevron?: bo
       {right ? <span className="mf-mrow-detail">{right}</span> : null}
       {item.shortcut && !item.submenu ? (
         <kbd className="mf-mrow-key" aria-hidden="true">
-          {item.shortcut}
+          {shownKey(item.shortcut)}
         </kbd>
       ) : null}
       {item.submenu || chevron ? <Icon name="chev-r" size={12} className="mf-mrow-sub" /> : null}
@@ -456,7 +457,7 @@ function MenuSurface(props: SurfaceProps) {
               tabIndex={active === i || (active < 0 && i === 0) ? 0 : -1}
               className={menuRowClass(item, active === i)}
               aria-label={menuItemName(item)}
-              aria-keyshortcuts={item.shortcut ? ariaKeyShortcuts(item.shortcut) : undefined}
+              aria-keyshortcuts={item.shortcut ? ariaKeyShortcuts(shownKey(item.shortcut)) : undefined}
               aria-disabled={item.disabled ? true : undefined}
               aria-checked={item.checked !== undefined ? item.checked : undefined}
               aria-haspopup={item.submenu ? "menu" : undefined}

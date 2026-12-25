@@ -5,8 +5,9 @@ surfaces have to agree, and they ship on *separate* release cadences (the shell
 is the desktop app, the frontend rides the engine), so each side is pinned:
 
 - ``electron/main.js`` — ``titleBarStyle: 'hidden'`` + ``trafficLightPosition``
-  on darwin instead of ``frame: false``, TITLEBAR_JS skipping its own – □ ✕
-  there, and the new ``fullscreen-changed`` push.
+  on darwin instead of ``frame: false``, FALLBACK_FRAME_JS (the – □ ✕ for a
+  page that draws none; T-142 retired the overlay) skipping its own there, and
+  the ``fullscreen-changed`` push.
 - ``electron/preload.js`` — the ``mfshell.nativeTitleBar`` capability flag and
   ``winctl.onFullScreenChanged``, which (unlike ``onMaximizedChanged``) returns
   an unsubscribe the React effect depends on.
@@ -96,11 +97,13 @@ def test_main_js_uses_native_traffic_lights_on_darwin_only():
     assert code.count("frame: false") == 1
 
 
-def test_titlebar_js_skips_its_own_controls_on_darwin():
-    """The injected cluster must bail BEFORE creating #mf-winctl, else a Mac
-    window carries two sets of window controls."""
+def test_fallback_frame_js_skips_its_own_controls_on_darwin():
+    """The shell's fallback cluster (for a page that draws no – □ ✕ of its
+    own) must bail BEFORE creating #mf-winctl, else a Mac window carries two
+    sets of window controls."""
     js = _src(_MAIN_JS)
-    body = js.split("const TITLEBAR_JS = `")[1].split("`\n")[0]
+    assert "TITLEBAR_JS" not in js, "T-142 retired the overlay"
+    body = js.split("const FALLBACK_FRAME_JS = `")[1].split("`\n")[0]
     # Interpolated at build time from the shell's own platform (the string is
     # evaluated in the renderer, which can't see process.platform).
     guard = "if (${process.platform === 'darwin'}) return;"

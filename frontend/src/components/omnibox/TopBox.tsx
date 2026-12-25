@@ -50,7 +50,7 @@ import { usePlacements } from "./usePlacements";
 import { namesLine, useSentView } from "./placer";
 import { RecentlySent } from "../work/RecentlySent";
 import { GRACE_MS, shownBatch, trailHead, useTrail, type TrailPiece } from "./dispatchTrail";
-import { onMac, platformKey, topBoxKey } from "./platformKeys";
+import { onMac, platformKey, topBoxKey } from "../../lib/platform";
 import "./topBox.css";
 
 // --------------------------------------------------------------------------- //

@@ -1,0 +1,65 @@
+/* The window buttons – □ ✕ (WindowControls.tsx; SPEC §5.1.1): Windows and
+   Linux only, at the right end of the upper bar and of a pop-out's bar. */
+
+.mf-winctl-app {
+  flex: none;
+  display: flex;
+  align-self: stretch;
+  height: 100%;
+  /* The bar's group ends at the gear, 10 px before the buttons (its own
+     4 px gap plus this). */
+  margin-left: 6px;
+  -webkit-app-region: no-drag;
+}
+
+.mf-winctl-app .mf-wb {
+  width: 46px;
+  height: 100%;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  /* The glyph is --text at 80%; the hover fill is not faded with it. */
+  color: color-mix(in srgb, var(--text) 80%, transparent);
+  cursor: default;
+  -webkit-app-region: no-drag;
+}
+
+.mf-winctl-app .mf-wb:hover {
+  background: var(--hover);
+  color: var(--text);
+}
+
+.mf-winctl-app .mf-wb:active {
+  background: var(--press);
+}
+
+.mf-winctl-app .mf-wb:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+/* The system's own close red, not a state colour (SPEC §4.3, §5.1.1). */
+.mf-winctl-app .mf-wb-close:hover,
+.mf-winctl-app .mf-wb-close:active {
+  background: #c42b1c;
+  color: #fff;
+}
+
+.mf-wb-glyph {
+  display: block;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1;
+  shape-rendering: crispEdges;
+  pointer-events: none;
+}
+
+/* The shell's fallback set (electron/main.js FALLBACK_FRAME_JS) is for pages
+   that bring no buttons of their own; an older shell lays it over every
+   page. Once the app draws its own, that set never shows. */
+body:has(.mf-winctl-app) #mf-winctl {
+  display: none !important;
+}
