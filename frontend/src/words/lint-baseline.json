@@ -148,7 +148,7 @@
       "not:Ask agent to fix": 1,
       "not:Retry": 1,
       "not:Running routes": 1,
-      "not:the Overview": 9
+      "not:the Overview": 11
     },
     "frontend/src/components/flights/SkyLine.tsx": {
       "not:the Overview": 2
@@ -243,13 +243,8 @@
       "not:Your devices": 1,
       "not:the Overview": 3
     },
-    "frontend/src/components/palette/ShortcutsSheet.tsx": {
-      "not:Tour": 1
-    },
-    "frontend/src/components/palette/paletteRank.ts": {
-      "not:Tour": 1
-    },
     "frontend/src/components/palette/settingsSearch.ts": {
+      "not:New work": 1,
       "not:Your devices": 3
     },
     "frontend/src/components/reports/CouldntDoTab.tsx": {
@@ -285,9 +280,6 @@
     "frontend/src/components/settings/screens/Advanced.tsx": {
       "not:Retry": 1
     },
-    "frontend/src/components/settings/screens/Appearance.tsx": {
-      "not:the Overview": 5
-    },
     "frontend/src/components/settings/screens/Connections.tsx": {
       "state:Failed": 1
     },
@@ -318,8 +310,7 @@
       "state:Moving": 1
     },
     "frontend/src/components/settings/screens/General.tsx": {
-      "not:Mem": 1,
-      "not:the Overview": 2
+      "not:Mem": 1
     },
     "frontend/src/components/settings/screens/Ide.tsx": {
       "not:Retry": 1
@@ -336,8 +327,7 @@
     },
     "frontend/src/components/settings/screens/Security.tsx": {
       "not:This device": 1,
-      "not:Your devices": 1,
-      "not:this device": 1
+      "not:Your devices": 1
     },
     "frontend/src/components/settings/screens/SharedLink.tsx": {
       "not:Retry": 1,
@@ -536,18 +526,6 @@
     },
     "frontend/src/lib/todoHub.ts": {
       "not:Decisions": 2
-    },
-    "frontend/src/lib/tours/intake.ts": {
-      "not:the Overview": 1
-    },
-    "frontend/src/lib/tours/sky.ts": {
-      "not:the Overview": 2
-    },
-    "frontend/src/lib/tours/verify.ts": {
-      "not:the Overview": 1
-    },
-    "frontend/src/lib/tours/welcome.ts": {
-      "not:the Overview": 1
     },
     "frontend/src/lib/unattended.ts": {
       "not:Retry": 1

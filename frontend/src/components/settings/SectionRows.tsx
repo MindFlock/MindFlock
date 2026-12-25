@@ -162,7 +162,7 @@ export function SectionRows({
         <p className="set-hint" role="alert">
           Couldn't read these settings.{" "}
           <button type="button" className="linklike" onClick={() => void q.refetch()}>
-            Retry
+            Read them again
           </button>
         </p>
       ) : (
