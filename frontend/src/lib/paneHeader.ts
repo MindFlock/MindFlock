@@ -406,6 +406,8 @@ export interface TileMenuExtras {
     onResume(): void;
     onStop(): void;
     onEdit(): void;
+    /** "Add a stop for this session…": the Canvas at it (T-167). */
+    onAddStop?(): void;
   } | null;
   /** No route: put it on one (opens the Route tab). */
   onPutOnRoute?: (() => void) | null;
@@ -559,6 +561,7 @@ export function tileMenuEntries(model: SessionMenuModel, x: TileMenuExtras): Men
           : { id: "route-pause", label: "Pause the route", icon: "pause", onSelect: r.onPause },
         { id: "route-stop", label: "Stop the route…", icon: "stop", onSelect: r.onStop },
         { id: "route-edit", label: "Edit \u201c" + r.name + "\u201d…", icon: "edit", onSelect: r.onEdit },
+        ...(r.onAddStop ? [{ id: "route-add-stop", label: "Add a stop for this session…", icon: "plus" as const, onSelect: r.onAddStop }] : []),
       ],
     });
   } else if (x.onPutOnRoute && take("flyway")) {

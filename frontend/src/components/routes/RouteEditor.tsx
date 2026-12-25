@@ -61,6 +61,7 @@ import { Segment } from "../ui/Segment";
 import { Switch } from "../ui/Switch";
 import { ProgressLine } from "./ProgressLine";
 import { MAX_CHIPS, routePreview, starredRoutes } from "./RoutePicker";
+import { ImportRoutesDialog, RouteMoreButton } from "./RouteFileIO";
 import { RouteListView, isFixedRoute } from "./RouteList";
 import { RouteSide } from "./RouteSide";
 import { RouteStarts } from "./RouteStarts";
@@ -489,6 +490,7 @@ export function RouteEditor({ plan, plans, kinds, onDuplicate, initialOpen }: Ro
           <Icon name="star" size={14} /> In the picker
           <Switch label="In the picker" checked={!!plan.starred} onChange={(on) => void toggleStar(on)} />
         </label>
+        <RouteMoreButton plan={plan} />
       </header>
       {preview && (
         <p className="re-preview" aria-label="The picker's preview">
@@ -650,6 +652,7 @@ export function SavedRoutes({ picked, onPick }: { picked: string; onPick(id: str
   const { data: instances } = useInstances();
   const { data: config } = useConfig();
   const [describing, setDescribing] = useState(false);
+  const [importing, setImporting] = useState(false);
   const list = plans || [];
   const plan = list.find((p) => p.id === picked) || list[0] || null;
   const running = useMemo(() => {
@@ -692,6 +695,7 @@ export function SavedRoutes({ picked, onPick }: { picked: string; onPick(id: str
         onBlank={blank}
         onDescribe={() => setDescribing(true)}
         onDuplicate={duplicate}
+        onImport={() => setImporting(true)}
       />
       <div className="re-col">
         {plan ? (
@@ -707,6 +711,15 @@ export function SavedRoutes({ picked, onPick }: { picked: string; onPick(id: str
         )}
       </div>
       {plan && <RouteSide plan={plan} />}
+      {importing && (
+        <ImportRoutesDialog
+          onCancel={() => setImporting(false)}
+          onOpen={(id) => {
+            setImporting(false);
+            onPick(id);
+          }}
+        />
+      )}
       {describing && (
         <DescribeRouteDialog
           kinds={kinds}

@@ -75,6 +75,7 @@ import { PaneFullLine, PaneStatus, PaneStatusBody } from "./PaneStatus";
 import { usePaneDecision } from "./PaneDecision";
 import { AgentBlockedBanner } from "../setup/AgentBlocked";
 import { PaneRouteChip, PaneRouteStrip, editRouteOf, openRouteSwitch } from "./PaneRouteStrip";
+import { addStopForSession } from "../routes/RouteActions";
 import { SessionFlight } from "../flights/SessionFlight";
 import { flightDrives, rowWaitsOnYou } from "../../lib/flights";
 import { useSetup } from "../setup/useSetup";
@@ -1046,6 +1047,7 @@ function PaneImpl({
                 run: () => controlFlight(routeRow.id, "cancel"),
               }),
             onEdit: () => void editRouteOf(routeRow.id, () => showTab("flight")),
+            onAddStop: () => addStopForSession(title, routeRow.plan_name),
           }
         : null,
       onPutOnRoute: () => openRouteSwitch(title) || showTab("flight"),
