@@ -230,8 +230,8 @@ export const SECTIONS = [
     icon: "agent",
     lede: "Which agent starts and how new sessions begin.",
     parts: [
-      { screen: "coding", title: "Default agent" },
-      { screen: "providers", title: "Installed agents" },
+      { screen: "coding", title: "Default agent", bare: true },
+      { screen: "providers", title: "Installed agents", bare: true },
       { screen: "localmodel", title: "Local model", drill: true },
     ],
   },
@@ -243,7 +243,7 @@ export const SECTIONS = [
     lede: "Your accounts, what happens at a limit, and spending.",
     parts: [{ screen: "accounts" }, { screen: "spending", title: "Spending", bare: true }],
   },
-  { id: "agent-teams", group: "agents", label: "Agent teams", icon: "flock", lede: "Workers that sessions start, and the tools they share.", parts: [{ screen: "orchestration" }] },
+  { id: "agent-teams", group: "agents", label: "Agent teams", icon: "flock", lede: "Workers that sessions start, and the tools they share.", parts: [{ screen: "orchestration", bare: true }] },
   { id: "new-work", group: "work", label: "New work", icon: "incoming", lede: "Tickets, ideas, sending tasks and the schedule.", door: "incoming" },
   { id: "routes", group: "work", label: "Routes & checks", icon: "route", lede: "How far work goes by itself, and how it is checked.", door: "routes" },
   {

@@ -1,4 +1,4 @@
-/** Settings → Agent orchestration → Guard hooks (backend core.user_guards,
+/** Settings › Agent teams › Shared tools › More options › Guard hooks (backend core.user_guards,
  * routes/user_guards.py).
  *
  * The person's own scripts that run before a session is created, before an
@@ -9,12 +9,20 @@
  *
  * Each row: event, name, command, timeout, fail open/closed, on/off, its last
  * run, a Test button (runs it once on a sample event — nothing is created,
- * launched or sent) and Remove. Edits are local until Save. */
+ * launched or sent) and Remove. Edits are local until Save: the one place
+ * in Settings that keeps its own Save and Undo (SPEC §9.1). Rows on ui/Row,
+ * inside the Shared tools card's More options. */
 
 import { useCallback, useEffect, useState } from "react";
 import { api, ApiError } from "../../../api/client";
 import { errMsg, relTime } from "../../../lib/format";
 import { toast } from "../../../lib/toast";
+import { InfoTip } from "../../InfoTip";
+import { Button } from "../../ui/Button";
+import { Field } from "../../ui/Field";
+import { Picker } from "../../ui/Picker";
+import { Row } from "../../ui/Row";
+import { Switch } from "../../ui/Switch";
 
 export type GuardEvent = "session.create" | "agent.launch" | "prompt.send";
 
@@ -185,7 +193,7 @@ export function GuardHooks() {
   );
 }
 
-/** The section from its state — pure, so it renders in tests. */
+/** The rows from their state — pure, so they render in tests. */
 export function GuardHooksView(p: {
   listing: GuardListing | null;
   rows: GuardHook[];
@@ -203,127 +211,124 @@ export function GuardHooksView(p: {
   onTest: (i: number) => void;
 }) {
   const events = p.listing?.events?.length ? p.listing.events : (Object.keys(EVENT_LABELS) as GuardEvent[]);
+  const status = p.refused
+    ? p.refused
+    : p.failed
+      ? "Couldn't read your guard hooks."
+      : p.listing === null
+        ? "Reading your guard hooks…"
+        : p.rows.length === 0
+          ? "No guard hooks: nothing runs before a create, launch or prompt."
+          : "";
   return (
     <>
-      <h3 className="set-section-title" id="orch-guard-hooks">
-        Guard hooks
-      </h3>
-      <p className="set-hint orch-intro">
-        Your own scripts, run before a session is created, an agent is launched or a prompt is sent —
-        for every session, the ticket pipeline's included. A script reads one JSON document on stdin and
-        answers with its exit code: 0 allows, 2 denies (the last line on stderr is the reason the asker
-        sees). It may instead print {'{"decision": "deny", "reason": "…"}'}, or for a prompt{" "}
-        {'{"prompt": "…"}'} to send it rewritten. A script that crashes or takes longer than its timeout
-        lets the action through with a warning, unless it is set to fail closed. Kept in MindFlock's own
-        config on this computer; never read from a repository, and agents can't change them.
-      </p>
-      {p.refused && <span className="set-hint guard-refused">{p.refused}</span>}
-      {!p.refused && p.failed && <span className="muted">Couldn't read your guard hooks.</span>}
-      {!p.refused && !p.failed && p.listing === null && <span className="muted">Reading your guard hooks…</span>}
-      {p.listing && p.rows.length === 0 && (
-        <span className="muted guard-empty">No guard hooks: nothing runs before a create, launch or prompt.</span>
-      )}
+      <Row
+        id="orch-guard-hooks"
+        className={p.refused ? "guard-refused" : p.listing && p.rows.length === 0 ? "guard-empty" : undefined}
+        label={
+          <>
+            Guard hooks
+            <InfoTip>
+              Your own scripts, run before a session is created, an agent is launched or a prompt is sent — for every
+              session, the ticket pipeline's included. A script reads one JSON document on stdin and answers with its
+              exit code: 0 allows, 2 denies (the last line on stderr is the reason the asker sees). It may instead print{" "}
+              {'{"decision": "deny", "reason": "…"}'}, or for a prompt {'{"prompt": "…"}'} to send it rewritten. A
+              script that crashes or takes longer than its timeout lets the action through with a warning, unless it is
+              set to fail closed. Kept in MindFlock's own config on this computer; never read from a repository, and
+              agents can't change them.
+            </InfoTip>
+          </>
+        }
+        help={status || "Your own scripts, run before a create, a launch or a prompt"}
+      />
       {p.listing &&
         p.rows.map((h, i) => {
           const t = p.tests[i];
           return (
-            <div className="set-row guard-row" key={i} data-guard-hook={h.id || "new"}>
-              <span className="guard-fields">
-                <select
-                  aria-label="When it runs"
+            <div className="guard-row set-agents-sub" key={i} data-guard-hook={h.id || "new"}>
+              <div className="guard-fields">
+                <Picker
+                  label="When it runs"
                   value={h.event}
-                  onChange={(e) => p.onEdit(i, { event: e.target.value as GuardEvent })}
-                >
-                  {events.map((ev) => (
-                    <option key={ev} value={ev}>
-                      {EVENT_LABELS[ev] || ev}
-                    </option>
-                  ))}
-                </select>
-                <input
+                  items={events.map((ev) => ({ id: ev, label: EVENT_LABELS[ev] || ev }))}
+                  onChange={(v) => p.onEdit(i, { event: v as GuardEvent })}
+                />
+                <Field
                   className="guard-name"
-                  aria-label="Name"
+                  label="Name"
                   placeholder="Name (shown with a denial)"
                   value={h.name}
                   maxLength={80}
-                  onChange={(e) => p.onEdit(i, { name: e.target.value })}
+                  onChange={(v) => p.onEdit(i, { name: v })}
                 />
-                <input
+                <Field
                   className="guard-command"
-                  aria-label="Command"
+                  label="Command"
                   placeholder="~/bin/check-prompt --strict"
                   value={h.command}
                   spellCheck={false}
-                  onChange={(e) => p.onEdit(i, { command: e.target.value })}
+                  onChange={(v) => p.onEdit(i, { command: v })}
                 />
-                <label className="guard-timeout">
-                  <input
-                    type="number"
-                    aria-label="Timeout in seconds"
-                    min={0.5}
-                    max={60}
-                    step={0.5}
-                    value={h.timeout}
-                    onChange={(e) => p.onEdit(i, { timeout: Number(e.target.value) })}
-                  />{" "}
-                  s
-                </label>
-                <select
-                  aria-label="If the script fails"
+                <Field
+                  className="guard-timeout set-num"
+                  type="number"
+                  label="Timeout in seconds"
+                  min={0.5}
+                  max={60}
+                  step={0.5}
+                  value={String(h.timeout)}
+                  end={<span className="set-unit">s</span>}
+                  onChange={(v) => p.onEdit(i, { timeout: Number(v) })}
+                />
+                <Picker
+                  label="If the script fails"
                   value={h.fail}
-                  onChange={(e) => p.onEdit(i, { fail: e.target.value as "open" | "closed" })}
-                >
-                  <option value="open">If it fails: let through</option>
-                  <option value="closed">If it fails: refuse</option>
-                </select>
-                <label className="ca-switch" title={h.enabled ? "On" : "Off"}>
-                  <input
-                    type="checkbox"
-                    aria-label={"Run " + (h.name || "this hook")}
-                    checked={h.enabled}
-                    onChange={(e) => p.onEdit(i, { enabled: e.target.checked })}
-                  />
-                  <span className="ca-slider" />
-                </label>
-                <button type="button" className="test-btn guard-test" disabled={!h.command.trim()} onClick={() => p.onTest(i)}>
+                  items={[
+                    { id: "open", label: "If it fails: let through" },
+                    { id: "closed", label: "If it fails: refuse" },
+                  ]}
+                  onChange={(v) => p.onEdit(i, { fail: v as "open" | "closed" })}
+                />
+                <Switch label={"Run " + (h.name || "this hook")} checked={h.enabled} onChange={(v) => p.onEdit(i, { enabled: v })} />
+                <Button size="sm" variant="secondary" className="guard-test" disabled={!h.command.trim()} onClick={() => p.onTest(i)}>
                   Test
-                </button>
-                <button type="button" className="test-btn guard-remove" onClick={() => p.onRemove(i)}>
+                </Button>
+                <Button size="sm" variant="ghost" className="btn-broken guard-remove" onClick={() => p.onRemove(i)}>
                   Remove
-                </button>
-              </span>
-              {h.last && <span className="set-hint guard-last">Last run: {runLine(h.last, p.now)}</span>}
-              {typeof t === "string" && <span className="set-hint guard-test-out">{t}</span>}
+                </Button>
+              </div>
+              {h.last && <p className="set-hint guard-last">Last run: {runLine(h.last, p.now)}</p>}
+              {typeof t === "string" && <p className="set-hint guard-test-out">{t}</p>}
               {t && typeof t === "object" && (
-                <span className="set-hint guard-test-out">
+                <p className="set-hint guard-test-out">
                   Test: {runLine(t)}
                   {t.code !== null && " · exit " + t.code}
                   {t.prompt !== undefined && <> · would send “{t.prompt}”</>}
                   {t.stderr && <span className="guard-stderr"> · stderr: {t.stderr}</span>}
-                </span>
+                </p>
               )}
             </div>
           );
         })}
       {p.listing && (
-        <div className="set-row guard-actions">
-          <button type="button" className="test-btn guard-add" onClick={p.onAdd}>
+        <div className="guard-actions set-agents-actions">
+          <Button size="sm" variant="quiet" icon="plus" className="guard-add" onClick={p.onAdd}>
             Add a hook
-          </button>
-          <button type="button" className="test-btn guard-save" disabled={!p.dirty || p.saving} onClick={p.onSave}>
-            {p.saving ? "Saving…" : "Save"}
-          </button>
+          </Button>
           {p.dirty && (
-            <button type="button" className="test-btn guard-revert" onClick={p.onRevert}>
+            <Button size="sm" variant="secondary" className="guard-revert" onClick={p.onRevert}>
               Undo changes
-            </button>
+            </Button>
           )}
+          <Button size="sm" variant="primary" className="guard-save" disabled={!p.dirty || p.saving} onClick={p.onSave}>
+            {p.saving ? "Saving…" : "Save"}
+          </Button>
         </div>
       )}
       {p.listing && p.listing.recent.length > 0 && (
-        <div className="set-row guard-recent">
-          <span className="set-label">Recent denials and failures</span>
-          <ul className="set-hint">
+        <div className="guard-recent set-agents-sub">
+          <Row label="Recent denials and failures" help="The last ten, newest first" />
+          <ul className="set-hint guard-recent-list">
             {p.listing.recent.slice(0, 10).map((r, i) => (
               <li key={i}>
                 {r.hook ? r.hook + " — " : ""}

@@ -1,29 +1,58 @@
-/** Settings → Agents (key "coding"; partial 106 + sections 21/22's pickers):
- * the default agent and its card (the SAME card Connections, Custom agents
- * and the Setup checklist show — components/setup/AgentCard — so "is my
- * agent ready?" has one answer and one button wherever you look), per-agent
- * default launch flags (a name -> flags map re-sent whole on every edit), how
- * many sessions run at once, "Other agents you can install" (any other
- * agent's card, next to the picker that greys those agents out) and — under
- * Advanced — the window-refresh keepalive. */
+/** Settings › Agents (key "coding", SPEC §9.3), on ui/Card + ui/Row:
+ *
+ *   Default agent           a tile per agent: its own logo (a grey monogram
+ *                           when it has none, ui/AgentLogo), its name and its
+ *                           state (Signed in · Installed · sign in · not
+ *                           installed). Claude Code, Codex, Gemini CLI and
+ *                           opencode show; "Show all 44" lists the rest. A
+ *                           tile of an installed agent makes it the default;
+ *                           any tile shows that agent's card under the tiles
+ *                           (components/setup/AgentCard, the same card as
+ *                           Health, Installed agents and the Setup checklist:
+ *                           Install → Sign in → Test).
+ *   How new sessions start  Ask before it acts (on, Recommended: OD-10) ·
+ *                           Start in plan mode · Sessions running at once
+ *                           (This computer); More options: ticket sessions at
+ *                           once (set in Incoming work), where workers' limits
+ *                           are, and Keep usage windows warm.
+ *
+ * "Ask before it acts" replaces the skip-permissions chip: it is stored where
+ * that chip wrote, in each agent's extra flags (`coding_cli.default_launch_args`,
+ * a name -> flags map re-sent whole on every edit). Off adds each installed
+ * agent's own skip flag; on takes every skip flag out. "Start in plan mode"
+ * does the same with the plan flag of the agents that have one. Each agent's
+ * flags are edited in its row under Installed agents (AgentFlagsField, here,
+ * beside the words and the save). */
 
 import { SKIP_PERMS_LABEL, SKIP_PERMS_TITLE } from "../../../lib/vocab";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { api } from "../../../api/client";
+import type { Json } from "../../../api/types";
 import { toast } from "../../../lib/toast";
 import { flashSaved } from "../savedCue";
 import { useAutosave } from "../../intake/autosave";
 import { agentName } from "../../../lib/agentNames";
 import { openSettings } from "../../../lib/openSettings";
-import { pickerOptions } from "../../../lib/providerRows";
-import { FlagChips } from "../../dialogs/FlagChips";
+import { putSettingsDoc, queryClient } from "../../../state/queries";
 import { useSettings } from "../useSettings";
 import type { ScreenProps } from "../SettingsDialog";
-import { AdvancedFold } from "../settingsMode";
-import { SetInIntake } from "./SetInIntake";
 import { revealInSettings } from "../../palette/settingsSearch";
 import { AgentCard } from "../../setup/AgentCard";
+import { refreshSetup, useSetup } from "../../setup/useSetup";
+import { agentTiles, stateWords, type AgentTile } from "../../firstrun/StepAgent";
 import { SESSIONS_AT_ONCE_HINT } from "../../../lib/waitWhy";
+import { Icon } from "../../../icons";
+import { InfoTip } from "../../InfoTip";
+import { AgentLogo } from "../../ui/AgentLogo";
+import { Button } from "../../ui/Button";
+import { Card } from "../../ui/Card";
+import { Field } from "../../ui/Field";
+import { Row } from "../../ui/Row";
+import { Switch } from "../../ui/Switch";
+import { SettingNumberRow, SwitchRow } from "../rows";
+import { openIntakeAt } from "./SetInIntake";
+import "./agents.css";
 
 /** The flags field's example, per agent: a harmless flag that agent really
  * takes — never a permission-skipping one, which as grey placeholder text
@@ -36,7 +65,8 @@ export const FLAG_EXAMPLES: Record<string, string> = {
 };
 
 /** Flags that let an agent act without asking (each agent's "skip
- * permissions" chip: claude/agy, codex, aider, opencode). */
+ * permissions" flag: claude/agy, codex, aider, opencode). The registry's own
+ * `skip_perms_flag` of every agent counts too (skipFlagsOf). */
 export const SKIP_PERMISSION_FLAGS = [
   "--dangerously-skip-permissions",
   "--dangerously-bypass-approvals-and-sandbox",
@@ -44,21 +74,172 @@ export const SKIP_PERMISSION_FLAGS = [
   "--auto",
 ];
 
-/** The "skip permissions" chip's words, for every place that draws one
- * (Settings → Agents' flag chips and the New dialog's): the label says it is a
- * risk, the tooltip says what it does. dialogs/FlagChips.tsx owns the chips;
- * it should read these. */
-// One source for the warning: lib/vocab (the New dialog's chips use it too).
+/** The plan flag of each agent that has a plan mode ("Start in plan mode"). */
+export const PLAN_FLAGS: Readonly<Record<string, string>> = {
+  claude: "--permission-mode plan",
+};
+
+/** The warning's words, for every place that says a flag skips asking:
+ * the label says it is a risk, the tooltip says what it does. One source:
+ * lib/vocab (the New dialog's chips use it too). */
 export const SKIP_PERMISSIONS_LABEL = SKIP_PERMS_LABEL;
 export const SKIP_PERMISSIONS_TIP = SKIP_PERMS_TITLE;
 
-export function skipsPermissions(flags: string): boolean {
-  const tokens = (flags || "").split(/\s+/);
-  return SKIP_PERMISSION_FLAGS.some((f) => tokens.includes(f));
+/** The words of "Ask before it acts" (OD-10: on, and Recommended). */
+export const ASK_LABEL = "Ask before it acts";
+export const ASK_HELP = "The agent asks before it runs commands or edits files";
+export const PLAN_LABEL = "Start in plan mode";
+
+/** The agents the Default agent card shows before "Show all" (SPEC §9.3). */
+export const FEATURED_AGENTS = ["claude", "codex", "gemini", "opencode"] as const;
+
+/** The flags `flags` holds, as tokens. */
+function tokensOf(flags: string): string[] {
+  return (flags || "").split(/\s+/).filter(Boolean);
+}
+
+/** Where the token run `seq` starts in `tokens`, or -1. */
+function seqAt(tokens: string[], seq: string[]): number {
+  if (!seq.length) return -1;
+  for (let i = 0; i + seq.length <= tokens.length; i++) if (seq.every((t, j) => tokens[i + j] === t)) return i;
+  return -1;
+}
+
+/** Whether `flags` holds the flag `flag` (one or more tokens). */
+export function hasFlag(flags: string, flag: string): boolean {
+  return seqAt(tokensOf(flags), tokensOf(flag)) >= 0;
+}
+
+/** `flags` with `flag` added at the end, or every copy of it taken out. */
+export function withFlag(flags: string, flag: string, on: boolean): string {
+  let tokens = tokensOf(flags);
+  const seq = tokensOf(flag);
+  if (!seq.length) return tokens.join(" ");
+  for (let i = seqAt(tokens, seq); i >= 0; i = seqAt(tokens, seq)) tokens = [...tokens.slice(0, i), ...tokens.slice(i + seq.length)];
+  if (on) tokens = [...tokens, ...seq];
+  return tokens.join(" ");
+}
+
+export function skipsPermissions(flags: string, extra: readonly string[] = []): boolean {
+  const tokens = tokensOf(flags);
+  return [...SKIP_PERMISSION_FLAGS, ...extra].some((f) => f && seqAt(tokens, tokensOf(f)) >= 0);
 }
 
 export function flagsPlaceholder(provider: string): string {
   return FLAG_EXAMPLES[(provider || "").trim().toLowerCase()] || "";
+}
+
+/** One agent as the launch-flag switches see it. */
+export interface FlagAgent {
+  name: string;
+  installed: boolean;
+  /** The registry's skip-permissions flag ("" = it has none). */
+  skip: string;
+}
+
+/** The skip flags any agent of `agents` declares, beyond the known ones. */
+export function skipFlagsOf(agents: readonly FlagAgent[]): string[] {
+  return agents.map((a) => a.skip).filter(Boolean);
+}
+
+/** The agents whose saved flags skip asking (by name, in map order). */
+export function agentsThatSkip(map: Readonly<Record<string, string>>, agents: readonly FlagAgent[]): string[] {
+  const extra = skipFlagsOf(agents);
+  return Object.keys(map).filter((name) => skipsPermissions(map[name], extra));
+}
+
+/** "Ask before it acts" from the saved flags: on unless some agent's flags
+ * skip asking. Unset (no flags at all) is on, the OD-10 default. */
+export function asksBeforeActing(map: Readonly<Record<string, string>>, agents: readonly FlagAgent[]): boolean {
+  return agentsThatSkip(map, agents).length === 0;
+}
+
+/** The flags map after "Ask before it acts" is turned `ask`: on takes every
+ * skip flag out of every agent's flags; off adds each installed agent's own
+ * skip flag. An agent left with no flags drops out of the map. */
+export function setAskBeforeActing(
+  map: Readonly<Record<string, string>>,
+  agents: readonly FlagAgent[],
+  ask: boolean
+): Record<string, string> {
+  const out: Record<string, string> = { ...map };
+  if (ask) {
+    const all = [...SKIP_PERMISSION_FLAGS, ...skipFlagsOf(agents)];
+    for (const name of Object.keys(out)) for (const f of all) out[name] = withFlag(out[name], f, false);
+  } else {
+    for (const a of agents) if (a.installed && a.skip) out[a.name] = withFlag(out[a.name] || "", a.skip, true);
+  }
+  for (const name of Object.keys(out)) if (!out[name]) delete out[name];
+  return out;
+}
+
+/** "Start in plan mode" from the saved flags: on when every installed agent
+ * that has a plan mode starts in it (and at least one has). */
+export function startsInPlanMode(map: Readonly<Record<string, string>>, agents: readonly FlagAgent[]): boolean {
+  const planners = agents.filter((a) => a.installed && PLAN_FLAGS[a.name]);
+  const names = planners.length ? planners.map((a) => a.name) : Object.keys(PLAN_FLAGS).filter((n) => map[n]);
+  return names.length > 0 && names.every((n) => hasFlag(map[n] || "", PLAN_FLAGS[n]));
+}
+
+/** The flags map after "Start in plan mode" is turned `on`. */
+export function setPlanMode(map: Readonly<Record<string, string>>, on: boolean): Record<string, string> {
+  const out: Record<string, string> = { ...map };
+  for (const name of Object.keys(PLAN_FLAGS)) out[name] = withFlag(out[name] || "", PLAN_FLAGS[name], on);
+  for (const name of Object.keys(out)) if (!out[name]) delete out[name];
+  return out;
+}
+
+/** The saved flags map (`coding_cli.default_launch_args`), never null. */
+export function launchArgsOf(v: unknown): Record<string, string> {
+  if (!v || typeof v !== "object" || Array.isArray(v)) return {};
+  const out: Record<string, string> = {};
+  for (const [k, x] of Object.entries(v as Record<string, unknown>)) if (typeof x === "string" && x.trim()) out[k] = x;
+  return out;
+}
+
+/** Save the whole flags map (re-sent whole, so saving one agent's flags never
+ * wipes another's), and mark "✓ Saved" by `from`. False when it failed (the
+ * server's reason is toasted). */
+export async function saveLaunchArgs(map: Record<string, string>, from?: Element | null): Promise<boolean> {
+  try {
+    const r = await api<{ settings?: Json }>("/api/settings", {
+      json: { coding_cli: { default_launch_args: map } },
+    });
+    if (r?.settings) putSettingsDoc(r.settings);
+    // "Saved" by the row, like every other field here.
+    if (!flashSaved(from ?? document.getElementById("default-launch-args-input"))) toast("Saved launch flags");
+    return true;
+  } catch (err) {
+    // The server's reason, like every other "Save failed" in Settings.
+    toast("Save failed: " + ((err as Error)?.message || "launch flags"));
+    return false;
+  }
+}
+
+interface ManagedRow {
+  name: string;
+  skip_perms_flag?: string;
+  resume_flag?: string;
+  source?: string;
+  editable?: boolean;
+  aliases?: string[];
+  command?: string;
+  binary_path?: string;
+  launch_args?: string[];
+}
+
+/** `/api/providers/manage`: every agent's registry flags (skip, resume). One
+ * query for this screen, Installed agents and the first run's last step. */
+export const MANAGE_KEY = ["providers-manage"] as const;
+export function useManagedProviders() {
+  return useQuery(
+    {
+      queryKey: MANAGE_KEY,
+      queryFn: () => api<{ providers?: ManagedRow[] }>("/api/providers/manage"),
+      staleTime: 60_000,
+    },
+    queryClient
+  );
 }
 
 interface Provider {
@@ -81,24 +262,55 @@ export function openAgentSettings(provider: string): void {
   openSettings("coding");
 }
 
+/** The tiles the Default agent card shows before "Show all": the featured
+ * four, then the default when it is another agent, so the pick is never
+ * hidden. Pure, for the test. */
+export function featuredTiles(tiles: readonly AgentTile[], selected: string, focus = ""): AgentTile[] {
+  const out: AgentTile[] = [];
+  for (const name of FEATURED_AGENTS) {
+    const t = tiles.find((x) => x.name === name);
+    if (t) out.push(t);
+  }
+  for (const name of [selected, focus]) {
+    const t = name ? tiles.find((x) => x.name === name) : undefined;
+    if (t && !out.includes(t)) out.push(t);
+  }
+  return out;
+}
+
+/** "Show all 44": every agent MindFlock knows. */
+export function showAllLabel(n: number): string {
+  return "Show all " + n;
+}
+
 export function CodingCli({ gotoScreen }: ScreenProps) {
+  return (
+    <>
+      <DefaultAgent gotoScreen={gotoScreen} />
+      <HowSessionsStart gotoScreen={gotoScreen} />
+    </>
+  );
+}
+
+/** The Default agent card: the tiles, and the card of the agent in focus. */
+function DefaultAgent({ gotoScreen }: { gotoScreen(name: string): void }) {
   const s = useSettings();
+  const setup = useSetup();
   const [providers, setProviders] = useState<Provider[]>([]);
   const [selected, setSelected] = useState("");
-  const [flags, setFlags] = useState("");
-  const flagsMap = useRef<Record<string, string>>({});
-  // A link that named an agent (openAgentSettings): its card, unfolded.
+  const [showAll, setShowAll] = useState(false);
+  // A link that named an agent (openAgentSettings): its card, in focus.
   const [focusAgent] = useState(() => {
     const p = agentsFocus.provider;
     agentsFocus.provider = "";
     return p;
   });
-  /** Which other agent's card the fold shows; "" = the first one that isn't the default. */
+  /** The agent whose card shows under the tiles; "" = the default's. */
   const [otherProvider, setOtherProvider] = useState(focusAgent);
   useEffect(() => {
     if (!focusAgent) return;
     const t = setTimeout(() => {
-      document.getElementById("coding-other-agent-fold")?.scrollIntoView?.({ block: "start" });
+      document.getElementById("coding-agent-status")?.scrollIntoView?.({ block: "center" });
     }, 0);
     return () => clearTimeout(t);
   }, [focusAgent, providers.length]);
@@ -112,17 +324,11 @@ export function CodingCli({ gotoScreen }: ScreenProps) {
         // installed CLI may be the default — you can't launch what isn't there.
         const [d, st] = await Promise.all([
           api<{ providers?: Provider[] }>("/api/providers/status"),
-          api<{ settings?: { coding_cli?: { default_provider?: string; default_launch_args?: Record<string, string> } } }>(
-            "/api/settings"
-          ),
+          api<{ settings?: { coding_cli?: { default_provider?: string } } }>("/api/settings"),
         ]);
         provs = d?.providers || [];
         const cc = st?.settings?.coding_cli;
         if (cc?.default_provider != null) saved = String(cc.default_provider).trim();
-        flagsMap.current =
-          cc?.default_launch_args && typeof cc.default_launch_args === "object"
-            ? { ...cc.default_launch_args }
-            : {};
       } catch {
         /* providers/settings are optional */
       }
@@ -141,7 +347,6 @@ export function CodingCli({ gotoScreen }: ScreenProps) {
       // CLI and PERSIST the correction, so the default is never a missing CLI.
       const value = match ? match.name : saved ? installed[0]?.name || "" : "";
       setSelected(value);
-      setFlags(flagsMap.current[value] || "");
       if (saved && !match && value) {
         s.saveField("coding_cli", "default_provider", value);
       }
@@ -149,187 +354,243 @@ export function CodingCli({ gotoScreen }: ScreenProps) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  /** Bumped after the default changes, so the sign-in row re-reads it. */
+  /** Bumped after the default changes, so the agent's card re-reads it. */
   const [defaultSaved, setDefaultSaved] = useState(0);
   const pickProvider = (name: string) => {
     setSelected(name);
-    setFlags(flagsMap.current[name] || "");
-    void s.saveField("coding_cli", "default_provider", name).then((ok) => ok && setDefaultSaved((n) => n + 1));
+    setOtherProvider("");
+    void s.saveField("coding_cli", "default_provider", name).then((ok) => {
+      if (!ok) return;
+      setDefaultSaved((n) => n + 1);
+      void refreshSetup();
+    });
   };
 
+  const tiles = agentTiles(setup.data);
+  const shown = showAll ? tiles : featuredTiles(tiles, selected, otherProvider);
+  const focus = otherProvider && otherProvider !== selected ? otherProvider : selected;
+  const pickTile = (t: AgentTile) => {
+    const installed = t.state !== "missing" && t.state !== "installing" && t.state !== "failed";
+    if (installed) pickProvider(t.name);
+    else setOtherProvider(t.name);
+  };
+
+  return (
+    <Card title="Default agent" sub="New sessions start with this agent" id="coding-default-agent">
+      <div className="set-agents-tiles-wrap">
+        {!setup.data ? (
+          <p className="set-agents-note" role="status">
+            {setup.isError ? "Couldn't look for coding agents." : "Looking for coding agents…"}
+          </p>
+        ) : (
+          <div
+            className={"fr-agents set-agents-tiles" + (showAll ? " fr-agents-all" : "")}
+            role="radiogroup"
+            aria-label="Default agent"
+            data-tour="settings-default-agent"
+          >
+            {shown.map((t) => (
+              <AgentTileButton key={t.name} tile={t} on={t.name === selected} onPick={() => pickTile(t)} />
+            ))}
+          </div>
+        )}
+        {tiles.length > FEATURED_AGENTS.length ? (
+          <Button size="sm" variant="quiet" className="set-agents-more" icon={showAll ? "chev-u" : "chev-r"} onClick={() => setShowAll(!showAll)}>
+            {showAll ? "Show fewer" : showAllLabel(tiles.length)}
+          </Button>
+        ) : null}
+      </div>
+      {/* The hidden field keeps the default where search and the legacy
+          [data-group] wiring find it. */}
+      <input type="hidden" id="default-provider-input" data-group="coding_cli" data-field="default_provider" value={selected} readOnly />
+      {/* The agent in focus: the same card as Health and Installed agents
+          (status, and its one next action: Install → Sign in → Test). */}
+      {focus ? (
+        <div className="set-agent-card coding-agent-status" id="coding-agent-status" data-focus={focus === selected ? "default" : "other"}>
+          <AgentCard key={focus + ":" + defaultSaved} provider={focus} here="coding" gotoScreen={gotoScreen} />
+        </div>
+      ) : null}
+    </Card>
+  );
+}
+
+/** One tile: the agent's logo, its name, its state (colour only in the
+ * status icon). The default is the checked one. */
+function AgentTileButton({ tile, on, onPick }: { tile: AgentTile; on: boolean; onPick(): void }) {
+  const w = tile.state === "missing" ? { text: "Install…", icon: undefined } : stateWords(tile);
+  return (
+    <button
+      type="button"
+      role="radio"
+      aria-checked={on}
+      className={"fr-agent set-agent-tile" + (on ? " is-on" : "")}
+      data-agent={tile.name}
+      data-state={tile.state}
+      onClick={onPick}
+    >
+      <AgentLogo agent={tile.name} name={tile.label} size={22} decorative />
+      <span className="fr-agent-name">{tile.label}</span>
+      <span className="fr-agent-state">
+        {w.icon ? <Icon name={w.icon} size={12} /> : null}
+        {w.text}
+      </span>
+    </button>
+  );
+}
+
+/** The agents as the launch-flag switches see them: every agent the status
+ * lists, with the registry's skip flag. */
+function useFlagAgents(): FlagAgent[] {
+  const setup = useSetup();
+  const managed = useManagedProviders().data?.providers || [];
+  const skip = new Map(managed.map((m) => [m.name, m.skip_perms_flag || ""]));
+  return agentTiles(setup.data).map((t) => ({
+    name: t.name,
+    installed: t.state !== "missing" && t.state !== "installing" && t.state !== "failed",
+    skip: skip.get(t.name) || "",
+  }));
+}
+
+/** How new sessions start: Ask before it acts, plan mode, how many at once. */
+function HowSessionsStart({ gotoScreen }: { gotoScreen(name: string): void }) {
+  const s = useSettings();
+  const agents = useFlagAgents();
+  const map = launchArgsOf(s.get("coding_cli", "default_launch_args"));
+  const ask = asksBeforeActing(map, agents);
+  const skipping = agentsThatSkip(map, agents).map(agentName);
+  const plan = startsInPlanMode(map, agents);
+  const planners = Object.keys(PLAN_FLAGS).map(agentName);
+  return (
+    <Card
+      title="How new sessions start"
+      id="coding-how-sessions-start"
+      more={{
+        summary: "Ticket sessions, workers' limits, keep usage windows warm",
+        count: 4,
+        children: (
+          <>
+            <Row
+              id="coding-ticket-sessions-at-once"
+              label="Ticket sessions at once"
+              help="Auto-started ticket sessions have a limit of their own"
+            >
+              <Button size="sm" variant="quiet" data-open-intake="autostart" onClick={() => openIntakeAt("autostart", "#ik-max-sessions-row")}>
+                Edit in Incoming ›
+              </Button>
+            </Row>
+            <Row id="coding-workers-limits" label="Workers' limits" help="Sessions an agent starts have their own limits">
+              <Button size="sm" variant="quiet" data-goto-screen="orchestration" onClick={() => gotoScreen("orchestration")}>
+                Agent teams ›
+              </Button>
+            </Row>
+            {/* People look for "stop agents from being slowed down" on this
+                screen (the settings sweep's first-click test); the switch is
+                Health › This computer's. */}
+            <Row id="coding-fair-share-pointer" label="Agents slowed down?" help="Make room for new work when the CPU is busy">
+              <Button
+                size="sm"
+                variant="quiet"
+                data-goto-screen="thiscomputer"
+                onClick={() => {
+                  gotoScreen("thiscomputer");
+                  revealInSettings("#general-fair-share");
+                }}
+              >
+                This computer ›
+              </Button>
+            </Row>
+            <WindowRefresh />
+          </>
+        ),
+      }}
+    >
+      <SwitchRow
+        id="agents-ask-before-acting"
+        label={ASK_LABEL}
+        chips={["Recommended"]}
+        help={ask ? ASK_HELP : SKIP_PERMISSIONS_LABEL + " for " + skipping.join(", ")}
+        checked={ask}
+        onChange={(on) => void saveLaunchArgs(setAskBeforeActing(map, agents, on), document.getElementById("agents-ask-before-acting"))}
+      />
+      <SwitchRow
+        id="agents-plan-mode"
+        label={PLAN_LABEL}
+        help={planners.join(", ") + " writes a plan and waits for your go"}
+        checked={plan}
+        onChange={(on) => void saveLaunchArgs(setPlanMode(map, on), document.getElementById("agents-plan-mode"))}
+      />
+      <SettingNumberRow
+        id="coding-sessions-at-once"
+        group="general"
+        field="max_live_agents"
+        chips={["This computer"]}
+        placeholder="auto"
+        default="by memory"
+        label={
+          <>
+            Sessions running at once
+            <InfoTip>{SESSIONS_AT_ONCE_HINT}</InfoTip>
+          </>
+        }
+        help="More wait in line; blank sizes it to memory, 0 is no limit"
+      />
+    </Card>
+  );
+}
+
+/** One agent's own extra flags, in its row under Installed agents: added
+ * every time that agent starts. Saves the whole map on blur or Enter; a flag
+ * that skips asking says so (Ask before it acts reads the same flags). */
+export function AgentFlagsField({ provider, skip = "" }: { provider: string; skip?: string }) {
+  const s = useSettings();
+  const map = launchArgsOf(s.get("coding_cli", "default_launch_args"));
+  const stored = map[provider] || "";
+  const [flags, setFlags] = useState(stored);
+  useEffect(() => setFlags(stored), [stored]);
   const saveFlags = useCallback(
     async (value: string, from?: Element | null) => {
-      const prov = selected.trim();
+      const prov = provider.trim();
       if (!prov) return;
       const val = value.trim();
-      if (val) flagsMap.current[prov] = val;
-      else delete flagsMap.current[prov];
-      // Re-send the whole map so saving one provider never wipes another's.
-      try {
-        await api("/api/settings", {
-          json: { coding_cli: { default_launch_args: flagsMap.current } },
-        });
-        // "Saved" by the flags row, like every other field here.
-        if (!flashSaved(from ?? document.getElementById("default-launch-args-input"))) toast("Saved launch flags");
-      } catch (err) {
-        // The server's reason, like every other "Save failed" in Settings.
-        toast("Save failed: " + ((err as Error)?.message || "launch flags"));
-      }
+      if (val === stored.trim()) return;
+      const next = { ...map };
+      if (val) next[prov] = val;
+      else delete next[prov];
+      await saveLaunchArgs(next, from);
     },
-    [selected]
+    [provider, stored, map]
   );
-
-  const others = providers.filter((p) => p.name !== selected);
-  // The picker greys out every agent that isn't installed; the fold beside it
-  // says how to install one, starting on the first of those.
-  const missing = others.filter((p) => !p.installed);
-  const other =
-    others.find((p) => p.name === otherProvider)?.name || missing[0]?.name || others[0]?.name || "";
-
+  const id = "flags-" + provider;
   return (
-    <>
-      <label className="set-row" data-tour="settings-default-agent">
-        <span className="set-label">Default agent</span>
-        <select id="default-provider-select" value={selected} onChange={(e) => pickProvider(e.target.value)}>
-          {/* Every known agent, the absent ones disabled with the reason — you
-              can't launch what isn't there, but hiding them made "where's
-              codex?" a mystery. */}
-          {pickerOptions(providers).map((o) => (
-            <option key={o.name} value={o.name} disabled={o.disabled}>
-              {o.label}
-            </option>
-          ))}
-        </select>
-        <input
-          type="hidden"
-          id="default-provider-input"
-          data-group="coding_cli"
-          data-field="default_provider"
-          value={selected}
-          readOnly
-        />
-        <span className="set-hint">New sessions start with this agent.</span>
-      </label>
-      {/* Next to the picker, not under Advanced: the greyed-out agents above
-          are the question this answers ("where's Codex?"). */}
-      {others.length > 0 && (
-        <details
-          className="pr-advanced set-adv-fold coding-other-fold"
-          id="coding-other-agent-fold"
-          open={focusAgent && focusAgent !== selected ? true : undefined}
-        >
-          <summary>{missing.length ? "Other agents you can install" : "Set up another agent"}</summary>
-          <div className="set-row" id="coding-other-agent">
-            <span className="set-label">Set up another agent</span>
-            <select
-              id="agent-test-provider"
-              aria-label="Another agent"
-              value={other}
-              onChange={(e) => setOtherProvider(e.target.value)}
-            >
-              {others.map((p) => (
-                <option key={p.name} value={p.name}>
-                  {agentName(p.name) + (p.installed ? "" : " — not installed")}
-                </option>
-              ))}
-            </select>
-            {other && <AgentCard key={other} provider={other} here="coding" gotoScreen={gotoScreen} />}
-          </div>
-        </details>
-      )}
-      <div className="set-row coding-agent-status" id="coding-agent-status">
-        <span className="set-label">Status</span>
-        <AgentCard key={selected + ":" + defaultSaved} provider={selected} here="coding" gotoScreen={gotoScreen} />
-      </div>
-      <label className="set-row">
-        <span className="set-label">Extra flags for new sessions</span>
-        <input
-          type="text"
-          id="default-launch-args-input"
-          autoComplete="off"
-          placeholder={flagsPlaceholder(selected)}
-          value={flags}
-          onChange={(e) => setFlags(e.target.value)}
-          onBlur={(e) => saveFlags(flags, e.currentTarget)}
-          onKeyDown={(e) => {
-            if (e.key === "Enter") (e.target as HTMLInputElement).blur();
-          }}
-        />
-        <FlagChips
-          provider={selected}
-          value={flags}
-          onChange={(v) => {
-            setFlags(v);
-            saveFlags(v);
-          }}
-        />
-        <span className="set-hint">Added every time the default agent starts.</span>
-        {skipsPermissions(flags) && (
-          <span className="set-hint flags-danger" id="default-launch-args-warning" role="note">
-            {SKIP_PERMISSIONS_LABEL}: {SKIP_PERMISSIONS_TIP.charAt(0).toLowerCase() + SKIP_PERMISSIONS_TIP.slice(1)}.
-          </span>
-        )}
-      </label>
-      <SessionsAtOnce gotoScreen={gotoScreen} />
-      <AdvancedFold id="coding-advanced">
-        <WindowRefresh />
-      </AdvancedFold>
-    </>
-  );
-}
-
-/** "How many sessions can run at once?" — answered plainly. There is no
- * cap on the sessions you start; auto-started ticket sessions have one
- * (engine.max_sessions), set ONLY in Intake › Auto-start — this row was the
- * same field a second time under another name, so it is a link now; and
- * sessions an agent starts have their own limits under Agent orchestration. */
-function SessionsAtOnce({ gotoScreen }: { gotoScreen(name: string): void }) {
-  return (
-    <>
-      <h3 className="set-section-title" id="coding-sessions-at-once">
-        Sessions running at once
-      </h3>
-      <p className="set-hint">{SESSIONS_AT_ONCE_HINT}</p>
-      <SetInIntake
-        id="coding-ticket-sessions-at-once"
-        label="Ticket sessions at once"
-        hint="Auto-started ticket sessions have a limit of their own; extra tickets wait their turn."
-        selector="#ik-max-sessions-row"
+    <Row
+      id={id}
+      className="set-agent-flags"
+      label="Extra flags"
+      help={
+        skipsPermissions(flags, skip ? [skip] : [])
+          ? SKIP_PERMISSIONS_LABEL + ": " + SKIP_PERMISSIONS_TIP.charAt(0).toLowerCase() + SKIP_PERMISSIONS_TIP.slice(1)
+          : "Added every time " + agentName(provider) + " starts"
+      }
+    >
+      <Field
+        className="set-text-wide"
+        data-provider={provider}
+        autoComplete="off"
+        spellCheck={false}
+        placeholder={flagsPlaceholder(provider)}
+        value={flags}
+        onChange={setFlags}
+        onBlur={(e) => void saveFlags(flags, e.currentTarget.closest(".ui-row"))}
+        onKeyDown={(e) => {
+          if (e.key === "Enter") (e.target as HTMLInputElement).blur();
+        }}
       />
-      <p className="set-hint">
-        Sessions an agent starts for you have their own limits, under{" "}
-        <button
-          type="button"
-          className="linklike"
-          data-goto-screen="orchestration"
-          onClick={() => gotoScreen("orchestration")}
-        >
-          Agent orchestration
-        </button>
-        .
-      </p>
-      {/* People look for "stop agents from being slowed down" on this screen
-          (the settings sweep's first-click test); the switch is General's. */}
-      <p className="set-hint" id="coding-fair-share-pointer">
-        Agents slowed down while the computer is busy?{" "}
-        <button
-          type="button"
-          className="linklike"
-          data-goto-screen="general"
-          onClick={() => {
-            gotoScreen("general");
-            revealInSettings("#general-fair-share");
-          }}
-        >
-          General › Make room for new work when the CPU is busy
-        </button>
-        .
-      </p>
-    </>
+    </Row>
   );
 }
 
-/** Window-refresh keepalive (E): anchor a CLI's rolling usage window. */
+/** Window-refresh keepalive (E): anchor a CLI's rolling usage window. Rows
+ * in How new sessions start's More options. */
 function WindowRefresh() {
   interface WrOption {
     name: string;
@@ -371,6 +632,10 @@ function WindowRefresh() {
   // blur / the dialog closing), not one POST per keystroke.
   const anchorEl = useRef<HTMLInputElement>(null);
   const intervalEl = useRef<HTMLInputElement>(null);
+  const [anchor, setAnchor] = useState("");
+  const [interval, setIntervalText] = useState("");
+  useEffect(() => setAnchor(cfg.anchor_time || ""), [cfg.anchor_time]);
+  useEffect(() => setIntervalText(typeof cfg.interval_hours === "number" ? String(cfg.interval_hours) : ""), [cfg.interval_hours]);
   const anchorSave = useAutosave<string>((v) => {
     if (v !== (cfg.anchor_time || "")) void save({ anchor_time: v }, anchorEl.current);
   });
@@ -393,67 +658,63 @@ function WindowRefresh() {
 
   return (
     <>
-      <h3 className="set-section-title">Keep usage windows warm</h3>
-      <div
-        className="set-row set-switch-row"
-        title="Send a tiny, connection-free ping on a schedule so a provider's rolling usage window anchors when you want it to."
+      <Row
+        id="wr-row"
+        label={
+          <>
+            Keep usage windows warm
+            <InfoTip>
+              Sends a tiny, connection-free message on a schedule so a provider's rolling usage window starts when you
+              want it, such as the start of your work day.
+            </InfoTip>
+          </>
+        }
+        help="A fresh usage window starts when you want it"
       >
-        <span className="set-label">Scheduled refresh</span>
-        {/* label wraps only the switch, so clicking the row text no longer flips it */}
-        <label className="ca-switch">
-          <input
-            type="checkbox"
-            id="wr-enabled"
-            checked={!!cfg.enabled}
-            onChange={(e) => save({ enabled: e.target.checked }, e.currentTarget)}
-          />
-          <span className="ca-slider" />
-        </label>
-      </div>
-      <p className="set-hint">
-        Sends a tiny message on a schedule so a fresh usage window starts when you want it,
-        such as the start of your work day.
-      </p>
+        <Switch id="wr-enabled" checked={!!cfg.enabled} onChange={(on) => void save({ enabled: on }, document.getElementById("wr-row"))} />
+      </Row>
       {cfg.enabled && (
-        <div id="wr-opts">
-          <label className="set-row">
-            <span className="set-label">Fresh window at</span>
-            <input
+        <div id="wr-opts" className="set-agents-sub">
+          <Row label="Fresh window at" help="Daily, at this local time; empty uses the interval below">
+            <Field
               type="time"
               id="wr-anchor"
-              ref={anchorEl}
-              className="num-sm"
-              defaultValue={cfg.anchor_time || ""}
-              onChange={(e) => anchorSave.schedule(e.target.value || "")}
+              className="set-num"
+              inputRef={anchorEl}
+              value={anchor}
+              onChange={(v) => {
+                setAnchor(v);
+                anchorSave.schedule(v || "");
+              }}
               onBlur={() => anchorSave.flush()}
             />
-            <span className="set-hint">Daily, at this local time. Leave empty to use a fixed interval.</span>
-          </label>
-          <label
-            className={"set-row" + ((cfg.anchor_time || "").trim() ? " feature-off" : "")}
+          </Row>
+          <Row
             id="wr-interval-row"
+            className={(cfg.anchor_time || "").trim() ? "feature-off" : undefined}
+            label="Or every"
+            help="Used when no time is set"
+            default="5 hours for Claude and Codex"
           >
-            <span className="set-label">Or every</span>
-            <input
+            <Field
               type="number"
               id="wr-interval"
-              ref={intervalEl}
-              className="num-sm"
+              className="set-num"
+              inputRef={intervalEl}
               min={0.25}
               max={168}
               step={0.25}
-              defaultValue={typeof cfg.interval_hours === "number" ? cfg.interval_hours : undefined}
-              onChange={(e) => {
-                const v = parseFloat(e.target.value);
+              value={interval}
+              end={<span className="set-unit">hours</span>}
+              onChange={(text) => {
+                setIntervalText(text);
+                const v = parseFloat(text);
                 if (!isNaN(v)) intervalSave.schedule(v);
               }}
               onBlur={() => intervalSave.flush()}
-            />{" "}
-            <span className="muted">hours</span>
-            <span className="set-hint">Used when no time is set (Claude and Codex: 5 hours).</span>
-          </label>
-          <div className="set-row">
-            <span className="set-label">Agents</span>
+            />
+          </Row>
+          <Row label="Agents" help="The agents whose window it keeps">
             <div id="wr-providers" className="wr-providers">
               {opts.map((o) => (
                 <label className="wr-prov" key={o.name}>
@@ -469,19 +730,15 @@ function WindowRefresh() {
                   />
                   <span title={o.window?.note || ""}>
                     {agentName(o.name) +
-                      (o.window?.hours
-                        ? " · " + o.window.hours + "h window"
-                        : o.window?.kind
-                          ? " · " + o.window.kind
-                          : "")}
+                      (o.window?.hours ? " · " + o.window.hours + "h window" : o.window?.kind ? " · " + o.window.kind : "")}
                   </span>
                 </label>
               ))}
             </div>
-            <span className="set-hint" id="wr-status">
-              {cfg.enabled && statusLines.length ? statusLines.join(" · ") : ""}
-            </span>
-          </div>
+          </Row>
+          <p className="set-agents-wr-status" id="wr-status" role="status">
+            {cfg.enabled && statusLines.length ? statusLines.join(" · ") : ""}
+          </p>
         </div>
       )}
     </>

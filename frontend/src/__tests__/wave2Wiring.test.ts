@@ -27,7 +27,8 @@ describe("wave-2 markup hooks", () => {
 
   it("E3 — settings test buttons and the per-source ticketing list", () => {
     // Another agent is checked through its own agent card (Install → Sign in → Test).
-    expect(code("components/settings/screens/CodingCli.tsx")).toContain('"agent-test-provider"');
+    // T-066: picking its tile shows that agent's card under the tiles.
+    expect(code("components/settings/screens/CodingCli.tsx")).toContain('id="coding-agent-status"');
     expect(code("components/settings/screens/CodingCli.tsx")).toContain("<AgentCard");
     const tickets = code("components/intake/TicketsTab.tsx");
     expect(tickets).toContain('"ticketing-sources"');

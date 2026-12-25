@@ -196,7 +196,6 @@ describe("advanced controls on basic screens are folded", () => {
     // Optional, not expert: these two stay on the basic screen, folded.
     ["screens/Notifications.tsx", "notif-advanced", /<AdvancedFold id="notif-advanced" summary="Phone alerts \(ntfy\)" basic>\s*<Ntfy /],
     ["screens/Notifications.tsx", "notif-more-events", /<AdvancedFold\s+id="notif-more-events"\s+basic/],
-    ["screens/CodingCli.tsx", "coding-advanced", /<AdvancedFold id="coding-advanced">\s*<WindowRefresh \/>/],
     // Folded by default even in advanced mode (r5 settings #8).
     ["screens/Connections.tsx", "connections-advanced", /<AdvancedFold id="connections-advanced" summary="More connections" defaultOpen=\{false\}>\s*\{more\.map\(renderGroup\)\}/],
     // "Other agents on this computer" is a plain fold on purpose: visible

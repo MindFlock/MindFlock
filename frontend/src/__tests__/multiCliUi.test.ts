@@ -28,7 +28,7 @@ describe("Settings → Local model", () => {
     expect(src("components/settings/SettingsDialog.tsx")).toContain('{ key: "localmodel", label: "Local model",');
   });
 
-  it.each(["lm-enabled", "lm-runtime", "lm-base-url", "lm-model", "lm-test"])("has its %s control", (id) => {
+  it.each(["lm-enabled-row", "lm-runtime", "lm-base-url", "lm-model", "lm-test"])("has its %s control", (id) => {
     expect(tagsWithId(LOCAL, id).length).toBeGreaterThan(0);
   });
 
@@ -42,7 +42,9 @@ describe("Settings → Local model", () => {
 describe("Settings → Local model names agents, not CLI ids", () => {
   it("the intro and the Test line use product names (lib/agentNames)", () => {
     expect(LOCAL).not.toMatch(/<strong>(codex|aider|goose)<\/strong>/);
-    expect(LOCAL).toContain('<strong>{agentName("codex")}</strong>');
+    // The card's sub names them: LOCAL_MODEL_AGENTS through agentName.
+    expect(LOCAL).toContain('LOCAL_MODEL_AGENTS = ["codex", "aider", "goose"]');
+    expect(LOCAL).toContain("LOCAL_MODEL_AGENTS.map(agentName)");
     expect(LOCAL).toContain("supported.map(agentName)");
   });
 });

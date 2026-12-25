@@ -122,14 +122,17 @@ describe("Settings", () => {
     expect(DEFAULT_SETTINGS_SCREEN).toBe("connections");
   });
 
-  it("Agents: the install path sits next to the picker, not under Advanced", () => {
+  it("Agents: the install path sits in the Default agent card, not under More options", () => {
+    // T-066: every agent is a tile (Show all 44); a tile of an agent that is
+    // not installed shows its card, with the install, right under the tiles.
     const coding = src("components/settings/screens/CodingCli.tsx");
-    expect(coding).toContain('"Other agents you can install"');
-    const fold = coding.indexOf('id="coding-other-agent-fold"');
-    const adv = coding.indexOf('<AdvancedFold id="coding-advanced">');
-    expect(fold).toBeGreaterThan(-1);
-    expect(fold).toBeLessThan(adv);
-    expect(coding.slice(adv, adv + 120)).not.toContain("coding-other-agent");
+    expect(coding).toContain("else setOtherProvider(t.name);");
+    const tiles = coding.indexOf('id="coding-default-agent"');
+    const card = coding.indexOf('id="coding-agent-status"');
+    const more = coding.indexOf('id="coding-how-sessions-start"');
+    expect(tiles).toBeGreaterThan(-1);
+    expect(card).toBeGreaterThan(tiles);
+    expect(card).toBeLessThan(more);
   });
 
   it("Your devices: Add a device comes before the identity form", () => {

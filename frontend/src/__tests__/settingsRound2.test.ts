@@ -160,14 +160,19 @@ describe("Agents screen", () => {
     expect(flagsPlaceholder("claude")).not.toMatch(/dangerous|skip|bypass|yes-always/);
     expect(flagsPlaceholder("aider")).toContain("--no-auto-commits");
     expect(flagsPlaceholder("goose")).toBe("");
-    expect(codingSrc).toContain("placeholder={flagsPlaceholder(selected)}");
+    // Each agent's own flags (its row under Installed agents) show its own example.
+    expect(codingSrc).toContain("placeholder={flagsPlaceholder(provider)}");
   });
 
   it("answers 'how many at once' plainly; the ticket limit is Intake's, linked", () => {
     expect(codingSrc).toContain('id="coding-sessions-at-once"');
     // engine.max_sessions lives once, in Intake › Auto-start (settingsScreens pins it).
     expect(codingSrc).not.toContain('field="max_sessions"');
-    expect(codingSrc).toMatch(/<SetInIntake\s+id="coding-ticket-sessions-at-once"[\s\S]{0,300}selector="#ik-max-sessions-row"/);
+    expect(codingSrc).toMatch(
+      /<Row\s+id="coding-ticket-sessions-at-once"\s+label="Ticket sessions at once"[\s\S]{0,300}openIntakeAt\("autostart", "#ik-max-sessions-row"\)/
+    );
+    // The agent limit itself is a live box now (general.max_live_agents, This computer).
+    expect(codingSrc).toMatch(/id="coding-sessions-at-once"\s+group="general"\s+field="max_live_agents"\s+chips=\{\["This computer"\]\}/);
     expect(codingSrc).toContain("{SESSIONS_AT_ONCE_HINT}"); // lib/waitWhy: true about the agent limit (waitReason.test)
   });
 
