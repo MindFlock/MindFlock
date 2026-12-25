@@ -1,0 +1,586 @@
+{
+  "about": "Strays that were in the tree when the table landed (T-171), counted per file. A file may hold this many and no more; move them to the table, then run scripts/check_words.py --update-baseline to shrink this list.",
+  "counts": {
+    "backend/cli.py": {
+      "not:Add a device": 2,
+      "not:Your devices": 11,
+      "not:this device": 4,
+      "not:waiting for you": 1
+    },
+    "backend/web/static/mobile-flock.js": {
+      "not:Asks permission": 1,
+      "not:Ready to check": 1,
+      "not:Retry": 1,
+      "not:Step failed": 1,
+      "not:This device": 2,
+      "state:Paused": 1
+    },
+    "backend/web/static/mobile-review.js": {
+      "not:Ready to check": 1
+    },
+    "backend/web/static/mobile.js": {
+      "not:Asks permission": 1,
+      "not:Awaiting task": 2,
+      "not:Decisions": 1,
+      "not:Retry": 4,
+      "not:Step failed": 2,
+      "not:This device": 2,
+      "not:Your devices": 2,
+      "not:this device": 2,
+      "not:waiting for you": 1,
+      "state:Paused": 1,
+      "state:Working": 3
+    },
+    "frontend/src/api/types.ts": {
+      "not:overloaded": 1
+    },
+    "frontend/src/components/EventToasts.tsx": {
+      "not:Move it back": 1,
+      "state:Moving": 1
+    },
+    "frontend/src/components/LongCommandNotice.tsx": {
+      "not:overloaded": 3
+    },
+    "frontend/src/components/bars/items/devices/DevicesItem.tsx": {
+      "not:Your devices": 1
+    },
+    "frontend/src/components/bars/items/devices/devicesItemModel.ts": {
+      "not:overloaded": 1
+    },
+    "frontend/src/components/bars/items/memory/memoryItemModel.ts": {
+      "not:overloaded": 3
+    },
+    "frontend/src/components/bars/items/memory/thisComputerModel.ts": {
+      "not:overloaded": 2
+    },
+    "frontend/src/components/behaviors/BehaviorsCard.tsx": {
+      "not:Retry": 1
+    },
+    "frontend/src/components/behaviors/cardModel.ts": {
+      "not:Retry": 1,
+      "not:the Overview": 1,
+      "state:Failed": 1
+    },
+    "frontend/src/components/customize/SidebarBarsPicker.tsx": {
+      "not:Optimizer": 2
+    },
+    "frontend/src/components/decisions/AnswerHistory.tsx": {
+      "not:Decisions": 1
+    },
+    "frontend/src/components/decisions/DecisionCard.tsx": {
+      "state:Failed": 1
+    },
+    "frontend/src/components/dialogs/AssistantAgentDialog.tsx": {
+      "not:Retry": 1
+    },
+    "frontend/src/components/dialogs/ConnectGitHub.tsx": {
+      "not:Retry": 1,
+      "not:waiting for you": 1
+    },
+    "frontend/src/components/dialogs/MakePrDialog.tsx": {
+      "not:Retry": 1
+    },
+    "frontend/src/components/dialogs/MoveDeviceDialog.tsx": {
+      "not:Your devices": 1,
+      "state:Moving": 1
+    },
+    "frontend/src/components/dialogs/NewSessionDialog.tsx": {
+      "not:This device": 1,
+      "not:this device": 2
+    },
+    "frontend/src/components/dialogs/NewTicketPane.tsx": {
+      "not:Retry": 2
+    },
+    "frontend/src/components/dialogs/RedZonesDialog.tsx": {
+      "not:the Map": 1
+    },
+    "frontend/src/components/dialogs/TemplatesDialog.tsx": {
+      "not:Retry": 1,
+      "state:Paused": 2
+    },
+    "frontend/src/components/dialogs/newSession.ts": {
+      "not:this device": 1
+    },
+    "frontend/src/components/dialogs/newSession/PromptFold.tsx": {
+      "not:the Map": 1
+    },
+    "frontend/src/components/dialogs/verify.ts": {
+      "state:Failed": 1
+    },
+    "frontend/src/components/flights/BehaviorsBoard.tsx": {
+      "not:the Overview": 2,
+      "state:Failed": 1
+    },
+    "frontend/src/components/flights/DeviceBlocks.tsx": {
+      "not:Your devices": 1
+    },
+    "frontend/src/components/flights/FlightStrip.tsx": {
+      "not:Retry": 3,
+      "not:the Overview": 1,
+      "state:Paused": 1
+    },
+    "frontend/src/components/flights/GroundedLine.tsx": {
+      "not:the Overview": 4
+    },
+    "frontend/src/components/flights/LandingStrip.tsx": {
+      "not:the Overview": 1
+    },
+    "frontend/src/components/flights/Minimap.tsx": {
+      "not:the Overview": 1
+    },
+    "frontend/src/components/flights/PlanSelect.tsx": {
+      "not:the Overview": 3
+    },
+    "frontend/src/components/flights/SessionFlight.tsx": {
+      "not:the Overview": 2
+    },
+    "frontend/src/components/flights/SkyChain.tsx": {
+      "state:Asleep": 1
+    },
+    "frontend/src/components/flights/SkyDrawer.tsx": {
+      "not:the Overview": 1,
+      "state:Failed": 1
+    },
+    "frontend/src/components/flights/SkyFlock.tsx": {
+      "not:the Overview": 2
+    },
+    "frontend/src/components/flights/SkyGuide.tsx": {
+      "not:Ask agent to fix": 1,
+      "not:Retry": 1,
+      "not:Running routes": 1,
+      "not:the Overview": 9
+    },
+    "frontend/src/components/flights/SkyLine.tsx": {
+      "not:the Overview": 2
+    },
+    "frontend/src/components/flights/SkyPalette.tsx": {
+      "not:the Overview": 2
+    },
+    "frontend/src/components/flights/SkyView.tsx": {
+      "not:the Overview": 8
+    },
+    "frontend/src/components/flights/StopCatalog.tsx": {
+      "not:the Overview": 8
+    },
+    "frontend/src/components/flights/StopDialog.tsx": {
+      "not:Retry": 1,
+      "state:Failed": 1
+    },
+    "frontend/src/components/flights/StopParts.tsx": {
+      "not:the Overview": 4
+    },
+    "frontend/src/components/flights/StopShelf.tsx": {
+      "not:the Overview": 12
+    },
+    "frontend/src/components/flights/newBlockOptions.tsx": {
+      "not:This device": 1,
+      "not:this device": 1
+    },
+    "frontend/src/components/flights/skyChip.ts": {
+      "not:Ask agent to fix": 1
+    },
+    "frontend/src/components/flights/useSessionLine.tsx": {
+      "not:Retry": 1
+    },
+    "frontend/src/components/grid/CodeMapTab.tsx": {
+      "not:Flew": 1,
+      "not:Retry": 3,
+      "not:blast radius": 1,
+      "not:the Map": 1
+    },
+    "frontend/src/components/grid/Pane.tsx": {
+      "not:Retry": 2,
+      "not:the Map": 3
+    },
+    "frontend/src/components/grid/PaneStatus.tsx": {
+      "state:Asleep": 1
+    },
+    "frontend/src/components/grid/PausedBody.tsx": {
+      "state:Paused": 1
+    },
+    "frontend/src/components/grid/QueueTab.tsx": {
+      "not:Retry": 1
+    },
+    "frontend/src/components/grid/SpecialPane.tsx": {
+      "not:Decisions": 2,
+      "not:the Overview": 1
+    },
+    "frontend/src/components/grid/ThreadTab.tsx": {
+      "not:Retry": 2
+    },
+    "frontend/src/components/grid/codemap/BirdIndex.tsx": {
+      "state:Working": 1
+    },
+    "frontend/src/components/grid/codemap/CodeTree.tsx": {
+      "not:Retry": 1
+    },
+    "frontend/src/components/hub/HubPanel.tsx": {
+      "not:This device": 1,
+      "not:this device": 11
+    },
+    "frontend/src/components/intake/QueueTab.tsx": {
+      "not:Retry": 1,
+      "not:Your devices": 2
+    },
+    "frontend/src/components/intake/kit.tsx": {
+      "not:Retry": 1
+    },
+    "frontend/src/components/intake/vocab.ts": {
+      "not:Intake": 1
+    },
+    "frontend/src/components/onboarding/SkyEmpty.tsx": {
+      "not:the Overview": 1
+    },
+    "frontend/src/components/outbox/WaitingRow.tsx": {
+      "not:Ask agent to fix": 1,
+      "not:Retry": 3
+    },
+    "frontend/src/components/outbox/outbox.ts": {
+      "not:Retry": 2
+    },
+    "frontend/src/components/palette/CommandPalette.tsx": {
+      "not:Decisions": 1,
+      "not:Your devices": 1,
+      "not:the Overview": 3
+    },
+    "frontend/src/components/palette/ShortcutsSheet.tsx": {
+      "not:Tour": 1
+    },
+    "frontend/src/components/palette/paletteRank.ts": {
+      "not:Tour": 1
+    },
+    "frontend/src/components/palette/settingsSearch.ts": {
+      "not:Your devices": 3
+    },
+    "frontend/src/components/reports/CouldntDoTab.tsx": {
+      "not:Retry": 1
+    },
+    "frontend/src/components/reports/ProjectsTab.tsx": {
+      "not:Retry": 1
+    },
+    "frontend/src/components/reports/SentBackTab.tsx": {
+      "not:Retry": 1
+    },
+    "frontend/src/components/reports/UsageTab.tsx": {
+      "not:Optimizer": 1,
+      "not:Retry": 1
+    },
+    "frontend/src/components/reports/WorkTab.tsx": {
+      "not:Retry": 1
+    },
+    "frontend/src/components/reports/reportsModel.ts": {
+      "not:Ready to check": 2
+    },
+    "frontend/src/components/routes/RunningList.tsx": {
+      "state:Working": 2
+    },
+    "frontend/src/components/settings/SettingsDialog.tsx": {
+      "not:New work": 1,
+      "not:This device": 1,
+      "not:Your devices": 1
+    },
+    "frontend/src/components/settings/SettingsPage.tsx": {
+      "not:Retry": 2
+    },
+    "frontend/src/components/settings/screens/Advanced.tsx": {
+      "not:Retry": 1
+    },
+    "frontend/src/components/settings/screens/Appearance.tsx": {
+      "not:the Overview": 5
+    },
+    "frontend/src/components/settings/screens/Connections.tsx": {
+      "state:Failed": 1
+    },
+    "frontend/src/components/settings/screens/DeviceReadiness.tsx": {
+      "not:Your devices": 1
+    },
+    "frontend/src/components/settings/screens/Devices.tsx": {
+      "not:Add a device": 2,
+      "not:This device": 7,
+      "not:Your devices": 2,
+      "not:this device": 8
+    },
+    "frontend/src/components/settings/screens/DevicesAdvanced.tsx": {
+      "not:Your devices": 1,
+      "not:this device": 5
+    },
+    "frontend/src/components/settings/screens/DevicesAnywhere.tsx": {
+      "not:Retry": 1
+    },
+    "frontend/src/components/settings/screens/DevicesFarInvite.tsx": {
+      "not:Your devices": 1
+    },
+    "frontend/src/components/settings/screens/DevicesPlacement.tsx": {
+      "not:Keep it here": 1,
+      "not:Move it back": 1,
+      "not:overloaded": 1,
+      "not:this device": 3,
+      "state:Moving": 1
+    },
+    "frontend/src/components/settings/screens/General.tsx": {
+      "not:Mem": 1,
+      "not:the Overview": 2
+    },
+    "frontend/src/components/settings/screens/Ide.tsx": {
+      "not:Retry": 1
+    },
+    "frontend/src/components/settings/screens/Mobile.tsx": {
+      "not:Retry": 1
+    },
+    "frontend/src/components/settings/screens/PhonePairing.tsx": {
+      "not:Retry": 1
+    },
+    "frontend/src/components/settings/screens/Providers.tsx": {
+      "not:Retry": 1,
+      "not:This device": 1
+    },
+    "frontend/src/components/settings/screens/Security.tsx": {
+      "not:This device": 1,
+      "not:Your devices": 1,
+      "not:this device": 1
+    },
+    "frontend/src/components/settings/screens/SharedLink.tsx": {
+      "not:Retry": 1,
+      "not:this device": 5
+    },
+    "frontend/src/components/settings/screens/SystemLogs.tsx": {
+      "not:Retry": 1
+    },
+    "frontend/src/components/settings/screens/TailscaleCard.tsx": {
+      "not:This device": 1,
+      "not:Your devices": 1,
+      "not:this device": 1
+    },
+    "frontend/src/components/settings/screens/peer/GuestLinks.tsx": {
+      "not:Kill": 2,
+      "not:Your devices": 1
+    },
+    "frontend/src/components/setup/AgentCard.tsx": {
+      "not:Retry": 1
+    },
+    "frontend/src/components/setup/SetupChecklist.tsx": {
+      "not:Retry": 2,
+      "not:the Overview": 1
+    },
+    "frontend/src/components/sidebar/PeopleGroups.tsx": {
+      "not:Your devices": 1
+    },
+    "frontend/src/components/sidebar/Sidebar.tsx": {
+      "not:This device": 1,
+      "not:Your devices": 1
+    },
+    "frontend/src/components/sidebar/SidebarHead.tsx": {
+      "state:Working": 1
+    },
+    "frontend/src/components/sidebar/railPin.ts": {
+      "not:This device": 2
+    },
+    "frontend/src/components/sidebar/rowStatus.ts": {
+      "not:waiting for you": 2
+    },
+    "frontend/src/components/tidy/TidyView.tsx": {
+      "state:Asleep": 1,
+      "state:Idle": 1
+    },
+    "frontend/src/components/todo/BlockingRow.tsx": {
+      "not:Halted": 1
+    },
+    "frontend/src/components/todo/TodoDialog.tsx": {
+      "not:Decisions": 1,
+      "not:Ready to check": 1
+    },
+    "frontend/src/components/todo/TodoRow.tsx": {
+      "not:Ask agent to fix": 1,
+      "not:Retry": 1
+    },
+    "frontend/src/components/todo/review/ReadyToCheckGroup.tsx": {
+      "not:Ready to check": 1
+    },
+    "frontend/src/components/usage/OverallMemory.tsx": {
+      "not:Mem": 1
+    },
+    "frontend/src/components/usage/cpuModel.ts": {
+      "not:overloaded": 5
+    },
+    "frontend/src/components/usage/memoryModel.ts": {
+      "not:Mem": 1
+    },
+    "frontend/src/lib/assistantHost.ts": {
+      "not:Your devices": 1
+    },
+    "frontend/src/lib/assistantPrefs.ts": {
+      "not:the Overview": 2
+    },
+    "frontend/src/lib/decisions.ts": {
+      "not:Ready to check": 1,
+      "not:the Overview": 1,
+      "not:waiting for you": 1,
+      "state:Agent closed": 1
+    },
+    "frontend/src/lib/desktopNotify.ts": {
+      "not:Your devices": 1
+    },
+    "frontend/src/lib/fleet.ts": {
+      "not:This device": 4,
+      "not:Your devices": 5,
+      "not:this device": 9
+    },
+    "frontend/src/lib/flightDiagram.ts": {
+      "not:Halted": 1,
+      "state:Failed": 1,
+      "state:Working": 1
+    },
+    "frontend/src/lib/flightsApi.ts": {
+      "not:Retry": 1
+    },
+    "frontend/src/lib/groundedLines.ts": {
+      "not:Retry": 1,
+      "state:Paused": 1
+    },
+    "frontend/src/lib/helpPlaces.ts": {
+      "not:the Overview": 3
+    },
+    "frontend/src/lib/hub.ts": {
+      "not:this device": 3
+    },
+    "frontend/src/lib/keymap.ts": {
+      "not:Decisions": 2,
+      "not:the Overview": 2
+    },
+    "frontend/src/lib/lineTime.ts": {
+      "not:Halted": 1
+    },
+    "frontend/src/lib/movedHints.ts": {
+      "not:Decisions": 2
+    },
+    "frontend/src/lib/onboarding.ts": {
+      "not:the Overview": 1
+    },
+    "frontend/src/lib/placement.ts": {
+      "not:Offload": 1,
+      "not:overloaded": 3,
+      "not:this device": 1,
+      "state:Moving": 1
+    },
+    "frontend/src/lib/popout.ts": {
+      "not:Decisions": 1
+    },
+    "frontend/src/lib/prefs.ts": {
+      "not:this device": 1
+    },
+    "frontend/src/lib/quietNews.ts": {
+      "not:Move it back": 1
+    },
+    "frontend/src/lib/renameSession.ts": {
+      "not:the Overview": 2
+    },
+    "frontend/src/lib/routeLine.ts": {
+      "state:Failed": 1,
+      "state:Paused": 2,
+      "state:Working": 1
+    },
+    "frontend/src/lib/sessionFinder.ts": {
+      "not:This device": 1
+    },
+    "frontend/src/lib/sessionMenu.ts": {
+      "not:the Overview": 2
+    },
+    "frontend/src/lib/sessionSearch.ts": {
+      "not:this device": 1
+    },
+    "frontend/src/lib/sessionState.ts": {
+      "not:Awaiting task": 1,
+      "not:Halted": 1,
+      "not:Ready to check": 1,
+      "not:Retry": 2,
+      "not:Step failed": 1,
+      "not:the Overview": 5,
+      "state:Asleep": 1,
+      "state:Paused": 1,
+      "state:Working": 1
+    },
+    "frontend/src/lib/skyIntake.ts": {
+      "not:the Overview": 1
+    },
+    "frontend/src/lib/skyLayout.ts": {
+      "not:the Overview": 1
+    },
+    "frontend/src/lib/skyShortcuts.ts": {
+      "not:the Overview": 3
+    },
+    "frontend/src/lib/stage.ts": {
+      "not:the Overview": 1,
+      "state:Paused": 1
+    },
+    "frontend/src/lib/stateWords.ts": {
+      "not:Asks permission": 1,
+      "not:Awaiting task": 1,
+      "not:Ready to check": 1,
+      "not:Retry": 1,
+      "not:Step failed": 1,
+      "state:Paused": 1,
+      "state:Working": 1
+    },
+    "frontend/src/lib/stopEditing.ts": {
+      "not:Ask agent to fix": 1,
+      "not:Retry": 5,
+      "state:Waits": 1
+    },
+    "frontend/src/lib/tileState.ts": {
+      "state:Asleep": 1,
+      "state:Failed": 2,
+      "state:Moving": 2,
+      "state:Paused": 1,
+      "state:Waits": 1,
+      "state:Working": 1
+    },
+    "frontend/src/lib/todoHub.ts": {
+      "not:Decisions": 2
+    },
+    "frontend/src/lib/tours/intake.ts": {
+      "not:the Overview": 1
+    },
+    "frontend/src/lib/tours/sky.ts": {
+      "not:the Overview": 2
+    },
+    "frontend/src/lib/tours/verify.ts": {
+      "not:the Overview": 1
+    },
+    "frontend/src/lib/tours/welcome.ts": {
+      "not:the Overview": 1
+    },
+    "frontend/src/lib/unattended.ts": {
+      "not:Retry": 1
+    },
+    "frontend/src/lib/verifyStop.ts": {
+      "not:Retry": 1
+    },
+    "frontend/src/lib/viewMode.ts": {
+      "not:Decisions": 1,
+      "not:the Overview": 1
+    },
+    "frontend/src/lib/voiceAssistant.ts": {
+      "not:Intake": 2
+    },
+    "frontend/src/lib/voiceDesktop.ts": {
+      "not:this device": 1
+    },
+    "frontend/src/lib/waiting.ts": {
+      "not:this device": 1
+    },
+    "frontend/src/state/queries.ts": {
+      "not:the Overview": 1
+    },
+    "frontend/src/whatsNew/releases.ts": {
+      "not:Decisions": 5,
+      "not:Intake": 6,
+      "not:Mem": 2,
+      "not:Ready to check": 1,
+      "not:Retry": 2,
+      "not:To-dos": 2,
+      "not:Your devices": 1,
+      "not:the Router": 1,
+      "not:the Sky": 1
+    }
+  }
+}

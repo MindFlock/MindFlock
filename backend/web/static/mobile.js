@@ -1171,7 +1171,7 @@
     needs_you: { tone: "attention", label: "Question" },
     idle:      { tone: "neutral",   label: "Awaiting task" },
     limit:     { tone: "waiting",   label: "Waiting on limit" },
-    offline:   { tone: "broken",    label: "Agent closed" },
+    offline:   { tone: "broken",    label: "Agent closed" /*w:state.offline*/ },
   };
   var REASON_LABEL = {
     question: "Question",
@@ -8428,7 +8428,7 @@
   // sessionState's label as a voice says it ("Question" is a chip, not a sentence).
   function voiceStateWord(ss) {
     // A chip word that reads badly after "is" (voice_router.py _SPOKEN_LABEL).
-    var says = { "Awaiting task": "awaiting a task", "Agent closed": "closed", "Step failed": "stopped on a failed step" };
+    var says = { "Awaiting task": "awaiting a task", "Agent closed" /*w:state.offline*/: "closed", "Step failed": "stopped on a failed step" };
     if (ss.reason === "question") return "waiting on a question";
     if (ss.reason === "flight_you") {
       var yt = String(ss.label || "").replace(/^(needs you|wait for me|your turn|your step|you)(:\s*|$)/i, "");

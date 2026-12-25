@@ -7,6 +7,7 @@
   "description": "MindFlock web UI \u2014 React + TypeScript source; builds into backend/web/static/",
   "scripts": {
     "dev": "vite",
+    "prebuild": "python3 ../scripts/check_words.py --write -q",
     "build": "tsc --noEmit && vite build",
     "watch": "vite build --watch",
     "typecheck": "tsc --noEmit",

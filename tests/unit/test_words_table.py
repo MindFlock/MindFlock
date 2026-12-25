@@ -1,0 +1,212 @@
+"""T-171: the one table of words (frontend/src/words/words.json).
+
+* backend/words.py is the table's copy, and reads a row's state the way the
+  sidebar does: every row of frontend/src/words/states.fixture.json gives the
+  id the fixture names (vitest checks the sidebar against the same file).
+* scripts/check_words.py keeps the copies current (CI) and lints for strays:
+  it fails on a banned word such as "Retry" added to a button.
+* Changing a word in the JSON and running the script changes the CLI's word,
+  the phone's stamped words and the docs together.
+"""
+
+from __future__ import annotations
+
+import importlib.util
+import json
+import shutil
+from pathlib import Path
+
+import pytest
+
+from backend import words
+
+ROOT = Path(__file__).resolve().parents[2]
+TABLE = ROOT / "frontend" / "src" / "words" / "words.json"
+FIXTURE = ROOT / "frontend" / "src" / "words" / "states.fixture.json"
+
+
+def _script():
+    spec = importlib.util.spec_from_file_location(
+        "check_words", ROOT / "scripts" / "check_words.py"
+    )
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+CW = _script()
+
+
+# --- the copy -----------------------------------------------------------------
+def test_backend_words_is_the_tables_copy():
+    assert words.TABLE == json.loads(TABLE.read_text(encoding="utf-8"))
+    assert words.state_word("offline") == "Agent closed"
+    assert words.state_cli("offline") == "closed"
+    assert words.action_word("run-again") == "Run it again"
+    assert all(s["cli"] != "running" for s in words.STATES.values())
+
+
+def test_the_tree_is_current_and_lint_clean(capsys):
+    """What CI runs: the copies match the JSON and no new strays."""
+    assert CW.main(["-q"]) == 0, capsys.readouterr().err
+
+
+# --- reading a row --------------------------------------------------------------
+_ROWS = json.loads(FIXTURE.read_text(encoding="utf-8"))["rows"]
+
+
+def test_the_fixture_covers_every_state_with_15_sessions_or_more():
+    assert len(_ROWS) >= 15
+    assert {r["expect"] for r in _ROWS} == set(words.STATES)
+
+
+@pytest.mark.parametrize("case", _ROWS, ids=[r["row"]["title"] for r in _ROWS])
+def test_the_cli_reads_each_row_as_the_sidebar_does(case):
+    rs = words.row_status(case["row"])
+    assert rs["state"] == case["expect"]
+    if case.get("line"):
+        assert rs["needs_you"] and rs["line"] == case["line"]
+
+
+def test_since_and_the_one_count():
+    assert words.since_text(0) == ""
+    assert words.since_text(1000, now=1030) == "30 s"
+    assert words.since_text(1000, now=1000 + 12 * 60) == "12 min"
+    assert words.since_text(1000, now=1000 + 3 * 3600) == "3 h"
+    assert words.since_text(1000, now=1000 + 2 * 86400) == "2 d"
+    groups = words.groups_of_bands(
+        {"blocked": 5, "trouble": 3, "to_check": 3, "yours": 1}
+    )
+    assert words.count_line(groups) == (
+        "12 need you: 5 waiting · 3 stopped · 3 to check · 1 from your list"
+    )
+    assert words.count_line(words.groups_of_bands({"to_check": 1})) == (
+        "1 needs you: 1 to check"
+    )
+    assert words.count_line({}) == "Nothing needs you"
+    by_rows = words.groups_of_rows([c["row"] for c in _ROWS])
+    assert by_rows["check"] == 2 and by_rows["yours"] == 0
+    assert by_rows["waiting"] == 4  # three that ask, one paused at a halt point
+
+
+# --- the lint and the copies, on a scratch tree ---------------------------------
+def _tree(tmp_path: Path) -> Path:
+    root = tmp_path / "repo"
+    (root / "frontend" / "src" / "words").mkdir(parents=True)
+    (root / "frontend" / "src" / "components").mkdir()
+    (root / "backend" / "web" / "static").mkdir(parents=True)
+    (root / "docs").mkdir()
+    shutil.copy(TABLE, root / "frontend" / "src" / "words" / "words.json")
+    shutil.copy(ROOT / "backend" / "words.py", root / "backend" / "words.py")
+    shutil.copy(ROOT / "docs" / "vocabulary.md", root / "docs" / "vocabulary.md")
+    (root / "frontend" / "src" / "components" / "Card.tsx").write_text(
+        'export const Card = () => <button className="mf-btn">Run it again</button>;\n'
+    )
+    (root / "backend" / "web" / "static" / "mobile.js").write_text(
+        'var CHIP = { offline: "Agent closed" /*w:state.offline*/ };\n'
+    )
+    (root / "backend" / "cli.py").write_text('print("done")\n')
+    return root
+
+
+def _run(root: Path, *args: str) -> int:
+    return CW.main(["--root", str(root), "-q", *args])
+
+
+def test_the_lint_fails_a_button_that_says_retry(tmp_path, capsys):
+    root = _tree(tmp_path)
+    assert _run(root) == 0, capsys.readouterr().err
+    card = root / "frontend" / "src" / "components" / "Card.tsx"
+    card.write_text(
+        card.read_text() + "export const Again = () => <button>Retry</button>;\n"
+    )
+    assert _run(root) == 1
+    err = capsys.readouterr().err
+    assert "frontend/src/components/Card.tsx:2" in err
+    assert '"Retry" is not a word of the table: say "Run it again"' in err
+
+
+@pytest.mark.parametrize(
+    "where, text",
+    [
+        ("frontend/src/components/Tip.tsx", 'export const t = { title: "Retry" };\n'),
+        ("frontend/src/components/Tip.tsx", "export const t = `Retry ${n}`;\n"),
+        ("backend/web/static/mobile-x.js", 'btn.textContent = "Retry";\n'),
+        ("backend/cli.py", 'print("Retry with --yes")\n'),
+    ],
+)
+def test_the_lint_reads_strings_templates_the_phone_and_the_cli(
+    tmp_path, capsys, where, text
+):
+    root = _tree(tmp_path)
+    (root / where).write_text(text)
+    assert _run(root) == 1
+    assert "Retry" in capsys.readouterr().err
+
+
+def test_the_lint_skips_comments_ids_and_identifiers(tmp_path, capsys):
+    root = _tree(tmp_path)
+    (root / "frontend" / "src" / "components" / "Ok.tsx").write_text(
+        "// Retry used to be the word here\n"
+        "/* Halted, Retry */\n"
+        'const onRetry = () => api("/api/retry");\n'
+        'export const Ok = () => <span id="conn-elapsed" className="halted">x</span>;\n'
+    )
+    assert _run(root) == 0, capsys.readouterr().err
+
+
+def test_a_state_word_written_out_fails_until_looked_up(tmp_path, capsys):
+    root = _tree(tmp_path)
+    chip = root / "frontend" / "src" / "components" / "Chip.tsx"
+    chip.write_text('export const label = "Agent closed";\n')
+    assert _run(root) == 1
+    assert "is a state's word" in capsys.readouterr().err
+    chip.write_text('export const label = stateWord("offline");\n')
+    assert _run(root) == 0
+
+
+def test_the_baseline_holds_old_strays_and_fails_new_ones(tmp_path, capsys):
+    root = _tree(tmp_path)
+    old = root / "frontend" / "src" / "components" / "Old.tsx"
+    old.write_text('export const a = "Retry";\n')
+    assert _run(root, "--update-baseline") == 0
+    assert _run(root) == 0
+    old.write_text('export const a = "Retry";\nexport const b = "Retry";\n')
+    assert _run(root) == 1
+    assert "(2 here, 1 allowed)" in capsys.readouterr().err
+
+
+def test_changing_a_word_moves_the_cli_the_phone_and_the_docs_together(
+    tmp_path, capsys
+):
+    root = _tree(tmp_path)
+    path = root / "frontend" / "src" / "words" / "words.json"
+    table = json.loads(path.read_text(encoding="utf-8"))
+    for s in table["states"]:
+        if s["id"] == "offline":
+            s["word"] = "Agent stopped"
+    path.write_text(json.dumps(table, indent=2, ensure_ascii=False))
+    assert _run(root) == 1  # the copies are stale until written
+    assert "out of step" in capsys.readouterr().err
+    assert _run(root, "--write") == 0
+    assert _run(root) == 0, capsys.readouterr().err
+    phone = (root / "backend" / "web" / "static" / "mobile.js").read_text()
+    assert '"Agent stopped" /*w:state.offline*/' in phone
+    docs = (root / "docs" / "vocabulary.md").read_text()
+    assert "| `offline` | Agent stopped | `closed` |" in docs
+    spec = importlib.util.spec_from_file_location(
+        "words_copy", root / "backend" / "words.py"
+    )
+    copy = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(copy)
+    assert copy.state_word("offline") == "Agent stopped"
+
+
+def test_a_broken_table_is_refused(tmp_path, capsys):
+    root = _tree(tmp_path)
+    path = root / "frontend" / "src" / "words" / "words.json"
+    table = json.loads(path.read_text(encoding="utf-8"))
+    table["states"][0]["cli"] = "running"
+    path.write_text(json.dumps(table))
+    assert _run(root) == 1
+    assert "never says running" in capsys.readouterr().err

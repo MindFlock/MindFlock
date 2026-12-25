@@ -107,6 +107,7 @@ import urllib.parse
 from typing import TYPE_CHECKING, Callable, Dict, List, Optional, TextIO, Tuple
 
 from backend import __version__, client
+from backend import words as _words
 
 if TYPE_CHECKING:
     from backend.doctor import Check
@@ -147,17 +148,6 @@ def _api_error_text(err: "client.ClientError") -> str:
         msg = str(payload.get("message") or "").strip() or "Memory is low."
         return "%s Run it again with --start-anyway to start it regardless." % msg
     return str(getattr(err, "message", "") or err)
-
-
-def _waiting_label(inst: dict) -> str:
-    """The ACTIVITY cell of a session waiting in the launch gate's queue
-    (``waiting_for_memory``): "waiting #2 (cap)", else ""."""
-    w = inst.get("waiting_for_memory")
-    if not isinstance(w, dict):
-        return ""
-    why = str(w.get("why") or "").strip() or "memory"
-    pos = w.get("position")
-    return "waiting%s (%s)" % ((" #%s" % pos) if pos else "", why)
 
 
 def _build_parser() -> argparse.ArgumentParser:
@@ -322,9 +312,21 @@ def _build_parser() -> argparse.ArgumentParser:
     )
     _start_anyway_arg(new)
 
-    ls = sub.add_parser("ls", parents=[server_opts], help="list sessions")
+    ls = sub.add_parser(
+        "ls",
+        parents=[server_opts],
+        help="list sessions: name, state, since when, what it needs from you",
+        description="List the sessions in the sidebar's order: NAME · STATE · "
+        "SINCE · NEEDS (the card's short line while it waits on you), then "
+        "the one count of what needs you and its groups. STATE is one of: "
+        + ", ".join("%s (%s)" % (s["cli"], s["means"]) for s in _words.STATES.values())
+        + ".",
+    )
     ls.add_argument(
-        "--json", action="store_true", dest="as_json", help="raw JSON for scripting"
+        "--json",
+        action="store_true",
+        dest="as_json",
+        help="the rows as JSON for scripting, each with its `state`",
     )
 
     attach = sub.add_parser(
@@ -1964,21 +1966,6 @@ def _cmd_new(args: argparse.Namespace) -> int:
     return 0
 
 
-def _fmt_diff(inst: dict) -> str:
-    """`+n −m` from the optional ``diff_stat`` field; "" when absent."""
-    ds = inst.get("diff_stat")
-    if not isinstance(ds, dict):
-        return ""
-    return "+%s −%s" % (ds.get("additions", 0), ds.get("deletions", 0))
-
-
-def _fmt_cost(inst: dict) -> str:
-    cost = inst.get("tokens_cost")
-    if not isinstance(cost, (int, float)) or not cost:
-        return ""
-    return "$%.2f" % cost
-
-
 def _render_table(rows: List[List[str]], headers: List[str]) -> str:
     widths = [len(h) for h in headers]
     for row in rows:
@@ -1990,32 +1977,48 @@ def _render_table(rows: List[List[str]], headers: List[str]) -> str:
     return "\n".join(lines)
 
 
+def _needs_you_line(base: str, instances: List[dict]) -> str:
+    """The one count and its groups, as the sidebar and Needs you say it
+    ("12 need you: 5 waiting · 3 stopped · 3 to check · 1 from your list"):
+    the server's cards (GET /api/decisions), or, from a server without
+    them, what the rows' own states say."""
+    try:
+        got = client.get(base, "/api/decisions")
+    except client.ClientError:
+        got = None
+    if isinstance(got, dict) and isinstance(got.get("counts"), dict):
+        return _words.count_line(_words.groups_of_bands(got["counts"]))
+    return _words.count_line(_words.groups_of_rows(instances))
+
+
 def _cmd_ls(args: argparse.Namespace) -> int:
     base = client.discover(args.host, args.port)
-    instances = client.get(base, "/api/instances") or []
+    instances = [
+        i for i in client.get(base, "/api/instances") or [] if isinstance(i, dict)
+    ]
     if args.as_json:
-        print(json.dumps(instances, indent=2))
+        # `state` is the table's CLI word (backend/words.py), never "running".
+        rows = [dict(i, state=_words.state_cli(_words.state_of(i))) for i in instances]
+        print(json.dumps(rows, indent=2))
         return 0
     if not instances:
         print("no sessions — create one with `mindflock new`")
         return 0
-    headers = ["TITLE", "REPO", "STATUS", "ACTIVITY", "STAGE", "DIFF", "COST"]
-    rows = [
-        [
-            str(i.get("title", "")),
-            str(i.get("repo", "")),
-            str(i.get("status", "")),
-            # Waiting in the launch gate's queue, or asleep, reads "offline"
-            # on the row; say what it is.
-            _waiting_label(i)
-            or ("sleeping" if i.get("sleeping") else str(i.get("activity", ""))),
-            str(i.get("stage", "")),
-            _fmt_diff(i),
-            _fmt_cost(i),
-        ]
-        for i in instances
-    ]
-    print(_render_table(rows, headers))
+    # The server's order: the sidebar's until a person drags a row (that
+    # order lives in their browser).
+    now = time.time()
+    rows = []
+    for i in instances:
+        rs = _words.row_status(i)
+        rows.append(
+            [
+                str(i.get("title", "")),
+                _words.state_cli(rs["state"]),
+                _words.since_text(i.get("activity_since"), now),
+                rs["line"] if rs["needs_you"] else "",
+            ]
+        )
+    print(_render_table(rows, ["NAME", "STATE", "SINCE", "NEEDS"]))
     # Sessions another of your devices started here: where they came from
     # ("from tripwire-send on EthanLaptop2026"), and when one closes itself.
     for i in instances:
@@ -2028,6 +2031,8 @@ def _cmd_ls(args: argparse.Namespace) -> int:
             mins = max(0, int((float(ac["closes_at"]) - time.time()) // 60))
             closes = " · closes in %d min" % mins
         print("  %s: %s%s" % (i.get("title"), origin["label"], closes))
+    print()
+    print(_needs_you_line(base, instances))
     return 0
 
 
