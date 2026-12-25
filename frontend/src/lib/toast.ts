@@ -113,8 +113,20 @@ function dropHeld() {
   held.remove?.();
 }
 
+/** Where toasts go once the app's ui/Toast stack is up (lib/toastLook,
+ * installed by EventToasts): set, every toast() is drawn there. */
+export interface ToastSink {
+  show(msg: string, opts: ToastOpts): void;
+  retract(msg: string): void;
+}
+let sink: ToastSink | null = null;
+export function setToastSink(s: ToastSink | null): void {
+  sink = s;
+}
+
 export function toast(msg: string, opts?: ToastOpts) {
   const o = opts || {};
+  if (sink) return sink.show(msg, o);
   let el = document.getElementById(MAIN_ID);
   if (el && o.action) {
     // A new Undo replaces the old one, held or not.
@@ -185,6 +197,7 @@ export function toast(msg: string, opts?: ToastOpts) {
  * the click when the close then failed. The one saying exactly `msg`, in
  * either slot; a toast saying something else is left alone. */
 export function retractToast(msg: string) {
+  sink?.retract(msg);
   if (typeof document === "undefined") return;
   for (const id of [MAIN_ID, HELD_ID]) {
     const el = document.getElementById(id) as HTMLElement | null;

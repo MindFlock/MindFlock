@@ -93,33 +93,16 @@ describe("the gauge's markup", () => {
   });
 });
 
-describe("in the top bar, not the rail", () => {
+describe("not in the upper bar, nor the rail (SPEC §5.1: no gauges up there)", () => {
   const bar = code("components/TopBar.tsx");
   const sheet = css("components/TopBar.css");
 
-  it("the drag tail is empty now: usage and memory moved to the bottom bar (T-018)", () => {
-    // SPEC §5.5: nothing lives in two bars, so the top bar no longer draws them.
-    expect(bar).toContain('<div className="tb-drag" />');
+  it("the upper bar draws no gauge: usage and memory are the bottom bar's (T-018)", () => {
+    // SPEC §5.5: nothing lives in two bars. The drag gutters are empty.
     expect(bar).not.toMatch(/<TopGauges\b/);
-    expect(sheet).toMatch(/#topbar \.tb-drag \{[^}]*display: flex;[^}]*justify-content: flex-end;/);
-  });
-
-  it("is counted by the bar's fit, so the wordmark folds before it is reached", () => {
-    expect(bar).toContain('const gaugesW = full("gauges", w(gaugesRef.current));');
-    expect(bar).toContain("+ barGap + gaugesW + (end ?");
-    expect(bar).toContain("if (gaugesRef.current) ro.observe(gaugesRef.current);");
-  });
-
-  it("ends where the desktop window buttons begin, and never drags the window", () => {
-    expect(bar).toContain('bar.style.setProperty("--winctl-w", winctlVar)');
-    expect(sheet).toMatch(/#topbar \.tb-gauges \{[^}]*margin-right: var\(--winctl-w, 0px\);/);
-    expect(sheet).toMatch(/#topbar \.tb-gauge \{[^}]*-webkit-app-region: no-drag;/);
-  });
-
-  it("narrows in two steps: no labels, then a coloured dot each", () => {
-    expect(sheet).toMatch(/@media \(max-width: 1180px\) \{\s*#topbar \.tb-gauge \.tg-label \{\s*display: none;/);
-    expect(sheet).toMatch(/@media \(max-width: 900px\) \{[^@]*#topbar \.tb-gauge \.tg-meter,\s*#topbar \.tb-gauge \.tg-num \{\s*display: none;/);
-    expect(sheet).toMatch(/@media \(max-width: 900px\) \{[^@]*#topbar \.tb-gauge \.tg-dot \{\s*display: block;/);
+    expect(bar).not.toContain("gaugesRef");
+    expect(sheet).not.toContain("tb-gauge");
+    expect(sheet).toMatch(/#topbar \.tb-drag \{[^}]*min-width: 16px;/);
   });
 
   it("the rail's footer draws no gauge, and no bar slot does", () => {
@@ -142,36 +125,6 @@ describe("the popover drops down from the bar", () => {
   it("taller than the room below: still below, capped, so it scrolls", () => {
     expect(placePop(r, 1200, 900)).toEqual({ top: 36, maxHeight: 900 - 8 - 36 });
     expect(css("components/usage/usage.css")).toMatch(/\.usage-pop \{[^}]*overflow-y: auto;/);
-  });
-});
-
-describe("a strained gauge stays readable on any top bar colour (owner, 2026-12-15)", () => {
-  const sheet = css("components/TopBar.css");
-  const rule = (sel: string) => {
-    const m = sheet.match(new RegExp(sel.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "\\s*\\{([^}]*)\\}"));
-    return m ? m[1] : "";
-  };
-
-  it("the words keep the bar's own text colour: never gold or red on the bar", () => {
-    for (const tone of ["tg-warn", "tg-crit"]) {
-      const body = rule(`#topbar .tb-gauge.${tone} .tg-label,\n#topbar .tb-gauge.${tone} .tg-num`);
-      expect(body).toMatch(/color: var\(--text\);/);
-      expect(body).not.toMatch(/--gold|--red/);
-      expect(body).toMatch(/font-weight: [67]00;/);
-    }
-  });
-
-  it("the hue is in the meter and the dot, mixed toward the bar's text colour", () => {
-    expect(rule("#topbar .tb-gauge.tg-warn .tg-meter > span,\n#topbar .tb-gauge.tg-warn .tg-dot")).toMatch(
-      /background: color-mix\(in srgb, var\(--gold\) 55%, var\(--text\)\);/,
-    );
-    expect(rule("#topbar .tb-gauge.tg-crit .tg-meter > span,\n#topbar .tb-gauge.tg-crit .tg-dot")).toMatch(
-      /background: color-mix\(in srgb, var\(--red\) 55%, var\(--text\)\);/,
-    );
-  });
-
-  it("critical is said by more than a hue: a ring round the gauge", () => {
-    expect(rule("#topbar .tb-gauge.tg-crit")).toMatch(/box-shadow: inset 0 0 0 1px/);
   });
 });
 

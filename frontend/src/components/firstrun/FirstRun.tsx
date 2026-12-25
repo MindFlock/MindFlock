@@ -1,6 +1,6 @@
 /** The first-run card (SPEC §10.1): one full-window card, three steps
- * (Agent · Project · First task), one question each. A lazy chunk: only a
- * first run downloads it (./FirstRunGate decides, in the main bundle).
+ * (Agent · Project · First task), one question each. ./FirstRunGate decides
+ * whether it is on screen.
  *
  * The card owns the frame and nothing a step decides:
  *   - the stepper at its top edge, and "Welcome to your flock" with the
@@ -38,6 +38,7 @@ import {
 import { Button } from "../ui/Button";
 import { ModalPortal, enterRunsVerb, trapTab, useModalFocus } from "../ui/Dialog";
 import type { FirstRunExit } from "./FirstRunGate";
+import StepAgent from "./StepAgent";
 import "./firstRun.css";
 
 /** What the card hands a step's body. */
@@ -52,7 +53,7 @@ export interface FirstRunStepProps {
 
 /** Each step's body; a step without one shows its question alone. */
 export const STEP_BODIES: Record<FirstRunStep, ComponentType<FirstRunStepProps> | null> = {
-  1: null,
+  1: StepAgent,
   2: null,
   3: null,
 };

@@ -466,7 +466,7 @@
 }
 
 /* Prompts bar: ONE short row, label · "Paste ▾". The prompts live in the
-   button's menu (PromptsMenu, styled with the ⏩ picker's .pb-menu), and a
+   button's menu (PromptsMenu, one of the shared ui/ menus), and a
    pick always goes to the focused session, so there is no target picker. */
 #prompts-bar {
   display: flex;

@@ -153,11 +153,15 @@ describe("the empty Overview", () => {
 });
 
 describe("the empty Grid", () => {
-  it("says what Terminals is for and what a session is, with New session", () => {
+  // SPEC §3.1 (T-027): the resting flock, one line (the loop), one button.
+  it("shows the resting flock, the loop in one line, and New session", async () => {
+    const { GRID_EMPTY_LINE } = await import("../components/onboarding/GridEmpty");
     const html = renderToStaticMarkup(createElement(GridEmpty));
     expect(html).toContain("No sessions yet");
-    expect(html).toContain(GRID_LINE);
-    expect(html).toContain(VISION_BREATH[1]);
+    expect(html).toContain("ui-empty-flock");
+    expect(html).toContain(GRID_EMPTY_LINE);
+    expect(GRID_EMPTY_LINE).toBe("Work comes in, flies a route, and stops at Needs you when it needs you.");
+    expect(html.match(/<button/g)?.length).toBe(1);
     expect(html).toContain(">New session<");
     expect(GRID_SRC).toContain("{noneAtAll ? <GridEmpty /> :");
   });

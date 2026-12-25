@@ -2,7 +2,7 @@
 /** Round 5's tours: the registry (lib/tours), the coach mark
  * (onboarding/CoachTour), when one opens by itself (onboarding/useAutoTour),
  * that every exit marks it seen, the welcome card that hands over to the
- * Welcome tour, and the top bar's calm first hour (lib/calm topBarQuiet). */
+ * Welcome tour, and the top bar's calm first hour. */
 
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -11,6 +11,7 @@ import COACH_SRC from "../components/onboarding/CoachTour.tsx?raw";
 import AUTO_SRC from "../components/onboarding/useAutoTour.ts?raw";
 import WELCOME_SRC from "../components/onboarding/WelcomeTour.tsx?raw";
 import TOPBAR_SRC from "../components/TopBar.tsx?raw";
+import CALM_SRC from "../lib/calm.ts?raw";
 import GENERAL_SRC from "../components/settings/screens/General.tsx?raw";
 import PALETTE_SRC from "../components/palette/CommandPalette.tsx?raw";
 import SETTINGS_DIALOG_SRC from "../components/settings/SettingsDialog.tsx?raw";
@@ -38,7 +39,6 @@ const { TOURS, TOUR_IDS, isTourId } = await import("../lib/tours");
 const { CoachTour, placeCard, findTarget, revealTarget } = await import("../components/onboarding/CoachTour");
 const { TourButton } = await import("../components/onboarding/TourButton");
 const { autoTourDue } = await import("../components/onboarding/useAutoTour");
-const { topBarQuiet } = await import("../lib/calm");
 const { useUi } = await import("../state/store");
 
 describe("the tours registry", () => {
@@ -456,20 +456,10 @@ describe("the ? button and the replays", () => {
 });
 
 describe("the top bar in the calm first hour", () => {
-  it("Schedule is always on the bar; empty, it is only drawn quiet while calm", () => {
-    expect(topBarQuiet({ calm: true, templates: 0 })).toEqual({ schedule: true });
-    expect(topBarQuiet({ calm: true, templates: 2 })).toEqual({ schedule: false });
-  });
-
-  it("it is never quiet once the first hour is over", () => {
-    expect(topBarQuiet({ calm: false, templates: 0 })).toEqual({ schedule: false });
-  });
-
-  it("both buttons always render; the rule only adds tb-quiet (muted, still labelled)", () => {
-    expect(TOPBAR_SRC).not.toMatch(/\{shows\.(verify|schedule) &&/);
-    // Verify has no button any more (docs/behaviors.md §4).
-    expect(TOPBAR_SRC).not.toContain("quiet.verify");
-    expect(TOPBAR_SRC).toContain('className={"tb-item" + (quiet.schedule ? " tb-quiet" : "") + (isFolded("schedule") ? " tb-folded" : "")}');
-    expect(TOPBAR_SRC).toContain("calm: useCalm(),");
+  it("nothing on the upper bar is drawn quiet: Schedule has no button there since 1.0 (T-019), so the rule went with it", () => {
+    expect(TOPBAR_SRC).not.toContain("tb-quiet");
+    expect(TOPBAR_SRC).not.toContain("useCalm");
+    expect(CALM_SRC).not.toContain("topBarQuiet");
   });
 });
+

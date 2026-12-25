@@ -71,11 +71,10 @@ describe("one session finder (m12)", () => {
 });
 
 describe("the version's home", () => {
-  it("is beside the wordmark (the owner wants it seen, 2026-12-14), the logo's tooltip and Help → What's new", () => {
+  it("is Help's (SPEC §5.1: no version number in the bar): Help → What's new shows it", () => {
     const top = code("components/TopBar.tsx");
-    const brand = top.slice(top.indexOf('className={"tb-brand"'), top.indexOf('<div className="tb-drag"'));
-    expect(brand).toContain("v{version}");
-    expect(top).toContain('"MindFlock" + (version ? " v" + version : "") + " — What\'s new"');
+    expect(top).not.toContain("v{version}");
+    expect(top).not.toContain("engineVersion");
     const help = code("components/sidebar/HelpMenu.tsx");
     expect(help).toContain('aside: version ? { text: "v" + version');
   });
@@ -86,14 +85,10 @@ describe("the version's home", () => {
     expect(engineVersion(undefined)).toBe("");
   });
 
-  it("the top bar's gauges are the UI font, small and muted", () => {
-    // They left the rail's foot for the top bar (usage/TopGauges); every
-    // top-bar button inherits the page font (TopBar.css "#topbar button").
+  it("the upper bar has no gauges (they are the bottom bar's, T-018); it is drawn in the UI font", () => {
     const sheet = css("components/TopBar.css");
-    const rule = sheet.match(/#topbar \.tb-gauge \{[^}]*\}/)?.[0] || "";
-    expect(rule).toContain("font-size: 11px;");
-    expect(rule).toContain("color: var(--muted);");
-    expect(sheet).toMatch(/#topbar button \{[^}]*font-family: inherit;/);
+    expect(sheet).not.toContain("tb-gauge");
+    expect(sheet).toMatch(/#topbar \{[^}]*font-family: var\(--sans\);/);
   });
 });
 

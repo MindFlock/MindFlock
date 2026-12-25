@@ -1803,13 +1803,11 @@ describe("wiring", () => {
   const TOPBAR = src("components/TopBar.tsx");
   const MIC = code("components/TopBarMic.tsx");
 
-  it("sits right after the bell in .tb-left and right before it in the mac .tb-end", () => {
-    const left = TOPBAR.slice(TOPBAR.indexOf('<div className="tb-left">'), TOPBAR.indexOf('<nav className="tb-menu"'));
-    expect(left.indexOf("{!mac && showMic && <TopBarMic />}")).toBeGreaterThan(left.indexOf("{!mac && <NotificationsBell />}"));
-    expect(left.indexOf("{!mac && <NotificationsBell />}")).toBeGreaterThan(-1);
-    const end = TOPBAR.slice(TOPBAR.indexOf('<div className="tb-end">'));
-    expect(end.indexOf("<TopBarMic />")).toBeGreaterThan(-1);
-    expect(end.indexOf("<TopBarMic />")).toBeLessThan(end.indexOf("<NotificationsBell />"));
+  it("sits at the right end of the top box, once (SPEC §5.1; no mac mirror any more)", () => {
+    const box = TOPBAR.slice(TOPBAR.indexOf("function TopBoxSlot("), TOPBAR.indexOf("// ---- the bar"));
+    expect(box.indexOf("{showMic && <TopBarMic />}")).toBeGreaterThan(box.indexOf('id="palette-btn"'));
+    expect(TOPBAR.split("<TopBarMic />").length - 1).toBe(1);
+    expect(TOPBAR).not.toContain("tb-end");
     // One button for the whole app, styled as a bar item, never an emoji.
     expect(ALL_CODE.split('id="mic-btn"').length - 1).toBe(1);
     expect(MIC).toContain('"tb-item"');

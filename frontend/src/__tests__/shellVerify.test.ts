@@ -87,8 +87,9 @@ describe("Verify has no top-bar count", () => {
     const bar = code("components/TopBar.tsx");
     expect(bar).not.toContain('id="verify-btn"');
     expect(bar).not.toContain("verifyCountLine");
-    // The failure red the bar's other counts still wear.
-    expect(css("components/TopBar.css")).toContain("#topbar .tb-count.is-failing {");
+    // The upper bar wears no counts at all since 1.0 (T-019): the bell's and
+    // the lower bar's tabs are the only ones.
+    expect(css("components/TopBar.css")).not.toContain("tb-count");
   });
 });
 

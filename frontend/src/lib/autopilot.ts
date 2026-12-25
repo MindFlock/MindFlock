@@ -62,6 +62,40 @@ export function sourceRungLabel(lane: Lane): string {
   return lane === "leave" ? SOURCE_OFF_LABEL : LANE_LABEL[lane];
 }
 
+/** 1.0 (SPEC §7.3, OD-24): the rungs are four one-stop built-in ROUTES and
+ * Off is the route picker's Just the agent. Same ids as backend
+ * lanes.ROUTE_OF_LANE / RoutePicker's JUST_THE_AGENT. */
+export const ROUTE_OF_LANE: Record<Lane, string> = {
+  leave: "none",
+  commit: "builtin:lane-commit",
+  push: "builtin:lane-push",
+  pr: "builtin:lane-pr",
+  merge: "builtin:lane-merge",
+};
+
+/** The route a person reads for each rung. */
+export const ROUTE_LABEL: Record<Lane, string> = {
+  leave: "Just the agent",
+  commit: "Commit",
+  push: "Push",
+  pr: "Open a PR",
+  merge: "Merge when green",
+};
+
+/** The route id a rung is. */
+export function routeOfLane(lane: Lane | "" | null | undefined): string {
+  return ROUTE_OF_LANE[normalizeLane(lane) || "leave"];
+}
+
+/** The rung a route is carried out by: a lane route → its rung, Just the
+ * agent → "leave", any other route (or nothing) → "". */
+export function laneOfRoute(route: string | null | undefined): Lane | "" {
+  const r = String(route || "").trim();
+  if (!r) return "";
+  const hit = (Object.keys(ROUTE_OF_LANE) as Lane[]).find((l) => ROUTE_OF_LANE[l] === r);
+  return hit ?? "";
+}
+
 /** THE user-facing word for each rung. */
 export const LANE_LABEL: Record<Lane, string> = {
   leave: "Agent only",
@@ -133,7 +167,7 @@ export function autopilotChipTitle(run: AutopilotRun): string {
     // A halt's `note` is set only when the agent was sent a fix-it note.
     return "Shipping halted: " + (run.reason || "unknown reason") + (run.note ? "\n" + run.note : "");
   if (run.state === "done")
-    return "Went as far as " + target + " — done; it is back to Agent only.";
+    return "Reached " + target + " — done; it is back to Just the agent.";
   // Prefer the server's own sentence for what this pass is waiting on — it knows
   // whether it is the agent, the prompt queue, checks or a usage limit. Guessing
   // from an empty `step` made every legitimate pause read as "waiting on the

@@ -42,34 +42,27 @@ afterEach(() => {
 
 const open = () => [useUi.getState().openDialog, useUi.getState().dialogTarget];
 
-describe("the top bar is flat again", () => {
-  it("New · Grid / Overview · Incoming work · Schedule · Settings — no Flights button, no Verify button", () => {
-    const at = ['id="new-btn"', 'data-fold="view"', 'id="intake-btn"', 'id="schedule-btn"', 'id="settings-btn"', 'id="palette-btn"'].map(
-      (s) => TOPBAR.indexOf(s)
-    );
+describe("the upper bar is what you do; the lower bar is where you are (SPEC §5.1)", () => {
+  it("+ New, the top box, ⋯, ? and Settings — no Flights, Verify, Incoming work or Schedule button on it", () => {
+    const at = ['id="new-btn"', "<TopBoxSlot", "<MoreMenu", '{showHelp && <HelpMenu variant="bar" />}', 'id="settings-btn"'].map((s) => TOPBAR.indexOf(s));
     expect(at.every((x, i) => x > 0 && (i === 0 || x > at[i - 1])), at.join(",")).toBe(true);
-    expect(TOPBAR).not.toContain('id="flights-btn"');
-    expect(TOPBAR).not.toContain('openDialogFor("flights"');
-    for (const name of ["intake", "schedule"]) expect(TOPBAR).toContain(`ui.openDialogFor("${name}")`);
-    // Verify is a stop on the route, not a place (docs/behaviors.md §4).
-    expect(TOPBAR).not.toContain('id="verify-btn"');
-    expect(TOPBAR).not.toContain('openDialogFor("verify")');
+    for (const gone of ['id="flights-btn"', 'openDialogFor("flights"', 'id="verify-btn"', 'openDialogFor("verify")', 'id="intake-btn"', 'id="schedule-btn"'])
+      expect(TOPBAR, gone).not.toContain(gone);
   });
 
-  it("each button wears its own badge and tooltip again", () => {
-    expect(TOPBAR).toContain('{schedFailing > 0 && <span className="tb-count is-failing">{schedFailing}</span>}');
-    // Renamed from Intake (usability study E04): the tooltip says the old
-    // name once, and what comes in from where.
-    expect(TOPBAR).toContain("title={INTAKE_TITLE + keys(\"intake\")}");
-    // The words themselves: renameAliases.test.ts (INTAKE_TITLE, intake/vocab).
+  it("Incoming is the loop's first tab, opening today's dialog until it is a view of its own", () => {
+    const lower = code("components/LowerBar.tsx");
+    expect(lower).toContain('incoming: () => openDialogFor("intake"),');
+    expect(lower).toContain('kbd: s.key("intake"),');
+    expect(lower).toContain('const incomingOpen = useUi((s) => s.openDialog === "intake");');
   });
 
-  it("the Overview half of the toggle counts what needs you — the one count, in the attention tone", () => {
-    // One read of the list, shared with To-do's count (lib/needsYou's).
-    expect(TOPBAR).toContain("const needs = useNeedsYou();");
-    expect(TOPBAR).toContain("const perch = needsYouBadge(needs);");
-    expect(TOPBAR).toMatch(/v === "sky" && perch\.count > 0 && \(\s*<span className=\{"tb-count " \+ NEED_YOU_COUNT_CLASS\}/);
-    expect(TOPBAR).not.toContain("perch.failing ?");
+  it("the Needs you tab counts what needs you — the one count (lib/needsYou), else the work to check", () => {
+    const lower = code("components/LowerBar.tsx");
+    expect(lower).toContain("const tally = todoTally(needsYouCount(useNeedsYou()), useTodoBadge());");
+    expect(lower).toContain("const pill = placePill(tally);");
+    expect(lower).toContain("needs: pill ? pill.n : 0,");
+    expect(TOPBAR).not.toContain("useNeedsYou");
   });
 });
 
@@ -104,7 +97,7 @@ describe("the keys", () => {
 
 describe("the palette", () => {
   const p = code("components/palette/CommandPalette.tsx");
-  it("Incoming work… / Schedule… open the dialogs; Behaviors fly the Overview; Switch to the Overview / grid; Saved routes… is the shelf", () => {
+  it("Incoming work… / Schedule… open the dialogs; Behaviors fly the Canvas; Go to the Canvas / Terminals / Routes; Saved routes… is the shelf", () => {
     expect(p).toContain('run: () => ui.openDialogFor("intake"),');
     expect(p).not.toContain('label: "Verify…"');
     expect(p).toContain('label: "Verify — next that needs you",');
@@ -115,8 +108,9 @@ describe("the palette", () => {
     expect(p).not.toContain('label: "Show the Behaviors board"');
     expect(p).toContain("run: () => openBehaviors({ board: true }),");
     expect(p).toContain('label: "Schedule…"');
-    expect(p).toContain('label: "Switch to the Overview", hint: "Ctrl+Y"');
-    expect(p).toContain('label: "Switch to Terminals", hint: "Ctrl+Y"');
+    expect(p).toContain('label: "Go to the Canvas (Routes)",');
+    expect(p).toContain('label: "Go to Terminals",');
+    expect(p).toContain('label: "Go to Routes", hint: "Alt+R",');
     expect(p).toMatch(/label: "Saved routes…",[\s\S]{0,200}run: \(\) => ui\.showFlyways\(\),/);
     expect(p).not.toContain('label: "Flights…"');
     expect(p).not.toContain('"flights"');
@@ -137,7 +131,9 @@ describe("the Flights dialog is retired", () => {
   it("the two dialogs open standalone, on their own deep links; Verify is no dialog", () => {
     useUi.getState().openDialogFor("intake", "tickets:jira");
     expect(open()).toEqual(["intake", "tickets:jira"]);
-    expect(hashFor("intake", "tickets:jira")).toBe("#intake/tickets%3Ajira");
+    expect(hashFor("intake", "tickets:jira")).toBe("#incoming/tickets%3Ajira");
+    // Its old address still lands (SPEC §14.1).
+    expect(parseHash("#intake/tickets%3Ajira")).toEqual({ name: "intake", target: "tickets:jira" });
     // A Verify dialog is no surface: no hash of its own (#verify links land
     // on #behaviors — shellRound4.test.ts).
     expect(hashFor("verify", "feature/x")).toBe("");
@@ -184,8 +180,8 @@ describe("the old #flights links land where they belong now", () => {
     ["#flights/flyways", [null, null], "sky", "", "#routes/canvas"],
     ["#flights/flyways/p_1", [null, null], "sky", "p_1", "#routes/canvas"],
     ["#flights/plans/builtin%3Aticket", [null, null], "sky", "builtin:ticket", "#routes/canvas"],
-    ["#flights/sources", ["intake", null], "grid", null, "#intake"],
-    ["#flights/sources/tickets%3Ajira", ["intake", "tickets:jira"], "grid", null, "#intake/tickets%3Ajira"],
+    ["#flights/sources", ["intake", null], "grid", null, "#incoming"],
+    ["#flights/sources/tickets%3Ajira", ["intake", "tickets:jira"], "grid", null, "#incoming/tickets%3Ajira"],
     // Checklists are behaviors in the Sky now: the board, or that branch's.
     ["#flights/checklists", [null, null], "sky", null, "#behaviors", { board: true }],
     ["#flights/checklists/feature%2Fx", [null, null], "sky", null, "#routes/canvas", { branch: "feature/x" }],

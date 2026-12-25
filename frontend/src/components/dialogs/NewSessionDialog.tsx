@@ -72,15 +72,9 @@ import { useFileDropTextarea } from "../../lib/fileDropTextarea";
 import { NewTicketPane } from "./NewTicketPane";
 import { SplitCheck } from "./SplitCheck";
 import { useRunDraft } from "./NewList";
-import { Seg } from "./FastTrackChoice";
-import {
-  ASK_FIRST_DESC,
-  ASK_FIRST_LABEL,
-  LANE_DESC,
-  LANE_LABEL,
-  askFirstApplies,
-} from "../../lib/laneActions";
-import { FAST_TRACK_LEVELS } from "../../lib/vocab";
+import { LaneRoutePicker } from "../routes/LaneRoutePicker";
+import { ASK_FIRST_DESC, ASK_FIRST_LABEL, askFirstApplies } from "../../lib/laneActions";
+import { LANE_ORDER, ROUTE_LABEL } from "../../lib/autopilot";
 import { MAX_TITLE_LEN, PR_FALLBACK_HINT, hasPrSupport } from "../../lib/sessionActions";
 import { agentName } from "../../lib/agentNames";
 import { splitGate } from "../../lib/playbooks";
@@ -1053,6 +1047,8 @@ export function NewSessionDialog() {
     // What a BATCH starts on (Settings → Workspace; Off when unset). Never
     // the resolved `fasttrack_depth`, which reads "pr" when nothing is set.
     fasttrackDefault: config?.fasttrack_default,
+    // What ONE session starts on: Settings' default route for new sessions.
+    defaultRoute: config?.default_route,
     // The "Set it up myself" form makes ONE session: it starts Off.
     single: page !== 1,
     batch: page === 1 && batch,
@@ -1325,7 +1321,7 @@ export function NewSessionDialog() {
   /** More options' summary line: what in it is NOT the default. */
   const moreBits: string[] = [];
   if (title.trim()) moreBits.push("named " + title.trim());
-  if (draft.lane !== "leave") moreBits.push("goes as far as " + LANE_LABEL[draft.lane]);
+  if (draft.lane !== "leave") moreBits.push("route " + ROUTE_LABEL[draft.lane]);
   if (splitOn) moreBits.push("split into workers");
   if (provisionOn) moreBits.push("provisioned");
   if (baseBranch) moreBits.push("from " + baseBranch);
@@ -1333,17 +1329,17 @@ export function NewSessionDialog() {
   if (launchArgs.trim()) moreBits.push("flags");
   // The model lives in More options too (workspace sweep): a pick says so here.
   if (profileModel) moreBits.unshift("model " + profileModel);
-  const moreSummary = moreBits.length ? moreBits.join(" · ") : "model, name, how far it goes, templates";
+  const moreSummary = moreBits.length ? moreBits.join(" · ") : "model, name, route, templates";
   // A General session has no repo: every git choice of the form rests.
   const gitOn = config?.caps?.git !== false && !general;
   /** Open PR / Merge can be done for you (GitHub connected) — another
    * device's session is that device's business, so never greyed there. */
   const prOk = !!device || hasPrSupport(config?.caps);
   const prWhy = prNeedsGithubReason(PR_FALLBACK_HINT);
-  /** Why a Goes as far as rung can't be picked here ("" = it can). */
+  /** Why a lane route can't be picked here ("" = it can). */
   const laneWhy = (lane: string): string =>
     plainFolder && !initRepo && lane !== "leave"
-      ? "No git repo here, so nothing to commit — pick “Make it a git repo first” to go further than Agent only"
+      ? "No git repo here, so nothing to commit — pick “Make it a git repo first” to go further than Just the agent"
       : splitOn && lane === "leave"
       ? "Splitting into workers commits each worker into its branch — Commit keeps it all on this machine"
       : !prOk && (lane === "pr" || lane === "merge")
@@ -1354,7 +1350,7 @@ export function NewSessionDialog() {
     ? "Splitting into workers always asks you before anything leaves this machine"
     : askFirstApplies(draft.lane)
     ? ""
-    : "Goes as far as Agent only: nothing is committed, pushed or merged for you";
+    : "Just the agent: nothing is committed, pushed or merged for you";
   const deepSummary = advancedSummary([
     ["ask me first", gitOn],
     ["workers", gitOn && mcpOk.reason !== SERVER_NO_SPLIT],
@@ -2090,26 +2086,23 @@ export function NewSessionDialog() {
                   </label>
 
                   {gitOn && (
-                    // The one Fast-track choice for a single session: a
-                    // session made from the form goes as far as this says.
-                    // Open PR / Merge need GitHub: greyed, with the menu's
-                    // own sentence as the reason, until it is connected.
+                    // The route of a single session (SPEC §7.3): Just the
+                    // agent or one of the four lane routes. Open a PR / Merge
+                    // need GitHub: greyed, with the sentence as the reason,
+                    // until it is connected.
                     <div id="new-ft-row" className="rt-row rt-row-top" data-caps="git">
-                      <span className="rt-label">Goes as far as</span>
+                      <span className="rt-label">Route</span>
                       <div className="rt-ctl">
-                        <Seg
+                        <LaneRoutePicker
                           id="new-lane-form"
-                          label="Goes as far as"
+                          label="Route"
                           value={draft.lane}
                           onChange={draft.setLane}
-                          options={FAST_TRACK_LEVELS.map(({ lane, label }) => {
-                            const why = laneWhy(lane);
-                            return { v: lane, label, title: why || LANE_DESC[lane], disabled: !!why };
-                          })}
+                          disabledReason={Object.fromEntries(LANE_ORDER.map((l) => [l, laneWhy(l)]).filter(([, w]) => w))}
                         />
                         {!prOk && (
                           <p className="nf-opt-help muted" id="new-ft-github" title={prWhy}>
-                            Open PR and Merge when green need GitHub — connect it in{" "}
+                            Open a PR and Merge when green need GitHub — connect it in{" "}
                             <button
                               type="button"
                               className="linklike"

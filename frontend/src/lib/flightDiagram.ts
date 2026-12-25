@@ -1240,7 +1240,7 @@ export function sessionDiagram(rows: readonly Instance[], title: string, opts: S
           kind: "rung",
           row: "main",
           title: LANE_LABEL[r.lane],
-          sub: "goes as far as" + (r.state === "current" && row.autopilot?.note ? " · " + clip(row.autopilot.note, 24) : ""),
+          sub: "route" + (r.state === "current" && row.autopilot?.note ? " · " + clip(row.autopilot.note, 24) : ""),
           state: r.state,
           icon: "ship",
           reason: r.state === "halted" ? reason : "",
@@ -1666,7 +1666,7 @@ export function lineWhere(d: Diagram): string {
   // A halt point stops the route BEFORE its stop runs: "paused before Push ·
   // your halt point", not "paused at Push" (which reads as Push half done).
   const haltPoint = b.tone === "paused" && n.state === "paused" && !!n.step?.halt;
-  const head = n.kind === "rung" ? "goes as far as " : b.tone === "you" ? "needs you at " : b.tone === "halted" ? "halted at " : haltPoint ? "paused before " : b.tone === "paused" ? "paused at " : b.tone === "held" ? "held at " : "at ";
+  const head = n.kind === "rung" ? "route: " : b.tone === "you" ? "needs you at " : b.tone === "halted" ? "halted at " : haltPoint ? "paused before " : b.tone === "paused" ? "paused at " : b.tone === "held" ? "held at " : "at ";
   // A stop with an ask (lib/stopAsks) says it on its own tile, its line
   // under its name and its buttons: the bar says only where it is.
   const tail = n.ask

@@ -83,7 +83,6 @@ function seed() {
     threadComposeTarget: { title: "old", to: "old", seq: 1 },
     mapFocus: { title: "old", seq: 1 },
     diffFocus: { title: "old", path: "x.py", seq: 1 },
-    fastTrackMenu: { title: "old" },
   } as never);
   storage.set(SKY_LAYOUT_KEY, JSON.stringify({ a: { x: 1, y: 1, pinned: true }, old: { x: 5, y: 6, pinned: true } }));
   storage.set("mf_sky_pos", JSON.stringify({ old: { x: 5, y: 6 } }));
@@ -145,7 +144,6 @@ describe("moveSessionTitle", () => {
     expect(s.threadComposeTarget).toMatchObject({ title: "Login fix", to: "Login fix" });
     expect(s.mapFocus?.title).toBe("Login fix");
     expect(s.diffFocus).toMatchObject({ title: "Login fix", path: "x.py" });
-    expect(s.fastTrackMenu?.title).toBe("Login fix");
 
     expect(json("cs_order")).toEqual(s.order);
     expect(json("cs_mru")).toEqual(s.mru);

@@ -41,6 +41,7 @@ import { errMsg } from "./format";
 import { selectSession } from "./sessionActions";
 import { toast } from "./toast";
 import { windowName } from "./windowName";
+import { ROUTE_LABEL, laneOfRoute } from "./autopilot";
 import type { Flight, FlightPlan, FlightStartOn, FlightStep, IntakeDefault, IntakeSourceRef, StepKindDef } from "./flights";
 
 const enc = encodeURIComponent;
@@ -245,12 +246,17 @@ export interface StartBody {
  * it names — for a form that shows it under that field (no card). */
 export async function takeOffResult(body: StartBody): Promise<SaveResult & { flight: Flight | null }> {
   try {
-    const d = await api<{ flight?: Flight }>("/api/flights/start", { json: body });
+    const d = await api<{ flight?: Flight | null; route?: string }>("/api/flights/start", { json: body });
     const flight = d?.flight || null;
     void refreshFlights();
     if (flight?.session) {
       toast(startedText(flight));
       void openWhenReady(flight.session);
+    } else if (d?.route) {
+      // One of the four lane routes: the session's lane is armed, no flight.
+      const lane = laneOfRoute(d.route);
+      void refreshInstances();
+      if (lane) toast("Started: " + ROUTE_LABEL[lane]);
     }
     return { ...SAVED, flight };
   } catch (err) {

@@ -1073,8 +1073,9 @@ the shared flights query when it is cached, else the row's `flight` field):
   appended to the live flight one by one, or — no flight yet — a flight of
   that flyway on this session (`POST /api/flights/start {plan_id, title}`).
 
-Toggling ⏩ fast-track on a session therefore shows up as rung boxes appearing
-on its line (the ⏩ code path itself is unchanged), and adding a ship stop
+Putting a session on a lane route (Commit, Push, Open a PR, Merge when
+green) therefore shows up as rung boxes appearing on its line (the lane code
+path itself is unchanged), and adding a ship stop
 through + when no fast-track is armed just works through the flight. The same
 diagram, compact and on one row (no family; the session box counts its
 workers), is each card under the Overview drawer's *Landed*.
@@ -1101,8 +1102,8 @@ workers), is each card under the Overview drawer's *Landed*.
   and **Skip** for the current stop, the `reason` in its red box, and
   **Resume** in the ⋯.
 - **The pane while a flight drives it** (`running`, `waiting_you`, `paused`):
-  the guided next-step button AND the ⏩ fast-track toggle are hidden — the
-  flight owns the ship ladder — and both come back once it is `halted`,
+  the guided next-step button is hidden (1.0: the tile's ⏩ toggle is gone)
+  — the flight owns the ship ladder — and it comes back once it is `halted`,
   `done` or `cancelled`.
 - **"Perch:" once.** A perch is labelled `Perch: <title>` on the rail and the
   boxes and `Perched on you: <title>` in the bell, unless its title already
@@ -1163,6 +1164,38 @@ verify / reviews / checks / *you* / ticket step and nothing asking first (so
 `pr` = agent→commit→push→open PR, and `merge` is a plain merge with no approve
 step). The full built-in ("Ticket to merge" …) is opt-in: pick it as the
 source's `plan` or at start.
+
+### The four lane routes (1.0: "Goes as far as" is gone)
+
+"Goes as far as" is four one-stop built-in routes (SPEC §7.3, OD-24):
+**Commit** (`builtin:lane-commit`), **Push** (`builtin:lane-push`), **Open a
+PR** (`builtin:lane-pr`) and **Merge when green** (`builtin:lane-merge`).
+Each is one Ship stop and carries a `lane` field in `GET
+/api/flights/plans`; the route picker's chip 0, **Just the agent**
+(`"none"`), is the old Off. The lane machinery (`core.lanes`, the autopilot)
+is their implementation, so nothing about how a session ships changed:
+
+- `POST /api/flights/start {title, plan_id: "builtin:lane-push"}` IS `POST
+  /api/instances/{title}/lane {lane: "push"}` — same record, same refusals —
+  and answers `/lane`'s body plus `flight: null` and `route`. No flight is
+  made. Without a `title` it is 400 `needs_title`.
+- A source or repo whose `plan` is a lane route flies the ship ladder of
+  that depth (`flights.intake_plan_of`), exactly what the same `depth`
+  flew; a source's standing Merge when green reads as Open a PR (a source
+  never merges by itself). One item's own Start may merge.
+- They are fixed: `POST /api/flights/plans` refuses to edit one, and a
+  stored or synced copy keeps only its star and place in the picker.
+- Saved 0.x values are **read** as routes, never rewritten
+  (`lanes.default_route`, `lanes.saved_routes`): a source's or repo's
+  `depth` is its default route; Settings' `repository.fasttrack_depth`
+  stays the route a **batch** starts on (`/api/config` `batch_route`). A
+  single new session starts on `repository.default_route` (Settings ›
+  Routes & checks, `/api/config` `default_route`, blank = Just the agent),
+  which is deliberately not filled from the old value: 0.x started a single
+  session at Agent only.
+- A Ship stop whose autopilot record is gone once it finished is judged
+  from git: a rung git proves reached is done, never failed (Retry used to
+  ship it a second time).
 
 ## As built: where the backend differs from (or adds to) the contract
 
@@ -5750,7 +5783,7 @@ once. The last stop leaves the cursor. Returns `{flight, sha}`.
 
 - **`flight_kinds/_hooks.py`** (not a kind) has the token store: `mint(fid, sid, kind)` gives back the stop's unspent token if it has one (after a restart, or a retry after a timeout), otherwise it mints `token_hex(16)`. Tokens persist in `<flights dir>/hook_tokens.json` (mode 600) and are spent on use; spent ones are pruned after 30 days. The module builds ONE router, registered through `listen`'s `Kind.router`. It is built by `_build_router()`, which returns None without the web extra, so `flights` still imports there. The module drops `from __future__ import annotations` so that FastAPI sees real `Request` types on the nested routes. A token is accepted only while its stop is the flight's current step in the expected state (listen `running`, someone `waiting_you`) and `detail.token` matches. Anything else answers 404.
 - **auth.py**: `_PUBLIC_FLIGHT_HOOK` + `_public_flight_hook_route(scope)` (HTTP only; POST to either shape, GET only to `/done`), consulted beside `_public_voice_act_route`.
-- **`listen`**: run → `detail {token, url, full_url?}` (`full_url` when `mobile_announce.act_base()` knows this device's address), note "waiting at <url>". A POST body is read up to 256 KB (413 above that). It is stored as JSON when it parses within 8 KB; otherwise it is stored as text cut to 8 KB, with `detail.truncated`. The **route** does the `match` check: a body without the match is kept in `detail.ignored` (last 2000 chars) and gets a 202, and the token stays armed. A match → `detail.payload`, token spent, loop woken, 200. Judge: payload → done "heard". If `match` was edited after the payload arrived → `run` (re-arm with a fresh token; the old payload is dropped). Timeout → fail "nothing arrived in N min"; a lost token → `run`.
+- **`listen`**: run → `detail {token, url, full_url?}` (`full_url` when `mobile_announce.act_base()` knows this device's address), note "waiting for the hook" (never the URL: the note goes into the session row, events and history every screen and paired phone reads, and the token is the credential that moves the route on; the URL stays in `detail`, which a paired phone's answers drop). A POST body is read up to 256 KB (413 above that). It is stored as JSON when it parses within 8 KB; otherwise it is stored as text cut to 8 KB, with `detail.truncated`. The **route** does the `match` check: a body without the match is kept in `detail.ignored` (last 2000 chars) and gets a 202, and the token stays armed. A match → `detail.payload`, token spent, loop woken, 200. Judge: payload → done "heard". If `match` was edited after the payload arrived → `run` (re-arm with a fresh token; the old payload is dropped). Timeout → fail "nothing arrived in N min"; a lost token → `run`.
 - **`call`**: urllib on a thread into the module's `_JOBS`, read by `observe`. Content-Type is guessed (JSON for a `{`/`[` body) unless a header sets it. Placeholders fill `url` and `body` (`{receipt}` = the nearest earlier stop in state `done`). It reads at most 1 MB and keeps a 2000-char tail. A network error → fail "no answer from <host>: …". Headers are never logged or stored in `detail`.
 - **`someone`**: `apply` does park a `you` action returned from `_perform` (verified: `_record_outcome` → `apply` → `waiting_you`), so run sends and returns `{"action": "you", note: text, detail: {items, token, done_url, sent_to, receipt: "done by you"}}`. The link's Done writes `receipt`/`note` "done by <who>" (or "done by someone" for a webhook ask) and `detail.by = "someone"`, then calls `flight_driver.operate(…, "done")`. Your own Done keeps the preset "done by you". The peer path: the link whose `peer_name` matches `who` (case-blind) → `PeerService.human_message`. The webhook gets `{text, items, done_url}`, and `text` carries the items and link too (Slack shows only `text`).
 - **Open**: (1) `flights.you_text` has no `someone` branch, so the perch's push/event text is the stop's title, not its `text` (`ss.note` holds the text). That fix is one line in `flights.py`, which is outside this fence. (2) With no tailnet phone URL, the done link is relative (`/api/hooks/flight/<t>/done`) and useless to a peer. (3) Spent `listen`/`someone` tokens of a deleted flight still answer 404 through the step check; nothing calls `_hooks.forget_flight` yet.

@@ -97,6 +97,18 @@ _ROWS_RANGE = (4, 500)
 _COLS_RANGE = (10, 1000)
 
 
+def bounded_dims(frame: dict) -> "tuple[int, int]":
+    """A resize frame's ``(rows, cols)`` held to the same ranges a socket may
+    start at (:func:`initial_dims`): a client can't make the shared window
+    absurdly large or small. Raises on a frame without numbers."""
+    rows = int(frame["rows"])
+    cols = int(frame["cols"])
+    return (
+        min(max(rows, _ROWS_RANGE[0]), _ROWS_RANGE[1]),
+        min(max(cols, _COLS_RANGE[0]), _COLS_RANGE[1]),
+    )
+
+
 def initial_dims(ws: Any) -> "tuple[int, int]":
     """The (rows, cols) a terminal websocket's PTY client starts at: the
     page's own fitted size (``?rows=&cols=`` on the socket URL, both or

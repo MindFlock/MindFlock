@@ -1,6 +1,8 @@
 /** The fast-track choice as a dialog draws it: the same rungs and the same
- * "Ask me before it ships" as the ⏩ picker (lib/laneActions owns the words),
- * laid out as a segmented control for a form. The New dialog ("Fast-track
+ * "Ask me before it ships" everywhere (lib/laneActions owns the words), as
+ * the route picker (`routes`: New, where the rungs are the four built-in
+ * routes, SPEC §7.3) or a segmented control for a form (the Commit dialog's
+ * "Then, by itself"). The New dialog ("Fast-track
  * to" / "Fast-track each to" — Intake's "Start together" opens New) and the
  * Commit dialog ("Then fast-track to") both draw this one component, so a
  * rung can never read differently in two places. */
@@ -14,6 +16,7 @@ import {
   askFirstApplies,
   type Lane,
 } from "../../lib/laneActions";
+import { LaneRoutePicker } from "../routes/LaneRoutePicker";
 
 /** A small segmented control: one pressed button out of a few. */
 export function Seg<T extends string>({
@@ -60,6 +63,7 @@ export function FastTrackChoice({
   laneTitle,
   disabledReason,
   askReason,
+  routes,
 }: {
   /** The segmented control's id; the checkbox is `${id}-ask`. */
   id: string;
@@ -79,11 +83,17 @@ export function FastTrackChoice({
   disabledReason?: Partial<Record<Lane, string>>;
   /** Why "ask me first" can't be used here, overriding the Off rule. */
   askReason?: string;
+  /** Draw the route picker (Just the agent + the four lane routes) instead
+   * of the segmented control. */
+  routes?: boolean;
 }) {
   const askWhy =
-    askReason || (askFirstApplies(value) ? "" : "Goes as far as Agent only: nothing is committed, pushed or merged for you");
+    askReason || (askFirstApplies(value) ? "" : "Just the agent: nothing is committed, pushed or merged for you");
   return (
     <>
+      {routes ? (
+        <LaneRoutePicker id={id} label={label} value={value} onChange={onChange} lanes={lanes} disabledReason={disabledReason} />
+      ) : (
       <Seg
         id={id}
         label={label}
@@ -96,6 +106,7 @@ export function FastTrackChoice({
         }))}
         onChange={onChange}
       />
+      )}
       <label
         className={"check rt-ask" + (askWhy ? " disabled" : "")}
         title={askWhy || ASK_FIRST_DESC}
@@ -108,9 +119,9 @@ export function FastTrackChoice({
           onChange={(e) => onAskFirst(e.target.checked)}
         />
         {ASK_FIRST_LABEL}
-        {/* Greyed because fast-track is Off: said on its face, not only in
-            a tooltip, so it doesn't read as broken. */}
-        {askWhy && !askReason && <span className="muted"> (needs Commit or further)</span>}
+        {/* Greyed because the route is Just the agent: said on its face,
+            not only in a tooltip, so it doesn't read as broken. */}
+        {askWhy && !askReason && <span className="muted"> (needs a route that commits)</span>}
       </label>
     </>
   );

@@ -230,30 +230,27 @@ def test_topbar_tracks_fullscreen_only_in_a_native_title_bar_shell():
     assert "off()" in body  # and unsubscribed on unmount
 
 
-def test_topbar_defines_the_swapping_cluster_exactly_once():
-    """The point of hoisting logo / theme / bell into consts: the two layouts
-    render the same elements and can't drift apart."""
+def test_topbar_draws_each_piece_once_with_no_mac_mirror():
+    """1.0 (SPEC §5.1.1, T-019): the logo starts at 76 px on a Mac and the
+    right group ends at the gear on every platform, so nothing swaps sides:
+    the logo and the bell are drawn once, ungated, and there is no .tb-end."""
     tsx = _src(_TOPBAR_TSX)
     assert tsx.count('id="brand-logo"') == 1
-    assert tsx.count('id="theme-btn"') == 1
-    assert tsx.count("onClick={toggleTheme}") == 1
-    assert tsx.count("<NotificationsBell />") == 2  # one per placement, gated
-    # Left-hand placement (Windows/Linux/browser) is gated off on mac...
-    for gated in (
-        "{!mac && logo}",
-        "{!mac && themeToggle}",
-        "{!mac && <NotificationsBell />}",
-    ):
-        assert gated in tsx, gated
-    # ...and the mirrored .tb-end exists only there.
-    assert '{mac && (\n        <div className="tb-end">' in tsx
+    assert tsx.count("<NotificationsBell />") == 1
+    assert 'id="theme-btn"' not in tsx
+    assert "{!mac &&" not in tsx
+    assert "tb-end" not in tsx
 
 
-def test_topbar_mac_cluster_sits_after_the_drag_region():
-    """.tb-end has to follow .tb-drag so the flexible handle keeps the width and
-    the cluster hugs the right edge."""
+def test_topbar_keeps_a_drag_gutter_each_side_of_the_top_box():
+    """The flexible handles keep the width, at least 16 px each, so the window
+    can always be dragged (acceptance f)."""
     tsx = _src(_TOPBAR_TSX)
-    assert tsx.index('className="tb-drag"') < tsx.index('className="tb-end"')
+    box = tsx.index("<TopBoxSlot showMic={showMic} />")
+    drags = [m.start() for m in re.finditer(r'<span className="tb-drag"', tsx)]
+    assert len(drags) == 2
+    assert drags[0] < box < drags[1]
+    assert re.search(r"\.tb-drag \{[^}]*min-width: 16px;", _src(_TOPBAR_CSS))
 
 
 # --------------------------------------------------------------------------- #
@@ -263,11 +260,13 @@ def test_topbar_mac_cluster_sits_after_the_drag_region():
 
 def test_shipped_light_gap_matches_the_topbar_css_source():
     """Catches a TopBar.css edit committed without ``npm run build``."""
-    served = _css_block(client.get("/style.css").text, "#topbar[data-mac-lights]")
-    source = _css_block(_src(_TOPBAR_CSS), "#topbar[data-mac-lights]")
+    sel = "#topbar[data-mac-lights] .tb-side-l"
+    served = _css_block(client.get("/style.css").text, sel)
+    source = _css_block(_src(_TOPBAR_CSS), sel)
     assert source, "the data-mac-lights rule vanished from TopBar.css"
     pad = re.compile(r"padding-left:\s*([\w.]+)")
     assert pad.search(served) and pad.search(source)
     assert pad.search(served).group(1) == pad.search(source).group(1)
-    # 13px origin + 3 x 12px buttons + 2 x 8px gaps + breathing room.
-    assert pad.search(source).group(1) == "78px"
+    # SPEC §5.1.1: the first 76 px are the traffic lights' (x 13, three 12 px
+    # buttons, two 8 px gaps, breathing room); the logo starts there.
+    assert pad.search(source).group(1) == "76px"

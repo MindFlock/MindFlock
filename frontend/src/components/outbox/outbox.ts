@@ -82,8 +82,8 @@ export function thenText(step: string | undefined, laneTarget: string | undefine
   const to = LADDER.indexOf(lane);
   if (from < 0 || to <= from) {
     return s === "commit"
-      ? "stays local — it goes as far as commit"
-      : "it goes as far as " + (STEP_WORD[s] || s);
+      ? "stays local — its route ends at commit"
+      : "its route ends at " + (STEP_WORD[s] || s);
   }
   return "then " + LADDER.slice(from + 1, to + 1).map((x) => STEP_WORD[x]).join(", ");
 }

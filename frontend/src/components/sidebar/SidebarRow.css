@@ -770,41 +770,6 @@
   color: var(--muted);
 }
 
-#view-modes {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-}
-
-#view-modes .vm-label {
-  font-size: 11px;
-  color: var(--muted);
-  margin-right: 2px;
-}
-
-#view-modes .vm {
-  flex: 1;
-  cursor: pointer;
-  font-size: 11px;
-  padding: 3px 0;
-  min-height: var(--ctl-h-sm);
-  border-radius: var(--radius);
-  border: 1px solid var(--border);
-  background: var(--panel-2);
-  color: var(--text);
-}
-
-#view-modes .vm:hover {
-  border-color: var(--accent);
-}
-
-#view-modes .vm.active {
-  background: var(--accent);
-  border-color: var(--accent);
-  color: var(--accent-ink);
-}
-
-
 /* A finished group's lead: its PR, or the compare page when the release had
    to hand the PR over to the browser. */
 .inst .lineage .lead-link {

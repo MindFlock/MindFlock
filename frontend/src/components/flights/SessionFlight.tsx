@@ -39,16 +39,24 @@ import { flywayDiagram, hasSessionDiagram } from "../../lib/flightDiagram";
 import { windowName } from "../../lib/windowName";
 import { showInSky } from "../../lib/viewMode";
 import { savePlan, takeOff } from "../../lib/flightsApi";
+import { laneChoice, laneLockReason, pickFastTrack } from "../../lib/laneActions";
+import { LANE_ORDER, ROUTE_LABEL, type Lane } from "../../lib/autopilot";
+import { LaneRoutePicker } from "../routes/LaneRoutePicker";
 import { FlightChain } from "./FlightChain";
 import "./SkyChain.css";
 import "./Sky.css";
 import { FlightMenu, FlyAgain } from "./FlightStrip";
 import { DescribeField } from "./StopParts";
 import { useSessionLine } from "./useSessionLine";
-import { Bird } from "./Bird";
 import { OwedNote } from "./PerchAsks";
 import { owedGroups, owedNoteOf } from "../../lib/stopAsks";
 import "./Flights.css";
+
+/** Every lane route greyed with `why` (a copy window, a team run's member:
+ * someone else carries its branch), or nothing. */
+export function lockAll(why: string): Partial<Record<Lane, string>> | undefined {
+  return why ? Object.fromEntries(LANE_ORDER.map((l) => [l, why])) : undefined;
+}
 
 /** How many saved stops the tab shows as cards before "More…". */
 export const SAVED_SHOWN = 3;
@@ -69,7 +77,6 @@ function FlywayCard({ plan, kinds, onFly, onStartAt, busy }: { plan: FlightPlan;
   return (
     <div className="fl-flyway-card">
       <div className="fl-flyway-card-head">
-        <Bird size={14} />
         <strong>{plan.name}</strong>
         {plan.builtin && <span className="fl-builtin-tag">Built-in</span>}
       </div>
@@ -120,7 +127,6 @@ export function SessionFlight({ inst, active = true }: { inst: Pick<Instance, "t
   return (
     <div className="fl-session" data-tour="flights-session">
       <div className="fl-session-head">
-        <Bird size={15} />
         {flight ? (
           <>
             <strong>{flight.plan_name}</strong>
@@ -139,8 +145,8 @@ export function SessionFlight({ inst, active = true }: { inst: Pick<Instance, "t
           </>
         ) : diagram.mode === "ladder" ? (
           <>
-            <strong>Goes as far as</strong>
-            <span className="muted">tack a stop on and the route takes over its rungs</span>
+            <strong>{ROUTE_LABEL[laneChoice(row).lane]}</strong>
+            <span className="muted">route · tack a stop on and the route takes over its stops</span>
           </>
         ) : (
           <>
@@ -158,6 +164,20 @@ export function SessionFlight({ inst, active = true }: { inst: Pick<Instance, "t
         </button>
       </div>
       {cancel.node}
+      {!flight && (
+        // Switch or end a lane route here (Just the agent · Commit · Push ·
+        // Open a PR · Merge when green): what the tile's ⏩ picker did,
+        // until the tile's own route chip (T-041). Saved routes start from
+        // the cards below.
+        <div className="fl-lane-route" id={"fl-lane-route-" + title}>
+          <LaneRoutePicker
+            label="Route"
+            value={laneChoice(row).lane}
+            onChange={(lane) => void pickFastTrack(title, windowName(title), lane, laneChoice(row).askFirst)}
+            disabledReason={lockAll(laneLockReason(row))}
+          />
+        </div>
+      )}
       {/* The same n8n-style chain the Sky draws (FlightChain). */}
       <FlightChain title={title} line={line} kinds={kinds} label={"What " + windowName(title) + " is doing and will do"} />
       {line.palette}

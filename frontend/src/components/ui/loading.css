@@ -1,0 +1,59 @@
+/* ui/Loading: one bird circling, in flight (SPEC §3.1, OD-48). The bird
+   keeps level while it goes round; with reduced motion it only glides. */
+.ui-loading {
+  display: grid;
+  justify-items: center;
+  gap: var(--s2);
+  color: var(--muted);
+}
+
+.ui-loading-sky {
+  position: relative;
+  width: calc(var(--s6) * 2);
+  height: calc(var(--s6) + var(--s4));
+}
+
+.ui-loading-bird {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: var(--s5);
+  height: var(--s5);
+  margin: calc(var(--s5) / -2) 0 0 calc(var(--s5) / -2);
+  color: var(--text);
+  animation: ui-loading-circle 2.4s linear infinite;
+}
+
+.ui-loading-bird .mf-icon {
+  display: block;
+}
+
+.ui-loading-line {
+  margin: 0;
+  font-size: var(--fs-md);
+  line-height: var(--lh);
+}
+
+@keyframes ui-loading-circle {
+  from {
+    transform: rotate(0deg) translateX(var(--s4)) rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg) translateX(var(--s4)) rotate(-360deg);
+  }
+}
+
+@keyframes ui-loading-glide {
+  from {
+    transform: translateY(calc(var(--s1) / -2));
+  }
+  to {
+    transform: translateY(calc(var(--s1) / 2));
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ui-loading-bird {
+    animation: ui-loading-glide 1.6s ease-in-out infinite alternate;
+  }
+}

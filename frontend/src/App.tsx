@@ -24,6 +24,7 @@ import { dockView, selectRailKey, selectSession } from "./lib/sessionActions";
 import { syncExtensions } from "./extensions/host";
 import { ExtensionDialog } from "./extensions/ExtensionDialog";
 import { TopBar } from "./components/TopBar";
+import { LowerBar } from "./components/LowerBar";
 import { BottomBar } from "./components/bars/BottomBar";
 import { ConnBanner } from "./components/ConnBanner";
 import { MemoryNotice } from "./components/MemoryNotice";
@@ -369,7 +370,10 @@ export default function App() {
         <MemoryNotice />
       </div>
       <StateNotice />
+      {/* The two bars at the top (SPEC §5.1): what you do app-wide, then
+          where you are (the views and the open view's own controls). */}
       <TopBar />
+      <LowerBar />
       {/* The bottom bar (SPEC §5.5): the focused session's facts, usage and memory. */}
       <BottomBar />
       <Sidebar onOpenChat={() => toggleSpecial("chat")} />
@@ -430,7 +434,7 @@ export default function App() {
       <CommandPalette host={host} />
       <ShortcutsSheet />
       <WelcomeTour />
-      {/* The first run: one card, three steps (components/firstrun; a lazy chunk). */}
+      {/* The first run: one card, three steps (components/firstrun). */}
       <FirstRunGate />
       <WhatsNew />
       {/* The coach-mark tour on screen, if any (lib/tours): last, so its card

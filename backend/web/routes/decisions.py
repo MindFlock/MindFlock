@@ -17,7 +17,10 @@
   extras that open a view (Incoming › Scheduled, Your list, a session's
   Map): ``{ok, view, session?}``.
 
-A guest link gets 403. ``decisions.changed`` (``data: {count, counts, ids}``)
+A guest link gets 403; so does a note from a paired phone that may only
+answer (``code: "answer_only"``). Such a phone's No on a card that needs a
+note goes with a fixed one instead: "Declined from an answer-only iPhone, no
+note." (:func:`declined_note`). ``decisions.changed`` (``data: {count, counts, ids}``)
 is emitted on the event bus whenever the list really changes.
 """
 
@@ -33,8 +36,33 @@ from fastapi.responses import JSONResponse
 
 from backend.web.core import decisions as _decisions
 from backend.web.core import guests as _guests
+from backend.web.core import phone_gate as _phone_gate
 
 router = APIRouter()
+
+
+def _answer_only_phone(request: Request) -> bool:
+    """The caller is a paired phone that may only answer (a note is free
+    text to the agent, which such a phone may not send)."""
+    return _phone_gate.is_answer_only(request.scope)
+
+
+def declined_note(request: Request) -> str:
+    """The note a No from an answer-only phone carries in place of the
+    person's words: fixed, written here, never the phone's text. It names the
+    kind of device, not the phone's name (a phone picks its own name at
+    pairing, so the name would be a way to send the agent words)."""
+    from backend.web.core import mobile_access as _ma
+
+    state = request.scope.get("state") or {}
+    rec = (
+        _ma.phone_by_id(str(state.get("phone") or ""))
+        if isinstance(state, dict)
+        else None
+    )
+    word = _ma._word_for(rec) if rec else "phone"
+    return "Declined from an answer-only %s, no note." % word
+
 
 #: The longest note a card takes (the review store keeps this much).
 NOTE_MAX = 4000
@@ -100,6 +128,9 @@ async def _call(
         "headers": headers,
         "client": request.scope.get("client"),
         "server": request.scope.get("server"),
+        # One of a card's own steps: an answer-only phone may make it
+        # (core.phone_gate.phone_verdict). Only built here, in-process.
+        _phone_gate.CARD_STEP_SCOPE_KEY: True,
     }
     done = asyncio.Event()
     sent_body = False
@@ -169,6 +200,11 @@ async def decisions_op(card_id: str, op: str, request: Request) -> JSONResponse:
     if not isinstance(note, str):
         return JSONResponse({"error": "note must be a string"}, status_code=400)
     note = note.strip()[:NOTE_MAX]
+    if note and _answer_only_phone(request):
+        return JSONResponse(
+            {"error": _phone_gate.ANSWER_ONLY_REFUSAL, "code": "answer_only"},
+            status_code=403,
+        )
     cards = await asyncio.to_thread(_decisions.decisions)
     card = _decisions.find(cards, card_id)
     if card is None:
@@ -188,6 +224,11 @@ async def decisions_op(card_id: str, op: str, request: Request) -> JSONResponse:
     # The note rule (SPEC §6.3): the one place a No without a note is
     # refused; MindFlock's own asks never carry ``note_required``.
     no = card.get("no") or {}
+    if op == no.get("op") and no.get("note_required") and not note:
+        if _answer_only_phone(request):
+            # Such a phone may decline but not write: the No goes with a fixed
+            # note so the agent knows it was turned down without a reason.
+            note = declined_note(request)
     if op == no.get("op") and no.get("note_required") and not note:
         return JSONResponse(
             {"error": _decisions.note_refusal(card), "code": "note_required"},

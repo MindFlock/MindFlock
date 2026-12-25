@@ -11,7 +11,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { NeedsYouRow } from "../lib/needsYou";
-import { code, css, fn, has, src } from "./sourceText";
+import { code, css, fn, has } from "./sourceText";
 
 vi.mock("../api/client", async (orig) => ({ ...((await orig()) as object), api: vi.fn(() => Promise.resolve({})) }));
 vi.mock("../lib/toast", () => ({ toast: vi.fn() }));
@@ -135,39 +135,28 @@ describe("the top bar's one count", () => {
     expect(todoBadgeRefreshOn("session.created")).toBe(false);
     expect(todoBadgeRefreshOn(undefined)).toBe(false);
   });
-  it("sit on an item right after Incoming work that never folds, one pill, nothing at zero", () => {
-    const bar = code("components/TopBar.tsx");
-    const intake = bar.indexOf('id="intake-btn"');
-    const todo = bar.indexOf('id="todo-btn"');
-    expect(intake).toBeGreaterThan(0);
-    expect(todo).toBeGreaterThan(intake);
-    expect(todo).toBeLessThan(bar.indexOf('id="schedule-btn"'));
-    const tag = bar.slice(todo - 40, bar.indexOf("</button>", todo));
-    expect(tag).not.toContain("data-fold");
-    expect(tag).toContain("onClick={() => openWaiting()}");
-    expect(has(tag, 'className={"tb-count tb-count-todo " + (todoCount.tone === "need" ? NEED_YOU_COUNT_CLASS : "is-quiet")}')).toBe(true);
-    // Its word is "Needs you" (the unity A/B), and its name says what the
-    // number counts ("Needs you, 6 need you").
+  it("sit on the lower bar's Needs you tab, right after Routes: one neutral number, nothing at zero (T-019)", () => {
+    const bar = code("components/LowerBar.tsx");
+    const routes = bar.indexOf('id: "view-routes-btn",');
+    const todo = bar.indexOf('id: "todo-btn",');
+    expect(routes).toBeGreaterThan(0);
+    expect(todo).toBeGreaterThan(routes);
+    expect(todo).toBeLessThan(bar.indexOf('id: "view-terminals-btn",'));
+    expect(has(bar, '"needs-you": () => openWaiting(),')).toBe(true);
+    expect(has(bar, "const tally = todoTally(needsYouCount(useNeedsYou()), useTodoBadge());")).toBe(true);
+    expect(has(bar, "const pill = placePill(tally);")).toBe(true);
+    // Its name says what the number counts ("Needs you, 6 need you").
+    expect(has(bar, "needsWords: pill?.label,")).toBe(true);
+    expect(has(bar, 't.count > 0 ? t.label + ", " + (t.countWords || t.count) : iconOnly ? t.label : undefined')).toBe(true);
     expect(hub.NEEDS_YOU_DOOR).toBe("Needs you");
-    expect(tag).toContain("{NEEDS_YOU_DOOR}");
-    expect(has(tag, 'aria-label={todoCount ? NEEDS_YOU_DOOR + ", " + todoCount.label : NEEDS_YOU_DOOR}')).toBe(true);
-    expect((tag.match(/className=\{?"tb-count/g) || []).length).toBe(1);
-    expect(has(bar, "const todo = todoTally(needsYouCount(needs), useTodoBadge());")).toBe(true);
-    expect(has(bar, "const todoCount = placePill(todo);")).toBe(true);
-    expect(has(bar, 'title={placeTitle(todo, keys("decisions")) + (outViews.has("todo") ? " — in its own window: click to show it" : "")}')).toBe(true);
-    // Needs you is the ONE door (the owner, 2026-12-15: "having needs you
-    // and your list seems redundant"): no Your list button and no fold slot
-    // for it; its tooltip says your own list is in there.
+    // Needs you is the ONE door (the owner, 2026-12-15): no Your list tab.
     expect(bar).not.toContain("mylist");
     expect(bar).not.toContain("YOUR_LIST");
-    const raw = src("components/TopBar.tsx");
-    expect(raw).toContain("New, Incoming work, Needs you and the palette never fold.");
-    // The purple pill is gone: one colour (the attention fill) for what needs
-    // you, an outline in the bar's own ink for work to check.
-    expect(css("components/TopBar.css")).toContain("#topbar .tb-count.mf-count-need-you {");
-    expect(css("components/TopBar.css")).toContain("#topbar .tb-count.tb-count-todo.is-quiet {");
-    expect(css("components/TopBar.css")).not.toContain("#7d56f4");
-    expect(bar).not.toContain("tb-count-blocking");
+    // One colour for what needs you (the amber icon); the number is neutral.
+    const sheet = css("components/LowerBar.css");
+    expect(sheet).toMatch(/\.lb-n \{[^}]*color: var\(--muted\);/);
+    expect(sheet).not.toContain("#7d56f4");
+    expect(code("components/TopBar.tsx")).not.toContain('id="todo-btn"');
   });
 });
 
