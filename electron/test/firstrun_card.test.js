@@ -324,13 +324,17 @@ test('the hand-off: the step and agent ride with ?setup=1 only, step 2 only for 
 
 test('the tiles: found from the folders agents install into, no command run; no state on Windows', () => {
   const m = mainCard()
-  const present = new Set(['/home/u/.local/bin/codex', '/logos/claude.svg'])
+  // Paths are joined the way the machine running the test joins them (the
+  // code uses the host's path module), so this holds on a Windows runner too.
+  const codexBin = path.join('/home/u', '.local/bin', 'codex')
+  const claudeLogo = path.join('/logos', 'claude.svg')
+  const present = new Set([codexBin, claudeLogo])
   const list = m.listCardAgents({
     platform: 'linux', env: { PATH: '/usr/bin' }, home: '/home/u',
     exists: (p) => present.has(p), logoDir: '/logos',
   })
   assert.deepEqual(JSON.parse(JSON.stringify(list.map((a) => [a.id, a.found]))), [['claude', false], ['codex', true], ['gemini', false], ['opencode', false]])
-  assert.equal(list[0].logo, 'file:///logos/claude.svg')
+  assert.equal(list[0].logo, require('url').pathToFileURL(claudeLogo).href)
   assert.equal(list[1].logo, '', 'a logo file the build lacks: none')
   const win = m.listCardAgents({ platform: 'win32', env: {}, home: 'C:\\u', exists: () => true, logoDir: '' })
   assert.ok(win.every((a) => a.found === null))
