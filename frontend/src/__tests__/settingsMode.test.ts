@@ -39,8 +39,8 @@ const { pendingFields, prefFieldFor, PREF_DEFAULTS } = await import("../lib/pref
 const { useUi } = await import("../state/store");
 const { QueryClient, QueryClientProvider } = await import("@tanstack/react-query");
 
-/** The page's sections in nav order (SPEC §9.3; the registry's ids), less
- * Experimental (T-162). */
+/** The page's sections in nav order (SPEC §9.3; the registry's ids);
+ * Experimental is always there, last (SPEC §9.7). */
 const SECTION_ORDER = [
   "general",
   "appearance",
@@ -61,6 +61,7 @@ const SECTION_ORDER = [
   "health",
   "updates",
   "extensions",
+  "experimental",
 ];
 const GROUP_HEADINGS = ["You", "Agents", "Work", "Devices & people", "MindFlock"];
 

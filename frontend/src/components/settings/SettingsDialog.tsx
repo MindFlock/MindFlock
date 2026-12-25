@@ -54,6 +54,7 @@ import { Doctor } from "./screens/Doctor";
 import { SystemLogs } from "./screens/SystemLogs";
 import { Advanced } from "./screens/Advanced";
 import { Extensions } from "./screens/Extensions";
+import { CodeTree } from "./experimental/CodeTree";
 import { Traffic } from "./screens/Traffic";
 import { TourButton } from "../onboarding/TourButton";
 import type { TourId } from "../../lib/tours";
@@ -135,6 +136,9 @@ export const SCREENS = [
   // clicks), not something an end user's build needs — filtered out below
   // unless this is a --mindflock-dev shell.
   { key: "traffic", label: "Site traffic", group: "Help and upkeep", advanced: true, lede: "MindFlock's own reach: stars, downloads and link clicks.", el: (p) => <Traffic {...p} /> },
+  // The last section, always in the nav (SPEC §9.7). Holds the Code tree
+  // switch today (OD-82); T-162 gathers the other experiments into it.
+  { key: "experimental", label: "Experimental", group: "Help and upkeep", lede: "Advanced, rarely needed or unfinished. Each is off until you turn it on, unless you already used it.", el: () => <CodeTree /> },
 ] as const satisfies readonly ScreenDef[];
 
 /** A nav item's tooltip: its lede, and the precise term when the label is
@@ -224,8 +228,7 @@ export interface SettingsSectionDef {
 }
 
 /** The sections (SPEC §9.3), in nav order. Ids, labels and ledes are the
- * registry's (docs/schemas/settings.registry.json). Experimental joins with
- * T-162. */
+ * registry's (docs/schemas/settings.registry.json). */
 export const SECTIONS = [
   { id: "general", group: "you", label: "General", icon: "gear", lede: "Help, sessions and start-up.", parts: [{ screen: "general" }] },
   { id: "appearance", group: "you", label: "Appearance", icon: "moon", lede: "How MindFlock looks, on all your devices.", parts: [{ screen: "appearance" }] },
@@ -288,6 +291,8 @@ export const SECTIONS = [
       { screen: "traffic", title: "Site traffic", drill: true, dev: true },
     ],
   },
+  // Always in the nav, last (SPEC §9.7, OD-82). T-162 fills it out.
+  { id: "experimental", group: "mindflock", label: "Experimental", icon: "idea", lede: "Advanced, rarely needed or unfinished.", parts: [{ screen: "experimental" }] },
 ] as const satisfies readonly SettingsSectionDef[];
 
 export type SettingsSectionId = (typeof SECTIONS)[number]["id"];

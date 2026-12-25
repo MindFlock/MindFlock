@@ -3055,16 +3055,58 @@ that listed the Thread drops it silently. The agents' mailbox (MCP
 
 ## Code map (Map tab): the Code Tree, zones and the plan loop
 
-Every git session can open a **Map** (⋯ → *Map*, the palette's *Map*, the
-`M` chord; never without git). It answers "what is this code, where is this
-agent working, what depends on what it changed, and what may it touch at all"
-— as one picture of the worktree, the **Code Tree**. It is not a default tab
-of the pane header any more (switch it on in Customize → Pane header to keep
-it there): it comes when it helps.
+Every git session can open a **Map** (⋯ → *Code map*, the palette's *Map*,
+the `Ctrl+K M` chord; never without git). It answers "what is this code, where
+is this agent working, what depends on what it changed, and what may it touch
+at all" — as one picture of the worktree, the **Code Tree**.
+
+**The Code tree switch (OD-82).** The tile has **no Map tab** unless
+**Settings › Experimental › Code tree** is on (per browser, `mf_code_tree`,
+`components/settings/experimental/CodeTree.tsx`). It is off on a new install;
+a browser that opened a Map in the last 30 days (`mf_codemap_seen`) finds it
+on, marked *On: you used it before*, and that first value is written down so
+it never flips later by itself. On, the default tile head shows the Map tab
+again for git sessions (a customized head keeps the person's choice), the Map
+arrives by itself as below, and each Diff file header gets its **Map** button
+back. Either way nothing builds the tree ahead of a click: no pane prefetches
+it and the server does not warm it at boot; it is built when its tab is
+opened.
+
+**The rules are not behind the switch.** Keep out, Only here, fences, the
+push gate and Plan first are enforced by the server whether the switch is on
+or off. Every link that lands on them still opens the Map panel, as the tab
+you are on, with the switch off: ⋯ → *Code map*, `Ctrl+K M`, the palette's
+*Map*, the rail's zone chip, a refused push or a commit warning (*Open map*), the Make PR dialog's
+*Could break*, a red-zone toast, a plan card in Needs you, Your list's plan rows, the Sky's
+*Review the plan*, and New's *Plan first*. Leave that tab and, with the
+switch off, it leaves the head.
+
+**What the Map knew that mattered** is on the Diff tab (below), always.
+
+### A changed file's facts (Diff tab)
+
+Each file header on the Diff tab (and the one-file view's toolbar) carries,
+when true, two facts (`components/grid/DiffFacts.tsx`):
+
+- **also changed by billing-export** — amber, with the merge icon: another
+  started session on the same repo has its own uncommitted or unmerged change
+  in the same file. Tooltip: *billing-export changed this file too. Whichever
+  is merged second has to be redone on top of the first.* Several names read
+  "a, b and 3 more".
+- **3 files import it** — muted: how many files of this worktree import it.
+  Tooltip: *A change here can break them.*
+
+The server works them out (`GET /api/instances/{title}/diff/facts`,
+`backend/web/core/file_facts.py`) from each session's changed files (against
+its fork point) and the import index the Code tree keeps; nothing runs at
+session start. The tab asks when it opens and again whenever any session of
+the same repo moves its diff stats in the session list (a turn that ended with
+an edit, a commit, a revert), so both sides name each other within one turn.
+An older server without the route shows no facts.
 
 ### When the Map shows up by itself
 
-The Map **arrives**; it never takes over. In the moments below, the session's
+Only with the Code tree switch on. The Map **arrives**; it never takes over. In the moments below, the session's
 pane header gains a **Map** tab with a small gold dot, and its tooltip says
 why it is there (*Map — the agent's plan names 4 files — see them before you
 say Go.*). It never switches the tab you are on, never moves the keyboard,
@@ -3400,25 +3442,17 @@ course (hover for the paths that were in force).
 draws unless it is showing and the window is visible (`GET …/code-map/live`
 every 2 s).
 
-**Preload.** Opening the Map used to pay for everything at once: the server
-listed the files and read every source file for the import graph (about 3 s for
-a 3k-file repo after a restart), then the browser laid the tree out. Now three
-things happen ahead of the click, so the first open is a cache hit:
+**No preload (OD-82).** The Map is the **Code tree** now, off by default in
+Settings › Experimental, and nothing builds it ahead of a click: no pane
+prefetches it on focus and the server does not warm every session at boot
+(`MINDFLOCK_CODE_MAP_WARM=1` brings that boot warm-up back for a developer; it
+never runs under pytest). The tree is built when its tab is opened:
 
-- **The focused pane prefetches** its Map 1.5 s after it gets focus (git
-  sessions, not already on the Map): `GET …/code-map` once, then the layout, into
-  the same caches the tab reads. Nothing polls until the tab is opened, and
-  only the focused pane does this, never all nine.
-- **The server warms every session at boot**, one worktree at a time, starting
-  45 s after boot (past the 30 s quiet window and the background revive's
-  start, so it never competes with terminals and agents coming up), within 90 s
-  in all (`MINDFLOCK_CODE_MAP_WARM=0` turns it off; it never runs under
-  pytest). A Map opened before then still gets the prefetch below.
 - **The per-file scan memo is kept on disk**
   (`~/.mindflock-assistant/.code-map-cache/`), so a restart re-reads only the
   files that changed since.
 
-Measured with a server made to take 3 s for the snapshot: the Map became usable
+Measured before OD-82 removed the prefetch, with a server made to take 3 s for the snapshot: the Map became usable
 3.2 s after the click without the prefetch and 0.4 s after it with the prefetch. The layout search runs in a Web Worker (`/codetree-worker.js`)
 behind a "Growing the tree…" state with progress (a failed layout says
 "Couldn't grow the tree" with **Retry**); its placements are cached

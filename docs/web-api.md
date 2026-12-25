@@ -970,6 +970,7 @@ still live.
 | Method | Path | Returns |
 |---|---|---|
 | GET | `/api/instances/{title}/diff-stamp` | `{stamp}` — a fingerprint of what the session's diff depends on (HEAD, the fork point, the changed paths with their mtime and size; two quick git reads, no diff), `null` when it can't be told. An open Diff tab asks about once a second and loads the diff again when it moves; nothing asks while no Diff tab is on screen |
+| GET | `/api/instances/{title}/diff/facts` | `{files: [{path, status, added, removed, also_changed_by: [title], also_more, imported_by}], imports_partial, at}` — a changed file's facts for the Diff tab (`core/file_facts.py`): `also_changed_by` = other started sessions on the same repo whose own change (uncommitted, or committed and not merged) touches the same path, at most 8 names in name order with `also_more` counting the rest; `imported_by` = how many files of this worktree import it, off the import index the Code tree keeps (`imports_partial` while a big repo's first read is still incomplete). Built on request from current data (the Diff tab asks when it opens and when any session of the repo moves its diff stats); nothing runs at session start. A guest link sees only the names of sessions it reaches |
 | GET | `/api/instances/{title}/diff?base=fork\|head` | `{added, removed, content, base, error}` — `base=fork` (default) diffs vs the session's fork point, `base=head` vs the current HEAD |
 | GET | `/api/instances/{title}/file-diff?path=<rel>&base=fork\|head` | Whole-file unified diff `{content, error}` |
 
@@ -6411,11 +6412,12 @@ hook files a reply — see [Session events](#session-events-websocket); always o
 toggle, off under pytest unless `server._REPLY_WATCH_LOOP_ENABLED = True`);
 the persisted scroll speed is applied; a banner with
 the local + tailnet mobile URLs (the access token + a QR code if `segno` is
-installed) is printed; each addon's `on_startup` runs; the Code Map warmer
-builds every open session's `GET …/code-map` snapshot in the background (45 s
-after boot, past the quiet window and the revive's start; one worktree at a time, within 90 s; off with
-`MINDFLOCK_CODE_MAP_WARM=0` and always off under pytest), logging `code map
-warmed for N session(s)`. Shutdown reverses addon
+installed) is printed; each addon's `on_startup` runs. The Code Map warmer
+(which builds every open session's `GET …/code-map` snapshot in the background,
+45 s after boot, one worktree at a time, within 90 s, logging `code map warmed
+for N session(s)`) is **off**: the Code tree builds only when its tab is
+opened (OD-82); `MINDFLOCK_CODE_MAP_WARM=1` turns the warmer back on, and it
+is always off under pytest. Shutdown reverses addon
 hooks and cancels background tasks. tmux sessions are *not* touched — they
 outlive the server.
 

@@ -782,6 +782,7 @@ from backend.web.routes import speech as _speech_routes
 from backend.web.routes import voice as _voice_routes
 from backend.web.routes import memory as _memory_routes
 from backend.web.routes import cleanup as _cleanup_routes
+from backend.web.routes import file_facts as _file_facts_routes
 from backend.web.routes import fair_share as _fair_share_routes
 from backend.web.routes import self_watch as _self_watch_routes
 from backend.web.routes import hub as _hub_routes
@@ -8189,9 +8190,11 @@ def _code_map_warm_all(budget_s: float = _CODE_MAP_WARM_BUDGET_S) -> dict:
 
 
 def _code_map_warm_on_start_enabled() -> bool:
-    """``MINDFLOCK_CODE_MAP_WARM=0`` switches the boot warm-up off (a scratch
-    ``serve`` on a slow disk); it is always off under pytest."""
-    if os.environ.get("MINDFLOCK_CODE_MAP_WARM", "1") == "0":
+    """Off: the Code tree (the Map's picture, Settings › Experimental) builds
+    only when its tab is opened, never at boot or session start (OD-82).
+    ``MINDFLOCK_CODE_MAP_WARM=1`` brings the boot warm-up back for a
+    developer who wants it; it is always off under pytest."""
+    if os.environ.get("MINDFLOCK_CODE_MAP_WARM", "0") != "1":
         return False
     return not _restart._under_pytest()
 
@@ -13481,6 +13484,8 @@ app.include_router(_memory_routes.router)
 
 # --- Disk cleanup (the worktree garbage collector): routes/cleanup.py ---------
 app.include_router(_cleanup_routes.router)
+# --- A changed file's facts for the Diff tab: routes/file_facts.py ----------
+app.include_router(_file_facts_routes.router)
 app.include_router(_fair_share_routes.router)
 
 # --- MindFlock's own memory (core.self_watch): routes/self_watch.py ---------
