@@ -34,6 +34,7 @@ import { EventToasts } from "./components/EventToasts";
 import { Sidebar } from "./components/sidebar/Sidebar";
 import { TerminalGrid, type SpecialPaneDesc } from "./components/grid/TerminalGrid";
 import { TopBox, toggleTopBox } from "./components/omnibox/TopBox";
+import { DispatchPanel } from "./components/dispatch/Dispatch";
 import { ShortcutsSheet } from "./components/palette/ShortcutsSheet";
 import { NewSessionDialog } from "./components/dialogs/NewSessionDialog";
 import { SettingsPage } from "./components/settings/SettingsPage";
@@ -432,6 +433,8 @@ export default function App() {
       {/* Ask how something works (lib/helpAsk): ? Help's question box. */}
       <AskHelp />
       <TopBox host={host} />
+      {/* Dispatch docked at the right (SPEC §8.3): Everything you have sent…, Ctrl+Shift+Space. */}
+      <DispatchPanel />
       <ShortcutsSheet />
       <WelcomeTour />
       {/* The first run: one card, three steps (components/firstrun). */}

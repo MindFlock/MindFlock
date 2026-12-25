@@ -22,6 +22,7 @@ import {
   withParked,
   type DropSide,
 } from "./layout";
+import { dockedRows, useDispatch } from "../dispatch/dispatchStore";
 import { Pane } from "./Pane";
 import { SpecialPane } from "./SpecialPane";
 import { SetupChecklist } from "../setup/SetupChecklist";
@@ -217,13 +218,17 @@ export function TerminalGrid({ specialPanes }: { specialPanes: SpecialPaneDesc[]
 
   // Mid-drag: show the prospective layout with an empty slot. Parked
   // (popped-out) sessions are never drawn.
+  // While Dispatch is docked the grid shows two panes, stacked (SPEC §8.3).
+  const docked = useDispatch((s) => s.panelOpen);
+  const focused = useUi((s) => (docked ? s.focused : null));
   const shownRows = useMemo(() => {
     const r =
       drag?.targetTitle && drag.side
         ? previewRowsFor(rows, drag.dragTitle, drag.targetTitle, drag.side)
         : rows;
-    return withoutParked(r, popped);
-  }, [rows, drag, popped]);
+    const out = withoutParked(r, popped);
+    return docked && !drag ? dockedRows(out, focused) : out;
+  }, [rows, drag, popped, docked, focused]);
 
   const booting = !isSuccess;
   const noneAtAll = (instances || []).length === 0;
