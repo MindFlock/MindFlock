@@ -11572,7 +11572,45 @@ stay for [Ask how something works](#ask-how-something-works).
 
 ## Mobile UI (`/m`)
 
-### The Flock layout (the default)
+### The 1.0 Home (the default)
+
+`/m` opens on the 1.0 Home (SPEC §11), drawn by
+`backend/web/static/mobile-home.js` from the same session rows as the Flock
+layout below; the session screen, the sheets and ⋯ are the Flock layout's.
+
+- **The head:** the logo in the text colour, *MindFlock*, ⋯, then the loop as
+  three pills, **Incoming › 4 on routes › 8 need you** (the need-you number
+  amber while above 0), and the status line **6 working · Claude 42%** (the
+  5-hour share of the agent with the least room, read as the desktop's usage
+  item reads `GET /api/usage`). Each pill opens its list: *need you* the
+  Needs you list (0.24's cards with their answers, until the stack), *on
+  routes* the sessions on a route with their stop, *Incoming* the computer's
+  Incoming page.
+- **The Needs you block:** the count (`GET /api/decisions` `count`, read in
+  one place, `needsYouCount`), its groups ("5 waiting · 3 stopped · 3 to
+  check · 1 from your list"), the first card ("First: docs-refresh: …") and
+  **Go through them**.
+- **Working**, **Waiting to start**, **Quiet**: rows like the desktop
+  sidebar's, the status icon on the left, the name, the route dots on the
+  right, line 2 the task. A row shows no state word and no running time: the
+  word is the icon's label, and a long press opens the session's ⋯, whose
+  head says it.
+
+The 1.0 tokens and the icons it draws are the desktop's own
+(`frontend/src/styles/tokens.css`, `frontend/src/icons/sprite.svg`), stamped
+into `mobile.css` and `mobile-home.js` by `scripts/phone_shared.py`
+(`tests/unit/test_phone_shell.py` fails when a stamp is stale); the fonts and
+the agent logos are the shared files under `/fonts/` and `/agents/`. The 1.0
+look is scoped to `html.v1`, so the classic layouts keep 0.24's.
+
+**Layouts.** ⋯ → *Classic layout* (Experimental, kept one release after 1.0)
+or `?layout=classic` gives the Flock layout's Home as 0.24 had it; from
+there ⋯ → *Standard layout* comes back and *One session at a time*
+(`?layout=one`) gives the classic page below. The ⋯ choice is remembered
+(localStorage `mf_m_layout`: `classic-home`, `classic`, or the default); a
+link's `?layout=` applies to that visit only (`mobile-flock.js layoutOf`).
+
+### The Flock layout (0.24's Home: `?layout=classic`)
 
 `/m` opens to **Home**, a list of every session, not to one terminal. One
 session's screen is a tap away, and back (the ‹ button, the phone's back, or a
@@ -11881,11 +11919,11 @@ Needs-you card beside the next ones; headings, the summary line and **Show N
 more** span both. The Diff tab is monospace. On screens 760 px and wider, Home,
 the sheets and Chat sit in one centred column.
 
-**Classic layout.** `?layout=classic`, or ⋯ → *Classic layout*, gives the page
-described below, element for element: one session on screen and the others
-behind its name. The ⋯ choice is remembered (localStorage `mf_m_layout`). A link's
-`?layout=` applies to that visit only. `?layout=flock`, or ⋯ → *Flock
-layout*, comes back.
+**One session at a time.** `?layout=one`, or ⋯ → *One session at a time*
+on the Flock layout's Home, gives the page described below, element for
+element: one session on screen and the others behind its name (0.24 called
+it the classic layout and stored it as `classic`, which still opens it). ⋯ →
+*Standard layout* comes back.
 
 ### The classic layout and the parts both layouts share
 
