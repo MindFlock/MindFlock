@@ -32,6 +32,8 @@ vi.mock("../state/queries", async (orig) => ({
   ...(await orig<typeof import("../state/queries")>()),
   useFlightPlans: () => ({ data: PLANS, isLoading: false }),
   useInstances: () => ({ data: INSTANCES }),
+  useFlightKinds: () => ({ data: [] }),
+  useConfig: () => ({ data: {} }),
 }));
 
 const { useUi } = await import("../state/store");
@@ -161,10 +163,11 @@ describe("the page", () => {
     const html = renderToStaticMarkup(createElement(RP.RoutesPageView, { on: "saved" }));
     expect(html).toContain('id="routes-page"');
     expect(html).toContain('data-tab="saved"');
-    expect(html).toContain("By hand · 2 stops · 1 running");
-    expect(html).toContain("On a schedule · 1 stop");
-    // The first route is picked when none is named.
-    expect(html).toMatch(/<h1 class="rp-title">Ship it<\/h1>/);
+    expect(html).toContain('<span class="re-item-sub">By hand · 1 running</span>');
+    expect(html).toContain('<span class="re-item-sub">On a schedule</span>');
+    // The first route is picked when none is named: the list editor opens it.
+    expect(html).toMatch(/<section class="re-editor" aria-label="Route: Ship it" data-route="builtin:ship">/);
+    expect(html).toContain('value="Ship it"');
   });
 
   it("Running lists every session on a route, and only those", () => {

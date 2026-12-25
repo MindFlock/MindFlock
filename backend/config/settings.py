@@ -1249,6 +1249,10 @@ class UiSettings:
     # None = never set (every item at its default). Synced like the other UI
     # prefs; the browser keeps the item ids (frontend/src/state/bars.ts).
     bars: Optional[dict] = None
+    # Density (SPEC §4.2, Settings › Appearance › Density): "comfortable" or
+    # "compact" (30 px rows, 12 px body, 24 px tile head). Empty = never set,
+    # which is Comfortable. The browser applies it (frontend/src/state/density.ts).
+    density: str = ""
 
     def to_dict(self) -> dict:
         d: dict = {}
@@ -1266,6 +1270,8 @@ class UiSettings:
             d["surface"] = self.surface
         if self.bars is not None:
             d["bars"] = {"items": dict(self.bars.get("items") or {})}
+        if self.density:
+            d["density"] = self.density
         return d
 
     @classmethod
@@ -1278,6 +1284,7 @@ class UiSettings:
             accent=str(d.get("accent") or ""),
             surface=str(d.get("surface") or ""),
             bars=_opt_bars(d.get("bars")),
+            density=_opt_density(d.get("density")),
         )
 
 
@@ -2892,6 +2899,18 @@ def _opt_terminal_font_size(v: Any) -> Optional[int]:
         return None
     f = max(TERMINAL_FONT_SIZE_MIN, min(TERMINAL_FONT_SIZE_MAX, f))
     return int(round(f))
+
+
+#: The two densities (``ui.density``, SPEC §4.2). The browser keeps the same
+#: words (frontend/src/state/density.ts).
+DENSITIES = ("comfortable", "compact")
+
+
+def _opt_density(v: Any) -> str:
+    """One of DENSITIES (case and spaces ignored); "" when unset or unknown
+    (the app then draws Comfortable)."""
+    w = str(v or "").strip().lower()
+    return w if w in DENSITIES else ""
 
 
 #: The longest item id ``ui.bars`` keeps, and how many items it keeps.

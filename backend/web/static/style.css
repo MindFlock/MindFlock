@@ -6802,6 +6802,82 @@ body:has(#topbar) {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
+/* The bottom bar's "Your agents" popover (FleetItem.tsx; SPEC §5.5). Quiet
+ * text in ui/Popover's body; colour only in the state icons. */
+
+.mf-agents-pop {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s3);
+  font-size: var(--fs-sm);
+  color: var(--text);
+}
+
+.mf-agents-states {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s2) var(--s4);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.mf-agents-states li {
+  display: flex;
+  align-items: center;
+  gap: var(--s1);
+  font-variant-numeric: tabular-nums;
+}
+
+.mf-agents-head {
+  margin-bottom: var(--s1);
+  font-size: var(--fs-micro);
+  color: var(--muted);
+}
+
+.mf-agents-wait ul {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.mf-agents-row {
+  display: flex;
+  align-items: baseline;
+  gap: var(--s2);
+  width: 100%;
+  min-height: var(--s5);
+  padding: var(--s1) var(--s2);
+  border: 0;
+  border-radius: var(--radius-control);
+  background: none;
+  font: inherit;
+  color: inherit;
+  text-align: left;
+}
+button.mf-agents-row {
+  cursor: pointer;
+}
+button.mf-agents-row:hover {
+  background: var(--hover);
+}
+button.mf-agents-row:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+.mf-agents-name {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.mf-agents-why {
+  margin-left: auto;
+  color: var(--muted);
+  white-space: nowrap;
+}
 /* The bottom bar's Usage popover (SPEC §5.5.1; components/usage/UsagePopover
  * UsagePopoverBody). Inside ui/Popover's body: per agent its logo and name,
  * per account a line and its two bars. Colour only where a bar is at 80% or
@@ -6920,6 +6996,75 @@ body:has(#topbar) {
   width: 1px;
   height: var(--s3);
   background: var(--hair);
+}
+/* The bottom bar's devices item and its Devices popover (DevicesItem.tsx;
+ * SPEC §5.5). Quiet text; the only colour is the red st-offline icon of a
+ * computer that is not connected. */
+
+.mf-devices-off {
+  margin-left: var(--s1);
+  vertical-align: middle;
+}
+
+.mf-devices-pop {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--fs-sm);
+  color: var(--text);
+}
+
+.mf-devices-one {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s1);
+}
+.mf-devices-one + .mf-devices-one {
+  padding-top: var(--s3);
+  border-top: 1px solid var(--hair);
+}
+
+.mf-devices-head {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  font-size: var(--fs-md);
+  font-weight: var(--fw-medium);
+}
+.mf-devices-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.mf-devices-tag {
+  font-size: var(--fs-micro);
+  font-weight: var(--fw-regular);
+  color: var(--muted);
+}
+
+.mf-devices-line {
+  padding-left: var(--s5);
+  font-variant-numeric: tabular-nums;
+  color: var(--text);
+}
+.mf-devices-note {
+  color: var(--muted);
+}
+
+.mf-devices-takes {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  padding-left: var(--s5);
+  color: var(--muted);
+}
+.mf-devices-takes > span {
+  flex: 1;
+  min-width: 0;
 }
 /* The lower bar (LowerBar.tsx; SPEC §5.1): 34 px on --bg, a hairline under
    it, fixed under the upper bar. The bar itself (height, colours, zones) is
@@ -8824,12 +8969,11 @@ a.conn-docs {
     display: none;
   }
 }
-/* The pane's verify row (PaneVerifyStrip): the route strip's shape
-   (flights/Flights.css .fl-strip), in the verify tone while the agent checks,
-   the needs-you tint when it waits on a person, red when it failed or is
-   blocked, green for its ten minutes once passed. The first line (.pv-row)
-   keeps ONE height in every state — buttons never wrap, the text ellipsizes —
-   so the terminal under it doesn't jump when the state changes. */
+/* The strip's shape (flights/Flights.css .fl-strip): the pane's arriving
+   row (grid/Pane PaneArrivingStrip) and the Verify start form
+   (PaneVerifyStrip). The verify row itself retired with 1.0 (T-038): a
+   Verify that waits on you or failed is the tile's decision card. The first
+   line (.pv-row) keeps ONE height, so the terminal under it doesn't jump. */
 .pv-strip {
   display: flex;
   flex-direction: column;
@@ -8841,22 +8985,11 @@ a.conn-docs {
   min-width: 0;
 }
 
-.pv-strip.is-needs_you {
-  background: color-mix(in srgb, var(--tone-attention) 14%, var(--panel-2));
-  padding-bottom: 8px;
-}
-
-.pv-strip.is-failed,
-.pv-strip.is-blocked {
-  background: color-mix(in srgb, var(--tone-broken) 12%, var(--panel-2));
-}
-
-.pv-strip.is-passed {
-  background: color-mix(in srgb, var(--tone-working) 10%, var(--panel-2));
-}
-
+/* The Verify start form (the only thing PaneVerifyStrip draws now): never
+   tinted, like the status line above it. */
 .pv-strip.is-form {
   padding: 6px 10px;
+  background: var(--panel);
 }
 
 .pv-row {
@@ -8891,40 +9024,12 @@ a.conn-docs {
   }
 }
 
-.pv-strip.is-needs_you .pv-glyph {
-  color: var(--text);
-}
-
-.pv-strip.is-failed .pv-glyph,
-.pv-strip.is-blocked .pv-glyph {
-  color: var(--tone-broken);
-}
-
-.pv-strip.is-passed .pv-glyph {
-  color: var(--tone-working);
-}
-
 .pv-text {
   flex: 1;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-
-.pv-btn {
-  flex: none;
-  font-size: 12px;
-  white-space: nowrap;
-}
-
-.pv-btn[aria-busy="true"] {
-  cursor: progress;
-}
-
-.pv-file-error {
-  margin: 0 0 0 calc(1.2em + 8px);
-  color: var(--tone-broken);
 }
 
 /* The start form (VerifyStartForm), in place under the row. */
@@ -9137,6 +9242,2281 @@ a.conn-docs {
   margin: 2px 0 6px 1.6em;
   color: var(--muted);
 }
+/* Why an unattended run didn't succeed (FailureFacts). */
+.mf-failure {
+  margin: 0;
+  padding: 8px 12px;
+  display: grid;
+  gap: 4px;
+  border-left: 3px solid var(--mf-tone-edge, var(--mf-tone));
+  background: var(--mf-tone-tint, var(--panel-2));
+  border-radius: 0 var(--radius) var(--radius) 0;
+  font-size: var(--fs-md);
+}
+
+.mf-failure-row {
+  display: grid;
+  grid-template-columns: 8.5em minmax(0, 1fr);
+  gap: 8px;
+}
+
+.mf-failure dt {
+  color: var(--muted);
+}
+
+.mf-failure dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.mf-failure-row:first-child dd {
+  color: var(--mf-tone-text, inherit);
+  font-weight: 600;
+}
+/* Decisions — the deck view (components/decisions/DecisionsView.tsx).
+   Tokens only (styles/tokens.css, tones.css): both themes follow. */
+
+#decisions-view {
+  container: decisions / inline-size;
+  min-width: 0;
+  min-height: 0;
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg);
+  padding: 0 var(--sp-5, 12px) var(--sp-5, 12px);
+}
+
+/* The head: title · ? · (the deck's count and keys) on the left; the mode,
+   + Add and ⋯ on the right. It was a dialog's head and the view gave it no
+   top padding (the dialog's frame used to), so its 28px buttons sat hard
+   against the window's top edge. The padding is the head's own: it is
+   sticky, and its fill covers what scrolls under it. */
+.dc-head {
+  flex: 0 0 auto;
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: var(--bg);
+  padding: var(--sp-5, 12px) 0 var(--sp-4, 8px);
+}
+
+.dc-count {
+  font-size: var(--fs-sm);
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.dc-keys {
+  font-size: var(--fs-xs);
+  color: var(--muted);
+  white-space: nowrap;
+}
+/* The keys say it once more in the head; under ~800px of view they would
+   push the mode, + Add and ⋯ to a second line, and the card's own buttons
+   carry the same arrows (← Reject, ↑ Steer, ↓ Later, Approve →). */
+@container decisions (max-width: 800px) {
+  .dc-keys {
+    display: none;
+  }
+}
+.dc-keys kbd,
+.dc-options kbd {
+  display: inline-block;
+  min-width: 1.4em;
+  padding: 0 4px;
+  margin: 0 2px 0 6px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--panel-2);
+  color: var(--text);
+  font: inherit;
+  font-size: var(--fs-xs);
+  text-align: center;
+}
+.dc-options kbd {
+  margin: 0 4px 0 0;
+}
+
+/* --- The stage: the pile and the top card ---------------------------------- */
+
+/* The stage fills the view; the stack sits in its middle. Auto margins (not
+   justify-content) so a card taller than the view still scrolls from its top. */
+.dc-stage {
+  flex: 1 0 auto;
+  width: 100%;
+  max-width: 700px;
+  margin: 0 auto;
+  padding: 16px 0 24px;
+  display: flex;
+  flex-direction: column;
+}
+
+.dc-stack {
+  position: relative;
+  margin-top: auto;
+  --dc-pull: 0;
+}
+
+/* The next cards' edges, peeking out under the top card, each in its own
+   state's colour; the top card's drag (--dc-pull) and exit lift them. */
+.dc-ghost {
+  --dc-tone: var(--border);
+  position: absolute;
+  inset: 0;
+  border: 1px solid color-mix(in srgb, var(--dc-tone) 55%, var(--border));
+  border-bottom-width: 3px;
+  border-radius: var(--radius-lg);
+  background: color-mix(in srgb, var(--dc-tone) 7%, var(--panel));
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.12);
+  pointer-events: none;
+  transition: transform 0.22s cubic-bezier(0.2, 0.7, 0.2, 1), opacity 0.22s ease-out;
+}
+.dc-ghost[data-tone="attention"] {
+  --dc-tone: var(--tone-attention);
+}
+.dc-ghost[data-tone="failed"] {
+  --dc-tone: var(--tone-failed);
+}
+.dc-ghost[data-tone="working"] {
+  --dc-tone: var(--tone-working);
+}
+.dc-ghost[data-tone="quiet"] {
+  --dc-tone: var(--tone-quiet);
+}
+/* The next cards' edges take their type's accent. */
+.dc-ghost[data-family] {
+  --dc-tone: var(--dc-accent);
+}
+.dc-ghost-1 {
+  transform: translateY(calc(14px * (1 - var(--dc-pull)))) scale(calc(0.95 + 0.05 * var(--dc-pull)));
+  opacity: calc(0.85 + 0.15 * var(--dc-pull));
+}
+.dc-ghost-2 {
+  transform: translateY(calc(28px - 14px * var(--dc-pull))) scale(calc(0.9 + 0.05 * var(--dc-pull)));
+  opacity: calc(0.5 + 0.35 * var(--dc-pull));
+}
+.dc-stack:last-child {
+  margin-bottom: auto;
+}
+.dc-stack:has(.dc-dragging) .dc-ghost {
+  transition: none;
+}
+/* The top card is leaving: the next rises into its place. */
+.dc-advancing .dc-ghost-1 {
+  transform: none;
+  opacity: 1;
+}
+.dc-advancing .dc-ghost-2 {
+  transform: translateY(14px) scale(0.95);
+  opacity: 0.85;
+}
+
+.dc-card {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-4, 8px);
+  padding: 26px 30px 22px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--panel);
+  color: var(--text);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.18);
+  touch-action: pan-y;
+  user-select: none;
+  transition:
+    transform 0.22s cubic-bezier(0.2, 0.7, 0.2, 1),
+    opacity 0.22s ease-out;
+  animation: dc-in 0.18s ease-out both;
+}
+.dc-card :is(pre, code, .dc-quote, .dc-question, .dc-detail-body, input) {
+  user-select: text;
+}
+
+/* A new top card comes up from where the first edge peeked. */
+@keyframes dc-in {
+  from {
+    transform: translateY(14px) scale(0.95);
+  }
+}
+
+.dc-exit-right {
+  transform: translateX(120%) rotate(10deg);
+  opacity: 0;
+}
+.dc-exit-left {
+  transform: translateX(-120%) rotate(-10deg);
+  opacity: 0;
+}
+.dc-exit-up {
+  transform: translateY(-110%);
+  opacity: 0;
+}
+.dc-exit-down {
+  transform: translateY(60%) scale(0.9);
+  opacity: 0;
+}
+
+.dc-shake {
+  animation: dc-shake 0.3s ease-in-out;
+}
+@keyframes dc-shake {
+  25% {
+    transform: translateX(-6px);
+  }
+  75% {
+    transform: translateX(6px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dc-card,
+  .dc-shake,
+  .dc-ghost {
+    animation: none;
+    transition: none;
+  }
+}
+
+/* Where a drag is heading: the card tints toward the action and a big,
+   faint word fades in with the distance (--dc-p, 0–1 of the threshold). */
+.dc-card::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: var(--dc-hint, transparent);
+  opacity: calc(0.16 * var(--dc-p, 0));
+  pointer-events: none;
+}
+.dc-hint-approve {
+  --dc-hint: var(--tone-working);
+  border-color: color-mix(in srgb, var(--tone-working) calc(100% * var(--dc-p, 0)), var(--border));
+}
+.dc-hint-reject {
+  --dc-hint: var(--tone-failed);
+  border-color: color-mix(in srgb, var(--tone-failed) calc(100% * var(--dc-p, 0)), var(--border));
+}
+.dc-hint-steer {
+  --dc-hint: var(--accent);
+  border-color: color-mix(in srgb, var(--accent) calc(100% * var(--dc-p, 0)), var(--border));
+}
+.dc-hint-later {
+  --dc-hint: var(--muted);
+}
+.dc-stamp {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  opacity: calc(0.1 + 0.4 * var(--dc-p, 0));
+  pointer-events: none;
+  color: var(--dc-hint, var(--muted));
+  text-align: center;
+}
+.dc-stamp-word {
+  font-size: clamp(36px, 7vw, 64px);
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  line-height: 1;
+  transform: scale(calc(0.9 + 0.1 * var(--dc-p, 0)));
+}
+.dc-hint-approve .dc-stamp-word {
+  transform: rotate(-8deg) scale(calc(0.9 + 0.1 * var(--dc-p, 0)));
+}
+.dc-hint-reject .dc-stamp-word {
+  transform: rotate(8deg) scale(calc(0.9 + 0.1 * var(--dc-p, 0)));
+}
+.dc-stamp-sub {
+  font-size: var(--fs-md);
+  font-weight: var(--fw-semibold);
+}
+.dc-hint-approve .dc-stamp,
+.dc-hint-reject .dc-stamp,
+.dc-hint-steer .dc-stamp {
+  color: color-mix(in srgb, var(--dc-hint) 80%, var(--text));
+}
+
+/* --- What's on a card ------------------------------------------------------- */
+
+.dc-who {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3, 6px);
+  flex-wrap: wrap;
+  font-size: var(--fs-sm);
+}
+.dc-session {
+  border: 0;
+  background: none;
+  padding: 0;
+  color: var(--accent);
+  font: inherit;
+  font-weight: var(--fw-semibold);
+  cursor: pointer;
+}
+.dc-session:disabled {
+  color: var(--text);
+  cursor: default;
+}
+.dc-session:not(:disabled):hover {
+  text-decoration: underline;
+}
+.dc-device,
+.dc-provider {
+  color: var(--muted);
+  font-size: var(--fs-xs);
+}
+.dc-provider::before {
+  content: "· ";
+}
+
+.dc-want {
+  margin: 2px 0 0;
+  font-size: calc(var(--fs-xl) * 1.25);
+  font-weight: var(--fw-semibold);
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+
+/* The agent's own words: a quote, with whose words they are. */
+.dc-quote {
+  margin: 0;
+  padding: 2px 0 2px 12px;
+  border-left: 3px solid color-mix(in srgb, var(--dc-accent) 55%, var(--border));
+}
+.dc-quote p {
+  margin: 0;
+  color: var(--text);
+  font-size: var(--fs-md);
+  font-style: italic;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.dc-quote cite {
+  display: block;
+  margin-top: 2px;
+  color: var(--muted);
+  font-size: var(--fs-xs);
+  font-style: normal;
+}
+
+.dc-prep {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3, 6px);
+}
+.dc-prep:empty {
+  display: none;
+}
+
+.dc-command {
+  display: flex;
+  gap: 8px;
+  margin: 0;
+  max-height: 9em;
+  overflow: auto;
+  padding: 9px 12px;
+  border-radius: var(--radius-md);
+  background: var(--term-bg, var(--panel-2));
+  border: 1px solid var(--border);
+  color: var(--term-fg, var(--text));
+  font-size: var(--fs-sm);
+  line-height: 1.5;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+.dc-prompt {
+  color: var(--muted);
+  user-select: none;
+}
+/* A light shell tint: the program, its flags, strings, operators. */
+.dc-command .sh-cmd {
+  color: var(--accent);
+  font-weight: var(--fw-semibold);
+}
+.dc-command .sh-flag {
+  color: var(--tone-waiting);
+}
+.dc-command .sh-str {
+  color: var(--tone-working-text);
+}
+.dc-command .sh-op {
+  color: var(--tone-attention-text);
+}
+.dc-command .sh-var {
+  color: color-mix(in srgb, var(--accent) 55%, var(--red));
+}
+.dc-command .sh-path {
+  color: var(--text);
+}
+
+.dc-question {
+  margin: 0;
+  font-size: var(--fs-md);
+  line-height: 1.45;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.dc-label {
+  display: inline-block;
+  margin-right: 6px;
+  color: var(--muted);
+  font-size: var(--fs-xs);
+  font-weight: var(--fw-semibold);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.dc-message {
+  margin: 0;
+  font-size: var(--fs-md);
+  overflow-wrap: anywhere;
+}
+
+.dc-plan,
+.dc-claims,
+.dc-steps {
+  margin: 0;
+  padding-left: 1.3em;
+  font-size: var(--fs-md);
+  line-height: 1.45;
+}
+
+.dc-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-3, 6px);
+}
+/* An answer to tap: a prompt's own option, or a question's likely reply. */
+.dc-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: var(--ctl-h);
+  padding: 3px 12px;
+  border: 1px solid color-mix(in srgb, var(--dc-accent) 45%, var(--border));
+  border-radius: var(--radius-pill);
+  background: color-mix(in srgb, var(--dc-accent) 8%, var(--panel));
+  color: var(--text);
+  font: inherit;
+  font-size: var(--fs-sm);
+  cursor: pointer;
+}
+.dc-chip:hover {
+  background: color-mix(in srgb, var(--dc-accent) 18%, var(--panel));
+  border-color: var(--dc-accent);
+}
+.dc-chip:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+.dc-chip-yes {
+  border-color: color-mix(in srgb, var(--tone-working) 55%, var(--border));
+  background: color-mix(in srgb, var(--tone-working) 10%, var(--panel));
+}
+.dc-chip-no {
+  background: var(--panel);
+}
+
+.dc-muted {
+  color: var(--muted);
+}
+p.dc-muted {
+  margin: 0;
+}
+
+.dc-details > summary {
+  cursor: pointer;
+  color: var(--muted);
+  font-size: var(--fs-sm);
+  width: max-content;
+}
+.dc-details > summary:hover {
+  color: var(--text);
+}
+.dc-detail-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-4, 8px);
+  margin-top: var(--sp-4, 8px);
+}
+.dc-diff-btn {
+  align-self: flex-start;
+}
+.dc-facts {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 2px 10px;
+  margin: 0;
+  font-size: var(--fs-sm);
+}
+.dc-facts dt {
+  color: var(--muted);
+}
+.dc-facts dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.dc-diff {
+  margin: 0;
+  max-height: 340px;
+  overflow: auto;
+  padding: 6px 0;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border);
+  background: var(--term-bg, var(--panel-2));
+  font-size: var(--fs-xs);
+  line-height: 1.5;
+}
+.dc-dl {
+  padding: 0 10px;
+  white-space: pre;
+}
+.dc-dl-add {
+  background: var(--tone-working-tint, rgba(81, 189, 115, 0.12));
+  color: var(--tone-working-text);
+}
+.dc-dl-del {
+  background: var(--tone-failed-tint, rgba(246, 118, 83, 0.12));
+  color: var(--tone-failed-text);
+}
+.dc-dl-hunk,
+.dc-dl-meta {
+  color: var(--muted);
+}
+
+/* --- The three actions ------------------------------------------------------- */
+
+.dc-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3, 6px);
+  flex-wrap: wrap;
+  margin-top: var(--sp-2, 4px);
+}
+.dc-sp {
+  flex: 1;
+}
+.dc-actions .btn {
+  min-height: 34px;
+}
+
+.dc-steer {
+  display: flex;
+  gap: var(--sp-3, 6px);
+  margin-top: var(--sp-2, 4px);
+}
+.dc-steer input {
+  flex: 1;
+  min-width: 0;
+  height: 34px;
+  padding: 0 10px;
+  border: 1px solid var(--accent);
+  border-radius: var(--radius-control);
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+  font-size: var(--fs-md);
+}
+
+.dc-why {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--fs-xs);
+  color: var(--muted);
+  line-height: 1.45;
+}
+.dc-why b {
+  color: var(--text);
+  font-weight: var(--fw-semibold);
+}
+
+.dc-next {
+  margin: 40px 4px auto;
+  text-align: center;
+  font-size: var(--fs-sm);
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* --- Nothing needs you ------------------------------------------------------- */
+
+.dc-empty {
+  max-width: 560px;
+  margin: 56px auto 0;
+  text-align: center;
+}
+.dc-empty h2 {
+  margin: 8px 0 6px;
+  font-size: var(--fs-xl);
+}
+.dc-working {
+  margin: 20px 0 0;
+  padding: 0;
+  list-style: none;
+  text-align: left;
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3, 6px);
+}
+.dc-working li {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3, 6px);
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--panel);
+  font-size: var(--fs-sm);
+  min-width: 0;
+}
+.dc-working .dc-session-name {
+  font-weight: var(--fw-semibold);
+  white-space: nowrap;
+}
+.dc-working .dc-muted {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+}
+
+/* --- A phone-narrow window ----------------------------------------------------- */
+
+.dc-narrow {
+  padding: 0 8px 12px;
+}
+.dc-narrow .dc-keys {
+  display: none;
+}
+/* The phone keeps its layout: the card from the top, as before. */
+.dc-narrow .dc-stage {
+  padding-top: 8px;
+}
+.dc-narrow .dc-stack {
+  margin-top: 0;
+}
+.dc-narrow .dc-next {
+  margin-top: 34px;
+  text-align: left;
+}
+.dc-narrow .dc-card {
+  padding: 14px 14px 12px;
+}
+.dc-narrow .dc-want {
+  font-size: var(--fs-lg);
+}
+.dc-narrow .dc-stamp-word {
+  font-size: 34px;
+}
+.dc-narrow .dc-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+}
+.dc-narrow .dc-actions .dc-sp {
+  display: none;
+}
+.dc-narrow .dc-actions .dc-approve {
+  grid-column: 2;
+  grid-row: 1;
+}
+.dc-narrow .dc-actions .dc-reject {
+  grid-column: 1;
+  grid-row: 1;
+}
+.dc-narrow .dc-actions .btn {
+  min-height: 44px;
+}
+.dc-narrow .dc-empty {
+  margin-top: 32px;
+}
+
+
+/* --- Each card type's look --------------------------------------------------
+   One accent per family (lib/decisions FAMILY_OF), from the tones: the band
+   on top of the card, its icon and type word, the progress strip's segment,
+   the edge of the pile, its chips and quote. Ink is the readable variant. */
+
+#decisions-view {
+  --dc-accent: var(--accent);
+  --dc-accent-ink: var(--accent);
+}
+#decisions-view [data-family="permission"] {
+  --dc-accent: var(--tone-attention);
+  --dc-accent-ink: var(--tone-attention-text);
+}
+#decisions-view [data-family="question"] {
+  --dc-accent: var(--tone-waiting);
+  --dc-accent-ink: var(--tone-waiting);
+}
+#decisions-view [data-family="check"] {
+  --dc-accent: var(--tone-working);
+  --dc-accent-ink: var(--tone-working-text);
+}
+#decisions-view [data-family="route"] {
+  --dc-accent: var(--accent);
+  --dc-accent-ink: var(--accent);
+}
+#decisions-view [data-family="halted"] {
+  --dc-accent: var(--tone-broken);
+  --dc-accent-ink: var(--tone-failed-text);
+}
+#decisions-view [data-family="ship"] {
+  --dc-accent: color-mix(in srgb, var(--tone-working) 50%, var(--tone-waiting));
+  --dc-accent-ink: color-mix(in srgb, var(--tone-working-text) 50%, var(--tone-waiting));
+}
+#decisions-view [data-family="plan"] {
+  --dc-accent: color-mix(in srgb, var(--accent) 55%, var(--red));
+  --dc-accent-ink: color-mix(in srgb, var(--accent) 55%, var(--red));
+}
+#decisions-view [data-family="team"] {
+  --dc-accent: color-mix(in srgb, var(--tone-waiting) 55%, var(--accent));
+  --dc-accent-ink: color-mix(in srgb, var(--tone-waiting) 55%, var(--accent));
+}
+
+/* The band and a faint wash of the type's colour at the top of the card. */
+.dc-card {
+  background:
+    linear-gradient(180deg, color-mix(in srgb, var(--dc-accent) 8%, var(--panel)) 0, var(--panel) 140px);
+}
+.dc-card:not(.dc-hint-approve):not(.dc-hint-reject):not(.dc-hint-steer) {
+  border-color: color-mix(in srgb, var(--dc-accent) 25%, var(--border));
+}
+.dc-card::before {
+  content: "";
+  position: absolute;
+  inset: -1px -1px auto -1px;
+  height: 4px;
+  border-radius: var(--radius-lg) var(--radius-lg) 0 0;
+  background: var(--dc-accent);
+  pointer-events: none;
+}
+
+.dc-icon {
+  flex: 0 0 auto;
+  color: var(--dc-accent-ink);
+}
+
+.dc-type {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-4, 8px);
+  min-height: 22px;
+}
+.dc-type-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--dc-accent-ink);
+  font-size: var(--fs-xs);
+  font-weight: var(--fw-semibold);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+.dc-wait {
+  color: var(--muted);
+  font-size: var(--fs-xs);
+  font-variant-numeric: tabular-nums;
+}
+.dc-wait::before {
+  content: "· ";
+}
+.dc-type .dc-sp {
+  flex: 1;
+}
+
+/* The session's own colour (the Overview's dot), then repo · branch. */
+.dc-dot {
+  flex: 0 0 auto;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--panel) 70%, transparent);
+}
+.dc-who .dc-session {
+  font-size: var(--fs-md);
+}
+.dc-where {
+  color: var(--muted);
+  font-size: var(--fs-sm);
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.dc-branch {
+  padding: 0 5px;
+  border-radius: var(--radius-sm);
+  background: var(--panel-2);
+  color: var(--text);
+  font-size: var(--fs-xs);
+}
+
+/* Its session isn't up: what Steer does about it. */
+.dc-banner {
+  --dc-b: var(--tone-waiting);
+  margin: 0;
+  padding: 8px 12px;
+  border-radius: var(--radius-md);
+  border: 1px solid color-mix(in srgb, var(--dc-b) 40%, var(--border));
+  background: color-mix(in srgb, var(--dc-b) 9%, var(--panel));
+  font-size: var(--fs-sm);
+  line-height: 1.45;
+}
+.dc-banner b {
+  font-weight: var(--fw-semibold);
+}
+.dc-banner[data-presence="gone"] {
+  --dc-b: var(--tone-quiet-edge);
+}
+.dc-banner[data-presence="away"] {
+  --dc-b: var(--tone-attention);
+}
+.dc-banner a {
+  color: var(--accent);
+}
+
+/* A more urgent card arrived while this one is being read: it waits behind
+   it and says so here. It never takes the top card's place. */
+.dc-new-ahead {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  justify-content: center;
+  margin-top: 10px;
+  font-size: var(--fs-sm);
+  color: var(--text);
+}
+.dc-new-ahead svg {
+  color: var(--tone-attention-text);
+  flex: none;
+}
+/* A card that just came on top: its buttons take a moment to arm (lib/
+   deckHold TOP_SETTLE_MS), so a press aimed at the card before it, or the
+   second half of a double press, decides nothing. */
+@keyframes dc-arm {
+  from {
+    opacity: 0.45;
+  }
+  to {
+    opacity: 0.45;
+  }
+}
+.dc-card .dc-actions {
+  animation: dc-arm 400ms steps(1, end) 1;
+}
+@media (prefers-reduced-motion: reduce) {
+  .dc-card .dc-actions {
+    animation: none;
+  }
+}
+
+/* An answer the server refused: the card is back, and this line says why.
+   Red is "it failed" (the word only; no tinted row, no coloured edge). */
+.dc-returned {
+  margin: 0;
+  padding: 8px 12px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border);
+  background: var(--panel-2);
+  font-size: var(--fs-sm);
+  line-height: 1.45;
+}
+.dc-returned b {
+  font-weight: var(--fw-semibold);
+  color: var(--tone-failed-text);
+}
+
+/* The work it prepared: the diff as a small bar, its top files. */
+.dc-diffsum {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.dc-diffline {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  font-size: var(--fs-md);
+}
+.dc-diffline .dc-label {
+  margin-right: 0;
+}
+.dc-diffbar {
+  display: inline-flex;
+  width: 96px;
+  height: 6px;
+  border-radius: var(--radius-pill);
+  overflow: hidden;
+  background: var(--panel-2);
+}
+.dc-diffbar-add {
+  background: var(--tone-working);
+}
+.dc-diffbar-del {
+  background: var(--tone-broken);
+}
+.dc-add {
+  color: var(--tone-working-text);
+  font-variant-numeric: tabular-nums;
+}
+.dc-del {
+  color: var(--tone-failed-text);
+  font-variant-numeric: tabular-nums;
+}
+.dc-files {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--fs-sm);
+}
+.dc-files li {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+  padding: 1px 0;
+}
+.dc-files code {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text);
+  font-size: var(--fs-xs);
+}
+.dc-files .dc-add,
+.dc-files .dc-del {
+  font-size: var(--fs-xs);
+}
+
+/* Ready to check: what the agent says it did, as a checklist. */
+.dc-checks {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: var(--fs-md);
+  line-height: 1.45;
+}
+.dc-checks li {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+.dc-checkmark {
+  flex: 0 0 auto;
+  margin-top: 2px;
+  color: var(--muted);
+}
+.dc-checkmark[data-result="pass"] {
+  color: var(--tone-working-text);
+}
+.dc-checkmark[data-result="fail"] {
+  color: var(--tone-failed-text);
+}
+.dc-checks .dc-more {
+  padding-left: 24px;
+  font-size: var(--fs-xs);
+}
+
+/* A group's plan: one numbered line per worker. */
+.dc-plan {
+  list-style: none;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.dc-plan li {
+  display: flex;
+  gap: 8px;
+  align-items: baseline;
+}
+.dc-plan-n {
+  flex: 0 0 auto;
+  display: inline-grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--dc-accent) 16%, var(--panel));
+  color: var(--dc-accent-ink);
+  font-size: var(--fs-xs);
+  font-weight: var(--fw-semibold);
+}
+
+.dc-steer {
+  flex-direction: column;
+}
+.dc-steer-row {
+  display: flex;
+  gap: var(--sp-3, 6px);
+}
+.dc-steer-hint {
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--fs-xs);
+}
+
+.dc-next {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+.dc-next svg {
+  flex: none;
+}
+/* The flex row drops the ellipsis on a bare text node: the words get their
+ * own box that shrinks and cuts. */
+.dc-next-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.dc-narrow .dc-next {
+  justify-content: flex-start;
+}
+
+/* --- The progress strip: N of M, one segment per card ------------------------ */
+
+.dc-count-left {
+  color: var(--muted);
+}
+.dc-progress {
+  display: flex;
+  gap: 3px;
+  width: 100%;
+  max-width: 700px;
+  margin: 2px auto 0;
+  align-items: center;
+  height: 8px;
+}
+.dc-seg {
+  flex: 1 1 0;
+  height: 4px;
+  border-radius: var(--radius-pill);
+  background: color-mix(in srgb, var(--dc-accent) 28%, var(--panel-2));
+  transition: height 0.15s ease-out, opacity 0.15s ease-out;
+}
+.dc-seg-done {
+  background: var(--dc-accent);
+  opacity: 0.4;
+}
+.dc-seg-now {
+  height: 7px;
+  background: var(--dc-accent);
+}
+.dc-progress-bar {
+  height: 5px;
+  border-radius: var(--radius-pill);
+  background: var(--panel-2);
+  overflow: hidden;
+}
+.dc-progress-bar span {
+  display: block;
+  height: 100%;
+  background: var(--accent);
+}
+
+/* --- Coming back: "Restarting api…, your note goes in when it's ready" ------- */
+
+.dc-reviving {
+  margin: 14px auto 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--fs-sm);
+}
+.dc-reviving li {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 12px;
+  border-radius: var(--radius-pill);
+  border: 1px solid color-mix(in srgb, var(--tone-waiting) 40%, var(--border));
+  background: color-mix(in srgb, var(--tone-waiting) 8%, var(--panel));
+}
+.dc-spin {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  border: 2px solid color-mix(in srgb, var(--tone-waiting) 30%, transparent);
+  border-top-color: var(--tone-waiting);
+  animation: dc-spin 0.9s linear infinite;
+}
+@keyframes dc-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* --- Nothing needs you: the flock is out ------------------------------------ */
+
+.dc-flock {
+  position: relative;
+  width: 220px;
+  height: 120px;
+  margin: 0 auto 8px;
+}
+.dc-bird {
+  --dc-bird-s: 1;
+  --dc-bird-c: var(--accent);
+  position: absolute;
+  width: calc(46px * var(--dc-bird-s));
+  height: calc(34px * var(--dc-bird-s));
+  transform: translate(-50%, -50%);
+  background: var(--dc-bird-c);
+  -webkit-mask: url(/bird.png) center / contain no-repeat;
+  mask: url(/bird.png) center / contain no-repeat;
+  animation: dc-glide 3.2s ease-in-out infinite alternate;
+}
+.dc-bird[data-species="1"] {
+  --dc-bird-c: var(--tone-waiting);
+}
+.dc-bird[data-species="2"] {
+  --dc-bird-c: color-mix(in srgb, var(--tone-working) 50%, var(--tone-waiting));
+}
+.dc-bird[data-species="3"] {
+  --dc-bird-c: color-mix(in srgb, var(--accent) 55%, var(--red));
+}
+.dc-bird[data-species="4"] {
+  --dc-bird-c: var(--tone-working);
+}
+.dc-bird[data-species="5"] {
+  --dc-bird-c: var(--accent-deep);
+}
+@keyframes dc-glide {
+  from {
+    transform: translate(-50%, -50%);
+  }
+  to {
+    transform: translate(-50%, calc(-50% - 6px));
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .dc-bird,
+  .dc-spin {
+    animation: none;
+  }
+}
+
+/* --- The phone: the same card, quieter -------------------------------------- */
+
+.dc-narrow .dc-type {
+  min-height: 0;
+}
+.dc-narrow .dc-where {
+  flex-basis: 100%;
+  order: 3;
+}
+.dc-narrow .dc-files li:nth-child(n + 3) {
+  display: none;
+}
+.dc-narrow .dc-progress {
+  margin-top: 0;
+}
+.dc-narrow .dc-flock {
+  transform: scale(0.8);
+  margin-bottom: 0;
+}
+.dc-narrow .dc-steer-row {
+  flex-wrap: wrap;
+}
+.dc-narrow .dc-steer-row input {
+  flex-basis: 100%;
+  height: 40px;
+}
+
+/* --- One place: the head's toggle, the scope line, the board -------------- */
+
+/* The head wraps on a narrow window rather than pushing its buttons off:
+   the right-hand group moves under the title as one. */
+.dc-head {
+  flex-wrap: wrap;
+  row-gap: var(--sp-3);
+}
+.dc-head-acts {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-3);
+  margin-left: auto;
+}
+
+/* The toggle and, on the first open, its hint under it (a note, not a
+   dialog: nothing waits on it). */
+.dc-mode-wrap {
+  position: relative;
+  display: inline-flex;
+}
+
+.dc-mode-hint {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  z-index: 5;
+  width: max-content;
+  max-width: 280px;
+  display: flex;
+  align-items: flex-start;
+  gap: var(--sp-2);
+  padding: 8px 10px;
+  border: 1px solid var(--accent);
+  border-radius: var(--radius-md);
+  background: var(--panel);
+  color: var(--text);
+  font-size: var(--fs-sm);
+  line-height: 1.4;
+  box-shadow: var(--shadow-md, 0 4px 14px rgb(0 0 0 / 0.18));
+}
+
+.dc-mode-hint::before {
+  content: "";
+  position: absolute;
+  top: -6px;
+  right: 24px;
+  width: 10px;
+  height: 10px;
+  border-left: 1px solid var(--accent);
+  border-top: 1px solid var(--accent);
+  background: var(--panel);
+  transform: rotate(45deg);
+}
+
+/* A narrow window: the control it points at sits mid-row, and a bubble of
+   the full width ran off the left edge. */
+@media (max-width: 520px) {
+  .dc-mode-hint {
+    max-width: 230px;
+  }
+}
+
+.dc-head .dc-mode-hint-x {
+  flex: none;
+  min-height: 0;
+  border-radius: var(--radius-sm);
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  font-size: 15px;
+  line-height: 1;
+  cursor: pointer;
+  padding: 0 2px;
+}
+
+.dc-head .dc-mode-hint-x:hover {
+  color: var(--text);
+}
+
+/* One at a time | List (lib/deckMode): one segmented control, the picked
+   half lit — the height of the buttons beside it (--ctl-h). Two classes
+   deep: the dialog-era `.ws-head button` (smallDialogs.css) would otherwise
+   give each half a box of its own. */
+.dc-mode {
+  display: inline-flex;
+  box-sizing: border-box;
+  height: var(--ctl-h, 28px);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  overflow: hidden;
+  flex: none;
+  background: var(--panel);
+}
+.dc-head .dc-mode-btn {
+  display: inline-flex;
+  align-items: center;
+  min-height: 0;
+  height: 100%;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: var(--fs-sm);
+  cursor: pointer;
+  white-space: nowrap;
+}
+.dc-head .dc-mode-btn + .dc-mode-btn {
+  border-left: 1px solid var(--border);
+}
+.dc-head .dc-mode-btn:hover {
+  color: var(--text);
+  border-color: var(--border);
+}
+.dc-head .dc-mode-btn.active {
+  background: color-mix(in srgb, var(--accent) 12%, var(--panel-2));
+  color: var(--text);
+  font-weight: var(--fw-semibold);
+}
+.dc-head .dc-mode-btn:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+/* "Only mac-mini — 2 more need you elsewhere · Show all". */
+.dc-scope {
+  flex: none;
+  display: flex;
+  align-items: baseline;
+  gap: var(--sp-3);
+  margin: 6px 0 0;
+  font-size: var(--fs-sm);
+  color: var(--muted);
+}
+.dc-scope {
+  padding: 6px 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--panel-2);
+}
+
+/* The board (List, Your list, Couldn't do, Left over, History) fills the view
+   under the head and scrolls inside its own columns. */
+#decisions-view.dc-has-board {
+  overflow: hidden;
+}
+#decisions-view > .todo-body,
+#decisions-view > .tidy-body,
+#decisions-view > .todo-body.cd-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  margin-top: 10px;
+}
+#decisions-view .todo-menu-pop button {
+  justify-content: flex-start;
+}
+
+/* === The one card shape (lib/cardFace) =====================================
+   Head (session · when), the headline once, the one thing to look at, the
+   folds all closed, then No (left, an outline) and Yes (right, the only
+   filled button) with a line under each that says what it will do.
+
+   Colour: the card itself is neutral — no coloured edge, band or wash. Amber
+   means it waits on you, red that something failed, green that work is
+   finished; they show on the queue's glyphs and the "Look at" line of a
+   failure. The accent is for the one filled button and the focus ring. */
+.dc-card,
+.dc-card:not(.dc-hint-approve):not(.dc-hint-reject):not(.dc-hint-steer) {
+  background: var(--panel);
+  border-color: var(--border);
+  user-select: auto;
+  touch-action: auto;
+  gap: 12px;
+  padding: 18px 22px 20px;
+}
+.dc-card::before,
+.dc-card::after {
+  content: none;
+}
+.dc-ghost,
+.dc-ghost[data-tone],
+.dc-ghost[data-family] {
+  --dc-tone: var(--border);
+  background: var(--panel);
+  border-color: var(--border);
+}
+
+/* The queue (left, 264px) and the card (the rest, near the top, ≤ 720px). */
+.dc-split {
+  flex: 1 0 auto;
+  display: grid;
+  grid-template-columns: 264px minmax(0, 1fr);
+  gap: 24px;
+  align-items: start;
+  width: 100%;
+  padding-top: 8px;
+}
+.dc-narrow .dc-split {
+  display: block;
+}
+.dc-split .dc-stage {
+  max-width: 720px;
+  margin: 0 auto;
+  padding-top: 0;
+}
+.dc-split .dc-stack {
+  margin-top: 0;
+}
+.dc-queue {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  max-height: calc(100vh - 220px);
+  overflow-y: auto;
+}
+.dc-q-btn,
+.dc-q-done {
+  display: grid;
+  grid-template-columns: 18px minmax(0, auto) minmax(0, 1fr) auto;
+  align-items: baseline;
+  gap: 6px;
+  width: 100%;
+  padding: 6px 8px;
+  border: 0;
+  border-radius: var(--radius-md);
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-size: var(--fs-sm);
+  text-align: left;
+  cursor: pointer;
+}
+.dc-q-done {
+  cursor: default;
+  color: var(--muted);
+}
+.dc-q-done .dc-q-name,
+.dc-q-done .dc-q-words {
+  text-decoration: line-through;
+}
+.dc-q-done .dc-q-mark {
+  color: var(--tone-working);
+}
+.dc-q-btn:hover {
+  background: var(--panel-2);
+}
+.dc-q-now .dc-q-btn {
+  background: var(--panel-2);
+  box-shadow: inset 2px 0 0 var(--accent);
+}
+.dc-q-mark {
+  align-self: center;
+  display: inline-flex;
+  color: var(--tone-attention);
+}
+.dc-q-mark .dc-icon {
+  color: inherit;
+}
+.dc-q[data-tone="failed"] .dc-q-mark {
+  color: var(--tone-failed);
+}
+.dc-q[data-tone="done"] .dc-q-mark {
+  color: var(--tone-working);
+}
+.dc-q-name {
+  font-weight: var(--fw-medium, 500);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 96px;
+}
+.dc-q-words {
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.dc-q-age {
+  color: var(--muted);
+  font-size: var(--fs-xs);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+/* A group's heading in the queue: what its cards are, and how many. The
+   numbers live here, each over what it counts; the view's head stays calm. */
+.dc-q-band {
+  list-style: none;
+  margin: 10px 0 2px;
+  padding: 0 8px;
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  color: var(--muted);
+}
+.dc-q-band:first-child {
+  margin-top: 0;
+}
+.dc-q-band-n {
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+}
+/* Read out, not shown: the wide view's count is the queue's headings. */
+.dc-count.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* The head: the session and when it asked. Nothing else. */
+.dc-head-row {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  min-height: 24px;
+}
+.dc-head-row .dc-session {
+  font-size: var(--fs-md);
+  font-weight: var(--fw-semibold);
+  color: var(--text);
+}
+.dc-ago {
+  color: var(--muted);
+  font-size: var(--fs-sm);
+}
+.dc-more-wrap {
+  position: relative;
+  align-self: center;
+}
+.dc-more-btn {
+  width: 28px;
+  height: 28px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-md);
+  background: none;
+  color: var(--muted);
+  font-size: 18px;
+  line-height: 1;
+  cursor: pointer;
+}
+.dc-more-btn:hover,
+.dc-more-btn[aria-expanded="true"] {
+  border-color: var(--border);
+  background: var(--panel-2);
+  color: var(--text);
+}
+.dc-more-pop {
+  position: absolute;
+  z-index: 5;
+  top: 32px;
+  right: 0;
+  width: max-content;
+  max-width: min(380px, 80vw);
+  display: flex;
+  flex-direction: column;
+  padding: 4px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--panel);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.25);
+}
+.dc-more-item {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  padding: 7px 10px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-size: var(--fs-sm);
+  text-align: left;
+  cursor: pointer;
+}
+.dc-more-item:hover:not(:disabled) {
+  background: var(--panel-2);
+}
+.dc-more-item:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.dc-more-label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  overflow-wrap: anywhere;
+}
+.dc-more-effect {
+  color: var(--muted);
+  font-size: var(--fs-xs);
+}
+
+/* The headline: what happened or what it asks, once. */
+.dc-card .dc-want {
+  margin: 0;
+  font-size: var(--fs-xl);
+  line-height: 1.35;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 4;
+  overflow: hidden;
+}
+.dc-card .dc-question {
+  margin: 0;
+  white-space: pre-wrap;
+  max-height: 11em;
+  overflow-y: auto;
+}
+.dc-reason {
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--fs-sm);
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+}
+
+/* The one thing to look at. */
+.dc-look {
+  display: grid;
+  grid-template-columns: auto auto minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 4px 8px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--panel-2);
+  font-size: var(--fs-sm);
+}
+.dc-look .dc-eye {
+  margin-top: 2px;
+  color: var(--muted);
+}
+.dc-card[data-tone="failed"] .dc-look .dc-eye {
+  color: var(--tone-failed);
+}
+.dc-look-label {
+  color: var(--muted);
+  white-space: nowrap;
+}
+.dc-look-text {
+  overflow-wrap: anywhere;
+}
+.dc-look-code {
+  grid-template-columns: auto auto minmax(0, 1fr);
+}
+.dc-look-code > :last-child {
+  grid-column: 1 / -1;
+  margin: 0;
+}
+
+/* The folds, all closed. */
+.dc-folds {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+}
+.dc-fold {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 5px;
+  padding: 2px 0;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  font-size: var(--fs-sm);
+  cursor: pointer;
+}
+.dc-fold:hover,
+.dc-fold.is-open {
+  color: var(--text);
+}
+.dc-fold-mark {
+  display: inline-block;
+  transition: transform 0.12s ease-out;
+}
+.dc-fold.is-open .dc-fold-mark {
+  transform: rotate(90deg);
+}
+.dc-fold-counts {
+  display: inline-flex;
+  gap: 5px;
+  font-variant-numeric: tabular-nums;
+}
+.dc-fold-ok {
+  color: var(--tone-working);
+}
+.dc-fold-bad {
+  color: var(--tone-failed);
+}
+.dc-fold-body {
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  font-size: var(--fs-sm);
+  max-height: 46vh;
+  overflow: auto;
+}
+
+/* No (left, an outline) and Yes (right, the only filled button). */
+.dc-card .dc-actions {
+  display: flex;
+  align-items: stretch;
+  gap: 10px;
+  margin-top: 4px;
+  animation: dc-arm 400ms steps(1, end) 1;
+}
+.dc-btn {
+  flex: 1 1 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 10px 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--panel);
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.dc-btn:hover:not(:disabled) {
+  border-color: var(--muted);
+}
+.dc-btn:focus-visible,
+.dc-row:focus-visible,
+.dc-q-btn:focus-visible,
+.dc-quiet:focus-visible,
+.dc-later:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.dc-btn:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+.dc-btn-top {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: var(--fs-md);
+  font-weight: var(--fw-semibold);
+}
+.dc-btn-label {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.dc-btn-effect {
+  font-size: var(--fs-xs);
+  color: var(--muted);
+  line-height: 1.35;
+}
+.dc-yes {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--accent-ink, #fff);
+}
+.dc-yes:hover:not(:disabled) {
+  border-color: var(--accent-deep, var(--accent));
+  background: var(--accent-deep, var(--accent));
+}
+.dc-yes .dc-btn-effect {
+  color: color-mix(in srgb, var(--accent-ink, #fff) 86%, transparent);
+}
+.dc-card kbd,
+.dc-under kbd {
+  display: inline-block;
+  min-width: 1.5em;
+  padding: 0 5px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--panel-2);
+  color: var(--muted);
+  font: inherit;
+  font-size: var(--fs-xs);
+  font-weight: var(--fw-regular, 400);
+  text-align: center;
+}
+.dc-yes kbd {
+  border-color: color-mix(in srgb, var(--accent-ink, #fff) 45%, transparent);
+  background: transparent;
+  color: var(--accent-ink, #fff);
+}
+.dc-pencil {
+  flex: none;
+  color: var(--muted);
+}
+.dc-quiet {
+  align-self: center;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 10px;
+  border: 0;
+  border-radius: var(--radius-md);
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  font-size: var(--fs-sm);
+  cursor: pointer;
+}
+.dc-quiet:hover:not(:disabled) {
+  background: var(--panel-2);
+  color: var(--text);
+}
+
+/* A choice's answers: rows with their keys, the first one filled. */
+.dc-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 4px;
+  animation: dc-arm 400ms steps(1, end) 1;
+}
+.dc-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 9px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--panel);
+  color: var(--text);
+  font: inherit;
+  font-size: var(--fs-md);
+  text-align: left;
+  cursor: pointer;
+}
+.dc-row:hover {
+  border-color: var(--muted);
+}
+.dc-row-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.dc-row-label {
+  overflow-wrap: anywhere;
+}
+.dc-row-desc {
+  color: var(--muted);
+  font-size: var(--fs-xs);
+}
+.dc-row-first {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--accent-ink, #fff);
+}
+.dc-row-first:hover {
+  border-color: var(--accent-deep, var(--accent));
+  background: var(--accent-deep, var(--accent));
+}
+.dc-row-first kbd {
+  border-color: color-mix(in srgb, var(--accent-ink, #fff) 45%, transparent);
+  background: transparent;
+  color: var(--accent-ink, #fff);
+}
+.dc-row-first .dc-row-desc {
+  color: color-mix(in srgb, var(--accent-ink, #fff) 86%, transparent);
+}
+.dc-row-more {
+  border-style: dashed;
+}
+
+/* The note form a No opens, and the second press a merge asks for. */
+.dc-note,
+.dc-confirm {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 4px;
+}
+.dc-note-ask,
+.dc-confirm-ask {
+  margin: 0;
+  font-size: var(--fs-sm);
+  font-weight: var(--fw-medium, 500);
+}
+.dc-note textarea {
+  width: 100%;
+  min-height: 72px;
+  resize: vertical;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+}
+.dc-note textarea:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+.dc-note-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.dc-note-keys {
+  color: var(--muted);
+  font-size: var(--fs-xs);
+}
+/* "Also sent:" — what goes to the agent with the note by itself. */
+.dc-note-also {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  color: var(--muted);
+  font-size: var(--fs-sm);
+}
+.dc-note-also .ui-chip {
+  max-width: 100%;
+}
+.dc-note-also .ui-chip-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Under the card: Not now, and what comes next. */
+.dc-under {
+  display: flex;
+  margin-top: 10px;
+}
+.dc-later {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 8px;
+  border: 0;
+  border-radius: var(--radius-md);
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  font-size: var(--fs-sm);
+  cursor: pointer;
+}
+.dc-later:hover {
+  background: var(--panel-2);
+  color: var(--text);
+}
+.dc-split .dc-next,
+.dc-split .dc-new-ahead {
+  justify-content: flex-start;
+  padding-left: 8px;
+}
+.dc-key-hint kbd {
+  margin: 0 3px 0 0;
+}
+@media (prefers-reduced-motion: reduce) {
+  .dc-card .dc-actions,
+  .dc-rows {
+    animation: none;
+  }
+}
+
+.dc-queue .dc-q .dc-q-mark .dc-icon,
+.dc-split .dc-next .dc-icon,
+.dc-split .dc-new-ahead .dc-icon {
+  color: inherit;
+}
+.dc-split .dc-next {
+  margin-top: 6px;
+  color: var(--muted);
+}
+
+/* The two buttons are the system's tiers (btn-secondary, btn-primary), laid
+   out as a label with its effect line under it. */
+.dc-card .dc-actions .btn.dc-btn {
+  height: auto;
+  min-height: 0;
+  white-space: normal;
+  align-items: stretch;
+  justify-content: flex-start;
+  flex: 1 1 0;
+  padding: 10px 14px;
+  line-height: 1.3;
+}
+.dc-card .btn.dc-quiet,
+.dc-under .btn.dc-later,
+.dc-card .btn.dc-more-btn {
+  height: auto;
+  min-height: 0;
+}
+.dc-card .btn.dc-more-btn {
+  padding: 0;
+}
+
+.dc-card .dc-actions .btn.dc-btn {
+  min-width: 190px;
+}
+.dc-card .dc-actions {
+  flex-wrap: wrap;
+}
+
+/* A button that sends work out (commit, push, pull request, merge) has no
+   key: it says "click" where the others show theirs (lib/cardFace). */
+.dc-btn-click {
+  font-size: 10.5px;
+  line-height: 1;
+  padding: 2px 5px;
+  border-radius: var(--radius-sm);
+  border: 1px solid currentColor;
+  opacity: 0.75;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+/* The decision card (DecisionCard.tsx), full and compact (SPEC §6.1, §6.7).
+   Loaded after Decisions.css (DecisionCard.tsx imports both, in that
+   order), so these rules refine the card the stack already styles.
+
+   Colour: none on the card itself — no coloured edge, band or tint. The
+   kind glyph and the fold counts carry the state colour; the accent is the
+   one filled Yes and the focus ring. */
+
+/* --- Full ------------------------------------------------------------------- */
+
+/* The head: logo 16 · session · when · ⋯. */
+.dc-card[data-size="full"] .dc-head-row {
+  align-items: center;
+  gap: var(--sp-3);
+}
+.dc-head-row .dc-head-mark {
+  flex: none;
+}
+.dc-head-row .mf-icon.dc-head-mark {
+  color: var(--muted);
+}
+.dc-card[data-size="full"]:focus-visible,
+.dcc:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.dc-card[data-size="full"]:focus:not(:focus-visible) {
+  outline: none;
+}
+
+/* The two answers' icons: ↩ on a No that sends work back, ✓ or ⇧ on Yes. */
+.dc-btn .dc-btn-icon {
+  flex: none;
+}
+.dc-no .dc-btn-icon {
+  color: var(--muted);
+}
+
+/* A Yes that is not the screen's one filled button: an outline in the text
+   colour. "Do it anyway" (a check failed): an amber outline, never filled. */
+.dc-card .dc-actions .btn.dc-yes.dc-yes-outline,
+.dc-card .dc-actions .btn.dc-yes.dc-yes-anyway {
+  border-color: var(--border);
+  background: var(--panel);
+  color: var(--text);
+}
+.dc-card .dc-actions .btn.dc-yes.dc-yes-anyway {
+  border-color: var(--attn);
+  box-shadow: inset 0 0 0 1px var(--attn);
+}
+.dc-card .dc-actions .btn.dc-yes.dc-yes-outline:hover:not(:disabled),
+.dc-card .dc-actions .btn.dc-yes.dc-yes-anyway:hover:not(:disabled) {
+  background: var(--hover);
+}
+.dc-card .dc-actions .btn.dc-yes:is(.dc-yes-outline, .dc-yes-anyway) .dc-btn-effect {
+  color: var(--muted);
+}
+.dc-card .dc-actions .btn.dc-yes:is(.dc-yes-outline, .dc-yes-anyway) kbd {
+  border-color: var(--border);
+  background: var(--panel-2);
+  color: var(--muted);
+}
+
+/* The line a key leaves on the card ("… sends work out. Click the button"). */
+.dc-said {
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--fs-sm);
+}
+
+/* --- Compact ---------------------------------------------------------------- */
+
+/* The box is the container the width rules read (a tile, a list row). */
+.dcc-box {
+  container-type: inline-size;
+  min-width: 0;
+}
+.dcc {
+  display: grid;
+  grid-template-columns: 16px minmax(0, 1fr) auto;
+  grid-template-areas:
+    "head head head"
+    "glyph hl more"
+    ". look acts"
+    ". said said"
+    ". note note";
+  align-items: center;
+  column-gap: var(--s2);
+  row-gap: 0;
+  min-height: 52px;
+  box-sizing: border-box;
+  padding: var(--sp-3) var(--s2) var(--sp-3) var(--s3);
+  border-bottom: 1px solid var(--hair);
+  background: var(--panel);
+  color: var(--text);
+  font-size: var(--fs-md);
+}
+.dcc-head {
+  grid-area: head;
+  min-height: 0;
+  margin-bottom: var(--sp-2);
+}
+.dcc-glyph {
+  grid-area: glyph;
+  display: inline-flex;
+  color: var(--tone-attention);
+}
+.dcc-glyph[data-tone="failed"] {
+  color: var(--danger);
+}
+.dcc-glyph[data-tone="done"] {
+  color: var(--done);
+}
+.dcc-glyph .dc-icon {
+  color: inherit;
+}
+.dcc-hl {
+  grid-area: hl;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-weight: var(--fw-medium);
+}
+.dcc-more {
+  grid-area: more;
+  justify-self: end;
+  display: inline-flex;
+}
+.dcc .btn.dc-more-btn {
+  width: var(--ctl-h-sm);
+  height: var(--ctl-h-sm);
+  min-height: 0;
+  padding: 0;
+  color: var(--muted);
+}
+.dcc-look {
+  grid-area: look;
+  padding-top: var(--sp-1);
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: var(--muted);
+  font-size: var(--fs-sm);
+}
+/* The effect line: only on a tile 480 px wide or more (the box inside its
+   edges measures from 460); below, it is Yes's tooltip. */
+.dcc-eff {
+  display: none;
+  grid-column: 2 / 3;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: var(--muted);
+  font-size: var(--fs-micro);
+}
+.dcc-acts {
+  grid-area: acts;
+  display: inline-flex;
+  justify-content: flex-end;
+  gap: var(--sp-3);
+  min-width: 0;
+}
+.dcc-acts .btn {
+  max-width: 260px;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.dcc-acts .btn.dc-yes-outline {
+  border-color: var(--border);
+  background: transparent;
+  color: var(--text);
+}
+.dcc-acts .btn.dc-yes-anyway {
+  border-color: var(--attn);
+  box-shadow: inset 0 0 0 1px var(--attn);
+  background: transparent;
+  color: var(--text);
+}
+.dcc-acts .btn:is(.dc-yes-outline, .dc-yes-anyway):hover:not(:disabled) {
+  background: var(--hover);
+}
+.dcc-acts .dcc-no .mf-icon {
+  color: var(--muted);
+}
+.dcc-said {
+  grid-area: said;
+  color: var(--muted);
+  font-size: var(--fs-sm);
+}
+.dcc :is(.dcc-note, .dcc-confirm) {
+  grid-area: note;
+  margin-top: var(--sp-2);
+}
+.dcc .dcc-note textarea {
+  min-height: 0;
+}
+.dcc .dc-note-row {
+  gap: var(--sp-3);
+}
+
+@container (min-width: 460px) {
+  .dcc {
+    grid-template-areas:
+      "head head head"
+      "glyph hl more"
+      ". look acts"
+      ". eff acts"
+      ". said said"
+      ". note note";
+  }
+  .dcc-eff {
+    display: block;
+    grid-area: eff;
+  }
+}
+/* Narrow (a phone list, a small tile): the buttons take their own row,
+   right-aligned, so both stay whole. */
+@container (max-width: 380px) {
+  .dcc {
+    grid-template-areas:
+      "head head head"
+      "glyph hl more"
+      ". look look"
+      ". acts acts"
+      ". said said"
+      ". note note";
+  }
+  .dcc-acts .btn {
+    max-width: none;
+    flex: 0 1 auto;
+  }
+}
+/* The tile's decision card (grid/PaneDecision). Imported by its component,
+   unlayered like DecisionCard.css, so it can overrule that sheet's own
+   container query (PaneStatus.css is in the components layer, which an
+   unlayered rule always beats).
+
+   "Yes → what it does" shows only on the focused tile; the Yes button's
+   tooltip carries it everywhere else (SPEC §5.4). */
+.pane-decision[data-focused="false"] .dcc-eff {
+  display: none;
+}
 /* The route picker's preview line (RoutePicker.tsx, SPEC §7.3): the stops'
  * glyphs in a row, then when the route will need you. The glyphs are muted:
  * colour lives only in status icons and route dots (SPEC §4.3). */
@@ -9156,293 +11536,6 @@ a.conn-docs {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
-}
-/* The Routes page (RoutesPage.tsx) — prefix rp-. Tokens only (styles/tokens.css).
- *
- * The page is the body grid's second column, where #grid and #sky-view sit
- * in the other views. Saved and Running read in one column (--col, SPEC §5.1
- * "One content column") after Saved's 280 px list; the Canvas runs
- * full-bleed, as the Overview did. */
-
-#routes-page {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-  min-height: 0;
-  overflow: hidden;
-  background: var(--bg);
-}
-
-/* The Canvas fills the page under the bar, the size it had as a view. */
-#routes-page > #sky-view,
-#routes-page > .rp-canvas-wait {
-  flex: 1 1 auto;
-  min-height: 0;
-}
-
-/* ---- the tabs, in the lower bar's middle --------------------------------- */
-
-.rp-tabs {
-  display: flex;
-  align-items: center;
-  gap: var(--s1);
-  height: 100%;
-}
-
-.mf-bar-btn.rp-tab {
-  color: var(--muted);
-  font-weight: 500;
-}
-.mf-bar-btn.rp-tab:hover {
-  color: var(--text);
-}
-/* The active tab: text colour and the accent underline, no fill (SPEC §5.1:
-   the underline is the bar's only accent). */
-.mf-bar-btn.rp-tab.rp-tab-on,
-.mf-bar-btn.rp-tab.rp-tab-on:hover {
-  color: var(--text);
-  background: transparent;
-  border-radius: 0;
-  box-shadow: inset 0 -2px 0 var(--accent);
-}
-.rp-tab-n {
-  margin-left: var(--s1);
-  color: var(--muted);
-  font-weight: 400;
-}
-
-/* ---- the list tabs ----------------------------------------------------------- */
-
-.rp-body {
-  flex: 1 1 auto;
-  min-height: 0;
-  overflow: auto;
-}
-
-.rp-col {
-  width: 100%;
-  max-width: var(--col, 800px);
-  margin: 0 auto;
-  padding: var(--s5) var(--s4);
-  box-sizing: border-box;
-  min-width: 0;
-}
-
-.rp-title {
-  margin: 0 0 var(--s1);
-  font-size: var(--fs-xl);
-  font-weight: 600;
-  color: var(--text);
-}
-.rp-line {
-  margin: 0 0 var(--s3);
-  font-size: var(--fs-sm);
-  color: var(--muted);
-}
-.rp-sub {
-  margin: 0 0 var(--s4);
-  font-size: var(--fs-sm);
-  color: var(--muted);
-}
-.rp-count {
-  margin-left: var(--s1);
-  font-size: var(--fs-micro);
-  font-weight: 500;
-  color: var(--muted);
-}
-.rp-group {
-  margin: var(--s4) 0 var(--s2);
-  font-size: var(--fs-micro);
-  font-weight: 500;
-  color: var(--muted);
-}
-
-/* Saved: the list (280 px) and the picked route. */
-.rp-saved {
-  display: grid;
-  grid-template-columns: 280px minmax(0, 1fr);
-  height: 100%;
-  min-height: 0;
-}
-.rp-list {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  padding: var(--s3) var(--s2);
-  border-right: 1px solid var(--hair);
-  overflow-y: auto;
-  min-height: 0;
-}
-.rp-item {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 2px;
-  width: 100%;
-  padding: var(--s2) var(--s3);
-  border: 0;
-  border-radius: var(--r8);
-  background: transparent;
-  color: var(--text);
-  font: inherit;
-  font-size: var(--fs-md);
-  text-align: left;
-  cursor: pointer;
-}
-.rp-item:hover {
-  background: var(--hover);
-}
-.rp-item.rp-item-on {
-  background: var(--press);
-}
-.rp-item:focus-visible {
-  outline: none;
-  box-shadow: var(--focus-ring);
-}
-.rp-item-name {
-  font-weight: 500;
-  max-width: 100%;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.rp-item-sub {
-  font-size: var(--fs-sm);
-  color: var(--muted);
-}
-.rp-saved .rp-col {
-  overflow-y: auto;
-  margin: 0;
-  max-width: var(--col, 800px);
-}
-
-/* Running: one row per session on a route. */
-.rp-rows {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: flex;
-  flex-direction: column;
-  gap: var(--s1);
-}
-.rp-row {
-  display: grid;
-  grid-template-columns: 16px minmax(0, 160px) minmax(0, 120px) minmax(0, 1fr) auto;
-  align-items: center;
-  gap: var(--s3);
-  min-height: 44px;
-  padding: 0 var(--s3);
-  border: 1px solid var(--hair);
-  border-radius: var(--r8);
-  background: var(--panel);
-  font-size: var(--fs-md);
-}
-.rp-row-name,
-.rp-row-route {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.rp-row-route {
-  color: var(--muted);
-}
-.rp-row-line {
-  min-width: 0;
-}
-/* The tile's route slot (grid/PaneRouteStrip.tsx; SPEC §5.4, §7.4): the
-   route chip, the strip-size progress line and "Step 2 of 5". Tokens only;
-   colour only in the segments (the route's dots). The slot's row itself is
-   PaneStatus.css (.tile-status-route, .tile-route-strip). */
-
-.prs {
-  min-width: 0;
-}
-
-.prs .pl-strip-row {
-  height: auto;
-  font-size: var(--fs-micro);
-}
-
-/* The chip is ui/Chip's look, pressed for the switch menu. */
-.prs-chip {
-  flex: none;
-  gap: var(--s1);
-  white-space: nowrap;
-  color: var(--text);
-  font-weight: var(--fw-medium);
-  cursor: pointer;
-}
-
-.prs-chip[aria-expanded="true"] {
-  background: var(--press);
-}
-
-/* A long route name never takes the row: it ends in an ellipsis (its full
-   name is the menu's checked row). */
-.prs-chip .ui-chip-label {
-  max-width: 14ch;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-/* Inline, in the status row while it works: thinner segments. The chip and
-   the segments are never cut (the sentence ends in an ellipsis instead);
-   "Step 2 of 5" goes first on a narrow tile, then the segments. */
-.prs-inline {
-  --pl-seg-w: 12px;
-  --pl-seg-h: 4px;
-}
-
-.tile-status:has(.prs-inline) {
-  container-type: inline-size;
-}
-
-.tile-status-route:has(> .prs-inline) {
-  flex-shrink: 0;
-  min-width: auto;
-}
-
-@container (max-width: 560px) {
-  .prs-inline .pl-words {
-    display: none;
-  }
-}
-
-@container (max-width: 340px) {
-  .prs-inline .pl-segs {
-    display: none;
-  }
-}
-
-/* Under a compact card: the strip fills its 22 px row. */
-.prs-strip {
-  flex: 1 1 auto;
-}
-
-.prs-lane {
-  display: inline-flex;
-  align-items: center;
-}
-
-/* Not on a route: a quiet "Put on a route ▾" that shows while the status line
-   is hovered or focused within, or while its menu is open. */
-.prs-put {
-  opacity: 0;
-  color: var(--muted);
-  font-size: var(--fs-micro);
-  white-space: nowrap;
-}
-
-.tile-status:hover .prs-put,
-.prs-put:focus-visible,
-.prs-put.is-open {
-  opacity: 1;
-}
-
-@media (hover: none) {
-  .prs-put {
-    opacity: 1;
-  }
 }
 /* The stop palette, the stop inspector, Describe a stop…, and a flyway's
  * trigger (FlywayInspector.tsx) — prefix fl-. Shared by the flyway card on
@@ -10687,6 +12780,678 @@ a.conn-docs {
 
 .sky-catalog-import-lines .error {
   color: var(--danger);
+}
+/* Routes › Saved: the list (RouteList.tsx) and the editor (RouteEditor.tsx)
+ * — prefix re-. Tokens only (styles/tokens.css); no colour but the route
+ * line's own (ProgressLine) and the state icons.
+ *
+ * Lines are as long as their route (SPEC §7.2): the list's glyph row puts a
+ * stop every 20 px, the editor's full line every 96 px, both left-aligned and
+ * never stretched to their column. */
+
+.re-saved {
+  display: grid;
+  grid-template-columns: 280px minmax(0, 1fr);
+  height: 100%;
+  min-height: 0;
+}
+
+/* ---- the list ---------------------------------------------------------------- */
+
+.re-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: var(--s3) var(--s2);
+  border-right: 1px solid var(--hair);
+  overflow-y: auto;
+  min-height: 0;
+}
+.re-list-head {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  padding: 0 2px var(--s2);
+}
+.re-find {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.re-new {
+  flex: none;
+}
+.re-group {
+  display: flex;
+  align-items: center;
+  gap: var(--s1);
+  margin: var(--s3) var(--s3) var(--s1);
+  font-size: var(--fs-micro);
+  font-weight: 500;
+  color: var(--muted);
+}
+.re-item {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--s1);
+  width: 100%;
+  padding: var(--s2) var(--s3);
+  border: 0;
+  border-radius: var(--r8);
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: var(--fs-md);
+  text-align: left;
+  cursor: pointer;
+}
+.re-item:hover {
+  background: var(--hover);
+}
+.re-item.re-item-on {
+  background: var(--press);
+}
+.re-item:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+.re-item-name {
+  font-weight: 500;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.re-item-sub {
+  font-size: var(--fs-sm);
+  color: var(--muted);
+}
+.re-none {
+  margin: var(--s3);
+  font-size: var(--fs-sm);
+  color: var(--muted);
+}
+
+/* The glyph row: absolute stops on a hairline, as wide as the route. */
+.re-glyphs {
+  position: relative;
+  display: block;
+  flex: none;
+  height: 14px;
+  max-width: 100%;
+  color: var(--muted);
+}
+.re-glyphs-rail {
+  position: absolute;
+  left: 7px;
+  top: 7px;
+  height: 1px;
+  background: var(--border);
+}
+.re-glyph {
+  position: absolute;
+  top: 0;
+  display: inline-flex;
+  width: 14px;
+  height: 14px;
+  background: var(--bg);
+  border-radius: var(--radius-pill);
+}
+.re-item:hover .re-glyph {
+  background: var(--hover);
+}
+.re-item.re-item-on .re-glyph {
+  background: var(--press);
+}
+
+/* ---- the editor ---------------------------------------------------------------- */
+
+.re-col {
+  overflow-y: auto;
+  min-height: 0;
+  min-width: 0;
+}
+.re-editor {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s3);
+  width: 100%;
+  max-width: 760px;
+  padding: var(--s5) var(--s4);
+  box-sizing: border-box;
+}
+.re-head {
+  display: flex;
+  align-items: center;
+  gap: var(--s3);
+  min-width: 0;
+}
+.re-title {
+  flex: 1 1 auto;
+  min-width: 0;
+  margin: 0;
+  font: inherit;
+  font-size: var(--fs-xl);
+  font-weight: 600;
+  color: var(--text);
+}
+.re-title-input {
+  padding: 2px var(--s1);
+  margin-left: calc(-1 * var(--s1));
+  border: 1px solid transparent;
+  border-radius: var(--r6);
+  background: transparent;
+}
+.re-title-input:hover {
+  border-color: var(--hair);
+}
+.re-title-input:focus {
+  outline: none;
+  border-color: var(--border);
+  box-shadow: var(--focus-ring);
+}
+.re-status {
+  flex: none;
+  font-size: var(--fs-sm);
+  color: var(--muted);
+}
+.re-star {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s2);
+  font-size: var(--fs-sm);
+  color: var(--muted);
+}
+.re-preview {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  margin: 0;
+  font-size: var(--fs-sm);
+  color: var(--muted);
+}
+.re-preview-glyphs {
+  display: inline-flex;
+  gap: var(--s1);
+}
+.re-fixed {
+  display: flex;
+  align-items: center;
+  gap: var(--s3);
+  padding: var(--s2) var(--s3);
+  border: 1px solid var(--hair);
+  border-radius: var(--r8);
+  font-size: var(--fs-sm);
+  color: var(--muted);
+}
+.re-fixed > span {
+  flex: 1 1 auto;
+}
+.re-error {
+  margin: 0;
+  font-size: var(--fs-sm);
+  color: var(--danger-text);
+}
+.re-line {
+  margin: var(--s2) 0;
+}
+
+/* The stop rows. */
+.re-rows {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+}
+.re-row {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  border: 1px solid var(--hair);
+  border-radius: var(--r8);
+  background: var(--panel);
+}
+.re-row.re-row-open {
+  border-color: var(--border);
+}
+.re-row.re-row-dragging {
+  opacity: 0.45;
+}
+.re-row-main {
+  display: flex;
+  align-items: center;
+  gap: var(--s3);
+  min-width: 0;
+  min-height: 48px;
+  padding: var(--s2) var(--s3);
+  border: 0;
+  border-radius: var(--r8);
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.re-row-main:disabled {
+  cursor: default;
+}
+.re-row-main:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+.re-grip {
+  display: inline-flex;
+  color: var(--muted);
+  cursor: grab;
+}
+.re-row-glyph {
+  display: inline-flex;
+  color: var(--text);
+}
+.re-row-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+.re-row-title {
+  font-size: var(--fs-md);
+  font-weight: 600;
+}
+.re-row-help {
+  font-size: var(--fs-sm);
+  color: var(--muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.re-row-you {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s1);
+  padding: 0 var(--s2);
+  height: 22px;
+  border: 1px solid var(--hair);
+  border-radius: var(--radius-pill);
+  font-size: var(--fs-xs);
+  color: var(--muted);
+}
+.re-row-you .mf-icon,
+.re-row-you svg {
+  color: var(--attn);
+}
+.re-row-more {
+  margin-right: var(--s2);
+}
+
+/* `+` between rows: a thin gap that shows its button on hover or focus. */
+.re-plus {
+  position: relative;
+  display: flex;
+  justify-content: center;
+  height: var(--s3);
+}
+.re-plus-btn {
+  position: absolute;
+  top: 50%;
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  transform: translateY(-50%);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-pill);
+  background: var(--bg);
+  color: var(--muted);
+  cursor: pointer;
+  opacity: 0;
+}
+.re-plus:hover .re-plus-btn,
+.re-plus-btn:focus-visible {
+  opacity: 1;
+}
+.re-plus-btn:hover {
+  color: var(--text);
+}
+.re-plus-btn:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+/* Where a dragged row will land. */
+.re-plus.re-plus-drop::after,
+.re-add.re-plus-drop::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 50%;
+  height: 2px;
+  background: var(--text);
+}
+.re-add {
+  position: relative;
+  padding-top: var(--s2);
+}
+.re-add.re-plus-drop::before {
+  top: 0;
+}
+
+/* The open row: its settings, label left, control right. */
+.re-open {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-direction: column;
+  gap: var(--s3);
+  padding: var(--s1) var(--s4) var(--s4) calc(var(--s4) + 30px);
+  border-top: 1px solid var(--hair);
+  padding-top: var(--s3);
+}
+.re-open-fields,
+.re-more {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s3);
+}
+.re-set {
+  display: flex;
+  align-items: center;
+  gap: var(--s3);
+  min-height: var(--ctl-h);
+}
+.re-set-label {
+  flex: none;
+  width: 140px;
+  font-size: var(--fs-sm);
+  color: var(--muted);
+}
+.re-set-value {
+  font-size: var(--fs-sm);
+  color: var(--text);
+}
+.re-name {
+  flex: 1 1 auto;
+  max-width: 360px;
+}
+.re-more-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s1);
+  align-self: flex-start;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: var(--fs-sm);
+  cursor: pointer;
+}
+.re-more-toggle:hover {
+  color: var(--text);
+}
+.re-more-toggle:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+  border-radius: var(--r4);
+}
+.re-more-hint {
+  color: var(--muted);
+}
+
+/* A kind's text, number and duration fields (StopParts' StopField) laid out
+   as the other settings: label left in the same 140 px column. */
+.re-open .re-fld .fl-fld {
+  display: grid;
+  grid-template-columns: 140px minmax(0, 1fr);
+  column-gap: var(--s3);
+  row-gap: var(--s1);
+  align-items: start;
+}
+.re-open .re-fld .fl-fld-label {
+  grid-column: 1;
+  padding-top: 6px;
+  font-size: var(--fs-sm);
+  color: var(--muted);
+}
+.re-open .re-fld .fl-fld > :not(.fl-fld-label) {
+  grid-column: 2;
+  min-width: 0;
+}
+.re-open .re-fld .fl-fld-hint {
+  font-size: var(--fs-xs);
+  color: var(--muted);
+}
+/* The Routes page (RoutesPage.tsx) — prefix rp-. Tokens only (styles/tokens.css).
+ *
+ * The page is the body grid's second column, where #grid and #sky-view sit
+ * in the other views. Running reads in one column (--col, SPEC §5.1
+ * "One content column"); Saved is its list and editor; the Canvas runs
+ * full-bleed, as the Overview did. */
+
+#routes-page {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  background: var(--bg);
+}
+
+/* The Canvas fills the page under the bar, the size it had as a view. */
+#routes-page > #sky-view,
+#routes-page > .rp-canvas-wait {
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+/* ---- the tabs, in the lower bar's middle --------------------------------- */
+
+.rp-tabs {
+  display: flex;
+  align-items: center;
+  gap: var(--s1);
+  height: 100%;
+}
+
+.mf-bar-btn.rp-tab {
+  color: var(--muted);
+  font-weight: 500;
+}
+.mf-bar-btn.rp-tab:hover {
+  color: var(--text);
+}
+/* The active tab: text colour and the accent underline, no fill (SPEC §5.1:
+   the underline is the bar's only accent). */
+.mf-bar-btn.rp-tab.rp-tab-on,
+.mf-bar-btn.rp-tab.rp-tab-on:hover {
+  color: var(--text);
+  background: transparent;
+  border-radius: 0;
+  box-shadow: inset 0 -2px 0 var(--accent);
+}
+.rp-tab-n {
+  margin-left: var(--s1);
+  color: var(--muted);
+  font-weight: 400;
+}
+
+/* ---- the list tabs ----------------------------------------------------------- */
+
+.rp-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+}
+
+.rp-col {
+  width: 100%;
+  max-width: var(--col, 800px);
+  margin: 0 auto;
+  padding: var(--s5) var(--s4);
+  box-sizing: border-box;
+  min-width: 0;
+}
+
+.rp-title {
+  margin: 0 0 var(--s1);
+  font-size: var(--fs-xl);
+  font-weight: 600;
+  color: var(--text);
+}
+.rp-line {
+  margin: 0 0 var(--s3);
+  font-size: var(--fs-sm);
+  color: var(--muted);
+}
+.rp-count {
+  margin-left: var(--s1);
+  font-size: var(--fs-micro);
+  font-weight: 500;
+  color: var(--muted);
+}
+.rp-group {
+  margin: var(--s4) 0 var(--s2);
+  font-size: var(--fs-micro);
+  font-weight: 500;
+  color: var(--muted);
+}
+
+/* Saved: its list and editor are routeEditor.css (re-). */
+
+/* Running: one row per session on a route. */
+.rp-rows {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--s1);
+}
+.rp-row {
+  display: grid;
+  grid-template-columns: 16px minmax(0, 160px) minmax(0, 120px) minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--s3);
+  min-height: 44px;
+  padding: 0 var(--s3);
+  border: 1px solid var(--hair);
+  border-radius: var(--r8);
+  background: var(--panel);
+  font-size: var(--fs-md);
+}
+.rp-row-name,
+.rp-row-route {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.rp-row-route {
+  color: var(--muted);
+}
+.rp-row-line {
+  min-width: 0;
+}
+/* The tile's route slot (grid/PaneRouteStrip.tsx; SPEC §5.4, §7.4): the
+   route chip, the strip-size progress line and "Step 2 of 5". Tokens only;
+   colour only in the segments (the route's dots). The slot's row itself is
+   PaneStatus.css (.tile-status-route, .tile-route-strip). */
+
+.prs {
+  min-width: 0;
+}
+
+.prs .pl-strip-row {
+  height: auto;
+  font-size: var(--fs-micro);
+}
+
+/* The chip is ui/Chip's look, pressed for the switch menu. */
+.prs-chip {
+  flex: none;
+  gap: var(--s1);
+  white-space: nowrap;
+  color: var(--text);
+  font-weight: var(--fw-medium);
+  cursor: pointer;
+}
+
+.prs-chip[aria-expanded="true"] {
+  background: var(--press);
+}
+
+/* A long route name never takes the row: it ends in an ellipsis (its full
+   name is the menu's checked row). */
+.prs-chip .ui-chip-label {
+  max-width: 14ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Inline, in the status row while it works: thinner segments. The chip and
+   the segments are never cut (the sentence ends in an ellipsis instead);
+   "Step 2 of 5" goes first on a narrow tile, then the segments. */
+.prs-inline {
+  --pl-seg-w: 12px;
+  --pl-seg-h: 4px;
+}
+
+.tile-status:has(.prs-inline) {
+  container-type: inline-size;
+}
+
+.tile-status-route:has(> .prs-inline) {
+  flex-shrink: 0;
+  min-width: auto;
+}
+
+@container (max-width: 560px) {
+  .prs-inline .pl-words {
+    display: none;
+  }
+}
+
+@container (max-width: 340px) {
+  .prs-inline .pl-segs {
+    display: none;
+  }
+}
+
+/* Under a compact card: the strip fills its 22 px row. */
+.prs-strip {
+  flex: 1 1 auto;
+}
+
+.prs-lane {
+  display: inline-flex;
+  align-items: center;
+}
+
+/* Not on a route: a quiet "Put on a route ▾" that shows while the status line
+   is hovered or focused within, or while its menu is open. */
+.prs-put {
+  opacity: 0;
+  color: var(--muted);
+  font-size: var(--fs-micro);
+  white-space: nowrap;
+}
+
+.tile-status:hover .prs-put,
+.prs-put:focus-visible,
+.prs-put.is-open {
+  opacity: 1;
+}
+
+@media (hover: none) {
+  .prs-put {
+    opacity: 1;
+  }
 }
 /* The shelf at the Sky's foot (StopShelf.tsx): one row, Stops — Blocks (the
    Session chip, the default kinds), Multi-step (the saved stops), then All
@@ -20614,2271 +23379,6 @@ details.fl-group-waiting > summary {
 .ans-row.is-undone .ans-said {
   color: var(--muted);
   text-decoration: line-through;
-}
-/* Why an unattended run didn't succeed (FailureFacts). */
-.mf-failure {
-  margin: 0;
-  padding: 8px 12px;
-  display: grid;
-  gap: 4px;
-  border-left: 3px solid var(--mf-tone-edge, var(--mf-tone));
-  background: var(--mf-tone-tint, var(--panel-2));
-  border-radius: 0 var(--radius) var(--radius) 0;
-  font-size: var(--fs-md);
-}
-
-.mf-failure-row {
-  display: grid;
-  grid-template-columns: 8.5em minmax(0, 1fr);
-  gap: 8px;
-}
-
-.mf-failure dt {
-  color: var(--muted);
-}
-
-.mf-failure dd {
-  margin: 0;
-  overflow-wrap: anywhere;
-}
-
-.mf-failure-row:first-child dd {
-  color: var(--mf-tone-text, inherit);
-  font-weight: 600;
-}
-/* Decisions — the deck view (components/decisions/DecisionsView.tsx).
-   Tokens only (styles/tokens.css, tones.css): both themes follow. */
-
-#decisions-view {
-  container: decisions / inline-size;
-  min-width: 0;
-  min-height: 0;
-  overflow: auto;
-  display: flex;
-  flex-direction: column;
-  background: var(--bg);
-  padding: 0 var(--sp-5, 12px) var(--sp-5, 12px);
-}
-
-/* The head: title · ? · (the deck's count and keys) on the left; the mode,
-   + Add and ⋯ on the right. It was a dialog's head and the view gave it no
-   top padding (the dialog's frame used to), so its 28px buttons sat hard
-   against the window's top edge. The padding is the head's own: it is
-   sticky, and its fill covers what scrolls under it. */
-.dc-head {
-  flex: 0 0 auto;
-  position: sticky;
-  top: 0;
-  z-index: 2;
-  background: var(--bg);
-  padding: var(--sp-5, 12px) 0 var(--sp-4, 8px);
-}
-
-.dc-count {
-  font-size: var(--fs-sm);
-  color: var(--muted);
-  font-variant-numeric: tabular-nums;
-}
-
-.dc-keys {
-  font-size: var(--fs-xs);
-  color: var(--muted);
-  white-space: nowrap;
-}
-/* The keys say it once more in the head; under ~800px of view they would
-   push the mode, + Add and ⋯ to a second line, and the card's own buttons
-   carry the same arrows (← Reject, ↑ Steer, ↓ Later, Approve →). */
-@container decisions (max-width: 800px) {
-  .dc-keys {
-    display: none;
-  }
-}
-.dc-keys kbd,
-.dc-options kbd {
-  display: inline-block;
-  min-width: 1.4em;
-  padding: 0 4px;
-  margin: 0 2px 0 6px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
-  background: var(--panel-2);
-  color: var(--text);
-  font: inherit;
-  font-size: var(--fs-xs);
-  text-align: center;
-}
-.dc-options kbd {
-  margin: 0 4px 0 0;
-}
-
-/* --- The stage: the pile and the top card ---------------------------------- */
-
-/* The stage fills the view; the stack sits in its middle. Auto margins (not
-   justify-content) so a card taller than the view still scrolls from its top. */
-.dc-stage {
-  flex: 1 0 auto;
-  width: 100%;
-  max-width: 700px;
-  margin: 0 auto;
-  padding: 16px 0 24px;
-  display: flex;
-  flex-direction: column;
-}
-
-.dc-stack {
-  position: relative;
-  margin-top: auto;
-  --dc-pull: 0;
-}
-
-/* The next cards' edges, peeking out under the top card, each in its own
-   state's colour; the top card's drag (--dc-pull) and exit lift them. */
-.dc-ghost {
-  --dc-tone: var(--border);
-  position: absolute;
-  inset: 0;
-  border: 1px solid color-mix(in srgb, var(--dc-tone) 55%, var(--border));
-  border-bottom-width: 3px;
-  border-radius: var(--radius-lg);
-  background: color-mix(in srgb, var(--dc-tone) 7%, var(--panel));
-  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.12);
-  pointer-events: none;
-  transition: transform 0.22s cubic-bezier(0.2, 0.7, 0.2, 1), opacity 0.22s ease-out;
-}
-.dc-ghost[data-tone="attention"] {
-  --dc-tone: var(--tone-attention);
-}
-.dc-ghost[data-tone="failed"] {
-  --dc-tone: var(--tone-failed);
-}
-.dc-ghost[data-tone="working"] {
-  --dc-tone: var(--tone-working);
-}
-.dc-ghost[data-tone="quiet"] {
-  --dc-tone: var(--tone-quiet);
-}
-/* The next cards' edges take their type's accent. */
-.dc-ghost[data-family] {
-  --dc-tone: var(--dc-accent);
-}
-.dc-ghost-1 {
-  transform: translateY(calc(14px * (1 - var(--dc-pull)))) scale(calc(0.95 + 0.05 * var(--dc-pull)));
-  opacity: calc(0.85 + 0.15 * var(--dc-pull));
-}
-.dc-ghost-2 {
-  transform: translateY(calc(28px - 14px * var(--dc-pull))) scale(calc(0.9 + 0.05 * var(--dc-pull)));
-  opacity: calc(0.5 + 0.35 * var(--dc-pull));
-}
-.dc-stack:last-child {
-  margin-bottom: auto;
-}
-.dc-stack:has(.dc-dragging) .dc-ghost {
-  transition: none;
-}
-/* The top card is leaving: the next rises into its place. */
-.dc-advancing .dc-ghost-1 {
-  transform: none;
-  opacity: 1;
-}
-.dc-advancing .dc-ghost-2 {
-  transform: translateY(14px) scale(0.95);
-  opacity: 0.85;
-}
-
-.dc-card {
-  position: relative;
-  z-index: 1;
-  display: flex;
-  flex-direction: column;
-  gap: var(--sp-4, 8px);
-  padding: 26px 30px 22px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
-  background: var(--panel);
-  color: var(--text);
-  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.18);
-  touch-action: pan-y;
-  user-select: none;
-  transition:
-    transform 0.22s cubic-bezier(0.2, 0.7, 0.2, 1),
-    opacity 0.22s ease-out;
-  animation: dc-in 0.18s ease-out both;
-}
-.dc-card :is(pre, code, .dc-quote, .dc-question, .dc-detail-body, input) {
-  user-select: text;
-}
-
-/* A new top card comes up from where the first edge peeked. */
-@keyframes dc-in {
-  from {
-    transform: translateY(14px) scale(0.95);
-  }
-}
-
-.dc-exit-right {
-  transform: translateX(120%) rotate(10deg);
-  opacity: 0;
-}
-.dc-exit-left {
-  transform: translateX(-120%) rotate(-10deg);
-  opacity: 0;
-}
-.dc-exit-up {
-  transform: translateY(-110%);
-  opacity: 0;
-}
-.dc-exit-down {
-  transform: translateY(60%) scale(0.9);
-  opacity: 0;
-}
-
-.dc-shake {
-  animation: dc-shake 0.3s ease-in-out;
-}
-@keyframes dc-shake {
-  25% {
-    transform: translateX(-6px);
-  }
-  75% {
-    transform: translateX(6px);
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .dc-card,
-  .dc-shake,
-  .dc-ghost {
-    animation: none;
-    transition: none;
-  }
-}
-
-/* Where a drag is heading: the card tints toward the action and a big,
-   faint word fades in with the distance (--dc-p, 0–1 of the threshold). */
-.dc-card::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  border-radius: inherit;
-  background: var(--dc-hint, transparent);
-  opacity: calc(0.16 * var(--dc-p, 0));
-  pointer-events: none;
-}
-.dc-hint-approve {
-  --dc-hint: var(--tone-working);
-  border-color: color-mix(in srgb, var(--tone-working) calc(100% * var(--dc-p, 0)), var(--border));
-}
-.dc-hint-reject {
-  --dc-hint: var(--tone-failed);
-  border-color: color-mix(in srgb, var(--tone-failed) calc(100% * var(--dc-p, 0)), var(--border));
-}
-.dc-hint-steer {
-  --dc-hint: var(--accent);
-  border-color: color-mix(in srgb, var(--accent) calc(100% * var(--dc-p, 0)), var(--border));
-}
-.dc-hint-later {
-  --dc-hint: var(--muted);
-}
-.dc-stamp {
-  position: absolute;
-  inset: 0;
-  z-index: 2;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 4px;
-  opacity: calc(0.1 + 0.4 * var(--dc-p, 0));
-  pointer-events: none;
-  color: var(--dc-hint, var(--muted));
-  text-align: center;
-}
-.dc-stamp-word {
-  font-size: clamp(36px, 7vw, 64px);
-  font-weight: 800;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
-  line-height: 1;
-  transform: scale(calc(0.9 + 0.1 * var(--dc-p, 0)));
-}
-.dc-hint-approve .dc-stamp-word {
-  transform: rotate(-8deg) scale(calc(0.9 + 0.1 * var(--dc-p, 0)));
-}
-.dc-hint-reject .dc-stamp-word {
-  transform: rotate(8deg) scale(calc(0.9 + 0.1 * var(--dc-p, 0)));
-}
-.dc-stamp-sub {
-  font-size: var(--fs-md);
-  font-weight: var(--fw-semibold);
-}
-.dc-hint-approve .dc-stamp,
-.dc-hint-reject .dc-stamp,
-.dc-hint-steer .dc-stamp {
-  color: color-mix(in srgb, var(--dc-hint) 80%, var(--text));
-}
-
-/* --- What's on a card ------------------------------------------------------- */
-
-.dc-who {
-  display: flex;
-  align-items: center;
-  gap: var(--sp-3, 6px);
-  flex-wrap: wrap;
-  font-size: var(--fs-sm);
-}
-.dc-session {
-  border: 0;
-  background: none;
-  padding: 0;
-  color: var(--accent);
-  font: inherit;
-  font-weight: var(--fw-semibold);
-  cursor: pointer;
-}
-.dc-session:disabled {
-  color: var(--text);
-  cursor: default;
-}
-.dc-session:not(:disabled):hover {
-  text-decoration: underline;
-}
-.dc-device,
-.dc-provider {
-  color: var(--muted);
-  font-size: var(--fs-xs);
-}
-.dc-provider::before {
-  content: "· ";
-}
-
-.dc-want {
-  margin: 2px 0 0;
-  font-size: calc(var(--fs-xl) * 1.25);
-  font-weight: var(--fw-semibold);
-  line-height: 1.3;
-  overflow-wrap: anywhere;
-}
-
-/* The agent's own words: a quote, with whose words they are. */
-.dc-quote {
-  margin: 0;
-  padding: 2px 0 2px 12px;
-  border-left: 3px solid color-mix(in srgb, var(--dc-accent) 55%, var(--border));
-}
-.dc-quote p {
-  margin: 0;
-  color: var(--text);
-  font-size: var(--fs-md);
-  font-style: italic;
-  line-height: 1.5;
-  overflow-wrap: anywhere;
-}
-.dc-quote cite {
-  display: block;
-  margin-top: 2px;
-  color: var(--muted);
-  font-size: var(--fs-xs);
-  font-style: normal;
-}
-
-.dc-prep {
-  display: flex;
-  flex-direction: column;
-  gap: var(--sp-3, 6px);
-}
-.dc-prep:empty {
-  display: none;
-}
-
-.dc-command {
-  display: flex;
-  gap: 8px;
-  margin: 0;
-  max-height: 9em;
-  overflow: auto;
-  padding: 9px 12px;
-  border-radius: var(--radius-md);
-  background: var(--term-bg, var(--panel-2));
-  border: 1px solid var(--border);
-  color: var(--term-fg, var(--text));
-  font-size: var(--fs-sm);
-  line-height: 1.5;
-  white-space: pre-wrap;
-  word-break: break-word;
-}
-.dc-prompt {
-  color: var(--muted);
-  user-select: none;
-}
-/* A light shell tint: the program, its flags, strings, operators. */
-.dc-command .sh-cmd {
-  color: var(--accent);
-  font-weight: var(--fw-semibold);
-}
-.dc-command .sh-flag {
-  color: var(--tone-waiting);
-}
-.dc-command .sh-str {
-  color: var(--tone-working-text);
-}
-.dc-command .sh-op {
-  color: var(--tone-attention-text);
-}
-.dc-command .sh-var {
-  color: color-mix(in srgb, var(--accent) 55%, var(--red));
-}
-.dc-command .sh-path {
-  color: var(--text);
-}
-
-.dc-question {
-  margin: 0;
-  font-size: var(--fs-md);
-  line-height: 1.45;
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-}
-
-.dc-label {
-  display: inline-block;
-  margin-right: 6px;
-  color: var(--muted);
-  font-size: var(--fs-xs);
-  font-weight: var(--fw-semibold);
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
-}
-
-.dc-message {
-  margin: 0;
-  font-size: var(--fs-md);
-  overflow-wrap: anywhere;
-}
-
-.dc-plan,
-.dc-claims,
-.dc-steps {
-  margin: 0;
-  padding-left: 1.3em;
-  font-size: var(--fs-md);
-  line-height: 1.45;
-}
-
-.dc-chips {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--sp-3, 6px);
-}
-/* An answer to tap: a prompt's own option, or a question's likely reply. */
-.dc-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  min-height: var(--ctl-h);
-  padding: 3px 12px;
-  border: 1px solid color-mix(in srgb, var(--dc-accent) 45%, var(--border));
-  border-radius: var(--radius-pill);
-  background: color-mix(in srgb, var(--dc-accent) 8%, var(--panel));
-  color: var(--text);
-  font: inherit;
-  font-size: var(--fs-sm);
-  cursor: pointer;
-}
-.dc-chip:hover {
-  background: color-mix(in srgb, var(--dc-accent) 18%, var(--panel));
-  border-color: var(--dc-accent);
-}
-.dc-chip:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 1px;
-}
-.dc-chip-yes {
-  border-color: color-mix(in srgb, var(--tone-working) 55%, var(--border));
-  background: color-mix(in srgb, var(--tone-working) 10%, var(--panel));
-}
-.dc-chip-no {
-  background: var(--panel);
-}
-
-.dc-muted {
-  color: var(--muted);
-}
-p.dc-muted {
-  margin: 0;
-}
-
-.dc-details > summary {
-  cursor: pointer;
-  color: var(--muted);
-  font-size: var(--fs-sm);
-  width: max-content;
-}
-.dc-details > summary:hover {
-  color: var(--text);
-}
-.dc-detail-body {
-  display: flex;
-  flex-direction: column;
-  gap: var(--sp-4, 8px);
-  margin-top: var(--sp-4, 8px);
-}
-.dc-diff-btn {
-  align-self: flex-start;
-}
-.dc-facts {
-  display: grid;
-  grid-template-columns: max-content 1fr;
-  gap: 2px 10px;
-  margin: 0;
-  font-size: var(--fs-sm);
-}
-.dc-facts dt {
-  color: var(--muted);
-}
-.dc-facts dd {
-  margin: 0;
-  overflow-wrap: anywhere;
-}
-.dc-diff {
-  margin: 0;
-  max-height: 340px;
-  overflow: auto;
-  padding: 6px 0;
-  border-radius: var(--radius-md);
-  border: 1px solid var(--border);
-  background: var(--term-bg, var(--panel-2));
-  font-size: var(--fs-xs);
-  line-height: 1.5;
-}
-.dc-dl {
-  padding: 0 10px;
-  white-space: pre;
-}
-.dc-dl-add {
-  background: var(--tone-working-tint, rgba(81, 189, 115, 0.12));
-  color: var(--tone-working-text);
-}
-.dc-dl-del {
-  background: var(--tone-failed-tint, rgba(246, 118, 83, 0.12));
-  color: var(--tone-failed-text);
-}
-.dc-dl-hunk,
-.dc-dl-meta {
-  color: var(--muted);
-}
-
-/* --- The three actions ------------------------------------------------------- */
-
-.dc-actions {
-  display: flex;
-  align-items: center;
-  gap: var(--sp-3, 6px);
-  flex-wrap: wrap;
-  margin-top: var(--sp-2, 4px);
-}
-.dc-sp {
-  flex: 1;
-}
-.dc-actions .btn {
-  min-height: 34px;
-}
-
-.dc-steer {
-  display: flex;
-  gap: var(--sp-3, 6px);
-  margin-top: var(--sp-2, 4px);
-}
-.dc-steer input {
-  flex: 1;
-  min-width: 0;
-  height: 34px;
-  padding: 0 10px;
-  border: 1px solid var(--accent);
-  border-radius: var(--radius-control);
-  background: var(--bg);
-  color: var(--text);
-  font: inherit;
-  font-size: var(--fs-md);
-}
-
-.dc-why {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-  font-size: var(--fs-xs);
-  color: var(--muted);
-  line-height: 1.45;
-}
-.dc-why b {
-  color: var(--text);
-  font-weight: var(--fw-semibold);
-}
-
-.dc-next {
-  margin: 40px 4px auto;
-  text-align: center;
-  font-size: var(--fs-sm);
-  color: var(--muted);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-/* --- Nothing needs you ------------------------------------------------------- */
-
-.dc-empty {
-  max-width: 560px;
-  margin: 56px auto 0;
-  text-align: center;
-}
-.dc-empty h2 {
-  margin: 8px 0 6px;
-  font-size: var(--fs-xl);
-}
-.dc-working {
-  margin: 20px 0 0;
-  padding: 0;
-  list-style: none;
-  text-align: left;
-  display: flex;
-  flex-direction: column;
-  gap: var(--sp-3, 6px);
-}
-.dc-working li {
-  display: flex;
-  align-items: center;
-  gap: var(--sp-3, 6px);
-  padding: 8px 10px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-md);
-  background: var(--panel);
-  font-size: var(--fs-sm);
-  min-width: 0;
-}
-.dc-working .dc-session-name {
-  font-weight: var(--fw-semibold);
-  white-space: nowrap;
-}
-.dc-working .dc-muted {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  min-width: 0;
-}
-
-/* --- A phone-narrow window ----------------------------------------------------- */
-
-.dc-narrow {
-  padding: 0 8px 12px;
-}
-.dc-narrow .dc-keys {
-  display: none;
-}
-/* The phone keeps its layout: the card from the top, as before. */
-.dc-narrow .dc-stage {
-  padding-top: 8px;
-}
-.dc-narrow .dc-stack {
-  margin-top: 0;
-}
-.dc-narrow .dc-next {
-  margin-top: 34px;
-  text-align: left;
-}
-.dc-narrow .dc-card {
-  padding: 14px 14px 12px;
-}
-.dc-narrow .dc-want {
-  font-size: var(--fs-lg);
-}
-.dc-narrow .dc-stamp-word {
-  font-size: 34px;
-}
-.dc-narrow .dc-actions {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-}
-.dc-narrow .dc-actions .dc-sp {
-  display: none;
-}
-.dc-narrow .dc-actions .dc-approve {
-  grid-column: 2;
-  grid-row: 1;
-}
-.dc-narrow .dc-actions .dc-reject {
-  grid-column: 1;
-  grid-row: 1;
-}
-.dc-narrow .dc-actions .btn {
-  min-height: 44px;
-}
-.dc-narrow .dc-empty {
-  margin-top: 32px;
-}
-
-
-/* --- Each card type's look --------------------------------------------------
-   One accent per family (lib/decisions FAMILY_OF), from the tones: the band
-   on top of the card, its icon and type word, the progress strip's segment,
-   the edge of the pile, its chips and quote. Ink is the readable variant. */
-
-#decisions-view {
-  --dc-accent: var(--accent);
-  --dc-accent-ink: var(--accent);
-}
-#decisions-view [data-family="permission"] {
-  --dc-accent: var(--tone-attention);
-  --dc-accent-ink: var(--tone-attention-text);
-}
-#decisions-view [data-family="question"] {
-  --dc-accent: var(--tone-waiting);
-  --dc-accent-ink: var(--tone-waiting);
-}
-#decisions-view [data-family="check"] {
-  --dc-accent: var(--tone-working);
-  --dc-accent-ink: var(--tone-working-text);
-}
-#decisions-view [data-family="route"] {
-  --dc-accent: var(--accent);
-  --dc-accent-ink: var(--accent);
-}
-#decisions-view [data-family="halted"] {
-  --dc-accent: var(--tone-broken);
-  --dc-accent-ink: var(--tone-failed-text);
-}
-#decisions-view [data-family="ship"] {
-  --dc-accent: color-mix(in srgb, var(--tone-working) 50%, var(--tone-waiting));
-  --dc-accent-ink: color-mix(in srgb, var(--tone-working-text) 50%, var(--tone-waiting));
-}
-#decisions-view [data-family="plan"] {
-  --dc-accent: color-mix(in srgb, var(--accent) 55%, var(--red));
-  --dc-accent-ink: color-mix(in srgb, var(--accent) 55%, var(--red));
-}
-#decisions-view [data-family="team"] {
-  --dc-accent: color-mix(in srgb, var(--tone-waiting) 55%, var(--accent));
-  --dc-accent-ink: color-mix(in srgb, var(--tone-waiting) 55%, var(--accent));
-}
-
-/* The band and a faint wash of the type's colour at the top of the card. */
-.dc-card {
-  background:
-    linear-gradient(180deg, color-mix(in srgb, var(--dc-accent) 8%, var(--panel)) 0, var(--panel) 140px);
-}
-.dc-card:not(.dc-hint-approve):not(.dc-hint-reject):not(.dc-hint-steer) {
-  border-color: color-mix(in srgb, var(--dc-accent) 25%, var(--border));
-}
-.dc-card::before {
-  content: "";
-  position: absolute;
-  inset: -1px -1px auto -1px;
-  height: 4px;
-  border-radius: var(--radius-lg) var(--radius-lg) 0 0;
-  background: var(--dc-accent);
-  pointer-events: none;
-}
-
-.dc-icon {
-  flex: 0 0 auto;
-  color: var(--dc-accent-ink);
-}
-
-.dc-type {
-  display: flex;
-  align-items: center;
-  gap: var(--sp-4, 8px);
-  min-height: 22px;
-}
-.dc-type-badge {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  color: var(--dc-accent-ink);
-  font-size: var(--fs-xs);
-  font-weight: var(--fw-semibold);
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-}
-.dc-wait {
-  color: var(--muted);
-  font-size: var(--fs-xs);
-  font-variant-numeric: tabular-nums;
-}
-.dc-wait::before {
-  content: "· ";
-}
-.dc-type .dc-sp {
-  flex: 1;
-}
-
-/* The session's own colour (the Overview's dot), then repo · branch. */
-.dc-dot {
-  flex: 0 0 auto;
-  width: 9px;
-  height: 9px;
-  border-radius: 50%;
-  box-shadow: 0 0 0 2px color-mix(in srgb, var(--panel) 70%, transparent);
-}
-.dc-who .dc-session {
-  font-size: var(--fs-md);
-}
-.dc-where {
-  color: var(--muted);
-  font-size: var(--fs-sm);
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.dc-branch {
-  padding: 0 5px;
-  border-radius: var(--radius-sm);
-  background: var(--panel-2);
-  color: var(--text);
-  font-size: var(--fs-xs);
-}
-
-/* Its session isn't up: what Steer does about it. */
-.dc-banner {
-  --dc-b: var(--tone-waiting);
-  margin: 0;
-  padding: 8px 12px;
-  border-radius: var(--radius-md);
-  border: 1px solid color-mix(in srgb, var(--dc-b) 40%, var(--border));
-  background: color-mix(in srgb, var(--dc-b) 9%, var(--panel));
-  font-size: var(--fs-sm);
-  line-height: 1.45;
-}
-.dc-banner b {
-  font-weight: var(--fw-semibold);
-}
-.dc-banner[data-presence="gone"] {
-  --dc-b: var(--tone-quiet-edge);
-}
-.dc-banner[data-presence="away"] {
-  --dc-b: var(--tone-attention);
-}
-.dc-banner a {
-  color: var(--accent);
-}
-
-/* A more urgent card arrived while this one is being read: it waits behind
-   it and says so here. It never takes the top card's place. */
-.dc-new-ahead {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  justify-content: center;
-  margin-top: 10px;
-  font-size: var(--fs-sm);
-  color: var(--text);
-}
-.dc-new-ahead svg {
-  color: var(--tone-attention-text);
-  flex: none;
-}
-/* A card that just came on top: its buttons take a moment to arm (lib/
-   deckHold TOP_SETTLE_MS), so a press aimed at the card before it, or the
-   second half of a double press, decides nothing. */
-@keyframes dc-arm {
-  from {
-    opacity: 0.45;
-  }
-  to {
-    opacity: 0.45;
-  }
-}
-.dc-card .dc-actions {
-  animation: dc-arm 400ms steps(1, end) 1;
-}
-@media (prefers-reduced-motion: reduce) {
-  .dc-card .dc-actions {
-    animation: none;
-  }
-}
-
-/* An answer the server refused: the card is back, and this line says why.
-   Red is "it failed" (the word only; no tinted row, no coloured edge). */
-.dc-returned {
-  margin: 0;
-  padding: 8px 12px;
-  border-radius: var(--radius-md);
-  border: 1px solid var(--border);
-  background: var(--panel-2);
-  font-size: var(--fs-sm);
-  line-height: 1.45;
-}
-.dc-returned b {
-  font-weight: var(--fw-semibold);
-  color: var(--tone-failed-text);
-}
-
-/* The work it prepared: the diff as a small bar, its top files. */
-.dc-diffsum {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-.dc-diffline {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin: 0;
-  font-size: var(--fs-md);
-}
-.dc-diffline .dc-label {
-  margin-right: 0;
-}
-.dc-diffbar {
-  display: inline-flex;
-  width: 96px;
-  height: 6px;
-  border-radius: var(--radius-pill);
-  overflow: hidden;
-  background: var(--panel-2);
-}
-.dc-diffbar-add {
-  background: var(--tone-working);
-}
-.dc-diffbar-del {
-  background: var(--tone-broken);
-}
-.dc-add {
-  color: var(--tone-working-text);
-  font-variant-numeric: tabular-nums;
-}
-.dc-del {
-  color: var(--tone-failed-text);
-  font-variant-numeric: tabular-nums;
-}
-.dc-files {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-  font-size: var(--fs-sm);
-}
-.dc-files li {
-  display: flex;
-  align-items: baseline;
-  gap: 8px;
-  min-width: 0;
-  padding: 1px 0;
-}
-.dc-files code {
-  flex: 0 1 auto;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  color: var(--text);
-  font-size: var(--fs-xs);
-}
-.dc-files .dc-add,
-.dc-files .dc-del {
-  font-size: var(--fs-xs);
-}
-
-/* Ready to check: what the agent says it did, as a checklist. */
-.dc-checks {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  font-size: var(--fs-md);
-  line-height: 1.45;
-}
-.dc-checks li {
-  display: flex;
-  align-items: flex-start;
-  gap: 8px;
-}
-.dc-checkmark {
-  flex: 0 0 auto;
-  margin-top: 2px;
-  color: var(--muted);
-}
-.dc-checkmark[data-result="pass"] {
-  color: var(--tone-working-text);
-}
-.dc-checkmark[data-result="fail"] {
-  color: var(--tone-failed-text);
-}
-.dc-checks .dc-more {
-  padding-left: 24px;
-  font-size: var(--fs-xs);
-}
-
-/* A group's plan: one numbered line per worker. */
-.dc-plan {
-  list-style: none;
-  padding: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-.dc-plan li {
-  display: flex;
-  gap: 8px;
-  align-items: baseline;
-}
-.dc-plan-n {
-  flex: 0 0 auto;
-  display: inline-grid;
-  place-items: center;
-  width: 18px;
-  height: 18px;
-  border-radius: 50%;
-  background: color-mix(in srgb, var(--dc-accent) 16%, var(--panel));
-  color: var(--dc-accent-ink);
-  font-size: var(--fs-xs);
-  font-weight: var(--fw-semibold);
-}
-
-.dc-steer {
-  flex-direction: column;
-}
-.dc-steer-row {
-  display: flex;
-  gap: var(--sp-3, 6px);
-}
-.dc-steer-hint {
-  margin: 0;
-  color: var(--muted);
-  font-size: var(--fs-xs);
-}
-
-.dc-next {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-}
-.dc-next svg {
-  flex: none;
-}
-/* The flex row drops the ellipsis on a bare text node: the words get their
- * own box that shrinks and cuts. */
-.dc-next-text {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.dc-narrow .dc-next {
-  justify-content: flex-start;
-}
-
-/* --- The progress strip: N of M, one segment per card ------------------------ */
-
-.dc-count-left {
-  color: var(--muted);
-}
-.dc-progress {
-  display: flex;
-  gap: 3px;
-  width: 100%;
-  max-width: 700px;
-  margin: 2px auto 0;
-  align-items: center;
-  height: 8px;
-}
-.dc-seg {
-  flex: 1 1 0;
-  height: 4px;
-  border-radius: var(--radius-pill);
-  background: color-mix(in srgb, var(--dc-accent) 28%, var(--panel-2));
-  transition: height 0.15s ease-out, opacity 0.15s ease-out;
-}
-.dc-seg-done {
-  background: var(--dc-accent);
-  opacity: 0.4;
-}
-.dc-seg-now {
-  height: 7px;
-  background: var(--dc-accent);
-}
-.dc-progress-bar {
-  height: 5px;
-  border-radius: var(--radius-pill);
-  background: var(--panel-2);
-  overflow: hidden;
-}
-.dc-progress-bar span {
-  display: block;
-  height: 100%;
-  background: var(--accent);
-}
-
-/* --- Coming back: "Restarting api…, your note goes in when it's ready" ------- */
-
-.dc-reviving {
-  margin: 14px auto 0;
-  padding: 0;
-  list-style: none;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 6px;
-  font-size: var(--fs-sm);
-}
-.dc-reviving li {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  padding: 5px 12px;
-  border-radius: var(--radius-pill);
-  border: 1px solid color-mix(in srgb, var(--tone-waiting) 40%, var(--border));
-  background: color-mix(in srgb, var(--tone-waiting) 8%, var(--panel));
-}
-.dc-spin {
-  width: 12px;
-  height: 12px;
-  border-radius: 50%;
-  border: 2px solid color-mix(in srgb, var(--tone-waiting) 30%, transparent);
-  border-top-color: var(--tone-waiting);
-  animation: dc-spin 0.9s linear infinite;
-}
-@keyframes dc-spin {
-  to {
-    transform: rotate(360deg);
-  }
-}
-
-/* --- Nothing needs you: the flock is out ------------------------------------ */
-
-.dc-flock {
-  position: relative;
-  width: 220px;
-  height: 120px;
-  margin: 0 auto 8px;
-}
-.dc-bird {
-  --dc-bird-s: 1;
-  --dc-bird-c: var(--accent);
-  position: absolute;
-  width: calc(46px * var(--dc-bird-s));
-  height: calc(34px * var(--dc-bird-s));
-  transform: translate(-50%, -50%);
-  background: var(--dc-bird-c);
-  -webkit-mask: url(/bird.png) center / contain no-repeat;
-  mask: url(/bird.png) center / contain no-repeat;
-  animation: dc-glide 3.2s ease-in-out infinite alternate;
-}
-.dc-bird[data-species="1"] {
-  --dc-bird-c: var(--tone-waiting);
-}
-.dc-bird[data-species="2"] {
-  --dc-bird-c: color-mix(in srgb, var(--tone-working) 50%, var(--tone-waiting));
-}
-.dc-bird[data-species="3"] {
-  --dc-bird-c: color-mix(in srgb, var(--accent) 55%, var(--red));
-}
-.dc-bird[data-species="4"] {
-  --dc-bird-c: var(--tone-working);
-}
-.dc-bird[data-species="5"] {
-  --dc-bird-c: var(--accent-deep);
-}
-@keyframes dc-glide {
-  from {
-    transform: translate(-50%, -50%);
-  }
-  to {
-    transform: translate(-50%, calc(-50% - 6px));
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .dc-bird,
-  .dc-spin {
-    animation: none;
-  }
-}
-
-/* --- The phone: the same card, quieter -------------------------------------- */
-
-.dc-narrow .dc-type {
-  min-height: 0;
-}
-.dc-narrow .dc-where {
-  flex-basis: 100%;
-  order: 3;
-}
-.dc-narrow .dc-files li:nth-child(n + 3) {
-  display: none;
-}
-.dc-narrow .dc-progress {
-  margin-top: 0;
-}
-.dc-narrow .dc-flock {
-  transform: scale(0.8);
-  margin-bottom: 0;
-}
-.dc-narrow .dc-steer-row {
-  flex-wrap: wrap;
-}
-.dc-narrow .dc-steer-row input {
-  flex-basis: 100%;
-  height: 40px;
-}
-
-/* --- One place: the head's toggle, the scope line, the board -------------- */
-
-/* The head wraps on a narrow window rather than pushing its buttons off:
-   the right-hand group moves under the title as one. */
-.dc-head {
-  flex-wrap: wrap;
-  row-gap: var(--sp-3);
-}
-.dc-head-acts {
-  flex: none;
-  display: inline-flex;
-  align-items: center;
-  gap: var(--sp-3);
-  margin-left: auto;
-}
-
-/* The toggle and, on the first open, its hint under it (a note, not a
-   dialog: nothing waits on it). */
-.dc-mode-wrap {
-  position: relative;
-  display: inline-flex;
-}
-
-.dc-mode-hint {
-  position: absolute;
-  top: calc(100% + 6px);
-  right: 0;
-  z-index: 5;
-  width: max-content;
-  max-width: 280px;
-  display: flex;
-  align-items: flex-start;
-  gap: var(--sp-2);
-  padding: 8px 10px;
-  border: 1px solid var(--accent);
-  border-radius: var(--radius-md);
-  background: var(--panel);
-  color: var(--text);
-  font-size: var(--fs-sm);
-  line-height: 1.4;
-  box-shadow: var(--shadow-md, 0 4px 14px rgb(0 0 0 / 0.18));
-}
-
-.dc-mode-hint::before {
-  content: "";
-  position: absolute;
-  top: -6px;
-  right: 24px;
-  width: 10px;
-  height: 10px;
-  border-left: 1px solid var(--accent);
-  border-top: 1px solid var(--accent);
-  background: var(--panel);
-  transform: rotate(45deg);
-}
-
-/* A narrow window: the control it points at sits mid-row, and a bubble of
-   the full width ran off the left edge. */
-@media (max-width: 520px) {
-  .dc-mode-hint {
-    max-width: 230px;
-  }
-}
-
-.dc-head .dc-mode-hint-x {
-  flex: none;
-  min-height: 0;
-  border-radius: var(--radius-sm);
-  border: 0;
-  background: none;
-  color: var(--muted);
-  font: inherit;
-  font-size: 15px;
-  line-height: 1;
-  cursor: pointer;
-  padding: 0 2px;
-}
-
-.dc-head .dc-mode-hint-x:hover {
-  color: var(--text);
-}
-
-/* One at a time | List (lib/deckMode): one segmented control, the picked
-   half lit — the height of the buttons beside it (--ctl-h). Two classes
-   deep: the dialog-era `.ws-head button` (smallDialogs.css) would otherwise
-   give each half a box of its own. */
-.dc-mode {
-  display: inline-flex;
-  box-sizing: border-box;
-  height: var(--ctl-h, 28px);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-control);
-  overflow: hidden;
-  flex: none;
-  background: var(--panel);
-}
-.dc-head .dc-mode-btn {
-  display: inline-flex;
-  align-items: center;
-  min-height: 0;
-  height: 100%;
-  padding: 0 12px;
-  border: 0;
-  border-radius: 0;
-  background: transparent;
-  color: var(--muted);
-  font: inherit;
-  font-size: var(--fs-sm);
-  cursor: pointer;
-  white-space: nowrap;
-}
-.dc-head .dc-mode-btn + .dc-mode-btn {
-  border-left: 1px solid var(--border);
-}
-.dc-head .dc-mode-btn:hover {
-  color: var(--text);
-  border-color: var(--border);
-}
-.dc-head .dc-mode-btn.active {
-  background: color-mix(in srgb, var(--accent) 12%, var(--panel-2));
-  color: var(--text);
-  font-weight: var(--fw-semibold);
-}
-.dc-head .dc-mode-btn:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: -2px;
-}
-
-/* "Only mac-mini — 2 more need you elsewhere · Show all". */
-.dc-scope {
-  flex: none;
-  display: flex;
-  align-items: baseline;
-  gap: var(--sp-3);
-  margin: 6px 0 0;
-  font-size: var(--fs-sm);
-  color: var(--muted);
-}
-.dc-scope {
-  padding: 6px 10px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-md);
-  background: var(--panel-2);
-}
-
-/* The board (List, Your list, Couldn't do, Left over, History) fills the view
-   under the head and scrolls inside its own columns. */
-#decisions-view.dc-has-board {
-  overflow: hidden;
-}
-#decisions-view > .todo-body,
-#decisions-view > .tidy-body,
-#decisions-view > .todo-body.cd-body {
-  flex: 1 1 auto;
-  min-height: 0;
-  margin-top: 10px;
-}
-#decisions-view .todo-menu-pop button {
-  justify-content: flex-start;
-}
-
-/* === The one card shape (lib/cardFace) =====================================
-   Head (session · when), the headline once, the one thing to look at, the
-   folds all closed, then No (left, an outline) and Yes (right, the only
-   filled button) with a line under each that says what it will do.
-
-   Colour: the card itself is neutral — no coloured edge, band or wash. Amber
-   means it waits on you, red that something failed, green that work is
-   finished; they show on the queue's glyphs and the "Look at" line of a
-   failure. The accent is for the one filled button and the focus ring. */
-.dc-card,
-.dc-card:not(.dc-hint-approve):not(.dc-hint-reject):not(.dc-hint-steer) {
-  background: var(--panel);
-  border-color: var(--border);
-  user-select: auto;
-  touch-action: auto;
-  gap: 12px;
-  padding: 18px 22px 20px;
-}
-.dc-card::before,
-.dc-card::after {
-  content: none;
-}
-.dc-ghost,
-.dc-ghost[data-tone],
-.dc-ghost[data-family] {
-  --dc-tone: var(--border);
-  background: var(--panel);
-  border-color: var(--border);
-}
-
-/* The queue (left, 264px) and the card (the rest, near the top, ≤ 720px). */
-.dc-split {
-  flex: 1 0 auto;
-  display: grid;
-  grid-template-columns: 264px minmax(0, 1fr);
-  gap: 24px;
-  align-items: start;
-  width: 100%;
-  padding-top: 8px;
-}
-.dc-narrow .dc-split {
-  display: block;
-}
-.dc-split .dc-stage {
-  max-width: 720px;
-  margin: 0 auto;
-  padding-top: 0;
-}
-.dc-split .dc-stack {
-  margin-top: 0;
-}
-.dc-queue {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  max-height: calc(100vh - 220px);
-  overflow-y: auto;
-}
-.dc-q-btn,
-.dc-q-done {
-  display: grid;
-  grid-template-columns: 18px minmax(0, auto) minmax(0, 1fr) auto;
-  align-items: baseline;
-  gap: 6px;
-  width: 100%;
-  padding: 6px 8px;
-  border: 0;
-  border-radius: var(--radius-md);
-  background: none;
-  color: var(--text);
-  font: inherit;
-  font-size: var(--fs-sm);
-  text-align: left;
-  cursor: pointer;
-}
-.dc-q-done {
-  cursor: default;
-  color: var(--muted);
-}
-.dc-q-done .dc-q-name,
-.dc-q-done .dc-q-words {
-  text-decoration: line-through;
-}
-.dc-q-done .dc-q-mark {
-  color: var(--tone-working);
-}
-.dc-q-btn:hover {
-  background: var(--panel-2);
-}
-.dc-q-now .dc-q-btn {
-  background: var(--panel-2);
-  box-shadow: inset 2px 0 0 var(--accent);
-}
-.dc-q-mark {
-  align-self: center;
-  display: inline-flex;
-  color: var(--tone-attention);
-}
-.dc-q-mark .dc-icon {
-  color: inherit;
-}
-.dc-q[data-tone="failed"] .dc-q-mark {
-  color: var(--tone-failed);
-}
-.dc-q[data-tone="done"] .dc-q-mark {
-  color: var(--tone-working);
-}
-.dc-q-name {
-  font-weight: var(--fw-medium, 500);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  max-width: 96px;
-}
-.dc-q-words {
-  color: var(--muted);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.dc-q-age {
-  color: var(--muted);
-  font-size: var(--fs-xs);
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-}
-/* A group's heading in the queue: what its cards are, and how many. The
-   numbers live here, each over what it counts; the view's head stays calm. */
-.dc-q-band {
-  list-style: none;
-  margin: 10px 0 2px;
-  padding: 0 8px;
-  font-size: var(--fs-xs);
-  font-weight: 600;
-  color: var(--muted);
-}
-.dc-q-band:first-child {
-  margin-top: 0;
-}
-.dc-q-band-n {
-  font-weight: 400;
-  font-variant-numeric: tabular-nums;
-}
-/* Read out, not shown: the wide view's count is the queue's headings. */
-.dc-count.sr-only {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
-}
-
-/* The head: the session and when it asked. Nothing else. */
-.dc-head-row {
-  display: flex;
-  align-items: baseline;
-  gap: 6px;
-  min-height: 24px;
-}
-.dc-head-row .dc-session {
-  font-size: var(--fs-md);
-  font-weight: var(--fw-semibold);
-  color: var(--text);
-}
-.dc-ago {
-  color: var(--muted);
-  font-size: var(--fs-sm);
-}
-.dc-more-wrap {
-  position: relative;
-  align-self: center;
-}
-.dc-more-btn {
-  width: 28px;
-  height: 28px;
-  border: 1px solid transparent;
-  border-radius: var(--radius-md);
-  background: none;
-  color: var(--muted);
-  font-size: 18px;
-  line-height: 1;
-  cursor: pointer;
-}
-.dc-more-btn:hover,
-.dc-more-btn[aria-expanded="true"] {
-  border-color: var(--border);
-  background: var(--panel-2);
-  color: var(--text);
-}
-.dc-more-pop {
-  position: absolute;
-  z-index: 5;
-  top: 32px;
-  right: 0;
-  width: max-content;
-  max-width: min(380px, 80vw);
-  display: flex;
-  flex-direction: column;
-  padding: 4px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-md);
-  background: var(--panel);
-  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.25);
-}
-.dc-more-item {
-  display: flex;
-  flex-direction: column;
-  gap: 1px;
-  padding: 7px 10px;
-  border: 0;
-  border-radius: var(--radius-sm);
-  background: none;
-  color: var(--text);
-  font: inherit;
-  font-size: var(--fs-sm);
-  text-align: left;
-  cursor: pointer;
-}
-.dc-more-item:hover:not(:disabled) {
-  background: var(--panel-2);
-}
-.dc-more-item:disabled {
-  opacity: 0.5;
-  cursor: default;
-}
-.dc-more-label {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  overflow-wrap: anywhere;
-}
-.dc-more-effect {
-  color: var(--muted);
-  font-size: var(--fs-xs);
-}
-
-/* The headline: what happened or what it asks, once. */
-.dc-card .dc-want {
-  margin: 0;
-  font-size: var(--fs-xl);
-  line-height: 1.35;
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 4;
-  overflow: hidden;
-}
-.dc-card .dc-question {
-  margin: 0;
-  white-space: pre-wrap;
-  max-height: 11em;
-  overflow-y: auto;
-}
-.dc-reason {
-  margin: 0;
-  color: var(--muted);
-  font-size: var(--fs-sm);
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  overflow: hidden;
-}
-
-/* The one thing to look at. */
-.dc-look {
-  display: grid;
-  grid-template-columns: auto auto minmax(0, 1fr) auto;
-  align-items: start;
-  gap: 4px 8px;
-  padding: 10px 12px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-md);
-  background: var(--panel-2);
-  font-size: var(--fs-sm);
-}
-.dc-look .dc-eye {
-  margin-top: 2px;
-  color: var(--muted);
-}
-.dc-card[data-tone="failed"] .dc-look .dc-eye {
-  color: var(--tone-failed);
-}
-.dc-look-label {
-  color: var(--muted);
-  white-space: nowrap;
-}
-.dc-look-text {
-  overflow-wrap: anywhere;
-}
-.dc-look-code {
-  grid-template-columns: auto auto minmax(0, 1fr);
-}
-.dc-look-code > :last-child {
-  grid-column: 1 / -1;
-  margin: 0;
-}
-
-/* The folds, all closed. */
-.dc-folds {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px 14px;
-}
-.dc-fold {
-  display: inline-flex;
-  align-items: baseline;
-  gap: 5px;
-  padding: 2px 0;
-  border: 0;
-  background: none;
-  color: var(--muted);
-  font: inherit;
-  font-size: var(--fs-sm);
-  cursor: pointer;
-}
-.dc-fold:hover,
-.dc-fold.is-open {
-  color: var(--text);
-}
-.dc-fold-mark {
-  display: inline-block;
-  transition: transform 0.12s ease-out;
-}
-.dc-fold.is-open .dc-fold-mark {
-  transform: rotate(90deg);
-}
-.dc-fold-counts {
-  display: inline-flex;
-  gap: 5px;
-  font-variant-numeric: tabular-nums;
-}
-.dc-fold-ok {
-  color: var(--tone-working);
-}
-.dc-fold-bad {
-  color: var(--tone-failed);
-}
-.dc-fold-body {
-  padding: 10px 12px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-md);
-  font-size: var(--fs-sm);
-  max-height: 46vh;
-  overflow: auto;
-}
-
-/* No (left, an outline) and Yes (right, the only filled button). */
-.dc-card .dc-actions {
-  display: flex;
-  align-items: stretch;
-  gap: 10px;
-  margin-top: 4px;
-  animation: dc-arm 400ms steps(1, end) 1;
-}
-.dc-btn {
-  flex: 1 1 0;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-  padding: 10px 14px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-md);
-  background: var(--panel);
-  color: var(--text);
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
-}
-.dc-btn:hover:not(:disabled) {
-  border-color: var(--muted);
-}
-.dc-btn:focus-visible,
-.dc-row:focus-visible,
-.dc-q-btn:focus-visible,
-.dc-quiet:focus-visible,
-.dc-later:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
-}
-.dc-btn:disabled {
-  opacity: 0.55;
-  cursor: default;
-}
-.dc-btn-top {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  font-size: var(--fs-md);
-  font-weight: var(--fw-semibold);
-}
-.dc-btn-label {
-  flex: 1 1 auto;
-  min-width: 0;
-  overflow-wrap: anywhere;
-}
-.dc-btn-effect {
-  font-size: var(--fs-xs);
-  color: var(--muted);
-  line-height: 1.35;
-}
-.dc-yes {
-  border-color: var(--accent);
-  background: var(--accent);
-  color: var(--accent-ink, #fff);
-}
-.dc-yes:hover:not(:disabled) {
-  border-color: var(--accent-deep, var(--accent));
-  background: var(--accent-deep, var(--accent));
-}
-.dc-yes .dc-btn-effect {
-  color: color-mix(in srgb, var(--accent-ink, #fff) 86%, transparent);
-}
-.dc-card kbd,
-.dc-under kbd {
-  display: inline-block;
-  min-width: 1.5em;
-  padding: 0 5px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
-  background: var(--panel-2);
-  color: var(--muted);
-  font: inherit;
-  font-size: var(--fs-xs);
-  font-weight: var(--fw-regular, 400);
-  text-align: center;
-}
-.dc-yes kbd {
-  border-color: color-mix(in srgb, var(--accent-ink, #fff) 45%, transparent);
-  background: transparent;
-  color: var(--accent-ink, #fff);
-}
-.dc-pencil {
-  flex: none;
-  color: var(--muted);
-}
-.dc-quiet {
-  align-self: center;
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 6px 10px;
-  border: 0;
-  border-radius: var(--radius-md);
-  background: none;
-  color: var(--muted);
-  font: inherit;
-  font-size: var(--fs-sm);
-  cursor: pointer;
-}
-.dc-quiet:hover:not(:disabled) {
-  background: var(--panel-2);
-  color: var(--text);
-}
-
-/* A choice's answers: rows with their keys, the first one filled. */
-.dc-rows {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  margin-top: 4px;
-  animation: dc-arm 400ms steps(1, end) 1;
-}
-.dc-row {
-  display: flex;
-  align-items: flex-start;
-  gap: 10px;
-  padding: 9px 12px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-md);
-  background: var(--panel);
-  color: var(--text);
-  font: inherit;
-  font-size: var(--fs-md);
-  text-align: left;
-  cursor: pointer;
-}
-.dc-row:hover {
-  border-color: var(--muted);
-}
-.dc-row-text {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  min-width: 0;
-}
-.dc-row-label {
-  overflow-wrap: anywhere;
-}
-.dc-row-desc {
-  color: var(--muted);
-  font-size: var(--fs-xs);
-}
-.dc-row-first {
-  border-color: var(--accent);
-  background: var(--accent);
-  color: var(--accent-ink, #fff);
-}
-.dc-row-first:hover {
-  border-color: var(--accent-deep, var(--accent));
-  background: var(--accent-deep, var(--accent));
-}
-.dc-row-first kbd {
-  border-color: color-mix(in srgb, var(--accent-ink, #fff) 45%, transparent);
-  background: transparent;
-  color: var(--accent-ink, #fff);
-}
-.dc-row-first .dc-row-desc {
-  color: color-mix(in srgb, var(--accent-ink, #fff) 86%, transparent);
-}
-.dc-row-more {
-  border-style: dashed;
-}
-
-/* The note form a No opens, and the second press a merge asks for. */
-.dc-note,
-.dc-confirm {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  margin-top: 4px;
-}
-.dc-note-ask,
-.dc-confirm-ask {
-  margin: 0;
-  font-size: var(--fs-sm);
-  font-weight: var(--fw-medium, 500);
-}
-.dc-note textarea {
-  width: 100%;
-  min-height: 72px;
-  resize: vertical;
-  padding: 8px 10px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-md);
-  background: var(--bg);
-  color: var(--text);
-  font: inherit;
-}
-.dc-note textarea:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 1px;
-}
-.dc-note-row {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-.dc-note-keys {
-  color: var(--muted);
-  font-size: var(--fs-xs);
-}
-/* "Also sent:" — what goes to the agent with the note by itself. */
-.dc-note-also {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px;
-  color: var(--muted);
-  font-size: var(--fs-sm);
-}
-.dc-note-also .ui-chip {
-  max-width: 100%;
-}
-.dc-note-also .ui-chip-label {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-/* Under the card: Not now, and what comes next. */
-.dc-under {
-  display: flex;
-  margin-top: 10px;
-}
-.dc-later {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 4px 8px;
-  border: 0;
-  border-radius: var(--radius-md);
-  background: none;
-  color: var(--muted);
-  font: inherit;
-  font-size: var(--fs-sm);
-  cursor: pointer;
-}
-.dc-later:hover {
-  background: var(--panel-2);
-  color: var(--text);
-}
-.dc-split .dc-next,
-.dc-split .dc-new-ahead {
-  justify-content: flex-start;
-  padding-left: 8px;
-}
-.dc-key-hint kbd {
-  margin: 0 3px 0 0;
-}
-@media (prefers-reduced-motion: reduce) {
-  .dc-card .dc-actions,
-  .dc-rows {
-    animation: none;
-  }
-}
-
-.dc-queue .dc-q .dc-q-mark .dc-icon,
-.dc-split .dc-next .dc-icon,
-.dc-split .dc-new-ahead .dc-icon {
-  color: inherit;
-}
-.dc-split .dc-next {
-  margin-top: 6px;
-  color: var(--muted);
-}
-
-/* The two buttons are the system's tiers (btn-secondary, btn-primary), laid
-   out as a label with its effect line under it. */
-.dc-card .dc-actions .btn.dc-btn {
-  height: auto;
-  min-height: 0;
-  white-space: normal;
-  align-items: stretch;
-  justify-content: flex-start;
-  flex: 1 1 0;
-  padding: 10px 14px;
-  line-height: 1.3;
-}
-.dc-card .btn.dc-quiet,
-.dc-under .btn.dc-later,
-.dc-card .btn.dc-more-btn {
-  height: auto;
-  min-height: 0;
-}
-.dc-card .btn.dc-more-btn {
-  padding: 0;
-}
-
-.dc-card .dc-actions .btn.dc-btn {
-  min-width: 190px;
-}
-.dc-card .dc-actions {
-  flex-wrap: wrap;
-}
-
-/* A button that sends work out (commit, push, pull request, merge) has no
-   key: it says "click" where the others show theirs (lib/cardFace). */
-.dc-btn-click {
-  font-size: 10.5px;
-  line-height: 1;
-  padding: 2px 5px;
-  border-radius: var(--radius-sm);
-  border: 1px solid currentColor;
-  opacity: 0.75;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
-}
-/* The decision card (DecisionCard.tsx), full and compact (SPEC §6.1, §6.7).
-   Loaded after Decisions.css (DecisionCard.tsx imports both, in that
-   order), so these rules refine the card the stack already styles.
-
-   Colour: none on the card itself — no coloured edge, band or tint. The
-   kind glyph and the fold counts carry the state colour; the accent is the
-   one filled Yes and the focus ring. */
-
-/* --- Full ------------------------------------------------------------------- */
-
-/* The head: logo 16 · session · when · ⋯. */
-.dc-card[data-size="full"] .dc-head-row {
-  align-items: center;
-  gap: var(--sp-3);
-}
-.dc-head-row .dc-head-mark {
-  flex: none;
-}
-.dc-head-row .mf-icon.dc-head-mark {
-  color: var(--muted);
-}
-.dc-card[data-size="full"]:focus-visible,
-.dcc:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
-}
-.dc-card[data-size="full"]:focus:not(:focus-visible) {
-  outline: none;
-}
-
-/* The two answers' icons: ↩ on a No that sends work back, ✓ or ⇧ on Yes. */
-.dc-btn .dc-btn-icon {
-  flex: none;
-}
-.dc-no .dc-btn-icon {
-  color: var(--muted);
-}
-
-/* A Yes that is not the screen's one filled button: an outline in the text
-   colour. "Do it anyway" (a check failed): an amber outline, never filled. */
-.dc-card .dc-actions .btn.dc-yes.dc-yes-outline,
-.dc-card .dc-actions .btn.dc-yes.dc-yes-anyway {
-  border-color: var(--border);
-  background: var(--panel);
-  color: var(--text);
-}
-.dc-card .dc-actions .btn.dc-yes.dc-yes-anyway {
-  border-color: var(--attn);
-  box-shadow: inset 0 0 0 1px var(--attn);
-}
-.dc-card .dc-actions .btn.dc-yes.dc-yes-outline:hover:not(:disabled),
-.dc-card .dc-actions .btn.dc-yes.dc-yes-anyway:hover:not(:disabled) {
-  background: var(--hover);
-}
-.dc-card .dc-actions .btn.dc-yes:is(.dc-yes-outline, .dc-yes-anyway) .dc-btn-effect {
-  color: var(--muted);
-}
-.dc-card .dc-actions .btn.dc-yes:is(.dc-yes-outline, .dc-yes-anyway) kbd {
-  border-color: var(--border);
-  background: var(--panel-2);
-  color: var(--muted);
-}
-
-/* The line a key leaves on the card ("… sends work out. Click the button"). */
-.dc-said {
-  margin: 0;
-  color: var(--muted);
-  font-size: var(--fs-sm);
-}
-
-/* --- Compact ---------------------------------------------------------------- */
-
-/* The box is the container the width rules read (a tile, a list row). */
-.dcc-box {
-  container-type: inline-size;
-  min-width: 0;
-}
-.dcc {
-  display: grid;
-  grid-template-columns: 16px minmax(0, 1fr) auto;
-  grid-template-areas:
-    "head head head"
-    "glyph hl more"
-    ". look acts"
-    ". said said"
-    ". note note";
-  align-items: center;
-  column-gap: var(--s2);
-  row-gap: 0;
-  min-height: 52px;
-  box-sizing: border-box;
-  padding: var(--sp-3) var(--s2) var(--sp-3) var(--s3);
-  border-bottom: 1px solid var(--hair);
-  background: var(--panel);
-  color: var(--text);
-  font-size: var(--fs-md);
-}
-.dcc-head {
-  grid-area: head;
-  min-height: 0;
-  margin-bottom: var(--sp-2);
-}
-.dcc-glyph {
-  grid-area: glyph;
-  display: inline-flex;
-  color: var(--tone-attention);
-}
-.dcc-glyph[data-tone="failed"] {
-  color: var(--danger);
-}
-.dcc-glyph[data-tone="done"] {
-  color: var(--done);
-}
-.dcc-glyph .dc-icon {
-  color: inherit;
-}
-.dcc-hl {
-  grid-area: hl;
-  min-width: 0;
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-  font-weight: var(--fw-medium);
-}
-.dcc-more {
-  grid-area: more;
-  justify-self: end;
-  display: inline-flex;
-}
-.dcc .btn.dc-more-btn {
-  width: var(--ctl-h-sm);
-  height: var(--ctl-h-sm);
-  min-height: 0;
-  padding: 0;
-  color: var(--muted);
-}
-.dcc-look {
-  grid-area: look;
-  padding-top: var(--sp-1);
-  min-width: 0;
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-  color: var(--muted);
-  font-size: var(--fs-sm);
-}
-/* The effect line: only on a tile 480 px wide or more (the box inside its
-   edges measures from 460); below, it is Yes's tooltip. */
-.dcc-eff {
-  display: none;
-  grid-column: 2 / 3;
-  min-width: 0;
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-  color: var(--muted);
-  font-size: var(--fs-micro);
-}
-.dcc-acts {
-  grid-area: acts;
-  display: inline-flex;
-  justify-content: flex-end;
-  gap: var(--sp-3);
-  min-width: 0;
-}
-.dcc-acts .btn {
-  max-width: 260px;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.dcc-acts .btn.dc-yes-outline {
-  border-color: var(--border);
-  background: transparent;
-  color: var(--text);
-}
-.dcc-acts .btn.dc-yes-anyway {
-  border-color: var(--attn);
-  box-shadow: inset 0 0 0 1px var(--attn);
-  background: transparent;
-  color: var(--text);
-}
-.dcc-acts .btn:is(.dc-yes-outline, .dc-yes-anyway):hover:not(:disabled) {
-  background: var(--hover);
-}
-.dcc-acts .dcc-no .mf-icon {
-  color: var(--muted);
-}
-.dcc-said {
-  grid-area: said;
-  color: var(--muted);
-  font-size: var(--fs-sm);
-}
-.dcc :is(.dcc-note, .dcc-confirm) {
-  grid-area: note;
-  margin-top: var(--sp-2);
-}
-.dcc .dcc-note textarea {
-  min-height: 0;
-}
-.dcc .dc-note-row {
-  gap: var(--sp-3);
-}
-
-@container (min-width: 460px) {
-  .dcc {
-    grid-template-areas:
-      "head head head"
-      "glyph hl more"
-      ". look acts"
-      ". eff acts"
-      ". said said"
-      ". note note";
-  }
-  .dcc-eff {
-    display: block;
-    grid-area: eff;
-  }
-}
-/* Narrow (a phone list, a small tile): the buttons take their own row,
-   right-aligned, so both stay whole. */
-@container (max-width: 380px) {
-  .dcc {
-    grid-template-areas:
-      "head head head"
-      "glyph hl more"
-      ". look look"
-      ". acts acts"
-      ". said said"
-      ". note note";
-  }
-  .dcc-acts .btn {
-    max-width: none;
-    flex: 0 1 auto;
-  }
 }
 /* Check cards (components/todo/review): the "Ready to check" rows and
    the card's detail with its verdict bar. Everything through the theme's
@@ -55417,6 +55917,49 @@ input.path-miss {
 /* 360 — the shared state tones
    (lib/stateWords): last of the components, so an equal-specificity tone
    class wins over a sheet's own colour */
+
+@layer components{
+
+/* Density (SPEC §4.2, OD-14): Comfortable is the plain rule of every sheet;
+   Compact is `data-density="compact"` on <html> (state/density.ts sets it from
+   `ui.density`) and lives here, so one file says what Compact changes.
+
+   Compact = 30 px sidebar rows, a 12 px body and a 24 px tile head. It moves
+   the size tokens of styles/tokens.css, so every sheet that sizes itself
+   through them follows; the one rule below is the part a token alone cannot
+   reach (a button that would fill the shorter head). No colour here, and
+   nothing that changes the layout's structure: only heights and type.
+
+   Imported after every component sheet (styles/index.css; only system.css
+   comes later, and it sets none of these), so these tokens win over :root's
+   (tokens layer) and the rule below wins over the sheets' own at equal
+   specificity. The light theme only changes colours, so it
+   needs no Compact twin. */
+
+[data-density="compact"] {
+  --row-h: 30px;
+  --tile-head-h: 24px;
+  --fs-md: 12px;
+}
+
+/* --- Sidebar: one line per row ---------------------------------------------
+   Nothing here: the row's height is --row-h, and SidebarRow.css already folds
+   line 2 away and pins the row's marks for Compact. Rows sit flush, so a
+   900 px window shows 20 and more. */
+
+/* --- The tile head: 24 px --------------------------------------------------
+   The ⋯ button is the small button size, which would fill the shorter head
+   edge to edge; it keeps a 2 px breath above and below. */
+[data-density="compact"] .pane-head.tile-head .act.pane-more {
+  width: calc(var(--tile-head-h) - var(--s1));
+  height: calc(var(--tile-head-h) - var(--s1));
+}
+}
+
+/* Compact (SPEC §4.2,
+   state/density.ts): after every component sheet, so its size tokens win
+   over :root's and its rules over each sheet's own Comfortable ones; before
+   system.css, which stays the last word */
 
 @layer components{
 

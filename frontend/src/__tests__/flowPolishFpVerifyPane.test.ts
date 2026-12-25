@@ -2,11 +2,13 @@
  * from the pane and the row are each one obvious step.
  *
  *  1. Start form: what it should prove + where, in place; the queued toast.
- *  2. While it runs: "Step 4 of 5: … · quiet 3 min", queued, the file error,
- *     Steps / Stop verifying, and the stop toast that keeps the session.
- *  3. Failed: "Let its agent fix it" in the session, older-server fallback.
+ *  2. While it runs: the session at work (the pane's verify row retired
+ *     with 1.0, T-038), Stop verifying in ⋯, and the stop toast that keeps
+ *     the session.
+ *  3. Failed: the tile's decision card, "Please fix it" in the session,
+ *     older-server fallback.
  *  4. Confirm: delivered / saved toast, per-step ✓ / ✗, why, Sign off.
- *  5. Settled: Dismiss on failed/blocked, "All 5 steps passed", a glyph each.
+ *  5. Settled: Dismiss on failed/blocked.
  *  6. The dead code is gone.
  *
  * vitest is node-only: pure helpers and renderToStaticMarkup (a zustand read
@@ -36,7 +38,9 @@ vi.mock("../state/queries", async (orig) => ({
 }));
 
 const VA = await import("../lib/verifyActions");
-const { PaneVerifyStrip, verifyStripView, quietWord } = await import("../components/grid/PaneVerifyStrip");
+const { PaneVerifyStrip } = await import("../components/grid/PaneVerifyStrip");
+const { decisionCards } = await import("../lib/decisions");
+const { cardFace } = await import("../lib/cardFace");
 const { VerifyConfirm, confirmView, confirmSteps } = await import("../components/behaviors/VerifyConfirm");
 const { VerifyStartForm, startFormWhere, useVerifyForm, markVerifyRowMounted, openVerifyForm } = await import(
   "../components/behaviors/VerifyStartForm"
@@ -136,26 +140,9 @@ describe("1. starting a Verify", () => {
 });
 
 describe("2. following it", () => {
-  it("which step, and quiet only after two minutes", () => {
-    const v = verify({ current: { id: "s4", text: "GET /api/thing returns 200" }, progress_at: NOW_S - 200 });
-    expect(verifyStripView(v, "sc-1", NOW_S).line).toBe("Step 4 of 5: GET /api/thing returns 200 · quiet 3 min");
-    expect(verifyStripView({ ...v, progress_at: NOW_S - 60 }, "sc-1", NOW_S).line).toBe("Step 4 of 5: GET /api/thing returns 200");
-    expect(quietWord(5400)).toBe("1 h 30 min");
-  });
-
-  it("queued, an older server, and the file error", () => {
-    expect(verifyStripView(verify({ queued: true }), "sc-1", NOW_S).line).toBe("Waiting for sc-1's turn to end");
-    expect(verifyStripView(verify(), "sc-1", NOW_S).line).toBe("Verifying — 3 of 5 steps done");
-    expect(verifyStripView(verify(), "sc-1", NOW_S).fileError).toBe("");
-    const html = renderToStaticMarkup(createElement(PaneVerifyStrip, { inst: { title: "sc-1", verify: verify({ file_error: "Its results file isn't valid JSON." }) } }));
-    expect(html).toContain("Its results file isn&#x27;t valid JSON.");
-  });
-
-  it("while verifying: Steps, Open its agent and Stop verifying; the ⋯ menu offers Stop too", () => {
-    const html = renderToStaticMarkup(createElement(PaneVerifyStrip, { inst: { title: "sc-1", verify: verify() } }));
-    expect(html).toContain(">Steps</button>");
-    expect(html).toContain(">Stop verifying</button>");
-    expect(html).toContain(">Open its agent</button>");
+  it("while verifying: no row on the pane (the session is at work); ⋯ offers Stop verifying", () => {
+    for (const v of [verify(), verify({ queued: true }), verify({ file_error: "Its results file isn't valid JSON." })])
+      expect(renderToStaticMarkup(createElement(PaneVerifyStrip, { inst: { title: "sc-1", verify: v } }))).toBe("");
     expect(verifyMenuItem({ title: "sc-1", verify: verify() } as Partial<Instance>)?.label).toBe("Stop verifying");
   });
 
@@ -170,11 +157,16 @@ describe("2. following it", () => {
 });
 
 describe("3. failed — hand it back", () => {
-  it("Let its agent fix it is the primary, Verify again second, then Steps and Dismiss", () => {
-    const view = verifyStripView(verify({ state: "failed", failed_steps: [{ id: "s2", text: "x", note: "y" }] }), "sc-1", NOW_S);
-    expect(view.actions.map((a) => a.label)).toEqual(["Let its agent fix it", "Verify again", "Steps", "Dismiss"]);
-    expect(view.actions[0].primary).toBe(true);
-    expect(view.glyph).toBe("st-failed");
+  it("is the tile's decision card: Please fix it (Yes) / Leave it (No), Open the checks in ⋯ — not a row on the pane", () => {
+    const v = verify({ state: "failed", failed_steps: [{ id: "s2", text: "x", note: "y" }] });
+    const inst = { title: "sc-1", status: "Ready", activity: "idle", verify: v } as unknown as Instance;
+    const card = decisionCards({ instances: [inst] }).find((c) => c.title === "sc-1");
+    expect(card?.kind).toBe("verify");
+    const face = cardFace(card!);
+    expect(face.yes?.label).toBe("Please fix it");
+    expect(face.no?.label).toBe("Leave it");
+    expect(face.extras.map((b) => b.label)).toContain("Open the checks");
+    expect(renderToStaticMarkup(createElement(PaneVerifyStrip, { inst: { title: "sc-1", verify: v } }))).toBe("");
   });
 
   it("fixInSession posts in_session and says where the fix happens", async () => {
@@ -224,26 +216,13 @@ describe("4. answering it", () => {
     expect(visible(html)).toContain(v.detail);
     expect(html).toContain(">Sign off</button>");
     expect(html).not.toContain("do yours");
+    // On the tile it is the decision card (T-038): the pane draws no row.
     const strip = renderToStaticMarkup(createElement(PaneVerifyStrip, { inst: { title: "sc-1", verify: verify({ state: "needs_you", ...v, steps: { total: 4, agent_done: 4, human: 0 } }) } }));
-    expect(strip).not.toContain("do yours");
-    expect(strip).toContain(">Sign off</button>");
+    expect(strip).toBe("");
   });
 });
 
 describe("5. settled results", () => {
-  it("a glyph per state — lib/sessionState verifyGlyph's, one source", () => {
-    const g = (state: SessionVerify["state"]) => verifyStripView(verify({ state }), "sc-1", NOW_S).glyph;
-    expect([g("verifying"), g("needs_you"), g("passed"), g("failed"), g("blocked")]).toEqual(["…", "?", "check", "st-failed", "!"]);
-  });
-
-  it("passed: one line with Steps; blocked: Verify again first and Dismiss", () => {
-    const passed = verifyStripView(verify({ state: "passed", steps: { total: 5, agent_done: 5, human: 0 } }), "sc-1", NOW_S);
-    expect(passed.line).toBe("All 5 steps passed");
-    expect(passed.actions.map((a) => a.label)).toEqual(["Steps"]);
-    const blocked = verifyStripView(verify({ state: "blocked", detail: "no results file" }), "sc-1", NOW_S);
-    expect(blocked.actions.map((a) => a.label)).toEqual(["Verify again", "Steps", "Open its agent", "Dismiss"]);
-  });
-
   it("Dismiss posts the dismiss route", async () => {
     api.mockResolvedValue({ ok: true });
     expect(await VA.dismissVerify("a/b", "a/b")).toBe(true);

@@ -10,6 +10,8 @@ import type { MainView } from "../../state/store";
 import { Bar } from "./BarItem";
 import type { BarContext, BarView } from "./registry";
 import "./items/session/SessionItems";
+import "./items/fleet/FleetItem";
+import "./items/devices/DevicesItem";
 import "./items/memory/MemoryItem";
 import "./items/usage/UsageItem";
 

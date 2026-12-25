@@ -3,85 +3,296 @@
 <head>
 <meta charset="utf-8" />
 <style>
-  html, body {
-    margin: 0; height: 100%; display: flex; align-items: center; justify-content: center;
-    background: #0f1117; color: #d7dae3;
-    font-family: system-ui, 'Segoe UI', sans-serif; text-align: center;
+  /* The desktop app's page for when the app itself can't load: no server
+     yet, a server that didn't start, WSL trouble, or the engine missing. On a
+     new computer it is step 1 of the first run (SPEC §10.1): the same card,
+     at the same top line, as the app's own first-run card
+     (frontend/src/components/firstrun), so the app opening on step 2 reads as
+     the same card carrying on. Every other state is drawn in the same card.
+
+     Nothing from the app's bundle can load here (no server), so the 1.0
+     tokens this page uses are restated from frontend/src/styles/tokens.css:
+     the new-install default, dark Swallow. Keep the names and values in step
+     with that file. */
+  :root {
+    color-scheme: dark;
+    --bg: #111214;
+    --panel: #17181b;
+    --panel-2: #1d1f23;
+    --border: #2b2d32;
+    --text: #e4e5e9;
+    --muted: #8d9099;
+    --accent: #7d56f4;
+    --accent-ink: #ffffff;
+    --attn: #d4a64a;
+    --danger: #d9644f;
+    --done: #5ea97a;
+    --danger-text: color-mix(in srgb, var(--danger) 70%, var(--text));
+    --float: color-mix(in srgb, var(--panel-2) 94%, var(--text));
+    --dialog: var(--float);
+    --hair: color-mix(in srgb, var(--border) 75%, transparent);
+    --hover: color-mix(in srgb, var(--text) 6%, transparent);
+    --press: color-mix(in srgb, var(--text) 10%, transparent);
+    --sel: color-mix(in srgb, var(--accent) 16%, transparent);
+    --shadow-float: 0 8px 24px color-mix(in srgb, #000000 32%, transparent);
+    --fs-micro: 11px;
+    --fs-sm: 12px;
+    --fs-md: 13px;
+    --fs-lg: 15px;
+    --fs-xl: 20px;
+    --fw-regular: 400;
+    --fw-medium: 500;
+    --fw-semibold: 600;
+    --lh: 1.4;
+    --lh-mono: 1.55;
+    --s1: 4px;
+    --s2: 8px;
+    --s3: 12px;
+    --s4: 16px;
+    --s5: 24px;
+    --s6: 32px;
+    --button-h: 28px;
+    --button-h-lg: 36px;
+    --r4: 4px;
+    --r6: 6px;
+    --r8: 8px;
+    --r12: 12px;
+    --sans: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    --mono: ui-monospace, "Cascadia Mono", Menlo, Consolas, monospace;
   }
-  .box { max-width: 560px; padding: 24px; }
-  h1 { font-size: 18px; margin: 0 0 10px; font-weight: 600; }
-  p { color: #8a90a2; line-height: 1.55; margin: 6px 0; }
-  code { background: #1e222e; padding: 2px 7px; border-radius: 6px; color: #d7dae3; font-size: 12.5px; }
-  .spin { margin-top: 18px; color: #7d56f4; }
-  .hint { margin-top: 22px; font-size: 12px; color: #5c6272; }
-  .detail { margin-top: 12px; font-size: 11.5px; color: #5c6272; word-break: break-word; }
-  section[hidden], button[hidden], p[hidden], pre[hidden] { display: none; }
+
+  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text); font-family: var(--sans); }
+
+  /* The card hangs from a fixed line: its top edge sits max(32px, 50vh −
+     372px) from the top in every state; only its height changes. */
+  .layer {
+    box-sizing: border-box; min-height: 100%;
+    display: flex; align-items: flex-start; justify-content: center;
+    padding: max(var(--s6), calc(50vh - 372px)) var(--s4) var(--s4);
+  }
+  .card {
+    position: relative; box-sizing: border-box; width: 640px; max-width: 100%;
+    display: flex; flex-direction: column;
+    background: var(--dialog); border: 1px solid var(--hair); border-radius: var(--r12);
+    box-shadow: var(--shadow-float);
+    font-size: var(--fs-md); line-height: var(--lh);
+  }
+
+  /* The stepper at the card's top edge (first run only). */
+  .stepper {
+    --edge: color-mix(in srgb, var(--muted) 45%, transparent);
+    display: flex; align-items: center; gap: var(--s2);
+    margin: 0; padding: var(--s4) var(--s6) 0; list-style: none;
+    color: var(--muted); font-size: var(--fs-sm);
+  }
+  .st { display: inline-flex; align-items: center; gap: var(--s2); white-space: nowrap; }
+  .st + .st::before { content: ""; width: var(--s5); height: 1px; background: var(--edge); }
+  .st .n {
+    display: inline-grid; place-items: center; border-radius: 50%;
+    width: calc(var(--s4) + var(--s1)); height: calc(var(--s4) + var(--s1));
+    box-shadow: inset 0 0 0 1px var(--edge); font-size: var(--fs-micro);
+  }
+  .st.on { color: var(--text); font-weight: var(--fw-medium); }
+  .st.on .n { background: var(--text); color: var(--bg); box-shadow: none; }
+  .st.done .n { background: var(--press); color: var(--text); box-shadow: none; }
+  .st .n svg { width: 12px; height: 12px; }
+
+  section { display: grid; gap: var(--s4); padding: var(--s5) var(--s6); }
+  /* hidden wins over every display rule here (a button is inline-flex). */
+  [hidden] { display: none !important; }
+  /* A first-run step: its body, then the footer across the card's width. */
+  section.step { padding-bottom: 0; }
+
+  h1 { margin: 0; font-size: var(--fs-xl); font-weight: var(--fw-semibold); line-height: var(--lh); text-wrap: balance; }
+  h2 { margin: 0; font-size: var(--fs-lg); font-weight: var(--fw-semibold); line-height: var(--lh); }
+  .head { display: grid; gap: var(--s1); }
+  p { margin: 0; color: var(--muted); text-wrap: pretty; }
+  .head p { font-size: var(--fs-md); }
+  .lead { font-size: var(--fs-sm); }
+  b { color: var(--text); font-weight: var(--fw-semibold); }
+  code {
+    background: var(--press); padding: 1px var(--s1); border-radius: var(--r4);
+    color: var(--text); font: var(--fs-sm) var(--mono);
+  }
+  .hint, .detail { font-size: var(--fs-sm); }
+  .detail { word-break: break-word; }
+
+  /* Buttons: the app's button tiers (styles/system.css). The one filled
+     accent button is the screen's next step; .quiet is the outline tier;
+     .ghost the text tier of the card's footer. */
+  .actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2); }
   button.action {
-    margin-top: 18px; padding: 10px 22px; border: 0; border-radius: 8px;
-    background: #7d56f4; color: #fff; cursor: pointer;
-    font: 600 13px system-ui, 'Segoe UI', sans-serif;
-    transition: background .12s ease;
+    display: inline-flex; align-items: center; justify-content: center; gap: var(--s2);
+    box-sizing: border-box; min-height: var(--button-h-lg); padding: 0 var(--s4);
+    border: 1px solid var(--accent); border-radius: var(--r6);
+    background: var(--accent); color: var(--accent-ink);
+    font: var(--fw-semibold) var(--fs-md) var(--sans); white-space: nowrap; cursor: pointer;
   }
-  button.action:hover { background: #8f6cf6; }
-  button.action:disabled { opacity: .6; cursor: default; }
-  /* Secondary button: the "Skip" / "Copy diagnostics" next to a primary one. */
-  button.action.quiet { background: #232734; color: #d7dae3; margin-left: 8px; }
-  button.action.quiet:hover { background: #2d3242; }
-  /* Installer transcript / server log tail. Left-aligned and monospaced: it's
-     command output, and centring it would make a multi-minute install
-     unreadable. */
+  button.action:hover:not(:disabled) { filter: brightness(1.08); }
+  button.action.quiet { border-color: var(--border); background: var(--panel-2); color: var(--text); font-weight: var(--fw-regular); filter: none; }
+  button.action.quiet:hover:not(:disabled) { border-color: var(--accent); }
+  button.action.ghost { border-color: transparent; background: transparent; color: var(--muted); font-weight: var(--fw-regular); }
+  button.action.ghost:hover:not(:disabled) { color: var(--text); background: var(--hover); filter: none; }
+  button.action:disabled {
+    cursor: not-allowed; background: transparent; border-color: var(--border);
+    color: var(--muted); filter: none; opacity: .7;
+  }
+  button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+  button.action svg { width: 14px; height: 14px; flex: none; }
+  .kbd {
+    display: inline-flex; align-items: center; box-sizing: border-box;
+    height: calc(var(--s4) + var(--s1) / 2); padding: 0 var(--s1); margin-left: var(--s1);
+    border: 1px solid color-mix(in srgb, currentColor 30%, transparent); border-bottom-width: 2px;
+    border-radius: var(--r4); font-size: var(--fs-micro); font-weight: var(--fw-medium); opacity: .75;
+  }
+
+  /* The card's footer: Back · Skip setup ……… Continue. */
+  .foot {
+    display: flex; align-items: center; gap: var(--s2);
+    margin: 0 calc(-1 * var(--s6)); padding: var(--s3) var(--s6);
+    border-top: 1px solid var(--hair);
+  }
+  .foot > button.ghost:first-child { margin-left: calc(-1 * var(--s3)); }
+  .grow { flex: 1; }
+
+  /* Step 1's agent tiles: the agent's real logo at 40 px, its name, its state. */
+  .group { font-size: var(--fs-sm); margin-bottom: calc(-1 * var(--s2)); }
+  .tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--s2); }
+  .tile {
+    display: grid; justify-items: start; align-content: start; gap: var(--s1);
+    box-sizing: border-box; min-width: 0; padding: var(--s3);
+    border: 1px solid var(--hair); border-radius: var(--r8);
+    background: transparent; color: var(--text); text-align: left;
+    font: var(--fs-md) var(--sans); cursor: pointer;
+  }
+  .tile:hover { background: var(--hover); }
+  .tile[aria-checked="true"] { background: var(--sel); border-color: var(--accent); }
+  .tile img, .tile .nologo { width: 40px; height: 40px; border-radius: var(--r8); object-fit: contain; margin-bottom: var(--s1); }
+  .tile .nologo { background: var(--press); }
+  .tile b { font-weight: var(--fw-medium); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
+  .tile .state { color: var(--muted); font-size: var(--fs-micro); }
+  .tile .state .dot { color: var(--done); }
+  .consent { display: flex; align-items: center; gap: var(--s2); font-size: var(--fs-sm); }
+
+  /* Step 2 before the app is up. */
+  .wait { display: flex; align-items: center; gap: var(--s2); font-size: var(--fs-sm); padding: var(--s4) 0; }
+
+  /* The strip: a 24 px muted line at the card's bottom while MindFlock gets
+     ready underneath. Plain words only. */
+  .strip {
+    display: flex; align-items: center; gap: var(--s3);
+    box-sizing: border-box; min-height: 24px; padding: var(--s1) var(--s6);
+    border-top: 1px solid var(--hair); border-radius: 0 0 var(--r12) var(--r12);
+    background: var(--panel); color: var(--muted); font-size: var(--fs-sm);
+  }
+  .strip svg { width: 14px; height: 14px; flex: none; }
+  .strip.is-done svg { color: var(--done); }
+  .bar { width: 80px; height: 4px; border-radius: 2px; background: var(--press); overflow: hidden; flex: none; }
+  .bar b { display: block; height: 100%; width: 10%; background: var(--muted); transition: width .4s ease; }
+  .strip button {
+    border: 0; padding: 0; background: none; color: var(--text); cursor: pointer;
+    font: var(--fs-sm) var(--sans); text-decoration: underline; text-underline-offset: 2px;
+  }
+  #strip-lead { flex: none; white-space: nowrap; }
+  .strip-detail { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .strip-detail .ok { color: var(--done); }
+
+  /* The spinning mark of a wait (the working state's turning ring). */
+  .spin svg { width: 14px; height: 14px; vertical-align: -2px; }
+  .turn { transform-origin: 12px 12px; animation: turn 1.6s linear infinite; }
+  @keyframes turn { to { transform: rotate(360deg); } }
+  .spin { color: var(--muted); font-size: var(--fs-sm); display: flex; align-items: center; gap: var(--s2); }
+
+  /* Installer transcript / server log tail. Monospaced and left-aligned: it
+     is command output. */
   .log {
-    margin: 18px 0 0; padding: 10px 12px; max-height: 220px; overflow-y: auto;
-    background: #14171f; border: 1px solid #232734; border-radius: 8px;
-    text-align: left; white-space: pre-wrap; word-break: break-word;
-    font: 11.5px/1.5 ui-monospace, 'Cascadia Mono', Menlo, Consolas, monospace;
-    color: #8a90a2;
+    margin: 0; padding: var(--s2) var(--s3); max-height: 220px; overflow-y: auto;
+    background: var(--bg); border: 1px solid var(--hair); border-radius: var(--r8);
+    white-space: pre-wrap; word-break: break-word;
+    font: var(--fs-micro)/var(--lh-mono) var(--mono); color: var(--muted);
   }
   .log:empty { display: none; }
-  .log.err { border-color: #5a2a2e; }
-  .logcap { margin: 14px 0 -12px; font-size: 11px; color: #5c6272; text-align: left; }
+  .log.err { border-color: color-mix(in srgb, var(--danger) 45%, transparent); }
+  .logcap { font-size: var(--fs-micro); margin-bottom: calc(-1 * var(--s3)); }
+  .bad { color: var(--danger-text); }
+  .bad svg { width: 16px; height: 16px; vertical-align: -3px; margin-right: var(--s1); }
+
+  @media (prefers-reduced-motion: reduce) {
+    .turn { animation: none; }
+    .bar b { transition: none; }
+  }
+  /* A narrow window: the card takes the width, the tiles go two by two. */
+  @media (max-width: 600px) {
+    .layer { padding: var(--s3); }
+    .stepper { flex-wrap: wrap; row-gap: var(--s1); padding: var(--s3) var(--s4) 0; }
+    section { padding: var(--s4); }
+    .foot { margin: 0 calc(-1 * var(--s4)); padding: var(--s3) var(--s4); flex-wrap: wrap; }
+    .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .strip { padding: var(--s1) var(--s4); }
+    .strip-detail { display: none; }
+  }
 </style>
 </head>
 <body>
-  <div class="box">
+<div class="layer">
+  <div class="card" id="card" role="main">
+
+    <!-- The first run's stepper: Agent · Project · First task (SPEC §10.1).
+         Shown on the first-run states; the app's own card takes over at the
+         same place when it opens. -->
+    <ol class="stepper" id="fr-stepper" hidden aria-label="Step 1 of 3">
+      <li class="st on" id="fr-st-1"><span class="n">1</span>Agent</li>
+      <li class="st" id="fr-st-2"><span class="n">2</span>Project</li>
+      <li class="st" id="fr-st-3"><span class="n">3</span>First task</li>
+    </ol>
 
     <!-- Probe hasn't answered yet (or mfdiag unavailable: shows briefly, then starting) -->
     <section id="s-checking">
-      <h1>Connecting to MindFlock…</h1>
-      <p>Checking that everything is in place.</p>
-      <p class="spin">One moment…</p>
+      <div class="head">
+        <h1>Connecting to MindFlock…</h1>
+        <p>Checking that everything is in place.</p>
+      </div>
+      <p class="spin"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="12" cy="12" r="3" fill="currentColor" stroke="none"/><circle class="turn" cx="12" cy="12" r="8" stroke-dasharray="2.6 3.68"/></svg>One moment…</p>
     </section>
 
     <!-- Environment is fine; the server is booting. Nothing for the user to do.
          After 10 s the server's own log shows, so a slow boot never looks hung. -->
     <section id="s-starting" hidden>
-      <h1>Starting the MindFlock server…</h1>
-      <p>Everything looks good — the app is starting the server for you.
-         This usually takes a few seconds (a little longer right after a reboot).</p>
-      <p class="spin">Connecting automatically…</p>
-      <p class="hint" id="starting-next" hidden>The engine is installed. Next,
-        MindFlock installs tmux and your coding agent — you’ll see one Install
-        button.</p>
+      <div class="head">
+        <h1>Starting the MindFlock server…</h1>
+        <p>Everything looks good — the app is starting the server for you.
+           This usually takes a few seconds (a little longer right after a reboot).</p>
+      </div>
+      <p class="spin"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="12" cy="12" r="3" fill="currentColor" stroke="none"/><circle class="turn" cx="12" cy="12" r="8" stroke-dasharray="2.6 3.68"/></svg>Connecting automatically…</p>
+      <p class="hint" id="starting-next" hidden>MindFlock is installed. Next it
+        installs <span class="ni-tools">the terminal tool and your coding agent</span>
+        — you’ll see one Install button.</p>
       <p class="logcap" id="starting-cap" hidden>Server log (<span class="logpath"></span>):</p>
       <pre class="log" id="starting-log" hidden></pre>
       <p class="hint" id="starting-hint" hidden>Taking longer than usual?
         Press <code class="logkey">Ctrl+Shift+L</code> for app logs.<br>
-        Server startup log: <code class="logpath">~/.mindflock/desktop-server.log</code><br>
-        <button class="action quiet" id="starting-open-logs">Open log folder</button></p>
+        Server startup log: <code class="logpath">~/.mindflock/desktop-server.log</code></p>
+      <div class="actions" id="starting-actions">
+        <button class="action quiet" id="starting-open-logs">Open log folder</button>
+      </div>
     </section>
 
     <!-- The server we started exited before it ever answered: a crash on boot.
          Show its last words, offer to try again, and make a bug report easy. -->
     <section id="s-failed-to-start" hidden>
-      <h1>The MindFlock server didn’t start</h1>
-      <p>MindFlock launched its server, but it stopped before it was ready.
-         The end of its log is below — the last line is usually the reason.</p>
+      <div class="head">
+        <h1>The MindFlock server didn’t start</h1>
+        <p>MindFlock launched its server, but it stopped before it was ready.
+           The end of its log is below — the last line is usually the reason.</p>
+      </div>
       <p class="logcap">Server log (<span class="logpath"></span>):</p>
       <pre class="log err" id="failed-log"></pre>
       <p class="detail" id="failed-detail"></p>
-      <button class="action" id="retry-start">Try again</button>
-      <button class="action quiet" id="copy-diag">Copy diagnostics</button>
-      <button class="action quiet" id="failed-open-logs">Open log folder</button>
+      <div class="actions">
+        <button class="action" id="retry-start">Try again</button>
+        <button class="action quiet" id="copy-diag">Copy diagnostics</button>
+        <button class="action quiet" id="failed-open-logs">Open log folder</button>
+      </div>
       <p class="hint">Copy diagnostics puts the log tail and the app’s details on
          your clipboard, ready to paste into a bug report.<br>
          Press <code class="logkey">Ctrl+Shift+L</code> for the app’s own log folder.</p>
@@ -94,16 +305,20 @@
          polling in this state: main probes the page in the background and
          loads the app as soon as it answers properly. -->
     <section id="s-server-error" hidden>
-      <h1>MindFlock’s server answered with an error</h1>
-      <p><code id="se-status"></code></p>
+      <div class="head">
+        <h1>MindFlock’s server answered with an error</h1>
+        <p><code id="se-status"></code></p>
+      </div>
       <p>The app couldn’t open because the server sent back an error instead
          of it. It can be a fault in the engine, a damaged or out-of-date
          install, or another program answering on port <span id="se-port">8765</span>.</p>
       <p class="logcap" id="se-said-cap" hidden>What the server said:</p>
       <pre class="log err" id="se-said" hidden></pre>
-      <button class="action" id="se-retry">Retry</button>
-      <button class="action quiet" id="se-copy-diag">Copy diagnostics</button>
-      <button class="action quiet" id="se-open-logs">Open log folder</button>
+      <div class="actions">
+        <button class="action" id="se-retry">Retry</button>
+        <button class="action quiet" id="se-copy-diag">Copy diagnostics</button>
+        <button class="action quiet" id="se-open-logs">Open log folder</button>
+      </div>
       <p class="hint">MindFlock keeps trying by itself and opens as soon as the
          server answers properly.<br>
          The full error is in the server log: <code id="se-log">~/.mindflock/desktop-server.log</code>
@@ -113,10 +328,12 @@
 
     <!-- wsl.exe errored or hung: offer the fix, don't make them type anything. -->
     <section id="s-wsl-down" hidden>
-      <h1>WSL isn’t responding</h1>
-      <p>MindFlock runs inside WSL (<span class="distro">Ubuntu</span>), and Windows
-         can’t reach it right now. Restarting WSL usually fixes this.</p>
-      <button class="action" id="restart-wsl">Restart WSL</button>
+      <div class="head">
+        <h1>WSL isn’t responding</h1>
+        <p>MindFlock runs inside WSL (<span class="distro">Ubuntu</span>), and Windows
+           can’t reach it right now. Restarting WSL usually fixes this.</p>
+      </div>
+      <div class="actions"><button class="action" id="restart-wsl">Restart WSL</button></div>
       <p class="hint">Restarting closes anything else running in WSL.<br>
          If it doesn’t help, restart your computer and reopen MindFlock — or, if
          WSL was only just set up, check <code>wsl -l -v</code> lists a distro.</p>
@@ -126,12 +343,14 @@
     <!-- wsl.exe runs but has no usable distro: WSL is only partially set up.
          Restarting can't fix that, so guide the user through finishing setup. -->
     <section id="s-wsl-setup" hidden>
-      <h1>Finish setting up WSL</h1>
-      <p>Windows Subsystem for Linux is present, but it doesn’t have a working
-         Linux distribution yet — so MindFlock’s engine has nowhere to run.</p>
-      <p>Open <b>PowerShell</b> and:</p>
-      <p>run <code>wsl --install</code> &nbsp;→&nbsp; <b>restart your computer</b>
-         &nbsp;→&nbsp; run <code>wsl</code> once to finish creating your Linux user.</p>
+      <div class="head">
+        <h1>Finish setting up WSL</h1>
+        <p>Windows Subsystem for Linux is present, but it doesn’t have a working
+           Linux distribution yet — so MindFlock’s engine has nowhere to run.</p>
+      </div>
+      <p>Open <b>PowerShell</b> and run <code>wsl --install</code>, then
+         <b>restart your computer</b>, then run <code>wsl</code> once to finish
+         creating your Linux user.</p>
       <p>When <code>wsl</code> drops you into a Linux shell, reopen MindFlock.</p>
       <p class="hint">Already have a distro? Make sure <code>wsl -l -v</code> lists
          it (state Running or Stopped), then reopen MindFlock.</p>
@@ -139,80 +358,133 @@
 
     <!-- wsl.exe itself is missing: one-time OS-level setup we can't do for them. -->
     <section id="s-wsl-missing" hidden>
-      <h1>WSL isn’t installed</h1>
-      <p>MindFlock’s engine runs inside WSL (Windows Subsystem for Linux),
-         which isn’t set up on this computer yet.</p>
+      <div class="head">
+        <h1>WSL isn’t installed</h1>
+        <p>MindFlock’s engine runs inside WSL (Windows Subsystem for Linux),
+           which isn’t set up on this computer yet.</p>
+      </div>
       <p>Open PowerShell, run <code>wsl --install</code>, restart your computer,
          then reopen MindFlock.</p>
     </section>
 
-    <!-- The machine answers, but the engine isn't there. One button, no typing. -->
-    <section id="s-not-installed" hidden>
-      <h1>One more step</h1>
-      <p id="ni-where">MindFlock isn’t set up in WSL
-         (<span class="distro">Ubuntu</span>) yet.</p>
-      <p>This installs MindFlock’s engine under your home folder, then the
-         tools your agents need (<span class="ni-tools">tmux and your coding agent</span>). That last part
-         may ask for your password once.</p>
-      <!-- macOS only. The app is self-signed (and stays so), so Gatekeeper may
-           have blocked it on the way here; this is the whole fix, in two lines. -->
-      <p class="hint" id="ni-gatekeeper" hidden>If macOS blocked the app: System
-         Settings → Privacy &amp; Security → <b>Open Anyway</b>.<br>
-         MindFlock is self-signed, so this happens once per install.</p>
-      <button class="action" id="do-install">Set up MindFlock on this computer (about 3 min)</button>
-      <p class="hint">A one-time setup. MindFlock opens by itself and carries on from there.</p>
+    <!-- The engine isn't on this computer: the first run's step 1 (SPEC
+         §10.1). The first click on a tile or Continue starts the install
+         underneath (mfdiag.install); the person keeps choosing while it runs,
+         and the strip at the card's bottom says how it goes. -->
+    <section id="s-not-installed" class="step" hidden>
+      <div class="head">
+        <h1>Welcome to your flock</h1>
+        <p>MindFlock runs coding agents for you, several at once, each on its own branch.</p>
+      </div>
+      <div class="head">
+        <h2 id="fr-q1">Who does the work?</h2>
+        <p class="lead">Pick the coding agent you have an account for. You can add more later.</p>
+      </div>
+      <p class="group" id="fr-group">Found on this computer</p>
+      <div class="tiles" id="fr-tiles" role="radiogroup" aria-labelledby="fr-q1"></div>
+      <p class="hint" id="ni-where" hidden>MindFlock sets itself up inside WSL
+         (<span class="distro">Ubuntu</span>).</p>
+      <p class="consent" id="fr-consent">It installs into your home folder and may ask for your password once.</p>
+      <div class="foot">
+        <button class="action ghost" id="fr-skip-1" title="Skip setup · Esc">Skip setup</button>
+        <span class="grow"></span>
+        <button class="action" id="do-install" aria-keyshortcuts="Enter">Continue<span class="kbd">↵</span></button>
+      </div>
+    </section>
+
+    <!-- Step 2 while MindFlock is still getting ready: the question, and a
+         wait. The app's card opens on this step when the server answers. -->
+    <section id="s-fr-project" class="step" hidden>
+      <div class="head">
+        <h2>Which project?</h2>
+        <p class="lead">The agent works on its own branch, in its own copy. Your folder stays as it is.</p>
+      </div>
+      <p class="wait spin"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="12" cy="12" r="3" fill="currentColor" stroke="none"/><circle class="turn" cx="12" cy="12" r="8" stroke-dasharray="2.6 3.68"/></svg>Your projects show here as soon as MindFlock is ready.</p>
+      <div class="foot">
+        <button class="action ghost" id="fr-back"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 6l-6 6 6 6"/></svg>Back</button>
+        <button class="action ghost" id="fr-skip-2" title="Skip setup · Esc">Skip setup</button>
+        <span class="grow"></span>
+        <button class="action" id="fr-next-2" disabled>Continue<span class="kbd">↵</span></button>
+      </div>
     </section>
 
     <!-- Native Windows: the engine is installed but no longer runs (a
          half-deleted venv — an update that failed while MindFlock ran). One
          button reinstalls it; install.ps1 swaps it in beside running sessions. -->
     <section id="s-engine-broken" hidden>
-      <h1>MindFlock’s engine needs a repair</h1>
-      <p>The engine on this computer no longer starts — most likely an update
-         that couldn’t finish. Reinstalling it fixes this; your settings, history
-         and sessions are kept.</p>
+      <div class="head">
+        <h1>MindFlock’s engine needs a repair</h1>
+        <p>The engine on this computer no longer starts — most likely an update
+           that couldn’t finish. Reinstalling it fixes this; your settings, history
+           and sessions are kept.</p>
+      </div>
       <p class="detail" id="broken-detail"></p>
-      <button class="action" id="do-repair">Repair the engine (about 3 min)</button>
-      <button class="action quiet" id="broken-open-logs">Open log folder</button>
+      <div class="actions">
+        <button class="action" id="do-repair">Repair the engine (about 3 min)</button>
+        <button class="action quiet" id="broken-open-logs">Open log folder</button>
+      </div>
       <p class="hint">Sessions that are still running keep running while it reinstalls.<br>
          Press <code class="logkey">Ctrl+Shift+L</code> for the app’s log folder.</p>
     </section>
 
-    <!-- macOS without Homebrew. tmux comes from Homebrew, so offer to install it
-         first; Skip carries on with the engine alone (tmux can come later). -->
+    <!-- macOS without Homebrew. The terminal tool comes from Homebrew, so
+         offer to install it first; Skip carries on without it (it can come
+         later). On the first run the stepper stays above: the choice made on
+         step 1 is kept. -->
     <section id="s-needs-homebrew" hidden>
-      <h1>Install Homebrew first?</h1>
-      <p>MindFlock installs <b>tmux</b> (which runs your agents’ terminals) with
-         Homebrew, and Homebrew isn’t on this Mac yet.</p>
+      <div class="head">
+        <h1>Install Homebrew first?</h1>
+        <p>MindFlock installs its terminal tool with Homebrew, and Homebrew isn’t
+           on this Mac yet.</p>
+      </div>
       <p><b>Install Homebrew</b> opens Terminal and runs Homebrew’s official
          installer there — it asks for your password in that window. MindFlock
          carries on by itself when it’s done (a few minutes).</p>
-      <button class="action" id="brew-install">Install Homebrew</button>
-      <button class="action quiet" id="brew-skip">Skip for now</button>
-      <p class="hint">Skipping installs the engine only; Setup offers tmux again later.</p>
+      <div class="actions">
+        <button class="action" id="brew-install">Install Homebrew</button>
+        <button class="action quiet" id="brew-skip">Skip for now</button>
+      </div>
+      <p class="hint">Skipping sets up MindFlock alone; the terminal tool can come later.</p>
     </section>
 
     <!-- Install in flight, or finished badly. Same section: the transcript is
-         the useful thing in both cases. -->
+         the useful thing in both cases. On the first run only the failure
+         shows here (the strip carries a running install). -->
     <section id="s-installing" hidden>
-      <h1 id="inst-title">Installing the MindFlock engine…</h1>
-      <p id="inst-sub">This takes a few minutes. You can leave this window open —
-         MindFlock starts on its own when it’s done.</p>
+      <div class="head">
+        <h1 id="inst-title">Installing the MindFlock engine…</h1>
+        <p id="inst-sub">This takes a few minutes. You can leave this window open —
+           MindFlock starts on its own when it’s done.</p>
+      </div>
       <pre class="log" id="inst-log"></pre>
-      <button class="action" id="do-retry" hidden>Try again</button>
-      <!-- Ways out of a wait: Homebrew's Terminal window closed early, or
-           Apple's installer window closed by mistake. -->
-      <button class="action quiet" id="inst-brew-skip" hidden>Skip for now</button>
-      <button class="action quiet" id="xcode-reopen" hidden>Open Apple’s installer again</button>
-      <button class="action quiet" id="inst-copy-diag" hidden>Copy diagnostics</button>
+      <div class="actions">
+        <button class="action" id="do-retry" hidden>Try again</button>
+        <!-- Ways out of a wait: Homebrew's Terminal window closed early, or
+             Apple's installer window closed by mistake. -->
+        <button class="action quiet" id="inst-brew-skip" hidden>Skip for now</button>
+        <button class="action quiet" id="xcode-reopen" hidden>Open Apple’s installer again</button>
+        <button class="action quiet" id="inst-copy-diag" hidden>Copy diagnostics</button>
+      </div>
       <p class="hint" id="inst-manual" hidden></p>
     </section>
 
+    <!-- The strip (SPEC §10.1): while MindFlock gets ready under the first
+         run's card. A wait that has a way out carries it as a link. -->
+    <div class="strip" id="fr-strip" role="status" aria-live="polite" hidden>
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path id="strip-icon" d="M12 3.5v11M7.5 10l4.5 4.5 4.5-4.5M4.5 15.5v3a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2v-3"/></svg>
+      <span id="strip-lead">Getting MindFlock ready…</span>
+      <span class="bar" aria-hidden="true"><b id="strip-bar"></b></span>
+      <span class="strip-detail"><span id="strip-detail"></span><span id="strip-agent" hidden> · <span class="ok">✓</span> <span id="strip-agent-name"></span>, installed</span></span>
+      <button id="strip-brew-skip" hidden>Skip Homebrew</button>
+      <button id="strip-xcode" title="Open Apple’s installer again" hidden>Open it again</button>
+    </div>
+
   </div>
+</div>
 <script>
 (function () {
   var sections = ['checking', 'starting', 'failed-to-start', 'server-error', 'wsl-down', 'wsl-setup',
-    'wsl-missing', 'not-installed', 'engine-broken', 'needs-homebrew', 'installing']
+    'wsl-missing', 'not-installed', 'fr-project', 'engine-broken', 'needs-homebrew', 'installing']
   var startingSince = 0
   // ?error=<status>: the server answered with an error (see s-server-error).
   // The page then stays on that state; the probe-driven states never replace it.
@@ -222,6 +494,17 @@
     params = new URLSearchParams(location.search)
     serverError = params.get('error')
   } catch (e) { /* no query to read: the plain offline page */ }
+
+  // The first-run card (SPEC §10.1): what the person chose, mirrored to main
+  // (diag:action 'firstrun-…'), which keeps it across a reload of this page
+  // and hands it to the app when the server answers.
+  //   active: a tile, Continue or Skip setup was used · agent: the pick ('' =
+  //   the default tile) · step: 1, or 2 (waiting for the app) · skipped
+  var card = { active: false, agent: '', step: 1, skipped: false }
+  var agents = []          // step 1's tiles, from diag:get (main looks them up)
+  var lastInst = { state: 'idle' }
+  var lastDiag = null
+  var installAsked = false // the first click asked for the install already
 
   function setAll(selector, text) {
     Array.prototype.forEach.call(document.querySelectorAll(selector), function (el) {
@@ -239,10 +522,35 @@
     if (atBottom) el.scrollTop = el.scrollHeight
   }
 
+  // The card is on (the first run, not skipped) and shows this state inside it.
+  function cardLive() { return card.active && !card.skipped }
+  function inCard(state) {
+    if (state === 'not-installed' || state === 'fr-project') return true
+    return cardLive() && (state === 'needs-homebrew' || state === 'installing')
+  }
+
+  // The stepper's look: step n current, the ones before it done.
+  var CHECK = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>'
+  function drawStepper(on, n) {
+    var ol = document.getElementById('fr-stepper')
+    ol.hidden = !on
+    if (!on) return
+    ol.setAttribute('aria-label', 'Step ' + n + ' of 3')
+    for (var i = 1; i <= 3; i++) {
+      var li = document.getElementById('fr-st-' + i)
+      li.className = 'st' + (i === n ? ' on' : i < n ? ' done' : '')
+      if (i === n) li.setAttribute('aria-current', 'step'); else li.removeAttribute('aria-current')
+      li.firstChild.innerHTML = i < n ? CHECK : String(i)
+    }
+  }
+
   function show(state, diag) {
     sections.forEach(function (s) {
       document.getElementById('s-' + s).hidden = (s !== state)
     })
+    drawStepper(inCard(state), state === 'fr-project' ? 2 : (state === 'not-installed' ? 1 : card.step))
+    // The strip belongs to the steps; showCard draws it.
+    if (state !== 'not-installed' && state !== 'fr-project') document.getElementById('fr-strip').hidden = true
     if (diag && diag.distro) setAll('.distro', diag.distro)
     var start = (diag && diag.start) || {}
     if (start.logPath) setAll('.logpath', start.logPath)
@@ -253,14 +561,11 @@
     if (state === 'wsl-down') {
       document.getElementById('wsl-detail').textContent = (diag && diag.detail) || ''
     }
-    if (state === 'not-installed' && diag) {
-      if (diag.platform !== 'win32' || diag.engine === 'native') {
-        document.getElementById('ni-where').textContent =
-          'MindFlock isn’t set up on this computer yet.'
-      }
-      // Native Windows has no tmux to install: Git for Windows stands in.
+    if (diag) {
+      // Native Windows has no terminal tool to install: Git for Windows stands in.
       if (diag.engine === 'native') setAll('.ni-tools', 'Git for Windows and your coding agent')
-      document.getElementById('ni-gatekeeper').hidden = (diag.platform !== 'darwin')
+      // Where it installs, said only where it isn't plainly "here": in WSL.
+      document.getElementById('ni-where').hidden = !(diag.platform === 'win32' && diag.engine !== 'native')
     }
     // Booting normally takes seconds. After 10 s the server's own log appears
     // (main decides: start.showTail), so a slow boot is never a blank wait;
@@ -272,7 +577,9 @@
       var sl = document.getElementById('starting-log')
       sl.hidden = !tail
       renderLogInto(sl, tail || [])
-      document.getElementById('starting-hint').hidden = (Date.now() - startingSince < 45000)
+      var stuck = (Date.now() - startingSince >= 45000)
+      document.getElementById('starting-hint').hidden = !stuck
+      document.getElementById('starting-actions').hidden = !stuck
     } else {
       startingSince = 0
     }
@@ -303,13 +610,14 @@
       : waiting === 'homebrew-run' ? 'Homebrew is installing in Terminal…'
       : 'Installing the MindFlock engine…'
     document.getElementById('inst-sub').textContent = failed
-      ? 'It’s safe to run it again — it picks up where it stopped.'
+      ? 'It’s safe to run it again — it picks up where it stopped. The end of its log is below.'
       : waiting === 'xcode'
         ? 'Finish Apple’s window (it takes 5–20 minutes). MindFlock will continue on its own.'
       : waiting === 'homebrew-run'
         ? 'Terminal asks for your password. MindFlock continues on its own once Homebrew is in place.'
         : 'This takes a few minutes. You can leave this window open — MindFlock starts on its own when it’s done.'
-    renderLog(inst.lines)
+    // A failure shows the log's tail: the last lines are the reason.
+    renderLog(failed ? (inst.lines || []).slice(-15) : inst.lines)
     document.getElementById('do-retry').hidden = !failed
     document.getElementById('inst-brew-skip').hidden = waiting !== 'homebrew-run'
     document.getElementById('xcode-reopen').hidden = waiting !== 'xcode'
@@ -321,28 +629,225 @@
     }
   }
 
+  // ---- The first-run card ----------------------------------------------
+
+  // What the strip says while MindFlock gets ready, from the install's state
+  // and the installer's own lines (install.sh / install.ps1 "[mindflock] …").
+  // Plain words: no "engine", no tool names. `fill` is the bar, 0–1.
+  function stripWords(inst) {
+    inst = inst || {}
+    if (inst.state === 'done') return { lead: 'MindFlock is ready', detail: 'opening…', fill: 1, done: true }
+    if (inst.state !== 'running') return { lead: 'Getting MindFlock ready…', detail: '', fill: 0 }
+    if (inst.waiting === 'homebrew-run') return { lead: 'Getting MindFlock ready…', detail: 'Homebrew is installing in Terminal', fill: 0.15 }
+    if (inst.waiting === 'xcode') return { lead: 'Getting MindFlock ready…', detail: 'waiting for Apple’s installer', fill: 0.15 }
+    var lines = inst.lines || []
+    for (var i = lines.length - 1; i >= 0; i--) {
+      var l = lines[i]
+      if (/\binstalled: /.test(l) && !/\buv installed|Git for Windows installed|Tools installed/.test(l)) {
+        return { lead: 'Getting MindFlock ready…', detail: 'almost done', fill: 0.9 }
+      }
+      if (/installing MindFlock from|building the new engine/.test(l)) {
+        return { lead: 'Getting MindFlock ready…', detail: 'downloading MindFlock', fill: 0.6 }
+      }
+      if (/\buv\b/.test(l)) return { lead: 'Getting MindFlock ready…', detail: 'getting the tools it runs on', fill: 0.35 }
+      if (/Git for Windows/.test(l)) return { lead: 'Getting MindFlock ready…', detail: 'getting Git', fill: 0.25 }
+      if (/Command Line Tools/.test(l)) return { lead: 'Getting MindFlock ready…', detail: 'waiting for Apple’s installer', fill: 0.15 }
+    }
+    return { lead: 'Getting MindFlock ready…', detail: 'starting', fill: 0.1 }
+  }
+
+  var ICON_UPDATE = 'M12 3.5v11M7.5 10l4.5 4.5 4.5-4.5M4.5 15.5v3a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2v-3'
+  function drawStrip(inst) {
+    var strip = document.getElementById('fr-strip')
+    var on = inst && (inst.state === 'running' || inst.state === 'done')
+    strip.hidden = !on
+    if (!on) return
+    var w = stripWords(inst)
+    var picked = pickedAgent()
+    document.getElementById('strip-lead').textContent = w.lead
+    document.getElementById('strip-icon').setAttribute('d', w.done ? 'M5 12.5l4.5 4.5L19 7.5' : ICON_UPDATE)
+    strip.className = 'strip' + (w.done ? ' is-done' : '')
+    document.getElementById('strip-bar').style.width = Math.round(w.fill * 100) + '%'
+    document.getElementById('strip-detail').textContent = w.detail
+    // After the phase, the agent picked, when it is already on this computer.
+    var here = !!picked && picked.found === true
+    document.getElementById('strip-agent').hidden = !here
+    document.getElementById('strip-agent-name').textContent = here ? picked.name : ''
+    var waiting = inst.state === 'running' ? (inst.waiting || '') : ''
+    document.getElementById('strip-brew-skip').hidden = waiting !== 'homebrew-run'
+    document.getElementById('strip-xcode').hidden = waiting !== 'xcode'
+  }
+
+  // The tile the card stands on: the person's pick, else the first one found
+  // on this computer, else the first (Claude Code).
+  function defaultAgent() {
+    for (var i = 0; i < agents.length; i++) if (agents[i].found === true) return agents[i].id
+    return agents.length ? agents[0].id : 'claude'
+  }
+  function pickedAgent() {
+    var id = card.agent || defaultAgent()
+    for (var i = 0; i < agents.length; i++) if (agents[i].id === id) return agents[i]
+    return null
+  }
+
+  function tileState(a) {
+    if (a.found === true) return '<span class="dot">●</span> Installed'
+    if (a.found === false) return 'Not installed. We’ll install it'
+    return ''
+  }
+
+  var tilesKey = ''
+  function drawTiles() {
+    var box = document.getElementById('fr-tiles')
+    var pick = (pickedAgent() || {}).id
+    var key = JSON.stringify(agents) + '|' + pick
+    if (key === tilesKey) return
+    tilesKey = key
+    box.innerHTML = ''
+    var anyFound = false
+    agents.forEach(function (a) {
+      if (a.found === true) anyFound = true
+      var b = document.createElement('button')
+      b.type = 'button'
+      b.className = 'tile'
+      b.setAttribute('role', 'radio')
+      b.setAttribute('aria-checked', a.id === pick ? 'true' : 'false')
+      b.dataset.agent = a.id
+      var logo
+      if (a.logo) {
+        logo = document.createElement('img')
+        logo.src = a.logo
+        logo.alt = ''
+      } else {
+        logo = document.createElement('span')
+        logo.className = 'nologo'
+      }
+      var name = document.createElement('b')
+      name.textContent = a.name
+      var st = document.createElement('span')
+      st.className = 'state'
+      st.innerHTML = tileState(a)
+      b.appendChild(logo)
+      b.appendChild(name)
+      b.appendChild(st)
+      box.appendChild(b)
+    })
+    document.getElementById('fr-group').textContent = anyFound ? 'Found on this computer' : 'Coding agents'
+  }
+
+  // Tell main what the card chose (it keeps it, and hands it to the app).
+  function cardSay(what) {
+    if (!window.mfdiag) return
+    Promise.resolve(window.mfdiag.action('firstrun-' + what)).catch(function () {})
+  }
+
+  // The first click starts the install underneath: once, and never over one
+  // that is running or done.
+  function startInstallOnce() {
+    if (installAsked || !window.mfdiag) return
+    if (lastInst.state === 'running' || lastInst.state === 'done') return
+    installAsked = true
+    lastInst = { state: 'running', lines: [], waiting: '' }
+    Promise.resolve(window.mfdiag.install()).catch(function () {}).then(function () { tick() })
+  }
+
+  function pickTile(id) {
+    card.active = true
+    card.agent = id
+    cardSay('agent:' + id)
+    startInstallOnce()
+    drawTiles()
+    drawStrip(lastInst)
+  }
+
+  function goStep(n) {
+    card.active = true
+    card.step = n
+    cardSay('step:' + n)
+    showCard(lastInst, lastDiag)
+  }
+
+  function cardContinue() {
+    if (!card.agent) pickTile(defaultAgent())
+    startInstallOnce()
+    goStep(2)
+  }
+
+  function cardSkip() {
+    card.active = true
+    card.skipped = true
+    cardSay('skip')
+    startInstallOnce()
+    showInstall(lastInst.state === 'running' ? lastInst : { state: 'running', lines: ['starting the installer…'] })
+  }
+
+  // The steps while MindFlock gets ready (or before the first click).
+  function showCard(inst, diag) {
+    if (diag && diag.agents) agents = diag.agents
+    show(card.active && card.step === 2 ? 'fr-project' : 'not-installed', diag)
+    drawTiles()
+    drawStrip(inst)
+  }
+
+  // A server that died on boot right after the install: its own screen.
+  function startFailed(diag) {
+    return !!diag && diag.state === 'starting' && !!diag.start && diag.start.view === 'failed-to-start'
+  }
+
+  document.getElementById('fr-tiles').addEventListener('click', function (e) {
+    var t = e && e.target
+    while (t && t.dataset && !t.dataset.agent && t.parentNode) t = t.parentNode
+    if (t && t.dataset && t.dataset.agent) pickTile(t.dataset.agent)
+  })
+  document.getElementById('do-install').addEventListener('click', cardContinue)
+  document.getElementById('fr-back').addEventListener('click', function () { goStep(1) })
+  document.getElementById('fr-skip-1').addEventListener('click', cardSkip)
+  document.getElementById('fr-skip-2').addEventListener('click', cardSkip)
+
+  // Enter continues and Esc skips setup on the steps (Enter on a button
+  // presses that button, as anywhere).
+  if (document.addEventListener) {
+    document.addEventListener('keydown', function (e) {
+      var onStep = !document.getElementById('s-not-installed').hidden
+      var onWait = !document.getElementById('s-fr-project').hidden
+      if (!onStep && !onWait) return
+      if (e.key === 'Escape') { e.preventDefault(); cardSkip(); return }
+      if (e.key !== 'Enter' || e.isComposing || e.shiftKey || e.altKey) return
+      var tag = e.target && e.target.tagName
+      if (tag === 'BUTTON' && !(e.ctrlKey || e.metaKey)) return
+      if (onStep) { e.preventDefault(); cardContinue() }
+    })
+  }
+
   var busy = false
   function wire(id, fn) {
     document.getElementById(id).addEventListener('click', function () {
       if (busy || !window.mfdiag) return
       busy = true
-      // Switch to the transcript view synchronously. install() resolves as
-      // soon as the installer is *spawned*, and the poll below only runs every
-      // couple of seconds — without this the button sits there looking dead at
-      // the very moment the user is deciding whether it worked.
-      showInstall({ state: 'running', lines: ['starting the installer…'] })
+      // Switch views synchronously. install() resolves as soon as the
+      // installer is *spawned*, and the poll below only runs every couple of
+      // seconds — without this the button sits there looking dead at the
+      // very moment the user is deciding whether it worked. On the first run
+      // the card goes back to its step, the strip carrying the install.
+      if (cardLive()) {
+        installAsked = true
+        lastInst = { state: 'running', lines: [], waiting: '' }
+        showCard(lastInst, lastDiag)
+      } else {
+        showInstall({ state: 'running', lines: ['starting the installer…'] })
+      }
       Promise.resolve(fn()).catch(function () {}).then(function () {
         busy = false
         tick()
       })
     })
   }
-  wire('do-install', function () { return window.mfdiag.install() })
   wire('do-retry', function () { return window.mfdiag.install() })
   wire('do-repair', function () { return window.mfdiag.install() })
   wire('brew-install', function () { return window.mfdiag.action('brew-install') })
   wire('brew-skip', function () { return window.mfdiag.action('brew-skip') })
   wire('inst-brew-skip', function () { return window.mfdiag.action('brew-skip') })
+  wire('strip-brew-skip', function () { return window.mfdiag.action('brew-skip') })
 
   // Buttons that stay on their own screen: flip the label while the action
   // runs, then let the next poll redraw. Electron has no alert(), so the
@@ -366,6 +871,7 @@
   wireQuiet('inst-copy-diag', 'copy-diagnostics', 'Copied')
   wireQuiet('retry-start', 'retry-start', 'Starting…')
   wireQuiet('xcode-reopen', 'xcode-reopen', 'Opened')
+  wireQuiet('strip-xcode', 'xcode-reopen', 'Opened')
   wireQuiet('starting-open-logs', 'open-logs', 'Opened')
   wireQuiet('failed-open-logs', 'open-logs', 'Opened')
   wireQuiet('broken-open-logs', 'open-logs', 'Opened')
@@ -438,6 +944,12 @@
     Promise.all([window.mfdiag.get(), window.mfdiag.installState()])
       .then(function (r) {
         var diag = r[0], inst = r[1] || { state: 'idle' }
+        lastDiag = diag
+        lastInst = inst
+        if (inst.state !== 'idle') installAsked = false
+        // A reloaded page picks the card up where main kept it.
+        if (!card.active && inst.card && inst.card.active) card = inst.card
+        if (diag && diag.agents) agents = diag.agents
         // An install in flight (or one that just failed) outranks the probe:
         // while it runs the probe still reports not-installed, and replacing
         // the transcript with "press Install" would be both wrong and a way
@@ -445,6 +957,16 @@
         // Except a broken engine: its repair screen says what happened in
         // words and carries the same reinstall button.
         var broken = !!diag && diag.state === 'engine-broken'
+        // The first run: the person keeps choosing on the card while the
+        // install runs (the strip says how it goes), and after it until the
+        // app opens. A question it must answer (Homebrew), a failure, or a
+        // server that died on boot leave the steps for their own screen.
+        if (!card.skipped && !broken) {
+          var before = inst.state === 'idle' && !!diag && diag.state === 'not-installed'
+          var during = card.active && ((inst.state === 'running' && inst.waiting !== 'homebrew')
+            || (inst.state === 'done' && !startFailed(diag)))
+          if (before || during) return showCard(inst, diag)
+        }
         if (inst.state === 'running' || (inst.state === 'failed' && !broken)) return showInstall(inst)
         var state = diag && sections.indexOf(diag.state) >= 0 ? diag.state : 'checking'
         // Freshly installed but the probe hasn't caught up yet — don't blink

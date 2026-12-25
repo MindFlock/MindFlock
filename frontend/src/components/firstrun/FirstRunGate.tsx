@@ -15,9 +15,10 @@
  * other device of theirs opens a welcome either) and settles What's new, so
  * a newcomer is not handed every past release as news. */
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "../../api/client";
 import type { SetupStatus } from "../../api/types";
+import { takeFirstRunHandoff } from "../../lib/firstRunHandoff";
 import FirstRun from "./FirstRun";
 import { firstRunDue, type FirstRunPlace, type FirstRunStep } from "../../lib/onboarding";
 import { firstPrefsPull } from "../../lib/prefsSync";
@@ -85,6 +86,9 @@ export function FirstRunGate() {
   });
   const [closed, setClosed] = useState<FirstRunExit | null>(null);
   const open = due === true && closed === null;
+  // The desktop app's own step 1 ran before this page existed (T-081): open
+  // on its step, or not at all after its Skip setup.
+  const [handoff] = useState(() => takeFirstRunHandoff());
 
   // The card is the first run's one surface: no Setup modal over or under it.
   const setupOpen = useUi((s) => s.openDialog === "setup");
@@ -109,6 +113,17 @@ export function FirstRunGate() {
     void saveFirstRun(how === "done" ? { done: true } : { skipped: true });
   }, []);
 
-  if (!open || !status?.first_run) return null;
-  return <FirstRun initialStep={status.first_run.step} onStep={onStep} onClose={onClose} />;
+  const handedOver = useRef(false);
+  const stored = status?.first_run?.step ?? 1;
+  useEffect(() => {
+    if (!open || handedOver.current) return;
+    handedOver.current = true;
+    if (handoff.skipped) onClose("skipped");
+    else if (handoff.step && handoff.step > stored) void saveFirstRun({ step: handoff.step });
+  }, [open, handoff, stored, onClose]);
+
+  if (!open || !status?.first_run || handoff.skipped) return null;
+  return (
+    <FirstRun initialStep={Math.max(status.first_run.step, handoff.step ?? 1)} onStep={onStep} onClose={onClose} />
+  );
 }

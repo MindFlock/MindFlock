@@ -262,30 +262,23 @@ describe("the Verify card", () => {
   });
 });
 
-describe("the pane's verify row", () => {
+describe("the pane's verify row (retired with 1.0, T-038)", () => {
   const strip = (v: SessionVerify | null) => renderToStaticMarkup(createElement(PaneVerifyStrip, { inst: { title: "sc-1", verify: v } }));
 
-  it("verifying: one line, how far it is, and a way to its agent", () => {
-    const html = strip(verify());
-    expect(visible(html)).toContain("Verifying — 3 of 5 steps done");
-    expect(html).toContain(">Open its agent</button>");
-    expect(html).not.toContain("vc-confirm");
+  it("draws nothing in any state: waiting on you or failed is the tile's decision card, under way is the status line, passed is the icon", () => {
+    for (const v of [verify(), verify({ state: "needs_you", human_steps: HUMAN }), verify({ state: "failed", failed_steps: FAILED }), verify({ state: "passed" }), null])
+      expect(strip(v)).toBe("");
   });
 
-  it("needs_you: the person's steps with Confirm verified", () => {
-    const html = strip(verify({ state: "needs_you", human_steps: HUMAN }));
-    expect(html).toContain('class="pv-strip is-needs_you"');
-    expect(html).toContain(">Confirm verified</button>");
-    expect(html).toContain(">Not verified…</button>");
-  });
-
-  it("failed: what failed and Verify again; passed: one line; none: nothing", () => {
-    const html = strip(verify({ state: "failed", failed_steps: FAILED }));
-    expect(visible(html)).toContain("Verify failed — 1 step");
-    expect(html).toContain(">Verify again</button>");
-    // Flow polish: passed says so on the row for its ten minutes.
-    expect(visible(strip(verify({ state: "passed" })))).toContain("All 6 steps passed");
-    expect(strip(null)).toBe("");
+  it("draws only the start form, in place and untinted, once ⋯ › Verify opens it", () => {
+    // (A zustand read under SSR is its initial state, so the open form is
+    // pinned in the source.)
+    const src = code("components/grid/PaneVerifyStrip.tsx");
+    expect(src).toContain("if (!formOpen) return null;");
+    expect(src).toMatch(/<div className="pv-strip is-form" role="group" aria-label="Verify" data-no-drag onMouseDown=\{\(e\) => e\.stopPropagation\(\)\}>\s*<VerifyStartForm title=\{title\}/);
+    expect(src).not.toContain("VerifyConfirm");
+    expect(src).toContain("markVerifyRowMounted(title)");
+    expect(code("components/grid/PaneVerifyStrip.css")).toMatch(/\.pv-strip\.is-form \{[^}]*background: var\(--panel\);/);
   });
 });
 
