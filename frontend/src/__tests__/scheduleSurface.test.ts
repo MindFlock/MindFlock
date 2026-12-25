@@ -10,7 +10,6 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import TOPBAR from "../components/TopBar.tsx?raw";
 import PALETTE from "../components/palette/CommandPalette.tsx?raw";
-import TOUR from "../lib/tours/schedule.ts?raw";
 import INDEX_CSS from "../styles/index.css?raw";
 
 vi.mock("../api/client", () => ({ api: vi.fn() }));
@@ -102,8 +101,9 @@ describe("the old name still lands", () => {
     expect(PALETTE).not.toContain('openDialogFor("templates"');
   });
 
-  it("has its own tour, and its stylesheet is wired", () => {
-    expect(TOUR).toContain('title: "Schedule"');
+  it("has no tour of its own (SPEC §10.3), and its stylesheet is wired", () => {
+    const tours = import.meta.glob("../lib/tours/*.ts");
+    expect(Object.keys(tours).sort()).toEqual(["../lib/tours/index.ts", "../lib/tours/welcome.ts"]);
     expect(INDEX_CSS).toContain('@import "../components/dialogs/ScheduleDialog.css" layer(components);');
   });
 });

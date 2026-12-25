@@ -1424,8 +1424,8 @@ small line under it saying what is behind it: *Phone alerts — Push
 notifications to your phone (ntfy)* vs *Your phone — Use MindFlock itself
 from your phone*; a title match ranks above a subtitle match; listed right
 after the commands whose names contain the text),
-**Replay <X> tour** (one per [tour](#tours): welcome, New, Incoming work, Verify,
-Schedule, Settings, People — found by *tour*, *help* or *how*), Toggle sidebar, Keyboard
+**Show the welcome again** (the one welcome card, [Tours](#tours) — found by
+*tour*, *help* or *how*), Toggle sidebar, Keyboard
 shortcuts — then the focused session's verbs (Commit / Push / **Open PR** /
 **Merge PR** once there is a PR / Open / focus IDE, Rename…, Queue prompt… *runs when idle*, Split…
 only where a split can actually start, **Pause session** (*stops the agent;
@@ -1447,7 +1447,7 @@ keys.
 The palette opens on a **short menu**, not the whole index: first the sessions
 that need you (up to five, in the bell's Needs-you order — the list `Ctrl+K N`
 walks, `lib/needsYou.ts`), then New session, the
-sessions you last looked at, Incoming work, Verify, Schedule, Setup, Settings, Replay welcome tour,
+sessions you last looked at, Incoming work, Verify, Schedule, Setup, Settings, Show the welcome again,
 Keyboard shortcuts (the first nine), and **All commands…** (`palette/paletteRank.ts`). Typing matches
 labels and a few plain synonyms (*help* finds the shortcuts and the tours,
 *install* finds Setup and the Doctor). An **outward verb** — Commit, Push,
@@ -3160,9 +3160,9 @@ to ship* (the "could break" count is worked out inside the Map).
 
 ### The Map tour
 
-The first time a Map is shown (on any of your devices: it is the synced
-`prefs.map_tour`), a short tour opens over the live map once the tree is laid out (never while
-"Growing the tree…" shows).
+The Map's **Guide** button opens a short tour over the live map (it no longer
+opens by itself on the first Map, SPEC §10.3; finishing it sets the synced
+`prefs.map_tour`).
 It is five small cards at most, each ringing the part it explains, in the order
 a newcomer needs them: the canopy (trunk = repo, branch = folder, leaf = file;
 zoom all the way in and every leaf is named at its tip), the roots (they hold
@@ -6313,7 +6313,7 @@ go** starts the Welcome [tour](#tours) over the checklist. It counts as seen
   drawn under it. The
   doctor chip stays down while the Terminals view card or this chip is showing,
   because both open the checklist that already lists the same checks.
-- **Welcome card** (`onboarding/WelcomeTour.tsx`) — ONE card: **Welcome to
+- **Welcome card** (`onboarding/WelcomeTour.tsx`) — round 5 made it ONE card: **Welcome to
   MindFlock**, *MindFlock runs coding agents side by side on this computer,
   each session on its own branch. Three steps and your first agent is
   running.* and one button, **Let's go**, which closes it and starts the
@@ -6322,13 +6322,9 @@ go** starts the Welcome [tour](#tours) over the checklist. It counts as seen
   the backdrop just close it. It replaced a five-slide tour whose slides
   described a grid, shipping and Incoming work that weren't on screen yet, covered
   the checklist, re-armed itself after two of its exits (*Set up now →*,
-  *Open Setup*) and said *You're all set* at 2 of 3. It **opens by itself
-  once**, on a first launch — no session ever started (the setup record's
-  `repo` step) and never seen on any of your devices (the synced
-  `prefs.welcome_tour`; the page waits for its first prefs pull before
-  deciding). After that it is the palette's **Replay welcome tour**, the
-  **Tour** link on the **?** shortcuts sheet, and **Welcome tour → Replay** in
-  Settings → General → Help.
+  *Open Setup*) and said *You're all set* at 2 of 3. **1.0 (T-085)
+  replaced it** with the one welcome card in the corner after the first
+  session starts; see [Tours](#tours).
 - **Connect GitHub** — the dialog; see [Connect GitHub](#connect-github)
   below.
 - **Push failed** — the Push button types `GIT_TERMINAL_PROMPT=0 git push …`
@@ -6390,81 +6386,41 @@ first-run hint left in the sidebar points at Customize.
 
 ### Tours
 
-A **tour** is a short coach-mark walkthrough of one surface: a ring around a
-live control and a small card beside it (`onboarding/CoachTour.tsx`) — one
-plain sentence, **Back** / **Next** / **Done**, *2 of 4*, **Skip tour**. It
-is non-modal (`role="dialog" aria-modal="false"`): what it points at stays
-clickable, the card sits beside, below or above its target (re-measured on
-resize, on any scroll, and as the dialog fills in), and a step whose target
-isn't on screen centres the card and still shows. `Esc` ends it; the arrow
-keys page.
+**There is one tour** (SPEC §10.3, decision 83: nothing opens by itself over
+your work). After the first-run card's **Start**, the **one welcome** sits in
+the corner (`onboarding/WelcomeTour.tsx`; bottom right over the lower bar,
+the place and shape of an ask): **Your first bird is flying** — *Claude Code
+is working on health-endpoint. Keep working: Needs you tells you when it
+wants you.* — **Got it** / **Show me around (1 min)**, and at its foot *This
+is the only tour. Every page has “About this page” at its bottom right.* It
+never takes the keyboard (nothing in it is focused, no trap, no page-wide
+keys; `Esc` closes it only from inside), and it is not drawn under 600 px.
+Every close marks it seen (the synced `prefs.welcome_tour`). Afterwards it
+opens only when asked: **Show the welcome again** in Settings → General →
+Help, the palette, and the **Welcome** button on the **?** shortcuts sheet;
+asked for later it names the focused session.
 
-Every step is **brought into view by the tour** (`revealTarget` in
-`CoachTour.tsx`): a target inside a closed `<details>` has its fold opened,
-and one not wholly inside its scrolling pane (a Settings screen, a dialog
-body) or the window is scrolled to the pane's centre (`behavior: "smooth"`,
-or instant under reduce motion) — nobody scrolls to find a ring. A target
-that renders late is looked for again for a few seconds. A step can also name
-a `screen` of its surface to switch to first (`TourStep.screen`); Settings is
-the one surface that reads it as a screen, and the mic reads `"mic-pop"` (the
-Voice tour) as "open my options".
+**Show me around (1 min)** is the coach-mark tour `welcome` (`lib/tours/`,
+`TOURS` in `index.ts`): three steps — **About this page** (hook
+`data-tour="about-this-page"`; the step centres until the button carries it),
+**Needs you** (`#todo-btn`) and **+ New** (`#new-btn`). The coach mark
+(`onboarding/CoachTour.tsx`) is a ring around a live control and a small card
+beside it — one plain sentence, **Back** / **Next** / **Done**, *2 of 3*,
+**Skip tour** — non-modal (`role="dialog" aria-modal="false"`), so what it
+points at stays clickable; a step whose target isn't on screen centres the
+card; every step is brought into view by the tour itself (`revealTarget`).
+`Esc`, **Skip tour** and **Done** end it and add it to `prefs.tours_seen`.
 
-There are nine (`lib/tours/`, one file per tour, `TOURS` in `index.ts`):
-**Welcome** (over the Get set up checklist: the *next:* line, ① Install your
-agent (the checklist names which), ② Sign in to your agent, ③ Start your first session, then the
-first sidebar row), **New** (the task box, **Start** — a named project starts
-at once, otherwise the agent picks the folder and you check it — **Set it up
-myself** to pick it yourself, then a
-session pane's Agent / Diff tabs and its ⋯ — hooks `new-task`, `new-start`,
-`new-more`, `pane-tabs`, `pane-menu`; the last
-step centres when no session is open), **Overview** (fourteen steps, every
-surface of the Overview — the toggle, a line's bar, the boxes, the bird, a stop's
-toolbar and dialog, the shelf, a grounded line, selection, the Drag / Click
-tools, Delete, the Incoming work lane, the zoom, the ? — each centring when its
-element isn't on screen; its **?** ends the Overview's toolbar as a two-item menu,
-*Replay the tour* · *Open the guide* (the long-form **Overview guide**), and it
-opens by itself the first time the Overview is shown; see [Chains and the
-Overview](#chains-and-the-overview)),
-**Incoming work**, **Verify**, **Schedule** (six
-steps: the top-bar **Schedule** — or **Create a template** while that item is
-still hidden — then Create a template, Name + Folder, Task, Run on a schedule
-and its next-runs line, **▶ Run now**; hooks `schedule-new`, `schedule-name`,
-`schedule-folder`, `schedule-task`, `schedule-when`, `schedule-run`) and
-**Settings** (seven steps across four screens: Connections' status header,
-GitHub's **Connect** — the whole GitHub card once connected — and the search
-box; Agents' default-agent picker; Workspace's *Where sessions keep their code*;
-the nav's section list; General's Help card. Hooks `settings-status`, `settings-github`, `settings-default-agent`,
-`settings-worktrees`, `settings-sections`, `settings-tours`. Its first step's
-screen is Connections, so the **?** always restarts it there) and **People**
-(five steps on Settings → People: **Invite someone**, **Join someone**, the
-safety number, the share-a-folder row, the joint task — hooks
-`people-invite`, `people-join`, `people-safety`, `people-share`,
-`people-joint`; the link-card steps centre until someone is linked. Its **?**
-sits in the People screen's header; replaying it from General or the palette
-opens Settings on People first, `settings/screens/peer/replayPeopleTour.ts`.
-It never opens by itself) and **Voice** (eight steps over the top-bar mic,
-its last two in the mic's options; see [The Voice tour](#the-voice-tour)). A step's target is a CSS selector, usually a stable id or a
-`data-tour="<surface>-<thing>"` hook (with today's id as a fallback in the
-same selector list — a list matches in *document* order, so a fallback must
-be the hooked element or inside it, never earlier in the page).
-
-- **Replay** lives in three places: the **?** beside Close in each top-bar
-  dialog's header (`onboarding/TourButton.tsx` — *Show me around*, titled
-  *Replay the Incoming work tour*), **Settings → General → Help** (one **Replay**
-  per tour), and the palette (**Replay Incoming work tour** …).
-- **By itself, once** (`onboarding/useAutoTour.ts`): a dialog's tour opens
-  the first time that dialog opens in the [calm first hour](#layout) — decided
-  from the server's setup record, never the render hint — and only while it
-  isn't in the synced `prefs.tours_seen` list (localStorage `mf_tours_seen`;
-  the page waits for its first prefs pull, so a tour seen on another device
-  never opens here). Never outside the first hour, never with hints off,
-  never over the welcome card or another tour. The Voice tour is the one
-  that opens on a control's first use instead — the mic's — in any hour.
-- **Seen by every exit**: **Done**, **Skip tour**, `Esc`, or closing the
-  dialog under it (`closeCoachTour` in the store) adds it to `tours_seen`.
-
-The Map tab's own tour ([The Map tour](#the-map-tour)) is the same coach mark,
-contained in the Map's pane.
+**Gone** (T-085): every tour that opened by itself — on the first open of
+New, Settings, Incoming work, Schedule, the Overview (the Canvas), the first
+use of the mic (Voice) and the first Behaviors stop (Verify) — the **?** that
+replayed each dialog's tour, the **Replay** list in Settings → General → Help,
+the palette's *Replay <X> tour* rows, the mic's *Show me how* and the People
+tour. The `data-tour="…"` hooks the old tours named stay: [Ask how something
+works](#ask-how-something-works) points at them. The Overview's **?** opens
+its guide only. What explains a page now is its own **About this page**,
+opened only when asked for. The Map tab's coach mark ([The Map
+tour](#the-map-tour)) opens only from the Map's **Guide** button.
 
 ### What's new
 
@@ -6980,9 +6936,9 @@ Remove · Grounded stops · Selection · Tools and the keyboard (a table of
 every Overview key) · The Incoming work lane · Where things are saved — and the chosen
 section on the right, each with a small inline sketch drawn in
 `currentColor` and the theme tokens; ↑ / ↓ walk the list, Back / Next walk
-the pages, **Replay the tour** hands over to the coach tour. Its open flag is
+the pages (no tour to replay since T-085). Its open flag is
 its own small zustand store (`useSkyGuide`, `openSkyGuide(section?)`,
-`closeSkyGuide()`), so the Overview's **?** menu (*Open the guide*) and the
+`closeSkyGuide()`), so the Overview's **?** and the
 palette's **Learn the Overview** (which shows the Overview first) both reach it; the
 Overview mounts `<SkyGuide />`, which renders itself from that store.
 
@@ -9357,11 +9313,11 @@ some were *Can't check* reads *"Couldn't check 2 steps — not verified."* with
 **The legend lives in the ⓘ** next to *Does the change work?*, with the two
 moments (before / after merge): `you` = a person checks it · `agent` = the agent
 does · Pass, Fail and Can't check are all answers, only Pass says it works ·
-keys 1 2 3, u undo, n note. Its last line is **Replay the Verify tour**. The
-tour (`lib/tours/verify.ts`, five steps) rings the row chip
-(`data-tour="verify-chip"`), a step's YOU/AGENT badge (`verify-badges`), its
-Pass · Fail · Can't check (`verify-answer`), Check now or Fix (`verify-check`)
-and the merge pill (`verify-merge`), scrolling each into view inside the list.
+keys 1 2 3, u undo, n note. There is no Verify tour any more (SPEC §10.3);
+the hooks it rang stay — the row chip (`data-tour="verify-chip"`), a step's
+YOU/AGENT badge (`verify-badges`), its Pass · Fail · Can't check
+(`verify-answer`), Check now or Fix (`verify-check`) and the merge pill
+(`verify-merge`).
 At 420 px a step's receipt, Undo and Fix stack under its answers.
 
 **The verdict outside Verify.** A session's sidebar row and pane head carry the
@@ -9754,8 +9710,8 @@ A few screens got quieter:
   opening the browser's find bar, as the list dialogs' filters do; on the command
   palette's own index, `palette/settingsSearch.ts`, synonyms included): the
   matches list under the box as you type, each with the same one-line
-  subtitle as the palette's rows ("tour" → **General → Tours** *Replay the
-  welcome tour and the menu tours*, "dark" → **Appearance → Mode** *Light or
+  subtitle as the palette's rows ("tour" → **General → Show the welcome
+  again** *The first-session card, with its one-minute look around*, "dark" → **Appearance → Mode** *Light or
   dark*); ↑/↓ and Enter (or a click) open the
   screen, scroll to the control (opening a fold around it) and outline it for
   a moment; Escape clears the box before it closes Settings. Everyday words
@@ -10250,11 +10206,9 @@ labels above the inputs.
 
   Under `prefers-reduced-motion` both surfaces show a settled flock rather than a
   moving one.
-- **General → Help** (the bottom of the screen, after the Advanced fold;
-  still `#general-tours`) — under *Tours*, one **Replay** per tour
-  (Welcome · New · Incoming work · Verify · Schedule · Settings) and the master
-  **Show hints** switch, which also stops tours opening by themselves (see
-  [Tours](#tours)), and **Show feature tips** (`#general-feature-tips`, see
+- **General → Help** (still `#general-tours`) — **Show the welcome again**
+  (`#general-welcome`: the one welcome card, the only tour; no tour list since
+  T-085, see [Tours](#tours)), the master **Show hints** switch, and **Show feature tips** (`#general-feature-tips`, see
   [Feature tips](#feature-tips)). The per-session budget, **Resume sessions when usage comes
   back**, **Revive sessions after a restart** and **Put idle agents to sleep
   after** sit in General's Advanced fold (advanced mode) with the plan window
@@ -10748,8 +10702,7 @@ labels above the inputs.
     see [the wake word](#voice-input)), with its hint that the mic stays
     open and the browser's mic light stays on, and — when standby has
     stopped — why (*server recognition isn't ready*, *the microphone was
-    refused*). Its hint line ends with **Show me how** (`#voice-tour-link`),
-    which replays [the Voice tour](#the-voice-tour).
+    refused*).
   - **Voice words** (`#voice-words`): the words that send, stop and start
     over, and the wake word — [Voice words](#voice-words).
   - **Say it as** (`#voice-pronounce`, a sub-block right after the words):
@@ -11593,31 +11546,11 @@ change them* for a viewer the server won't let configure.
 
 ### The Voice tour
 
-A [tour](#tours) of the mic (`lib/tours/voice.ts`, id `voice`), eight steps
-on real elements, in the current voice words: ① the mic button (`#mic-btn`,
-hook `voice-mic`) — *Click the mic or press Ctrl+T* (the Talk hotkey as the
-keymap shows it), hold it in Hold to talk; ② the focused session's terminal —
-the words go in as you speak; ③ the mic's pill — *say “over” to send*,
-listening stays on; ④ the mic — “over and out” sends and stops, “disregard”
-starts the message over; ⑤ the sidebar's rows — “session three”, “next
-session”, “switch to” a name; ⑥ the ask card's mic (`#ask-mic`) when a card
-is up, else the bell (`#notif-btn`) — answering a question; ⑦ the mic's
-options' **Listen for “MindFlock”** row; ⑧ their **Read replies aloud** row
-(Off / Mine / Everything, and “stop talking” cuts it short). Steps ⑦ and ⑧
-carry `screen: "mic-pop"`: the mic opens its options for them (under the
-tour's layer, so the card and ring sit on top; a click on the card never
-closes them) and closes them again when the tour moves off — the only time
-the options open without a right-click.
-
-It **opens by itself the first time the mic is used** — a click, a press or
-the Talk hotkey that starts listening (not the wake word or a hands-free
-listen; `openTourOnFirstUse` in `onboarding/useAutoTour.ts`) — in any hour,
-once the first prefs pull is in, with hints on, nothing else touring, and
-`voice` not yet in `tours_seen`. **Show me how** replays it: the link in
-Settings → Voice → This computer's mic (closing Settings first), the **?**
-beside the title of the mic's options (the only thing added to them), and
-Settings → General → Help / the palette like every tour. Any exit marks it
-seen.
+Gone in 1.0 (T-085, SPEC §10.3): the mic opens nothing by itself, its options
+have no **?**, and Settings → Voice has no *Show me how*. The mic's options
+open only on a right-click or Shift+click. The hooks it named
+(`data-tour="voice-mic"`, `#mic-pill`, `#mic-wake-row`, `#mic-replies-row`)
+stay for [Ask how something works](#ask-how-something-works).
 
 ## Mobile UI (`/m`)
 

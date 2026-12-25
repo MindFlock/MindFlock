@@ -246,7 +246,8 @@ describe("the page", () => {
     const page = src("components/settings/SettingsPage.tsx");
     expect(page).toContain("{firstRunShowing() ? <HoldFocus panel={panel} /> : null}");
     expect(page).toMatch(/function HoldFocus\([^)]*\) \{\s*useModalFocus\(panel\);/);
-    expect(page).toContain('useAutoTour("settings", open && !firstRunShowing());');
+    // and no Settings tour opens by itself, over the card or after it (SPEC §10.3)
+    expect(page).not.toContain("useAutoTour");
   });
 });
 

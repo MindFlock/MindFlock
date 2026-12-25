@@ -44,8 +44,6 @@ import { collectQueued } from "./queue";
 import { kindsText, useIntakeSwitches } from "./switches";
 import type { RepoUse } from "./repoUses";
 import type { DraftStash } from "./addDraft";
-import { TourButton } from "../onboarding/TourButton";
-import { useAutoTour } from "../onboarding/useAutoTour";
 import { Segment } from "../ui/Segment";
 import { Dialog } from "../ui/Dialog";
 import { NewTicketPane } from "../dialogs/NewTicketPane";
@@ -265,7 +263,6 @@ export const kindLabel = (label: string, n: number) => (n > 0 ? label + " " + n 
  * legacy Settings screen key, or either with a source after a colon. */
 export function IntakeDialog({ target = null }: { target?: string | null } = {}) {
   const open = true;
-  useAutoTour("intake", open);
   const [tab, setTab] = useState<Exclude<IntakeTabKey, "autostart">>("tickets");
   const [focus, setFocus] = useState("");
   const [adding, setAdding] = useState<AddIntent | null>(null);
@@ -366,7 +363,6 @@ export function IntakeDialog({ target = null }: { target?: string | null } = {})
             line={connected ? ARRIVED_LINE : INTAKE_LEDE}
             actions={
               <>
-                <TourButton tour="intake" />
                 {tab === "tickets" && savedSources.length > 0 ? (
                   <button
                     type="button"

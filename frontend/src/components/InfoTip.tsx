@@ -141,9 +141,9 @@ export interface InfoTipProps {
   id?: string;
   className?: string;
   /** "info" (default): the circled i after a label or hint. "help": a "?"
-   * in a dialog's title row (DialogHead, Modal.tsx) — the same round "?" a
-   * dialog with a tour has there (onboarding/TourButton), so every dialog's
-   * help sits in one place and looks one way. */
+   * in a dialog's title row (DialogHead, Modal.tsx) — the same round "?" as
+   * the Overview's guide button (.tour-btn), so every dialog's help sits in
+   * one place and looks one way. */
   glyph?: "info" | "help";
 }
 

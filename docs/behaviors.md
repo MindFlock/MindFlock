@@ -308,4 +308,4 @@ checks the behaviors again, and the blanket Done is refused.
 "Wanted"):** the halted face suffix "— halted" (`verifyStopFace` in
 `withBehaviors`), "Let the agent fix it" in FlightStrip's halted actions,
 `ON_FAIL_LABEL` words, verifyActions' "in Verify" toasts, the `verify` bar in
-barDefs / SidebarBarsPicker, replayTour's `verify` surface.
+barDefs / SidebarBarsPicker.

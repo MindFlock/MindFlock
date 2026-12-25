@@ -41,7 +41,7 @@ export const SETTINGS_SEARCH: readonly SettingsSearchEntry[] = [
   {
     key: "general",
     label: "General",
-    sub: "Help and tours, the words on Needs you cards, sessions and start-up",
+    sub: "Help and the welcome, the words on Needs you cards, sessions and start-up",
     terms: ["general", "hints", "tips", "card buttons", "button words", "start-up", "default folder"],
   },
   {
@@ -53,10 +53,10 @@ export const SETTINGS_SEARCH: readonly SettingsSearchEntry[] = [
   },
   {
     key: "general",
-    label: "General → Tours",
-    sub: "Replay the welcome tour and the menu tours",
-    terms: ["tour", "tours", "replay", "welcome", "walkthrough", "tutorial", "getting started", "help"],
-    anchor: "#general-tours",
+    label: "General → Show the welcome again",
+    sub: "The first-session card, with its one-minute look around",
+    terms: ["tour", "tours", "welcome", "show me around", "walkthrough", "tutorial", "getting started", "help"],
+    anchor: "#general-welcome",
   },
   {
     key: "general",

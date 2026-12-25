@@ -1,5 +1,6 @@
-/** The Sky guide (round 12): the long-form tutorial behind the Sky's "?" —
- * the coach tour (lib/tours/sky.ts) points at things; this explains them.
+/** The Sky guide (round 12): the long-form tutorial behind the Sky's "?"
+ * (SkyGuideButton, below) — opened only when asked for; there is no Sky tour
+ * any more (SPEC §10.3).
  * Start here opens with the picture in one breath, what the Sky is for and
  * the test every stop passes (lib/onboarding — the same words as the
  * welcome card), in the words of docs/vocabulary.md. A
@@ -8,17 +9,17 @@
  * `currentColor` and the theme tokens (SkyGuide.css), so both themes work.
  *
  * Its open flag lives in a tiny store of its own (`useSkyGuide`), not the app
- * store, so anything can open it — the sky's ? (onboarding/TourButton), the
+ * store, so anything can open it — the sky's ? (SkyGuideButton), the
  * palette's "Learn the Sky" — and the host only mounts `<SkyGuide />` (in
  * SkyView). Given `open` it is controlled instead (the tests, a future host).
  * No window.prompt/alert/confirm: the desktop app has none. */
 
 import { useState, type KeyboardEvent, type ReactNode } from "react";
 import { create } from "zustand";
-import { replayTour } from "../onboarding/replayTour";
 import { Modal } from "../Modal";
 import { SKY_LINE, STOP_TEST, VISION_BREATH } from "../../lib/onboarding";
 import { FIX_ROUNDS } from "../../lib/verifyStop";
+import "../onboarding/CoachTour.css";
 import "./SkyGuide.css";
 
 export const SKY_GUIDE_SECTIONS = [
@@ -56,6 +57,18 @@ export const useSkyGuide = create<SkyGuideState>((set) => ({
 
 export const openSkyGuide = (section?: string) => useSkyGuide.getState().open(section);
 export const closeSkyGuide = () => useSkyGuide.getState().close();
+
+/** The Sky's "?": opens the guide, only when pressed. Keeps the
+ * `data-tour="sky-guide"` hook (help places point at it). */
+export function SkyGuideButton() {
+  return (
+    <span className="tour-btn-wrap" data-tour="sky-guide">
+      <button type="button" className="tour-btn" aria-label="Learn the Overview" title="Learn the Overview: the guide" onClick={() => openSkyGuide()}>
+        ?
+      </button>
+    </span>
+  );
+}
 
 /** The keyboard table (Tools and the keyboard), exported for the test. */
 export const SKY_GUIDE_KEYS: readonly (readonly [string, string])[] = [
@@ -274,7 +287,7 @@ const WORDS: Record<SkyGuideSection, ReactNode> = {
         <li><b>+ adds a stop.</b> Click the <b>+</b> after the last stop, or drag <b>Agent</b>, <b>Wait for me</b>, <b>Ship</b>, <b>Verify</b>, <b>Wait</b> or <b>Loop</b> up from the shelf. Double-click empty space for a new session.</li>
         <li><b>Wire it.</b> Drag from a stop's round port onto another stop to move it there. Double-click a stop to edit it.</li>
         <li><b>The bird shows where the work is.</b> <b>Run</b> (or your next prompt) sets the route going and the bird moves along it. A <b>Wait for me</b> stop holds the route and shows under <b>Needs you</b> on the bell: press <b>Done</b> and it carries on.</li>
-        <li><b>Help.</b> The Overview's <b>?</b> replays the tour or opens this guide; the <kbd>?</kbd> key lists every shortcut.</li>
+        <li><b>Help.</b> The Overview's <b>?</b> opens this guide; the <kbd>?</kbd> key lists every shortcut.</li>
       </ol>
     </>
   ),
@@ -372,10 +385,6 @@ export function SkyGuide(p: Partial<SkyGuideProps>) {
 function SkyGuideBody({ start, onClose, portal }: { start: SkyGuideSection; onClose(): void; portal: boolean }) {
   const [at, setAt] = useState<SkyGuideSection>(start);
   const title = SKY_GUIDE_SECTIONS.find((s) => s.id === at)!.title;
-  const replay = () => {
-    onClose();
-    replayTour("sky");
-  };
   const k = SKY_GUIDE_SECTIONS.findIndex((s) => s.id === at);
   const onNavKey = (e: KeyboardEvent<HTMLElement>) => {
     const d = e.key === "ArrowDown" ? 1 : e.key === "ArrowUp" ? -1 : 0;
@@ -390,9 +399,6 @@ function SkyGuideBody({ start, onClose, portal }: { start: SkyGuideSection; onCl
       <div className="sky-guide">
         <header className="sky-guide-head">
           <h2 id="sky-guide-title">Learn the Overview</h2>
-          <button type="button" className="test-btn" onClick={replay}>
-            Replay the tour
-          </button>
           <button type="button" className="fl-icon-btn sky-guide-x" aria-label="Close the guide" title="Close (Esc)" onClick={onClose}>
             ×
           </button>

@@ -367,9 +367,10 @@ def test_general_leads_with_getting_started_and_the_mcp_has_its_own_screen():
     src = _read(_SETTINGS / "screens" / "General.tsx")
     body = src[src.index("export function General(") :]
     body = body[: body.index("\n}\n")]
-    # SPEC §9.3 (T-061): General opens on Help (its Tours card), then the
-    # Needs you card buttons, Sessions and Start-up; no fold of its own.
-    assert re.search(r"return \(\s*<>\s*<Tours />\s*<CardWordsCard />", body)
+    # SPEC §9.3 (T-061): General opens on Help (Show the welcome again; no
+    # tour list since T-085), then the Needs you card buttons, Sessions and
+    # Start-up; no fold of its own.
+    assert re.search(r"return \(\s*<>\s*<Help />\s*<CardWordsCard />", body)
     assert "AdvancedFold" not in src
     # The MCP rows moved out of General's fold to Agents → Agent orchestration.
     assert "Agent orchestration (MindFlock MCP)" not in src

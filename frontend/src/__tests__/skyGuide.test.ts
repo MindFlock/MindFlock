@@ -1,8 +1,8 @@
 /// <reference types="vite/client" />
 /** Round 12's Sky guide (components/flights/SkyGuide.tsx): its sections and
  * sketches, the keyboard table, the little store that opens it, and the
- * three ways in — the sky's ? menu (onboarding/TourButton), the palette's
- * "Learn the Sky", and the guide's own "Replay the tour". */
+ * ways in — the Overview's ? (SkyGuideButton) and the palette's "Learn the
+ * Overview". There is no Sky tour to replay (SPEC §10.3). */
 
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -10,7 +10,6 @@ import { describe, expect, it, vi } from "vitest";
 import GUIDE_SRC from "../components/flights/SkyGuide.tsx?raw";
 import GUIDE_CSS from "../components/flights/SkyGuide.css?raw";
 import PALETTE_SRC from "../components/palette/CommandPalette.tsx?raw";
-import TOUR_BUTTON_SRC from "../components/onboarding/TourButton.tsx?raw";
 
 vi.mock("../api/client", () => ({ api: vi.fn(async () => ({})) }));
 vi.mock("../lib/toast", () => ({ toast: vi.fn() }));
@@ -23,8 +22,7 @@ const storage = new Map<string, string>();
   clear: () => storage.clear(),
 };
 
-const { SkyGuide, SKY_GUIDE_SECTIONS, SKY_GUIDE_KEYS, useSkyGuide, openSkyGuide, closeSkyGuide } = await import("../components/flights/SkyGuide");
-const { TourButton } = await import("../components/onboarding/TourButton");
+const { SkyGuide, SkyGuideButton, SKY_GUIDE_SECTIONS, SKY_GUIDE_KEYS, useSkyGuide, openSkyGuide, closeSkyGuide } = await import("../components/flights/SkyGuide");
 
 const render = (section?: string) => renderToStaticMarkup(createElement(SkyGuide, { open: true, onClose: () => {}, section, portal: false }));
 
@@ -160,13 +158,15 @@ describe("the guide's store", () => {
     expect(GUIDE_SRC).toContain("export const useSkyGuide = create<SkyGuideState>(");
   });
 
-  it("its Replay the tour goes through replayTour (an allowed tour opener)", () => {
-    expect(GUIDE_SRC).toContain('replayTour("sky")');
+  it("has no Replay the tour: there is no Sky tour (SPEC §10.3)", () => {
+    expect(GUIDE_SRC).not.toContain("replayTour");
+    expect(GUIDE_SRC).not.toContain("Replay the tour");
     expect(GUIDE_SRC).not.toMatch(/\bopenCoachTour\(/);
+    expect(render()).not.toContain("Replay");
   });
 
   it("never reaches for window.prompt / alert / confirm", () => {
-    for (const src of [GUIDE_SRC, TOUR_BUTTON_SRC]) expect(src).not.toMatch(/\b(prompt|alert|confirm)\(/);
+    expect(GUIDE_SRC).not.toMatch(/\b(prompt|alert|confirm)\(/);
   });
 });
 
@@ -176,20 +176,12 @@ describe("the ways in", () => {
     expect(PALETTE_SRC).toMatch(/label: "Learn the Overview",[\s\S]{0,200}setView\("sky"\);\s*openSkyGuide\(\);/);
   });
 
-  it("the Overview's ? is a menu: Replay the tour · Open the guide", () => {
-    const html = renderToStaticMarkup(createElement(TourButton, { tour: "sky" }));
+  it("the Overview's ? opens the guide, and only when pressed", () => {
+    const html = renderToStaticMarkup(createElement(SkyGuideButton));
     expect(html).toContain('class="tour-btn"');
-    expect(html).toContain('aria-haspopup="menu"');
-    expect(html).toContain('aria-expanded="false"');
+    expect(html).toContain('aria-label="Learn the Overview"');
     expect(html).toContain('data-tour="sky-guide"');
-    expect(TOUR_BUTTON_SRC).toContain("Replay the tour");
-    expect(TOUR_BUTTON_SRC).toContain("Open the guide");
-    expect(TOUR_BUTTON_SRC).toContain("openSkyGuide()");
-  });
-
-  it("every other tour's ? stays the one button", () => {
-    const html = renderToStaticMarkup(createElement(TourButton, { tour: "verify" }));
     expect(html).not.toContain("aria-haspopup");
-    expect(html).toContain('title="Replay the Verify tour"');
+    expect(GUIDE_SRC).toContain("onClick={() => openSkyGuide()}");
   });
 });

@@ -1,7 +1,7 @@
 /** Settings › General (SPEC §9.3): four cards on ui/Card + ui/Row.
  *
- *   Help          What's new · How MindFlock works · Show hints · Show
- *                 feature tips; the tours to replay in its More options
+ *   Help          What's new · Show the welcome again · How MindFlock works ·
+ *                 Show hints · Show feature tips (no tour list: SPEC §10.3)
  *   Card buttons  Plain · Friendly · Casual, the words on Needs you cards
  *                 (OD-44: Friendly by default, and the switch ships)
  *   Sessions      Bring agents back after a crash · Keep earlier output
@@ -26,9 +26,7 @@ import { toast } from "../../../lib/toast";
 import { displayName, useUi } from "../../../state/store";
 import type { ScreenProps } from "../SettingsDialog";
 import { InfoTip } from "../../InfoTip";
-import { TOURS, TOUR_IDS, type TourId } from "../../../lib/tours";
-import { replayTour } from "../../onboarding/replayTour";
-import { replayPeopleTour } from "./peer/replayPeopleTour";
+import { SHOW_WELCOME_AGAIN, showWelcome } from "../../onboarding/WelcomeTour";
 import { openWhatsNew } from "../../whatsNew/WhatsNew";
 import { HOW_IT_WORKS_TITLE, HowItWorks, openHowItWorks } from "../../onboarding/HowItWorks";
 import { SEARCH_SETTING_LABEL, SEARCH_SETTING_NOTE } from "../../omnibox/SessionSearchSetting";
@@ -46,7 +44,7 @@ import "./General.css";
 export function General(_: ScreenProps) {
   return (
     <>
-      <Tours />
+      <Help />
       <CardWordsCard />
       <Card title="Sessions">
         <SettingSwitchRow
@@ -164,51 +162,37 @@ function SessionSearchRow() {
   );
 }
 
-/** Help: What's new, the welcome picture, the hints switches; one Replay per
- * tour (lib/tours) in its More options. Turning hints back on re-arms every
- * hint the person dismissed; with hints off no tour opens by itself either
- * (onboarding/useAutoTour), though every Replay still works. Keeps the id
- * `general-tours` (deep links, the search index) and carries the Settings
- * tour's `settings-tours` hook. */
-function Tours() {
+/** Help: What's new, "Show the welcome again" (the one welcome card, in the
+ * corner: the only tour, SPEC §10.3 — no tour list), the picture of how it
+ * works, and the hints switches. Turning hints back on re-arms every hint the
+ * person dismissed. Keeps the id `general-tours` (deep links, the search
+ * index, the sidebar's Help menu). */
+function Help() {
   const enabled = useUi((s) => s.hintsEnabled);
   const setHintsEnabled = useUi((s) => s.setHintsEnabled);
   const tipsOn = useUi((s) => s.tipsEnabled);
   const setTipsEnabled = useUi((s) => s.setTipsEnabled);
   return (
-    <div className="general-help" id="general-tours" data-tour="settings-tours">
-      <Card
-        title="Help"
-        more={{
-          summary: "Replay a tour",
-          count: TOUR_IDS.length,
-          children: TOUR_IDS.map((id) => (
-            <Row key={id} label={id === "welcome" ? "Welcome tour" : TOURS[id].title} help={TOUR_HINT[id]}>
-              <Button
-                size="sm"
-                variant="quiet"
-                data-tour-row={id}
-                title={`Replay the ${TOURS[id].title} tour`}
-                onClick={() => (id === "people" ? replayPeopleTour() : replayTour(id))}
-              >
-                Replay
-              </Button>
-            </Row>
-          )),
-        }}
-      >
+    <div className="general-help" id="general-tours">
+      <Card title="Help">
         <Row id="general-whats-new" label="What's new" help="The new features in this release">
           <Button size="sm" variant="quiet" onClick={openWhatsNew}>
             Show
           </Button>
         </Row>
-        {/* The welcome picture again, without re-running the checklist tour. */}
+        {/* The one welcome card again, in the corner: Got it, or Show me around. */}
+        <Row id="general-welcome" label={SHOW_WELCOME_AGAIN} help="The card from your first session, with its one-minute look around">
+          <Button size="sm" variant="quiet" data-help-row="welcome" onClick={() => showWelcome()}>
+            Show
+          </Button>
+        </Row>
+        {/* The picture of how it fits together. */}
         <Row label={HOW_IT_WORKS_TITLE} help="Sessions, routes and what needs you, in one picture" className="general-how" >
           <Button size="sm" variant="quiet" data-help-row="how-it-works" onClick={openHowItWorks}>
             Show
           </Button>
         </Row>
-        <Row id="general-hints" label="Show hints" help="Small tips around the app, and each tour the first time">
+        <Row id="general-hints" label="Show hints" help="Small tips beside the controls they explain">
           <Switch
             checked={enabled}
             onChange={(on) => {
@@ -232,19 +216,6 @@ function Tours() {
     </div>
   );
 }
-
-/** One line per tour: what it walks you through. */
-const TOUR_HINT: Record<TourId, string> = {
-  welcome: "The three steps to your first session.",
-  new: "Starting a session: the task, the repo, Start.",
-  sky: "What the Overview is for: each session's route, + to add a stop, the bird, Needs you.",
-  intake: "Where work arrives by itself: tickets, pull requests and issues.",
-  verify: "Checking that a change actually works.",
-  schedule: "Templates, and sessions that start by themselves.",
-  settings: "Where your connections and every setting live.",
-  people: "Working with another person: invite, share a folder, a joint task.",
-  voice: "Talking to sessions: the mic, the words that send and stop, the wake word.",
-};
 
 /** Card buttons (OD-44): which of the three word sets a decision card's two
  * buttons use (lib/cardFace CARD_WORDS). Kept in this browser, like the
