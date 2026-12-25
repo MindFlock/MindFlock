@@ -5,8 +5,8 @@
  *   Saved     the saved routes: a list at the left, the picked one in the
  *             list editor at the right (`#routes`, `#routes/saved/<id>`;
  *             RouteList + RouteEditor).
- *   Running   every session on a route (`#routes/running`). A simple list for
- *             now; the full "Running by itself" page comes with T-045.
+ *   Running   every session on a route (`#routes/running`): Needs you ·
+ *             Working · Finished today, the card inline (RunningList, T-045).
  *   Canvas    today's Overview (components/flights/SkyView), mounted
  *             unchanged with its prefs (`#routes/canvas`, `#routes/canvas/<title>`).
  *             Its code is a chunk of its own, fetched the first time the tab
@@ -25,18 +25,12 @@
 import { Suspense, lazy } from "react";
 import { create } from "zustand";
 import { useUi } from "../../state/store";
-import { useFlightPlans, useInstances } from "../../state/queries";
-import { isLive } from "../../lib/flights";
-import { selectSession } from "../../lib/sessionActions";
-import type { Instance } from "../../api/types";
+import { useFlightPlans } from "../../state/queries";
 import { BarButton } from "../bars/BarItem";
 import { FOLD, registerBarItem, type BarItemProps, type BarContext } from "../bars/registry";
 import type { MenuItem } from "../ui/Menu";
-import { AgentLogo } from "../ui/AgentLogo";
-import { Button } from "../ui/Button";
-import { Empty } from "../ui/Empty";
-import { ProgressLine } from "./ProgressLine";
 import { SavedRoutes } from "./RouteEditor";
+import { RunningList, runningCount, useRunning } from "./RunningList";
 import "./routesPage.css";
 
 // ---- the address ------------------------------------------------------------
@@ -138,15 +132,12 @@ export function openRoutes(tab?: RoutesTab, opts: { id?: string; title?: string 
 
 // ---- the tabs in the lower bar ----------------------------------------------
 
-/** The rows each list tab shows, counted the same way the tab counts them. */
-function onRoute(instances: readonly Instance[] | undefined): Instance[] {
-  return (instances || []).filter((i) => !!i.flight && isLive(i.flight));
-}
-
+/** Saved counts the saved routes; Running the sessions on a route now, the
+ * same number its page head says (RunningList `runningCount`). */
 function useTabCounts(): Record<RoutesTab, number | null> {
   const { data: plans } = useFlightPlans();
-  const { data: instances } = useInstances();
-  return { saved: plans ? plans.length : null, running: onRoute(instances).length, canvas: null };
+  const running = runningCount(useRunning());
+  return { saved: plans ? plans.length : null, running, canvas: null };
 }
 
 function tabEntry(t: RoutesTab, on: RoutesTab | null, n: number | null): MenuItem {
@@ -240,46 +231,9 @@ function SavedTab() {
 
 // ---- Running ------------------------------------------------------------------
 
+/** Every session on a route: Needs you · Working · Finished today (T-045). */
 function RunningTab() {
-  const { data: instances } = useInstances();
-  const rows = onRoute(instances);
-  return (
-    <section className="rp-col rp-running" aria-label="Running by itself">
-      <h1 className="rp-title">
-        Running by itself <span className="rp-count">{rows.length}</span>
-      </h1>
-      <p className="rp-line">Everything that works or starts without you, on all your computers.</p>
-      {rows.length === 0 ? (
-        <Empty icon="route" title="No session is on a route" line="Pick a route where work starts, or on a pane." />
-      ) : (
-        <>
-          <h2 className="rp-group">
-            On a route <span className="rp-count">{rows.length}</span>
-          </h2>
-          <ul className="rp-rows">
-            {rows.map((i) => (
-              <li key={i.title} className="rp-row">
-                <AgentLogo agent={i.program} size={16} />
-                <span className="rp-row-name">{i.title}</span>
-                <span className="rp-row-route">{i.flight?.plan_name}</span>
-                <ProgressLine size="strip" row={i.flight} className="rp-row-line" />
-                <Button
-                  size="sm"
-                  variant="quiet"
-                  onClick={() => {
-                    selectSession(i.title);
-                    useUi.getState().setView("grid");
-                  }}
-                >
-                  Open
-                </Button>
-              </li>
-            ))}
-          </ul>
-        </>
-      )}
-    </section>
-  );
+  return <RunningList />;
 }
 
 // ---- the page -----------------------------------------------------------------
