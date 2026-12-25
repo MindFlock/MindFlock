@@ -40,6 +40,7 @@ import { runNote } from "../lib/runs";
 import { runLookups, useNotifyConfig, useRuns } from "../state/runs";
 import { REASON_LABEL, STATE_LABEL } from "../lib/sessionState";
 import { useNeedsYou, type NeedsYouRow } from "../lib/needsYou";
+import { useOneCount } from "../lib/oneList";
 import { STATE_WORDS, askWordKey } from "../lib/stateWords";
 import { blockingRows, needYouWords, openWaiting, waitingLine } from "../lib/todoHub";
 import { showGroup } from "../lib/showGroup";
@@ -545,6 +546,11 @@ export function NotificationsBell() {
   // is the need-you count): To-do's first group. The bell only points there.
   const needs = useNeedsYou();
   const attn = useMemo(() => blockingRows(needs), [needs]);
+  // THE count for the first line (lib/oneList, T-173): the server's, the
+  // same number as the tab, the page head and the phone; the rows' own
+  // count only from a server without it.
+  const oneCount = useOneCount();
+  const needN = oneCount ? oneCount.count : attn.length;
   // The badge: unread ALERTS (lib/notifClass) — never the news, and not the
   // need-you count (bellLabel says which).
   const needCount = bellCount(notifs, seenTs);
@@ -767,8 +773,8 @@ export function NotificationsBell() {
   };
 
   // "N need you → Needs you": the first row, a Menu row with its chevron.
-  const waiting: MenuItem | null = attn.length
-    ? { id: "waiting", label: needYouWords(attn.length), icon: "st-asks", detail: "Needs you" }
+  const waiting: MenuItem | null = needN
+    ? { id: "waiting", label: needYouWords(needN), icon: "st-asks", detail: "Needs you" }
     : null;
 
   return (
@@ -780,7 +786,7 @@ export function NotificationsBell() {
         type="button"
         title={
           "Notifications — what happened while you were away. The number counts new alerts you haven't opened (an agent asking, something failed); the rest is listed, not counted." +
-          (attn.length > 0 ? "\n" + waitingLine(attn.length) : "")
+          (needN > 0 ? "\n" + waitingLine(needN) : "")
         }
         aria-label={bellLabel(needCount)}
         aria-haspopup="dialog"
@@ -825,14 +831,14 @@ export function NotificationsBell() {
               type="button"
               id="notif-waiting"
               className={menuRowClass(waiting) + " notif-waiting"}
-              aria-label={waitingLine(attn.length)}
-              title={"Open Needs you — " + attn.slice(0, 5).map(blockingName).join(", ") + (attn.length > 5 ? "…" : "")}
+              aria-label={waitingLine(needN)}
+              title={"Open Needs you — " + (oneCount ? oneCount.parts : attn.slice(0, 5).map(blockingName).join(", ") + (attn.length > 5 ? "…" : ""))}
               onClick={() => toTodo()}
             >
               <MenuRowContent item={waiting} chevron />
             </button>
           )}
-          {attn.length === 0 && (
+          {needN === 0 && (
             // Nothing waits: say once (until its date) where Needs you went.
             <MovedHint id="bell-needs-you" className="notif-moved" onOpen={() => toTodo()} />
           )}

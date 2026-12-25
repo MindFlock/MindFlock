@@ -152,7 +152,7 @@ export function deviceWord(device: string | undefined): string {
 /** The queue head's device filter: shown while the cards are on more than
  * one computer, or a filter is on. Sets the stack's scope (the same one a
  * rail device header's count opens). */
-function DeviceFilter({ devices, device, onDevice }: { devices: Array<{ device: string; n: number }>; device: string | undefined; onDevice(d: string | undefined): void }) {
+export function DeviceFilter({ devices, device, onDevice }: { devices: Array<{ device: string; n: number }>; device: string | undefined; onDevice(d: string | undefined): void }) {
   const m = useMenuTrigger();
   if (devices.length < 2 && device === undefined) return null;
   const total = devices.reduce((a, d) => a + d.n, 0);

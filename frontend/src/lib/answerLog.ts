@@ -6,7 +6,16 @@
  * said, to which session, when. Decisions' "Done" group is read from it,
  * so it survives a reload and a change of tab, and its History tab lists
  * it. Kept in localStorage (this browser only), newest first, at most
- * LOG_MAX entries and LOG_KEEP_MS old. The pure part is tested in node. */
+ * LOG_MAX entries and LOG_KEEP_MS old. The pure part is tested in node.
+ *
+ * Each answer is also written down on the server (POST
+ * /api/decisions/answers, T-173): Your answers, the page of Needs you, reads
+ * that record, so the desktop and the phone list the same answers; and the
+ * answer takes its card off every Needs you number at once (lib/oneList
+ * `noteAnswered`). */
+
+import { api } from "../api/client";
+import { noteAnswered, unnoteAnswered } from "./oneList";
 
 export interface Answered {
   /** When, ms. */
@@ -23,6 +32,8 @@ export interface Answered {
   from: "deck" | "list" | "popup" | "row" | "tile";
   /** Taken back with Undo (kept in the record, said so). */
   undone?: boolean;
+  /** What came of it, when the surface knows ("PR #412 opened"). */
+  outcome?: string;
 }
 
 export const LOG_MAX = 300;
@@ -105,13 +116,35 @@ export function answerLog(): readonly Answered[] {
   return load();
 }
 
+/** What an answer is about, for the Needs you numbers (lib/oneList refs). */
+export function answerRefs(a: Pick<Answered, "title" | "key">): string[] {
+  const out = a.title ? ["session:" + a.title] : [];
+  if (a.key.startsWith("unattended:")) out.push("unattended:" + a.key.slice("unattended:".length).split("@")[0]);
+  return out;
+}
+
+/** The server's record of it (Your answers). Never throws. */
+function tellServer(body: Record<string, unknown>): void {
+  if (typeof window === "undefined") return;
+  try {
+    void api("/api/decisions/answers", { method: "POST", json: body }).catch(() => {});
+  } catch {
+    // The browser record still has it.
+  }
+}
+
 export function logAnswer(a: Omit<Answered, "at"> & { at?: number }): void {
   const at = a.at ?? Date.now();
   save(withAnswer(load(), { ...a, at }, at));
+  noteAnswered(answerRefs(a), at);
+  tellServer({ said: a.answer, card: a.key, session: a.title, asked: a.want, outcome: a.outcome || "", ref: answerRefs(a)[0] || "" });
 }
 
 export function markUndone(key: string): void {
+  const hit = load().find((x) => x.key === key && !x.undone);
   save(withUndone(load(), key));
+  if (hit) unnoteAnswered(answerRefs(hit));
+  tellServer({ card: key, undone: true });
 }
 
 export function subscribeAnswers(f: () => void): () => void {

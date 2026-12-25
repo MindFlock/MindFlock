@@ -19,7 +19,10 @@ A card (the contract, docs/web-api.md "Decisions")::
      look_at{text, open_url?} | null, folds[{id, title, counts?, body}],
      review? {...}, yes{label, effect, op, outward, careful} | null,
      no{label, effect, op, note_required} | null, extras[{label, op, key?}],
-     choice? {options[{key, label, op}], more}}
+     choice? {options[{key, label, op}], more}, short, ref}
+
+* ``short`` and ``ref`` (core.needs_you ``decorate``): the list row's few
+  words, and what the card is about (``session:<title>``, ``todo:<id>``…).
 
 * ``id`` is stable for the life of the ask (a hash of what the ask IS: the
   dialog's ask number, the route stop, the review card and its finish time…),
@@ -544,6 +547,8 @@ def _card(
         "no": no,
         "extras": list(extras),
         "_acts": acts,
+        # What it is about (core.needs_you ``ref_of``); internal, like _acts.
+        "_key": key,
     }
     out.update(more)
     if no is not None and kind in OWN_ASKS:
@@ -1329,6 +1334,15 @@ def _closed_card(ctx: _Ctx, row: dict) -> dict:
     failure = (
         row.get("turn_failure") if isinstance(row.get("turn_failure"), dict) else {}
     )
+    # A worker names its lead (SPEC §6.4: "an agent that closed, a worker
+    # too"): the lead waits on it, and Open <lead> is one click away.
+    lead = str(row.get("parent") or "")
+    extras = [{"label": "Open session", "op": "open"}]
+    look_at = None
+    if lead:
+        acts["open_lead"] = [_open(lead)]
+        extras.insert(0, {"label": "Open %s" % lead, "op": "open_lead"})
+        look_at = {"text": "A worker of %s, which is still waiting for it" % lead}
     return _card(
         ctx,
         "agent_closed",
@@ -1347,8 +1361,9 @@ def _closed_card(ctx: _Ctx, row: dict) -> dict:
         ),
         no=_no("Leave it closed", "Stays closed; the work and the branch stay"),
         acts=acts,
+        look_at=look_at,
         folds=[_details(row)],
-        extras=[{"label": "Open session", "op": "open"}],
+        extras=extras,
     )
 
 
@@ -1554,16 +1569,19 @@ def _review_open(card: dict) -> bool:
 
 
 def public(card: dict) -> dict:
-    """The card as the API serves it (the internal plan left out)."""
-    return {k: v for k, v in card.items() if not k.startswith("_")}
+    """The card as the API serves it (the internal plan left out), with the
+    list row's words and what it is about (core.needs_you ``decorate``)."""
+    from backend.web.core import needs_you as _needs_you
+
+    return {k: v for k, v in _needs_you.decorate(card).items() if not k.startswith("_")}
 
 
 def summary(cards: List[dict]) -> dict:
-    """``{count, counts: {band: n}}`` — the one count and its parts."""
-    counts = {b: 0 for b in BANDS}
-    for c in cards:
-        counts[c["band"]] = counts.get(c["band"], 0) + 1
-    return {"count": len(cards), "counts": counts}
+    """``{count, counts: {band: n}, groups, head, parts}`` — the one count
+    and its parts (core.needs_you ``overview``), the same for every reader."""
+    from backend.web.core import needs_you as _needs_you
+
+    return _needs_you.overview(cards)
 
 
 def find(cards: List[dict], card_id: str) -> Optional[dict]:
