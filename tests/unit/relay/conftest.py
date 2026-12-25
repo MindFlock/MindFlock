@@ -103,7 +103,10 @@ def store():
 
 @pytest.fixture
 def app(cfg, apple, store, clock):
-    return create_app(cfg, apple, store=store, clock=clock, maintain_every=None)
+    # One fake clock drives both the wall clock and the rate limits' clock.
+    return create_app(
+        cfg, apple, store=store, clock=clock, monotonic=clock, maintain_every=None
+    )
 
 
 @pytest.fixture

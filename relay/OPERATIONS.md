@@ -40,14 +40,17 @@ default to this address and let a self-builder change it (CONTRACT.md §4).
 
 What the host must offer: an always-on small machine or container, a persistent disk,
 a secret store (or a file only root can read), automatic TLS, IPv6, a health check,
-and **no request logs of its own, or a way to turn them off**. The paragraph "What the
+a clock kept right by time sync (retention counts wall-clock time, DECISIONS.md D38;
+on Ubuntu `timedatectl` shows `System clock synchronized: yes`), and **no request
+logs of its own, or a way to turn them off**. The paragraph "What the
 relay sees" promises that the relay never writes down a caller's internet address;
 that is true of the relay's code, and only true of the whole service if the host in
-front of it keeps no access logs either.
+front of it writes no logs with addresses either: no access logs and no error logs
+(for Caddy, §3 step 3).
 
 **Option A (recommended for the fewest moving parts): one small virtual machine with
 Caddy in front.** Everything that could log an address is under the owner's control:
-Caddy writes no access log unless told to.
+the Caddyfile below turns Caddy's own log off (step 3).
 
 1. Create the smallest VM at a provider of your choice, Ubuntu LTS, with an IPv6
    address. Allow inbound 22 (your address only), 80 and 443, and nothing else: never
@@ -57,6 +60,9 @@ Caddy writes no access log unless told to.
 
    ```
    {
+       log default {
+           output discard
+       }
        servers {
            timeouts {
                read_header 10s
@@ -92,7 +98,23 @@ Caddy writes no access log unless told to.
    check them against the docs of the Caddy version installed. Any other proxy must
    do the same: buffer the whole request body before forwarding it.
 
-   No `log` directive: Caddy then keeps no access log. Caddy sets `X-Forwarded-For`;
+   **Caddy's log is off.** With no `log` directive Caddy writes no access log, but
+   it still has its `default` log, which writes to stderr, and the official service
+   file sends Caddy's output to the system journal (`journalctl -u caddy`). Caddy's
+   documentation (read 2026-12-24) says access entries carry the caller's address
+   (`remote_ip`, `client_ip`) and that 5xx answers are logged at `ERROR`; it does not
+   say whether a failed request (the relay down, a 502) is logged when access logs
+   are off, or with which fields, so assume it can be, with the caller's address.
+   `log default { output discard }` sends every Caddy message nowhere ("By default,
+   all messages go to all configured logs", and `discard` is "No output"), which is
+   what keeps the paragraph's "it never writes it down" true of this deployment. Not
+   confirmed by the documentation: that nothing Caddy prints goes around its logging
+   (a crash, say); check it once (§5, step 4). What this costs: Caddy's certificate
+   errors are not written anywhere either, so monitoring checks the certificate from
+   outside (§6). To look into a Caddy fault, set `output stderr` for as long as it
+   takes: while it is on, the journal can keep callers' addresses, under the
+   journal's own retention, so delete those entries afterwards or say so next to the
+   paragraph. Caddy sets `X-Forwarded-For`;
    the relay trusts it only from `127.0.0.1` (the default of `MFR_FORWARDED_ALLOW_IPS`).
    That is why §5.3 runs the container with `--network host`: with Docker's usual
    `-p 127.0.0.1:8080:8080`, Caddy's connection reaches the container from the
@@ -200,12 +222,19 @@ All from the environment. The relay refuses to start if an Apple setting is miss
    opens on the computer, the phone shows it;
    `tail /srv/relay-data/logs/relay-$(date -u +%F).log` shows one line
    `event=send kind=k-… status=202 apple=200 ms=…` and nothing else about it, and no
-   `proxy:` warning (§3).
+   `proxy:` warning (§3). Then check that Caddy writes nothing down even on an
+   error: `docker stop relay`, `curl -sS -X POST https://push.mindflock.ai/v1/send`
+   from another machine (Caddy answers 502), `docker start relay`, and
+   `journalctl -u caddy --since "-10 min"` must show no line holding that machine's
+   address (only systemd's own lines, if any).
 
 ## 6. Monitoring
 
 - **Uptime**: an external check of `https://push.mindflock.ai/v1/health` every minute;
   alert after 3 failures.
+- **Certificate**: Caddy's own log is off (§3), so a failed renewal shows nowhere on
+  the host. Use the uptime service's certificate-expiry alert (most have one) at 14
+  days left; Caddy renews well before that.
 - **Log alerts** (the relay writes one line per request:
   `event=<route> kind=<kind> status=<code> apple=<Apple's status> ms=<n>`):
   - any `apple=403`: the Apple key is wrong, revoked or expired for that environment
@@ -221,6 +250,9 @@ All from the environment. The relay refuses to start if an Apple setting is miss
   - any `status=503` (`full`): the registration cap was reached; look for abuse before
     raising `max_registrations`.
   - any `status=500`: a bug; the line names only the exception type.
+  - `status=499`: a caller hung up before its body arrived; nothing was answered.
+    Normal now and then (a phone losing signal); many of them, like many `408`, point
+    at a proxy that is not buffering bodies.
   - a jump in `status=429`: someone is hammering one address or one phone (one
     internet address may have 8 requests in progress at once, and one phone's push
     address takes a burst of 60 sends, then 1 every 2 seconds, plus a reserve of 10,
@@ -256,7 +288,10 @@ All from the environment. The relay refuses to start if an Apple setting is miss
 | Log lines (route, kind, status, time) | 14 days | the relay deletes the day files |
 | Backups | **none**: phones register again at every launch, and a backup would keep deleted phones' data | — |
 
-SQLite runs with `secure_delete`, so deleted rows are overwritten in the file.
+SQLite runs with `secure_delete` and its rollback journal, not WAL, so a deleted row
+is overwritten in the database file and left in no other file (DECISIONS.md D37); the
+files are readable by the relay's user only (mode 0600). Take no backups or disk
+snapshots of `/srv/relay-data` either: a snapshot keeps what was deleted after it.
 
 ## 8. Deleting one phone's data
 

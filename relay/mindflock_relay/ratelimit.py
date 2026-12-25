@@ -10,6 +10,9 @@ about an hour after its last call, or about a day after a phone last registered
 from it": the per-source bucket for new registrations keeps an entry until it is
 full again, DECISIONS.md D13).
 
+Every table runs on a monotonic clock (``time.monotonic`` in the app, D38):
+a wall-clock step back or forward neither blocks callers nor refills buckets.
+
 When a table is full the least recently used entry goes first. Losing a
 partly spent bucket that way needs more than ``max_entries`` other sources
 active since that bucket's last call (100 000 networks by default); the
@@ -85,6 +88,17 @@ class Buckets:
         while len(self._b) > self.max_entries:
             self._b.popitem(last=False)
         return wait
+
+    def refund(self, key: bytes, cost: float = 1.0) -> None:
+        """Give back ``cost`` that a ``take`` in the same request spent, when
+        what it paid for did not happen. Capped at ``burst`` and never makes an
+        entry: an entry that is gone was refilled already. The caller refunds
+        only right after its own successful take, with no ``await`` between,
+        so a refund can only undo that take, never add to the allowance."""
+        entry = self._b.get(key)
+        if entry is not None:
+            tokens, last = entry
+            self._b[key] = (min(self.burst, tokens + cost), last)
 
 
 class SourceKeys:

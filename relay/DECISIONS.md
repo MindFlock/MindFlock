@@ -7,7 +7,9 @@ D2, D4–D6, D11, D13, D15, D17 and D21 came from the second security read
 D14, D17, D26 and D29 came from the lead's pre-deploy findings
 (`tests/unit/relay/test_pre_deploy.py`, contract version 3). D36 and the changes to
 D13, D15, D17, D26 and D31–D34 came from the independent read of that hardening
-(`tests/unit/relay/test_third_read.py`).
+(`tests/unit/relay/test_third_read.py`). D37–D43 and the changes to D13, D15, D20,
+D33 and D36 came from the lead's review of the hardening
+(`tests/unit/relay/test_lead_review.py`).
 
 ## Who can read a push
 
@@ -133,7 +135,7 @@ validation errors that echo input (FastAPI's do).
 **D13. Rate limits and junk registrations.** Per registration (30 burst, 1 per 2 s),
 per push address (60 burst, 1 per 2 s, D34), per source address (120 burst, 2/s, any
 call, and at most 8 requests in progress at once, D32), a tighter one for
-register/unregister/activity-token (20 burst, 1/min), and, for every start of an
+register and activity-token (20 burst, 1/min; not unregister, D40), and, for every start of an
 unproven registration's day, one bucket per source (10 burst, 10 a day) and then one
 bucket for all callers together (1000 burst, 1/s).
 IPv6 addresses are cut to /48 (a site is usually given a /48 or /56, so it cannot
@@ -152,7 +154,9 @@ long junk lives rather than by who may register. The rule, as built:
   registration registers a new address or environment (it is then unproven again).
   **Each start takes one token from its source's bucket, then one from the global
   bucket** (`app.h_register`); a refusal leaves a proven registration on its old
-  address.
+  address. When the global bucket refuses, or the table is full (`503 full`), the
+  source's token is given back: no day started, so it is not the source's to spend
+  (D41). The bound below counts only global takes, which a refund does not touch.
 - So every unproven row alive at a moment had its day start within the last 86 400 s,
   each start was a distinct take from one bucket, and the bucket gives at most
   burst + rate × 86 400 takes in any 86 400 s: **at most 1000 + 1 × 86 400 = 87 400
@@ -241,7 +245,7 @@ one source (D32), and caps on registrations
 **D15. Network addresses are never stored.** The rate-limit tables are keyed by an HMAC
 of the address under a key made at each start (the count of a source's requests in
 progress too, D32, and that entry goes as soon as the count is zero), and entries are
-dropped an hour after their last use by a sweep that runs every minute (every bucket but
+dropped an hour after their last use by a sweep that runs every minute, all on a monotonic clock (D38) (every bucket but
 one refills well within the hour, so forgetting loses nothing; the per-source bucket for
 day starts keeps an entry until it is full again, a day, D13:
 `test_relay_api.py::test_forgetting_after_an_hour_loses_no_limit`,
@@ -289,7 +293,8 @@ less than once every 60 (APPLE.md). `test_apns.py::test_provider_token_*`,
 ## Keeping data
 
 **D20. Store only what the paragraph lists.** No creation date, no address, no kind, no
-blob. SQLite with `secure_delete` so deleted rows are overwritten in the file.
+blob. SQLite with `secure_delete` so deleted rows are overwritten in the file, and
+no copy left in its other files (D37).
 `test_disclosure.py::test_what_is_stored_is_exactly_what_the_paragraph_lists`.
 
 **D21. Retention: 30 days without use for a registration, a day for one that never
@@ -488,7 +493,13 @@ database with 87 400 expired rows: a batch of 500 took a median of 20–45 ms an
 shrank, so the disk, not the batch, sets it; a register's own commit waits for the same
 `fsync`). The whole purge took 3.5–12 s in batches against 1.3 s as one transaction,
 which every request used to wait for in full (`test_third_read.py::test_f13_*`, on a
-file database through `maintain_async`). Deleted rows are independent, a registration
+file database through `maintain_async`). Those numbers were taken with WAL. Since D37
+the database uses the rollback journal; measured again on the same laptop, same
+487 400 rows, batches of 500: a median of 53–75 ms and at most 88–128 ms per batch,
+9.4–12.8 s in all, against 38–39 ms, at most 97 ms (one run had a single 2.5 s
+batch) and 7.0–11.3 s with WAL in the same runs. Each commit now syncs the journal
+and the database file, so a batch costs about half as much again; still no request
+waits for more than one batch. Deleted rows are independent, a registration
 goes with its Live Activities in one batch, and an orphaned Live Activity still goes
 `activity_ttl` after its last update. Log files are pruned in a thread after the
 batches, holding nothing back. The operator's `purge` command runs the same batches, so
@@ -566,8 +577,18 @@ not_registered` and the phone sees nothing, with no error anywhere. Each end now
 the other's `push_contract` before the proofs and sets up no push on a missing or
 different value, saying the two use different versions and the older one needs an
 update. One end that checks is enough: a version 2 end ignores the field, the version 3
-end refuses. Not in the proof's MAC: someone who can change the pairing traffic could
-only make the ends refuse, which they can already do by changing a key.
+end refuses. A mismatch is told apart from a bad proof (the lead's review): the
+reference raises `e2e.ContractMismatch` (a kind of `E2EError`) for a version
+mismatch, which means pair without push, and every other `E2EError` of the pairing
+checks means refuse the whole pairing (CONTRACT.md §2.6.3, §2.6.5, §2.7); before,
+both raised the same error and both docstrings said "set up no push", so a forged
+key would have read as an old version. Not in the proof's MAC, and checked before
+the proof: so removing `push_contract` in transit turns "refuse the whole pairing"
+into "pair without push". Someone who can change the pairing traffic, swaps a key
+and removes the field gets a pairing without notifications and the version message
+instead of a refused pairing; they get no push key, since no push is set up.
+Accepted: it costs the warning a refused pairing would have given, not a key.
+`test_lead_review.py::test_r2_*`.
 Still contract version 3, not 4: nothing has shipped, version 3 was written the same
 day, and no implementation of it exists outside this reference code (T-151, T-153 and
 T-157 are not built). The field exists to tell versions apart that exist; an end
@@ -575,3 +596,144 @@ written to the earlier text of version 3, without the field, is refused as versi
 (a plain refusal, never the silent failure). Moving to 4 would change `v` in every
 message and every vector for no end that could tell the difference.
 `test_third_read.py::test_f9_*`, `test_e2e.py::test_vectors_recomputed_without_e2e`.
+
+## From the lead's review of the hardening
+
+**D37. No copy of deleted data in any of SQLite's files, and the files are the
+relay's own.** Before (the lead's review, reproduced): with `journal_mode = WAL` a
+deleted push address stayed readable in `relay.db-wal` until a checkpoint, and the
+database, its WAL and its shared-memory file were created 0644. Now:
+- **Rollback journal, not WAL** (`PRAGMA journal_mode = DELETE`, set at every
+  start). SQLite's documentation, read 2026-12-24: in WAL mode "the checkpoint does
+  not normally truncate the WAL file (unless the journal_size_limit pragma is set)"
+  (wal.html §6), and the WAL holds the old copies of pages that readers pull from
+  (§2.2); `SQLITE_CHECKPOINT_TRUNCATE` "blocks (calls the busy-handler callback)
+  until all readers are reading from the database file only" and returns
+  `SQLITE_BUSY` if they do not (c3ref/wal_checkpoint_v2.html), and it truncates the
+  file only "just prior to a successful return". So a checkpoint after each deletion
+  would leave the data whenever a reader (the operator's `stats` or `forget`, a
+  backup tool) holds the WAL, and every deleting path would need it: unregister,
+  `forget`, the purge, Apple's 410 and 400, a move to a new address, a dead start
+  or Live Activity address. With the rollback journal, the journal holds old pages
+  only while a write runs: in `DELETE` mode deleting it "is the instant where the
+  transaction commits" (atomiccommit.html §3.11), and a writer waits for readers'
+  SHARED locks before it may write the database file (lockingv3.html §3, §5), so a
+  reader delays a deletion (up to Python's 5-second busy timeout) and cannot keep
+  it. "PRAGMA journal_mode=WAL is persistent" (wal.html §3.3), so a database once
+  made with WAL is turned back at start, and the relay refuses to start if that
+  fails (another process has the file open).
+- **`secure_delete = ON`, not `FAST`.** pragma.html: "When secure_delete is on,
+  SQLite overwrites deleted content with zeros"; `FAST` overwrites only where that
+  adds no I/O and leaves traces on free-list pages (pragma.html, read through a
+  summary of that section, not verbatim). Measured here: 400 rows inserted and
+  deleted, 23 pages on the free list; with `OFF` 382 of the 400 push addresses were
+  still in the file, with `FAST` 231, with `ON` none
+  (`test_lead_review.py::test_r4_freed_pages_inside_the_database_are_zeroed`).
+- The shared-memory file "contains no persistent content" (tempfiles.html §2.3),
+  and none is made without WAL.
+- **Modes.** `main()` sets `umask 0o077` before anything else, so every file the
+  relay creates is its user's only, and `Store` creates the database file 0600 (or
+  takes group and other access off one that exists). SQLite gives the journal the
+  database file's mode: seen in the test (0600 under umask 022), not found in
+  SQLite's documentation, so the umask is what the promise rests on.
+Held by `test_lead_review.py::test_r4_*` (the bytes of every `relay.db*` file
+searched for the push address, the start address, a Live Activity address and the
+check value after an unregister, the purge, the operator's `forget`, Apple's 410 and
+a move to a new address, with the relay's connection still open and after it closes;
+and a reader holding a read transaction through an unregister) and `test_r5_*`.
+What this does not reach: copies below SQLite, such as disk blocks a deleted
+journal used, a copy-on-write file system's old blocks, or a host's disk snapshots;
+OPERATIONS.md asks for no backups or snapshots (§7). Cost: D33.
+Rejected: WAL with a `TRUNCATE` checkpoint after each deletion (above);
+`journal_mode = PERSIST` (it keeps the journal file and zeroes only its header,
+tempfiles.html §2.1, so old pages could stay in it); `secure_delete = FAST`.
+
+**D38. Rate limits run on a monotonic clock; what is stored stays wall clock.**
+Before (the lead's review): every bucket used `time.time`, so a clock stepped back
+two hours put the global sign-up bucket 7200 tokens short and blocked sign-ups for
+about 1.7 hours, and a step forward refilled every bucket at once. Now `Relay` takes
+two clocks: `monotonic` (`time.monotonic`) runs every bucket and their sweep, and
+`clock` (`time.time`) gives what is stored and sent to Apple.
+`test_lead_review.py::test_r9_*`. A step in the wall clock still moves what is kept
+by wall time, by the size of the step: stepped forward, registrations, Live
+Activity addresses and log files reach their age early and go early (a phone then
+registers again at its next launch); stepped back, they are kept that much longer,
+so "at the latest after 30 days" and "after 14 days" hold only on a host whose
+clock is right (OPERATIONS.md §3 asks for a synced clock). Apple's expiry time on
+each push and the comparison with Apple's 410 time (`store.gone_device`) use the
+wall clock too. Rejected: storing monotonic times (they restart at every boot).
+
+**D39. After a 410 the computer holds the phone's pushes, one a day, until the
+phone says it registered.** Before (the lead's review): the computer stopped "until
+it registers again", but it cannot see a phone register with the relay, and the only
+word from the phone was a **should** for new pairings, so after one 410 a phone
+could get nothing until it was paired again. Now (CONTRACT.md §4.1): the phone
+**must** tell each computer after every register answered `200`, and again at its
+next contact if it could not reach it; the computer, told, ends the hold and sends
+one `clear` when the register was fresh or its last push was answered `404` or
+`410` (the relay holds a new, unproven registration then, D13); and the computer
+tries one push a day while held, so a lost word heals within a day. A try answered
+`202` ends the hold; anything else holds another day. Held by
+`test_lead_review.py::test_r1_*` on a fake clock, through the relay in memory.
+Rejected: a relay route that says whether a registration exists (a new route for
+what one push a day already learns); trying every hour (24 times the calls for a
+rare case, against a phone that is most likely gone).
+
+**D40. Unregister always gets through the register limit, and the phone calls it
+until 200.** Before (the lead's review): unregister took from the register bucket
+(20, then 1 a minute), so a phone that had just registered could get `429` for its
+deletion while the contract said "always 200", and its address stayed up to 30 days.
+Now it takes nothing from that bucket; the limits every call shares (120 at once,
+then 2 a second, and 8 in progress, per source) still apply, and the relay's server
+can still answer `408` or `503`, so CONTRACT.md §4.2 says what those answers are
+and that the phone keeps the sender token and calls again, after `Retry-After` or
+at its next launch, until it gets `200`. `test_lead_review.py::test_r7_*`. Rejected:
+no limit at all on unregister (each one is a write transaction that syncs the disk;
+an unlimited route would let anyone keep the disk busy).
+
+**D41. A sign-up refused for everyone gives the source its token back.** Before
+(the lead's review): a register refused by the global bucket or by `503 full` had
+already spent its source's own day token, so a household behind one address lost
+its 10 sign-ups to a flood it had no part in. Now `h_register` gives the source's
+token back (`Buckets.refund`) when the global bucket or `full` refuses. A refund
+cannot add to the allowance: it runs in the same request as its own take, with no
+`await` between (so no other request can spend or refill in between), at most once,
+capped at the burst, and it never makes an entry (a missing entry was full already).
+So a source still starts at most its burst at once and its rate after:
+`test_r8_a_global_refusal_refunds_the_sources_day_token_exactly` signs up 3 with a
+burst of 3 across two global refusals, and the 4th is refused by the source's own
+bucket. The global token a `full` took stays spent, so the global bucket still
+bounds how often the table is counted; while the table is full nobody signs up
+anyway. `test_lead_review.py::test_r8_*`.
+
+**D42. The documented proxy writes no log.** The lead's reviewer flagged, without
+checking, that Caddy may log the caller's address on errors even with no `log`
+directive. Caddy's documentation, read 2026-12-24: "there is always a default log
+named `default`" and "By default, all messages go to all configured logs"
+(caddyserver.com/docs/logging); access logs emit "`ERROR` for responses with a
+`5xx` status" and carry `remote_ip` and `client_ip`, with the `Authorization`
+header logged as `REDACTED` (caddyfile/directives/log); with the official service
+file "Caddy's output will be redirected to `journalctl`" (docs/running). Not
+confirmed by the documentation: whether Caddy logs a failed request (an upstream it
+cannot reach, a 502) when no `log` directive is set, under which logger, and with
+which fields; what TLS handshake errors log; and whether anything Caddy prints
+bypasses its logging configuration. So the documented Caddyfile sets
+`log default { output discard }` (an `output` of `discard` is "No output",
+caddyfile/directives/log), which by the routing rule above leaves no Caddy message
+anywhere, and OPERATIONS.md §3 and §5.4 say what is lost (certificate errors), how
+to check the journal after a deliberate 502, and that turning the log on again for
+a fault can keep callers' addresses in the journal. "It never writes it down" stays
+true of the documented deployment on that basis; the unconfirmed points are named
+in OPERATIONS.md. `test_lead_review.py::test_r6_*` holds the Caddyfile.
+
+**D43. Small fixes.** `store.gone_device` and `store.delete` are one transaction
+each (`test_r10_gone_device_is_one_transaction`): before, `gone_device` chose the
+rows and deleted them one by one in separate transactions, so a register in between
+could be lost to a verdict that came before it. Two log prunes that meet (a day's
+first line and the hourly clean-up) no longer fail on a file the other removed
+(`test_r10_two_prunes_meeting_do_not_fail`). A caller that hangs up before its body
+arrives is logged `status=499` (nobody is left to read an answer), not as a `500`
+error with its exception type (`test_r10_a_caller_hanging_up_mid_body_is_not_logged_as_a_bug`;
+before, seen by reading, now run). `contract/vectors.toml` holds a Live Activity
+attributes blob too (`test_e2e.py::test_vectors_recomputed_without_e2e`,
+`test_the_vectors_open_with_the_reference_code`).

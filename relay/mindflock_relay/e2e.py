@@ -5,7 +5,7 @@ QR's push secret is part of the HKDF info, so a pairing that skips the key
 checks (``check_phone_key``, ``check_computer_key``) fails closed: whoever
 swapped a key still cannot derive the keys the other end uses; the pair
 request and response carry ``"push_contract": 3`` and each end refuses push
-set-up on any other value (``accept_pair_request``). Unchanged since
+set-up on any other value (``accept_pair_request``, ``ContractMismatch``). Unchanged since
 version 2: every AAD and proof label (``mindflock-push/v2|…``, which names the
 AAD layout), the HKDF salt and labels, and the blob's version byte.
 
@@ -86,7 +86,14 @@ PUSH_SECRET_LEN = 32
 
 
 class E2EError(ValueError):
-    """A blob could not be made or opened. The message never holds plaintext."""
+    """A blob could not be made or opened, or a pairing's push fields failed a
+    check. The message never holds plaintext."""
+
+
+class ContractMismatch(E2EError):
+    """The other end speaks another contract version (CONTRACT.md §2.7): pair
+    without push and tell the person. Every other ``E2EError`` from the pairing
+    checks means refuse the whole pairing (§2.6.3, §2.6.5)."""
 
 
 # --- AAD ----------------------------------------------------------------------
@@ -238,11 +245,13 @@ CONTRACT_FIELD = "push_contract"
 
 
 def check_contract(theirs: Any) -> None:
-    """Refuse push set-up, in plain words, unless the other end speaks this
-    version. A missing field is version 2."""
+    """Raise ``ContractMismatch``, in plain words, unless the other end speaks
+    this version. A missing field is version 2. A mismatch means no push, not
+    a refused pairing: the field is outside the proofs, so it may have been
+    removed in transit (CONTRACT.md §2.7)."""
     if type(theirs) is not int or theirs != VERSION:
         shown = theirs if type(theirs) is int else 2 if theirs is None else "unknown"
-        raise E2EError(
+        raise ContractMismatch(
             "the phone and the computer use different versions of MindFlock's "
             f"notification code (this one {VERSION}, the other {shown}): update "
             "the older one, then pair again to get notifications"
@@ -279,8 +288,13 @@ def pair_response_fields(
 
 def accept_pair_request(secret: bytes, fields: Dict[str, Any]) -> bytes:
     """The computer's checks of the pair request, in order: the version, then
-    the phone's key against the QR. Returns the phone's public key; set up no
-    push if it raises."""
+    the phone's key against the QR. Returns the phone's public key.
+
+    ``ContractMismatch``: the phone speaks another version; pair without push,
+    make no push key, and tell the person (CONTRACT.md §2.7). Any other
+    ``E2EError`` (a key or proof that is malformed, or a proof that does not
+    match the QR): refuse the whole pairing, not only push, and make no key
+    (§2.6.3)."""
     check_contract(fields.get(CONTRACT_FIELD))
     phone_public = _key_hex(fields.get("push_public_key"), "push_public_key")
     check_phone_key(
@@ -293,7 +307,11 @@ def accept_pair_response(
     secret: bytes, phone_public: bytes, fields: Dict[str, Any]
 ) -> bytes:
     """The phone's checks of the pair response, in the same order. Returns the
-    computer's public key; set up no push if it raises."""
+    computer's public key.
+
+    ``ContractMismatch``: pair without push, delete the new key pair, and tell
+    the person (CONTRACT.md §2.7). Any other ``E2EError``: refuse the whole
+    pairing and delete the new key pair (§2.6.5)."""
     check_contract(fields.get(CONTRACT_FIELD))
     computer_public = _key_hex(fields.get("push_public_key"), "push_public_key")
     check_computer_key(

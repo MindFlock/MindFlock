@@ -23,7 +23,7 @@ Apple delivers notifications to an iPhone app only from a server that holds the 
 | "uses it only to limit how often one address can call and how many of its calls run at once, and to notice a proxy that is set up wrong; it never writes it down, and forgets it about an hour after its last call, or about a day after a phone last registered from it" | `ratelimit.py`, `app.endpoint`, `app.Relay.check_proxy`, `app.maintenance_loop`, `__main__.setup_logging` | keyed by an HMAC of the address's network (IPv4 /32, IPv6 /48) under a key made at each start; an entry idle 3600 s is dropped by the sweep that runs every 60 s, except in the per-source bucket for new registrations, which only a register call that starts a registration's day touches and which keeps an entry 86 400 s after its last use, until it is full again (DECISIONS.md D13); the count of one network's requests in progress (at most 8) is dropped as soon as it is zero; `check_proxy` tests whether a request carrying X-Forwarded-For comes from a private address, and its one warning names no address; uvicorn's access log off; httpx held to WARNING. `test_third_read.py::test_f1_a_sources_entry_is_kept_until_its_bucket_is_full_again`, `test_in_flight_*`; `test_disclosure.py::test_network_addresses_are_kept_only_scrambled_and_forgotten_in_an_hour`, `test_second_read.py::test_minor_rate_limit_tables_are_swept_every_minute`, `test_m1_a_private_proxy_that_is_not_trusted_is_reported_once`, `test_pre_deploy.py::test_pd4_one_source_holds_only_a_few_request_slots` |
 | "Apple sees what the relay sends it" | `app.py` | Apple gets the push address, the relay's own fixed alert words, the kind as the category, and the sealed note. `test_disclosure.py::test_apple_gets_only_the_relays_own_words_kind_and_blob` |
 | "Your answers go straight from your phone to your computer" | `app.py` routes | `test_disclosure.py::test_the_relay_has_no_route_for_answers` (the relay has no route an answer could use; the phone's answer route is T-153's) |
-| "deleted when Apple says it no longer works, and at the latest after 30 days without use" | `store.gone_device`, `store.purge` | Apple's 410 deletes the address in that environment; its 400 `BadDeviceToken` deletes the registration that sent, if it still holds that address in that environment; a registration that never carried a notification goes a day after its address was registered; any other after 30 days with no register and no notification. `test_relay_api.py::test_unregistered_at_apple_deletes_every_registration_with_it`, `test_bad_device_token_is_dead_but_wrong_topic_is_not`, `test_retention_deletes_unused_registrations_and_old_activities`; `test_second_read.py::test_m3_*`, `test_m4_*`; `test_pre_deploy.py::test_pd1_*`, `test_pd2_*`; `test_third_read.py::test_f13_*` (the purge, batch by batch, on a file database) |
+| "deleted when Apple says it no longer works, and at the latest after 30 days without use" | `store.gone_device`, `store.purge` | Apple's 410 deletes the address in that environment; its 400 `BadDeviceToken` deletes the registration that sent, if it still holds that address in that environment; a registration that never carried a notification goes a day after its address was registered; any other after 30 days with no register and no notification. `test_relay_api.py::test_unregistered_at_apple_deletes_every_registration_with_it`, `test_bad_device_token_is_dead_but_wrong_topic_is_not`, `test_retention_deletes_unused_registrations_and_old_activities`; `test_second_read.py::test_m3_*`, `test_m4_*`; `test_pre_deploy.py::test_pd1_*`, `test_pd2_*`; `test_third_read.py::test_f13_*` (the purge, batch by batch, on a file database). Deleted means gone from every file SQLite keeps, not only from the table: rollback journal and `secure_delete = ON` (DECISIONS.md D37), `test_lead_review.py::test_r4_*` |
 | "The relay's code is published" | this folder | the repository is public; a self-built app can run its own relay (README.md) |
 
 ## Sentences waiting for other tickets
@@ -51,9 +51,16 @@ the internet address it calls from.
 
 - **The host.** The paragraph is true of the relay's code. The hosting platform in
   front of it can keep its own request logs with addresses; OPERATIONS.md §3 says to
-  turn them off and which hosts allow it. If the host cannot, the operator must say so
-  next to this paragraph. The 14 days hold for the relay's own log files; a host's
+  turn them off and which hosts allow it. In the deployment it describes, Caddy's own
+  log is sent nowhere (`log default { output discard }`), since Caddy may log a failed
+  request with the caller's address even with access logs off (DECISIONS.md D42);
+  whoever turns that log on to look into a fault must delete what it kept, or say so.
+  If the host cannot keep addresses out of its logs, the operator must say so next to
+  this paragraph. The 14 days hold for the relay's own log files; a host's
   process log (Docker's, systemd's) holds only startup errors, if any.
+- **The clock.** "After 30 days" and "after 14 days" are counted on the host's wall
+  clock; a clock set back an hour keeps data an hour longer. OPERATIONS.md §3 asks
+  for a synced clock. The rate limits do not depend on it (DECISIONS.md D38).
 - **Apple.** Apple, which carries every iPhone notification, sees what any app's
   pushes show it: the push address, the time, and here the fixed words, the kind and
   the sealed note. Apple does not see the computer's address (the relay calls Apple).

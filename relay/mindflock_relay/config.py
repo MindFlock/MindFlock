@@ -80,7 +80,8 @@ class Limits:
     #: Any call, per source address (IPv4 /32, IPv6 /48).
     source_burst: float = 120
     source_rate: float = 2.0
-    #: Register / unregister / activity-token calls, per source address.
+    #: Register and activity-token calls, per source address. Not unregister:
+    #: a deletion must always get through (CONTRACT.md §4.2).
     register_burst: float = 20
     register_rate: float = 1 / 60
     #: Rate-limit memory: entries idle this long are forgotten (seconds).

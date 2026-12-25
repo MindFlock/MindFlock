@@ -52,6 +52,7 @@ def make_app(apple, store, clock, **cfg):
         apple,
         store=store,
         clock=clock,
+        monotonic=clock,
         maintain_every=None,
     )
 

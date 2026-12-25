@@ -68,6 +68,7 @@ async def test_register_is_an_idempotent_replace(apple, store, clock, keys):
         apple,
         store=store,
         clock=clock,
+        monotonic=clock,
         maintain_every=None,
     )
     from mindflock_relay.client import PhoneClient
@@ -158,6 +159,7 @@ async def test_development_can_be_switched_off(apple, store, clock, keys):
         apple,
         store=store,
         clock=clock,
+        monotonic=clock,
         maintain_every=None,
     )
     rec = Recorder(app)
@@ -270,6 +272,7 @@ async def test_rate_limit_per_source_address(apple, store, clock):
         apple,
         store=store,
         clock=clock,
+        monotonic=clock,
         maintain_every=None,
     )
     near, far = Recorder(app, "192.0.2.10"), Recorder(app, "192.0.2.11")
@@ -289,6 +292,7 @@ async def test_register_calls_have_their_own_tighter_limit(apple, store, clock, 
         apple,
         store=store,
         clock=clock,
+        monotonic=clock,
         maintain_every=None,
     )
     rec = Recorder(app)
@@ -304,6 +308,7 @@ async def test_capacity_refuses_new_registrations_only(apple, store, clock):
         apple,
         store=store,
         clock=clock,
+        monotonic=clock,
         maintain_every=None,
     )
     rec = Recorder(app)

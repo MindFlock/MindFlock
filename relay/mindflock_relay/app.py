@@ -32,7 +32,7 @@ from dataclasses import dataclass
 from typing import Any, Awaitable, Callable, Dict, Optional, Tuple
 
 from starlette.applications import Starlette
-from starlette.requests import Request
+from starlette.requests import ClientDisconnect, Request
 from starlette.responses import JSONResponse
 from starlette.routing import Route
 
@@ -75,6 +75,11 @@ CAP_SMALL = 512
 CAP_SEND = 4096
 
 
+#: Logged when the caller hung up before its body arrived (nginx's number for
+#: it). No caller ever reads it: there is nobody left to answer.
+STATUS_HUNG_UP = 499
+
+
 class Refuse(Exception):
     def __init__(self, status: int, code: str, retry_after: Optional[int] = None):
         super().__init__(code)
@@ -103,11 +108,15 @@ class Relay:
         apple: ApnsSender,
         store: Store,
         clock: Callable[[], float] = time.time,
+        monotonic: Callable[[], float] = time.monotonic,
     ) -> None:
+        """``clock`` is the wall clock, for what is stored and sent to Apple;
+        ``monotonic`` runs every rate limit, so a wall-clock step neither
+        blocks callers nor refills a bucket (D38)."""
         self.cfg, self.apple, self.store, self.clock = cfg, apple, store, clock
         lim = cfg.limits
         mk = lambda burst, rate: Buckets(  # noqa: E731
-            burst, rate, clock, lim.forget_after, lim.max_buckets
+            burst, rate, monotonic, lim.forget_after, lim.max_buckets
         )
         self.per_source = mk(lim.source_burst, lim.source_rate)
         self.per_source_register = mk(lim.register_burst, lim.register_rate)
@@ -127,7 +136,7 @@ class Relay:
         self.per_source_new = Buckets(
             lim.source_new_registration_burst,
             rate,
-            clock,
+            monotonic,
             max(
                 lim.forget_after,
                 lim.source_new_registration_burst / rate if rate > 0 else 0,
@@ -141,7 +150,7 @@ class Relay:
         self.new_registrations = Buckets(
             lim.new_registration_burst,
             lim.new_registration_rate,
-            clock,
+            monotonic,
             float("inf"),
             1,
         )
@@ -315,6 +324,9 @@ class Relay:
             await asyncio.wait_for(read(), self.cfg.limits.body_timeout)
         except asyncio.TimeoutError:
             raise Refuse(408, "timeout") from None
+        except ClientDisconnect:
+            # The caller hung up mid-body: not a fault of the relay's.
+            raise Refuse(STATUS_HUNG_UP, "hung_up") from None
         if not raw and allow_empty:
             return {}
         try:
@@ -495,17 +507,28 @@ async def h_register(relay: Relay, request: Request, out: Outcome):
         # burst + rate x unproven_ttl (D13). The source's own bucket comes
         # first, so a few sources cannot drain the global one for everyone.
         # Together they also bound how often the count below runs.
-        relay.limit(relay.per_source_new, relay.source_key(_host(request)))
-        relay.limit(relay.new_registrations, b"new")
-    if known is None and relay.store.count() >= lim.max_registrations:
-        raise Refuse(503, "full")
+        source = relay.source_key(_host(request))
+        relay.limit(relay.per_source_new, source)
+        try:
+            relay.limit(relay.new_registrations, b"new")
+            if known is None and relay.store.count() >= lim.max_registrations:
+                raise Refuse(503, "full")
+        except Refuse:
+            # Refused for everyone, not for this source: its own token for
+            # the day goes back, since no day started. Nothing awaits between
+            # the take and this, so it undoes exactly that take (D13). The
+            # global token a "full" took stays spent, so the global bucket
+            # still bounds how often the count runs.
+            relay.per_source_new.refund(source)
+            raise
     relay.store.upsert(reg_key, env, device, start, relay.now())
     return 200, {"ok": True}
 
 
 async def h_unregister(relay: Relay, request: Request, out: Outcome):
+    # No register limit here: a deletion must not wait (CONTRACT.md §4.2).
+    # The per-source limits every call shares still apply (``endpoint``).
     _, reg_key = relay.auth(request)
-    relay.limit(relay.per_source_register, relay.source_key(_host(request)))
     data = await relay.body(request, CAP_SMALL, allow_empty=True)
     relay.fields(data, set())
     relay.store.delete(reg_key)
@@ -679,10 +702,11 @@ def create_app(
     *,
     store: Optional[Store] = None,
     clock: Callable[[], float] = time.time,
+    monotonic: Callable[[], float] = time.monotonic,
     maintain_every: Optional[float] = 3600,
 ) -> Starlette:
     store = store or Store(cfg.db_path)
-    relay = Relay(cfg, apple, store, clock)
+    relay = Relay(cfg, apple, store, clock, monotonic)
 
     @contextlib.asynccontextmanager
     async def lifespan(app):

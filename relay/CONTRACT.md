@@ -42,19 +42,26 @@ name what last changed in version 1.
   added: `hkdf_info_aead_hex`, `pair_request_push_json`, `pair_response_push_json`;
   unchanged: the key pairs, the shared secret, the push secret, both proofs, the AADs
   and the nonces). What each ticket must do differently from version 2:
-  - **T-151 (pairing)**: hand the push secret to the key derivation on both ends;
-    the computer keeps it until it has checked the phone's proof and derived the
-    pairing's keys, then deletes it (and still when the QR screen closes or
-    expires); the phone keeps it until it has checked the computer's proof and
+  - **T-151 (pairing)**: hand the push secret to the key derivation on both ends.
+    The QR carries it in the URL's fragment or a payload only the app reads, never
+    in a URL's path or query (§2.6.1). The computer keeps it until that QR screen
+    closes or its code expires, so a second phone or a retry from the same screen
+    works; the phone keeps it until it has checked the computer's proof and
     derived, then deletes it. A pairing with no push secret cannot derive push
     keys (§2.6.6 already said it must not set up push). Put `"push_contract": 3` in
     the pair request (phone) and the pair response (computer); each end checks the
     other's before the key proof and, on a missing or other value, sets up no push
     and tells the person in plain words that the phone and the computer use different
-    versions and the older one needs an update (§2.7).
+    versions and the older one needs an update (§2.7). A proof that does not match
+    refuses the whole pairing; only a version mismatch means "pair without push"
+    (reference: `e2e.ContractMismatch` against every other `E2EError`).
   - **T-153 (computer)**: derive with the push secret at the end of the info; put
-    `"v": 3` in every message. Act on each answer as §4 says: `410` stops sending to
-    that phone, `502` drops only that push; `404 no_activity` stops updating that Live
+    `"v": 3` in every message. Act on each answer as §4 says: `410` holds that phone's
+    pushes, except one a day, until the phone says it registered or one of them is
+    delivered (§4.1); when the phone says it registered, end the hold and send one
+    `clear` if the register was fresh or the last push was answered `404
+    not_registered` or `410` (reference: `ComputerClient.phone_registered`); `502`
+    drops only that push; `404 no_activity` stops updating that Live
     Activity (it does not mean the phone is not set up); `429` drops the push and
     sends nothing more to that pairing until `Retry-After` passes; `408`, `503` drop
     the push; `400`, `401`, `413` are bugs, never retried (reference:
@@ -62,7 +69,25 @@ name what last changed in version 1.
   - **T-157 (phone, and T-155/T-158 where they open notes)**: derive with the push
     secret at the end of the info; refuse a note or Live Activity part whose `v` is
     not 3; check against the regenerated vectors. T-155/T-157's side of pairing does
-    T-151's `push_contract` check on the response.
+    T-151's `push_contract` check on the response. After every register answered
+    `200`, tell that computer, and again at the next contact if it could not be
+    reached (§4.1); call `/v1/unregister` again until it answers `200` (§4.2)
+    (reference: `client.PhoneClient`).
+
+  Amended once more the same day, before anything was built on it, from the lead's
+  review of the hardening: the words above for T-151, T-153 and T-155/T-157 (the
+  phone **must** tell the computer after every `200` register, where before it only
+  **should** tell it about a pairing it had not yet seen a notification from; the
+  computer's one push a day after a `410`; the push secret never in a URL's path or
+  query, and the computer keeping it until the screen closes, where before both
+  ends deleted it after the derive; a bad proof refusing the pairing while a version
+  mismatch only means no push; the phone calling unregister again until `200`,
+  which the register limit no longer refuses). Added to `contract/vectors.toml`: a
+  Live Activity attributes blob (`activity_attributes_*`,
+  `labels.attributes_nonce`); no existing value changed. Still version 3: nothing
+  on the wire to the relay changed, so two readers of version 3 cannot disagree
+  there; the word from the phone goes through the computer's own API, which T-153
+  defines.
 - **2** (2026-12-24, after the second security read): pairing binds both public
   keys to a secret only the QR carries, and both checks are a **must** (§2.6); a
   Live Activity state is sealed for its activity (in the AAD), carries its event and
@@ -121,24 +146,35 @@ The relay is never part of pairing and never sees an answer.
    computer's lock key and sender token, register its own device and read every
    note. For T-151 and T-155:
    1. Each QR screen makes a new **push secret**: 32 bytes from a secure random
-      source. The QR carries it (`push_secret`, 64 lowercase hex). It is never
-      sent over any network, never written to `settings.json` or a log. Each end
-      keeps it only until it has checked the other's proof and derived the
-      pairing's keys (§2.5); the computer also deletes it when that QR screen
-      closes or expires.
+      source. The QR carries it (`push_secret`, 64 lowercase hex) in the URL's
+      fragment (after `#`) or in a payload only the app reads, and **must
+      never** put it in a URL's path or query: a browser sends those to the
+      server, and the tunnel provider and any proxy on the way can read and log
+      them (today's QR is `/m?ticket=…`; the push secret must not join `ticket`
+      there). Only the app reads it: a web page the QR opens must not read the
+      fragment or send it on, since that page can come through the channel the
+      secret guards against. It is never sent over any network, never written to
+      `settings.json` or a log. **The computer** keeps it until that QR screen
+      closes or its code expires, not only until the first pairing, so a second
+      phone or a retried pairing from the same screen works. **The phone**
+      deletes it once it has checked the computer's proof and derived the
+      pairing's keys (§2.5), or when the pairing fails.
    2. The pair request carries, beside `push_public_key`,
       `push_key_proof` = HMAC-SHA256(key = push secret,
       `"mindflock-push/v2|phone key|"` ‖ phone public key), as 64 lowercase hex.
    3. The computer **must** recompute it and compare in constant time
       (`hmac.compare_digest`, CryptoKit `HMAC.isValidAuthenticationCode`); on a
-      mismatch it refuses the whole pairing, not only push, and makes no key.
+      mismatch it refuses the whole pairing, not only push, and makes no key
+      (reference: `accept_pair_request` raises an `E2EError` that is not a
+      `ContractMismatch`).
    4. The pair response carries, beside the computer's `push_public_key`,
       `push_key_proof` = HMAC-SHA256(key = push secret,
       `"mindflock-push/v2|computer key|"` ‖ computer public key ‖ phone public key).
       It covers the phone key the computer received, so the phone also learns that
       its own key arrived unchanged.
    5. The phone **must** check it the same way and, on a mismatch, refuse the
-      pairing and delete its new key pair.
+      whole pairing and delete its new key pair (reference:
+      `accept_pair_response`, likewise).
    6. Labels are ASCII; keys are the raw 32 bytes. A pairing that does not come
       from scanning the QR (a typed code, a link) has no push secret and **must
       not** set up push; it can pair without notifications.
@@ -159,8 +195,15 @@ The relay is never part of pairing and never sees an answer.
    the proof labels did not change from version 2, so a version 2 end's proofs pass,
    and without this check the two ends would pair, derive different keys (§2.5) and
    silently get no notifications. One end that checks is enough to stop that: a
-   version 2 end ignores the field; the version 3 end refuses. The field is not in the
-   proof: changing it in transit can only make the ends refuse.
+   version 2 end ignores the field; the version 3 end refuses. The reference raises
+   `e2e.ContractMismatch` for this (pair without push); every other `E2EError` from
+   `accept_pair_request` and `accept_pair_response` means refuse the whole pairing
+   (§2.6.3, §2.6.5). The field is not in the proof, and it is checked first, so
+   removing it in transit turns "refuse the whole pairing" into "pair without push":
+   whoever swaps a key and also removes `push_contract` gets a pairing without
+   notifications and the version message, where a swapped key alone gets the pairing
+   refused. It gets them no push key: no push is set up, so nothing is derived from
+   the swapped key.
 8. Signing a phone out on the computer deletes that pairing's private key and
    tokens on the computer, and the computer sends `/v1/unregister` once (if the
    switch is on).
@@ -283,9 +326,9 @@ under the byte cap, and `Authorization: Bearer <sender_token>`. Answers are JSON
 | 404 `no_activity` | the relay holds no address for this Live Activity (the phone has not sent it yet, or it ended, expired or died) | computer: stop updating this Live Activity; the phone's registration is not affected |
 | 409 `no_start_address` / `too_many_activities` | no Live Activity start address; more than 8 Live Activities | computer: do not start one by push |
 | 409 `too_many_pairings` | this push address already has 32 registrations | phone: tell the person to remove a computer they no longer use |
-| 410 `gone` | Apple says the phone's address is dead, and the relay deleted this pairing's registration | computer: stop sending to this phone until it registers again |
+| 410 `gone` | Apple says the phone's address is dead, and the relay deleted this pairing's registration | computer: hold this phone's pushes: send nothing to it until the phone says it registered again, except one push a day, so a lost word heals by itself (§4.1) |
 | 413 `too_large` | over the byte cap | fix the code |
-| 429 `rate_limited` | too many calls (from this pairing, from this internet address, to this phone's push address, or more than 8 at once from one address); `Retry-After` (seconds) says when to call again. On register it can also mean the relay is taking new registrations slowly, from this address or for everyone | computer: drop this push (cards are also on the computer) and send nothing more to this pairing until `Retry-After` has passed; never queue. Phone: register again at the next launch |
+| 429 `rate_limited` | too many calls (from this pairing, from this internet address, to this phone's push address, or more than 8 at once from one address); `Retry-After` (seconds) says when to call again. On register it can also mean the relay is taking new registrations slowly, from this address or for everyone | computer: drop this push (cards are also on the computer) and send nothing more to this pairing until `Retry-After` has passed; never queue. Phone: register again at the next launch; unregister again after `Retry-After` (§4.2) |
 | 502 `apple` | Apple refused or could not be reached; or Apple called an address dead that this registration no longer holds (the phone registered a new one meanwhile, or again after Apple's verdict), or only a Live Activity's address died: the registration stands | drop this push; keep sending later ones |
 | 503 `full` | the relay holds too many registrations | phone: try again on the next launch |
 | 503, not JSON | the relay is handling as many requests as it can at once (its server answers before the relay sees the call) | drop this push |
@@ -307,18 +350,47 @@ again, with the same address or a new one, or in the other environment, does not
 restart that day. A proven registration that registers a new address or
 environment is unproven again and gets a fresh day, which the relay counts like
 a new registration (it can answer 429 while new registrations are slow for
-everyone; the registration then keeps its old, proven address). So that a phone whose computer
-has nothing to say for its first day stays registered, the phone **should**, after
-a register answered `200` for a pairing it has not yet seen a notification from,
-tell the computer through the computer's own API (T-153), and the computer
-**should** then send one `clear` note (`send_clear` with an empty id is fine). A
-proven registration is kept until 30 days pass with no register and no
-notification.
+everyone; the registration then keeps its old, proven address). A proven
+registration is kept until 30 days pass with no register and no notification.
+
+After every register answered `200`, **the phone must tell that computer**
+through the computer's own API (T-153) that it registered, and whether the register
+was **fresh**: its first for this pairing, or one with another push address or
+environment than its last register answered `200`. If it cannot reach the computer
+then, it keeps the word owed, per pairing in the app group, and **must** tell it at
+its next contact with that computer (an owed fresh word stays fresh). Reference:
+`PhoneClient.register`, `PhoneClient.contact_computer`. The computer, when told
+(`ComputerClient.phone_registered`), ends any hold after a `410` (below) and sends
+one `clear` note (`send_clear` with an empty id is fine) when the word is fresh or
+when its own last push to that phone was answered `404 not_registered` or `410`:
+the relay then holds a new registration, which it deletes a day later unless Apple
+accepts a notification for it, and the `clear` proves it, so a phone whose computer
+has nothing to say for a day stays registered.
+
+**After a `410`** the relay has deleted the registration; only the phone can make
+a new one, and the computer cannot see it do so. So the computer holds that phone's
+pushes: it sends nothing to it until the phone tells it that it registered,
+**except one push a day**, the first push due once 86 400 seconds have passed since
+the `410` or since the last such try. A try answered `202` ends the hold; any other
+answer (most often `404 not_registered`, while the phone has not registered again)
+holds it another day. So a word from the phone that was lost heals by itself within
+a day. The computer keeps when the hold last started with the pairing on disk, in
+wall-clock time; a clock that steps back before it lets the next push go rather than
+wait longer. An unregister is never held. Reference: `ComputerClient.held`,
+`client.GONE_RETRY`.
 
 ### 4.2 `POST /v1/unregister` (phone or computer)
 
-Empty body or `{}`. Deletes this pairing's registration and Live Activities.
-Always `200`. Cap 512 bytes.
+Empty body or `{}`. Deletes this pairing's registration and Live Activities. Cap 512
+bytes. Answers `200` whether or not there was a registration to delete, and the
+register limit of §4.1 does not apply to it. The limits every call shares still do,
+and so does the relay's server: `429` (too many calls, or more than 8 at once, from
+one internet address, with `Retry-After`), `408`, or a `503` that is not JSON. So
+**the phone must call it again until it gets `200`**: after `Retry-After`, and at
+the latest at its next launch; it keeps the pairing's sender token until then and
+does not register that pairing again (reference: `PhoneClient.unregister`,
+`unregister_owed`). The computer's one unregister when it signs a phone out (§2.8)
+is best effort.
 
 ### 4.3 `POST /v1/send` (computer)
 
@@ -374,9 +446,10 @@ pairing's data with `python -m mindflock_relay forget --push-id <id>`
 
 ## 5. The phone and the relay, in short
 
-Register (§4.1) for each computer at launch; send Live Activity addresses (§4.4);
-unregister when the person removes a computer from the app, signs out, or when the
-computer reports that its relay switch is off (§6). Open every note with the
+Register (§4.1) for each computer at launch, and tell that computer after every
+`200`; send Live Activity addresses (§4.4); unregister, until the relay answers
+`200` (§4.2), when the person removes a computer from the app, signs out, or when
+the computer reports that its relay switch is off (§6). Open every note with the
 checks in §3.4. Never send an answer through the relay: answers go to the
 computer's own answer route (T-153), as `notes/iphone-spikes.md` spike 2 measured.
 

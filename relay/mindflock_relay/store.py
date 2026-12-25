@@ -15,12 +15,19 @@ the columns):
   push address, and when it was last updated.
 
 No network address, no creation date, no card kind and no blob is stored.
-``secure_delete`` makes SQLite overwrite deleted rows, so deleting a phone's
-data removes it from the file, not only from the index.
+
+Deleted data leaves no copy in any of SQLite's files (DECISIONS.md D37):
+``secure_delete = ON`` makes SQLite overwrite deleted content, freed pages
+included, with zeros; the rollback journal (``journal_mode = DELETE``, never
+WAL) holds old pages only while a write runs and is deleted when it commits,
+whereas a WAL file keeps every old page until a checkpoint, and a checkpoint
+cannot finish while another connection reads. The database file is created
+mode 0600, and SQLite gives its journal the database file's mode.
 """
 
 from __future__ import annotations
 
+import os
 import sqlite3
 import threading
 from dataclasses import dataclass
@@ -59,14 +66,36 @@ class Registration:
     used_at: int
 
 
+def _private_file(path: str) -> None:
+    """Create the database file mode 0600, or take group and other access off
+    one that exists. SQLite creates its journal with the database file's mode."""
+    fd = os.open(path, os.O_RDWR | os.O_CREAT, 0o600)
+    try:
+        if os.fstat(fd).st_mode & 0o077:
+            os.fchmod(fd, 0o600)
+    finally:
+        os.close(fd)
+
+
 class Store:
     def __init__(self, path: str) -> None:
+        if path != ":memory:":
+            _private_file(path)
         self._db = sqlite3.connect(path, check_same_thread=False, isolation_level=None)
         self._lock = threading.Lock()
         with self._lock:
             self._db.execute("PRAGMA secure_delete = ON")
             if path != ":memory:":
-                self._db.execute("PRAGMA journal_mode = WAL")
+                # Not WAL: its file keeps deleted rows until a checkpoint. WAL
+                # also stays set in the file, so a database made with it is
+                # turned back here (D37).
+                mode = self._db.execute("PRAGMA journal_mode = DELETE").fetchone()[0]
+                if mode != "delete":
+                    self._db.close()
+                    raise RuntimeError(
+                        "the relay database could not leave WAL mode: stop "
+                        "anything else that has it open"
+                    )
             self._db.executescript(SCHEMA)
 
     def close(self) -> None:
@@ -163,10 +192,16 @@ class Store:
 
     def delete(self, reg_key: bytes) -> bool:
         with self._lock:
-            self._db.execute("DELETE FROM activities WHERE reg_key = ?", (reg_key,))
-            cur = self._db.execute(
-                "DELETE FROM registrations WHERE reg_key = ?", (reg_key,)
-            )
+            self._db.execute("BEGIN IMMEDIATE")
+            try:
+                self._db.execute("DELETE FROM activities WHERE reg_key = ?", (reg_key,))
+                cur = self._db.execute(
+                    "DELETE FROM registrations WHERE reg_key = ?", (reg_key,)
+                )
+                self._db.execute("COMMIT")
+            except BaseException:
+                self._db.execute("ROLLBACK")
+                raise
         return cur.rowcount > 0
 
     def delete_if(self, reg_key: bytes, device_token: str, env: str) -> bool:
@@ -213,13 +248,29 @@ class Store:
         Apple's moment does not save it: the phone's next register makes it
         anew (DECISIONS.md D17).
         """
-        sql = "SELECT reg_key FROM registrations WHERE device_token = ? AND env = ?"
+        which = "device_token = ? AND env = ?"
         args: tuple = (device_token, env)
         if not_after is not None:
-            sql += " AND updated_at <= ?"
+            which += " AND updated_at <= ?"
             args += (not_after,)
-        keys = [bytes(k) for (k,) in self._x(sql, args).fetchall()]
-        return sum(self.delete(k) for k in keys)
+        # One transaction: a register between choosing the rows and deleting
+        # them cannot be lost to a verdict that came before it.
+        with self._lock:
+            self._db.execute("BEGIN IMMEDIATE")
+            try:
+                self._db.execute(
+                    "DELETE FROM activities WHERE reg_key IN"
+                    f" (SELECT reg_key FROM registrations WHERE {which})",
+                    args,
+                )
+                gone = self._db.execute(
+                    f"DELETE FROM registrations WHERE {which}", args
+                ).rowcount
+                self._db.execute("COMMIT")
+            except BaseException:
+                self._db.execute("ROLLBACK")
+                raise
+        return gone
 
     def gone_start_token(self, reg_key: bytes, token: str, env: str) -> None:
         """The sending registration's start address is dead in ``env``; no other

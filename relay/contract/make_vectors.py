@@ -39,6 +39,7 @@ def build() -> dict:
         "nonce": "mindflock-push test vector: nonce",
         "activity_nonce": "mindflock-push test vector: activity nonce",
         "push_secret": "mindflock-push test vector: QR push secret",  # pragma: allowlist secret
+        "attributes_nonce": "mindflock-push test vector: attributes nonce",
     }
     c_priv = X25519PrivateKey.from_private_bytes(_seed(labels["computer"]))
     p_priv = X25519PrivateKey.from_private_bytes(_seed(labels["phone"]))
@@ -77,6 +78,22 @@ def build() -> dict:
         e2e.ACTIVITY_SIZES,
         nonce=la_nonce,
     )
+    attributes = {
+        "v": e2e.VERSION,
+        "mid": "0f1e2d3c4b5a69788796a5b4c3d2e1f0",  # pragma: allowlist secret
+        "iat": 1767225600,
+        "exp": 1767254400,
+        "aid": aid,
+        "title": "Example session",
+    }
+    attrs_nonce = _seed(labels["attributes_nonce"])[: e2e.NONCE_LEN]
+    attrs_blob = e2e.seal(
+        keys,
+        e2e.AAD_ACTIVITY_ATTRIBUTES,
+        attributes,
+        e2e.ACTIVITY_SIZES,
+        nonce=attrs_nonce,
+    )
     return {
         "about": "Test vectors for CONTRACT.md sections 2-3. Private keys and the push secret are SHA-256 of the labels; test use only.",
         "contract_version": e2e.VERSION,
@@ -107,6 +124,15 @@ def build() -> dict:
         "activity_state_padded_size": 256,
         "activity_nonce_hex": la_nonce.hex(),
         "activity_state_blob_base64": la_blob,
+        # A Live Activity's attributes (CONTRACT.md §3.2, §3.3): the second blob
+        # of a start push, the one the state's activity id comes from.
+        "activity_attributes_aad_ascii": e2e.AAD_ACTIVITY_ATTRIBUTES.decode(),
+        "activity_attributes_json": json.dumps(
+            attributes, separators=(",", ":"), ensure_ascii=False
+        ),
+        "activity_attributes_padded_size": 256,
+        "activity_attributes_nonce_hex": attrs_nonce.hex(),
+        "activity_attributes_blob_base64": attrs_blob,
         "push_secret_hex": secret.hex(),
         "phone_key_proof_hex": e2e.phone_key_proof(secret, p_pub).hex(),
         "computer_key_proof_hex": e2e.computer_key_proof(secret, c_pub, p_pub).hex(),

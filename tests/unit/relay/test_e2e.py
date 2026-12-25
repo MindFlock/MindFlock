@@ -436,6 +436,19 @@ def test_vectors_recomputed_without_e2e():
         v["activity_state_padded_size"],
         bytes.fromhex(v["activity_nonce_hex"]),
     )
+    assert v["activity_attributes_aad_ascii"] == "mindflock-push/v2|activity-attributes"
+    assert (
+        v["activity_attributes_nonce_hex"]
+        == seed(labels["attributes_nonce"])[:12].hex()
+    )
+    attributes = json.loads(v["activity_attributes_json"])
+    assert attributes["v"] == 3 and attributes["aid"] == aid
+    assert v["activity_attributes_blob_base64"] == blob(
+        v["activity_attributes_aad_ascii"].encode(),
+        v["activity_attributes_json"],
+        v["activity_attributes_padded_size"],
+        bytes.fromhex(v["activity_attributes_nonce_hex"]),
+    )
 
     mac = lambda data: hmac.new(secret, data, hashlib.sha256).hexdigest()  # noqa: E731
     phone_proof = mac(b"mindflock-push/v2|phone key|" + p_pub)
@@ -465,6 +478,11 @@ def test_the_vectors_open_with_the_reference_code():
         keys, v["activity_state_aad_ascii"].encode(), v["activity_state_blob_base64"]
     )
     assert state["aid"] == v["activity_id"] and state["seq"] == 1
+    view = e2e.ActivityView(keys, clock=lambda: 1767225600)
+    drawn = view.draw(
+        v["activity_attributes_blob_base64"], v["activity_state_blob_base64"]
+    )
+    assert drawn["state"] == {"step": "Example step"}
     secret = bytes.fromhex(v["push_secret_hex"])
     p_pub = bytes.fromhex(v["phone_public_hex"])
     assert (

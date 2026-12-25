@@ -125,6 +125,7 @@ def world(tmp_path, monkeypatch):
         apple,
         store=store,
         clock=clock,
+        monotonic=clock,
         maintain_every=None,
     )
     keys = pair()

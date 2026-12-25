@@ -108,6 +108,9 @@ def serve_options(cfg, args) -> dict:
 
 
 def main(argv=None) -> int:
+    # Everything the relay creates (the database, its journal, the log files)
+    # is for its own user only, whatever umask the host or image starts with.
+    os.umask(0o077)
     from .config import from_env
     from .store import Store
 
