@@ -808,8 +808,9 @@ export function tileStripParts(f: Flight | FlightRow, now = Date.now()): { plan:
 }
 
 /** The pane's strip: `<bird> Ticket to merge · Step 3 of 4: Approve (4m)` —
- * a button that opens the session's Route tab — with Done / Skip for a perch
- * and a ⋯. The tile's chip says the state; the strip never repeats it
+ * a button that opens the session's Route tab — and a ⋯. A stop parked on
+ * you is answered on the tile's decision card above the strip (T-038), so
+ * the strip never holds buttons. The tile's chip says the state; the strip never repeats it
  * (`tileStripParts`). Reads the session row's `flight` field, and the full
  * flight from the shared flights query when it is there (for the elapsed
  * time and the checklist). */
@@ -827,8 +828,6 @@ export function PaneFlightStrip({ inst }: { inst: Pick<Instance, "title" | "flig
   const parts = tileStripParts(full || row, now);
   const whole = parts.whole;
   const waiting = row.state === "waiting_you" || row.state === "halted";
-  // Parked (on you, halted) or paused: its one-click way on, right here.
-  const parked = waiting || row.state === "paused";
   const walking = verifyWalkSession(full);
   return (
     <div className={"fl-strip fl-state-" + row.state + (waiting || rowWaitsOnYou(row) ? " fl-needs" : "")} data-tour="flights-strip" onMouseDown={stop}>
@@ -846,7 +845,6 @@ export function PaneFlightStrip({ inst }: { inst: Pick<Instance, "title" | "flig
           </span>
         </button>
         <OwedNote note={owedNoteOf(full || row)} groups={owedGroups((full || row).owed)} align="end" />
-        {full && parked && <YouStepActions flight={full} compact />}
         {walking && (
           <VerifyWalkHint
             session={walking}
