@@ -2733,12 +2733,42 @@ def current_value(d: SettingDef, s: Optional[settings_store.Settings] = None) ->
     raw = getattr(s._groups()[group], fld)
     if d.secret:
         return _MASK if raw else ""
-    # A JSON-safe copy: the stored lists and dicts are never handed out.
+    # A JSON-safe copy: the stored lists and dicts are never handed out, and
+    # a record's own secrets (an account's API key, a ticket source's token)
+    # are masked like a secret setting is.
     if isinstance(raw, (list, dict)):
-        import json
-
-        return json.loads(json.dumps(raw))
+        return _safe_copy(raw)
     return raw
+
+
+#: A record field whose value is a secret, by the end of its name.
+_SECRET_FIELD_ENDS = ("api_key", "token", "secret", "password")
+
+
+def _safe_copy(v: Any) -> Any:
+    """``v`` as plain JSON values with every secret masked. The lists hold
+    records (``AuthProfile``, ``AccountPool``, ``TicketingSource``), which
+    ``json`` cannot write; an account's ``env`` holds values that may be
+    keys, so each reads as the mask."""
+    if dataclasses.is_dataclass(v) and not isinstance(v, type):
+        to_dict = getattr(v, "to_dict", None)
+        v = to_dict() if callable(to_dict) else dataclasses.asdict(v)
+    if isinstance(v, dict):
+        out: Dict[str, Any] = {}
+        for k, x in v.items():
+            name = str(k)
+            if name.lower().endswith(_SECRET_FIELD_ENDS):
+                out[name] = _MASK if x else ""
+            elif name == "env" and isinstance(x, dict):
+                out[name] = {str(n): _MASK for n in x}
+            else:
+                out[name] = _safe_copy(x)
+        return out
+    if isinstance(v, (list, tuple, set)):
+        return [_safe_copy(x) for x in v]
+    if v is None or isinstance(v, (str, int, float, bool)):
+        return v
+    return str(v)
 
 
 def is_changed(
