@@ -1014,6 +1014,400 @@ button.ui-chip:disabled {
   color: var(--muted);
   white-space: nowrap;
 }
+/* The three bars (SPEC §5.1, §5.5; components/bars/BarItem.tsx).
+ *
+ *   the upper bar   38 px, --panel (the window's title bar)
+ *   the lower bar   34 px, --bg, a hairline under it
+ *   the bottom bar  30 px (SPEC §5.5; the prototype's measured height),
+ *                   --bg, a hairline above, quiet
+ *                   11 px --muted text, hover --hover; no pills, no fills,
+ *                   no counts in colour. Its only colour is the amber dot.
+ *
+ * Every zone holds its items in one row; a bar that overflows folds its
+ * items (BarItem.tsx useFoldTaken), so zones clip instead of wrapping.
+ */
+
+:root {
+  /* The bottom bar's height: SPEC §5.5 and docs/vocabulary.md say 30 px,
+     and the prototype measures 30 (its last --statusbar-h). */
+  --bottom-bar-h: 30px;
+}
+
+.mf-bar {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  min-width: 0;
+  overflow: hidden;
+  padding: 0 var(--s2);
+  font-family: var(--sans);
+  white-space: nowrap;
+  user-select: none;
+}
+
+.mf-bar--upper {
+  height: var(--upper-bar-h);
+  background: var(--panel);
+  border-bottom: 1px solid var(--hair);
+  font-size: var(--fs-md);
+  color: var(--text);
+}
+
+.mf-bar--lower {
+  height: var(--lower-bar-h);
+  background: var(--bg);
+  border-bottom: 1px solid var(--hair);
+  font-size: var(--fs-md);
+  color: var(--text);
+}
+
+.mf-bar--bottom {
+  height: var(--bottom-bar-h);
+  flex: none;
+  background: var(--bg);
+  border-top: 1px solid var(--hair);
+  font-size: var(--fs-micro);
+  color: var(--muted);
+}
+
+/* ---- zones ---------------------------------------------------------------- */
+
+.mf-bar-zone {
+  display: flex;
+  align-items: center;
+  gap: var(--s1);
+  min-width: 0;
+}
+
+/* The right zone ends the bar; the upper bar's center takes the room
+   between its two sides (the top box sits there). */
+.mf-bar-zone[data-zone="right"] {
+  margin-left: auto;
+}
+.mf-bar--upper .mf-bar-zone[data-zone="center"] {
+  flex: 1 1 auto;
+  justify-content: center;
+}
+.mf-bar-zone:empty {
+  display: none;
+}
+
+/* ---- items ------------------------------------------------------------------ */
+
+/* Items never shrink: a bar that runs out of room overflows, and the
+   overflow is what makes it fold its items (FOLD order), not ellipses. */
+.mf-bar-btn,
+.mf-bar-text {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: var(--s1);
+  padding: 0 var(--s2);
+  border-radius: var(--r4);
+  color: inherit;
+  font: inherit;
+  white-space: nowrap;
+}
+
+.mf-bar-btn {
+  height: var(--button-h-sm);
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+}
+.mf-bar--bottom .mf-bar-btn {
+  height: calc(var(--bottom-bar-h) - var(--s2));
+}
+.mf-bar-btn:hover,
+.mf-bar-btn.is-active {
+  background: var(--hover);
+  color: var(--text);
+}
+.mf-bar-btn:active {
+  background: var(--press);
+}
+.mf-bar-btn:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+.mf-bar-btn.mf-bar-icononly {
+  width: var(--button-h-sm);
+  padding: 0;
+  justify-content: center;
+}
+
+.mf-bar-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.mf-bar-mono {
+  font-family: var(--mono);
+  font-size: var(--fs-micro);
+}
+
+/* The amber dot: memory tight, usage at 80% or more. */
+.mf-bar-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  flex: none;
+}
+.mf-bar-dot[data-tone="attn"] {
+  background: var(--attn);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .mf-bar-btn {
+    transition: background-color 120ms ease, color 120ms ease;
+  }
+}
+
+/* ---- the mounted bottom bar (BottomBar.tsx) ------------------------------- */
+
+/* Pinned to the window's foot like the upper bar to its top: the body keeps
+   a strip for it, so the sidebar and the grid end above it. */
+.mf-bottom-bar {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 60;
+}
+body:has(.mf-bottom-bar) {
+  padding-bottom: var(--bottom-bar-h);
+}
+/* What floats at the window's foot (the machine's notices) sits above it. */
+body:has(.mf-bottom-bar) #machine-notices {
+  bottom: calc(var(--bottom-bar-h) + var(--s4));
+}
+/* The This computer popover (MemoryPopover.tsx; SPEC §13.1 "What you see").
+ * Inside ui/Popover's body. Quiet text; the only colour is the amber of the
+ * meter that runs short (the bottom bar's dot's own). */
+
+.mf-comp {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s3);
+  font-size: var(--fs-sm);
+  color: var(--text);
+}
+
+/* ---- the two thin meters ---------------------------------------------------- */
+
+.mf-comp-meters {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s2);
+}
+.mf-comp-meter {
+  display: grid;
+  grid-template-columns: 4.5em 1fr auto;
+  align-items: center;
+  gap: var(--s2);
+}
+.mf-comp-meter-label {
+  color: var(--muted);
+}
+.mf-comp-meter-bar {
+  height: var(--s1);
+  border-radius: var(--radius-pill);
+  background: var(--hover);
+  overflow: hidden;
+}
+.mf-comp-meter-bar > span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--muted);
+}
+.mf-comp-meter[data-hot] .mf-comp-meter-bar > span {
+  background: var(--attn);
+}
+.mf-comp-meter-text {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.mf-comp-parts {
+  margin: var(--s1) 0 0 calc(4.5em + var(--s2));
+  color: var(--muted);
+  font-size: var(--fs-xs);
+}
+
+/* ---- the one sentence, and Don't move it ------------------------------------- */
+
+.mf-comp-lead {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--s2);
+  line-height: 1.45;
+}
+
+/* ---- the sections --------------------------------------------------------------- */
+
+.mf-comp-sec {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s1);
+  padding-top: var(--s3);
+  border-top: 1px solid var(--hair);
+}
+.mf-comp-sec-head {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  min-height: 24px;
+  color: var(--muted);
+  font-size: var(--fs-xs);
+  font-weight: var(--fw-medium);
+}
+.mf-comp-sleepidle {
+  margin-left: auto;
+}
+
+/* What MindFlock does, gentlest first: a numbered badge, a check when done. */
+.mf-comp-steps {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.mf-comp-step {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  min-height: 22px;
+}
+.mf-comp-step-n {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 18px;
+  height: 18px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--hair);
+  color: var(--muted);
+  font-size: var(--fs-xs);
+  font-variant-numeric: tabular-nums;
+}
+.mf-comp-step[data-done] .mf-comp-step-n {
+  border-color: transparent;
+  background: var(--hover);
+  color: var(--text);
+}
+.mf-comp-step[data-now] .mf-comp-step-n {
+  border-color: var(--text);
+  color: var(--text);
+}
+.mf-comp-step[data-now] .mf-comp-step-text {
+  font-weight: var(--fw-medium);
+}
+.mf-comp-step-note {
+  margin-left: auto;
+  color: var(--muted);
+  white-space: nowrap;
+}
+.mf-comp-step[data-na] .mf-comp-step-text,
+.mf-comp-step[data-na] .mf-comp-step-n {
+  color: var(--muted);
+  opacity: 0.7;
+}
+
+/* Biggest sessions here, and Your other computers: one line each. */
+.mf-comp-big,
+.mf-comp-others {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.mf-comp-big-row {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  min-height: 30px;
+}
+.mf-comp-big-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.mf-comp-big-amount {
+  flex: none;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.mf-comp-big-act {
+  flex: none;
+  margin-left: auto;
+}
+.mf-comp-big-why {
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.mf-comp-other {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  width: 100%;
+  min-height: 30px;
+  padding: 0 var(--s1);
+  border: 0;
+  border-radius: var(--radius-control);
+  background: none;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.mf-comp-other:hover,
+.mf-comp-other:focus-visible {
+  background: var(--hover);
+}
+.mf-comp-other-name {
+  flex: none;
+}
+.mf-comp-other-line {
+  min-width: 0;
+  margin-left: auto;
+  overflow: hidden;
+  color: var(--muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.mf-comp-other > svg:last-child {
+  flex: none;
+  color: var(--muted);
+}
+/* The bars' optional items that start off (OptionalBarItems.tsx). */
+
+/* The version beside the logo: quiet, tabular. */
+#topbar .tb-version {
+  color: var(--topbar-muted);
+  font-size: var(--fs-sm);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* Scheduled and Ideas: ghost buttons with a word, like + New's neighbours. */
+#topbar .tb-opt {
+  gap: var(--s1);
+  white-space: nowrap;
+}
+
+/* "3" after Scheduled: how many scheduled runs failed. Neutral. */
+#topbar .tb-opt-count {
+  color: var(--topbar-muted);
+  font-variant-numeric: tabular-nums;
+}
 /* The "drop to pop out" edge (grid/TearOffEdge.tsx): a strip down the
    window's right edge, only while a session or a view is being dragged and
    could go into a window of its own. Under the top bar, over everything else
@@ -4977,174 +5371,6 @@ body:has(.fr-layer) .mf-winctl-app {
   height: 38px;
   -webkit-app-region: drag;
 }
-/* The three bars (SPEC §5.1, §5.5; components/bars/BarItem.tsx).
- *
- *   the upper bar   38 px, --panel (the window's title bar)
- *   the lower bar   34 px, --bg, a hairline under it
- *   the bottom bar  30 px (SPEC §5.5; the prototype's measured height),
- *                   --bg, a hairline above, quiet
- *                   11 px --muted text, hover --hover; no pills, no fills,
- *                   no counts in colour. Its only colour is the amber dot.
- *
- * Every zone holds its items in one row; a bar that overflows folds its
- * items (BarItem.tsx useFoldTaken), so zones clip instead of wrapping.
- */
-
-:root {
-  /* The bottom bar's height: SPEC §5.5 and docs/vocabulary.md say 30 px,
-     and the prototype measures 30 (its last --statusbar-h). */
-  --bottom-bar-h: 30px;
-}
-
-.mf-bar {
-  display: flex;
-  align-items: center;
-  gap: var(--s2);
-  min-width: 0;
-  overflow: hidden;
-  padding: 0 var(--s2);
-  font-family: var(--sans);
-  white-space: nowrap;
-  user-select: none;
-}
-
-.mf-bar--upper {
-  height: var(--upper-bar-h);
-  background: var(--panel);
-  border-bottom: 1px solid var(--hair);
-  font-size: var(--fs-md);
-  color: var(--text);
-}
-
-.mf-bar--lower {
-  height: var(--lower-bar-h);
-  background: var(--bg);
-  border-bottom: 1px solid var(--hair);
-  font-size: var(--fs-md);
-  color: var(--text);
-}
-
-.mf-bar--bottom {
-  height: var(--bottom-bar-h);
-  flex: none;
-  background: var(--bg);
-  border-top: 1px solid var(--hair);
-  font-size: var(--fs-micro);
-  color: var(--muted);
-}
-
-/* ---- zones ---------------------------------------------------------------- */
-
-.mf-bar-zone {
-  display: flex;
-  align-items: center;
-  gap: var(--s1);
-  min-width: 0;
-}
-
-/* The right zone ends the bar; the upper bar's center takes the room
-   between its two sides (the top box sits there). */
-.mf-bar-zone[data-zone="right"] {
-  margin-left: auto;
-}
-.mf-bar--upper .mf-bar-zone[data-zone="center"] {
-  flex: 1 1 auto;
-  justify-content: center;
-}
-.mf-bar-zone:empty {
-  display: none;
-}
-
-/* ---- items ------------------------------------------------------------------ */
-
-/* Items never shrink: a bar that runs out of room overflows, and the
-   overflow is what makes it fold its items (FOLD order), not ellipses. */
-.mf-bar-btn,
-.mf-bar-text {
-  display: inline-flex;
-  flex: none;
-  align-items: center;
-  gap: var(--s1);
-  padding: 0 var(--s2);
-  border-radius: var(--r4);
-  color: inherit;
-  font: inherit;
-  white-space: nowrap;
-}
-
-.mf-bar-btn {
-  height: var(--button-h-sm);
-  border: 0;
-  background: transparent;
-  cursor: pointer;
-}
-.mf-bar--bottom .mf-bar-btn {
-  height: calc(var(--bottom-bar-h) - var(--s2));
-}
-.mf-bar-btn:hover,
-.mf-bar-btn.is-active {
-  background: var(--hover);
-  color: var(--text);
-}
-.mf-bar-btn:active {
-  background: var(--press);
-}
-.mf-bar-btn:focus-visible {
-  outline: none;
-  box-shadow: var(--focus-ring);
-}
-.mf-bar-btn.mf-bar-icononly {
-  width: var(--button-h-sm);
-  padding: 0;
-  justify-content: center;
-}
-
-.mf-bar-label {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.mf-bar-mono {
-  font-family: var(--mono);
-  font-size: var(--fs-micro);
-}
-
-/* The amber dot: memory tight, usage at 80% or more. */
-.mf-bar-dot {
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  flex: none;
-}
-.mf-bar-dot[data-tone="attn"] {
-  background: var(--attn);
-}
-
-@media (prefers-reduced-motion: no-preference) {
-  .mf-bar-btn {
-    transition: background-color 120ms ease, color 120ms ease;
-  }
-}
-
-/* ---- the mounted bottom bar (BottomBar.tsx) ------------------------------- */
-
-/* Pinned to the window's foot like the upper bar to its top: the body keeps
-   a strip for it, so the sidebar and the grid end above it. */
-.mf-bottom-bar {
-  position: fixed;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  z-index: 60;
-}
-body:has(.mf-bottom-bar) {
-  padding-bottom: var(--bottom-bar-h);
-}
-/* What floats at the window's foot (the machine's notices) sits above it. */
-body:has(.mf-bottom-bar) #machine-notices {
-  bottom: calc(var(--bottom-bar-h) + var(--s4));
-}
 /* The top bar's popped-out count (PoppedOutMenu.tsx): what is in windows of its own; its list is a ui/Menu. */
 .tb-popped {
   position: relative;
@@ -5409,28 +5635,19 @@ body:has(#topbar) {
     display: none;
   }
 }
-/* A box's right-click menu on the flyway canvas (StopMenu.tsx). It lives in
- * the line's stage, so the Sky's zoom scales it: `--sky-z` (set on `.skl`)
- * scales it back, about its top-left corner — the pointer. */
+/* StopMenu.tsx is a ui/Menu now (float.css draws it): this file keeps the
+ * empty point it hangs from, and the menu-row tier (`.fl-stopmenu-item`)
+ * that the Canvas's search lists (PlacePicker, the guide's sections) wear. */
 
-.fl-stopmenu {
+.fl-stopmenu-host {
+  display: contents;
+}
+
+.fl-stopmenu-at {
   position: absolute;
-  z-index: 20;
-  display: flex;
-  flex-direction: column;
-  min-width: 170px;
-  max-width: 260px;
-  gap: 1px;
-  padding: 4px;
-  border-radius: var(--radius-md);
-  border: 1px solid var(--border);
-  background: var(--panel);
-  color: var(--text);
-  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.38);
-  font-size: 12px;
-  cursor: default;
-  transform: scale(calc(1 / var(--sky-z, 1)));
-  transform-origin: 0 0;
+  width: 0;
+  height: 0;
+  pointer-events: none;
 }
 
 .fl-stopmenu-item {
@@ -5475,82 +5692,19 @@ body:has(#topbar) {
   background: color-mix(in srgb, var(--red) 14%, transparent);
 }
 
-.fl-stopmenu-note {
-  padding: 6px 10px;
-  color: var(--muted);
-  font-size: 12px;
-  line-height: 1.35;
-}
-
-.fl-stopmenu-item + .fl-stopmenu-note {
-  margin-top: 3px;
-  border-top: 1px solid var(--border);
-  padding-top: 8px;
-}
-/* The route-start menu (RouteStartMenu.tsx): the stop menu's look, fixed on
- * the page beside what opened it (no Sky zoom here), wide enough that a
- * sentence reads in two lines and a stop sits on one. */
-
-.fl-routestart {
-  position: absolute;
-  width: min(340px, calc(100vw - 16px));
-  min-width: 0;
-  max-width: none;
-  box-sizing: border-box;
-  transform: none;
-}
-
-.fl-routestart-note {
-  font-size: 12px;
-  color: var(--text);
-}
-
-.fl-routestart-item {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  min-width: 0;
-}
-
-/* The default (Enter takes it): an accent bar at the row's left edge, the
- * same in every view. The fill stays hover's and focus's, so only one row
- * ever looks pointed at. */
-.fl-routestart-item.is-default {
-  box-shadow: inset 3px 0 0 var(--accent);
-}
-
-.fl-routestart-icon {
-  display: inline-flex;
-  flex: none;
+/* A note with no row after it is the menu's head (StopMenu `stopMenuHead`):
+   a sentence, so it wraps instead of being cut, in the muted note voice. */
+.fl-stopmenu .mf-mhead-title {
+  white-space: normal;
+  font-weight: var(--fw-regular);
   color: var(--muted);
 }
+/* The route-start menu (RouteStartMenu.tsx) is a ui/Menu (float.css draws
+ * it); its head's sentence ("Carries on at Push — where it stopped 2h ago")
+ * wraps instead of being cut, so it reads whole. */
 
-/* A stop on one row: the title gives way (…), the number, "· Kind" and
- * "— where it stopped" never wrap off on their own. */
-.fl-routestart-stop {
-  display: flex;
-  align-items: baseline;
-  gap: 4px;
-  min-width: 0;
-  flex: 1;
-  white-space: nowrap;
-}
-
-.fl-routestart-num,
-.fl-routestart-kind,
-.fl-routestart-mark {
-  flex: none;
-}
-
-.fl-routestart-title {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.fl-routestart-kind,
-.fl-routestart-mark {
-  color: var(--muted);
+.fl-routestart .mf-mhead-sub {
+  white-space: normal;
 }
 
 /* "Start at…" beside a route's own start button, and Fly again's second
@@ -7905,211 +8059,6 @@ a.conn-docs {
 /* Settings → Agents: the extra flags let the agent act without asking. */
 .flags-danger {
   color: var(--red);
-}
-/* The This computer popover (MemoryPopover.tsx; SPEC §13.1 "What you see").
- * Inside ui/Popover's body. Quiet text; the only colour is the amber of the
- * meter that runs short (the bottom bar's dot's own). */
-
-.mf-comp {
-  display: flex;
-  flex-direction: column;
-  gap: var(--s3);
-  font-size: var(--fs-sm);
-  color: var(--text);
-}
-
-/* ---- the two thin meters ---------------------------------------------------- */
-
-.mf-comp-meters {
-  display: flex;
-  flex-direction: column;
-  gap: var(--s2);
-}
-.mf-comp-meter {
-  display: grid;
-  grid-template-columns: 4.5em 1fr auto;
-  align-items: center;
-  gap: var(--s2);
-}
-.mf-comp-meter-label {
-  color: var(--muted);
-}
-.mf-comp-meter-bar {
-  height: var(--s1);
-  border-radius: var(--radius-pill);
-  background: var(--hover);
-  overflow: hidden;
-}
-.mf-comp-meter-bar > span {
-  display: block;
-  height: 100%;
-  border-radius: inherit;
-  background: var(--muted);
-}
-.mf-comp-meter[data-hot] .mf-comp-meter-bar > span {
-  background: var(--attn);
-}
-.mf-comp-meter-text {
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-}
-.mf-comp-parts {
-  margin: var(--s1) 0 0 calc(4.5em + var(--s2));
-  color: var(--muted);
-  font-size: var(--fs-xs);
-}
-
-/* ---- the one sentence, and Don't move it ------------------------------------- */
-
-.mf-comp-lead {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: var(--s2);
-  line-height: 1.45;
-}
-
-/* ---- the sections --------------------------------------------------------------- */
-
-.mf-comp-sec {
-  display: flex;
-  flex-direction: column;
-  gap: var(--s1);
-  padding-top: var(--s3);
-  border-top: 1px solid var(--hair);
-}
-.mf-comp-sec-head {
-  display: flex;
-  align-items: center;
-  gap: var(--s2);
-  min-height: 24px;
-  color: var(--muted);
-  font-size: var(--fs-xs);
-  font-weight: var(--fw-medium);
-}
-.mf-comp-sleepidle {
-  margin-left: auto;
-}
-
-/* What MindFlock does, gentlest first: a numbered badge, a check when done. */
-.mf-comp-steps {
-  display: flex;
-  flex-direction: column;
-  gap: var(--s1);
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-.mf-comp-step {
-  display: flex;
-  align-items: center;
-  gap: var(--s2);
-  min-height: 22px;
-}
-.mf-comp-step-n {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  flex: none;
-  width: 18px;
-  height: 18px;
-  border-radius: var(--radius-pill);
-  border: 1px solid var(--hair);
-  color: var(--muted);
-  font-size: var(--fs-xs);
-  font-variant-numeric: tabular-nums;
-}
-.mf-comp-step[data-done] .mf-comp-step-n {
-  border-color: transparent;
-  background: var(--hover);
-  color: var(--text);
-}
-.mf-comp-step[data-now] .mf-comp-step-n {
-  border-color: var(--text);
-  color: var(--text);
-}
-.mf-comp-step[data-now] .mf-comp-step-text {
-  font-weight: var(--fw-medium);
-}
-.mf-comp-step-note {
-  margin-left: auto;
-  color: var(--muted);
-  white-space: nowrap;
-}
-.mf-comp-step[data-na] .mf-comp-step-text,
-.mf-comp-step[data-na] .mf-comp-step-n {
-  color: var(--muted);
-  opacity: 0.7;
-}
-
-/* Biggest sessions here, and Your other computers: one line each. */
-.mf-comp-big,
-.mf-comp-others {
-  display: flex;
-  flex-direction: column;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-.mf-comp-big-row {
-  display: flex;
-  align-items: center;
-  gap: var(--s2);
-  min-height: 30px;
-}
-.mf-comp-big-name {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.mf-comp-big-amount {
-  flex: none;
-  color: var(--muted);
-  font-variant-numeric: tabular-nums;
-}
-.mf-comp-big-act {
-  flex: none;
-  margin-left: auto;
-}
-.mf-comp-big-why {
-  color: var(--muted);
-  white-space: nowrap;
-}
-
-.mf-comp-other {
-  display: flex;
-  align-items: center;
-  gap: var(--s2);
-  width: 100%;
-  min-height: 30px;
-  padding: 0 var(--s1);
-  border: 0;
-  border-radius: var(--radius-control);
-  background: none;
-  color: var(--text);
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
-}
-.mf-comp-other:hover,
-.mf-comp-other:focus-visible {
-  background: var(--hover);
-}
-.mf-comp-other-name {
-  flex: none;
-}
-.mf-comp-other-line {
-  min-width: 0;
-  margin-left: auto;
-  overflow: hidden;
-  color: var(--muted);
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.mf-comp-other > svg:last-child {
-  flex: none;
-  color: var(--muted);
 }
 /* The bottom bar's devices item and its Devices popover (DevicesItem.tsx;
  * SPEC §5.5). Quiet text; the only colour is the red st-offline icon of a
@@ -10981,6 +10930,1370 @@ body:has(#topbar):has(.mf-lower-bar) {
   margin: 2px 0 6px 1.6em;
   color: var(--muted);
 }
+/* Routes › Saved: the list (RouteList.tsx) and the editor (RouteEditor.tsx)
+ * — prefix re-. Tokens only (styles/tokens.css); no colour but the route
+ * line's own (ProgressLine) and the state icons.
+ *
+ * Lines are as long as their route (SPEC §7.2): the list's glyph row puts a
+ * stop every 20 px, the editor's full line every 96 px, both left-aligned and
+ * never stretched to their column. */
+
+.re-saved {
+  display: grid;
+  grid-template-columns: 280px minmax(0, 1fr);
+  height: 100%;
+  min-height: 0;
+}
+
+/* ---- the list ---------------------------------------------------------------- */
+
+.re-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: var(--s3) var(--s2);
+  border-right: 1px solid var(--hair);
+  overflow-y: auto;
+  min-height: 0;
+}
+.re-list-head {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  padding: 0 2px var(--s2);
+}
+.re-find {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.re-new {
+  flex: none;
+}
+.re-group {
+  display: flex;
+  align-items: center;
+  gap: var(--s1);
+  margin: var(--s3) var(--s3) var(--s1);
+  font-size: var(--fs-micro);
+  font-weight: 500;
+  color: var(--muted);
+}
+.re-item {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--s1);
+  width: 100%;
+  padding: var(--s2) var(--s3);
+  border: 0;
+  border-radius: var(--r8);
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: var(--fs-md);
+  text-align: left;
+  cursor: pointer;
+}
+.re-item:hover {
+  background: var(--hover);
+}
+.re-item.re-item-on {
+  background: var(--press);
+}
+.re-item:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+.re-item-name {
+  font-weight: 500;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.re-item-sub {
+  font-size: var(--fs-sm);
+  color: var(--muted);
+}
+.re-none {
+  margin: var(--s3);
+  font-size: var(--fs-sm);
+  color: var(--muted);
+}
+
+/* The glyph row: absolute stops on a hairline, as wide as the route. */
+.re-glyphs {
+  position: relative;
+  display: block;
+  flex: none;
+  height: 14px;
+  max-width: 100%;
+  color: var(--muted);
+}
+.re-glyphs-rail {
+  position: absolute;
+  left: 7px;
+  top: 7px;
+  height: 1px;
+  background: var(--border);
+}
+.re-glyph {
+  position: absolute;
+  top: 0;
+  display: inline-flex;
+  width: 14px;
+  height: 14px;
+  background: var(--bg);
+  border-radius: var(--radius-pill);
+}
+.re-item:hover .re-glyph {
+  background: var(--hover);
+}
+.re-item.re-item-on .re-glyph {
+  background: var(--press);
+}
+
+/* ---- the editor ---------------------------------------------------------------- */
+
+.re-col {
+  overflow-y: auto;
+  min-height: 0;
+  min-width: 0;
+}
+.re-editor {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s3);
+  width: 100%;
+  max-width: 760px;
+  padding: var(--s5) var(--s4);
+  box-sizing: border-box;
+}
+.re-head {
+  display: flex;
+  align-items: center;
+  gap: var(--s3);
+  min-width: 0;
+}
+.re-title {
+  flex: 1 1 auto;
+  min-width: 0;
+  margin: 0;
+  font: inherit;
+  font-size: var(--fs-xl);
+  font-weight: 600;
+  color: var(--text);
+}
+.re-title-input {
+  padding: 2px var(--s1);
+  margin-left: calc(-1 * var(--s1));
+  border: 1px solid transparent;
+  border-radius: var(--r6);
+  background: transparent;
+}
+.re-title-input:hover {
+  border-color: var(--hair);
+}
+.re-title-input:focus {
+  outline: none;
+  border-color: var(--border);
+  box-shadow: var(--focus-ring);
+}
+.re-status {
+  flex: none;
+  font-size: var(--fs-sm);
+  color: var(--muted);
+}
+.re-star {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s2);
+  font-size: var(--fs-sm);
+  color: var(--muted);
+}
+.re-preview {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  margin: 0;
+  font-size: var(--fs-sm);
+  color: var(--muted);
+}
+.re-preview-glyphs {
+  display: inline-flex;
+  gap: var(--s1);
+}
+.re-fixed {
+  display: flex;
+  align-items: center;
+  gap: var(--s3);
+  padding: var(--s2) var(--s3);
+  border: 1px solid var(--hair);
+  border-radius: var(--r8);
+  font-size: var(--fs-sm);
+  color: var(--muted);
+}
+.re-fixed > span {
+  flex: 1 1 auto;
+}
+.re-error {
+  margin: 0;
+  font-size: var(--fs-sm);
+  color: var(--danger-text);
+}
+.re-line {
+  margin: var(--s2) 0;
+}
+
+/* The stop rows. */
+.re-rows {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+}
+.re-row {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  border: 1px solid var(--hair);
+  border-radius: var(--r8);
+  background: var(--panel);
+}
+.re-row.re-row-open {
+  border-color: var(--border);
+}
+.re-row.re-row-dragging {
+  opacity: 0.45;
+}
+.re-row-main {
+  display: flex;
+  align-items: center;
+  gap: var(--s3);
+  min-width: 0;
+  min-height: 48px;
+  padding: var(--s2) var(--s3);
+  border: 0;
+  border-radius: var(--r8);
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.re-row-main:disabled {
+  cursor: default;
+}
+.re-row-main:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+.re-grip {
+  display: inline-flex;
+  color: var(--muted);
+  cursor: grab;
+}
+.re-row-glyph {
+  display: inline-flex;
+  color: var(--text);
+}
+.re-row-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+.re-row-title {
+  font-size: var(--fs-md);
+  font-weight: 600;
+}
+.re-row-help {
+  font-size: var(--fs-sm);
+  color: var(--muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.re-row-you {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s1);
+  padding: 0 var(--s2);
+  height: 22px;
+  border: 1px solid var(--hair);
+  border-radius: var(--radius-pill);
+  font-size: var(--fs-xs);
+  color: var(--muted);
+}
+.re-row-you .mf-icon,
+.re-row-you svg {
+  color: var(--attn);
+}
+.re-row-more {
+  margin-right: var(--s2);
+}
+
+/* `+` between rows: a thin gap that shows its button on hover or focus. */
+.re-plus {
+  position: relative;
+  display: flex;
+  justify-content: center;
+  height: var(--s3);
+}
+.re-plus-btn {
+  position: absolute;
+  top: 50%;
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  transform: translateY(-50%);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-pill);
+  background: var(--bg);
+  color: var(--muted);
+  cursor: pointer;
+  opacity: 0;
+}
+.re-plus:hover .re-plus-btn,
+.re-plus-btn:focus-visible {
+  opacity: 1;
+}
+.re-plus-btn:hover {
+  color: var(--text);
+}
+.re-plus-btn:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+/* Where a dragged row will land. */
+.re-plus.re-plus-drop::after,
+.re-add.re-plus-drop::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 50%;
+  height: 2px;
+  background: var(--text);
+}
+.re-add {
+  position: relative;
+  padding-top: var(--s2);
+}
+.re-add.re-plus-drop::before {
+  top: 0;
+}
+
+/* The open row: its settings, label left, control right. */
+.re-open {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-direction: column;
+  gap: var(--s3);
+  padding: var(--s1) var(--s4) var(--s4) calc(var(--s4) + 30px);
+  border-top: 1px solid var(--hair);
+  padding-top: var(--s3);
+}
+.re-open-fields,
+.re-more {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s3);
+}
+.re-set {
+  display: flex;
+  align-items: center;
+  gap: var(--s3);
+  min-height: var(--ctl-h);
+}
+.re-set-label {
+  flex: none;
+  width: 140px;
+  font-size: var(--fs-sm);
+  color: var(--muted);
+}
+.re-set-value {
+  font-size: var(--fs-sm);
+  color: var(--text);
+}
+.re-name {
+  flex: 1 1 auto;
+  max-width: 360px;
+}
+.re-more-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s1);
+  align-self: flex-start;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: var(--fs-sm);
+  cursor: pointer;
+}
+.re-more-toggle:hover {
+  color: var(--text);
+}
+.re-more-toggle:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+  border-radius: var(--r4);
+}
+.re-more-hint {
+  color: var(--muted);
+}
+
+/* A kind's text, number and duration fields (StopParts' StopField) laid out
+   as the other settings: label left in the same 140 px column. */
+.re-open .re-fld .fl-fld {
+  display: grid;
+  grid-template-columns: 140px minmax(0, 1fr);
+  column-gap: var(--s3);
+  row-gap: var(--s1);
+  align-items: start;
+}
+.re-open .re-fld .fl-fld-label {
+  grid-column: 1;
+  padding-top: 6px;
+  font-size: var(--fs-sm);
+  color: var(--muted);
+}
+.re-open .re-fld .fl-fld > :not(.fl-fld-label) {
+  grid-column: 2;
+  min-width: 0;
+}
+.re-open .re-fld .fl-fld-hint {
+  font-size: var(--fs-xs);
+  color: var(--muted);
+}
+/* Routes › Saved: the editor's Starts row (RouteStarts.tsx) and its right
+ * column (RouteSide.tsx) — prefix rs-. Tokens only (styles/tokens.css); the
+ * rows reuse the editor's own .re-set / .re-more grammar (routeEditor.css). */
+
+/* ---- the three columns: list · editor · about ------------------------------- */
+
+.re-saved.rs-with-side {
+  grid-template-columns: 280px minmax(0, 1fr) 280px;
+  grid-template-rows: minmax(0, 1fr);
+}
+
+.rs-side {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s5);
+  min-height: 0;
+  padding: var(--s5) var(--s4);
+  border-left: 1px solid var(--hair);
+  overflow-y: auto;
+}
+
+/* Narrow: the column drops under the editor, its facts side by side. */
+@media (max-width: 1100px) {
+  .re-saved.rs-with-side {
+    grid-template-columns: 280px minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr) auto;
+  }
+  .re-saved.rs-with-side > .re-list {
+    grid-row: 1 / span 2;
+  }
+  .rs-side {
+    grid-column: 2;
+    flex-direction: row;
+    flex-wrap: wrap;
+    max-height: 40vh;
+    border-left: 0;
+    border-top: 1px solid var(--hair);
+  }
+  .rs-side > .rs-sec {
+    flex: 1 1 200px;
+  }
+}
+
+.rs-sec {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s2);
+  min-width: 0;
+}
+.rs-h {
+  margin: 0;
+  font-size: var(--fs-micro);
+  font-weight: 600;
+  color: var(--muted);
+}
+.rs-does,
+.rs-usually {
+  margin: 0;
+  font-size: var(--fs-sm);
+  color: var(--text);
+  line-height: 1.45;
+}
+.rs-used {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--fs-sm);
+  color: var(--text);
+}
+.rs-used li {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--s2);
+  min-width: 0;
+}
+.rs-used li .mf-icon,
+.rs-used li svg {
+  flex: none;
+  margin-top: 2px;
+  color: var(--muted);
+}
+.rs-muted {
+  margin: 0;
+  font-size: var(--fs-sm);
+  color: var(--muted);
+}
+.rs-from {
+  font-size: var(--fs-micro);
+}
+
+/* ---- Starts ------------------------------------------------------------------ */
+
+.rs-starts {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s2);
+  padding-bottom: var(--s3);
+  border-bottom: 1px solid var(--hair);
+}
+/* The label sits level with the control's first line, whatever follows;
+ * in a narrow column the control drops under its label instead of being cut. */
+.rs-set {
+  align-items: flex-start;
+  flex-wrap: wrap;
+  row-gap: var(--s1);
+}
+.rs-set > .re-set-label {
+  line-height: var(--ctl-h);
+}
+.rs-ctl {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--s1);
+  flex: 1 1 340px;
+  min-width: 0;
+}
+.rs-hint {
+  margin: 0;
+  font-size: var(--fs-sm);
+  color: var(--muted);
+}
+.rs-on {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s2);
+}
+.rs-path,
+.rs-when,
+.rs-extras {
+  width: 100%;
+  max-width: 480px;
+}
+.rs-model {
+  width: 100%;
+  max-width: 280px;
+}
+.rs-quiet {
+  width: 120px;
+}
+.rs-agent,
+.rs-event {
+  min-width: 200px;
+}
+/* "When <route> starts" (TakeoffDialog.tsx): a head, rows that scroll, and a
+   footer that stays in view. The fields' own look (.fl-form) is
+   FlywayCanvas.css's; the schedule row is TemplateEditor's (ScheduleDialog.css). */
+
+/* Its own card: the Modal is only the fixed backdrop (NewSessionDialog.css
+   .modal), so without these the form floated bare over the Sky. Portaled to
+   <body> (`portal`), so no transformed sky/shelf ancestor captures it. */
+.fl-takeoff {
+  display: flex;
+  flex-direction: column;
+  width: min(620px, calc(100vw - 32px));
+  max-height: calc(100vh - 96px);
+  box-sizing: border-box;
+  background: var(--panel);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  box-shadow: 0 18px 48px rgba(0, 0, 0, 0.35);
+  overflow: hidden;
+}
+
+.fl-takeoff-head {
+  padding: var(--sp-6) var(--sp-7) var(--sp-4);
+  border-bottom: 1px solid var(--border);
+}
+
+.fl-takeoff h2 {
+  margin: 0 0 var(--sp-2);
+  font-size: var(--fs-xl);
+  font-weight: var(--fw-semibold);
+  overflow-wrap: anywhere;
+}
+
+.fl-takeoff-lede {
+  margin: 0;
+  font-size: var(--fs-md);
+}
+
+/* The rows scroll between the head and the footer. A single column, not
+   .fl-form's auto-fill grid. */
+.fl-takeoff-body.fl-form {
+  display: block;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+  padding: var(--sp-5) var(--sp-7);
+}
+
+.fl-takeoff-foot.modal-actions {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: var(--sp-4);
+  margin: 0;
+  padding: var(--sp-5) var(--sp-7);
+  border-top: 1px solid var(--border);
+}
+
+.fl-takeoff-foot .fl-error {
+  flex: 1 1 auto;
+  min-width: 0;
+  margin: 0;
+  text-align: left;
+}
+
+/* Left-aligned labelled rows: the label in a column of its own, the control
+   and its one-line hint beside it. */
+.fl-rows {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-6);
+}
+
+.fl-row {
+  display: grid;
+  grid-template-columns: 112px minmax(0, 1fr);
+  column-gap: var(--sp-6);
+  align-items: start;
+}
+
+.fl-row-label {
+  padding-top: 6px;
+  font-size: var(--fs-md);
+  font-weight: var(--fw-semibold);
+  color: var(--text);
+}
+
+.fl-row-ctl {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--sp-3);
+  min-width: 0;
+}
+
+.fl-row-hint {
+  margin: 0;
+  font-size: var(--fs-sm);
+  line-height: 1.45;
+  color: var(--muted);
+}
+
+.fl-row-ctl > .fl-toggle,
+.fl-row-ctl > .fl-seg-host {
+  align-self: flex-start;
+}
+
+.fl-row-ctl > .fl-seg-host .rt-seg {
+  flex-wrap: wrap;
+}
+
+.fl-event-kinds {
+  padding-top: var(--sp-1);
+}
+
+@media (max-width: 560px) {
+  .fl-row {
+    grid-template-columns: minmax(0, 1fr);
+    row-gap: var(--sp-2);
+  }
+
+  .fl-row-label {
+    padding-top: 0;
+  }
+}
+
+/* A repository / watched-repository path: the box takes the form's input look
+   beside its Browse… button, one height. */
+.fl-path > input {
+  box-sizing: border-box;
+  min-width: 0;
+  min-height: 34px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  color: var(--text);
+  border-radius: var(--radius);
+  padding: 7px 10px;
+  font-size: var(--fs-md);
+  font-family: inherit;
+  outline: none;
+}
+
+.fl-path > input:focus {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px rgba(var(--accent-rgb), 0.18);
+}
+
+.fl-path > input::placeholder {
+  color: color-mix(in srgb, var(--muted) 80%, transparent);
+}
+
+.fl-path > .path-field-browse {
+  min-height: 34px;
+  border-radius: var(--radius-control);
+  font-size: var(--fs-sm);
+}
+
+/* The schedule editor inside a row: no checkbox to hang from, so no indent. */
+.fl-takeoff .fl-schedule-when,
+.fl-takeoff .fl-extras {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+  min-width: 0;
+}
+
+.fl-takeoff .fl-schedule-when .tpl-schedule-when,
+.fl-takeoff .fl-schedule-when .tpl-cron-preview {
+  padding-left: 0;
+}
+
+.fl-takeoff .fl-extras {
+  gap: var(--sp-5);
+}
+
+/* The agent: Default + a few + More…; More… opens a search under them. */
+.fl-agent-pick {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-4);
+  min-width: 0;
+}
+
+.fl-agent-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
+
+.fl-agent-row > .fl-chiprow {
+  display: contents;
+}
+
+.fl-agent-more.fl-pick {
+  border-style: dashed;
+  color: var(--muted);
+}
+
+.fl-agent-more.fl-pick:hover {
+  color: var(--text);
+}
+
+.fl-agent-search {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-4);
+  padding: var(--sp-4);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--panel-2, var(--bg));
+}
+
+.fl-agent-all {
+  max-height: 148px;
+  overflow: auto;
+}
+
+/* More options: folded, with what is on beside its name when closed. */
+.fl-more {
+  border-top: 1px solid var(--border);
+  padding-top: var(--sp-5);
+}
+
+.fl-more-sum {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  cursor: pointer;
+  list-style: none;
+  font-size: var(--fs-md);
+  font-weight: var(--fw-semibold);
+  color: var(--muted);
+}
+
+.fl-more-sum::-webkit-details-marker {
+  display: none;
+}
+
+.fl-more-sum::before {
+  content: "▸";
+  display: inline-block;
+  width: 1em;
+  transition: transform 0.12s;
+}
+
+.fl-more[open] > .fl-more-sum::before {
+  transform: rotate(90deg);
+}
+
+.fl-more-sum:hover {
+  color: var(--text);
+}
+
+.fl-more-sum:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+  border-radius: var(--radius-control);
+}
+
+.fl-more-on {
+  font-weight: var(--fw-regular);
+}
+
+.fl-more-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-6);
+  padding-top: var(--sp-5);
+}
+
+/* The hook trigger's address: the read-only field takes the row, Copy beside it. */
+.fl-hook-url {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  min-width: 0;
+}
+
+.fl-hook-url .fl-input {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-size: 12px;
+}
+
+.fl-hook-copy {
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
+
+.fl-hook-pending {
+  font-style: italic;
+}
+/* All blocks (StopCatalog.tsx): the catalog's body — Blocks and Multi-step,
+   each a grid of cards — in the app's Modal (a dialog-sized card, not the
+   window: the board shows around it, so a drag out of it reads as the move),
+   and, `.compact`, as the floating palette's whole body (SkyPalette.css). */
+
+.sky-catalog {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  width: min(920px, 70vw);
+  height: min(680px, 72vh);
+  max-width: calc(100vw - 16px);
+  max-height: calc(100vh - 16px);
+  box-sizing: border-box;
+  padding: 18px 22px 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--panel);
+  transition: opacity 0.12s;
+}
+
+/* A card is being dragged: the Modal lets the pointer through to the sky (its
+   backdrop would take the drop) and fades, so the lines under it show. */
+.modal.sky-catalog-modal.is-dragging {
+  background: transparent;
+  pointer-events: none;
+}
+
+.sky-catalog-modal.is-dragging .sky-catalog {
+  opacity: 0.35;
+}
+
+.sky-catalog-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.sky-catalog-head h2 {
+  flex: none;
+  margin: 0;
+  font-size: 17px;
+}
+
+.sky-catalog-filter.fl-input.fl-input {
+  flex: 1;
+  max-width: 420px;
+  margin-right: auto;
+}
+
+.sky-catalog-list {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 16px;
+  min-height: 0;
+  padding: 2px 2px 12px;
+  overflow-y: auto;
+  scrollbar-width: thin;
+}
+
+.sky-catalog-section {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+/* The section's label: tiny and muted, like the shelf's region labels. */
+.sky-catalog-label {
+  margin: 0;
+  padding: 0 2px;
+  color: var(--fl-ink-muted, var(--muted));
+  font-size: var(--fs-sm);
+  font-weight: var(--fw-semibold);
+}
+
+/* Round 15: the kinds grouped by family — a grid per family under a thin
+   label row (the label, then a hairline to the edge); the Multi-step label
+   reads the same so the regions line up. */
+.sky-catalog-list.grouped .sky-catalog-section {
+  gap: 10px;
+}
+
+.sky-catalog-family {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.sky-catalog-list.grouped .sky-catalog-label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.sky-catalog-list.grouped .sky-catalog-label::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: var(--border);
+  opacity: 0.7;
+}
+
+/* The cards flow in as many columns as the window holds; the arrows read the
+   count back from the laid-out grid. */
+.sky-catalog-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+  gap: 10px;
+}
+
+.sky-catalog-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+  padding: 10px 10px 8px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--panel);
+  cursor: grab;
+  user-select: none;
+}
+
+.sky-catalog-card:active {
+  cursor: grabbing;
+}
+
+/* The card the arrows picked (and the one under the pointer): panel-2 and
+   the accent border, as a chip's hover. */
+.sky-catalog-card.active {
+  border-color: color-mix(in srgb, var(--accent) 70%, var(--border));
+  background: var(--panel-2);
+}
+
+.sky-catalog-card.perch {
+  border-color: color-mix(in srgb, var(--tone-attention) 45%, var(--border));
+}
+
+.sky-catalog-card-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 28px;
+}
+
+.sky-catalog-icon {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: var(--radius);
+  color: var(--fl-ink-accent, var(--accent));
+  background: rgba(var(--accent-rgb), 0.14);
+}
+
+.sky-catalog-card.perch .sky-catalog-icon {
+  border-radius: 50%;
+  color: var(--tone-attention);
+  background: color-mix(in srgb, var(--tone-attention) 16%, transparent);
+}
+
+.sky-catalog-name {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  color: var(--text);
+  font-size: 13.5px;
+  font-weight: 600;
+}
+
+.sky-catalog-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Rename on a card: the shelf's field (StopShelf.css), as wide as the name. */
+.sky-catalog-name .sky-saved-rename.fl-input.fl-input {
+  flex: 1;
+  width: auto;
+  min-width: 0;
+  height: 26px;
+}
+
+.sky-catalog-name .sky-saved-err {
+  position: absolute;
+  left: 12px;
+  top: 40px;
+  z-index: 1;
+  padding: 1px 6px;
+  border-radius: var(--radius-sm);
+  background: var(--panel);
+}
+
+.sky-catalog-summary {
+  display: -webkit-box;
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.4;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.sky-catalog-badge {
+  flex: none;
+  padding: 0 6px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-pill);
+  color: var(--fl-ink-muted, var(--muted));
+  font-size: 10px;
+  font-weight: 500;
+  line-height: 15px;
+}
+
+.sky-catalog-badge.actor-you {
+  border-color: color-mix(in srgb, var(--tone-attention) 60%, var(--border));
+  color: var(--tone-attention);
+}
+
+.sky-catalog-badge.builtin {
+  border-style: dashed;
+}
+
+/* The star — on the shelf (and the floating palette) or not; on, it is
+   filled and gold, off an outline. */
+.sky-catalog-shelf.fl-icon-btn {
+  flex: none;
+}
+
+.sky-catalog-shelf.on {
+  color: var(--tone-attention);
+}
+
+.sky-catalog-shelf.on .mf-icon {
+  fill: currentColor;
+}
+
+.sky-catalog-card .vf-menu {
+  flex: none;
+}
+
+/* A saved stop's sub-steps: a box per step joined by a thread, a perch's
+   round and gold. */
+.sky-catalog-boxes {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 12px;
+}
+
+.sky-catalog-boxes::before {
+  content: "";
+  position: absolute;
+  left: 4px;
+  right: 4px;
+  top: 50%;
+  height: 1px;
+  background: var(--border);
+}
+
+.sky-catalog-boxes i {
+  position: relative;
+  width: 12px;
+  height: 10px;
+  border-radius: var(--radius-sm);
+  background: color-mix(in srgb, var(--accent) 70%, var(--muted));
+}
+
+.sky-catalog-boxes i.perch {
+  width: 10px;
+  border-radius: 50%;
+  background: var(--tone-attention);
+}
+
+.sky-catalog-more {
+  position: relative;
+  padding: 0 3px;
+  background: inherit;
+  color: var(--muted);
+  font-size: 10px;
+}
+
+.sky-catalog-card-foot {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: auto;
+}
+
+/* Add: the secondary tier (.test-btn), shown on the picked card and under the
+   pointer so a full grid stays calm. */
+.sky-catalog-add.test-btn {
+  flex: none;
+  visibility: hidden;
+}
+
+.sky-catalog-card.active .sky-catalog-add,
+.sky-catalog-card:hover .sky-catalog-add {
+  visibility: visible;
+}
+
+@media (hover: none) {
+  .sky-catalog-add.test-btn {
+    visibility: visible;
+  }
+}
+
+/* Delete's question, on the card itself. */
+.sky-catalog-card .set-confirm {
+  margin: 2px 0 0;
+}
+
+.sky-catalog-empty {
+  margin: 4px 2px;
+  font-size: 12.5px;
+}
+
+.sky-catalog-hint {
+  margin: 0;
+  font-size: 11px;
+}
+
+/* --- Compact: the floating palette's cards (round 14) ---------------------
+   An icon, the name, two lines of what it does; the ★ shows on the picked / hovered card (or
+   when the block is on the shelf), so a full palette stays calm. */
+.sky-catalog-list.compact {
+  gap: 10px;
+}
+
+.sky-catalog-list.compact .sky-catalog-grid {
+  grid-template-columns: repeat(auto-fill, minmax(132px, 1fr));
+  gap: 6px;
+}
+
+.sky-catalog-list.compact.grouped .sky-catalog-section {
+  gap: 8px;
+}
+
+.sky-catalog-list.compact.grouped .sky-catalog-label {
+  font-size: var(--fs-xs);
+}
+
+.sky-catalog-list.compact .sky-catalog-card {
+  gap: 3px;
+  padding: 6px 4px 6px 8px;
+  border-radius: var(--radius-md);
+}
+
+/* A saved stop takes two columns: its name, its ⋯ and its boxes. */
+.sky-catalog-list.compact .sky-catalog-plan {
+  grid-column: span 2;
+}
+
+.sky-catalog-list.compact .sky-catalog-card-head {
+  gap: 6px;
+  min-height: 22px;
+}
+
+.sky-catalog-list.compact .sky-catalog-icon {
+  width: 22px;
+  height: 22px;
+  border-radius: var(--radius);
+}
+
+.sky-catalog-list.compact .sky-catalog-name {
+  font-size: 12.5px;
+}
+
+.sky-catalog-list.compact .sky-catalog-summary {
+  font-size: 11px;
+  /* Two lines: one cut "Give the session's agent…" before it said what the
+     stop does. */
+  -webkit-line-clamp: 2;
+}
+
+.sky-catalog-list.compact .sky-catalog-shelf.fl-icon-btn {
+  padding: 0 4px;
+}
+
+.sky-catalog-list.compact .sky-catalog-shelf:not(.on) {
+  opacity: 0;
+}
+
+.sky-catalog-list.compact .sky-catalog-card.active .sky-catalog-shelf,
+.sky-catalog-list.compact .sky-catalog-card:hover .sky-catalog-shelf,
+.sky-catalog-list.compact .sky-catalog-shelf:focus-visible {
+  opacity: 1;
+}
+
+@media (hover: none) {
+  .sky-catalog-list.compact .sky-catalog-shelf:not(.on) {
+    opacity: 1;
+  }
+}
+
+.sky-catalog-list.compact .sky-catalog-card .vf-menu summary {
+  padding: 0 4px;
+}
+
+/* The Session card (the palette's first): primary-tinted, as the shelf's
+   Session chip, since it starts something. */
+.sky-catalog-card.sky-catalog-session {
+  border-color: color-mix(in srgb, var(--accent) 70%, var(--border));
+  background: rgba(var(--accent-rgb), 0.12);
+}
+
+.sky-catalog-card.sky-catalog-session:hover {
+  border-color: var(--accent);
+}
+
+/* A phone: the card fills the screen. */
+@media (max-width: 640px) {
+  .sky-catalog {
+    width: 100vw;
+    height: 100vh;
+    max-width: none;
+    max-height: none;
+    padding: 12px;
+    border-radius: 0;
+  }
+
+  .sky-catalog-head h2 {
+    display: none;
+  }
+}
+
+/* --- Sharing: Import / Export all beside the Saved routes label -----------
+   Quiet links at the label's far end; Import opens a row under it. */
+.sky-catalog-label-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.sky-catalog-label-row .sky-catalog-label {
+  flex: 1;
+}
+
+.sky-catalog-share {
+  display: inline-flex;
+  gap: 10px;
+  font-size: var(--fs-sm);
+}
+
+.sky-catalog-import {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+}
+
+.sky-catalog-import-link {
+  flex: 1 1 180px;
+  min-width: 0;
+}
+
+.sky-catalog-import-lines {
+  flex: 1 1 100%;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--fs-sm);
+  color: var(--fl-ink-muted, var(--muted));
+}
+
+.sky-catalog-import-lines .error {
+  color: var(--danger);
+}
 /* Why an unattended run didn't succeed (FailureFacts). */
 .mf-failure {
   margin: 0;
@@ -13412,1379 +14725,1225 @@ p.dc-muted {
     flex: 0 1 auto;
   }
 }
-/* The tile's decision card (grid/PaneDecision). Imported by its component,
-   unlayered like DecisionCard.css, so it can overrule that sheet's own
-   container query (PaneStatus.css is in the components layer, which an
-   unlayered rule always beats).
 
-   "Yes → what it does" shows only on the focused tile; the Yes button's
-   tooltip carries it everywhere else (SPEC §5.4). */
-.pane-decision[data-focused="false"] .dcc-eff {
-  display: none;
-}
-/* Routes › Saved: the list (RouteList.tsx) and the editor (RouteEditor.tsx)
- * — prefix re-. Tokens only (styles/tokens.css); no colour but the route
- * line's own (ProgressLine) and the state icons.
- *
- * Lines are as long as their route (SPEC §7.2): the list's glyph row puts a
- * stop every 20 px, the editor's full line every 96 px, both left-aligned and
- * never stretched to their column. */
-
-.re-saved {
-  display: grid;
-  grid-template-columns: 280px minmax(0, 1fr);
-  height: 100%;
-  min-height: 0;
-}
-
-/* ---- the list ---------------------------------------------------------------- */
-
-.re-list {
+/* T-165: suggested replies in the note form, a budget's Yes ▾, the ship
+   card's message fold. */
+.dc-note-fills {
   display: flex;
-  flex-direction: column;
-  gap: 2px;
-  padding: var(--s3) var(--s2);
-  border-right: 1px solid var(--hair);
-  overflow-y: auto;
-  min-height: 0;
-}
-.re-list-head {
-  display: flex;
-  align-items: center;
-  gap: var(--s2);
-  padding: 0 2px var(--s2);
-}
-.re-find {
-  flex: 1 1 auto;
-  min-width: 0;
-}
-.re-new {
-  flex: none;
-}
-.re-group {
-  display: flex;
-  align-items: center;
-  gap: var(--s1);
-  margin: var(--s3) var(--s3) var(--s1);
-  font-size: var(--fs-micro);
-  font-weight: 500;
-  color: var(--muted);
-}
-.re-item {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: var(--s1);
-  width: 100%;
-  padding: var(--s2) var(--s3);
-  border: 0;
-  border-radius: var(--r8);
-  background: transparent;
-  color: var(--text);
-  font: inherit;
-  font-size: var(--fs-md);
-  text-align: left;
-  cursor: pointer;
-}
-.re-item:hover {
-  background: var(--hover);
-}
-.re-item.re-item-on {
-  background: var(--press);
-}
-.re-item:focus-visible {
-  outline: none;
-  box-shadow: var(--focus-ring);
-}
-.re-item-name {
-  font-weight: 500;
-  max-width: 100%;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.re-item-sub {
-  font-size: var(--fs-sm);
-  color: var(--muted);
-}
-.re-none {
-  margin: var(--s3);
-  font-size: var(--fs-sm);
-  color: var(--muted);
-}
-
-/* The glyph row: absolute stops on a hairline, as wide as the route. */
-.re-glyphs {
-  position: relative;
-  display: block;
-  flex: none;
-  height: 14px;
-  max-width: 100%;
-  color: var(--muted);
-}
-.re-glyphs-rail {
-  position: absolute;
-  left: 7px;
-  top: 7px;
-  height: 1px;
-  background: var(--border);
-}
-.re-glyph {
-  position: absolute;
-  top: 0;
-  display: inline-flex;
-  width: 14px;
-  height: 14px;
-  background: var(--bg);
-  border-radius: var(--radius-pill);
-}
-.re-item:hover .re-glyph {
-  background: var(--hover);
-}
-.re-item.re-item-on .re-glyph {
-  background: var(--press);
-}
-
-/* ---- the editor ---------------------------------------------------------------- */
-
-.re-col {
-  overflow-y: auto;
-  min-height: 0;
-  min-width: 0;
-}
-.re-editor {
-  display: flex;
-  flex-direction: column;
-  gap: var(--s3);
-  width: 100%;
-  max-width: 760px;
-  padding: var(--s5) var(--s4);
-  box-sizing: border-box;
-}
-.re-head {
-  display: flex;
-  align-items: center;
-  gap: var(--s3);
-  min-width: 0;
-}
-.re-title {
-  flex: 1 1 auto;
-  min-width: 0;
-  margin: 0;
-  font: inherit;
-  font-size: var(--fs-xl);
-  font-weight: 600;
-  color: var(--text);
-}
-.re-title-input {
-  padding: 2px var(--s1);
-  margin-left: calc(-1 * var(--s1));
-  border: 1px solid transparent;
-  border-radius: var(--r6);
-  background: transparent;
-}
-.re-title-input:hover {
-  border-color: var(--hair);
-}
-.re-title-input:focus {
-  outline: none;
-  border-color: var(--border);
-  box-shadow: var(--focus-ring);
-}
-.re-status {
-  flex: none;
-  font-size: var(--fs-sm);
-  color: var(--muted);
-}
-.re-star {
-  flex: none;
-  display: inline-flex;
-  align-items: center;
-  gap: var(--s2);
-  font-size: var(--fs-sm);
-  color: var(--muted);
-}
-.re-preview {
-  display: flex;
-  align-items: center;
-  gap: var(--s2);
-  margin: 0;
-  font-size: var(--fs-sm);
-  color: var(--muted);
-}
-.re-preview-glyphs {
-  display: inline-flex;
-  gap: var(--s1);
-}
-.re-fixed {
-  display: flex;
-  align-items: center;
-  gap: var(--s3);
-  padding: var(--s2) var(--s3);
-  border: 1px solid var(--hair);
-  border-radius: var(--r8);
-  font-size: var(--fs-sm);
-  color: var(--muted);
-}
-.re-fixed > span {
-  flex: 1 1 auto;
-}
-.re-error {
-  margin: 0;
-  font-size: var(--fs-sm);
-  color: var(--danger-text);
-}
-.re-line {
-  margin: var(--s2) 0;
-}
-
-/* The stop rows. */
-.re-rows {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: flex;
-  flex-direction: column;
-}
-.re-row {
-  position: relative;
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: center;
-  border: 1px solid var(--hair);
-  border-radius: var(--r8);
-  background: var(--panel);
-}
-.re-row.re-row-open {
-  border-color: var(--border);
-}
-.re-row.re-row-dragging {
-  opacity: 0.45;
-}
-.re-row-main {
-  display: flex;
-  align-items: center;
-  gap: var(--s3);
-  min-width: 0;
-  min-height: 48px;
-  padding: var(--s2) var(--s3);
-  border: 0;
-  border-radius: var(--r8);
-  background: transparent;
-  color: var(--text);
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
-}
-.re-row-main:disabled {
-  cursor: default;
-}
-.re-row-main:focus-visible {
-  outline: none;
-  box-shadow: var(--focus-ring);
-}
-.re-grip {
-  display: inline-flex;
-  color: var(--muted);
-  cursor: grab;
-}
-.re-row-glyph {
-  display: inline-flex;
-  color: var(--text);
-}
-.re-row-text {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  min-width: 0;
-  flex: 1 1 auto;
-}
-.re-row-title {
-  font-size: var(--fs-md);
-  font-weight: 600;
-}
-.re-row-help {
-  font-size: var(--fs-sm);
-  color: var(--muted);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.re-row-you {
-  flex: none;
-  display: inline-flex;
-  align-items: center;
-  gap: var(--s1);
-  padding: 0 var(--s2);
-  height: 22px;
-  border: 1px solid var(--hair);
-  border-radius: var(--radius-pill);
-  font-size: var(--fs-xs);
-  color: var(--muted);
-}
-.re-row-you .mf-icon,
-.re-row-you svg {
-  color: var(--attn);
-}
-.re-row-more {
-  margin-right: var(--s2);
-}
-
-/* `+` between rows: a thin gap that shows its button on hover or focus. */
-.re-plus {
-  position: relative;
-  display: flex;
-  justify-content: center;
-  height: var(--s3);
-}
-.re-plus-btn {
-  position: absolute;
-  top: 50%;
-  z-index: 1;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 20px;
-  height: 20px;
-  padding: 0;
-  transform: translateY(-50%);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-pill);
-  background: var(--bg);
-  color: var(--muted);
-  cursor: pointer;
-  opacity: 0;
-}
-.re-plus:hover .re-plus-btn,
-.re-plus-btn:focus-visible {
-  opacity: 1;
-}
-.re-plus-btn:hover {
-  color: var(--text);
-}
-.re-plus-btn:focus-visible {
-  outline: none;
-  box-shadow: var(--focus-ring);
-}
-/* Where a dragged row will land. */
-.re-plus.re-plus-drop::after,
-.re-add.re-plus-drop::before {
-  content: "";
-  position: absolute;
-  left: 0;
-  right: 0;
-  top: 50%;
-  height: 2px;
-  background: var(--text);
-}
-.re-add {
-  position: relative;
-  padding-top: var(--s2);
-}
-.re-add.re-plus-drop::before {
-  top: 0;
-}
-
-/* The open row: its settings, label left, control right. */
-.re-open {
-  grid-column: 1 / -1;
-  display: flex;
-  flex-direction: column;
-  gap: var(--s3);
-  padding: var(--s1) var(--s4) var(--s4) calc(var(--s4) + 30px);
-  border-top: 1px solid var(--hair);
-  padding-top: var(--s3);
-}
-.re-open-fields,
-.re-more {
-  display: flex;
-  flex-direction: column;
-  gap: var(--s3);
-}
-.re-set {
-  display: flex;
-  align-items: center;
-  gap: var(--s3);
-  min-height: var(--ctl-h);
-}
-.re-set-label {
-  flex: none;
-  width: 140px;
-  font-size: var(--fs-sm);
-  color: var(--muted);
-}
-.re-set-value {
-  font-size: var(--fs-sm);
-  color: var(--text);
-}
-.re-name {
-  flex: 1 1 auto;
-  max-width: 360px;
-}
-.re-more-toggle {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--s1);
-  align-self: flex-start;
-  padding: 0;
-  border: 0;
-  background: transparent;
-  color: var(--muted);
-  font: inherit;
-  font-size: var(--fs-sm);
-  cursor: pointer;
-}
-.re-more-toggle:hover {
-  color: var(--text);
-}
-.re-more-toggle:focus-visible {
-  outline: none;
-  box-shadow: var(--focus-ring);
-  border-radius: var(--r4);
-}
-.re-more-hint {
-  color: var(--muted);
-}
-
-/* A kind's text, number and duration fields (StopParts' StopField) laid out
-   as the other settings: label left in the same 140 px column. */
-.re-open .re-fld .fl-fld {
-  display: grid;
-  grid-template-columns: 140px minmax(0, 1fr);
-  column-gap: var(--s3);
-  row-gap: var(--s1);
-  align-items: start;
-}
-.re-open .re-fld .fl-fld-label {
-  grid-column: 1;
-  padding-top: 6px;
-  font-size: var(--fs-sm);
-  color: var(--muted);
-}
-.re-open .re-fld .fl-fld > :not(.fl-fld-label) {
-  grid-column: 2;
-  min-width: 0;
-}
-.re-open .re-fld .fl-fld-hint {
-  font-size: var(--fs-xs);
-  color: var(--muted);
-}
-/* Routes › Saved: the editor's Starts row (RouteStarts.tsx) and its right
- * column (RouteSide.tsx) — prefix rs-. Tokens only (styles/tokens.css); the
- * rows reuse the editor's own .re-set / .re-more grammar (routeEditor.css). */
-
-/* ---- the three columns: list · editor · about ------------------------------- */
-
-.re-saved.rs-with-side {
-  grid-template-columns: 280px minmax(0, 1fr) 280px;
-  grid-template-rows: minmax(0, 1fr);
-}
-
-.rs-side {
-  display: flex;
-  flex-direction: column;
-  gap: var(--s5);
-  min-height: 0;
-  padding: var(--s5) var(--s4);
-  border-left: 1px solid var(--hair);
-  overflow-y: auto;
-}
-
-/* Narrow: the column drops under the editor, its facts side by side. */
-@media (max-width: 1100px) {
-  .re-saved.rs-with-side {
-    grid-template-columns: 280px minmax(0, 1fr);
-    grid-template-rows: minmax(0, 1fr) auto;
-  }
-  .re-saved.rs-with-side > .re-list {
-    grid-row: 1 / span 2;
-  }
-  .rs-side {
-    grid-column: 2;
-    flex-direction: row;
-    flex-wrap: wrap;
-    max-height: 40vh;
-    border-left: 0;
-    border-top: 1px solid var(--hair);
-  }
-  .rs-side > .rs-sec {
-    flex: 1 1 200px;
-  }
-}
-
-.rs-sec {
-  display: flex;
-  flex-direction: column;
-  gap: var(--s2);
-  min-width: 0;
-}
-.rs-h {
-  margin: 0;
-  font-size: var(--fs-micro);
-  font-weight: 600;
-  color: var(--muted);
-}
-.rs-does,
-.rs-usually {
-  margin: 0;
-  font-size: var(--fs-sm);
-  color: var(--text);
-  line-height: 1.45;
-}
-.rs-used {
-  display: flex;
-  flex-direction: column;
-  gap: var(--s2);
-  margin: 0;
-  padding: 0;
-  list-style: none;
-  font-size: var(--fs-sm);
-  color: var(--text);
-}
-.rs-used li {
-  display: flex;
-  align-items: flex-start;
-  gap: var(--s2);
-  min-width: 0;
-}
-.rs-used li .mf-icon,
-.rs-used li svg {
-  flex: none;
-  margin-top: 2px;
-  color: var(--muted);
-}
-.rs-muted {
-  margin: 0;
-  font-size: var(--fs-sm);
-  color: var(--muted);
-}
-.rs-from {
-  font-size: var(--fs-micro);
-}
-
-/* ---- Starts ------------------------------------------------------------------ */
-
-.rs-starts {
-  display: flex;
-  flex-direction: column;
-  gap: var(--s2);
-  padding-bottom: var(--s3);
-  border-bottom: 1px solid var(--hair);
-}
-/* The label sits level with the control's first line, whatever follows;
- * in a narrow column the control drops under its label instead of being cut. */
-.rs-set {
-  align-items: flex-start;
   flex-wrap: wrap;
-  row-gap: var(--s1);
+  gap: 6px;
 }
-.rs-set > .re-set-label {
-  line-height: var(--ctl-h);
+.dc-actions .btn.dc-yes-more {
+  min-width: 34px;
+  padding-inline: var(--sp-2, 4px);
+  align-self: stretch;
 }
-.rs-ctl {
+.dc-msg {
   display: flex;
-  flex-direction: column;
   align-items: flex-start;
-  gap: var(--s1);
-  flex: 1 1 340px;
-  min-width: 0;
+  gap: var(--sp-2, 4px);
 }
-.rs-hint {
+.dc-msg-text {
+  flex: 1;
   margin: 0;
+  font-family: var(--mono, ui-monospace, monospace);
   font-size: var(--fs-sm);
-  color: var(--muted);
-}
-.rs-on {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--s2);
-}
-.rs-path,
-.rs-when,
-.rs-extras {
-  width: 100%;
-  max-width: 480px;
-}
-.rs-model {
-  width: 100%;
-  max-width: 280px;
-}
-.rs-quiet {
-  width: 120px;
-}
-.rs-agent,
-.rs-event {
-  min-width: 200px;
-}
-/* "When <route> starts" (TakeoffDialog.tsx): a head, rows that scroll, and a
-   footer that stays in view. The fields' own look (.fl-form) is
-   FlywayCanvas.css's; the schedule row is TemplateEditor's (ScheduleDialog.css). */
-
-/* Its own card: the Modal is only the fixed backdrop (NewSessionDialog.css
-   .modal), so without these the form floated bare over the Sky. Portaled to
-   <body> (`portal`), so no transformed sky/shelf ancestor captures it. */
-.fl-takeoff {
-  display: flex;
-  flex-direction: column;
-  width: min(620px, calc(100vw - 32px));
-  max-height: calc(100vh - 96px);
-  box-sizing: border-box;
-  background: var(--panel);
-  color: var(--text);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
-  box-shadow: 0 18px 48px rgba(0, 0, 0, 0.35);
-  overflow: hidden;
-}
-
-.fl-takeoff-head {
-  padding: var(--sp-6) var(--sp-7) var(--sp-4);
-  border-bottom: 1px solid var(--border);
-}
-
-.fl-takeoff h2 {
-  margin: 0 0 var(--sp-2);
-  font-size: var(--fs-xl);
-  font-weight: var(--fw-semibold);
+  white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
-
-.fl-takeoff-lede {
-  margin: 0;
-  font-size: var(--fs-md);
-}
-
-/* The rows scroll between the head and the footer. A single column, not
-   .fl-form's auto-fill grid. */
-.fl-takeoff-body.fl-form {
-  display: block;
-  flex: 1 1 auto;
-  min-height: 0;
-  overflow: auto;
-  padding: var(--sp-5) var(--sp-7);
-}
-
-.fl-takeoff-foot.modal-actions {
-  display: flex;
-  justify-content: flex-end;
-  align-items: center;
-  gap: var(--sp-4);
-  margin: 0;
-  padding: var(--sp-5) var(--sp-7);
-  border-top: 1px solid var(--border);
-}
-
-.fl-takeoff-foot .fl-error {
-  flex: 1 1 auto;
-  min-width: 0;
-  margin: 0;
-  text-align: left;
-}
-
-/* Left-aligned labelled rows: the label in a column of its own, the control
-   and its one-line hint beside it. */
-.fl-rows {
-  display: flex;
-  flex-direction: column;
-  gap: var(--sp-6);
-}
-
-.fl-row {
-  display: grid;
-  grid-template-columns: 112px minmax(0, 1fr);
-  column-gap: var(--sp-6);
-  align-items: start;
-}
-
-.fl-row-label {
-  padding-top: 6px;
-  font-size: var(--fs-md);
-  font-weight: var(--fw-semibold);
-  color: var(--text);
-}
-
-.fl-row-ctl {
-  display: flex;
-  flex-direction: column;
-  align-items: stretch;
-  gap: var(--sp-3);
-  min-width: 0;
-}
-
-.fl-row-hint {
-  margin: 0;
-  font-size: var(--fs-sm);
-  line-height: 1.45;
-  color: var(--muted);
-}
-
-.fl-row-ctl > .fl-toggle,
-.fl-row-ctl > .fl-seg-host {
-  align-self: flex-start;
-}
-
-.fl-row-ctl > .fl-seg-host .rt-seg {
-  flex-wrap: wrap;
-}
-
-.fl-event-kinds {
-  padding-top: var(--sp-1);
-}
-
-@media (max-width: 560px) {
-  .fl-row {
-    grid-template-columns: minmax(0, 1fr);
-    row-gap: var(--sp-2);
-  }
-
-  .fl-row-label {
-    padding-top: 0;
-  }
-}
-
-/* A repository / watched-repository path: the box takes the form's input look
-   beside its Browse… button, one height. */
-.fl-path > input {
+.dc-msg-edit {
+  width: 100%;
   box-sizing: border-box;
-  min-width: 0;
-  min-height: 34px;
-  background: var(--bg);
-  border: 1px solid var(--border);
+  padding: var(--sp-2, 4px) var(--sp-3, 6px);
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--accent);
+  background: var(--panel);
   color: var(--text);
-  border-radius: var(--radius);
-  padding: 7px 10px;
-  font-size: var(--fs-md);
-  font-family: inherit;
-  outline: none;
-}
-
-.fl-path > input:focus {
-  border-color: var(--accent);
-  box-shadow: 0 0 0 3px rgba(var(--accent-rgb), 0.18);
-}
-
-.fl-path > input::placeholder {
-  color: color-mix(in srgb, var(--muted) 80%, transparent);
-}
-
-.fl-path > .path-field-browse {
-  min-height: 34px;
-  border-radius: var(--radius-control);
+  font-family: var(--mono, ui-monospace, monospace);
   font-size: var(--fs-sm);
 }
-
-/* The schedule editor inside a row: no checkbox to hang from, so no indent. */
-.fl-takeoff .fl-schedule-when,
-.fl-takeoff .fl-extras {
+/* The queue head's device filter (S19). */
+.dc-queue-head {
   display: flex;
-  flex-direction: column;
-  gap: var(--sp-3);
-  min-width: 0;
-}
-
-.fl-takeoff .fl-schedule-when .tpl-schedule-when,
-.fl-takeoff .fl-schedule-when .tpl-cron-preview {
-  padding-left: 0;
-}
-
-.fl-takeoff .fl-extras {
-  gap: var(--sp-5);
-}
-
-/* The agent: Default + a few + More…; More… opens a search under them. */
-.fl-agent-pick {
-  display: flex;
-  flex-direction: column;
-  gap: var(--sp-4);
-  min-width: 0;
-}
-
-.fl-agent-row {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
   align-items: center;
+  gap: var(--s2);
 }
-
-.fl-agent-row > .fl-chiprow {
-  display: contents;
+.dc-queue-head-words {
+  flex: 1;
+  min-width: 0;
 }
-
-.fl-agent-more.fl-pick {
-  border-style: dashed;
-  color: var(--muted);
+.dc-queue-head .dc-queue-device {
+  flex: none;
+  font-weight: 400;
 }
+/* The tile's route slot (grid/PaneRouteStrip.tsx; SPEC §5.4, §7.4): the
+   route chip, the strip-size progress line and "Step 2 of 5". Tokens only;
+   colour only in the segments (the route's dots). The slot's row itself is
+   PaneStatus.css (.tile-status-route, .tile-route-strip). */
 
-.fl-agent-more.fl-pick:hover {
-  color: var(--text);
-}
-
-.fl-agent-search {
-  display: flex;
-  flex-direction: column;
-  gap: var(--sp-4);
-  padding: var(--sp-4);
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  background: var(--panel-2, var(--bg));
-}
-
-.fl-agent-all {
-  max-height: 148px;
-  overflow: auto;
-}
-
-/* More options: folded, with what is on beside its name when closed. */
-.fl-more {
-  border-top: 1px solid var(--border);
-  padding-top: var(--sp-5);
-}
-
-.fl-more-sum {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  cursor: pointer;
-  list-style: none;
-  font-size: var(--fs-md);
-  font-weight: var(--fw-semibold);
-  color: var(--muted);
-}
-
-.fl-more-sum::-webkit-details-marker {
-  display: none;
-}
-
-.fl-more-sum::before {
-  content: "▸";
-  display: inline-block;
-  width: 1em;
-  transition: transform 0.12s;
-}
-
-.fl-more[open] > .fl-more-sum::before {
-  transform: rotate(90deg);
-}
-
-.fl-more-sum:hover {
-  color: var(--text);
-}
-
-.fl-more-sum:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
-  border-radius: var(--radius-control);
-}
-
-.fl-more-on {
-  font-weight: var(--fw-regular);
-}
-
-.fl-more-body {
-  display: flex;
-  flex-direction: column;
-  gap: var(--sp-6);
-  padding-top: var(--sp-5);
-}
-
-/* The hook trigger's address: the read-only field takes the row, Copy beside it. */
-.fl-hook-url {
-  display: flex;
-  gap: 6px;
-  align-items: center;
+.prs {
   min-width: 0;
 }
 
-.fl-hook-url .fl-input {
-  flex: 1 1 auto;
-  min-width: 0;
-  font-size: 12px;
+.prs .pl-strip-row {
+  height: auto;
+  font-size: var(--fs-micro);
 }
 
-.fl-hook-copy {
-  flex: 0 0 auto;
+/* The chip is ui/Chip's look, pressed for the switch menu. */
+.prs-chip {
+  flex: none;
+  gap: var(--s1);
   white-space: nowrap;
-}
-
-.fl-hook-pending {
-  font-style: italic;
-}
-/* All blocks (StopCatalog.tsx): the catalog's body — Blocks and Multi-step,
-   each a grid of cards — in the app's Modal (a dialog-sized card, not the
-   window: the board shows around it, so a drag out of it reads as the move),
-   and, `.compact`, as the floating palette's whole body (SkyPalette.css). */
-
-.sky-catalog {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  width: min(920px, 70vw);
-  height: min(680px, 72vh);
-  max-width: calc(100vw - 16px);
-  max-height: calc(100vh - 16px);
-  box-sizing: border-box;
-  padding: 18px 22px 14px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
-  background: var(--panel);
-  transition: opacity 0.12s;
-}
-
-/* A card is being dragged: the Modal lets the pointer through to the sky (its
-   backdrop would take the drop) and fades, so the lines under it show. */
-.modal.sky-catalog-modal.is-dragging {
-  background: transparent;
-  pointer-events: none;
-}
-
-.sky-catalog-modal.is-dragging .sky-catalog {
-  opacity: 0.35;
-}
-
-.sky-catalog-head {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-}
-
-.sky-catalog-head h2 {
-  flex: none;
-  margin: 0;
-  font-size: 17px;
-}
-
-.sky-catalog-filter.fl-input.fl-input {
-  flex: 1;
-  max-width: 420px;
-  margin-right: auto;
-}
-
-.sky-catalog-list {
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-  gap: 16px;
-  min-height: 0;
-  padding: 2px 2px 12px;
-  overflow-y: auto;
-  scrollbar-width: thin;
-}
-
-.sky-catalog-section {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-
-/* The section's label: tiny and muted, like the shelf's region labels. */
-.sky-catalog-label {
-  margin: 0;
-  padding: 0 2px;
-  color: var(--fl-ink-muted, var(--muted));
-  font-size: var(--fs-sm);
-  font-weight: var(--fw-semibold);
-}
-
-/* Round 15: the kinds grouped by family — a grid per family under a thin
-   label row (the label, then a hairline to the edge); the Multi-step label
-   reads the same so the regions line up. */
-.sky-catalog-list.grouped .sky-catalog-section {
-  gap: 10px;
-}
-
-.sky-catalog-family {
-  display: flex;
-  flex-direction: column;
-  gap: 5px;
-}
-
-.sky-catalog-list.grouped .sky-catalog-label {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.sky-catalog-list.grouped .sky-catalog-label::after {
-  content: "";
-  flex: 1;
-  height: 1px;
-  background: var(--border);
-  opacity: 0.7;
-}
-
-/* The cards flow in as many columns as the window holds; the arrows read the
-   count back from the laid-out grid. */
-.sky-catalog-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
-  gap: 10px;
-}
-
-.sky-catalog-card {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  min-width: 0;
-  padding: 10px 10px 8px 12px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
-  background: var(--panel);
-  cursor: grab;
-  user-select: none;
-}
-
-.sky-catalog-card:active {
-  cursor: grabbing;
-}
-
-/* The card the arrows picked (and the one under the pointer): panel-2 and
-   the accent border, as a chip's hover. */
-.sky-catalog-card.active {
-  border-color: color-mix(in srgb, var(--accent) 70%, var(--border));
-  background: var(--panel-2);
-}
-
-.sky-catalog-card.perch {
-  border-color: color-mix(in srgb, var(--tone-attention) 45%, var(--border));
-}
-
-.sky-catalog-card-head {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-height: 28px;
-}
-
-.sky-catalog-icon {
-  display: inline-grid;
-  flex: none;
-  place-items: center;
-  width: 28px;
-  height: 28px;
-  border-radius: var(--radius);
-  color: var(--fl-ink-accent, var(--accent));
-  background: rgba(var(--accent-rgb), 0.14);
-}
-
-.sky-catalog-card.perch .sky-catalog-icon {
-  border-radius: 50%;
-  color: var(--tone-attention);
-  background: color-mix(in srgb, var(--tone-attention) 16%, transparent);
-}
-
-.sky-catalog-name {
-  display: flex;
-  flex: 1;
-  align-items: center;
-  gap: 6px;
-  min-width: 0;
   color: var(--text);
-  font-size: 13.5px;
-  font-weight: 600;
+  font-weight: var(--fw-medium);
+  cursor: pointer;
 }
 
-.sky-catalog-title {
+.prs-chip[aria-expanded="true"] {
+  background: var(--press);
+}
+
+/* A long route name never takes the row: it ends in an ellipsis (its full
+   name is the menu's checked row). */
+.prs-chip .ui-chip-label {
+  max-width: 14ch;
   overflow: hidden;
   text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
-/* Rename on a card: the shelf's field (StopShelf.css), as wide as the name. */
-.sky-catalog-name .sky-saved-rename.fl-input.fl-input {
-  flex: 1;
-  width: auto;
-  min-width: 0;
-  height: 26px;
+/* Inline, in the status row while it works: thinner segments. The chip and
+   the segments are never cut (the sentence ends in an ellipsis instead);
+   "Step 2 of 5" goes first on a narrow tile, then the segments. */
+.prs-inline {
+  --pl-seg-w: 12px;
+  --pl-seg-h: 4px;
 }
 
-.sky-catalog-name .sky-saved-err {
-  position: absolute;
-  left: 12px;
-  top: 40px;
-  z-index: 1;
-  padding: 1px 6px;
-  border-radius: var(--radius-sm);
-  background: var(--panel);
+.tile-status:has(.prs-inline) {
+  container-type: inline-size;
 }
 
-.sky-catalog-summary {
-  display: -webkit-box;
-  overflow: hidden;
-  color: var(--muted);
-  font-size: 12px;
-  line-height: 1.4;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
+.tile-status-route:has(> .prs-inline) {
+  flex-shrink: 0;
+  min-width: auto;
 }
 
-.sky-catalog-badge {
-  flex: none;
-  padding: 0 6px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-pill);
-  color: var(--fl-ink-muted, var(--muted));
-  font-size: 10px;
-  font-weight: 500;
-  line-height: 15px;
-}
-
-.sky-catalog-badge.actor-you {
-  border-color: color-mix(in srgb, var(--tone-attention) 60%, var(--border));
-  color: var(--tone-attention);
-}
-
-.sky-catalog-badge.builtin {
-  border-style: dashed;
-}
-
-/* The star — on the shelf (and the floating palette) or not; on, it is
-   filled and gold, off an outline. */
-.sky-catalog-shelf.fl-icon-btn {
-  flex: none;
-}
-
-.sky-catalog-shelf.on {
-  color: var(--tone-attention);
-}
-
-.sky-catalog-shelf.on .mf-icon {
-  fill: currentColor;
-}
-
-.sky-catalog-card .vf-menu {
-  flex: none;
-}
-
-/* A saved stop's sub-steps: a box per step joined by a thread, a perch's
-   round and gold. */
-.sky-catalog-boxes {
-  position: relative;
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  min-height: 12px;
-}
-
-.sky-catalog-boxes::before {
-  content: "";
-  position: absolute;
-  left: 4px;
-  right: 4px;
-  top: 50%;
-  height: 1px;
-  background: var(--border);
-}
-
-.sky-catalog-boxes i {
-  position: relative;
-  width: 12px;
-  height: 10px;
-  border-radius: var(--radius-sm);
-  background: color-mix(in srgb, var(--accent) 70%, var(--muted));
-}
-
-.sky-catalog-boxes i.perch {
-  width: 10px;
-  border-radius: 50%;
-  background: var(--tone-attention);
-}
-
-.sky-catalog-more {
-  position: relative;
-  padding: 0 3px;
-  background: inherit;
-  color: var(--muted);
-  font-size: 10px;
-}
-
-.sky-catalog-card-foot {
-  display: flex;
-  justify-content: flex-end;
-  margin-top: auto;
-}
-
-/* Add: the secondary tier (.test-btn), shown on the picked card and under the
-   pointer so a full grid stays calm. */
-.sky-catalog-add.test-btn {
-  flex: none;
-  visibility: hidden;
-}
-
-.sky-catalog-card.active .sky-catalog-add,
-.sky-catalog-card:hover .sky-catalog-add {
-  visibility: visible;
-}
-
-@media (hover: none) {
-  .sky-catalog-add.test-btn {
-    visibility: visible;
-  }
-}
-
-/* Delete's question, on the card itself. */
-.sky-catalog-card .set-confirm {
-  margin: 2px 0 0;
-}
-
-.sky-catalog-empty {
-  margin: 4px 2px;
-  font-size: 12.5px;
-}
-
-.sky-catalog-hint {
-  margin: 0;
-  font-size: 11px;
-}
-
-/* --- Compact: the floating palette's cards (round 14) ---------------------
-   An icon, the name, two lines of what it does; the ★ shows on the picked / hovered card (or
-   when the block is on the shelf), so a full palette stays calm. */
-.sky-catalog-list.compact {
-  gap: 10px;
-}
-
-.sky-catalog-list.compact .sky-catalog-grid {
-  grid-template-columns: repeat(auto-fill, minmax(132px, 1fr));
-  gap: 6px;
-}
-
-.sky-catalog-list.compact.grouped .sky-catalog-section {
-  gap: 8px;
-}
-
-.sky-catalog-list.compact.grouped .sky-catalog-label {
-  font-size: var(--fs-xs);
-}
-
-.sky-catalog-list.compact .sky-catalog-card {
-  gap: 3px;
-  padding: 6px 4px 6px 8px;
-  border-radius: var(--radius-md);
-}
-
-/* A saved stop takes two columns: its name, its ⋯ and its boxes. */
-.sky-catalog-list.compact .sky-catalog-plan {
-  grid-column: span 2;
-}
-
-.sky-catalog-list.compact .sky-catalog-card-head {
-  gap: 6px;
-  min-height: 22px;
-}
-
-.sky-catalog-list.compact .sky-catalog-icon {
-  width: 22px;
-  height: 22px;
-  border-radius: var(--radius);
-}
-
-.sky-catalog-list.compact .sky-catalog-name {
-  font-size: 12.5px;
-}
-
-.sky-catalog-list.compact .sky-catalog-summary {
-  font-size: 11px;
-  /* Two lines: one cut "Give the session's agent…" before it said what the
-     stop does. */
-  -webkit-line-clamp: 2;
-}
-
-.sky-catalog-list.compact .sky-catalog-shelf.fl-icon-btn {
-  padding: 0 4px;
-}
-
-.sky-catalog-list.compact .sky-catalog-shelf:not(.on) {
-  opacity: 0;
-}
-
-.sky-catalog-list.compact .sky-catalog-card.active .sky-catalog-shelf,
-.sky-catalog-list.compact .sky-catalog-card:hover .sky-catalog-shelf,
-.sky-catalog-list.compact .sky-catalog-shelf:focus-visible {
-  opacity: 1;
-}
-
-@media (hover: none) {
-  .sky-catalog-list.compact .sky-catalog-shelf:not(.on) {
-    opacity: 1;
-  }
-}
-
-.sky-catalog-list.compact .sky-catalog-card .vf-menu summary {
-  padding: 0 4px;
-}
-
-/* The Session card (the palette's first): primary-tinted, as the shelf's
-   Session chip, since it starts something. */
-.sky-catalog-card.sky-catalog-session {
-  border-color: color-mix(in srgb, var(--accent) 70%, var(--border));
-  background: rgba(var(--accent-rgb), 0.12);
-}
-
-.sky-catalog-card.sky-catalog-session:hover {
-  border-color: var(--accent);
-}
-
-/* A phone: the card fills the screen. */
-@media (max-width: 640px) {
-  .sky-catalog {
-    width: 100vw;
-    height: 100vh;
-    max-width: none;
-    max-height: none;
-    padding: 12px;
-    border-radius: 0;
-  }
-
-  .sky-catalog-head h2 {
+@container (max-width: 560px) {
+  .prs-inline .pl-words {
     display: none;
   }
 }
 
-/* --- Sharing: Import / Export all beside the Saved routes label -----------
-   Quiet links at the label's far end; Import opens a row under it. */
-.sky-catalog-label-row {
-  display: flex;
-  align-items: center;
-  gap: 8px;
+@container (max-width: 340px) {
+  .prs-inline .pl-segs {
+    display: none;
+  }
 }
 
-.sky-catalog-label-row .sky-catalog-label {
-  flex: 1;
+/* Under a compact card: the strip fills its 22 px row. */
+.prs-strip {
+  flex: 1 1 auto;
 }
 
-.sky-catalog-share {
+.prs-lane {
   display: inline-flex;
-  gap: 10px;
-  font-size: var(--fs-sm);
+  align-items: center;
 }
 
-.sky-catalog-import {
+/* Not on a route: a quiet "Put on a route ▾" that shows while the status line
+   is hovered or focused within, or while its menu is open. */
+.prs-put {
+  opacity: 0;
+  color: var(--muted);
+  font-size: var(--fs-micro);
+  white-space: nowrap;
+}
+
+.tile-status:hover .prs-put,
+.prs-put:focus-visible,
+.prs-put.is-open {
+  opacity: 1;
+}
+
+@media (hover: none) {
+  .prs-put {
+    opacity: 1;
+  }
+}
+/* The Sky's intake lane (IntakeLane.tsx): a column of source blocks pinned to
+ * the sky's left edge; the Sky positions it (INTAKE_W, 240 plane px), this
+ * styles what is inside.
+ *
+ * It wears the session frame's calm look (SkyLine.css `.skl-frame-box` /
+ * `.skl-frame-bar`; the one Sky-object style, ux-lab SKY_OBJECT_STYLE.md):
+ * one hairline round a 14px-radius frame, a 30px title bar ("Intake", a muted
+ * count, quiet fold / expand icons), and inside it quiet rows, not filled
+ * cards — a source is a section under a hairline (a small outlined kind tag,
+ * its name 13px/600, two quiet chips), its waiting items one inset list
+ * (the id 13px/600 and Run on a row, the headline muted 11.5px under them).
+ * The Finished strip (LandingStrip.css) shares this chrome: .sky-lane, its
+ * head, its rail, its corner. */
+
+.sky-lane {
+  --lane-line: color-mix(in srgb, var(--muted) 30%, transparent);
+  --lane-hair: color-mix(in srgb, var(--muted) 20%, transparent);
+  position: relative;
+  box-sizing: border-box;
   display: flex;
-  flex-wrap: wrap;
+  flex-direction: column;
+  gap: 6px;
+  padding: 0 8px 8px;
+  max-height: 100%;
+  overflow-y: auto;
+  border: 1px solid var(--lane-line);
+  border-radius: var(--radius-lg);
+  background: color-mix(in srgb, var(--muted) 4%, var(--panel));
+  color: var(--text);
+}
+
+/* The title bar: the frame bar's strip — a faint tint, a bottom hairline,
+   the title in normal case. Sticky, so a long lane scrolls under it. */
+.sky-lane-head {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  flex: none;
   align-items: center;
   gap: 6px;
-  padding: 8px;
-  border: 1px solid var(--border);
+  box-sizing: border-box;
+  height: 30px;
+  margin: 0 -8px;
+  padding: 0 6px 0 12px;
+  border-bottom: 1px solid var(--lane-hair);
+  border-radius: var(--radius-lg) var(--radius-lg) 0 0;
+  background: color-mix(in srgb, var(--muted) 10%, var(--panel));
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1;
+  color: var(--text);
+}
+
+.sky-lane-title {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+/* The count: muted words beside the title, not a pill. */
+.sky-lane-head .fl-count {
+  flex: none;
+  margin: 0 auto 0 0;
+  padding: 0;
+  border: none;
+  background: none;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--muted);
+}
+
+.sky-lane-head .sky-lane-title:last-of-type {
+  margin-right: auto;
+}
+
+.sky-lane-toggle,
+.sky-lane-more {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  min-width: 22px;
+  height: 22px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--fl-ink-muted, var(--muted));
+  border-radius: var(--fl-btn-radius, var(--radius));
+  padding: 0 6px;
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.sky-lane-toggle:hover,
+.sky-lane-more:hover {
+  color: var(--text);
+  border-color: var(--lane-line, var(--border));
+  background: color-mix(in srgb, var(--muted) 10%, transparent);
+}
+
+.sky-lane-toggle:focus-visible,
+.sky-lane-more:focus-visible,
+.sky-lane-rail-icon:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+/* --- A source block: a quiet section, a hairline between two -------------- */
+
+.sky-lane-block {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  padding: 4px 4px 2px;
+  background: transparent;
+  border: 0 solid var(--lane-hair);
   border-radius: var(--radius-md);
 }
 
-.sky-catalog-import-link {
-  flex: 1 1 180px;
+.sky-lane-block + .sky-lane-block {
+  padding-top: 10px;
+  border-top-width: 1px;
+  border-radius: 0;
+}
+
+/* The tag and ⋯ sit on the title's first line; a long title wraps to a
+   second (a repo path at its "/", the view's <wbr>) and clamps there, the
+   full label in its tooltip. Normal case: the tag already says the kind. */
+.sky-lane-block-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 7px;
   min-width: 0;
 }
 
-.sky-catalog-import-lines {
-  flex: 1 1 100%;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-  font-size: var(--fs-sm);
-  color: var(--fl-ink-muted, var(--muted));
+/* The kind tag: small, muted, outlined — the kind's colour only on its edge
+   (Flights.css's filled `.fl-kind-badge` stays the Board's). */
+.sky-lane .fl-kind-badge {
+  --lane-kind: var(--muted);
+  flex: none;
+  box-sizing: border-box;
+  margin: 1px 0 0;
+  padding: 2px 5px;
+  border: 1px solid color-mix(in srgb, var(--lane-kind) 45%, transparent);
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 0;
+  line-height: 1.1;
 }
 
-.sky-catalog-import-lines .error {
-  color: var(--danger);
+.sky-lane .fl-kind-badge-tickets {
+  --lane-kind: var(--accent);
+}
+
+.sky-lane .fl-kind-badge-prs {
+  --lane-kind: var(--green);
+}
+
+.sky-lane .fl-kind-badge-issues {
+  --lane-kind: var(--tone-waiting);
+}
+
+.sky-lane-block-head .sky-lane-more {
+  margin-top: -2px;
+}
+
+.sky-lane-block-name {
+  flex: 1 1 auto;
+  min-width: 0;
+  padding-top: 1px;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.3;
+  color: var(--text);
+  overflow: hidden;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow-wrap: anywhere;
+}
+
+/* A source the settings don't name (items arrived from it all the same): a
+   dashed edge says it is not one of yours; the tooltip says why it's here. */
+.sky-lane-block-stray {
+  padding: 8px;
+  border-width: 1px;
+  border-style: dashed;
+  border-radius: var(--radius-md);
+}
+
+.sky-lane-block + .sky-lane-block-stray {
+  border-radius: var(--radius-md);
+}
+
+.sky-lane-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.sky-lane-auto,
+.sky-lane-stops {
+  box-sizing: border-box;
+  font-size: 11.5px;
+  line-height: 1.25;
+  padding: 1px 7px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--lane-hair, var(--border));
+  color: var(--muted);
+  background: transparent;
+  white-space: nowrap;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Auto-start on: the green is a dot, the words stay muted. */
+.sky-lane-auto.on::before {
+  content: "";
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  margin: 0 5px 1px 0;
+  border-radius: 50%;
+  background: var(--green);
+  vertical-align: middle;
+}
+
+/* The stops chip: "Chain  built-in ✎" / "Chain  Payments stops ✎" — the
+   source's default chain, and a button that edits it on the board. The
+   button is bare; the pill inside is the chip. It reads as pressable at rest
+   (the muted key, the pencil) and lights its edge on hover / focus. While the
+   source's editor chain is on the board it stays lit and says "editing…". */
+.sky-lane-chips .sky-lane-flyway-btn {
+  display: inline-flex;
+  min-width: 0;
+  max-width: 100%;
+  height: auto;
+  padding: 0;
+  border: none;
+  border-radius: var(--radius-pill);
+  background: transparent;
+  cursor: pointer;
+}
+
+.sky-lane-chips .sky-lane-flyway-btn:hover:not(:disabled) {
+  background: transparent;
+}
+
+.sky-lane-stops {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 5px;
+  min-width: 0;
+}
+
+.sky-lane-stops-key {
+  flex: none;
+  color: var(--muted);
+}
+
+.sky-lane-flyway {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.sky-lane-stops-edit {
+  flex: none;
+  color: var(--muted);
+  opacity: 0.6;
+}
+
+.sky-lane-flyway-btn:hover .sky-lane-stops,
+.sky-lane-flyway-btn:focus-visible .sky-lane-stops {
+  border-color: color-mix(in srgb, var(--accent) 55%, transparent);
+  background: rgba(var(--accent-rgb), 0.06);
+}
+
+.sky-lane-flyway-btn:hover .sky-lane-stops-edit,
+.sky-lane-flyway-btn:focus-visible .sky-lane-stops-edit {
+  color: var(--accent);
+  opacity: 1;
+}
+
+.sky-lane-chips .sky-lane-flyway-btn:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.sky-lane-stops.own .sky-lane-flyway {
+  color: var(--accent);
+}
+
+.sky-lane-stops.editing {
+  border-color: rgba(var(--accent-rgb), 0.55);
+  background: rgba(var(--accent-rgb), 0.1);
+}
+
+.sky-lane-stops.editing .sky-lane-stops-edit {
+  color: var(--accent);
+  opacity: 1;
+  font-style: italic;
+}
+
+.sky-lane-empty {
+  font-size: 11.5px;
+  line-height: 1.35;
+  margin: 0;
+  padding: 0 2px 2px;
+  color: var(--muted);
+}
+
+/* "No sources yet." straight under the bar. UX unity pass 2 (judge m6): at
+   the All view's fit it came out at ~7px, so it is counter-scaled with the
+   sky's zoom to read ≥ 11px on screen down to the Fit floor (62 %). */
+.sky-lane-head + .sky-lane-empty {
+  padding: 6px 4px 2px;
+  font-size: clamp(12px, calc(11px / var(--sky-z, 1)), 18px);
+}
+
+/* --- Waiting items: one inset list, a hairline between rows --------------- */
+
+.sky-lane-items,
+.sky-lane-stubs {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.sky-lane-items {
+  border: 1px solid var(--lane-hair, var(--border));
+  border-radius: var(--radius-md);
+  background: var(--panel);
+  overflow: hidden;
+}
+
+.sky-lane-items > li + li {
+  border-top: 1px solid var(--lane-hair, var(--border));
+}
+
+.sky-lane-stubs {
+  gap: 4px;
+}
+
+/* A row: the id and Run on the first line, the headline under them (the
+   words span wraps onto its own line). */
+.sky-lane-item-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 8px;
+  padding: 6px 6px 7px 9px;
+}
+
+.sky-lane-item-words {
+  display: contents;
+  font-size: 13px;
+}
+
+.sky-lane-item-ref {
+  flex: 1 1 0;
+  min-width: 0;
+  order: 0;
+  font-family: var(--mono, ui-monospace, SFMono-Regular, Menlo, monospace);
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.sky-lane-item-headline {
+  order: 2;
+  flex: 1 0 100%;
+  min-width: 0;
+  font-size: 11.5px;
+  line-height: 1.35;
+  color: var(--muted);
+  overflow: hidden;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow-wrap: anywhere;
+}
+
+.sky-lane-fly.fl-btn {
+  order: 1;
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 44px;
+  height: 24px;
+  box-sizing: border-box;
+  padding: 0 10px;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+/* Run is the primary act, but a lane of them must not shout: a soft accent
+   tint at rest, the solid primary under the pointer or the keyboard. */
+.sky-lane .sky-lane-fly.btn-primary:not(:hover):not(:focus-visible):not(:disabled) {
+  border: 1px solid color-mix(in srgb, var(--accent) 40%, transparent);
+  background: rgba(var(--accent-rgb), 0.1);
+  color: var(--accent);
+}
+
+.sky-lane-error {
+  font-size: 11.5px;
+  margin: 0;
+  padding: 0 9px 7px;
+}
+
+.sky-lane-n-more {
+  font-size: 11.5px;
+  padding: 5px 9px;
+  color: var(--muted);
+}
+
+/* --- Started sessions: a stub out of the block's right edge ---------------- */
+
+.sky-lane-stub {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-right: -12px;
+  font-size: 11.5px;
+  color: var(--muted);
+  min-width: 0;
+}
+
+.sky-lane-stub-name {
+  order: -1;
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  margin-left: auto;
+}
+
+.sky-lane-stub-line {
+  flex: none;
+  width: 22px;
+  height: 0;
+  border-top: 1.5px solid rgba(var(--accent-rgb), 0.6);
+  position: relative;
+}
+
+.sky-lane-stub-line::after {
+  content: "";
+  position: absolute;
+  right: -1px;
+  top: -4.5px;
+  border: 4px solid transparent;
+  border-left: 6px solid rgba(var(--accent-rgb), 0.6);
+  border-right: 0;
+}
+
+/* --- Folded: one quiet tag per source with its count ---------------------- */
+
+.sky-lane-rail {
+  width: 44px;
+  align-items: center;
+  padding: 6px 4px 8px;
+  gap: 8px;
+  border-radius: var(--radius-lg);
+}
+
+.sky-lane-rail > .sky-lane-toggle {
+  margin-bottom: 2px;
+}
+
+.sky-lane-rail-icon.fl-kind-badge {
+  position: relative;
+  margin: 0;
+  min-width: 30px;
+  padding: 5px 4px;
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+  text-align: center;
+}
+
+.sky-lane-rail-icon.fl-kind-badge:hover {
+  color: var(--text);
+  background: color-mix(in srgb, var(--muted) 10%, transparent);
+}
+
+.sky-lane-rail-count {
+  position: absolute;
+  top: -6px;
+  right: -7px;
+  min-width: 15px;
+  padding: 2px 3px;
+  border-radius: var(--radius-pill);
+  border: 1px solid color-mix(in srgb, var(--accent) 40%, transparent);
+  font-size: 9.5px;
+  font-weight: 600;
+  line-height: 1;
+  color: var(--accent);
+  background: var(--panel);
+  box-sizing: border-box;
+}
+
+/* --- Level of detail (lib/skyLayout lodFor) -------------------------------
+   The lane's type scale is the session frames' at the same zoom: the title
+   bar and the sources' names grow a little under 80% as a frame's name does
+   (mid, at most 1.3×); nothing else grows, and from far (under 62%) nothing
+   grows at all — the frame bar's type there is fixed too. Far keeps the
+   frame's silhouette: the bar, the tags and the names; the chips, the items
+   and the stubs wait for nearer. */
+.sky-intake[data-lod="far"] :is(.sky-lane-block-head button, .sky-lane-block-head details, .sky-lane-chips, .sky-lane-items, .sky-lane-stubs, .sky-lane-error, .sky-lane-n-more, .sky-lane-block > .sky-lane-empty) {
+  display: none;
+}
+
+.sky-intake[data-lod="mid"] {
+  --sky-mid: clamp(1, calc(0.8 / var(--sky-z, 1)), 1.3);
+}
+
+.sky-intake[data-lod="mid"] :is(.sky-lane-title, .sky-lane-block-name) {
+  font-size: calc(13px * var(--sky-mid));
+}
+
+/* Judge pass 2 m7: zoomed out, the card's own words read at the frames'
+   glance size on screen — its title ~13px, its empty line ~12px — not ~10px
+   (counter-scaled by 1/zoom, at most 1.6×, as SkyChain.css --sky-g). */
+.sky-intake:not([data-lod="far"]) {
+  --sky-lane-g: clamp(1, calc(1 / var(--sky-z, 1)), 1.6);
+}
+
+.sky-intake:not([data-lod="far"]) .sky-lane-head .sky-lane-title {
+  font-size: calc(13px * var(--sky-lane-g));
+}
+
+.sky-intake:not([data-lod="far"]) .sky-lane-head + .sky-lane-empty {
+  font-size: calc(12px * var(--sky-lane-g));
+}
+
+/* --- A sky object (round 12): the head is its handle ------------------------
+   The head drags the lane (drag mode); ▸ / ▾ or a double-click expands it.
+   Expanded, every waiting item is listed and its headline reads in full. */
+.sky[data-tool="drag"] .sky-intake .sky-lane-head,
+.sky[data-tool="drag"] .sky-intake .sky-lane-rail {
+  cursor: grab;
+}
+
+.sky-intake .sky-lane-head :is(button, .fl-count) {
+  cursor: pointer;
+}
+
+.sky-lane[data-open] .sky-lane-item-headline {
+  display: block;
+  -webkit-line-clamp: unset;
+  overflow: visible;
+}
+
+.sky-lane[data-open] .sky-lane-item-ref {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.sky-lane[data-open] .sky-lane-stub-name {
+  white-space: normal;
+}
+
+/* The corner handle (round 12): the card's look, pinned to the lane's corner.
+   The lane scrolls inside, so the handle sticks to the frame, not the list. */
+.sky-lane > .sky-lane-resize {
+  /* Last in the column: auto margin pushes it to the frame's bottom when the
+     list is short; sticky keeps it in view when the list scrolls. */
+  position: sticky;
+  align-self: flex-end;
+  margin-top: auto;
+  margin-bottom: -8px;
+  margin-right: -8px;
+  bottom: -8px;
+  flex: 0 0 16px;
+}
+
+/* --- Round 17 polish ----------------------------------------------------------
+   The lane as a sky object: the one ring (SkySelection.css draws it selected,
+   replacing Sky.css's dashed one), transparent at rest, its hover when the
+   head (its handle) is hovered, raised in the hand. */
+.sky .sky-intake > .sky-lane {
+  outline: calc(1px / var(--sky-z, 1)) solid transparent;
+  outline-offset: calc(2px / var(--sky-z, 1));
+  transition: outline-color 120ms ease, box-shadow 120ms ease;
+}
+
+.sky .sky-intake > .sky-lane:where(:has(> .sky-lane-head:hover)) {
+  outline-color: color-mix(in srgb, var(--accent) 50%, transparent);
+}
+
+.sky .sky-intake.is-dragging > .sky-lane {
+  box-shadow: var(--sky-shadow-raised);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sky .sky-intake > .sky-lane {
+    transition: none;
+  }
+}
+/* A ticketing source's repo list (RepoListField.tsx): one row per repo — the
+   URL, then (with two or more) its optional hint and a Remove. */
+.tk-repo-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
+
+.tk-repo-row .tk-repo-url {
+  flex: 2 1 220px;
+  min-width: 0;
+}
+
+.tk-repo-row .tk-repo-hint {
+  flex: 1 1 140px;
+  min-width: 0;
+}
+
+.tk-repo-row .tk-repo-remove {
+  flex: none;
+}
+
+/* Rows that wrap (a narrow window puts the hint under its URL) must still read
+   as one repo each: tighter inside a row than between rows. */
+.tk-repos {
+  gap: 10px;
+}
+
+.tk-repo-row {
+  row-gap: 4px;
+}
+/* Intake → Epics (EpicsTab.tsx). The rows reuse the work-list classes
+ * (.pr-open-item & co.); these are only what an epic row has that a ticket
+ * row doesn't: a name rather than a reference, and its labels. */
+.ik-epic-name {
+  font-weight: 600;
+  color: var(--text);
+  text-decoration: none;
+}
+.ik-epic-name:hover {
+  text-decoration: underline;
+}
+.ik-epic-labels {
+  color: var(--muted, inherit);
+}
+/* Incoming, a view of its own (SPEC §8.4.2, T-053): a page under the two
+   top bars over the view under it — the same box as Settings
+   (settings/SettingsDialog.css #settings-page). Tokens only; colour only in
+   status icons and route dots (SPEC §4.3). */
+#incoming-page.modal.inc-page {
+  inset: var(--topbar-h, 40px) 0 0 0;
+  z-index: 50;
+  background: var(--bg);
+  display: block;
+  overflow: auto;
+}
+body:has(.mf-bottom-bar) #incoming-page.inc-page {
+  bottom: var(--bottom-bar-h);
+}
+.inc-wrap {
+  max-width: calc(var(--s6) * 25);
+  margin: 0 auto;
+  padding: var(--s5) var(--s5) var(--s6);
+  box-sizing: border-box;
+}
+/* The Intake panel's frame rules (IntakeDialog.css) were a card's: the page
+   is no card. */
+#incoming-page #intake-panel {
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+  width: auto;
+  max-width: none;
+  max-height: none;
+  padding: 0;
+  margin: 0;
+}
+
+/* The title row: "Incoming", its pill, one line; the page's buttons. */
+.inc-head {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--s3);
+  margin-bottom: var(--s3);
+}
+.inc-head-text {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.inc-title {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  margin: 0;
+  font-size: var(--fs-xl);
+  font-weight: var(--fw-semibold);
+  line-height: 1.3;
+  color: var(--text);
+}
+.inc-pill {
+  padding: 0 var(--s2);
+  border-radius: var(--r10);
+  background: var(--panel-2);
+  color: var(--muted);
+  font-size: var(--fs-micro);
+  font-weight: var(--fw-medium);
+  line-height: 18px;
+}
+.inc-line {
+  margin: var(--s1) 0 0;
+  color: var(--muted);
+  font-size: var(--fs-md);
+  line-height: var(--lh);
+}
+.inc-head-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  flex: none;
+}
+.inc-seg {
+  margin: var(--s2) 0 var(--s4);
+}
+
+/* A ticket source's heading: its route and Auto-start before Edit. */
+.inc-src-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s3);
+}
+.inc-takes {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s2);
+  color: var(--muted);
+  font-size: var(--fs-sm);
+  white-space: nowrap;
+}
+.inc-route-chip {
+  cursor: pointer;
+}
+.inc-auto {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s2);
+  color: var(--muted);
+  font-size: var(--fs-sm);
+}
+/* The source editor is a dialog drawn in place: its heading slot holds no box. */
+.ik-editor:has(> .ui-dlg-layer) {
+  display: contents;
+}
+
+/* Start ▾: one split button. */
+.ik-split {
+  display: inline-flex;
+  align-items: stretch;
+}
+.ik-split > .pr-review-btn:first-child {
+  border-top-right-radius: 0;
+  border-bottom-right-radius: 0;
+}
+.ik-split > .ik-start-more {
+  border-top-left-radius: 0;
+  border-bottom-left-radius: 0;
+  border-left: 1px solid color-mix(in srgb, currentColor 25%, transparent);
+  padding-left: var(--s1);
+  padding-right: var(--s1);
+  min-width: 0;
+}
+/* A started item: its route's dots and "Running in csv-export". */
+.ik-running-in {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s2);
+  color: var(--muted);
+  font-size: var(--fs-sm);
+  white-space: nowrap;
+}
+.ik-skipped {
+  margin: var(--s3) 0 0;
+  font-size: var(--fs-sm);
+}
+
+/* "Connect another source" at the foot. */
+.inc-connect {
+  display: flex;
+  align-items: center;
+  gap: var(--s3);
+  margin-top: var(--s4);
+  font-size: var(--fs-sm);
+}
+/* Ideas, a section of Your list (SPEC §8.4.3, T-054; components/work/
+   IdeasTab.tsx). Tokens only; no colour but the theme's own (SPEC §4.3). */
+.yl-ideas {
+  max-width: calc(var(--s6) * 25);
+  margin: var(--s5) 0 0;
+  padding: 0 var(--s2) var(--s6);
+  box-sizing: border-box;
+}
+.yl-head {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  padding: 0 var(--s3);
+  color: var(--text);
+}
+.yl-title {
+  margin: 0;
+  font-size: var(--fs-md);
+  font-weight: var(--fw-semibold);
+}
+.yl-n {
+  color: var(--muted);
+  font-size: var(--fs-sm);
+}
+.yl-grow {
+  flex: 1 1 auto;
+}
+.yl-auto {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s2);
+  color: var(--muted);
+  font-size: var(--fs-sm);
+}
+
+/* The head line: off "Ideas wait here until you start one."; on, the rule. */
+.yl-hint {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--s2);
+  margin: var(--s3) 0 0;
+  padding: var(--s2) var(--s3);
+  border-radius: var(--r8);
+  background: var(--panel-2);
+  color: var(--muted);
+  font-size: var(--fs-sm);
+  line-height: var(--lh);
+}
+.yl-hint > .mf-icon,
+.yl-hint > svg {
+  flex: none;
+  margin-top: 2px;
+}
+.yl-hint b {
+  color: var(--text);
+  font-weight: var(--fw-semibold);
+}
+.yl-hold {
+  display: block;
+  margin-top: var(--s1);
+}
+.yl-rule {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s4);
+  margin: var(--s2) 0 0;
+  padding: var(--s2) var(--s3);
+  color: var(--muted);
+  font-size: var(--fs-sm);
+}
+.yl-num {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s2);
+}
+.yl-num-input {
+  width: calc(var(--s6) * 2);
+  padding: var(--s1) var(--s2);
+  border: 1px solid var(--border);
+  border-radius: var(--r6);
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+}
+
+/* "An idea for later…" */
+.yl-add {
+  margin: var(--s3) 0 var(--s2);
+}
+.yl-add-input {
+  display: block;
+  width: 100%;
+  box-sizing: border-box;
+  min-height: calc(var(--s6) + var(--s2));
+  padding: var(--s2) var(--s3);
+  border: 1px solid var(--border);
+  border-radius: var(--r8);
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+  font-size: var(--fs-md);
+  line-height: var(--lh);
+  resize: vertical;
+}
+.yl-add-input::placeholder {
+  color: var(--muted);
+}
+.yl-split-ask {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  margin-top: var(--s2);
+  color: var(--muted);
+  font-size: var(--fs-sm);
+}
+
+/* The rows: grip · text over its line · Start ▾. */
+.yl-rows {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.yl-row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--s3);
+  padding: var(--s3);
+  border-radius: var(--r8);
+}
+.yl-row:hover {
+  background: var(--panel);
+}
+.yl-row.is-over {
+  box-shadow: inset 0 2px 0 var(--accent);
+}
+.yl-grip {
+  display: inline-grid;
+  place-items: center;
+  width: var(--s5);
+  height: var(--s5);
+  padding: 0;
+  border: 0;
+  border-radius: var(--r6);
+  background: transparent;
+  color: var(--muted);
+  cursor: grab;
+}
+.yl-grip.is-still {
+  cursor: default;
+}
+.yl-main {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s1);
+  min-width: 0;
+}
+.yl-text {
+  color: var(--text);
+  font-size: var(--fs-md);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.yl-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s2);
+  color: var(--muted);
+  font-size: var(--fs-sm);
+}
+.yl-route-chip {
+  cursor: pointer;
+}
+.yl-note {
+  color: var(--muted);
+  font-size: var(--fs-sm);
+}
+.yl-acts {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s1);
+}
+.yl-running {
+  font-size: var(--fs-sm);
+}
+
+/* Start ▾: one split button. */
+.yl-split {
+  display: inline-flex;
+  align-items: stretch;
+}
+.yl-split > .yl-start {
+  border-top-right-radius: 0;
+  border-bottom-right-radius: 0;
+}
+.yl-split > .yl-start-more {
+  border-top-left-radius: 0;
+  border-bottom-left-radius: 0;
+  border-left-width: 0;
+  padding-left: var(--s1);
+  padding-right: var(--s1);
+  min-width: 0;
+}
+
+.yl-empty {
+  margin: var(--s2) var(--s3);
+  font-size: var(--fs-sm);
+}
+.yl-done {
+  margin-top: var(--s2);
+}
+.yl-done .yl-text {
+  color: var(--muted);
+}
+
+/* Schedule it… */
+.yl-sched-text {
+  margin: 0 0 var(--s3);
+  color: var(--text);
+}
+.yl-sched-when {
+  display: flex;
+  gap: var(--s2);
+  margin-bottom: var(--s3);
+}
+.yl-sched-problem {
+  margin: var(--s2) 0 0;
+  font-size: var(--fs-sm);
+}
+
+/* Routes › Running by itself › Starts by itself: Ideas, with Stop. */
+.yl-starts-row {
+  display: grid;
+  grid-template-columns: auto auto minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: var(--s3);
+  padding: var(--s2) var(--s3);
+  color: var(--text);
+}
+.yl-starts-name {
+  font-weight: var(--fw-medium);
+}
+.yl-starts-what {
+  color: var(--muted);
+  font-size: var(--fs-sm);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* On Your list the To-do board (todo/TodoDialog, its own scrolling panes)
+   keeps most of the height and the page scrolls on to Ideas, whose head
+   shows under it. */
+#decisions-view.dc-has-board:has(> #ideas-section) {
+  overflow: auto;
+}
+#decisions-view:has(> #ideas-section) > .todo-body {
+  flex: none;
+  height: max(320px, 62vh);
 }
 /* Routes › Running by itself (RunningList.tsx) — prefix rl-. Tokens only
  * (styles/tokens.css). Colour only in the status icons and the line's stops
@@ -15009,100 +16168,204 @@ p.dc-muted {
 .rp-row-line {
   min-width: 0;
 }
-/* The tile's route slot (grid/PaneRouteStrip.tsx; SPEC §5.4, §7.4): the
-   route chip, the strip-size progress line and "Step 2 of 5". Tokens only;
-   colour only in the segments (the route's dots). The slot's row itself is
-   PaneStatus.css (.tile-status-route, .tile-route-strip). */
+/* Incoming › Scheduled (components/work/ScheduledTab, SPEC §8.4.2): rows of
+   what starts on a timer. Tokens only; colour only in status icons (the red
+   st-failed of a run that failed or did not start) — a red row is its icon
+   and its words, never a tinted band (SPEC §4.3). */
 
-.prs {
-  min-width: 0;
-}
-
-.prs .pl-strip-row {
-  height: auto;
-  font-size: var(--fs-micro);
-}
-
-/* The chip is ui/Chip's look, pressed for the switch menu. */
-.prs-chip {
-  flex: none;
-  gap: var(--s1);
-  white-space: nowrap;
+/* A heading over a group of rows: icon, words, a count, a muted hint. */
+.scd-head {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--s2);
+  margin: 0;
+  padding: var(--s4) var(--s3) var(--s2);
+  font-size: var(--fs-sm);
+  font-weight: var(--fw-semibold);
   color: var(--text);
+}
+.scd-head:first-child {
+  padding-top: var(--s2);
+}
+.scd-count {
+  color: var(--muted);
   font-weight: var(--fw-medium);
-  cursor: pointer;
+}
+.scd-head-hint {
+  color: var(--muted);
+  font-weight: normal;
 }
 
-.prs-chip[aria-expanded="true"] {
-  background: var(--press);
+/* One row: icon · name, then its lines · the buttons on the right. */
+.scd-row {
+  display: grid;
+  grid-template-columns: 18px minmax(0, 1fr) auto;
+  column-gap: var(--s3);
+  row-gap: 2px;
+  align-items: center;
+  padding: var(--s2) var(--s3);
+  border-radius: var(--r8);
 }
-
-/* A long route name never takes the row: it ends in an ellipsis (its full
-   name is the menu's checked row). */
-.prs-chip .ui-chip-label {
-  max-width: 14ch;
+.scd-row:hover {
+  background: var(--hover);
+}
+.scd-row.is-cur {
+  background: var(--sel);
+}
+.scd-ico {
+  grid-column: 1;
+  grid-row: 1;
+  display: inline-grid;
+  place-items: center;
+  color: var(--muted);
+}
+.scd-t {
+  grid-column: 2;
+  grid-row: 1;
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  min-width: 0;
+  font-weight: var(--fw-medium);
+  color: var(--text);
   overflow: hidden;
   text-overflow: ellipsis;
-}
-
-/* Inline, in the status row while it works: thinner segments. The chip and
-   the segments are never cut (the sentence ends in an ellipsis instead);
-   "Step 2 of 5" goes first on a narrow tile, then the segments. */
-.prs-inline {
-  --pl-seg-w: 12px;
-  --pl-seg-h: 4px;
-}
-
-.tile-status:has(.prs-inline) {
-  container-type: inline-size;
-}
-
-.tile-status-route:has(> .prs-inline) {
-  flex-shrink: 0;
-  min-width: auto;
-}
-
-@container (max-width: 560px) {
-  .prs-inline .pl-words {
-    display: none;
-  }
-}
-
-@container (max-width: 340px) {
-  .prs-inline .pl-segs {
-    display: none;
-  }
-}
-
-/* Under a compact card: the strip fills its 22 px row. */
-.prs-strip {
-  flex: 1 1 auto;
-}
-
-.prs-lane {
-  display: inline-flex;
-  align-items: center;
-}
-
-/* Not on a route: a quiet "Put on a route ▾" that shows while the status line
-   is hovered or focused within, or while its menu is open. */
-.prs-put {
-  opacity: 0;
-  color: var(--muted);
-  font-size: var(--fs-micro);
   white-space: nowrap;
 }
-
-.tile-status:hover .prs-put,
-.prs-put:focus-visible,
-.prs-put.is-open {
-  opacity: 1;
+.scd-chip {
+  padding: 0 var(--s2);
+  border-radius: var(--r10);
+  background: var(--panel-2);
+  color: var(--muted);
+  font-size: var(--fs-micro);
+  font-weight: var(--fw-medium);
+  line-height: 18px;
+}
+.scd-m {
+  grid-column: 2;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  column-gap: var(--s3);
+  row-gap: 2px;
+  min-width: 0;
+  font-size: var(--fs-sm);
+  color: var(--muted);
+}
+.scd-m > span {
+  min-width: 0;
+}
+.scd-last {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s1);
+}
+/* The words of a failed run stay the text colour: its icon carries the red. */
+.scd-last.is-failed {
+  color: var(--text);
+}
+.scd-a {
+  grid-column: 3;
+  grid-row: 1 / span 3;
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+}
+/* What opens under a row: the schedule row, the whole form, the folder
+   question, the recent runs. */
+.scd-under {
+  grid-column: 2 / -1;
+  min-width: 0;
+}
+.scd-under:empty {
+  display: none;
+}
+.scd-fold {
+  font-size: var(--fs-sm);
+  color: var(--muted);
+}
+.scd-fold > summary {
+  cursor: pointer;
+  width: max-content;
+}
+.scd-fold[open] > summary {
+  margin-bottom: var(--s1);
+}
+.scd-history {
+  margin: 0 0 var(--s1);
+  padding-left: var(--s4);
+}
+.scd-edit {
+  margin: var(--s2) 0;
 }
 
-@media (hover: none) {
-  .prs-put {
-    opacity: 1;
-  }
+/* Run now ▾: one split button. */
+.scd-split {
+  display: inline-flex;
+  align-items: stretch;
+}
+.scd-split > .scd-run,
+.scd-split > :first-child {
+  border-top-right-radius: 0;
+  border-bottom-right-radius: 0;
+}
+.scd-split > .scd-more {
+  border-top-left-radius: 0;
+  border-bottom-left-radius: 0;
+  border-left: 1px solid color-mix(in srgb, currentColor 25%, transparent);
+  padding-left: var(--s1);
+  padding-right: var(--s1);
+  min-width: 0;
+}
+.scd-more-solo {
+  padding-left: var(--s1);
+  padding-right: var(--s1);
+  min-width: 0;
+}
+.scd-add {
+  margin: var(--s2) 0 0 var(--s1);
+}
+.scd-add > .scd-more {
+  border-left-color: transparent;
+}
+
+.scd-none,
+.scd-note,
+.scd-load-error {
+  margin: 0;
+  padding: var(--s2) var(--s3);
+  font-size: var(--fs-sm);
+}
+.scd-note {
+  color: var(--muted);
+}
+
+/* The lower bar's Scheduled tab: a red dot and "1 failed". */
+.scd-failed-mark {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s1);
+  margin-left: var(--s2);
+  color: var(--muted);
+  font-weight: normal;
+}
+.scd-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--danger, var(--red));
+  flex: none;
+}
+/* The tile's decision card (grid/PaneDecision). Imported by its component,
+   unlayered like DecisionCard.css, so it can overrule that sheet's own
+   container query (PaneStatus.css is in the components layer, which an
+   unlayered rule always beats).
+
+   "Yes → what it does" shows only on the focused tile; the Yes button's
+   tooltip carries it everywhere else (SPEC §5.4). */
+.pane-decision[data-focused="false"] .dcc-eff {
+  display: none;
 }
 /* The shelf at the Sky's foot (StopShelf.tsx): one row, Stops — Blocks (the
    Session chip, the default kinds), Multi-step (the saved stops), then All
@@ -15814,6 +17077,117 @@ p.dc-muted {
     8px 8px 0 0 color-mix(in srgb, var(--tone-working) 60%, transparent);
 }
 
+/* --- A stop is a solid dot (T-046; SPEC §4.3, §7.4) ---------------------------
+   One colour per state, solid, no outline: done green with a check, the
+   current stop in its state's colour with a soft 4 px halo (working: the
+   text colour; needs you or paused: amber; failed: red; held for a limit:
+   muted), to come grey with its name at 62%. The glyph is drawn in the
+   board's own colour on a coloured dot and in the text colour on grey; the
+   kind's family colours stay off the dot (colour means state). `--dot` is
+   the fill, so a folded group stacks two dots of the same colour. */
+.sky-node.is-dot {
+  --dot: color-mix(in srgb, var(--muted) 55%, var(--bg));
+  --dot-ink: var(--text);
+}
+.light .sky-node.is-dot {
+  --dot: color-mix(in srgb, var(--muted) 42%, var(--bg));
+}
+.sky-node.is-dot.st-done {
+  --dot: var(--done);
+  --dot-ink: var(--bg);
+}
+.sky-node.is-dot.st-current {
+  --dot: var(--text);
+  --dot-ink: var(--bg);
+}
+.sky-node.is-dot:is(.st-perched, .st-paused) {
+  --dot: var(--attn);
+  --dot-ink: var(--bg);
+}
+.sky-node.is-dot:is(.st-halted, .st-failed) {
+  --dot: var(--danger);
+  --dot-ink: var(--bg);
+}
+.sky-node.is-dot.st-current.is-held {
+  --dot: var(--muted);
+  --dot-ink: var(--bg);
+}
+.sky-chain .sky-node.is-dot .sky-tile {
+  border: 0;
+  border-radius: 50%;
+  background: var(--dot);
+  box-shadow: none;
+}
+.sky-chain .sky-node.is-dot:is(.st-current, .st-perched, .st-paused, .st-halted) .sky-tile {
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--dot) 25%, transparent);
+}
+.sky-chain .sky-node.is-dot.is-group .sky-tile {
+  box-shadow:
+    4px 0 0 -1px var(--bg),
+    4px 0 0 0 var(--dot),
+    8px 0 0 -1px var(--bg),
+    8px 0 0 0 color-mix(in srgb, var(--dot) 70%, transparent);
+}
+.sky-chain .sky-node.is-dot .sky-tile-icon {
+  color: var(--dot-ink);
+  opacity: 1;
+}
+.sky-chain .sky-node.is-dot.st-skipped .sky-tile {
+  opacity: 0.55;
+}
+.sky-chain .sky-node.is-dot:is(.st-pending, .st-edit) > .sky-node-title {
+  color: color-mix(in srgb, var(--text) 62%, transparent);
+}
+.sky-chain .sky-node.is-dot:hover .sky-tile {
+  box-shadow: 0 0 0 4px var(--hover);
+}
+
+/* --- The bird above the current stop (T-046) -----------------------------------
+   One bird flies over each session's current stop: never standing on it
+   (no disc, no perch), in the text colour (no state colour: the dot under it
+   says the state), wings beating about the shoulder hinge (SkyFlock.css's
+   beat) and a slow hover. Reduce motion (the setting or the system's) stills
+   both: the bird is drawn still in the same place. */
+.sky-chain .fl-bird-marker.sky-chain-bird,
+.sky-chain .fl-bird-marker.sky-kid-bird {
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+  color: var(--text);
+  pointer-events: none;
+  transform: translate(-50%, calc(-100% - 6px));
+}
+.light .sky-chain .fl-bird-marker:is(.sky-chain-bird, .sky-kid-bird) {
+  color: var(--muted);
+}
+.sky-chain .fl-bird-marker:is(.sky-chain-bird, .sky-kid-bird) .fl-bird-big {
+  animation: sky-bird-hover 2.6s ease-in-out infinite;
+}
+.sky-chain .fl-bird-marker:is(.sky-chain-bird, .sky-kid-bird) .fl-sprite-wings {
+  animation: fl-sprite-flap 0.95s ease-in-out infinite;
+}
+@keyframes sky-bird-hover {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-3px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sky-chain .fl-bird-marker:is(.sky-chain-bird, .sky-kid-bird) .fl-bird-big,
+  .sky-chain .fl-bird-marker:is(.sky-chain-bird, .sky-kid-bird) .fl-sprite-wings {
+    animation: none;
+  }
+}
+.sky[data-still] .sky-chain .fl-bird-marker:is(.sky-chain-bird, .sky-kid-bird) .fl-bird-big,
+.sky[data-still] .sky-chain .fl-bird-marker:is(.sky-chain-bird, .sky-kid-bird) .fl-sprite-wings {
+  animation: none;
+}
+
 /* Selection, the Sky's multi-selection, a wire's possible drop. */
 .sky-node.is-selected .sky-tile,
 .sky-node:focus-visible .sky-tile {
@@ -16138,7 +17512,7 @@ p.dc-muted {
   outline-offset: 2px;
 }
 
-/* The bird perches on the tile's top edge (FlywayCanvas.css .fl-bird-marker). */
+/* The bird flies over the current stop (the dot block above). */
 .sky-chain-bird {
   z-index: 5;
 }
@@ -17496,21 +18870,6 @@ p.dc-muted {
   color: var(--fl-ink-red);
 }
 
-/* A box's right-click menu (StopMenu.css) on a line reads at the ⋯'s size. */
-.skl .fl-stopmenu {
-  min-width: 232px;
-  padding: 5px;
-}
-
-.skl .fl-stopmenu-item {
-  display: flex;
-  align-items: center;
-  min-height: 32px;
-  padding: 0 12px;
-  font-size: 14px;
-  line-height: 1.2;
-}
-
 .skl-gone {
   margin: 8px 2px 0;
   font-size: 12px;
@@ -18554,58 +19913,18 @@ p.dc-muted {
   font-size: 12.5px;
 }
 
-/* --- Round 21: the frame's border is the route's STATE ----------------
-   (SkyLine.tsx `frameState` → `data-frame`). Screen-sized at any zoom.
-   Needs you: amber, 2px, a soft glow. Halted (or the session broken): red,
-   2px. Working: the accent, with a slow breathing ring (still under
-   prefers-reduced-motion). Done: the whole route at reduced emphasis, full
-   on hover / focus. Ready and idle: the neutral frame. */
-.skl-frame[data-frame="you"] > .skl-frame-box {
-  border: calc(2px / var(--sky-z, 1)) solid var(--tone-attention);
-  box-shadow: 0 0 calc(16px / var(--sky-z, 1)) calc(2px / var(--sky-z, 1)) color-mix(in srgb, var(--tone-attention) 38%, transparent);
+/* --- The frame is neutral (T-046, SPEC §4.3: no coloured card edges) -----
+   A lane's state is carried by its stop dots (the current one in its state's
+   colour) and the bar's state chip, never by the frame round it: every frame
+   is the same hairline, screen-sized at any zoom. Paused (a person paused
+   it) and held (its agent waits on a limit) draw it dashed, so neither reads
+   as work going on. Done: the whole route at reduced emphasis (below). */
+.skl-frame:is([data-frame="you"], [data-frame="halted"], [data-frame="broken"], [data-frame="working"]) > .skl-frame-box {
+  border: calc(1px / var(--sky-z, 1)) solid var(--hair, var(--border));
+  box-shadow: none;
 }
-.skl-frame:is([data-frame="halted"], [data-frame="broken"]) > .skl-frame-box {
-  border: calc(2px / var(--sky-z, 1)) solid var(--tone-broken);
-}
-.skl-frame[data-frame="working"] > .skl-frame-box {
-  border: calc(1.5px / var(--sky-z, 1)) solid color-mix(in srgb, var(--accent) 75%, transparent);
-}
-/* Paused (a person paused it): a calm dashed neutral frame — no red, no
-   amber, no breathing — so it never reads as one still running. */
-.skl-frame[data-frame="paused"] > .skl-frame-box {
-  border: calc(1.5px / var(--sky-z, 1)) dashed color-mix(in srgb, var(--muted) 70%, transparent);
-}
-/* Held (round 5): the route runs, but its stop waits on the session's agent
-   (at its usage limit): still and dashed in the waiting tone — no breathing,
-   so it never reads as work going on. */
-.skl-frame[data-frame="held"] > .skl-frame-box {
-  border: calc(1.5px / var(--sky-z, 1)) dashed var(--tone-waiting);
-}
-/* The working cue: a ring that breathes (opacity only: no repaint). */
-.skl-frame[data-frame="working"] > .skl-frame-box::after {
-  content: "";
-  position: absolute;
-  inset: calc(-1.5px / var(--sky-z, 1));
-  border-radius: inherit;
-  box-shadow: 0 0 0 calc(3px / var(--sky-z, 1)) rgba(var(--accent-rgb), 0.28);
-  opacity: 0;
-  animation: skl-frame-breathe 2.8s ease-in-out infinite;
-  pointer-events: none;
-}
-@keyframes skl-frame-breathe {
-  0%,
-  100% {
-    opacity: 0;
-  }
-  50% {
-    opacity: 1;
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .skl-frame[data-frame="working"] > .skl-frame-box::after {
-    animation: none;
-    opacity: 0;
-  }
+.skl-frame:is([data-frame="paused"], [data-frame="held"]) > .skl-frame-box {
+  border: calc(1px / var(--sky-z, 1)) dashed color-mix(in srgb, var(--muted) 70%, transparent);
 }
 /* Done: the route steps back (still readable); a hover, focus, selection
    or an open card brings it to full. */
@@ -19451,12 +20770,6 @@ body.view-switch #sky-view {
   box-shadow: none;
 }
 
-.sky-band .sky-band-drawer.has-perch {
-  border-color: var(--tone-attention-edge, var(--tone-attention));
-  background: var(--tone-attention-tint, var(--panel));
-  box-shadow: none;
-}
-
 .sky-band .sky-band-drawer .fl-count {
   margin: 0;
 }
@@ -19711,14 +21024,6 @@ body.view-switch #sky-view {
 
 .sky-drawer-tab .fl-count {
   writing-mode: horizontal-tb;
-}
-
-/* Folded with something perched: the tab wears the attention tone, so the
-   drawer starting folded never hides a perch. */
-.sky-drawer:not(.open) .sky-drawer-tab.has-perch {
-  color: var(--text);
-  background: color-mix(in srgb, var(--tone-attention) 14%, transparent);
-  box-shadow: inset 2px 0 0 var(--tone-attention);
 }
 
 .sky-drawer-body {
@@ -20022,84 +21327,14 @@ details.fl-group-waiting > summary {
   cursor: crosshair;
 }
 
-/* Right-click on empty sky: add a block by search (QuickAdd). */
-.sky-quick-add {
+/* Right-click on empty sky: add a block by search (QuickAdd). It wears the
+   Picker's list (float.css, form.css); here only where it sits: inside the
+   view at the pointer, so it pans away with nothing and never leaves it. */
+.mf-float.sky-quick-add {
+  position: absolute;
+  z-index: 20;
   width: 280px;
   max-height: 380px;
-  display: flex;
-  flex-direction: column;
-  padding: 6px;
-  gap: 4px;
-}
-.sky-quick-field {
-  font: inherit;
-  font-size: 13px;
-  padding: 6px 8px;
-  border-radius: var(--radius);
-  border: 1px solid var(--border);
-  background: var(--bg);
-  color: var(--text);
-  outline: none;
-}
-.sky-quick-field:focus {
-  border-color: var(--accent);
-}
-.sky-quick-list {
-  overflow: auto;
-  display: flex;
-  flex-direction: column;
-  gap: 1px;
-  min-height: 0;
-}
-.sky-quick-add .sky-quick-row {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 5px 7px;
-  border: none;
-  border-radius: var(--radius-sm);
-  background: transparent;
-  color: var(--text);
-  text-align: left;
-  cursor: pointer;
-  font: inherit;
-}
-.sky-quick-add .sky-quick-row.is-sel {
-  background: color-mix(in srgb, var(--accent) 16%, transparent);
-}
-.sky-quick-icon {
-  display: grid;
-  place-items: center;
-  width: 24px;
-  height: 24px;
-  border-radius: var(--radius);
-  border: 1px solid var(--border);
-  flex: none;
-}
-.sky-quick-text {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-}
-.sky-quick-label {
-  font-size: 12.5px;
-  font-weight: 600;
-}
-.sky-quick-hint {
-  font-size: 11px;
-  color: var(--muted);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.sky-quick-none {
-  padding: 8px;
-  font-size: 12px;
-  color: var(--muted);
-}
-.sky-quick-note {
-  border-top: 1px solid var(--border);
-  margin-top: 2px;
 }
 
 /* Where a stops-only chain runs (PlacePicker): a popup with a search. */
@@ -20110,57 +21345,28 @@ details.fl-group-waiting > summary {
   display: grid;
   place-items: start center;
   padding-top: 14vh;
-  background: color-mix(in srgb, #000 22%, transparent);
+  background: var(--scrim);
 }
-.sky-place {
+/* The list itself is the Picker's (float.css, form.css): here its size, and
+   the hint (a folder's path) giving way before the name does. */
+.mf-float.sky-place {
+  position: relative;
   width: min(520px, 92vw);
+  max-width: none;
   max-height: 64vh;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  padding: 12px;
-  border-radius: var(--radius-lg);
-  border: 1px solid var(--border);
-  background: var(--panel);
-  color: var(--text);
-  box-shadow: 0 18px 48px rgba(0, 0, 0, 0.35);
 }
 .sky-place-head {
-  font-size: 13px;
-  color: var(--muted);
+  margin: 0;
+  padding: var(--s2) var(--s3);
 }
-.sky-place-head b {
-  color: var(--text);
+.sky-place .ui-picker-list {
+  max-height: none;
 }
-.sky-place-list {
-  overflow: auto;
-  min-height: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 1px;
-}
-.sky-place-section {
-  margin: 6px 4px 2px;
-  font-size: 10.5px;
-  font-weight: 700;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-  color: var(--muted);
-}
-.sky-place .sky-place-row {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 1px;
-  padding: 6px 9px;
-  text-align: left;
-}
-.sky-place .sky-place-row.is-sel {
-  background: color-mix(in srgb, var(--accent) 16%, transparent);
-}
-.sky-place-foot {
-  display: flex;
-  justify-content: flex-end;
+.sky-place .sky-place-hint {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 /* Round 21: no session at all, with something waiting in Intake (the calm
@@ -20472,818 +21678,6 @@ details.fl-group-waiting > summary {
   display: inline-block;
   vertical-align: -2px;
   margin: 0 2px;
-}
-/* The Sky's intake lane (IntakeLane.tsx): a column of source blocks pinned to
- * the sky's left edge; the Sky positions it (INTAKE_W, 240 plane px), this
- * styles what is inside.
- *
- * It wears the session frame's calm look (SkyLine.css `.skl-frame-box` /
- * `.skl-frame-bar`; the one Sky-object style, ux-lab SKY_OBJECT_STYLE.md):
- * one hairline round a 14px-radius frame, a 30px title bar ("Intake", a muted
- * count, quiet fold / expand icons), and inside it quiet rows, not filled
- * cards — a source is a section under a hairline (a small outlined kind tag,
- * its name 13px/600, two quiet chips), its waiting items one inset list
- * (the id 13px/600 and Run on a row, the headline muted 11.5px under them).
- * The Finished strip (LandingStrip.css) shares this chrome: .sky-lane, its
- * head, its rail, its corner. */
-
-.sky-lane {
-  --lane-line: color-mix(in srgb, var(--muted) 30%, transparent);
-  --lane-hair: color-mix(in srgb, var(--muted) 20%, transparent);
-  position: relative;
-  box-sizing: border-box;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  padding: 0 8px 8px;
-  max-height: 100%;
-  overflow-y: auto;
-  border: 1px solid var(--lane-line);
-  border-radius: var(--radius-lg);
-  background: color-mix(in srgb, var(--muted) 4%, var(--panel));
-  color: var(--text);
-}
-
-/* The title bar: the frame bar's strip — a faint tint, a bottom hairline,
-   the title in normal case. Sticky, so a long lane scrolls under it. */
-.sky-lane-head {
-  position: sticky;
-  top: 0;
-  z-index: 1;
-  display: flex;
-  flex: none;
-  align-items: center;
-  gap: 6px;
-  box-sizing: border-box;
-  height: 30px;
-  margin: 0 -8px;
-  padding: 0 6px 0 12px;
-  border-bottom: 1px solid var(--lane-hair);
-  border-radius: var(--radius-lg) var(--radius-lg) 0 0;
-  background: color-mix(in srgb, var(--muted) 10%, var(--panel));
-  font-size: 13px;
-  font-weight: 600;
-  line-height: 1;
-  color: var(--text);
-}
-
-.sky-lane-title {
-  flex: 0 1 auto;
-  min-width: 0;
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-}
-
-/* The count: muted words beside the title, not a pill. */
-.sky-lane-head .fl-count {
-  flex: none;
-  margin: 0 auto 0 0;
-  padding: 0;
-  border: none;
-  background: none;
-  font-size: 12px;
-  font-weight: 500;
-  color: var(--muted);
-}
-
-.sky-lane-head .sky-lane-title:last-of-type {
-  margin-right: auto;
-}
-
-.sky-lane-toggle,
-.sky-lane-more {
-  flex: none;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  box-sizing: border-box;
-  min-width: 22px;
-  height: 22px;
-  border: 1px solid transparent;
-  background: transparent;
-  color: var(--fl-ink-muted, var(--muted));
-  border-radius: var(--fl-btn-radius, var(--radius));
-  padding: 0 6px;
-  font-family: inherit;
-  font-size: 12px;
-  font-weight: 400;
-  line-height: 1;
-  cursor: pointer;
-}
-
-.sky-lane-toggle:hover,
-.sky-lane-more:hover {
-  color: var(--text);
-  border-color: var(--lane-line, var(--border));
-  background: color-mix(in srgb, var(--muted) 10%, transparent);
-}
-
-.sky-lane-toggle:focus-visible,
-.sky-lane-more:focus-visible,
-.sky-lane-rail-icon:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 1px;
-}
-
-/* --- A source block: a quiet section, a hairline between two -------------- */
-
-.sky-lane-block {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  gap: 7px;
-  padding: 4px 4px 2px;
-  background: transparent;
-  border: 0 solid var(--lane-hair);
-  border-radius: var(--radius-md);
-}
-
-.sky-lane-block + .sky-lane-block {
-  padding-top: 10px;
-  border-top-width: 1px;
-  border-radius: 0;
-}
-
-/* The tag and ⋯ sit on the title's first line; a long title wraps to a
-   second (a repo path at its "/", the view's <wbr>) and clamps there, the
-   full label in its tooltip. Normal case: the tag already says the kind. */
-.sky-lane-block-head {
-  display: flex;
-  align-items: flex-start;
-  gap: 7px;
-  min-width: 0;
-}
-
-/* The kind tag: small, muted, outlined — the kind's colour only on its edge
-   (Flights.css's filled `.fl-kind-badge` stays the Board's). */
-.sky-lane .fl-kind-badge {
-  --lane-kind: var(--muted);
-  flex: none;
-  box-sizing: border-box;
-  margin: 1px 0 0;
-  padding: 2px 5px;
-  border: 1px solid color-mix(in srgb, var(--lane-kind) 45%, transparent);
-  border-radius: var(--radius-sm);
-  background: transparent;
-  color: var(--muted);
-  font-size: 11px;
-  font-weight: 500;
-  letter-spacing: 0;
-  line-height: 1.1;
-}
-
-.sky-lane .fl-kind-badge-tickets {
-  --lane-kind: var(--accent);
-}
-
-.sky-lane .fl-kind-badge-prs {
-  --lane-kind: var(--green);
-}
-
-.sky-lane .fl-kind-badge-issues {
-  --lane-kind: var(--tone-waiting);
-}
-
-.sky-lane-block-head .sky-lane-more {
-  margin-top: -2px;
-}
-
-.sky-lane-block-name {
-  flex: 1 1 auto;
-  min-width: 0;
-  padding-top: 1px;
-  font-size: 13px;
-  font-weight: 600;
-  line-height: 1.3;
-  color: var(--text);
-  overflow: hidden;
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
-  overflow-wrap: anywhere;
-}
-
-/* A source the settings don't name (items arrived from it all the same): a
-   dashed edge says it is not one of yours; the tooltip says why it's here. */
-.sky-lane-block-stray {
-  padding: 8px;
-  border-width: 1px;
-  border-style: dashed;
-  border-radius: var(--radius-md);
-}
-
-.sky-lane-block + .sky-lane-block-stray {
-  border-radius: var(--radius-md);
-}
-
-.sky-lane-chips {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px;
-}
-
-.sky-lane-auto,
-.sky-lane-stops {
-  box-sizing: border-box;
-  font-size: 11.5px;
-  line-height: 1.25;
-  padding: 1px 7px;
-  border-radius: var(--radius-pill);
-  border: 1px solid var(--lane-hair, var(--border));
-  color: var(--muted);
-  background: transparent;
-  white-space: nowrap;
-  max-width: 100%;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-/* Auto-start on: the green is a dot, the words stay muted. */
-.sky-lane-auto.on::before {
-  content: "";
-  display: inline-block;
-  width: 6px;
-  height: 6px;
-  margin: 0 5px 1px 0;
-  border-radius: 50%;
-  background: var(--green);
-  vertical-align: middle;
-}
-
-/* The stops chip: "Chain  built-in ✎" / "Chain  Payments stops ✎" — the
-   source's default chain, and a button that edits it on the board. The
-   button is bare; the pill inside is the chip. It reads as pressable at rest
-   (the muted key, the pencil) and lights its edge on hover / focus. While the
-   source's editor chain is on the board it stays lit and says "editing…". */
-.sky-lane-chips .sky-lane-flyway-btn {
-  display: inline-flex;
-  min-width: 0;
-  max-width: 100%;
-  height: auto;
-  padding: 0;
-  border: none;
-  border-radius: var(--radius-pill);
-  background: transparent;
-  cursor: pointer;
-}
-
-.sky-lane-chips .sky-lane-flyway-btn:hover:not(:disabled) {
-  background: transparent;
-}
-
-.sky-lane-stops {
-  display: inline-flex;
-  align-items: baseline;
-  gap: 5px;
-  min-width: 0;
-}
-
-.sky-lane-stops-key {
-  flex: none;
-  color: var(--muted);
-}
-
-.sky-lane-flyway {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  font-weight: 600;
-  color: var(--text);
-}
-
-.sky-lane-stops-edit {
-  flex: none;
-  color: var(--muted);
-  opacity: 0.6;
-}
-
-.sky-lane-flyway-btn:hover .sky-lane-stops,
-.sky-lane-flyway-btn:focus-visible .sky-lane-stops {
-  border-color: color-mix(in srgb, var(--accent) 55%, transparent);
-  background: rgba(var(--accent-rgb), 0.06);
-}
-
-.sky-lane-flyway-btn:hover .sky-lane-stops-edit,
-.sky-lane-flyway-btn:focus-visible .sky-lane-stops-edit {
-  color: var(--accent);
-  opacity: 1;
-}
-
-.sky-lane-chips .sky-lane-flyway-btn:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 1px;
-}
-
-.sky-lane-stops.own .sky-lane-flyway {
-  color: var(--accent);
-}
-
-.sky-lane-stops.editing {
-  border-color: rgba(var(--accent-rgb), 0.55);
-  background: rgba(var(--accent-rgb), 0.1);
-}
-
-.sky-lane-stops.editing .sky-lane-stops-edit {
-  color: var(--accent);
-  opacity: 1;
-  font-style: italic;
-}
-
-.sky-lane-empty {
-  font-size: 11.5px;
-  line-height: 1.35;
-  margin: 0;
-  padding: 0 2px 2px;
-  color: var(--muted);
-}
-
-/* "No sources yet." straight under the bar. UX unity pass 2 (judge m6): at
-   the All view's fit it came out at ~7px, so it is counter-scaled with the
-   sky's zoom to read ≥ 11px on screen down to the Fit floor (62 %). */
-.sky-lane-head + .sky-lane-empty {
-  padding: 6px 4px 2px;
-  font-size: clamp(12px, calc(11px / var(--sky-z, 1)), 18px);
-}
-
-/* --- Waiting items: one inset list, a hairline between rows --------------- */
-
-.sky-lane-items,
-.sky-lane-stubs {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: flex;
-  flex-direction: column;
-}
-
-.sky-lane-items {
-  border: 1px solid var(--lane-hair, var(--border));
-  border-radius: var(--radius-md);
-  background: var(--panel);
-  overflow: hidden;
-}
-
-.sky-lane-items > li + li {
-  border-top: 1px solid var(--lane-hair, var(--border));
-}
-
-.sky-lane-stubs {
-  gap: 4px;
-}
-
-/* A row: the id and Run on the first line, the headline under them (the
-   words span wraps onto its own line). */
-.sky-lane-item-row {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 2px 8px;
-  padding: 6px 6px 7px 9px;
-}
-
-.sky-lane-item-words {
-  display: contents;
-  font-size: 13px;
-}
-
-.sky-lane-item-ref {
-  flex: 1 1 0;
-  min-width: 0;
-  order: 0;
-  font-family: var(--mono, ui-monospace, SFMono-Regular, Menlo, monospace);
-  font-size: 13px;
-  font-weight: 600;
-  color: var(--text);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.sky-lane-item-headline {
-  order: 2;
-  flex: 1 0 100%;
-  min-width: 0;
-  font-size: 11.5px;
-  line-height: 1.35;
-  color: var(--muted);
-  overflow: hidden;
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
-  overflow-wrap: anywhere;
-}
-
-.sky-lane-fly.fl-btn {
-  order: 1;
-  flex: none;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-width: 44px;
-  height: 24px;
-  box-sizing: border-box;
-  padding: 0 10px;
-  font-size: 12px;
-  font-weight: 600;
-}
-
-/* Run is the primary act, but a lane of them must not shout: a soft accent
-   tint at rest, the solid primary under the pointer or the keyboard. */
-.sky-lane .sky-lane-fly.btn-primary:not(:hover):not(:focus-visible):not(:disabled) {
-  border: 1px solid color-mix(in srgb, var(--accent) 40%, transparent);
-  background: rgba(var(--accent-rgb), 0.1);
-  color: var(--accent);
-}
-
-.sky-lane-error {
-  font-size: 11.5px;
-  margin: 0;
-  padding: 0 9px 7px;
-}
-
-.sky-lane-n-more {
-  font-size: 11.5px;
-  padding: 5px 9px;
-  color: var(--muted);
-}
-
-/* --- Started sessions: a stub out of the block's right edge ---------------- */
-
-.sky-lane-stub {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  margin-right: -12px;
-  font-size: 11.5px;
-  color: var(--muted);
-  min-width: 0;
-}
-
-.sky-lane-stub-name {
-  order: -1;
-  flex: 0 1 auto;
-  min-width: 0;
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-  margin-left: auto;
-}
-
-.sky-lane-stub-line {
-  flex: none;
-  width: 22px;
-  height: 0;
-  border-top: 1.5px solid rgba(var(--accent-rgb), 0.6);
-  position: relative;
-}
-
-.sky-lane-stub-line::after {
-  content: "";
-  position: absolute;
-  right: -1px;
-  top: -4.5px;
-  border: 4px solid transparent;
-  border-left: 6px solid rgba(var(--accent-rgb), 0.6);
-  border-right: 0;
-}
-
-/* --- Folded: one quiet tag per source with its count ---------------------- */
-
-.sky-lane-rail {
-  width: 44px;
-  align-items: center;
-  padding: 6px 4px 8px;
-  gap: 8px;
-  border-radius: var(--radius-lg);
-}
-
-.sky-lane-rail > .sky-lane-toggle {
-  margin-bottom: 2px;
-}
-
-.sky-lane-rail-icon.fl-kind-badge {
-  position: relative;
-  margin: 0;
-  min-width: 30px;
-  padding: 5px 4px;
-  font-size: 11px;
-  font-weight: 600;
-  cursor: pointer;
-  text-align: center;
-}
-
-.sky-lane-rail-icon.fl-kind-badge:hover {
-  color: var(--text);
-  background: color-mix(in srgb, var(--muted) 10%, transparent);
-}
-
-.sky-lane-rail-count {
-  position: absolute;
-  top: -6px;
-  right: -7px;
-  min-width: 15px;
-  padding: 2px 3px;
-  border-radius: var(--radius-pill);
-  border: 1px solid color-mix(in srgb, var(--accent) 40%, transparent);
-  font-size: 9.5px;
-  font-weight: 600;
-  line-height: 1;
-  color: var(--accent);
-  background: var(--panel);
-  box-sizing: border-box;
-}
-
-/* --- Level of detail (lib/skyLayout lodFor) -------------------------------
-   The lane's type scale is the session frames' at the same zoom: the title
-   bar and the sources' names grow a little under 80% as a frame's name does
-   (mid, at most 1.3×); nothing else grows, and from far (under 62%) nothing
-   grows at all — the frame bar's type there is fixed too. Far keeps the
-   frame's silhouette: the bar, the tags and the names; the chips, the items
-   and the stubs wait for nearer. */
-.sky-intake[data-lod="far"] :is(.sky-lane-block-head button, .sky-lane-block-head details, .sky-lane-chips, .sky-lane-items, .sky-lane-stubs, .sky-lane-error, .sky-lane-n-more, .sky-lane-block > .sky-lane-empty) {
-  display: none;
-}
-
-.sky-intake[data-lod="mid"] {
-  --sky-mid: clamp(1, calc(0.8 / var(--sky-z, 1)), 1.3);
-}
-
-.sky-intake[data-lod="mid"] :is(.sky-lane-title, .sky-lane-block-name) {
-  font-size: calc(13px * var(--sky-mid));
-}
-
-/* Judge pass 2 m7: zoomed out, the card's own words read at the frames'
-   glance size on screen — its title ~13px, its empty line ~12px — not ~10px
-   (counter-scaled by 1/zoom, at most 1.6×, as SkyChain.css --sky-g). */
-.sky-intake:not([data-lod="far"]) {
-  --sky-lane-g: clamp(1, calc(1 / var(--sky-z, 1)), 1.6);
-}
-
-.sky-intake:not([data-lod="far"]) .sky-lane-head .sky-lane-title {
-  font-size: calc(13px * var(--sky-lane-g));
-}
-
-.sky-intake:not([data-lod="far"]) .sky-lane-head + .sky-lane-empty {
-  font-size: calc(12px * var(--sky-lane-g));
-}
-
-/* --- A sky object (round 12): the head is its handle ------------------------
-   The head drags the lane (drag mode); ▸ / ▾ or a double-click expands it.
-   Expanded, every waiting item is listed and its headline reads in full. */
-.sky[data-tool="drag"] .sky-intake .sky-lane-head,
-.sky[data-tool="drag"] .sky-intake .sky-lane-rail {
-  cursor: grab;
-}
-
-.sky-intake .sky-lane-head :is(button, .fl-count) {
-  cursor: pointer;
-}
-
-.sky-lane[data-open] .sky-lane-item-headline {
-  display: block;
-  -webkit-line-clamp: unset;
-  overflow: visible;
-}
-
-.sky-lane[data-open] .sky-lane-item-ref {
-  white-space: normal;
-  overflow-wrap: anywhere;
-}
-
-.sky-lane[data-open] .sky-lane-stub-name {
-  white-space: normal;
-}
-
-/* The corner handle (round 12): the card's look, pinned to the lane's corner.
-   The lane scrolls inside, so the handle sticks to the frame, not the list. */
-.sky-lane > .sky-lane-resize {
-  /* Last in the column: auto margin pushes it to the frame's bottom when the
-     list is short; sticky keeps it in view when the list scrolls. */
-  position: sticky;
-  align-self: flex-end;
-  margin-top: auto;
-  margin-bottom: -8px;
-  margin-right: -8px;
-  bottom: -8px;
-  flex: 0 0 16px;
-}
-
-/* --- Round 17 polish ----------------------------------------------------------
-   The lane as a sky object: the one ring (SkySelection.css draws it selected,
-   replacing Sky.css's dashed one), transparent at rest, its hover when the
-   head (its handle) is hovered, raised in the hand. */
-.sky .sky-intake > .sky-lane {
-  outline: calc(1px / var(--sky-z, 1)) solid transparent;
-  outline-offset: calc(2px / var(--sky-z, 1));
-  transition: outline-color 120ms ease, box-shadow 120ms ease;
-}
-
-.sky .sky-intake > .sky-lane:where(:has(> .sky-lane-head:hover)) {
-  outline-color: color-mix(in srgb, var(--accent) 50%, transparent);
-}
-
-.sky .sky-intake.is-dragging > .sky-lane {
-  box-shadow: var(--sky-shadow-raised);
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .sky .sky-intake > .sky-lane {
-    transition: none;
-  }
-}
-/* Incoming, a view of its own (SPEC §8.4.2, T-053): a page under the two
-   top bars over the view under it — the same box as Settings
-   (settings/SettingsDialog.css #settings-page). Tokens only; colour only in
-   status icons and route dots (SPEC §4.3). */
-#incoming-page.modal.inc-page {
-  inset: var(--topbar-h, 40px) 0 0 0;
-  z-index: 50;
-  background: var(--bg);
-  display: block;
-  overflow: auto;
-}
-body:has(.mf-bottom-bar) #incoming-page.inc-page {
-  bottom: var(--bottom-bar-h);
-}
-.inc-wrap {
-  max-width: calc(var(--s6) * 25);
-  margin: 0 auto;
-  padding: var(--s5) var(--s5) var(--s6);
-  box-sizing: border-box;
-}
-/* The Intake panel's frame rules (IntakeDialog.css) were a card's: the page
-   is no card. */
-#incoming-page #intake-panel {
-  background: transparent;
-  border: 0;
-  box-shadow: none;
-  width: auto;
-  max-width: none;
-  max-height: none;
-  padding: 0;
-  margin: 0;
-}
-
-/* The title row: "Incoming", its pill, one line; the page's buttons. */
-.inc-head {
-  display: flex;
-  align-items: flex-start;
-  gap: var(--s3);
-  margin-bottom: var(--s3);
-}
-.inc-head-text {
-  flex: 1 1 auto;
-  min-width: 0;
-}
-.inc-title {
-  display: flex;
-  align-items: center;
-  gap: var(--s2);
-  margin: 0;
-  font-size: var(--fs-xl);
-  font-weight: var(--fw-semibold);
-  line-height: 1.3;
-  color: var(--text);
-}
-.inc-pill {
-  padding: 0 var(--s2);
-  border-radius: var(--r10);
-  background: var(--panel-2);
-  color: var(--muted);
-  font-size: var(--fs-micro);
-  font-weight: var(--fw-medium);
-  line-height: 18px;
-}
-.inc-line {
-  margin: var(--s1) 0 0;
-  color: var(--muted);
-  font-size: var(--fs-md);
-  line-height: var(--lh);
-}
-.inc-head-actions {
-  display: flex;
-  align-items: center;
-  gap: var(--s2);
-  flex: none;
-}
-.inc-seg {
-  margin: var(--s2) 0 var(--s4);
-}
-
-/* A ticket source's heading: its route and Auto-start before Edit. */
-.inc-src-actions {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--s3);
-}
-.inc-takes {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--s2);
-  color: var(--muted);
-  font-size: var(--fs-sm);
-  white-space: nowrap;
-}
-.inc-route-chip {
-  cursor: pointer;
-}
-.inc-auto {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--s2);
-  color: var(--muted);
-  font-size: var(--fs-sm);
-}
-/* The source editor is a dialog drawn in place: its heading slot holds no box. */
-.ik-editor:has(> .ui-dlg-layer) {
-  display: contents;
-}
-
-/* Start ▾: one split button. */
-.ik-split {
-  display: inline-flex;
-  align-items: stretch;
-}
-.ik-split > .pr-review-btn:first-child {
-  border-top-right-radius: 0;
-  border-bottom-right-radius: 0;
-}
-.ik-split > .ik-start-more {
-  border-top-left-radius: 0;
-  border-bottom-left-radius: 0;
-  border-left: 1px solid color-mix(in srgb, currentColor 25%, transparent);
-  padding-left: var(--s1);
-  padding-right: var(--s1);
-  min-width: 0;
-}
-/* A started item: its route's dots and "Running in csv-export". */
-.ik-running-in {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--s2);
-  color: var(--muted);
-  font-size: var(--fs-sm);
-  white-space: nowrap;
-}
-.ik-skipped {
-  margin: var(--s3) 0 0;
-  font-size: var(--fs-sm);
-}
-
-/* "Connect another source" at the foot. */
-.inc-connect {
-  display: flex;
-  align-items: center;
-  gap: var(--s3);
-  margin-top: var(--s4);
-  font-size: var(--fs-sm);
-}
-/* A ticketing source's repo list (RepoListField.tsx): one row per repo — the
-   URL, then (with two or more) its optional hint and a Remove. */
-.tk-repo-row {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  align-items: center;
-}
-
-.tk-repo-row .tk-repo-url {
-  flex: 2 1 220px;
-  min-width: 0;
-}
-
-.tk-repo-row .tk-repo-hint {
-  flex: 1 1 140px;
-  min-width: 0;
-}
-
-.tk-repo-row .tk-repo-remove {
-  flex: none;
-}
-
-/* Rows that wrap (a narrow window puts the hint under its URL) must still read
-   as one repo each: tighter inside a row than between rows. */
-.tk-repos {
-  gap: 10px;
-}
-
-.tk-repo-row {
-  row-gap: 4px;
-}
-/* Intake → Epics (EpicsTab.tsx). The rows reuse the work-list classes
- * (.pr-open-item & co.); these are only what an epic row has that a ticket
- * row doesn't: a name rather than a reference, and its labels. */
-.ik-epic-name {
-  font-weight: 600;
-  color: var(--text);
-  text-decoration: none;
-}
-.ik-epic-name:hover {
-  text-decoration: underline;
-}
-.ik-epic-labels {
-  color: var(--muted, inherit);
 }
 /* The picture in one breath (VisionPicture), How MindFlock works, and the
    empty Sky / Grid (SkyEmpty, GridEmpty). Theme tokens only, so light and dark
@@ -22560,6 +22954,132 @@ body:has(.mf-bottom-bar) #incoming-page.inc-page {
    its tour button now; the screen's own title row would say it twice. */
 #settings-screens .set-screen-head ~ .peer-head {
   display: none;
+}
+/* Add an account (SPEC §9.4). Tokens only: sizes, colours and radii come
+   from styles/tokens.css. Colour only in the status icon. */
+
+.add-acct-step {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s3);
+}
+
+.add-acct-lede,
+.add-acct-note,
+.add-acct-status,
+.add-acct-ok,
+.add-acct-error {
+  margin: 0;
+}
+
+.add-acct-note,
+.add-acct-hint,
+.add-acct-steps {
+  color: var(--muted);
+  font-size: var(--fs-sm);
+}
+
+.add-acct-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--s2);
+}
+
+.add-acct-status.is-wait {
+  color: var(--muted);
+}
+
+.add-acct-status.is-ok .mf-icon,
+.add-acct-ok .mf-icon {
+  color: var(--done);
+}
+
+.add-acct-error {
+  color: var(--danger-text);
+  font-size: var(--fs-sm);
+  margin-top: var(--s3);
+}
+
+/* Buttons in the column keep their own width. */
+.add-acct-details {
+  align-self: flex-start;
+}
+
+.add-acct-detail {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s2);
+}
+
+.add-acct-detail[hidden] {
+  display: none;
+}
+
+.add-acct-steps {
+  margin: 0;
+  padding-left: var(--s4);
+}
+
+/* A small terminal: seven rows of the 32 px step. */
+.add-acct-term {
+  height: calc(var(--s6) * 7);
+  border: 1px solid var(--hair);
+  border-radius: var(--r8);
+  overflow: hidden;
+  background: var(--term-bg);
+  padding: var(--s1);
+}
+
+.add-acct-term .term-container {
+  width: 100%;
+  height: 100%;
+}
+
+.add-acct-order {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  border-top: 1px solid var(--hair);
+  border-bottom: 1px solid var(--hair);
+}
+
+.add-acct-place {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  min-height: var(--s6);
+  padding: var(--s1) var(--s3);
+}
+
+.add-acct-place + .add-acct-place {
+  border-top: 1px solid var(--hair);
+}
+
+.add-acct-place.is-new {
+  background: var(--hover);
+}
+
+.add-acct-pos {
+  display: inline-grid;
+  place-items: center;
+  min-width: var(--s4);
+  height: var(--s4);
+  border-radius: var(--r4);
+  background: var(--hover);
+  color: var(--muted);
+  font-size: var(--fs-micro);
+  font-variant-numeric: tabular-nums;
+}
+
+.add-acct-name {
+  flex: 1;
+  min-width: 0;
+}
+
+.add-acct-moves {
+  display: inline-flex;
+  gap: var(--s1);
 }
 /* Settings → Disk cleanup (Cleanup.tsx): the leftover-worktree list. */
 .cleanup-days input {
@@ -24512,197 +25032,6 @@ body:has(.mf-bottom-bar) #incoming-page.inc-page {
   margin: 0;
   color: var(--red);
   font-size: 12px;
-}
-/* --- Ideas (components/ideas/IdeasDialog.tsx) ------------------------------ */
-/* The Favorites card's shape, a little wider: the add box, the status line,
-   the list, the settings row. */
-
-#ideas-panel {
-  background: var(--panel);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
-  padding: 18px;
-  width: 680px;
-  max-width: 92vw;
-  max-height: 86vh;
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
-
-#ideas-panel .ideas-add {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-
-#ideas-panel #ideas-input {
-  width: 100%;
-  box-sizing: border-box;
-  padding: 8px 10px;
-  resize: vertical;
-  min-height: 64px;
-  font: inherit;
-  font-size: 13px;
-  line-height: 1.45;
-  color: var(--text);
-  background: var(--bg);
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-}
-
-#ideas-panel #ideas-input:focus {
-  outline: none;
-  border-color: var(--accent);
-}
-
-#ideas-panel .ideas-split {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  font-size: 12px;
-}
-
-#ideas-panel .ideas-status {
-  margin: 0;
-  font-size: 12px;
-  color: var(--muted);
-}
-
-#ideas-panel .ideas-status.is-ready {
-  color: var(--text);
-}
-
-#ideas-panel .ideas-list {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  overflow-y: auto;
-  min-height: 0;
-  flex: 1 1 auto;
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-
-#ideas-panel .idea-row {
-  display: flex;
-  align-items: flex-start;
-  gap: 8px;
-  padding: 6px 8px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  background: var(--bg);
-}
-
-#ideas-panel .idea-row[draggable="true"] {
-  cursor: grab;
-}
-
-#ideas-panel .idea-row.is-over {
-  border-color: var(--accent);
-}
-
-#ideas-panel .idea-row.idea-done,
-#ideas-panel .idea-row.idea-dropped {
-  opacity: 0.7;
-}
-
-#ideas-panel .idea-moves {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  width: 22px;
-  flex: 0 0 22px;
-}
-
-#ideas-panel .idea-move {
-  padding: 0 4px;
-  min-height: 0;
-  height: 18px;
-  line-height: 16px;
-}
-
-#ideas-panel .idea-main {
-  flex: 1 1 auto;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-
-#ideas-panel .idea-text {
-  font-size: 13px;
-  line-height: 1.4;
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-}
-
-#ideas-panel .idea-note {
-  font-size: 11px;
-}
-
-#ideas-panel .idea-chip {
-  flex: 0 0 auto;
-  max-width: 180px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font: inherit;
-  font-size: 11px;
-  padding: 1px 8px;
-  border-radius: 999px;
-  border: 1px solid var(--border);
-  color: var(--muted);
-  background: transparent;
-}
-
-#ideas-panel button.idea-chip {
-  cursor: pointer;
-}
-
-#ideas-panel .idea-chip.is-running,
-#ideas-panel .idea-chip.is-starting {
-  color: var(--accent);
-  border-color: rgba(var(--accent-rgb), 0.5);
-}
-
-#ideas-panel .idea-chip.is-done {
-  color: var(--green);
-  border-color: color-mix(in srgb, var(--green) 50%, transparent);
-}
-
-#ideas-panel .idea-acts {
-  flex: 0 0 auto;
-  display: flex;
-  gap: 4px;
-}
-
-#ideas-panel .ideas-settings {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px 14px;
-  padding-top: 8px;
-  border-top: 1px solid var(--border);
-  font-size: 12px;
-  color: var(--muted);
-}
-
-#ideas-panel .ideas-settings label {
-  display: flex;
-  align-items: center;
-  gap: 5px;
-}
-
-#ideas-panel .ideas-num input {
-  width: 52px;
-  padding: 2px 4px;
-  font: inherit;
-  color: var(--text);
-  background: var(--bg);
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
 }
 /* Connect GitHub's numbered token steps (components/dialogs/ConnectGitHub.tsx):
    1 make a token → 2 paste it → 3 Save & test, the answer under step 3. The
@@ -35137,6 +35466,31 @@ button.stagechip.bgchip.bg-stuck:focus-visible {
   flex: none;
   display: inline-flex;
   color: var(--muted);
+}
+
+/* Appearance › Layout's optional row items (off by default, T-162): the
+   state word after the name, and the running time before the route dots. */
+/* The state word gives way first. The row wraps, and a wrapping row breaks
+ * lines by each item's own width before anything shrinks: so the word's
+ * width counts as nothing, it takes the room that is left (the large grow
+ * beats .row-end's), and it is cut with an ellipsis when there is little. */
+.inst .row-word {
+  flex: 999 1 0;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--muted);
+  font-size: var(--fs-micro);
+  white-space: nowrap;
+}
+
+.inst .row-time {
+  flex: none;
+  margin-right: var(--s1);
+  color: var(--muted);
+  font-size: var(--fs-micro);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 
 /* A lead's flock count and its fold. */
@@ -60250,23 +60604,6 @@ button.mf-chip:focus-visible {
   opacity: 0.65;
 }
 
-/* The right-click menu on empty sky. */
-.sky-ground-menu {
-  position: absolute;
-  z-index: 20;
-  min-width: 160px;
-  padding: 4px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-md);
-  background: var(--panel);
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.25);
-}
-.sky-ground-menu .fl-stopmenu-item {
-  display: block;
-  width: 100%;
-  text-align: left;
-}
-
 @media (prefers-reduced-motion: reduce) {
   .sky-object,
   .sky-block {
@@ -61356,12 +61693,9 @@ body:has(.modal:not(.hidden), [role="dialog"], [role="menu"], [role="listbox"], 
     0 0 0 2px color-mix(in srgb, var(--mf-tone-edge, var(--tone-attention)) 28%, transparent),
     0 2px 8px rgba(0, 0, 0, 0.2);
 }
-/* The zoom readout's menu (ZoomMenu.tsx). The button sits in the toolbar's
- * zoom group (`.sky-zoom`, Sky.css) and wears the readout's look; the menu
- * is portalled to <body> at fixed coordinates and wears the StopMenu box
- * (panel, border, 8 px radius); its rows are `.fl-stopmenu-item` (panel-2
- * under the pointer, the accent ring on a keyboard focus, greyed when
- * disabled) laid out here as tick · label · caps. */
+/* The zoom readout's button (ZoomMenu.tsx). It sits in the toolbar's zoom
+ * group (`.sky-zoom`, Sky.css) and wears the readout's look; the menu it
+ * opens is a ui/Menu (float.css draws it). */
 
 .sky-zoom-menu-wrap {
   display: inline-flex;
@@ -61396,97 +61730,8 @@ body:has(.modal:not(.hidden), [role="dialog"], [role="menu"], [role="listbox"], 
 }
 
 .sky-zoom-menu-caret {
-  font-size: 9px;
+  display: inline-flex;
   opacity: 0.7;
-}
-
-.sky-zoom-menu-pop {
-  position: fixed;
-  z-index: 3000;
-}
-
-.sky-zoom-menu {
-  display: flex;
-  flex-direction: column;
-  min-width: 220px;
-  gap: 1px;
-  padding: 4px;
-  border-radius: var(--radius-md);
-  border: 1px solid var(--border);
-  background: var(--panel);
-  color: var(--text);
-  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.38);
-  font-size: 12px;
-}
-
-/* The row's colours, hover, focus ring and greying are .fl-stopmenu-item's;
-   here only its layout: tick · label · caps. */
-.sky-zoom-menu .sky-zoom-menu-item {
-  display: grid;
-  grid-template-columns: 14px 1fr auto;
-  align-items: center;
-  gap: 6px;
-  padding: 5px 8px 5px 6px;
-}
-
-.sky-zoom-menu-tick {
-  color: var(--fl-ink-accent);
-  font-size: 11px;
-  text-align: center;
-}
-
-.sky-zoom-menu-item.is-current .sky-zoom-menu-label {
-  font-weight: 600;
-}
-
-.sky-zoom-menu-keys {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  margin-left: 16px;
-}
-
-.sky-zoom-menu-combo {
-  display: inline-flex;
-  align-items: center;
-  gap: 2px;
-}
-
-.sky-zoom-menu-or {
-  margin-right: 2px;
-  color: var(--muted);
-  font-size: 10px;
-}
-
-/* The caps: ShortcutsSheet's kbd, a size down. */
-.sky-zoom-menu-keys kbd {
-  min-width: 16px;
-  padding: 0 5px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
-  background: var(--panel-2);
-  color: var(--muted);
-  font-family: ui-monospace, Menlo, Consolas, monospace;
-  font-size: 10px;
-  line-height: 16px;
-  text-align: center;
-  white-space: nowrap;
-}
-
-.sky-zoom-menu-sep {
-  height: 1px;
-  margin: 3px 4px;
-  background: var(--border);
-}
-
-@media (hover: none) {
-  .sky-zoom-menu .sky-zoom-menu-item {
-    min-height: 40px;
-  }
-
-  .sky-zoom-menu-keys {
-    display: none;
-  }
 }
 /* The sky's `?` sheet (SkyShortcuts.tsx): a centred card over a dimmed
  * backdrop, the app's ShortcutsSheet look (palette/ShortcutsSheet.css):
