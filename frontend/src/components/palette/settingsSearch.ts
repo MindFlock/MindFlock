@@ -331,6 +331,36 @@ export const SETTINGS_SEARCH: readonly SettingsSearchEntry[] = [
     terms: ["dark", "light", "dark mode", "light mode", "night mode", "mode"],
     anchor: "#mode-swatches",
   },
+  // Appearance › Layout (SPEC §9.3, T-070): the Customize window's pages
+  // and the bars' optional items, edited on the page now.
+  {
+    key: "appearance",
+    label: "Appearance → Sidebar",
+    sub: "Which bars sit around your session list, in what order, and the finder",
+    terms: ["customize", "sidebar", "sidebar bars", "tools bars", "bar order", "reorder bars", "hide a bar", "find a session", "magnifier", "session filter", "needs you first", "sort sessions"],
+    anchor: "#appearance-layout-sidebar",
+  },
+  {
+    key: "appearance",
+    label: "Appearance → Tile head",
+    sub: "The tabs and buttons along the top of a session tile, with a preview",
+    terms: ["tile head", "pane header", "tile header", "header buttons", "header tabs", "customize header", "pin to header"],
+    anchor: "#appearance-layout-tile",
+  },
+  {
+    key: "appearance",
+    label: "Appearance → Bars",
+    sub: "What the upper and bottom bars show: mic, Help, branch, route, ports, usage…",
+    terms: ["bars", "show in the bar", "hide from the bar", "upper bar", "lower bar", "bottom bar", "status bar", "ports", "branch in the bar", "route in the bar", "usage in the bar", "computers in the bar", "working counts", "mic button", "help button"],
+    anchor: "#appearance-layout-bars",
+  },
+  // Settings › Keyboard (T-070): the shortcut editor; the "?" sheet only reads.
+  {
+    key: "keyboard",
+    label: "Keyboard",
+    sub: "Every shortcut: change one, add another key, or put the defaults back",
+    terms: ["keyboard", "shortcut", "shortcuts", "keys", "hotkeys", "keybindings", "key bindings", "rebind", "change a key", "reset shortcuts"],
+  },
   {
     key: "devices",
     label: "Your devices",
