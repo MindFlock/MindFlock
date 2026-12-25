@@ -51,7 +51,7 @@ describe("the row's Repo picker", () => {
   it("Start passes the pick, and only when there is one", () => {
     expect(KIT_RAW).toContain("<RepoPick");
     expect(KIT_RAW).toMatch(/effort: effortUsable \? effort : "",\s*repo,/);
-    expect(TICKETS_RAW).toContain("onStart={async ({ agent, depth, effort, repo }) => {");
+    expect(TICKETS_RAW).toContain("onStart={async ({ agent, depth, effort, repo, plan }) => {");
     expect(TICKETS_RAW).toContain("...(repo ? { repo } : {}),");
   });
 });

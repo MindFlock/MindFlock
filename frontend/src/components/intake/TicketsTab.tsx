@@ -121,7 +121,23 @@ import {
   effortTitle,
   supportsEffort,
 } from "../../lib/effort";
-import { useMindflockStatus, useProviderEfforts } from "../../state/queries";
+import { useFlightKinds, useFlightPlans, useMindflockStatus, useProviderEfforts } from "../../state/queries";
+import { sourceReach } from "../../lib/flights";
+import { Dialog } from "../ui/Dialog";
+import {
+  SourceRouteChip,
+  TicketsAutoStart,
+  saveTicketAsIdea,
+  skipKey,
+  skipWithUndo,
+  sourceRouteId,
+  ticketStartEntries,
+  unskipAll,
+  useSkipped,
+} from "../work/IncomingTab";
+
+/** A ticket source's route, as its rows' Start ▾ names and checks it. */
+type SourceRoute = { id: string; words: string };
 import type { IntakeTabKey, TabProps } from "./IntakeDialog";
 import { ticketMatches } from "./search";
 import { MergeButton, MergeDrawer } from "./MergeTicket";
@@ -1110,6 +1126,7 @@ export function TicketsTab({ gotoTab, focus, adding, startAdd, endAdd, draftStas
           onOpenEditor={edit.open}
           headOf={headOf}
           editorFor={editorFor}
+          onSetRoute={(id, patch) => update(id, patch)}
         />
       ) : !showAdd ? (
         <div className="set-row" id="ticketing-sources">
@@ -1477,7 +1494,11 @@ function AssignedTickets({
   onOpenEditor,
   headOf,
   editorFor,
+  onSetRoute,
 }: {
+  /** A route picked on a source's heading ("New stories take [route ▾]"):
+   * the fields to save on that source. */
+  onSetRoute(id: string, patch: { depth?: string; plan: string }): void;
   /** The SAVED sources, in their configured order: the panel groups only
    * these, names them as the user knows them, and reads each one's saved
    * auto-start filter from here rather than from the tracker. Every one of
@@ -1530,6 +1551,15 @@ function AssignedTickets({
   const ingestStates = ticketsQuery.data?.ingest_states || {};
   const sourceLabels = ticketsQuery.data?.source_labels || {};
   const configured = new Map(sources.map((s) => [s.id, s]));
+  // Each source's route, as a row's Start ▾ names it ("New stories still
+  // take Ticket to merge") and checks it.
+  const plans = useFlightPlans().data;
+  const sourceRoutes: Record<string, SourceRoute> = Object.fromEntries(
+    sources.map((s) => [
+      s.id,
+      { id: sourceRouteId(s, plans), words: sourceReach("tickets", s, plans).words },
+    ])
+  );
   /** A source's name as the user knows it. The server's label falls back to
    * the raw id ("sc") when the tracker can't be reached — never show that. */
   const nameOf = (key: string) => {
@@ -1607,7 +1637,13 @@ function AssignedTickets({
   // Override, Reopen) or held elsewhere no longer counts (./picks).
   const pickedNow = startablePicks(picked, tickets, pickKey);
   const hasOthers = (tickets || []).some((t) => t.mine === false);
-  const rows = mineOnly ? (tickets || []).filter((t) => t.mine !== false) : tickets || [];
+  // Skipped here (Start ▾ › Skip, or saved as an idea): gone from the list
+  // on this computer; "N skipped · Show them" at the foot brings them back.
+  const skippedKeys = useSkipped();
+  const skipKeyOf = (t: AssignedTicket) => skipKey("tickets", t.source, t.id);
+  const skippedHere = (tickets || []).filter((t) => skippedKeys.has(skipKeyOf(t)));
+  const kept = (tickets || []).filter((t) => !skippedKeys.has(skipKeyOf(t)));
+  const rows = mineOnly ? kept.filter((t) => t.mine !== false) : kept;
 
   // source -> bucket -> rows. Both levels keep the server's ordering: sources
   // in configured order, buckets in the provider's own workflow order.
@@ -1883,6 +1919,8 @@ function AssignedTickets({
                         configuredDepth={sourceDepths[t.source] || ""}
                         configuredEffort={sourceEfforts[t.source] || ""}
                         onStarted={relistTickets}
+                        sourceRoute={sourceRoutes[t.source]}
+                        skipKey={skipKeyOf(t)}
                         eligibleLabel={eligibleLabel}
                         autoOn={autoOn}
                         pick={
@@ -1969,19 +2007,55 @@ function AssignedTickets({
               open={openSources.isOpen(src)}
               onToggle={() => openSources.toggle(src)}
               action={
-                <HeadAction
-                  editing={isEditing}
-                  broken={head.broken}
-                  name={label}
-                  onClick={() => onEdit(src)}
-                />
+                // The heading (SPEC §8.4.2): the source's route, its
+                // Auto-start switch, then Edit (Fix when broken).
+                <span className="inc-src-actions">
+                  {configured.get(src) ? (
+                    <SourceRouteChip
+                      name={label}
+                      plan={configured.get(src)!.plan}
+                      depth={configured.get(src)!.depth}
+                      onPick={(patch) => onSetRoute(src, patch)}
+                    />
+                  ) : null}
+                  <TicketsAutoStart />
+                  <HeadAction
+                    editing={isEditing}
+                    broken={head.broken}
+                    name={label}
+                    onClick={() => onEdit(src)}
+                  />
+                </span>
               }
-              editor={isEditing ? editorFor(src) : undefined}
+              // The source editor is an M dialog over the view (SPEC
+              // §8.4.2), drawn in place so it stays this heading's.
+              editor={
+                isEditing ? (
+                  <Dialog
+                    inline
+                    size="M"
+                    title={"Edit " + label}
+                    purpose="Changes save as you make them."
+                    className="inc-src-editor"
+                    onCancel={() => onEdit(src)}
+                  >
+                    {editorFor(src)}
+                  </Dialog>
+                ) : undefined
+              }
             >
               {buckets}
             </WorkGroup>
           );
         })}
+      {skippedHere.length > 0 ? (
+        <p className="ik-skipped muted" id="tk-skipped">
+          {skippedHere.length} skipped here ·{" "}
+          <button type="button" className="linklike" onClick={() => unskipAll(skippedHere.map(skipKeyOf))}>
+            Show {skippedHere.length === 1 ? "it" : "them"} again
+          </button>
+        </p>
+      ) : null}
       {pickedNow.length > 0 && (
         // Sticky to the bottom of the dialog's scroll, so it stays in reach
         // while more rows are ticked further down. Opens New in list mode with
@@ -2023,7 +2097,13 @@ function AssignedTicketRow({
   eligibleLabel,
   autoOn,
   pick,
+  sourceRoute,
+  skipKey: rowSkipKey,
 }: {
+  /** The ticket's source's route (Start ▾ checks it and names it). */
+  sourceRoute?: SourceRoute;
+  /** The row's key in Incoming's skipped list. */
+  skipKey: string;
   t: AssignedTicket;
   /** "will auto-start" / "auto-start off". */
   eligibleLabel: string;
@@ -2042,6 +2122,8 @@ function AssignedTicketRow({
   onStarted(): void;
 }) {
   const [merging, setMerging] = useState(false);
+  const plans = useFlightPlans().data;
+  const kinds = useFlightKinds().data;
   // No Merge control on a source whose adapter cannot write (Asana today), and
   // none on a ticket with nothing to merge into: a chip that opens a drawer
   // saying "there is nothing here" is worse than no chip.
@@ -2113,6 +2195,18 @@ function AssignedTicketRow({
       }
       actionLabel="Start"
       failPrefix="Start failed"
+      startMenu={(start) =>
+        ticketStartEntries({
+          plans,
+          kinds,
+          sourceRoute: sourceRoute?.id || "",
+          sourceWords: sourceRoute?.words || "its source's route",
+          start,
+          onIdea: () =>
+            void saveTicketAsIdea({ key: rowSkipKey, slug: t.slug, name: t.name, url: t.url }),
+          onSkip: () => skipWithUndo(rowSkipKey, t.slug),
+        })
+      }
       workspace={t.workspace}
       onReopen={async () => {
         const title = await reopenIntakeItem({
@@ -2125,12 +2219,16 @@ function AssignedTicketRow({
         setTimeout(onStarted, 5000);
         return title;
       }}
-      onStart={async ({ agent, depth, effort, repo }) => {
+      onStart={async ({ agent, depth, effort, repo, plan }) => {
         const start = (override: boolean) =>
           api<{ title?: string }>("/api/tickets/start", {
             json: {
               source: t.source,
               id: t.id,
+              // Where the start came from (the start's record, T-052).
+              from: "incoming",
+              // A route picked for this ticket only (Start ▾).
+              ...(plan ? { plan } : {}),
               ...(agent ? { agent } : {}),
               ...(depth ? { depth } : {}),
               ...(effort ? { effort } : {}),

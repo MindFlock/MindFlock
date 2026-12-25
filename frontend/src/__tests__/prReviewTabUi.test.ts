@@ -53,9 +53,10 @@ function rule(raw: string, selector: string): string {
 
 describe("the Pull requests tab", () => {
   it("has the feature block: switch, status, filters and its legacy id", () => {
-    // The tab label in the Intake dialog's strip; the tab strip IS the heading,
-    // so the switch label and its status line are what name the feature.
-    expect(code(DIALOG_RAW)).toContain('label: "GitHub PRs"');
+    // The kind's label in Incoming's Segment (SPEC §8.4.2: Tickets · Pull
+    // requests · Issues · Epics); the switch label and its status line are
+    // what name the feature.
+    expect(code(DIALOG_RAW)).toContain('label: "Pull requests"');
     // Named for what it does: it addresses review comments on YOUR PRs; it
     // never reviews anyone's (round-2: "Automated review" read as the opposite).
     expect(AUTO).toContain('label="PR review comments"');
@@ -152,7 +153,10 @@ describe("ticketing source cards", () => {
   });
 
   it("a source is edited from its heading — one editor open at a time", () => {
-    expect(TICKETS).toContain("editor={isEditing ? editorFor(src) : undefined}");
+    // An M dialog over the view (SPEC §8.4.2), drawn in place under its
+    // heading so the editor stays the heading's.
+    expect(TICKETS).toContain('editor={ isEditing ? (<Dialog inline size="M" title={"Edit " + label}');
+    expect(TICKETS).toContain('onCancel={() => onEdit(src)} > {editorFor(src)} </Dialog>) : undefined }');
     expect(TICKETS).toContain("const edit = useEditing(focus);");
     const kit = code(KIT_RAW);
     expect(kit).toContain('className="ik-editor"');

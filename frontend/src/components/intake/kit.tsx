@@ -37,7 +37,7 @@
 import { createContext, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { api } from "../../api/client";
 import type { Instance } from "../../api/types";
-import { refreshInstances, useGithubStatus, useProviderEfforts } from "../../state/queries";
+import { refreshInstances, useFlightKinds, useGithubStatus, useInstances, useProviderEfforts } from "../../state/queries";
 import { openConnectGitHub } from "../../lib/githubConnect";
 import { displayName } from "../../state/store";
 import { selectSession } from "../../lib/sessionActions";
@@ -58,6 +58,8 @@ import {
   supportsEffort,
 } from "../../lib/effort";
 import { Icon } from "../../icons";
+import { Menu, useMenuTrigger, type MenuEntry } from "../ui/Menu";
+import { ProgressLine } from "../routes/ProgressLine";
 
 /** A workspace an earlier run of a work item left on THIS machine, as the
  * server found it (see backend/web/core/reopen.py). Present on a row only when
@@ -1039,6 +1041,61 @@ export function RepoPick({
  * when the server named it (the button then becomes a link to it). */
 export type StartResult = string | { message: string; title?: string };
 
+/** A pick from a row's Start ▾ that starts it differently THIS time: a
+ * route for this item only (`plan`, a saved route's id), or Just the agent
+ * (`depth: "off"`). The source's own route is left alone. */
+export type StartChoice = { plan?: string; depth?: string };
+
+/** The ▾ beside a row's Start (SPEC §8.4.2): the route picker "for this
+ * ticket only", then whatever else the row offers (Save as an idea, Skip).
+ * `start` starts the row with a choice, through the row's own Start (its
+ * busy state, its toast, its error card). */
+export type StartMenu = (start: (choice: StartChoice) => void) => MenuEntry[];
+
+/** Start ▾'s ▾: a ui/Menu on the row's split button. */
+function StartMenuButton({
+  entries,
+  reference,
+  disabled,
+  quiet,
+}: {
+  entries: () => MenuEntry[];
+  reference: string;
+  disabled?: boolean;
+  quiet?: boolean;
+}) {
+  const m = useMenuTrigger();
+  return (
+    <>
+      <button
+        {...m.triggerProps}
+        type="button"
+        className={(quiet ? "test-btn" : "btn-primary") + " pr-review-btn ik-start-more"}
+        disabled={disabled}
+        aria-label={"More ways to start " + reference}
+        title="A route for this one only · Save as an idea · Skip"
+      >
+        <Icon name="chev-d" size={12} />
+      </button>
+      {m.open && <Menu {...m.menuProps} label={"Start " + reference} entries={entries()} align="end" />}
+    </>
+  );
+}
+
+/** A started item's route as dots and the session it runs in (SPEC
+ * §8.4.2: "A started item shows its dots line and Running in csv-export"). */
+export function RunningIn({ title }: { title: string }) {
+  const inst = (useInstances().data || []).find((i) => i.title === title);
+  const kinds = useFlightKinds().data;
+  if (!title) return null;
+  return (
+    <span className="ik-running-in" data-session={title}>
+      {inst?.flight ? <ProgressLine size="dots" row={inst.flight} kinds={kinds} /> : null}
+      <span>Running in {displayName(title)}</span>
+    </span>
+  );
+}
+
 /** A row's "⋯" menu: the rare, housekeeping actions (Merge into…) that should
  * not sit next to Start at the same weight. Opens inline, under the button. */
 export function RowMore({
@@ -1100,6 +1157,7 @@ export function WorkItemRow({
   onDrawerClose,
   pick,
   housekeeping,
+  startMenu,
 }: {
   reference: string;
   url?: string;
@@ -1130,7 +1188,9 @@ export function WorkItemRow({
    * session. `effort` is a neutral rung the server translates into the
    * launching CLI's own flag ("" = that CLI's default). `repo` is a repo URL
    * picked on a multi-repo row ("" = where it is routed). */
-  onStart(opts: { agent: string; depth: string; effort: string; repo: string }): Promise<StartResult>;
+  onStart(opts: { agent: string; depth: string; effort: string; repo: string; plan?: string }): Promise<StartResult>;
+  /** Start ▾'s menu (Incoming's ticket rows); absent = a plain Start. */
+  startMenu?: StartMenu;
   /** e.g. "Begin review failed" */
   failPrefix: string;
   /** Tooltip on the reference link; defaults to GitHub's wording. */
@@ -1395,6 +1455,8 @@ export function WorkItemRow({
           >
             {openLabel}
           </button>
+          {/* Incoming's rows (Start ▾) say where it runs, with its route's dots. */}
+          {startMenu && session ? <RunningIn title={session} /> : null}
           {actionExtra}
           {housekeepingFold}
         </div>
@@ -1589,27 +1651,8 @@ export function WorkItemRow({
             {housekeepingBlock}
           </div>
           )}
-          <button
-            type="button"
-            className={
-              canReopen
-                ? "test-btn ik-start-again"
-                : // It starts on its own anyway: Start is the quiet "now, not
-                  // later" button, and the "will auto-start" chip carries the row.
-                  willAutoStart
-                  ? "test-btn pr-review-btn ik-start-quiet"
-                  : "btn-primary pr-review-btn"
-            }
-            disabled={state === "starting"}
-            data-tour={state === "idle" ? "intake-start" : undefined}
-            title={
-              state === "started"
-                ? openTitle
-                : canReopen
-                  ? actionLabel + " starts a NEW session, leaving the workspace above alone"
-                  : "Start a session for " + reference + " now"
-            }
-            onClick={async () => {
+          {(() => {
+            const run = async (choice: StartChoice = {}) => {
               if (state === "started") {
                 openSessionFromIntake(startedTitle || session || "");
                 return;
@@ -1618,13 +1661,16 @@ export function WorkItemRow({
               try {
                 const created = await onStart({
                   agent,
-                  depth,
+                  // A route picked from Start ▾ is this start's whole answer
+                  // to "how far": the row's own depth pick steps aside.
+                  depth: choice.depth ?? (choice.plan ? "" : depth),
                   // Never sent for a CLI that has no effort control: the pick is
                   // unreachable there, and posting a stale one would put a
                   // "started at its own default" note on a start nobody asked
                   // an effort for.
                   effort: effortUsable ? effort : "",
                   repo,
+                  ...(choice.plan ? { plan: choice.plan } : {}),
                 });
                 const msg = typeof created === "string" ? created : created.message;
                 const newTitle = typeof created === "string" ? "" : created.title || "";
@@ -1638,14 +1684,52 @@ export function WorkItemRow({
                 );
                 setState("idle");
               }
-            }}
-          >
-            {state === "starting"
-              ? "Starting…"
-              : state === "started"
-                ? openLabel
-                : actionLabel}
-          </button>
+            };
+            const button = (
+              <button
+                type="button"
+                className={
+                  canReopen
+                    ? "test-btn ik-start-again"
+                    : // It starts on its own anyway: Start is the quiet "now, not
+                      // later" button, and the "will auto-start" chip carries the row.
+                      willAutoStart
+                      ? "test-btn pr-review-btn ik-start-quiet"
+                      : "btn-primary pr-review-btn"
+                }
+                disabled={state === "starting"}
+                data-tour={state === "idle" ? "intake-start" : undefined}
+                title={
+                  state === "started"
+                    ? openTitle
+                    : canReopen
+                      ? actionLabel + " starts a NEW session, leaving the workspace above alone"
+                      : "Start a session for " + reference + " now"
+                }
+                onClick={() => void run()}
+              >
+                {state === "starting"
+                  ? "Starting…"
+                  : state === "started"
+                    ? openLabel
+                    : actionLabel}
+              </button>
+            );
+            // Start ▾ (SPEC §8.4.2): the split button; once started it is
+            // one button again ("Open session ›").
+            if (!startMenu || state === "started") return button;
+            return (
+              <span className="ik-split" role="group" aria-label={"Start " + reference}>
+                {button}
+                <StartMenuButton
+                  entries={() => startMenu((c) => void run(c))}
+                  reference={reference}
+                  disabled={state === "starting"}
+                  quiet={canReopen || willAutoStart}
+                />
+              </span>
+            );
+          })()}
           {actionExtra}
         </div>
       )}

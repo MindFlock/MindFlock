@@ -216,7 +216,9 @@ describe("the switch points", () => {
     expect(app).toContain("<TopBar />");
     expect(app).toContain("<LowerBar />");
     // The flat dialogs, each its own; no Flights dialog any more.
-    for (const d of ["<IntakeDialog />"]) expect(app).toContain(d);
+    // Incoming is a view drawn as a page (components/work/IncomingTab, T-053).
+    for (const d of ["<IncomingPage />"]) expect(app).toContain(d);
+    expect(app).not.toContain("<IntakeDialog />");
     // Verify is a stop on the route: no dialog (docs/behaviors.md §4).
     expect(app).not.toContain("<VerifyDialog />");
     expect(app).not.toContain("FlightsDialog");
