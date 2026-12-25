@@ -293,6 +293,53 @@ class TestWhatWaitedTravelsWhole:
         assert S.is_sleeping("build")
         assert Hd.stays("build") == "too much waiting for it to carry"
 
+    def test_multi_byte_text_under_the_character_count_refuses_the_move(
+        self, tmp_path, monkeypatch
+    ):
+        """Lead's #580 item 8: the copy's first prompt is held to 100,000
+        BYTES. A queued prompt of 40,000 characters (under the 100,000
+        character count) in three-byte letters is 120,000 bytes: refused
+        before anything is sent, nothing taken off here."""
+        from backend.web.core import session_handoff as SH
+
+        w = _asleep_world(tmp_path, monkeypatch)
+        text = "日" * 40_000
+        assert len(text) < Hd.CARRY_MAX_CHARS < SH.prompt_bytes(text)
+        w.queue["build"]["items"] = [{"id": "q1", "text": text}]
+        removed = _removing(w)
+        res = w.move()
+        assert res["state"] == "refused" and res["code"] == "too_much_waiting", res
+        assert "bytes, more than one prompt holds (100,000)" in res["error"]
+        assert w.created == [] and w.closed_here == [] and removed == []
+        assert [i["text"] for i in w.queue["build"]["items"]] == [text]
+        assert S.is_sleeping("build")
+        assert Hd.stays("build") == "too much waiting for it to carry"
+
+    def test_the_whole_first_prompt_is_measured_before_the_create(
+        self, tmp_path, monkeypatch
+    ):
+        """What waited fits on its own, but with the brief and the
+        conversation's summary around it the first prompt would be over the
+        limit: the move is refused before the create (nothing made there,
+        nothing taken off here, still asleep)."""
+        from backend.web.core import session_handoff as SH
+
+        w = _asleep_world(tmp_path, monkeypatch)
+        text = "x" * 98_000
+        w.queue["build"]["items"] = [{"id": "q1", "text": text}]
+        M.post("build", "é" * 900, sender="lead")  # 1,800 bytes
+        removed = _removing(w)
+        assert Hd.carry_refusal(Hd.carried_input("build")) == ""
+        res = w.move()
+        assert res["code"] == "too_much_waiting", res
+        assert res["state"] in ("refused", "rolled_back"), res
+        assert "its first prompt would be" in res["error"]
+        assert "100,000" in res["error"]
+        assert w.created == [] and w.closed_here == [] and removed == []
+        assert [i["text"] for i in w.queue["build"]["items"]] == [text]
+        assert M.unread_count("build") == 1 and S.is_sleeping("build")
+        assert SH.FIRST_PROMPT_MAX_BYTES == 100_000
+
     def test_more_unread_messages_than_a_move_carries_refuses_it(
         self, tmp_path, monkeypatch
     ):
@@ -784,3 +831,68 @@ class TestQueuedStartSurvivesARollback:
         assert G.drain_once() == "build"
         IH.release("build")
         assert cancels and G.waiting("build") is None
+
+    def test_a_refused_received_copy_never_blocks_the_starts_behind(
+        self, gate, monkeypatch
+    ):
+        """Lead's #580 item 5: a copy still being received, held, with a
+        prompt that is not empty: agent_sessions refuses its launch
+        (``may_launch_held`` is False), and the gate's skip used to ask only
+        "held and not receiving", so it admitted it, got ``MOVING_REFUSED``,
+        put it back at the head and admitted it again, forever, while every
+        start behind it waited. Now the gate skips any held start: the one
+        behind starts, the copy keeps its place untried."""
+        from backend.web.core import agent_sessions as AS
+        from backend.web.core import input_hold as IH
+
+        monkeypatch.setattr(Hd, "receiving", lambda title: title == "build")
+        copy = SimpleNamespace(Prompt="the brief, seeded")
+        tried, started = [], []
+
+        def launch_copy():
+            # agent_sessions._ensure_agent_session's own refusal.
+            tried.append("build")
+            if IH.reason("build") and not Hd.may_launch_held(copy, "build"):
+                return AS.MOVING_REFUSED
+            started.append("build")
+            return None
+
+        def launch_other():
+            started.append("other")
+            return None
+
+        IH.hold("build", "arriving from laptop")
+        G.enqueue("build", launch_copy, kind="wake")
+        G.enqueue("other", launch_other, kind="wake")
+        gate()
+        assert G.drain_once() == "other"
+        assert started == ["other"] and tried == []
+        assert G.drain_once() is None and G.waiting("build") is not None
+        IH.release("build")  # released: it starts now, once
+        assert G.drain_once() == "build" and started == ["other", "build"]
+
+    def test_a_refusal_the_gate_cannot_see_goes_behind_the_others(self, gate):
+        """Whatever refuses with ``MOVING_REFUSED`` while the gate's predicate
+        reads no hold (the hold ended in between, or a launch path the
+        predicate does not cover), the refused start goes back BEHIND the
+        others, never to the head: it can't block them, and it is not
+        dropped."""
+        from backend.web.core import agent_sessions as AS
+
+        started, tries = [], []
+
+        def stubborn():
+            tries.append(1)
+            return AS.MOVING_REFUSED
+
+        def launch_other():
+            started.append("other")
+            return None
+
+        G.enqueue("build", stubborn, kind="wake")
+        G.enqueue("other", launch_other, kind="wake")
+        gate()
+        assert G.drain_once() == "build" and tries == [1]
+        assert G.last_outcome("build") is None  # not recorded as failed
+        assert G.drain_once() == "other" and started == ["other"]
+        assert G.waiting("build") is not None

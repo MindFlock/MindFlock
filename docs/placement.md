@@ -272,8 +272,18 @@ How the grant is checked:
    nothing a person or agent wrote is cut or left behind by a move. So a
    move is refused before anything is sent (409 `too_much_waiting`) when
    more than 50 unread messages wait for it, or its queued prompts and
-   unread messages come to more than 100,000 characters together (the
-   brief becomes one prompt; that is the house cap on a generated prompt).
+   unread messages come to more than 100,000 characters together, or to
+   more than 100,000 bytes (multi-byte text counts more). The brief becomes
+   one prompt, held to 100,000 bytes, the house cap on a generated prompt
+   (`session_handoff.FIRST_PROMPT_MAX_BYTES`). Right before the create the
+   whole first prompt (the brief, what waited, the conversation's summary,
+   and the continued line that may take its place there) is measured in
+   bytes again, and the move is refused when it won't fit (409
+   `too_much_waiting`, "its first prompt would be … bytes"). The receiver
+   holds to the same limit and refuses, never cuts: a create over it is
+   answered 413 `{code: "too_long"}` before anything is made, and a
+   continued line over it is not used (the copy keeps its whole brief).
+   Nothing is taken off the original on a refusal.
    A queue or inbox that can't be read refuses it the same way. Woken
    here, it reads them; or shorten its queue and move it then. Once
    the move is done the carried ones are taken off the original (queue
@@ -286,11 +296,15 @@ How the grant is checked:
    person wakes it.
 
    While it moves, its queued start keeps its place in the launch gate:
-   the gate does not try a start whose session is being moved out (its
-   input is held), and a start refused because a move began between its
-   admission and its launch goes back to the head of the queue instead of
-   being dropped. A move that is done cancels it; one that rolls back finds
-   it still waiting, and it starts here once, when memory allows.
+   the gate does not try a start whose session's input is held (a move
+   out, or a copy still being received), and a start refused because a
+   move began between its admission and its launch goes back to the head
+   of the queue instead of being dropped. The gate uses one test for both,
+   the input hold: a held start is skipped, so it never blocks the starts
+   behind it, and a refused start whose hold has already ended goes back
+   behind the others rather than at the head. A move that is done cancels
+   it; one that rolls back finds it still waiting, and it starts here
+   once, when memory allows.
 
    **What can't be checked is never assumed.** When the fence can't be read,
    or the agent's CLI can't read its prompt box (or the read fails), the
@@ -732,7 +746,10 @@ sends the session anywhere by hand.
 
 A proposal does not stand forever. It goes (logged as `move.expired`)
 once it is older than the 30 min cooldown, once its session is no longer
-here, and, for a proposal made because memory was short or the CPU busy,
+here (known only from a session list that was read from disk and, since
+the server started, has held a session: an empty list at boot, or one
+whose `state.json` couldn't be read, drops nothing but the old ones), and,
+for a proposal made because memory was short or the CPU busy,
 once that episode ends (this computer reads fine again). This holds across a restart too:
 the written-down proposals are checked the same way when read. **on**
 moves only sessions

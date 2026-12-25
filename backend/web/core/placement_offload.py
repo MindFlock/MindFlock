@@ -171,13 +171,47 @@ def _moves():
     return placement_moves
 
 
-def _session_gone(title: str) -> bool:
-    """Whether ``title`` is no longer a session here (closed, renamed away,
-    moved by another route). Unreadable is not gone: the move's own checks
-    still refuse a session that isn't there."""
+#: Whether this process has seen its session list loaded with a session in
+#: it. Until then an empty list is "not known yet" (a boot whose state.json
+#: could not be read, or not read yet), never "every session is gone".
+_SEEN: Dict[str, bool] = {"sessions": False}
+
+
+def _instances_known(engine: Any) -> bool:
+    """Whether ``engine``'s session list can say a session is gone: it was
+    read from disk (``Engine.instances_loaded``; a stand-in without the flag
+    counts as read), and it is not the empty list of a boot — once it has
+    held a session, an empty list is real (every session closed)."""
+    if not getattr(engine, "instances_loaded", True):
+        return False
+    if engine.instances:
+        _SEEN["sessions"] = True
+        return True
+    return _SEEN["sessions"]
+
+
+def _sessions_known() -> bool:
+    """:func:`_instances_known` for this server's engine; False when it
+    can't be read (the server not imported yet, or mid-import)."""
     try:
         from backend.web.core import placement_handoff as _h
 
+        return _instances_known(_h._srv().ENGINE)
+    except Exception:  # noqa: BLE001
+        return False
+
+
+def _session_gone(title: str) -> bool:
+    """Whether ``title`` is no longer a session here (closed, renamed away,
+    moved by another route). Unreadable is not gone, and neither is a
+    session list not known yet (:func:`_instances_known`): the move's own
+    checks still refuse a session that isn't there, and the age rule still
+    drops the proposal after :data:`COOLDOWN`."""
+    try:
+        from backend.web.core import placement_handoff as _h
+
+        if not _sessions_known():
+            return False
         return _h._srv().ENGINE.instances.get(title) is None
     except Exception:  # noqa: BLE001
         return False
@@ -208,11 +242,15 @@ def expire(now: Optional[float] = None) -> int:
     """Drop the proposals that no longer stand (T-105) → how many: one
     older than :data:`COOLDOWN` (memory and devices have changed since; the
     session may be proposed again by then), and one whose session is gone
-    from here. One made for a memory episode also goes when that episode
-    closes (:func:`episode_closed`). Never raises."""
+    from here — known only once this server's session list was read and,
+    since this process began, has held a session (:func:`_instances_known`):
+    an empty list at boot drops nothing but the old ones. One made for a
+    memory episode also goes when that episode closes
+    (:func:`episode_closed`). Never raises."""
     now = time.time() if now is None else now
     try:
         _moves().ensure_loaded()
+        _sessions_known()  # notes a session list that has held a session
         with _LOCK:
             items = [dict(p) for p in _PROPOSALS.values()]
         old = [p["id"] for p in items if now - float(p.get("at") or 0) >= COOLDOWN]
@@ -1134,4 +1172,5 @@ def _reset_for_tests() -> None:
     _STATE.update(last_move=0.0)
     _MEM.update(low_since=None, decision="", kind="", step=None, logged="")
     _CPU.update(decision="", kind="", step=None, logged="", declined="")
+    _SEEN.update(sessions=False)
     _moves()._reset_for_tests()

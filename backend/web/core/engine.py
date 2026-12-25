@@ -217,6 +217,10 @@ class Engine:
         # global, so a throwaway Engine (tests, tools) never runs the server's
         # teardown against the live registry.
         self.removal_listeners: List[Callable[[str], None]] = []
+        # Whether the saved sessions were read: False when state.json could
+        # not be read or parsed, so an empty ``instances`` then means
+        # "unknown", never "every session is gone" (placement_offload.expire).
+        self.instances_loaded = False
         # Seed from persisted state so previously-created sessions show up —
         # skipping tombstoned entries (deleted by a co-running server) and
         # instances whose workspace + tmux session are both gone (L1). One bad
@@ -256,6 +260,7 @@ class Engine:
                         )
                     continue
                 self.instances[inst.Title] = inst
+            self.instances_loaded = True
         except Exception as err:  # noqa: BLE001
             if log.ErrorLog is not None:
                 log.ErrorLog.Printf("failed to load instances: %v", err)

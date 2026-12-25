@@ -1815,22 +1815,27 @@ def cancel(title: str) -> bool:
 
 
 def _moved_out(title: str) -> bool:
-    """Whether ``title`` is being moved to another device right now (its
-    input is held, core.input_hold, and it is not a copy arriving here,
-    which may launch held): its launch would be refused with
-    ``MOVING_REFUSED``, so it keeps its place in the queue instead (T-102).
-    A move that is done takes it off (``placement_handoff._consume_carried``
-    cancels it); one that rolls back finds it still waiting. False when
-    that can't be read: :func:`_finish` puts such a start back anyway."""
+    """Whether ``title``'s input is held for a move between devices
+    (core.input_hold) — the ONE predicate the gate uses on both sides:
+    :func:`drain_once` never admits such a start, and :func:`_finish` puts a
+    start refused with ``MOVING_REFUSED`` back at the head only while it
+    still holds (else behind the others). Every launch path that answers
+    ``MOVING_REFUSED`` does so only while the input is held
+    (``agent_sessions`` for a hold that is not a received copy's empty
+    launch, ``sleep.ensure_awake`` for any hold), so a held start is
+    skipped, not tried; a received copy whose empty launch would pass waits
+    too, until its release — the gate never starts a copy that is still
+    being received. A move that is done takes it off
+    (``placement_handoff._consume_carried`` cancels it); one that rolls back
+    finds it still waiting. False when the hold can't be read: the launch
+    then reads the same hold (and fails the same way, or not at all)."""
     try:
         from backend.web.core import input_hold as _input_hold
 
-        if not _input_hold.reason(title):
-            return False
-        from backend.web.core import placement_handoff as _handoff
-
-        return not _handoff.receiving(title)
-    except Exception:  # noqa: BLE001 — fail open; _finish re-queues
+        return bool(_input_hold.reason(title))
+    except (
+        Exception
+    ):  # noqa: BLE001 — fail open; _finish never re-queues it at the head
         return False
 
 
@@ -1872,7 +1877,9 @@ def _finish(it: dict) -> Optional[str]:
     """Run an in-flight launch and settle it → its error, or None. A failed
     launch takes its admission back (:func:`unnote_start`), then the item
     leaves the in-flight list and the disk — or, refused only because its
-    session is being moved out, goes back to the head of the queue."""
+    session is being moved out, goes back to the queue: at the head while
+    :func:`_moved_out` holds (so it is skipped, not retried), else behind
+    the others."""
     try:
         err = it["launch"]() or None
     except Exception as exc:  # noqa: BLE001 — one bad launch never stops the queue
@@ -1880,14 +1887,21 @@ def _finish(it: dict) -> Optional[str]:
     if err:
         unnote_start(it["title"])
     moving = _moving_refused(err)
+    # Read outside _LOCK (the hold's sweepers reach the handoff module,
+    # which cancels starts under _LOCK). The same predicate drain_once skips
+    # by: while it holds, the start keeps its place at the head and is never
+    # tried; if it does not (the hold just ended, or a launch path refused
+    # for a reason the predicate does not see) it goes behind the others,
+    # so a start that keeps being refused can never block the ones behind.
+    held = moving and _moved_out(it["title"])
     done = it.get("done")
     with _LOCK:
         # Refused because a move began between its admission and its launch
-        # (core.input_hold): it goes back to the head of the queue, not away
-        # — unless it was cancelled meanwhile (the move is done; it lives
-        # there). Read under the lock :func:`cancel` sets it under, so a
-        # cancel lands either before this (not put back) or after it (finds
-        # it queued and takes it off).
+        # (core.input_hold): it goes back to the queue, not away — unless it
+        # was cancelled meanwhile (the move is done; it lives there). Read
+        # under the lock :func:`cancel` sets it under, so a cancel lands
+        # either before this (not put back) or after it (finds it queued and
+        # takes it off).
         back = moving and not it.get("cancelled")
         if not back:
             _record(it["title"], err is None, err or "")
@@ -1900,7 +1914,11 @@ def _finish(it: dict) -> Optional[str]:
             # A copy: whoever waits on this in-flight one still reads its
             # outcome (``done``, ``error``).
             skip = ("inflight", "tmux", "done", "error", "cancelled")
-            _QUEUE.insert(0, {k: v for k, v in it.items() if k not in skip})
+            copy = {k: v for k, v in it.items() if k not in skip}
+            if held:
+                _QUEUE.insert(0, copy)
+            else:
+                _QUEUE.append(copy)
     if back:
         _log("%s waits: %s", it["title"], err)
     elif err:
@@ -1972,7 +1990,7 @@ def drain_once(now: Optional[float] = None, *, wait: bool = True) -> Optional[st
         last = _LAST_AUTO["at"]
         titles = [x["title"] for x in _QUEUE]
     verdict = decide("auto", now=now, fresh=True)
-    # Read outside _LOCK (it asks core.input_hold and the handoff module).
+    # Read outside _LOCK (core.input_hold's sweepers reach the handoff module).
     away = (
         {t for t in titles if _moved_out(t)} if verdict["decision"] == "go" else set()
     )
