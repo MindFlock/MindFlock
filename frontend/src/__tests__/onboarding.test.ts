@@ -299,7 +299,7 @@ describe("first-run state has exactly one authority", () => {
       ["components/dialogs/TemplatesDialog.tsx", "schedule"],
       ["components/flights/SkyView.tsx", "sky"],
       ["components/intake/IntakeDialog.tsx", "intake"],
-      ["components/settings/SettingsDialog.tsx", "settings"],
+      ["components/settings/SettingsPage.tsx", "settings"],
     ]);
     // ...and each puts its "?" beside Close.
     for (const [path, id] of users) {

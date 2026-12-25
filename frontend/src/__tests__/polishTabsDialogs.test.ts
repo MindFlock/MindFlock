@@ -18,7 +18,7 @@ vi.stubGlobal("localStorage", {
 
 const { diffFailure } = await import("../components/grid/DiffTab");
 const { settingsStatus } = await import("../components/settings/useSettings");
-const { SettingsDialog } = await import("../components/settings/SettingsDialog");
+const { SettingsPage: SettingsDialog } = await import("../components/settings/SettingsPage");
 const { resetLayout } = await import("../components/customize/CustomizeDialog");
 const { modalEscape, pushModal } = await import("../components/Modal");
 const { togglePaneItem } = await import("../lib/paneHeader");
@@ -121,7 +121,7 @@ describe("Settings", () => {
   });
 
   it("a failed read says Couldn't read settings, with a Retry", () => {
-    const d = code("components/settings/SettingsDialog.tsx");
+    const d = code("components/settings/SettingsPage.tsx");
     expect(d).toContain("Couldn't read settings.");
     expect(d).toContain("onClick={() => void model.reload()}");
   });

@@ -228,16 +228,18 @@ def test_close_and_reopen(mf_server, page, open_app):
 # connections
 # --------------------------------------------------------------------------- #
 def test_connections(mf_server, page, open_app):
-    """Settings → Connections: every row names a service and shows a status
-    word. The words are read from the DOM and only asserted non-empty, so a
-    rename of the labels does not break this."""
+    """Settings › Health › What MindFlock talks to (the Connections screen):
+    every row names a service and shows a status word. The words are read
+    from the DOM and only asserted non-empty, so a rename of the labels does
+    not break this. Settings is a page (SPEC §9.1); Health is its section."""
     open_app(mf_server)
 
     page.locator("#settings-btn").click()
-    dialog = page.locator("#settings-dialog")
-    expect(dialog).to_be_visible(timeout=10_000)
-    dialog.locator(".set-nav-item[data-screen='connections']").click()
-    screen = dialog.locator(".set-screen[data-screen='connections']")
+    settings = page.locator("#settings-page")
+    expect(settings).to_be_visible(timeout=10_000)
+    settings.locator(".set-nav-item[data-section='health']").click()
+    expect(page).to_have_url(re.compile(r"#settings/health$"))
+    screen = settings.locator(".set-screen[data-screen='connections']")
     expect(screen).to_be_visible()
 
     rows = screen.locator(".conn-row")

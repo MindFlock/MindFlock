@@ -79,7 +79,9 @@ export interface Surface {
 export function hashFor(name: DialogName | null, target: string | null): string {
   const h = name ? BY_DIALOG[name] : undefined;
   if (!h) return "";
-  const t = target && !(h === "schedule" && target === "new") ? "/" + encodeURIComponent(target) : "";
+  // Settings' places keep their slashes (`#settings/health/logs`, SPEC §9.1).
+  const enc = h === "settings" ? target?.split("/").map(encodeURIComponent).join("/") : target && encodeURIComponent(target);
+  const t = target && !(h === "schedule" && target === "new") ? "/" + enc : "";
   return "#" + h + t;
 }
 

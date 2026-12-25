@@ -36,7 +36,7 @@ import { TerminalGrid, type SpecialPaneDesc } from "./components/grid/TerminalGr
 import { CommandPalette } from "./components/palette/CommandPalette";
 import { ShortcutsSheet } from "./components/palette/ShortcutsSheet";
 import { NewSessionDialog } from "./components/dialogs/NewSessionDialog";
-import { SettingsDialog } from "./components/settings/SettingsDialog";
+import { SettingsPage } from "./components/settings/SettingsPage";
 import { IntakeDialog } from "./components/intake/IntakeDialog";
 import { CustomizeDialog } from "./components/customize/CustomizeDialog";
 import { PromptsDialog } from "./components/dialogs/PromptsDialog";
@@ -393,7 +393,8 @@ export default function App() {
 
       {/* Dialogs (each renders null unless open) */}
       <NewSessionDialog />
-      <SettingsDialog onOpenSysLogsPane={() => toggleSpecial("syslogs")} />
+      {/* Settings: a page over the view, under the two top bars (SPEC §9.1). */}
+      <SettingsPage onOpenSysLogsPane={() => toggleSpecial("syslogs")} />
       <IntakeDialog />
       {/* To-do: what waits on you (the top bar's item after Intake). */}
       <CustomizeDialog />
