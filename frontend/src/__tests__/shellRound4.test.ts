@@ -330,11 +330,12 @@ describe("shortcut text matches the real keymap", () => {
     expect(top).not.toMatch(/\(Ctrl\+N\)/);
   });
 
-  it("Esc closes the shortcuts sheet; changing keys is a mode you ask for", () => {
+  it("Esc closes the shortcuts sheet; it only reads, and changing keys is Settings › Keyboard's", () => {
     const sheet = code("components/palette/ShortcutsSheet.tsx");
     expect(sheet).toMatch(/if \(e\.key !== "Escape"\) return;[\s\S]{0,120}closeDialog\(\);/);
-    expect(sheet).toContain('{editing ? "Done" : "Change keys"}');
-    expect(sheet).toContain("const meta = editing ? rowMeta : null;");
+    expect(sheet).toMatch(/closeDialog\(\);\s*openSettings\("keyboard"\);[\s\S]{0,60}Edit in Settings/);
+    expect(sheet).not.toContain("Change keys");
+    expect(sheet).not.toContain("setCapturing");
   });
 });
 

@@ -17,9 +17,9 @@
  * other; a `drill` screen is a row at the section's foot that opens on its own
  * (`#settings/health/logs`); a `bare` screen draws its own cards (ui/Card),
  * so it gets no head of its own. A section with no screen of its own draws
- * its rows from the registry (SectionRows.tsx: Keyboard, New work, Routes &
- * checks), live where they are kept in settings.json, and a button to the
- * place that edits the rest (the shortcut sheet, Incoming, the Routes page).
+ * its rows from the registry (SectionRows.tsx: New work, Routes & checks),
+ * live where they are kept in settings.json, and a button to the place that
+ * edits the rest (Incoming, the Routes page).
  *
  * Ticketing, PR review and issue handling used to be screens here. They moved
  * to the Intake dialog; their old screen keys still route: `gotoScreen(
@@ -59,6 +59,7 @@ import { ThisComputer } from "./screens/ThisComputer";
 import { Extensions } from "./screens/Extensions";
 import { Experimental } from "./screens/Experimental";
 import { Traffic } from "./screens/Traffic";
+import { Keyboard } from "./screens/Keyboard";
 
 export interface ScreenProps {
   active: boolean;
@@ -106,6 +107,8 @@ export const SCREENS = [
   // Other machines and other people. Keys stay "devices" / "mobile" / "peer"
   // (old deep links, the palette, docs) — screenKeys.ts maps the new names.
   { key: "voice", label: "Voice", lede: "Talk to your sessions and hear them answer, here and on your phone.", el: (p) => <Voice {...p} /> },
+  // The shortcut editor (SPEC §9.3, T-070): the "?" sheet is read-only.
+  { key: "keyboard", label: "Keyboard", lede: "Every shortcut, and your own.", el: (p) => <Keyboard {...p} /> },
   { key: "devices", label: "Your devices", lede: "Your other computers: pair them, reach them, share settings.", el: (p) => <Devices {...p} /> },
   { key: "mobile", label: "Your phone", lede: "Use MindFlock from your phone.", el: (p) => <Mobile {...p} /> },
   { key: "peer", label: "People", lede: "Invite someone or join them, then share sessions, a folder or a feature.", el: (p) => <PeerLinks {...p} /> },
@@ -203,7 +206,7 @@ export interface SettingsPart {
 
 /** Where the editor of a section without a screen of its own lives. The
  * section draws its registry rows (SectionRows.tsx) and a button there. */
-export type SettingsDoor = "keyboard" | "incoming" | "routes";
+export type SettingsDoor = "incoming" | "routes";
 
 export interface SettingsSectionDef {
   id: string;
@@ -222,7 +225,7 @@ export const SECTIONS = [
   { id: "appearance", group: "you", label: "Appearance", icon: "moon", lede: "How MindFlock looks, on all your devices.", parts: [{ screen: "appearance", bare: true }] },
   { id: "notifications", group: "you", label: "Notifications", icon: "bell", lede: "Where alerts go and what sends one.", parts: [{ screen: "notifications" }] },
   { id: "voice", group: "you", label: "Voice", icon: "mic", lede: "Talk to your sessions and hear them back.", parts: [{ screen: "voice" }] },
-  { id: "keyboard", group: "you", label: "Keyboard", icon: "keyboard", lede: "Every shortcut, and your own.", door: "keyboard" },
+  { id: "keyboard", group: "you", label: "Keyboard", icon: "keyboard", lede: "Every shortcut, and your own.", parts: [{ screen: "keyboard", bare: true }] },
   {
     id: "agents",
     group: "agents",
