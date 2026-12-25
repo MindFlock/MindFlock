@@ -235,7 +235,12 @@ def test_doctor_chip_waits_out_the_first_run_card():
     # The 1.0 footer (SidebarFooter, SPEC §5.3): the doctor row is one of
     # its children, drawn above its tools row, which holds the setup chip's slot.
     foot = side[side.index("<SidebarFooter") :]
-    assert "setupChip={!setupReqDone ? <SetupChip /> : null}" in foot
+    # The chip decides when it shows (setupModel showFinish: something
+    # counted left, not hidden — SPEC §5.2), so the slot always holds it.
+    assert "setupChip={<SetupChip />}" in foot
+    assert "showFinish({ status, dismissed: f.hidden" in _code(
+        "components/setup/SetupChip.tsx"
+    )
     assert 'id="doctor-warn"' in foot[: foot.index("</SidebarFooter>")]
     footer = _code("components/sidebar/SidebarFooter.tsx")
     assert footer.index("{children}") < footer.index('className="setup-chip-slot"')
