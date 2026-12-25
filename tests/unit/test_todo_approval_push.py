@@ -2,8 +2,8 @@
 happened and its one action waits for the person's approval
 (``todo.approval_wanted``, emitted by addons/todo/waits.py). On by default,
 in generic words — the to-do's text and its action never ride the push
-server — and placed under "Routes and to-dos" in Settings → Notifications
-(test_settings_sweep_notify_groups.py checks every rule has a heading)."""
+server — and placed in the "Needs you" group in Settings → Notifications
+(test_settings_sweep_notify_groups.py checks every rule has a group)."""
 
 from __future__ import annotations
 
@@ -56,6 +56,6 @@ def test_the_push_says_it_in_generic_words():
 
 
 def test_settings_places_it_with_the_other_to_do_pushes():
-    copy = (ROOT / "frontend/src/components/settings/screens/notifyCopy.ts").read_text()
-    line = next(ln for ln in copy.splitlines() if '"todo_checked"' in ln)
-    assert '"todo_approval_wanted"' in line
+    group = next(g for g in notify.NOTIFY_GROUPS if "todo_checked" in g["rules"])
+    assert "todo_approval_wanted" in group["rules"]
+    assert group["id"] == "needs"

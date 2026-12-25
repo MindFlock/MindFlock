@@ -5573,8 +5573,9 @@ the generic extension path (see [docs/extensions.md](extensions.md)):
 
 | Method | Path | Returns |
 |---|---|---|
-| GET | `/api/notify/config` | `{rules: [{id, label, event, old, new, title, body, enabled}], policies: [{id, label, description, enabled}]}` — the event → notification rules, applied client-side by `static/addons/notify.js` and server-side by the ntfy channel |
-| POST | `/api/notify/rules/{rule_id}` | Enable/disable one rule (for **both** channels) |
+| GET | `/api/notify/config` | `{rules: [{id, label, description, event, old, new, title, body, enabled, phone, group, default_on}], groups: [{id, label}], policies: [{id, label, description, enabled}]}` — the event → notification rules, applied client-side by `static/addons/notify.js` and server-side by the ntfy channel. `enabled` is the rule's switch for **This computer** (the OS notification, the toast, the tab badge), `phone` its switch for the ntfy push; `group` is one of the 8 `groups` Settings › Notifications shows (`sessions`, `routes`, `prs`, `needs`, `verify`, `usage`, `safety`, `computer`); `default_on` is what a new install starts with |
+| POST | `/api/notify/rules/{rule_id}` | `{enabled, channel?}`: one rule on/off for `channel` (`"computer"` or `"phone"`), or for **both** without one. Owner only. `{rules: [...]}`; 404 unknown rule, 400 unknown channel |
+| POST | `/api/notify/groups/{group_id}` | `{enabled, channel?}`: every rule of one group on/off for one channel (both without one), in one save — the Settings matrix's switch. Owner only. `{rules: [...]}`; 404 unknown group, 400 unknown channel |
 | POST | `/api/notify/presence` | One app window's presence: `{client, kind: "desktop"\|"browser"\|"phone", visible, focused, session, idle_s}`, or `{client, gone: true}`. In memory; a report counts for 45 s. `{ok: true}`; 400 without `client` |
 | GET | `/api/notify/presence` | What the push checks see: `{desktop_active, viewing: [titles]}` |
 | POST | `/api/notify/policies/{policy_id}` | `{enabled}` for a phone delivery switch (`quiet_while_viewing`, `push_only_when_away`; both default on, off = id in `notifications.muted_rules`). Owner only. `{policies: [...]}` |

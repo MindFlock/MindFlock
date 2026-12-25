@@ -1074,12 +1074,12 @@ def _notify_test_plan_due(plan: dict) -> None:
         _test_plans.mark_notified(str(plan.get("id") or ""))
         if not cfg.active:
             return
-        # The ``verify_plan_due`` rule's switch governs this push as well as
-        # the browser notification (the rule itself is ``ntfy: False`` so the
-        # generic dispatch doesn't send it twice).
+        # The ``verify_plan_due`` rule's phone switch governs this push (the
+        # rule itself is ``ntfy: False`` so the generic dispatch doesn't send
+        # it twice).
         from backend.web.addons import notify as _notify
 
-        if not _notify.rule_enabled("verify_plan_due"):
+        if not _notify.rule_enabled("verify_plan_due", "phone"):
             return
         steps = plan.get("steps") or []
         mine = sum(1 for s in steps if s.get("actor") == "human")

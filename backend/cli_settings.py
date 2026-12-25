@@ -231,6 +231,9 @@ def _rule_lists(
         opted_in = [e for e in opted_in if e != rid]
         if enabled:
             opted_in.append(rid)
+    # For both channels, as the route sets it with no ``channel``: the rule's
+    # one-channel entries (``<id>@phone``, ``<id>@computer``) go.
+    muted = [m for m in muted if not m.startswith(rid + "@")]
     return muted, opted_in
 
 

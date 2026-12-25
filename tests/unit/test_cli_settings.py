@@ -120,6 +120,13 @@ def test_rule_lists_match_the_notify_route():
     assert cli_settings._rule_lists(off, False, [], ["b"]) == ([], [])
     assert cli_settings._rule_lists(once, True, ["c"], []) == ([], ["c"])
     assert cli_settings._rule_lists(once, False, [], ["c"]) == (["c"], [])
+    # A rule set from the CLI is set for both channels (T-065): its
+    # one-channel entries go, another rule's stay.
+    assert cli_settings._rule_lists(on, True, ["a@phone", "b@phone"], []) == (
+        ["b@phone"],
+        [],
+    )
+    assert cli_settings._rule_lists(on, False, ["a@computer"], []) == (["a"], [])
 
 
 def test_a_browser_setting_is_listed_but_not_changed(local, capsys):
