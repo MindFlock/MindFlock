@@ -85,7 +85,7 @@ const model = (): SessionMenuModel => ({
       items: [
         item("rename", "Rename…"),
         item("move", "Move to a folder…"),
-        item("moveToDevice", "Move to device…"),
+        item("moveToDevice", "Move to", { submenu: [{ id: "move-to:mac-mini", label: "mac-mini", detail: "9.8 GB free" }] }),
         item("popout", "Open in new window", { keys: "Alt+O" }),
         item("pause", "Pause session"),
         item("workers", "Workers…"),
@@ -139,7 +139,8 @@ describe("the tile ⋯ (tileMenuEntries)", () => {
     expect(git[0].shortcut).toBe("Ctrl+K C");
     expect(git[1].detail).toBe("2 behind");
     expect(labels(sub(es, "account"))).toEqual(["App default (Personal)", "Work"]);
-    expect(labels(sub(es, "move-to"))).toEqual(["A folder…", "Another device…"]);
+    // Your computers first (devices/MoveToMenu, T-144), then the folder move.
+    expect(labels(sub(es, "move-to"))).toEqual(["mac-mini", "A folder…"]);
     // What the tile does not place by name is in More ▸, nothing lost:
     // Delete is there, red and last.
     const more = sub(es, "more") as UiItem[];

@@ -49,6 +49,10 @@ const raw = (glob: Record<string, string>) => Object.values(glob)[0];
 const SIDEBAR = raw(
   import.meta.glob<string>("../components/sidebar/Sidebar.tsx", { query: "?raw", import: "default", eager: true })
 );
+// The group label (DeviceHeader) moved to sidebar/DeviceGroups (T-144).
+const GROUPS = raw(
+  import.meta.glob<string>("../components/sidebar/DeviceGroups.tsx", { query: "?raw", import: "default", eager: true })
+);
 const PANE = raw(
   import.meta.glob<string>("../components/grid/Pane.tsx", { query: "?raw", import: "default", eager: true })
 );
@@ -213,7 +217,8 @@ describe("the wiring", () => {
   it("the Sidebar draws a group per peer with the ⇄ marker and reports focus", () => {
     expect(SIDEBAR).toContain("peerGroups(allRows)");
     expect(SIDEBAR).toContain("installPeerFocus(");
-    expect(SIDEBAR).toMatch(/className="dev-peer"/);
+    expect(GROUPS).toMatch(/className="dev-peer"/);
+    expect(SIDEBAR).toContain('import { DeviceHeader, DropLines, idleHere, sessionsMenuEntries, useDropMarks } from "./DeviceGroups";');
     // A peer's rows are numbered with the rest (published rail order).
     expect(SIDEBAR).toContain("devRails.concat(peerRails)");
   });
@@ -263,7 +268,7 @@ describe("the joiner's rail: the group header and the row's name", () => {
     expect(ROW).toContain("!theirs) ideSession(");
     expect(SIDEBAR).toContain("peerGroupWords(g)");
     expect(SIDEBAR).toContain("peerOffline={words.offline}");
-    expect(SIDEBAR).toContain('"dev-peer-dot"');
+    expect(GROUPS).toContain('"dev-peer-dot"');
   });
 });
 

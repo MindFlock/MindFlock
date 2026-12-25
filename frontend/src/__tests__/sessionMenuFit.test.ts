@@ -73,6 +73,8 @@ describe("both hosts measure first and keep the whole menu on screen", () => {
   it("More is a submenu in the row's ui/Menu, and unfolds in place in the pane's list", () => {
     const menu = code("components/sidebar/SessionMenu.tsx");
     expect(menu).toContain('out.push({ id: "more", label: "More", submenu: model.more.map((it) => toEntry(it, run)) });');
-    expect(menu).toContain("if (e.submenu && moreOpen) for (const s of e.submenu)");
+    // One submenu unfolds at a time (More, or Move to's computers).
+    expect(menu).toContain("if (e.submenu && openSub === (e.id ?? e.label))");
+    expect(menu).toContain("for (const s of e.submenu) if (s.kind !== \"group\") body.push(row(s));");
   });
 });

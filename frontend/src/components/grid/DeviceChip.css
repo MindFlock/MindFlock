@@ -1,0 +1,11 @@
+/* The pane's one line after a move (DeviceChip.tsx MovedLine): muted, one
+   line under the status line, cut with an ellipsis (its tooltip has it all). */
+.pane-moved-line {
+  flex: none;
+  padding: var(--s1) var(--s3);
+  font-size: var(--fs-sm);
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
