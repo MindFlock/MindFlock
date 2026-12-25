@@ -147,7 +147,10 @@ describe("the full card on a tile alone", () => {
     expect(src.indexOf('<div className="tile-decision">')).toBeLessThan(src.indexOf('<div className="tile-full-line">'));
     const pane = code("components/grid/Pane.tsx");
     expect(pane).toContain("decision={decision}");
-    expect(pane).toContain("{inst.flight && !fullLine && <PaneFlightStrip inst={inst} />}");
+    // The old strip no longer mounts on a tile at all: the route strip is the
+    // status line's route slot (T-041), under the card.
+    expect(pane).not.toContain("<PaneFlightStrip");
+    expect(pane).toContain("route={(size) => <PaneRouteStrip inst={inst} size={size} />}");
     expect(pane).toMatch(/const decision = usePaneDecision\(inst, \{[\s\S]*?alone,\s*\}\);\s*\n\s*if \(missing\)/);
   });
 });

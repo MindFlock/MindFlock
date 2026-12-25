@@ -99,6 +99,7 @@ const ALLOWED: Record<string, string> = {
   "lb-chev": "the lower bar's ▾ beside Terminals: Panes on screen (LowerBar.css)",
   "tb-brand": "the upper bar's logo and wordmark: What's new (TopBar.css)",
   "tb-box": "the upper bar's top box slot: a field-like box, not a push button (TopBar.css)",
+  "mf-agents-row": "a session waiting to start in the bottom bar's Your agents popover: the whole row opens it (bars/items/fleet)",
   "cm-linkbtn": "a link-style choice inside a code map sentence",
   "cm-chip": "a code map filter chip",
   "cm-row": "a code map list row: the whole row opens it",

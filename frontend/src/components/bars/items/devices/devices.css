@@ -1,0 +1,69 @@
+/* The bottom bar's devices item and its Devices popover (DevicesItem.tsx;
+ * SPEC §5.5). Quiet text; the only colour is the red st-offline icon of a
+ * computer that is not connected. */
+
+.mf-devices-off {
+  margin-left: var(--s1);
+  vertical-align: middle;
+}
+
+.mf-devices-pop {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--fs-sm);
+  color: var(--text);
+}
+
+.mf-devices-one {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s1);
+}
+.mf-devices-one + .mf-devices-one {
+  padding-top: var(--s3);
+  border-top: 1px solid var(--hair);
+}
+
+.mf-devices-head {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  font-size: var(--fs-md);
+  font-weight: var(--fw-medium);
+}
+.mf-devices-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.mf-devices-tag {
+  font-size: var(--fs-micro);
+  font-weight: var(--fw-regular);
+  color: var(--muted);
+}
+
+.mf-devices-line {
+  padding-left: var(--s5);
+  font-variant-numeric: tabular-nums;
+  color: var(--text);
+}
+.mf-devices-note {
+  color: var(--muted);
+}
+
+.mf-devices-takes {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  padding-left: var(--s5);
+  color: var(--muted);
+}
+.mf-devices-takes > span {
+  flex: 1;
+  min-width: 0;
+}
