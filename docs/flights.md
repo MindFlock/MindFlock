@@ -548,6 +548,17 @@ stops, so a route made on one machine runs on another.
   name you already have gets "(imported)" after it. Your own routes are never
   replaced.
 
+In 1.0 the same two are on **Routes › Saved** too: the picked route's ⋯ (at
+the end of the editor's head) has **Export to a file**, and **New route ▾ ›
+Import…** opens a dialog that takes a file or a link, lists what it added and
+what it skipped, and opens the first route it added. Both use the endpoints
+below, so a paired phone's import meets the same check as any other: a stop
+that holds a saved secret arrives masked as empty, never as the secret.
+
+A file exported by 0.24 is the same format (`"mindflock_routes": 1`) and
+imports into 1.0 as it is; `tests/unit/test_route_import_024.py` imports a
+real 0.24 export and runs it.
+
 The file is plain JSON, so a team can keep its routes wherever it keeps the
 rest of what it shares: in a repository, a gist, or a page on a website. A
 link to a file on GitHub (the page you copy from the browser) works as is.
@@ -569,6 +580,25 @@ added.
 From a terminal: `mindflock flight export "Ticket to PR" -o pr.json`, then
 `mindflock flight import pr.json` (or a link) on the other machine. The
 code is `backend/web/core/flight_share.py`.
+
+### Run again, and this session only (1.0)
+
+What 0.24 did from the Overview's menus has a home on the 1.0 screens too:
+
+* **Run again.** On an ended route, a stop's popover on the full line has
+  **Run again from here**, and the route's row in Routes › Running ›
+  Finished today has **Run it again**, a menu: from where it stopped, from the
+  beginning, or from any stop. Both are `POST /api/flights/{id}/again`.
+* **This session only.** On a live route, a stop's popover has a **This
+  session only** ⋯: **Edit…** (opens the Canvas at the session), **Add a stop
+  after ›** (pick a kind; it goes right after that stop) and **Remove** (with
+  Undo). They change the session's own copy of the route; the saved route
+  stays as it is. The tile's ⋯ › Route › **Add a stop for this session…**
+  opens the Canvas at the session for the same.
+* **One source, its own route.** A source's Route row has **Duplicate and edit
+  for this source…**: it saves a copy of the stops the source runs now, named
+  after the source, picks it for that source and opens it in Routes › Saved.
+* The Canvas keeps the Finished strip and the Incoming work lane.
 
 ### The CLI
 
@@ -779,6 +809,7 @@ No model installed → 409 `no_model`.
 | `POST /api/flights/{id}/steps/{sid}/skip` | `{"by"?: "agent:<title>"}` | `{"flight"}`; 409 `already_done` for a done stop (see "The record says what ran") |
 | `POST /api/flights/{id}/steps/{sid}/retry` | | `{"flight"}` — a failed/halted step runs again; so does a Verify stop parked with `ask` `blocked` or `memory`. 409 `not_failed` otherwise |
 | `POST /api/flights/{id}/again` | `{"at"?: "<step id>" \| "resume", "title"?: "<session>"}` | 202 `{"flight", "from", "session", "how"}`: an ended route flies again from the stop it had reached ("Round 21") |
+| `POST /api/flights/switch` | `{"title", "plan_id", "start_at"?: "<step id>"}` | 202 `{"flight", "from", "kept", "route", "undo"}`: the session's route stops where it is (its work and branch stay) and `plan_id` starts on the same session, after the leading Agent stop or at `start_at`. `plan_id` may be a lane route (the session's lane is armed, no flight) or `"none"` (Just the agent). If the new route refuses to start, the old one flies again where it was and the refusal is the answer. `undo` is the body that undoes it: `{title, back_to, lane}`. 400 `needs_title` / `needs_plan`; 404 `unknown_session` / `unknown_plan`; 409 `same_route`, `not_yours`. The tile's route chip and its switch menu (SPEC §7.5) |
 | `POST /api/flights/{id}/jump` | `{"step": "<id>"}` | `{"flight"}` — move the cursor (a human "start at the PR stage" / "go back") |
 | `POST /api/flights/{id}/pause` · `/resume` · `/cancel` | | `{"flight"}` |
 | `DELETE /api/flights/{id}` | | 204 (finished flights only; a running one must be cancelled first) |
