@@ -40,7 +40,7 @@ import { StopForm, formFieldNames, kindName } from "./StopParts";
 import { VerifyStopLive } from "./VerifyStopFields";
 import { ASK_FIX } from "./skyChip";
 import "./StopDialog.css";
-import { STATE_WORDS } from "../../lib/stateWords";
+import { ACTION_WORDS, STATE_WORDS } from "../../lib/stateWords";
 
 /** A box's state in words, for the dialog's read-only line and its rows. */
 export const STOP_STATE_WORD: Partial<Record<DiagramNode["state"], string>> = {
@@ -193,7 +193,7 @@ const REMEDY_ORDER: readonly RemedyKey[] = ["retry", "resume", "done", "fix", "s
 export function remedies(p: Pick<StopDialogProps, "onDone" | "onRetry" | "onResume" | "onFix" | "onSkip" | "primary" | "doneLabel" | "doneTitle" | "retryLabel" | "retryTitle" | "fixLabel" | "fixTitle">): Remedy[] {
   const has: Record<RemedyKey, boolean> = { done: !!p.onDone, retry: !!p.onRetry, resume: !!p.onResume, fix: !!p.onFix, skip: !!p.onSkip };
   const words: Record<RemedyKey, [string, string]> = {
-    retry: [p.retryLabel || "Retry", p.retryTitle || "Run this stop again"],
+    retry: [p.retryLabel || ACTION_WORDS.retry, p.retryTitle || "Run this stop again"],
     resume: ["Carry on", "The route goes on from here"],
     done: [p.doneLabel || "Done", p.doneTitle || "You've done it — the route goes on"],
     fix: [p.fixLabel || ASK_FIX, p.fixTitle || "The agent gets the failure, then the stop runs again"],

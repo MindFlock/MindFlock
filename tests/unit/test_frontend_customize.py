@@ -80,7 +80,10 @@ def test_the_footer_customize_is_one_plain_button():
     src = _code("components/sidebar/FooterCustomize.tsx")
     assert 'id="foot-customize-btn"' in src
     assert 'onClick={() => openDialogFor("customize")}' in src
-    assert '<Icon name="gear" size={12} /> Customize' in src
+    # An icon with its tooltip, like Recently closed and Favorites (SPEC §5.2).
+    assert 'aria-label="Customize"' in src
+    assert '<Icon name="gear" size={14} />' in src
+    assert "<Tooltip label={CUSTOMIZE_TIP}>" in src
     assert "foot-customize-menu" not in src
     assert "foot-customize-menu" not in _src("styles/regions.css")
     picker = _src("components/customize/SidebarBarsPicker.tsx")

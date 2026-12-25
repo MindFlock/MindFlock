@@ -125,7 +125,7 @@ describe("2 · a failure handed to you says why, and Retry runs it again", () =>
     const html = withClient(createElement(YouStepActions, { flight: handed }));
     expect(html).toContain("Failed: 2 of 14 checks red");
     expect(html).toMatch(/class="btn btn-primary btn-sm fl-btn fl-fix"[^>]*>Ask agent to fix</);
-    expect(html).toMatch(/class="btn btn-secondary btn-sm fl-btn fl-retry"[^>]*>Retry</);
+    expect(html).toMatch(/class="btn btn-secondary btn-sm fl-btn fl-retry"[^>]*>Run it again</);
     expect(html).toContain(">Ask agent to fix<");
     expect(html).toContain(">Skip<");
     expect(html).not.toContain(">Done<");
@@ -135,7 +135,7 @@ describe("2 · a failure handed to you says why, and Retry runs it again", () =>
     const V = [step("s1", "agent", "Build"), step("s2", "verify", "Verify", { who: "agent" })];
     const f = flight({ state: "waiting_you", step_states: { s1: rec("done"), s2: rec("waiting_you", "", { failed_reason: "2 steps failed" }) } }, V);
     const html = withClient(createElement(YouStepActions, { flight: f }));
-    expect(html).toContain(">Retry<");
+    expect(html).toContain(">Run it again<");
     expect(html).not.toContain("fl-you-verify");
   });
 });
@@ -211,13 +211,13 @@ describe("4 · a Verify stop that couldn't finish: why, Retry, Skip", () => {
   it("blocked: the reason, Retry (primary) and Skip", () => {
     const html = render(parked("blocked", "the check couldn't finish: the window closed"));
     expect(html).toContain("The check couldn&#x27;t finish: the window closed");
-    expect(html).toMatch(/class="btn btn-primary btn-sm fl-btn fl-retry"[^>]*>Retry</);
+    expect(html).toMatch(/class="btn btn-primary btn-sm fl-btn fl-retry"[^>]*>Run it again</);
     expect(html).toContain(">Skip<");
     expect(html).not.toContain("I did it");
   });
 
   it("memory: Retry too; the dead `needs_you` ask is gone", () => {
-    expect(render(parked("memory", "couldn't start the check: memory is low"))).toContain(">Retry<");
+    expect(render(parked("memory", "couldn't start the check: memory is low"))).toContain(">Run it again<");
     const old = render(parked("needs_you", "do this"));
     expect(old).not.toContain("I did it");
     expect(verifyStopWhy("", "memory")).toBe("Couldn't start the check: memory is low");
@@ -226,7 +226,7 @@ describe("4 · a Verify stop that couldn't finish: why, Retry, Skip", () => {
 
   it("the compact strip keeps Retry and Skip", () => {
     const html = render(parked("blocked", "the check couldn't finish: x"), true);
-    expect(html).toContain(">Retry<");
+    expect(html).toContain(">Run it again<");
     expect(html).toContain(">Skip<");
   });
 

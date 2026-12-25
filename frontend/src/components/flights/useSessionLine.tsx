@@ -949,7 +949,7 @@ export function useSessionLine(title: string, src: LineSource, opts: SessionLine
           ) : undefined
         }
         onClose={close}
-        saveHint={h.editNow ? "Save, then " + (h.editNow === "retry" ? "Retry" : "Carry on") + " runs it with these settings" : undefined}
+        saveHint={h.editNow ? "Save, then " + (h.editNow === "retry" ? "Run it again" : "Carry on") + " runs it with these settings" : undefined}
         onSave={
           editable
             ? (patch) =>

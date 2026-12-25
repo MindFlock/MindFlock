@@ -145,7 +145,7 @@ describe("remedies: the one that usually works goes first", () => {
     const r = SD.remedies({ onRetry: noop, onSkip: noop, onFix: noop, onResume: noop, primary: "resume" });
     expect(r.map((x) => [x.label, x.primary])).toEqual([
       ["Carry on", true],
-      ["Retry", false],
+      ["Run it again", false],
       ["Ask agent to fix", false],
       ["Skip", false],
     ]);
@@ -177,8 +177,8 @@ describe("the parked dialog leads with why and what to do", () => {
     expect(why).toBeGreaterThan(chip);
     expect(acts).toBeGreaterThan(why);
     expect(fold).toBeGreaterThan(acts);
-    expect(halted).toMatch(/<button type="button" class="btn-primary" data-remedy="retry"[^>]*>Retry<\/button>/);
-    expect(buttons(halted.slice(acts, fold))).toEqual(["Retry", "Ask agent to fix", "Skip"]);
+    expect(halted).toMatch(/<button type="button" class="btn-primary" data-remedy="retry"[^>]*>Run it again<\/button>/);
+    expect(buttons(halted.slice(acts, fold))).toEqual(["Run it again", "Ask agent to fix", "Skip"]);
     // The old opener is gone.
     expect(halted).not.toContain("it can&#x27;t change while it is here");
   });
@@ -303,7 +303,7 @@ describe("the session line's wiring", () => {
   it("the current stop saves through saveStop and stays open for Retry / Carry on", () => {
     expect(src).toContain("const r = await saveStop(flight!.id, open.step!.id, patch);");
     expect(src).toContain("if (r.ok && !h.editNow) close();");
-    expect(src).toContain('"Save, then " + (h.editNow === "retry" ? "Retry" : "Carry on") + " runs it with these settings"');
+    expect(src).toContain('"Save, then " + (h.editNow === "retry" ? "Run it again" : "Carry on") + " runs it with these settings"');
   });
 
   it("Add a stop, never Tack on", () => {

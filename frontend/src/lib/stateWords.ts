@@ -59,7 +59,7 @@
  */
 
 import type { SessionState, SessionTone } from "./sessionState";
-import { stateWord } from "../words";
+import { actionWord, stateWord } from "../words";
 
 /** The four tones a state can wear. */
 export type StateTone = "attention" | "failed" | "working" | "quiet";
@@ -106,7 +106,8 @@ export const ACTION_WORDS = {
   answer: "Answer",
   done: "Done",
   carryOn: "Carry on",
-  retry: "Retry",
+  /** A failed stop runs again (the table's `run-again`). */
+  retry: actionWord("run-again"),
   skip: "Skip",
   restart: "Restart",
   open: "Open",

@@ -45,14 +45,14 @@ const flight = (state: Flight["state"], states: Record<string, StepRunState>, cu
   }) as unknown as Flight;
 
 describe("a Verify stop on the route", () => {
-  it("halts the route when its behaviors failed — its card offers Retry · Skip · Let the agent fix it", () => {
+  it("halts the route when its behaviors failed — its card offers Run it again · Skip · Let the agent fix it", () => {
     expect(verifyStopStand(flight("halted", { s1: rec("done"), s2: rec("failed") }), "s2")).toBe("halted");
-    expect(haltedLine(2)).toBe("Failed · 2 — halted. The route waits here until you Retry, Skip or let the agent fix it.");
+    expect(haltedLine(2)).toBe("Failed · 2 — halted. The route waits here until you Run it again, Skip or let the agent fix it.");
     expect(verifyStopFace("Failed · 2", "halted")).toBe("Failed · 2 — halted");
     expect(verifyStopFace("Needs you · 1", "you")).toBe("Needs you · 1");
     const card = code("components/behaviors/BehaviorsCard.tsx");
     expect(card).toContain('{stand === "halted" ? haltedLine(s.failed) : s.sentence}');
-    for (const label of ['"Retry"', '"Skip"', "ASK_FIX"]) expect(card).toContain(label);
+    for (const label of ['ACTION_WORDS.retry', '"Skip"', "ASK_FIX"]) expect(card).toContain(label);
     expect(card).toContain('"/steps/" + encodeURIComponent(flightStep.stepId) + "/op/fix"');
     // No blanket Done: behaviors are answered, or the stop is skipped.
     expect(card).not.toMatch(/stepDone\(/);

@@ -53,11 +53,7 @@
     "frontend/src/components/bars/items/memory/thisComputerModel.ts": {
       "not:overloaded": 2
     },
-    "frontend/src/components/behaviors/BehaviorsCard.tsx": {
-      "not:Retry": 1
-    },
     "frontend/src/components/behaviors/cardModel.ts": {
-      "not:Retry": 1,
       "not:the Overview": 1,
       "state:Failed": 1
     },
@@ -110,7 +106,6 @@
       "not:Your devices": 1
     },
     "frontend/src/components/flights/FlightStrip.tsx": {
-      "not:Retry": 3,
       "not:the Overview": 1,
       "state:Paused": 1
     },
@@ -140,7 +135,6 @@
     },
     "frontend/src/components/flights/SkyGuide.tsx": {
       "not:Ask agent to fix": 1,
-      "not:Retry": 1,
       "not:Running routes": 1,
       "not:the Overview": 11
     },
@@ -157,7 +151,6 @@
       "not:the Overview": 8
     },
     "frontend/src/components/flights/StopDialog.tsx": {
-      "not:Retry": 1,
       "state:Failed": 1
     },
     "frontend/src/components/flights/StopParts.tsx": {
@@ -172,9 +165,6 @@
     },
     "frontend/src/components/flights/skyChip.ts": {
       "not:Ask agent to fix": 1
-    },
-    "frontend/src/components/flights/useSessionLine.tsx": {
-      "not:Retry": 1
     },
     "frontend/src/components/grid/CodeMapTab.tsx": {
       "not:Flew": 1,
@@ -227,7 +217,7 @@
     },
     "frontend/src/components/outbox/WaitingRow.tsx": {
       "not:Ask agent to fix": 1,
-      "not:Retry": 3
+      "not:Retry": 2
     },
     "frontend/src/components/outbox/outbox.ts": {
       "not:Retry": 2
@@ -377,8 +367,7 @@
       "not:Ready to check": 1
     },
     "frontend/src/components/todo/TodoRow.tsx": {
-      "not:Ask agent to fix": 1,
-      "not:Retry": 1
+      "not:Ask agent to fix": 1
     },
     "frontend/src/components/todo/review/ReadyToCheckGroup.tsx": {
       "not:Ready to check": 1
@@ -417,11 +406,7 @@
       "state:Failed": 1,
       "state:Working": 1
     },
-    "frontend/src/lib/flightsApi.ts": {
-      "not:Retry": 1
-    },
     "frontend/src/lib/groundedLines.ts": {
-      "not:Retry": 1,
       "state:Paused": 1
     },
     "frontend/src/lib/helpPlaces.ts": {
@@ -479,7 +464,6 @@
       "not:Awaiting task": 1,
       "not:Halted": 1,
       "not:Ready to check": 1,
-      "not:Retry": 2,
       "not:Step failed": 1,
       "not:the Overview": 5,
       "state:Asleep": 1,
@@ -503,14 +487,12 @@
       "not:Asks permission": 1,
       "not:Awaiting task": 1,
       "not:Ready to check": 1,
-      "not:Retry": 1,
       "not:Step failed": 1,
       "state:Paused": 1,
       "state:Working": 1
     },
     "frontend/src/lib/stopEditing.ts": {
       "not:Ask agent to fix": 1,
-      "not:Retry": 5,
       "state:Waits": 1
     },
     "frontend/src/lib/tileState.ts": {
@@ -525,9 +507,6 @@
       "not:Decisions": 2
     },
     "frontend/src/lib/unattended.ts": {
-      "not:Retry": 1
-    },
-    "frontend/src/lib/verifyStop.ts": {
       "not:Retry": 1
     },
     "frontend/src/lib/viewMode.ts": {

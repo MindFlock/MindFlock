@@ -47,7 +47,7 @@ import { UNREAD_SAID, askOffers, askTextOf, canSendSaid, flightAsk, owedGroups }
 import { OwedChecks, ReviewFindings } from "../flights/PerchAsks";
 import type { RunInfo } from "../../lib/runs";
 import { FLIGHT_PAUSED, pausedAtLine, type FlightWaiting } from "../../lib/needsYou";
-import { STATE_WORDS } from "../../lib/stateWords";
+import { ACTION_WORDS, STATE_WORDS } from "../../lib/stateWords";
 import { fmtMb } from "../../lib/sessionMemory";
 import { allowanceMb, allowSelf, budgetSelf, keepSelf, leaveSelf, restartSelf } from "../../lib/selfMemory";
 import { btnClass } from "../ui/Button";
@@ -856,7 +856,7 @@ function FlightHaltedRow({ w, row, shown }: { w: OutboxWaiting; row?: Instance; 
               if (r === "retry")
                 return (
                   <button key={r} type="button" className={cls} disabled={busy} title={"Run “" + (at || "this stop") + "” again"} onClick={() => void run(() => stepRetry(fl.id, fl.step.id))}>
-                    Retry
+                    {ACTION_WORDS.retry}
                   </button>
                 );
               return (

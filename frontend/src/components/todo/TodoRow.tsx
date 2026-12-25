@@ -381,7 +381,7 @@ export function RouteActions({
           </button>
         ) : (
           <button type="button" className={btnClass("primary", "sm")} disabled={busy} title={"Run “" + (at || "this stop") + "” again"} onClick={() => void run(there("retry", () => stepRetry(id, stepId)))}>
-            Retry
+            {ACTION_WORDS.retry}
           </button>
         )}
         {remedies.includes("skip") && skip(there("skip", () => stepSkip(id, stepId)), "Skip “" + (at || "this stop") + "” — the route goes on without it")}
