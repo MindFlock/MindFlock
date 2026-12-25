@@ -1029,3 +1029,79 @@ class TestReceiving:
         Hd._received(self.HID, verified=True)
         assert Hd.release(self.HID)["ok"]
         assert there.queue["items"][0]["text"] == "Continued from a summary. BRIEF"
+
+    def test_a_long_continued_line_is_kept_whole(self, there):
+        """Lead's #580 item 8: the continued line carries what waited for an
+        asleep session and takes the place of the brief that also carried
+        it. It used to be cut to 2,000 characters here, losing the tail
+        while the sender took the originals off; now it lands whole."""
+        rec = _land(_bundle_files())
+        waited = "\n\n- Queued prompt: " + "step " * 1000 + "THE LAST STEP"
+        prompt = SH.continued_prompt("laptop", "rig", "memory") + waited
+        assert 2_000 < len(prompt) and not SH.too_long(prompt)
+        self._arm(there, _conv(rec, prompt=prompt))
+        name = tmux.to_mindflock_tmux_name("moved")
+        assert "--resume %s" % SID in _launch(name)
+        there.inst.Started = lambda: True
+        assert Hd.status_of(self.HID)["conversation"] == "continued"
+        Hd._received(self.HID, verified=True)
+        assert Hd.release(self.HID)["ok"]
+        text = there.queue["items"][0]["text"]
+        assert text.startswith(prompt) and "THE LAST STEP" in text
+
+    def test_a_continued_line_over_the_limit_is_refused_not_cut(self, there):
+        """Over the limit in bytes (multi-byte text under 100,000
+        characters): the conversation is not placed, and the copy keeps
+        its brief whole (the summary) instead of a cut line."""
+        rec = _land(_bundle_files())
+        prompt = SH.continued_prompt("laptop", "rig", "memory") + "日" * 40_000
+        assert len(prompt) < SH.FIRST_PROMPT_MAX_BYTES < SH.prompt_bytes(prompt)
+        self._arm(there, _conv(rec, prompt=prompt))
+        name = tmux.to_mindflock_tmux_name("moved")
+        assert C.moved_conversation(name) == ""  # nothing placed to resume
+        there.inst.Started = lambda: True
+        st = Hd.status_of(self.HID)
+        assert st["conversation"] == "summary"
+        assert (
+            "bytes, more than one prompt holds (100,000)" in st["conversation_reason"]
+        )
+        Hd._received(self.HID, verified=True)
+        assert Hd.release(self.HID)["ok"]
+        assert there.queue["items"][0]["text"] == "Continued from a summary. BRIEF"
+
+
+class TestTheFirstPromptLimit:
+    """Lead's #580 item 8, the receiving create: a moved session's brief over
+    the limit is refused before anything is prepared, never cut."""
+
+    def test_the_limit_is_the_house_cap_on_a_prompt(self):
+        from backend.web.core import session_plan
+
+        assert SH.FIRST_PROMPT_MAX_BYTES == session_plan.MAX_PROMPT_BYTES
+
+    def test_a_handoff_create_over_the_limit_is_refused_first(self, monkeypatch):
+        import asyncio
+
+        from backend.web.core import session_create as SC
+
+        def got_past(*a, **k):
+            raise AssertionError("the create went on past the refusal")
+
+        monkeypatch.setattr(SC, "resolve_place", got_past)
+        monkeypatch.setattr(SC, "_check_request", got_past)
+        big = "日" * 40_000  # 40,000 characters, 120,000 bytes
+        resp = asyncio.run(
+            SC.create({"title": "moved", "prompt": big, "handoff": {"id": "x"}})
+        )
+        assert resp.status_code == 413
+        body = json.loads(resp.body)
+        assert body["code"] == "too_long"
+        assert "120,000 bytes" in body["error"] and "100,000" in body["error"]
+
+    def test_one_within_the_limit_or_not_a_handoff_is_not_refused(self):
+        from backend.web.core import session_create as SC
+
+        assert (
+            SC.handoff_prompt_refusal({"prompt": "x" * 99_000, "handoff": {}}) is None
+        )
+        assert SC.handoff_prompt_refusal({"prompt": "日" * 40_000}) is None

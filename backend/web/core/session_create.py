@@ -270,6 +270,9 @@ async def _create(
     create was refused)."""
     srv = _server()
     payload = payload or {}
+    refused = handoff_prompt_refusal(payload)
+    if refused is not None:
+        return refused
     await resolve_place(payload, peer_share)
     general = payload.get("general") is True and not peer_share
     if general:
@@ -1264,6 +1267,23 @@ def agent_cli_note(program: str, prompt: str) -> str:
     if name in ("", "generic") or name in (caps.get("providers") or ()):
         return ""
     return AGENT_CLI_NOTE
+
+
+def handoff_prompt_refusal(payload: dict) -> Optional[JSONResponse]:
+    """A moved session's create (``handoff``) whose brief is over the first
+    prompt limit (``session_handoff.FIRST_PROMPT_MAX_BYTES``, in bytes) →
+    413 ``{code: "too_long"}``, first, before anything is prepared; else
+    None. Never cut: the brief carries what waited for an asleep session
+    whole, and the sender takes that off the original once the move is
+    done. The sender measures the same text first and refuses the move."""
+    if payload.get("handoff") is None:
+        return None
+    from backend.web.core import session_handoff as _handoff_conv
+
+    why = _handoff_conv.too_long(payload.get("prompt"))
+    if not why:
+        return None
+    return JSONResponse({"error": "not taken: " + why, "code": "too_long"}, 413)
 
 
 def _check_shape(

@@ -483,6 +483,34 @@ def for_indexed(row: dict, form: str = "focused", max_chars=None) -> dict:
 #: The first words of the copy's queued line, one per outcome.
 CONTINUED = "Conversation continued."
 FROM_SUMMARY = "Continued from a summary"
+#: The most a moved copy's first prompt may be, in UTF-8 bytes: the brief
+#: the create queues, and the continued line that takes its place. The
+#: house cap on a generated prompt (``session_plan.MAX_PROMPT_BYTES``). Both
+#: sides hold to it whole: the sender measures what it would send and
+#: refuses the move (placement_handoff), the receiver refuses what is over
+#: it (session_create, :func:`_receive`) — neither ever cuts it, because what
+#: it carries (an asleep session's queued prompts and messages) is taken off
+#: the original once the move is done.
+FIRST_PROMPT_MAX_BYTES = 100_000
+
+
+def prompt_bytes(text: Any) -> int:
+    """``text``'s size as the agent gets it: UTF-8 bytes."""
+    return len(str(text or "").encode("utf-8", "replace"))
+
+
+def too_long(text: Any) -> str:
+    """Why ``text`` can't be a moved copy's first prompt ("" when it can):
+    more than :data:`FIRST_PROMPT_MAX_BYTES` bytes."""
+    n = prompt_bytes(text)
+    if n <= FIRST_PROMPT_MAX_BYTES:
+        return ""
+    return "its first prompt would be %s bytes, more than one prompt holds (%s)" % (
+        format(n, ","),
+        format(FIRST_PROMPT_MAX_BYTES, ","),
+    )
+
+
 #: The agents whose conversation travels (docs/notes/spike-resume.md: A0
 #: for Claude; B0b for Codex, proven with the CLI against a stub, launched
 #: with ``-C <folder>`` and without the reasoning records).
@@ -1063,7 +1091,12 @@ def _receive(inst, wt: str, conv: Any, out: Dict[str, Any]) -> None:
     prompt = conv.get("prompt")
     if not isinstance(prompt, str) or not prompt.startswith(CONTINUED):
         raise _Refused("the move did not say how to continue")
-    out["prompt"] = prompt[:2000]
+    if too_long(prompt):
+        # Never cut: it carries what waited for an asleep session, whole, and
+        # it replaces the brief that also carries it. Refused, the copy keeps
+        # that brief (the summary), which the create already took whole.
+        raise _Refused(too_long(prompt))
+    out["prompt"] = prompt
     files = conv.get("files")
     if not isinstance(files, list) or not files:
         raise _Refused("no files")

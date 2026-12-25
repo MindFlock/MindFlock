@@ -2496,8 +2496,11 @@ def _agent_live(title: str) -> Optional[bool]:
 CARRY_MAX_MESSAGES = 50
 #: At most this many characters of queued prompts and unread messages,
 #: together, travel in the copy's brief; with more it does not move. The
-#: brief becomes one prompt typed into the copy's agent: the house cap on a
-#: generated prompt (``session_plan.MAX_PROMPT_BYTES``) is the same size.
+#: brief becomes one prompt typed into the copy's agent, held to
+#: ``session_handoff.FIRST_PROMPT_MAX_BYTES`` in BYTES (the house cap on a
+#: generated prompt): text under this count can still be over that, so the
+#: carried text is measured in bytes too, and the whole first prompt again
+#: before the create (:func:`_refuse_long_brief`).
 CARRY_MAX_CHARS = 100_000
 
 
@@ -2563,6 +2566,19 @@ def carry_refusal(carried: Optional[Dict[str, Any]]) -> str:
             "than a move carries (%s)"
             % (format(size, ","), format(CARRY_MAX_CHARS, ","))
         )
+    # The limit the copy's first prompt is held to is in BYTES (and control
+    # characters are escaped): text under the character count can still be
+    # over it. Measured here, before anything is sent; the whole first
+    # prompt is measured again once it is written (:func:`_refuse_long_brief`).
+    from backend.web.core import session_handoff as _handoff_conv
+
+    nbytes = _handoff_conv.prompt_bytes(carried_text(c, DORMANT_ASLEEP))
+    if nbytes > _handoff_conv.FIRST_PROMPT_MAX_BYTES:
+        return (
+            "its queued prompts and unread messages come to %s bytes, more than "
+            "one prompt holds (%s)"
+            % (format(nbytes, ","), format(_handoff_conv.FIRST_PROMPT_MAX_BYTES, ","))
+        )
     return ""
 
 
@@ -2582,6 +2598,26 @@ def _refuse_carry(title: str, carried: Optional[Dict[str, Any]]) -> None:
             "%s can't move now: %s — wake it here so it reads them, or shorten "
             "its queue, then move it" % (title, why),
         )
+
+
+def _refuse_long_brief(title: str, *prompts: str) -> None:
+    """The copy's first prompt, measured whole in bytes before the create:
+    the brief (task, work, what waited for it, the conversation's summary)
+    and the continued line that may take its place there. The receiver
+    refuses one over :data:`session_handoff.FIRST_PROMPT_MAX_BYTES` rather
+    than cut it, so the move is refused here first, with nothing made there
+    and nothing taken off this session."""
+    from backend.web.core import session_handoff as _handoff_conv
+
+    for text in prompts:
+        why = _handoff_conv.too_long(text)
+        if why:
+            raise Refusal(
+                409,
+                "too_much_waiting",
+                "%s can't move now: %s — wake it here so it reads what waits "
+                "for it, or shorten its queue, then move it" % (title, why),
+            )
 
 
 def carried_text(carried: Optional[Dict[str, Any]], dorm: str) -> str:
@@ -3143,6 +3179,12 @@ async def move(
             )
         elif conv.get("handoff"):
             handoff["conversation"] = conv["handoff"]  # landed damaged: dropped there
+        # Whole, in bytes, against the receiver's limit: refused, not cut.
+        _refuse_long_brief(
+            title,
+            brief,
+            str((handoff.get("conversation") or {}).get("prompt") or ""),
+        )
         body.update(
             prompt=brief,
             handoff=handoff,
