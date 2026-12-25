@@ -1,8 +1,8 @@
 /* The Routes page (RoutesPage.tsx) — prefix rp-. Tokens only (styles/tokens.css).
  *
  * The page is the body grid's second column, where #grid and #sky-view sit
- * in the other views. Saved and Running read in one column (--col, SPEC §5.1
- * "One content column") after Saved's 280 px list; the Canvas runs
+ * in the other views. Running reads in one column (--col, SPEC §5.1
+ * "One content column"); Saved is its list and editor; the Canvas runs
  * full-bleed, as the Overview did. */
 
 #routes-page {
@@ -85,11 +85,6 @@
   font-size: var(--fs-sm);
   color: var(--muted);
 }
-.rp-sub {
-  margin: 0 0 var(--s4);
-  font-size: var(--fs-sm);
-  color: var(--muted);
-}
 .rp-count {
   margin-left: var(--s1);
   font-size: var(--fs-micro);
@@ -103,64 +98,7 @@
   color: var(--muted);
 }
 
-/* Saved: the list (280 px) and the picked route. */
-.rp-saved {
-  display: grid;
-  grid-template-columns: 280px minmax(0, 1fr);
-  height: 100%;
-  min-height: 0;
-}
-.rp-list {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  padding: var(--s3) var(--s2);
-  border-right: 1px solid var(--hair);
-  overflow-y: auto;
-  min-height: 0;
-}
-.rp-item {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 2px;
-  width: 100%;
-  padding: var(--s2) var(--s3);
-  border: 0;
-  border-radius: var(--r8);
-  background: transparent;
-  color: var(--text);
-  font: inherit;
-  font-size: var(--fs-md);
-  text-align: left;
-  cursor: pointer;
-}
-.rp-item:hover {
-  background: var(--hover);
-}
-.rp-item.rp-item-on {
-  background: var(--press);
-}
-.rp-item:focus-visible {
-  outline: none;
-  box-shadow: var(--focus-ring);
-}
-.rp-item-name {
-  font-weight: 500;
-  max-width: 100%;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.rp-item-sub {
-  font-size: var(--fs-sm);
-  color: var(--muted);
-}
-.rp-saved .rp-col {
-  overflow-y: auto;
-  margin: 0;
-  max-width: var(--col, 800px);
-}
+/* Saved: its list and editor are routeEditor.css (re-). */
 
 /* Running: one row per session on a route. */
 .rp-rows {

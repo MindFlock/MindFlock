@@ -2,9 +2,9 @@
  * tabs: Saved · Running by itself · Canvas. In the code a route is a flight
  * (lib/flights); the page only ever says "route".
  *
- *   Saved     the saved routes: a list at the left, the picked one at the
- *             right (`#routes`, `#routes/saved/<id>`). A simple list for now;
- *             the editor comes with T-043.
+ *   Saved     the saved routes: a list at the left, the picked one in the
+ *             list editor at the right (`#routes`, `#routes/saved/<id>`;
+ *             RouteList + RouteEditor).
  *   Running   every session on a route (`#routes/running`). A simple list for
  *             now; the full "Running by itself" page comes with T-045.
  *   Canvas    today's Overview (components/flights/SkyView), mounted
@@ -23,11 +23,11 @@
  * Canvas's own window already speak. Which of Saved and Running the `routes`
  * view shows is this module's `useRoutesTab`. */
 
-import { Suspense, lazy, useLayoutEffect, useMemo, useState } from "react";
+import { Suspense, lazy, useLayoutEffect, useState } from "react";
 import { create } from "zustand";
 import { useUi } from "../../state/store";
 import { useFlightPlans, useInstances } from "../../state/queries";
-import { isLive, TRIGGER_LABEL, type FlightPlan } from "../../lib/flights";
+import { isLive } from "../../lib/flights";
 import { selectSession } from "../../lib/sessionActions";
 import type { Instance } from "../../api/types";
 import { Bar, BarButton } from "../bars/BarItem";
@@ -37,6 +37,7 @@ import { AgentLogo } from "../ui/AgentLogo";
 import { Button } from "../ui/Button";
 import { Empty } from "../ui/Empty";
 import { ProgressLine } from "./ProgressLine";
+import { SavedRoutes } from "./RouteEditor";
 import "./routesPage.css";
 
 // ---- the address ------------------------------------------------------------
@@ -248,77 +249,10 @@ export function CanvasView() {
 
 // ---- Saved --------------------------------------------------------------------
 
-/** What starts a route, in the list's words ("By hand", "On a schedule"…). */
-export function startsWords(p: Pick<FlightPlan, "trigger">): string {
-  const k = p.trigger?.kind;
-  if (!k) return TRIGGER_LABEL.manual;
-  if (k === "schedule") return "On a schedule";
-  return TRIGGER_LABEL[k] ?? TRIGGER_LABEL.manual;
-}
-
-function stopsWords(n: number): string {
-  return n === 1 ? "1 stop" : n + " stops";
-}
-
+/** The saved routes: the list and the list editor (RouteEditor, T-043). */
 function SavedTab() {
-  const { data: plans, isLoading } = useFlightPlans();
-  const { data: instances } = useInstances();
   const savedId = useRoutesTab((s) => s.savedId);
-  const list = plans || [];
-  const picked = list.find((p) => p.id === savedId) || list[0] || null;
-  const runningOn = useMemo(() => {
-    const m = new Map<string, number>();
-    for (const i of onRoute(instances)) {
-      const name = i.flight?.plan_name || "";
-      m.set(name, (m.get(name) || 0) + 1);
-    }
-    return m;
-  }, [instances]);
-
-  if (plans === null) {
-    return <Empty icon="route" title="Routes are not available" line="This server has no routes." />;
-  }
-  if (!isLoading && !list.length) {
-    return <Empty icon="route" title="No saved routes yet" line="A route is the list of stops a session goes through after its agent is done." />;
-  }
-  return (
-    <div className="rp-saved">
-      <nav className="rp-list" aria-label="Saved routes">
-        {list.map((p) => {
-          const n = runningOn.get(p.name) || 0;
-          const on = picked?.id === p.id;
-          return (
-            <button
-              key={p.id}
-              type="button"
-              className={"rp-item" + (on ? " rp-item-on" : "")}
-              aria-current={on ? "true" : undefined}
-              onClick={() => openRoutes("saved", { id: p.id })}
-            >
-              <span className="rp-item-name">{p.name}</span>
-              <span className="rp-item-sub">
-                {[startsWords(p), stopsWords(p.steps.length), n ? n + " running" : ""].filter(Boolean).join(" · ")}
-              </span>
-            </button>
-          );
-        })}
-      </nav>
-      <section className="rp-col" aria-label={picked ? picked.name : "Saved route"}>
-        {picked && (
-          <>
-            <h1 className="rp-title">{picked.name}</h1>
-            {picked.description && <p className="rp-line">{picked.description}</p>}
-            <p className="rp-sub">
-              {startsWords(picked)} · {stopsWords(picked.steps.length)}
-            </p>
-            {picked.steps.length > 0 && (
-              <ProgressLine size="full" plan={{ name: picked.name, steps: picked.steps }} className="rp-route-line" />
-            )}
-          </>
-        )}
-      </section>
-    </div>
-  );
+  return <SavedRoutes picked={savedId} onPick={(id) => openRoutes("saved", { id })} />;
 }
 
 // ---- Running ------------------------------------------------------------------
