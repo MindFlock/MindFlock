@@ -137,7 +137,7 @@ describe("the queue's groups", () => {
 
   it("the keys are in the help, as one line", () => {
     expect(DECK_KEYS_HELP).toBe(
-      "Keys: Y yes · N no, with your why · 1–9 pick an answer on a question · J not now · K back · E details · O open the session · D open the diff · R run a failed stop again · Z undo. A button that commits, pushes or merges has no key: click it."
+      "Keys: Y yes · N no, with your why · 1–9 pick an answer on a question · S tell it something, without deciding · J not now · K back · E details · O open the session · D open the diff · R run a failed stop again · Z undo. A button that commits, pushes or merges has no key: click it."
     );
   });
 });
@@ -191,7 +191,7 @@ describe("a card whose session is gone", () => {
     const [c] = decisionCards({ instances: [], waiting: [w as never], closed });
     expect(c.presence).toBe("gone");
     const f = cardFace(c);
-    expect(f.yes).toMatchObject({ label: "Start a new session", effect: "Starts one in acme-web with what this one was doing", key: "Y", run: { do: "approve" } });
+    expect(f.yes).toMatchObject({ label: "Start a new one with this", effect: "Starts one in acme-web with what this one was doing", key: "Y", run: { do: "approve" } });
     expect(f.no).toMatchObject({ label: "Leave it", effect: "Takes it off this list. Nothing else changes", key: "N", run: { do: "reject" } });
     expect(f.no?.note).toBeUndefined();
     expect(f.extras.map((b) => b.label)).toEqual(["Start a new session with a note…"]);

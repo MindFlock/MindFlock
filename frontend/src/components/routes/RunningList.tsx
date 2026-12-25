@@ -206,6 +206,7 @@ export type PressPlan =
   | { kind: "op"; op: DecisionOp; text: string; revive: boolean }
   | { kind: "open"; tab?: string }
   | { kind: "behaviors"; plan: string }
+  | { kind: "canvas" }
   | { kind: "off"; why: string };
 
 /** The plan for pressing `b` on `card` with the words `words` (a note form's,
@@ -238,6 +239,10 @@ export function pressPlan(card: Card, b: FaceButton | FaceRow, words = ""): Pres
       return { kind: "op", op: { op: "flight", verb: "cancel" }, text, revive: false };
     case "route":
       return { kind: "op", op: { op: "flight", verb: r.verb }, text, revive: false };
+    case "op":
+      return { kind: "op", op: r.op, text, revive: false };
+    case "canvas":
+      return { kind: "canvas" };
   }
 }
 
@@ -252,6 +257,7 @@ function press(card: Card, b: FaceButton | FaceRow, words: string, inst: Instanc
   if (plan.kind === "off") return void toast(plan.why);
   if (plan.kind === "open") return card.title ? openIt(card.title, plan.tab) : undefined;
   if (plan.kind === "behaviors") return openBehaviors({ planId: plan.plan });
+  if (plan.kind === "canvas") return card.title ? useUi.getState().showSky(card.title) : undefined;
   const word = b.label.replace(/…$/, "");
   const name = card.title ? windowName(card.title) : "";
   toast(word + (name ? " — " + name : ""));

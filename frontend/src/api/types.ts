@@ -907,6 +907,9 @@ export interface RedZoneSummary {
   /** Files in the agent's declared plan while it waits for Go (the Map's
    * plan loop); absent/0 when none, once work started or after Go. */
   plan_pending?: number;
+  /** Edits the guard refused outside the green zone, still outside: newest
+   * first, at most five (a "Wants to edit outside its zone" card). */
+  scope_requests?: Array<{ path: string; ts: number; reason: string }>;
 }
 
 export interface RepoRef {
