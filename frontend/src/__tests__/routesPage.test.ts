@@ -36,6 +36,8 @@ vi.mock("../state/queries", async (orig) => ({
   useFlights: () => ({ data: [] }),
   useTestPlans: () => ({ data: undefined }),
   useConfig: () => ({ data: {} }),
+  useTicketingSources: () => ({ data: [] }),
+  useTicketingCatalog: () => ({ data: [] }),
 }));
 // Running's cards come from the Needs you stack's caches (T-045).
 vi.mock("../state/runs", async (orig) => ({ ...(await orig<typeof import("../state/runs")>()), useOutbox: () => ({ data: undefined }) }));
@@ -176,6 +178,10 @@ describe("the page", () => {
     // The first route is picked when none is named: the list editor opens it.
     expect(html).toMatch(/<section class="re-editor" aria-label="Route: Ship it" data-route="builtin:ship">/);
     expect(html).toContain('value="Ship it"');
+    // Its Starts row and the right column (T-044).
+    expect(html).toContain('<section class="rs-starts" aria-label="What starts it">');
+    expect(html).toContain('<aside class="rs-side" aria-label="About Ship it">');
+    expect(html).toContain("1 session on it now: api-auth");
   });
 
   it("Running lists every session on a route, and only those", () => {

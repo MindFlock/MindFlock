@@ -29,7 +29,8 @@ vi.mock("react-dom", async (orig) => ({ ...(await orig<typeof import("react-dom"
 
 const { QueryClient, QueryClientProvider } = await import("@tanstack/react-query");
 const F = await import("../lib/flights");
-const { TakeoffDialog, TakeoffFields } = await import("../components/flights/TakeoffDialog");
+const { TakeoffDialog } = await import("../components/flights/TakeoffDialog");
+const { RouteStarts } = await import("../components/routes/RouteStarts");
 const { AgentPick, agentShortList, agentMatches, AGENT_SHORT_MAX } = await import("../components/flights/AgentPick");
 const { ScheduleExtrasFields, ScheduleWhen, extrasSet, extrasSummary } = await import("../components/dialogs/TemplateEditor");
 
@@ -52,11 +53,6 @@ const plan = (trigger: FlightTrigger, session: Partial<FlightPlan["session"]> = 
 const SCHED: FlightTrigger = { kind: "schedule", schedule: { at: "03:00", days: "daily" }, paused: true };
 const WHEN = { days: "daily" as const, at: "03:00", date: "", cron: "", seeded: "", precheck: "", precheckTimeout: 0, spread: false };
 
-/** The markup between an element's open tag and the next `</details>`. */
-const fold = (html: string, cls: string) => {
-  const i = html.indexOf('<details class="' + cls + '"');
-  return i < 0 ? "" : html.slice(i, html.indexOf("</details>", i));
-};
 
 describe("the trigger kinds: one question, then which thing", () => {
   it("three groups; every kind belongs to exactly one", () => {
@@ -110,61 +106,61 @@ describe("the agent picker: Default + a few + More…", () => {
   });
 });
 
-describe("When … starts: labelled rows, only the chosen kind's fields", () => {
+describe("Starts (where When … starts retired): labelled rows, only the chosen kind's fields", () => {
+  const starts = (p: FlightPlan) => render(createElement(RouteStarts, { plan: p, onChange() {} }));
+  const labels = (html: string) => [...html.matchAll(/class="re-set-label"[^>]*>([^<]+)</g)].map((m) => m[1]);
+
   it("a schedule: Starts, When, On, Repository, Agent — then More options, folded", () => {
-    const html = render(createElement(TakeoffFields, { plan: plan(SCHED), onChange() {} }));
-    const labels = [...html.matchAll(/class="fl-row-label"[^>]*>([^<]+)</g)].map((m) => m[1]);
-    expect(labels).toEqual(["Starts", "When", "On", "Repository", "Agent", "Model", "Before it runs"]);
-    expect(html).toMatch(/aria-pressed="true"[^>]*>On a schedule</);
-    expect(html).not.toContain("fl-event-kinds");
+    const html = starts(plan(SCHED));
+    expect(labels(html)).toEqual(["Starts", "When", "On", "Repository", "Agent"]);
+    expect(html).toMatch(/aria-checked="true"[^>]*>On a schedule</);
+    expect(html).not.toContain("rs-event\"");
     // The when row is the schedule editor without its own fold.
     expect(html).toContain('id="tpl-days"');
     expect(html).not.toContain('class="tpl-sched-extras"');
     // Model, Check first and the spread live in the one fold, closed when unset.
-    const more = fold(html, "fl-more");
-    expect(more).toMatch(/^<details class="fl-more">/);
-    for (const s of ['aria-label="Model"', 'id="tpl-precheck"', "Spread the start"]) expect(more).toContain(s);
-    expect(html.indexOf('id="tpl-precheck"')).toBeGreaterThan(html.indexOf('<details class="fl-more"'));
+    expect(html).toMatch(/class="re-more-toggle rs-more-toggle" aria-expanded="false"/);
+    expect(html).not.toContain('id="tpl-precheck"');
   });
 
   it("the on/off says what ON means; a paused one is OFF, with the line that says so", () => {
-    const html = render(createElement(TakeoffFields, { plan: plan(SCHED), onChange() {} }));
-    expect(html).toMatch(/class="fl-toggle" aria-pressed="false"[^]*?>Starts by itself</);
+    const html = starts(plan(SCHED));
+    expect(html).toMatch(/role="switch" aria-checked="false"[^>]*aria-label="Starts by itself"/);
     expect(html).toContain("Paused: nothing is deleted, it just won&#x27;t start until you switch this back on.");
-    const on = render(createElement(TakeoffFields, { plan: plan({ ...SCHED, paused: false }), onChange() {} }));
-    expect(on).toMatch(/class="fl-toggle on" aria-pressed="true"/);
+    const on = starts(plan({ ...SCHED, paused: false }));
+    expect(on).toMatch(/role="switch" aria-checked="true"/);
     expect(on).not.toContain("Paused:");
     // No "Paused" switch label anywhere: that read as ON when paused.
     expect(html).not.toContain(">Paused</span>");
+    expect(html).toContain('<span class="re-set-value">Starts by itself</span>');
   });
 
   it("the repository is the form's own input with Browse…, and says when it is needed", () => {
-    const html = render(createElement(TakeoffFields, { plan: plan(SCHED), onChange() {} }));
-    expect(html).toContain('class="path-field fl-path"');
+    const html = starts(plan(SCHED));
+    expect(html).toContain('class="path-field fl-path rs-path"');
     expect(html).toContain("Needed: without a folder it can&#x27;t start by itself.");
-    const byHand = render(createElement(TakeoffFields, { plan: plan({ kind: "manual", schedule: null, paused: false }), onChange() {} }));
-    expect(byHand).toContain('placeholder="Ask when it starts"');
+    // By hand: nothing to switch off; its session's repository waits under More options.
+    const byHand = starts(plan({ kind: "manual", schedule: null, paused: false }));
     expect(byHand).not.toContain("Needed:");
-    // By hand has nothing to switch off.
     expect(byHand).not.toContain("Starts by itself");
+    expect(labels(byHand)).toEqual(["Starts"]);
   });
 
-  it("something set under More options opens it", () => {
-    const html = render(createElement(TakeoffFields, { plan: plan(SCHED, { model: "opus" }), onChange() {} }));
-    expect(html).toContain('<details class="fl-more" open="">');
+  it("something set under More options opens it: Model, Check first and the spread", () => {
+    const html = starts(plan(SCHED, { model: "opus" }));
+    expect(html).toMatch(/class="re-more-toggle rs-more-toggle" aria-expanded="true"/);
+    expect(labels(html)).toEqual(["Starts", "When", "On", "Repository", "Agent", "Model", "Before it runs"]);
+    for (const s of ['aria-label="Model"', 'id="tpl-precheck"', "Spread the start"]) expect(html).toContain(s);
+    const byHand = starts(plan({ kind: "manual", schedule: null, paused: false }, { repo_path: "/r" }));
+    expect(byHand).toContain("More options<span class=\"re-more-hint\">: repository set</span>");
   });
 
-  it("the dialog: a head, rows that scroll, a footer that stays", () => {
-    const html = render(createElement(TakeoffDialog, { plan: plan(SCHED), onClose() {} }));
-    const head = html.indexOf('class="fl-takeoff-head"');
-    const body = html.indexOf('class="fl-takeoff-body fl-form"');
-    const foot = html.indexOf('class="modal-actions fl-takeoff-foot"');
-    expect(head).toBeGreaterThan(-1);
-    expect(body).toBeGreaterThan(head);
-    expect(foot).toBeGreaterThan(body);
-    const sheet = css("components/flights/TakeoffDialog.css");
-    expect(sheet).toMatch(/\.fl-takeoff-body\.fl-form\s*\{[^}]*overflow:\s*auto/);
-    expect(sheet).toMatch(/\.fl-row\s*\{[^}]*grid-template-columns:\s*112px/);
+  it("the dialog is a door: it opens the route's Starts row and draws nothing", () => {
+    expect(render(createElement(TakeoffDialog, { plan: plan(SCHED), onClose() {} }))).toBe("");
+    const src = code("components/flights/TakeoffDialog.tsx");
+    expect(src).toContain("focusStartsOf(plan.id);");
+    expect(src).toContain('openRoutes("saved", { id: plan.id });');
+    expect(src).not.toContain("<Modal");
   });
 });
 
@@ -231,11 +227,11 @@ describe("the stop dialog says each thing once", () => {
 });
 
 describe("what 'When something happens' holds, before it is picked", () => {
-  it("a muted line lists the events under Starts; once picked, the chips take its place", () => {
-    const sched = render(createElement(TakeoffFields, { plan: plan(SCHED), onChange() {} }));
-    expect(sched).toContain('<p class="fl-row-hint fl-event-hint">' + F.EVENT_GROUP_HINT + "</p>");
-    const issue = render(createElement(TakeoffFields, { plan: plan({ kind: "issue", schedule: null, paused: false }), onChange() {} }));
-    expect(issue).not.toContain("fl-event-hint");
-    expect(issue).toContain("fl-event-kinds");
+  it("a muted line lists the events under Starts; once picked, the Picker takes its place", () => {
+    const sched = render(createElement(RouteStarts, { plan: plan(SCHED), onChange() {} }));
+    expect(sched).toContain('<p class="rs-hint rs-event-hint">' + F.EVENT_GROUP_HINT + "</p>");
+    const issue = render(createElement(RouteStarts, { plan: plan({ kind: "issue", schedule: null, paused: false }), onChange() {} }));
+    expect(issue).not.toContain("rs-event-hint");
+    expect(issue).toContain('class="ui-picker rs-event"');
   });
 });

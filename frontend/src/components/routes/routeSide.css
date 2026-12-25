@@ -1,0 +1,147 @@
+/* Routes › Saved: the editor's Starts row (RouteStarts.tsx) and its right
+ * column (RouteSide.tsx) — prefix rs-. Tokens only (styles/tokens.css); the
+ * rows reuse the editor's own .re-set / .re-more grammar (routeEditor.css). */
+
+/* ---- the three columns: list · editor · about ------------------------------- */
+
+.re-saved.rs-with-side {
+  grid-template-columns: 280px minmax(0, 1fr) 280px;
+  grid-template-rows: minmax(0, 1fr);
+}
+
+.rs-side {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s5);
+  min-height: 0;
+  padding: var(--s5) var(--s4);
+  border-left: 1px solid var(--hair);
+  overflow-y: auto;
+}
+
+/* Narrow: the column drops under the editor, its facts side by side. */
+@media (max-width: 1100px) {
+  .re-saved.rs-with-side {
+    grid-template-columns: 280px minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr) auto;
+  }
+  .re-saved.rs-with-side > .re-list {
+    grid-row: 1 / span 2;
+  }
+  .rs-side {
+    grid-column: 2;
+    flex-direction: row;
+    flex-wrap: wrap;
+    max-height: 40vh;
+    border-left: 0;
+    border-top: 1px solid var(--hair);
+  }
+  .rs-side > .rs-sec {
+    flex: 1 1 200px;
+  }
+}
+
+.rs-sec {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s2);
+  min-width: 0;
+}
+.rs-h {
+  margin: 0;
+  font-size: var(--fs-micro);
+  font-weight: 600;
+  color: var(--muted);
+}
+.rs-does,
+.rs-usually {
+  margin: 0;
+  font-size: var(--fs-sm);
+  color: var(--text);
+  line-height: 1.45;
+}
+.rs-used {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--fs-sm);
+  color: var(--text);
+}
+.rs-used li {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--s2);
+  min-width: 0;
+}
+.rs-used li .mf-icon,
+.rs-used li svg {
+  flex: none;
+  margin-top: 2px;
+  color: var(--muted);
+}
+.rs-muted {
+  margin: 0;
+  font-size: var(--fs-sm);
+  color: var(--muted);
+}
+.rs-from {
+  font-size: var(--fs-micro);
+}
+
+/* ---- Starts ------------------------------------------------------------------ */
+
+.rs-starts {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s2);
+  padding-bottom: var(--s3);
+  border-bottom: 1px solid var(--hair);
+}
+/* The label sits level with the control's first line, whatever follows;
+ * in a narrow column the control drops under its label instead of being cut. */
+.rs-set {
+  align-items: flex-start;
+  flex-wrap: wrap;
+  row-gap: var(--s1);
+}
+.rs-set > .re-set-label {
+  line-height: var(--ctl-h);
+}
+.rs-ctl {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--s1);
+  flex: 1 1 340px;
+  min-width: 0;
+}
+.rs-hint {
+  margin: 0;
+  font-size: var(--fs-sm);
+  color: var(--muted);
+}
+.rs-on {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s2);
+}
+.rs-path,
+.rs-when,
+.rs-extras {
+  width: 100%;
+  max-width: 480px;
+}
+.rs-model {
+  width: 100%;
+  max-width: 280px;
+}
+.rs-quiet {
+  width: 120px;
+}
+.rs-agent,
+.rs-event {
+  min-width: 200px;
+}

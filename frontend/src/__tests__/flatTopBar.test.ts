@@ -258,13 +258,14 @@ describe("flyways live in the Overview", () => {
     expect(drawer).toContain('onClick={() => openDialogFor("intake")}');
   });
 
-  it("a saved stop's chip menu resets a built-in or deletes yours (asked inline); Takes off… is a dialog", () => {
+  it("a saved stop's chip menu resets a built-in or deletes yours (asked inline); Takes off… opens the route's Starts row", () => {
     const shelf = code("components/flights/StopShelf.tsx");
     expect(shelf).toContain('label: "Reset to default"');
     expect(shelf).toContain('label: "Delete"');
     expect(shelf).toContain("<InlineConfirm");
     expect(shelf).not.toMatch(/\bconfirm\(/);
-    expect(code("components/flights/TakeoffDialog.tsx")).toContain("<TakeoffFields");
+    expect(code("components/flights/TakeoffDialog.tsx")).toContain('openRoutes("saved", { id: plan.id });');
+    expect(code("components/routes/RouteEditor.tsx")).toContain("<RouteStarts");
   });
 });
 

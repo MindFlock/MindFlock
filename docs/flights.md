@@ -236,9 +236,9 @@ Each run is also **measured** (`core/job_usage.py`, docs/web-api.md "Job
 usage"): how long it took (until its flight lands, or its session goes quiet),
 the tokens its session spent and how much of Claude's 5-hour window and
 weekly limit it ate — the job's share when other sessions ran at the same
-time. The saved route's card in Schedule and its **When … starts** dialog say
-*Usually 12 min · about 3% of the 5-hour window · 0.6% of the week (last 8
-runs)*; the usage popover's **Scheduled jobs** table says what share of a week
+time. The saved route's card in Schedule says *Usually 12 min · about 3% of
+the 5-hour window · 0.6% of the week (last 8 runs)*, and its right column on
+Routes › Saved *12 min · about 3% of a 5-hour window per run*; the usage popover's **Scheduled jobs** table says what share of a week
 it eats at its current schedule.
 
 #### Check first, and spread

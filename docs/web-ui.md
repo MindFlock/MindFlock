@@ -5042,7 +5042,7 @@ and *To send text to a session that's already running, use Prompts.*, with
   (*today 09:00 · 12 min · 3% of 5-hour · 0.6% of week · 41k tokens*, with
   *(window reset)* and *shared* where they apply) and a note when some runs
   shared the limit with other sessions. Before any run: *No runs measured
-  yet*. A saved route's **When … starts** dialog shows the same line.
+  yet*. A saved route's right column on Routes › Saved says it as **Usually**.
 - **Not scheduled (n)** *run now or add a schedule* — the templates without a
   schedule, each with **▶ Run now**, **Schedule…**, **Edit** and **Delete**.
 - **Scheduled flyways (n)** *flyways that take off by themselves* — the
@@ -5064,38 +5064,65 @@ and *To send text to a session that's already running, use Prompts.*, with
   starting. With no scheduled flyway the section is not drawn
   at all (`scheduledFlyways` / `flywayNextLine` in `TemplatesDialog.tsx`).
 
-<a id="route-starts"></a>**When “<route>” starts** (`TakeoffDialog.tsx`; a scheduled saved
-route's **Edit** here, and **What starts it…** in a saved route's menu on the
-shelf or in All stops). Left-aligned labelled rows; the head and the footer
-(**Cancel** / **Save**) stay in view while the rows scroll:
+<a id="route-starts"></a>**Starts** (`routes/RouteStarts.tsx`, T-044): what starts a saved
+route, edited in its row in the Routes › Saved editor, under the title. The
+"When “<route>” starts" dialog retired into it (SPEC §7.6): every door that
+opened it (a scheduled saved route's **Edit** here, which closes Schedule
+first, and **What starts it…** in a saved route's menu on the shelf or in All
+stops) now opens Routes › Saved on that route with its Starts row scrolled
+into view and focused (`TakeoffDialog.tsx` is that door). Each change saves
+the route at once, like the rest of the editor (a typed field after a short
+pause). Labelled rows, label left, the ui/ control right (under its label in
+a narrow column):
 
 - **Starts** — one question: **By hand** · **On a schedule** · **When
-  something happens** — until the third is picked, a muted line under it
-  lists what it holds (*A ticket, a PR, an issue, main moves or goes red, a
-  hook.*, `EVENT_GROUP_HINT`). Only the third asks which thing, as chips: **A
-  ticket**, **A pull request**, **An issue** (Incoming work starts it, when
-  that item's source takes this route), **Main moves**, **Main is red** (a
-  repository it **Watches**, with Browse…), **A hook fires** (the
-  **Address** outside systems POST to, with **Copy**, once saved). One line
-  under the chosen kind says what starts it (`TRIGGER_GROUPS`,
-  `EVENT_TRIGGERS`, `EVENT_LABEL`, `TRIGGER_HINT` in `lib/flights.ts`; a
-  card's *Starts:* chip keeps `TRIGGER_LABEL`). Only the chosen kind's fields
-  show.
+  something happens** (`ui/Segment`) — until the third is picked, a muted line
+  under it lists what it holds (*A ticket, a PR, an issue, main moves or goes
+  red, a hook.*, `EVENT_GROUP_HINT`); By hand also says *Nothing starts it by
+  itself: you pick it when you start work.* Only the third asks which thing,
+  in a Picker (**When this happens**): **A ticket**, **A pull request**, **An
+  issue** (Incoming work starts it, when that item's source takes this
+  route), **Main moves**, **Main is red** (a repository it **Watches**, with
+  Browse…), **A hook fires** (the **Address** outside systems POST to, with
+  **Copy**, once saved). One line under the chosen kind says what starts it
+  (`TRIGGER_GROUPS`, `EVENT_TRIGGERS`, `EVENT_LABEL`, `TRIGGER_HINT` in
+  `lib/flights.ts`). Only the chosen kind's fields show.
 - **When** (a schedule) — Schedule's own editor (`ScheduleWhen`): the days, a
-  24-hour time or a cron, the server's preview of the next runs.
-- **On** (a schedule or a watcher) — a switch reading **Starts by itself**;
-  ON means it starts by itself, OFF is paused (`trigger.paused`) and the line
-  under it says *Paused: nothing is deleted, it just won't start until you switch this back on.* It
-  used to be a switch labelled *Paused* that looked ON while paused.
-- **Repository** and **Agent** (the kinds that start their own session) —
-  the repository box with **Browse…** (*Needed: without a folder it can't
-  start by itself.* when empty and not By hand); the agent as **Default ·
-  <the app's default>**, the agents installed on this computer (at most
-  four), the one chosen, and **More…**, which opens a search over every agent
-  MindFlock knows (`AgentPick.tsx`) — not a wall of 45 chips.
+  24-hour time or a cron, the server's preview of the next runs (*Every day
+  at 03:00 EST — next tomorrow 03:00, …*).
+- **On** (a schedule, a watcher, a hook) — a switch beside the words
+  **Starts by itself**; OFF is paused (`trigger.paused`) and the line under
+  it says *Paused: nothing is deleted, it just
+  won't start until you switch this back on.*
+- **Repository** and **Agent** (a schedule, a watcher, a hook: the kinds that
+  start their own session) — the repository box with **Browse…** (*Needed:
+  without a folder it can't start by itself.* when empty); the agent in a
+  Picker: **Default · <the app's default>**, the agents installed here, the
+  one chosen, the rest folded as *Not installed*.
 - **More options**, folded (open by itself when something in it is set, its
   summary naming what is on): **Model**; a schedule's **Before it runs** —
-  **Check first** and **Spread the start**; a watcher's **Quiet** minutes.
+  **Check first** and **Spread the start**; a watcher's or hook's **Quiet**
+  minutes; for By hand, the **Repository** and **Agent** a session-less run
+  starts in.
+
+A built-in lane route (Commit · Push · Open a PR · Merge when green) is
+fixed: its Starts reads as words.
+
+<a id="route-side"></a>**The editor's right column** (`routes/RouteSide.tsx`, T-044):
+**What it does** — the route's own description, else one sentence said from
+its stops and when it asks you (*Works, runs the tests, gets a second
+opinion, opens a PR and waits for green CI. Asks you once, at green CI.*);
+**Used by** — *Default at New* (`default_route`), *Default for batches at
+New* (`batch_route`), *New tickets from <source>* (a ticket source whose
+route it is), and the sessions on it now (*1 session on it now: api-auth*,
+or *No session on it now*); **Usually** — from job usage (`GET
+/api/job-usage`, the route's job is `route:<plan id>`): *24 min start to
+green · about 6% of a 5-hour window* (*start to merged* when it ends by
+merging, *per run* when it is scheduled), *From the last 8 runs* under it,
+or *No run timed yet. Runs on a schedule or with Run now are timed.*; and
+**Open on the canvas** for a route with parallel stops or a loop. Below
+1100 px wide the column drops under the editor, its three facts side by
+side.
 
 A schedule's **Check first** and **Spread the start** fold under **More
 options** in Schedule's own editors too (**Change schedule**, a template's

@@ -62,6 +62,8 @@ import { Switch } from "../ui/Switch";
 import { ProgressLine } from "./ProgressLine";
 import { MAX_CHIPS, routePreview, starredRoutes } from "./RoutePicker";
 import { RouteListView, isFixedRoute } from "./RouteList";
+import { RouteSide } from "./RouteSide";
+import { RouteStarts } from "./RouteStarts";
 import "./routeEditor.css";
 
 // ---- pure helpers (tested in __tests__/routeEditor.test.ts) -----------------
@@ -498,6 +500,7 @@ export function RouteEditor({ plan, plans, kinds, onDuplicate, initialOpen }: Ro
           <span>{preview.text}</span>
         </p>
       )}
+      <RouteStarts key={plan.id} plan={draft} fixed={fixed} onChange={(p, delay) => commit({ ...latest.current, ...p }, delay)} />
       {fixed && (
         <div className="re-fixed">
           <span>Built in and fixed: it does one thing, the same way everywhere. Duplicate it to make a route of your own.</span>
@@ -678,7 +681,7 @@ export function SavedRoutes({ picked, onPick }: { picked: string; onPick(id: str
 
   if (plans === null) return <Empty icon="route" title="Routes are not available" line="This server has no routes." />;
   return (
-    <div className="re-saved">
+    <div className={"re-saved" + (plan ? " rs-with-side" : "")}>
       <RouteListView
         plans={list}
         kinds={kinds}
@@ -703,6 +706,7 @@ export function SavedRoutes({ picked, onPick }: { picked: string; onPick(id: str
           )
         )}
       </div>
+      {plan && <RouteSide plan={plan} />}
       {describing && (
         <DescribeRouteDialog
           kinds={kinds}
