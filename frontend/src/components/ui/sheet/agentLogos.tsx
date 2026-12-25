@@ -52,7 +52,10 @@ function Cell({ agent, name }: { agent: string; name?: string }) {
 
 function Side({ theme }: { theme: keyof typeof THEMES }) {
   return (
-    <section className="side" style={THEMES[theme] as CSSProperties} data-theme={theme}>
+    // colorScheme as the app sets it (tokens.css): a logo SVG that follows
+    // prefers-color-scheme (codex, pi, auggie, autohand) then shows the
+    // variant it shows in the app.
+    <section className="side" style={{ ...THEMES[theme], colorScheme: theme } as CSSProperties} data-theme={theme}>
       <h1>
         Agent logos, {theme}{" "}
         <span className="count">
