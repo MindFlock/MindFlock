@@ -1118,14 +1118,20 @@ new session's route, `POST /api/ideas`, `POST /api/templates`).
 
 ### Ideas
 
-The idea backlog: ideas the person dumps in, started one at a time by
-themselves when there are free cycles (`backend/web/core/idea_backlog.py`,
+The idea backlog: ideas the person parks for later. Each waits until it is
+started, unless the person turns on "Start ideas by themselves when usage is
+low" (`settings.auto`, off for a new install; SPEC §8.4.3); then they start
+one at a time when there are free cycles (`backend/web/core/idea_backlog.py`,
 routes in `backend/web/routes/ideas.py`; the UI is in
 [web-ui.md](web-ui.md#ideas); agents add with the MCP `add_idea`). Stored in
 `~/.mindflock/ideas.json` (`$MINDFLOCK_IDEAS_FILE` overrides it; atomic
-writes, at most 500 ideas) as `{ideas: [Idea], settings}`. An Idea is `{id,
+writes, at most 500 ideas) as `{v: 2, ideas: [Idea], settings, auto_kept}`.
+A file without `v` was saved before 1.0: its switch is read as on only when
+it was not turned off and ideas were waiting (`auto_kept` then says so, for
+What moved, until the person turns it off); otherwise off. An Idea is `{id,
 text, repo, created, order, status, session, started_at, ended_at, note,
-source, tried_at}`: `status` is `waiting`, `started`, `done` or `dropped`;
+source, tried_at, route}`: `route` is the route it starts on (a saved
+route's id or a lane route's; `""` = Just the agent); `status` is `waiting`, `started`, `done` or `dropped`;
 `repo` is a folder, `""` to guess one from the text when it starts
 (`core.repo_guess`, else General); `order` puts the waiting ones in line
 (lowest first); `session` is the session's title once started; `source` is
@@ -1135,7 +1141,8 @@ that failed (the picker skips that idea for 30 minutes). `text` is capped at
 
 **The picker** (`idea_backlog.run_loop`, started by the server's lifespan,
 off under pytest) looks every 60 s and starts AT MOST ONE idea per pass, the
-top waiting one, when all of these hold: `settings.auto` is on (default);
+top waiting one, when all of these hold: `settings.auto` is on (off by
+default);
 this device runs automation (a group's automation device; a lone device
 always); fewer than `settings.max_running` (default 1) backlog sessions are
 still busy (working, asking, at a limit, inside their first 3 minutes, or
@@ -1143,7 +1150,7 @@ waiting in the launch gate; an idle one does not count); no session is at a
 usage limit (a Claude session at its limit on a pool account only takes
 that account out of the figure); the reading of the account the idea will
 run on is known and its 5-hour window is under `settings.session_limit` %
-(default 60) and its week under `settings.weekly_limit` % (default 80); and
+(default 50) and its week under `settings.weekly_limit` % (default 80); and
 the launch gate has room (its `capacity().room` is not 0) and memory is not
 critical. Nothing picks an idea's account from the pool yet: it starts on
 the default profile, else the agent's own login
@@ -1164,18 +1171,19 @@ A start goes through `core.session_create` with the person's default agent
 (the picker's through the launch gate, like a scheduled start; Start now
 directly), titled from the idea's words, with the prompt *"From your idea
 backlog. Explore it, build it on this branch, commit; don't push or open a
-PR."* followed by the idea. When that session is gone (closed or deleted)
+PR."* followed by the idea, with `from: "idea"` and the idea's route as
+`plan` (the one start path, SPEC §8.5). When that session is gone (closed or deleted)
 the idea is marked done on the next pass; this also catches up after a
 restart.
 
 | Method | Path | Returns |
 |---|---|---|
-| GET | `/api/ideas` | `{ideas: [Idea + session_open], settings, status_line, ready, rule, running, usage: {five_hour, weekly, pool?, launch?}}` — started first, then waiting in line, then done and dropped. `status_line`: why it is or isn't picking up right now (*"Waiting: the 5-hour window is 72% used (limit 60%)."*, *"Waiting: every Claude account ideas may use is at its limit; Personal is back at 3:40 pm."*, *"Ready: the next idea starts within a minute."*); `rule`: the thresholds in one line; `usage` is the pool's figure (for display), and with a pool `pool: {counted, unknown, out, unfree: [[label, why]], back_at}` names the accounts in each group and `launch: {id, label, five_hour, weekly}` is the reading of the pool account ideas start on, the one the decision reads (*"Waiting: ideas start on Personal, which is at its limit; it's back at 3:40 pm."*); `session_open`: the idea's session is open on this machine |
-| POST | `/api/ideas` | Body `{text}` or `{texts: [str]}`, plus `repo?`, `session?` (who added it) → **201** `{ideas: [Idea]}`, added at the bottom of the line. 400: empty text, too long, a full backlog |
-| PATCH | `/api/ideas/{id}` | Body `{text?, repo?, note?, status?}` → `{idea}`. `status`: `waiting` (back in line at the bottom; clears its session), `done`, `dropped`. 400 for anything else or an empty body, 404 when it is gone |
+| GET | `/api/ideas` | `{ideas: [Idea + session_open], settings, status_line, ready, rule, running, usage: {five_hour, weekly, pool?, launch?}, auto_kept}` — started first, then waiting in line, then done and dropped. `status_line`: why it is or isn't picking up right now (*"Waiting: the 5-hour window is 72% used (limit 50%)."*, *"Waiting: every Claude account ideas may use is at its limit; Personal is back at 3:40 pm."*, *"Ready: the next idea starts within a minute."*); `rule`: the thresholds in one line; `usage` is the pool's figure (for display), and with a pool `pool: {counted, unknown, out, unfree: [[label, why]], back_at}` names the accounts in each group and `launch: {id, label, five_hour, weekly}` is the reading of the pool account ideas start on, the one the decision reads (*"Waiting: ideas start on Personal, which is at its limit; it's back at 3:40 pm."*); `session_open`: the idea's session is open on this machine; `auto_kept`: the switch is on only because the backlog predates 1.0 |
+| POST | `/api/ideas` | Body `{text}` or `{texts: [str]}`, plus `repo?`, `session?` (who added it), `route?` → **201** `{ideas: [Idea]}`, added at the bottom of the line. 400: empty text, too long, a full backlog |
+| PATCH | `/api/ideas/{id}` | Body `{text?, repo?, note?, status?, route?}` → `{idea}`. `route`: the route it starts on (`""` or `"none"` = Just the agent). `status`: `waiting` (back in line at the bottom; clears its session), `done`, `dropped`. 400 for anything else or an empty body, 404 when it is gone |
 | DELETE | `/api/ideas/{id}` | `{ok: true}`; 404 when it is gone |
 | POST | `/api/ideas/reorder` | Body `{ids: [id]}` → `{ideas}`: those waiting ideas first, in that order; the rest keep theirs after them. 400 for an id that is not waiting |
-| POST | `/api/ideas/{id}/start` | Start now → **202** `{idea, session, create}`; no free-cycles check (the person asked). 409 when it is not waiting; the create's own error otherwise (the idea goes back in line with a note) |
+| POST | `/api/ideas/{id}/start` | Start now, body `{route?}` (another route for this start only; the idea keeps its own) → **202** `{idea, session, create}`; no free-cycles check (the person asked). 409 when it is not waiting; the create's own error otherwise (the idea goes back in line with a note) |
 | POST | `/api/ideas/{id}/done` | `{idea}` with `status: "done"` (idempotent) |
 | GET | `/api/ideas/settings` | `{auto, session_limit, weekly_limit, max_running}` |
 | PUT | `/api/ideas/settings` | Any of those → the settings. 400: an unknown key, `auto` not a boolean, a limit outside 1–100, `max_running` outside 1–10 |

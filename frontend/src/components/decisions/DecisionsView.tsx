@@ -28,6 +28,7 @@
  * lib/decisionsRun carries it out through the existing helpers. */
 
 import { ReportsLink } from "../reports/HowItsDoing";
+import { IdeasSection } from "../work/IdeasTab";
 import { AnswerHistory } from "./AnswerHistory";
 import { logAnswer, markUndone } from "../../lib/answerLog";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
@@ -1344,6 +1345,8 @@ export function DecisionsView({ windowed = false }: { windowed?: boolean }) {
         <ListView view={tab} leave={leave} target={shownOn?.tab === tab ? shownOn.title : ""} nonce={nonce} />
         {/* History's foot: how much you sent back, in Reports (SPEC §5.8). */}
         {tab === "history" && <ReportsLink tab="sent-back" words="How often you sent work back, week by week:" label="Reports › Sent back" />}
+        {/* Ideas, a section of Your list (T-054). */}
+        {tab === "todo" && <IdeasSection />}
       </>
     );
   return (

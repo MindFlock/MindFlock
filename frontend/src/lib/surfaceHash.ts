@@ -25,7 +25,8 @@
  * `#sky[/<title>]` → `#routes/canvas[/<title>]`; `#decisions[/<title>]` →
  * `#needs-you[/<title>]`; `#intake/<tab>` → `#incoming/<tab>` (Incoming is
  * a view of its own, drawn as a page: `#incoming`, `#incoming/scheduled`);
- * `#new/incoming` → `#incoming`; `#templates` → `#schedule`.
+ * `#new/incoming` → `#incoming`; `#templates` → `#schedule`; `#new/ideas`
+ * → `#your-list` (Needs you › Your list, where Ideas are a section, T-054).
  *
  * The Flights dialog is retired; its links still land (lib/flights
  * legacyFlightsRoute) and are rewritten in place to where they landed:
@@ -94,6 +95,8 @@ export function parseHash(hash: string): Surface | null {
   if (!m || !BY_HASH[m[1]]) return null;
   // New's Incoming tab before 1.0: Incoming is a view of its own (T-053).
   if (m[1] === "new" && m[2] === "incoming") return { name: "intake", target: null };
+  // New's Ideas before 1.0: Ideas are a section of Your list (a view hash).
+  if (m[1] === "new" && m[2] === "ideas") return null;
   let target: string | null = null;
   if (m[2]) {
     try {
@@ -122,6 +125,9 @@ export const TERMINALS_HASH = "#terminals";
 /** Needs you's hash; `#needs-you/<title>` starts on that session's card. */
 export const NEEDS_YOU_HASH = "#needs-you";
 
+/** Needs you › Your list (Ideas among it): `#your-list`. */
+export const YOUR_LIST_HASH = "#your-list";
+
 /** Needs you started on one session's card: `#needs-you/<title>`. */
 export function needsYouHash(focus = ""): string {
   return NEEDS_YOU_HASH + (focus ? "/" + encodeURIComponent(focus) : "");
@@ -142,7 +148,7 @@ export function viewHash(s: { view: MainView; skyMode: SkyMode; focused: string 
 /** What a view hash asks for. */
 export type ViewTarget =
   | { view: "grid"; focus: "" }
-  | { view: "sky" | "decisions"; focus: string }
+  | { view: "sky" | "decisions"; focus: string; page?: "your-list" }
   | { view: "routes"; focus: ""; tab: Exclude<RoutesTab, "canvas">; id?: string }
   | { view: "reports"; focus: ""; at: ReportsAddress };
 
@@ -160,6 +166,7 @@ export function parseViewHash(hash: string): ViewTarget | null {
     if (r.tab === "canvas") return { view: "sky", focus: r.title || "" };
     return r.id ? { view: "routes", focus: "", tab: r.tab, id: r.id } : { view: "routes", focus: "", tab: r.tab };
   }
+  if (hash === YOUR_LIST_HASH || hash === "#new/ideas") return { view: "decisions", focus: "", page: "your-list" };
   const d = /^#(?:needs-you|decisions)(?:\/(.*))?$/.exec(hash || "");
   if (d) {
     try {
@@ -183,6 +190,7 @@ export function parseViewHash(hash: string): ViewTarget | null {
  * a session keeps saying so (an old `#decisions/<title>` in the new form);
  * any other view says itself. */
 export function landedViewHash(v: ViewTarget, now: string): string {
+  if (v.view === "decisions" && v.page === "your-list") return YOUR_LIST_HASH;
   return v.view === "decisions" && v.focus ? needsYouHash(v.focus) : now;
 }
 
@@ -191,6 +199,7 @@ function showView(v: ViewTarget) {
   if (v.view === "grid") useUi.getState().setView("grid");
   else if (v.view === "routes") openRoutes(v.tab, { id: v.id || "" });
   else if (v.view === "reports") openReports(v.at.tab, { project: v.at.project || "" });
+  else if (v.view === "decisions" && v.page === "your-list") useUi.getState().openDecisions({ tab: "todo" });
   else if (v.view === "decisions") useUi.getState().openDecisions(v.focus ? { target: v.focus } : {});
   else useUi.getState().showSky(v.focus);
 }

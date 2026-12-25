@@ -60,6 +60,7 @@ const ALLOWED: Record<string, string> = {
   "ui-dlg-x": "icon ×: ui/Dialog's close, the one close of every dialog (SPEC §4.7)",
   "ui-toast-x": "icon ×: dismisses a ui/Toast",
   "ui-sheet-grab": "ui/Sheet's grab handle: tap or drag down to close the phone sheet",
+  "yl-grip": "an idea's grip on Your list (work/IdeasTab): drag it, or ↑ ↓ on it, to reorder",
   "ui-chip-x": "icon × on a ui/Chip: takes it out",
   "ui-picker": "the ui/Picker's 32 px field: shows the value, opens its list",
   "ui-card-more": "a ui/Card's More options fold line: opens the fold",

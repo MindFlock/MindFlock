@@ -1,17 +1,20 @@
 """The idea backlog (``core.idea_backlog``; docs/web-api.md "Ideas").
 
 * ``GET /api/ideas`` → ``{"ideas": [Idea + session_open], "settings",
-  "status_line", "ready", "rule", "running", "usage": {five_hour, weekly}}``.
-  ``status_line`` is the picker's own reason, right now.
-* ``POST /api/ideas`` ``{text | texts: [str], repo?, session?}`` → **201**
-  ``{"ideas": [Idea]}`` (added at the bottom of the line).
-* ``PATCH /api/ideas/{id}`` ``{text?, repo?, note?, status?}`` →
-  ``{"idea"}``; ``status``: waiting (back in line), done, dropped.
+  "status_line", "ready", "rule", "running", "usage": {five_hour, weekly},
+  "auto_kept"}``. ``status_line`` is the picker's own reason, right now;
+  ``auto_kept``: the switch is on only because the backlog predates 1.0.
+* ``POST /api/ideas`` ``{text | texts: [str], repo?, session?, route?}`` →
+  **201** ``{"ideas": [Idea]}`` (added at the bottom of the line).
+* ``PATCH /api/ideas/{id}`` ``{text?, repo?, note?, status?, route?}`` →
+  ``{"idea"}``; ``status``: waiting (back in line), done, dropped;
+  ``route``: the route it starts on ("" = Just the agent).
 * ``DELETE /api/ideas/{id}`` → ``{"ok": true}``.
 * ``POST /api/ideas/reorder`` ``{ids: [id]}`` → ``{"ideas"}``: the waiting
   ideas in that order.
-* ``POST /api/ideas/{id}/start`` → **202** ``{"idea", "session"}``: Start
-  now (no free-cycles check; the person asked).
+* ``POST /api/ideas/{id}/start`` ``{route?}`` → **202** ``{"idea",
+  "session"}``: Start now (no free-cycles check; the person asked), on the
+  idea's route or on ``route`` for this start only.
 * ``POST /api/ideas/{id}/done`` → ``{"idea"}``.
 * ``GET`` / ``PUT /api/ideas/settings`` ``{auto?, session_limit?,
   weekly_limit?, max_running?}`` → the settings.
@@ -35,7 +38,7 @@ from backend.web.routes import _server
 
 router = APIRouter()
 
-_PATCHABLE = ("text", "repo", "note", "status")
+_PATCHABLE = ("text", "repo", "note", "status", "route")
 
 
 def _refuse_guest(request: Request) -> Optional[JSONResponse]:
@@ -72,6 +75,7 @@ def _listing() -> dict:
     out = _ib.status_now()
     out["ideas"] = _with_open(_ib.list_ideas())
     out["settings"] = _ib.get_settings()
+    out["auto_kept"] = _ib.auto_kept()
     return out
 
 
@@ -98,7 +102,12 @@ def ideas_add(request: Request, payload: Optional[dict] = None) -> JSONResponse:
     if not isinstance(source, str):
         return _bad("session must be a string")
     try:
-        added = _ib.add_many(texts, repo=body.get("repo") or "", source=source)
+        added = _ib.add_many(
+            texts,
+            repo=body.get("repo") or "",
+            source=source,
+            route=body.get("route") or "",
+        )
     except _ib.IdeaError as err:
         return _bad(str(err))
     return JSONResponse({"ideas": added}, status_code=201)
@@ -173,11 +182,14 @@ def ideas_delete(idea_id: str, request: Request) -> JSONResponse:
 
 
 @router.post("/api/ideas/{idea_id}/start")
-async def ideas_start(idea_id: str, request: Request) -> JSONResponse:
+async def ideas_start(
+    idea_id: str, request: Request, payload: Optional[dict] = None
+) -> JSONResponse:
     refused = _refuse_guest(request)
     if refused is not None:
         return refused
-    status, body = await _ib.start_idea(idea_id, auto=False)
+    route = payload.get("route") if isinstance(payload, dict) else None
+    status, body = await _ib.start_idea(idea_id, auto=False, route=route)
     return JSONResponse(body, status_code=status)
 
 

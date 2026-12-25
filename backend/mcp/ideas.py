@@ -25,9 +25,9 @@ MAX_TEXT = 4000
 
 D_ADD_IDEA = (
     "Put an idea on your person's idea backlog: something worth building or "
-    "trying later, not now. MindFlock starts the top idea as its own session "
-    "by itself when there are free cycles (plan usage has headroom and the "
-    "machine has room); the person orders the list in the Ideas window. Use "
+    "trying later, not now. It waits in their Your list until they start it "
+    "(only if they turned on 'Start ideas by themselves' does MindFlock start "
+    "the top one when plan usage and the machine have room). Use "
     'it when the person says "put that in my backlog" / "idea for later", '
     "or to keep a worthwhile side idea you must not chase in this task. "
     "text: the idea in a few plain sentences, enough for a fresh agent to "
