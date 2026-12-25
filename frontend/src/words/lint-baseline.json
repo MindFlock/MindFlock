@@ -138,8 +138,7 @@
       "state:Asleep": 1
     },
     "frontend/src/components/flights/SkyDrawer.tsx": {
-      "not:the Overview": 1,
-      "state:Failed": 1
+      "not:the Overview": 1
     },
     "frontend/src/components/flights/SkyFlock.tsx": {
       "not:the Overview": 2
@@ -245,7 +244,8 @@
     },
     "frontend/src/components/palette/settingsSearch.ts": {
       "not:New work": 1,
-      "not:Your devices": 3
+      "not:Your devices": 3,
+      "not:running time": 2
     },
     "frontend/src/components/reports/CouldntDoTab.tsx": {
       "not:Retry": 1
@@ -279,6 +279,9 @@
     },
     "frontend/src/components/settings/screens/Advanced.tsx": {
       "not:Retry": 1
+    },
+    "frontend/src/components/settings/screens/AppearanceLayout.tsx": {
+      "not:running time": 1
     },
     "frontend/src/components/settings/screens/Connections.tsx": {
       "state:Failed": 1
