@@ -172,6 +172,7 @@ SYNCED: Dict[str, Tuple[str, ...]] = {
         "terminal_font_size",
         "accent",
         "bars",
+        "density",
     ),
     "general": (
         "session_budget_usd",
@@ -490,6 +491,7 @@ LABELS: Dict[str, str] = {
     "ui.terminal_font_size": "Terminal font size",
     "ui.accent": "Accent colour",
     "ui.bars": "Items shown in the bars",
+    "ui.density": "Density",
     "general.session_budget_usd": "Session budget",
     "general.window_budget_usd": "Window budget",
     "general.tailnet_trusted_logins": "Trusted Tailscale accounts",
