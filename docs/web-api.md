@@ -1768,7 +1768,7 @@ not ready"}` without a worktree, and 409 "git is not installed" without git.
 | POST | `/api/instances/{title}/code-map/go` | Body `{zone_ids: [...], scope_to_plan?: bool}` (zones staged during plan review) → one "go ahead, and don't modify these" message → `{ok, told, reason?}`. `scope_to_plan: true` = **Go — only the planned files**: the plan's items become anchored worktree green zones (an existing path exactly; a new file's parent dir; a new root-level file itself — every path glob-escaped, so `pages/[id].tsx` is literal), earlier work outside is exempted, the guard synced, and the message names the scope → also `{zones: [created], exempt: [rel]}`; 409 when the plan names no usable path |
 | GET | `/api/instances/{title}/red-zones` | `{repo: {id, label}\|null, plan_first, zones: [effective, with kind], mode, exempt: {rel: "sha [sha …]"}, companions: [repo patterns], sessions_here}` (`sessions_here` = sessions sharing this worktree — a green zone applies to all of them) |
 | POST | `/api/instances/{title}/red-zones` | Body `{pattern, name?, note?, kind: "red"\|"green" (default red), scope: "repo"\|"worktree" (default repo for red, worktree for green), tell_agent?, exempt?: bool}` → adds the zone, syncs the guard of every live worktree it reaches (repo scope: every live session on that repo id plus the repo's `git worktree list`) **before returning**, records files already changed inside it as pre-existing → `{ok, zone, zones, told, already_changed: [rel], reason?}`. 400 invalid pattern (empty, `..`, absolute, > 400 chars) or scope; 409 when repo scope is asked for and git can't identify the repo, or when the same pattern is already the other kind. `tell_agent` sends the zone notice. **Green**: `scope: "repo"` → 400; paths already changed outside the new scope are exempted (unless `exempt: false`) → also `{exempt: [rel], committed_outside: n}`; no `already_changed` seeding. A `scope: "repo"` zone reaches every worktree of the repo (and settings sync spreads it): owner only (`auth.may_configure`, **403** otherwise), like `POST /api/red-zones` |
-| POST | `/api/instances/{title}/red-zones/allow` | Body `{path, tell_agent?: bool (default true)}` — **[Allow this file]** on a scope request: an anchored worktree green zone for exactly `path` (glob-escaped by `red_zones.glob_escape`, so `app/[slug]/page.tsx` is literal, not a character class; synced now) and a "you may now edit it" notice → `{ok, zone, zones, told, reason?}`; 409 when the worktree has no green zone (a first one would scope the whole session to one file) or a red zone covers the path; 400 for an absolute / `..` path |
+| POST | `/api/instances/{title}/red-zones/allow` | Body `{path, tell_agent?: bool (default true)}` — **[Allow this file]** on a scope request: an anchored worktree green zone for exactly `path` (glob-escaped by `red_zones.glob_escape`, so `app/[slug]/page.tsx` is literal, not a character class; synced now) and a "you may now edit it" notice → `{ok, zone, zones, told, reason?}`; 409 when the worktree has no green zone (a first one would scope the whole session to one file) or a red zone covers the path; 400 for an absolute / `..` path and for a folder (its pattern would allow everything under it, and the answer is "this file") |
 | POST | `/api/instances/{title}/red-zones/exempt` | Body `{exempt: bool, paths?: [rel]}` — `false` = "Treat as breaches" (drop those / all exemptions); `true` + `paths` = exempt them at their current content (working tree, `HEAD` and `origin/<branch>` blobs) → `{ok, exempt: {rel: "sha [sha …]"}}` |
 | POST | `/api/instances/{title}/red-zones/preview` | Body `{pattern, kind?}` → dry run, nothing saved: `{re, count, sample: [≤20 rel], ignored_count, changed: [rel], truncated}`; 400 invalid pattern. `kind: "green"` adds `{writable_files, changed_outside: [rel], committed_outside: n, roots: [distinct matched top paths], unanchored: bool, anchored: "/<root>"\|null (offered when exactly one root), warnings: [str]}` — warns on an unanchored basename pattern (it matches at any depth) and on zero matches ("nothing exists here yet; the agent may only create new files under it") |
 | DELETE | `/api/instances/{title}/red-zones/{zone_id}?tell_agent=` | Remove the zone (any scope) and re-sync the guards it reached → `{ok, zones, told}`; 404 unknown id. Removing a GREEN zone exempts the work already done inside it and tells the agent the scope narrowed (`?tell_agent=0` to skip). Only a zone scoped to THIS session's worktree is anyone-who-drives-the-session's to remove; any other (a repo zone, another worktree's) is owner only (`auth.may_configure`, **403**) |
@@ -3661,13 +3661,18 @@ Card:
   `check` `state: "approval"`; Yes posts `/api/setup-trust/approve` with the
   hash read, No `/decline`, an optional note goes to the agent); `budget`
   when its budget locked typing (Yes raises past the spend with
-  `/budget/raise`); `scope` for the newest file a green zone kept it out of
-  (`redzone.scope_requests`; Yes is `red-zones/allow`, No sends the why);
-  `branch_moved` when a shared branch has new commits upstream (`behind`;
-  Yes rebases on the remote and pushes, never a force-push, and is
-  `outward`); `pr_checks` when its PR's checks failed (Yes is
-  `/pr-checks/fix`). A `memory` card also carries "Allow it" and "Keep
-  restarting it" when the ask offers them.
+  `/budget/raise`); `scope`, one card a file a green zone kept it out of
+  (`redzone.scope_requests`; one card a session at a time, the oldest ask
+  first, the next once one is answered; Yes is `red-zones/allow`, No sends
+  the why and leaves it); `branch_moved` when a shared branch has new
+  commits upstream (`behind`; Yes is `/rebase-remote` then `/push-branch`,
+  never a force-push, and is `outward`); `pr_checks` when its PR's checks
+  failed (Yes is `/pr-checks/fix`, which queues the Fix checks prompt: the
+  agent commits and pushes the fix itself; the id is keyed on
+  `merge_state.head`, so "Leave it" holds until a new push). A `memory`
+  card also carries "Allow it" and "Keep restarting it" when the ask offers
+  them. A note fills only the `{note}` that ends a step's `text` or `note`
+  field (`decisions.fill_note`), never a path an agent chose.
 - `unreadable: true` on a permission card: the prompt's buttons could not be
   read; it is answered in the session (`open`).
 
@@ -3683,7 +3688,7 @@ agent that closed is kept in `~/.mindflock/decisions.json` (under
 | Method | Path | Behavior |
 |---|---|---|
 | GET | `/api/instances/{title}/budget` | The session's effective budget + current estimated cost |
-| POST | `/api/instances/{title}/budget/raise` | Body `{limit, hours}` — raise the budget for this session (unlocks a `budget_locked` send); emits `session.budget_raised` |
+| POST | `/api/instances/{title}/budget/raise` | Body `{limit, hours?, forever?}` — raise the budget for this session (unlocks a `budget_locked` send); emits `session.budget_raised`. For good when `hours` is left out or null, is exactly 0, or `forever: true`; otherwise it lasts `hours` (at most a year). 400 for a limit that is not a finite positive amount, or is past 100× the larger of the current budget and the spend (at least $1,000: `max` says the cap), and for hours that are not a finite number from 0 to 8760 |
 
 ### Terminals (WebSocket)
 
@@ -6272,8 +6277,10 @@ record per phone: name, SHA-256 of the credential, created, last seen,
   | ship, ready for a PR, a team's release | **Yes** | commits, pushes, opens a pull request or merges |
   | a tool permission | **Allow always** | allows that tool from now on, not just this once |
   | a route out of budget | resume | resumes with the budget doubled |
-  | setup, budget | **Yes** | refused (403 `answer_only`): running a project's commands or raising what it may spend waits for a computer or a typing phone; **Don't run** and **Leave it stopped** work (`phone_gate.ANSWER_ONLY_CARD_OPS`) |
-  | scope, branch moved, PR checks, helper memory | every choice | allows that one file / rebases and pushes / asks the agent to fix the checks / restarts, allows or keeps a helper |
+  | setup, budget | **Yes** and the other raises | refused (403 `answer_only`): running a project's commands or raising what it may spend waits for a computer or a typing phone; **Don't run** (its decline step is let through as a card step), **Leave it stopped** and Open session work (`phone_gate.ANSWER_ONLY_CARD_OPS`) |
+  | scope, branch moved | **Yes** | refused, for now: Allow this file writes a lasting zone and Rebase and push sends work out (the conservative default until the owner decides); **No…**, **Not now…** and Open session work |
+  | helper memory | Allow it, Keep restarting it | refused: they change its memory allowance; Restart it and Leave it alone work |
+  | PR checks | every choice | asks the agent to fix the checks, or leaves it |
   | many | **No** | can send work back to the agent, stop a route, or start an agent turn |
 
   Signing a phone out, or switching it to answer only, ends what it can do

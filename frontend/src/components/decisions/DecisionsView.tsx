@@ -169,7 +169,7 @@ function saveDismissed(keys: string[]) {
 
 /** The deck's data: the caches every needs-you surface reads, plus the
  * prompts of the sessions asking (read like the AnswerStrip reads them). */
-function useDeckSources(gone: ReadonlySet<string>) {
+function useDeckSources(gone: ReadonlySet<string>, dismissed: ReadonlySet<string>) {
   const { data: instances } = useInstances();
   const { data: outbox } = useOutbox();
   const { data: flights } = useFlights();
@@ -229,7 +229,7 @@ function useDeckSources(gone: ReadonlySet<string>) {
     for (const [t] of sigs) out[t] = known[t] ? known[t].d : undefined;
     return out;
   }, [sigs, known]);
-  const cards = useMemo(() => decisionCards({ ...base, dialogs: shown, reviews, closed, gone }), [base, shown, reviews, closed, gone]);
+  const cards = useMemo(() => decisionCards({ ...base, dialogs: shown, reviews, closed, gone, dismissed }), [base, shown, reviews, closed, gone, dismissed]);
   return { cards, instances: instances || [], dialogs: known, read, sigs };
 }
 
@@ -281,7 +281,9 @@ function Deck({
   onDeck(titles: readonly string[], top: string): void;
 }) {
   const [gone, setGone] = useState<ReadonlySet<string>>(() => new Set());
-  const { cards: allCards, instances, dialogs, read, sigs } = useDeckSources(gone);
+  const [dismissed, setDismissed] = useState<string[]>(loadDismissed);
+  const dismissedSet = useMemo(() => new Set(dismissed), [dismissed]);
+  const { cards: allCards, instances, dialogs, read, sigs } = useDeckSources(gone, dismissedSet);
   const dialogsRef = useRef(dialogs);
   dialogsRef.current = dialogs;
   // The view's scope (a rail device header's count): its cards only. In THE
@@ -322,7 +324,6 @@ function Deck({
       asked.current = { target: "", at: 0 };
     }
   }, [cards, nonce]);
-  const [dismissed, setDismissed] = useState<string[]>(loadDismissed);
   // What you decided in this visit: struck through in the queue where it
   // was, until you leave the view (SPEC §6.4). Every answer is also written
   // down (lib/answerLog) for Your answers.

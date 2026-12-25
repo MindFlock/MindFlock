@@ -176,6 +176,7 @@ import contextvars
 import datetime as _datetime
 import functools
 import json
+import math
 import os
 import re
 import shlex
@@ -2274,40 +2275,86 @@ def get_budget(title: str) -> JSONResponse:
     return JSONResponse(_budget_status_for(title, cost))
 
 
+#: The most a raise may set: this many times the larger of the session's
+#: current budget and its spend, and never less than
+#: :data:`BUDGET_RAISE_FLOOR_USD`. Room for any deliberate raise (two more
+#: digits than today) while an infinity, a 1e308 or a slip of the keyboard is
+#: refused instead of turning the budget off by another name.
+BUDGET_RAISE_MAX_MULT = 100.0
+BUDGET_RAISE_FLOOR_USD = 1000.0
+#: The longest a timed raise may last (a year); longer is "for good".
+BUDGET_RAISE_MAX_HOURS = 24.0 * 365
+
+
+def _finite_number(v) -> Optional[float]:
+    """``v`` as a finite float (a JSON number or a numeric string), else None."""
+    if isinstance(v, bool):
+        return None
+    try:
+        out = float(v)
+    except (TypeError, ValueError, OverflowError):
+        return None
+    return out if math.isfinite(out) else None
+
+
 @app.post("/api/instances/{title}/budget/raise")
 def raise_budget(title: str, payload: dict) -> JSONResponse:
-    """Raise this session's budget. Body: ``{"limit": <usd>, "hours": <n>}`` —
-    ``hours`` omitted / 0 / null means forever; otherwise the raise expires after
-    that many hours (then the global default applies again)."""
+    """Raise this session's budget. Body: ``{"limit": <usd>, "hours": <n>}``.
+    For good when ``hours`` is left out (or null), is exactly 0, or
+    ``"forever": true``; otherwise the raise expires after that many hours
+    (then the global default applies again). 400 for a limit that is not a
+    finite positive amount or is past :data:`BUDGET_RAISE_MAX_MULT` times the
+    larger of the current budget and the spend (at least
+    :data:`BUDGET_RAISE_FLOOR_USD`), and for hours that are not a finite
+    number from 0 to :data:`BUDGET_RAISE_MAX_HOURS`."""
     inst, err = _inst_or_404(title)
     if err is not None:
         return err
-    payload = payload or {}
-    try:
-        limit = float(payload.get("limit") or 0.0)
-    except (TypeError, ValueError):
-        limit = 0.0
-    if limit <= 0:
+    payload = payload if isinstance(payload, dict) else {}
+    limit = _finite_number(payload.get("limit"))
+    if limit is None or limit <= 0:
         return JSONResponse(
             {"error": "limit must be a positive dollar amount"}, status_code=400
         )
-    hours_raw = payload.get("hours")
     try:
-        hours = float(hours_raw) if hours_raw not in (None, "", 0, "0") else 0.0
-    except (TypeError, ValueError):
+        spent = float(_session_tokens(inst).get("cost", 0.0) or 0.0)
+    except Exception:  # noqa: BLE001
+        spent = 0.0
+    spent = spent if math.isfinite(spent) else 0.0
+    cap = max(
+        BUDGET_RAISE_MAX_MULT * max(_effective_budget(title), spent, 0.0),
+        BUDGET_RAISE_FLOOR_USD,
+    )
+    if limit > cap:
+        return JSONResponse(
+            {
+                "error": "That is more than this session should need: at most $%.2f"
+                % cap,
+                "max": round(cap, 2),
+            },
+            status_code=400,
+        )
+    hours_raw = payload.get("hours")
+    if payload.get("forever") is True or hours_raw is None:
         hours = 0.0
+    else:
+        hours = _finite_number(hours_raw)
+        if hours is None or hours < 0 or hours > BUDGET_RAISE_MAX_HOURS:
+            return JSONResponse(
+                {
+                    "error": "hours must be a number of hours from 0 (for good) to %d"
+                    % BUDGET_RAISE_MAX_HOURS
+                },
+                status_code=400,
+            )
     expires = None if hours <= 0 else time.time() + hours * 3600.0
     _set_budget_override(title, limit, expires)
-    try:
-        cost = float(_session_tokens(inst).get("cost", 0.0) or 0.0)
-    except Exception:  # noqa: BLE001
-        cost = 0.0
     _events.BUS.emit(
         "session.budget_raised",
         session=title,
         data={"limit": limit, "expires": expires},
     )
-    return JSONResponse(_budget_status_for(title, cost))
+    return JSONResponse(_budget_status_for(title, spent))
 
 
 def _queue_summary(title: str, queues: dict) -> dict:
@@ -7975,10 +8022,14 @@ async def setup_trust_approve(request: Request, payload: dict = None) -> JSONRes
 async def setup_trust_decline(request: Request, payload: dict = None) -> JSONResponse:
     """Decline one waiting request (``{id}``): nothing of it runs; the
     sessions that waited stop waiting (setup ``declined``; a check reads as
-    failed). The same text asks again next time. 403 unless the person."""
+    failed). The same text asks again next time. 403 unless the person, or
+    a Needs you card's own step (the setup card's "Don't run…")."""
     from backend.web.core import setup_trust as _st
 
-    if not await _auth.may_configure(request.scope):
+    # Declining runs nothing, so a Needs you card's own step may make it from
+    # an answer-only phone ("Don't run…"); approving stays the owner's.
+    card_step = request.scope.get(_phone_gate.CARD_STEP_SCOPE_KEY) is True
+    if not card_step and not await _auth.may_configure(request.scope):
         return JSONResponse(
             {"error": "only you can decline commands a repository asks to run"},
             status_code=403,
@@ -8781,7 +8832,9 @@ async def instance_red_zones_allow(
     the agent told it may edit it (``tell_agent: false`` to skip). 409 when
     the worktree has no green scope (a first green zone would suddenly
     scope the whole session to one file) or a red zone covers the path
-    (red wins); 400 for an absolute / ``..`` path."""
+    (red wins); 400 for an absolute / ``..`` path, and for a folder (its
+    pattern would allow everything under it, and the answer says "this
+    file")."""
     if not git_available():
         return _no_git_response()
     inst, wt, err = _wt_or_409(title)
@@ -8791,6 +8844,15 @@ async def instance_red_zones_allow(
     rel = _clean_rel_arg(p.get("path"))
     if rel is None:
         return JSONResponse({"error": "path must be repo-relative"}, status_code=400)
+    if await asyncio.to_thread(os.path.isdir, os.path.join(wt, rel)):
+        return JSONResponse(
+            {
+                "error": "%s is a folder: Allow this file takes one file. Add a "
+                "green zone for the folder in its zones if it should have all of it"
+                % rel
+            },
+            status_code=400,
+        )
 
     def _allow():
         repo_id, _repo = _rz_repo(wt)

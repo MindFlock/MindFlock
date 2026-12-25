@@ -150,7 +150,12 @@ def test_an_edit_the_green_zone_stopped_is_a_card_with_allow_this_file():
             "scope_requests": reqs,
         }
     )
-    card = _one(D.build([row], [], now=NOW), "scope")
+    # One card a file; the session's oldest ask comes first.
+    first = _one(D.build([row], [], now=NOW), "scope")
+    assert first["look_at"] == {"text": "README.md"}
+    # No… takes it off the list (a dismissal), and the next file's card
+    # comes up in its place.
+    card = _one(D.build([row], [], now=NOW, dismissed=[first["id"]]), "scope")
     assert card["headline"] == "Wants to edit outside its zone"
     assert card["look_at"] == {"text": "src/db.py"}
     assert card["yes"]["label"] == "Allow this file"
@@ -204,7 +209,7 @@ def test_a_branch_that_moved_offers_rebase_and_push_outward():
     assert card["no"]["label"] == "Not now…" and not card["no"]["note_required"]
     assert card["_acts"]["yes"] == [
         _post("/api/instances/api-auth/rebase-remote", {"remote": "origin"}),
-        _post("/api/instances/api-auth/push"),
+        _post("/api/instances/api-auth/push-branch"),
     ]
     assert card["_acts"]["no"][0]["if_note"] and card["_acts"]["no"][1] == D._local(
         "dismiss"
@@ -237,6 +242,58 @@ def test_failed_pr_checks_are_a_card_with_please_fix_it():
     assert card["_acts"]["no"] == [D._local("dismiss")]
     passing = dict(row, merge_state=dict(ms, checks="ok"))
     assert D.build([passing], [], now=NOW) == []
+
+
+def test_leave_it_on_failed_pr_checks_holds_until_a_new_push():
+    """Keyed on the commit the checks ran on: the session working (its
+    activity changing) does not bring a left card back; a new head does."""
+    ms = {"number": 7, "url": "", "checks": "failed", "head": "a" * 40}
+    row = _row(stage="pr_open", merge_state=ms)
+    card = _one(D.build([row], [], now=NOW), "pr_checks")
+    busy = dict(row, activity="running", activity_since=NOW - 5)
+    assert D.build([busy], [], now=NOW, dismissed=[card["id"]]) == []
+    pushed = dict(row, merge_state=dict(ms, head="b" * 40))
+    again = _one(D.build([pushed], [], now=NOW, dismissed=[card["id"]]), "pr_checks")
+    assert again["id"] != card["id"]
+
+
+def test_a_nan_time_never_takes_the_list_down():
+    """A NaN or an infinity from the feed or a row: the monitor keeps no
+    such time, the cards read 0, and the list is still valid JSON."""
+    import json
+    import math
+
+    ss = {}
+    rzm._note_scope_request(ss, {"path": "a.py"}, float("nan"), NOW)
+    rzm._note_scope_request(ss, {"path": "b.py"}, float("inf"), NOW)
+    assert all(math.isfinite(r["ts"]) for r in ss["scope_reqs"].values())
+    assert D._num(float("nan")) == 0.0 and D._num(float("-inf")) == 0.0
+    reqs = [{"path": "a.py", "ts": float("nan"), "reason": ""}]
+    rows = [
+        _row("one", redzone={"mode": "green", "scope_requests": reqs}),
+        _row("two", activity_since=float("nan"), behind=2, shared_branch=True),
+    ]
+    cards = D.build(rows, [], now=NOW)
+    assert sorted(c["kind"] for c in cards) == ["branch_moved", "scope"]
+    json.dumps([D.public(c) for c in cards], allow_nan=False)
+
+
+def test_a_note_never_fills_a_path_an_agent_chose():
+    """``{note}`` in an agent's path is shown as written and allowed as
+    written; only the note slot that ends the words is filled."""
+    path = "src/{note}x.py"
+    reqs = [{"path": path, "ts": NOW - 5, "reason": ""}]
+    row = _row(redzone={"mode": "green", "scope_requests": reqs})
+    card = _one(D.build([row], [], now=NOW), "scope")
+    yes = D.fill_note(card["_acts"]["yes"][0], "because")
+    assert yes["json"] == {"path": path}
+    no = D.fill_note(card["_acts"]["no"][0], "because")
+    assert no["json"]["text"] == (
+        "Leave src/{note}x.py alone: it stays outside your zone. because"
+    )
+    # A step with no note slot is left exactly as it was.
+    step = _post("/api/x", {"text": "{note} first", "id": "{note}"})
+    assert D.fill_note(step, "n") == step
 
 
 # --------------------------------------------------------------------------- #
@@ -284,11 +341,120 @@ def test_every_new_kind_has_a_glyph_and_is_classified_for_an_answer_only_phone(k
     assert kind in pg.ANSWER_ONLY_CARD_OPS
 
 
-def test_an_answer_only_phone_declines_setup_and_budget_and_answers_the_rest():
+def test_an_answer_only_phone_says_no_and_opens_but_changes_nothing_lasting():
     assert not pg.answer_only_card_op("setup", "yes")
-    assert pg.answer_only_card_op("setup", "no")
+    for op in ("no", "open"):
+        assert pg.answer_only_card_op("setup", op)
+        assert pg.answer_only_card_op("budget", op)
     for op in ("yes", "raise_4h", "raise_24h", "raise_always"):
         assert not pg.answer_only_card_op("budget", op)
-    assert pg.answer_only_card_op("budget", "no")
-    for kind in ("scope", "branch_moved", "pr_checks", "memory", "permission"):
+    # Conservative until the owner decides: a lasting zone, a push.
+    for kind in ("scope", "branch_moved"):
+        assert not pg.answer_only_card_op(kind, "yes")
+        assert pg.answer_only_card_op(kind, "no") and pg.answer_only_card_op(
+            kind, "open"
+        )
+    assert not pg.answer_only_card_op("scope", "map")
+    # The memory allowance is a setting.
+    assert pg.answer_only_card_op("memory", "yes") and pg.answer_only_card_op(
+        "memory", "no"
+    )
+    for op in ("allow", "keep"):
+        assert not pg.answer_only_card_op("memory", op)
+    for kind in ("pr_checks", "permission"):
         assert pg.answer_only_card_op(kind, "yes")
+
+
+# --------------------------------------------------------------------------- #
+# Every step a card can take is a real route of the app
+# --------------------------------------------------------------------------- #
+def _every_card():
+    from tests.unit import test_decisions as TD
+
+    ms = {"number": 7, "url": "u", "checks": "failed", "head": "a" * 40}
+    budget = {"cost": 5.2, "base": 5.0, "limit": 5.0, "expires": None, "locked": True}
+    rows = [
+        _row("setup", setup={"state": "approval", "approval": APPROVAL}),
+        _row("budget", budget=budget),
+        _row(
+            "scope",
+            redzone={"mode": "green", "scope_requests": [{"path": "a.py", "ts": NOW}]},
+        ),
+        _row("moved", behind=1, shared_branch=True),
+        _row("checks", stage="pr_open", merge_state=ms),
+    ]
+    helpers = [
+        {
+            "key": "helper::shared:aws",
+            "id": "shared:aws",
+            "kind": "shared",
+            "label": "aws MCP server",
+            "reason": "it holds too much",
+            "since": NOW - 60,
+            "actions": [
+                "restart_helper",
+                "leave_helper",
+                "allow_helper",
+                "keep_helper",
+            ],
+            "mb": 2100,
+            "budget_mb": 300,
+        }
+    ]
+    waiting = outbox.build(
+        [], [], {}, now=NOW, today_start=NOW - 3600, helpers=helpers
+    )["groups"]["waiting"]
+    return TD._seven() + D.build(rows, waiting, now=NOW)
+
+
+def test_every_post_a_card_can_make_is_a_route_of_the_app():
+    """A step whose path is no route would answer 404 after the steps
+    before it ran (a rebase with no push). Every card of every kind built
+    here, every op, every POST: the app has that route."""
+    from urllib.parse import unquote
+
+    from starlette.routing import Match, Route
+
+    from backend.web import server
+
+    def flat(items, prefix=""):
+        # Real routes only: the static files' mount at "/" matches any path.
+        # An included router (FastAPI wraps it) is walked for its own.
+        for r in items:
+            if isinstance(r, Route):
+                yield r, prefix
+            elif getattr(r, "original_router", None) is not None:
+                ctx = getattr(r, "include_context", None)
+                yield from flat(
+                    r.original_router.routes,
+                    prefix + (getattr(ctx, "prefix", "") or ""),
+                )
+            elif getattr(r, "routes", None) and not getattr(r, "path", ""):
+                yield from flat(r.routes, prefix)
+
+    pairs = list(flat(server.app.router.routes))
+    assert all(p == "" for _r, p in pairs)  # no prefixed router to strip
+    routes = [r for r, _p in pairs]
+    assert any(r.path == "/api/unattended/{key:path}/dismiss" for r in routes)
+    gone = {"type": "http", "path": "/api/instances/x/push", "method": "POST"}
+    assert not any(r.matches(gone)[0] == Match.FULL for r in routes)
+    cards = _every_card()
+    kinds = {c["kind"] for c in cards}
+    assert set(K.KINDS) | {"memory"} <= kinds, kinds
+    checked = 0
+    for card in cards:
+        for op, calls in (card.get("_acts") or {}).items():
+            for call in calls:
+                if call["method"] not in ("POST", "GET", "APPROVE"):
+                    continue
+                if call["method"] == "APPROVE":
+                    continue  # built by the route itself from /api/todo
+                path = unquote(call["path"].partition("?")[0])
+                scope = {"type": "http", "path": path, "method": call["method"]}
+                assert any(r.matches(scope)[0] == Match.FULL for r in routes), (
+                    card["kind"],
+                    op,
+                    call["path"],
+                )
+                checked += 1
+    assert checked > 20

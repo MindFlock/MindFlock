@@ -205,6 +205,8 @@ export interface MergeState {
   checks: "ok" | "failed" | "pending" | "none" | "unknown" | string;
   can_merge: boolean;
   blockers: string[];
+  /** The commit the PR's head is at (its checks ran on it); "" when unknown. */
+  head?: string;
 }
 
 /** A job the agent backgrounded that outlived its turn

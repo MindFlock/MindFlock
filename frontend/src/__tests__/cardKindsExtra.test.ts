@@ -19,8 +19,8 @@ vi.mock("../api/client", async (orig) => {
     instApi: vi.fn(async (title: string, path: string, opts?: { json?: unknown }) => (calls.push({ path: "/api/instances/" + title + path, json: opts?.json }), { ok: true })),
   };
 });
-const rebase = vi.fn(async () => undefined);
-vi.mock("../lib/sessionActions", async (orig) => ({ ...(await orig<typeof import("../lib/sessionActions")>()), rebaseRemoteAndPush: (...a: unknown[]) => rebase(...(a as [])) }));
+const rebase = vi.fn(async (..._a: unknown[]) => true);
+vi.mock("../lib/sessionActions", async (orig) => ({ ...(await orig<typeof import("../lib/sessionActions")>()), rebaseRemoteAndPush: (...a: unknown[]) => rebase(...a) }));
 
 const { decisionCards, deckKey, bandOf } = await import("../lib/decisions");
 const { cardFace } = await import("../lib/cardFace");
@@ -28,6 +28,8 @@ const { cardKeyAct } = await import("../components/decisions/DecisionCard");
 const { allowanceMb, budgetSuggestion, canvasFits, helperExtras, extraOpButton, noteFills, shipMessage, yesMenu } = await import("../components/decisions/kinds/extra");
 const { runExtraOp } = await import("../components/decisions/kinds/extraRun");
 const { deviceCounts, deviceWord, groupOf } = await import("../components/decisions/Queue");
+const { rebaseStoppedWords } = await import("../lib/sessionActions");
+const { ApiError } = await import("../api/client");
 
 const NOW = Math.floor(Date.now() / 1000);
 const inst = (title: string, extra: Partial<Instance> = {}) =>
@@ -103,6 +105,14 @@ describe("Wants to edit outside its zone", () => {
     await runExtraOp(card, card.approve.op as never, "");
     expect(calls).toEqual([{ path: "/api/instances/api/red-zones/allow", json: { path: "src/db.py" } }]);
   });
+  it("one file at a time, the oldest first: once one is left with No…, the next comes up", () => {
+    const two = { ...redzone, scope_requests: [{ path: "src/db.py", ts: NOW - 5, reason: "" }, { path: "README.md", ts: NOW - 50, reason: "" }] };
+    const first = decisionCards({ instances: [inst("api", { redzone: two })] })[0];
+    expect(first.prep.command).toBe("README.md");
+    const next = decisionCards({ instances: [inst("api", { redzone: two })], dismissed: new Set([first.key]) })[0];
+    expect(next.prep.command).toBe("src/db.py");
+    expect(decisionCards({ instances: [inst("api", { redzone: two })], dismissed: new Set([first.key, next.key]) })).toEqual([]);
+  });
 });
 
 describe("The branch moved", () => {
@@ -114,8 +124,16 @@ describe("The branch moved", () => {
     expect(f.yes).toMatchObject({ label: "Rebase and push", outward: true, key: "" });
     expect(cardKeyAct(Y, card, f)).toEqual({ act: "say", line: "“Rebase and push” sends work out. Click the button to do it — no key does." });
     expect(f.no).toMatchObject({ label: "Not now…", note: { prefix: "Not now: " } });
-    await runExtraOp(card, card.approve.op as never, "");
+    expect(await runExtraOp(card, card.approve.op as never, "")).toBe(true);
     expect(rebase).toHaveBeenCalledWith("api", "origin");
+  });
+  it("a rebase that stopped keeps the card, in the server's own words", async () => {
+    rebase.mockResolvedValueOnce(false);
+    expect(await runExtraOp(card, card.approve.op as never, "")).toBe(false);
+    const conflict = new ApiError(409, "rebasing onto origin/feat/api conflicts in a.py — the rebase was aborted", { conflicts: ["a.py"] });
+    expect(rebaseStoppedWords(conflict)).toBe("Rebase stopped — nothing changed");
+    const mid = new ApiError(500, "rebasing onto origin/feat/api conflicted and the abort did not finish", { mid_rebase: true });
+    expect(rebaseStoppedWords(mid)).toBe("Rebase stopped partway — its worktree is still mid-rebase");
   });
 });
 
@@ -129,6 +147,13 @@ describe("The PR's checks failed", () => {
     expect(f.tone).toBe("failed");
     expect(f.yes?.label).toBe("Please fix it");
     expect(f.no?.label).toBe("Leave it");
+  });
+  it("Leave it holds while the session works, and comes back with a new push", () => {
+    const left = one(inst("api", { merge_state: { ...ms, head: "a".repeat(40) } as never }));
+    const busy = one(inst("api", { activity: "running", activity_since: NOW - 1, merge_state: { ...ms, head: "a".repeat(40) } as never }));
+    expect(busy.key).toBe(left.key);
+    const pushed = one(inst("api", { merge_state: { ...ms, head: "b".repeat(40) } as never }));
+    expect(pushed.key).not.toBe(left.key);
   });
   it("none when they pass, and one card a session", () => {
     expect(decisionCards({ instances: [inst("api", { merge_state: { ...ms, checks: "ok" } })] })).toEqual([]);

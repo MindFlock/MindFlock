@@ -41,9 +41,9 @@ ANSWER_ONLY_REFUSAL = (
 #: What an answer-only phone is told when it presses a card answer that does
 #: more than answer (:data:`ANSWER_ONLY_CARD_OPS`).
 ANSWER_ONLY_CARD_REFUSAL = (
-    "This phone can only answer, and this answer runs commands or spends "
-    "money. Answer it on your computer, or turn on typing for this phone in "
-    "Settings › Your phone."
+    "This phone can only answer, and this answer runs commands, changes what "
+    "an agent may touch, sends work out or spends money. Answer it on your "
+    "computer, or turn on typing for this phone in Settings › Your phone."
 )
 
 #: What a phone is told when it asks for a lasting credential.
@@ -162,21 +162,23 @@ ANSWER_ONLY_ALLOWED = (
 #: ``tests/unit/test_decision_kinds.py`` pins that.
 ANSWER_ONLY_CARD_OPS = {
     # Runs commands the repository wrote on this computer: such a phone may
-    # decline them, never approve them (the approve route is the device
-    # owner's, auth.may_configure).
-    "setup": frozenset({"no"}),
+    # decline them (the decline route takes a card step), never approve them
+    # (the approve route is the device owner's, auth.may_configure).
+    "setup": frozenset({"no", "open"}),
     # Raising a budget spends money: such a phone may leave the session
     # stopped, never raise it (Spending is a setting).
-    "budget": frozenset({"no"}),
-    # Answers to the agent's own request (like a permission's Allow once).
-    "scope": None,
-    # MindFlock's question about its own branch; the same push a ship
-    # card's Yes makes.
-    "branch_moved": None,
+    "budget": frozenset({"no", "open"}),
+    # Allow this file writes a lasting zone (configuration): No only.
+    # Conservative default, pending the owner's answer.
+    "scope": frozenset({"no", "open"}),
+    # Rebase and push sends work out of this computer: Not now only.
+    # Conservative default, pending the owner's answer.
+    "branch_moved": frozenset({"no", "open"}),
     # Fixed words to the agent, or off the list.
     "pr_checks": None,
-    # MindFlock's own helper: restart it, leave it, allow it.
-    "memory": None,
+    # MindFlock's own helper: restart it or leave it; Allow it and Keep
+    # restarting it change its memory allowance, a setting.
+    "memory": frozenset({"yes", "no"}),
 }
 
 

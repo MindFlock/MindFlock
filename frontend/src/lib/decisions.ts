@@ -328,6 +328,10 @@ export interface DecisionSources {
   closed?: readonly ClosedLite[] | null;
   /** Sessions a decision found gone (a 404 that said so). */
   gone?: ReadonlySet<string> | null;
+  /** Card keys taken off the list for good on this browser: a session's
+   * next ask of the same kind comes up in their place (a zone card's next
+   * file). */
+  dismissed?: ReadonlySet<string> | null;
 }
 
 // --- Words ------------------------------------------------------------------------
@@ -1483,7 +1487,7 @@ export function decisionCards(src: DecisionSources): DecisionCard[] {
   const taken = new Set([...out.map((c) => c.title), ...troubleTitles(trouble)]);
   for (const inst of instances) {
     if (taken.has(inst.title)) continue;
-    const c = extraKindCard(inst);
+    const c = extraKindCard(inst, src.dismissed);
     if (c) push(c, TROUBLE_KINDS.includes(c.kind) ? trouble : out);
   }
   // One card a session: lib/waiting's list already left out the check

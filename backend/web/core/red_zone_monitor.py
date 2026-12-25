@@ -49,6 +49,7 @@ from __future__ import annotations
 import contextlib
 import hashlib
 import json
+import math
 import os
 import re
 import stat as _stat
@@ -723,7 +724,9 @@ def _note_scope_request(ss: dict, deny: dict, ts: Any, now: float) -> None:
     zone (:func:`_scope_requests`). Its Needs you card answers it (T-165)."""
     reqs = ss.setdefault("scope_reqs", {})
     path = str(deny.get("path"))
-    ok = isinstance(ts, (int, float)) and not isinstance(ts, bool)
+    # A NaN or an infinity from the feed would put "since": nan on the card,
+    # and the decisions list could not be sent as JSON.
+    ok = isinstance(ts, (int, float)) and not isinstance(ts, bool) and math.isfinite(ts)
     reqs[path] = {
         "path": path,
         "ts": float(ts) if ok else now,
