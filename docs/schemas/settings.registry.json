@@ -614,6 +614,39 @@
       "storage_format": ""
     },
     {
+      "id": "ui.density",
+      "section": "appearance",
+      "card": "Density",
+      "label": "Row height",
+      "help": "Compact fits more rows on small screens · Default: Comfortable",
+      "control": "select",
+      "default": "comfortable",
+      "scope": "synced",
+      "aliases": [
+        "compact",
+        "comfortable",
+        "row height",
+        "dense",
+        "more rows"
+      ],
+      "fold": false,
+      "editor_surface": "settings",
+      "env_override": null,
+      "options": [
+        "comfortable",
+        "compact"
+      ],
+      "min": null,
+      "max": null,
+      "unit": "",
+      "secret": false,
+      "file_only": false,
+      "storage": "settings.json",
+      "storage_key": "",
+      "storage_field": "",
+      "storage_format": ""
+    },
+    {
       "id": "general.shell_history_lines",
       "section": "appearance",
       "card": "Terminal",

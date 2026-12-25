@@ -111,6 +111,10 @@
 @import "./tones.css" layer(components); /* 360 — the shared state tones
    (lib/stateWords): last of the components, so an equal-specificity tone
    class wins over a sheet's own colour */
+@import "./density.css" layer(components); /* Compact (SPEC §4.2,
+   state/density.ts): after every component sheet, so its size tokens win
+   over :root's and its rules over each sheet's own Comfortable ones; before
+   system.css, which stays the last word */
 @import "./system.css" layer(components); /* 370 — the design system's chip,
    buttons and section label (components/ui): after tones.css, whose
    .mf-tone-* variables the chip reads, and after every component sheet, so
