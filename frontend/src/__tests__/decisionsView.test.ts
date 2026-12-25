@@ -229,7 +229,9 @@ describe("the view", () => {
   }
 
   it("shows the top card — who, what it wants, what to look at — the count and the two buttons", () => {
-    const w: OutboxWaiting = { key: "a", title: "web", kind: "approve", step: "push", actions: ["ship"], preview: { commit_message: "Fix login", files: 2, add: 9, del: 1 } };
+    // The oldest card is on top (T-034: oldest first in each group): the
+    // ship asked long before the route stopped.
+    const w: OutboxWaiting = { key: "a", title: "web", kind: "approve", step: "push", actions: ["ship"], since: 1000, preview: { commit_message: "Fix login", files: 2, add: 9, del: 1 } };
     const html = render((c) => {
       c.setQueryData(["instances"], [inst("web"), inst("r", { flight: { id: "f1", plan_name: "R", cursor: 0, total: 2, state: "halted", step: { id: "s1", kind: "command", title: "Test", state: "failed", actor: "agent" } } as unknown as Instance["flight"] })]);
       c.setQueryData(["outbox"], { groups: { waiting: [w] } });
@@ -265,13 +267,16 @@ describe("the view", () => {
     expect(one).not.toContain("dc-ghost");
   });
 
-  it("with nothing waiting: Nothing needs you, and what the agents are working on", () => {
+  it("with nothing waiting: Nothing needs you, the resting flock, and the way to Your list (SPEC §6.4)", () => {
     const html = render((c) => {
       c.setQueryData(["instances"], [inst("busy", { activity: "working", task_headline: "Fix the flaky upload test" }), inst("calm")]);
     });
-    expect(html).toContain("Nothing needs you");
-    expect(html).toContain("One agent is working");
-    expect(html).toContain("Fix the flaky upload test");
-    expect(html).toContain("Nothing left");
+    expect(html).toContain("<h2>Nothing needs you. Your agents are working.</h2>");
+    expect(html).toContain('class="dc-flock dc-flock-rest"');
+    expect(html).toMatch(/id="dc-empty-yourlist"[^>]*>Open Your list</);
+    // No running time in the view but the queue's waits: the working list
+    // (with its states) is gone from the empty state.
+    expect(html).not.toContain("Fix the flaky upload test");
+    expect(html).not.toContain('id="dc-queue"');
   });
 });

@@ -185,8 +185,10 @@ def test_a_route_waits_for_me_then_lands(mf_server, page, open_app):
     badge = _badge(page)
     expect(badge).to_have_text("1", timeout=SESSION_UP_TIMEOUT_MS)
     view = _open_deck(page)
-    # The tab says it, with THE count; the card on top is the route's stop.
-    expect(view.locator("#dc-tab-waiting")).to_contain_text("Needs you")
+    # The stack's head says it, with THE count (T-034: the view's tab row is
+    # gone); the card on top is the route's stop.
+    expect(view.locator("#dc-title")).to_contain_text("Needs you")
+    expect(view.locator("#dc-count")).to_have_text("1")
     card = _card(view, title)
     expect(card).to_be_visible(timeout=10_000)
     expect(card).to_contain_text("Look it over")

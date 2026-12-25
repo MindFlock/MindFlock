@@ -46,9 +46,8 @@ describe("the dialog title row", () => {
     expect(html).not.toContain("Close");
   });
 
-  it("every dialog of the pass uses it: Decisions (where To-do folded in), Intake, Settings, New, Shared files", () => {
+  it("every dialog of the pass uses it: Intake, Settings, New, Shared files (Needs you is a view with its own head, T-034)", () => {
     for (const f of [
-      "components/decisions/DecisionsView.tsx",
       "components/intake/IntakeDialog.tsx",
       "components/settings/SettingsDialog.tsx",
       "components/dialogs/NewSessionDialog.tsx",
@@ -206,8 +205,10 @@ describe("tabs under the title", () => {
 
   it("Decisions' views are tabs (your list's among them), and the leftovers view has one name", () => {
     const todo = code("components/todo/TodoDialog.tsx");
-    expect(code("components/decisions/DecisionsView.tsx")).toContain("<DialogTabs");
-    expect(code("components/decisions/DecisionsView.tsx")).toContain("...listTabs,");
+    // Your list's own tabs (Couldn't do and Left over among them, T-034);
+    // History is the page Your answers, not a tab of it.
+    expect(code("components/decisions/DecisionsView.tsx")).toContain("<DialogTabs tabs={yourListTabs}");
+    expect(code("components/decisions/DecisionsView.tsx")).toContain('const yourListTabs = listTabs.filter((t) => t.key !== "history");');
     expect(todo).toContain('export const LEFT_OVER = "Left over";');
     expect(todo).toContain("finished agent sessions you can tidy up");
     for (const id of ["todo-leftovers", "todo-couldnt", "todo-history"]) expect(todo).toContain('id: "' + id + '"');
@@ -255,11 +256,9 @@ describe("one To-do row, its words", () => {
 });
 
 describe("the shared words and count fill (lib/stateWords)", () => {
-  it("the Needs you tab's badge wears the need-you fill and counts with needsYouCount (lib/waiting's count)", () => {
-    // Said once, on Decisions' tab; the group under it has no count of its own.
-    expect(code("components/decisions/DecisionsView.tsx")).toContain(
-      '{ key: WAITING_TAB, label: "Needs you", count: deckNeeds ?? list.count, tone: "attention", id: "dc-tab-waiting",'
-    );
+  it("the Needs you count is the stack's own, the lower bar's number (lib/waiting's count)", () => {
+    // Said once, in the stack's head and on the lower bar's tab (T-034).
+    expect(code("components/decisions/DecisionsView.tsx")).toContain("const pill = stackPill(tally);");
     // The group under it is headed with the same number (lib/waiting's count).
     expect(code("components/todo/TodoDialog.tsx")).toContain('<span className={"todo-count " + NEED_YOU_COUNT_CLASS}>{list.count}</span>');
     expect(code("lib/waiting.ts")).toContain("count: needsYouCount(");

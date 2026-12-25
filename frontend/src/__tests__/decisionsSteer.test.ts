@@ -471,12 +471,16 @@ describe("the view", () => {
     expect(html.indexOf("dc-btn dc-no")).toBeLessThan(html.indexOf("dc-btn dc-yes"));
     expect(html).toMatch(/class="btn btn-ghost dc-quiet"[^>]*data-key="R"[^>]*>Run it again<kbd>R<\/kbd>/);
     expect(html).toMatch(/class="btn btn-ghost dc-quiet"[^>]*>Skip this stop</);
-    // A calm head: the count read out, no key legend (the keys are on the
-    // buttons and in the ? help); the queue's group heading has the number.
-    expect(html).toMatch(/<span class="dc-count sr-only" aria-live="polite">2 need you<\/span>/);
+    // The head (T-034): "Needs you 2", its parts, then Keys ▾ (folded: the
+    // key line opens under it); every key is in the ? help too. The queue's
+    // group heading has its own number.
+    expect(html).toMatch(/<h1 class="dc-title" id="dc-title">Needs you<span class="dc-pill" id="dc-count" aria-label="2 need you" aria-live="polite">2<\/span><\/h1>/);
+    // Two failed stops: Stopped or failing (SPEC §6.4), still THE count.
+    expect(html).toContain('<span class="dc-parts" id="dc-parts">2 stopped</span>');
+    expect(html).toMatch(/id="dc-keys-tog" aria-expanded="false"[^>]*>[\s\S]*? Keys /);
     expect(html).not.toContain('id="dc-keys"');
     expect(html).toContain("Keys: Y yes · N no, with your why · 1–9 pick an answer on a question · J not now · K back · E details · O open the session · D open the diff · R run a failed stop again · Z undo.");
-    expect(html).toMatch(/<li class="dc-q-band" data-band="needs">Needs you<span class="dc-q-band-n"> · 2<\/span><\/li>/);
+    expect(html).toMatch(/<li class="dc-q-band" data-band="stopped">Stopped or failing<span class="dc-q-band-n"> 2<\/span><\/li>/);
     expect(html.match(/class="dc-q-band"/g)).toHaveLength(1);
     expect(html).not.toMatch(/<kbd>[←→]<\/kbd>/);
     expect(html.match(/<li class="dc-q[ "]/g)).toHaveLength(2);
@@ -528,10 +532,10 @@ describe("the view", () => {
     expect(html.indexOf("dc-btn dc-no")).toBeLessThan(html.indexOf("dc-btn dc-yes"));
   });
 
-  it("nothing waiting: the app's own flock, not a plain sentence", () => {
+  it("nothing waiting: the app's own flock at rest, not a plain sentence", () => {
     const html = render((c) => c.setQueryData(["instances"], []));
-    expect(html).toContain('class="dc-flock"');
-    expect(html.match(/class="dc-bird"/g)).toHaveLength(6);
-    expect(html).toContain("Nothing needs you");
+    expect(html).toContain('class="dc-flock dc-flock-rest"');
+    expect(html.match(/class="dc-bird"/g)).toHaveLength(3);
+    expect(html).toContain("Nothing needs you. Your agents are working.");
   });
 });
