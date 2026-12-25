@@ -99,7 +99,6 @@ const FORM = [
   "components/dialogs/RenameDialog.tsx",
   "components/dialogs/TodoReminder.tsx",
   "components/flights/StopDialog.tsx",
-  "components/flights/TakeoffDialog.tsx",
   "components/settings/screens/peer/GuestLinks.tsx",
   "components/settings/screens/peer/InviteSessions.tsx",
   "components/settings/screens/peer/ShareSessions.tsx",
