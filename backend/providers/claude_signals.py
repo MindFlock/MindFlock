@@ -82,19 +82,29 @@ FAILURE_KINDS = {
 }
 
 #: What a failed turn's own words say about its cause, for a turn whose kind
-#: is ``error`` (:func:`failure_cause`). ``refused``: the vendor refused the
-#: conversation itself: a 403 / ``permission_error``, or words about another
-#: organization (the vendor docs: "continuing a conversation from another
-#: organization can cause a 403 error"; docs/notes/spike-resume.md B0).
-#: ``transient``: the service was overloaded or the network failed; the same
-#: turn may work a moment later.
+#: is ``error`` (:func:`failure_cause`), tested in this order:
+#:
+#: 1. ``transient`` (:data:`TRANSIENT_PATTERNS`): the service was overloaded
+#:    or the network failed; the same turn may work a moment later. First,
+#:    so a passing fault that quotes a code ("503 upstream: 403") is never
+#:    taken for a refusal.
+#: 2. ``refused`` (:data:`REFUSED_PATTERNS`): the vendor refused the
+#:    conversation itself, which takes words about the organization or the
+#:    conversation (the vendor docs: "continuing a conversation from another
+#:    organization can cause a 403 error"; docs/notes/spike-resume.md B0). A
+#:    bare 403 or ``permission_error`` is not enough ("400 messages.403:
+#:    image too large" is neither): it names no cause, so the continue is
+#:    typed once more before anything else happens.
+#: 3. ``transient`` again for the weak words (:data:`TRANSIENT_SOFT`): a
+#:    refusal may well say "try again".
 REFUSED_PATTERNS = (
-    r"\b403\b",
-    r"permission[_ ]error",
-    r"\bforbidden\b",
     r"another organi[sz]ation",
     r"organi[sz]ation.{0,60}(?:conversation|does not match|mismatch)",
     r"conversation.{0,60}organi[sz]ation",
+    r"(?:\b403\b|permission[_ ]error|\bforbidden\b).{0,80}"
+    r"(?:organi[sz]ation|conversation)",
+    r"(?:organi[sz]ation|conversation).{0,80}"
+    r"(?:\b403\b|permission[_ ]error|\bforbidden\b)",
 )
 TRANSIENT_ERRORS = ("server_error",)
 TRANSIENT_PATTERNS = (
@@ -104,23 +114,26 @@ TRANSIENT_PATTERNS = (
     r"network",
     r"connection (?:error|reset|refused|closed)",
     r"econnreset|etimedout|enotfound|socket hang up",
-    r"try again",
 )
+TRANSIENT_SOFT = (r"try again",)
 
 
 def failure_cause(error: str, text: str = "") -> str:
     """``refused`` | ``transient`` | "" for a failed turn of kind ``error``
     (its ``StopFailure.error`` and its own words: details and last message).
-    "" for every other kind, and when nothing says which."""
+    "" for every other kind, and when nothing says which (a bare 403
+    included)."""
     import re
 
     err = str(error or "")
     if FAILURE_KINDS.get(err, "error") != "error":
         return ""
     words = ("%s %s" % (err, text or "")).lower()
+    if err in TRANSIENT_ERRORS or any(re.search(p, words) for p in TRANSIENT_PATTERNS):
+        return "transient"
     if any(re.search(p, words) for p in REFUSED_PATTERNS):
         return "refused"
-    if err in TRANSIENT_ERRORS or any(re.search(p, words) for p in TRANSIENT_PATTERNS):
+    if any(re.search(p, words) for p in TRANSIENT_SOFT):
         return "transient"
     return ""
 

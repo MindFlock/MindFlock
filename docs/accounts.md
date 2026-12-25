@@ -538,6 +538,11 @@ with a summary.*). With no summary either, the session waits. A continued
 conversation the vendor refuses on its first turn (it may refuse a
 conversation from another organization, spike T-008) starts again, once,
 from the summary on the same account (see "A first turn that fails" below).
+How an agent continues on another account is the provider's to say, not
+the switch's: `profile_home.HomeSpec.switch_continues` is `resume` (Claude
+Code), `summary` (Codex, with its `switch_note`), or empty (the session
+waits on its account: *… can't carry this conversation to another account
+yet, so this session waits on Personal.*).
 **Codex** never takes its conversation to another account: a raw
 rollout is expected to be refused under another organization (spike T-008
 B0b: its earlier reasoning is bound to the organization), and a copy without
@@ -574,6 +579,18 @@ newest conversation by itself), it waits and says so.
   sentence (*Waits for Personal's limit to reset at 3:40 pm.*) and the
   needs-you list offers the switch on the same card as `ask`; **Continue on
   Work** switches it;
+- for `switch`, its account is not one **a person pinned it to**. A pin
+  MindFlock saved itself may move on: the account a switch put it on, or
+  the pool's pick when the session started with no account chosen (noted in
+  the journal's `pins`). Any other pin, an unknown one included (a session
+  from before this version), counts as yours: the session waits with the
+  reset sentence and the needs-you card offers the switch. After your Yes it
+  stays yours: its next limit asks again. A session with no pin of its own
+  (it follows the default account) is not pinned. This is the default until
+  the owner decides (`PERSON_PIN_ASKS`); a `wait` pool still only waits;
+- the limit is the whole account's: when the newest notice on its screen
+  names one model (*your Fable limit resets …*), the model downshift steps
+  it down first (SPEC §13.2) and nothing switches;
 - nobody typed into its terminal in the last 45 seconds (the same hold the
   mail lane keeps);
 - it is a fresh limit: the session did a turn since its last switch, so a
@@ -588,9 +605,21 @@ account kept for sessions you start); a session you started may.
 
 Every step is written to `~/.mindflock/limit_switch.json` (per session:
 decided, relaunched, typing, done), so a server restart in the middle
-finishes the switch it was doing and never starts the same one again. While
+finishes the switch it was doing and never starts the same one again. A
+relaunch counts only when the agent's tmux session carries the launch note
+`@mindflock-profile` naming the new account: the profile route saves the pin
+first, so a pin that names the new account proves nothing when the agent
+did not come back. Two servers on one config directory never both switch:
+the pass runs only in the one holding the `limit-switch` lease (the same
+`sleep.hold_lease` the model downshift and the sleep sweep use); the other
+does nothing and never writes the journal from its pass, and each re-reads
+the journal when the other replaced it (an answer given on the other
+server's card counts). While
 a switch is under way the queue, the limit watch and the mail lane leave
-that session alone, so the continue line goes in first. A switch already
+that session alone, so the continue line goes in first. A limit reading
+taken from the screen meanwhile does not hold the line back (the relaunched
+agent may redraw the old account's banner); only the agent's own report of
+a limit (Claude's `StopFailure`) newer than the relaunch does. A switch already
 under way goes on through a pause of new turns (memory or CPU): it keeps
 its record, and its continue line waits like any turn MindFlock starts by
 itself and goes in after the release; the paused time does not count. The
@@ -609,13 +638,29 @@ first turn may fail with an error that is neither a limit nor a login. The
 provider reads why from the turn's own words (Claude's `StopFailure` error
 and details, `claude_signals.failure_cause`):
 
-- **refused**: a 403, `permission_error`, or words about another
-  organization. The vendor refused the conversation, so it starts again from
-  the summary on the same account, once;
-- anything else: the continue line is typed once more after 30 seconds. If
-  that turn also fails, a refusal or a cause the provider can't name moves
-  it to the summary. A passing fault (*overloaded*, a 5xx, a timeout, the
-  network) never does: the session keeps its conversation.
+- a passing fault first (*overloaded*, a 5xx, a timeout, the network),
+  whatever code it quotes (*503 upstream: 403* is a passing fault);
+- **refused**: words about the organization or the conversation (*another
+  organization*, a 403 or `permission_error` that names the organization or
+  the conversation). The vendor refused the conversation, so it starts
+  again from the summary on the same account, once. A bare 403 names no
+  cause (*400 messages.403: image too large* is not a refusal either);
+- anything else, a bare 403 included: the continue line is typed once more
+  after 30 seconds. If that turn also fails, a refusal or a cause the
+  provider can't name moves it to the summary. A passing fault never does:
+  the session keeps its conversation.
+
+This watch covers only the first turn after the continue line. It ends when
+that turn ends without a failure, when another prompt goes in after it, as
+soon as you type into the session, or after 10 minutes; a later failure is
+not the switch's business. The summary restart relaunches the agent, so it
+waits for what a switch waits for: nobody typing, no turn in progress, new
+turns not paused, no CLI dialog on screen.
+
+The Ask-me answer (`POST /api/limit-switch/{batch}/{op}`) is this device's
+own: a guest link and a request over the device link get 403. An
+answer-only phone answers the card through `/api/decisions` and reaches no
+switch, carry or placement route directly.
 `profile_home.LIMIT_SWAP_WIRED = False` turns all of it off; with it on the
 Accounts screen shows the old machine-wide option (*When a session hits its
 limit*), which pools without an `on_limit` of their own follow. When unset it

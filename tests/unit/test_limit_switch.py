@@ -73,6 +73,8 @@ class Srv:
         self.relaunched: list = []
         self.route_status = 200
         self.relaunch_error = None
+        self.no_record = False  # a launch that leaves no record on tmux
+        self.screens: dict = {}  # title -> its screen (the model notice check)
 
     def _session_limited_until(self, title):
         return self.limited.get(title, 0.0)
@@ -84,6 +86,10 @@ class Srv:
 
     async def set_instance_profile(self, title, body):
         self.calls.append((title, dict(body)))
+        if self.route_status >= 500:
+            # The real route saved the pin and killed the agent, which did
+            # not come back: no tmux session, so no launch record.
+            self.launched.pop(tmux.to_mindflock_tmux_name(title), None)
         if self.route_status != 200:
             return JSONResponse({"error": "nope"}, status_code=self.route_status)
         inst = self.ENGINE.instances[title]
@@ -99,12 +105,15 @@ class Srv:
 
     def _kill_agent_session(self, title):
         self.relaunched.append(title)
+        self.launched.pop(tmux.to_mindflock_tmux_name(title), None)
 
     def _ensure_agent_session(self, inst, title):
         name = tmux.to_mindflock_tmux_name(title)
         if self.relaunch_error:
+            self.launched.pop(name, None)  # no tmux session, no launch record
             return name, self.relaunch_error
-        self.launched[name] = ap.effective_profile_id(inst.ProfileId)
+        if not self.no_record:
+            self.launched[name] = ap.effective_profile_id(inst.ProfileId)
         return name, None
 
     # what the prompt-queue drain's own sweeps read
@@ -115,13 +124,17 @@ class Srv:
         pass
 
     # helpers for the tests
-    def add(self, title, driven=True, **kw):
-        """A session; ``driven``: MindFlock has a prompt queued for it."""
+    def add(self, title, driven=True, pool_pin=True, **kw):
+        """A session; ``driven``: MindFlock has a prompt queued for it;
+        ``pool_pin``: its account is the pool's pick at the start (False: a
+        person picked it, or nobody knows who)."""
         inst = Inst(title, **kw)
         self.ENGINE.instances[title] = inst
         name = tmux.to_mindflock_tmux_name(title)
         self.launched[name] = ap.effective_profile_id(inst.ProfileId)
         tm.record(name, "1111aaaa-%s" % title)
+        if pool_pin and inst.ProfileId:
+            ls.note_pool_pin(title, inst.ProfileId)
         if driven:
             pq.enqueue(title, "next step")
         return inst
@@ -152,6 +165,8 @@ def srv(tmp_path, monkeypatch):
     monkeypatch.setenv("MINDFLOCK_THREAD_MARKER_DIR", str(tmp_path / "markers"))
     monkeypatch.setenv("MINDFLOCK_PROMPT_QUEUE_FILE", str(tmp_path / "queues.json"))
     monkeypatch.setenv("MINDFLOCK_TURN_PAUSE_FILE", str(tmp_path / "turn_pause.json"))
+    # The lease file (sleep.hold_lease) sits next to this one.
+    monkeypatch.setenv("MINDFLOCK_SLEEP_FILE", str(tmp_path / "mf" / "sleeping.json"))
     from backend.web.core import placement_offload as off
 
     monkeypatch.setitem(off._STATE, "last_move", 0.0)  # step 3 moved nothing
@@ -170,6 +185,7 @@ def srv(tmp_path, monkeypatch):
     s = Srv()
     s.readings = readings
     monkeypatch.setattr(ph, "_launch_profile", lambda name: s.launched.get(name))
+    monkeypatch.setattr(ls, "_screen", lambda title: s.screens.get(title, ""))
     # The queue driver's screen and keyboard checks: a quiet, ready agent.
     s.human = set()
     monkeypatch.setattr(qd, "_human_at_keys", lambda t, probe_tmux=True: t in s.human)
@@ -317,7 +333,7 @@ def _nothing_happened(srv):
 
 def test_a_single_account_changes_nothing_at_all(srv):
     _accounts(srv.tmp, "personal")
-    srv.add("api-auth")
+    srv.add("api-auth", pool_pin=False)  # a pool of one never picks
     srv.at_limit("api-auth")
     for k in range(3):
         assert ls.tick(srv, NOW + k * 30) == []
@@ -537,8 +553,8 @@ def test_codex_switches_from_a_summary_never_the_newest_rollout(srv, monkeypatch
     assert ls.tick(srv, NOW) == ["cx"]
     assert srv.calls == [("cx", {"profile_id": "work", "fresh_thread": True})]
     ev = srv.events[0]["data"]
-    assert ev["how"] == "summary" and ev["reason"] == ls.CODEX_SUMMARY_REASON
-    assert ls.CODEX_SUMMARY_REASON.startswith(SH.FROM_SUMMARY)
+    assert ev["how"] == "summary" and ev["reason"] == ph.CODEX.switch_note
+    assert ph.CODEX.switch_note.startswith(SH.FROM_SUMMARY)
     srv.act("cx", "idle")
     ls.tick(srv, NOW + 30)
     [text] = _typed_to(srv, "cx")
@@ -1268,3 +1284,360 @@ def test_a_rename_keeps_the_switch_record(srv):
     ls.tick(srv, NOW)
     ls.rename_session("api-auth", "api-auth-2")
     assert ls.in_flight("api-auth-2") and not ls.in_flight("api-auth")
+
+
+# --------------------------------------------------------------------------- #
+# review of #584
+# --------------------------------------------------------------------------- #
+def _provider(monkeypatch, srv, title, turn_failure):
+    """The session's provider answers ``turn_failure(name, since)`` with the
+    function given (the real claude provider for everything else)."""
+    from backend import providers
+
+    real = providers.resolve("claude")
+
+    class Prov:
+        name = "claude"
+
+        def __getattr__(self, attr):
+            return getattr(real, attr)
+
+        def turn_failure(self, name, since=None):
+            return turn_failure(name, since)
+
+    orig = providers.resolve
+    monkeypatch.setattr(
+        providers, "resolve", lambda p: Prov() if p == "claude-x" else orig(p)
+    )
+    srv.ENGINE.instances[title].Program = "claude-x"
+
+
+# 1. a failed relaunch is never announced as a switch
+def test_a_saved_pin_with_its_agent_gone_is_not_announced_as_a_switch(srv):
+    """Item 1: the route saved the pin (it already names Work) and the agent
+    never came back, so its tmux session carries no launch record. The pin
+    proves nothing: no event, the tries run; only a real relaunch counts."""
+    _accounts(srv.tmp, "personal", "work")
+    inst = srv.add("api-auth")
+    srv.at_limit("api-auth")
+    srv.route_status = 500
+    ls.tick(srv, NOW)
+    inst.ProfileId = "work"  # what the real route saved before failing
+    name = tmux.to_mindflock_tmux_name("api-auth")
+    assert name not in srv.launched  # tmux is gone
+    srv.relaunch_error = "tmux is gone"
+    ls.tick(srv, NOW + ls.RETRY_S)
+    rec = ls.last_switch("api-auth")
+    assert srv.events == [] and rec["stage"] == "decided" and rec["tries"] == 2
+    assert ls.in_flight("api-auth")
+    srv.relaunch_error = None  # now it comes back up, on Work
+    ls.tick(srv, NOW + 2 * ls.RETRY_S)
+    assert len(srv.events) == 1 and ls.last_switch("api-auth")["stage"] == "relaunched"
+    assert srv.launched[name] == "work"
+
+
+def test_a_relaunch_that_leaves_no_launch_record_is_not_a_switch(srv):
+    """Item 1, the pin-saved branch: the relaunch answered no error but its
+    tmux session carries no launch record naming Work: a failed try."""
+    _accounts(srv.tmp, "personal", "work")
+    inst = srv.add("api-auth")
+    srv.at_limit("api-auth")
+    srv.route_status = 500
+    ls.tick(srv, NOW)
+    inst.ProfileId = "work"
+    srv.no_record = True
+    for k in range(1, ls.RELAUNCH_TRIES):
+        ls.tick(srv, NOW + k * ls.RETRY_S)
+    rec = ls.last_switch("api-auth")
+    assert srv.events == [] and rec["gave_up"] is True
+    assert ls.waiting_line("api-auth").startswith("Couldn't restart it on Work.")
+
+
+# 2. the refusal watch covers the first turn only, and never a person
+def _switched_typed_and_failing(srv, monkeypatch, failure):
+    _accounts(srv.tmp, "personal", "work")
+    srv.add("api-auth")
+    srv.at_limit("api-auth")
+    ls.tick(srv, NOW)
+    srv.act("api-auth", "idle")
+    ls.tick(srv, NOW + 30)
+    assert len(_typed_to(srv, "api-auth")) == 1
+    _provider(monkeypatch, srv, "api-auth", lambda name, since: failure.get("now"))
+
+
+REFUSED = {"kind": "error", "error": "unknown", "cause": "refused"}
+
+
+def test_the_refusal_watch_ends_when_the_first_turn_ends_cleanly(srv, monkeypatch):
+    failure: dict = {}
+    _switched_typed_and_failing(srv, monkeypatch, failure)
+    srv.act("api-auth", "working")  # the first turn on Work
+    ls.tick(srv, NOW + 40)
+    srv.act("api-auth", "idle")  # it ended without a failure
+    ls.tick(srv, NOW + 50)
+    assert ls.last_switch("api-auth")["watch_over"] is True
+    failure["now"] = REFUSED  # a LATER turn's 403 is not this switch's
+    for k in range(3):
+        ls.tick(srv, NOW + 100 + k * 30)
+    assert len(srv.calls) == 1 and len(_typed_to(srv, "api-auth")) == 1
+
+
+def test_a_person_typing_ends_the_refusal_watch(srv, monkeypatch):
+    failure = {"now": REFUSED}
+    srv_typed = NOW + 35
+    _switched_typed_and_failing(srv, monkeypatch, failure)
+    srv._HUMAN_INPUT_AT = {"api-auth": srv_typed}  # a person at the keys
+    for k in range(3):
+        ls.tick(srv, NOW + 60 + k * 30)
+    assert len(srv.calls) == 1 and len(_typed_to(srv, "api-auth")) == 1
+    assert ls.last_switch("api-auth")["watch_over"] is True
+
+
+def test_a_person_at_the_keys_now_ends_the_refusal_watch(srv, monkeypatch):
+    _switched_typed_and_failing(srv, monkeypatch, {"now": REFUSED})
+    srv.human.add("api-auth")
+    ls.tick(srv, NOW + 60)
+    srv.human.clear()
+    ls.tick(srv, NOW + 90)
+    assert len(srv.calls) == 1
+
+
+def test_another_prompt_after_the_line_ends_the_refusal_watch(srv, monkeypatch):
+    _switched_typed_and_failing(srv, monkeypatch, {"now": REFUSED})
+    qd._QUEUE_STATE["api-auth"]["sent_at"] = NOW + 45  # the drain sent the next
+    ls.tick(srv, NOW + 60)
+    assert len(srv.calls) == 1
+
+
+@pytest.mark.parametrize("gate", ["turn", "dialog", "paused"])
+def test_the_summary_fallback_waits_for_the_switch_gates(srv, monkeypatch, gate):
+    _switched_typed_and_failing(srv, monkeypatch, {"now": REFUSED})
+    if gate == "turn":
+        srv.fresh["api-auth"] = "working"
+    elif gate == "dialog":
+        monkeypatch.setattr(qd, "_dialog_on_screen", lambda *a: True)
+    else:
+        monkeypatch.setattr(ls, "_paused_now", lambda: True)
+    for k in range(3):
+        ls.tick(srv, NOW + 60 + k * 30, paused=False)
+    assert len(srv.calls) == 1  # no relaunch under any of them
+    srv.fresh.pop("api-auth", None)
+    monkeypatch.setattr(qd, "_dialog_on_screen", lambda *a: False)
+    monkeypatch.setattr(ls, "_paused_now", lambda: False)
+    ls.tick(srv, NOW + 200)
+    assert srv.calls[-1] == ("api-auth", {"profile_id": "work", "fresh_thread": True})
+
+
+# 3. the old limit banner never holds the continue line
+def test_an_old_limit_banner_on_the_pane_does_not_hold_the_continue_line(
+    srv, monkeypatch
+):
+    _accounts(srv.tmp, "personal", "work")
+    srv.add("api-auth")
+    srv.at_limit("api-auth")
+    ls.tick(srv, NOW)
+    _provider(monkeypatch, srv, "api-auth", lambda name, since: None)
+    srv.act("api-auth", "limit")  # the redrawn pane still shows Personal's banner
+    ls.tick(srv, NOW + 30)
+    assert len(_typed_to(srv, "api-auth")) == 1 and not ls.in_flight("api-auth")
+
+
+def test_a_limit_the_agent_reports_after_the_relaunch_holds_the_line(srv, monkeypatch):
+    _accounts(srv.tmp, "personal", "work")
+    srv.add("api-auth")
+    srv.at_limit("api-auth")
+    ls.tick(srv, NOW)
+    reported = {"kind": "limit", "error": "rate_limit", "ts": NOW + 5}
+    _provider(
+        monkeypatch,
+        srv,
+        "api-auth",
+        lambda name, since: (
+            reported if since is None or reported["ts"] >= since else None
+        ),
+    )
+    srv.act("api-auth", "limit")
+    ls.tick(srv, NOW + 30)
+    assert _typed_to(srv, "api-auth") == [] and ls.in_flight("api-auth")
+    reported["ts"] = NOW - 5  # older than the relaunch: the old account's
+    ls.tick(srv, NOW + 60)
+    assert len(_typed_to(srv, "api-auth")) == 1
+
+
+# 4. one model's limit is the model downshift's
+MODEL_NOTICE = (
+    "  \u23bf  You've hit your individual spend limit \u00b7 run /usage-credits "
+    "to ask your admin for a\n     higher limit \u00b7 your Fable limit resets\n"
+    "     Nov 30 at 11pm (America/New_York)\n\n\u276f \n"
+)
+
+
+def test_a_limit_on_one_model_is_left_to_the_model_downshift(srv):
+    _accounts(srv.tmp, "personal", "work")
+    srv.add("api-auth")
+    srv.at_limit("api-auth")
+    srv.screens["api-auth"] = MODEL_NOTICE
+    assert ls.tick(srv, NOW) == []
+    _nothing_happened(srv)
+    assert srv.waits == [] and ls.cards(NOW) == []
+    assert ph.cooling_until("claude", "personal", NOW) is None
+    srv.screens["api-auth"] = "Claude usage limit reached\n\u276f \n"
+    assert ls.tick(srv, NOW + 30) == ["api-auth"]  # the account's own: it goes
+
+
+# 10. one server per config directory switches
+def _lease_held_elsewhere():
+    import os
+
+    from backend.fsutil import atomic_write_json
+    from backend.web.core import sleep as sl
+
+    atomic_write_json(
+        sl._lease_path(),
+        {
+            ls.LEASE: {
+                "owner": "other-1",
+                "pid": os.getppid(),
+                "until": time.time() + 600,
+            }
+        },
+    )
+
+
+def test_a_second_server_on_the_config_dir_does_nothing(srv):
+    _accounts(srv.tmp, "personal", "work")
+    srv.add("api-auth")
+    srv.at_limit("api-auth")
+    # The winner's journal: a switch of a session this server doesn't have.
+    path = srv.tmp / "mf" / "limit_switch.json"
+    doc = json.loads(path.read_text())
+    doc["switches"]["elsewhere"] = {"stage": "relaunched", "to": "work"}
+    path.write_text(json.dumps(doc))
+    before = path.read_bytes()
+    _lease_held_elsewhere()
+    for k in range(3):
+        assert ls.tick(srv, NOW + k * 30) == []
+    _nothing_happened(srv)
+    assert path.read_bytes() == before  # never cleared or rewritten
+    assert ls.in_flight("elsewhere")  # and it reads what the winner wrote
+
+
+def test_the_journal_is_read_again_after_another_server_wrote_it(srv):
+    card = _ask(srv)
+    bid = card["_acts"]["yes"][0]["path"].split("/")[3]
+    path = srv.tmp / "mf" / "limit_switch.json"
+    # The other server's answer route wrote the person's Yes.
+    doc = json.loads(path.read_text())
+    for st in doc["batches"][bid]["titles"].values():
+        st["answer"] = "yes"
+    path.write_text(json.dumps(doc))
+    assert ls.cards(NOW) == []
+    assert sorted(ls.tick(srv, NOW + 5)) == ["api-auth", "flaky-ci"]
+
+
+# 11. the answer route is this device's own
+def test_the_answer_route_refuses_the_device_link(srv):
+    card = _ask(srv)
+    from backend.web.core import remote
+    from backend.web.routes import limit_switch as route
+
+    app = FastAPI()
+    app.include_router(route.router)
+    client = TestClient(app)
+    yes = card["_acts"]["yes"][0]
+    r = client.post(yes["path"], json=yes["json"], headers={remote.REMOTE_HEADER: "1"})
+    assert r.status_code == 403 and r.json()["code"] == "remote"
+    assert len(ls.cards(NOW)) == 1  # not answered
+
+
+# 13. the provider says how a session continues on another account
+def test_no_agent_name_in_the_switch(srv):
+    import ast
+    import inspect
+
+    tree = ast.parse(inspect.getsource(ls))
+    names = {
+        n.value
+        for n in ast.walk(tree)
+        if isinstance(n, ast.Constant) and isinstance(n.value, str)
+    }
+    assert not names & {"claude", "codex"}
+    assert ph.CLAUDE.switch_continues == "resume"
+    assert ph.CODEX.switch_continues == "summary"
+
+
+def test_an_agent_that_cannot_continue_elsewhere_waits(srv, monkeypatch):
+    import dataclasses
+
+    monkeypatch.setitem(
+        ph.SPECS, "claude", dataclasses.replace(ph.CLAUDE, switch_continues="")
+    )
+    _accounts(srv.tmp, "personal", "work")
+    srv.add("api-auth")
+    srv.at_limit("api-auth")
+    assert ls.tick(srv, NOW) == []
+    _nothing_happened(srv)
+    assert ls.waiting_line("api-auth") == (
+        "Claude can't carry this conversation to another account yet, so this "
+        "session waits on Personal."
+    )
+
+
+# the default: a person's pin never switches by itself
+def test_a_session_a_person_pinned_is_asked_not_switched(srv):
+    _accounts(srv.tmp, "personal", "work")
+    srv.add("api-auth", pool_pin=False)  # a person picked Personal
+    srv.at_limit("api-auth")
+    for k in range(3):
+        assert ls.tick(srv, NOW + k * 30) == []
+    _nothing_happened(srv)
+    assert ls.waiting_line("api-auth") == ls.wait_sentence("Personal", RESET, NOW)
+    [card] = ls.cards(NOW)
+    assert card["headline"] == "Personal hit its limit. Continue api-auth on Work?"
+    ls.answer(card["_acts"]["yes"][0]["path"].split("/")[3], "yes")
+    assert ls.tick(srv, NOW + 200) == ["api-auth"]  # the person said Yes
+    # Work hits its limit after a turn: still the person's choice to make.
+    srv.act("api-auth", "idle")
+    ls.tick(srv, NOW + 230)
+    srv.act("api-auth", "working")
+    ls.tick(srv, NOW + 260)
+    _accounts(srv.tmp, "personal", "work", "spare")
+    srv.at_limit("api-auth")
+    assert ls.tick(srv, NOW + 300) == []
+    assert len(srv.calls) == 1 and len(ls.cards(NOW + 300)) == 1
+
+
+def test_the_pools_pick_and_mindflocks_own_switch_may_switch(srv):
+    _accounts(srv.tmp, "personal", "work", "spare")
+    ap.set_pool("claude", {"reserve_id": ""})
+    inst = srv.add("api-auth")  # the pool picked Personal at the start
+    assert not ls._pinned_by_person(inst, "api-auth")
+    srv.at_limit("api-auth")
+    assert ls.tick(srv, NOW) == ["api-auth"]
+    assert inst.ProfileId == "work" and not ls._pinned_by_person(inst, "api-auth")
+    inst.ProfileId = "spare"  # then a person picks Spare on the chip
+    assert ls._pinned_by_person(inst, "api-auth")
+
+
+def test_no_pin_is_not_a_persons_pin(srv):
+    inst = srv.add("api-auth", profile="", pool_pin=False)
+    assert not ls._pinned_by_person(inst, "api-auth")
+
+
+def test_a_wait_pool_still_only_waits_for_a_persons_pin(srv):
+    _accounts(srv.tmp, "personal", "work")
+    ap.set_pool("claude", {"on_limit": "wait"})
+    srv.add("api-auth", pool_pin=False)
+    srv.at_limit("api-auth")
+    assert ls.tick(srv, NOW) == []
+    _nothing_happened(srv)
+    assert ls.cards(NOW) == []
+    assert ls.waiting_line("api-auth") == ls.wait_sentence("Personal", RESET, NOW)
+
+
+def test_the_pool_pick_follows_a_rename_and_is_forgotten_with_the_session(srv):
+    srv.add("api-auth")
+    ls.rename_session("api-auth", "api-auth-2")
+    assert ls._pins() == {"api-auth-2": "personal"}
+    ls._tidy(srv)  # "api-auth-2" is not in the engine
+    assert ls._pins() == {}
