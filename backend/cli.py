@@ -329,6 +329,22 @@ def _build_parser() -> argparse.ArgumentParser:
         help="the rows as JSON for scripting, each with its `state`",
     )
 
+    status = sub.add_parser(
+        "status",
+        parents=[server_opts],
+        help="print the one count of what needs you and its groups (for a shell prompt)",
+        description="Print the line `mindflock ls` ends with, alone: "
+        '"12 need you: 5 waiting · 3 stopped · 3 to check · 1 from your list". '
+        "The number is the server's (GET /api/decisions `count`), the same as "
+        "every badge, the bell and the phone.",
+    )
+    status.add_argument(
+        "--json",
+        action="store_true",
+        dest="as_json",
+        help="{count, counts, groups} as JSON",
+    )
+
     attach = sub.add_parser(
         "attach",
         parents=[server_opts],
@@ -1989,6 +2005,31 @@ def _needs_you_line(base: str, instances: List[dict]) -> str:
     if isinstance(got, dict) and isinstance(got.get("counts"), dict):
         return _words.count_line(_words.groups_of_bands(got["counts"]))
     return _words.count_line(_words.groups_of_rows(instances))
+
+
+def _cmd_status(args: argparse.Namespace) -> int:
+    """`mindflock status`: the one count line alone (SPEC §17.3)."""
+    base = client.discover(args.host, args.port)
+    try:
+        got = client.get(base, "/api/decisions")
+    except client.ClientError:
+        got = None
+    if args.as_json:
+        if isinstance(got, dict) and isinstance(got.get("counts"), dict):
+            out = {k: got.get(k) for k in ("count", "counts", "groups")}
+        else:
+            groups = _words.groups_of_rows(client.get(base, "/api/instances") or [])
+            out = {"count": sum(groups.values()), "groups": groups}
+        print(json.dumps(out, indent=2))
+        return 0
+    if isinstance(got, dict) and isinstance(got.get("counts"), dict):
+        print(_words.count_line(_words.groups_of_bands(got["counts"])))
+        return 0
+    instances = [
+        i for i in client.get(base, "/api/instances") or [] if isinstance(i, dict)
+    ]
+    print(_needs_you_line(base, instances))
+    return 0
 
 
 def _cmd_ls(args: argparse.Namespace) -> int:
@@ -5286,6 +5327,7 @@ def _cmd_devices(args: argparse.Namespace) -> int:
 _SESSION_COMMANDS: dict[str, Callable[[argparse.Namespace], int]] = {
     "new": _cmd_new,
     "ls": _cmd_ls,
+    "status": _cmd_status,
     "attach": _cmd_attach,
     "close": _cmd_rm,
     "delete": _cmd_rm,

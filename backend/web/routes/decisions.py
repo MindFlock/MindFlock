@@ -1,8 +1,15 @@
 """Decision cards (``core.decisions``; docs/web-api.md "Decisions").
 
-* ``GET /api/decisions`` → ``{cards, count, counts, words}``: every card that
-  waits on the person, in the list's order. ``?session=<title>`` only that
-  session's card (there is at most one at a time).
+* ``GET /api/decisions`` → ``{cards, count, counts, groups, head, parts,
+  words}``: every card that waits on the person, in the list's order, and THE
+  count with its four groups (core.needs_you ``overview``; every badge, the
+  bell, the list, the phone and ``mindflock status`` print ``count``).
+  ``?session=<title>`` only that session's card (there is at most one at a
+  time; the count stays the whole list's). ``?answers=1`` adds ``answers``:
+  Your answers, newest first (core.needs_you).
+* ``POST /api/decisions/answers`` ``{said, card?, ref?, kind?, session?,
+  subject?, asked?, outcome?, note?}`` writes down an answer the web gave
+  through another endpoint; ``{card, undone: true}`` marks one taken back.
 * ``POST /api/decisions/{id}/{op}`` ``{note?}`` → ``{ok, id, op, steps,
   effect}``: carry one of the card's actions out — ``yes``, ``no``, or an
   extra's / a choice row's ``op``. Each op runs through the endpoint every
@@ -38,6 +45,7 @@ from fastapi.responses import JSONResponse
 
 from backend.web.core import decisions as _decisions
 from backend.web.core import guests as _guests
+from backend.web.core import needs_you as _needs_you
 from backend.web.core import phone_gate as _phone_gate
 
 router = APIRouter()
@@ -91,7 +99,54 @@ async def decisions_list(request: Request) -> JSONResponse:
             c for c in cards if ((c.get("session") or {}).get("title") or "") == session
         ]
     out["cards"] = [_decisions.public(c) for c in cards]
+    if str(request.query_params.get("answers") or "") not in ("", "0"):
+        out["answers"] = await asyncio.to_thread(_needs_you.answers)
     return JSONResponse(out)
+
+
+def _source(request: Request) -> str:
+    """Where an answer came from, for Your answers: a paired phone, or here."""
+    state = request.scope.get("state") or {}
+    if isinstance(state, dict) and state.get("phone"):
+        return "phone"
+    return "web"
+
+
+@router.post("/api/decisions/answers")
+async def decisions_answer_log(request: Request) -> JSONResponse:
+    """An answer the web gave through another endpoint (a key sent to the
+    prompt, a route stop's Done…), written down for Your answers; or, with
+    ``undone: true``, the newest answer to ``card`` marked taken back."""
+    refused = _refuse_guest(request)
+    if refused is not None:
+        return refused
+    try:
+        body = await request.json()
+    except Exception:  # noqa: BLE001
+        body = {}
+    if not isinstance(body, dict):
+        return JSONResponse({"error": "expected an object"}, status_code=400)
+    if body.get("undone"):
+        ok = await asyncio.to_thread(
+            _needs_you.mark_undone, str(body.get("card") or "")
+        )
+        return JSONResponse({"ok": ok})
+    fields = {
+        k: str(body.get(k) or "")
+        for k in ("card", "ref", "kind", "session", "subject", "asked", "outcome")
+    }
+    note = str(body.get("note") or "")[:NOTE_MAX]
+    entry = await asyncio.to_thread(
+        lambda: _needs_you.record(
+            said=str(body.get("said") or ""),
+            note=note,
+            source=_source(request),
+            **fields,
+        )
+    )
+    if entry is None:
+        return JSONResponse({"error": "said is required"}, status_code=400)
+    return JSONResponse({"ok": True, "answer": entry})
 
 
 async def _call(
@@ -279,6 +334,12 @@ async def decisions_op(card_id: str, op: str, request: Request) -> JSONResponse:
             out.update(ok=False, id=card_id, op=op, step=path, steps=steps)
             return JSONResponse(out, status_code=status)
     _decisions.poke()
+    # Your answers: what was said, to whom, what it does (core.needs_you).
+    await asyncio.to_thread(
+        lambda: _needs_you.record_card(
+            card, op, note=note, outcome=effect, source=_source(request)
+        )
+    )
     return JSONResponse(
         {"ok": True, "id": card_id, "op": op, "steps": steps, "effect": effect}
     )
