@@ -318,7 +318,7 @@ def test_driver_start_ready_creates_the_session_with_no_prompt(srv, monkeypatch)
             }
         )
     )
-    assert created == [{"repo_path": "/r", "prompt": ""}]
+    assert created == [{"repo_path": "/r", "prompt": "", "from": "new"}]
     assert (f["session"], f["state"]) == ("new-1", "ready")
     assert f["step_states"]["s1"] == F._blank_step_state()
 

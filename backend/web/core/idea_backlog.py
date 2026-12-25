@@ -1166,6 +1166,8 @@ async def start_idea(
         for _ in range(3):
             title = await asyncio.to_thread(_free_title, base)
             payload = dict(place, title=title, prompt=PREAMBLE + "\n\n" + idea["text"])
+            # The one start path's event says it came from Ideas (SPEC §8.5).
+            payload["from"] = "idea"
             status, body = await create(payload, auto)
             if status != 409 or "exists" not in str(body.get("error") or ""):
                 break
