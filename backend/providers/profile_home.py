@@ -229,6 +229,12 @@ class HomeSpec:
     refresh_path: Tuple[str, ...] = ()
     #: Labels for the UI, per entry name (default: the name itself).
     labels: Dict[str, str] = field(default_factory=dict)
+    #: How a session continues on another account of the pool at a usage
+    #: limit (core.limit_switch): ``resume`` (the next account resumes the
+    #: same conversation), ``summary`` (only a new conversation from a
+    #: summary; ``switch_note`` says why), "" (it waits on its account).
+    switch_continues: str = ""
+    switch_note: str = ""
 
 
 def _claude_state_source() -> str:
@@ -306,6 +312,7 @@ CLAUDE = HomeSpec(
         ".claude.json": "MCP servers",
         "history.jsonl": "prompt history",
     },
+    switch_continues="resume",
 )
 
 #: Codex — user config in ``CODEX_HOME`` per the codex-rs source
@@ -346,6 +353,16 @@ CODEX = HomeSpec(
     credential_file="auth.json",
     refresh_path=("tokens", "refresh_token"),
     labels={"config.toml": "config", "history.jsonl": "prompt history"},
+    # Spike T-008 B0b: a rollout resends the earlier turns' encrypted
+    # reasoning, which another organization refuses
+    # ("invalid_encrypted_content"); a copy without it is unproven with real
+    # accounts (owner experiment E3).
+    switch_continues="summary",
+    switch_note=(
+        "Continued from a summary: Codex can't take a conversation to another "
+        "account (its earlier reasoning works only on the account that made "
+        "it), so it starts a new conversation."
+    ),
 )
 
 SPECS: Dict[str, HomeSpec] = {s.provider: s for s in (CLAUDE, CODEX)}

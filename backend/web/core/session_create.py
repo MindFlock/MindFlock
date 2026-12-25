@@ -657,6 +657,10 @@ async def _create_started(
         body["route"] = await _start_route(title, route, _route_by(src, payload))
     if account is not None:
         body["account"] = account
+        # The pool's pick, not a person's: it may switch at a limit.
+        from backend.web.core import limit_switch as _limit_switch
+
+        _limit_switch.note_pool_pin(title, account["profile_id"])
     if not payload.get("quiet") and not payload.get("hidden_by"):
         note_started(
             title,

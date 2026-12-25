@@ -30,8 +30,9 @@ conversation on the next account from a summary of the old one
 across accounts (spike T-008 B0b: its encrypted reasoning is bound to the
 organization, and the owner experiment E3 that would prove a stripped copy
 has not run): a Codex session always switches by starting a NEW
-conversation on the next account from a summary (:data:`FRESH_ONLY`,
-:data:`CODEX_SUMMARY_REASON`), never ``resume --last`` (the folder's
+conversation on the next account from a summary (the provider's
+capability ``profile_home.HomeSpec.switch_continues``, ``summary``, and its
+``switch_note``), never ``resume --last`` (the folder's
 newest rollout: with history shared, the other account's raw conversation;
 ``thread_markers.starts_fresh`` keeps the relaunch off it). Without a
 summary, or in a prepared workspace (its launcher resumes ``--last`` by
@@ -39,10 +40,14 @@ itself), it waits and says so. A Claude continue whose first turn fails
 (the vendor may refuse a conversation from another organization: a
 ``StopFailure`` other than a limit or a login) falls back to the summary on
 the same account, once, but only on evidence that the vendor refused it
-(the provider's ``turn_failure`` says ``cause: refused``: a 403 /
-``permission_error`` or words about another organization); any other failed
-first turn types the continue line once more, and a passing fault
-(overloaded, the network) never costs the conversation.
+(the provider's ``turn_failure`` says ``cause: refused``: words about the
+organization or the conversation, never a bare 403); any other failed first
+turn types the continue line once more, and a passing fault (overloaded, the
+network) never costs the conversation. That watch covers only the FIRST turn
+after the continue line: it ends when that turn ends without a failure, when
+another prompt goes in, or as soon as a person types, and a fallback that
+relaunches waits for the same gates a switch does (nobody typing, no turn in
+progress, new turns not paused, no dialog on screen).
 
 Acts ONLY when every one of these holds (:func:`_consider`):
 
@@ -58,6 +63,13 @@ Acts ONLY when every one of these holds (:func:`_consider`):
   waiting out a pause). A session a person drives by hand never switches by
   itself, whatever ``on_limit`` says: it waits with the reset sentence and is
   offered the switch on the Ask-me card;
+* its account is not one a PERSON pinned it to (:func:`_pinned_by_person`,
+  :data:`PERSON_PIN_ASKS`): a pin MindFlock saved itself (this switch, or the
+  pool's pick when the session started, :func:`note_pool_pin`) may move on;
+  any other pin, an unknown one included, waits and gets the Ask-me card;
+* the limit is the whole account's: when the newest notice on the screen
+  names one model, the model downshift goes first (core.model_downshift,
+  SPEC §13.2) and nothing switches;
 * nobody typed into its terminal within the human hold
   (``queue_driver._human_at_keys``);
 * it is a FRESH limit: the session has done a turn since its last switch
@@ -76,8 +88,14 @@ chooser's sentence.
 Every step is journalled in ``limit_switch.json`` (per session: ``stage``
 ``decided`` → ``relaunched`` → ``typing`` → ``done``), so a restart finishes
 a switch it was in the middle of and never starts the same one again. A
-relaunch that keeps failing is given up after :data:`RELAUNCH_TRIES` tries
-(the session waits for its limit like any other). The continue line is never
+relaunch counts only when the agent's tmux session carries a launch record
+naming the new account (:func:`_launched_on`; a stored pin proves nothing);
+one that keeps failing is given up after :data:`RELAUNCH_TRIES` tries (the
+session waits for its limit like any other). Two servers on one config
+directory never both switch: :func:`tick` runs only in the one holding the
+:data:`LEASE` (``sleep.hold_lease``, as the model downshift does); the other
+does nothing and never writes the journal from its pass. The journal is
+re-read whenever another process replaced it. The continue line is never
 dropped: one that can't be typed within :data:`TYPE_GIVE_UP_S` goes first in
 the session's prompt queue, summary and all.
 """
@@ -146,22 +164,23 @@ SUMMARY_REASON = (
     "fresh with a summary."
 )
 
-#: Agents that never continue the SAME conversation on another account: they
-#: switch from a summary. Codex (spike T-008 B0b): the rollout resends the
-#: earlier turns' encrypted reasoning, which another organization refuses
-#: ("invalid_encrypted_content"); a copy without it is unproven with real
-#: accounts (owner experiment E3).
-FRESH_ONLY = ("codex",)
-#: The pane line's reason when such an agent switches.
-CODEX_SUMMARY_REASON = (
-    "Continued from a summary: Codex can't take a conversation to another "
-    "account (its earlier reasoning works only on the account that made it), "
-    "so it starts a new conversation."
-)
+#: The singleton lease (``sleep.hold_lease``): one server per config
+#: directory switches. Renewed every pass; the queue drain passes every few
+#: seconds, so a server that stops is replaced within this long (at once
+#: when its process is gone).
+LEASE = "limit-switch"
+LEASE_TTL_S = 60.0
+#: A session a person pinned to an account never switches by itself: it waits
+#: and gets the Ask-me card (the owner's default until he answers; review of
+#: #584). False lets such a pin switch like any other.
+PERSON_PIN_ASKS = True
 
 _LOCK = threading.RLock()
 _DOC: Dict[str, dict] = {}
 _LOADED = [False]
+#: The journal file as this process last read or wrote it (inode, mtime,
+#: size): another stamp means another process replaced it, so it is re-read.
+_SEEN: List[Optional[Tuple[int, int, int]]] = [None]
 #: Start times of recent switches (pacing).
 _PACE: List[float] = []
 #: (agent, from) -> (batch id, opened at): sessions switched together.
@@ -206,13 +225,31 @@ def _store_path() -> Optional[Path]:
         return None
 
 
+def _stamp(path: Optional[Path]) -> Optional[Tuple[int, int, int]]:
+    if path is None:
+        return None
+    try:
+        st = path.stat()
+    except OSError:
+        return None
+    return (st.st_ino, st.st_mtime_ns, st.st_size)
+
+
 def _load() -> dict:
-    """``{"switches": {title: record}, "batches": {id: batch}}``, loaded once."""
+    """``{"switches": {title: record}, "batches": {id: batch}, "pins":
+    {title: profile id}}``: loaded once, and again whenever another process
+    (a second server on this config directory: its answer route, a rename)
+    replaced the file since this one last read or wrote it."""
     with _LOCK:
+        path = _store_path()
+        if _LOADED[0]:
+            stamp = _stamp(path)
+            if stamp is not None and stamp != _SEEN[0]:
+                _LOADED[0] = False
         if not _LOADED[0]:
             _LOADED[0] = True
             data: dict = {}
-            path = _store_path()
+            _SEEN[0] = _stamp(path)  # before the read: a later change re-reads
             if path is not None:
                 try:
                     data = json.loads(path.read_text("utf-8"))
@@ -220,7 +257,7 @@ def _load() -> dict:
                     data = {}
             if not isinstance(data, dict):
                 data = {}
-            for key in ("switches", "batches"):
+            for key in ("switches", "batches", "pins"):
                 val = data.get(key)
                 _DOC[key] = dict(val) if isinstance(val, dict) else {}
         return _DOC
@@ -232,16 +269,21 @@ def _save() -> None:
         return
     with _LOCK:
         body = json.dumps(
-            {"switches": _DOC.get("switches", {}), "batches": _DOC.get("batches", {})},
+            {
+                "switches": _DOC.get("switches", {}),
+                "batches": _DOC.get("batches", {}),
+                "pins": _DOC.get("pins", {}),
+            },
             indent=1,
             sort_keys=True,
         )
-    try:
-        from backend.fsutil import atomic_write_text
+        try:
+            from backend.fsutil import atomic_write_text
 
-        atomic_write_text(path, body)
-    except Exception:  # noqa: BLE001 — memory still holds it
-        pass
+            atomic_write_text(path, body)
+            _SEEN[0] = _stamp(path)
+        except Exception:  # noqa: BLE001 — memory still holds it
+            pass
 
 
 def _switches() -> dict:
@@ -252,10 +294,15 @@ def _batches() -> dict:
     return _load()["batches"]
 
 
+def _pins() -> dict:
+    return _load()["pins"]
+
+
 def _reset_for_tests() -> None:
     with _LOCK:
         _DOC.clear()
         _LOADED[0] = False
+        _SEEN[0] = None
         _PACE.clear()
         _BATCH.clear()
         _WAITS.clear()
@@ -274,6 +321,9 @@ def rename_session(old: str, new: str) -> None:
             if old in titles:
                 titles[new] = titles.pop(old)
                 changed = True
+        if old in _pins():
+            _pins()[new] = _pins().pop(old)
+            changed = True
         if old in _WAITS:
             _WAITS[new] = _WAITS.pop(old)
         if changed:
@@ -441,6 +491,94 @@ def _launch_account(inst, title: str) -> Optional[str]:
     return launched or ap.AMBIENT_ID
 
 
+def _launched_on(title: str) -> Optional[str]:
+    """The account the live agent was launched on, from the launch record on
+    its tmux session ONLY (``default`` = the CLI's own login); None when there
+    is no record (no tmux session to carry one, or tmux did not answer). What
+    a relaunch is judged by: the stored pin names the new account before the
+    agent is up (the profile route saves it first), so it proves nothing."""
+    from backend.providers import auth_profiles as ap
+    from backend.providers import profile_home as ph
+
+    launched = ph._launch_profile(_tmux_name(title))
+    if launched is None:
+        return None
+    return launched or ap.AMBIENT_ID
+
+
+def note_pool_pin(title: str, profile_id: str) -> None:
+    """The agent's pool picked ``profile_id`` for ``title`` when it started
+    (core.session_create.pool_account): a pin MindFlock saved, not a
+    person's, so it may switch at a limit. Never raises."""
+    if not title or not profile_id:
+        return
+    try:
+        with _LOCK:
+            _pins()[title] = str(profile_id)
+        _save()
+    except Exception:  # noqa: BLE001 — unrecorded reads as a person's pin
+        pass
+
+
+def _pinned_by_person(inst, title: str) -> bool:
+    """Whether a PERSON pinned ``title`` to its account: it has a pin of its
+    own (not "follow the app's default account"), and MindFlock did not save
+    it, neither by a switch (the journal's ``to``, unless that switch was one
+    a person said Yes to for a person's pin) nor as the pool's pick at the
+    start (:func:`note_pool_pin`). An unknown pin counts as a person's."""
+    raw = str(getattr(inst, "ProfileId", "") or "").strip()
+    if not raw:
+        return False
+    rec = _switches().get(title)
+    saved = str(rec.get("to") or "") if isinstance(rec, dict) else ""
+    if saved and raw in (saved, _pin_value(saved)):
+        return bool(rec.get("person_pin"))
+    return _pins().get(title) != raw
+
+
+def _screen(title: str) -> str:
+    """The session's screen now ("" when it can't be read)."""
+    from backend.web.core import model_downshift as _md
+
+    return _md._capture(_tmux_name(title))
+
+
+def _names_a_model(inst, title: str, now: float) -> bool:
+    """The newest notice on the screen is a limit on ONE model (the
+    provider's ``model_limit``): the model downshift's, not the account's."""
+    try:
+        from backend import providers
+
+        prov = providers.resolve(getattr(inst, "Program", "") or "")
+        if not prov.model_ladder():
+            return False
+        return bool(prov.model_limit(_screen(title), now))
+    except Exception:  # noqa: BLE001 — unsure: the account's limit
+        return False
+
+
+def _continues(agent: str) -> Tuple[str, str]:
+    """The provider's capability (``profile_home.HomeSpec``): how a session
+    continues on another account (``resume`` | ``summary`` | "") and, for
+    ``summary``, the line that says why."""
+    from backend.providers import profile_home as ph
+
+    spec = ph.spec_for(agent)
+    if spec is None:
+        return "", ""
+    return str(spec.switch_continues or ""), str(spec.switch_note or "")
+
+
+def _typed_by_person(srv, title: str) -> float:
+    """When a person last typed into the session (0: unknown)."""
+    try:
+        return float(
+            (getattr(srv, "_HUMAN_INPUT_AT", None) or {}).get(title, 0.0) or 0.0
+        )
+    except Exception:  # noqa: BLE001
+        return 0.0
+
+
 def _pin_value(profile_id: str) -> str:
     """What the profile route takes for an account: the id, ``default`` for
     the CLI's own login (explicitly, not "inherit the app default")."""
@@ -571,6 +709,18 @@ def _paused_now() -> bool:
         return False
 
 
+def _hold_lease() -> bool:
+    """Whether THIS server switches (``sleep.hold_lease``: the model
+    downshift's own mechanism). Unsure (the lease can't be read): yes, as
+    before leases."""
+    try:
+        from backend.web.core import sleep as _sleep
+
+        return bool(_sleep.hold_lease(LEASE, LEASE_TTL_S))
+    except Exception:  # noqa: BLE001
+        return True
+
+
 def tick(
     srv=None, now: Optional[float] = None, paused: Optional[bool] = None
 ) -> List[str]:
@@ -587,6 +737,8 @@ def tick(
 
     if not ph.LIMIT_SWAP_WIRED:
         return []
+    if not _hold_lease():
+        return []  # another server on this config directory switches
     if srv is None:
         srv = _server()
     now = time.time() if now is None else float(now)
@@ -624,6 +776,9 @@ def _tidy(srv) -> None:
     with _LOCK:
         for t in [t for t in _switches() if t not in live]:
             _switches().pop(t, None)
+            changed = True
+        for t in [t for t in _pins() if t not in live]:
+            _pins().pop(t, None)
             changed = True
         for bid, b in list(_batches().items()):
             titles = b.get("titles") or {}
@@ -674,14 +829,18 @@ def _consider(srv, title: str, now: float) -> bool:
     for b in _batches().values():
         if title in (b.get("titles") or {}) and b.get("from") == from_id:
             return False  # asked already (the batch pass handles it)
+    if _names_a_model(inst, title, now):
+        return False  # one model's limit: the model downshift goes first
     labels = {ap.AMBIENT_ID: ap.AMBIENT_LABEL, **(pool.get("labels") or {})}
     from_label = labels.get(from_id, from_id)
     reset_at = _known_reset(title)
     mode = pool.get("on_limit") or "wait"
-    by_hand = mode == "switch" and not _driven(title)
+    person_pin = PERSON_PIN_ASKS and _pinned_by_person(inst, title)
+    by_hand = mode == "switch" and (person_pin or not _driven(title))
     if by_hand:
-        # A person drives it: never relaunched under them (an unsent draft
-        # would be lost). It waits for the reset and is offered the switch.
+        # A person drives it (never relaunched under them: an unsent draft
+        # would be lost), or a person chose its account: it waits for the
+        # reset and is offered the switch.
         mode = "ask"
     if mode == "wait":
         _set_wait(title, wait_sentence(from_label, reset_at, now))
@@ -696,14 +855,15 @@ def _consider(srv, title: str, now: float) -> bool:
     if not to:
         _set_wait(title, _no_target_sentence(target, now))
         return False
-    if agent != "claude" and agent not in FRESH_ONLY:
+    continues, _note = _continues(agent)
+    if continues not in ("resume", "summary"):
         _set_wait(
             title,
             "%s can't carry this conversation to another account yet, so this "
             "session waits on %s." % (agent.capitalize(), from_label),
         )
         return False
-    if agent in FRESH_ONLY and getattr(inst, "Provisioned", False):
+    if continues == "summary" and getattr(inst, "Provisioned", False):
         # Its workspace launcher resumes the folder's newest conversation by
         # itself: a fresh start can't be asked of it.
         _set_wait(
@@ -720,6 +880,7 @@ def _consider(srv, title: str, now: float) -> bool:
         "to_label": target.get("label") or to,
         "reset_at": reset_at,
         "automatic": automatic,
+        "person_pin": bool(person_pin),
     }
     if mode == "ask":
         _join_batch(
@@ -751,8 +912,9 @@ def _start(srv, inst, title: str, plan: dict, now: float, batch: str) -> bool:
     name = _tmux_name(title)
     tid = tm.read(name)
     how, reason = "resume", ""
-    if plan["agent"] in FRESH_ONLY:
-        how, reason = "summary", CODEX_SUMMARY_REASON
+    continues, note = _continues(plan["agent"])
+    if continues == "summary":
+        how, reason = "summary", note or SUMMARY_REASON
     elif not tid:
         how = "summary"
     else:
@@ -849,13 +1011,16 @@ def _relaunch(srv, inst, title: str, rec: dict, now: float) -> None:
     )
     if pin_saved and not rec.get("fallback") and rec.get("how") != "summary":
         # The pin was saved before a restart cut the switch short: the agent
-        # may still be the old one. Relaunch it as it is now pinned.
-        if _launch_account(inst, title) != rec["to"]:
+        # may still be the old one, or gone. Relaunch it as it is now pinned;
+        # only a launch record naming the new account counts as done.
+        if _launched_on(title) != rec["to"]:
             try:
                 srv._kill_agent_session(title)
                 _name, err = srv._ensure_agent_session(inst, title)
             except Exception as e:  # noqa: BLE001
                 err = str(e)
+            if err is None and _launched_on(title) != rec["to"]:
+                err = "no launch record of %s on its tmux session" % rec["to"]
             if err is not None:
                 _relaunch_failed(title, rec, now, str(err))
                 return
@@ -972,9 +1137,13 @@ def _advance(srv, title: str, now: float) -> None:
         # Cut short (a restart, a relaunch that failed): the agent already
         # runs on the new account → finish; else relaunch it, at most every
         # RETRY_S. Nothing is decided again, so nothing is repeated.
-        if not rec.get("fallback") and _launch_account(inst, title) == rec["to"]:
+        # Only a launch record on its tmux session proves the agent runs
+        # there: a stored pin already names the new account.
+        if not rec.get("fallback") and _launched_on(title) == rec["to"]:
             _relaunched(srv, title, rec, now)
         elif now - float(rec.get("tried_at") or 0) >= RETRY_S:
+            if _qd()._human_at_keys(title):
+                return  # never relaunched under a person typing
             _relaunch(srv, inst, title, rec, now)
         return
     if stage in ("relaunched", "typing"):
@@ -995,12 +1164,13 @@ def _type_continue(srv, inst, title: str, rec: dict, now: float) -> None:
         _done(rec, now, typed=True)  # it went in before a restart
         return
     since = float(rec.get("relaunched_at") or rec.get("at") or now)
-    try:
-        typed_by_person = float(
-            (getattr(srv, "_HUMAN_INPUT_AT", None) or {}).get(title, 0.0) or 0.0
-        )
-    except Exception:  # noqa: BLE001
-        typed_by_person = 0.0
+    if act == "limit" and not _limit_since(inst, title, since):
+        # The old account's banner, still on the pane the relaunched agent
+        # redrew: no reading from the screen counts while the switch is under
+        # way, only the agent's own report (a StopFailure) of a limit after
+        # the relaunch.
+        act = "idle"
+    typed_by_person = _typed_by_person(srv, title)
     if rec.get("stage") == "relaunched" and typed_by_person > since:
         # The person gave it a turn of their own after the relaunch: they
         # drive it now, nothing to add. (A "working" reading alone proves
@@ -1038,6 +1208,25 @@ def _type_continue(srv, inst, title: str, rec: dict, now: float) -> None:
         q["armed"] = False
         q["sent_at"] = now
         _done(rec, now, typed=True)
+
+
+def _limit_since(inst, title: str, since: float) -> bool:
+    """The agent itself reported a usage limit (its provider's
+    ``turn_failure``, kind ``limit``: Claude's StopFailure) newer than
+    ``since``."""
+    try:
+        from backend import providers
+
+        prov = providers.resolve(getattr(inst, "Program", "") or "")
+        fail = prov.turn_failure(_tmux_name(title), since=since)
+    except Exception:  # noqa: BLE001
+        return False
+    if not isinstance(fail, dict) or fail.get("kind") != "limit":
+        return False
+    try:
+        return float(fail.get("ts") or 0.0) > float(since)
+    except (TypeError, ValueError):
+        return False
 
 
 def _park_line(title: str, rec: dict, now: float) -> None:
@@ -1105,29 +1294,55 @@ def _done(rec: dict, now: float, typed: bool, keep_summary: bool = False) -> Non
         rec["stage"] = "done"
         rec["typed"] = bool(typed)
         rec["typed_at"] = now
+        # The refusal watch looks at the turn this line starts, afresh.
+        rec.pop("turn_seen", None)
+        rec.pop("watch_over", None)
         if not keep_summary:
             rec.pop("summary", None)
     _save()
 
 
 def _watch_refusal(srv, inst, title: str, rec: dict, now: float) -> None:
-    """The first turn of a continued conversation failed (kind ``error``: not
+    """The FIRST turn of a continued conversation failed (kind ``error``: not
     a limit, not a login). The provider's ``turn_failure`` says the cause:
 
-    * ``refused`` (the vendor refused the conversation: a 403, words about
-      another organization): start fresh from a summary on the same
-      account, once;
+    * ``refused`` (the vendor refused the conversation: words about the
+      organization or the conversation): start fresh from a summary on the
+      same account, once;
     * anything else: type the continue line once more, after
       :data:`RETRY_S`. If that turn fails too, only ``refused`` evidence or
       a cause the provider can't name moves it to the summary; a passing
       fault (``transient``: overloaded, the network) never does: the session
       stays in its conversation.
-    """
+
+    The watch is over (:func:`_end_watch`), and nothing here acts again for
+    this switch, once that first turn ended without a failure, once another
+    prompt went in after the line, as soon as a person types, or after
+    :data:`REFUSE_WATCH_S`. The summary fallback relaunches the agent, so it
+    waits for the gates a switch waits for (:func:`_fallback_gates`)."""
     if rec.get("how") != "resume" or rec.get("fallback") or not rec.get("typed"):
+        return
+    if rec.get("watch_over"):
         return
     typed_at = float(rec.get("typed_at") or 0)
     if now - typed_at > REFUSE_WATCH_S:
+        _end_watch(title, rec, "the watch ran out")
         return
+    qd = _qd()
+    if _typed_by_person(srv, title) > typed_at or qd._human_at_keys(title):
+        _end_watch(title, rec, "a person typed")
+        return
+    try:
+        sent_at = float((qd._QUEUE_STATE.get(title) or {}).get("sent_at") or 0.0)
+    except Exception:  # noqa: BLE001
+        sent_at = 0.0
+    if sent_at > typed_at:
+        _end_watch(title, rec, "another prompt went in")
+        return
+    act = _snapshot_activity(srv, title)
+    if act == "working" and not rec.get("turn_seen"):
+        rec["turn_seen"] = True
+        _save()
     try:
         from backend import providers
 
@@ -1136,6 +1351,8 @@ def _watch_refusal(srv, inst, title: str, rec: dict, now: float) -> None:
     except Exception:  # noqa: BLE001
         return
     if not fail or fail.get("kind") != "error":
+        if rec.get("turn_seen") and act not in (None, "", "working"):
+            _end_watch(title, rec, "its first turn ended without a failure")
         return
     cause = str(fail.get("cause") or "")
     if cause != "refused":
@@ -1152,11 +1369,15 @@ def _watch_refusal(srv, inst, title: str, rec: dict, now: float) -> None:
             _save()
             return
         if cause == "transient":
+            _end_watch(title, rec, "a passing fault twice")
             return  # a passing fault: it keeps its conversation
+    if not _fallback_gates(srv, inst, title, now):
+        return  # a later pass, while the watch lasts
     summary = _summary(inst)
     if not summary:
         return
     with _LOCK:
+        _PACE.append(now)
         rec.update(
             stage="decided",
             how="summary",
@@ -1175,6 +1396,33 @@ def _watch_refusal(srv, inst, title: str, rec: dict, now: float) -> None:
         _info("limit-switch: %s: summary restart failed: %s", title, data.get("error"))
         return
     _relaunched(srv, title, rec, now)
+
+
+def _end_watch(title: str, rec: dict, why: str) -> None:
+    with _LOCK:
+        rec["watch_over"] = True
+    _save()
+    _info("limit-switch: %s: refusal watch over (%s)", title, why)
+
+
+def _fallback_gates(srv, inst, title: str, now: float) -> bool:
+    """The gates a switch waits for (:func:`_try_switch`), before a fallback
+    relaunches the agent: pacing, nobody at the keys, no turn in progress (a
+    fresh reading), new turns not paused (core.turn_pause), no CLI dialog on
+    screen, and the session still local and free."""
+    qd = _qd()
+    if not _pace_ok(now) or qd._human_at_keys(title) or _paused_now():
+        return False
+    if not _local_and_free(srv, inst, title):
+        return False
+    try:
+        if srv._agent_activity(inst, title) == "working":
+            return False
+        if qd._dialog_on_screen(inst, _tmux_name(title)):
+            return False
+    except Exception:  # noqa: BLE001 — unsure: not now
+        return False
+    return True
 
 
 # --------------------------------------------------------------------------- #
@@ -1264,6 +1512,7 @@ def _answered_batches(srv, now: float, started: List[str]) -> None:
                     "to_label",
                     "reset_at",
                     "automatic",
+                    "person_pin",
                 )
             }
             if _try_switch(srv, inst, title, plan, now, batch=bid):

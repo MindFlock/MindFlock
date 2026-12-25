@@ -6,7 +6,9 @@
   sessions the card showed; without it every open session of the batch is
   answered. **404** when the batch has no open session with those names
   (answered elsewhere, or over); **400** for another op. The decision card
-  (``GET /api/decisions``) posts here; a guest link gets 403.
+  (``GET /api/decisions``) posts here. A guest link gets 403, and so does
+  a request over the device link (``remote.from_remote``, as the placement
+  routes refuse it): the person at THIS device answers for its accounts.
 """
 
 from __future__ import annotations
@@ -27,6 +29,13 @@ async def limit_switch_answer(batch_id: str, op: str, request: Request) -> JSONR
     if _guests.scope_guest(request) is not None:
         return JSONResponse(
             {"error": "not for a guest link", "code": "guest"}, status_code=403
+        )
+    from backend.web.core import remote as _remote
+
+    if _remote.from_remote(request):
+        return JSONResponse(
+            {"error": "answer this on the device it runs on", "code": "remote"},
+            status_code=403,
         )
     try:
         payload = await request.json()
