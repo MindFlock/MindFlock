@@ -290,6 +290,7 @@ class _World:
             ),
         )
         self.aborted = []
+        self.abort_bodies = []
         self.there_queue = []
         dev = {"key": "rig", "host": "ML-Rig-2023"}
         monkeypatch.setattr(SS, "resolve_device", lambda d: dev)
@@ -304,13 +305,19 @@ class _World:
         )
         monkeypatch.setattr(SF, "baseline_paths", lambda top: set())
 
+        self.transfers = []
+
         async def transfer(dev, manifest, sources):
+            self.transfers.append(manifest)
             self.patch = open(sources[0], "rb").read()
             return {"id": "t1"}
 
         monkeypatch.setattr(SF, "transfer", transfer)
 
-        async def ship(inst, title, dev, facts, run):
+        self.shipped = []
+
+        async def ship(inst, title, dev, facts, run, found=("", "")):
+            self.shipped.append(found)
             return "git", {"title": title, "base_ref": "origin/main"}
 
         monkeypatch.setattr(Hd, "_ship_branch", ship)
@@ -343,11 +350,11 @@ class _World:
 
         real_rollback = Hd._rollback_remote
 
-        async def rollback(dev, name, hid="", keep_into="", brief=""):
+        async def rollback(dev, name, hid="", keep_into="", transfers=None):
             self.rolled_back.append(name or "id:" + hid)
             if real:
                 return await real_rollback(
-                    dev, name, hid=hid, keep_into=keep_into, brief=brief
+                    dev, name, hid=hid, keep_into=keep_into, transfers=transfers
                 )
             return ""
 
@@ -368,6 +375,7 @@ class _World:
                 return 200, {"ok": True}
             if path.endswith("/abort"):
                 world.aborted.append(path)
+                world.abort_bodies.append(body)
                 return 200, {
                     "ok": True,
                     "title": "build",
@@ -2825,3 +2833,103 @@ class TestRoutes4:
 
 async def _aw(v):
     return v
+
+
+# --------------------------------------------------------------------------- #
+# A move that made nothing here: its sender's transfers leave the inbox
+# (second read #3)
+# --------------------------------------------------------------------------- #
+def _landed(root, device, tid, *, verified=False, kind="files"):
+    """One received transfer in a scratch inbox, as inbox._finish writes it."""
+    import json
+
+    dest = os.path.join(root, device, tid)
+    os.makedirs(dest)
+    with open(os.path.join(dest, "handoff.patch"), "w") as f:
+        f.write("diff")
+    rec = {
+        "id": tid,
+        "kind": kind,
+        "from_device": device,
+        "from_verified": verified,
+        "path": dest,
+    }
+    with open(dest + ".json", "w") as f:
+        json.dump(rec, f)
+    return dest
+
+
+class TestDiscardSent:
+    @pytest.fixture
+    def inbox(self, tmp_path, monkeypatch):
+        from backend.web.core import inbox as I
+
+        root = str(tmp_path / "inbox")
+        monkeypatch.setattr(I, "root", lambda: root)
+        return root
+
+    @pytest.fixture
+    def client(self, monkeypatch):
+        monkeypatch.delenv("CS_WEB_MODE", raising=False)
+        monkeypatch.setenv("MINDFLOCK_AUTH", "0")
+        from fastapi.testclient import TestClient
+
+        from backend.web import server
+
+        monkeypatch.setattr(server.ENGINE, "instances", {})
+        return TestClient(server.app)
+
+    def test_only_what_that_device_sent_is_dropped(self, inbox, client, monkeypatch):
+        from backend.web.core import remote, remote_origin
+
+        mine = _landed(inbox, "laptop", "20261224-101010-aaaaaaaa")
+        theirs = _landed(inbox, "intruder", "20261224-101010-bbbbbbbb")
+        sure = _landed(inbox, "laptop", "20261224-101010-cccccccc", verified=True)
+        monkeypatch.setattr(remote, "from_remote", lambda request: True)
+        monkeypatch.setattr(
+            remote_origin,
+            "caller",
+            lambda request: {"device": "laptop", "verified": False},
+        )
+        ids = [os.path.basename(p) for p in (mine, theirs, sure)]
+        r = client.post(
+            "/api/placement/handoff/abc123def456/abort", json={"transfers": ids}
+        )
+        assert r.status_code == 200, r.text
+        assert r.json() == {"ok": True, "gone": True, "discarded": [ids[0]]}
+        assert not os.path.exists(mine) and not os.path.exists(mine + ".json")
+        # Another device's, and a verified one for an unverified caller: kept.
+        assert os.path.isdir(theirs) and os.path.isdir(sure)
+
+    def test_this_devices_own_callers_drop_nothing(self, inbox, client, monkeypatch):
+        """Only the sending device asks (over the device link): a local
+        caller, a guest link, or no list drops nothing."""
+        mine = _landed(inbox, "laptop", "20261224-101010-aaaaaaaa")
+        tid = os.path.basename(mine)
+        r = client.post(
+            "/api/placement/handoff/abc123def456/abort", json={"transfers": [tid]}
+        )
+        assert r.json() == {"ok": True, "gone": True, "discarded": []}
+        r = client.post("/api/placement/handoff/abc123def456/abort")
+        assert r.json() == {"ok": True, "gone": True}
+        assert os.path.isdir(mine)
+
+    def test_nothing_goes_while_a_copy_exists_or_a_session_works_in_it(
+        self, inbox, monkeypatch
+    ):
+        mine = _landed(inbox, "laptop", "20261224-101010-aaaaaaaa")
+        tid = os.path.basename(mine)
+        work = SimpleNamespace(
+            Title="b", Path=os.path.join(mine, "repo"), GetWorktreePath=lambda: ""
+        )
+        srv = SimpleNamespace(ENGINE=SimpleNamespace(instances={"b": work}))
+        monkeypatch.setattr(Hd, "_srv", lambda: srv)
+        # A session's folder is inside it (a bundle's checkout): kept.
+        assert Hd.discard_sent("abc123def456", [tid], "laptop") == []
+        srv.ENGINE.instances = {}
+        # A copy was made for this move: its abort closes it instead.
+        monkeypatch.setattr(Hd, "received", lambda hid: {"title": "b"})
+        assert Hd.discard_sent("abc123def456", [tid], "laptop") == []
+        monkeypatch.setattr(Hd, "received", lambda hid: None)
+        assert Hd.discard_sent("abc123def456", [tid, "../x", 5], "laptop") == [tid]
+        assert not os.path.exists(mine)

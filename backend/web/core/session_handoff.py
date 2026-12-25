@@ -486,8 +486,9 @@ FROM_SUMMARY = "Continued from a summary"
 #: The most a moved copy's first prompt may be, in UTF-8 bytes: the brief
 #: the create queues, and the continued line that takes its place. The
 #: house cap on a generated prompt (``session_plan.MAX_PROMPT_BYTES``). Both
-#: sides hold to it whole: the sender measures what it would send and
-#: refuses the move (placement_handoff), the receiver refuses what is over
+#: sides hold to it whole: the sender measures what it would send BEFORE it
+#: sends anything and refuses the move (placement_handoff.first_prompt_refusal),
+#: the receiver refuses what is over
 #: it (session_create, :func:`_receive`) — neither ever cuts it, because what
 #: it carries (an asleep session's queued prompts and messages) is taken off
 #: the original once the move is done.
@@ -862,14 +863,21 @@ def summary_brief(
     head = FROM_SUMMARY + (" (%s)." % reason if reason else ".")
     out = head + "\n\n" + brief
     if summary:
-        try:
-            out += (
-                "\n\nA summary of your earlier conversation:\n\n"
-                + for_session(inst, device=from_label)["prompt"]
-            )
-        except Exception:  # noqa: BLE001 — HandoffError, an unreadable file
-            pass
+        out += summary_part(inst, from_label)
     return out
+
+
+def summary_part(inst, from_label: str) -> str:
+    """The summary :func:`summary_brief` ends with ("" when none can be
+    read). A move reads it once, before anything is sent, so the first
+    prompt it measures then is the one it sends. Blocking; never raises."""
+    try:
+        return (
+            "\n\nA summary of your earlier conversation:\n\n"
+            + for_session(inst, device=from_label)["prompt"]
+        )
+    except Exception:  # noqa: BLE001 — HandoffError, an unreadable file
+        return ""
 
 
 # -- the receiving side ------------------------------------------------------ #

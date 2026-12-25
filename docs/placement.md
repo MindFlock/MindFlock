@@ -273,17 +273,40 @@ How the grant is checked:
    move is refused before anything is sent (409 `too_much_waiting`) when
    more than 50 unread messages wait for it, or its queued prompts and
    unread messages come to more than 100,000 characters together, or to
-   more than 100,000 bytes (multi-byte text counts more). The brief becomes
-   one prompt, held to 100,000 bytes, the house cap on a generated prompt
-   (`session_handoff.FIRST_PROMPT_MAX_BYTES`). Right before the create the
-   whole first prompt (the brief, what waited, the conversation's summary,
-   and the continued line that may take its place there) is measured in
-   bytes again, and the move is refused when it won't fit (409
-   `too_much_waiting`, "its first prompt would be … bytes"). The receiver
-   holds to the same limit and refuses, never cuts: a create over it is
-   answered 413 `{code: "too_long"}` before anything is made, and a
+   more than 100,000 bytes (multi-byte text counts more), measured as the
+   text that travels for its state ("asleep" or "waiting for memory").
+   The brief becomes one prompt, held to 100,000 bytes, the house cap on a
+   generated prompt (`session_handoff.FIRST_PROMPT_MAX_BYTES`). After the
+   snapshot and **before anything is sent**, the whole first prompt (the
+   brief, what was restored, what waited, the conversation's summary, and
+   the continued line that may take its place there) is built from what is
+   read then and measured in bytes (`placement_handoff.first_prompts`,
+   `first_prompt_refusal`). Two parts are known only once sent, so the
+   measure allows for their longest: why a conversation did not travel
+   (cut to 300 characters) and, the bundle way only, the two file lists
+   the bundle and the device produce (left out as secrets, executable bit
+   removed; about 20 KB together). Too long is refused there (409
+   `too_much_waiting`, "its first prompt would be … bytes"), with nothing
+   sent to the other device: no patch, no branch, no conversation, no
+   create.
+   A session refused this way is remembered for an hour, or until what
+   waits for it changes: meanwhile an automatic move (offload, wake it
+   there) does not pick it (`checks(auto=True)` refuses it and
+   `stays` says "too much waiting for it to carry"). A move by hand
+   measures again each time.
+   The prompt is measured again, exactly, right before the create, and the
+   receiver holds to the same limit and refuses, never cuts: a create over
+   it is answered 413 `{code: "too_long"}` before anything is made, and a
    continued line over it is not used (the copy keeps its whole brief).
-   Nothing is taken off the original on a refusal.
+   Either refusal comes after the transfers went: the move rolls back and
+   asks the device (the abort, with `{transfers: [id]}`) to drop what it
+   sent for this move. The device removes from its inbox the patch, the
+   bundle and the conversation files this device sent, unless a session
+   there works in one; nothing was made there, so nothing else is left.
+   A branch pushed to its remote the git way stays pushed. A device on an
+   older MindFlock keeps the transfers in its inbox (Files received),
+   where its inbox clean-up removes them later; the move's `cleanup`
+   says so. Nothing is taken off the original on any refusal.
    A queue or inbox that can't be read refuses it the same way. Woken
    here, it reads them; or shorten its queue and move it then. Once
    the move is done the carried ones are taken off the original (queue
@@ -1058,7 +1081,8 @@ until it eases:
     `dismissed`;
   - on the receiving side: `move.expired`, `move.cancelled`,
     `move.abort_refused`, `move.orphan_closed`, `move.orphan_unsure`,
-    `move.record_dropped`;
+    `move.record_dropped`, `move.discarded` (a move that made nothing here:
+    the transfers it sent left the inbox);
   - `offload.skipped`.
 
   The log is shown in Settings → Your devices → Placement. When fair-share is
@@ -1192,7 +1216,7 @@ runs it (Linux, needs tmux and git; `MINDFLOCK_SKIP_E2E=1` skips).
 | `POST /api/instances/{title}/handoff` | `{device or "auto", reason?, note?, wait?, unchecked_ok?}` → 202 move started (200 with `wait`); 409 `{code: "unchecked", ask: true}` when a fence or the prompt box couldn't be read (send again with `unchecked_ok: true` to move anyway) |
 | `GET /api/placement/handoff/{move id}` | (receiver) `pending` / `ok` (the tree matched and the agent launched, brief held) / `failed`; with `conversation` (`continued` / `summary`, and `conversation_reason`) when a conversation came with it; this device or the sending device only |
 | `POST /api/placement/handoff/{move id}/release` | (receiver) the sender closed its copy: the hold ends, the brief unparks and the agent starts on it; the record is dropped. Also accepted for a verified copy whose hold expired |
-| `POST /api/placement/handoff/{move id}/abort` | (receiver) the sender rolled back: closes the copy made for this move (only a session with the copy's creation time), returns `{ok, title, queued:[texts]}` (the brief left out by its tag); `{ok, gone}` for an unknown id (the sender closes nothing then); with no session here, the orphan check; 409 `close_failed` when the close failed (the record as it was); 409 `{code: "in_use", title, why}` when a person took the copy over after its hold ended (nothing closed); the sending device only |
+| `POST /api/placement/handoff/{move id}/abort` | (receiver) the sender rolled back: closes the copy made for this move (only a session with the copy's creation time), returns `{ok, title, queued:[texts]}` (the brief left out by its tag); `{ok, gone}` for an unknown id (the sender closes nothing then); with body `{transfers: [id]}` and an unknown id, the inbox transfers named that the calling device itself sent (and no session here works in) are removed: `{ok, gone, discarded: [id]}`; with no session here, the orphan check; 409 `close_failed` when the close failed (the record as it was); 409 `{code: "in_use", title, why}` when a person took the copy over after its hold ended (nothing closed); the sending device only |
 | `POST /api/instances/{title}/handoff/cancel` | (receiver) Cancel move: the person at this device only (403 otherwise); parks the brief, frees the input, a To-do; the sender sees `cancelled` |
 | `GET /api/placement/moves`, `POST …/moves/{id}/undo` | moves; Move it back (`{unchecked_ok?}`; 409 `{code: "unchecked", ask: true}` asks first) |
 | `GET /api/placement/proposals`, `POST …/{id}/accept`, `…/dismiss` | overload proposals (accept takes `{unchecked_ok?}`; 409 `{code: "unchecked", ask: true}` keeps the proposal and asks; 409 `{code: "target_refused"}` drops it: the device it named fails the target rules now) |

@@ -260,6 +260,46 @@ def _removing(w):
     return removed
 
 
+def _conversations(w, monkeypatch, ok=False):
+    """send_conversation, recorded: ``ok`` = it travelled (transfer c1)."""
+    from backend.web.core import session_handoff as SH
+
+    sent = []
+
+    async def send(dev, inst, title, run):
+        sent.append(title)
+        if not ok:
+            return {"ok": False, "reason": "it can't move", "handoff": None, "sent": []}
+        return {
+            "ok": True,
+            "reason": "",
+            "handoff": {"agent": "claude", "id": "s1", "transfer": "c1", "files": []},
+            "sent": [],
+        }
+
+    monkeypatch.setattr(SH, "send_conversation", send)
+    monkeypatch.setattr(SH, "conversation_changed", lambda sent: "")
+    return sent
+
+
+def _gone_answer(w, monkeypatch, discarded):
+    """The device made no copy for the move: its abort answers gone, with
+    the transfers it dropped (None: an older MindFlock, no such field)."""
+    from backend.web.core import remote as R
+
+    async def post_json(dev, path, body, timeout=0):
+        if path.endswith("/abort"):
+            w.aborted.append(path)
+            w.abort_bodies.append(body)
+            ans = {"ok": True, "gone": True}
+            if discarded is not None:
+                ans["discarded"] = list(discarded)
+            return 200, ans
+        return 200, {}
+
+    monkeypatch.setattr(R, "post_json", post_json)
+
+
 class TestWhatWaitedTravelsWhole:
     def test_a_long_queued_prompt_and_message_travel_whole(self, tmp_path, monkeypatch):
         w = _asleep_world(tmp_path, monkeypatch)
@@ -318,27 +358,234 @@ class TestWhatWaitedTravelsWhole:
     def test_the_whole_first_prompt_is_measured_before_the_create(
         self, tmp_path, monkeypatch
     ):
-        """What waited fits on its own, but with the brief and the
-        conversation's summary around it the first prompt would be over the
-        limit: the move is refused before the create (nothing made there,
-        nothing taken off here, still asleep)."""
+        """Second read #3: what waited fits on its own, but with the brief
+        and the conversation's summary around it the first prompt would be
+        over the limit. Refused BEFORE anything is sent: no patch, no
+        branch, no conversation, no create, nothing to roll back there,
+        nothing taken off here, still asleep."""
         from backend.web.core import session_handoff as SH
 
         w = _asleep_world(tmp_path, monkeypatch)
+        convs = _conversations(w, monkeypatch)
         text = "x" * 98_000
         w.queue["build"]["items"] = [{"id": "q1", "text": text}]
         M.post("build", "é" * 900, sender="lead")  # 1,800 bytes
         removed = _removing(w)
-        assert Hd.carry_refusal(Hd.carried_input("build")) == ""
+        assert Hd.carry_refusal(Hd.carried_input("build"), Hd.DORMANT_ASLEEP) == ""
         res = w.move()
-        assert res["code"] == "too_much_waiting", res
-        assert res["state"] in ("refused", "rolled_back"), res
+        assert res["state"] == "refused" and res["code"] == "too_much_waiting", res
         assert "its first prompt would be" in res["error"]
         assert "100,000" in res["error"]
-        assert w.created == [] and w.closed_here == [] and removed == []
+        # Nothing was sent to the other device, so nothing to drop there.
+        assert w.transfers == [] and w.shipped == [] and convs == []
+        assert w.created == [] and w.aborted == [] and w.rolled_back == []
+        assert w.closed_here == [] and removed == []
         assert [i["text"] for i in w.queue["build"]["items"]] == [text]
         assert M.unread_count("build") == 1 and S.is_sleeping("build")
         assert SH.FIRST_PROMPT_MAX_BYTES == 100_000
+        assert L.rows()[0]["kind"] == "move.refused"
+
+    def test_the_measure_counts_the_conversation_summary(self, tmp_path, monkeypatch):
+        """The summary read before sending is part of the measure (and is
+        the one sent): a summary that tips it over refuses the move."""
+        from backend.web.core import session_handoff as SH
+
+        w = _asleep_world(tmp_path, monkeypatch)
+        _conversations(w, monkeypatch)
+        w.queue["build"]["items"] = [{"id": "q1", "text": "y" * 70_000}]
+        monkeypatch.setattr(SH, "summary_part", lambda inst, here: "")
+        assert w.move()["state"] == "done"
+        w2 = _asleep_world(tmp_path / "again", monkeypatch)
+        _conversations(w2, monkeypatch)
+        w2.queue["build"]["items"] = [{"id": "q1", "text": "y" * 70_000}]
+        S.mark("build", S.REASON_MEMORY, 900)
+        monkeypatch.setattr(
+            SH, "summary_part", lambda inst, here: "\n\n" + "s" * 30_000
+        )
+        res = w2.move()
+        assert res["state"] == "refused" and res["code"] == "too_much_waiting", res
+        assert w2.transfers == [] and w2.created == []
+
+    def test_the_git_way_needs_no_room_for_the_bundles_lists(
+        self, tmp_path, monkeypatch
+    ):
+        """The headroom is only for what sending can tell: the git way's
+        brief is known whole, so 90,000 bytes waiting still fit; the bundle
+        way allows for its two file lists and refuses them."""
+        w = _asleep_world(tmp_path, monkeypatch)
+        _conversations(w, monkeypatch)
+        w.queue["build"]["items"] = [{"id": "q1", "text": "y" * 90_000}]
+
+        async def checkout(dev, facts):
+            return "/there/src", "origin"
+
+        monkeypatch.setattr(Hd, "_find_checkout", checkout)
+        res = w.move()
+        assert res["state"] == "done", res
+        assert w.shipped == [("/there/src", "origin")]
+        assert Hd.first_prompt_headroom(True) > Hd.first_prompt_headroom(False)
+        w2 = _asleep_world(tmp_path / "again", monkeypatch)
+        _conversations(w2, monkeypatch)
+        S.mark("build", S.REASON_MEMORY, 900)
+        w2.queue["build"]["items"] = [{"id": "q1", "text": "y" * 90_000}]
+
+        async def none(dev, facts):
+            return "", ""
+
+        monkeypatch.setattr(Hd, "_find_checkout", none)
+        res = w2.move()
+        assert res["state"] == "refused" and "would be up to" in res["error"], res
+        assert w2.transfers == []
+
+    def test_a_refused_first_prompt_is_remembered_for_automatic_moves(
+        self, tmp_path, monkeypatch
+    ):
+        """An automatic mover (offload, wake it there) does not pick it again
+        while what waits for it is unchanged, for at most an hour; a move by
+        hand measures again (sending nothing when still too long)."""
+        w = _asleep_world(tmp_path, monkeypatch)
+        monkeypatch.setattr(Hd, "_refuse_target", lambda *a: None)
+        _conversations(w, monkeypatch)
+        snaps = []
+        real_snapshot = Hd.snapshot
+        monkeypatch.setattr(
+            Hd, "snapshot", lambda *a, **k: snaps.append(1) or real_snapshot(*a, **k)
+        )
+        text = "x" * 98_000
+        w.queue["build"]["items"] = [{"id": "q1", "text": text}]
+        assert Hd.stays("build") == ""
+        res = w.move(auto=True, reason="this computer is short on memory")
+        assert res["state"] == "refused" and res["code"] == "too_much_waiting", res
+        assert len(snaps) == 1 and w.transfers == []
+        assert Hd.stays("build") == "too much waiting for it to carry"
+        with pytest.raises(Hd.Refusal) as got:
+            Hd.checks("build", auto=True)
+        assert got.value.code == "too_much_waiting"
+        assert "its first prompt would be" in got.value.message
+        Hd.checks("build")  # by hand it is measured again
+        again = w.move(auto=True, reason="this computer is short on memory")
+        assert again["state"] == "refused" and len(snaps) == 1  # not even a snapshot
+        # What waits changed: measured again.
+        w.queue["build"]["items"] = [{"id": "q1", "text": "short now"}]
+        assert Hd.stays("build") == ""
+        # Unchanged but over an hour old: measured again.
+        w.queue["build"]["items"] = [{"id": "q1", "text": text}]
+        w.move(auto=True, reason="this computer is short on memory")
+        assert Hd.stays("build") == "too much waiting for it to carry"
+        later = time.time() + Hd.PROMPT_REFUSED_S + 1
+        monkeypatch.setattr(Hd.time, "time", lambda: later)
+        assert Hd.stays("build") == ""
+
+    def test_a_late_refusal_drops_what_was_sent_there(self, tmp_path, monkeypatch):
+        """The backstop: the brief came out longer once sent than the
+        measure allowed for (here: a brief builder that changes its mind).
+        The move rolls back, the device is asked to drop the patch and the
+        conversation it was sent, nothing is consumed here, and the refusal
+        is remembered."""
+        from backend.web.core import send_session as SS
+
+        w = _asleep_world(tmp_path, monkeypatch, real=True)
+        _conversations(w, monkeypatch, ok=True)
+        calls = []
+
+        async def brief(*a, **kw):
+            calls.append(1)
+            return "short" if len(calls) == 1 else "b" * 60_000
+
+        monkeypatch.setattr(SS, "_brief", brief)
+        _gone_answer(w, monkeypatch, discarded=["t1", "c1"])
+        text = "x" * 50_000
+        w.queue["build"]["items"] = [{"id": "q1", "text": text}]
+        removed = _removing(w)
+        res = w.move()
+        assert res["state"] == "rolled_back" and res["code"] == "too_much_waiting", res
+        assert res["cleanup"] == ""
+        assert w.transfers and w.created == []
+        assert w.abort_bodies == [{"transfers": ["t1", "c1"]}]
+        assert w.closed_here == [] and removed == []
+        assert [i["text"] for i in w.queue["build"]["items"]] == [text]
+        assert S.is_sleeping("build")
+        assert Hd.stays("build") == "too much waiting for it to carry"
+
+    def test_what_the_device_kept_is_said(self, tmp_path, monkeypatch):
+        """An older MindFlock there drops nothing: the rollback says the
+        transfers wait in its inbox."""
+        from backend.web.core import send_session as SS
+
+        w = _asleep_world(tmp_path, monkeypatch, real=True)
+        _conversations(w, monkeypatch, ok=True)
+        calls = []
+
+        async def brief(*a, **kw):
+            calls.append(1)
+            return "short" if len(calls) == 1 else "b" * 60_000
+
+        monkeypatch.setattr(SS, "_brief", brief)
+        _gone_answer(w, monkeypatch, discarded=None)
+        w.queue["build"]["items"] = [{"id": "q1", "text": "x" * 50_000}]
+        res = w.move()
+        assert res["state"] == "rolled_back", res
+        assert "2 file transfers sent for this move stayed in ML-Rig-2023's inbox" in (
+            res["cleanup"]
+        )
+
+    def test_the_receivers_413_drops_what_was_sent_and_is_remembered(
+        self, tmp_path, monkeypatch
+    ):
+        """The device's own limit refused the create (413): the rollback asks
+        it to drop the transfers for this move, nothing is consumed here,
+        and an automatic mover does not pick it again."""
+        from backend.web.core import send_session as SS
+
+        w = _asleep_world(tmp_path, monkeypatch, real=True)
+        _conversations(w, monkeypatch, ok=True)
+
+        async def refuse(dev, title, body, after):
+            raise SS.Refusal(
+                502,
+                "device_refused",
+                "rig refused to start the session: not taken. " + after,
+                device_status=413,
+                device_error="not taken: its first prompt would be 100,001 bytes",
+            )
+
+        monkeypatch.setattr(SS, "_create", refuse)
+        _gone_answer(w, monkeypatch, discarded=["t1", "c1"])
+        w.queue["build"]["items"] = [{"id": "q1", "text": "lint"}]
+        removed = _removing(w)
+        res = w.move()
+        assert res["state"] == "rolled_back" and res["code"] == "device_refused", res
+        assert w.abort_bodies == [{"transfers": ["t1", "c1"]}]
+        assert res["cleanup"] == "" and removed == [] and S.is_sleeping("build")
+        assert [i["text"] for i in w.queue["build"]["items"]] == ["lint"]
+        assert Hd.stays("build") == "too much waiting for it to carry"
+        with pytest.raises(Hd.Refusal) as got:
+            Hd.checks("build", auto=True)
+        assert "rig refused its first prompt" in got.value.message
+
+    def test_what_waits_is_measured_for_the_sessions_real_state(
+        self, tmp_path, monkeypatch
+    ):
+        """Second read #7: a session waiting for memory carries "While you
+        were waiting for memory", longer than "asleep": measured as that."""
+        from backend.web.core import session_handoff as SH
+
+        empty = {"queue": [{"id": "q1", "text": ""}], "mail": [], "unread": 0}
+        head = SH.prompt_bytes(Hd.carried_text(empty, Hd.DORMANT_ASLEEP))
+        text = "x" * (SH.FIRST_PROMPT_MAX_BYTES - head)
+        c = dict(empty, queue=[{"id": "q1", "text": text}])
+        assert SH.prompt_bytes(Hd.carried_text(c, Hd.DORMANT_ASLEEP)) == 100_000
+        assert Hd.carry_refusal(c, Hd.DORMANT_ASLEEP) == ""
+        assert "bytes, more than one prompt holds" in Hd.carry_refusal(
+            c, Hd.DORMANT_WAITING
+        )
+        w = _asleep_world(tmp_path, monkeypatch)
+        S.drop("build")
+        monkeypatch.setattr(G, "waiting", lambda t: {"title": t, "position": 1})
+        w.queue["build"]["items"] = [{"id": "q1", "text": text}]
+        with pytest.raises(Hd.Refusal) as got:
+            Hd.checks("build", auto=True)
+        assert got.value.code == "too_much_waiting"
 
     def test_more_unread_messages_than_a_move_carries_refuses_it(
         self, tmp_path, monkeypatch

@@ -426,6 +426,52 @@ def prune(
     return gone
 
 
+def discard(
+    tid: str,
+    from_device: str,
+    *,
+    verified: bool = False,
+    in_use: Callable[[str], bool] = lambda p: False,
+) -> bool:
+    """Remove the received transfer ``tid`` at its sender's request → whether
+    it went. Only one ``from_device`` sent (its folder name,
+    :func:`device_label`), one sent over a verified link only for a
+    verified caller, and never one a live session works in (``in_use``:
+    a bundle's checkout is a session's folder). Never raises."""
+    try:
+        if not isinstance(tid, str) or not _ID_RE.match(tid):
+            return False
+        sender = device_label(from_device)
+        if sender == "unknown-device":
+            return False
+        base = os.path.realpath(root())
+        dest = os.path.join(base, sender, tid)
+        with _LOCK:
+            try:
+                with open(dest + ".json", encoding="utf-8") as f:
+                    rec = json.load(f)
+            except (OSError, ValueError):
+                return False
+            if not isinstance(rec, dict) or rec.get("id") != tid:
+                return False
+            if str(rec.get("from_device") or "") != sender:
+                return False
+            if rec.get("from_verified") and not verified:
+                return False
+            if os.path.islink(dest) or os.path.realpath(dest) != dest:
+                return False
+            if in_use(dest) or in_use(str(rec.get("path") or "")):
+                return False
+            shutil.rmtree(dest, ignore_errors=True)
+            try:
+                os.unlink(dest + ".json")
+            except OSError:
+                pass
+            return not os.path.lexists(dest)
+    except Exception:  # noqa: BLE001
+        return False
+
+
 def list_transfers() -> List[dict]:
     """Every received transfer's record, newest first."""
     out: List[dict] = []

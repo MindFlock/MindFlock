@@ -44,7 +44,15 @@ other device has proved it holds exactly the same work:
    abort.
 8. **Any failure rolls back**: the half-made session there is closed; this
    one keeps running as if nothing happened. The device dying mid-move is
-   such a failure (a timeout).
+   such a failure (a timeout). A move stopped after its transfers went but
+   before a copy was made asks the device to drop them
+   (:func:`discard_sent`).
+
+The copy's first prompt (the brief, or the continued line) is measured
+whole against ``session_handoff.FIRST_PROMPT_MAX_BYTES`` after the snapshot
+and BEFORE step 4 (:func:`first_prompts`, :func:`first_prompt_refusal`),
+with headroom for what only sending tells; too long is refused there, with
+nothing sent, and remembered (:func:`prompt_refused`).
 
 Every step is one line of the decision log; an automatic move announces
 itself (``placement.moved``) with "Move it back" (:func:`undo`), which is the
@@ -1461,6 +1469,56 @@ def abort(hid: str) -> Dict[str, Any]:
     return {"ok": True, "title": title, "queued": queued}
 
 
+def discard_sent(
+    hid: str, transfers: Any, device: str, verified: bool = False
+) -> List[str]:
+    """The sender's move ``hid`` stopped before a copy was made here (no
+    record of it: its first prompt was refused, here or there, or a step
+    after the transfers failed): the inbox transfers it names (its patch,
+    its bundle, its conversation) leave the inbox → the ids removed. Only
+    ones ``device`` itself sent (:func:`inbox.discard`), never one a session
+    here works in, and nothing at all while a copy for ``hid`` exists (its
+    abort closes that copy instead). Never raises."""
+    from backend.web.core import inbox as _inbox
+
+    if received(hid) is not None or not isinstance(transfers, list):
+        return []
+    folders: List[str] = []
+    try:
+        for inst in list(_srv().ENGINE.instances.values()):
+            try:
+                folders.append(str(inst.GetWorktreePath() or ""))
+            except Exception:  # noqa: BLE001
+                pass
+            folders.append(str(getattr(inst, "Path", "") or ""))
+        folders = [os.path.realpath(f) for f in folders if f]
+    except Exception:  # noqa: BLE001
+        return []  # can't tell what is in use: nothing goes
+
+    def in_use(path: str) -> bool:
+        if not path:
+            return False
+        real = os.path.realpath(path)
+        return any(f == real or f.startswith(real + os.sep) for f in folders)
+
+    gone: List[str] = []
+    for tid in transfers[:8]:
+        if isinstance(tid, str) and _inbox.discard(
+            tid, device, verified=verified, in_use=in_use
+        ):
+            gone.append(tid)
+    if gone:
+        _log_line(
+            "move.discarded",
+            "",
+            device,
+            "the move from %s made no session here: %d transfer%s it sent for "
+            "it left the inbox" % (device, len(gone), "" if len(gone) == 1 else "s"),
+            hid,
+        )
+    return gone
+
+
 #: A "closing" record (an abort holding a copy whose hold had ended, while
 #: the copy closes) that outlives this was never closed: it is reopened.
 CLOSING_MAX_S = 120.0
@@ -2075,6 +2133,13 @@ def checks(
     ``unchecked`` (what could not be checked) until the person says move
     anyway (``unchecked_ok``).
 
+    What waits for an asleep or memory-waiting session must fit the copy's
+    first prompt (:func:`carry_refusal`, for its real state). A session
+    whose whole first prompt a move measured too long (:func:`move`, before
+    anything was sent) stays refused for an automatic move while what waits
+    for it is unchanged (:func:`prompt_refused`); by hand it is measured
+    again.
+
     An automatic move (``auto``) also never takes a session that works in
     the person's own folder (in place), was moved here in the last hour,
     could travel only as a bundle, or serves a port (SPEC §13.1); each
@@ -2148,9 +2213,16 @@ def checks(
         )
     if draft is None:
         unknown.append("whether its prompt box holds text you typed and did not send")
+    carried = carried_input(title) if dorm else None
     if dorm:
         # What waits for it travels whole in the brief, or it does not move.
-        _refuse_carry(title, carried_input(title))
+        _refuse_carry(title, carried, dorm)
+    if auto:
+        # Its first prompt was measured too long and nothing it carries has
+        # changed since: an automatic mover does not pick it again.
+        said = prompt_refused(title, carried, dorm)
+        if said:
+            raise Refusal(409, "too_much_waiting", said)
     if row.get("flight") and str((row.get("flight") or {}).get("state") or "") in (
         "running",
         "flying",
@@ -2321,20 +2393,25 @@ async def _wait_verified(
 
 
 async def _rollback_remote(
-    dev: dict, name: str, hid: str = "", keep_into: str = ""
+    dev: dict,
+    name: str,
+    hid: str = "",
+    keep_into: str = "",
+    transfers: Optional[List[str]] = None,
 ) -> str:
     """Close the half-made session there — by its move id (the device closes
     the copy it made for THIS move; works with no name, after a restart) and
     by name. Prompts a person queued there meanwhile come back into
-    ``keep_into``'s queue here (the brief excepted). → "" or what to do by
-    hand."""
+    ``keep_into``'s queue here (the brief excepted). ``transfers``: the inbox
+    transfers this move sent there; when the device made no copy for it,
+    it drops them (:func:`discard_sent`). → "" or what to do by hand."""
     from backend.web.core import remote as _remote
 
     if hid:
         st, body = await _remote.post_json(
             dev,
             "/api/placement/handoff/%s/abort" % urllib.parse.quote(hid, safe=""),
-            {},
+            {"transfers": list(transfers)} if transfers else {},
             30.0,
         )
         if st == 200 and isinstance(body, dict) and not body.get("gone"):
@@ -2358,14 +2435,31 @@ async def _rollback_remote(
             # The device has no record of this move: it never made the copy,
             # or settled it itself (closed, or parked with a To-do there).
             # NOTHING is closed by name — a session of that name there now
-            # may be a person's own.
-            return ""
+            # may be a person's own. What was sent for it is dropped there.
+            return _left_in_inbox(dev, transfers, body.get("discarded"))
     # Not answered: nothing is closed by name. The copy there (if any) is
     # still held by its record, and is parked with a To-do when it expires.
+    if not name and transfers:
+        return _left_in_inbox(dev, transfers, [])
     return (
         "%s could not be asked to close the copy of %s: if it is there, it "
         "waits, parked, with a To-do on %s — close it there"
         % (dev["key"], name or "this session", dev["key"])
+    )
+
+
+def _left_in_inbox(dev: dict, transfers: Optional[List[str]], discarded: Any) -> str:
+    """ "" when every transfer this move sent was dropped there, else the
+    sentence for the person: they wait in that device's inbox (an older
+    MindFlock there does not drop them; its inbox clean-up does, later)."""
+    gone = set(discarded) if isinstance(discarded, list) else set()
+    left = [t for t in transfers or [] if t not in gone]
+    if not left:
+        return ""
+    return (
+        "%d file transfer%s sent for this move stayed in %s's inbox (Files "
+        "received there); nothing was started from them"
+        % (len(left), "" if len(left) == 1 else "s", dev.get("host") or dev["key"])
     )
 
 
@@ -2499,8 +2593,8 @@ CARRY_MAX_MESSAGES = 50
 #: brief becomes one prompt typed into the copy's agent, held to
 #: ``session_handoff.FIRST_PROMPT_MAX_BYTES`` in BYTES (the house cap on a
 #: generated prompt): text under this count can still be over that, so the
-#: carried text is measured in bytes too, and the whole first prompt again
-#: before the create (:func:`_refuse_long_brief`).
+#: carried text is measured in bytes too, and the whole first prompt before
+#: anything is sent (:func:`first_prompt_refusal`).
 CARRY_MAX_CHARS = 100_000
 
 
@@ -2542,11 +2636,13 @@ def carried_input(title: str) -> Dict[str, Any]:
     return out
 
 
-def carry_refusal(carried: Optional[Dict[str, Any]]) -> str:
+def carry_refusal(carried: Optional[Dict[str, Any]], dorm: str) -> str:
     """Why what waits for a dormant session can't travel whole in the copy's
     brief ("" when it can): more unread messages than a move carries, or
     more text than one brief holds. Nothing a person or agent wrote may be
-    cut or left behind by a move, so then it doesn't move."""
+    cut or left behind by a move, so then it doesn't move. ``dorm``: its
+    state now (:func:`dormant`): the text measured is the one that would
+    travel for it (:func:`carried_text`)."""
     c = carried or {}
     if c.get("error"):
         return "MindFlock couldn't tell what waits for it: %s" % c["error"]
@@ -2568,11 +2664,11 @@ def carry_refusal(carried: Optional[Dict[str, Any]]) -> str:
         )
     # The limit the copy's first prompt is held to is in BYTES (and control
     # characters are escaped): text under the character count can still be
-    # over it. Measured here, before anything is sent; the whole first
-    # prompt is measured again once it is written (:func:`_refuse_long_brief`).
+    # over it. Measured here, in checks(); the whole first prompt around it
+    # is measured before anything is sent (:func:`first_prompt_refusal`).
     from backend.web.core import session_handoff as _handoff_conv
 
-    nbytes = _handoff_conv.prompt_bytes(carried_text(c, DORMANT_ASLEEP))
+    nbytes = _handoff_conv.prompt_bytes(carried_text(c, dorm))
     if nbytes > _handoff_conv.FIRST_PROMPT_MAX_BYTES:
         return (
             "its queued prompts and unread messages come to %s bytes, more than "
@@ -2582,8 +2678,8 @@ def carry_refusal(carried: Optional[Dict[str, Any]]) -> str:
     return ""
 
 
-def _refuse_carry(title: str, carried: Optional[Dict[str, Any]]) -> None:
-    why = carry_refusal(carried)
+def _refuse_carry(title: str, carried: Optional[Dict[str, Any]], dorm: str) -> None:
+    why = carry_refusal(carried, dorm)
     if why and (carried or {}).get("error"):
         raise Refusal(
             409,
@@ -2600,24 +2696,139 @@ def _refuse_carry(title: str, carried: Optional[Dict[str, Any]]) -> None:
         )
 
 
-def _refuse_long_brief(title: str, *prompts: str) -> None:
-    """The copy's first prompt, measured whole in bytes before the create:
-    the brief (task, work, what waited for it, the conversation's summary)
-    and the continued line that may take its place there. The receiver
-    refuses one over :data:`session_handoff.FIRST_PROMPT_MAX_BYTES` rather
-    than cut it, so the move is refused here first, with nothing made there
-    and nothing taken off this session."""
+# -- the copy's first prompt, whole ------------------------------------------ #
+#: A conversation that could not travel puts its reason in the first
+#: prompt's head ("Continued from a summary (<reason>)."), cut to this many
+#: characters. It is known only once the conversation was sent, so the
+#: measure before sending allows for its longest.
+CONV_REASON_CHARS = 300
+#: The bundle way's brief names files known only once the bundle exists and
+#: the device unpacked it (what was left out as secrets, what lost its
+#: executable bit): each list is ``send_session.name_list(names, 20)`` with
+#: names cut to 120 characters, so at most this many characters
+#: (20 names, 19 separators, " and N more"), each at most 4 UTF-8 bytes.
+_NAME_LIST_CHARS = 20 * 120 + 19 * 2 + len(" and 1000000000 more")
+#: The draft's stand-ins for those lists: one short name each, so the
+#: sentences around them are counted exactly.
+_BUNDLE_DRAFT = {"scope": "", "left_out": ["?"], "exec_stripped": ["?"]}
+
+
+def first_prompt_headroom(bundle_way: bool) -> int:
+    """Bytes the brief may still grow by after the measure made before
+    anything is sent: the conversation's reason (:data:`CONV_REASON_CHARS`)
+    and, the bundle way, the two file lists only the bundle and the device
+    know. A bound, never a guess: the measure refuses what could be over."""
+    room = 4 * CONV_REASON_CHARS + len(" ()")
+    if bundle_way:
+        room += 2 * 4 * _NAME_LIST_CHARS
+    return room
+
+
+def first_prompts(
+    core: str,
+    snap: Dict[str, Any],
+    carried: Optional[Dict[str, Any]],
+    dorm: str,
+    here: str,
+    there: str,
+    kind: str,
+    summary: str,
+    reason: str = "",
+) -> Tuple[str, str]:
+    """The copy's two possible first prompts → ``(brief, continued)``: the
+    brief (``core`` = ``send_session.build_brief``'s text, then what was
+    restored, what waited for it, the conversation's summary) and the
+    continued line that takes its place there when the conversation
+    continues. Pure: the same pieces give the same text, so what is measured
+    before anything is sent is what is sent."""
     from backend.web.core import session_handoff as _handoff_conv
 
-    for text in prompts:
-        why = _handoff_conv.too_long(text)
-        if why:
-            raise Refusal(
-                409,
-                "too_much_waiting",
-                "%s can't move now: %s — wake it here so it reads what waits "
-                "for it, or shorten its queue, then move it" % (title, why),
+    waited = carried_text(carried, dorm)
+    brief = (
+        _handoff_conv.summary_brief(
+            None, core + _brief_tail(snap) + waited, here, reason, summary=False
+        )
+        + summary
+    )
+    continued = (
+        _handoff_conv.continued_prompt(here, there, kind) + _secrets_note(snap) + waited
+    )
+    return brief, continued
+
+
+def first_prompt_refusal(brief: str, continued: str, headroom: int = 0) -> str:
+    """Why the copy's first prompt can't be sent ("" when it can): the
+    brief, with ``headroom`` bytes for what is known only once sent
+    (:func:`first_prompt_headroom`), or the continued line, over
+    :data:`session_handoff.FIRST_PROMPT_MAX_BYTES`. The receiver refuses one
+    over it rather than cut it (session_create.handoff_prompt_refusal)."""
+    from backend.web.core import session_handoff as _handoff_conv
+
+    limit = _handoff_conv.FIRST_PROMPT_MAX_BYTES
+    n = _handoff_conv.prompt_bytes(brief) + max(int(headroom), 0)
+    if n > limit:
+        return (
+            "its first prompt would be %s%s bytes, more than one prompt holds (%s)"
+            % (
+                "up to " if headroom > 0 else "",
+                format(n, ","),
+                format(limit, ","),
             )
+        )
+    return _handoff_conv.too_long(continued)
+
+
+def _prompt_refusal(title: str, why: str) -> Refusal:
+    return Refusal(
+        409,
+        "too_much_waiting",
+        "%s can't move now: %s — wake it here so it reads what waits for it, "
+        "or shorten its queue, then move it" % (title, why),
+        first_prompt=True,
+    )
+
+
+#: A move refused because the copy's first prompt won't fit is remembered
+#: for this long, or until what waits for the session changes: an automatic
+#: move (offload, wake it there) does not pick it again meanwhile (checks
+#: refuses it, stays says why). A move by hand always measures again; the
+#: refusal sends nothing, so trying costs a snapshot, never an upload.
+PROMPT_REFUSED_S = 3600.0
+_PROMPT_REFUSED: Dict[str, Dict[str, Any]] = {}
+
+
+def _waiting_key(carried: Optional[Dict[str, Any]], dorm: str) -> str:
+    import hashlib
+
+    text = carried_text(carried, dorm)
+    return hashlib.sha256(text.encode("utf-8", "replace")).hexdigest()
+
+
+def _remember_prompt_refused(
+    title: str, carried: Optional[Dict[str, Any]], dorm: str, message: str
+) -> None:
+    with _LOCK:
+        _PROMPT_REFUSED[title] = {
+            "at": time.time(),
+            "key": _waiting_key(carried, dorm),
+            "message": message,
+        }
+
+
+def prompt_refused(title: str, carried: Optional[Dict[str, Any]], dorm: str) -> str:
+    """The remembered first-prompt refusal of ``title`` ("" when none, when
+    it is older than :data:`PROMPT_REFUSED_S`, or when what waits for it is
+    no longer what was measured)."""
+    with _LOCK:
+        rec = _PROMPT_REFUSED.get(title)
+        if rec is None:
+            return ""
+        if time.time() - float(rec.get("at") or 0) > PROMPT_REFUSED_S or rec.get(
+            "key"
+        ) != _waiting_key(carried, dorm):
+            _PROMPT_REFUSED.pop(title, None)
+            return ""
+        return str(rec.get("message") or "")
 
 
 def carried_text(carried: Optional[Dict[str, Any]], dorm: str) -> str:
@@ -3000,7 +3211,14 @@ async def move(
     """Run the whole protocol (see the module docstring) → the finished move
     ``{id, title, device, state: "done"|"rolled_back"|"refused", ...}``.
     Raises nothing but a cancellation (whose move is resolved by
-    :func:`_resolve_one`): a refusal is ``state: "refused"`` with ``code``."""
+    :func:`_resolve_one`): a refusal is ``state: "refused"`` with ``code``.
+
+    A first prompt too long for the copy is refused after the snapshot,
+    BEFORE anything is sent (nothing there to undo, nothing taken off
+    here). Refused later (the exact re-measure, or the device's own 413),
+    the move is ``rolled_back`` and the device is asked to drop what it was
+    sent for it (:func:`_rollback_remote` with ``transfers``); either way
+    the refusal is remembered (:func:`prompt_refused`)."""
     from backend.web.core import placement_log as _log
     from backend.web.core import remote as _remote
     from backend.web.core import send_files as _send_files
@@ -3029,7 +3247,7 @@ async def move(
         dorm = dormant(title)
         carried = await run(carried_input, title) if dorm else None
         if dorm:
-            _refuse_carry(title, carried)
+            _refuse_carry(title, carried, dorm)
     except Refusal as r:
         # With what couldn't be checked (``unchecked``, ``ask``): a move back
         # asked over the device link carries the question to that device.
@@ -3047,6 +3265,9 @@ async def move(
     made_there = ""
     closed_here = ""
     brief = ""
+    # The inbox transfers this move sent there (patch, bundle, conversation):
+    # a move stopped before a copy was made asks the device to drop them.
+    sent_there: List[str] = []
     try:
         _set(
             title,
@@ -3080,6 +3301,43 @@ async def move(
         snap = await run(snapshot, wt, classify)
         if len(snap["patch"]) > max_patch_bytes():  # binary diffs can grow
             raise _too_big(title, len(snap["patch"]))
+        # The copy's first prompt, measured whole BEFORE anything is sent:
+        # every piece of it is read now (its reply, its work, the
+        # conversation's summary), and what only sending can tell (the
+        # bundle's file lists, why a conversation didn't travel) gets its
+        # longest as headroom. Too long = refused here, nothing sent.
+        found = await _find_checkout(dev, facts)
+        work = await run(_send.work_summary, facts)
+        try:
+            reply = await run(last_reply)
+        except Exception:  # noqa: BLE001 — the brief says "(no reply recorded)"
+            reply = ""
+        here = str(
+            _remote.self_identity().get("host")
+            or _remote.self_identity().get("key")
+            or "the other device"
+        )
+        there = str(dev.get("host") or dev["key"])
+        kind = _remote.move_kind(reason, auto)
+        summary = await run(_handoff_conv.summary_part, inst, here)
+        core = await _send._brief(
+            inst,
+            title,
+            facts,
+            work,
+            note,
+            lambda: reply,
+            run,
+            bundle=None if found[0] else dict(_BUNDLE_DRAFT),
+        )
+        draft, continued = first_prompts(
+            core, snap, carried, dorm, here, there, kind, summary
+        )
+        why = first_prompt_refusal(
+            draft, continued, first_prompt_headroom(not found[0])
+        )
+        if why:
+            raise _prompt_refusal(title, why)
         _set(
             title,
             step="snapshot: %d uncommitted file%s%s"
@@ -3119,15 +3377,22 @@ async def move(
                 }
                 landed = await _send_files.transfer(dev, manifest, [ppath])
                 transfer_id = str(landed.get("id") or "")
+                if transfer_id:
+                    sent_there.append(transfer_id)
             finally:
                 shutil.rmtree(tmp, ignore_errors=True)
             _set(title, step="patch sent (%s)" % _send_files.human(len(snap["patch"])))
         # 3 + 5. the branch, and the session started on it.
-        via, body = await _ship_branch(inst, title, dev, facts, run)
+        via, body = await _ship_branch(inst, title, dev, facts, run, found)
+        if body.get("_transfer"):
+            sent_there.append(str(body.pop("_transfer")))
         _set(title, step="branch sent as %s" % via)
         # T-103: the conversation itself, when it can travel (else the copy
         # continues from a summary; core.session_handoff).
         conv = await _handoff_conv.send_conversation(dev, inst, title, run)
+        conv_sent = str((conv.get("handoff") or {}).get("transfer") or "")
+        if conv_sent:
+            sent_there.append(conv_sent)
         _set(
             title,
             step=(
@@ -3136,29 +3401,28 @@ async def move(
                 else "conversation stays here: %s" % conv["reason"]
             ),
         )
-        work = await run(_send.work_summary, facts)
-        brief = await _send._brief(
+        # The same pieces as the measure above, now with what sending told
+        # (the bundle's lists, the conversation's reason).
+        core = await _send._brief(
             inst,
             title,
             facts,
             work,
             note,
-            last_reply,
+            lambda: reply,
             run,
             bundle=body.pop("_bundle", None),
         )
-        here = str(
-            _remote.self_identity().get("host")
-            or _remote.self_identity().get("key")
-            or "the other device"
-        )
-        brief += _brief_tail(snap) + carried_text(carried, dorm)
-        brief = await run(
-            _handoff_conv.summary_brief,
-            inst,
-            brief,
+        brief, continued = first_prompts(
+            core,
+            snap,
+            carried,
+            dorm,
             here,
-            "" if conv["ok"] else conv["reason"],
+            there,
+            kind,
+            summary,
+            "" if conv["ok"] else str(conv["reason"] or "")[:CONV_REASON_CHARS],
         )
         handoff = {
             "id": mid,
@@ -3167,24 +3431,16 @@ async def move(
             "tree": snap["tree"],
         }
         if conv["ok"]:
-            handoff["conversation"] = dict(
-                conv["handoff"],
-                prompt=_handoff_conv.continued_prompt(
-                    here,
-                    str(dev.get("host") or dev["key"]),
-                    _remote.move_kind(reason, auto),
-                )
-                + _secrets_note(snap)
-                + carried_text(carried, dorm),
-            )
+            handoff["conversation"] = dict(conv["handoff"], prompt=continued)
         elif conv.get("handoff"):
             handoff["conversation"] = conv["handoff"]  # landed damaged: dropped there
-        # Whole, in bytes, against the receiver's limit: refused, not cut.
-        _refuse_long_brief(
-            title,
-            brief,
-            str((handoff.get("conversation") or {}).get("prompt") or ""),
-        )
+        # Again, exactly, against the receiver's limit: the measure before
+        # sending allowed for the parts known only now, so this refuses only
+        # if that bound was wrong — and then what was sent is dropped there
+        # (the rollback below).
+        why = first_prompt_refusal(brief, continued if conv["ok"] else "")
+        if why:
+            raise _prompt_refusal(title, why)
         body.update(
             prompt=brief,
             handoff=handoff,
@@ -3355,35 +3611,62 @@ async def move(
                 finished=time.time(),
             )
         else:
-            hand = ""
-            if made_there or _MOVES.get(title, {}).get("creating"):
-                try:
-                    hand = await _rollback_remote(
-                        dev, made_there, hid=mid, keep_into=title
-                    )
-                except Exception:  # noqa: BLE001
-                    hand = "close %s on %s by hand" % (
-                        made_there or "the copy",
-                        dev["key"],
-                    )
-            res = dict(
-                base,
-                state="rolled_back",
-                code=code,
-                error=msg,
-                remote_title=made_there,
-                cleanup=hand,
-                finished=time.time(),
-            )
-            _log.record(
-                "move.rolled_back",
-                title,
-                dev["key"],
-                "%s — %s stays here, nothing lost%s"
-                % (msg, title, ("; " + hand) if hand else ""),
-                auto=auto,
-                id=mid,
-            )
+            extra = getattr(err, "extra", None) or {}
+            prompt_said = ""
+            if extra.get("first_prompt"):
+                prompt_said = msg
+            elif code == "device_refused" and extra.get("device_status") == 413:
+                # The device's own limit refused the first prompt.
+                prompt_said = _prompt_refusal(
+                    title,
+                    "%s refused its first prompt (%s)"
+                    % (dev["key"], extra.get("device_error") or "too long"),
+                ).message
+            if prompt_said:
+                # Remembered, so an automatic mover does not pick it again
+                # while what waits for it is unchanged (checks, stays).
+                _remember_prompt_refused(title, carried, dorm, prompt_said)
+            creating = bool(_MOVES.get(title, {}).get("creating"))
+            if extra.get("first_prompt") and not (made_there or creating or sent_there):
+                # Measured too long before anything was sent: a refusal,
+                # with nothing to undo there or here.
+                res = dict(base, state="refused", code=code, error=msg)
+                _log.record("move.refused", title, dev["key"], msg, auto=auto, id=mid)
+            else:
+                hand = ""
+                if made_there or creating or sent_there:
+                    # The copy there, or (none made) what was sent for it.
+                    try:
+                        hand = await _rollback_remote(
+                            dev,
+                            made_there,
+                            hid=mid,
+                            keep_into=title,
+                            transfers=list(sent_there),
+                        )
+                    except Exception:  # noqa: BLE001
+                        hand = "close %s on %s by hand" % (
+                            made_there or "the copy",
+                            dev["key"],
+                        )
+                res = dict(
+                    base,
+                    state="rolled_back",
+                    code=code,
+                    error=msg,
+                    remote_title=made_there,
+                    cleanup=hand,
+                    finished=time.time(),
+                )
+                _log.record(
+                    "move.rolled_back",
+                    title,
+                    dev["key"],
+                    "%s — %s stays here, nothing lost%s"
+                    % (msg, title, ("; " + hand) if hand else ""),
+                    auto=auto,
+                    id=mid,
+                )
     except BaseException:
         # Cancelled (a shutdown, a dropped task): left for _resolve_one, now
         # in this process and, written down, after a restart.
@@ -3438,29 +3721,42 @@ def _brief_tail(snap: Dict[str, Any]) -> str:
     return "".join(parts)
 
 
+async def _find_checkout(dev: dict, facts: dict) -> Tuple[str, str]:
+    """``(path there, its remote's name)`` when ``dev`` has a checkout of the
+    session's repository (the branch travels the git way), else ``("", "")``
+    (the bundle way). Only asks: nothing is sent."""
+    from backend.web.core import send_session as _send
+
+    if not facts.get("url"):
+        return "", ""
+    try:
+        path, there_remote, _matched = await _send.find_repo(dev, facts)
+    except Refusal as r:
+        if r.code != "repo_missing":
+            raise
+        return "", ""
+    return (str(path), str(there_remote)) if path else ("", "")
+
+
 async def _ship_branch(
-    inst, title: str, dev: dict, facts: dict, run
+    inst, title: str, dev: dict, facts: dict, run, found: Tuple[str, str]
 ) -> Tuple[str, Dict[str, Any]]:
-    """Push (the device has a checkout) or bundle → ``(via, create body)``."""
+    """Push (``found``: the device's checkout, :func:`_find_checkout`) or
+    bundle → ``(via, create body)``; the bundle's inbox transfer is
+    ``body["_transfer"]``."""
     from backend.web.core import send_files as _send_files
     from backend.web.core import send_session as _send
     from backend.web.core import session_bundle as _bundle
     from backend.web.core import remote as _remote
 
-    if facts.get("url"):
-        try:
-            path, there_remote, _matched = await _send.find_repo(dev, facts)
-        except Refusal as r:
-            if r.code != "repo_missing":
-                raise
-            path = ""
-        if path:
-            await run(_send.push, facts)
-            return "git", {
-                "repo_path": path,
-                "base_ref": "%s/%s" % (there_remote, facts["branch"]),
-                "continue_branch": facts["branch"],
-            }
+    path, there_remote = found
+    if path:
+        await run(_send.push, facts)
+        return "git", {
+            "repo_path": path,
+            "base_ref": "%s/%s" % (there_remote, facts["branch"]),
+            "continue_branch": facts["branch"],
+        }
     # The bundle way.
     top = await run(_send._out, facts["wt"], "rev-parse", "--show-toplevel")
     extra = await run(_send_files.baseline_paths, top or facts["wt"])
@@ -3505,6 +3801,7 @@ async def _ship_branch(
         "repo_path": str(landed.get("path") or ""),
         "in_place": True,
         "_bundle": exp,
+        "_transfer": str(landed.get("id") or ""),
     }
 
 
@@ -3795,6 +4092,7 @@ def _reset_for_tests() -> None:
         _RECEIVED_INST.clear()
         _ELSEWHERE.clear()
         _DROPPED_TODO.clear()
+        _PROMPT_REFUSED.clear()
         _PENDING = None
         _RECEIVED_LOADED = False
     _input_hold._reset_for_tests()
