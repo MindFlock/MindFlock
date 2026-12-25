@@ -1226,6 +1226,12 @@ async def lifespan(app: FastAPI):
 
     if _marker_sweep.enabled():
         _register_task(_marker_sweep.run_loop(sys.modules[__name__]))
+    # Shared conversation history that waits for a session to let go of an
+    # account (core.history_sweep): retried every minute. Off under pytest.
+    from backend.web.core import history_sweep as _history_sweep
+
+    if _history_sweep.enabled():
+        _register_task(_history_sweep.run_loop(sys.modules[__name__]))
     # Leftover worktrees (core.worktree_gc_driver): per cleanup.mode, collect
     # the provably safe ones (auto) or say once that there is space to
     # reclaim (ask, the default). Rare, on the ticks' pool; off under pytest.

@@ -18,9 +18,12 @@ conversation, by the pool's ``on_limit``:
   above, No leaves them waiting for the reset.
 * ``wait``: nothing moves; the session says when the account resets.
 
-The conversation. While the pool shares history (``pool_share_state`` "on")
-the next account reads the same transcript. Otherwise (off, pending) the one
-transcript is copied first (``profile_home.carry_transcript``). A transcript
+The conversation. Where both accounts read one history folder (the pool
+shares history and both are linked) the next account reads the same
+transcript. Otherwise (sharing off or pending, an account whose merge still
+waits for a session, a folder that could not be linked) the one transcript is
+copied first (``profile_home.carry_transcript``, which tells the two apart
+and copies only when the folders differ). A transcript
 that cannot be carried is never resumed half there: the session starts a new
 conversation on the next account from a summary of the old one
 (``session_handoff.for_session``) and the line says so. Codex never resumes
@@ -752,13 +755,26 @@ def _start(srv, inst, title: str, plan: dict, now: float, batch: str) -> bool:
         how, reason = "summary", CODEX_SUMMARY_REASON
     elif not tid:
         how = "summary"
-    elif ph.pool_share_state(plan["agent"]) != "on":
+    else:
+        # Every resume makes sure the next account can read the transcript:
+        # a no-op ("shared") where both accounts read one folder, a copy of
+        # the one file where they do not (sharing off or pending, or on with
+        # an account whose merge still waits for a session or whose folder
+        # this computer could not link). With sharing on, a carry that finds
+        # nothing to do resumes as before: the pool reads one folder.
         try:
             wt = inst.GetWorktreePath() or getattr(inst, "Path", "") or ""
         except Exception:  # noqa: BLE001
             wt = getattr(inst, "Path", "") or ""
+        shared = ph.pool_share_state(plan["agent"]) == "on"
         carried = ph.carry_transcript(plan["agent"], plan["from"], plan["to"], tid, wt)
-        if not carried.get("ok"):
+        if not carried.get("ok") and shared:
+            _info(
+                "limit-switch: %s: nothing carried, the pool shares history (%s)",
+                title,
+                carried.get("reason"),
+            )
+        elif not carried.get("ok"):
             how = "summary"
             reason = (
                 "Couldn't make the conversation readable on %s; it starts fresh "
