@@ -65,10 +65,18 @@ test('the first-run hand-off is ?setup=1 behind the first-launch marker', () => 
   assert.ok(mainJs.includes("'first-launch.json'"))
 })
 
-test('the Gatekeeper note is on the not-installed state and macOS-gated', () => {
-  assert.ok(html.includes('id="ni-gatekeeper"'))
-  assert.ok(html.includes('Privacy &amp; Security'))
-  assert.ok(/ni-gatekeeper'\)\.hidden = \(diag\.platform !== 'darwin'\)/.test(pageScript()))
+// The not-installed state is the first run's step 1 (SPEC §10.1). It used to
+// carry a macOS Gatekeeper note, dropped with T-081: the note sat inside an
+// app macOS had already let open, so it never helped anyone get there.
+test('the not-installed state is the first run step 1, with the consent line above Continue', () => {
+  const start = html.indexOf('<section id="s-not-installed"')
+  const body = html.slice(start, html.indexOf('</section>', start))
+  assert.ok(body.includes('Welcome to your flock'))
+  assert.ok(body.includes('Who does the work?'))
+  const consent = body.indexOf('It installs into your home folder and may ask for your password once.')
+  const cont = body.indexOf('id="do-install"')
+  assert.ok(consent > 0 && cont > consent, 'the consent line sits right above Continue')
+  assert.ok(!html.includes('ni-gatekeeper'))
 })
 
 test('a broken engine has its own screen with the reinstall button, ahead of a failed transcript', () => {
