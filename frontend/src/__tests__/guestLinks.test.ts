@@ -17,7 +17,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { GuestLink, Instance } from "../api/types";
 import { _resetLockedRows, guestNote, lockedRows, splitLockedRows } from "../lib/guest";
 import { guestLinkLine, killedText, tunnelLine } from "../components/settings/screens/peer/GuestLinks";
-import { guestBarText } from "../components/sidebar/GuestBar";
+import { guestLinksText, guestRowWords, tunnelWords } from "../components/sidebar/PeopleGroups";
 
 vi.mock("../lib/sessionActions", () => ({ selectSession: vi.fn() }));
 vi.mock("../lib/toast", () => ({ toast: vi.fn() }));
@@ -36,6 +36,9 @@ import {
 
 const SIDEBAR = Object.values(
   import.meta.glob<string>("../components/sidebar/Sidebar.tsx", { query: "?raw", import: "default", eager: true })
+)[0];
+const BOTTOM = Object.values(
+  import.meta.glob<string>("../components/bars/BottomBar.tsx", { query: "?raw", import: "default", eager: true })
 )[0];
 const QUERIES = Object.values(
   import.meta.glob<string>("../state/queries.ts", { query: "?raw", import: "default", eager: true })
@@ -64,7 +67,7 @@ const ROW = Object.values(
   import.meta.glob<string>("../components/sidebar/SidebarRow.tsx", { query: "?raw", import: "default", eager: true })
 )[0];
 const BAR = Object.values(
-  import.meta.glob<string>("../components/sidebar/GuestBar.tsx", { query: "?raw", import: "default", eager: true })
+  import.meta.glob<string>("../components/sidebar/PeopleGroups.tsx", { query: "?raw", import: "default", eager: true })
 )[0];
 
 const row = (title: string, extra: Partial<Instance> = {}): Instance =>
@@ -141,11 +144,16 @@ describe("the wiring", () => {
     expect(PEOPLE).toContain("<GuestLinks />");
   });
 
-  it("the kill switch is on the People block and on the rail, both DELETE /api/guests/tunnel", () => {
+  it("the kill switch is on the People block and in the bottom bar's End all, both DELETE /api/guests/tunnel", () => {
     expect(GUESTS).toMatch(/id="peer-guests-kill-btn"[\s\S]{0,600}Kill the connection/);
     expect(GUESTS).toMatch(/api<\{ revoked: number \}>\("\/api\/guests\/tunnel", \{ method: "DELETE" \}\)/);
-    expect(SIDEBAR).toContain('import { GuestBar } from "./GuestBar";');
-    expect(SIDEBAR).toMatch(/<OfflineBar \/>\s*<GuestBar \/>/);
+    // Ledger S16: an item in the bottom bar, only while any link is open,
+    // whose popover has End all — no longer a strip in the sidebar.
+    expect(BAR).toMatch(/api<\{ revoked: number \}>\("\/api\/guests\/tunnel", \{ method: "DELETE" \}\)/);
+    expect(BAR).toMatch(/id="guest-end-all"[\s\S]{0,400}End all/);
+    expect(BAR).toMatch(/registerBarItem\(\{\s*id: GUESTS_ITEM_ID,\s*bar: "bottom",/);
+    expect(BOTTOM).toContain('import "../sidebar/PeopleGroups";');
+    expect(SIDEBAR).not.toContain("GuestBar");
   });
 
   it("the link's public address comes from the tunnel and the block polls while it starts", () => {
@@ -294,7 +302,7 @@ describe("the words", () => {
     expect(guestNote({ label: "", sessions: ["a", "b"] })).toBe("Guest link — 2 sessions");
   });
 
-  it("tunnelLine / killedText / guestBarText", () => {
+  it("tunnelLine / killedText / guestLinksText", () => {
     const t = (state: string, extra = {}) => ({ state, url: "", installed: true, error: "", reason: "", ...extra });
     expect(tunnelLine(t("up"), 1)).toMatch(/^Public link up/);
     expect(tunnelLine(t("starting"), 1)).toMatch(/^Starting the public link/);
@@ -303,9 +311,19 @@ describe("the words", () => {
     expect(tunnelLine(t("off"), 0)).toBe("");
     expect(killedText(0)).toBe("Guest access cut — public link closed.");
     expect(killedText(2)).toBe("Guest access cut — 2 links revoked, public link closed.");
-    expect(guestBarText(1, t("up"))).toBe("1 guest link · public link up");
-    expect(guestBarText(2, t("starting"))).toBe("2 guest links · public link starting…");
-    expect(guestBarText(1, null)).toBe("1 guest link");
+    expect(guestLinksText(1, t("up"))).toBe("1 guest link");
+    expect(guestLinksText(2, t("starting"))).toBe("2 guest links");
+    expect(guestLinksText(1, null)).toBe("1 guest link");
+    // No link, the public address up: still shown, so it can be ended.
+    expect(guestLinksText(0, t("up"))).toBe("Public link up");
+    expect(guestLinksText(0, t("starting"))).toBe("Public link starting…");
+    // Nothing open: the item is not drawn.
+    expect(guestLinksText(0, t("off"))).toBe("");
+    expect(guestLinksText(0, null)).toBe("");
+    expect(tunnelWords(t("up"))).toBe("public link up");
+    expect(tunnelWords(null)).toBe("on your network");
+    expect(guestRowWords({ name: "Pat", label: "", sessions: ["a", "b"] })).toEqual({ who: "Pat", opens: "Opens a, b" });
+    expect(guestRowWords({ name: "", label: "", sessions: [] })).toEqual({ who: "Not opened yet", opens: "Opens no session" });
   });
 
   it("guestLinkLine", () => {

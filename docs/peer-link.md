@@ -115,8 +115,9 @@ appear on their rail at once. Then either of you can share more sessions, or
    *B*** (with their connection state), the actions it refuses aren't
    offered, and the link card's **Open session** jumps to it.
 8. **Watch theirs.** When the person on the other end shares a folder, a
-   **Shared with you** row appears at the top of your rail (and **Watch their
-   session** on their link card). It opens their session: **Session** — their
+   row named "<their name>’s session" appears in their group in your sidebar,
+   under your computers (and **Watch their session** on their link card and
+   in the group label's ⋯). It opens their session: **Session** — their
    terminal as it looks now, refreshed every 1.5 s, colours only, read-only;
    **Files** — their shared folder, click a file to read it; **Changes** —
    their diff. A line at the bottom messages them (their agent sees it too).
@@ -1682,8 +1683,8 @@ back. `tests/e2e/test_join_trial.py` replays the whole walk
   each side's person name (else the hostname), the pill and People by the
   peer display name, and "… is driving" by the owner's person name, so on
   one machine both people were "EthanLaptop2026" in the chat. The gated
-  share shows twice on Ben's rail: the folder share's *Shared with you* row
-  and the `beta` row.
+  share shows twice on Ben's rail: the folder share's "<their name>’s
+  session" row and the `beta` row.
 
 ## Residual risks
 

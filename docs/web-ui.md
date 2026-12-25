@@ -10396,9 +10396,12 @@ labels above the inputs.
   ever talks to your devices; another MindFlock on the tailnet is never a
   source. Full field list: the `/api/settings/sync*` rows in
   [web-api.md → Authentication](web-api.md#authentication).
-- **Shared with you** (rail, `sidebar/PeerSharedRows.tsx`): above the session
-  list, one row per connected peer whose end reports a shared session
-  (`their_share` on `GET /api/peer`, polled every 10 s). It opens the
+- **A group per person** (sidebar, `sidebar/PeopleGroups.tsx`): one row per
+  connected peer whose end reports a shared session (`their_share` on
+  `GET /api/peer`, polled every 10 s), "Erik’s session", in that person's
+  group under the computers (with the rows they share over the link, or in a
+  group of its own); the group label's ⋯ has **Watch their session** and
+  **People settings…**. It opens the
   **shared-session viewer** (`PeerSessionViewer`, dialog `peer-session`):
   **Session** (their terminal, re-asked every 1.5 s, colours only —
   `lib/ansiSpans` renders spans, never HTML), **Files** (their folder; click to
