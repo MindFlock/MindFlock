@@ -9,7 +9,7 @@
  *   a hairline, + New    the primary button: New session · Alt+N
  *   ░ drag ░ the top box (centred on the window, ≤ 540 px; T-020) ░ drag ░
  *   bell · ⋯ More · ? Help · Settings
- *   [Windows/Linux: – □ ✕, drawn by the shell today (#mf-winctl); T-142]
+ *   [Windows/Linux: – □ ✕, drawn by the app (WindowControls, T-142)]
  *
  * The two side groups take equal flex so the box sits on the window's
  * centre, and keep their full width (min-width: max-content), so at 1024 px
@@ -25,7 +25,7 @@
  * says how many scheduled runs failed (the old Schedule button was the only
  * place that said so). */
 
-import { useEffect, useState, useSyncExternalStore, type CSSProperties } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import { useUi } from "../state/store";
 import { useTestPlans } from "../state/queries";
 import { Icon } from "../icons";
@@ -44,6 +44,7 @@ import { openWhatsNew } from "./whatsNew/WhatsNew";
 import { TopBoxField } from "./omnibox/TopBox";
 import { FeatureTips } from "./tips/FeatureTips";
 import { HelpMenu } from "./sidebar/HelpMenu";
+import { WindowControls } from "./WindowControls";
 import { registerBarItem } from "./bars/registry";
 import { useBarItemShown, useBarMenu } from "./bars/BarItem";
 import { btnClass } from "./ui/Button";
@@ -269,28 +270,6 @@ function TopBoxSlot({ showMic }: { showMic: boolean }) {
 
 // ---- the bar ------------------------------------------------------------------------
 
-/** The window buttons the desktop shell overlays at the right end
- * (#mf-winctl, electron/main.js) until the app draws its own (T-142): the
- * bar's right group ends where they begin. */
-function useWinctlWidth(): number {
-  const [w, setW] = useState(0);
-  useEffect(() => {
-    const read = () => {
-      const el = document.getElementById("mf-winctl");
-      setW(el ? Math.ceil(el.getBoundingClientRect().width) : 0);
-    };
-    read();
-    // The shell injects it after load; it never changes size after that.
-    const t = setTimeout(read, 1500);
-    window.addEventListener("resize", read);
-    return () => {
-      clearTimeout(t);
-      window.removeEventListener("resize", read);
-    };
-  }, []);
-  return w;
-}
-
 export function TopBar() {
   const sidebarHidden = useUi((s) => s.sidebarHidden);
   const toggleSidebar = useUi((s) => s.toggleSidebar);
@@ -308,7 +287,6 @@ export function TopBar() {
   const [mac] = useState(hasNativeWindowControls);
   // macOS hides the traffic lights in fullscreen: stop keeping their room.
   const [fullScreen, setFullScreen] = useState(false);
-  const winctl = useWinctlWidth();
   const dev = !!(typeof window !== "undefined" && (window as unknown as { mfshell?: { dev?: boolean } }).mfshell?.dev);
 
   // Whoever changed the theme (⋯, Settings → Appearance, Ctrl+Shift+L, a
@@ -345,7 +323,6 @@ export function TopBar() {
       aria-label="The upper bar"
       data-mac={mac ? "" : undefined}
       data-mac-lights={mac && !fullScreen ? "" : undefined}
-      style={winctl ? ({ "--winctl-w": winctl + "px" } as CSSProperties) : undefined}
       {...barMenu.targetProps}
     >
       <div className="tb-side tb-side-l">
@@ -394,6 +371,8 @@ export function TopBar() {
             <Icon name="gear" size={16} />
           </button>
         </Tooltip>
+        {/* Windows/Linux: – □ ✕ at the right end; nothing on macOS or in a browser. */}
+        <WindowControls />
       </div>
       {/* Feature tips (lib/featureTips): one card at a time, portalled. */}
       <FeatureTips />

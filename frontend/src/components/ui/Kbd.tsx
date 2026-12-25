@@ -11,6 +11,7 @@
  * on already carries the key (`aria-keyshortcuts`). */
 
 import type { ReactNode } from "react";
+import { shownKey } from "../../lib/platform";
 import "./form.css";
 
 export type KbdProps = {
@@ -29,7 +30,7 @@ export function Kbd({ children, keys, label, className }: KbdProps) {
       <span className={"ui-kbds" + (className ? " " + className : "")} {...(label ? { role: "img" } : {})} {...a11y}>
         {keys.map((k, i) => (
           <kbd key={i} className="ui-kbd">
-            {k}
+            {shownKey(k)}
           </kbd>
         ))}
       </span>
@@ -37,7 +38,7 @@ export function Kbd({ children, keys, label, className }: KbdProps) {
   }
   return (
     <kbd className={"ui-kbd" + (className ? " " + className : "")} {...a11y}>
-      {children}
+      {typeof children === "string" ? shownKey(children) : children}
     </kbd>
   );
 }

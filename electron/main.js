@@ -1681,53 +1681,77 @@ const SCROLLBAR_CSS = `
 ::-webkit-scrollbar-corner { background: transparent; }
 `
 
-// The web UI now ships its own full-width top bar (#topbar, 40px) which is the
-// native drag region (-webkit-app-region: drag). Here we only overlay the three
-// window buttons (min/max/close) at the top-right, over the top bar's empty drag
-// tail. No grid offset and no full-width drag strip -- that strip used to sit on
-// top of the top-bar buttons and swallow their clicks.
-const TITLEBAR_CSS = `
+// The window frame is the page's to draw (SPEC §5.1.1): the app's upper bar
+// is the title bar, and on Windows/Linux the app draws – □ ✕ at its right end
+// (frontend/src/components/WindowControls.tsx), pressing window.winctl. The
+// shell no longer lays buttons over the app.
+//
+// What stays is a fallback for a page that brings no buttons, so a frameless
+// window can always be minimized, maximized and closed: the shell's own pages
+// (offline.html, the pop-out's waiting and error pages) and an older engine's
+// UI. It is hidden by CSS the moment the page has buttons of its own
+// (`.mf-winctl-app`), so the app never shows two sets. Same place, size and
+// look as the app's: 46 × 38 px each at the top right, 10 px glyphs, Close
+// hovering the system's close red. Never on macOS (the system's traffic
+// lights). Ids start with "mf-" (loaderror.js leaves them out of the
+// server's words).
+const FALLBACK_FRAME_CSS = `
 #mf-winctl {
-  position: fixed; top: 0; right: 0; height: 40px;
-  display: flex; align-items: center; justify-content: flex-end;
-  -webkit-app-region: no-drag; z-index: 2147483647; background: transparent;
+  position: fixed; top: 0; right: 0; height: 38px;
+  display: flex; -webkit-app-region: no-drag; z-index: 2147483647;
 }
+body:has(.mf-winctl-app) #mf-winctl { display: none !important; }
 #mf-winctl .mf-wbtn {
   -webkit-app-region: no-drag;
-  width: 46px; height: 40px; display: flex; align-items: center; justify-content: center;
-  border: 0; background: transparent; color: var(--muted, #8a90a2);
-  font: 13px system-ui, 'Segoe UI', sans-serif; line-height: 1; cursor: pointer;
-  transition: background .12s ease, color .12s ease;
+  width: 46px; height: 38px; display: grid; place-items: center;
+  padding: 0; border: 0; border-radius: 0; background: transparent; cursor: default;
+  color: color-mix(in srgb, var(--text, #e4e5e9) 80%, transparent);
 }
-#mf-winctl .mf-wbtn:hover { background: rgba(125,86,244,.18); color: var(--text, #d7dae3); }
-#mf-winctl .mf-wbtn.mf-close:hover { background: #e5484d; color: #fff; }
+#mf-winctl .mf-wbtn svg { display: block; fill: none; stroke: currentColor; stroke-width: 1; shape-rendering: crispEdges; pointer-events: none; }
+#mf-winctl .mf-wbtn:hover { background: color-mix(in srgb, var(--text, #e4e5e9) 6%, transparent); color: var(--text, #e4e5e9); }
+#mf-winctl .mf-wbtn.mf-close:hover { background: #c42b1c; color: #fff; }
 `
 
-const TITLEBAR_JS = `
+const FALLBACK_FRAME_JS = `
 (function () {
   // macOS draws the real traffic lights (titleBarStyle:'hidden' above), so
   // adding ours would give the window two sets of controls.
   if (${process.platform === 'darwin'}) return;
-  if (document.getElementById('mf-winctl')) return;
+  if (document.getElementById('mf-winctl') || !document.body || !window.winctl) return;
+  var G = {
+    min: '<path d="M0 5.5h10"/>',
+    max: '<rect x=".5" y=".5" width="9" height="9"/>',
+    restore: '<path d="M2.5 2.5V.5h7v7h-2"/><rect x=".5" y="2.5" width="7" height="7"/>',
+    close: '<path d="M.5.5l9 9M9.5.5l-9 9"/>'
+  };
+  function glyph(g) { return '<svg viewBox="0 0 10 10" width="10" height="10" aria-hidden="true">' + G[g] + '</svg>'; }
   var bar = document.createElement('div');
   bar.id = 'mf-winctl';
-  function mk(cls, glyph, fn) {
+  bar.setAttribute('role', 'group');
+  bar.setAttribute('aria-label', 'Window');
+  function mk(cls, g, label, fn) {
     var b = document.createElement('button');
+    b.type = 'button';
     b.className = 'mf-wbtn ' + cls;
-    b.innerHTML = glyph;
-    b.addEventListener('click', function (e) { e.stopPropagation(); try { fn(b); } catch (err) {} });
+    b.title = label;
+    b.setAttribute('aria-label', label);
+    b.innerHTML = glyph(g);
+    b.addEventListener('click', function (e) { e.stopPropagation(); try { fn(); } catch (err) {} });
     return b;
   }
-  bar.appendChild(mk('mf-min', '&#8211;', function () { window.winctl.minimize(); }));
-  var maxBtn = mk('mf-max', '&#9633;', function () { window.winctl.toggleMaximize(); });
+  bar.appendChild(mk('mf-min', 'min', 'Minimize', function () { window.winctl.minimize(); }));
+  var maxBtn = mk('mf-max', 'max', 'Maximize', function () { window.winctl.toggleMaximize(); });
   bar.appendChild(maxBtn);
-  bar.appendChild(mk('mf-close', '&#10005;', function () { window.winctl.close(); }));
+  bar.appendChild(mk('mf-close', 'close', 'Close', function () { window.winctl.close(); }));
   document.body.appendChild(bar);
-  if (window.winctl && window.winctl.onMaximizedChanged) {
-    window.winctl.onMaximizedChanged(function (isMax) {
-      maxBtn.innerHTML = isMax ? '&#10065;' : '&#9633;';   // ❐ vs □
-    });
+  function setMax(isMax) {
+    var label = isMax ? 'Restore' : 'Maximize';
+    maxBtn.innerHTML = glyph(isMax ? 'restore' : 'max');
+    maxBtn.title = label;
+    maxBtn.setAttribute('aria-label', label);
   }
+  if (window.winctl.isMaximized) window.winctl.isMaximized().then(setMax, function () {});
+  if (window.winctl.onMaximizedChanged) window.winctl.onMaximizedChanged(setMax);
 })();
 `
 
@@ -3103,14 +3127,14 @@ function showServerError(info) {
   win.loadFile(OFFLINE_FILE, { query: le.errorQuery(info, serverLogLabel()) }).catch(() => {})
 }
 
-// The shell's own chrome, on every page a window loads: thin scrollbars and
-// the – □ ✕ buttons in every window; the update toast (UPDATE_JS) only in the
-// main one — it owns updates, and a pop-out taking the one-time "Updated to"
+// The shell's own chrome, on every page a window loads: thin scrollbars, the
+// fallback – □ ✕ for a page that draws none (FALLBACK_FRAME_JS: hidden where
+// the app draws its own); the update toast (UPDATE_JS) only in the main one — it owns updates, and a pop-out taking the one-time "Updated to"
 // note would hide it from the main window.
 function injectChrome(w, isMain) {
   if (!w || w.isDestroyed() || w.webContents.isDestroyed()) return
-  w.webContents.insertCSS(SCROLLBAR_CSS + TITLEBAR_CSS + (isMain ? UPDATE_CSS : '')).catch(() => {})
-  w.webContents.executeJavaScript(TITLEBAR_JS + (isMain ? UPDATE_JS : '')).catch(() => {})
+  w.webContents.insertCSS(SCROLLBAR_CSS + FALLBACK_FRAME_CSS + (isMain ? UPDATE_CSS : '')).catch(() => {})
+  w.webContents.executeJavaScript(FALLBACK_FRAME_JS + (isMain ? UPDATE_JS : '')).catch(() => {})
 }
 
 // One repaint per burst and per window: restore + show + focus arrive
@@ -3192,8 +3216,9 @@ function windowChrome() {
     // lights, so the shell drew its own – □ ✕ on the right — the Windows
     // position, which is exactly backwards for a Mac user. `titleBarStyle:
     // 'hidden'` keeps the frame hidden but leaves the REAL red/yellow/green
-    // buttons top-left, where they belong; TITLEBAR_JS then skips ours, and the
-    // top bar reserves room for them (see TopBar.css `#topbar[data-mac]`).
+    // buttons top-left, where they belong; FALLBACK_FRAME_JS then skips ours,
+    // and the top bar keeps their 76 px free (TopBar.css `data-mac-lights`).
+    // Elsewhere the page draws – □ ✕ itself (WindowControls.tsx).
     ...(process.platform === 'darwin'
       ? { titleBarStyle: 'hidden', trafficLightPosition: { x: 13, y: 13 } }
       : { frame: false }),
@@ -3809,6 +3834,13 @@ ipcMain.on('win:close', (e) => { const w = senderWindow(e); if (w) w.close() })
 ipcMain.handle('win:is-fullscreen', (e) => {
   const w = senderWindow(e)
   return !!(w && w.isFullScreen())
+})
+// Current maximized state, pulled once when the window buttons mount (a window
+// restored maximized at launch sends no 'maximized-changed'): Maximize or
+// Restore from the first paint.
+ipcMain.handle('win:is-maximized', (e) => {
+  const w = senderWindow(e)
+  return !!(w && w.isMaximized())
 })
 
 // OS notifications (renderer: frontend/src/lib/desktopNotify.ts). The page

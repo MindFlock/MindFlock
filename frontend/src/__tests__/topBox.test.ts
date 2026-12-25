@@ -16,7 +16,7 @@ vi.mock("../lib/toast", () => ({ toast: vi.fn() }));
 
 const T = await import("../components/omnibox/thoughts");
 const M = await import("../components/omnibox/omniModel");
-const K = await import("../components/omnibox/platformKeys");
+const K = await import("../lib/platform");
 const D = await import("../components/omnibox/dispatchTrail");
 const { piecesNow } = await import("../components/omnibox/usePlacements");
 const { useUi } = await import("../state/store");
