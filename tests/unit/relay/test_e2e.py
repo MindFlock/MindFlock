@@ -14,6 +14,9 @@ from mindflock_relay import e2e
 
 from .conftest import RELAY_DIR, Clock, pair
 
+#: A push secret for tests that are not about it.
+S = bytes(range(32))
+
 
 def test_both_ends_derive_the_same_keys_and_pairings_differ():
     ck, pk = pair()
@@ -33,9 +36,13 @@ def test_derive_refuses_keys_that_are_not_this_pairing():
     c, p, stranger = (X25519PrivateKey.generate() for _ in range(3))
     c_pub, p_pub = e2e.public_bytes(c), e2e.public_bytes(p)
     with pytest.raises(e2e.E2EError):
-        e2e.derive(stranger, p_pub, computer_public=c_pub, phone_public=p_pub)
+        e2e.derive(
+            stranger, p_pub, computer_public=c_pub, phone_public=p_pub, push_secret=S
+        )
     with pytest.raises(e2e.E2EError):
-        e2e.derive(c, b"\x00" * 31, computer_public=c_pub, phone_public=p_pub)
+        e2e.derive(
+            c, b"\x00" * 31, computer_public=c_pub, phone_public=p_pub, push_secret=S
+        )
 
 
 def test_low_order_public_key_is_refused():
@@ -43,7 +50,7 @@ def test_low_order_public_key_is_refused():
     c = X25519PrivateKey.generate()
     c_pub, zero = e2e.public_bytes(c), bytes(32)
     with pytest.raises(e2e.E2EError):
-        e2e.derive(c, zero, computer_public=c_pub, phone_public=zero)
+        e2e.derive(c, zero, computer_public=c_pub, phone_public=zero, push_secret=S)
 
 
 def test_seal_open_round_trip_and_sizes():
@@ -297,8 +304,12 @@ def test_m6_an_honest_pairing_passes_both_checks():
     e2e.check_phone_key(secret, p_pub, proof)  # the computer
     answer = e2e.computer_key_proof(secret, c_pub, p_pub)  # in the pair response
     e2e.check_computer_key(secret, c_pub, p_pub, answer)  # the phone
-    ck = e2e.derive(c, p_pub, computer_public=c_pub, phone_public=p_pub)
-    pk = e2e.derive(p, c_pub, computer_public=c_pub, phone_public=p_pub)
+    ck = e2e.derive(
+        c, p_pub, computer_public=c_pub, phone_public=p_pub, push_secret=secret
+    )
+    pk = e2e.derive(
+        p, c_pub, computer_public=c_pub, phone_public=p_pub, push_secret=secret
+    )
     assert ck == pk
 
 

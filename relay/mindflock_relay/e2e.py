@@ -1,11 +1,11 @@
 """End-to-end encryption between a computer and a phone (CONTRACT.md §2, §3).
 
-Contract version 2 (CONTRACT.md "Versions"): messages carry ``"v": 2``, every
-AAD starts ``mindflock-push/v2``, a Live Activity state is bound to its
-activity, event and order (``ActivityView``), and pairing binds both public keys
-to the QR's secret (``phone_key_proof``, ``computer_key_proof``). The HKDF salt
-and the blob's version byte are unchanged: they name the key derivation and the
-blob layout, which did not change.
+Contract version 3 (CONTRACT.md "Versions"): messages carry ``"v": 3``; the
+QR's push secret is part of the HKDF info, so a pairing that skips the key
+checks (``check_phone_key``, ``check_computer_key``) fails closed: whoever
+swapped a key still cannot derive the keys the other end uses. Unchanged since
+version 2: every AAD and proof label (``mindflock-push/v2|…``, which names the
+AAD layout), the HKDF salt and labels, and the blob's version byte.
 
 This module is the reference for both ends. The relay itself never calls
 ``seal`` or ``open_sealed`` and never holds a key: it only checks that a blob
@@ -17,6 +17,7 @@ Key agreement, once per pairing (CONTRACT.md §2):
     shared   = X25519(own private key, other side's public key)
     salt     = b"mindflock-push/v1"
     info     = label || computer_public (32 bytes) || phone_public (32 bytes)
+               || push_secret (the QR's 32 bytes)
     aead_key = HKDF-SHA256(shared, salt, info with label b"c2p aead key", 32)
     sender   = HKDF-SHA256(shared, salt, info with label b"relay sender token", 32)
 
@@ -59,7 +60,7 @@ from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from cryptography.hazmat.primitives.kdf.hkdf import HKDF
 
 #: The contract version, inside every message as ``v`` (CONTRACT.md "Versions").
-VERSION = 2
+VERSION = 3
 #: The blob layout's version byte (unchanged since contract version 1).
 VERSION_BYTE = b"\x01"
 SALT = b"mindflock-push/v1"
@@ -77,6 +78,9 @@ ACTIVITY_SIZES: Tuple[int, ...] = (256, 512, 1024)
 
 #: How far a phone accepts an ``iat`` in the future (clock drift), seconds.
 CLOCK_SKEW = 300
+
+#: The QR's push secret (CONTRACT.md §2.6), also part of the HKDF info.
+PUSH_SECRET_LEN = 32
 
 
 class E2EError(ValueError):
@@ -124,12 +128,14 @@ class PushKeys:
     sender_token: str = field(repr=False)  # 64 lowercase hex characters
 
 
-def _hkdf(shared: bytes, label: bytes, computer_pub: bytes, phone_pub: bytes) -> bytes:
+def _hkdf(
+    shared: bytes, label: bytes, computer_pub: bytes, phone_pub: bytes, secret: bytes
+) -> bytes:
     return HKDF(
         algorithm=hashes.SHA256(),
         length=32,
         salt=SALT,
-        info=label + computer_pub + phone_pub,
+        info=label + computer_pub + phone_pub + secret,
     ).derive(shared)
 
 
@@ -139,14 +145,18 @@ def derive(
     *,
     computer_public: bytes,
     phone_public: bytes,
+    push_secret: bytes,
 ) -> PushKeys:
     """Derive the pairing's keys. Both ends get the same result.
 
     ``computer_public`` and ``phone_public`` are the two raw 32-byte public keys
-    in that fixed order, whichever end is calling.
+    in that fixed order, whichever end is calling; ``push_secret`` is the QR's
+    32 bytes (CONTRACT.md §2.6). A pairing without one cannot derive push keys.
     """
     if len(peer_public) != 32 or len(computer_public) != 32 or len(phone_public) != 32:
         raise E2EError("public keys are 32 raw bytes")
+    if not isinstance(push_secret, bytes) or len(push_secret) != PUSH_SECRET_LEN:
+        raise E2EError("the push secret is 32 bytes")
     own_pub = public_bytes(own_private)
     if own_pub not in (computer_public, phone_public) or peer_public not in (
         computer_public,
@@ -159,9 +169,10 @@ def derive(
         raise E2EError("key agreement failed") from exc
     if shared == bytes(32):
         raise E2EError("key agreement failed")
+    args = (computer_public, phone_public, push_secret)
     return PushKeys(
-        aead_key=_hkdf(shared, LABEL_AEAD, computer_public, phone_public),
-        sender_token=_hkdf(shared, LABEL_SENDER, computer_public, phone_public).hex(),
+        aead_key=_hkdf(shared, LABEL_AEAD, *args),
+        sender_token=_hkdf(shared, LABEL_SENDER, *args).hex(),
     )
 
 
@@ -172,7 +183,6 @@ def token_hash(sender_token: str) -> bytes:
 
 # --- pairing: both public keys bound to the QR's secret (CONTRACT.md §2.6) ---------
 
-PUSH_SECRET_LEN = 32
 LABEL_PHONE_KEY = AAD_PREFIX + b"phone key|"
 LABEL_COMPUTER_KEY = AAD_PREFIX + b"computer key|"
 

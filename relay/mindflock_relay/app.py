@@ -20,7 +20,10 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import hashlib
+import hmac
 import ipaddress
+import os
 import json
 import logging
 import re
@@ -109,11 +112,27 @@ class Relay:
         self.per_source = mk(lim.source_burst, lim.source_rate)
         self.per_source_register = mk(lim.register_burst, lim.register_rate)
         self.per_registration = mk(lim.send_burst, lim.send_rate)
-        #: One bucket for every caller together: new registrations (M3).
-        self.new_registrations = mk(
-            lim.new_registration_burst, lim.new_registration_rate
+        #: Sends per push address, whichever registrations hold it (D34).
+        self.per_address = mk(lim.address_send_burst, lim.address_send_rate)
+        #: One bucket for every caller together: every start of an unproven
+        #: registration's day, a new token or a proven one moving to a new
+        #: push address (D13). Never forgotten: it names no caller, and
+        #: forgetting it would refill it to a full burst early.
+        self.new_registrations = Buckets(
+            lim.new_registration_burst,
+            lim.new_registration_rate,
+            clock,
+            float("inf"),
+            1,
         )
         self.source_key = SourceKeys()
+        #: Keys push addresses for ``per_address``; new at every start, never
+        #: written, so the table holds no push address (D34).
+        self._address_secret = os.urandom(32)
+        #: Requests in progress per source (D32); an entry goes at zero.
+        self.in_flight: Dict[bytes, int] = {}
+        #: The retention purge while it runs in its worker thread (D33).
+        self._purging: Optional[asyncio.Task] = None
         self.proxy_warned = False
 
     def now(self) -> int:
@@ -121,18 +140,58 @@ class Relay:
 
     # --- maintenance -----------------------------------------------------------
 
-    def maintain(self) -> int:
-        """Retention and forgetting; runs hourly and at start."""
+    def _retention(self, now: float) -> int:
+        """The database and log-file part of the clean-up (no rate-limit tables:
+        those belong to the event loop)."""
         lim = self.cfg.limits
         removed = self.store.purge(
-            self.now(), lim.registration_ttl, lim.activity_ttl, lim.unproven_ttl
+            int(now), lim.registration_ttl, lim.activity_ttl, lim.unproven_ttl
         )
-        self.sweep()
         if self.cfg.log_dir not in ("", "-"):
             from .logfiles import prune
 
-            prune(self.cfg.log_dir, lim.log_days, self.clock())
+            prune(self.cfg.log_dir, lim.log_days, now)
         return removed
+
+    def maintain(self) -> int:
+        """Retention and forgetting, in the calling thread (tests, tools)."""
+        removed = self._retention(self.clock())
+        self.sweep()
+        return removed
+
+    async def maintain_async(self) -> int:
+        """Retention and forgetting from the event loop: the purge and the log
+        pruning run in a worker thread (``asyncio.to_thread``), so the loop is
+        never blocked on them. While they run, ``settled`` holds back any
+        request that is about to touch the database (D33)."""
+        self._purging = asyncio.create_task(
+            asyncio.to_thread(self._retention, self.clock())
+        )
+        try:
+            removed = await self._purging
+        finally:
+            self._purging = None
+        self.sweep()
+        return removed
+
+    async def settled(self) -> None:
+        """Wait, without blocking the loop, until no purge is running.
+
+        Every handler calls this after its last ``await`` and before touching
+        the store; nothing between it and the store calls yields, so a purge
+        cannot start in between, and the loop never waits on the store's lock.
+        """
+        purge = self._purging
+        while purge is not None and not purge.done():
+            # ``wait`` neither raises the purge's error here nor cancels the
+            # purge if this request is cancelled.
+            await asyncio.wait({purge})
+            purge = self._purging
+
+    def address_key(self, env: str, push_address: str) -> bytes:
+        """A ``per_address`` key that cannot be read back to the address."""
+        msg = f"{env}|{push_address}".encode("ascii")
+        return hmac.new(self._address_secret, msg, hashlib.sha256).digest()
 
     def sweep(self) -> None:
         """Forget idle rate-limit entries (every ``Limits.sweep_every`` seconds)."""
@@ -140,6 +199,7 @@ class Relay:
             self.per_source,
             self.per_source_register,
             self.per_registration,
+            self.per_address,
             self.new_registrations,
         ):
             table.sweep()
@@ -214,6 +274,7 @@ class Relay:
             raise Refuse(400, "bad_json") from None
         if not isinstance(data, dict):
             raise Refuse(400, "bad_json")
+        await self.settled()  # every handler touches the store next
         return data
 
     @staticmethod
@@ -256,7 +317,9 @@ class Relay:
     async def deliver(
         self, push: ApnsPush, out: Outcome, on_dead: Callable[[ApnsResult], None]
     ) -> None:
+        self.limit(self.per_address, self.address_key(push.env, push.token))
         result = await self.apple.send(push)
+        await self.settled()  # on_dead and the caller's store calls come next
         if result.status:
             out.apple = str(result.status)
         else:  # not sent: the network failed, or the 403 breaker is open
@@ -284,9 +347,17 @@ def endpoint(event: str, handler: Handler):
         out = Outcome()
         start = time.monotonic()
         retry = None
+        source = relay.source_key(_host(request))
+        counted = False
         try:
             relay.check_proxy(request)
-            relay.limit(relay.per_source, relay.source_key(_host(request)))
+            relay.limit(relay.per_source, source)
+            # One source may hold only a few of uvicorn's request slots while
+            # it sends its body (D32): a refusal here reads no body at all.
+            if relay.in_flight.get(source, 0) >= relay.cfg.limits.source_in_flight:
+                raise Refuse(429, "rate_limited", retry_after=1)
+            relay.in_flight[source] = relay.in_flight.get(source, 0) + 1
+            counted = True
             status, data = await handler(relay, request, out)
         except Refuse as refuse:
             status, data, retry = (
@@ -297,6 +368,13 @@ def endpoint(event: str, handler: Handler):
         except Exception as exc:  # never log the message: it could hold input
             log.error("event=%s error=%s", event, type(exc).__name__)
             status, data = 500, {"error": "internal"}
+        finally:
+            if counted:
+                left = relay.in_flight[source] - 1
+                if left:
+                    relay.in_flight[source] = left
+                else:
+                    del relay.in_flight[source]  # nothing kept per source at rest
         ms = int((time.monotonic() - start) * 1000)
         log.info(
             "event=%s kind=%s status=%d apple=%s ms=%d",
@@ -339,17 +417,20 @@ async def h_register(relay: Relay, request: Request, out: Outcome):
         raise Refuse(400, "bad_start_token")
     lim = relay.cfg.limits
     known = relay.store.get(reg_key)
-    if known is None:
-        # Every caller shares this bucket, so junk cannot outgrow the table:
-        # at most rate x unproven_ttl + burst rows that nobody sends to. It also
-        # bounds how often the count below runs.
+    moving = known is not None and (known.env, known.device_token) != (env, device)
+    if known is None or moving:
+        if relay.store.count_device(device) >= lim.max_per_device:
+            raise Refuse(409, "too_many_pairings")
+    if known is None or (moving and known.used_at):
+        # This starts an unproven registration's one day: a new token, or a
+        # proven one moving to a push address Apple has not accepted for it.
+        # Every caller shares this bucket and an unproven row's day never
+        # restarts (store.upsert), so rows nobody sends to never pass
+        # burst + rate x unproven_ttl (D13). It also bounds how often the
+        # count below runs.
         relay.limit(relay.new_registrations, b"new")
-        if relay.store.count() >= lim.max_registrations:
-            raise Refuse(503, "full")
-    if (known is None or known.device_token != device) and relay.store.count_device(
-        device
-    ) >= lim.max_per_device:
-        raise Refuse(409, "too_many_pairings")
+    if known is None and relay.store.count() >= lim.max_registrations:
+        raise Refuse(503, "full")
     relay.store.upsert(reg_key, env, device, start, relay.now())
     return 200, {"ok": True}
 
@@ -421,11 +502,14 @@ async def h_send(relay: Relay, request: Request, out: Outcome):
         else:
             # 400 BadDeviceToken: wrong or malformed for this environment, which
             # anyone can cause by registering someone's address as development.
-            # Only the registration that sent loses it (DECISIONS.md D17).
-            relay.store.delete(reg_key)
+            # Only the registration that sent loses it (DECISIONS.md D17), and
+            # only if it still holds the address the push went to (D31).
+            relay.store.delete_if(reg_key, reg.device_token, reg.env)
 
     await relay.deliver(push, out, dead)
-    relay.store.touch(reg_key, relay.now())  # Apple took it: the row is proven
+    # Apple took it: the address it went to is proven, if the registration
+    # still holds it (the phone may have registered another meanwhile, D31).
+    relay.store.touch(reg_key, reg.device_token, reg.env, relay.now())
     return 202, {"ok": True}
 
 
@@ -469,7 +553,7 @@ async def h_activity_send(relay: Relay, request: Request, out: Outcome):
         priority = 10
 
         def dead(result: ApnsResult) -> None:
-            relay.store.gone_start_token(reg_key, token)
+            relay.store.gone_start_token(reg_key, token, reg.env)
 
     else:
         token = relay.store.get_activity(reg_key, aid)
@@ -512,7 +596,7 @@ async def maintenance_loop(relay, purge_every: float, sweep_every: float) -> Non
             now = time.monotonic()
             if last_purge is None or now - last_purge >= purge_every:
                 last_purge = now
-                relay.maintain()
+                await relay.maintain_async()  # the purge runs in a thread (D33)
             else:
                 relay.sweep()
         except Exception as exc:

@@ -36,8 +36,11 @@ TOKEN_RENEW_AFTER = 40 * 60
 TOKEN_MIN_AGE = 20 * 60
 
 #: After Apple answers 403 (the provider token or key is refused), send nothing
-#: to Apple for this long: every push would be refused the same way, and the
-#: operator's alert is the one ``apple=403`` line (OPERATIONS.md §6).
+#: to that environment's host for this long: every push there would be refused
+#: the same way, and the operator's alert is the one ``apple=403`` line
+#: (OPERATIONS.md §6). One breaker per environment: a key that works in
+#: production may be refused by the sandbox (APPLE.md, "Keys per environment"),
+#: and a development push must not stop production (DECISIONS.md D29).
 BREAKER_SECONDS = 60
 
 #: Reasons that mean "this push address is dead": stop using it.
@@ -187,7 +190,8 @@ class HttpApns:
         self._http = http
         self._clock = clock
         self._tokens = TokenCache(key, key_id, team_id, clock)
-        self._held_until = 0.0
+        #: Per environment: when its 403 breaker closes again.
+        self._held_until: Dict[str, float] = {}
 
     @classmethod
     def production(cls, pem: bytes, key_id: str, team_id: str) -> "HttpApns":
@@ -209,7 +213,7 @@ class HttpApns:
         return await self._http.post(url, headers=headers, content=push.payload)
 
     async def send(self, push: ApnsPush) -> ApnsResult:
-        if self._clock() < self._held_until:
+        if self._clock() < self._held_until.get(push.env, 0.0):
             return ApnsResult(status=0, reason="held")  # breaker open: not sent
         try:
             resp = await self._post(push)
@@ -223,7 +227,7 @@ class HttpApns:
         except Exception as exc:  # network: the sender sees 502, Apple saw nothing
             return ApnsResult(status=0, reason=f"network:{type(exc).__name__}")
         if result.status == 403:
-            self._held_until = self._clock() + BREAKER_SECONDS
+            self._held_until[push.env] = self._clock() + BREAKER_SECONDS
         return result
 
     async def aclose(self) -> None:

@@ -1,6 +1,6 @@
 # The push relay's client contract
 
-**Contract version 2.** What the computer (T-153), the pairing (T-151) and the
+**Contract version 3.** What the computer (T-153), the pairing (T-151) and the
 iPhone app (T-155, T-157, T-158) must do so that the relay can carry pushes it
 cannot read. The words **must**, **must not** and **should** are used in their
 plain sense.
@@ -17,8 +17,33 @@ document is what they must follow; the relay's side is built and tested.
 
 ## Versions
 
-The version is the `v` inside every sealed message, and the `vN` in every AAD.
+The version is the `v` inside every sealed message. The `v2` in the AAD and
+proof labels (`mindflock-push/v2|…`) names their layout, which last changed in
+version 2; the HKDF salt `mindflock-push/v1` and the blob's version byte `0x01`
+name what last changed in version 1.
 
+- **3** (2026-12-24, before the relay is first deployed): the QR's push secret is
+  appended to the HKDF info (§2.5), so a pairing that skips the key checks of §2.6
+  fails closed: whoever swapped a key cannot derive the keys the other end uses,
+  and the two ends' keys do not match. Messages carry `"v": 3` and the phone refuses
+  any other `v` (§3.3, §3.4). Nothing else changed: the salt, the HKDF labels, every
+  AAD and proof label, the blob layout, the padding and every call to the relay are
+  as in version 2. `contract/vectors.toml` is regenerated (changed: `aead_key_hex`,
+  `sender_token_hex`, `sender_token_sha256_hex`, both blobs, both message JSONs and
+  `contract_version`; added: `hkdf_info_aead_hex`; unchanged: the key pairs, the
+  shared secret, the push secret, both proofs, the AADs and the nonces). What each ticket must do differently from
+  version 2:
+  - **T-151 (pairing)**: hand the push secret to the key derivation on both ends;
+    the computer keeps it until it has checked the phone's proof and derived the
+    pairing's keys, then deletes it (and still when the QR screen closes or
+    expires); the phone keeps it until it has checked the computer's proof and
+    derived, then deletes it. A pairing with no push secret cannot derive push
+    keys (§2.6.6 already said it must not set up push).
+  - **T-153 (computer)**: derive with the push secret at the end of the info; put
+    `"v": 3` in every message.
+  - **T-157 (phone, and T-155/T-158 where they open notes)**: derive with the push
+    secret at the end of the info; refuse a note or Live Activity part whose `v` is
+    not 3; check against the regenerated vectors.
 - **2** (2026-12-24, after the second security read): pairing binds both public
   keys to a secret only the QR carries, and both checks are a **must** (§2.6); a
   Live Activity state is sealed for its activity (in the AAD), carries its event and
@@ -55,14 +80,19 @@ The relay is never part of pairing and never sees an answer.
 4. Both compute `shared = X25519(own private, other public)` and **must refuse an
    all-zero result** (a low-order key).
 5. Both derive, with HKDF-SHA256 (RFC 5869), salt `"mindflock-push/v1"` (ASCII),
-   and `info = label ‖ computer_public ‖ phone_public` (raw bytes, that order on
-   both ends):
+   and `info = label ‖ computer_public ‖ phone_public ‖ push_secret` (raw bytes,
+   that order on both ends; `push_secret` is the QR's 32 bytes, §2.6):
    - `aead_key` = 32 bytes, label `"c2p aead key"`;
    - `sender_token` = 32 bytes, label `"relay sender token"`, written as 64 lowercase hex.
 
    CryptoKit: `sharedSecret.hkdfDerivedSymmetricKey(using: SHA256.self, salt:
-   "mindflock-push/v1".data(using: .ascii)!, sharedInfo: label + cpub + ppub,
-   outputByteCount: 32)`.
+   "mindflock-push/v1".data(using: .ascii)!, sharedInfo: label + cpub + ppub +
+   pushSecret, outputByteCount: 32)`.
+
+   The push secret is in the info so that a pairing that skips a check of §2.6
+   fails closed: whoever swapped a public key knows the X25519 result for that key
+   but not the secret, so cannot derive the keys the other end uses, and the two
+   ends' keys differ (`test_pre_deploy.py::test_pd7_a_skipped_key_check_fails_closed`).
 6. **Must: both public keys are checked against the QR** (reference:
    `e2e.new_push_secret`, `phone_key_proof`, `computer_key_proof`,
    `check_phone_key`, `check_computer_key`; vectors in `contract/vectors.toml`).
@@ -72,8 +102,10 @@ The relay is never part of pairing and never sees an answer.
    note. For T-151 and T-155:
    1. Each QR screen makes a new **push secret**: 32 bytes from a secure random
       source. The QR carries it (`push_secret`, 64 lowercase hex). It is never
-      sent over any network, never written to `settings.json` or a log, and the
-      computer deletes it when that QR screen closes or expires.
+      sent over any network, never written to `settings.json` or a log. Each end
+      keeps it only until it has checked the other's proof and derived the
+      pairing's keys (§2.5); the computer also deletes it when that QR screen
+      closes or expires.
    2. The pair request carries, beside `push_public_key`,
       `push_key_proof` = HMAC-SHA256(key = push secret,
       `"mindflock-push/v2|phone key|"` ‖ phone public key), as 64 lowercase hex.
@@ -136,7 +168,7 @@ state to another activity, makes it fail to open.
 
 | Field | Meaning |
 |---|---|
-| `v` | `2` (the contract version) |
+| `v` | `3` (the contract version) |
 | `mid` | 16 random bytes, hex: the message's own id |
 | `iat` | when the computer made it, UNIX seconds |
 | `exp` | after this the phone drops it (cards: `iat` + 24 h; Live Activities: + 8 h) |
@@ -161,7 +193,7 @@ number, and **must** give every state of one activity the same lifetime (`exp` �
 ### 3.4 What the phone checks
 
 **Notifications** (reference: `e2e.PhoneInbox`). After opening a blob the phone
-**must** refuse it unless: `v` is 2; `iat` is not more than 5 minutes in the
+**must** refuse it unless: `v` is 3; `iat` is not more than 5 minutes in the
 future; `exp` has not passed; `mid` was not seen before; `kind` equals the push's
 `k`. The seen ids (each kept until its `exp`) **must** live in the app group the
 app and its extensions share: a notification service extension is a new process
@@ -171,11 +203,11 @@ for each push, so a set in memory would forget every id.
 attributes and the state on every redraw, so a seen-id rule cannot work; order
 does. On every draw the phone **must**:
 
-1. open the attributes; refuse unless `v` is 2, `aid` is 32 hex and `iat` is not
+1. open the attributes; refuse unless `v` is 3, `aid` is 32 hex and `iat` is not
    more than 5 minutes in the future (and, the first time this activity is drawn,
    `exp` has not passed);
 2. open the state with the AAD built from that `aid` (§3.2); refuse unless `v` is
-   2, its `aid` equals the attributes' `aid`, `event` is `start`, `update` or `end`,
+   3, its `aid` equals the attributes' `aid`, `event` is `start`, `update` or `end`,
    `seq` is a whole number of 0 or more, and `iat` is not more than 5 minutes in the
    future;
 3. keep, per activity id, the newest state opened (highest `seq`) and its `exp`, in
@@ -211,13 +243,13 @@ under the byte cap, and `Authorization: Bearer <sender_token>`. Answers are JSON
 | 200 / 202 `ok` | done | — |
 | 400 `bad_request`, `bad_json`, `missing_field`, `unknown_field`, `bad_kind`, `bad_blob`, `bad_env`, `bad_device_token`, `bad_start_token`, `bad_event`, `bad_activity_id`, `bad_token` | the caller's mistake (`bad_env` for `development` also when the relay does not accept development builds, its default) | fix the code; do not retry |
 | 401 `unauthorized` | no or malformed token | fix the code |
-| 408 `timeout` | the body did not arrive within 10 seconds | drop this call |
+| 408 `timeout` | the body did not arrive within 2 seconds | drop this call |
 | 404 `not_registered` / `no_activity` | the phone has not registered (yet), or was removed | computer: show "Your phone is not set up for notifications" on the phone's row; phone: register again |
 | 409 `no_start_address` / `too_many_activities` | no Live Activity start address; more than 8 Live Activities | computer: do not start one by push |
 | 409 `too_many_pairings` | this push address already has 32 registrations | phone: tell the person to remove a computer they no longer use |
 | 410 `gone` | Apple says the phone's address is dead; the relay deleted it | computer: stop sending to this phone until it registers again |
 | 413 `too_large` | over the byte cap | fix the code |
-| 429 `rate_limited` | too many calls; `Retry-After` says when. On register it can also mean the relay is taking new registrations slowly for everyone | computer: drop this push (cards are also on the computer); never queue. Phone: register again at the next launch |
+| 429 `rate_limited` | too many calls (from this pairing, from this internet address, to this phone's push address, or more than 8 at once from one address); `Retry-After` says when. On register it can also mean the relay is taking new registrations slowly for everyone | computer: drop this push (cards are also on the computer); never queue. Phone: register again at the next launch |
 | 502 `apple` | Apple refused or could not be reached | drop this push |
 | 503 `full` | the relay holds too many registrations | phone: try again on the next launch |
 
@@ -231,9 +263,14 @@ The relay accepts `development` only when its operator turned development builds
 on (`MFR_ALLOW_DEVELOPMENT=1`; off by default).
 
 A registration counts as **proven** once Apple has accepted one notification
-(`/v1/send`) for its push address. One that is never proven is deleted a day
-after its push address was registered, and registering the same address again
-does not restart that day (a new address does). So that a phone whose computer
+(`/v1/send`) for the push address and environment it holds at that moment (a
+push accepted for an address the phone has since replaced proves nothing). One
+that is never proven is deleted a day after it was first registered: registering
+again, with the same address or a new one, or in the other environment, does not
+restart that day. A proven registration that registers a new address or
+environment is unproven again and gets a fresh day, which the relay counts like
+a new registration (it can answer 429 while new registrations are slow for
+everyone; the registration then keeps its old, proven address). So that a phone whose computer
 has nothing to say for its first day stays registered, the phone **should**, after
 a register answered `200` for a pairing it has not yet seen a notification from,
 tell the computer through the computer's own API (T-153), and the computer

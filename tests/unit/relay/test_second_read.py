@@ -360,7 +360,7 @@ async def test_minor_the_maintenance_loop_survives_an_error(store, caplog):
     calls = []
 
     class Flaky:
-        def maintain(self):
+        async def maintain_async(self):  # the loop runs the purge in a thread
             calls.append(1)
             if len(calls) == 1:
                 raise RuntimeError("disk said no: secret-path-4471")
@@ -387,7 +387,11 @@ async def test_minor_rate_limit_tables_are_swept_every_minute(app, relay, clock)
     relay.limit(relay.per_source, relay.source_key("203.0.113.50"))
     clock.advance(relay.cfg.limits.forget_after + 1)
     calls = []
-    relay.maintain = lambda: calls.append("purge")  # the hourly part, not run here
+
+    async def hourly():  # the hourly part, not run here
+        calls.append("purge")
+
+    relay.maintain_async = hourly
     task = asyncio.create_task(maintenance_loop(relay, 3600, 0.01))
     await asyncio.sleep(0.05)
     task.cancel()

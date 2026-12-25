@@ -7,6 +7,7 @@ kept only in memory; ``Config`` never prints them.
 
 from __future__ import annotations
 
+import ipaddress
 import os
 from dataclasses import dataclass, field
 from typing import FrozenSet, Mapping, Optional
@@ -51,14 +52,20 @@ class Limits:
     #: Registrations that may share one push address (one phone paired with
     #: this many computers). Bounds what one real phone can keep alive.
     max_per_device: int = 32
-    #: New registrations (a sender token the relay has not seen), all callers
-    #: together: burst, then per second. rate x unproven_ttl + burst (87 400)
-    #: is the most junk the table can ever hold, under a fifth of the cap.
+    #: Starts of an unproven registration's day, all callers together: a sender
+    #: token the relay has not seen, or a proven registration moving to a new
+    #: push address or environment. Burst, then per second. An unproven row's
+    #: day never restarts, so rate x unproven_ttl + burst (87 400) is the most
+    #: unproven rows the table can ever hold, under a fifth of the cap (D13).
     new_registration_burst: float = 1000
     new_registration_rate: float = 1.0
     #: Sends (notify + Live Activity) per registration: burst, then per second.
     send_burst: float = 30
     send_rate: float = 0.5
+    #: Sends per push address, whichever registrations hold it (up to
+    #: ``max_per_device``): burst, then per second (D34).
+    address_send_burst: float = 60
+    address_send_rate: float = 0.5
     #: Any call, per source address (IPv4 /32, IPv6 /48).
     source_burst: float = 120
     source_rate: float = 2.0
@@ -72,10 +79,15 @@ class Limits:
     sweep_every: int = 60
     #: Most rate-limit entries kept per table (least recently used dropped first).
     max_buckets: int = 100_000
-    #: Seconds a caller has to send its whole request body.
-    body_timeout: float = 10.0
+    #: Seconds a caller has to send its whole request body (at most 4096
+    #: bytes). The proxy in front buffers bodies (OPERATIONS.md §3), so a real
+    #: one arrives at once; this bounds a caller that reaches the relay slowly.
+    body_timeout: float = 2.0
     #: Requests handled at once; uvicorn answers 503 past it.
     max_concurrency: int = 256
+    #: Requests one source (IPv4 /32, IPv6 /48) may have in progress at once;
+    #: past it the relay answers 429 without reading the body (D32).
+    source_in_flight: int = 8
     #: Apple expiry: how long Apple keeps trying, per push type (seconds).
     alert_expiry: int = 86400
     background_expiry: int = 3600
@@ -137,19 +149,82 @@ class Config:
             raise ValueError("missing settings: " + ", ".join(missing))
 
 
-def _check_forwarded(value: str) -> None:
-    """Refuse a setting that lets any caller choose its own address.
+#: Ranges no caller on the internet can connect from (D26): trusting them is
+#: not counted against the limit below.
+_NOT_PUBLIC = tuple(
+    ipaddress.ip_network(n)
+    for n in (
+        "0.0.0.0/8",
+        "10.0.0.0/8",
+        "100.64.0.0/10",
+        "127.0.0.0/8",
+        "169.254.0.0/16",
+        "172.16.0.0/12",
+        "192.168.0.0/16",
+        "::1/128",
+        "fc00::/7",
+        "fe80::/10",
+    )
+)
+_V4_MAPPED = ipaddress.ip_network("::ffff:0:0/96")
+#: The most public addresses a trusted-proxy list may cover, per family: one
+#: IPv4 /8 (16 777 216, 1/256 of IPv4) and one IPv6 /16 (2^112). A real proxy
+#: is one machine or one provider's published ranges, far under either.
+MAX_TRUSTED_V4 = 2**24
+MAX_TRUSTED_V6 = 2**112
 
-    With ``*`` (or a /0 network) uvicorn trusts every hop and takes the leftmost
-    X-Forwarded-For entry, which a proxy that appends leaves under the caller's
-    control: a fresh fake address per request would dodge every per-source limit.
+
+def _public_size(nets) -> int:
+    """How many addresses the merged ``nets`` cover outside ``_NOT_PUBLIC``."""
+    merged = list(ipaddress.collapse_addresses(nets))
+    total = sum(n.num_addresses for n in merged)
+    for net in merged:
+        for private in _NOT_PUBLIC:
+            if private.version == net.version and net.overlaps(private):
+                if private.subnet_of(net):
+                    total -= private.num_addresses
+                else:  # net lies inside the private range
+                    total -= net.num_addresses
+    return total
+
+
+def _check_forwarded(value: str) -> None:
+    """Refuse a setting that lets callers choose their own address (D26).
+
+    uvicorn believes X-Forwarded-For from a peer in this list, and with ``*``
+    from any peer, taking then the leftmost entry, which a proxy that appends
+    leaves under the caller's control: a fresh fake address per request would
+    dodge every per-source limit. Refused:
+
+    * ``*`` anywhere, and an empty list;
+    * an entry that is not an IP address or network: uvicorn would keep it as
+      a literal that matches no address, silently trusting nothing;
+    * a list whose entries together cover more than ``MAX_TRUSTED_V4`` public
+      IPv4 addresses or ``MAX_TRUSTED_V6`` public IPv6 addresses (IPv4-mapped
+      IPv6 counts as IPv4): ``0.0.0.0/1,128.0.0.0/1`` is every address.
     """
-    for entry in (e.strip() for e in value.split(",")):
-        if entry == "*" or entry.endswith("/0"):
-            raise ValueError(
-                "MFR_FORWARDED_ALLOW_IPS must name the proxy's own address or "
-                "network, never '*' or a /0 network (OPERATIONS.md §3)"
-            )
+    bad = (
+        "MFR_FORWARDED_ALLOW_IPS must name the proxy's own address or network: "
+        "never '*', and at most a /8 of public IPv4 and a /16 of public IPv6 "
+        "in all (OPERATIONS.md §3)"
+    )
+    entries = [e.strip() for e in value.split(",")]
+    if not entries or any(e in ("", "*") for e in entries):
+        raise ValueError(bad)
+    v4, v6 = [], []
+    for entry in entries:
+        try:  # strict, as uvicorn parses it: host bits set is not a network
+            net = ipaddress.ip_network(entry)
+        except ValueError:
+            raise ValueError(bad) from None
+        if net.version == 6 and net.subnet_of(_V4_MAPPED):
+            mapped = ipaddress.ip_address(int(net.network_address) & 0xFFFFFFFF)
+            net = ipaddress.ip_network(f"{mapped}/{net.prefixlen - 96}")
+        elif net.version == 6 and net.supernet_of(_V4_MAPPED):
+            v4.append(ipaddress.ip_network("0.0.0.0/0"))
+        (v4 if net.version == 4 else v6).append(net)
+    if _public_size(v4) > MAX_TRUSTED_V4 or _public_size(v6) > MAX_TRUSTED_V6:
+        raise ValueError(bad)
 
 
 def _kinds(raw: Optional[str], default: FrozenSet[str]) -> FrozenSet[str]:

@@ -47,10 +47,37 @@ Caddy writes no access log unless told to.
 3. `/etc/caddy/Caddyfile`:
 
    ```
+   {
+       servers {
+           timeouts {
+               read_header 10s
+               read_body   10s
+           }
+       }
+   }
+
    push.mindflock.ai {
-       reverse_proxy 127.0.0.1:8080
+       request_body {
+           max_size 8KB
+       }
+       reverse_proxy 127.0.0.1:8080 {
+           request_buffers 8KiB
+       }
    }
    ```
+
+   **The proxy must buffer request bodies.** `request_buffers` makes Caddy read the
+   body (every relay body is at most 4096 bytes) before it opens the request to the
+   relay, so a caller that sends its body slowly holds one of Caddy's connections,
+   not one of the relay's 256 request slots. The relay gives a body only 2 seconds
+   and lets one internet address hold at most 8 requests at once (DECISIONS.md D32);
+   both assume the body arrives at once from the proxy. `request_body` refuses larger
+   bodies at the edge, and the two timeouts drop a caller that sends its headers or
+   body slowly (Caddy's defaults are a minute for headers and no limit for a whole
+   body). These are Caddy's documented options (`reverse_proxy` › Streaming,
+   `request_body`, global `servers` › `timeouts`); check them against the docs of
+   the Caddy version installed. Any other proxy must do the same: buffer the whole
+   request body before forwarding it.
 
    No `log` directive: Caddy then keeps no access log. Caddy sets `X-Forwarded-For`;
    the relay trusts it only from `127.0.0.1` (the default of `MFR_FORWARDED_ALLOW_IPS`).
@@ -74,7 +101,11 @@ outside it) and `MFR_FORWARDED_ALLOW_IPS` to the address range the platform's ow
 documentation gives for its proxy. The relay refuses `*` and any /0 network: with
 them uvicorn takes the leftmost `X-Forwarded-For` entry, which a proxy that appends
 leaves to the caller, so anyone could pick a new address for each request and pass
-every per-address limit. If the platform publishes no proxy range, use Option A.
+every per-address limit. It also refuses a list whose entries together cover more
+than one /8 of public IPv4 or one /16 of public IPv6 (`0.0.0.0/1,128.0.0.0/1` is
+every address), and any entry that is not an IP address or network (DECISIONS.md
+D26). The platform's proxy must buffer request bodies too (Option A, step 3); if
+it does not, or publishes no proxy range, use Option A.
 Mount the Apple key as a file if the platform can (`MFR_APNS_KEY_FILE`); a key in
 `MFR_APNS_KEY` works but logs a startup warning, since environment variables show in
 the platform's inspect commands and in `/proc`.
@@ -93,7 +124,7 @@ All from the environment. The relay refuses to start if an Apple setting is miss
 | `MFR_APNS_KEY_FILE` | path to the `.p8` key, mounted from the secret store (preferred), **or** |
 | `MFR_APNS_KEY` | the `.p8` file's text itself, from the secret store |
 | `MFR_DB` | the SQLite file, on the persistent disk, e.g. `/data/relay.db` |
-| `MFR_FORWARDED_ALLOW_IPS` | which proxy may set the caller's address (default `127.0.0.1`); `*` and /0 networks are refused |
+| `MFR_FORWARDED_ALLOW_IPS` | which proxy may set the caller's address (default `127.0.0.1`), as IP addresses and networks separated by commas; refused: `*`, anything that is not an address or network, and lists covering more than a /8 of public IPv4 or a /16 of public IPv6 in all |
 | `MFR_HOST`, `MFR_PORT` | where `serve` listens (default `127.0.0.1`, `8080`) |
 | `MFR_LOG_DIR` | the relay's log files, one per UTC day, deleted after 14 days (default: `logs` beside `MFR_DB`, e.g. `/data/logs`); `-` writes to stderr instead and nothing deletes it: local trials only |
 | `MFR_ALLOW_DEVELOPMENT` | `0` (default) refuses development builds (Xcode); `1` accepts them while you test with Xcode builds, with a startup warning. With it on, someone who knows a phone's push address can register it as development; the relay then deletes only that person's registration (DECISIONS.md D17) |
@@ -156,8 +187,10 @@ All from the environment. The relay refuses to start if an Apple setting is miss
   alert after 3 failures.
 - **Log alerts** (the relay writes one line per request:
   `event=<route> kind=<kind> status=<code> apple=<Apple's status> ms=<n>`):
-  - any `apple=403`: the Apple key is wrong, revoked or expired. Act at once (§9).
-    For the next 60 seconds the relay sends nothing to Apple and logs `apple=held`.
+  - any `apple=403`: the Apple key is wrong, revoked or expired for that environment
+    (production or the sandbox). Act at once (§9). For the next 60 seconds the relay
+    sends nothing to that environment and logs `apple=held` for pushes to it; the
+    other environment is not held.
   - a `proxy:` line: the proxy in front is not trusted and every caller shares one
     rate limit (§3). Fix `MFR_FORWARDED_ALLOW_IPS` or the network setup.
   - an `event=maintain error=…` line: the hourly clean-up failed once (it keeps
@@ -167,10 +200,17 @@ All from the environment. The relay refuses to start if an Apple setting is miss
   - any `status=503` (`full`): the registration cap was reached; look for abuse before
     raising `max_registrations`.
   - any `status=500`: a bug; the line names only the exception type.
-  - a jump in `status=429`: someone is hammering one address or one phone; many
+  - a jump in `status=429`: someone is hammering one address or one phone (one
+    internet address may have 8 requests in progress at once, and one phone's push
+    address takes at most a burst of 60 sends, then 1 every 2 seconds); many
     `event=register … status=429` lines from everywhere mean someone is using up the
-    shared budget for new registrations (DECISIONS.md D13): new pairings wait, phones
-    already registered are fine.
+    shared budget for new registrations (DECISIONS.md D13): new pairings, and phones
+    whose push address Apple has just changed, wait; phones already registered are
+    fine.
+  - many `status=408`: bodies take more than 2 seconds to reach the relay, so the
+    proxy is not buffering them (§3, step 3).
+- **The hourly clean-up** runs in a worker thread; calls that need the database
+  wait for it (about 1.4 s for 87 400 rows on a laptop) instead of failing.
 - **Disk**: the database is small (well under 1 GB for 500 000 phones); alert at 80 %.
 - Log retention: 14 days, enforced by the relay (one file per UTC day under
   `MFR_LOG_DIR`, older files deleted when a day's first line is written and by the

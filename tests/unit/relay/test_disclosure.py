@@ -268,10 +268,17 @@ async def test_network_addresses_are_kept_only_scrambled_and_forgotten_in_an_hou
     w = world
     await run_everything(w)
     relay = w["relay"]
-    tables = (relay.per_source, relay.per_source_register, relay.per_registration)
+    tables = (
+        relay.per_source,
+        relay.per_source_register,
+        relay.per_registration,
+        relay.per_address,
+    )
     for table in tables:
         for key in table.keys():
             assert COMPUTER_IP.encode() not in key and PHONE_IP.encode() not in key
+            assert DEVICE.encode() not in key and bytes.fromhex(DEVICE) not in key
+    assert relay.in_flight == {}  # requests in progress: none once they end
     w["clock"].advance(relay.cfg.limits.forget_after)
     relay.maintain()
     assert all(len(t) == 0 for t in tables)

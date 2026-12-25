@@ -41,7 +41,10 @@ def build() -> dict:
     c_priv = X25519PrivateKey.from_private_bytes(_seed(labels["computer"]))
     p_priv = X25519PrivateKey.from_private_bytes(_seed(labels["phone"]))
     c_pub, p_pub = e2e.public_bytes(c_priv), e2e.public_bytes(p_priv)
-    keys = e2e.derive(c_priv, p_pub, computer_public=c_pub, phone_public=p_pub)
+    secret = _seed(labels["push_secret"])
+    keys = e2e.derive(
+        c_priv, p_pub, computer_public=c_pub, phone_public=p_pub, push_secret=secret
+    )
     kind = "k-permission"
     message = {
         "v": e2e.VERSION,
@@ -72,7 +75,6 @@ def build() -> dict:
         e2e.ACTIVITY_SIZES,
         nonce=la_nonce,
     )
-    secret = _seed(labels["push_secret"])
     return {
         "about": "Test vectors for CONTRACT.md sections 2-3. Private keys and the push secret are SHA-256 of the labels; test use only.",
         "contract_version": e2e.VERSION,
@@ -85,6 +87,7 @@ def build() -> dict:
             X25519PrivateKey.from_private_bytes(_seed(labels["phone"])).public_key()
         ).hex(),
         "hkdf_salt_ascii": e2e.SALT.decode(),
+        "hkdf_info_aead_hex": (e2e.LABEL_AEAD + c_pub + p_pub + secret).hex(),
         "aead_key_hex": keys.aead_key.hex(),
         "sender_token_hex": keys.sender_token,
         "sender_token_sha256_hex": e2e.token_hash(keys.sender_token).hex(),
