@@ -353,17 +353,21 @@ var MindFlockHomeReview = (function () {
       var form = el("div", "fl-rv-note");
       var ta = el("textarea", "fl-rv-note-box");
       ta.rows = 3;
-      ta.placeholder = "What's wrong, for the agent (optional)";
+      ta.placeholder = "What's wrong? \u201cI don't like it, try again\u201d is enough";
       ta.setAttribute("aria-label", "Note for the agent");
       ta.value = state.draft[c.id] || "";
-      ta.addEventListener("input", function () { state.draft[c.id] = ta.value; });
+      ta.addEventListener("input", function () {
+        state.draft[c.id] = ta.value;
+        // A Send back needs words: the server refuses one without a note.
+        send.disabled = !!sending || !ta.value.trim();
+      });
       ta.addEventListener("click", function (ev) { ev.stopPropagation(); });
       form.appendChild(ta);
       var nb = el("div", "fl-rv-actions");
       var send = btn("fl-rv-pill fl-rv-primary", sending === "send_back" ? "Sending\u2026" : "Send back", function () {
         verdict(c, "send_back", (state.draft[c.id] || "").trim());
       });
-      send.disabled = !!sending;
+      send.disabled = !!sending || !(state.draft[c.id] || "").trim();
       nb.appendChild(send);
       nb.appendChild(btn("fl-rv-pill", "Cancel", function () { delete state.note[c.id]; render(); }));
       form.appendChild(nb);

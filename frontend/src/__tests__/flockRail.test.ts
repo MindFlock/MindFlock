@@ -477,10 +477,8 @@ describe("Sidebar: families stay together and numbering follows the rendered ord
     expect(api).toContain("all 2 reported");
   });
 
-  // Workspace sweep (2026-12-14): beside its chip, a worker's purpose read
-  // "Dra…"; it now has a line of its own under the whole row, like a
-  // top-level row's, one nest step further in (30px + 14px per level, until
-  // the row measures the name's real edge into --name-x).
+  // The 1.0 row (SPEC §5.2): a worker's purpose is its line 2, under its
+  // name, like every row's; the row moves one nest step right per level.
   it("draws a nested worker's purpose on its own line, under its name", () => {
     const list = [
       inst("api", { activity: "idle", purpose: "Split the dashboard" }),
@@ -489,8 +487,7 @@ describe("Sidebar: families stay together and numbering follows the rendered ord
     const r = renderRail(list);
     const w1 = r.find((x) => x.title === "w1")!;
     expect(w1.cls).toContain("nest-1");
-    expect(w1.html).toContain('class="inst-row has-wide-task"');
-    expect(w1.html).toMatch(/class="lineage task-line wide"[^>]*style="margin-left:var\(--name-x, 44px\)"[^>]*>Draw the dashboard&#x27;s usage charts</);
+    expect(w1.html).toMatch(/<div class="row-l2"><span class="lineage task-line"[^>]*>Draw the dashboard&#x27;s usage charts</);
   });
 
   it("gives a split orchestrator its answer strip before its first worker exists", () => {
@@ -553,7 +550,7 @@ describe("Sidebar: families stay together and numbering follows the rendered ord
     }
   });
 
-  it("groups by device only when rows come from two devices, each header with its needs-you count", () => {
+  it("groups by device only when rows come from two devices, each header a muted name and its count", () => {
     useUi.setState({ order: [], collapsedDevices: new Set() });
     const dev = { device: "laptop", host: "laptop", os: "linux", reachable: true, remote_control: true, connected: true };
     const remote = (title: string, extra: Partial<Instance> = {}) =>
@@ -576,12 +573,11 @@ describe("Sidebar: families stay together and numbering follows the rendered ord
     const lap = two.indexOf('<span class="dev-name">laptop</span>');
     expect(self).toBeGreaterThan(-1);
     expect(lap).toBeGreaterThan(self);
-    expect(two.slice(lap)).toMatch(/<span class="dev-count">2<\/span><span class="dev-sep">·<\/span><\/span><\/button>/);
+    expect(two.slice(lap)).toMatch(/<span class="dev-count">2<\/span><\/span><\/button>/);
     expect(two).toContain('aria-label="laptop, 2 sessions"');
-    // The need-you count is its own button: a door to Decisions, only this
-    // device's (waitingUnity "the door").
-    expect(two.slice(lap)).toMatch(/<button type="button" class="dev-needs dev-needs-btn mf-count-need-you" title="Open Decisions with only laptop&#x27;s — 1 needs you" aria-label="1 needs you on laptop: open them in Decisions">1 needs you<\/button>/);
-    expect(two.slice(self, lap)).not.toContain("dev-needs");
+    // SPEC §5.2: a group label is a muted name and its session count — no
+    // needs-you pill (the rows' icons say it; Needs you holds the list).
+    expect(two).not.toContain("dev-needs");
   });
 
   it("renders a never-seen worker under its parent on first paint", () => {

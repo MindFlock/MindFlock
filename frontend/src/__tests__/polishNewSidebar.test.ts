@@ -212,6 +212,6 @@ describe("a row's Close / Delete in flight", () => {
     expect(has(row, 'const chipEl = ending ? ( <span className="stagechip chip-ending" role="status"> {endingLabel(ending)} </span>')).toBe(true);
     expect(has(row, "disabled={!!ending}")).toBe(true);
     expect(has(row, "ending={ending}")).toBe(true);
-    expect(has(normCode("components/sidebar/SessionMenu.tsx"), "const model = withEnding(given, ending);")).toBe(true);
+    expect(has(normCode("components/sidebar/SessionMenu.tsx"), "const model = withEnding(props.model, props.ending);")).toBe(true);
   });
 });

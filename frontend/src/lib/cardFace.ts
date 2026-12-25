@@ -352,7 +352,8 @@ function buildFace(card: DecisionCard, set: WordSet): CardFace {
           run: { do: "pick", key: o.key },
         });
       }
-      if (card.reject.op) face.extras.push({ label: "No, with no note", effect: "Answers No and says nothing more", key: "", run: { do: "reject" } });
+      // No "No, with no note": a No that goes to an agent always carries a
+      // why (SPEC §6.3; the server refuses one without).
       face.extras.push(...diffIf, ...openIf);
       return face;
     }

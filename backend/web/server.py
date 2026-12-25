@@ -5188,6 +5188,28 @@ async def post_setup_agent(request: Request) -> JSONResponse:
     return JSONResponse(await asyncio.to_thread(_setup_steps.status, payload))
 
 
+@app.post("/api/setup/first-run")
+async def post_setup_first_run(request: Request) -> JSONResponse:
+    """The first-run card's place (``setup_steps.set_first_run``): ``{"step":
+    2}`` as it moves, ``{"done": true}`` from Start, ``{"skipped": true}``
+    from Skip setup and Esc. Answers ``{first_run: {step, done, skipped}}``;
+    owner only (``auth.may_configure``, 403)."""
+    if not await _auth.may_configure(request.scope):
+        return _auth.configure_refused()
+    try:
+        body = await request.json()
+    except Exception:  # noqa: BLE001
+        body = {}
+    body = body if isinstance(body, dict) else {}
+    fr = await asyncio.to_thread(
+        _setup_steps.set_first_run,
+        body.get("step"),
+        done=bool(body.get("done")),
+        skipped=bool(body.get("skipped")),
+    )
+    return JSONResponse({"first_run": fr})
+
+
 @app.post("/api/setup/{step}/skip")
 async def post_setup_skip(step: str, request: Request) -> JSONResponse:
     """Skip an OPTIONAL step (``github`` / ``tracker`` / ``phone``): ``{steps, summary}``

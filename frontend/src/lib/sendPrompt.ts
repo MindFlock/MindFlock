@@ -8,6 +8,7 @@ import { api } from "../api/client";
 import { holdWorking, releaseWorking } from "../state/queries";
 import { errMsg } from "./format";
 import { heldQueuedText, heldWasQueued, isHeldRefusal } from "./heldOffline";
+import { noteSent } from "./tileState";
 import { toast } from "./toast";
 import { windowName } from "./windowName";
 
@@ -20,6 +21,7 @@ export async function sendPrompt(title: string, text: string): Promise<boolean> 
   try {
     const r = await api<{ queued?: boolean } | null>("/api/instances/" + encodeURIComponent(title) + "/send", { method: "POST", json: { text: t, dialog_safe: true } });
     if (r?.queued) releaseWorking(title);
+    noteSent(title, t); // its tile says "You sent: …" until the agent replies
     toast("Sent to " + windowName(title));
     return true;
   } catch (err) {

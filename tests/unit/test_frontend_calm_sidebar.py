@@ -86,35 +86,40 @@ def test_switch_failures_are_titled_with_the_intake_switch_they_mirror():
 
 def test_delete_asks_inline_in_two_steps():
     """The row menu ends a session in exactly two ways: Close (moves it to
-    Recently closed) and Delete… (removes worktree and branch), the latter asked
-    on an inline strip — never a native confirm(), which the desktop app lacks.
-    The verbs' words are the session action table's."""
+    Recently closed) and Delete… (removes worktree and branch), the latter
+    asked first in a ui/Confirm (T-024) — never a native confirm(), which the
+    desktop app lacks. The verbs' words are the session action table's."""
     # The row's ⋯ and the pane's ⋯ draw one menu (SessionMenu + lib/sessionMenu).
     menu = _code("components/sidebar/SessionMenu.tsx")
     model = _code("lib/sessionMenu.ts")
     table = _code("lib/sessionActionTable.ts")
     row = _code("components/sidebar/SidebarRow.tsx")
     assert "<SessionMenu" in row
-    assert "const [deleteArmed, setDeleteArmed] = useState(false);" in menu
-    # the first click arms it
-    assert "if (it.confirm && !deleteArmed) {" in menu
+    # Picking Delete… asks; it never runs on the first click.
+    assert "if (it.confirm) confirmDelete(it, name, () => go(it));" in menu
     assert 'label: sessionAction("delete").short!,' in model
     assert 'short: "Delete…",' in table
     # Round 5: the confirm names the branch and says uncommitted work is lost.
     assert "confirm: deleteConfirmText(inst)," in model
-    assert re.search(r">\s*Cancel\s*</button>", menu)
-    # Focus lands on Cancel, never on Delete: a second Enter can't delete.
-    armed = menu[
-        menu.index("it.confirm && deleteArmed ? (") : menu.index(
-            ") : (", menu.index("it.confirm && deleteArmed ? (")
-        )
+    ask = menu[
+        menu.index("export function confirmDelete(") : menu.index("function runner(")
     ]
-    assert armed.count("autoFocus") == 1
-    assert armed.index('className="danger"') < armed.index("autoFocus")
-    # Close is the other verb, and says where the session goes (the note is
-    # drawn under the verb).
+    assert "<Confirm" in ask and "body={item.confirm}" in ask
+    assert "destructive" in ask
+    # Focus lands on "Keep it", never on the dialog where Enter runs the verb:
+    # a second Enter can't delete.
+    assert "initialFocus={keep}" in ask
+    assert '".ui-confirm .ui-dlg-cancel"' in ask
+    assert "window.confirm" not in menu and "confirm(" not in menu.replace(
+        "confirmDelete(", ""
+    )
+    # Close is the other verb; the table says where the session goes (a ui/Menu
+    # row has room only for a short note, so the sentence stays the palette's).
     assert 'note: actionNote("close", ctx),' in model
-    assert '{it.note && <span className="end-sub">{it.note}</span>}' in menu
+    assert (
+        "const note = it.note && it.note.length <= DETAIL_MAX ? it.note : undefined;"
+        in menu
+    )
     assert 'note: "stops the agent and moves it to Recently closed",' in table
     assert 'run: () => sessionAction("close").run(title),' in model
     assert 'sessionAction("close").run(title)' in row  # the row's own ✕
@@ -148,12 +153,9 @@ def test_bar_labels_are_the_intake_tab_names():
     assert '{ key: "issue-handling", label: "GitHub issues" }' in defs
     for old in ("Ticket Ingestion", "PR Review", "Issue Handling"):
         assert old not in defs, old
-    # The owner's out-of-the-box set, plus Shared files (a sidebar row since
-    # it left the top bar's ⋯).
-    assert (
-        'DEFAULT_VISIBLE_BARS = ["usage", "memory", "ingestion", "assistant", "hub"]'
-        in defs
-    )
+    # 1.0 (SPEC §5.2, OD-22): the Tools bars start off for a new install;
+    # Usage and Memory are the out-of-the-box set.
+    assert 'DEFAULT_VISIBLE_BARS = ["usage", "memory"]' in defs
 
 
 def test_each_bar_label_is_one_door_button_keeping_its_old_id():
@@ -230,8 +232,13 @@ def test_doctor_chip_waits_out_the_first_run_card():
     # "Setup 3/5" chip (no longer a fixed chip mounted by App).
     assert 'ui.openDialogFor("setup")' in side
     assert 'openDialogFor("settings", "doctor")' not in side
-    foot = side[side.index('<footer id="sidebar-footer">') :]
-    assert foot.index('id="doctor-warn"') < foot.index("<SetupChip />")
+    # The 1.0 footer (SidebarFooter, SPEC §5.3): the doctor row is one of
+    # its children, drawn above its tools row, which holds the setup chip's slot.
+    foot = side[side.index("<SidebarFooter") :]
+    assert "setupChip={!setupReqDone ? <SetupChip /> : null}" in foot
+    assert 'id="doctor-warn"' in foot[: foot.index("</SidebarFooter>")]
+    footer = _code("components/sidebar/SidebarFooter.tsx")
+    assert footer.index("{children}") < footer.index('className="setup-chip-slot"')
     assert "<SetupChip />" not in _code("App.tsx")
     for bid in (
         'id="doctor-warn"',
@@ -243,15 +250,17 @@ def test_doctor_chip_waits_out_the_first_run_card():
 
 def test_recently_closed_is_a_link_under_the_list_never_a_rail_row():
     side = _code("components/sidebar/Sidebar.tsx")
-    at = side.index('id="recent-btn"')
-    # It sits after the list closes, and its tag is a <button>, not an <li>
-    # (the rail's SSR tests split the markup on '<li class="').
-    assert side.index("</ul>") < at
-    tag = side[side.rindex("<", 0, at) :]
+    # The 1.0 footer (SPEC §5.3): an icon button in SidebarFooter, after the
+    # list closes, its tag a <button>, not an <li> (the rail's SSR tests split
+    # the markup on '<li class="').
+    assert side.index("</ul>") < side.index("<SidebarFooter")
+    assert "closedCount={closedCount}" in side
+    footer = _code("components/sidebar/SidebarFooter.tsx")
+    at = footer.index('id="recent-btn"')
+    tag = footer[footer.rindex("<", 0, at) :]
     assert tag.startswith("<button"), tag[:40]
-    assert "{closedCount > 0 && (" in side
-    assert 'className="foot-link recent-link"' in side
-    assert 'onClick={() => ui.openDialogFor("recent")}' in side
+    assert "{closedCount > 0 && (" in footer
+    assert 'onClick={() => openDialogFor("recent")}' in footer
     # Same key and endpoint as the Verify dialog, refreshed when a session closes.
     assert 'queryKey: ["recently-closed"]' in side
     assert '"/api/recently-closed"' in side
@@ -300,9 +309,23 @@ def test_the_view_buttons_and_footer_icons_are_back():
     assert "const perch = needsYouBadge(useNeedsYou());" in side
     assert "vm-sky" not in side
     assert 'id="view-mode-select"' not in side
-    # The shortcut sheet is a row of the foot's ? Help menu (HelpMenu.tsx).
-    assert "<HelpMenu />" in side
+    # The shortcut sheet is a row of the foot's ? Help menu (HelpMenu.tsx),
+    # drawn by the footer (SidebarFooter.tsx, T-021) at the end of its tools
+    # row, with no condition around it.
+    assert "<SidebarFooter" in side
+    foot = _code("components/sidebar/SidebarFooter.tsx")
+    assert 'import { HelpMenu } from "./HelpMenu";' in foot
+    tools = foot[foot.index('<div className="foot-row foot-tools">') :]
+    tools = tools[: tools.index("</div>\n    </footer>")]
+    assert tools.rstrip().endswith("<HelpMenu />")
+    help_menu = _code("components/sidebar/HelpMenu.tsx")
+    assert 'id="help-btn"' in help_menu
+    assert re.search(
+        r'<span className="help-q" aria-hidden="true">\s*\?\s*</span>\{" "\}\s*Help\s',
+        help_menu,
+    )
     assert "⌨ Shortcuts" not in side
+    assert "⌨ Shortcuts" not in foot
     css = _src("components/sidebar/SidebarRow.css")
     assert "#view-modes .vm.active {" in css
     assert "#view-modes select" not in css
@@ -380,13 +403,16 @@ def test_delete_only_fires_from_the_armed_state_and_closing_disarms():
     row = _code("components/sidebar/SidebarRow.tsx")
     menu = _code("components/sidebar/SessionMenu.tsx")
     model = _code("lib/sessionMenu.ts")
-    # Closing the menu unmounts it, and its armed state goes with it.
+    # Closing the menu unmounts it; the question is a ui/Confirm of its own.
     assert "{menuAt && !pending && (" in row
-    # The unarmed click only arms; the armed strip's Delete runs the item.
-    fire = menu[menu.index("const fire = (it: MenuItem)") :]
-    fire = fire[: fire.index("};")]
-    assert fire.index("setDeleteArmed(true);") < fire.index("const r = it.run();")
-    assert "return;" in fire[fire.index("setDeleteArmed(true);") :][:40]
+    # Only the Confirm's verb runs the item; Keep it (and Esc) just close it.
+    ask = menu[
+        menu.index("export function confirmDelete(") : menu.index("function runner(")
+    ]
+    assert "onCancel={done}" in ask
+    yes = ask[ask.index("onConfirm={() => {") :]
+    assert yes.index("done();") < yes.index("onYes();")
+    assert "if (it.confirm) confirmDelete(it, name, () => go(it));" in menu
     # The POST /cleanup itself lives in lib/sessionActions.deleteSession.
     assert model.count("deleteSession(") == 1
     assert "run: () => deleteSession(title, true)," in model
@@ -405,9 +431,18 @@ def test_merge_keeps_its_browser_fallback_mark():
     table = _code("lib/sessionActionTable.ts")
     merge = table[table.index("  merge: {") :]
     assert "external: (c) => !c.prSupport," in merge[: merge.index("\n  },")]
-    # The "opens elsewhere" mark is the external icon since T-026, still drawn.
+    # The "opens elsewhere" mark is the external icon since T-026, still drawn:
+    # since T-024 as the row's icon in ui/Menu's icon column (the merge item
+    # has no glyph of its own), in the ⋯ menu and the plain list alike...
+    assert 'icon: it.icon ?? (it.external ? "external" : undefined),' in menu
+    assert "<MenuRowContent item=" in menu
+    ui_menu = _code("components/ui/Menu.tsx")
+    assert ": item.icon ? <Icon name={item.icon} size={14} /> : null}" in ui_menu
+    # ...and in the tile head's ⋯ Git ▸ (T-022), over the row's own glyph.
+    tile = _code("lib/paneHeader.ts")
     assert (
-        '{it.external && <Icon name="external" size={12} className="sm-ext" />}' in menu
+        'icon: item.checked === undefined ? (item.icon ?? (item.external ? "external" : ICON_OF[item.key])) : undefined,'
+        in tile
     )
     assert "title: ext ? PR_FALLBACK_HINT : undefined," in model
 

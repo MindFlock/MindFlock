@@ -91,7 +91,7 @@ describe("O1: needs-attention, surfaced via the notification bell", () => {
     // The row look stays in the bell's sheet (To-do's Blocking rows wear it);
     // the bell's badge counts unread rows that need you and its one line points at To-do.
     const bellCss = normCode("components/NotificationsBell.css");
-    for (const sel of [".notif-badge.unread {", ".notif-waiting {", ".attn-item {", ".attn-snippet {"]) {
+    for (const sel of [".notif-badge.unread {", ".notif-waiting .mf-mrow-ic {", ".attn-item {", ".attn-snippet {"]) {
       expect(bellCss, sel).toContain(sel);
     }
     for (const gone of [".notif-attn {", ".notif-attn-head {", ".notif-badge.attn {"]) expect(bellCss, gone).not.toContain(gone);

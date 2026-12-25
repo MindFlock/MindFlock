@@ -8,7 +8,7 @@ import { createElement } from "react";
 import type { Instance } from "../api/types";
 import { StateChip, stateChipClass } from "../components/ui/StateChip";
 import { Button, btnClass } from "../components/ui/Button";
-import { tileState } from "../components/grid/tileState";
+import { tileStatus } from "../lib/tileState";
 import { rollChipWords } from "../components/sidebar/SidebarRow";
 import { deriveSessionState } from "../lib/sessionState";
 import { contrast, resolveLook } from "./themePalette";
@@ -17,7 +17,7 @@ import TOKENS_CSS from "../styles/tokens.css?raw";
 import TONES_CSS from "../styles/tones.css?raw";
 import INDEX_CSS from "../styles/index.css?raw";
 import ROW_CSS from "../components/sidebar/SidebarRow.css?raw";
-import PANE_CSS from "../components/grid/Pane.css?raw";
+import STATUS_CSS from "../components/grid/PaneStatus.css?raw";
 import TODO_CSS from "../components/todo/TodoDialog.css?raw";
 import TODO_ROW from "../components/todo/TodoRow.tsx?raw";
 import BLOCKING_ROW from "../components/todo/BlockingRow.tsx?raw";
@@ -60,10 +60,11 @@ describe("StateChip (M6: one chip)", () => {
     expect(html).toContain('class="stagechip s-idle mf-chip mf-chip-sm mf-tone-quiet"');
   });
 
-  it("the grid tile's chip is the same chip at md, in the table's tone", () => {
+  it("the grid tile wears no chip: its status line is the state icon (SPEC §5.4)", () => {
     const i = inst({ activity: "clarify" });
-    const t = tileState(i, deriveSessionState(i));
-    expect(t.chip.cls).toContain("mf-chip mf-chip-md mf-tone-attention");
+    const t = tileStatus(i, deriveSessionState(i));
+    expect(t.icon).toBe("st-asks");
+    expect(t.word).toBe("Asks you");
   });
 
   it("the shape: one radius with the buttons, 11px semibold, fixed height", () => {
@@ -148,11 +149,11 @@ describe("light attention (M10) and the tone surfaces", () => {
     expect(rule(TONES_CSS, ".mf-count-need-you")).toContain("background: var(--tone-attention-count)");
   });
 
-  it("the tile band is the tint with the edge, not a mix of the dark amber", () => {
-    const band = rule(PANE_CSS, ".pane-purpose.tone-attention");
-    expect(band).toContain("var(--tone-attention-tint)");
-    expect(band).toContain("inset 3px 0 0 var(--tone-attention-edge)");
-    expect(band).not.toContain("color-mix");
+  it("the tile's status line is never tinted and has no coloured edge (SPEC §4.3, §5.4)", () => {
+    const css = STATUS_CSS.replace(/\/\*[\s\S]*?\*\//g, "");
+    expect(css).not.toMatch(/--(attn|danger|done|tone-|warn|bad|ok)\b/);
+    expect(css).not.toMatch(/inset \d+px 0 0/);
+    expect(rule(css, ".tile-status")).toContain("background: var(--panel)");
   });
 });
 

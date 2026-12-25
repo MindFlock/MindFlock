@@ -11,11 +11,11 @@ import { gateCover } from "../../lib/waitWhy";
 import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import type { Instance } from "../../api/types";
 import { instApi } from "../../api/client";
-import { refreshInstances, useConfig, useMemory } from "../../state/queries";
+import { refreshInstances, useAuthProfiles, useConfig, useMemory } from "../../state/queries";
 import { fmtMb, memoryReading, memoryTip, memoryTone, type MemoryTone } from "../../lib/sessionMemory";
 import { useUi } from "../../state/store";
 import { fmtUsd, displayBranch, firstLine } from "../../lib/format";
-import { fastTrackStep, liveStep, nextStep, resetStep, withVerifyVerdict } from "../../lib/stage";
+import { fastTrackStep, nextStep, resetStep, withVerifyVerdict } from "../../lib/stage";
 import { cleanupMissing, popOutSession, selectSession } from "../../lib/sessionActions";
 import { sessionLabel } from "../../lib/sessionLabel";
 import {
@@ -49,25 +49,29 @@ import { QueueTab } from "./QueueTab";
 import { ThreadTab } from "./ThreadTab";
 import { CodeMapTab, prefetchCodeMap } from "./CodeMapTab";
 import { SessionUsageChip } from "../usage/SessionUsageChip";
-import { AccountChip } from "./AccountChip";
-import { DriveButton } from "../presence/Presence";
 import { useMe } from "../../lib/presence";
 import { FastTrackMenu } from "./FastTrackMenu";
-import { PaneMoreMenu } from "./PaneMoreMenu";
-import { SessionMenu } from "../sidebar/SessionMenu";
+import { PaneMoreMenu, type MenuAsker } from "./PaneMoreMenu";
+import { PaneChips, PaneHead, type PaneHeadTab } from "./PaneHead";
+import { AgentLogo } from "../ui/AgentLogo";
+import { Tooltip } from "../ui/Tooltip";
+import { accountRows, swapLabel } from "../../lib/accountRows";
+import { agentName } from "../../lib/agentNames";
+import { controlFlight } from "../../lib/flightsApi";
+import { openSettings } from "../../lib/openSettings";
 import { withVerifyItem } from "../sidebar/verifyMenu";
 import { withPrReviewItem } from "../sidebar/prReviewMenu";
 import { PaneVerifyStrip } from "./PaneVerifyStrip";
 import { arrivingLine, cancelArrival } from "../../lib/placement";
 import { PaneChecksStrip } from "../checks/PaneChecksStrip";
 import { MidName } from "../sidebar/MidName";
-import { hasUncommitted, sessionMenu } from "../../lib/sessionMenu";
+import { hasUncommitted, sessionMenu, workersModes } from "../../lib/sessionMenu";
 import { actionCtx, sessionAction } from "../../lib/sessionActionTable";
-import { folderInUseText } from "../../lib/sessionActions";
-import { errorPop } from "../../lib/errorPop";
 import { useCalm } from "../../lib/useCalm";
 import { agentBlocked, agentBlockedState, deriveSessionState } from "../../lib/sessionState";
-import { tileState } from "./tileState";
+import { routeParked as flightParked, tileStatus } from "../../lib/tileState";
+import { isShown as routeShown } from "../../lib/flights";
+import { PaneFullLine, PaneStatus, PaneStatusBody } from "./PaneStatus";
 import { AgentBlockedBanner } from "../setup/AgentBlocked";
 import { PaneFlightStrip } from "../flights/FlightStrip";
 // After FlightStrip, whose Flights.css (unlayered) these tile rules adjust.
@@ -75,18 +79,13 @@ import "./paneRouteStrip.css";
 import { SessionFlight } from "../flights/SessionFlight";
 import { flightDrives, rowWaitsOnYou } from "../../lib/flights";
 import { useSetup } from "../setup/useSetup";
-import { VerdictChip } from "../dialogs/VerdictChip";
-import { JointVerdictChip } from "../settings/screens/peer/JointCheck";
 import { leadsTeamRun, newestReportTs, TEAM_RUN_LABEL, threadBadge } from "../../lib/thread";
 import { effectiveActivity } from "../../lib/stage";
 import {
-  FIT_START,
-  TITLE_ROOM_PX,
-  fitForget,
-  fitLevelOf,
-  fitStep,
+  agentTabName,
+  diffTab,
   headerItems,
-  type FitSteps,
+  tileMenuEntries,
   type PaneButtonId,
   type PaneTabId,
   TAB_ICON,
@@ -103,10 +102,7 @@ import {
   ASK_WORKERS_KEYS,
   FLOCK_KEYS,
   flockAvailable,
-  flockChipLabel,
-  flockTooltip,
   closeWorkersMenu,
-  openWorkersMenu,
   useWorkersMenu,
 } from "../../lib/workersRequest";
 import { WorkersMenu } from "./WorkersMenu";
@@ -202,6 +198,9 @@ function PaneImpl({
   // the pane, which is memoized and would otherwise keep the old keys.
   useSyncExternalStore(subscribeKeymap, keymapVersion, keymapVersion);
   const focused = useUi((s) => s.focused === title);
+  // Alone on screen (Panes on screen = 1, or the grid's only tile): the full
+  // progress line under the status line instead of the strip (SPEC §5.4).
+  const alone = useUi((s) => !embedded && (String(s.viewMode) === "1" || s.gridRows.reduce((n, r) => n + r.length, 0) === 1));
   const alias = useUi((s) => s.aliases[title]);
   const lastTab = useUi((s) => s.lastTab[title]);
   const setLastTab = useUi((s) => s.setLastTab);
@@ -298,6 +297,11 @@ function PaneImpl({
     if (!heldRow) setStarted(false);
   }, [heldRow]);
   const heldOff = !paused && ((heldRow && !started) || wsState === "held");
+  // Asleep or moving (lib/tileState `body`): ui/Empty in place of the agent
+  // terminal, and no agent socket — attaching one would wake a sleeper, and
+  // a moving session has no agent here to attach to (grid/PaneStatusBody).
+  const restBody =
+    !paused && !heldRow && (!!inst.sleeping || !!(inst as { moving?: boolean }).moving || !!inst.handoff?.receiving);
   // Which pane's full-history overlay is open (null = closed). Opened by the
   // header history button or Ctrl+↑/↓ (dragSel null), or by drag-selecting
   // past a terminal edge — dragSel then carries the terminal's in-progress
@@ -396,7 +400,7 @@ function PaneImpl({
   const adopt = useCallback(
     (kind: "agent" | "shell") => (el: HTMLDivElement | null) => {
       if (!el || missing || loading || (kind === "agent" && paused)) return;
-      if (kind === "agent" && heldOff) return;
+      if (kind === "agent" && (heldOff || restBody)) return;
       if (held) return;
       const handle = getTerm(title, kind);
       if (!el.contains(handle.container)) el.appendChild(handle.container);
@@ -432,7 +436,7 @@ function PaneImpl({
       // something writes them — the "white until I scroll" pane.
       requestAnimationFrame(() => repaintTerm(handle.term, () => handle.doFit()));
     },
-    [title, missing, loading, paused, held, heldOff]
+    [title, missing, loading, paused, held, heldOff, restBody]
   );
 
   // Pausing with the pane open: drop the agent terminal (its socket would
@@ -453,6 +457,14 @@ function PaneImpl({
     setBooted(false);
     setWsState("held");
   }, [heldNow, title]);
+
+  // Fallen asleep or moving with the pane open: drop the agent terminal, so
+  // the wake (or the arrival) starts a fresh one rather than a reconnect.
+  useEffect(() => {
+    if (!restBody) return;
+    releaseTerm(title, "agent");
+    setBooted(false);
+  }, [restBody, title]);
 
   const fitSoon = useCallback(() => {
     clearTimeout(fitTimer.current);
@@ -530,14 +542,6 @@ function PaneImpl({
       dead = true;
     };
   }, [pinOpen, ghostIsLatest, ghostCore, title, lookup]);
-
-  // The header's purpose line (below): the purpose sentence, else the task
-  // line; its ❯ shows the whole latest prompt.
-  const [promptOpen, setPromptOpen] = useState(false);
-  const purpose = (inst.purpose || "").trim();
-  const purposeText = purpose || task || "";
-  const promptBody = inst.last_prompt ? inst.last_prompt_full || inst.last_prompt : inst.task || task || "";
-  const purposeTip = purpose && task ? purpose + "\n\nLatest prompt: " + task : purposeText;
 
   const pinBody = ghostIsLatest
     ? inst.last_prompt
@@ -757,55 +761,7 @@ function PaneImpl({
   // is still the default; a customized one is left as chosen (headerItems).
   const calm = useCalm();
   const paneHeader = useUi((s) => s.paneHeader);
-  // Words while they fit, icons once they don't, in three steps (every tab
-  // named · the tab you are on named · icons — lib/paneHeader fitStep):
-  // measured on the header itself before paint, re-measured when it resizes
-  // and when what it holds changes (its data-fit-key).
-  const headRef = useRef<HTMLDivElement | null>(null);
-  const [fit, setFit] = useState<FitSteps>(FIT_START);
-  const fitRef = useRef(fit);
-  fitRef.current = fit;
-  const fitKey = useRef("");
-  const measureFit = useCallback(() => {
-    const el = headRef.current;
-    if (!el) return;
-    let cur = fitRef.current;
-    // A render still on its way: the DOM isn't the state being judged yet.
-    if (drawnFitLevel(el) !== fitLevelOf(cur)) return;
-    const key = el.dataset.fitKey || "";
-    if (key !== fitKey.current) {
-      fitKey.current = key;
-      cur = fitForget(cur);
-    }
-    const next = fitStep(cur, el.clientWidth, headNeed(el));
-    const was = fitRef.current;
-    if (next.some((x, i) => x.icons !== was[i].icons || x.textNeed !== was[i].textNeed)) {
-      fitRef.current = next;
-      setFit(next);
-    }
-  }, []);
-  // Before paint, but only when what the header holds has changed: its fit
-  // key, its words↔icons state or its text (a cost ticking up). Measuring
-  // runs getComputedStyle over every header child, and this used to run on
-  // every render of every pane. Resizes are the ResizeObserver's below.
-  const measuredSig = useRef<string | null>(null);
-  useLayoutEffect(() => {
-    const el = headRef.current;
-    if (!el) return;
-    const sig = headMeasureSig(el);
-    if (sig === measuredSig.current) return;
-    measuredSig.current = sig;
-    measureFit();
-  });
-  useEffect(() => {
-    const el = headRef.current;
-    if (!el || typeof ResizeObserver === "undefined") return;
-    const ro = new ResizeObserver(() => measureFit());
-    ro.observe(el);
-    return () => ro.disconnect();
-  }, [missing, loading, measureFit]);
-  const fitLevel = fitLevelOf(fit);
-  const icons = fitLevel === 3;
+  const { data: authProfiles } = useAuthProfiles();
   // An agent that isn't installed (the terminal says `claude: not found`) or
   // isn't signed in (it sits at its first-run questions): the pane says what
   // that means and where the fix is.
@@ -930,11 +886,11 @@ function PaneImpl({
     );
   }
 
-  // The tile's state, read exactly as the rail row reads it (./tileState):
-  // the chip on the purpose line, the band's tone and the "!" marker.
+  // The tile's status line (lib/tileState), read from the same state the
+  // rail row reads: one state icon and one plain sentence.
   const ss = noAgent ? agentBlockedState(noAgent) : deriveSessionState(inst);
-  const tile = tileState(inst, ss);
-  const chip = tile.chip;
+  const status = tileStatus(inst, ss);
+  const fullLine = alone && !!inst.flight && routeShown(inst.flight);
   // A shared-folder (peer) session runs sandboxed: nextStep/fastTrackStep
   // offer nothing for it, and its companion shell is refused (no tab).
   const sharedFolder = !!inst.peer_share;
@@ -948,10 +904,8 @@ function PaneImpl({
   // them): this machine's own sessions, never a guest's, a peer's, a shared
   // folder or another device's.
   const flockShown = flockAvailable(inst, config);
-  const flockOn = !!inst.flock;
   // ↺ is the owner's: never on a peer's session.
   const rs = theirs ? null : resetStep(inst);
-  const step = liveStep(inst);
   const q = inst.queue;
   const pending = q?.pending || 0;
   const limitedMs = q?.limited_until ? q.limited_until * 1000 - Date.now() : 0;
@@ -1063,20 +1017,66 @@ function PaneImpl({
       ),
       inst,
     );
-  // The read-outs the header leaves out (the cost chip, the diff-stat), at
-  // the top of ⋯ so they are still one click away.
-  const menuSummary = paneMenuReadout(inst, {
-    cost: !shows("cost"),
-    diff: !shows("diffstat") && !!hasDiffStat,
-    mem: !shows("memory") ? mem : null,
-  });
-  // No Pause button: pausing lives in the palette, the CLI and the API. A
-  // session that IS paused (from there, or by an older build) shows ▶ Resume
-  // here, next to ⋯, so the way back is never a menu away.
-  const canResume = sessionAction("resume").enabled(menuCtx);
-  // What makes the header's width change: the words↔icons fit re-measures
-  // when this does (the cost ticking up doesn't count here — a text change
-  // re-measures on its own, headMeasureSig).
+  // The ⋯'s Cost and Memory rows: the read-outs the head leaves out.
+  const readouts = paneMenuReadout(inst, { cost: !shows("cost"), diff: false, mem: !shows("memory") ? mem : null });
+  const readout = (label: string) => readouts.find((r) => r.label === label)?.value;
+  // The tile's ⋯ (lib/paneHeader tileMenuEntries): the session's one menu in
+  // SPEC §5.4's order, with what only a tile has — its route, its account,
+  // Reset, Workers ▸ — and Close session… last, asking first.
+  const agentWord = agentTabName(inst.provider || inst.program || "");
+  const accounts = (() => {
+    const profiles = authProfiles?.profiles || [];
+    return profiles.length ? accountRows(inst.profile_id || "", authProfiles?.default_profile || "", profiles) : [];
+  })();
+  const swapAccount = (id: string) =>
+    void instApi<{ ok: boolean; note?: string; unchanged?: boolean }>(title, "/profile", { json: { profile_id: id } })
+      .then((r) => {
+        if (r?.unchanged) return;
+        toast(r?.note || "Now running as " + swapLabel(id, authProfiles?.profiles || []));
+        void refreshInstances();
+      })
+      .catch((err) => toast("Swap failed: " + (err as Error).message));
+  const routeRow = inst.flight;
+  const menuEntries = (ask: MenuAsker) =>
+    tileMenuEntries(menu(), {
+      route: routeRow
+        ? {
+            name: routeRow.plan_name,
+            paused: routeRow.state === "paused",
+            onSwitch: () => showTab("flight"),
+            onPause: () => void controlFlight(routeRow.id, "pause"),
+            onResume: () => void controlFlight(routeRow.id, "resume"),
+            onStop: () =>
+              ask.onConfirm({
+                label: "Stop the route…",
+                title: "Stop \u201c" + routeRow.plan_name + "\u201d on " + displayName + "?",
+                verb: "Stop the route",
+                question: "The session and its work stay as they are; only the route stops driving it.",
+                run: () => controlFlight(routeRow.id, "cancel"),
+              }),
+            onEdit: () => showTab("flight"),
+          }
+        : null,
+      onPutOnRoute: () => showTab("flight"),
+      cost: readout("Cost") ? { detail: readout("Cost")! } : null,
+      memory: readout("Memory") ?? null,
+      accounts,
+      onAccount: swapAccount,
+      onAccountSettings: () => openSettings("accounts"),
+      reset: rs && !rs.disabled ? { title: rs.title, run: () => void rs.run() } : null,
+      behind: inst.behind || 0,
+      workers: flockShown ? workersModes(inst, menuCtx) : [],
+      team: threadShown ? { count: family.children.length, open: () => showTab("thread") } : null,
+      onClose: ask.onClose,
+      onConfirm: ask.onConfirm,
+    });
+  const menuHead = {
+    logo: <AgentLogo agent={inst.provider || inst.program || ""} size={16} decorative />,
+    title: displayName,
+    sub: [inst.general ? "General" : displayBranch(inst), agentName(inst.provider || inst.program || "")].filter(Boolean).join(" \u00b7 "),
+  };
+  // What makes the head's width change: the words↔icons fit re-measures
+  // when this does (a text change re-measures on its own, headMeasureSig).
   const fitKeyNow = [
     notesUnsent,
     items.tabs.join(","),
@@ -1089,56 +1089,39 @@ function PaneImpl({
     holding ? 1 : 0,
     badge.count,
     mapBadge?.label ?? "",
-    canResume ? 1 : 0,
     deviceName,
     inst.general ? 1 : 0,
+    inst.diff_stat?.files ?? "",
   ].join("|");
 
   // Each tab with a Ctrl+K chord names it, under the user's rebinding.
   const chordTip = (letter: string) => " (" + chordLabel(letter) + ")";
-  const tabEls: Record<PaneTabId, ReactNode> = {
-    agent: (
-      <button
-        key="agent"
-        data-tab="agent"
-        role="tab"
-        aria-selected={tab === "agent"}
-        className={tab === "agent" ? "active" : ""}
-        title="Agent — the session's agent CLI"
-        onClick={(e) => { e.stopPropagation(); showTab("agent"); }}
-      >
-        <Icon name={TAB_ICON.agent} size={14} className="tab-icon" />
-        <span className="tab-label">Agent</span>
-      </button>
-    ),
-    shell: (
-      <button
-        key="shell"
-        data-tab="shell"
-        role="tab"
-        aria-selected={tab === "shell"}
-        className={tab === "shell" ? "active" : ""}
-        title="Terminal — a shell in this session's folder"
-        onClick={(e) => { e.stopPropagation(); showTab("shell"); }}
-      >
-        <Icon name={TAB_ICON.shell} size={14} className="tab-icon" />
-        <span className="tab-label">Terminal</span>
-      </button>
-    ),
-    diff: (
-      <button
-        key="diff"
-        data-tab="diff"
-        role="tab"
-        aria-selected={tab === "diff"}
-        className={tab === "diff" ? "active" : ""}
-        title={"Diff — what this session changed" + chordTip("g")}
-        aria-label={notesUnsent ? `Diff, ${notesUnsent} unsent review note${notesUnsent === 1 ? "" : "s"}` : undefined}
-        onClick={(e) => { e.stopPropagation(); showTab("diff"); }}
-      >
-        <Icon name={TAB_ICON.diff} size={14} className="tab-icon" />
-        <span className="tab-label">Diff</span>
-        {notesUnsent > 0 && (
+  const diffWords = diffTab(gitHere ? inst.diff_stat?.files : 0);
+  const tabDefs: Record<PaneTabId, PaneHeadTab> = {
+    agent: {
+      id: "agent",
+      label: agentWord,
+      icon: <AgentLogo agent={inst.provider || inst.program || ""} size={14} decorative />,
+      tip: agentName(inst.provider || inst.program || "") + " — the session's agent",
+      onClick: () => showTab("agent"),
+    },
+    shell: {
+      id: "shell",
+      label: "Shell",
+      icon: <Icon name={TAB_ICON.shell} size={14} />,
+      tip: "A shell in this session's folder",
+      onClick: () => showTab("shell"),
+    },
+    diff: {
+      id: "diff",
+      label: diffWords.label,
+      icon: <Icon name={TAB_ICON.diff} size={14} />,
+      tip: diffWords.tip + chordTip("g"),
+      ariaLabel: notesUnsent
+        ? `${diffWords.label}, ${notesUnsent} unsent review note${notesUnsent === 1 ? "" : "s"}`
+        : undefined,
+      badge:
+        notesUnsent > 0 ? (
           <span
             className="queue-tab-badge diff-notes-badge"
             aria-hidden="true"
@@ -1146,131 +1129,101 @@ function PaneImpl({
           >
             {notesUnsent > 99 ? "99+" : String(notesUnsent)}
           </span>
-        )}
-      </button>
-    ),
-    map: (
-      <span key="map" className={"map-tab-wrap" + (arrived ? " map-arrived" : "")}>
-        <button
-          data-tab="map"
-          role="tab"
-          aria-selected={tab === "map"}
-          className={"map-tab" + (tab === "map" ? " active" : "") + (arrived ? " arrived" : "")}
-          data-situation={arrived ? arrived.kind : undefined}
-          title={
-            arrived
-              ? arrivedTitle(arrived) + chordTip("m")
-              : "Code map — a picture of the code: where each agent is working, what could break, which folders an agent may touch" +
-                chordTip("m") +
-                (mapBadge ? "\n" + mapBadge.title : "")
-          }
-          aria-label={arrived ? "Map, " + arrived.why : mapBadge ? "Map, " + mapBadge.title : undefined}
-          onClick={(e) => {
-            e.stopPropagation();
-            // Arrived: the click opens it framed on what it came for.
-            if (arrived && tab !== "map") useUi.getState().openMap(title, arrived.focus);
-            else showTab("map");
-          }}
-        >
-          <Icon name={TAB_ICON.map} size={14} className="tab-icon" />
-          <span className="tab-label">Map</span>
-          {arrived ? (
-            <span className="map-arrived-dot" aria-hidden="true" />
-          ) : (
-            mapBadge && (
-              <span className={"queue-tab-badge map-badge " + mapBadge.cls} aria-hidden="true">
-                {mapBadge.label}
-              </span>
-            )
-          )}
-        </button>
-        {arrived && tab !== "map" && (
-          <button
-            type="button"
-            className="map-arrived-x"
-            title="Hide the Map — it won't come back for this"
-            aria-label="Hide the Map for this"
-            onClick={(e) => {
-              e.stopPropagation();
-              dismissMapSituation(title, arrived.key);
-            }}
-          >
-            ×
-          </button>
-        )}
-      </span>
-    ),
-    queue: (
-      <button
-        key="queue"
-        data-tab="queue"
-        role="tab"
-        aria-selected={tab === "queue"}
-        className={
-          "queue-tab" +
-          (tab === "queue" ? " active" : "") +
-          (pending > 0 && q?.enabled === false ? " q-paused" : "") +
-          (q?.loop ? " q-loop" : "") +
-          (holding ? " q-limited" : "")
-        }
-        title={
-          (holding
-            ? q?.wait_for_limit !== false
-              ? `Usage limit reached · auto-resumes in ${queueRelTime(limitedMs)} (${pending} queued)`
-              : `Usage limit reached · queue stopped (${pending} queued)`
-            : "Send a message now or queue prompts to auto-run — keeps the session going across usage limits" + chordTip("q"))
-        }
-        onClick={(e) => { e.stopPropagation(); showTab("queue"); }}
-      >
-        <Icon name={TAB_ICON.queue} size={14} className="tab-icon" />
-        <span className="tab-label">Queue</span>
-        {(pending > 0 || holding) && (
+        ) : undefined,
+      onClick: () => showTab("diff"),
+    },
+    map: {
+      id: "map",
+      label: "Map",
+      icon: <Icon name={TAB_ICON.map} size={14} />,
+      className: "map-tab" + (arrived ? " arrived" : ""),
+      situation: arrived ? arrived.kind : undefined,
+      tip: arrived
+        ? arrivedTitle(arrived) + chordTip("m")
+        : "Code map — a picture of the code: where each agent is working, what could break, which folders an agent may touch" +
+          chordTip("m") +
+          (mapBadge ? " · " + mapBadge.title : ""),
+      ariaLabel: arrived ? "Map, " + arrived.why : mapBadge ? "Map, " + mapBadge.title : undefined,
+      badge: arrived ? (
+        <span className="map-arrived-dot" aria-hidden="true" />
+      ) : mapBadge ? (
+        <span className={"queue-tab-badge map-badge " + mapBadge.cls} aria-hidden="true">
+          {mapBadge.label}
+        </span>
+      ) : undefined,
+      after:
+        arrived && tab !== "map" ? (
+          <Tooltip label="Hide the Map — it won't come back for this">
+            <button
+              type="button"
+              className="map-arrived-x"
+              aria-label="Hide the Map for this"
+              data-tip="Hide the Map"
+              onClick={(e) => {
+                e.stopPropagation();
+                dismissMapSituation(title, arrived.key);
+              }}
+            >
+              <Icon name="x" size={12} />
+            </button>
+          </Tooltip>
+        ) : undefined,
+      // Arrived: the click opens it framed on what it came for.
+      onClick: () => {
+        if (arrived && tab !== "map") useUi.getState().openMap(title, arrived.focus);
+        else showTab("map");
+      },
+    },
+    queue: {
+      id: "queue",
+      label: "Queue",
+      icon: <Icon name={TAB_ICON.queue} size={14} />,
+      className:
+        "queue-tab" +
+        (pending > 0 && q?.enabled === false ? " q-paused" : "") +
+        (q?.loop ? " q-loop" : "") +
+        (holding ? " q-limited" : ""),
+      tip: holding
+        ? q?.wait_for_limit !== false
+          ? `Usage limit reached · goes on by itself in ${queueRelTime(limitedMs)} (${pending} queued)`
+          : `Usage limit reached · queue stopped (${pending} queued)`
+        : "Send a message now or queue prompts to auto-run — keeps the session going across usage limits" + chordTip("q"),
+      badge:
+        pending > 0 || holding ? (
           <span className="queue-tab-badge">
             {holding ? <Icon name="st-waiting" size={12} label="Holding" /> : pending > 99 ? "99+" : String(pending)}
           </span>
-        )}
-      </button>
-    ),
-    flight: (
-      <button
-        key="flight"
-        data-tab="flight"
-        role="tab"
-        aria-selected={tab === "flight"}
-        className={"flight-tab" + (tab === "flight" ? " active" : "")}
-        title={
-          "Route — this session's live diagram: its workers, its route and how far it goes, and + to add a stop" +
-          (flightNeeds ? "\n" + (inst.flight?.state === "halted" ? "The route halted — it needs you" : "The route needs you") : "")
-        }
-        onClick={(e) => { e.stopPropagation(); showTab("flight"); }}
-      >
-        <Icon name={TAB_ICON.flight} size={14} className="tab-icon" />
-        <span className="tab-label">Route</span>
-      </button>
-    ),
-    thread: (
-      <button
-        key="thread"
-        data-tab="thread"
-        role="tab"
-        aria-selected={tab === "thread"}
-        className={"thread-tab" + (tab === "thread" ? " active" : "")}
-        title={
-          TEAM_RUN_LABEL + " — the team run this session leads: its plan and merge order to approve, its workers, what they reported; write to any of them as you" + chordTip("t") +
-          (badge.needs ? `\n${badge.needs} need${badge.needs === 1 ? "s" : ""} you` : "") +
-          (badge.fresh ? `\n${badge.fresh} new report${badge.fresh === 1 ? "" : "s"}` : "")
-        }
-        onClick={(e) => { e.stopPropagation(); showTab("thread"); }}
-      >
-        <Icon name={TAB_ICON.thread} size={14} className="tab-icon" />
-        <span className="tab-label">{TEAM_RUN_LABEL}</span>
-        {badge.count > 0 && (
+        ) : undefined,
+      onClick: () => showTab("queue"),
+    },
+    flight: {
+      id: "flight",
+      label: "Route",
+      icon: <Icon name={TAB_ICON.flight} size={14} />,
+      className: "flight-tab",
+      tip:
+        "Route — one row per stop: what each did or will do" +
+        (flightNeeds ? " · " + (inst.flight?.state === "halted" ? "the route halted and needs you" : "the route needs you") : ""),
+      onClick: () => showTab("flight"),
+    },
+    thread: {
+      id: "thread",
+      label: "Team " + family.children.length,
+      icon: <Icon name={TAB_ICON.thread} size={14} />,
+      className: "thread-tab",
+      tip:
+        TEAM_RUN_LABEL +
+        " — the team run this session leads: its plan and merge order to approve, its workers, what they reported; write to any of them as you" + chordTip("t") +
+        (badge.needs ? ` · ${badge.needs} need${badge.needs === 1 ? "s" : ""} you` : "") +
+        (badge.fresh ? ` · ${badge.fresh} new report${badge.fresh === 1 ? "" : "s"}` : ""),
+      badge:
+        badge.count > 0 ? (
           <span className={"queue-tab-badge thread-badge" + (badge.needs ? " needs" : "")}>
             {badge.count > 99 ? "99+" : String(badge.count)}
           </span>
-        )}
-      </button>
-    ),
+        ) : undefined,
+      onClick: () => showTab("thread"),
+    },
   };
 
   const buttonEls: Record<PaneButtonId, ReactNode> = {
@@ -1453,7 +1406,7 @@ function PaneImpl({
         (focused ? " focused" : "") +
         (dragging ? " dragging" : "") +
         (embedded ? " pane-embedded" : "") +
-        (tile.tone ? " tile-" + tile.tone : "")
+        " tile-framed"
       }
       data-title={title}
       // In a Sky card a press makes it the session the keyboard is in, without
@@ -1461,227 +1414,44 @@ function PaneImpl({
       onMouseDown={() => (embedded ? useUi.getState().setFocused(title) : selectSession(title, { noKeyboard: true }))}
       {...paneDrag}
     >
-      <div
-        ref={headRef}
-        className={"pane-head pane-head-fit" + FIT_CLASS[fitLevel]}
-        data-fit-key={fitKeyNow}
-        {...headDrag}
-      >
-        {!embedded && (
-            <span className="grip" title="Drag to move this window">
-              <Icon name="grip" size={14} />
-            </span>
-          )}
-        <span className="title" title={nameTip}>
-          {titleText}
-        </span>
-        {/* The one needs-you marker, the same on every tile that waits on
-            you (a question, a permission, your step, a pause, a halt). Kept
-            beside the amber band on purpose: a simulated test of dropping
-            it where the band shows lost 0–9 with non-programmers (the quick
-            cue, and one that isn't colour alone). Workspace sweep, pass 2. */}
-        {tile.needsYou && (
-          <span
-            className="tile-needs-mark"
-            role="img"
-            aria-label={"Needs you: " + chip.label}
-            title={"Needs you: " + chip.title}
-          >
-            !
-          </span>
-        )}
-        {deviceName && (
-          <span className="title-device" title={"Runs on " + deviceName}>
-            {deviceName}
-          </span>
-        )}
-        {inst.general && (
-          // No repo, no branch: what the row is, said once (Move to repo… in
-          // its ⋯ menu gives it one).
-          <span className="title-general" title="General — no repo; it works in a folder of its own. More → Move to repo… gives it one">
-            General
-          </span>
-        )}
-        {(inst.behind || 0) > 0 && (
-          // Not a .stagechip: those render 0x0 inside a pane head.
-          <span className="pane-behind" title={`${inst.behind} commit(s) on the remote branch that this session doesn't have — Push offers to rebase`}>
-            ↓{inst.behind} behind
-          </span>
-        )}
-        <div className="tabs" data-tour="pane-tabs" role="tablist" aria-label="Session views" onKeyDown={tabArrowKey}>
-          {items.tabs.map((id) => tabEls[id])}
-        </div>
-        {/* Free room sits here, so the buttons and ⋯ hold the right edge. */}
-        <span className="head-spacer" aria-hidden="true" />
-        <div className="actions">
-          {step && (
-            <span
-              className={"stepnow is-" + step.tone + (step.href ? " is-link" : "")}
-              title={step.title}
-              onClick={
-                step.href
-                  ? (ev) => {
-                      ev.stopPropagation();
-                      window.open(step.href!, "_blank");
-                    }
-                  : undefined
-              }
-            >
-              <span className="stepnow-dot" aria-hidden="true" />
-              <span className="stepnow-text">{step.label}</span>
-            </span>
-          )}
-          {rs && (
-            <button
-              className="nextstep nextstep-reset"
-              type="button"
-              title={rs.title}
-              aria-label="Back to idle"
-              onClick={(ev) => {
-                ev.stopPropagation();
-                rs.run();
-              }}
-            >
-              {rs.label}
-            </button>
-          )}
-          {/* Verify's verdict, next to Open PR; opens its checklist. */}
-          <VerdictChip inst={inst} where="pane" />
-          {/* A shared session: the joint check's verdict, when its link has one. */}
-          {inst.peer_share && (
-            <JointVerdictChip linkId={inst.peer_with?.link_id} peerName={inst.peer_with?.name} where="pane" />
-          )}
-          <AccountChip inst={inst} />
-          {/* The keyboard is one person's at a time (lib/presence): "Driving"
-              / "Watching — take control", only once someone else is here. */}
-          <DriveButton inst={inst} me={me} />
-          {/* Workers (lib/workersRequest): opens the Workers… picker — let
-              the agent split this now, ask once, on every prompt ("Workers" with a
-              check while that is on). A CONTROL like ⏩, never a .stagechip (those
-              are hidden in a pane head). */}
-          {flockShown && (
-            <button
-              key="flock"
-              ref={setWkEl}
-              className={"nextstep nextstep-flock" + (flockOn ? " is-on" : "") + (wkMenu ? " open" : "")}
-              type="button"
-              aria-haspopup="menu"
-              aria-expanded={wkMenu}
-              aria-label={"Workers" + (flockOn ? " — on every prompt" : "")}
-              title={flockTooltip(flockOn, [
-                shortcutLabels("flock")[0] || FLOCK_KEYS,
-                shortcutLabels("workers")[0] || ASK_WORKERS_KEYS,
-              ])}
-              onClick={(ev) => {
-                ev.stopPropagation();
-                openWorkersMenu(title, true);
-              }}
-            >
-              <span className="flock-bird" aria-hidden="true" />
-              <span className="wk-word">{flockChipLabel(flockOn)}</span>
-              {flockOn && <Icon name="check" size={12} label="on every prompt" />}
-            </button>
-          )}
-          {/* The person's buttons, in their order (Customize → Pane header). */}
-          {items.buttons.map((id) => buttonEls[id])}
-        </div>
-        <span className={"state" + (wsState !== "connected" ? " state-bad" : "")}>{wsState === "held" ? "offline" : wsState}</span>
-        {/* Pinned right even when the header scrolls: ▶ Resume and ⋯ — always
-            the last thing in the row — stay reachable without scrolling. */}
-        <div className="head-tail">
-        {canResume && (
-          <button
-            className="act pane-resume"
-            type="button"
-            aria-label="Resume session"
-            title="Resume — starts the agent again in the same worktree"
-            onClick={(e) => {
-              e.stopPropagation();
-              sessionAction("resume").run(title);
+      <PaneHead
+        title={titleText}
+        nameTip={nameTip}
+        branch={inst.general ? "General" : displayBranch(inst)}
+        chips={<PaneChips inst={inst} me={me} device={deviceName} />}
+        tabs={items.tabs.map((id) => tabDefs[id])}
+        active={tab}
+        buttons={items.buttons.length ? items.buttons.map((id) => buttonEls[id]) : null}
+        fitKey={fitKeyNow}
+        drag={headDrag}
+        menu={
+          <PaneMoreMenu
+            btnRef={(el) => {
+              if (ft && !ftShown) setFtEl(el);
+              setWkEl(el);
             }}
-          >
-            {/* Glyph only where the header is short of room. */}
-            <Icon name="play" size={12} />
-            {icons ? null : " Resume"}
-          </button>
-        )}
-        {/* The New tour's last step points here (and at the tabs). */}
-        <span className="pane-menu-hook" data-tour="pane-menu">
-        <PaneMoreMenu btnRef={ft && !ftShown ? setFtEl : undefined}>
-          {(close) => (
-            <>
-              {menuSummary.length > 0 && (
-                <dl className="pane-more-summary" role="note" aria-label="This session">
-                  {menuSummary.map((r) => (
-                    <div key={r.label} className="pms-row">
-                      <dt title={r.tip}>{r.label}</dt>
-                      <dd title={r.tip}>{r.value}</dd>
-                    </div>
-                  ))}
-                </dl>
-              )}
-              <SessionMenu
-                model={menu()}
-                onDone={close}
-                onInUse={(t) => errorPop("Can't delete " + displayName, folderInUseText(t))}
-              />
-            </>
-          )}
-        </PaneMoreMenu>
-        </span>
-        </div>
-      </div>
-      {/* The header's second line: the state chip the rail shows, then what
-          the session is doing in one plain sentence — its `purpose`, else
-          its latest prompt (or the task it was made with). The ❯ drops the
-          whole latest prompt over the pane. Tinted as the tile's attention
-          band when it needs you (amber) or is halted / offline (red). */}
-      <div
-        className={"pane-purpose" + (tile.tone ? " tone-" + tile.tone : "") + (promptOpen ? " is-open" : "")}
-        data-no-drag
-      >
-        {promptBody ? (
-          <button
-            type="button"
-            className="pane-purpose-mark"
-            aria-expanded={promptOpen}
-            aria-label={promptOpen ? "Hide the latest prompt" : "Show the latest prompt"}
-            title={promptOpen ? "Hide the latest prompt" : "Show the latest prompt"}
-            onClick={(e) => {
-              e.stopPropagation();
-              setPromptOpen((v) => !v);
-            }}
-          >
-            ❯
-          </button>
-        ) : null}
-        <span
-          className={"stagechip " + chip.cls}
-          title={inst.pr_url ? "Open PR\n" + chip.title : chip.title}
-          style={inst.pr_url ? { cursor: "pointer" } : undefined}
-          onClick={
-            inst.pr_url
-              ? (ev) => {
-                  ev.stopPropagation();
-                  window.open(inst.pr_url!, "_blank");
-                }
-              : undefined
-          }
-        >
-          {chip.label}
-        </span>
-        {purposeText ? (
-          <span className="pane-purpose-text" title={purposeTip}>
-            {purposeText}
-          </span>
-        ) : null}
-        {promptOpen && promptBody ? <div className="pane-purpose-body">{promptBody}</div> : null}
-      </div>
+            build={menuEntries}
+            head={menuHead}
+            name={displayName}
+            closeBody={
+              gitHere
+                ? "The branch and its commits stay on disk. Recently closed can reopen it."
+                : "Its folder stays on disk. Recently closed can reopen it."
+            }
+            onCloseSession={() => sessionAction("close").run(title)}
+          />
+        }
+      />
+      {/* The status line (grid/PaneStatus): the state icon and one plain
+          sentence. Its slots: the compact card while the session needs you
+          (T-038) and the route strip (T-041); a tile alone on screen shows
+          the full progress line under it instead of the strip. */}
+      <PaneStatus status={status} focused={focused} line={fullLine ? <PaneFullLine inst={inst} /> : null} />
       <AgentBlockedBanner block={noAgent} title={title} />
       {/* Its own row, not in .pane-head (which hides chips): the flight's
           bird · chain · ●●●○○ · stop (elapsed), with Done / Skip on a Wait
           for me stop; the line itself opens the Chain tab. */}
-      {inst.flight && <PaneFlightStrip inst={inst} />}
+      {inst.flight && (!fullLine || flightParked(inst.flight)) && <PaneFlightStrip inst={inst} />}
       {/* Verify: the agent checking its own work, and — when a person's
           steps are left — those steps with Confirm verified. Drawn on a
           never-verified session too (it returns null until "Verify" opens
@@ -1721,6 +1491,8 @@ function PaneImpl({
               setWsState("connecting");
             }}
           />
+        ) : restBody ? (
+          <PaneStatusBody key="rest" title={title} status={status} hidden={tab !== "agent"} />
         ) : (
         <div
           key="agent-term"
@@ -1833,7 +1605,7 @@ function PaneImpl({
             }}
           />
         )}
-        {reduceMotion && chip.cls.split(" ").includes("s-running") && tab === "agent" && (
+        {reduceMotion && ss.state === "working" && tab === "agent" && (
           <RunningCover paneRef={paneRef} />
         )}
         {budget?.locked && <BudgetLock title={title} budget={budget} />}
@@ -1876,82 +1648,6 @@ function PaneImpl({
  * no longer re-renders every pane. Everything else a pane shows it subscribes
  * to itself (useUi field selectors, usePaneFamily, its tab queries). */
 export const Pane = memo(PaneImpl);
-
-/** Each fit step's class on the header (lib/paneHeader fitStep): every
- * word · Workers and the memory number give way · the tab you're on and
- * Diff named, ⏩ as its glyph · icons only. */
-const FIT_CLASS = [" head-words", " head-lean", " head-tight", " head-icons"] as const;
-
-/** The step a header is drawn at now, read off its class. */
-function drawnFitLevel(head: { classList: { contains(c: string): boolean } }): number {
-  const i = FIT_CLASS.findIndex((c) => head.classList.contains(c.trim()));
-  return i < 0 ? 1 : i;
-}
-
-/** What decides whether the header needs measuring again: its data-fit-key,
- * whether it is drawn as icons, how many children it has and its text. Cheap
- * to read (no layout); equal signatures mean the last measurement holds. */
-export function headMeasureSig(head: {
-  dataset: { fitKey?: string };
-  classList: { contains(c: string): boolean };
-  childElementCount: number;
-  textContent: string | null;
-}): string {
-  return [
-    head.dataset.fitKey || "",
-    head.classList.contains("head-icons")
-      ? "i"
-      : head.classList.contains("head-words")
-        ? "W"
-        : head.classList.contains("head-tight")
-          ? "t"
-          : head.classList.contains("head-lean")
-            ? "l"
-            : "w",
-    head.childElementCount,
-    head.textContent || "",
-  ].join("\u0001");
-}
-
-/** The width a pane header's items take as they are drawn now, with the
- * session's name at its reserved room (TITLE_ROOM_PX, or its own width when
- * shorter): every in-flow child's box and margins, the gaps between them and
- * the header's padding. The spacer is free room, so it counts as nothing but
- * its gaps; children that aren't drawn (display: none) count as nothing at
- * all. Read before paint by the words↔icons fit (fitStep). */
-function headNeed(head: HTMLElement): number {
-  const cs = getComputedStyle(head);
-  const px = (v: string) => parseFloat(v) || 0;
-  let need = px(cs.paddingLeft) + px(cs.paddingRight);
-  let drawn = 0;
-  for (const el of Array.from(head.children) as HTMLElement[]) {
-    if (!el.getClientRects().length) continue;
-    const ecs = getComputedStyle(el);
-    if (ecs.position === "absolute" || ecs.position === "fixed") continue;
-    drawn++;
-    if (el.classList.contains("head-spacer")) continue;
-    need += px(ecs.marginLeft) + px(ecs.marginRight);
-    // The name at its reserved room — but never less than the box it can't
-    // shrink below (a narrow head's min-width keeps a short name's box wider
-    // than its text). Counting the text alone let the words stay with the
-    // row already overflowing, and the tab row was squeezed until a word
-    // was cut ("Rout").
-    if (el.classList.contains("title"))
-      need += Math.max(px(ecs.minWidth), Math.min(textWidth(el.textContent || "", ecs.font) + 2, TITLE_ROOM_PX));
-    else need += el.getBoundingClientRect().width;
-  }
-  return need + px(cs.columnGap) * Math.max(0, drawn - 1);
-}
-
-let measureCtx: CanvasRenderingContext2D | null | undefined;
-/** A string's natural width in a font — the name's, which its own box can't
- * say once it has been squeezed. */
-function textWidth(text: string, font: string): number {
-  if (measureCtx === undefined) measureCtx = document.createElement("canvas").getContext("2d");
-  if (!measureCtx) return text.length * 7;
-  measureCtx.font = font;
-  return measureCtx.measureText(text).width;
-}
 
 /** What a pane draws over one of its terminals (lib/terminals termCover):
  * "Loading session…" before the first bytes; a "Reconnecting…" line over the
@@ -2114,20 +1810,6 @@ function RunningCover({ paneRef }: { paneRef: React.RefObject<HTMLElement | null
       </span>
     </div>
   );
-}
-
-/** ←/→ (and Home/End) move between the header's tabs, as a tablist should;
- * Enter/Space on the focused tab opens it (it is a button). */
-function tabArrowKey(e: React.KeyboardEvent<HTMLDivElement>) {
-  if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(e.key)) return;
-  const tabs = Array.from(e.currentTarget.querySelectorAll<HTMLElement>('[role="tab"]'));
-  const i = tabs.indexOf(document.activeElement as HTMLElement);
-  if (!tabs.length || i < 0) return;
-  e.preventDefault();
-  e.stopPropagation();
-  const n = tabs.length;
-  const j = e.key === "Home" ? 0 : e.key === "End" ? n - 1 : (i + (e.key === "ArrowRight" ? 1 : -1) + n) % n;
-  tabs[j].focus();
 }
 
 function ctxNum(n: number): string {

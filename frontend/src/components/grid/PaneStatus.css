@@ -1,0 +1,118 @@
+/* The tile's status line, its slots and its special bodies (SPEC §5.3, §5.4;
+   grid/PaneStatus.tsx). Tokens only. Never tinted: the state icon is the one
+   colour on it, and the route dots are the only other colour on a tile's
+   chrome. No age or running time after the sentence. */
+
+/* The frame: a hairline, and a 1 px accent border on the focused tile. No
+   coloured left edge, no state border, no whole-tile outline. */
+.pane.tile-framed {
+  border-color: var(--hair);
+}
+
+.pane.tile-framed.focused {
+  border-color: var(--accent);
+}
+
+.tile-status-block {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+/* One 28 px row: icon · sentence · (the route folded in at the right end). */
+.tile-status {
+  box-sizing: border-box;
+  height: var(--tile-status-h);
+  min-height: var(--tile-status-h);
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  padding: 0 var(--s3);
+  background: var(--panel);
+  border-bottom: 1px solid var(--hair);
+  font-size: var(--fs-sm);
+  line-height: var(--lh);
+  color: var(--text);
+  min-width: 0;
+  cursor: default;
+}
+
+.tile-status-icon {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+}
+
+.tile-status-text {
+  flex: 1 1 auto;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* The route, folded into the row's right end while there is no card: it
+   gives way to the sentence only after its words have gone. */
+.tile-status-route {
+  flex: 0 1 auto;
+  min-width: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s2);
+  margin-left: auto;
+  overflow: hidden;
+  font-size: var(--fs-micro);
+  color: var(--muted);
+}
+
+/* The compact card in the sentence's place; the strip under it, so the card
+   is always above the steps. */
+.tile-decision {
+  border-bottom: 1px solid var(--hair);
+  min-width: 0;
+}
+
+.tile-route-strip {
+  box-sizing: border-box;
+  height: var(--route-strip-h);
+  min-height: var(--route-strip-h);
+  display: flex;
+  align-items: center;
+  padding: 0 var(--s3);
+  border-bottom: 1px solid var(--hair);
+  font-size: var(--fs-micro);
+  color: var(--muted);
+  min-width: 0;
+  overflow: hidden;
+}
+
+/* "Yes → what it does" shows only on the focused tile; the Yes button's
+   tooltip carries it everywhere else. */
+.pane:not(.focused) .tile-decision .dcc-eff {
+  display: none;
+}
+
+/* A tile alone on screen: the full line under the status (or the card). */
+.tile-full-line {
+  padding: var(--s2) var(--s3);
+  border-bottom: 1px solid var(--hair);
+  background: var(--panel);
+  min-width: 0;
+}
+
+/* The special bodies (ui/Empty) in place of the terminal. */
+.tile-body {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--bg);
+}
+
+.tile-body.hidden {
+  display: none;
+}
+
+.tile-body-moving .ui-empty {
+  opacity: 0.6;
+}

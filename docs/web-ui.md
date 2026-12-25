@@ -252,19 +252,37 @@ that sends only `count` reads as open to-dos. Like New and Incoming work it neve
 red `-DEV` badge under a dev shell) sits centered, and the empty strip beside it
 is the drag region that moves the desktop shell's window.
 
-**The gauges** (`usage/TopGauges.tsx`, each one `usage/Gauge.tsx`) sit at the
-right end of that strip, always in sight: the agent's usage, the CPU and the
-memory, each a short label, a small meter and a number — *Claude 42%  CPU 31%
-Mem 3.3/25 GB*. Under strain a gauge's words stay in the bar's own text colour, heavier, and its meter and dot take the warning colour (a critical one also gets a ring), so it reads on a bar of any colour. Strained when busy or low, critical when overloaded (usage:
-amber from 80 % of the window used, red from 95 % or on credits). Each opens
-its popover, dropping down from the bar (CPU and Mem share the memory
-popover). They used to be lines at the rail's foot; there they took rows the
-session list could use. On a narrower window the labels go first (at 1180 px),
-then each gauge is a coloured dot with its tooltip (at 900 px); the bar's fit
-counts them, so the wordmark folds before anything overlaps. In the desktop
-shell they end where the window buttons begin, and they never drag the window.
-Each is still a switch in Customize → Sidebar (*Usage*, *Memory*), and the calm
-first hour keeps them hidden as it did in the rail.
+**The bottom bar** (`components/bars/BottomBar.tsx`, SPEC §5.5) is a quiet
+30 px bar at the window's foot, on the page background with a hairline above:
+what is true right now. Its text is small and muted, it has no pills and no
+fills, and its only colour is an amber dot. At the left, the focused session's
+facts, shown on Terminals (and anything drawn over it) and hidden where no
+session is in sight: its **branch** and, when it has one, **PR #318** with the
+PR's checks icon (`components/bars/items/session/`; a click opens the branch
+menu: Copy branch name · Open in your editor · Open on GitHub · Open the PR ·
+View checks · Copy link), its **route** as *Ship it 2/5* (opens the Route
+tab), and its **ports** as *:5173 :8000* (one port opens in the browser,
+several open a menu of them; read from `GET /api/ports`, asked only while the
+window is visible). At the right, the **memory item**
+(`components/bars/items/memory/`): *● Memory tight* while memory is low or
+critical, *● CPU busy* while the CPU is busy and memory is calm, *Eased* for
+10 minutes after, and nothing at all while the computer is calm; it opens the
+memory popover described under the Mem gauge below. At the far right, the
+**usage item** (`components/bars/items/usage/`): each agent in use with its
+own logo and its 5-hour share, the one with the least room first, at most two
+(*[C] 42% │ [Codex] 18%*); an amber dot in front at 80 % or more; every account
+out reads *all waiting · 3:40 pm*. It opens the **Usage** popover upward: per
+agent its accounts (the `pools` part of `GET /api/usage` when the server sends
+one, else the agent's own reading), each with a 5-hour bar and a week bar
+ending in their reset times (*72% · 3:40 pm*, *41% · Mon*), one line from
+Ideas, and the rows **What scheduled runs cost ›** and **Usage history ›**
+(both open in place; the arrow in the head goes back) and **Accounts and
+switching… ›** (Settings › Accounts). Opening it asks `GET
+/api/usage?refresh=1`, the only call that reads each account. On a narrow
+window the session facts fold to the branch alone and usage keeps one agent.
+Each optional item is a tick under the bar's right-click **Show in the bar**.
+Usage and memory used to be gauges at the top bar's right end
+(`usage/TopGauges.tsx`); they moved here so nothing lives in two bars.
 
 For a while (Overview rounds 4–7) Incoming work, Verify and Schedule were tabs of one
 **Flights** dialog behind one top-bar button. The owner didn't love menus
@@ -1092,8 +1110,8 @@ it is one line, and the tooltip names the bars in it; open, the bars are a
 popover anchored under the row, drawn over the list rather than pushing it
 down. It closes on `Esc`, a click outside, or once a plain button in it has
 done its job; it is not remembered, so every reload starts with it closed. The **Usage** and
-**Memory** gauges are not in it, nor anywhere in the rail: they are in the
-top bar ([Layout](#layout): the gauges), each still a switch in Customize → Sidebar. The bars:
+**Memory** items are not in it, nor anywhere in the rail: they are in the
+bottom bar ([Layout](#layout): the bottom bar). The bars:
 the **Assistant** bar
 per device — **this device first** (its host name and *this device*), then
 your other devices, then each peer — each with its session count and, in
@@ -1197,7 +1215,8 @@ order (Prompts — `LATE_BARS`) appears just above the session list rather than
 below it, Memory (`FOLLOWS`) lands directly under Usage wherever Usage sits, and
 a hidden set saved before either existed leaves it visible.
 
-**CPU gauge** (in the top bar beside Mem, **CPU 31%** and a meter where the
+**CPU gauge** (no longer drawn in a bar: a busy CPU is the bottom bar's
+*● CPU busy*; the words below are still the memory popover's CPU line, **CPU 31%** and a meter where the
 CPU's use can be read; model in `usage/cpuModel.ts`, `cpuGauge`) — the
 machine's CPU; its tooltip says it in plain words from `cpu` of `GET /api/system/memory`
 (`backend/cpu_pressure.py`): **CPU 2.1 jobs on 8 cores**, small and muted
@@ -1235,8 +1254,8 @@ minutes. Linux only (the watch reads `/proc`): a Mac or native Windows
 server never lists a long command, so none shows for it.
 
 **Mem gauge** (`usage/OverallMemory.tsx`, model in `usage/memoryModel.ts`,
-`memoryGauge`) — in the top bar beside CPU, the Usage gauge's twin with the same
-popover shell: **Mem 9.8/19.5 GB** (in use = total − available, binary GB) with a
+`memoryGauge`) — no longer drawn in a bar (the bottom bar's memory item opens
+its popover); the Usage gauge's twin with the same popover shell: **Mem 9.8/19.5 GB** (in use = total − available, binary GB) with a
 small used/total meter; the tooltip has the full sentence. Neutral normally, **amber** while the machine's level is *low* and **red** at
 *critical* (the levels the memory notice and the launch gate act on). It reads
 `GET /api/memory` every 15 s (`useMemoryDetail`); the gauge is always on
@@ -2042,21 +2061,25 @@ changed-file count goes (its tooltip still says it) and Copy all goes (it is
 in the ⋯ too), so the name keeps room for about a dozen characters; the full
 name is on hover. A route's strip under the header keeps its ⋯ in the
 top-right corner when its buttons wrap.
-Under the header, the **second line** says what the session is for: the
-same state chip the rail row shows (*Working*, *Question*, *Halted*,
-*Offline*…, `components/grid/tileState.ts`, built on `chipState` and
-`railChipWords`; the band's tone and the **!** come from the shared table,
-`lib/stateWords` `chipOf`; the **!** stays beside the name even though the
-amber band is always drawn — a workspace-sweep test of dropping it lost 0–9
-with non-programmers, who read it as the quick cue and as one that doesn't
-rest on colour alone), then the session's **purpose** — the one plain sentence on
-the instance row (`purpose` on `/api/instances`), at body size. Without a
-purpose yet it shows the newest prompt from the agent's transcript, or, until
-there is one (or for an agent MindFlock can't read a transcript of), the task
-it was created with (`task` on `/api/instances`: `Instance.Task`, the create
-prompt, set once and persisted in `state.json`). Hover it for the latest
-prompt as typed; the ❯ arrow drops the whole prompt over the terminal; a
-chip on a session with a PR opens the PR. The old grey **Task:** bar is gone
+Under the header, the **status line** (28 px, `components/grid/PaneStatus.tsx`,
+words from `lib/tileState.ts`) says what is happening in one plain sentence,
+after the state icon: *Wants to run: uv add redis*, *Paused before Push, as you
+asked*, *Failed: npm test, 2 of 43 tests*, *Waits for Personal to reset at
+3:40 pm*, *Done. Your turn*. The icon carries the only colour (its word,
+*Working*, *Asks you*, *Agent closed*…, is its tooltip); the line is never
+tinted and never says how long. While the agent works the sentence is the
+session's **purpose** (`purpose` on `/api/instances`), else its task headline,
+its newest prompt, or the task it was created with (`Instance.Task`); what
+MindFlock itself is doing to it (*Pushing…*, *Needs your approval* for new
+setup commands) takes the line while it lasts; right after you send it
+something it says *You sent: …* until the agent replies. Its two slots: the
+compact decision card takes the sentence's place while the session needs you,
+and the route strip folds into the line's right end (or sits under the card).
+A tile alone on screen shows the full route line under it. The tile's frame
+is a hairline; the focused tile's is the accent, and nothing else colours it.
+An asleep tile shows *Asleep · Wakes on your next message* in place of its
+terminal (and opens no terminal, which would wake it); a moving one shows
+*Moving…*. The old grey **Task:** bar is gone
 — a pinned prompt row now shows only while you are scrolled back through the
 terminal's history.
 
@@ -4607,7 +4630,7 @@ built-in alias.
 | `Ctrl+N` / `Alt+N` | New-session dialog — in the Overview, a new-session card in the middle of the view |
 | `Alt+I` | Incoming work — tickets, PRs and issues waiting to become sessions |
 | `Alt+T` | Your list — your own to-dos and notes, Decisions' Your list tab (the pinned pane instead, if you pinned it) |
-| `Ctrl+Y` | Switch views — the Terminals view of panes ⇄ the Overview of lines (see [Two views](#two-views-terminals-and-overview)); fires from a terminal too, never from a text field or behind a dialog |
+| `Ctrl+Y` | Switch views — Terminals, Routes and Needs you in turn (the Overview is Routes › Canvas; see [Two views](#two-views-terminals-and-overview)); fires from a terminal too, never from a text field or behind a dialog |
 | `Alt+J` | Decisions — everything waiting on you, one card at a time; again goes back to the Terminals view (see [Decisions](#decisions-what-waits-on-you-in-one-place)); fires from a terminal too, never from a text field or behind a dialog |
 | `Alt+V` | Verify — pushed changes nobody has checked |
 | `Alt+S` | Schedule — templates (and scheduled flyways) that start sessions on their own |
@@ -7511,7 +7534,7 @@ now? A merge can't be undone from here." — **Keep it** / **Merge**).
 
 **More answers are visible.** A prompt's "Yes, and don't ask again for …" is
 in ⋯ under its own words, with "A standing rule: it won't ask for this
-again" under it; so are **No, with no note**, **Type an answer…**, **Skip
+again" under it; so are **Type an answer…**, **Skip
 this stop**, **Open the diff** and **Open the session**. A failed stop shows
 **Run it again** (R) and **Skip this stop** as quiet buttons beside the two.
 A question with answers to choose from shows them as numbered rows (1–5,
@@ -7536,6 +7559,20 @@ keys that card answers to are listed.
 No arrow key and no swipe answers a card: ← and → do nothing, and a drag
 down only puts the card back. In the note box, Enter sends, Shift+Enter
 makes a new line, Esc closes it, and Send stays off until there are words.
+
+**The note form** (`components/decisions/NoteForm.tsx`, SPEC §6.3) takes
+the place of the two buttons when a No sends work back to an agent: the line
+over the box says who reads it ("What's wrong? csv-export reads this, fixes
+it, and the card comes back."), the box has the focus and says a few words
+are enough ("e.g. “I don't like it, try again” is enough"), and the send
+button (**Send back** on a card to check) stays greyed until there are
+words. On a card to check, **Also sent:** names, as chips, the claims whose
+own check failed and the steps marked as not working: the Send back carries
+them to the agent by itself. The server refuses a No like this without a note
+(400 `note_required`), so the phone, the CLI and voice follow the same rule.
+MindFlock's own questions (switch account, move a session, bring it back,
+leave a failed scheduled run) never open it: their No is one click. No card
+offers a No to an agent with no note.
 
 **The queue** (`#dc-queue`) lists every card at the left in its real order,
 with the ones you decided struck through; a click brings a card up. On a
@@ -10925,7 +10962,8 @@ being served from the shared cache through a rate-limit backoff, the popover's
 **Numbers from** row ("12 min ago") and the readout's tooltip ("as of 12 min
 ago") say how old it is.
 
-The popover (click the agent's gauge on the top bar) speaks plain words
+The tables (the bottom bar's Usage › **Usage history**, short; this full form
+was the top-bar gauge's popover) speak plain words
 (2026-12-15): tabs **All agents** and one per agent; spans **Open now** (the
 sessions open now), **24 hours**, **7 days**, **30 days**, **12 months**; rows
 **Cost at API prices** (a plan) or **Estimated cost**, **Tokens sent**, **Tokens

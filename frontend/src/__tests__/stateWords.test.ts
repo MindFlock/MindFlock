@@ -99,7 +99,8 @@ describe("the tones in CSS", () => {
     expect(css("components/TopBar.css")).toMatch(/#topbar \.tb-count\.mf-count-need-you \{[^}]*background: var\(--tone-attention\);/);
     const bar = code("components/TopBar.tsx");
     expect(bar).toContain('className={"tb-count " + NEED_YOU_COUNT_CLASS}');
-    expect(css("components/NotificationsBell.css")).toMatch(/\.notif-waiting-dot \{[^}]*background: var\(--tone-attention\);/);
+    // The bell's "N need you" row: its state icon wears it (a ui/Menu row, T-024).
+    expect(css("components/NotificationsBell.css")).toMatch(/\.notif-waiting \.mf-mrow-ic \{[^}]*color: var\(--tone-attention\);/);
   });
 });
 

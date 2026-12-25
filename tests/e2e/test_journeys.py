@@ -11,6 +11,7 @@ silently. See ``conftest.py`` for the fixtures and ``docs/development.md`` →
 from __future__ import annotations
 
 import json
+import re
 import time
 import urllib.request
 
@@ -65,26 +66,37 @@ def _wait_listed(srv, title: str, listed: bool, timeout: float = 30.0) -> None:
 # --------------------------------------------------------------------------- #
 @pytest.mark.mf_server(onboarded=False, stub_agent=False)
 def test_first_run(mf_server, page, open_app):
-    """A fresh machine (never onboarded, no agent CLI) lands on the setup card:
-    it lists the doctor items, offers to install what is missing, and offers a
-    New session — with at most one overlay on top of it."""
+    """A fresh machine (never onboarded, no agent CLI) opens on the first-run
+    card (Agent · Project · First task) with nothing stacked on it; Esc skips
+    setup and lands on the empty Terminals view with the Finish setting up
+    chip, whose checklist lists the doctor items, offers to install what is
+    missing, and offers a New session."""
     open_app(mf_server)
 
-    card = page.locator("#empty[data-mode='setup'] .setup-card")
-    expect(card).to_be_visible(timeout=15_000)
-    expect(card).to_contain_text("Get set up")
+    first = page.locator(".fr-card")
+    expect(first).to_be_visible(timeout=15_000)
+    expect(first.locator(".fr-stepper")).to_contain_text("Agent")
+    expect(first.locator(".fr-stepper")).to_contain_text("Project")
+    expect(first.locator(".fr-stepper")).to_contain_text("First task")
+    expect(first).to_contain_text("Welcome to your flock")
+    # The card replaces the Setup modal and the welcome card on a first run:
+    # neither opens under or over it.
+    assert page.locator(".modal").count() == 0, [
+        page.locator(".modal").nth(i).get_attribute("id")
+        for i in range(page.locator(".modal").count())
+    ]
 
-    # Nothing may stack on the card beyond a single overlay (the welcome tour
-    # is allowed; a tour AND a modal is not).
-    overlays = page.locator(".modal")
-    expect(overlays.first).to_be_visible(timeout=5_000) if overlays.count() else None
-    assert overlays.count() <= 1, "more than one overlay on first run: %r" % (
-        [overlays.nth(i).get_attribute("id") for i in range(overlays.count())]
-    )
-    if overlays.count() == 1:
-        assert overlays.first.get_attribute("id") == "welcome-tour"
-        page.locator("#welcome-tour button.wt-skip").click()
-        expect(page.locator("#welcome-tour")).to_have_count(0)
+    # Skip setup (Esc): the empty Terminals view and the chip, for good.
+    page.keyboard.press("Escape")
+    expect(first).to_have_count(0)
+    expect(page.locator("#empty[data-mode='plain']")).to_be_visible()
+    chip = page.locator("#setup-chip")
+    expect(chip).to_contain_text("Finish setting up", timeout=10_000)
+    page.reload()
+    expect(chip).to_contain_text("Finish setting up", timeout=15_000)
+    expect(page.locator(".fr-card")).to_have_count(0)
+    chip.click()
+    card = page.locator("#setup-dialog")
     expect(card).to_be_visible()
 
     # The install button names what is missing (the agent CLI here). Round 5:
@@ -160,10 +172,15 @@ def test_new_session(mf_server, page, open_app):
         timeout=SESSION_UP_TIMEOUT_MS
     )
 
-    chip = row.locator("span.stagechip").first
-    expect(chip).to_be_visible(timeout=SESSION_UP_TIMEOUT_MS)
-    expect(chip).not_to_have_text("", timeout=SESSION_UP_TIMEOUT_MS)
-    assert chip.inner_text().strip(), "state chip has no label"
+    # 1.0 sidebar row: the state is an icon, and its words are the icon
+    # button's name (also its tooltip), not a chip on the row.
+    status = row.locator("button.row-status").first
+    expect(status).to_be_visible(timeout=SESSION_UP_TIMEOUT_MS)
+    expect(status.locator("svg").first).to_be_visible(timeout=SESSION_UP_TIMEOUT_MS)
+    expect(status).to_have_attribute(
+        "aria-label", re.compile(r"\S"), timeout=SESSION_UP_TIMEOUT_MS
+    )
+    assert (status.get_attribute("aria-label") or "").strip(), "state icon has no name"
 
     assert title in _titles(mf_server)
     assert mf_server.settings().get("general", {}).get("onboarded") is True
@@ -188,7 +205,8 @@ def test_close_and_reopen(mf_server, page, open_app):
 
     recent_btn = page.locator("#recent-btn")
     expect(recent_btn).to_be_visible(timeout=SESSION_UP_TIMEOUT_MS)
-    expect(recent_btn).to_contain_text("Recently closed")
+    # 1.0 footer: an icon button named "Recently closed".
+    expect(recent_btn).to_have_attribute("aria-label", "Recently closed")
     recent_btn.click()
 
     dialog = page.locator("#recent-dialog")

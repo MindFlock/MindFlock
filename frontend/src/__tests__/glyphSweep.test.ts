@@ -28,7 +28,8 @@ const { Pane } = await import("../components/grid/Pane");
 const { SkyLine } = await import("../components/flights/SkyLine");
 const { SessionMenu } = await import("../components/sidebar/SessionMenu");
 const { HubPanel } = await import("../components/hub/HubPanel");
-const { OverflowMenu } = await import("../components/OverflowMenu");
+const { OverflowMenu, overflowEntries } = await import("../components/OverflowMenu");
+const { MenuRowContent } = await import("../components/ui/Menu");
 const { StopIcon } = await import("../components/flights/Bird");
 const { TileIcon } = await import("../components/flights/StopIcons");
 const { sessionMenu } = await import("../lib/sessionMenu");
@@ -188,11 +189,13 @@ describe("Terminals: a session's pane", () => {
     }),
   );
 
-  it("holds no retired glyph: its grip, tabs, Goes as far as and More are icons of the set", () => {
+  it("holds no retired glyph: its tabs, Goes as far as and More are icons of the set", () => {
     expect(bannedIn(html)).toEqual([]);
-    expect(html).toContain('data-icon="grip"');
+    // The tile head has no grip (SPEC §5.4: the whole head drags), and its
+    // agent tab carries the agent's own mark (SPEC §4.6), not a glyph.
+    expect(html).not.toContain('data-icon="grip"');
     expect(html).toContain('data-icon="more"');
-    expect(html).toContain('data-icon="agent"');
+    expect(html).toContain('class="mf-agent-logo');
     expect(html).toContain('data-icon="terminal"');
   });
 
@@ -275,22 +278,16 @@ describe("the Canvas", () => {
   });
 
   it("the More menu ticks a switch that is on with the check icon", () => {
-    const html = renderToStaticMarkup(
-      createElement(OverflowMenu, {
-        label: "More",
-        items: [
-          {
-            key: "a",
-            label: "Show the Finished strip",
-            checked: true,
-            onSelect() {},
-          },
-        ],
-      }),
-    );
+    const items = [{ key: "a", label: "Show the Finished strip", checked: true, onSelect() {} }];
+    // The ⋯ itself, closed: the more icon.
+    const html = renderToStaticMarkup(createElement(OverflowMenu, { label: "More", items }));
     expect(bannedIn(html)).toEqual([]);
     expect(html).toContain('data-icon="more"');
-    expect(html).toContain('data-icon="check"');
+    // Its row, as the open ui/Menu draws it: the check icon, never a ✓.
+    const [entry] = overflowEntries(items);
+    const row = renderToStaticMarkup(createElement(MenuRowContent, { item: entry as never }));
+    expect(bannedIn(row)).toEqual([]);
+    expect(row).toContain('data-icon="check"');
   });
 });
 

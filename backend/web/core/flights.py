@@ -74,6 +74,10 @@ __all__ = [
     "normalize_step",
     "normalize_plan",
     "list_plans",
+    "starred_plans",
+    "star_plans",
+    "needs_you_sentence",
+    "MAX_STARRED",
     "get_plan",
     "save_plan",
     "delete_plan",
@@ -137,6 +141,9 @@ FLOCK_WAIT_S = 5.0
 
 # --- Limits and clocks --------------------------------------------------------
 MAX_STEPS = 40
+#: At most this many routes are in the route picker: they take the digits
+#: 1–9 (0 is Just the agent).
+MAX_STARRED = 9
 MAX_HISTORY = 200
 MAX_TEXT = 8000
 #: A Reviews stop's "Also, every round" text (added to each round's prompt).
@@ -1499,6 +1506,10 @@ def normalize_plan(raw, strict: bool = True) -> dict:
             "in_place": _bool(sess.get("in_place"), False),
         },
         "steps": normalize_steps(raw.get("steps"), strict=strict),
+        # The route picker (SPEC §7.3): a starred route is a chip, at its
+        # place ``order`` (1, 2, 3…) among the starred ones.
+        "starred": _bool(raw.get("starred"), False),
+        "order": _int(raw.get("order"), 0, 0, MAX_STARRED),
         "updated": _float(raw.get("updated")),
     }
 
@@ -1980,6 +1991,123 @@ def list_plans() -> List[dict]:
     return sorted(plans.values(), key=_plan_order)
 
 
+# --- The route picker (SPEC §7.3) ------------------------------------------
+def _starred_order(plan: dict) -> tuple:
+    return (plan.get("order") or MAX_STARRED + 1, plan["name"].lower(), plan["id"])
+
+
+def starred_plans() -> List[dict]:
+    """The routes in the picker, in their order (``order``, then name)."""
+    return sorted((p for p in list_plans() if p.get("starred")), key=_starred_order)
+
+
+def star_plans(ids, now: Optional[float] = None) -> List[dict]:
+    """Make ``ids`` the picker's routes, in this order: each is starred at its
+    place (``order`` 1, 2, 3…) and every other route is unstarred. Raises
+    :class:`PlanError` for more than :data:`MAX_STARRED` or a depth cut,
+    :class:`FlightError` 404 for an id nobody has. Returns
+    :func:`starred_plans`."""
+    if not isinstance(ids, (list, tuple)):
+        raise PlanError("ids is a list of saved route ids", "ids")
+    want: List[str] = []
+    for raw in ids:
+        pid = str(raw or "").strip()
+        if pid and pid not in want:
+            want.append(pid)
+    if len(want) > MAX_STARRED:
+        raise PlanError("at most %d routes fit in the picker" % MAX_STARRED, "ids")
+    ts = float(now if now is not None else time.time())
+    with _store_write(plans_path()):
+        plans = _plans_locked()
+        for pid in want:
+            if _CUT_RE.match(pid):
+                raise PlanError("a depth cut of a built-in can't be starred", "ids")
+            if pid not in plans:
+                raise FlightError("unknown_plan", 404, "no such saved route: %s" % pid)
+        changed = False
+        for pid, plan in plans.items():
+            starred = pid in want
+            order = want.index(pid) + 1 if starred else 0
+            if plan.get("starred") != starred or plan.get("order") != order:
+                plan["starred"], plan["order"], plan["updated"] = starred, order, ts
+                changed = True
+        if changed:
+            _save_plans_locked(plans)
+    return starred_plans()
+
+
+_CI_END = "at green CI"
+
+
+def _lower_first(text: str) -> str:
+    """ "Look over the guide" -> "look over the guide"; "PR notes" stays."""
+    if len(text) > 1 and text[1].isupper():
+        return text
+    return text[:1].lower() + text[1:]
+
+
+def needs_you_asks(steps: Sequence[dict]) -> List[Tuple[str, str]]:
+    """Where a route asks you on a run that goes to plan, in order, as
+    ``(how, words)``: ``("pause", "before Push")`` for a halt point or a
+    Ship stop that asks first, ``("ask", "to look over the guide")`` for a
+    Wait-for-me stop, ``("ask", "to verify")`` for a Verify stop you sign
+    off, and ``("ask", "at green CI")`` when the route ends waiting on CI
+    with nothing merged: its work then waits for you to look it over. A
+    failed stop is not counted: it asks you only if it fails."""
+    out: List[Tuple[str, str]] = []
+    steps = [s for s in steps or () if isinstance(s, dict)]
+    for s in steps:
+        kind = str(s.get("kind") or "")
+        title = str(s.get("title") or "").strip() or _default_title(
+            kind, s.get("config") or {}
+        )
+        config = s.get("config") if isinstance(s.get("config"), dict) else {}
+        if kind == "you":
+            out.append(("ask", "to " + _lower_first(title)))
+        elif s.get("halt") or (
+            kind == "ship" and _bool(config.get("ask_first"), False)
+        ):
+            out.append(("pause", "before " + title))
+        elif kind == "verify" and (config.get("who") or "both") in ("you", "both"):
+            out.append(("ask", "to verify"))
+    if steps and steps[-1].get("kind") == "checks":
+        merges = any(
+            s.get("kind") == "ship" and (s.get("config") or {}).get("lane") == "merge"
+            for s in steps
+        )
+        if not merges:
+            out.append(("ask", _CI_END))
+    return out
+
+
+_TIMES = {1: "once", 2: "twice"}
+
+
+def needs_you_sentence(plan_or_steps) -> str:
+    """One sentence on when a route will need you, for the route picker's
+    preview and the Routes page (SPEC §7.3): "asks you once, at green CI",
+    "pauses before Push, as you asked", "asks you twice: to verify and at
+    green CI", "never asks you unless it fails". Lower-case first, so it
+    reads after "5 stops · "; "" for a route with no stops."""
+    steps = (
+        plan_or_steps.get("steps") if isinstance(plan_or_steps, dict) else plan_or_steps
+    )
+    steps = [s for s in steps or () if isinstance(s, dict)]
+    if not steps:
+        return ""
+    asks = needs_you_asks(steps)
+    if not asks:
+        return "never asks you unless it fails"
+    if len(asks) == 1:
+        how, words = asks[0]
+        if how == "pause":
+            return "pauses %s, as you asked" % words
+        return "asks you once, %s" % words
+    words = [w for _, w in asks]
+    times = _TIMES.get(len(words)) or "%d times" % len(words)
+    return "asks you %s: %s and %s" % (times, ", ".join(words[:-1]), words[-1])
+
+
 def get_plan(plan_id: str) -> Optional[dict]:
     """A plan by id. ``builtin:<kind>@<lane>`` is a VIRTUAL plan: the ship
     ladder a per-source fast-track depth means (see :func:`plan_for_depth`)."""
@@ -2075,10 +2203,21 @@ def save_plan(raw, now: Optional[float] = None) -> dict:
         plan["id"] = pid
         plan["builtin"] = pid in BUILTIN_IDS
         plan["updated"] = ts
+        _keep_star(plan, raw, plans.get(pid))
         mint_hook_token(plan, plans.get(pid))
         plans[pid] = plan
         _save_plans_locked(plans, writing=pid)
     return copy.deepcopy(plan)
+
+
+def _keep_star(plan: dict, raw, previous: Optional[dict]) -> None:
+    """An editor that does not know the picker sends no ``starred``: the
+    route keeps its place in the picker instead of falling out of it."""
+    if previous is None or not isinstance(raw, dict):
+        return
+    for key in ("starred", "order"):
+        if key not in raw:
+            plan[key] = previous.get(key, plan[key])
 
 
 def put_plan(pid: str, raw, now: Optional[float] = None) -> dict:
@@ -2097,6 +2236,7 @@ def put_plan(pid: str, raw, now: Optional[float] = None) -> dict:
         )
         if not plan["updated"]:
             plan["updated"] = float(now if now is not None else time.time())
+        _keep_star(plan, raw, plans.get(pid))
         mint_hook_token(plan, plans.get(pid))
         plans[pid] = plan
         _save_plans_locked(plans, writing=pid)

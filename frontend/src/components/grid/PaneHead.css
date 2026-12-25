@@ -1,0 +1,220 @@
+/* The tile head (SPEC §5.4, grid/PaneHead.tsx): 32 px on --panel with a
+   hairline below — title · branch · chips · tabs · ⋯. Scoped to .tile-head
+   so it reshapes Pane.css's shared .pane-head (which the special panes keep)
+   without touching them. Tokens only: no colour, size or spacing of its own.
+   The accent never appears here: the tab you are on is underlined in --text
+   (the accent underline belongs to the lower bar's active view). */
+
+.pane-head.tile-head {
+  box-sizing: border-box;
+  height: var(--tile-head-h);
+  min-height: var(--tile-head-h);
+  flex: none;
+  gap: var(--s2);
+  padding: 0 0 0 var(--s3);
+  background: var(--panel);
+  border-bottom: 1px solid var(--hair);
+  font-size: var(--fs-md);
+  align-items: stretch;
+}
+
+.pane-head.tile-head > * {
+  align-self: center;
+}
+
+/* Title: 600, one line; it yields only after the branch has. */
+.pane-head.tile-head .title {
+  font-weight: 600;
+  font-size: var(--fs-md);
+  color: var(--text);
+  flex: 0 1 auto;
+  min-width: 2.5rem;
+}
+
+/* Branch: mono 11, muted, ellipsis — it gives its room first (its full name
+   is in the tooltip). */
+.pane-head.tile-head .tile-branch {
+  font-family: var(--mono);
+  font-size: var(--fs-micro);
+  color: var(--muted);
+  flex: 0 1000 auto;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.pane-head.tile-head.head-icons .tile-branch {
+  display: none;
+}
+
+.pane-head.tile-head .head-spacer {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+/* Chips: only when something is not the default (another device, a switched
+   account, someone else driving). */
+.pane-head.tile-head .tile-chip-slot {
+  display: inline-flex;
+  flex: none;
+}
+
+/* A switched account is the one thing the head must say: Pane.css drops
+   the cost chip (.tok.usage-trigger) from narrow heads, never this one. */
+.pane-head.tile-head .acct-chip.usage-trigger {
+  display: inline-flex;
+  margin-left: 0;
+}
+
+/* Tabs: full height, words in --muted; the one you are on in --text with a
+   2 px --text underline. */
+.pane-head.tile-head .tile-tabs {
+  display: flex;
+  align-self: stretch;
+  align-items: stretch;
+  flex: none;
+  gap: 0;
+}
+
+.pane-head.tile-head .tile-tab-wrap {
+  display: inline-flex;
+  align-items: stretch;
+}
+
+.pane-head.tile-head .tile-tab-wrap > .mf-tip-host {
+  display: inline-flex;
+  align-items: stretch;
+}
+
+.pane-head.tile-head .tile-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s1);
+  height: 100%;
+  margin: 0;
+  padding: 0 var(--s2);
+  border: 0;
+  border-radius: 0;
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  font-size: var(--fs-sm);
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.pane-head.tile-head .tile-tab:hover {
+  color: var(--text);
+}
+
+.pane-head.tile-head .tile-tab.active {
+  color: var(--text);
+  box-shadow: inset 0 -2px 0 var(--text);
+}
+
+.pane-head.tile-head .tile-tab:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+.pane-head.tile-head .tile-tab .tab-icon {
+  display: inline-flex;
+  flex: none;
+}
+
+/* Every tab names itself while the head has room (head-words, head-lean). */
+.pane-head.tile-head .tile-tab .tab-label {
+  display: inline;
+}
+
+/* Narrow: the tabs you are not on drop their word first… */
+.pane-head.tile-head.head-tight .tile-tab:not(.active) .tab-label,
+/* …then every tab is its mark alone. */
+.pane-head.tile-head.head-icons .tile-tab .tab-label {
+  display: none;
+}
+
+.pane-head.tile-head.head-tight .tile-tab:not(.active),
+.pane-head.tile-head.head-icons .tile-tab {
+  padding: 0 var(--s1);
+}
+
+/* The arrived Map's × sits right after its tab. */
+.pane-head.tile-head .map-arrived-x {
+  display: inline-flex;
+  align-items: center;
+  align-self: center;
+  padding: 0 var(--s1) 0 0;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.pane-head.tile-head .map-arrived-x:hover {
+  color: var(--text);
+}
+
+/* Buttons pinned back by Customize › Tile head: quiet, neutral. */
+.pane-head.tile-head .tile-pinned {
+  display: flex;
+  align-items: center;
+  flex: none;
+  gap: var(--s1);
+  margin-left: 0;
+}
+
+.pane-head.tile-head .tile-pinned .nextstep {
+  background: none;
+  color: var(--text);
+  border: 1px solid var(--hair);
+}
+
+.pane-head.tile-head .tile-pinned .nextstep:hover {
+  background: var(--hover);
+}
+
+.pane-head.tile-head.head-lean .tile-pinned .ft-word,
+.pane-head.tile-head.head-lean .tile-pinned .btn-label,
+.pane-head.tile-head.head-tight .tile-pinned .ft-word,
+.pane-head.tile-head.head-tight .tile-pinned .btn-label,
+.pane-head.tile-head.head-icons .tile-pinned .ft-word,
+.pane-head.tile-head.head-icons .tile-pinned .btn-label {
+  display: none;
+}
+
+/* ⋯: always last, pinned right while the head scrolls. */
+.pane-head.tile-head .head-tail {
+  align-self: stretch;
+  gap: 0;
+  padding: 0 var(--s1) 0 0;
+  background: var(--panel);
+}
+
+.pane-head.tile-head .pane-menu-hook,
+.pane-head.tile-head .pane-more-wrap {
+  display: inline-flex;
+  align-items: center;
+}
+
+.pane-head.tile-head .act.pane-more {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--button-h-sm);
+  height: var(--button-h-sm);
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  border-radius: var(--r6);
+  background: none;
+  color: var(--muted);
+}
+
+.pane-head.tile-head .act.pane-more:hover,
+.pane-head.tile-head .act.pane-more.open {
+  border-color: transparent;
+  background: var(--hover);
+  color: var(--text);
+}

@@ -97,8 +97,10 @@ describe("in the top bar, not the rail", () => {
   const bar = code("components/TopBar.tsx");
   const sheet = css("components/TopBar.css");
 
-  it("sits at the drag tail's right end, so the wordmark stays centred", () => {
-    expect(bar).toContain('<div className="tb-drag">\n        <TopGauges ref={gaugesRef} />\n      </div>');
+  it("the drag tail is empty now: usage and memory moved to the bottom bar (T-018)", () => {
+    // SPEC §5.5: nothing lives in two bars, so the top bar no longer draws them.
+    expect(bar).toContain('<div className="tb-drag" />');
+    expect(bar).not.toMatch(/<TopGauges\b/);
     expect(sheet).toMatch(/#topbar \.tb-drag \{[^}]*display: flex;[^}]*justify-content: flex-end;/);
   });
 

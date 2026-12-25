@@ -7,17 +7,13 @@ import {
   useCallback,
   useEffect,
   useId,
-  useLayoutEffect,
   useRef,
   useState,
   useSyncExternalStore,
   type MouseEvent,
   type ReactElement,
-  type CSSProperties,
 } from "react";
 import { rowDndProps } from "./rowDnd";
-import { actionsMode, chipsUnder, markIsBad, marksInline, marksToFold, markWords, NAME_FLOOR, ROW_ACTIONS_W } from "../../lib/rowMarks";
-import { forgetRowFit, isRailNarrow, noteRowFit, subscribeRailFit } from "./railFit";
 import { askedQuestion, type NestInfo } from "./ordering";
 import type { BackgroundJob, Instance } from "../../api/types";
 import { queryClient, useConfig } from "../../state/queries";
@@ -88,7 +84,7 @@ import type { RunDTO } from "../../api/types";
 import { SessionMenu, endingLabel } from "./SessionMenu";
 import { RowMenu, type RowMenuOpen } from "./RowMenu";
 import { MidName } from "./MidName";
-import { TaskLine, taskLineOf } from "./TaskLine";
+import { TaskLine } from "./TaskLine";
 import { needsText, useFamilyOpen, workersText, type FamilyMark } from "../../lib/familyFold";
 import { railChipWords } from "../../lib/railChip";
 import { closingLine, orphanLine, setKeepOpen } from "../../lib/autoClose";
@@ -108,6 +104,29 @@ import { JointVerdictChip } from "../settings/screens/peer/JointCheck";
 import { owedGroups, owedNoteOf, owedTip } from "../../lib/stopAsks";
 import { PortChips } from "./PortChips";
 import { Icon } from "../../icons";
+import { Tooltip } from "../ui/Tooltip";
+import { ProgressLine } from "../routes/ProgressLine";
+import type { FlightRow } from "../../lib/flights";
+import { agentName } from "../../lib/agentNames";
+import { rowAria, rowStatus } from "./rowStatus";
+import { useRowCard } from "./RowCard";
+
+/** While Alt is held the rows show their 1–9 index (SPEC §5.2: off the
+ * default row; Alt+N still focuses the Nth). One listener for the page,
+ * a class on <html> that SidebarRow.css reads. */
+export const ALT_HELD_CLASS = "mf-alt-held";
+let altWatch = false;
+export function watchAltHeld(doc: Document = document): void {
+  if (altWatch) return;
+  altWatch = true;
+  const root = doc.documentElement;
+  const set = (on: boolean) => root.classList.toggle(ALT_HELD_CLASS, on);
+  doc.addEventListener("keydown", (e) => set(e.key === "Alt" || (e.altKey && !e.ctrlKey && !e.metaKey)), true);
+  doc.addEventListener("keyup", (e) => {
+    if (e.key === "Alt" || !e.altKey) set(false);
+  }, true);
+  doc.defaultView?.addEventListener("blur", () => set(false));
+}
 
 /** After an inline rename ends, a click this soon is the same gesture (the
  * click that blurred the input) and must not also act on the row. */
@@ -117,13 +136,14 @@ function displayTitle(inst: Instance): string {
   return (inst as unknown as { display_title?: string }).display_title || inst.title || "";
 }
 
-/** Family nesting geometry (px, in the row's own box). The status dot of a
- * flat row is centred at x≈32 (12px padding + the 11px number + a 5px gap);
- * each level moves the dot onwards right by NEST_STEP, and a level's
- * connector runs down the centre of its PARENT's dot. The number column never
- * moves: numbering is railOrder's, nesting is paint. */
+/** Family nesting geometry (px, in the row's own box). The status icon of a
+ * flat row is centred at x=17 (8px padding + half its 18px); each level
+ * moves the row's left edge (SidebarRow.css --nest) and so its icon right by
+ * NEST_STEP, and a level's connector runs down the centre of its PARENT's
+ * icon. The 1–9 index (Alt) is drawn over the icon: numbering is
+ * railOrder's, nesting is paint. */
 const NEST_STEP = 14;
-const NEST_X0 = 32;
+const NEST_X0 = 17;
 const nestX = (depth: number) => NEST_X0 + NEST_STEP * (depth - 1);
 
 /** The connector lines of one nested row. `part` "row" draws inside the
@@ -258,184 +278,6 @@ function moveRowFocus(from: HTMLElement, dir: "up" | "down" | "first" | "last") 
   next?.focus();
 }
 
-/** A mark folded into the row's "+N": what it says, and whether it does
- * something when chosen (its own button: opens its menu or its place). */
-interface FoldedMark {
-  words: string;
-  acts: boolean;
-  /** Says something went wrong (lib/rowMarks markIsBad). */
-  bad: boolean;
-}
-
-function sameFolded(a: FoldedMark[], b: FoldedMark[]): boolean {
-  return a.length === b.length && a.every((m, i) => m.words === b[i].words && m.acts === b[i].acts && m.bad === b[i].bad);
-}
-
-let measureCanvas: HTMLCanvasElement | null = null;
-
-/** The width `text` takes in `el`'s font. */
-function textWidth(el: HTMLElement, text: string): number {
-  if (!text) return 0;
-  measureCanvas ??= document.createElement("canvas");
-  const ctx = measureCanvas.getContext("2d");
-  if (!ctx) return 0;
-  ctx.font = getComputedStyle(el).font;
-  return Math.ceil(ctx.measureText(text).width) + 1;
-}
-
-/** The width a row's name keeps while marks are present (lib/rowMarks). */
-function floorWidth(el: HTMLElement): number {
-  const text = el.textContent || "";
-  // A short name whole; a long one's first NAME_FLOOR characters and its "…".
-  return textWidth(el, text.length > NAME_FLOOR ? text.slice(0, NAME_FLOOR) + "…" : text);
-}
-
-/** A mark's drawn box (its children's, for a display:contents wrapper). */
-function drawn(el: HTMLElement): number {
-  const w = el.getBoundingClientRect().width;
-  if (w > 0) return w;
-  let sum = 0;
-  for (const c of Array.from(el.children)) sum += (c as HTMLElement).getBoundingClientRect().width;
-  return sum;
-}
-
-/** A mark's classes and tones, its own and its children's (lib/rowMarks
- * markIsBad reads them). */
-function classesOf(k: Element): string {
-  return [k, ...Array.from(k.querySelectorAll("*"))].map((el) => (el.getAttribute("class") || "") + " " + (el.getAttribute("data-tone") || "")).join(" ");
-}
-
-/** Apply lib/rowMarks to a row's drawn marks: data-folded on the ones that
- * fold (SidebarRow.css hides them). The marks sit on the row's sub-line,
- * after its words (`.row-sub`): as many as fit there show, most urgent
- * first; the rest fold into "+N" (marksToFold). The words keep their first
- * NAME_FLOOR characters at least. On the name's line, the name's box (the
- * row's .meta) keeps the name's first NAME_FLOOR characters as its
- * min-width, unless the state chip itself can't sit beside it: then the
- * name gives way (the state chip is never cut). */
-function measureMarks(
-  box: HTMLElement,
-  title: HTMLElement | null,
-  words: HTMLElement | null,
-): { marks: FoldedMark[]; els: HTMLElement[]; chipUnder: boolean; drops: boolean } {
-  const sub = box.parentElement;
-  let chipUnder = false;
-  // Whether the chip would go under the name with the ⋮ ✕ room kept
-  // (lib/rowMarks railNarrow: the rail is narrow while any row's would).
-  let drops = false;
-  // How much the chip grows when the row is hovered (an offline chip's
-  // "↻ Restart" joins it then): the decisions below leave room for it, so
-  // hovering never changes the row's lines.
-  let chipGrows = 0;
-  const row = sub?.parentElement || null;
-  const kids = (Array.from(box.children) as HTMLElement[]).filter((k) => !k.classList.contains("row-more"));
-  for (const k of kids) k.removeAttribute("data-folded");
-  const present = kids.filter((k) => drawn(k) > 0);
-  const bad = present.map((k) => markIsBad(classesOf(k)));
-  const badEls = new Set(present.filter((_, i) => bad[i]));
-  sub?.removeAttribute("data-inline");
-  if (title && row) {
-    const m = metaOf(title, row);
-    const floor = floorWidth(title);
-    title.style.minWidth = floor ? floor + "px" : "";
-    const lead = title.getBoundingClientRect().left - m.getBoundingClientRect().left;
-    m.style.minWidth = floor ? Math.ceil(floor + Math.max(0, lead)) + "px" : "";
-    // The name's left edge, for the lines under it (.row-sub, the purpose).
-    const cs = getComputedStyle(row);
-    const x = title.getBoundingClientRect().left - row.getBoundingClientRect().left - parseFloat(cs.paddingLeft);
-    if (x > 0) row.style.setProperty("--name-x", Math.round(x) + "px");
-    // The name at its floor and the state chip don't both fit on the
-    // name's line (a narrow rail, a long chip): the chip leads the sub-line
-    // instead, at the name's edge — the name never goes below its floor,
-    // and the ⋮ ✕ keep their room. Sums, not where the chip landed, so the
-    // answer is the same wherever the chip is drawn now.
-    const chips = Array.from(row.querySelectorAll<HTMLElement>(":scope > .stagechip, :scope > .row-sub > .stagechip:not(.row-more)"));
-    const gap = parseFloat(cs.columnGap) || 0;
-    const r = row.getBoundingClientRect();
-    const chipW = (c: HTMLElement) => Math.max(c.getBoundingClientRect().width, c.scrollWidth);
-    const atRest = chips.reduce((w, c) => w + chipW(c), 0);
-    // Drawn as on hover for the measuring (synchronous: never painted).
-    const remedies = chips.flatMap((c) => Array.from(c.querySelectorAll<HTMLElement>(".chip-act, .chip-sep")));
-    for (const el of remedies) el.style.display = "inline";
-    const hovered = chips.map(chipW);
-    for (const el of remedies) el.style.display = "";
-    chipGrows = Math.max(0, hovered.reduce((a, w) => a + w, 0) - atRest);
-    const fit = {
-      lead: m.getBoundingClientRect().left - r.left - parseFloat(cs.paddingLeft),
-      name: floor ? Math.ceil(floor + Math.max(0, lead)) : 0,
-      gap,
-      chips: hovered,
-    };
-    const inner = r.width - parseFloat(cs.paddingLeft);
-    chipUnder = chipsUnder({ ...fit, line: inner - parseFloat(cs.paddingRight) });
-    // The same line with the ⋮ ✕ room kept, whatever this row keeps now
-    // (none where nothing hovers: there they are in the line, on touch).
-    const keeps = parseFloat(cs.getPropertyValue("--row-act-w")) || 0;
-    const hoverable = typeof matchMedia === "function" && matchMedia("(hover: hover)").matches;
-    drops = chipsUnder({ ...fit, line: inner - (parseFloat(cs.paddingRight) - keeps) - (hoverable ? ROW_ACTIONS_W : 0) });
-  }
-  if (sub && present.length) {
-    const more = box.querySelector<HTMLElement>(":scope > .row-more");
-    const reserve = (more ? more.getBoundingClientRect().width : 0) || 30;
-    if (more) more.style.display = "none";
-    if (words) words.style.minWidth = "";
-    const lines = words ? (Array.from(words.children) as HTMLElement[]) : [];
-    const wordsW = lines.reduce((w, el) => Math.max(w, el.scrollWidth), 0);
-    const wordsFloor = lines[0] ? Math.min(wordsW, floorWidth(lines[0])) : 0;
-    const subGap = parseFloat(getComputedStyle(sub).columnGap) || 0;
-    // A chip leading the sub-line comes before the words.
-    const head = Array.from(sub.querySelectorAll<HTMLElement>(":scope > .stagechip:not(.row-more)")).reduce(
-      (w, c) => w + c.getBoundingClientRect().width + subGap,
-      0,
-    );
-    const folded = marksToFold({
-      room: sub.clientWidth,
-      words: head + wordsW,
-      wordsFloor: head + wordsFloor,
-      gap: subGap,
-      more: reserve,
-      marks: present.map((k, i) => ({ w: drawn(k), bad: bad[i] })),
-    });
-    for (const i of folded) present[i].setAttribute("data-folded", "");
-    // The words never go below their floor: a mark that still can't fit
-    // (one that says something went wrong never folds) wraps under them.
-    if (words && wordsFloor) words.style.minWidth = wordsFloor + "px";
-    if (more) more.style.display = "";
-    // No words, and every mark fits whole beside the state chip on the
-    // name's line: they go there, and the row is a line shorter.
-    if (!words && !folded.length && title && row && !chipUnder) {
-      const m = metaOf(title, row);
-      const gap = parseFloat(getComputedStyle(row).columnGap) || 0;
-      const free = m.getBoundingClientRect().right - title.getBoundingClientRect().left - textWidth(title, title.textContent || "") - chipGrows;
-      if (marksInline(box.getBoundingClientRect().width, free, gap)) sub.setAttribute("data-inline", "");
-    }
-  }
-  const els = present.filter((k) => k.hasAttribute("data-folded"));
-  const marks = els.map((k) => {
-    // A wrapper (ports, guests, who is here) says each of its own marks.
-    const inner = k.matches("[title]") ? [k] : Array.from(k.querySelectorAll<HTMLElement>("[title]"));
-    const words = (inner.length ? inner : [k])
-      .map((el) => markWords({ title: el.getAttribute("title"), label: el.getAttribute("aria-label"), text: el.textContent }))
-      .join("; ");
-    return { words, acts: !!markAction(k), bad: badEls.has(k) };
-  });
-  return { marks, els, chipUnder, drops };
-}
-
-/** What choosing a folded mark in the "+N" menu does: its own button (its
- * menu, its place), else its link (a port opens). */
-function markAction(k: HTMLElement): HTMLElement | null {
-  if (k.matches("button, a[href]")) return k;
-  return k.querySelector<HTMLElement>("button") || k.querySelector<HTMLElement>("a[href]");
-}
-
-/** The row's own child that holds its name (.meta). */
-function metaOf(title: HTMLElement, row: HTMLElement): HTMLElement {
-  let m: HTMLElement = title;
-  while (m.parentElement && m.parentElement !== row) m = m.parentElement;
-  return m;
-}
-
 /** What a row reads of the focus: whether IT is the focused one. A change of
  * focus then changes this for two rows (the one left, the one entered), so
  * two rows re-render, not the whole rail. Exported for the node tests. */
@@ -490,50 +332,20 @@ export const SidebarRow = memo(function SidebarRow({
   const [leftMenuAt, setLeftMenuAt] = useState<RowMenuOpen | null>(null);
   const leftChipRef = useRef<HTMLButtonElement | null>(null);
   const leftMenuId = useId();
-  // The row's marks beside its state chip (lib/rowMarks): the one shown, and
-  // the rest folded into "+N", whose menu says each in words.
-  const marksRef = useRef<HTMLSpanElement | null>(null);
-  const titleRef = useRef<HTMLSpanElement | null>(null);
-  const subRef = useRef<HTMLDivElement | null>(null);
-  const wordsRef = useRef<HTMLSpanElement | null>(null);
-  const [foldedMarksShown, setFolded] = useState<FoldedMark[]>([]);
-  // The name at its floor and the state chip don't both fit on the name's
-  // line: the chip leads the sub-line instead (measureMarks).
-  const [chipUnder, setChipUnder] = useState(false);
-  // On a narrow rail a row that is not selected keeps no room for its ⋮ ✕:
-  // they are drawn over its name's line on hover (lib/rowMarks actionsMode).
-  const railNarrow = useSyncExternalStore(subscribeRailFit, isRailNarrow, isRailNarrow);
-  useEffect(() => () => forgetRowFit(inst.title), [inst.title]);
-  const foldedEls = useRef<HTMLElement[]>([]);
-  const [moreMenuAt, setMoreMenuAt] = useState<RowMenuOpen | null>(null);
-  const moreChipRef = useRef<HTMLButtonElement | null>(null);
-  const moreMenuId = useId();
-  // A chip's menu opened from the "+N" menu hangs under the "+N" (the chip
-  // itself is folded away, so it has no box of its own).
+  // The hover card (SPEC §5.2): after 600 ms over the row, the state with
+  // its remedy and the 14 marks (checks, verdicts, presence, shared branch,
+  // red zone, long command, background job, guests, ports…), beside the
+  // sidebar. Drawn in the row's own DOM (hidden while closed), so its chips
+  // keep their refs and the menus they open hang from them.
+  const rowRef = useRef<HTMLDivElement | null>(null);
+  const card = useRowCard(rowRef);
+  useEffect(() => watchAltHeld(), []);
+  // A chip's menu opened from the card hangs under the chip; once the card
+  // has closed, under the row.
   const anchorOf = (el: HTMLElement | null) => {
     const b = el?.getBoundingClientRect();
-    return b && b.width > 0 ? b : moreChipRef.current?.getBoundingClientRect();
+    return b && b.width > 0 ? b : rowRef.current?.getBoundingClientRect();
   };
-  // Measure after every render and on every resize of the row: unfold all,
-  // then fold, least urgent first, what doesn't fit on the sub-line after
-  // its words. Synchronous, so no flicker.
-  useLayoutEffect(() => {
-    const box = marksRef.current;
-    const row = box?.parentElement?.parentElement;
-    if (!box || !row) return;
-    const run = () => {
-      const r = measureMarks(box, titleRef.current, wordsRef.current);
-      foldedEls.current = r.els;
-      setFolded((cur) => (sameFolded(cur, r.marks) ? cur : r.marks));
-      setChipUnder(r.chipUnder);
-      noteRowFit(inst.title, r.drops);
-    };
-    run();
-    if (typeof ResizeObserver === "undefined") return;
-    const ro = new ResizeObserver(run);
-    ro.observe(row);
-    return () => ro.disconnect();
-  });
   // The row's ✕ on a session with uncommitted changes asks first, on a strip
   // under the row (never confirm(): the desktop app has none).
   const [closeArmed, setCloseArmed] = useState(false);
@@ -700,6 +512,26 @@ export const SidebarRow = memo(function SidebarRow({
         )}
       </>
     ) : null;
+  // Line 1's flock count on a lead (SPEC §5.2: a lead's team, its workers by
+  // state in the hover card): how many workers, and the fold.
+  const flockBtn =
+    kids.length && !pending ? (
+      <Tooltip label={(folded ? "Show its " : "Fold away its ") + workersText(kids.length) + (foldNeeds.length ? " · " + needsText(foldNeeds.length) : "")}>
+        <button
+          type="button"
+          className="row-flock"
+          aria-expanded={!folded}
+          aria-label={(folded ? "Show its " : "Fold away its ") + workersText(kids.length)}
+          onMouseDown={(e) => e.stopPropagation()}
+          onClick={(e) => act(() => useFamilyOpen.getState().toggle(title), e)}
+          onDoubleClick={(e) => e.stopPropagation()}
+        >
+          <Icon name="flock" size={12} />
+          {kids.length}
+          <Icon name={folded ? "chev-r" : "chev-d"} size={12} />
+        </button>
+      </Tooltip>
+    ) : null;
   // The roll-up's words beside the toggle: not its "N workers" (the toggle
   // says it) and, while folded with a mark, not its "N needs you" (the mark
   // says it, from the bell's list).
@@ -762,11 +594,6 @@ export const SidebarRow = memo(function SidebarRow({
   // A question asked in plain words (lib/ask.ts), with its pane off screen:
   // the strip shows it with Reply (the ask pop-up) — nothing to press.
   const askedWords = !answering && !onScreen && !missing && !paused ? askedQuestion(inst) : undefined;
-  // What the session was asked to do, under its name — its task headline, a
-  // short verb phrase of the newest meaningful prompt (TaskLine) — when
-  // nothing more pressing (a ship line, a family line) has the slot.
-  // "untitled · Idle" said nothing about the work.
-  const task = taskLineOf(inst).text;
   // A start waiting in the launch gate says what it is, for how long and
   // where in line ("New worker · waiting 3m · 2nd in line"); one that waited
   // and then failed says what failed. Either takes the task line's slot.
@@ -781,25 +608,6 @@ export const SidebarRow = memo(function SidebarRow({
   // Moved here from another device and held for its sender: "arriving from
   // mac-mini · Cancel move" (lib/placement arrivingLine).
   const arriving = arrivingLine(inst);
-  // The subtitle is ALWAYS the session's purpose (TaskLine: its `purpose`,
-  // else its task line) — the chip carries the state, so no status ever takes
-  // the purpose's place (pass-1 M5: the yellow "Needs you: Look…" / "Paused
-  // before Push" line under the name only repeated the chip; the chip's
-  // tooltip keeps those full words). The other lines (a ship lane, a worker's
-  // report, why it can't start…) say something the chip doesn't and ride
-  // with it.
-  const taskLine = !!task;
-  // Every row draws its purpose on a line of its own under the whole row —
-  // under the chips too — so it reads whole ("Add password reset flow to the
-  // auth API", wrapping to two lines at most) instead of "Add password
-  // rese…". A nested worker's line starts under its name, one nest step in
-  // per level (the connector lines run the row's full height): kept under
-  // the name beside its chip, a worker at the rail's default width read
-  // "wor… / Dra… / ? ne…" (workspace sweep, 2026-12-14).
-  const wideTask = taskLine && !editing;
-  // A top-level parent's "▸ 3 workers · 1 needs you" goes on a line of its
-  // own too (under the purpose), so its count is never cut to "1 need".
-  const wideRoll = !!roll && !editing && nest.depth === 0;
   // A worker drawn right under its family needs no "↳ parent" line: the
   // connector says it (the name's tooltip still does).
   const lineageLine = !ship && !lline && !wline && !!lineage && !nested;
@@ -836,10 +644,9 @@ export const SidebarRow = memo(function SidebarRow({
   // The chip's tooltip keeps the full state and time a sub-line no longer
   // repeats; a shortened line keeps them in its own tooltip.
   const chip = saidAway.length ? { ...chip0Words, title: chip0Words.title + "\n" + saidAway.join("\n") } : chip0Words;
-  // Editing, the only sub-line is a refused rename's reason.
-  const subline = editing
-    ? !!renameTaken
-    : !!(shipShown || wlineShown || (roll && !wideRoll) || lline || lineageLine || closing || arriving || (taskLine && !wideTask) || !!noAgent || !!waitShown || !!failText);
+  // What the old sub-line said beside the state (a lane, a lead's run, a
+  // worker's report, why it can't start or waits…): the hover card's lines.
+  const cardWords = !!(shipShown || wlineShown || roll || lline || lineageLine || !!noAgent || !!waitShown || !!failText || orphan);
   // "working · 6m" counts up by itself: a busy worker's row data can sit
   // unchanged between polls, and memo would freeze the minutes.
   useNow(wline?.state === "working" || ship?.state === "working" ? 30_000 : false);
@@ -854,11 +661,16 @@ export const SidebarRow = memo(function SidebarRow({
     useCallback(() => peekTerm(title, "agent")?.state, [title])
   );
   const disconnected = inst.status === "running" && onScreenHere && agentWs === "disconnected";
-  // The status dot draws only where it says something the chip doesn't.
-  const dotShown = !!(disconnected || nested || nest.stem || lchip || pchip);
-  // The name's left edge before the row is measured (the measured one is
-  // --name-x): past the number, and past the status dot when one is drawn.
-  const nameIndent = dotShown ? 30 + NEST_STEP * nest.depth : 16;
+  // The status icon and its words (./rowStatus, SPEC §5.2–5.3).
+  const status = rowStatus(inst, ss, noAgent);
+  const statusTipText = disconnected ? status.tip + " · terminal reconnecting" : status.tip;
+  // The agent, named in the row's tooltip and aria label (no logo in the row).
+  const agent = agentName(inst.provider || inst.program || "");
+  // A session moved here from another computer (`moved`, with this
+  // computer's `label`: "on mac-mini · moved for memory").
+  const moved = (inst as { moved?: { label?: string } | null }).moved || null;
+  // On a route: the dots at line 1's right end, from the row's brief.
+  const routeRow = inst.flight && inst.flight.id && Number(inst.flight.total) > 0 ? (inst.flight as unknown as FlightRow) : null;
   // Red-zone chip: breaches / an unseen block (red), a guard that isn't holding
   // (amber), or a shield while it is. "Unseen" is against when this browser last
   // had the Map open for the session — subscribed, so opening the Map clears it
@@ -1234,6 +1046,22 @@ export const SidebarRow = memo(function SidebarRow({
     <StateChip label={chip.label} tone={chipTone} title={chip.title} className={"stagechip " + chip.cls} />
   );
 
+  // The card shows the chip only where it carries a remedy (Restart, Wake,
+  // Start anyway, Commit…, Sign in, a lead's or a parent's one click): the
+  // state word itself is the line beside it, in the 1.0 words.
+  const chipRemedy = !!(
+    ending ||
+    (ss.waiting && !inst.device) ||
+    lchip ||
+    pchip ||
+    noAgent ||
+    (ss.startFailed && !pending) ||
+    (ss.held && !paused) ||
+    (ss.state === "offline" && ss.restartable && !paused) ||
+    (inst.sleeping && !inst.device && !paused) ||
+    ss.uncommitted
+  );
+
   return (
     <>
       <li
@@ -1245,6 +1073,11 @@ export const SidebarRow = memo(function SidebarRow({
         // selects, F2 renames (railRowKey).
         tabIndex={pending ? undefined : answering || isFocused || firstTabStop ? 0 : -1}
         aria-current={isFocused ? "true" : undefined}
+        // "api-auth, asks you: wants to run uv add redis, Claude Code" (SPEC
+        // §5.2): the state word the row never prints.
+        aria-label={rowAria(shown, status, agent)}
+        onFocus={card.onRowFocus}
+        onBlur={card.onRowBlur}
         onKeyDown={(e) => {
           if (e.target === e.currentTarget && !editing) {
             const k = railRowKey(e);
@@ -1306,16 +1139,14 @@ export const SidebarRow = memo(function SidebarRow({
         )}
       >
         <div
-          className={
-            "inst-row" +
-            (wideTask ? " has-wide-task" : "") +
-            (actionsMode(railNarrow, isFocused) === "over" ? " acts-over" : "")
-          }
+          ref={rowRef}
+          className={"inst-row" + (status.needsYou ? " needs-you" : "")}
           onMouseDown={(e) => {
             // Shift-click picks a range; don't let it select text on the way.
             if (e.shiftKey) e.preventDefault();
           }}
           aria-disabled={offlinePeer || undefined}
+          {...card.rowProps}
           onClick={(e) => {
             if (offlinePeer) return;
             if (editing || Date.now() - editEndedAt.current < DBLCLICK_MS + 100) return;
@@ -1336,28 +1167,32 @@ export const SidebarRow = memo(function SidebarRow({
           onContextMenu={onRowContextMenu}
         >
           {(nested || nest.stem) && <NestLines nest={nest} part="row" />}
-          <span className="grip" title="Drag to reorder">
-            <Icon name="grip" size={14} />
-          </span>
-          <span className="idx" title={num ? `Ctrl+${num} / Alt+${num} to focus` : ""}>
+          {/* The 1–9 index: shown only while Alt is held (the keys work
+              either way); a picked row's check while picking. */}
+          <span className="idx" aria-hidden="true">
             {picking ? picked ? <Icon name="check" size={12} /> : "" : num}
           </span>
-          {/* The chip already says the state: the dot draws only where it says
-              something the chip doesn't — a dropped terminal socket, or a node
-              of a family tree (whose connector lines meet it). */}
-          <span
-            className={
-              "dot tone-" +
-              ss.tone +
-              " st-" +
-              ss.state +
-              (ss.end ? " end-" + ss.end : "") +
-              (disconnected ? " disconnected" : "") +
-              (dotShown ? "" : " dot-quiet")
-            }
-            title={disconnected ? "Terminal socket lost — reconnecting" : ss.label}
-          />
-          <span className={"meta" + (editing && renameTaken ? " has-lineage" : "")}>
+          {/* Line 1: the status icon, first, in one column for every row.
+              Its tooltip says the state word and one detail; on a session
+              that needs you it opens Needs you at its card. */}
+          <Tooltip label={statusTipText}>
+            <button
+              type="button"
+              className={"row-status" + (disconnected ? " disconnected" : "")}
+              aria-label={statusTipText}
+              tabIndex={-1}
+              onMouseDown={(e) => e.stopPropagation()}
+              onDoubleClick={(e) => e.stopPropagation()}
+              onClick={(e) => {
+                if (!status.needsYou || pending || picking || e.ctrlKey || e.metaKey || e.shiftKey) return;
+                e.stopPropagation();
+                useUi.getState().openDecisions({ target: title });
+              }}
+            >
+              <Icon name={status.icon} size={18} />
+            </button>
+          </Tooltip>
+          <span className="meta">
             {editing ? (
               <input
                 className="title title-edit"
@@ -1402,7 +1237,6 @@ export const SidebarRow = memo(function SidebarRow({
               />
             ) : (
               <span
-                ref={titleRef}
                 className="title"
                 // The name's own double-click renames; the rest of the row's
                 // opens the IDE.
@@ -1411,8 +1245,11 @@ export const SidebarRow = memo(function SidebarRow({
                   e.stopPropagation();
                   startRename();
                 }}
+                // The row's tooltip: "api-auth · Claude Code" (the agent is
+                // not drawn in the row), then why it is where it is.
                 title={[
-                  shown,
+                  shown + (agent ? " · " + agent : ""),
+                  moved?.label || "",
                   // A ticket/PR label's slug, until the session is renamed: then
                   // the new name is the only name it goes by.
                   label.kind && !alias ? `session: ${displayTitle(inst)}` : "",
@@ -1426,88 +1263,174 @@ export const SidebarRow = memo(function SidebarRow({
                   .filter(Boolean)
                   .join("\n")}
               >
-                {/* Truncated at the END (round 5, m13: chips squeezed
-                    "fix-typo-readme" to "fi…eadme"); middle-truncated only
-                    when a "-2" / "(3)" suffix is what tells two rows apart. */}
-                {/* Starred (lib/favorites): listed under Favorites. */}
-                {inst.favorite && (
-                  <span className="fav-mark" title="In Favorites" aria-label="Favorite">
-                    <Icon name="pin" size={12} />{" "}
-                  </span>
-                )}
+                {/* Truncated at the END; middle-truncated only when a "-2" /
+                    "(3)" suffix is what tells two rows apart. */}
                 {/(-\d+|\(\d+\))$/.test(shown) ? <MidName text={shown} /> : shown}
               </span>
             )}
-            {editing && renameTaken && (
-              <span className="lineage rename-taken" id={"rename-taken-" + idx} role="alert">
-                {renameTakenText(renameTaken)}
-              </span>
-            )}
-            {!editing && taskLine && !wideTask && <TaskLine inst={inst} />}
           </span>
-          {!chipUnder && chipEl}
+          {/* A moved session: a 12 px device glyph after its name; the row's
+              tooltip and the hover card say why ("on mac-mini · moved for
+              memory"). */}
+          {moved && !editing && (
+            <span className="moved-mark" title={moved.label || "Moved here from another computer"}>
+              <Icon name="device" size={12} label={moved.label || "Moved here from another computer"} />
+            </span>
+          )}
+          {/* A lead's flock: how many workers, and the fold that tucks them
+              away (lib/familyFold). Their states are in the hover card. */}
+          {flockBtn}
+          <span className="row-end">
+            {/* The route dots (routes/ProgressLine, solid 5 px, 3 px apart). */}
+            {routeRow && <ProgressLine size="dots" row={routeRow} className="row-dots" />}
+          </span>
           {!pending && (
-            // The session's actions: a ⋮ at the row's right end, beside the ✕,
-            // drawn on hover / keyboard focus / the selected row (SidebarRow.css)
-            // and always holding its slot, so nothing reflows when it appears.
-            // A right-click anywhere on the row opens the same menu.
-            <button
-              ref={kebab}
-              type="button"
-              className={"row-kebab" + (expanded ? " open" : "")}
-              title="Actions for this session (or right-click the row)"
-              aria-label={"Session menu for " + shown}
-              aria-haspopup="menu"
-              aria-expanded={expanded}
-              aria-controls={expanded ? menuId : undefined}
-              // A keyboard press (Enter / Space) has no click count: focus the
-              // first item then, the way a menu button does.
-              onClick={(e) => act(() => (expanded ? closeMenu() : openAtKebab(e.detail === 0)), e)}
-              onDoubleClick={(e) => e.stopPropagation()}
-            >
-              <KebabIcon />
-            </button>
+            // The session's actions: ⋯ and ✕ at the row's right end, drawn on
+            // hover, keyboard focus and the selected row (SidebarRow.css). A
+            // right-click anywhere on the row opens the same menu.
+            <Tooltip label="Actions for this session">
+              <button
+                ref={kebab}
+                type="button"
+                className={"row-kebab" + (expanded ? " open" : "")}
+                aria-label={"Session menu for " + shown}
+                aria-haspopup="menu"
+                aria-expanded={expanded}
+                aria-controls={expanded ? menuId : undefined}
+                // A keyboard press (Enter / Space) has no click count: focus the
+                // first item then, the way a menu button does.
+                onClick={(e) => act(() => (expanded ? closeMenu() : openAtKebab(e.detail === 0)), e)}
+                onDoubleClick={(e) => e.stopPropagation()}
+              >
+                <Icon name="more" size={14} />
+              </button>
+            </Tooltip>
           )}
           {!pending && (
-            <button
-              className={"kill" + (missing ? " cleanup" : "")}
-              aria-label={missing ? "Delete session" : "Close session"}
-              disabled={!!ending}
-              title={
+            <Tooltip
+              label={
                 ending
                   ? endingLabel(ending)
                   : missing
-                  ? "Delete — its workspace is gone; this removes the session"
-                  : "Close session — stops the agent and moves it to Recently closed (Ctrl+W / Del; reopen with Ctrl+Shift+T)"
+                    ? "Delete: its folder is gone"
+                    : "Close session — stops the agent and moves it to Recently closed (reopen with Ctrl+Shift+T)"
               }
-              onClick={(e) =>
-                act(() => {
-                  // A close slides the next row up under the pointer: a
-                  // second ✕ inside the guard is the same double-click, not a
-                  // second close.
-                  if (closeGuarded(Date.now())) return;
-                  if (ending) return;
-                  if (missing) return cleanupMissing(title);
-                  // Uncommitted work: say so before the agent stops.
-                  if (uncommitted > 0 && !closeArmed) return setCloseArmed(true);
-                  setCloseArmed(false);
-                  sessionAction("close").run(title);
-                }, e)
-              }
+              kbd={missing || ending ? undefined : "Ctrl+W"}
             >
-              {missing ? "Delete" : <Icon name="x" size={14} />}
-            </button>
+              <button
+                className={"kill" + (missing ? " cleanup" : "")}
+                aria-label={missing ? "Delete session" : "Close session"}
+                disabled={!!ending}
+                onClick={(e) =>
+                  act(() => {
+                    // A close slides the next row up under the pointer: a
+                    // second ✕ inside the guard is the same double-click, not a
+                    // second close.
+                    if (closeGuarded(Date.now())) return;
+                    if (ending) return;
+                    if (missing) return cleanupMissing(title);
+                    // Uncommitted work: say so before the agent stops.
+                    if (uncommitted > 0 && !closeArmed) return setCloseArmed(true);
+                    setCloseArmed(false);
+                    sessionAction("close").run(title);
+                  }, e)
+                }
+              >
+                {missing ? "Delete" : <Icon name="x" size={14} />}
+              </button>
+            </Tooltip>
           )}
-          {/* The sub-line (rail-row layout, 2026-12-15): ONE line under the
-              name, at the name's left edge — what the chip doesn't say (a
-              lane, a worker's report, the age, why it waits), then the
-              row's marks. On the name's line the marks crowded the chip and
-              the ⋮ ✕ and wrapped to a line of their own at the row's left
-              edge. Not drawn when it holds nothing (SidebarRow.css). */}
-          <div className="row-sub" ref={subRef} style={{ "--name-indent": nameIndent + "px" } as CSSProperties}>
-            {chipUnder && chipEl}
-            {!editing && subline && (
-              <span className="row-sub-words" ref={wordsRef}>
+          {/* Line 2, under the name: what the session needs from you while it
+              needs you (the card's short line), else its task. Never the
+              state word, an age or a running time. */}
+          <div className="row-l2">
+            {editing ? (
+              renameTaken && (
+                <span className="lineage rename-taken" id={"rename-taken-" + idx} role="alert">
+                  {renameTakenText(renameTaken)}
+                </span>
+              )
+            ) : closing || arriving ? (
+              <>
+{!editing && closing && (
+              <span className="lineage closing-line" title={closing.title}>
+                {closing.text}
+                {" · "}
+                <button
+                  type="button"
+                  className="closing-keep"
+                  title="Keep it open: it won't close by itself"
+                  onMouseDown={(e) => e.stopPropagation()}
+                  onDoubleClick={(e) => e.stopPropagation()}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    void setKeepOpen(title, true);
+                  }}
+                >
+                  Keep
+                </button>
+              </span>
+            )}
+            {!editing && arriving && (
+              <span className="lineage closing-line arriving-line" title={arriving.title}>
+                {arriving.text}
+                {" · "}
+                {arriving.closing ? (
+                  <span className="arriving-closing">closing…</span>
+                ) : (
+                <button
+                  type="button"
+                  className="closing-keep"
+                  title="Cancel this move: keep its brief here, parked, and type into it now"
+                  onMouseDown={(e) => e.stopPropagation()}
+                  onDoubleClick={(e) => e.stopPropagation()}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    void cancelArrival(title);
+                  }}
+                >
+                  Cancel move
+                </button>
+                )}
+              </span>
+            )}
+                          </>
+            ) : ending ? (
+              <span className="lineage task-line" role="status">
+                {endingLabel(ending)}
+              </span>
+            ) : status.line ? (
+              <span className="lineage row-ask">{status.line}</span>
+            ) : (
+              <TaskLine inst={inst} />
+            )}
+          </div>
+          {/* The hover card (600 ms): the state with its remedy, what the
+              other lines used to say, and the marks, in the order a person
+              must act on them. */}
+          <div
+            className="row-card"
+            hidden={!card.open}
+            role="group"
+            aria-label={"About " + shown}
+            style={card.style}
+            {...card.cardProps}
+            onClick={(e) => e.stopPropagation()}
+            onDoubleClick={(e) => e.stopPropagation()}
+            onContextMenu={(e) => e.stopPropagation()}
+          >
+            <div className="rc-head">
+              <Icon name={status.icon} size={16} />
+              <span className="rc-name">{shown}</span>
+              {agent && <span className="rc-agent">{agent}</span>}
+            </div>
+            <div className="rc-state">
+              <span className="rc-tip">{statusTipText}</span>
+              {chipRemedy && chipEl}
+            </div>
+            {moved?.label && <div className="rc-line">{moved.label}</div>}
+            {!editing && cardWords && (
+              <div className="rc-lines row-sub-words">
                 {!editing && ship && shipShown && (
                   <span
                     className={"lineage ship-line " + ship.cls + (shipOpensBell ? " opens-bell" : "")}
@@ -1608,48 +1531,6 @@ export const SidebarRow = memo(function SidebarRow({
                     {orphan.text}
                   </span>
                 )}
-                {!editing && closing && (
-                  <span className="lineage closing-line" title={closing.title}>
-                    {closing.text}
-                    {" · "}
-                    <button
-                      type="button"
-                      className="closing-keep"
-                      title="Keep it open: it won't close by itself"
-                      onMouseDown={(e) => e.stopPropagation()}
-                      onDoubleClick={(e) => e.stopPropagation()}
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        void setKeepOpen(title, true);
-                      }}
-                    >
-                      Keep
-                    </button>
-                  </span>
-                )}
-                {!editing && arriving && (
-                  <span className="lineage closing-line arriving-line" title={arriving.title}>
-                    {arriving.text}
-                    {" · "}
-                    {arriving.closing ? (
-                      <span className="arriving-closing">closing…</span>
-                    ) : (
-                    <button
-                      type="button"
-                      className="closing-keep"
-                      title="Cancel this move: keep its brief here, parked, and type into it now"
-                      onMouseDown={(e) => e.stopPropagation()}
-                      onDoubleClick={(e) => e.stopPropagation()}
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        void cancelArrival(title);
-                      }}
-                    >
-                      Cancel move
-                    </button>
-                    )}
-                  </span>
-                )}
                 {!editing && lineageLine && lineage && (
                   <span
                     className={"lineage" + (lineage.spawned ? " spawned" : "")}
@@ -1658,16 +1539,15 @@ export const SidebarRow = memo(function SidebarRow({
                     {lineage.text}
                   </span>
                 )}
-                {!editing && roll && !wideRoll && rollEl}
-              </span>
+                {roll && rollEl}
+              </div>
             )}
-            {/* The row's other marks, in the order a person must act on them
-                (a stuck job, failing checks, Verify, a red zone, a long
-                command, slowed, a peer, ports, its own window, who else is
-                here, a shared branch, guests): as many as fit follow the
-                words, the rest fold into "+N", whose menu says each in words
-                (lib/rowMarks marksToFold, measureMarks). */}
-            <span className="row-marks" ref={marksRef}>
+            <div className="rc-marks row-marks">
+              {inst.favorite && (
+                <span className="fav-mark" title="In Favorites" aria-label="Favorite">
+                  <Icon name="pin" size={12} /> In Favorites
+                </span>
+              )}
               {bg &&
                 (bg.job ? (
                   // Opens the job's menu (JobMenu below): Stop for a stuck job,
@@ -1808,37 +1688,9 @@ export const SidebarRow = memo(function SidebarRow({
               {/* A guest link's visitor looking at this session (lib/guestFocus):
                   their name, click to follow them around. */}
               {!pending && <GuestPills title={inst.title} />}
-              {/* The "+N" ends the marks, so it wraps with them. */}
-              {foldedMarksShown.length > 0 && (
-                <button
-                  type="button"
-                  ref={moreChipRef}
-                  className={"stagechip row-more" + (foldedMarksShown.some((f) => f.bad) ? " row-more-bad" : "")}
-                  title={foldedMarksShown.map((f) => f.words).join("\n")}
-                  aria-label={foldedMarksShown.length + " more: " + foldedMarksShown.map((f) => f.words).join("; ")}
-                  aria-haspopup="menu"
-                  aria-expanded={!!moreMenuAt}
-                  aria-controls={moreMenuAt ? moreMenuId : undefined}
-                  onClick={(e) =>
-                    act(() => {
-                      if (moreMenuAt) return setMoreMenuAt(null);
-                      const b = moreChipRef.current?.getBoundingClientRect();
-                      if (b) setMoreMenuAt({ x: b.right, y: b.bottom + 4, flipY: b.top - 4, align: "end", keyboard: e.detail === 0 });
-                    }, e)
-                  }
-                  onDoubleClick={(e) => e.stopPropagation()}
-                >
-                  +{foldedMarksShown.length}
-                </button>
-              )}
-            </span>
+            </div>
+            {/* end rc-marks */}
           </div>
-          {wideRoll && rollEl}
-          {wideTask && (
-            // Lined up under the name: past the number, and past the status
-            // dot when the row draws one.
-            <TaskLine inst={inst} wide indent={nameIndent} />
-          )}
         </div>
         {/* Everything that hangs under the row. flow-root so the strip's margins
             stay inside, where the family connector is drawn through them. */}
@@ -1967,30 +1819,6 @@ export const SidebarRow = memo(function SidebarRow({
           <SlowedMenu title={title} fair={slowed} onDone={() => setSlowMenuAt(null)} />
         </RowMenu>
       )}
-      {moreMenuAt && foldedMarksShown.length > 0 && (
-        <RowMenu
-          id={moreMenuId}
-          at={moreMenuAt}
-          label={"More about " + shown}
-          opener={moreChipRef.current}
-          onClose={(refocus) => {
-            setMoreMenuAt(null);
-            if (refocus) moreChipRef.current?.focus();
-          }}
-        >
-          <MoreMarksMenu
-            marks={foldedMarksShown}
-            onPick={(i) => {
-              setMoreMenuAt(null);
-              const el = foldedEls.current[i];
-              const btn = el && markAction(el);
-              // After this menu closes, so the mark's own menu (if it has one)
-              // hangs under the "+N" (anchorOf).
-              if (btn) requestAnimationFrame(() => btn.click());
-            }}
-          />
-        </RowMenu>
-      )}
       {leftMenuAt && ss.uncommitted && (
         <RowMenu
           id={leftMenuId}
@@ -2009,33 +1837,6 @@ export const SidebarRow = memo(function SidebarRow({
   );
 });
 
-/** The "+N" chip's menu: each folded mark in words, in the row's order
- * (what you must act on first, first). One that does something (its chip was
- * a button) is a menu item that does it; the rest are plain lines. */
-export function MoreMarksMenu({ marks, onPick }: { marks: FoldedMark[]; onPick(i: number): void }) {
-  return (
-    <div className="session-menu more-marks-menu">
-      <div className="sm-head">Also on this session</div>
-      {marks.map((m, i) =>
-        m.acts ? (
-          <button key={i} type="button" role="menuitem" data-menu={"mark-" + i} className={m.bad ? "more-marks-bad" : undefined} onClick={() => onPick(i)}>
-            <span className="sm-verb">
-              <span className="sm-label">{m.words}</span>
-            </span>
-          </button>
-        ) : (
-          <div key={i} className={"more-marks-line" + (m.bad ? " more-marks-bad" : "")}>
-            {m.words}
-          </div>
-        ),
-      )}
-    </div>
-  );
-}
-
-/** The uncommitted chip's menu: what is left ("3 files uncommitted · idle
- * 25m"), then Commit… (the Commit dialog) and Carry on (tells the agent to
- * finish, or say what blocks it). Drawn with SessionMenu's look. */
 export function UncommittedMenu({ title, text, onDone }: { title: string; text: string; onDone(): void }) {
   return (
     <div className="session-menu uncommitted-menu">
@@ -2303,12 +2104,3 @@ export function SlowedMenu({ title, fair, onDone }: { title: string; fair: FairS
 
 /** ⋮ — three dots on the 24-unit grid the app's other line icons use, filled
  * at the weight of their 2-unit strokes. */
-function KebabIcon() {
-  return (
-    <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-      <circle cx="12" cy="5" r="2" />
-      <circle cx="12" cy="12" r="2" />
-      <circle cx="12" cy="19" r="2" />
-    </svg>
-  );
-}

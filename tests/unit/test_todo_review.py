@@ -630,6 +630,25 @@ def test_send_back_to_a_closed_session_is_refused(client, work, monkeypatch):
     assert r.status_code == 409 and r.json()["code"] == "gone"
 
 
+def test_send_back_without_a_note_is_refused_with_a_readable_line(client, work):
+    # SPEC §6.3: a No that sends work back always carries a why, on every
+    # surface (the card, the phone, the CLI) — the server says so.
+    cid = _report(client).json()["card"]["id"]
+    for body in ({"verdict": "send_back"}, {"verdict": "send_back", "note": "  "}):
+        r = client.post("/api/todo/review/%s/verdict" % cid, json=body)
+        assert r.status_code == 400 and r.json()["code"] == "note_required"
+        assert r.json()["error"] == (
+            "Say why: %s reads your note, fixes it, and the card comes back" % LIVE
+        )
+    assert mailbox.fetch(LIVE, unread_only=False, limit=10)["messages"] == []
+    assert R.open_count() == 1
+    r = client.post(
+        "/api/todo/review/%s/verdict" % cid,
+        json={"verdict": "send_back", "note": "I don't like it, try again"},
+    )
+    assert r.status_code == 200, r.text
+
+
 # --------------------------------------------------------------------------- #
 # Have an agent check (independent)
 # --------------------------------------------------------------------------- #

@@ -237,7 +237,8 @@ describe("the rail's need-you kinds follow common.md", () => {
     // Every need-you count wears the attention tone, never red.
     expect(sb).toContain('"vt-count " + NEED_YOU_COUNT_CLASS');
     expect(sb).not.toContain("is-failing");
-    expect(sb).toContain('"dev-needs " + NEED_YOU_COUNT_CLASS');
+    // SPEC §5.2: a device group's label is its name and count, no needs-you pill.
+    expect(sb).not.toContain('"dev-needs " + NEED_YOU_COUNT_CLASS');
   });
 });
 
@@ -270,7 +271,8 @@ describe("the Tools fold (B3: sessions first)", () => {
 
   it("drops the setup pill once required setup is done, and keeps Recently closed under the list (m8)", () => {
     const sb = code("components/sidebar/Sidebar.tsx");
-    expect(sb).toContain("{!setupReqDone && (");
+    // The footer's Finish setting up slot (SPEC §5.3) holds the chip until then.
+    expect(sb).toContain("setupChip={!setupReqDone ? <SetupChip /> : null}");
     const css = code("components/sidebar/Sidebar.css");
     expect(css).toMatch(/#sidebar #instance-list\s*\{\s*flex: 0 1 auto;/);
   });

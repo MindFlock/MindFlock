@@ -36,7 +36,7 @@ import { installPopoutLink } from "../lib/windowLink";
 import { backToMainWindow, installKeymap, type KeymapHost } from "../lib/keymap";
 import { forceActivity } from "../lib/stage";
 import { syncExtensions } from "../extensions/host";
-import { SkyView } from "../components/flights/SkyView";
+import { CanvasView } from "../components/routes/RoutesPage";
 import { VIEW_DRAG_MIME } from "../components/grid/viewTear";
 import { CommitDialog } from "../components/dialogs/CommitDialog";
 import { MakePrDialog } from "../components/dialogs/MakePrDialog";
@@ -186,7 +186,8 @@ export function ViewWindow({
         {!ready ? (
           <div className="popout-loading">Loading…</div>
         ) : view === "sky" ? (
-          <SkyView />
+          // The Canvas (Routes › Canvas): its code is fetched on first show.
+          <CanvasView />
         ) : (
           <DecisionsView windowed />
         )}

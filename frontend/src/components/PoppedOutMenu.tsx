@@ -4,15 +4,17 @@
  * window), and "Bring all back". Nothing at all while nothing is out — the
  * rule every count on the bar keeps.
  *
- * The rail marks a popped-out session's row (⧉) too; this list is the one
- * place that names them all, views included, whichever screen they are on. */
+ * The rail marks a popped-out session's row too; this list is the one place
+ * that names them all, views included, whichever screen they are on. Drawn
+ * by ui/Menu (SPEC §4.7). */
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect } from "react";
 import { POP_VIEWS, VIEW_LABEL, focusPopout, focusViewPopout, usePopouts, type PopView } from "../lib/popout";
 import { dockSession, dockView } from "../lib/sessionActions";
 import { useUi } from "../state/store";
 import "./PoppedOutMenu.css";
 import { Icon } from "../icons";
+import { Menu, useMenuTrigger, type MenuEntry } from "./ui/Menu";
 
 export interface PoppedOutEntry {
   /** "s:<title>" or "v:<view>": React's key. */
@@ -41,102 +43,58 @@ export function poppedOutEntries(
   return out;
 }
 
+/** The list as ui/Menu entries: each window a row whose submenu shows it or
+ * brings it back; "Bring all back" last when there is more than one. */
+export function poppedOutMenuEntries(entries: PoppedOutEntry[]): MenuEntry[] {
+  const out: MenuEntry[] = [{ kind: "group", label: "In windows of their own" }];
+  for (const e of entries)
+    out.push({
+      id: e.key,
+      label: e.name,
+      icon: e.kind === "view" ? "v-terminals" : "popout",
+      submenu: [
+        { id: "show", label: "Show its window", onSelect: e.show },
+        { id: "back", label: e.kind === "view" ? "Show it here" : "Back to Terminals", onSelect: e.back },
+      ],
+    });
+  if (entries.length > 1) {
+    out.push({ kind: "group" });
+    out.push({ id: "all", label: "Bring all back", icon: "undo", onSelect: () => entries.forEach((e) => e.back()) });
+  }
+  return out;
+}
+
 export function PoppedOutMenu() {
   const titles = usePopouts((s) => s.titles);
   const views = usePopouts((s) => s.views);
   const aliases = useUi((s) => s.aliases);
-  const [open, setOpen] = useState(false);
-  const ref = useRef<HTMLDivElement>(null);
+  const m = useMenuTrigger();
   const entries = poppedOutEntries(titles, views, (t) => aliases[t] || t);
-
-  useEffect(() => {
-    if (!open) return;
-    const onDown = (e: MouseEvent) => {
-      if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false);
-    };
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key !== "Escape") return;
-      e.stopPropagation();
-      setOpen(false);
-    };
-    document.addEventListener("mousedown", onDown);
-    window.addEventListener("keydown", onKey, true);
-    return () => {
-      document.removeEventListener("mousedown", onDown);
-      window.removeEventListener("keydown", onKey, true);
-    };
-  }, [open]);
+  const { open, close } = m;
 
   // Nothing out (or the last one came back while the list was open).
   useEffect(() => {
-    if (!entries.length && open) setOpen(false);
-  }, [entries.length, open]);
+    if (!entries.length && open) close();
+  }, [entries.length, open, close]);
 
   if (!entries.length) return null;
   const n = entries.length;
   const words = n === 1 ? "1 window of its own" : n + " windows of their own";
   return (
-    <div className="tb-popped" ref={ref}>
+    <div className="tb-popped">
       <button
+        {...m.triggerProps}
         type="button"
         id="popped-btn"
         className={"tb-item" + (open ? " active" : "")}
-        aria-haspopup="true"
-        aria-expanded={open}
         title={"In " + words + " — show one, or bring it back"}
-        onClick={() => setOpen((o) => !o)}
       >
         <span className="tb-popped-glyph" aria-hidden="true">
           <Icon name="popout" size={14} />
         </span>
         <span className="tb-count is-quiet">{n}</span>
       </button>
-      {open && (
-        <div className="tb-popped-menu" role="menu" aria-label="Windows of their own">
-          <div className="tb-popped-head">In windows of their own</div>
-          {entries.map((e) => (
-            <div className="tb-popped-row" key={e.key} role="none">
-              <button
-                type="button"
-                role="menuitem"
-                className="tb-popped-name"
-                title={"Bring " + e.name + "’s window to the front"}
-                onClick={() => {
-                  setOpen(false);
-                  e.show();
-                }}
-              >
-                <span className={"tb-popped-kind kind-" + e.kind} aria-hidden="true">
-                  <Icon name={e.kind === "view" ? "v-terminals" : "popout"} size={14} />
-                </span>
-                {e.name}
-              </button>
-              <button
-                type="button"
-                role="menuitem"
-                className="tb-popped-back"
-                title={e.kind === "view" ? "Close its window and show it here" : "Close its window; back in Terminals"}
-                onClick={() => e.back()}
-              >
-                Back
-              </button>
-            </div>
-          ))}
-          {n > 1 && (
-            <button
-              type="button"
-              role="menuitem"
-              className="tb-popped-all"
-              onClick={() => {
-                setOpen(false);
-                for (const e of entries) e.back();
-              }}
-            >
-              Bring all back
-            </button>
-          )}
-        </div>
-      )}
+      {open && <Menu {...m.menuProps} label="Windows of their own" align="end" entries={poppedOutMenuEntries(entries)} />}
     </div>
   );
 }

@@ -125,7 +125,7 @@ describe("one per-session menu", () => {
     // The row's opener is an SVG ⋮ at its right end (a › read as
     // expand/collapse, a ⋯ glyph beside the name looked out of place).
     // The two openers have distinct accessible names (the row's names its session).
-    expect(code("components/sidebar/SidebarRow.tsx")).toMatch(/aria-label=\{"Session menu for " \+ shown\}[\s\S]{0,500}<KebabIcon \/>/);
+    expect(code("components/sidebar/SidebarRow.tsx")).toMatch(/aria-label=\{"Session menu for " \+ shown\}[\s\S]{0,500}<Icon name="more"/);
   });
 });
 
@@ -135,8 +135,12 @@ describe("the pane header", () => {
     // The second line is the session's purpose, else its latest prompt —
     // the grey "Task:" row is gone.
     expect(pane).not.toContain('<span className="prompt-pin-label">Task:</span>');
-    expect(pane).toContain('const purposeText = purpose || task || "";');
-    expect(pane).toContain('<span className="pane-purpose-text" title={purposeTip}>');
+    // The status line's sentence while it works (lib/tileState aboutLine):
+    // the purpose, else the task headline, else the latest prompt, else the
+    // task it was made with.
+    const tileState = code("lib/tileState.ts");
+    expect(tileState).toMatch(/clean\(inst\.purpose\) \|\|\s+clean\(inst\.task_headline\) \|\|\s+clean\(inst\.last_prompt\) \|\|/);
+    expect(pane).toContain("<PaneStatus status={status}");
     // The transcript's newest prompt, else the task it was created with —
     // the server's Instance.Task, the same on every browser.
     expect(pane).toContain("const createTask = firstLine(inst.task);");
@@ -146,7 +150,7 @@ describe("the pane header", () => {
     expect(code("components/sidebar/TaskLine.tsx")).toContain(
       "inst.task_headline || inst.last_prompt || firstLine(inst.task)",
     );
-    expect(code("components/sidebar/SidebarRow.tsx")).toContain("taskLineOf(inst).text");
+    expect(code("components/sidebar/SidebarRow.tsx")).toContain("<TaskLine inst={inst} />");
     expect(firstLine("\n  add a README section\nwith details")).toBe("add a README section");
     expect(firstLine(null)).toBe("");
   });
@@ -154,8 +158,10 @@ describe("the pane header", () => {
   it("has no Pause button — only ▶ Resume, on a paused session — and no Commit… with nothing to commit", () => {
     expect(pane).not.toContain("pane-pause");
     expect(pane).not.toContain("❚❚");
-    expect(pane).toContain('const canResume = sessionAction("resume").enabled(menuCtx);');
-    expect(pane).toMatch(/\{canResume && \(\s*<button\s+className="act pane-resume"/);
+    // ▶ Resume is the paused placeholder's own button and ⋯'s first row
+    // (SPEC §5.4 keeps the tile head to title · branch · chips · tabs · ⋯).
+    expect(pane).not.toContain("pane-resume");
+    expect(pane).toContain('<PausedBody key="paused" title={title} hidden={tab !== "agent"} />');
     // ...and none while a flight drives the session: its strip is the next step.
     expect(pane).toContain('flying || (ns && ns.label === "Commit…" && !hasUncommitted(inst)) ? null : ns');
   });
@@ -321,14 +327,16 @@ describe("shortcut text matches the real keymap", () => {
 });
 
 describe("a quieter main screen", () => {
-  it("drops the row's duplicate status dot (the chip says it)", () => {
+  it("draws one status mark per row: the icon, never a dot beside a chip", () => {
+    // The 1.0 row (SPEC §5.2): the status icon says the state; no dot, no chip.
     const row = code("components/sidebar/SidebarRow.tsx");
-    expect(row).toContain("const dotShown = !!(disconnected || nested || nest.stem || lchip || pchip);");
-    expect(row).toContain('(dotShown ? "" : " dot-quiet")');
+    expect(row).toContain('<Icon name={status.icon} size={18} />');
+    expect(row).not.toContain("dotShown");
+    expect(row).not.toContain('className={"dot');
   });
 
   it("the Setup chip goes once the required steps are done (pass-1 m8)", () => {
-    expect(code("components/sidebar/Sidebar.tsx")).toContain("{!setupReqDone && (");
+    expect(code("components/sidebar/Sidebar.tsx")).toContain("setupChip={!setupReqDone ? <SetupChip /> : null}");
   });
 
   it("Verify's ways in say Behaviors, one way", () => {
@@ -344,8 +352,10 @@ describe("a quieter main screen", () => {
 
   it("the welcome tour is marked seen when it closes, not when it opens", () => {
     const tour = code("components/onboarding/WelcomeTour.tsx");
-    const due = tour.slice(tour.indexOf("if (!due) return;"), tour.indexOf("}, [due]);"));
-    expect(due).not.toContain("markWelcomeTourSeen");
+    // It opens only by hand now (the first-run card took the first launch).
+    expect(tour).not.toMatch(/tourOpen:\s*true/);
+    const opened = tour.slice(tour.indexOf("if (open) setWasOpen(true);"), tour.indexOf("else if (wasOpen)"));
+    expect(opened).not.toContain("markWelcomeTourSeen");
     expect(tour).toMatch(/else if \(wasOpen\)[\s\S]{0,120}markWelcomeTourSeen\(\)/);
   });
 });

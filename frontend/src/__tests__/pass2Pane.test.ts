@@ -306,15 +306,13 @@ describe("the phone's permission card answers at the tap", () => {
   });
 });
 
-describe("a narrow rail: the hover ⋮ ✕ never sit on the state chip", () => {
-  it("the chip steps left by their width with a transform, and the name fades under it", () => {
-    const hover = ROW_CSS.match(/@media \(hover: hover\) \{([\s\S]*?)\n\}/)![1];
-    const when = ".inst-row.acts-over:is(:hover, :has(:focus-visible), :has(> .row-kebab.open))";
-    expect(hover).toContain(when + " > .stagechip {\n    transform: translateX(calc(-1 * var(--row-over-w)));");
-    expect(hover).toContain(when + ":has(> .stagechip) > .meta {");
-    expect(hover).toMatch(/\.inst-row \{\s*--row-over-w: 56px;/);
-    // Nothing reflows: no margin, padding or width changes on hover.
-    const rule = hover.slice(hover.indexOf(when), hover.indexOf("}", hover.indexOf(when)));
+describe("a narrow rail: the hover ⋮ ✕ never sit on the route dots", () => {
+  // The 1.0 row has no state chip (SPEC §5.2); the right end holds the route
+  // dots, and they step aside (hidden, still in flow) while ⋮ ✕ show.
+  it("the dots hide under them, and nothing reflows", () => {
+    const when = ".inst-row:is(:hover, :has(:focus-visible), :has(.row-kebab.open)) .row-end {";
+    expect(ROW_CSS).toContain(when + "\n  visibility: hidden;");
+    const rule = ROW_CSS.slice(ROW_CSS.indexOf(when), ROW_CSS.indexOf("}", ROW_CSS.indexOf(when)));
     expect(rule).not.toMatch(/margin|padding|width:/);
   });
 });

@@ -449,21 +449,24 @@ describe("the view", () => {
       c.setQueryData(["instances"], [halted("api"), halted("web")]);
     });
     expect(html).toMatch(/<article class="dc-card" data-kind="halted" data-tone="failed"/);
-    // The head: the session and when it asked. No type badge, state chip,
-    // colour dot, repo or branch (those are in the Details fold).
-    expect(html).toMatch(/<header class="dc-head-row"><button type="button" class="dc-session"[^>]*>api<\/button><span class="dc-ago"[^>]*>· (just now|\d+ min ago|\d+ h ago|\d+ days ago)<\/span>/);
+    // The head: the agent's logo, the session and when it asked. No type
+    // badge, state chip, colour dot, repo or branch (those are in the
+    // Details fold), no product name and no "asked"/"finished" verb.
+    expect(html).toMatch(/<header class="dc-head-row"><img class="mf-agent-logo dc-head-mark" data-agent="claude"[^>]*\/><button type="button" class="dc-session"[^>]*>api<\/button><span class="dc-ago"[^>]*>· (just now|\d+ min ago|\d+ h ago|\d+ days ago)<\/span>/);
+    const head = html.slice(html.indexOf('<header class="dc-head-row">'), html.indexOf("</header>"));
+    for (const word of [">Claude Code<", "asked", "finished"]) expect(head).not.toContain(word);
     for (const gone of ["dc-type-badge", "dc-dot", "dc-repo", "dc-branch", "dc-quote", "mf-chip", "dc-stamp"]) expect(html).not.toContain(gone);
     // The headline appears once.
     expect(html.match(/<h2 class="dc-want">/g)).toHaveLength(1);
     // The folds are closed: titles with their counts, no body.
-    expect(html).toMatch(/class="dc-fold" aria-expanded="false"><span class="dc-fold-mark" aria-hidden="true">›<\/span>Files<span class="dc-fold-counts">3 · <span class="dc-add">\+40<\/span> <span class="dc-del">−10<\/span>/);
-    expect(html).toMatch(/class="dc-fold" aria-expanded="false"><span class="dc-fold-mark" aria-hidden="true">›<\/span>Details/);
+    expect(html).toMatch(/class="dc-fold" aria-expanded="false"><span class="dc-fold-mark"><svg[^>]*data-icon="chev-r"[\s\S]*?<\/svg><\/span>Files<span class="dc-fold-counts">3 · <span class="dc-add">\+40<\/span> <span class="dc-del">−10<\/span>/);
+    expect(html).toMatch(/class="dc-fold" aria-expanded="false"><span class="dc-fold-mark"><svg[^>]*data-icon="chev-r"[\s\S]*?<\/svg><\/span>Details/);
     expect(html).not.toContain("dc-fold-body");
     // A failed stop: Please fix it (the only filled button) at the right,
     // Stop here… at its left with the pencil, each with its effect line;
     // Run it again (R) and Skip this stop as quiet buttons.
-    expect(html).toMatch(/class="btn btn-primary dc-btn dc-yes dc-approve"[^>]*data-key="Y"[^>]*><span class="dc-btn-top"><span class="dc-btn-label">Please fix it<\/span><kbd>Y<\/kbd><\/span><span class="dc-btn-effect">The agent fixes it, then “[^”]+” runs again<\/span>/);
-    expect(html).toMatch(/class="btn btn-secondary dc-btn dc-no"[^>]*data-key="N"[^>]*><span class="dc-btn-top"><svg class="dc-pencil"[\s\S]*?<span class="dc-btn-label">Stop here…<\/span><kbd>N<\/kbd><\/span><span class="dc-btn-effect">Ends the route here\. The work and the branch stay<\/span>/);
+    expect(html).toMatch(/class="btn btn-primary dc-btn dc-yes dc-approve"[^>]*data-key="Y"[^>]*><span class="dc-btn-top"><svg[^>]*data-icon="check"[\s\S]*?<\/svg><span class="dc-btn-label">Please fix it<\/span><kbd>Y<\/kbd><\/span><span class="dc-btn-effect">The agent fixes it, then “[^”]+” runs again<\/span>/);
+    expect(html).toMatch(/class="btn btn-secondary dc-btn dc-no"[^>]*data-key="N"[^>]*><span class="dc-btn-top"><svg[^>]*data-icon="send-back"[\s\S]*?<\/svg><span class="dc-btn-label">Stop here…<\/span><kbd>N<\/kbd><\/span><span class="dc-btn-effect">Ends the route here\. The work and the branch stay<\/span>/);
     expect(html.match(/btn-primary dc-btn/g)).toHaveLength(1);
     expect(html.indexOf("dc-btn dc-no")).toBeLessThan(html.indexOf("dc-btn dc-yes"));
     expect(html).toMatch(/class="btn btn-ghost dc-quiet"[^>]*data-key="R"[^>]*>Run it again<kbd>R<\/kbd>/);

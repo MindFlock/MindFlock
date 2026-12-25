@@ -205,9 +205,14 @@ export function useFloatPosition(
     if (!hasDom) return;
     window.addEventListener("resize", update);
     window.addEventListener("scroll", update, true);
+    // Its own content growing (a popover that opens a view in place, a
+    // reading that lands) places it again, so it never runs off the window.
+    const ro = typeof ResizeObserver !== "undefined" && surface.current ? new ResizeObserver(() => update()) : null;
+    if (ro && surface.current) ro.observe(surface.current);
     return () => {
       window.removeEventListener("resize", update);
       window.removeEventListener("scroll", update, true);
+      ro?.disconnect();
     };
   }, [update]);
 

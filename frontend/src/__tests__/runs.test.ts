@@ -407,10 +407,10 @@ describe("Sidebar: run groups never renumber the rail", () => {
     const by = (t: string) => r.find((x) => x.title === t)!.html;
     expect(by("c")).toContain('<span class="sl-lead">→ PR</span>');
     expect(by("solo")).toContain('<span class="sl-lead">→ commit, asks first</span>');
-    // d waits on a prompt: its chip says so, so its lane line doesn't repeat
-    // "? needs you · question" (lib/stateWords withoutChipWords) — the line
-    // has nothing else to say and is not drawn.
-    expect(by("d")).toMatch(/class="stagechip[^"]*"[^>]*>(Question|Asks permission)</);
+    // d waits on a prompt: its status icon says so (Asks you), so its lane
+    // line doesn't repeat "? needs you · question" (lib/stateWords
+    // withoutChipWords) — the line has nothing else to say and is not drawn.
+    expect(by("d")).toMatch(/class="row-status" aria-label="Asks you/);
     expect(by("d")).not.toContain("ship-line");
     // d is in no family, but it is in a group: its prompt is answerable in place
     // (the strip's dialog loads client-side; the focus stop is the SSR tell).

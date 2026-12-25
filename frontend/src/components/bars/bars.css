@@ -2,7 +2,8 @@
  *
  *   the upper bar   38 px, --panel (the window's title bar)
  *   the lower bar   34 px, --bg, a hairline under it
- *   the bottom bar  26 px (OD-45, round 3), --bg, a hairline above, quiet
+ *   the bottom bar  30 px (SPEC §5.5; the prototype's measured height),
+ *                   --bg, a hairline above, quiet
  *                   11 px --muted text, hover --hover; no pills, no fills,
  *                   no counts in colour. Its only colour is the amber dot.
  *
@@ -11,8 +12,9 @@
  */
 
 :root {
-  /* The bottom bar's height (OD-45: "a calm 26 px bottom bar"). */
-  --bottom-bar-h: 26px;
+  /* The bottom bar's height: SPEC §5.5 and docs/vocabulary.md say 30 px,
+     and the prototype measures 30 (its last --statusbar-h). */
+  --bottom-bar-h: 30px;
 }
 
 .mf-bar {
@@ -45,6 +47,7 @@
 
 .mf-bar--bottom {
   height: var(--bottom-bar-h);
+  flex: none;
   background: var(--bg);
   border-top: 1px solid var(--hair);
   font-size: var(--fs-micro);
@@ -143,4 +146,23 @@
   .mf-bar-btn {
     transition: background-color 120ms ease, color 120ms ease;
   }
+}
+
+/* ---- the mounted bottom bar (BottomBar.tsx) ------------------------------- */
+
+/* Pinned to the window's foot like the upper bar to its top: the body keeps
+   a strip for it, so the sidebar and the grid end above it. */
+.mf-bottom-bar {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 60;
+}
+body:has(.mf-bottom-bar) {
+  padding-bottom: var(--bottom-bar-h);
+}
+/* What floats at the window's foot (the machine's notices) sits above it. */
+body:has(.mf-bottom-bar) #machine-notices {
+  bottom: calc(var(--bottom-bar-h) + var(--s4));
 }

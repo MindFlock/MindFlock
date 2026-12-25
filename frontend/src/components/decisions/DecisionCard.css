@@ -1,0 +1,237 @@
+/* The decision card (DecisionCard.tsx), full and compact (SPEC §6.1, §6.7).
+   Loaded after Decisions.css (DecisionCard.tsx imports both, in that
+   order), so these rules refine the card the stack already styles.
+
+   Colour: none on the card itself — no coloured edge, band or tint. The
+   kind glyph and the fold counts carry the state colour; the accent is the
+   one filled Yes and the focus ring. */
+
+/* --- Full ------------------------------------------------------------------- */
+
+/* The head: logo 16 · session · when · ⋯. */
+.dc-card[data-size="full"] .dc-head-row {
+  align-items: center;
+  gap: var(--sp-3);
+}
+.dc-head-row .dc-head-mark {
+  flex: none;
+}
+.dc-head-row .mf-icon.dc-head-mark {
+  color: var(--muted);
+}
+.dc-card[data-size="full"]:focus-visible,
+.dcc:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.dc-card[data-size="full"]:focus:not(:focus-visible) {
+  outline: none;
+}
+
+/* The two answers' icons: ↩ on a No that sends work back, ✓ or ⇧ on Yes. */
+.dc-btn .dc-btn-icon {
+  flex: none;
+}
+.dc-no .dc-btn-icon {
+  color: var(--muted);
+}
+
+/* A Yes that is not the screen's one filled button: an outline in the text
+   colour. "Do it anyway" (a check failed): an amber outline, never filled. */
+.dc-card .dc-actions .btn.dc-yes.dc-yes-outline,
+.dc-card .dc-actions .btn.dc-yes.dc-yes-anyway {
+  border-color: var(--border);
+  background: var(--panel);
+  color: var(--text);
+}
+.dc-card .dc-actions .btn.dc-yes.dc-yes-anyway {
+  border-color: var(--attn);
+  box-shadow: inset 0 0 0 1px var(--attn);
+}
+.dc-card .dc-actions .btn.dc-yes.dc-yes-outline:hover:not(:disabled),
+.dc-card .dc-actions .btn.dc-yes.dc-yes-anyway:hover:not(:disabled) {
+  background: var(--hover);
+}
+.dc-card .dc-actions .btn.dc-yes:is(.dc-yes-outline, .dc-yes-anyway) .dc-btn-effect {
+  color: var(--muted);
+}
+.dc-card .dc-actions .btn.dc-yes:is(.dc-yes-outline, .dc-yes-anyway) kbd {
+  border-color: var(--border);
+  background: var(--panel-2);
+  color: var(--muted);
+}
+
+/* The line a key leaves on the card ("… sends work out. Click the button"). */
+.dc-said {
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--fs-sm);
+}
+
+/* --- Compact ---------------------------------------------------------------- */
+
+/* The box is the container the width rules read (a tile, a list row). */
+.dcc-box {
+  container-type: inline-size;
+  min-width: 0;
+}
+.dcc {
+  display: grid;
+  grid-template-columns: 16px minmax(0, 1fr) auto;
+  grid-template-areas:
+    "head head head"
+    "glyph hl more"
+    ". look acts"
+    ". said said"
+    ". note note";
+  align-items: center;
+  column-gap: var(--s2);
+  row-gap: 0;
+  min-height: 52px;
+  box-sizing: border-box;
+  padding: var(--sp-3) var(--s2) var(--sp-3) var(--s3);
+  border-bottom: 1px solid var(--hair);
+  background: var(--panel);
+  color: var(--text);
+  font-size: var(--fs-md);
+}
+.dcc-head {
+  grid-area: head;
+  min-height: 0;
+  margin-bottom: var(--sp-2);
+}
+.dcc-glyph {
+  grid-area: glyph;
+  display: inline-flex;
+  color: var(--tone-attention);
+}
+.dcc-glyph[data-tone="failed"] {
+  color: var(--danger);
+}
+.dcc-glyph[data-tone="done"] {
+  color: var(--done);
+}
+.dcc-glyph .dc-icon {
+  color: inherit;
+}
+.dcc-hl {
+  grid-area: hl;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-weight: var(--fw-medium);
+}
+.dcc-more {
+  grid-area: more;
+  justify-self: end;
+  display: inline-flex;
+}
+.dcc .btn.dc-more-btn {
+  width: var(--ctl-h-sm);
+  height: var(--ctl-h-sm);
+  min-height: 0;
+  padding: 0;
+  color: var(--muted);
+}
+.dcc-look {
+  grid-area: look;
+  padding-top: var(--sp-1);
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: var(--muted);
+  font-size: var(--fs-sm);
+}
+/* The effect line: only on a tile 480 px wide or more (the box inside its
+   edges measures from 460); below, it is Yes's tooltip. */
+.dcc-eff {
+  display: none;
+  grid-column: 2 / 3;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: var(--muted);
+  font-size: var(--fs-micro);
+}
+.dcc-acts {
+  grid-area: acts;
+  display: inline-flex;
+  justify-content: flex-end;
+  gap: var(--sp-3);
+  min-width: 0;
+}
+.dcc-acts .btn {
+  max-width: 260px;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.dcc-acts .btn.dc-yes-outline {
+  border-color: var(--border);
+  background: transparent;
+  color: var(--text);
+}
+.dcc-acts .btn.dc-yes-anyway {
+  border-color: var(--attn);
+  box-shadow: inset 0 0 0 1px var(--attn);
+  background: transparent;
+  color: var(--text);
+}
+.dcc-acts .btn:is(.dc-yes-outline, .dc-yes-anyway):hover:not(:disabled) {
+  background: var(--hover);
+}
+.dcc-acts .dcc-no .mf-icon {
+  color: var(--muted);
+}
+.dcc-said {
+  grid-area: said;
+  color: var(--muted);
+  font-size: var(--fs-sm);
+}
+.dcc :is(.dcc-note, .dcc-confirm) {
+  grid-area: note;
+  margin-top: var(--sp-2);
+}
+.dcc .dcc-note textarea {
+  min-height: 0;
+}
+.dcc .dc-note-row {
+  gap: var(--sp-3);
+}
+
+@container (min-width: 460px) {
+  .dcc {
+    grid-template-areas:
+      "head head head"
+      "glyph hl more"
+      ". look acts"
+      ". eff acts"
+      ". said said"
+      ". note note";
+  }
+  .dcc-eff {
+    display: block;
+    grid-area: eff;
+  }
+}
+/* Narrow (a phone list, a small tile): the buttons take their own row,
+   right-aligned, so both stay whole. */
+@container (max-width: 380px) {
+  .dcc {
+    grid-template-areas:
+      "head head head"
+      "glyph hl more"
+      ". look look"
+      ". acts acts"
+      ". said said"
+      ". note note";
+  }
+  .dcc-acts .btn {
+    max-width: none;
+    flex: 0 1 auto;
+  }
+}

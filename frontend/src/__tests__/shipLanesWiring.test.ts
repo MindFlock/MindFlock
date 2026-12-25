@@ -428,12 +428,15 @@ describe("phase 3: split and one for all", () => {
     // piece and a lead asking for its release drop the quiet chips.
     const row = fn(ROW, "SidebarRow");
     expectAll(row, ['integrated: runTask?.state === "integrated"', "leadAsks: !!lchip", "extra.check &&"]);
+    // The 1.0 row draws no chip beside the name (SPEC §5.2): the name holds
+    // its legible floor and ellipsizes; the chips live in the hover card.
     const css = normCode("components/sidebar/SidebarRow.css");
-    const i = css.indexOf(".inst .meta.has-lineage {");
+    const i = css.indexOf(".inst .title {");
     expect(i).toBeGreaterThanOrEqual(0);
     const block = css.slice(i, css.indexOf("}", i));
     expect(block).toContain("min-width: 34px");
     expect(block).toContain("overflow: hidden");
+    expect(block).toContain("text-overflow: ellipsis");
   });
 
   it("a finished one-for-all group keeps its family lines", () => {

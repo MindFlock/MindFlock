@@ -28,8 +28,14 @@ def test_symbol_only_buttons_carry_a_name():
         'aria-label={pinOpen ? "Collapse the prompt to one line" : "Show the whole prompt"}'
         in _read(FE / "components" / "grid" / "Pane.tsx")
     )
-    assert 'aria-label="Notification settings"' in _read(
-        FE / "components" / "NotificationsBell.tsx"
+    # The bell is a ui/Popover (T-024): its one head action is named by its
+    # label (aria-label and tooltip), and Notification settings is a worded
+    # footer row.
+    bell = _read(FE / "components" / "NotificationsBell.tsx")
+    assert 'icon: "trash",\n                  label: "Clear all",' in bell
+    assert 'label: "Notification settings", icon: "gear"' in bell
+    assert "aria-label={action.label}" in _read(
+        FE / "components" / "ui" / "Popover.tsx"
     )
     assert (
         _read(FE / "components" / "AnswerStrip.tsx").count(

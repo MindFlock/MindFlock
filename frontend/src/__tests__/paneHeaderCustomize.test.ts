@@ -58,15 +58,15 @@ const ctx = (o: Partial<Parameters<typeof headerItems>[1]> = {}) => ({
 });
 
 describe("the default set and the rules", () => {
-  it("is the owner's list: Agent · Terminal · Diff · Queue (Map left it 2026-12-15), then ⏩ and Copy entire history (+ the memory number)", () => {
-    // "memory" is on by default but draws only with a reading (Pane.tsx:
-    // `memory: mem ? … : null`), so a session without one shows the list.
+  it("is the tile head of SPEC §5.4: Agent · Shell · Diff · Queue (Map left it 2026-12-15), and every button in ⋯", () => {
+    // T-022: "Header buttons default into ⋯; Customize › Tile head can pin
+    // them back". (The Pane still shows Queue only with something in it.)
     expect(headerItems(null, ctx())).toEqual({
       tabs: ["agent", "shell", "diff", "queue"],
-      buttons: ["fasttrack", "copy", "memory"],
+      buttons: [],
     });
     const r = resolvePaneHeader(null);
-    for (const off of ["map", "thread", "next", "history", "cost", "diffstat", "hide"] as const)
+    for (const off of ["map", "thread", "fasttrack", "copy", "memory", "next", "history", "cost", "diffstat", "hide"] as const)
       expect(r.shown.has(off), off).toBe(false);
   });
 
@@ -79,7 +79,10 @@ describe("the default set and the rules", () => {
   it("switches and reorders within each kind", () => {
     let p = togglePaneItem(null, "map"); // Map is off by default: this shows it
     expect(headerItems(p, ctx()).tabs).toContain("map");
+    p = togglePaneItem(p, "fasttrack");
+    p = togglePaneItem(p, "copy");
     p = togglePaneItem(p, "history");
+    p = togglePaneItem(p, "memory");
     p = togglePaneItem(p, "queue");
     expect(headerItems(p, ctx())).toEqual({
       tabs: ["agent", "shell", "diff", "map"],
@@ -124,12 +127,15 @@ describe("the default set and the rules", () => {
   });
 
   it("calm folds Queue and ⏩ only from an untouched header, and never their state", () => {
-    // The memory number is state, not an option: calm never folds it.
-    expect(headerItems(null, ctx({ calm: true }))).toEqual({ tabs: ["agent", "shell", "diff"], buttons: ["copy", "memory"] });
+    // Every button starts in ⋯ (SPEC §5.4), so calm has only Queue to fold.
+    expect(headerItems(null, ctx({ calm: true }))).toEqual({ tabs: ["agent", "shell", "diff"], buttons: [] });
     expect(headerItems(null, ctx({ calm: true, queueBusy: true, ftBusy: true }))).toEqual({
       tabs: ["agent", "shell", "diff", "queue"],
-      buttons: ["fasttrack", "copy", "memory"],
+      buttons: [],
     });
+    // ⏩ pinned back is a choice: calm leaves a customized header alone.
+    const ftPinned = togglePaneItem(null, "fasttrack");
+    expect(headerItems(ftPinned, ctx({ calm: true })).buttons).toEqual(["fasttrack"]);
     expect(headerItems(null, ctx({ calm: true, active: "queue" })).tabs).toContain("queue");
     // Customized (even to the same set): calm leaves it alone.
     const custom = togglePaneItem(togglePaneItem(null, "map"), "map");
@@ -201,29 +207,31 @@ describe("hidden items stay reachable from ⋯", () => {
     const pane = code("components/grid/Pane.tsx");
     expect(pane).toContain('onHistory: shows("history") ? undefined : openHistory,');
     expect(pane).toContain('onNextStep: shows("next") ? undefined : shownStep ?? undefined,');
-    expect(pane).toContain('cost: !shows("cost"),');
-    expect(pane).toContain('diff: !shows("diffstat") && !!hasDiffStat,');
-    expect(pane).toContain('<dl className="pane-more-summary" role="note" aria-label="This session">');
+    // The cost and the memory number the head leaves out are ⋯'s Cost and
+    // Memory rows (lib/paneHeader tileMenuEntries).
+    expect(pane).toContain('const readouts = paneMenuReadout(inst, { cost: !shows("cost"), diff: false, mem: !shows("memory") ? mem : null });');
+    expect(pane).toContain('cost: readout("Cost") ? { detail: readout("Cost")! } : null,');
+    expect(pane).toContain('memory: readout("Memory") ?? null,');
+    expect(pane).toContain("tileMenuEntries(menu(), {");
   });
 
   it("⋯ is the last thing in the header, after the person's buttons", () => {
-    const pane = code("components/grid/Pane.tsx");
-    // The head ends where its second line (the purpose + chip) begins.
-    const head = pane.slice(
-      pane.indexOf('className={"pane-head pane-head-fit"'),
-      pane.lastIndexOf("<div", pane.indexOf('className={"pane-purpose"')),
-    );
-    const buttons = head.indexOf("{items.buttons.map((id) => buttonEls[id])}");
-    const tail = head.indexOf('<div className="head-tail">');
-    const more = head.indexOf("<PaneMoreMenu");
+    const head = code("components/grid/PaneHead.tsx");
+    const view = head.slice(head.indexOf("<div\n      ref={headRef}"), head.indexOf("export function PaneChips"));
+    const buttons = view.indexOf('{p.buttons ? <div className="actions tile-pinned">{p.buttons}</div> : null}');
+    const tail = view.indexOf('<div className="head-tail">');
+    const more = view.indexOf("{p.menu}");
     expect(buttons).toBeGreaterThan(0);
     expect(buttons).toBeLessThan(tail);
     expect(tail).toBeLessThan(more);
     // Nothing is drawn after ⋯ inside the tail.
     // (Its wrapper is the New tour's ring target, data-tour="pane-menu".)
-    // (The second line's JSX comment, blanked by code(), leaves a bare `{ }`.)
-    expect(head.slice(head.indexOf("</PaneMoreMenu>")).replace(/\{\s*\}\s*$/, "")).toMatch(/^<\/PaneMoreMenu>\s*<\/span>\s*<\/div>\s*<\/div>\s*$/);
-    expect(head).toContain('<span className="pane-menu-hook" data-tour="pane-menu">');
+    expect(view.slice(view.indexOf("{p.menu}"))).toMatch(/^\{p\.menu\}\s*<\/span>\s*<\/div>\s*<\/div>\s*\);\s*\}\s*$/);
+    expect(view).toContain('<span className="pane-menu-hook" data-tour="pane-menu">');
+    // The pane hands its ⋯ to the head's menu slot.
+    const pane = code("components/grid/Pane.tsx");
+    expect(pane).toMatch(/menu=\{\s*<PaneMoreMenu/);
+    expect(pane).toContain("buttons={items.buttons.length ? items.buttons.map((id) => buttonEls[id]) : null}");
   });
 });
 
@@ -336,18 +344,18 @@ describe("words until they don't fit, then icons", () => {
   });
 
   it("the pane measures before paint, on resize, and when its contents change", () => {
-    const pane = code("components/grid/Pane.tsx");
+    // The tile head (grid/PaneHead) measures itself; the pane hands it the key.
+    const head = code("components/grid/PaneHead.tsx");
     // Before paint, but only when what the header holds changed (its fit
     // key, icons state or text) — not on every render of every pane.
-    expect(pane).toContain("const sig = headMeasureSig(el);");
-    expect(pane).toContain("if (sig === measuredSig.current) return;");
-    expect(pane).not.toContain("useLayoutEffect(measureFit);");
-    expect(pane).toContain("const ro = new ResizeObserver(() => measureFit());");
-    expect(pane).toContain("data-fit-key={fitKeyNow}");
-    expect(pane).toContain('className={"pane-head pane-head-fit" + FIT_CLASS[fitLevel]}');
-    expect(pane).toContain('const FIT_CLASS = [" head-words", " head-lean", " head-tight", " head-icons"] as const;');
-    expect(pane).toContain("const icons = fitLevel === 3;");
-    expect(pane).toMatch(/<Icon name="play" size=\{12\} \/>\s*\{icons \? null : " Resume"\}/);
+    expect(head).toContain("const sig = headMeasureSig(el);");
+    expect(head).toContain("if (sig === measuredSig.current) return;");
+    expect(head).not.toContain("useLayoutEffect(measureFit);");
+    expect(head).toContain("const ro = new ResizeObserver(() => measureFit());");
+    expect(head).toContain("data-fit-key={p.fitKey}");
+    expect(head).toContain('className={"pane-head tile-head pane-head-fit" + FIT_CLASS[level]}');
+    expect(head).toContain('export const FIT_CLASS = [" head-words", " head-lean", " head-tight", " head-icons"] as const;');
+    expect(code("components/grid/Pane.tsx")).toContain("fitKey={fitKeyNow}");
   });
 });
 
@@ -407,8 +415,14 @@ describe("the header's four steps: every word, ⏩ words, the old look, icons", 
     expect(css).toMatch(/\.pane-head\.head-tight \.nextstep-fast \.ft-word,\s*\.pane-head\.head-icons \.nextstep-fast \.ft-word \{\s*display: none;/);
   });
   it("the Workers word and the memory number give way before any tab word (.head-lean)", () => {
+    // The Workers control is ⋯ → Workers ▸ now (SPEC §5.4): not in the head.
     const pane = code("components/grid/Pane.tsx");
-    expect(pane).toContain('<span className="wk-word">{flockChipLabel(flockOn)}</span>');
+    expect(pane).not.toContain("nextstep-flock");
+    expect(pane).toContain("workers: flockShown ? workersModes(inst, menuCtx) : [],");
+    // A pinned button's words give way at .head-lean, before any tab word.
+    const tileCss = code("components/grid/PaneHead.css");
+    expect(tileCss).toMatch(/\.pane-head\.tile-head\.head-lean \.tile-pinned \.ft-word,[^{]*\{\s*display: none;/);
+    expect(tileCss).not.toMatch(/\.pane-head\.tile-head\.head-lean \.tile-tab[^{]*\{\s*display: none/);
     const css = code("components/grid/Pane.css");
     expect(css).toMatch(/\.pane-head\.head-lean \.nextstep-flock \.wk-word,[^{]*\{\s*display: none;/);
     // A warning-coloured memory number stays: that is when it must be seen.

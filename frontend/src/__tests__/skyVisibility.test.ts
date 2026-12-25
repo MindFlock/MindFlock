@@ -14,6 +14,12 @@ import type { Flight, FlightPlan, FlightStep, StepKindDef } from "../lib/flights
 import type { Diagram, DiagramNode } from "../lib/flightDiagram";
 import type { StopDrop } from "../lib/stopEditing";
 
+// OverflowMenu is a ui/Menu (T-024), empty until opened: the double prints
+// the items each ⋯ is handed (overflowMenuStub.ts).
+vi.mock("../components/OverflowMenu", async (orig) => ({
+  ...(await orig<typeof import("../components/OverflowMenu")>()),
+  OverflowMenu: (await import("./overflowMenuStub")).OverflowMenuStub,
+}));
 vi.mock("../api/client", () => ({ api: vi.fn(() => new Promise(() => {})), instApi: vi.fn(() => new Promise(() => {})), ApiError: class extends Error {} }));
 
 vi.mock("../lib/toast", () => ({ toast: vi.fn() }));
@@ -349,7 +355,7 @@ describe("a line in the Overview", () => {
   it("the ⋯ in groups: the session │ the boxes and the line │ what flies │ closing", () => {
     const html = line();
     const bar = html.slice(html.indexOf('class="skl-menu"'), html.indexOf("</details>", html.indexOf('class="skl-menu"')));
-    const labels = [...bar.matchAll(/<button type="button" class="vf-menu-item([^"]*)"[^>]*>([^<]+)<\/button>/g)].map((m) => [m[2], m[1].trim()]);
+    const labels = [...bar.matchAll(/<button type="button" class="ofm-item([^"]*)"[^>]*>([^<]+)<\/button>/g)].map((m) => [m[2], m[1].trim()]);
     expect(labels.map(([l]) => l)).toEqual([
       "Open session",
       "Open in Terminals",
@@ -370,9 +376,9 @@ describe("a line in the Overview", () => {
     expect(cls["Fold finished stops"]).toContain("skl-mi-group");
     expect(cls["Add a stop…"]).toContain("skl-mi-group");
     expect(cls["Pause"]).toContain("skl-mi-group");
-    expect(cls["Stop the route"]).toContain("vf-menu-danger");
+    expect(cls["Stop the route"]).toContain("ofm-danger");
     expect(cls["Close session"]).toContain("skl-mi-group");
-    expect(cls["Close session"]).toContain("vf-menu-danger");
+    expect(cls["Close session"]).toContain("ofm-danger");
   });
 
   it("a pinned line offers Tidy instead of Pin; an open one folds back", () => {
