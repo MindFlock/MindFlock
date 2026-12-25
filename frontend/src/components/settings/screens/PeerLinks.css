@@ -657,3 +657,13 @@
 #settings-screens .set-screen-head ~ .peer-head {
   display: none;
 }
+
+/* People on ui/Card (T-069): the invite and join boxes, and the status
+   line, at the rows' inset. */
+.ui-card > .peer-actions,
+.ui-card > .error,
+.ui-card > .set-confirm,
+.ui-card-fold > .devices-card-note {
+  margin: 0;
+  padding: var(--ui-row-pad-y) var(--ui-row-pad-x);
+}

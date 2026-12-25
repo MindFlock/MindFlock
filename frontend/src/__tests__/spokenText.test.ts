@@ -137,10 +137,13 @@ describe("Settings → Voice → Say it as (screens/Pronounce.tsx)", () => {
   const render = (pronounce: unknown, view: Record<string, unknown> | null = null) =>
     renderToStaticMarkup(createElement(PronounceBlock, { model: model(pronounce), view }));
 
-  it("is a sub-block after Voice words, one row per saved pronunciation, a draft line, no h3 title", () => {
+  it("is its own drill-in: one card, a draft row first, then one row per saved pronunciation", () => {
     const html = render([{ say: "live", as: "lyve" }, { say: "mindflock", as: "mind flock" }]);
-    expect(html).toMatch(/^<div class="set-section" id="voice-pronounce"><h4 class="set-subtitle">Say it as<\/h4>/);
+    // The drill-in's page head says "Say it as"; the block opens on its hint, then the card.
+    expect(html).toMatch(/^<div id="voice-pronounce"><p class="set-hint" id="voice-pronounce-hint">/);
     expect(html).not.toContain("set-section-title");
+    expect(html).toMatch(/class="ui-card-title">Your words<[\s\S]*id="voice-pronounce-add-row"[\s\S]*data-pronounce-say="live"/);
+    expect((html.match(/class="ui-row[ "]/g) || []).length).toBe(3);
     expect([...html.matchAll(/data-pronounce-say="([^"]+)"/g)].map((m) => m[1])).toEqual(["live", "mindflock"]);
     expect(html).toContain('<span class="voice-pronounce-say">live</span>');
     expect(html).toContain('<span class="voice-pronounce-as">lyve</span>');
@@ -150,8 +153,9 @@ describe("Settings → Voice → Say it as (screens/Pronounce.tsx)", () => {
     expect(html).toContain('id="voice-pronounce-add"');
     expect(html).toContain('id="voice-pronounce-try-draft"');
     expect(html).toContain('id="voice-pronounce-reset"');
-    // Mounted right after the words block, in Voice.tsx.
-    expect(code("components/settings/screens/Voice.tsx")).toMatch(/<VoiceWordsBlock model=\{model\} view=\{view\} \/>\s*<PronounceBlock model=\{model\} view=\{view\} \/>/);
+    // Its own screen, reading the server's verdict as Voice does (T-069).
+    expect(code("components/settings/screens/Pronounce.tsx")).toMatch(/export function PronounceScreen\(p: ScreenProps\) \{[\s\S]*?useVoiceView\(p\.active, model\.settings\)[\s\S]*?<PronounceBlock model=\{model\} view=\{view\} \/>/);
+    expect(code("components/settings/SettingsDialog.tsx")).toContain('{ screen: "pronounce", title: "Say it as", drill: true }');
   });
 
   it("nothing saved: no rows, no Remove all; a locked viewer is told", () => {

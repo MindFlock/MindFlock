@@ -193,15 +193,15 @@ describe("PhoneAppRow", () => {
       })
     );
     expect(html).toContain('data-phone-step="tailscale"');
-    expect(html).toContain("<strong>me@example.com</strong>");
+    expect(html).toContain("Install the Tailscale app and sign in as me@example.com");
     expect(html).toContain("<svg id='app'></svg>");
     expect(html).toContain('href="https://tailscale.com/download"');
-    expect(html).toContain("This QR gets the app");
+    expect(html).toContain("This QR gets the Tailscale app, not MindFlock.");
   });
 
   it("says 'the same account' when the login isn't known", () => {
     const html = renderToStaticMarkup(createElement(PhoneAppRow, { app: undefined }));
-    expect(html).toContain("same account as this computer");
+    expect(html).toContain("sign in with this computer&#x27;s account");
     expect(html).toContain("tailscale.com/download");
   });
 });

@@ -81,9 +81,9 @@ describe("the list", () => {
   it("draws each phone with Rename and Sign out", () => {
     const h = html(true);
     expect(h).toContain("iPhone · Safari");
-    expect(h).toContain("last seen 1 minute ago");
+    expect(h).toContain("Last seen 1 minute ago");
     expect(h).toContain("Pixel · Chrome");
-    expect(h).toContain("last seen never · moved from an old link");
+    expect(h).toContain("Last seen never · moved from an old link");
     expect((h.match(/>Rename</g) || []).length).toBe(2);
     expect((h.match(/>Sign out…</g) || []).length).toBe(2);
     expect(h).not.toContain("mobile-phones-paused");
@@ -100,7 +100,8 @@ describe("the switch", () => {
   it("renders unchecked and disabled until the state loads", () => {
     const h = renderToStaticMarkup(createElement(PhonePairing, { active: false, onChange: () => {} }));
     expect(h).toContain(PAIRING_LABEL);
-    expect(h).toMatch(/<input type="checkbox" aria-label="Each phone signs in on its own" disabled=""/);
+    // The ui/Switch, named by its row's label.
+    expect(h).toMatch(/<button type="button" role="switch" aria-checked="false" disabled="" class="ui-switch" aria-labelledby="[^"]+-label"/);
   });
   it("talks to PUT /api/mobile/pairing and the phone routes", async () => {
     api.mockResolvedValue({});

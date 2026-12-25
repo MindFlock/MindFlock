@@ -1,37 +1,45 @@
-/** Settings → Your devices (screen key "devices"): the computers one person owns.
+/** Settings → Your computers (screen key "devices"): the computers one person
+ * owns.
  *
- * A device joins by holding the fleet key, and only members talk to each
+ * A computer joins by holding the fleet key, and only members talk to each
  * other for settings sync, sign-in and ticket claims — a MindFlock that is
  * merely on the same tailnet gets nothing. So this screen is where a second
  * computer becomes one of yours, three ways:
- *  - a code made here and typed there ("Add a device"),
+ *  - a code made here and typed there (Add a computer, on the roster card's
+ *    head; T-145 turns it into one dialog with one code),
  *  - the other computer asks and this one approves, after both screens show
  *    the same 6-digit code ("Ask to join" there, "Approve" here),
  *  - one click for a computer this one already holds a pasted access token
- *    for ("Add to my devices").
- * Settings sync lives here too (it used to sit under Security): it only ever
- * runs between these devices, so turning it on belongs next to adding them.
- * So do the shared phone link (SharedLink.tsx — one URL every device
- * answers) and, under Advanced (DevicesAdvanced.tsx), the older ways to
- * trust a machine: trusted Tailscale accounts, Allow remote control and
- * pairing by pasted token. Each trust control is on this screen once and
- * nowhere else (tests/settingsScreens.test.ts pins that); Security keeps
- * only the access token and the gate.
+ *    for.
  *
- * Reachability comes first: a device the others can't reach (bound to
+ * Settings' cards and rows (T-061), in SPEC §9.3's order (T-069): the alerts
+ * that need an answer; **This computer** (`#devices-this-device`: where it
+ * listens, Reachable from your other computers — the one Tailscale-mode
+ * switch, Tailscale mode + the access gate in one save — and which computer
+ * auto-starts work); **Your other computers** (`#devices-roster`, the
+ * roster, requests to join, Add a computer); **Join another computer**; the
+ * "When this computer runs short" slot (`#devices-runs-short`, T-110 fills
+ * it); the older ways to trust a machine (DevicesAdvanced.tsx) and the
+ * person card. The plumbing is drill-ins, each its own page: **Settings
+ * sync** (`DevicesSync`), **Reach from anywhere** (DevicesAnywhere.tsx's
+ * `DevicesReach`: Tailscale, the far-away switch, the shared phone link),
+ * **Add over SSH** (DevicesSsh.tsx) and **Update rollout**
+ * (`DevicesRollout`). Each trust control is drawn once, in this section and
+ * nowhere else (settingsScreens.test.ts pins that); Security keeps only the
+ * access token and the gate.
+ *
+ * Reachability comes first: a computer the others can't reach (bound to
  * 127.0.0.1) can still make a code nobody can use and still join, then sit
- * "offline" on every other screen — so "This device" says where it listens,
- * and Make reachable — the one Tailscale-mode switch (Tailscale mode + the
- * access gate, one save; off = this computer only, with "Restart server to
- * apply" when the server didn't restart by itself) — fixes it wherever it
- * matters: before a code is made, after a join, and in "Match my other
- * devices". When no other MindFlock shows, each tailnet device says
- * why (refused, timed out, asleep …) instead of one sentence for all.
+ * "offline" on every other screen — so This computer says where it listens,
+ * and the reachable switch fixes it wherever it matters: before a code is
+ * made, after a join, and in "Match my other computers". When no other
+ * MindFlock shows, each tailnet computer says why (refused, timed out,
+ * asleep …) instead of one sentence for all.
  *
  * Everything is /api/fleet* and /api/settings/sync*. Polls every 3 s while
  * open and refetches on device.* / settings.synced / settings.sync_paused
- * events. No native
- * prompt/confirm anywhere: the desktop app has neither (InlineConfirm). */
+ * events. No native prompt/confirm anywhere: the desktop app has neither
+ * (InlineConfirm). */
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api, ApiError } from "../../../api/client";
@@ -88,14 +96,14 @@ import { useMakeReachable } from "../useMakeReachable";
 import { useServerRestart } from "../useServerRestart";
 import type { MakeReachableResult } from "../useMakeReachable";
 import type { ScreenProps } from "../SettingsDialog";
+import { Button } from "../../ui/Button";
+import { Card } from "../../ui/Card";
+import { Row } from "../../ui/Row";
+import { Switch } from "../../ui/Switch";
 import PersonCard from "./PersonCard";
-import { TailscaleCard } from "./TailscaleCard";
-import { SharedLinkCard } from "./SharedLink";
 import { DevicesAdvanced } from "./DevicesAdvanced";
-import { DevicesAnywhere } from "./DevicesAnywhere";
 import { DevicesFarInvite } from "./DevicesFarInvite";
 import { DevicesPairAlerts } from "./DevicesPairAlerts";
-import { DevicesSsh } from "./DevicesSsh";
 import { DevicesPlacement } from "./DevicesPlacement";
 import {
   FAR_CONFIRM_TITLE,
@@ -182,7 +190,7 @@ export function Devices(p: ScreenProps) {
   const [modeBusy, setModeBusy] = useState(false);
   /** Bumped when something here changed the shared phone link, so its
    * card refetches. */
-  const [linkRev, setLinkRev] = useState(0);
+  const [, setLinkRev] = useState(0);
 
   // Opened aimed at something (lib/deviceActions): a candidate's row, or a
   // code for the paste box.
@@ -321,7 +329,7 @@ export function Devices(p: ScreenProps) {
   if (!st) {
     return (
       <>
-        <p className="set-hint">{loadErr ? "Couldn't load your devices: " + loadErr : "Loading…"}</p>
+        <p className="set-hint">{loadErr ? "Couldn't load your computers: " + loadErr : "Loading…"}</p>
       </>
     );
   }
@@ -338,13 +346,6 @@ export function Devices(p: ScreenProps) {
       ? st.update
       : null;
   const rolloutRunning = rollout?.state === "running";
-  const behindLine = st.in_fleet ? updateAllLine(st.members, latest) : "";
-  const updateAll = () =>
-    run(
-      "update-all",
-      () => api("/api/fleet/update", { json: latest ? { tag: "v" + latest } : {} }),
-      "Updating your devices one at a time — this one last"
-    );
   const others = st.members.filter((m) => !m.self);
   // A member whose hello lags the group still comes back as a candidate:
   // it is already yours, so it gets no join buttons.
@@ -480,63 +481,137 @@ export function Devices(p: ScreenProps) {
     />
   );
 
+  /** One member of your computers: its name with its badges, its state in
+   * words, its readiness, and Remove (Leave for this one) with its confirm. */
+  const member = (m: (typeof st.members)[number]) => {
+    const status = memberStatus(m, selfVersion, selfCommit);
+    const chips = memberUpdateChips(m, latest);
+    const warn = !m.self && (!!m.error || (m.reachable && !!selfVersion && !!m.version && m.version !== selfVersion));
+    return (
+      <div key={m.key} data-member={m.key} className={"devices-member" + (m.self ? " is-self" : "")}>
+        <Row
+          label={
+            <span className="devices-name-line">
+              <span className={"devices-dot" + (m.self || m.reachable ? " on" : "")} aria-hidden="true" />
+              <strong>{m.host || m.key}</strong>
+            </span>
+          }
+          help={status}
+          chips={[
+            ...(m.self ? ["This one"] : []),
+            ...(m.automation
+              ? [
+                  <span key="auto" className="devices-badge" data-automation={m.key} title="This computer runs PR review and issue handling for your repos">
+                    runs PR review &amp; issues
+                  </span>,
+                ]
+              : []),
+            ...chips.map((c) => (
+              <span key={c.text} className={"devices-badge" + (c.warn ? " warn" : "")} data-update-chip={m.key}>
+                {c.text}
+              </span>
+            )),
+          ]}
+          className={warn ? "devices-row-warn" : undefined}
+        >
+          <Button
+            size="sm"
+            variant="quiet"
+            data-remove={m.key}
+            disabled={!!busy || confirm === m.key}
+            onClick={() => {
+              setConfirm(m.key);
+              setRotateTokens(true);
+            }}
+          >
+            {m.self ? "Leave" : "Remove"}
+          </Button>
+        </Row>
+        <ReadinessLine r={readiness[m.key]} self={m.self} />
+        {confirm === m.key &&
+          (m.self ? (
+            <InlineConfirm
+              id="devices-leave-confirm"
+              title="Leave your devices?"
+              body={
+                "This device stops sharing settings, sign-in and ticket claims with the " +
+                "others, and settings sync turns off here. Its own settings stay as they are."
+              }
+              confirmLabel={busy === "leave" ? "Leaving…" : "Leave"}
+              busy={busy === "leave"}
+              onConfirm={() =>
+                void run(
+                  "leave",
+                  async () => {
+                    await api("/api/fleet/leave", { method: "POST" });
+                    setConfirm(null);
+                  },
+                  "This device left your devices"
+                )
+              }
+              onCancel={() => setConfirm(null)}
+            />
+          ) : (
+            <InlineConfirm
+              id="devices-remove-confirm"
+              title={"Remove " + (m.host || m.key) + "?"}
+              body={
+                <>
+                  {removeConfirmText(m.host || m.key)}
+                  <label className="devices-check" id="devices-remove-rotate">
+                    <input
+                      type="checkbox"
+                      checked={rotateTokens}
+                      disabled={busy === "remove:" + m.key}
+                      onChange={(e) => setRotateTokens(e.target.checked)}
+                    />
+                    <span>{ROTATE_TOKENS_LABEL}</span>
+                  </label>
+                  {!rotateTokens && (
+                    <span className="devices-note warn devices-check-warn">
+                      Without it, any access token {m.host || m.key} already holds keeps
+                      working on your other devices.
+                    </span>
+                  )}
+                </>
+              }
+              confirmLabel={busy === "remove:" + m.key ? "Removing…" : "Remove"}
+              busy={busy === "remove:" + m.key}
+              onConfirm={() => {
+                const rotate = rotateTokens;
+                void run("remove:" + m.key, async () => {
+                  const r = await api<{
+                    rekeyed?: string[];
+                    missed?: string[];
+                    rotated?: string[];
+                    rotate_failed?: string[];
+                  }>("/api/fleet/members/" + encodeURIComponent(m.key) + "/remove", {
+                    json: { rotate_tokens: rotate },
+                  });
+                  setConfirm(null);
+                  toast(removedToast(m.host || m.key, r, rotate), { duration: 12000 });
+                });
+              }}
+              onCancel={() => setConfirm(null)}
+            />
+          ))}
+      </div>
+    );
+  };
+
   return (
     <>
-      <TailscaleCard active={p.active} />
-      {/* 0. This device: where it listens, and the ONE Tailscale-mode switch
-          ("Make reachable") — the fix when the others can't reach it. */}
-      <div
-        className={local ? "devices-warn" : "devices-this"}
-        id="devices-this-device"
-        ref={thisRef}
-        role={local ? "alert" : undefined}
-      >
-        {local && st.in_fleet && <p className="devices-this-title">Your other devices can't reach this one</p>}
-        {here && <p>{here}</p>}
-        <div
-          className="set-row set-switch-row"
-          id="devices-reachable-row"
-          data-control="tailscale-mode"
-          title="Listen on this device's Tailscale addresses too (with the access gate on), so your other computers and your phone can reach it. Where Tailscale's addresses can't be bound (userspace networking, WSL) it listens on every interface instead, and the line above says so"
-        >
-          <span className="set-label">Make reachable — from your other devices and phone, over Tailscale</span>
-          {/* label wraps only the switch, so clicking the row text doesn't flip it */}
-          <label className="ca-switch">
-            <input
-              type="checkbox"
-              id="devices-make-reachable"
-              data-group="general"
-              data-field="serve_mode"
-              checked={tailscaleMode}
-              disabled={modeBusy || reach.busy}
-              onChange={(e) => (e.target.checked ? setReachAsk(true) : void makeLocalOnly())}
-            />
-            <span className="ca-slider" />
-          </label>
-          <span className="set-hint">
-            Tailscale mode with the access gate on; MindFlock restarts once to apply. Off, it
-            listens on this computer only.
-          </span>
+      {/* What needs an answer first: only while it is so. */}
+      {sync?.paused && (
+        <div className="devices-warn" id="devices-sync-paused" role="alert">
+          <p>{sync.paused}. Nothing syncs until you choose, in Settings sync below.</p>
+          <div className="devices-actions">
+            <Button size="sm" onClick={() => p.gotoScreen("devicesync")}>
+              Open Settings sync
+            </Button>
+          </div>
         </div>
-        {reachConfirm}
-        {modePending && (
-          <button
-            type="button"
-            className="test-btn devices-restart"
-            id="devices-restart-apply"
-            disabled={srv.restarting}
-            onClick={() => srv.restart({ onBack: loadAll })}
-          >
-            {srv.restarting ? "Restarting…" : "Restart server to apply"}
-          </button>
-        )}
-        {(reach.timedOut || srv.timedOut) && (
-          <p className="devices-note warn">MindFlock hasn't come back yet — reload in a moment.</p>
-        )}
-      </div>
-      {/* 0b. Reach my devices from anywhere — the no-Tailscale path
-          (docs/devices-anywhere.md). */}
-      <DevicesAnywhere active={p.active} />
+      )}
       {unreachable.length > 0 && (
         <div className="devices-warn" id="devices-unreachable-joiners" role="alert">
           {unreachable.map((a) => (
@@ -673,683 +748,576 @@ export function Devices(p: ScreenProps) {
         </div>
       )}
 
-      {/* 2. The roster. */}
-      {st.in_fleet ? (
-        <ul className="devices-list" id="devices-members">
-          {st.members.map((m) => {
-            const status = memberStatus(m, selfVersion, selfCommit);
-            const chips = memberUpdateChips(m, latest);
-            const warn = !m.self && (!!m.error || (m.reachable && !!selfVersion && !!m.version && m.version !== selfVersion));
-            return (
-              <li key={m.key} data-member={m.key} className={m.self ? "is-self" : ""}>
+      {/* 1. This computer: its name, where it listens, and the ONE
+          Tailscale-mode switch ("Make reachable") — the fix when the others
+          can't reach it. The Tailscale plumbing itself is the Reach from
+          anywhere drill-in (SPEC §9.3). */}
+      <div ref={thisRef} className={local ? "devices-warn-wrap" : undefined} role={local ? "alert" : undefined}>
+        <Card
+          id="devices-this-device"
+          title="This computer"
+          sub={local && st.in_fleet ? "Your other computers can't reach this one" : undefined}
+        >
+          {self ? (
+            member(self)
+          ) : (
+            <Row
+              id="devices-this-row"
+              label={
+                <span className="devices-name-line">
+                  <span className="devices-dot on" aria-hidden="true" />
+                  <strong>{selfHost}</strong>
+                </span>
+              }
+              help={here || undefined}
+              chips={["This one"]}
+            />
+          )}
+          {self && here ? <p className="devices-note devices-card-note" id="devices-this-where">{here}</p> : null}
+          <Row
+            id="devices-reachable-row"
+            label="Reachable from your other computers"
+            help="Over Tailscale, with the access gate on. Off: this computer only"
+          >
+            <span
+              data-control="tailscale-mode"
+              data-group="general"
+              data-field="serve_mode"
+              title="Listen on this computer's Tailscale addresses too (with the access gate on), so your other computers and your phone can reach it. Where Tailscale's addresses can't be bound (userspace networking, WSL) it listens on every interface instead, and the line above says so"
+            >
+              <Switch
+                id="devices-make-reachable"
+                checked={tailscaleMode}
+                disabled={modeBusy || reach.busy}
+                onChange={(on) => (on ? setReachAsk(true) : void makeLocalOnly())}
+              />
+            </span>
+          </Row>
+          {reachConfirm}
+          {modePending && (
+            <Row id="devices-restart-row" label="Restart to apply" help="The saved choice takes effect once MindFlock restarts">
+              <Button size="sm" className="devices-restart" id="devices-restart-apply" disabled={srv.restarting} onClick={() => srv.restart({ onBack: loadAll })}>
+                {srv.restarting ? "Restarting…" : "Restart server to apply"}
+              </Button>
+            </Row>
+          )}
+          {(reach.timedOut || srv.timedOut) && (
+            <p className="devices-note warn devices-card-note">MindFlock hasn't come back yet — reload in a moment.</p>
+          )}
+          {auto && (
+            <Row id="devices-run-here" label="Which computer auto-starts work" help={auto.text} className={auto.runner ? undefined : "devices-row-warn"}>
+              <span id="devices-run-here-hint" data-runs-here={auto.here ? "1" : "0"} hidden />
+              {auto.canMove && (
+                <Button size="sm" id="devices-run-here-btn" disabled={!!busy} onClick={() => void runHere()}>
+                  {busy === "run-here" ? "Moving…" : "Run here"}
+                </Button>
+              )}
+            </Row>
+          )}
+        </Card>
+      </div>
+
+      {/* 2. Your other computers: the roster, someone asking to join, and
+          Add a computer on the card's head (T-145 turns it into one dialog
+          with one code). */}
+      <Card
+        id="devices-roster"
+        title="Your other computers"
+        action={
+          !invite && !(local && !invite) ? (
+            <Button
+              size="sm"
+              icon="plus"
+              id="devices-invite-new"
+              disabled={!!busy}
+              onClick={() =>
+                void run("invite", async () => {
+                  const inv = await api<{ warning?: string }>("/api/fleet/invite", { json: {} });
+                  if (inv?.warning === "local_only") setReachAsk(true);
+                })
+              }
+            >
+              {busy === "invite" ? "Making a code…" : "Add a computer"}
+            </Button>
+          ) : undefined
+        }
+        more={{
+          summary: "A computer that isn't on this network",
+          children: <DevicesFarInvite active={!!p.active} disabled={!!busy} />,
+        }}
+      >
+        {others.length ? (
+          <div id="devices-members">{others.map(member)}</div>
+        ) : (
+          <Row
+            id="devices-intro"
+            label="None yet"
+            help="Add one and sessions can move there when this computer runs short"
+          />
+        )}
+        {st.requests.length > 0 && (
+          <div className="devices-requests" id="devices-requests">
+            {st.requests.map((r) => (
+              <div className="devices-request" key={r.id} data-request={r.id}>
                 <div className="devices-row">
-                  <span
-                    className={"devices-dot" + (m.self || m.reachable ? " on" : "")}
-                    aria-hidden="true"
-                  />
                   <span className="devices-name">
-                    <span className="devices-name-line">
-                      <strong>{m.host || m.key}</strong>
-                      {m.automation && (
-                        <span
-                          className="devices-badge"
-                          data-automation={m.key}
-                          title="This device runs PR review and issue handling for your repos"
-                        >
-                          runs PR review &amp; issues
-                        </span>
-                      )}
-                      {chips.map((c) => (
-                        <span
-                          key={c.text}
-                          className={"devices-badge" + (c.warn ? " warn" : "")}
-                          data-update-chip={m.key}
-                        >
-                          {c.text}
-                        </span>
-                      ))}
+                    <span>
+                      <strong>{r.host || r.device}</strong> wants to join your devices
                     </span>
-                    <span className={"devices-note" + (warn ? " warn" : "")}>{status}</span>
-                    <ReadinessLine r={readiness[m.key]} self={m.self} />
+                    <span className="devices-pin" aria-label={"code " + r.code}>
+                      {r.code}
+                    </span>
+                    <span className="devices-note">{requestNote(r)}</span>
                   </span>
                   <button
                     type="button"
-                    className="test-btn"
-                    data-remove={m.key}
-                    disabled={!!busy || confirm === m.key}
-                    onClick={() => {
-                      setConfirm(m.key);
-                      setRotateTokens(true);
-                    }}
-                  >
-                    {m.self ? "Leave" : "Remove"}
-                  </button>
-                </div>
-                {confirm === m.key &&
-                  (m.self ? (
-                    <InlineConfirm
-                      id="devices-leave-confirm"
-                      title="Leave your devices?"
-                      body={
-                        "This device stops sharing settings, sign-in and ticket claims with the " +
-                        "others, and settings sync turns off here. Its own settings stay as they are."
-                      }
-                      confirmLabel={busy === "leave" ? "Leaving…" : "Leave"}
-                      busy={busy === "leave"}
-                      onConfirm={() =>
-                        void run(
-                          "leave",
-                          async () => {
-                            await api("/api/fleet/leave", { method: "POST" });
-                            setConfirm(null);
-                          },
-                          "This device left your devices"
-                        )
-                      }
-                      onCancel={() => setConfirm(null)}
-                    />
-                  ) : (
-                    <InlineConfirm
-                      id="devices-remove-confirm"
-                      title={"Remove " + (m.host || m.key) + "?"}
-                      body={
-                        <>
-                          {removeConfirmText(m.host || m.key)}
-                          <label className="devices-check" id="devices-remove-rotate">
-                            <input
-                              type="checkbox"
-                              checked={rotateTokens}
-                              disabled={busy === "remove:" + m.key}
-                              onChange={(e) => setRotateTokens(e.target.checked)}
-                            />
-                            <span>{ROTATE_TOKENS_LABEL}</span>
-                          </label>
-                          {!rotateTokens && (
-                            <span className="devices-note warn devices-check-warn">
-                              Without it, any access token {m.host || m.key} already holds keeps
-                              working on your other devices.
-                            </span>
-                          )}
-                        </>
-                      }
-                      confirmLabel={busy === "remove:" + m.key ? "Removing…" : "Remove"}
-                      busy={busy === "remove:" + m.key}
-                      onConfirm={() => {
-                        const rotate = rotateTokens;
-                        void run("remove:" + m.key, async () => {
-                          const r = await api<{
-                            rekeyed?: string[];
-                            missed?: string[];
-                            rotated?: string[];
-                            rotate_failed?: string[];
-                          }>("/api/fleet/members/" + encodeURIComponent(m.key) + "/remove", {
-                            json: { rotate_tokens: rotate },
-                          });
-                          setConfirm(null);
-                          toast(removedToast(m.host || m.key, r, rotate), { duration: 12000 });
-                        });
-                      }}
-                      onCancel={() => setConfirm(null)}
-                    />
-                  ))}
-              </li>
-            );
-          })}
-        </ul>
-      ) : (
-        <p className="set-hint set-block-hint" id="devices-intro">
-          Your devices share settings, sign-in and ticket claims. Add a computer you own:
-        </p>
-      )}
-      {st.in_fleet && (behindLine || rollout) && (
-        <div className="devices-update" id="devices-update" data-rollout={rollout?.state || "idle"}>
-          {rollout && (
-            <p className={"set-hint" + (rollout.state === "halted" ? " devices-hint-warn" : "")} id="devices-rollout-line">
-              {rolloutLine(rollout)}
-            </p>
-          )}
-          {behindLine && !rolloutRunning && (
-            <p className="set-hint" id="devices-update-line">
-              {behindLine}
-            </p>
-          )}
-          {rollout && (
-            <ul className="devices-update-rows" id="devices-update-rows">
-              {rollout.members.map((r) => (
-                <li
-                  key={r.key}
-                  data-rollout-row={r.key}
-                  data-step={r.step}
-                  className={"devices-note" + (r.step === "failed" ? " warn" : "")}
-                >
-                  {rolloutRowText(r)}
-                </li>
-              ))}
-            </ul>
-          )}
-          {behindLine && !rolloutRunning && (
-            <button
-              type="button"
-              className="test-btn"
-              id="devices-update-all"
-              disabled={!!busy}
-              onClick={() => void updateAll()}
-            >
-              {busy === "update-all" ? "Starting…" : "Update all my devices to v" + latest}
-            </button>
-          )}
-        </div>
-      )}
-      {auto && (
-        <div className="set-row set-switch-row" id="devices-run-here" data-runs-here={auto.here ? "1" : "0"}>
-          <span className="devices-run-here-text">
-            <span className="set-label">Which computer auto-starts work</span>
-            <span className={"set-hint" + (auto.runner ? "" : " devices-hint-warn")} id="devices-run-here-hint">
-              {auto.text}
-            </span>
-          </span>
-          {auto.canMove && (
-            <button
-              type="button"
-              className="test-btn"
-              id="devices-run-here-btn"
-              disabled={!!busy}
-              onClick={() => void runHere()}
-            >
-              {busy === "run-here" ? "Moving…" : "Run here"}
-            </button>
-          )}
-        </div>
-      )}
-
-      {match && (
-        <div className="set-row set-switch-row" id="devices-match">
-          <span className="devices-run-here-text">
-            <span className="set-label">{match}</span>
-            {matchLeft.length > 0 && (
-              <span className="set-hint devices-hint-warn" id="devices-match-left">
-                Still to do here for the phone link:{" "}
-                {matchLeft.map((m) => m.title + (m.reason ? " (" + m.reason + ")" : "")).join("; ")} — see
-                One link for all devices, below.
-              </span>
-            )}
-          </span>
-          {!matchAsk && (
-            <button
-              type="button"
-              className="test-btn"
-              id="devices-match-btn"
-              disabled={reach.busy}
-              onClick={() => setMatchAsk(true)}
-            >
-              Match my other devices
-            </button>
-          )}
-        </div>
-      )}
-      {match && matchAsk && (
-        <InlineConfirm
-          id="devices-match-confirm"
-          title={match + "?"}
-          body={
-            (st.match?.reachable ? MAKE_REACHABLE_TEXT + " " : "") +
-            (st.match?.shared_link
-              ? "This device also answers your phone link “" + st.match.shared_link + "”, so your phone reaches whichever of your devices is awake."
-              : "")
-          }
-          confirmLabel={reach.busy ? "Applying…" : "Match"}
-          kind="primary"
-          busy={reach.busy}
-          onConfirm={() =>
-            void (async () => {
-              try {
-                const res: MakeReachableResult | null = await reach.apply({
-                  reach: !!st.match?.reachable,
-                  sharedLink: st.match?.shared_link || "",
-                });
-                setMatchAsk(false);
-                void settings.reload();
-                setLinkRev((n) => n + 1);
-                setMatchLeft(
-                  (res?.shared_link?.steps || [])
-                    .filter((x) => x.state === "fail")
-                    .map((x) => ({ id: x.id, title: x.title, reason: x.reason }))
-                );
-              } catch (e) {
-                toast(errText(e));
-              }
-            })()
-          }
-          onCancel={() => setMatchAsk(false)}
-        />
-      )}
-      {phone && st.in_fleet && (
-        <div className="set-row" id="devices-phone-link">
-          <span className="set-hint">{phone.text}</span>
-          {phone.hostHere && (
-            <button
-              type="button"
-              className="test-btn"
-              id="devices-phone-host-here"
-              disabled={!!busy}
-              onClick={() =>
-                void run(
-                  "host-here",
-                  () => api("/api/settings", { json: { general: { shared_link: st.phone_link?.name || "" } } }),
-                  "This device answers your phone link too — One link for all devices, below, shows what's left"
-                ).then(() => setLinkRev((n) => n + 1))
-              }
-            >
-              Host here
-            </button>
-          )}
-        </div>
-      )}
-
-      {/* 3. Someone asking to join. */}
-      {st.requests.length > 0 && (
-        <div className="devices-requests" id="devices-requests">
-          {st.requests.map((r) => (
-            <div className="devices-request" key={r.id} data-request={r.id}>
-              <div className="devices-row">
-                <span className="devices-name">
-                  <span>
-                    <strong>{r.host || r.device}</strong> wants to join your devices
-                  </span>
-                  <span className="devices-pin" aria-label={"code " + r.code}>
-                    {r.code}
-                  </span>
-                  <span className="devices-note">{requestNote(r)}</span>
-                </span>
-                <button
-                  type="button"
-                  className="btn btn-primary btn-sm"
-                  data-approve={r.id}
-                  disabled={!!busy}
-                  onClick={() =>
-                    void run("approve:" + r.id, async () => {
-                      // One waiting on another member: the answer goes
-                      // there, with the code this screen showed.
-                      const res = await api<{ sync_error?: string }>(
-                        "/api/fleet/requests/" + encodeURIComponent(r.id) + "/approve",
-                        { json: { via: r.via || "", code: r.code } }
-                      );
-                      toast(
-                        admitToast(r.host || r.device, (r.host || r.device) + " is joining your devices", res?.sync_error),
-                        res?.sync_error ? { duration: 8000 } : undefined
-                      );
-                    })
-                  }
-                >
-                  Approve
-                </button>
-                <button
-                  type="button"
-                  className="test-btn"
-                  data-deny={r.id}
-                  disabled={!!busy}
-                  onClick={() =>
-                    void run("deny:" + r.id, () =>
-                      api("/api/fleet/requests/" + encodeURIComponent(r.id) + "/deny", {
-                        json: { via: r.via || "" },
-                      })
-                    )
-                  }
-                >
-                  Deny
-                </button>
-              </div>
-            </div>
-          ))}
-        </div>
-      )}
-
-      {/* 4. Add a device: a code for the new computer to type. */}
-      <h4 className="set-subtitle">Add a device</h4>
-      {local && !invite ? (
-        <div className="devices-warn" id="devices-invite-blocked">
-          <p>
-            A computer on your tailnet couldn't use a code made here yet: this one only listens on
-            127.0.0.1, so nothing else can reach it. Make it reachable first, then add the device —
-            or, for a computer without Tailscale, use “It isn't on my network” below.
-          </p>
-          {!reachAsk && (
-            <button
-              type="button"
-              className="btn btn-primary"
-              disabled={reach.busy}
-              onClick={() => {
-                setReachAsk(true);
-                thisRef.current?.scrollIntoView({ block: "center" });
-              }}
-            >
-              Make reachable
-            </button>
-          )}
-        </div>
-      ) : invite ? (
-        <div className="devices-invite" id="devices-invite">
-          <div className="devices-code" id="devices-invite-code">
-            {invite.code}
-          </div>
-          <div className="devices-command">
-            <code id="devices-invite-command">{invite.command}</code>
-            <button
-              type="button"
-              className="test-btn"
-              id="devices-invite-copy"
-              onClick={() =>
-                copyText(invite.command).then((ok) => toast(ok ? "Command copied" : "Copy failed"))
-              }
-            >
-              Copy
-            </button>
-          </div>
-          <span className="set-hint">
-            On the new computer: Settings → Your devices → choose {selfHost} → Enter code (or run the
-            command). Works once · expires in{" "}
-            <span id="devices-invite-countdown">{fmtCountdown(invite.expires_at, now)}</span>.
-          </span>
-          <NewComputerLine code={invite.code} />
-          <button
-            type="button"
-            className="test-btn devices-self-start"
-            id="devices-invite-cancel"
-            disabled={!!busy}
-            onClick={() => void run("cancel-invite", () => api("/api/fleet/invite", { method: "DELETE" }))}
-          >
-            Cancel
-          </button>
-        </div>
-      ) : (
-        <div className="devices-add">
-          <button
-            type="button"
-            className="test-btn"
-            id="devices-invite-new"
-            disabled={!!busy}
-            onClick={() =>
-              void run("invite", async () => {
-                const inv = await api<{ warning?: string }>("/api/fleet/invite", { json: {} });
-                if (inv?.warning === "local_only") setReachAsk(true);
-              })
-            }
-          >
-            {busy === "invite" ? "Making a code…" : "Add a device"}
-          </button>
-          <span className="set-hint">
-            Shows a one-time code to type on the other computer.
-          </span>
-        </div>
-      )}
-      <DevicesFarInvite active={!!p.active} disabled={!!busy} />
-      {/* 4b. A computer you can ssh into (docs/devices.md "Add a device over SSH"). */}
-      <DevicesSsh active={!!p.active} />
-
-      {/* 5. Join another computer (or pull one in). */}
-      <div className="devices-subhead">
-        <h4 className="set-subtitle">Join another computer</h4>
-        <button
-          type="button"
-          className="test-btn"
-          id="devices-refresh"
-          disabled={!!busy}
-          onClick={() => void run("refresh", () => api("/api/devices/refresh", { method: "POST" }))}
-        >
-          {busy === "refresh" ? "Looking…" : "Refresh"}
-        </button>
-      </div>
-      {join && join.state !== "idle" && (
-        <div
-          className={"devices-join devices-join-" + join.state}
-          id="devices-join-status"
-          role="status"
-        >
-          <span>{joinLine(join)}</span>
-          {/* Only while it waits: once the other side approved, the join is
-              already happening and the server refuses to cancel it. */}
-          {join.state === "waiting" && (
-            <button type="button" className="test-btn" id="devices-join-cancel" disabled={busy === "cancel-join"} onClick={() => void cancelJoin()}>
-              Cancel
-            </button>
-          )}
-        </div>
-      )}
-      {candidates.length ? (
-        <ul className="devices-list" id="devices-candidates">
-          {candidates.map((c) => {
-            const blocker = candidateBlocker(c);
-            const name = c.host || c.device;
-            const note = blocker || candidateNote(c);
-            return (
-              <li
-                key={c.device}
-                data-candidate={c.device}
-                className={focusDevice === c.device ? "devices-focus" : ""}
-              >
-                <div className="devices-row">
-                  <span className={"devices-dot" + (c.reachable ? " on" : "")} aria-hidden="true" />
-                  <span className="devices-name">
-                    <strong>{name}</strong>
-                    {note && <span className={"devices-note" + (blocker && c.reachable ? " warn" : "")}>{note}</span>}
-                  </span>
-                  {!blocker && (
-                    <span className="devices-actions">
-                      <button
-                        type="button"
-                        className="test-btn"
-                        data-ask={c.device}
-                        disabled={!!busy || !!joinBusy}
-                        onClick={() => void askToJoin(c.device)}
-                      >
-                        Ask to join
-                      </button>
-                      <button
-                        type="button"
-                        className="test-btn"
-                        data-enter-code={c.device}
-                        disabled={!!busy}
-                        onClick={() => {
-                          setCodeFor(codeFor === c.device ? null : c.device);
-                          setCode("");
-                        }}
-                      >
-                        Enter code
-                      </button>
-                      {c.has_token && (
-                        <button
-                          type="button"
-                          className="test-btn"
-                          data-add-paired={c.device}
-                          disabled={!!busy || addFor === c.device}
-                          onClick={() => setAddFor(c.device)}
-                        >
-                          Add to my devices
-                        </button>
-                      )}
-                    </span>
-                  )}
-                </div>
-                {/* Two directions, said apart: joining takes ITS settings;
-                    adding pulls it in, so it takes THIS one's. */}
-                {!blocker && (
-                  <span className="set-hint devices-join-note" data-join-note={c.device}>
-                    {(c.has_token ? "Ask to join or Enter code: " : "") + joinSettingsNote(name)}
-                  </span>
-                )}
-                {!blocker && addFor === c.device && (
-                  <InlineConfirm
-                    id="devices-add-confirm"
-                    title={"Add " + name + " to your devices?"}
-                    body={<span data-add-note={c.device}>{addPairedNote(name)}</span>}
-                    confirmLabel={busy === "add:" + c.device ? "Adding…" : "Add"}
-                    kind="primary"
-                    busy={busy === "add:" + c.device}
-                    onConfirm={() =>
-                      void run("add:" + c.device, async () => {
-                        const res = await api<{ sync_error?: string }>("/api/fleet/add-paired", {
-                          json: { device: c.device },
-                        });
-                        setAddFor(null);
+                    className="btn btn-primary btn-sm"
+                    data-approve={r.id}
+                    disabled={!!busy}
+                    onClick={() =>
+                      void run("approve:" + r.id, async () => {
+                        // One waiting on another member: the answer goes
+                        // there, with the code this screen showed.
+                        const res = await api<{ sync_error?: string }>(
+                          "/api/fleet/requests/" + encodeURIComponent(r.id) + "/approve",
+                          { json: { via: r.via || "", code: r.code } }
+                        );
                         toast(
-                          admitToast(name, name + " is one of your devices now", res?.sync_error),
+                          admitToast(r.host || r.device, (r.host || r.device) + " is joining your devices", res?.sync_error),
                           res?.sync_error ? { duration: 8000 } : undefined
                         );
                       })
                     }
-                    onCancel={() => setAddFor(null)}
-                  />
-                )}
-                {codeFor === c.device && (
-                  <div className="set-row devices-code-row">
-                    <input
-                      className="devices-code-input"
-                      data-code-for={c.device}
-                      placeholder="XXXX-XXXX"
-                      autoComplete="off"
-                      spellCheck={false}
-                      autoFocus
-                      value={code}
-                      onChange={(e) => setCode(e.target.value)}
-                      onKeyDown={(e) => {
-                        if (e.key === "Enter" && plausibleCode(code) && !busy) void joinWithCode(c.device);
-                        if (e.key === "Escape") {
-                          e.stopPropagation();
-                          setCodeFor(null);
-                        }
-                      }}
-                    />
-                    <button
-                      type="button"
-                      className="test-btn"
-                      disabled={!!busy || !plausibleCode(code)}
-                      onClick={() => void joinWithCode(c.device)}
-                    >
-                      Join
-                    </button>
-                    <span className="set-hint">
-                      The code {name} shows under Settings → Your devices → Add a device.
-                    </span>
-                  </div>
-                )}
-              </li>
-            );
-          })}
-        </ul>
-      ) : peers.length === 0 ? (
-        <p className="set-hint" id="devices-no-candidates">
-          No other device shows on your tailnet. Make sure the other computer is signed in to the
-          same Tailscale (Tailscale on this device, above), then Refresh.
-        </p>
-      ) : null}
-      {/* Why each other tailnet device isn't listed above. */}
-      {peers.length > 0 && (
-        <ul className="devices-list" id="devices-tailnet-peers">
-          {peers.map((t) => (
-            <li key={t.device} data-peer={t.device} data-outcome={t.outcome}>
-              <div className="devices-row">
-                <span className="devices-dot" aria-hidden="true" />
-                <span className="devices-name">
-                  <strong>{t.host || t.device}</strong>
-                  <span className="devices-note">{t.reason || "not answering"}</span>
-                </span>
-                {t.outcome === "timeout" && st.policy_grant && (
+                  >
+                    Approve
+                  </button>
                   <button
                     type="button"
                     className="test-btn"
-                    data-copy-grant={t.device}
+                    data-deny={r.id}
+                    disabled={!!busy}
                     onClick={() =>
-                      copyText(st.policy_grant || "").then((ok) =>
-                        toast(
-                          ok
-                            ? "Policy lines copied — paste them into Tailscale's admin console → Access controls (replace the login placeholder if they have one)"
-                            : "Copy failed",
-                          { duration: 6000 }
-                        )
+                      void run("deny:" + r.id, () =>
+                        api("/api/fleet/requests/" + encodeURIComponent(r.id) + "/deny", {
+                          json: { via: r.via || "" },
+                        })
                       )
                     }
                   >
-                    Copy grant
+                    Deny
                   </button>
-                )}
+                </div>
               </div>
-            </li>
-          ))}
-        </ul>
-      )}
-      <div className="set-row devices-paste-row">
-        <input
-          id="devices-paste"
-          ref={pasteRef}
-          placeholder="Paste a code — from your other computer, or an invite someone sent you"
-          autoComplete="off"
-          spellCheck={false}
-          value={pasted}
-          onChange={(e) => {
-            setPasted(e.target.value);
-            setFarAsk(null);
-          }}
-          onKeyDown={(e) => {
-            if (e.key === "Enter" && pasted.trim() && !busy) void joinWithText();
-          }}
-        />
-        <button
-          type="button"
-          className="test-btn"
-          id="devices-paste-join"
-          disabled={!!busy || !pasted.trim()}
-          onClick={() => void joinWithText()}
-        >
-          Join
-        </button>
-        {pasted.trim() && (
-          <span className="set-hint devices-join-note" id="devices-paste-note">
-            {routeCode(pasted).kind === "peer"
-              ? "That's an invite from another person — Join links you to them (People), not to your devices."
-              : routeCode(pasted).kind === "anywhere"
-                ? "A code from one of your computers that isn't on this network: this one joins through its private tunnel. " +
-                  joinSettingsNote("")
-                : joinSettingsNote("")}
-          </span>
+            ))}
+          </div>
         )}
-        {routeCode(pasted).kind === "anywhere" && (
-          <label className="devices-far-reach" data-control="devices-anywhere-join" title={FAR_REACHABLE_HINT}>
-            <input
-              type="checkbox"
-              id="devices-far-reach"
-              checked={farReach}
-              onChange={(e) => setFarReach(e.target.checked)}
-            />{" "}
-            {FAR_REACHABLE_LABEL}
-            <span className="set-hint">{FAR_REACHABLE_HINT}</span>
-          </label>
+
+        {local && !invite ? (
+          <div className="devices-warn" id="devices-invite-blocked">
+            <p>
+              A computer on your tailnet couldn't use a code made here yet: this one only listens on
+              127.0.0.1, so nothing else can reach it. Make it reachable first, then add the computer —
+              or, for a computer without Tailscale, use “It isn't on my network” below.
+            </p>
+            {!reachAsk && (
+              <button
+                type="button"
+                className="btn btn-primary"
+                disabled={reach.busy}
+                onClick={() => {
+                  setReachAsk(true);
+                  thisRef.current?.scrollIntoView({ block: "center" });
+                }}
+              >
+                Make reachable
+              </button>
+            )}
+          </div>
+        ) : invite ? (
+          <div className="devices-invite" id="devices-invite">
+            <div className="devices-code" id="devices-invite-code">
+              {invite.code}
+            </div>
+            <div className="devices-command">
+              <code id="devices-invite-command">{invite.command}</code>
+              <button
+                type="button"
+                className="test-btn"
+                id="devices-invite-copy"
+                onClick={() =>
+                  copyText(invite.command).then((ok) => toast(ok ? "Command copied" : "Copy failed"))
+                }
+              >
+                Copy
+              </button>
+            </div>
+            <span className="set-hint">
+              On the new computer: Settings › Your computers › choose {selfHost} › Enter code (or run the
+              command). Works once · expires in{" "}
+              <span id="devices-invite-countdown">{fmtCountdown(invite.expires_at, now)}</span>.
+            </span>
+            <NewComputerLine code={invite.code} />
+            <button
+              type="button"
+              className="test-btn devices-self-start"
+              id="devices-invite-cancel"
+              disabled={!!busy}
+              onClick={() => void run("cancel-invite", () => api("/api/fleet/invite", { method: "DELETE" }))}
+            >
+              Cancel
+            </button>
+          </div>
+        ) : null}
+        {match && (
+          <div className="set-row set-switch-row" id="devices-match">
+            <span className="devices-run-here-text">
+              <span className="set-label">{match}</span>
+              {matchLeft.length > 0 && (
+                <span className="set-hint devices-hint-warn" id="devices-match-left">
+                  Still to do here for the phone link:{" "}
+                  {matchLeft.map((m) => m.title + (m.reason ? " (" + m.reason + ")" : "")).join("; ")} — see
+                  One link for all devices, below.
+                </span>
+              )}
+            </span>
+            {!matchAsk && (
+              <button
+                type="button"
+                className="test-btn"
+                id="devices-match-btn"
+                disabled={reach.busy}
+                onClick={() => setMatchAsk(true)}
+              >
+                Match my other devices
+              </button>
+            )}
+          </div>
         )}
-        {farAsk && routeCode(pasted).kind === "anywhere" && (
+        {match && matchAsk && (
           <InlineConfirm
-            id="devices-far-confirm"
-            title={FAR_CONFIRM_TITLE}
-            body={farConfirmBody(farAsk.info, farReach)}
-            confirmLabel={busy === "paste" ? "Joining…" : farConfirmLabel(farAsk.info)}
+            id="devices-match-confirm"
+            title={match + "?"}
+            body={
+              (st.match?.reachable ? MAKE_REACHABLE_TEXT + " " : "") +
+              (st.match?.shared_link
+                ? "This device also answers your phone link “" + st.match.shared_link + "”, so your phone reaches whichever of your devices is awake."
+                : "")
+            }
+            confirmLabel={reach.busy ? "Applying…" : "Match"}
             kind="primary"
-            busy={busy === "paste"}
-            onConfirm={() => void joinFarConfirmed()}
-            onCancel={() => setFarAsk(null)}
+            busy={reach.busy}
+            onConfirm={() =>
+              void (async () => {
+                try {
+                  const res: MakeReachableResult | null = await reach.apply({
+                    reach: !!st.match?.reachable,
+                    sharedLink: st.match?.shared_link || "",
+                  });
+                  setMatchAsk(false);
+                  void settings.reload();
+                  setLinkRev((n) => n + 1);
+                  setMatchLeft(
+                    (res?.shared_link?.steps || [])
+                      .filter((x) => x.state === "fail")
+                      .map((x) => ({ id: x.id, title: x.title, reason: x.reason }))
+                  );
+                } catch (e) {
+                  toast(errText(e));
+                }
+              })()
+            }
+            onCancel={() => setMatchAsk(false)}
           />
         )}
-      </div>
+        {phone && st.in_fleet && (
+          <div className="set-row" id="devices-phone-link">
+            <span className="set-hint">{phone.text}</span>
+            {phone.hostHere && (
+              <button
+                type="button"
+                className="test-btn"
+                id="devices-phone-host-here"
+                disabled={!!busy}
+                onClick={() =>
+                  void run(
+                    "host-here",
+                    () => api("/api/settings", { json: { general: { shared_link: st.phone_link?.name || "" } } }),
+                    "This device answers your phone link too — One link for all devices, below, shows what's left"
+                  ).then(() => setLinkRev((n) => n + 1))
+                }
+              >
+                Host here
+              </button>
+            )}
+          </div>
+        )}
 
-      {/* 5b. Placement: what each device can do, where new work runs. */}
-      <DevicesPlacement />
-      {/* 6. Settings sync. */}
-      <SettingsSyncRows st={st} sync={sync} setSync={setSync} reload={loadSync} />
-      {/* 7. The shared phone link: one URL every device answers. */}
-      <SharedLinkCard active={p.active} revision={linkRev} />
-      {/* 8. The older ways to trust a machine, folded. */}
+      </Card>
+      {rolloutRunning && rollout && (
+        <p className="set-hint" id="devices-rollout-line">
+          {rolloutLine(rollout)} · Update rollout, below, shows each computer.
+        </p>
+      )}
+
+      {/* 3. Join another computer (or pull one in). */}
+      <Card
+        id="devices-join"
+        title="Join another computer"
+        action={
+          <Button size="sm" variant="quiet" id="devices-refresh" disabled={!!busy} onClick={() => void run("refresh", () => api("/api/devices/refresh", { method: "POST" }))}>
+            {busy === "refresh" ? "Looking…" : "Look again"}
+          </Button>
+        }
+      >
+        {join && join.state !== "idle" && (
+          <div
+            className={"devices-join devices-join-" + join.state}
+            id="devices-join-status"
+            role="status"
+          >
+            <span>{joinLine(join)}</span>
+            {/* Only while it waits: once the other side approved, the join is
+                already happening and the server refuses to cancel it. */}
+            {join.state === "waiting" && (
+              <button type="button" className="test-btn" id="devices-join-cancel" disabled={busy === "cancel-join"} onClick={() => void cancelJoin()}>
+                Cancel
+              </button>
+            )}
+          </div>
+        )}
+        {candidates.length ? (
+          <ul className="devices-list" id="devices-candidates">
+            {candidates.map((c) => {
+              const blocker = candidateBlocker(c);
+              const name = c.host || c.device;
+              const note = blocker || candidateNote(c);
+              return (
+                <li
+                  key={c.device}
+                  data-candidate={c.device}
+                  className={focusDevice === c.device ? "devices-focus" : ""}
+                >
+                  <div className="devices-row">
+                    <span className={"devices-dot" + (c.reachable ? " on" : "")} aria-hidden="true" />
+                    <span className="devices-name">
+                      <strong>{name}</strong>
+                      {note && <span className={"devices-note" + (blocker && c.reachable ? " warn" : "")}>{note}</span>}
+                    </span>
+                    {!blocker && (
+                      <span className="devices-actions">
+                        <button
+                          type="button"
+                          className="test-btn"
+                          data-ask={c.device}
+                          disabled={!!busy || !!joinBusy}
+                          onClick={() => void askToJoin(c.device)}
+                        >
+                          Ask to join
+                        </button>
+                        <button
+                          type="button"
+                          className="test-btn"
+                          data-enter-code={c.device}
+                          disabled={!!busy}
+                          onClick={() => {
+                            setCodeFor(codeFor === c.device ? null : c.device);
+                            setCode("");
+                          }}
+                        >
+                          Enter code
+                        </button>
+                        {c.has_token && (
+                          <button
+                            type="button"
+                            className="test-btn"
+                            data-add-paired={c.device}
+                            disabled={!!busy || addFor === c.device}
+                            onClick={() => setAddFor(c.device)}
+                          >
+                            Add to my devices
+                          </button>
+                        )}
+                      </span>
+                    )}
+                  </div>
+                  {/* Two directions, said apart: joining takes ITS settings;
+                      adding pulls it in, so it takes THIS one's. */}
+                  {!blocker && (
+                    <span className="set-hint devices-join-note" data-join-note={c.device}>
+                      {(c.has_token ? "Ask to join or Enter code: " : "") + joinSettingsNote(name)}
+                    </span>
+                  )}
+                  {!blocker && addFor === c.device && (
+                    <InlineConfirm
+                      id="devices-add-confirm"
+                      title={"Add " + name + " to your devices?"}
+                      body={<span data-add-note={c.device}>{addPairedNote(name)}</span>}
+                      confirmLabel={busy === "add:" + c.device ? "Adding…" : "Add"}
+                      kind="primary"
+                      busy={busy === "add:" + c.device}
+                      onConfirm={() =>
+                        void run("add:" + c.device, async () => {
+                          const res = await api<{ sync_error?: string }>("/api/fleet/add-paired", {
+                            json: { device: c.device },
+                          });
+                          setAddFor(null);
+                          toast(
+                            admitToast(name, name + " is one of your devices now", res?.sync_error),
+                            res?.sync_error ? { duration: 8000 } : undefined
+                          );
+                        })
+                      }
+                      onCancel={() => setAddFor(null)}
+                    />
+                  )}
+                  {codeFor === c.device && (
+                    <div className="set-row devices-code-row">
+                      <input
+                        className="devices-code-input"
+                        data-code-for={c.device}
+                        placeholder="XXXX-XXXX"
+                        autoComplete="off"
+                        spellCheck={false}
+                        autoFocus
+                        value={code}
+                        onChange={(e) => setCode(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter" && plausibleCode(code) && !busy) void joinWithCode(c.device);
+                          if (e.key === "Escape") {
+                            e.stopPropagation();
+                            setCodeFor(null);
+                          }
+                        }}
+                      />
+                      <button
+                        type="button"
+                        className="test-btn"
+                        disabled={!!busy || !plausibleCode(code)}
+                        onClick={() => void joinWithCode(c.device)}
+                      >
+                        Join
+                      </button>
+                      <span className="set-hint">
+                        The code {name} shows under Settings → Your devices → Add a device.
+                      </span>
+                    </div>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+        ) : peers.length === 0 ? (
+          <p className="set-hint" id="devices-no-candidates">
+            No other computer shows on your tailnet. Make sure it is signed in to the same Tailscale
+            (Reach from anywhere, below, shows this one's), then press Look again.
+          </p>
+        ) : null}
+        {/* Why each other tailnet device isn't listed above. */}
+        {peers.length > 0 && (
+          <ul className="devices-list" id="devices-tailnet-peers">
+            {peers.map((t) => (
+              <li key={t.device} data-peer={t.device} data-outcome={t.outcome}>
+                <div className="devices-row">
+                  <span className="devices-dot" aria-hidden="true" />
+                  <span className="devices-name">
+                    <strong>{t.host || t.device}</strong>
+                    <span className="devices-note">{t.reason || "not answering"}</span>
+                  </span>
+                  {t.outcome === "timeout" && st.policy_grant && (
+                    <button
+                      type="button"
+                      className="test-btn"
+                      data-copy-grant={t.device}
+                      onClick={() =>
+                        copyText(st.policy_grant || "").then((ok) =>
+                          toast(
+                            ok
+                              ? "Policy lines copied — paste them into Tailscale's admin console → Access controls (replace the login placeholder if they have one)"
+                              : "Copy failed",
+                            { duration: 6000 }
+                          )
+                        )
+                      }
+                    >
+                      Copy grant
+                    </button>
+                  )}
+                </div>
+              </li>
+            ))}
+          </ul>
+        )}
+        <div className="set-row devices-paste-row">
+          <input
+            id="devices-paste"
+            ref={pasteRef}
+            placeholder="Paste a code — from your other computer, or an invite someone sent you"
+            autoComplete="off"
+            spellCheck={false}
+            value={pasted}
+            onChange={(e) => {
+              setPasted(e.target.value);
+              setFarAsk(null);
+            }}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" && pasted.trim() && !busy) void joinWithText();
+            }}
+          />
+          <button
+            type="button"
+            className="test-btn"
+            id="devices-paste-join"
+            disabled={!!busy || !pasted.trim()}
+            onClick={() => void joinWithText()}
+          >
+            Join
+          </button>
+          {pasted.trim() && (
+            <span className="set-hint devices-join-note" id="devices-paste-note">
+              {routeCode(pasted).kind === "peer"
+                ? "That's an invite from another person — Join links you to them (People), not to your devices."
+                : routeCode(pasted).kind === "anywhere"
+                  ? "A code from one of your computers that isn't on this network: this one joins through its private tunnel. " +
+                    joinSettingsNote("")
+                  : joinSettingsNote("")}
+            </span>
+          )}
+          {routeCode(pasted).kind === "anywhere" && (
+            <label className="devices-far-reach" data-control="devices-anywhere-join" title={FAR_REACHABLE_HINT}>
+              <input
+                type="checkbox"
+                id="devices-far-reach"
+                checked={farReach}
+                onChange={(e) => setFarReach(e.target.checked)}
+              />{" "}
+              {FAR_REACHABLE_LABEL}
+              <span className="set-hint">{FAR_REACHABLE_HINT}</span>
+            </label>
+          )}
+          {farAsk && routeCode(pasted).kind === "anywhere" && (
+            <InlineConfirm
+              id="devices-far-confirm"
+              title={FAR_CONFIRM_TITLE}
+              body={farConfirmBody(farAsk.info, farReach)}
+              confirmLabel={busy === "paste" ? "Joining…" : farConfirmLabel(farAsk.info)}
+              kind="primary"
+              busy={busy === "paste"}
+              onConfirm={() => void joinFarConfirmed()}
+              onCancel={() => setFarAsk(null)}
+            />
+          )}
+        </div>
+
+      </Card>
+
+      {/* 4. When this computer runs short (SPEC §13.1): T-110 puts the
+          ladder here; until then, the Placement card it replaces. */}
+      <div id="devices-runs-short" data-slot="runs-short">
+        <DevicesPlacement />
+      </div>
+      {/* The older ways to trust a computer (behind Experimental's switch,
+          kept while in use), then the person behind every computer here. */}
       <DevicesAdvanced focusDevice={focusDevice} />
-      {/* The person behind every device here — what pairing shares. Last:
-          you come to this screen to add a device, not to fill in a form. The
-          card's own "You" heading and line introduce it (a hint above it read
-          as part of the folded Advanced block). */}
       <PersonCard />
     </>
   );
@@ -1415,7 +1383,6 @@ function SettingsSyncRows(props: {
 
   return (
     <>
-      <h3 className="set-section-title">Settings sync</h3>
       {sync.error && (
         <div className="devices-warn" id="settings-sync-error" role="alert">
           <p>{sync.error}. Fix or delete it, and the next sync picks up again.</p>
@@ -1467,88 +1434,82 @@ function SettingsSyncRows(props: {
         </div>
       )}
 
-      <div className="set-row" id="settings-sync-row">
-        <span className="set-label">Share settings with my other devices</span>
-        {!canSync && !sync.enabled ? (
-          <span className="set-hint" id="settings-sync-needs-fleet">
-            Settings sync only talks to your own devices — add or join one above first.
-          </span>
-        ) : sync.enabled ? (
-          <div className="settings-sync-on">
-            <ul className="devices-list settings-sync-devices">
-              {sync.devices.length ? (
-                sync.devices.map((d) => (
-                  <li key={d.key} data-sync-device={d.key}>
-                    <div className="devices-row">
-                      <span className={"devices-dot" + (d.syncing && !d.error ? " on" : "")} aria-hidden="true" />
-                      <span className="devices-name">
-                        <strong>{d.label}</strong>
-                        <span className={"devices-note" + (d.error ? " warn" : "")}>{syncDeviceLine(d)}</span>
-                      </span>
-                    </div>
-                  </li>
-                ))
-              ) : (
-                <li className="muted">None of your other devices is online right now.</li>
-              )}
-            </ul>
-            <div className="devices-actions">
-              <button
-                type="button"
-                className="test-btn"
+      <Card id="settings-sync" title="Settings sync" sub="Only between your own computers">
+        <Row
+          id="settings-sync-row"
+          label="Share settings with my other computers"
+          help={
+            !canSync && !sync.enabled
+              ? "Add or join one of your computers first"
+              : sync.enabled
+                ? "On: a change on one reaches the others within seconds"
+                : "Off. Pick whose settings everyone starts from"
+          }
+        >
+          {!canSync && !sync.enabled ? (
+            <span id="settings-sync-needs-fleet" hidden />
+          ) : sync.enabled ? (
+            <>
+              <Button
+                size="sm"
                 id="settings-sync-now"
                 disabled={!!busy}
-                onClick={() =>
-                  void act("now", () => api<SyncStatus>("/api/settings/sync/now", { method: "POST" }), "Synced")
-                }
+                onClick={() => void act("now", () => api<SyncStatus>("/api/settings/sync/now", { method: "POST" }), "Synced")}
               >
                 {busy === "now" ? "Syncing…" : "Sync now"}
-              </button>
-              <button
-                type="button"
-                className="test-btn"
-                id="settings-sync-off"
-                disabled={!!busy}
-                onClick={() => void setEnabled({ enabled: false })}
-              >
+              </Button>
+              <Button size="sm" variant="quiet" id="settings-sync-off" disabled={!!busy} onClick={() => void setEnabled({ enabled: false })}>
                 Turn off
-              </button>
-            </div>
-          </div>
-        ) : (
-          <div className="settings-sync-off devices-actions">
-            <select
-              id="settings-sync-from"
-              value={from}
-              onChange={(e) => setFrom(e.target.value)}
-              title="Whose settings everyone starts with — pick your longest-used machine"
-            >
-              <option value="">Start from this device's settings</option>
-              {sync.devices.map((d) => (
-                <option key={d.key} value={d.key}>
-                  Start from {d.label}'s settings{d.syncing ? " (already syncing)" : ""}
-                </option>
-              ))}
-            </select>
-            <button
-              type="button"
-              className="test-btn"
-              id="settings-sync-on"
-              disabled={!!busy}
-              onClick={() => void setEnabled({ enabled: true, from })}
-            >
-              Turn on
-            </button>
-          </div>
-        )}
-        <span className="set-hint">
-          Ticket sources, GitHub repos, notifications, agent limits, saved prompts, shortcuts, theme,
-          accent, templates and zones stay the same on every one of your devices — change one
-          anywhere and the others follow within seconds (the latest change wins). Repo paths are
-          matched to each computer's own checkout. Ports, the access token, the IDE and signed-in
-          accounts stay per device.
-        </span>
-      </div>
+              </Button>
+            </>
+          ) : (
+            <>
+              <select
+                id="settings-sync-from"
+                className="ui-field"
+                value={from}
+                onChange={(e) => setFrom(e.target.value)}
+                title="Whose settings everyone starts with — pick your longest-used machine"
+              >
+                <option value="">Start from this computer's settings</option>
+                {sync.devices.map((d) => (
+                  <option key={d.key} value={d.key}>
+                    Start from {d.label}'s settings{d.syncing ? " (already syncing)" : ""}
+                  </option>
+                ))}
+              </select>
+              <Button size="sm" id="settings-sync-on" disabled={!!busy} onClick={() => void setEnabled({ enabled: true, from })}>
+                Turn on
+              </Button>
+            </>
+          )}
+        </Row>
+        {sync.enabled &&
+          (sync.devices.length ? (
+            sync.devices.map((d) => (
+              <div key={d.key} data-sync-device={d.key}>
+                <Row
+                  label={
+                    <span className="devices-name-line">
+                      <span className={"devices-dot" + (d.syncing && !d.error ? " on" : "")} aria-hidden="true" />
+                      <strong>{d.label}</strong>
+                    </span>
+                  }
+                  help={syncDeviceLine(d)}
+                  className={d.error ? "devices-row-warn" : undefined}
+                />
+              </div>
+            ))
+          ) : (
+            <Row label="None online" help="None of your other computers is online right now" />
+          ))}
+      </Card>
+      <p className="set-hint" id="settings-sync-what">
+        Ticket sources, GitHub repos, notifications, agent limits, saved prompts, shortcuts, theme, accent,
+        templates and zones stay the same on every one of your computers (the latest change wins). Repo paths are
+        matched to each computer's own checkout. Ports, the access token, the IDE and signed-in accounts stay per
+        computer.
+      </p>
 
       {sync.warnings?.length > 0 && (
         <div className="devices-warn" id="settings-sync-warnings">
@@ -1559,65 +1520,62 @@ function SettingsSyncRows(props: {
       )}
 
       {sync.deferred?.length > 0 && (
-        <div className="set-row" id="settings-sync-deferred">
-          <span className="set-label">Not applied here</span>
-          <ul className="devices-plain devices-deferred">
-            {sync.deferred.map((d) => (
-              <li key={d.path} data-deferred={d.path}>
-                <span>
-                  <strong>{syncLabel(d.path, sync)}</strong> <span className="muted">— {d.reason}</span>
-                </span>
-              </li>
-            ))}
-          </ul>
-          <span className="set-hint">Install it here and the next sync applies it.</span>
+        <Card id="settings-sync-deferred" title="Not applied here" sub="Install it here and the next sync applies it">
+          {sync.deferred.map((d) => (
+            <div key={d.path} data-deferred={d.path}>
+              <Row label={syncLabel(d.path, sync)} help={d.reason} />
+            </div>
+          ))}
           <SyncedAgentInstall onDone={() => void reload()} />
-        </div>
+        </Card>
       )}
 
       {(sync.enabled || sync.pinned?.length > 0) && (
-        <div className="set-row" id="settings-sync-pinned">
-          <span className="set-label">Kept different on this device</span>
-          {sync.pinned?.length ? (
-            <ul className="devices-plain">
-              {sync.pinned.map((path) => {
-                // A source kept separate at join: unpinning swaps it (and its
-                // token) for the other device's different one — confirm first.
-                const replaces = unpinReplaces(path, sync);
-                return (
-                  <li key={path} data-pinned={path}>
-                    <span>{syncLabel(path, sync)}</span>
-                    <button
-                      type="button"
-                      className="test-btn"
-                      data-unpin={path}
-                      disabled={!!busy || unpinFor === path}
-                      onClick={() => (replaces ? setUnpinFor(path) : void setPinned(path, false))}
-                    >
-                      Unpin
-                    </button>
-                    {replaces && unpinFor === path && (
-                      <InlineConfirm
-                        id="settings-sync-unpin-confirm"
-                        title={"Unpin " + syncLabel(path, sync) + "?"}
-                        body={replaces}
-                        confirmLabel={busy === "pin:" + path ? "Unpinning…" : "Unpin"}
-                        busy={busy === "pin:" + path}
-                        onConfirm={() => {
-                          setUnpinFor(null);
-                          void setPinned(path, false);
-                        }}
-                        onCancel={() => setUnpinFor(null)}
-                      />
-                    )}
-                  </li>
-                );
-              })}
-            </ul>
-          ) : null}
+        <Card
+          id="settings-sync-pinned"
+          title="Kept different on this computer"
+          sub="Not sent to your other computers, and theirs isn't applied here"
+        >
+              {sync.pinned?.length ? (
+                <ul className="devices-plain">
+                  {sync.pinned.map((path) => {
+                    // A source kept separate at join: unpinning swaps it (and its
+                    // token) for the other device's different one — confirm first.
+                    const replaces = unpinReplaces(path, sync);
+                    return (
+                      <li key={path} data-pinned={path}>
+                        <span>{syncLabel(path, sync)}</span>
+                        <button
+                          type="button"
+                          className="test-btn"
+                          data-unpin={path}
+                          disabled={!!busy || unpinFor === path}
+                          onClick={() => (replaces ? setUnpinFor(path) : void setPinned(path, false))}
+                        >
+                          Unpin
+                        </button>
+                        {replaces && unpinFor === path && (
+                          <InlineConfirm
+                            id="settings-sync-unpin-confirm"
+                            title={"Unpin " + syncLabel(path, sync) + "?"}
+                            body={replaces}
+                            confirmLabel={busy === "pin:" + path ? "Unpinning…" : "Unpin"}
+                            busy={busy === "pin:" + path}
+                            onConfirm={() => {
+                              setUnpinFor(null);
+                              void setPinned(path, false);
+                            }}
+                            onCancel={() => setUnpinFor(null)}
+                          />
+                        )}
+                      </li>
+                    );
+                  })}
+                </ul>
+              ) : null}
           {choices.length > 0 && (
-            <div className="devices-actions">
-              <select id="settings-sync-pin-pick" value={pin} onChange={(e) => setPin(e.target.value)}>
+            <Row label="Keep one different" help="Unpin it later to take the others' value again">
+              <select id="settings-sync-pin-pick" className="ui-field" value={pin} onChange={(e) => setPin(e.target.value)}>
                 <option value="">Choose a setting…</option>
                 {choices.map((g) => (
                   <optgroup key={g.group} label={g.group}>
@@ -1629,9 +1587,8 @@ function SettingsSyncRows(props: {
                   </optgroup>
                 ))}
               </select>
-              <button
-                type="button"
-                className="test-btn"
+              <Button
+                size="sm"
                 id="settings-sync-pin"
                 disabled={!!busy || !pin}
                 onClick={() => {
@@ -1641,15 +1598,119 @@ function SettingsSyncRows(props: {
                 }}
               >
                 Keep different
-              </button>
-            </div>
+              </Button>
+            </Row>
           )}
-          <span className="set-hint">
-            A setting kept different keeps this device's own value: it isn't sent to your other
-            devices, and theirs isn't applied here. Unpin it to take the others' value again.
-          </span>
-        </div>
+        </Card>
       )}
     </>
+  );
+}
+
+/** Settings › Your computers › Settings sync (a drill-in, SPEC §9.3, T-069):
+ * reads your computers and the sync status itself, and follows them while
+ * open (every 6 s, and at once on a sync event). */
+export function DevicesSync(p: ScreenProps) {
+  const [st, setSt] = useState<FleetStatus | null>(null);
+  const [sync, setSync] = useState<SyncStatus | null>(null);
+  const [err, setErr] = useState("");
+  const loadSync = useCallback(async () => {
+    try {
+      setSync(await api<SyncStatus>("/api/settings/sync"));
+      setErr("");
+    } catch (e) {
+      setSync(null);
+      setErr(errText(e));
+    }
+  }, []);
+  useEffect(() => {
+    if (!p.active) return;
+    api<FleetStatus>("/api/fleet")
+      .then(setSt)
+      .catch((e) => setErr(errText(e)));
+    void loadSync();
+    const t = setInterval(() => {
+      if (!document.hidden) void loadSync();
+    }, POLL_MS * 2);
+    return () => clearInterval(t);
+  }, [p.active, loadSync]);
+  useEffect(() => {
+    const ev = window.mindflock?.events;
+    if (!ev) return;
+    const offs = ["settings.synced", "settings.sync_paused", "device.joined", "device.removed"].map((name) => ev.subscribe(name, () => void loadSync()));
+    return () => offs.forEach((off) => off());
+  }, [loadSync]);
+  if (!st || !sync) return <p className="set-hint">{err ? "Couldn't load settings sync: " + err : "Loading…"}</p>;
+  return <SettingsSyncRows st={st} sync={sync} setSync={setSync} reload={loadSync} />;
+}
+
+/** Settings › Your computers › Update rollout (a drill-in, SPEC §9.3,
+ * T-069): which of your computers are behind the newest release, Update all
+ * (one at a time, this one last) and each computer's step while it runs. */
+export function DevicesRollout(p: ScreenProps) {
+  const [st, setSt] = useState<FleetStatus | null>(null);
+  const [latest, setLatest] = useState("");
+  const [busy, setBusy] = useState(false);
+  const load = useCallback(async () => {
+    try {
+      setSt(await api<FleetStatus>("/api/fleet"));
+    } catch {
+      /* the next poll tries again */
+    }
+  }, []);
+  useEffect(() => {
+    if (!p.active) return;
+    void load();
+    const t = setInterval(() => {
+      if (!document.hidden) void load();
+    }, POLL_MS);
+    return () => clearInterval(t);
+  }, [p.active, load]);
+  useEffect(() => {
+    if (!p.active) return;
+    api<{ latest?: string }>("/api/update/check")
+      .then((c) => setLatest(String(c?.latest || "")))
+      .catch(() => {});
+  }, [p.active]);
+  const now = useNow(false) / 1000;
+  if (!st) return <p className="set-hint">Loading…</p>;
+  // A finished rollout stays on screen for a day, then only its effect does.
+  const rollout =
+    st.update && (st.update.state === "running" || (st.update.state !== "idle" && now - (st.update.finished_at || 0) < 86400)) ? st.update : null;
+  const running = rollout?.state === "running";
+  const behind = st.in_fleet ? updateAllLine(st.members, latest) : "";
+  const updateAll = async () => {
+    setBusy(true);
+    try {
+      await api("/api/fleet/update", { json: latest ? { tag: "v" + latest } : {} });
+      toast("Updating your computers one at a time — this one last");
+    } catch (e) {
+      toast(errText(e));
+    } finally {
+      setBusy(false);
+      void load();
+    }
+  };
+  return (
+    <Card id="devices-update" title="Update rollout" className={"devices-rollout-" + (rollout?.state || "idle")}>
+      <Row
+        id="devices-update-row"
+        label={running ? "Updating now" : behind ? "Some are behind" : "All up to date"}
+        help={rollout ? rolloutLine(rollout) : behind || (st.in_fleet ? "Every computer of yours runs the newest version" : "Add a computer of yours first")}
+        className={rollout?.state === "halted" ? "devices-row-warn" : undefined}
+      >
+        <span id="devices-update-line" data-rollout={rollout?.state || "idle"} hidden />
+        {behind && !running ? (
+          <Button size="sm" id="devices-update-all" disabled={busy} onClick={() => void updateAll()}>
+            {busy ? "Starting…" : "Update all to v" + latest}
+          </Button>
+        ) : null}
+      </Row>
+      {rollout?.members.map((r) => (
+        <div key={r.key} data-rollout-row={r.key} data-step={r.step}>
+          <Row label={r.host || r.key} help={rolloutRowText(r)} className={r.step === "failed" ? "devices-row-warn" : undefined} />
+        </div>
+      ))}
+    </Card>
   );
 }

@@ -264,7 +264,9 @@ describe("Settings → Voice → Voice words", () => {
     const html = render({});
     expect(WORD_ROWS.map((r) => r.label)).toEqual(["Send", "End (send and stop)", "Start over", "Undo last phrase", "Stop listening", "Stop talking"]);
     expect([...html.matchAll(/data-words-kind="(\w+)"/g)].map((m) => m[1])).toEqual(["send", "end", "clear", "undo", "stop", "hush", "wake"]);
-    expect(html).toContain('<h3 class="set-section-title">Voice words</h3>');
+    // Its own drill-in (the page head says "Voice words"): two cards, 4 and 3 rows.
+    expect([...html.matchAll(/class="ui-card-title">([^<]+)</g)].map((m) => m[1])).toEqual(["While you talk", "Stopping and waking"]);
+    expect((html.match(/class="ui-row[ "]/g) || []).length).toBe(7);
     expect(html).toMatch(/this computer(&#x27;|')s mic, the phone page and the\s+wake word/);
     expect(html).toContain('id="voice-words"');
   });
@@ -322,9 +324,10 @@ describe("Settings → Voice → Voice words", () => {
     expect(W.phraseError("over, out", [])).toBe("");
   });
 
-  it("is on the Voice screen after This computer's mic; GET /api/voice is re-read after a save and its words applied", () => {
+  it("is Voice's drill-in; GET /api/voice is re-read after a save and its words applied", () => {
     const voice = src("components/settings/screens/Voice.tsx");
-    expect(voice).toMatch(/<MicPrefs \/>\s*<VoiceWordsBlock model=\{model\} view=\{view\} \/>/);
+    expect(src("components/settings/screens/VoiceWords.tsx")).toMatch(/export function VoiceWordsScreen\(p: ScreenProps\) \{[\s\S]*?useVoiceView\(p\.active, model\.settings\)[\s\S]*?<VoiceWordsBlock model=\{model\} view=\{view\} \/>/);
+    expect(src("components/settings/SettingsDialog.tsx")).toContain('{ screen: "voicewords", title: "Voice words", drill: true }');
     expect(voice).toMatch(/api<VoiceView>\("\/api\/voice\?warm=0"\)\s*\.then\(\(v\) => \{[\s\S]*?applyVoiceView\(v\);/);
     // The re-read follows the settings document — which every save replaces.
     expect(voice).toContain("}, [active, doc, reread]);");
@@ -335,7 +338,7 @@ describe("Settings → Voice → Voice words", () => {
   it("Settings search finds it by its words", async () => {
     const { SETTINGS_SEARCH } = await import("../components/palette/settingsSearch");
     const e = SETTINGS_SEARCH.find((x) => x.anchor === "#voice-words")!;
-    expect(e.key).toBe("voice");
+    expect(e.key).toBe("voicewords");
     for (const t of ["keywords", "voice words", "over", "wake word"]) expect(e.terms).toContain(t);
   });
 });
