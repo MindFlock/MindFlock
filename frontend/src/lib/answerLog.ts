@@ -20,7 +20,7 @@ export interface Answered {
   /** The card's key, so Done can tell it from a card that came back. */
   key: string;
   /** Where it was given. */
-  from: "deck" | "list" | "popup" | "row";
+  from: "deck" | "list" | "popup" | "row" | "tile";
   /** Taken back with Undo (kept in the record, said so). */
   undone?: boolean;
 }

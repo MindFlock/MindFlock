@@ -250,7 +250,7 @@ describe("the pane strip", () => {
     step: { id: "s3", kind: "you", title: "Approve the merge", state: "waiting_you" as const, actor: "you" as const },
   };
 
-  it("is bird · flyway · Step N of M: stop (elapsed) — a button to the Flight tab — with Done / Skip on a perch; the tile's chip says the state, never the strip", () => {
+  it("is flyway · Step N of M: stop (elapsed) — a button to the Route tab — and never holds buttons: a perch is answered on the tile's card above it (T-038)", () => {
     const html = withClient(createElement(PaneFlightStrip, { inst: { title: "sc-12-fix-login", flight: row } }), (c) => {
       c.setQueryData(["flights"], [flight()]);
       c.setQueryData(["flight-kinds"], KINDS);
@@ -266,8 +266,11 @@ describe("the pane strip", () => {
     expect(html).toMatch(/<button type="button" class="fl-strip-line" title="Open the Route tab — [^"]*"><span class="fl-strip-text fl-strip-parts"/);
     expect(html).not.toContain("fl-bird");
     expect(html).toContain('class="fl-strip fl-state-waiting_you fl-needs"');
-    expect(html).toContain(">Done</button>");
-    expect(html).toContain(">Skip</button>");
+    // The compact decision card in the status line answers it (SPEC §5.4:
+    // "the strip never holds buttons"; grid/PaneDecision).
+    expect(html).not.toContain(">Done</button>");
+    expect(html).not.toContain(">Skip</button>");
+    expect(html).not.toContain("fl-you");
     expect(html).not.toContain("✈");
   });
 

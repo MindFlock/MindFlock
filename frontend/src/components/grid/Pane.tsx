@@ -71,6 +71,7 @@ import { agentBlocked, agentBlockedState, deriveSessionState } from "../../lib/s
 import { tileStatus } from "../../lib/tileState";
 import { isShown as routeShown } from "../../lib/flights";
 import { PaneFullLine, PaneStatus, PaneStatusBody } from "./PaneStatus";
+import { usePaneDecision } from "./PaneDecision";
 import { AgentBlockedBanner } from "../setup/AgentBlocked";
 import { PaneRouteChip, PaneRouteStrip, editRouteOf, openRouteSwitch } from "./PaneRouteStrip";
 import { SessionFlight } from "../flights/SessionFlight";
@@ -750,6 +751,12 @@ function PaneImpl({
   // that means and where the fix is.
   const { data: setupStatus } = useSetup();
   const noAgent = agentBlocked(inst, setupStatus?.logins);
+  // The decision card in the status line while the session needs you
+  // (grid/PaneDecision, T-038): compact, or the full card on a tile alone.
+  const decision = usePaneDecision(inst, {
+    needsYou: tileStatus(inst, noAgent ? agentBlockedState(noAgent) : deriveSessionState(inst)).needsYou,
+    alone,
+  });
 
   if (missing) {
     return (
@@ -1376,14 +1383,14 @@ function PaneImpl({
       <PaneStatus
         status={status}
         focused={focused}
+        decision={decision}
         route={(size) => <PaneRouteStrip inst={inst} size={size} />}
         line={fullLine ? <PaneFullLine inst={inst} chip={<PaneRouteChip inst={inst} />} /> : null}
       />
       <AgentBlockedBanner block={noAgent} title={title} />
-      {/* Verify: the agent checking its own work, and — when a person's
-          steps are left — those steps with Confirm verified. Drawn on a
-          never-verified session too (it returns null until "Verify" opens
-          its start form). */}
+      {/* Verify's start form, opened in place by ⋯ › Verify (it returns
+          null until then). A Verify that waits on you or failed is a card
+          in the status line (T-038). */}
       <PaneVerifyStrip inst={inst} />
       {/* Moved here from another device and held for its sender: what it
           waits for, and Cancel move (lib/placement arrivingLine). */}
