@@ -51,6 +51,7 @@ import { AgentLogo } from "../ui/AgentLogo";
 import { Button } from "../ui/Button";
 import { Empty } from "../ui/Empty";
 import { ProgressLine } from "./ProgressLine";
+import { IdeasRunningRow } from "../work/IdeasTab";
 import "./runningList.css";
 
 // ---- the groups (pure, for tests) ----------------------------------------------
@@ -466,6 +467,9 @@ export function RunningList({ initialOpen = "" }: RunningListProps) {
           </div>
         ))
       )}
+      {/* Ideas, while "Start ideas by themselves" is on (T-054; T-184 folds
+          it into its Starts by itself group). */}
+      <IdeasRunningRow />
     </section>
   );
 }

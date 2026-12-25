@@ -27,6 +27,7 @@
  * line saying why. What each card's buttons do is lib/decisions' table;
  * lib/decisionsRun carries it out through the existing helpers. */
 
+import { IdeasSection } from "../work/IdeasTab";
 import { AnswerHistory } from "./AnswerHistory";
 import { logAnswer, markUndone } from "../../lib/answerLog";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
@@ -1314,6 +1315,8 @@ export function DecisionsView({ windowed = false }: { windowed?: boolean }) {
         {/* History starts with what you answered (lib/answerLog). */}
         {tab === "history" && <AnswerHistory nameOf={windowName} onOpen={(t) => openSession(t)} />}
         <ListView view={tab} leave={leave} target={shownOn?.tab === tab ? shownOn.title : ""} nonce={nonce} />
+        {/* Ideas, a section of Your list (T-054). */}
+        {tab === "todo" && <IdeasSection />}
       </>
     );
   return (

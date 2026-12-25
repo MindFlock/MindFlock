@@ -73,7 +73,6 @@ const FRAMED = [
   "components/dialogs/AssistantAgentDialog.tsx",
   "components/dialogs/ConnectGitHub.tsx",
   "components/dialogs/FavoritesDialog.tsx",
-  "components/ideas/IdeasDialog.tsx",
   "components/dialogs/InstallTerminal.tsx",
   "components/dialogs/PromptsDialog.tsx",
   "components/dialogs/RecentDialog.tsx",

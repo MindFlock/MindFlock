@@ -5795,39 +5795,57 @@ can be fixed today.
 
 ## Ideas
 
-A backlog for ideas you want built some day, not now
-(`components/ideas/IdeasDialog.tsx`; its words and the paste splitting in
-`components/ideas/ideaWords.ts`; the store, picker and routes in
-[web-api.md](web-api.md#ideas)). Dump an idea in and
-MindFlock starts it as its own session when there are free cycles: your
-Claude plan has headroom, the machine has room, and nothing else from the
-backlog is still busy.
+Ideas are a section of **Your list** (Needs you › Your list, `#your-list`,
+Alt+T; SPEC §8.4.3): thoughts you parked for later
+(`components/work/IdeasTab.tsx`; its words, the paste splitting and Start ▾'s
+menu in `components/ideas/ideaWords.ts`; the store, picker and routes in
+[web-api.md](web-api.md#ideas)). **An idea waits until you start it**,
+unless you turn on **Start ideas by themselves when usage is low** (off for a
+new install).
 
-- **Where it is.** The top bar's **Ideas** button (it folds into the ⋯ menu
-  on a narrow window) and the palette's **Ideas…**. An agent can add one for
-  you from any session: say "put that in my backlog" (MCP `add_idea`).
-- **Adding.** The big box at the top: type, **Enter** adds it, **Shift+Enter**
-  is a new line. Pasting several lines asks **Add as N ideas?** — one idea a
-  line — or keeps the paste as one.
-- **The status line** under the title says what it is doing right now, in
-  the picker's own words: *Picks up the next idea when the 5-hour window is
-  under 60%, the week under 80%, and there's room*, or the live reason it is
-  waiting (*Waiting: the 5-hour window is 72% used (limit 60%)*, *Waiting:
-  Claude usage can't be read right now*, *Waiting: 1 idea is already running
-  (max 1)*). When usage can't be read, nothing starts. The percents are the
-  Claude account pool's, not one login's: the accounts automatic work may
-  use, added up and divided by how many have a reading
-  ([accounts.md](accounts.md#what-ideas-scheduled-runs-and-the-work-box-read)),
-  so with Personal at its limit and Work at 20 % the rule reads 20 %.
-- **The list.** Waiting ideas in the order they will be picked: drag a row,
-  or use ↑ / ↓, to change it. Each row has a status chip — **Waiting**,
-  **Running in <session>** (click it to open the session), **Done** — and
-  **Start now** (starts it right away, whatever the usage) and **Delete**. A
-  done idea has **Again** to put it back in line. A start that failed says
-  why under the idea and it stays in line.
-- **Settings** (the row at the bottom): **Pick up ideas by myself** on/off,
-  the two limits (5-hour window and week, in % used) and how many backlog
-  sessions may run at once (default 1).
+- **Where it is.** Under your own to-dos on Your list. The palette's
+  **Ideas…**, What's new and any old link (`#new/ideas` redirects to
+  `#your-list`) land there, scrolled to Ideas with the add box focused (the
+  Ideas window, `components/ideas/IdeasDialog.tsx`, is only that redirect
+  now). An agent can add one for you from any session: say "put that in my
+  backlog" (MCP `add_idea`).
+- **The head.** **Ideas · N** (the ideas still to do) and the switch. Off,
+  the line under it reads **Ideas wait here until you start one.** *Parking
+  a thought costs nothing and makes no branch.* Nothing anywhere says an idea
+  will start by itself then: the usage popover, the top box's **Save as an
+  idea** ("Kept in Your list until you start it") and Running by itself say
+  nothing of Ideas. On, it reads *Ideas start by themselves, one at a time,
+  while Claude is under 50% of its 5-hour window. Now 42%.*, with
+  **Change…** for the three limits (5-hour window under %, week under %, at
+  most N at once), the picker's live reason when something else holds it
+  (*Waiting: 1 idea is already running (max 1)*), each row says its place in
+  line ("starts next", "2 in line"), and Ideas is a row in Routes › Running
+  by itself › Starts by itself whose **Stop** turns the switch off. The
+  percents are the Claude account pool's
+  ([accounts.md](accounts.md#what-ideas-scheduled-runs-and-the-work-box-read)).
+- **Adding.** The box "An idea for later…": **Enter** adds it,
+  **Shift+Enter** is a new line. Pasting several lines asks **Add as N
+  ideas?** (one idea a line) or keeps the paste as one.
+- **A row.** Grip (drag it, or ↑ / ↓ on it, to change the order) · the text
+  · "added 2 days ago · acme-api" · its **route chip** (the route it starts
+  on; pick another to keep it) · **Start ▾**. Start starts it now, whatever
+  the usage, on its route; the ▾ has another route (this start only),
+  **Schedule it…** and **Delete**. A start that failed says why under the
+  idea and it stays in line. A started idea says **Running in <session>**
+  (click it to open the session); its ⋯ has Delete (the session stays).
+  Done ideas fold under **Done · N**, each with **Again** to put it back in
+  line.
+- **Schedule it…** picks a day, a time (tomorrow 9:00 to start with) and a
+  project; the idea becomes a one-off in **Incoming › Scheduled** and leaves
+  Ideas. A lane route (Commit, Push, Open a PR) rides along as the run's
+  autopilot; any other route is not kept by a schedule yet.
+- **An idea that starts by itself** makes no toast: the bell gets *Started
+  from Ideas: <idea>* (`lib/quietNews`). Your own Start has a toast with
+  **Open it**.
+- **Updating from 0.x.** A backlog with ideas waiting to start by themselves
+  keeps the switch on, and `GET /api/ideas` says `auto_kept` so What moved
+  can say once *Your ideas still start by themselves. Turn that off in Your
+  list.* (`ideaWords.movedLine`). Anyone else gets 1.0's off.
 - **When an idea is done.** Its session gets the idea with a short note:
   explore it, build it on its own branch and commit, without pushing or
   opening a PR. When you close that session the idea is marked done.

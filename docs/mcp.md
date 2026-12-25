@@ -1935,11 +1935,13 @@ owning session's name. Sends `PATCH /api/todo/items/{id}`; the server's
 ## Ideas: the person's backlog
 
 The person keeps a backlog of ideas: things worth building some day, not
-now. MindFlock starts the top one as its own session by itself when there
+now. An idea waits in Your list › Ideas until the person starts it. Only
+when they turn on "Start ideas by themselves when usage is low" (off for a
+new install) does MindFlock start the top one as its own session when there
 are free cycles: Claude plan usage has headroom (the 5-hour window and the
 week under the person's limits), the machine has room, no session is at a
 usage limit, and fewer backlog sessions than the person allows are still
-busy. The person sees, orders and starts them in the Ideas window
+busy. The person sees, orders and starts them in Your list
 ([web-ui.md](web-ui.md#ideas)).
 
 ### `add_idea`
