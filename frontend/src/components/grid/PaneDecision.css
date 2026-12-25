@@ -1,0 +1,10 @@
+/* The tile's decision card (grid/PaneDecision). Imported by its component,
+   unlayered like DecisionCard.css, so it can overrule that sheet's own
+   container query (PaneStatus.css is in the components layer, which an
+   unlayered rule always beats).
+
+   "Yes → what it does" shows only on the focused tile; the Yes button's
+   tooltip carries it everywhere else (SPEC §5.4). */
+.pane-decision[data-focused="false"] .dcc-eff {
+  display: none;
+}

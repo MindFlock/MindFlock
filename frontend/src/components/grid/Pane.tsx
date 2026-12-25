@@ -68,9 +68,10 @@ import { hasUncommitted, sessionMenu, workersModes } from "../../lib/sessionMenu
 import { actionCtx, sessionAction } from "../../lib/sessionActionTable";
 import { useCalm } from "../../lib/useCalm";
 import { agentBlocked, agentBlockedState, deriveSessionState } from "../../lib/sessionState";
-import { routeParked as flightParked, tileStatus } from "../../lib/tileState";
+import { tileStatus } from "../../lib/tileState";
 import { isShown as routeShown } from "../../lib/flights";
 import { PaneFullLine, PaneStatus, PaneStatusBody } from "./PaneStatus";
+import { usePaneDecision } from "./PaneDecision";
 import { AgentBlockedBanner } from "../setup/AgentBlocked";
 import { PaneFlightStrip } from "../flights/FlightStrip";
 // After FlightStrip, whose Flights.css (unlayered) these tile rules adjust.
@@ -752,6 +753,12 @@ function PaneImpl({
   // that means and where the fix is.
   const { data: setupStatus } = useSetup();
   const noAgent = agentBlocked(inst, setupStatus?.logins);
+  // The decision card in the status line while the session needs you
+  // (grid/PaneDecision, T-038): compact, or the full card on a tile alone.
+  const decision = usePaneDecision(inst, {
+    needsYou: tileStatus(inst, noAgent ? agentBlockedState(noAgent) : deriveSessionState(inst)).needsYou,
+    alone,
+  });
 
   if (missing) {
     return (
@@ -1375,16 +1382,15 @@ function PaneImpl({
           sentence. Its slots: the compact card while the session needs you
           (T-038) and the route strip (T-041); a tile alone on screen shows
           the full progress line under it instead of the strip. */}
-      <PaneStatus status={status} focused={focused} line={fullLine ? <PaneFullLine inst={inst} /> : null} />
+      <PaneStatus status={status} focused={focused} decision={decision} line={fullLine ? <PaneFullLine inst={inst} /> : null} />
       <AgentBlockedBanner block={noAgent} title={title} />
       {/* Its own row, not in .pane-head (which hides chips): the flight's
-          bird · chain · ●●●○○ · stop (elapsed), with Done / Skip on a Wait
-          for me stop; the line itself opens the Chain tab. */}
-      {inst.flight && (!fullLine || flightParked(inst.flight)) && <PaneFlightStrip inst={inst} />}
-      {/* Verify: the agent checking its own work, and — when a person's
-          steps are left — those steps with Confirm verified. Drawn on a
-          never-verified session too (it returns null until "Verify" opens
-          its start form). */}
+          route · Step 2 of 5 · stop; the line itself opens the Route tab. A
+          stop that waits on you is answered on the card above it (T-038). */}
+      {inst.flight && !fullLine && <PaneFlightStrip inst={inst} />}
+      {/* Verify's start form, opened in place by ⋯ › Verify (it returns
+          null until then). A Verify that waits on you or failed is a card
+          in the status line (T-038). */}
       <PaneVerifyStrip inst={inst} />
       {/* Moved here from another device and held for its sender: what it
           waits for, and Cancel move (lib/placement arrivingLine). */}
