@@ -42,10 +42,11 @@ _cache: dict = {"at": 0.0, "good_at": 0.0, "good": None}
 
 
 def _codex_home() -> Path:
-    env = os.environ.get("CODEX_HOME")
-    if env:
-        return Path(env)
-    return Path(os.path.expanduser("~")) / ".codex"
+    """The own login's ``CODEX_HOME`` (``profile_home.own_home``: an
+    inherited variable that names an account's folder is not it)."""
+    from . import profile_home
+
+    return Path(profile_home.own_home("codex"))
 
 
 def _sessions_dir() -> Path:

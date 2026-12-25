@@ -111,6 +111,10 @@ __all__ = [
     "LIMIT_SWAP_MODES",
     "spec_for",
     "real_home",
+    "own_home",
+    "own_home_env",
+    "inherited_home",
+    "settle_inherited_homes",
     "ensure",
     "home_status",
     "SHARE_HISTORY_LINE",
@@ -229,17 +233,15 @@ class HomeSpec:
 
 def _claude_state_source() -> str:
     """The ``.claude.json`` of the person's own home (its MCP servers): the
-    one beside :func:`real_home`'s folder when that came from
-    ``$CLAUDE_CONFIG_DIR``, else ``~/.claude.json``. An inherited variable
-    that names an account's folder is not used (:func:`real_home`)."""
+    one inside the own home when that is set by ``$CLAUDE_CONFIG_DIR``, else
+    ``~/.claude.json`` (:func:`own_home_env`: an inherited variable that
+    names an account's folder is not used)."""
     override = (os.environ.get("MINDFLOCK_CLAUDE_JSON") or "").strip()
     if override:
         return override
-    env = (os.environ.get("CLAUDE_CONFIG_DIR") or "").strip()
+    env = own_home_env("claude")
     if env:
-        home = real_home(CLAUDE)
-        if os.path.realpath(home) == os.path.realpath(os.path.expanduser(env)):
-            return os.path.join(home, ".claude.json")
+        return os.path.join(os.path.expanduser(env), ".claude.json")
     return os.path.join(os.path.expanduser("~"), ".claude.json")
 
 
@@ -377,13 +379,22 @@ def _off() -> bool:
     return os.environ.get(_OFF_ENV, "").strip().lower() in ("0", "false", "off", "no")
 
 
+#: Where :func:`settle_inherited_homes` notes a home variable it took out
+#: (``MINDFLOCK_INHERITED_CLAUDE_CONFIG_DIR``): an environment variable, so
+#: the pipeline child and a re-exec'd server know it too and keep refusing
+#: the history (:func:`inherited_home`).
+_INHERITED_ENV = "MINDFLOCK_INHERITED_%s"
+
+
 def real_home(spec: HomeSpec) -> str:
     """The person's own CLI home, used when no profile applies: the server's
     own ``$CLAUDE_CONFIG_DIR`` / ``$CODEX_HOME``, else the default under
     ``~``. A variable that names an account's folder, or anything inside one
     (a server started from inside a session on that account inherits it), is
-    not the person's own home: the default is used instead. A custom home
-    that is not an account's folder is kept."""
+    not the person's own home: the default is used instead, and
+    :func:`settle_inherited_homes` takes the variable out of the server's
+    environment at boot so the own login's sessions run there too. A custom
+    home that is not an account's folder is kept."""
     default = os.path.expanduser(spec.default_home)
     env = (os.environ.get(spec.env_var) or "").strip()
     if not env:
@@ -392,31 +403,121 @@ def real_home(spec: HomeSpec) -> str:
     return default if _in_account_folder(path) else path
 
 
-def _in_account_folder(path: str) -> bool:
-    """Whether ``path`` is an account's folder or inside one: anything under
-    MindFlock's ``accounts/`` folder, or the folder of an ``account`` profile
-    (its explicit ``config_dir`` included) or a path nested in it. Unsure (the
-    account list cannot be read) counts as yes."""
-    rp = os.path.realpath(path)
+def own_home(provider: str) -> str:
+    """The single answer to "which folder does the person's own login use"
+    for ``provider`` (claude, codex): :func:`real_home`. Every reader that
+    means the own login asks this, never the raw variable. ``""`` for a CLI
+    without a home plan. Never raises."""
+    spec = spec_for(provider)
+    if spec is None:
+        return ""
+    try:
+        return real_home(spec)
+    except Exception:  # noqa: BLE001
+        return os.path.expanduser(spec.default_home)
+
+
+def own_home_env(provider: str) -> str:
+    """The value the own login's home variable has: the server's
+    ``$CLAUDE_CONFIG_DIR`` / ``$CODEX_HOME`` as set, or ``""`` when it is
+    unset or names an account's folder (the CLI's default then; for Claude
+    that also means ``~/.claude.json``, not one inside the folder). For a
+    reader that tells "set" from "default" the way the CLI does. Never
+    raises."""
+    spec = spec_for(provider)
+    if spec is None:
+        return ""
+    env = (os.environ.get(spec.env_var) or "").strip()
+    if not env:
+        return ""
+    try:
+        return "" if _in_account_folder(os.path.expanduser(env)) else env
+    except Exception:  # noqa: BLE001
+        return ""
+
+
+def inherited_home(spec: HomeSpec) -> str:
+    """The home variable this server was started with when it names an
+    account's folder, or cannot be told apart from one (the account list is
+    unreadable), else ``""``. While this is set it is not certain where the
+    own login's sessions write (a tmux server that was started with the
+    variable hands it to every new session), so the history is not shared
+    (:func:`_history_home_refusal`)."""
+    noted = (os.environ.get(_INHERITED_ENV % spec.env_var) or "").strip()
+    if noted:
+        return noted
+    env = (os.environ.get(spec.env_var) or "").strip()
+    if env and _in_account_folder(os.path.expanduser(env)):
+        return os.path.expanduser(env)
+    return ""
+
+
+def settle_inherited_homes() -> Dict[str, str]:
+    """At server boot: take an inherited ``$CLAUDE_CONFIG_DIR`` /
+    ``$CODEX_HOME`` that names an account's folder out of this process's
+    environment, so what it starts for the own login (a plain-PTY session,
+    a tmux server it starts, a sign-in window, the pipeline child) runs in
+    the own home :func:`real_home` names, not in that account's folder. A
+    custom home that is not an account's folder stays; so does a variable
+    when the account list cannot be read (unsure: kept, and the history
+    refuses). Returns ``{variable: path}`` of what was taken out."""
+    out: Dict[str, str] = {}
+    for spec in SPECS.values():
+        env = (os.environ.get(spec.env_var) or "").strip()
+        if not env:
+            continue
+        path = os.path.expanduser(env)
+        if _account_folder_of(path):
+            os.environ.pop(spec.env_var, None)
+            os.environ[_INHERITED_ENV % spec.env_var] = path
+            out[spec.env_var] = path
+    return out
+
+
+def _norm_path(path: str) -> str:
+    """``path`` resolved for comparing folders: links and ``~`` resolved,
+    case folded where the file system usually ignores it (Windows, macOS),
+    as :func:`backend.config.home_guard._inside` compares."""
+    p = os.path.normcase(os.path.realpath(os.path.expanduser(path)))
+    return p.casefold() if sys.platform == "darwin" else p
+
+
+def _path_inside(path: str, root: str) -> bool:
+    p, r = _norm_path(path), _norm_path(root)
+    return p == r or p.startswith(r.rstrip(os.sep) + os.sep)
+
+
+def _account_folder_of(path: str) -> Optional[str]:
+    """Whose folder ``path`` is, or lies inside: the account's label
+    (``"an account"`` for MindFlock's own ``accounts/`` folder with no
+    profile behind it), ``""`` for none, or None when the account list
+    cannot be read (unsure)."""
+    from . import auth_profiles as ap
+
+    profiles = ap.load_profiles_checked()
+    if profiles is not None:
+        for p in profiles:
+            if p.kind == "account" and _path_inside(path, ap.account_dir(p)):
+                return p.display_label()
     try:
         from backend.config.config import GetConfigDir
 
-        accounts = os.path.realpath(os.path.join(GetConfigDir(), "accounts"))
-        if rp == accounts or rp.startswith(accounts + os.sep):
-            return True
+        if _path_inside(path, os.path.join(GetConfigDir(), "accounts")):
+            return "an account"
     except Exception:  # noqa: BLE001
         pass
-    try:
-        from . import auth_profiles as ap
+    return None if profiles is None else ""
 
-        dirs = [ap.account_dir(p) for p in ap.load_profiles() if p.kind == "account"]
+
+def _in_account_folder(path: str) -> bool:
+    """Whether ``path`` is an account's folder or inside one: anything under
+    MindFlock's ``accounts/`` folder, or the folder of an ``account`` profile
+    (its explicit ``config_dir`` included) or a path nested in it. Unsure
+    (``settings.json`` exists but cannot be read) counts as yes."""
+    try:
+        return _account_folder_of(path) != ""
     except Exception:  # noqa: BLE001
         return True
-    for d in dirs:
-        rd = os.path.realpath(d)
-        if rp == rd or rp.startswith(rd + os.sep):
-            return True
-    return False
 
 
 def _same_or_nested(a: str, b: str) -> bool:
@@ -948,7 +1049,10 @@ def _profile_dirs(profile) -> Tuple[Optional[HomeSpec], str, str, str]:
         return None, "", "", "no provisioning plan for %s" % profile.resolved_provider()
     home = real_home(spec)
     prof_dir = ap.account_dir(profile)
-    return spec, home, prof_dir, _guard_refusal(spec, home, prof_dir)
+    refusal = _account_home_refusal(spec, prof_dir) or _guard_refusal(
+        spec, home, prof_dir
+    )
+    return spec, home, prof_dir, refusal
 
 
 def _ensure(profile, person: bool = False) -> dict:
@@ -1670,16 +1774,69 @@ def _thread_ids(tmux_name: str, profile_id: str) -> List[str]:
 
 def _history_home_refusal(spec: HomeSpec, home: str) -> str:
     """Why ``home`` must not be used as the pool's shared history, or
-    ``""``. :func:`real_home` already passes over an inherited variable
-    that names an account's folder; this still refuses a home that IS one
-    (an account whose ``config_dir`` is the CLI's default home), so the
-    other accounts are never merged into an account's own history."""
-    if _in_account_folder(home):
+    ``""``. While the server was started with a home variable that names an
+    account's folder (:func:`inherited_home`) it is not certain where the own
+    login's sessions write, so nothing is shared. A home that IS an account's
+    folder (an account whose ``config_dir`` is the CLI's default home) is
+    refused too, so the other accounts are never merged into an account's
+    own history; so is any home while the account list cannot be read."""
+    inherited = inherited_home(spec)
+    if inherited:
+        return _inherited_sentence(spec, inherited) + (
+            " Sessions on your own login may write there instead of %s, so "
+            "history is not shared until MindFlock is started without it."
+            % _tilde(home)
+        )
+    whose = _account_folder_of(home)
+    if whose is None:
         return (
-            "%s is an account's folder, not your own login: history is not "
-            "shared from there" % home
+            "MindFlock could not read its account list (settings.json), so "
+            "history is not shared until it can."
+        )
+    if whose:
+        return (
+            "%s is the folder of %s, not your own login: history is not "
+            "shared from there." % (_tilde(home), whose)
         )
     return ""
+
+
+def _inherited_sentence(spec: HomeSpec, path: str) -> str:
+    """ "MindFlock was started with $CLAUDE_CONFIG_DIR set to …, the folder of
+    Work (…)." for an inherited home variable."""
+    whose = _account_folder_of(path)
+    if whose is None:
+        what = "which may be an account's folder (the account list could not be read)"
+    else:
+        what = "the folder of %s" % (whose or "an account")
+    return (
+        "MindFlock was started with $%s set to %s, %s; a server started from "
+        "inside a session on an account inherits it." % (spec.env_var, path, what)
+    )
+
+
+def _account_home_refusal(spec: HomeSpec, prof_dir: str) -> str:
+    """Why this account's folder is left alone: the server was started with
+    its home variable naming this very folder (or one inside it), which is
+    either a session's inheritance or a custom home that is also registered
+    as an account. MindFlock cannot tell which, so it changes nothing there
+    and says so; ``""`` otherwise."""
+    inherited = inherited_home(spec)
+    if not inherited or not _path_inside(inherited, prof_dir):
+        return ""
+    return _inherited_sentence(spec, inherited) + (
+        " MindFlock leaves this folder as it is and uses %s as your own "
+        "login's home. Start MindFlock without $%s (or remove this account if "
+        "that folder is your own home) to set it up."
+        % (spec.default_home, spec.env_var)
+    )
+
+
+def _tilde(path: str) -> str:
+    home = os.path.expanduser("~")
+    if path == home or path.startswith(home + os.sep):
+        return "~" + path[len(home) :]
+    return path
 
 
 class _HistoryLater(Exception):

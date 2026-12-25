@@ -760,21 +760,16 @@ def _start(srv, inst, title: str, plan: dict, now: float, batch: str) -> bool:
         # a no-op ("shared") where both accounts read one folder, a copy of
         # the one file where they do not (sharing off or pending, or on with
         # an account whose merge still waits for a session or whose folder
-        # this computer could not link). With sharing on, a carry that finds
-        # nothing to do resumes as before: the pool reads one folder.
+        # this computer could not link). Any failed carry, whatever the
+        # sharing state, means the next account cannot read the transcript:
+        # it continues from a summary (or waits when there is none), never a
+        # resume into a folder without it.
         try:
             wt = inst.GetWorktreePath() or getattr(inst, "Path", "") or ""
         except Exception:  # noqa: BLE001
             wt = getattr(inst, "Path", "") or ""
-        shared = ph.pool_share_state(plan["agent"]) == "on"
         carried = ph.carry_transcript(plan["agent"], plan["from"], plan["to"], tid, wt)
-        if not carried.get("ok") and shared:
-            _info(
-                "limit-switch: %s: nothing carried, the pool shares history (%s)",
-                title,
-                carried.get("reason"),
-            )
-        elif not carried.get("ok"):
+        if not carried.get("ok"):
             how = "summary"
             reason = (
                 "Couldn't make the conversation readable on %s; it starts fresh "

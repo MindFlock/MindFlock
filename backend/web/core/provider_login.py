@@ -174,13 +174,37 @@ def _login_titles() -> Dict[str, str]:
     return out
 
 
+def _runs_a_program(fg: str, pid) -> bool:
+    """Whether a sign-in window still runs something besides its shell: the
+    sign-in CLI (or the CLI the person started again after it to check the
+    login). ``fg`` is tmux's ``pane_current_command`` (``""`` for a plain
+    PTY), ``pid`` the pane's (or the run's) process. The pane ends in a
+    shell after the login returns (:func:`ensure_command_session`): with only
+    shells left in it, it writes nothing under the account. The same probe
+    the session state uses (``agent_state._pane_has_agent_process``). Unsure
+    (no pid, no answer) counts as running."""
+    from backend.web.core import agent_state
+
+    exe = os.path.basename((fg or "").strip()).lower()
+    if exe and exe not in agent_state._BARE_SHELLS:
+        return True
+    if not pid:
+        return True
+    try:
+        return agent_state._pane_has_agent_process(pid)
+    except Exception:  # noqa: BLE001
+        return True
+
+
 def live_logins() -> List[dict]:
-    """The open sign-in windows of pooled CLIs, as agents for the history
-    merge's busy check: ``{"title", "tmux"}`` for a tmux session (its record
-    says which account it runs as), ``{"title", "tmux": "", "ran_as"}`` for
-    a plain-PTY one. One ``tmux list-sessions``. When tmux does not answer
-    an entry with no tmux name stands for "unknown": it holds every
-    account."""
+    """The sign-in windows of pooled CLIs that still run their CLI, as agents
+    for the history merge's busy check: ``{"title", "tmux"}`` for a tmux
+    session (its record says which account it runs as), ``{"title", "tmux":
+    "", "ran_as"}`` for a plain-PTY one. One ``tmux list-sessions`` (plus
+    one process-table read when a sign-in pane sits on its shell). A window
+    left on its shell after the login holds nothing: it stays open, with the
+    result on screen, until it is closed. When tmux does not answer an entry
+    with no tmux name stands for "unknown": it holds every account."""
     from backend.web.core import pty_run
 
     titles = _login_titles()
@@ -188,6 +212,9 @@ def live_logins() -> List[dict]:
     for name, pid in list(_PTY_LOGINS.items()):
         run = pty_run.get(name)
         if run is not None and run.alive():
+            proc = getattr(run, "proc", None)
+            if not _runs_a_program("", getattr(proc, "pid", None)):
+                continue
             out.append(
                 {
                     "title": titles.get(name, "a sign-in window"),
@@ -202,7 +229,12 @@ def live_logins() -> List[dict]:
     unknown = {"title": "a sign-in window", "tmux": ""}
     try:
         cp = mux.run(
-            ["tmux", "list-sessions", "-F", "#{session_name}"],
+            [
+                "tmux",
+                "list-sessions",
+                "-F",
+                "#{session_name}\t#{pane_current_command}\t#{pane_pid}",
+            ],
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
             timeout=5,
@@ -221,8 +253,11 @@ def live_logins() -> List[dict]:
             return out  # no tmux server: no sign-in window either
         return out + [unknown]
     for line in str(text).splitlines():
-        name = line.strip()
-        if name in titles:
+        name, _, rest = line.strip().partition("\t")
+        if name not in titles:
+            continue
+        fg, _, pane_pid = rest.partition("\t")
+        if _runs_a_program(fg, pane_pid.strip()):
             out.append({"title": titles[name], "tmux": name})
     return out
 

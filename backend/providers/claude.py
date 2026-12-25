@@ -445,8 +445,8 @@ class ClaudeProvider(BaseProvider):
         SAVES the model there as the default for every new session ("Set
         model to Opus 5.5 and saved as your default for new sessions"). The
         downshift puts the person's own default back. The config dir is the
-        session's account profile's, else ``$CLAUDE_CONFIG_DIR``, else
-        ``~/.claude``."""
+        session's account profile's, else the own login's
+        (``profile_home.own_home``)."""
         root = ""
         try:
             from . import auth_profiles as _ap
@@ -458,9 +458,9 @@ class ClaudeProvider(BaseProvider):
         except Exception:  # noqa: BLE001
             root = ""
         if not root:
-            root = os.environ.get(
-                "CLAUDE_CONFIG_DIR", ""
-            ).strip() or os.path.expanduser("~/.claude")
+            from . import profile_home
+
+            root = profile_home.own_home("claude")
         return os.path.join(root, "settings.json")
 
     # --- connection: install + login -------------------------------------- #
@@ -500,8 +500,12 @@ class ClaudeProvider(BaseProvider):
         import os
         from pathlib import Path
 
+        from . import profile_home
+
         candidates = []
-        cfg = os.environ.get("CLAUDE_CONFIG_DIR")
+        # The own login's home: an inherited variable that names an
+        # account's folder is that account's login, not this one.
+        cfg = profile_home.own_home_env("claude")
         if cfg:
             candidates += [Path(cfg) / ".claude.json", Path(cfg) / ".credentials.json"]
         home = Path.home()
@@ -1353,10 +1357,12 @@ def _claude_user_config_paths():
     override = os.environ.get("MINDFLOCK_CLAUDE_JSON")
     if override:
         return [override]
+    from . import profile_home
+
     paths = []
-    cfg = os.environ.get("CLAUDE_CONFIG_DIR")
+    cfg = profile_home.own_home_env("claude")
     if cfg:
-        paths.append(os.path.join(cfg, ".claude.json"))
+        paths.append(os.path.join(os.path.expanduser(cfg), ".claude.json"))
     home = os.path.join(os.path.expanduser("~"), ".claude.json")
     if home not in paths:
         paths.append(home)
@@ -1591,8 +1597,8 @@ def conversation_matches(program: str) -> bool:
 
 def conversation_config_dir(profile_id: str = "") -> str:
     """The config dir a Claude launch of a session with ``profile_id`` reads
-    (its account's dir, else ``$CLAUDE_CONFIG_DIR``, else ``~/.claude``): the
-    same answer the launch's auth overlay gives, read without provisioning
+    (its account's dir, else the own login's home, ``profile_home.own_home``):
+    the same answer the launch's auth overlay gives, read without provisioning
     anything. ``""`` when it can't be told."""
     env: dict = {}
     try:
@@ -1606,8 +1612,9 @@ def conversation_config_dir(profile_id: str = "") -> str:
         env = {}
     if env.get("CLAUDE_CONFIG_DIR"):
         return os.path.expanduser(env["CLAUDE_CONFIG_DIR"])
-    cfg = (os.environ.get("CLAUDE_CONFIG_DIR") or "").strip()
-    return os.path.expanduser(cfg) if cfg else os.path.expanduser("~/.claude")
+    from . import profile_home
+
+    return profile_home.own_home("claude")
 
 
 def _plain_file(path: str) -> bool:
@@ -2534,15 +2541,15 @@ _MIN_TOKEN_LIFE_S = 10 * 60
 
 def _claude_host_credentials() -> Optional[bytes]:
     """The host's claude login as ``.credentials.json`` bytes: the file
-    (``$CLAUDE_CONFIG_DIR`` or ``~/.claude``), else — on macOS — the login
+    (the own login's home, ``profile_home.own_home``), else — on macOS — the login
     keychain entry, read with ``/usr/bin/security`` (which the entry's ACL
     trusts, so it never prompts). None when neither has one."""
     import subprocess
     import sys
 
-    cfg = os.environ.get("CLAUDE_CONFIG_DIR", "").strip() or os.path.expanduser(
-        "~/.claude"
-    )
+    from . import profile_home
+
+    cfg = profile_home.own_home("claude")
     try:
         with open(os.path.join(cfg, ".credentials.json"), "rb") as fh:
             raw = fh.read(_MAX_CREDENTIAL + 1)
@@ -2842,7 +2849,9 @@ def _claude_minimal_json(work: str) -> bytes:
 
     src = os.environ.get("MINDFLOCK_CLAUDE_JSON", "").strip()
     if not src:
-        cfg = os.environ.get("CLAUDE_CONFIG_DIR", "").strip()
+        from . import profile_home
+
+        cfg = os.path.expanduser(profile_home.own_home_env("claude"))
         src = (
             os.path.join(cfg, ".claude.json")
             if cfg

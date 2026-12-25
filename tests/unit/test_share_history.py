@@ -48,6 +48,8 @@ def _home(tmp_path, monkeypatch):
     monkeypatch.setenv("HOME", str(home))
     monkeypatch.delenv("CLAUDE_CONFIG_DIR", raising=False)
     monkeypatch.delenv("CODEX_HOME", raising=False)
+    for var in ("CLAUDE_CONFIG_DIR", "CODEX_HOME"):
+        monkeypatch.delenv(ph._INHERITED_ENV % var, raising=False)
     monkeypatch.delenv("MINDFLOCK_AUTH_PROFILE", raising=False)
     monkeypatch.delenv(ph._OFF_ENV, raising=False)
     monkeypatch.setenv("MINDFLOCK_PROFILE_HOME_FILE", str(tmp_path / "opts.json"))
@@ -65,6 +67,10 @@ def _home(tmp_path, monkeypatch):
     S.invalidate()
     yield home
     S.invalidate()
+    # settle_inherited_homes writes the note straight into os.environ (as the
+    # server does at boot): monkeypatch does not restore a key it never saw.
+    for var in ("CLAUDE_CONFIG_DIR", "CODEX_HOME"):
+        os.environ.pop(ph._INHERITED_ENV % var, None)
 
 
 def _w(path, text, old=True):
@@ -963,12 +969,13 @@ def test_across_filesystems_a_failed_copy_leaves_the_source(
 
 
 # --------------------------------------------------------------------------- #
-# review 580 item 3 (and its follow-up, item 2): a server started inside an
+# review 580 item 3 (and its follow-ups): a server started inside an
 # account's session inherits that account's folder in $CLAUDE_CONFIG_DIR.
-# real_home() passes over it: the person's own home is the default.
+# real_home() passes over it: the person's own home is the default. Until the
+# server's environment and its sessions agree on that, no history is shared.
 # --------------------------------------------------------------------------- #
 @pytest.mark.parametrize("picked", [False, True])
-def test_history_never_merges_into_another_accounts_folder(
+def test_history_is_not_shared_while_the_server_inherited_an_accounts_folder(
     tmp_path, _home, monkeypatch, picked
 ):
     real = _real(_home)
@@ -983,15 +990,221 @@ def test_history_never_merges_into_another_accounts_folder(
     monkeypatch.setenv("CLAUDE_CONFIG_DIR", str(accts["work"]))
     assert ph.real_home(ph.CLAUDE) == str(real)
     _ensure("spare")
-    # Spare joins the person's own home, never Work's folder.
+    # Spare's surroundings come from the person's own home, never Work's.
+    assert os.path.realpath(accts["spare"] / "skills") == str(real / "skills")
+    assert not os.path.lexists(accts["work"] / "skills")
+    # Its history stays its own: own-login sessions may still write in Work.
+    assert not os.path.islink(accts["spare"] / "projects")
+    assert not (real / "projects" / "-repo" / "s.jsonl").exists()
+    assert not os.path.lexists(accts["work"] / "projects")
+    st = ph.home_status(ap.get_profile("spare"))
+    assert st["real_home"] == str(real)
+    assert st["history_refusal"].startswith(
+        "MindFlock was started with $CLAUDE_CONFIG_DIR set to %s, the folder of "
+        "Work" % accts["work"]
+    )
+    assert "history is not shared until MindFlock is started without it" in (
+        st["history_refusal"]
+    )
+    assert _states("spare")["projects"] == "refused"
+    # Started without it (a plain terminal): the history joins.
+    monkeypatch.delenv("CLAUDE_CONFIG_DIR")
+    _ensure("spare")
     assert os.path.realpath(accts["spare"] / "projects") == str(real / "projects")
     assert (real / "projects" / "-repo" / "s.jsonl").read_text() == "s\n"
-    assert os.path.realpath(accts["spare"] / "skills") == str(real / "skills")
-    assert not os.path.lexists(accts["work"] / "projects")
-    assert not os.path.lexists(accts["work"] / "skills")
-    st = ph.home_status(ap.get_profile("spare"))
-    assert st["history_refusal"] == "" and st["real_home"] == str(real)
-    assert _states("spare")["projects"] == "linked"
+
+
+def test_the_inherited_accounts_folder_leaves_the_server_at_boot(
+    tmp_path, _home, monkeypatch
+):
+    """Finding 1 (c): own-login launches carry no home variable, so they get
+    the server's environment (tmux client, plain PTY). At boot the variable
+    goes, so they run in the own home; the note keeps history refused (a tmux
+    server started earlier with the variable still hands it out)."""
+    real = _real(_home)
+    _yes()
+    S.set_auth_profiles(
+        [
+            dict(id="work", label="Work", kind="account", provider="claude"),
+            dict(id="spare", label="Spare", kind="account", provider="claude"),
+            dict(id="cx", label="Cx", kind="account", provider="codex"),
+        ]
+    )
+    accts = {n: Path(ap.account_dir(ap.get_profile(n))) for n in ("work", "spare")}
+    _w(accts["spare"] / "projects" / "-repo" / "s.jsonl", "s\n")
+    accts["work"].mkdir(parents=True, exist_ok=True)
+    cx = Path(ap.account_dir(ap.get_profile("cx")))
+    cx.mkdir(parents=True, exist_ok=True)
+    monkeypatch.setenv("CLAUDE_CONFIG_DIR", str(accts["work"]))
+    monkeypatch.setenv("CODEX_HOME", str(cx))
+    out = ph.settle_inherited_homes()
+    assert out == {"CLAUDE_CONFIG_DIR": str(accts["work"]), "CODEX_HOME": str(cx)}
+    assert "CLAUDE_CONFIG_DIR" not in os.environ
+    assert "CODEX_HOME" not in os.environ
+    # What an own-login launch adds is unchanged (no variable either way), so
+    # it now runs in the CLI's default home.
+    assert ap.launch_overlay("claude", "default") == ({}, ())
+    assert ph.real_home(ph.CLAUDE) == str(real)
+    # History still refuses, in this process and in a child that inherits
+    # the note.
+    _ensure("spare")
+    assert not os.path.islink(accts["spare"] / "projects")
+    assert "the folder of Work" in (
+        ph.home_status(ap.get_profile("spare"))["history_refusal"]
+    )
+    assert os.environ[ph._INHERITED_ENV % "CLAUDE_CONFIG_DIR"] == str(accts["work"])
+    assert ph.settle_inherited_homes() == {}  # nothing left to take out
+
+
+def test_boot_keeps_a_custom_home_and_an_unsure_one(tmp_path, _home, monkeypatch):
+    _accounts(tmp_path, "work")
+    custom = tmp_path / "my-claude"
+    custom.mkdir()
+    monkeypatch.setenv("CLAUDE_CONFIG_DIR", str(custom))
+    assert ph.settle_inherited_homes() == {}
+    assert os.environ["CLAUDE_CONFIG_DIR"] == str(custom)
+    assert ph.inherited_home(ph.CLAUDE) == ""
+    # settings.json cannot be read: the folder might be an account's. It is
+    # kept (never a custom home lost to a passing read error), and history
+    # refuses while it lasts.
+    settings = Path(S.settings_path())
+    assert str(tmp_path) in str(settings)  # a scratch settings file only
+    settings.write_text("{not json")
+    S.invalidate()
+    assert ph.settle_inherited_homes() == {}
+    assert os.environ["CLAUDE_CONFIG_DIR"] == str(custom)
+    assert ph.inherited_home(ph.CLAUDE) == str(custom)
+
+
+def test_every_own_home_reader_agrees_with_own_home(tmp_path, _home, monkeypatch):
+    """Finding 1 (b): with the inherited variable still in the environment
+    (before boot settles it, or a process that never does), every reader that
+    means "the own login's folder" answers what real_home() answers."""
+    from backend.providers import claude as claude_mod
+    from backend.providers import claude_mcp, claude_signals, claude_usage_api
+    from backend.providers import codex as codex_mod
+    from backend.providers import codex_usage_api
+
+    S.set_auth_profiles(
+        [
+            dict(id="work", label="Work", kind="account", provider="claude"),
+            dict(id="cx", label="Cx", kind="account", provider="codex"),
+        ]
+    )
+    accts = {"work": Path(ap.account_dir(ap.get_profile("work")))}
+    cx = Path(ap.account_dir(ap.get_profile("cx")))
+    for d in (accts["work"], cx):
+        d.mkdir(parents=True, exist_ok=True)
+    monkeypatch.setenv("CLAUDE_CONFIG_DIR", str(accts["work"]))
+    monkeypatch.setenv("CODEX_HOME", str(cx))
+    monkeypatch.delenv("MINDFLOCK_CLAUDE_JSON")
+    own_claude = str(_home / ".claude")
+    own_codex = str(_home / ".codex")
+    assert ph.own_home("claude") == own_claude
+    assert ph.own_home("codex") == own_codex
+    assert ph.own_home_env("claude") == ""
+    assert claude_mod.conversation_config_dir("default") == own_claude
+    assert codex_mod.conversation_config_dir("default") == own_codex
+    assert claude_mcp.user_config_path() == str(_home / ".claude.json")
+    assert claude_signals._default_config_dir() == own_claude
+    assert codex_usage_api._codex_home() == Path(own_codex)
+    seen = []
+    monkeypatch.setattr(
+        claude_usage_api, "_read_credentials", lambda root: seen.append(root) or ({}, 1)
+    )
+    monkeypatch.setattr(claude_usage_api, "_keychain_doc", lambda: None)
+    claude_usage_api._token()
+    assert seen == [own_claude]
+    inst = types.SimpleNamespace(ProfileId="default")
+    assert claude_mod.ClaudeProvider().model_default_file(inst) == os.path.join(
+        own_claude, "settings.json"
+    )
+
+
+def test_unreadable_settings_are_unsure_not_no_accounts(tmp_path, _home, monkeypatch):
+    """Finding 5: load_profiles() reads an unreadable settings.json as no
+    accounts; the own-home check must not, or an inherited explicit
+    config_dir is taken for the own home."""
+    real = _real(_home)
+    accts = _accounts(tmp_path, "work", own_folder=("work",))
+    accts["work"].mkdir(parents=True)
+    monkeypatch.setenv("CLAUDE_CONFIG_DIR", str(accts["work"]))
+    assert ph.real_home(ph.CLAUDE) == str(real)
+    assert str(tmp_path) in str(S.settings_path())  # a scratch settings file only
+    Path(S.settings_path()).write_text("{not json")
+    S.invalidate()
+    assert ap.load_profiles() == []  # what used to make it "no account"
+    assert ap.load_profiles_checked() is None
+    assert ph.real_home(ph.CLAUDE) == str(real)  # unsure: passed over
+    monkeypatch.delenv("CLAUDE_CONFIG_DIR")
+    assert ph._history_home_refusal(ph.CLAUDE, str(real)) == (
+        "MindFlock could not read its account list (settings.json), so history "
+        "is not shared until it can."
+    )
+    # No settings file at all is "no accounts", not unsure.
+    os.remove(S.settings_path())
+    S.invalidate()
+    assert ap.load_profiles_checked() == []
+    assert ph._history_home_refusal(ph.CLAUDE, str(real)) == ""
+
+
+def test_an_accounts_folder_matches_whatever_its_case_on_macos(
+    tmp_path, _home, monkeypatch
+):
+    """Finding 5: macOS and Windows folders ignore case; the check compares
+    the way home_guard does, and folds case on macOS too."""
+    real = _real(_home)
+    accts = _accounts(tmp_path, "work", own_folder=("work",))
+    accts["work"].mkdir(parents=True)
+    other_case = str(accts["work"]).replace("acct", "ACCT")
+    monkeypatch.setenv("CLAUDE_CONFIG_DIR", other_case)
+    monkeypatch.setattr(ph.sys, "platform", "darwin")
+    assert ph.real_home(ph.CLAUDE) == str(real)
+    monkeypatch.setattr(ph.sys, "platform", "linux")
+    assert ph.real_home(ph.CLAUDE) == other_case  # case-sensitive here
+
+
+def test_a_custom_home_that_is_also_an_account_is_said_plainly(
+    tmp_path, _home, monkeypatch
+):
+    """Finding 6: $CLAUDE_CONFIG_DIR=/data/claude and an account whose
+    config_dir is /data/claude. MindFlock cannot tell a session's
+    inheritance from a home that is also registered as an account: it leaves
+    that folder alone and says so; never a silent ok."""
+    custom = tmp_path / "acct" / "data"
+    custom.mkdir(parents=True)
+    _w(custom / "projects" / "-repo" / "c.jsonl", "c\n")
+    S.set_auth_profiles(
+        [
+            dict(
+                id="data",
+                label="Data",
+                kind="account",
+                provider="claude",
+                config_dir=str(custom),
+            ),
+            dict(id="spare", label="Spare", kind="account", provider="claude"),
+        ]
+    )
+    _yes()
+    monkeypatch.setenv("CLAUDE_CONFIG_DIR", str(custom))
+    # No ~/.claude at all: still not "ok, nothing to share".
+    res = ph.ensure(ap.get_profile("data"))
+    assert res["ok"] is False
+    st = ph.home_status(ap.get_profile("data"))
+    assert st["supported"] is False
+    assert st["reason"] == (
+        "MindFlock was started with $CLAUDE_CONFIG_DIR set to %s, the folder of "
+        "Data; a server started from inside a session on an account inherits "
+        "it. MindFlock leaves this folder as it is and uses ~/.claude as your "
+        "own login's home. Start MindFlock without $CLAUDE_CONFIG_DIR (or "
+        "remove this account if that folder is your own home) to set it up." % custom
+    )
+    assert sorted(os.listdir(custom)) == ["projects"]  # nothing written there
+    # The other account is told why its history is not shared.
+    assert "the folder of Data" in (
+        ph.home_status(ap.get_profile("spare"))["history_refusal"]
+    )
 
 
 def test_a_home_under_the_accounts_folder_is_not_the_own_home(
@@ -1006,8 +1219,11 @@ def test_a_home_under_the_accounts_folder_is_not_the_own_home(
     monkeypatch.setenv("CLAUDE_CONFIG_DIR", str(gone))
     assert ph.real_home(ph.CLAUDE) == str(real)
     _ensure("spare")
-    assert os.path.realpath(acct / "projects") == str(real / "projects")
     assert not os.path.lexists(gone / "projects")
+    assert not os.path.islink(acct / "projects")  # history waits: inherited
+    assert "the folder of an account" in (
+        ph.home_status(ap.get_profile("spare"))["history_refusal"]
+    )
 
 
 def test_a_home_nested_in_an_accounts_picked_folder_is_not_the_own_home(
@@ -1062,8 +1278,9 @@ def test_a_default_home_that_is_an_accounts_folder_shares_nothing(
     _w(accts["spare"] / "projects" / "-repo" / "s.jsonl", "s\n")
     _ensure("spare")
     assert not os.path.islink(accts["spare"] / "projects")
-    assert (
-        "account's folder" in ph.home_status(ap.get_profile("spare"))["history_refusal"]
+    assert ph.home_status(ap.get_profile("spare"))["history_refusal"] == (
+        "~/.claude is the folder of own, not your own login: history is not "
+        "shared from there."
     )
 
 
@@ -1593,15 +1810,57 @@ def test_the_busy_reason_names_the_holders_in_plain_words(monkeypatch):
     assert ph._probe_busy("work").startswith("Waits for a start from the server")
 
 
-def test_the_history_sweep_is_registered_and_off_under_pytest():
-    import inspect
+def test_the_sweep_loop_survives_a_failing_pass_and_a_quiet_one_does_nothing(
+    tmp_path, _home, monkeypatch
+):
+    """The loop body itself: a pass that raises does not end the loop, and a
+    pass with nothing pending asks tmux nothing and writes nothing."""
+    import asyncio
+    import subprocess
 
-    from backend.web import server
+    from backend.session import mux
     from backend.web.core import history_sweep
 
-    assert history_sweep.INTERVAL_S == 60.0
+    _real(_home)
+    _accounts(tmp_path, "work", "spare")
+    _ensure("work")
+    _ensure("spare")
     assert history_sweep.enabled() is False  # ENGINE is real under pytest
-    assert "_history_sweep.run_loop(" in inspect.getsource(server)
+
+    def no_tmux(*a, **k):
+        raise AssertionError("no tmux call when nothing waits")
+
+    monkeypatch.setattr(mux, "run", no_tmux)
+    monkeypatch.setattr(subprocess, "run", no_tmux)
+    monkeypatch.setattr(ph, "_agent_source", no_tmux)
+    monkeypatch.setattr(ph, "_session_live", no_tmux)
+    monkeypatch.setattr(
+        ph, "_write_json", lambda *a, **k: pytest.fail("no write when nothing waits")
+    )
+    monkeypatch.setattr(
+        ph, "_update_options", lambda *a, **k: pytest.fail("no options write")
+    )
+    monkeypatch.setattr(history_sweep, "INTERVAL_S", 0.0)
+    results = []
+
+    class Srv:
+        calls = 0
+
+        async def _in_bg_pool(self, fn):
+            Srv.calls += 1
+            if Srv.calls == 1:
+                raise RuntimeError("a pass that fails")
+            results.append(fn())
+            if Srv.calls >= 3:
+                raise asyncio.CancelledError()
+
+    async def run():
+        with pytest.raises(asyncio.CancelledError):
+            await history_sweep.run_loop(Srv(), first_delay=0)
+
+    asyncio.run(run())
+    assert Srv.calls == 3  # the failing first pass did not end the loop
+    assert results == [{}, {}]
 
 
 # --------------------------------------------------------------------------- #
@@ -1723,4 +1982,54 @@ def test_a_sign_in_without_tmux_holds_its_account(tmp_path, _home, monkeypatch):
     assert ph._probe_busy("work").startswith("Waits for the sign-in for Work")
     assert ph._probe_busy("spare") == ""
     monkeypatch.setattr(pty_run, "get", lambda name: None)  # it closed
+    assert pl.live_logins() == []
+
+
+def test_a_sign_in_left_on_its_shell_holds_nothing(tmp_path, _home, monkeypatch):
+    """Finding 4: after the login the pane drops to a shell and stays. It
+    counts as a holder only while a program besides the shell runs in it
+    (the sign-in CLI, or the CLI started again there to check the login)."""
+    from backend.web.core import agent_state
+    from backend.web.core import provider_login as pl
+
+    _accounts(tmp_path, "work")
+    monkeypatch.setattr(pl, "_have_tmux", lambda: True)
+    tree = {"123": False}
+    monkeypatch.setattr(
+        agent_state, "_pane_has_agent_process", lambda pid: tree[str(pid)]
+    )
+    name = "mindflock_login_claude_work"
+    holder = [{"title": "the sign-in for Work", "tmux": name}]
+    # The sign-in CLI in the foreground: a holder.
+    monkeypatch.setattr(pl.mux, "run", _Mux("%s\tclaude\t123\n" % name))
+    assert pl.live_logins() == holder
+    # The login returned; only the shell is left: nothing held.
+    monkeypatch.setattr(pl.mux, "run", _Mux("%s\tzsh\t123\n" % name))
+    assert pl.live_logins() == []
+    # The shell's foreground, but a CLI still runs under it: a holder.
+    tree["123"] = True
+    assert pl.live_logins() == holder
+    # tmux named no pane: unsure, a holder.
+    monkeypatch.setattr(pl.mux, "run", _Mux("%s\t\t\n" % name))
+    assert pl.live_logins() == holder
+
+
+def test_a_plain_pty_sign_in_left_on_its_shell_holds_nothing(
+    tmp_path, _home, monkeypatch
+):
+    from backend.web.core import agent_state
+    from backend.web.core import provider_login as pl
+    from backend.web.core import pty_run
+
+    _accounts(tmp_path, "work")
+    monkeypatch.setattr(pl, "_have_tmux", lambda: False)
+    monkeypatch.setattr(pl, "ensure_command_session", lambda s, c: None)
+    monkeypatch.setattr(pl, "_PTY_LOGINS", {})
+    session, _err = pl.ensure_login_session("claude", "work")
+    run = types.SimpleNamespace(alive=lambda: True, proc=types.SimpleNamespace(pid=77))
+    monkeypatch.setattr(pty_run, "get", lambda name: run if name == session else None)
+    tree = {77: True}
+    monkeypatch.setattr(agent_state, "_pane_has_agent_process", lambda pid: tree[pid])
+    assert [e["title"] for e in pl.live_logins()] == ["the sign-in for Work"]
+    tree[77] = False  # the login returned to the shell
     assert pl.live_logins() == []
