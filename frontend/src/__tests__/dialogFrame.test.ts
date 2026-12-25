@@ -46,18 +46,18 @@ describe("the dialog title row", () => {
     expect(html).not.toContain("Close");
   });
 
-  it("every dialog of the pass uses it: Intake, Settings, New, Shared files (Needs you is a view with its own head, T-034)", () => {
+  it("every dialog of the pass uses it: Intake, New, Shared files (Needs you is a view with its own head, T-034; Settings is a page, T-060)", () => {
     for (const f of [
       "components/intake/IntakeDialog.tsx",
-      "components/settings/SettingsDialog.tsx",
       "components/dialogs/NewSessionDialog.tsx",
       "components/hub/HubPanel.tsx",
     ])
       expect(code(f), f).toContain("<DialogHead");
     // The drawer closes with the word, like the dialogs.
     expect(code("components/hub/HubPanel.tsx")).toContain('closeId="hub-close"');
-    // Settings sits at the same top edge as the others.
-    expect(code("components/settings/SettingsDialog.tsx")).toContain('className="top-dialog"');
+    // Settings is a page now (SPEC §9.1): no dialog head, no top edge.
+    expect(code("components/settings/SettingsPage.tsx")).not.toContain("<DialogHead");
+    expect(code("components/settings/SettingsPage.tsx")).not.toContain("top-dialog");
   });
 });
 
@@ -83,7 +83,6 @@ const FRAMED = [
   "components/dialogs/TemplatesDialog.tsx",
   "components/hub/HubPanel.tsx",
   "components/intake/IntakeDialog.tsx",
-  "components/settings/SettingsDialog.tsx",
 ];
 /** A question or a short form: a title, the fields, and its buttons
  * (Cancel among them) at the foot — no head row, no Close. */
@@ -104,7 +103,8 @@ const FORM = [
   "components/settings/screens/peer/InviteSessions.tsx",
   "components/settings/screens/peer/ShareSessions.tsx",
 ];
-/** Not a dialog card: a tour, a picture, the palette, a full-size viewer. */
+/** Not a dialog card: a tour, a picture, the palette, a full-size viewer,
+ * a page (Settings). */
 const OWN_LOOK = [
   "components/PeerSessionViewer.tsx",
   "components/feedback/FeedbackDialog.tsx",
@@ -114,6 +114,7 @@ const OWN_LOOK = [
   "components/onboarding/WelcomeTour.tsx",
   "components/palette/CommandPalette.tsx",
   "components/omnibox/PastSessionDialog.tsx",
+  "components/settings/SettingsPage.tsx",
   "components/whatsNew/WhatsNew.tsx",
 ];
 /** Still its own head, outside pass 2's dialogs worker's files: the
@@ -153,7 +154,6 @@ describe("every dialog's head (pass 2, M9)", () => {
       const body = css(sheet).match(new RegExp(sel.replace(/[#-]/g, "\\$&") + " \\{([^}]*)\\}"))?.[1] ?? "";
       return body.match(/(?:^|;|\s)padding:\s*([\d.]+px)/)?.[1];
     };
-    expect(top("components/settings/SettingsDialog.css", "#settings-panel")).toBe("16px");
     expect(top("components/intake/IntakeDialog.css", "#intake-panel")).toBe("16px");
     expect(top("components/dialogs/NewSessionDialog.css", "#new-form")).toBe("16px");
     expect(top("components/dialogs/NewSessionDialog.css", "#templates-card")).toBe("16px");

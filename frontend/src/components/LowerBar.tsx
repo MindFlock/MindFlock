@@ -238,6 +238,13 @@ export function tabKeyTarget(key: string, at: number, n: number): number | null 
 export function LoopTabs({ ctx, folded }: BarItemProps) {
   useKeymapVersion();
   const incomingOpen = useUi((s) => s.openDialog === "intake");
+  // Settings is a page over the view (SPEC §9.1): no view tab is selected
+  // while it is open, and a view tab leaves it.
+  const settingsOpen = useUi((s) => s.openDialog === "settings");
+  const leave = (go: () => void) => () => {
+    if (useUi.getState().openDialog === "settings") useUi.getState().closeDialog();
+    go();
+  };
   const openDialogFor = useUi((s) => s.openDialogFor);
   const onRoute = useOnRoute();
   // The Needs you count: lib/needsYou's need-you rows, else the work to
@@ -251,7 +258,7 @@ export function LoopTabs({ ctx, folded }: BarItemProps) {
   const ref = useRef<HTMLDivElement>(null);
   const tabs = loopTabs(
     {
-      view: ctx.view,
+      view: settingsOpen ? "settings" : ctx.view,
       incomingOpen,
       onRoute,
       needs: shown ? shown.n : 0,
@@ -266,7 +273,7 @@ export function LoopTabs({ ctx, folded }: BarItemProps) {
       "needs-you": () => openWaiting(),
       terminals: () => setView("grid"),
     }
-  );
+  ).map((t) => (t.key === "incoming" ? t : { ...t, open: leave(t.open) }));
   const iconOnly = folded === "short";
   const onKeyDown = (e: ReactKeyboardEvent<HTMLDivElement>) => {
     const els = Array.from(ref.current?.querySelectorAll<HTMLElement>('[role="tab"]') || []);

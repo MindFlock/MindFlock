@@ -31,7 +31,7 @@ const { numberFieldError } = await import("../components/settings/useSettings");
 const { flashSaved, noteTouched } = await import("../components/settings/savedCue");
 const { ntfyTestBlocked } = await import("../components/settings/screens/Notifications");
 const { SettingsSearch } = await import("../components/settings/SettingsSearch");
-const { SettingsDialog } = await import("../components/settings/SettingsDialog");
+const { SettingsPage: SettingsDialog } = await import("../components/settings/SettingsPage");
 const { useUi } = await import("../state/store");
 const { QueryClient, QueryClientProvider } = await import("@tanstack/react-query");
 
@@ -117,7 +117,7 @@ describe("save feedback", () => {
 
   it("is wired into saveField, toggles and the notification rules", () => {
     expect(src("components/settings/useSettings.tsx")).toContain('if (!flashSaved()) toast("Saved");');
-    const dialog = src("components/settings/SettingsDialog.tsx");
+    const dialog = src("components/settings/SettingsPage.tsx");
     expect(dialog).toContain("onChangeCapture={(e) => noteTouched(e.target)}");
     expect(dialog).toContain("onBlurCapture={(e) => noteTouched(e.target)}");
     expect(src("components/settings/screens/Notifications.tsx")).toContain("if (!flashSaved(row))");
@@ -166,7 +166,7 @@ describe("the nav", () => {
     Object.assign(useUi.getInitialState(), useUi.getState());
   });
 
-  it("opens with the search box and carries a select of the same screens", () => {
+  it("opens with the search box and carries a select of the same sections", () => {
     useUi.setState({ openDialog: "settings", dialogTarget: null } as never);
     Object.assign(useUi.getInitialState(), useUi.getState());
     const html = renderToStaticMarkup(
@@ -176,7 +176,8 @@ describe("the nav", () => {
     expect(nav.indexOf('id="settings-search"')).toBeLessThan(nav.indexOf("set-nav-item"));
     const select = nav.split('id="settings-nav-select"', 2)[1].split("</select>", 1)[0];
     const options = [...select.matchAll(/<option value="([^"]+)"/g)].map((m) => m[1]);
-    const buttons = [...nav.matchAll(/class="set-nav-item[^"]*" data-screen="([^"]+)"/g)].map((m) => m[1]);
+    const buttons = [...nav.matchAll(/class="set-nav-item[^"]*" data-section="([^"]+)"/g)].map((m) => m[1]);
+    expect(buttons.length).toBeGreaterThanOrEqual(19);
     expect(options).toEqual(buttons);
   });
 

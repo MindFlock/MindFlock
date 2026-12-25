@@ -106,12 +106,12 @@ describe("settings screens", () => {
     for (const [g, keys] of Object.entries(expectGroups)) for (const k of keys) expect(group(k), k).toBe(g);
     // The group follows the label, so the label pin above stays contiguous.
     expect(squash(DIALOG)).toContain('{ key: "coding", label: "Agents", group: "Agents"');
-    // A non-clickable heading before each group's first screen.
-    expect(DIALOG).toContain('className="set-nav-group"');
-    // (settingsMode.tsx's navHeading draws them in both modes — see
-    // settingsMode.test.ts.)
-    expect(DIALOG).toContain("navHeading(shown, i, advanced)");
-    expect(src("components/settings/settingsMode.tsx")).toContain("s.group !== shown[i - 1]?.group");
+    // The page's nav (SettingsNav.tsx) draws the 1.0 sections under their
+    // five group headings, a non-clickable heading before each group.
+    const nav = src("components/settings/SettingsNav.tsx");
+    expect(nav).toContain('className="set-nav-group"');
+    expect(nav).toContain("SETTINGS_GROUPS.map((g) => {");
+    expect(squash(DIALOG)).toContain('{ id: "devices", label: "Devices & people" },');
     expect(src("components/settings/SettingsDialog.css")).toContain(".set-nav-group {");
   });
 

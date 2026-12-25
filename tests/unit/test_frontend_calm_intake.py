@@ -316,12 +316,27 @@ def test_settings_nav_order_and_groups():
 
 
 def test_settings_nav_draws_a_heading_per_group():
-    src = _read(_SETTINGS / "SettingsDialog.tsx")
-    assert '"set-nav-group"' in src
-    # The heading rule lives in settingsMode.tsx (both modes head each
-    # group; a peeked advanced screen sits under "Advanced").
-    assert "navHeading(shown, i, advanced)" in src
-    assert "s.group !== shown[i - 1]?.group" in _read(_SETTINGS / "settingsMode.tsx")
+    # Settings is a page (SPEC §9.1): its nav (SettingsNav.tsx) draws the
+    # sections under the registry's five groups, a heading before each.
+    nav = _read(_SETTINGS / "SettingsNav.tsx")
+    assert '"set-nav-group"' in nav
+    assert "SETTINGS_GROUPS.map((g) => {" in nav
+    reg = _read(_SETTINGS / "SettingsDialog.tsx")
+    for g in ("You", "Agents", "Work", "Devices & people", "MindFlock"):
+        assert (
+            '{ id: "%s", label: "%s" }'
+            % (
+                {
+                    "You": "you",
+                    "Agents": "agents",
+                    "Work": "work",
+                    "Devices & people": "devices",
+                    "MindFlock": "mindflock",
+                }[g],
+                g,
+            )
+            in reg
+        ), g
     assert ".set-nav-group {" in _read(_SETTINGS / "SettingsDialog.css")
 
 
