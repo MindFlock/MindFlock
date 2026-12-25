@@ -2059,9 +2059,9 @@
       "section": "notifications",
       "card": "What sends one",
       "label": "Work ready to check",
-      "help": "A session finished work that hasn't shipped and it waits in To-do → Ready to check.",
+      "help": "A session finished work that hasn't shipped; it waits in Needs you → To check.",
       "control": "switch",
-      "default": false,
+      "default": true,
       "scope": "synced",
       "aliases": [
         "notify",

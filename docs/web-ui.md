@@ -3884,9 +3884,10 @@ notification fires either way.
   aloud says something useful while it stays in a pocket. Off keeps every
   body generic. Those two pushes open the phone page on the session with
   `&voice=1` (one tap speaks the line and listens), and a dialog push also
-  carries one-tap **Yes** / **No** / **Open** buttons — single-use links
-  good for ten minutes, never "always"; from the lock screen on Android,
-  after unlock on iOS. The line under the toggle says the one thing that
+  carries a one-tap **Yes** (a single-use link good for ten minutes, never
+  "always"; from the lock screen on Android, after unlock on iOS), **No…**
+  (opens the phone page on the session with its note sheet: a No always
+  says why) and **Open**. The line under the toggle says the one thing that
   makes it work on an iPhone: *turn on ntfy under Settings → Notifications →
   Announce Notifications to hear pushes through AirPods.* See
   [Voice](#voice-talking-to-a-session) on the mobile page.
@@ -13276,10 +13277,11 @@ for **ntfy**, and Siri reads the push through AirPods; Android has read-aloud
 apps that do the same. Both pushes open the page on the session with
 `/m?s=<title>&voice=1`, which offers **Tap to hear <name>** — one tap speaks
 the line (or reads the dialog it is on) and listens. A dialog push also
-carries one-tap **Yes** / **No** buttons (and **Open**): on Android they fire
-from the lock screen, on iOS after unlock; each is a single-use link good for
+carries a one-tap **Yes** (and **No…** and **Open**): on Android it fires
+from the lock screen, on iOS after unlock; it is a single-use link good for
 ten minutes that answers that one dialog and nothing else, and "always" is
-never a button. There is **no voice reply from an announcement** — the OS
+never a button. **No…** opens the page on the session with its note sheet
+(`&no=1`), since a No that sends the agent back always says why. There is **no voice reply from an announcement** — the OS
 reserves that for native messaging apps; pocket mode is "Siri reads, you
 tap to reply". See [Notifications](#notifications-).
 

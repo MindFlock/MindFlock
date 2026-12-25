@@ -1842,7 +1842,7 @@ Settable from the UI settings dialog (⚙) and persisted server-side:
   ntfy server. *A scheduled or automatic run didn't succeed* is generic
   either way (its own fixed words, the run's name and the device): it fires
   with nobody watching. The two pushes' click URL (`/m?s=<title>&voice=1`) and the
-  dialog push's one-tap Yes / No buttons do not depend on it. With it on, a
+  dialog push's one-tap Yes and its No… / Open buttons do not depend on it. With it on, a
   dialog no parser recognizes still says its best-effort question line, and a
   question asked in prose is the body itself. See
   [web-ui.md](web-ui.md#voice-talking-to-a-session) and
