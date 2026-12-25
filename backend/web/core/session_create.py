@@ -43,6 +43,10 @@ __all__ = [
     "create_result",
     "free_title",
     "memory_refusal",
+    "note_started",
+    "pool_account",
+    "route_check",
+    "STARTED_FROM",
     "title_from_prompt",
 ]
 
@@ -229,8 +233,40 @@ async def create(
     this create go under (its start noted as warming); a refusal takes that
     back (``launch_gate.unnote_start``) so a create that never started
     holds no warming slot.
+
+    **The one start path** (SPEC §8.5): every start goes through here.
+
+    * ``plan`` — the route the new session starts on, by id: a saved
+      route, a built-in (``builtin:…``), one of the four lane routes
+      (``builtin:lane-*``: the session's lane is armed, no flight), or
+      ``"none"`` / blank / absent: Just the agent, nothing after the agent
+      (a repository's default is never applied here: the caller picks).
+      ``start_at`` — the stop it starts at (a flight route only). Checked
+      BEFORE anything is created (400 ``{error, code, field}``: ``code``
+      ``bad_plan`` / ``unknown_plan`` / ``unknown_step`` / ``needs_project``
+      / ``preflight`` with ``problems``); a create that waits in the launch
+      gate's queue is checked now and started on its route when it is
+      made. The route starts on the session as ``POST /api/flights/start
+      {title, plan_id, start_at}`` would; the 202 says how in ``route``:
+      ``{plan, flight}`` (``flight`` the flight id, null for a lane route)
+      or ``{plan, error}`` when it could not start after the session was
+      made (the session stays, on Just the agent). Steps drawn by hand are
+      not taken here (they go through ``POST /api/flights/start``, with
+      its paired-phone check).
+    * ``from`` — where the start came from: one of :data:`STARTED_FROM`.
+      Absent: ``agent`` for an agent's spawn or a team run's member,
+      ``new`` otherwise (:func:`create_result` fills in its automatic
+      kinds). Every start emits one ``session.started`` event
+      ``{from, title, program, route, account?}`` (none for a quiet or
+      hidden session).
+    * No ``profile_id`` (blank or absent): the account comes from the
+      agent's pool, the next with room (:func:`pool_account`): the default
+      account, unless it is at its limit, past the pool's early switch
+      (90 % of its 5-hour window) or — for an automatic start — the one
+      kept for sessions you start. The 202's ``account`` names the pick
+      and why; with no other account with room it stays on the default.
     """
-    resp = await _create(
+    resp = await _create_started(
         payload,
         peer_share=peer_share,
         person=person,
@@ -253,6 +289,380 @@ async def create(
         if made and made != admitted:
             _launch_gate.rename(admitted, made)
     return resp
+
+
+# --------------------------------------------------------------------------- #
+# The one start path (SPEC §8.5): the route, the account, one event per start
+# --------------------------------------------------------------------------- #
+#: Where a start came from (``session.started``'s ``from``): New (``new``),
+#: an Incoming ticket, issue or pull request (``incoming``), Your list's
+#: Ideas (``idea``), a timer or Scheduled's Run now (``schedule``), the top
+#: box (``sent``), an agent's spawn or a team run's member (``agent``), and a
+#: route stop that makes a session (``route``).
+STARTED_FROM = ("new", "incoming", "idea", "schedule", "sent", "agent", "route")
+
+#: :func:`create_result`'s automatic kinds → their ``from``.
+_AUTO_FROM = {"flight": "route", "schedule": "schedule", "spawn": "agent"}
+
+#: Create keys of the start path, taken out before the create itself.
+_START_KEYS = ("plan", "start_at", "from")
+
+
+def _bad_route(error: str, code: str, field: str = "plan", **extra) -> JSONResponse:
+    body = {"error": error, "code": code, "field": field}
+    body.update(extra)
+    return JSONResponse(body, status_code=400)
+
+
+def route_check(payload: dict) -> Tuple[Optional[JSONResponse], Optional[dict]]:
+    """The create's ``plan`` / ``start_at`` / ``from``, checked before
+    anything is made (blocking: reads the routes store and the driver's
+    pre-check) → ``(refusal, route)``. ``route`` is None for Just the agent,
+    else ``{"plan", "start_at", "lane"}``. Nothing is written."""
+    src = payload.get("from")
+    if src is not None and src != "" and src not in STARTED_FROM:
+        return (
+            _bad_route(
+                "from must be one of: %s" % ", ".join(STARTED_FROM),
+                "bad_from",
+                "from",
+            ),
+            None,
+        )
+    plan = payload.get("plan")
+    start_at = payload.get("start_at")
+    if start_at is not None and not isinstance(start_at, str):
+        return _bad_route("start_at is a stop's id", "bad_plan", "start_at"), None
+    start_at = (start_at or "").strip()
+    if plan is not None and not isinstance(plan, str):
+        return (
+            _bad_route(
+                "plan is a saved route's id (draw steps with POST /api/flights/start)",
+                "bad_plan",
+            ),
+            None,
+        )
+    from backend.web.core import lanes as _lanes
+
+    plan = (plan or "").strip()
+    if not plan or plan == _lanes.JUST_THE_AGENT:
+        if start_at:
+            return (
+                _bad_route("start_at needs a route (plan)", "bad_plan", "start_at"),
+                None,
+            )
+        return None, None
+    general = payload.get("general") is True
+    if _lanes.is_lane_route(plan):
+        if start_at:
+            return (
+                _bad_route(
+                    "%s has no stops to start at" % _lanes.route_name(plan),
+                    "unknown_step",
+                    "start_at",
+                ),
+                None,
+            )
+        if general:
+            return (
+                _bad_route(
+                    "%s ships a branch — a General session has none; pick a project"
+                    % _lanes.route_name(plan),
+                    "needs_project",
+                ),
+                None,
+            )
+        return None, {"plan": plan, "start_at": "", "lane": True}
+    from backend.web.core import flights as _flights
+
+    found = _flights.get_plan(plan)
+    if found is None:
+        return _bad_route("no such route: %s" % plan, "unknown_plan"), None
+    try:
+        _flights.start_cursor(found, start_at, attach=True)
+    except _flights.FlightError as err:
+        return _bad_route(err.detail, err.error, "start_at"), None
+    from backend.web.core import flight_driver as _driver
+
+    try:
+        problems = _driver._preflight_safe(
+            found,
+            repo=str(payload.get("repo_path") or "").strip(),
+            session=None,
+            attach=True,
+            start_at=start_at,
+        )
+    except _flights.FlightError as err:
+        return _bad_route(err.detail, err.error, "plan"), None
+    if problems:
+        first = problems[0]
+        return (
+            _bad_route(
+                str(first.get("detail") or "this route can't start here"),
+                "preflight",
+                str(first.get("field") or "plan"),
+                problems=problems,
+            ),
+            None,
+        )
+    return None, {"plan": plan, "start_at": start_at, "lane": False}
+
+
+def _started_from(payload: dict) -> str:
+    src = str(payload.get("from") or "")
+    if src in STARTED_FROM:
+        return src
+    if payload.get("spawned") is True or payload.get("run_member"):
+        return "agent"
+    return "new"
+
+
+def _route_by(src: str, payload: dict) -> str:
+    """Who a flight started by the create says started it (flights'
+    ``by``)."""
+    if src == "schedule":
+        return "schedule"
+    if src == "incoming":
+        return "intake"
+    if src == "agent" and str(payload.get("parent") or "").strip():
+        return "agent:%s" % str(payload.get("parent")).strip()
+    return "user"
+
+
+def _cli_of(program: str) -> str:
+    prog = str(program or "").strip().split(" ")[0]
+    return prog.replace("\\", "/").rsplit("/", 1)[-1].lower()
+
+
+def pool_account(
+    program: str, *, automatic: bool = False, now: Optional[float] = None
+) -> Optional[dict]:
+    """The account a new session with no account picked starts on, from its
+    agent's pool (SPEC §13.2, "next with room") → None to stay on the
+    default account (today's behaviour), else ``{"profile_id", "label",
+    "from", "why"}``.
+
+    The default account stays unless it is cooling down after a limit
+    (``why`` ``limit``), a reading under 30 minutes old has it at or past
+    the pool's early switch (90 % of its 5-hour window; ``early``), or the
+    start is ``automatic`` and it is the account kept for sessions you start
+    (``kept``). Then the pool's own walk (``profile_home.limit_swap_target``:
+    in order or spread evenly, skipping accounts left out, signed out, on
+    the same login, cooling or spent) picks the next one; with none it stays
+    on the default. A pool of one account is never read. Blocking; never
+    raises."""
+    try:
+        from backend.providers import auth_profiles as ap
+        from backend.providers import profile_home as ph
+
+        name = _cli_of(program)
+        pool = ap.pool(name)
+        if not pool or len(pool.get("order") or []) < 2:
+            return None
+        if ph.spec_for(name) is None:
+            return None
+        now = time.time() if now is None else float(now)
+        current = ap.effective_profile_id("") or ap.AMBIENT_ID
+        reading_id = "" if current == ap.AMBIENT_ID else current
+        why = ""
+        if automatic and current == pool.get("reserve_id"):
+            why = "kept"
+        elif ph.cooling_until(name, reading_id, now) is not None:
+            why = "limit"
+        else:
+            r = ph._reading(name, reading_id)
+            if isinstance(r, dict) and now - float(r.get("fetched_at") or 0) < (
+                ph._READING_FRESH_S
+            ):
+                pct = r.get("percent_used")
+                if isinstance(pct, (int, float)) and pct >= pool.get("early_pct", 90):
+                    why = "early" if pct < 100 else "limit"
+        if not why:
+            return None
+        target = ph.limit_swap_target(program, "", now=now, automatic=automatic)
+        pid = target.get("profile_id")
+        if not pid:
+            return None
+        labels = pool.get("labels") or {}
+        return {
+            "profile_id": pid,
+            "label": str(target.get("label") or labels.get(pid) or pid),
+            "from": str(labels.get(current) or current),
+            "why": why,
+        }
+    except Exception:  # noqa: BLE001 — the default account is always a start
+        return None
+
+
+def note_started(
+    title: str,
+    src: str,
+    *,
+    program: str = "",
+    route: str = "",
+    account: Optional[dict] = None,
+) -> None:
+    """One ``session.started`` event for a start (SPEC §8.5): ``{from,
+    title, program, route, account?}`` — what the bell ("Started from
+    Ideas: …"), History and the lower bar's counts read. Starts that make
+    their session outside :func:`create` (Incoming's ticket, issue, epic
+    and pull-request starts) call it next to their ``session.created``.
+    Never raises."""
+    try:
+        if not route and src == "incoming":
+            # Intake arms its flight before the session exists
+            # (flights.arm_pending): that is the route it starts on.
+            try:
+                from backend.web.core import flights as _flights
+
+                armed = _flights.for_session(title) or {}
+                route = str(armed.get("plan_id") or "")
+            except Exception:  # noqa: BLE001
+                route = ""
+        data = {
+            "from": src if src in STARTED_FROM else "new",
+            "title": title,
+            "program": program,
+            "route": route,
+        }
+        if account:
+            data["account"] = dict(account)
+        _server()._events.BUS.emit("session.started", session=title, data=data)
+    except Exception:  # noqa: BLE001 — an event never fails a start
+        pass
+
+
+async def _arm_lane_route(title: str, plan: str) -> dict:
+    """A lane route on a session just made: its lane armed now, before its
+    workspace exists (``require_workspace=False``, the way a scheduled
+    template run arms its new session), with the ``/lane`` route's own
+    refusals (no git, a folder or branch another session drives) → ``{flight:
+    None}`` or ``{error}``. Blocking work in threads; raises nothing it does
+    not catch in :func:`_start_route`."""
+    import json as _json
+
+    from backend.web.core import lanes as _lanes
+
+    srv = _server()
+    lane = _lanes.lane_of_route(plan)
+    if not srv.git_available():
+        return {
+            "error": "%s needs git, and git isn't installed here"
+            % (_lanes.route_name(plan))
+        }
+    refused = await asyncio.to_thread(srv._lane_refusal, title, lane)
+    if refused is not None:
+        try:
+            err = _json.loads(bytes(refused.body).decode("utf-8") or "{}")
+        except (ValueError, AttributeError):
+            err = {}
+        return {"error": str(err.get("error") or "the route did not start")}
+    await asyncio.to_thread(
+        lambda: _lanes.arm_session(title, lane, require_workspace=False, by="user")
+    )
+    try:
+        srv._publish_autopilot(title)
+    except Exception:  # noqa: BLE001 — the row catches up on its next poll
+        pass
+    return {"flight": None}
+
+
+async def _start_route(title: str, route: dict, by: str) -> dict:
+    """Put the just-made session ``title`` on ``route`` → the 202's
+    ``route`` block. Never raises: a route that could not start leaves the
+    session on Just the agent, and says why."""
+    out: dict = {"plan": route["plan"]}
+    try:
+        if route["lane"]:
+            out.update(await _arm_lane_route(title, route["plan"]))
+            return out
+        from backend.web.core import flight_driver as _driver
+
+        flight = await _driver.start(
+            {
+                "title": title,
+                "plan_id": route["plan"],
+                "start_at": route["start_at"],
+                "by": by,
+            }
+        )
+        out["flight"] = str((flight or {}).get("id") or "") or None
+    except Exception as err:  # noqa: BLE001 — FlightError, PreflightError, …
+        detail = (
+            getattr(err, "detail", "")
+            or getattr(err, "message", "")
+            or str(err)
+            or err.__class__.__name__
+        )
+        out["error"] = str(detail)
+    return out
+
+
+async def _create_started(
+    payload: dict,
+    *,
+    peer_share: str = "",
+    person: str = "",
+    carry_ref: str = "",
+    branched_from: str = "",
+    gated: bool = False,
+    drained: bool = False,
+    kind: str = "",
+) -> JSONResponse:
+    """:func:`_create` on the start path: the route checked first, the
+    account from the pool, then the create, the route started on the new
+    session and its ``session.started`` event."""
+    payload = dict(payload or {})
+    refused, route = await asyncio.to_thread(route_check, payload)
+    if refused is not None:
+        return refused
+    if peer_share and route is not None:
+        # A shared-folder session never ships or runs a route's stops.
+        return _bad_route("a shared-folder session runs no route", "bad_plan")
+    src = _started_from(payload)
+    for key in _START_KEYS:
+        payload.pop(key, None)
+    account = None
+    if not str(payload.get("profile_id") or "").strip() and not peer_share:
+        srv = _server()
+        program = (
+            str(payload.get("program") or "").strip() or srv.ENGINE.default_program()
+        )
+        automatic = bool(
+            gated or payload.get("spawned") is True or payload.get("run_member")
+        )
+        account = await asyncio.to_thread(pool_account, program, automatic=automatic)
+        if account is not None:
+            payload["profile_id"] = account["profile_id"]
+    resp = await _create(
+        payload,
+        peer_share=peer_share,
+        person=person,
+        carry_ref=carry_ref,
+        branched_from=branched_from,
+        gated=gated,
+        drained=drained,
+        kind=kind,
+    )
+    if resp.status_code != 202:
+        return resp
+    status, body = _json_result(resp)
+    title = str(body.get("title") or "")
+    if not title:
+        return resp
+    if route is not None:
+        body["route"] = await _start_route(title, route, _route_by(src, payload))
+    if account is not None:
+        body["account"] = account
+    if not payload.get("quiet") and not payload.get("hidden_by"):
+        note_started(
+            title,
+            src,
+            program=str(body.get("program") or ""),
+            route=route["plan"] if route is not None else "",
+            account=account,
+        )
+    return JSONResponse(body, status_code=status)
 
 
 async def _create(
@@ -1581,7 +1991,13 @@ async def create_result(
     so it asks the launch gate first (:func:`create_gated`). When it has to
     wait the answer is 202 ``{"title", "queued": true, "status": "queued:
     waiting for memory", ...}`` and the session is created later. Its title is
-    listed as a pending row meanwhile, the way an intake start is."""
+    listed as a pending row meanwhile, the way an intake start is.
+
+    A payload with no ``from`` says where its start came from by ``auto``
+    (:data:`_AUTO_FROM`: a route stop's session is ``route``, a timer's
+    ``schedule``, an agent's ``agent``)."""
+    if auto and not payload.get("from") and auto in _AUTO_FROM:
+        payload = dict(payload, **{"from": _AUTO_FROM[auto]})
     if auto:
         held, key = await _create_gated(payload, person=person, kind=auto)
         if held is not None:
@@ -1999,9 +2415,16 @@ async def preflight(payload: dict) -> Tuple[Optional[JSONResponse], dict]:
     when the queue gets to it): the request and mode checks create() itself
     uses (:func:`_check_request`, :func:`_check_shape`) and the fork point
     against an existing repo. → ``(refusal, ctx)``; ``ctx`` = ``{parent,
-    spawned, base_ref, repo}``. No side effects."""
+    spawned, base_ref, repo}``. No side effects.
+
+    The route (``plan`` / ``start_at`` / ``from``: :func:`route_check`) is
+    asked here too, so a create bound for a route that does not exist never
+    waits in the queue."""
     srv = _server()
     program = (payload.get("program", "") or "").strip() or srv.ENGINE.default_program()
+    refused, _route = await asyncio.to_thread(route_check, payload)
+    if refused is not None:
+        return refused, {}
     err_resp, req = await _check_request(payload, program, "")
     if err_resp is not None:
         return err_resp, {}

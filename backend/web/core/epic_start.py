@@ -524,6 +524,10 @@ async def launch(source: str, epic_id: str, *, auto: bool = False) -> dict:
                 new="loading",
                 data={"program": inst.Program, "provisioned": True, "epic": epic_id},
             )
+            # One start path, one event (SPEC §8.5): it came from Incoming.
+            from backend.web.core import session_create as _session_create
+
+            _session_create.note_started(title, "incoming", program=inst.Program)
             try:
                 await asyncio.to_thread(inst.Start, True)
                 srv.ENGINE.save()

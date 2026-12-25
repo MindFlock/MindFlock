@@ -625,6 +625,53 @@ nothing. The checker rewrites its results file
 after every step (`"finished": false`); those partial answers are folded into
 the open run and stamp its `progress_at`.
 
+**The one start path** (`plan`, `start_at`, `from`; SPEC §8.5). Every start
+— New, the top box, Incoming, Ideas, Scheduled, a route's own session — goes
+through this create.
+
+- `plan` (optional): the route the new session starts on, by id — a saved
+  route, a built-in (`builtin:…`), or one of the four lane routes
+  (`builtin:lane-*`, which arm the session's lane; no flight). `"none"`,
+  `""` or absent is Just the agent: nothing runs after the agent. The server
+  never applies a repository's default route here; the caller sends the one it
+  preselected. `start_at` (optional, a flight route only): the stop to start
+  at. Both are checked before anything is made: **400** `{error, code,
+  field}` with `code` `bad_plan` (not a string; `start_at` without a
+  `plan`), `unknown_plan`, `unknown_step`, `needs_project` (a lane route on a
+  General session) or `preflight` (the route's own pre-check, with
+  `problems`). A create the launch gate queues hears these before it waits
+  and starts on its route when it is made. The route starts on the session as
+  `POST /api/flights/start {title, plan_id, start_at}` would (a session just
+  made is still loading, so its first Agent stop is the task it was given).
+  A lane route arms the session's lane at once, before its workspace exists,
+  with the `/lane` route's own refusals (no git, a folder or branch another
+  session drives); a shared-folder session takes no route (**400**).
+  The 202 says how in `route`: `{plan, flight}` (`flight` is the flight's id,
+  `null` for a lane route), or `{plan, error}` when the route could not start
+  after the session was made (the session stays, on Just the agent). Steps
+  drawn by hand are not taken here: they go through `POST /api/flights/start`,
+  which checks a paired phone's steps.
+- `from` (optional): where the start came from — `new`, `incoming`, `idea`,
+  `schedule`, `sent` (the top box), `agent` (an agent's spawn, a team run's
+  member) or `route` (a session a route stop makes). Anything else is **400**
+  `code: "bad_from"`. Absent: `agent` for `spawned: true` or a team run's
+  member, else `new`. Every start that makes a session emits one
+  `session.started` event, `data: {from, title, program, route, account?}`
+  (none for a `quiet` or `hidden_by` session); Incoming's ticket, issue, epic
+  and pull-request starts, which make their sessions themselves, emit it too
+  (`from: "incoming"`, `route` the route they armed).
+- **The account** (no `profile_id`, or a blank one): it comes from the
+  agent's pool, the next with room ([accounts.md](accounts.md)). The default
+  account stays unless it is cooling down after a limit, a reading under 30
+  minutes old has it at or past the pool's early switch (90 % of its 5-hour
+  window), or the start is automatic (a timer, a route, an agent, a queued
+  start) and it is the account kept for sessions you start. Then the pool's
+  own order picks the next eligible account (the same skips as a limit
+  switch); with none it stays on the default. The 202's `account` says which
+  and why: `{profile_id, label, from, why: "limit"|"early"|"kept"}`. A named
+  `profile_id` (including `"default"`, the CLI's own login) is never changed.
+  A pool of one account is never read.
+
 **Lineage** (`parent`, `spawned`). These are what the MindFlock MCP's
 `spawn_session` sends; see [mcp.md](mcp.md#lineage-parents-workers-limits).
 
@@ -4851,7 +4898,7 @@ Live stream of the server-side session event bus (see
  "old": "loading", "new": "running", "ts": 1719900000.0, "data": {}}
 ```
 
-Events: `session.created|create_failed|deleted|paused|resumed|status_changed|
+Events: `session.created|started|create_failed|deleted|paused|resumed|status_changed|
 activity_changed|stage_changed|setup_started|setup_finished|check_started|
 check_finished|budget_exceeded|budget_raised|prompt_sent|queue_changed|
 usage_restored|turn_ended|question|message|presence_changed|driver_changed|
