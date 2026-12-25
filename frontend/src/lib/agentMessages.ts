@@ -586,7 +586,7 @@ export function shipLine(row: ShipRow, opts: { act?: string; now?: number; task?
   const head = (LANE_HEAD[target] || "→ " + target) + (lane?.ask_first ? ", asks first" : "");
   const copy = lane?.owner && lane.owner !== row.title ? "\nThis session shares its branch with “" + lane.owner + "”, which carries it." : "";
   const means = (LANE_MEANS[target] || "") + (lane?.ask_first ? ", and asks you first in the bell before anything leaves this machine" : "");
-  const base = { restCls: "", title: (means ? "Goes as far as: " + means + "." : "") + copy };
+  const base = { restCls: "", title: (means ? "Route: " + means + "." : "") + copy };
   const line = (lead: string, rest: string, cls: string, state: ShipLine["state"], why = ""): ShipLine => ({
     ...base,
     lead,
@@ -643,7 +643,7 @@ export function shipLine(row: ShipRow, opts: { act?: string; now?: number; task?
       const ck = checksText(row);
       return { ...line(pr + " open", ck.text ? " · " + ck.text : "", "rep-done", "shipped", "Its PR is open."), restCls: ck.bad ? "bad" : "" };
     }
-    return line(target === "push" ? "pushed" : "committed", "", "rep-done", "shipped", "Done: it goes as far as " + target + ".");
+    return line(target === "push" ? "pushed" : "committed", "", "rep-done", "shipped", "Done: its route reached " + target + ".");
   }
 
   // MindFlock is carrying it now: the next outward step, by what git says.

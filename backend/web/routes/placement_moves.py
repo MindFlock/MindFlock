@@ -11,6 +11,8 @@ session", "Offload").
   (receiving side) the sender's status read, release and rollback.
 * ``GET  /api/placement/moves`` · ``POST /api/placement/moves/{id}/undo``.
 * ``GET  /api/placement/proposals`` · ``POST …/{id}/accept`` · ``…/dismiss``.
+* ``GET  /api/placement/stays?title=…`` — why each named session stays put
+  (the never-move rules' short words; "" = it may move by itself).
 
 ``unchecked_ok`` (Move anyway: what couldn't be checked is allowed) counts
 only from the person at this device (``_person_here``), and over a link
@@ -186,6 +188,32 @@ async def post_undo(mid: str, request: Request) -> JSONResponse:
         # the toast.
         res = dict(res, error=str(move.get("error") or "could not move it back"))
     return JSONResponse(res, status_code=200 if res.get("ok") else 409)
+
+
+#: The most sessions one ``GET /api/placement/stays`` checks (each reads git
+#: and the ports).
+STAYS_MAX = 8
+
+
+@router.get("/api/placement/stays")
+async def get_stays(request: Request) -> JSONResponse:
+    """Why each named session stays put (This computer's "Biggest sessions
+    here", SPEC §13.1): ``?title=a&title=b`` → ``{"stays": {title: words}}``,
+    words "" when it may move by itself now, else the short reason
+    (core.placement_handoff.stays: "dev server on :5173", "you pinned it").
+    At most :data:`STAYS_MAX` titles; the checks run off the event loop."""
+    refused = _refusal(request)
+    if refused is not None:
+        return refused
+    titles = []
+    for t in request.query_params.getlist("title"):
+        if t and t not in titles:
+            titles.append(t)
+    titles = titles[:STAYS_MAX]
+    out = {}
+    for t in titles:
+        out[t] = await asyncio.to_thread(_offload._stays, t)
+    return JSONResponse({"stays": out})
 
 
 @router.get("/api/placement/proposals")

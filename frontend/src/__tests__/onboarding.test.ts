@@ -87,9 +87,9 @@ describe("the Setup chip (one count: N of 3)", () => {
   it("shows after the card has gone, until every step is done or skipped", () => {
     expect(showSetupChip({ sessions: 0, status: partly, onboarded: true })).toBe(true);
     expect(showSetupChip({ sessions: 3, status: status(), onboarded: false })).toBe(true);
-    // SPEC §10.1's words, with what is left: the required steps still to
-    // do and the ones to connect still open (the phone never counts).
-    expect(chipLabel(partly)).toBe("Finish setting up · 2");
+    // SPEC §10.1's words, with what is left (SPEC §10.2): your agent while
+    // a required step is to do, then GitHub, your tracker and your phone.
+    expect(chipLabel(partly)).toBe("Finish setting up · 3");
     expect(chipLabel(status({ tools: { done: true } }))).toBe("Finish setting up · 4");
   });
 
@@ -299,7 +299,7 @@ describe("first-run state has exactly one authority", () => {
       ["components/dialogs/TemplatesDialog.tsx", "schedule"],
       ["components/flights/SkyView.tsx", "sky"],
       ["components/intake/IntakeDialog.tsx", "intake"],
-      ["components/settings/SettingsDialog.tsx", "settings"],
+      ["components/settings/SettingsPage.tsx", "settings"],
     ]);
     // ...and each puts its "?" beside Close.
     for (const [path, id] of users) {

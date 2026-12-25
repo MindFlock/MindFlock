@@ -142,14 +142,17 @@ describe("the palette", () => {
     const p = code("components/palette/CommandPalette.tsx");
     expect(p).not.toContain("${t}`");
     expect(has(p, 'label: "Focus: " + windowName(inst.title), state: headChip(ss, inst)')).toBe(true);
-    expect(p).toContain('className="palette-state"');
     expect(has(p, 'top: need >= 0 ? NEEDS_TOP + need / 100')).toBe(true);
-    expect(p).toContain('role="combobox"');
-    expect(p).toContain('aria-activedescendant={filtered.length ? "palette-opt-" + sel : undefined}');
-    expect(p).toContain('role="listbox"');
-    expect(p).toContain('role="option"');
-    expect(p).toContain("aria-selected={i === sel}");
-    expect(has(p, '?.scrollIntoView?.({ block: "nearest" });')).toBe(true);
+    // The top box draws the rows (omnibox/TopBox): each row's state chip, a
+    // combobox over listboxes of options.
+    const box = code("components/omnibox/TopBox.tsx");
+    expect(box).toContain('className="tbx-state"');
+    expect(box).toContain('role="combobox"');
+    expect(box).toContain("aria-activedescendant={active && active.kind !== \"dest\" ? optId(active)");
+    expect(box).toContain('role="listbox"');
+    expect(box).toContain('role="option"');
+    expect(box).toContain("aria-selected={on}");
+    expect(has(box, '?.scrollIntoView?.({ block: "nearest" });')).toBe(true);
     // Find file on map… opens the focused session's Map on its find box, through the store.
     expect(has(p, 'run: () => useUi.getState().openMap(t, { section: "search" })')).toBe(true);
   });
@@ -199,8 +202,10 @@ describe("a device group's header", () => {
     expect(has(head, 'className="dev-toggle" aria-expanded={!props.collapsed}')).toBe(true);
     expect(has(head, "onClick={props.onToggle}")).toBe(true);
     expect(head).not.toMatch(/<li className="device-group"[^>]*onClick/);
-    // "Disconnect…" in the ⋯ menu only arms the strip; the POST is the strip's Disconnect.
-    expect(has(head, "setArmed(true);")).toBe(true);
+    // "Disconnect…" in the ⋯ menu (ui/Menu via PeopleGroups' GroupMenu) only
+    // arms the strip; the POST is the strip's Disconnect.
+    expect(has(head, "onDisconnect: () => setArmed(true)")).toBe(true);
+    expect(has(head, "<GroupMenu label={props.label} entries={entries}")).toBe(true);
     expect(has(head, 'className="danger" onClick={() => void disconnect()}')).toBe(true);
     expect(head.indexOf("/disconnect")).toBeLessThan(head.indexOf("<li"));
   });

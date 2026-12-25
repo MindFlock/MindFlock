@@ -1,5 +1,5 @@
 /** Round 21 (JUDGE-R21-2 #1): ONE Needs-you list. The bell, the Sky's Needs
- * you strip/panel and the top bar's Sky badge all read lib/needsYou's
+ * you strip/panel and the lower bar's Needs you tab all read lib/needsYou's
  * `needsYouRows` (through `useNeedsYou`), so a session that asks, a route at a
  * Wait for me stop and a halted route show up in every one of them, in the
  * same order, under one count. */
@@ -230,9 +230,8 @@ describe("every surface reads it", () => {
     expect(code("components/flights/SkyDrawer.tsx")).not.toContain("needsYouFlights");
   });
 
-  it("the top bar's Sky badge", () => {
-    expect(code("components/TopBar.tsx")).toContain("const needs = useNeedsYou();");
-    expect(code("components/TopBar.tsx")).toContain("const perch = needsYouBadge(needs);");
+  it("the lower bar's Needs you tab", () => {
+    expect(code("components/LowerBar.tsx")).toContain("const tally = todoTally(needsYouCount(useNeedsYou()), useTodoBadge());");
   });
 
   it("a halted route has Retry / Skip in the bell", () => {

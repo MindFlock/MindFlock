@@ -8,11 +8,11 @@
  * this file keeps that word for its internals; no label it hands a screen
  * ever says it.
  *
- * Every door goes to the same picker: the pane's ⏩ button (THE per-session
- * control — it shows the target and opens the picker), the row › menu's
- * "Fast-track…", the palette and Ctrl+K F. The New dialog, Intake's "Start
- * together" (which opens New) and the Commit dialog draw the same choices as
- * a segmented control. Every one ACTS: `POST /lane` arms the autopilot
+ * 1.0 (T-042): the four lanes are routes. The row › menu's "Route…", the
+ * palette and Ctrl+K F open the session's Route tab, which switches them; the
+ * New dialog and Intake's "Start together" (which opens New) draw them in the
+ * route picker, and the Commit dialog as a segmented control. The tile's ⏩
+ * button and its picker are gone. Every one ACTS: `POST /lane` arms the autopilot
  * server-side; nothing is pasted into the agent.
  *
  * The pure half (normalising, reading a row's target, the picker's model) is
@@ -25,8 +25,7 @@ import { useUi } from "../state/store";
 import { errMsg } from "./format";
 import { instances, selectSession } from "./sessionActions";
 import { laneOf } from "./agentMessages";
-import { LANE_CHOICES, LANE_DESC, LANE_KEY, LANE_LABEL, normalizeLane, type Lane } from "./autopilot";
-import { shipWord, type FlightRow, type FlightStep } from "./flights";
+import { ROUTE_LABEL, normalizeLane, type Lane } from "./autopilot";
 import { taskPath } from "./runsApi";
 import { toast } from "./toast";
 
@@ -50,8 +49,8 @@ export const ASK_FIRST_DESC = "Stop one step short and wait for your OK in the b
 
 /** A session's target as the controls read it: agentMessages.laneOf (THE rule
  * — `row.lane` is authoritative, else an older server's autopilot depth), in
- * the controls' shape, so the ⏩ button, the picker's ✓ and the rail's line
- * never disagree. No target reads as Off. */
+ * the controls' shape, so the Route tab, the menu's note and the rail's
+ * line never disagree. No target reads as Off. */
 export function laneChoice(inst: Partial<Pick<Instance, "lane" | "autopilot">>): {
   lane: Lane;
   askFirst: boolean;
@@ -166,91 +165,12 @@ export function laneLockReason(
   return "";
 }
 
-// --- The ⏩ picker's shape -----------------------------------------------------
-
-export interface FastTrackItem {
-  lane: Lane;
-  label: string;
-  desc: string;
-  key: string;
-  current: boolean;
-}
-
-export interface FastTrackModel {
-  current: { lane: Lane; askFirst: boolean };
-  /** Why nothing in the picker can be chosen for this row, or "". */
-  lock: string;
-  items: FastTrackItem[];
-  ask: { on: boolean; why: string };
-}
-
-/** What the ⏩ picker offers `inst`: every rung (the current one ticked),
- * and "Ask me before it ships", with the reason when it can't be used. */
-export function fastTrackModel(
-  inst: Partial<Pick<Instance, "lane" | "autopilot" | "run" | "title">>
-): FastTrackModel {
-  const cur = laneChoice(inst);
-  const lock = laneLockReason(inst);
-  return {
-    current: { lane: cur.lane, askFirst: cur.askFirst },
-    lock,
-    items: LANE_CHOICES.map((lane) => ({
-      lane,
-      label: LANE_LABEL[lane],
-      desc: LANE_DESC[lane],
-      key: LANE_KEY[lane],
-      current: lane === cur.lane,
-    })),
-    ask: {
-      on: cur.askFirst && askFirstApplies(cur.lane),
-      why: lock || (askFirstApplies(cur.lane) ? "" : "It goes as far as Agent only — pick how far it goes first"),
-    },
-  };
-}
-
-// --- When the session's stops decide -------------------------------------------
-
-/** The session's flight decides how far it goes: built and waiting to take
- * off (on ▶ Run or its next prompt), or flying. While it does, the ⏩ picker
- * must not claim Off — a chain ending in Push WILL push. Halted, done and
- * cancelled hand it back to Fast-track (the pane shows its ⏩ again then). */
-export function flightDecides(f: Pick<FlightRow, "id" | "state"> | null | undefined): boolean {
-  return !!f && !!f.id && f.state !== "halted" && f.state !== "done" && f.state !== "cancelled";
-}
-
-export interface FlightReach {
-  /** The last ship stop's lane ("push"), "" when none ships (or the steps
-   * aren't known yet). */
-  lane: string;
-  /** "This session's stops go as far as Push". */
-  head: string;
-  /** Who decides, in one line. */
-  desc: string;
-}
-
-/** What the ⏩ picker says instead of the rungs while the session's stops
- * decide: how far they go (the last ship stop), from its flight's steps
- * (`/api/flights`; the row's own `flight` carries no steps). */
-export function flightReach(
-  row: Pick<FlightRow, "plan_name">,
-  steps?: readonly Pick<FlightStep, "kind" | "config">[] | null
-): FlightReach {
-  const named = String(row.plan_name || "").trim();
-  const desc = (named ? "Its stops (“" + named + "”)" : "Its stops") + " decide how far it goes — edit them to change it.";
-  if (!steps) return { lane: "", head: "This session's stops decide how far it goes", desc };
-  const ships = steps.filter((s) => s.kind === "ship");
-  const lane = String(ships[ships.length - 1]?.config?.lane || "");
-  return {
-    lane,
-    head: lane ? "This session's stops go as far as " + shipWord(lane) : "This session's stops don't commit anything",
-    desc,
-  };
-}
+// --- What a pick says --------------------------------------------------------
 
 /** The sentence a pick is confirmed with. */
 export function fastTrackSaid(name: string, lane: Lane, askFirst: boolean): string {
-  if (lane === "leave") return `${name}: goes as far as Agent only — MindFlock won't commit anything`;
-  return `${name}: goes as far as ${LANE_LABEL[lane]}${askFirstApplies(lane) && askFirst ? ", asks first" : ""}`;
+  if (lane === "leave") return `${name}: Just the agent — MindFlock won't commit anything`;
+  return `${name}: on the ${ROUTE_LABEL[lane]} route${askFirstApplies(lane) && askFirst ? ", asks first" : ""}`;
 }
 
 // --- Talking to the server ----------------------------------------------------
@@ -281,7 +201,7 @@ export async function setLane(
 }
 
 /** Choose a session's fast-track from a control and say so. The row flips the
- * moment it is chosen (the ⏩ button and the rail line read the cached row, and
+ * moment it is chosen (the Route tab and the rail line read the cached row, and
  * a round trip made a local, instant choice read as a laggy one); the
  * server's answer settles it, and a refusal rolls it back and says why.
  * Resolves to whether it took. */
@@ -310,7 +230,7 @@ export async function pickFastTrack(
     if (!opts.quiet)
       toast(
         r?.held
-          ? `${name}: its team run is paused — going as far as ${LANE_LABEL[lane]} starts when it resumes`
+          ? `${name}: its team run is paused — the ${ROUTE_LABEL[lane]} route starts when it resumes`
           : fastTrackSaid(name, lane, askFirst),
         { duration: 4500 }
       );
@@ -393,7 +313,7 @@ export async function setLaneWhenReady(
     } catch (err) {
       const retry = err instanceof ApiError && err.status === 409 && i < delays.length;
       if (!retry) {
-        toast(`Couldn't set ${title} to go as far as “${LANE_LABEL[lane]}”: ${errMsg(err)}`, {
+        toast(`Couldn't put ${title} on the route “${ROUTE_LABEL[lane]}”: ${errMsg(err)}`, {
           duration: 7000,
         });
         return false;
@@ -403,16 +323,16 @@ export async function setLaneWhenReady(
   }
 }
 
-/** Open a session's ⏩ picker (Ctrl+K F, the row › menu, the palette). It
- * hangs off the pane's own ⏩ button, so the pane comes forward first. */
-export function openFastTrackMenu(title: string): void {
+/** "Route…" (Ctrl+K F, the row › menu, the palette): the session's Route tab,
+ * where its route is shown and switched (Just the agent, Commit, Push, Open a
+ * PR, Merge when green, or a saved route). The tile's ⏩ button and its
+ * picker are gone (SPEC §7.8, OD-24); the tile's own route chip is T-041's. */
+export function openRouteTab(title: string): void {
   const inst = instances().find((r) => r.title === title);
   if (!inst || inst.pending) {
     toast("That session isn't ready yet");
     return;
   }
   selectSession(title, { noKeyboard: true });
-  // A frame later: the pane may have just been un-hidden, and its ⏩ button is
-  // the anchor the picker measures itself against.
-  requestAnimationFrame(() => useUi.getState().setFastTrackMenu({ title }));
+  useUi.getState().setLastTab(title, "flight");
 }

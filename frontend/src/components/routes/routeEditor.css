@@ -1,0 +1,447 @@
+/* Routes › Saved: the list (RouteList.tsx) and the editor (RouteEditor.tsx)
+ * — prefix re-. Tokens only (styles/tokens.css); no colour but the route
+ * line's own (ProgressLine) and the state icons.
+ *
+ * Lines are as long as their route (SPEC §7.2): the list's glyph row puts a
+ * stop every 20 px, the editor's full line every 96 px, both left-aligned and
+ * never stretched to their column. */
+
+.re-saved {
+  display: grid;
+  grid-template-columns: 280px minmax(0, 1fr);
+  height: 100%;
+  min-height: 0;
+}
+
+/* ---- the list ---------------------------------------------------------------- */
+
+.re-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: var(--s3) var(--s2);
+  border-right: 1px solid var(--hair);
+  overflow-y: auto;
+  min-height: 0;
+}
+.re-list-head {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  padding: 0 2px var(--s2);
+}
+.re-find {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.re-new {
+  flex: none;
+}
+.re-group {
+  display: flex;
+  align-items: center;
+  gap: var(--s1);
+  margin: var(--s3) var(--s3) var(--s1);
+  font-size: var(--fs-micro);
+  font-weight: 500;
+  color: var(--muted);
+}
+.re-item {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--s1);
+  width: 100%;
+  padding: var(--s2) var(--s3);
+  border: 0;
+  border-radius: var(--r8);
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: var(--fs-md);
+  text-align: left;
+  cursor: pointer;
+}
+.re-item:hover {
+  background: var(--hover);
+}
+.re-item.re-item-on {
+  background: var(--press);
+}
+.re-item:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+.re-item-name {
+  font-weight: 500;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.re-item-sub {
+  font-size: var(--fs-sm);
+  color: var(--muted);
+}
+.re-none {
+  margin: var(--s3);
+  font-size: var(--fs-sm);
+  color: var(--muted);
+}
+
+/* The glyph row: absolute stops on a hairline, as wide as the route. */
+.re-glyphs {
+  position: relative;
+  display: block;
+  flex: none;
+  height: 14px;
+  max-width: 100%;
+  color: var(--muted);
+}
+.re-glyphs-rail {
+  position: absolute;
+  left: 7px;
+  top: 7px;
+  height: 1px;
+  background: var(--border);
+}
+.re-glyph {
+  position: absolute;
+  top: 0;
+  display: inline-flex;
+  width: 14px;
+  height: 14px;
+  background: var(--bg);
+  border-radius: var(--radius-pill);
+}
+.re-item:hover .re-glyph {
+  background: var(--hover);
+}
+.re-item.re-item-on .re-glyph {
+  background: var(--press);
+}
+
+/* ---- the editor ---------------------------------------------------------------- */
+
+.re-col {
+  overflow-y: auto;
+  min-height: 0;
+  min-width: 0;
+}
+.re-editor {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s3);
+  width: 100%;
+  max-width: 760px;
+  padding: var(--s5) var(--s4);
+  box-sizing: border-box;
+}
+.re-head {
+  display: flex;
+  align-items: center;
+  gap: var(--s3);
+  min-width: 0;
+}
+.re-title {
+  flex: 1 1 auto;
+  min-width: 0;
+  margin: 0;
+  font: inherit;
+  font-size: var(--fs-xl);
+  font-weight: 600;
+  color: var(--text);
+}
+.re-title-input {
+  padding: 2px var(--s1);
+  margin-left: calc(-1 * var(--s1));
+  border: 1px solid transparent;
+  border-radius: var(--r6);
+  background: transparent;
+}
+.re-title-input:hover {
+  border-color: var(--hair);
+}
+.re-title-input:focus {
+  outline: none;
+  border-color: var(--border);
+  box-shadow: var(--focus-ring);
+}
+.re-status {
+  flex: none;
+  font-size: var(--fs-sm);
+  color: var(--muted);
+}
+.re-star {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s2);
+  font-size: var(--fs-sm);
+  color: var(--muted);
+}
+.re-preview {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  margin: 0;
+  font-size: var(--fs-sm);
+  color: var(--muted);
+}
+.re-preview-glyphs {
+  display: inline-flex;
+  gap: var(--s1);
+}
+.re-fixed {
+  display: flex;
+  align-items: center;
+  gap: var(--s3);
+  padding: var(--s2) var(--s3);
+  border: 1px solid var(--hair);
+  border-radius: var(--r8);
+  font-size: var(--fs-sm);
+  color: var(--muted);
+}
+.re-fixed > span {
+  flex: 1 1 auto;
+}
+.re-error {
+  margin: 0;
+  font-size: var(--fs-sm);
+  color: var(--danger-text);
+}
+.re-line {
+  margin: var(--s2) 0;
+}
+
+/* The stop rows. */
+.re-rows {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+}
+.re-row {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  border: 1px solid var(--hair);
+  border-radius: var(--r8);
+  background: var(--panel);
+}
+.re-row.re-row-open {
+  border-color: var(--border);
+}
+.re-row.re-row-dragging {
+  opacity: 0.45;
+}
+.re-row-main {
+  display: flex;
+  align-items: center;
+  gap: var(--s3);
+  min-width: 0;
+  min-height: 48px;
+  padding: var(--s2) var(--s3);
+  border: 0;
+  border-radius: var(--r8);
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.re-row-main:disabled {
+  cursor: default;
+}
+.re-row-main:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+.re-grip {
+  display: inline-flex;
+  color: var(--muted);
+  cursor: grab;
+}
+.re-row-glyph {
+  display: inline-flex;
+  color: var(--text);
+}
+.re-row-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+.re-row-title {
+  font-size: var(--fs-md);
+  font-weight: 600;
+}
+.re-row-help {
+  font-size: var(--fs-sm);
+  color: var(--muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.re-row-you {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s1);
+  padding: 0 var(--s2);
+  height: 22px;
+  border: 1px solid var(--hair);
+  border-radius: var(--radius-pill);
+  font-size: var(--fs-xs);
+  color: var(--muted);
+}
+.re-row-you .mf-icon,
+.re-row-you svg {
+  color: var(--attn);
+}
+.re-row-more {
+  margin-right: var(--s2);
+}
+
+/* `+` between rows: a thin gap that shows its button on hover or focus. */
+.re-plus {
+  position: relative;
+  display: flex;
+  justify-content: center;
+  height: var(--s3);
+}
+.re-plus-btn {
+  position: absolute;
+  top: 50%;
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  transform: translateY(-50%);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-pill);
+  background: var(--bg);
+  color: var(--muted);
+  cursor: pointer;
+  opacity: 0;
+}
+.re-plus:hover .re-plus-btn,
+.re-plus-btn:focus-visible {
+  opacity: 1;
+}
+.re-plus-btn:hover {
+  color: var(--text);
+}
+.re-plus-btn:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+/* Where a dragged row will land. */
+.re-plus.re-plus-drop::after,
+.re-add.re-plus-drop::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 50%;
+  height: 2px;
+  background: var(--text);
+}
+.re-add {
+  position: relative;
+  padding-top: var(--s2);
+}
+.re-add.re-plus-drop::before {
+  top: 0;
+}
+
+/* The open row: its settings, label left, control right. */
+.re-open {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-direction: column;
+  gap: var(--s3);
+  padding: var(--s1) var(--s4) var(--s4) calc(var(--s4) + 30px);
+  border-top: 1px solid var(--hair);
+  padding-top: var(--s3);
+}
+.re-open-fields,
+.re-more {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s3);
+}
+.re-set {
+  display: flex;
+  align-items: center;
+  gap: var(--s3);
+  min-height: var(--ctl-h);
+}
+.re-set-label {
+  flex: none;
+  width: 140px;
+  font-size: var(--fs-sm);
+  color: var(--muted);
+}
+.re-set-value {
+  font-size: var(--fs-sm);
+  color: var(--text);
+}
+.re-name {
+  flex: 1 1 auto;
+  max-width: 360px;
+}
+.re-more-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s1);
+  align-self: flex-start;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: var(--fs-sm);
+  cursor: pointer;
+}
+.re-more-toggle:hover {
+  color: var(--text);
+}
+.re-more-toggle:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+  border-radius: var(--r4);
+}
+.re-more-hint {
+  color: var(--muted);
+}
+
+/* A kind's text, number and duration fields (StopParts' StopField) laid out
+   as the other settings: label left in the same 140 px column. */
+.re-open .re-fld .fl-fld {
+  display: grid;
+  grid-template-columns: 140px minmax(0, 1fr);
+  column-gap: var(--s3);
+  row-gap: var(--s1);
+  align-items: start;
+}
+.re-open .re-fld .fl-fld-label {
+  grid-column: 1;
+  padding-top: 6px;
+  font-size: var(--fs-sm);
+  color: var(--muted);
+}
+.re-open .re-fld .fl-fld > :not(.fl-fld-label) {
+  grid-column: 2;
+  min-width: 0;
+}
+.re-open .re-fld .fl-fld-hint {
+  font-size: var(--fs-xs);
+  color: var(--muted);
+}

@@ -7,35 +7,40 @@
  * + ? Help — feedback, keyboard shortcuts, what's new). */
 
 import { MemoryWaitBar } from "./MemoryWaitBar";
-import { Fragment, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
-import { VIEWS, VIEW_BLURB, setView, viewLabel, viewTitleName } from "../../lib/viewMode";
+import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useShallow } from "zustand/react/shallow";
 import type { Instance, RunTask } from "../../api/types";
 import { api } from "../../api/client";
 import { FAVORITES_KEY } from "../../lib/favorites";
 import { refreshInstances, useConfig, useDevices, useInstances } from "../../state/queries";
-import { countsAsNeedsYou, needsYouBadge, useNeedsYou } from "../../lib/needsYou";
-import { chipOf, NEED_YOU_COUNT_CLASS, type StateTone } from "../../lib/stateWords";
+import { countsAsNeedsYou, useNeedsYou } from "../../lib/needsYou";
+import { chipOf, type StateTone } from "../../lib/stateWords";
 import { deriveSessionState } from "../../lib/sessionState";
-import { keymapVersion, subscribeKeymap } from "../../lib/keymap";
-import { usableShortcuts } from "../palette/ShortcutsSheet";
-import { Bird } from "../flights/Bird";
 import { Icon } from "../../icons";
-import { effectiveViewMode, useUi, windowKey, type ViewMode } from "../../state/store";
+import { effectiveViewMode, useUi, windowKey } from "../../state/store";
 import { toast } from "../../lib/toast";
 import { canDisconnect } from "../../lib/devices";
 import { SidebarRow } from "./SidebarRow";
 import { windowRows, WindowRowItem, type WindowRow } from "./WindowList";
 import { guestNote } from "../../lib/guest";
-import { GuestBar } from "./GuestBar";
 import { useRailSort } from "./useRailSort";
 import { CLASS_IDLE, railClassOf, type RailClass } from "../../lib/railSort";
 import type { NeedsYouKind } from "../../lib/needsYou";
 import { SidebarResizer } from "./SidebarResizer";
 import { BulkBar } from "./BulkBar";
 import { OfflineBar } from "./OfflineBar";
-import { PeerSharedRows } from "./PeerSharedRows";
+import {
+  GroupMenu,
+  PersonShareRow,
+  SharedPeople,
+  deviceMenuEntries,
+  personMenuEntries,
+  usePeerLinkMap,
+  useSharesWithYou,
+} from "./PeopleGroups";
+import type { MenuEntry } from "../ui/Menu";
+import { selectionListProps } from "./Selection";
 import { installPeerFocus, isPeerRow, peerGroups, peerGroupWords } from "../../lib/peerSessions";
 import { useExtensionBarDefs } from "../../extensions/ExtensionBar";
 import { BarSlot, barContent, SECTION_MIME } from "./SidebarBars";
@@ -81,8 +86,7 @@ import { needsCount, showDeviceHeaders } from "../../lib/railDevices";
 import { useRuns } from "../../state/runs";
 import { OwnHeader, QueuedRow, RunGroupHeader } from "./RunGroupHeader";
 import { computeVisible } from "../grid/layout";
-import { usePoppedOut, usePoppedViews } from "../../lib/popout";
-import { viewTearProps } from "../grid/viewTear";
+import { usePoppedOut } from "../../lib/popout";
 import { useDoctorWarn } from "../dialogs/SetupDialog";
 import { isVerifySession } from "../dialogs/verify";
 import { isQuiet } from "../../lib/quietSession";
@@ -91,7 +95,7 @@ import { sidebarDeviceNote } from "../../lib/fleet";
 import { openDevicesFor } from "../../lib/deviceActions";
 import { SetupChip } from "../setup/SetupChip";
 import { MODAL_OPEN_EVENT } from "../Modal";
-import { setupCount, showSetupCard, showSetupChip } from "../setup/setupModel";
+import { showSetupCard, showSetupChip } from "../setup/setupModel";
 import { useSetup } from "../setup/useSetup";
 import { useCalm } from "../../lib/useCalm";
 import { CALM_HIDDEN_BARS, calmHidesBar } from "../../lib/calm";
@@ -101,125 +105,6 @@ import { useRailFollow, type RailFold } from "./railFollow";
 interface Props {
   onOpenChat(): void;
 }
-
-/** The grid's pane counts on the footer's View row. */
-const VIEW_MODES: ViewMode[] = ["auto", "1" as ViewMode, "2", "4", "9"];
-
-/** The footer's View row, calm: the three views as ONE segmented control of
- * icons at the row's end — ⊞ Terminals, the bird the Overview, the card
- * stack Decisions — each named in its tooltip and aria-label, so the row
- * holds one line at the default rail width with no words on the buttons.
- * The bird wears the count of what needs you (nothing at zero, the attention
- * tone, as the top bar's counts).
- *
- * The pane counts (Auto 1 2 4 9) are Terminals' own layout, so they show
- * only while Terminals is the view, at the row's start right beside ⊞ (the
- * owner: "next to 9"); in the other views the start of the row just says
- * "View". The calm first hour hides the numbers too — a set-once preference
- * that means nothing with one or two panes — unless one was already picked.
- * The segmented control always shows, so every view is one click away.
- *
- * Before the usability round (2026-12) the row read "View Auto 1 2 4 9 │
- * [⊞ Grid] [Sky] [Decisions]", a word on each view button, and at the
- * default rail width the 9 fell off the end. */
-export function ViewRow({ calm }: { calm: boolean }) {
-  // Only the fields it reads: a bare useUi() re-rendered on every store write.
-  const ui = useUi(
-    useShallow((s) => ({ view: s.view, viewMode: s.viewMode, setViewMode: s.setViewMode }))
-  );
-  // The one Needs you list (lib/needsYou): the bell, the Overview strip and
-  // the top bar count the same rows.
-  const perch = needsYouBadge(useNeedsYou());
-  // The Overview in a window of its own (lib/popout): its button raises that window.
-  const skyOut = usePoppedViews().has("sky");
-  // The tooltip's shortcut off the live keymap, rebinds included.
-  useSyncExternalStore(subscribeKeymap, keymapVersion, keymapVersion);
-  const k = usableShortcuts("view");
-  const keys = k.length ? " (" + k.join(" / ") + ")" : "";
-  const dk = usableShortcuts("decisions");
-  const keysOf = (v: string) => (v === "decisions" ? (dk.length ? " (" + dk.join(" / ") + ")" : "") : keys);
-  const perchLine =
-    perch.count > 0 ? "\n" + perch.count + " need you" + (perch.failing ? " — a route is halted" : "") : "";
-  const showNums = ui.view === "grid" && (!calm || ui.viewMode !== "auto");
-  return (
-    <>
-    {/* What the numbers count, in words over them (workspace sweep, pass
-        2): "Auto 1 2 4 9" alone read as page numbers. A simulated preference
-        test chose this caption 20–0 over the bare row, and the bare row 19–0
-        over mini grid glyphs. The group keeps its aria-label. */}
-    {showNums && (
-      <div className="vm-caption" id="vm-caption" aria-hidden="true">
-        Panes on screen
-      </div>
-    )}
-    <div id="view-modes">
-      {showNums ? (
-        <span className="vm-nums" role="group" aria-label="Terminals layout" title={LAYOUT_TITLE}>
-          {VIEW_MODES.map((v) => (
-            <button
-              key={v}
-              type="button"
-              className={"vm" + (ui.viewMode === v ? " active" : "")}
-              aria-pressed={ui.viewMode === v}
-              data-view={v}
-              onClick={() => ui.setViewMode(v)}
-            >
-              {v === "auto" ? "Auto" : v}
-            </button>
-          ))}
-        </span>
-      ) : (
-        <span className="vm-label">View</span>
-      )}
-      <span className="vt-seg" role="group" aria-label="View">
-        {VIEWS.map((v) => (
-          <button
-            key={v}
-            type="button"
-            className={"vt" + (ui.view === v ? " active" : "")}
-            aria-pressed={ui.view === v}
-            // Icons only: the name is the aria-label and the tooltip's head,
-            // and carries the count the badge shows.
-            aria-label={viewLabel(v) + (v === "sky" && perch.count > 0 ? ", " + perch.count + " need you" : "")}
-            data-view={v}
-            data-tour={v === "sky" ? "view-sky" : undefined}
-            title={
-              viewTitleName(v) +
-              (v === "sky" && skyOut
-                ? " — in its own window: click to show it"
-                : " — " + VIEW_BLURB[v] + (v === "sky" ? " (drag it out for a window of its own)" : "")) +
-              keysOf(v) +
-              (v === "sky" || v === "decisions" ? perchLine : "")
-            }
-            onClick={() => setView(v)}
-            {...(v === "sky" ? viewTearProps("sky") : {})}
-          >
-            {v === "sky" ? (
-              <Bird size={12} className="vt-icon" />
-            ) : v === "decisions" ? (
-              <Icon name="st-asks" size={12} className="vt-icon" />
-            ) : (
-              <Icon name="v-terminals" size={12} className="vt-icon" />
-            )}
-            {v === "sky" && skyOut && (
-              <span className="vt-out" aria-label="in its own window">
-                <Icon name="popout" size={12} />
-              </span>
-            )}
-            {v === "sky" && perch.count > 0 && (
-              <span className={"vt-count " + NEED_YOU_COUNT_CLASS}>{perch.count}</span>
-            )}
-          </button>
-        ))}
-      </span>
-    </div>
-    </>
-  );
-}
-
-/** The pane counts' tooltip: what each choice does to Terminals. */
-export const LAYOUT_TITLE =
-  "Terminals layout — Auto grows with sessions; 1/2/4/9 show only the top N panes, the rest stay running but hidden until reordered into the top slots.";
 
 /** A dialog opened while the sidebar is a narrow window's drawer closes the
  * drawer: the drawer is drawn over the page (Sidebar.css, z-index 60), so a
@@ -530,6 +415,10 @@ export function Sidebar({ onOpenChat }: Props) {
   // or more of them. All on this device: no headers.
   const remoteDevs = devices?.devices || [];
   const peers = useMemo(() => peerGroups(allRows), [allRows]);
+  // The people whose shared session you can watch: a row in their group
+  // (./PeopleGroups), or a group of their own when they share no rows.
+  const peerLinks = usePeerLinkMap();
+  const shares = useSharesWithYou();
   const localRows = useMemo(() => allRows.filter((i) => !i.device), [allRows]);
   const byDev = useMemo(() => {
     const m = new Map<string, Instance[]>();
@@ -931,8 +820,6 @@ export function Sidebar({ onOpenChat }: Props) {
   // ONE setup signal in the footer: while the "Setup 1 of 3" chip is up, the
   // doctor's "setup issues" line is the same checklist said twice (with a
   // different count) — the chip opens the same modal, which lists the issue.
-  const setupReq = setupCount(setup);
-  const setupReqDone = !!setup && setupReq.total > 0 && setupReq.done === setupReq.total;
   const setupChip = showSetupChip({
     sessions: instances.length,
     status: setup,
@@ -996,8 +883,6 @@ export function Sidebar({ onOpenChat }: Props) {
               <BulkBar />
               <MemoryWaitBar />
               <OfflineBar />
-              <GuestBar />
-              <PeerSharedRows />
               {config?.guest && (
                 <div className="guest-note" id="guest-note" title="Only the sessions on your link are listed">
                   {guestNote(config.guest)}
@@ -1005,6 +890,9 @@ export function Sidebar({ onOpenChat }: Props) {
               )}
               <ul
                 id="instance-list"
+                // Ctrl/Shift+click selects the row whatever is under the
+                // pointer; Ctrl+A selects every row (./Selection).
+                {...selectionListProps}
                 onPointerEnter={() => setOverList(true)}
                 onPointerLeave={() => setOverList(false)}
                 // Only KEYBOARD focus freezes the order: a clicked row keeps
@@ -1090,14 +978,19 @@ export function Sidebar({ onOpenChat }: Props) {
                           showForget={false}
                           peer={g.label}
                           peerOffline={words.offline}
+                          menu={personMenuEntries(
+                            peerLinks.get(g.link) ?? { link_id: g.link, peer_name: g.label, connected: !words.offline, their_share: null }
+                          )}
                           onToggle={() => ui.toggleDeviceCollapsed(sec.dkey)}
                         />
                         {renderRail(sec.pinned)}
                         {!sec.collapsed && renderRail(sec.rest)}
                         {quietLine(sec)}
+                        {!sec.collapsed && shares.has(g.link) && <PersonShareRow link={shares.get(g.link)!} />}
                       </Fragment>
                     );
                   })}
+                <SharedPeople drawn={new Set(peers.map((g) => g.link))} />
               </ul>
               {/* No sessions at all (read, not still loading): ONE quiet line
                   — the main area holds the New session button; a second one
@@ -1135,10 +1028,9 @@ export function Sidebar({ onOpenChat }: Props) {
       <SidebarFooter
         closedCount={closedCount}
         favCount={favCount}
-        // Amber while a REQUIRED step is left; gone once every required step
-        // is done — the optional ones are offers, and Setup stays in
-        // Settings and the palette.
-        setupChip={!setupReqDone ? <SetupChip /> : null}
+        // Finish setting up (SPEC §5.2): the chip draws itself until nothing
+        // counted is left or it is hidden, and asks for notifications once.
+        setupChip={<SetupChip />}
       >
         {/* Setup: the doctor's warning (it waits out the grid's first-run
             card — that card IS the checklist). */}
@@ -1168,8 +1060,8 @@ export function Sidebar({ onOpenChat }: Props) {
             </div>
           )}
         </div>
-        {/* The views' segmented control, and Terminals' pane counts (ViewRow). */}
-        <ViewRow calm={calm} />
+        {/* The views and Terminals' Panes on screen are in the lower bar
+            (components/LowerBar.tsx, SPEC §5.1). */}
         {/* "Add more bars" is the opposite of what a first hour needs. */}
         {!calm && (
           <Hint id="customize" className="hint-footer">
@@ -1209,13 +1101,14 @@ function DeviceHeader(props: {
    * Your devices → Advanced's pasted-token pairing with this device
    * preselected, for a MindFlock too old to join. */
   action?: "add" | "connect" | null;
+  /** A person's group: its ⋯ rows (./PeopleGroups personMenuEntries). */
+  menu?: MenuEntry[];
   onToggle(): void;
 }) {
   // The Disconnect forgets the device's token — pairing it again is the only
   // way back — so it asks first, on a strip under the header (the row ✕'s
   // close-confirm; never confirm(): the desktop app has none).
   const [armed, setArmed] = useState(false);
-  const [menu, setMenu] = useState(false);
   const disconnect = async () => {
     setArmed(false);
     try {
@@ -1229,8 +1122,18 @@ function DeviceHeader(props: {
     }
   };
   const counts = deviceCounts(props.count ?? 0, props.needs || 0);
-  const hasMenu = !!props.note || !!props.action || props.showForget;
-  const menuId = "dev-menu-" + props.devKey.replace(/[^\w-]/g, "_");
+  // The ⋯ (./PeopleGroups GroupMenu, on ui/Menu): a person's rows, or the
+  // computer's — its note as the head, Add to my devices… / Connect…, and
+  // Disconnect…, which asks on the strip below.
+  const entries =
+    props.menu ??
+    deviceMenuEntries({
+      note: props.note,
+      action: props.action,
+      canDisconnect: props.showForget,
+      onAction: () => openDevicesFor({ device: props.devKey }),
+      onDisconnect: () => setArmed(true),
+    });
   return (
     <>
       <li
@@ -1275,61 +1178,14 @@ function DeviceHeader(props: {
         {/* No needs-you count here (SPEC §5.2: a group label is a muted
             name and its session count, no box): the rows' icons say it, and
             Needs you holds the list. */}
-        {hasMenu && (
-          <button
-            type="button"
-            className={"dev-more" + (menu ? " open" : "") + (props.action ? " has-action" : "")}
-            title={props.note ? props.note + " — more" : "More for " + props.label}
-            aria-label={"More for " + props.label}
-            aria-haspopup="menu"
-            aria-expanded={menu}
-            aria-controls={menu ? menuId : undefined}
-            onClick={(e) => {
-              e.stopPropagation();
-              setMenu(!menu);
-              setArmed(false);
-            }}
-          >
-            <Icon name="more" size={14} />
-          </button>
-        )}
+        <GroupMenu
+          label={props.label}
+          entries={entries}
+          head={props.note ? { icon: "device", title: props.label, sub: props.note } : undefined}
+          flagged={!!props.action}
+          title={props.note ? props.note + " — more" : undefined}
+        />
       </li>
-      {menu && (
-        <li className="device-menu" id={menuId} role="menu" aria-label={props.label}>
-          {props.note && <span className="dev-menu-note">{props.note}</span>}
-          {props.action && (
-            <button
-              type="button"
-              role="menuitem"
-              className="dev-connect"
-              data-add-device={props.action === "add" ? props.devKey : undefined}
-              autoFocus
-              onClick={(e) => {
-                e.stopPropagation();
-                setMenu(false);
-                openDevicesFor({ device: props.devKey });
-              }}
-            >
-              {props.action === "add" ? "Add to my devices…" : "Connect…"}
-            </button>
-          )}
-          {props.showForget && (
-            <button
-              type="button"
-              role="menuitem"
-              className="dev-forget"
-              autoFocus={!props.action}
-              onClick={(e) => {
-                e.stopPropagation();
-                setMenu(false);
-                setArmed(true);
-              }}
-            >
-              Disconnect…
-            </button>
-          )}
-        </li>
-      )}
       {armed && props.showForget && (
         <li className="device-forget-confirm" role="group" aria-label={`Disconnect ${props.label}?`}>
           <span className="del-q">

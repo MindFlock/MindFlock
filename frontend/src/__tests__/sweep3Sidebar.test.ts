@@ -189,16 +189,16 @@ describe("a team-run header works from the keyboard", () => {
   });
 });
 
-describe("the guest bar", () => {
-  const BAR = normCode("components/sidebar/GuestBar.tsx");
+describe("the guest links item (bottom bar)", () => {
+  const BAR = normCode("components/sidebar/PeopleGroups.tsx");
 
   it("rests while the window is hidden and catches up when shown", () => {
     expect(has(BAR, "const stop = pollWhileVisible(() => void tick(), POLL_MS);")).toBe(true);
     expect(BAR).not.toContain("setInterval(");
   });
 
-  it("shows a failed Kill as an error card", () => {
-    expect(has(BAR, 'errorPop("Kill guest links failed", errMsg(e));')).toBe(true);
+  it("shows a failed End all as an error card", () => {
+    expect(has(BAR, 'errorPop("End guest links failed", errMsg(e));')).toBe(true);
     expect(BAR).not.toContain("e instanceof Error ? e.message");
   });
 });

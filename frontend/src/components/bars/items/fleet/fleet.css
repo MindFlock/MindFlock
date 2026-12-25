@@ -1,0 +1,76 @@
+/* The bottom bar's "Your agents" popover (FleetItem.tsx; SPEC §5.5). Quiet
+ * text in ui/Popover's body; colour only in the state icons. */
+
+.mf-agents-pop {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s3);
+  font-size: var(--fs-sm);
+  color: var(--text);
+}
+
+.mf-agents-states {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s2) var(--s4);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.mf-agents-states li {
+  display: flex;
+  align-items: center;
+  gap: var(--s1);
+  font-variant-numeric: tabular-nums;
+}
+
+.mf-agents-head {
+  margin-bottom: var(--s1);
+  font-size: var(--fs-micro);
+  color: var(--muted);
+}
+
+.mf-agents-wait ul {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.mf-agents-row {
+  display: flex;
+  align-items: baseline;
+  gap: var(--s2);
+  width: 100%;
+  min-height: var(--s5);
+  padding: var(--s1) var(--s2);
+  border: 0;
+  border-radius: var(--radius-control);
+  background: none;
+  font: inherit;
+  color: inherit;
+  text-align: left;
+}
+button.mf-agents-row {
+  cursor: pointer;
+}
+button.mf-agents-row:hover {
+  background: var(--hover);
+}
+button.mf-agents-row:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+.mf-agents-name {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.mf-agents-why {
+  margin-left: auto;
+  color: var(--muted);
+  white-space: nowrap;
+}

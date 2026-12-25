@@ -253,7 +253,7 @@ The list decided by the owner on 2026-11-03 (it replaced
 | **Retry** | **Run it again** |
 | **Skip** (on a stop) | **Skip this stop** |
 | **Stop the route** (cancel a running route) | **Stop** (the action); on a failed stop's card: Friendly **Stop here…**, Plain **Stop the route…** |
-| **Goes as far as** | "<word>: commit, push, open PR" on the review Yes (how far, after the colon); `--far` in the CLI |
+| **Goes as far as** | the four built-in routes **Commit** · **Push** · **Open a PR** · **Merge when green** in the route picker (its chip 0, **Just the agent**, was Off); "<word>: commit, push, open PR" on the review Yes (how far, after the colon); `--far` in the CLI |
 | **Overview** (and "the Sky") | **Routes › Canvas** |
 | **Find a session** | **the top box** |
 | **this device**, device | **computer**: Your computers, This computer, Add a computer ("Your phone" stays its own item) |
@@ -302,7 +302,7 @@ the work, check the work, or ask a person**.
 | **saved route** | a route kept on the shelf to reuse (ticket to merge, nightly chores, …) | **saved chain**, saved stop, flyway, plan, preset, template (for these) |
 | **Route** (pane tab) | the session pane tab that shows its route | Chain, Flight (as the tab) |
 | **Run** / **Run now** | start a route (or a template) now | Fly, Fly now, Fly these stops, Take off (as a button) |
-| **Starts:** By hand / Ticket / Schedule / … | what starts a saved route. Its dialog, **When “<route>” starts**, asks **By hand** · **On a schedule** · **When something happens** (then *A ticket*, *A pull request*, *An issue*, *Main moves*, *Main is red*, *A hook fires*); its on/off is **Starts by itself** (off = Paused) | Takes off… (as a dialog/menu name; "takes off" may stay as a verb in a sentence); a switch labelled *Paused* |
+| **Starts:** By hand / Ticket / Schedule / … | what starts a saved route. Its **Starts** row in the route's editor (Routes › Saved; the *When “<route>” starts* dialog retired into it) asks **By hand** · **On a schedule** · **When something happens** (then *A ticket*, *A pull request*, *An issue*, *Main moves*, *Main is red*, *A hook fires*); its on/off is **Starts by itself** (off = Paused) | Takes off… (as a dialog/menu name; "takes off" may stay as a verb in a sentence); a switch labelled *Paused* |
 | **Stop the route** | cancel a running route | Stop the chain, Cancel flight |
 | **Paused** (**Pause** / **Carry on**) | a person holds the route where it is; **Carry on** picks it up. A session's chip says **Paused by you** (calm); at a halt point **Paused before <stop>** (amber: it needs you) | Halt now, Halt (for a pause) |
 | **Held** | the stop a running route is at waits on the session's agent, which is offline or at its usage limit: "Held · agent offline" (Restart), "Held · usage limit" — never shown as working | Working (for it), Paused (for it) |
@@ -318,8 +318,8 @@ the work, check the work, or ask a person**.
 | **steps** | what Verify's agent checks, each with its result and evidence; a step only a person can do is **yours** | behaviors, check items, test steps |
 | **Verifying** · **Needs you** · **Verified** · **Verify failed** · **Verify blocked** | Verify's states; Needs you's actions are **Confirm verified** / **Not verified…**; progress reads "3 of 5 steps done" | Checking…, Not checked, Writing…, partial |
 | **Agent, then me** · **Agent only** · **Agent, then my sign-off** | a Verify stop's Who (`both` · `agent` · `you`): the agent does its steps then waits on you for yours · the agent attempts every step with evidence, waiting only if something ends blocked or failed · the agent verifies, then always waits for your confirm | Only me |
-| **Goes as far as** | how far a session's work goes by itself: Agent only · Commit · Push · Open PR · Merge when green — it IS the last ship stop of the route | Fast-track (as a noun/control name), autopilot, depth |
-| **Merge when green** | the top rung of Goes as far as | Merge (as the rung) |
+| **Just the agent** · **Commit** · **Push** · **Open a PR** · **Merge when green** | how far a session's work goes by itself, as routes in the route picker (1.0: they replace "Goes as far as"; the lane machinery carries them out) | Goes as far as, Fast-track (as a noun/control name), autopilot, depth, Agent only (for Just the agent) |
+| **Merge when green** | the route that merges once checks pass | Merge (as the route) |
 | **CI checks** | the stop that waits for CI | Checks (as that stop's name) |
 | **workers** | sessions a session starts to split its task; on the sidebar they start folded under the parent ("▸ 3 workers") | pieces, sub-sessions, children, Flock (as a button) |
 | **Find a session** (`/`) | the quick switcher: every live session, by name, branch, task or device | filter (the sidebar no longer has one), search box, jump to |

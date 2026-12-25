@@ -21,6 +21,7 @@
  *  - Pin as pane: the person can keep your list as the To-do grid pane
  *    instead; `openTodo` honours it. */
 
+import { useSyncExternalStore } from "react";
 import { useUi } from "../state/store";
 import { extensionEnabled } from "../extensions/host";
 import { COUNTED_KINDS, type NeedsYouKind, type NeedsYouRow } from "./needsYou";
@@ -126,6 +127,73 @@ export function placePill(t: TodoTally): { n: number; tone: "need" | "check"; la
   return null;
 }
 
+/** The stack's ONE count, from the very cards it holds (lib/decisions
+ * `stackTally`): what needs you, else the work to check — placePill's rule,
+ * so it is the same number the lower bar shows from lib/needsYou. */
+export function stackPill(t: { needs: number; check: number }): { n: number; tone: "need" | "check"; label: string } | null {
+  if (t.needs > 0) return { n: t.needs, tone: "need", label: needYouWords(t.needs) };
+  if (t.check > 0) return { n: t.check, tone: "check", label: t.check + " to check" };
+  return null;
+}
+
+type Pill = ReturnType<typeof stackPill>;
+/** While the stack is open it says its count here, and the lower bar's
+ * Needs you tab shows it: a card decided in the stack leaves the tab and the
+ * stack's head at once, before the server has caught up (T-034). undefined:
+ * the stack is not open; null: it is open and holds nothing. */
+let stackLive: Pill | undefined = undefined;
+const stackListeners = new Set<() => void>();
+
+/** The stack's count (`stackPill`), or undefined as it closes. */
+export function setStackPill(p: Pill | undefined): void {
+  const same = p === stackLive || (!!p && !!stackLive && p.n === stackLive.n && p.tone === stackLive.tone);
+  if (same) return;
+  stackLive = p;
+  for (const l of [...stackListeners]) l();
+}
+
+export function stackPillNow(): Pill | undefined {
+  return stackLive;
+}
+
+function subscribeStackPill(fn: () => void): () => void {
+  stackListeners.add(fn);
+  return () => stackListeners.delete(fn);
+}
+
+/** The stack's count while it is open, undefined while it is not. */
+export function useStackPill(): Pill | undefined {
+  return useSyncExternalStore(subscribeStackPill, stackPillNow, stackPillNow);
+}
+
+/** The page of Needs you in front: the stack, Your list (its Couldn't do
+ * and Left over tabs among it) or Your answers. The view says it; the lower
+ * bar's middle marks its link (T-034). */
+export type NeedsYouPage = "stack" | "yours" | "answers";
+let pageNow: NeedsYouPage = "stack";
+const pageListeners = new Set<() => void>();
+
+export function setNeedsYouPage(p: NeedsYouPage): void {
+  if (p === pageNow) return;
+  pageNow = p;
+  for (const l of [...pageListeners]) l();
+}
+
+function needsYouPageNow(): NeedsYouPage {
+  return pageNow;
+}
+
+export function useNeedsYouPage(): NeedsYouPage {
+  return useSyncExternalStore(
+    (fn) => {
+      pageListeners.add(fn);
+      return () => pageListeners.delete(fn);
+    },
+    needsYouPageNow,
+    needsYouPageNow
+  );
+}
+
 /** The Decisions item's tooltip: what it is in plain verbs, then what the
  * number counts, then the breakdown. */
 export function placeTitle(t: TodoTally, keys = ""): string {
@@ -188,10 +256,11 @@ export function openTodo(): void {
   else useUi.getState().openDialogFor("todo", "todo:list");
 }
 
-/** Open what waits on you — Decisions — starting at the focused session's
- * item (or `target`'s): the top bar's count, the bell's line, a rail chip. */
+/** Open what waits on you — Needs you — at `target`'s card (the bell's
+ * line, a rail chip, a notification); with none (the lower bar's tab,
+ * Alt+J) at the oldest card of the first group (SPEC §6.6). */
 export function openWaiting(target?: string | null): void {
-  useUi.getState().openDecisions(target ? { target } : {});
+  useUi.getState().openDecisions({ target: target || "" });
 }
 
 /** Pin as pane: remember it, open the grid pane. */

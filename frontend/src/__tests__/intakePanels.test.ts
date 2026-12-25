@@ -145,10 +145,11 @@ describe("warming", () => {
     );
   });
 
-  it("the Intake dialog warms panels and their chrome once per open", () => {
-    // Keyed on `open` alone — the shell's warm loop (useIntakeWarm) runs on a timer.
+  it("Incoming's Arrived warms panels and their chrome once per open", () => {
+    // Once per mount (the page mounts it while Incoming is open) — the
+    // shell's warm loop (useIntakeWarm) runs on a timer.
     expect(squash(src("components/intake/IntakeDialog.tsx"))).toContain(
-      "prefetchIntakePanels(); prefetchIntakeMeta(); }, [open]);"
+      "prefetchIntakePanels(); prefetchIntakeMeta(); }, []);"
     );
   });
 });

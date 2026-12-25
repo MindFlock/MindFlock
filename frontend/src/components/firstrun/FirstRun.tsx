@@ -1,6 +1,6 @@
 /** The first-run card (SPEC §10.1): one full-window card, three steps
- * (Agent · Project · First task), one question each. A lazy chunk: only a
- * first run downloads it (./FirstRunGate decides, in the main bundle).
+ * (Agent · Project · First task), one question each. ./FirstRunGate decides
+ * whether it is on screen.
  *
  * The card owns the frame and nothing a step decides:
  *   - the stepper at its top edge, and "Welcome to your flock" with the
@@ -38,6 +38,9 @@ import {
 import { Button } from "../ui/Button";
 import { ModalPortal, enterRunsVerb, trapTab, useModalFocus } from "../ui/Dialog";
 import type { FirstRunExit } from "./FirstRunGate";
+import StepAgent from "./StepAgent";
+import StepProject from "./StepProject";
+import StepTask from "./StepTask";
 import "./firstRun.css";
 
 /** What the card hands a step's body. */
@@ -48,13 +51,19 @@ export interface FirstRunStepProps {
   /** Work to do before the card moves on (Start creates the session). Resolve
    * false to stay on the step. `null` clears it. */
   setOnNext(fn: (() => boolean | Promise<boolean>) | null): void;
+  /** Continue (Start on step 3) as if it were pressed: a body's own Enter
+   * (the task box's, where Enter would otherwise be a new line). */
+  next?(): void;
+  /** Open another step: step 3's summary line goes back to the agent or the
+   * project. */
+  go?(step: FirstRunStep): void;
 }
 
 /** Each step's body; a step without one shows its question alone. */
 export const STEP_BODIES: Record<FirstRunStep, ComponentType<FirstRunStepProps> | null> = {
-  1: null,
-  2: null,
-  3: null,
+  1: StepAgent,
+  2: StepProject,
+  3: StepTask,
 };
 
 /** May the card go on before the body says anything? Steps 1 and 2 have a
@@ -187,6 +196,12 @@ export default function FirstRun({ initialStep, onStep, onClose, inline }: First
 
   const q = FIRST_RUN_QUESTIONS[step];
   const Body = STEP_BODIES[step];
+  const goFromBody = useCallback(
+    (to: FirstRunStep) => {
+      if (!busy && to !== step) go(to);
+    },
+    [busy, step, go]
+  );
   const setOnNext = useCallback((fn: (() => boolean | Promise<boolean>) | null) => {
     onNextRef.current = fn;
   }, []);
@@ -235,7 +250,7 @@ export default function FirstRun({ initialStep, onStep, onClose, inline }: First
             </div>
             {Body ? (
               <div className="fr-body" ref={body}>
-                <Body step={step} setReady={setReady} setOnNext={setOnNext} />
+                <Body step={step} setReady={setReady} setOnNext={setOnNext} next={() => void next()} go={goFromBody} />
               </div>
             ) : null}
           </div>

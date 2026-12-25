@@ -14,7 +14,7 @@ import type { Config } from "../api/types";
 import { extensionEnabled, extensionOffText, runAppExtCommand, runCommand } from "../extensions/host";
 import { buildPaletteActions } from "../components/palette/CommandPalette";
 import type { PaletteAction } from "../components/palette/paletteRank";
-import type { SettingsScreen } from "../components/settings/SettingsDialog";
+import type { ScreenKey, SettingsScreen } from "../components/settings/SettingsDialog";
 import { extensionsNow, queryClient } from "../state/queries";
 import { displayName, useUi, type DialogName } from "../state/store";
 import { prefSnapshot, setAssistantPref } from "./assistantPrefs";
@@ -74,7 +74,7 @@ function openNamedDialog(name: string, target: string | null = null): void {
 }
 
 /** Settings' screens (SettingsDialog SCREENS keys), with their labels. */
-export const ASSISTANT_SETTINGS_SCREENS: Record<Exclude<SettingsScreen, "traffic">, string> = {
+export const ASSISTANT_SETTINGS_SCREENS: Record<Exclude<ScreenKey, "traffic">, string> = {
   general: "General",
   connections: "Connections",
   notifications: "Notifications",
@@ -96,6 +96,7 @@ export const ASSISTANT_SETTINGS_SCREENS: Record<Exclude<SettingsScreen, "traffic
   doctor: "Doctor",
   logs: "System logs",
   advanced: "Updates & restart",
+  experimental: "Experimental",
 };
 
 // --- names ----------------------------------------------------------------------- //

@@ -890,7 +890,7 @@ export function TemplateEditor(p: TemplateEditorProps) {
 
         <div className="rt-row rt-row-top" id="tpl-autopilot-row">
           <span className="rt-label" id="tpl-autopilot-label">
-            Goes as far as
+            Route
           </span>
           <div className="rt-ctl tpl-fast-track">
             <span className="muted tpl-autopilot-hint">

@@ -2,7 +2,7 @@
 /** Round 5's tours: the registry (lib/tours), the coach mark
  * (onboarding/CoachTour), when one opens by itself (onboarding/useAutoTour),
  * that every exit marks it seen, the welcome card that hands over to the
- * Welcome tour, and the top bar's calm first hour (lib/calm topBarQuiet). */
+ * Welcome tour, and the top bar's calm first hour. */
 
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -11,13 +11,14 @@ import COACH_SRC from "../components/onboarding/CoachTour.tsx?raw";
 import AUTO_SRC from "../components/onboarding/useAutoTour.ts?raw";
 import WELCOME_SRC from "../components/onboarding/WelcomeTour.tsx?raw";
 import TOPBAR_SRC from "../components/TopBar.tsx?raw";
+import CALM_SRC from "../lib/calm.ts?raw";
 import GENERAL_SRC from "../components/settings/screens/General.tsx?raw";
 import PALETTE_SRC from "../components/palette/CommandPalette.tsx?raw";
-import SETTINGS_DIALOG_SRC from "../components/settings/SettingsDialog.tsx?raw";
+import SETTINGS_PAGE_SRC from "../components/settings/SettingsPage.tsx?raw";
+import SETTINGS_NAV_SRC from "../components/settings/SettingsNav.tsx?raw";
 import CONNECTIONS_SRC from "../components/settings/screens/Connections.tsx?raw";
 import CODING_SRC from "../components/settings/screens/CodingCli.tsx?raw";
 import WORKSPACE_SRC from "../components/settings/screens/Workspace.tsx?raw";
-import SETTINGS_MODE_SRC from "../components/settings/settingsMode.tsx?raw";
 import PEOPLE_SRC from "../components/settings/screens/PeerLinks.tsx?raw";
 import PEER_CARD_SRC from "../components/settings/screens/peer/PeerLinkCard.tsx?raw";
 import JOINT_SRC from "../components/settings/screens/peer/JointTask.tsx?raw";
@@ -38,7 +39,6 @@ const { TOURS, TOUR_IDS, isTourId } = await import("../lib/tours");
 const { CoachTour, placeCard, findTarget, revealTarget } = await import("../components/onboarding/CoachTour");
 const { TourButton } = await import("../components/onboarding/TourButton");
 const { autoTourDue } = await import("../components/onboarding/useAutoTour");
-const { topBarQuiet } = await import("../lib/calm");
 const { useUi } = await import("../state/store");
 
 describe("the tours registry", () => {
@@ -135,7 +135,7 @@ describe("the tours registry", () => {
       "#settings-search",
       "settings-default-agent",
       "settings-worktrees",
-      "settings-advanced",
+      "settings-sections",
       "settings-tours",
     ]);
     // the screen each step shows: the first is why "?" restarts on Connections
@@ -199,13 +199,13 @@ describe("the Settings tour's hooks live on its screens", () => {
     expect(CONNECTIONS_SRC).toContain('c.kind === "github" && !githubOnButton ? "settings-github"');
     expect(CODING_SRC).toContain('<label className="set-row" data-tour="settings-default-agent">');
     expect(WORKSPACE_SRC).toMatch(/id="workspace-paths"\s+data-tour="settings-worktrees"/);
-    expect(SETTINGS_MODE_SRC).toContain('<div className="set-mode-foot" data-tour="settings-advanced">');
+    expect(SETTINGS_NAV_SRC).toContain('<div className="set-nav-list" data-tour="settings-sections">');
     expect(GENERAL_SRC).toContain('id="general-tours" data-tour="settings-tours"');
   });
 
   it("Settings follows the tour step's screen", () => {
-    expect(SETTINGS_DIALOG_SRC).toContain('s.coachTour?.id === "settings" ? s.coachTour.step : -1');
-    expect(SETTINGS_DIALOG_SRC).toContain("TOURS.settings.steps[tourStep]?.screen");
+    expect(SETTINGS_PAGE_SRC).toContain('s.coachTour?.id === "settings" ? s.coachTour.step : -1');
+    expect(SETTINGS_PAGE_SRC).toContain("TOURS.settings.steps[tourStep]?.screen");
   });
 });
 
@@ -456,20 +456,10 @@ describe("the ? button and the replays", () => {
 });
 
 describe("the top bar in the calm first hour", () => {
-  it("Schedule is always on the bar; empty, it is only drawn quiet while calm", () => {
-    expect(topBarQuiet({ calm: true, templates: 0 })).toEqual({ schedule: true });
-    expect(topBarQuiet({ calm: true, templates: 2 })).toEqual({ schedule: false });
-  });
-
-  it("it is never quiet once the first hour is over", () => {
-    expect(topBarQuiet({ calm: false, templates: 0 })).toEqual({ schedule: false });
-  });
-
-  it("both buttons always render; the rule only adds tb-quiet (muted, still labelled)", () => {
-    expect(TOPBAR_SRC).not.toMatch(/\{shows\.(verify|schedule) &&/);
-    // Verify has no button any more (docs/behaviors.md §4).
-    expect(TOPBAR_SRC).not.toContain("quiet.verify");
-    expect(TOPBAR_SRC).toContain('className={"tb-item" + (quiet.schedule ? " tb-quiet" : "") + (isFolded("schedule") ? " tb-folded" : "")}');
-    expect(TOPBAR_SRC).toContain("calm: useCalm(),");
+  it("nothing on the upper bar is drawn quiet: Schedule has no button there since 1.0 (T-019), so the rule went with it", () => {
+    expect(TOPBAR_SRC).not.toContain("tb-quiet");
+    expect(TOPBAR_SRC).not.toContain("useCalm");
+    expect(CALM_SRC).not.toContain("topBarQuiet");
   });
 });
+

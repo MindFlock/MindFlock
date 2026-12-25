@@ -148,7 +148,7 @@ describe("threadOpen", () => {
   beforeEach(() => {
     picked.length = 0;
     setSessionSelector((t, o) => picked.push([t, o]));
-    useUi.setState({ fastTrackMenu: { title: "api" }, threadComposeTarget: null });
+    useUi.setState({ threadComposeTarget: null });
   });
   afterEach(() => setSessionSelector(selectSession));
 
@@ -158,12 +158,11 @@ describe("threadOpen", () => {
     expect(useUi.getState().lastTab.api).toBe("thread");
   });
 
-  it("addresses the composer (default: the session itself) and closes the ⏩ picker", () => {
+  it("addresses the composer (default: the session itself)", () => {
     useUi.getState().threadOpen("api");
     const a = useUi.getState().threadComposeTarget!;
     expect(a.title).toBe("api");
     expect(a.to).toBe("api");
-    expect(useUi.getState().fastTrackMenu).toBeNull();
     useUi.getState().threadOpen("api", { composeTo: "api-search" });
     const b = useUi.getState().threadComposeTarget!;
     expect(b.to).toBe("api-search");
@@ -187,7 +186,7 @@ describe("threadOpen", () => {
 describe("Ctrl+K S / F / T", () => {
   it("are bound, and to the letters the spec reserves", () => {
     expect(CHORDS.s.desc).toBe("Message…");
-    expect(CHORDS.f.desc).toBe("Goes as far as…");
+    expect(CHORDS.f.desc).toBe("Route…");
     expect(CHORDS.t.desc).toMatch(/^Team run/);
   });
 

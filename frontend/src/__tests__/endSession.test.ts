@@ -205,9 +205,10 @@ describe("Ctrl+W / Delete guard: dialogs and overlays", () => {
     expect(endShortcutAllowed()).toBe(true);
   });
 
-  it("still counts the keyboard-holding popovers that are not dialogs (bell, ⏩ picker, Prompts menu, break screen)", () => {
+  it("still counts the keyboard-holding popovers that are not dialogs (bell, Prompts menu, break screen)", () => {
     useUi.setState({ focused: "sess-A" } as never);
-    for (const id of ["notif-pop", "fast-track-menu", "prompts-menu", "break-screen"]) {
+    // (The ⏩ picker, "fast-track-menu", is gone with the ⏩ button: T-042.)
+    for (const id of ["notif-pop", "prompts-menu", "break-screen"]) {
       withDom({ byId: { [id]: el("DIV") } });
       expect(endShortcutAllowed(), id).toBe(false);
       withDom({ byId: { [id]: el("DIV", { className: "hidden" }) } });

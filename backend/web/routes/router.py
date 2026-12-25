@@ -1,5 +1,7 @@
-"""The Router window: one chat box that sends each prompt to the right
-session (``core.prompt_router``; docs/web-api.md "Router").
+"""Sending to a session: the engine behind the top box's and the work box's
+sends (``core.prompt_router``; docs/web-api.md "Sending to a session"). The
+paths keep their 0.x ``/api/router`` names (the CLI, the phone and saved
+links call them); the window they once served is gone (T-056).
 
 * ``GET /api/router`` → ``{"items": [line, …], "ask_first"}``: the history
   (oldest first, the last 200) and the "Always ask before sending" switch.
@@ -190,7 +192,7 @@ async def router_send(payload: dict, request: Request) -> JSONResponse:
         entry["status"] = "failed"
         entry["error"] = str(body.get("error") or "HTTP %d" % status)[:300]
     if not ok and body.get("memory_confirm"):
-        # Nothing happened yet: the window asks "Start anyway?" and resends.
+        # Nothing happened yet: the caller asks "Start anyway?" and resends.
         return JSONResponse({"result": body}, status_code=status)
     item = await asyncio.to_thread(_router.record, entry)
     return JSONResponse(

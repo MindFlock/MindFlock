@@ -1,0 +1,566 @@
+/** First run, step 2: "Which project?" (SPEC §10.1, row 2).
+ *
+ * The card (./FirstRun) draws the question, the line under it and the
+ * footer; this is the body under them:
+ *   - the git repos found on this computer, most recently changed first
+ *     (GET /api/repos/recent): the name, its branch and "changed 2 h ago",
+ *     the path; the first is picked already, so Continue is one click;
+ *   - Choose another folder… (the New dialog's folder browser, inline: the
+ *     card is the top layer, so nothing it needs opens under it) ·
+ *     Clone from a URL… (POST /api/repos/clone) · Start an empty project
+ *     (a new folder and git repo, made when Start creates the session);
+ *     with no repo found, the last two lead;
+ *   - without git, one note: sessions still run, in the folder itself.
+ *
+ * The pick is kept (firstRunProject) for step 3, which names it on its
+ * summary line and starts the session in it, and survives a reload. */
+
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { api } from "../../api/client";
+import { Icon } from "../../icons";
+import { queryClient } from "../../state/queries";
+import { FolderBrowser } from "../dialogs/newSession/FolderBrowser";
+import { Button } from "../ui/Button";
+import { Field } from "../ui/Field";
+import type { FirstRunStepProps } from "./FirstRun";
+import "./stepProject.css";
+
+// --- The words (exact copy, SPEC §10.1 and §10.4) ---------------------------
+
+export const NO_GIT_LINE = "Git isn't installed — sessions still run, but in the folder itself.";
+export const NONE_FOUND_LINE = "No projects found on this computer yet.";
+export const CHOOSE_FOLDER = "Choose another folder…";
+export const CLONE_URL = "Clone from a URL…";
+export const START_EMPTY = "Start an empty project";
+
+// --- The data ---------------------------------------------------------------
+
+/** One folder GET /api/repos/recent offers. */
+export interface RecentRepo {
+  path: string;
+  name: string;
+  is_git: boolean;
+  source: string;
+  /** The checked-out branch ("" for a plain folder). */
+  branch: string;
+  /** Epoch seconds; 0 when unknown. */
+  changed_at: number;
+  /** Its origin is on github.com. */
+  github: boolean;
+}
+
+export interface RecentRepos {
+  repos: RecentRepo[];
+  home: string;
+  /** Whether git is installed. */
+  git: boolean;
+}
+
+export const RECENT_KEY = ["repos-recent"] as const;
+
+/** What the person picked: a folder that is there, or an empty project made
+ * when Start creates the session. */
+export type ProjectPick =
+  | { kind: "repo"; path: string; name: string; branch: string; github: boolean; isGit: boolean }
+  | { kind: "empty"; path: string; name: string };
+
+const PICK_KEY = "mf_first_run_project";
+let picked: ProjectPick | null | undefined;
+
+/** The project step 2 picked, kept for step 3 (and a reload). */
+export const firstRunProject = {
+  get(): ProjectPick | null {
+    if (picked !== undefined) return picked;
+    try {
+      const raw = globalThis.localStorage?.getItem(PICK_KEY);
+      const v = raw ? (JSON.parse(raw) as ProjectPick) : null;
+      picked = v && typeof v.path === "string" && v.path ? v : null;
+    } catch {
+      picked = null;
+    }
+    return picked;
+  },
+  set(p: ProjectPick | null): void {
+    picked = p;
+    try {
+      if (p) globalThis.localStorage?.setItem(PICK_KEY, JSON.stringify(p));
+      else globalThis.localStorage?.removeItem(PICK_KEY);
+    } catch {
+      /* private mode: kept for this page only */
+    }
+  },
+};
+
+/** GET /api/repos/recent, shared by steps 2 and 3. */
+export function useRecentRepos() {
+  return useQuery(
+    { queryKey: RECENT_KEY, queryFn: () => api<RecentRepos>("/api/repos/recent"), staleTime: 60_000 },
+    queryClient
+  );
+}
+
+// --- Pure helpers (vitest) ----------------------------------------------------
+
+/** "changed 2 h ago", "changed yesterday", "changed 3 days ago"; "" when
+ * unknown. */
+export function changedWords(ts: number, now = Date.now() / 1000): string {
+  if (!ts) return "";
+  const s = Math.max(0, now - ts);
+  if (s < 60) return "changed just now";
+  if (s < 3600) return `changed ${Math.floor(s / 60)} min ago`;
+  if (s < 86400) return `changed ${Math.floor(s / 3600)} h ago`;
+  const d = Math.floor(s / 86400);
+  if (d === 1) return "changed yesterday";
+  if (d < 30) return `changed ${d} days ago`;
+  const m = Math.floor(d / 30);
+  if (m < 12) return m === 1 ? "changed a month ago" : `changed ${m} months ago`;
+  return "changed over a year ago";
+}
+
+/** A path with the home folder written as ~. */
+export function tildePath(path: string, home: string): string {
+  if (!home) return path;
+  const h = home.replace(/[\\/]+$/, "");
+  if (path === h) return "~";
+  if (path.startsWith(h + "/") || path.startsWith(h + "\\")) return "~" + path.slice(h.length);
+  return path;
+}
+
+/** The last part of a path. */
+export function leaf(path: string): string {
+  return path.replace(/[\\/]+$/, "").split(/[\\/]/).pop() || path;
+}
+
+function join(dir: string, name: string): string {
+  const sep = dir.includes("\\") && !dir.includes("/") ? "\\" : "/";
+  return dir.replace(/[\\/]+$/, "") + sep + name;
+}
+
+/** Where a clone or an empty project goes: beside the most recently changed
+ * repo, else ~/code. */
+export function newProjectParent(repos: readonly RecentRepo[], home: string): string {
+  const h = home.replace(/[\\/]+$/, "");
+  const first = repos.find((r) => r.is_git);
+  if (first) {
+    const path = first.path.replace(/[\\/]+$/, "");
+    const parent = path.slice(0, path.length - leaf(path).length).replace(/[\\/]+$/, "");
+    if (parent && parent !== h) return parent;
+  }
+  return join(h || "~", "code");
+}
+
+/** The folder name a clone of `url` gets (the server's rule:
+ * project_pick.repo_name). */
+export function repoNameOf(url: string): string {
+  let t = url.trim().replace(/\/+$/, "");
+  if (t.endsWith(".git")) t = t.slice(0, -4);
+  const last = t ? t.split(/[/:]/).pop() || "" : "";
+  return last.replace(/[^A-Za-z0-9._-]/g, "-").replace(/^[.-]+|[.-]+$/g, "");
+}
+
+/** A folder name a person may give an empty project ("" = fine). */
+export function nameProblem(name: string): string {
+  const n = name.trim();
+  if (!n) return "Give it a name.";
+  if (/[\\/]/.test(n)) return "Just a name, no slashes.";
+  if (n === "." || n === "..") return "Give it a name.";
+  return "";
+}
+
+/** The pick for a listed repo. */
+export function pickOf(r: RecentRepo): ProjectPick {
+  return { kind: "repo", path: r.path, name: r.name || leaf(r.path), branch: r.branch, github: r.github, isGit: r.is_git };
+}
+
+/** The repo list's rows: what the server found, in its order, then a folder
+ * chosen or cloned here (or kept from before a reload) that it doesn't
+ * list, on top. */
+export function listRows(found: readonly RecentRepo[], added: readonly RecentRepo[]): RecentRepo[] {
+  const known = new Set(found.map((r) => r.path));
+  const seen = new Set<string>();
+  const out: RecentRepo[] = [];
+  for (const r of [...added.filter((a) => !known.has(a.path)), ...found]) {
+    if (seen.has(r.path)) continue;
+    seen.add(r.path);
+    out.push(r);
+  }
+  return out;
+}
+
+/** How many repos show before "Show all". */
+export const LIST_COUNT = 4;
+
+type Panel = "" | "folder" | "clone" | "empty";
+
+// --- The step -------------------------------------------------------------------
+
+export default function StepProject({ setReady }: FirstRunStepProps) {
+  const { data, isError, refetch } = useRecentRepos();
+  const [pick, setPickState] = useState<ProjectPick | null>(() => firstRunProject.get());
+  // A folder chosen or cloned here; a stored pick from before a reload
+  // keeps its row even when the server's list no longer has it.
+  const [added, setAdded] = useState<RecentRepo[]>(() => {
+    const p = firstRunProject.get();
+    return p?.kind === "repo"
+      ? [{ path: p.path, name: p.name, is_git: p.isGit, source: "chosen", branch: p.branch, changed_at: 0, github: p.github }]
+      : [];
+  });
+  const [panel, setPanel] = useState<Panel>("");
+  const [showAll, setShowAll] = useState(false);
+
+  const home = data?.home || "";
+  const rows = useMemo(() => listRows(data?.repos || [], added), [data, added]);
+
+  const setPick = (p: ProjectPick | null) => {
+    firstRunProject.set(p);
+    setPickState(p);
+  };
+
+  // Prefilled: the most recently changed repo, once the list is in; with
+  // none found, an empty project (its name box open), so Continue is still
+  // one click.
+  useEffect(() => {
+    if (pick || !data) return;
+    if (rows[0]) setPick(pickOf(rows[0]));
+    else setPanel("empty");
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [data]);
+
+  // Continue needs a project.
+  const [emptyOk, setEmptyOk] = useState(true);
+  useEffect(() => {
+    setReady(!!pick && (pick.kind !== "empty" || emptyOk));
+  }, [pick, emptyOk, setReady]);
+
+  const addRepo = (r: RecentRepo) => {
+    setAdded((a) => [r, ...a.filter((x) => x.path !== r.path)]);
+    setPick(pickOf(r));
+    setPanel("");
+  };
+
+  const parent = newProjectParent(rows, home);
+  const none = !!data && rows.length === 0;
+  const shown = showAll || rows.length <= LIST_COUNT + 1 ? rows : rows.slice(0, LIST_COUNT);
+
+  return (
+    <StepProjectBody
+      loading={!data && !isError}
+      loadFailed={isError && !data}
+      onRetry={() => void refetch()}
+      rows={shown}
+      hidden={rows.length - shown.length}
+      onShowAll={() => setShowAll(true)}
+      home={home}
+      git={data ? data.git : true}
+      none={none}
+      pick={pick}
+      onPick={(r) => {
+        setPick(pickOf(r));
+        setPanel("");
+      }}
+      panel={panel}
+      onPanel={(p) => {
+        const to: Panel = panel === p ? "" : p;
+        setPanel(to);
+        // Leaving the empty project puts the pick back on the list.
+        if (to !== "empty" && pick?.kind === "empty") setPick(rows[0] ? pickOf(rows[0]) : null);
+      }}
+      parent={parent}
+      onAdd={addRepo}
+      onEmpty={(p, ok) => {
+        setEmptyOk(ok);
+        setPick(p);
+      }}
+    />
+  );
+}
+
+// --- The view (pure props, so vitest renders it) ----------------------------
+
+export interface StepProjectViewProps {
+  loading: boolean;
+  loadFailed: boolean;
+  onRetry(): void;
+  rows: RecentRepo[];
+  /** Repos left out until Show all. */
+  hidden: number;
+  onShowAll(): void;
+  home: string;
+  git: boolean;
+  /** Nothing found: the last two ways lead. */
+  none: boolean;
+  pick: ProjectPick | null;
+  onPick(r: RecentRepo): void;
+  panel: Panel;
+  onPanel(p: Exclude<Panel, "">): void;
+  /** Where a clone or an empty project goes. */
+  parent: string;
+  onAdd(r: RecentRepo): void;
+  onEmpty(p: ProjectPick | null, ok: boolean): void;
+  /** The clock for "changed …" (epoch seconds; default now). */
+  now?: number;
+}
+
+export function StepProjectBody(props: StepProjectViewProps) {
+  const { rows, home, pick, panel, none } = props;
+  // Esc inside a panel closes the panel, not the card.
+  const panelKeys = (e: KeyboardEvent<HTMLDivElement>) => {
+    if (e.key === "Escape") {
+      e.stopPropagation();
+      e.preventDefault();
+      props.onPanel(panel as Exclude<Panel, "">);
+    }
+  };
+  const ways: { id: Exclude<Panel, "">; label: string; icon: "folder" | "cloud" | "plus" }[] = [
+    { id: "folder", label: CHOOSE_FOLDER, icon: "folder" },
+    { id: "clone", label: CLONE_URL, icon: "cloud" },
+    { id: "empty", label: START_EMPTY, icon: "plus" },
+  ];
+  const order = none ? [ways[2], ways[1], ways[0]] : ways;
+  return (
+    <div className="fr-project-step">
+      {!props.git ? (
+        <p className="fr-project-note" role="note">
+          <Icon name="help" size={14} />
+          {NO_GIT_LINE}
+        </p>
+      ) : null}
+      {props.loading ? <p className="fr-project-note">Looking for your projects…</p> : null}
+      {props.loadFailed ? (
+        <p className="fr-project-note">
+          Couldn't look for your projects.{" "}
+          <Button variant="quiet" size="sm" onClick={props.onRetry}>
+            Try again
+          </Button>
+        </p>
+      ) : null}
+      {none ? <p className="fr-project-note">{NONE_FOUND_LINE}</p> : null}
+      {rows.length ? (
+        <div className="fr-repos" role="radiogroup" aria-label="Your projects">
+          {rows.map((r) => {
+            const on = pick?.kind === "repo" && pick.path === r.path;
+            const facts = [r.branch, changedWords(r.changed_at, props.now)].filter(Boolean).join(" · ");
+            return (
+              <button
+                key={r.path}
+                type="button"
+                role="radio"
+                aria-checked={on}
+                className={"fr-repo" + (on ? " is-on" : "")}
+                onClick={() => props.onPick(r)}
+                title={r.path}
+              >
+                <Icon name={r.is_git ? "branch" : "folder"} size={14} />
+                <b className="fr-repo-name">{r.name || leaf(r.path)}</b>
+                <span className="fr-repo-facts">{facts}</span>
+                <span className="fr-repo-path">
+                  <bdi>{tildePath(r.path, home)}</bdi>
+                </span>
+              </button>
+            );
+          })}
+          {props.hidden > 0 ? (
+            <Button variant="quiet" size="sm" className="fr-repo-more" onClick={props.onShowAll}>
+              Show all {rows.length + props.hidden}
+            </Button>
+          ) : null}
+        </div>
+      ) : null}
+      <div className="fr-ways">
+        {order.map((w) => (
+          <Button
+            key={w.id}
+            variant={none && w.id !== "folder" ? "secondary" : "quiet"}
+            icon={w.icon}
+            aria-expanded={panel === w.id}
+            className={"fr-way" + (panel === w.id ? " is-open" : "")}
+            onClick={() => props.onPanel(w.id)}
+          >
+            {w.label}
+          </Button>
+        ))}
+      </div>
+      {panel ? (
+        <div className="fr-panel" onKeyDown={panelKeys}>
+          {panel === "folder" ? <ChooseFolder home={home} onAdd={props.onAdd} /> : null}
+          {panel === "clone" ? <CloneUrl parent={props.parent} home={home} git={props.git} onAdd={props.onAdd} /> : null}
+          {panel === "empty" ? (
+            <EmptyProject parent={props.parent} home={home} pick={pick} onEmpty={props.onEmpty} git={props.git} />
+          ) : null}
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+// --- Choose another folder… ---------------------------------------------------
+
+function ChooseFolder({ home, onAdd }: { home: string; onAdd(r: RecentRepo): void }) {
+  const [sel, setSel] = useState(home);
+  const [error, setError] = useState("");
+  const use = async (path: string) => {
+    setError("");
+    try {
+      const c = await api<{ path: string; exists: boolean; is_dir: boolean; is_git: boolean }>(
+        "/api/repos/check?path=" + encodeURIComponent(path)
+      );
+      if (!c.exists || !c.is_dir) {
+        setError("That folder isn't there any more.");
+        return;
+      }
+      onAdd({ path: c.path || path, name: leaf(c.path || path), is_git: !!c.is_git, source: "chosen", branch: "", changed_at: 0, github: false });
+    } catch (e) {
+      setError((e as Error).message || "Couldn't open that folder.");
+    }
+  };
+  return (
+    <div className="fr-browse">
+      <FolderBrowser initialPath={home} selected={sel} onSelect={setSel} onPick={(p) => void use(p)} />
+      {error ? (
+        <p className="fr-panel-error" role="alert">
+          {error}
+        </p>
+      ) : null}
+    </div>
+  );
+}
+
+// --- Clone from a URL… ----------------------------------------------------------
+
+function CloneUrl({ parent, home, git, onAdd }: { parent: string; home: string; git: boolean; onAdd(r: RecentRepo): void }) {
+  const [url, setUrl] = useState("");
+  const [into, setInto] = useState("");
+  const [edited, setEdited] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const urlRef = useRef<HTMLInputElement>(null);
+  useEffect(() => urlRef.current?.focus({ preventScroll: true }), []);
+  const name = repoNameOf(url);
+  const dest = edited ? into : name ? join(parent, name) : "";
+  const go = async () => {
+    if (!url.trim() || !dest.trim() || busy) return;
+    setBusy(true);
+    setError("");
+    try {
+      const made = await api<RecentRepo>("/api/repos/clone", { json: { url: url.trim(), path: expandTilde(dest, home) } });
+      onAdd(made);
+    } catch (e) {
+      setError((e as Error).message || "The clone didn't work.");
+    } finally {
+      setBusy(false);
+    }
+  };
+  const keys = (e: KeyboardEvent<HTMLDivElement>) => {
+    if (e.key === "Enter" && !e.shiftKey && !e.altKey) {
+      e.preventDefault();
+      e.stopPropagation();
+      void go();
+    }
+  };
+  return (
+    <div className="fr-form" onKeyDown={keys}>
+      <Field
+        inputRef={urlRef}
+        label="Repository URL"
+        icon="cloud"
+        placeholder="https://github.com/you/project or git@github.com:you/project.git"
+        value={url}
+        onChange={setUrl}
+        disabled={busy || !git}
+        spellCheck={false}
+        autoComplete="off"
+      />
+      <div className="fr-form-row">
+        <span className="fr-form-label">Into</span>
+        <Field
+          label="Clone into"
+          icon="folder"
+          className="fr-form-grow"
+          value={tildePath(dest, home)}
+          onChange={(v) => {
+            setEdited(true);
+            setInto(expandTilde(v, home));
+          }}
+          disabled={busy || !git}
+          spellCheck={false}
+          autoComplete="off"
+        />
+        <Button variant="secondary" onClick={() => void go()} disabled={busy || !git || !url.trim() || !dest.trim()}>
+          {busy ? "Cloning…" : "Clone"}
+        </Button>
+      </div>
+      {error ? (
+        <p className="fr-panel-error" role="alert">
+          {error}
+        </p>
+      ) : null}
+    </div>
+  );
+}
+
+function expandTilde(p: string, home: string): string {
+  return home && (p === "~" || p.startsWith("~/")) ? home.replace(/\/+$/, "") + p.slice(1) : p;
+}
+
+// --- Start an empty project -------------------------------------------------------
+
+function EmptyProject({
+  parent,
+  home,
+  pick,
+  git,
+  onEmpty,
+}: {
+  parent: string;
+  home: string;
+  pick: ProjectPick | null;
+  git: boolean;
+  onEmpty(p: ProjectPick | null, ok: boolean): void;
+}) {
+  const [name, setName] = useState(pick?.kind === "empty" ? pick.name : "my-project");
+  const [taken, setTaken] = useState(false);
+  const ref = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    ref.current?.focus({ preventScroll: true });
+    ref.current?.select();
+  }, []);
+  const problem = nameProblem(name);
+  const path = join(parent, name.trim());
+
+  // The pick follows the name; a folder already there can't be a new project.
+  useEffect(() => {
+    let live = true;
+    if (problem) {
+      onEmpty(null, false);
+      return;
+    }
+    onEmpty({ kind: "empty", path, name: name.trim() }, !taken);
+    const t = window.setTimeout(() => {
+      void api<{ exists: boolean }>("/api/repos/check?path=" + encodeURIComponent(path))
+        .then((c) => {
+          if (!live) return;
+          setTaken(!!c.exists);
+          onEmpty({ kind: "empty", path, name: name.trim() }, !c.exists);
+        })
+        .catch(() => {});
+    }, 250);
+    return () => {
+      live = false;
+      window.clearTimeout(t);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [path, problem]);
+
+  return (
+    <div className="fr-form">
+      <div className="fr-form-row">
+        <span className="fr-form-label">Name</span>
+        <Field inputRef={ref} label="Project name" className="fr-form-grow" value={name} onChange={setName} invalid={!!problem || taken} spellCheck={false} autoComplete="off" />
+      </div>
+      <p className={"fr-panel-line" + (problem || taken ? " is-bad" : "")} aria-live="polite">
+        {problem || (taken ? `There's already a folder at ${tildePath(path, home)}. Pick it from the list, or give another name.` : `Makes ${tildePath(path, home)}${git ? ", a new git repo," : ""} when the agent starts.`)}
+      </p>
+    </div>
+  );
+}

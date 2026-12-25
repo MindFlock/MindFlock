@@ -1347,7 +1347,7 @@ doesn't count.
 
 → `{title, autopilot: {depth, state, step, reason, note, url, …}, hint}`, or
 `{title, autopilot: null, stopped}` for `off`. Arms MindFlock's own Goes as far as
-(`POST /api/instances/{title}/fast-track`, the alias of the `/lane` route the ⏩ picker calls; `DELETE` for
+(`POST /api/instances/{title}/fast-track`, the alias of the `/lane` route the Route tab and the lane routes call; `DELETE` for
 `off`). Goes as far as waits until the agent's turn has ended and stayed idle
 for 30 s with nothing queued (also before its first push or PR when git
 already reads committed, since an agent merging its base mid-turn looks

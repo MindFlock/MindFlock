@@ -207,16 +207,13 @@ describe("several at once", () => {
 });
 
 describe("wiring", () => {
-  it("Shared files is a sidebar row (Open / Add, a calm count) — nothing of it on the top bar", () => {
-    // Gone from the top bar: no button, no ⋯ row, no dot; ⋯ is only the fold.
+  it("Shared files is a sidebar row (Open / Add, a calm count) and a row of the upper bar's ⋯ More (SPEC §5.1) — no button of its own", () => {
+    // No button, no dot on the bar; ⋯ More holds it, with its key (Alt+H).
     expect(TOPBAR).not.toContain('id="hub-btn"');
     expect(TOPBAR).not.toContain('data-fold="hub"');
-    expect(TOPBAR).not.toContain('key: "hub"');
-    expect(TOPBAR).not.toContain("Shared files</span>");
-    expect(TOPBAR).not.toContain("moreAlways");
     expect(TOPBAR).not.toContain("tb-new-dot");
-    expect(TOPBAR).not.toContain("useHub");
-    expect(TOPBAR).toContain("{hasFolded && (");
+    expect(TOPBAR).toContain('row("shared", "Shared files", "shared", "hub", a.sharedFiles),');
+    expect(TOPBAR).toContain("sharedFiles: () => useHubUi.getState().toggle(),");
     // The sidebar row: the bar key "hub" renders HubBar.
     expect(BARS).toMatch(/case "hub":[\s\S]*?return <HubBar \/>;/);
     expect(HUBBAR).toContain('id="hub-bar"');

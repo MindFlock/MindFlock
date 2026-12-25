@@ -120,8 +120,25 @@ def test_needs_you_7_has_one_card_of_each_kind():
 def test_routes_running_has_a_two_and_a_five_stop_route_and_a_failed_stop():
     sc = scenarios.get("routes-running")
     sizes = sorted(len(scenarios.ROUTES[r]["steps"]) for r in sc["routes"])
-    assert sizes == [2, 2, 5]
+    assert sizes == [2, 2, 2, 2, 5]
     assert "failed" in sc["routes"]
+
+
+def test_routes_running_fills_each_group_of_the_running_list():
+    # Seven sessions: Working (2-stop, 5-stop, the Push lane), Needs you (a
+    # failed stop, a pause before Push, an Open a PR lane that asks),
+    # Finished today (a finished route).
+    sc = scenarios.get("routes-running")
+    assert len(sc["sessions"]) == 7
+    want = {scenarios.ROUTES[r]["want"][-1] for r in sc["routes"]}
+    assert want == {"running", "halted", "done"}
+    assert [f.__name__ for f in sc["after"]] == [
+        "lane_billing-export_pr",
+        "lane_orchestrator_push",
+    ]
+    routed = {scenarios.ROUTES[r]["session"] for r in sc["routes"]}
+    laned = {"billing-export", "orchestrator"}
+    assert routed | laned == set(sc["sessions"]) and not routed & laned
 
 
 def test_first_runs_are_not_onboarded_and_differ_in_the_agent():

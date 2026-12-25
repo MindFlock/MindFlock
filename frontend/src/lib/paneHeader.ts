@@ -56,7 +56,7 @@ export const TAB_ICON: Record<PaneTabId, IconName> = {
   flight: "route",
   thread: "send",
 };
-export type PaneButtonId = "fasttrack" | "copy" | "history" | "next" | "cost" | "diffstat" | "memory" | "hide";
+export type PaneButtonId = "copy" | "history" | "next" | "cost" | "diffstat" | "memory" | "hide";
 export type PaneItemId = PaneTabId | PaneButtonId;
 
 export interface PaneItemDef {
@@ -80,7 +80,7 @@ export const PANE_TABS: PaneItemDef[] = [
     id: "map",
     kind: "tab",
     label: "Map",
-    note: "A picture of the code: where each agent is working, what could break, and which folders an agent may touch. Off, it still shows up by itself when it helps (a merge with conflicts, a rule hit, a plan to approve)",
+    note: "A picture of the code: where each agent is working, what could break, and which folders an agent may touch. Only with Settings › Experimental › Code tree on; then, off here, it still shows up by itself when it helps (a merge with conflicts, a rule hit, a plan to approve)",
     on: false,
   },
   {
@@ -93,7 +93,6 @@ export const PANE_TABS: PaneItemDef[] = [
 ];
 
 export const PANE_BUTTONS: PaneItemDef[] = [
-  { id: "fasttrack", kind: "button", label: "Goes as far as", note: "Where the session goes when its turn ends: commit, push, PR…", on: false },
   { id: "copy", kind: "button", label: "Copy entire history", note: "The open terminal tab's whole scrollback to the clipboard", on: false },
   { id: "next", kind: "button", label: "Next step (Commit…)", note: "The guided button: Commit…, then Push, then Open PR", on: false },
   { id: "history", kind: "button", label: "History", note: "Scroll and select the full history like a page", on: false },
@@ -233,8 +232,6 @@ export interface PaneHeaderCtx {
   calm: boolean;
   /** Queue state worth seeing: prompts queued or held at a usage limit. */
   queueBusy: boolean;
-  /** Fast-track state worth seeing: a target set, running, halted, or its picker open. */
-  ftBusy: boolean;
   /** The Map arrived by itself (lib/mapSituation): drawn whatever the
    * person's choice, until the situation is over or dismissed. */
   mapArrived?: boolean;
@@ -253,10 +250,10 @@ export function headerItems(pref: PaneHeaderPref | null, ctx: PaneHeaderCtx): { 
     !((id === "diff" || id === "map") && !ctx.git) &&
     !(id === "thread" && !ctx.thread) &&
     !(id === "flight" && !ctx.flight && ctx.active !== "flight");
-  // Calm folds Queue and ⏩ — only while the header is the default, and
+  // Calm folds Queue — only while the header is the default, and
   // never what is state rather than an option.
   const calmFolds = (id: PaneItemId) =>
-    ctx.calm && pref === null && ((id === "queue" && !ctx.queueBusy) || (id === "fasttrack" && !ctx.ftBusy));
+    ctx.calm && pref === null && id === "queue" && !ctx.queueBusy;
   const tabs = r.tabs.filter(
     (id) =>
       possible(id) &&

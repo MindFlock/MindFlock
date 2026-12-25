@@ -115,24 +115,26 @@ describe("the rail: railOrder stays the numbering authority", () => {
 });
 
 describe("no Outbox: the bell and the group header", () => {
-  it("the top bar carries only the daily loop", () => {
-    // The Outbox, Prompts and Recent buttons are gone (dropped, Customize, the
-    // session list), and so are the Flights and Verify buttons (Intake /
-    // Schedule are on the bar; Verify is a stop on the route); the palette is
-    // the last item, after Settings.
+  it("the upper bar carries only what you do (SPEC §5.1)", () => {
+    // The Outbox, Prompts and Recent buttons are gone (dropped; Prompts and
+    // Recently closed are rows of ⋯ More), and so are the Flights, Verify,
+    // Incoming work and Schedule buttons (Incoming is the lower bar's first
+    // tab; Verify is a stop on the route). The order: + New, the top box, the
+    // bell, ⋯, ?, Settings.
     const top = fn("components/TopBar.tsx", "TopBar");
-    for (const gone of ['"outbox-btn"', '"prompts-btn"', '"recent-btn"', '"flights-btn"']) expect(top, gone).not.toContain(gone);
-    const i = top.indexOf('id="intake-btn"');
-    const v = top.indexOf('id="schedule-btn"');
-    expect(top).not.toContain('id="verify-btn"');
-    const s = top.indexOf('id="settings-btn"');
-    const p = top.indexOf('id="palette-btn"');
-    expect(i).toBeGreaterThanOrEqual(0);
-    expect(i < v && v < s && s < p).toBe(true);
-    // The magnifier is the session finder (pass-2 m12); its tooltip names
-    // the finder's key and the palette's from the live keymap, never a
-    // hand-typed string.
-    expect(top).toContain('keys("filter") + " — every command: the palette" + keys("palette")');
+    for (const gone of ['"outbox-btn"', '"prompts-btn"', '"recent-btn"', '"flights-btn"', '"verify-btn"', '"intake-btn"', '"schedule-btn"'])
+      expect(top, gone).not.toContain(gone);
+    const at = ['id="new-btn"', "<TopBoxSlot", "<NotificationsBell />", "<MoreMenu", 'id="settings-btn"'].map((x) => top.indexOf(x));
+    expect(at.every((x, i) => x >= 0 && (i === 0 || x > at[i - 1])), at.join(",")).toBe(true);
+    // The top box itself (omnibox/TopBox, T-020), the mic inside it; its
+    // key chip is the platform's (Ctrl Space, ⌘K on a Mac), never hand-typed
+    // twice.
+    const box = fn("components/TopBar.tsx", "TopBoxSlot");
+    expect(box).toContain("<TopBoxField after={showMic ? <TopBarMic /> : undefined} />");
+    const field = fn("components/omnibox/TopBox.tsx", "TopBoxField");
+    expect(field).toContain("const key = topBoxKey(mac);");
+    expect(field).toContain("<Kbd>{key}</Kbd>");
+    expect(field).toContain("onClick={() => openTopBox()}");
     expect(top).not.toContain("waitingCount");
     expect(top).not.toContain("useOutbox");
     // Always rendered: no earn-its-slot gate, no per-device memory of one.
@@ -459,7 +461,7 @@ describe("phase 3: split and one for all", () => {
     // now turns fast-track off rather than sitting disabled.
     expect(has(normCode("lib/newSessionSubmit.ts"), "inPlace: inPlace && !laneNeedsWorktree")).toBe(true);
     expect(normCode("components/dialogs/newSession/WorkspaceFold.tsx")).toContain(
-      "Sets Goes as far as to Agent only (it commits for this session"
+      "Sets the route to Just the agent (a route that ships commits for this session"
     );
     expect(allCode()).not.toContain("not with a lane");
   });

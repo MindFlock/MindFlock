@@ -406,7 +406,7 @@ def test_voice_help_is_unchanged(docs, monkeypatch):
 STARTERS = [
     ("How do I schedule a template?", "scheduled"),
     ("Where do I change the theme?", "themes"),
-    ("What does Goes as far as do?", "goes as far as"),
+    ("What do the Commit, Push and Open a PR routes do?", "routes: commit, push"),
     ("How do I connect GitHub?", "connect github"),
 ]
 

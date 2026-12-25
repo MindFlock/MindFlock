@@ -8,7 +8,8 @@ lists, makes, edits and revokes links and asks for the tunnel; the gate
 itself lives in ``core.auth``. Every route is the owner's — never a guest's
 (the middleware refuses them here), never another MindFlock's relay, and a
 change needs ``auth.may_configure``. The token appears only inside the URLs
-this hands the owner to copy; the list never carries it on its own.
+this hands the owner to copy (``_owner``: never a paired phone); the list
+never carries it on its own.
 """
 
 from __future__ import annotations
@@ -43,6 +44,17 @@ async def _refusal(request: Request) -> Optional[JSONResponse]:
 
 
 _LOOPBACK_HOSTS = ("127.0.0.1", "localhost", "::1", "[::1]")
+
+
+def _owner(request: Request) -> bool:
+    """Who may see a link's URLs (they carry its token) and make the list
+    start the tunnel: everyone this route answers but a paired phone
+    (``phone_gate.may_receive_lasting_credential``). A guest token opens
+    terminal and shell sockets, so a phone holding one would keep that power
+    after it is signed out or made answer-only."""
+    from backend.web.core import phone_gate as _phone_gate
+
+    return _phone_gate.may_receive_lasting_credential(request.scope)
 
 
 def _local_base(request: Request) -> Tuple[str, bool]:
@@ -106,10 +118,21 @@ def _tunnel_status() -> dict:
 @router.get("/api/guests")
 async def list_guests(request: Request) -> JSONResponse:
     """Every link with its URLs (the owner's Copy button), the tunnel's state,
-    and whether links can work at all right now (``gate_on``)."""
+    and whether links can work at all right now (``gate_on``). Only the owner
+    (:func:`_owner`) gets the URLs, and only the owner's look keeps the tunnel
+    up; anyone else gets the links without URLs and the tunnel as it is."""
     refused = await _refusal(request)
     if refused is not None:
         return refused
+    if not _owner(request):
+        return JSONResponse(
+            {
+                "links": _guests.list_links(),
+                "gate_on": _auth.auth_enabled(),
+                "tunnel": _tunnel.status(),
+                "urls": False,
+            }
+        )
     tunnel = _tunnel_status()
     rows = [
         _with_urls(request, r, _guests.token_of(r["id"])) for r in _guests.list_links()
@@ -140,6 +163,9 @@ async def create_guest(
         return JSONResponse({"error": str(err)}, status_code=400)
     token = rec.pop("token")
     tunnel = _tunnel.ensure()
+    if not _owner(request):
+        # Made, but its URL (the token) is the owner's to copy, on the computer.
+        return JSONResponse({**rec, "tunnel": tunnel, "urls": False}, status_code=201)
     return JSONResponse(
         {**_with_urls(request, rec, token), "tunnel": tunnel}, status_code=201
     )
@@ -227,6 +253,8 @@ async def update_guest(
         return JSONResponse({"error": str(err)}, status_code=400)
     if row is None:
         return JSONResponse({"error": "no such guest link"}, status_code=404)
+    if not _owner(request):
+        return JSONResponse({**row, "urls": False})
     return JSONResponse(_with_urls(request, row, _guests.token_of(link_id)))
 
 

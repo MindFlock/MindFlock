@@ -1,24 +1,37 @@
-/** Decisions — the main area as a deck of cards: everything across every
- * session that waits on you, one at a time (docs/web-ui.md "Decisions").
+/** Needs you — the stack (SPEC §6.4, T-034): everything across every
+ * session that waits on you, one queue, one card, one count.
  * App renders this in the grid's place while `useUi.view === "decisions"`.
  *
- *   Approve   swipe right · → · the button
- *   Reject    swipe left  · ←
- *   Steer     swipe up    · ↑ or S — a one-line box; Enter sends the words
- *   Later     swipe down  · ↓ — the card goes to the back of the deck
- *   Undo      Z or Ctrl+Z — only where the server can take it back
- *   1–9 pick one of a prompt's own options · D details · O open the session
+ *   head    "Needs you 7" and its parts ("5 waiting · 2 to check"), then
+ *           Keys ▾ — the one line of this card's keys
+ *   queue   the column on the left (components/decisions/Queue): every card
+ *           by group, oldest first, each with how long it has waited
+ *   card    the card (components/decisions/DecisionCard), centred near the
+ *           top, Not now and Next under it
  *
- * A decision is SENT AT THE CLICK (lib/deckSend): the card leaves at once
- * and, if the server refuses, comes back with one line saying why. Undo is
- * offered only for what can really be undone. What each card's buttons do
- * is lib/decisions' table; lib/decisionsRun carries it out through the
- * existing helpers. */
+ * One at a time / List is the lower bar's middle (lib/deckMode): List gives
+ * the queue the width with the same card on its right. Your list (with
+ * Couldn't do and Left over as its tabs) and Your answers are the view's
+ * other pages, reached from the queue's foot and the lower bar's middle.
+ *
+ *   Yes       Y · Enter (the filled button) · the button; → for one release
+ *   No        N · the button (a No that sends work back asks why); ←
+ *   Not now   J · ↓ — the next card; nothing is decided
+ *   Back      K · ↑
+ *   Undo      Z or Ctrl+Z — only where the server can take it back
+ *   E details · O open the session · D the diff · 1–9 a choice's answers
+ *
+ * A Yes that sends work out of this computer is never under Y or Enter
+ * (lib/cardFace `outward`). A decision is SENT AT THE CLICK (lib/deckSend):
+ * the card leaves at once and, if the server refuses, comes back with one
+ * line saying why. What each card's buttons do is lib/decisions' table;
+ * lib/decisionsRun carries it out through the existing helpers. */
 
+import { ReportsLink } from "../reports/HowItsDoing";
 import { AnswerHistory } from "./AnswerHistory";
-import { answerLog, doneFromLog, logAnswer, markUndone } from "../../lib/answerLog";
-import { Fragment, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
-import type { Dialog, Instance } from "../../api/types";
+import { logAnswer, markUndone } from "../../lib/answerLog";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import type { Dialog } from "../../api/types";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "../../api/client";
 import { useFlights, useInstances, useTestPlans } from "../../state/queries";
@@ -36,15 +49,8 @@ import {
   FAMILY_WORDS,
   cardSubject,
   stackTally,
-  tallyWords,
-  bandOf,
-  BAND_WORDS,
-  troubleCards,
-  troubleTitles,
-  cardName,
   type ClosedLite,
   type DecisionFamily,
-  leftWords,
   pickOption,
   titlesToRead,
   type DecisionCard,
@@ -58,10 +64,10 @@ import { errMsg } from "../../lib/format";
 import { decides, heldKey, holdTop, keepsNote, newAhead, newAheadWords, NOTE_KEPT, seenNow, tooSoon, yields, type Held } from "../../lib/deckHold";
 import { chainColor } from "../../lib/skyGraph";
 import { DecisionIcon } from "./DecisionIcons";
-import { DecisionCard as DecisionCardFace } from "./DecisionCard";
+import { DecisionCard as DecisionCardFace, isAnyway } from "./DecisionCard";
 import { fetchDialog } from "../../lib/flockActions";
 import { pushedDialog } from "../../lib/askPush";
-import { agoWords, cardFace, DECK_KEYS_HELP, outwardKeyLine, type FaceButton, type FaceRow, type FaceRun } from "../../lib/cardFace";
+import { cardFace, DECK_KEYS_HELP, keyHints, outwardKeyLine, type CardFace, type FaceButton, type FaceRow, type FaceRun } from "../../lib/cardFace";
 import { openAsk } from "../../lib/ask";
 import { askingOf } from "../../lib/ask";
 import { isEditingTarget, overlayOpen } from "../../lib/keymap";
@@ -70,12 +76,14 @@ import { windowName } from "../../lib/windowName";
 import { setView } from "../../lib/viewMode";
 import { reducedMotion } from "../../lib/viewMode";
 import { openSession } from "../outbox/WaitingRow";
-import { DialogHead, DialogTabs } from "../Modal";
+import { DialogTabs } from "../Modal";
 import { HelpTip } from "../InfoTip";
-import { AddDoor, focusAddBox, ListView, TodoBoard, useListTabs, type TodoView } from "../todo/TodoDialog";
-import { deckMode, markModeHintSeen, modeHintSeen, modeHintWords, setDeckMode, DECK_MODE_WORDS, type DeckMode } from "../../lib/deckMode";
+import { AddDoor, focusAddBox, ListView, useListTabs, type TodoView } from "../todo/TodoDialog";
+import { deckMode, subscribeDeckMode, type DeckMode } from "../../lib/deckMode";
 import { inScope, scopeWords, startIndex, useScopedWaiting, useWaiting, type WaitScope } from "../../lib/waiting";
-import { pinTodoAsPane } from "../../lib/todoHub";
+import { pinTodoAsPane, setNeedsYouPage, setStackPill, stackPill, todoTally, YOUR_LIST } from "../../lib/todoHub";
+import { useTodoBadge } from "../todo/useTodoBadge";
+import { groupCounts, groupOf, partsWords, Queue, stackOrder, type Decided } from "./Queue";
 import { DECISIONS_PICK_HELP, decisionsPick, doorStart, setDecisionsPicker, type PickSources } from "../../lib/decisionsPick";
 import { useCouldntDo } from "../../lib/couldntDo";
 import { useLeftovers } from "../tidy/useLeftovers";
@@ -87,41 +95,37 @@ import { viewTearProps } from "../grid/viewTear";
 import type { ReactNode } from "react";
 import { useCardWordSet } from "../../lib/cardWords";
 import { btnClass } from "../ui/Button";
-import { StateChip } from "../ui/StateChip";
-import { deriveSessionState } from "../../lib/sessionState";
 import "./Decisions.css";
 import { Icon } from "../../icons";
 
 export { UNDO_MS };
-/** The queue's heading over what was decided in this visit. */
-export const DONE_BAND = "Done";
 
-/** The decided cards the queue lists at its foot: the ones no longer in the
- * deck, the newest decision first. */
-export function queueDone<T extends { key: string }>(decided: readonly T[], deck: ReadonlyArray<{ key: string }>): T[] {
-  const live = new Set(deck.map((c) => c.key));
-  return decided.filter((x) => !live.has(x.key)).reverse();
+/** What → and ← say the first time in a visit: they still answer, for
+ * this release only [OD-35]. */
+export const ARROW_HINT = "→ and ← answer for this release only. Y is yes and N is no.";
+
+/** The stack's keys that lib/decisions `deckKey` leaves alone: Enter (the
+ * filled button), → (yes) and ← (no). Only with no modifier, not held
+ * down, and only while the focus is on nothing in particular — the page, or
+ * the view itself — never on a button, a tab, a menu or a box, whose own
+ * Enter and arrows they are. Pure. */
+export function stackKey(
+  e: { key: string; ctrlKey?: boolean; metaKey?: boolean; altKey?: boolean; shiftKey?: boolean; repeat?: boolean },
+  active: Element | null
+): "enter" | "right" | "left" | null {
+  if (e.ctrlKey || e.metaKey || e.altKey || e.shiftKey || e.repeat) return null;
+  const k = e.key === "Enter" ? "enter" : e.key === "ArrowRight" ? "right" : e.key === "ArrowLeft" ? "left" : null;
+  if (!k || !freeFocus(active)) return null;
+  return k;
 }
 
-/** The heading over the card you came for, when it was brought to the front
- * of the queue from further down. */
-export const FRONT_BAND = "Open now";
+const CONTROL = 'button, a[href], input, textarea, select, summary, [contenteditable="true"], [role="button"], [role="tab"], [role="radio"], [role="menuitem"], [role="option"], [role="slider"], [role="textbox"], [role="combobox"], .xterm';
 
-/** What heads row `i` of the queue: its group's heading where a group
- * starts, nothing inside one. The first card may have been brought to the
- * front (the session whose row, pane or notification opened Decisions): its
- * group starts again further down, and repeating that group's heading and
- * count over one card read as two "To check · 5" lists. It is headed
- * "Open now" instead. */
-export function queueHead(bands: readonly string[], i: number): "band" | "front" | null {
-  if (i > 0) return bands[i - 1] !== bands[i] ? "band" : null;
-  if (!bands.length) return null;
-  let left = false;
-  for (let k = 1; k < bands.length; k++) {
-    if (bands[k] !== bands[0]) left = true;
-    else if (left) return "front";
-  }
-  return "band";
+/** The focus is on the page or on the view, not on a control of its own. */
+export function freeFocus(active: Element | null): boolean {
+  if (!active || active.tagName === "BODY" || active.tagName === "HTML") return true;
+  if (active.closest?.(CONTROL)) return false;
+  return !!active.closest?.("#decisions-view");
 }
 
 /** How long a decided card stays out of the deck while the server catches
@@ -236,47 +240,67 @@ const START_WINDOW_MS = 4000;
  * believed again (the card is normally there a render later). */
 const PICK_SETTLE_MS = 1500;
 
-/** The view's frame around a body: its head (meta words, the deck's key
- * hint), the tabs and the scope line — DecisionsView draws it. */
-type Frame = (meta: ReactNode, hint: ReactNode, body: ReactNode) => ReactNode;
+/** The view's frame around a body — DecisionsView draws it. */
+type Frame = (body: ReactNode) => ReactNode;
+
+/** What the stack's head says: its one count (lib/todoHub `stackPill`, the
+ * lower bar's number), the parts, and the keys of the card on top. */
+interface StackHeadFacts {
+  pill: ReturnType<typeof stackPill>;
+  parts: string;
+  face: CardFace | null;
+}
 
 function Deck({
   frame,
+  head,
   start,
   nonce,
   scope,
   windowed,
+  mode,
+  yourList,
+  onPage,
   onDeck,
-  onTally,
 }: {
   frame: Frame;
+  /** The stack's head (the count, its parts, the keys), drawn over the card. */
+  head(h: StackHeadFacts): ReactNode;
   start: string;
   nonce: number;
   scope: WaitScope | null;
   windowed: boolean;
+  /** List: the queue takes the width, the same card on its right. */
+  mode: DeckMode;
+  /** Your list's open to-dos, for the queue's foot. */
+  yourList: number;
+  onPage(page: "todo" | "history"): void;
   /** The deck's live cards' sessions and the one on top (the rail follows
    * it; a pick reads what is live). */
   onDeck(titles: readonly string[], top: string): void;
-  /** How many of the stack's cards need you (null when the stack goes). */
-  onTally?(needs: number | null): void;
 }) {
   const [gone, setGone] = useState<ReadonlySet<string>>(() => new Set());
   const { cards: allCards, instances, dialogs, read, sigs } = useDeckSources(gone);
   const dialogsRef = useRef(dialogs);
   dialogsRef.current = dialogs;
-  // The view's scope (a rail device header's count): its cards only.
+  // The view's scope (a rail device header's count): its cards only. In THE
+  // order (Queue `stackOrder`): waiting on you, stopped or failing, to
+  // check, from your list — the oldest first in each [OD-8].
   const cards = useMemo(() => {
-    if (!scope) return allCards;
+    if (!scope) return stackOrder(allCards);
     const byTitle = new Map(instances.map((i) => [i.title, i]));
-    return allCards.filter((c) => inScope(c.title, scope, byTitle));
+    return stackOrder(allCards.filter((c) => inScope(c.title, scope, byTitle)));
   }, [allCards, scope, instances]);
   // Where a door opened it: that session's (or row's) card on top, the rest
   // in THE order after it. The card may turn up a moment later (its prompt
   // being read): it is looked for while the door is fresh.
-  const [startKey, setStartKey] = useState("");
+  // Found on the first paint when the cards are already there (a deep link,
+  // #needs-you/<card id>, shows its card at once, not the oldest first).
+  const firstHit = useMemo(() => cardFor(cards, start), []); // eslint-disable-line react-hooks/exhaustive-deps
+  const [startKey, setStartKey] = useState(() => firstHit?.key || "");
   // The start card, once found: its title too, so it can be followed when its
   // key changes (a permission card's, once its prompt is read).
-  const startCard = useRef<{ key: string; title: string } | null>(null);
+  const startCard = useRef<{ key: string; title: string } | null>(firstHit ? { key: firstHit.key, title: firstHit.title } : null);
   const asked = useRef<{ target: string; at: number }>({ target: start, at: Date.now() });
   useEffect(() => {
     asked.current = { target: start, at: Date.now() };
@@ -298,12 +322,10 @@ function Deck({
     }
   }, [cards, nonce]);
   const [dismissed, setDismissed] = useState<string[]>(loadDismissed);
-  // The Done group starts from the record of what was answered (lib/
-  // answerLog): it used to be this view's own state, gone at a reload or a
-  // change of tab.
-  const [decided, setDecided] = useState<Array<{ key: string; family: DecisionFamily; title?: string; words?: string }>>(() =>
-    doneFromLog(answerLog(), Date.now()).map((a) => ({ key: a.key, family: "check" as DecisionFamily, title: a.title, words: a.answer }))
-  );
+  // What you decided in this visit: struck through in the queue where it
+  // was, until you leave the view (SPEC §6.4). Every answer is also written
+  // down (lib/answerLog) for Your answers.
+  const [decided, setDecided] = useState<Decided[]>([]);
   const [reviving, setReviving] = useState<Reviving[]>([]);
   const [now, setNow] = useState(() => Date.now());
   const narrow = useUi((s) => s.narrow);
@@ -341,6 +363,8 @@ function Deck({
   const [shake, setShake] = useState(0);
   // Answers the server refused: their cards are back, each with its line.
   const [returned, setReturned] = useState<Returned[]>([]);
+  // → or ← said once per visit that Y and N are the keys now.
+  const arrowHinted = useRef(false);
   const undoStack = useRef<Array<{ kind: "later"; key: string } | { kind: "decided"; key: string; undo: () => Promise<void> }>>([]);
 
   const doneSet = useMemo(() => new Set([...done.keys(), ...dismissed]), [done, dismissed]);
@@ -612,7 +636,10 @@ function Deck({
         // stop: it stays stopped until it runs again): to the back, kept.
         if (keep) return setLater((l) => [...l.filter((k) => k !== card.key), card.key]);
         setDone((m) => new Map(m).set(card.key, Date.now()));
-        setDecided((l) => [...l.filter((x) => x.key !== card.key), { key: card.key, family: FAMILY_OF[card.kind], title: card.title, words: word }]);
+        setDecided((l) => [
+          ...l.filter((x) => x.key !== card.key),
+          { key: card.key, family: FAMILY_OF[card.kind], title: card.title, words: word, want: card.want, group: groupOf(card), since: card.since },
+        ]);
       });
     },
     [send]
@@ -787,6 +814,24 @@ function Deck({
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.defaultPrevented || overlayOpen()) return;
+      // Enter presses the filled button; → and ← still answer Yes and No
+      // for one release, and say once that Y and N are the keys now [OD-35].
+      const more = stackKey(e, document.activeElement);
+      if (more && top && !exit) {
+        e.preventDefault();
+        e.stopPropagation();
+        if (more === "enter") {
+          if (face && !face.yes && face.rows.length) return press(face.rows[0]);
+          // A Yes whose own check failed is not the filled one: Enter goes
+          // to No (SPEC §6.1.1).
+          return run({ cmd: isAnyway(face?.yes) ? "reject" : "approve" });
+        }
+        if (!arrowHinted.current) {
+          arrowHinted.current = true;
+          toast(ARROW_HINT);
+        }
+        return run({ cmd: more === "right" ? "approve" : "reject" });
+      }
       const c = deckKey(e, isEditingTarget(document.activeElement));
       if (!c) return;
       if (c.cmd === "undo" && !undoStack.current.length) return;
@@ -796,17 +841,24 @@ function Deck({
     };
     window.addEventListener("keydown", onKey, true);
     return () => window.removeEventListener("keydown", onKey, true);
-  }, [run]);
+  }, [run, top, exit, face]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const left = deck.length;
-  // The stack's count, from the very cards it holds; the Needs you tab shows
-  // the same number (onTally), so the two cannot disagree and a card decided
-  // here leaves both at once.
+  // The stack's ONE count, from the very cards it holds (lib/todoHub
+  // `stackPill`: what needs you, else the work to check). The lower bar's
+  // Needs you tab shows the same number while the stack is open, so the two
+  // cannot disagree and a card decided here leaves both at once.
   const tally = useMemo(() => stackTally(deck), [deck]);
+  const pill = stackPill(tally);
+  const allLive = useMemo(() => allCards.filter((c) => !doneSet.has(c.key)), [allCards, doneSet]);
+  const allPill = stackPill(stackTally(allLive));
   useEffect(() => {
-    onTally?.(tally.needs);
-  }, [tally.needs, onTally]);
-  useEffect(() => () => onTally?.(null), [onTally]);
+    setStackPill(allPill);
+  }, [allPill?.n, allPill?.tone]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => () => setStackPill(undefined), []);
+  const parts = useMemo(() => partsWords(groupCounts(deck)), [deck]);
+  // The queue: every card that waits, in THE order (not the deck's: Not now
+  // moves the highlight, never the rows), the decided ones struck among them.
+  const queued = useMemo(() => cards.filter((c) => !doneSet.has(c.key)), [cards, doneSet]);
   const strip = useMemo(
     () => [
       ...decided.filter((x) => !deck.some((c) => c.key === x.key)).map((x) => ({ key: x.key, family: x.family, done: true })),
@@ -814,81 +866,37 @@ function Deck({
     ],
     [decided, deck]
   );
-  const doneRows = useMemo(() => queueDone(decided, deck), [decided, deck]);
-  const queueBands = useMemo(() => natural.map((c) => bandOf(c)), [natural]);
-  // A calm head: the title and its help. The numbers head the queue's own
-  // groups (a narrow window has no queue, so it keeps them as one line),
-  // and the keys are on the buttons and in the ? help.
+  const list = mode === "list";
+  // A narrow window has no queue column: the strip is its table of contents.
+  const queue = !narrow && (top || decided.length > 0) && (
+    <Queue
+      cards={queued}
+      current={top?.key || ""}
+      decided={decided}
+      now={now}
+      full={list}
+      onPick={(c) => {
+        setLater((l) => l.filter((k) => k !== c.key));
+        hold(c);
+      }}
+      yourList={yourList}
+      onYourList={() => onPage("todo")}
+      onAnswers={() => onPage("history")}
+    />
+  );
   return frame(
-    <span className={"dc-count" + (narrow || !left ? "" : " sr-only")} aria-live="polite">
-      {left ? tallyWords(tally) : leftWords(0)}
-    </span>,
-    null,
-    <>
-      {narrow && strip.length > 1 && <ProgressStrip items={strip} current={top?.key || ""} />}
-      {top ? (
-        <div className="dc-split">
-        {/* The queue: every card, in THE order. */}
-        {!narrow && (
-          <ol className="dc-queue" id="dc-queue" aria-label="Everything waiting on you">
-            {natural.map((c, i) => (
-              <Fragment key={c.key}>
-              {queueHead(queueBands, i) === "front" && (
-                <li className="dc-q-band dc-q-band-front" data-band="front">
-                  {FRONT_BAND}
-                </li>
-              )}
-              {queueHead(queueBands, i) === "band" && (
-                <li className="dc-q-band" data-band={bandOf(c)}>
-                  {BAND_WORDS[bandOf(c)]}
-                  <span className="dc-q-band-n"> · {natural.filter((x) => bandOf(x) === bandOf(c)).length}</span>
-                </li>
-              )}
-              <li className={"dc-q" + (c.key === top.key ? " dc-q-now" : "")} data-tone={cardFace(c).tone}>
-                <button
-                  type="button"
-                  className="dc-q-btn"
-                  aria-current={c.key === top.key ? "true" : undefined}
-                  title={cardName(c, windowName) + ": " + c.want}
-                  onClick={() => hold(c)}
-                >
-                  <span className="dc-q-mark" aria-hidden="true">
-                    <DecisionIcon family={FAMILY_OF[c.kind]} size={14} />
-                  </span>
-                  <span className="dc-q-name">{cardName(c, windowName)}</span>
-                  <span className="dc-q-words">{c.want}</span>
-                  <span className="dc-q-age">{queueAge(c.since, now)}</span>
-                </button>
-              </li>
-              </Fragment>
-            ))}
-            {/* What you decided leaves the top at once: it waits at the
-                foot, under its own heading, until you leave the view. */}
-            {doneRows.length > 0 && (
-              <li className="dc-q-band dc-q-band-done" data-band="done">
-                {DONE_BAND}
-                <span className="dc-q-band-n"> · {doneRows.length}</span>
-              </li>
-            )}
-            {doneRows.map((x) => (
-                <li key={x.key} className="dc-q dc-q-done">
-                  <span className="dc-q-mark" aria-hidden="true">
-                    <Icon name="check" size={12} />
-                  </span>
-                  <span className="dc-q-name">{x.title ? windowName(x.title) : "Done"}</span>
-                  <span className="dc-q-words">{x.words || ""}</span>
-                </li>
-              ))}
-          </ol>
-        )}
+    <div className={"dc-split" + (list ? " is-list" : "") + (queue ? "" : " no-queue")} data-mode={mode}>
+      {queue}
+      <div className="dc-main-col">
+        {head({ pill, parts, face: top ? face || cardFace(top, wordSet) : null })}
+        {narrow && strip.length > 1 && <ProgressStrip items={strip} current={top?.key || ""} />}
+        {top ? (
         <div className="dc-stage">
-          {/* The pile: the next cards' edges peek out under the top one, in
-              their own state's colour — one fewer as the deck runs down. The
-              card's drag (--dc-pull) and its exit lift them into place. */}
+          {/* The pile: the next cards' edges peek out under the top one —
+              one fewer as the deck runs down. The card's drag (--dc-pull)
+              and its exit lift them into place. */}
           <div className={"dc-stack" + (exit ? " dc-advancing" : "")}>
-            {deck.slice(1, 3).map((_, i) => (
-              <div key={i} className={"dc-ghost dc-ghost-" + (i + 1)} aria-hidden="true" />
-            ))}
+            {!list && deck.slice(1, 3).map((_, i) => <div key={i} className={"dc-ghost dc-ghost-" + (i + 1)} aria-hidden="true" />)}
           <DecisionCardFace
             key={top.key}
             card={top}
@@ -920,6 +928,16 @@ function Deck({
             <button type="button" className={btnClass("ghost") + " dc-later"} id="dc-later" title="The next card. Nothing is decided (J)" onClick={() => run({ cmd: "later" })}>
               <span aria-hidden="true">⌄</span> Not now <kbd>J</kbd>
             </button>
+            {deck.length > 1 && ahead.length === 0 && (
+              <span className="dc-next" title="The next card">
+                <DecisionIcon family={FAMILY_OF[deck[1].kind]} size={13} />
+                <span className="dc-next-text">
+                  Next: {deck[1].title ? windowName(deck[1].title) + " — " : ""}
+                  {deck[1].want}
+                </span>
+              </span>
+            )}
+            {deck.length === 1 && <span className="dc-next dc-next-text">Last one</span>}
           </div>
           <RevivingLines items={reviving} />
           {ahead.length > 0 && (
@@ -931,82 +949,85 @@ function Deck({
               </span>
             </div>
           )}
-          {deck.length > 1 && ahead.length === 0 && (
-            <div className="dc-next" title="The next card">
-              <DecisionIcon family={FAMILY_OF[deck[1].kind]} size={13} />
-              <span className="dc-next-text">
-                Next: {deck[1].title ? windowName(deck[1].title) + " — " : ""}
-                {deck[1].want}
-              </span>
-            </div>
-          )}
         </div>
-        </div>
-      ) : (
-        <>
-          <RevivingLines items={reviving} />
-          <EmptyDeck instances={instances} />
-        </>
-      )}
-    </>
+        ) : (
+          <div className="dc-stage dc-stage-empty">
+            <RevivingLines items={reviving} />
+            <EmptyDeck onYourList={() => onPage("todo")} />
+          </div>
+        )}
+      </div>
+    </div>
   );
-}
-
-/** "12 min": how long a card has waited, for the queue (it orders it). */
-function queueAge(since: number, nowMs: number): string {
-  return agoWords(since, nowMs).replace(/ ago$/, "").replace(/^just now$/, "now");
 }
 
 const WAITING_TAB = "waiting";
 type DeckTab = typeof WAITING_TAB | TodoView;
 
-/** Decisions — THE one place for what waits on you (docs/web-ui.md): the
- * deck (one card at a time) or the list of the same items, the person's
- * choice (lib/deckMode); your own list and its views beside it. A door
- * (lib/store `openDecisions`) says where to start: the session you were on,
- * the chip or bell row you pressed. */
+/** The head's Keys ▾ is remembered open or closed in this browser. */
+const KEYS_OPEN_KEY = "mf_needsyou_keys_open";
+function keysOpenAtStart(): boolean {
+  try {
+    return localStorage.getItem(KEYS_OPEN_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
+
+/** The one line of keys under the head: the keys the card on top answers
+ * to (lib/cardFace `keyHints`); on a card whose Yes sends work out, Y says
+ * it is off there (SPEC §6.3). Pure. */
+export function keysLine(face: CardFace): Array<{ key: string; word: string }> {
+  const out = keyHints(face);
+  if (face.yes?.outward && !out.some((k) => k.key === "Y")) out.unshift({ key: "Y", word: "yes (off here: click)" });
+  return out;
+}
+
+/** The page of Needs you a tab of the view is (lib/todoHub). */
+function pageOf(tab: DeckTab): "stack" | "yours" | "answers" {
+  return tab === WAITING_TAB ? "stack" : tab === "history" ? "answers" : "yours";
+}
+
+/** Where each old tab went (T-034): Needs you is the stack; Your list,
+ * Couldn't do and Left over are one page (Your list, with the other two
+ * as its tabs); History is Your answers. Reached from the queue's foot,
+ * the lower bar's middle, and every door that names a tab. */
+export const OLD_TABS: Readonly<Record<string, string>> = {
+  "Needs you": "the stack",
+  "Your list": "Your list",
+  "Couldn't do": "a tab of Your list",
+  "Left over": "a tab of Your list",
+  History: "Your answers",
+};
+
+/** Needs you — THE one place for what waits on you: the stack (one card at
+ * a time, or List: the queue the width with the same card on its right,
+ * lib/deckMode), and beside it Your list and Your answers. A door (lib/store
+ * `openDecisions`) says where to start: a card or a session, a page; a
+ * plain door starts at the oldest card of the first group. */
 export function DecisionsView({ windowed = false }: { windowed?: boolean }) {
   const narrow = useUi((s) => s.narrow);
   const [mode, setModeState] = useState<DeckMode>(() => deckMode());
-  // The first open says where the other way of looking is — once per
-  // browser (seen as soon as it shows), gone on ✕ or on using the toggle.
-  const [hint, setHint] = useState(() => !windowed && !modeHintSeen());
-  useEffect(() => {
-    if (hint) markModeHintSeen();
-  }, [hint]);
-  const chooseMode = (m: DeckMode) => {
-    setDeckMode(m);
-    setModeState(m);
-    setHint(false);
-  };
   const deckStart = useUi((s) => s.deckStart);
   const scope = useUi((s) => s.deckScope);
-  const trouble = useTroubleCards(scope);
 
   const list = useScopedWaiting(scope);
-  // One row a session in the List too: a session in "Stopped or failing"
-  // is not also under "Ready to check" (the cards' rule, lib/decisions).
-  const listNoDown = useMemo(() => {
-    const down = troubleTitles(trouble);
-    return down.size ? { ...list, checks: list.checks.filter((c) => !c.session || !down.has(c.session)) } : list;
-  }, [list, trouble]);
   const all = useWaiting();
-  // The stack's own "need you" number while the stack is up (null = it is
-  // not): the tab shows it, so tab and stack are one count.
-  const [deckNeeds, setDeckNeeds] = useState<number | null>(null);
   const couldnt = useCouldntDo().data;
   const leftovers = useLeftovers().data;
   // Where to start: the door's target (store openDecisions) — or, with none
-  // (a reload on #decisions), the focused session. A plain door whose
-  // session has nothing waiting goes back to where Decisions was left
-  // (lib/decisionsPick doorStart): its tab and the session in front.
+  // (a reload on #needs-you), the focused session. A plain door whose
+  // session has nothing waiting goes back to where Needs you was left
+  // (lib/decisionsPick doorStart): its page and the session in front.
   const doorAt = (d: NonNullable<typeof deckStart>) =>
     doorStart({ target: d.target, tab: d.tab, back: d.back }, (t) => startIndex(all.items, t) >= 0);
+  // The door that opened the view, read from the store as it mounts.
+  const [opened] = useState(() => useUi.getState().deckStart);
   const [req, setReq] = useState(() =>
-    deckStart ? { ...doorAt(deckStart), n: 0 } : { tab: WAITING_TAB as DeckTab, target: useUi.getState().focused || "", n: 0 }
+    opened ? { ...doorAt(opened), n: 0 } : { tab: WAITING_TAB as DeckTab, target: useUi.getState().focused || "", n: 0 }
   );
   const [tab, setTabState] = useState<DeckTab>(req.tab);
-  const seenDoor = useRef(deckStart);
+  const seenDoor = useRef(opened);
   useEffect(() => {
     if (!deckStart || deckStart === seenDoor.current) return;
     seenDoor.current = deckStart;
@@ -1024,10 +1045,24 @@ export function DecisionsView({ windowed = false }: { windowed?: boolean }) {
     // Only when a door asks.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [nonce]);
+  // The lower bar's One at a time · List is THE switch (LowerBar.tsx); a
+  // choice made there while Your list shows comes back to the stack.
+  useEffect(
+    () =>
+      subscribeDeckMode((m) => {
+        setModeState(m);
+        setTabState(WAITING_TAB);
+      }),
+    []
+  );
+  // The lower bar marks the page in front (lib/todoHub).
+  useEffect(() => {
+    if (!windowed) setNeedsYouPage(pageOf(tab));
+  }, [tab, windowed]);
+  useEffect(() => () => setNeedsYouPage("stack"), []);
 
-  // What is in front, per tab: on Needs you the deck's top card or the
-  // list's picked row (they report it); on Couldn't do and Left over the
-  // session a pick showed there.
+  // What is in front, per tab: on Needs you the stack's top card (it
+  // reports it); on Couldn't do and Left over the session a pick showed there.
   const [waitingFront, setWaitingFront] = useState("");
   const [shownOn, setShownOn] = useState<{ tab: DeckTab; title: string } | null>(null);
   const front = tab === WAITING_TAB ? waitingFront : shownOn?.tab === tab ? shownOn.title : "";
@@ -1059,18 +1094,18 @@ export function DecisionsView({ windowed = false }: { windowed?: boolean }) {
   // The rail agrees: the session in front on Needs you is the rail's
   // selected row, scrolled into view (sidebar/railFollow follows the
   // focus). Only the focus moves — not the grid behind — and nothing here
-  // asks Decisions again, so there is no loop.
+  // asks Needs you again, so there is no loop.
   useEffect(() => {
     if (windowed || tab !== WAITING_TAB || !waitingFront) return;
     const ui = useUi.getState();
     if (ui.focused !== waitingFront) ui.setFocused(waitingFront);
   }, [windowed, tab, waitingFront]);
 
-  // A pick while Decisions shows (lib/sessionActions selectSession, a
+  // A pick while Needs you shows (lib/sessionActions selectSession, a
   // main-window pick for this window): bring the session's thing forward,
   // or say "open" and let the session come up in the workspace.
   const sources = useRef<PickSources>({ tab, front, waiting: [], elsewhere: [], couldnt: [], leftovers: [] });
-  const scopedTitles = (mode === "cards" && deckLive.current) || list.items.map((i) => i.title);
+  const scopedTitles = deckLive.current || list.items.map((i) => i.title);
   sources.current = {
     tab,
     front,
@@ -1099,8 +1134,7 @@ export function DecisionsView({ windowed = false }: { windowed?: boolean }) {
     return () => setDecisionsPicker(null);
   }, [windowed]);
 
-  // Leaving: remember the tab and the session in front, so the next plain
-  // door (Needs you, Alt+J) comes back here (store deckReturn).
+  // Leaving: remember the page and the session in front (store deckReturn).
   const here = useRef({ tab, front });
   here.current = { tab, front };
   useEffect(
@@ -1111,8 +1145,21 @@ export function DecisionsView({ windowed = false }: { windowed?: boolean }) {
   );
   const leave = windowed ? () => {} : () => setView("grid");
   const listTabs = useListTabs();
+  const yourListTabs = listTabs.filter((t) => t.key !== "history");
+  const yourList = todoTally(0, useTodoBadge()).open;
   useSyncExternalStore(subscribeHost, hostVersion, hostVersion);
   const extOn = extensionEnabled(TODO_EXT_ID);
+  const [keysOpen, setKeysOpen] = useState(keysOpenAtStart);
+  const toggleKeys = () => {
+    setKeysOpen((v) => {
+      try {
+        localStorage.setItem(KEYS_OPEN_KEY, v ? "0" : "1");
+      } catch {
+        /* private mode: for this visit only */
+      }
+      return !v;
+    });
+  };
 
   // The head's ⋯ closes on a press anywhere else.
   const menuRef = useRef<HTMLDetailsElement | null>(null);
@@ -1131,45 +1178,18 @@ export function DecisionsView({ windowed = false }: { windowed?: boolean }) {
     setTab("todo");
     focusAddBox("#decisions-view");
   };
-  const modeToggle = tab === WAITING_TAB && (
-    <span className="dc-mode-wrap">
-    <span className="dc-mode" role="group" aria-label="Show" id="dc-mode">
-      {(["cards", "list"] as const).map((m) => (
-        <button
-          key={m}
-          type="button"
-          id={"dc-mode-" + m}
-          className={"dc-mode-btn" + (mode === m ? " active" : "")}
-          aria-pressed={mode === m}
-          title={DECK_MODE_WORDS[m].title}
-          onClick={() => chooseMode(m)}
-        >
-          {DECK_MODE_WORDS[m].label}
-        </button>
-      ))}
-    </span>
-      {hint && (
-        <span className="dc-mode-hint" id="dc-mode-hint" role="note">
-          {modeHintWords(mode)}
-          <button type="button" className="dc-mode-hint-x" aria-label="Dismiss" title="Got it" onClick={() => setHint(false)}>
-            ×
-          </button>
-        </span>
-      )}
-    </span>
-  );
   const menu = (
     <details className="todo-menu dc-menu" id="dc-menu" ref={menuRef}>
-      <summary className={btnClass("ghost", "md")} title="More" aria-label="More Decisions options">
+      <summary className={btnClass("ghost", "md")} title="More" aria-label="More Needs you options">
         <Icon name="more" size={14} />
       </summary>
-      <div className="todo-menu-pop" role="group" aria-label="More Decisions options">
+      <div className="todo-menu-pop" role="group" aria-label="More Needs you options">
         {!windowed && viewPopoutSupported() && (
           <button
             type="button"
             id="dc-popout"
             className={btnClass("secondary", "md")}
-            title="Open Decisions in a window of its own, to keep it on another screen (Alt+O — or drag this out of the window)"
+            title="Open Needs you in a window of its own, to keep it on another screen (Alt+O — or drag this out of the window)"
             onClick={() => popOutView("todo")}
             {...viewTearProps("todo")}
           >
@@ -1184,7 +1204,7 @@ export function DecisionsView({ windowed = false }: { windowed?: boolean }) {
             disabled={!extOn}
             title={
               extOn
-                ? "Open your list as a pane in Terminals from now on (the pane’s “Open in Decisions” brings it back here)"
+                ? "Open your list as a pane in Terminals from now on (the pane’s “Open in Needs you” brings it back here)"
                 : "The pane is the To-do extension's — it is turned off"
             }
             onClick={() => {
@@ -1198,18 +1218,16 @@ export function DecisionsView({ windowed = false }: { windowed?: boolean }) {
       </div>
     </details>
   );
-  const tabs = (
-    <DialogTabs
-      tabs={[
-        { key: WAITING_TAB, label: "Needs you", count: deckNeeds ?? list.count, tone: "attention", id: "dc-tab-waiting", title: "Agents stopped until you act, and finished work to check" },
-        ...listTabs,
-      ]}
-      value={tab}
-      onChange={(k) => setTab(k as DeckTab)}
-      label="Decisions views"
-      idPrefix="dc"
-      id="dc-tabs"
-    />
+  const help = (
+    <HelpTip id="dc-help">
+      {"Everything that waits on you, in one list: agents stopped until you answer, things that stopped or failed, and finished work to check. " +
+        "Each card has two answers and says what each will do; a Yes that sends work out of this computer has no key: you click it. " +
+        "One at a time or List is in the bar above. " +
+        DECK_KEYS_HELP +
+        " Enter presses the filled button. " +
+        "Your list (with Couldn’t do and Left over) and Your answers are at the foot of the queue. " +
+        DECISIONS_PICK_HELP}
+    </HelpTip>
   );
   const scopeLine = scope && (
     <div className="dc-scope" id="dc-scope" role="status">
@@ -1221,134 +1239,99 @@ export function DecisionsView({ windowed = false }: { windowed?: boolean }) {
       </button>
     </div>
   );
-  const frame: Frame = (meta, hint, body) => (
+  const stackHead = (h: StackHeadFacts) => (
+    <header className="dc-head" id="dc-head">
+      <div className="dc-head-line">
+        <h1 className="dc-title" id="dc-title">
+          Needs you
+          {h.pill && (
+            <span className={"dc-pill" + (h.pill.tone === "check" ? " is-check" : "")} id="dc-count" aria-label={h.pill.label} aria-live="polite">
+              {h.pill.n}
+            </span>
+          )}
+        </h1>
+        {h.parts && (
+          <span className="dc-parts" id="dc-parts">
+            {h.parts}
+          </span>
+        )}
+        <span className="dc-head-acts" id="dc-head-acts">
+          {help}
+          {menu}
+        </span>
+      </div>
+      {scopeLine}
+      {h.face && (
+        <div className={"dc-keys-line" + (keysOpen ? " is-open" : "")} id="dc-keys-line">
+          <button type="button" className={btnClass("ghost", "sm") + " dc-keys-tog"} id="dc-keys-tog" aria-expanded={keysOpen} title="Keys for this card" onClick={toggleKeys}>
+            <Icon name="keyboard" size={14} /> Keys <Icon name={keysOpen ? "chev-u" : "chev-d"} size={12} />
+          </button>
+          {keysOpen &&
+            keysLine(h.face).map((k) => (
+              <span key={k.key} className="dc-key-hint">
+                <kbd>{k.key}</kbd> {k.word}
+              </span>
+            ))}
+        </div>
+      )}
+    </header>
+  );
+  const pageHead = (
+    <header className="dc-head" id="dc-head">
+      <div className="dc-head-line">
+        <button type="button" className={btnClass("ghost", "sm") + " dc-back"} id="dc-back" title="Back to the cards that wait on you" onClick={() => setTab(WAITING_TAB)}>
+          <Icon name="chev-l" size={12} /> Needs you
+        </button>
+        <h1 className="dc-title" id="dc-title">
+          {tab === "history" ? "Your answers" : YOUR_LIST}
+        </h1>
+        <span className="dc-head-acts" id="dc-head-acts">
+          {tab !== "history" && <AddDoor onAdd={addToList} />}
+          {menu}
+        </span>
+      </div>
+      {/* Couldn't do and Left over are tabs of Your list now (T-034). */}
+      {tab !== "history" && (
+        <DialogTabs tabs={yourListTabs} value={tab} onChange={(k) => setTab(k as DeckTab)} label="Your list" idPrefix="dc" id="dc-tabs" />
+      )}
+    </header>
+  );
+  const frame: Frame = (body) => (
     <main
       id="decisions-view"
-      className={"dc-view" + (narrow ? " dc-narrow" : "") + (tab !== WAITING_TAB || mode === "list" ? " dc-has-board" : "")}
-      aria-label="Decisions"
+      className={"dc-view" + (narrow ? " dc-narrow" : "") + (tab !== WAITING_TAB ? " dc-has-board" : "")}
+      aria-label="Needs you"
       data-mode={mode}
       data-tab={tab}
     >
-      <DialogHead
-        className="dc-head"
-        title="Decisions"
-        help={
-          <HelpTip id="dc-help">
-            {"Everything waiting on you, in one place: agents stopped until you answer or approve, and finished work to check. " +
-              "One at a time shows a card with two answers and what each will do; List shows them all, most urgent first. " +
-              DECK_KEYS_HELP +
-              " " +
-              "Your own list, tasks an agent couldn’t do, sessions left over and History are the other tabs. " +
-              DECISIONS_PICK_HELP}
-          </HelpTip>
-        }
-        meta={
-          (meta || hint) && (
-            <>
-              {meta}
-              {hint}
-            </>
-          )
-        }
-        actions={
-          // One group on the right, in this order — the mode (Needs you
-          // only), + Add, ⋯ — that wraps as a whole under the title on a
-          // narrow window rather than one button at a time.
-          <span className="dc-head-acts" id="dc-head-acts">
-            {modeToggle}
-            <AddDoor onAdd={addToList} />
-            {menu}
-          </span>
-        }
-      />
-      {tabs}
-      {scopeLine}
+      {tab !== WAITING_TAB && pageHead}
+      {tab !== WAITING_TAB && scopeLine}
       {body}
     </main>
   );
   if (tab !== WAITING_TAB)
     return frame(
-      null,
-      null,
       <>
         {/* History starts with what you answered (lib/answerLog). */}
         {tab === "history" && <AnswerHistory nameOf={windowName} onOpen={(t) => openSession(t)} />}
         <ListView view={tab} leave={leave} target={shownOn?.tab === tab ? shownOn.title : ""} nonce={nonce} />
+        {/* History's foot: how much you sent back, in Reports (SPEC §5.8). */}
+        {tab === "history" && <ReportsLink tab="sent-back" words="How often you sent work back, week by week:" label="Reports › Sent back" />}
       </>
     );
-  if (mode === "list") {
-    // Each number once: the Needs you tab says the count, the Ready to check
-    // group its own — no head line repeating them, no second Needs you head.
-    return frame(
-      null,
-      null,
-      <TodoBoard
-        parts={{ needs: true, check: true }}
-        list={listNoDown}
-        target={start}
-        nonce={nonce}
-        leave={leave}
-        middleCount={trouble.length}
-        middle={
-          <TroubleGroup
-            cards={trouble}
-            onShow={(c) => {
-              // Its card, with its own buttons, in One at a time.
-              chooseMode("cards");
-              useUi.getState().openDecisions({ target: c.title || "" });
-            }}
-          />
-        }
-        emptyWords={scope ? "Nothing here needs you." : undefined}
-        onFront={reportFront}
-      />
-    );
-  }
-  return <Deck frame={frame} start={start} nonce={nonce} scope={scope} windowed={windowed} onDeck={onDeck} onTally={setDeckNeeds} />;
-}
-
-/** The deck's "Stopped or failing" cards for the List (lib/decisions
- * troubleCards), in the view's scope. */
-function useTroubleCards(scope: WaitScope | null): DecisionCard[] {
-  const { data: instances } = useInstances();
-  const { data: outbox } = useOutbox();
-  const { data: flights } = useFlights();
-  const { data: plans } = useTestPlans();
-  return useMemo(() => {
-    const list = instances || [];
-    const cards = troubleCards({ instances: list, waiting: outbox?.groups?.waiting, flights, testPlans: plans?.plans });
-    if (!scope) return cards;
-    const byTitle = new Map(list.map((i) => [i.title, i]));
-    return cards.filter((c) => inScope(c.title, scope, byTitle));
-  }, [instances, outbox, flights, plans, scope]);
-}
-
-/** The List's "Stopped or failing" group: the same cards One at a time
- * shows under that name — agents that stopped, failing checks, a Verify
- * that failed, a usage limit. The List used to leave them out. A row says
- * who and what; Show opens its card, where its buttons are. */
-function TroubleGroup({ cards, onShow }: { cards: readonly DecisionCard[]; onShow(card: DecisionCard): void }) {
-  if (!cards.length) return null;
   return (
-    <section className="todo-group todo-trouble" id="todo-group-trouble" aria-labelledby="todo-group-trouble-h">
-      <h3 className="todo-group-head mf-section-label" id="todo-group-trouble-h">
-        {BAND_WORDS.trouble}
-        <span className="todo-count is-quiet">{cards.length}</span>
-      </h3>
-      {cards.map((c) => (
-        <div key={c.key} className="todo-row todo-trouble-row" data-kind={c.kind}>
-          <div className="todo-trouble-line">
-            <span className="todo-trouble-name">{cardSubject(c, windowName)}</span>
-            <span className="todo-trouble-want" title={c.want}>
-              {c.want}
-            </span>
-            <button type="button" className={btnClass("secondary", "sm")} title="Open its card, with what you can do about it" onClick={() => onShow(c)}>
-              Show
-            </button>
-          </div>
-        </div>
-      ))}
-    </section>
+    <Deck
+      frame={frame}
+      head={stackHead}
+      start={start}
+      nonce={nonce}
+      scope={scope}
+      windowed={windowed}
+      mode={mode}
+      yourList={yourList}
+      onPage={(p) => setTab(p)}
+      onDeck={onDeck}
+    />
   );
 }
 
@@ -1391,57 +1374,31 @@ function RevivingLines({ items }: { items: Reviving[] }) {
 
 // --- Empty -----------------------------------------------------------------------
 
-/** The app's own birds (the /bird.png raven the rail's flock flies, as a
- * mask over each species' colour), in a loose V heading off: nothing waits,
- * the flock is out working. Still under prefers-reduced-motion. */
-const FLOCK_V: ReadonlyArray<{ x: number; y: number; s: number; d: number }> = [
-  { x: 50, y: 20, s: 1, d: 0 },
-  { x: 33, y: 38, s: 0.78, d: 0.35 },
-  { x: 67, y: 36, s: 0.82, d: 0.6 },
-  { x: 18, y: 56, s: 0.62, d: 0.9 },
-  { x: 83, y: 54, s: 0.6, d: 0.2 },
-  { x: 6, y: 74, s: 0.46, d: 0.75 },
-];
+/** The resting flock: three of the app's birds (/bird.png as a mask over
+ * the text colour), still, side by side — nothing waits, the flock rests. */
 function FlockArt() {
   return (
-    <div className="dc-flock" aria-hidden="true">
-      {FLOCK_V.map((b, i) => (
-        <span
-          key={i}
-          className="dc-bird"
-          data-species={i % 6}
-          style={{ left: b.x + "%", top: b.y + "%", ["--dc-bird-s" as string]: String(b.s), animationDelay: -b.d + "s" }}
-        />
-      ))}
+    <div className="dc-flock dc-flock-rest" aria-hidden="true">
+      <span className="dc-bird" />
+      <span className="dc-bird" />
+      <span className="dc-bird" />
     </div>
   );
 }
 
-/** Nothing waits: say so, and what the agents are doing meanwhile. */
-function EmptyDeck({ instances }: { instances: readonly Instance[] }) {
-  const working = instances.filter((i) => i.activity === "working" && !i.hidden_by && !i.workspace_missing);
+/** The words when nothing waits (SPEC §6.4). */
+export const EMPTY_WORDS = "Nothing needs you. Your agents are working.";
+
+/** Nothing waits: say so, with the resting flock and the way to Your list. */
+function EmptyDeck({ onYourList }: { onYourList(): void }) {
   return (
-    <div className="dc-empty">
+    <div className="dc-empty" id="dc-empty">
       <FlockArt />
-      <h2>Nothing needs you</h2>
-      <p className="dc-muted">
-        {working.length
-          ? working.length === 1
-            ? "One agent is working. A card shows up here the moment it needs your call."
-            : working.length + " agents are working. A card shows up here the moment one needs your call."
-          : "No agent is working right now."}
-      </p>
-      {working.length > 0 && (
-        <ul className="dc-working">
-          {working.slice(0, 8).map((i) => (
-            <li key={i.title}>
-              <StateChip state={deriveSessionState(i)} inst={i} />
-              <span className="dc-session-name">{windowName(i.title)}</span>
-              <span className="dc-muted">{i.task_headline || i.purpose || i.last_prompt || ""}</span>
-            </li>
-          ))}
-        </ul>
-      )}
+      <h2>{EMPTY_WORDS}</h2>
+      <p className="dc-muted">Questions, stopped agents and work to check land here the moment they come up.</p>
+      <button type="button" className={btnClass("secondary", "md")} id="dc-empty-yourlist" onClick={onYourList}>
+        Open {YOUR_LIST}
+      </button>
     </div>
   );
 }

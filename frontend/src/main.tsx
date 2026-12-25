@@ -10,6 +10,7 @@ import { publishWindowName } from "./lib/windowName";
 import { installGlobalDropGuards } from "./lib/clipboard";
 import { applyStoredAppearance } from "./components/settings/screens/Appearance";
 import { installPrefsSync } from "./lib/prefsSync";
+import { installDensity } from "./state/density";
 import { installJoinLink } from "./lib/joinLink";
 import { installRepaintTriggers } from "./lib/wsTerm";
 import { isPopoutWindow, popoutView, popoutTitle } from "./lib/popout";
@@ -35,6 +36,7 @@ publishToast();
 publishWindowName();
 installGlobalDropGuards();
 applyStoredAppearance();
+installDensity();
 // Repaint every terminal on screen when the window comes back (focus, restore,
 // un-occlusion, the desktop shell's "mindflock:repaint") — the fix for panes
 // that went blank white until a scroll (lib/wsTerm.ts, docs/web-ui.md).

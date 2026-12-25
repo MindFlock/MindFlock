@@ -87,28 +87,15 @@ export function termStateText(state: string): string {
 /** How often the window re-checks the login while it is open. */
 export const SIGNIN_POLL_MS = 3000;
 
-export function SignInWindow({
-  provider,
-  profile,
-  onClose,
-}: {
-  provider: string;
-  /** An auth profile id: the login runs in that account's own config dir
-   * (`?profile=`), so a second account signs in without touching the first. */
-  profile?: string;
-  onClose(): void;
-}) {
-  const hostRef = useRef<HTMLDivElement>(null);
-  const query = profile ? "?profile=" + encodeURIComponent(profile) : "";
-  const path = "/api/providers/" + encodeURIComponent(provider) + "/login-terminal" + query;
-  const state = useWsTerm(hostRef, path, true);
-  const closeRef = useRef(onClose);
-  closeRef.current = onClose;
-  // Watch the login probe (the ambient login only: an account profile's
-  // login lives in its own dir, which this probe doesn't read).
+/** Whether `provider`'s ambient login has landed, re-checked every
+ * SIGNIN_POLL_MS while `active` (`/api/setup` → `logins`). An account
+ * profile's login lives in its own dir, which this probe doesn't read:
+ * with a `profile` it never turns true. Shared by the sign-in window and the
+ * first-run card's in-place sign-in. */
+export function useLoginWatch(provider: string, profile?: string, active = true): boolean {
   const [signedIn, setSignedIn] = useState(false);
   useEffect(() => {
-    if (profile) return;
+    if (profile || !active) return;
     let live = true;
     const t = window.setInterval(async () => {
       try {
@@ -126,16 +113,47 @@ export function SignInWindow({
       live = false;
       window.clearInterval(t);
     };
-  }, [provider, profile]);
+  }, [provider, profile, active]);
+  return signedIn;
+}
+
+/** The login terminal's path (`?profile=` runs it in that account's dir). */
+export function loginTerminalPath(provider: string, profile?: string): string {
+  const query = profile ? "?profile=" + encodeURIComponent(profile) : "";
+  return "/api/providers/" + encodeURIComponent(provider) + "/login-terminal" + query;
+}
+
+/** Tear the login terminal down (`login-close`); never throws. */
+export async function closeLoginTerminal(provider: string, profile?: string): Promise<void> {
+  const query = profile ? "?profile=" + encodeURIComponent(profile) : "";
+  try {
+    await api("/api/providers/" + encodeURIComponent(provider) + "/login-close" + query, {
+      method: "POST",
+    });
+  } catch {
+    /* closing the window is what the user asked for either way */
+  }
+}
+
+export function SignInWindow({
+  provider,
+  profile,
+  onClose,
+}: {
+  provider: string;
+  /** An auth profile id: the login runs in that account's own config dir
+   * (`?profile=`), so a second account signs in without touching the first. */
+  profile?: string;
+  onClose(): void;
+}) {
+  const hostRef = useRef<HTMLDivElement>(null);
+  const state = useWsTerm(hostRef, loginTerminalPath(provider, profile), true);
+  const closeRef = useRef(onClose);
+  closeRef.current = onClose;
+  const signedIn = useLoginWatch(provider, profile);
 
   const close = async () => {
-    try {
-      await api("/api/providers/" + encodeURIComponent(provider) + "/login-close" + query, {
-        method: "POST",
-      });
-    } catch {
-      /* closing the window is what the user asked for either way */
-    }
+    await closeLoginTerminal(provider, profile);
     closeRef.current();
   };
 

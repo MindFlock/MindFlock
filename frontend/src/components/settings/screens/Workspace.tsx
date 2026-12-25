@@ -200,26 +200,25 @@ export function Workspace({ gotoScreen }: ScreenProps) {
           </span>
         </label>
         <label className="set-row" id="workspace-goes-as-far">
-          <span className="set-label">Goes as far as</span>
+          <span className="set-label">Default route for batches</span>
           <SettingField
             group="repository"
             field="fasttrack_depth"
             options={[
-              { value: "", label: "Agent only (default)" },
+              { value: "", label: "Just the agent (default)" },
               { value: "commit", label: "Commit" },
               { value: "push", label: "Push" },
-              { value: "pr", label: "Open PR" },
+              { value: "pr", label: "Open a PR" },
               { value: "merge", label: "Merge when green" },
             ]}
           />
           <span className="set-hint">
-            <strong>New sessions start at Agent only; batches and ticket runs start at this default.</strong>{" "}
-            Change one session any time with its <strong>Goes as far as</strong> button.
+            <strong>New sessions start on Just the agent; batches and ticket runs start on this route.</strong>{" "}
+            Change one session any time in its <strong>Route</strong> tab.
             <InfoTip>
               A batch is a list in the New dialog or Incoming work's <em>Start together</em>. MindFlock
-              waits for the agent to finish, then commits, pushes and carries on to this step. A
-              ticket source keeps its own <em>Goes as far as</em> (Incoming work), which never
-              merges.
+              waits for the agent to finish, then commits, pushes and carries on as far as this route
+              goes. A ticket source keeps its own <em>route</em> (Incoming work), which never merges.
             </InfoTip>
           </span>
         </label>

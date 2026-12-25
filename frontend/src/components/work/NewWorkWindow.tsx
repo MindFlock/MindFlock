@@ -1,0 +1,368 @@
+/** New's one screen (SPEC §8.4.1, decision 87): work you type and start
+ * now. No tabs, no rail:
+ *
+ *   the box            2 lines, grows to 6, focused; Enter starts,
+ *                      Shift+Enter adds a line
+ *   the hint line      what the box can do (startWords.BOX_HINT)
+ *   "Send it there"    a running session that matches the task with
+ *                      confidence: "This looks like api-auth's work · Send
+ *                      it there instead" (writes `@api-auth` in front)
+ *   the chips row      [logo] agent ▾ · @account ▾ · ⑂ folder ▾ · computer ▾
+ *   Route              "Route · The steps after the agent is done: tests, a
+ *                      review, a PR · Ship it is your default for new
+ *                      sessions", the route picker and its preview line
+ *   Recently sent      collapsed: the last tasks sent, each with Send again
+ *   footer             More options (the full form) · the amber line when
+ *                      the route sends work out by itself · Cancel ·
+ *                      Start ↵ with ▾ (Save as an idea in Your list instead
+ *                      · Schedule it instead…)
+ *
+ * With `@name` at the front the box sends instead: the title says "Send to
+ * a session", the chips and the route hide (they do not apply) and the
+ * button says "Send to api-auth".
+ *
+ * Drawn from props: NewSessionDialog owns the state (the agent, the folder,
+ * the account, the computer, the route) and the start itself, which goes
+ * through the one start path (POST /api/instances with `plan`, `from:
+ * "new"`). The menus are ui/Menu, the buttons ui/Button, the route picker
+ * routes/RoutePicker. */
+
+import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from "react";
+import { Icon, type IconName } from "../../icons";
+import type { FlightPlan, StepKindDef } from "../../lib/flights";
+import { AgentLogo } from "../ui/AgentLogo";
+import { Button } from "../ui/Button";
+import { Field } from "../ui/Field";
+import { Kbd } from "../ui/Kbd";
+import { Menu, useMenuTrigger, type MenuEntry } from "../ui/Menu";
+import { Segment } from "../ui/Segment";
+import { RoutePickerView } from "../routes/RoutePicker";
+import { DEFAULT_SCHEDULE, scheduleWords, type ScheduleFields } from "./WorkBox";
+import {
+  BOX_HINT,
+  BOX_PLACEHOLDER,
+  NEW_PURPOSE,
+  NEW_TITLE,
+  ROUTE_SAYS,
+  SEND_PURPOSE,
+  SEND_TITLE,
+  type BoxMatch,
+} from "../dialogs/newSession/startWords";
+import "../ui/dialog.css";
+import "./newWorkWindow.css";
+
+/** Most lines the box grows to before it scrolls. */
+export const BOX_MAX_ROWS = 6;
+export const BOX_MIN_ROWS = 2;
+
+/** How many rows the box shows for `text`. */
+export function boxRows(text: string): number {
+  return Math.min(BOX_MAX_ROWS, Math.max(BOX_MIN_ROWS, text.split("\n").length));
+}
+
+/** Enter in the box: "start" (plain Enter), else null (Shift+Enter is a new
+ * line; a composing IME keeps its Enter). */
+export function boxKey(e: { key: string; shiftKey: boolean; altKey?: boolean; ctrlKey?: boolean; metaKey?: boolean; isComposing?: boolean }): "start" | null {
+  if (e.key !== "Enter" || e.shiftKey || e.altKey || e.isComposing) return null;
+  return "start";
+}
+
+/** One line of "Recently sent". */
+export type RecentSent = { id: string; text: string; target: string; isNew: boolean; at: number };
+
+/** "to api-auth · 2 h ago", "new session · just now". */
+export function recentDetail(r: RecentSent, nowMs: number = Date.now()): string {
+  const to = r.isNew || !r.target ? "new session" : "to " + r.target;
+  const mins = Math.max(0, Math.round((nowMs - r.at * 1000) / 60000));
+  const ago = mins < 1 ? "just now" : mins < 60 ? mins + " min ago" : mins < 60 * 24 ? Math.round(mins / 60) + " h ago" : Math.round(mins / 1440) + " d ago";
+  return to + " · " + ago;
+}
+
+/** The head of New's frame: the title, ONE muted line, the × (ui/Dialog's
+ * head, inside New's own frame). */
+export function NewWorkHead({ title, purpose, onClose, titleId, help }: { title: ReactNode; purpose: ReactNode; onClose(): void; titleId?: string; help?: ReactNode }) {
+  return (
+    <div className="ui-dlg-head nw-head">
+      <div className="ui-dlg-titles">
+        <h2 id={titleId} className="ui-dlg-title">
+          {title}
+        </h2>
+        <p className="ui-dlg-purpose">{purpose}</p>
+      </div>
+      {help}
+      <button type="button" id="new-close" className="ui-dlg-x" aria-label="Close" title="Close · Esc" onClick={onClose}>
+        <Icon name="x" size={16} />
+      </button>
+    </div>
+  );
+}
+
+/** A chip that opens a ui/Menu: `[icon] label ▾`. */
+export function ChipMenu({
+  id,
+  label,
+  icon,
+  lead,
+  title,
+  menuLabel,
+  entries,
+}: {
+  id: string;
+  label: string;
+  icon?: IconName;
+  lead?: ReactNode;
+  title?: string;
+  menuLabel: string;
+  entries: MenuEntry[];
+}) {
+  const m = useMenuTrigger<HTMLButtonElement>();
+  return (
+    <>
+      <Button id={id} className="nw-chip" icon={lead ? undefined : icon} title={title} {...m.triggerProps}>
+        {lead}
+        <span className="nw-chip-label">{label}</span>
+        <Icon name="chev-d" size={12} />
+      </Button>
+      {m.open && <Menu {...m.menuProps} label={menuLabel} entries={entries} width={300} />}
+    </>
+  );
+}
+
+export type ChipSpec = { label: string; title?: string; entries: MenuEntry[] };
+
+export type NewWorkWindowProps = {
+  text: string;
+  setText(t: string): void;
+  boxRef?: RefObject<HTMLTextAreaElement | null>;
+  /** Plain Enter in the box, Start, Ctrl+Enter. */
+  onStart(): void;
+  busy?: boolean;
+  /** The running session the box is addressed to (`@name …`), or null. */
+  sendTo: string | null;
+  sendToAgent?: string;
+  /** A name at the front that matches nothing (Send is disabled). */
+  unknownName?: string;
+  /** A confident match for "This looks like …'s work". */
+  hint: BoxMatch | null;
+  onSendInstead(title: string): void;
+  agent: ChipSpec & { program: string };
+  account: ChipSpec | null;
+  folder: ChipSpec & { general: boolean };
+  computer: ChipSpec | null;
+  /** A line under the chips (the agent isn't installed, a missing folder). */
+  note?: ReactNode;
+  route: string;
+  onRoute(id: string): void;
+  plans?: readonly FlightPlan[] | null;
+  kinds?: readonly StepKindDef[] | null;
+  routeWhy?(id: string): string;
+  /** "Ship it is your default for new sessions". */
+  routeWhose: string;
+  onNewRoute?(): void;
+  /** The amber line beside Start ("Ship it will open a PR by itself"). */
+  startNote: string;
+  recent: RecentSent[];
+  onRecent(r: RecentSent): void;
+  error?: string;
+  onMore(): void;
+  onCancel(): void;
+  onIdea(): void;
+  onSchedule(s: ScheduleFields): void;
+  onClose(): void;
+  titleId?: string;
+  /** The dialog's tour ("?"), beside the ×. */
+  help?: ReactNode;
+};
+
+export function NewWorkWindow(p: NewWorkWindowProps) {
+  const [sched, setSched] = useState<ScheduleFields | null>(null);
+  const split = useMenuTrigger<HTMLButtonElement>();
+  const has = !!p.text.trim();
+  const sending = !!p.sendTo;
+  const canGo = has && !p.busy && !p.unknownName;
+  const localBox = useRef<HTMLTextAreaElement | null>(null);
+  const boxRef = p.boxRef ?? localBox;
+  // The schedule fields close when the box empties.
+  useEffect(() => {
+    if (!has) setSched(null);
+  }, [has]);
+
+  const onKey = (e: KeyboardEvent<HTMLTextAreaElement>) => {
+    if (boxKey({ ...e, isComposing: e.nativeEvent.isComposing }) !== "start") return;
+    // Ctrl/⌘+Enter is the frame's (it starts too); stop here so it is once.
+    e.preventDefault();
+    e.stopPropagation();
+    if (canGo) p.onStart();
+  };
+
+  const startLabel = sending ? "Send to " + p.sendTo : "Start";
+  return (
+    <>
+      <NewWorkHead title={sending ? SEND_TITLE : NEW_TITLE} purpose={sending ? SEND_PURPOSE : NEW_PURPOSE} onClose={p.onClose} titleId={p.titleId} help={p.help} />
+      <div className="nf-body nw-body">
+        <textarea
+          id="new-box"
+          data-tour="new-task"
+          ref={boxRef}
+          className="nw-box"
+          aria-label="Your task"
+          placeholder={BOX_PLACEHOLDER}
+          rows={boxRows(p.text)}
+          value={p.text}
+          onChange={(e) => p.setText(e.target.value)}
+          onKeyDown={onKey}
+        />
+        <p className="nw-boxhint" id="new-box-hint">
+          {BOX_HINT}
+        </p>
+        {sending ? (
+          <div className="nw-hintline" id="new-sendto">
+            <Icon name="send" size={14} />
+            <span>
+              <b>
+                Goes to {p.sendToAgent ? (
+                  <span className="nw-logo">
+                    <AgentLogo agent={p.sendToAgent} size={14} decorative />
+                  </span>
+                ) : null} {p.sendTo}.
+              </b>{" "}
+              No new session starts.
+            </span>
+          </div>
+        ) : p.unknownName ? (
+          <div className="nw-hintline nw-bad" id="new-sendto" role="alert">
+            <Icon name="x" size={14} />
+            <span>{p.unknownName}</span>
+          </div>
+        ) : p.hint ? (
+          <div className="nw-hintline" id="new-match">
+            <Icon name="send" size={14} />
+            <span className="nw-grow">
+              This looks like{" "}
+              <span className="nw-logo">
+                <AgentLogo agent={p.hint.agent} size={14} decorative />
+              </span>{" "}
+              <b>{p.hint.title}</b>'s work
+              <span className="muted"> · {p.hint.why.toLowerCase()}</span>
+            </span>
+            <Button size="sm" id="new-send-instead" onClick={() => p.onSendInstead(p.hint!.title)}>
+              Send it there instead
+            </Button>
+          </div>
+        ) : null}
+
+        {!sending && (
+          <>
+            <div className="nw-chips" id="new-chips">
+              <ChipMenu
+                id="new-agent-chip"
+                label={p.agent.label}
+                lead={p.agent.program ? <AgentLogo agent={p.agent.program} size={14} decorative /> : undefined}
+                icon="agent"
+                title={p.agent.title}
+                menuLabel="Agent"
+                entries={p.agent.entries}
+              />
+              {p.account && <ChipMenu id="new-account-chip" label={p.account.label} icon="account" title={p.account.title} menuLabel="Account" entries={p.account.entries} />}
+              <span className="nw-grow" />
+              <ChipMenu id="new-folder-chip" label={p.folder.label} icon={p.folder.general ? "terminal" : "branch"} title={p.folder.title} menuLabel="Project folder" entries={p.folder.entries} />
+              {p.computer && <ChipMenu id="new-computer-chip" label={p.computer.label} icon="device" title={p.computer.title} menuLabel="Computer" entries={p.computer.entries} />}
+            </div>
+            {p.note}
+            <div className="nw-route" id="new-route-row">
+              <div className="nw-route-label">
+                <b>Route</b>
+                <span className="muted">
+                  {" "}
+                  {ROUTE_SAYS} · <span id="new-route-whose">{p.routeWhose}</span>
+                </span>
+              </div>
+              <RoutePickerView value={p.route} onChange={p.onRoute} plans={p.plans} kinds={p.kinds} why={p.routeWhy} onNewRoute={p.onNewRoute} label="Route" />
+            </div>
+          </>
+        )}
+
+        {p.recent.length > 0 && (
+          <details className="nw-recent" id="new-recent">
+            <summary>
+              <Icon name="chev-r" size={12} /> Recently sent · {p.recent.length}
+            </summary>
+            <div className="nw-recent-list">
+              {p.recent.map((r) => (
+                <div className="nw-recent-row" key={r.id}>
+                  <Icon name="send" size={14} />
+                  <span className="nw-recent-text">{r.text}</span>
+                  <span className="muted nw-recent-to">{recentDetail(r)}</span>
+                  <Button size="sm" variant="quiet" title="Puts it back in the box" onClick={() => p.onRecent(r)}>
+                    Send again
+                  </Button>
+                </div>
+              ))}
+            </div>
+          </details>
+        )}
+
+        {sched && (
+          <div className="nw-sched" id="new-schedule">
+            <Segment
+              label="How often"
+              value={sched.days}
+              onChange={(days) => setSched({ ...sched, days })}
+              options={[
+                { value: "weekdays", label: "Every weekday" },
+                { value: "daily", label: "Every day" },
+              ]}
+            />
+            <Field type="time" label="At" className="nw-time" value={sched.at} onChange={(at) => setSched({ ...sched, at })} />
+            <span className="nw-grow" />
+            <Button size="sm" variant="quiet" onClick={() => setSched(null)}>
+              Back to Start
+            </Button>
+            <Button size="sm" variant="primary" id="new-schedule-go" disabled={!canGo} onClick={() => p.onSchedule(sched)}>
+              Schedule it · {scheduleWords(sched)}
+            </Button>
+          </div>
+        )}
+        {p.error ? (
+          <p className="nw-error" id="new-error" role="alert">
+            {p.error}
+          </p>
+        ) : null}
+      </div>
+      <div className="ui-dlg-foot nw-foot">
+        <Button variant="quiet" id="new-describe-skip" data-tour="new-more" className="ui-dlg-quiet" onClick={p.onMore} title="The folder's details, the model, a name, plan first, launch flags, templates">
+          More options
+        </Button>
+        <span className="ui-dlg-spacer" />
+        {!sending && p.startNote ? (
+          <span className="nw-startnote" id="new-startnote" title="Pick Just the agent if you only want the agent to work and stop">
+            <Icon name="push" size={14} /> {p.startNote}
+          </span>
+        ) : null}
+        <Button onClick={p.onCancel} id="new-cancel">
+          Cancel
+        </Button>
+        <span className="nw-split">
+          <Button variant="primary" id="new-describe-start" data-tour="new-start" disabled={!canGo} onClick={p.onStart}>
+            {p.busy ? "Starting…" : startLabel} <Kbd>↵</Kbd>
+          </Button>
+          {!sending && (
+            <Button variant="primary" icon="chev-d" id="new-start-more" aria-label="Other ways to keep it" disabled={!has || !!p.busy} {...split.triggerProps} />
+          )}
+        </span>
+        {split.open && (
+          <Menu
+            {...split.menuProps}
+            label="Other ways to keep it"
+            align="end"
+            width={300}
+            entries={[
+              { id: "idea", label: "Save as an idea in Your list instead", icon: "idea", onSelect: p.onIdea },
+              { id: "schedule", label: "Schedule it instead…", icon: "schedule", onSelect: () => setSched(DEFAULT_SCHEDULE) },
+            ]}
+          />
+        )}
+      </div>
+    </>
+  );
+}

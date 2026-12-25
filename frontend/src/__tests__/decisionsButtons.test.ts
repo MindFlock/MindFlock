@@ -35,6 +35,7 @@ const { ListView } = await import("../components/todo/TodoDialog");
 const { LEFTOVERS_KEY } = await import("../components/tidy/useLeftovers");
 const { COULDNT_DO_KEY } = await import("../lib/couldntDo");
 const { REVIEW_KEY } = await import("../components/todo/review/data");
+const { CheckCardDetail } = await import("../components/todo/review/CheckCardDetail");
 
 (globalThis as Record<string, unknown>).document ??= {
   hidden: false,
@@ -230,24 +231,26 @@ describe("every button in Decisions is the design system's", () => {
     expect(cd).toContain(">Mark done<");
     expect(cd).toMatch(/class="btn btn-danger"[^>]*>Remove from the list</);
     const list = render(undefined, true);
-    expect(list).toContain('data-layout="list"');
-    // The picked item whole beside the list: a Needs you row's detail.
-    expect(list).toContain("todo-blocking-detail");
+    // List (T-034): the queue the width, the same card on its right.
+    expect(list).toContain('class="dc-split is-list" data-mode="list"');
+    expect(list).toContain('class="dc-queue-col is-full"');
+    expect(list).toContain('class="dc-stage"');
+    expect(list).not.toContain("todo-blocking-detail");
     storage.clear();
     const deck = render(undefined, true);
     expect(deck).toContain('class="dc-stage"');
     expect(deck).toMatch(/class="btn btn-primary dc-btn dc-yes dc-approve"/);
   });
 
-  it("List · the picked Ready to check card, whole (its verdict bar and steps)", () => {
+  it("List · a Ready to check card is the same card as One at a time (CheckCardDetail retired, T-034)", () => {
     storage.set("mf_decisions_mode_pick", "list");
     const c = new QueryClient({ defaultOptions: { queries: { retry: false, enabled: false } } });
     c.setQueryData(["instances"], [inst("docs")]);
     c.setQueryData(REVIEW_KEY, [check]);
     const html = renderToStaticMarkup(createElement(QueryClientProvider, { client: c }, createElement(DecisionsView)));
-    expect(html).toContain('class="rv-detail"');
-    expect(html).toContain(">Works<");
-    expect(html).toMatch(/class="btn btn-primary"[^>]*><svg class="mf-icon" data-icon="check"[^>]*>[\s\S]*?<\/svg> Looks good</);
+    expect(html).not.toContain('class="rv-detail"');
+    expect(html).toContain('data-kind="ready_to_check"');
+    expect(html).toMatch(/class="btn btn-primary dc-btn dc-yes dc-approve"[^>]*>[\s\S]*?<span class="dc-btn-label">Looks great: /);
     expect(strays(html)).toEqual([]);
   });
 
@@ -256,7 +259,7 @@ describe("every button in Decisions is the design system's", () => {
     expect(strays('<button class="btn">Open</button>')).toHaveLength(1);
     expect(strays('<button class="tidy-open">Open</button>')).toHaveLength(1);
     expect(strays('<summary title="More">⋯</summary>')).toHaveLength(1);
-    expect(strays('<summary class="btn btn-ghost">⋯</summary><summary>Details</summary><button class="dc-mode-btn active">List</button>')).toEqual([]);
+    expect(strays('<summary class="btn btn-ghost">⋯</summary><summary>Details</summary><button class="dc-q-btn">api</button>')).toEqual([]);
   });
 });
 
@@ -289,31 +292,31 @@ describe("Left over: the row and its foot", () => {
 });
 
 describe("the head: one aligned row that never clips", () => {
-  it("the head carries the page's top padding (the dialog's frame used to); the mode, + Add and ⋯ are one group on the right", () => {
+  it("the stack's head sits over the card, the queue runs the view's height on the left; ? and ⋯ are one group on the right", () => {
     const sheet = css("components/decisions/Decisions.css");
-    // The cause, not the symptom: the view gives no top padding, so the
-    // sticky head pads itself (and its fill covers what scrolls under it).
+    // A page of the view (Your list, Your answers) keeps the sticky head
+    // that pads itself; the stack's head is in the card's column.
     expect(sheet).toMatch(/#decisions-view \{[^}]*padding: 0 var\(--sp-5, 12px\) var\(--sp-5, 12px\);/);
     expect(sheet).toMatch(/\.dc-head \{\s*flex: 0 0 auto;\s*position: sticky;\s*top: 0;\s*z-index: 2;\s*background: var\(--bg\);\s*padding: var\(--sp-5, 12px\) 0 var\(--sp-4, 8px\);/);
     expect(sheet).toMatch(/\.dc-head-acts \{[^}]*margin-left: auto;/);
-    // The toggle is the buttons' height, and the dialog-era `.ws-head
-    // button` box never reaches its halves.
-    expect(sheet).toMatch(/\.dc-mode \{[^}]*height: var\(--ctl-h, 28px\);/);
-    expect(sheet).toContain(".dc-head .dc-mode-btn {");
-    // The keys step aside before they would wrap the head.
-    expect(sheet).toMatch(/@container decisions \(max-width: 800px\) \{\s*\.dc-keys \{\s*display: none;/);
+    expect(sheet).toMatch(/\.dc-split \{[^}]*grid-template-columns: 264px minmax\(0, 1fr\);/);
+    expect(sheet).toMatch(/\.dc-main-col > \.dc-head,\n\.dc-main-col > \.dc-stage \{\s*max-width: 720px;/);
+    expect(sheet).toMatch(/\.dc-queue-col \{[^}]*background: var\(--panel\);\s*border-right: 1px solid var\(--hair\);/);
+    // No head toggle is left to style (it is the lower bar's, T-019).
+    expect(sheet).not.toContain(".dc-mode-btn");
   });
 
-  it("the toggle shows on Needs you only, in both modes; the deck's head is calm: its count is read out, its keys are in the help", () => {
-    const html = render(undefined, true);
-    expect(html).toMatch(/id="dc-head-acts"><span class="dc-mode-wrap"><span class="dc-mode"[^>]*id="dc-mode"/);
-    // No key legend in the head, and the count only read out on the wide
-    // view (the queue's group headings show the numbers).
-    expect(html).not.toContain('class="dc-keys"');
-    expect(html).toMatch(/<span class="dc-count sr-only"[^>]*>[^<]*<\/span><span class="dlg-head-sp"/);
-    expect(html).toContain("Keys: Y yes · N no, with your why");
-    storage.set("mf_decisions_mode_pick", "list");
-    expect(render(undefined, true)).toContain('id="dc-mode"');
+  it("the head says Needs you and its one count, in both modes; no mode toggle in it; the keys are a fold and in the help", () => {
+    for (const mode of ["cards", "list"]) {
+      storage.set("mf_decisions_mode_pick", mode);
+      const html = render(undefined, true);
+      expect(html).toMatch(/<h1 class="dc-title" id="dc-title">Needs you<span class="dc-pill"/);
+      expect(html).toMatch(/id="dc-head-acts"><button type="button" id="dc-help"/);
+      expect(html).not.toContain('id="dc-mode"');
+      expect(html).not.toContain('id="dc-tabs"');
+      expect(html).toContain('id="dc-keys-tog"');
+      expect(html).toContain("Keys: Y yes · N no, with your why");
+    }
   });
 });
 
@@ -325,12 +328,17 @@ describe("Ready to check, picked: the pane's look, not a dialog's card", () => {
     expect(detail).not.toContain("background:");
     const h4 = sheet.slice(sheet.indexOf(".rv-sec h4 {"), sheet.indexOf("}", sheet.indexOf(".rv-sec h4 {")));
     expect(h4).not.toContain("uppercase");
-    storage.set("mf_decisions_mode_pick", "list");
-    const c = new QueryClient({ defaultOptions: { queries: { retry: false, enabled: false } } });
-    c.setQueryData(["instances"], [inst("docs")]);
-    c.setQueryData(REVIEW_KEY, [check]);
-    const html = renderToStaticMarkup(createElement(QueryClientProvider, { client: c }, createElement(DecisionsView)));
-    expect(html).toMatch(/class="mf-chip mf-chip-sm mf-tone-attention rv-status rv-status-no_proof">claims, no proof</);
+    // Needs you no longer draws this detail (its List shows the same card as
+    // One at a time, T-034); while the component is still in the tree, its
+    // status is still the system's chip.
+    const board = renderToStaticMarkup(
+      createElement(
+        QueryClientProvider,
+        { client: (() => { const c = new QueryClient({ defaultOptions: { queries: { retry: false, enabled: false } } }); c.setQueryData(["instances"], [inst("docs")]); c.setQueryData(REVIEW_KEY, [check]); return c; })() },
+        createElement(CheckCardDetail, { id: check.id })
+      )
+    );
+    expect(board).toMatch(/class="mf-chip mf-chip-sm mf-tone-attention rv-status rv-status-no_proof">claims, no proof</);
   });
 });
 
@@ -351,8 +359,9 @@ describe("empty tabs: one plain line, one column", () => {
   it("List, Couldn't do and Left over each say what would appear there, once", () => {
     storage.set("mf_decisions_mode_pick", "list");
     const list = render(undefined, false);
-    expect(list).toContain('class="todo-body is-empty"');
-    expect(list).toContain("Nothing needs you right now. When an agent stops for you or finishes work to check, it shows up here.");
+    // List is the stack laid wide (T-034): nothing waiting says so once.
+    expect(list).toContain("<h2>Nothing needs you. Your agents are working.</h2>");
+    expect(list.match(/Nothing needs you/g)).toHaveLength(1);
     expect(list).not.toContain("todo-detail-pane");
     const cd = render("couldnt", false);
     expect(cd).toContain('class="todo-body cd-body is-empty"');

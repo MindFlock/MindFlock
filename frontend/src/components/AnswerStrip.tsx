@@ -1,5 +1,7 @@
-/** The one-click answer to a blocked agent's prompt — shared by the rail row,
- * the bell's attention item and the Thread tab's worker row.
+/** The one-click answer to a blocked agent's prompt — shared by the bell's
+ * attention item and the Thread tab's worker row. (The rail row's strip
+ * retired with 1.0, T-038: the row's state icon and its tile's decision
+ * card answer instead.)
  *
  * While the session sits in `clarify` it fetches the dialog the agent is
  * stuck on (GET /dialog, which the provider parses), shows the question and
@@ -48,7 +50,11 @@ import { pollWhileVisible } from "./grid/visiblePoll";
 import { guarded } from "../lib/askGuard";
 import { Icon } from "../icons";
 
+/** Where a strip is drawn. "rail" is retired (the row's state icon and its
+ * tile's decision card took its place): a strip given it draws nothing. */
 export type AnswerVariant = "rail" | "bell" | "thread";
+/** The variant that draws nothing any more (see AnswerStrip). */
+export const RETIRED_VARIANT: AnswerVariant = "rail";
 
 export interface AnswerStripProps {
   title: string;
@@ -628,9 +634,13 @@ export function useAnswerStrip(
 
 export function AnswerStrip({ title, activity, variant, question, onOpen, onReply, onRedirect, children, ref }: AnswerStripProps) {
   const { data: instances } = useInstances();
+  // The rail's strip retired with 1.0 (SPEC §6.8, T-038): a row says it
+  // asks with its state icon, and its tile's decision card (or the stack)
+  // answers. Nothing is fetched, drawn or pressed for it.
+  const retired = variant === RETIRED_VARIANT;
   // A question in plain words waits on a reply, not a key: nothing to fetch.
-  const asksInWords = question !== undefined && activity !== "clarify";
-  const waiting = activity === "clarify";
+  const asksInWords = !retired && question !== undefined && activity !== "clarify";
+  const waiting = !retired && activity === "clarify";
   const { state, pick, root } = useAnswerStrip(title, waiting, { activity, onRedirect });
   // A KEY answers only past the guard (lib/askGuard): for ANSWER_GUARD_MS
   // after a prompt appears or changes on the row, a digit does nothing — it
@@ -638,13 +648,14 @@ export function AnswerStrip({ title, activity, variant, question, onOpen, onRepl
   const shownAt = useRef({ id: "", at: 0 });
   const shownId = state.dialog?.id ?? "";
   if (shownAt.current.id !== shownId) shownAt.current = { id: shownId, at: shownId ? Date.now() : 0 };
-  const keyPick = (key: string) => !guarded(shownAt.current.at) && pick(key);
+  const keyPick = (key: string) => !retired && !guarded(shownAt.current.at) && pick(key);
   useImperativeHandle(ref, () => ({ answerKey: keyPick }));
   // The registry holds one stable handle per mount; it reads the newest
   // `pick` (and through it the newest state) at press time.
   const pickNow = useRef(keyPick);
   pickNow.current = keyPick;
   useEffect(() => {
+    if (retired) return;
     const h: AnswerStripHandle = { answerKey: (k) => pickNow.current(k) };
     let set = mounted.get(title);
     if (!set) mounted.set(title, (set = new Set()));
@@ -653,7 +664,7 @@ export function AnswerStrip({ title, activity, variant, question, onOpen, onRepl
       set.delete(h);
       if (!set.size && mounted.get(title) === set) mounted.delete(title);
     };
-  }, [title]);
+  }, [title, retired]);
 
   if (asksInWords) {
     return (

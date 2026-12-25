@@ -1,0 +1,62 @@
+/* The empty main window's loop as three cards (SPEC §3.1, T-053):
+   Comes in › Flies a route › Stops at Needs you, each with its button,
+   then New session. Tokens only. */
+.grid-empty .ui-empty-act {
+  display: grid;
+  justify-items: center;
+  gap: var(--s4);
+}
+.loop-cards {
+  display: flex;
+  align-items: stretch;
+  gap: var(--s2);
+  max-width: calc(var(--s6) * 22);
+}
+.loop-card-wrap {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  flex: 1 1 0;
+  min-width: 0;
+}
+.loop-arrow {
+  color: var(--muted);
+  flex: none;
+}
+.loop-card {
+  display: grid;
+  align-content: start;
+  justify-items: start;
+  gap: var(--s2);
+  height: 100%;
+  box-sizing: border-box;
+  padding: var(--s3);
+  border: 1px solid var(--hair);
+  border-radius: var(--r8);
+  background: var(--panel);
+  text-align: left;
+}
+.loop-card-title {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s1);
+  color: var(--text);
+  font-size: var(--fs-md);
+  font-weight: var(--fw-semibold);
+}
+.loop-card-line {
+  font-size: var(--fs-sm);
+  line-height: var(--lh);
+  color: var(--muted);
+}
+.loop-card-btn {
+  margin-top: auto;
+}
+@media (max-width: 760px) {
+  .loop-cards {
+    flex-direction: column;
+  }
+  .loop-arrow {
+    display: none;
+  }
+}

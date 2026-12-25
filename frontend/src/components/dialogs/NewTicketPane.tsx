@@ -96,8 +96,11 @@ export function composeBody(
   return body;
 }
 
-export function NewTicketPane() {
-  const closeDialog = useUi((s) => s.closeDialog);
+/** `onClose`: where Done and Cancel go (Incoming's "File a ticket…" dialog
+ * closes itself, not the page under it); default: close the open surface. */
+export function NewTicketPane({ onClose }: { onClose?: () => void } = {}) {
+  const closeStore = useUi((s) => s.closeDialog);
+  const closeDialog = onClose || closeStore;
   const openDialogFor = useUi((s) => s.openDialogFor);
 
   const [sources, setSources] = useState<TicketSource[] | null>(null);

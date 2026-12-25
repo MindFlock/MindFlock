@@ -190,7 +190,9 @@ def test_attach_goes_through_mux(monkeypatch):
     assert guest_terminal.spawn_readonly_attach("mf_b", 24, 80) == "term"
     assert calls == [
         ("mf_a", {"dimensions": (30, 90)}),
-        ("=mf_b", {"readonly": True, "dimensions": (24, 80)}),
+        # A guest watches at its own size (ignore_size is for a paired
+        # phone's watch-only terminal, which must not resize the window).
+        ("=mf_b", {"readonly": True, "dimensions": (24, 80), "ignore_size": False}),
     ]
 
 

@@ -7,29 +7,23 @@
  * stylesheet rules the card's geometry depends on. */
 
 import { describe, expect, it } from "vitest";
-import { NEW_TABS } from "../components/dialogs/newSession";
 import { ALL_CODE, ALL_CSS, attr, cssRule, src, squash, tagsWith, tagsWithId } from "./sourceText";
 
 const CSS = src("components/dialogs/NewSessionDialog.css");
+const DIALOG = src("components/dialogs/NewSessionDialog.tsx");
 const PANE = src("components/dialogs/NewTicketPane.tsx");
 const BROWSER = src("components/dialogs/newSession/FolderBrowser.tsx");
 
-describe("the New dialog's two tabs", () => {
-  it("are Session and Ticket", () => {
-    expect(NEW_TABS).toEqual([
-      { key: "session", label: "Session" },
-      { key: "ticket", label: "Ticket" },
-    ]);
-  });
-
-  it("are styled by the SPECIFIC selector, with an active underline", () => {
-    // Not just ".nf-tab": `.ws-head button` paints every button in a dialog
-    // header as a bordered pill and outranks a bare class, so the tabs once
-    // shipped as two more buttons in a row of buttons with nothing marking
-    // which one you were on.
-    expect(cssRule(CSS, ".nf-head .nf-tabs .nf-tab")).not.toBe("");
-    // Underline tabs, the same idiom Intake uses — the app has one tab style.
-    expect(cssRule(CSS, ".nf-head .nf-tabs .nf-tab.active")).not.toBe("");
+describe("the New dialog has no tabs (decision 87, SPEC §8.4.1)", () => {
+  it("draws no Session/Ticket strip and no Ticket pane", () => {
+    // One dialog, one screen: work you type and start now. The Session /
+    // Ticket strip and its pane retired with T-051.
+    expect(DIALOG).not.toContain("nf-tabs");
+    expect(DIALOG).not.toContain("data-new-tab");
+    expect(DIALOG).not.toContain("<NewTicketPane");
+    expect(DIALOG).not.toContain('id="new-ticket-form"');
+    expect(cssRule(CSS, ".nf-head .nf-tabs .nf-tab")).toBe("");
+    expect(cssRule(CSS, ".nf-head .nf-tabs .nf-tab.active")).toBe("");
   });
 });
 

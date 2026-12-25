@@ -1,31 +1,37 @@
-/** Top-bar surfaces in the URL: New, Intake, Schedule and Settings
- * each get a hash (#new, #intake/tickets, #schedule,
+/** Places in the URL (SPEC §14.1): the surfaces — New, Incoming, Schedule
+ * and Settings each get a hash (#new, #incoming/tickets, #schedule,
  * #settings/accounts), so browser Back closes the open one instead of leaving
- * the app, and a link opens it. The store's openDialog stays the one truth;
- * this only mirrors it into history and back.
+ * the app, and a link opens it — and the main area's view under them. The
+ * store's openDialog and view stay the one truth; this only mirrors them into
+ * history and back.
  *
  *   open a surface        push one history entry with its hash
- *   switch to another     replace that entry (Back still goes to the grid)
+ *   switch to another     replace that entry (Back still goes to the view)
  *   close it in the app   step back over our entry (or strip the hash)
  *   Back / Forward        close / open whatever the hash now says
  *
  * Only these: a commit dialog or the palette is a moment, not a place.
  *
- * The main area's VIEW rides the hash too, under any surface: the Routes
- * page's tabs (components/routes/RoutesPage) are `#routes` (Saved),
+ * The views (the lower bar's tabs): `#terminals` (no hash still = Terminals);
+ * the Routes page's tabs (components/routes/RoutesPage) `#routes` (Saved),
  * `#routes/saved/<id>`, `#routes/running` and `#routes/canvas` — the sky —
- * with `#routes/canvas/<title>` the sky on that session alone; no hash is
- * the grid. An old `#sky` / `#sky/<title>` link still lands on the Canvas
- * and is said in the new form from then on. A view
- * switch replaces the entry rather than pushing one (Back is for leaving a
- * surface, not for undoing a toggle); closing a surface lands back on the
- * view's hash.
+ * with `#routes/canvas/<title>` the sky on that session alone; `#needs-you`,
+ * with `#needs-you/<title>` started on that session's card; Reports'
+ * `#reports[/<tab>]` and `#reports/work/<project>` (components/reports/address). A view switch
+ * replaces the entry rather than pushing one (Back is for leaving a surface,
+ * not for undoing a toggle); closing a surface lands back on the view's hash.
+ *
+ * Old forms still land, and are said in the new form from then on:
+ * `#sky[/<title>]` → `#routes/canvas[/<title>]`; `#decisions[/<title>]` →
+ * `#needs-you[/<title>]`; `#intake/<tab>` → `#incoming/<tab>` (Incoming is
+ * a view of its own, drawn as a page: `#incoming`, `#incoming/scheduled`);
+ * `#new/incoming` → `#incoming`; `#templates` → `#schedule`.
  *
  * The Flights dialog is retired; its links still land (lib/flights
  * legacyFlightsRoute) and are rewritten in place to where they landed:
  * `#flights`, `#flights/sky/<title>`, `#flights/board` → `#routes/canvas…`;
  * `#flights/flyways[/<id>]` → the sky with the flyway shelf open;
- * `#flights/sources/<x>` → `#intake/<x>`; `#flights/checklists` → the
+ * `#flights/sources/<x>` → `#incoming/<x>`; `#flights/checklists` → the
  * Behaviors board (`#behaviors`); `#flights/checklists/<b>` → that branch's
  * behaviors in the Sky (`#routes/canvas`: its plan id is not known until the plans
  * load); `#flights/schedule` → `#schedule`.
@@ -45,9 +51,12 @@ import { behaviorsHash, openBehaviors, parseBehaviorsHash, type BehaviorsTarget 
 import { legacyFlightsRoute } from "./flights";
 import type { SkyMode } from "./skyLayout";
 import { openRoutes, parseRoutesHash, routesHash, routesViewHash, useRoutesTab, type RoutesTab } from "../components/routes/RoutesPage";
+import { openReports, parseReportsHash, reportsViewHash, useReportsTab, type ReportsAddress } from "../components/reports/address";
 
 const BY_HASH: Record<string, DialogName> = {
   new: "new-session",
+  incoming: "intake",
+  // Incoming's name before 1.0 (SPEC §14.1): an old link still lands.
   intake: "intake",
   todo: "todo",
   settings: "settings",
@@ -57,6 +66,7 @@ const BY_HASH: Record<string, DialogName> = {
 };
 const BY_DIALOG: Partial<Record<DialogName, string>> = {
   ...Object.fromEntries(Object.entries(BY_HASH).map(([h, d]) => [d, h])),
+  intake: "incoming",
   schedule: "schedule",
   templates: "schedule",
 };
@@ -72,7 +82,9 @@ export interface Surface {
 export function hashFor(name: DialogName | null, target: string | null): string {
   const h = name ? BY_DIALOG[name] : undefined;
   if (!h) return "";
-  const t = target && !(h === "schedule" && target === "new") ? "/" + encodeURIComponent(target) : "";
+  // Settings' places keep their slashes (`#settings/health/logs`, SPEC §9.1).
+  const enc = h === "settings" ? target?.split("/").map(encodeURIComponent).join("/") : target && encodeURIComponent(target);
+  const t = target && !(h === "schedule" && target === "new") ? "/" + enc : "";
   return "#" + h + t;
 }
 
@@ -80,6 +92,8 @@ export function hashFor(name: DialogName | null, target: string | null): string 
 export function parseHash(hash: string): Surface | null {
   const m = /^#([a-z-]+)(?:\/(.*))?$/.exec(hash || "");
   if (!m || !BY_HASH[m[1]]) return null;
+  // New's Incoming tab before 1.0: Incoming is a view of its own (T-053).
+  if (m[1] === "new" && m[2] === "incoming") return { name: "intake", target: null };
   let target: string | null = null;
   if (m[2]) {
     try {
@@ -103,32 +117,50 @@ export function parseFlightsHash(hash: string): string | null {
   }
 }
 
-/** The view's own hash: "" for the grid, the Routes page's tab
- * (`#routes`, `#routes/running`…), or for the Canvas `#routes/canvas`, or
- * `#routes/canvas/<title>` on the focused session alone. */
+/** Terminals' hash. */
+export const TERMINALS_HASH = "#terminals";
+/** Needs you's hash; `#needs-you/<title>` starts on that session's card. */
+export const NEEDS_YOU_HASH = "#needs-you";
+
+/** Needs you started on one session's card: `#needs-you/<title>`. */
+export function needsYouHash(focus = ""): string {
+  return NEEDS_YOU_HASH + (focus ? "/" + encodeURIComponent(focus) : "");
+}
+
+/** The view's own hash: `#terminals` for the grid, `#needs-you`, the Routes
+ * page's tab (`#routes`, `#routes/running`…), or for the Canvas
+ * `#routes/canvas`, or `#routes/canvas/<title>` on the focused session
+ * alone. */
 export function viewHash(s: { view: MainView; skyMode: SkyMode; focused: string | null }): string {
-  if (s.view === "decisions") return "#decisions";
+  if (s.view === "decisions") return NEEDS_YOU_HASH;
   if (s.view === "routes") return routesViewHash();
-  if (s.view !== "sky") return "";
+  if (s.view === "reports") return reportsViewHash();
+  if (s.view !== "sky") return TERMINALS_HASH;
   return routesHash({ tab: "canvas", title: s.skyMode === "one" && s.focused ? s.focused : undefined });
 }
 
 /** What a view hash asks for. */
 export type ViewTarget =
+  | { view: "grid"; focus: "" }
   | { view: "sky" | "decisions"; focus: string }
-  | { view: "routes"; focus: ""; tab: Exclude<RoutesTab, "canvas">; id?: string };
+  | { view: "routes"; focus: ""; tab: Exclude<RoutesTab, "canvas">; id?: string }
+  | { view: "reports"; focus: ""; at: ReportsAddress };
 
-/** A view hash: `#routes/canvas[/<title>]` (or an old `#sky[/<title>]`) → the
- * sky on `focus` ("" = all); `#routes`, `#routes/saved/<id>`,
- * `#routes/running` → that tab of the Routes page. */
+/** A view hash: `#terminals` → the grid; `#routes/canvas[/<title>]` (or an
+ * old `#sky[/<title>]`) → the sky on `focus` ("" = all); `#routes`,
+ * `#routes/saved/<id>`, `#routes/running` → that tab of the Routes page;
+ * `#needs-you[/<title>]` (or an old `#decisions[/<title>]`) → Needs you,
+ * started on that session's card. */
 export function parseViewHash(hash: string): ViewTarget | null {
+  if (hash === TERMINALS_HASH) return { view: "grid", focus: "" };
+  const rep = parseReportsHash(hash);
+  if (rep) return { view: "reports", focus: "", at: rep };
   const r = parseRoutesHash(hash);
   if (r) {
     if (r.tab === "canvas") return { view: "sky", focus: r.title || "" };
     return r.id ? { view: "routes", focus: "", tab: r.tab, id: r.id } : { view: "routes", focus: "", tab: r.tab };
   }
-  // `#decisions` — or `#decisions/<title>`, started on that session's item.
-  const d = /^#decisions(?:\/(.*))?$/.exec(hash || "");
+  const d = /^#(?:needs-you|decisions)(?:\/(.*))?$/.exec(hash || "");
   if (d) {
     try {
       return { view: "decisions", focus: d[1] ? decodeURIComponent(d[1]) : "" };
@@ -147,9 +179,18 @@ export function parseViewHash(hash: string): ViewTarget | null {
   return { view: "sky", focus };
 }
 
+/** The address a view hash reads once it has landed: Needs you started on
+ * a session keeps saying so (an old `#decisions/<title>` in the new form);
+ * any other view says itself. */
+export function landedViewHash(v: ViewTarget, now: string): string {
+  return v.view === "decisions" && v.focus ? needsYouHash(v.focus) : now;
+}
+
 /** Land on what a view hash asks for. */
 function showView(v: ViewTarget) {
-  if (v.view === "routes") openRoutes(v.tab, { id: v.id || "" });
+  if (v.view === "grid") useUi.getState().setView("grid");
+  else if (v.view === "routes") openRoutes(v.tab, { id: v.id || "" });
+  else if (v.view === "reports") openReports(v.at.tab, { project: v.at.project || "" });
   else if (v.view === "decisions") useUi.getState().openDecisions(v.focus ? { target: v.focus } : {});
   else useUi.getState().showSky(v.focus);
 }
@@ -223,7 +264,12 @@ export function installSurfaceHash(win: Window = window): () => void {
   }
   if (first || firstView || firstFlights !== null || !loc.hash) {
     if (first) useUi.getState().openDialogFor(first.name, first.target);
-    const now = firstFlights !== null ? landedHash(firstFlights) : urlHash(useUi.getState());
+    const now =
+      firstFlights !== null
+        ? landedHash(firstFlights)
+        : firstView && !first
+          ? landedViewHash(firstView, urlHash(useUi.getState()))
+          : urlHash(useUi.getState());
     if (now !== loc.hash && (now || loc.hash)) {
       try {
         hist.replaceState(null, "", urlWith(now));
@@ -282,6 +328,14 @@ export function installSurfaceHash(win: Window = window): () => void {
     if (v !== loc.hash) replace(v);
   });
 
+  // Reports' tab and Work's project are the page's own state too.
+  const unsubReports = useReportsTab.subscribe(() => {
+    const s = useUi.getState();
+    if (s.view !== "reports" || hashFor(s.openDialog, s.dialogTarget) || pendingClose || stepping) return;
+    const v = viewHash(s);
+    if (v !== loc.hash) replace(v);
+  });
+
   const onPop = () => {
     const ui = useUi.getState();
     if (stepping) {
@@ -330,14 +384,18 @@ export function installSurfaceHash(win: Window = window): () => void {
     } else {
       // Back / Forward between views (or a #routes or #sky link pasted into this tab).
       const view = parseViewHash(loc.hash);
-      if (view) showView(view);
-      else if (!loc.hash) ui.setView("grid");
+      if (view) {
+        showView(view);
+        const at = landedViewHash(view, viewHash(useUi.getState()));
+        if (at !== loc.hash) replace(at);
+      } else if (!loc.hash) ui.setView("grid");
     }
   };
   win.addEventListener("popstate", onPop);
   return () => {
     unsub();
     unsubTab();
+    unsubReports();
     win.removeEventListener("popstate", onPop);
   };
 }

@@ -24,6 +24,7 @@ import { dockView, selectRailKey, selectSession } from "./lib/sessionActions";
 import { syncExtensions } from "./extensions/host";
 import { ExtensionDialog } from "./extensions/ExtensionDialog";
 import { TopBar } from "./components/TopBar";
+import { LowerBar } from "./components/LowerBar";
 import { BottomBar } from "./components/bars/BottomBar";
 import { ConnBanner } from "./components/ConnBanner";
 import { MemoryNotice } from "./components/MemoryNotice";
@@ -32,11 +33,11 @@ import { StateNotice } from "./components/StateNotice";
 import { EventToasts } from "./components/EventToasts";
 import { Sidebar } from "./components/sidebar/Sidebar";
 import { TerminalGrid, type SpecialPaneDesc } from "./components/grid/TerminalGrid";
-import { CommandPalette } from "./components/palette/CommandPalette";
+import { TopBox, toggleTopBox } from "./components/omnibox/TopBox";
 import { ShortcutsSheet } from "./components/palette/ShortcutsSheet";
 import { NewSessionDialog } from "./components/dialogs/NewSessionDialog";
-import { SettingsDialog } from "./components/settings/SettingsDialog";
-import { IntakeDialog } from "./components/intake/IntakeDialog";
+import { SettingsPage } from "./components/settings/SettingsPage";
+import { IncomingPage } from "./components/work/IncomingTab";
 import { CustomizeDialog } from "./components/customize/CustomizeDialog";
 import { PromptsDialog } from "./components/dialogs/PromptsDialog";
 import { CommitDialog } from "./components/dialogs/CommitDialog";
@@ -71,11 +72,11 @@ import { installVerifyRedirect } from "./lib/behaviorsFocus";
 import { installViewFlip } from "./lib/viewMode";
 import { RoutesPage } from "./components/routes/RoutesPage";
 import { DecisionsView } from "./components/decisions/DecisionsView";
+import { ReportsPage } from "./components/reports/ReportsPage";
 import { RouteStartMenu } from "./components/flights/RouteStartMenu";
 import { HubPanel } from "./components/hub/HubPanel";
 import { FeedbackDialog } from "./components/feedback/FeedbackDialog";
 import { AskHelp } from "./components/helpAsk/AskHelp";
-import { RouterWindow } from "./components/router/RouterWindow";
 // Last: its rows reuse the Sky's and the bell's parts, and a module first
 // reached through it would move their sheets in the bundle (CSS order follows
 // the import graph).
@@ -319,13 +320,13 @@ export default function App() {
     // disagree about what the Nth row is. Every earlier re-derivation drifted
     // somewhere: verify sessions, device grouping, the live filter.
     const stableKeys = () => useUi.getState().railOrder;
-    const toggleDialog = (name: "palette" | "shortcuts") => {
+    const toggleDialog = (name: "shortcuts") => {
       const s = useUi.getState();
       if (s.openDialog === name) s.closeDialog();
       else s.openDialogFor(name);
     };
     return {
-      togglePalette: () => toggleDialog("palette"),
+      togglePalette: () => toggleTopBox(),
       toggleShortcuts: () => toggleDialog("shortcuts"),
       cycleWindow: (dir) => {
         const keys = stableKeys();
@@ -369,7 +370,10 @@ export default function App() {
         <MemoryNotice />
       </div>
       <StateNotice />
+      {/* The two bars at the top (SPEC §5.1): what you do app-wide, then
+          where you are (the views and the open view's own controls). */}
       <TopBar />
+      <LowerBar />
       {/* The bottom bar (SPEC §5.5): the focused session's facts, usage and memory. */}
       <BottomBar />
       <Sidebar onOpenChat={() => toggleSpecial("chat")} />
@@ -381,6 +385,9 @@ export default function App() {
       ) : view === "decisions" && !deckOut ? (
         // Decisions: everything waiting on you as a deck of cards (lib/decisions).
         <DecisionsView />
+      ) : view === "reports" ? (
+        // Reports: how the work and each project are doing (components/reports).
+        <ReportsPage />
       ) : (
         <TerminalGrid specialPanes={specialPanes} />
       )}
@@ -389,8 +396,9 @@ export default function App() {
 
       {/* Dialogs (each renders null unless open) */}
       <NewSessionDialog />
-      <SettingsDialog onOpenSysLogsPane={() => toggleSpecial("syslogs")} />
-      <IntakeDialog />
+      {/* Settings: a page over the view, under the two top bars (SPEC §9.1). */}
+      <SettingsPage onOpenSysLogsPane={() => toggleSpecial("syslogs")} />
+      <IncomingPage />
       {/* To-do: what waits on you (the top bar's item after Intake). */}
       <CustomizeDialog />
       <PromptsDialog />
@@ -425,12 +433,10 @@ export default function App() {
       <FeedbackDialog />
       {/* Ask how something works (lib/helpAsk): ? Help's question box. */}
       <AskHelp />
-      {/* The Router (lib/promptRouter): one box, the right session. */}
-      <RouterWindow />
-      <CommandPalette host={host} />
+      <TopBox host={host} />
       <ShortcutsSheet />
       <WelcomeTour />
-      {/* The first run: one card, three steps (components/firstrun; a lazy chunk). */}
+      {/* The first run: one card, three steps (components/firstrun). */}
       <FirstRunGate />
       <WhatsNew />
       {/* The coach-mark tour on screen, if any (lib/tours): last, so its card

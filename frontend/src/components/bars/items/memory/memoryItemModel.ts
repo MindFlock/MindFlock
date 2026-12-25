@@ -4,7 +4,8 @@
  *
  *   memory low or critical   `● Memory tight`   amber dot
  *   CPU busy or overloaded   `● CPU busy`       amber dot (memory calm)
- *   back to normal           `Eased`            neutral, for 10 minutes
+ *   back to normal           `Eased · 1 moved`  neutral, for 10 minutes
+ *                            (`Eased` when the episode moved nothing)
  *   calm                     nothing at all
  *
  * Today's three distress levels (calm · low · critical, the memory notice's
@@ -53,11 +54,14 @@ function cpuLine(r: MemoryReading | null | undefined): string {
   return typeof util === "number" && Number.isFinite(util) ? "CPU " + Math.round(util) + "% in use" : "";
 }
 
-/** The item for this reading, and what to remember for the next one. */
+/** The item for this reading, and what to remember for the next one.
+ * `moved`: how many sessions the episode that just eased moved to another
+ * computer (GET /api/memory/capacity → shield.episode, easedMoved). */
 export function memoryItemState(
   r: MemoryReading | null | undefined,
   track: ShortTrack,
   nowMs: number = Date.now(),
+  moved = 0,
 ): { view: MemoryItemView | null; track: ShortTrack } {
   const what = shortNow(r);
   if (what) {
@@ -82,10 +86,25 @@ export function memoryItemState(
   if (track && nowMs - track.at < EASED_MS) {
     const nums = track.what === "memory" ? memLine(r) : cpuLine(r);
     const was = track.what === "memory" ? "memory was tight" : "the CPU was busy";
+    const n = moved > 0 ? Math.floor(moved) : 0;
+    const title = "This computer: " + was + (nums ? ", now " + nums : "") + "." + (n ? " " + n + (n === 1 ? " session" : " sessions") + " moved to another computer." : "");
     return {
-      view: { kind: "eased", what: track.what, text: "Eased", title: "This computer: " + was + (nums ? ", now " + nums : "") + ".", dot: false },
+      view: { kind: "eased", what: track.what, text: n ? "Eased · " + n + " moved" : "Eased", title, dot: false },
       track,
     };
   }
   return { view: null, track: null };
+}
+
+/** How many sessions the episode that eased last moved, when it ended within
+ * the item's ten minutes (GET /api/memory/capacity → shield.episode.recent,
+ * newest first; `ended` in epoch seconds). 0 otherwise. */
+export function easedMoved(
+  episode: { recent?: Array<{ ended?: number | null; moved?: unknown[] | null }> | null } | null | undefined,
+  nowMs: number = Date.now(),
+): number {
+  const last = episode?.recent?.[0];
+  const ended = typeof last?.ended === "number" ? last.ended * 1000 : null;
+  if (ended == null || nowMs - ended >= EASED_MS || nowMs - ended < -60_000) return 0;
+  return Array.isArray(last?.moved) ? last!.moved!.length : 0;
 }

@@ -24,7 +24,7 @@ describe("the failed cleanup's words", () => {
   });
 });
 
-describe("one number for the tab, the top bar and the To-do window", () => {
+describe("one number for the tab and the To-do window", () => {
   it("counts the finished sessions and the failed cleanups together", () => {
     const t = { id: "1", title: "a", folder: "", wipe: false, step: "agent", error: "", at: 0 };
     expect(leftoverCount(null)).toBe(0);
@@ -33,8 +33,8 @@ describe("one number for the tab, the top bar and the To-do window", () => {
     expect(leftoverCount({ count: 0, teardowns: [t, t] })).toBe(2);
   });
 
-  it("is what the top bar and the To-do window show", () => {
-    expect(TOPBAR).toContain("leftoverCount");
+  it("is what the To-do window shows (the upper bar's ⋯ was only the narrow bar's fold of it; Needs you → Left over is its door since 1.0)", () => {
+    expect(TOPBAR).not.toContain("leftoverCount");
     expect(TODO).toContain("leftoverCount");
   });
 });

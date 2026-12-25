@@ -6,13 +6,13 @@
 
 import { describe, expect, it, vi } from "vitest";
 import TOPBAR_SRC from "../components/TopBar.tsx?raw";
+import TOPBOX_SRC from "../components/omnibox/TopBox.tsx?raw";
+import LOWERBAR_SRC from "../components/LowerBar.tsx?raw";
 import FILTER_SRC from "../components/sidebar/RailFind.tsx?raw";
 import PANE_SRC from "../components/grid/Pane.tsx?raw";
 import HEAD_SRC from "../components/grid/PaneHead.tsx?raw";
 import HELP_SRC from "../components/sidebar/HelpMenu.tsx?raw";
 import GRID_SRC from "../components/grid/TerminalGrid.tsx?raw";
-import KEYMAP_SRC from "../lib/keymap.ts?raw";
-import VIEWMODE_SRC from "../lib/viewMode.ts?raw";
 import TIPS_SRC from "../components/tips/FeatureTips.tsx?raw";
 import TIPS_CSS from "../components/tips/FeatureTips.css?raw";
 import GENERAL_SRC from "../components/settings/screens/General.tsx?raw";
@@ -77,31 +77,27 @@ describe("the tips registry", () => {
 
   it("anchors on controls that exist in this build", () => {
     const src: Record<string, string> = {
-      "#palette-btn": TOPBAR_SRC,
-      "#todo-btn": TOPBAR_SRC,
-      "#intake-btn": TOPBAR_SRC,
-      "#schedule-btn": TOPBAR_SRC,
+      "#palette-btn": TOPBOX_SRC,
       "#settings-btn": TOPBAR_SRC,
+      // The views are tabs of the lower bar (T-019): their ids are fields
+      // of each tab's spec there.
+      "#todo-btn": LOWERBAR_SRC,
+      "#intake-btn": LOWERBAR_SRC,
+      "#view-routes-btn": LOWERBAR_SRC,
       "#rail-sort-toggle": FILTER_SRC,
       "#help-btn": HELP_SRC,
     };
     for (const t of T.FEATURE_TIPS) {
-      if (t.anchor === "#view-sky-btn") {
-        expect(TOPBAR_SRC).toContain('id={"view-" + v + "-btn"}');
-        expect(VIEWMODE_SRC).toMatch(/VIEWS[^=]*=\s*\[[^\]]*"sky"/);
-      } else if (t.anchor === '#grid [data-tab="queue"]') {
+      if (t.anchor === '#grid [data-tab="queue"]') {
         expect(GRID_SRC).toContain('id="grid"');
         expect(PANE_SRC).toMatch(/queue: \{\s*id: "queue",/);
         expect(HEAD_SRC).toContain("data-tab={t.id}");
       } else {
+        const id = t.anchor.slice(1);
         expect(src[t.anchor], t.id + " " + t.anchor).toBeDefined();
-        expect(src[t.anchor]).toContain('id="' + t.anchor.slice(1) + '"');
+        expect(src[t.anchor].includes('id="' + id + '"') || src[t.anchor].includes('id: "' + id + '"'), t.anchor).toBe(true);
       }
     }
-  });
-
-  it("every shortcut it names is a real keymap action", () => {
-    for (const t of T.FEATURE_TIPS) if (t.keys) expect(KEYMAP_SRC, t.id).toContain(`id: "${t.keys}"`);
   });
 
   it("no tip counts as used on a neutral screen; each one's own use retires it", () => {

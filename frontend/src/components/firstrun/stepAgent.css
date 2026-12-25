@@ -1,0 +1,207 @@
+/* First run, step 1's body (components/firstrun/StepAgent.tsx, SPEC §10.1).
+   Tokens only. Colour lives in the status icons on the tiles; the chosen
+   tile carries the selection (the accent edge, as the focus ring does);
+   Continue, in the card's footer, stays the screen's one filled button. */
+
+.fr-agent-step {
+  display: grid;
+  gap: var(--s3);
+  min-width: 0;
+}
+
+.fr-agent-note,
+.fr-agent-line,
+.fr-agent-aside,
+.fr-agent-consent,
+.fr-agent-title {
+  margin: 0;
+}
+
+.fr-agent-note,
+.fr-agent-aside,
+.fr-agent-consent {
+  color: var(--muted);
+  font-size: var(--fs-sm);
+}
+
+/* ---- The tiles: the agent's logo at 40 px, its name, its state ---------- */
+
+.fr-agents {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--s2);
+}
+
+.fr-agent {
+  display: grid;
+  justify-items: start;
+  align-content: start;
+  gap: var(--s2);
+  min-width: 0;
+  padding: var(--s3);
+  border: 1px solid var(--hair);
+  border-radius: var(--r10);
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.fr-agent:hover {
+  background: color-mix(in srgb, var(--bg), var(--text) 4%);
+}
+.fr-agent:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.fr-agent.is-on {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent);
+}
+
+.fr-agent-name {
+  max-width: 100%;
+  overflow: hidden;
+  font-weight: var(--fw-medium);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.fr-agent-state {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s1);
+  color: var(--muted);
+  font-size: var(--fs-xs);
+  line-height: var(--lh);
+}
+
+/* Show all: every agent, smaller, so 40-odd fit without a long scroll. */
+.fr-agents-all {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  max-height: 320px;
+  overflow: auto;
+  padding: 2px;
+}
+.fr-agents-all .fr-agent {
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  column-gap: var(--s2);
+  row-gap: 0;
+  padding: var(--s2);
+}
+.fr-agents-all .fr-agent > .mf-agent-logo {
+  grid-row: span 2;
+}
+
+.fr-card .fr-agent-more {
+  justify-self: start;
+  margin-left: calc(-1 * var(--s3));
+}
+
+/* ---- The sign-in panel, in place under the tiles ------------------------ */
+
+.fr-agent-panel {
+  display: grid;
+  gap: var(--s2);
+  padding: var(--s3) var(--s4);
+  border-radius: var(--r8);
+  background: var(--hover);
+}
+
+.fr-agent-title {
+  font-weight: var(--fw-semibold);
+}
+
+.fr-agent-line {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--s1);
+  font-size: var(--fs-md);
+}
+
+.fr-agent-steps {
+  display: grid;
+  gap: var(--s1);
+  margin: 0;
+  padding-left: var(--s5);
+  color: var(--muted);
+  font-size: var(--fs-sm);
+}
+
+.fr-agent-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--s3);
+}
+
+.fr-agent-aside {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--s1);
+}
+
+.fr-agent-signin {
+  display: grid;
+  gap: var(--s2);
+}
+
+/* The agent's own login screen: a real terminal, sized for its prompts. */
+.fr-agent-term {
+  height: 220px;
+  padding: var(--s2);
+  border-radius: var(--r6);
+  background: var(--bg);
+  overflow: hidden;
+}
+
+.fr-agent-keyform {
+  display: grid;
+  gap: var(--s1);
+}
+.fr-agent-keyfield {
+  flex: 1 1 220px;
+}
+
+/* ---- Taking a while: the commands to run by hand ------------------------ */
+
+.fr-agent-slow {
+  display: grid;
+  gap: var(--s2);
+}
+.fr-agent-cmds {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--s2);
+}
+.fr-agent-pre {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  padding: var(--s2) var(--s3);
+  border-radius: var(--r6);
+  background: var(--bg);
+  font-family: var(--mono);
+  font-size: var(--fs-xs);
+  white-space: pre-wrap;
+  word-break: break-all;
+}
+
+/* A narrow window: two tiles a row. */
+@media (max-width: 600px) {
+  .fr-agents,
+  .fr-agents-all {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+/* A link inside a sentence is text, underlined: the accent stays on
+   Continue, the focus ring and the chosen tile. */
+.fr-agent-step .linklike {
+  color: var(--text);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}

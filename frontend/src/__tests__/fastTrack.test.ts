@@ -115,43 +115,32 @@ describe("laneChoice: a row's target as the controls read it", () => {
   });
 });
 
-describe("the ⏩ picker's model", () => {
-  it("offers every rung with the current one ticked; ask-first needs a rung", () => {
-    const m = L.fastTrackModel(inst({}));
-    expect(m.items.map((i) => i.lane)).toEqual(["leave", "commit", "push", "pr", "merge"]);
-    expect(m.items.filter((i) => i.current).map((i) => i.lane)).toEqual(["leave"]);
-    expect(m.lock).toBe("");
-    expect(m.ask.on).toBe(false);
-    expect(m.ask.why).toMatch(/goes as far as Agent only/);
-    const pr = L.fastTrackModel(inst({ lane: { target: "pr", ask_first: true, owner: "api" } }));
-    expect(pr.items.find((i) => i.current)?.lane).toBe("pr");
-    expect(pr.ask).toEqual({ on: true, why: "" });
-    expect(pr.current).toEqual({ lane: "pr", askFirst: true });
+describe("who may set a session's route (the ⏩ picker is gone, T-042)", () => {
+  it("the picker's model went with the picker", () => {
+    const mod = L as unknown as Record<string, unknown>;
+    for (const gone of ["fastTrackModel", "flightReach", "flightDecides", "openFastTrackMenu"]) expect(mod[gone], gone).toBeUndefined();
+    expect(typeof L.openRouteTab).toBe("function");
   });
 
   it("a copy window, a group's lead and a one-for-all member can't set their own", () => {
-    const lockOf = (o: Partial<Instance>) => {
-      const m = L.fastTrackModel(inst(o));
-      return [m.lock, m.ask.why];
-    };
-    const copy = lockOf({ title: "api-copy", lane: { target: "commit", ask_first: true, owner: "api" } });
-    expect(copy.every((w) => /api drives this branch — set how far it goes/.test(w))).toBe(true);
-    const lead = lockOf({ run: { id: "r1", name: "G", task: "", role: "lead", grouping: "together" } });
-    expect(lead.every((w) => /release/.test(w))).toBe(true);
-    const piece = lockOf({ run: { id: "r1", name: "G", task: "t1", role: "piece", grouping: "together" } });
-    expect(piece.every((w) => /one PR — move it out of the team run to set how far it goes on its own/.test(w))).toBe(
-      true
+    const copy = L.laneLockReason(inst({ title: "api-copy", lane: { target: "commit", ask_first: true, owner: "api" } }));
+    expect(copy).toMatch(/api drives this branch — set how far it goes/);
+    expect(L.laneLockReason(inst({ run: { id: "r1", name: "G", task: "", role: "lead", grouping: "together" } }))).toMatch(/release/);
+    expect(L.laneLockReason(inst({ run: { id: "r1", name: "G", task: "t1", role: "piece", grouping: "together" } }))).toMatch(
+      /one PR — move it out of the team run to set how far it goes on its own/
     );
     // Its own target, or a member of an each-their-own group: not locked.
-    expect(lockOf({ lane: { target: "pr", ask_first: false, owner: "api" } })).toEqual(["", ""]);
+    expect(L.laneLockReason(inst({ lane: { target: "pr", ask_first: false, owner: "api" } }))).toBe("");
     const each = { id: "r1", name: "G", task: "t1", role: "task", grouping: "each" };
-    expect(lockOf({ run: each, lane: { target: "pr", ask_first: false, owner: "api" } })[0]).toBe("");
+    expect(L.laneLockReason(inst({ run: each, lane: { target: "pr", ask_first: false, owner: "api" } }))).toBe("");
+    // …and the Route tab greys every lane route with that reason.
+    expect(SRC["components/flights/SessionFlight.tsx"]).toContain("disabledReason={lockAll(laneLockReason(row))}");
   });
 
-  it("the sentence a pick is confirmed with says how far it goes, never a lane", () => {
-    expect(L.fastTrackSaid("api", "pr", true)).toBe("api: goes as far as Open PR, asks first");
-    expect(L.fastTrackSaid("api", "push", false)).toBe("api: goes as far as Push");
-    expect(L.fastTrackSaid("api", "leave", true)).toMatch(/^api: goes as far as Agent only/);
+  it("the sentence a pick is confirmed with names the route, never a lane", () => {
+    expect(L.fastTrackSaid("api", "pr", true)).toBe("api: on the Open a PR route, asks first");
+    expect(L.fastTrackSaid("api", "push", false)).toBe("api: on the Push route");
+    expect(L.fastTrackSaid("api", "leave", true)).toMatch(/^api: Just the agent — MindFlock won't commit anything/);
   });
 });
 
@@ -216,7 +205,7 @@ describe("the calls", () => {
     expect(patchInstance.mock.calls[0]).toEqual(["api", { lane }]);
     expect(patchInstance.mock.calls[1][1].lane).toEqual(lane);
     expect(patchInstance.mock.calls[1][1].autopilot.depth).toBe("merge");
-    expect(toast.mock.calls[0][0]).toBe("api: goes as far as Merge when green");
+    expect(toast.mock.calls[0][0]).toBe("api: on the Merge when green route");
   });
 
   it("…and rolls back with the server's sentence on a refusal", async () => {
@@ -281,7 +270,7 @@ describe("the calls", () => {
   it("…says the server's other refusals, and never calls for Off", async () => {
     instApi.mockRejectedValueOnce(new ApiError(400, "unknown lane", null));
     expect(await L.setLaneWhenReady("api", "pr", false, [0])).toBe(false);
-    expect(String(toast.mock.calls[0][0])).toMatch(/^Couldn't set api to go as far as “Open PR”/);
+    expect(String(toast.mock.calls[0][0])).toMatch(/^Couldn't put api on the route “Open a PR”/);
     instApi.mockReset();
     expect(await L.setLaneWhenReady("api", "leave", false)).toBe(true);
     expect(instApi).not.toHaveBeenCalled();
@@ -294,36 +283,3 @@ describe("the calls", () => {
   });
 });
 
-describe("the ⏩ picker while the session's stops decide", () => {
-  const row = (state: string, plan_name = "Ship it") => ({ id: "f1", plan_name, state }) as never;
-  const ship = (lane: string) => ({ kind: "ship", config: { lane } });
-
-  it("a flight that is built, waiting to take off or flying decides; halted, done and cancelled hand back to ⏩", () => {
-    for (const s of ["grounded", "ready", "running", "waiting_you", "paused"]) expect(L.flightDecides(row(s)), s).toBe(true);
-    for (const s of ["halted", "done", "cancelled"]) expect(L.flightDecides(row(s)), s).toBe(false);
-    expect(L.flightDecides(null)).toBe(false);
-    // The branch-only dto (no id) is not a flight of its own.
-    expect(L.flightDecides({ id: "", state: "ready" } as never)).toBe(false);
-  });
-
-  it("says how far the stops go — the last ship stop — never Off", () => {
-    const r = L.flightReach(row("ready"), [{ kind: "agent", config: {} }, { kind: "verify", config: {} }, ship("push")]);
-    expect(r.head).toBe("This session's stops go as far as Push");
-    expect(r.lane).toBe("push");
-    expect(r.desc).toBe("Its stops (“Ship it”) decide how far it goes — edit them to change it.");
-    expect(L.flightReach(row("ready"), [ship("commit"), ship("pr")]).head).toBe("This session's stops go as far as Open PR");
-    expect(L.flightReach(row("ready"), [{ kind: "agent", config: {} }]).head).toBe("This session's stops don't commit anything");
-    // Its steps not loaded yet: no guess.
-    expect(L.flightReach(row("ready", ""), undefined)).toEqual({ lane: "", head: "This session's stops decide how far it goes", desc: "Its stops decide how far it goes — edit them to change it." });
-  });
-
-  it("the picker swaps its rungs for the stops' reach and two doors: its Flight tab and the Overview", () => {
-    const menu = SRC["components/grid/FastTrackMenu.tsx"];
-    expect(menu).toContain("const flightRow = inst && flightDecides(inst.flight) ? inst.flight : null;");
-    expect(menu).toContain('? [{ kind: "stops" as const }, { kind: "sky" as const }]');
-    expect(menu).toContain('if (e.kind === "stops") ui.setLastTab(title, "flight");');
-    expect(menu).toContain("else ui.showSky(title);");
-    expect(menu).toContain('{e.kind === "stops" ? "Edit its stops" : "Open in the Overview"}');
-    expect(menu).toContain('<div className="ft-flight-head">{reach.head}</div>');
-  });
-});

@@ -83,10 +83,10 @@ describe("a permission prompt", () => {
     expect(f.tone).toBe("attention");
   });
 
-  it("every further answer is in the ⋯ menu by its own words; there is no No without a note (SPEC §6.3)", () => {
+  it("every further answer is in the ⋯ menu — Allow always by that name (OD-11), the rest by their own words; there is no No without a note (SPEC §6.3)", () => {
     const f = cardFace(permission());
-    expect(f.extras.map((b) => b.label)).toEqual(["Yes, and don't ask again for uv add commands", "Open the diff", "Open the session"]);
-    expect(f.extras[0]).toMatchObject({ effect: "It won't ask for this again", run: { do: "pick", key: "2" } });
+    expect(f.extras.map((b) => b.label)).toEqual(["Allow always", "Open the diff", "Open the session"]);
+    expect(f.extras[0]).toMatchObject({ effect: "It won't ask for this again: Yes, and don't ask again for uv add commands", run: { do: "pick", key: "2" } });
     // Nothing on the card answers No to the agent without opening the note.
     expect([f.no, ...f.extras, ...f.quiet].filter((b) => b && b.run.do === "reject" && !b.note)).toEqual([]);
     // No digit answers a permission prompt: its keys are Y and N.

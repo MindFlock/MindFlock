@@ -9,9 +9,10 @@
 
 import { describe, expect, it, vi } from "vitest";
 import keymapSrc from "../lib/keymap.ts?raw";
+import { code } from "./sourceText";
 import sidebarSrc from "../components/sidebar/Sidebar.tsx?raw";
 import findSrc from "../components/sidebar/RailFind.tsx?raw";
-import paletteSrc from "../components/palette/CommandPalette.tsx?raw";
+import paletteSrc from "../components/omnibox/TopBox.tsx?raw";
 
 vi.mock("../lib/toast", () => ({ toast: vi.fn() }));
 
@@ -78,8 +79,8 @@ describe("findSessions", () => {
     expect(finderSub(ROWS[2], true)).toBe("laptop · docs/start · Rewrite the getting-started guide");
     // One device: nothing to tell apart.
     expect(finderSub(ROWS[0], false)).toBe("feat/reset-password · Add a password reset flow");
-    // The palette passes it.
-    expect(paletteSrc).toContain("finderSub(r, many)");
+    // The top box passes it.
+    expect(paletteSrc).toContain("sub: finderSub(r, many) || undefined,");
   });
 });
 
@@ -110,7 +111,7 @@ describe("opening it", () => {
     const at = src.indexOf('key: "/",');
     const entry = src.slice(at, src.indexOf("},\n  {", at));
     expect(entry).toContain('id: "filter"');
-    expect(entry).toContain('help: ["Navigation", "/", "Find a session — by name, branch, task or device"]');
+    expect(entry).toContain('help: ["Navigation", "/", "The top box, to find a session — by name, branch, task or device"]');
     expect(entry).toContain("isEditingTarget(document.activeElement)");
     expect(entry).toContain("!overlayOpen()");
     expect(entry).toContain("run: () => openSessionFinder()");
@@ -124,11 +125,12 @@ describe("opening it", () => {
     expect(src).toContain("<RailSortToggle />");
   });
 
-  it("the palette's finder mode lists sessions only and opens the one picked", () => {
+  it("the top box opened to find lists every session, the ones that need you first, and opens the one picked", () => {
     const src = paletteSrc as string;
-    expect(src).toContain("findSessions(sessions, query, needsYouNow())");
+    expect(src).toContain('if (scope === "sessions") {');
+    expect(src).toContain('findSessions(sessions, "", needsYouNow())');
     expect(src).toContain("run: () => selectSession(r.title, { open: true })");
-    expect(src).toContain('label: "Find a session…"');
+    expect(code("components/palette/CommandPalette.tsx")).toContain('label: "Find a session…"');
   });
 });
 

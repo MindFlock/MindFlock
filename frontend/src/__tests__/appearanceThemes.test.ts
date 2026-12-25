@@ -138,13 +138,17 @@ describe("top-bar glyphs are monochrome, never emoji", () => {
     return parts.join("\n");
   }
 
-  it("the theme toggle and the bell paint with currentColor", () => {
+  it("the upper bar's icon buttons and the bell paint with currentColor", () => {
     // An emoji paints its own colors, so 🌙/🔔 vanish on Goldfinch's lemon bar
     // or Toucan's amber one; currentColor follows the bar's rebound --text.
-    const theme = buttonGlyphMarkup("components/TopBar.tsx", "theme-btn");
-    expect(theme).not.toContain("🌙");
-    expect(theme).not.toContain("☀");
-    expect(theme).toContain('"currentColor"');
+    // The theme toggle is a row of ⋯ More now (T-019); the bar's own icon
+    // buttons are the icon set's.
+    for (const id of ["sidebar-toggle", "more-btn", "settings-btn"]) {
+      const glyph = buttonGlyphMarkup("components/TopBar.tsx", id);
+      expect(glyph, id).toContain("<Icon name=");
+      expect(glyph, id).not.toMatch(/[🌙☀⚙]/u);
+    }
+    expect(code("components/TopBar.tsx")).not.toContain('id="theme-btn"');
     const bell = buttonGlyphMarkup("components/NotificationsBell.tsx", "notif-btn");
     // The icon set's bell (T-024), drawn in currentColor like every <Icon>.
     expect(bell).toContain('<Icon name="bell"');

@@ -59,11 +59,10 @@ describe("the pane's Verify strip", () => {
     expect(src).not.toMatch(/inst\.verify\s*&&\s*<PaneVerifyStrip/);
   });
 
-  it("takes its glyphs from lib/sessionState verifyGlyph", async () => {
-    const { verifyStripView } = await import("../components/grid/PaneVerifyStrip");
-    const { verifyGlyph } = await import("../lib/sessionState");
-    for (const state of ["verifying", "needs_you", "passed", "failed", "blocked"] as const)
-      expect(verifyStripView({ state, plan: "p" } as never, "s", 0).glyph).toBe(verifyGlyph(state));
+  it("is the start form only: its verify row retired (T-038), so it draws no state glyph of its own", async () => {
+    const src = (await import("../components/grid/PaneVerifyStrip.tsx?raw")).default;
+    expect(src).not.toContain("verifyGlyph");
+    expect(src).toContain("<VerifyStartForm");
   });
 });
 

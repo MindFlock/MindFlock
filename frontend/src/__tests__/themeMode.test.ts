@@ -94,9 +94,9 @@ describe("setTheme", () => {
 });
 
 describe("both controls drive the one value", () => {
-  it("the moon reads the store and calls setTheme", () => {
+  it("⋯ More's Light / Dark theme row reads the store and calls setTheme", () => {
     expect(TOPBAR).toContain("const light = useUi((s) => s.themeLight);");
-    expect(TOPBAR).toContain("const toggleTheme = () => setTheme(!light);");
+    expect(TOPBAR).toContain("theme: () => setTheme(!light),");
     expect(TOPBAR).not.toContain('localStorage.setItem("cs_theme"');
   });
 

@@ -172,9 +172,11 @@ describe("a flight's card", () => {
   const card = (f: Flight, expand = false) => withClient(createElement(FlightCard, { flight: f, kinds: KINDS, expand }), (c) => c.setQueryData(["flights"], [f]));
   const html = card(flight(), true);
 
-  it("leads with the subject and the bird's flyway, never a plane, and is the session's door", () => {
+  // No bird on a route line at any size (SPEC §3.2, OD-16; T-027).
+  it("leads with the subject and the route's name, never a bird or a plane, and is the session's door", () => {
     expect(html).toContain('class="fl-strip-title">Fix the login<');
-    expect(html).toMatch(/class="fl-strip-plan"><svg class="fl-bird"[^]*?<\/svg>Ticket to merge</);
+    expect(html).toContain('class="fl-strip-plan">Ticket to merge<');
+    expect(html).not.toContain("fl-bird");
     expect(html).not.toContain("✈");
     expect(html).toContain('data-tour="flights-strip"');
     expect(html).toContain('title="Open sc-12-fix-login"');
@@ -248,7 +250,7 @@ describe("the pane strip", () => {
     step: { id: "s3", kind: "you", title: "Approve the merge", state: "waiting_you" as const, actor: "you" as const },
   };
 
-  it("is bird · flyway · Step N of M: stop (elapsed) — a button to the Flight tab — with Done / Skip on a perch; the tile's chip says the state, never the strip", () => {
+  it("is flyway · Step N of M: stop (elapsed) — a button to the Route tab — and never holds buttons: a perch is answered on the tile's card above it (T-038)", () => {
     const html = withClient(createElement(PaneFlightStrip, { inst: { title: "sc-12-fix-login", flight: row } }), (c) => {
       c.setQueryData(["flights"], [flight()]);
       c.setQueryData(["flight-kinds"], KINDS);
@@ -260,10 +262,15 @@ describe("the pane strip", () => {
     expect(html).toContain('<span class="fl-strip-plan">Ticket to merge</span><span class="fl-strip-at">Step 3 of 4: Approve the merge (5m)</span><span class="fl-strip-what">Look at the PR first</span>');
     expect(html).not.toContain("fl-strip-state");
     expect(html).not.toContain("fl-strip-dots");
-    expect(html).toMatch(/<button type="button" class="fl-strip-line" title="Open the Route tab — [^"]*"><svg class="fl-bird"/);
+    // No bird at the line's head (SPEC §3.2, OD-16; T-027): the words start it.
+    expect(html).toMatch(/<button type="button" class="fl-strip-line" title="Open the Route tab — [^"]*"><span class="fl-strip-text fl-strip-parts"/);
+    expect(html).not.toContain("fl-bird");
     expect(html).toContain('class="fl-strip fl-state-waiting_you fl-needs"');
-    expect(html).toContain(">Done</button>");
-    expect(html).toContain(">Skip</button>");
+    // The compact decision card in the status line answers it (SPEC §5.4:
+    // "the strip never holds buttons"; grid/PaneDecision).
+    expect(html).not.toContain(">Done</button>");
+    expect(html).not.toContain(">Skip</button>");
+    expect(html).not.toContain("fl-you");
     expect(html).not.toContain("✈");
   });
 
@@ -317,7 +324,8 @@ describe("the pane's Flight tab: the session diagram", () => {
   it("an armed fast-track's rungs are boxes on the line", () => {
     const html = render([rowOf("me", { stage: "committed", autopilot: { depth: "pr", state: "running", step: "", reason: "", source: "user", item: "" } })], "me");
     expect(tiles(html)).toEqual(["session:me", "rung:commit", "rung:push", "rung:pr"]);
-    expect(html).toContain(">Goes as far as<");
+    expect(html).toContain("<strong>Open a PR</strong>");
+    expect(html).not.toContain("Goes as far as");
   });
 
   it("with nothing on the line: the session, the +, and the saved stops as cards with Describe stops", () => {
@@ -517,12 +525,13 @@ describe("a source's flyway chips (on Incoming work's source cards)", () => {
     expect(planChoices(PLANS, "tickets", "p_gone").at(-1)).toEqual({ value: "p_gone", label: "p_gone (not found)" });
   });
 
-  it("is ONE \"Goes as far as\" control: the rungs, a divider, the saved stops, Edit in the Overview…, and the stops it resolves to", () => {
+  it("is ONE \"Route\" control: the rungs, a divider, the saved stops, Edit in the Overview…, and the stops it resolves to", () => {
     const html = withClient(
       createElement(PlanSelect, { kind: "tickets", target: "sc", depth: "push", plan: "p_mine", onChange: () => {}, className: "tk-depth", field: { attr: "data-tk-field" } }),
       (c) => c.setQueryData(["flight-plans"], PLANS)
     );
-    expect(html).toContain(">Goes as far as<");
+    expect(html).toMatch(/<span class="set-label" id="[^"]+">Route<\/span>/);
+    expect(html).not.toContain("Goes as far as");
     expect(html).toContain('data-tk-field="reach"');
     for (const w of ["Agent only", "Commit", "Push", "Open PR"]) expect(html, w).toContain(">" + w + "</button>");
     // A saved stop decides: its chip is on, the depth's isn't.

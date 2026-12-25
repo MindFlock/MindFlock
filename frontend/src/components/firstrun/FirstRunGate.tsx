@@ -1,6 +1,8 @@
-/** Whether the first-run card is on screen, kept in the main bundle so the
- * card itself (./FirstRun, with its steps) loads as its own chunk only on a
- * first run: everyone else never downloads it.
+/** Whether the first-run card is on screen. The card (./FirstRun, with its
+ * steps) is part of the main bundle, not a chunk of its own: it is small, and
+ * a second lazy chunk beside the Canvas makes the bundler move every module
+ * the two share with the app (about a megabyte) out of app.js into one more
+ * file that every start then loads.
  *
  * The card replaces, on a first run, the Setup modal, the welcome card and
  * the coach tour over the checklist (SPEC §10.3): while it is due the Setup
@@ -13,9 +15,11 @@
  * other device of theirs opens a welcome either) and settles What's new, so
  * a newcomer is not handed every past release as news. */
 
-import { lazy, Suspense, useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "../../api/client";
 import type { SetupStatus } from "../../api/types";
+import { takeFirstRunHandoff } from "../../lib/firstRunHandoff";
+import FirstRun from "./FirstRun";
 import { firstRunDue, type FirstRunPlace, type FirstRunStep } from "../../lib/onboarding";
 import { firstPrefsPull } from "../../lib/prefsSync";
 import { queryClient, useConfig, useDoctor, useInstances } from "../../state/queries";
@@ -23,7 +27,6 @@ import { useUi } from "../../state/store";
 import { settleWhatsNewForNewcomer } from "../onboarding/WelcomeTour";
 import { SETUP_KEY, useSetup } from "../setup/useSetup";
 
-const FirstRun = lazy(() => import("./FirstRun"));
 
 /** How the card closed: Start began the first session, or Skip setup / Esc. */
 export type FirstRunExit = "done" | "skipped";
@@ -83,6 +86,9 @@ export function FirstRunGate() {
   });
   const [closed, setClosed] = useState<FirstRunExit | null>(null);
   const open = due === true && closed === null;
+  // The desktop app's own step 1 ran before this page existed (T-081): open
+  // on its step, or not at all after its Skip setup.
+  const [handoff] = useState(() => takeFirstRunHandoff());
 
   // The card is the first run's one surface: no Setup modal over or under it.
   const setupOpen = useUi((s) => s.openDialog === "setup");
@@ -107,10 +113,17 @@ export function FirstRunGate() {
     void saveFirstRun(how === "done" ? { done: true } : { skipped: true });
   }, []);
 
-  if (!open || !status?.first_run) return null;
+  const handedOver = useRef(false);
+  const stored = status?.first_run?.step ?? 1;
+  useEffect(() => {
+    if (!open || handedOver.current) return;
+    handedOver.current = true;
+    if (handoff.skipped) onClose("skipped");
+    else if (handoff.step && handoff.step > stored) void saveFirstRun({ step: handoff.step });
+  }, [open, handoff, stored, onClose]);
+
+  if (!open || !status?.first_run || handoff.skipped) return null;
   return (
-    <Suspense fallback={null}>
-      <FirstRun initialStep={status.first_run.step} onStep={onStep} onClose={onClose} />
-    </Suspense>
+    <FirstRun initialStep={Math.max(status.first_run.step, handoff.step ?? 1)} onStep={onStep} onClose={onClose} />
   );
 }

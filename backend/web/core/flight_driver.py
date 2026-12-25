@@ -3837,9 +3837,14 @@ async def start(body: dict, absorbed: Optional[list] = None) -> dict:
             raise _flights.FlightError(
                 "no_repo", 400, "pick a folder for the new session"
             )
-        new_title = await _create_session(
-            _session_payload(plan["session"], repo, prompt)
+        new_payload = _session_payload(plan["session"], repo, prompt)
+        # session.started's ``from`` (core.session_create): a person's start
+        # from Routes is New's; a timer's is Scheduled's; a trigger's, the
+        # route's own.
+        new_payload["from"] = {"user": "new", "schedule": "schedule"}.get(
+            by, "incoming" if by == "intake" else "route"
         )
+        new_title = await _create_session(new_payload)
         if adhoc and not plan_id and not subject.get("title"):
             plan = dict(plan, name="Route on %s" % new_title)
         flight = await asyncio.to_thread(

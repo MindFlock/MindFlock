@@ -91,6 +91,7 @@ def test_ring_buffer_caps_history():
 def test_event_names_vocabulary_is_complete():
     assert set(EVENT_NAMES) == {
         "session.created",
+        "session.started",
         "session.deleted",
         "session.paused",
         "session.resumed",

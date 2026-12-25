@@ -43,6 +43,11 @@ from backend import log
 # ~/.mindflock/hooks/<event-name>/ directories off them.
 EVENT_NAMES = (
     "session.created",
+    # One event per start, whatever started it (SPEC §8.5; core.session_create
+    # note_started): data {"from": new|incoming|idea|schedule|sent|agent|route,
+    # "title", "program", "route", "account"?}. What the bell ("Started from
+    # Ideas: …"), History and the lower bar's counts read.
+    "session.started",
     "session.deleted",
     "session.paused",
     "session.resumed",

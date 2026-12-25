@@ -1,0 +1,98 @@
+/* First run, step 3's body (components/firstrun/StepTask.tsx, SPEC §10.1).
+   Tokens only. The task box is the work box's own (work/workBox.css); the
+   chips are ui/Chip; the summary line's parts are plain words that read as
+   buttons on hover and focus. Start, in the card's footer, stays the
+   screen's one filled button. */
+
+.fr-task-step {
+  display: grid;
+  gap: var(--s3);
+  min-width: 0;
+}
+
+.fr-task-chips,
+.fr-sources {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s2);
+}
+
+/* ---- The summary line: agent · in folder · new branch · asks · route ---- */
+
+.fr-summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 var(--s1);
+  color: var(--muted);
+  font-size: var(--fs-sm);
+}
+
+.fr-part {
+  padding: 0 var(--s1);
+  border: 0;
+  border-radius: var(--r4);
+  background: none;
+  color: var(--text);
+  font: inherit;
+  text-decoration: underline dotted color-mix(in srgb, var(--muted) 60%, transparent);
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+.fr-part:hover:not(:disabled) {
+  background: var(--hover);
+}
+.fr-part:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+.fr-part[aria-expanded="true"] {
+  background: var(--press);
+}
+.fr-part:disabled {
+  text-decoration: none;
+  cursor: default;
+}
+
+.fr-part-mono {
+  font-family: var(--mono);
+}
+
+.fr-task-more {
+  display: grid;
+  gap: var(--s2);
+}
+
+/* ---- Work that comes in by itself; the git name and email --------------- */
+
+.fr-sources-line,
+.fr-identity-line {
+  color: var(--muted);
+  font-size: var(--fs-sm);
+}
+/* Its own line, the chips under it (they would wrap one alone otherwise). */
+.fr-sources-line {
+  flex-basis: 100%;
+}
+
+.fr-identity {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--s2);
+}
+.fr-identity-line {
+  grid-column: 1 / -1;
+}
+
+.fr-task-error {
+  margin: 0;
+  color: var(--text);
+  font-size: var(--fs-sm);
+}
+
+@media (max-width: 600px) {
+  .fr-identity {
+    grid-template-columns: 1fr;
+  }
+}

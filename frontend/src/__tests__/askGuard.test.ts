@@ -92,7 +92,7 @@ describe("the pop-up (AskDialog)", () => {
 describe("the sidebar row's digits", () => {
   it("go through the guard; a click does not", () => {
     const strip = code("components/AnswerStrip.tsx");
-    expect(strip).toContain("const keyPick = (key: string) => !guarded(shownAt.current.at) && pick(key);");
+    expect(strip).toContain("const keyPick = (key: string) => !retired && !guarded(shownAt.current.at) && pick(key);");
     expect(strip).toContain("useImperativeHandle(ref, () => ({ answerKey: keyPick }));");
     expect(strip).toContain("onPick={pick}");
   });

@@ -340,7 +340,7 @@ export function PlainWorksIn({
             title="Just run in the folder"
             desc={
               laneNeedsWorktree
-                ? "Sets Goes as far as to Agent only — there is no repo to commit to"
+                ? "Sets the route to Just the agent — there is no repo to commit to"
                 : "The agent edits the files as they are; no diff, commit or PR"
             }
           />
@@ -407,7 +407,7 @@ export function WorksIn({
         splitOn
           ? "Turns “Let it split into workers” off — a split works in its own worktree"
           : laneNeedsWorktree
-          ? "Sets Goes as far as to Agent only (it commits for this session, so it needs its own worktree)"
+          ? "Sets the route to Just the agent (a route that ships commits for this session, so it needs its own worktree)"
           : IN_PLACE_HINT
       }
       underWorktree={

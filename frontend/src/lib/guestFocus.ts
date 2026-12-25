@@ -2,7 +2,7 @@
  * their page has selected, as a pill with their name on the owner's rail row
  * — and "follow", which makes the owner's selection move with theirs.
  *
- * Fed two ways: the rail's GuestBar polls `GET /api/guests` (each link row
+ * Fed two ways: the bottom bar's guest links item (sidebar/PeopleGroups) polls `GET /api/guests` (each link row
  * carries `focus: {title, ts} | null`, the state for a freshly opened page),
  * and `guest.focus_changed` on the event bus moves the pill the moment the
  * guest clicks another row. A focus the server has not heard about for 90 s
@@ -73,7 +73,7 @@ export function focusFromLinks(prev: Record<string, GuestFocus>, links: GuestLin
   return same ? prev : next;
 }
 
-/** Take the server's listing (GuestBar's poll). */
+/** Take the server's listing (the guest links item's poll). */
 export function feedGuestFocus(links: GuestLink[]): void {
   const next = focusFromLinks(focus, links);
   if (next === focus) return;
@@ -119,7 +119,7 @@ export function installGuestFocusEvents(): void {
   bridged = true;
   ev.subscribe("guest.focus_changed", (env: EventEnvelope) => {
     if (typeof ev.isReplay === "function" && ev.isReplay(env)) {
-      // A guest's pill comes back with GuestBar's poll; a peer's has only this.
+      // A guest's pill comes back with the guest links item's poll; a peer's has only this.
       if (isPeerFocus(String(env.data?.link || ""))) applyFocusEvent(env, { replay: true });
       return;
     }
