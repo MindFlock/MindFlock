@@ -896,6 +896,20 @@ button.ui-chip:disabled {
 .mf-mrow.is-disabled {
   opacity: 0.45;
 }
+/* A row with a second line (`sub`): it grows to hold it; the line is muted
+   and wraps. */
+.mf-mrow.has-sub {
+  height: auto;
+  min-height: var(--menu-item-h);
+  padding-top: var(--s1);
+  padding-bottom: var(--s1);
+}
+.mf-mrow-sub2 {
+  display: block;
+  font-size: var(--fs-micro);
+  color: var(--muted);
+  white-space: normal;
+}
 .mf-mrow.is-disabled:hover,
 .mf-mrow.is-disabled.is-active {
   background: var(--hover);
@@ -913,6 +927,10 @@ button.ui-chip:disabled {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+/* A group label that is a sentence (a note before the rows): it wraps. */
+.mf-mlabel.is-note {
+  white-space: normal;
 }
 .mf-msep {
   height: 1px;
@@ -8407,6 +8425,383 @@ body:has(#topbar):has(.mf-lower-bar) {
 .lb-seg {
   flex: none;
 }
+/* First run, step 1's body (components/firstrun/StepAgent.tsx, SPEC §10.1).
+   Tokens only. Colour lives in the status icons on the tiles; the chosen
+   tile carries the selection (the accent edge, as the focus ring does);
+   Continue, in the card's footer, stays the screen's one filled button. */
+
+.fr-agent-step {
+  display: grid;
+  gap: var(--s3);
+  min-width: 0;
+}
+
+.fr-agent-note,
+.fr-agent-line,
+.fr-agent-aside,
+.fr-agent-consent,
+.fr-agent-title {
+  margin: 0;
+}
+
+.fr-agent-note,
+.fr-agent-aside,
+.fr-agent-consent {
+  color: var(--muted);
+  font-size: var(--fs-sm);
+}
+
+/* ---- The tiles: the agent's logo at 40 px, its name, its state ---------- */
+
+.fr-agents {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--s2);
+}
+
+.fr-agent {
+  display: grid;
+  justify-items: start;
+  align-content: start;
+  gap: var(--s2);
+  min-width: 0;
+  padding: var(--s3);
+  border: 1px solid var(--hair);
+  border-radius: var(--r10);
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.fr-agent:hover {
+  background: color-mix(in srgb, var(--bg), var(--text) 4%);
+}
+.fr-agent:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.fr-agent.is-on {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent);
+}
+
+.fr-agent-name {
+  max-width: 100%;
+  overflow: hidden;
+  font-weight: var(--fw-medium);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.fr-agent-state {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s1);
+  color: var(--muted);
+  font-size: var(--fs-xs);
+  line-height: var(--lh);
+}
+
+/* Show all: every agent, smaller, so 40-odd fit without a long scroll. */
+.fr-agents-all {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  max-height: 320px;
+  overflow: auto;
+  padding: 2px;
+}
+.fr-agents-all .fr-agent {
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  column-gap: var(--s2);
+  row-gap: 0;
+  padding: var(--s2);
+}
+.fr-agents-all .fr-agent > .mf-agent-logo {
+  grid-row: span 2;
+}
+
+.fr-card .fr-agent-more {
+  justify-self: start;
+  margin-left: calc(-1 * var(--s3));
+}
+
+/* ---- The sign-in panel, in place under the tiles ------------------------ */
+
+.fr-agent-panel {
+  display: grid;
+  gap: var(--s2);
+  padding: var(--s3) var(--s4);
+  border-radius: var(--r8);
+  background: var(--hover);
+}
+
+.fr-agent-title {
+  font-weight: var(--fw-semibold);
+}
+
+.fr-agent-line {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--s1);
+  font-size: var(--fs-md);
+}
+
+.fr-agent-steps {
+  display: grid;
+  gap: var(--s1);
+  margin: 0;
+  padding-left: var(--s5);
+  color: var(--muted);
+  font-size: var(--fs-sm);
+}
+
+.fr-agent-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--s3);
+}
+
+.fr-agent-aside {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--s1);
+}
+
+.fr-agent-signin {
+  display: grid;
+  gap: var(--s2);
+}
+
+/* The agent's own login screen: a real terminal, sized for its prompts. */
+.fr-agent-term {
+  height: 220px;
+  padding: var(--s2);
+  border-radius: var(--r6);
+  background: var(--bg);
+  overflow: hidden;
+}
+
+.fr-agent-keyform {
+  display: grid;
+  gap: var(--s1);
+}
+.fr-agent-keyfield {
+  flex: 1 1 220px;
+}
+
+/* ---- Taking a while: the commands to run by hand ------------------------ */
+
+.fr-agent-slow {
+  display: grid;
+  gap: var(--s2);
+}
+.fr-agent-cmds {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--s2);
+}
+.fr-agent-pre {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  padding: var(--s2) var(--s3);
+  border-radius: var(--r6);
+  background: var(--bg);
+  font-family: var(--mono);
+  font-size: var(--fs-xs);
+  white-space: pre-wrap;
+  word-break: break-all;
+}
+
+/* A narrow window: two tiles a row. */
+@media (max-width: 600px) {
+  .fr-agents,
+  .fr-agents-all {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+/* A link inside a sentence is text, underlined: the accent stays on
+   Continue, the focus ring and the chosen tile. */
+.fr-agent-step .linklike {
+  color: var(--text);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+/* Settings › Agents and Agent teams (CodingCli.tsx, Providers.tsx,
+   AgentOrchestration.tsx, GuardHooks.tsx, SharedMcpServers.tsx; SPEC §9.3).
+   Layout only, on the 1.0 tokens. The agent tiles are the first run's
+   (.fr-agent, firstrun/stepAgent.css) at the Settings size, 22 px; colour
+   lives only in their status icons, the default carries the accent edge. */
+
+/* ---- Default agent: the tiles -------------------------------------------- */
+
+.set-agents-tiles-wrap {
+  display: grid;
+  gap: var(--s2);
+  padding: var(--s3);
+}
+
+.set-agents-tiles .fr-agent {
+  gap: var(--s1);
+  padding: var(--s2) var(--s3);
+}
+
+.set-agents-tiles .fr-agent-name {
+  font-size: var(--fs-md);
+}
+
+.set-agents-tiles.fr-agents-all {
+  max-height: none;
+  overflow: visible;
+}
+
+.set-agents-more {
+  justify-self: start;
+}
+
+.set-agents-note {
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--fs-sm);
+}
+
+.set-agent-name {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s2);
+  min-width: 0;
+}
+
+/* ---- Installed agents: a row per agent, its own settings under it -------- */
+
+.set-agent-state {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s1);
+  color: var(--muted);
+  font-size: var(--fs-sm);
+  white-space: nowrap;
+}
+
+.set-agent-body {
+  background: var(--hover);
+}
+.set-agent-body > * + *,
+.set-agents-list > * + * {
+  border-top: 1px solid var(--hair);
+}
+
+.set-agent-card {
+  padding: var(--ui-row-pad-y) var(--ui-row-pad-x);
+}
+
+.set-agent-flag {
+  color: var(--muted);
+  font-size: var(--fs-sm);
+}
+
+.set-agents-add {
+  padding: var(--s1) var(--s2);
+}
+
+.prov-form-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: var(--s2);
+  padding: var(--ui-row-pad-y) var(--ui-row-pad-x);
+}
+.prov-form-actions > .error {
+  margin: 0 auto 0 0;
+}
+.prov-form-actions > .error:empty {
+  display: none;
+}
+
+/* ---- Rows that hold more than one control (Agent teams) ------------------ */
+
+.set-agents-sub .set-hint,
+.set-agents-wr-status {
+  margin: 0;
+  padding: 0 var(--ui-row-pad-x) var(--ui-row-pad-y);
+  color: var(--muted);
+  font-size: var(--fs-sm);
+}
+.set-agents-wr-status:empty {
+  display: none;
+}
+
+.set-agents-textarea-row {
+  grid-template-columns: minmax(0, 1fr);
+}
+.set-agents-textarea-row textarea {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: calc(var(--s6) * 4);
+  padding: var(--s2);
+  border: 1px solid var(--hair);
+  border-radius: var(--r6);
+  background: var(--panel-2);
+  color: var(--text);
+  font: inherit;
+  font-size: var(--fs-sm);
+  line-height: var(--lh);
+  resize: vertical;
+}
+.set-agents-textarea-row textarea:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+
+.guard-fields {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--s2);
+  padding: var(--ui-row-pad-y) var(--ui-row-pad-x);
+}
+.guard-fields .guard-command {
+  flex: 1 1 calc(var(--s6) * 8);
+}
+
+.set-agents-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  padding: var(--s1) var(--s2);
+}
+.set-agents-actions .guard-save {
+  margin-left: auto;
+}
+
+.guard-recent-list {
+  margin: 0;
+  padding-left: calc(var(--ui-row-pad-x) + var(--s4));
+}
+/* A row's line 2 while it moves (MoveToMenu.tsx MoveRowLine): the sentence
+   gives way (its tooltip has it whole) so Cancel, or Move anyway, is always
+   in sight at the sidebar's narrowest. */
+.lineage.move-line {
+  display: flex;
+  align-items: baseline;
+  min-width: 0;
+  white-space: nowrap;
+}
+.lineage.move-line .move-line-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.lineage.move-line .move-line-act {
+  flex: none;
+  white-space: pre;
+}
 /* The joint checklist on an active joint card (JointCheck.tsx). The verdict
    pill reuses Verify's `.vchip` (dialogs/VerifyDialog.css); everything here
    is layout only, coloured by meaning through the theme tokens. Every rule is
@@ -9463,6 +9858,52 @@ body:has(#topbar):has(.mf-lower-bar) {
   .pl-scroll {
     scroll-behavior: auto;
   }
+}
+/* While a session row is dragged (DeviceGroups.tsx): every computer is a
+   drop line with its free memory, or the reason it can't take the session
+   (greyed; a drop there does nothing). The pointer over one that can: the
+   selection tint and an accent ring. */
+#sidebar .device-group.is-drop {
+  margin: var(--s1) 0 0;
+  border-radius: var(--r6);
+  box-shadow: inset 0 0 0 1px var(--border);
+}
+#sidebar .device-group.is-drop.is-over {
+  background: var(--sel);
+  box-shadow: inset 0 0 0 1.5px var(--accent);
+}
+#sidebar .device-group.is-drop.is-cant {
+  opacity: 0.5;
+  box-shadow: inset 0 0 0 1px var(--hair);
+}
+#sidebar .device-group.is-drop.is-cant .dev-name {
+  color: var(--muted);
+}
+#sidebar .device-group .dev-dropinfo {
+  margin-left: auto;
+  min-width: 0;
+  color: var(--muted);
+  font-weight: var(--fw-regular);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+#sidebar .device-group.is-drop.is-over .dev-dropinfo {
+  color: var(--text);
+}
+/* A drop line's counts give way to its info. */
+#sidebar .device-group.is-drop .dev-counts {
+  display: none;
+}
+#sidebar .device-group.drop-line .dev-toggle {
+  display: flex;
+  align-items: center;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+/* A drop line is only a place to drop: its ⋯ steps aside while it shows. */
+#sidebar .device-group.is-drop .dev-more {
+  display: none;
 }
 /* --------------------------------------------------------------------------- *
  * The first-run checklist (components/setup): three groups (Get started ·
@@ -10656,6 +11097,17 @@ body:has(#topbar):has(.mf-lower-bar) {
   .cm-guard.g-breach .cm-guard-dot {
     display: none;
   }
+}
+/* The pane's one line after a move (DeviceChip.tsx MovedLine): muted, one
+   line under the status line, cut with an ellipsis (its tooltip has it all). */
+.pane-moved-line {
+  flex: none;
+  padding: var(--s1) var(--s3);
+  font-size: var(--fs-sm);
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 /* The strip's shape (flights/Flights.css .fl-strip): the pane's arriving
    row (grid/Pane PaneArrivingStrip) and the Verify start form
@@ -14435,6 +14887,11 @@ p.dc-muted {
 .dc-stage-empty {
   justify-content: flex-start;
   padding-top: var(--s6);
+}
+/* The server lists cards this view draws none of its own for (T-173). */
+.dc-pick-line {
+  margin: 0;
+  color: var(--muted);
 }
 .dc-empty {
   display: flex;
@@ -22955,6 +23412,167 @@ details.fl-group-waiting > summary {
 #settings-screens .set-screen-head ~ .peer-head {
   display: none;
 }
+/* Settings › Notifications (T-065): the matrix of groups × This computer /
+   Phone inside a ui/Card, its drill-ins, and Your phone. Rows are ui/Row;
+   this sheet only lays the two channel columns out and draws a partly-on
+   switch. The QR card itself is the shared .qr-card from mobileLogs.css. */
+
+.notif-always {
+  color: var(--muted);
+  font-size: var(--fs-sm);
+}
+
+/* The two channel columns: the same width in the head and in every row,
+   so a column of switches lines up under its name. */
+.notif-mx-head,
+.notif-mx-row {
+  --notif-col: calc(var(--s6) * 3);
+}
+
+.notif-mx-head {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) var(--notif-col) var(--notif-col);
+  align-items: center;
+  column-gap: var(--s4);
+  min-height: calc(var(--s6) + var(--s1));
+  padding: var(--s1) var(--ui-row-pad-x);
+  color: var(--muted);
+  font-size: var(--fs-sm);
+}
+
+.notif-mx-col {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: calc(var(--s1) / 2);
+}
+
+.notif-mx-col.is-off > span {
+  opacity: 0.55;
+}
+
+.notif-mx-setup.btn {
+  min-height: 0;
+  padding: 0;
+  font-size: var(--fs-sm);
+}
+
+.notif-mx-row .ui-row-ctl {
+  display: grid;
+  grid-template-columns: var(--notif-col) var(--notif-col);
+  column-gap: var(--s4);
+}
+
+.notif-mx-cell {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s2);
+}
+
+/* "2 of 6" beside a partly-on switch. */
+.notif-mx-part {
+  color: var(--muted);
+  font-size: var(--fs-micro);
+  white-space: nowrap;
+}
+
+/* A partly-on switch: the knob halfway, the track between off and on. It
+   reads "off" to a screen reader with "2 of 6 on" in its name; pressing it
+   turns the whole group on. */
+.ui-switch.notif-mixed {
+  background: var(--muted);
+}
+
+.ui-switch.notif-mixed .ui-switch-knob {
+  transform: translateX(calc(var(--s3) / 2));
+  background: var(--bg);
+}
+
+/* The group's name opens its events: a plain button that reads as the
+   row's label, with a chevron. */
+.notif-mx-open {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s1);
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.notif-mx-open:hover {
+  text-decoration: underline;
+}
+
+.notif-mx-open:focus-visible {
+  outline: none;
+  border-radius: var(--r6);
+  box-shadow: var(--focus-ring);
+}
+
+.notif-mx-count {
+  color: var(--muted);
+  font-weight: var(--fw-regular);
+}
+
+.notif-mx-open .mf-icon {
+  color: var(--muted);
+}
+
+/* A drill-in: the way back, then its card. */
+.notif-drill {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--s3);
+}
+
+.notif-back.btn {
+  align-self: flex-start;
+}
+
+/* Your phone: a field and its button side by side in the row's control. */
+#notif-phone .ui-row-ctl {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s2);
+}
+
+/* "Anyone who knows your topic can read these" — a real caveat of the public
+   server, so it gets a callout rather than another grey hint nobody reads. */
+.ntfy-warning {
+  border: 1px solid var(--hair);
+  border-radius: var(--r12);
+  background: var(--panel);
+  padding: var(--s3) var(--s4);
+  margin: 0;
+  font-size: var(--fs-sm);
+  line-height: var(--lh);
+}
+
+/* Phone width: the columns narrow, and a row's control goes under its
+   words so the label keeps the width. */
+@media (max-width: 640px) {
+  .notif-mx-head,
+  .notif-mx-row {
+    --notif-col: calc(var(--s6) * 2 + var(--s3));
+  }
+
+  .notif-mx-head {
+    column-gap: var(--s2);
+  }
+
+  .notif-mx-row .ui-row-ctl {
+    column-gap: var(--s2);
+  }
+
+  #notif-phone .ui-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
 /* Add an account (SPEC §9.4). Tokens only: sizes, colours and radii come
    from styles/tokens.css. Colour only in the status icon. */
 
@@ -24897,54 +25515,6 @@ details.fl-group-waiting > summary {
 #move-form .move-repo-why {
   color: var(--muted);
 }
-/* Move to device… (MoveDeviceDialog.tsx): the same card as #rename-form
-   (smallDialogs.css). A Modal is only the backdrop — its child is the card.
-   Without this the dialog's text was drawn straight over the page. */
-#move-device-form {
-  background: var(--panel);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
-  padding: 22px;
-  width: 520px;
-  max-width: 92vw;
-  max-height: 86vh;
-  overflow-y: auto;
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  color: var(--text);
-}
-
-#move-device-form h2 {
-  margin: 0 0 4px;
-  font-size: var(--dlg-title-size, 16px);
-  overflow-wrap: anywhere;
-}
-
-#move-device-form p {
-  margin: 0;
-  font-size: var(--fs-sm);
-  line-height: 1.45;
-}
-
-#move-device-form .move-device-list {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  font-size: var(--fs-sm);
-}
-
-#move-device-form .move-device-list label {
-  display: block;
-  cursor: pointer;
-}
-
-#move-device-form .rename-taken {
-  color: var(--red);
-}
 /* "Couldn't do this…" (CouldntDoDialog): the Move card's shape. */
 #couldnt-do-form {
   background: var(--panel);
@@ -25165,213 +25735,6 @@ details.fl-group-waiting > summary {
   border-top: 1px solid var(--border);
 }
 
-/* First run, step 1's body (components/firstrun/StepAgent.tsx, SPEC §10.1).
-   Tokens only. Colour lives in the status icons on the tiles; the chosen
-   tile carries the selection (the accent edge, as the focus ring does);
-   Continue, in the card's footer, stays the screen's one filled button. */
-
-.fr-agent-step {
-  display: grid;
-  gap: var(--s3);
-  min-width: 0;
-}
-
-.fr-agent-note,
-.fr-agent-line,
-.fr-agent-aside,
-.fr-agent-consent,
-.fr-agent-title {
-  margin: 0;
-}
-
-.fr-agent-note,
-.fr-agent-aside,
-.fr-agent-consent {
-  color: var(--muted);
-  font-size: var(--fs-sm);
-}
-
-/* ---- The tiles: the agent's logo at 40 px, its name, its state ---------- */
-
-.fr-agents {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: var(--s2);
-}
-
-.fr-agent {
-  display: grid;
-  justify-items: start;
-  align-content: start;
-  gap: var(--s2);
-  min-width: 0;
-  padding: var(--s3);
-  border: 1px solid var(--hair);
-  border-radius: var(--r10);
-  background: var(--bg);
-  color: var(--text);
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
-}
-.fr-agent:hover {
-  background: color-mix(in srgb, var(--bg), var(--text) 4%);
-}
-.fr-agent:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
-}
-.fr-agent.is-on {
-  border-color: var(--accent);
-  box-shadow: 0 0 0 1px var(--accent);
-}
-
-.fr-agent-name {
-  max-width: 100%;
-  overflow: hidden;
-  font-weight: var(--fw-medium);
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.fr-agent-state {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--s1);
-  color: var(--muted);
-  font-size: var(--fs-xs);
-  line-height: var(--lh);
-}
-
-/* Show all: every agent, smaller, so 40-odd fit without a long scroll. */
-.fr-agents-all {
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  max-height: 320px;
-  overflow: auto;
-  padding: 2px;
-}
-.fr-agents-all .fr-agent {
-  grid-template-columns: auto minmax(0, 1fr);
-  align-items: center;
-  column-gap: var(--s2);
-  row-gap: 0;
-  padding: var(--s2);
-}
-.fr-agents-all .fr-agent > .mf-agent-logo {
-  grid-row: span 2;
-}
-
-.fr-card .fr-agent-more {
-  justify-self: start;
-  margin-left: calc(-1 * var(--s3));
-}
-
-/* ---- The sign-in panel, in place under the tiles ------------------------ */
-
-.fr-agent-panel {
-  display: grid;
-  gap: var(--s2);
-  padding: var(--s3) var(--s4);
-  border-radius: var(--r8);
-  background: var(--hover);
-}
-
-.fr-agent-title {
-  font-weight: var(--fw-semibold);
-}
-
-.fr-agent-line {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: var(--s1);
-  font-size: var(--fs-md);
-}
-
-.fr-agent-steps {
-  display: grid;
-  gap: var(--s1);
-  margin: 0;
-  padding-left: var(--s5);
-  color: var(--muted);
-  font-size: var(--fs-sm);
-}
-
-.fr-agent-row {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: var(--s3);
-}
-
-.fr-agent-aside {
-  display: inline-flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: var(--s1);
-}
-
-.fr-agent-signin {
-  display: grid;
-  gap: var(--s2);
-}
-
-/* The agent's own login screen: a real terminal, sized for its prompts. */
-.fr-agent-term {
-  height: 220px;
-  padding: var(--s2);
-  border-radius: var(--r6);
-  background: var(--bg);
-  overflow: hidden;
-}
-
-.fr-agent-keyform {
-  display: grid;
-  gap: var(--s1);
-}
-.fr-agent-keyfield {
-  flex: 1 1 220px;
-}
-
-/* ---- Taking a while: the commands to run by hand ------------------------ */
-
-.fr-agent-slow {
-  display: grid;
-  gap: var(--s2);
-}
-.fr-agent-cmds {
-  display: flex;
-  align-items: flex-start;
-  gap: var(--s2);
-}
-.fr-agent-pre {
-  flex: 1;
-  min-width: 0;
-  margin: 0;
-  padding: var(--s2) var(--s3);
-  border-radius: var(--r6);
-  background: var(--bg);
-  font-family: var(--mono);
-  font-size: var(--fs-xs);
-  white-space: pre-wrap;
-  word-break: break-all;
-}
-
-/* A narrow window: two tiles a row. */
-@media (max-width: 600px) {
-  .fr-agents,
-  .fr-agents-all {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-}
-
-/* A link inside a sentence is text, underlined: the accent stays on
-   Continue, the focus ring and the chosen tile. */
-.fr-agent-step .linklike {
-  color: var(--text);
-  text-decoration: underline;
-  text-underline-offset: 2px;
-}
 /* First run, step 2's body (components/firstrun/StepProject.tsx, SPEC §10.1).
    Tokens only. The picked repo carries the selection (the accent edge, as
    step 1's chosen tile does); Continue, in the card's footer, stays the
@@ -26847,6 +27210,15 @@ td.rpt-proj .rpt-ic {
 .ans-row.is-undone .ans-said {
   color: var(--muted);
   text-decoration: line-through;
+}
+
+/* Your answers (History.tsx, T-173): what came of an answer can be a
+   sentence; it is cut, and its whole line is the tooltip. */
+#your-answers .ans-said {
+  max-width: 44ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--muted);
 }
 /* Check cards (components/todo/review): the "Ready to check" rows and
    the card's detail with its verdict bar. Everything through the theme's
@@ -56463,148 +56835,6 @@ details.sl-fix[open]>*:not(summary) {
   background: var(--bg);
   color: var(--text);
   font: 12px/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-}
-}
-
-/* 260 */
-
-@layer components{
-
-/* Settings → Notifications: the ntfy (phone push) section.
-   The QR card itself is the shared .qr-card from mobileLogs.css. */
-
-/* Label + field + trailing button on one line (Topic […] [Generate]), so the
-   generate/test affordance sits with the field it acts on instead of below it. */
-.ntfy-field-row {
-  display: grid;
-  grid-template-columns: 140px 1fr auto;
-  align-items: center;
-  gap: 6px 16px;
-  margin: 0;
-}
-
-.ntfy-field-row .set-label {
-  min-width: 0;
-}
-
-.ntfy-field-row input {
-  min-width: 0; /* let the input shrink inside the grid track instead of overflowing */
-  width: 100%;
-}
-
-/* The hint under a field spans the whole row, aligned under the input. */
-.ntfy-field-row .set-hint {
-  grid-column: 2 / -1;
-  margin: 0;
-}
-
-/* "Anyone who knows your topic can read these" — a real caveat of the public
-   server, so it gets a callout rather than another grey hint nobody reads. */
-.ntfy-warning {
-  border: 1px solid var(--gold);
-  border-radius: var(--radius-lg);
-  background: var(--panel-2);
-  padding: 12px 16px;
-  margin: 0;
-  font-size: 12.5px;
-  line-height: 1.5;
-}
-
-/* Test button + its verdict on one line. */
-.ntfy-test-row {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  flex-wrap: wrap;
-  margin: 0;
-}
-
-.ntfy-verdict-ok {
-  color: var(--green);
-}
-
-.ntfy-verdict-bad {
-  color: var(--red);
-}
-
-/* Phone width: the label goes above its field instead of eating a 140px
-   column, and a field with no trailing button takes the whole row. */
-@media (max-width: 600px) {
-  .ntfy-field-row {
-    grid-template-columns: minmax(0, 1fr) auto;
-  }
-
-  .ntfy-field-row .set-label,
-  .ntfy-field-row .set-hint,
-  .ntfy-field-row > input:not(:has(+ button)) {
-    grid-column: 1 / -1;
-  }
-}
-
-/* "Where alerts go": the three channels side by side as one card, so it is
-   plain at a glance which of them is on — and why a switch below can seem
-   to do nothing (every channel but the bell is off). */
-.notif-channels {
-  display: flex;
-  flex-direction: column;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
-  padding: 0 14px;
-}
-
-.notif-channel {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  padding: 12px 0;
-}
-
-.notif-channel + .notif-channel {
-  border-top: 1px solid var(--border);
-}
-
-/* Nested labels sit in a two-line block: no switch-row nudge. */
-.notif-channel.set-switch-row > .notif-rule-text .set-label {
-  top: 0;
-}
-
-.notif-channel > .test-btn {
-  flex: none;
-}
-
-.notif-only-bell {
-  color: var(--text);
-}
-
-/* One heading per event group (Needs you / Pull requests / Usage & cost),
-   the same small uppercase as Connections' group titles. */
-.notif-group {
-  display: flex;
-  flex-direction: column;
-}
-
-.notif-group + .notif-group {
-  margin-top: 16px;
-}
-
-.notif-group-title {
-  margin: 4px 0 4px;
-  font-size: 11.5px;
-  font-weight: 600;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-  color: var(--muted);
-}
-
-#notif-more-events {
-  margin-top: 16px;
-}
-
-@media (max-width: 640px) {
-  .notif-channels {
-    padding: 0 10px;
-  }
 }
 }
 
