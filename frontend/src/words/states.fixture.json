@@ -1,0 +1,33 @@
+{
+  "about": "Session rows (GET /api/instances) in every state, with the state id the sidebar's status icon must show (vitest: __tests__/wordsTable.test.ts, over rowStatus) and mindflock ls must print (pytest: tests/unit/test_words_table.py, over backend/words.py). Both read this file, so the two cannot drift apart.",
+  "rows": [
+    { "expect": "working", "row": { "title": "s-working", "activity": "working" } },
+    { "expect": "working", "row": { "title": "s-verifying", "activity": "idle", "verify": { "state": "verifying", "steps": { "total": 3, "done": 1 } } } },
+    { "expect": "asks", "line": "Allow uv add redis?", "row": { "title": "s-permission", "activity": "clarify", "asking": { "kind": "dialog", "dialog": { "command": "uv add redis", "question": "Do you want to proceed?" } } } },
+    { "expect": "asks", "line": "Which database should I use?", "row": { "title": "s-question", "activity": "idle", "asking": { "kind": "question", "text": "Which database should I use?" } } },
+    { "expect": "asks", "line": "Look over the guide", "row": { "title": "s-route-you", "activity": "idle", "flight": { "id": "f1", "plan_name": "Ship it", "state": "waiting_you", "step": { "id": "s2", "title": "Look over the guide", "actor": "you" } } } },
+    { "expect": "paused", "line": "Paused before Push", "row": { "title": "s-halt-point", "activity": "idle", "flight": { "id": "f2", "plan_name": "Ship it", "state": "paused", "reason": "halt point", "step": { "id": "s3", "title": "Push", "actor": "robot" } } } },
+    { "expect": "failed", "line": "2 tests failed", "row": { "title": "s-halted", "activity": "idle", "flight": { "id": "f3", "plan_name": "Ship it", "state": "halted", "reason": "npm test: 2 failed, 41 passed", "step": { "id": "s4", "title": "Run tests", "actor": "robot" } } } },
+    { "expect": "failed", "line": "Pre-commit failed", "row": { "title": "s-precommit", "activity": "idle", "stage": "interrupt", "failed_step": "ruff" } },
+    { "expect": "failed", "line": "Checks failed", "row": { "title": "s-checks", "activity": "idle", "check": { "state": "failed" } } },
+    { "expect": "failed", "line": "Setup failed", "row": { "title": "s-setup", "activity": "idle", "setup": { "state": "failed" } } },
+    { "expect": "failed", "row": { "title": "s-missing", "workspace_missing": true } },
+    { "expect": "failed", "row": { "title": "s-start-failed", "activity": "offline", "start_failed": { "error": "the Windows drive is not answering", "at": 1798160000 } } },
+    { "expect": "review", "line": "Ready to review", "row": { "title": "s-ready", "activity": "idle", "ready_to_check": { "card": "c1", "since": 1798160000 } } },
+    { "expect": "review", "line": "Confirm verified", "row": { "title": "s-verify-you", "activity": "idle", "verify": { "state": "needs_you", "steps": { "total": 3, "done": 3 } } } },
+    { "expect": "offline", "row": { "title": "s-offline", "activity": "offline" } },
+    { "expect": "offline", "row": { "title": "s-held", "activity": "offline", "held_offline": true, "held_reason": "a crash" } },
+    { "expect": "offline", "row": { "title": "s-gave-up", "activity": "offline", "agent_start": { "state": "gave_up", "text": "Couldn't start." } } },
+    { "expect": "waiting", "row": { "title": "s-memory", "activity": "offline", "waiting_for_memory": { "title": "s-memory", "why": "memory", "position": 2 } } },
+    { "expect": "waiting", "row": { "title": "s-limit", "activity": "limit", "queue": { "limited_until": 0 } } },
+    { "expect": "waiting", "row": { "title": "s-loading", "status": "loading" } },
+    { "expect": "waiting", "row": { "title": "s-held-worker", "activity": "offline", "order": { "state": "held", "detail": "after 2 workers" } } },
+    { "expect": "waiting", "row": { "title": "s-trying", "activity": "offline", "agent_start": { "state": "retrying", "text": "Couldn't start: trying again" } } },
+    { "expect": "idle", "row": { "title": "s-idle", "activity": "idle" } },
+    { "expect": "idle", "row": { "title": "s-stopped", "activity": "idle", "stopped_by_you": 1798160000 } },
+    { "expect": "idle", "row": { "title": "s-paused-session", "status": "paused", "activity": "offline" } },
+    { "expect": "asleep", "row": { "title": "s-asleep", "activity": "offline", "sleeping": { "since": 1798160000, "reason": "idle" } } },
+    { "expect": "landed", "row": { "title": "s-landed", "activity": "idle", "pr_merged": true, "pr_url": "https://github.com/o/r/pull/312" } },
+    { "expect": "moving", "row": { "title": "s-moving", "activity": "working", "moving": true } }
+  ]
+}

@@ -16,10 +16,13 @@ This file has two parts:
    Its rows still hold where 1.0 says nothing; the rows 1.0 replaces are listed
    in [What 1.0 replaces](#what-10-replaces).
 
-When `frontend/src/words/words.json` lands (T-171), the states and actions
-tables below are generated from it, and a lint fails the build on a state or
-action string that is not in it and on the words in the *Not* column of
-[Say this, not that](#say-this-not-that).
+The states and actions tables below are generated from
+`frontend/src/words/words.json` (T-171) by `scripts/check_words.py --write`
+(`npm run build` runs it): edit the JSON, not the tables. The same script
+copies the table into `backend/words.py` (the CLI) and stamps its words into
+the phone files, and its lint fails CI on a word the table bans (the list
+under [Say this, not that](#say-this-not-that)) and on a state's word written
+out instead of looked up.
 
 ## MindFlock 1.0
 
@@ -34,6 +37,7 @@ all use it.
 One word per state. It is the tooltip and aria word on the web, the label on
 the phone, and the STATE column in the CLI.
 
+<!-- words:states (generated from frontend/src/words/words.json by scripts/check_words.py --write: edit the JSON, not this table) -->
 | id | Word (UI, phone) | CLI (`mindflock ls`, `--json` `state`) | Means | Group in Needs you |
 |---|---|---|---|---|
 | `working` | Working | `working` | the agent is in a turn | — |
@@ -47,6 +51,7 @@ the phone, and the STATE column in the CLI.
 | `asleep` | Asleep | `asleep` | idle and put to sleep; wakes on your next message | — |
 | `landed` | Landed | `landed` | its work is merged or closed out | — |
 | `moving` | Moving | `moving` | on its way to another computer | — |
+<!-- /words:states -->
 
 The CLI never prints "running" for a session's state (a server is running; a
 session is working). Sums use the same words: "3 working · 1 waits · 12 need
@@ -81,25 +86,29 @@ One verb per action, with the consequence line that shows under a button, in a
 tooltip, in a confirm and in `--help`. The card button words below change only
 the Yes and No words on cards; these action names never change.
 
+<!-- words:actions (generated from frontend/src/words/words.json by scripts/check_words.py --write: edit the JSON, not this table) -->
 | id | Word | Key | Consequence line | CLI |
 |---|---|---|---|---|
-| `new` | New | Alt+N | starts a session on its own branch | `mindflock new [--from FILE]` (one line of FILE per session) |
-| `message` | Message… | — | types your words into the session; queued if it is busy | `mindflock msg NAME... -- TEXT` (several names: each gets it; the receipt counts "2 of 2 sessions got it") |
-| `answer` | the card's Yes / No | Y / N | the effect line on the card | `mindflock answer NAME yes\|no [--note TEXT] [--pick N]` |
-| `sleep` / `wake` | Sleep / Wake | — | "Frees its memory. Wakes on your next message" | `mindflock sleep` / `wake` |
-| `pause` / `resume` | Pause / Resume | — | "Stops at the end of its turn. Nothing is lost" | `mindflock pause` / `resume` |
-| `move` | Move to › | — | "Continues on mac-mini at its next pause" | `mindflock send NAME COMPUTER` (alias `move`) |
+| `new` | New | Alt+N | "Starts a session on its own branch" | `mindflock new [--from FILE]` (one line of FILE per session) |
+| `message` | Message… | — | "Types your words into the session; queued if it is busy" | `mindflock msg NAME... -- TEXT` (several names: each gets it; the receipt counts "2 of 2 sessions got it") |
+| `answer` | the card's Yes / No | Y / N | the consequence is the effect line on the card | `mindflock answer NAME yes\|no [--note TEXT] [--pick N]` |
+| `sleep` | Sleep | — | "Frees its memory. Wakes on your next message" | `mindflock sleep NAME...` |
+| `wake` | Wake | — | — | `mindflock wake NAME...` |
+| `pause` | Pause | — | "Stops at the end of its turn. Nothing is lost" | `mindflock pause NAME...` |
+| `resume` | Resume | — | — | `mindflock resume NAME...` |
+| `move` | Move to › | — | "Continues on {computer} at its next pause" | `mindflock send NAME COMPUTER` (alias move) |
 | `bring-back` | Bring back | — | "Returns it to this computer" | `mindflock send NAME --back` |
-| `route` | Put on a route › | 0–9 in the picker | "Starts Ship it at its first stop, at once" | `mindflock route NAME ROUTE` |
-| `stop-route` | Stop (on Running by itself: Stop) | — | "Ends the route where it is; the session, its work and its branch stay" | `mindflock route NAME --stop` |
+| `route` | Put on a route › | 0–9 in the picker | "Starts {route} at its first stop, at once" | `mindflock route NAME ROUTE` |
+| `stop-route` | Stop | — | "Ends the route where it is; the session, its work and its branch stay" | `mindflock route NAME --stop` (on Running by itself too) |
 | `run-again` | Run it again | R | "Runs the stop again as it is" | `mindflock route NAME --again` |
 | `skip` | Skip this stop | — | "Moves on; the stop is marked skipped, not done" | `mindflock route NAME --skip` |
 | `restart` | Restart it | — | "Starts the agent again in the same session, with its history" | `mindflock restart NAME` |
 | `close` | Close | Ctrl+W | "Closes the session. Its branch stays; Recently closed brings it back" | `mindflock close NAME... [--yes]` |
 | `delete` | Delete… | — | "Removes the session and its copy of the project. The branch stays unless you tick it" | `mindflock delete NAME... [--yes]` |
-| `carry` | the review Yes: "<word>: commit, push, open PR" | click | the project's rule, as a sentence | `mindflock answer NAME yes --far review\|commit\|push\|pr\|merge` (asks to confirm when it sends work out, unless `--yes`) |
+| `carry` | {word}: commit, push, open PR | click | the review Yes; its consequence is the project's rule, as a sentence; the CLI asks to confirm when it sends work out, unless --yes | `mindflock answer NAME yes --far review\|commit\|push\|pr\|merge` |
 | `undo` | Undo | Z | "Takes back your last answer, while that is still possible" | `mindflock answer --undo` |
-| `select` | Select ▾ | Ctrl+click | — | names or `--state asks\|working\|idle\|asleep\|review` on any verb that takes NAME... |
+| `select` | Select ▾ | Ctrl+click | names or --state on any verb that takes NAME... | `--state asks\|working\|idle\|asleep\|review` |
+<!-- /words:actions -->
 
 ### The four plain CLI verbs
 
@@ -228,6 +237,74 @@ an amber dot when memory is tight or usage is at 80% or more.
 | While you were away | Catch up, Digest, Recap |
 | About this page | Tour, Guide, Coach |
 | since when ("12 min" on a row that waits) | age, elapsed, running time |
+
+The lint (`scripts/check_words.py`, in CI) fails on these words in a UI string of
+the web, the phone or the CLI, matched as written (case and whole words), and
+on a state's word written out instead of looked up in the table:
+
+<!-- words:banned (generated from frontend/src/words/words.json by scripts/check_words.py --write: edit the JSON, not this table) -->
+| Not | Say |
+|---|---|
+| Asks permission | Asks you |
+| Ready to check | Review it |
+| Step failed | Failed |
+| Halted | Failed |
+| Awaiting task | Idle |
+| Retry | Run it again |
+| Rerun | Run it again |
+| Ask agent to fix | Let the agent fix it |
+| Approve & ship | Looks great: commit, push, open PR |
+| Autopilot | Running by itself |
+| Running routes | Running by itself |
+| background jobs | Running by itself |
+| Kill | Stop |
+| Decisions | Needs you |
+| Inbox | Needs you |
+| waiting for you | Needs you |
+| Perched | Needs you |
+| this device | This computer |
+| This device | This computer |
+| Your devices | Your computers |
+| Add a device | Add a computer |
+| low on memory | Memory: tight |
+| short on memory | Memory: tight |
+| under pressure | runs short |
+| overloaded | CPU: busy |
+| Flew | Moved to |
+| offload | Move to |
+| Offload | Move to |
+| offloaded | moved for memory |
+| Offloaded | Moved for memory |
+| send away | Move to |
+| Move it back | Bring back |
+| Keep it here | Don't move it |
+| Repo stats | Reports |
+| Optimizer | Reports |
+| To-dos | Your list |
+| agent mark | the agent's logo |
+| agent icon | the agent's logo |
+| Flight | Route |
+| Flyway | Route |
+| Cancel flight | Stop |
+| the Sky | Routes › Canvas |
+| the Overview | Routes › Canvas |
+| the Router | the top box |
+| Intake | New |
+| New work | New |
+| the status bar | the bottom bar |
+| Mem | Memory |
+| blast radius | N files import it |
+| the Map | also changed by <session> |
+| swarm | a team |
+| Swarm | A team |
+| sub-agents | workers |
+| Catch up | While you were away |
+| Digest | While you were away |
+| Recap | While you were away |
+| Tour | About this page |
+| Coach | About this page |
+| running time | since |
+<!-- /words:banned -->
 
 ### Bird words
 

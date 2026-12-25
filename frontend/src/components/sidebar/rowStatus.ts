@@ -7,12 +7,16 @@
  * the row's icon can never disagree with the tile or the cards. */
 
 import type { Instance } from "../../api/types";
-import { STATE_WORD, type StateIconName } from "../../icons/names";
+import type { StateIconName } from "../../icons/names";
 import { askWordKey } from "../../lib/stateWords";
+import { STATES, stateWord, type StateId } from "../../words";
 import { dialogWant } from "../../lib/decisions";
 import { fmtClock, type AgentBlock, type SessionState } from "../../lib/sessionState";
 
 export interface RowStatus {
+  /** The state (words/words.json, SPEC §17.1): the same id `mindflock ls`
+   * prints (backend/words.py `state_of`). */
+  state: StateId;
   /** The status icon (18 px, coloured by the icon set: SPEC §4.3). */
   icon: StateIconName;
   /** The state's one word (SPEC §5.3): "Asks you", "Failed", "Waits". */
@@ -81,8 +85,11 @@ type FlightLite = { state?: string; reason?: string; step?: { title?: string; st
 /** The row's status. `noAgent` is the agent-blocked reading (not installed
  * here, not signed in), which wins over everything: nothing starts. */
 export function rowStatus(inst: Partial<Instance>, ss: SessionState, noAgent?: AgentBlock | null): RowStatus {
-  const out = (icon: StateIconName, word: string, detail = "", needsYou = false, line = ""): RowStatus => ({
-    icon,
+  // The icon and the word are the state's, from the table; a word passed in
+  // only adds to it ("Waits for memory", "Waits · 3:40 pm").
+  const out = (state: StateId, word: string = stateWord(state), detail = "", needsYou = false, line = ""): RowStatus => ({
+    state,
+    icon: STATES[state].icon,
     word,
     detail,
     tip: statusTip(word, detail),
@@ -92,64 +99,65 @@ export function rowStatus(inst: Partial<Instance>, ss: SessionState, noAgent?: A
   const fl = (inst.flight || null) as FlightLite | null;
   const step = oneLine(fl?.step?.title);
 
-  if (noAgent) return out("st-asks", STATE_WORD["st-asks"], lower(oneLine(ss.hint) || ss.label), false, ss.label);
-  if (inst.workspace_missing) return out("st-failed", STATE_WORD["st-failed"], "its folder is gone");
+  if (noAgent) return out("asks", undefined, lower(oneLine(ss.hint) || ss.label), false, ss.label);
+  if (inst.workspace_missing) return out("failed", undefined, "its folder is gone");
   if (ss.waiting) {
     const memory = /memory/i.test(ss.label + " " + (ss.hint || ""));
-    return out("st-waiting", memory ? "Waits for memory" : "Waits", memory ? "" : lower(oneLine(ss.hint)));
+    return out("waiting", memory ? stateWord("waiting") + " for memory" : undefined, memory ? "" : lower(oneLine(ss.hint)));
   }
-  if (ss.startFailed) return out("st-failed", STATE_WORD["st-failed"], lower(oneLine(ss.hint).split(/[\n.]/)[0] || "it couldn't start"));
-  if (ss.held) return out("st-offline", STATE_WORD["st-offline"], "after a crash", true);
-  if (inst.sleeping) return out("st-waiting", "Asleep", "wakes on your next message");
+  if (ss.startFailed) return out("failed", undefined, lower(oneLine(ss.hint).split(/[\n.]/)[0] || "it couldn't start"));
+  if (ss.held) return out("offline", undefined, "after a crash", true);
+  if (inst.sleeping) return out("asleep", undefined, "wakes on your next message");
 
   if (ss.state === "needs_you") {
     switch (ss.reason) {
       case "question": {
         const w = askWords(inst as AskRow);
-        return out("st-asks", STATE_WORD["st-asks"], w.detail, true, w.line);
+        return out("asks", undefined, w.detail, true, w.line);
       }
       case "flight_you":
-        return out("st-asks", STATE_WORD["st-asks"], step ? "waiting for you at " + step : "waiting for you", true, step || "Your turn on its route");
+        return out("asks", undefined, step ? "waiting for you at " + step : "waiting for you", true, step || "Your turn on its route");
       case "flight_paused":
-        return out("st-paused", STATE_WORD["st-paused"], step ? "before " + step : "", true, step ? "Paused before " + step : "Paused on its route");
+        return out("paused", undefined, step ? "before " + step : "", true, step ? "Paused before " + step : "Paused on its route");
       case "flight_halted": {
         const n = failedCount(fl?.reason);
         const detail = [step, n].filter(Boolean).join(", ");
-        return out("st-failed", STATE_WORD["st-failed"], detail, true, n || (step ? step + " failed" : "A stop failed"));
+        return out("failed", undefined, detail, true, n || (step ? step + " failed" : "A stop failed"));
       }
       case "precommit_failed":
-        return out("st-failed", STATE_WORD["st-failed"], "pre-commit", true, "Pre-commit failed");
+        return out("failed", undefined, "pre-commit", true, "Pre-commit failed");
       case "checks_failing":
-        return out("st-failed", STATE_WORD["st-failed"], "its checks", true, "Checks failed");
+        return out("failed", undefined, "its checks", true, "Checks failed");
       case "setup_failed":
-        return out("st-failed", STATE_WORD["st-failed"], "setup", true, "Setup failed");
+        return out("failed", undefined, "setup", true, "Setup failed");
       case "verify_failed":
-        return out("st-failed", STATE_WORD["st-failed"], lower(ss.label), true, ss.label);
+        return out("failed", undefined, lower(ss.label), true, ss.label);
       case "verify_confirm":
-        return out("st-review", STATE_WORD["st-review"], lower(ss.label), true, ss.label);
+        return out("review", undefined, lower(ss.label), true, ss.label);
       default:
-        return out("st-asks", STATE_WORD["st-asks"], lower(ss.label), true, ss.label);
+        return out("asks", undefined, lower(ss.label), true, ss.label);
     }
   }
-  if (ss.state === "offline") return out("st-offline", STATE_WORD["st-offline"], "", true);
+  if (ss.state === "offline") return out("offline", undefined, "", true);
   if (ss.state === "limit") {
     const at = ss.resumeAt ? fmtClock(ss.resumeAt) : "";
     const who = oneLine(inst.profile_label);
-    return out("st-waiting", at ? "Waits · " + at : "Waits", at ? (who ? who + " resets " + at : "resets " + at) : "for its account limit");
+    return out("waiting", at ? stateWord("waiting") + " · " + at : undefined, at ? (who ? who + " resets " + at : "resets " + at) : "for its account limit");
   }
-  if (ss.state === "starting") return out("st-waiting", ss.label === "Moving…" ? "Moving" : "Starting");
-  if (ss.state === "working") return out("st-working", STATE_WORD["st-working"]);
+  // Starting is a wait like any other (it starts by itself): "Waits · starting".
+  if (ss.state === "starting") return ss.label === "Moving…" ? out("moving") : out("waiting", undefined, "starting");
+  if (ss.state === "working") return out("working");
   // Idle: landed beats ready to check (a merged PR's card is a receipt).
-  if (inst.pr_merged) return out("st-landed", STATE_WORD["st-landed"], mergedWords(inst));
-  if (ss.readyToCheck) return out("st-review", STATE_WORD["st-review"], "", true, "Ready to review");
-  if (ss.end === "stopped") return out("st-idle", STATE_WORD["st-idle"], "stopped by you");
+  if (inst.pr_merged) return out("landed", undefined, mergedWords(inst));
+  if (ss.readyToCheck) return out("review", undefined, "", true, "Ready to review");
+  if (ss.end === "stopped") return out("idle", undefined, "stopped by you");
   // Honest end states: an end the agent never reported is not "your turn".
-  if (ss.end === "unconfirmed") return out("st-idle", STATE_WORD["st-idle"], "can't confirm it finished");
+  if (ss.end === "unconfirmed") return out("idle", undefined, "can't confirm it finished");
   if (ss.uncommitted) {
     const n = ss.uncommitted.files;
-    return out("st-idle", STATE_WORD["st-idle"], n + " uncommitted file" + (n === 1 ? "" : "s"));
+    return out("idle", undefined, n + " uncommitted file" + (n === 1 ? "" : "s"));
   }
-  return out("st-idle", STATE_WORD["st-idle"], "your turn");
+  return out("idle", undefined, "your turn");
 }
 
 /** The row's aria label: "api-auth, asks you: wants to run uv add redis,

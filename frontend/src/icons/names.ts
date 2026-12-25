@@ -2,6 +2,8 @@
  * colour each status glyph carries (SPEC §4.3). The icons test checks that
  * this list, the sprite's symbols and ICONS.md's rows are the same set. */
 
+import { stateWord } from "../words";
+
 export const ICON_FAMILIES = {
   Views: ["v-terminals", "route", "sidebar", "popout", "bird"],
   States: [
@@ -127,15 +129,17 @@ export const STATE_TONE: Record<StateIconName, IconTone> = {
  * `st-waiting` also stands for "Waits for memory", "Waits · 3:40 pm" and
  * "Asleep": the caller passes the exact word as the label. */
 export const STATE_WORD: Record<StateIconName, string> = {
-  "st-working": "Working",
-  "st-asks": "Asks you",
-  "st-review": "Review it",
-  "st-paused": "Paused",
-  "st-failed": "Failed",
-  "st-offline": "Agent closed",
+  // The words of the one table (words/words.json, SPEC §17.1).
+  "st-working": stateWord("working"),
+  "st-asks": stateWord("asks"),
+  "st-review": stateWord("review"),
+  "st-paused": stateWord("paused"),
+  "st-failed": stateWord("failed"),
+  "st-offline": stateWord("offline"),
+  // Not yet the table's "Waits": the route views read this one (T-171 report).
   "st-waiting": "Waiting",
-  "st-idle": "Idle",
-  "st-landed": "Landed",
+  "st-idle": stateWord("idle"),
+  "st-landed": stateWord("landed"),
 };
 
 /** The route editor's stop kinds and the glyph each one draws. `you` and the

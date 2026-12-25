@@ -94,8 +94,11 @@ def test_state_labels_match_the_rail():
     assert set(labels) == {"starting", "working", "idle", "limit", "offline"}
     table = js.split("  var SESSION_STATES = {")[1].split("};")[0]
     for state, label in labels.items():
+        # A word of the words table carries its stamp (/*w:state.<id>*/:
+        # scripts/check_words.py writes it from frontend/src/words/words.json).
         assert re.search(
-            r'\b%s:\s*\{ tone: "\w+",\s*label: "%s" \}' % (state, re.escape(label)),
+            r'\b%s:\s*\{ tone: "\w+",\s*label: "%s"(?: /\*w:state\.[a-z-]+\*/)? \}'
+            % (state, re.escape(label)),
             table,
         ), state
     assert "needs_you:" in table
