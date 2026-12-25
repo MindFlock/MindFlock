@@ -1401,7 +1401,7 @@
       var why = haltedWhy(at, hfl.reason);
       return st("needs_you", { reason: "flight_halted", label: REASON_LABEL.flight_halted, tone: "broken", inBell: true,
                                hint: REASON_LABEL.flight_halted + (at ? " at " + at : "") + (why ? " — " + why : "") +
-                                     " — route “" + (hfl.plan_name || "") + "” waits for Retry or Skip under ⋯" });
+                                     " — route “" + (hfl.plan_name || "") + "” waits for Run it again or Skip under ⋯" });
     }
     // The agent checking its own work: its own pill, mid-turn or between
     // steps — a usage limit and a dead terminal still say so below.
@@ -1784,7 +1784,7 @@
     if (fl.state === "halted") {
       // The remedy that usually works leads (lib/flights.ts haltedRemedies):
       // Let the agent fix it on a test, CI or Verify failure, else Retry.
-      var RETRY = { key: "route_retry", label: "Retry", hint: at ? "\u201c" + at + "\u201d runs again" : "runs this stop again" };
+      var RETRY = { key: "route_retry", label: "Run it again", hint: at ? "\u201c" + at + "\u201d runs again" : "runs this stop again" };
       var FIX = { key: "route_fix", label: "Let the agent fix it", hint: "the agent gets the failure, then " + (at || "the stop") + " runs again" };
       var fixLeads = !!fl.step && FIX_LEADS[fl.step.kind] === true;
       var failed = fl.failure && fl.failure.text ? fl.failure : null;
@@ -4739,7 +4739,7 @@
     } else if (fl && fl.step && (key === "route_retry" || key === "route_skip" || key === "route_done")) {
       var verb = key.slice(6);
       actPost(routeAction(inst, fl, verb),
-        verb === "retry" ? "Retry failed" : verb === "skip" ? "Skip failed" : "Done failed", function () {
+        verb === "retry" ? "Running it again failed" : verb === "skip" ? "Skip failed" : "Done failed", function () {
           if (verb === "done" && routeUnread(fl)) return "Counted as passed — the route carries on";
           return verb === "retry" ? (routeUnread(fl) ? "Running " : "Retrying ") + (fl.step.title || "the stop") + (routeUnread(fl) ? " again" : "")
                : verb === "skip" ? "Skipped — the route carries on" : "Done — the route carries on";
@@ -16451,7 +16451,7 @@
   // A pill that opens a choice ends in "…" (Mark done… opens Done / Skip);
   // the same words at every width.
   var FLOCK_NEEDS_WORDS = {
-    asking: "Answer", approval: "Approve", wait_for_me: "Done", halted: "Retry",
+    asking: "Answer", approval: "Approve", wait_for_me: "Done", halted: "Run it again",
     plan: "Review", broken: "Fix…", checks: "Fix…", behaviors: "Review", ready: "Ship",
   };
   // The session as mobile-flock.js words() reads it: the shared words table
