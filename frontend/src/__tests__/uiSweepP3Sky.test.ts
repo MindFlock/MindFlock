@@ -237,7 +237,7 @@ describe("#35 the ? sheet lists the needs-you jumps", () => {
     expect(keys).toContain("Alt V");
     const km = code("lib/keymap.ts");
     expect(km).toMatch(/n: \{\s*desc: "Next session that needs you/);
-    expect(km).toMatch(/key: "k", mod: true, label: "the Ctrl\+K chord prefix"/);
+    expect(km).toMatch(/key: "k",\s*mod: true,\s*label: "the Ctrl\+K chord prefix/);
     expect(km).toMatch(/key: "v",\s*alt: true,[\s\S]{0,300}id: "verify"/);
   });
 });

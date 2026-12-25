@@ -86,6 +86,13 @@ export const SETTINGS_SEARCH: readonly SettingsSearchEntry[] = [
   },
   {
     key: "general",
+    label: "General → Per-session budget",
+    sub: "One alert when a session's estimated cost passes this",
+    terms: ["per-session budget", "session budget", "budget", "cost alert", "spend limit"],
+    anchor: "#general-cost",
+  },
+  {
+    key: "general",
     label: "General → Cost, restarts, memory and sleep",
     sub: "Cost alerts, carrying on after a usage reset or restart, memory and sleep",
     terms: ["budget", "budgets", "cost", "spend", "money", "dollars", "usd", "usage resets", "resume", "revive", "restart sessions", "sleep", "idle", "memory", "scroll speed", "budgets, resume and sleep", "resume and sleep"],

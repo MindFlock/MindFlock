@@ -236,6 +236,9 @@ export type WorkBoxViewProps = {
   /** The box itself, drawn above the rows (left out by a place with its own). */
   box?: ReactNode;
   id?: string;
+  /** The key hints under the rows; a place with its own footer (the top
+   * box) leaves them out. Default on. */
+  foot?: boolean;
 };
 
 function WrongOne({ others, onPick }: { others: WorkSession[]; onPick(s: WorkSession): void }) {
@@ -245,7 +248,7 @@ function WrongOne({ others, onPick }: { others: WorkSession[]; onPick(s: WorkSes
     : [{ label: "No other session", disabled: "none is running" }];
   return (
     <>
-      <button type="button" className="wb-wrong" {...m.triggerProps} onClick={(e) => (e.stopPropagation(), m.triggerProps.onClick())}>
+      <button type="button" className="wb-wrong" {...m.triggerProps}>
         Wrong one?
         <Icon name="chev-d" size={12} />
       </button>
@@ -254,67 +257,89 @@ function WrongOne({ others, onPick }: { others: WorkSession[]; onPick(s: WorkSes
   );
 }
 
+/** The grid row each destination sits on, and the row its extras (the new
+ * session's chips, the schedule fields) open on under the selected one. */
+function destGridRows(n: number, selected: number, extras: boolean): { rows: number[]; extra: number } {
+  const rows: number[] = [];
+  let r = 1;
+  let extra = 0;
+  for (let i = 0; i < n; i++) {
+    rows.push(r++);
+    if (i === selected && extras) extra = r++;
+  }
+  return { rows, extra };
+}
+
 export function WorkBoxView(props: WorkBoxViewProps) {
   const { rows, selected, onSelect, onDo, confirm } = props;
   const listId = (props.id || "wb") + "-dests";
+  const sel = rows[selected];
+  const extras = !!sel && (sel.id === "new" || sel.id === "schedule");
+  const grid = destGridRows(rows.length, selected, extras);
+  const sendAt = rows.findIndex((r) => r.id === "send");
+  const send = rows[sendAt];
+  const wrong = !!send && (!!send.session || props.others.length > 0);
+  // The listbox holds only its four options; "Wrong one?" and the selected
+  // row's chips or fields are siblings laid on the same grid (the listbox is
+  // `display: contents`), so no control sits inside an option.
   return (
     <div className="wb">
       {props.box}
       <div className="wb-label" id={listId + "-label"}>
         Where should your task go?
       </div>
-      <div className="wb-dests" role="listbox" id={listId} aria-labelledby={listId + "-label"} aria-activedescendant={listId + "-" + rows[selected]?.id}>
-        {rows.map((r, i) => {
-          const on = i === selected;
-          return (
-            <div
-              key={r.id}
-              id={listId + "-" + r.id}
-              role="option"
-              aria-selected={on}
-              className={"wb-dest" + (on ? " is-on" : "")}
-              onClick={() => onSelect(i)}
-              onDoubleClick={() => onDo(i)}
-            >
-              <span className="wb-ic">{r.id === "send" && r.session ? <AgentLogo agent={r.session.agent} size={14} decorative /> : <Icon name={r.icon} size={14} />}</span>
-              <span className="wb-l">{r.label}</span>
-              <span className="wb-k">{on ? <Kbd>Enter</Kbd> : null}</span>
-              <span className="wb-d">
-                {r.detail}
-                {r.id === "send" && (r.session || props.others.length) ? (
-                  <>
-                    {r.session ? <span aria-hidden="true"> · </span> : " "}
-                    <WrongOne others={props.others} onPick={props.onPick} />
-                  </>
-                ) : null}
-              </span>
-              {on && r.id === "new" ? (
-                <div className="wb-more" onClick={(e) => e.stopPropagation()}>
-                  <div className="wb-chips">
-                    <Chip lead={props.agent ? <AgentLogo agent={props.agent} size={14} decorative /> : undefined}>{props.agent ? agentName(props.agent) : "The default agent"}</Chip>
-                    <Chip icon="branch">{props.project || "Picked from the task"}</Chip>
-                    <Chip icon="device">this computer</Chip>
-                  </div>
-                  <RoutePickerView value={props.route} onChange={props.onRoute} plans={props.plans} kinds={props.kinds} />
-                </div>
-              ) : null}
-              {on && r.id === "schedule" ? (
-                <div className="wb-more wb-sched" onClick={(e) => e.stopPropagation()}>
-                  <Segment
-                    label="How often"
-                    value={props.schedule.days}
-                    onChange={(days) => props.onSchedule({ ...props.schedule, days })}
-                    options={[
-                      { value: "weekdays", label: "Every weekday" },
-                      { value: "daily", label: "Every day" },
-                    ]}
-                  />
-                  <Field type="time" label="At" className="wb-time" value={props.schedule.at} onChange={(at) => props.onSchedule({ ...props.schedule, at })} />
-                </div>
-              ) : null}
+      <div className="wb-grid">
+        <div className="wb-dests" role="listbox" id={listId} aria-labelledby={listId + "-label"} aria-activedescendant={sel ? listId + "-" + sel.id : undefined}>
+          {rows.map((r, i) => {
+            const on = i === selected;
+            return (
+              <div
+                key={r.id}
+                id={listId + "-" + r.id}
+                role="option"
+                aria-selected={on}
+                className={"wb-dest" + (on ? " is-on" : "") + (on && extras ? " has-more" : "") + (i === sendAt && wrong ? " has-wrong" : "")}
+                style={{ gridRow: grid.rows[i] }}
+                onClick={() => onSelect(i)}
+                onDoubleClick={() => onDo(i)}
+              >
+                <span className="wb-ic">{r.id === "send" && r.session ? <AgentLogo agent={r.session.agent} size={14} decorative /> : <Icon name={r.icon} size={14} />}</span>
+                <span className="wb-l">{r.label}</span>
+                <span className="wb-k">{on ? <Kbd>Enter</Kbd> : null}</span>
+                <span className="wb-d">{r.detail}</span>
+              </div>
+            );
+          })}
+        </div>
+        {wrong ? (
+          <span className="wb-wrong-at" style={{ gridRow: grid.rows[sendAt] }}>
+            <WrongOne others={props.others} onPick={props.onPick} />
+          </span>
+        ) : null}
+        {extras && sel.id === "new" ? (
+          <div className="wb-more is-on" style={{ gridRow: grid.extra }}>
+            <div className="wb-chips">
+              <Chip lead={props.agent ? <AgentLogo agent={props.agent} size={14} decorative /> : undefined}>{props.agent ? agentName(props.agent) : "The default agent"}</Chip>
+              <Chip icon="branch">{props.project || "Picked from the task"}</Chip>
+              <Chip icon="device">this computer</Chip>
             </div>
-          );
-        })}
+            <RoutePickerView value={props.route} onChange={props.onRoute} plans={props.plans} kinds={props.kinds} />
+          </div>
+        ) : null}
+        {extras && sel.id === "schedule" ? (
+          <div className="wb-more wb-sched is-on" style={{ gridRow: grid.extra }}>
+            <Segment
+              label="How often"
+              value={props.schedule.days}
+              onChange={(days) => props.onSchedule({ ...props.schedule, days })}
+              options={[
+                { value: "weekdays", label: "Every weekday" },
+                { value: "daily", label: "Every day" },
+              ]}
+            />
+            <Field type="time" label="At" className="wb-time" value={props.schedule.at} onChange={(at) => props.onSchedule({ ...props.schedule, at })} />
+          </div>
+        ) : null}
       </div>
       {confirm ? (
         <div className="wb-confirm" role="alertdialog" aria-label={confirm.text}>
@@ -333,7 +358,7 @@ export function WorkBoxView(props: WorkBoxViewProps) {
           {props.error}
         </div>
       ) : null}
-      <div className="wb-foot">{props.busy ? "Working on it…" : "Tab destinations · Enter does it · Shift+Enter new line"}</div>
+      {props.foot === false ? null : <div className="wb-foot">{props.busy ? "Working on it…" : "Tab destinations · Enter does it · Shift+Enter new line"}</div>}
     </div>
   );
 }

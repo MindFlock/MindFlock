@@ -1,6 +1,6 @@
 /** Settings → General (partial 101 + the scroll-speed wiring from
  * section 20): the terminal scroll speed and the "Search past sessions"
- * switch (sessionSearch/SessionSearchSetting.tsx); in the Advanced fold, the
+ * switch (omnibox/SessionSearchSetting.tsx); in the Advanced fold, the
  * cost budget, what happens when usage runs out or MindFlock restarts, idle
  * sleep, the plan estimate and terminal scroll speed; then, last, Help — the tours (replay any of them) and the
  * hints switch. One plain line per control; the long why sits in a "Learn
@@ -27,7 +27,7 @@ import { replayTour } from "../../onboarding/replayTour";
 import { replayPeopleTour } from "./peer/replayPeopleTour";
 import { openWhatsNew } from "../../whatsNew/WhatsNew";
 import { HOW_IT_WORKS_TITLE, HowItWorks, openHowItWorks } from "../../onboarding/HowItWorks";
-import { SessionSearchSetting } from "../../sessionSearch/SessionSearchSetting";
+import { SessionSearchSetting } from "../../omnibox/SessionSearchSetting";
 import { setCardWordSet, WORD_SET_LABELS, WORD_SETS, type WordSet } from "../../../lib/cardFace";
 import { useCardWordSet } from "../../../lib/cardWords";
 import "./General.css";

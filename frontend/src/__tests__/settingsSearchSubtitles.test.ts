@@ -14,8 +14,8 @@ import {
 } from "../components/palette/settingsSearch";
 import searchBoxSrc from "../components/settings/SettingsSearch.tsx?raw";
 import searchBoxCss from "../components/settings/SettingsSearch.css?raw";
-import paletteSrc from "../components/palette/CommandPalette.tsx?raw";
-import paletteCss from "../components/palette/CommandPalette.css?raw";
+import paletteSrc from "../components/omnibox/TopBox.tsx?raw";
+import paletteCss from "../components/omnibox/topBox.css?raw";
 import generalSrc from "../components/settings/screens/General.tsx?raw";
 import appearanceSrc from "../components/settings/screens/Appearance.tsx?raw";
 
@@ -81,8 +81,8 @@ describe("settings search subtitles", () => {
     expect(searchBoxSrc).toContain('<span className="set-search-sub">{h.sub}</span>');
     expect(searchBoxSrc).toContain('import "./SettingsSearch.css";');
     expect(searchBoxCss).toContain(".set-search-sub");
-    expect(paletteSrc).toContain('<span className="palette-sub">{a.sub}</span>');
-    expect(paletteCss).toContain(".palette-item .palette-sub");
-    expect(paletteCss).toContain(".palette-item.selected .palette-sub");
+    expect(paletteSrc).toContain('{r.sub ? <span className="tbx-sub">{r.sub}</span> : null}');
+    expect(paletteCss).toContain(".tbx-sub {");
+    expect(paletteCss).toMatch(/\.tbx-label,\s*\.tbx-sub \{[^}]*text-overflow: ellipsis;/);
   });
 });

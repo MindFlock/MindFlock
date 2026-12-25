@@ -87,17 +87,19 @@ def test_the_footer_customize_is_one_plain_button():
     assert 'link: { label: "Manage prompts", dialog: "prompts" }' in picker
 
 
-def test_the_top_bar_has_no_outbox_prompts_or_recent_and_its_magnifier_finds_sessions():
+def test_the_top_bar_has_no_outbox_prompts_or_recent_and_its_top_box_finds_sessions():
     src = _code("components/TopBar.tsx")
     for gone in ('id="outbox-btn"', 'id="prompts-btn"', 'id="recent-btn"'):
         assert gone not in src, gone
     # Prompts and Recently closed are rows of ⋯ More since 1.0 (SPEC §5.1).
     assert 'row("prompts", "Prompts", "send", null, a.prompts),' in src
     assert 'row("recent", "Recently closed", "restart", "reopen", a.recent),' in src
-    # The top box's stand-in opens the session finder (the same as "/"); its
-    # tooltip still names the palette's live shortcut (rebinds included).
-    assert '(pk ? " — every command: the palette · " + pk : "")' in src
-    assert 'aria-label="Find a session"' in src
+    # The top box (T-020, SPEC §5.6) tells your agents or finds a session;
+    # its key chip is the platform's (Ctrl Space, ⌘K on a Mac).
+    assert "<TopBoxField after={showMic ? <TopBarMic /> : undefined} />" in src
+    box = _code("components/omnibox/TopBox.tsx")
+    assert 'aria-label="Tell your agents anything, or find a session"' in box
+    assert "const key = topBoxKey(mac);" in box
     # The box is the bar's centre: before the right group, which ends at ⚙.
     bar = src[src.index("export function TopBar(") :]
     assert bar.index("<TopBoxSlot") < bar.index('id="settings-btn"')

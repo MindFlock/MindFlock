@@ -3,7 +3,7 @@
  * `general.session_search` in settings.json — per device, never synced. It
  * goes through PUT /api/session-search/settings, not a plain settings save,
  * so turning it on starts indexing at once and turning it off deletes the
- * index file there and then. The palette's "Search past sessions for …" row
+ * index file there and then. The top box's "Search past sessions for …" row
  * turns on the same switch. */
 
 import { useCallback, useEffect, useState } from "react";
@@ -14,7 +14,7 @@ import { InfoTip } from "../InfoTip";
 /** The switch's words (exported for tests). */
 export const SEARCH_SETTING_LABEL = "Search past sessions";
 export const SEARCH_SETTING_NOTE =
-  "Find old conversations from the command palette (Ctrl+P). Keeps a copy of your sessions' conversation text on this computer; turning it off deletes the copy.";
+  "Find old conversations from the top box. Keeps a copy of your sessions' conversation text on this computer; turning it off deletes the copy.";
 
 /** How often the status line refreshes while the switch is on. */
 const POLL_MS = 10_000;

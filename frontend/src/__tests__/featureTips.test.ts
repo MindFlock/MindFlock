@@ -6,6 +6,7 @@
 
 import { describe, expect, it, vi } from "vitest";
 import TOPBAR_SRC from "../components/TopBar.tsx?raw";
+import TOPBOX_SRC from "../components/omnibox/TopBox.tsx?raw";
 import LOWERBAR_SRC from "../components/LowerBar.tsx?raw";
 import FILTER_SRC from "../components/sidebar/RailFind.tsx?raw";
 import PANE_SRC from "../components/grid/Pane.tsx?raw";
@@ -76,7 +77,7 @@ describe("the tips registry", () => {
 
   it("anchors on controls that exist in this build", () => {
     const src: Record<string, string> = {
-      "#palette-btn": TOPBAR_SRC,
+      "#palette-btn": TOPBOX_SRC,
       "#settings-btn": TOPBAR_SRC,
       // The views are tabs of the lower bar (T-019): their ids are fields
       // of each tab's spec there.

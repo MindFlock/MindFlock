@@ -111,7 +111,7 @@ describe("the wiring", () => {
 
   it("commands that name a session open it; following a guest leaves Decisions alone", () => {
     expect(code("components/palette/CommandPalette.tsx")).toContain("run: () => selectSession(inst.title, { open: true }),");
-    expect(code("components/palette/CommandPalette.tsx")).toContain("run: () => selectSession(r.title, { open: true }),");
+    expect(code("components/omnibox/TopBox.tsx")).toContain("run: () => selectSession(r.title, { open: true }),");
     expect(code("components/outbox/WaitingRow.tsx")).toContain("selectSession(title, { open: true });");
     expect(code("lib/guestFocus.ts")).toContain("selectSession(title, { noKeyboard: true, stay: true });");
     // Thread, Map, Diff name a tab of the session.

@@ -33,7 +33,7 @@ import { StateNotice } from "./components/StateNotice";
 import { EventToasts } from "./components/EventToasts";
 import { Sidebar } from "./components/sidebar/Sidebar";
 import { TerminalGrid, type SpecialPaneDesc } from "./components/grid/TerminalGrid";
-import { CommandPalette } from "./components/palette/CommandPalette";
+import { TopBox, toggleTopBox } from "./components/omnibox/TopBox";
 import { ShortcutsSheet } from "./components/palette/ShortcutsSheet";
 import { NewSessionDialog } from "./components/dialogs/NewSessionDialog";
 import { SettingsDialog } from "./components/settings/SettingsDialog";
@@ -320,13 +320,13 @@ export default function App() {
     // disagree about what the Nth row is. Every earlier re-derivation drifted
     // somewhere: verify sessions, device grouping, the live filter.
     const stableKeys = () => useUi.getState().railOrder;
-    const toggleDialog = (name: "palette" | "shortcuts") => {
+    const toggleDialog = (name: "shortcuts") => {
       const s = useUi.getState();
       if (s.openDialog === name) s.closeDialog();
       else s.openDialogFor(name);
     };
     return {
-      togglePalette: () => toggleDialog("palette"),
+      togglePalette: () => toggleTopBox(),
       toggleShortcuts: () => toggleDialog("shortcuts"),
       cycleWindow: (dir) => {
         const keys = stableKeys();
@@ -431,7 +431,7 @@ export default function App() {
       <AskHelp />
       {/* The Router (lib/promptRouter): one box, the right session. */}
       <RouterWindow />
-      <CommandPalette host={host} />
+      <TopBox host={host} />
       <ShortcutsSheet />
       <WelcomeTour />
       {/* The first run: one card, three steps (components/firstrun). */}

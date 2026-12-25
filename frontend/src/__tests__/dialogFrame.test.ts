@@ -113,7 +113,7 @@ const OWN_LOOK = [
   "components/onboarding/HowItWorks.tsx",
   "components/onboarding/WelcomeTour.tsx",
   "components/palette/CommandPalette.tsx",
-  "components/sessionSearch/PastSessionDialog.tsx",
+  "components/omnibox/PastSessionDialog.tsx",
   "components/whatsNew/WhatsNew.tsx",
 ];
 /** Still its own head, outside pass 2's dialogs worker's files: the
