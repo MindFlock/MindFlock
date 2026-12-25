@@ -31,7 +31,7 @@ import { ReportsLink } from "../reports/HowItsDoing";
 import { IdeasSection } from "../work/IdeasTab";
 import { YourAnswers } from "./History";
 import { GroupedList } from "./GroupedList";
-import { groupOfBand, nextInGroup, noteAnswered, ownCardFor, refsOf, serverCardFor, serverOrder, unnoteAnswered, useOneCount, useOneList, type ServerCard } from "../../lib/oneList";
+import { groupOfBand, nextInGroup, noteAnswered, ownCardFor, refsOf, serverCardFor, serverOrder, unnoteAnswered, useAnsweredCards, useOneCount, useOneList, type ServerCard } from "../../lib/oneList";
 import { logAnswer, markUndone } from "../../lib/answerLog";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import type { Dialog } from "../../api/types";
@@ -563,7 +563,7 @@ function Deck({
         // Refused: back in the deck now, saying why — and with the words
         // that were typed for it, so they are not typed twice.
         state.failed = true;
-        unnoteAnswered(refsOf(card));
+        unnoteAnswered(refsOf(card), card.key);
         const n = sentNote.current;
         if (n && n.title === card.title && text.trim()) {
           noteBack.current = n;
@@ -647,6 +647,9 @@ function Deck({
       // The request goes out first, in this very tick (a tab closing right
       // after the click still delivers it: the answer routes are keepalive).
       // The card's flight is only what the eye sees.
+      // Off every Needs you number now (lib/oneList): noted at the press, while
+      // the server still lists this card and not yet the session's next one.
+      if (!keep) noteAnswered(refsOf(card), card.key);
       const { state } = send(card, op, text, revive, line, word);
       toast(line);
       flyOff(card, dir || (cmd === "approve" ? "right" : cmd === "reject" ? "left" : "up"), () => {
@@ -655,10 +658,8 @@ function Deck({
         // Words that do not settle the card (Please fix it on a failed
         // stop: it stays stopped until it runs again): to the back, kept.
         if (keep) return setLater((l) => [...l.filter((k) => k !== card.key), card.key]);
-        // Off every Needs you number now (lib/oneList), and the next card is
-        // the next one in the same group (SPEC §6.3): a run of permissions is
-        // not broken by a review.
-        noteAnswered(refsOf(card));
+        // The next card is the next one in the same group (SPEC §6.3): a run
+        // of permissions is not broken by a review.
         const order = cardsRef.current;
         const nxt = nextInGroup(order, card.key, groupForRef.current, (k) => doneSetRef.current.has(k));
         if (nxt) {
@@ -952,7 +953,7 @@ function Deck({
     } else if (c.band === "yours") onPage("todo");
     else toast(c.headline);
   };
-  const answeredHere = useMemo(() => new Set(allCards.filter((c) => done.has(c.key)).flatMap((c) => refsOf(c))), [allCards, done]);
+  const answeredHere = useAnsweredCards();
   const serverRows = oneList ? oneList.cards.length : 0;
   // A narrow window has no queue column: the strip is its table of contents.
   const queue =

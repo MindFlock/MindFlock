@@ -500,6 +500,10 @@ def client(monkeypatch, tmp_path):
 
     monkeypatch.setattr(rt, "_unqueue", unqueue)
     monkeypatch.setattr(auth, "may_configure", yes)
+    # A schedule is refused without its agent; CI has none installed.
+    from backend.web.addons import templates as _templates
+
+    monkeypatch.setattr(_templates, "_agent_installed", lambda program: True)
     armed = []
     monkeypatch.setattr(rt, "_arm", lambda b, request: armed.append(b))
     c = TestClient(server.app)

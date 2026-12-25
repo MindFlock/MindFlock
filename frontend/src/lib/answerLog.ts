@@ -136,14 +136,14 @@ function tellServer(body: Record<string, unknown>): void {
 export function logAnswer(a: Omit<Answered, "at"> & { at?: number }): void {
   const at = a.at ?? Date.now();
   save(withAnswer(load(), { ...a, at }, at));
-  noteAnswered(answerRefs(a), at);
+  noteAnswered(answerRefs(a), a.key, at);
   tellServer({ said: a.answer, card: a.key, session: a.title, asked: a.want, outcome: a.outcome || "", ref: answerRefs(a)[0] || "" });
 }
 
 export function markUndone(key: string): void {
   const hit = load().find((x) => x.key === key && !x.undone);
   save(withUndone(load(), key));
-  if (hit) unnoteAnswered(answerRefs(hit));
+  if (hit) unnoteAnswered(answerRefs(hit), key);
   tellServer({ card: key, undone: true });
 }
 

@@ -291,8 +291,20 @@ export function useOneList(): OneList | null {
   return q.data || null;
 }
 
-// Answers given in this window, by ref or card id → when.
-const answeredAt = new Map<string, number>();
+/** The cards the list holds for these refs: what an answer about them takes
+ * off. The card, never its session: the session's next card (a route's next
+ * stop, the agent's next question) is a new one, and counts. Pure. */
+export function answeredCards(refs: readonly string[], list: OneList | null): string[] {
+  return (list?.cards || []).filter((c) => refs.includes(c.ref) || refs.includes(c.id)).map((c) => c.id);
+}
+
+// Answers given in this window, by the server card's id → when, what they
+// were about, and the web card they answered.
+const answeredAt = new Map<string, { at: number; refs: readonly string[] }>();
+// The web cards noted, by key → when: an answer is noted as its card leaves
+// and again as it is written down, and the second must not take off the card
+// that came after it.
+const notedKeys = new Map<string, number>();
 const answeredSubs = new Set<() => void>();
 let answeredSnap: ReadonlySet<string> = new Set();
 
@@ -302,29 +314,34 @@ function publishAnswered(): void {
 }
 
 /** An answer was given here: take its card off the numbers now. `refs` are
- * what the card is about (`refsOf`), or the server card's id. */
-export function noteAnswered(refs: readonly string[], now = Date.now()): void {
+ * what the card is about (`refsOf`), or the server card's id; `key` is the
+ * web's card, so one answer noted twice counts once. */
+export function noteAnswered(refs: readonly string[], key = "", now = Date.now()): void {
   if (!refs.length) return;
-  for (const r of refs) answeredAt.set(r, now);
+  for (const [k, at] of notedKeys) if (now - at > ANSWERED_HOLD_MS) notedKeys.delete(k);
+  if (key && notedKeys.has(key)) return;
+  if (key) notedKeys.set(key, now);
+  for (const id of answeredCards(refs, queryClient.getQueryData<OneList | null>(ONE_LIST_KEY) || null)) answeredAt.set(id, { at: now, refs });
   publishAnswered();
   void queryClient.invalidateQueries({ queryKey: ONE_LIST_KEY });
   setTimeout(() => forgetAnswered(), ANSWERED_HOLD_MS + 50);
 }
 
 /** The answer was taken back (Undo) or refused: its card counts again. */
-export function unnoteAnswered(refs: readonly string[]): void {
+export function unnoteAnswered(refs: readonly string[], key = ""): void {
   let changed = false;
-  for (const r of refs) changed = answeredAt.delete(r) || changed;
+  if (key) notedKeys.delete(key);
+  for (const [id, a] of answeredAt) if (refs.includes(id) || a.refs.some((r) => refs.includes(r))) changed = answeredAt.delete(id) || changed;
   if (changed) publishAnswered();
 }
 
 /** Drop what the server no longer lists, and what is older than the hold. */
 export function forgetAnswered(list: OneList | null = queryClient.getQueryData<OneList | null>(ONE_LIST_KEY) || null, now = Date.now()): void {
-  const listed = new Set((list?.cards || []).flatMap((c) => [c.ref, c.id]));
+  const listed = new Set((list?.cards || []).map((c) => c.id));
   let changed = false;
-  for (const [r, at] of answeredAt) {
-    if (now - at > ANSWERED_HOLD_MS || (list && !listed.has(r))) {
-      answeredAt.delete(r);
+  for (const [id, { at }] of answeredAt) {
+    if (now - at > ANSWERED_HOLD_MS || (list && !listed.has(id))) {
+      answeredAt.delete(id);
       changed = true;
     }
   }
@@ -336,12 +353,18 @@ function subscribeAnswered(f: () => void): () => void {
   return () => void answeredSubs.delete(f);
 }
 
-const answeredNow = () => answeredSnap;
+/** The answered cards' ids, outside React. */
+export const answeredCardsNow = () => answeredSnap;
+
+/** The server cards answered in this window, by id (the list strikes them). */
+export function useAnsweredCards(): ReadonlySet<string> {
+  return useSyncExternalStore(subscribeAnswered, answeredCardsNow, answeredCardsNow);
+}
 
 /** THE count, its groups and words, with answers given here taken off. */
 export function useOneCount(): OneCount | null {
   const list = useOneList();
-  const answered = useSyncExternalStore(subscribeAnswered, answeredNow, answeredNow);
+  const answered = useSyncExternalStore(subscribeAnswered, answeredCardsNow, answeredCardsNow);
   useEffect(() => {
     if (list && answered.size) forgetAnswered(list);
   }, [list, answered]);

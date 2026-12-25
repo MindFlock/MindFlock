@@ -54018,30 +54018,41 @@ function useOneList() {
 		refetchInterval: 6e4
 	}).data || null;
 }
+function answeredCards(refs, list) {
+	return (list?.cards || []).filter((c) => refs.includes(c.ref) || refs.includes(c.id)).map((c) => c.id);
+}
 var answeredAt = /* @__PURE__ */ new Map();
+var notedKeys = /* @__PURE__ */ new Map();
 var answeredSubs = /* @__PURE__ */ new Set();
 var answeredSnap = /* @__PURE__ */ new Set();
 function publishAnswered() {
 	answeredSnap = new Set(answeredAt.keys());
 	for (const f of [...answeredSubs]) f();
 }
-function noteAnswered(refs, now = Date.now()) {
+function noteAnswered(refs, key = "", now = Date.now()) {
 	if (!refs.length) return;
-	for (const r of refs) answeredAt.set(r, now);
+	for (const [k, at] of notedKeys) if (now - at > ANSWERED_HOLD_MS$1) notedKeys.delete(k);
+	if (key && notedKeys.has(key)) return;
+	if (key) notedKeys.set(key, now);
+	for (const id of answeredCards(refs, queryClient.getQueryData(ONE_LIST_KEY) || null)) answeredAt.set(id, {
+		at: now,
+		refs
+	});
 	publishAnswered();
 	queryClient.invalidateQueries({ queryKey: ONE_LIST_KEY });
 	setTimeout(() => forgetAnswered(), 15050);
 }
-function unnoteAnswered(refs) {
+function unnoteAnswered(refs, key = "") {
 	let changed = false;
-	for (const r of refs) changed = answeredAt.delete(r) || changed;
+	if (key) notedKeys.delete(key);
+	for (const [id, a] of answeredAt) if (refs.includes(id) || a.refs.some((r) => refs.includes(r))) changed = answeredAt.delete(id) || changed;
 	if (changed) publishAnswered();
 }
 function forgetAnswered(list = queryClient.getQueryData(ONE_LIST_KEY) || null, now = Date.now()) {
-	const listed = new Set((list?.cards || []).flatMap((c) => [c.ref, c.id]));
+	const listed = new Set((list?.cards || []).map((c) => c.id));
 	let changed = false;
-	for (const [r, at] of answeredAt) if (now - at > ANSWERED_HOLD_MS$1 || list && !listed.has(r)) {
-		answeredAt.delete(r);
+	for (const [id, { at }] of answeredAt) if (now - at > ANSWERED_HOLD_MS$1 || list && !listed.has(id)) {
+		answeredAt.delete(id);
 		changed = true;
 	}
 	if (changed) publishAnswered();
@@ -54050,10 +54061,13 @@ function subscribeAnswered(f) {
 	answeredSubs.add(f);
 	return () => void answeredSubs.delete(f);
 }
-var answeredNow = () => answeredSnap;
+var answeredCardsNow = () => answeredSnap;
+function useAnsweredCards() {
+	return (0, import_react.useSyncExternalStore)(subscribeAnswered, answeredCardsNow, answeredCardsNow);
+}
 function useOneCount() {
 	const list = useOneList();
-	const answered = (0, import_react.useSyncExternalStore)(subscribeAnswered, answeredNow, answeredNow);
+	const answered = (0, import_react.useSyncExternalStore)(subscribeAnswered, answeredCardsNow, answeredCardsNow);
 	(0, import_react.useEffect)(() => {
 		if (list && answered.size) forgetAnswered(list);
 	}, [list, answered]);
@@ -54139,7 +54153,7 @@ function logAnswer(a) {
 		...a,
 		at
 	}, at));
-	noteAnswered(answerRefs(a), at);
+	noteAnswered(answerRefs(a), a.key, at);
 	tellServer({
 		said: a.answer,
 		card: a.key,
@@ -54152,7 +54166,7 @@ function logAnswer(a) {
 function markUndone(key) {
 	const hit = load().find((x) => x.key === key && !x.undone);
 	save(withUndone(load(), key));
-	if (hit) unnoteAnswered(answerRefs(hit));
+	if (hit) unnoteAnswered(answerRefs(hit), key);
 	tellServer({
 		card: key,
 		undone: true
@@ -192930,22 +192944,23 @@ function listGroups(list, count, decided, answered = /* @__PURE__ */ new Set()) 
 		const rows = [];
 		for (const card of list.cards) {
 			if (groupOfBand(card.band) !== g.id) continue;
-			const d = card.session?.title ? doneBySession.get(card.session.title) : void 0;
-			if (d) used.add(d);
-			if (d || answered.has(card.ref) || answered.has(card.id)) rows.push({
-				live: false,
-				card,
-				done: d || {
-					key: card.id,
-					title: card.session?.title,
-					words: "",
-					want: card.short,
-					family: "question",
-					group: g.id,
-					since: card.since
-				}
-			});
-			else rows.push({
+			if (answered.has(card.ref) || answered.has(card.id)) {
+				const d = card.session?.title ? doneBySession.get(card.session.title) : void 0;
+				if (d) used.add(d);
+				rows.push({
+					live: false,
+					card,
+					done: d || {
+						key: card.id,
+						title: card.session?.title,
+						words: "",
+						want: card.short,
+						family: "question",
+						group: g.id,
+						since: card.since
+					}
+				});
+			} else rows.push({
 				live: true,
 				card
 			});
@@ -195778,7 +195793,7 @@ function Deck({ frame, head, start, nonce, scope, windowed, mode, yourList, onPa
 					return;
 				}
 				state.failed = true;
-				unnoteAnswered(refsOf(card));
+				unnoteAnswered(refsOf(card), card.key);
 				const n = sentNote.current;
 				if (n && n.title === card.title && text.trim()) {
 					noteBack.current = n;
@@ -195853,13 +195868,13 @@ function Deck({ frame, head, start, nonce, scope, windowed, mode, yourList, onPa
 		const name = cardSubject(card, windowName);
 		const reviveWord = card.where?.revive || "Restart";
 		const line = op.op === "revive_send" || revive ? revivingLine(name, reviveWord === "Reopen" ? "reopened" : reviveWord === "Resume" ? "resumed" : "restarted", op.op === "revive_send") : op.op === "fresh" ? "Starting a new session in " + (card.where?.repo || "General") + " with this" : word + " — " + name;
+		if (!keep) noteAnswered(refsOf(card), card.key);
 		const { state } = send(card, op, text, revive, line, word);
 		toast(line);
 		flyOff(card, dir || (cmd === "approve" ? "right" : cmd === "reject" ? "left" : "up"), () => {
 			if (state.failed) return;
 			setHeld(null);
 			if (keep) return setLater((l) => [...l.filter((k) => k !== card.key), card.key]);
-			noteAnswered(refsOf(card));
 			const order = cardsRef.current;
 			const nxt = nextInGroup(order, card.key, groupForRef.current, (k) => doneSetRef.current.has(k));
 			if (nxt) {
@@ -196129,7 +196144,7 @@ function Deck({ frame, head, start, nonce, scope, windowed, mode, yourList, onPa
 		} else if (c.band === "yours") onPage("todo");
 		else toast(c.headline);
 	};
-	const answeredHere = (0, import_react.useMemo)(() => new Set(allCards.filter((c) => done.has(c.key)).flatMap((c) => refsOf(c))), [allCards, done]);
+	const answeredHere = useAnsweredCards();
 	const serverRows = oneList ? oneList.cards.length : 0;
 	const queue = !narrow && (top || decided.length > 0 || serverRows > 0) && (oneList && oneCount ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(GroupedList, {
 		list: oneList,

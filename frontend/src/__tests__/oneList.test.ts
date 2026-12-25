@@ -10,21 +10,27 @@ import { code } from "./sourceText";
 vi.mock("../api/client", () => ({ api: vi.fn(async () => ({})), apiText: vi.fn(), instApi: vi.fn() }));
 
 import {
+  answeredCards,
+  answeredCardsNow,
   countOf,
   groupOfBand,
   groupsOf,
   headOf,
   nextInGroup,
+  noteAnswered,
+  ONE_LIST_KEY,
   ownCardFor,
   parseList,
   partsOf,
   refsOf,
   serverCardFor,
   serverOrder,
+  unnoteAnswered,
   withEventCounts,
   type OneList,
   type ServerCard,
 } from "../lib/oneList";
+import { queryClient } from "../state/queries";
 import { GroupedList, listGroups, rowGlyph, rowName, rowTone } from "../components/decisions/GroupedList";
 import { cameOf, fromWords, parseAnswers } from "../components/decisions/History";
 
@@ -100,6 +106,26 @@ describe("the one count and its four groups", () => {
     expect(c.groups[0].count).toBe(4);
     expect(c.head).toBe("Needs you 11 · 4 waiting · 3 stopped · 3 to check · 1 from your list");
     expect(countOf(l, new Set()).count).toBe(12);
+  });
+
+  it("an answer takes off its card, not the session's next one", () => {
+    const card = (id: string) => ({ id, kind: "you", glyph: "", band: "blocked", session: { title: "a" }, subject: "a", since: 1, headline: "", short: "", ref: "session:a" });
+    const list = (id: string) => parseList({ count: 1, counts: { blocked: 1 }, groups: [], cards: [card(id)] })!;
+    queryClient.setQueryData(ONE_LIST_KEY, list("you-1"));
+    const ids = answeredCards(["session:a"], list("you-1"));
+    expect(ids).toEqual(["you-1"]);
+    expect(countOf(list("you-1"), new Set(ids)).count).toBe(0);
+    // The route's next stop: the same session, a card of its own.
+    expect(countOf(list("you-2"), new Set(ids)).count).toBe(1);
+    // Noted at the press and again as it is written down: the second one,
+    // with the next card already listed, takes nothing off.
+    noteAnswered(["session:a"], "flight:1");
+    queryClient.setQueryData(ONE_LIST_KEY, list("you-2"));
+    noteAnswered(["session:a"], "flight:1");
+    expect([...answeredCardsNow()]).toEqual(["you-1"]);
+    unnoteAnswered(["session:a"], "flight:1");
+    expect(answeredCardsNow().size).toBe(0);
+    queryClient.removeQueries({ queryKey: ONE_LIST_KEY });
   });
 
   it("the event's count moves the numbers before the refetch", () => {

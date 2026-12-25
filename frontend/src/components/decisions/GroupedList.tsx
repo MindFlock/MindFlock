@@ -53,8 +53,8 @@ export function rowName(card: Pick<ServerCard, "session" | "subject">, nameOf: (
 }
 
 /** The column's groups: the server's cards by group in the server's order;
- * a card answered here (`answered` holds its ref or id, or a decided entry
- * names its session) is drawn struck through where it was; a decided card
+ * a card answered here (`answered` holds its id or ref) is drawn struck
+ * through where it was, the session's next card is not; a decided card
  * the server already dropped stays struck through by when it asked. Every
  * group is returned while it has rows; the counts are `count`'s. Pure. */
 export function listGroups(list: Pick<OneList, "cards">, count: Pick<OneCount, "groups">, decided: readonly Decided[], answered: ReadonlySet<string> = new Set()): ListGroup[] {
@@ -65,9 +65,9 @@ export function listGroups(list: Pick<OneList, "cards">, count: Pick<OneCount, "
     const rows: ListRow[] = [];
     for (const card of list.cards) {
       if (groupOfBand(card.band) !== g.id) continue;
-      const d = card.session?.title ? doneBySession.get(card.session.title) : undefined;
-      if (d) used.add(d);
-      if (d || answered.has(card.ref) || answered.has(card.id)) {
+      if (answered.has(card.ref) || answered.has(card.id)) {
+        const d = card.session?.title ? doneBySession.get(card.session.title) : undefined;
+        if (d) used.add(d);
         rows.push({ live: false, card, done: d || { key: card.id, title: card.session?.title, words: "", want: card.short, family: "question", group: g.id, since: card.since } });
       } else rows.push({ live: true, card });
     }
