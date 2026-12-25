@@ -34,8 +34,6 @@ const ALLOWED: Record<string, string> = {
   "dlg-tab": "a dialog's tab strip (Modal.tsx DialogTabs)",
   "dlg-close": "icon ×: a dialog head's Close (Modal.tsx)",
   "infotip-btn": "the ? beside a title (InfoTip)",
-  "dc-mode-btn": "Decisions' One at a time | List segmented control",
-  "dc-mode-hint-x": "icon ×: the mode hint's close",
   "dc-session": "the deck card's session name, a link to it",
   "dc-row": "a choice card's answer: a whole row with its key, the first one filled",
   "dc-fold": "a decision card's fold title: opens that fold",

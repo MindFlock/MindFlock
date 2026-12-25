@@ -135,11 +135,16 @@ describe("one count: the tab and the stack read the same cards", () => {
     expect(stackTally(cards.slice(1)).needs).toBe(1);
   });
 
-  it("the tab shows the stack's own number while the stack is up", () => {
+  it("the lower bar's tab shows the stack's own number while the stack is up (T-034)", () => {
     const view = squash(code("components/decisions/DecisionsView.tsx"));
-    expect(view).toContain('label: "Needs you", count: deckNeeds ?? list.count,');
-    expect(view).toContain("onTally?.(tally.needs);");
-    expect(view).toContain("{left ? tallyWords(tally) : leftWords(0)}");
+    // The head and the published count come from the same cards.
+    expect(view).toContain("const tally = useMemo(() => stackTally(deck), [deck]); const pill = stackPill(tally);");
+    expect(view).toContain("setStackPill(allPill);");
+    expect(view).toContain("useEffect(() => () => setStackPill(undefined), []);");
+    expect(view).toContain("{ pill, parts, face: top ? face || cardFace(top, wordSet) : null }");
     expect(view).not.toContain("progressWords(");
+    const bar = squash(code("components/LowerBar.tsx"));
+    expect(bar).toContain("const live = useStackPill(); const shown = live === undefined ? pill : live;");
+    expect(bar).toContain("needs: shown ? shown.n : 0, needsWords: shown?.label,");
   });
 });
