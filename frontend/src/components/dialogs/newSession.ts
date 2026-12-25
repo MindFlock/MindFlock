@@ -7,15 +7,6 @@ import type { PlanAnswer } from "../../api/types";
 import { agentName } from "../../lib/agentNames";
 import { isWindowsFullPath, pathLeaf, serverIsWindows } from "../../lib/serverPaths";
 
-/** The two things New makes. Session is the landing tab and stays that way:
- * it is the hot path (name → Enter), and a tab strip that makes the common
- * case pay a click of attention has already cost more than it gave. */
-export type NewTab = "session" | "ticket";
-
-export const NEW_TABS: Array<{ key: NewTab; label: string }> = [
-  { key: "session", label: "Session" },
-  { key: "ticket", label: "Ticket" },
-];
 
 export interface Provider {
   name: string;

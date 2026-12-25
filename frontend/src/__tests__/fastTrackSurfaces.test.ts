@@ -271,8 +271,14 @@ describe("every item is a server call", () => {
     // 409 "workspace not ready" is retried; anything else is said.
     expect(f).toContain("err.status === 409");
     expect(f).toContain("Couldn't put ${title} on the route ");
-    // (a General session has no route to fly)
-    expect(newDialog()).toContain('if (lane !== "leave" && !body.general) void setLaneWhenReady(inst.title, lane, askFirst);');
+    // T-052/T-051: the route rides on the create (`plan`), so a new session
+    // is never armed by a second call — only "Ask me before it ships", which
+    // the create can't carry, re-arms its lane, and never on a General
+    // session or after the route failed to start.
+    expect(newDialog()).toContain("body.plan = route || \"none\";");
+    expect(newDialog()).toContain("if (askFirst && lane && lane !== \"leave\" && !body.general && !made.route?.error)");
+    expect(newDialog()).toContain("void setLaneWhenReady(inst.title, lane, true);");
+    expect(newDialog()).not.toContain("setLaneWhenReady(inst.title, lane, askFirst)");
   });
 });
 

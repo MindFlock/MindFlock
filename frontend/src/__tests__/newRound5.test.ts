@@ -11,6 +11,7 @@ import FOLDER from "../components/dialogs/newSession/FolderPicker.tsx?raw";
 import AGENT from "../components/dialogs/newSession/AgentAccount.tsx?raw";
 import WORKSPACE from "../components/dialogs/newSession/WorkspaceFold.tsx?raw";
 import FOOTER from "../components/dialogs/newSession/FooterActions.tsx?raw";
+import NEW_WINDOW from "../components/work/NewWorkWindow.tsx?raw";
 import ROW from "../components/sidebar/SidebarRow.tsx?raw";
 import { START_LABEL, advancedSummary, prNeedsGithubReason } from "../components/dialogs/newSession";
 import { skipsPermissions } from "../components/dialogs/newSession/LaunchFold";
@@ -53,7 +54,7 @@ describe("never create a folder implicitly (finding 1)", () => {
     // on the form — so a missing folder does not hold it.)
     expect(FOOTER).not.toContain("(!runMode && !!startBlocked)");
     expect(FOOTER).toContain("describing || !!startBlocked");
-    const submit = DIALOG.slice(DIALOG.indexOf("const submit = () => {"));
+    const submit = DIALOG.slice(DIALOG.indexOf("const submit = (over: { prompt?: string } = {}) => {"));
     expect(submit.slice(0, submit.indexOf("\n  };"))).toContain("if (startBlocked) {");
     // A plan's proposed folder asks the same question in the same words.
     expect(DIALOG).toContain("const askFolder = newFolderAsk && !newFolderOk ? newFolderAsk : folderMissing ? missingLabel : \"\";");
@@ -152,7 +153,8 @@ describe("after Start (findings 8, 10, 12, 20)", () => {
   });
 
   it("the New dialog is a modal dialog, and the two session menus have distinct names", () => {
-    expect(DIALOG.split('role="dialog"').length - 1).toBe(2);
+    // One pane now (no Ticket tab, decision 87): the form is the dialog.
+    expect(DIALOG.split('role="dialog"').length - 1).toBe(1);
     expect(DIALOG).toContain('aria-modal="true"');
     expect(ROW).toContain('aria-label={"Session menu for " + shown}');
   });
@@ -170,15 +172,19 @@ describe("the New tour (four steps)", () => {
     expect(DESCRIBE).toContain('data-tour="new-task"');
     expect(FOOTER).toContain('data-tour="new-start"');
     expect(FOOTER).toContain('data-tour="new-more"');
+    // New's one screen (T-051) carries the same three hooks.
+    expect(NEW_WINDOW).toContain('data-tour="new-task"');
+    expect(NEW_WINDOW).toContain('data-tour="new-start"');
+    expect(NEW_WINDOW).toContain('data-tour="new-more"');
     // Page 1 names no folder any more, so no step may point at one: a step
     // whose target is missing centres over nothing.
     expect(t.join(" ")).not.toContain("new-folder");
     expect(t.join(" ")).not.toContain("new-describe-folder");
     expect(DESCRIBE).not.toContain('data-tour="new-folder"');
-    // Start's step says a named project starts at once, and otherwise the
-    // agent picks and you check before anything starts.
+    // Start's step says it starts at once, in the chip's folder and on the
+    // Route row's route, and that the route says what it sends out first.
     expect(TOURS.new.steps[1].body).toContain("Start begins right away");
-    expect(TOURS.new.steps[1].body).toContain("picks the folder");
-    expect(TOURS.new.steps[1].body).toContain("before anything starts");
+    expect(TOURS.new.steps[1].body).toContain("in the folder on its chip");
+    expect(TOURS.new.steps[1].body).toContain("before you press Start");
   });
 });

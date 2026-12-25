@@ -140,9 +140,12 @@ def test_new_session(mf_server, page, open_app):
     expect(dialog).to_be_visible(timeout=10_000)
     expect(dialog).to_contain_text("New")
 
-    # The dialog opens on its "describe it" page; the form is one click away.
+    # The dialog opens on its one screen (T-051): the box, the chips, the
+    # Route row. The full form is one click away, under More options.
     skip = dialog.locator("#new-describe-skip")
     expect(skip).to_be_visible(timeout=10_000)
+    expect(skip).to_contain_text("More options")
+    expect(dialog.locator("#new-route-row")).to_be_visible()
     skip.click()
     folder = dialog.locator("#new-repo-path")
     expect(folder).to_be_visible(timeout=10_000)

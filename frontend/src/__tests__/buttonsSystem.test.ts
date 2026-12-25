@@ -55,7 +55,6 @@ const ALLOWED: Record<string, string> = {
   "nt-chip": "a pick-one chip (a folder, a template, a repo) in a chip row",
   "nf-where-chip": "a 'where it works' chip, as nt-chip",
   "flag-chip": "a flag you toggle, drawn as a chip",
-  "nf-tab": "the New dialog's tab strip",
   "nf-general-door": "the New dialog's one-sentence door: a whole card you press",
   "nt-act": "a template chip's small icon actions (▶ run, ⏰ schedule)",
   "rt-x": "icon ×: takes a row out of a list",
