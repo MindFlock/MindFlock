@@ -209,14 +209,16 @@ describe("the switch points", () => {
     // ... unless the Sky (or Decisions) is in a window of its own
     // (lib/popout): the grid stays.
     expect(norm(app.replace(/\/\/[^\n]*\n/g, ""))).toContain(
-      norm('{view === "routes" || (view === "sky" && !skyOut) ? ( <RoutesPage /> ) : view === "decisions" && !deckOut ? ( <DecisionsView /> ) : ( <TerminalGrid specialPanes={specialPanes} /> )}')
+      norm('{view === "routes" || (view === "sky" && !skyOut) ? ( <RoutesPage /> ) : view === "decisions" && !deckOut ? ( <DecisionsView /> ) : view === "reports" ? ( <ReportsPage /> ) : ( <TerminalGrid specialPanes={specialPanes} /> )}')
     );
     expect(app).toContain('const deckOut = popped.has("todo");');
     expect(app).toContain("useEffect(() => installViewFlip(), []);");
     expect(app).toContain("<TopBar />");
     expect(app).toContain("<LowerBar />");
     // The flat dialogs, each its own; no Flights dialog any more.
-    for (const d of ["<IntakeDialog />"]) expect(app).toContain(d);
+    // Incoming is a view drawn as a page (components/work/IncomingTab, T-053).
+    for (const d of ["<IncomingPage />"]) expect(app).toContain(d);
+    expect(app).not.toContain("<IntakeDialog />");
     // Verify is a stop on the route: no dialog (docs/behaviors.md §4).
     expect(app).not.toContain("<VerifyDialog />");
     expect(app).not.toContain("FlightsDialog");

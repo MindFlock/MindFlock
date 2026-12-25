@@ -16,14 +16,16 @@
  * the Routes page's tabs (components/routes/RoutesPage) `#routes` (Saved),
  * `#routes/saved/<id>`, `#routes/running` and `#routes/canvas` — the sky —
  * with `#routes/canvas/<title>` the sky on that session alone; `#needs-you`,
- * with `#needs-you/<title>` started on that session's card. A view switch
+ * with `#needs-you/<title>` started on that session's card; Reports'
+ * `#reports[/<tab>]` and `#reports/work/<project>` (components/reports/address). A view switch
  * replaces the entry rather than pushing one (Back is for leaving a surface,
  * not for undoing a toggle); closing a surface lands back on the view's hash.
  *
  * Old forms still land, and are said in the new form from then on:
  * `#sky[/<title>]` → `#routes/canvas[/<title>]`; `#decisions[/<title>]` →
  * `#needs-you[/<title>]`; `#intake/<tab>` → `#incoming/<tab>` (Incoming is
- * today's dialog until it is a view of its own); `#templates` → `#schedule`.
+ * a view of its own, drawn as a page: `#incoming`, `#incoming/scheduled`);
+ * `#new/incoming` → `#incoming`; `#templates` → `#schedule`.
  *
  * The Flights dialog is retired; its links still land (lib/flights
  * legacyFlightsRoute) and are rewritten in place to where they landed:
@@ -49,6 +51,7 @@ import { behaviorsHash, openBehaviors, parseBehaviorsHash, type BehaviorsTarget 
 import { legacyFlightsRoute } from "./flights";
 import type { SkyMode } from "./skyLayout";
 import { openRoutes, parseRoutesHash, routesHash, routesViewHash, useRoutesTab, type RoutesTab } from "../components/routes/RoutesPage";
+import { openReports, parseReportsHash, reportsViewHash, useReportsTab, type ReportsAddress } from "../components/reports/address";
 
 const BY_HASH: Record<string, DialogName> = {
   new: "new-session",
@@ -89,6 +92,8 @@ export function hashFor(name: DialogName | null, target: string | null): string 
 export function parseHash(hash: string): Surface | null {
   const m = /^#([a-z-]+)(?:\/(.*))?$/.exec(hash || "");
   if (!m || !BY_HASH[m[1]]) return null;
+  // New's Incoming tab before 1.0: Incoming is a view of its own (T-053).
+  if (m[1] === "new" && m[2] === "incoming") return { name: "intake", target: null };
   let target: string | null = null;
   if (m[2]) {
     try {
@@ -129,6 +134,7 @@ export function needsYouHash(focus = ""): string {
 export function viewHash(s: { view: MainView; skyMode: SkyMode; focused: string | null }): string {
   if (s.view === "decisions") return NEEDS_YOU_HASH;
   if (s.view === "routes") return routesViewHash();
+  if (s.view === "reports") return reportsViewHash();
   if (s.view !== "sky") return TERMINALS_HASH;
   return routesHash({ tab: "canvas", title: s.skyMode === "one" && s.focused ? s.focused : undefined });
 }
@@ -137,7 +143,8 @@ export function viewHash(s: { view: MainView; skyMode: SkyMode; focused: string 
 export type ViewTarget =
   | { view: "grid"; focus: "" }
   | { view: "sky" | "decisions"; focus: string }
-  | { view: "routes"; focus: ""; tab: Exclude<RoutesTab, "canvas">; id?: string };
+  | { view: "routes"; focus: ""; tab: Exclude<RoutesTab, "canvas">; id?: string }
+  | { view: "reports"; focus: ""; at: ReportsAddress };
 
 /** A view hash: `#terminals` → the grid; `#routes/canvas[/<title>]` (or an
  * old `#sky[/<title>]`) → the sky on `focus` ("" = all); `#routes`,
@@ -146,6 +153,8 @@ export type ViewTarget =
  * started on that session's card. */
 export function parseViewHash(hash: string): ViewTarget | null {
   if (hash === TERMINALS_HASH) return { view: "grid", focus: "" };
+  const rep = parseReportsHash(hash);
+  if (rep) return { view: "reports", focus: "", at: rep };
   const r = parseRoutesHash(hash);
   if (r) {
     if (r.tab === "canvas") return { view: "sky", focus: r.title || "" };
@@ -181,6 +190,7 @@ export function landedViewHash(v: ViewTarget, now: string): string {
 function showView(v: ViewTarget) {
   if (v.view === "grid") useUi.getState().setView("grid");
   else if (v.view === "routes") openRoutes(v.tab, { id: v.id || "" });
+  else if (v.view === "reports") openReports(v.at.tab, { project: v.at.project || "" });
   else if (v.view === "decisions") useUi.getState().openDecisions(v.focus ? { target: v.focus } : {});
   else useUi.getState().showSky(v.focus);
 }
@@ -318,6 +328,14 @@ export function installSurfaceHash(win: Window = window): () => void {
     if (v !== loc.hash) replace(v);
   });
 
+  // Reports' tab and Work's project are the page's own state too.
+  const unsubReports = useReportsTab.subscribe(() => {
+    const s = useUi.getState();
+    if (s.view !== "reports" || hashFor(s.openDialog, s.dialogTarget) || pendingClose || stepping) return;
+    const v = viewHash(s);
+    if (v !== loc.hash) replace(v);
+  });
+
   const onPop = () => {
     const ui = useUi.getState();
     if (stepping) {
@@ -377,6 +395,7 @@ export function installSurfaceHash(win: Window = window): () => void {
   return () => {
     unsub();
     unsubTab();
+    unsubReports();
     win.removeEventListener("popstate", onPop);
   };
 }

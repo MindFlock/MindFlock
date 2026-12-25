@@ -54,7 +54,8 @@ describe("the draft survives Back and a tab switch", () => {
     expect(t).toContain("setDraft({ id: draft.id, step: backStep(draft.step) });");
     expect(t).not.toContain('className="ik-quiet-btn" onClick={dropDraft}');
     expect(t).toContain("restoreStash(sources, draftStash?.current ?? null)");
-    expect(squash(code("components/intake/IntakeDialog.tsx"))).toContain("draftStash.current = null;");
+    // The page holds the stash while it is open; it goes with the page.
+    expect(squash(code("components/intake/IntakeDialog.tsx"))).toContain("useEffect(() => () => void (draftStash.current = null), []);");
   });
 });
 

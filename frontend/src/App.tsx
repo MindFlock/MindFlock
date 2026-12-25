@@ -37,7 +37,7 @@ import { TopBox, toggleTopBox } from "./components/omnibox/TopBox";
 import { ShortcutsSheet } from "./components/palette/ShortcutsSheet";
 import { NewSessionDialog } from "./components/dialogs/NewSessionDialog";
 import { SettingsPage } from "./components/settings/SettingsPage";
-import { IntakeDialog } from "./components/intake/IntakeDialog";
+import { IncomingPage } from "./components/work/IncomingTab";
 import { CustomizeDialog } from "./components/customize/CustomizeDialog";
 import { PromptsDialog } from "./components/dialogs/PromptsDialog";
 import { CommitDialog } from "./components/dialogs/CommitDialog";
@@ -72,6 +72,7 @@ import { installVerifyRedirect } from "./lib/behaviorsFocus";
 import { installViewFlip } from "./lib/viewMode";
 import { RoutesPage } from "./components/routes/RoutesPage";
 import { DecisionsView } from "./components/decisions/DecisionsView";
+import { ReportsPage } from "./components/reports/ReportsPage";
 import { RouteStartMenu } from "./components/flights/RouteStartMenu";
 import { HubPanel } from "./components/hub/HubPanel";
 import { FeedbackDialog } from "./components/feedback/FeedbackDialog";
@@ -384,6 +385,9 @@ export default function App() {
       ) : view === "decisions" && !deckOut ? (
         // Decisions: everything waiting on you as a deck of cards (lib/decisions).
         <DecisionsView />
+      ) : view === "reports" ? (
+        // Reports: how the work and each project are doing (components/reports).
+        <ReportsPage />
       ) : (
         <TerminalGrid specialPanes={specialPanes} />
       )}
@@ -394,7 +398,7 @@ export default function App() {
       <NewSessionDialog />
       {/* Settings: a page over the view, under the two top bars (SPEC §9.1). */}
       <SettingsPage onOpenSysLogsPane={() => toggleSpecial("syslogs")} />
-      <IntakeDialog />
+      <IncomingPage />
       {/* To-do: what waits on you (the top bar's item after Intake). */}
       <CustomizeDialog />
       <PromptsDialog />

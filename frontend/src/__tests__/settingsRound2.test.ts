@@ -20,7 +20,7 @@ import {
   summaryLine,
 } from "../components/settings/screens/Connections";
 import { flagsPlaceholder } from "../components/settings/screens/CodingCli";
-import { navHeading, navScreens } from "../components/settings/settingsMode";
+import { SECTIONS } from "../components/settings/SettingsDialog";
 import { SETTINGS_SEARCH, searchSettings, settingsActions } from "../components/palette/settingsSearch";
 import dialogSrc from "../components/settings/SettingsDialog.tsx?raw";
 import paletteSrc from "../components/omnibox/TopBox.tsx?raw";
@@ -176,28 +176,20 @@ describe("Agents screen", () => {
   });
 });
 
-describe("nav: a peeked advanced screen goes last", () => {
-  const S = [
-    { key: "a", advanced: false },
-    { key: "p", group: "G", advanced: true },
-    { key: "w", group: "C", advanced: false },
-    { key: "z", group: "D", advanced: false },
-  ];
-  it("keeps basic screens out from under the Advanced heading", () => {
-    const shown = navScreens(S, false, "p");
-    expect(shown.map((s) => s.key)).toEqual(["a", "w", "z", "p"]);
-    // Basic screens keep their own group headings; only the peek is "Advanced".
-    expect(shown.map((_, i) => navHeading(shown, i, false))).toEqual(["", "C", "D", "Advanced"]);
-  });
-});
-
 describe("palette settings search", () => {
-  it("every entry names a real screen key with its real nav label", () => {
+  it("every entry names a real screen or section, under a label the nav shows for it", () => {
+    // A screen key reads as the screen's label or as the section that holds
+    // it ("Accounts & limits → Per-session budget" lands on the Spending
+    // card); a section id (a door section's row) reads as that section.
     const labels = new Map<string, string>();
     for (const m of dialogSrc.matchAll(/\{ key: "([a-z]+)", label: "([^"]+)"/g)) labels.set(m[1], m[2]);
+    const holder = new Map<string, string>();
+    for (const sec of SECTIONS) if ("parts" in sec) for (const part of sec.parts) holder.set(part.screen, sec.label);
+    const sectionLabel = new Map<string, string>(SECTIONS.map((sec) => [sec.id, sec.label]));
     for (const e of SETTINGS_SEARCH) {
-      expect(labels.has(e.key), e.key).toBe(true);
-      expect(e.label.split(" → ")[0], e.key).toBe(labels.get(e.key)!.replace("&amp;", "&"));
+      const head = e.label.split(" → ")[0];
+      if (labels.has(e.key)) expect([labels.get(e.key), holder.get(e.key)], e.label).toContain(head);
+      else expect(sectionLabel.get(e.key), e.label).toBe(head);
     }
   });
 
@@ -205,11 +197,11 @@ describe("palette settings search", () => {
     const first = (q: string) => searchSettings(q).map((e) => e.label);
     expect(first("github")).toContain("Connections → GitHub");
     expect(first("notification")[0]).toBe("Notifications");
-    expect(first("worktree")).toContain("Workspace");
+    expect(first("worktree")).toContain("Projects & git");
     expect(first("parallel")).toContain("Agents → Sessions running at once");
     expect(first("concurrency")).toContain("Agents → Sessions running at once");
     expect(first("phone")).toEqual(expect.arrayContaining(["Notifications → Phone alerts", "Your phone"]));
-    expect(first("token")).toEqual(expect.arrayContaining(["Connections → GitHub", "Security"]));
+    expect(first("token")).toEqual(expect.arrayContaining(["Connections → GitHub", "Access & security"]));
     expect(first("theme")).toEqual(["Appearance"]);
     expect(first("how many sessions")).toContain("Agents → Sessions running at once");
   });

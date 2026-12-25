@@ -24,6 +24,9 @@ const STORE_KEY = "mindflock.notify.enabled";
 // swallow the rest, and since the same key is the Notification `tag`, a later
 // rule's popup also replaced a still-visible earlier one.
 const DEDUPE_MS = 5000;
+// The rules whose event has a card in Needs you: a click lands on the card
+// (SPEC §6.6), not on the session.
+const CARD_RULES = ["needs_input", "todo_review_ready", "session_offline"];
 // The rules failed to load (the server still booting, a blip): try again on
 // the next event, and on a timer this often, until they arrive.
 const RULES_RETRY_MS = 30000;
@@ -259,11 +262,15 @@ window.mindflockAddons.notify = {
             } catch (e) {
               /* some platforms refuse programmatic focus */
             }
-            // Open the session it is about, through the app's own selector
-            // (window.mindflock.openSession, lib/windowName.ts) — feature-
-            // detected: an older bundle only focuses the tab.
+            // A rule about something that has a card opens Needs you on
+            // that session's card; any other opens the session. Both go
+            // through the app's own doors (window.mindflock.openNeedsYou and
+            // openSession, lib/windowName.ts) — feature-detected: an older
+            // bundle opens the session, or only focuses the tab.
             try {
-              const open = window.mindflock && window.mindflock.openSession;
+              const mf = window.mindflock || {};
+              const card = CARD_RULES.indexOf(rule.id) !== -1 && typeof mf.openNeedsYou === "function";
+              const open = card ? mf.openNeedsYou : mf.openSession;
               if (typeof open === "function" && env.session) open(env.session);
             } catch (e) {
               /* the bridge is optional by construction */

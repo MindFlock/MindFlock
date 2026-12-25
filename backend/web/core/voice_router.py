@@ -2251,7 +2251,11 @@ def _needs(rows, now: float) -> dict:
             lines.append(_end("%s is asking: %s" % (_name(r), strip_markdown(said))))
         else:
             lines.append(_end(_state_clause(_name(r), ss)))
-    return {"kind": "needs", "say": " ".join(lines) if lines else "Nothing needs you."}
+    if not lines:
+        return {"kind": "needs", "say": "Nothing needs you."}
+    # ``title``: the one read first — the app opens Needs you on its card
+    # (SPEC §6.6: every door lands on the card it is about).
+    return {"kind": "needs", "say": " ".join(lines), "title": bell[0]["title"]}
 
 
 def _status(session: str, rows, now: float) -> dict:

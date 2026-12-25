@@ -1,9 +1,12 @@
 /** Settings' nav (SPEC §9.1), 256 px down the page's left side:
  *
  *   ← Back to your flock      closes the page: you are where you were
- *   Search settings (Ctrl+F)  the palette's settings index (SettingsSearch)
+ *   Search settings (Ctrl+F)  the palette's settings index (SettingsSearch);
+ *                             while you type, its results take the place of
+ *                             the rows below, down to the foot (screens.css)
  *   Finish setting up · N     the setup checklist's row while anything is
- *                             left (the row is T-084's to grow: dismiss, ring)
+ *                             left: its ring, × hides it to a small count by
+ *                             Back (setup/SetupChip FinishSetupRow)
  *   the five groups           a button per section, an icon each
  *   Projects                  one row per repo MindFlock knows
  *   Changed from default · N  the registry's count, opens the list
@@ -19,8 +22,7 @@ import { api } from "../../api/client";
 import { Icon } from "../../icons";
 import type { RepoBaseRow } from "../../lib/repoBranches";
 import { changedSettings, fetchSettingsSchema, withBrowserValues, type SettingsSchema } from "../../lib/settingsSchema";
-import { orderedSteps, setupLeft, stepGroup } from "../setup/setupModel";
-import { useSetup } from "../setup/useSetup";
+import { FinishSetupCount, FinishSetupRow } from "../setup/SetupChip";
 import { SETTINGS_GROUPS, type SettingsPlace, type SettingsSectionDef } from "./SettingsDialog";
 import { SettingsSearch } from "./SettingsSearch";
 
@@ -62,17 +64,10 @@ export function repoName(repo: string): string {
   return parts[parts.length - 1] || repo;
 }
 
-/** "Finish setting up · 3 left" and what is left, in words ("Connect
- * GitHub, Connect your tracker"); null when nothing is. */
-export function finishLine(status: Parameters<typeof setupLeft>[0]): { title: string; sub: string } | null {
-  if (!status?.summary || status.summary.complete) return null;
-  const left = setupLeft(status);
-  if (left <= 0) return null;
-  const names = orderedSteps(status)
-    .filter((s) => stepGroup(s) !== "later" && !s.done && !s.skipped)
-    .map((s) => s.title);
-  return { title: "Finish setting up · " + left + " left", sub: names.join(", ") };
-}
+/** "Finish setting up · 3 left" and what is left, in words ("GitHub, your
+ * tracker, phone"); null when nothing is. The setup model's, where the chip
+ * reads the same count. */
+export { finishLine } from "../setup/setupModel";
 
 export interface SettingsNavProps {
   sections: readonly SettingsSectionDef[];
@@ -80,17 +75,16 @@ export interface SettingsNavProps {
   /** Open a place (a target as the URL says it). */
   go(target: string): void;
   onBack(): void;
-  /** The Finish setting up row: open the checklist. */
-  onFinish(): void;
-  /** A search pick: the screen key, and whether it sits in a fold. */
-  onSearchPick(key: string, advanced?: boolean): void;
+  /** Unused: the Finish setting up row opens its own list
+   * (setup/SetupChip). Kept so the page's call still type-checks. */
+  onFinish?(): void;
+  /** A search pick: the screen key it opens (the row is revealed after). */
+  onSearchPick(key: string): void;
   /** Whether the page is open (the nav's queries run only then). */
   open: boolean;
 }
 
-export function SettingsNav({ sections, place, go, onBack, onFinish, onSearchPick, open }: SettingsNavProps) {
-  const setup = useSetup(open);
-  const finish = finishLine(setup.data);
+export function SettingsNav({ sections, place, go, onBack, onSearchPick, open }: SettingsNavProps) {
   const repos = useKnownRepos(open).data || [];
   const schema = useSettingsSchema(open).data;
   const changed = schema ? changedSettings(schema).length : null;
@@ -98,10 +92,13 @@ export function SettingsNav({ sections, place, go, onBack, onFinish, onSearchPic
 
   return (
     <nav id="settings-nav" className="set-nav" aria-label="Settings sections">
-      <button type="button" className="set-nav-back" id="settings-back" onClick={onBack}>
-        <Icon name="chev-l" size={14} />
-        {BACK_WORDS}
-      </button>
+      <div className="set-nav-backrow">
+        <button type="button" className="set-nav-back" id="settings-back" onClick={onBack}>
+          <Icon name="chev-l" size={14} />
+          {BACK_WORDS}
+        </button>
+        <FinishSetupCount open={open} />
+      </div>
       <SettingsSearch onPick={onSearchPick} />
       {/* Phone width: one select instead of the list (screens.css). */}
       <select
@@ -118,21 +115,7 @@ export function SettingsNav({ sections, place, go, onBack, onFinish, onSearchPic
           </option>
         ))}
       </select>
-      {finish ? (
-        <button
-          type="button"
-          className="set-nav-finish"
-          id="settings-finish"
-          title="Open the setup checklist"
-          onClick={onFinish}
-        >
-          <span className="set-nav-finish-ring" aria-hidden="true">
-            <Icon name="bird" size={12} />
-          </span>
-          <span className="set-nav-finish-title">{finish.title}</span>
-          {finish.sub ? <span className="set-nav-finish-sub">{finish.sub}</span> : null}
-        </button>
-      ) : null}
+      <FinishSetupRow open={open} />
       <div className="set-nav-list" data-tour="settings-sections">
         {SETTINGS_GROUPS.map((g) => {
           const list = sections.filter((s) => s.group === g.id);

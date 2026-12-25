@@ -27,6 +27,7 @@
  * line saying why. What each card's buttons do is lib/decisions' table;
  * lib/decisionsRun carries it out through the existing helpers. */
 
+import { ReportsLink } from "../reports/HowItsDoing";
 import { AnswerHistory } from "./AnswerHistory";
 import { logAnswer, markUndone } from "../../lib/answerLog";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
@@ -63,11 +64,11 @@ import { errMsg } from "../../lib/format";
 import { decides, heldKey, holdTop, keepsNote, newAhead, newAheadWords, NOTE_KEPT, seenNow, tooSoon, yields, type Held } from "../../lib/deckHold";
 import { chainColor } from "../../lib/skyGraph";
 import { DecisionIcon } from "./DecisionIcons";
-import { DecisionCard as DecisionCardFace, isAnyway } from "./DecisionCard";
+import { CHOOSE_PRESS, DecisionCard as DecisionCardFace, isAnyway } from "./DecisionCard";
 import { fetchDialog } from "../../lib/flockActions";
 import { pushedDialog } from "../../lib/askPush";
 import { cardFace, DECK_KEYS_HELP, keyHints, outwardKeyLine, type CardFace, type FaceButton, type FaceRow, type FaceRun } from "../../lib/cardFace";
-import { openAsk } from "../../lib/ask";
+import { openAskFromStack, stackAsk } from "../../lib/ask";
 import { askingOf } from "../../lib/ask";
 import { isEditingTarget, overlayOpen } from "../../lib/keymap";
 import { toast } from "../../lib/toast";
@@ -644,6 +645,27 @@ function Deck({
     [send]
   );
 
+  // The pop-up the stack opened ("Choose…") was answered: that card is
+  // decided here as a press on the card would be, and the next card comes up.
+  // Put off (Later, Esc) or taken to the pane: the card stays on top.
+  const cardsNow = useRef(cards);
+  cardsNow.current = cards;
+  useEffect(
+    () =>
+      stackAsk.onEnd((a, how) => {
+        if (how !== "answered") return;
+        const card = cardsNow.current.find((c) => c.key === a.card);
+        setHeld(null);
+        setDone((m) => new Map(m).set(a.card, Date.now()));
+        if (!card) return;
+        setDecided((l) => [
+          ...l.filter((x) => x.key !== card.key),
+          { key: card.key, family: FAMILY_OF[card.kind], title: card.title, words: "Answered", want: card.want, group: groupOf(card), since: card.since },
+        ]);
+      }),
+    []
+  );
+
   const putLater = useCallback((card: DecisionCard) => {
     flyOff(card, "down", () => {
       setHeld(null); // put off: the hold lets go of it
@@ -689,7 +711,9 @@ function Deck({
       case "diff":
         return openDiff(card);
       case "popup":
-        return card.title ? openAsk(card.title) : undefined;
+        // The pop-up over the stack (SPEC §6.5): after its answer the
+        // stack shows the next card (the stackAsk hand-back below).
+        return card.title ? openAskFromStack(card.title, card.key) : undefined;
       case "verify_open":
         return card.verifyOpen?.op?.op === "verify" ? openBehaviors({ planId: card.verifyOpen.op.plan }) : undefined;
       case "end_route":
@@ -820,7 +844,11 @@ function Deck({
         e.preventDefault();
         e.stopPropagation();
         if (more === "enter") {
-          if (face && !face.yes && face.rows.length) return press(face.rows[0]);
+          // A choice card: Enter is "Choose…", the pop-up with every answer
+          // (SPEC §6.5); 1–n still pick on the card. Its prompt gone with
+          // the agent there is no pop-up to show: the first answer goes
+          // the way the card sends it.
+          if (face && !face.yes && face.rows.length) return press(!top.presence || top.presence === "up" ? CHOOSE_PRESS : face.rows[0]);
           // A Yes whose own check failed is not the filled one: Enter goes
           // to No (SPEC §6.1.1).
           return run({ cmd: isAnyway(face?.yes) ? "reject" : "approve" });
@@ -1314,6 +1342,8 @@ export function DecisionsView({ windowed = false }: { windowed?: boolean }) {
         {/* History starts with what you answered (lib/answerLog). */}
         {tab === "history" && <AnswerHistory nameOf={windowName} onOpen={(t) => openSession(t)} />}
         <ListView view={tab} leave={leave} target={shownOn?.tab === tab ? shownOn.title : ""} nonce={nonce} />
+        {/* History's foot: how much you sent back, in Reports (SPEC §5.8). */}
+        {tab === "history" && <ReportsLink tab="sent-back" words="How often you sent work back, week by week:" label="Reports › Sent back" />}
       </>
     );
   return (

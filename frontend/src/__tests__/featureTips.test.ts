@@ -226,7 +226,7 @@ describe("the switch and the card", () => {
   it("Settings → General → Help has the switch", () => {
     expect(GENERAL_SRC).toContain('id="general-feature-tips"');
     expect(GENERAL_SRC).toContain("Show feature tips");
-    expect(GENERAL_SRC).toContain("setTipsEnabled(e.target.checked)");
+    expect(GENERAL_SRC).toContain("setTipsEnabled(on);");
   });
 
   it("the top bar mounts the card once; the card is a note, never a dialog, and never a browser prompt", () => {

@@ -6,10 +6,13 @@
  * grid shows the card, whether the rail chip shows, what the chip says, which
  * group a step sits in, and how a step's row reads.
  *
- * Three groups, drawn in this order:
+ * Three groups, drawn in this order by the Setup checklist:
  *   Get started        tools · agent_login · repo   (required)
  *   Connect your work  github · tracker              (optional, counted)
- *   Optional, later    phone                         (folded, not counted) */
+ *   Optional, later    phone                         (folded, not counted)
+ *
+ * Finish setting up (SPEC §10.2, below) is the 1.0 list the sidebar chip and
+ * the Settings row open: what the first run left for later, with one count. */
 
 import type { IconName } from "../../icons";
 import type {
@@ -109,8 +112,10 @@ export function agentWorked(instances: readonly { activity?: string }[] | null |
   return (instances || []).some((i) => i.activity === "working");
 }
 
-/** Whether the compact "Setup 3/5" chip shows: something is still to do, and
- * the grid card is not already showing the same list. `worked` (an agent has
+/** Whether the older Setup checklist still has something to say beside the
+ * empty grid (the sidebar's doctor line waits it out): something is still to
+ * do, and the grid card is not already showing the same list. The Finish
+ * setting up chip has its own rule (showFinish, below). `worked` (an agent has
  * been seen at work — agentWorked) counts the required steps as done, so the
  * chip only stays for optional steps still to settle. */
 export function showSetupChip(opts: {
@@ -125,9 +130,8 @@ export function showSetupChip(opts: {
   return !showSetupCard(opts);
 }
 
-/** THE setup count — the chip, the checklist's first line and the grid card
- * all say it, so they can never disagree ("1 of 3" on the panel beside a
- * "Setup 1/5" chip was three readings of one list). It counts the three
+/** The Setup checklist's count — its first line and the grid card say it
+ * ("1 of 3 done"). The Finish setting up chip counts with setupLeft. It counts the three
  * REQUIRED steps (what "Get set up" promises); once those are done the
  * optional ones still to settle ride along as `optional`, never as a bigger
  * denominator. */
@@ -148,19 +152,176 @@ export function setupCount(
   return { done, total: req.length, optional: done === req.length ? optional : 0 };
 }
 
-/** How many things are left to set up: the required steps still to do, and
- * the ones to connect still neither done nor skipped (an "Optional, later"
- * extra never counts). */
-export function setupLeft(status: SetupStatus | null | undefined, worked = false): number {
-  const steps = orderedSteps(status);
-  const c = setupCount(status, worked);
-  return c.total - c.done + steps.filter((x) => stepGroup(x) === "connect" && !x.done && !x.skipped).length;
+// --------------------------------------------------------------------------
+// Finish setting up (SPEC §10.2): ONE checklist for everything the first run
+// left for later, and ONE count. The sidebar chip ("Finish setting up · 3"),
+// the Settings nav row ("Finish setting up · 3 left") and the list's own head
+// all read `setupLeft`, so they can never disagree.
+//
+// Counted, in this order: your agent (only while a required step is left —
+// after Skip setup), Connect GitHub, Connect your tracker, Your phone. Their
+// state is the server's (`GET /api/setup`: a GitHub credential, the first
+// ticket source, a phone fetching its QR), so a tick is real.
+// Listed but not counted ("When you want them"): Notifications, Voice, People,
+// Another computer. Each ticks from this computer's own state when the list
+// is open; none of them makes the chip stay. There is no theme item: the
+// theme is a Settings › Appearance choice, not a setup task.
+// --------------------------------------------------------------------------
+
+/** One item of the list. `word` is how the Settings row names it in "3 left
+ * — GitHub, your tracker, phone". */
+export type FinishId = "agent" | "github" | "tracker" | "phone" | "notifications" | "voice" | "people" | "computer";
+export interface FinishItemDef {
+  id: FinishId;
+  label: string;
+  /** What it is for, under the label while it is still to do. */
+  sub: string;
+  word: string;
+  icon: IconName;
+  /** Part of the "N left" count. */
+  counted: boolean;
 }
 
-/** "Finish setting up · 4": the words of SPEC §10.1, with what is left. */
+/** The agent row: drawn only while a required step is left. Its sub-line is
+ * the step to do next ("Sign in to your agent"). */
+export const FINISH_AGENT: FinishItemDef = {
+  id: "agent",
+  label: "Get your agent ready",
+  sub: "Install it, sign in, start it on a task",
+  word: "your agent",
+  icon: "agent",
+  counted: true,
+};
+
+export const FINISH_ITEMS: readonly FinishItemDef[] = [
+  { id: "github", label: "Connect GitHub", sub: "Open pull requests and watch checks", word: "GitHub", icon: "pr", counted: true },
+  { id: "tracker", label: "Connect your tracker", sub: "Tickets start work by themselves", word: "your tracker", icon: "incoming", counted: true },
+  { id: "phone", label: "Your phone", sub: "Answer your agents from anywhere", word: "phone", icon: "phone", counted: true },
+  { id: "notifications", label: "Notifications", sub: "A nudge when a session needs you", word: "notifications", icon: "bell", counted: false },
+  { id: "voice", label: "Voice", sub: "Talk to your sessions", word: "voice", icon: "mic", counted: false },
+  { id: "people", label: "People", sub: "Work with someone else's flock", word: "people", icon: "shared", counted: false },
+  { id: "computer", label: "Another computer", sub: "Sessions can move there", word: "another computer", icon: "device", counted: false },
+];
+
+/** The words of the group under the counted items. */
+export const FINISH_LATER_WORDS = "When you want them";
+
+/** What this computer knows about the items the server does not track; an
+ * unknown fact (undefined) reads as not done. */
+export interface FinishFacts {
+  notifications?: boolean;
+  voice?: boolean;
+  people?: boolean;
+  computer?: boolean;
+}
+
+export type FinishState = "done" | "skipped" | "todo";
+export type FinishItem = FinishItemDef & { state: FinishState };
+
+/** Whether getting an agent going is still to do: a required step is left,
+ * no agent has been seen at work (`worked`, setupModel agentWorked), and the
+ * first run was not finished with Start (finishing it picked the agent and
+ * started it on a task; only Skip setup leaves it to the list). */
+export function requiredLeft(status: SetupStatus | null | undefined, worked = false): boolean {
+  if (!status || worked) return false;
+  const fr = status.first_run;
+  if (fr?.done && !fr.skipped) return false;
+  return orderedSteps(status).some((s) => REQUIRED_STEPS.includes(s.id as SetupStepId) && !s.done);
+}
+
+/** The whole list, in order, each with its state. */
+export function finishItems(
+  status: SetupStatus | null | undefined,
+  facts: FinishFacts = {},
+  worked = false
+): FinishItem[] {
+  const steps = new Map(orderedSteps(status).map((s) => [s.id as string, s]));
+  const out: FinishItem[] = [];
+  if (requiredLeft(status, worked)) {
+    const next = orderedSteps(status).find((s) => REQUIRED_STEPS.includes(s.id as SetupStepId) && !s.done);
+    out.push({ ...FINISH_AGENT, sub: next?.title || FINISH_AGENT.sub, state: "todo" });
+  }
+  for (const def of FINISH_ITEMS) {
+    const step = steps.get(def.id);
+    let state: FinishState;
+    if (step) state = step.done ? "done" : step.skipped ? "skipped" : "todo";
+    else state = facts[def.id as keyof FinishFacts] ? "done" : "todo";
+    out.push({ ...def, state });
+  }
+  return out;
+}
+
+/** THE count: the counted items still to do (a skipped one is settled).
+ * The chip, the Settings row and the list's head all say it. */
+export function setupLeft(status: SetupStatus | null | undefined, worked = false): number {
+  return finishItems(status, {}, worked).filter((x) => x.counted && x.state === "todo").length;
+}
+
+/** "Finish setting up · 3": the sidebar chip's words (SPEC §5.2, §10.1). */
 export function chipLabel(status: SetupStatus | null | undefined, worked = false): string {
   if (!status?.summary) return "Finish setting up";
   return "Finish setting up · " + setupLeft(status, worked);
+}
+
+/** What is left, in words: "GitHub, your tracker, phone". */
+export function finishWords(status: SetupStatus | null | undefined, worked = false): string {
+  return finishItems(status, {}, worked)
+    .filter((x) => x.counted && x.state === "todo")
+    .map((x) => x.word)
+    .join(", ");
+}
+
+/** The Settings nav row's two lines: "Finish setting up · 3 left" and what
+ * is left ("GitHub, your tracker, phone"); null when nothing is. */
+export function finishLine(
+  status: SetupStatus | null | undefined,
+  worked = false
+): { title: string; sub: string } | null {
+  if (!status?.summary) return null;
+  const left = setupLeft(status, worked);
+  if (left <= 0) return null;
+  const words = finishWords(status, worked);
+  return { title: "Finish setting up · " + left + " left", sub: words.charAt(0).toUpperCase() + words.slice(1) };
+}
+
+/** How far along the counted items are, 0–1: the ring's accent share. */
+export function finishProgress(status: SetupStatus | null | undefined, worked = false): number {
+  const counted = finishItems(status, {}, worked).filter((x) => x.counted);
+  if (!counted.length) return 1;
+  return counted.filter((x) => x.state !== "todo").length / counted.length;
+}
+
+/** Whether the sidebar chip (and the Settings row) shows: the checklist has
+ * been read, something counted is left, and the person has not hidden it. */
+export function showFinish(opts: {
+  status: SetupStatus | null | undefined;
+  dismissed: boolean;
+  worked?: boolean;
+}): boolean {
+  if (!opts.status?.summary || opts.dismissed) return false;
+  return setupLeft(opts.status, !!opts.worked) > 0;
+}
+
+/** Where "Hide this list" is kept (this browser): the chip is gone and the
+ * Settings row shrinks to a small count by Back to your flock. */
+export const FINISH_HIDDEN_KEY = "mindflock.finishSetup.hidden";
+
+/** Where "asked once" is kept for the notifications nudge. */
+export const NUDGE_ASKED_KEY = "mindflock.finishSetup.nudgeAsked";
+
+/** The nudge's words (SPEC §10.2): a toast whose bold line says what just
+ * happened, the question under it (the muted line wraps; the bold one is cut
+ * to one line beside the button, so it stays short), and a short button. */
+export const NUDGE_TITLE = "A session needs you";
+export const NUDGE_WORDS = "Want a nudge when this happens?";
+export const NUDGE_ACTION = "Turn on notifications";
+export const NUDGE_BUTTON = "Turn on";
+
+/** Whether to ask for notifications now: the first time something needs you
+ * (`needs` > 0), while this computer's notifications are off — not on, not
+ * blocked by the browser, not unsupported — and never asked before. */
+export function shouldNudge(opts: { needs: number; notif: string; asked: boolean }): boolean {
+  return opts.needs > 0 && opts.notif === "off" && !opts.asked;
 }
 
 /** ①…⑤ for a counted step (Get started, then Connect your work); an

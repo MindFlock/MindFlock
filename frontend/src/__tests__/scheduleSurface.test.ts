@@ -71,7 +71,7 @@ describe("where Schedule opens from (T-019)", () => {
     expect(TOPBAR).toContain('schedule: () => openDialogFor("schedule"),');
   });
 
-  it("opens on Alt+S, guarded like Alt+I / Alt+V, and nothing else takes Alt+S", () => {
+  it("opens on Alt+S (Incoming › Scheduled, SPEC §8.4.2), guarded like Alt+I / Alt+V, and nothing else takes Alt+S", () => {
     const e = KEYMAP.find((k) => k.id === "schedule");
     expect(e).toMatchObject({ key: "s", alt: true });
     expect(e?.help?.[1]).toBe("Alt+S");
@@ -79,7 +79,8 @@ describe("where Schedule opens from (T-019)", () => {
     expect(KEYMAP.filter((k) => k.alt === true && !k.mod && String(k.key).toLowerCase() === "s").length).toBe(1);
     useUi.getState().closeDialog();
     e?.run({} as KeyboardEvent);
-    expect(useUi.getState().openDialog).toBe("schedule");
+    expect(useUi.getState().openDialog).toBe("intake");
+    expect(useUi.getState().dialogTarget).toBe("scheduled");
     useUi.getState().closeDialog();
   });
 });

@@ -28,7 +28,7 @@ describe("no first paragraph that restates the screen's head", () => {
 describe("Workspace and Agents say it without git jargon", () => {
   it("the first heading is where sessions keep their code, and the head no longer says it too", () => {
     const ws = code("components/settings/screens/Workspace.tsx");
-    expect(ws).toContain('<h4 className="set-subtitle">Where sessions keep their code</h4>');
+    expect(ws).toContain('<Card title="Folders" sub="Where sessions keep their code">');
     expect(ws).not.toContain("Where your worktrees live");
     expect(code("components/settings/SettingsDialog.tsx")).toContain('lede: "Folders, branches and shipping."');
   });
@@ -104,9 +104,11 @@ describe("Appearance: what sets each theme apart", () => {
 
 describe("the copy slips (pass 2, m1)", () => {
   it("one line, two lines: the scroll speed's unit agrees with its number", () => {
-    const g = code("components/settings/screens/General.tsx");
+    // Appearance › Terminal since T-061; the row's help says "per wheel notch".
+    const g = code("components/settings/screens/Appearance.tsx");
     expect(g).toContain('const unit = (v: number) => (fmt(v) === "1" ? "line" : "lines");');
-    expect(g).toContain("{unit(pos / 3)} per wheel notch");
+    expect(g).toContain("{fmt(pos / 3)} {unit(pos / 3)}");
+    expect(g).toContain('help="How far the mouse wheel scrolls a terminal; below 1 a notch is damped"');
     expect(g).not.toContain(">lines per wheel notch<");
   });
 

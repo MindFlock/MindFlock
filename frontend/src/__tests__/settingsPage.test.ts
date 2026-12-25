@@ -219,10 +219,11 @@ describe("the page", () => {
     for (const s of sections) expect(nav).toContain('data-section="' + s.id + '"');
   });
 
-  it("a section without a screen yet is a door to where its controls live", () => {
-    expect(render("keyboard")).toContain("Open keyboard shortcuts");
-    expect(render("new-work")).toContain("Open Incoming");
-    expect(render("routes")).toContain("Open Routes");
+  it("a section whose controls live on a surface opens with a door to it", () => {
+    // The door leads the section; its registry rows follow (SectionRows).
+    expect(render("keyboard")).toMatch(/id="door-keyboard"[\s\S]*data-door="keyboard"[^>]*>Open the shortcut sheet</);
+    expect(render("new-work")).toMatch(/id="door-incoming"[\s\S]*data-door="incoming"[^>]*>Edit in Incoming</);
+    expect(render("routes")).toMatch(/id="door-routes"[\s\S]*data-door="routes"[^>]*>Open Routes</);
   });
 
   it("is a page under the two top bars, over the view, and over the first-run card", () => {
@@ -267,6 +268,13 @@ describe("nav helpers", () => {
       { id: "phone", title: "Use it from your phone", required: false, group: "later", done: false, at: null, skipped: false, status: "todo" },
     ];
     const status = { steps, summary: { done: 3, total: 3, required_done: true, complete: false, next: "github" } } as never;
-    expect(finishLine(status)).toEqual({ title: "Finish setting up · 2 left", sub: "Connect GitHub, Connect your tracker" });
+    // SPEC §9.1: "Finish setting up · 3 left — GitHub, your tracker, phone".
+    expect(finishLine(status)).toEqual({ title: "Finish setting up · 3 left", sub: "GitHub, your tracker, phone" });
+    // Connecting GitHub: the same count drops by one, in the same words.
+    const gh = { ...steps[3], done: true, status: "done" };
+    const after = { steps: steps.map((s) => (s.id === "github" ? gh : s)), summary: { done: 4, total: 5, required_done: true, complete: false, next: "tracker" } } as never;
+    expect(finishLine(after)).toEqual({ title: "Finish setting up · 2 left", sub: "Your tracker, phone" });
+    const all = { steps: steps.map((s) => ({ ...s, done: true, status: "done" })), summary: { done: 5, total: 5, required_done: true, complete: true, next: "" } } as never;
+    expect(finishLine(all)).toBeNull();
   });
 });

@@ -270,10 +270,12 @@ describe("the Tools fold (B3: sessions first)", () => {
     expect(sb).toContain("hiddenBars");
   });
 
-  it("drops the setup pill once required setup is done, and keeps Recently closed under the list (m8)", () => {
+  it("the setup pill draws itself until done or hidden, and keeps Recently closed under the list (m8)", () => {
     const sb = code("components/sidebar/Sidebar.tsx");
-    // The footer's Finish setting up slot (SPEC §5.3) holds the chip until then.
-    expect(sb).toContain("setupChip={!setupReqDone ? <SetupChip /> : null}");
+    // The footer's Finish setting up slot (SPEC §5.3) holds the chip; the chip
+    // decides (setupModel showFinish: something counted left, not hidden).
+    expect(sb).toContain("setupChip={<SetupChip />}");
+    expect(code("components/setup/SetupChip.tsx")).toContain("showFinish({ status, dismissed: f.hidden");
     const css = code("components/sidebar/Sidebar.css");
     expect(css).toMatch(/#sidebar #instance-list\s*\{\s*flex: 0 1 auto;/);
   });

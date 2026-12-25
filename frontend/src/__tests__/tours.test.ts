@@ -176,23 +176,22 @@ describe("the one welcome, in the corner", () => {
 });
 
 describe("Settings › General › Help and the palette", () => {
-  it("Help has Show the welcome again and no tour list, after the fold", () => {
-    expect(GENERAL_SRC).toContain('<h3 className="set-section-title">Help</h3>');
-    expect(W.SHOW_WELCOME_AGAIN).toBe("Show the welcome again");
-    expect(GENERAL_SRC).toContain("{SHOW_WELCOME_AGAIN}");
-    expect(GENERAL_SRC).toContain("onClick={() => showWelcome()}");
-    expect(GENERAL_SRC).not.toContain('<h4 className="set-subtitle">Tours</h4>');
-    expect(GENERAL_SRC).not.toContain("TOUR_IDS");
-    expect(GENERAL_SRC).not.toMatch(/>\s*Replay\s*</);
-    // at the bottom of General, not the top
+  it("Help has Show the welcome again and no tour list, on the same Card + Row kit", () => {
+    // General opens on Help (SPEC §9.3: "Help, sessions and start-up").
     const body = GENERAL_SRC.slice(GENERAL_SRC.indexOf("export function General("));
-    expect(body.indexOf("<Help />")).toBeGreaterThan(body.indexOf("</AdvancedFold>"));
+    expect(body).toMatch(/return \(\s*<>\s*<Help \/>/);
+    const help = GENERAL_SRC.slice(GENERAL_SRC.indexOf("function Help() {"));
+    expect(help).toContain('<Card title="Help">');
+    expect(W.SHOW_WELCOME_AGAIN).toBe("Show the welcome again");
+    expect(help).toContain('<Row id="general-welcome" label={SHOW_WELCOME_AGAIN}');
+    expect(help).toContain("onClick={() => showWelcome()}");
+    // no tour list, no replays, not even in the card's More options
+    expect(GENERAL_SRC).not.toContain("TOUR_IDS");
+    expect(GENERAL_SRC).not.toContain("Replay a tour");
+    expect(GENERAL_SRC).not.toMatch(/>\s*Replay\s*</);
+    expect(GENERAL_SRC).not.toContain("more={{");
     expect(GENERAL_SRC).toContain('id="general-tours"');
     expect(GENERAL_SRC).toContain("Show hints");
-    // the four controls a first-hour user can't use yet wait in the fold
-    const fold = GENERAL_SRC.slice(GENERAL_SRC.indexOf('<AdvancedFold id="general-advanced"'));
-    for (const key of ['"session_budget_usd"', "<ResumeOnUsageResetRow />", "<ReviveOnStartRow />", "<SleepIdleRow />"])
-      expect(fold.slice(0, fold.indexOf("</AdvancedFold>")), key).toContain(key);
   });
 
   it("the palette has one Show the welcome again row, found by tour / help / how", () => {

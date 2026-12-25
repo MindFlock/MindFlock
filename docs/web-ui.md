@@ -1603,6 +1603,35 @@ pane's under `window-size latest` on every alt-tab: the agent re-rendered and
 the pane jumped around its history. `useWsTerm` now sends a size only when it
 changed on that connection, like the Terminals view panes (`repaintNoResize.test.ts`).
 
+## Reports
+
+One page for "how is it going" (`frontend/src/components/reports/`, the
+main view `reports`, address `#reports/<tab>`; Work narrowed to a project is
+`#reports/work/<project>`). One 1080 px column: the title, its lede, five
+tabs with **Export** at their right (the open tab as CSV), then the tab.
+
+| Tab | What it shows | Was |
+|---|---|---|
+| Projects | One row per project: checks on main, open PRs with failing checks, last merge, merged this week, sent back, median time to commit, Verify results, Couldn't do; and each project's merges by week. A row opens Work narrowed to it. Without GitHub the checks column says *Connect GitHub to see checks* | new |
+| Work | The Workflow report, every card, with a project filter | the Workflow Optimizer dialog |
+| Sent back | The Sent back card: this week's share, 8 weeks, the projects sent back most, your own words | the Workflow report's Sent back card |
+| Usage | An account switch, that account's usage, the Usage Optimizer (score, tips, each provider's windows, uptime, time split, tokens), Usage history and what scheduled runs cost | the Usage Optimizer dialog, the Usage popover's history |
+| Couldn't do | The counts by reason and the list, with Mark done and Try again… | the counts in Your list › Couldn't do (the list stays there too) |
+
+Projects are counted across your linked computers
+([web-api.md › Reports](web-api.md#reports)); the other tabs count this
+computer. Charts are greys; amber and red only on a number that needs you or
+failed.
+
+Doors: **Reports** in the lower bar (after Terminals ▾, outside the loop's
+arrows); the top box ("reports", "sent back", "usage", "how is acme-api
+doing"); the Usage popover's **Am I using my plan well? ›**; the foot of Needs
+you › Your answers (Reports › Sent back); and each project's **How it's
+doing** card (`HowItsDoing`, four numbers and *Open in Reports ›*) for
+Settings › Projects to show. The old **Workflow: Optimizer** and **Usage
+Optimizer** commands (their sidebar bars and palette rows) open the Work and
+Usage tabs; their *as a window* commands still open the old panes.
+
 ## Pop-out windows
 
 Any session, and the Overview and Decisions views, can live in a window of its own,
@@ -2862,7 +2891,7 @@ terminal with `mindflock msg TITLE "…"`, and use the same tools from your own
 Claude Code outside MindFlock: `mindflock mcp --print-config` prints the line
 to register it.
 
-**Settings → Agent orchestration** (under Agents) has the on/off switch and
+**Settings → Agent teams** (under Agents) has the on/off switch and
 the scope, which apply from each session's next launch, and the **spawn
 limits**: sub-sessions per orchestrator (default 8, also the most pieces a
 split can make), agent-spawned sessions in total (24) and nesting depth (3).
@@ -3855,9 +3884,10 @@ notification fires either way.
   aloud says something useful while it stays in a pocket. Off keeps every
   body generic. Those two pushes open the phone page on the session with
   `&voice=1` (one tap speaks the line and listens), and a dialog push also
-  carries one-tap **Yes** / **No** / **Open** buttons — single-use links
-  good for ten minutes, never "always"; from the lock screen on Android,
-  after unlock on iOS. The line under the toggle says the one thing that
+  carries a one-tap **Yes** (a single-use link good for ten minutes, never
+  "always"; from the lock screen on Android, after unlock on iOS), **No…**
+  (opens the phone page on the session with its note sheet: a No always
+  says why) and **Open**. The line under the toggle says the one thing that
   makes it work on an iPhone: *turn on ntfy under Settings → Notifications →
   Announce Notifications to hear pushes through AirPods.* See
   [Voice](#voice-talking-to-a-session) on the mobile page.
@@ -4663,12 +4693,12 @@ built-in alias.
 | `Ctrl+P` / `Ctrl+Shift+P` | Command palette (fuzzy: focus session, rename, send/queue, commit/push/PR/IDE, work, settings, doctor, shortcuts…) |
 | `Ctrl+B` | Toggle sidebar |
 | `Ctrl+N` / `Alt+N` | New-session dialog — in the Overview, a new-session card in the middle of the view |
-| `Alt+I` | Incoming work — tickets, PRs and issues waiting to become sessions |
+| `Alt+I` | Incoming — tickets, PRs and issues waiting to become sessions (Arrived; `Alt+S` opens Scheduled) |
 | `Alt+T` | Your list — your own to-dos and notes, Decisions' Your list tab (the pinned pane instead, if you pinned it) |
 | `Ctrl+Y` | Switch views — Terminals, Routes and Needs you in turn (the Overview is Routes › Canvas; see [Two views](#two-views-terminals-and-overview)); fires from a terminal too, never from a text field or behind a dialog |
 | `Alt+J` | Decisions — everything waiting on you, one card at a time; again goes back to the Terminals view (see [Decisions](#decisions-what-waits-on-you-in-one-place)); fires from a terminal too, never from a text field or behind a dialog |
 | `Alt+V` | Verify — pushed changes nobody has checked |
-| `Alt+S` | Schedule — templates (and scheduled flyways) that start sessions on their own |
+| `Alt+S` | Incoming › Scheduled — templates (and scheduled flyways) that start sessions on their own |
 | `Alt+P` | The top box — tell your agents anything; each thought goes to the right session (see [Sending to a session](#sending-to-a-session)); again closes it. Not from a text field or a terminal |
 | `Ctrl+T` (`Alt+Space` is the browser-safe alias: Chrome reserves Ctrl+T for a new tab) | Talk to the focused session through the top-bar mic — hold it (hold-to-talk) or press once to start and again to stop (click-to-talk), following the mic's push-to-talk mode. Works while a terminal has focus; the keystroke never reaches the terminal (no readline transpose; Option+Space on a Mac types no non-breaking space either). Key-repeat while held is ignored, and letting go of either key — or switching away from the window — ends a hold. The keymap only reports the key: it fires a `mindflock:voice-talk` window event with `detail.phase` `"down"` / `"up"`, and the mic decides what that means. Rebindable like the rest; a rebind applies to the release as well as the press |
 | `Ctrl+Tab` / `Ctrl+Shift+Tab` (also `Ctrl+PgDn` / `Ctrl+PgUp`) | Next / previous window — sessions and open windows (assistant, logs, extension panes), one list |
@@ -4728,7 +4758,7 @@ Asking a session to hand its task to MindFlock workers takes no typing
   you type nothing extra. By default the words ask the agent to place each
   prompt: do a small follow-up in the session, split a large one across
   workers, or start a separate idea as its own session on its own branch
-  (Settings → Agent orchestration → **Let the agent decide where each prompt
+  (Settings → Agent teams → **Let the agent decide where each prompt
   goes**; off, every prompt asks for workers). The picker's line under the
   switch says which. The pane header's **Flock** control (the MindFlock raven, filled (filled when
   on), the row's ⋯ menu (**Workers on every prompt**, ✓ when on, under
@@ -4738,7 +4768,7 @@ Asking a session to hand its task to MindFlock workers takes no typing
   device that runs it, which writes its own flag, and the row shows that
   device's answer on the very next poll) — not on a peer's session, a shared
   folder, or to a guest. There is no device-wide "workers on" default: the
-  switch is per session everywhere, and Settings → Agent orchestration's
+  switch is per session everywhere, and Settings → Agent teams's
   words are each device's own.
 - **Settings → General → Workers request / Workers model.** The request is a
   template: `{model}` becomes the model (default `claude-opus-5-5`); empty uses
@@ -4854,7 +4884,7 @@ task, fast-track) to run again or schedule.* — then **Folder** and **Agent**,
   unknown answer never blocks; the chosen agent always shows). The default never starts on a missing agent
   when another is installed. Picking a missing one shows *<Agent> isn't
   installed on this device. Install it in one click from Setup (step ①;
-  a custom agent: Settings → Custom agents), or pick another agent.* under
+  a custom agent: Settings → Agents → Installed agents), or pick another agent.* under
   the field, with an **Open Setup** button, and **Start** (on either page)
   refuses — a session would otherwise sit "Idle" on *command not found*. An
   installed agent `GET /api/setup` knows is NOT signed in gets *<Agent> isn't
@@ -6906,9 +6936,9 @@ Remove · Grounded stops · Selection · Tools and the keyboard (a table of
 every Overview key) · The Incoming work lane · Where things are saved — and the chosen
 section on the right, each with a small inline sketch drawn in
 `currentColor` and the theme tokens; ↑ / ↓ walk the list, Back / Next walk
-the pages, **Replay the tour** hands over to the coach tour. Its open flag is
+the pages (no tour to replay since T-085). Its open flag is
 its own small zustand store (`useSkyGuide`, `openSkyGuide(section?)`,
-`closeSkyGuide()`), so the Overview's **?** menu (*Open the guide*) and the
+`closeSkyGuide()`), so the Overview's **?** and the
 palette's **Learn the Overview** (which shows the Overview first) both reach it; the
 Overview mounts `<SkyGuide />`, which renders itself from that store.
 
@@ -7771,6 +7801,36 @@ on that device. A peer's shared session stays read-only (*only they can move
 its route on*).
 
 ## Incoming work
+
+**1.0: Incoming is a view of its own** (SPEC §8.4.2, T-053;
+`frontend/src/components/work/IncomingTab.tsx`). It is the first step of the
+lower bar's loop **Incoming › Routes › Needs you**: the **Incoming** tab
+(`#intake-btn`, `Alt+I`) opens it as a page under the two top bars, over the
+view you came from (the frame Settings uses), so `Esc`, the tab again or
+another view's tab puts you back. The lower bar's middle then shows its two
+tabs, **Arrived** (`#incoming`) and **Scheduled** (`#incoming/scheduled`,
+`Alt+S`: today's schedule, embedded); `#new/incoming` lands on Incoming. In
+the store it is still `openDialog === "intake"`, so every older link below
+keeps landing. Arrived (the Intake window's content,
+`components/intake/IntakeDialog.tsx`) has a title row (**Incoming**, *N new*,
+one line, **?**, **File a ticket…** on Tickets, **Auto-start…** with its
+count, **+ Add source**), then a `ui/Segment`: **Tickets · Pull requests ·
+Issues · Epics** (the old tab ids `#intake-tab-<key>` are its options). A
+ticket source's heading reads **New stories take [route ▾]** (its route,
+saved on the source as the editor's Route row saves it; a source never
+merges by itself) and carries the **Auto-start** switch (one switch for every
+ticket source: the pipeline's ticket half); **Edit** opens the source editor
+as an M dialog. A ticket row's **Start ▾** offers a route *for this ticket
+only* (the source keeps its own), **Save as an idea in Your list** (the idea
+says the ticket's reference, title and link, and the ticket leaves Arrived)
+and **Skip** (hidden here on this computer, with Undo; *N skipped · Show them
+again* at the foot). A started row says *Running in <session>* with its
+route's dots. Ticket starts send `from: "incoming"` and, from Start ▾, the
+route as `plan`. Today's **Auto-start** tab is the **Auto-start…** dialog:
+the three switches, sessions at once, the ticket session options and what
+will start next (an old `autostart` link opens it). **+ Connect another
+source** sits at the foot. What follows describes the pieces as they were
+built; where it says *dialog* or *tab strip*, read *page* and *Segment*.
 
 **Where your sessions come from.** (The dialog's head is the shared title row —
 *Incoming work*, the tour **?**, **+ Add source**, **Close** — then one line saying
@@ -9559,49 +9619,31 @@ in Modal.css, which lists the whole heading scale); the tour's **?** sits
 beside the title and **Close** at the far right (`.dlg-close`) in New,
 Incoming work and Settings.
 
-**Basic first, the rest on request.** Out of the box the nav lists the ten
-screens most people need: **General**, **Appearance** and **Notifications**
-first, then **Agents** (Agents, Accounts), **Projects** (Connections,
-Workspace, Disk cleanup) and **Devices and people** (Voice, Your phone),
-under the same non-clickable group headings (`.set-nav-group`) as the full
-list. **Show all settings** at the foot of the nav
-(`#settings-advanced-toggle`) reveals every other screen; the line under it
-names the first few (`.set-mode-more`, *11 more: Custom agents, Local model,
-Agent orchestration, Editor, …*), so a person can tell whether what they want
-is behind it. **Show fewer settings** puts them away again. The choice is the
-synced pref `prefs.settings_advanced` (cached in localStorage
-`mf_settings_advanced`), so it follows the person to all their devices, like
-the theme. A screen's power-user controls sit in an **Advanced** section
-(`AdvancedFold`): a CLOSED fold in basic mode and an open one in advanced
-mode, so a rare setting is one click away on the screen it belongs to rather
-than missing until the person finds the nav's switch — General's *Cost,
-restarts, memory and sleep* (budgets, resume after a usage reset, revive
-after a restart, keep awake, CPU fair share, the long-command warning, idle
-sleep), Agents' keep-usage-windows-warm schedule, Workspace's live branch,
-fast-track depth and retryable pre-commit hooks, Notifications' **Phone
-alerts (ntfy)** and **More alerts**, and Connections' rows beyond what you use
-under **More connections** (devices and people, orchestration, databases,
-phone push, extensions, system — so basic mode never calls a merely enabled
-extension "Connected"; folded even in advanced mode, `defaultOpen={false}`).
-A control's long explanation sits behind a small circled-i at the end
-of its one-line hint (`InfoTip`, components/InfoTip.tsx): hovering or
-focusing it shows the text in a bubble in the app's popover style (a 100 ms
-grace lets the pointer cross onto it), Escape or leaving closes it, and on a
-phone a tap toggles it and a tap elsewhere closes it. The bubble is drawn on
-`<body>` with fixed positioning — flipping above the icon near the bottom of
-the window and shifting sideways near an edge, so a scrolling screen never
-clips it — and the text also stays in place, visually hidden, as the
-button's description. A deep link to a screen basic mode leaves out — the
-palette, a Connections card, an in-screen link, `openSettings(...)`, a legacy
-key — still opens it in basic mode: the open screen is added at the END of
-the nav under an **Advanced** heading (so the heading never sits over a basic
-screen), and the saved mode does not change. The rules live in
-`components/settings/settingsMode.tsx`.
+**Every section, one row grammar** (SPEC §9.1–9.3, T-061). The nav lists
+all 20 sections under **You**, **Agents**, **Work**, **Devices & people**
+and **MindFlock**, always: there is no basic mode and no "Show all
+settings" switch (the old synced pref `prefs.settings_advanced` is no
+longer read). Every screen is built from `ui/Card` and `ui/Row`: a label
+and one line of help on the left, the control on the right, and at most
+**6 rows** open per card. The rest of a card sits in its **More options**
+fold, closed until opened; Settings search, *Changed from default* and a
+deep link open the fold their row is in (`revealRow`, the `mf-reveal-row`
+event). The few rows other screens still fold outside a card use
+`AdvancedFold` (`components/settings/settingsMode.tsx`), the same closed
+**More options** fold. A section whose controls live on another surface
+(Keyboard, New work, Routes & checks) opens with a door to it, then its
+registry rows (`SectionRows.tsx`): a live control where Settings owns the
+value, else the value in words and a button to where it is changed. The
+row kit (`components/settings/rows.tsx`) saves on change and marks the row
+**✓ Saved**.
 
 Labels follow the shared glossary; keys never change: **Agents** is key
-`coding` (was "Agent CLI"), **Custom agents** is `providers` (was "Agent
-providers"), **Editor** is `ide` (was "IDE"), **Updates & restart** is
-`advanced` (was "Engine & updates", before that "Advanced"). A renamed
+`coding` (was "Agent CLI"), **Installed agents** is `providers` (was "Custom
+agents", before that "Agent providers"), **Editor** is `ide` (was "IDE"),
+**Updates** is `advanced` (was "Updates & restart", "Engine & updates",
+before that "Advanced"), **Agent teams** is `orchestration` (was "Agent
+orchestration"), **Access & security** is `security` (`#settings/access`
+lands there too). A renamed
 screen's old name stays in its nav tooltip and in Settings search's terms.
 
 The full nav (2026-12 settings sweep; the usability lab's simulated
@@ -10164,11 +10206,9 @@ labels above the inputs.
 
   Under `prefers-reduced-motion` both surfaces show a settled flock rather than a
   moving one.
-- **General → Help** (the bottom of the screen, after the Advanced fold;
-  still `#general-tours`) — under *Tours*, one **Replay** per tour
-  (Welcome · New · Incoming work · Verify · Schedule · Settings) and the master
-  **Show hints** switch, which also stops tours opening by themselves (see
-  [Tours](#tours)), and **Show feature tips** (`#general-feature-tips`, see
+- **General → Help** (still `#general-tours`) — **Show the welcome again**
+  (`#general-welcome`: the one welcome card, the only tour; no tour list since
+  T-085, see [Tours](#tours)), the master **Show hints** switch, and **Show feature tips** (`#general-feature-tips`, see
   [Feature tips](#feature-tips)). The per-session budget, **Resume sessions when usage comes
   back**, **Revive sessions after a restart** and **Put idle agents to sleep
   after** sit in General's Advanced fold (advanced mode) with the plan window
@@ -10662,8 +10702,7 @@ labels above the inputs.
     see [the wake word](#voice-input)), with its hint that the mic stays
     open and the browser's mic light stays on, and — when standby has
     stopped — why (*server recognition isn't ready*, *the microphone was
-    refused*). Its hint line ends with **Show me how** (`#voice-tour-link`),
-    which replays [the Voice tour](#the-voice-tour).
+    refused*).
   - **Voice words** (`#voice-words`): the words that send, stop and start
     over, and the wake word — [Voice words](#voice-words).
   - **Say it as** (`#voice-pronounce`, a sub-block right after the words):
@@ -13182,10 +13221,11 @@ for **ntfy**, and Siri reads the push through AirPods; Android has read-aloud
 apps that do the same. Both pushes open the page on the session with
 `/m?s=<title>&voice=1`, which offers **Tap to hear <name>** — one tap speaks
 the line (or reads the dialog it is on) and listens. A dialog push also
-carries one-tap **Yes** / **No** buttons (and **Open**): on Android they fire
-from the lock screen, on iOS after unlock; each is a single-use link good for
+carries a one-tap **Yes** (and **No…** and **Open**): on Android it fires
+from the lock screen, on iOS after unlock; it is a single-use link good for
 ten minutes that answers that one dialog and nothing else, and "always" is
-never a button. There is **no voice reply from an announcement** — the OS
+never a button. **No…** opens the page on the session with its note sheet
+(`&no=1`), since a No that sends the agent back always says why. There is **no voice reply from an announcement** — the OS
 reserves that for native messaging apps; pocket mode is "Siri reads, you
 tap to reply". See [Notifications](#notifications-).
 

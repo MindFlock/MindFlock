@@ -372,8 +372,22 @@ export function routeCommand(
   return { kind: "unknown" };
 }
 
+/** Commands whose surface moved into the app itself (Reports took the
+ * Workflow and Usage Optimizer dialogs): run here instead, so every old door
+ * (a sidebar bar, a palette row) lands on the new place. */
+const moved = new Map<string, () => void>();
+
+export function moveCommand(commandId: string, run: () => void): void {
+  moved.set(commandId, run);
+}
+
 /** Run one extension command (bar button, palette entry, extension code). */
 export async function runCommand(extId: string, commandId: string, ...args: unknown[]): Promise<void> {
+  const move = moved.get(commandId);
+  if (move) {
+    move();
+    return;
+  }
   const ext = known.get(extId);
   if (!ext) {
     extError(extId, "runCommand: unknown or disabled extension");

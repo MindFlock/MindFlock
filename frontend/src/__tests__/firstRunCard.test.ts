@@ -223,10 +223,14 @@ describe("after Skip setup: the empty Terminals view and the Finish setting up c
     expect(showSetupCard({ sessions: 0, status: status([]), onboarded: false })).toBe(true);
   });
 
-  it("counts what is left: required steps to do, steps to connect still open, never the phone", () => {
-    expect(setupLeft(status([]))).toBe(5);
-    expect(setupLeft(status(["tools", "agent_login", "repo"]))).toBe(2);
-    expect(setupLeft(status(["tools"]), true)).toBe(2);
+  it("counts what is left (SPEC §10.2): your agent while a required step is to do, then GitHub, your tracker, your phone", () => {
+    expect(setupLeft(status([]))).toBe(4);
+    expect(setupLeft(status(["tools", "agent_login", "repo"]))).toBe(3);
+    expect(setupLeft(status(["tools"]), true)).toBe(3);
+    // Finishing the first run with Start picked the agent and started it:
+    // only Skip setup leaves the agent to the list.
+    expect(setupLeft(status(["tools"], { step: 3, done: true, skipped: false }))).toBe(3);
+    expect(setupLeft(status(["tools"], { step: 2, done: true, skipped: true }))).toBe(4);
     expect(chipLabel(undefined)).toBe("Finish setting up");
   });
 });

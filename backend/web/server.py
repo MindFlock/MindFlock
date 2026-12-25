@@ -13577,6 +13577,11 @@ from backend.web.core import pr_watch as _pr_watch  # noqa: E402
 app.include_router(_pr_checks.router)
 app.include_router(_pr_watch.router)
 
+# --- Reports › Projects and Work's project filter: core/project_stats.py ------
+from backend.web.core import project_stats as _project_stats  # noqa: E402
+
+app.include_router(_project_stats.router)
+
 
 # --- Forced PR review (Intake → Pull requests) ----------------------------------
 # The automated monitor silently skips PRs that are already in the processed

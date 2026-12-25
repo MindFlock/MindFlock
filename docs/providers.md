@@ -459,7 +459,7 @@ User TOML providers opt in with the `[activity]` table (below).
 Drop a file in `$MINDFLOCK_PROVIDERS_DIR` (default
 `~/.mindflock-assistant/providers/`, i.e. `<MINDFLOCK_ASSISTANT_DIR>/providers`).
 A file that fails to parse or validate is skipped — logged at load time, and
-listed as a red row on Settings → Custom agents with the error — so one bad
+listed as a red row on Settings → Agents → Installed agents with the error — so one bad
 TOML never breaks startup and never vanishes silently either. That screen's
 **+ Add a custom agent** form (at the top) writes the file for you — Name,
 Binary path, Launch flags, Resume flag, Skip-permissions flag and *Also

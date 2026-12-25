@@ -201,6 +201,7 @@ import {
 } from "../lib/wakeWord";
 import { quoted, wakeName } from "../lib/voiceWords";
 import { useVoiceWords } from "../lib/useVoiceWords";
+import { openNeedsYouAt } from "../lib/desktopNotify";
 
 // One of each for the page: the mic renders in one of two places (the mac
 // mirror), and what it sent must outlive a remount.
@@ -1459,8 +1460,14 @@ export function TopBarMic() {
       case "condense":
         say("");
         return;
+      case "needs":
+        // "What needs me": said, and Needs you opens on the card it read
+        // first (lib/desktopNotify openNeedsYouAt; SPEC §6.6).
+        announce(r.say || "");
+        if (r.title) openNeedsYouAt(r.title);
+        return;
       default:
-        // no-session / new-failed / list / needs / status / read:
+        // no-session / new-failed / list / status / read:
         // the router's words, nothing typed.
         announce(r.say || "");
         if (!r.say) say("“" + text + "” — not typed", true);
@@ -1723,8 +1730,8 @@ export function TopBarMic() {
   // --- the gestures -------------------------------------------------------- //
   const hold = prefs.ptt === "hold";
 
-  /** A start the person keyed (a click, a press, the hotkey). Nothing opens
-   * by itself on the first one (SPEC §10.3: no tours). */
+  /** A start the person keyed (a click, a press, the hotkey). No tour opens
+   * on the first one (SPEC §10.3: nothing opens by itself). */
   const userStart = (into: HTMLInputElement | HTMLTextAreaElement | null) => start(into);
 
   /** "Voice commands…" in the options: the cheat sheet without voice — the

@@ -1,7 +1,8 @@
-/** Settings → Extensions (Addon API v3): one card per extension — built-in or
- * discovered under ~/.mindflock/extensions — with what it contributes (bar,
- * commands), an enable/disable switch, and the last activation error the
- * runtime host recorded for it.
+/** Settings › Extensions (SPEC §9.6, Addon API v3), on ui/Card + ui/Row: a
+ * row per extension — built-in or discovered under ~/.mindflock/extensions —
+ * with what it adds (its bar, its commands), a switch, and the last
+ * activation error the runtime host recorded for it in place of the help.
+ * Extensions that failed to load at startup get their own card.
  *
  * The switch writes `extensions.disabled` in settings.json and then refetches
  * the manifests; it does NOT talk to the host directly. App.tsx watches the
@@ -21,6 +22,20 @@ import { useUi } from "../../../state/store";
 import { flashSaved } from "../savedCue";
 import { toast } from "../../../lib/toast";
 import type { ScreenProps } from "../SettingsDialog";
+import { InfoTip } from "../../InfoTip";
+import { Button } from "../../ui/Button";
+import { Card } from "../../ui/Card";
+import { Row } from "../../ui/Row";
+import { Switch } from "../../ui/Switch";
+
+/** Rows a card shows before its More options (SPEC §9.1). */
+const OPEN_ROWS = 6;
+
+/** What an extension adds, in a few words: "Bar “Database” · 4 commands". */
+export function addsLine(ext: ExtensionInfo): string {
+  const n = ext.extension.commands.length;
+  return "Bar “" + (ext.extension.bar_label || ext.label) + "” · " + n + (n === 1 ? " command" : " commands");
+}
 
 /** The stored disabled list, or undefined when the settings document has no
  * such group yet (an older server, or the doc still loading) — the caller then
@@ -55,7 +70,7 @@ export function Extensions(_: ScreenProps) {
   const { data: extensions, isLoading, isError } = useExtensions();
   // Activation errors land after the fact (a module loads on first click), so
   // the rows re-render on host changes rather than reading a stale snapshot.
-  useSyncExternalStore(subscribeHost, hostVersion);
+  useSyncExternalStore(subscribeHost, hostVersion, hostVersion);
   const disabled = readDisabled(s.get("extensions", "disabled"));
   const [failed, setFailed] = useState<ExtensionLoadFailure[]>([]);
   useEffect(() => {
@@ -81,101 +96,105 @@ export function Extensions(_: ScreenProps) {
     void refreshExtensions();
   };
 
+  const row = (ext: ExtensionInfo) => {
+    const on = disabled ? !disabled.includes(ext.id) : ext.enabled;
+    const err = extActivationError(ext.id);
+    const id = "ext-" + ext.id;
+    return (
+      <Row
+        key={ext.id}
+        id={id}
+        className="ext-row-head"
+        label={
+          <>
+            <span className="prov-name">{ext.label}</span>
+            {ext.origin === "user" ? (
+              <InfoTip>
+                Disabling removes its bar, commands and windows here; its backend (routes, event subscriptions) stays
+                loaded until MindFlock restarts.
+              </InfoTip>
+            ) : null}
+          </>
+        }
+        help={err ? "Failed to activate: " + err + ". Turn it off and on again after fixing it." : addsLine(ext)}
+        chips={[ext.origin === "user" ? "Your own" : "Built-in"]}
+      >
+        <span data-extension={ext.id}>
+          <Switch
+            checked={on}
+            label={(on ? "Disable " : "Enable ") + ext.label}
+            onChange={(v) => void setEnabled(ext, v, document.getElementById(id))}
+          />
+        </span>
+      </Row>
+    );
+  };
+  const list = extensions || [];
+
   return (
     <>
-      <p className="set-hint">
-        Their bars drag and hide like the built-in ones (
-        <button type="button" className="linklike" id="ext-open-customize" onClick={openCustomize}>
-          Customize
-        </button>
-        ); their commands are in the command palette.
-      </p>
-
-      {isLoading && <p className="set-hint">Loading…</p>}
-      {isError && <p className="set-hint">Could not read the extension list from the server.</p>}
-      {extensions && !extensions.length && (
-        <p className="set-hint">No extensions installed yet. To write one, open Create an extension below.</p>
-      )}
-
-      {extensions && extensions.length > 0 && (
-        <div className="prov-conn-list" id="ext-list">
-          {extensions.map((ext) => {
-            const on = disabled ? !disabled.includes(ext.id) : ext.enabled;
-            const err = extActivationError(ext.id);
-            const spec = ext.extension;
-            const n = spec.commands.length;
-            return (
-              <div className="prov-conn" key={ext.id} data-extension={ext.id}>
-                <div className="prov-conn-head ext-row-head">
-                  <span className="prov-name">{ext.label}</span>
-                  <span className="prov-badge">
-                    {ext.origin === "user" ? "~/.mindflock/extensions" : "built-in"}
-                  </span>
-                  {!on && <span className="prov-badge">disabled</span>}
-                  {/* label wraps only the switch, so clicking the row text no longer flips it */}
-                  <label className="ca-switch" title={on ? "Disable this extension" : "Enable this extension"}>
-                    <input type="checkbox" checked={on} onChange={(e) => void setEnabled(ext, e.target.checked, e.target)} />
-                    <span className="ca-slider" />
-                  </label>
-                </div>
-                <p className="set-hint">
-                  <code>{ext.id}</code> · bar "{spec.bar_label || ext.label}" · {n}{" "}
-                  {n === 1 ? "command" : "commands"}
-                </p>
-                {err && (
-                  <p className="set-hint ext-row-error">
-                    Failed to activate: {err}. Turn it off and on again to retry after fixing
-                    the module.
-                  </p>
-                )}
-                {ext.origin === "user" && (
-                  <p className="set-hint">
-                    Disabling removes its bar, commands and windows here; its backend (routes,
-                    event subscriptions) stays loaded until MindFlock restarts.
-                  </p>
-                )}
-              </div>
-            );
-          })}
-        </div>
-      )}
+      <Card
+        title="Extensions"
+        sub="Each adds a sidebar bar and commands in the top box"
+        id="ext-list"
+        action={
+          <Button size="sm" variant="quiet" id="ext-open-customize" onClick={openCustomize}>
+            Arrange bars…
+          </Button>
+        }
+        more={
+          list.length > OPEN_ROWS
+            ? { summary: list.slice(OPEN_ROWS, OPEN_ROWS + 3).map((e) => e.label).join(", "), count: list.length - OPEN_ROWS, children: list.slice(OPEN_ROWS).map(row) }
+            : undefined
+        }
+      >
+        {isLoading ? <Row label="Loading…" /> : null}
+        {isError ? <Row label="Could not read the extension list from the server." /> : null}
+        {extensions && !extensions.length ? <Row label="No extensions installed yet." help="Write your own: see below" /> : null}
+        {list.slice(0, OPEN_ROWS).map(row)}
+      </Card>
 
       {failed.length > 0 && (
-        <div className="prov-conn-list" id="ext-failed-list">
+        <Card title="Couldn't load" sub="Found at startup, but they failed" id="ext-failed-list">
           {failed.map((f) => (
-            <div className="prov-conn ext-failed" key={f.id} data-extension-failed={f.id}>
-              <div className="prov-conn-head ext-row-head">
-                <span className="prov-name">{f.id}</span>
-                <span className="prov-badge">failed to load</span>
-              </div>
-              <p className="set-hint ext-row-error">
-                <code>{f.file}</code>: {f.error}
-              </p>
-              <p className="set-hint">
-                Extensions are discovered once at startup: fix it, then restart MindFlock to load
-                it.
-              </p>
-            </div>
+            <Row
+              key={f.id}
+              className="ext-failed"
+              label={
+                <>
+                  <span data-extension-failed={f.id}>{f.id}</span>
+                  <InfoTip>
+                    {f.file}: {f.error}. Extensions are discovered once at startup: fix it, then restart MindFlock to
+                    load it.
+                  </InfoTip>
+                </>
+              }
+              help={f.error}
+              chips={["Failed to load"]}
+            />
           ))}
-        </div>
+        </Card>
       )}
 
-      {/* Folded: authoring is for the few who write one, and a paragraph of
-          paths and module names under the switches read as part of using them. */}
-      <details className="pr-advanced ext-create-fold">
-        <summary>Create an extension</summary>
-        <div className="pr-advanced-body">
-          <p className="set-hint">
-            Make a folder <code>~/.mindflock/extensions/&lt;id&gt;/</code> containing an{" "}
-            <code>extension.py</code> that exposes <code>build(ctx)</code> and returns an Addon whose{" "}
-            <code>extension()</code> declares the bar, commands and surfaces. Put the ES module and
-            its <code>style.css</code> in an optional <code>frontend/</code> folder next to it (served
-            at <code>/extensions/&lt;id&gt;/</code>). Extensions are discovered once at startup:
-            restart MindFlock to load a new one. The manifest and API reference is in{" "}
-            <code>docs/extensions.md</code>.
-          </p>
-        </div>
-      </details>
+      {/* Authoring is for the few who write one: one row, the detail in its
+          tip, rather than a paragraph of paths under the switches. */}
+      <Card title="Write your own">
+        <Row
+          id="ext-create"
+          label={
+            <>
+              Create an extension
+              <InfoTip>
+                Make a folder ~/.mindflock/extensions/&lt;id&gt;/ containing an extension.py that exposes build(ctx) and
+                returns an Addon whose extension() declares the bar, commands and surfaces. Put the ES module and its
+                style.css in an optional frontend/ folder next to it (served at /extensions/&lt;id&gt;/). Extensions are
+                discovered once at startup: restart MindFlock to load a new one.
+              </InfoTip>
+            </>
+          }
+          help="A folder in ~/.mindflock/extensions; the guide is docs/extensions.md"
+        />
+      </Card>
     </>
   );
 }

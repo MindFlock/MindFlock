@@ -59,7 +59,9 @@ describe("the setting", () => {
 
   it("Settings says so, under the same label", () => {
     const row = src("components/settings/screens/Appearance.tsx");
-    expect(row).toContain('<span className="set-label">Birds in the Overview</span>');
+    // The flock flies on the Canvas (Routes › Canvas) since 1.0.
+    expect(row).toContain('export const SKY_BIRDS_LABEL = "Birds on the Canvas";');
+    expect(row).toContain('<Row id="appearance-sky-birds" label={SKY_BIRDS_LABEL} help={SKY_BIRDS_HELP}>');
     expect(row).toContain("Off by default; the birds on your routes always stay.");
   });
 

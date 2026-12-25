@@ -95,7 +95,7 @@ import { sidebarDeviceNote } from "../../lib/fleet";
 import { openDevicesFor } from "../../lib/deviceActions";
 import { SetupChip } from "../setup/SetupChip";
 import { MODAL_OPEN_EVENT } from "../Modal";
-import { setupCount, showSetupCard, showSetupChip } from "../setup/setupModel";
+import { showSetupCard, showSetupChip } from "../setup/setupModel";
 import { useSetup } from "../setup/useSetup";
 import { useCalm } from "../../lib/useCalm";
 import { CALM_HIDDEN_BARS, calmHidesBar } from "../../lib/calm";
@@ -820,8 +820,6 @@ export function Sidebar({ onOpenChat }: Props) {
   // ONE setup signal in the footer: while the "Setup 1 of 3" chip is up, the
   // doctor's "setup issues" line is the same checklist said twice (with a
   // different count) — the chip opens the same modal, which lists the issue.
-  const setupReq = setupCount(setup);
-  const setupReqDone = !!setup && setupReq.total > 0 && setupReq.done === setupReq.total;
   const setupChip = showSetupChip({
     sessions: instances.length,
     status: setup,
@@ -1030,10 +1028,9 @@ export function Sidebar({ onOpenChat }: Props) {
       <SidebarFooter
         closedCount={closedCount}
         favCount={favCount}
-        // Amber while a REQUIRED step is left; gone once every required step
-        // is done — the optional ones are offers, and Setup stays in
-        // Settings and the palette.
-        setupChip={!setupReqDone ? <SetupChip /> : null}
+        // Finish setting up (SPEC §5.2): the chip draws itself until nothing
+        // counted is left or it is hidden, and asks for notifications once.
+        setupChip={<SetupChip />}
       >
         {/* Setup: the doctor's warning (it waits out the grid's first-run
             card — that card IS the checklist). */}

@@ -48,6 +48,7 @@ import { queryClient } from "../../state/queries";
 import type { DevicesResponse } from "../../api/types";
 import { taskLineOf } from "../sidebar/TaskLine";
 import { usePaletteScope, type FinderRow } from "../../lib/sessionFinder";
+import { reportsActions } from "../reports/actions";
 
 /** The finder's rows: every live session, in the order the rail shows them,
  * each with what it is searched by — the name its row reads, its branch, its
@@ -256,6 +257,8 @@ export function buildPaletteActions({ config, host, extensions }: PaletteSources
     acts.push({ label: "Go to Routes", hint: "Alt+R", keywords: "view routes saved running by itself flights chains stops", run: () => openRoutesView() });
   if (ui.view !== "sky")
     acts.push({ label: "Go to the Canvas (Routes)", keywords: "view overview sky canvas routes chains lines bird board flock map flights", run: () => setView("sky") });
+  // Reports (components/reports): the page, each tab, each project.
+  acts.push(...reportsActions());
   // Decisions (lib/decisions): everything waiting on you, one card at a time.
   acts.push(
     ui.view === "decisions"

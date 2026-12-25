@@ -185,17 +185,17 @@ describe("finishing says what happened", () => {
   });
 });
 
-describe("settings search reaches advanced-only controls", () => {
-  // Since the 2026-12 settings sweep no AdvancedFold hides in basic mode (it
-  // is a closed fold there), so no search entry needs advanced mode: the row
-  // is on screen once its fold opens, which revealInSettings does.
-  it("no entry needs advanced on; the flip stays for any that ever does", () => {
-    expect(squash(code("components/settings/settingsMode.tsx"))).not.toMatch(/if \(!advanced && !basic\) return null;/);
-    for (const e of SETTINGS_SEARCH) expect(!!e.advanced, e.label).toBe(false);
-    expect(squash(code("components/palette/settingsSearch.ts"))).toContain(
-      "if (e.advanced && !readAdvancedMode()) writeAdvancedMode(true); openSettings(e.key);"
-    );
-    // A pick inside a fold opens the page's folds for this visit.
-    expect(squash(code("components/settings/SettingsPage.tsx"))).toContain("if (adv) setAdvanced(true); go(key);");
+describe("settings search reaches folded controls", () => {
+  // There is no advanced mode (T-061): a row past a card's sixth sits in its
+  // closed More options fold, and a search pick opens that fold to show it.
+  it("no entry carries a mode flag; a pick opens the fold its row sits in", () => {
+    expect(squash(code("components/settings/settingsMode.tsx"))).not.toContain("return null;");
+    for (const e of SETTINGS_SEARCH) expect("advanced" in e, e.label).toBe(false);
+    const search = squash(code("components/palette/settingsSearch.ts"));
+    expect(search).toContain("openSettings(e.key); if (e.anchor) revealInSettings(e.anchor);");
+    expect(search).toContain('const fold = el.closest(".ui-card-fold, [data-more-fold]");');
+    expect(search).toContain("document.dispatchEvent(new CustomEvent(REVEAL_EVENT, { detail: { id: el.id } }));");
+    // The page's own search goes straight to the section.
+    expect(squash(code("components/settings/SettingsPage.tsx"))).toContain("onSearchPick={(key) => go(key)}");
   });
 });

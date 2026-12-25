@@ -1,0 +1,197 @@
+/* Finish setting up (SetupChip.tsx, SPEC §10.2): the sidebar chip, the
+   Settings nav row's ring and × , the small count by Back to your flock, and
+   the list in its popover. The accent is the progress ring's only (SPEC
+   §4.3); the done check is a status icon, so it is the done tone. */
+
+/* The ring: the accent's share is how far along the counted items are. */
+.fs-ring {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: conic-gradient(var(--accent) 0 var(--fs-p, 0%), var(--press) 0);
+}
+.fs-ring-in {
+  display: grid;
+  place-items: center;
+  width: calc(100% - 6px);
+  height: calc(100% - 6px);
+  border-radius: 50%;
+  background: var(--panel);
+  color: var(--text);
+}
+
+/* The sidebar footer's chip: a quiet pill, not a warning (an id, so it wins
+   over setup/setup.css's older amber chip). */
+#setup-chip.setup-chip {
+  display: inline-flex;
+  flex: 0 1 auto;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  height: var(--button-h-sm);
+  min-height: 0;
+  padding: 0 var(--s2);
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: var(--hover);
+  color: var(--text);
+  font: inherit;
+  font-size: var(--fs-sm);
+  font-weight: var(--fw-regular);
+  white-space: nowrap;
+  overflow: hidden;
+  cursor: pointer;
+}
+#setup-chip .fs-chip-words {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+#setup-chip .fs-chip-n {
+  flex: none;
+  margin-left: -2px;
+}
+#setup-chip.setup-chip:hover,
+#setup-chip.setup-chip[aria-expanded="true"] {
+  background: var(--press);
+}
+#setup-chip.setup-chip:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+
+/* Settings' nav row: the row and its × on one line. */
+.fs-navrow {
+  position: relative;
+  flex: none;
+  display: flex;
+  flex-direction: column;
+}
+.fs-navrow .set-nav-finish {
+  padding-right: calc(var(--button-h-sm) + var(--s2));
+}
+.fs-navrow .set-nav-finish-ring.fs-ring {
+  width: 26px;
+  height: 26px;
+  border: 0;
+}
+.fs-navrow .fs-hide {
+  position: absolute;
+  top: 50%;
+  right: var(--s2);
+  transform: translateY(-50%);
+  width: var(--button-h-sm);
+  height: var(--button-h-sm);
+  min-height: 0;
+  padding: 0;
+  color: var(--muted);
+}
+.fs-navrow .fs-hide:hover {
+  color: var(--text);
+}
+
+/* Back to your flock with the small count beside it, once hidden. */
+.set-nav-backrow {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: var(--s1);
+}
+.set-nav-backrow .set-nav-back {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.set-nav-backrow .fs-count {
+  flex: none;
+  gap: 6px;
+  color: var(--muted);
+  font-size: var(--fs-micro);
+}
+.set-nav-backrow .fs-count:hover {
+  color: var(--text);
+}
+
+/* The list. */
+.fs-pop .mf-popbody {
+  padding: var(--s1);
+}
+.fs-list {
+  display: grid;
+  gap: 2px;
+}
+.fs-row {
+  display: grid;
+  grid-template-columns: var(--s4) minmax(0, 1fr) auto;
+  align-items: start;
+  gap: var(--s2);
+  width: 100%;
+  padding: 6px var(--s2);
+  border: 0;
+  border-radius: var(--r6);
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-size: var(--fs-sm);
+  text-align: left;
+  cursor: pointer;
+}
+.fs-row:hover {
+  background: var(--hover);
+}
+.fs-row:active {
+  background: var(--press);
+}
+.fs-row:focus-visible {
+  outline: none;
+  background: var(--hover);
+  box-shadow: inset var(--focus-ring);
+}
+.fs-mark {
+  display: grid;
+  place-items: center;
+  height: 18px;
+}
+.fs-todo {
+  display: block;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 1.5px var(--muted);
+}
+.fs-row[data-state="done"] {
+  color: var(--muted);
+}
+.fs-row[data-state="done"] .fs-mark {
+  color: var(--done);
+}
+.fs-words {
+  display: grid;
+  min-width: 0;
+  line-height: 18px;
+}
+.fs-sub {
+  color: var(--muted);
+  font-size: var(--fs-micro);
+  line-height: 16px;
+}
+.fs-go {
+  align-self: center;
+  color: var(--muted);
+}
+.fs-group {
+  padding: var(--s2) var(--s2) 2px;
+  color: var(--muted);
+  font-size: var(--fs-micro);
+  font-weight: var(--fw-semibold);
+}
+
+/* A phone-width Settings window hides the nav's rows (SettingsDialog.css);
+   the row's × goes with it. */
+@media (max-width: 600px) {
+  #settings-page .fs-navrow {
+    display: none;
+  }
+}

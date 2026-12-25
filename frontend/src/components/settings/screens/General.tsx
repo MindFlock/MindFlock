@@ -1,170 +1,268 @@
-/** Settings → General (partial 101 + the scroll-speed wiring from
- * section 20): the terminal scroll speed and the "Search past sessions"
- * switch (omnibox/SessionSearchSetting.tsx); in the Advanced fold, the
- * cost budget, what happens when usage runs out or MindFlock restarts, idle
- * sleep, the plan estimate and terminal scroll speed; then, last, Help — Show the welcome again and the
- * hints switch. One plain line per control; the long why sits in a "Learn
- * more" fold. The comfort switches (Reduce motion, Take a break, Idle flock)
- * live on Appearance — they are about how the app looks and feels. The
- * workers request and model moved to Agent orchestration, beside the spawn
- * limits: one place for workers. */
+/** Settings › General (SPEC §9.3): four cards on ui/Card + ui/Row.
+ *
+ *   Help          What's new · Show the welcome again · How MindFlock works ·
+ *                 Show hints · Show feature tips (no tour list: SPEC §10.3)
+ *   Card buttons  Plain · Friendly · Casual, the words on Needs you cards
+ *                 (OD-44: Friendly by default, and the switch ships)
+ *   Sessions      Bring agents back after a crash · Keep earlier output
+ *                 after a restart · Long-command alert after · Search past
+ *                 sessions
+ *   Start-up      Default folder for new sessions
+ *
+ * Moved out (T-061): the terminal's scroll speed to Appearance › Terminal;
+ * the cost rows and Resume when usage comes back to Accounts & limits ›
+ * Spending (screens/Spending.tsx); keep awake, make room when the CPU is
+ * busy, keep helpers in check and sleep idle agents to Health › This
+ * computer (screens/ThisComputer.tsx). Those four rows are still defined
+ * here (ThisComputerRows) beside their words, which tests and the search
+ * index read. */
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { api } from "../../../api/client";
 import type { FairShareStatus, KeepAwakeStatus } from "../../../api/types";
 import { pinFairShare } from "../../../lib/fairShare";
-import { displayName } from "../../../state/store";
-import { setWheelDamping } from "../../../lib/terminals";
+import { searchStatus, searchStatusText, setSearchEnabled, type SearchStatus } from "../../../lib/sessionSearch";
 import { toast } from "../../../lib/toast";
-import { useUi } from "../../../state/store";
-import { SettingField, useSettings } from "../useSettings";
+import { displayName, useUi } from "../../../state/store";
 import type { ScreenProps } from "../SettingsDialog";
 import { InfoTip } from "../../InfoTip";
-import { AdvancedFold } from "../settingsMode";
-import { flashSaved } from "../savedCue";
 import { SHOW_WELCOME_AGAIN, showWelcome } from "../../onboarding/WelcomeTour";
 import { openWhatsNew } from "../../whatsNew/WhatsNew";
 import { HOW_IT_WORKS_TITLE, HowItWorks, openHowItWorks } from "../../onboarding/HowItWorks";
-import { SessionSearchSetting } from "../../omnibox/SessionSearchSetting";
+import { SEARCH_SETTING_LABEL, SEARCH_SETTING_NOTE } from "../../omnibox/SessionSearchSetting";
 import { setCardWordSet, WORD_SET_LABELS, WORD_SETS, type WordSet } from "../../../lib/cardFace";
 import { useCardWordSet } from "../../../lib/cardWords";
+import { Button } from "../../ui/Button";
+import { Card } from "../../ui/Card";
+import { Row } from "../../ui/Row";
+import { Segment } from "../../ui/Segment";
+import { Switch } from "../../ui/Switch";
+import { savedAt, SettingChoiceRow, SettingNumberRow, SettingSwitchRow, SettingTextRow, storedOn } from "../rows";
+import { useSettings } from "../useSettings";
 import "./General.css";
-
-/** The power fold's name: what is in it, by the job (the 2026-12 settings
- * sweep; it was "Budgets, resume and sleep" over nine rows in no order, and
- * basic mode hid it). Search still finds the old words. */
-export const GENERAL_FOLD_SUMMARY = "Cost, restarts, memory and sleep";
 
 export function General(_: ScreenProps) {
   return (
     <>
-      {/* Budgets, resuming, reviving and sleeping only mean something once
-          sessions run, so they wait in a NAMED fold, closed until opened —
-          the screen used to open on a bare "▼ Advanced" heading (the owner
-          disliked that). Basic mode shows it closed too (settingsMode.tsx),
-          under three small headings by job; their keys are unchanged. */}
-      {/* The one everyday knob leads: the terminal's wheel speed (basic mode
-          shows it too). */}
-      <ScrollSpeedRow />
-      {/* Opt-in, and a privacy choice: shown in basic mode too. */}
-      <SessionSearchSetting />
-      <CardWordsRow />
-      <AdvancedFold id="general-advanced" summary={GENERAL_FOLD_SUMMARY} defaultOpen={false}>
-        <h4 className="set-subtitle" id="general-cost">Cost</h4>
-        <label className="set-row">
-          <span className="set-label">Per-session budget (USD, 0 = off)</span>
-          <SettingField group="general" field="session_budget_usd" type="number" placeholder="0" />
-          <span className="set-hint">One alert when a session's estimated cost passes this.</span>
-        </label>
-        <label className="set-row">
-          <span className="set-label">Plan window budget (≈USD per window, 0 = off)</span>
-          <SettingField group="general" field="window_budget_usd" type="number" placeholder="0" />
-          <span className="set-hint">
-            Powers the "% left" in the sidebar's Usage bar. An estimate, not billed dollars.
-          </span>
-        </label>
-        <h4 className="set-subtitle" id="general-restarts">When usage runs out or MindFlock restarts</h4>
-        <ResumeOnUsageResetRow />
-        <ReviveOnStartRow />
-        <SaveScrollbackRow />
-        <h4 className="set-subtitle" id="general-computer">This computer</h4>
-        <KeepAwakeRow />
-        <FairShareRow />
-        <SelfWatchRow />
-        <LongCommandRow />
-        <SleepIdleRow />
-      </AdvancedFold>
-      {/* Last, under Help: seeing the welcome again is a help question, not
-          the first thing General is for (the owner found it odd up top).
-          Basic mode shows only this. */}
       <Help />
+      <CardWordsCard />
+      <Card title="Sessions">
+        <SettingSwitchRow
+          id="general-revive-on-start"
+          group="general"
+          field="revive_on_start"
+          label={
+            <>
+              {REVIVE_LABEL}
+              <InfoTip>{REVIVE_NOTE} On: agents that were running start again, two at a time, and an agent the system killed for memory comes back once memory recovers, at most 3 times an hour.</InfoTip>
+            </>
+          }
+          help="Off: they come back asleep, and a crashed one waits for Start"
+        />
+        <SettingSwitchRow
+          id="general-save-scrollback"
+          group="general"
+          field="save_scrollback"
+          dflt={true}
+          label={
+            <>
+              {SCROLLBACK_LABEL}
+              <InfoTip>{SCROLLBACK_NOTE} The text is saved on this computer (in ~/.mindflock/scrollback, readable only by you) and deleted with the session. It is shown, never sent to the agent.</InfoTip>
+            </>
+          }
+          help="Shows the old output, dimmed, above the new"
+        />
+        <SettingNumberRow
+          id="general-long-command"
+          group="general"
+          field="long_command_minutes"
+          unit="min"
+          default={10}
+          label={
+            <>
+              Long-command alert after
+              <InfoTip>A command an agent started that still uses CPU or disk after this long shows on its session's row and in a card, where you can stop it or leave it. Dev servers, watchers and jobs the agent said would take long are never counted. 0 turns it off.</InfoTip>
+            </>
+          }
+          help="Says when an agent's command runs this long; 0 is off"
+        />
+        <SessionSearchRow />
+      </Card>
+      <Card title="Start-up">
+        <SettingTextRow
+          id="general.default_folder"
+          group="general"
+          field="default_folder"
+          wide
+          placeholder="~/.mindflock/default"
+          label="Default folder for new sessions"
+          help="Where a session starts when no project is picked"
+        />
+      </Card>
     </>
   );
 }
 
-/** Auto-resume after a usage limit: nudge a session that ran out mid-task to
- * carry on once the provider's window reopens. The prompt queue has always done
- * this for sessions with something queued; this covers the ones with an empty
- * queue, which otherwise sit on the CLI's limit screen until someone comes
- * back. Unset reads as on (see settings.GeneralSettings). */
-function ResumeOnUsageResetRow() {
-  const s = useSettings();
-  const stored = s.get("general", "resume_on_usage_reset");
-  const on = stored !== false && stored !== "false" && stored !== "0";
+/** The switch's words (exported for tests). */
+export const REVIVE_LABEL = "Bring agents back after a crash";
+export const REVIVE_NOTE =
+  "Off: after the computer was turned off, sessions come back asleep and wake when you open them; after a crash their agent stays closed until you press Start, so a crash can't refill memory.";
+
+/** Saved scrollback (backend/web/core/scrollback_store.py): each agent pane's
+ * text is saved when it changed and printed, dimmed under a dated divider,
+ * into the pane the session next starts in (after a reboot or a sleep).
+ * Unset reads as ON (see settings.GeneralSettings). */
+export const SCROLLBACK_LABEL = "Keep earlier output after a restart";
+export const SCROLLBACK_NOTE =
+  "After a reboot or a sleep, the agent's new screen starts with what it showed before, dimmed and marked as earlier output.";
+
+/** "Search past sessions" (backend/web/core/session_search.py), per device.
+ * It goes through PUT /api/session-search/settings, not a plain settings
+ * save, so turning it on starts indexing at once and turning it off deletes
+ * the index there and then. Keeps the id the search index lands on. */
+function SessionSearchRow() {
+  const [st, setSt] = useState<SearchStatus | null>(null);
+  const [busy, setBusy] = useState(false);
+  const load = useCallback(() => {
+    searchStatus()
+      .then(setSt)
+      .catch(() => {});
+  }, []);
+  useEffect(() => load(), [load]);
+  useEffect(() => {
+    if (!st?.enabled) return;
+    const t = window.setInterval(load, 10_000);
+    return () => window.clearInterval(t);
+  }, [st?.enabled, load]);
+  const flip = (on: boolean) => {
+    setBusy(true);
+    setSearchEnabled(on)
+      .then((next) => {
+        setSt(next);
+        toast(on ? "Session search is on. The first index takes a few minutes." : "Session search is off. Its copy was deleted.");
+      })
+      .catch((err: Error) => toast("Couldn't change session search: " + err.message))
+      .finally(() => setBusy(false));
+  };
+  const unavailable = st !== null && !st.available;
+  const status = st ? searchStatusText(st) : "";
   return (
-    <div className="set-row set-switch-row">
-      <span className="notif-rule-text">
-        <span className="set-label">Resume sessions when usage comes back</span>
-        <span className="set-hint notif-rule-desc">
-          Tell a session that ran out of usage to carry on once your usage resets.
-          <InfoTip>
-            An agent that runs out of usage waits on its limit screen, even after the window
-            resets. With this on, MindFlock tells it to continue the moment usage returns.
-            Sessions with something queued resume either way.
-          </InfoTip>
-        </span>
-      </span>
-      {/* label wraps only the switch, so clicking the row text no longer flips it */}
-      <label className="ca-switch">
-        <input
-          type="checkbox"
-          checked={on}
-          onChange={(e) => {
-            // saveField marks the row "✓ Saved" (savedCue.ts).
-            s.saveField("general", "resume_on_usage_reset", e.target.checked);
-          }}
-        />
-        <span className="ca-slider" />
-      </label>
+    <Row
+      id="general-session-search"
+      label={
+        <>
+          {SEARCH_SETTING_LABEL}
+          <InfoTip>{SEARCH_SETTING_NOTE}</InfoTip>
+        </>
+      }
+      help={status || "Keeps a local copy of conversations so search can find them"}
+    >
+      <Switch checked={!!st?.enabled} disabled={busy || st === null || unavailable} onChange={flip} />
+    </Row>
+  );
+}
+
+/** Help: What's new, "Show the welcome again" (the one welcome card, in the
+ * corner: the only tour, SPEC §10.3 — no tour list), the picture of how it
+ * works, and the hints switches. Turning hints back on re-arms every hint the
+ * person dismissed. Keeps the id `general-tours` (deep links, the search
+ * index, the sidebar's Help menu). */
+function Help() {
+  const enabled = useUi((s) => s.hintsEnabled);
+  const setHintsEnabled = useUi((s) => s.setHintsEnabled);
+  const tipsOn = useUi((s) => s.tipsEnabled);
+  const setTipsEnabled = useUi((s) => s.setTipsEnabled);
+  return (
+    <div className="general-help" id="general-tours">
+      <Card title="Help">
+        <Row id="general-whats-new" label="What's new" help="The new features in this release">
+          <Button size="sm" variant="quiet" onClick={openWhatsNew}>
+            Show
+          </Button>
+        </Row>
+        {/* The one welcome card again, in the corner: Got it, or Show me around. */}
+        <Row id="general-welcome" label={SHOW_WELCOME_AGAIN} help="The card from your first session, with its one-minute look around">
+          <Button size="sm" variant="quiet" data-help-row="welcome" onClick={() => showWelcome()}>
+            Show
+          </Button>
+        </Row>
+        {/* The picture of how it fits together. */}
+        <Row label={HOW_IT_WORKS_TITLE} help="Sessions, routes and what needs you, in one picture" className="general-how" >
+          <Button size="sm" variant="quiet" data-help-row="how-it-works" onClick={openHowItWorks}>
+            Show
+          </Button>
+        </Row>
+        <Row id="general-hints" label="Show hints" help="Small tips beside the controls they explain">
+          <Switch
+            checked={enabled}
+            onChange={(on) => {
+              setHintsEnabled(on);
+              if (!savedAt("general-hints")) toast(on ? "Hints re-enabled" : "Hints turned off");
+            }}
+          />
+        </Row>
+        {/* Feature tips (lib/featureTips): their own switch, per browser. */}
+        <Row id="general-feature-tips" label="Show feature tips" help="Now and then, one line about something you haven't tried" chips={["This browser"]}>
+          <Switch
+            checked={tipsOn}
+            onChange={(on) => {
+              setTipsEnabled(on);
+              if (!savedAt("general-feature-tips")) toast(on ? "Feature tips on" : "Feature tips off");
+            }}
+          />
+        </Row>
+      </Card>
+      <HowItWorks />
     </div>
   );
 }
 
-/** Bring agents back after a shutdown or crash (backend/web/core/revive.py,
- * core/held.py, core/sleep.py). OFF by default (unset reads as off): after a
- * plain shutdown (the computer turned off, no sign of a crash) the sessions
- * come back ASLEEP — opening one wakes it — and a session whose agent
- * CRASHED (the OOM killer, a crash, a machine that went down short of
- * memory) is HELD offline and starts only when you press Start, so a crash
- * under memory pressure can't relaunch everything into the same pressure and
- * crash again. ON is the old behaviour: once the server has booted it
- * relaunches, two at a time, every session whose agent was running, and an
- * agent killed for memory comes back once memory recovers (a few times an
- * hour at most). */
-/** The switch's words (exported for tests). */
-export const REVIVE_LABEL = "Bring agents back by themselves after a shutdown or crash";
-export const REVIVE_NOTE =
-  "Off: after the computer was turned off, sessions come back asleep and wake when you open them; after a crash their agent stays closed until you press Start, so a crash can't refill memory.";
+/** Card buttons (OD-44): which of the three word sets a decision card's two
+ * buttons use (lib/cardFace CARD_WORDS). Kept in this browser, like the
+ * theme; the line under each button, which says what it will do, is the
+ * same in every set. */
+/** "Friendly (Looks great / Not quite…)" → ["Friendly", "Looks great / Not quite…"]. */
+function wordSetParts(label: string): [name: string, example: string] {
+  const at = label.indexOf(" (");
+  return at < 0 ? [label, ""] : [label.slice(0, at), label.slice(at + 2).replace(/\)$/, "")];
+}
 
-function ReviveOnStartRow() {
-  const s = useSettings();
-  const on = s.get("general", "revive_on_start") === true;
+function CardWordsCard() {
+  const set = useCardWordSet();
+  const example = wordSetParts(WORD_SET_LABELS[set])[1];
   return (
-    <div className="set-row set-switch-row" id="general-revive-on-start">
-      <span className="notif-rule-text">
-        <span className="set-label">{REVIVE_LABEL}</span>
-        <span className="set-hint notif-rule-desc">
-          {REVIVE_NOTE}
-          <InfoTip>
-            On: after MindFlock restarts, agents that were running start again by themselves,
-            two at a time, and an agent the system killed for memory comes back once memory
-            recovers, at most 3 times an hour. Paused sessions and sessions out of usage are
-            left alone either way.
-          </InfoTip>
-        </span>
-      </span>
-      {/* label wraps only the switch, so clicking the row text doesn't flip it */}
-      <label className="ca-switch">
-        <input
-          type="checkbox"
-          checked={on}
-          onChange={(e) => {
-            s.saveField("general", "revive_on_start", e.target.checked);
+    <Card title="Card buttons">
+      <Row
+        id="card-words"
+        label="Words on the buttons"
+        help={"The Yes and No on a Needs you card" + (example ? ": " + example : "")}
+        chips={["This browser"]}
+      >
+        <Segment
+          value={set}
+          onChange={(v) => {
+            setCardWordSet(v as WordSet);
+            savedAt("card-words");
           }}
+          options={WORD_SETS.map((k) => ({ value: k, label: wordSetParts(WORD_SET_LABELS[k])[0] }))}
         />
-        <span className="ca-slider" />
-      </label>
-    </div>
+      </Row>
+    </Card>
+  );
+}
+
+/* ---- Health › This computer: the rows ThisComputer.tsx draws ---- */
+
+/** Keep awake, make room when the CPU is busy, keep helpers in check and
+ * sleep idle agents: one card's rows (screens/ThisComputer.tsx). */
+export function ThisComputerRows() {
+  return (
+    <>
+      <KeepAwakeRow />
+      <FairShareRow />
+      <SelfWatchRow />
+      <SleepIdleRow />
+    </>
   );
 }
 
@@ -174,39 +272,24 @@ function ReviveOnStartRow() {
  * back; opening it or sending it anything wakes it. Empty = 45, 0 = never. */
 function SleepIdleRow() {
   return (
-    <label
-      className="set-row"
+    <SettingNumberRow
       id="general-sleep-idle"
-      title="0 turns sleeping off. Empty = 45 minutes. While memory is low, idle agents sleep after 5 minutes."
-    >
-      <span className="set-label">Put idle agents to sleep after (minutes, 0 = never)</span>
-      <SettingField group="general" field="sleep_idle_minutes" type="number" placeholder="45" />
-      <span className="set-hint">
-        An agent that finished its turn and sits unwatched, with nothing queued, stops its CLI and MCP
-        servers to free their memory and shows Sleeping. Opening it or sending it anything wakes it, back
-        in the same conversation. While memory is low this happens after 5 minutes.
-      </span>
-    </label>
-  );
-}
-
-/** Long commands (backend/web/core/long_commands.py): a command an agent
- * started that runs this many minutes while still using CPU or disk is named
- * on its row and in a card, with Stop it / Leave it. Empty = 5, 0 = never. */
-function LongCommandRow() {
-  return (
-    <label
-      className="set-row"
-      id="general-long-command"
-      title="0 turns this off. Empty = 10 minutes. You are told only while the CPU is busy; otherwise the session's row shows a quiet ⏱. Dev servers, watchers and jobs the agent said would take long are never counted."
-    >
-      <span className="set-label">Tell me when an agent's command runs longer than (minutes, 0 = never)</span>
-      <SettingField group="general" field="long_command_minutes" type="number" placeholder="10" />
-      <span className="set-hint">
-        A command an agent started that is still using CPU or disk after this long — a search over your whole
-        home folder, say — shows on its session's row and in a card, where you can stop it or leave it.
-      </span>
-    </label>
+      group="general"
+      field="sleep_idle_minutes"
+      unit="min"
+      default={45}
+      label={
+        <>
+          Put idle agents to sleep after
+          <InfoTip>
+            An agent that finished its turn and sits unwatched, with nothing queued, stops its CLI and MCP servers
+            to free their memory and shows Sleeping. Opening it or sending it anything wakes it, back in the same
+            conversation. While memory is low this happens after 5 minutes.
+          </InfoTip>
+        </>
+      }
+      help="Frees an unwatched agent's memory; it wakes when you open it. 0 is never"
+    />
   );
 }
 
@@ -221,8 +304,7 @@ export const FAIR_SHARE_NOTE =
 
 function FairShareRow() {
   const s = useSettings();
-  const stored = s.get("general", "fair_share");
-  const on = stored !== false && stored !== "false" && stored !== "0";
+  const on = storedOn(s.get("general", "fair_share"), true);
   const [st, setSt] = useState<FairShareStatus | null>(null);
   const load = () =>
     api<FairShareStatus>("/api/fair-share")
@@ -232,53 +314,44 @@ function FairShareRow() {
     void load();
   }, [on]);
   const pinned = st?.pinned ?? [];
+  const help =
+    st?.mode === "unavailable"
+      ? "Not available here: it needs Linux with systemd user scopes"
+      : "Busy sessions step back so a new or small job starts first";
   return (
-    <div className="set-row set-switch-row" id="general-fair-share">
-      <span className="notif-rule-text">
-        <span className="set-label">{FAIR_SHARE_LABEL}</span>
-        <span className="set-hint notif-rule-desc">
-          {FAIR_SHARE_NOTE}
-          {st?.mode === "unavailable" ? " Not available on this computer (it needs Linux with systemd user scopes)." : ""}
-          {pinned.length > 0 && (
-            <span className="fair-share-pins">
-              {" "}Never slowed:{" "}
-              {pinned.map((t) => (
-                <span key={t} className="fair-share-pin">
-                  {displayName(t)}{" "}
-                  <button
-                    type="button"
-                    className="linklike"
-                    title={"Let MindFlock slow " + displayName(t) + " again to make room"}
-                    onClick={async () => {
-                      await pinFairShare(t, false);
-                      void load();
-                    }}
-                  >
-                    allow
-                  </button>{" "}
-                </span>
-              ))}
-            </span>
-          )}
-          <InfoTip>
-            On Linux each session runs in its own systemd scope; MindFlock lowers a heavy session's CPU weight
-            (the one that started first keeps more) and gives a new session a higher one for its first minutes.
-            Weights come back once the CPU has been calm for a minute, when you turn this off, and whenever
-            MindFlock restarts. The slowed session's row says so; click it to give it full speed.
-          </InfoTip>
-        </span>
-      </span>
-      <label className="ca-switch">
-        <input
-          type="checkbox"
-          checked={on}
-          onChange={(e) => {
-            s.saveField("general", "fair_share", e.target.checked);
-          }}
-        />
-        <span className="ca-slider" />
-      </label>
-    </div>
+    <>
+      <Row
+        id="general-fair-share"
+        label={
+          <>
+            {FAIR_SHARE_LABEL}
+            <InfoTip>
+              {FAIR_SHARE_NOTE} On Linux each session runs in its own systemd scope; MindFlock lowers a heavy session's
+              CPU weight and gives a new session a higher one for its first minutes. Weights come back once the CPU has
+              been calm for a minute, when you turn this off, and whenever MindFlock restarts.
+            </InfoTip>
+          </>
+        }
+        help={help}
+      >
+        <Switch checked={on} onChange={(v) => void s.saveField("general", "fair_share", v)} />
+      </Row>
+      {pinned.map((t) => (
+        <Row key={t} className="fair-share-pin" label={displayName(t)} help="Never slowed down">
+          <Button
+            size="sm"
+            variant="quiet"
+            title={"Let MindFlock slow " + displayName(t) + " again to make room"}
+            onClick={async () => {
+              await pinFairShare(t, false);
+              void load();
+            }}
+          >
+            Allow
+          </Button>
+        </Row>
+      ))}
+    </>
   );
 }
 
@@ -292,79 +365,33 @@ export const SELF_WATCH_NOTE =
 
 function SelfWatchRow() {
   const s = useSettings();
-  const stored = s.get("general", "self_watch");
-  const on = stored !== false && stored !== "false" && stored !== "0";
+  const on = storedOn(s.get("general", "self_watch"), true);
   return (
-    <div className="set-row set-switch-row" id="general-self-watch">
-      <span className="notif-rule-text">
-        <span className="set-label">{SELF_WATCH_LABEL}</span>
-        <span className="set-hint notif-rule-desc">
-          {SELF_WATCH_NOTE}
-          {on ? "" : " Off: MindFlock only measures. It restarts, caps and asks about nothing."}
-        </span>
-      </span>
-      <label className="ca-switch">
-        <input
-          type="checkbox"
-          checked={on}
-          onChange={(e) => {
-            s.saveField("general", "self_watch", e.target.checked);
-          }}
-        />
-        <span className="ca-slider" />
-      </label>
-    </div>
-  );
-}
-
-/** Saved scrollback (backend/web/core/scrollback_store.py): each agent pane's
- * text is saved when it changed and printed, dimmed under a dated divider,
- * into the pane the session next starts in (after a reboot or a sleep).
- * Unset reads as ON (see settings.GeneralSettings). */
-export const SCROLLBACK_LABEL = "Keep each agent's earlier output after a restart";
-export const SCROLLBACK_NOTE =
-  "After a reboot or a sleep, the agent's new screen starts with what it showed before, dimmed and marked as earlier output.";
-
-function SaveScrollbackRow() {
-  const s = useSettings();
-  const stored = s.get("general", "save_scrollback");
-  const on = stored !== false && stored !== "false" && stored !== "0";
-  return (
-    <div className="set-row set-switch-row" id="general-save-scrollback">
-      <span className="notif-rule-text">
-        <span className="set-label">{SCROLLBACK_LABEL}</span>
-        <span className="set-hint notif-rule-desc">
-          {SCROLLBACK_NOTE}
-          <InfoTip>
-            The text of each agent's terminal is saved on this computer (in
-            ~/.mindflock/scrollback, readable only by you) when it changes, and deleted with
-            the session. It is shown, never sent to the agent. Off stops saving and showing it.
-          </InfoTip>
-        </span>
-      </span>
-      <label className="ca-switch">
-        <input
-          type="checkbox"
-          checked={on}
-          onChange={(e) => {
-            s.saveField("general", "save_scrollback", e.target.checked);
-          }}
-        />
-        <span className="ca-slider" />
-      </label>
-    </div>
+    <SettingSwitchRow
+      id="general-self-watch"
+      group="general"
+      field="self_watch"
+      dflt={true}
+      label={
+        <>
+          {SELF_WATCH_LABEL}
+          <InfoTip>{SELF_WATCH_NOTE}</InfoTip>
+        </>
+      }
+      help={on ? "Restarts a shared helper that holds far too much memory" : "Off: MindFlock only measures, and restarts nothing"}
+    />
   );
 }
 
 /** Keep-awake (backend/web/core/keep_awake.py): off | auto | on, unset = off.
- * The line under it is the server's own answer (GET /api/server/keep-awake):
+ * The help line is the server's own answer (GET /api/server/keep-awake):
  * whether the lock is held now, or why this computer can't hold one (inside
  * WSL the Windows host decides sleep — the desktop app's keep-awake works). */
-export const KEEP_AWAKE_LABEL = "Keep this computer awake while agents work";
+export const KEEP_AWAKE_LABEL = "Keep this computer awake";
 export const KEEP_AWAKE_OPTIONS = [
   { value: "", label: "Off" },
-  { value: "auto", label: "While agents are working" },
-  { value: "on", label: "Always, while MindFlock runs" },
+  { value: "auto", label: "While agents work" },
+  { value: "on", label: "Always" },
 ];
 
 /** The status line for a keep-awake reading (exported for tests). */
@@ -396,202 +423,21 @@ function KeepAwakeRow() {
   }, [mode]);
   const line = keepAwakeLine(st);
   return (
-    <label className="set-row" id="general-keep-awake">
-      <span className="set-label">{KEEP_AWAKE_LABEL}</span>
-      <SettingField group="general" field="keep_awake" options={KEEP_AWAKE_OPTIONS} />
-      <span className="set-hint">
-        Stops this computer from going to sleep in the middle of a run; it lets go a minute
-        and a half after the last agent finishes, and at once if MindFlock stops. Closing the
-        lid still sleeps.{line ? " " + line : ""}
-      </span>
-    </label>
-  );
-}
-
-/** Help: What's new, How MindFlock works, "Show the welcome again" (the one
- * welcome card, in the corner: the only tour, SPEC §10.3 — no tour list),
- * and the hints and tips switches. Turning hints back on re-arms every hint
- * the user had dismissed. Keeps the id `general-tours` (deep links, the
- * search index, the sidebar's Help menu). */
-function Help() {
-  const enabled = useUi((s) => s.hintsEnabled);
-  const setHintsEnabled = useUi((s) => s.setHintsEnabled);
-  const tipsOn = useUi((s) => s.tipsEnabled);
-  const setTipsEnabled = useUi((s) => s.setTipsEnabled);
-  return (
-    <div className="onboarding-block general-help" id="general-tours">
-      <h3 className="set-section-title">Help</h3>
-      <div className="set-row onboarding-action" id="general-whats-new">
-        <div className="onboarding-action-text">
-          <span className="set-label">What's new</span>
-          <span className="set-hint">The new features in this release.</span>
-        </div>
-        <button type="button" className="test-btn" onClick={openWhatsNew}>
-          Show
-        </button>
-      </div>
-      {/* The one welcome card again, in the corner: Got it, or Show me around. */}
-      <div className="set-row onboarding-action" id="general-welcome" data-help-row="welcome">
-        <div className="onboarding-action-text">
-          <span className="set-label">{SHOW_WELCOME_AGAIN}</span>
-          <span className="set-hint">The card from your first session, with its one-minute look around.</span>
-        </div>
-        <button type="button" className="test-btn" onClick={() => showWelcome()}>
-          Show
-        </button>
-      </div>
-      {/* The picture of how it fits together. */}
-      <div className="set-row onboarding-action" data-help-row="how-it-works">
-        <div className="onboarding-action-text">
-          <span className="set-label">{HOW_IT_WORKS_TITLE}</span>
-          <span className="set-hint">Sessions, routes, the Overview and what needs you, in one picture.</span>
-        </div>
-        <button type="button" className="test-btn" onClick={openHowItWorks}>
-          Show
-        </button>
-      </div>
-      <HowItWorks />
-      <div
-        className="set-row set-switch-row"
-        title="Small inline 💡 tips that point out features around the app. Turn them back on any time to see the ones you dismissed again."
-      >
-        <span className="notif-rule-text">
-          <span className="set-label">Show hints</span>
-          <span className="set-hint notif-rule-desc">💡 tips beside the controls they explain.</span>
-        </span>
-        {/* label wraps only the switch, so clicking the row text no longer flips it */}
-        <label className="ca-switch">
-          <input
-            type="checkbox"
-            checked={enabled}
-            onChange={(e) => {
-              setHintsEnabled(e.target.checked);
-              if (!flashSaved(e.currentTarget)) toast(e.target.checked ? "Hints re-enabled" : "Hints turned off");
-            }}
-          />
-          <span className="ca-slider" />
-        </label>
-      </div>
-      {/* Feature tips (lib/featureTips): their own switch, per browser. */}
-      <div
-        className="set-row set-switch-row"
-        id="general-feature-tips"
-        title="One short tip at a time beside a control you haven't used yet. A tip goes for good once you use its feature or dismiss it. Kept in this browser only."
-      >
-        <span className="notif-rule-text">
-          <span className="set-label">Show feature tips</span>
-          <span className="set-hint notif-rule-desc">Now and then, one line about something you haven't tried yet.</span>
-        </span>
-        <label className="ca-switch">
-          <input
-            type="checkbox"
-            checked={tipsOn}
-            onChange={(e) => {
-              setTipsEnabled(e.target.checked);
-              if (!flashSaved(e.currentTarget)) toast(e.target.checked ? "Feature tips on" : "Feature tips off");
-            }}
-          />
-          <span className="ca-slider" />
-        </label>
-      </div>
-    </div>
-  );
-}
-
-/** Card buttons: which of the three word sets a decision card's two buttons
- * use (lib/cardFace CARD_WORDS). Kept in this browser, like the theme; the
- * line under each button, which says what it will do, is the same in every
- * set. */
-function CardWordsRow() {
-  const set = useCardWordSet();
-  return (
-    <label
-      className="set-row"
-      title="The words on a decision card's two buttons. The line under each button, which says what it will do, stays the same. Kept in this browser; the phone page follows its own browser."
-    >
-      <span className="set-label">Card buttons</span>
-      <select
-        id="card-words"
-        value={set}
-        onChange={(e) => {
-          setCardWordSet(e.target.value as WordSet);
-          flashSaved(document.getElementById("card-words"));
-        }}
-      >
-        {WORD_SETS.map((k) => (
-          <option key={k} value={k}>
-            {WORD_SET_LABELS[k]}
-          </option>
-        ))}
-      </select>
-      <span className="set-hint">The words on a Needs you card's Yes and No.</span>
-    </label>
-  );
-}
-
-/** Slider position = thirds of a line (1–9 → 0.33…3); tmux gets the whole-line
- * part and the fractional residue applies client-side (setWheelDamping). */
-function ScrollSpeedRow() {
-  const [pos, setPos] = useState(3);
-  const fmt = (v: number) => String(Math.round(v * 100) / 100);
-  // "1 line", "0.33 lines", "2 lines": the unit agrees with the number.
-  const unit = (v: number) => (fmt(v) === "1" ? "line" : "lines");
-
-  useEffect(() => {
-    (async () => {
-      try {
-        const s = await api<{ speed?: number }>("/api/scroll-speed");
-        if (s?.speed) {
-          setPos(Math.round(s.speed * 3));
-          setWheelDamping(s.speed);
-        }
-      } catch {
-        /* keep the default */
+    <SettingChoiceRow
+      id="general-keep-awake"
+      group="general"
+      field="keep_awake"
+      options={KEEP_AWAKE_OPTIONS}
+      label={
+        <>
+          {KEEP_AWAKE_LABEL}
+          <InfoTip>
+            Stops this computer from going to sleep in the middle of a run; it lets go a minute and a half after the
+            last agent finishes, and at once if MindFlock stops. Closing the lid still sleeps.
+          </InfoTip>
+        </>
       }
-    })();
-  }, []);
-
-  const commit = async (p: number) => {
-    const want = p / 3;
-    try {
-      const s = await api<{ speed?: number }>("/api/scroll-speed", { json: { speed: want } });
-      if (s?.speed) {
-        setPos(Math.round(s.speed * 3));
-        setWheelDamping(s.speed);
-      }
-      // "Saved" by the row (the value already reads beside the slider).
-      if (!flashSaved(document.getElementById("scroll-speed")))
-        toast("Terminal scroll speed: " + fmt(s?.speed ?? want) + " " + unit(s?.speed ?? want));
-    } catch (err) {
-      const why = (err as Error)?.message;
-      toast("Scroll speed change failed" + (why ? ": " + why : ""));
-    }
-  };
-
-  return (
-    <label
-      className="set-row"
-      title="How many lines the mouse wheel scrolls in the terminal, in thirds of a line (0.33–3). Below 1, wheel input is damped so a notch scrolls less than a line. Applies immediately to all open terminals. The phone has its own speed (More → Scroll speed on /m)."
-    >
-      <span className="set-label">Terminal scroll speed (desktop)</span>
-      <span className="ss-row">
-        <input
-          type="range"
-          id="scroll-speed"
-          min={1}
-          max={9}
-          step={1}
-          value={pos}
-          onChange={(e) => setPos(parseInt(e.target.value, 10))}
-          onMouseUp={() => commit(pos)}
-          onTouchEnd={() => commit(pos)}
-          onKeyUp={(e) => {
-            if (e.key === "ArrowLeft" || e.key === "ArrowRight") commit(pos);
-          }}
-        />
-        <span id="scroll-speed-val" className="ss-val">{fmt(pos / 3)}</span>
-        <span className="set-hint">{unit(pos / 3)} per wheel notch</span>
-      </span>
-    </label>
+      help={line || "Stops sleep in the middle of a run; closing the lid still sleeps"}
+    />
   );
 }

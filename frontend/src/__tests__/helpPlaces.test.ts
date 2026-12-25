@@ -107,7 +107,7 @@ describe("the place registry", () => {
     for (const e of SETTINGS_SEARCH) {
       const p = HELP_PLACES.find((x) => x.label === "Settings → " + e.label);
       expect(p, e.label).toBeDefined();
-      expect(p!.reach).toEqual({ kind: "settings", screen: e.key, advanced: e.advanced });
+      expect(p!.reach).toEqual({ kind: "settings", screen: e.key });
       for (const t of e.terms) expect(p!.keywords, e.label).toContain(t);
       if (e.anchor) expect(p!.target).toBe("#settings-screens " + e.anchor);
     }

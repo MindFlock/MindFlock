@@ -170,7 +170,7 @@ describe("Settings → General → Search past sessions", () => {
     const e = SETTINGS_SEARCH.find((x) => x.anchor === "#general-session-search");
     expect(e).toBeDefined();
     expect(e!.key).toBe("general");
-    expect(e!.advanced).toBeFalsy(); // shown in basic mode, so no advanced flip
+    expect("advanced" in e!).toBe(false); // there is no mode to flip (T-061)
     expect(e!.terms).toContain("history");
   });
 });

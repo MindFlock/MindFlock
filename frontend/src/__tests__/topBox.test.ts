@@ -180,9 +180,11 @@ describe("which list the box shows", () => {
   it("\"budget\" finds the per-session budget first", async () => {
     const { searchSettings } = await import("../components/palette/settingsSearch");
     const top = searchSettings("budget", 1)[0];
-    expect(top.label).toBe("General → Per-session budget");
-    expect(top.anchor).toBe("#general-cost");
-    expect(code("components/settings/screens/General.tsx")).toContain('id="general-cost"');
+    // Its home is Accounts & limits' Spending card (SPEC §9.3, T-061).
+    expect(top.label).toBe("Accounts & limits → Per-session budget");
+    expect(top.key).toBe("spending");
+    expect(top.anchor).toBe("#accounts-session-budget");
+    expect(code("components/settings/screens/Spending.tsx")).toMatch(/id="accounts-session-budget"\s+group="general"\s+field="session_budget_usd"/);
   });
 
   it("the footer follows the state, keys the platform's way", () => {

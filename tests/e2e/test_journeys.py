@@ -69,8 +69,8 @@ def test_first_run(mf_server, page, open_app):
     """A fresh machine (never onboarded, no agent CLI) opens on the first-run
     card (Agent · Project · First task) with nothing stacked on it; Esc skips
     setup and lands on the empty Terminals view with the Finish setting up
-    chip, whose checklist lists the doctor items, offers to install what is
-    missing, and offers a New session."""
+    chip, whose list's agent row opens the checklist that lists the doctor
+    items, offers to install what is missing, and offers a New session."""
     open_app(mf_server)
 
     first = page.locator(".fr-card")
@@ -101,7 +101,12 @@ def test_first_run(mf_server, page, open_app):
     page.reload()
     expect(chip).to_contain_text("Finish setting up", timeout=15_000)
     expect(page.locator(".fr-card")).to_have_count(0)
+    # The chip opens Finish setting up (SPEC §10.2); after Skip setup its
+    # first row is the agent, which opens the Setup checklist.
     chip.click()
+    agent_row = page.locator('#finish-setup-list .fs-row[data-item="agent"]')
+    expect(agent_row).to_be_visible()
+    agent_row.click()
     card = page.locator("#setup-dialog")
     expect(card).to_be_visible()
 

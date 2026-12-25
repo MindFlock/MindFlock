@@ -1,25 +1,28 @@
-/** The Intake dialog — where sessions come from.
+/** Incoming › Arrived: the Intake window's content, now the body of the
+ * Incoming page (components/work/IncomingTab, SPEC §8.4.2, T-053).
  *
- * Ticketing, PR review and issue handling used to be three screens in Settings.
- * They don't belong there: Settings is where you configure the app once and
- * forget it, while these three are somewhere you *visit* — you come to see what
- * came in, start something by hand, or switch a queue off. Sitting in the same left
- * nav as Appearance and System logs, they were both hard to find and mixed in
- * with things that never change.
+ * Ticketing, PR review and issue handling used to be three screens in
+ * Settings, then a window of their own; they are somewhere you *visit* — you
+ * come to see what came in, start something by hand, or switch a queue off —
+ * so they are the first view of the loop Incoming › Routes › Needs you.
  *
- * So they get their own top-bar entry, and inside it a tab strip with live
- * counts, because "how much is waiting" is the question the surface exists to
- * answer and you should not have to open a tab to find out.
+ * A `ui/Segment` at the top: Tickets · Pull requests · Issues · Epics, each
+ * with its count of new items (not started yet). Each kind has the same
+ * anatomy — grouped work list whose source headings are where each source is
+ * edited (a ticket source's heading also carries its route, "New stories take
+ * [Ticket to merge ▾]", and the Auto-start switch), built from ./kit.tsx.
+ * "+ Add source" in the head and "Connect another source" at the foot are one
+ * door. Today's Auto-start tab moved onto the headings; its other controls
+ * (the three switches, sessions at once, ticket session options, what will
+ * start by itself) are behind the head's "Auto-start…" (an M dialog), so
+ * nothing the window had is gone. "File a ticket…" (filing a new ticket into
+ * a tracker; New's Ticket tab before T-051) is the Tickets head's.
  *
- * Each tab has the same anatomy — switch, grouped work list whose source
- * headings are where each source is edited, "+ Add source" in the head —
- * built from ./kit.tsx. The three legacy Settings screen keys still route here
- * (see SettingsDialog), so every old deep link lands on the right tab.
+ * The three legacy Settings screen keys still route here (see SettingsPage),
+ * so every old deep link lands on the right kind.
  */
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { useUi } from "../../state/store";
-import { DialogHead, DialogTabs, Modal } from "../Modal";
 import { AddFlowOpenCtx } from "./kit";
 import {
   prefetchIntakeMeta,
@@ -37,10 +40,14 @@ import { epicsToStart } from "./epics";
 import { PullRequestsTab } from "./PullRequestsTab";
 import { IssuesTab } from "./IssuesTab";
 import { QueueTab } from "./QueueTab";
-import { collectQueued, isQueued } from "./queue";
+import { collectQueued } from "./queue";
 import { kindsText, useIntakeSwitches } from "./switches";
 import type { RepoUse } from "./repoUses";
 import type { DraftStash } from "./addDraft";
+import { Segment } from "../ui/Segment";
+import { Dialog } from "../ui/Dialog";
+import { NewTicketPane } from "../dialogs/NewTicketPane";
+import { IncomingHead } from "../work/IncomingTab";
 
 export type IntakeTabKey = "tickets" | "epics" | "prs" | "issues" | "autostart";
 
@@ -85,7 +92,7 @@ export function parseIntakeTarget(target: string | null | undefined): {
   return { tab, focus };
 }
 
-export const TAB_KEYS: IntakeTabKey[] = ["tickets", "epics", "prs", "issues", "autostart"];
+export const TAB_KEYS: IntakeTabKey[] = ["tickets", "prs", "issues", "epics", "autostart"];
 
 /** Legacy Settings screen keys → the tab that took over from them. Kept so a
  * deep link recorded anywhere (a palette entry, a sidebar button, the welcome
@@ -96,8 +103,11 @@ export const LEGACY_SCREEN_TABS: Record<string, IntakeTabKey> = {
   issues: "issues",
 };
 
+/** The Segment's kinds, in its order (SPEC §8.4.2): Tickets · Pull
+ * requests · Issues · Epics. "autostart" stays a target (old links, "Turn
+ * on" on a setup card): it opens the Auto-start dialog. */
 const TABS: Array<{
-  key: IntakeTabKey;
+  key: Exclude<IntakeTabKey, "autostart">;
   label: string;
   /** The caps this tab's content needs, as capsGate.css matches them. */
   caps?: string;
@@ -106,48 +116,66 @@ const TABS: Array<{
   el: (p: TabProps) => React.ReactNode;
 }> = [
   { key: "tickets", label: "Tickets", el: (p) => <TicketsTab {...p} /> },
-  // Right after Tickets: epics come from the same sources (Shortcut's), and
-  // which of them auto-start is set on those sources' cards there.
-  { key: "epics", label: "Epics", el: (p) => <EpicsTab {...p} /> },
   // Git only: PR comments and issues run on their own switches and their own
   // GitHub sign-in — the pipeline boots for them with no ticket source at all —
   // so they are not locked behind connecting a tracker.
   {
     key: "prs",
-    label: "GitHub PRs",
+    label: "Pull requests",
     caps: "git",
     legacyId: "pr-review-block",
     el: (p) => <PullRequestsTab {...p} />,
   },
   {
     key: "issues",
-    label: "GitHub issues",
+    label: "Issues",
     caps: "git",
     legacyId: "git-issues-block",
     el: (p) => <IssuesTab {...p} />,
   },
-  // Last, and not the landing tab: the three tabs before it are where you set a
-  // source up, and this one only has anything to say once one of them is
-  // working. Its badge carries the answer anyway, which is the point of the
-  // counts being on the strip.
-  //
-  // "Auto-start" rather than "Queue": a queue of what, and queued behind what?
-  // The rows are here precisely because the automations would take them on their
-  // own, and the label should say that — including when the switch is off, where
-  // the tab's job is to show exactly what would go the moment you turn it on.
-  { key: "autostart", label: "Auto-start", el: (p) => <QueueTab {...p} /> },
+  // Epics come from the same sources as tickets (Shortcut's); which of them
+  // auto-start is set on those sources' headings under Tickets.
+  { key: "epics", label: "Epics", el: (p) => <EpicsTab {...p} /> },
 ];
 
-/** The Auto-start tab's badge: how many will start on their own — or, when
- * none will (auto-start off), how many are waiting, in grey.
- *
- * Its own component because it needs all three panels, and because a hook call
- * cannot be conditional on which tab we are counting. Shares `collectQueued`
- * with the tab body, so the badge and the list can never disagree. */
-function AutoStartCount({ on }: { on: boolean }) {
+type CountRow = { bucket?: string; mine?: boolean; has_session?: boolean };
+
+/** New items per kind: the rows with no session yet (for tickets, in the
+ * buckets the list shows, as the list filters them). Reads the same cached
+ * panel queries the lists use, so a count and its list never disagree, and
+ * says nothing (0) until it knows: a "0" that turns into "12" a second later
+ * reads as "nothing to do". */
+export function useIncomingCounts(): Record<Exclude<IntakeTabKey, "autostart">, number> {
+  const tickets = usePanelQuery<{ tickets?: CountRow[]; buckets?: string[]; done_buckets?: string[]; stale?: boolean }>("tickets");
+  const prs = usePanelQuery<{ prs?: CountRow[]; stale?: boolean }>("github-prs");
+  const issues = usePanelQuery<{ issues?: CountRow[]; stale?: boolean }>("github-issues");
+  const epics = useEpicsQuery();
+  const t = tickets.data;
+  const fresh = (r: CountRow) => !r.has_session;
+  return {
+    tickets: t
+      ? countInBuckets(
+          (t.tickets || []).filter(fresh),
+          visibleBuckets(t.buckets || [], t.done_buckets || [], loadShownBuckets()),
+          loadMineOnly()
+        )
+      : 0,
+    prs: (prs.data?.prs || []).filter(fresh).length,
+    issues: (issues.data?.issues || []).filter(fresh).length,
+    epics: epicsToStart(epics.data?.epics).length,
+  };
+}
+
+/** The Auto-start… button's count (today's Auto-start tab badge): how many
+ * will start by themselves, or, with auto-start off, how many wait on a
+ * switch. It shares `collectQueued` with the dialog's list (QueueTab), so the
+ * count and the list can never disagree. */
+function AutoStartCount() {
   const tickets = usePanelQuery<{ tickets?: unknown[]; stale?: boolean }>("tickets");
   const prs = usePanelQuery<{ prs?: unknown[]; stale?: boolean }>("github-prs");
   const issues = usePanelQuery<{ issues?: unknown[]; stale?: boolean }>("github-issues");
+  const sources = useTicketingSources(true).data || [];
+  const on = useIntakeSwitches(sources.length).onKinds.length > 0;
   const n = collectQueued({
     tickets: (tickets.data ?? null) as never,
     prs: (prs.data ?? null) as never,
@@ -155,82 +183,17 @@ function AutoStartCount({ on }: { on: boolean }) {
   }).length;
   if (!n) return null;
   return (
-    <span
-      className={"ik-tab-count" + (on ? "" : " muted")}
-      title={on ? n + " will start on their own" : n + " waiting — auto-start is off"}
-    >
-      {/* A word when it means something different from the other tabs'
-          "ready to start" counts: these are waiting on a switch. */}
+    <span className={"ik-tab-count" + (on ? "" : " muted")} title={on ? n + " will start on their own" : n + " waiting: auto-start is off"}>
       {on ? n : n + " waiting"}
     </span>
   );
 }
 
-/** The count badge on a tab: how many rows there need you — the ones ready
- * to start (what auto-start would take), not every row the tab lists.
- *
- * Reads the same cached panel query the tab itself uses, so opening the dialog
- * costs one fan-out per panel either way — and, for tickets, applies the same
- * bucket filter the panel does, so a ticket in a hidden bucket isn't counted. */
-function TabCount({ tab }: { tab: Exclude<IntakeTabKey, "autostart" | "epics"> }) {
-  const key = tab === "tickets" ? "tickets" : tab === "prs" ? "github-prs" : "github-issues";
-  const q = usePanelQuery<{
-    tickets?: Array<{ bucket?: string; mine?: boolean; eligible?: boolean; has_session?: boolean }>;
-    prs?: Array<{ eligible?: boolean; has_session?: boolean }>;
-    issues?: Array<{ eligible?: boolean; has_session?: boolean }>;
-    buckets?: string[];
-    done_buckets?: string[];
-    stale?: boolean;
-  }>(key as "tickets" | "github-prs" | "github-issues");
-  if (!q.data) return null;
-  const n =
-    tab === "tickets"
-      ? countInBuckets(
-          (q.data.tickets || []).filter(isQueued),
-          visibleBuckets(q.data.buckets || [], q.data.done_buckets || [], loadShownBuckets()),
-          loadMineOnly()
-        )
-      : (q.data.prs || q.data.issues || []).filter(isQueued).length;
-  // No badge at all on zero: a "0" that turns into "12" a second later reads as
-  // "nothing to do", which is the one thing this surface must not say when it
-  // doesn't know yet. An unconfigured panel 502s and stays silent too.
-  if (!n) return null;
-  // The badge counts what auto-start would take, not every row listed — the
-  // tooltip says which, so "2" over a list of 7 reads as meant (round 5).
-  const listed =
-    tab === "tickets"
-      ? countInBuckets(
-          q.data.tickets || [],
-          visibleBuckets(q.data.buckets || [], q.data.done_buckets || [], loadShownBuckets()),
-          loadMineOnly()
-        )
-      : (q.data.prs || q.data.issues || []).length;
-  return (
-    <span
-      className="ik-tab-count"
-      title={n + " ready to start — the ones auto-start would take" + (listed > n ? " (" + listed + " listed)" : "")}
-    >
-      {n}
-    </span>
-  );
-}
-
-/** The Epics tab's badge: the epics auto-start would take (eligible, no lead
- * yet) — same rule as the other tabs' counts, read from the same query the
- * tab lists, so the two can't disagree (`epicsToStart`, ./epics.ts). */
-export function EpicsCount() {
-  const q = useEpicsQuery();
-  const n = epicsToStart(q.data?.epics).length;
-  if (!n) return null;
-  const listed = (q.data?.epics || []).length;
-  return (
-    <span
-      className="ik-tab-count"
-      title={n + " ready to start — the ones auto-start would take" + (listed > n ? " (" + listed + " listed)" : "")}
-    >
-      {n}
-    </span>
-  );
+/** Arrived's count (the lower bar's "Arrived · 4", the page's "4 new"):
+ * new tickets, pull requests and issues. */
+export function useArrivedCount(): number {
+  const c = useIncomingCounts();
+  return c.tickets + c.prs + c.issues;
 }
 
 /** One line above the tabs saying what starts on its own right now: the
@@ -275,87 +238,92 @@ function AutoStartLine({
   );
 }
 
-/** Where Intake was when it last closed, so Alt+I (no target) returns there —
- * "Open session ›" closes the dialog, and coming back should not lose the tab. */
-const lastPlace: { tab: IntakeTabKey } = { tab: "tickets" };
+/** Where Incoming was when it last closed, so Alt+I (no target) returns
+ * there — "Open session ›" closes the page, and coming back should not lose
+ * the kind. */
+const lastPlace: { tab: Exclude<IntakeTabKey, "autostart"> } = { tab: "tickets" };
 
 const panelId = (t: (typeof TABS)[number]) => t.legacyId || "intake-tabpanel-" + t.key;
 
-/** The Auto-start badge, coloured by whether anything is switched on. */
-function AutoStartOn() {
-  const sources = useTicketingSources(true).data || [];
-  const p = useIntakeSwitches(sources.length);
-  return <AutoStartCount on={p.onKinds.length > 0} />;
-}
-
-/** The line under the title: what it is for, in plain words. In a simulated
- * A/B (Orla A/B, 20 personas; experiment E04 in the ux-lab report) the name
- * "Incoming work" with this line beat "Intake" 18-0 and "Intake" with a line
- * of its own 19-0. */
+/** The line under the title before anything is connected: what it is for,
+ * in plain words. In a simulated A/B (Orla A/B, 20 personas; experiment E04
+ * in the ux-lab report) the name "Incoming work" with this line beat
+ * "Intake" 18-0 and "Intake" with a line of its own 19-0. */
 export const INTAKE_LEDE =
   "Connect where your tasks live (Jira, Linear, Shortcut, Asana or GitHub). New items can start an agent by themselves, or you start them by hand.";
 
-/** `embedded`: drawn inside another dialog — no Modal of its own, no Close,
- * and its deep link comes in as `target` rather than from the store. Nothing
- * embeds it today: the top bar's Intake (Alt+I) opens it standalone on the
- * store's "intake". */
-export function IntakeDialog({ embedded = false, target: embeddedTarget = null }: { embedded?: boolean; target?: string | null } = {}) {
-  const storeOpen = useUi((s) => s.openDialog === "intake");
-  const open = embedded || storeOpen;
-  const storeTarget = useUi((s) => s.dialogTarget);
-  const target = embedded ? embeddedTarget : storeTarget;
-  const closeDialog = useUi((s) => s.closeDialog);
-  const [tab, setTab] = useState<IntakeTabKey>("tickets");
+/** The line once a source is connected (SPEC §8.4.2). */
+export const ARRIVED_LINE =
+  "Work that arrived by itself. Each source starts its items on its route; what needs you then shows in Needs you.";
+
+/** "Tickets 4": a kind and its count of new items (none at 0). */
+export const kindLabel = (label: string, n: number) => (n > 0 ? label + " " + n : label);
+
+/** Incoming › Arrived, the page's body. `target` is the store's: a kind, a
+ * legacy Settings screen key, or either with a source after a colon. */
+export function IntakeDialog({ target = null }: { target?: string | null } = {}) {
+  const open = true;
+  const [tab, setTab] = useState<Exclude<IntakeTabKey, "autostart">>("tickets");
   const [focus, setFocus] = useState("");
   const [adding, setAdding] = useState<AddIntent | null>(null);
+  // Today's Auto-start tab, as an M dialog over the page.
+  const [autoStart, setAutoStart] = useState(false);
+  // "File a ticket…": New's Ticket tab before T-051, an M dialog here.
+  const [filing, setFiling] = useState(false);
   // How many add flows are on screen (kit AddFlowShell reports itself): the
   // Tickets tab opens one by itself while there is no source yet.
   const [wizards, setWizards] = useState(0);
   const onWizard = useCallback((open: boolean) => setWizards((n) => Math.max(0, n + (open ? 1 : -1))), []);
   const model = useSettingsModel(open);
   const savedSources = useTicketingSources(open).data || [];
+  // The Tickets tab's unsaved "+ Add source" draft, kept while another kind
+  // shows; it goes with the page (its unmount drops this ref).
   const draftStash = useRef<DraftStash | null>(null);
+  const counts = useIncomingCounts();
 
-  // The target may be a tab key, one of the legacy Settings screen keys, or
-  // either with a source after a colon (see parseIntakeTarget).
+  // The target may be a kind, one of the legacy Settings screen keys, or
+  // either with a source after a colon (see parseIntakeTarget). "autostart"
+  // opens the Auto-start dialog over the kind the page was on.
   useEffect(() => {
-    if (!open) {
-      setAdding(null);
-      setFocus("");
-      draftStash.current = null;
-      return;
-    }
-    const t = target ? parseIntakeTarget(target) : { tab: lastPlace.tab, focus: "" };
-    setTab(t.tab);
+    const t = target ? parseIntakeTarget(target) : { tab: lastPlace.tab as IntakeTabKey, focus: "" };
+    if (t.tab === "autostart") {
+      setTab(lastPlace.tab);
+      setAutoStart(true);
+    } else setTab(t.tab);
     setFocus(t.focus);
-  }, [open, target]);
+    setAdding(null);
+  }, [target]);
   useEffect(() => {
     lastPlace.tab = tab;
   }, [tab]);
+  useEffect(() => () => void (draftStash.current = null), []);
 
-  // The panels are normally already warm before this dialog exists (App's
+  // The panels are normally already warm before this page exists (App's
   // useIntakeWarm), which is what makes an open land on a list rather than a
   // spinner. This is the fallback for the case that loop deliberately skips —
   // no ticketing source connected when the page loaded, then one gets
   // connected — plus a top-up for anything that went stale between warms.
   useEffect(() => {
-    if (!open) return;
     prefetchIntakePanels();
     prefetchIntakeMeta();
-  }, [open]);
-
-  if (!open) return null;
+  }, []);
 
   const switchTab = (key: IntakeTabKey, nextFocus = "") => {
+    if (key === "autostart") {
+      setAutoStart(true);
+      return;
+    }
+    setAutoStart(false);
     setTab(key);
     setFocus(nextFocus);
     setAdding(null);
   };
-  /** "+ Add source": the flow opens at the FOOT of the tab that owns the kind
-   * (the tab grows downward, nothing above it moves) and brings itself into
+  /** "+ Add source": the flow opens at the FOOT of the kind that owns it
+   * (the list grows downward, nothing above it moves) and brings itself into
    * view (AddFlowShell). */
   const startAdd = (intent: AddIntent, on?: IntakeTabKey) => {
-    if (on) setTab(on);
+    if (on && on !== "autostart") setTab(on);
+    setAutoStart(false);
     setFocus("");
     setAdding(intent);
   };
@@ -367,73 +335,78 @@ export function IntakeDialog({ embedded = false, target: embeddedTarget = null }
     endAdd: () => setAdding(null),
     draftStash,
   };
-  // What the head button adds from each tab: the kind that tab shows.
+  // What the add door adds from each kind: the kind that list shows.
   const addFrom = (): [AddIntent, IntakeTabKey] =>
     tab === "prs"
       ? [{ kind: "repo", uses: ["pr"] }, "prs"]
       : tab === "issues"
         ? [{ kind: "repo", uses: ["issue"] }, "issues"]
         : [{ kind: null }, "tickets"];
-  const panel = (
+  const add = () => {
+    const [intent, on] = addFrom();
+    startAdd(intent, on);
+  };
+  const doorOpen = !adding && wizards === 0;
+  const arrived = counts.tickets + counts.prs + counts.issues;
+  const connected = savedSources.length > 0 || counts.prs + counts.issues > 0;
+  return (
+    <SettingsCtx.Provider value={model}>
       <AddFlowOpenCtx.Provider value={onWizard}>
-        <div id="intake-panel">
-          {/* The dialog frame's title row (Modal.tsx DialogHead): title,
-              then the primary "+ Add source" and Close. Under it, one line
-              says what Incoming work is for (INTAKE_LEDE). */}
-          <DialogHead
-            title={embedded ? null : "Incoming work"}
+        <div id="intake-panel" className="inc-body" aria-labelledby="incoming-title">
+          {/* The page's title row: "Incoming", its count of new items, one
+              line, and the page's buttons. "+ Add source" is ONE door for
+              every kind of source — a tracker, or a repository with its uses
+              as ticks — gone while an add flow is open (the flow is that
+              door, already open). */}
+          <IncomingHead
+            pill={arrived > 0 ? arrived + " new" : undefined}
+            line={connected ? ARRIVED_LINE : INTAKE_LEDE}
             actions={
-              // ONE door for every kind of source — a tracker, or a
-              // repository with its uses as ticks. Gone while an add flow is
-              // open: the flow is that door, already open.
-              !adding && wizards === 0 ? (
+              <>
+                {tab === "tickets" && savedSources.length > 0 ? (
+                  <button
+                    type="button"
+                    id="intake-file-ticket"
+                    className="btn btn-ghost btn-sm"
+                    title="Write a new ticket into one of your trackers"
+                    onClick={() => setFiling(true)}
+                  >
+                    File a ticket…
+                  </button>
+                ) : null}
                 <button
                   type="button"
-                  id="intake-add-source"
-                  className="btn btn-secondary"
-                  title="Connect a tracker, or watch a GitHub repository"
-                  onClick={() => {
-                    const [intent, on] = addFrom();
-                    startAdd(intent, on);
-                  }}
+                  id="intake-autostart-btn"
+                  className="btn btn-ghost btn-sm"
+                  title="What starts by itself: the switches for tickets, PR comments and issues, how many at once, and what is next"
+                  onClick={() => setAutoStart(true)}
                 >
-                  + Add source
+                  Auto-start…
+                  <AutoStartCount />
                 </button>
-              ) : null
+                {doorOpen ? (
+                  <button
+                    type="button"
+                    id="intake-add-source"
+                    className="btn btn-secondary btn-sm"
+                    title="Connect a tracker, or watch a GitHub repository"
+                    onClick={add}
+                  >
+                    + Add source
+                  </button>
+                ) : null}
+              </>
             }
-            onClose={embedded ? undefined : closeDialog}
-            closeId="intake-close"
           />
-          {!embedded && (
-            <p className="ik-lede muted" id="intake-lede">
-              {INTAKE_LEDE}
-            </p>
-          )}
           <AutoStartLine ticketSources={savedSources.length} gotoTab={switchTab} />
-          <DialogTabs
-            id="intake-tabs"
-            label="Incoming work"
-            idPrefix="intake"
-            value={tab}
-            onChange={(k) => switchTab(k as IntakeTabKey)}
-            tabs={TABS.map((t) => ({
-              key: t.key,
-              id: "intake-tab-" + t.key,
-              controls: panelId(t),
-              label: (
-                <>
-                  {t.label}
-                  {t.key === "autostart" ? (
-                    <AutoStartOn />
-                  ) : t.key === "epics" ? (
-                    <EpicsCount />
-                  ) : (
-                    <TabCount tab={t.key as Exclude<IntakeTabKey, "autostart" | "epics">} />
-                  )}
-                </>
-              ),
-            }))}
-          />
+          <div className="inc-seg" id="intake-tabs">
+            <Segment
+              label="Kinds of incoming work"
+              value={tab}
+              onChange={(k) => switchTab(k as IntakeTabKey)}
+              options={TABS.map((t) => ({ value: t.key, id: "intake-tab-" + t.key, label: kindLabel(t.label, counts[t.key]) }))}
+            />
+          </div>
           {/* The last touched control, so a save marks it with the inline
               "Saved" cue the way Settings does (savedCue.ts). */}
           <div
@@ -447,26 +420,43 @@ export function IntakeDialog({ embedded = false, target: embeddedTarget = null }
                 className={"ik-panel" + (tab === t.key ? " active" : "")}
                 data-intake-tab={t.key}
                 // Two panels keep their legacy ids (addon CSS targets them);
-                // the rest get one so the tab can point at its panel.
+                // the rest get one so the kind can point at its panel.
                 id={panelId(t)}
                 data-caps-need={t.caps}
-                role="tabpanel"
                 aria-labelledby={"intake-tab-" + t.key}
               >
                 {tab === t.key && t.el(props)}
               </section>
             ))}
           </div>
+          {doorOpen && connected ? (
+            <div className="inc-connect">
+              <button type="button" id="intake-connect-another" className="btn btn-ghost btn-sm" onClick={add}>
+                + Connect another source
+              </button>
+              <span className="muted">GitHub issues, Jira, Linear, Shortcut, Asana</span>
+            </div>
+          ) : null}
         </div>
+        {autoStart ? (
+          <Dialog
+            size="M"
+            title="Auto-start"
+            purpose="What starts by itself, how many at once, and what will start next."
+            className="inc-autostart-dialog"
+            onCancel={() => setAutoStart(false)}
+          >
+            <div id="intake-tabpanel-autostart" data-intake-tab="autostart">
+              <QueueTab {...props} />
+            </div>
+          </Dialog>
+        ) : null}
+        {filing ? (
+          <Dialog size="M" title="File a ticket" purpose="Say what it is; it is written into the tracker you pick." onCancel={() => setFiling(false)}>
+            <NewTicketPane onClose={() => setFiling(false)} />
+          </Dialog>
+        ) : null}
       </AddFlowOpenCtx.Provider>
-  );
-  // Embedded, the host is the Modal.
-  if (embedded) return <SettingsCtx.Provider value={model}>{panel}</SettingsCtx.Provider>;
-  return (
-    <SettingsCtx.Provider value={model}>
-      <Modal id="intake-dialog" className="top-dialog" onClose={closeDialog}>
-        {panel}
-      </Modal>
     </SettingsCtx.Provider>
   );
 }
