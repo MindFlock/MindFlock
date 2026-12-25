@@ -12,7 +12,7 @@
  * fit (SPEC §5.1 "Narrow windows").
  *
  * Right-click on any bar: "Show in the bar", a checkbox per optional item of
- * that bar, then "Customize…" (Appearance › Layout). The bars themselves
+ * that bar, then "Customize…" (Appearance › Layout › Bars). The bars themselves
  * cannot be hidden.
  */
 
@@ -34,7 +34,7 @@ import { ContextMenu, Menu, useContextMenu, useMenuTrigger, type MenuEntry } fro
 import { Popover } from "../ui/Popover";
 import { Tooltip } from "../ui/Tooltip";
 import { useIsoLayoutEffect } from "../ui/placement";
-import { openSettings } from "../../lib/openSettings";
+import { openLayout } from "../customize/openLayout";
 import { isItemShown, setBarItemShown, useBarsPref, type BarsPref } from "../../state/bars";
 import {
   BAR_LABEL,
@@ -76,7 +76,7 @@ export function barMenuEntries(
   list: readonly BarItemSpec[],
   pref: BarsPref,
   toggle: (id: string, shown: boolean) => void = (id, shown) => void setBarItemShown(id, shown),
-  customize: () => void = () => openSettings("appearance"),
+  customize: () => void = () => openLayout("bars"),
 ): MenuEntry[] {
   const optional = list.filter((it) => it.bar === bar && it.optional);
   const rows: MenuEntry[] = [];

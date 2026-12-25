@@ -29,23 +29,26 @@ def _code(rel: str) -> str:
 
 def test_customize_is_sidebar_and_pane_header_and_prompts_is_its_own_dialog():
     """Customize is two pages — Sidebar and Pane header (the owner asked for a
-    customize tab for the top banner too). Prompts left Customize: it is a
+    customize tab for the top banner too), drawn since T-070 as the Sidebar
+    and Tile head cards of Settings › Appearance › Layout; the old window's
+    door ("customize") hands off to them. Prompts left Customize: it is a
     sidebar bar (switched on in Customize, like the Assistant) with its own
     Prompts dialog behind "Manage"."""
     src = _src("components/customize/CustomizeDialog.tsx")
     assert 'useUi((s) => s.openDialog === "customize")' in src
-    assert 'id="customize-dialog"' in src
-    assert 'closeId="customize-close"' in src  # DialogHead draws the ✕
-    assert "<SidebarBarsPicker />" in src
-    assert "<PaneHeaderPicker />" in src
-    assert 'className="customize-tabs" role="tablist"' in src
-    assert 'id="customize-reset"' in src
+    assert 'if (open) openLayout(page === "pane" ? "pane" : "sidebar");' in src
     assert "PromptsPanel" not in src
+    layout = _src("components/settings/screens/Layout.tsx")
+    assert "<SidebarBarsPicker />" in layout
+    assert "<PaneHeaderPicker />" in layout
+    assert 'id={"layout-reset-" + page}' in layout
+    assert "PromptsPanel" not in layout
+    assert "<LayoutCards />" in _src("components/settings/screens/Appearance.tsx")
     code = _code("components/customize/CustomizeDialog.tsx")
     assert "Outbox" not in code and '"outbox"' not in code
-    # Both close through the shared Modal shell, which leaves an Escape some
-    # child already claimed (defaultPrevented) alone.
-    assert "<Modal" in src
+    # Both close through the shared Modal shell (Settings is one), which
+    # leaves an Escape some child already claimed (defaultPrevented) alone.
+    assert "<Modal" in _src("components/settings/SettingsPage.tsx")
     assert "e.defaultPrevented" in _src("components/Modal.tsx")
     dialog = _src("components/dialogs/PromptsDialog.tsx")
     assert "export function PromptsDialog()" in dialog

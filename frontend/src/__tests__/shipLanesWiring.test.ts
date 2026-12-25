@@ -180,8 +180,11 @@ describe("no Outbox: the bell and the group header", () => {
         throw new Error(`a bare "Outbox" in ${file}: …${c.slice(Math.max(0, m.index! - 40), m.index! + 40)}…`);
       }
     }
-    // A modal: Delete / Ctrl+W must not end the session behind Customize.
-    expect(has(fn("components/customize/CustomizeDialog.tsx", "CustomizeDialog"), 'id="customize-dialog"')).toBe(true);
+    // Customize is Settings › Appearance › Layout now (T-070): the old door
+    // hands off to the page, which is a modal shell, so Delete / Ctrl+W
+    // still never end the session behind it.
+    expect(has(fn("components/customize/CustomizeDialog.tsx", "CustomizeDialog"), 'if (open) openLayout(page === "pane" ? "pane" : "sidebar");')).toBe(true);
+    expect(normCode("components/settings/SettingsPage.tsx")).toContain("<Modal");
   });
 
   it("the bell still reads the waiting list from one response", () => {

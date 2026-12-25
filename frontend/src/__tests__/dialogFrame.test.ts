@@ -67,7 +67,6 @@ describe("the dialog title row", () => {
 // default answer.
 /** A title row with Close: DialogHead, nothing hand-made. */
 const FRAMED = [
-  "components/customize/CustomizeDialog.tsx",
   "components/dialogs/MoveToRepoDialog.tsx",
   "components/dialogs/AgentSignIn.tsx",
   "components/dialogs/AssistantAgentDialog.tsx",

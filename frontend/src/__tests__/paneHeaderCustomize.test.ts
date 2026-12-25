@@ -281,17 +281,21 @@ describe("the choice is a synced pref, and Reset clears it", () => {
   });
 });
 
-describe("Customize has two pages", () => {
-  const dlg = code("components/customize/CustomizeDialog.tsx");
-  it("Sidebar and Pane header, each with an intro and a Reset", () => {
-    expect(dlg).toContain('className="customize-tabs" role="tablist"');
-    expect(dlg).toContain('label: "Sidebar"');
-    expect(dlg).toContain('label: "Pane header"');
-    expect(dlg).toContain('{cur.id === "pane" ? <PaneHeaderPicker /> : <SidebarBarsPicker />}');
+describe("Customize's two pages are Appearance › Layout's cards (T-070)", () => {
+  const layout = code("components/settings/screens/Layout.tsx");
+  it("Sidebar and Tile head, each with its one line and a Reset", () => {
+    expect(layout).toContain('title="Sidebar"');
+    expect(layout).toContain('sub="Which bars sit around your session list, and in what order"');
+    expect(layout).toContain('title="Tile head"');
+    expect(layout).toContain("<SidebarBarsPicker />");
+    expect(layout).toContain("<PaneHeaderPicker />");
     // Reset goes through resetLayout, which hands back an Undo for the toast.
-    expect(dlg).toContain("const undo = resetLayout(cur.id);");
-    expect(dlg).toContain('action: { label: "Undo", ariaLabel: "Undo the reset", onClick: undo }');
-    expect(dlg).toContain("Reset to default");
+    expect(layout).toContain("const undo = resetLayout(page);");
+    expect(layout).toContain('action: { label: "Undo", ariaLabel: "Undo the reset", onClick: undo }');
+    expect(layout).toContain("Reset to default");
+    // The old window's door lands on the card it named.
+    const dlg = code("components/customize/CustomizeDialog.tsx");
+    expect(dlg).toContain('if (open) openLayout(page === "pane" ? "pane" : "sidebar");');
   });
 
   it("the Pane header page previews the header with the real classes, words and icons", () => {
