@@ -1,6 +1,7 @@
 /** The top box (SPEC §5.6, OD-59): one box at the centre of the upper bar
  * that tells your agents, or finds. It replaced the command palette, the
- * session finder and the Router's box.
+ * session finder and the 0.x prompt window (what you sent before is
+ * Recently sent, shown in this box: "Everything you have sent…").
  *
  *   <TopBoxField />          the box as the bar shows it (TopBar's slot):
  *                            "➤ Tell your agents anything, or find a
@@ -27,7 +28,6 @@ import { useConfig, useExtensions, useFlightPlans } from "../../state/queries";
 import type { KeymapHost } from "../../lib/keymap";
 import { selectSession } from "../../lib/sessionActions";
 import { openRoutesView } from "../../lib/viewMode";
-import { openRouter } from "../../lib/promptRouter";
 import { windowName } from "../../lib/windowName";
 import { toast } from "../../lib/toast";
 import { needsYouNow } from "../../lib/needsYou";
@@ -47,6 +47,8 @@ import { PastSessionDialog } from "./PastSessionDialog";
 import { boxMode, commandHolds, exactName, EXAMPLE_TEXT, fieldRows, footerWords, looksLikeFind, settingsRowLabel } from "./omniModel";
 import { heldAsIs, placeByCue, sendAllWords, choiceWords, placeWords, type Piece, type Place } from "./thoughts";
 import { usePlacements } from "./usePlacements";
+import { namesLine, useSentView } from "./placer";
+import { RecentlySent } from "../work/RecentlySent";
 import { GRACE_MS, shownBatch, trailHead, useTrail, type TrailPiece } from "./dispatchTrail";
 import { onMac, platformKey, topBoxKey } from "./platformKeys";
 import "./topBox.css";
@@ -157,6 +159,7 @@ export function TopBox({ host }: { host: KeymapHost }) {
   const [tplVersion, setTplVersion] = useState(0);
   const trail = useTrail();
   const batch = shownBatch(trail);
+  const sentOn = useSentView((s) => s.on);
   const fieldRef = useRef<HTMLTextAreaElement | null>(null);
   const panelRef = useRef<HTMLDivElement | null>(null);
   const backTo = useRef<HTMLElement | null>(null);
@@ -176,12 +179,19 @@ export function TopBox({ host }: { host: KeymapHost }) {
     } else {
       resetPaletteScope();
       useTrail.getState().hide();
+      useSentView.getState().set(false);
       const back = backTo.current;
       backTo.current = null;
       // Focus goes back where it was, unless something else took it.
       if (back && back.isConnected && (document.activeElement === document.body || panelRef.current?.contains(document.activeElement))) back.focus?.();
     }
   }, [open]);
+
+  // Recently sent asked for (its palette row, "Everything you have sent…"):
+  // the box is empty, room to write more.
+  useEffect(() => {
+    if (open && sentOn) setText("");
+  }, [open, sentOn]);
 
   // Switched to finding while open ("Find a session…"): a fresh box.
   useEffect(() => {
@@ -261,7 +271,11 @@ export function TopBox({ host }: { host: KeymapHost }) {
   // Where each thought goes (several thoughts), and the work box (one).
   const placed = usePlacements(text, open && mode === "many", names);
   const resolve = useCallback(
-    (p: Piece): Piece => (p.to?.kind === "session" ? { ...p, to: { ...p.to, title: nameToTitle.get(p.to.title) ?? p.to.title } } : p),
+    (p: Piece): Piece => {
+      if (p.to?.kind !== "session") return p;
+      const title = (n: string) => nameToTitle.get(n) ?? n;
+      return { ...p, to: { ...p.to, title: title(p.to.title), ...(p.to.also ? { also: p.to.also.map(title) } : {}) } };
+    },
     [nameToTitle]
   );
   const close = useCallback(() => closeDialog(), [closeDialog]);
@@ -273,6 +287,8 @@ export function TopBox({ host }: { host: KeymapHost }) {
       setText("");
       close();
     },
+    // The send's toast Undo: the words come back in the box, to send elsewhere.
+    onUndo: (t) => openTopBox(t),
   });
 
   // The one thought's place: a cue (a name, "eventually", "every Friday"),
@@ -483,7 +499,7 @@ export function TopBox({ host }: { host: KeymapHost }) {
       close();
       return;
     }
-    if (batch && !text) {
+    if ((batch || sentOn) && !text) {
       if (e.key === "Enter" && !e.shiftKey) e.preventDefault();
       return;
     }
@@ -528,7 +544,7 @@ export function TopBox({ host }: { host: KeymapHost }) {
   };
 
   // --- drawing -------------------------------------------------------------------
-  const footState = batch && !text ? "sent" : many ? "many" : "list";
+  const footState = (batch || sentOn) && !text ? "sent" : many ? "many" : "list";
   const placeholder = guest ? TOP_BOX_PLACEHOLDER_GUEST : scope === "sessions" ? "Find a session — name, branch, task or device…" : TOP_BOX_PLACEHOLDER;
   const optId = (r: Row) => "palette-opt-" + rows.indexOf(r);
 
@@ -583,6 +599,7 @@ export function TopBox({ host }: { host: KeymapHost }) {
             onChange={(e) => {
               setText(e.target.value);
               if (batch) useTrail.getState().hide();
+              if (sentOn) useSentView.getState().set(false);
               if (!e.target.value.trim()) setOnePlace(false);
               setCursor(0);
             }}
@@ -591,8 +608,21 @@ export function TopBox({ host }: { host: KeymapHost }) {
           <Kbd>Esc</Kbd>
         </div>
         <div className="tbx-body" id="palette-list">
-          {batch && !text ? (
-            <Trail batch={batch.pieces} onClose={close} />
+          {sentOn ? (
+            <RecentlySent
+              onAgain={(t) => {
+                useSentView.getState().set(false);
+                setText(t);
+                setCursor(0);
+                fieldRef.current?.focus();
+              }}
+              onOpen={(title) => {
+                close();
+                selectSession(title, { open: true });
+              }}
+            />
+          ) : batch && !text ? (
+            <Trail batch={batch.pieces} />
           ) : (
             <>
               {mode === "empty" && !guest && scope !== "sessions" ? (
@@ -654,7 +684,7 @@ export function TopBox({ host }: { host: KeymapHost }) {
 /** "csv-export", "New session · in acme-api": a place, sessions by the name
  * their row shows. */
 function placeLabel(p: Place): string {
-  return p.kind === "session" ? windowName(p.title) : placeWords(p);
+  return p.kind === "session" ? namesLine([p.title, ...(p.also || [])].map(windowName)) : placeWords(p);
 }
 
 function placeIcon(p: Place): IconName {
@@ -693,7 +723,7 @@ function Previews({ pieces }: { pieces: Piece[] }) {
 }
 
 /** The trail: what you just sent, each piece with Undo while it waits. */
-function Trail({ batch, onClose }: { batch: TrailPiece[]; onClose(): void }) {
+function Trail({ batch }: { batch: TrailPiece[] }) {
   const t = useTrail();
   const [, tick] = useState(0);
   // Redraw while something waits, so Undo goes when its few seconds are up.
@@ -769,14 +799,7 @@ function Trail({ batch, onClose }: { batch: TrailPiece[]; onClose(): void }) {
           </span>
         </div>
       ))}
-      <button
-        type="button"
-        className="tbx-more"
-        onClick={() => {
-          onClose();
-          openRouter();
-        }}
-      >
+      <button type="button" className="tbx-more" onClick={() => useSentView.getState().set(true)}>
         Everything you have sent, and room to write more
         <Icon name="chev-r" size={12} />
       </button>

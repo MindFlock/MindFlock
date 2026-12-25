@@ -1,9 +1,10 @@
-"""The Router: one chat box that sends each prompt to the session it belongs to.
+"""Dispatch's placer: where a piece of text goes, the session it belongs to.
 
 ``POST /api/router/route {text}`` (routes/router.py) answers with
 :func:`route`'s pick; ``POST /api/router/send`` types the prompt into that
 session through ``/send`` (or starts a new session) and keeps a line of
-history here. docs/web-api.md "Router", docs/web-ui.md "Router".
+history here (the top box's Recently sent). docs/web-api.md and
+docs/web-ui.md "Sending to a session".
 
 :func:`route` → ``{"target": <title> | None, "new": bool, "confidence":
 "high" | "low", "reason", "choices": [≤ 3 titles], "how": "name" | "model" |
@@ -27,13 +28,12 @@ words taken off). Three steps, the first that answers wins:
    headline, rarer words worth more.
 
 ``new: true`` means the prompt reads like new work no session is on — the
-window then offers "Start a new session" (a new session is never started
-without a click). Everything above but the model call is pure; tests pass
+top box then starts a new session for it. Everything above but the model call is pure; tests pass
 their own ``ask``.
 
 The history store (``<config dir>/router.json``, ``$MINDFLOCK_ROUTER_FILE``
 in tests) keeps the last :data:`HISTORY_MAX` sends and the "Always ask
-before sending" switch, so the window survives a reload.
+before sending" switch, so Recently sent survives a reload.
 """
 
 from __future__ import annotations
