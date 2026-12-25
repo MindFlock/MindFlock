@@ -31506,11 +31506,9 @@ body.narrow .sidebar-resizer {
 
 #sidebar .device-group .dev-toggle {
   gap: 4px;
-  /* The name is never cut ("This device (preview-…"): when it and the
-     counts don't fit on one line, the counts drop under it (workspace
-     sweep, pass 2). */
-  flex-wrap: wrap;
-  row-gap: 2px;
+  /* The name is never cut ("This device (preview-…"): one that doesn't fit
+     wraps in its own column, so the caret and the counts stay on its line. */
+  flex-wrap: nowrap;
 }
 
 #sidebar .device-group .dev-caret {
@@ -31521,7 +31519,7 @@ body.narrow .sidebar-resizer {
 #sidebar .device-group .dev-name {
   font-weight: 600;
   color: var(--text);
-  flex: 0 1 auto;
+  flex: 1 1 0;
   min-width: 4em;
   /* Whole, not "…": a host longer than the rail wraps rather than cuts. */
   white-space: normal;
