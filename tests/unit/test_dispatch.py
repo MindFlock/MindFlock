@@ -429,19 +429,59 @@ def client(monkeypatch, tmp_path):
             return 200, {"sent": False, "queued": True}
         return 200, {"sent": True, "submitted": True}
 
+    #: This computer's sessions, by title (what _live_sessions reads).
+    live = {}
+    #: Starts still on their way: in flight, or waiting in the launch queue.
+    starting, queued_starts = set(), set()
+    ticket = {"mode": "made"}
+
+    def make(title, lineage):
+        live[title] = {"title": title, "lineage_id": lineage, "created_at": time.time()}
+
     async def fake_start(text, repo_path, start_anyway, request):
         created.append((text, repo_path, start_anyway))
         if "low memory" in text and not start_anyway:
             return 409, {"memory_confirm": True, "message": "Memory is low"}
-        return 202, {"title": "health-endpoint"}
+        make("health-endpoint", "lin-new-%d" % len(created))
+        return 202, {
+            "title": "health-endpoint",
+            "lineage_id": live["health-endpoint"]["lineage_id"],
+        }
 
     async def fake_remove(title):
         removed.append(title)
+        if live.pop(title, None) is None:
+            return 404, {"error": "instance not found: %s" % title}
         return 200, {"ok": True}
 
     async def fake_ticket(place, request):
         tickets.append(place["id"])
-        return 202, {"title": "sc-1443-dark-mode"}
+        title = "sc-1443-dark-mode"
+        if ticket["mode"] == "made":
+            make(title, "lin-ticket-%d" % len(tickets))
+        elif ticket["mode"] == "starting":
+            starting.add(title)
+        else:
+            queued_starts.add(title)
+        return 202, {"started": True, "title": title}
+
+    def cancel_queued(title):
+        if title in queued_starts:
+            queued_starts.discard(title)
+            return True
+        return False
+
+    monkeypatch.setattr(rt, "_live_sessions", lambda: [dict(r) for r in live.values()])
+    monkeypatch.setattr(
+        rt, "_start_waiting", lambda t: t in starting or t in queued_starts
+    )
+    monkeypatch.setattr(rt, "_cancel_queued", cancel_queued)
+    monkeypatch.setattr(rt, "STOP_SETTLE_S", 0.0)
+    monkeypatch.setattr(
+        rt, "_SWEEP", {"task": None, "pokes": 0, "checked": True, "has": False}
+    )
+    kicks = []
+    monkeypatch.setattr(rt, "_kick_stops", lambda: kicks.append(1))
 
     async def yes(scope):
         return True
@@ -464,6 +504,14 @@ def client(monkeypatch, tmp_path):
     monkeypatch.setattr(rt, "_arm", lambda b, request: armed.append(b))
     c = TestClient(server.app)
     c.rt, c.state = rt, state
+    c.live, c.starting, c.queued_starts, c.ticket, c.kicks, c.make = (
+        live,
+        starting,
+        queued_starts,
+        ticket,
+        kicks,
+        make,
+    )
     c.sent, c.created, c.removed, c.tickets, c.queues, c.armed = (
         sent,
         created,
@@ -557,7 +605,8 @@ def test_undo_on_a_new_session_after_the_grace_stops_and_removes_it(client):
     _grace(client, 0)
     b = _send(client)
     new = b["pieces"][3]
-    assert new["result"] == {"session": "health-endpoint"}
+    assert new["result"]["session"] == "health-endpoint"
+    assert new["result"]["lineage_id"] == "lin-new-1"
     r = client.post("/api/dispatch/%s/%s/undo" % (b["id"], new["id"]))
     assert r.status_code == 200, r.text
     assert client.removed == ["health-endpoint"]
@@ -698,7 +747,8 @@ def test_picking_the_ticket_starts_it_and_undo_stops_it(client):
     )
     assert r.status_code == 200, r.text
     assert client.tickets == ["SC-1443"]
-    assert r.json()["piece"]["result"] == {"session": "sc-1443-dark-mode"}
+    assert r.json()["piece"]["result"]["session"] == "sc-1443-dark-mode"
+    assert r.json()["piece"]["result"]["lineage_id"] == "lin-ticket-1"
     assert r.json()["batch"]["head"] == "6 thoughts · 6 sent"
     r = client.post("/api/dispatch/%s/%s/undo" % (b["id"], held["id"]))
     assert r.status_code == 200 and client.removed == ["sc-1443-dark-mode"]
@@ -942,3 +992,203 @@ def test_a_model_piece_keeps_its_lines():
     )
     pieces = pr.split(snippet, ROWS, ask=model_says(answer))
     assert pieces[0]["text"].endswith("if amount < 0:\n    raise ValueError")
+
+
+# --- Undo while a session is still starting -------------------------------- #
+def _sweep(c, now=None):
+    return asyncio.run(c.rt.sweep_stops(now=now))
+
+
+def _pick_ticket(c, mode):
+    """Send the example, then pick the held piece's ticket with the start in
+    ``mode``: "made", "starting" (in flight) or "queued" (waiting)."""
+    _grace(c, 0)
+    c.ticket["mode"] = mode
+    b = _send(c)
+    held = b["pieces"][4]
+    r = c.post("/api/dispatch/%s/%s/pick" % (b["id"], held["id"]), json={"choice": 1})
+    assert r.status_code == 200, r.text
+    return b, held
+
+
+def test_undo_while_the_session_is_starting_says_stopping_then_removes_it(client):
+    b, held = _pick_ticket(client, "starting")
+    assert "lineage_id" not in _piece(client, b, 4)["result"]
+    r = client.post("/api/dispatch/%s/%s/undo" % (b["id"], held["id"]))
+    assert r.status_code == 200, r.text
+    p = r.json()["piece"]
+    # Not there yet: Undo has not won, so it does not say "undone".
+    assert p["state"] == "stopping"
+    assert p["undo"]["can"] is False and p["undo"]["words"].startswith("Stopping")
+    assert p["stopping"]["session"] == "sc-1443-dark-mode"
+    assert client.kicks and len(pr.stops()) == 1
+    assert _sweep(client) == 1 and client.removed == []
+    # The session appears: the next pass removes it, and only then "undone".
+    client.starting.clear()
+    client.make("sc-1443-dark-mode", "lin-late")
+    assert _sweep(client) == 0
+    assert client.removed == ["sc-1443-dark-mode"]
+    assert "sc-1443-dark-mode" not in client.live
+    p = _piece(client, b, 4)
+    assert p["state"] == "undone" and "stopping" not in p
+    assert pr.stops() == []
+
+
+def test_undo_of_a_queued_start_calls_it_back(client):
+    b, held = _pick_ticket(client, "queued")
+    assert client.queued_starts == {"sc-1443-dark-mode"}
+    r = client.post("/api/dispatch/%s/%s/undo" % (b["id"], held["id"]))
+    assert r.status_code == 200, r.text
+    assert r.json()["piece"]["state"] == "undone"
+    assert client.queued_starts == set() and client.removed == []
+    assert pr.stops() == []
+
+
+def test_a_stop_survives_a_restart(client, monkeypatch):
+    b, held = _pick_ticket(client, "starting")
+    client.post("/api/dispatch/%s/%s/undo" % (b["id"], held["id"]))
+    # Another process: the stop is read back from the store.
+    monkeypatch.setattr(pr, "_PROCESS", "after-restart")
+    monkeypatch.setattr(
+        client.rt, "_SWEEP", {"task": None, "pokes": 0, "checked": False, "has": False}
+    )
+    assert _piece(client, b, 4)["state"] == "stopping"
+
+    async def first_event():
+        client.rt._on_event({"event": "session.updated", "session": "x"})
+        await asyncio.sleep(0)
+
+    asyncio.run(first_event())
+    assert client.kicks and client.rt._SWEEP["has"] is True
+    client.starting.clear()
+    client.make("sc-1443-dark-mode", "lin-late")
+    assert _sweep(client) == 0 and client.removed == ["sc-1443-dark-mode"]
+    assert _piece(client, b, 4)["state"] == "undone"
+
+
+def test_undo_never_removes_a_session_this_batch_did_not_make(client):
+    _grace(client, 0)
+    b = _send(client)
+    new = b["pieces"][3]
+    # Ours went away and someone else's took the same title.
+    client.live.pop("health-endpoint")
+    client.make("health-endpoint", "someone-elses")
+    r = client.post("/api/dispatch/%s/%s/undo" % (b["id"], new["id"]))
+    assert r.status_code == 200, r.text
+    assert client.removed == []
+    assert client.live["health-endpoint"]["lineage_id"] == "someone-elses"
+    assert r.json()["piece"]["state"] == "undone"
+
+
+def test_a_start_with_no_id_matches_only_a_session_made_after_it(client):
+    # A same-titled session made an hour before the start is not ours.
+    client.make("sc-1443-dark-mode", "older")
+    client.live["sc-1443-dark-mode"]["created_at"] -= 3600
+    b, held = _pick_ticket(client, "starting")
+    r = client.post("/api/dispatch/%s/%s/undo" % (b["id"], held["id"]))
+    assert r.json()["piece"]["state"] == "stopping"
+    assert _sweep(client) == 1 and client.removed == []
+    assert client.live["sc-1443-dark-mode"]["lineage_id"] == "older"
+
+
+def test_a_session_that_keeps_refusing_is_said_not_stopped(client):
+    b, held = _pick_ticket(client, "starting")
+    client.post("/api/dispatch/%s/%s/undo" % (b["id"], held["id"]))
+    later = time.time() + client.rt.STOP_GIVE_UP_S + 60
+    assert _sweep(client, now=later) == 0
+    p = _piece(client, b, 4)
+    assert p["state"] == "sent" and "could not be stopped" in p["undo_error"]
+    assert pr.stops() == []
+
+
+def test_moving_a_starting_session_away_stops_it_once_it_appears(client):
+    b, held = _pick_ticket(client, "starting")
+    r = client.post(
+        "/api/dispatch/%s/%s/move" % (b["id"], held["id"]),
+        json={"to": {"kind": "idea"}},
+    )
+    assert r.status_code == 200, r.text
+    p = r.json()["piece"]
+    assert p["to"]["kind"] == "idea" and p["state"] == "sent"
+    assert p["stopping"]["session"] == "sc-1443-dark-mode"
+    client.starting.clear()
+    client.make("sc-1443-dark-mode", "lin-late")
+    assert _sweep(client) == 0 and client.removed == ["sc-1443-dark-mode"]
+    p = _piece(client, b, 4)
+    assert p["state"] == "sent" and "stopping" not in p
+
+
+# --- The no-model split keeps what belongs together ------------------------- #
+def test_a_stack_trace_stays_with_its_thought():
+    text = (
+        "Fix the crash in csv-export:\n"
+        "Traceback (most recent call last):\n"
+        '  File "export.py", line 3, in <module>\n'
+        "    main()\n"
+        "ValueError: bad amount"
+    )
+    assert pr.sentences(text) == [text]
+    pieces = pr.split(text, ROWS, ask=no_model)
+    assert len(pieces) == 1 and pieces[0]["text"].endswith("ValueError: bad amount")
+
+
+def test_a_fenced_block_stays_whole_and_the_next_thought_splits():
+    text = (
+        "Run this in billing-export\n```\nmake build\n\nmake test\n```\n"
+        "Also update the docs."
+    )
+    got = pr.sentences(text)
+    assert got == [
+        "Run this in billing-export\n```\nmake build\n\nmake test\n```",
+        "Update the docs.",
+    ]
+
+
+def test_a_list_after_a_colon_and_a_carried_line_stay_together():
+    assert pr.sentences(
+        "Clean up worker-api:\n- remove the old flag\n- rename the queue"
+    ) == ["Clean up worker-api:\n- remove the old flag\n- rename the queue"]
+    assert pr.sentences(
+        "Make the export faster\nbecause the nightly job times out"
+    ) == ["Make the export faster\nbecause the nightly job times out"]
+    assert pr.sentences("Add a retry:\n    for i in range(3):\n        go()") == [
+        "Add a retry:\n    for i in range(3):\n        go()"
+    ]
+
+
+def test_separate_lines_still_split():
+    assert pr.sentences("Fix the login bug\nUpdate the readme\n- add a badge") == [
+        "Fix the login bug",
+        "Update the readme",
+        "- add a badge",
+    ]
+
+
+def test_a_long_message_keeps_its_rest_for_the_person(client):
+    lines = ["Fix thing number %d in csv-export." % i for i in range(1, 16)]
+    client.state["ask"] = no_model
+    _grace(client, 5)
+    b = _send(client, " ".join(lines))
+    ps = b["pieces"]
+    assert len(ps) == pr.PIECES_MAX == 12
+    rest = ps[-1]
+    assert rest["state"] == "held" and rest["to"] is None
+    assert "the rest waits here" in rest["why"]
+    # Nothing is dropped: every thought is in some piece.
+    joined = "\n".join(p["text"] for p in ps)
+    for i in range(1, 16):
+        assert "thing number %d " % i in joined
+    assert rest["text"].startswith("Fix thing number 12")
+
+
+def test_a_piece_from_before_ids_is_not_removed_blind(client):
+    _grace(client, 0)
+    b = _send(client)
+    new = b["pieces"][3]
+    # A piece written before the create's id was kept: {session} only.
+    pr.settle(b["id"], new["id"], "sent", result={"session": "health-endpoint"})
+    r = client.post("/api/dispatch/%s/%s/undo" % (b["id"], new["id"]))
+    assert r.status_code == 409 and client.removed == []
+    assert "not removed blind" in r.json()["error"]
+    p = _piece(client, b, 3)
+    assert p["state"] == "sent" and "not removed blind" in p["undo_error"]
