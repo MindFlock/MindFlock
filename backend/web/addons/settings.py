@@ -2460,19 +2460,48 @@ class SettingsAddon(Addon):
         def provider_login_close(
             name: str,
             profile: str = "",
+            discard: bool = False,
             allowed: bool = Depends(_web_auth.configure_allowed),
         ) -> JSONResponse:
             """Tear down a provider's login terminal (called when the UI closes
             the modal), so a completed login doesn't leave a stray tmux session.
             Owner only, like the terminal itself: a stranger mustn't kill a
-            sign-in in progress."""
+            sign-in in progress. ``discard=1`` (Add an account, left before it
+            finished) also removes the new account and its folder when it is
+            not signed in or is the same account as another login
+            (``profile_home.discard_new_account``; refused with a reason
+            otherwise)."""
             from backend.web.core import provider_login
 
             if not allowed:
                 return _web_auth.configure_refused()
 
             provider_login.kill_login_session(name, profile)
+            if discard and profile:
+                from backend.providers import profile_home
+
+                try:
+                    res = profile_home.discard_new_account(profile)
+                except settings_store.SettingsUnreadable:
+                    return _unreadable_response()
+                return JSONResponse({"ok": True, **res})
             return JSONResponse({"ok": True})
+
+        @router.get("/providers/{name}/login-link")
+        def provider_login_link(
+            name: str,
+            profile: str = "",
+            allowed: bool = Depends(_web_auth.configure_allowed),
+        ) -> JSONResponse:
+            """The sign-in link the login terminal printed (``{"url"}``, ""
+            until it shows one), for "Copy sign-in link". Owner only, like the
+            terminal; never logged."""
+            from backend.web.core import provider_login
+
+            if not allowed:
+                return _web_auth.configure_refused()
+            url = provider_login.login_link(name, profile)
+            return JSONResponse({"url": url})
 
         @router.post("/providers")
         def create_provider(

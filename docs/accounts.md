@@ -46,11 +46,44 @@ interactive login, in an in-app terminal, scoped to that account's config dir
 Setup's and the Installed agents card's sign-in use). The login command stays
 next to it as a copyable fallback for a terminal of your own.
 
+**Add an account** (Settings → **Accounts** → *Add an account*) is the
+three-step way to sign in a second login of Claude Code or Codex, never by
+copying a login:
+
+1. **Name** — "Work". The account's entry and its own folder are made
+   (`~/.mindflock/accounts/<id>`), with your skills, settings and MCP servers
+   in place but no login.
+2. **Sign in** — the CLI's own login runs in a small terminal under *Show
+   sign-in details* (open from the start for Claude Code, which asks two
+   questions before it prints a link); its browser page opens from there.
+   *Copy sign-in link* (`GET /api/providers/{name}/login-link?profile=<id>`)
+   copies the link the terminal printed, for a private window when your
+   browser is signed in to another account. The step watches the account's
+   folder (`GET /api/connections/accounts` → `profiles[id].identity`) and
+   reads back **"✓ Signed in as you@company.com · Team plan"** from the
+   files the CLI wrote — no network call, never a token. A login that is the
+   same account as another one (same account in the same organization or
+   workspace) reads **"That's the same account as Personal, so it adds no
+   room. Sign in with a different one."** (`same_account_as`) and adds
+   nothing.
+3. **Place in order** — where the account goes in the agent's order
+   (`PUT /api/settings/auth-profiles/pools/{agent}`).
+
+Leaving before the sign-in lands leaves nothing behind: the terminal closes
+and `POST /api/providers/{name}/login-close?profile=<id>&discard=1` removes
+the new entry and its folder (`profile_home.discard_new_account`). The
+server does that only for an account that is not signed in, or is a second
+login of one account, in a folder MindFlock made, with no session on it, not
+the default, and with no conversations of its own; anything else is kept
+and the reason is returned. While a sign-in terminal is open its account
+counts as busy, so its history is not moved under it.
+
 **CLI** — the same store, scriptable:
 
 ```console
 $ mindflock accounts add work --label 'Work'     # a second Claude login
-$ mindflock accounts login work                  # the CLI's own login, in that account's dir
+$ mindflock accounts login work                  # the CLI's own login, in that account's dir;
+                                                 # says who signed in, refuses a second login of one account
 $ mindflock accounts add or --kind openrouter --key sk-or-… --model anthropic/claude-sonnet-4.5
 $ mindflock accounts                             # list; '*' marks the default
 $ mindflock accounts use work                    # default for new sessions

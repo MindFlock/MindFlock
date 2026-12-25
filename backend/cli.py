@@ -3857,24 +3857,48 @@ def _cmd_accounts_login(args) -> int:
         return 1
     os.makedirs(auth_profiles.account_dir(profile), mode=0o700, exist_ok=True)
     from backend import providers
+    from backend.providers import profile_home
 
     try:
         cmd = providers.resolve(profile.resolved_provider()).login_command()
     except Exception:  # noqa: BLE001
         cmd = ""
     cmd = cmd or profile.resolved_provider()
+    # The same steps as the app's sign-in: the account's surroundings (skills,
+    # settings, …) are in place first, never its login; a CLI whose login
+    # wipes the current one first (codex) signs in in a staging folder and
+    # is swapped in only when the new login appeared.
+    res = profile_home.ensure(profile)
+    if not res.get("ok", True) and res.get("reason"):
+        print("note: %s" % res["reason"], file=sys.stderr)
+    staged = profile_home.staged_login_command(profile, cmd)
     print(
-        "Logging '%s' in via `%s` (%s)…"
+        "Signing '%s' in with `%s` (%s)…"
         % (pid, cmd, ", ".join("%s=%s" % (k, v) for k, v in sorted(env.items())))
     )
     # shell=True: login commands are provider-authored strings (`claude /login`);
     # stdio is inherited so the OAuth flow is fully interactive.
-    proc = subprocess.run(cmd, shell=True, env={**os.environ, **env})
-    if proc.returncode == 0:
-        print()
-        print("Done. Run sessions on it with `mindflock accounts use %s`," % pid)
-        print("or pick it per-session in the app's New dialog / session header.")
-    return proc.returncode
+    proc = subprocess.run(staged or cmd, shell=True, env={**os.environ, **env})
+    if proc.returncode != 0:
+        return proc.returncode
+    who = profile_home.identity(profile)
+    same = profile_home.same_account_as(profile)
+    print()
+    if same:
+        print(
+            "That's the same account as %s, so it adds no room. Sign in with a "
+            "different one: `mindflock accounts login %s` (or remove it: "
+            "`mindflock accounts rm %s`)." % (" and ".join(same), pid, pid)
+        )
+        return 1
+    if who and who.get("email"):
+        print(
+            "Signed in as %s"
+            % " · ".join(x for x in (who["email"], who.get("plan") or "") if x)
+        )
+    print("Done. Run sessions on it with `mindflock accounts use %s`," % pid)
+    print("or pick it per-session in the app's New dialog / session header.")
+    return 0
 
 
 def _cmd_accounts_use(args) -> int:
