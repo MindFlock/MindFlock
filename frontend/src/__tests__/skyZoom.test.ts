@@ -146,9 +146,12 @@ describe("room on the screen", () => {
     const sky = code("components/flights/SkyView.tsx");
     expect(sky).toContain("const drawerOpen = skyDrawerOpen(drawerPref);");
     expect(sky).toContain("writePref(SKY_DRAWER_KEY, v);");
-    // Folded with something perched, the tab says so.
-    expect(code("components/flights/SkyDrawer.tsx")).toContain('className={"sky-drawer-tab" + (count > 0 ? " has-perch" : "")}');
-    expect(css("components/flights/Sky.css")).toMatch(/\.sky-drawer:not\(\.open\) \.sky-drawer-tab\.has-perch \{[^}]*--tone-attention/);
+    // What needs you is the Needs you view's (T-046): the folded tab is
+    // neutral, never amber, and counts only offline agents, muted.
+    const drawer = code("components/flights/SkyDrawer.tsx");
+    expect(drawer).not.toContain("has-perch");
+    expect(drawer).toContain('{offline.length > 0 && <span className="fl-count muted">{offline.length}</span>}');
+    expect(css("components/flights/Sky.css")).not.toContain("has-perch");
   });
 
   it("the toolbar is one slim row that doesn't wrap, shedding its longest words when the main area is narrow", () => {

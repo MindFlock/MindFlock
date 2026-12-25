@@ -47,6 +47,7 @@ const TIERS: Record<string, string> = {
   "sky-drawer-tab": "quiet, a tab (Sky.css)",
   // menu rows — the Canvas stop menu's own (ui/Menu rows elsewhere)
   "fl-stopmenu-item": "menu row (StopMenu.css)",
+  "mf-mrow": "the one menu row (ui/Menu, float.css): the Canvas's search lists (QuickAdd, PlacePicker)",
   // links — button.linklike (dialogs/SetupDialog.css)
   linklike: "link",
   "sky-perch-name": "link, a name (Sky.css)",

@@ -132,8 +132,8 @@ export interface StopCatalogBodyProps {
   onDrag?(on: boolean, landed: boolean): void;
   /** Set to "Esc answers the open question" (true when it did): the Modal's. */
   escRef?: MutableRefObject<(() => boolean) | null>;
-  /** A saved route's ⋯ Edit its stops: the host puts an editable copy on the
-   * Sky (SkyView `editPlan`). Unset: no such item. */
+  /** A saved route's ⋯ Edit in Routes: the host opens it in the route editor
+   * (SkyView `editPlan`). Unset: no such item. */
   onEditPlan?(plan: FlightPlan): void;
 }
 

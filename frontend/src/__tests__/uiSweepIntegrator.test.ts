@@ -80,14 +80,14 @@ describe("the chat pill opens the chat by hand", () => {
   });
 });
 
-describe("Edit its stops reaches the floating palette too", () => {
+describe("Edit in Routes reaches the floating palette too", () => {
   it("SkyView hands editPlan to the palette, which passes it to the catalog body", () => {
     const pal = code("components/flights/SkyPalette.tsx");
     expect(pal).toContain("onEditPlan?(plan: FlightPlan): void;");
     expect(pal).toContain("onEditPlan={onEditPlan}");
     const sky = code("components/flights/SkyView.tsx");
     const at = sky.indexOf("<SkyPalette");
-    expect(sky.slice(at, sky.indexOf("/>", at))).toContain("onEditPlan={(plan) => void editPlan(plan)}");
+    expect(sky.slice(at, sky.indexOf("/>", at))).toContain("onEditPlan={editPlan}");
   });
 });
 

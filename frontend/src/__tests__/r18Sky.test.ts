@@ -33,7 +33,7 @@ vi.mock("../lib/flightsApi", async (orig) => ({ ...(await orig<typeof import("..
 vi.mock("../lib/skyGraph", async (orig) => ({ ...(await orig<typeof import("../lib/skyGraph")>()), wireIntent: intentOf }));
 
 const G = await import("../lib/groundedLines");
-const { chainColor, inPortOf, outPortOf } = await import("../lib/skyGraph");
+const { chainColor, inPortOf, outPortOf, NODE_W, TILE } = await import("../lib/skyGraph");
 const W = await import("../components/flights/useSkyWiring");
 const { HANDOFF_INK, handoffWires, nodeOfStep, panelSpot } = await import("../components/flights/SkyWires");
 const SP = await import("../components/flights/StopParts");
@@ -162,9 +162,10 @@ describe("handoff wires", () => {
 
   it("a palette or dialog floats right of its tile, or at the spot a wire was dropped", () => {
     const g = { headNode: null, nodes: A_NODES };
-    expect(panelSpot(g, "stop:s2", null)).toEqual({ x: 300 + (132 + 64) / 2 + 16, y: -6 });
+    expect(panelSpot(g, "stop:s2", null)).toEqual({ x: 300 + (132 + TILE) / 2 + 16, y: -6 });
     expect(panelSpot(g, "", null).x).toBeGreaterThan(600);
-    expect(panelSpot(g, "stop:s2", { x: 40, y: 80 })).toEqual({ x: 64, y: 48 });
+    expect(panelSpot(g, "stop:s2", { x: 40, y: 80 })).toEqual({ x: 64, y: 80 - TILE / 2 });
+    expect(panelSpot(g, "stop:s2", { x: 40, y: 80 })).toEqual({ x: 64, y: 60 });
   });
 });
 
@@ -275,7 +276,11 @@ describe("running a dropped wire", () => {
   it("palette: the route's palette opens for a stop after the tile, its tile centred on the drop (8 px grid)", async () => {
     const drop = { x: 100 + 300, y: 200 + 34 + 50 };
     await W.runWireIntent({ op: "palette", chain: "me", after: A_NODES[1].node, at: drop }, { src, at: drop }, deps());
-    expect(A.paletteAfter).toHaveBeenCalledWith(A_NODES[1].node, { x: 232, y: 16 });
+    // Centred on the drop, on the 8 px grid: (300 − NODE_W/2, 84 − 34 − TILE/2)
+    // = (252, 30) → (256, 32) at the 96 px pitch's NODE_W 96 / TILE 40 (T-046).
+    const snap = (v: number) => Math.round(v / 8) * 8;
+    expect(A.paletteAfter).toHaveBeenCalledWith(A_NODES[1].node, { x: snap(300 - NODE_W / 2), y: snap(84 - 34 - TILE / 2) });
+    expect(A.paletteAfter).toHaveBeenCalledWith(A_NODES[1].node, { x: 256, y: 32 });
   });
 
   it("split: the tile and the stops after it leave into a route placed at the drop, its tiles kept relative to it", async () => {
@@ -284,7 +289,8 @@ describe("running a dropped wire", () => {
     const drop = { x: 500, y: 700 };
     await W.runWireIntent({ op: "split", chain: "me", step: A_NODES[2].node, at: drop }, { src: { chain: A.graph, node: A_NODES[2], side: "in" }, at: drop }, d);
     expect(routes.splitOffChain).toHaveBeenCalledWith("f_a", "s3", { x: 0, y: 0 });
-    expect(d.pinAt).toHaveBeenCalledWith("flight:f_new", { x: 500 - 66, y: 700 - 32 - 34 });
+    expect(d.pinAt).toHaveBeenCalledWith("flight:f_new", { x: 500 - NODE_W / 2, y: 700 - TILE / 2 - 34 });
+    expect(d.pinAt).toHaveBeenCalledWith("flight:f_new", { x: 452, y: 646 });
     expect(routes.saveStopPositions).toHaveBeenCalledWith("f_new", { s2: { x: 150, y: 40 } });
     expect(said).toHaveBeenCalledWith("Split off “Fix (from Push)”");
   });

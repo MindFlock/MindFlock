@@ -278,7 +278,7 @@ describe("the wiring", () => {
 
   it("the shelf's drag and drop is HTML5 DnD, untouched by the marquee's pointer handling", () => {
     expect(sky).toContain("onDrop={onNewDrop}");
-    expect(sky).toContain('<main id="sky-view" className="sky" data-tool={liveTool} onDragOver={onSkyDragOver} onDrop={onSkyDrop}>');
+    expect(sky).toContain('<main id="sky-view" className="sky" data-tool={liveTool} data-still={motionOff ? "" : undefined} onDragOver={onSkyDragOver} onDrop={onSkyDrop}>');
   });
 
   it("dragging a selected line moves every selected line, each pinned", () => {

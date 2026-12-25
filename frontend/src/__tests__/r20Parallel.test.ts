@@ -348,7 +348,7 @@ describe("useSkyWiring: runWireIntent parallel", () => {
     const c = entry({ paletteParallel: vi.fn() });
     const intent = { op: "parallel" as const, chain: "lead", after: nodeOf(g, "stop:s1").node, with: nodeOf(g, "stop:s2").node, at: drop };
     await W.runWireIntent(intent, { src, at: drop }, deps(c));
-    expect(c.paletteParallel).toHaveBeenCalledWith(nodeOf(g, "stop:s2").node, { x: 232, y: 16 });
+    expect(c.paletteParallel).toHaveBeenCalledWith(nodeOf(g, "stop:s2").node, { x: 256, y: 32 });
     expect(c.paletteAfter).not.toHaveBeenCalled();
   });
 
@@ -356,7 +356,7 @@ describe("useSkyWiring: runWireIntent parallel", () => {
     const c = entry();
     const intent = { op: "parallel" as const, chain: "lead", after: nodeOf(g, "stop:s1").node, with: nodeOf(g, "stop:s2").node, at: drop };
     await W.runWireIntent(intent, { src, at: drop }, deps(c));
-    expect(c.paletteAfter).toHaveBeenCalledWith(nodeOf(g, "stop:s1").node, { x: 232, y: 16 });
+    expect(c.paletteAfter).toHaveBeenCalledWith(nodeOf(g, "stop:s1").node, { x: 256, y: 32 });
   });
 
   it("Shift-drop: the stop joins the group through the API", async () => {

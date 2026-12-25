@@ -144,6 +144,7 @@ const ALLOWED: Record<string, string> = {
   "hub-attach-btn": "icon 📎: the composer's attach",
   "diff-file-map": "a Diff toolbar tool (icon + word), the toolbar's own look",
   "fl-stopmenu-item": "a menu item (the Sky's stop menus)",
+  "mf-mrow": "the one menu row (ui/Menu, float.css) as a button: the Canvas's search lists (QuickAdd, PlacePicker)",
   "sky-tool-on": "the Sky: secondary (Sky.css)",
   "sky-zoom-btn": "the Sky: secondary, segmented (Sky.css)",
   "sky-stop-chip": "the Sky: quiet (StopShelf.css: no border or fill at rest)",
