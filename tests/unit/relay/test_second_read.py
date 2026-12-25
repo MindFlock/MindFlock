@@ -119,7 +119,7 @@ async def test_m3_registrations_never_sent_to_expire_after_a_day(
     junk = PhoneClient(BASE, pair()[1], Recorder(app, "198.51.100.77"))
     await junk.register(DEVICE_2)
     await phone.register(DEVICE)
-    assert await computer.send_card("k-review", {}) is Result.SENT  # proves it
+    assert await computer.send_card("k-review", {}) == Result.SENT  # proves it
     clock.advance(lim.unproven_ttl - 3600)
     await junk.register(DEVICE_2)  # re-registering does not restart its day
     clock.advance(3601)
@@ -158,7 +158,7 @@ async def test_m3_only_a_notification_proves_a_registration(
     from mindflock_relay.client import new_activity_id
 
     await phone.register(DEVICE, la_start_token=START)
-    assert await computer.activity("start", new_activity_id(), {}, {}) is Result.SENT
+    assert await computer.activity("start", new_activity_id(), {}, {}) == Result.SENT
     clock.advance(relay.cfg.limits.unproven_ttl + 1)
     relay.maintain()
     assert store.count() == 0
@@ -219,7 +219,7 @@ async def test_m4_bad_device_token_deletes_only_the_sending_registration(
 ):
     _, victim, attacker, sender = await attacker_and_victim(apple, store, clock)
     apple.answers[("development", DEVICE)] = ApnsResult(400, "BadDeviceToken")
-    assert await sender.send_card("k-review", {}) is Result.GONE
+    assert await sender.send_card("k-review", {}) == Result.GONE
     assert store.get(e2e.token_hash(victim[0].sender_token)) is not None
     assert store.get(e2e.token_hash(attacker[0].sender_token)) is None
 
@@ -230,7 +230,7 @@ async def test_m4_unregistered_deletes_only_the_same_environment(apple, store, c
     apple.answers[("development", DEVICE)] = ApnsResult(
         410, "Unregistered", int(clock() * 1000)
     )
-    assert await sender.send_card("k-review", {}) is Result.GONE
+    assert await sender.send_card("k-review", {}) == Result.GONE
     assert store.get(e2e.token_hash(victim[0].sender_token)) is not None
 
 
@@ -253,8 +253,10 @@ async def test_m4_dead_live_activity_addresses_touch_only_the_sender(
     apple.answers[("development", START)] = ApnsResult(400, "BadDeviceToken")
     apple.answers[("development", ACTIVITY_TOKEN)] = ApnsResult(400, "BadDeviceToken")
     sender = ComputerClient(BASE, attacker[0], a_rec, lambda: True)
-    assert await sender.activity("start", new_activity_id(), {}, {}) is Result.GONE
-    assert await sender.activity("update", a_aid, {}) is Result.GONE
+    # The attacker's registration survives (only activity addresses died), so
+    # it is told 502 apple, not gone.
+    assert await sender.activity("start", new_activity_id(), {}, {}) == Result.FAILED
+    assert await sender.activity("update", a_aid, {}) == Result.FAILED
     v_key = e2e.token_hash(victim[0].sender_token)
     assert store.get(v_key).la_start_token == START
     assert store.get_activity(v_key, aid) == ACTIVITY_TOKEN
@@ -444,7 +446,7 @@ def test_minor_the_apple_key_in_an_environment_variable_is_warned_about():
 
 async def test_minor_clear_carries_only_the_card_id(phone, computer, apple, keys):
     await phone.register(DEVICE)
-    assert await computer.send_clear("c_42") is Result.SENT
+    assert await computer.send_clear("c_42") == Result.SENT
     payload = json.loads(apple.sent[-1].payload)
     opened = e2e.PhoneInbox(keys[1]).open_notify("clear", payload["c"])
     assert opened["card"] == {"id": "c_42"}

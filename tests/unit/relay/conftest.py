@@ -63,7 +63,7 @@ class Recorder:
     async def __call__(self, url, headers, body):
         self.requests.append((url, dict(headers), body))
         resp = await self.http.post(url, headers=headers, content=body)
-        return resp.status_code, resp.content
+        return resp.status_code, resp.headers, resp.content
 
 
 def pair():

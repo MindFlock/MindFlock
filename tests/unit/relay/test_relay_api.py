@@ -39,7 +39,7 @@ async def test_health(http):
 
 async def test_register_send_unregister(phone, computer, apple, store, keys):
     assert await phone.register(DEVICE) == 200
-    assert await computer.send_card("k-permission", {"headline": "h"}) is Result.SENT
+    assert await computer.send_card("k-permission", {"headline": "h"}) == Result.SENT
     [push] = apple.sent
     assert push.env == "production" and push.token == DEVICE
     assert push.push_type == "alert" and push.topic == TOPIC and push.priority == 10
@@ -52,13 +52,13 @@ async def test_register_send_unregister(phone, computer, apple, store, keys):
     assert opened["card"] == {"headline": "h"}
     assert await phone.unregister() == 200
     assert store.get(e2e.token_hash(keys[0].sender_token)) is None
-    assert await computer.send_card("k-permission", {}) is Result.NOT_REGISTERED
+    assert await computer.send_card("k-permission", {}) == Result.NOT_REGISTERED
     assert len(apple.sent) == 1
 
 
 async def test_computer_can_unregister_too(phone, computer, store, keys):
     await phone.register(DEVICE)
-    assert await computer.unregister() is Result.SENT
+    assert await computer.unregister() == Result.SENT
     assert store.count() == 0
 
 
@@ -86,7 +86,7 @@ async def test_register_is_an_idempotent_replace(apple, store, clock, keys):
 
 async def test_background_kind_is_a_silent_push(phone, computer, apple):
     await phone.register(DEVICE)
-    assert await computer.send_card("clear", {"card_id": "c1"}) is Result.SENT
+    assert await computer.send_card("clear", {"card_id": "c1"}) == Result.SENT
     [push] = apple.sent
     payload = json.loads(push.payload)
     assert push.push_type == "background" and push.priority == 5
@@ -161,7 +161,7 @@ async def test_development_can_be_switched_off(apple, store, clock, keys):
         maintain_every=None,
     )
     rec = Recorder(app)
-    status, body = await rec(
+    status, _, body = await rec(
         BASE + "/v1/register",
         auth(keys[1].sender_token),
         json.dumps({"env": "development", "device_token": DEVICE}).encode(),
@@ -214,11 +214,11 @@ async def test_body_size_limits(http, keys, relay):
 async def test_largest_allowed_pushes_fit_apples_limit(phone, computer, apple, keys):
     await phone.register(DEVICE, la_start_token=START)
     big_card = {"t": "x" * 1900}
-    assert await computer.send_card("k-permission", big_card) is Result.SENT
+    assert await computer.send_card("k-permission", big_card) == Result.SENT
     big_state = {"t": "y" * 850}  # near the 1024-byte cap for one Live Activity blob
     assert (
         await computer.activity("start", new_activity_id(), big_state, {"t": "z" * 850})
-        is Result.SENT
+        == Result.SENT
     )
     assert all(len(p.payload) <= 4096 for p in apple.sent)
 
@@ -228,9 +228,9 @@ async def test_rate_limit_per_registration(phone, computer, apple, clock, relay)
     burst = int(relay.cfg.limits.send_burst)
     results = [await computer.send_card("k-review", {}) for _ in range(burst + 1)]
     assert results[:burst] == [Result.SENT] * burst
-    assert results[-1] is Result.RATE_LIMITED
+    assert results[-1] == Result.RATE_LIMITED
     clock.advance(1 / relay.cfg.limits.send_rate)
-    assert await computer.send_card("k-review", {}) is Result.SENT
+    assert await computer.send_card("k-review", {}) == Result.SENT
 
 
 async def test_rate_limit_answer_says_when_to_retry(http, phone, keys, relay):
@@ -260,7 +260,7 @@ async def test_one_registration_cannot_use_up_anothers_limit(app, apple, relay):
     cb = ComputerClient(BASE, b[0], rec_b, lambda: True)
     for _ in range(int(relay.cfg.limits.send_burst) + 3):
         await ca.send_card("k-review", {})
-    assert await cb.send_card("k-review", {}) is Result.SENT
+    assert await cb.send_card("k-review", {}) == Result.SENT
 
 
 async def test_rate_limit_per_source_address(apple, store, clock):
@@ -331,7 +331,7 @@ async def test_unregistered_at_apple_deletes_every_registration_with_it(
     apple.answers[DEVICE] = ApnsResult(410, "Unregistered", int(clock() * 1000))
     assert (
         await ComputerClient(BASE, one[0], rec, lambda: True).send_card("k-review", {})
-        is Result.GONE
+        == Result.GONE
     )
     assert store.count() == 1 and store.get(e2e.token_hash(other[0].sender_token))
 
@@ -341,8 +341,10 @@ async def test_a_phone_that_registered_again_after_apple_said_gone_stays(
 ):
     await phone.register(DEVICE)
     apple.answers[DEVICE] = ApnsResult(410, "ExpiredToken", int((clock() - 5) * 1000))
-    assert await computer.send_card("k-review", {}) is Result.GONE
-    assert store.count() == 1  # registered after Apple's timestamp: not deleted
+    # Registered after Apple's timestamp: not deleted, so not "gone" either:
+    # the computer must keep sending (502 apple, drop this push).
+    assert await computer.send_card("k-review", {}) == Result.FAILED
+    assert store.count() == 1
 
 
 async def test_bad_device_token_is_dead_but_wrong_topic_is_not(
@@ -350,10 +352,10 @@ async def test_bad_device_token_is_dead_but_wrong_topic_is_not(
 ):
     await phone.register(DEVICE)
     apple.answers[DEVICE] = ApnsResult(400, "DeviceTokenNotForTopic")
-    assert await computer.send_card("k-review", {}) is Result.FAILED
+    assert await computer.send_card("k-review", {}) == Result.FAILED
     assert store.count() == 1  # a relay set up for the wrong app must not wipe everyone
     apple.answers[DEVICE] = ApnsResult(400, "BadDeviceToken")
-    assert await computer.send_card("k-review", {}) is Result.GONE
+    assert await computer.send_card("k-review", {}) == Result.GONE
     assert store.count() == 0
 
 
@@ -382,7 +384,7 @@ async def test_live_activity_start_update_end(phone, computer, apple, store, key
     aid = new_activity_id()
     assert (
         await computer.activity("start", aid, {"step": 1}, {"title": "t"})
-        is Result.SENT
+        == Result.SENT
     )
     start = apple.sent[-1]
     p = json.loads(start.payload)["aps"]
@@ -405,7 +407,7 @@ async def test_live_activity_start_update_end(phone, computer, apple, store, key
 
     # The phone reports the started activity's own push address.
     assert await phone.activity_token(aid, ACTIVITY_TOKEN) == 200
-    assert await computer.activity("update", aid, {"step": 2}) is Result.SENT
+    assert await computer.activity("update", aid, {"step": 2}) == Result.SENT
     upd = apple.sent[-1]
     assert upd.token == ACTIVITY_TOKEN and upd.priority == 5
     assert set(json.loads(upd.payload)["aps"]) == {
@@ -413,16 +415,19 @@ async def test_live_activity_start_update_end(phone, computer, apple, store, key
         "event",
         "content-state",
     }
-    assert await computer.activity("end", aid, {"step": 3}) is Result.SENT
+    assert await computer.activity("end", aid, {"step": 3}) == Result.SENT
     assert apple.sent[-1].priority == 10
     reg_key = e2e.token_hash(keys[0].sender_token)
     assert store.get_activity(reg_key, aid) is None  # forgotten once ended
-    assert await computer.activity("update", aid, {"step": 4}) is Result.NOT_REGISTERED
+    assert await computer.activity("update", aid, {"step": 4}) == Result.NO_ACTIVITY
 
 
 async def test_live_activity_start_needs_a_start_address(phone, computer):
     await phone.register(DEVICE)
-    assert await computer.activity("start", new_activity_id(), {}, {}) is Result.FAILED
+    assert (
+        await computer.activity("start", new_activity_id(), {}, {})
+        == Result.NO_LIVE_ACTIVITY
+    )
 
 
 async def test_live_activity_validation(http, phone, keys):
@@ -457,11 +462,19 @@ async def test_dead_activity_address_is_dropped(phone, computer, apple, store, k
     aid = new_activity_id()
     await phone.activity_token(aid, ACTIVITY_TOKEN)
     apple.answers[ACTIVITY_TOKEN] = ApnsResult(410, "Unregistered")
-    assert await computer.activity("update", aid, {}) is Result.GONE
+    # Only the Live Activity's address died; the phone's registration stays,
+    # so the answer is 502 apple, not gone (the computer keeps sending).
+    assert await computer.activity("update", aid, {}) == Result.FAILED
     assert store.get_activity(e2e.token_hash(keys[0].sender_token), aid) is None
+    assert await computer.activity("update", aid, {}) == Result.NO_ACTIVITY
     apple.answers[START] = ApnsResult(410, "Unregistered")
-    assert await computer.activity("start", new_activity_id(), {}, {}) is Result.GONE
+    assert await computer.activity("start", new_activity_id(), {}, {}) == Result.FAILED
     assert store.get(e2e.token_hash(keys[0].sender_token)).la_start_token is None
+    assert (
+        await computer.activity("start", new_activity_id(), {}, {})
+        == Result.NO_LIVE_ACTIVITY
+    )
+    assert await computer.send_card("k-review", {}) == Result.SENT
 
 
 # --- retention --------------------------------------------------------------------

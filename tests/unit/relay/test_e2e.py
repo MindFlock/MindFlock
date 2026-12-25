@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import base64
+import hashlib
+import hmac
 import importlib.util
 import json
 import tomllib
@@ -272,7 +274,7 @@ async def test_m5_the_computer_numbers_each_activitys_states():
 
     async def post(url, headers, body):
         sent.append(json.loads(body))
-        return 202, b""
+        return 202, {}, b""
 
     client = ComputerClient("https://relay.invalid", ck, post, lambda: True)
     for event in ("start", "update", "update", "end"):
@@ -352,12 +354,109 @@ def _load_vector_maker():
     return mod
 
 
-def test_committed_vectors_match_the_code():
-    """vectors.toml is what the Swift side checks against; it must be current."""
+def test_committed_vectors_are_current():
+    """vectors.toml is what make_vectors.py writes today. This only says the
+    file is not stale; ``test_vectors_recomputed_without_e2e`` says it is right."""
     maker = _load_vector_maker()
     committed = (RELAY_DIR / "contract" / "vectors.toml").read_text()
     assert committed == maker.to_toml(maker.build())
-    v = tomllib.loads(committed)
+
+
+def _hkdf_sha256(ikm: bytes, salt: bytes, info: bytes, length: int) -> bytes:
+    """RFC 5869 by hand: Extract, then Expand."""
+    prk = hmac.new(salt, ikm, hashlib.sha256).digest()
+    out, block, n = b"", b"", 1
+    while len(out) < length:
+        block = hmac.new(prk, block + info + bytes([n]), hashlib.sha256).digest()
+        out, n = out + block, n + 1
+    return out[:length]
+
+
+def test_vectors_recomputed_without_e2e():
+    """Every value in vectors.toml from its inputs, with plain hmac/hashlib and
+    the cryptography primitives, following CONTRACT.md §2-§3 and never calling
+    e2e.py: a mistake in e2e.py that make_vectors.py copied would fail here."""
+    from cryptography.hazmat.primitives import serialization
+    from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+
+    v = tomllib.loads((RELAY_DIR / "contract" / "vectors.toml").read_text())
+    seed = lambda label: hashlib.sha256(label.encode()).digest()  # noqa: E731
+    labels = v["labels"]
+    raw = serialization.Encoding.Raw, serialization.PublicFormat.Raw
+    c_priv = X25519PrivateKey.from_private_bytes(seed(labels["computer"]))
+    p_priv = X25519PrivateKey.from_private_bytes(seed(labels["phone"]))
+    c_pub, p_pub = c_priv.public_key().public_bytes(
+        *raw
+    ), p_priv.public_key().public_bytes(*raw)
+    assert v["computer_private_hex"] == seed(labels["computer"]).hex()
+    assert v["phone_private_hex"] == seed(labels["phone"]).hex()
+    assert (v["computer_public_hex"], v["phone_public_hex"]) == (
+        c_pub.hex(),
+        p_pub.hex(),
+    )
+    shared = c_priv.exchange(p_priv.public_key())
+    assert shared == p_priv.exchange(c_priv.public_key())
+    assert v["shared_secret_hex"] == shared.hex()
+    secret = seed(labels["push_secret"])
+    assert v["push_secret_hex"] == secret.hex()
+
+    salt = b"mindflock-push/v1"
+    assert v["hkdf_salt_ascii"] == salt.decode()
+    info = lambda label: label + c_pub + p_pub + secret  # noqa: E731
+    assert v["hkdf_info_aead_hex"] == info(b"c2p aead key").hex()
+    aead_key = _hkdf_sha256(shared, salt, info(b"c2p aead key"), 32)
+    sender = _hkdf_sha256(shared, salt, info(b"relay sender token"), 32)
+    assert v["aead_key_hex"] == aead_key.hex()
+    assert v["sender_token_hex"] == sender.hex()
+    assert v["sender_token_sha256_hex"] == hashlib.sha256(sender).hexdigest()
+
+    def blob(aad: bytes, message: str, size: int, nonce: bytes) -> str:
+        body = message.encode()
+        padded = len(body).to_bytes(2, "big") + body
+        padded += bytes(size - len(padded))
+        sealed = AESGCM(aead_key).encrypt(nonce, padded, aad)
+        return base64.b64encode(b"\x01" + nonce + sealed).decode()
+
+    kind = v["kind"]
+    assert v["aad_ascii"] == f"mindflock-push/v2|notify|{kind}"
+    assert v["nonce_hex"] == seed(labels["nonce"])[:12].hex()
+    assert json.loads(v["message_json"])["v"] == v["contract_version"] == 3
+    assert v["blob_base64"] == blob(
+        v["aad_ascii"].encode(),
+        v["message_json"],
+        v["padded_size"],
+        bytes.fromhex(v["nonce_hex"]),
+    )
+    aid = v["activity_id"]
+    assert v["activity_state_aad_ascii"] == f"mindflock-push/v2|activity-state|{aid}"
+    assert v["activity_nonce_hex"] == seed(labels["activity_nonce"])[:12].hex()
+    assert v["activity_state_blob_base64"] == blob(
+        v["activity_state_aad_ascii"].encode(),
+        v["activity_state_json"],
+        v["activity_state_padded_size"],
+        bytes.fromhex(v["activity_nonce_hex"]),
+    )
+
+    mac = lambda data: hmac.new(secret, data, hashlib.sha256).hexdigest()  # noqa: E731
+    phone_proof = mac(b"mindflock-push/v2|phone key|" + p_pub)
+    computer_proof = mac(b"mindflock-push/v2|computer key|" + c_pub + p_pub)
+    assert v["phone_key_proof_hex"] == phone_proof
+    assert v["computer_key_proof_hex"] == computer_proof
+    assert json.loads(v["pair_request_push_json"]) == {
+        "push_public_key": p_pub.hex(),
+        "push_key_proof": phone_proof,
+        "push_contract": 3,
+    }
+    assert json.loads(v["pair_response_push_json"]) == {
+        "push_public_key": c_pub.hex(),
+        "push_key_proof": computer_proof,
+        "push_contract": 3,
+    }
+
+
+def test_the_vectors_open_with_the_reference_code():
+    """The other direction: e2e.py opens and checks what the vectors hold."""
+    v = tomllib.loads((RELAY_DIR / "contract" / "vectors.toml").read_text())
     keys = e2e.PushKeys(bytes.fromhex(v["aead_key_hex"]), v["sender_token_hex"])
     opened = e2e.open_sealed(keys, v["aad_ascii"].encode(), v["blob_base64"])
     assert opened["card"]["headline"] == "Example headline"
@@ -367,10 +466,11 @@ def test_committed_vectors_match_the_code():
     )
     assert state["aid"] == v["activity_id"] and state["seq"] == 1
     secret = bytes.fromhex(v["push_secret_hex"])
-    c_pub, p_pub = bytes.fromhex(v["computer_public_hex"]), bytes.fromhex(
-        v["phone_public_hex"]
+    p_pub = bytes.fromhex(v["phone_public_hex"])
+    assert (
+        e2e.accept_pair_request(secret, json.loads(v["pair_request_push_json"]))
+        == p_pub
     )
-    e2e.check_phone_key(secret, p_pub, bytes.fromhex(v["phone_key_proof_hex"]))
-    e2e.check_computer_key(
-        secret, c_pub, p_pub, bytes.fromhex(v["computer_key_proof_hex"])
-    )
+    assert e2e.accept_pair_response(
+        secret, p_pub, json.loads(v["pair_response_push_json"])
+    ) == bytes.fromhex(v["computer_public_hex"])

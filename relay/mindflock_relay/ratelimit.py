@@ -6,7 +6,9 @@ dodge the limit by moving between its /64s). The address is not kept: the
 table key is an HMAC of it under a key made fresh at every start, and an entry
 idle for ``forget_after`` seconds is dropped by the next sweep, which runs at
 least every ``Limits.sweep_every`` seconds (WHAT-THE-RELAY-SEES.md: "forgets it
-about an hour after the last call").
+about an hour after its last call, or about a day after a phone last registered
+from it": the per-source bucket for new registrations keeps an entry until it is
+full again, DECISIONS.md D13).
 
 When a table is full the least recently used entry goes first. Losing a
 partly spent bucket that way needs more than ``max_entries`` other sources

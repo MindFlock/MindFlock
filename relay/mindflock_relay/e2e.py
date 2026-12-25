@@ -3,7 +3,9 @@
 Contract version 3 (CONTRACT.md "Versions"): messages carry ``"v": 3``; the
 QR's push secret is part of the HKDF info, so a pairing that skips the key
 checks (``check_phone_key``, ``check_computer_key``) fails closed: whoever
-swapped a key still cannot derive the keys the other end uses. Unchanged since
+swapped a key still cannot derive the keys the other end uses; the pair
+request and response carry ``"push_contract": 3`` and each end refuses push
+set-up on any other value (``accept_pair_request``). Unchanged since
 version 2: every AAD and proof label (``mindflock-push/v2|…``, which names the
 AAD layout), the HKDF salt and labels, and the blob's version byte.
 
@@ -224,6 +226,83 @@ def check_computer_key(
     expected = computer_key_proof(secret, computer_public, phone_public)
     if not hmac.compare_digest(expected, proof):
         raise E2EError("the computer's key does not match the QR")
+
+
+# --- pairing: the push fields of the pair request and response (CONTRACT.md §2.7) --
+
+#: Both the pair request and the pair response carry the contract version.
+#: Version 2 had no such field, and its proofs use the same labels as version
+#: 3, so without it a version 2 end and a version 3 end would pair, derive
+#: different keys and silently get no notifications.
+CONTRACT_FIELD = "push_contract"
+
+
+def check_contract(theirs: Any) -> None:
+    """Refuse push set-up, in plain words, unless the other end speaks this
+    version. A missing field is version 2."""
+    if type(theirs) is not int or theirs != VERSION:
+        shown = theirs if type(theirs) is int else 2 if theirs is None else "unknown"
+        raise E2EError(
+            "the phone and the computer use different versions of MindFlock's "
+            f"notification code (this one {VERSION}, the other {shown}): update "
+            "the older one, then pair again to get notifications"
+        )
+
+
+def _key_hex(value: Any, what: str) -> bytes:
+    if not isinstance(value, str) or not re.fullmatch(r"[0-9a-f]{64}", value):
+        raise E2EError(f"{what} is not 64 lowercase hex characters")
+    return bytes.fromhex(value)
+
+
+def pair_request_fields(secret: bytes, phone_public: bytes) -> Dict[str, Any]:
+    """What the phone adds to the pair request (CONTRACT.md §2.2, §2.6, §2.7)."""
+    return {
+        "push_public_key": phone_public.hex(),
+        "push_key_proof": phone_key_proof(secret, phone_public).hex(),
+        CONTRACT_FIELD: VERSION,
+    }
+
+
+def pair_response_fields(
+    secret: bytes, computer_public: bytes, phone_public: bytes
+) -> Dict[str, Any]:
+    """What the computer adds to the pair response."""
+    return {
+        "push_public_key": computer_public.hex(),
+        "push_key_proof": computer_key_proof(
+            secret, computer_public, phone_public
+        ).hex(),
+        CONTRACT_FIELD: VERSION,
+    }
+
+
+def accept_pair_request(secret: bytes, fields: Dict[str, Any]) -> bytes:
+    """The computer's checks of the pair request, in order: the version, then
+    the phone's key against the QR. Returns the phone's public key; set up no
+    push if it raises."""
+    check_contract(fields.get(CONTRACT_FIELD))
+    phone_public = _key_hex(fields.get("push_public_key"), "push_public_key")
+    check_phone_key(
+        secret, phone_public, _key_hex(fields.get("push_key_proof"), "push_key_proof")
+    )
+    return phone_public
+
+
+def accept_pair_response(
+    secret: bytes, phone_public: bytes, fields: Dict[str, Any]
+) -> bytes:
+    """The phone's checks of the pair response, in the same order. Returns the
+    computer's public key; set up no push if it raises."""
+    check_contract(fields.get(CONTRACT_FIELD))
+    computer_public = _key_hex(fields.get("push_public_key"), "push_public_key")
+    check_computer_key(
+        secret,
+        computer_public,
+        phone_public,
+        _key_hex(fields.get("push_key_proof"), "push_key_proof"),
+    )
+    return computer_public
 
 
 # --- padding ------------------------------------------------------------------

@@ -114,6 +114,26 @@ class Relay:
         self.per_registration = mk(lim.send_burst, lim.send_rate)
         #: Sends per push address, whichever registrations hold it (D34).
         self.per_address = mk(lim.address_send_burst, lim.address_send_rate)
+        #: Per registration: sends that go through when its address's bucket
+        #: is empty, so strangers sharing the address cannot shut it out (D34).
+        self.per_registration_reserve = mk(
+            lim.address_reserve_burst, lim.address_reserve_rate
+        )
+        #: Starts of an unproven registration's day per source, taken before
+        #: the global bucket (D13). An entry is kept until its bucket would be
+        #: full again (a day with the defaults), never less than the hour the
+        #: other tables keep: forgetting it sooner would hand back a burst.
+        rate = lim.source_new_registration_rate
+        self.per_source_new = Buckets(
+            lim.source_new_registration_burst,
+            rate,
+            clock,
+            max(
+                lim.forget_after,
+                lim.source_new_registration_burst / rate if rate > 0 else 0,
+            ),
+            lim.max_buckets,
+        )
         #: One bucket for every caller together: every start of an unproven
         #: registration's day, a new token or a proven one moving to a new
         #: push address (D13). Never forgotten: it names no caller, and
@@ -131,8 +151,10 @@ class Relay:
         self._address_secret = os.urandom(32)
         #: Requests in progress per source (D32); an entry goes at zero.
         self.in_flight: Dict[bytes, int] = {}
-        #: The retention purge while it runs in its worker thread (D33).
+        #: The purge batch running in its worker thread, and how many requests
+        #: are waiting for it in ``settled`` (D33).
         self._purging: Optional[asyncio.Task] = None
+        self._waiting = 0
         self.proxy_warned = False
 
     def now(self) -> int:
@@ -140,52 +162,75 @@ class Relay:
 
     # --- maintenance -----------------------------------------------------------
 
-    def _retention(self, now: float) -> int:
-        """The database and log-file part of the clean-up (no rate-limit tables:
-        those belong to the event loop)."""
+    def _ttls(self) -> Tuple[int, int, int]:
         lim = self.cfg.limits
-        removed = self.store.purge(
-            int(now), lim.registration_ttl, lim.activity_ttl, lim.unproven_ttl
-        )
+        return lim.registration_ttl, lim.activity_ttl, lim.unproven_ttl
+
+    def _prune_logs(self, now: float) -> None:
         if self.cfg.log_dir not in ("", "-"):
             from .logfiles import prune
 
-            prune(self.cfg.log_dir, lim.log_days, now)
-        return removed
+            prune(self.cfg.log_dir, self.cfg.limits.log_days, now)
 
     def maintain(self) -> int:
         """Retention and forgetting, in the calling thread (tests, tools)."""
-        removed = self._retention(self.clock())
+        now = self.clock()
+        removed = self.store.purge(
+            int(now), *self._ttls(), batch=self.cfg.limits.purge_batch
+        )
+        self._prune_logs(now)
         self.sweep()
         return removed
 
     async def maintain_async(self) -> int:
-        """Retention and forgetting from the event loop: the purge and the log
-        pruning run in a worker thread (``asyncio.to_thread``), so the loop is
-        never blocked on them. While they run, ``settled`` holds back any
-        request that is about to touch the database (D33)."""
-        self._purging = asyncio.create_task(
-            asyncio.to_thread(self._retention, self.clock())
-        )
-        try:
-            removed = await self._purging
-        finally:
-            self._purging = None
+        """Retention and forgetting from the event loop (D33).
+
+        The purge runs batch by batch, each a short transaction in a worker
+        thread (``asyncio.to_thread``), so the loop is never blocked on it.
+        While a batch runs, ``settled`` holds back any request about to touch
+        the database; after each batch every request that waited runs its
+        store calls before the next batch starts, so none waits longer than
+        one batch. Log files are pruned in a thread too, without holding
+        anything back: they are not the database.
+        """
+        now = self.clock()
+        removed, more = 0, True
+        while more:
+            self._purging = asyncio.create_task(
+                asyncio.to_thread(
+                    self.store.purge_batch,
+                    int(now),
+                    *self._ttls(),
+                    self.cfg.limits.purge_batch,
+                )
+            )
+            try:
+                n, more = await self._purging
+            finally:
+                self._purging = None
+            removed += n
+            while self._waiting:  # each waiter's store calls run in one step
+                await asyncio.sleep(0)
+        await asyncio.to_thread(self._prune_logs, now)
         self.sweep()
         return removed
 
     async def settled(self) -> None:
-        """Wait, without blocking the loop, until no purge is running.
+        """Wait, without blocking the loop, until no purge batch is running.
 
         Every handler calls this after its last ``await`` and before touching
-        the store; nothing between it and the store calls yields, so a purge
+        the store; nothing between it and the store calls yields, so a batch
         cannot start in between, and the loop never waits on the store's lock.
         """
         purge = self._purging
         while purge is not None and not purge.done():
-            # ``wait`` neither raises the purge's error here nor cancels the
-            # purge if this request is cancelled.
-            await asyncio.wait({purge})
+            self._waiting += 1
+            try:
+                # ``wait`` neither raises the purge's error here nor cancels
+                # the purge if this request is cancelled.
+                await asyncio.wait({purge})
+            finally:
+                self._waiting -= 1
             purge = self._purging
 
     def address_key(self, env: str, push_address: str) -> bytes:
@@ -200,12 +245,16 @@ class Relay:
             self.per_source_register,
             self.per_registration,
             self.per_address,
+            self.per_registration_reserve,
+            self.per_source_new,
             self.new_registrations,
         ):
             table.sweep()
 
     def check_proxy(self, request: Request) -> None:
-        """Warn once when a proxy's forwarded address is being ignored (M1).
+        """Warn once when a proxy's forwarded address is being ignored (M1). One
+        of the uses of the caller's address the paragraph names ("to notice a
+        proxy that is set up wrong").
 
         uvicorn replaces the client with the X-Forwarded-For address only for a
         proxy in MFR_FORWARDED_ALLOW_IPS. A request that still carries the
@@ -315,9 +364,20 @@ class Relay:
         )
 
     async def deliver(
-        self, push: ApnsPush, out: Outcome, on_dead: Callable[[ApnsResult], None]
+        self,
+        push: ApnsPush,
+        out: Outcome,
+        on_dead: Callable[[ApnsResult], None],
+        reg_key: bytes,
     ) -> None:
-        self.limit(self.per_address, self.address_key(push.env, push.token))
+        wait = self.per_address.take(self.address_key(push.env, push.token))
+        if wait is not None:
+            # The address's bucket is empty, perhaps from strangers who hold
+            # the same address: this registration still has its own reserve,
+            # so the phone's real computer is never shut out by them (D34).
+            own = self.per_registration_reserve.take(reg_key)
+            if own is not None:
+                raise Refuse(429, "rate_limited", retry_after=int(min(wait, own)) + 1)
         result = await self.apple.send(push)
         await self.settled()  # on_dead and the caller's store calls come next
         if result.status:
@@ -328,7 +388,13 @@ class Relay:
             return
         if result.dead:
             on_dead(result)
-            raise Refuse(410, "gone")
+            if self.store.get(reg_key) is None:
+                raise Refuse(410, "gone")
+            # The registration is still there: it moved to another address
+            # or environment while the push was with Apple, registered again
+            # after Apple's 410, or only a Live Activity address died. The
+            # caller must keep sending, so this is not ``gone`` (D31).
+            raise Refuse(502, "apple")
         if result.status == 429:
             raise Refuse(429, "rate_limited", retry_after=60)
         raise Refuse(502, "apple")
@@ -424,10 +490,12 @@ async def h_register(relay: Relay, request: Request, out: Outcome):
     if known is None or (moving and known.used_at):
         # This starts an unproven registration's one day: a new token, or a
         # proven one moving to a push address Apple has not accepted for it.
-        # Every caller shares this bucket and an unproven row's day never
-        # restarts (store.upsert), so rows nobody sends to never pass
-        # burst + rate x unproven_ttl (D13). It also bounds how often the
-        # count below runs.
+        # Every caller shares the global bucket and an unproven row's day
+        # never restarts (store.upsert), so rows nobody sends to never pass
+        # burst + rate x unproven_ttl (D13). The source's own bucket comes
+        # first, so a few sources cannot drain the global one for everyone.
+        # Together they also bound how often the count below runs.
+        relay.limit(relay.per_source_new, relay.source_key(_host(request)))
         relay.limit(relay.new_registrations, b"new")
     if known is None and relay.store.count() >= lim.max_registrations:
         raise Refuse(503, "full")
@@ -506,7 +574,7 @@ async def h_send(relay: Relay, request: Request, out: Outcome):
             # only if it still holds the address the push went to (D31).
             relay.store.delete_if(reg_key, reg.device_token, reg.env)
 
-    await relay.deliver(push, out, dead)
+    await relay.deliver(push, out, dead, reg_key)
     # Apple took it: the address it went to is proven, if the registration
     # still holds it (the phone may have registered another meanwhile, D31).
     relay.store.touch(reg_key, reg.device_token, reg.env, relay.now())
@@ -562,7 +630,7 @@ async def h_activity_send(relay: Relay, request: Request, out: Outcome):
         priority = 10 if event == "end" else 5
 
         def dead(result: ApnsResult) -> None:
-            relay.store.gone_activity_token(reg_key, token)
+            relay.store.gone_activity_token(reg_key, token, reg.env)
 
     push = relay.push(
         reg.env,
@@ -572,14 +640,15 @@ async def h_activity_send(relay: Relay, request: Request, out: Outcome):
         priority,
         relay.cfg.limits.activity_expiry,
     )
-    await relay.deliver(push, out, dead)
+    await relay.deliver(push, out, dead, reg_key)
     # Not ``touch``: a Live Activity push reaches another address, so it does
-    # not prove the registration's notification address (M3).
+    # not prove the registration's notification address (M3). Both writes
+    # match the address the push went to: the phone may have sent a new one.
     now = relay.now()
     if event == "end":
-        relay.store.delete_activity(reg_key, aid)
+        relay.store.delete_activity(reg_key, aid, token)
     elif event == "update":
-        relay.store.touch_activity(reg_key, aid, now)
+        relay.store.touch_activity(reg_key, aid, token, now)
     return 202, {"ok": True}
 
 

@@ -134,6 +134,7 @@ def main(argv=None) -> int:
                     lim.registration_ttl,
                     lim.activity_ttl,
                     lim.unproven_ttl,
+                    batch=lim.purge_batch,  # holds the write lock one batch at a time
                 ),
                 "removed",
             )

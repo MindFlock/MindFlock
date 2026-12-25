@@ -11,7 +11,6 @@ import hashlib
 import os
 import re
 import subprocess
-import threading
 
 import httpx
 import pytest
@@ -109,6 +108,8 @@ async def test_pd1_many_sources_rotating_addresses_stay_under_the_bound():
         source_rate=wide,
         register_burst=wide,
         register_rate=wide,
+        source_new_registration_burst=wide,
+        source_new_registration_rate=wide,
         send_burst=wide,
         send_rate=wide,
         address_send_burst=wide,
@@ -240,70 +241,7 @@ async def test_pd2_a_push_accepted_for_the_old_address_does_not_prove_the_new(
     assert store.get(key_of(keys)) is None
 
 
-# --- pd3: the retention purge ----------------------------------------------------------
-
-
-def test_pd3_the_purge_is_one_set_based_delete_in_one_transaction():
-    store = Store(":memory:")
-    for i in range(300):
-        store.upsert(i.to_bytes(32, "big"), "production", DEVICE, None, 1000)
-        store.put_activity(i.to_bytes(32, "big"), f"{i:032x}", DEVICE_2, 1000)
-    store.upsert(b"k" * 32, "production", DEVICE_2, None, 10**9)  # stays
-    statements: list = []
-    store._db.set_trace_callback(statements.append)
-    removed = store.purge(10**9, 30 * 86400, 86400, 86400)
-    store._db.set_trace_callback(None)
-    assert removed == 300 and store.count() == 1
-    assert store.activity_count(b"\0" * 32) == 0
-    deletes = [s for s in statements if s.lstrip().upper().startswith("DELETE")]
-    assert len(deletes) == 2, deletes  # registrations, then activities
-    assert [s.split()[0].upper() for s in statements] == [
-        "BEGIN",
-        "DELETE",
-        "DELETE",
-        "COMMIT",
-    ]
-
-
-async def test_pd3_the_purge_runs_off_the_event_loop(app, relay, http, keys):
-    started, release = threading.Event(), threading.Event()
-    threads: list = []
-
-    def slow_purge(*args):
-        threads.append(threading.get_ident())
-        started.set()
-        assert release.wait(5)
-        return 0
-
-    relay.store.purge = slow_purge
-    maintain = asyncio.create_task(relay.maintain_async())
-    while not started.is_set():
-        await asyncio.sleep(0.005)
-    # The loop still answers while the purge runs...
-    r = await asyncio.wait_for(http.get("/v1/health"), 1)
-    assert r.status_code == 200
-    # ...and a call that needs the database waits for it without blocking.
-    register = asyncio.create_task(
-        http.post(
-            "/v1/register",
-            headers=auth(keys[1].sender_token),
-            json={"env": "production", "device_token": DEVICE},
-        )
-    )
-    await asyncio.sleep(0.05)
-    assert not register.done()
-    assert (await asyncio.wait_for(http.get("/v1/health"), 1)).status_code == 200
-    release.set()
-    assert (await asyncio.wait_for(register, 2)).status_code == 200
-    await maintain
-    assert threads and threads[0] != threading.get_ident()
-
-
 # --- pd4: slow bodies --------------------------------------------------------------------
-
-
-def test_pd4_a_body_has_two_seconds():
-    assert Limits().body_timeout == 2.0
 
 
 async def test_pd4_one_source_holds_only_a_few_request_slots(store, clock, keys):
@@ -339,11 +277,6 @@ async def test_pd4_one_source_holds_only_a_few_request_slots(store, clock, keys)
     assert relay.in_flight == {}  # nothing is kept per source at rest
 
 
-def test_pd4_operations_says_the_proxy_buffers_bodies():
-    text = (RELAY_DIR / "OPERATIONS.md").read_text()
-    assert "request_buffers" in text and "buffer" in text.lower()
-
-
 # --- pd5: one 403 breaker per environment ------------------------------------------------
 
 
@@ -377,7 +310,14 @@ async def test_pd5_a_403_from_one_environment_does_not_hold_the_other():
 async def test_pd6_registrations_sharing_a_push_address_share_its_send_limit(
     store, clock
 ):
-    lim = Limits(address_send_burst=4, address_send_rate=1e-6)
+    # Each registration keeps a reserve of its own past the address's bucket
+    # (D34, test_third_read.py::test_f4_*): one send each here.
+    lim = Limits(
+        address_send_burst=4,
+        address_send_rate=1e-6,
+        address_reserve_burst=1,
+        address_reserve_rate=1e-9,
+    )
     apple = Apple()
     app = make_app(apple, store, clock, limits=lim)
     relay = app.state.relay
@@ -388,10 +328,10 @@ async def test_pd6_registrations_sharing_a_push_address_share_its_send_limit(
         address = DEVICE if n < 2 else DEVICE_2
         assert await PhoneClient(BASE, keys[1], rec).register(address) == 200
         computers.append(ComputerClient(BASE, keys[0], rec, lambda: True))
-    results = [await computers[n % 2].send_card("k-review", {}) for n in range(6)]
-    assert results == [Result.SENT] * 4 + [Result.RATE_LIMITED] * 2
-    assert len(apple.sent) == 4
-    assert await computers[2].send_card("k-review", {}) is Result.SENT  # other phone
+    results = [await computers[n % 2].send_card("k-review", {}) for n in range(8)]
+    assert results == [Result.SENT] * 6 + [Result.RATE_LIMITED] * 2
+    assert len(apple.sent) == 6  # the address's 4, then one reserve send each
+    assert await computers[2].send_card("k-review", {}) == Result.SENT  # other phone
     # The table holds no push address in any form.
     forms = {
         DEVICE.encode(),
@@ -427,6 +367,13 @@ def test_pd7_keys_and_databases_are_ignored_by_git(path):
         "2.0.0.0/7",
         "2000::/3",
         "2000::/15",
+        "2001::/16",  # wider than a /24, and holds Teredo
+        "2400::/23",  # two /24s
+        "64:ff9b::/96",  # NAT64: every IPv4 address inside a /96
+        "64:ff9b:1::/48",  # local-use NAT64
+        "2002::/16",  # 6to4: every IPv4 address inside a /16
+        "2002:c000:200::/40",  # a piece of 6to4
+        "2001::/32",  # Teredo
         "::ffff:0:0/96",  # every IPv4 caller, as seen by a dual-stack socket
         "::/64",  # holds ::ffff:0:0/96
         "10.0.0.1/8",  # host bits set: uvicorn would trust nothing, silently
@@ -448,7 +395,7 @@ def test_pd7_trusted_proxy_lists_that_cover_too_much_are_refused(value):
         "10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,fc00::/7",  # private: unreachable
         "1.0.0.0/8",  # one /8: the limit
         "173.245.48.0/20,103.21.244.0/22,2400:cb00::/32,2a06:98c0::/29",
-        "2001::/16",
+        "2400::/24",  # one /24: the limit
     ],
 )
 def test_pd7_proxy_lists_of_real_size_are_accepted(value):

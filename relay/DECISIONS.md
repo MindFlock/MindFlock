@@ -5,7 +5,9 @@ Where a decision is held by a test, the test is named. D26–D30 and the changes
 D2, D4–D6, D11, D13, D15, D17 and D21 came from the second security read
 (`tests/unit/relay/test_second_read.py`). D31–D35 and the changes to D11, D13,
 D14, D17, D26 and D29 came from the lead's pre-deploy findings
-(`tests/unit/relay/test_pre_deploy.py`, contract version 3).
+(`tests/unit/relay/test_pre_deploy.py`, contract version 3). D36 and the changes to
+D13, D15, D17, D26 and D31–D34 came from the independent read of that hardening
+(`tests/unit/relay/test_third_read.py`).
 
 ## Who can read a push
 
@@ -131,8 +133,9 @@ validation errors that echo input (FastAPI's do).
 **D13. Rate limits and junk registrations.** Per registration (30 burst, 1 per 2 s),
 per push address (60 burst, 1 per 2 s, D34), per source address (120 burst, 2/s, any
 call, and at most 8 requests in progress at once, D32), a tighter one for
-register/unregister/activity-token (20 burst, 1/min), and one bucket for all callers
-together (1000 burst, 1/s) for every start of an unproven registration's day.
+register/unregister/activity-token (20 burst, 1/min), and, for every start of an
+unproven registration's day, one bucket per source (10 burst, 10 a day) and then one
+bucket for all callers together (1000 burst, 1/s).
 IPv6 addresses are cut to /48 (a site is usually given a /48 or /56, so it cannot
 dodge the limit by moving between its 65 536 /64s); IPv4 to the single address.
 Anyone can register a well-formed random token, so the table is protected by how
@@ -147,8 +150,9 @@ long junk lives rather than by who may register. The rule, as built:
   (`store.upsert`).
 - A day starts only when a sender token the relay has not seen registers, or a proven
   registration registers a new address or environment (it is then unproven again).
-  **Each start takes one token from the global bucket** (`app.h_register`); a
-  refusal leaves a proven registration on its old address.
+  **Each start takes one token from its source's bucket, then one from the global
+  bucket** (`app.h_register`); a refusal leaves a proven registration on its old
+  address.
 - So every unproven row alive at a moment had its day start within the last 86 400 s,
   each start was a distinct take from one bucket, and the bucket gives at most
   burst + rate × 86 400 takes in any 86 400 s: **at most 1000 + 1 × 86 400 = 87 400
@@ -174,14 +178,50 @@ D15): it names no caller, and forgetting it would hand out a fresh burst after e
 idle hour. With the defaults that changed nothing (1000 tokens refill in 1000 s, inside
 the hour), but the bound must not depend on that ratio; the test above, whose bucket
 refills in 12 hours, fails if the bucket is forgotten.
-The global bucket is a lever too: someone who keeps it empty slows new pairings (and
-proven phones moving to a new address) for as long as they keep at it, but phones
-already registered keep working, which is the trade for no 30-day outage. When a
-rate-limit table is full the least recently used entry goes, so losing a busy
-caller's state needs more than 100 000 other networks active since its last call.
+**The global bucket is a lever, so each source has a bucket for day starts that is
+taken first** (`source_new_registration_*`: 10 at once, then 10 a day, per IPv4
+address or IPv6 /48). Without it (the independent read): a source could register 20 at
+once and then 1 a minute, about 1440 a day, against a global refill of 86 400 a day, so
+50 sources emptied the 1000 burst and about 60 kept the bucket empty.
+What holding sign-up shut costs now: emptying the burst takes 1000 / 10 = 100
+sources; keeping it empty takes the whole refill, 86 400 / 10 = **8640 sources (IPv4
+addresses or IPv6 /48s) at it every day**. Fewer sources only slow it: N sources take
+10 × N a day, so 1000 sources leave 76 400 of the 86 400 to everyone else. IPv6 makes
+sources cheap for anyone who holds a large block: a /36 holds 4096 /48s (40 960 a day,
+under half the refill), a /35 holds 8192 (nearly all of it), a /32 holds 65 536 (all of
+it), so whoever controls an IPv6 /35 or more can still hold sign-up shut. Grouping
+IPv6 more coarsely for this bucket would put a whole provider's customers behind one
+bucket.
+Why 10 a day: a start is a new pairing (one per computer), a registration the relay
+deleted and the phone makes again, or a proven phone moving to a new push address.
+A household behind one address pairing two phones with four computers in one evening
+is 8 starts; a refusal carries `Retry-After` and the phone registers again at its next
+launch. A busy shared address (carrier-grade NAT, or a mobile carrier's /48) can see
+more than 10 new pairings in a day; the rest wait for the bucket. Registering again
+with an unchanged address starts no day and costs nothing.
+Why its entries are kept a day: forgetting an entry refills it, so a bucket forgotten
+after an hour idle would give every source a fresh 10 each hour (240 a day, and 360
+sources to drain sign-up). An entry is kept until its bucket is full again (burst /
+rate = 86 400 s, `Relay.per_source_new`) and swept the minute after; the paragraph says
+so ("or about a day after a phone last registered from it").
+`test_third_read.py::test_f1_sixty_sources_cannot_drain_sign_up_for_everyone`,
+`test_f1_a_sources_entry_is_kept_until_its_bucket_is_full_again`.
+Who an emptied global bucket still hits: new pairings; a phone whose registration was
+deleted (after Apple's 410, or an unproven one a day after it was registered) and that
+registers again, since the relay then sees a new registration; and a proven phone whose
+push address Apple changed, which stays on its old address, with its computer's pushes
+going there, until a register gets through, or until Apple answers 410 for the old
+address and the row is deleted (it is then in the group before). A phone whose
+registration stands and whose address has not changed keeps working, which is the
+trade for no 30-day outage. When a rate-limit table is full the least recently used
+entry goes, so losing a busy caller's state needs more than 100 000 other networks
+active since its last call.
 `test_relay_api.py::test_rate_limit_*`, `test_second_read.py::test_m3_*`,
 `test_pre_deploy.py::test_pd1_*`.
-Rejected: a shared rate-limit store (Redis): one instance is enough for this load,
+Rejected: a per-source bucket that is safe to forget after an hour (its burst at most
+its hourly rate): 2 at once and 2 an hour makes draining cost 3600 / 2 = 1800 sources
+and lets a household pair only two computers at once; 10 an hour would be 360 sources;
+a shared rate-limit store (Redis): one instance is enough for this load,
 and a second service holding addresses would undo D15; /64 for IPv6 (one /48
 customer has 65 536 of them); a challenge push at registration (D11); charging every
 address change, unproven ones too, to the global bucket (not needed for the bound,
@@ -201,8 +241,9 @@ one source (D32), and caps on registrations
 **D15. Network addresses are never stored.** The rate-limit tables are keyed by an HMAC
 of the address under a key made at each start (the count of a source's requests in
 progress too, D32, and that entry goes as soon as the count is zero), and entries are
-dropped an hour after their last use by a sweep that runs every minute (every bucket refills well within the
-hour, so forgetting loses nothing:
+dropped an hour after their last use by a sweep that runs every minute (every bucket but
+one refills well within the hour, so forgetting loses nothing; the per-source bucket for
+day starts keeps an entry until it is full again, a day, D13:
 `test_relay_api.py::test_forgetting_after_an_hour_loses_no_limit`,
 `test_second_read.py::test_minor_rate_limit_tables_are_swept_every_minute`). Uvicorn's access log
 is off; httpx is held to WARNING because it logs Apple URLs, which hold push addresses.
@@ -222,7 +263,12 @@ one phone paired with several computers loses them all at once, as it should. 40
 `BadDeviceToken` deletes **only the registration that sent**: anyone who knows a
 phone's address can register it as `development` and send, and Apple's sandbox then
 answers BadDeviceToken for a production address; before this fix that deleted the
-real owner's registration. Dead Live Activity start and activity addresses are
+real owner's registration. Stated, not changed: an unproven registration's
+`updated_at` is when it was first registered and never moves (D13), so one that
+registered again after Apple's 410 timestamp is still deleted; the phone's next
+register makes it anew, at the cost of a day start (`store.gone_device`,
+`test_third_read.py::test_f6_*`). Keeping the last register time for unproven rows
+would need another stored column for a narrow race. Dead Live Activity start and activity addresses are
 cleared only on the registration that sent. Development builds are refused unless the
 operator turns them on (`MFR_ALLOW_DEVELOPMENT=1`). Every deletion or proof after a
 push applies only if the registration still holds the address and environment the push
@@ -288,17 +334,27 @@ push address left for 30 days. The switch is T-153's to build; the reference cli
 
 **D26. The caller's address comes only from a proxy the operator names.** uvicorn
 believes X-Forwarded-For only from `MFR_FORWARDED_ALLOW_IPS` (default `127.0.0.1`).
-The relay refuses to start with `*`, or with a list whose entries together cover more
-than one /8 of public IPv4 (2^24 addresses) or one /16 of public IPv6 (2^112), counting
-IPv4-mapped IPv6 as IPv4 and leaving out loopback, private, CGNAT, link-local and ULA
-ranges (no caller on the internet connects from them): uvicorn takes the leftmost
-entry from a trusted peer, which a proxy that appends leaves under the caller's
-control, so a caller inside a trusted range could use a new address per request.
-`0.0.0.0/1,128.0.0.0/1` is every IPv4 address in two entries. An entry that is not
-an IP address or network is refused too: uvicorn 0.51 keeps it as a literal that
-matches no address (its `_TrustedHosts`, read in `uvicorn/middleware/proxy_headers.py`),
-so the proxy would silently not be trusted; a network with host bits set
-(`10.0.0.1/8`) is such an entry, because uvicorn parses with `ip_network(strict)`.
+The relay refuses to start with `*`, with an entry that touches a range embedding all
+of IPv4 (NAT64 `64:ff9b::/96` and `64:ff9b:1::/48`, 6to4 `2002::/16`, Teredo
+`2001::/32`: a short prefix there covers every IPv4 caller, and no proxy connects from
+them), or with a list whose entries together cover more than one /8 of public IPv4
+(2^24 addresses) or one /24 of public IPv6 (2^104; real proxy ranges are /29 to /32),
+counting IPv4-mapped IPv6 as IPv4 and leaving out loopback, private, CGNAT, link-local
+and ULA ranges (no caller on the internet connects from them). The reason, in uvicorn
+0.58.0 (the version `relay/uv.lock` pins; `_TrustedHosts.get_trusted_client_address` in
+`uvicorn/middleware/proxy_headers.py`, read here): from a trusted peer it walks
+X-Forwarded-For from the right and takes the first entry that is not itself trusted,
+and the leftmost only with `*` or when every entry is trusted. A proxy that appends
+leaves everything left of the caller's own address to the caller, so a caller whose
+address is inside a trusted range has it skipped and the address it wrote believed: a
+new address per request. `0.0.0.0/1,128.0.0.0/1` is every IPv4 address in two entries.
+`test_third_read.py::test_f8_uvicorn_believes_the_first_untrusted_entry_from_the_right`
+runs this against the uvicorn of the test environment (0.51.0, from the app's own
+lock; its `proxy_headers.py` was not compared line by line with 0.58.0's). An entry
+that is not an IP address or network is refused too: uvicorn 0.58.0 keeps it as a
+literal that matches no address (`_TrustedHosts.__init__`, `trusted_literals`), so the
+proxy would silently not be trusted; a network with host bits set (`10.0.0.1/8`) is
+such an entry, because uvicorn parses with `ip_network(strict)`.
 A real proxy is one machine or one provider's published ranges, far under either
 limit (`test_pre_deploy.py::test_pd7_proxy_lists_of_real_size_are_accepted`). A request from a private address that still
 carries X-Forwarded-For is logged once as a warning (without either address): it
@@ -360,66 +416,120 @@ send to it, move the registration to a junk address while the push was with Appl
 have the junk row marked proven (kept 30 days instead of one, against D13). 410 was
 already matched by address and environment (`gone_device`).
 `test_pre_deploy.py::test_pd2_*` (a new address, and the same address in the other
-environment). Not changed: the answer is still `410 gone` when the registration that
-sent had moved on, as before when a phone registered again after Apple's 410
-timestamp; the computer stops sending until the phone registers again, which it does
-at its next launch.
+environment). The answer follows the same rule: `410 gone` only when the sender's
+registration was deleted. When it survives Apple's answer (it moved meanwhile, it
+registered again after Apple's 410 timestamp, or only a Live Activity address died) the
+answer is `502 apple`, drop this push; before, `410` made the computer stop sending
+until the phone's next launch although nothing was deleted
+(`test_third_read.py::test_f3_*`). Live Activity rows follow the same rule: a move to a
+new address or environment deletes the registration's Live Activities (`store.upsert`:
+their addresses belong to the old install or environment), and after Apple takes an
+update or an end, `touch_activity` and `delete_activity` match the address the push
+went to, so a newer one the phone sent meanwhile stays; a dead activity address is
+cleared only while the registration is in that environment (`test_f5_*`).
 
-**D32. Slow bodies cannot hold the relay's request slots.** A caller has 2 seconds to
-send its body (at most 4096 bytes); one source (IPv4 /32, IPv6 /48) may have at most 8
-requests in progress, and the 9th is answered 429 with `Retry-After: 1` before any
-body is read. The count is kept per HMAC of the source (D15) and removed when it falls
-to zero, so nothing about a caller stays in memory after its last request ends. The
-proxy in front must buffer request bodies (OPERATIONS.md §3: Caddy's
-`request_buffers`, which per Caddy's `reverse_proxy` documentation "read[s] up to
-<size> amount of bytes from the request body into a buffer before sending it
-upstream"), so a slow client holds the proxy's connection, not one of the relay's 256
-(uvicorn 0.51 answers 503 once its open connections or running tasks reach
-`limit_concurrency`: `protocols/http/httptools_impl.py`, read here). With buffering on,
-a real request's body arrives at once, so 2 seconds loses nothing. Before, 10 seconds
-and no per-source cap let one caller hold all 256 slots by sending bodies slowly.
+**D32. Slow bodies cannot hold the relay's request slots, if only the proxy can reach
+it.** A caller has 2 seconds to send its body (at most 4096 bytes); one source (IPv4
+/32, IPv6 /48) may have at most 8 requests in progress, and the 9th is answered 429
+with `Retry-After: 1` before any body is read. The count is kept per HMAC of the source
+(D15) and removed when it falls to zero, however the request ends (an error, a
+cancellation, a client that hangs up: `test_third_read.py::test_in_flight_*`), so
+nothing about a caller stays in memory after its last request ends. The proxy in front
+must buffer request bodies (OPERATIONS.md §3: Caddy's `request_buffers`, which per
+Caddy's `reverse_proxy` documentation "read[s] up to <size> amount of bytes from the
+request body into a buffer before sending it upstream"), so a slow client holds the
+proxy's connection, not one of the relay's 256. With buffering on, a real request's body
+arrives at once, so 2 seconds loses nothing. Before, 10 seconds and no per-source cap
+let one caller hold all 256 slots by sending bodies slowly.
 `test_pre_deploy.py::test_pd4_*`, `test_second_read.py::test_minor_a_slow_body_is_cut_off`.
+Both limits rest on the proxy, and **the relay's port must be reachable from nothing
+but the proxy** (OPERATIONS.md §3, for every option). Two cases, read in uvicorn 0.58.0
+(the version `relay/uv.lock` pins; the image installs no `httptools`, so uvicorn uses
+`protocols/http/h11_impl.py`):
+- *No buffering proxy.* 8 slots per source and 2 seconds per body: each source's
+  burst of 120 calls holds its 8 slots for about 30 s, then its 2 calls a second × 2 s
+  hold 4; so 32 sources hold all 256 slots for half a minute, and 64 sources (IPv4
+  addresses or IPv6 /48s) hold them for as long as they keep going.
+- *Connections that send nothing.* uvicorn answers 503 once its open connections *or*
+  its running requests reach `limit_concurrency` (`h11_impl.py` lines 236–239), so a
+  connection counts from the moment it opens. It sets no timer on a connection before
+  its first response: the keep-alive timer is armed only in `on_response_complete`
+  (line 332), and `limit_connection_max_age` only decides keep-alive after a response
+  (line 257). 256 connections that never send a byte make it answer 503 to everyone
+  for as long as they stay open, and the relay's own limits never see them, since
+  they start only when a request reaches the app. uvicorn 0.58.0 has no setting that
+  bounds this (its `Config` parameters, read in `config.py`, include no timeout before
+  the first request). A proxy opens a connection to the relay only to forward a
+  request, so behind one this cannot happen; reachable directly, it can.
 Rejected: a lower cap (a computer sends a few pushes at once, and many phones can share
 one carrier-grade NAT address); reading the body in the proxy only (a self-hoster may
 run another proxy; the relay keeps its own bound).
 
-**D33. The retention purge is one set-based transaction in a worker thread.**
-`store.purge` runs `BEGIN IMMEDIATE`, one `DELETE` for every registration past its
-window, one `DELETE` for every Live Activity past its window or whose registration is
-gone, then `COMMIT`; the count it returns is the first `DELETE`'s `Cursor.rowcount`
-(Python's `sqlite3` documentation: "the number of modified rows for INSERT, UPDATE,
-DELETE, and REPLACE statements"; the store's connection uses `isolation_level=None`,
-with which "no transactions are implicitly opened at all", so the explicit
-`BEGIN`/`COMMIT` is the one transaction). The hourly loop runs it with
-`asyncio.to_thread`, so the event loop keeps accepting connections, reading bodies and
-answering health checks. The store has one connection behind one lock, so a request
-that touched the database while the purge held it would block the loop on that lock:
-instead every handler awaits `Relay.settled()` after its last `await` and before its
-store calls, which waits on the purge task without blocking, and nothing between that
-and the store calls yields, so no purge can start in between. Measured on the build
-laptop: purging 87 400 unproven rows from a 487 400-row file database took 1.4 s, the
-time a register or send arriving then waits. Before, the purge selected the expired
-keys, then deleted each one with two statements on the event loop: 602 statements for
-300 rows, with every request waiting. `test_pre_deploy.py::test_pd3_*`.
-Rejected: deleting in batches (more statements, and a request could see half a purge);
-a second connection for the purge (an in-memory test database is one per connection,
-and a write from a handler would still wait on SQLite's lock inside the loop).
+**D33. The retention purge runs in short batches in a worker thread, and requests run
+between them.** `store.purge_batch` is one transaction: `BEGIN IMMEDIATE`, a `SELECT`
+of at most 500 registrations past their window (`Limits.purge_batch`; the
+`registrations_age` index on `(used_at, updated_at)` serves it), one `DELETE` of their
+Live Activities and one of them, one `DELETE` of at most 500 Live Activities past their
+own window (`activities_updated` index), then `COMMIT` (the store's connection uses
+`isolation_level=None`, with which Python's `sqlite3` "no transactions are implicitly
+opened at all", so the explicit `BEGIN`/`COMMIT` is the one transaction). The hourly
+loop runs batch after batch, each with `asyncio.to_thread`, so the event loop keeps
+accepting connections, reading bodies and answering health checks. The store has one
+connection behind one lock, so a request that touched the database while a batch held
+it would block the loop on that lock: instead every handler awaits `Relay.settled()`
+after its last `await` and before its store calls, which waits on the running batch
+without blocking, and nothing between that and the store calls yields. After each
+batch the loop lets every waiting request run its store calls (each does them in one
+step) before it starts the next, so **no request waits for more than one batch**.
+Measured on the build laptop (WSL2, a disk other work shares), a 487 400-row file
+database with 87 400 expired rows: a batch of 500 took a median of 20–45 ms and at most
+40–110 ms in most runs; in runs while other work used the disk, single batches took
+0.6–1.8 s, which is SQLite's `fsync` at `COMMIT` (with `synchronous = NORMAL` the tail
+shrank, so the disk, not the batch, sets it; a register's own commit waits for the same
+`fsync`). The whole purge took 3.5–12 s in batches against 1.3 s as one transaction,
+which every request used to wait for in full (`test_third_read.py::test_f13_*`, on a
+file database through `maintain_async`). Deleted rows are independent, a registration
+goes with its Live Activities in one batch, and an orphaned Live Activity still goes
+`activity_ttl` after its last update. Log files are pruned in a thread after the
+batches, holding nothing back. The operator's `purge` command runs the same batches, so
+it holds SQLite's write lock one batch at a time and a request waits on it (up to
+SQLite's 5-second busy timeout in Python's `sqlite3`) for one batch at most.
+Rejected: one transaction for the whole purge (every request waited behind it, 1.3 s
+on the laptop and more under load); a second connection for the purge (an in-memory
+test database is one per connection, and a write from a handler would still wait on
+SQLite's lock inside the loop); `synchronous = NORMAL` (shorter batches, but a power
+cut could undo a committed unregister).
 `store.upsert` relies on SQLite evaluating every `SET` expression from the row as it
 was ("all scalar expressions are evaluated before any assignments are made",
 sqlite.org/lang_update.html).
 
-**D34. A send limit per push address.** Up to 32 registrations may hold one push
-address (D13), each with its own send bucket, so one phone could be sent 32 times the
-per-registration rate, and someone who registered a known address under their own
-tokens (D11) could add to it. Every send (notification or Live Activity) also takes
-from a bucket for the address it goes to and its environment: 60 burst, 1 per 2 s.
+**D34. A send limit per push address, with a small reserve per registration.** Up to
+32 registrations may hold one push address (D13), each with its own send bucket, so one
+phone could be sent 32 times the per-registration rate, and someone who registered a
+known address under their own tokens (D11) could add to it. Every send (notification or
+Live Activity) also takes from a bucket for the address it goes to and its environment:
+60 burst, 1 per 2 s. When that bucket is empty the send may still go on a reserve of
+the sending registration's own: 10 burst, 1 a minute (`address_reserve_*`). Without the
+reserve (the independent read), one registration of a stranger who holds a victim's
+push address could send at 1 per 2 s and keep the address's bucket empty, and the
+victim's real computer got 429 for every note; the stranger's row also becomes proven
+from Apple's answers, so "proven" does not tell the two apart, and the reserve is
+given to every registration (a new real pairing must get its first note through too).
+What a flood of one address costs the phone now: the address's 60 and 1 per 2 s, plus
+10 and 1 a minute for each registration that holds it, at most 32 (32 a minute): about
+1 a second at most, against 16 a second if each registration's own send bucket counted.
+The phone's real computer always has its reserve, so its notes still go, at least one a
+minute after a burst of 10. `test_third_read.py::test_f4_*`.
 The bucket's key is an HMAC of the environment and address under a key made at each
 start and never written, so the table holds no push address in any form a reader of
 the process's memory could match without that key, and an entry idle an hour is
 dropped by the minute sweep, like every other bucket (D15). Nothing about it is
 logged. `test_pre_deploy.py::test_pd6_registrations_sharing_a_push_address_share_its_send_limit`.
 Rejected: keying by SHA-256 of the address (anyone holding an address could find its
-entry); a lower rate (a phone paired with several busy computers).
+entry); a lower rate (a phone paired with several busy computers); letting a
+registration past the address's bucket on its own send bucket (30 burst, 1 per 2 s: 32
+of them are the spam this limit is for); the reserve only for proven registrations
+(the stranger's are proven too, and a new real pairing would be shut out).
 
 **D35. The QR's push secret is part of the key derivation (contract version 3).** The
 HKDF info is `label ‖ computer_public ‖ phone_public ‖ push_secret`. D28's checks are a
@@ -437,9 +547,31 @@ not need it: the salt, the HKDF labels, every AAD and proof label (they still re
 `mindflock-push/v2|…` and name their own layout), and the blob's version byte.
 `test_pre_deploy.py::test_pd7_a_skipped_key_check_fails_closed`,
 `test_pd7_derive_needs_the_qr_secret`, `test_pd7_contract_version_3_refuses_version_2_messages`,
-`test_e2e.py::test_committed_vectors_match_the_code`.
+`test_e2e.py::test_vectors_recomputed_without_e2e` (every vector rebuilt with plain
+`hmac`/`hashlib` and the `cryptography` primitives, never `e2e.py`).
 Rejected: putting the secret in the salt or the input keying material (equally sound,
 and arguably cleaner, since HKDF-Extract then keys HMAC with a secret; the lead asked
 for the info, and either way every implementation changes once); renaming the AAD
 prefix to `v3` (every T-151/T-157 constant would change for no gain, since keys from
 version 2 cannot open version 3 notes anyway).
+
+## From the independent read of the hardening
+
+**D36. The pair request and response carry the contract version, and a mismatch is
+refused in plain words** (CONTRACT.md §2.7: `"push_contract": 3`; reference
+`e2e.accept_pair_request`, `accept_pair_response`). A version 2 end and a version 3
+end use the same proof labels, so their proofs pass; their keys then differ (version 3
+puts the QR's secret in the HKDF info, D35), so the computer's sends get `404
+not_registered` and the phone sees nothing, with no error anywhere. Each end now checks
+the other's `push_contract` before the proofs and sets up no push on a missing or
+different value, saying the two use different versions and the older one needs an
+update. One end that checks is enough: a version 2 end ignores the field, the version 3
+end refuses. Not in the proof's MAC: someone who can change the pairing traffic could
+only make the ends refuse, which they can already do by changing a key.
+Still contract version 3, not 4: nothing has shipped, version 3 was written the same
+day, and no implementation of it exists outside this reference code (T-151, T-153 and
+T-157 are not built). The field exists to tell versions apart that exist; an end
+written to the earlier text of version 3, without the field, is refused as version 2
+(a plain refusal, never the silent failure). Moving to 4 would change `v` in every
+message and every vector for no end that could tell the difference.
+`test_third_read.py::test_f9_*`, `test_e2e.py::test_vectors_recomputed_without_e2e`.

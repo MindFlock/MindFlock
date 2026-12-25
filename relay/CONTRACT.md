@@ -22,28 +22,47 @@ proof labels (`mindflock-push/v2|…`) names their layout, which last changed in
 version 2; the HKDF salt `mindflock-push/v1` and the blob's version byte `0x01`
 name what last changed in version 1.
 
-- **3** (2026-12-24, before the relay is first deployed): the QR's push secret is
-  appended to the HKDF info (§2.5), so a pairing that skips the key checks of §2.6
-  fails closed: whoever swapped a key cannot derive the keys the other end uses,
-  and the two ends' keys do not match. Messages carry `"v": 3` and the phone refuses
-  any other `v` (§3.3, §3.4). Nothing else changed: the salt, the HKDF labels, every
-  AAD and proof label, the blob layout, the padding and every call to the relay are
-  as in version 2. `contract/vectors.toml` is regenerated (changed: `aead_key_hex`,
-  `sender_token_hex`, `sender_token_sha256_hex`, both blobs, both message JSONs and
-  `contract_version`; added: `hkdf_info_aead_hex`; unchanged: the key pairs, the
-  shared secret, the push secret, both proofs, the AADs and the nonces). What each ticket must do differently from
-  version 2:
+- **3** (2026-12-24, before the relay is first deployed; amended the same day,
+  before anything was built on it, with `push_contract` and the answers below): the
+  QR's push secret is appended to the HKDF info (§2.5), so a pairing that skips the
+  key checks of §2.6 fails closed: whoever swapped a key cannot derive the keys the
+  other end uses, and the two ends' keys do not match. Messages carry `"v": 3` and the
+  phone refuses any other `v` (§3.3, §3.4). The pair request and response carry
+  `"push_contract": 3`, and each end refuses push set-up on a missing or other value
+  (§2.7): a version 2 end's proofs pass a version 3 end's checks, so without it the
+  two would pair and then silently get no notifications. This is still version 3, not
+  4: nothing has shipped and no implementation of version 3 exists but the reference
+  code, and an end written without the field is refused as version 2, plainly, never
+  silently. The relay's answers changed in meaning, not in form: `410 gone` now only
+  when the registration was deleted, and `502 apple` when it survives (§4). Nothing
+  else changed: the salt, the HKDF labels, every AAD and proof label, the blob layout,
+  the padding and every request to the relay are as in version 2.
+  `contract/vectors.toml` is regenerated (changed: `aead_key_hex`, `sender_token_hex`,
+  `sender_token_sha256_hex`, both blobs, both message JSONs and `contract_version`;
+  added: `hkdf_info_aead_hex`, `pair_request_push_json`, `pair_response_push_json`;
+  unchanged: the key pairs, the shared secret, the push secret, both proofs, the AADs
+  and the nonces). What each ticket must do differently from version 2:
   - **T-151 (pairing)**: hand the push secret to the key derivation on both ends;
     the computer keeps it until it has checked the phone's proof and derived the
     pairing's keys, then deletes it (and still when the QR screen closes or
     expires); the phone keeps it until it has checked the computer's proof and
     derived, then deletes it. A pairing with no push secret cannot derive push
-    keys (§2.6.6 already said it must not set up push).
+    keys (§2.6.6 already said it must not set up push). Put `"push_contract": 3` in
+    the pair request (phone) and the pair response (computer); each end checks the
+    other's before the key proof and, on a missing or other value, sets up no push
+    and tells the person in plain words that the phone and the computer use different
+    versions and the older one needs an update (§2.7).
   - **T-153 (computer)**: derive with the push secret at the end of the info; put
-    `"v": 3` in every message.
+    `"v": 3` in every message. Act on each answer as §4 says: `410` stops sending to
+    that phone, `502` drops only that push; `404 no_activity` stops updating that Live
+    Activity (it does not mean the phone is not set up); `429` drops the push and
+    sends nothing more to that pairing until `Retry-After` passes; `408`, `503` drop
+    the push; `400`, `401`, `413` are bugs, never retried (reference:
+    `client.Answer`).
   - **T-157 (phone, and T-155/T-158 where they open notes)**: derive with the push
     secret at the end of the info; refuse a note or Live Activity part whose `v` is
-    not 3; check against the regenerated vectors.
+    not 3; check against the regenerated vectors. T-155/T-157's side of pairing does
+    T-151's `push_contract` check on the response.
 - **2** (2026-12-24, after the second security read): pairing binds both public
   keys to a secret only the QR carries, and both checks are a **must** (§2.6); a
   Live Activity state is sealed for its activity (in the AAD), carries its event and
@@ -72,11 +91,12 @@ The relay is never part of pairing and never sees an answer.
    extension share, with `kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly`
    (`notes/iphone-spikes.md`: readable while locked, never leaves the device).
 2. The pair request (T-151, `POST /api/mobile/pair`) carries
-   `push_public_key`: the raw 32-byte public key as 64 lowercase hex characters.
+   `push_public_key`: the raw 32-byte public key as 64 lowercase hex characters, and
+   `push_contract`: `3` (§2.7).
 3. The computer makes a new X25519 key pair for this phone when the pair request
    arrives, keeps the private key in its own store (mode 0600 under the MindFlock
    home; never in `settings.json`, never in logs), and returns its
-   `push_public_key` the same way in the pair response.
+   `push_public_key` the same way in the pair response, with `push_contract`: `3`.
 4. Both compute `shared = X25519(own private, other public)` and **must refuse an
    all-zero result** (a low-order key).
 5. Both derive, with HKDF-SHA256 (RFC 5869), salt `"mindflock-push/v1"` (ASCII),
@@ -127,7 +147,21 @@ The relay is never part of pairing and never sees an answer.
    so can a second phone paired from the same QR screen, which holds the same
    secret. Two phones paired from one screen still get different keys, because
    their own halves differ.
-7. Signing a phone out on the computer deletes that pairing's private key and
+7. **Must: both ends speak the same contract version.** The pair request and the
+   pair response each carry `"push_contract": 3` (a JSON number). Each end checks the
+   other's value **before** the key proof (reference: `e2e.check_contract`,
+   `accept_pair_request`, `accept_pair_response`; vectors `pair_request_push_json`,
+   `pair_response_push_json`). A missing field is version 2. On a missing or different
+   value the end sets up no push, makes or keeps no push key, and tells the person in
+   plain words: the phone and the computer use different versions of MindFlock's
+   notification code, and updating the older one, then pairing again, brings
+   notifications. The rest of the pairing may go ahead without notifications. Why:
+   the proof labels did not change from version 2, so a version 2 end's proofs pass,
+   and without this check the two ends would pair, derive different keys (§2.5) and
+   silently get no notifications. One end that checks is enough to stop that: a
+   version 2 end ignores the field; the version 3 end refuses. The field is not in the
+   proof: changing it in transit can only make the ends refuse.
+8. Signing a phone out on the computer deletes that pairing's private key and
    tokens on the computer, and the computer sends `/v1/unregister` once (if the
    switch is on).
 
@@ -232,7 +266,8 @@ owner may apply for; APPLE.md.)
 
 ## 4. Calls to the relay
 
-Base URL: `https://push.mindflock.ai` until the owner sets up another
+**No relay runs yet:** nothing is deployed and no domain is set up (OPERATIONS.md).
+The planned base URL is `https://push.mindflock.ai`, once the owner sets it up
 (OPERATIONS.md §2); the computer and the app **must** let it be changed, so a
 self-built app points at its own relay. Every call is `POST` with a JSON body
 under the byte cap, and `Authorization: Bearer <sender_token>`. Answers are JSON:
@@ -244,14 +279,16 @@ under the byte cap, and `Authorization: Bearer <sender_token>`. Answers are JSON
 | 400 `bad_request`, `bad_json`, `missing_field`, `unknown_field`, `bad_kind`, `bad_blob`, `bad_env`, `bad_device_token`, `bad_start_token`, `bad_event`, `bad_activity_id`, `bad_token` | the caller's mistake (`bad_env` for `development` also when the relay does not accept development builds, its default) | fix the code; do not retry |
 | 401 `unauthorized` | no or malformed token | fix the code |
 | 408 `timeout` | the body did not arrive within 2 seconds | drop this call |
-| 404 `not_registered` / `no_activity` | the phone has not registered (yet), or was removed | computer: show "Your phone is not set up for notifications" on the phone's row; phone: register again |
+| 404 `not_registered` | the phone has not registered (yet), or was removed | computer: show "Your phone is not set up for notifications" on the phone's row; phone: register again |
+| 404 `no_activity` | the relay holds no address for this Live Activity (the phone has not sent it yet, or it ended, expired or died) | computer: stop updating this Live Activity; the phone's registration is not affected |
 | 409 `no_start_address` / `too_many_activities` | no Live Activity start address; more than 8 Live Activities | computer: do not start one by push |
 | 409 `too_many_pairings` | this push address already has 32 registrations | phone: tell the person to remove a computer they no longer use |
-| 410 `gone` | Apple says the phone's address is dead; the relay deleted it | computer: stop sending to this phone until it registers again |
+| 410 `gone` | Apple says the phone's address is dead, and the relay deleted this pairing's registration | computer: stop sending to this phone until it registers again |
 | 413 `too_large` | over the byte cap | fix the code |
-| 429 `rate_limited` | too many calls (from this pairing, from this internet address, to this phone's push address, or more than 8 at once from one address); `Retry-After` says when. On register it can also mean the relay is taking new registrations slowly for everyone | computer: drop this push (cards are also on the computer); never queue. Phone: register again at the next launch |
-| 502 `apple` | Apple refused or could not be reached | drop this push |
+| 429 `rate_limited` | too many calls (from this pairing, from this internet address, to this phone's push address, or more than 8 at once from one address); `Retry-After` (seconds) says when to call again. On register it can also mean the relay is taking new registrations slowly, from this address or for everyone | computer: drop this push (cards are also on the computer) and send nothing more to this pairing until `Retry-After` has passed; never queue. Phone: register again at the next launch |
+| 502 `apple` | Apple refused or could not be reached; or Apple called an address dead that this registration no longer holds (the phone registered a new one meanwhile, or again after Apple's verdict), or only a Live Activity's address died: the registration stands | drop this push; keep sending later ones |
 | 503 `full` | the relay holds too many registrations | phone: try again on the next launch |
+| 503, not JSON | the relay is handling as many requests as it can at once (its server answers before the relay sees the call) | drop this push |
 
 ### 4.1 `POST /v1/register` (phone)
 

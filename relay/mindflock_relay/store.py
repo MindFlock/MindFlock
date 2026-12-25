@@ -24,7 +24,7 @@ from __future__ import annotations
 import sqlite3
 import threading
 from dataclasses import dataclass
-from typing import List, Optional
+from typing import List, Optional, Tuple
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS registrations (
@@ -36,7 +36,7 @@ CREATE TABLE IF NOT EXISTS registrations (
     used_at INTEGER NOT NULL DEFAULT 0
 );
 CREATE INDEX IF NOT EXISTS registrations_device ON registrations(device_token);
-CREATE INDEX IF NOT EXISTS registrations_used ON registrations(used_at);
+CREATE INDEX IF NOT EXISTS registrations_age ON registrations(used_at, updated_at);
 CREATE TABLE IF NOT EXISTS activities (
     reg_key BLOB NOT NULL,
     activity_id TEXT NOT NULL,
@@ -45,6 +45,7 @@ CREATE TABLE IF NOT EXISTS activities (
     PRIMARY KEY (reg_key, activity_id)
 );
 CREATE INDEX IF NOT EXISTS activities_token ON activities(token);
+CREATE INDEX IF NOT EXISTS activities_updated ON activities(updated_at);
 """
 
 
@@ -111,24 +112,41 @@ class Store:
           a row nobody sends to alive past its first day.
         * Proven, same address and environment: ``updated_at`` refreshes.
         * Proven, a new address or environment: unproven again from ``now``.
-          The caller charges this to the global new-registration bucket, like
-          a new row (app.py ``h_register``).
+          The caller charges this to the new-registration buckets, like a new
+          row (app.py ``h_register``).
+
+        A move to a new address or environment also deletes the registration's
+        Live Activities: their push addresses belong to the old app install or
+        environment, and Apple would get them on the wrong host.
         """
-        self._x(
-            "INSERT INTO registrations"
-            " (reg_key, env, device_token, la_start_token, updated_at, used_at)"
-            " VALUES (?, ?, ?, ?, ?, 0)"
-            " ON CONFLICT(reg_key) DO UPDATE SET"
-            " la_start_token = excluded.la_start_token,"
-            " updated_at = CASE WHEN registrations.used_at = 0"
-            "  THEN registrations.updated_at ELSE excluded.updated_at END,"
-            " used_at = CASE"
-            "  WHEN registrations.env = excluded.env"
-            "   AND registrations.device_token = excluded.device_token"
-            "  THEN registrations.used_at ELSE 0 END,"
-            " env = excluded.env, device_token = excluded.device_token",
-            (reg_key, env, device_token, la_start_token, now),
-        )
+        with self._lock:
+            self._db.execute("BEGIN IMMEDIATE")
+            try:
+                self._db.execute(
+                    "DELETE FROM activities WHERE reg_key = ? AND EXISTS"
+                    " (SELECT 1 FROM registrations r WHERE r.reg_key = ?"
+                    "  AND (r.env != ? OR r.device_token != ?))",
+                    (reg_key, reg_key, env, device_token),
+                )
+                self._db.execute(
+                    "INSERT INTO registrations"
+                    " (reg_key, env, device_token, la_start_token, updated_at, used_at)"
+                    " VALUES (?, ?, ?, ?, ?, 0)"
+                    " ON CONFLICT(reg_key) DO UPDATE SET"
+                    " la_start_token = excluded.la_start_token,"
+                    " updated_at = CASE WHEN registrations.used_at = 0"
+                    "  THEN registrations.updated_at ELSE excluded.updated_at END,"
+                    " used_at = CASE"
+                    "  WHEN registrations.env = excluded.env"
+                    "   AND registrations.device_token = excluded.device_token"
+                    "  THEN registrations.used_at ELSE 0 END,"
+                    " env = excluded.env, device_token = excluded.device_token",
+                    (reg_key, env, device_token, la_start_token, now),
+                )
+                self._db.execute("COMMIT")
+            except BaseException:
+                self._db.execute("ROLLBACK")
+                raise
 
     def touch(self, reg_key: bytes, device_token: str, env: str, now: int) -> bool:
         """Apple accepted a notification for this push address in ``env``.
@@ -190,6 +208,10 @@ class Store:
 
         ``not_after`` (seconds) is when Apple found it dead; a registration
         refreshed after that moment is the phone registering again, and stays.
+        An unproven registration's ``updated_at`` is when it was first
+        registered and never moves (``upsert``), so registering it again after
+        Apple's moment does not save it: the phone's next register makes it
+        anew (DECISIONS.md D17).
         """
         sql = "SELECT reg_key FROM registrations WHERE device_token = ? AND env = ?"
         args: tuple = (device_token, env)
@@ -232,57 +254,107 @@ class Store:
         ).fetchone()
         return row[0] if row else None
 
-    def touch_activity(self, reg_key: bytes, activity_id: str, now: int) -> None:
+    def touch_activity(
+        self, reg_key: bytes, activity_id: str, token: str, now: int
+    ) -> None:
+        """Apple took an update for this activity's address ``token``; nothing
+        changes if the phone has sent another address for it meanwhile."""
         self._x(
-            "UPDATE activities SET updated_at = ? WHERE reg_key = ? AND activity_id = ?",
-            (now, reg_key, activity_id),
+            "UPDATE activities SET updated_at = ?"
+            " WHERE reg_key = ? AND activity_id = ? AND token = ?",
+            (now, reg_key, activity_id, token),
         )
 
-    def delete_activity(self, reg_key: bytes, activity_id: str) -> None:
+    def delete_activity(self, reg_key: bytes, activity_id: str, token: str) -> None:
+        """Apple took the end for ``token``; a newer address the phone sent for
+        the same activity meanwhile stays."""
         self._x(
-            "DELETE FROM activities WHERE reg_key = ? AND activity_id = ?",
-            (reg_key, activity_id),
+            "DELETE FROM activities WHERE reg_key = ? AND activity_id = ? AND token = ?",
+            (reg_key, activity_id, token),
         )
 
-    def gone_activity_token(self, reg_key: bytes, token: str) -> None:
-        """The sending registration's activity address is dead; no other row changes."""
+    def gone_activity_token(self, reg_key: bytes, token: str, env: str) -> None:
+        """The sending registration's activity address is dead in ``env``; no
+        other row changes, nor this one if the registration has since moved to
+        another environment."""
         self._x(
-            "DELETE FROM activities WHERE reg_key = ? AND token = ?", (reg_key, token)
+            "DELETE FROM activities WHERE reg_key = ? AND token = ? AND EXISTS"
+            " (SELECT 1 FROM registrations r WHERE r.reg_key = ? AND r.env = ?)",
+            (reg_key, token, reg_key, env),
         )
 
     # --- retention -------------------------------------------------------------
 
-    def purge(
-        self, now: int, registration_ttl: int, activity_ttl: int, unproven_ttl: int
-    ) -> int:
-        """Delete what has not been used within the retention windows: a
-        registration with no register and no notification for
-        ``registration_ttl``, one that never carried a notification
-        ``unproven_ttl`` after it was registered; a Live Activity address
-        ``activity_ttl`` after its last update, or whose registration is gone.
+    def purge_batch(
+        self,
+        now: int,
+        registration_ttl: int,
+        activity_ttl: int,
+        unproven_ttl: int,
+        limit: int,
+    ) -> Tuple[int, bool]:
+        """One short step of the retention clean-up, in one transaction: at most
+        ``limit`` registrations past their window, with their Live Activities,
+        and at most ``limit`` Live Activities past theirs. Returns how many
+        registrations went and whether there may be more (DECISIONS.md D33).
 
-        One transaction of two set-based DELETEs, however many rows go
-        (DECISIONS.md D33). The app runs it in a worker thread."""
+        A registration goes when it never carried a notification and was
+        registered more than ``unproven_ttl`` ago, or when neither a register
+        nor a notification touched it for ``registration_ttl``
+        (``MAX(updated_at, used_at) < cutoff``, written as two comparisons so
+        the ``registrations_age`` index serves it). A Live Activity goes
+        ``activity_ttl`` after its last update, or with its registration.
+        """
+        old = now - registration_ttl
         with self._lock:
             self._db.execute("BEGIN IMMEDIATE")
             try:
-                cur = self._db.execute(
-                    "DELETE FROM registrations"
-                    " WHERE (used_at = 0 AND updated_at < ?)"
-                    " OR MAX(updated_at, used_at) < ?",
-                    (now - unproven_ttl, now - registration_ttl),
-                )
-                removed = cur.rowcount
-                self._db.execute(
-                    "DELETE FROM activities WHERE updated_at < ? OR NOT EXISTS"
-                    " (SELECT 1 FROM registrations r"
-                    "  WHERE r.reg_key = activities.reg_key)",
-                    (now - activity_ttl,),
-                )
+                keys = [
+                    k
+                    for (k,) in self._db.execute(
+                        "SELECT reg_key FROM registrations"
+                        " WHERE (used_at = 0 AND updated_at < ?)"
+                        " OR (used_at > 0 AND used_at < ? AND updated_at < ?)"
+                        " LIMIT ?",
+                        (now - unproven_ttl, old, old, limit),
+                    ).fetchall()
+                ]
+                if keys:
+                    marks = ",".join("?" * len(keys))
+                    self._db.execute(
+                        f"DELETE FROM activities WHERE reg_key IN ({marks})", keys
+                    )
+                    self._db.execute(
+                        f"DELETE FROM registrations WHERE reg_key IN ({marks})", keys
+                    )
+                acts = self._db.execute(
+                    "DELETE FROM activities WHERE rowid IN (SELECT rowid FROM"
+                    " activities WHERE updated_at < ? LIMIT ?)",
+                    (now - activity_ttl, limit),
+                ).rowcount
                 self._db.execute("COMMIT")
             except BaseException:
                 self._db.execute("ROLLBACK")
                 raise
+        return len(keys), len(keys) == limit or acts == limit
+
+    def purge(
+        self,
+        now: int,
+        registration_ttl: int,
+        activity_ttl: int,
+        unproven_ttl: int,
+        batch: int = 500,
+    ) -> int:
+        """The whole clean-up in this thread, batch after batch (the operator's
+        ``purge`` command and tests; the app runs ``purge_batch`` itself so
+        requests can use the database between batches)."""
+        removed, more = 0, True
+        while more:
+            n, more = self.purge_batch(
+                now, registration_ttl, activity_ttl, unproven_ttl, batch
+            )
+            removed += n
         return removed
 
     def columns(self, table: str) -> List[str]:

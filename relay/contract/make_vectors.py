@@ -6,7 +6,9 @@ each is SHA-256 of a public label below, so anyone can rebuild them, and they
 must never be used outside tests.
 
     cd relay && python contract/make_vectors.py      # rewrite vectors.toml
-``tests/unit/relay/test_e2e.py`` fails if the committed file differs.
+``tests/unit/relay/test_e2e.py`` fails if the committed file differs, and
+recomputes every value without ``e2e.py`` (plain ``hmac``/``hashlib`` and the
+``cryptography`` primitives).
 """
 
 from __future__ import annotations
@@ -108,6 +110,13 @@ def build() -> dict:
         "push_secret_hex": secret.hex(),
         "phone_key_proof_hex": e2e.phone_key_proof(secret, p_pub).hex(),
         "computer_key_proof_hex": e2e.computer_key_proof(secret, c_pub, p_pub).hex(),
+        # The push fields of the pair request and response (CONTRACT.md §2.7).
+        "pair_request_push_json": json.dumps(
+            e2e.pair_request_fields(secret, p_pub), separators=(",", ":")
+        ),
+        "pair_response_push_json": json.dumps(
+            e2e.pair_response_fields(secret, c_pub, p_pub), separators=(",", ":")
+        ),
     }
 
 

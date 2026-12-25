@@ -6,7 +6,9 @@
 # must never be used outside tests.
 #
 #     cd relay && python contract/make_vectors.py      # rewrite vectors.toml
-# ``tests/unit/relay/test_e2e.py`` fails if the committed file differs.
+# ``tests/unit/relay/test_e2e.py`` fails if the committed file differs, and
+# recomputes every value without ``e2e.py`` (plain ``hmac``/``hashlib`` and the
+# ``cryptography`` primitives).
 
 about = "Test vectors for CONTRACT.md sections 2-3. Private keys and the push secret are SHA-256 of the labels; test use only."  # pragma: allowlist secret
 contract_version = 3  # pragma: allowlist secret
@@ -35,6 +37,8 @@ activity_state_blob_base64 = "AW4dp77I5wsOZpS8nHIhHQR/prfnrfJJgNXEKeOx8WhBBZUCGt
 push_secret_hex = "8475fdc5150d575c54d3f971533bb73d682a0b85e43c3caff3aa6a2f4f79fa09"  # pragma: allowlist secret
 phone_key_proof_hex = "bec3024a816c7b0a656f9911317b91c415d6f2a7aa8698f519433c654b2a3bd2"  # pragma: allowlist secret
 computer_key_proof_hex = "ee3dfca34cb2ad1cd1986ce8a5ad013865d27d28757c167231bbae29c021e1e1"  # pragma: allowlist secret
+pair_request_push_json = "{\"push_public_key\":\"5fab7b8526f4ecdfadb4ffeb42161a7ffd8fe257177bb9f8750abb20275e7759\",\"push_key_proof\":\"bec3024a816c7b0a656f9911317b91c415d6f2a7aa8698f519433c654b2a3bd2\",\"push_contract\":3}"  # pragma: allowlist secret
+pair_response_push_json = "{\"push_public_key\":\"6c1d986f6180067bf0e07a10b9094295cb20916054d6c36af5115fd587ba2f60\",\"push_key_proof\":\"ee3dfca34cb2ad1cd1986ce8a5ad013865d27d28757c167231bbae29c021e1e1\",\"push_contract\":3}"  # pragma: allowlist secret
 
 [labels]
 computer = "mindflock-push test vector: computer private key"  # pragma: allowlist secret

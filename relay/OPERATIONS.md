@@ -12,14 +12,22 @@ One small Python service (`python -m mindflock_relay serve`, plain HTTP on
 restarts, with its log files beside it. **One instance only**: rate limits live
 in its memory. Memory use is tens of megabytes; one shared CPU is plenty. It needs
 outbound HTTPS to Apple (`api.push.apple.com`, `api.sandbox.push.apple.com`, port 443)
-and inbound HTTPS from the internet.
+and inbound HTTPS from the internet, to the proxy only.
+
+**The relay's own port must never be reachable from anything but the proxy**, whichever
+option below you use: bind it to loopback (Option A) or to a network only the proxy is
+on (Option B), and firewall it. Its limits on slow bodies and on requests in progress
+assume the proxy buffers every body, and its server counts every open connection, even
+one that never sends a request and has no timeout before its first, toward its limit of
+256: anyone who can reach the port directly can make it answer 503 to everyone
+(DECISIONS.md D32).
 
 ## 2. The domain
 
 Use a name under a domain MindFlock already controls, for example
-`push.mindflock.ai`; nothing needs buying if the owner holds `mindflock.ai`. The
-computer (T-153) and the app (T-157) default to this address, and both let a
-self-builder change it (CONTRACT.md §4).
+`push.mindflock.ai`; nothing needs buying if the owner holds `mindflock.ai`. No name
+is set up yet. The computer (T-153) and the app (T-157), neither built yet, are to
+default to this address and let a self-builder change it (CONTRACT.md §4).
 
 1. Create the host (§3) first; it gives an IPv4 and an IPv6 address, or a name.
 2. At the DNS provider for `mindflock.ai`, add `A` and `AAAA` records for `push`
@@ -42,7 +50,8 @@ Caddy in front.** Everything that could log an address is under the owner's cont
 Caddy writes no access log unless told to.
 
 1. Create the smallest VM at a provider of your choice, Ubuntu LTS, with an IPv6
-   address. Allow inbound 22 (your address only), 80 and 443.
+   address. Allow inbound 22 (your address only), 80 and 443, and nothing else: never
+   8080.
 2. Install Docker and Caddy (from their official packages).
 3. `/etc/caddy/Caddyfile`:
 
@@ -73,11 +82,15 @@ Caddy writes no access log unless told to.
    and lets one internet address hold at most 8 requests at once (DECISIONS.md D32);
    both assume the body arrives at once from the proxy. `request_body` refuses larger
    bodies at the edge, and the two timeouts drop a caller that sends its headers or
-   body slowly (Caddy's defaults are a minute for headers and no limit for a whole
-   body). These are Caddy's documented options (`reverse_proxy` › Streaming,
-   `request_body`, global `servers` › `timeouts`); check them against the docs of
-   the Caddy version installed. Any other proxy must do the same: buffer the whole
-   request body before forwarding it.
+   body slowly. Caddy's global options page (read 2026-12-24) lists `read_body`,
+   `read_body_idle`, `read_header`, `write`, `write_idle`, `write_max_chunk` and
+   `idle`; as that page was read, `read_body` has no default limit for the whole body,
+   `read_body_idle` (a body that stalls) defaults to a minute and `read_header` to a
+   minute. Those defaults were not confirmed against an installed Caddy: set the two
+   timeouts above rather than relying on them. These are Caddy's documented options
+   (`reverse_proxy` › Streaming, `request_body`, global `servers` › `timeouts`);
+   check them against the docs of the Caddy version installed. Any other proxy must
+   do the same: buffer the whole request body before forwarding it.
 
    No `log` directive: Caddy then keeps no access log. Caddy sets `X-Forwarded-For`;
    the relay trusts it only from `127.0.0.1` (the default of `MFR_FORWARDED_ALLOW_IPS`).
@@ -87,7 +100,9 @@ Caddy writes no access log unless told to.
    would ignore `X-Forwarded-For` and every caller in the world would share one
    rate limit. The relay logs `proxy: … not trusted …` once if that happens. (If
    you must use the bridge, set `MFR_FORWARDED_ALLOW_IPS` to the gateway's address,
-   from `docker network inspect bridge`, and publish the port on 127.0.0.1 only.)
+   from `docker network inspect bridge`, and publish the port on 127.0.0.1 only:
+   `-p 127.0.0.1:8080:8080`, never `-p 8080:8080`, which publishes the port on
+   every address and can bypass a host firewall such as ufw.)
 4. Build and run the relay (§5).
 5. Turn on unattended security updates (`unattended-upgrades`).
 
@@ -98,14 +113,20 @@ after, but the platform's edge proxy sits in front of the relay: read its privac
 for what it keeps about requests, and if it keeps addresses, say so next to the
 paragraph. Set `MFR_HOST=0.0.0.0` (the platform's proxy reaches the container from
 outside it) and `MFR_FORWARDED_ALLOW_IPS` to the address range the platform's own
-documentation gives for its proxy. The relay refuses `*` and any /0 network: with
-them uvicorn takes the leftmost `X-Forwarded-For` entry, which a proxy that appends
-leaves to the caller, so anyone could pick a new address for each request and pass
-every per-address limit. It also refuses a list whose entries together cover more
-than one /8 of public IPv4 or one /16 of public IPv6 (`0.0.0.0/1,128.0.0.0/1` is
-every address), and any entry that is not an IP address or network (DECISIONS.md
-D26). The platform's proxy must buffer request bodies too (Option A, step 3); if
-it does not, or publishes no proxy range, use Option A.
+documentation gives for its proxy. With `MFR_HOST=0.0.0.0` the relay listens on every
+address the container has, so the platform must let nothing but its own proxy reach
+that port: no public port or address straight to the container, and no other service
+or machine on the platform's private network (check the platform's documentation for
+both). The relay refuses `*`: with it uvicorn takes the leftmost `X-Forwarded-For`
+entry, which a proxy that appends leaves to the caller, so anyone could pick a new
+address for each request and pass every per-address limit; a caller whose own address
+is inside a trusted range can do the same, since uvicorn skips trusted entries from
+the right. So it also refuses a list whose entries together cover more than one /8 of
+public IPv4 or one /24 of public IPv6 (`0.0.0.0/1,128.0.0.0/1` is every address), any
+NAT64, 6to4 or Teredo range (they hold every IPv4 address), and any entry that is not
+an IP address or network (DECISIONS.md D26). The platform's proxy must buffer request
+bodies too (Option A, step 3); if it does not, publishes no proxy range, or cannot keep
+everything else away from the container's port, use Option A.
 Mount the Apple key as a file if the platform can (`MFR_APNS_KEY_FILE`); a key in
 `MFR_APNS_KEY` works but logs a startup warning, since environment variables show in
 the platform's inspect commands and in `/proc`.
@@ -124,8 +145,8 @@ All from the environment. The relay refuses to start if an Apple setting is miss
 | `MFR_APNS_KEY_FILE` | path to the `.p8` key, mounted from the secret store (preferred), **or** |
 | `MFR_APNS_KEY` | the `.p8` file's text itself, from the secret store |
 | `MFR_DB` | the SQLite file, on the persistent disk, e.g. `/data/relay.db` |
-| `MFR_FORWARDED_ALLOW_IPS` | which proxy may set the caller's address (default `127.0.0.1`), as IP addresses and networks separated by commas; refused: `*`, anything that is not an address or network, and lists covering more than a /8 of public IPv4 or a /16 of public IPv6 in all |
-| `MFR_HOST`, `MFR_PORT` | where `serve` listens (default `127.0.0.1`, `8080`) |
+| `MFR_FORWARDED_ALLOW_IPS` | which proxy may set the caller's address (default `127.0.0.1`), as IP addresses and networks separated by commas; refused: `*`, anything that is not an address or network, NAT64, 6to4 and Teredo ranges, and lists covering more than a /8 of public IPv4 or a /24 of public IPv6 in all |
+| `MFR_HOST`, `MFR_PORT` | where `serve` listens (default `127.0.0.1`, `8080`); only the proxy may be able to reach it (§1) |
 | `MFR_LOG_DIR` | the relay's log files, one per UTC day, deleted after 14 days (default: `logs` beside `MFR_DB`, e.g. `/data/logs`); `-` writes to stderr instead and nothing deletes it: local trials only |
 | `MFR_ALLOW_DEVELOPMENT` | `0` (default) refuses development builds (Xcode); `1` accepts them while you test with Xcode builds, with a startup warning. With it on, someone who knows a phone's push address can register it as development; the relay then deletes only that person's registration (DECISIONS.md D17) |
 | `MFR_KINDS`, `MFR_BACKGROUND_KINDS` | the card kinds (defaults match SPEC §6.1.2 and `clear`); change only with the app's categories |
@@ -202,15 +223,20 @@ All from the environment. The relay refuses to start if an Apple setting is miss
   - any `status=500`: a bug; the line names only the exception type.
   - a jump in `status=429`: someone is hammering one address or one phone (one
     internet address may have 8 requests in progress at once, and one phone's push
-    address takes at most a burst of 60 sends, then 1 every 2 seconds); many
+    address takes a burst of 60 sends, then 1 every 2 seconds, plus a reserve of 10,
+    then 1 a minute, for each pairing that holds it); many
     `event=register … status=429` lines from everywhere mean someone is using up the
-    shared budget for new registrations (DECISIONS.md D13): new pairings, and phones
-    whose push address Apple has just changed, wait; phones already registered are
-    fine.
+    shared budget for new registrations (DECISIONS.md D13; each address may start 10
+    a day, so it takes thousands of addresses): new pairings, phones whose
+    registration was deleted and that register again, and phones whose push address
+    Apple changed (they stay on the old one) wait; phones registered on an unchanged
+    address are fine.
   - many `status=408`: bodies take more than 2 seconds to reach the relay, so the
     proxy is not buffering them (§3, step 3).
-- **The hourly clean-up** runs in a worker thread; calls that need the database
-  wait for it (about 1.4 s for 87 400 rows on a laptop) instead of failing.
+- **The hourly clean-up** runs in a worker thread in batches of 500 rows; a call that
+  needs the database waits for at most one batch (20–110 ms on the build laptop, longer
+  only while the disk is slow to `fsync`, which a call's own write waits for anyway;
+  DECISIONS.md D33) instead of failing.
 - **Disk**: the database is small (well under 1 GB for 500 000 phones); alert at 80 %.
 - Log retention: 14 days, enforced by the relay (one file per UTC day under
   `MFR_LOG_DIR`, older files deleted when a day's first line is written and by the
@@ -226,7 +252,7 @@ All from the environment. The relay refuses to start if an Apple setting is miss
 | A registration (push addresses, test-build flag, check value, times) | until 30 days with no register and no notification; one that Apple never accepted a notification for, a day after its push address was registered | deleted by the hourly clean-up (`purge`) |
 | A Live Activity's push address | until it ends, or 24 h after its last update | deleted |
 | A push address Apple calls dead | until Apple says so on the next send | deleted at once (410: every registration with it in that environment; 400: the registration that sent) |
-| A caller's internet address | never stored; a scrambled form of its network in memory until an hour after its last call (swept every minute) | dropped from memory |
+| A caller's internet address | never stored; a scrambled form of its network in memory until an hour after its last call, or a day after a phone last started a new registration from it (swept every minute) | dropped from memory |
 | Log lines (route, kind, status, time) | 14 days | the relay deletes the day files |
 | Backups | **none**: phones register again at every launch, and a backup would keep deleted phones' data | — |
 
