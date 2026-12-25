@@ -332,10 +332,10 @@ def _hidden_statusline(workdir: str) -> Optional[dict]:
     the local file: the project's ``.claude/settings.json``, else the user's
     ``settings.json``. Read for its ``padding`` / ``refreshInterval`` only
     (the command itself is resolved at fire time). Never raises."""
+    from . import profile_home
+
     cands = [os.path.join(workdir, ".claude", "settings.json")]
-    cfg = os.environ.get("CLAUDE_CONFIG_DIR") or os.path.join(
-        os.path.expanduser("~"), ".claude"
-    )
+    cfg = profile_home.own_home("claude")
     cands.append(os.path.join(cfg, "settings.json"))
     for path in cands:
         try:
@@ -624,9 +624,10 @@ def normalize_rate_limits(rl, now: Optional[float] = None) -> Optional[dict]:
 
 
 def _default_config_dir() -> str:
-    return os.environ.get("CLAUDE_CONFIG_DIR") or os.path.join(
-        os.path.expanduser("~"), ".claude"
-    )
+    """The own login's config dir (``profile_home.own_home``)."""
+    from . import profile_home
+
+    return profile_home.own_home("claude")
 
 
 def _same_dir(a: str, b: str) -> bool:
@@ -645,8 +646,8 @@ def statusline_usage(
     """The newest statusline reading for one Claude account, or None.
 
     ``profile_id`` "" is the ambient login (sessions on no auth profile);
-    those drops must also name ``config_dir`` (default: this process's
-    ``$CLAUDE_CONFIG_DIR`` or ``~/.claude``) so a session started under some
+    those drops must also name ``config_dir`` (default: the own login's,
+    ``profile_home.own_home``) so a session started under some
     other config dir by hand is not taken for the server's account. A named
     profile matches on its id alone. The reading carries ``fetched_at`` (when
     Claude reported it) and ``source: "statusline"``. Never raises."""

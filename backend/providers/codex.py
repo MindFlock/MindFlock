@@ -313,7 +313,7 @@ def conversation_matches(program: str) -> bool:
 
 def conversation_config_dir(profile_id: str = "") -> str:
     """The ``CODEX_HOME`` a Codex launch of a session with ``profile_id``
-    uses (its account's dir, else ``$CODEX_HOME``, else ``~/.codex``): the
+    uses (its account's dir, else the own login's, ``profile_home.own_home``): the
     same answer the launch's auth overlay gives, read without provisioning
     anything."""
     import os
@@ -330,8 +330,9 @@ def conversation_config_dir(profile_id: str = "") -> str:
         env = {}
     if env.get("CODEX_HOME"):
         return os.path.expanduser(env["CODEX_HOME"])
-    home = (os.environ.get("CODEX_HOME") or "").strip()
-    return os.path.expanduser(home) if home else os.path.expanduser("~/.codex")
+    from . import profile_home
+
+    return profile_home.own_home("codex")
 
 
 def _rollout_name_ok(name: str, session_id: str) -> bool:

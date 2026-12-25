@@ -159,6 +159,12 @@ def srv(tmp_path, monkeypatch):
     monkeypatch.setattr(ph, "_keychain_login", lambda spec: False)
     monkeypatch.setattr(ph, "LIMIT_SWAP_WIRED", True)
     monkeypatch.setattr(ph, "pool_share_state", lambda agent: "on")
+    # What a pool that really shares answers: both accounts read one folder.
+    monkeypatch.setattr(
+        ph,
+        "carry_transcript",
+        lambda *a: {"ok": True, "how": "shared", "path": "", "reason": ""},
+    )
     readings: dict = {}
     monkeypatch.setattr(ph, "_reading", lambda prov, pid: readings.get(pid))
     s = Srv()
@@ -653,16 +659,38 @@ def test_sharing_on_still_makes_the_transcript_readable_on_the_next_account(
     assert srv.calls == [("api-auth", {"profile_id": "work", "keep_thread": True})]
 
 
-def test_sharing_on_resumes_even_when_the_carry_finds_nothing_to_do(srv, monkeypatch):
+@pytest.mark.parametrize("sharing", ["on", "pending", "off"])
+def test_a_failed_carry_never_resumes_whatever_the_sharing_state(
+    srv, monkeypatch, sharing
+):
+    # carry_transcript answers ok where both accounts read one folder, so a
+    # failure with sharing on means the next account cannot read the
+    # transcript (folders differ, or it was not found): a resume there would
+    # open a conversation that is not there.
     _accounts(srv.tmp, "personal", "work")
+    monkeypatch.setattr(ph, "pool_share_state", lambda agent: sharing)
     monkeypatch.setattr(
         ph, "carry_transcript", lambda *a: {"ok": False, "reason": "no transcript"}
     )
     srv.add("api-auth")
     srv.at_limit("api-auth")
     assert ls.tick(srv, NOW) == ["api-auth"]
-    assert srv.calls == [("api-auth", {"profile_id": "work", "keep_thread": True})]
-    assert srv.events[0]["data"]["how"] == "resume"
+    assert srv.calls == [("api-auth", {"profile_id": "work", "fresh_thread": True})]
+    assert srv.events[0]["data"]["how"] == "summary"
+
+
+def test_sharing_on_and_a_failed_carry_with_no_summary_waits(srv, monkeypatch):
+    _accounts(srv.tmp, "personal", "work")
+    monkeypatch.setattr(ph, "pool_share_state", lambda agent: "on")
+    monkeypatch.setattr(ph, "carry_transcript", lambda *a: {"ok": False})
+    monkeypatch.setattr(ls, "_summary", lambda inst: "")
+    srv.add("api-auth")
+    srv.at_limit("api-auth")
+    assert ls.tick(srv, NOW) == []
+    _nothing_happened(srv)
+    assert ls.waiting_line("api-auth") == (
+        "Couldn't carry this conversation to Work, so this session waits on Personal."
+    )
 
 
 def test_a_transcript_that_cannot_be_carried_continues_from_a_summary(srv, monkeypatch):

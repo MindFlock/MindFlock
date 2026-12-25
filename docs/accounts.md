@@ -212,8 +212,11 @@ when the switch changes.
   the account on its tmux session (the session option `@mindflock-profile`,
   `id:<account>`, or `id:` for your own login; the agent sessions, their
   relaunches, the Assistant, and the **Sign in** window, which runs the CLI
-  in the account's folder too). An agent whose tmux session has no such
-  note (every session that was alive when you updated MindFlock) counts as
+  in the account's folder too). A sign-in window holds its account only
+  while a program besides its shell runs in it: the sign-in CLI, or the CLI
+  you start again there to check the login. After the login the window
+  stays open on a shell, with the result on screen, and holds nothing.
+  An agent whose tmux session has no such note (every session that was alive when you updated MindFlock) counts as
   using **every** account until it is closed or relaunched, and so does one
   whose tmux does not answer. A process that cannot see the engine (not
   the server) does not move anything either. A `claude` or `codex` you run
@@ -245,17 +248,38 @@ when the switch changes.
   fails part way, what the earlier steps did is still written to the
   account's `.mindflock-home.json`.
 - **Your own home** is the one MindFlock was started with
-  (`$CLAUDE_CONFIG_DIR` / `$CODEX_HOME`), else `~/.claude` / `~/.codex`.
+  (`$CLAUDE_CONFIG_DIR` / `$CODEX_HOME`), else `~/.claude` / `~/.codex`
+  (`profile_home.own_home`). Everything that means your own login asks
+  that one helper: each account's links, settings and MCP servers, your own
+  login's side of a carried transcript, the usage meter's login, its
+  statusline readings, the conversation folder of a session on your own
+  login, the model it saves as default.
   A variable that names an account's folder, or anything inside one (under
   `~/.mindflock/accounts/`, or inside an account's own `config_dir`), is
-  what a server started from inside an account's session inherits: it is
-  not your own home, and `~/.claude` / `~/.codex` is used instead
-  (`profile_home.real_home`), for every account's links, settings, MCP
-  servers and history, and for your own login's side of a carried
-  transcript. A custom home that is not an account's folder is kept. If
-  `~/.claude` itself is an account's folder (its `config_dir`), nothing is
-  shared or moved: the entries read `refused`, with `history_refusal`
-  saying why.
+  what a server started from inside an account's session inherits. It is
+  not your own home: `~/.claude` / `~/.codex` is used instead. A session on
+  your own login gets no home variable from MindFlock, so it would run in
+  whatever the server has; at boot the server therefore takes such a
+  variable out of its own environment (`profile_home.settle_inherited_homes`,
+  noted in `MINDFLOCK_INHERITED_CLAUDE_CONFIG_DIR` /
+  `MINDFLOCK_INHERITED_CODEX_HOME`), so what it starts from then on runs in
+  `~/.claude` / `~/.codex`. A tmux server that was already running with the
+  variable still hands it to every new session, and MindFlock cannot see
+  that, so **no history is shared while the server was started this way**:
+  the history entries read `refused`, and `history_refusal` says why (*MindFlock
+  was started with $CLAUDE_CONFIG_DIR set to …, the folder of Work; …
+  history is not shared until MindFlock is started without it.*). Start
+  MindFlock from a plain terminal to share history. The account whose
+  folder the variable names is left as it is (its `reason` says so), since
+  MindFlock cannot tell a session's inheritance from a custom home that is
+  also registered as an account.
+  A custom home that is not an account's folder is kept, and so is a
+  variable while `settings.json` cannot be read (MindFlock cannot tell
+  whose folder it is then, so history is not shared until it can). Folders
+  are compared with links resolved and, on Windows and macOS, without regard
+  to case. If `~/.claude` itself is an account's folder (its `config_dir`),
+  nothing is shared or moved: the entries read `refused`, with
+  `history_refusal` saying why.
 - **A link you made yourself is yours**: a history entry that is already a
   link somewhere else is left alone.
 - **Turning sharing off** gives each account a folder of its own again, with
@@ -502,9 +526,11 @@ Work. It carries on by itself at 3:40 pm.*).
 readable on the next account (`carry_transcript`): where both accounts read
 one history folder nothing is copied; otherwise (sharing `off` or
 `pending`, or `on` with an account whose move still waits for a session or
-whose folder could not be linked) the one transcript is copied first. With
-sharing `on`, a copy that fails does not stop the resume. With sharing
-`off` or `pending`, a transcript that cannot be carried is never resumed half there: the session
+whose folder could not be linked) the one transcript is copied first. A
+transcript that cannot be carried, whatever the sharing state, is never
+resumed half there: `carry_transcript` answers `ok` where both accounts read
+one folder, so a failure even with sharing `on` means the next account
+cannot read it. The session
 starts a new conversation on the next account from a summary of the old one
 (the hand-off prompt, `session_handoff.for_session`), and the typed line
 says so (*Couldn't make the conversation readable on Work; it starts fresh

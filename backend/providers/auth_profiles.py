@@ -54,6 +54,7 @@ __all__ = [
     "OPENROUTER_BASE_URL",
     "AuthProfileConfig",
     "load_profiles",
+    "load_profiles_checked",
     "get_profile",
     "default_profile_id",
     "effective_profile_id",
@@ -168,6 +169,23 @@ def load_profiles() -> List[AuthProfileConfig]:
     group = _settings_profiles()
     if group is None:
         return []
+    return [_from_settings(p) for p in group.profiles if p.id]
+
+
+def load_profiles_checked() -> Optional[List[AuthProfileConfig]]:
+    """Every configured profile, ``[]`` when there are none, or None when
+    ``settings.json`` exists but cannot be read (:func:`load_profiles` reads
+    that as ``[]``). For a caller that must not take "could not read" for
+    "no accounts". Never raises."""
+    profiles = load_profiles()
+    if profiles:
+        return profiles
+    try:
+        from backend.config import settings as _settings
+
+        group = _settings.load_settings_strict().auth_profiles
+    except Exception:  # noqa: BLE001 — unreadable: the caller cannot tell
+        return None
     return [_from_settings(p) for p in group.profiles if p.id]
 
 

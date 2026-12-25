@@ -866,6 +866,24 @@ async def lifespan(app: FastAPI):
         await asyncio.to_thread(pathenv.ensure_enriched)
     except Exception:  # noqa: BLE001 — PATH repair must never block startup
         pass
+    # A $CLAUDE_CONFIG_DIR / $CODEX_HOME naming an account's folder (a server
+    # started inside a session on that account) leaves this environment
+    # before anything is launched, so own-login sessions run in the own home
+    # (profile_home.settle_inherited_homes). Not under pytest.
+    if not _restart._under_pytest():
+        try:
+            from backend.providers import profile_home as _ph
+
+            for var, path in _ph.settle_inherited_homes().items():
+                if log.WarningLog is not None:
+                    log.WarningLog.Printf(
+                        "%s=%s names an account's folder: own-login sessions "
+                        "use the CLI's default home; history is not shared",
+                        var,
+                        path,
+                    )
+        except Exception:  # noqa: BLE001 — never block startup
+            pass
     # Give the event bus the server loop so user shell hooks (B3) can be
     # spawned fire-and-forget even when emit() happens on a worker thread.
     _events.BUS.set_loop(asyncio.get_running_loop())

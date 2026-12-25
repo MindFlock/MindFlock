@@ -34,13 +34,16 @@ __all__ = [
 
 def user_config_path() -> str:
     """The user config Claude reads: ``MINDFLOCK_CLAUDE_JSON`` (tests), else
-    ``$CLAUDE_CONFIG_DIR/.claude.json``, else ``~/.claude.json``."""
+    ``$CLAUDE_CONFIG_DIR/.claude.json`` of the own login
+    (``profile_home.own_home_env``), else ``~/.claude.json``."""
     override = (os.environ.get("MINDFLOCK_CLAUDE_JSON") or "").strip()
     if override:
         return override
-    cfg = (os.environ.get("CLAUDE_CONFIG_DIR") or "").strip()
+    from . import profile_home
+
+    cfg = profile_home.own_home_env("claude")
     if cfg:
-        return os.path.join(cfg, ".claude.json")
+        return os.path.join(os.path.expanduser(cfg), ".claude.json")
     return os.path.join(os.path.expanduser("~"), ".claude.json")
 
 

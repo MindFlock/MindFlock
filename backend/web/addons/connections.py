@@ -270,10 +270,12 @@ def _agent_account(name: str) -> str:
     import json
     from pathlib import Path
 
+    from backend.providers import profile_home
+
     paths = []
-    cfg = os.environ.get("CLAUDE_CONFIG_DIR")
+    cfg = profile_home.own_home_env("claude")
     if cfg:
-        paths.append(Path(cfg) / ".claude.json")
+        paths.append(Path(cfg).expanduser() / ".claude.json")
     paths.append(Path.home() / ".claude.json")
     for path in paths:
         try:
