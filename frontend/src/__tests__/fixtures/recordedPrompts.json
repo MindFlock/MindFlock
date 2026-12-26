@@ -1,0 +1,4368 @@
+{
+ "aider_create_w60": {
+  "command": null,
+  "id": "2a27559c0fb5",
+  "kind": "dialog",
+  "options": [
+   {
+    "key": "Y",
+    "keys": [
+     "y",
+     "Enter"
+    ],
+    "kind": "yes",
+    "label": "Yes"
+   },
+   {
+    "key": "N",
+    "keys": [
+     "n",
+     "Enter"
+    ],
+    "kind": "no",
+    "label": "No"
+   }
+  ],
+  "parsed": true,
+  "question": "No files matched 'docs/notes/release-checklist-for-the-next-version.md'. Do you want to create /tmp/ask-dialogs-scratch/docs/notes/release-checklist-for-the-next-version.md?"
+ },
+ "aider_run_output_w120": {
+  "command": null,
+  "id": "8d7efae6e261",
+  "kind": "dialog",
+  "options": [
+   {
+    "key": "Y",
+    "keys": [
+     "y",
+     "Enter"
+    ],
+    "kind": "yes",
+    "label": "Yes"
+   },
+   {
+    "key": "N",
+    "keys": [
+     "n",
+     "Enter"
+    ],
+    "kind": "no",
+    "label": "No"
+   }
+  ],
+  "parsed": true,
+  "question": "Add 0.0k tokens of command output to the chat?"
+ },
+ "aider_shell_w120": {
+  "command": "git log --oneline -3 -- services/search/limits.py",
+  "id": "0180cec2c17e",
+  "kind": "dialog",
+  "options": [
+   {
+    "key": "Y",
+    "keys": [
+     "y",
+     "Enter"
+    ],
+    "kind": "yes",
+    "label": "Yes"
+   },
+   {
+    "key": "N",
+    "keys": [
+     "n",
+     "Enter"
+    ],
+    "kind": "no",
+    "label": "No"
+   },
+   {
+    "key": "D",
+    "keys": [
+     "d",
+     "Enter"
+    ],
+    "kind": "no",
+    "label": "Don't ask again"
+   }
+  ],
+  "parsed": true,
+  "question": "Run shell command?"
+ },
+ "aider_shell_w50": {
+  "command": "git log --oneline -3 -- services/search/limits.py",
+  "id": "0180cec2c17e",
+  "kind": "dialog",
+  "options": [
+   {
+    "key": "Y",
+    "keys": [
+     "y",
+     "Enter"
+    ],
+    "kind": "yes",
+    "label": "Yes"
+   },
+   {
+    "key": "N",
+    "keys": [
+     "n",
+     "Enter"
+    ],
+    "kind": "no",
+    "label": "No"
+   },
+   {
+    "key": "D",
+    "keys": [
+     "d",
+     "Enter"
+    ],
+    "kind": "no",
+    "label": "Don't ask again"
+   }
+  ],
+  "parsed": true,
+  "question": "Run shell command?"
+ },
+ "aider_url_other_w60": {
+  "command": null,
+  "id": "d93fcdb4e790",
+  "kind": "dialog",
+  "options": [
+   {
+    "key": "Y",
+    "keys": [
+     "y",
+     "Enter"
+    ],
+    "kind": "yes",
+    "label": "Yes"
+   },
+   {
+    "key": "N",
+    "keys": [
+     "n",
+     "Enter"
+    ],
+    "kind": "no",
+    "label": "No"
+   },
+   {
+    "key": "A",
+    "keys": [
+     "a",
+     "Enter"
+    ],
+    "kind": "always",
+    "label": "All"
+   },
+   {
+    "key": "S",
+    "keys": [
+     "s",
+     "Enter"
+    ],
+    "kind": "no",
+    "label": "Skip all"
+   },
+   {
+    "key": "D",
+    "keys": [
+     "d",
+     "Enter"
+    ],
+    "kind": "no",
+    "label": "Don't ask again"
+   }
+  ],
+  "parsed": true,
+  "question": "Add URL to the chat? https://example.org/b"
+ },
+ "aider_url_resized_w60": {
+  "command": null,
+  "id": "4833754cb50b",
+  "kind": "dialog",
+  "options": [
+   {
+    "key": "Y",
+    "keys": [
+     "y",
+     "Enter"
+    ],
+    "kind": "yes",
+    "label": "Yes"
+   },
+   {
+    "key": "N",
+    "keys": [
+     "n",
+     "Enter"
+    ],
+    "kind": "no",
+    "label": "No"
+   },
+   {
+    "key": "A",
+    "keys": [
+     "a",
+     "Enter"
+    ],
+    "kind": "always",
+    "label": "All"
+   },
+   {
+    "key": "S",
+    "keys": [
+     "s",
+     "Enter"
+    ],
+    "kind": "no",
+    "label": "Skip all"
+   },
+   {
+    "key": "D",
+    "keys": [
+     "d",
+     "Enter"
+    ],
+    "kind": "no",
+    "label": "Don't ask again"
+   }
+  ],
+  "parsed": true,
+  "question": "Add URL to the chat? https://example.com/a"
+ },
+ "aider_url_w120": {
+  "command": null,
+  "id": "4833754cb50b",
+  "kind": "dialog",
+  "options": [
+   {
+    "key": "Y",
+    "keys": [
+     "y",
+     "Enter"
+    ],
+    "kind": "yes",
+    "label": "Yes"
+   },
+   {
+    "key": "N",
+    "keys": [
+     "n",
+     "Enter"
+    ],
+    "kind": "no",
+    "label": "No"
+   },
+   {
+    "key": "A",
+    "keys": [
+     "a",
+     "Enter"
+    ],
+    "kind": "always",
+    "label": "All"
+   },
+   {
+    "key": "S",
+    "keys": [
+     "s",
+     "Enter"
+    ],
+    "kind": "no",
+    "label": "Skip all"
+   },
+   {
+    "key": "D",
+    "keys": [
+     "d",
+     "Enter"
+    ],
+    "kind": "no",
+    "label": "Don't ask again"
+   }
+  ],
+  "parsed": true,
+  "question": "Add URL to the chat? https://example.com/a"
+ },
+ "aider_url_w60": {
+  "command": null,
+  "id": "4833754cb50b",
+  "kind": "dialog",
+  "options": [
+   {
+    "key": "Y",
+    "keys": [
+     "y",
+     "Enter"
+    ],
+    "kind": "yes",
+    "label": "Yes"
+   },
+   {
+    "key": "N",
+    "keys": [
+     "n",
+     "Enter"
+    ],
+    "kind": "no",
+    "label": "No"
+   },
+   {
+    "key": "A",
+    "keys": [
+     "a",
+     "Enter"
+    ],
+    "kind": "always",
+    "label": "All"
+   },
+   {
+    "key": "S",
+    "keys": [
+     "s",
+     "Enter"
+    ],
+    "kind": "no",
+    "label": "Skip all"
+   },
+   {
+    "key": "D",
+    "keys": [
+     "d",
+     "Enter"
+    ],
+    "kind": "no",
+    "label": "Don't ask again"
+   }
+  ],
+  "parsed": true,
+  "question": "Add URL to the chat? https://example.com/a"
+ },
+ "antigravity_command14_w80": {
+  "command": "pwd",
+  "id": "1c4d3f51c41a",
+  "kind": "dialog",
+  "options": [
+   {
+    "key": "1",
+    "keys": [
+     "Enter"
+    ],
+    "kind": "yes",
+    "label": "Yes, run command"
+   },
+   {
+    "key": "2",
+    "keys": [
+     "Down",
+     "Enter"
+    ],
+    "kind": "always",
+    "label": "Yes, and always allow in this conversation for commands that start with 'pwd'"
+   },
+   {
+    "key": "3",
+    "keys": [
+     "Down",
+     "Down",
+     "Enter"
+    ],
+    "kind": "always",
+    "label": "Yes, and always allow for commands that start with 'pwd' (Persist to settings.json)"
+   },
+   {
+    "key": "4",
+    "keys": [
+     "Down",
+     "Down",
+     "Down",
+     "Enter"
+    ],
+    "kind": "no",
+    "label": "No, cancel"
+   }
+  ],
+  "parsed": true,
+  "question": "Requesting permission. Run this command?"
+ },
+ "antigravity_file_access14_w80": {
+  "command": "Read: /home/dev/.mindflock/worktrees/dev/search-limiter_18e4aa65a512ed17/services/search/README.md",
+  "id": "c640553fa4d6",
+  "kind": "dialog",
+  "options": [
+   {
+    "key": "1",
+    "keys": [
+     "Enter"
+    ],
+    "kind": "yes",
+    "label": "Yes, allow access"
+   },
+   {
+    "key": "2",
+    "keys": [
+     "Down",
+     "Enter"
+    ],
+    "kind": "no",
+    "label": "No, deny access"
+   }
+  ],
+  "parsed": true,
+  "question": "File access. Allow access to this file?"
+ },
+ "antigravity_permission_w120": {
+  "command": "touch build/.stamp && make -C services/search lint",
+  "id": "b41a3d05bb07",
+  "kind": "dialog",
+  "options": [
+   {
+    "key": "1",
+    "keys": [
+     "Enter"
+    ],
+    "kind": "yes",
+    "label": "Yes"
+   },
+   {
+    "key": "2",
+    "keys": [
+     "Down",
+     "Enter"
+    ],
+    "kind": "always",
+    "label": "Yes, and always allow in this conversation"
+   },
+   {
+    "key": "3",
+    "keys": [
+     "Down",
+     "Down",
+     "Enter"
+    ],
+    "kind": "no",
+    "label": "No"
+   }
+  ],
+  "parsed": true,
+  "question": "Requesting permission. Do you want to proceed?"
+ },
+ "antigravity_permission_w60": {
+  "command": "touch build/.stamp && make -C services/search\nlint",
+  "id": "b41a3d05bb07",
+  "kind": "dialog",
+  "options": [
+   {
+    "key": "1",
+    "keys": [
+     "Up",
+     "Enter"
+    ],
+    "kind": "yes",
+    "label": "Yes"
+   },
+   {
+    "key": "2",
+    "keys": [
+     "Enter"
+    ],
+    "kind": "always",
+    "label": "Yes, and always allow in this conversation"
+   },
+   {
+    "key": "3",
+    "keys": [
+     "Down",
+     "Enter"
+    ],
+    "kind": "no",
+    "label": "No"
+   }
+  ],
+  "parsed": true,
+  "question": "Requesting permission. Do you want to proceed?"
+ },
+ "antigravity_question_w100": {
+  "command": null,
+  "id": "529cd29faf00",
+  "kind": "dialog",
+  "options": [
+   {
+    "key": "1",
+    "keys": [
+     "Enter"
+    ],
+    "kind": "other",
+    "label": "I want to start a new web application from scratch."
+   },
+   {
+    "key": "2",
+    "keys": [
+     "Down",
+     "Enter"
+    ],
+    "kind": "other",
+    "label": "I want to debug or modify an existing codebase."
+   },
+   {
+    "key": "3",
+    "keys": [
+     "Down",
+     "Down",
+     "Enter"
+    ],
+    "kind": "other",
+    "label": "I want to understand how this codebase works."
+   },
+   {
+    "key": "4",
+    "keys": [
+     "Down",
+     "Down",
+     "Down",
+     "Enter"
+    ],
+    "kind": "other",
+    "label": "Write-in..."
+   }
+  ],
+  "parsed": true,
+  "question": "What kind of task are we working on today?"
+ },
+ "antigravity_signin_w100": {
+  "command": null,
+  "id": "f50aebc3dade",
+  "kind": "dialog",
+  "options": [
+   {
+    "key": "1",
+    "keys": [
+     "Enter"
+    ],
+    "kind": "other",
+    "label": "Google OAuth"
+   },
+   {
+    "key": "2",
+    "keys": [
+     "Down",
+     "Enter"
+    ],
+    "kind": "other",
+    "label": "Use a Google Cloud project"
+   }
+  ],
+  "parsed": true,
+  "question": "Select login method:"
+ },
+ "claude2_answer_prompt_tab": {
+  "command": "hello-worker · mindflock — Answer a blocked prompt",
+  "id": "876b31ef2924",
+  "kind": "dialog",
+  "options": [
+   {
+    "key": "1",
+    "kind": "yes",
+    "label": "Yes"
+   },
+   {
+    "key": "2",
+    "kind": "no",
+    "label": "No"
+   }
+  ],
+  "parsed": true,
+  "question": "Tool use — title: \"hello-worker\", keys: [\"1\", \"Enter\"]. Do you want to proceed?",
+  "source": "general-purpose agent"
+ },
+ "claude2_ask_multi_one_w100": {
+  "button": "Submit",
+  "command": null,
+  "cursor": "1",
+  "heading": "Toppings",
+  "id": "ad6f90d3c8f0",
+  "kind": "select",
+  "multi": true,
+  "nav": {
+   "next": [
+    "Right"
+   ],
+   "prev": [
+    "Left"
+   ],
+   "submit": [
+    "Enter"
+   ]
+  },
+  "options": [
+   {
+    "checked": true,
+    "desc": null,
+    "key": "1",
+    "keys": [
+     "1"
+    ],
+    "kind": "other",
+    "label": "Cheese"
+   },
+   {
+    "checked": false,
+    "desc": null,
+    "key": "2",
+    "keys": [
+     "2"
+    ],
+    "kind": "other",
+    "label": "Olives"
+   },
+   {
+    "checked": false,
+    "desc": null,
+    "key": "3",
+    "keys": [
+     "3"
+    ],
+    "kind": "other",
+    "label": "Mushrooms"
+   },
+   {
+    "checked": false,
+    "desc": null,
+    "key": "4",
+    "keys": [
+     "4"
+    ],
+    "kind": "text",
+    "label": "Type something"
+   },
+   {
+    "checked": null,
+    "desc": null,
+    "key": "5",
+    "keys": [
+     "5"
+    ],
+    "kind": "chat",
+    "label": "Chat about this"
+   }
+  ],
+  "parsed": true,
+  "question": "Which toppings do you want?",
+  "step": 1,
+  "steps": [
+   {
+    "done": true,
+    "label": "Color"
+   },
+   {
+    "done": true,
+    "label": "Toppings"
+   },
+   {
+    "done": false,
+    "label": "Submit",
+    "submit": true
+   }
+  ]
+ },
+ "claude2_ask_multi_one_w60": {
+  "button": "Submit",
+  "command": null,
+  "cursor": "1",
+  "heading": "Toppings",
+  "id": "ad6f90d3c8f0",
+  "kind": "select",
+  "multi": true,
+  "nav": {
+   "next": [
+    "Right"
+   ],
+   "prev": [
+    "Left"
+   ],
+   "submit": [
+    "Enter"
+   ]
+  },
+  "options": [
+   {
+    "checked": true,
+    "desc": null,
+    "key": "1",
+    "keys": [
+     "1"
+    ],
+    "kind": "other",
+    "label": "Cheese"
+   },
+   {
+    "checked": false,
+    "desc": null,
+    "key": "2",
+    "keys": [
+     "2"
+    ],
+    "kind": "other",
+    "label": "Olives"
+   },
+   {
+    "checked": false,
+    "desc": null,
+    "key": "3",
+    "keys": [
+     "3"
+    ],
+    "kind": "other",
+    "label": "Mushrooms"
+   },
+   {
+    "checked": false,
+    "desc": null,
+    "key": "4",
+    "keys": [
+     "4"
+    ],
+    "kind": "text",
+    "label": "Type something"
+   },
+   {
+    "checked": null,
+    "desc": null,
+    "key": "5",
+    "keys": [
+     "5"
+    ],
+    "kind": "chat",
+    "label": "Chat about this"
+   }
+  ],
+  "parsed": true,
+  "question": "Which toppings do you want?",
+  "step": 1,
+  "steps": [
+   {
+    "done": true,
+    "label": "Color"
+   },
+   {
+    "done": true,
+    "label": "Toppings"
+   },
+   {
+    "done": false,
+    "label": "Submit",
+    "submit": true
+   }
+  ]
+ },
+ "claude2_ask_multi_one_w80": {
+  "button": "Submit",
+  "command": null,
+  "cursor": "1",
+  "heading": "Toppings",
+  "id": "ad6f90d3c8f0",
+  "kind": "select",
+  "multi": true,
+  "nav": {
+   "next": [
+    "Right"
+   ],
+   "prev": [
+    "Left"
+   ],
+   "submit": [
+    "Enter"
+   ]
+  },
+  "options": [
+   {
+    "checked": true,
+    "desc": null,
+    "key": "1",
+    "keys": [
+     "1"
+    ],
+    "kind": "other",
+    "label": "Cheese"
+   },
+   {
+    "checked": false,
+    "desc": null,
+    "key": "2",
+    "keys": [
+     "2"
+    ],
+    "kind": "other",
+    "label": "Olives"
+   },
+   {
+    "checked": false,
+    "desc": null,
+    "key": "3",
+    "keys": [
+     "3"
+    ],
+    "kind": "other",
+    "label": "Mushrooms"
+   },
+   {
+    "checked": false,
+    "desc": null,
+    "key": "4",
+    "keys": [
+     "4"
+    ],
+    "kind": "text",
+    "label": "Type something"
+   },
+   {
+    "checked": null,
+    "desc": null,
+    "key": "5",
+    "keys": [
+     "5"
+    ],
+    "kind": "chat",
+    "label": "Chat about this"
+   }
+  ],
+  "parsed": true,
+  "question": "Which toppings do you want?",
+  "step": 1,
+  "steps": [
+   {
+    "done": true,
+    "label": "Color"
+   },
+   {
+    "done": true,
+    "label": "Toppings"
+   },
+   {
+    "done": false,
+    "label": "Submit",
+    "submit": true
+   }
+  ]
+ },
+ "claude2_ask_multi_two_w100": {
+  "button": "Submit",
+  "command": null,
+  "cursor": "1",
+  "heading": "Toppings",
+  "id": "ad6f90d3c8f0",
+  "kind": "select",
+  "multi": true,
+  "nav": {
+   "next": [
+    "Right"
+   ],
+   "prev": [
+    "Left"
+   ],
+   "submit": [
+    "Enter"
+   ]
+  },
+  "options": [
+   {
+    "checked": true,
+    "desc": null,
+    "key": "1",
+    "keys": [
+     "1"
+    ],
+    "kind": "other",
+    "label": "Cheese"
+   },
+   {
+    "checked": false,
+    "desc": null,
+    "key": "2",
+    "keys": [
+     "2"
+    ],
+    "kind": "other",
+    "label": "Olives"
+   },
+   {
+    "checked": true,
+    "desc": null,
+    "key": "3",
+    "keys": [
+     "3"
+    ],
+    "kind": "other",
+    "label": "Mushrooms"
+   },
+   {
+    "checked": false,
+    "desc": null,
+    "key": "4",
+    "keys": [
+     "4"
+    ],
+    "kind": "text",
+    "label": "Type something"
+   },
+   {
+    "checked": null,
+    "desc": null,
+    "key": "5",
+    "keys": [
+     "5"
+    ],
+    "kind": "chat",
+    "label": "Chat about this"
+   }
+  ],
+  "parsed": true,
+  "question": "Which toppings do you want?",
+  "step": 1,
+  "steps": [
+   {
+    "done": true,
+    "label": "Color"
+   },
+   {
+    "done": true,
+    "label": "Toppings"
+   },
+   {
+    "done": false,
+    "label": "Submit",
+    "submit": true
+   }
+  ]
+ },
+ "claude2_ask_multi_two_w60": {
+  "button": "Submit",
+  "command": null,
+  "cursor": "1",
+  "heading": "Toppings",
+  "id": "ad6f90d3c8f0",
+  "kind": "select",
+  "multi": true,
+  "nav": {
+   "next": [
+    "Right"
+   ],
+   "prev": [
+    "Left"
+   ],
+   "submit": [
+    "Enter"
+   ]
+  },
+  "options": [
+   {
+    "checked": true,
+    "desc": null,
+    "key": "1",
+    "keys": [
+     "1"
+    ],
+    "kind": "other",
+    "label": "Cheese"
+   },
+   {
+    "checked": false,
+    "desc": null,
+    "key": "2",
+    "keys": [
+     "2"
+    ],
+    "kind": "other",
+    "label": "Olives"
+   },
+   {
+    "checked": true,
+    "desc": null,
+    "key": "3",
+    "keys": [
+     "3"
+    ],
+    "kind": "other",
+    "label": "Mushrooms"
+   },
+   {
+    "checked": false,
+    "desc": null,
+    "key": "4",
+    "keys": [
+     "4"
+    ],
+    "kind": "text",
+    "label": "Type something"
+   },
+   {
+    "checked": null,
+    "desc": null,
+    "key": "5",
+    "keys": [
+     "5"
+    ],
+    "kind": "chat",
+    "label": "Chat about this"
+   }
+  ],
+  "parsed": true,
+  "question": "Which toppings do you want?",
+  "step": 1,
+  "steps": [
+   {
+    "done": true,
+    "label": "Color"
+   },
+   {
+    "done": true,
+    "label": "Toppings"
+   },
+   {
+    "done": false,
+    "label": "Submit",
+    "submit": true
+   }
+  ]
+ },
+ "claude2_ask_multi_two_w80": {
+  "button": "Submit",
+  "command": null,
+  "cursor": "1",
+  "heading": "Toppings",
+  "id": "ad6f90d3c8f0",
+  "kind": "select",
+  "multi": true,
+  "nav": {
+   "next": [
+    "Right"
+   ],
+   "prev": [
+    "Left"
+   ],
+   "submit": [
+    "Enter"
+   ]
+  },
+  "options": [
+   {
+    "checked": true,
+    "desc": null,
+    "key": "1",
+    "keys": [
+     "1"
+    ],
+    "kind": "other",
+    "label": "Cheese"
+   },
+   {
+    "checked": false,
+    "desc": null,
+    "key": "2",
+    "keys": [
+     "2"
+    ],
+    "kind": "other",
+    "label": "Olives"
+   },
+   {
+    "checked": true,
+    "desc": null,
+    "key": "3",
+    "keys": [
+     "3"
+    ],
+    "kind": "other",
+    "label": "Mushrooms"
+   },
+   {
+    "checked": false,
+    "desc": null,
+    "key": "4",
+    "keys": [
+     "4"
+    ],
+    "kind": "text",
+    "label": "Type something"
+   },
+   {
+    "checked": null,
+    "desc": null,
+    "key": "5",
+    "keys": [
+     "5"
+    ],
+    "kind": "chat",
+    "label": "Chat about this"
+   }
+  ],
+  "parsed": true,
+  "question": "Which toppings do you want?",
+  "step": 1,
+  "steps": [
+   {
+    "done": true,
+    "label": "Color"
+   },
+   {
+    "done": true,
+    "label": "Toppings"
+   },
+   {
+    "done": false,
+    "label": "Submit",
+    "submit": true
+   }
+  ]
+ },
+ "claude2_ask_multi_w100": {
+  "button": "Submit",
+  "command": null,
+  "cursor": "1",
+  "heading": "Toppings",
+  "id": "ad6f90d3c8f0",
+  "kind": "select",
+  "multi": true,
+  "nav": {
+   "next": [
+    "Right"
+   ],
+   "prev": [
+    "Left"
+   ],
+   "submit": [
+    "Enter"
+   ]
+  },
+  "options": [
+   {
+    "checked": false,
+    "desc": null,
+    "key": "1",
+    "keys": [
+     "1"
+    ],
+    "kind": "other",
+    "label": "Cheese"
+   },
+   {
+    "checked": false,
+    "desc": null,
+    "key": "2",
+    "keys": [
+     "2"
+    ],
+    "kind": "other",
+    "label": "Olives"
+   },
+   {
+    "checked": false,
+    "desc": null,
+    "key": "3",
+    "keys": [
+     "3"
+    ],
+    "kind": "other",
+    "label": "Mushrooms"
+   },
+   {
+    "checked": false,
+    "desc": null,
+    "key": "4",
+    "keys": [
+     "4"
+    ],
+    "kind": "text",
+    "label": "Type something"
+   },
+   {
+    "checked": null,
+    "desc": null,
+    "key": "5",
+    "keys": [
+     "5"
+    ],
+    "kind": "chat",
+    "label": "Chat about this"
+   }
+  ],
+  "parsed": true,
+  "question": "Which toppings do you want?",
+  "step": 1,
+  "steps": [
+   {
+    "done": true,
+    "label": "Color"
+   },
+   {
+    "done": false,
+    "label": "Toppings"
+   },
+   {
+    "done": false,
+    "label": "Submit",
+    "submit": true
+   }
+  ]
+ },
+ "claude2_ask_multi_w60": {
+  "button": "Submit",
+  "command": null,
+  "cursor": "1",
+  "heading": "Toppings",
+  "id": "ad6f90d3c8f0",
+  "kind": "select",
+  "multi": true,
+  "nav": {
+   "next": [
+    "Right"
+   ],
+   "prev": [
+    "Left"
+   ],
+   "submit": [
+    "Enter"
+   ]
+  },
+  "options": [
+   {
+    "checked": false,
+    "desc": null,
+    "key": "1",
+    "keys": [
+     "1"
+    ],
+    "kind": "other",
+    "label": "Cheese"
+   },
+   {
+    "checked": false,
+    "desc": null,
+    "key": "2",
+    "keys": [
+     "2"
+    ],
+    "kind": "other",
+    "label": "Olives"
+   },
+   {
+    "checked": false,
+    "desc": null,
+    "key": "3",
+    "keys": [
+     "3"
+    ],
+    "kind": "other",
+    "label": "Mushrooms"
+   },
+   {
+    "checked": false,
+    "desc": null,
+    "key": "4",
+    "keys": [
+     "4"
+    ],
+    "kind": "text",
+    "label": "Type something"
+   },
+   {
+    "checked": null,
+    "desc": null,
+    "key": "5",
+    "keys": [
+     "5"
+    ],
+    "kind": "chat",
+    "label": "Chat about this"
+   }
+  ],
+  "parsed": true,
+  "question": "Which toppings do you want?",
+  "step": 1,
+  "steps": [
+   {
+    "done": true,
+    "label": "Color"
+   },
+   {
+    "done": false,
+    "label": "Toppings"
+   },
+   {
+    "done": false,
+    "label": "Submit",
+    "submit": true
+   }
+  ]
+ },
+ "claude2_ask_multi_w80": {
+  "button": "Submit",
+  "command": null,
+  "cursor": "1",
+  "heading": "Toppings",
+  "id": "ad6f90d3c8f0",
+  "kind": "select",
+  "multi": true,
+  "nav": {
+   "next": [
+    "Right"
+   ],
+   "prev": [
+    "Left"
+   ],
+   "submit": [
+    "Enter"
+   ]
+  },
+  "options": [
+   {
+    "checked": false,
+    "desc": null,
+    "key": "1",
+    "keys": [
+     "1"
+    ],
+    "kind": "other",
+    "label": "Cheese"
+   },
+   {
+    "checked": false,
+    "desc": null,
+    "key": "2",
+    "keys": [
+     "2"
+    ],
+    "kind": "other",
+    "label": "Olives"
+   },
+   {
+    "checked": false,
+    "desc": null,
+    "key": "3",
+    "keys": [
+     "3"
+    ],
+    "kind": "other",
+    "label": "Mushrooms"
+   },
+   {
+    "checked": false,
+    "desc": null,
+    "key": "4",
+    "keys": [
+     "4"
+    ],
+    "kind": "text",
+    "label": "Type something"
+   },
+   {
+    "checked": null,
+    "desc": null,
+    "key": "5",
+    "keys": [
+     "5"
+    ],
+    "kind": "chat",
+    "label": "Chat about this"
+   }
+  ],
+  "parsed": true,
+  "question": "Which toppings do you want?",
+  "step": 1,
+  "steps": [
+   {
+    "done": true,
+    "label": "Color"
+   },
+   {
+    "done": false,
+    "label": "Toppings"
+   },
+   {
+    "done": false,
+    "label": "Submit",
+    "submit": true
+   }
+  ]
+ },
+ "claude2_ask_review_w100": {
+  "button": null,
+  "command": null,
+  "cursor": "1",
+  "heading": "Submit",
+  "id": "b37541aebc90",
+  "kind": "select",
+  "multi": false,
+  "nav": {
+   "next": [
+    "Right"
+   ],
+   "prev": [
+    "Left"
+   ],
+   "submit": [
+    "Enter"
+   ]
+  },
+  "options": [
+   {
+    "checked": null,
+    "desc": null,
+    "key": "1",
+    "keys": [
+     "1"
+    ],
+    "kind": "yes",
+    "label": "Submit answers"
+   },
+   {
+    "checked": null,
+    "desc": null,
+    "key": "2",
+    "keys": [
+     "2"
+    ],
+    "kind": "no",
+    "label": "Cancel"
+   }
+  ],
+  "parsed": true,
+  "question": "Ready to submit your answers?",
+  "review": [
+   {
+    "answer": "Red",
+    "question": "Which color should the button be?"
+   },
+   {
+    "answer": "Cheese, Mushrooms",
+    "question": "Which toppings do you want?"
+   }
+  ],
+  "step": 2,
+  "steps": [
+   {
+    "done": true,
+    "label": "Color"
+   },
+   {
+    "done": true,
+    "label": "Toppings"
+   },
+   {
+    "done": false,
+    "label": "Submit",
+    "submit": true
+   }
+  ]
+ },
+ "claude2_ask_review_w60": {
+  "button": null,
+  "command": null,
+  "cursor": "1",
+  "heading": "Submit",
+  "id": "b37541aebc90",
+  "kind": "select",
+  "multi": false,
+  "nav": {
+   "next": [
+    "Right"
+   ],
+   "prev": [
+    "Left"
+   ],
+   "submit": [
+    "Enter"
+   ]
+  },
+  "options": [
+   {
+    "checked": null,
+    "desc": null,
+    "key": "1",
+    "keys": [
+     "1"
+    ],
+    "kind": "yes",
+    "label": "Submit answers"
+   },
+   {
+    "checked": null,
+    "desc": null,
+    "key": "2",
+    "keys": [
+     "2"
+    ],
+    "kind": "no",
+    "label": "Cancel"
+   }
+  ],
+  "parsed": true,
+  "question": "Ready to submit your answers?",
+  "review": [
+   {
+    "answer": "Red",
+    "question": "Which color should the button be?"
+   },
+   {
+    "answer": "Cheese, Mushrooms",
+    "question": "Which toppings do you want?"
+   }
+  ],
+  "step": 2,
+  "steps": [
+   {
+    "done": true,
+    "label": "Color"
+   },
+   {
+    "done": true,
+    "label": "Toppings"
+   },
+   {
+    "done": false,
+    "label": "Submit",
+    "submit": true
+   }
+  ]
+ },
+ "claude2_ask_review_w80": {
+  "button": null,
+  "command": null,
+  "cursor": "1",
+  "heading": "Submit",
+  "id": "b37541aebc90",
+  "kind": "select",
+  "multi": false,
+  "nav": {
+   "next": [
+    "Right"
+   ],
+   "prev": [
+    "Left"
+   ],
+   "submit": [
+    "Enter"
+   ]
+  },
+  "options": [
+   {
+    "checked": null,
+    "desc": null,
+    "key": "1",
+    "keys": [
+     "1"
+    ],
+    "kind": "yes",
+    "label": "Submit answers"
+   },
+   {
+    "checked": null,
+    "desc": null,
+    "key": "2",
+    "keys": [
+     "2"
+    ],
+    "kind": "no",
+    "label": "Cancel"
+   }
+  ],
+  "parsed": true,
+  "question": "Ready to submit your answers?",
+  "review": [
+   {
+    "answer": "Red",
+    "question": "Which color should the button be?"
+   },
+   {
+    "answer": "Cheese, Mushrooms",
+    "question": "Which toppings do you want?"
+   }
+  ],
+  "step": 2,
+  "steps": [
+   {
+    "done": true,
+    "label": "Color"
+   },
+   {
+    "done": true,
+    "label": "Toppings"
+   },
+   {
+    "done": false,
+    "label": "Submit",
+    "submit": true
+   }
+  ]
+ },
+ "claude2_ask_single_w100": {
+  "button": null,
+  "command": null,
+  "cursor": "1",
+  "heading": "Framework",
+  "id": "6ef49047249d",
+  "kind": "select",
+  "multi": false,
+  "nav": {
+   "next": [
+    "Right"
+   ],
+   "prev": [
+    "Left"
+   ],
+   "submit": [
+    "Enter"
+   ]
+  },
+  "options": [
+   {
+    "checked": null,
+    "desc": "what the app uses",
+    "key": "1",
+    "keys": [
+     "1"
+    ],
+    "kind": "other",
+    "label": "React"
+   },
+   {
+    "checked": null,
+    "desc": "smaller",
+    "key": "2",
+    "keys": [
+     "2"
+    ],
+    "kind": "other",
+    "label": "Svelte"
+   },
+   {
+    "checked": null,
+    "desc": "no build",
+    "key": "3",
+    "keys": [
+     "3"
+    ],
+    "kind": "other",
+    "label": "Plain HTML"
+   },
+   {
+    "checked": null,
+    "desc": null,
+    "key": "4",
+    "keys": [
+     "4"
+    ],
+    "kind": "text",
+    "label": "Type something."
+   },
+   {
+    "checked": null,
+    "desc": null,
+    "key": "5",
+    "keys": [
+     "5"
+    ],
+    "kind": "chat",
+    "label": "Chat about this"
+   }
+  ],
+  "parsed": true,
+  "question": "Which framework should the new page use?",
+  "step": 0,
+  "steps": [
+   {
+    "done": false,
+    "label": "Framework"
+   }
+  ]
+ },
+ "claude2_ask_single_w60": {
+  "button": null,
+  "command": null,
+  "cursor": "1",
+  "heading": "Framework",
+  "id": "6ef49047249d",
+  "kind": "select",
+  "multi": false,
+  "nav": {
+   "next": [
+    "Right"
+   ],
+   "prev": [
+    "Left"
+   ],
+   "submit": [
+    "Enter"
+   ]
+  },
+  "options": [
+   {
+    "checked": null,
+    "desc": "what the app uses",
+    "key": "1",
+    "keys": [
+     "1"
+    ],
+    "kind": "other",
+    "label": "React"
+   },
+   {
+    "checked": null,
+    "desc": "smaller",
+    "key": "2",
+    "keys": [
+     "2"
+    ],
+    "kind": "other",
+    "label": "Svelte"
+   },
+   {
+    "checked": null,
+    "desc": "no build",
+    "key": "3",
+    "keys": [
+     "3"
+    ],
+    "kind": "other",
+    "label": "Plain HTML"
+   },
+   {
+    "checked": null,
+    "desc": null,
+    "key": "4",
+    "keys": [
+     "4"
+    ],
+    "kind": "text",
+    "label": "Type something."
+   },
+   {
+    "checked": null,
+    "desc": null,
+    "key": "5",
+    "keys": [
+     "5"
+    ],
+    "kind": "chat",
+    "label": "Chat about this"
+   }
+  ],
+  "parsed": true,
+  "question": "Which framework should the new page use?",
+  "step": 0,
+  "steps": [
+   {
+    "done": false,
+    "label": "Framework"
+   }
+  ]
+ },
+ "claude2_ask_single_w80": {
+  "button": null,
+  "command": null,
+  "cursor": "1",
+  "heading": "Framework",
+  "id": "6ef49047249d",
+  "kind": "select",
+  "multi": false,
+  "nav": {
+   "next": [
+    "Right"
+   ],
+   "prev": [
+    "Left"
+   ],
+   "submit": [
+    "Enter"
+   ]
+  },
+  "options": [
+   {
+    "checked": null,
+    "desc": "what the app uses",
+    "key": "1",
+    "keys": [
+     "1"
+    ],
+    "kind": "other",
+    "label": "React"
+   },
+   {
+    "checked": null,
+    "desc": "smaller",
+    "key": "2",
+    "keys": [
+     "2"
+    ],
+    "kind": "other",
+    "label": "Svelte"
+   },
+   {
+    "checked": null,
+    "desc": "no build",
+    "key": "3",
+    "keys": [
+     "3"
+    ],
+    "kind": "other",
+    "label": "Plain HTML"
+   },
+   {
+    "checked": null,
+    "desc": null,
+    "key": "4",
+    "keys": [
+     "4"
+    ],
+    "kind": "text",
+    "label": "Type something."
+   },
+   {
+    "checked": null,
+    "desc": null,
+    "key": "5",
+    "keys": [
+     "5"
+    ],
+    "kind": "chat",
+    "label": "Chat about this"
+   }
+  ],
+  "parsed": true,
+  "question": "Which framework should the new page use?",
+  "step": 0,
+  "steps": [
+   {
+    "done": false,
+    "label": "Framework"
+   }
+  ]
+ },
+ "claude2_ask_tabs_w100": {
+  "button": null,
+  "command": null,
+  "cursor": "1",
+  "heading": "Color",
+  "id": "0a8bba8a0edb",
+  "kind": "select",
+  "multi": false,
+  "nav": {
+   "next": [
+    "Right"
+   ],
+   "prev": [
+    "Left"
+   ],
+   "submit": [
+    "Enter"
+   ]
+  },
+  "options": [
+   {
+    "checked": null,
+    "desc": "warm",
+    "key": "1",
+    "keys": [
+     "1"
+    ],
+    "kind": "other",
+    "label": "Red"
+   },
+   {
+    "checked": null,
+    "desc": "calm",
+    "key": "2",
+    "keys": [
+     "2"
+    ],
+    "kind": "other",
+    "label": "Green"
+   },
+   {
+    "checked": null,
+    "desc": "default",
+    "key": "3",
+    "keys": [
+     "3"
+    ],
+    "kind": "other",
+    "label": "Blue"
+   },
+   {
+    "checked": null,
+    "desc": null,
+    "key": "4",
+    "keys": [
+     "4"
+    ],
+    "kind": "text",
+    "label": "Type something."
+   },
+   {
+    "checked": null,
+    "desc": null,
+    "key": "5",
+    "keys": [
+     "5"
+    ],
+    "kind": "chat",
+    "label": "Chat about this"
+   }
+  ],
+  "parsed": true,
+  "question": "Which color should the button be?",
+  "step": 0,
+  "steps": [
+   {
+    "done": false,
+    "label": "Color"
+   },
+   {
+    "done": false,
+    "label": "Toppings"
+   },
+   {
+    "done": false,
+    "label": "Submit",
+    "submit": true
+   }
+  ]
+ },
+ "claude2_ask_tabs_w60": {
+  "button": null,
+  "command": null,
+  "cursor": "1",
+  "heading": "Color",
+  "id": "0a8bba8a0edb",
+  "kind": "select",
+  "multi": false,
+  "nav": {
+   "next": [
+    "Right"
+   ],
+   "prev": [
+    "Left"
+   ],
+   "submit": [
+    "Enter"
+   ]
+  },
+  "options": [
+   {
+    "checked": null,
+    "desc": "warm",
+    "key": "1",
+    "keys": [
+     "1"
+    ],
+    "kind": "other",
+    "label": "Red"
+   },
+   {
+    "checked": null,
+    "desc": "calm",
+    "key": "2",
+    "keys": [
+     "2"
+    ],
+    "kind": "other",
+    "label": "Green"
+   },
+   {
+    "checked": null,
+    "desc": "default",
+    "key": "3",
+    "keys": [
+     "3"
+    ],
+    "kind": "other",
+    "label": "Blue"
+   },
+   {
+    "checked": null,
+    "desc": null,
+    "key": "4",
+    "keys": [
+     "4"
+    ],
+    "kind": "text",
+    "label": "Type something."
+   },
+   {
+    "checked": null,
+    "desc": null,
+    "key": "5",
+    "keys": [
+     "5"
+    ],
+    "kind": "chat",
+    "label": "Chat about this"
+   }
+  ],
+  "parsed": true,
+  "question": "Which color should the button be?",
+  "step": 0,
+  "steps": [
+   {
+    "done": false,
+    "label": "Color"
+   },
+   {
+    "done": false,
+    "label": "Toppings"
+   },
+   {
+    "done": false,
+    "label": "Submit",
+    "submit": true
+   }
+  ]
+ },
+ "claude2_ask_tabs_w80": {
+  "button": null,
+  "command": null,
+  "cursor": "1",
+  "heading": "Color",
+  "id": "0a8bba8a0edb",
+  "kind": "select",
+  "multi": false,
+  "nav": {
+   "next": [
+    "Right"
+   ],
+   "prev": [
+    "Left"
+   ],
+   "submit": [
+    "Enter"
+   ]
+  },
+  "options": [
+   {
+    "checked": null,
+    "desc": "warm",
+    "key": "1",
+    "keys": [
+     "1"
+    ],
+    "kind": "other",
+    "label": "Red"
+   },
+   {
+    "checked": null,
+    "desc": "calm",
+    "key": "2",
+    "keys": [
+     "2"
+    ],
+    "kind": "other",
+    "label": "Green"
+   },
+   {
+    "checked": null,
+    "desc": "default",
+    "key": "3",
+    "keys": [
+     "3"
+    ],
+    "kind": "other",
+    "label": "Blue"
+   },
+   {
+    "checked": null,
+    "desc": null,
+    "key": "4",
+    "keys": [
+     "4"
+    ],
+    "kind": "text",
+    "label": "Type something."
+   },
+   {
+    "checked": null,
+    "desc": null,
+    "key": "5",
+    "keys": [
+     "5"
+    ],
+    "kind": "chat",
+    "label": "Chat about this"
+   }
+  ],
+  "parsed": true,
+  "question": "Which color should the button be?",
+  "step": 0,
+  "steps": [
+   {
+    "done": false,
+    "label": "Color"
+   },
+   {
+    "done": false,
+    "label": "Toppings"
+   },
+   {
+    "done": false,
+    "label": "Submit",
+    "submit": true
+   }
+  ]
+ },
+ "claude2_ask_text_w100": {
+  "button": null,
+  "command": null,
+  "cursor": "4",
+  "heading": "Framework",
+  "id": "6ef49047249d",
+  "kind": "select",
+  "multi": false,
+  "nav": {
+   "next": [
+    "Right"
+   ],
+   "prev": [
+    "Left"
+   ],
+   "submit": [
+    "Enter"
+   ]
+  },
+  "options": [
+   {
+    "checked": null,
+    "desc": "what the app uses",
+    "key": "1",
+    "keys": [
+     "Up",
+     "1"
+    ],
+    "kind": "other",
+    "label": "React"
+   },
+   {
+    "checked": null,
+    "desc": "smaller",
+    "key": "2",
+    "keys": [
+     "Up",
+     "2"
+    ],
+    "kind": "other",
+    "label": "Svelte"
+   },
+   {
+    "checked": null,
+    "desc": "no build",
+    "key": "3",
+    "keys": [
+     "Up",
+     "3"
+    ],
+    "kind": "other",
+    "label": "Plain HTML"
+   },
+   {
+    "checked": null,
+    "desc": null,
+    "key": "4",
+    "keys": [
+     "4"
+    ],
+    "kind": "text",
+    "label": "Type something."
+   },
+   {
+    "checked": null,
+    "desc": null,
+    "key": "5",
+    "keys": [
+     "Up",
+     "5"
+    ],
+    "kind": "chat",
+    "label": "Chat about this"
+   }
+  ],
+  "parsed": true,
+  "question": "Which framework should the new page use?",
+  "step": 0,
+  "steps": [
+   {
+    "done": false,
+    "label": "Framework"
+   }
+  ]
+ },
+ "claude2_ask_text_w60": {
+  "button": null,
+  "command": null,
+  "cursor": "4",
+  "heading": "Framework",
+  "id": "6ef49047249d",
+  "kind": "select",
+  "multi": false,
+  "nav": {
+   "next": [
+    "Right"
+   ],
+   "prev": [
+    "Left"
+   ],
+   "submit": [
+    "Enter"
+   ]
+  },
+  "options": [
+   {
+    "checked": null,
+    "desc": "what the app uses",
+    "key": "1",
+    "keys": [
+     "Up",
+     "1"
+    ],
+    "kind": "other",
+    "label": "React"
+   },
+   {
+    "checked": null,
+    "desc": "smaller",
+    "key": "2",
+    "keys": [
+     "Up",
+     "2"
+    ],
+    "kind": "other",
+    "label": "Svelte"
+   },
+   {
+    "checked": null,
+    "desc": "no build",
+    "key": "3",
+    "keys": [
+     "Up",
+     "3"
+    ],
+    "kind": "other",
+    "label": "Plain HTML"
+   },
+   {
+    "checked": null,
+    "desc": null,
+    "key": "4",
+    "keys": [
+     "4"
+    ],
+    "kind": "text",
+    "label": "Type something."
+   },
+   {
+    "checked": null,
+    "desc": null,
+    "key": "5",
+    "keys": [
+     "Up",
+     "5"
+    ],
+    "kind": "chat",
+    "label": "Chat about this"
+   }
+  ],
+  "parsed": true,
+  "question": "Which framework should the new page use?",
+  "step": 0,
+  "steps": [
+   {
+    "done": false,
+    "label": "Framework"
+   }
+  ]
+ },
+ "claude2_ask_text_w80": {
+  "button": null,
+  "command": null,
+  "cursor": "4",
+  "heading": "Framework",
+  "id": "6ef49047249d",
+  "kind": "select",
+  "multi": false,
+  "nav": {
+   "next": [
+    "Right"
+   ],
+   "prev": [
+    "Left"
+   ],
+   "submit": [
+    "Enter"
+   ]
+  },
+  "options": [
+   {
+    "checked": null,
+    "desc": "what the app uses",
+    "key": "1",
+    "keys": [
+     "Up",
+     "1"
+    ],
+    "kind": "other",
+    "label": "React"
+   },
+   {
+    "checked": null,
+    "desc": "smaller",
+    "key": "2",
+    "keys": [
+     "Up",
+     "2"
+    ],
+    "kind": "other",
+    "label": "Svelte"
+   },
+   {
+    "checked": null,
+    "desc": "no build",
+    "key": "3",
+    "keys": [
+     "Up",
+     "3"
+    ],
+    "kind": "other",
+    "label": "Plain HTML"
+   },
+   {
+    "checked": null,
+    "desc": null,
+    "key": "4",
+    "keys": [
+     "4"
+    ],
+    "kind": "text",
+    "label": "Type something."
+   },
+   {
+    "checked": null,
+    "desc": null,
+    "key": "5",
+    "keys": [
+     "Up",
+     "5"
+    ],
+    "kind": "chat",
+    "label": "Chat about this"
+   }
+  ],
+  "parsed": true,
+  "question": "Which framework should the new page use?",
+  "step": 0,
+  "steps": [
+   {
+    "done": false,
+    "label": "Framework"
+   }
+  ]
+ },
+ "claude2_ask_typed_w100": {
+  "button": null,
+  "command": null,
+  "cursor": "4",
+  "heading": "Framework",
+  "id": "6ef49047249d",
+  "kind": "select",
+  "multi": false,
+  "nav": {
+   "next": [
+    "Right"
+   ],
+   "prev": [
+    "Left"
+   ],
+   "submit": [
+    "Enter"
+   ]
+  },
+  "options": [
+   {
+    "checked": null,
+    "desc": "what the app uses",
+    "key": "1",
+    "keys": [
+     "Up",
+     "1"
+    ],
+    "kind": "other",
+    "label": "React"
+   },
+   {
+    "checked": null,
+    "desc": "smaller",
+    "key": "2",
+    "keys": [
+     "Up",
+     "2"
+    ],
+    "kind": "other",
+    "label": "Svelte"
+   },
+   {
+    "checked": null,
+    "desc": "no build",
+    "key": "3",
+    "keys": [
+     "Up",
+     "3"
+    ],
+    "kind": "other",
+    "label": "Plain HTML"
+   },
+   {
+    "checked": null,
+    "desc": null,
+    "key": "4",
+    "keys": [
+     "4"
+    ],
+    "kind": "text",
+    "label": "Vue please"
+   },
+   {
+    "checked": null,
+    "desc": null,
+    "key": "5",
+    "keys": [
+     "Up",
+     "5"
+    ],
+    "kind": "chat",
+    "label": "Chat about this"
+   }
+  ],
+  "parsed": true,
+  "question": "Which framework should the new page use?",
+  "step": 0,
+  "steps": [
+   {
+    "done": false,
+    "label": "Framework"
+   }
+  ]
+ },
+ "claude2_ask_typed_w60": {
+  "button": null,
+  "command": null,
+  "cursor": "4",
+  "heading": "Framework",
+  "id": "6ef49047249d",
+  "kind": "select",
+  "multi": false,
+  "nav": {
+   "next": [
+    "Right"
+   ],
+   "prev": [
+    "Left"
+   ],
+   "submit": [
+    "Enter"
+   ]
+  },
+  "options": [
+   {
+    "checked": null,
+    "desc": "what the app uses",
+    "key": "1",
+    "keys": [
+     "Up",
+     "1"
+    ],
+    "kind": "other",
+    "label": "React"
+   },
+   {
+    "checked": null,
+    "desc": "smaller",
+    "key": "2",
+    "keys": [
+     "Up",
+     "2"
+    ],
+    "kind": "other",
+    "label": "Svelte"
+   },
+   {
+    "checked": null,
+    "desc": "no build",
+    "key": "3",
+    "keys": [
+     "Up",
+     "3"
+    ],
+    "kind": "other",
+    "label": "Plain HTML"
+   },
+   {
+    "checked": null,
+    "desc": null,
+    "key": "4",
+    "keys": [
+     "4"
+    ],
+    "kind": "text",
+    "label": "Vue please"
+   },
+   {
+    "checked": null,
+    "desc": null,
+    "key": "5",
+    "keys": [
+     "Up",
+     "5"
+    ],
+    "kind": "chat",
+    "label": "Chat about this"
+   }
+  ],
+  "parsed": true,
+  "question": "Which framework should the new page use?",
+  "step": 0,
+  "steps": [
+   {
+    "done": false,
+    "label": "Framework"
+   }
+  ]
+ },
+ "claude2_ask_typed_w80": {
+  "button": null,
+  "command": null,
+  "cursor": "4",
+  "heading": "Framework",
+  "id": "6ef49047249d",
+  "kind": "select",
+  "multi": false,
+  "nav": {
+   "next": [
+    "Right"
+   ],
+   "prev": [
+    "Left"
+   ],
+   "submit": [
+    "Enter"
+   ]
+  },
+  "options": [
+   {
+    "checked": null,
+    "desc": "what the app uses",
+    "key": "1",
+    "keys": [
+     "Up",
+     "1"
+    ],
+    "kind": "other",
+    "label": "React"
+   },
+   {
+    "checked": null,
+    "desc": "smaller",
+    "key": "2",
+    "keys": [
+     "Up",
+     "2"
+    ],
+    "kind": "other",
+    "label": "Svelte"
+   },
+   {
+    "checked": null,
+    "desc": "no build",
+    "key": "3",
+    "keys": [
+     "Up",
+     "3"
+    ],
+    "kind": "other",
+    "label": "Plain HTML"
+   },
+   {
+    "checked": null,
+    "desc": null,
+    "key": "4",
+    "keys": [
+     "4"
+    ],
+    "kind": "text",
+    "label": "Vue please"
+   },
+   {
+    "checked": null,
+    "desc": null,
+    "key": "5",
+    "keys": [
+     "Up",
+     "5"
+    ],
+    "kind": "chat",
+    "label": "Chat about this"
+   }
+  ],
+  "parsed": true,
+  "question": "Which framework should the new page use?",
+  "step": 0,
+  "steps": [
+   {
+    "done": false,
+    "label": "Framework"
+   }
+  ]
+ },
+ "claude2_bash": {
+  "command": "git add bye.txt && git commit -m \"$(cat <<'EOF'\nAdd bye.txt with farewell message\n\nCo-Authored-By: Claude Haiku 4.5 <noreply@anthropic.com>\nEOF\n)\"",
+  "id": "db5c748de2bf",
+  "kind": "dialog",
+  "options": [
+   {
+    "key": "1",
+    "kind": "yes",
+    "label": "Yes"
+   },
+   {
+    "key": "2",
+    "kind": "always",
+    "label": "Yes, and don't ask again for git add and git commit -m ' commands in /home/emandel2630/mindflock-prototypes/mcp-ux/e2e-…"
+   },
+   {
+    "key": "3",
+    "kind": "no",
+    "label": "No"
+   }
+  ],
+  "parsed": true,
+  "question": "Bash command — Add and commit bye.txt file. Do you want to proceed?"
+ },
+ "claude2_bash_hard_wrap_w60_redraw": {
+  "command": "echo \"Hello again!\" >>\n/home/emandel2630/mindflock-prototypes/mcp-ux/e2e-live2/sandbox/home/.mindflock/worktrees/emandel2630/add-hello-and-bye-files-w1_18dbaaac6caccdd9/hello.txt",
+  "id": "c11816e687a3",
+  "kind": "dialog",
+  "options": [
+   {
+    "key": "1",
+    "kind": "yes",
+    "label": "Yes"
+   },
+   {
+    "key": "2",
+    "kind": "always",
+    "label": "Yes, and always allow access to /home/emandel2630/mindflock-prototypes/mcp-ux/e2e-live2/sandbox/home/.mindflock/worktre…"
+   },
+   {
+    "key": "3",
+    "kind": "other",
+    "label": "Nooject"
+   }
+  ],
+  "parsed": true,
+  "question": "Bash command — Append \"Hello again!\" to hello.txt. Do you want to proceed?",
+  "source": "general-purpose agent"
+ },
+ "claude2_bash_hard_wrap_w79": {
+  "command": "echo \"Hello again!\" >> /home/emandel2630/mindflock-prototypes/mcp-ux/e2e-live2/sandbox/home/.mindflock/worktrees/emandel2630/add-hello-and-bye-files-w1_18dbaaac6caccdd9/hello.txt",
+  "id": "65b73b8e9162",
+  "kind": "dialog",
+  "options": [
+   {
+    "key": "1",
+    "kind": "yes",
+    "label": "Yes"
+   },
+   {
+    "key": "2",
+    "kind": "always",
+    "label": "Yes, and always allow access to /home/emandel2630/mindflock-prototypes/mcp-ux/e2e-live2/sandbox/home/.mindflock/worktre…"
+   },
+   {
+    "key": "3",
+    "kind": "no",
+    "label": "No"
+   }
+  ],
+  "parsed": true,
+  "question": "Bash command — Append \"Hello again!\" to hello.txt. Do you want to proceed?",
+  "source": "general-purpose agent"
+ },
+ "claude2_bash_heredoc_w79": {
+  "command": "git add hello.txt && git commit -m \"$(cat <<'EOF'\nAdd hello.txt with greeting message\n\nCreate initial hello.txt file containing 'Hello, World!' greeting.\nEOF\n)\"",
+  "id": "63814857f655",
+  "kind": "dialog",
+  "options": [
+   {
+    "key": "1",
+    "kind": "yes",
+    "label": "Yes"
+   },
+   {
+    "key": "2",
+    "kind": "always",
+    "label": "Yes, and don't ask again for git add and git commit -m ' commands in /home/emandel2630/mindflock-prototypes/mcp-ux/e2e-…"
+   },
+   {
+    "key": "3",
+    "kind": "no",
+    "label": "No"
+   }
+  ],
+  "parsed": true,
+  "question": "Bash command — Stage and commit hello.txt file. Do you want to proceed?"
+ },
+ "claude2_bash_side_panel": {
+  "command": "git add hello.txt && git commit -m \"$(cat <<'EOF'\nAdd hello.txt with greeting message\nCo-Authored-By: Claude Haiku 4.5 <noreply@anthropic.com>\nEOF\n)\"",
+  "id": "2e9cb0bd430a",
+  "kind": "dialog",
+  "options": [
+   {
+    "key": "1",
+    "kind": "yes",
+    "label": "Yes"
+   },
+   {
+    "key": "2",
+    "kind": "always",
+    "label": "Yes, and don't ask again for git add and git commit -m ' commands in /home/emandel2630/mindflock-prototypes/mcp-ux/e2e-…"
+   },
+   {
+    "key": "3",
+    "kind": "no",
+    "label": "No"
+   }
+  ],
+  "parsed": true,
+  "question": "Bash command — Stage and commit hello.txt file. Do you want to proceed?"
+ },
+ "claude2_bash_subagent": {
+  "command": "cat > /tmp/list_sessions.py << 'EOF'\nimport json\nimport subprocess\n\n# For this prototype, we'll simulate the MindFlock API call\n# In a real environment, this would use the MindFlock client\nprint(\"Attempting to call mcp__mindflock__list_sessions...\")\nEOF\npython3 /tmp/list_sessions.py",
+  "id": "a36a78756015",
+  "kind": "dialog",
+  "options": [
+   {
+    "key": "1",
+    "kind": "yes",
+    "label": "Yes"
+   },
+   {
+    "key": "2",
+    "kind": "always",
+    "label": "Yes, and don't ask again for cat and python3 /tmp/list_sessions.py commands in /home/emandel2630/mindflock-prototypes/m…"
+   },
+   {
+    "key": "3",
+    "kind": "no",
+    "label": "No"
+   }
+  ],
+  "parsed": true,
+  "question": "Bash command — Set up mindflock call. Do you want to proceed?",
+  "source": "general-purpose agent"
+ },
+ "claude2_bash_tab_count": {
+  "command": "git merge emandel2630/hello-worker emandel2630/bye-worker",
+  "id": "fe4fc46e9d56",
+  "kind": "dialog",
+  "options": [
+   {
+    "key": "1",
+    "kind": "yes",
+    "label": "Yes"
+   },
+   {
+    "key": "2",
+    "kind": "always",
+    "label": "Yes, and don’t ask again for: git merge *"
+   },
+   {
+    "key": "3",
+    "kind": "no",
+    "label": "No"
+   }
+  ],
+  "parsed": true,
+  "question": "Bash command — Merge both worker branches into current branch. Do you want to proceed?"
+ },
+ "claude2_bash_whoami": {
+  "command": "mcp__mindflock__whoami",
+  "id": "60c68d50311c",
+  "kind": "dialog",
+  "options": [
+   {
+    "key": "1",
+    "kind": "yes",
+    "label": "Yes"
+   },
+   {
+    "key": "2",
+    "kind": "always",
+    "label": "Yes, and don’t ask again for: mcp__mindflock__whoami *"
+   },
+   {
+    "key": "3",
+    "kind": "no",
+    "label": "No"
+   }
+  ],
+  "parsed": true,
+  "question": "Bash command — Call MindFlock whoami to identify my session. Do you want to proceed?"
+ },
+ "claude2_create_file_narrow": {
+  "command": null,
+  "id": "d43ba0bec8fd",
+  "kind": "dialog",
+  "options": [
+   {
+    "key": "1",
+    "kind": "yes",
+    "label": "Yes"
+   },
+   {
+    "key": "2",
+    "kind": "always",
+    "label": "Yes, and switch to accept edits (auto-approve file edits and common file commands) for this session"
+   },
+   {
+    "key": "3",
+    "kind": "no",
+    "label": "No"
+   }
+  ],
+  "parsed": true,
+  "question": "Create file — bye.txt. Do you want to create bye.txt?"
+ },
+ "claude2_create_file_wide": {
+  "command": null,
+  "id": "d43ba0bec8fd",
+  "kind": "dialog",
+  "options": [
+   {
+    "key": "1",
+    "kind": "yes",
+    "label": "Yes"
+   },
+   {
+    "key": "2",
+    "kind": "always",
+    "label": "Yes, and switch to accept edits (auto-approve file edits and common file commands) for this session"
+   },
+   {
+    "key": "3",
+    "kind": "no",
+    "label": "No"
+   }
+  ],
+  "parsed": true,
+  "question": "Create file — bye.txt. Do you want to create bye.txt?"
+ },
+ "claude2_spawn_hello_w164": {
+  "command": "add-hello-and-bye-files-w1 · mindflock — Spawn worker session",
+  "id": "004718f68d2b",
+  "kind": "dialog",
+  "options": [
+   {
+    "key": "1",
+    "kind": "yes",
+    "label": "Yes"
+   },
+   {
+    "key": "2",
+    "kind": "always",
+    "label": "Yes, and don't ask again for mindflock — Spawn worker session commands in ~/.mindflock/worktrees/emandel2630/add-hello-…"
+   },
+   {
+    "key": "3",
+    "kind": "no",
+    "label": "No"
+   }
+  ],
+  "parsed": true,
+  "question": "Tool use — prompt: Create a hello.txt file containing \"Hello, World!\" You own this file only. Commit your changes with a clear message., title: \"add-hello-and-bye-files-w1\". Do you want to proceed?"
+ },
+ "claude2_spawn_w100": {
+  "command": "add-hello-and-bye-files-w2 · mindflock — Spawn worker session",
+  "id": "f6655bccc29e",
+  "kind": "dialog",
+  "options": [
+   {
+    "key": "1",
+    "kind": "yes",
+    "label": "Yes"
+   },
+   {
+    "key": "2",
+    "kind": "always",
+    "label": "Yes, and don't ask again for mindflock — Spawn worker session commands in ~/.mindfloc…"
+   },
+   {
+    "key": "3",
+    "kind": "no",
+    "label": "No"
+   }
+  ],
+  "parsed": true,
+  "question": "Tool use — prompt: Create a bye.txt file containing \"Goodbye, World!\" You own this file only. Commit your changes with a clear message., title: \"add-hello-and-bye-files-w2\". Do you want to proceed?"
+ },
+ "claude2_spawn_w120": {
+  "command": "add-hello-and-bye-files-w2 · mindflock — Spawn worker session",
+  "id": "f6655bccc29e",
+  "kind": "dialog",
+  "options": [
+   {
+    "key": "1",
+    "kind": "yes",
+    "label": "Yes"
+   },
+   {
+    "key": "2",
+    "kind": "always",
+    "label": "Yes, and don't ask again for mindflock — Spawn worker session commands in ~/.mindflock/worktrees/emandel2…"
+   },
+   {
+    "key": "3",
+    "kind": "no",
+    "label": "No"
+   }
+  ],
+  "parsed": true,
+  "question": "Tool use — prompt: Create a bye.txt file containing \"Goodbye, World!\" You own this file only. Commit your changes with a clear message., title: \"add-hello-and-bye-files-w2\". Do you want to proceed?"
+ },
+ "claude2_spawn_w164": {
+  "command": "add-hello-and-bye-files-w2 · mindflock — Spawn worker session",
+  "id": "f6655bccc29e",
+  "kind": "dialog",
+  "options": [
+   {
+    "key": "1",
+    "kind": "yes",
+    "label": "Yes"
+   },
+   {
+    "key": "2",
+    "kind": "always",
+    "label": "Yes, and don't ask again for mindflock — Spawn worker session commands in ~/.mindflock/worktrees/emandel2630/add-hello-…"
+   },
+   {
+    "key": "3",
+    "kind": "no",
+    "label": "No"
+   }
+  ],
+  "parsed": true,
+  "question": "Tool use — prompt: Create a bye.txt file containing \"Goodbye, World!\" You own this file only. Commit your changes with a clear message., title: \"add-hello-and-bye-files-w2\". Do you want to proceed?"
+ },
+ "claude2_spawn_w62": {
+  "command": "add-hello-and-bye-files-w2 · mindflock — Spawn worker session",
+  "id": "34d8fab133f9",
+  "kind": "dialog",
+  "options": [
+   {
+    "key": "1",
+    "kind": "yes",
+    "label": "Yes"
+   },
+   {
+    "key": "2",
+    "kind": "no",
+    "label": "No"
+   }
+  ],
+  "parsed": true,
+  "question": "Tool use — prompt: Create a bye.txt file containing \"Goodbye, World!\" You own this file only. Commit your changes with a clear message., title: \"add-hello-and-bye-files-w2\". Do you want to proceed?"
+ },
+ "claude2_spawn_w79": {
+  "command": "add-hello-and-bye-files-w2 · mindflock — Spawn worker session",
+  "id": "34d8fab133f9",
+  "kind": "dialog",
+  "options": [
+   {
+    "key": "1",
+    "kind": "yes",
+    "label": "Yes"
+   },
+   {
+    "key": "2",
+    "kind": "no",
+    "label": "No"
+   }
+  ],
+  "parsed": true,
+  "question": "Tool use — prompt: Create a bye.txt file containing \"Goodbye, World!\" You own this file only. Commit your changes with a clear message., title: \"add-hello-and-bye-files-w2\". Do you want to proceed?"
+ },
+ "claude2_stop_session_w100": {
+  "command": "add-hello-and-bye-files-w2 · mindflock — Stop a session",
+  "id": "709fca579e13",
+  "kind": "dialog",
+  "options": [
+   {
+    "key": "1",
+    "kind": "yes",
+    "label": "Yes"
+   },
+   {
+    "key": "2",
+    "kind": "always",
+    "label": "Yes, and don't ask again for mindflock — Stop a session commands in ~/.mindflock/work…"
+   },
+   {
+    "key": "3",
+    "kind": "no",
+    "label": "No"
+   }
+  ],
+  "parsed": true,
+  "question": "Tool use — title: \"add-hello-and-bye-files-w2\", mode: \"delete\". Do you want to proceed?"
+ },
+ "claude2_stop_session_w164": {
+  "command": "add-hello-and-bye-files-w2 · mindflock — Stop a session",
+  "id": "709fca579e13",
+  "kind": "dialog",
+  "options": [
+   {
+    "key": "1",
+    "kind": "yes",
+    "label": "Yes"
+   },
+   {
+    "key": "2",
+    "kind": "always",
+    "label": "Yes, and don't ask again for mindflock — Stop a session commands in ~/.mindflock/worktrees/emandel2630/add-hello-and-by…"
+   },
+   {
+    "key": "3",
+    "kind": "no",
+    "label": "No"
+   }
+  ],
+  "parsed": true,
+  "question": "Tool use — title: \"add-hello-and-bye-files-w2\", mode: \"delete\". Do you want to proceed?"
+ },
+ "claude2_stop_session_w80": {
+  "command": "add-hello-and-bye-files-w2 · mindflock — Stop a session",
+  "id": "75f78ceaa510",
+  "kind": "dialog",
+  "options": [
+   {
+    "key": "1",
+    "kind": "yes",
+    "label": "Yes"
+   },
+   {
+    "key": "2",
+    "kind": "no",
+    "label": "No"
+   }
+  ],
+  "parsed": true,
+  "question": "Tool use — title: \"add-hello-and-bye-files-w2\", mode: \"delete\". Do you want to proceed?"
+ },
+ "claude2_tool_use_tab": {
+  "command": "hello-worker · mindflock — Spawn worker session",
+  "id": "da2b8b30a1cb",
+  "kind": "dialog",
+  "options": [
+   {
+    "key": "1",
+    "kind": "yes",
+    "label": "Yes"
+   },
+   {
+    "key": "2",
+    "kind": "no",
+    "label": "No"
+   }
+  ],
+  "parsed": true,
+  "question": "Tool use — title: \"hello-worker\", prompt: Create a file hello.txt with the content 'Hello, World!' and commit it. Use git add hello.txt and git commit. Then call mcp__mindflock__report_result with status=done. Do you want to proceed?",
+  "source": "general-purpose agent"
+ },
+ "claude2_tool_use_wide": {
+  "command": "bye-worker · mindflock — Spawn worker session",
+  "id": "25c0157ca717",
+  "kind": "dialog",
+  "options": [
+   {
+    "key": "1",
+    "kind": "yes",
+    "label": "Yes"
+   },
+   {
+    "key": "2",
+    "kind": "always",
+    "label": "Yes, and don't ask again for mindflock — Spawn worker session commands in ~/.mindflock/worktrees/emandel2630/add-hello-…"
+   },
+   {
+    "key": "3",
+    "kind": "no",
+    "label": "No"
+   }
+  ],
+  "parsed": true,
+  "question": "Tool use — title: \"bye-worker\", prompt: Create a file bye.txt with the content 'Goodbye!' and commit it. Use git add bye.txt and git commit. Then call mcp__mindflock__report_result with status=done. Do you want to proceed?",
+  "source": "general-purpose agent"
+ },
+ "claude_bash": {
+  "command": "uv add redis",
+  "id": "f37ea16dfcaf",
+  "kind": "dialog",
+  "options": [
+   {
+    "key": "1",
+    "kind": "yes",
+    "label": "Yes"
+   },
+   {
+    "key": "2",
+    "kind": "always",
+    "label": "Yes, and don't ask again for uv add commands in /home/dev/api"
+   },
+   {
+    "key": "3",
+    "kind": "no",
+    "label": "No, and tell Claude what to do differently"
+   }
+  ],
+  "parsed": true,
+  "question": "Bash command — Add redis as a dependency. Do you want to proceed?"
+ },
+ "claude_bash_boxed": {
+  "command": "rm -rf build/ && make test",
+  "id": "40fecbe5be54",
+  "kind": "dialog",
+  "options": [
+   {
+    "key": "1",
+    "kind": "yes",
+    "label": "Yes"
+   },
+   {
+    "key": "2",
+    "kind": "always",
+    "label": "Yes, and don't ask again for make test commands in /home/dev/api"
+   },
+   {
+    "key": "3",
+    "kind": "no",
+    "label": "No, and tell Claude what to do differently"
+   }
+  ],
+  "parsed": true,
+  "question": "Bash command — Clean the build directory and run the test suite. Do you want to proceed?"
+ },
+ "claude_edit_file": {
+  "command": null,
+  "id": "b225d51aa763",
+  "kind": "dialog",
+  "options": [
+   {
+    "key": "1",
+    "kind": "yes",
+    "label": "Yes"
+   },
+   {
+    "key": "2",
+    "kind": "always",
+    "label": "Yes, allow all edits during this session"
+   },
+   {
+    "key": "3",
+    "kind": "no",
+    "label": "No, and tell Claude what to do differently"
+   }
+  ],
+  "parsed": true,
+  "question": "Edit file — services/search/limits.py. Do you want to make this edit to limits.py?"
+ },
+ "claude_mcp_tool": {
+  "command": "mindflock - spawn_session(title: \"api-billing\", prompt: \"Add per-user rate limiting to services/billing/ using common/ratelimit.RateLimiter. Only touch services/billing/ and its tests.\") (MCP)",
+  "id": "3952335f2265",
+  "kind": "dialog",
+  "options": [
+   {
+    "key": "1",
+    "kind": "yes",
+    "label": "Yes"
+   },
+   {
+    "key": "2",
+    "kind": "always",
+    "label": "Yes, and don't ask again for mindflock - spawn_session commands in /home/dev/api"
+   },
+   {
+    "key": "3",
+    "kind": "no",
+    "label": "No, and tell Claude what to do differently"
+   }
+  ],
+  "parsed": true,
+  "question": "Tool use — Start a new MindFlock worker session forked from your HEAD commit. Do you want to proceed?"
+ },
+ "claude_plan": {
+  "command": null,
+  "id": "d24402ed2589",
+  "kind": "dialog",
+  "options": [
+   {
+    "key": "1",
+    "kind": "always",
+    "label": "Yes, and auto-accept edits"
+   },
+   {
+    "key": "2",
+    "kind": "yes",
+    "label": "Yes, and manually approve edits"
+   },
+   {
+    "key": "3",
+    "kind": "no",
+    "label": "No, keep planning"
+   }
+  ],
+  "parsed": true,
+  "plan": {
+   "choices": [
+    {
+     "fresh": false,
+     "key": "1",
+     "label": "Yes, and auto-accept edits",
+     "role": "auto"
+    },
+    {
+     "fresh": false,
+     "key": "2",
+     "label": "Yes, and manually approve edits",
+     "role": "manual"
+    },
+    {
+     "fresh": false,
+     "key": "3",
+     "label": "No, keep planning",
+     "role": "keep"
+    }
+   ],
+   "cut": false,
+   "found": true,
+   "source": "screen",
+   "text": "Add a per-user RateLimiter to billing, search and upload, one worker each.",
+   "title": ""
+  },
+  "question": "Ready to code? Would you like to proceed?"
+ },
+ "claude_plan_2_1_358": {
+  "command": null,
+  "id": "cbf99b7d4b1f",
+  "kind": "dialog",
+  "options": [
+   {
+    "key": "1",
+    "kind": "always",
+    "label": "Yes, clear context and auto-accept edits"
+   },
+   {
+    "key": "2",
+    "kind": "always",
+    "label": "Yes, auto-accept edits"
+   },
+   {
+    "key": "3",
+    "kind": "yes",
+    "label": "Yes, manually approve edits"
+   },
+   {
+    "key": "4",
+    "kind": "no",
+    "label": "No, keep planning"
+   }
+  ],
+  "parsed": true,
+  "plan": {
+   "choices": [
+    {
+     "fresh": true,
+     "key": "1",
+     "label": "Yes, clear context and auto-accept edits",
+     "role": "auto"
+    },
+    {
+     "fresh": false,
+     "key": "2",
+     "label": "Yes, auto-accept edits",
+     "role": "auto"
+    },
+    {
+     "fresh": false,
+     "key": "3",
+     "label": "Yes, manually approve edits",
+     "role": "manual"
+    },
+    {
+     "fresh": false,
+     "key": "4",
+     "label": "No, keep planning",
+     "role": "keep"
+    }
+   ],
+   "cut": false,
+   "found": true,
+   "source": "screen",
+   "text": "# Per-key rate limiter\n\n## Steps\n1. Add a token bucket per API key in `app/ratelimit.py`.\n2. Answer 429 with a Retry-After header.\n- Test the bucket and the header.\n\n```python\nbucket = TokenBucket(rate=10, burst=20)\n```",
+   "title": "Per-key rate limiter"
+  },
+  "question": "# Per-key rate limiter — ## Steps. Would you like to proceed?"
+ },
+ "claude_plan_bypass": {
+  "command": null,
+  "id": "58f6e7ff913b",
+  "kind": "dialog",
+  "options": [
+   {
+    "key": "1",
+    "kind": "always",
+    "label": "Yes, and bypass permissions"
+   },
+   {
+    "key": "2",
+    "kind": "yes",
+    "label": "Yes, and manually approve edits"
+   },
+   {
+    "key": "3",
+    "kind": "no",
+    "label": "No, keep planning"
+   }
+  ],
+  "parsed": true,
+  "plan": {
+   "choices": [
+    {
+     "fresh": false,
+     "key": "1",
+     "label": "Yes, and bypass permissions",
+     "role": "bypass"
+    },
+    {
+     "fresh": false,
+     "key": "2",
+     "label": "Yes, and manually approve edits",
+     "role": "manual"
+    },
+    {
+     "fresh": false,
+     "key": "3",
+     "label": "No, keep planning",
+     "role": "keep"
+    }
+   ],
+   "cut": false,
+   "found": true,
+   "source": "screen",
+   "text": "Add a per-user RateLimiter to billing, search and upload, one worker each.",
+   "title": ""
+  },
+  "question": "Ready to code? Would you like to proceed?"
+ },
+ "claude_rule_with_text": {
+  "command": "uv add redis",
+  "id": "f37ea16dfcaf",
+  "kind": "dialog",
+  "options": [
+   {
+    "key": "1",
+    "kind": "yes",
+    "label": "Yes"
+   },
+   {
+    "key": "2",
+    "kind": "always",
+    "label": "Yes, and don't ask again for uv add commands in /home/dev/api"
+   },
+   {
+    "key": "3",
+    "kind": "no",
+    "label": "No, and tell Claude what to do differently"
+   }
+  ],
+  "parsed": true,
+  "question": "Bash command — Add redis as a dependency. Do you want to proceed?"
+ },
+ "claude_trust_folder": {
+  "command": null,
+  "id": "fb4a6af68bb3",
+  "kind": "dialog",
+  "options": [
+   {
+    "key": "1",
+    "kind": "yes",
+    "label": "Yes, I trust this folder"
+   },
+   {
+    "key": "2",
+    "kind": "no",
+    "label": "No, exit"
+   }
+  ],
+  "parsed": true,
+  "question": "Accessing workspace — /home/dev/api. Quick safety check: Is this a project you created or one you trust?"
+ },
+ "cline_command_w120": {
+  "command": "git log --oneline -3 && ls -la",
+  "id": "ebb8dec4e280",
+  "kind": "dialog",
+  "options": [
+   {
+    "key": "y",
+    "keys": [
+     "y"
+    ],
+    "kind": "yes",
+    "label": "Approve"
+   },
+   {
+    "key": "n",
+    "keys": [
+     "n"
+    ],
+    "kind": "no",
+    "label": "Deny"
+   }
+  ],
+  "parsed": true,
+  "question": "Cline needs permission — run_commands. Approve tool call?"
+ },
+ "cline_command_w80": {
+  "command": "git log --oneline -3 && ls -la",
+  "id": "ebb8dec4e280",
+  "kind": "dialog",
+  "options": [
+   {
+    "key": "y",
+    "keys": [
+     "y"
+    ],
+    "kind": "yes",
+    "label": "Approve"
+   },
+   {
+    "key": "n",
+    "keys": [
+     "n"
+    ],
+    "kind": "no",
+    "label": "Deny"
+   }
+  ],
+  "parsed": true,
+  "question": "Cline needs permission — run_commands. Approve tool call?"
+ },
+ "cline_editor_w120": {
+  "command": null,
+  "id": "025e42f5ed44",
+  "kind": "dialog",
+  "options": [
+   {
+    "key": "y",
+    "keys": [
+     "y"
+    ],
+    "kind": "yes",
+    "label": "Approve"
+   },
+   {
+    "key": "n",
+    "keys": [
+     "n"
+    ],
+    "kind": "no",
+    "label": "Deny"
+   }
+  ],
+  "parsed": true,
+  "question": "Cline needs permission — editor notes/todo.md. Approve tool call?"
+ },
+ "cline_question_down_w120": {
+  "command": null,
+  "id": "5611144603ec",
+  "kind": "dialog",
+  "options": [
+   {
+    "key": "1",
+    "keys": [
+     "1"
+    ],
+    "kind": "other",
+    "label": "Token bucket"
+   },
+   {
+    "key": "2",
+    "keys": [
+     "2"
+    ],
+    "kind": "other",
+    "label": "Sliding window"
+   },
+   {
+    "key": "3",
+    "keys": [
+     "3"
+    ],
+    "kind": "other",
+    "label": "Fixed window"
+   }
+  ],
+  "parsed": true,
+  "question": "Which rate limiter should the search service use?"
+ },
+ "cline_question_w80": {
+  "command": null,
+  "id": "5611144603ec",
+  "kind": "dialog",
+  "options": [
+   {
+    "key": "1",
+    "keys": [
+     "1"
+    ],
+    "kind": "other",
+    "label": "Token bucket"
+   },
+   {
+    "key": "2",
+    "keys": [
+     "2"
+    ],
+    "kind": "other",
+    "label": "Sliding window"
+   },
+   {
+    "key": "3",
+    "keys": [
+     "3"
+    ],
+    "kind": "other",
+    "label": "Fixed window"
+   }
+  ],
+  "parsed": true,
+  "question": "Which rate limiter should the search service use?"
+ },
+ "codex164_exec": {
+  "command": "uv add redis",
+  "id": "f00a36776dda",
+  "kind": "dialog",
+  "options": [
+   {
+    "key": "1",
+    "kind": "yes",
+    "label": "Yes, proceed"
+   },
+   {
+    "key": "2",
+    "kind": "always",
+    "label": "Yes, and don't ask again for commands that start with `uv add`"
+   },
+   {
+    "key": "3",
+    "kind": "no",
+    "label": "No, and tell Codex what to do differently"
+   }
+  ],
+  "parsed": true,
+  "question": "Would you like to run the following command? Reason: add the redis client the shared search limiter needs"
+ },
+ "codex164_trust_folder": {
+  "command": null,
+  "id": "21668a28a14f",
+  "kind": "dialog",
+  "options": [
+   {
+    "key": "1",
+    "kind": "yes",
+    "label": "Trust and continue"
+   },
+   {
+    "key": "2",
+    "kind": "no",
+    "label": "Quit"
+   }
+  ],
+  "parsed": true,
+  "question": "Trust this folder?"
+ },
+ "codex_edits": {
+  "command": null,
+  "id": "aacdfda00903",
+  "kind": "dialog",
+  "options": [
+   {
+    "key": "1",
+    "kind": "yes",
+    "label": "Yes, proceed"
+   },
+   {
+    "key": "2",
+    "kind": "always",
+    "label": "Yes, and don't ask again for these files"
+   },
+   {
+    "key": "3",
+    "kind": "no",
+    "label": "No, and tell Codex what to do differently"
+   }
+  ],
+  "parsed": true,
+  "question": "Would you like to make the following edits? Reason: wire the shared RateLimiter into the search handler"
+ },
+ "codex_exec": {
+  "command": "uv add redis",
+  "id": "c9a42aee5d73",
+  "kind": "dialog",
+  "options": [
+   {
+    "key": "1",
+    "kind": "yes",
+    "label": "Yes, just this once"
+   },
+   {
+    "key": "2",
+    "kind": "always",
+    "label": "Yes, and don't ask again for commands that start with `uv add`"
+   },
+   {
+    "key": "3",
+    "kind": "no",
+    "label": "No, and tell Codex what to do differently"
+   }
+  ],
+  "parsed": true,
+  "question": "Would you like to run the following command? Reason: add the redis client the shared search limiter needs"
+ },
+ "codex_trust": {
+  "command": null,
+  "id": "0e228c7ba23f",
+  "kind": "dialog",
+  "options": [
+   {
+    "key": "1",
+    "kind": "yes",
+    "label": "Yes, continue"
+   },
+   {
+    "key": "2",
+    "kind": "no",
+    "label": "No, quit"
+   }
+  ],
+  "parsed": true,
+  "question": "Do you trust the contents of this directory?"
+ },
+ "codex_update": {
+  "command": null,
+  "id": "eff798a143dd",
+  "kind": "dialog",
+  "options": [
+   {
+    "key": "1",
+    "kind": "other",
+    "label": "Update now (runs `npm install -g @openai/codex`)"
+   },
+   {
+    "key": "2",
+    "kind": "other",
+    "label": "Skip"
+   },
+   {
+    "key": "3",
+    "kind": "other",
+    "label": "Skip until next version"
+   }
+  ],
+  "parsed": true,
+  "question": "Update available · 0.146.0 → 0.164.0 Release notes: https://github.com/openai/codex/releases/latest"
+ },
+ "copilot_ask_down_w120": {
+  "command": null,
+  "id": "f5d5103978c0",
+  "kind": "dialog",
+  "options": [
+   {
+    "key": "1",
+    "keys": [
+     "Up",
+     "Enter"
+    ],
+    "kind": "other",
+    "label": "hello"
+   },
+   {
+    "key": "2",
+    "keys": [
+     "Enter"
+    ],
+    "kind": "other",
+    "label": "hi"
+   },
+   {
+    "key": "3",
+    "keys": [
+     "Down",
+     "Enter"
+    ],
+    "kind": "other",
+    "label": "Other (type your answer)"
+   }
+  ],
+  "parsed": true,
+  "question": "Which greeting should it be? Greeting"
+ },
+ "copilot_ask_w80": {
+  "command": null,
+  "id": "f5d5103978c0",
+  "kind": "dialog",
+  "options": [
+   {
+    "key": "1",
+    "keys": [
+     "Enter"
+    ],
+    "kind": "other",
+    "label": "hello"
+   },
+   {
+    "key": "2",
+    "keys": [
+     "Down",
+     "Enter"
+    ],
+    "kind": "other",
+    "label": "hi"
+   },
+   {
+    "key": "3",
+    "keys": [
+     "Down",
+     "Down",
+     "Enter"
+    ],
+    "kind": "other",
+    "label": "Other (type your answer)"
+   }
+  ],
+  "parsed": true,
+  "question": "Which greeting should it be? Greeting"
+ },
+ "copilot_command_down_w80": {
+  "command": "touch build.stamp && python3 -c \"print(42)\"",
+  "id": "2bfff97e6387",
+  "kind": "dialog",
+  "options": [
+   {
+    "key": "1",
+    "keys": [
+     "Up",
+     "Enter"
+    ],
+    "kind": "yes",
+    "label": "Yes"
+   },
+   {
+    "key": "2",
+    "keys": [
+     "Enter"
+    ],
+    "kind": "always",
+    "label": "Yes, and don't ask again for `touch` and `python3` in this repo (/tmp/claude-1000/.../repo)"
+   },
+   {
+    "key": "3",
+    "keys": [
+     "Down",
+     "Enter"
+    ],
+    "kind": "no",
+    "label": "No, and tell Copilot what to do differently"
+   }
+  ],
+  "parsed": true,
+  "question": "Run the requested shell command. Do you want to run this command?"
+ },
+ "copilot_command_w80": {
+  "command": "touch build.stamp && python3 -c \"print(42)\"",
+  "id": "2bfff97e6387",
+  "kind": "dialog",
+  "options": [
+   {
+    "key": "1",
+    "keys": [
+     "Enter"
+    ],
+    "kind": "yes",
+    "label": "Yes"
+   },
+   {
+    "key": "2",
+    "keys": [
+     "Down",
+     "Enter"
+    ],
+    "kind": "always",
+    "label": "Yes, and don't ask again for `touch` and `python3` in this repo (/tmp/claude-1000/.../repo)"
+   },
+   {
+    "key": "3",
+    "keys": [
+     "Down",
+     "Down",
+     "Enter"
+    ],
+    "kind": "no",
+    "label": "No, and tell Copilot what to do differently"
+   }
+  ],
+  "parsed": true,
+  "question": "Run the requested shell command. Do you want to run this command?"
+ },
+ "copilot_create_scrolled_w80": {
+  "command": null,
+  "id": "afb1eee6d545",
+  "kind": "dialog",
+  "options": [
+   {
+    "key": "1",
+    "keys": [
+     "Enter"
+    ],
+    "kind": "yes",
+    "label": "Yes"
+   },
+   {
+    "key": "2",
+    "keys": [
+     "Down",
+     "Enter"
+    ],
+    "kind": "always",
+    "label": "Yes, and don't ask again for file operations when in this repo (/tmp/claude-1000/.../repo)"
+   },
+   {
+    "key": "3",
+    "keys": [
+     "Down",
+     "Down",
+     "Enter"
+    ],
+    "kind": "no",
+    "label": "No, and tell Copilot what to do differently"
+   }
+  ],
+  "parsed": true,
+  "question": "Do you want to create /tmp/claude-1000/-home-emandel2630--mindflock-worktrees-emandel2630-vz-copilot-only-18e4a9002a8fef74/526ecab3-45f9-4fb6-a782-8c267e227162/scratchpad/lab2/home/.mindflock/worktrees/emandel2630/create-file-hello-py-prints_18e4a9a7b1220053/hello.py? hello.py +2 -0"
+ },
+ "copilot_create_w100": {
+  "command": null,
+  "id": "865434f10b86",
+  "kind": "dialog",
+  "options": [
+   {
+    "key": "1",
+    "keys": [
+     "Enter"
+    ],
+    "kind": "yes",
+    "label": "Yes"
+   },
+   {
+    "key": "2",
+    "keys": [
+     "Down",
+     "Enter"
+    ],
+    "kind": "always",
+    "label": "Yes, and don't ask again for file operations when in this repo (/tmp/claude-1000/.../repo)"
+   },
+   {
+    "key": "3",
+    "keys": [
+     "Down",
+     "Down",
+     "Enter"
+    ],
+    "kind": "no",
+    "label": "No, and tell Copilot what to do differently"
+   }
+  ],
+  "parsed": true,
+  "question": "Create file — notes.txt +2 -0. Do you want to create /tmp/claude-1000/-home-emandel2630--mindflock-worktrees-emandel2630-vz-copilot-only-18e4a9002a8fef74/526ecab3-45f9-4fb6-a782-8c267e227162/scratchpad/lab2/home/.mindflock/worktrees/emandel2630/create-file-hello-py-prints_18e4a9a7b1220053/notes.txt?"
+ },
+ "goose_shell_down_w80": {
+  "command": "git log --oneline -3 && ls -la",
+  "id": "86dba341ef12",
+  "kind": "dialog",
+  "options": [
+   {
+    "key": "1",
+    "keys": [
+     "Up",
+     "Enter"
+    ],
+    "kind": "yes",
+    "label": "Allow"
+   },
+   {
+    "key": "2",
+    "keys": [
+     "Enter"
+    ],
+    "kind": "always",
+    "label": "Always Allow"
+   },
+   {
+    "key": "3",
+    "keys": [
+     "Down",
+     "Enter"
+    ],
+    "kind": "no",
+    "label": "Deny"
+   },
+   {
+    "key": "4",
+    "keys": [
+     "Down",
+     "Down",
+     "Enter"
+    ],
+    "kind": "no",
+    "label": "Cancel"
+   }
+  ],
+  "parsed": true,
+  "question": "shell. Goose would like to call the above tool, do you allow?"
+ },
+ "goose_shell_w120": {
+  "command": "git log --oneline -3 && ls -la",
+  "id": "86dba341ef12",
+  "kind": "dialog",
+  "options": [
+   {
+    "key": "1",
+    "keys": [
+     "Enter"
+    ],
+    "kind": "yes",
+    "label": "Allow"
+   },
+   {
+    "key": "2",
+    "keys": [
+     "Down",
+     "Enter"
+    ],
+    "kind": "always",
+    "label": "Always Allow"
+   },
+   {
+    "key": "3",
+    "keys": [
+     "Down",
+     "Down",
+     "Enter"
+    ],
+    "kind": "no",
+    "label": "Deny"
+   },
+   {
+    "key": "4",
+    "keys": [
+     "Down",
+     "Down",
+     "Down",
+     "Enter"
+    ],
+    "kind": "no",
+    "label": "Cancel"
+   }
+  ],
+  "parsed": true,
+  "question": "shell. Goose would like to call the above tool, do you allow?"
+ },
+ "goose_shell_w80": {
+  "command": "git log --oneline -3 && ls -la",
+  "id": "86dba341ef12",
+  "kind": "dialog",
+  "options": [
+   {
+    "key": "1",
+    "keys": [
+     "Enter"
+    ],
+    "kind": "yes",
+    "label": "Allow"
+   },
+   {
+    "key": "2",
+    "keys": [
+     "Down",
+     "Enter"
+    ],
+    "kind": "always",
+    "label": "Always Allow"
+   },
+   {
+    "key": "3",
+    "keys": [
+     "Down",
+     "Down",
+     "Enter"
+    ],
+    "kind": "no",
+    "label": "Deny"
+   },
+   {
+    "key": "4",
+    "keys": [
+     "Down",
+     "Down",
+     "Down",
+     "Enter"
+    ],
+    "kind": "no",
+    "label": "Cancel"
+   }
+  ],
+  "parsed": true,
+  "question": "shell. Goose would like to call the above tool, do you allow?"
+ },
+ "goose_write_w80": {
+  "command": null,
+  "id": "334aff7e5ab0",
+  "kind": "dialog",
+  "options": [
+   {
+    "key": "1",
+    "keys": [
+     "Enter"
+    ],
+    "kind": "yes",
+    "label": "Allow"
+   },
+   {
+    "key": "2",
+    "keys": [
+     "Down",
+     "Enter"
+    ],
+    "kind": "always",
+    "label": "Always Allow"
+   },
+   {
+    "key": "3",
+    "keys": [
+     "Down",
+     "Down",
+     "Enter"
+    ],
+    "kind": "no",
+    "label": "Deny"
+   },
+   {
+    "key": "4",
+    "keys": [
+     "Down",
+     "Down",
+     "Down",
+     "Enter"
+    ],
+    "kind": "no",
+    "label": "Cancel"
+   }
+  ],
+  "parsed": true,
+  "question": "write — path /tmp/ask-dialogs-scratch/notes/todo.md. Goose would like to call the above tool, do you allow?"
+ },
+ "opencode_always_confirm_w120": {
+  "command": "git log *\nls *",
+  "id": "4139e227dde5",
+  "kind": "dialog",
+  "options": [
+   {
+    "key": "1",
+    "keys": [
+     "Enter"
+    ],
+    "kind": "always",
+    "label": "Confirm"
+   },
+   {
+    "key": "2",
+    "keys": [
+     "Escape"
+    ],
+    "kind": "other",
+    "label": "Cancel"
+   }
+  ],
+  "parsed": true,
+  "question": "Always allow — This will allow the following patterns until OpenCode is restarted"
+ },
+ "opencode_bash_always_w70": {
+  "command": "git log --oneline -3 && ls -la",
+  "id": "d875e66cd0b3",
+  "kind": "dialog",
+  "options": [
+   {
+    "key": "1",
+    "keys": [
+     "Left",
+     "Enter"
+    ],
+    "kind": "yes",
+    "label": "Allow once"
+   },
+   {
+    "key": "2",
+    "keys": [
+     "Enter"
+    ],
+    "kind": "always",
+    "label": "Allow always"
+   },
+   {
+    "key": "3",
+    "keys": [
+     "Escape"
+    ],
+    "kind": "no",
+    "label": "Reject"
+   }
+  ],
+  "parsed": true,
+  "question": "Permission required — Shell command"
+ },
+ "opencode_bash_always_w80": {
+  "command": "git log --oneline -3 && ls -la",
+  "id": "d875e66cd0b3",
+  "kind": "dialog",
+  "options": [
+   {
+    "key": "1",
+    "keys": [
+     "Left",
+     "Enter"
+    ],
+    "kind": "yes",
+    "label": "Allow once"
+   },
+   {
+    "key": "2",
+    "keys": [
+     "Enter"
+    ],
+    "kind": "always",
+    "label": "Allow always"
+   },
+   {
+    "key": "3",
+    "keys": [
+     "Escape"
+    ],
+    "kind": "no",
+    "label": "Reject"
+   }
+  ],
+  "parsed": true,
+  "question": "Permission required — Shell command"
+ },
+ "opencode_bash_w120": {
+  "command": "git log --oneline -3 && ls -la",
+  "id": "d875e66cd0b3",
+  "kind": "dialog",
+  "options": [
+   {
+    "key": "1",
+    "keys": [
+     "Enter"
+    ],
+    "kind": "yes",
+    "label": "Allow once"
+   },
+   {
+    "key": "2",
+    "keys": [
+     "Right",
+     "Enter"
+    ],
+    "kind": "always",
+    "label": "Allow always"
+   },
+   {
+    "key": "3",
+    "keys": [
+     "Escape"
+    ],
+    "kind": "no",
+    "label": "Reject"
+   }
+  ],
+  "parsed": true,
+  "question": "Permission required — Shell command"
+ },
+ "opencode_question_w120": {
+  "command": null,
+  "id": "71f8a64ad800",
+  "kind": "dialog",
+  "options": [
+   {
+    "key": "1",
+    "keys": [
+     "1"
+    ],
+    "kind": "other",
+    "label": "Token bucket (Recommended)"
+   },
+   {
+    "key": "2",
+    "keys": [
+     "2"
+    ],
+    "kind": "other",
+    "label": "Sliding window"
+   },
+   {
+    "key": "3",
+    "keys": [
+     "3"
+    ],
+    "kind": "other",
+    "label": "Fixed window"
+   },
+   {
+    "key": "4",
+    "keys": [
+     "4"
+    ],
+    "kind": "other",
+    "label": "Type your own answer"
+   }
+  ],
+  "parsed": true,
+  "question": "Which rate limiter should the search service use?"
+ },
+ "opencode_question_w80": {
+  "command": null,
+  "id": "71f8a64ad800",
+  "kind": "dialog",
+  "options": [
+   {
+    "key": "1",
+    "keys": [
+     "1"
+    ],
+    "kind": "other",
+    "label": "Token bucket (Recommended)"
+   },
+   {
+    "key": "2",
+    "keys": [
+     "2"
+    ],
+    "kind": "other",
+    "label": "Sliding window"
+   },
+   {
+    "key": "3",
+    "keys": [
+     "3"
+    ],
+    "kind": "other",
+    "label": "Fixed window"
+   },
+   {
+    "key": "4",
+    "keys": [
+     "4"
+    ],
+    "kind": "other",
+    "label": "Type your own answer"
+   }
+  ],
+  "parsed": true,
+  "question": "Which rate limiter should the search service use?"
+ },
+ "opencode_write_w120": {
+  "command": null,
+  "id": "67725344baeb",
+  "kind": "dialog",
+  "options": [
+   {
+    "key": "1",
+    "keys": [
+     "Enter"
+    ],
+    "kind": "yes",
+    "label": "Allow once"
+   },
+   {
+    "key": "2",
+    "keys": [
+     "Right",
+     "Enter"
+    ],
+    "kind": "always",
+    "label": "Allow always"
+   },
+   {
+    "key": "3",
+    "keys": [
+     "Escape"
+    ],
+    "kind": "no",
+    "label": "Reject"
+   }
+  ],
+  "parsed": true,
+  "question": "Permission required — Edit notes/todo.md"
+ },
+ "opencode_write_w80": {
+  "command": null,
+  "id": "67725344baeb",
+  "kind": "dialog",
+  "options": [
+   {
+    "key": "1",
+    "keys": [
+     "Enter"
+    ],
+    "kind": "yes",
+    "label": "Allow once"
+   },
+   {
+    "key": "2",
+    "keys": [
+     "Right",
+     "Enter"
+    ],
+    "kind": "always",
+    "label": "Allow always"
+   },
+   {
+    "key": "3",
+    "keys": [
+     "Escape"
+    ],
+    "kind": "no",
+    "label": "Reject"
+   }
+  ],
+  "parsed": true,
+  "question": "Permission required — Edit notes/todo.md"
+ }
+}
