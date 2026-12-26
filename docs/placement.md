@@ -3,7 +3,7 @@
 You have more than one computer: a laptop you work on, a Mac mini that is
 usually idle, a rig with a GPU. Placement starts each new session on the
 computer that fits it best. It can also move a running session to another
-computer when this one is overloaded. Each pick comes with one sentence saying
+computer when this one runs short. Each pick comes with one sentence saying
 why. You can always override it, and every automatic move can be undone.
 
 ## When this computer runs short: the short version
