@@ -87,7 +87,7 @@ def test_anonymous_tailnet_caller_cannot_write_launch_args(app):
     # or the token shown there — not a sign-in prompt a gate-off device
     # never shows.
     err = r.json()["error"]
-    assert "that computer" in err and "one of your devices" in err
+    assert "that computer" in err and "one of your computers" in err
     assert "access token shown there" in err
     assert _launch_args() != "--evil"
 

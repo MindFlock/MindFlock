@@ -547,7 +547,7 @@ def rename_session(srv, old: str, new: str) -> Result:
     old = str(old or "")
     new = str(new or "").strip()
     if "::" in old:
-        return Result(409, {"error": "a session on another device is renamed there"})
+        return Result(409, {"error": "a session on another computer is renamed there"})
     err = title_error(new)
     if err:
         return Result(400, {"error": err})
@@ -586,7 +586,7 @@ def rename_session(srv, old: str, new: str) -> Result:
                 return Result(
                     409,
                     {
-                        "error": "%s is being moved between your devices — "
+                        "error": "%s is being moved between your computers — "
                         "rename it once the move is done" % old,
                         "moving": True,
                     },

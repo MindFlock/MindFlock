@@ -79,7 +79,7 @@ class TestParsers:
             "why": g["why"],
         }
         assert "switched off" in g["why"]
-        g2 = C.parse_nvidia_smi(6, "No devices were found\n")
+        g2 = C.parse_nvidia_smi(6, "No computers were found\n")
         assert g2["present"] and g2["on"] is False
 
     def test_no_nvidia_at_all(self):
@@ -158,7 +158,7 @@ def _fake_probes(monkeypatch, **over):
         "os": lambda: {"system": "linux", "wsl": True, "arch": "x86_64"},
         "cores": lambda: 8,
         "ram_mb": lambda: 25600,
-        "gpu": lambda: C.parse_nvidia_smi(9, "", "No devices were found"),
+        "gpu": lambda: C.parse_nvidia_smi(9, "", "No computers were found"),
         "power": lambda: {"battery": True, "on_battery": True, "percent": 70},
         "agents": lambda: [{"name": "claude", "installed": True, "signed_in": True}],
         "accounts": lambda: [
@@ -643,7 +643,7 @@ class TestScore:
         assert (
             d["blocked"]
             and d["here"]
-            and d["reason"].startswith("Auto → this device: no device qualifies")
+            and d["reason"].startswith("Auto → this computer: no computer qualifies")
         )
 
     def test_reason_is_one_sentence(self):
@@ -910,7 +910,8 @@ class TestLinkedOnly:
         assert d is None or d.get("device") != "stranger"
         cands = {c["device"]: c for c in P.candidates()}
         assert (
-            P.constraints({}, cands["stranger"]) == "is not one of your linked devices"
+            P.constraints({}, cands["stranger"])
+            == "is not one of your linked computers"
         )
 
     def test_forward_refuses_an_unlinked_device(self, monkeypatch):
@@ -1152,7 +1153,7 @@ class TestPlaceCreate:
         )
         resp, d = asyncio.run(A.place_create(payload))
         assert resp is None, "forwarded without %s" % asked
-        assert d["here"] and d["reason"].startswith("Auto → this device: ")
+        assert d["here"] and d["reason"].startswith("Auto → this computer: ")
         assert d["kept_here"] and not [c for c in calls if c[0] == "POST"]
         for k, v in asked.items():
             assert payload[k] == v  # still asked for, here
@@ -1172,7 +1173,9 @@ class TestPlaceCreate:
         )
         assert "fence" in needs["kept_here"]
         d = P.decide(needs, P.candidates())
-        assert d["here"] and d["reason"] == "Auto → this device: " + needs["kept_here"]
+        assert (
+            d["here"] and d["reason"] == "Auto → this computer: " + needs["kept_here"]
+        )
         rig = next(c for c in d["candidates"] if c["device"] == "rig")
         assert rig["excluded"].startswith("can't take it:")
         c = TestClient(server.app)

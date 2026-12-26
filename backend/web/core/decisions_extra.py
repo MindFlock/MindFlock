@@ -149,7 +149,7 @@ def scheduled_failure_card(ctx: "D._Ctx", w: dict) -> dict:
         folds=[
             D._details(
                 ctx.by_title.get(title),
-                [("Run", name), ("Device", u.get("device") or "")],
+                [("Run", name), ("Computer", u.get("device") or "")],
             )
         ],
         extras=extras,

@@ -1145,7 +1145,7 @@ class SettingsAddon(Addon):
                 {
                     "token": None,
                     "auth_enabled": web_auth.auth_enabled(),
-                    "reason": "signed in with your devices' key",
+                    "reason": "signed in with your computers' key",
                 }
             )
 
@@ -1219,7 +1219,7 @@ class SettingsAddon(Addon):
 
             if not await web_auth.may_configure(request.scope):
                 return JSONResponse(
-                    {"error": "settings sync can only be changed on this device"},
+                    {"error": "settings sync can only be changed on this computer"},
                     status_code=403,
                 )
             payload = payload or {}
@@ -1243,7 +1243,7 @@ class SettingsAddon(Addon):
 
             if not await web_auth.may_configure(request.scope):
                 return JSONResponse(
-                    {"error": "settings sync can only be run on this device"},
+                    {"error": "settings sync can only be run on this computer"},
                     status_code=403,
                 )
             adopted = await settings_sync.sync_once()
@@ -1264,7 +1264,7 @@ class SettingsAddon(Addon):
 
             if not await web_auth.may_configure(request.scope):
                 return JSONResponse(
-                    {"error": "settings sync can only be changed on this device"},
+                    {"error": "settings sync can only be changed on this computer"},
                     status_code=403,
                 )
             try:
@@ -1291,7 +1291,7 @@ class SettingsAddon(Addon):
 
             if not await web_auth.may_configure(request.scope):
                 return JSONResponse(
-                    {"error": "settings sync can only be changed on this device"},
+                    {"error": "settings sync can only be changed on this computer"},
                     status_code=403,
                 )
             payload = payload or {}
@@ -1314,7 +1314,7 @@ class SettingsAddon(Addon):
 
             if not _fleet_key_presented(request):
                 return JSONResponse(
-                    _fleet_401("only one of your devices can ask this"),
+                    _fleet_401("only one of your computers can ask this"),
                     status_code=401,
                 )
             return JSONResponse({"ok": True, "scheduled": settings_sync.nudged()})
@@ -1331,7 +1331,7 @@ class SettingsAddon(Addon):
 
             if not web_auth.presented_token(request.scope):
                 return JSONResponse(
-                    _fleet_401("present this device's token or your devices' key"),
+                    _fleet_401("present this computer's token or your computers' key"),
                     status_code=401,
                 )
             try:
@@ -1466,7 +1466,7 @@ class SettingsAddon(Addon):
                     out.update(await _fleet.rotate_key(), in_fleet=True)
                     out["note"] = (
                         "Phones signed in before need to scan the QR again — "
-                        "on every one of your devices: their shared key and "
+                        "on every one of your computers: their shared key and "
                         "their own tokens were replaced too."
                     )
                     if out["rotate_failed"]:
@@ -1486,7 +1486,7 @@ class SettingsAddon(Addon):
                             )
                         )
             except Exception as err:  # noqa: BLE001 — the token rotated anyway
-                out["fleet_error"] = "couldn't replace your devices' key: %s" % (
+                out["fleet_error"] = "couldn't replace your computers' key: %s" % (
                     err or "error"
                 )
             resp = JSONResponse(out)

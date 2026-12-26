@@ -1089,7 +1089,7 @@ def test_joint_routes_refuse_remote_control(
     if body is not None:
         kw["json"] = body
     r = getattr(client, method)(path, **kw)
-    assert r.status_code == 403 and "this device" in r.json()["error"]
+    assert r.status_code == 403 and "this computer" in r.json()["error"]
     assert pair.wa.sent == [] and joint_of(pair.a) is None
 
 

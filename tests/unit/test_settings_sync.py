@@ -143,7 +143,7 @@ class Devices:
         return getattr(getattr(store.load_settings(), group), field)
 
     def sync(self, *keys):
-        """One pass on each device in turn."""
+        """One pass on each computer in turn."""
         for k in keys:
             with self.on(k):
                 asyncio.run(settings_sync.sync_once())
@@ -161,7 +161,7 @@ class Devices:
 
 
 class Clock:
-    """``time.time`` for every device, with a per-device skew."""
+    """``time.time`` for every computer, with a per-device skew."""
 
     def __init__(self, devices, start=1000.0):
         self.devices = devices
@@ -231,7 +231,7 @@ def test_every_settings_field_is_classified():
 
 
 def test_the_voice_words_are_the_persons():
-    """The person's keywords are how THEY talk, on every device."""
+    """The person's keywords are how THEY talk, on every computer."""
     assert "words" in settings_sync.SYNCED["voice"]
     assert "words" not in settings_sync.LOCAL["voice"]
     assert settings_sync.LABELS["voice.words"] == "Voice words"
@@ -347,7 +347,7 @@ def test_sync_needs_a_fleet(devices):
     devices.members.discard("laptop")
     with pytest.raises(LookupError) as ei:
         run(settings_sync.enable(""))
-    assert "join your other devices first" in str(ei.value)
+    assert "join your other computers first" in str(ei.value)
     assert settings_sync.enabled() is False
 
 
@@ -357,7 +357,7 @@ def test_leaving_the_fleet_stops_pulling_even_with_sync_on(devices):
     assert run(settings_sync.sync_once()) == []
     assert devices.pulled == []
     warn = settings_sync.status()["warnings"]
-    assert warn and "isn't one of your devices" in warn[0]
+    assert warn and "isn't one of your computers" in warn[0]
 
 
 # --------------------------------------------------------------------------- #
@@ -451,7 +451,7 @@ def test_join_keeps_a_different_source_under_the_same_id_separate(devices, clock
     # Who it's kept separate from (Settings → Your devices' Unpin confirm).
     assert st["separate"] == {"ticketing.sources#sc": "Rig"}
     assert any(
-        "“sc” differs between Rig and this device — kept separate" in w
+        "“sc” differs between Rig and this computer — kept separate" in w
         for w in st["warnings"]
     )
     assert "ticketing.sources#sc" not in settings_sync.export()["values"]
@@ -824,7 +824,7 @@ def test_an_agent_not_installed_here_is_held_back_until_it_is(
         {
             "path": "coding_cli.default_provider",
             "value": "codex",
-            "reason": "codex isn't installed on this device",
+            "reason": "codex isn't installed on this computer",
         }
     ]
     clock.tick()
@@ -940,7 +940,7 @@ def test_a_device_that_cant_be_synced_says_why(devices, monkeypatch, answer, nee
     "theirs,needle",
     [
         ({"id": FLEET, "epoch": 2}, "hasn't picked up the latest key"),
-        ({"id": FLEET, "epoch": 4}, "this device missed a change"),
+        ({"id": FLEET, "epoch": 4}, "this computer missed a change"),
         ({"id": "another", "epoch": 2}, "ask to rejoin"),
         ({"error": "no"}, "ask to rejoin"),  # an older MindFlock's 401
     ],
@@ -1064,7 +1064,7 @@ def test_sync_route_without_a_fleet_says_join_first(devices, client):
     devices.members.discard("laptop")
     r = client.post("/api/settings/sync", json={"enabled": True})
     assert r.status_code == 409
-    assert "join your other devices first" in r.json()["error"]
+    assert "join your other computers first" in r.json()["error"]
 
 
 def test_sync_now_route(devices, client, clock, monkeypatch):
@@ -1696,7 +1696,7 @@ def test_a_v1_state_file_loads_cleanly(devices, tmp_path):
     assert data["joined_from"] == "" and data["pinned"] == []
     status = settings_sync.status()
     assert status["enabled"] is False
-    assert any("isn't one of your devices" in w for w in status["warnings"])
+    assert any("isn't one of your computers" in w for w in status["warnings"])
     assert run(settings_sync.sync_once()) == []
     # joining the others later just works
     devices.members.add("laptop")
@@ -1736,7 +1736,7 @@ def upgrade(tmp_path, monkeypatch):
 
 
 def _admit_here():
-    """What fleet.after_admit does to sync on the admitting device."""
+    """What fleet.after_admit does to sync on the admitting computer."""
     if not settings_sync.enabled():
         run(settings_sync.enable("", seed=True))
 
@@ -1833,7 +1833,7 @@ def test_an_unmarked_file_in_a_group_turns_sync_back_on_seeded(
     clock.tick(100)
     st = settings_sync.status()
     assert st["enabled"] is True
-    assert not any("isn't one of your devices" in w for w in st["warnings"])
+    assert not any("isn't one of your computers" in w for w in st["warnings"])
     disk = json.loads((tmp_path / "laptop" / "settings_sync.json").read_text())
     assert disk["v"] == settings_sync.STATE_VERSION and disk["enabled"] is True
     assert "v1" not in disk
@@ -2017,7 +2017,7 @@ def _reset_laptop(tmp_path):
 
 
 def _configured(devices):
-    """A device with 8 settings set (the pause's floor)."""
+    """A computer with 8 settings set (the pause's floor)."""
     store.update_settings(
         github={"token": "ghp_x", "repos": ["o/r"], "issue_repos": ["o/i"]},
         ui={"accent": "red"},
@@ -2045,7 +2045,7 @@ def test_a_scan_that_clears_most_of_this_device_pauses(devices, clock, tmp_path)
         assert [s for s, _ in _sources()] == ["a", "b"]
         assert settings_sync.status()["devices"][0]["error"] == (
             "Laptop paused sync — its settings look reset; answer it in "
-            "Settings → Your devices there"
+            "Settings → Your computers there"
         )
     assert devices.get("github", "token") == ""  # nothing adopted while paused
 
@@ -2099,7 +2099,7 @@ def test_a_pause_is_announced_once(devices, clock, tmp_path):
     paused = [e for e in seen if e["event"] == "settings.sync_paused"]
     assert len(paused) == 1
     assert paused[0]["data"]["cleared"] == 8 and paused[0]["data"]["held"] == 8
-    assert "Settings → Your devices" in paused[0]["data"]["detail"]
+    assert "Settings → Your computers" in paused[0]["data"]["detail"]
 
 
 _BULK_CLEAR = {

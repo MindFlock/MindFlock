@@ -236,9 +236,12 @@ def watches_terminal(path: str) -> bool:
 CREDENTIAL_ROUTES = (
     (r"/api/settings/auth-token", "this computer's access token"),
     (r"/api/settings/sync/export", "the settings export (GitHub, ticket tokens)"),
-    (r"/api/fleet/invite", "a code that lets a new device in"),
-    (r"/api/fleet/request", "this device's join code"),
-    (r"/api/devices/anywhere/invite", "a new-device code that hands out the key"),
+    (r"/api/fleet/invite", "a code that lets a new computer in"),
+    (r"/api/fleet/request", "this computer's join code"),
+    (
+        r"/api/devices/anywhere/invite",
+        "a code for a new computer that hands out the key",
+    ),
     (r"/api/peer/invites", "a peer-link pair code and its join URL"),
 )
 _CREDENTIAL_RX = [re.compile(p) for p, _what in CREDENTIAL_ROUTES]

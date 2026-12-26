@@ -178,7 +178,7 @@ WAITING_TURN_REFUSED = "waiting its turn — press Start to start it early"
 #: can re-seed its first prompt, and on the receiving side it would start a
 #: second agent on the branch before the sender closed its own. One whose
 #: agent is alive is just attached.
-MOVING_REFUSED = "being moved between devices — it starts once the move is done"
+MOVING_REFUSED = "being moved between computers — it starts once the move is done"
 
 #: ``_ensure_agent_session``'s errors while :mod:`backend.web.core.start_guard`
 #: owns a session's start: its agent could not start (a drive not answering,

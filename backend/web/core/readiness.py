@@ -60,7 +60,7 @@ def _summary_from(
     if agent_ok is False:
         fixes.append("sign in to %s (Setup)" % (auth.get("provider") or "the agent"))
     if deferred:
-        fixes.append("install %s (Settings → Your devices)" % ", ".join(deferred))
+        fixes.append("install %s (Settings → Your computers)" % ", ".join(deferred))
     if push and push.get("ok") is False:
         fixes.append(push.get("fix") or "connect GitHub (Setup)")
     if exp.get("expired") or exp.get("warn"):

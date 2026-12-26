@@ -75,12 +75,12 @@ GONE_RESTARTED = (
 
 NOTE_NO_GITHUB = (
     "{host} can't reach this computer yet: GitHub isn't signed in here, so this "
-    "computer can't leave its address for your other devices. Connect GitHub "
+    "computer can't leave its address for your other computers. Connect GitHub "
     "(Settings → GitHub) with the same account as on {host}. This computer can "
     "already reach {host}."
 )
 NOTE_SWITCH_OFF = (
-    "Your devices can't reach each other yet: “Reach my devices from anywhere” "
+    "Your computers can't reach each other yet: “Reach my computers from anywhere” "
     "is off on this computer, and so is remote control — nothing was turned on "
     "that you didn't tick. Turn the switch on (above) when you want them to "
     "reach each other, or use Tailscale on both."
@@ -102,18 +102,18 @@ SAFETY_TEXT = (
     "Check that your other computer shows the same number next to the code: {safety}"
 )
 LEAVE_TEXT = (
-    "This computer is already one of {count} devices ({hosts}). Joining with a "
+    "This computer is already one of {count} computers ({hosts}). Joining with a "
     "code from a different group makes it leave them."
 )
 
 #: The inviter's alarm when a code was used and the join didn't finish (M1).
 ALERT_TEXT = (
     "A pairing code was used but the join didn't finish ({why}). If that wasn't "
-    "you, change your devices' key now."
+    "you, change your computers' key now."
 )
 ALERT_REUSED_TEXT = (
     "A pairing code was used by two computers. One of them wasn't yours: check "
-    "Your devices, remove any device you don't know, and change your devices' "
+    "Your computers, remove any computer you don't know, and change your computers' "
     "key now."
 )
 _WHY = {
@@ -135,11 +135,11 @@ _ERRORS = {
     ),
     "used": (
         "This code was already used by another computer. If that wasn't one of "
-        "yours, tell the other computer: it shows a warning under Your devices "
+        "yours, tell the other computer: it shows a warning under Your computers "
         "with Change key. Then make a new code."
     ),
     "same_name": (
-        "One of your devices already has this computer's name. If it's this "
+        "One of your computers already has this computer's name. If it's this "
         "computer, it has joined already; otherwise rename this computer, then "
         "make a new code."
     ),
@@ -222,7 +222,7 @@ async def create_invite(turn_on: bool = False) -> dict:
     up."""
     if not _anywhere.enabled():
         if not turn_on:
-            raise NeedsSwitch("turn on Reach my devices from anywhere first")
+            raise NeedsSwitch("turn on Reach my computers from anywhere first")
         _anywhere.save_switch(True)
     f = _fleet()
     if not f.in_fleet():
@@ -518,7 +518,7 @@ async def _commit(device: str, host: str, dns: str, runs: bool) -> None:
         "device.joined",
         device=device,
         host=host,
-        detail="%s joined your devices" % (host or device),
+        detail="%s joined your computers" % (host or device),
     )
 
 
@@ -637,7 +637,7 @@ async def join(
     me = f._self_key()
     if not f.DEVICE_RE.match(me or ""):
         raise ValueError(
-            "this computer's name (%s) can't be used as a device name" % (me or "?")
+            "this computer's name (%s) can't be used as a computer name" % (me or "?")
         )
     info = preview(text)
     if not confirm or (info["other_group"] and not leave_group):
@@ -735,8 +735,8 @@ async def _run_join(
             taken["exposed"] = f.adopt_bundle(bundle)
         except f.OlderBundle:
             raise fleet_pair.PairRefused(
-                "that computer has an older key for your devices than this one — "
-                "make the code on another of your devices"
+                "that computer has an older key for your computers than this one — "
+                "make the code on another of your computers"
             ) from None
         except ValueError as err:
             raise fleet_pair.PairRefused(str(err)) from None
@@ -819,7 +819,7 @@ async def _finish(
             device=f._self_key(),
             host=f._self_host(),
             via=inviter,
-            detail="joined %s's devices" % host,
+            detail="joined %s's computers" % host,
         )
         return
     try:
@@ -830,7 +830,7 @@ async def _finish(
         f._set_join(
             state="joined",
             error="",
-            note="“Reach my devices from anywhere” couldn't be turned on here "
+            note="“Reach my computers from anywhere” couldn't be turned on here "
             "(%s) — turn it on above." % (err or "error"),
             self_reachable=True,
         )

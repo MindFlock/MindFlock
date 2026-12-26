@@ -423,7 +423,7 @@ async def test_a_different_key_fails_at_the_pin_before_anything_is_sent(
 async def test_refused_bundle_leaves_no_ghost_member(inviter):
     def refuse(_inviter, _bundle):
         raise fp.PairRefused(
-            "this device is already one of 3 devices — leave that group first"
+            "this computer is already one of 3 computers — leave that group first"
         )
 
     with pytest.raises(fp.PairError) as e:
@@ -912,4 +912,4 @@ def test_cli_join_routes_a_long_code_and_waits(monkeypatch, capsys):
         ("/api/devices/anywhere/join", {"code": code, "reachable": False})
     ]
     out = capsys.readouterr().out
-    assert "joined Anya's devices" in out and "Connect GitHub." in out
+    assert "joined Anya's computers" in out and "Connect GitHub." in out

@@ -113,8 +113,8 @@ def _refusal(request: Optional[Request]) -> Optional[JSONResponse]:
     if _remote.from_remote(request):
         return JSONResponse(
             {
-                "error": "Shared files are used on the device they live on — "
-                "open MindFlock there (each device has its own)",
+                "error": "Shared files are used on the computer they live on — "
+                "open MindFlock there (each computer has its own)",
                 "code": "remote",
             },
             status_code=403,
@@ -562,7 +562,7 @@ async def _mixed_batch(request: Request, action: str, ids, remote: dict, wt):
                     "ref": ref,
                     "ok": False,
                     "code": "read_only",
-                    "error": "%s lives on another of your devices — from here it is "
+                    "error": "%s lives on another of your computers — from here it is "
                     "read-only; save a copy here first to %s it" % (ref, action),
                 }
                 continue
@@ -863,7 +863,7 @@ async def hub_devices_fetch(
     body = payload if isinstance(payload, dict) else {}
     raw, device, secret_ok = body.get("id"), body.get("device"), body.get("secret_ok")
     if not isinstance(raw, str) or (device is not None and not isinstance(device, str)):
-        return _bad("id is the item (file@mac-mini:k7m2), device the device's name")
+        return _bad("id is the item (file@mac-mini:k7m2), device the computer's name")
     if secret_ok is not None and not isinstance(secret_ok, bool):
         return _bad("secret_ok is true or false")
     try:
@@ -919,10 +919,10 @@ def _offer_refusal(request: Request) -> Optional[JSONResponse]:
     refused = _server()._device_link_refusal(
         request,
         guest="Shared files are not part of a guest invite",
-        not_device="this answers only your other devices — open Shared files "
-        "in the app to see this device's",
-        remote_off="Allow remote control is off on this device — turn it on in "
-        "Settings → Your devices → Advanced so your other devices see its "
+        not_device="this answers only your other computers — open Shared files "
+        "in the app to see this computer's",
+        remote_off="Allow remote control is off on this computer — turn it on in "
+        "Settings → Your computers → Advanced so your other computers see its "
         "shared files",
         same_person=True,
     )
@@ -937,8 +937,8 @@ def _offer_refusal(request: Request) -> Optional[JSONResponse]:
     if not on:
         return JSONResponse(
             {
-                "error": "this device keeps its shared files to itself (Settings → "
-                "Shared files → Offer to my other devices)",
+                "error": "this computer keeps its shared files to itself (Settings → "
+                "Shared files → Offer to my other computers)",
                 "code": "not_offered",
             },
             status_code=403,

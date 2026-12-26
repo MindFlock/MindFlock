@@ -258,7 +258,7 @@ PLAIN_WORDS = {
     "stalled": "It stopped making progress",
     "nothing_done": "It finished without doing anything",
     "missed": "It didn't start at its time",
-    "device_offline": "The device that runs it was offline",
+    "device_offline": "The computer that runs it was offline",
     "ticket_failed": "A ticket couldn't be worked on",
     "trigger_error": "It can't watch the branch",
 }

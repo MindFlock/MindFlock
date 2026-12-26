@@ -100,7 +100,7 @@ async def test_m1_an_unfinished_join_raises_a_durable_alarm(home, monkeypatch):
     assert st["pending"] == []
     (alert,) = st["alerts"]
     assert alert["outcome"] == "aborted" and alert["host"] == "Mini"
-    assert "change your devices' key" in alert["text"]
+    assert "change your computers' key" in alert["text"]
     assert [e for e, _ in ev] == ["device.pair_unfinished"]
     assert ev[0][1]["detail"] == alert["text"]
     # It survives this process: a fresh read of the store has it.
@@ -632,7 +632,7 @@ def test_l7_the_docs_do_not_claim_own_browser_only():
     doc = (
         Path(__file__).resolve().parents[2] / "docs" / "devices-anywhere.md"
     ).read_text()
-    assert "shown only to this device's own browser" not in doc
+    assert "shown only to this computer's own browser" not in doc
     assert "access token" in doc and "trusted Tailscale" in doc
     assert "owner's own browser only" not in (routes.__doc__ or "")
 

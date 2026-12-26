@@ -74,7 +74,7 @@ async def flock_set(title: str, request: Request) -> JSONResponse:
     """Turn Flock mode on or off: ``{"on": bool}`` → ``{"flock": bool}``."""
     if _remote.is_remote_title(title):
         return JSONResponse(
-            {"error": "Flock mode is set on the device that runs the session"},
+            {"error": "Flock mode is set on the computer that runs the session"},
             status_code=409,
         )
     inst, err = _server()._inst_or_404(title)

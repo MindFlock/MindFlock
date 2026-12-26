@@ -193,7 +193,7 @@ def test_memory_fires_even_while_fair_share_runs_and_handles_cpu(world, monkeypa
     assert made[0]["mode"] == "ask" and world.moved == []
     assert made[0]["reason"].startswith("this computer is short on memory")
     assert O.memory_status()["step"] == 3
-    assert "step 3 (move sessions to another device)" in world.log.text()
+    assert "step 3 (move sessions to another computer)" in world.log.text()
     assert "proposed moving big to mac-mini" in world.log.text()
 
 
@@ -327,6 +327,6 @@ def test_the_memory_tight_reading_reaches_step_3_after_two_minutes(
         assert elapsed <= mp.SUSTAIN_SECONDS + O.LOW_SUSTAIN + 2 * O.TICK
         text = world.log.text()
         assert "memory is low for" in text  # the wait, logged once
-        assert "step 3 (move sessions to another device)" in text
+        assert "step 3 (move sessions to another computer)" in text
     finally:
         mp._reset_for_tests()

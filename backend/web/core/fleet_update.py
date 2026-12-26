@@ -170,7 +170,7 @@ def _settle_self(doc: dict, row: dict) -> bool:
         if doc.get("state") == "running":
             doc.update(
                 state="halted",
-                error="this device: %s" % detail,
+                error="this computer: %s" % detail,
                 finished_at=time.time(),
             )
         return True
@@ -248,14 +248,15 @@ def status() -> dict:
                 )
                 doc.update(
                     state="halted",
-                    error="this device: %s" % me["detail"],
+                    error="this computer: %s" % me["detail"],
                     finished_at=time.time(),
                 )
                 changed = True
         elif others_left:
             doc.update(
                 state="halted",
-                error=doc.get("error") or "interrupted — this device restarted mid-way",
+                error=doc.get("error")
+                or "interrupted — this computer restarted mid-way",
                 finished_at=doc.get("finished_at") or time.time(),
             )
             for row in doc.get("members") or []:
@@ -362,7 +363,7 @@ def _apply_dev() -> Tuple[dict, int]:
                 "install": "editable",
                 "error": "This development checkout has no branch checked out, "
                 "at a commit that is not a published release — so it is not "
-                "moved from another device. Run `mindflock update` on that "
+                "moved from another computer. Run `mindflock update` on that "
                 "machine to update it there.",
             }, 409
     result = _self_update.start_dev_update()
@@ -570,13 +571,13 @@ async def _run(doc: dict) -> None:
             result = await asyncio.to_thread(_self_update.start_update, tag)
             if result.get("ok"):
                 me.update(
-                    step="updating", detail="this device restarts once it's installed"
+                    step="updating", detail="this computer restarts once it's installed"
                 )
                 _write(doc)
                 await _await_self(doc, me)
             else:
                 me.update(step="failed", detail=str(result.get("error") or ""))
-                doc.update(state="halted", error="this device: %s" % me["detail"])
+                doc.update(state="halted", error="this computer: %s" % me["detail"])
     if doc.get("state") == "running":
         doc.update(state="done", finished_at=time.time())
     _write(doc)
@@ -600,7 +601,7 @@ async def _await_self(doc: dict, me: dict) -> None:
             me.update(step="restarting", detail="")
             _write(doc)
     me.update(step="failed", detail="timed out waiting for v%s here" % doc["version"])
-    doc.update(state="halted", error="this device: %s" % me["detail"])
+    doc.update(state="halted", error="this computer: %s" % me["detail"])
 
 
 async def start(tag: str = "") -> Tuple[dict, int]:
@@ -612,10 +613,10 @@ async def start(tag: str = "") -> Tuple[dict, int]:
         if _running_here():
             return {
                 **status(),
-                "error": "an update of your devices is already running",
+                "error": "an update of your computers is already running",
             }, 409
         if not _fleet.in_fleet():
-            return {"error": "this device isn't in a group of devices"}, 400
+            return {"error": "this computer isn't in a group of computers"}, 400
         tag = str(tag or "").strip()
         if not tag:
             release = await _self_update.latest_release()

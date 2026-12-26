@@ -2850,7 +2850,7 @@ def disconnect_device(device: str) -> JSONResponse:
         host = dev.get("host") or device
         return JSONResponse(
             {
-                "error": "%s is one of your devices — remove it in Settings → Your devices"
+                "error": "%s is one of your computers — remove it in Settings → Your computers"
                 % host
             },
             status_code=409,
@@ -4229,7 +4229,7 @@ async def post_update_mode(
         allowed = False
     if not allowed:
         return JSONResponse(
-            {"error": "updates can only be set by this device's owner"},
+            {"error": "updates can only be set by this computer's owner"},
             status_code=403,
         )
     mode = (payload or {}).get("mode") if isinstance(payload, dict) else None
@@ -4275,7 +4275,7 @@ async def post_update_start(
         return JSONResponse(
             {
                 "ok": False,
-                "error": "updates can only be started by this device's owner",
+                "error": "updates can only be started by this computer's owner",
             },
             status_code=403,
         )
@@ -6629,14 +6629,14 @@ async def instance_send_to_device(
     if _guests.scope_guest(request) is not None:
         return JSONResponse(
             {
-                "error": "a guest link cannot send sessions to other devices",
+                "error": "a guest link cannot send sessions to other computers",
                 "code": "guest",
             },
             status_code=403,
         )
     if _remote.from_remote(request):
         return JSONResponse(
-            {"error": "send a session from the device it runs on", "code": "remote"},
+            {"error": "send a session from the computer it runs on", "code": "remote"},
             status_code=400,
         )
     if not git_available():
@@ -6644,7 +6644,7 @@ async def instance_send_to_device(
     inst, err = _inst_or_404(title)
     if err is not None:
         return _closed_send_refusal(title) or err
-    peer_err = _peer_guard.refusal(inst, "sending to another device")
+    peer_err = _peer_guard.refusal(inst, "sending to another computer")
     if peer_err is not None:
         return peer_err
     body = payload if isinstance(payload, dict) else {}
@@ -6740,7 +6740,7 @@ async def instance_send_files(
     if _guests.scope_guest(request) is not None:
         return JSONResponse(
             {
-                "error": "a guest link cannot send files to other devices",
+                "error": "a guest link cannot send files to other computers",
                 "code": "guest",
             },
             status_code=403,
@@ -6748,7 +6748,7 @@ async def instance_send_files(
     if _remote.from_remote(request):
         return JSONResponse(
             {
-                "error": "send files from the device the session runs on",
+                "error": "send files from the computer the session runs on",
                 "code": "remote",
             },
             status_code=400,
@@ -6756,7 +6756,7 @@ async def instance_send_files(
     inst, err = _inst_or_404(title)
     if err is not None:
         return _closed_send_refusal(title) or err
-    peer_err = _peer_guard.refusal(inst, "sending files to another device")
+    peer_err = _peer_guard.refusal(inst, "sending files to another computer")
     if peer_err is not None:
         return peer_err
     body = payload if isinstance(payload, dict) else {}
@@ -6833,8 +6833,8 @@ def _device_link_refusal(
     if not tok or not _auth.token_valid(tok):
         return JSONResponse(
             {
-                "error": "this device did not accept the sender's credential — "
-                "pair the two again in Settings → Your devices",
+                "error": "this computer did not accept the sender's credential — "
+                "pair the two again in Settings → Your computers",
                 "code": "not_linked",
             },
             status_code=401,
@@ -6854,8 +6854,8 @@ def _device_link_refusal(
         if theirs and mine and theirs != mine:
             return JSONResponse(
                 {
-                    "error": "that device belongs to someone else — shared files "
-                    "are offered only to your own devices",
+                    "error": "that computer belongs to someone else — shared files "
+                    "are offered only to your own computers",
                     "code": "other_person",
                 },
                 status_code=403,
@@ -6874,9 +6874,9 @@ def _transfer_refusal(request: Request) -> Optional[JSONResponse]:
     return _device_link_refusal(
         request,
         guest="a guest link cannot send files here",
-        not_device="transfers come only from your other devices (send_files there)",
-        remote_off="Allow remote control is off on this device — turn it on "
-        "in Settings → Your devices → Advanced to receive files",
+        not_device="transfers come only from your other computers (send_files there)",
+        remote_off="Allow remote control is off on this computer — turn it on "
+        "in Settings → Your computers → Advanced to receive files",
     )
 
 
@@ -7080,7 +7080,7 @@ async def origin_inbox(
         # device the link itself names.
         return JSONResponse(
             {
-                "error": "the sending device was not identified by its tailnet "
+                "error": "the sending computer was not identified by its tailnet "
                 "address; reports come back only over the tailnet",
                 "code": "unverified",
             },
@@ -7091,7 +7091,7 @@ async def origin_inbox(
     ):
         return JSONResponse(
             {
-                "error": "%s was not started on that device by %s here" % (frm, to),
+                "error": "%s was not started on that computer by %s here" % (frm, to),
                 "code": "not_started_here",
             },
             status_code=403,
@@ -7146,7 +7146,7 @@ async def instance_remote_control(
     if _remote.from_remote(request):
         return JSONResponse(
             {
-                "error": "act from the device the session was started from",
+                "error": "act from the computer the session was started from",
                 "code": "remote",
             },
             status_code=400,
@@ -7165,7 +7165,7 @@ async def instance_remote_control(
     ):
         return JSONResponse(
             {
-                "error": "target is <device>::<title>; action is status, message "
+                "error": "target is <computer>::<title>; action is status, message "
                 "or close",
                 "code": "bad_request",
             },
@@ -7230,7 +7230,7 @@ async def instance_report_origin(
         )
     if _remote.from_remote(request):
         return JSONResponse(
-            {"error": "report from this device", "code": "remote"}, status_code=400
+            {"error": "report from this computer", "code": "remote"}, status_code=400
         )
     inst, err = _inst_or_404(title)
     if err is not None:
@@ -7239,7 +7239,7 @@ async def instance_report_origin(
     if not rec or rec.get("by") != "agent" or not rec.get("session"):
         return JSONResponse(
             {
-                "error": "%s was not started by a session on another device" % title,
+                "error": "%s was not started by a session on another computer" % title,
                 "code": "no_origin",
             },
             status_code=409,
@@ -7313,7 +7313,7 @@ def _inbox_session_check(title: str) -> Optional[str]:
 
     names = sorted(ENGINE.instances)
     close = difflib.get_close_matches(title, names, n=1, cutoff=0.6)
-    return "no session named %s on this device%s — the files were not sent" % (
+    return "no session named %s on this computer%s — the files were not sent" % (
         title,
         " (did you mean %s?)" % close[0] if close else "",
     )
@@ -9661,7 +9661,7 @@ async def instance_owner(title: str, request: Request, payload: dict = None):
     fields; 404 unknown, 400 not a person id."""
     if not await _auth.may_configure(request.scope):
         return JSONResponse(
-            {"error": "only this device's owner can change a session's owner"},
+            {"error": "only this computer's owner can change a session's owner"},
             status_code=403,
         )
     if ENGINE.instances.get(title) is None:

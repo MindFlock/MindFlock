@@ -122,7 +122,7 @@ def _refused_here(scope) -> str:
     """Why a peer row's request is refused outright: another MindFlock
     relaying, or a guest link (neither may reach a peer's sessions)."""
     if _remote._has_remote_header(scope):
-        return "a peer's shared sessions are only reachable on this device"
+        return "a peer's shared sessions are only reachable on this computer"
     try:
         from backend.web.core import guests as _guests
 

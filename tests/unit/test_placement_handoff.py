@@ -785,7 +785,7 @@ class TestMove:
         assert Hd.measure(src, SF.classify) == 3
 
     def test_a_fenced_session_never_moves(self, tmp_path, monkeypatch):
-        """Its fence (red zones) holds only on this device."""
+        """Its fence (red zones) holds only on this computer."""
         w = _World(tmp_path, monkeypatch)
         monkeypatch.setattr(Hd, "_fenced", lambda inst, title: True)
         res = w.move()
@@ -1593,7 +1593,7 @@ class TestRound4:
         )
         assert posted == ["/api/placement/handoff/abc123def456/abort"]  # no close
         assert "exists twice" in msg and "ML-Rig" in msg
-        assert any("runs on two devices" in i["text"] for i in todos.list_items())
+        assert any("runs on two computers" in i["text"] for i in todos.list_items())
 
     def test_a_persons_input_marks_it_taken_over(self, expired, monkeypatch):
         """R3 wiring: the two ways input reaches an agent mark the copy."""
@@ -2528,7 +2528,7 @@ class TestRoutes4:
             ("the person here", True),
             ("a browser that isn't privileged", False),
             ("a guest link", False),
-            ("another device, not a move back", False),
+            ("another computer, not a move back", False),
             ("an unverified move back", False),
             ("a verified move back", True),
         ],

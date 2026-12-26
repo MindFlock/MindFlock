@@ -484,13 +484,13 @@ def notice(
         return None
     count = len(behind) + (1 if here else 0)
     if behind:
-        detail = "MindFlock v%s is out — %d of your devices %s behind" % (
+        detail = "MindFlock v%s is out — %d of your computers %s behind" % (
             latest,
             count,
             "is" if count == 1 else "are",
         )
     else:
-        detail = "MindFlock v%s is out (this device runs v%s)" % (latest, current)
+        detail = "MindFlock v%s is out (this computer runs v%s)" % (latest, current)
     return {
         "latest": latest,
         "tag": str(release.get("tag") or ""),

@@ -795,18 +795,18 @@ def memory_tick(
         )
         _note(
             kind,
-            "step 3 (move sessions to another device): %s; %s" % (why, result),
+            "step 3 (move sessions to another computer): %s; %s" % (why, result),
             result,
         )
     else:
         _note(
             kind,
-            "step 3 (move sessions to another device): %s; nothing moves now "
+            "step 3 (move sessions to another computer): %s; nothing moves now "
             "(%s)"
             % (
                 why,
                 (
-                    "%d session(s) between turns, but none has a device that "
+                    "%d session(s) between turns, but none has a computer that "
                     "takes it and does it clearly better, or each was "
                     "considered in the last %d min" % (len(cands), COOLDOWN // 60)
                     if cands

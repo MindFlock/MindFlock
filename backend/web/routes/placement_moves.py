@@ -77,7 +77,8 @@ def _refusal(request: Request, msg: str = "") -> "JSONResponse | None":
         )
     if _remote.from_remote(request):
         return JSONResponse(
-            {"error": msg or "act from this device", "code": "remote"}, status_code=403
+            {"error": msg or "act from this computer", "code": "remote"},
+            status_code=403,
         )
     return None
 
@@ -118,7 +119,7 @@ def _move_back_refusal(request: Request, title: str, inst, device: str):
         return None
     return JSONResponse(
         {
-            "error": "another device may only move a session back to itself, "
+            "error": "another computer may only move a session back to itself, "
             "and only one its placement put here",
             "code": "not_origin",
         },
@@ -276,7 +277,7 @@ def _sender_refusal(request: Request, title: str) -> "JSONResponse | None":
     ):
         return None
     return JSONResponse(
-        {"error": "only the device that sent it may ask", "code": "not_origin"},
+        {"error": "only the computer that sent it may ask", "code": "not_origin"},
         status_code=403,
     )
 
@@ -363,7 +364,7 @@ async def post_cancel_arrival(title: str, request: Request) -> JSONResponse:
     if not await _person_here(request):
         return JSONResponse(
             {
-                "error": "only you, on this device, can cancel a move into it",
+                "error": "only you, on this computer, can cancel a move into it",
                 "code": "person",
             },
             status_code=403,
@@ -421,7 +422,7 @@ async def post_handoff(title: str, request: Request) -> JSONResponse:
         }
         d = await asyncio.to_thread(_placement.advise, task)
         if not d or d.get("here"):
-            why = (d or {}).get("reason") or "there is no other device to move it to"
+            why = (d or {}).get("reason") or "there is no other computer to move it to"
             return JSONResponse(
                 {"error": why, "code": "stays", "placement": d}, status_code=409
             )

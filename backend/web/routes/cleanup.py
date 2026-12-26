@@ -45,7 +45,7 @@ async def _owner(request: Request) -> bool:
 
 def _refused() -> JSONResponse:
     return JSONResponse(
-        {"error": "disk cleanup can only be run by this device's owner"},
+        {"error": "disk cleanup can only be run by this computer's owner"},
         status_code=403,
     )
 

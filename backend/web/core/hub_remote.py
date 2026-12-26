@@ -289,7 +289,7 @@ def _device(name: str) -> dict:
         raise Refusal(
             409,
             "ambiguous_device",
-            "%s could be %s — use the device's key (%s)"
+            "%s could be %s — use the computer's key (%s)"
             % (
                 clean_line(name, 64),
                 " or ".join("%s (%s)" % (d["name"], d["device"]) for d in hits),
@@ -304,7 +304,7 @@ def _device(name: str) -> dict:
     raise Refusal(
         404,
         "no_device",
-        "%s is not one of your devices — see Settings → Your devices"
+        "%s is not one of your computers — see Settings → Your computers"
         % clean_line(name, 64),
     )
 
@@ -419,11 +419,11 @@ _STATES = {
     "offline": "%s is offline — its shared files show here when it is back",
     "old": "%s runs an older MindFlock — update it to see its shared files here",
     "off": "Allow remote control is off on %s — turn it on there (Settings → "
-    "Your devices → Advanced) to see its shared files",
+    "Your computers → Advanced) to see its shared files",
     "private": "%s keeps its shared files to itself (its Settings → Shared "
-    "files → Offer to my other devices)",
-    "not_linked": "%s did not accept this device's credential — pair them "
-    "again in Settings → Your devices",
+    "files → Offer to my other computers)",
+    "not_linked": "%s did not accept this computer's credential — pair them "
+    "again in Settings → Your computers",
     "refused": "%s refused: %s",
     "error": "%s answered something unexpected — try again",
 }
@@ -489,7 +489,7 @@ async def list_device(scope: dict, dev: dict, *, fresh: bool = False) -> dict:
                 status = None
                 entry["state"] = "error"
                 entry["note"] = (
-                    "%s sent a list longer than this device reads — nothing of "
+                    "%s sent a list longer than this computer reads — nothing of "
                     "it is shown" % dev["name"]
                 )
         except Exception:  # noqa: BLE001 — a device never breaks the list
@@ -616,7 +616,7 @@ def _refusal_from(dev: dict, iid: str, status: int, body: bytes) -> Refusal:
             404,
             "not_offered",
             "file:%s is no longer offered by %s (removed there, or kept on that "
-            "device only)" % (iid, dev["name"]),
+            "computer only)" % (iid, dev["name"]),
         )
     if status in (404, 405):
         return Refusal(
@@ -667,7 +667,7 @@ async def _entry_once(scope: dict, dev: dict, iid: str, fresh: bool) -> dict:
         404,
         "not_found",
         "%s has no file:%s in its shared files (removed there, kept on that "
-        "device only, or the code is wrong)" % (dev["name"], iid),
+        "computer only, or the code is wrong)" % (dev["name"], iid),
     )
 
 
@@ -704,7 +704,7 @@ async def fetch(
             403,
             "secret",
             "%s on %s looks like a secret (an env file, key or credential) — it is "
-            "not brought to this device%s"
+            "not brought to this computer%s"
             % (
                 it["name"],
                 dev["name"],
@@ -758,7 +758,7 @@ async def _pull(scope: dict, dev: dict, it: dict, *, session: str) -> dict:
             413,
             "too_large",
             "%s on %s is %s — one shared file here can be at most %s (hub.item_mb "
-            "in this device's ~/.mindflock/settings.json)"
+            "in this computer's ~/.mindflock/settings.json)"
             % (
                 it["name"],
                 dev["name"],
@@ -800,7 +800,7 @@ async def _pull(scope: dict, dev: dict, it: dict, *, session: str) -> dict:
                 raise Refusal(
                     507,
                     "disk_full",
-                    "this device's disk could not take %s (%s) — free some space "
+                    "this computer's disk could not take %s (%s) — free some space "
                     "and try again" % (it["name"], clean_line(str(err), 120)),
                 ) from None
             off += n
@@ -916,7 +916,7 @@ async def locate(scope: dict, raw) -> Tuple[str, str]:
     raise Refusal(
         404,
         "not_found",
-        "none of your reachable devices offers file:%s%s"
+        "none of your reachable computers offers file:%s%s"
         % (iid, (" (%s can't be asked right now)" % " or ".join(away)) if away else ""),
     )
 
@@ -972,7 +972,7 @@ async def prepare_codes(scope: dict, text: str, *, session: str = "") -> Dict[st
         )
         if len(froms) > 1:
             why[typed] = (
-                "%s names copies from %s — say which, like file@<device>:%s"
+                "%s names copies from %s — say which, like file@<computer>:%s"
                 % (typed, " and ".join(froms), iid)
             )
             continue

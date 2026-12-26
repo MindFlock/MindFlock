@@ -173,7 +173,7 @@ async def test_the_notice_counts_the_other_devices_behind(monkeypatch, emitted):
     monkeypatch.setattr(update_watch, "members_behind", lambda v: behind)
     data = await update_watch.announce()
     assert data["here"] is False and data["count"] == 2
-    assert data["detail"].endswith("2 of your devices are behind")
+    assert data["detail"].endswith("2 of your computers are behind")
     # One of them catches up: a different answer, so a new event.
     monkeypatch.setattr(update_watch, "members_behind", lambda v: behind[:1])
     assert (await update_watch.announce())["count"] == 1

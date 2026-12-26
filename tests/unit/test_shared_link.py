@@ -529,7 +529,7 @@ def test_mobile_info_leads_with_the_shared_link(advertised, monkeypatch):
     remote._TOKENS["otherbox"] = PEER
     info = server._mobile_info()
     assert info["urls"][1] == {"label": "Shared link", "url": advertised}
-    assert {"label": "This device", "url": "http://box.tail1234.ts.net:8765/m"} in (
+    assert {"label": "This computer", "url": "http://box.tail1234.ts.net:8765/m"} in (
         info["urls"]
     )
     assert info["qr_target"] == "%s?token=%s&token=%s" % (advertised, OWN, PEER)

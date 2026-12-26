@@ -40,7 +40,7 @@
     },
     {
       "id": "devices",
-      "label": "Devices & people"
+      "label": "Computers & people"
     },
     {
       "id": "mindflock",
@@ -64,7 +64,7 @@
       "group": "you",
       "label": "Appearance",
       "norm": "synced",
-      "lede": "How MindFlock looks, on all your devices."
+      "lede": "How MindFlock looks, on all your computers."
     },
     {
       "id": "notifications",
@@ -141,7 +141,7 @@
       "group": "devices",
       "label": "Your computers",
       "norm": "computer",
-      "lede": "This device, your other computers, and what moves between them."
+      "lede": "This computer, your other computers, and what moves between them."
     },
     {
       "id": "phone",
@@ -1891,7 +1891,7 @@
       "id": "notifications.rule.device_join",
       "section": "notifications",
       "card": "What sends one",
-      "label": "A computer asks to join your devices",
+      "label": "A computer asks to join your computers",
       "help": "Approve it on this computer within 10 minutes.",
       "control": "switch",
       "default": true,
@@ -1920,7 +1920,7 @@
       "section": "notifications",
       "card": "What sends one",
       "label": "A pairing code was used but the join didn't finish",
-      "help": "If that wasn't you, change your devices' key.",
+      "help": "If that wasn't you, change your computers' key.",
       "control": "switch",
       "default": true,
       "scope": "synced",
@@ -5142,12 +5142,13 @@
       "id": "general.devices_anywhere",
       "section": "computers",
       "card": "Reach from anywhere",
-      "label": "Reach devices from anywhere",
-      "help": "A private tunnel to your devices, no Tailscale needed",
+      "label": "Reach computers from anywhere",
+      "help": "A private tunnel to your computers, no Tailscale needed",
       "control": "switch",
       "default": false,
       "scope": "computer",
       "aliases": [
+        "devices",
         "tunnel",
         "anywhere",
         "remote access",
@@ -5170,9 +5171,9 @@
     {
       "id": "person.name",
       "section": "computers",
-      "card": "This device",
+      "card": "This computer",
       "label": "Your name",
-      "help": "The name MindFlock uses for you on all your devices",
+      "help": "The name MindFlock uses for you on all your computers",
       "control": "text",
       "default": "",
       "scope": "synced",
@@ -5441,7 +5442,7 @@
       "id": "hub.offer_to_devices",
       "section": "computers",
       "card": "More options",
-      "label": "Offer shared files to devices",
+      "label": "Offer shared files to computers",
       "help": "Your other computers see this one's shared files",
       "control": "switch",
       "default": true,
@@ -5788,7 +5789,7 @@
       "section": "security",
       "card": "Access",
       "label": "Who may open MindFlock",
-      "help": "This computer only, or your devices over Tailscale",
+      "help": "This computer only, or your computers over Tailscale",
       "control": "select",
       "default": "local",
       "scope": "computer",
@@ -6267,7 +6268,7 @@
       "section": "experimental",
       "card": "Trust",
       "label": "Trusted Tailscale accounts",
-      "help": "Devices signed in with these accounts skip the access token",
+      "help": "Computers signed in with these accounts skip the access token",
       "control": "list",
       "default": [],
       "scope": "synced",
@@ -6296,7 +6297,7 @@
       "section": "experimental",
       "card": "Trust",
       "label": "Remote control",
-      "help": "Let your other devices on the tailnet control this one",
+      "help": "Let your other computers on the tailnet control this one",
       "control": "select",
       "default": "off",
       "scope": "computer",
