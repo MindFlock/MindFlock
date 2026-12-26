@@ -73,10 +73,9 @@ describe("the words", () => {
     const m = { level: "low" as const, available: 2 * GB, total: 24 * GB, available_pct: 8, psi: { some_avg60: 24 }, why: ["processes stalled on memory 24% of the last minute"] };
     const reason = memoryReason(m as never);
     expect(reason).toBe("Processes stalled on memory 24% of the last minute");
-    expect(memoryDetail(m as never, /stall/i.test(reason))).toBe("2.0 GB free of 24.0 GB (8%)");
+    expect(memoryDetail(m as never)).toBe("2.0 GB free of 24.0 GB (8%)");
     // No sentence from the server: the numbers line keeps it.
-    expect(memoryDetail(m as never)).toContain("stalled on memory 24% of the last minute");
-    expect(NOTICE_SRC).toContain("memoryDetail(data, /stall/i.test(reason))");
+    expect(memoryDetail({ ...m, why: [] } as never)).toContain("stalled on memory 24% of the last minute");
   });
 });
 

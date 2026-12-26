@@ -99968,7 +99968,7 @@ var RANK = {
 function gb(n) {
 	return ((n || 0) / GB).toFixed(1) + " GB";
 }
-function memoryDetail(m, omitStall = false) {
+function memoryDetail(m) {
 	const bits = [gb(m.available) + " free of " + gb(m.total) + " (" + Math.round(m.available_pct || 0) + "%)"];
 	const swapTotal = m.swap_total || 0;
 	if (swapTotal > 0 && m.available_source == null) {
@@ -99977,7 +99977,7 @@ function memoryDetail(m, omitStall = false) {
 	}
 	const stall = m.psi?.some_avg60 || 0;
 	const said = (m.why || []).some((w) => typeof w === "string" && /stall/i.test(w));
-	if (stall >= 5 && !omitStall && !said) bits.push("stalled on memory " + Math.round(stall) + "% of the last minute");
+	if (stall >= 5 && !said) bits.push("stalled on memory " + Math.round(stall) + "% of the last minute");
 	return bits.join(" · ");
 }
 function memoryReason(m) {
@@ -100034,7 +100034,7 @@ function MemoryNotice() {
 	const critical = data.level === "critical";
 	const windows = windowsIsShort(data);
 	const reason = memoryReason(data);
-	const detail = windows ? windowsDetail(data) : memoryDetail(data, /stall/i.test(reason));
+	const detail = windows ? windowsDetail(data) : memoryDetail(data);
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 		id: "memory-notice",
 		role: "status",

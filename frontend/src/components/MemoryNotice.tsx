@@ -38,7 +38,7 @@ function gb(n?: number): string {
  * macOS (the snapshot has `available_source` only there): it sizes its swap
  * files to what it has swapped, so "swap 86% used" is routine, not a sign.
  * Exported for tests. */
-export function memoryDetail(m: MemoryReading, omitStall = false): string {
+export function memoryDetail(m: MemoryReading): string {
   const bits = [gb(m.available) + " free of " + gb(m.total) + " (" + Math.round(m.available_pct || 0) + "%)"];
   const swapTotal = m.swap_total || 0;
   if (swapTotal > 0 && m.available_source == null) {
@@ -49,7 +49,7 @@ export function memoryDetail(m: MemoryReading, omitStall = false): string {
   // under this one) already names it, it is left out here.
   const stall = m.psi?.some_avg60 || 0;
   const said = (m.why || []).some((w) => typeof w === "string" && /stall/i.test(w));
-  if (stall >= 5 && !omitStall && !said) bits.push("stalled on memory " + Math.round(stall) + "% of the last minute");
+  if (stall >= 5 && !said) bits.push("stalled on memory " + Math.round(stall) + "% of the last minute");
   return bits.join(" · ");
 }
 
@@ -143,9 +143,7 @@ export function MemoryNotice() {
   const critical = data.level === "critical";
   const windows = windowsIsShort(data);
   const reason = memoryReason(data);
-  // The reason is said once: the server's sentence names the stall, so the
-  // numbers line leaves it out.
-  const detail = windows ? windowsDetail(data) : memoryDetail(data, /stall/i.test(reason));
+  const detail = windows ? windowsDetail(data) : memoryDetail(data);
   return (
     <div id="memory-notice" role="status" className={critical ? "critical" : ""}>
       <div className="mn-head">

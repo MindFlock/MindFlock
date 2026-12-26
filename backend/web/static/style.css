@@ -24530,6 +24530,9 @@ button {
   outline: 2px solid var(--ring) !important;
   outline-offset: -1px;
 }
+:where(code, pre, kbd, samp) {
+  font-family: var(--mono);
+}
 .mf-sr-only {
   position: absolute;
   width: 1px;

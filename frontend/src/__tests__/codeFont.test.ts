@@ -41,4 +41,8 @@ describe("one code font", () => {
     expect(cssRules(".dcr-path").join("\n")).toMatch(/font-family:\s*var\(--mono\)/);
     expect(cssRules(".pane-head .usage-head").join("\n")).toMatch(/font-family:\s*var\(--mono\)/);
   });
+
+  it("code whose own sheet names no font gets it too, not the browser's", () => {
+    expect(cssRules(":where(code, pre, kbd, samp)").join("\n")).toMatch(/font-family:\s*var\(--mono\)/);
+  });
 });
