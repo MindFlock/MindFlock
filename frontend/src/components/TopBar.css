@@ -151,6 +151,38 @@ body:has(#topbar) {
   line-height: 16px;
 }
 
+/* .tb-item, the quiet-icon tier (the mic, the popped-out count, a behavior's
+   quiet buttons): no fill and a transparent edge until hovered, then the
+   raised fill and the border. Without it these draw as the browser's grey
+   button, a blank square on a coloured bar by day (T-120). :where() keeps it
+   at zero specificity, so a sheet that styles its own (#notif-btn, .ask-mic)
+   still wins. */
+:where(.tb-item) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: var(--button-h-sm);
+  height: var(--button-h-sm);
+  padding: 0 var(--s1);
+  border: 1px solid transparent;
+  border-radius: var(--r6);
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  cursor: pointer;
+}
+
+:where(.tb-item):hover {
+  background: var(--panel-2);
+  border-color: var(--border);
+  color: var(--text);
+}
+
+:where(.tb-item):focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+
 #topbar .tb-icon {
   position: relative;
   width: var(--button-h-sm);
