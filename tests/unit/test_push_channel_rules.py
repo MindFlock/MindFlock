@@ -908,9 +908,10 @@ def test_an_agent_that_tries_one_file_again_and_again_asks_once():
 
         return cards
 
-    assert len(_rings([step(1000.0 + 600 * i) for i in range(12)])) == 1
-    # Hours after the last try it is asked anew.
-    again = 1000.0 + 600 * 11 + rzm.SCOPE_SAME_ASK_S
+    assert len(_rings([step(1000.0 + 300 * i) for i in range(12)])) == 1
+    # Still wanted an hour after the first try: asked anew, so a No does not
+    # hide it for as long as the agent goes on trying.
+    again = 1000.0 + rzm.SCOPE_SAME_ASK_S
     assert len(_rings([step(again)])) == 1
     assert ss["scope_reqs"]["src/db.py"]["ts"] == again
 

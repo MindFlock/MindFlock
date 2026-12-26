@@ -714,9 +714,11 @@ def _feed_pass(
     return out
 
 
-#: Tries at one file closer together than this are one request, asked when the
-#: first came: a blocked agent tries again and again, and each try is not a
-#: new question (its Needs you card, and the phone, go by that time).
+#: Tries at one file within this long of the first are one request, asked when
+#: that one came: a blocked agent tries again and again, and each try is not a
+#: new question (its Needs you card, and the phone, go by that time). Counted
+#: from the first, so a No never hides an agent that still wants the file for
+#: longer than this.
 SCOPE_SAME_ASK_S = 3600.0
 
 #: Most scope requests one session keeps (newest win).
@@ -734,7 +736,7 @@ def _note_scope_request(ss: dict, deny: dict, ts: Any, now: float) -> None:
     ok = isinstance(ts, (int, float)) and not isinstance(ts, bool) and math.isfinite(ts)
     at = float(ts) if ok else now
     old = reqs.get(path) or {}
-    same = bool(old) and abs(at - old["last"]) < SCOPE_SAME_ASK_S
+    same = bool(old) and abs(at - old["ts"]) < SCOPE_SAME_ASK_S
     reqs[path] = {
         "path": path,
         "ts": min(old["ts"], at) if same else at,
