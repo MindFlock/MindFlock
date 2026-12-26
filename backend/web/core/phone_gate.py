@@ -111,8 +111,10 @@ ANSWER_ONLY_ALLOWED = (
         "GET",
         r"/(?:mobile(?:-[a-z]+)*\.(?:js|css)|theme\.css|spoken-text\.js"
         r"|favicon\.png|apple-touch-icon\.png|logo\.png"
+        r"|mobile\.webmanifest|mobile-icon-(?:192|512)\.png"
         r"|vendor/xterm(?:-addon-fit)?\.(?:js|css))",
-        "the phone page's own static files (committed build output)",
+        "the phone page's own static files (committed build output), its "
+        "web manifest and Home Screen icons",
     ),
     (
         "GET",
