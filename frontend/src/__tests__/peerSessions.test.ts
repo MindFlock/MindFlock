@@ -218,7 +218,7 @@ describe("the wiring", () => {
     expect(SIDEBAR).toContain("peerGroups(allRows)");
     expect(SIDEBAR).toContain("installPeerFocus(");
     expect(GROUPS).toMatch(/className="dev-peer"/);
-    expect(SIDEBAR).toContain('import { DeviceHeader, DropLines, idleHere, sessionsMenuEntries, useDropMarks } from "./DeviceGroups";');
+    expect(SIDEBAR).toContain('import { DeviceHeader, DropLines, idleHere, sessionsMenuEntries, sleepableHere, useDropMarks } from "./DeviceGroups";');
     // A peer's rows are numbered with the rest (published rail order).
     expect(SIDEBAR).toContain("devRails.concat(peerRails)");
   });

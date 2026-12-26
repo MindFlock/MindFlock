@@ -529,6 +529,7 @@ export function RecentDialog() {
           state={sel.allState}
           onChange={sel.setAllVisible}
           label="Select every row shown"
+          disabled={!shown.length}
         />
         <DialogFilter
           id="recent-filter"

@@ -122,6 +122,10 @@ export function QueueTab({ title, active }: { title: string; active: boolean }) 
     return () => clearInterval(t);
   }, [active, reload]);
 
+  // Every hook before the Loading… return below: a hook called only once
+  // the queue has arrived throws React #310 on that render.
+  const loopsExperiment = useExperiment("loops");
+
   if (!state) {
     return loadFailed ? (
       <div className="queue-loading muted" role="alert">
@@ -141,7 +145,7 @@ export function QueueTab({ title, active }: { title: string; active: boolean }) 
   const loopInterval = Math.max(0, parseInt(String(state.loop_interval ?? 0), 10) || 0);
   // Loop and "every N min" are Settings › Experimental › Queue loops; a queue
   // that already loops keeps its controls, so it can always be stopped.
-  const loopsOn = useExperiment("loops") || loop;
+  const loopsOn = loopsExperiment || loop;
   const lastSent = state.last_sent ? state.last_sent * 1000 : 0;
   const waitLimit = state.wait_for_limit !== false;
   const limitedUntil = state.limited_until ? state.limited_until * 1000 : 0;

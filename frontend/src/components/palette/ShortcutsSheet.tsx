@@ -33,7 +33,7 @@ export const SHORTCUT_EXTRAS: Array<[string, string, string]> = [
   ["View", "Ctrl++ / Ctrl+=", "Zoom in (desktop app)"],
   ["View", "Ctrl+-", "Zoom out (desktop app)"],
   ["View", "Ctrl+0", "Reset zoom (desktop app)"],
-  ["View", "Ctrl+Shift+R", "Reload the desktop shell"],
+  ["View", "Ctrl+Shift+R", "Reload this window (desktop app)"],
   ["View", "Ctrl+Shift+O", "Open the app's log folder (desktop app)"],
   // The sidebar row's own clicks (SPEC §5.2; §12.2 S31): not keys, but
   // nowhere else says them.

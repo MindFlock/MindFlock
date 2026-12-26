@@ -73,6 +73,17 @@ import "./routeEditor.css";
  * (`starred`, `order`) is left out so the server keeps it (flights
  * `_keep_star`); what the list GET adds (`needs_you`, `runs`, `lane`) is not
  * the route's to send back. */
+
+/** The most stops a saved route holds: the server's MAX_STEPS
+ * (backend/web/core/flights.py), which refuses a save past it. */
+export const ROUTE_MAX_STOPS = 40;
+
+/** Why adding `adding` stops to a route of `have` would pass the limit, or "". */
+export function stopsOverLimit(have: number, adding: number): string {
+  if (have + adding <= ROUTE_MAX_STOPS) return "";
+  if (adding === 1 && have >= ROUTE_MAX_STOPS) return `A route has at most ${ROUTE_MAX_STOPS} stops.`;
+  return `A route has at most ${ROUTE_MAX_STOPS} stops: this one has ${have}, and that adds ${adding}.`;
+}
 export function routeBody(p: FlightPlan): FlightPlan {
   const { starred: _s, order: _o, needs_you: _n, lane: _l, ...rest } = p as FlightPlan & { runs?: unknown };
   delete (rest as { runs?: unknown }).runs;
@@ -412,6 +423,13 @@ export function RouteEditor({ plan, plans, kinds, onDuplicate, initialOpen }: Ro
   const addFromCatalog = (drop: CatalogDrop) => {
     const at = catalogAt ?? latest.current.steps.length;
     setCatalogAt(null);
+    // Past the server's limit the save is refused: say so here, add nothing.
+    const adding = "kind" in drop ? 1 : (plans.find((p) => p.id === drop.planId)?.steps.length ?? 0);
+    const over = stopsOverLimit(latest.current.steps.length, adding);
+    if (over) {
+      setError(over);
+      return;
+    }
     if ("kind" in drop) {
       const def = kinds?.find((k) => k.kind === drop.kind);
       if (!def) return;
@@ -457,11 +475,13 @@ export function RouteEditor({ plan, plans, kinds, onDuplicate, initialOpen }: Ro
 
   const preview = useMemo(() => routePreview(plan.id, plans, kinds), [plan.id, plans, kinds]);
   const steps = draft.steps;
+  const full = steps.length >= ROUTE_MAX_STOPS;
+  const fullWhy = `A route has at most ${ROUTE_MAX_STOPS} stops`;
   const kindOf = (k: string) => kinds?.find((d) => d.kind === k);
   const plus = (at: number): ReactNode =>
     fixed ? null : (
       <div className={"re-plus" + (drag && drag.over === at ? " re-plus-drop" : "")}>
-        <button type="button" className="re-plus-btn" aria-label="Add a stop here" title="Add a stop here" onClick={() => setCatalogAt(at)}>
+        <button type="button" className="re-plus-btn" disabled={full} aria-label="Add a stop here" title={full ? fullWhy : "Add a stop here"} onClick={() => setCatalogAt(at)}>
           <Icon name="plus" size={12} />
         </button>
       </div>
@@ -584,7 +604,7 @@ export function RouteEditor({ plan, plans, kinds, onDuplicate, initialOpen }: Ro
       </ol>
       {!fixed && (
         <div className={"re-add" + (drag && drag.over === steps.length ? " re-plus-drop" : "")}>
-          <Button variant="quiet" icon="plus" onClick={() => setCatalogAt(steps.length)}>
+          <Button variant="quiet" icon="plus" disabled={full} title={full ? fullWhy : undefined} onClick={() => setCatalogAt(steps.length)}>
             Add a stop
           </Button>
         </div>

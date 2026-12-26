@@ -172,6 +172,7 @@ import {
   type SttEngine,
   type VoiceCfg,
   type VoicePrefs,
+  hasLocalSayLine,
 } from "../lib/voiceDesktop";
 import {
   lastLoudAt,
@@ -358,15 +359,19 @@ let sayAllChecked = false;
  * first silences what is left of the previous step's read-out. */
 const asksRead = new Set<string>();
 
+/** `title`'s row, from the rows the app already polls. */
+function instRow(title: string): Instance | undefined {
+  return (queryClient.getQueryData<Instance[]>(["instances"]) || []).find((i) => i.title === title);
+}
+
 /** The session's task headline, from the rows the app already polls. */
 function taskHeadline(title: string): string {
-  const inst = (queryClient.getQueryData<Instance[]>(["instances"]) || []).find((i) => i.title === title);
-  return String(inst?.task_headline || "");
+  return String(instRow(title)?.task_headline || "");
 }
 
 /** Re-read `title`'s last Say line: its question waits until it works again. */
 function refreshQuestion(title: string) {
-  if (!title) return;
+  if (!hasLocalSayLine(title, instRow(title))) return;
   void instApi<{ say?: string; has_question?: boolean }>(title, "/voice")
     .then((j) => {
       if (j?.has_question && liveActivity(title) !== "working") questions.set(title, String(j.say || ""));

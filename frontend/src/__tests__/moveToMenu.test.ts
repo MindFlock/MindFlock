@@ -48,7 +48,7 @@ import {
   type MoveLine,
   type MoveTarget,
 } from "../components/devices/MoveToMenu";
-import { draggedSession, dropMarks, dropTitles, idleHere, sessionsMenuEntries } from "../components/sidebar/DeviceGroups";
+import { draggedSession, dropMarks, dropTitles, idleHere, sessionsMenuEntries, sleepableHere } from "../components/sidebar/DeviceGroups";
 import { deviceChipEntries } from "../components/grid/DeviceChip";
 import { arrangeMenu, MenuRowContent, menuItemName, menuRowClass, type MenuItem } from "../components/ui/Menu";
 import MOVE_SRC from "../components/devices/MoveToMenu.tsx?raw";
@@ -422,6 +422,18 @@ describe("a computer's group ⋯", () => {
     const none = sessionsMenuEntries([], true) as MenuItem[];
     expect(none.every((e) => e.disabled === "none is idle")).toBe(true);
     expect((sessionsMenuEntries(["a"], false) as MenuItem[]).map((e) => e.label)).toEqual(["Sleep idle sessions"]);
+  });
+  it("Sleep idle sessions leaves out the ones already asleep", () => {
+    // The T-124 sweep pressed it with an asleep session among the idle: its
+    // sleep came back 409 and the count (5) promised one more than it slept.
+    const asleep = inst({ title: "z", activity: "idle", sleeping: { since: 1, reason: "idle", freed_mb: 0 } });
+    const rows = [inst({ title: "a", activity: "idle" }), asleep];
+    expect(idleHere(rows)).toEqual(["a", "z"]);
+    expect(sleepableHere(rows)).toEqual(["a"]);
+    const es = sessionsMenuEntries(idleHere(rows), true, sleepableHere(rows)) as MenuItem[];
+    expect(es[1].detail).toBe("1");
+    const all = sessionsMenuEntries(["z"], false, []) as MenuItem[];
+    expect(all[0].disabled).toBe("they are asleep already");
   });
   it("idle means this computer's own idle sessions", () => {
     expect(idleHere([inst({ title: "a", activity: "idle" }), inst({ title: "b", activity: "working" }), inst({ title: "m::c", device: "m", activity: "idle" })])).toEqual(["a"]);

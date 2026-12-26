@@ -181,7 +181,9 @@ describe("the flags", () => {
 describe("each switch is read where its feature lives", () => {
   it("queue loops: the Queue tab's Loop and every N min, kept while a queue loops", () => {
     const q = code("components/grid/QueueTab.tsx");
-    expect(q).toContain('const loopsOn = useExperiment("loops") || loop;');
+    // The hook is read before the Loading… return (queueTabHooks.test.ts).
+    expect(q).toContain('const loopsExperiment = useExperiment("loops");');
+    expect(q).toContain("const loopsOn = loopsExperiment || loop;");
     expect(q).toMatch(/\{loopsOn && \(\s*<>\s*<label title="Re-queue each sent prompt/);
   });
 
