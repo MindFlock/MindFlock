@@ -4584,7 +4584,8 @@ html.v1 .v1-your-list .fl-todo-session { color: var(--text); text-decoration: un
    colour only where it means something (a failed check, an overlap, the one
    filled Yes, an outward Yes after a swipe). ------------------------------ */
 html.v1 #app.v1-stacked #home-list,
-html.v1 #app.v1-stacked #home-note { display: none; }
+html.v1 #app.v1-stacked #home-note,
+html.v1 #app.v1-stacked #dsp-bar { display: none; }
 html.v1 #app.v1-stacked[data-screen="home"] > #composer,
 html.v1 #app.v1-stacked[data-screen="home"] > #keys { display: none !important; }
 html.v1 #v1-stack:not([hidden]) {
