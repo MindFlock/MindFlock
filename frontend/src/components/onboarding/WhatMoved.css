@@ -42,7 +42,7 @@
 @keyframes wm-pulse {
   0%,
   35% {
-    box-shadow: 0 0 0 2px var(--accent);
+    box-shadow: 0 0 0 2px var(--ring);
   }
 
   100% {
@@ -53,6 +53,6 @@
 @media (prefers-reduced-motion: reduce) {
   .wm-pulse {
     animation: none;
-    box-shadow: 0 0 0 2px var(--accent);
+    box-shadow: 0 0 0 2px var(--ring);
   }
 }

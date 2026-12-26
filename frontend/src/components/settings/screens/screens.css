@@ -107,7 +107,7 @@
 
 /* The control a search landed on, outlined for a moment. */
 #settings-screens [data-search-hit] {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--ring);
   outline-offset: 4px;
   border-radius: var(--radius);
   transition: outline-color 0.3s;

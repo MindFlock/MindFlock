@@ -172,7 +172,7 @@
 }
 
 .inst .stagechip.chip-restart:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--ring);
   outline-offset: 1px;
 }
 
@@ -191,7 +191,7 @@
 }
 
 .inst button.stagechip.chip-uncommitted:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--ring);
   outline-offset: 1px;
 }
 
@@ -210,7 +210,7 @@
 }
 
 .inst .stagechip.chip-needs:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--ring);
   outline-offset: 1px;
 }
 
@@ -425,7 +425,7 @@
 }
 
 .inst:focus-visible {
-  outline: 1px dashed var(--accent);
+  outline: 1px dashed var(--ring);
 }
 
 /* Worker status line (replaces "↳ parent"): what the worker is doing, or
@@ -462,7 +462,7 @@
 }
 
 .inst .lineage.workers:focus-visible {
-  outline: 1px solid var(--accent);
+  outline: 1px solid var(--ring);
   outline-offset: 1px;
   border-radius: var(--radius-sm);
 }
@@ -480,7 +480,7 @@
 }
 
 .inst .lineage.opens-bell:focus-visible {
-  outline: 1px solid var(--accent);
+  outline: 1px solid var(--ring);
   outline-offset: 1px;
   border-radius: var(--radius-sm);
 }
@@ -555,7 +555,7 @@
 }
 
 .inst .stagechip.wrapchip:focus-visible {
-  outline: 1px solid var(--accent);
+  outline: 1px solid var(--ring);
   outline-offset: 1px;
 }
 
@@ -857,7 +857,7 @@
 }
 
 .inst .fold-needs:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--ring);
   outline-offset: 1px;
 }
 
@@ -896,7 +896,7 @@
   filter: brightness(1.15);
 }
 .stagechip.peerchip:focus-visible {
-  outline: 1px solid var(--accent);
+  outline: 1px solid var(--ring);
 }
 
 /* :5173 — a port a process in the session listens on (PortChips,
@@ -957,7 +957,7 @@
   filter: brightness(1.15);
 }
 .stagechip.portchip:focus-visible {
-  outline: 1px solid var(--accent);
+  outline: 1px solid var(--ring);
 }
 
 /* ⧉ — the session is in a window of its own (lib/popout); click goes there. */
@@ -979,7 +979,7 @@
   filter: brightness(1.15);
 }
 .stagechip.popchip:focus-visible {
-  outline: 1px solid var(--accent);
+  outline: 1px solid var(--ring);
 }
 
 /* A job the agent backgrounded and left running past its turn
@@ -1043,7 +1043,7 @@ button.stagechip.bgchip:hover {
   filter: brightness(1.15);
 }
 button.stagechip.bgchip:focus-visible {
-  outline: 1px solid var(--accent);
+  outline: 1px solid var(--ring);
 }
 button.stagechip.bgchip.bg-stuck:focus-visible {
   outline-color: var(--red);

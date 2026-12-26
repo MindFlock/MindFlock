@@ -75,7 +75,7 @@
 /* A file dragged over the tab: the whole console is the drop target, so mark
    the whole console. */
 .queue-console.file-hover {
-  outline: 2px dashed var(--accent);
+  outline: 2px dashed var(--ring);
   outline-offset: -8px;
   border-radius: var(--radius-lg);
 }

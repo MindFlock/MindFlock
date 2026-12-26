@@ -441,7 +441,7 @@
   border-color: var(--dc-accent);
 }
 .dc-chip:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--ring);
   outline-offset: 1px;
 }
 .dc-chip-yes {
@@ -1602,7 +1602,7 @@ p.dc-muted {
 .dc-q-btn:focus-visible,
 .dc-quiet:focus-visible,
 .dc-later:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--ring);
   outline-offset: 2px;
 }
 .dc-btn:disabled {
@@ -1765,7 +1765,7 @@ p.dc-muted {
   font: inherit;
 }
 .dc-note textarea:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--ring);
   outline-offset: 1px;
 }
 .dc-note-row {

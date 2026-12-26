@@ -110,7 +110,7 @@
 }
 @keyframes peer-fresh {
   from {
-    box-shadow: 0 0 0 3px var(--accent);
+    box-shadow: 0 0 0 3px var(--ring);
   }
   to {
     box-shadow: 0 0 0 0 transparent;
@@ -119,7 +119,7 @@
 @media (prefers-reduced-motion: reduce) {
   .peer-card-fresh {
     animation: none;
-    box-shadow: 0 0 0 2px var(--accent);
+    box-shadow: 0 0 0 2px var(--ring);
   }
 }
 /* The conversation (Talk, and the shared-session viewer). */

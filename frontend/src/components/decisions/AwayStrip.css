@@ -54,7 +54,7 @@
 }
 .mf-away-n.is-on {
   border-color: var(--accent);
-  box-shadow: inset 0 0 0 1px var(--accent);
+  box-shadow: inset 0 0 0 1px var(--ring);
 }
 /* ✕ in the top right corner at every width (the tooltip's host draws no box). */
 .mf-away .mf-away-x {

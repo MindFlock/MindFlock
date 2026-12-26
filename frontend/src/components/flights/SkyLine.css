@@ -156,7 +156,7 @@
 }
 
 .skl-size:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--ring);
   outline-offset: 1px;
 }
 
@@ -330,7 +330,7 @@
 .skl-box-resize:focus-visible,
 .skl-resize:focus-visible {
   opacity: 1;
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--ring);
   outline-offset: 1px;
 }
 
@@ -410,7 +410,7 @@
 }
 
 .skl-card-fold:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--ring);
   outline-offset: 1px;
 }
 
@@ -934,12 +934,12 @@
 /* Hover the bar (the line's handle): the hover ring, 1px at half the accent.
    Zero weight, so the selection ring always wins over it. */
 .skl:where(:has(> .skl-bar:hover)) {
-  outline-color: color-mix(in srgb, var(--accent) 50%, transparent);
+  outline-color: color-mix(in srgb, var(--ring) 50%, transparent);
 }
 
 /* Keyboard focus: the hover ring in the selection's colour. */
 .skl:focus-visible {
-  outline-color: var(--accent);
+  outline-color: var(--ring);
 }
 
 /* In the hand: raised. */
@@ -1011,7 +1011,7 @@
 .skl-chainline.is-selected > .skl-bar.skl-label,
 .skl-chainline:focus-visible > .skl-bar.skl-label {
   border-color: var(--accent);
-  outline-color: var(--accent);
+  outline-color: var(--ring);
 }
 
 .skl-chainline > .skl-bar.skl-label .skl-name {
@@ -1043,7 +1043,7 @@
 .skl-chainline.is-merge-target .sky-head,
 .skl-chainline.is-drop .sky-head,
 .skl-chainline.is-session-over .sky-socket {
-  outline: calc(2px / var(--sky-z, 1)) solid var(--accent);
+  outline: calc(2px / var(--sky-z, 1)) solid var(--ring);
   outline-offset: calc(3px / var(--sky-z, 1));
   border-radius: var(--radius-lg);
 }
@@ -1307,11 +1307,11 @@
    an accent ring OUTSIDE the box, so the state's border still shows. */
 .skl-chainline.skl-frame.is-focused > .skl-frame-box,
 .skl-chainline.skl-frame:focus-visible > .skl-frame-box {
-  outline: calc(2px / var(--sky-z, 1)) solid color-mix(in srgb, var(--accent) 70%, transparent);
+  outline: calc(2px / var(--sky-z, 1)) solid color-mix(in srgb, var(--ring) 70%, transparent);
   outline-offset: calc(3px / var(--sky-z, 1));
 }
 .skl-chainline.skl-frame.is-selected > .skl-frame-box {
-  outline: calc(2px / var(--sky-z, 1)) solid var(--accent);
+  outline: calc(2px / var(--sky-z, 1)) solid var(--ring);
   outline-offset: calc(3px / var(--sky-z, 1));
 }
 .skl.skl-chainline.skl-frame.is-merge-target {
@@ -1384,7 +1384,7 @@
   text-underline-offset: 2px;
 }
 .skl-frame-bar button.linklike.skl-uncommitted-act:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--ring);
   outline-offset: 1px;
 }
 .skl-frame-bar button.linklike.skl-uncommitted-act:disabled {

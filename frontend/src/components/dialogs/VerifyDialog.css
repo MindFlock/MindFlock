@@ -203,7 +203,7 @@
 }
 
 .vf-plan-toggle:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--ring);
   outline-offset: 2px;
   border-radius: var(--radius);
 }
@@ -1245,7 +1245,7 @@
 
 .vf-step-edit-text:focus,
 .vf-step-edit-expect:focus {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--ring);
   outline-offset: -1px;
 }
 
@@ -1293,7 +1293,7 @@
 }
 
 .vf-rewrite-text:focus {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--ring);
   outline-offset: -1px;
 }
 
@@ -1390,7 +1390,7 @@
 }
 
 .vf-step:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--ring);
   outline-offset: 1px;
 }
 
@@ -1644,7 +1644,7 @@ button.vchip:hover {
 }
 
 button.vchip:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--ring);
   outline-offset: 1px;
 }
 

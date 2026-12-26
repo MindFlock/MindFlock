@@ -68,7 +68,7 @@
 @keyframes cm-sec-flash {
   0%,
   30% {
-    box-shadow: 0 0 0 2px var(--accent);
+    box-shadow: 0 0 0 2px var(--ring);
   }
   100% {
     box-shadow: 0 0 0 2px transparent;
@@ -78,7 +78,7 @@
 @media (prefers-reduced-motion: reduce) {
   .cm-sec.cm-sec-flash {
     animation: none;
-    box-shadow: 0 0 0 2px var(--accent);
+    box-shadow: 0 0 0 2px var(--ring);
   }
 }
 

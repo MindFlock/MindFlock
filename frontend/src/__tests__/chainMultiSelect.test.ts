@@ -310,8 +310,8 @@ describe("the wiring", () => {
     expect(bar).toContain('if (idx.some((i) => !stops[i]?.editable)) return "A stop that has run, or is running, can\'t move";');
   });
 
-  it("a multi-selected tile wears the accent", () => {
-    expect(css("components/flights/SkyChain.css")).toMatch(/\.sky-node\.is-highlighted \.sky-tile \{[^}]*outline: 2px solid var\(--accent\)/);
+  it("a multi-selected tile wears the focus ring colour (--ring, the accent nudged to 3:1)", () => {
+    expect(css("components/flights/SkyChain.css")).toMatch(/\.sky-node\.is-highlighted \.sky-tile \{[^}]*outline: 2px solid var\(--ring\)/);
     expect(css("components/flights/SkySelection.css")).toMatch(/\.sky-selbar\.is-docked \{[^}]*position: sticky/);
   });
 });

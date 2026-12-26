@@ -70,7 +70,7 @@
 }
 
 .sky-minimap .sky-minimap-glyph:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--ring);
   outline-offset: 1px;
 }
 
@@ -117,7 +117,7 @@
 }
 
 .sky-minimap-block:hover {
-  outline: 1px solid color-mix(in srgb, var(--accent) 50%, transparent);
+  outline: 1px solid color-mix(in srgb, var(--ring) 50%, transparent);
   outline-offset: 1px;
 }
 
@@ -127,7 +127,7 @@
 }
 
 .sky-minimap-block.is-selected {
-  outline: 1px solid var(--accent);
+  outline: 1px solid var(--ring);
   outline-offset: 1px;
 }
 
@@ -213,13 +213,13 @@ body:has(.modal:not(.hidden), [role="dialog"], [role="menu"], [role="listbox"], 
 
 .sky-offscreen .sky-offscreen-chip:hover,
 .sky-offscreen .sky-offscreen-chip:focus-visible {
-  outline: 1px solid color-mix(in srgb, var(--accent) 50%, transparent);
+  outline: 1px solid color-mix(in srgb, var(--ring) 50%, transparent);
   outline-offset: 1px;
   box-shadow: 0 4px 14px rgba(0, 0, 0, 0.28);
 }
 
 .sky-offscreen .sky-offscreen-chip:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--ring);
   outline-offset: 2px;
 }
 

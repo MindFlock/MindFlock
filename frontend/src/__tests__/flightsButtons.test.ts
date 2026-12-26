@@ -165,7 +165,7 @@ describe("the toolbar is the secondary tier", () => {
 });
 
 describe("quiet-icon: the house hover and the accent ring", () => {
-  const ring = /outline: 2px solid var\(--accent\)/;
+  const ring = /outline: 2px solid var\(--ring\)/;
   const cases: Array<[string, string]> = [
     ["components/flights/StopParts.css", ".fl-icon-btn"],
     ["components/flights/FlywayCanvas.css", ".fl-tool"],

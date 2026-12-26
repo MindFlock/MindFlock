@@ -48,7 +48,7 @@ body.view-switch #sky-view {
 .view-ghost.is-focused {
   border-color: var(--accent);
   box-shadow:
-    0 0 0 1px var(--accent),
+    0 0 0 1px var(--ring),
     0 10px 30px rgba(var(--accent-rgb), 0.3);
 }
 
@@ -150,7 +150,7 @@ body.view-switch #sky-view {
 }
 
 .sky-toolbar .sky-modes .fl-pick:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--ring);
   outline-offset: 0;
 }
 
@@ -189,7 +189,7 @@ body.view-switch #sky-view {
 }
 
 .sky-toolbar .fl-btn.sky-tool-on:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--ring);
   outline-offset: 1px;
 }
 
@@ -232,7 +232,7 @@ body.view-switch #sky-view {
 
 /* Inside the group's clip: the ring sits within the key. */
 .sky-toolbar .sky-zoom-btn:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--ring);
   outline-offset: -2px;
 }
 
@@ -301,7 +301,7 @@ body.view-switch #sky-view {
 }
 
 .sky-flypick .fl-chip:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--ring);
   outline-offset: 1px;
 }
 
@@ -394,7 +394,7 @@ body.view-switch #sky-view {
 
 .sky-line.is-flash {
   box-shadow:
-    0 0 0 2px var(--accent),
+    0 0 0 2px var(--ring),
     0 0 26px rgba(var(--accent-rgb), 0.45);
 }
 
@@ -688,14 +688,14 @@ body.view-switch #sky-view {
 .sky-line-slot.is-flash .skl,
 .sky-line-slot.is-flash .sky-line {
   box-shadow:
-    0 0 0 2px var(--accent),
+    0 0 0 2px var(--ring),
     0 0 26px rgba(var(--accent-rgb), 0.45);
 }
 
 .sky-line.is-drop-target {
   border-color: var(--accent);
   box-shadow:
-    0 0 0 2px var(--accent),
+    0 0 0 2px var(--ring),
     0 12px 32px rgba(var(--accent-rgb), 0.3);
 }
 
@@ -787,7 +787,7 @@ body.view-switch #sky-view {
 }
 
 .sky-drawer-tab:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--ring);
   outline-offset: -2px;
 }
 
@@ -1001,7 +1001,7 @@ details.fl-group-waiting > summary {
 }
 
 .sky-intake.is-selected > .sky-lane {
-  outline: 2px dashed var(--accent);
+  outline: 2px dashed var(--ring);
   outline-offset: 5px;
 }
 

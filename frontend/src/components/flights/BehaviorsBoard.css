@@ -28,7 +28,7 @@
   border-radius: var(--radius-lg);
 }
 .sky-object-behaviors:where(:has(.sky-bh-bar:hover)) {
-  outline-color: color-mix(in srgb, var(--accent) 50%, transparent);
+  outline-color: color-mix(in srgb, var(--ring) 50%, transparent);
 }
 .sky-object-behaviors.is-dragging > .sky-bh {
   box-shadow: var(--sky-shadow-raised);

@@ -51,12 +51,12 @@
   background: color-mix(in srgb, var(--bg), var(--text) 4%);
 }
 .fr-agent:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--ring);
   outline-offset: 2px;
 }
 .fr-agent.is-on {
   border-color: var(--accent);
-  box-shadow: 0 0 0 1px var(--accent);
+  box-shadow: 0 0 0 1px var(--ring);
 }
 
 .fr-agent-name {

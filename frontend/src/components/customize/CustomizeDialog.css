@@ -183,7 +183,7 @@
 }
 
 .cz-switch input:focus-visible + .cz-track {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--ring);
   outline-offset: 2px;
 }
 

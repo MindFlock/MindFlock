@@ -21,7 +21,7 @@
 }
 .dc-card[data-size="full"]:focus-visible,
 .dcc:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--ring);
   outline-offset: 2px;
 }
 .dc-card[data-size="full"]:focus:not(:focus-visible) {
@@ -353,7 +353,7 @@
   background: var(--hover);
 }
 .dcr-file:focus-visible {
-  outline: 2px solid var(--focus, var(--accent));
+  outline: 2px solid var(--focus, var(--ring));
   outline-offset: 1px;
 }
 .dcr-path {

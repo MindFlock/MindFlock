@@ -56,7 +56,7 @@
 }
 
 .flock-answer button:where(:not(.btn)):focus-visible {
-  outline: 1px solid var(--accent);
+  outline: 1px solid var(--ring);
   outline-offset: 1px;
 }
 

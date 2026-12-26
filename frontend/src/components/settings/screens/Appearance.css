@@ -39,7 +39,7 @@
 
 .accent-swatch.active {
   border-color: var(--accent);
-  box-shadow: 0 0 0 1px var(--accent);
+  box-shadow: 0 0 0 1px var(--ring);
 }
 
 .accent-swatch .sw-dot {

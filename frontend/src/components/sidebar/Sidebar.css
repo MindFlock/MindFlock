@@ -222,7 +222,7 @@ body:has(.modal:not(.hidden)) .sidebar-resizer {
 }
 
 #sidebar .recent-link:focus-visible {
-  outline: 1px solid var(--accent);
+  outline: 1px solid var(--ring);
   outline-offset: 2px;
   border-radius: var(--radius-sm);
 }
@@ -316,7 +316,7 @@ body.narrow .sidebar-resizer {
 }
 
 .device-group .dev-toggle:focus-visible {
-  outline: 1px dashed var(--accent);
+  outline: 1px dashed var(--ring);
   outline-offset: 2px;
 }
 
@@ -389,7 +389,7 @@ body.narrow .sidebar-resizer {
 }
 
 #rail-tools-toggle:focus-visible {
-  outline: 1px dashed var(--accent);
+  outline: 1px dashed var(--ring);
   outline-offset: -2px;
 }
 
@@ -515,7 +515,7 @@ body.narrow .sidebar-resizer {
 }
 
 #sidebar .device-group .dev-needs-btn:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--ring);
   outline-offset: 1px;
 }
 
@@ -541,7 +541,7 @@ body.narrow .sidebar-resizer {
 }
 
 #sidebar .device-group .dev-more:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--ring);
   outline-offset: -1px;
 }
 
@@ -632,7 +632,7 @@ body.narrow .sidebar-resizer {
 }
 
 #sidebar .far-needs:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--ring);
   outline-offset: 1px;
 }
 
