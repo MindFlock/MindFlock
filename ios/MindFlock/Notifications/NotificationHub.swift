@@ -1,5 +1,6 @@
 import UIKit
 import UserNotifications
+import WidgetKit
 
 /// The app's side of notifications (T-157): the categories, the answer
 /// pressed on a notification, the background `clear`, and Apple's push
@@ -71,7 +72,14 @@ final class NotificationHub: NSObject, UNUserNotificationCenterDelegate {
                 completionHandler()
             }
         case UNNotificationDefaultActionIdentifier:
-            if let pairing = info["pairing"] { open(pairing) }
+            if let pairing = info["pairing"] {
+                open(pairing)
+                // Then the card itself, in Needs you, by its card id (the
+                // answer id's part before the dot). Opening answers nothing.
+                if let card = info["card"], let url = Self.cardLink(card: card, pairing: pairing) {
+                    Task { @MainActor in LinkInbox.post(url) }
+                }
+            }
             completionHandler()
         default:
             completionHandler()
@@ -107,6 +115,15 @@ final class NotificationHub: NSObject, UNUserNotificationCenterDelegate {
         completionHandler([.banner, .list, .sound, .badge])
     }
 
+    static func cardLink(card: String, pairing: String) -> URL? {
+        var c = URLComponents()
+        c.scheme = "mindflock"
+        c.host = "needs-you"
+        c.path = "/" + AnswerID.cardID(card)
+        c.queryItems = [URLQueryItem(name: "computer", value: pairing)]
+        return c.url
+    }
+
     private func open(_ pairing: String) {
         if let openPairing { openPairing(pairing) } else { pendingOpen = pairing }
     }
@@ -123,16 +140,21 @@ final class NotificationHub: NSObject, UNUserNotificationCenterDelegate {
         guard userInfo["k"] as? String == "clear" else { return false }
         let opened = NoteOpener.open(userInfo, pairings: PushPairingRecord.all(store: store.store, prefix: store.prefix),
                                      inbox: inbox)
+        if NoteOpener.keepCount(opened) { WidgetCenter.shared.reloadAllTimelines() }
         guard let card = opened.card, let pairing = opened.pairing else { return opened.pairing != nil }
-        await remove(center: center) { info in info["pairing"] == pairing && info["card"] == card.id }
+        await remove(center: center) { info in
+            info["pairing"] == pairing && info["card"].map { AnswerID.sameCard($0, card.id) } == true
+        }
         return true
     }
 
     /// Removes this computer's delivered notifications whose card is no longer
-    /// waiting (the app just fetched the cards).
+    /// waiting (the app just fetched the cards). A notification carries the
+    /// answer id; the list may carry card ids or answer ids.
     func prune(pairing: String, waiting: Set<String>, center: UNUserNotificationCenter = .current()) async {
+        let cards = Set(waiting.map(AnswerID.cardID))
         await remove(center: center) { info in
-            info["pairing"] == pairing && info["card"].map { !waiting.contains($0) } == true
+            info["pairing"] == pairing && info["card"].map { !waiting.contains($0) && !cards.contains(AnswerID.cardID($0)) } == true
         }
     }
 

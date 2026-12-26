@@ -197,7 +197,7 @@ enum HelloCheck {
     /// valid v2 answer to this nonce, for this host, signed by `identityKey`.
     static func verify(_ json: [String: Any]?, expectedHost: String, nonce: String,
                        identityKey: Data) -> [Origin]? {
-        guard let json, PushPairing.jsonInt(json["v"]) == 2,
+        guard let json, SealedNote.int(json["v"]) == 2,
               json["nonce"] as? String == nonce,
               let addresses = json["addresses"] as? [String],
               let sigText = json["sig"] as? String, let sig = Data(base64Encoded: sigText),

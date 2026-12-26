@@ -45,12 +45,10 @@ struct HeldText: Codable, Equatable, Identifiable {
         self.requestID = requestID
     }
 
-    static func newRequestID() -> String { UUID().uuidString.lowercased() }
+    static func newRequestID() -> String { DispatchIDs.newRequestID() }
 
     /// Whether `id` is one `POST /api/dispatch` takes as `request_id`.
-    static func isRequestID(_ id: String) -> Bool {
-        (8...64).contains(id.count) && id.allSatisfy { $0.isASCII && ($0.isLetter || $0.isNumber || $0 == "-") }
-    }
+    static func isRequestID(_ id: String) -> Bool { DispatchIDs.isRequestID(id) }
 
     /// Written more than an hour ago: the app asks "Still send this?" first.
     func isStale(now: Date) -> Bool { now.timeIntervalSince(writtenAt) > HeldDispatch.staleAfter }
@@ -279,11 +277,7 @@ struct DispatchSender {
         }
     }
 
-    /// The message's id in an answer: `batch.id`, else `batch_id` (a replay
-    /// of a message whose batch was cleared since).
-    static func batchID(_ json: [String: Any]?) -> String? {
-        ((json?["batch"] as? [String: Any])?["id"] as? String) ?? (json?["batch_id"] as? String)
-    }
+    static func batchID(_ json: [String: Any]?) -> String? { DispatchIDs.batchID(json) }
 
     enum Landed: Equatable { case yes(String), no, cantTell, noAnswer, noDispatch }
 

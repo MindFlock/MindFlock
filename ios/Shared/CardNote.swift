@@ -154,6 +154,15 @@ struct NoteContent: Equatable {
         self.info = info
     }
 
+    /// The person's Lock Screen choice is "Only “A session needs you”": no
+    /// session, headline or Look at line; the buttons stay.
+    mutating func hideNames() {
+        title = Self.fallbackTitle
+        subtitle = ""
+        body = LockScreenPolicy.hiddenLine
+        thread = nil
+    }
+
     /// `pairing`: the app's id for the computer whose key opened the note;
     /// `computerName` its name here; `several`: more than one computer is
     /// paired, so the computer is named.

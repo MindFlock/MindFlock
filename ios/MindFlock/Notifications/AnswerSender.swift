@@ -51,10 +51,7 @@ struct NotificationAnswer: Equatable {
     /// last dot (docs/ios-bridge.md "Answering from a notification").
     var cardID: String { Self.cardID(fromAnswerID: card) }
 
-    static func cardID(fromAnswerID id: String) -> String {
-        guard let dot = id.lastIndex(of: "."), dot > id.startIndex else { return id }
-        return String(id[..<dot])
-    }
+    static func cardID(fromAnswerID id: String) -> String { AnswerID.cardID(id) }
 }
 
 /// What came of an answer, in the words the notification shows. An answer is
@@ -246,19 +243,8 @@ final class AnswerSender {
         return .notSent(AnswerOutcome.refused(name, answer.error))
     }
 
-    /// The first usable address whose computer signs a hello listing it
-    /// (notes/iphone-spikes.md, "For the app"), or nil.
+    /// The first usable address whose computer signs a hello listing it, or nil.
     func provenOrigin(_ c: Computer) async -> Origin? {
-        let candidates = Computer.usable(https: c.httpsOrigins, paired: c.pairedOrigin, allowLoopback: allowLoopback)
-        guard let keyText = c.identityKey, let key = Data(base64Encoded: keyText) else { return candidates.first }
-        for origin in candidates {
-            let nonce = HelloCheck.newNonce()
-            guard let h = try? await client.hello(origin: origin, nonce: nonce, timeout: helloTimeout), h.status == 200,
-                  let signed = HelloCheck.verify(h.json, expectedHost: origin.hostHeader, nonce: nonce, identityKey: key),
-                  signed.contains(origin) || (origin.isLoopback && allowLoopback)
-            else { continue }
-            return origin
-        }
-        return nil
+        await client.provenOrigin(c, allowLoopback: allowLoopback, timeout: helloTimeout)
     }
 }
