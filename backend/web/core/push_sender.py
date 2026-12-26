@@ -64,6 +64,17 @@ proving clear's own 404); both make a proving ``clear`` due a day later;
 status: no key, sender token, uid, push address or card text. Log lines
 name a phone id and an answer code at most.
 
+**One sender per MindFlock home** (:class:`Lease`): two servers on one
+home share the pairings, so both would push every card and clear each
+other's. The first to need the relay takes a non-blocking OS lock,
+``push_sender.lock`` beside ``phone_push.json``, and holds it for the life
+of its process (:func:`backend.ticket_ingestion.singleton.take`, the
+pipeline's own pattern); the other sends nothing at all (cards, clears,
+Live Activities, proving), tries again every :data:`LEASE_RETRY` seconds,
+and takes over when the holder ends. Its Settings status says so in one
+sentence (:data:`ELSEWHERE`). Nothing takes the lock while the switch is
+off or no relay address is set.
+
 **Timer.** :meth:`Sender.start` runs a thread that checks every
 :data:`CHECK_EVERY` seconds (a proving ``clear`` goes at most ``TRY_LATE``
 = 300 s after it is due); the notify app addon starts it with the server's
@@ -140,6 +151,15 @@ CHECK_EVERY = 60.0
 RECHECK_S = 2.0
 #: The test notification: one per phone this often at most.
 TEST_EVERY = 10.0
+#: How often a server without the lease tries to take it (seconds).
+LEASE_RETRY = 5.0
+#: The lease's file, beside ``phone_push.json``.
+LEASE_NAME = "push_sender.lock"
+#: Settings' sentence while another server on this home holds the lease.
+ELSEWHERE = (
+    "Another MindFlock server on this computer sends the notifications to "
+    "your phones, so this one sends none."
+)
 
 
 class Result(Enum):
@@ -194,6 +214,8 @@ class Answer:
 OFF = Answer(Result.OFF)
 HELD = Answer(Result.GONE)
 NO_PUSH = Answer(Result.NO_PUSH)
+#: Nothing was sent: the phone list could not be read now.
+UNKNOWN = Answer(Result.FAILED, 0, "paired_unknown")
 
 #: The relay's error codes (§4's table): only these are kept or shown.
 _CODES = frozenset(
@@ -637,6 +659,82 @@ def _log(fmt: str, *args: Any) -> None:
         pass
 
 
+# --- one sender per home --------------------------------------------------------------------
+
+
+class Lease:
+    """The right to talk to the relay for this MindFlock home (module docs):
+    a non-blocking OS lock on ``push_sender.lock`` beside the push store,
+    held for the life of the process once taken. ``path``: a fixed lock
+    file (tests); by default it follows the push store."""
+
+    def __init__(self, path: Optional[str] = None) -> None:
+        self._fixed = path
+        self._lock = threading.Lock()
+        self._fh: Any = None
+        self._held_at: Optional[str] = None
+        self._tried_at: Optional[float] = None
+        self._tried_for: Optional[str] = None
+
+    def path(self) -> str:
+        if self._fixed:
+            return self._fixed
+        return os.path.join(os.path.dirname(push_pairs.path()) or ".", LEASE_NAME)
+
+    def held(self) -> bool:
+        """Whether this process holds the lease, taking it when it is free
+        (at most every :data:`LEASE_RETRY` seconds while another holds it).
+        Never raises."""
+        try:
+            p = self.path()
+        except Exception:  # noqa: BLE001
+            return False
+        with self._lock:
+            if self._fh is not None and self._held_at == p:
+                return True
+            if self._fh is not None:  # the store moved (tests): let the old go
+                self._close()
+            now = time.monotonic()
+            if (
+                self._tried_for == p
+                and self._tried_at is not None
+                and now - self._tried_at < LEASE_RETRY
+            ):
+                return False
+            self._tried_at, self._tried_for = now, p
+            try:
+                from pathlib import Path
+
+                from backend.ticket_ingestion import singleton as _singleton
+
+                os.makedirs(os.path.dirname(p) or ".", exist_ok=True)
+                fh = _singleton.take(Path(p), "%d\n" % os.getpid())
+            except OSError as err:
+                _log("push sender: the lease can't be taken (%s)", type(err).__name__)
+                fh = None
+            if fh is None:
+                return False
+            self._fh, self._held_at = fh, p
+            return True
+
+    def release(self) -> None:
+        """Let the lease go (tests; a process that ends lets it go itself)."""
+        with self._lock:
+            self._close()
+            self._tried_at = None
+
+    def _close(self) -> None:
+        fh, self._fh, self._held_at = self._fh, None, None
+        if fh is not None:
+            try:
+                fh.close()
+            except OSError:
+                pass
+
+
+LEASE = Lease()
+
+
 # --- the sender ----------------------------------------------------------------------------
 
 
@@ -653,7 +751,8 @@ class Sender:
     relay app in memory). ``clock``: the wall clock. ``switch``: what says
     ``(setting on, address)``; by default the settings (:data:`SWITCH`), read
     fresh at every call. ``paired``: the ids of the phones paired now, or
-    None when that can't be told (:func:`mobile_access.paired_ids`)."""
+    None when that can't be told (:func:`mobile_access.paired_ids`).
+    ``lease``: whether this process may talk to the relay (:data:`LEASE`)."""
 
     def __init__(
         self,
@@ -663,9 +762,11 @@ class Sender:
         switch: Optional[Callable[[], Tuple[bool, str]]] = None,
         max_calls: int = MAX_CALLS,
         paired: Optional[Callable[[], Optional[Container[str]]]] = None,
+        lease: Optional[Callable[[], bool]] = None,
     ) -> None:
         self._post = post or https_post
         self._paired = paired or _paired_ids
+        self._lease = lease or LEASE.held
         self.clock = clock
         self._switch = switch
         self._max_calls = max_calls
@@ -681,17 +782,31 @@ class Sender:
 
     # -- the switch, read at each call ----------------------------------------------
 
-    def target(self) -> str:
-        """The relay address when the switch is on now, else ``""``. Read
-        fresh (§6.2): call it at the moment of each call."""
+    def _address(self) -> str:
         if self._switch is not None:
             on, address = self._switch()
         else:
             on, address, _ = SWITCH.read(fresh=True)
         return address if on and address else ""
 
+    def target(self) -> str:
+        """The relay address when the switch is on now and this process
+        holds the lease, else ``""``. Read fresh (§6.2): call it at the
+        moment of each call."""
+        address = self._address()
+        return address if address and self._lease() else ""
+
     def is_on(self) -> bool:
+        """The switch is on and this process sends (holds the lease)."""
         return bool(self.target())
+
+    def switch_now(self) -> bool:
+        """The switch alone, read now: on with an address, whoever sends."""
+        return bool(self._address())
+
+    def stopped(self) -> bool:
+        with self._lock:
+            return self._stopped
 
     # -- lanes: one call per pairing, MAX_CALLS in all -----------------------------
 
@@ -808,7 +923,10 @@ class Sender:
     def tick(self) -> int:
         """Hand every due proving clear to its pairing's lane (the timer
         calls this; the switch's change and the phone's word too). Returns
-        how many."""
+        how many. Nothing at all without the lease: the server that holds
+        it does this."""
+        if self.switch_now() and not self._lease():
+            return 0
         self.forget_signed_out()
         self.reconcile()
         now = self.clock()
@@ -866,10 +984,13 @@ class Sender:
 
     def reconcile(self) -> int:
         """Bring the pairings in line with the switch (§6): while off, mark
-        each pairing with keys ``off_seen``; when on, every one so marked
-        needs proving, due at once. Writes only what changes. Returns how
-        many changed."""
-        on = self.is_on()
+        each pairing with keys ``off_seen`` and ``backlog`` (the cards then
+        in the list are never pushed); when on, every one so marked needs
+        proving, due at once. Writes only what changes. Returns how many
+        changed. Nothing while on without the lease."""
+        on = self.switch_now()
+        if on and not self._lease():
+            return 0
         now = self.clock()
         n = 0
         for pid, rec in push_pairs.all().items():
@@ -882,6 +1003,8 @@ class Sender:
                 if on and r.off_seen:
                     switched_on(r, now)
                 r.off_seen = not on
+                if not on:
+                    r.backlog = True
 
             try:
                 push_pairs.update(pid, fn)
@@ -940,7 +1063,12 @@ class Sender:
             return OFF
         pid = str(phone_id)
         rec = push_pairs.get(pid)
-        if rec is None or not rec.push or pid not in (self._paired() or ()):
+        if rec is None or not rec.push:
+            return NO_PUSH
+        paired = self._paired()
+        if paired is None:  # the phone list can't be read now: not known
+            return UNKNOWN
+        if pid not in paired:
             return NO_PUSH
         now = self.clock()
         if _paused(rec, now):  # 429: nothing to this pairing before Retry-After
@@ -976,6 +1104,8 @@ class Sender:
         scheduled on disk before the call, so a second sender meanwhile
         finds nothing due. None when nothing was due."""
         pid = str(phone_id)
+        if self.switch_now() and not self._lease():
+            return None  # another server on this home proves: claim nothing
         now = self.clock()
         claimed = [False]
 
@@ -1028,7 +1158,10 @@ class Sender:
         rec = push_pairs.get(pid)
         if rec is None or not rec.push or rec.sender_token != token:
             return NO_PUSH
-        if pid not in (self._paired() or ()):
+        paired = self._paired()
+        if paired is None:  # the phone list can't be read now: not known
+            return UNKNOWN
+        if pid not in paired:
             return NO_PUSH  # signed out; tick drops its keys
         now = self.clock()
         if _paused(rec, now):
@@ -1162,11 +1295,14 @@ class Sender:
     # -- the status for Settings -----------------------------------------------------------
 
     def status(self) -> dict:
-        """``{on, relay_set, relay_problem, phones: [...]}`` for Settings
-        (GET /api/mobile/push). No key, token, uid or push address."""
+        """``{on, relay_set, relay_problem, elsewhere, phones: [...]}`` for
+        Settings (GET /api/mobile/push). ``elsewhere``: :data:`ELSEWHERE`
+        while another server on this home sends, else ``""``. No key, token,
+        uid or push address."""
         on, address, problem = SWITCH.read(fresh=True)
         if self._switch is not None:
             on, address = self._switch()
+        elsewhere = ELSEWHERE if on and address and not self._lease() else ""
         from backend.web.core import mobile_access as _ma
 
         recs = push_pairs.all()
@@ -1199,6 +1335,7 @@ class Sender:
             "on": bool(on),
             "relay_set": bool(address),
             "relay_problem": problem,
+            "elsewhere": elsewhere,
             "phones": rows,
         }
 

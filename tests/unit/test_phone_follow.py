@@ -51,14 +51,20 @@ class Rig:
         self.keys = {pid: kit.pair(pid)[1] for pid in phones}
         self.rows = [_row("api", activity="working"), _row("web", activity="idle")]
         self.mono = Mono()
+        self.live = set()  # the engine's titles
+        self.renamed = {}  # old title -> new (core.rename's map)
+        self.published = True  # the server's first tick ran
         self.follows = self.new()
 
     def new(self):
         return PF.Follows(
             self.sender,
             rows=lambda: list(self.rows),
+            published=lambda: self.published,
             computer=lambda: "ethan-laptop",
             monotonic=self.mono,
+            live=lambda: set(self.live),
+            resolve=lambda t: self.renamed.get(t, t),
         )
 
     def row(self, title, **kw):
@@ -138,8 +144,15 @@ def test_follow_refusals():
         status, body, _ = rig.follows.follow("p1", "api", True)
         assert (status, body["code"]) == want
         assert pp.get("p1").follows == {} and pp.get("p1").activities == {}
+    rig.script.requests.clear()
     rig.script.answers = [OSError("down")]
     assert rig.follows.follow("p1", "api", True)[:1] == (502,)
+    assert rig.sender.wait_idle()
+    # No answer: it may have started, so it is ended, never left alone.
+    start, end = rig.sent()
+    assert start[0]["event"] == "start" and end[0]["event"] == "end"
+    assert end[0]["activity_id"] == start[2]["aid"]
+    assert pp.get("p1").follows == {}
     rig.script.answers = [(429, b"{}", {"Retry-After": "30"})]
     status, body, retry = rig.follows.follow("p1", "api", True)
     assert (status, body["code"], retry) == (429, "rate_limited", 30)
@@ -189,6 +202,7 @@ def test_no_activity_stops_updating():
     rig = Rig()
     rig.follows.follow("p1", "api", True)
     rig.sent()
+    rig.sender.clock.advance(PF.START_GRACE)  # the phone had time to say
     rig.mono.t += 60
     rig.row("api", activity="idle")
     rig.script.answers = [(404, b'{"error":"no_activity"}')]
@@ -371,3 +385,65 @@ def test_a_follow_that_cant_be_saved_is_busy_and_sends_nothing(monkeypatch):
     assert rig.script.requests == []
     pp._CACHE["sig"] = None
     assert pp.get("p1").follows == {}
+
+
+# --- a rename ------------------------------------------------------------------------------
+
+
+def _rename_rows(rig, old, new):
+    rows = []
+    for r in rig.rows:
+        if r["title"] == old:
+            r = dict(r, title=new)
+        rows.append(r)
+    rig.rows = rows
+
+
+def test_a_rename_moves_the_follow_and_the_next_state_names_it():
+    from backend.web.core import rename_stores
+
+    rig = Rig()
+    aid = rig.follows.follow("p1", "api", True)[1]["activity_id"]
+    rig.sent()
+    rig.mono.t += PF.UPDATE_EVERY
+    # core.rename: the stores first (this registry entry), then the rows.
+    rename_stores._phone_follows("api", "api-v2")
+    assert pp.get("p1").follows[aid]["session"] == "api-v2"
+    rig.live = {"api-v2", "web"}
+    rig.look()  # the rows still say "api": its row is not published yet
+    assert rig.sent() == [] and aid in pp.get("p1").follows
+    _rename_rows(rig, "api", "api-v2")
+    rig.look()
+    ((req, state, _),) = rig.sent()
+    assert req["event"] == "update" and req["activity_id"] == aid
+    assert state["state"]["session"] == "api-v2"
+    assert pp.get("p1").follows[aid]["session"] == "api-v2"
+
+
+def test_a_rename_the_registry_missed_is_found_by_its_old_title():
+    rig = Rig()
+    aid = rig.follows.follow("p1", "api", True)[1]["activity_id"]
+    rig.sent()
+    rig.mono.t += PF.UPDATE_EVERY
+    _rename_rows(rig, "api", "api-v2")
+    rig.renamed = {"api": "api-v2"}
+    rig.look()
+    ((req, state, _),) = rig.sent()
+    assert req["event"] == "update" and state["state"]["session"] == "api-v2"
+    assert pp.get("p1").follows[aid]["session"] == "api-v2"
+    # The phone still says the old title: it means the same session.
+    assert rig.follows.follow("p1", "api", True)[1]["activity_id"] == aid
+    assert rig.follows.follow("p1", "api", False)[0] == 200
+    assert rig.sender.wait_idle()
+    ((req, state, _),) = rig.sent()
+    assert req["event"] == "end" and pp.get("p1").follows == {}
+    assert state["state"]["session"] == "api-v2"
+
+
+def test_a_rename_with_nothing_followed_writes_nothing():
+    Rig(phones=())
+    pp.rename_session("api", "api-v2")
+    import os
+
+    assert not os.path.exists(pp.path())
+    assert not os.path.exists(pp.path() + ".lock")  # not even its lock taken

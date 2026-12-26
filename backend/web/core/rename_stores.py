@@ -601,6 +601,14 @@ _MEMORY_TMUX_DICTS = (
 )
 
 
+def _phone_follows(old: str, new: str) -> None:
+    """``phone_push.json`` (core.push_pairs): a phone's Live Activity that
+    follows the session follows it under its new title."""
+    from backend.web.core import push_pairs
+
+    push_pairs.rename_session(old, new)
+
+
 def _disk_ledger(old: str, new: str) -> None:
     """Disk cleanup's ledger: a renamed session keeps the leftovers tied to
     it and its live window (core.disk_ledger); the removal log keeps the
@@ -784,6 +792,7 @@ def install() -> None:
     register("job expectations", _job_expectations, files=("job_expectations.json",))
     register("session fences", _session_fences, files=("red_zones.json",), keyed="tmux")
     register("disk ledger", _disk_ledger, files=("disk_ledger.json",))
+    register("phone follows", _phone_follows, files=("phone_push.json",))
     register(
         "received moves",
         _received_moves,

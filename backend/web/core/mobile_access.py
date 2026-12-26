@@ -1095,14 +1095,14 @@ def _public_phone(pid: str, rec: dict) -> dict:
 
 def paired_ids() -> Optional[set]:
     """The ids of the phones paired now, from the file itself; None when it
-    can't be read (that says nothing about who is paired). For the push
-    sender: a phone that is not in it gets no card."""
+    is missing or can't be read (that says nothing about who is paired: a
+    phone is paired by writing it, and the last one signing out leaves an
+    empty list). For the push sender: a phone that is not in it gets no
+    card, and None sends nothing and deletes nothing."""
     try:
         with open(_phones_path(), "rb") as f:
             doc = json.loads(f.read().decode("utf-8"))
-    except FileNotFoundError:
-        return set()
-    except Exception:  # noqa: BLE001 - unreadable, damaged, or no path
+    except Exception:  # noqa: BLE001 - missing, unreadable, damaged, no path
         return None
     return set(_clean_phones(doc)) if isinstance(doc, dict) else None
 

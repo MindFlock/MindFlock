@@ -1531,6 +1531,7 @@ def build(
     session: str = "",
     cards_in: Iterable[dict] = (),
     plans: Iterable[dict] = (),
+    gaps: Optional[List[str]] = None,
 ) -> List[dict]:
     """The cards, in the list's order: by band (:data:`BANDS`), oldest first
     inside each. One card per session at a time — its most urgent, then its
@@ -1550,7 +1551,9 @@ def build(
     ``plans``: the Verify checklists (a standalone Verify is a card,
     :func:`decisions_extra.standalone_verify_cards`). The follow-ups, to-dos,
     Verify, plans, scheduled failures and failing checks are built in
-    :mod:`backend.web.core.decisions_extra`."""
+    :mod:`backend.web.core.decisions_extra`. ``gaps``: when a list, the name
+    of every part whose cards could not be built is added to it (the list
+    then lacks cards it would show)."""
     from backend.web.core import decisions_extra as _extra
 
     rows = [r for r in rows if isinstance(r, dict)]
@@ -1569,6 +1572,10 @@ def build(
         if card is not None:
             cards.append(card)
 
+    def gap(what: str) -> None:
+        if gaps is not None and what not in gaps:
+            gaps.append(what)
+
     for w in waiting or ():
         if not isinstance(w, dict):
             continue
@@ -1577,6 +1584,7 @@ def build(
         try:
             add(fn(ctx, w) if fn else _team_card(ctx, w))
         except Exception:  # noqa: BLE001 — one odd row never empties the list
+            gap("waiting")
             continue
     for f in fl_by_id.values():
         try:
@@ -1585,18 +1593,21 @@ def build(
             elif f.get("state") == "paused" and _halt_point(f):
                 add(_paused_card(ctx, f))
         except Exception:  # noqa: BLE001
+            gap("flights")
             continue
     for c in reviews or ():
         if isinstance(c, dict) and _review_open(c):
             try:
                 add(_review_card(ctx, c))
             except Exception:  # noqa: BLE001
+                gap("reviews")
                 continue
     for f in followups or ():
         if isinstance(f, dict) and f.get("status") == "needs_you":
             try:
                 add(_extra.followup_card(ctx, f))
             except Exception:  # noqa: BLE001
+                gap("followups")
                 continue
     for c in cards_in or ():
         if isinstance(c, dict) and c.get("id") and c.get("band") in BANDS:
@@ -1611,13 +1622,14 @@ def build(
                 add(_closed_card(ctx, r))
             add(_ready_for_pr(ctx, r))
         except Exception:  # noqa: BLE001
+            gap("sessions")
             continue
 
     try:
         for card in _extra.standalone_verify_cards(ctx, plans or (), rows):
             add(card)
     except Exception:  # noqa: BLE001
-        pass
+        gap("plans")
 
     gone = set(dismissed or ())
     seen_ids = set()
@@ -1773,69 +1785,106 @@ def dismissed() -> List[str]:
 # --------------------------------------------------------------------------- #
 # The live list
 # --------------------------------------------------------------------------- #
-def decisions(session: str = "") -> List[dict]:
+def rows_published() -> bool:
+    """Whether the session rows the list is built from are known: the
+    server's instances tick has published them (``server._SNAPSHOT_AT``).
+    Before the first tick after a start the snapshot is empty, and a list
+    built from it lacks every card a session row makes. True when no server
+    runs in this process (nothing would ever publish them)."""
+    import sys
+
+    srv = sys.modules.get("backend.web.server")
+    return srv is None or bool(getattr(srv, "_SNAPSHOT_AT", 1.0))
+
+
+def decisions(session: str = "", *, gaps: Optional[List[str]] = None) -> List[dict]:
     """:func:`build` over the live server's state (internal plan included;
-    :func:`public` strips it)."""
+    :func:`public` strips it).
+
+    The list never fails on one source: a source that can't be read gives no
+    cards. ``gaps``: when a list, the name of every source that could not be
+    read, or whose cards could not be built, is added to it, and
+    ``"sessions"`` while the session rows are not published yet
+    (:func:`rows_published`). An empty ``gaps`` means the list is complete:
+    a card absent from it is not asked any more. A reader that acts on a
+    card's absence (a phone's notification cleared, an answer refused as
+    gone) must not when ``gaps`` is not empty."""
     from backend.web.core import autopilot as _autopilot
     from backend.web.core import events as _events
     from backend.web.core import outbox as _outbox
 
+    def gap(what: str) -> None:
+        if gaps is not None and what not in gaps:
+            gaps.append(what)
+
+    if not rows_published():
+        gap("sessions")
     rows = [r for r in _events.sessions_snapshot() if isinstance(r, dict)]
     try:
         waiting = _outbox.outbox("all")["groups"]["waiting"]
     except Exception:  # noqa: BLE001 — the list never fails on one source
+        gap("waiting")
         waiting = []
     try:
         from backend.web.core import flights as _flights
 
         flights = _flights.list_flights(include_finished=False)
     except Exception:  # noqa: BLE001
+        gap("flights")
         flights = []
     try:
         from backend.web.addons.todo import review as _review
 
         reviews = _review.list_cards()
     except Exception:  # noqa: BLE001
+        gap("reviews")
         reviews = []
     try:
         from backend.web.addons.followup import store as _fstore
 
         followups = [r for r in _fstore.list_rows() if r.get("status") == "needs_you"]
     except Exception:  # noqa: BLE001
+        gap("followups")
         followups = []
     try:
         autopilot = _autopilot.snapshot()
     except Exception:  # noqa: BLE001
+        gap("autopilot")
         autopilot = {}
     try:
         from backend.web.core import placement as _placement
 
         device_asks = _placement.takes_cards()
     except Exception:  # noqa: BLE001
+        gap("placement")
         device_asks = []
     try:
         from backend.web.core import memory_episode as _episode
 
         device_asks = list(device_asks) + _episode.cards()
     except Exception:  # noqa: BLE001
+        gap("memory")
         pass
     try:
         from backend.providers import profile_home as _profile_home
 
         device_asks = list(device_asks) + _profile_home.history_cards()
     except Exception:  # noqa: BLE001
+        gap("history")
         pass
     try:
         from backend.web.core import limit_switch as _limit_switch
 
         device_asks = list(device_asks) + _limit_switch.cards()
     except Exception:  # noqa: BLE001
+        gap("limit_switch")
         pass
     try:
         from backend.web.core import test_plans as _test_plans
 
         plans = _test_plans.list_plans()
     except Exception:  # noqa: BLE001
+        gap("plans")
         plans = []
     words = button_words()
     gone = dismissed()
@@ -1850,6 +1899,7 @@ def decisions(session: str = "") -> List[dict]:
         ctx = _Ctx(by_title, {}, {}, words, time.time())
         device_asks = list(device_asks) + _overlap.cards(ctx, overlaps, dismissed=gone)
     except Exception:  # noqa: BLE001
+        gap("overlap")
         overlaps = []
     out = build(
         rows,
@@ -1864,6 +1914,7 @@ def decisions(session: str = "") -> List[dict]:
         session=session,
         cards_in=device_asks,
         plans=plans,
+        gaps=gaps,
     )
     if overlaps:
         try:

@@ -465,7 +465,10 @@ state to another activity, makes it fail to open.
 Notifications add `kind` (must equal the push's `k`), `card` (the card as T-153
 defines it: id, session, computer, headline, Look at, button words, `outward`,
 `careful`), and optionally `badge` (the one count, SPEC §6.4) and `thread`
-(groups a session's notifications). **The badge and thread go only here**: the
+(groups a session's notifications). `quiet` (optional, `true` only): the
+computer sends this card without a sound (a burst after the first, or the same
+question again under a new id after a restart); the phone shows it without a
+sound or vibration and otherwise as any card. **The badge and thread go only here**: the
 relay never sets `aps.badge` or `aps.thread-id`, so it cannot learn how many
 cards wait or which pushes belong together. The `clear` kind's `card` holds only
 `id`, the id of a card answered elsewhere (reference: `ComputerClient.send_clear`).

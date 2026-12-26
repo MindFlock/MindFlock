@@ -244,7 +244,7 @@ def test_the_word_set_does_not_change_the_answer_id():
 def seven(monkeypatch, tmp_path):
     monkeypatch.setenv("MINDFLOCK_HOME", str(tmp_path / "home"))
     cards = _seven()
-    monkeypatch.setattr(D, "decisions", lambda session="": cards)
+    monkeypatch.setattr(D, "decisions", lambda session="", **kw: cards)
     monkeypatch.setattr(D, "button_words", lambda: "friendly")
     monkeypatch.setattr(D, "poke", lambda: None)
     monkeypatch.setattr(D, "dismiss", lambda cid, now=None: None)
@@ -360,7 +360,7 @@ def test_a_card_that_is_gone_or_asks_something_else_does_nothing(
         assert r.status_code == 404 and r.json()["code"] == "gone", aid
     # The route stop parked again: the old notification's answer is gone.
     before, again = _stop(NOW - 900), _stop(NOW - 10)
-    monkeypatch.setattr(D, "decisions", lambda session="": [again])
+    monkeypatch.setattr(D, "decisions", lambda session="", **kw: [again])
     r = _ask(phone, before, "yes")
     assert r.status_code == 404 and r.json()["code"] == "gone"
     assert seen == []
@@ -392,7 +392,7 @@ def test_a_choice_or_an_open_card_is_refused_plainly(gate, steps, monkeypatch):
     ]
     waiting = [{"kind": "prompt", "title": t, "since": NOW} for t in ("pick", "odd")]
     cards = D.build(rows, waiting, now=NOW)
-    monkeypatch.setattr(D, "decisions", lambda session="": cards)
+    monkeypatch.setattr(D, "decisions", lambda session="", **kw: cards)
     phone, _ = _typing_phone(_owner())
     for card in cards:
         for answer in ("yes", "no"):
@@ -415,7 +415,7 @@ def test_an_answer_only_phone_may_do_only_what_the_gate_allows(
     )
     setup = K.setup_card(D._Ctx({"api-auth": row}, {}, {}, "friendly", NOW), row)
     review = _one(_seven(), "review")
-    monkeypatch.setattr(D, "decisions", lambda session="": [setup, review])
+    monkeypatch.setattr(D, "decisions", lambda session="", **kw: [setup, review])
     monkeypatch.setattr(D, "poke", lambda: None)
     phone, _ = _answer_only_phone(_owner())
     # Approving the repository's commands: not from such a phone.
