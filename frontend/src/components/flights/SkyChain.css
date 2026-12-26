@@ -34,6 +34,12 @@
   color: var(--text);
 }
 
+/* An item of the chain's list beside the tiles (SkyChain.tsx ChainItem):
+ * no box of its own, so what it holds is placed against the chain. */
+.sky-chain-item {
+  display: contents;
+}
+
 .light .sky-chain {
   --sky-tile-line: color-mix(in srgb, var(--text) 16%, transparent);
   --sky-tile-line-hi: color-mix(in srgb, var(--text) 34%, transparent);
