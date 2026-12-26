@@ -193,11 +193,27 @@ def test_walk_three_finished_sessions_to_an_open_pr_and_a_burst_of_three(
                 "#decisions-view article.dc-card[data-size=full] .dc-session"
             )
             step["next_card"] = nxt.first.inner_text() if nxt.count() else ""
+            cards_now = fleet.decisions()["cards"]
             bands = {
-                (c.get("session") or {}).get("title"): c.get("band")
-                for c in fleet.decisions()["cards"]
+                (c.get("session") or {}).get("title"): c.get("band") for c in cards_now
             }
             step["next_band"] = bands.get(step["next_card"].strip())
+            if step["next_band"] is None and nxt.count():
+                # A card of no one session (two sessions change one file: its
+                # face names the project): its band by its kind.
+                kind = page.locator(
+                    "#decisions-view article.dc-card[data-size=full]"
+                ).first.get_attribute("data-kind")
+                step["next_kind"] = kind
+                step["next_band"] = next(
+                    (
+                        c.get("band")
+                        for c in cards_now
+                        if c.get("kind") == kind
+                        and not (c.get("session") or {}).get("title")
+                    ),
+                    None,
+                )
             step["to_check_left"] = sorted(
                 x for x, band in bands.items() if x and band == "to_check" and x != t
             )
