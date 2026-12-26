@@ -43,7 +43,7 @@ function makeShell(caps, extra) {
     calls, listeners,
     shell: Object.freeze({
       kind: "ios", platform: "ios", v: 1, app: { version: "1.0 (1)" },
-      computer: { name: "ethan-laptop", computers: 2 },
+      computer: { name: "work-laptop", computers: 2 },
       caps: Object.freeze(caps),
       haptic: (kind) => caps.haptics ? answer("haptic", { kind }) : Promise.resolve({ ok: false, error: "unsupported" }),
       scan: () => answer("scan", {}),

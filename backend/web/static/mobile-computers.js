@@ -2,7 +2,7 @@
  * §13.1, §13.1.1).
  *
  *   The chip     with more than one computer the Home's head carries
- *                "ethan-laptop ▾" (an amber dot while this computer runs
+ *                "work-laptop ▾" (an amber dot while this computer runs
  *                short). It opens Your computers.
  *   Your computers  each one in words: "fine", "memory tight", "CPU busy",
  *                "not connected"; free memory and whether it takes sessions.

@@ -199,6 +199,10 @@ var MindFlockHome = (function () {
   //   empty()          the first-run explainer, an element
   //   incoming()       the Incoming list (on the computer's page for now)
   //   changed()        the Home's data changed: paint again
+  //   selectable() selecting() picked(title) pick(title) pickSig()
+  //                    several at once (mobile-select.js): whether a long
+  //                    press selects, whether rows are selected now, one
+  //                    row's picked look, add or drop one, the paint's sig
   function mount(els, hooks) {
     H.els = els;
     H.hooks = hooks || {};
@@ -290,7 +294,7 @@ var MindFlockHome = (function () {
     var quiet = rows.filter(function (r) { return r.group === "quiet"; });
     var routes = rows.filter(function (r) { return r.dots && r.dots.length; });
     paintHead(need, working.length, routes.length, m.incoming);
-    var sig = JSON.stringify([H.view, m.loaded, m.settling, need, needsYouParts(H.decisions), firstKey(H.decisions), rows, m.needsSig || "", noticesSig()]);
+    var sig = JSON.stringify([H.view, m.loaded, m.settling, need, needsYouParts(H.decisions), firstKey(H.decisions), rows, m.needsSig || "", noticesSig(), hook("pickSig")() || ""]);
     if (sig === H.sig && !force) return;
     H.sig = sig;
     var list = H.els.list;
@@ -395,6 +399,12 @@ var MindFlockHome = (function () {
     b.setAttribute("data-title", r.title);
     b.setAttribute("data-state", r.state || "");
     b.setAttribute("aria-label", name + ", " + word.toLowerCase() + (r.detail ? ": " + r.detail : ""));
+    // Several at once (mobile-select.js, T-174): a picked row says so.
+    if (hook("selecting")()) {
+      var on = !!hook("picked")(r.title);
+      b.setAttribute("aria-pressed", on ? "true" : "false");
+      if (on) b.classList.add("v1-picked");
+    }
     var st = el("span", "v1-st");
     st.title = word + (r.detail ? " \u00b7 " + r.detail : "");
     st.appendChild(icon(FL ? FL.stateIcon(r.state) : "st-idle", 18));
@@ -411,14 +421,27 @@ var MindFlockHome = (function () {
   }
 
   // Tap: the session. Long press (or a right click): its sheet, whose head is
-  // the state word and its detail.
+  // the state word and its detail; on a phone that may do more than answer it
+  // selects the row instead (mobile-select.js, T-174), and while rows are
+  // selected a tap adds or drops one. A finger that moves is a scroll: it
+  // cancels the press.
   var LONG_MS = 480;
+  // The last long press, kept off the row: picking repaints Home, so the
+  // click that ends the press lands on a new node of the same row.
+  var lastLong = { title: "", at: 0 };
+  function longPress(title) {
+    lastLong = { title: title, at: Date.now() };
+    if (hook("selectable")()) hook("pick")(title);
+    else hook("press")(title);
+  }
+  function justLong(title) { return lastLong.title === title && Date.now() - lastLong.at < 1500; }
   function press(node, title) {
     var timer = null, long = false, x0 = 0, y0 = 0;
     function cancel() { if (timer) { clearTimeout(timer); timer = null; } }
     node.addEventListener("pointerdown", function (ev) {
+      if (ev.button > 0) return;
       long = false; x0 = ev.clientX; y0 = ev.clientY; cancel();
-      timer = setTimeout(function () { timer = null; long = true; hook("press")(title); }, LONG_MS);
+      timer = setTimeout(function () { timer = null; long = true; longPress(title); }, LONG_MS);
     });
     node.addEventListener("pointermove", function (ev) {
       if (Math.abs(ev.clientX - x0) > 10 || Math.abs(ev.clientY - y0) > 10) cancel();
@@ -427,14 +450,19 @@ var MindFlockHome = (function () {
     node.addEventListener("pointercancel", cancel);
     node.addEventListener("contextmenu", function (ev) {
       ev.preventDefault(); cancel();
-      if (!long) { long = true; hook("press")(title); }
+      if (!long) { long = true; longPress(title); }
     });
     node.addEventListener("click", function () {
-      if (long) { long = false; return; }
+      if (long || justLong(title)) { long = false; lastLong.at = 0; return; }
+      if (hook("selecting")()) { hook("pick")(title); return; }
       hook("open")(title);
     });
     node.addEventListener("keydown", function (ev) {
-      if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); hook("open")(title); }
+      if (ev.key === "Enter" || ev.key === " ") {
+        ev.preventDefault();
+        if (hook("selecting")() || (ev.key === " " && hook("selectable")())) hook("pick")(title);
+        else hook("open")(title);
+      }
     });
   }
 

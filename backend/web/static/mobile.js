@@ -4506,6 +4506,14 @@
         h.textContent = "  " + (typeof flock !== "undefined" && flock.on ? flockHint(ss.hint) : ss.hint);
         actStateEl.appendChild(h);
       }
+      // A phone that may only answer (core/phone_gate.py refuses every
+      // session action to it): the head and a line, no button. Until the
+      // phone's rights are known it is treated the same way.
+      var MW = typeof window !== "undefined" ? window.MindFlockWork : null;
+      if (typeof flock !== "undefined" && flock.v1 && MW && MW.answerOnly && MW.answerOnly() !== false) {
+        actListEl.appendChild(folderNote("This phone can only answer: act on " + nameOf(title) + " on your computer."));
+        return;
+      }
       // What the route and Verify wait on, and the taps that answer them —
       // first, so the one thing to do is one tap away. A Verify that waits on
       // nothing (Verify, or Verify again once verified) comes after Restart /
@@ -18100,6 +18108,12 @@
         name: function (t) { return nameOf(t); },
         open: function (t) { select(t); },
         press: function (t) { openActSheet(t); },
+        // Several at once (mobile-select.js, T-174).
+        selectable: function () { return !!(window.MindFlockSelect && window.MindFlockSelect.selectable()); },
+        selecting: function () { return !!(window.MindFlockSelect && window.MindFlockSelect.selecting()); },
+        picked: function (t) { return !!(window.MindFlockSelect && window.MindFlockSelect.picked(t)); },
+        pick: function (t) { if (window.MindFlockSelect) window.MindFlockSelect.pick(t); },
+        pickSig: function () { return window.MindFlockSelect ? window.MindFlockSelect.pickSig() : ""; },
         needs: flockNeedsInto,
         empty: flockEmpty,
         // Incoming has no list on the phone yet: the computer's page has it.
@@ -18153,6 +18167,22 @@
           changed: function () { if (flock.state.screen === "home") flockHome(true); },
           leave: function (url) { flockLeaveTo(url); },
           answerOnly: v1AnswerOnly,
+        });
+      }
+      // Several at once: long-press a row, tap others, the bottom bar
+      // (mobile-select.js, T-174's phone half).
+      if (window.MindFlockSelect) {
+        window.MindFlockSelect.mount({
+          name: function (t) { return nameOf(t); },
+          inst: function (t) { return instByTitle(t); },
+          state: function (t) { return v1StateOf(t); },
+          answerOnly: v1AnswerOnly,
+          redraw: function () { if (window.MindFlockHome) window.MindFlockHome.redraw(); },
+          begin: function (t) { beginEnd(t); if (flock.state.screen === "home") flockHome(true); },
+          settled: function (t) { endSettled(t); },
+          refused: function (t) { endRefused(t); },
+          poll: function () { poll(); },
+          move: function (titles) { if (window.MindFlockComputers) window.MindFlockComputers.openMove(titles); },
         });
       }
     }

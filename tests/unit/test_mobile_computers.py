@@ -56,9 +56,9 @@ def run(expr: str):
 GB = 1024 * 1024 * 1024
 
 DEVICES = {
-    "self": {"device": "laptop", "host": "ethan-laptop"},
+    "self": {"device": "laptop", "host": "work-laptop"},
     "devices": [
-        {"device": "laptop", "host": "ethan-laptop", "member": True, "connected": True},
+        {"device": "laptop", "host": "work-laptop", "member": True, "connected": True},
         {"device": "mini", "host": "mac-mini", "member": True, "connected": True},
         {"device": "work", "host": "work-pc", "member": True, "connected": True},
         {"device": "old", "host": "old-box", "member": True, "connected": False},
@@ -122,7 +122,7 @@ def test_this_computer_reads_ok_tight_or_busy():
           C.thisWord({ level: "critical" }),
           C.thisWord({ level: "ok", cpu: { level: "busy" } }),
           C.thisWord(null),
-          C.selfName({ self: { device: "laptop", host: "ethan-laptop" } }),
+          C.selfName({ self: { device: "laptop", host: "work-laptop" } }),
           C.selfName({}),
           C.linked(%s).map(d => d.device),
         ]""" % json.dumps(DEVICES))
@@ -132,7 +132,7 @@ def test_this_computer_reads_ok_tight_or_busy():
         "memory tight",
         "CPU busy",
         "fine",
-        "ethan-laptop",
+        "work-laptop",
         "This computer",
         ["mini", "work", "old"],
     ]
@@ -141,14 +141,14 @@ def test_this_computer_reads_ok_tight_or_busy():
 @needs_node
 def test_the_chip_shows_with_more_than_one_computer_and_is_amber_when_short():
     got = run("""[
-          C.chipOf({ count: 1, name: "ethan-laptop", short: false }),
-          C.chipOf({ count: 3, name: "ethan-laptop", short: false }),
-          C.chipOf({ count: 2, name: "ethan-laptop", short: true }),
+          C.chipOf({ count: 1, name: "work-laptop", short: false }),
+          C.chipOf({ count: 3, name: "work-laptop", short: false }),
+          C.chipOf({ count: 2, name: "work-laptop", short: true }),
         ]""")
     assert got == [
         {"show": False, "text": "", "hot": False},
-        {"show": True, "text": "ethan-laptop", "hot": False},
-        {"show": True, "text": "ethan-laptop", "hot": True},
+        {"show": True, "text": "work-laptop", "hot": False},
+        {"show": True, "text": "work-laptop", "hot": True},
     ]
 
 
