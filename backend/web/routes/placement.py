@@ -20,6 +20,9 @@ session handoff route (docs/placement.md; docs/web-api.md "Placement").
 * ``GET  /api/placement/unsettled`` — automatic starts sent to another
   device that did not say whether it started them (each with its one
   sentence); ``POST /api/placement/unsettled/{id}/here`` — Start it here.
+* ``POST /api/placement/ticket-start`` — the ticket pipeline (this computer
+  only) asks whether an Incoming ticket's session may start on another
+  computer while this one has no room (core.placement_apply.place_ticket).
 * ``GET  /api/placement/requests/{id}`` / ``POST …/{id}/cancel`` — (receiver)
   what this device says about a create another device placed here by its
   request id, and cancelling it (the sending device only).
@@ -288,6 +291,35 @@ async def post_unsettled_here(rid: str, request: Request) -> JSONResponse:
     except StoreUnreadable as err:
         return JSONResponse({"error": str(err)}, status_code=503)
     return JSONResponse(body, status_code=status)
+
+
+@router.post("/api/placement/ticket-start")
+async def post_ticket_start(request: Request) -> JSONResponse:
+    """The ticket pipeline's ask before it waits for room here: ``{placed:
+    true, title, device, placement}`` (it started on that computer; start
+    nothing here), ``{placed: false, unknown: true, waiting}`` (not known
+    yet; start nothing now) or ``{placed: false, reason}`` (start it here).
+    This computer's own pipeline only."""
+    from backend.web.core import placement_apply as _apply
+    from backend.web.core.spawn_intent import StoreUnreadable
+
+    refused = _own_only(request)
+    if refused is not None:
+        return refused
+    try:
+        ask = await request.json()
+    except Exception:  # noqa: BLE001
+        ask = None
+    if not isinstance(ask, dict):
+        return JSONResponse({"error": "send the ticket's start as JSON"}, 400)
+    try:
+        body = await _apply.place_ticket(ask)
+    except StoreUnreadable as err:
+        # Not known whether an earlier ask started it: start nothing now.
+        return JSONResponse(
+            {"placed": False, "unknown": True, "error": str(err)}, status_code=503
+        )
+    return JSONResponse(body)
 
 
 def _who(request: Request) -> Optional[dict]:

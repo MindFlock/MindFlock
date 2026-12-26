@@ -766,6 +766,10 @@ def collect(*, fresh: bool = False) -> Dict[str, Any]:
         "rules": _rules(store),
         "sessions": dyn.get("sessions") or {"total": 0, "by_repo": {}},
         "auto": store.get("auto") or "on",
+        # What a start forwarded here may carry (core.placement_apply
+        # STARTS): its route, a ticket. An older MindFlock lists none, and
+        # is never sent one.
+        "starts": ["route", "ticket"],
         "at": now,
     }
 
