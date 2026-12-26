@@ -1,0 +1,62 @@
+"""Fast typing loses no letter (dictation, a text expander, a quick hand).
+
+An effect that sets state to the value it already has, on every letter, is a
+nested update to React: after 50 with no pause it refuses the next one, and
+the box is put back to the text before that letter. New lost one about every
+50 letters that way.
+"""
+
+import pytest
+
+pytest.importorskip("playwright.sync_api")
+from playwright.sync_api import expect  # noqa: E402
+
+TEXT = "Fix the login page so that it keeps the name you typed; " * 5
+
+
+def _typed(page, box) -> list:
+    """What each of three goes at TEXT left in the box, when not TEXT."""
+    wrong = []
+    for _ in range(3):
+        box.fill("")
+        box.type(TEXT)
+        got = box.input_value()
+        if got != TEXT:
+            wrong.append((len(TEXT) - len(got), got[:80]))
+    box.fill("")
+    return wrong
+
+
+def test_the_new_box_keeps_every_letter(fleet, surface):
+    page = surface("desk", "")
+    page.locator("#new-btn").click()
+    box = page.locator("textarea#new-box")
+    expect(box).to_be_visible(timeout=10_000)
+    assert not _typed(page, box)
+
+
+def test_the_top_box_keeps_every_letter(fleet, surface):
+    page = surface("desk", "")
+    page.keyboard.press("ControlOrMeta+k")
+    box = page.locator("input:focus, textarea:focus").first
+    expect(box).to_be_visible(timeout=10_000)
+    assert not _typed(page, box)
+
+
+def test_a_cards_note_keeps_every_letter(fleet, surface):
+    page = surface("desk", "#needs-you")
+    card = page.locator("#decisions-view article.dc-card[data-size=full]").first
+    expect(card).to_be_visible(timeout=15_000)
+    page.wait_for_timeout(700)  # the card takes no answer for 500 ms
+    page.keyboard.press("n")
+    box = card.locator("textarea").first
+    expect(box).to_be_visible(timeout=10_000)
+    assert not _typed(page, box)
+
+
+def test_the_phones_box_keeps_every_letter(fleet, surface):
+    page = surface("phone", "")
+    page.get_by_role("button", name="Tell your agents anything").first.click()
+    box = page.locator("textarea:visible, input[type=text]:visible").first
+    expect(box).to_be_visible(timeout=10_000)
+    assert not _typed(page, box)

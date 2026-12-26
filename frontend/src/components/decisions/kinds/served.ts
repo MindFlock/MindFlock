@@ -106,11 +106,19 @@ export function servedCard(raw: ServerCard): DecisionCard {
   };
 }
 
+/** The kinds one prompt on an agent's screen can be. A session has one
+ * prompt at a time, and which of these it is shows only once it is read:
+ * the web's card is a permission until then, whatever the server says. */
+const PROMPT_KINDS: ReadonlySet<string> = new Set(["permission", "choice", "question", "plan"]);
+
 /** Is `web` the server's card `s`, drawn by the web: the same thing (a ref
- * in common) and a kind it can be (lib/outwardKeys `SERVER_KINDS`)? */
+ * in common) and a kind it can be (lib/outwardKeys `SERVER_KINDS`), or both
+ * the session's one prompt (a prompt not read yet was dropped as another
+ * kind, so its card was missing and a link to it opened the first card)? */
 export function drawsServed(web: Pick<DecisionCard, "key" | "title" | "kind" | "todo" | "group">, s: Pick<ServerCard, "id" | "ref" | "kind">): boolean {
   if (web.key === "card:" + s.id) return true;
-  return refsOf(web).includes(s.ref) && (SERVER_KINDS[web.kind] || []).includes(s.kind);
+  if (!refsOf(web).includes(s.ref)) return false;
+  return (SERVER_KINDS[web.kind] || []).includes(s.kind) || (PROMPT_KINDS.has(web.kind) && PROMPT_KINDS.has(s.kind));
 }
 
 /** How long a card the list does not hold yet may wait for it: the list

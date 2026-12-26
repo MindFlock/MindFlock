@@ -527,13 +527,18 @@ export function NewSessionDialog() {
   }, [open]);
   // The pick and its one sentence, re-asked as the task, the folder or the
   // agent change (debounced: the server decides again at Create anyway).
+  //
+  // These effects run on every letter typed, so each sets only what changes:
+  // setting the same value again still schedules a render, React counts them
+  // as nested updates, and after 50 in one breath (dictation, a text expander)
+  // it refuses the next one, which was a typed letter.
   useEffect(() => {
     if (!open || !auto) {
-      setDecision(null);
+      if (decision) setDecision(null);
       return;
     }
     let live = true;
-    setDeciding(true);
+    if (!deciding) setDeciding(true);
     const t = setTimeout(() => {
       placementApi
         .decide({
@@ -1310,7 +1315,7 @@ export function NewSessionDialog() {
     if (!open || runMode || batch) return;
     const text = page === 1 ? describe : prompt;
     if (!shouldGuess(text)) {
-      setGuessing(false);
+      if (guessing) setGuessing(false);
       return;
     }
     let live = true;
@@ -1343,12 +1348,12 @@ export function NewSessionDialog() {
   // box's words (POST /api/work/destinations, place "new"), on page 1 only.
   useEffect(() => {
     if (!open || page !== 1 || batch || device) {
-      setBoxMatch(null);
+      if (boxMatch) setBoxMatch(null);
       return;
     }
     const text = describe.trim();
     if (text.length < 8 && !text.startsWith("@")) {
-      setBoxMatch(null);
+      if (boxMatch) setBoxMatch(null);
       return;
     }
     let live = true;

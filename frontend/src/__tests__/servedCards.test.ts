@@ -19,7 +19,7 @@ vi.mock("../api/client", async (orig) => {
   return { ...real, api: vi.fn(async (path: string, opts?: { json?: unknown }) => (calls.push({ path, json: opts?.json }), { ok: true })) };
 });
 
-const { reconcileDeck, servedCard, stillFresh, FRESH_MS, WEB_DRAWN } = await import("../components/decisions/kinds/served");
+const { drawsServed, reconcileDeck, servedCard, stillFresh, FRESH_MS, WEB_DRAWN } = await import("../components/decisions/kinds/served");
 const { overlapCards } = await import("../components/decisions/kinds/extra");
 const { runExtraOp } = await import("../components/decisions/kinds/extraRun");
 const { ownCardFor, serverCardFor, countOf, parseList } = await import("../lib/oneList");
@@ -221,5 +221,21 @@ describe("one card per session: the server's is the one shown", () => {
 
   it("with no list from the server the web's cards are left as they are", () => {
     expect(reconcileDeck(web, null)).toEqual(web);
+  });
+});
+
+describe("a prompt not read yet is still its session's card", () => {
+  it("the web's permission card stays for the server's question, choice or plan, so a link finds it", () => {
+    // tests/e2e/round8 test_a_link_opens_its_card_at_once is the behaviour.
+    for (const kind of ["question", "choice", "plan", "permission"]) {
+      const s = { ...fixture.cards.find((c) => c.kind === "permission")!, kind, ref: "session:worker-schema", id: kind + "-1" } as ServerCard;
+      const unread = { ...webCard(s, "permission"), key: "ask:worker-schema@1", title: "worker-schema" };
+      expect(drawsServed(unread, s), kind).toBe(true);
+      expect(reconcileDeck([unread], [s]).map((c) => c.key), kind).toEqual([unread.key]);
+    }
+  });
+  it("a prompt never stands for a card that is no prompt", () => {
+    const s = { ...fixture.cards.find((c) => c.kind === "review")!, ref: "session:worker-schema" } as ServerCard;
+    expect(drawsServed({ ...webCard(s, "permission"), key: "ask:worker-schema@1", title: "worker-schema" }, s)).toBe(false);
   });
 });

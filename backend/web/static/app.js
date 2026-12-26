@@ -156959,11 +156959,11 @@ function NewSessionDialog() {
 	}, [open]);
 	(0, import_react.useEffect)(() => {
 		if (!open || !auto) {
-			setDecision(null);
+			if (decision) setDecision(null);
 			return;
 		}
 		let live = true;
-		setDeciding(true);
+		if (!deciding) setDeciding(true);
 		const t = setTimeout(() => {
 			placementApi.decide({
 				prompt: autoTaskText(prompt, describe),
@@ -157474,7 +157474,7 @@ function NewSessionDialog() {
 		if (!open || runMode || batch) return;
 		const text = page === 1 ? describe : prompt;
 		if (!shouldGuess(text)) {
-			setGuessing(false);
+			if (guessing) setGuessing(false);
 			return;
 		}
 		let live = true;
@@ -157510,12 +157510,12 @@ function NewSessionDialog() {
 	]);
 	(0, import_react.useEffect)(() => {
 		if (!open || page !== 1 || batch || device) {
-			setBoxMatch(null);
+			if (boxMatch) setBoxMatch(null);
 			return;
 		}
 		const text = describe.trim();
 		if (text.length < 8 && !text.startsWith("@")) {
-			setBoxMatch(null);
+			if (boxMatch) setBoxMatch(null);
 			return;
 		}
 		let live = true;
@@ -168440,9 +168440,16 @@ function servedCard(raw) {
 		served
 	};
 }
+var PROMPT_KINDS = /* @__PURE__ */ new Set([
+	"permission",
+	"choice",
+	"question",
+	"plan"
+]);
 function drawsServed(web, s) {
 	if (web.key === "card:" + s.id) return true;
-	return refsOf(web).includes(s.ref) && (SERVER_KINDS[web.kind] || []).includes(s.kind);
+	if (!refsOf(web).includes(s.ref)) return false;
+	return (SERVER_KINDS[web.kind] || []).includes(s.kind) || PROMPT_KINDS.has(web.kind) && PROMPT_KINDS.has(s.kind);
 }
 var FRESH_MS = 15e3;
 function stillFresh(seenAt, listAt, now) {

@@ -53,6 +53,20 @@ def _watch(page, seconds: float) -> tuple:
     return sorted(set(covered)), nudged
 
 
+def test_a_link_opens_its_card_at_once(fleet, surface):
+    """``#needs-you/<session>`` typed over another view, before that session's
+    prompt was read: the first card of the list showed, and stayed."""
+    for wait in (50, 900):
+        page = surface("desk", "")
+        expect(page.locator("li.inst[data-title='worker-schema']")).to_be_visible(
+            timeout=15_000
+        )
+        page.wait_for_timeout(wait)
+        page.evaluate("location.hash = '#needs-you/worker-schema'")
+        top = page.locator("#decisions-view article.dc-card[data-size=full]").first
+        expect(top.locator(".dc-session")).to_have_text("worker-schema", timeout=1_000)
+
+
 # --------------------------------------------------------------------------- #
 # Walk item 4: the "A session needs you · Turn on" nudge covered the Yes.
 # --------------------------------------------------------------------------- #
