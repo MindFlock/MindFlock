@@ -35,7 +35,7 @@ import tempfile
 import time
 import urllib.request
 from pathlib import Path
-from typing import Any, Callable, Dict, Optional
+from typing import Any, Callable, Dict, List, Optional
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 
@@ -82,6 +82,45 @@ def _git(repo: Path, env: Dict[str, str], *args: str) -> None:
     )
 
 
+def agent_programs() -> frozenset:
+    """Every program name a bundled agent CLI answers to (``claude``,
+    ``codex``, ``opencode``, ``gemini``…): what a sandbox must not find on
+    the developer's ``PATH``."""
+    from backend.providers import config
+
+    names = {"claude"}
+    for cfg in config.BUILTIN_CONFIGS:
+        names.add(cfg.name)
+        names.update(cfg.program_aliases)
+    return frozenset(names)
+
+
+def _without_agents(path_dirs: List[str], mirror_root: Path) -> List[str]:
+    """``path_dirs`` with the developer's agent CLIs hidden, so the sandbox
+    sees the machine CI has: none but the stub. A directory holding one is
+    replaced by a scratch mirror of symlinks to everything else in it, so
+    git, tmux, node and the rest stay reachable (dropping the directory
+    would lose them when it is ``/usr/bin``)."""
+    agents = agent_programs()
+    out: List[str] = []
+    for i, d in enumerate(path_dirs):
+        hits = [n for n in agents if os.access(os.path.join(d, n), os.X_OK)]
+        if not hits:
+            out.append(d)
+            continue
+        mirror = mirror_root / str(i)
+        mirror.mkdir(parents=True)
+        try:
+            names = os.listdir(d)
+        except OSError:
+            names = []
+        for name in names:
+            if name not in agents:
+                (mirror / name).symlink_to(os.path.join(d, name))
+        out.append(str(mirror))
+    return out
+
+
 class SandboxServer:
     """One booted server. Use :func:`boot`; call :meth:`stop` when done."""
 
@@ -89,9 +128,8 @@ class SandboxServer:
         self.scratch = scratch
         self.onboarded = onboarded
         # False = a machine with no agent CLI at all (the first-run story):
-        # no stub on PATH, no login file, and every PATH entry that holds a
-        # real ``claude`` is dropped so the developer's own install stays
-        # invisible to the sandbox.
+        # no stub on PATH and no login file. Either way the developer's own
+        # agent CLIs stay invisible to the sandbox (:func:`_without_agents`).
         self.stub_agent = stub_agent
         self.port = free_port()
         self.base_url = "http://127.0.0.1:%d" % self.port
@@ -221,13 +259,10 @@ class SandboxServer:
                 or k in ("TMUX", "TMUX_PANE", "PORT", "UVICORN_PORT")
             )
         }
-        path_dirs = [d for d in env.get("PATH", "").split(os.pathsep) if d]
-        if not self.stub_agent:
-            path_dirs = [
-                d
-                for d in path_dirs
-                if not os.access(os.path.join(d, "claude"), os.X_OK)
-            ]
+        path_dirs = _without_agents(
+            [d for d in env.get("PATH", "").split(os.pathsep) if d],
+            self.scratch / "path",
+        )
         env.update(
             {
                 "HOME": str(self.home),
