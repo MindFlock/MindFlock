@@ -8055,6 +8055,12 @@ action it can. Its presence (`presenceOf` in `lib/decisions.ts`) is one of:
 | gone | deleted, or its folder is gone | "*name* is gone — it was deleted. Start a new session in *repo* with what it was doing, or dismiss this card." | **Start a new session with this** | **Start fresh** · **Dismiss** |
 | away | on another computer that isn't answering | "*computer* isn't answering — open it on *computer*", with a link | off | off |
 
+A closed session's card is kept on purpose: finished work that was not
+merged is still yours to look at, and its Yes still goes in (a check card's
+"mark it reviewed" needs nothing reopened). The card says *name was closed.*
+and its row in the queue says *Closed · Ready to review*
+(`GroupedList` `rowWords`), so the count never holds a card that hides why.
+
 `POST /api/instances/{title}/revive-send` (`{text?, start_anyway?}` →
 `{title, how, queued}`) brings a session back the way its own surface would:
 a paused one is resumed, a sleeping one woken, an offline or held one

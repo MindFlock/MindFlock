@@ -994,6 +994,8 @@ function Deck({
   };
   const answeredHere = useAnsweredCards();
   const serverRows = oneList ? oneList.cards.length : 0;
+  // The rows whose session is closed say so, as their card does.
+  const closedRefs = new Set(queued.filter((c) => c.presence === "closed").flatMap((c) => refsOf(c)));
   // A narrow window has no queue column: the strip is its table of contents.
   // The column is this view's side column, in the sidebar's place: the top
   // bar's sidebar button (and its key) hides and shows it here.
@@ -1008,6 +1010,7 @@ function Deck({
         current={top ? refsOf(top) : []}
         decided={decided}
         answered={answeredHere}
+        closed={closedRefs}
         now={now}
         full={list}
         onPick={(sc) => {

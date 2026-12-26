@@ -102,9 +102,19 @@ export interface GroupedListProps {
   onPick(card: ServerCard): void;
   /** Beside the head (the device filter). */
   filter?: ReactNode;
+  /** The refs of cards whose session is closed (in Recently closed): the
+   * row says so, as the card does ("theme-toggle was closed."). */
+  closed?: ReadonlySet<string>;
 }
 
-export function GroupedList({ list, count, current, decided, answered, now, full = false, onPick, filter }: GroupedListProps) {
+/** A row's few words: the server's, with "Closed · " in front when its
+ * session was closed (its card is kept on purpose: a verdict still goes in,
+ * docs/web-ui.md "Steer never dead-ends"). Pure. */
+export function rowWords(card: Pick<ServerCard, "short" | "ref">, closed?: ReadonlySet<string>): string {
+  return closed?.has(card.ref) ? "Closed · " + card.short : card.short;
+}
+
+export function GroupedList({ list, count, current, decided, answered, now, full = false, onPick, filter, closed }: GroupedListProps) {
   const groups = listGroups(list, count, decided, answered);
   const cur = new Set(current);
   return (
@@ -137,7 +147,7 @@ export function GroupedList({ list, count, current, decided, answered, now, full
                     </span>
                     <span className="dc-q-name">{rowName(c, windowName)}</span>
                     <span className="dc-q-age">{queueAge(c.since, now)}</span>
-                    <span className="dc-q-words">{c.short}</span>
+                    <span className="dc-q-words">{rowWords(c, closed)}</span>
                   </button>
                 </li>
               );
