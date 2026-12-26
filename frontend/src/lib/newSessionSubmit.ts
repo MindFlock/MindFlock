@@ -6,7 +6,7 @@
  * immediate start, after a model turn) still sees that render's form. */
 
 import { fullPathHint } from "./serverPaths";
-import { withMemoryConfirm } from "./memoryConfirm";
+import { memoryConfirmOf, withMemoryConfirm, type Elsewhere } from "./memoryConfirm";
 import { batchProfile } from "./nextWithRoom";
 import { ApiError } from "../api/client";
 import type { Dispatch, MutableRefObject, SetStateAction } from "react";
@@ -117,6 +117,24 @@ export interface NewSessionSubmitCtx {
   setPage: Dispatch<SetStateAction<number>>;
   planFolderDo: Dispatch<PlanFolderAction>;
   closeDialog: () => void;
+  /** This computer is short on memory and `there` has room (SPEC §13.1
+   * step 1, OD-64): preset the Where chip to it and say true, and the form
+   * comes back with no question; false (it can't be picked here) asks as
+   * before. */
+  onShort?: (there: Elsewhere) => boolean;
+  /** The Where chip's "start here anyway": the next create here carries
+   * `start_anyway`, once, so no question follows the click. */
+  startAnywayRef?: MutableRefObject<boolean>;
+}
+
+/** A start this computer is too short for, with a computer of yours that has
+ * room: New comes back with its Where chip there (no question). */
+export class ShortHere extends Error {
+  there: Elsewhere;
+  constructor(there: Elsewhere) {
+    super("Memory: tight here");
+    this.there = there;
+  }
 }
 
 export function newSessionSubmit(ctx: NewSessionSubmitCtx) {
@@ -317,9 +335,22 @@ export function newSessionSubmit(ctx: NewSessionSubmitCtx) {
       // A person's create: while memory is low the server asks first, and
       // Start anyway resends it (lib/memoryConfirm). Cancel lands back on the
       // form, which says why.
-      const made = await withMemoryConfirm("a new agent", (anyway) =>
-        deviceApi(target)<StartAnswer>("/api/instances", { json: anyway ? { ...body, start_anyway: true } : body })
-      );
+      // The Where chip's "start here anyway" (OD-64): this once, no question.
+      const anywayNow = !target && !!ctx.startAnywayRef?.current;
+      if (ctx.startAnywayRef) ctx.startAnywayRef.current = false;
+      const made = await withMemoryConfirm("a new agent", async (anyway) => {
+        try {
+          return await deviceApi(target)<StartAnswer>("/api/instances", {
+            json: anyway || anywayNow ? { ...body, start_anyway: true } : body,
+          });
+        } catch (e) {
+          // Short here, with a computer of yours that has room: the form
+          // comes back with Where on it, instead of the question.
+          const there = !target && !anyway ? memoryConfirmOf(e)?.elsewhere : undefined;
+          if (there && ctx.onShort?.(there)) throw new ShortHere(there);
+          throw e;
+        }
+      });
       const inst = { ...made, title: deviceTitle(target, made.title) };
       // Auto sent it elsewhere (or fell back here): say where and why.
       const placed = placedToast(made.placement);
@@ -365,6 +396,18 @@ export function newSessionSubmit(ctx: NewSessionSubmitCtx) {
       return true;
     } catch (err) {
       if (guess) failPendingSession(guess);
+      if (err instanceof ShortHere) {
+        // Not a failure: the same form, on page 1 where the Where chip is,
+        // with the task still in the box. Nothing to fix, so no error line.
+        setError("");
+        const ui = useUi.getState();
+        if (ui.openDialog !== "new-session") {
+          failedReopen.current = true;
+          setPage(1);
+          ui.openDialogFor("new-session");
+        }
+        return false;
+      }
       // A refused route (400 {error, code, field}) is said in plain words;
       // anything else is the server's own sentence.
       failCreate(err instanceof ApiError ? startRefusal(err.body, err.message, routeName) : (err as Error).message);

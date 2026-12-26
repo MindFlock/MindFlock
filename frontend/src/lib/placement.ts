@@ -362,8 +362,12 @@ export const placementApi = {
     api<{ ok: boolean; from?: string }>(`/api/instances/${encodeURIComponent(title)}/handoff/cancel`, { method: "POST" }),
   movableAgents: () => api<{ by_itself: string[]; by_hand: string[] }>("/api/placement/movable-agents"),
   repoKey: (path: string) => api<{ key: string }>(`/api/placement/repo-key?path=${encodeURIComponent(path)}`),
+  /** A person's move (the memory popover's Move to mac-mini): the server
+   * keeps it until the session's next pause (backend core/move_wait,
+   * POST …/move-to), the same path as the session menu's Move to ›, so the
+   * row shows the same line on every window and the phone. */
   handoff: (title: string, device: string, uncheckedOk = false) =>
-    api<{ state: string }>(`/api/instances/${encodeURIComponent(title)}/handoff`, {
+    api<{ move?: Instance["move"] }>(`/api/instances/${encodeURIComponent(title)}/move-to`, {
       json: uncheckedOk ? { device, unchecked_ok: true } : { device },
     }),
 };

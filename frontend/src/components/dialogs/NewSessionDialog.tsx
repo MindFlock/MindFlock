@@ -42,13 +42,13 @@ import {
 } from "../../state/queries";
 import { api } from "../../api/client";
 import { RoutePickerView } from "../routes/RoutePicker";
-import { NewWorkHead, NewWorkWindow, type RecentSent } from "../work/NewWorkWindow";
+import { NewWorkHead, NewWorkWindow, SHORT_HERE, type RecentSent } from "../work/NewWorkWindow";
 import { overMaxWords, useManyLines, useRoom } from "../work/ManyLines";
 import { BoxTools, SaveSetupRow, SavedSetupsChip, keepEntries, setupNameProblem } from "../work/SavedSetups";
 import { NewTicketPane } from "./NewTicketPane";
 import { Dialog } from "../ui/Dialog";
 import { hereSession } from "../bars/items/memory/MemoryPopover";
-import { memoryConfirmDeps, sleptLine } from "../../lib/memoryConfirm";
+import { memoryConfirmDeps, sleptLine, type Elsewhere } from "../../lib/memoryConfirm";
 import { accountFace, roomPickFor, shownProfile } from "../../lib/nextWithRoom";
 import { scheduleName, scheduleWords, type ScheduleFields } from "../work/WorkBox";
 import { loadSent, recentFirst } from "../omnibox/placer";
@@ -488,6 +488,12 @@ export function NewSessionDialog() {
   const [autoPicked, setAutoPicked] = useState(true);
   const [decision, setDecision] = useState<PlacementDecision | null>(null);
   const [deciding, setDeciding] = useState(false);
+  // This computer was short for a start and another of yours has room (SPEC
+  // §13.1 step 1, OD-64): Where is preset there and says why; one click on
+  // it starts here anyway, with no question (startAnyway, once).
+  const [shortThere, setShortThere] = useState<Elsewhere | null>(null);
+  const shortReopen = useRef(false);
+  const startAnyway = useRef(false);
   const placementDetails = useExperiment("placement");
   const device =
     batch || (autoActive && autoPicked) || !startable.some((d) => d.device === devicePick) ? "" : devicePick;
@@ -853,6 +859,17 @@ export function NewSessionDialog() {
       loadCleanup.current = null;
       return;
     }
+    if (failedReopen.current && shortReopen.current) {
+      // Back from a start this computer was short for: page 1, the task in
+      // the box, Where on the computer with room. Nothing failed.
+      failedReopen.current = false;
+      shortReopen.current = false;
+      newSessionResume.keep = false;
+      openedPage.current = 1;
+      openedFocus.current = "describe";
+      refreshAgentState();
+      return;
+    }
     if (failedReopen.current) {
       failedReopen.current = false;
       newSessionResume.keep = false;
@@ -864,6 +881,9 @@ export function NewSessionDialog() {
       refreshAgentState();
       return;
     }
+    // A fresh opening: no short-memory preset, no armed start-here.
+    setShortThere(null);
+    startAnyway.current = false;
     // Read before the take, which clears it with the text.
     prefillBatch.current = useUi.getState().newPrefillBatch;
     const prefill = useUi.getState().takeNewPrefill();
@@ -1641,6 +1661,15 @@ export function NewSessionDialog() {
     setPromptOpen,
     setPage,
     planFolderDo,
+    startAnywayRef: startAnyway,
+    onShort: (there) => {
+      if (!startable.some((d) => d.device === there.device)) return false;
+      shortReopen.current = true;
+      setAutoPicked(false);
+      setDevicePick(there.device);
+      setShortThere(there);
+      return true;
+    },
     // A create (or a run's start) closes the dialog: the draft it was made
     // from is spent, so the next opening starts fresh.
     closeDialog: () => {
@@ -2116,10 +2145,25 @@ export function NewSessionDialog() {
       setSetupBusy(false);
     }
   };
+  const short = shortThere && !auto && device === shortThere.device ? shortThere : null;
+  /** Where's "start here anyway" (OD-64): this computer, past the memory
+   * question, and started now when the task is written. */
+  const startHereAnyway = () => {
+    setShortThere(null);
+    startAnyway.current = true;
+    if (describe.trim()) startAfterSleep.current = true;
+    setAutoPicked(false);
+    setDevicePick("");
+  };
   const computerChip =
     startable.length > 0 || autoActive
       ? {
-          label: auto ? "Auto" : device ? deviceLabel(startable.find((d) => d.device === device)!, startable, devicesResp?.self?.host || "") : "this computer",
+          short: short ? { why: SHORT_HERE, onHere: startHereAnyway } : undefined,
+          label: auto
+            ? "Auto"
+            : device
+              ? (short ? "on " : "") + deviceLabel(startable.find((d) => d.device === device)!, startable, devicesResp?.self?.host || "")
+              : "this computer",
           title: auto ? autoLine(decision, deciding) : "The computer the session lives on: its folders, its agents, its accounts",
           entries: [
             ...(autoActive ? [{ id: AUTO, label: "Auto", detail: "the computer with the most room", checked: auto, onSelect: () => setAutoPicked(true) }] : []),

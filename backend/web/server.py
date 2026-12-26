@@ -2513,6 +2513,7 @@ def _session_snapshot(i, queues: dict) -> dict:
     # (core.placement_handoff): ``{receiving, from, since}`` or null — the
     # rail's "arriving from …" with Cancel move.
     d["handoff"] = _placement_handoff_row(i.Title)
+    d["move"] = _move_wait_row(i.Title)
     # Its last turn ended on an error the CLI reported itself (Claude's
     # StopFailure hook, core.agent_state.turn_failure_row): ``{"kind": "auth" |
     # "billing" | "limit" | "error", "error", "ts", "message"}`` or null — the
@@ -2649,6 +2650,7 @@ def _session_snapshot_cheap(i, queues: dict, prev: Optional[dict] = None) -> dic
     d["asking"] = None
     d["draft"] = None
     d["handoff"] = _placement_handoff_row(i.Title)
+    d["move"] = _move_wait_row(i.Title)
     d["background"] = None
     d["last_turn"] = None
     d["last_say"] = None
@@ -3167,6 +3169,7 @@ def _republish_fast(title: str, probes, read_activity, reply: bool):
         row["asking"] = _session_asking_cached(inst, activity)
         row["draft"] = _session_draft(inst, activity)
         row["handoff"] = _placement_handoff_row(title)
+        row["move"] = _move_wait_row(title)
         if reply:
             row["background"] = _background_jobs(inst, title)
             row["last_turn"] = _session_last_turn_cached(inst)
@@ -7867,6 +7870,17 @@ def _placement_handoff_row(title: str):
         from backend.web.core import placement_handoff as _ph
 
         return _ph.row_state(title)
+    except Exception:  # noqa: BLE001
+        return None
+
+
+def _move_wait_row(title: str):
+    """The rows' ``move`` (core.move_wait.row): a move kept until the
+    session's next pause, and "Never move this one". Never raises."""
+    try:
+        from backend.web.core import move_wait as _mw
+
+        return _mw.row(title)
     except Exception:  # noqa: BLE001
         return None
 
@@ -13771,6 +13785,11 @@ app.include_router(_placement_routes.router)
 from backend.web.routes import placement_moves as _placement_moves_routes  # noqa: E402
 
 app.include_router(_placement_moves_routes.router)
+# A move kept until the session's next pause; Never move this one:
+# routes/move_wait.py, core/move_wait.py
+from backend.web.routes import move_wait as _move_wait_routes  # noqa: E402
+
+app.include_router(_move_wait_routes.router)
 
 # --- PR checks, Fix checks / Resolve comments, PR watch: core/pr_checks.py,
 # core/pr_watch.py (each module carries its own router) -----------------------

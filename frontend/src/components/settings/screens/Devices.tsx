@@ -105,6 +105,7 @@ import { DevicesAdvanced } from "./DevicesAdvanced";
 import { DevicesFarInvite } from "./DevicesFarInvite";
 import { DevicesPairAlerts } from "./DevicesPairAlerts";
 import { DevicesPlacement } from "./DevicesPlacement";
+import { MemoryLow } from "./MemoryLow";
 import {
   FAR_CONFIRM_TITLE,
   FAR_REACHABLE_HINT,
@@ -1310,9 +1311,11 @@ export function Devices(p: ScreenProps) {
 
       </Card>
 
-      {/* 4. When this computer runs short (SPEC §13.1): T-110 puts the
-          ladder here; until then, the Placement card it replaces. */}
+      {/* 4. When this computer runs short (SPEC §13.1, T-110): the ladder.
+          The Placement card's details stay under Experimental › Placement
+          details (DevicesPlacement draws nothing without it). */}
       <div id="devices-runs-short" data-slot="runs-short">
+        <MemoryLow />
         <DevicesPlacement />
       </div>
       {/* The older ways to trust a computer (behind Experimental's switch,

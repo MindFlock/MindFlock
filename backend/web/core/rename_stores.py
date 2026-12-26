@@ -696,6 +696,14 @@ def _placement_moves(old: str, new: str) -> None:
     placement_moves.rename(old, new)
 
 
+def _move_wait(old: str, new: str) -> None:
+    """A waiting move and "Never move this one" follow the rename
+    (core.move_wait)."""
+    from backend.web.core import move_wait
+
+    move_wait.rename(old, new)
+
+
 def _placement_gate(old: str, new: str) -> None:
     from backend.web.core import placement, placement_store
 
@@ -784,6 +792,7 @@ def install() -> None:
     )
     register("placement moves", _placement_moves, files=("placement_moves.json",))
     register("placement gate", _placement_gate, files=("placement_gate.json",))
+    register("waiting moves", _move_wait, files=("move_wait.json",))
     register("memory", _memory)
     register("memory (tmux)", _memory_tmux, keyed="tmux")
     # After "sleep" and "memory": a renamed queued launch is rebuilt through

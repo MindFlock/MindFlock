@@ -38,6 +38,16 @@ export interface MemoryConfirmBody {
   total?: number;
   warming?: number;
   live?: number | null;
+  /** A computer of yours with room for it (core/launch_gate.elsewhere): a
+   * new session's 409 only. New presets its Where chip there instead of
+   * asking (SPEC §13.1 step 1, OD-64). */
+  elsewhere?: Elsewhere;
+}
+
+/** Where a person's start could go while this computer is short. */
+export interface Elsewhere {
+  device: string;
+  label: string;
 }
 
 export type MemoryChoice = "start" | "sleep" | "cancel";
@@ -61,7 +71,14 @@ export function memoryConfirmOf(e: unknown): MemoryConfirmBody | null {
     total: b.total,
     warming: b.warming,
     live: b.live,
+    elsewhere: elsewhereOf(b.elsewhere),
   };
+}
+
+function elsewhereOf(v: unknown): Elsewhere | undefined {
+  const e = v as Partial<Elsewhere> | null;
+  if (!e || typeof e !== "object" || typeof e.device !== "string" || !e.device) return undefined;
+  return { device: e.device, label: typeof e.label === "string" && e.label ? e.label : e.device };
 }
 
 /** What the dialog is showing: the body, what is being started, and the

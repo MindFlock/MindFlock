@@ -725,7 +725,12 @@ through this create.
   person's create (no `spawned`) while memory reads low, now or once the
   agents still starting have grown, is **409** `{memory_confirm: true, level:
   "low"|"critical", message, error, free, total, warming, live, memory}`;
-  resend it with `start_anyway: true` to create it regardless. A queued
+  resend it with `start_anyway: true` to create it regardless. When another
+  computer of yours has room (it takes sessions, memory ok, room, not on
+  battery: `launch_gate.elsewhere`), the 409 also carries `elsewhere: {device,
+  label}`, and the New session dialog comes back with its Where chip on it
+  ("on mac-mini · memory tight here"; a click starts it here
+  with `start_anyway`) instead of asking (SPEC §13.1 step 1, OD-64). A queued
   create's Start anyway (`POST /api/launch-gate/{title}/start`) asks the same
   memory confirm first (409 until resent with `start_anyway: true`); past it
   the create runs gated and is never refused again by the create's own
@@ -4679,6 +4684,12 @@ The capability report, scoring, Auto and live handoff are covered in
 - `/api/placement/*` holds the reports, the decisions, the settings, the log
   and the moves, and which devices may receive an automatic move
   (`GET /api/placement/takes`, `POST /api/placement/takes/{device}`).
+- `POST /api/instances/{title}/move-to` keeps a person's Move to on the
+  server until the session's next pause; `…/move-to/cancel`,
+  `…/move-to/anyway`, `POST …/never-move` `{pinned}` and
+  `GET/PUT /api/placement/come-back` go with it
+  ([placement.md](placement.md#api)). Every row carries `move: {pinned,
+  wait}` (or null).
 
 #### Identity across devices
 
