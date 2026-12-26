@@ -78,7 +78,8 @@ describe("the pop-up (AskDialog)", () => {
   it("takes no key while not armed, and none inside the guard", () => {
     expect(ask).toContain("if (!armedRef.current) return;");
     expect(ask).toContain("const live = keysLive(true, shownAt.current.at);");
-    expect(ask.match(/if \(!live\) return;/g)?.length).toBe(2);
+    // Not taken, never held: the card's buttons dim (lib/askGuard notYet).
+    expect(ask.match(/if \(!live\) return notYet\(/g)?.length).toBe(2);
   });
   it("a click inside the guard is refused too; a click on the card arms it", () => {
     expect(ask).toContain("if (guarded(shownAt.current.at)) return false;");
@@ -93,7 +94,7 @@ describe("the pop-up (AskDialog)", () => {
 describe("the sidebar row's digits", () => {
   it("go through the guard; a click does not", () => {
     const strip = code("components/AnswerStrip.tsx");
-    expect(strip).toContain("const keyPick = (key: string) => !retired && !guarded(shownAt.current.at) && pick(key);");
+    expect(strip).toMatch(/const keyPick = \(key: string\) => \{\s*if \(retired\) return false;\s*if \(guarded\(shownAt\.current\.at\)\) \{\s*notYet\(root\.current, shownAt\.current\.at\);\s*return false;\s*\}\s*return pick\(key\);/);
     expect(strip).toContain("useImperativeHandle(ref, () => ({ answerKey: keyPick }));");
     expect(strip).toContain("onPick={pick}");
   });

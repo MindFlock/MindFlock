@@ -33,7 +33,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import { ApiError, api } from "../../api/client";
 import { cornerCard, useAskPopup } from "../../lib/ask";
-import { guarded, isGoToAsk } from "../../lib/askGuard";
+import { guarded, isGoToAsk, notYet } from "../../lib/askGuard";
 import { agoWords } from "../../lib/cardFace";
 import { errMsg } from "../../lib/format";
 import { overlayOpen } from "../../lib/keymap";
@@ -300,7 +300,7 @@ export function CornerCard() {
     e.stopPropagation();
     if (a.act === "back") return disarm(true);
     if (a.act === "say") return setLine(a.line);
-    if (guarded(shownAt.current.at)) return;
+    if (guarded(shownAt.current.at)) return notYet(root.current, shownAt.current.at);
     void answer(a.act);
   };
 

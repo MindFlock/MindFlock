@@ -90,7 +90,7 @@ import { forceActivity } from "../../lib/sessionState";
 import { selectSession } from "../../lib/sessionActions";
 import { slotNumber, windowName } from "../../lib/windowName";
 import { errMsg } from "../../lib/format";
-import { ARM_HINT, askArm, guarded, isGoToAsk, keysLive } from "../../lib/askGuard";
+import { ARM_HINT, askArm, guarded, isGoToAsk, keysLive, notYet } from "../../lib/askGuard";
 import { toast } from "../../lib/toast";
 import "./AskDialog.css";
 import { Icon } from "../../icons";
@@ -609,7 +609,7 @@ function AskPanel({ item, index, count, onStep, onDone, laterRef, armed }: Panel
         if (!k) return;
         e.preventDefault();
         e.stopPropagation();
-        if (!live) return;
+        if (!live) return notYet(document.getElementById("ask-dialog"), shownAt.current.at);
         byHand();
         if (k.type === "toggle") selectFlows.toggle(title, k.key);
         else if (k.type === "field") selectFlows.openField(title, k.key);
@@ -620,7 +620,7 @@ function AskPanel({ item, index, count, onStep, onDone, laterRef, armed }: Panel
       if (!key) return;
       e.preventDefault();
       e.stopPropagation();
-      if (!live) return;
+      if (!live) return notYet(document.getElementById("ask-dialog"), shownAt.current.at);
       byHand();
       pickRef.current(key);
     };

@@ -66,6 +66,7 @@ import { openBehaviors } from "../../lib/behaviorsFocus";
 import { openScheduledRun } from "../work/ScheduledTab";
 import { NOT_SENT, notSentToast, returnedLine, UNDO_MS, withReturned, withoutReturned, type Returned } from "../../lib/deckSend";
 import { errMsg } from "../../lib/format";
+import { notYet } from "../../lib/askGuard";
 import { decides, heldKey, holdTop, keepsNote, newAhead, newAheadWords, NOTE_KEPT, seenNow, tooSoon, yields, type Held } from "../../lib/deckHold";
 import { chainColor } from "../../lib/skyGraph";
 import { DecisionIcon } from "./DecisionIcons";
@@ -827,7 +828,8 @@ function Deck({
       if (!top || exit) return;
       // The card on top changed a moment ago: this press was aimed at the
       // one before it (or is the second half of a double press). Ignored.
-      if (decides(c.cmd) && tooSoon(topChange.current.at)) return;
+      if (decides(c.cmd) && tooSoon(topChange.current.at))
+        return notYet(document.querySelector("#decisions-view article.dc-card[data-size=full]"), topChange.current.at);
       switch (c.cmd) {
         case "approve":
           // "Are you sure?" is never answered by the key that asked it: a

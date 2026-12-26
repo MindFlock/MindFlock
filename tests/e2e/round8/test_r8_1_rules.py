@@ -166,8 +166,8 @@ def test_b_an_outward_yes_has_no_plain_y(fleet, surface, kind):
                 assert kbd == ["⇧Y"], (t, kbd)
             card.focus()
             # A card takes no answer for 500 ms after it shows or changes
-            # (askGuard.ts ANSWER_GUARD_MS); a key before that is dropped
-            # without a word, so press again until the card answers.
+            # (askGuard.ts ANSWER_GUARD_MS); a key before that is not taken
+            # (the card's buttons dim), so press again until it answers.
             said = card.locator("p.dc-said")
             for i in range(4):
                 time.sleep(0.6)

@@ -108,3 +108,40 @@ describe("one toast per answer, updated to the real outcome (SPEC §6.3, walk it
     expect(code("lib/stage.ts")).toContain('offerUrl(url, "PR opened for " + title, answerToastId(title));');
   });
 });
+
+describe("a key in a card's first half second is not taken, and the card shows it (walk item 6)", () => {
+  it("the sign lasts the rest of the guard, and long enough to be seen", async () => {
+    const { ANSWER_GUARD_MS, NOT_YET_MIN_MS, notYetFor } = await import("../lib/askGuard");
+    expect(notYetFor(1_000, 1_100)).toBe(ANSWER_GUARD_MS - 100);
+    expect(notYetFor(1_000, 1_450)).toBe(NOT_YET_MIN_MS);
+    expect(notYetFor(0, 5)).toBe(ANSWER_GUARD_MS);
+  });
+
+  it("dims the card's buttons, and takes the mark off when the card takes answers", async () => {
+    vi.useFakeTimers();
+    try {
+      const { notYet } = await import("../lib/askGuard");
+      const attrs = new Set<string>();
+      const el = { setAttribute: (k: string) => attrs.add(k), removeAttribute: (k: string) => attrs.delete(k) } as unknown as Element;
+      notYet(el, 1_000, 1_100);
+      expect(attrs.has("data-not-yet")).toBe(true);
+      vi.advanceTimersByTime(399);
+      expect(attrs.has("data-not-yet")).toBe(true);
+      vi.advanceTimersByTime(1);
+      expect(attrs.has("data-not-yet")).toBe(false);
+      notYet(null, 1_000);
+    } finally {
+      vi.useRealTimers();
+    }
+    expect(code("styles/system.css")).toMatch(/\[data-not-yet\] button \{\s*opacity: 0\.45;/);
+  });
+
+  it("every place a key can answer shows it, and none holds the key for later", () => {
+    expect(code("components/decisions/DecisionsView.tsx")).toMatch(/tooSoon\(topChange\.current\.at\)\)\s*return notYet\(/);
+    expect(code("components/decisions/CornerCard.tsx")).toContain("if (guarded(shownAt.current.at)) return notYet(root.current, shownAt.current.at);");
+    expect(code("components/AnswerStrip.tsx")).toMatch(/if \(guarded\(shownAt\.current\.at\)\) \{\s*notYet\(root\.current, shownAt\.current\.at\);\s*return false;/);
+    const ask = code("components/dialogs/AskDialog.tsx");
+    expect(ask.match(/if \(!live\) return notYet\(document\.getElementById\("ask-dialog"\), shownAt\.current\.at\);/g)?.length).toBe(2);
+    expect(code("lib/askGuard.ts")).not.toMatch(/setTimeout\([^)]*pick/);
+  });
+});

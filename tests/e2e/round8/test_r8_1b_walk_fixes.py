@@ -113,7 +113,7 @@ def test_running_by_itself_at_390_keeps_its_tabs_and_whole_rows(fleet, surface):
 # T-176 in the top box: several @names go to each of them (already so; kept)
 # --------------------------------------------------------------------------- #
 def test_the_top_box_sends_several_names_to_each_of_them(fleet, surface):
-    """"@api-auth @worker-ui …" in the top box says it goes to both, and
+    """ "@api-auth @worker-ui …" in the top box says it goes to both, and
     Enter sends the words, names taken off, to each and starts none."""
     titles = {r["title"] for r in fleet.rows()}
     sent_before = len(fleet.get("/api/router").get("items") or [])
@@ -136,3 +136,61 @@ def test_the_top_box_sends_several_names_to_each_of_them(fleet, surface):
     # (The top box tidies a thought: its first letter becomes a capital.)
     assert {i["text"].lower() for i in items} == {"pull the latest main"}, items
     assert {r["title"] for r in fleet.rows()} == titles
+
+
+# --------------------------------------------------------------------------- #
+# Fault 6: a key in a card's first half second was dropped without a sign
+# --------------------------------------------------------------------------- #
+#: Opens one card, waits until it is on top, focuses it and notes when it
+#: showed and when the next key comes (ms, the page's clock).
+OPEN_CARD = r"""
+async (t) => {
+  window.__keyAt = 0;
+  window.addEventListener("keydown", () => { window.__keyAt = window.__keyAt || performance.now(); }, { capture: true, once: true });
+  location.hash = "#needs-you/" + t;
+  const t0 = performance.now();
+  const sel = "#decisions-view article.dc-card[data-size=full]";
+  for (;;) {
+    const s = document.querySelector(sel + " .dc-session");
+    if (s && s.textContent.includes(t)) break;
+    if (performance.now() - t0 > 10000) return 0;
+    await new Promise((r) => requestAnimationFrame(r));
+  }
+  document.querySelector(sel).focus();
+  return (window.__shownAt = performance.now());
+}
+"""
+
+
+def test_a_key_in_a_cards_first_half_second_shows_it_was_not_taken(fleet, surface):
+    """A plain Y pressed before the card's guard is over answers nothing
+    and says nothing, and the card's buttons dim until it takes answers;
+    the next Y is taken. (Plain Y on a card whose Yes sends work out only
+    says why it does not press, so nothing goes out either way.)"""
+    d = fleet.decisions()
+    outward = [
+        c
+        for c in d["cards"]
+        if (c.get("yes") or {}).get("outward")
+        and not c["yes"].get("careful")
+        and (c.get("session") or {}).get("title")
+    ]
+    assert len(outward) >= 2, [c.get("key") for c in d["cards"]]
+    page = surface("desk", "#needs-you")
+    expect(page.locator("#dc-count")).to_have_text(str(d["count"]), timeout=15_000)
+    t = outward[1]["session"]["title"]
+    shown = page.evaluate(OPEN_CARD, t)
+    assert shown, "the card never came up"
+    page.keyboard.press("y")
+    card = page.locator("#decisions-view article.dc-card[data-size=full]").first
+    marked = card.evaluate("e => e.hasAttribute('data-not-yet')")
+    early = page.evaluate("() => window.__keyAt - window.__shownAt")
+    assert early < 450, "the key came %d ms after the card: past the guard" % early
+    assert marked, "a key inside the guard left no sign on the card"
+    opacity = card.locator("button.dc-yes").evaluate("e => getComputedStyle(e).opacity")
+    assert float(opacity) < 0.6, opacity
+    expect(card.locator("p.dc-said")).to_have_count(0)
+    expect(card).not_to_have_attribute("data-not-yet", "", timeout=1_000)
+    page.keyboard.press("y")
+    expect(card.locator("p.dc-said")).to_be_visible(timeout=2_000)
+    assert fleet.decisions()["count"] == d["count"]
