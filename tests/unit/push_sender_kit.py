@@ -44,17 +44,21 @@ class Switch:
 class Script:
     """A transport that answers from a script: each item is a status, a
     ``(status, body)``, a ``(status, body, headers)``, or an exception to
-    raise. 202 when the script is empty. Keeps every request."""
+    raise. 202 when the script is empty. Keeps every request. ``path``: the
+    script answers only calls to that path (the rest get 202), so a proving
+    clear sent in the background never takes another call's answer."""
 
-    def __init__(self, answers=None) -> None:
+    def __init__(self, answers=None, path: str = "") -> None:
         self.answers: List = list(answers or [])
+        self.path = path
         self.requests: List[Tuple[str, Dict[str, str], bytes]] = []
         self.lock = threading.Lock()
 
     def __call__(self, url, headers, body):
         with self.lock:
             self.requests.append((url, dict(headers), body))
-            item = self.answers.pop(0) if self.answers else 202
+            mine = not self.path or url.endswith(self.path)
+            item = self.answers.pop(0) if self.answers and mine else 202
         if isinstance(item, BaseException):
             raise item
         if isinstance(item, int):

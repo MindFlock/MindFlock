@@ -3898,18 +3898,21 @@ changed its words (the age line is not a change). Clients refetch
 agent that closed is kept in `~/.mindflock/decisions.json` (under
 `MINDFLOCK_HOME` when set) for 14 days.
 
-### Phone app: answering from a notification, the widget summary
+### Phone app: answering from a notification, the widget summary, following a session
 
-Two calls the iPhone app makes to the computer (T-153;
-`routes/phone_app.py`). Both take **only a paired phone's own sign-in** (its
+Three calls the iPhone app makes to the computer (T-153;
+`routes/phone_app.py`). All take **only a paired phone's own sign-in** (its
 cookie or Bearer, see [Paired phones](#paired-phones)): the owner's token
 (a browser, an agent's or the CLI's Bearer), a guest link, a call forwarded
 from another computer and a card's own in-process step all get **403**
-`{code: "not_a_phone"}`. An answer-only phone may make both.
+`{code: "not_a_phone"}`. An answer-only phone may make the first two; the
+follow call is not on its allow-list (`core/phone_gate.py`) yet, so such a
+phone gets the gate's **403**.
 
 | Method | Path | Behavior |
 |---|---|---|
 | POST | `/api/mobile/cards/answer` | `{id, kind, answer: "yes"\|"no", note?}` → `{ok: true, outcome}`. Answers the card a notification showed, **exactly as the desktop's Yes or No does**: it runs through `POST /api/decisions/{id}/{op}`'s own code (`carry_out`) with the card's `yes.op` / `no.op`, so the same steps, the same answer-only rules (a note from an answer-only phone is **403** `answer_only`; its No that needs a note goes with "Declined from an answer-only iPhone, no note."; an op `core/phone_gate.py` `ANSWER_ONLY_CARD_OPS` does not allow is **403** `answer_only`), the same note cap (4000 characters) and Your answers with `source: "phone"`. `id` is the card's **answer id**, `<card id>.<8 hex>` (`core/card_answer.py` `answer_id`): the card's id and a stamp of what it showed (when it was asked, its headline, what Yes and No do; not the button words, which follow the person's word set). The part before the dot is the card's id (`#needs-you/<card id>`). `kind` is the relay's card kind it came as (`k-permission` … `k-move`, `relay/CONTRACT.md` §4.3; `card_answer.relay_kind`). `outcome`: the last step's own words, else the button's effect. **404** `{code: "gone"}`: no card shows that question now (answered, or it asked something else since: a route stop parked again keeps its card id but not its answer id), or another answer to it is under way or went through in the last 20 s; nothing was done. **409** `{code: "kind"}`: the card is not of that kind (or is never pushed). **400** `{code: "note_required", error}`: a No that sends work back to an agent without a note; **400** `{code: "not_plain"}`: that answer is not one plain action on this card (a choice among several rows, a card the server could not read, a button that only opens something): answer it in the app or on the computer; **400** `{code: "bad_request"}`: a malformed body. A refused step answers with its own status, `{ok: false, step, steps, error}` |
+| POST | `/api/mobile/follow` | `{session, on: true\|false}` (`core/phone_follow.py`, `relay/CONTRACT.md` §4.4). `on: true` → `{ok: true, activity_id: "<32 hex>"}`: the computer sends the Live Activity's start through the relay and waits for its answer; following a session this phone already follows answers the same `activity_id` and sends nothing. **404** `{code: "not_found"}` no session of that name; **409** `{code: "too_many"}` this phone already follows 8 (or the relay holds 8 for it), `no_push` (paired without notifications), `push_off` (the app switch is off here), `no_start_address` (the phone has not given the relay its Live Activity start address yet: open the app once); **429** `{code: "rate_limited"}` with `Retry-After`; **502** `{code: "relay"}` the relay could not be reached or refused it; **503** `{code: "busy"}` with `Retry-After: 5`, on or off, when this computer could not read its phone push list just now (nothing changed). `on: false` → `{ok: true}` (also when not following): the computer ends it with the state as it is. While followed, an update goes when what it shows changes (the sidebar row's state, its word and, while it waits on you, line 2), at most one every 15 s; it ends when the session closes; a relay `404 no_activity` stops the updates. Follows end with the phone's sign-out or when it drops its push keys. **400** `{code: "bad_request"}` a missing `session` or a non-boolean `on` |
 | GET | `/api/mobile/summary` | `{v: 1, at, computer: {name}, count, counts: {blocked, trouble, to_check, yours}, top: {id, kind, headline} \| null, usage, computers: [{name, state}]}` for widgets and Siri (`core/phone_summary.py`). `count`/`counts`: the one count every badge prints (`GET /api/decisions`'). `top`: the list's first card, `id` its answer id, `kind` its relay kind (null: never pushed), `headline` its own words cut to 120 characters. `usage`: the phone page's usage words ("Claude 42%": the most used plan among the agents the usage panel shows, its 5-hour meter, else its week's), from readings already cached on this computer, `""` when none is; it never asks a provider. `computers`: this one (`on`), then each of the person's other computers this one knows (one of Your devices, or one it holds a token for) as `on` (answering, and this computer can drive it), `off` (not answering) or `no_access` (answering, but remote control is off there or this computer has no token). Always under 4 KB (computers, then the usage line, then the headline give way). Read off the event loop, no network; a part that fails is empty (0, null, `""`, `[]`), never a 500 |
 
 Which cards are pushed, and as which relay kind (`card_answer.RELAY_KIND`;
@@ -3933,6 +3936,64 @@ fails until they do):
 
 A card whose Yes and No are both not plain actions (a choice, a dialog the
 server could not read) is never pushed, whatever its kind.
+
+**What the computer sends** (`addons/notify_app.py` `AppChannel`, the `app`
+channel of the Notify addon ([Addon routes](#addon-routes)), through `core/push_sender.py`).
+The source is the card list itself: when `decisions.changed` says it changed
+(and at least once a minute while a phone has push keys), the computer looks at
+it and, per paired phone with push keys:
+
+- **pushes** each pushed card once it has stayed in the list 5 s (a card answered
+  within that time gives nothing), while the rule below is on for the `app`
+  channel (a kind no rule covers goes on the app switch alone) and the delivery
+  switches allow: a card about a session someone is looking at is never pushed
+  (`quiet_while_viewing`); while a desktop window is in use it waits until it is
+  idle, at most an hour (`push_only_when_away`); a card about no session always
+  goes. One push per card per phone: what went is kept on disk per phone
+  (`phone_push.json` `cards`), so a restart pushes nothing twice;
+- **clears** (a background `clear` whose sealed card is only `{id}`) each card it
+  pushed that left the list or now asks something else (its answer id changed),
+  including those answered while the server was down;
+- **in a burst** each card still gets its push, but only the first in 30 s per
+  phone has a sound: the others carry `"quiet": true` in the sealed note and the
+  phone shows them without one.
+
+The sealed note (`relay/CONTRACT.md` §3.3): `kind` (the relay kind), `badge` (the
+one count every badge prints, `GET /api/decisions`' `count`), `thread` (the
+session's name; absent for a card about no session), `quiet` (see above), and
+`card`:
+
+| Field | What |
+|---|---|
+| `id` | the card's answer id; the phone sends it back unchanged to `POST /api/mobile/cards/answer` (a `clear` carries the same id) |
+| `session` | the session's name (or the card's subject when it is about no session) |
+| `computer` | this computer's name |
+| `headline` | the card's headline (cut to 300 characters; shorter if the note would not fit) |
+| `look` | its Look at line, when it has one (dropped first if the note would not fit) |
+| `yes` | the card's own Yes words, only when its Yes is one plain action, and on an answer-only phone only when that phone may press it (`core/phone_gate.py` `ANSWER_ONLY_CARD_OPS`) |
+| `face_id` | with `yes`: the phone asks for Face ID before it (OD-70): a Yes that grants a permission (`k-permission`), ships (`k-ship`), pushes (`outward`) or spends (`careful`); never for a stop's "All good" |
+| `outward`, `careful` | with `yes`: as the card's Yes says |
+| `no` | the card's own No words, when its No is one plain action |
+| `no_note` | with `no`: the No needs a note (the phone asks for words); never on an answer-only phone, whose No goes with a fixed note |
+
+Nothing the card does not show goes in it. Which notify rule's `app` switch
+governs each card kind (`notify_app.RULE_OF`):
+
+| Rule | Card kinds |
+|---|---|
+| `needs_input` | permission, question, plan |
+| `red_zone_blocked` | scope |
+| `run_needs_you` | team_step |
+| `budget_exceeded` | budget |
+| `usage_limit` | account_switch |
+| `flight_needs_you` | stop, verify_stop, paused, failed_stop |
+| `unattended_failed` | scheduled_failure |
+| `todo_review_ready` | review |
+| `verify_needs_you` | verify |
+| `followup_needs_you` | followup |
+| `session_offline` | agent_closed |
+| `helper_restarted` | memory |
+| none: the app switch alone | setup, ship, ready_for_pr, branch_moved, checks, pr_checks, share_history, memory_move, device_takes |
 
 ### Session budget (J5)
 
@@ -5834,9 +5895,9 @@ the generic extension path (see [docs/extensions.md](extensions.md)):
 
 | Method | Path | Returns |
 |---|---|---|
-| GET | `/api/notify/config` | `{rules: [{id, label, description, event, old, new, title, body, enabled, phone, group, default_on}], groups: [{id, label}], policies: [{id, label, description, enabled}]}` — the event → notification rules, applied client-side by `static/addons/notify.js` and server-side by the ntfy channel. `enabled` is the rule's switch for **This computer** (the OS notification, the toast, the tab badge), `phone` its switch for the ntfy push; `group` is one of the 8 `groups` Settings › Notifications shows (`sessions`, `routes`, `prs`, `needs`, `verify`, `usage`, `safety`, `computer`); `default_on` is what a new install starts with |
-| POST | `/api/notify/rules/{rule_id}` | `{enabled, channel?}`: one rule on/off for `channel` (`"computer"` or `"phone"`), or for **both** without one. Owner only. `{rules: [...]}`; 404 unknown rule, 400 unknown channel |
-| POST | `/api/notify/groups/{group_id}` | `{enabled, channel?}`: every rule of one group on/off for one channel (both without one), in one save — the Settings matrix's switch. Owner only. `{rules: [...]}`; 404 unknown group, 400 unknown channel |
+| GET | `/api/notify/config` | `{rules: [{id, label, description, event, old, new, title, body, enabled, phone, app, group, default_on}], groups: [{id, label}], policies: [{id, label, description, enabled}]}` — the event → notification rules, applied client-side by `static/addons/notify.js` and server-side by the ntfy channel. `enabled` is the rule's switch for **This computer** (the OS notification, the toast, the tab badge), `phone` its switch for the ntfy push, `app` its switch for the iPhone app's push (which card kinds each rule governs: [Phone app](#phone-app-answering-from-a-notification-the-widget-summary-following-a-session)); `group` is one of the 8 `groups` Settings › Notifications shows (`sessions`, `routes`, `prs`, `needs`, `verify`, `usage`, `safety`, `computer`); `default_on` is what a new install starts with |
+| POST | `/api/notify/rules/{rule_id}` | `{enabled, channel?}`: one rule on/off for `channel` (`"computer"`, `"phone"` or `"app"`), or for **all three** without one. Owner only. `{rules: [...]}`; 404 unknown rule, 400 unknown channel |
+| POST | `/api/notify/groups/{group_id}` | `{enabled, channel?}`: every rule of one group on/off for one channel (all three without one), in one save — the Settings matrix's switch. Owner only. `{rules: [...]}`; 404 unknown group, 400 unknown channel |
 | POST | `/api/notify/presence` | One app window's presence: `{client, kind: "desktop"\|"browser"\|"phone", visible, focused, session, idle_s}`, or `{client, gone: true}`. In memory; a report counts for 45 s. `{ok: true}`; 400 without `client` |
 | GET | `/api/notify/presence` | What the push checks see: `{desktop_active, viewing: [titles]}` |
 | POST | `/api/notify/policies/{policy_id}` | `{enabled}` for a phone delivery switch (`quiet_while_viewing`, `push_only_when_away`; both default on, off = id in `notifications.muted_rules`). Owner only. `{policies: [...]}` |

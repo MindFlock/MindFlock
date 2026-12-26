@@ -114,8 +114,43 @@ same random answers).
 
 Settings reads `GET /api/mobile/push` (each phone's state in one plain sentence) and
 can send one harmless test notification to a phone with `POST /api/mobile/push/test`
-([web-api.md](web-api.md)). The cards that are pushed and Live Activities come with
-the second half of T-153.
+([web-api.md](web-api.md)).
+
+## What the computer sends, and when
+
+**Cards** (`backend/web/addons/notify_app.py`, the `app` channel beside the browser's
+and ntfy's, with its own switch per notify rule in Settings). The computer watches the
+same card list every Needs you surface draws (`GET /api/decisions`), not the session
+events, so one card gives at most one notification per phone:
+
+- a card that can be answered with a plain Yes or No goes once it has waited 5
+  seconds (answered at the desk sooner: nothing), if the notify rule for its kind is on
+  for the app ([web-api.md](web-api.md) lists which rule governs which card);
+- like ntfy, nothing about a session someone is looking at, and while a desktop window
+  is in use the notification waits until it is idle (at most an hour);
+- when the card is answered anywhere, or asks something else, the phone gets a
+  background `clear` for it, also for cards answered while the computer was off;
+- twenty cards at once are twenty notifications but one sound: the others are marked
+  quiet inside the sealed note.
+
+Inside the sealed note: the card's answer id, the session's name, the computer's name,
+the headline, its Look at line, the card's own Yes and No words, whether the No needs a
+note, whether the Yes needs Face ID, the Needs you count for the badge and the session
+as the notification's thread. Never more than the card shows.
+
+**Live Activities** (`backend/web/core/phone_follow.py`): when the app follows a
+session (`POST /api/mobile/follow`), the computer starts one through the relay and
+sends an update when the session's state, as its sidebar row shows it, changes, at most
+one every 15 seconds; it ends it when the session closes or the app stops following.
+At most 8 per phone.
+
+**What the relay can see of it**: for a card, its kind (such as `k-permission`), the
+time, and the sealed note's size rounded up to 256, 512, 1024 or 2048 bytes; a `clear`
+is one more call of kind `clear`. For a Live Activity, a random 32-hex label that
+names no session, whether it starts, updates or ends, and the size of each sealed part
+rounded up to 256, 512 or 1024 bytes. So it can count how often your computer sends and
+of which kinds, but not what any of it says, which session it is about, or the badge
+number. Everything readable is inside the sealed parts.
 
 ## Running your own
 
