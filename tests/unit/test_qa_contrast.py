@@ -1,0 +1,200 @@
+"""scripts/qa/contrast.py: every theme, dark and light, measured from the
+tokens the app ships (T-120, SPEC §15.1).
+
+The check must fail when a pair falls under its floor, must not let a new
+failure hide behind the open list, and the fixes the open list names must be
+enough to bring every theme to zero.
+"""
+
+from __future__ import annotations
+
+import importlib.util
+import re
+import sys
+import time
+from pathlib import Path
+
+import pytest
+
+_SCRIPT = Path(__file__).resolve().parents[2] / "scripts" / "qa" / "contrast.py"
+_spec = importlib.util.spec_from_file_location("qa_contrast", _SCRIPT)
+qa = importlib.util.module_from_spec(_spec)
+sys.modules["qa_contrast"] = qa  # dataclasses resolve their module by name
+_spec.loader.exec_module(qa)
+
+
+@pytest.fixture(scope="module")
+def pairs():
+    return qa.run()
+
+
+# --- the maths -------------------------------------------------------------
+
+
+def test_contrast_matches_wcag():
+    white, black = qa.parse_colour("#fff"), qa.parse_colour("#000000")
+    assert qa.contrast(white, black) == pytest.approx(21.0)
+    assert qa.contrast(white, white) == pytest.approx(1.0)
+    # #767676 on white is the textbook 4.54:1.
+    assert qa.contrast(qa.parse_colour("#767676"), white) == pytest.approx(
+        4.54, abs=0.01
+    )
+
+
+def test_color_mix_with_transparent_is_a_tint_laid_over_the_surface():
+    tint = qa.colour_mix(qa.parse_colour("#ffffff"), 0.06, qa.TRANSPARENT, None)
+    assert tint[3] == pytest.approx(0.06)
+    assert qa.to_text(qa.over(tint, qa.parse_colour("#000000"))) == "#0f0f0f"
+
+
+def test_var_and_nested_color_mix_resolve():
+    look = qa.Look(
+        {
+            "--a": "#000000",
+            "--b": "#ffffff",
+            "--c": "color-mix(in srgb, var(--a) 50%, var(--b))",
+            "--d": "color-mix(in srgb, var(--c) 50%, var(--missing, #000000))",
+        }
+    )
+    assert look.value("--c") == "#808080"
+    assert look.value("--d") == "#404040"
+
+
+# --- the shipped themes ------------------------------------------------------
+
+
+def test_every_surface_set_is_measured_dark_and_light(pairs):
+    sheets = qa.load()
+    assert len(sheets.surfaces) == 25  # Swallow and the 24 bird sets
+    assert len(sheets.accents) >= 11
+    looks = {p.look.split(" + ")[0] for p in pairs}
+    assert len(looks) == 50
+    for look in looks:
+        measured = {p.surface for p in pairs if p.look == look and p.role == "text"}
+        assert measured == set(qa.SURFACES), look
+
+
+def test_the_state_colours_and_the_primary_button_are_measured(pairs):
+    roles = {(p.role, p.fg) for p in pairs}
+    for state in ("--attn", "--danger", "--done"):
+        assert ("status icon", state) in roles
+    assert ("primary button text", "--accent-ink") in roles
+    assert ("primary button text, hovered", "--accent-ink") in roles
+
+
+def test_no_theme_has_a_failure_outside_the_open_list(pairs):
+    new = qa.new_failures(pairs)
+    assert new == [], "\n".join(qa._row(p) for p in new)
+
+
+def test_every_open_entry_still_fails(pairs):
+    """A fixed entry goes with its fix, so the list never covers a regression."""
+    assert [o.key for o in qa.stale_open(pairs)] == []
+
+
+def test_the_default_theme_fails_only_on_the_float_lift(pairs):
+    swallow = [p for p in qa.failures(pairs) if p.look.startswith("swallow/")]
+    assert {qa.open_for(p).key for p in swallow} <= {"float-lift"}
+
+
+def test_it_takes_seconds_not_minutes():
+    start = time.monotonic()
+    qa.run()
+    assert time.monotonic() - start < 5
+
+
+# --- it fails when a pair falls under --------------------------------------
+
+
+def _theme_with(surface: str, mode: str, name: str, value: str) -> str:
+    sel = (
+        f'html.light[data-surface="{surface}"]'
+        if mode == "light"
+        else f'html[data-surface="{surface}"]'
+    )
+    css = qa.THEME_CSS.read_text()
+    block = re.search(re.escape(sel) + r" \{[^}]*\}", css).group(0)
+    changed = re.sub(rf"{re.escape(name)}: #[0-9a-f]+;", f"{name}: {value};", block)
+    assert changed != block
+    return css.replace(block, changed)
+
+
+def test_a_secondary_text_under_four_and_a_half_fails():
+    sheets = qa.load(theme=_theme_with("raven", "dark", "--muted", "#55555f"))
+    new = qa.new_failures(qa.run(sheets, [("dark", "raven")]))
+    assert any(p.role == "secondary text" and p.fg == "--muted" for p in new)
+    assert qa.main(["--look", "raven/dark"]) == 0  # the shipped set passes
+
+
+def test_a_status_icon_under_three_fails():
+    # A light page dark enough that the light amber sinks into it.
+    sheets = qa.load(theme=_theme_with("wren", "light", "--bg", "#bfb6a6"))
+    new = qa.new_failures(qa.run(sheets, [("light", "wren")]))
+    assert any(p.role == "status icon" and p.fg == "--attn" for p in new)
+
+
+def test_a_brightening_hover_on_the_primary_button_fails():
+    system = qa.SYSTEM_CSS.read_text()
+    brighter = re.sub(
+        r"(\.btn-primary:hover[^{]*\{[^}]*brightness\()[\d.]+", r"\g<1>1.08", system
+    )
+    assert brighter != system
+    new = qa.new_failures(qa.run(qa.load(system=brighter), [("dark", "")]))
+    assert any(p.role == "primary button text, hovered" for p in new)
+
+
+def test_the_top_box_words_on_a_coloured_bar_by_day_fail_without_the_window_text():
+    # The box is filled with the window's --bg; with the bar's white words it
+    # was blank on every coloured bar in light mode (the photographs, T-120).
+    regions = qa.REGIONS_CSS.read_text()
+    assert qa.read_topbox(regions) == ("--app-text", "--app-muted")
+    bare = re.sub(r"#topbar \.tb-box \{[^}]*\}", "", regions)
+    assert qa.read_topbox(bare) == ("--topbar-text", "--topbar-muted")
+    new = qa.new_failures(qa.run(qa.load(regions=bare), [("light", "bluejay")]))
+    assert {(p.surface, p.role) for p in new} == {
+        ("top-box", "text"),
+        ("top-box", "secondary text"),
+    }
+    assert qa.main(["--look", "bluejay/light"]) == 0
+
+
+def test_the_open_list_does_not_hide_a_new_pair_in_an_open_look():
+    # Owl by day is open for its selected page only; its muted text is not.
+    sheets = qa.load(theme=_theme_with("owl", "light", "--muted", "#9a9fa8"))
+    new = qa.new_failures(qa.run(sheets, [("light", "owl")]))
+    assert any(p.fg == "--muted" for p in new)
+
+
+# --- the open list's fixes are enough ----------------------------------------
+
+
+def test_the_fixes_the_open_list_names_bring_every_theme_to_zero():
+    tokens = qa.TOKENS_CSS.read_text().replace(
+        "--float: color-mix(in srgb, var(--panel-2) 94%, var(--text));",
+        "--float: color-mix(in srgb, var(--panel-2) 96%, var(--text));",
+    )
+    theme = qa.THEME_CSS.read_text()
+    if "--topbar-ring" not in theme:
+        theme = re.sub(
+            r"(--topbar-bg: [^;]+;)", r"\1 --topbar-ring: var(--topbar-text);", theme
+        )
+    theme = theme.replace(
+        "--bg: #e7eaee; --panel: #f0f1f4;",
+        "--bg: #eef0f2; --panel: #f5f6f8;",
+    )
+    for surface, old, new in [
+        ("quetzal", "#d1e6d7", "#d5e8da"),
+        ("gouldian", "#cae6e5", "#cee8e7"),
+        ("mallard", "#d0e6d9", "#d4e8dc"),
+        ("mandarin", "#d0e6d9", "#d4e8dc"),
+        ("bluejay", "#eef4ff", "#f6faff"),
+    ]:
+        block = re.search(
+            rf'html\[data-surface="{surface}"\] \{{[^}}]*\}}', theme
+        ).group(0)
+        theme = theme.replace(
+            block, block.replace(f"--topbar-muted: {old};", f"--topbar-muted: {new};")
+        )
+    fixed = qa.run(qa.load(tokens=tokens, theme=theme))
+    left = qa.failures(fixed)
+    assert left == [], "\n".join(qa._row(p) for p in left)
