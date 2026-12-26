@@ -4,7 +4,7 @@
 
 import { describe, expect, it } from "vitest";
 import type { SetupStatus, SetupStep } from "../api/types";
-import { CALM_MAX_SESSIONS, NEWCOMER_DAYS, calmHidesBar, firstLaunchTour, isCalm, isNewcomer } from "../lib/calm";
+import { CALM_MAX_SESSIONS, NEWCOMER_DAYS, calmHidesBar, isCalm, isNewcomer } from "../lib/calm";
 import { agentMissing, agentMissingState } from "../lib/sessionState";
 import { paletteCode, rankActions, type PaletteAction } from "../components/palette/paletteRank";
 import { browserOrder, browserReserved } from "../components/palette/ShortcutsSheet";
@@ -68,14 +68,9 @@ describe("the calm first hour", () => {
     expect(defaultHiddenBars()).toContain("assistant");
   });
 
-  it("opens the welcome tour once, on a genuinely first launch", () => {
-    const first = status({ done: false });
-    expect(firstLaunchTour({ seen: false, sessions: 0, status: first })).toBe(true);
-    expect(firstLaunchTour({ seen: true, sessions: 0, status: first })).toBe(false);
-    expect(firstLaunchTour({ seen: false, sessions: 1, status: first })).toBe(false);
-    expect(firstLaunchTour({ seen: false, sessions: 0, status: status({ done: true, at: null }) })).toBe(false);
-    expect(firstLaunchTour({ seen: false, sessions: 0, status: undefined, onboarded: true })).toBe(false);
-    expect(firstLaunchTour({ seen: false, sessions: 0, status: undefined, onboarded: false })).toBe(true);
+  it("opens no tour by itself, first launch or not (SPEC §10.3)", async () => {
+    const calm = await import("../lib/calm");
+    expect("firstLaunchTour" in calm).toBe(false);
   });
 });
 
@@ -118,8 +113,9 @@ describe("the palette", () => {
   });
 
   it("finds commands by plain synonyms", () => {
-    const actions = [act("Keyboard shortcuts"), act("Tour"), act("Open Doctor"), act("Open Setup checklist"), act("Zones…")];
-    expect(rankActions(actions, "help").map((a) => a.label)).toEqual(["Keyboard shortcuts", "Tour"]);
+    const actions = [act("Keyboard shortcuts"), act("Show the welcome again"), act("Open Doctor"), act("Open Setup checklist"), act("Zones…")];
+    expect(rankActions(actions, "help").map((a) => a.label)).toEqual(["Keyboard shortcuts", "Show the welcome again"]);
+    expect(rankActions(actions, "tour").map((a) => a.label)).toEqual(["Show the welcome again"]);
     expect(rankActions(actions, "install").map((a) => a.label).sort()).toEqual(["Open Doctor", "Open Setup checklist"]);
   });
 
@@ -137,10 +133,10 @@ describe("the palette", () => {
   });
 
   it("opens on a short menu plus All commands…, not the whole index", () => {
-    const actions = [act("Zones…"), act("Tour", { top: 6 }), act("New session…", { top: 0 }), act("People…")];
+    const actions = [act("Zones…"), act("Show the welcome again", { top: 6 }), act("New session…", { top: 0 }), act("People…")];
     const all = act("All commands…", { keepOpen: true });
     const out = rankActions(actions, "", { allRow: () => all });
-    expect(out.map((a) => a.label)).toEqual(["New session…", "Tour", "All commands…"]);
+    expect(out.map((a) => a.label)).toEqual(["New session…", "Show the welcome again", "All commands…"]);
     expect(rankActions(actions, "", { allRow: () => all, showAll: true })).toHaveLength(4);
   });
 

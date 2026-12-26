@@ -73,6 +73,10 @@ import {
 import { HubCleanup } from "../../hub/HubCleanup";
 import "./cleanup.css";
 import { InfoTip } from "../../InfoTip";
+import { Card } from "../../ui/Card";
+import { Field } from "../../ui/Field";
+import { Row } from "../../ui/Row";
+import { Segment } from "../../ui/Segment";
 
 export function Cleanup({ active }: ScreenProps) {
   const [rep, setRep] = useState<CleanupReport | null>(null);
@@ -252,60 +256,53 @@ export function CleanupView(p: {
   if (ignored.length) groups.push({ key: "ignored", title: "Ignored by you (until they change)", items: ignored });
   return (
     <>
-      {/* The screen's name for where it is drawn on its own; inside Settings
-          the screen head says it (set-screen-own-title, SettingsDialog.css). */}
+      {/* The screen's name where it is drawn on its own; inside Settings the
+          page head says it (set-screen-own-title, SettingsDialog.css). */}
       <h3 className="set-section-title set-screen-own-title">Disk cleanup</h3>
-      {/* No intro restating the screen's head ("only when it is safe"): what
-          "safe" means is the ⓘ beside Clean up. */}
-      <div className="set-row" id="cleanup-mode-row">
-        <span className="set-label" id="cleanup-mode-label">
-          Clean up{" "}
-          <InfoTip label="What counts as safe">
-            A worktree is removed only when no session, route or run uses it, nothing in it is
-            uncommitted, every commit is in the base branch or on a remote (squash merges count), and
-            nobody has used it for {rep?.settings?.after_days || 14} days. Its branch goes too only
-            when it is merged. An agent's own worktree goes only once its branch is merged. An agent's temp
-            folder, preview or clone goes when no process uses it, no checkout inside it holds uncommitted
-            files, unpushed commits or a stash, and it hasn't changed for the same days (a preview: an hour).
-            Everything else stays, with the reason.
-          </InfoTip>
-        </span>
-        <div className="upd-mode-choices" role="radiogroup" aria-labelledby="cleanup-mode-label">
-          {CLEANUP_MODES.map((m) => (
-            <label className="upd-mode-choice" key={m.value} title={m.hint}>
-              <input
-                type="radio"
-                name="cleanup-mode"
-                value={m.value}
-                checked={mode === m.value}
-                onChange={() => p.onMode(m.value)}
-              />
-              <span>{m.label}</span>
-            </label>
-          ))}
-        </div>
-        <span className="set-hint">{CLEANUP_MODES.find((m) => m.value === mode)?.hint}</span>
-      </div>
-      <div className="set-row">
-        <label className="set-label" htmlFor="cleanup-days">
-          Unused for
-        </label>
-        <span className="cleanup-days">
-          <input
+      <Card title="Cleanup" sub="Copies of your projects that agents leave behind">
+        <Row
+          id="cleanup-mode-row"
+          label={
+            <>
+              Clean up{" "}
+              <InfoTip label="What counts as safe">
+                A worktree is removed only when no session, route or run uses it, nothing in it is
+                uncommitted, every commit is in the base branch or on a remote (squash merges count), and
+                nobody has used it for {rep?.settings?.after_days || 14} days. Its branch goes too only
+                when it is merged. An agent's own worktree goes only once its branch is merged. An agent's temp
+                folder, preview or clone goes when no process uses it, no checkout inside it holds uncommitted
+                files, unpushed commits or a stash, and it hasn't changed for the same days (a preview: an hour).
+                Everything else stays, with the reason.
+              </InfoTip>
+            </>
+          }
+          help={CLEANUP_MODES.find((m) => m.value === mode)?.hint}
+        >
+          <span id="cleanup-mode-label" className="set-cleanup-mode">
+            <Segment
+              value={mode}
+              onChange={(v) => p.onMode(v as CleanupMode)}
+              options={CLEANUP_MODES.map((m) => ({ value: m.value, label: m.label }))}
+            />
+          </span>
+        </Row>
+        <Row id="cleanup.after_days" label="Unused for" help="Days before a worktree or temp folder counts as safe" default={14}>
+          <Field
             id="cleanup-days"
+            className="set-num"
             type="number"
             min={1}
             max={3650}
             value={p.days}
-            onChange={(e) => p.onDays(e.currentTarget.value)}
+            end={<span className="set-unit">days</span>}
+            onChange={p.onDays}
             onBlur={p.onSaveDays}
-          />{" "}
-          days before a worktree or temp folder counts as safe
-        </span>
-      </div>
+          />
+        </Row>
+      </Card>
 
       {rep?.ledger && (
-        <LedgerPanel ledger={rep.ledger} mode={mode} busy={p.busy} canCollect={!!s?.safe_count} onCollect={p.onCollect} />
+        <LedgerPanel ledger={rep.ledger} mode={mode} />
       )}
 
       <div className="set-row cleanup-head">
@@ -447,9 +444,6 @@ export function CleanupView(p: {
 export function LedgerPanel(p: {
   ledger: LedgerView;
   mode: CleanupMode;
-  busy: string;
-  canCollect: boolean;
-  onCollect(): void;
   now?: number;
 }) {
   const { ledger: l } = p;
@@ -462,15 +456,8 @@ export function LedgerPanel(p: {
         <span className="cleanup-ledger-title" id="cleanup-ledger-title">
           Agent leftovers
         </span>
-        <button
-          type="button"
-          className="test-btn"
-          id="cleanup-clean-now"
-          disabled={!p.canCollect || !!p.busy}
-          onClick={p.onCollect}
-        >
-          {p.busy === "collect" ? "Cleaning…" : "Clean now"}
-        </button>
+        {/* No Clean now here: the one button is over the list below, with
+            what it frees (T-061: it was here twice). */}
       </div>
       <p className="cleanup-ledger-line" id="cleanup-next-pass">
         {nextPassText(l, p.mode, now)}

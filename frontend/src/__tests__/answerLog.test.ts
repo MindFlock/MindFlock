@@ -79,7 +79,12 @@ describe("Every answer in the stack is written down", () => {
 describe("History lists what you answered", () => {
   it("is the first thing on the History tab", () => {
     const view = code("components/decisions/DecisionsView.tsx");
-    expect(view).toContain('{tab === "history" && <AnswerHistory nameOf={windowName} onOpen={(t) => openSession(t)} />}');
+    // Your answers is the server's record (T-173); this browser's own log is
+    // what a server too old to keep one shows instead.
+    expect(view).toContain('{tab === "history" && <YourAnswers nameOf={windowName} onOpen={(t) => openSession(t)} />}');
+    const page = code("components/decisions/History.tsx");
+    expect(page).toContain("if (!rows) return <AnswerHistory nameOf={nameOf} onOpen={onOpen} />;");
+    for (const cls of ["ans-when", "ans-who", "ans-want", "ans-said"]) expect(page).toContain('className="' + cls + '"');
     const hist = code("components/decisions/AnswerHistory.tsx");
     expect(hist).toContain('export const ANSWERS_HEAD = "What you answered";');
     for (const cls of ["ans-when", "ans-who", "ans-want", "ans-said"]) expect(hist).toContain('className="' + cls + '"');

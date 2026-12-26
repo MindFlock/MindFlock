@@ -81,9 +81,10 @@ git worktree. Your own checkout is not touched.
 mindflock ls
 ```
 
-**What you should see:** one row with the columns `TITLE REPO STATUS ACTIVITY
-STAGE DIFF COST`. `ACTIVITY` moves between working and idle as the agent
-works; `DIFF` fills in (`+n −m`) once it has changed files.
+**What you should see:** one row with the columns `NAME STATE SINCE NEEDS`,
+then a line that counts what needs you. `STATE` moves between `working` and
+`idle` as the agent works, and says `asks` when it waits on your answer
+(`NEEDS` then says what it asks).
 
 To be inside the agent's terminal from your own shell:
 

@@ -27,7 +27,8 @@ import { useInstances } from "../state/queries";
 import { Icon, type IconName } from "../icons";
 import { isLive } from "../lib/flights";
 import { needsYouCount, useNeedsYou } from "../lib/needsYou";
-import { openWaiting, placePill, todoTally, todoTallyLine, useNeedsYouPage, useStackPill, YOUR_LIST } from "../lib/todoHub";
+import { needYouWords, openWaiting, placePill, todoTally, todoTallyLine, useNeedsYouPage, useStackPill, YOUR_LIST } from "../lib/todoHub";
+import { useOneCount } from "../lib/oneList";
 import { useTodoBadge } from "./todo/useTodoBadge";
 import { keymapVersion, subscribeKeymap } from "../lib/keymap";
 import { VIEW_BLURB, openRoutesView, setView } from "../lib/viewMode";
@@ -76,6 +77,9 @@ export type LoopState = {
   /** The Needs you count in words ("6 need you", "3 to check"). */
   needsWords?: string;
   needsLine: string;
+  /** The server's head words ("Needs you 12 · 5 waiting · 3 stopped · …",
+   * lib/oneList): the tooltip says exactly what the page head says. */
+  needsHead?: string;
   key: (id: string) => string | undefined;
 };
 
@@ -112,7 +116,7 @@ export function loopTabs(s: LoopState, open: Record<LoopTab, () => void>): TabSp
       id: "todo-btn",
       icon: "st-asks",
       label: "Needs you",
-      tip: "Needs you: everything that waits on you" + (s.needsLine ? " · " + s.needsLine : ""),
+      tip: s.needsHead || "Needs you: everything that waits on you" + (s.needsLine ? " · " + s.needsLine : ""),
       kbd: s.key("decisions"),
       count: s.needs,
       countWords: s.needsWords,
@@ -249,14 +253,18 @@ export function LoopTabs({ ctx, folded }: BarItemProps) {
   };
   const openDialogFor = useUi((s) => s.openDialogFor);
   const onRoute = useOnRoute();
-  // The Needs you count: lib/needsYou's need-you rows, else the work to
-  // check (lib/todoHub placePill); the breakdown is the tooltip's.
-  const tally = todoTally(needsYouCount(useNeedsYou()), useTodoBadge());
-  const pill = placePill(tally);
+  // The Needs you count: THE server's (lib/oneList, T-173) — every card in
+  // the four groups, the number the page head, the bell and the phone say;
+  // its head words are the tooltip. From a server without it: lib/needsYou's
+  // need-you rows, else the work to check (lib/todoHub placePill).
+  const oneCount = useOneCount();
+  const ownNeeds = needsYouCount(useNeedsYou());
+  const tally = todoTally(oneCount ? oneCount.count : ownNeeds, useTodoBadge());
+  const pill = oneCount ? (oneCount.count > 0 ? { n: oneCount.count, tone: "need" as const, label: needYouWords(oneCount.count) } : null) : placePill(tally);
   // While Needs you is open its stack says the number (lib/todoHub
   // setStackPill), so the tab and the stack's head are one count (T-034).
   const live = useStackPill();
-  const shown = live === undefined ? pill : live;
+  const shown = live === undefined || oneCount ? pill : live;
   const ref = useRef<HTMLDivElement>(null);
   const tabs = loopTabs(
     {
@@ -266,6 +274,7 @@ export function LoopTabs({ ctx, folded }: BarItemProps) {
       needs: shown ? shown.n : 0,
       needsWords: shown?.label,
       needsLine: todoTallyLine(tally),
+      needsHead: oneCount?.head,
       key: (id) => barKey(id),
     },
     {

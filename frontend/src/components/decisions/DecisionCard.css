@@ -235,3 +235,54 @@
     flex: 0 1 auto;
   }
 }
+
+/* T-165: suggested replies in the note form, a budget's Yes ▾, the ship
+   card's message fold. */
+.dc-note-fills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.dc-actions .btn.dc-yes-more {
+  min-width: 34px;
+  padding-inline: var(--sp-2, 4px);
+  align-self: stretch;
+}
+.dc-msg {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--sp-2, 4px);
+}
+.dc-msg-text {
+  flex: 1;
+  margin: 0;
+  font-family: var(--mono, ui-monospace, monospace);
+  font-size: var(--fs-sm);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.dc-msg-edit {
+  width: 100%;
+  box-sizing: border-box;
+  padding: var(--sp-2, 4px) var(--sp-3, 6px);
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--accent);
+  background: var(--panel);
+  color: var(--text);
+  font-family: var(--mono, ui-monospace, monospace);
+  font-size: var(--fs-sm);
+}
+/* The queue head's device filter (S19). */
+.dc-queue-head {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+}
+.dc-queue-head-words {
+  flex: 1;
+  min-width: 0;
+}
+.dc-queue-head .dc-queue-device {
+  flex: none;
+  font-weight: 400;
+}

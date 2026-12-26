@@ -13,13 +13,12 @@ import { useShallow } from "zustand/react/shallow";
 import type { Instance, RunTask } from "../../api/types";
 import { api } from "../../api/client";
 import { FAVORITES_KEY } from "../../lib/favorites";
-import { refreshInstances, useConfig, useDevices, useInstances } from "../../state/queries";
+import { useConfig, useDevices, useInstances } from "../../state/queries";
 import { countsAsNeedsYou, useNeedsYou } from "../../lib/needsYou";
 import { chipOf, type StateTone } from "../../lib/stateWords";
 import { deriveSessionState } from "../../lib/sessionState";
 import { Icon } from "../../icons";
 import { effectiveViewMode, useUi, windowKey } from "../../state/store";
-import { toast } from "../../lib/toast";
 import { canDisconnect } from "../../lib/devices";
 import { SidebarRow } from "./SidebarRow";
 import { windowRows, WindowRowItem, type WindowRow } from "./WindowList";
@@ -31,15 +30,13 @@ import { SidebarResizer } from "./SidebarResizer";
 import { BulkBar } from "./BulkBar";
 import { OfflineBar } from "./OfflineBar";
 import {
-  GroupMenu,
   PersonShareRow,
   SharedPeople,
-  deviceMenuEntries,
   personMenuEntries,
   usePeerLinkMap,
   useSharesWithYou,
 } from "./PeopleGroups";
-import type { MenuEntry } from "../ui/Menu";
+import { DeviceHeader, DropLines, idleHere, sessionsMenuEntries, useDropMarks } from "./DeviceGroups";
 import { selectionListProps } from "./Selection";
 import { installPeerFocus, isPeerRow, peerGroups, peerGroupWords } from "../../lib/peerSessions";
 import { useExtensionBarDefs } from "../../extensions/ExtensionBar";
@@ -47,7 +44,6 @@ import { BarSlot, barContent, SECTION_MIME } from "./SidebarBars";
 import { GAUGE_BARS, orderedSections, SESSIONS_KEY, SIDEBAR_BARS } from "./barDefs";
 import { ToolsFold } from "./ToolsFold";
 import {
-  deviceCounts,
   deviceTitle,
   farName,
   farNeedsText,
@@ -92,7 +88,6 @@ import { isVerifySession } from "../dialogs/verify";
 import { isQuiet } from "../../lib/quietSession";
 import { Hint } from "../onboarding/Hint";
 import { sidebarDeviceNote } from "../../lib/fleet";
-import { openDevicesFor } from "../../lib/deviceActions";
 import { SetupChip } from "../setup/SetupChip";
 import { MODAL_OPEN_EVENT } from "../Modal";
 import { showSetupCard, showSetupChip } from "../setup/setupModel";
@@ -429,6 +424,9 @@ export function Sidebar({ onOpenChat }: Props) {
     }
     return m;
   }, [allRows]);
+  // While a session row is dragged: every computer of yours as a drop line,
+  // with its free memory or why it can't take this one (./DeviceGroups).
+  const drag = useDropMarks(dragging, allRows);
   const grouped = showDeviceHeaders({
     local: localRows.length + windows.length,
     others: [...remoteDevs.map((d) => byDev.get(d.device)?.length || 0), ...peers.map((g) => g.rows.length)],
@@ -912,6 +910,7 @@ export function Sidebar({ onOpenChat }: Props) {
                     collapsed={local.collapsed}
                     title={"This device" + (devices?.self?.host ? " — " + devices.self.host : "")}
                     showForget={false}
+                    sessionsMenu={sessionsMenuEntries(idleHere(localRows), remoteDevs.length > 0)}
                     onToggle={() => ui.toggleDeviceCollapsed("__self")}
                   />
                 )}
@@ -952,6 +951,7 @@ export function Sidebar({ onOpenChat }: Props) {
                           showForget={canDisconnect(dev)}
                           note={note}
                           action={action}
+                          drop={drag.marks.get(dkey) ?? null}
                           onToggle={() => ui.toggleDeviceCollapsed(dkey)}
                         />
                         {renderRail(sec.pinned)}
@@ -960,6 +960,13 @@ export function Sidebar({ onOpenChat }: Props) {
                       </Fragment>
                     );
                   })}
+                {drag.targets.length > 0 && (
+                  <DropLines
+                    targets={drag.targets}
+                    marks={drag.marks}
+                    drawn={new Set(grouped ? remoteDevs.map((d) => d.device) : [])}
+                  />
+                )}
                 {grouped &&
                   peers.map((g, pi) => {
                     const sec = peerRails[pi];
@@ -1070,137 +1077,5 @@ export function Sidebar({ onOpenChat }: Props) {
         )}
       </SidebarFooter>
     </aside>
-  );
-}
-
-/** A device section's header: "▾ This device   15 · 6 need you", or another
- * device's host name (as the device reports it — never re-cased or cut) with its
- * own counts. The header is the section's fold toggle. Its ⋯ holds what
- * concerns the device itself — "Not one of your devices yet · Add to my
- * devices…", Connect…, Disconnect… — so none of it sits in the session list.
- * The needs-you count is the attention tone, as everywhere. */
-function DeviceHeader(props: {
-  devKey: string;
-  label: string;
-  /** Its session count; null while it can't be read (see `offline`). */
-  count: number | null;
-  /** What is wrong with the device, in the count's place ("no MindFlock"). */
-  offline?: string;
-  /** How many of its sessions need you; 0 draws nothing. */
-  needs?: number;
-  collapsed: boolean;
-  title: string;
-  showForget: boolean;
-  /** A peer link's group: the peer's name (the ⇄ marker says so). */
-  peer?: string;
-  /** That peer's link is down (its rows are remembered, greyed). */
-  peerOffline?: boolean;
-  /** The device's own line for the ⋯ menu (lib/fleet sidebarDeviceNote). */
-  note?: string;
-  /** "add": Add to my devices… (Settings → Your devices on it); "connect":
-   * Your devices → Advanced's pasted-token pairing with this device
-   * preselected, for a MindFlock too old to join. */
-  action?: "add" | "connect" | null;
-  /** A person's group: its ⋯ rows (./PeopleGroups personMenuEntries). */
-  menu?: MenuEntry[];
-  onToggle(): void;
-}) {
-  // The Disconnect forgets the device's token — pairing it again is the only
-  // way back — so it asks first, on a strip under the header (the row ✕'s
-  // close-confirm; never confirm(): the desktop app has none).
-  const [armed, setArmed] = useState(false);
-  const disconnect = async () => {
-    setArmed(false);
-    try {
-      await api(`/api/devices/${encodeURIComponent(props.devKey)}/disconnect`, {
-        method: "POST",
-      });
-      toast("Disconnected " + props.label);
-      refreshInstances();
-    } catch (err) {
-      toast("Disconnect failed: " + (err as Error).message);
-    }
-  };
-  const counts = deviceCounts(props.count ?? 0, props.needs || 0);
-  // The ⋯ (./PeopleGroups GroupMenu, on ui/Menu): a person's rows, or the
-  // computer's — its note as the head, Add to my devices… / Connect…, and
-  // Disconnect…, which asks on the strip below.
-  const entries =
-    props.menu ??
-    deviceMenuEntries({
-      note: props.note,
-      action: props.action,
-      canDisconnect: props.showForget,
-      onAction: () => openDevicesFor({ device: props.devKey }),
-      onDisconnect: () => setArmed(true),
-    });
-  return (
-    <>
-      <li
-        className={"device-group" + (props.peerOffline ? " peer-offline" : "") + (props.needs ? " has-needs" : "")}
-        title={props.title}
-        data-device={props.devKey}
-      >
-        {/* The header is the fold toggle: a real button, so Tab reaches it and
-            a screen reader hears whether the group is open. */}
-        <button
-          type="button"
-          className="dev-toggle"
-          aria-expanded={!props.collapsed}
-          aria-label={
-            props.label +
-            (props.count != null ? ", " + props.count + (props.count === 1 ? " session" : " sessions") : "") +
-            (props.offline ? ", " + props.offline : "")
-          }
-          onClick={props.onToggle}
-        >
-          <span className="dev-caret" aria-hidden="true">
-            <Icon name={props.collapsed ? "chev-r" : "chev-d"} size={12} />
-          </span>
-          {props.peer && (
-            // Connected / offline, before the name — the row chips' dot.
-            <span className={"dev-peer-dot" + (props.peerOffline ? " off" : "")} aria-hidden="true" />
-          )}
-          <span className="dev-name">{props.label}</span>
-          {props.peer && (
-            <span className="dev-peer" title={`Shared by ${props.peer} over a peer link`} aria-hidden="true">
-              <Icon name="device" size={12} />
-            </span>
-          )}
-          <span className="dev-counts" aria-hidden="true">
-            {props.offline ? (
-              <span className="dev-count off">{props.offline}</span>
-            ) : (
-              <span className="dev-count">{counts.total}</span>
-            )}
-          </span>
-        </button>
-        {/* No needs-you count here (SPEC §5.2: a group label is a muted
-            name and its session count, no box): the rows' icons say it, and
-            Needs you holds the list. */}
-        <GroupMenu
-          label={props.label}
-          entries={entries}
-          head={props.note ? { icon: "device", title: props.label, sub: props.note } : undefined}
-          flagged={!!props.action}
-          title={props.note ? props.note + " — more" : undefined}
-        />
-      </li>
-      {armed && props.showForget && (
-        <li className="device-forget-confirm" role="group" aria-label={`Disconnect ${props.label}?`}>
-          <span className="del-q">
-            Disconnect {props.label}? This forgets its token — its sessions leave this list until you pair it again.
-          </span>
-          <span className="del-acts">
-            <button type="button" className="danger" onClick={() => void disconnect()}>
-              Disconnect
-            </button>
-            <button type="button" autoFocus onClick={() => setArmed(false)}>
-              Cancel
-            </button>
-          </span>
-        </li>
-      )}
-    </>
   );
 }

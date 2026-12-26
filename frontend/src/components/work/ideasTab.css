@@ -1,0 +1,262 @@
+/* Ideas, a section of Your list (SPEC §8.4.3, T-054; components/work/
+   IdeasTab.tsx). Tokens only; no colour but the theme's own (SPEC §4.3). */
+.yl-ideas {
+  max-width: calc(var(--s6) * 25);
+  margin: var(--s5) 0 0;
+  padding: 0 var(--s2) var(--s6);
+  box-sizing: border-box;
+}
+.yl-head {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  padding: 0 var(--s3);
+  color: var(--text);
+}
+.yl-title {
+  margin: 0;
+  font-size: var(--fs-md);
+  font-weight: var(--fw-semibold);
+}
+.yl-n {
+  color: var(--muted);
+  font-size: var(--fs-sm);
+}
+.yl-grow {
+  flex: 1 1 auto;
+}
+.yl-auto {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s2);
+  color: var(--muted);
+  font-size: var(--fs-sm);
+}
+
+/* The head line: off "Ideas wait here until you start one."; on, the rule. */
+.yl-hint {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--s2);
+  margin: var(--s3) 0 0;
+  padding: var(--s2) var(--s3);
+  border-radius: var(--r8);
+  background: var(--panel-2);
+  color: var(--muted);
+  font-size: var(--fs-sm);
+  line-height: var(--lh);
+}
+.yl-hint > .mf-icon,
+.yl-hint > svg {
+  flex: none;
+  margin-top: 2px;
+}
+.yl-hint b {
+  color: var(--text);
+  font-weight: var(--fw-semibold);
+}
+.yl-hold {
+  display: block;
+  margin-top: var(--s1);
+}
+.yl-rule {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s4);
+  margin: var(--s2) 0 0;
+  padding: var(--s2) var(--s3);
+  color: var(--muted);
+  font-size: var(--fs-sm);
+}
+.yl-num {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s2);
+}
+.yl-num-input {
+  width: calc(var(--s6) * 2);
+  padding: var(--s1) var(--s2);
+  border: 1px solid var(--border);
+  border-radius: var(--r6);
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+}
+
+/* "An idea for later…" */
+.yl-add {
+  margin: var(--s3) 0 var(--s2);
+}
+.yl-add-input {
+  display: block;
+  width: 100%;
+  box-sizing: border-box;
+  min-height: calc(var(--s6) + var(--s2));
+  padding: var(--s2) var(--s3);
+  border: 1px solid var(--border);
+  border-radius: var(--r8);
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+  font-size: var(--fs-md);
+  line-height: var(--lh);
+  resize: vertical;
+}
+.yl-add-input::placeholder {
+  color: var(--muted);
+}
+.yl-split-ask {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  margin-top: var(--s2);
+  color: var(--muted);
+  font-size: var(--fs-sm);
+}
+
+/* The rows: grip · text over its line · Start ▾. */
+.yl-rows {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.yl-row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--s3);
+  padding: var(--s3);
+  border-radius: var(--r8);
+}
+.yl-row:hover {
+  background: var(--panel);
+}
+.yl-row.is-over {
+  box-shadow: inset 0 2px 0 var(--accent);
+}
+.yl-grip {
+  display: inline-grid;
+  place-items: center;
+  width: var(--s5);
+  height: var(--s5);
+  padding: 0;
+  border: 0;
+  border-radius: var(--r6);
+  background: transparent;
+  color: var(--muted);
+  cursor: grab;
+}
+.yl-grip.is-still {
+  cursor: default;
+}
+.yl-main {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s1);
+  min-width: 0;
+}
+.yl-text {
+  color: var(--text);
+  font-size: var(--fs-md);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.yl-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s2);
+  color: var(--muted);
+  font-size: var(--fs-sm);
+}
+.yl-route-chip {
+  cursor: pointer;
+}
+.yl-note {
+  color: var(--muted);
+  font-size: var(--fs-sm);
+}
+.yl-acts {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s1);
+}
+.yl-running {
+  font-size: var(--fs-sm);
+}
+
+/* Start ▾: one split button. */
+.yl-split {
+  display: inline-flex;
+  align-items: stretch;
+}
+.yl-split > .yl-start {
+  border-top-right-radius: 0;
+  border-bottom-right-radius: 0;
+}
+.yl-split > .yl-start-more {
+  border-top-left-radius: 0;
+  border-bottom-left-radius: 0;
+  border-left-width: 0;
+  padding-left: var(--s1);
+  padding-right: var(--s1);
+  min-width: 0;
+}
+
+.yl-empty {
+  margin: var(--s2) var(--s3);
+  font-size: var(--fs-sm);
+}
+.yl-done {
+  margin-top: var(--s2);
+}
+.yl-done .yl-text {
+  color: var(--muted);
+}
+
+/* Schedule it… */
+.yl-sched-text {
+  margin: 0 0 var(--s3);
+  color: var(--text);
+}
+.yl-sched-when {
+  display: flex;
+  gap: var(--s2);
+  margin-bottom: var(--s3);
+}
+.yl-sched-problem {
+  margin: var(--s2) 0 0;
+  font-size: var(--fs-sm);
+}
+
+/* Routes › Running by itself › Starts by itself: Ideas, with Stop. */
+.yl-starts-row {
+  display: grid;
+  grid-template-columns: auto auto minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: var(--s3);
+  padding: var(--s2) var(--s3);
+  color: var(--text);
+}
+.yl-starts-name {
+  font-weight: var(--fw-medium);
+}
+.yl-starts-what {
+  color: var(--muted);
+  font-size: var(--fs-sm);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* On Your list the To-do board (todo/TodoDialog, its own scrolling panes)
+   keeps most of the height and the page scrolls on to Ideas, whose head
+   shows under it. */
+#decisions-view.dc-has-board:has(> #ideas-section) {
+  overflow: auto;
+}
+#decisions-view:has(> #ideas-section) > .todo-body {
+  flex: none;
+  height: max(320px, 62vh);
+}

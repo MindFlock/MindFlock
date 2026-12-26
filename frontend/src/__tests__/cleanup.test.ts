@@ -246,7 +246,10 @@ describe("the screen", () => {
     expect(html).toContain("Will be removed");
     expect(html).toContain("Kept");
     expect(html).toContain("In use");
-    expect(html).toContain(`checked="" value="ask"`);
+    // The mode is a ui/Segment (radio buttons): "Ask me" is the one checked.
+    expect(html).toMatch(/role="radio" aria-checked="true"[^>]*>Ask me</);
+    // One collect button on the whole screen (T-061 removed the ledger's twin).
+    expect(html.split("Clean now").length - 1).toBe(1);
   });
 
   it("shows the list while the sizes are still being measured", () => {
@@ -339,7 +342,8 @@ describe("the wiring", () => {
   it("is a Settings screen, found by search and by the assistant", () => {
     // Basic since the 2026-12 settings sweep ("free up disk space": 2/20 found
     // it behind the advanced switch, 20/20 in the short list).
-    expect(navSrc).toContain(`{ key: "cleanup", label: "Disk cleanup", group: "Projects", lede: `);
+    expect(navSrc).toContain(`{ key: "cleanup", label: "Disk cleanup", lede: `);
+    expect(navSrc).toContain(`parts: [{ screen: "cleanup", bare: true }]`);
     expect(searchSettings("disk space").some((e) => e.key === "cleanup")).toBe(true);
     expect(searchSettings("old worktrees").some((e) => e.key === "cleanup")).toBe(true);
     expect(ASSISTANT_SETTINGS_SCREENS.cleanup).toBe("Disk cleanup");

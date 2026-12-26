@@ -37,7 +37,7 @@ import { useHubUi } from "./hub";
 import { closeThisPopout, focusMainWindow, isPopoutWindow, popoutView } from "./popout";
 import { postLink } from "./windowLink";
 import { openSessionFinder } from "./sessionFinder";
-import { onMac } from "../components/omnibox/platformKeys";
+import { onMac } from "./platform";
 
 /** One key combination as matched by the dispatcher and stored in the
  * "mf_keymap" overrides ({key, mod, shift, alt}). `mod` true = Ctrl/⌘;

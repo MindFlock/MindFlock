@@ -108,23 +108,24 @@ describe("the nav and the palette use the new names", () => {
     expect(byKey.devices).toBe("Your devices");
     expect(byKey.mobile).toBe("Your phone");
     expect(byKey.peer).toBe("People");
-    expect(byKey.security).toBe("Security");
+    expect(byKey.security).toBe("Access & security");
   });
 
-  it("the three sit in one group, and Security joins them (2026-12 sweep)", () => {
-    const group = (key: string) => NAV.match(new RegExp('key: "' + key + '"[^\\n]*group: "([^"]+)"'))?.[1];
-    expect(group("devices")).toBe("Devices and people");
-    expect(group("mobile")).toBe("Devices and people");
-    expect(group("peer")).toBe("Devices and people");
-    expect(group("security")).toBe("Devices and people");
+  it("the three sit in one group, and Access & security joins them (SPEC §9.3)", () => {
+    // The sections' group, by the screen each section holds.
+    const group = (screen: string) =>
+      NAV.match(new RegExp('\\{ id: "[a-z-]+", group: "([a-z]+)"[^\\n]*parts: \\[\\{ screen: "' + screen + '"'))?.[1];
+    expect(group("devices")).toBe("devices");
+    expect(group("mobile")).toBe("devices");
+    expect(group("peer")).toBe("devices");
+    expect(group("security")).toBe("devices");
+    expect(NAV).toContain('{ id: "devices", label: "Devices & people" }');
   });
 
-  it("Voice leads Devices and people, in the basic nav (no `advanced`)", () => {
-    const i = (key: string) => LIVE_KEYS.indexOf(key);
-    expect(i("voice")).toBeLessThan(i("mobile"));
-    expect(i("voice")).toBe(i("cleanup") + 1);
-    // No `advanced` between the group and the screen's lede / element.
-    expect(NAV).toMatch(/\{ key: "voice", label: "Voice", group: "Devices and people", (lede: "[^"]*", )?el: /);
+  it("Voice is one of You's sections, and no screen carries a mode flag", () => {
+    expect(NAV).toMatch(/\{ id: "voice", group: "you", label: "Voice", [^\n]*parts: \[\{ screen: "voice" \}\] \}/);
+    expect(NAV).toMatch(/\{ key: "voice", label: "Voice", (lede: "[^"]*", )?el: /);
+    expect(NAV).not.toMatch(/advanced: true/);
     expect(resolveScreenKey("mobile-voice", LIVE_KEYS)).toBe("voice");
     // Your phone no longer renders the voice settings, only the pointer.
     expect(SRC.mobile).not.toContain('id="voice-engines"');
@@ -161,7 +162,8 @@ describe("each trust control is rendered by exactly one screen", () => {
   }
 
   it("the markers are on the real controls, not just comments", () => {
-    expect(SRC.security).toMatch(/data-control="access-token"[\s\S]{0,400}id="auth-token-value"/);
+    // The token row's marker wraps its ui/Row; the value is that row's control.
+    expect(SRC.security).toMatch(/<div id="auth-token-row" data-control="access-token"[^>]*>\s*<Row[\s\S]{0,800}<code id="auth-token-value"/);
     expect(SRC.devices).toMatch(/data-control="tailscale-mode"[\s\S]{0,900}data-field="serve_mode"/);
     expect(SRC.devices).toMatch(/data-control="trusted-accounts"[\s\S]{0,1500}data-login=\{login\}/);
     expect(SRC.devices).toMatch(/data-control="devices-anywhere"[\s\S]{0,600}data-field="devices_anywhere"/);
@@ -181,7 +183,7 @@ describe("each trust control is rendered by exactly one screen", () => {
   });
 
   it("Security points at Your devices and Your phone points at Make reachable", () => {
-    expect(SRC.security).toMatch(/Trusting your own devices lives in[\s\S]{0,200}gotoScreen\("devices"\)/);
+    expect(SRC.security).toMatch(/id="security-devices-pointer"[\s\S]{0,300}gotoScreen\("devices"\)\}>\s*Open Your computers/);
     expect(SRC.mobile).toMatch(/gotoScreen\("devices"\)\}>\s*Turn on Make reachable…/);
   });
 });
@@ -213,16 +215,25 @@ describe("each ticket setting Intake owns is drawn on exactly one screen", () =>
     });
   }
 
-  const LINKED: Array<[string, string, string]> = [
-    ["CodingCli.tsx", "coding-ticket-sessions-at-once", "Ticket sessions at once"],
-    ["Workspace.tsx", "workspace-copy-mode", "How ticket sessions copy the repo"],
-    ["Ide.tsx", "ide-ticket-row", "Open IDE when a ticket starts"],
-    ["Advanced.tsx", "engine-ticket-sessions", "Ticket sessions in MindFlock"],
-  ];
+  const LINKED: Array<[string, string, string]> = [["Ide.tsx", "ide-ticket-row", "Open IDE when a ticket starts"]];
+
+  it("Agents keeps its Ticket sessions at once row on ui/Row, opening Incoming at the limit (T-066)", () => {
+    expect(SCREEN_SRC["CodingCli.tsx"]).toMatch(
+      /<Row\s+id="coding-ticket-sessions-at-once"\s+label="Ticket sessions at once"[^>]*>\s*<Button[^>]*onClick=\{\(\) => openIntakeAt\("autostart", "#ik-max-sessions-row"\)\}>\s*Edit in Incoming ›/
+    );
+  });
   it.each(LINKED)("%s keeps a Set in Intake › row for %s", (file, id, label) => {
     expect(SCREEN_SRC[file]).toMatch(
       new RegExp('<SetInIntake\\s+id="' + id + '"\\s+label="' + label + '"')
     );
+  });
+
+  it("Projects & git keeps its Set in Incoming row on ui/Row; Ticket sessions is New work's (T-061)", () => {
+    expect(SCREEN_SRC["Workspace.tsx"]).toMatch(
+      /<Row id="workspace-copy-mode" label="How ticket sessions copy the repo"[^>]*>\s*<Button[^>]*onClick=\{\(\) => openIntakeAt\("autostart", "#ik-copy-mode"\)\}>\s*Set in Incoming ›/
+    );
+    expect(SCREEN_SRC["Advanced.tsx"]).not.toContain("engine-ticket-sessions");
+    expect(SCREEN_SRC["Advanced.tsx"]).not.toContain('"engine"');
   });
 
   it("the link opens Intake (on Auto-start) and reveals the control", () => {
@@ -231,8 +242,8 @@ describe("each ticket setting Intake owns is drawn on exactly one screen", () =>
     expect(link).toContain('tab = "autostart"');
     expect(link).toContain("Set in Intake ›");
     // Every selector a row names exists in the Intake modules.
-    for (const m of Object.values(SCREEN_SRC).join("\n").matchAll(/selector="#([a-z-]+)"/g))
-      expect(Object.values(INTAKE_SRC).join("\n"), m[1]).toContain('id="' + m[1] + '"');
+    for (const m of Object.values(SCREEN_SRC).join("\n").matchAll(/selector="#([a-z-]+)"|openIntakeAt\("[a-z]+", "#([a-z-]+)"\)/g))
+      expect(Object.values(INTAKE_SRC).join("\n"), m[1] || m[2]).toContain('id="' + (m[1] || m[2]) + '"');
   });
 
   it("settings search still finds them by their old words, on the linking row", () => {
@@ -241,14 +252,14 @@ describe("each ticket setting Intake owns is drawn on exactly one screen", () =>
     expect(top("ticket sessions at once")?.anchor).toBe("#coding-sessions-at-once");
     expect(top("copy the repo")?.anchor).toBe("#workspace-copy-mode");
     expect(top("open ide when a ticket starts")?.anchor).toBe("#ide-ticket-row");
-    expect(top("ticket sessions in mindflock")?.anchor).toBe("#engine-ticket-sessions");
+    expect(top("ticket sessions in mindflock")).toMatchObject({ key: "new-work", anchor: '[data-door="incoming"]' });
     expect(top("pr review and issue handling")?.anchor).toBe("#devices-run-here");
-    expect(top("live branch")?.label).toBe("Workspace → Default live branch");
+    expect(top("live branch")).toMatchObject({ label: "Projects & git → Default live branch", anchor: "#workspace-live-branch" });
   });
 
   it("the global live branch reads as the default; the device row says what it decides", () => {
-    expect(SCREEN_SRC["Workspace.tsx"]).toContain('<span className="set-label">Default live branch</span>');
-    expect(SCREEN_SRC["Workspace.tsx"]).not.toContain('<span className="set-label">Live branch</span>');
+    expect(SCREEN_SRC["Workspace.tsx"]).toMatch(/id="workspace-live-branch"[\s\S]{0,200}label=\{\s*<>\s*Default live branch/);
+    expect(SCREEN_SRC["Workspace.tsx"]).not.toMatch(/label=\{?\s*(<>)?\s*"?Live branch/);
     expect(SCREEN_SRC["Devices.tsx"]).toContain('<span className="set-label">Which computer auto-starts work</span>');
   });
 });

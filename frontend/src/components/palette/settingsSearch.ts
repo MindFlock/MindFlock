@@ -20,7 +20,7 @@
  * is its menu). */
 
 import { openSettings, type SettingsScreen } from "../../lib/openSettings";
-import { readAdvancedMode, writeAdvancedMode } from "../settings/settingsMode";
+import { REVEAL_EVENT } from "../ui/Card";
 
 export interface SettingsSearchEntry {
   key: SettingsScreen;
@@ -35,19 +35,14 @@ export interface SettingsSearchEntry {
   /** A CSS selector inside the screen to scroll to (a folded <details>
    * around it is opened). */
   anchor?: string;
-  /** The anchor only exists in advanced mode: the result turns advanced
-   * settings on first, or it would land on a screen without the thing it
-   * named. No entry sets it today — an AdvancedFold now shows (closed) in
-   * basic mode too, and revealInSettings opens it. */
-  advanced?: boolean;
 }
 
 export const SETTINGS_SEARCH: readonly SettingsSearchEntry[] = [
   {
     key: "general",
     label: "General",
-    sub: "Tours, hints and terminal scroll speed",
-    terms: ["general", "hints", "tips", "scroll"],
+    sub: "Help and the welcome, the words on Needs you cards, sessions and start-up",
+    terms: ["general", "hints", "tips", "card buttons", "button words", "start-up", "default folder"],
   },
   {
     key: "general",
@@ -58,10 +53,10 @@ export const SETTINGS_SEARCH: readonly SettingsSearchEntry[] = [
   },
   {
     key: "general",
-    label: "General → Tours",
-    sub: "Replay the welcome tour and the menu tours",
-    terms: ["tour", "tours", "replay", "welcome", "walkthrough", "tutorial", "getting started", "help"],
-    anchor: "#general-tours",
+    label: "General → Show the welcome again",
+    sub: "The first-session card, with its one-minute look around",
+    terms: ["tour", "tours", "welcome", "show me around", "walkthrough", "tutorial", "getting started", "help"],
+    anchor: "#general-welcome",
   },
   {
     key: "general",
@@ -72,63 +67,68 @@ export const SETTINGS_SEARCH: readonly SettingsSearchEntry[] = [
   },
   {
     key: "orchestration",
-    label: "Agent orchestration → Workers",
+    label: "Agent teams → Workers",
     sub: "What Alt+G types, and Workers on every prompt adds",
     terms: ["workers", "worker", "mindflock agents", "flock", "spawn", "orchestrate", "workers model", "every prompt"],
     anchor: "#orch-workers",
   },
   {
     key: "orchestration",
-    label: "Agent orchestration → Guard hooks",
+    label: "Agent teams → Guard hooks",
     sub: "Your own scripts, run before a session starts or a prompt is sent",
     terms: ["guard hooks", "guard", "hooks", "script", "scripts", "policy", "before a prompt"],
     anchor: "#orch-guard-hooks",
   },
   {
-    key: "general",
-    label: "General → Per-session budget",
+    key: "spending",
+    label: "Accounts & limits → Per-session budget",
     sub: "One alert when a session's estimated cost passes this",
     terms: ["per-session budget", "session budget", "budget", "cost alert", "spend limit"],
-    anchor: "#general-cost",
+    anchor: "#accounts-session-budget",
   },
   {
-    key: "general",
-    label: "General → Cost, restarts, memory and sleep",
-    sub: "Cost alerts, carrying on after a usage reset or restart, memory and sleep",
-    terms: ["budget", "budgets", "cost", "spend", "money", "dollars", "usd", "usage resets", "resume", "revive", "restart sessions", "sleep", "idle", "memory", "scroll speed", "budgets, resume and sleep", "resume and sleep"],
-    anchor: "#general-advanced",
+    key: "spending",
+    label: "Accounts & limits → Spending",
+    sub: "Cost alerts, and carrying on when usage comes back",
+    terms: ["budget", "budgets", "cost", "spend", "money", "dollars", "usd", "usage resets", "resume", "plan window", "budgets, resume and sleep", "resume and sleep"],
   },
   {
-    key: "general",
-    label: "General → Make room for new work when the CPU is busy",
+    key: "thiscomputer",
+    label: "Health → This computer",
+    sub: "Keep it awake, room for new work, MindFlock's helpers, idle agents' memory",
+    terms: ["this computer", "machine", "memory", "ram", "power", "helpers"],
+  },
+  {
+    key: "thiscomputer",
+    label: "Health → Make room for new work",
     sub: "Busy agents step back so a new or small job isn't slowed down",
     terms: ["slow", "slowed down", "slowing", "sluggish", "laggy", "cpu", "priority", "busy", "fair share", "nice", "speed up"],
     anchor: "#general-fair-share",
   },
   {
     key: "general",
-    label: "General → Long-running commands",
+    label: "General → Long-command alert",
     sub: "When an agent's command still runs after this many minutes, say so",
     terms: ["long command", "long-running", "long running", "command warning", "runs long", "stuck command", "slow command", "hung", "hanging"],
     anchor: "#general-long-command",
   },
   {
-    key: "general",
-    label: "General → Keep this computer awake",
+    key: "thiscomputer",
+    label: "Health → Keep this computer awake",
     sub: "Stop the computer sleeping while agents work",
     terms: ["awake", "keep awake", "stay awake", "don't sleep", "dont sleep", "lid", "caffeinate", "screen off", "power"],
     anchor: "#general-keep-awake",
   },
   {
     key: "general",
-    label: "General → After a shutdown or crash",
+    label: "General → Bring agents back after a crash",
     sub: "Whether agents come back by themselves when MindFlock restarts",
     terms: ["crash", "after a crash", "reboot", "shutdown", "shut down", "bring back", "come back", "revive", "restart agents"],
     anchor: "#general-revive-on-start",
   },
   {
-    key: "general",
-    label: "General → Put idle agents to sleep",
+    key: "thiscomputer",
+    label: "Health → Put idle agents to sleep",
     sub: "Free memory from agents that sit unwatched",
     terms: ["idle", "sleep idle", "memory", "free memory", "ram", "asleep", "sleeping"],
     anchor: "#general-sleep-idle",
@@ -163,7 +163,7 @@ export const SETTINGS_SEARCH: readonly SettingsSearchEntry[] = [
   {
     key: "notifications",
     label: "Notifications",
-    sub: "Which events alert you, and where: bell, desktop, phone",
+    sub: "Where alerts go, and which events send one",
     terms: ["notifications", "notification", "notify", "alerts", "alert", "bell", "desktop", "mute", "ping", "sound", "quiet", "do not disturb", "dnd", "silence", "too many alerts", "stop alerts"],
   },
   {
@@ -178,33 +178,47 @@ export const SETTINGS_SEARCH: readonly SettingsSearchEntry[] = [
     label: "Notifications → Phone alerts",
     sub: "Push notifications to your phone (ntfy)",
     terms: ["phone", "mobile", "push", "ntfy", "alerts on my phone", "notifications on phone"],
-    anchor: "#notif-advanced",
+    anchor: "#notif-phone-row",
   },
   {
     key: "coding",
     label: "Agents",
-    sub: "Your default agent, its sign-in and extra launch flags",
-    terms: ["agents", "agent", "default agent", "claude", "codex", "aider", "cli", "launch flags", "flags", "permissions", "skip permissions", "sign in", "model", "log in", "login", "signed out", "change agent"],
+    sub: "Your default agent, its sign-in, and how new sessions start",
+    terms: ["agents", "agent", "default agent", "claude", "codex", "gemini", "opencode", "aider", "cli", "permissions", "sign in", "model", "log in", "login", "signed out", "change agent"],
   },
   {
     key: "coding",
     label: "Agents → Sessions running at once",
-    sub: "How many run together; the ticket-session limit is set in Incoming work",
-    terms: ["parallel", "concurrency", "concurrent", "at once", "simultaneous", "max sessions", "max ticket sessions", "ticket sessions at once", "how many", "session limit", "limit", "queue"],
+    sub: "How many agents run together; the ticket-session limit is set in Incoming work",
+    terms: ["parallel", "concurrency", "concurrent", "at once", "simultaneous", "max sessions", "max ticket sessions", "ticket sessions at once", "how many", "session limit", "limit", "queue", "max live agents"],
     anchor: "#coding-sessions-at-once",
   },
   {
     key: "coding",
-    label: "Agents → Extra flags for new sessions",
-    sub: "Added each time the agent starts: skip permission prompts, plan mode, a model",
-    terms: ["flags", "launch flags", "yolo", "skip permissions", "skip permission prompts", "auto approve", "auto-approve", "dangerously", "plan mode", "verbose", "--model"],
-    anchor: "#default-launch-args-input",
+    label: "Agents → Ask before it acts",
+    sub: "The agent asks before it runs commands or edits files; off skips asking",
+    terms: ["ask before it acts", "yolo", "skip permissions", "skip permission prompts", "auto approve", "auto-approve", "dangerously", "permission prompts", "auto yes"],
+    anchor: "#agents-ask-before-acting",
+  },
+  {
+    key: "coding",
+    label: "Agents → Start in plan mode",
+    sub: "The agent plans first and waits for your go",
+    terms: ["plan mode", "plan first", "permission mode"],
+    anchor: "#agents-plan-mode",
+  },
+  {
+    key: "coding",
+    label: "Agents → Keep usage windows warm",
+    sub: "A tiny scheduled message, so a fresh usage window starts when you want it",
+    terms: ["window refresh", "keep warm", "usage window", "keepalive", "anchor", "5-hour window"],
+    anchor: "#wr-row",
   },
   {
     key: "providers",
-    label: "Custom agents",
-    sub: "Point an agent at its own build, or add one MindFlock doesn't ship",
-    terms: ["custom agent", "add agent", "provider", "providers", "install agent", "binary", "path", "toml"],
+    label: "Installed agents",
+    sub: "Each agent here: its extra flags, program path and resume flag; add your own",
+    terms: ["custom agent", "add agent", "provider", "providers", "install agent", "binary", "path", "program path", "toml", "flags", "launch flags", "extra flags", "--model", "verbose", "resume flag"],
   },
   {
     key: "accounts",
@@ -220,13 +234,20 @@ export const SETTINGS_SEARCH: readonly SettingsSearchEntry[] = [
   },
   {
     key: "orchestration",
-    label: "Agent orchestration",
+    label: "Agent teams → Shared MCP servers",
+    sub: "Your own MCP servers, run once for every session on this computer",
+    terms: ["shared mcp", "mcp servers", "mcp server", "bridge", "stdio servers", "shared tools"],
+    anchor: "#orch-shared-mcp",
+  },
+  {
+    key: "orchestration",
+    label: "Agent teams",
     sub: "Let agents start and steer sessions of their own, and how far",
     terms: ["orchestration", "mcp", "spawn", "workers", "sub-sessions", "fan out", "nesting", "parallel", "concurrency", "limits"],
   },
   {
     key: "workspace",
-    label: "Workspace",
+    label: "Projects & git",
     sub: "Where sessions' files live, and the branches they start from",
     terms: ["workspace", "worktree", "worktrees", "folder", "directory", "dir", "checkout", "branch", "base branch", "pr base"],
   },
@@ -252,35 +273,35 @@ export const SETTINGS_SEARCH: readonly SettingsSearchEntry[] = [
   },
   {
     key: "workspace",
-    label: "Workspace → Default live branch",
+    label: "Projects & git → Default live branch",
     sub: "The branch that means shipped, unless a repository sets its own",
     terms: ["live branch", "default live branch", "shipped", "production branch", "release branch"],
-    anchor: "#workspace-advanced",
+    anchor: "#workspace-live-branch",
   },
   {
     key: "workspace",
-    label: "Workspace → Where worktrees live",
+    label: "Projects & git → Where worktrees live",
     sub: "The folders new sessions' worktrees are made in",
     terms: ["where are worktrees", "worktree folder", "workspace folder", "path", "checkout location", "where are my files"],
     anchor: "#workspace-paths",
   },
   {
     key: "workspace",
-    label: "Workspace → Worktree or clone",
+    label: "Projects & git → Worktree or clone",
     sub: "How ticket sessions copy the repo — set in Incoming work",
     terms: ["worktree mode", "clone", "full clone", "copy the repo", "how ticket sessions copy the repo", "ticket sessions"],
     anchor: "#workspace-copy-mode",
   },
   {
-    key: "workspace",
-    label: "Workspace → Default route for batches",
+    key: "routes",
+    label: "Routes & checks → Default route for batches",
     sub: "How far batches and ticket runs go alone: commit, push, open a PR, merge",
     terms: ["merge", "auto merge", "auto-merge", "merge when green", "push", "commit", "open pr", "ship", "shipping", "fast track", "autopilot", "route", "default route", "goes as far as"],
     anchor: "#workspace-goes-as-far",
   },
   {
     key: "workspace",
-    label: "Workspace → Retryable pre-commit hooks",
+    label: "Projects & git → Retryable pre-commit hooks",
     sub: "Hooks MindFlock may skip when they fail without changing files",
     terms: ["pre-commit", "precommit", "pre commit", "hooks", "black", "lint", "formatter"],
     anchor: "#workspace-retry-hooks",
@@ -300,7 +321,7 @@ export const SETTINGS_SEARCH: readonly SettingsSearchEntry[] = [
   },
   {
     key: "security",
-    label: "Security",
+    label: "Access & security",
     sub: "Require an access token to open MindFlock from a browser",
     terms: ["security", "access token", "token", "password", "lock", "auth", "require token"],
   },
@@ -309,6 +330,20 @@ export const SETTINGS_SEARCH: readonly SettingsSearchEntry[] = [
     label: "Appearance",
     sub: "Light or dark, colours, motion and break reminders",
     terms: ["appearance", "theme", "color", "colour", "accent", "reduce motion", "motion", "take a break", "break", "idle flock", "birds", "animation", "animations", "darker", "brighter", "contrast", "colors", "look"],
+  },
+  {
+    key: "appearance",
+    label: "Appearance → Density",
+    sub: "Comfortable or Compact: how much fits on screen",
+    terms: ["density", "compact", "comfortable", "row height", "smaller", "dense", "more on screen"],
+    anchor: "#appearance-density",
+  },
+  {
+    key: "appearance",
+    label: "Appearance → Terminal scroll speed",
+    sub: "How far the mouse wheel scrolls a terminal, on desktop and on the phone",
+    terms: ["scroll", "scroll speed", "wheel", "mouse wheel", "scrolling", "terminal scroll"],
+    anchor: "#scroll-speed-row",
   },
   {
     key: "appearance",
@@ -382,7 +417,7 @@ export const SETTINGS_SEARCH: readonly SettingsSearchEntry[] = [
   },
   {
     key: "advanced",
-    label: "Updates & restart → Updates",
+    label: "Updates → Updates",
     sub: "Automatic updates, the version you're on, Update now",
     terms: [
       "update",
@@ -401,16 +436,16 @@ export const SETTINGS_SEARCH: readonly SettingsSearchEntry[] = [
   },
   {
     key: "advanced",
-    label: "Updates & restart",
+    label: "Updates",
     sub: "Updates, restarting the server, uninstall",
     terms: ["engine", "engine & updates", "engine and updates", "restart", "update", "updates", "upgrade", "version", "restart server", "uninstall"],
   },
   {
-    key: "advanced",
-    label: "Updates & restart → Ticket sessions in MindFlock",
-    sub: "Tickets as MindFlock sessions or a bare tmux session — set in Incoming work",
-    terms: ["ticket sessions in mindflock", "tmux", "terminal tab", "engine enabled", "bare tmux"],
-    anchor: "#engine-ticket-sessions",
+    key: "new-work",
+    label: "New work → Ticket sessions",
+    sub: "Tickets as MindFlock sessions, how many at once, and how they copy the repo",
+    terms: ["ticket sessions in mindflock", "ticket sessions", "tmux", "terminal tab", "engine enabled", "bare tmux"],
+    anchor: '[data-door="incoming"]',
   },
   {
     key: "experimental",
@@ -425,6 +460,37 @@ export const SETTINGS_SEARCH: readonly SettingsSearchEntry[] = [
     terms: ["code tree", "code map", "map", "map tab", "tree", "folders", "picture of the code"],
     anchor: "#experimental-code-tree",
   },
+  // The rest of Settings › Experimental (SPEC §9.7, T-162): each row, by the
+  // words people used for it in 0.x.
+  ...(
+    [
+      ["own-ext", "Your own extensions", "Load your own code from ~/.mindflock/extensions, with no sandbox", ["own extensions", "user extensions", "custom extension", "extensions folder", "plugin", "plugins"]],
+      ["shell-hooks", "Shell hooks folder", "Run your scripts in ~/.mindflock/hooks when a session event happens", ["hooks", "shell hooks", "hooks folder", "event scripts", "script on event"]],
+      ["guard-hooks", "Guard hooks", "Scripts that can stop a launch or a prompt (edited in Agent teams)", ["guard hooks", "guards", "block a prompt", "user guards"]],
+      ["placement", "Placement details", "Each computer's fit score in New, and its report in Your computers", ["placement", "fit score", "scores", "device report", "why here", "where it ran"]],
+      ["wait-run", "Picked routes wait for Run", "A route picked for a session waits for you to press Run", ["ready", "press run", "start on run", "two step", "wait for run", "wait for run after picking a route"]],
+      ["loops", "Queue loops", "Keep re-running a queued prompt, or every N min", ["loop", "loops", "keep re-running", "repeat prompt", "every n minutes", "queue loop"]],
+      ["engine", "Engine tuning", "Heavy commands at once, memory allowances for agents and helpers", ["heavy slots", "heavy_slots", "agent memory", "helper memory", "memory allowance", "warmup", "engine"]],
+      ["own-window", "Views in their own window", "The Canvas or Needs you in a window of its own, or dragged out", ["pop out", "popout", "own window", "new window", "tear off", "second window"]],
+      ["logs-pane", "Logs as a pane", "System logs beside your sessions", ["logs pane", "log pane", "open as pane", "system logs"]],
+      ["classic-phone", "The phone's classic layout", "The phone page as it was before 1.0, switched on the phone", ["classic layout", "old phone page", "layout=classic", "mobile classic"]],
+      ["joint", "Joint tasks, contracts and Mirror", "Share a task with a linked person and agree what each side delivers", ["joint task", "contract", "mirror", "shared task"]],
+      ["guest-chat", "Session chat for guests", "A guest can send you messages in the session their link opens", ["chat", "guest chat", "session chat", "talk to guest"]],
+      ["people-canvas", "People blocks on the Canvas", "A block per linked person on Routes › Canvas", ["people blocks", "person block", "people on canvas"]],
+      ["trust", "Other ways to trust a computer", "Trusted Tailscale accounts, remote control, or a pasted token", ["trusted accounts", "tailnet trust", "remote control", "pair by token", "pasted token"]],
+    ] as const
+  ).map(([id, label, sub, terms]): SettingsSearchEntry => ({ key: "experimental", label: "Experimental → " + label, sub, terms: [...terms], anchor: "#experimental-" + id })),
+  // Appearance › Layout › Optional items (SPEC §12.0, T-162): off by default.
+  ...(
+    [
+      ["state-word", "Show the state word on rows", "“Asks you” or “Failed” in words on sidebar rows", ["state word", "status word", "state chip", "words on rows"]],
+      ["running-time", "Show running time", "How long each session has been going, on its row", ["running time", "run time", "how long", "elapsed", "age"]],
+      ["upper-version", "Version in the bar", "The version beside the logo", ["version", "version number", "show version"]],
+      ["bottom-memcpu", "Memory and CPU when calm", "Their numbers in the bottom bar all the time", ["memory", "cpu", "ram", "gauges", "memory numbers"]],
+      ["upper-scheduled", "Scheduled button in the bar", "One click to Incoming › Scheduled", ["schedule button", "scheduled button", "schedule in the bar"]],
+      ["upper-ideas", "Ideas button in the bar", "One click to your ideas", ["ideas button", "ideas in the bar"]],
+    ] as const
+  ).map(([id, label, sub, terms]): SettingsSearchEntry => ({ key: "appearance", label: "Appearance → " + label, sub, terms: [...terms], anchor: "#appearance-layout-" + id })),
 ];
 
 /** How well `entry` matches `q` (already lower-cased, trimmed): lower is
@@ -475,6 +541,8 @@ export function searchSettings(query: string, limit = 5): SettingsSearchEntry[] 
     .map((x) => x.e);
 }
 
+let revealSeq = 0;
+
 /** Scroll Settings to `selector` once the screen has rendered, opening any
  * fold around it. Gives up quietly after ~1 s (the screen may not have it). */
 export function revealInSettings(selector: string): void {
@@ -488,6 +556,16 @@ export function revealInSettings(selector: string): void {
     }
     for (let d = el.closest("details"); d; d = d.parentElement?.closest("details") ?? null) d.open = true;
     if (el instanceof HTMLDetailsElement) el.open = true;
+    // A More options fold (ui/Card's, or settingsMode's AdvancedFold) opens
+    // on the reveal event naming a row inside it (ui/Card revealRow); it
+    // renders open on the next frame.
+    const fold = el.closest(".ui-card-fold, [data-more-fold]");
+    if (fold) {
+      if (!el.id) el.id = "mf-reveal-" + ++revealSeq;
+      document.dispatchEvent(new CustomEvent(REVEAL_EVENT, { detail: { id: el.id } }));
+      setTimeout(() => el.scrollIntoView?.({ block: "start" }), 40);
+      return;
+    }
     el.scrollIntoView?.({ block: "start" });
   };
   setTimeout(look, 0);
@@ -501,7 +579,6 @@ export function settingsActions(query: string): Array<{ label: string; sub: stri
     sub: e.sub,
     hint: "settings",
     run: () => {
-      if (e.advanced && !readAdvancedMode()) writeAdvancedMode(true);
       openSettings(e.key);
       if (e.anchor) revealInSettings(e.anchor);
     },

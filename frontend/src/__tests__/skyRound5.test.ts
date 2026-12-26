@@ -292,7 +292,7 @@ describe("10. a stop held by its session never glows working", () => {
     expect(css("components/flights/SkyChain.css")).toMatch(/\.sky-node\.st-current\.is-held \.sky-tile \{[^}]*dashed var\(--tone-waiting\)[^}]*box-shadow: none/);
     expect(css("components/flights/FlywayCanvas.css")).toMatch(/\.fl-bird-marker\.tone-held \{[^}]*--tone-waiting/);
     expect(css("components/flights/FlywayCanvas.css")).toMatch(/\.fl-st-current\.fl-held \{[^}]*animation: none/);
-    expect(css("components/flights/SkyLine.css")).toContain('.skl-frame[data-frame="held"] > .skl-frame-box');
+    expect(css("components/flights/SkyLine.css")).toContain('.skl-frame:is([data-frame="paused"], [data-frame="held"]) > .skl-frame-box');
     expect(code("components/flights/FlightStrip.tsx")).toContain("<HeldRemedy held={n.held} session={flight.session} />");
   });
 });

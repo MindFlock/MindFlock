@@ -2,12 +2,16 @@
  * (the owner: "right click and add a block by search so I can just place
  * stuff easier"). A field with the focus, every stop kind and saved stop
  * filtered as you type (label, summary, kind, family); ↑ ↓ pick, Enter or a
- * click places it, Esc closes; "Add a note" stays at its foot. */
+ * click places it, Esc closes; "Add a note" stays at its foot. It wears the
+ * Picker's list (ui/Picker, SPEC §4.7): one look for every search menu. */
 import { useMemo, useState, type JSX, type KeyboardEvent } from "react";
 import type { FlightPlan, StepKindDef } from "../../lib/flights";
 import { savedChainLabel } from "../../lib/stopCatalog";
+import { Icon } from "../../icons";
 import { TileIcon } from "./StopIcons";
 import { kindName } from "./StopParts";
+import "../ui/float.css";
+import "../ui/form.css";
 
 export type QuickPick = { kind: string } | { plan: FlightPlan };
 
@@ -59,44 +63,55 @@ export function QuickAdd(p: {
     }
   };
   return (
-    <div className="sky-ground-menu sky-quick-add" role="dialog" aria-label="Add a stop here" style={{ left: p.x, top: p.y }} onContextMenu={(e) => e.preventDefault()}>
-      <input
-        className="sky-quick-field"
-        autoFocus
-        placeholder="Add a stop…"
-        aria-label="Search stops"
-        value={q}
-        onChange={(e) => {
-          setQ(e.target.value);
-          setAt(0);
-        }}
-        onKeyDown={onKey}
-      />
-      <div className="sky-quick-list" role="listbox" aria-label="Stops">
+    // The Picker's list at the pointer (SPEC §4.7): the menu surface, a
+    // search row first, then the menu's own rows (icon · label · detail).
+    <div className="mf-float mf-menu ui-picker-menu sky-ground-menu sky-quick-add" role="dialog" aria-label="Add a stop here" style={{ left: p.x, top: p.y }} onContextMenu={(e) => e.preventDefault()}>
+      <div className="ui-picker-search">
+        <Icon name="search" size={14} />
+        <input
+          className="sky-quick-field"
+          autoFocus
+          placeholder="Add a stop…"
+          aria-label="Search stops"
+          spellCheck={false}
+          autoComplete="off"
+          value={q}
+          onChange={(e) => {
+            setQ(e.target.value);
+            setAt(0);
+          }}
+          onKeyDown={onKey}
+        />
+      </div>
+      <div className="ui-picker-list sky-quick-list" role="listbox" aria-label="Stops">
         {rows.slice(0, 40).map((r, i) => (
           <button
             key={r.key}
             type="button"
             role="option"
             aria-selected={i === sel}
-            className={"fl-stopmenu-item sky-quick-row" + (i === sel ? " is-sel" : "")}
+            className={"mf-mrow sky-quick-row" + (i === sel ? " is-active" : "")}
+            title={r.hint || undefined}
             onMouseEnter={() => setAt(i)}
             onClick={() => p.onPick(r.pick)}
           >
-            <span className="sky-quick-icon" aria-hidden="true">
-              <TileIcon kind={r.icon} size={16} />
+            <span className="mf-mrow-ic" aria-hidden="true">
+              <TileIcon kind={r.icon} size={14} />
             </span>
-            <span className="sky-quick-text">
-              <span className="sky-quick-label">{r.label}</span>
-              {r.hint && <span className="sky-quick-hint">{r.hint}</span>}
-            </span>
+            <span className="mf-mrow-label">{r.label}</span>
+            {"plan" in r.pick && r.hint ? <span className="mf-mrow-detail">{r.hint}</span> : null}
           </button>
         ))}
-        {!rows.length && <div className="sky-quick-none">No stop matches “{q}”</div>}
+        {!rows.length && <div className="ui-picker-none">Nothing matches “{q}”</div>}
       </div>
-      <button type="button" className="fl-stopmenu-item sky-quick-note" onClick={p.onNote}>
-        Add a note
-      </button>
+      <div className="ui-picker-foot">
+        <button type="button" className="mf-mrow sky-quick-note" onClick={p.onNote}>
+          <span className="mf-mrow-ic" aria-hidden="true">
+            <Icon name="plus" size={14} />
+          </span>
+          <span className="mf-mrow-label">Add a note</span>
+        </button>
+      </div>
     </div>
   );
 }

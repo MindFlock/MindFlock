@@ -82,7 +82,7 @@ describe("where Incoming is", () => {
     const page = code(PAGE_RAW);
     expect(page).toContain('view: "incoming",');
     expect(page).toContain("render: IncomingTabsItem,");
-    expect(page).toContain('{tab === "scheduled" ? <ScheduledBody /> : <IntakeDialog target={target} />}');
+    expect(page).toContain('{tab === "scheduled" ? <ScheduledTab target={target} /> : <IntakeDialog target={target} />}');
   });
 });
 

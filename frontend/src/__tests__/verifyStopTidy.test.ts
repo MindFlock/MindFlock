@@ -2,8 +2,8 @@
  * moves on when its behaviors are answered — every Done that can reach it
  * opens its Behaviors card instead, and a Done the server refuses (409
  * `answer_behaviors`) does the same rather than an error card; a halted
- * Verify stop offers "Ask agent to fix"; the Verify tour opens once, the
- * first time a Behaviors stop shows on a route. */
+ * Verify stop offers "Ask agent to fix"; and no Verify tour opens when a
+ * Behaviors stop first shows on a route (SPEC §10.3). */
 import { describe, expect, it, vi } from "vitest";
 import type { DiagramNode } from "../lib/flightDiagram";
 import type { FlightStep } from "../lib/flights";
@@ -31,9 +31,7 @@ vi.mock("../lib/behaviorsFocus", () => ({ openBehaviors: (...a: unknown[]) => op
 const { menuItemsFor } = await import("../lib/stopEditing");
 const { isAnswerBehaviors, stepDone, stepFix } = await import("../lib/flightsApi");
 const { queryClient } = await import("../state/queries");
-const { firstSightTourDue } = await import("../components/onboarding/useAutoTour");
 const { behaviorsOnARoute } = await import("../lib/behaviors");
-const { default: TOUR_SRC } = await import("../components/onboarding/replayTour.ts?raw");
 const { default: SKY_SRC } = await import("../components/flights/SkyView.tsx?raw");
 const { default: WAITING_SRC } = await import("../components/outbox/WaitingRow.tsx?raw");
 
@@ -99,23 +97,15 @@ describe("Done on a Verify stop the server refuses", () => {
   });
 });
 
-describe("the Verify tour", () => {
+describe("no Verify tour (SPEC §10.3)", () => {
   const plan = { id: "fix-login", branch: "fix-login", repo_root: "/r", steps: [], state: "ready" } as unknown as TestPlan;
   const row = { title: "fix-login", branch: "fix-login", repo: "r" };
 
-  it("opens on the first Behaviors stop on a shown route, once", () => {
+  it("a Behaviors stop on a shown route opens nothing by itself", () => {
     expect(behaviorsOnARoute([plan], [row], ["fix-login"])).toBe(true);
     expect(behaviorsOnARoute([plan], [row], [])).toBe(false);
     expect(behaviorsOnARoute([], [row], ["fix-login"])).toBe(false);
-    expect(firstSightTourDue({ shown: true, seen: [], id: "verify", busy: false })).toBe(true);
-    expect(firstSightTourDue({ shown: true, seen: ["verify"], id: "verify", busy: false })).toBe(false);
-    expect(firstSightTourDue({ shown: true, seen: [], id: "verify", busy: true })).toBe(false);
-    expect(firstSightTourDue({ shown: false, seen: [], id: "verify", busy: false })).toBe(false);
-    expect(SKY_SRC).toContain('useTourOnFirstSight("verify",');
-  });
-
-  it("its replay flies the Sky to the behaviors, not the retired dialog", () => {
-    expect(TOUR_SRC).not.toContain('verify: "verify"');
-    expect(TOUR_SRC).toContain("openBehaviors({ next: true });");
+    expect(SKY_SRC).not.toContain("useTourOnFirstSight");
+    expect(SKY_SRC).not.toContain("useAutoTour");
   });
 });

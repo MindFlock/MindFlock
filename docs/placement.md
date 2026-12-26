@@ -1133,8 +1133,9 @@ Ships:
   and at fair-share's gate;
 - per-repo pins and hints;
 - agent steering of placed sessions;
-- live handoff: by hand with "Move to device…", automatically under
-  sustained overload (ask, or on with Undo), and Move it back;
+- live handoff: by hand with ⋯ › Move to › (or by dragging the row onto a
+  computer in the sidebar), automatically under sustained overload (ask, or
+  on with Undo), and Bring back;
 - GPU-aware placement, including a GPU that is switched off;
 - offline and slow-link handling;
 - the audit log.

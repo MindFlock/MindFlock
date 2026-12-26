@@ -380,6 +380,38 @@ def test_a_guest_chats_on_its_session_and_not_another(link, owner, monkeypatch):
         chat._reset()
 
 
+def test_a_guests_message_needs_session_chat_for_guests_on(link, owner, monkeypatch):
+    """Settings › Experimental › Session chat for guests (T-162): off, a
+    guest's message is refused and says why; the owner still writes."""
+    from backend.config import settings as settings_store
+    from backend.web.core import chat
+
+    chat._reset()
+    monkeypatch.setattr(guests, "_live_instances", lambda: {})
+    monkeypatch.setitem(server.ENGINE.instances, "alpha", object())
+    settings_store.update_settings(
+        ui={"experimental": {"items": {"guest-chat": False}}}
+    )
+    rec, tok = link
+    c = _guest_client(tok)
+    try:
+        r = c.post("/api/instances/alpha/chat", json={"text": "hi"})
+        assert r.status_code == 403
+        assert r.json()["error"] == "Session chat for guests is off on this computer"
+        assert (
+            owner.post("/api/instances/alpha/chat", json={"text": "hi"}).status_code
+            == 201
+        )
+        settings_store.update_settings(
+            ui={"experimental": {"items": {"guest-chat": True}}}
+        )
+        assert (
+            c.post("/api/instances/alpha/chat", json={"text": "hi"}).status_code == 201
+        )
+    finally:
+        chat._reset()
+
+
 # --------------------------------------------------------------------------- #
 # the gate
 # --------------------------------------------------------------------------- #

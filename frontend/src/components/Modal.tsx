@@ -179,8 +179,8 @@ export function Modal({
 //
 // and, under it, the dialog's tabs when it has views (Intake, To-do —
 // DialogTabs); Settings keeps its left nav (it has twenty screens). The "?"
-// is the dialog's tour (onboarding/TourButton) or its help text (HelpTip,
-// InfoTip.tsx) — never a subtitle line. The top edge is the shell's
+// is the dialog's help text (HelpTip, InfoTip.tsx) — never a subtitle line,
+// never a tour (SPEC §10.3). The top edge is the shell's
 // (`.modal.top-dialog`, Modal.css); each card keeps the width its content
 // wants.
 
@@ -188,7 +188,7 @@ export interface DialogHeadProps {
   title: ReactNode;
   /** The h2's id (the card's aria-labelledby). */
   titleId?: string;
-  /** The "?": a `<TourButton tour=… />` or a `<HelpTip>…</HelpTip>`. */
+  /** The "?": a `<HelpTip>…</HelpTip>`. */
   help?: ReactNode;
   /** A few words right after the "?" (To-do's counts). Never a sentence:
    * a sentence goes in the "?". */

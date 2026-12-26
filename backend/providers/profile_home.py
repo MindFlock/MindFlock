@@ -2511,7 +2511,13 @@ def _home_status(profile) -> dict:
         "never": list(spec.never),
         "signed_in": has_login(profile),
         "relogin_staged": spec.provider == "codex" and os.name == "posix",
+        "identity": identity(profile),
+        "same_account_as": same_account_as(profile),
     }
+    if out["signed_in"] is None and out["identity"]:
+        # claude on macOS keeps the login in the Keychain; the account the
+        # CLI names in its folder says it signed in there.
+        out["signed_in"] = True
     share_state = pool_share_state(spec.provider)
     out["share_history_state"] = share_state
     out["share_history"] = share_state == "on"
@@ -2660,6 +2666,290 @@ def copied_logins(profiles=None) -> Dict[str, List[str]]:
             if pid:
                 out[pid] = [lbl for other, lbl in members if other != pid]
     return out
+
+
+# --------------------------------------------------------------------------
+# who a login is (identity readout, no network)
+# --------------------------------------------------------------------------
+
+#: Plan names as the vendors write them, as a person reads them.
+_PLAN_WORDS = {
+    "free": "Free",
+    "plus": "Plus",
+    "pro": "Pro",
+    "max": "Max",
+    "team": "Team",
+    "business": "Business",
+    "enterprise": "Enterprise",
+    "edu": "Edu",
+}
+
+
+def plan_label(raw) -> str:
+    """``"team"`` / ``"claude_team"`` → ``"Team plan"``; ``""`` when unknown."""
+    word = str(raw or "").strip().lower()
+    if word.startswith("claude_"):
+        word = word[len("claude_") :]
+    if not word or len(word) > 32:
+        return ""
+    return _PLAN_WORDS.get(word, word.replace("_", " ").capitalize()) + " plan"
+
+
+def _jwt_claims(token) -> dict:
+    """The claims of a JWT read from a login file the CLI wrote, unverified
+    (it is only read to name the account). ``{}`` when it is not one. The
+    token itself is never returned, logged or stored."""
+    if not isinstance(token, str) or token.count(".") != 2:
+        return {}
+    import base64
+
+    part = token.split(".")[1]
+    try:
+        raw = base64.urlsafe_b64decode(part + "=" * (-len(part) % 4))
+        doc = json.loads(raw.decode("utf-8", "replace"))
+    except (ValueError, TypeError):
+        return {}
+    return doc if isinstance(doc, dict) else {}
+
+
+def _claude_identity(state_path: str, config_dir: str) -> Optional[dict]:
+    doc, ok = _read_json(state_path)
+    acct = doc.get("oauthAccount") if ok and isinstance(doc, dict) else None
+    if not isinstance(acct, dict):
+        return None
+    email = str(acct.get("emailAddress") or "").strip()
+    user = str(acct.get("accountUuid") or "").strip() or email.lower()
+    if not user:
+        return None
+    org = str(acct.get("organizationUuid") or "").strip()
+    raw_plan = ""
+    creds, ok = _read_json(os.path.join(config_dir, CLAUDE.credential_file))
+    oauth = creds.get("claudeAiOauth") if ok and isinstance(creds, dict) else None
+    if isinstance(oauth, dict):
+        raw_plan = oauth.get("subscriptionType") or ""
+    for key in ("subscriptionType", "organizationType"):
+        raw_plan = raw_plan or acct.get(key) or ""
+    return {
+        "email": email,
+        "plan": plan_label(raw_plan),
+        "key": "claude:%s:%s" % (user, org),
+    }
+
+
+def _codex_identity(config_dir: str) -> Optional[dict]:
+    doc, ok = _read_json(os.path.join(config_dir, CODEX.credential_file))
+    tokens = doc.get("tokens") if ok and isinstance(doc, dict) else None
+    if not isinstance(tokens, dict):
+        return None
+    claims = _jwt_claims(tokens.get("id_token"))
+    auth = claims.get("https://api.openai.com/auth")
+    auth = auth if isinstance(auth, dict) else {}
+    email = str(claims.get("email") or "").strip()
+    user = str(claims.get("sub") or "").strip() or email.lower()
+    account = str(
+        auth.get("chatgpt_account_id") or tokens.get("account_id") or ""
+    ).strip()
+    if not (user or account):
+        return None
+    return {
+        "email": email,
+        "plan": plan_label(auth.get("chatgpt_plan_type")),
+        "key": "codex:%s:%s" % (user, account),
+    }
+
+
+def _identity_at(
+    spec: HomeSpec, config_dir: str, state_path: str = ""
+) -> Optional[dict]:
+    """``{"email", "plan", "key"}`` of the login in ``config_dir``, or None.
+    ``key`` tells two logins of one account apart from two accounts (an
+    account in another organization or workspace is another account: it has
+    its own limits). Read from the files the CLI wrote; never a network call,
+    never a token."""
+    if not config_dir:
+        return None
+    try:
+        if spec.provider == "claude":
+            return _claude_identity(
+                state_path or os.path.join(config_dir, CLAUDE.state_file), config_dir
+            )
+        if spec.provider == "codex":
+            return _codex_identity(config_dir)
+    except Exception:  # noqa: BLE001 — a readout never breaks a status read
+        return None
+    return None
+
+
+def _own_identity(spec: HomeSpec) -> Optional[dict]:
+    """The identity of the CLI's own login (its real home)."""
+    home = real_home(spec)
+    if _test_guard(home):
+        return None
+    state = ""
+    if spec.provider == "claude" and spec.state_source is not None:
+        state = spec.state_source()
+    return _identity_at(spec, home, state)
+
+
+def _profile_identity(profile) -> Optional[dict]:
+    from . import auth_profiles as ap
+
+    spec = spec_for(profile.resolved_provider())
+    if spec is None or getattr(profile, "kind", "") != "account":
+        return None
+    d = ap.account_dir(profile)
+    if os.path.realpath(d) == os.path.realpath(real_home(spec)):
+        return _own_identity(spec)
+    return _identity_at(spec, d)
+
+
+def identity(profile) -> Optional[dict]:
+    """``{"email", "plan"}`` the account profile is signed in as, or None
+    (not signed in, or the CLI did not say). For the readout "Signed in as
+    you@company.com · Team plan"."""
+    found = _profile_identity(profile)
+    if not found:
+        return None
+    return {"email": found["email"], "plan": found["plan"]}
+
+
+def same_account_as(profile, profiles=None) -> List[str]:
+    """Labels of the other logins of the same agent that are the SAME
+    account as ``profile`` (its own login reads ``"your own login"``): a
+    second sign-in of one account adds no room. ``[]`` when it is not signed
+    in or is an account of its own."""
+    from . import auth_profiles as ap
+
+    mine = _profile_identity(profile)
+    spec = spec_for(profile.resolved_provider())
+    if not mine or spec is None:
+        return []
+    if profiles is None:
+        profiles = ap.load_profiles()
+    out: List[str] = []
+    own = _own_identity(spec)
+    d = os.path.realpath(ap.account_dir(profile))
+    if own and own["key"] == mine["key"] and d != os.path.realpath(real_home(spec)):
+        out.append(ap.AMBIENT_LABEL)
+    for p in profiles:
+        if p.id == profile.id or getattr(p, "kind", "") != "account":
+            continue
+        if p.resolved_provider() != spec.provider:
+            continue
+        other = _profile_identity(p)
+        if other and other["key"] == mine["key"]:
+            out.append(p.display_label())
+    return out
+
+
+# --------------------------------------------------------------------------
+# an Add-an-account that did not finish leaves nothing behind
+# --------------------------------------------------------------------------
+
+
+def _signing_in(profile_id: str) -> bool:
+    """Whether a sign-in terminal for this account is open (its CLI runs in
+    the account's folder). Unsure counts as no: :func:`_probe_busy` follows."""
+    try:
+        from backend.web.core import provider_login
+
+        from . import auth_profiles as ap
+
+        prof = ap.get_profile(profile_id)
+        if prof is None:
+            return False
+        return provider_login.login_session_live(prof.resolved_provider(), prof.id)
+    except Exception:  # noqa: BLE001
+        return False
+
+
+#: Who answers "is a sign-in for this account open". Tests replace it.
+_signin_source: Callable[[str], bool] = _signing_in
+
+
+def _remove_tree(path: str) -> None:
+    """Delete ``path`` and what is in it, removing each link itself and never
+    what a link points at (an account folder links to the real home)."""
+    with os.scandir(path) as it:
+        entries = list(it)
+    for e in entries:
+        if _is_link(e.path):
+            _remove_link(e.path)
+        elif e.is_dir(follow_symlinks=False):
+            _remove_tree(e.path)
+        else:
+            os.unlink(e.path)
+    os.rmdir(path)
+
+
+def discard_new_account(profile_id: str) -> dict:
+    """Undo an Add-an-account that did not finish: the account's entry and
+    the folder MindFlock made for it go, so nothing is left behind.
+    ``{"discarded": bool, "reason": str}``.
+
+    Only for an ``account`` that is not signed in, or is signed in to the
+    same account as another login (a duplicate adds nothing), in the folder
+    MindFlock made for it (a folder the person picked is never deleted),
+    with no session running on it or set to use it, not the default, and
+    with no conversations of its own. Anything else is refused with the
+    reason, and nothing changes. The sign-in terminal is closed first by the
+    caller."""
+    from backend.config import settings as settings_store
+
+    from . import auth_profiles as ap
+
+    pid = (profile_id or "").strip().lower()
+    prof = ap.get_profile(pid)
+    if prof is None:
+        return {"discarded": False, "reason": "there is no account '%s'" % pid}
+    if prof.kind != "account":
+        return {"discarded": False, "reason": "'%s' is not a sign-in account" % pid}
+    if (prof.config_dir or "").strip():
+        return {
+            "discarded": False,
+            "reason": "'%s' uses a folder you picked; remove it from its menu"
+            % prof.display_label(),
+        }
+    if (has_login(prof) or _profile_identity(prof)) and not same_account_as(prof):
+        return {
+            "discarded": False,
+            "reason": "'%s' is signed in to an account of its own"
+            % prof.display_label(),
+        }
+    if ap.default_profile_id() == pid:
+        return {"discarded": False, "reason": "it is the default for new sessions"}
+    # Deleting the folder is stricter than _probe_busy: any open sign-in
+    # window counts, also one whose login is over and that sits on its shell.
+    busy = "a sign-in for it is open" if _signin_source(pid) else _probe_busy(pid)
+    if busy:
+        return {"discarded": False, "reason": busy}
+    pinned = _session_source(pid)
+    if pinned:
+        return {
+            "discarded": False,
+            "reason": "sessions are set to use it: %s"
+            % ", ".join("'%s'" % s.get("title", "?") for s in pinned[:3]),
+        }
+    prof_dir = ap.account_dir(prof)
+    base = os.path.dirname(os.path.realpath(prof_dir))
+    spec = spec_for(prof.resolved_provider())
+    if os.path.basename(prof_dir) != pid or os.path.basename(base) != "accounts":
+        return {"discarded": False, "reason": "its folder is not one MindFlock made"}
+    if spec is not None and os.path.isdir(prof_dir) and _own_history(spec, prof_dir):
+        return {"discarded": False, "reason": "it has conversations of its own"}
+    refusal = _test_guard(prof_dir, prof_dir)
+    if refusal:
+        return {"discarded": False, "reason": refusal}
+    kept = [
+        p.to_dict()
+        for p in settings_store.load_settings_strict().auth_profiles.profiles
+        if p.id != pid
+    ]
+    settings_store.set_auth_profiles(kept)
+    if os.path.isdir(prof_dir) and not _is_link(prof_dir):
+        _remove_tree(prof_dir)
+    _busy_memo.pop(pid, None)
+    return {"discarded": True, "reason": ""}
 
 
 # --------------------------------------------------------------------------

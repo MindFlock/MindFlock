@@ -1,14 +1,11 @@
-/** The Welcome tour: after the one welcome card (the picture in one breath,
- * "Let's go"), three coach marks over the Get set up checklist — the three
- * steps to a first session, and nothing else, so a new user acts on step
- * three. Where the session then shows up (the Grid, the Sky, the bell's Needs
- * you) is the card's picture and each view's own empty state, not more steps
- * here. The setup hooks are the checklist's (`data-tour="setup-…"`), each
- * with the checklist's own `data-step` section as its fallback.
+/** "Show me around (1 min)", the only tour (SPEC §10.1, the landing row):
+ * three coach marks after the first session starts — About this page (what
+ * every page has, at the right end of the lower bar), Needs you (where the
+ * agent tells you it wants you) and + New (the next session). Esc ends it.
  *
- * The steps name no agent: the checklist installs and signs in to whichever
- * one is the default (its own rows say which), and "Install Claude Code" over
- * a checklist set up for Codex read as the wrong app. */
+ * About this page's hook is `data-tour="about-this-page"`; until the button
+ * carries it (or while the bar has folded it away) the first step centres
+ * its card and still reads right. */
 import type { TourDef } from ".";
 
 export const WELCOME_TOUR: TourDef = {
@@ -16,19 +13,19 @@ export const WELCOME_TOUR: TourDef = {
   title: "Welcome",
   steps: [
     {
-      target: '[data-tour="setup-step-tools"], .setup-step[data-step="tools"]',
-      title: "① Install your agent",
-      body: "One click installs the coding agent MindFlock runs for you; each step ticks itself once it is really done.",
+      target: '[data-tour="about-this-page"]',
+      title: "About this page",
+      body: "Every page has About this page at the right end of the lower bar: what the page is for, opened only when you ask.",
     },
     {
-      target: '[data-tour="setup-step-agent_login"], .setup-step[data-step="agent_login"]',
-      title: "② Sign in to your agent",
-      body: "Sign in once in the window that opens, with that agent's own account.",
+      target: '[data-tour="needs-you"], #todo-btn',
+      title: "Needs you",
+      body: "When an agent wants you (a question, a check, a stop) it lands here, so keep working until the count says otherwise.",
     },
     {
-      target: '[data-tour="setup-step-repo"], .setup-step[data-step="repo"]',
-      title: "③ Start your first agent",
-      body: "Pick a repo and say what to do — that is a session: the agent works on its own branch, and the Overview shows its route.",
+      target: '[data-tour="new"], #new-btn',
+      title: "+ New",
+      body: "Start the next session here: each agent works on its own branch, so several can run at once.",
     },
   ],
 };

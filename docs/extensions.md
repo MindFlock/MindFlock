@@ -228,7 +228,7 @@ that is off limits, keep a token out of prompts, block an agent CLI that is
 not approved. (`backend/web/core/user_guards.py`.)
 
 **Where they are configured.** Only in MindFlock's own config on this
-computer: Settings → Agent orchestration → Guard hooks, stored in
+computer: Settings → Agent teams → Guard hooks, stored in
 `~/.mindflock/user_guards.json` (mode 0600; see
 [configuration.md](configuration.md#user_guardsjson)). They are never read from
 a repository (that would be repository text running code on your machine),
@@ -318,7 +318,7 @@ failure as the reason. A timed-out script's whole process group is killed.
 list (an `os.stat` of a file that does not exist) and goes on exactly as
 before.
 
-**Settings → Agent orchestration → Guard hooks** lists the hooks with each
+**Settings → Agent teams → Guard hooks** lists the hooks with each
 one's last run (result, reason, duration, when), a **Test** button that runs
 the hook once on a sample event (nothing is created, launched or sent; the
 result shows the exit code, the rewritten prompt and stderr), and the recent

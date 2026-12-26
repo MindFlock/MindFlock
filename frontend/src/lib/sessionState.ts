@@ -286,10 +286,12 @@ export const STATE_LABEL: Record<Exclude<SessionStateKey, "needs_you">, string> 
   starting: "Starting",
   // Literals (tests/unit/test_mobile_parity.py reads them against the
   // phone's table); stateWords.test pins them to lib/stateWords.
+  // A literal with a /*w:…*/ mark is a word of words/words.json, written
+  // here by scripts/check_words.py --write: change the table, not this line.
   working: "Working",
   idle: "Awaiting task",
   limit: "Waiting on limit",
-  offline: "Agent closed",
+  offline: "Agent closed" /*w:state.offline*/,
 };
 
 /** The label of each reason a session can need you. Literals: the phone's

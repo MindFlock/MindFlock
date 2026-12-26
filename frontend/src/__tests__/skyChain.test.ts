@@ -12,6 +12,7 @@ import { groundedDiagram } from "../lib/groundedLines";
 import { HEAD_ID, chainColor, chainGraph, type ChainGraph, type ChainHead } from "../lib/skyGraph";
 import { SkyChain, tileLabel, tileSub, type SkyChainProps } from "../components/flights/SkyChain";
 import { kindFamily, nodeFamily } from "../components/flights/StopIcons";
+import { code, css } from "./sourceText";
 
 const step = (id: string, kind: string, title: string, config: Record<string, unknown> = {}, extra: Partial<FlightStep> = {}): FlightStep => ({ id, kind, title, config, on_fail: "halt", ...extra });
 const rec = (state: StepRunState["state"], detail: Record<string, unknown> = {}): StepRunState => ({ state, since: 1, note: "", detail, rounds: 0 });
@@ -69,13 +70,23 @@ describe("SkyChain markup", () => {
     // A flown stop says its receipt.
     expect(html).toContain('class="sky-node-sub">312 passed<');
     expect(html).toContain('class="sky-tile"');
-    expect(html).toMatch(/translate\(150px, 0px\)/);
+    // The first stop one 96 px pitch after the head (the Routes page's, SPEC §7.2).
+    expect(html).toMatch(/translate\(96px, 0px\)/);
   });
 
-  it("tile states: done ✓ badge, running, a halt point's ⏸, family colours", () => {
+  it("tile states: a done stop is a dot with a check, running, a halt point's ⏸, family classes", () => {
     const html = render(liveGraph());
-    expect(html).toMatch(/class="sky-node sky-node-stop st-done[^"]*"[^>]*data-node="stop:s1"/);
-    expect(html).toContain("sky-badge sky-badge-done");
+    expect(html).toMatch(/class="sky-node sky-node-stop st-done[^"]*is-dot[^"]*"[^>]*data-node="stop:s1"/);
+    // SPEC §7.4: the check is on the dot itself, no badge beside it.
+    const s1 = html.slice(html.indexOf('data-node="stop:s1"'), html.indexOf('data-node="stop:s2"'));
+    expect(s1).toMatch(/class="sky-tile-icon"><svg[^>]*data-icon="check"/);
+    expect(html).not.toContain("sky-badge sky-badge-done");
+    // Every stop of a route draws as a dot, a lane's rung too (SPEC §4.3:
+    // done green, current in its state's colour, to come grey; solid).
+    expect(code("components/flights/SkyChain.tsx")).toContain('(dn.kind === "stop" || dn.kind === "group" || dn.kind === "rung")');
+    const sheet = css("components/flights/SkyChain.css");
+    expect(sheet).toMatch(/\.sky-node\.is-dot\.st-done \{[^}]*--dot: var\(--done\)/);
+    expect(sheet).toMatch(/\.sky-chain \.sky-node\.is-dot \.sky-tile \{[^}]*border: 0;[^}]*background: var\(--dot\)/);
     expect(html).toMatch(/class="sky-node sky-node-stop st-current[^"]*"[^>]*data-node="stop:s2"/);
     expect(html).toContain("sky-badge sky-badge-halt");
     expect(html).toContain("sky-fam-ship");

@@ -10,6 +10,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import DIALOG from "../components/dialogs/TemplatesDialog.tsx?raw";
+import TAB from "../components/work/ScheduledTab.tsx?raw";
 import CSS from "../components/dialogs/ScheduleDialog.css?raw";
 import PALETTE from "../components/palette/CommandPalette.tsx?raw";
 
@@ -17,21 +18,21 @@ vi.mock("../api/client", () => ({ api: vi.fn() }));
 vi.mock("../lib/toast", () => ({ toast: vi.fn() }));
 
 const T = await import("../lib/templates");
-const { TEMPLATES_UI_INIT, TemplatesDialogView, formFromTemplate, templateBody, templatesReducer } = await import(
+const { TEMPLATES_UI_INIT, formFromTemplate, templateBody, templatesReducer } = await import(
   "../components/dialogs/TemplatesDialog"
 );
+const { ScheduledTabView, timerMenu } = await import("../components/work/ScheduledTab");
 const { daysPatch, defaultFolder, missingAgent } = await import("../components/dialogs/TemplateEditor");
 const { chipScheduleText } = await import("../components/dialogs/newSession/TemplatesStrip");
-const { TOURS } = await import("../lib/tours");
 
 const NOW = new Date(2026, 9, 15, 9, 0); // Thu Oct 15 2026
 const at = (d: number, h: number, m = 0, y = 2026, mo = 9) => new Date(y, mo, d, h, m).getTime() / 1000;
 
 const DAILY = { name: "nightly tests", repo_path: "/r", prompt: "run the tests", schedule: { at: "07:30", days: "daily" as const } };
 
-function view(over: Partial<Parameters<typeof TemplatesDialogView>[0]> = {}) {
+function view(over: Partial<Parameters<typeof ScheduledTabView>[0]> = {}) {
   return renderToStaticMarkup(
-    createElement(TemplatesDialogView, {
+    createElement(ScheduledTabView, {
       templates: [DAILY],
       ui: TEMPLATES_UI_INIT,
       form: formFromTemplate(null),
@@ -41,7 +42,6 @@ function view(over: Partial<Parameters<typeof TemplatesDialogView>[0]> = {}) {
       dispatch: () => {},
       onSave: () => {},
       onDelete: () => {},
-      onClose: () => {},
       now: NOW,
       ...over,
     })
@@ -111,8 +111,8 @@ describe("finding 1 — a failed run is never a success", () => {
       runs_on: "",
     };
     const html = view({ runs });
-    expect(html).toContain("Last run failed: codex isn&#x27;t installed");
-    expect(html).toContain('class="tpl-card is-scheduled is-failing"');
+    expect(html).toMatch(/class="scd-last is-failed">[\s\S]*?codex isn&#x27;t installed/);
+    expect(html).toContain('data-icon="st-failed"');
     expect(T.failingSchedules([DAILY], runs)).toEqual(["nightly tests"]);
     // a later good run (status "started") is no failure
     expect(T.lastRunFailed({ last_error: "x", last_status: "started" })).toBe(false);
@@ -208,7 +208,7 @@ describe("findings 6, 7, 12, 13, 14 — runnable by default", () => {
   });
 
   it("Add one opens the form on Folder, ringed", () => {
-    expect(DIALOG).toContain('p.dispatch({ t: "edit", name: t.name, focus: "folder" })');
+    expect(TAB).toContain('p.dispatch({ t: "edit", name: t.name, focus: "folder" })');
     const s = templatesReducer(TEMPLATES_UI_INIT, { t: "edit", name: "x", focus: "folder" });
     expect(s.focus).toBe("folder");
     const html = view({
@@ -219,11 +219,11 @@ describe("findings 6, 7, 12, 13, 14 — runnable by default", () => {
     expect(html).toContain('class="tpl-folder-wrap tpl-flash"');
   });
 
-  it("Schedule… / Change schedule is a compact row inside the card; Edit keeps the whole form", () => {
+  it("Schedule… / Edit schedule… is a compact row inside the row; Edit… keeps the whole form", () => {
     const ui = templatesReducer(TEMPLATES_UI_INIT, { t: "schedule", name: "nightly tests" });
     const html = view({ ui, form: { ...formFromTemplate(DAILY) }, onStopSchedule: () => {} });
     const card = html.slice(html.indexOf('data-name="nightly tests"'));
-    expect(card).toContain('<div class="tpl-sched-row"><form class="tpl-editor tpl-sched-editor">');
+    expect(card).toContain('<div class="scd-under tpl-sched-row"><form class="tpl-editor tpl-sched-editor">');
     expect(card).toContain('id="tpl-days"');
     expect(card).toContain(">Stop schedule<");
     expect(card).not.toContain('id="tpl-name"');
@@ -263,7 +263,7 @@ describe("finding 4 / §3a / 15 — one schedule line everywhere", () => {
 
   it("the card says it", () => {
     expect(view({ runs, now: new Date(2026, 9, 14, 22, 0) })).toContain(
-      '<span class="sch-cadence">Every day at 07:30 EDT · next Fri 07:30 (tomorrow skipped)</span>'
+      '<span class="scd-when">Every day at 07:30 EDT · next Fri 07:30 (tomorrow skipped)</span>'
     );
   });
 
@@ -293,7 +293,9 @@ describe("findings 8, 18 — history links and the delete question", () => {
 
   it("a run's session is a link while it exists, (closed) once it's gone", () => {
     const html = view({ runs, liveSessions: new Set(["nightly-tests-oct15"]) });
-    expect(html).toMatch(/Last run today 07:30 · scheduled → <button[^>]*class="linklike tpl-session-link"[^>]*>nightly-tests-oct15<\/button>/);
+    // The row's last result, and each run in its Recent runs fold.
+    expect(html).toMatch(/Ran today 07:30 · <button[^>]*class="linklike tpl-session-link"[^>]*>nightly-tests-oct15<\/button>/);
+    expect(html).toMatch(/today 07:30 · scheduled → <button[^>]*class="linklike tpl-session-link"[^>]*>nightly-tests-oct15<\/button>/);
     expect(html).toContain('nightly-tests-oct14 <span class="muted">(closed)</span>');
     // unknown: plain text, no guess
     expect(view({ runs })).not.toContain("tpl-session-link");
@@ -301,36 +303,21 @@ describe("findings 8, 18 — history links and the delete question", () => {
 
   it("Delete names other devices only when there are some", () => {
     const ui = { ...TEMPLATES_UI_INIT, confirming: "nightly tests" };
-    expect(view({ ui })).toContain("Delete “nightly tests”?</span>");
+    expect(view({ ui })).toContain("Delete “nightly tests”?");
+    expect(view({ ui })).not.toContain("other linked devices");
     expect(view({ ui, otherDevices: true })).toContain(
-      "Delete “nightly tests”? This also removes it from your other linked devices."
+      "It stops starting on its timer. Sessions it started stay. This also removes it from your other linked devices."
     );
     expect(view({ ui })).not.toContain("every device");
   });
 });
 
-describe("the Schedule tour", () => {
-  it("is the judge's six steps, on stable hooks", () => {
-    const steps = TOURS.schedule.steps;
-    expect(steps.map((s) => s.title)).toEqual([
-      "Sessions you'll want again",
-      "Create a template",
-      "Name it and pick the repo",
-      "Say what to do",
-      "Let it start by itself",
-      "Try it once now",
-    ]);
-    // ⋯ More holds Schedule's row since the bar lost its button (T-019).
-    expect(steps[0].target.split(",")[0]).toBe("#more-btn");
-    expect(steps[0].target).toContain("#templates-new");
-    for (const hook of ["schedule-new", "schedule-name", "schedule-folder", "schedule-task", "schedule-when", "schedule-run"])
-      expect(steps.map((s) => s.target).join(" ")).toContain(`[data-tour="${hook}"]`);
-  });
-
+describe("the Schedule hooks (help places point at them; no Schedule tour, SPEC §10.3)", () => {
   it("the hooks are on the page", () => {
     const list = view();
-    expect(list).toContain('id="templates-new" data-tour="schedule-new"');
-    expect(list).toContain('data-tour="schedule-run"');
+    expect(list).toMatch(/<button[^>]*id="schedule-task"[^>]*data-tour="schedule-new"/);
+    // Only the hooks help places use (lib/helpPlaces): Run now has none.
+    expect(list).not.toContain('data-tour="schedule-run"');
     const form = view({ ui: { ...TEMPLATES_UI_INIT, editing: "nightly tests" }, form: formFromTemplate(DAILY) });
     for (const hook of ["schedule-name", "schedule-folder", "schedule-task", "schedule-when"])
       expect(form).toContain(`data-tour="${hook}"`);
@@ -412,17 +399,19 @@ describe("one-offs — run once on a date at a time", () => {
     expect(T.failingSchedules([ONCE], spent)).toEqual([]);
     expect(T.failingSchedules([ONCE], { runs: { "release notes": { once_done: "failed", last_status: "failed", last_error: "codex isn't installed" } } })).toEqual(["release notes"]);
     expect(T.nextUp([ONCE], spent)).toBeNull();
-    // Its strip keeps Change schedule and drops Pause — nothing left to hold.
+    // Its menu keeps Edit schedule… and drops Pause — nothing left to hold.
     const html = view({ templates: [ONCE], runs: spent });
-    expect(html).toContain('<span class="sch-cadence">Ran once on Wed 28 Oct at 21:00 EDT</span>');
-    expect(html).toContain("Change schedule");
-    expect(html).not.toContain('class="sch-sw sch-pause"');
-    expect(html).not.toContain("Skip next");
+    expect(html).toContain('<span class="scd-when">Ran once on Wed 28 Oct at 21:00 EDT</span>');
+    const menu = timerMenu(ONCE, spent.runs["release notes"], { onSchedule() {}, onSkip() {}, onPause() {}, onEdit() {}, onDelete() {}, busy: false }, NOW)
+      .filter((e) => "label" in e)
+      .map((e) => ("label" in e ? e.label : ""));
+    expect(menu).toContain("Edit schedule…");
+    expect(menu).not.toContain("Pause");
+    expect(menu).not.toContain("Skip next");
   });
 
   it("the copy names it beside daily, weekdays and cron", () => {
     expect(PALETTE).toContain('hint: "daily, weekdays, once or cron"');
-    expect(DIALOG).toContain("every day, weekdays, once or on a cron");
-    expect(TOURS.schedule.steps[4].body).toContain("daily, weekdays, once or on a cron");
+    expect(TAB).toContain("every day, weekdays, once or on a cron");
   });
 });

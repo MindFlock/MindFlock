@@ -412,6 +412,117 @@
     8px 8px 0 0 color-mix(in srgb, var(--tone-working) 60%, transparent);
 }
 
+/* --- A stop is a solid dot (T-046; SPEC §4.3, §7.4) ---------------------------
+   One colour per state, solid, no outline: done green with a check, the
+   current stop in its state's colour with a soft 4 px halo (working: the
+   text colour; needs you or paused: amber; failed: red; held for a limit:
+   muted), to come grey with its name at 62%. The glyph is drawn in the
+   board's own colour on a coloured dot and in the text colour on grey; the
+   kind's family colours stay off the dot (colour means state). `--dot` is
+   the fill, so a folded group stacks two dots of the same colour. */
+.sky-node.is-dot {
+  --dot: color-mix(in srgb, var(--muted) 55%, var(--bg));
+  --dot-ink: var(--text);
+}
+.light .sky-node.is-dot {
+  --dot: color-mix(in srgb, var(--muted) 42%, var(--bg));
+}
+.sky-node.is-dot.st-done {
+  --dot: var(--done);
+  --dot-ink: var(--bg);
+}
+.sky-node.is-dot.st-current {
+  --dot: var(--text);
+  --dot-ink: var(--bg);
+}
+.sky-node.is-dot:is(.st-perched, .st-paused) {
+  --dot: var(--attn);
+  --dot-ink: var(--bg);
+}
+.sky-node.is-dot:is(.st-halted, .st-failed) {
+  --dot: var(--danger);
+  --dot-ink: var(--bg);
+}
+.sky-node.is-dot.st-current.is-held {
+  --dot: var(--muted);
+  --dot-ink: var(--bg);
+}
+.sky-chain .sky-node.is-dot .sky-tile {
+  border: 0;
+  border-radius: 50%;
+  background: var(--dot);
+  box-shadow: none;
+}
+.sky-chain .sky-node.is-dot:is(.st-current, .st-perched, .st-paused, .st-halted) .sky-tile {
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--dot) 25%, transparent);
+}
+.sky-chain .sky-node.is-dot.is-group .sky-tile {
+  box-shadow:
+    4px 0 0 -1px var(--bg),
+    4px 0 0 0 var(--dot),
+    8px 0 0 -1px var(--bg),
+    8px 0 0 0 color-mix(in srgb, var(--dot) 70%, transparent);
+}
+.sky-chain .sky-node.is-dot .sky-tile-icon {
+  color: var(--dot-ink);
+  opacity: 1;
+}
+.sky-chain .sky-node.is-dot.st-skipped .sky-tile {
+  opacity: 0.55;
+}
+.sky-chain .sky-node.is-dot:is(.st-pending, .st-edit) > .sky-node-title {
+  color: color-mix(in srgb, var(--text) 62%, transparent);
+}
+.sky-chain .sky-node.is-dot:hover .sky-tile {
+  box-shadow: 0 0 0 4px var(--hover);
+}
+
+/* --- The bird above the current stop (T-046) -----------------------------------
+   One bird flies over each session's current stop: never standing on it
+   (no disc, no perch), in the text colour (no state colour: the dot under it
+   says the state), wings beating about the shoulder hinge (SkyFlock.css's
+   beat) and a slow hover. Reduce motion (the setting or the system's) stills
+   both: the bird is drawn still in the same place. */
+.sky-chain .fl-bird-marker.sky-chain-bird,
+.sky-chain .fl-bird-marker.sky-kid-bird {
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+  color: var(--text);
+  pointer-events: none;
+  transform: translate(-50%, calc(-100% - 6px));
+}
+.light .sky-chain .fl-bird-marker:is(.sky-chain-bird, .sky-kid-bird) {
+  color: var(--muted);
+}
+.sky-chain .fl-bird-marker:is(.sky-chain-bird, .sky-kid-bird) .fl-bird-big {
+  animation: sky-bird-hover 2.6s ease-in-out infinite;
+}
+.sky-chain .fl-bird-marker:is(.sky-chain-bird, .sky-kid-bird) .fl-sprite-wings {
+  animation: fl-sprite-flap 0.95s ease-in-out infinite;
+}
+@keyframes sky-bird-hover {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-3px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sky-chain .fl-bird-marker:is(.sky-chain-bird, .sky-kid-bird) .fl-bird-big,
+  .sky-chain .fl-bird-marker:is(.sky-chain-bird, .sky-kid-bird) .fl-sprite-wings {
+    animation: none;
+  }
+}
+.sky[data-still] .sky-chain .fl-bird-marker:is(.sky-chain-bird, .sky-kid-bird) .fl-bird-big,
+.sky[data-still] .sky-chain .fl-bird-marker:is(.sky-chain-bird, .sky-kid-bird) .fl-sprite-wings {
+  animation: none;
+}
+
 /* Selection, the Sky's multi-selection, a wire's possible drop. */
 .sky-node.is-selected .sky-tile,
 .sky-node:focus-visible .sky-tile {
@@ -736,7 +847,7 @@
   outline-offset: 2px;
 }
 
-/* The bird perches on the tile's top edge (FlywayCanvas.css .fl-bird-marker). */
+/* The bird flies over the current stop (the dot block above). */
 .sky-chain-bird {
   z-index: 5;
 }

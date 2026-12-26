@@ -1,0 +1,385 @@
+/* MindFlock phone page — the 1.0 Home (T-090, SPEC §11).
+ *
+ * What the phone opens on: the head (the monochrome logo, "MindFlock", ⋯, the
+ * loop as three pills "Incoming › 5 on routes › 8 need you", and the status
+ * line "6 working · Claude 42%"), then the Needs you block (how many, the
+ * groups, the first one, Go through them), then Working and Quiet as rows
+ * like the desktop sidebar's: the status icon on the left, the name, the
+ * route dots on the right, line 2 the task. No state word and no running
+ * time in a row: the word is the icon's label, and a long press opens the
+ * session's sheet, which says it at the top.
+ *
+ * mobile.js owns the data (the session list, what each session needs) and
+ * hands this file plain rows (paint); this file owns the DOM of the Home and
+ * the two reads only the Home makes (GET /api/decisions for the count and
+ * its groups, GET /api/usage for the status line). The pure rules are in
+ * mobile-flock.js (window.MindFlockFlock).
+ *
+ * Where the next tickets attach:
+ *   T-091 (the stack)  sets window.MindFlockStack = { open(cardId?) }: Go
+ *                      through them and the need-you pill open it. Until
+ *                      then both open the Needs you list (hooks.needs).
+ *   T-092 (session)    the session page; agentLogo() below is the logo with
+ *                      its grey fallback, for the card and session heads.
+ *   T-168 (parity)     ⋯ More is mobile.js flockMenu; hooks.menu opens it.
+ *   T-173 (one count)  needsYouCount() is the one place the number is read.
+ *
+ * Strings from a session, an agent or a branch only ever go in as text
+ * (textContent, attributes), never as markup. */
+var MindFlockHome = (function () {
+  "use strict";
+
+  // sprite:begin (scripts/phone_shared.py --write copies these from frontend/src/icons/sprite.svg; do not edit)
+  var GLYPHS = {
+    "check": '<path d="M5 12.5l4.5 4.5L19 7.5"/>',
+    "chev-l": '<path d="M14.5 6l-6 6 6 6"/>',
+    "chev-r": '<path d="M9.5 6l6 6-6 6"/>',
+    "more": '<circle cx="5" cy="12" r="1.5" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.5" fill="currentColor" stroke="none"/><circle cx="19" cy="12" r="1.5" fill="currentColor" stroke="none"/>',
+    "plus": '<path d="M12 5v14M5 12h14"/>',
+    "st-asks": '<path d="M6.5 4.5h11a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H11l-4.5 3.5v-3.5a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2z"/><path d="M12 7.6v3.6"/><circle cx="12" cy="13.8" r="1" fill="currentColor" stroke="none"/>',
+    "st-failed": '<path d="M12 3.8l8.8 15.4H3.2z"/><path d="M12 9.6v4"/><circle cx="12" cy="16.4" r="1" fill="currentColor" stroke="none"/>',
+    "st-idle": '<circle cx="12" cy="12" r="7.5"/>',
+    "st-landed": '<path d="M6.5 11l3.5 3.5L17.5 7M4 19h16"/>',
+    "st-offline": '<circle cx="12" cy="12" r="8" stroke-dasharray="4.6 3.78"/><path d="M6.6 17.4L17.4 6.6"/>',
+    "st-paused": '<rect x="7" y="6" width="3.6" height="12" rx="1.2" fill="currentColor" stroke="none"/><rect x="13.4" y="6" width="3.6" height="12" rx="1.2" fill="currentColor" stroke="none"/>',
+    "st-review": '<path d="M2.5 12s3.5-6.5 9.5-6.5 9.5 6.5 9.5 6.5-3.5 6.5-9.5 6.5S2.5 12 2.5 12z"/><circle cx="12" cy="12" r="2.6"/>',
+    "st-waiting": '<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>',
+    "st-working": '<circle cx="12" cy="12" r="3" fill="currentColor" stroke="none"/><circle class="i-turn" cx="12" cy="12" r="8" stroke-dasharray="2.6 3.68"/>',
+  };
+  // sprite:end
+
+  var FL = typeof window !== "undefined" ? window.MindFlockFlock : null;
+  var SVG = "http://www.w3.org/2000/svg";
+  var DECISIONS_MS = 5000, USAGE_MS = 60000;
+
+  // ---- the one count ------------------------------------------------------
+  // How many need you, as the server counts it (GET /api/decisions `count`,
+  // the desktop's number). T-173 moves the count to its one field: change
+  // this line and nothing else. null = no answer yet.
+  function needsYouCount(body) {
+    return body && typeof body.count === "number" ? body.count : null;
+  }
+  // The four groups of that count, by band (blocked, trouble, to_check, yours).
+  function needsYouGroups(body) {
+    return (body && body.counts) || {};
+  }
+
+  // ---- small parts ----------------------------------------------------------
+  // A glyph of the 1.0 icon set (frontend/src/icons/sprite.svg). Status
+  // glyphs (st-*) carry their state's colour (the class v1-tone-*); every
+  // other glyph is currentColor. GLYPHS is this file's own constant markup.
+  function icon(name, size, label) {
+    var svg = document.createElementNS(SVG, "svg");
+    var px = String(size || 18);
+    svg.setAttribute("viewBox", "0 0 24 24");
+    svg.setAttribute("width", px);
+    svg.setAttribute("height", px);
+    svg.setAttribute("fill", "none");
+    svg.setAttribute("stroke", "currentColor");
+    svg.setAttribute("stroke-width", "1.6");
+    svg.setAttribute("stroke-linecap", "round");
+    svg.setAttribute("stroke-linejoin", "round");
+    var cls = "v1-icon";
+    if (/^st-/.test(name) && FL) cls += " v1-tone-" + FL.iconTone(name);
+    svg.setAttribute("class", cls);
+    if (label) { svg.setAttribute("role", "img"); svg.setAttribute("aria-label", label); }
+    else svg.setAttribute("aria-hidden", "true");
+    svg.innerHTML = GLYPHS[name] || "";
+    return svg;
+  }
+  function el(tag, cls, text) {
+    var e = document.createElement(tag);
+    if (cls) e.className = cls;
+    if (text != null) e.textContent = String(text);
+    return e;
+  }
+  // An agent's own logo (SPEC §4.6), drawn as its file came, for the card
+  // and session heads (T-091, T-092): url is the card's session.agent_logo
+  // (/agents/<file>, the shared files of frontend/public/agents). No file,
+  // or one that does not load, is the grey monogram, as on the desktop.
+  function agentLogo(url, name, size) {
+    var px = size || 16;
+    var mono = function () {
+      var m = el("span", "v1-logo-mono", String(name || "?").trim().slice(0, px >= 20 ? 2 : 1).toUpperCase() || "?");
+      m.style.width = m.style.height = px + "px";
+      m.style.fontSize = Math.round(px * 0.55) + "px";
+      m.setAttribute("aria-hidden", "true");
+      return m;
+    };
+    if (!url || !/^\/agents\/[A-Za-z0-9._%-]+$/.test(String(url))) return mono();
+    var img = document.createElement("img");
+    img.className = "v1-logo";
+    img.src = String(url);
+    img.alt = "";
+    img.width = img.height = px;
+    img.addEventListener("error", function () { if (img.parentNode) img.parentNode.replaceChild(mono(), img); });
+    return img;
+  }
+
+  // ---- state ----------------------------------------------------------------
+  var H = {
+    els: null, hooks: {}, view: "home", model: null,
+    decisions: null, decisionsAt: 0, decisionsBusy: false,
+    usage: null, usageAt: 0, usageBusy: false, sig: "",
+  };
+
+  // els: { loop, status, list }; hooks (mobile.js):
+  //   name(title)      the session's name as the page shows it
+  //   open(title)      open the session's screen
+  //   press(title)     its sheet (a long press): the state word heads it
+  //   needs(box)       draw what needs you into box (0.24's cards, until T-091)
+  //   empty()          the first-run explainer, an element
+  //   incoming()       the Incoming list (on the computer's page for now)
+  //   changed()        the Home's data changed: paint again
+  function mount(els, hooks) {
+    H.els = els;
+    H.hooks = hooks || {};
+  }
+  function hook(name) {
+    var f = H.hooks[name];
+    return typeof f === "function" ? f : function () {};
+  }
+
+  // The two reads the Home makes, each at its own pace; paint follows.
+  function refresh(force) {
+    var now = Date.now();
+    if (!H.decisionsBusy && (force || now - H.decisionsAt > DECISIONS_MS)) {
+      H.decisionsBusy = true;
+      read("/api/decisions", function (body) {
+        H.decisionsBusy = false;
+        H.decisionsAt = Date.now();
+        if (!body) return;
+        var was = H.decisions ? [needsYouCount(H.decisions), JSON.stringify(needsYouGroups(H.decisions)), firstKey(H.decisions)].join("|") : "";
+        H.decisions = body;
+        if ([needsYouCount(body), JSON.stringify(needsYouGroups(body)), firstKey(body)].join("|") !== was) hook("changed")();
+      });
+    }
+    if (!H.usageBusy && (force || now - H.usageAt > USAGE_MS)) {
+      H.usageBusy = true;
+      // An answer-only phone may not read usage (core/phone_gate.py): the
+      // line then says how many work, and nothing about usage.
+      read("/api/usage", function (body) {
+        H.usageBusy = false;
+        H.usageAt = Date.now();
+        var top = body && FL ? FL.usageTop(body) : null;
+        var changed = JSON.stringify(top) !== JSON.stringify(H.usage);
+        H.usage = top;
+        if (changed) hook("changed")();
+      });
+    }
+  }
+  function read(url, done) {
+    fetch(url).then(function (r) { return r.ok ? r.json() : null; }).catch(function () { return null; }).then(done);
+  }
+  function firstKey(body) {
+    var c = body && body.cards && body.cards[0];
+    return c ? String(c.id || "") + ":" + String(c.headline || "") : "";
+  }
+
+  // ---- the view: Home, or one of the loop's lists ----------------------------
+  // "home" | "needs" | "routes". Incoming has no list on the phone yet: its
+  // pill opens the computer's page (hooks.incoming).
+  function show(view) {
+    if (view === "incoming") { hook("incoming")(); return; }
+    if (view === "needs" && window.MindFlockStack && typeof window.MindFlockStack.open === "function") {
+      window.MindFlockStack.open();
+      return;
+    }
+    H.view = view === "needs" || view === "routes" ? view : "home";
+    H.sig = "";
+    if (H.model) paint(H.model, true);
+    if (H.els && H.els.list) H.els.list.scrollTop = 0;
+  }
+  function view() { return H.view; }
+
+  // ---- paint ---------------------------------------------------------------
+  // m (mobile.js): {
+  //   loaded: bool       the session list has come
+  //   settling: bool     the first scan is not in yet (show the skeleton)
+  //   localNeed: n       the page's own count, until the server's comes
+  //   rows: [row]        every session in attention order:
+  //     { title, group: "needs" | "working" | "waiting" | "quiet", state (FL.stateOf id),
+  //       detail, line, dots: [..], route: "Docs review · stop 2 of 5: Push" | "" }
+  //   incoming: n | null
+  //   needsSig: ""       changes when a card of the Needs you list does }
+  function paint(m, force) {
+    if (!H.els || !m) return;
+    H.model = m;
+    var serverNeed = needsYouCount(H.decisions);
+    var need = serverNeed == null ? m.localNeed || 0 : serverNeed;
+    var rows = m.rows || [];
+    var working = rows.filter(function (r) { return r.group === "working"; });
+    var waiting = rows.filter(function (r) { return r.group === "waiting"; });
+    var quiet = rows.filter(function (r) { return r.group === "quiet"; });
+    var routes = rows.filter(function (r) { return r.dots && r.dots.length; });
+    paintHead(need, working.length, routes.length, m.incoming);
+    var sig = JSON.stringify([H.view, m.loaded, m.settling, need, needsYouGroups(H.decisions), firstKey(H.decisions), rows, m.needsSig || ""]);
+    if (sig === H.sig && !force) return;
+    H.sig = sig;
+    var list = H.els.list;
+    list.textContent = "";
+    if (!m.loaded || m.settling) { skeleton(list); return; }
+    if (H.view === "needs") { paintNeeds(list, need); return; }
+    if (H.view === "routes") { paintRoutes(list, routes); return; }
+    if (!rows.length && !need) { list.appendChild(hook("empty")() || el("p", "v1-empty", "No sessions yet")); return; }
+    list.appendChild(block(need, working.length));
+    group(list, "Working" /*w:state.working*/, working);
+    group(list, "Waiting to start", waiting);
+    group(list, "Quiet", quiet);
+  }
+
+  function paintHead(need, working, routes, incoming) {
+    var loopEl = H.els.loop, statusEl = H.els.status;
+    if (loopEl && FL) {
+      var pills = FL.loop({ incoming: incoming, routes: routes, need: need });
+      var sig = JSON.stringify(pills) + H.view;
+      if (loopEl.getAttribute("data-sig") !== sig) {
+        loopEl.setAttribute("data-sig", sig);
+        loopEl.textContent = "";
+        pills.forEach(function (p, k) {
+          if (k) { var sep = el("span", "v1-sep"); sep.appendChild(icon("chev-r", 12)); loopEl.appendChild(sep); }
+          var b = el("button", "v1-pill" + (p.hot ? " v1-hot" : "") + (H.view === p.key ? " v1-on" : ""));
+          b.type = "button";
+          b.setAttribute("data-pill", p.key);
+          if (p.n != null) {
+            b.appendChild(el("b", "", String(p.n)));
+            b.appendChild(document.createTextNode(" " + p.text.replace(/^\d+ /, "")));
+          } else b.textContent = p.text;
+          b.setAttribute("aria-label", p.text + ": open the list");
+          b.addEventListener("click", function () { show(H.view === p.key ? "home" : p.key); });
+          loopEl.appendChild(b);
+        });
+      }
+    }
+    if (statusEl && FL) {
+      var line = FL.statusLine({ working: working, usage: H.usage });
+      if (statusEl.textContent !== line) statusEl.textContent = line;
+    }
+  }
+
+  // The Needs you block: the count, its groups, the first one, Go through them.
+  function block(need, working) {
+    var box = el("section", "v1-block");
+    box.setAttribute("aria-label", "Needs you");
+    if (!need) {
+      box.classList.add("v1-clear");
+      box.appendChild(el("h2", "v1-block-count", "Nothing needs you"));
+      box.appendChild(el("p", "v1-block-groups", working ? working + " working on their own" : "Everything is quiet"));
+      return box;
+    }
+    box.appendChild(el("h2", "v1-block-count", need + (need === 1 ? " needs you" : " need you")));
+    var g = FL ? FL.groupsLine(needsYouGroups(H.decisions)) : "";
+    if (g) box.appendChild(el("p", "v1-block-groups", g));
+    var first = H.decisions && H.decisions.cards && H.decisions.cards[0];
+    var fl = first && FL ? FL.firstLine(first, hook("name")) : "";
+    if (fl) box.appendChild(el("p", "v1-block-first", fl));
+    var go = el("button", "v1-go", "Go through them");
+    go.type = "button";
+    go.addEventListener("click", function () { show("needs"); });
+    box.appendChild(go);
+    return box;
+  }
+
+  function group(list, head, rows) {
+    if (!rows.length) return;
+    var sec = el("section", "v1-group");
+    var h = el("h2", "v1-group-head", head);
+    sec.appendChild(h);
+    rows.forEach(function (r) { sec.appendChild(row(r)); });
+    list.appendChild(sec);
+  }
+
+  // One row, as the desktop sidebar's (SPEC §5.2): the status icon, the name,
+  // the route dots; line 2 the task, or the route for the On routes list.
+  function row(r, line2) {
+    var word = FL ? FL.stateWord(r.state) : "";
+    var name = hook("name")(r.title) || r.title;
+    var b = el("div", "v1-row");
+    b.setAttribute("role", "button");
+    b.setAttribute("tabindex", "0");
+    b.setAttribute("data-title", r.title);
+    b.setAttribute("data-state", r.state || "");
+    b.setAttribute("aria-label", name + ", " + word.toLowerCase() + (r.detail ? ": " + r.detail : ""));
+    var st = el("span", "v1-st");
+    st.title = word + (r.detail ? " \u00b7 " + r.detail : "");
+    st.appendChild(icon(FL ? FL.stateIcon(r.state) : "st-idle", 18));
+    b.appendChild(st);
+    b.appendChild(el("span", "v1-name", name));
+    var d = el("span", "v1-dots");
+    (r.dots || []).forEach(function (k) { d.appendChild(el("i", "v1-dot v1-dot-" + k)); });
+    if (r.dots && r.dots.length) d.setAttribute("aria-hidden", "true");
+    b.appendChild(d);
+    var l = line2 != null ? line2 : r.line;
+    b.appendChild(el("span", "v1-line", l || ""));
+    press(b, r.title);
+    return b;
+  }
+
+  // Tap: the session. Long press (or a right click): its sheet, whose head is
+  // the state word and its detail.
+  var LONG_MS = 480;
+  function press(node, title) {
+    var timer = null, long = false, x0 = 0, y0 = 0;
+    function cancel() { if (timer) { clearTimeout(timer); timer = null; } }
+    node.addEventListener("pointerdown", function (ev) {
+      long = false; x0 = ev.clientX; y0 = ev.clientY; cancel();
+      timer = setTimeout(function () { timer = null; long = true; hook("press")(title); }, LONG_MS);
+    });
+    node.addEventListener("pointermove", function (ev) {
+      if (Math.abs(ev.clientX - x0) > 10 || Math.abs(ev.clientY - y0) > 10) cancel();
+    });
+    node.addEventListener("pointerup", cancel);
+    node.addEventListener("pointercancel", cancel);
+    node.addEventListener("contextmenu", function (ev) {
+      ev.preventDefault(); cancel();
+      if (!long) { long = true; hook("press")(title); }
+    });
+    node.addEventListener("click", function () {
+      if (long) { long = false; return; }
+      hook("open")(title);
+    });
+    node.addEventListener("keydown", function (ev) {
+      if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); hook("open")(title); }
+    });
+  }
+
+  function back(list, head) {
+    var bar = el("div", "v1-back-row");
+    var b = el("button", "v1-back");
+    b.type = "button";
+    b.appendChild(icon("chev-l", 14));
+    b.appendChild(document.createTextNode(" Home"));
+    b.addEventListener("click", function () { show("home"); });
+    bar.appendChild(b);
+    list.appendChild(bar);
+    list.appendChild(el("h2", "v1-group-head", head));
+  }
+  function paintNeeds(list, need) {
+    back(list, need ? need + (need === 1 ? " needs you" : " need you") : "Needs you");
+    var box = el("div", "v1-needs");
+    list.appendChild(box);
+    hook("needs")(box);
+  }
+  function paintRoutes(list, routes) {
+    back(list, "On a route");
+    if (!routes.length) { list.appendChild(el("p", "v1-empty", "No session is on a route.")); return; }
+    var sec = el("section", "v1-group");
+    routes.forEach(function (r) { sec.appendChild(row(r, r.route || r.line)); });
+    list.appendChild(sec);
+  }
+  function skeleton(list) {
+    for (var k = 0; k < 4; k++) {
+      var g = el("div", "v1-row v1-ghost");
+      g.setAttribute("aria-hidden", "true");
+      list.appendChild(g);
+    }
+  }
+
+  return {
+    mount: mount, paint: paint, refresh: refresh, show: show, view: view,
+    needsYouCount: needsYouCount, needsYouGroups: needsYouGroups, icon: icon, agentLogo: agentLogo, GLYPHS: GLYPHS,
+  };
+})();
+
+if (typeof window !== "undefined") window.MindFlockHome = MindFlockHome;
+if (typeof module !== "undefined" && module.exports) module.exports = MindFlockHome;

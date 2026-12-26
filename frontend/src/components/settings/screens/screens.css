@@ -49,8 +49,8 @@
   font-weight: 600;
 }
 
-/* "Search settings…" (SettingsSearch.tsx): the first thing in the nav, with
-   its matches listed right under it while you type. */
+/* "Search settings…" (SettingsSearch.tsx): the first thing in the nav; while
+   you type, its matches take the place of the nav's list (SPEC §9.2). */
 .set-search {
   display: flex;
   flex-direction: column;
@@ -69,8 +69,16 @@
   display: flex;
   flex-direction: column;
   gap: 1px;
-  padding: 4px 0 6px;
-  border-bottom: 1px solid var(--border);
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 0 0 6px;
+}
+
+/* While there are results, the rows below the box step aside: the results
+   are the nav's list until the box is cleared. */
+.set-nav:has(.set-search-results) :is(.set-nav-list, .set-nav-finish, .set-nav-foot) {
+  display: none;
 }
 
 .set-search-hit {
@@ -1194,6 +1202,16 @@
   font-size: 12px;
   overflow-wrap: anywhere;
   user-select: all;
+}
+
+/* Projects & git › Folders: the path on its own line under the row's label. */
+.ws-path.ws-path-under {
+  display: block;
+  margin: 2px 0 0;
+  padding: 2px 6px;
+  font-family: var(--mono, monospace);
+  font-size: var(--fs-sm);
+  font-weight: normal;
 }
 
 /* A guest link's Revoke asks on its own line under the link. */

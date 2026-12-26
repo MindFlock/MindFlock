@@ -139,18 +139,18 @@ describe("the Learn more folds are InfoTips now", () => {
   });
 
   it.each([
-    ["components/settings/screens/General.tsx", 4],
-    ["components/settings/screens/Workspace.tsx", 2],
+    ["components/settings/screens/General.tsx", 8],
+    ["components/settings/screens/Workspace.tsx", 4],
     ["components/settings/screens/Appearance.tsx", 1],
-  ])("%s carries its tips inside the hint line", (path, n) => {
+  ])("%s carries its tips beside the row's label", (path, n) => {
     const text = src(path);
     expect(text.split("<InfoTip>").length - 1).toBe(n);
-    // Inside the hint, after the control: in a <label>, a button BEFORE the
-    // select would become the label's control and steal its clicks.
+    // On ui/Row (T-061) the tip ends the label (a <span>, never a <label>
+    // element), so a tip's button can never become a control's label and
+    // steal its clicks; the control sits apart, on the right.
+    expect(text).not.toMatch(/<label className="set-row"/);
     for (const chunk of text.split("<InfoTip>").slice(1)) {
-      expect(chunk.slice(chunk.indexOf("</InfoTip>"), chunk.indexOf("</InfoTip>") + 40)).toMatch(
-        /<\/InfoTip>\s*<\/span>/
-      );
+      expect(chunk.slice(chunk.indexOf("</InfoTip>"), chunk.indexOf("</InfoTip>") + 40)).toMatch(/<\/InfoTip>\s*<\/>/);
     }
   });
 

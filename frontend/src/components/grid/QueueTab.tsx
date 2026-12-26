@@ -15,6 +15,7 @@ import { dropIndex, hoverSlot, reorderItems } from "./queueDnd";
 import { promptsFromFile } from "./queueImport";
 import { useHubComposer } from "../hub/HubAttach";
 import { Icon, type IconName } from "../../icons";
+import { useExperiment } from "../../lib/experiments";
 
 interface QueueItem {
   id: string;
@@ -138,6 +139,9 @@ export function QueueTab({ title, active }: { title: string; active: boolean }) 
   const enabled = state.enabled !== false;
   const loop = !!state.loop;
   const loopInterval = Math.max(0, parseInt(String(state.loop_interval ?? 0), 10) || 0);
+  // Loop and "every N min" are Settings › Experimental › Queue loops; a queue
+  // that already loops keeps its controls, so it can always be stopped.
+  const loopsOn = useExperiment("loops") || loop;
   const lastSent = state.last_sent ? state.last_sent * 1000 : 0;
   const waitLimit = state.wait_for_limit !== false;
   const limitedUntil = state.limited_until ? state.limited_until * 1000 : 0;
@@ -391,37 +395,41 @@ export function QueueTab({ title, active }: { title: string; active: boolean }) 
           />{" "}
           Auto-run queue when idle
         </label>
-        <label title="Re-queue each sent prompt so a single self-improving prompt cycles forever">
-          <input
-            type="checkbox"
-            className="queue-loop"
-            checked={loop}
-            onChange={(e) => flags({ loop: e.target.checked })}
-          />{" "}
-          Loop (keep re-running)
-        </label>
-        <label
-          className={"queue-loop-timer" + (loop ? "" : " disabled")}
-          title="With Loop on, only re-send every N minutes (0 = re-send as soon as the agent is idle)"
-        >
-          every{" "}
-          <input
-            type="number"
-            className="queue-loop-interval"
-            min={0}
-            max={1440}
-            step={1}
-            defaultValue={loopInterval}
-            disabled={!loop}
-            onChange={(e) => {
-              let n = parseInt(e.target.value, 10);
-              if (!(n >= 0)) n = 0;
-              if (n > 1440) n = 1440;
-              flags({ loop_interval: n });
-            }}
-          />{" "}
-          min
-        </label>
+        {loopsOn && (
+          <>
+            <label title="Re-queue each sent prompt so a single self-improving prompt cycles forever">
+              <input
+                type="checkbox"
+                className="queue-loop"
+                checked={loop}
+                onChange={(e) => flags({ loop: e.target.checked })}
+              />{" "}
+              Loop (keep re-running)
+            </label>
+            <label
+              className={"queue-loop-timer" + (loop ? "" : " disabled")}
+              title="With Loop on, only re-send every N minutes (0 = re-send as soon as the agent is idle)"
+            >
+              every{" "}
+              <input
+                type="number"
+                className="queue-loop-interval"
+                min={0}
+                max={1440}
+                step={1}
+                defaultValue={loopInterval}
+                disabled={!loop}
+                onChange={(e) => {
+                  let n = parseInt(e.target.value, 10);
+                  if (!(n >= 0)) n = 0;
+                  if (n > 1440) n = 1440;
+                  flags({ loop_interval: n });
+                }}
+              />{" "}
+              min
+            </label>
+          </>
+        )}
         <label title="When the agent hits its usage limit, wait out the window and auto-resume the moment it resets. Turn off to stop the queue when limited instead of waiting.">
           <input
             type="checkbox"

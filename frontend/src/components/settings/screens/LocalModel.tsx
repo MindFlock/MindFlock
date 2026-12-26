@@ -1,10 +1,11 @@
-/** Settings → Local model: run sessions against a model served on this machine.
+/** Settings › Agents › Local model (SPEC §9.3, a drill-in): run sessions
+ * against a model served on this machine, on ui/Card + ui/Row.
  *
  * Removes the paid-subscription barrier and makes the privacy story absolute —
  * with this on, no prompt, diff or file leaves the box. The screen's job is to
  * make that verifiable rather than aspirational, so Test does three things at
  * once: confirms the server answers, lists the models it actually serves (so the
- * model field becomes a dropdown instead of "type the exact tag"), and names
+ * model field becomes a picker instead of "type the exact tag"), and names
  * which installed CLIs can be pointed at it. */
 
 import { useEffect, useState } from "react";
@@ -15,6 +16,12 @@ import { useSettings } from "../useSettings";
 import type { ScreenProps } from "../SettingsDialog";
 import { InfoTip } from "../../InfoTip";
 import { Icon } from "../../../icons";
+import { Button } from "../../ui/Button";
+import { Card } from "../../ui/Card";
+import { Field } from "../../ui/Field";
+import { Picker } from "../../ui/Picker";
+import { Row } from "../../ui/Row";
+import { SettingChoiceRow, SettingSwitchRow, SettingTextRow } from "../rows";
 
 interface ProbeResult {
   ok?: boolean;
@@ -26,15 +33,18 @@ interface ProbeResult {
   default_base_urls?: Record<string, string>;
 }
 
-const RUNTIMES: Array<{ id: string; label: string; hint: string }> = [
+export const RUNTIMES: Array<{ id: string; label: string; hint: string }> = [
   { id: "ollama", label: "Ollama", hint: "ollama serve — the default at :11434" },
   { id: "lmstudio", label: "LM Studio", hint: "Developer → Start Server, at :1234" },
   {
     id: "custom",
-    label: "Other (OpenAI-compatible)",
-    hint: "llama.cpp, vLLM, a LiteLLM proxy — anything serving /v1",
+    label: "Other",
+    hint: "Any OpenAI-compatible server: llama.cpp, vLLM, a LiteLLM proxy",
   },
 ];
+
+/** The agents that can talk to a local model natively. */
+export const LOCAL_MODEL_AGENTS = ["codex", "aider", "goose"];
 
 export function LocalModel(_: ScreenProps) {
   const s = useSettings();
@@ -79,140 +89,121 @@ export function LocalModel(_: ScreenProps) {
   const placeholder = probe?.default_base_urls?.[runtime] || "";
   const models = probe?.models || [];
   const supported = probe?.supported_agents || [];
+  const works = LOCAL_MODEL_AGENTS.map(agentName);
 
   return (
-    <>
-      <p className="set-hint set-block-hint">
-        Works with <strong>{agentName("codex")}</strong>, <strong>{agentName("aider")}</strong> and{" "}
-        <strong>{agentName("goose")}</strong>.
-        <InfoTip>
-          No subscription and no API key, and nothing you type, no diff and no file ever leaves
-          this computer. Those three agents support local models natively; Claude Code talks only
-          to the Anthropic API, so a session on it keeps using that.
-        </InfoTip>
-      </p>
-
-      <div className="set-row set-switch-row" id="lm-enabled-row">
-        <span className="set-label">Use a local model</span>
-        <label className="ca-switch">
-          <input
-            type="checkbox"
-            id="lm-enabled"
-            checked={enabled}
-            onChange={(e) => s.saveField("local_model", "enabled", e.target.checked)}
-          />
-          <span className="ca-slider" />
-        </label>
-      </div>
-
-      <label className="set-row">
-        <span className="set-label">Server</span>
-        <select
-          id="lm-runtime"
-          value={runtime}
-          onChange={(e) => s.saveField("local_model", "runtime", e.target.value)}
-        >
-          {RUNTIMES.map((r) => (
-            <option key={r.id} value={r.id}>
-              {r.label}
-            </option>
-          ))}
-        </select>
-        <span className="set-hint">
-          {RUNTIMES.find((r) => r.id === runtime)?.hint || ""}
+    <Card
+      title="Server and model"
+      sub={`Works with ${works.slice(0, -1).join(", ")} and ${works[works.length - 1]}`}
+      id="lm-card"
+    >
+      <SettingSwitchRow
+        id="lm-enabled-row"
+        group="local_model"
+        field="enabled"
+        label={
+          <>
+            Use a local model
+            <InfoTip>
+              No subscription and no API key, and nothing you type, no diff and no file ever leaves this computer.
+              Those three agents support local models natively; Claude Code talks only to the Anthropic API, so a
+              session on it keeps using that.
+            </InfoTip>
+          </>
+        }
+        help="Sessions talk to a model server on this computer"
+      />
+      <SettingChoiceRow
+        id="lm-runtime"
+        group="local_model"
+        field="runtime"
+        dflt="ollama"
+        options={RUNTIMES.map((r) => ({ value: r.id, label: r.label }))}
+        label="Model server"
+        help={RUNTIMES.find((r) => r.id === runtime)?.hint || ""}
+      />
+      <SettingTextRow
+        key={runtime /* re-seed the placeholder when the runtime's default changes */}
+        id="lm-base-url"
+        group="local_model"
+        field="base_url"
+        wide
+        placeholder={placeholder || "this server's usual address"}
+        label="Server address"
+        help="Blank uses the usual one; another machine on your network works too"
+      />
+      <ModelRow model={model} models={models} onSave={(v) => void s.saveField("local_model", "model", v)} />
+      <Row
+        id="lm-test-row"
+        label="Test connection"
+        help={
+          supported.length
+            ? "Agents here that can use it: " + supported.map(agentName).join(", ")
+            : "Also says which of your installed agents can use it"
+        }
+      >
+        <span className={"test-result" + (probe ? (probe.ok ? " ok" : " bad") : "")} id="lm-test-result" role="status">
+          {testing ? (
+            "testing…"
+          ) : probe ? (
+            probe.ok ? (
+              <>
+                <Icon name="check" size={12} /> {`up at ${probe.base_url} · ${models.length} model(s)`}
+              </>
+            ) : (
+              <>
+                <Icon name="st-failed" size={12} /> {probe.error || "unreachable"}
+              </>
+            )
+          ) : (
+            ""
+          )}
         </span>
-      </label>
+        <Button id="lm-test" size="sm" variant="secondary" disabled={testing} onClick={() => void runTest()}>
+          Test
+        </Button>
+      </Row>
+    </Card>
+  );
+}
 
-      <label className="set-row">
-        <span className="set-label">Base URL</span>
-        <input
-          type="text"
-          id="lm-base-url"
+/** The model: a picker of what the server serves once Test listed them,
+ * else the name typed as the server spells it. */
+function ModelRow({ model, models, onSave }: { model: string; models: string[]; onSave(v: string): void }) {
+  const [v, setV] = useState(model);
+  useEffect(() => setV(model), [model]);
+  return (
+    <Row
+      id="lm-model-row"
+      label="Model"
+      help={models.length ? "Served by your local server right now" : "As your server names it; Test lists what it has"}
+    >
+      {models.length ? (
+        <Picker
+          id="lm-model"
+          label="Model"
+          placeholder="Pick a model…"
+          value={models.includes(model) ? model : null}
+          items={models.map((m) => ({ id: m, label: m }))}
+          onChange={onSave}
+        />
+      ) : (
+        <Field
+          id="lm-model"
+          className="set-text"
+          value={v}
+          placeholder="qwen2.5-coder:7b"
           autoComplete="off"
-          placeholder={placeholder || "leave blank for this server's default"}
-          defaultValue={baseUrl}
-          key={runtime /* re-seed the field when the runtime's default changes */}
-          onBlur={(e) => {
-            if (e.target.value !== baseUrl)
-              s.saveField("local_model", "base_url", e.target.value);
+          spellCheck={false}
+          onChange={setV}
+          onBlur={() => {
+            if (v !== model) onSave(v);
+          }}
+          onKeyDown={(e) => {
+            if (e.key === "Enter") (e.target as HTMLInputElement).blur();
           }}
         />
-        <span className="set-hint">
-          Blank uses the server's documented default. Point it at another machine on
-          your LAN to share one GPU box across a flock.
-        </span>
-      </label>
-
-      <label className="set-row">
-        <span className="set-label">Model</span>
-        {models.length ? (
-          <select
-            id="lm-model"
-            value={models.includes(model) ? model : ""}
-            onChange={(e) => s.saveField("local_model", "model", e.target.value)}
-          >
-            <option value="">Pick a model…</option>
-            {models.map((m) => (
-              <option key={m} value={m}>
-                {m}
-              </option>
-            ))}
-          </select>
-        ) : (
-          <input
-            type="text"
-            id="lm-model"
-            autoComplete="off"
-            placeholder="qwen2.5-coder:7b"
-            defaultValue={model}
-            onBlur={(e) => {
-              if (e.target.value !== model)
-                s.saveField("local_model", "model", e.target.value);
-            }}
-          />
-        )}
-        <span className="set-hint">
-          {models.length
-            ? "Served by your local server right now."
-            : "Exactly as your server names it — press Test to list what it has."}
-        </span>
-      </label>
-
-      <div className="set-row">
-        <span className="test-row">
-          <button
-            type="button"
-            id="lm-test"
-            className="test-btn"
-            disabled={testing}
-            onClick={() => runTest()}
-          >
-            Test connection
-          </button>
-          <span
-            className={"test-result" + (probe ? (probe.ok ? " ok" : " bad") : "")}
-            id="lm-test-result"
-          >
-            {testing
-              ? "testing…"
-              : probe
-                ? probe.ok
-                  ? <>
-                      <Icon name="check" size={12} /> {`up at ${probe.base_url} · ${models.length} model(s)`}
-                    </>
-                  : <>
-                      <Icon name="st-failed" size={12} /> {probe.error || "unreachable"}
-                    </>
-                : ""}
-          </span>
-        </span>
-        <span className="set-hint">
-          {supported.length
-            ? `Installed agents that can use it: ${supported.map(agentName).join(", ")}. ` +
-              "Set a session's agent (or a ticketing source's) to one of those."
-            : "Test also reports which of your installed CLIs can be pointed at it."}
-        </span>
-      </div>
-    </>
+      )}
+    </Row>
   );
 }

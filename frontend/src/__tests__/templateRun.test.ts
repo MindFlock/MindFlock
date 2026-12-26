@@ -22,7 +22,6 @@ const { runTemplateNow } = await import("../lib/templateRun");
 const { runProblem, scheduleLabel, whenLabel } = await import("../lib/templates");
 const {
   TEMPLATES_UI_INIT,
-  TemplatesDialogView,
   cronPreviewLine,
   formFromTemplate,
   cadenceLine,
@@ -35,6 +34,7 @@ const {
 } = await import(
   "../components/dialogs/TemplatesDialog"
 );
+const { ScheduledTabView, setupMenu, timerMenu } = await import("../components/work/ScheduledTab");
 
 beforeEach(() => {
   api.mockReset();
@@ -94,9 +94,9 @@ const T = [
   { name: "loose", prompt: "just a prompt" },
 ];
 
-function view(over: Partial<Parameters<typeof TemplatesDialogView>[0]> = {}) {
+function view(over: Partial<Parameters<typeof ScheduledTabView>[0]> = {}) {
   return renderToStaticMarkup(
-    createElement(TemplatesDialogView, {
+    createElement(ScheduledTabView, {
       templates: T,
       ui: TEMPLATES_UI_INIT,
       form: formFromTemplate(null),
@@ -106,33 +106,31 @@ function view(over: Partial<Parameters<typeof TemplatesDialogView>[0]> = {}) {
       dispatch: () => {},
       onSave: () => {},
       onDelete: () => {},
-      onClose: () => {},
       ...over,
     })
   );
 }
 
-describe("Templates cards", () => {
-  it("every card has Run now; a folder-less one is disabled with the reason ON the card", () => {
+describe("Incoming › Scheduled rows", () => {
+  it("every row has Run now; a folder-less one is disabled with the reason ON the row", () => {
     const html = view();
-    expect(html.match(/btn btn-primary btn-sm tpl-run"/g)?.length).toBe(2);
-    expect(html).toMatch(/disabled="" title="Run now needs a folder"[^>]*><svg class="mf-icon" data-icon="play"[^>]*>[\s\S]*?<\/svg> Run now/);
+    expect(html.match(/>Run now</g)?.length).toBe(2);
+    expect(html).toMatch(/disabled="" title="Run now needs a folder"[^>]*>Run now</);
     // Not only a hover title: a line on the card, with the way to fix it.
     expect(html.match(/class="tpl-needs"/g)?.length).toBe(1);
     expect(html).toContain("Run now and schedules need a folder.");
     expect(html).toContain(">Add one<");
   });
-  it("every card reaches its schedule — Schedule… or, on a scheduled one's strip, Change schedule", () => {
+  it("every row reaches its schedule — Edit schedule… on a timer, Schedule… when it has none", () => {
     const html = view();
-    expect(html.match(/tpl-sched"/g)?.length).toBe(2);
-    const sched = html.slice(html.indexOf('data-name="nightly"'), html.indexOf('data-name="loose"'));
-    expect(sched).toContain('class="sch-strip"');
-    expect(sched).toContain(">Change schedule<");
-    expect(sched).not.toContain(">Schedule…<");
-    const loose = html.slice(html.indexOf('data-name="loose"'));
-    expect(loose).toContain('class="btn btn-secondary btn-sm tpl-sched"');
-    expect(loose).toContain(">Schedule…<");
-    expect(loose).not.toContain("sch-strip");
+    const timer = html.slice(html.indexOf('id="schedule-scheduled"'), html.indexOf('id="schedule-saved"'));
+    expect(timer).toContain('data-name="nightly"');
+    expect(timer).not.toContain('data-name="loose"');
+    expect(html.slice(html.indexOf('id="schedule-saved"'))).toContain('data-name="loose"');
+    const acts = { onSchedule() {}, onSkip() {}, onPause() {}, onEdit() {}, onDelete() {}, busy: false };
+    const words = (es: ReturnType<typeof setupMenu>) => es.filter((e) => "label" in e).map((e) => ("label" in e ? e.label : ""));
+    expect(words(timerMenu(T[0], {}, acts))[0]).toBe("Edit schedule…");
+    expect(words(setupMenu(acts))[0]).toBe("Schedule…");
   });
   it("Schedule… opens the editor with the schedule on", () => {
     // a card's Schedule… is the compact schedule-only row, not the whole form
@@ -191,7 +189,7 @@ describe("Templates cards", () => {
   });
   it("a last-run failure is on the card", () => {
     const html = view({ runs: { runs: { nightly: { last_error: "repo moved" } }, runs_here: true, runs_on: "" } });
-    expect(html).toContain("Last run failed: repo moved");
+    expect(html).toMatch(/class="scd-last is-failed">[\s\S]*?repo moved/);
   });
 });
 

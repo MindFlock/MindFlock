@@ -565,7 +565,12 @@ def test_notify_skips_relayed_copies_and_deep_links_the_approve(monkeypatch):
     monkeypatch.setattr(
         notify,
         "_enabled_rules",
-        lambda: [r for r in notify.NOTIFY_RULES if r["id"] == "device_join"],
+        # A push asks for the phone's switches (T-065), not this computer's.
+        lambda channel=None: [
+            r
+            for r in notify.NOTIFY_RULES
+            if r["id"] == "device_join" and channel == "phone"
+        ],
     )
     addon = notify.NotifyAddon()
     data = {

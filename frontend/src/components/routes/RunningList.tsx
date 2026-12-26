@@ -11,7 +11,10 @@
  * tests". Clicking a row opens its full line (96 px pitch, left-aligned) with
  * the FULL card above it: a failed stop's four actions, Please fix it · Run
  * it again · Skip this stop · Stop here… (Friendly words) [OD-51]. Nothing
- * that needs you is drawn below the steps.
+ * that needs you is drawn below the steps. A finished route's row has "Run
+ * it again" (a menu: where it stopped, the beginning, a stop) and its stops
+ * "Run again from here"; a live route's stops can change for this session
+ * only (RouteActions, T-167).
  *
  * A session on one of the four built-in lane routes (Commit · Push · Open a
  * PR · Merge when green, T-042) has no flight: the lane is its route, and it
@@ -30,6 +33,7 @@ import { pushedDialog } from "../../lib/askPush";
 import { logAnswer } from "../../lib/answerLog";
 import { ROUTE_LABEL, routeOfLane, type Lane } from "../../lib/autopilot";
 import { openBehaviors } from "../../lib/behaviorsFocus";
+import { openScheduledRun } from "../work/ScheduledTab";
 import { cardFace, type FaceButton, type FaceRow } from "../../lib/cardFace";
 import { useCardWordSet } from "../../lib/cardWords";
 import { bandOf, decisionCards, titlesToRead, type DecisionCard as Card, type DecisionOp } from "../../lib/decisions";
@@ -51,6 +55,8 @@ import { AgentLogo } from "../ui/AgentLogo";
 import { Button } from "../ui/Button";
 import { Empty } from "../ui/Empty";
 import { ProgressLine } from "./ProgressLine";
+import { RunAgainButton, runAgainFrom, sessionOnlyEdits } from "./RouteActions";
+import { IdeasRunningRow } from "../work/IdeasTab";
 import "./runningList.css";
 
 // ---- the groups (pure, for tests) ----------------------------------------------
@@ -206,6 +212,8 @@ export type PressPlan =
   | { kind: "op"; op: DecisionOp; text: string; revive: boolean }
   | { kind: "open"; tab?: string }
   | { kind: "behaviors"; plan: string }
+  | { kind: "canvas" }
+  | { kind: "scheduled"; key: string }
   | { kind: "off"; why: string };
 
 /** The plan for pressing `b` on `card` with the words `words` (a note form's,
@@ -234,10 +242,16 @@ export function pressPlan(card: Card, b: FaceButton | FaceRow, words = ""): Pres
       return { kind: "open", tab: "diff" };
     case "verify_open":
       return card.verifyOpen?.op?.op === "verify" ? { kind: "behaviors", plan: card.verifyOpen.op.plan } : { kind: "off", why: "No checks to open" };
+    case "scheduled":
+      return { kind: "scheduled", key: r.key };
     case "end_route":
       return { kind: "op", op: { op: "flight", verb: "cancel" }, text, revive: false };
     case "route":
       return { kind: "op", op: { op: "flight", verb: r.verb }, text, revive: false };
+    case "op":
+      return { kind: "op", op: r.op, text, revive: false };
+    case "canvas":
+      return { kind: "canvas" };
   }
 }
 
@@ -252,6 +266,8 @@ function press(card: Card, b: FaceButton | FaceRow, words: string, inst: Instanc
   if (plan.kind === "off") return void toast(plan.why);
   if (plan.kind === "open") return card.title ? openIt(card.title, plan.tab) : undefined;
   if (plan.kind === "behaviors") return openBehaviors({ planId: plan.plan });
+  if (plan.kind === "canvas") return card.title ? useUi.getState().showSky(card.title) : undefined;
+  if (plan.kind === "scheduled") return openScheduledRun(plan.key);
   const word = b.label.replace(/…$/, "");
   const name = card.title ? windowName(card.title) : "";
   toast(word + (name ? " — " + name : ""));
@@ -368,12 +384,21 @@ function RunRow({ item, inst, open, onToggle, primary, instances, plans }: RowPr
           {name}
           {item.device && <span className="rl-device"> · on {item.device}</span>}
         </button>
-        {!open && item.group !== "needs" && <div className="rl-line">{strip}</div>}
+        {!open && item.group === "working" && <div className="rl-line">{strip}</div>}
+        {!open && item.group === "finished" && (
+          <div className="rl-line rl-line-again">
+            {strip}
+            <span onClick={stop}>
+              <RunAgainButton flight={item.flight} />
+            </span>
+          </div>
+        )}
         {!open && item.group === "finished" && <span className="rl-when">{finishedWords(item.finished)}</span>}
         {!open && item.group === "working" && <Icon name="st-working" size={16} label="Working" />}
         {!open && item.group === "finished" && <Icon name="st-landed" size={16} label="Finished" />}
         {open && (
           <span className="rl-acts" onClick={stop}>
+            {item.group === "finished" && <RunAgainButton flight={item.flight} />}
             <Button size="sm" variant="quiet" onClick={() => openIt(item.title)}>
               Open
             </Button>
@@ -409,6 +434,8 @@ function RunRow({ item, inst, open, onToggle, primary, instances, plans }: RowPr
               onRunAgain={fid && item.group !== "finished" ? (stepId) => void stepRetry(fid, stepId) : undefined}
               onSkip={fid && item.group !== "finished" ? (stepId) => void stepSkip(fid, stepId) : undefined}
               onJump={fid && item.group !== "finished" ? (stepId) => void jumpFlight(fid, stepId, item.title) : undefined}
+              onRunAgainFrom={item.group === "finished" ? runAgainFrom(item.flight) : undefined}
+              sessionOnly={item.group !== "finished" ? sessionOnlyEdits(item.flight, kinds) : undefined}
             />
           )}
         </div>
@@ -466,6 +493,9 @@ export function RunningList({ initialOpen = "" }: RunningListProps) {
           </div>
         ))
       )}
+      {/* Ideas, while "Start ideas by themselves" is on (T-054; T-184 folds
+          it into its Starts by itself group). */}
+      <IdeasRunningRow />
     </section>
   );
 }

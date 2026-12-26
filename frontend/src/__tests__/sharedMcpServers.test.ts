@@ -48,14 +48,16 @@ const render = (i: Info | null, shared: string[] = [], failed = false) =>
 const switchOf = (html: string, name: string) => {
   const start = html.indexOf(`data-mcp-server="${name}"`);
   const rest = html.slice(start);
-  return rest.slice(rest.indexOf("<input"), rest.indexOf("/>", rest.indexOf("<input")) + 2);
+  // The row's ui/Switch: a <button role="switch">.
+  const at = rest.indexOf('<button');
+  return rest.slice(at, rest.indexOf(">", at) + 1);
 };
 
 describe("SharedMcpServersView", () => {
   it("one switch per server, checked only when shared", () => {
     const html = render(info([row({}), row({ name: "excalidraw" })]), ["context7"]);
-    expect(switchOf(html, "context7")).toContain("checked");
-    expect(switchOf(html, "excalidraw")).not.toContain("checked");
+    expect(switchOf(html, "context7")).toContain('aria-checked="true"');
+    expect(switchOf(html, "excalidraw")).toContain('aria-checked="false"');
     expect(html).toContain('aria-label="Share context7 across sessions"');
   });
 
@@ -67,8 +69,8 @@ describe("SharedMcpServersView", () => {
 
   it("shows the trade-off for a risky server", () => {
     const html = render(info([row({ name: "gitnexus", caution: "Works on the folder it starts in." })]));
-    expect(html).toContain('class="mcp-share-caution"');
-    expect(html).toContain("Works on the folder it starts in.");
+    // The caution is the row's help line until it runs shared.
+    expect(html).toMatch(/class="ui-row-help"[^>]*>Works on the folder it starts in\.</);
   });
 
   it("a running shared server says it runs once, for how many sessions", () => {

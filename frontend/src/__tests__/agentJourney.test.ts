@@ -168,8 +168,10 @@ describe("one agent card: status + ONE next action", () => {
       expect(src(f), f).toContain("<AgentCard");
     const coding = src("components/settings/screens/CodingCli.tsx");
     expect(coding).not.toContain("To install or sign in to another, see");
-    // The "another agent" picker reads product names, not raw ids.
-    expect(coding).toContain("agentName(p.name)");
+    // The agent tiles read product names (first run's agentTiles: the
+    // label, else agentName), not raw ids.
+    expect(coding).toContain("agentTiles(setup.data)");
+    expect(coding).toContain("{tile.label}");
     expect(coding).not.toContain('" (default)"');
     // Connections reads the shared product-name map.
     const conns = src("components/settings/screens/Connections.tsx");
@@ -303,7 +305,9 @@ describe("orchestrator leftovers", () => {
     expect(vocab).toContain('SKIP_PERMS_TITLE = "The agent runs commands and edits files without asking you"');
     expect(coding).toContain("SKIP_PERMISSIONS_LABEL = SKIP_PERMS_LABEL");
     expect(coding).toContain("SKIP_PERMISSIONS_TIP = SKIP_PERMS_TITLE");
-    expect(coding).toContain("{SKIP_PERMISSIONS_LABEL}");
+    // Said where a flag skips asking: an agent's own flags, and Ask before it acts when off.
+    expect(coding).toContain('SKIP_PERMISSIONS_LABEL + ": " + SKIP_PERMISSIONS_TIP');
+    expect(coding).toContain('SKIP_PERMISSIONS_LABEL + " for " + skipping.join(", ")');
     // And the chips themselves wear it (New's launch flags and Settings → Agents).
     const chips = src("components/dialogs/FlagChips.tsx");
     expect(chips).not.toContain('"Skip permissions"');

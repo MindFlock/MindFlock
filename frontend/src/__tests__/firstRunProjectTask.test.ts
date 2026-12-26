@@ -274,7 +274,9 @@ describe("step 3: What should it do first?", () => {
     expect(T.landingLine("Claude Code", "health-endpoint")).toBe(
       "Claude Code is working on health-endpoint. Keep working: Needs you tells you when it wants you."
     );
-    expect(TASK_SRC).toContain("toastStore.show({");
+    // the one welcome card in the corner, not a toast (SPEC §10.1, T-085)
+    expect(TASK_SRC).toContain("showWelcome({ agent: agentName(c.agent || made.program || \"\"), title: made.title });");
+    expect(TASK_SRC).not.toContain("toastStore.show({");
     expect(TASK_SRC).toContain("selectSession(made.title)");
   });
 

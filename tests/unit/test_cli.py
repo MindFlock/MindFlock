@@ -10,6 +10,7 @@ import os
 import sys
 import types
 import urllib.error
+from pathlib import Path
 
 import pytest
 
@@ -1034,8 +1035,10 @@ class TestServerDiscovery:
 class _FakeApi:
     """Canned client.get/post with call recording, for the command tests."""
 
-    def __init__(self, monkeypatch, listings, post_result=None):
+    def __init__(self, monkeypatch, listings, post_result=None, decisions=None):
         self.listings = list(listings)  # successive GET /api/instances answers
+        # GET /api/decisions (None: a server without it).
+        self.decisions = decisions
         self.posts = []
         monkeypatch.setattr(client, "discover", lambda *a, **k: "http://127.0.0.1:8765")
         monkeypatch.setattr(client, "get", self._get)
@@ -1045,6 +1048,10 @@ class _FakeApi:
         monkeypatch.setattr(cli.time, "sleep", lambda s: None)
 
     def _get(self, base, path, timeout=None):
+        if path == "/api/decisions":
+            if self.decisions is None:
+                raise client.ClientError("404 Not Found")
+            return self.decisions
         assert path == "/api/instances"
         return self.listings.pop(0) if len(self.listings) > 1 else self.listings[0]
 
@@ -1234,58 +1241,72 @@ class TestNewCommandPolling:
 
 
 class TestLsCommand:
+    """`mindflock ls`: NAME · STATE · SINCE · NEEDS in the sidebar's order,
+    then the one count (SPEC §17.3); STATE is the words table's CLI word."""
+
     _LISTING = [
         {
             "title": "fix-auth",
             "repo": "webapp",
             "status": "running",
             "activity": "working",
-            "stage": "coding",
-            "diff_stat": {"files": 3, "additions": 120, "deletions": 8},
-            "tokens_cost": 0.42,
+            "activity_since": 1000.0,
+        },
+        {
+            "title": "add-redis",
+            "status": "running",
+            "activity": "clarify",
+            "asking": {"kind": "dialog", "dialog": {"command": "uv add redis"}},
         },
         {
             "title": "old-server",
             "repo": "api",
-            "status": "paused",
-            "activity": "idle",
-            "stage": "",
-            # no diff_stat / tokens_cost → columns must be blank, not crash
+            "status": "running",
+            "activity": "offline",
         },
     ]
 
-    def test_table_with_feature_detected_columns(self, monkeypatch, capsys):
+    def test_name_state_since_needs_then_the_one_count(self, monkeypatch, capsys):
+        _FakeApi(
+            monkeypatch,
+            listings=[self._LISTING],
+            decisions={"count": 3, "counts": {"blocked": 1, "trouble": 1, "yours": 1}},
+        )
+        monkeypatch.setattr(cli.time, "time", lambda: 1000.0 + 12 * 60)
+        assert cli.main(["ls"]) == 0
+        lines = capsys.readouterr().out.splitlines()
+        assert lines[0].split() == ["NAME", "STATE", "SINCE", "NEEDS"]
+        row = {ln.split()[0]: ln.split(None, 1)[1] for ln in lines[1:4]}
+        assert row["fix-auth"].split() == ["working", "12", "min"]
+        assert row["add-redis"].split(None, 1) == ["asks", "Allow uv add redis?"]
+        # An agent that closed says the table's word, never "running".
+        assert row["old-server"].strip() == "closed"
+        assert "running" not in "\n".join(lines)
+        assert lines[-1] == "3 need you: 1 waiting · 1 stopped · 1 from your list"
+
+    def test_the_count_from_the_rows_on_a_server_without_cards(
+        self, monkeypatch, capsys
+    ):
         _FakeApi(monkeypatch, listings=[self._LISTING])
         assert cli.main(["ls"]) == 0
-        out = capsys.readouterr().out
-        lines = out.splitlines()
-        assert lines[0].split() == [
-            "TITLE",
-            "REPO",
-            "STATUS",
-            "ACTIVITY",
-            "STAGE",
-            "DIFF",
-            "COST",
-        ]
-        assert "+120 −8" in out
-        assert "$0.42" in out
-        row2 = [ln for ln in lines if ln.startswith("old-server")][0]
-        assert "None" not in row2 and "+" not in row2 and "$" not in row2
+        lines = capsys.readouterr().out.splitlines()
+        assert lines[-1] == "2 need you: 1 waiting · 1 stopped"
 
-    def test_json_flag_dumps_raw(self, monkeypatch, capsys):
+    def test_json_flag_adds_the_state_word(self, monkeypatch, capsys):
         _FakeApi(monkeypatch, listings=[self._LISTING])
         assert cli.main(["ls", "--json"]) == 0
-        assert json.loads(capsys.readouterr().out) == self._LISTING
+        rows = json.loads(capsys.readouterr().out)
+        assert [r["state"] for r in rows] == ["working", "asks", "closed"]
+        assert [{k: v for k, v in r.items() if k != "state"} for r in rows] == (
+            self._LISTING
+        )
 
     def test_empty_listing_hint(self, monkeypatch, capsys):
         _FakeApi(monkeypatch, listings=[[]])
         assert cli.main(["ls"]) == 0
         assert "mindflock new" in capsys.readouterr().out
 
-    def test_a_session_waiting_in_the_launch_gate_says_why_and_where(
-        self, monkeypatch, capsys
-    ):
+    def test_a_session_waiting_or_asleep_says_so(self, monkeypatch, capsys):
         listing = [
             {
                 "title": "w1",
@@ -1294,21 +1315,37 @@ class TestLsCommand:
                 "sleeping": {"since": 1},
                 "waiting_for_memory": {"title": "w1", "why": "cap", "position": 2},
             },
-            # A server before `why`: the cause defaults to memory.
-            {
-                "title": "w2",
-                "activity": "offline",
-                "waiting_for_memory": {"title": "w2", "position": 3},
-            },
             {"title": "z", "activity": "offline", "sleeping": {"since": 1}},
         ]
         _FakeApi(monkeypatch, listings=[listing])
         assert cli.main(["ls"]) == 0
         lines = capsys.readouterr().out.splitlines()
-        row = {ln.split()[0]: ln for ln in lines[1:]}
-        assert "waiting #2 (cap)" in row["w1"] and "sleeping" not in row["w1"]
-        assert "waiting #3 (memory)" in row["w2"]
-        assert "sleeping" in row["z"]
+        row = {ln.split()[0]: ln.split()[1] for ln in lines[1:3]}
+        assert row == {"w1": "waits", "z": "asleep"}
+
+    def test_every_session_says_the_state_the_sidebar_shows(self, monkeypatch, capsys):
+        """The words table's fixture (frontend/src/words/states.fixture.json):
+        vitest checks the sidebar gives each row its `expect`; here `ls` prints
+        that state's CLI word for each, in the same order."""
+        from backend import words
+
+        fixture = Path(__file__).resolve().parents[2] / (
+            "frontend/src/words/states.fixture.json"
+        )
+        cases = json.loads(fixture.read_text(encoding="utf-8"))["rows"]
+        _FakeApi(monkeypatch, listings=[[c["row"] for c in cases]])
+        assert cli.main(["ls"]) == 0
+        lines = capsys.readouterr().out.splitlines()[1 : 1 + len(cases)]
+        assert [ln.split()[:2] for ln in lines] == [
+            [c["row"]["title"], words.state_cli(c["expect"])] for c in cases
+        ]
+
+    def test_help_names_every_state(self, capsys):
+        with pytest.raises(SystemExit):
+            cli.main(["ls", "--help"])
+        out = " ".join(capsys.readouterr().out.split())
+        for word in ("working", "asks", "closed", "waits", "asleep", "landed"):
+            assert word + " (" in out
 
 
 class TestAttachCommand:

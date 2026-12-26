@@ -36,7 +36,7 @@ const { ApiError } = await import("../api/client");
 const ask = await import("../lib/ask");
 const { askQueue, askSuppressed, AskMemory, askingOf, askKindLabel, nextAfter, stepAsk, openAsk, TYPED_RECENTLY_MS, EVENT_ASK_GRACE_MS } = ask;
 const { askKeyPick, letterOption, sendFailure } = await import("../components/dialogs/AskDialog");
-const { desktopNoteFor, desktopNotify, openNotifyTarget, SESSION_TARGET } = await import("../lib/desktopNotify");
+const { desktopNoteFor, desktopNotify, openNotifyTarget, SESSION_TARGET, DECISIONS_TARGET } = await import("../lib/desktopNotify");
 const { deriveSessionState } = await import("../lib/sessionState");
 const { attentionItems, askedQuestion } = await import("../components/sidebar/ordering");
 const { needsAttention } = await import("../components/outbox/outbox");
@@ -495,16 +495,17 @@ describe("a question in words reads Question, like a dialog", () => {
 // --- Notifications ------------------------------------------------------------------ //
 
 describe("the OS notification and the toast", () => {
-  it("a dialog and a question: '[3] name needs you: Question' (Permission once its row shows a dialog), the question as the body, the click opens its ask", () => {
+  it("a dialog and a question: '[3] name needs you: Question' (Permission once its row shows a dialog), the question as the body, the click opens Needs you on its card", () => {
     useUi.setState({ railOrder: ["x", "y", "bot"] });
     expect(desktopNoteFor("session.question", { text: "Use Postgres or SQLite?" }, { session: "bot" })).toEqual({
       title: "[3] bot needs you: Question",
       body: "Use Postgres or SQLite?",
-      target: SESSION_TARGET + "bot",
+      target: DECISIONS_TARGET + "bot",
     });
-    expect(desktopNoteFor("session.activity_changed", { question: "Allow git push?" }, { session: "bot", new: "clarify" })).toMatchObject({
+    expect(desktopNoteFor("session.activity_changed", { question: "Allow git push?" }, { session: "bot", new: "clarify" })).toEqual({
       title: "[3] bot needs you: Question",
       body: "Allow git push?",
+      target: DECISIONS_TARGET + "bot",
     });
     expect(desktopNoteFor("session.activity_changed", {}, { session: "bot", new: "idle" })).toBeNull();
     expect(desktopNoteFor("session.activity_changed", {}, { session: "bot", new: "clarify" })?.body).toMatch(/dialog/);
@@ -523,7 +524,17 @@ describe("the OS notification and the toast", () => {
     }
   });
 
-  it("the click selects the session and opens the pop-up on it", () => {
+  it("the click opens Needs you on that session's card — not the session, no pop-up (SPEC §6.6)", () => {
+    useUi.setState({ view: "grid", openDialog: null, dialogTarget: null } as never);
+    vi.mocked(selectSession).mockClear();
+    openNotifyTarget(DECISIONS_TARGET + "bot");
+    expect(useUi.getState().view).toBe("decisions");
+    expect(useUi.getState().deckStart).toMatchObject({ target: "bot" });
+    expect(useUi.getState().openDialog).toBeNull();
+    expect(selectSession).not.toHaveBeenCalled();
+  });
+
+  it("the tray's session:<title> still opens that session, with its ask pop-up", () => {
     openNotifyTarget(SESSION_TARGET + "bot");
     expect(selectSession).toHaveBeenCalledWith("bot", { noKeyboard: true });
     expect(useUi.getState()).toMatchObject({ openDialog: "ask", dialogTarget: "bot" });
@@ -531,6 +542,9 @@ describe("the OS notification and the toast", () => {
 
   it("the shell accepts a session target and flashes; the browser addon leaves these to it", () => {
     expect(MAIN_JS).toMatch(/SESSION_TARGET = \/\^session:/);
+    // Needs you on a card: the shell passes decisions:[<title>] through.
+    expect(MAIN_JS).toMatch(/DECISIONS_TARGET = \/\^decisions:\[\^\\n\]\{0,512\}\$\//);
+    expect(MAIN_JS).toMatch(/SESSION_TARGET\.test\(s\) \|\| DECISIONS_TARGET\.test\(s\) \? s : ''/);
     expect(MAIN_JS).toMatch(/const target = notifyTarget\(opts\.target\)/);
     expect(MAIN_JS).toMatch(/flashFrame\(true\)/);
     expect(NOTIFY_JS).toMatch(/DESKTOP_OWNED = new Set\(\[[^\]]*"session\.question"/);
@@ -538,11 +552,15 @@ describe("the OS notification and the toast", () => {
     expect(NOTIFY_JS).toMatch(/window\.mfnotify && desktopOwned\(env\)/);
   });
 
-  it("a toast for session.question like clarify, behind needs_input; the click opens the ask", () => {
+  it("a toast for session.question like clarify, behind needs_input; the click opens Needs you on its card", () => {
     const c = code("components/EventToasts.tsx");
     expect(c).toMatch(/ev\.subscribe\("session\.question"/);
     expect(c).toMatch(/notifyOnce\(env\.session, "question"/);
-    expect(c).toMatch(/openAskFromToast\(env\.session\)/);
+    expect(c).toMatch(/notifyOnce\(env\.session, "question", [^\n]*\{\s*icon: "st-asks",\s*onClick: \(\) => openCardFromToast\(env\.session\),/);
+    expect(c).toMatch(/notifyOnce\(env\.session, "clarify", [^\n]*\{\s*icon: "st-asks",\s*onClick: \(\) => openCardFromToast\(env\.session\),/);
+    expect(c).toMatch(/notifyOnce\(env\.session, "offline", [^\n]*\{\s*icon: "st-offline",\s*onClick: \(\) => openCardFromToast\(env\.session\),/);
+    expect(c).toMatch(/function openCardFromToast\(title: string\) \{\s*openNeedsYouAt\(title\);\s*\}/);
+    expect(c).not.toMatch(/openAsk\(/);
     expect(c.match(/desktopNotify\(env\.event, [^)]*env\)/g)?.length).toBeGreaterThanOrEqual(2);
   });
 });
@@ -780,7 +798,9 @@ describe("Settings → Notifications", () => {
     expect(await ask.saveProseQuestions(false)).toBe(false); // an older server sends nothing: off
     const c = code("components/settings/screens/Notifications.tsx");
     expect(c).toContain('id="notif-prose-questions"');
-    expect(c).toMatch(/<AskPopupRow \/>\s*<ProseQuestionsRow \/>/);
+    // SPEC §9.3: the ask card is in Where alerts go, the count in More options.
+    expect(c).toMatch(/<AskPopupRow \/>\s*<\/Card>/);
+    expect(c).toMatch(/more=\{\{[\s\S]*<ProseQuestionsRow \/>/);
     const copy = code("components/settings/screens/notifyCopy.ts");
     expect(copy).toContain("PROSE_QUESTIONS_LABEL");
     expect(copy).toMatch(/Off: only a real prompt counts/);
@@ -790,10 +810,11 @@ describe("Settings → Notifications", () => {
     const c = code("components/settings/screens/Notifications.tsx");
     expect(c).toContain('id="notif-ask-popup"');
     expect(c).toMatch(/<AskPopupRow \/>/);
-    expect(c).toMatch(/rule\.id === "needs_input" &&/);
+    expect(c).toMatch(/rule\.id === "needs_input" \? \[desc, NEEDS_INPUT_EXTRA\]/);
     const copy = src("components/settings/screens/notifyCopy.ts");
-    expect(copy).toContain("Pop up a session's permission and choice prompts in the middle of the screen");
-    expect(copy).toMatch(/question the agent asks in plain words/);
+    expect(copy).toContain('ASK_POPUP_LABEL = "Show a card when asked"');
+    expect(copy).toContain("It never takes your typing. Click it, or press Alt+A, to answer with keys");
+    expect(copy).toMatch(/a question asked in plain words at the end of a reply/);
     const search = src("components/palette/settingsSearch.ts");
     expect(search).toMatch(/"question"[\s\S]*"pop up"[\s\S]*"ask"[\s\S]*anchor: "#notif-ask-row"/);
   });

@@ -18,6 +18,11 @@
        mobile.js syncTheme then adopts the server's prefs.theme (your choice on
        any device) over this browser's copy. -->
   <script>try{var _t=localStorage.getItem('cs_theme');if(_t==='light'||(_t!=='dark'&&window.matchMedia&&window.matchMedia('(prefers-color-scheme: light)').matches))document.documentElement.classList.add('light');}catch(e){}</script>
+  <!-- Which page before first paint (mobile-flock.js layoutOf says the same,
+       keep in step): html.v1 is the 1.0 Home and its tokens (the default);
+       ?layout=classic (or ⋯ › Classic layout) is 0.24's Home, kept one
+       release; ?layout=one the page before the Flock. -->
+  <script>try{var _q=new URLSearchParams(location.search).get('layout'),_m=localStorage.getItem('mf_m_layout');if(_q!=='classic'&&_q!=='flock'&&_q!=='one'&&(_q==='v1'||(_m!=='classic'&&_m!=='classic-home')))document.documentElement.classList.add('v1');}catch(e){document.documentElement.classList.add('v1');}</script>
   <script>try{var _a=localStorage.getItem('cs_accent');if(_a)document.documentElement.setAttribute('data-accent',_a);var _s=localStorage.getItem('cs_surface');if(_s)document.documentElement.setAttribute('data-surface',_s);}catch(e){}</script>
   <link rel="icon" type="image/png" href="/favicon.png" />
   <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
@@ -27,7 +32,10 @@
 </head>
 <body>
   <div id="app">
-    <!-- Home (mobile.js FLOCK, mobile-flock.js): the To-do / Ready to check
+    <!-- Home, 1.0 (mobile-home.js, the default): the logo and its status
+         line, the loop's three pills, the Needs you block, then Working and
+         Quiet as rows like the desktop sidebar's.
+         Home, 0.24 (?layout=classic; mobile.js FLOCK, mobile-flock.js): the To-do / Ready to check
          summary line, every session that needs you, then Working and Quiet
          (or a header per device, workers folded under their session) — and
          the box at the bottom starts a new one. No terminal is attached here. ?layout=classic hides it and
@@ -41,6 +49,10 @@
         </div>
         <button type="button" id="home-new" aria-label="New session"><span aria-hidden="true">+</span></button>
         <button type="button" id="home-menu" aria-label="More">⋯</button>
+        <!-- 1.0 (mobile-home.js): the loop as three pills, each opening its
+             list, and the status line "6 working · Claude 42%". -->
+        <nav id="home-loop" aria-label="Your work"></nav>
+        <div id="home-status" aria-live="polite"></div>
       </header>
       <div id="home-note" class="hidden" role="status"></div>
       <div id="home-list"></div>
@@ -720,6 +732,9 @@
   <!-- The Flock layout's rules (Home groups, the next git step, which screen
        is on and where typing goes) — pure, checked by node in verify/. -->
   <script src="/mobile-flock.js"></script>
+  <!-- The 1.0 Home (the head's pills and status line, the Needs you block,
+       the rows); after the rules, before mobile.js. -->
+  <script src="/mobile-home.js"></script>
   <!-- Home's Ready to check group (a seam: drop this line and the group goes). -->
   <script src="/mobile-review.js"></script>
   <!-- Home's To-do group (a seam: drop this line and the group goes). -->

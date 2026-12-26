@@ -15,6 +15,7 @@ import FOLDER from "../components/dialogs/newSession/FolderPicker.tsx?raw";
 import WORKSPACE from "../components/dialogs/newSession/WorkspaceFold.tsx?raw";
 import PROMPT from "../components/dialogs/newSession/PromptFold.tsx?raw";
 import TEMPLATES_DIALOG from "../components/dialogs/TemplatesDialog.tsx?raw";
+import SCHEDULED_TAB from "../components/work/ScheduledTab.tsx?raw";
 import TEMPLATE_EDITOR from "../components/dialogs/TemplateEditor.tsx?raw";
 import PROMPTS_DIALOG from "../components/dialogs/PromptsDialog.tsx?raw";
 import FASTTRACK from "../components/dialogs/FastTrackChoice.tsx?raw";
@@ -203,8 +204,8 @@ describe("one vocabulary and one set of controls, New and Templates", () => {
   it("the Templates editor draws the New form's where-it-works controls", () => {
     for (const c of ["<WorksInGroup", "<ProvisionCheck", "<StrategyPicker", "<InitRepoCheck"])
       expect(TEMPLATE_EDITOR).toContain(c);
-    expect(TEMPLATES_DIALOG).toContain("<TemplateEditor");
-    for (const src of [TEMPLATES_DIALOG, TEMPLATE_EDITOR]) {
+    expect(SCHEDULED_TAB).toContain("<TemplateEditor");
+    for (const src of [TEMPLATES_DIALOG, SCHEDULED_TAB, TEMPLATE_EDITOR]) {
       expect(src).not.toContain("Provisioned worktree");
       expect(src).not.toContain("Create a git repo in the folder");
     }

@@ -8,6 +8,7 @@ import { toast } from "../../../lib/toast";
 import type { ScreenProps } from "../SettingsDialog";
 import { useSetup } from "../../setup/useSetup";
 import { InfoTip } from "../../InfoTip";
+import { useExperiment } from "../../../lib/experiments";
 
 /** Reveal-in-file-manager bridge — present only inside the desktop shell. */
 function shellShowItem(): ((p: string) => Promise<{ ok?: boolean }>) | undefined {
@@ -31,6 +32,8 @@ export function logViewText(text: string | null, exists: boolean, failed: boolea
 }
 
 export function SystemLogs({ onOpenSysLogsPane }: ScreenProps) {
+  // "Open as pane": Settings › Experimental › Logs as a pane.
+  const asPane = useExperiment("logs-pane");
   const [sources, setSources] = useState<Array<{ name: string; label: string; path?: string }>>([]);
   const [selected, setSelected] = useState("server");
   /** The last log text that loaded (null = none yet). A failed refresh keeps
@@ -158,15 +161,17 @@ export function SystemLogs({ onOpenSysLogsPane }: ScreenProps) {
         >
           Copy log
         </button>
-        <button
-          type="button"
-          id="logs-open-pane"
-          className="test-btn"
-          title="Open the log as a live pane on the main window"
-          onClick={onOpenSysLogsPane}
-        >
-          Open as pane
-        </button>
+        {asPane && (
+          <button
+            type="button"
+            id="logs-open-pane"
+            className="test-btn"
+            title="Open the log as a live pane on the main window"
+            onClick={onOpenSysLogsPane}
+          >
+            Open as pane
+          </button>
+        )}
         <label className="logs-follow" title="Re-fetch the log every 3s">
           <input type="checkbox" id="logs-follow" checked={follow} onChange={(e) => setFollow(e.target.checked)} />{" "}
           Auto-refresh

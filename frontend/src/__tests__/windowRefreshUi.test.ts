@@ -22,7 +22,7 @@ describe("the window-refresh settings block", () => {
 
   it("saves the anchor time as anchor_time, once typing pauses", () => {
     const anchor = tagsWithId(CODING, "wr-anchor")[0];
-    expect(anchor.text).toContain('anchorSave.schedule(e.target.value || "")');
+    expect(anchor.text).toContain('anchorSave.schedule(v || "")');
     expect(anchor.text).toContain("anchorSave.flush()");
     expect(CODING).toContain("save({ anchor_time: v }, anchorEl.current)");
   });

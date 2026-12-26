@@ -32,6 +32,7 @@
  */
 import { create } from "zustand";
 import { inShell } from "./shell";
+import { experimentOn } from "./experiments";
 
 export const POPOUT_PARAM = "popout";
 /** A whole view's window: `?popview=sky` / `?popview=todo`. */
@@ -191,9 +192,10 @@ export function popoutSupported(): boolean {
 
 /** Whether this window can put a whole VIEW in a window: as
  * {@link popoutSupported}, and in the desktop app a shell that knows views
- * (preload `mfwin.views`). */
+ * (preload `mfwin.views`), while Settings › Experimental › Views in their own
+ * window is on (lib/experiments). */
 export function viewPopoutSupported(): boolean {
-  if (!popoutSupported()) return false;
+  if (!popoutSupported() || !experimentOn("own-window")) return false;
   return !inShell() || !!bridge()?.views;
 }
 

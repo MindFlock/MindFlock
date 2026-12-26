@@ -168,6 +168,9 @@ export type NewWorkWindowProps = {
   onCancel(): void;
   onIdea(): void;
   onSchedule(s: ScheduleFields): void;
+  /** Open with "Schedule it instead…" already chosen (Incoming ›
+   * Scheduled's "+ Schedule a task"). */
+  scheduleFirst?: boolean;
   onClose(): void;
   titleId?: string;
   /** The dialog's tour ("?"), beside the ×. */
@@ -175,16 +178,19 @@ export type NewWorkWindowProps = {
 };
 
 export function NewWorkWindow(p: NewWorkWindowProps) {
-  const [sched, setSched] = useState<ScheduleFields | null>(null);
+  const [sched, setSched] = useState<ScheduleFields | null>(p.scheduleFirst ? DEFAULT_SCHEDULE : null);
   const split = useMenuTrigger<HTMLButtonElement>();
   const has = !!p.text.trim();
   const sending = !!p.sendTo;
   const canGo = has && !p.busy && !p.unknownName;
   const localBox = useRef<HTMLTextAreaElement | null>(null);
   const boxRef = p.boxRef ?? localBox;
-  // The schedule fields close when the box empties.
+  // The schedule fields close when the box empties (not while it starts
+  // empty: "+ Schedule a task" opens on them).
+  const hadText = useRef(has);
   useEffect(() => {
-    if (!has) setSched(null);
+    if (!has && hadText.current) setSched(null);
+    hadText.current = has;
   }, [has]);
 
   const onKey = (e: KeyboardEvent<HTMLTextAreaElement>) => {

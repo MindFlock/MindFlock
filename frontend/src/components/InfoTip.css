@@ -43,8 +43,8 @@ button.infotip-btn:focus-visible {
 }
 
 /* A dialog's "?" (HelpTip, in DialogHead's title row): the round outlined
-   "?" a tour's button draws there (.tour-btn, CoachTour.css), so a dialog
-   with help text and one with a tour read the same. */
+   "?" the Overview's guide button draws (.tour-btn, CoachTour.css), so
+   every "?" reads the same. */
 button.infotip-btn.infotip-help {
   flex: none;
   width: 24px;

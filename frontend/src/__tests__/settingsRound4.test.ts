@@ -1,6 +1,7 @@
 /** Settings, round 4 (ux-lab round3/settings/report.md):
- *  - basic mode shows a power-user fold CLOSED, never hides it (the 2026-12
- *    settings sweep: rare settings fold, they don't disappear);
+ *  - a power-user fold is shown CLOSED, never hidden (the 2026-12 settings
+ *    sweep: rare settings fold, they don't disappear; since T-061 there is
+ *    no mode at all, so it is closed for everyone until opened);
  *  - phone alerts: "Set up" saves a real topic, the placeholder is no longer
  *    a random name that changes every visit, "Send a test" says why it waits;
  *  - every save marks its control "✓ Saved" (savedCue.ts), number fields
@@ -26,39 +27,35 @@ vi.stubGlobal("localStorage", {
   },
 });
 
-const { AdvancedFold, SettingsModeCtx } = await import("../components/settings/settingsMode");
+const { AdvancedFold } = await import("../components/settings/settingsMode");
 const { numberFieldError } = await import("../components/settings/useSettings");
 const { flashSaved, noteTouched } = await import("../components/settings/savedCue");
-const { ntfyTestBlocked } = await import("../components/settings/screens/Notifications");
+const { ntfyTestBlocked, testLine } = await import("../components/settings/screens/Notifications");
 const { SettingsSearch } = await import("../components/settings/SettingsSearch");
 const { SettingsPage: SettingsDialog } = await import("../components/settings/SettingsPage");
 const { useUi } = await import("../state/store");
 const { QueryClient, QueryClientProvider } = await import("@tanstack/react-query");
 
-function fold(advanced: boolean, basic = false): string {
+function fold(basic = false): string {
   return renderToStaticMarkup(
-    createElement(
-      SettingsModeCtx.Provider,
-      { value: advanced },
-      createElement(AdvancedFold, { id: "x-fold", basic, children: createElement("span", null, "power row") })
-    )
+    createElement(AdvancedFold, { id: "x-fold", basic, children: createElement("span", null, "power row") })
   );
 }
 
 describe("AdvancedFold", () => {
-  it("is a closed fold in basic mode, not nothing", () => {
-    const html = fold(false);
+  it("is a closed fold, not nothing", () => {
+    const html = fold();
     expect(html).toContain('id="x-fold"');
     expect(html).toContain("power row");
     expect(html).not.toMatch(/<details[^>]*open/);
   });
-  it("is an open fold in advanced mode", () => {
-    const html = fold(true);
-    expect(html).toMatch(/<details[^>]*id="x-fold"[^>]*open/);
-    expect(html).toContain("power row");
+  it("an old saved 'Show all settings' no longer opens it", () => {
+    store.mf_settings_advanced = "true";
+    expect(fold()).not.toMatch(/<details[^>]*open/);
+    delete store.mf_settings_advanced;
   });
-  it("`basic` keeps it on a basic screen, closed", () => {
-    const html = fold(false, true);
+  it("`basic` changes nothing: still closed", () => {
+    const html = fold(true);
     expect(html).toContain('id="x-fold"');
     expect(html).not.toMatch(/<details[^>]*open/);
   });
@@ -129,7 +126,7 @@ describe("phone alerts (ntfy)", () => {
   const n = () => src("components/settings/screens/Notifications.tsx");
   it("Set up generates AND saves a topic when none is saved", () => {
     expect(n()).toContain("setSetupTick((n) => n + 1);");
-    expect(n()).toContain("<Ntfy onChange={(v) => setPhoneOn(!!v.enabled)} setup={setupTick} />");
+    expect(n()).toContain("<Ntfy onChange={notePhone} setup={setupTick} />");
     expect(n()).toContain("if (view.topic || !view.suggested_topic) return;");
     expect(n()).toContain('void save({ topic: view.suggested_topic }, document.getElementById("ntfy-topic"));');
   });
@@ -143,7 +140,12 @@ describe("phone alerts (ntfy)", () => {
   it("Send a test says why it waits", () => {
     expect(ntfyTestBlocked("", false)).toBe("Needs a topic first: press Generate.");
     expect(ntfyTestBlocked("mindflock-abc", false)).toBe("");
-    expect(n()).toContain('id="ntfy-test-why"');
+    // Why it waits is the row's own help line, not a second line beside it.
+    expect(n()).toContain('<Row id="ntfy-test-row" label="Send a test" help={testLine(testBlocked, verdict, last)}>');
+    expect(testLine("Needs a topic first: press Generate.", null, {})).toBe("Needs a topic first: press Generate.");
+    expect(testLine("", { ok: true, text: "Sent — check your phone." }, { ts: 1, ok: false })).toBe("Sent — check your phone.");
+    expect(testLine("", null, { ts: 1, ok: false, error: "401" })).toBe("Last push failed: 401");
+    expect(testLine("", null, {})).toBe("One push to the topic above");
   });
 });
 
@@ -155,7 +157,7 @@ describe("Search settings…", () => {
     expect(html).toContain('aria-label="Search settings"');
     const f = src("components/settings/SettingsSearch.tsx");
     expect(f).toContain('from "../palette/settingsSearch"');
-    expect(f).toContain("searchSettings(query, 8)");
+    expect(f).toContain("searchSettings(query, SEARCH_LIMIT)");
     expect(f).toContain("revealInSettings(e.anchor);");
   });
 });
@@ -206,7 +208,7 @@ describe("Workspace: where worktrees live", () => {
   });
   it("points at Intake for worktree/clone (moved there with the rest of ticket setup)", () => {
     expect(w()).not.toMatch(/group="engine"\s+field="mode"/);
-    expect(w()).toMatch(/<SetInIntake\s+id="workspace-copy-mode"[\s\S]{0,200}selector="#ik-copy-mode"/);
+    expect(w()).toMatch(/<Row\s+id="workspace-copy-mode"[\s\S]{0,400}openIntakeAt\("autostart", "#ik-copy-mode"\)/);
     expect(code("components/settings/screens/Advanced.tsx")).not.toContain('field="mode"');
     expect(code("components/intake/AutoStartSwitches.tsx")).toMatch(/group="engine"\s+field="mode"/);
   });

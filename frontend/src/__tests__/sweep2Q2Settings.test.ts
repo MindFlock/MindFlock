@@ -36,12 +36,13 @@ function expectRetryLine(path: string, sentence: string, retry: string) {
 describe("#5 deleting a custom agent asks first", () => {
   const src = () => flat(SCREENS + "Providers.tsx");
 
-  it("Delete opens an inline confirm instead of deleting", () => {
-    expect(src()).toContain("onClick={() => setConfirmDel(row.name)}");
+  it("Delete (the row's ⋯) opens a ui/Confirm instead of deleting", () => {
+    expect(src()).toContain("onDelete={() => setConfirmDel(row.name)}");
+    expect(src()).toContain('label: "Delete", icon: "trash" as const, danger: true, onSelect: onDelete');
     expect(src()).not.toContain("onClick={() => del(row.name)}");
-    expect(src()).toContain('title={"Delete custom agent " + agentName(row.name) + "?"}');
+    expect(src()).toContain('<Confirm title={"Delete custom agent " + agentName(row.name) + "?"}');
     expect(src()).toContain('body="Its file is removed."');
-    expect(src()).toContain('confirmLabel={delBusy ? "Deleting…" : "Delete"}');
+    expect(src()).toContain('verb={delBusy ? "Deleting…" : "Delete"} destructive');
     expect(src()).toContain("onConfirm={() => void del(row.name)} onCancel={() => setConfirmDel(null)}");
   });
 
@@ -86,22 +87,33 @@ describe("#18 revoking a guest link asks first", () => {
 describe("#19 a save reports once, by the control", () => {
   it("Agent MCP and failure notes no longer toast before the save answers", () => {
     const orch = flat(SCREENS + "AgentOrchestration.tsx");
-    expect(orch).toContain('onChange={(e) => void s.saveField("general", "agent_mcp", e.target.checked)}');
+    expect(orch).toContain('<Switch checked={on} onChange={(v) => void s.saveField("general", "agent_mcp", v)} />');
     expect(orch).not.toContain("Agent MCP on —");
+    // The failure-notes switch is the row kit's: it saves on change and the
+    // save itself cues by the row (settings/rows.tsx SettingSwitchRow).
     const ws = flat(SCREENS + "Workspace.tsx");
-    expect(ws).toContain('onChange={(e) => void s.saveField("repository", "fasttrack_failure_notes", e.target.checked)}');
+    expect(ws).toMatch(/<SettingSwitchRow\s+id="workspace-failure-notes"\s+group="repository"\s+field="fasttrack_failure_notes"/);
+    expect(flat("components/settings/rows.tsx")).toContain("<Switch checked={on} onChange={(v) => void s.saveField(group, field, v)} />");
     expect(ws).not.toContain("MindFlock will tell the agent what failed");
   });
 
   it("Appearance's switches and minute fields cue inline, toast only as the fallback", () => {
     const src = flat(SCREENS + "Appearance.tsx");
-    for (const t of ['"Reduce motion on"', '"Birds in the Overview on"', '"Break reminder on — every "', '"Idle flock on — after "']) {
+    // Each cues by its own row (savedAt → flashSaved on the row's id), and
+    // toasts only when that row is gone.
+    for (const [t, row] of [
+      ['"Reduce motion on"', "prefs.reduce_motion"],
+      ['SKY_BIRDS_LABEL + " on"', "appearance-sky-birds"],
+      ['"Break reminder on — every "', "prefs.break_on"],
+      ['"Idle flock on — after "', "prefs.idle_flock"],
+    ]) {
       const at = src.indexOf(t);
       expect(at).toBeGreaterThan(0);
-      expect(src.slice(Math.max(0, at - 80), at)).toContain("if (!flashSaved(e.target))");
+      expect(src.slice(Math.max(0, at - 80), at)).toContain(`if (!savedAt("${row}"))`);
     }
-    expect(src).toContain('if (!flashSaved(el) && on) toast("Break reminder every " + next + " min");');
-    expect(src).toContain('if (!flashSaved(el) && on) toast("Idle flock after " + next + " min");');
+    expect(src).toContain('if (!savedAt("prefs.break_on") && on) toast("Break reminder every " + n + " min");');
+    expect(src).toContain('if (!savedAt("prefs.idle_flock") && on) toast("Idle flock after " + n + " min");');
+    expect(flat("components/settings/rows.tsx")).toContain("return flashSaved(document.getElementById(id));");
   });
 
   it("IDE auto-adopt cues inline and its failure says why", () => {

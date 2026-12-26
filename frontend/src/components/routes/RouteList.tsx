@@ -1,5 +1,5 @@
 /** Routes › Saved, the left list (SPEC §7.2): "Find a route", **New route**
- * (Blank · Describe it in a sentence · Duplicate…), then "In your picker ★"
+ * (Blank · Describe it in a sentence · Duplicate… · Import…, RouteFileIO), then "In your picker ★"
  * (the starred routes in their picker order) and "More" (every other one).
  *
  * Each item: the name, its stop glyphs in a row at a fixed pitch (so a longer
@@ -20,6 +20,7 @@ import { catalogMatch } from "../../lib/stopCatalog";
 import { Field } from "../ui/Field";
 import { Button } from "../ui/Button";
 import { Menu, useMenuTrigger, type MenuEntry } from "../ui/Menu";
+import { importEntry } from "./RouteFileIO";
 import { starredRoutes } from "./RoutePicker";
 import "./routeEditor.css";
 
@@ -108,6 +109,8 @@ export type RouteListViewProps = {
   onBlank(): void;
   onDescribe(): void;
   onDuplicate(id: string): void;
+  /** New route ▾ › Import… (a route file, RouteFileIO). */
+  onImport?(): void;
   /** The search, for a test to draw a filtered list. */
   initialQuery?: string;
 };
@@ -138,7 +141,7 @@ export function RouteListView(props: RouteListViewProps) {
     <nav className="re-list" aria-label="Saved routes">
       <div className="re-list-head">
         <Field icon="search" value={query} onChange={setQuery} label="Find a route" placeholder="Find a route" className="re-find" />
-        <NewRouteButton plans={plans} onBlank={props.onBlank} onDescribe={props.onDescribe} onDuplicate={props.onDuplicate} />
+        <NewRouteButton plans={plans} onBlank={props.onBlank} onDescribe={props.onDescribe} onDuplicate={props.onDuplicate} onImport={props.onImport} />
       </div>
       {groups.picker.length > 0 && (
         <>
@@ -160,12 +163,12 @@ export function RouteListView(props: RouteListViewProps) {
 }
 
 /** The New route menu's rows: Blank · Describe it in a sentence · Duplicate ›
- * (every saved route). */
+ * (every saved route) · Import… (when the page can import). */
 export function newRouteEntries(
   plans: readonly Pick<FlightPlan, "id" | "name">[],
-  on: { onBlank(): void; onDescribe(): void; onDuplicate(id: string): void }
+  on: { onBlank(): void; onDescribe(): void; onDuplicate(id: string): void; onImport?(): void }
 ): MenuEntry[] {
-  return [
+  const rows: MenuEntry[] = [
     { id: "blank", label: "Blank", icon: "plus", detail: "One stop: the agent works", onSelect: on.onBlank },
     { id: "describe", label: "Describe it in a sentence", icon: "edit", onSelect: on.onDescribe },
     {
@@ -176,9 +179,11 @@ export function newRouteEntries(
       submenu: plans.map((p) => ({ id: "dup:" + p.id, label: p.name, onSelect: () => on.onDuplicate(p.id) })),
     },
   ];
+  if (on.onImport) rows.push(importEntry(on.onImport));
+  return rows;
 }
 
-function NewRouteButton(p: { plans: readonly FlightPlan[]; onBlank(): void; onDescribe(): void; onDuplicate(id: string): void }) {
+function NewRouteButton(p: { plans: readonly FlightPlan[]; onBlank(): void; onDescribe(): void; onDuplicate(id: string): void; onImport?(): void }) {
   const m = useMenuTrigger();
   return (
     <>

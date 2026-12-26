@@ -63,7 +63,7 @@ export function fuzzyScore(query: string, text: string): number {
 export const SYNONYMS: Array<[string, string]> = [
   ["New session", "create start add agent task"],
   ["Keyboard shortcuts", "help keys hotkeys keyboard"],
-  ["Tour", "help intro welcome guide how getting started"],
+  ["Show the welcome again", "help intro tour guide how getting started"],
   ["Open Setup checklist", "install setup get started onboarding sign in login"],
   ["Open Doctor", "install fix health check dependencies missing tools"],
   ["Open Settings", "preferences options config configure"],

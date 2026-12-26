@@ -92,12 +92,16 @@ describe("session.message: toasts, and only results reach the bell", () => {
 describe("Settings: the attach switch and the scope select", () => {
   it("binds general.agent_mcp and general.agent_mcp_scope", () => {
     const rows = fn("components/settings/screens/AgentOrchestration.tsx", "AgentMcpRows");
-    expect(rows).toContain("Give agents the MindFlock MCP (agent-to-agent messaging and orchestration)");
-    expect(has(rows, 's.get("general", "agent_mcp")')).toBe(true);
-    expect(has(rows, 's.saveField("general", "agent_mcp", e.target.checked)')).toBe(true);
-    expect(has(rows, '<SettingField group="general" field="agent_mcp_scope" options={AGENT_MCP_SCOPE_OPTIONS} />')).toBe(
-      true
-    );
+    // SPEC §9.3: the switch is Agent teams › Workers › "Allow workers"; its
+    // tip still says what it attaches.
+    expect(rows).toContain("Allow workers");
+    expect(rows).toContain("(agent-to-agent messaging and orchestration)");
+    expect(has(rows, 'storedOn(s.get("general", "agent_mcp"), true)')).toBe(true);
+    expect(has(rows, 's.saveField("general", "agent_mcp", v)')).toBe(true);
+    const scope = fn("components/settings/screens/AgentOrchestration.tsx", "AgentMcpScopeRow");
+    expect(has(scope, 's.get("general", "agent_mcp_scope")')).toBe(true);
+    expect(has(scope, "AGENT_MCP_SCOPE_OPTIONS.map(")).toBe(true);
+    expect(has(scope, 's.saveField("general", "agent_mcp_scope", v === SCOPE_DEFAULT_ID ? "" : v)')).toBe(true);
     expect(AGENT_MCP_SCOPE_OPTIONS.map((o) => o.value)).toEqual(expect.arrayContaining(["children", "readonly", "all"]));
     expect(rows).toContain("MINDFLOCK_AGENT_MCP=0");
     expect(rows).toContain("next launch");

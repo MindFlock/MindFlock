@@ -1,14 +1,22 @@
-/** Settings → Updates & restart (key "advanced"; was Engine & updates; partial 115): Updates, platform fields, the ticket-sessions pointer, and
- * the on-demand server restart. */
+/** Settings › Updates (SPEC §9.3; key "advanced", was "Updates & restart"),
+ * on ui/Card + ui/Row: Install updates (Automatically · Ask me · Off) · this
+ * version and Check now · Restart server & UI · Uninstall (desktop app
+ * only); on Windows, the WSL distro and the Windows Terminal command. The
+ * ticket-sessions pointer that sat here is New work › Ticket sessions now. */
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { SettingField, useSettings } from "../useSettings";
+import { useSettings } from "../useSettings";
 import { useServerRestart } from "../useServerRestart";
 import { api } from "../../../api/client";
 import { toast } from "../../../lib/toast";
 import { flashSaved } from "../savedCue";
 import type { ScreenProps } from "../SettingsDialog";
-import { SetInIntake } from "./SetInIntake";
+import { Button } from "../../ui/Button";
+import { Card } from "../../ui/Card";
+import { Row } from "../../ui/Row";
+import { Segment } from "../../ui/Segment";
+import { Switch } from "../../ui/Switch";
+import { savedAt, SettingTextRow } from "../rows";
 import {
   autoUpdateHint,
   shellUpdateMode,
@@ -53,59 +61,44 @@ export function Advanced(_: ScreenProps) {
     !!String(s.get("platform", "wt_command") ?? "").trim();
   return (
     <>
-      {/* Updates lead: the screen is "Updates & restart" (it was "Engine &
-          updates" and opened on an "Engine" heading over one pointer row). */}
       <UpdatesBlock />
-      {showPlatform && (
-        <>
-          <h3 className="set-section-title">
-            Platform <span className="set-hint">(Windows / WSL only)</span>
-          </h3>
-          <label className="set-row">
-            <span className="set-label">WSL distro</span>
-            <SettingField group="platform" field="wsl_distro" placeholder="(your default distro)" />
-            <span className="set-hint">
-              Name used for `wsl.exe -d &lt;distro&gt;`. Leave empty to use your default distro —
-              the one the Windows installer put MindFlock in (`wsl -l -v` lists them).
-            </span>
-          </label>
-          <label className="set-row">
-            <span className="set-label">Windows Terminal command</span>
-            <SettingField group="platform" field="wt_command" placeholder="wt.exe" />
-          </label>
-        </>
-      )}
-      <h3 className="set-section-title">Server</h3>
-      <p className="set-hint">
-        Restarts the server process, then reloads this window once it answers again — so both
-        halves come back fresh. Your sessions are tmux sessions and the ingestion pipeline is
-        its own process, so nothing running is lost. Use it to pick up a config change that
-        needs a fresh boot, or to clear a server that has gotten stuck.
-      </p>
-      <button
-        type="button"
-        className="test-btn"
-        disabled={restarting}
-        onClick={() => restart({ reload: true })}
-      >
-        {restarting ? "Restarting…" : "Restart server & UI"}
-      </button>
+      <Card title="Server">
+        <Row
+          id="upd-restart"
+          label="Restart server & UI"
+          help="Your sessions keep running; this window reloads once it answers"
+        >
+          <Button size="sm" disabled={restarting} onClick={() => restart({ reload: true })}>
+            {restarting ? "Restarting…" : "Restart"}
+          </Button>
+        </Row>
+      </Card>
       {timedOut && (
         <p className="error">
-          The server didn’t come back within 30s. Check Settings → System logs, or restart it
-          from the terminal.
+          The server didn’t come back within 30s. Check Settings › Health › System logs, or restart it from the
+          terminal.
         </p>
       )}
-      <h3 className="set-section-title">Tickets</h3>
-      {/* Ticket sessions in MindFlock (engine.enabled) and worktree vs clone
-          (engine.mode) moved to Incoming work › Auto-start's "Ticket sessions" fold,
-          with the rest of ticket setup. */}
-      <SetInIntake
-        id="engine-ticket-sessions"
-        label="Ticket sessions in MindFlock"
-        hint="Whether tickets become MindFlock sessions, and how they copy the repo."
-        selector="#ik-engine-sessions-row"
-      />
+      {showPlatform && (
+        <Card title="Windows" sub="Only used on Windows">
+          <SettingTextRow
+            id="platform.wsl_distro"
+            group="platform"
+            field="wsl_distro"
+            placeholder="(your default distro)"
+            label="WSL distro"
+            help="The Linux distro MindFlock runs in; blank is your default (wsl -l -v)"
+          />
+          <SettingTextRow
+            id="platform.wt_command"
+            group="platform"
+            field="wt_command"
+            placeholder="wt.exe"
+            label="Windows Terminal command"
+            help="The command that opens Windows Terminal · Default: wt.exe"
+          />
+        </Card>
+      )}
       <UninstallSection />
     </>
   );
@@ -375,84 +368,84 @@ function UpdatesBlock() {
   const buttonLabel = shellDrives ? (latest ? "Update to " + latest : "Update") : updateButtonLabel(info);
   const showButton = available && !pending && !waiting && !installing;
 
-  return (
-    <>
-      <h3 className="set-section-title" id="set-updates">
-        Updates
-      </h3>
-      {mode && (
-        <div className="set-row" id="upd-mode-row">
-          <span className="set-label" id="upd-mode-label">
-            Install updates
-          </span>
-          <div className="upd-mode-choices" role="radiogroup" aria-labelledby="upd-mode-label">
-            {UPDATE_MODES.map((m) => (
-              <label className="upd-mode-choice" key={m.value} title={m.hint}>
-                <input
-                  type="radio"
-                  name="upd-mode"
-                  value={m.value}
-                  checked={mode === m.value}
-                  onChange={(e) => void setMode(m.value, e.currentTarget)}
-                />
-                <span>{m.label}</span>
-              </label>
-            ))}
-          </div>
-          <span className="set-hint">{UPDATE_MODES.find((m) => m.value === mode)?.hint}</span>
-        </div>
-      )}
-      {legacyAuto && (
+  const output = lines.length ? lines : run?.lines || [];
+  const versionLine = (info || shellInfo) && (
+    <span id="upd-version">
+      This is {current}
+      {dev?.branch ? <> (a development checkout on {dev.branch})</> : null}
+      {available && latest ? (
         <>
-          <div className="set-row set-switch-row">
-            <span className="set-label">Install updates automatically</span>
-            <label className="ca-switch">
-              <input
-                type="checkbox"
-                id="upd-auto"
-                checked={shellInfo?.autoUpdate !== false}
-                disabled={!mfupdate?.setAuto}
-                onChange={(e) => setLegacyAuto(e.target.checked)}
-              />
-              <span className="ca-slider" />
-            </label>
-          </div>
-          <p className="set-hint">{autoUpdateHint(shellInfo?.autoUpdate !== false)}</p>
-        </>
-      )}
-      {(info || shellInfo) && (
-        <p className="set-hint" id="upd-version">
-          This is <strong>{current}</strong>
-          {dev?.branch ? <> (a development checkout on {dev.branch})</> : null}.
-          {available && latest ? (
+          {" "}
+          · {latest} is available
+          {info?.release_url && !dev ? (
             <>
               {" "}
-              <strong>{latest}</strong> is available
-              {info?.release_url && !dev ? (
-                <>
-                  {" "}
-                  (
-                  <a href={info.release_url} target="_blank" rel="noreferrer">
-                    release notes
-                  </a>
-                  )
-                </>
-              ) : null}
-              .
+              (
+              <a href={info.release_url} target="_blank" rel="noreferrer">
+                release notes
+              </a>
+              )
             </>
-          ) : available && dev?.behind ? (
-            <>
-              {" "}
-              {dev.behind} new commit{dev.behind === 1 ? "" : "s"} on {dev.default_branch || dev.branch}.
-            </>
-          ) : info && checked && !available && !cantUpdate ? (
-            <> It’s the newest version.</>
-          ) : info && !checked ? (
-            <> Couldn’t check for a newer version just now.</>
           ) : null}
-          {shellDrives && available && shellInfo?.appUpdate ? " The app is behind too: Update does both." : ""}
-        </p>
-      )}
+        </>
+      ) : available && dev?.behind ? (
+        <>
+          {" "}
+          · {dev.behind} new commit{dev.behind === 1 ? "" : "s"} on {dev.default_branch || dev.branch}
+        </>
+      ) : null}
+    </span>
+  );
+  const versionHelp =
+    info && checked && !available && !cantUpdate
+      ? "It’s the newest version"
+      : info && !checked
+        ? "Couldn’t check for a newer version just now"
+        : shellDrives && available && shellInfo?.appUpdate
+          ? "The app is behind too: Update does both"
+          : undefined;
+
+  return (
+    <div id="set-updates" className="set-updates">
+      <Card
+        title="Updates"
+        more={output.length ? { summary: "Installer output", children: <pre className="upd-log">{output.join("\n")}</pre> } : undefined}
+      >
+        {mode && (
+          <Row id="upd-mode-row" label="Install updates" help={UPDATE_MODES.find((m) => m.value === mode)?.hint}>
+            <span id="upd-mode-label">
+              <Segment
+                value={mode}
+                onChange={(v) => void setMode(v as UpdateMode, document.getElementById("upd-mode-row"))}
+                options={UPDATE_MODES.map((m) => ({ value: m.value, label: m.label }))}
+              />
+            </span>
+          </Row>
+        )}
+        {legacyAuto && (
+          <Row id="upd-auto-row" label="Install updates automatically" help={autoUpdateHint(shellInfo?.autoUpdate !== false)}>
+            <Switch
+              id="upd-auto"
+              checked={shellInfo?.autoUpdate !== false}
+              disabled={!mfupdate?.setAuto}
+              onChange={(on) => {
+                setLegacyAuto(on);
+                savedAt("upd-auto-row");
+              }}
+            />
+          </Row>
+        )}
+        <Row id="upd-version-row" label={versionLine || "This version"} help={versionHelp}>
+          {showButton && (
+            <Button size="sm" id="upd-install" disabled={busy} onClick={() => (path === "shell" ? viaShell() : void viaServer())}>
+              {busy ? "Updating…" : failed ? "Retry" : buttonLabel}
+            </Button>
+          )}
+          <Button size="sm" variant="quiet" disabled={checking || busy || waiting} onClick={checkNow}>
+            {checking ? "Checking…" : "Check now"}
+          </Button>
+        </Row>
+      </Card>
       {shellInfo?.skew && !available ? (
         <p className="set-hint" id="upd-skew">
           {shellInfo.skew}
@@ -478,43 +471,21 @@ function UpdatesBlock() {
           {lastNote}
         </p>
       )}
-      <div className="upd-btn-row">
-        {showButton && (
-          <button
-            type="button"
-            className="test-btn"
-            id="upd-install"
-            disabled={busy}
-            onClick={() => (path === "shell" ? viaShell() : void viaServer())}
-          >
-            {busy ? "Updating…" : failed ? "Retry" : buttonLabel}
-          </button>
-        )}
-        <button type="button" className="test-btn" disabled={checking || busy || waiting} onClick={checkNow}>
-          {checking ? "Checking…" : "Check now"}
-        </button>
-      </div>
       {run?.message ? (
         <p className={failed ? "error" : "set-hint"} id="upd-run">
           {run.message}
         </p>
       ) : failed ? (
-        <p className="error">The update didn’t finish. Try again, or check Settings → System logs.</p>
+        <p className="error">The update didn’t finish. Try again, or check Settings › Health › System logs.</p>
       ) : null}
       {error && <p className="error">{error}</p>}
       {waitTimedOut && (
         <p className="error">
-          The update finished, but the server didn’t come back on it. Check Settings → System logs,
+          The update finished, but the server didn’t come back on it. Check Settings › Health › System logs,
           or run <code>mindflock restart</code> on that machine.
         </p>
       )}
-      {(lines.length > 0 || (run?.lines || []).length > 0) && (
-        <details className="upd-fold">
-          <summary>Installer output</summary>
-          <pre className="upd-log">{(lines.length ? lines : run?.lines || []).join("\n")}</pre>
-        </details>
-      )}
-    </>
+    </div>
   );
 }
 
@@ -529,24 +500,20 @@ function UninstallSection() {
   if (!shell) return null; // web build / plain browser
   const isWindows = shell.platform === "win32";
   return (
-    <>
-      <h3 className="set-section-title">Uninstall</h3>
-      {isWindows ? (
-        <p className="set-hint">
-          Uninstall MindFlock from <strong>Windows Settings → Apps</strong>. That removes the
-          app and the engine inside WSL (worktrees, agent hooks, and the <code>mindflock</code>{" "}
-          tool) together. Your history &amp; settings are kept.
-        </p>
-      ) : (
-        <p className="set-hint">
-          Removes MindFlock and its engine: stops the server, reverses its changes to your
-          repos (worktrees + agent hooks), and removes the <code>mindflock</code> tool. Your
-          history &amp; settings are kept unless you opt in when asked. MindFlock then quits.
-        </p>
-      )}
-      <button type="button" className="test-btn" onClick={() => mfapp?.uninstall?.()}>
-        {isWindows ? "Open Windows uninstall…" : "Uninstall MindFlock…"}
-      </button>
-    </>
+    <Card title="Uninstall">
+      <Row
+        id="upd-uninstall"
+        label={isWindows ? "Uninstall from Windows Settings › Apps" : "Uninstall MindFlock"}
+        help={
+          isWindows
+            ? "Removes the app and the engine inside WSL; your history and settings stay"
+            : "Removes the app, its engine and its changes to your repos; then it quits"
+        }
+      >
+        <Button size="sm" variant="quiet" onClick={() => mfapp?.uninstall?.()}>
+          {isWindows ? "Open Windows uninstall…" : "Uninstall…"}
+        </Button>
+      </Row>
+    </Card>
   );
 }

@@ -48,6 +48,7 @@ import {
   type ReactNode,
 } from "react";
 import { Icon, type IconName } from "../../icons";
+import { shownKey } from "../../lib/platform";
 import {
   FLOAT_TREE_ATTR,
   inLayer,
@@ -71,6 +72,9 @@ export type MenuItem = {
   icon?: IconName;
   /** Muted words on the right ("3 files", "main"). */
   detail?: string;
+  /** A muted second line under the label, only when something needs saying
+   * ("acme-api isn't there yet · it is copied over first"). */
+  sub?: string;
   /** The key that does the same thing, as shown ("F2", "⌘K", "Alt+R"). */
   shortcut?: string;
   /** A toggle that is on: a check in the icon column. Set `false` for one
@@ -87,7 +91,9 @@ export type MenuItem = {
   /** Stay open after it is picked (a toggle you may flip more than once). */
   keepOpen?: boolean;
 };
-export type MenuGroup = { kind: "group"; label?: string };
+/** `wrap`: the label is a sentence (a note before the rows, "Its dev server
+ * on :5173 stops here…"): it wraps instead of being cut. */
+export type MenuGroup = { kind: "group"; label?: string; wrap?: boolean };
 export type MenuEntry = MenuItem | MenuGroup;
 
 export type MenuHead = {
@@ -99,9 +105,11 @@ export type MenuHead = {
 };
 
 export type CloseReason = "select" | "escape" | "outside" | "tab";
-export type InitialFocus = "first" | "last" | "none";
+/** Which row has the focus when a menu opens; a number is that row's index
+ * (a menu whose default is not its first row: Enter takes the default). */
+export type InitialFocus = "first" | "last" | "none" | number;
 
-export type MenuSection = { label?: string; sep: boolean; items: MenuItem[] };
+export type MenuSection = { label?: string; wrap?: boolean; sep: boolean; items: MenuItem[] };
 
 export function isItem(e: MenuEntry): e is MenuItem {
   return e.kind !== "group";
@@ -114,7 +122,7 @@ export function arrangeMenu(entries: MenuEntry[]): MenuSection[] {
   const danger: MenuItem[] = [];
   for (const e of entries) {
     if (!isItem(e)) {
-      sections.push({ label: e.label || undefined, sep: !e.label, items: [] });
+      sections.push({ label: e.label || undefined, ...(e.wrap && e.label ? { wrap: true } : {}), sep: !e.label, items: [] });
     } else if (e.danger) danger.push(e);
     else sections[sections.length - 1].items.push(e);
   }
@@ -180,7 +188,7 @@ export function ariaKeyShortcuts(shortcut: string): string {
 /** The name a screen reader says for a row: label, then why it is dimmed
  * (or its detail), then its key — "Rename, F2". */
 export function menuItemName(item: MenuItem): string {
-  return [item.label, item.disabled ?? item.detail, item.shortcut].filter(Boolean).join(", ");
+  return [item.label, item.disabled ?? item.detail, item.sub, item.shortcut && shownKey(item.shortcut)].filter(Boolean).join(", ");
 }
 
 /** The inside of a row (icon column, label, detail, key, chevron): the one
@@ -192,11 +200,14 @@ export function MenuRowContent({ item, chevron }: { item: MenuItem; chevron?: bo
       <span className="mf-mrow-ic" aria-hidden="true">
         {item.checked ? <Icon name="check" size={14} /> : item.icon ? <Icon name={item.icon} size={14} /> : null}
       </span>
-      <span className="mf-mrow-label">{item.label}</span>
+      <span className="mf-mrow-label">
+        {item.label}
+        {item.sub ? <span className="mf-mrow-sub2">{item.sub}</span> : null}
+      </span>
       {right ? <span className="mf-mrow-detail">{right}</span> : null}
       {item.shortcut && !item.submenu ? (
         <kbd className="mf-mrow-key" aria-hidden="true">
-          {item.shortcut}
+          {shownKey(item.shortcut)}
         </kbd>
       ) : null}
       {item.submenu || chevron ? <Icon name="chev-r" size={12} className="mf-mrow-sub" /> : null}
@@ -211,6 +222,7 @@ export function menuRowClass(item: MenuItem, active = false): string {
     (item.disabled ? " is-disabled" : "") +
     (item.danger ? " is-danger" : "") +
     (item.checked ? " is-checked" : "") +
+    (item.sub ? " has-sub" : "") +
     (active ? " is-active" : "")
   );
 }
@@ -315,7 +327,7 @@ function MenuSurface(props: SurfaceProps) {
       if (level === 0) surfaceRef.current?.focus({ preventScroll: true });
       return;
     }
-    focusRow(initialFocus === "last" ? items.length - 1 : 0);
+    focusRow(initialFocus === "last" ? items.length - 1 : typeof initialFocus === "number" ? Math.max(0, Math.min(items.length - 1, initialFocus)) : 0);
   }, [placed]);
 
   useEffect(
@@ -456,7 +468,7 @@ function MenuSurface(props: SurfaceProps) {
               tabIndex={active === i || (active < 0 && i === 0) ? 0 : -1}
               className={menuRowClass(item, active === i)}
               aria-label={menuItemName(item)}
-              aria-keyshortcuts={item.shortcut ? ariaKeyShortcuts(item.shortcut) : undefined}
+              aria-keyshortcuts={item.shortcut ? ariaKeyShortcuts(shownKey(item.shortcut)) : undefined}
               aria-disabled={item.disabled ? true : undefined}
               aria-checked={item.checked !== undefined ? item.checked : undefined}
               aria-haspopup={item.submenu ? "menu" : undefined}
@@ -474,7 +486,7 @@ function MenuSurface(props: SurfaceProps) {
             {s.sep ? <div role="separator" className="mf-msep" /> : null}
             {s.label ? (
               <>
-                <div className="mf-mlabel" id={labelId} aria-hidden="true">
+                <div className={"mf-mlabel" + (s.wrap ? " is-note" : "")} id={labelId} aria-hidden="true">
                   {s.label}
                 </div>
                 <div role="group" aria-labelledby={labelId}>
@@ -496,7 +508,7 @@ function MenuSurface(props: SurfaceProps) {
       {sub && subItem?.submenu
         ? inLayer(
             <MenuSurface
-              key={sub.index + sub.focus}
+              key={`${sub.index}:${sub.focus}`}
               label={subItem.label}
               entries={subItem.submenu}
               anchor={{ el: rowRefs.current[sub.index] }}

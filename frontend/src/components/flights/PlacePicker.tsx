@@ -9,6 +9,9 @@ import { useEffect, useMemo, useState, type JSX, type KeyboardEvent } from "reac
 import { createPortal } from "react-dom";
 import { api } from "../../api/client";
 import { windowName } from "../../lib/windowName";
+import { Icon } from "../../icons";
+import "../ui/float.css";
+import "../ui/form.css";
 
 export type Place = { kind: "default" } | { kind: "session"; title: string } | { kind: "folder"; path: string };
 
@@ -99,25 +102,32 @@ export function PlacePicker(p: {
   let last = "";
   return createPortal(
     <div className="sky-place-scrim" onPointerDown={(e) => e.target === e.currentTarget && p.onClose()}>
-      <div className="sky-place" role="dialog" aria-label={"Where should “" + p.name + "” run?"}>
-        <div className="sky-place-head">
-          Run <b>{p.name}</b> in…
+      <div className="mf-float mf-menu ui-picker-menu sky-place" role="dialog" aria-label={"Where should “" + p.name + "” run?"}>
+        <div className="mf-mhead sky-place-head">
+          <span className="mf-mhead-text">
+            <span className="mf-mhead-title">Run “{p.name}” in…</span>
+          </span>
         </div>
-        <input
-          className="sky-quick-field"
-          autoFocus
-          placeholder="Search a session or a folder, or type a path"
-          aria-label="Search places"
-          value={q}
-          onChange={(e) => {
-            setQ(e.target.value);
-            setAt(0);
-          }}
-          onKeyDown={onKey}
-        />
-        <div className="sky-place-list" role="listbox" aria-label="Places">
+        <div className="ui-picker-search">
+          <Icon name="search" size={14} />
+          <input
+            className="sky-quick-field"
+            autoFocus
+            placeholder="Search a session or a folder, or type a path"
+            aria-label="Search places"
+            spellCheck={false}
+            autoComplete="off"
+            value={q}
+            onChange={(e) => {
+              setQ(e.target.value);
+              setAt(0);
+            }}
+            onKeyDown={onKey}
+          />
+        </div>
+        <div className="ui-picker-list sky-place-list" role="listbox" aria-label="Places">
           {rows.map((r, i) => {
-            const head = r.section !== last ? ((last = r.section), <div key={"h:" + r.section} className="sky-place-section">{r.section}</div>) : null;
+            const head = r.section !== last ? ((last = r.section), <div key={"h:" + r.section} className="mf-mlabel sky-place-section">{r.section}</div>) : null;
             return [
               head,
               <button
@@ -125,20 +135,25 @@ export function PlacePicker(p: {
                 type="button"
                 role="option"
                 aria-selected={i === sel}
-                className={"fl-stopmenu-item sky-place-row" + (i === sel ? " is-sel" : "")}
+                className={"mf-mrow sky-place-row" + (i === sel ? " is-active" : "")}
+                title={r.hint || undefined}
                 onMouseEnter={() => setAt(i)}
                 onClick={() => p.onPick(r.place)}
               >
-                <span className="sky-quick-label">{r.label}</span>
-                {r.hint && <span className="sky-quick-hint">{r.hint}</span>}
+                <span className="mf-mrow-ic" aria-hidden="true">
+                  <Icon name={r.place.kind === "session" ? "terminal" : "folder"} size={14} />
+                </span>
+                <span className="mf-mrow-label">{r.label}</span>
+                {r.hint && <span className="mf-mrow-detail sky-place-hint">{r.hint}</span>}
               </button>,
             ];
           })}
-          {!rows.length && <div className="sky-quick-none">Nothing matches “{q}” — type a path (~/… or /…) for a new session there</div>}
+          {!rows.length && <div className="ui-picker-none">Nothing matches “{q}”. Type a path (~/… or /…) for a new session there.</div>}
         </div>
-        <div className="sky-place-foot">
-          <button type="button" className="linklike" onClick={p.onClose}>
-            Cancel
+        <div className="ui-picker-foot sky-place-foot">
+          <button type="button" className="mf-mrow" onClick={p.onClose}>
+            <span className="mf-mrow-ic" aria-hidden="true" />
+            <span className="mf-mrow-label">Cancel</span>
           </button>
         </div>
       </div>

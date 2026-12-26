@@ -12,9 +12,12 @@ contextBridge.exposeInMainWorld('mfshell', {
   // whenever dev mode is on (from either the env var or the CLI flag), so a
   // single argv check here covers both launch styles.
   dev: process.argv.includes('--mindflock-dev') || process.env.MINDFLOCK_DEV === '1',
-  // The UI shows an in-app uninstall only inside the desktop shell, and its
-  // wording differs per OS (Windows routes to Add/Remove Programs), so surface
-  // the platform. Undefined in a plain browser → the UI hides the control.
+  // 'win32' | 'linux' | 'darwin'. The window frame is the renderer's to draw
+  // (SPEC §5.1.1, frontend/src/lib/platform.ts): on win32/linux it draws
+  // – □ ✕ at the upper bar's right end; on darwin the system's traffic lights
+  // sit top-left and the bar keeps them room; key hints follow it too (⌘ ⌥ ⇧
+  // on darwin). Settings uses it for the uninstall wording. Undefined in a
+  // plain browser → no window buttons, no uninstall control.
   platform: process.platform,
   // True when the OS draws this window's controls itself and they sit TOP-LEFT
   // (macOS traffic lights, via titleBarStyle:'hidden' in main.js) — so the top
@@ -40,12 +43,21 @@ contextBridge.exposeInMainWorld('mfapp', {
   uninstall: () => ipcRenderer.invoke('app:uninstall'),
 })
 
+// The window buttons the renderer draws (frontend/src/components/
+// WindowControls.tsx) press through these.
 contextBridge.exposeInMainWorld('winctl', {
   minimize: () => ipcRenderer.send('win:minimize'),
   toggleMaximize: () => ipcRenderer.send('win:toggle-maximize'),
   close: () => ipcRenderer.send('win:close'),
-  onMaximizedChanged: (cb) =>
-    ipcRenderer.on('maximized-changed', (_e, isMax) => cb(isMax)),
+  // Current maximized state, for the first paint: a window that opens
+  // maximized (restored from the last launch) sends no change.
+  isMaximized: () => ipcRenderer.invoke('win:is-maximized'),
+  // Maximize ↔ Restore. Returns an unsubscribe so a React effect can clean up.
+  onMaximizedChanged: (cb) => {
+    const h = (_e, isMax) => cb(isMax)
+    ipcRenderer.on('maximized-changed', h)
+    return () => ipcRenderer.removeListener('maximized-changed', h)
+  },
   // Current fullscreen state, for the initial paint — the event below only
   // carries transitions, and a window launched/reloaded already fullscreen sees
   // none of them.

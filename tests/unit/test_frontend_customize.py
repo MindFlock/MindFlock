@@ -127,16 +127,17 @@ def test_schedule_is_found_without_the_command_prompt():
     """The owner couldn't find templates ("only through the command prompt").
     The upper bar lost its Schedule button in 1.0 (SPEC §5.1); ⋯ More has a
     Schedule row that says how many scheduled runs failed, and Alt+S opens
-    Incoming › Scheduled (SPEC §8.4.2, T-053), which holds the same schedule."""
+    Incoming › Scheduled (SPEC §8.4.2, T-053), which holds the same schedule
+    (its own tab since T-055: the Schedule window retired into it)."""
     src = _code("components/TopBar.tsx")
     assert 'schedule: () => openDialogFor("schedule"),' in src
     assert '...row("schedule", "Schedule", "schedule", "schedule", a.schedule),' in src
     assert 'run: () => useUi.getState().openDialogFor("intake", "scheduled"),' in _code(
         "lib/keymap.ts"
     )
-    assert "<TemplatesDialog embedded target={null} />" in _code(
-        "components/work/IncomingTab.tsx"
-    )
+    page = _code("components/work/IncomingTab.tsx")
+    assert "<ScheduledTab target={target} />" in page
+    assert "TemplatesDialog" not in page
     css = (_SRC / "components" / "TopBar.css").read_text()
     assert "#schedule-btn" not in css
     assert "#flights-btn" not in css
@@ -161,7 +162,9 @@ def test_the_bell_is_a_feed_and_its_waiting_rows_live_in_todo():
     # waiting rows are one line.
     assert "needCount > 99" in src and "needCount === 0" in src
     assert "bellCount(notifs, seenTs)" in src
-    assert "{waitingLine(attn.length)}" in src
+    # Its one line prints THE count, the server's (lib/oneList, T-173).
+    assert "const needN = oneCount ? oneCount.count : attn.length;" in src
+    assert "{waitingLine(needN)}" in src
     # A run toast that needs you opens the bell; a finished one shows its
     # group where it lives (its rail header, else its lead's Thread).
     toasts = _src("components/EventToasts.tsx")

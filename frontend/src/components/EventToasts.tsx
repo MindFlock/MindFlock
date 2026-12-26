@@ -29,7 +29,6 @@ import { quietToastFor } from "../lib/quietNews";
 import { messageToastText, type MessageEventData } from "../lib/agentMessages";
 import { runNote } from "../lib/runs";
 import { openTeamRun } from "../lib/flockActions";
-import { openAsk } from "../lib/ask";
 import { refreshRuns, ruleOn, runLookups } from "../state/runs";
 import { UNATTENDED_RULE, unattendedNote, type UnattendedItem } from "../lib/unattended";
 import { showGroup } from "../lib/showGroup";
@@ -65,7 +64,7 @@ import { RELEASES } from "../whatsNew/releases";
 import { api } from "../api/client";
 import { movedToast, moveWithAsk, placementApi, proposalToast } from "../lib/placement";
 import type { Config } from "../api/types";
-import { desktopNotify, installDesktopNotifyClicks } from "../lib/desktopNotify";
+import { desktopNotify, installDesktopNotifyClicks, openNeedsYouAt } from "../lib/desktopNotify";
 import { pushFailedNote } from "../lib/onboarding";
 import { isPopoutWindow, poppedOut } from "../lib/popout";
 import { toastRepeatsScreen } from "../lib/toastOnScreen";
@@ -174,10 +173,11 @@ function clipSnippet(text: string, max = 120): string {
   return t.length > max ? t.slice(0, max - 1).trimEnd() + "…" : t;
 }
 
-/** A Question toast's click: the session, and the ask pop-up on it. */
-function openAskFromToast(title: string) {
-  selectSession(title, { noKeyboard: true });
-  openAsk(title);
+/** A toast about something waiting on you (an ask, an agent that closed):
+ * its click opens Needs you on that session's card, not the session (SPEC
+ * §6.6; lib/desktopNotify openNeedsYouAt). */
+function openCardFromToast(title: string) {
+  openNeedsYouAt(title);
 }
 
 function instByTitle(title: string): Instance | null {
@@ -290,13 +290,13 @@ function MainWindowToasts() {
           const ss = deriveSessionState(inst, { activity: "clarify" });
           if (!ruleOn(notifyRuleFor(ss))) return;
           // The OS notification while the desktop app is in the background;
-          // its click opens the ask pop-up, like the toast's.
+          // its click opens Needs you on the card, like the toast's.
           desktopNotify(env.event, { ...env.data, question: inst.asking?.text || "" }, env);
           // Its tile is in front of you: the band and chip say it already.
           if (repeatsScreen(env.session)) return;
           notifyOnce(env.session, "clarify", attentionToast(namedSlot(env.session), ss, inst.asking?.text || inst.last_turn), {
             icon: "st-asks",
-            onClick: () => openAskFromToast(env.session),
+            onClick: () => openCardFromToast(env.session),
           });
         } else if (env.new === "offline" && inst) {
           const ss = deriveSessionState(inst, { activity: "offline" });
@@ -305,6 +305,7 @@ function MainWindowToasts() {
           if (repeatsScreen(env.session)) return;
           notifyOnce(env.session, "offline", attentionToast(namedSlot(env.session), ss), {
             icon: "st-offline",
+            onClick: () => openCardFromToast(env.session),
             action: { label: "Restart", onClick: () => void reviveSession(env.session) },
             duration: 8000,
           });
@@ -313,8 +314,8 @@ function MainWindowToasts() {
     );
     unsubs.push(
       // Its reply ended with a question in plain words (lib/ask.ts): the same
-      // Question as a dialog, behind the same switch; the click opens the ask
-      // pop-up on it. One per reply (the server says it once).
+      // Question as a dialog, behind the same switch; the click opens Needs
+      // you on its card. One per reply (the server says it once).
       ev.subscribe("session.question", (env) => {
         refreshInstancesSoon();
         updateTitleBadge();
@@ -326,7 +327,7 @@ function MainWindowToasts() {
         const text = String(env.data?.text || "").trim();
         notifyOnce(env.session, "question", attentionToast(namedSlot(env.session), ss, text ? clipSnippet(text) : null), {
           icon: "st-asks",
-          onClick: () => openAskFromToast(env.session),
+          onClick: () => openCardFromToast(env.session),
           duration: 8000,
         });
       })

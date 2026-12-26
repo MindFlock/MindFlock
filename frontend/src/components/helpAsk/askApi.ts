@@ -10,7 +10,6 @@ import { useUi } from "../../state/store";
 import { openSettings } from "../../lib/openSettings";
 import { setView } from "../../lib/viewMode";
 import { useHubUi } from "../../lib/hub";
-import { readAdvancedMode, writeAdvancedMode } from "../settings/settingsMode";
 import { revealTarget } from "../onboarding/CoachTour";
 import { placesForModel, pointersFor, type HelpPlace } from "../../lib/helpPlaces";
 
@@ -90,7 +89,7 @@ export function toAnswer(question: string, raw: unknown): HelpAnswer {
 }
 
 /** Open what `place` needs before it can be seen: the sidebar, a Settings
- * screen (advanced settings on first when its control lives there), a
+ * section (there is no basic mode to switch: every row is reachable), a
  * dialog on a tab, a view, the Shared files drawer. */
 export function reachPlace(place: HelpPlace): void {
   const ui = useUi.getState();
@@ -98,7 +97,6 @@ export function reachPlace(place: HelpPlace): void {
   if (r.kind === "sidebar") {
     if (ui.sidebarHidden) ui.toggleSidebar();
   } else if (r.kind === "settings") {
-    if (r.advanced && !readAdvancedMode()) writeAdvancedMode(true);
     openSettings(r.screen);
   } else if (r.kind === "dialog") {
     ui.openDialogFor(r.dialog, r.tab ?? null);

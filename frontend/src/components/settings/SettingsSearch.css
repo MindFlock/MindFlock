@@ -16,3 +16,31 @@
   line-height: 1.3;
   color: var(--muted);
 }
+
+/* The results take the nav list's place (SPEC §9.2): the section's icon,
+   then the title (match marked) over "Section · what is behind it". */
+.set-search-results .set-search-hit {
+  flex-direction: row;
+  align-items: flex-start;
+  gap: var(--s2, 8px);
+  text-align: left;
+}
+
+.set-search-results .set-search-hit > .mf-icon {
+  flex: none;
+  margin-top: 2px;
+  color: var(--muted);
+}
+
+.set-search-text {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.set-search-title mark {
+  background: var(--sel);
+  color: inherit;
+  border-radius: var(--r4);
+}

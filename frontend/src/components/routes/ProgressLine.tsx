@@ -22,7 +22,10 @@
  * tickets); nothing is drawn below the stops but their names.
  *
  * At full size a stop opens a popover with its details and output and, for
- * the current or a failed stop, Run it again · Skip this stop · Jump here.
+ * the current or a failed stop, Run it again · Skip this stop · Jump here;
+ * on an ended route, "Run again from here" on any stop; on a live one, its
+ * "This session only ⋯" row (Edit… · Add a stop after › · Remove), T-167
+ * (RouteActions).
  * The popover is local until ui/Popover lands (T-005); it closes on Esc, a
  * click outside or a scroll, and gives focus back to its stop. */
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
@@ -45,6 +48,7 @@ import {
   type RouteLine,
   type RouteStop,
 } from "../../lib/routeLine";
+import { SessionOnlyMenu, type SessionOnlyEdits } from "./RouteActions";
 import "./progressLine.css";
 
 export type StopAction = (stepId: string, stop: RouteStop) => void;
@@ -71,6 +75,11 @@ export type ProgressLineProps = {
   onRunAgain?: StopAction;
   onSkip?: StopAction;
   onJump?: StopAction;
+  /** An ended route: "Run again from here", offered on every stop. */
+  onRunAgainFrom?: StopAction;
+  /** A live route: the popover's "This session only" row (RouteActions
+   * `sessionOnlyEdits`), changing the session's own copy of the route. */
+  sessionOnly?: SessionOnlyEdits;
   /** "Open on the canvas", offered when the route is too complex for a
    * line (branches, a split or join, more than one loop). */
   onOpenCanvas?: () => void;
@@ -243,7 +252,7 @@ function travelled(s: RouteStop): boolean {
 }
 
 export function StopPopover(props: ProgressLineProps & { stop: RouteStop; at: { x: number; y: number }; onClose: (refocus: boolean) => void }) {
-  const { stop, at, onClose, onRunAgain, onSkip, onJump } = props;
+  const { stop, at, onClose, onRunAgain, onSkip, onJump, onRunAgainFrom, sessionOnly } = props;
   const box = useRef<HTMLDivElement>(null);
   const closeRef = useRef(onClose);
   closeRef.current = onClose;
@@ -256,7 +265,8 @@ export function StopPopover(props: ProgressLineProps & { stop: RouteStop; at: { 
     };
     const down = (e: PointerEvent) => {
       const t = e.target as Node | null;
-      if (box.current && t && !box.current.contains(t) && !(t instanceof Element && t.closest(".pl-hit"))) closeRef.current(false);
+      // The "This session only" menu is portalled out of the popover.
+      if (box.current && t && !box.current.contains(t) && !(t instanceof Element && t.closest(".pl-hit, .mf-menu"))) closeRef.current(false);
     };
     document.addEventListener("keydown", key, true);
     document.addEventListener("pointerdown", down, true);
@@ -318,6 +328,14 @@ export function StopPopover(props: ProgressLineProps & { stop: RouteStop; at: { 
           )}
         </div>
       )}
+      {onRunAgainFrom && stop.stepId && (
+        <div className="pl-pop-acts">
+          <Button size="sm" icon="restart" onClick={act(onRunAgainFrom)}>
+            Run again from here
+          </Button>
+        </div>
+      )}
+      {sessionOnly && !onRunAgainFrom && <SessionOnlyMenu stop={stop} edits={sessionOnly} onDone={() => onClose(true)} />}
     </div>
   );
 }

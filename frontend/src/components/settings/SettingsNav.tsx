@@ -1,7 +1,9 @@
 /** Settings' nav (SPEC §9.1), 256 px down the page's left side:
  *
  *   ← Back to your flock      closes the page: you are where you were
- *   Search settings (Ctrl+F)  the palette's settings index (SettingsSearch)
+ *   Search settings (Ctrl+F)  the palette's settings index (SettingsSearch);
+ *                             while you type, its results take the place of
+ *                             the rows below, down to the foot (screens.css)
  *   Finish setting up · N     the setup checklist's row while anything is
  *                             left: its ring, × hides it to a small count by
  *                             Back (setup/SetupChip FinishSetupRow)
@@ -76,8 +78,8 @@ export interface SettingsNavProps {
   /** Unused: the Finish setting up row opens its own list
    * (setup/SetupChip). Kept so the page's call still type-checks. */
   onFinish?(): void;
-  /** A search pick: the screen key, and whether it sits in a fold. */
-  onSearchPick(key: string, advanced?: boolean): void;
+  /** A search pick: the screen key it opens (the row is revealed after). */
+  onSearchPick(key: string): void;
   /** Whether the page is open (the nav's queries run only then). */
   open: boolean;
 }
