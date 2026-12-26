@@ -29,6 +29,7 @@ open a menu or a dialog.
 from __future__ import annotations
 
 import os
+import re
 import shutil
 import time
 from pathlib import Path
@@ -300,6 +301,20 @@ def expand(themes: str, surfaces: str) -> List[tuple]:
     return [(t, s) for s in ss for t in ts]
 
 
+#: The 1.0 UI never records a seen version below this: a 0.x one is how it
+#: knows somebody updating from 0.x (frontend/src/lib/whatMoved.ts V1_SEEN).
+V1_SEEN = (1, 0, 0)
+
+
+def seen_floor(version: str) -> str:
+    """The What's new version a shot marks seen: the server's, never below
+    1.0.0, so the 1.0 UI reads the person as already on 1.0 (no What moved)."""
+    parts = re.match(r"^(\d+)\.(\d+)\.(\d+)", version.strip())
+    if parts and tuple(int(x) for x in parts.groups()) >= V1_SEEN:
+        return version.strip()
+    return "%d.%d.%d" % V1_SEEN
+
+
 def out_name(out: Path, theme: str, surface: str, many: bool) -> Path:
     if not many:
         return out
@@ -323,6 +338,7 @@ def take(
     keep_popups: bool = False,
     first_run: bool = False,
     fills: Sequence[Tuple[str, str]] = (),
+    updating: bool = False,
 ) -> List[Dict[str, Any]]:
     """Shoot ``view`` once per (theme, surface); returns one record per file
     with the page errors the browser reported."""
@@ -360,15 +376,17 @@ def take(
                 # prefs) and the surface (ui.surface): the app adopts them
                 # over localStorage, so set them there. "What's new" is marked
                 # seen and the tours done, so no modal covers the view.
-                # A first-run scenario keeps its welcome tour.
+                # A first-run scenario keeps its welcome tour, and an updating
+                # one (updater-0.24) its own 0.x seen version, so its first
+                # launch shows What moved (SPEC §14.4).
                 # Theme "own": the scenario home's own theme, surface and
                 # accent (an updating user keeps theirs, SPEC §10.6).
                 own = theme == OWN
                 prefs: Dict[str, Any] = {} if own else {"theme": theme}
                 if not first_run:
                     prefs.update(welcome_tour=True, hints=False)
-                    if version:
-                        prefs["whats_new_seen"] = version
+                    if version and not updating:
+                        prefs["whats_new_seen"] = seen_floor(version)
                 if prefs:
                     call(base_url, "POST", "/api/prefs", prefs)
                 if not own:

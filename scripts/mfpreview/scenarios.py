@@ -1400,8 +1400,8 @@ def prepare_memory_tight(sb: Sandbox) -> None:
 
 #: What a MindFlock 0.24 user had set, as its settings file held it: a light
 #: Heron look with the Oriole accent, every sidebar Tools bar on, its own
-#: keys, "Goes as far as: commit and push" for every new session, Show all
-#: settings, and the 0.24 What's new seen.
+#: keys (New among them), "Goes as far as: commit and push" for every new
+#: session, Show all settings, and the 0.24 What's new seen.
 SETTINGS_0_24: Dict[str, Any] = {
     "general": {
         "onboarded": True,
@@ -1433,9 +1433,15 @@ SETTINGS_0_24: Dict[str, Any] = {
             "prompts",
             "sessions",
         ],
+        # 0.24's own shape (lib/keymap `mf_keymap`): {keys: {id: [combo]},
+        # chords}. New on Alt+Shift+N instead of Ctrl+N / Alt+N.
         "keymap": {
-            "decisions": {"key": "d", "alt": True},
-            "intake": {"key": "t", "alt": True, "shift": True},
+            "keys": {
+                "decisions": [{"key": "d", "alt": True}],
+                "intake": [{"key": "t", "alt": True, "shift": True}],
+                "new": [{"key": "n", "alt": True, "shift": True}],
+            },
+            "chords": {},
         },
         "welcome_tour": True,
         "hints": False,
@@ -2118,8 +2124,10 @@ V1_SCENARIOS: Dict[str, Dict[str, Any]] = {
         "summary": "Someone updating from 0.24: their settings file (light "
         "Heron with the Oriole accent, every sidebar Tools bar on, their own "
         "keys, 'Goes as far as: commit and push', 0.24's What's new seen) and "
-        "three sessions. Shoot with --theme own to keep their look.",
+        "three sessions. Shoot with --theme own to keep their look; the "
+        "first launch shows What moved (--click 'text=Got it' to see under it).",
         "sessions": ["api-auth", "billing-export", "docs-refresh"],
+        "updating": True,
         "routes": [],
         "prepare": prepare_0_24,
     },
