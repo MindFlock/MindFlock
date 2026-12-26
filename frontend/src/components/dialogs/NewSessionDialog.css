@@ -1204,7 +1204,7 @@
 }
 
 .rt-ref {
-  font: 12.5px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font: 12.5px var(--mono);
   color: var(--muted);
   white-space: nowrap;
 }
@@ -1217,7 +1217,7 @@
 }
 
 .rt-where {
-  font: 12px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font: 12px var(--mono);
   color: var(--muted);
   white-space: nowrap;
 }
@@ -1821,7 +1821,7 @@
 /* A cron schedule: the expression field, and the server's reading of it
    ("Every 30 minutes — next today 10:30, …") or why it can't be saved. */
 #tpl-cron {
-  font-family: ui-monospace, Menlo, Consolas, monospace;
+  font-family: var(--mono);
   min-width: 14ch;
   flex: 1 1 14ch;
   max-width: 28ch;
@@ -2004,7 +2004,7 @@
 }
 
 .nf-branch-line code {
-  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-family: var(--mono);
   font-size: 11px;
   color: var(--text);
 }

@@ -23,7 +23,7 @@ const CSS = `
   .uis h2 { font-size: var(--fs-micro); font-weight: 500; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; margin: 0 0 var(--s2); }
   .uis-row { display: flex; flex-wrap: wrap; gap: var(--s2); align-items: center; }
   .uis-bell { display: inline-flex; align-items: center; gap: var(--s1); color: var(--muted); }
-  .uis-log { font: var(--fs-sm)/1.55 "JetBrains Mono", ui-monospace, monospace; color: var(--muted); }
+  .uis-log { font: var(--fs-sm)/1.55 var(--mono, ui-monospace, monospace); color: var(--muted); }
   .uis-field { display: grid; gap: var(--s1); }
   .uis-field input { height: var(--field-h); box-sizing: border-box; padding: 0 var(--s2); border-radius: var(--r6); border: 1px solid var(--border); background: var(--bg); color: var(--text); font: inherit; }
   .uis-rows { display: grid; }

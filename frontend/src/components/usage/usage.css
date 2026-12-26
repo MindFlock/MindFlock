@@ -98,7 +98,7 @@
   color: var(--text);
   padding-left: 16px;
   white-space: nowrap;
-  font-family: ui-monospace, Menlo, Consolas, monospace;
+  font-family: var(--mono);
   font-variant-numeric: tabular-nums;
 }
 
@@ -260,7 +260,7 @@
 .mem-pop-sub {
   font-size: 10px;
   opacity: 0.8;
-  font-family: ui-monospace, Menlo, Consolas, monospace;
+  font-family: var(--mono);
 }
 
 .mem-pop-bar {
@@ -274,7 +274,7 @@
   text-align: right;
   color: var(--text);
   white-space: nowrap;
-  font-family: ui-monospace, Menlo, Consolas, monospace;
+  font-family: var(--mono);
   font-variant-numeric: tabular-nums;
 }
 

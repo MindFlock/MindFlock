@@ -226,7 +226,7 @@
   flex: none;
   color: var(--muted);
   font-size: 11px;
-  font-family: ui-monospace, Menlo, Consolas, monospace;
+  font-family: var(--mono);
   white-space: nowrap;
 }
 
@@ -246,6 +246,11 @@
    clips its overflow, so an unbounded label would eat the title and push the
    controls out; give it the same "truncate, full text on hover" deal the title
    itself gets. */
+/* The tile head's usage text (SessionUsageChip, AccountChip): numbers and an
+   account handle, in the app's code font like the token count beside it. */
+.pane-head .usage-head {
+  font-family: var(--mono);
+}
 .pane-head .acct-chip .usage-head {
   display: inline-block;
   max-width: 14ch;
@@ -1392,7 +1397,7 @@
 
 .term-cover .term-cover-error {
   max-width: 420px;
-  font-family: ui-monospace, "Cascadia Code", Menlo, Consolas, monospace;
+  font-family: var(--mono);
   overflow-wrap: anywhere;
 }
 

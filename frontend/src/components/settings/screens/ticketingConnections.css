@@ -149,7 +149,7 @@
 #assistant-agent-text {
   resize: vertical;
   min-height: 260px;
-  font-family: ui-monospace, "SF Mono", Menlo, monospace;
+  font-family: var(--mono);
   font-size: 12.5px;
   line-height: 1.5;
 }

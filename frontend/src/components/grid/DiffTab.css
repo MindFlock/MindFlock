@@ -157,7 +157,7 @@
   inset: 0;
   margin: 0;
   overflow: auto;
-  font-family: ui-monospace, Menlo, Consolas, monospace;
+  font-family: var(--mono);
   font-size: 12px;
   line-height: 1.45;
   tab-size: 4;
@@ -257,7 +257,7 @@
   position: sticky;
   top: 0;
   z-index: 1;
-  font-family: ui-monospace, Menlo, Consolas, monospace;
+  font-family: var(--mono);
   font-size: 12px;
   font-weight: 600;
 }
@@ -454,7 +454,7 @@
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  font-family: ui-monospace, Menlo, Consolas, monospace;
+  font-family: var(--mono);
 }
 
 .split-diff .sd-hunk {
