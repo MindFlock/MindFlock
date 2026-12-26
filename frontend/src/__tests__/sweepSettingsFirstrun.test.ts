@@ -19,6 +19,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { SETTINGS_SEARCH, searchSettings } from "../components/palette/settingsSearch";
+import { SECTIONS } from "../components/settings/SettingsDialog";
 import { splitProviderRows, type Row } from "../lib/providerRows";
 import { installableLine, otherAgentsView } from "../components/settings/screens/Connections";
 import { NOTIFY_GROUPS, OTHER_GROUP, cellState, groupRules } from "../components/settings/screens/notifyCopy";
@@ -27,6 +28,10 @@ import { resolveScreenKey } from "../components/settings/screenKeys";
 import { ASSISTANT_SETTINGS_SCREENS } from "../lib/assistantHost";
 import type { ConnectionRow } from "../api/types";
 import { SOURCES, code, src } from "./sourceText";
+
+type FS = { readFileSync(p: string, enc: string): string };
+const fs = (await import(/* @vite-ignore */ "node:" + "fs")) as FS;
+const REGISTRY = JSON.parse(fs.readFileSync(new URL("../../../docs/schemas/settings.registry.json", import.meta.url).pathname, "utf8"));
 
 const first = (q: string) => searchSettings(q, 3)[0]?.label;
 
@@ -69,7 +74,17 @@ describe("settings search finds a setting by the job's words", () => {
     for (const e of SETTINGS_SEARCH) {
       if (!e.anchor) continue;
       const id = /^#([\w-]+)$/.exec(e.anchor)?.[1];
-      const attr = /^\[([\w-]+)="([\w-]+)"\]$/.exec(e.anchor);
+      const attr = /^\[([\w-]+)="([\w.-]+)"\]$/.exec(e.anchor);
+      // A registry row's id is its key, dotted ([id="engine.mode"]): drawn
+      // by RegistryCard from the registry, so it must be a row the registry
+      // places on the page the entry opens.
+      if (attr && attr[1] === "id" && attr[2].includes(".")) {
+        const def = REGISTRY.settings.find((d: { id: string }) => d.id === attr[2]);
+        // The entry names the section, or a screen of it.
+        const home = SECTIONS.find((x) => x.id === e.key || x.parts?.some((p) => p.screen === e.key))?.id;
+        expect(def && !def.file_only && def.section, e.label + " " + e.anchor).toBe(home);
+        continue;
+      }
       const hit = Object.values(SOURCES).some((t) =>
         id ? t.includes('id="' + id + '"') : attr ? t.includes(attr[1] + "=") : false
       );

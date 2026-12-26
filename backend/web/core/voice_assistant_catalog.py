@@ -141,6 +141,8 @@ SETTINGS_SCREENS: Dict[str, str] = {
     "spending": "Spending",
     "localmodel": "Local model",
     "orchestration": "Agent teams",
+    "newwork": "Tickets, ideas and schedule",
+    "routeschecks": "Routes & checks",
     "workspace": "Workspace",
     "ide": "Editor",
     "cleanup": "Disk cleanup",

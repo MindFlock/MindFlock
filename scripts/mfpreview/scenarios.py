@@ -1756,6 +1756,51 @@ def on_lane(title: str, lane: str) -> Callable:
     return laned
 
 
+def project_overrides(repo: str, base: str, route_name: str) -> Callable:
+    """``repo``'s page with two overrides (SPEC §9.3, T-068): its own base
+    branch and its own Default route (a picker route, by name). The repo is
+    keyed as /api/repos/bases names it (a slug, or the checkout's path for a
+    repo with no forge remote)."""
+
+    def overrides(sb: Sandbox, made: Dict[str, Any], repos, log: List[str]) -> None:
+        # The branch exists, so "New sessions start from" says it.
+        if repos and repos.get(repo):
+            try:
+                sb.git(Path(repos[repo]), "branch", base)
+            except Exception:  # noqa: BLE001 — already there
+                pass
+        _, bases = call(sb.base_url, "GET", "/api/repos/bases")
+        keys = [str(r.get("repo") or "") for r in (bases or {}).get("repos") or []]
+        key = next((k for k in keys if k.rstrip("/").split("/")[-1] == repo), "")
+        if not key:
+            log.append("project %s: not among the known repos %s" % (repo, keys))
+            return
+        _, plans = call(sb.base_url, "GET", "/api/flights/plans")
+        listed = (plans or {}).get("plans") if isinstance(plans, dict) else plans
+        rid = next(
+            (p.get("id") for p in listed or [] if p.get("name") == route_name), ""
+        )
+        if not rid:
+            log.append("project %s: no saved route %s" % (repo, route_name))
+            return
+        status, body = call(
+            sb.base_url,
+            "POST",
+            "/api/settings",
+            {
+                "repository": {
+                    "repo_branches": {key: {"base_branch": base}},
+                    "repo_routes": {key: rid},
+                }
+            },
+        )
+        if status >= 400:
+            log.append("project %s: settings refused %s %s" % (repo, status, body))
+
+    overrides.__name__ = "project_overrides_%s" % repo
+    return overrides
+
+
 def scheduled_failure(title: str) -> Callable:
     """A route that started by itself on ``title`` (``by: schedule``) and
     failed its first stop: the scheduled failure card."""
@@ -2112,7 +2157,8 @@ V1_SCENARIOS: Dict[str, Dict[str, Any]] = {
         "running and one on the Push lane (Working); a failed Command stop, a "
         "stop paused before Push and an Open a PR lane whose agent asks "
         "(Needs you); one route finished (Finished today). Ship it, Ticket to "
-        "merge and Docs review in the route picker.",
+        "merge and Docs review in the route picker. acme-api's page has two "
+        "overrides: base branch develop and Default route Ship it.",
         "sessions": [
             "api-auth",
             "docs-refresh",
@@ -2124,7 +2170,12 @@ V1_SCENARIOS: Dict[str, Dict[str, Any]] = {
         ],
         "routes": ["two-stop", "five-stop", "failed", "halted", "finished"],
         "picker": True,
-        "after": [on_lane("billing-export", "pr"), on_lane("orchestrator", "push")],
+        "after": [
+            on_lane("billing-export", "pr"),
+            on_lane("orchestrator", "push"),
+            # acme-api's page: its own base branch and Default route (T-068).
+            project_overrides("acme-api", "develop", "Ship it"),
+        ],
     },
     "first-run-install": {
         "summary": "The first run while the agent installs underneath: not "

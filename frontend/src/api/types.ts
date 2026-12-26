@@ -1224,6 +1224,12 @@ export interface Config {
    * route). SPEC §7.3. */
   default_route?: string;
   batch_route?: string;
+  /** The percent a schedule's "Skip when usage is over" turns on at
+   * (Settings › New work › Schedule, `flights.schedule_usage_skip`). */
+  schedule_usage_skip?: number;
+  /** Where New's "Ask me before it ships" starts (Settings › Routes &
+   * checks, `repository.ship_ask_first`). */
+  ship_ask_first?: boolean;
   default_program: string;
   provisioning_available: boolean;
   caps: Caps;

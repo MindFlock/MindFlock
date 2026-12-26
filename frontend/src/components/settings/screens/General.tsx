@@ -192,7 +192,7 @@ function Help() {
             Show
           </Button>
         </Row>
-        <Row id="general-hints" label="Show hints" help="Small tips beside the controls they explain">
+        <Row id="general-hints" setting="prefs.hints" label="Show hints" help="Small tips beside the controls they explain">
           <Switch
             checked={enabled}
             onChange={(on) => {
@@ -202,7 +202,7 @@ function Help() {
           />
         </Row>
         {/* Feature tips (lib/featureTips): their own switch, per browser. */}
-        <Row id="general-feature-tips" label="Show feature tips" help="Now and then, one line about something you haven't tried" chips={["This browser"]}>
+        <Row id="general-feature-tips" setting="browser.feature_tips" label="Show feature tips" help="Now and then, one line about something you haven't tried" chips={["This browser"]}>
           <Switch
             checked={tipsOn}
             onChange={(on) => {
@@ -325,6 +325,7 @@ function FairShareRow({ chips }: { chips?: string[] }) {
   return (
     <>
       <Row
+        setting="general.fair_share"
         id="general-fair-share"
         chips={chips}
         label={

@@ -5212,6 +5212,12 @@ def get_config(request: Request) -> JSONResponse:
             # fast-track default above, as its route).
             "default_route": _default_route(),
             "batch_route": _lanes.route_of_lane(_fasttrack_default()),
+            # The percent a schedule's "Skip when usage is over" turns on at
+            # (Settings › New work › Schedule).
+            "schedule_usage_skip": _template_schedule_usage_skip(),
+            # Where New's "Ask me before it ships" starts (Settings › Routes &
+            # checks).
+            "ship_ask_first": _ship_ask_first(),
             # A guest link (backend.web.core.guests): {label, sessions} — the
             # rail crosses out every other session; None for the owner.
             "guest": _guests.public_scope(request),
@@ -5710,6 +5716,29 @@ async def repo_branches(path: str = "") -> JSONResponse:
             }
         )
     return JSONResponse(await asyncio.to_thread(_list_branches, path))
+
+
+@app.get("/api/repos/project")
+async def repo_project(path: str = "") -> JSONResponse:
+    """What a project's page set for the repo in the folder ``path`` (the New
+    dialog's Folder field): ``{"repo": "owner/name" | "<checkout>" | "", "route":
+    "<route id>" | ""}`` — ``route`` is the page's Default route, ``""`` for your
+    default. Same folders as ``/api/repos/branches`` (a forwarded caller never
+    makes git run in an arbitrary folder); anything else answers blanks."""
+    blank = {"repo": "", "route": ""}
+    if not (path or "").strip() or not _branches_path_allowed(path):
+        return JSONResponse(blank)
+
+    def _find() -> dict:
+        from backend import repo_base
+        from backend.config import settings as _settings
+
+        # A repo with no forge remote is keyed by its main checkout's path,
+        # as /api/repos/bases (the projects list) names it.
+        key = repo_base.project_key(os.path.realpath(os.path.expanduser(path)))
+        return {"repo": key, "route": _settings.repo_route_for(key) if key else ""}
+
+    return JSONResponse(await asyncio.to_thread(_find))
 
 
 @app.get("/api/repos/bases")
@@ -13550,6 +13579,21 @@ async def instance_set_lane(title: str, payload: Optional[dict] = None) -> JSONR
             "autopilot": _autopilot_dto(title),
         }
     )
+
+
+def _ship_ask_first() -> bool:
+    try:
+        from backend.config import settings as _settings
+
+        return _settings.load_settings().repository.ship_ask_first is True
+    except Exception:  # noqa: BLE001 — New starts unticked, as in 0.24
+        return False
+
+
+def _template_schedule_usage_skip() -> int:
+    from backend.web.core import template_schedule as _ts
+
+    return _ts.usage_skip_default()
 
 
 def _default_route() -> str:

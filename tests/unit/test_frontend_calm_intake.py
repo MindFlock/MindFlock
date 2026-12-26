@@ -285,6 +285,9 @@ def test_settings_nav_order_and_groups():
         "localmodel",
         "orchestration",
         "connections",
+        # New work and Routes & checks: their own screens since T-071.
+        "newwork",
+        "routeschecks",
         "workspace",
         "ide",
         "cleanup",

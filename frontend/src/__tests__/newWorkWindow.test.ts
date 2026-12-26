@@ -62,10 +62,19 @@ describe("the route New preselects, and whose it is", () => {
     expect(routeWhose("none", ALL)).toBe("Just the agent: no default route set");
     expect(routeName("none", ALL)).toBe("Just the agent");
     expect(routeName("builtin:lane-pr", ALL)).toBe("Open a PR");
+    // A project's page picked it: the project's default, never yours.
+    expect(routeWhose("p_ship", ALL, "acme-api")).toBe("Ship it is acme-api's default");
+    expect(routeWhose("none", ALL, "acme-api")).toBe("Just the agent is acme-api's default");
+    expect(DIALOG).toContain('routeWhose={routeWhose(defaultRoute, plans.data, projectRoute ? routeProject : "")}');
   });
 
-  it("never reads a repository's saved 0.x value: the dialog preselects config.default_route only", () => {
-    expect(DIALOG).toContain("const defaultRoute = defaultRouteFor(config?.default_route, plans.data);");
+  it("never reads a repository's saved 0.x value: the dialog preselects the project's route, else config.default_route", () => {
+    // The project's route is 1.0's own (a project's page, repository.repo_routes,
+    // through /api/repos/project), never a 0.x per-repo value.
+    expect(DIALOG).toContain(
+      "const defaultRoute = defaultRouteFor(routeForNew(projectRoute, config?.default_route), plans.data);"
+    );
+    expect(DIALOG).toContain("const { route: projectRoute, project: routeProject } = useProjectRoute(open, repoPath, dapi);");
     expect(DIALOG).not.toMatch(/\.fasttrack_depth|repo_route|repository\.route|default_lane/);
     // The preselection holds until the person picks a route this opening.
     expect(DIALOG).toContain("if (!open || routeTouched.current) return;");

@@ -779,6 +779,7 @@ export function Devices(p: ScreenProps) {
           )}
           {self && here ? <p className="devices-note devices-card-note" id="devices-this-where">{here}</p> : null}
           <Row
+            setting="general.serve_mode"
             id="devices-reachable-row"
             label="Reachable from your other computers"
             help="Over Tailscale, with the access gate on. Off: this computer only"

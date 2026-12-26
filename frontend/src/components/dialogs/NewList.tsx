@@ -116,6 +116,9 @@ export function useRunDraft(o: {
   /** Settings › Routes & checks "Default route for new sessions" (`/api/config`
    * default_route): what ONE session starts on when it is a lane route. */
   defaultRoute?: string;
+  /** Settings › Routes & checks "Ask me before it ships" (`/api/config`
+   * ship_ask_first): where the toggle starts on a fresh opening. */
+  askFirstDefault?: boolean;
   /** The dialog is creating ONE session whatever the box holds (the "Set it
    * up myself" form): it starts Off. */
   single?: boolean;
@@ -142,7 +145,9 @@ export function useRunDraft(o: {
   } | null>(null);
   // Explicit choices; null = follow the default for what is on screen.
   const [laneChoice, setLaneChoice] = useState<Lane | null>(null);
-  const [askFirst, setAskFirst] = useState(false);
+  const [askFirst, setAskFirst] = useState(o.askFirstDefault === true);
+  const askDefault = useRef(o.askFirstDefault === true);
+  askDefault.current = o.askFirstDefault === true;
   const [groupingRaw, setGrouping] = useState<Grouping>("each");
   const togetherOk = o.togetherOk === true;
   // One-for-all is never sent to a server that would refuse it.
@@ -160,7 +165,7 @@ export function useRunDraft(o: {
   const reset = useCallback(() => {
     setPreview(null);
     setLaneChoice(null);
-    setAskFirst(false);
+    setAskFirst(askDefault.current);
     setGrouping("each");
     setConcurrencyRaw(CONCURRENCY_DEFAULT);
     setNameRaw("");

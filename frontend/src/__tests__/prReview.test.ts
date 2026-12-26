@@ -201,7 +201,7 @@ describe("Settings → Workspace → PR review route", () => {
     // Defined beside Projects & git; drawn in Routes & checks (ROUTE_ROWS).
     const ws = code("components/settings/screens/Workspace.tsx");
     expect(ws).toContain('"flights.pr_review_plan": () => <PrReviewRoute />');
-    expect(code("components/settings/SettingsPage.tsx")).toContain('custom={section.id === "routes" ? ROUTE_ROWS : undefined}');
+    expect(code("components/settings/screens/RoutesChecks.tsx")).toContain("...ROUTE_ROWS,");
     expect(ws).toContain("useFlightPlans()");
     expect(ws).toContain('onChange={(v) => void s.saveField("flights", "pr_review_plan", v)}');
     expect(ws).toContain('id="workspace-pr-review-route"');

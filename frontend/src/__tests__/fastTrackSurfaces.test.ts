@@ -481,7 +481,8 @@ describe("the dialogs draw the same choice", () => {
     expect(dlg).toContain("single: page !== 1");
     // The shared-folder radio turns fast-track off instead of being disabled.
     expect(dlg).toContain("Sets the route to Just the agent (a route that ships commits for this session");
-    expect(dlg).toContain("defaultRoute: config?.default_route,");
+    // A batch starts on the project's own route, else your default.
+    expect(dlg).toContain("defaultRoute: routeForNew(projectRoute, config?.default_route),");
     expect(dlg).toContain("<LaneRoutePicker");
     expect(dlg).toContain('if (laneNeedsWorktree) draft.setLane("leave");');
     expect(dlg).not.toContain("(not with a lane");

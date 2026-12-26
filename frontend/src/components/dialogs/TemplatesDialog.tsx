@@ -480,6 +480,9 @@ export interface ScheduleViewProps {
   onSkip?: (name: string, until: number) => void;
   /** A card's Skip when usage is over (the percent; 0 = off). */
   onUsageSkip?: (name: string, pct: number) => void;
+  /** The percent Skip when usage is over turns on at (Settings › New work
+   * › Schedule; /api/config `schedule_usage_skip`). */
+  usageSkipDefault?: number;
   /** The template whose Pause / Skip is being saved. */
   flagging?: string;
   /** The editor's folder chips (GET /api/repos/suggest) and $HOME. */
@@ -942,6 +945,7 @@ export function useSchedule(target: string | null): ScheduleViewProps {
       )
     ,
     onUsageSkip: (name, pct) => void flag(name, { usage_skip: pct }, usageSkipSaid(name, pct)),
+    usageSkipDefault: config?.schedule_usage_skip,
     runs,
     jobUsage,
     running,

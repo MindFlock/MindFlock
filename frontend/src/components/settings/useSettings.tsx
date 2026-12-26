@@ -11,9 +11,16 @@ import { flashSaved } from "./savedCue";
 import {
   fetchSettingsDoc,
   putSettingsDoc,
+  queryClient,
   refreshConfig,
   useSettingsDoc,
 } from "../../state/queries";
+
+/** Read the registry again (SettingsNav's SCHEMA_KEY): what is in effect,
+ * the Changed from default count and its list follow a save at once. */
+export function refreshSchema(): void {
+  void queryClient.invalidateQueries({ queryKey: ["settings-schema"] });
+}
 
 export const SECRET_MASK = "•••set";
 
@@ -76,6 +83,7 @@ export function useSettingsModel(open: boolean): SettingsModel {
           json: { [group]: { [field]: value } },
         });
         putSettingsDoc(r?.settings || {});
+        refreshSchema();
         // Some settings are also reported on /api/config, which the whole app
         // reads (caps, ide_name, the resolved fast-track rung). Invalidating it
         // here — rather than per call site — is what makes a saved setting take
@@ -104,6 +112,7 @@ export function useSettingsModel(open: boolean): SettingsModel {
       try {
         const r = await api<{ settings?: Json }>("/api/settings", { json: patches });
         putSettingsDoc(r?.settings || {});
+        refreshSchema();
         void refreshConfig();
         if (okMsg) toast(okMsg);
         return true;

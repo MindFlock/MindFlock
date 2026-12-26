@@ -1,8 +1,9 @@
 /** Settings → IDE (partial 113 + section 21's D2 picker + the auto-adopt
  * switch from section 20): detected-IDE select, custom command fallback and
- * the IDE auto-adopt toggle. Whether new tickets open an IDE window moved to
- * Intake › Auto-start's "Ticket sessions" fold; a "Set in Intake ›" row
- * (SetInIntake.tsx) stands where it was. */
+ * the IDE auto-adopt toggle, and whether a new ticket session opens in the
+ * editor (`engine.open_cursor`, the registry's Projects & git › Editor row;
+ * Incoming › Auto-start mirrors it). It was a "Set in Intake ›" pointer
+ * until 1.0 (T-071): the switch is here again, on the effective value. */
 
 import { useCallback, useEffect, useState } from "react";
 import { api } from "../../../api/client";
@@ -11,7 +12,6 @@ import { toast } from "../../../lib/toast";
 import { flashSaved } from "../savedCue";
 import { SettingField, useSettings } from "../useSettings";
 import type { ScreenProps } from "../SettingsDialog";
-import { SetInIntake } from "./SetInIntake";
 
 const CUSTOM_IDE = "__custom__";
 
@@ -146,12 +146,55 @@ export function Ide(_: ScreenProps) {
           <span className="ca-slider" />
         </label>
       </div>
-      <SetInIntake
-        id="ide-ticket-row"
-        label="Open IDE when a ticket starts"
-        hint="Opens each new ticket, issue or PR session in your editor as soon as it is ready."
-        selector="#ik-ide-on-ticket-row"
-      />
+      <OpenOnTicketRow />
     </>
+  );
+}
+
+/** "Open the editor for tickets" (`engine.open_cursor`): GET/POST
+ * /api/ide/open-on-ticket, which answers the value in effect (environment,
+ * settings.json, then config.toml), so the switch shows what will happen. */
+function OpenOnTicketRow() {
+  const [on, setOn] = useState<boolean | null>(null);
+  useEffect(() => {
+    let live = true;
+    api<{ enabled?: boolean }>("/api/ide/open-on-ticket")
+      .then((r) => live && setOn(!!r?.enabled))
+      .catch(() => live && setOn(false));
+    return () => {
+      live = false;
+    };
+  }, []);
+  return (
+    <div
+      className="set-row set-switch-row"
+      id="ide-ticket-row"
+      data-setting="engine.open_cursor"
+      title="Opens each new ticket, issue or PR session in your editor as soon as it is ready"
+    >
+      <span className="set-label">Open IDE when a ticket starts</span>
+      <label className="ca-switch">
+        <input
+          type="checkbox"
+          id="ide-ticket"
+          checked={!!on}
+          disabled={on === null}
+          onChange={async (e) => {
+            const el = e.target;
+            const want = el.checked;
+            setOn(want);
+            try {
+              const r = await api<{ enabled?: boolean }>("/api/ide/open-on-ticket", { json: { enabled: want } });
+              setOn(!!r?.enabled);
+              if (!flashSaved(el)) toast(r?.enabled ? "New tickets open in your editor" : "New tickets no longer open your editor");
+            } catch (err) {
+              setOn(!want);
+              toast("Couldn't save: " + ((err as Error).message || "Open IDE when a ticket starts"));
+            }
+          }}
+        />
+        <span className="ca-slider" />
+      </label>
+    </div>
   );
 }

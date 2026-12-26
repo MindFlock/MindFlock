@@ -171,7 +171,15 @@ class _Backend:
         )
 
     def save(self, sid: str, value: Any) -> None:
-        """Write one settings.json field (``None`` clears it)."""
+        """Write one settings.json field (``None`` clears it), or one entry
+        kept in a store of its own (Ideas' rule, the Router's switch) through
+        that store's own writer (``None`` puts its default back)."""
+        from backend.config import settings_schema
+
+        d = settings_schema.get_def(sid)
+        if d is not None and d.storage in ("ideas.json", "router.json"):
+            self._save_store(d, d.default if value is None else value)
+            return
         group, _, fld = sid.partition(".")
         payload = {group: {fld: value}}
         if self.base is not None:
@@ -184,6 +192,25 @@ class _Backend:
         except ValueError as err:
             raise SettingsError(str(err)) from None
         settings_addon._stamp_for_sync(*wrote)
+
+    def _save_store(self, d: Any, value: Any) -> None:
+        if d.storage == "ideas.json":
+            if self.base is not None:
+                client.put(self.base, "/api/ideas/settings", {d.storage_field: value})
+                return
+            from backend.web.core import idea_backlog
+
+            try:
+                idea_backlog.put_settings({d.storage_field: value})
+            except idea_backlog.IdeaError as err:
+                raise SettingsError(str(err)) from None
+            return
+        if self.base is not None:
+            client.post(self.base, "/api/router/settings", {"ask_first": bool(value)})
+            return
+        from backend.web.core import prompt_router
+
+        prompt_router.set_ask_first(bool(value))
 
     def save_rule(self, rule_id: str, enabled: bool) -> None:
         """Turn one notification rule on or off, the way its switch does."""

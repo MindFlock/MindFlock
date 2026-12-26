@@ -191,15 +191,28 @@ def _flags(raw: dict) -> dict:
     return out
 
 
+def usage_skip_default() -> int:
+    """The percent "Skip when usage is over" turns on at: Settings › New work
+    › Schedule (``flights.schedule_usage_skip``), :data:`USAGE_SKIP_DEFAULT`
+    when settings can't be read."""
+    try:
+        from backend.config import settings as _settings
+
+        pct = int(_settings.load_settings().flights.schedule_usage_skip)
+    except Exception:  # noqa: BLE001 — a schedule never fails on this
+        return USAGE_SKIP_DEFAULT
+    return pct if 1 <= pct <= 100 else USAGE_SKIP_DEFAULT
+
+
 def normalize_usage_skip(raw) -> int:
     """A schedule's "Skip when usage is over" as the stored percent: ``0`` for
     off (absent, ``False``, ``0``: the shape a 0.24 schedule has), ``True``
-    for :data:`USAGE_SKIP_DEFAULT`, else a whole percent from 1 to 100.
+    for :func:`usage_skip_default`, else a whole percent from 1 to 100.
     Raises ``ValueError`` for anything else."""
     if raw in (None, "", False, 0):
         return 0
     if raw is True:
-        return USAGE_SKIP_DEFAULT
+        return usage_skip_default()
     try:
         pct = float(raw)
     except (TypeError, ValueError):

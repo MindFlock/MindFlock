@@ -166,12 +166,12 @@ describe("Agents screen", () => {
     expect(codingSrc).toContain("placeholder={flagsPlaceholder(provider)}");
   });
 
-  it("answers 'how many at once' plainly; the ticket limit is Intake's, linked", () => {
+  it("answers 'how many at once' plainly; the ticket limit is New work's, linked", () => {
     expect(codingSrc).toContain('id="coding-sessions-at-once"');
-    // engine.max_sessions lives once, in Intake › Auto-start (settingsScreens pins it).
+    // engine.max_sessions is New work › Ticket sessions' row (T-071); this one links to it.
     expect(codingSrc).not.toContain('field="max_sessions"');
     expect(codingSrc).toMatch(
-      /<Row\s+id="coding-ticket-sessions-at-once"\s+label="Ticket sessions at once"[\s\S]{0,300}openIntakeAt\("autostart", "#ik-max-sessions-row"\)/
+      /<Row\s+id="coding-ticket-sessions-at-once"\s+label="Ticket sessions at once"[\s\S]{0,300}openSettingRow\("new-work", "engine\.max_sessions"\)/
     );
     // The agent limit itself is a live box now (general.max_live_agents, This computer).
     expect(codingSrc).toMatch(/id="coding-sessions-at-once"\s+group="general"\s+field="max_live_agents"\s+chips=\{\["This computer"\]\}/);
@@ -220,9 +220,12 @@ describe("palette settings search", () => {
   });
 
   it("is merged into the top box's results in one place", () => {
-    // (searchSettings and settingsMatchScore ride the same import: when a
-    // Settings row leads a short search.)
-    expect(paletteSrc).toContain('import { searchSettings, settingsActions, settingsMatchScore } from "../palette/settingsSearch";');
-    expect(paletteSrc.match(/settingsActions\(/g)).toHaveLength(1);
+    // The rows come from the settings index (lib/settingsSearch, T-062);
+    // searchSettings and settingsMatchScore still say when a curated entry
+    // leads a short search.
+    expect(paletteSrc).toContain('import { searchSettings, settingsMatchScore } from "../palette/settingsSearch";');
+    expect(paletteSrc).toContain('import { settingsIndexActions, useSettingsIndexSchema } from "../../lib/settingsSearch";');
+    expect(paletteSrc.match(/settingsIndexActions\(/g)).toHaveLength(1);
+    expect(paletteSrc).not.toMatch(/\bsettingsActions\(/);
   });
 });

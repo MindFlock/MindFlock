@@ -175,6 +175,7 @@ function ModelRow({ model, models, onSave }: { model: string; models: string[]; 
   return (
     <Row
       id="lm-model-row"
+      setting="local_model.model"
       label="Model"
       help={models.length ? "Served by your local server right now" : "As your server names it; Test lists what it has"}
     >
