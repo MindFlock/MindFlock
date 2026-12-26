@@ -205,7 +205,16 @@ class Preview:
         sock = str(self.sb.tmux_socket)
         scratch = str(self.sb.scratch)
         groups: Dict[str, List[Any]] = {"server": [srv]}
-        for child in srv.children(recursive=True):
+
+        def kids(p) -> List[Any]:
+            # A child may end while the tree is walked (a git or tmux call):
+            # that is the server at work, not a fault.
+            try:
+                return p.children(recursive=True)
+            except (psutil.NoSuchProcess, psutil.AccessDenied, psutil.ZombieProcess):
+                return []
+
+        for child in kids(srv):
             groups.setdefault("server-children", []).append(child)
         seen = {p.pid for ps in groups.values() for p in ps}
         for p in psutil.process_iter(["pid", "name", "cmdline", "ppid"]):
@@ -218,7 +227,7 @@ class Preview:
             if sock in cmd and "tmux" in (p.info["name"] or ""):
                 groups.setdefault("tmux", []).append(p)
                 seen.add(p.pid)
-                for c in p.children(recursive=True):
+                for c in kids(p):
                     if c.pid in seen:
                         continue
                     seen.add(c.pid)
@@ -298,12 +307,14 @@ def counter_delta(a: Dict[str, Any], b: Dict[str, Any]) -> Dict[str, Any]:
     lags = [lag for (t, lag) in (b.get("lags") or []) if t > t0]
     opens = diff("opens")
     spawns = diff("spawns")
+    callers = diff("callers")
     return {
         "seconds": round(t1 - t0, 1),
         "opens": sum(opens.values()),
         "top_opens": dict(list(opens.items())[:12]),
         "spawns": sum(spawns.values()),
         "top_spawns": dict(list(spawns.items())[:8]),
+        "top_spawn_callers": dict(list(callers.items())[:15]),
         "stalls_over_50ms": sum(1 for x in lags if x >= 0.05),
         "stalls_over_250ms": sum(1 for x in lags if x >= 0.25),
         "worst_stall_ms": round(max(lags) * 1000, 1) if lags else 0.0,
@@ -383,9 +394,19 @@ INIT_JS = r"""
   } catch (e) {}
   // One timed interaction at a time: the first pointerdown/keydown after
   // arming starts the clock; the first frame after `done()` holds stops it.
-  window.__mfArm = (doneSrc, kind) => {
+  window.__mfArm = (doneSrc, kind, thenSrc) => {
     window.__mfResult = undefined;
+    window.__mfResult2 = undefined;
     const done = new Function('return (' + doneSrc + ')');
+    // Optional: a later state of the same interaction (the card gone after
+    // its flight), timed from the same press.
+    const later = thenSrc ? new Function('return (' + thenSrc + ')') : null;
+    const tick2 = () => {
+      let ok = false;
+      try { ok = !!later(); } catch (e) {}
+      if (ok) { window.__mfResult2 = performance.now() - t0; return; }
+      if (performance.now() - t0 < 15000) requestAnimationFrame(tick2);
+    };
     let t0 = null;
     const start = (e) => { if (t0 === null) t0 = e.timeStamp; };
     const evs = kind === 'key' ? ['keydown'] : ['pointerdown', 'mousedown'];
@@ -397,6 +418,7 @@ INIT_JS = r"""
         requestAnimationFrame(() => setTimeout(() => {
           window.__mfResult = performance.now() - t0;
         }, 0));
+        if (later) tick2();
         return;
       }
       if (window.__mfResult === undefined) requestAnimationFrame(tick);
@@ -471,13 +493,17 @@ class Browser:
         finally:
             self._pw.stop()
 
-    def context(self, phone: bool = False, hidden: bool = False):
+    def context(self, phone: bool = False, hidden: bool = False, tiles: str = ""):
         local = {
             "cs_theme": "dark",
             "mf_welcome_tour": "true",
             "mf_hints": "false",
             "mf_view": "grid",
         }
+        if tiles:
+            # The Terminals layout (both versions default to Auto, which
+            # shows 9 tiles in 0.24 and the focused + most urgent in 1.0).
+            local["cs_viewmode"] = tiles
         ctx = self.browser.new_context(
             viewport=(
                 {"width": 390, "height": 844}
@@ -517,7 +543,12 @@ class NetLog:
     def __init__(self, page) -> None:
         self.page = page
         self.cdp = page.context.new_cdp_session(page)
-        self.cdp.send("Network.enable")
+        # Room for every body (the default buffer drops older ones, and a
+        # dropped body would count as 0 bytes).
+        self.cdp.send(
+            "Network.enable",
+            {"maxTotalBufferSize": 200 * 2**20, "maxResourceBufferSize": 50 * 2**20},
+        )
         self.reqs: Dict[str, Dict[str, Any]] = {}
         self.ws_sent = 0
         self.ws_recv = 0
@@ -650,8 +681,15 @@ class Clicks:
         act: Callable[[], None],
         kind: str = "click",
         timeout: float = 15.0,
+        then_js: str = "",
     ) -> Optional[float]:
-        self.page.evaluate("([d, k]) => window.__mfArm(d, k)", [done_js, kind])
+        # A pop-up that came up since (0.24's "needs you" card when a stub
+        # asks again) would take the click: put it off first, as a person
+        # would, and outside the timing.
+        dismiss(self.page)
+        self.page.evaluate(
+            "([d, k, t]) => window.__mfArm(d, k, t)", [done_js, kind, then_js or ""]
+        )
         try:
             act()
             self.page.wait_for_function(
@@ -659,7 +697,10 @@ class Clicks:
             )
             return round(float(self.page.evaluate("window.__mfResult")), 1)
         except Exception as err:  # noqa: BLE001
-            log("timed action failed: %s" % str(err).splitlines()[0][:200])
+            log(
+                "timed action failed (%s): %s"
+                % (done_js[:60], str(err).splitlines()[0][:200])
+            )
             return None
 
     def escape(self) -> None:
@@ -745,9 +786,12 @@ class Clicks:
         self.escape()
         return ms
 
-    def open_settings(self) -> Optional[float]:
+    def open_settings(self, hover_s: float = 0.0) -> Optional[float]:
         btn = self.page.locator("#settings-btn").first
         sel = SEL[self.gen]["settings_view"]
+        if hover_s:
+            btn.hover(timeout=5000)
+            time.sleep(hover_s)
         ms = self.timed(
             "window.__mfVisible('%s') && !!document.querySelector('%s button')"
             % (sel, sel),
@@ -780,19 +824,41 @@ class Clicks:
             " window.__mfWho = s ? s.textContent : ''; }",
             SEL[self.gen]["allow_btn"],
         )
-        done = (
+        # Gone: the card's button left the screen, or the next card is up.
+        gone = (
             "(() => { const b = window.__mfCard; if (!b || !b.isConnected || !window.__mfVisible(b)) return true;"
             " const s = document.querySelector('#decisions-view .dc-session');"
             " return !s || s.textContent !== window.__mfWho; })()"
         )
-        return self.timed(done, lambda: allow.click(timeout=5000))
+        # The first visible change: the card starts its flight off the deck
+        # (both versions draw it with a dc-exit-* class), or is already gone.
+        moved = (
+            "(() => { const b = window.__mfCard; const a = b && b.closest('article, .dc-card');"
+            " if (a && /\\bdc-exit-/.test(a.className)) return true; return %s; })()"
+            % gone
+        )
+        self.card_gone_s = None
+        ms = self.timed(moved, lambda: allow.click(timeout=5000), then_js=gone)
+        try:
+            self.page.wait_for_function(
+                "window.__mfResult2 !== undefined", timeout=15000
+            )
+            self.card_gone_s = round(
+                float(self.page.evaluate("window.__mfResult2")) / 1000, 3
+            )
+        except Exception:  # noqa: BLE001
+            pass
+        return ms
 
-    def open_canvas(self) -> Optional[float]:
+    def open_canvas(self, hover_s: float = 0.0) -> Optional[float]:
         pre = SEL[self.gen]["canvas_pre"]
         if pre:
             self.page.locator(pre).first.click(timeout=5000)
             time.sleep(0.8)
         btn = self.page.locator(SEL[self.gen]["canvas_btn"]).first
+        if hover_s:
+            btn.hover(timeout=5000)
+            time.sleep(hover_s)
         return self.timed(
             "window.__mfVisible('%s')" % SEL[self.gen]["canvas_view"],
             lambda: btn.click(timeout=5000),
@@ -945,11 +1011,14 @@ ACTIONS = (
 )
 
 
-def safe(fn: Callable[[], Any], fallback: Any = None) -> Any:
+def safe(fn: Callable[[], Any], fallback: Any = None, what: str = "") -> Any:
     try:
         return fn()
     except Exception as err:  # noqa: BLE001 — one stubborn click never ends the run
-        log("action failed: %s" % str(err).splitlines()[0][:200])
+        log(
+            "action failed (%s): %s"
+            % (what or getattr(fn, "__name__", "?"), str(err).splitlines()[0][:200])
+        )
         return fallback
 
 
@@ -999,6 +1068,9 @@ def one_cycle(
     time.sleep(0.8)
     answered = safe(ck.answer_card)
     times["answer a card"].append(answered)
+    extra.setdefault("card off the deck after a Yes (s)", []).append(
+        getattr(ck, "card_gone_s", None)
+    )
     # the Canvas
     safe(ck.home)
     times["open the Canvas"].append(safe(ck.open_canvas))
@@ -1018,6 +1090,68 @@ def one_cycle(
     # An answered stub asks again by itself a few seconds later.
 
 
+def part_firstopen(pv: Preview, br: Browser, runs: int, gen: str) -> Dict[str, Any]:
+    """The first open of Settings and of the Canvas in a fresh window (1.0
+    loads both from the chunk of pages that load on first open), with no
+    pause on the button and with a person's short hover (300 ms) first."""
+    got: Dict[str, List] = {}
+    for r in range(runs):
+        for what in ("Settings", "the Canvas"):
+            for hover in (0.0, 0.3):
+                load = calm()
+                ctx = br.context()
+                try:
+                    page, _net = br.open(ctx)
+                    time.sleep(8)
+                    dismiss(page)
+                    ck = Clicks(page, pv, gen)
+                    ck.home()
+                    fn = ck.open_settings if what == "Settings" else ck.open_canvas
+                    ms = safe(lambda: fn(hover_s=hover))
+                    key = "first open of %s, %s" % (
+                        what,
+                        "after a 300 ms hover" if hover else "no hover",
+                    )
+                    got.setdefault(key, []).append(ms)
+                    log("%s: %s ms (load %.1f)" % (key, ms, load))
+                finally:
+                    ctx.close()
+    return {k: summary(v) for k, v in got.items()}
+
+
+def part_shell(pv: Preview, br: Browser, runs: int) -> Dict[str, Any]:
+    """SPEC §16's frontend memory line: the shell with 13 sessions and 9
+    tiles, JS heap after load, ``runs`` fresh windows."""
+    pv.add_sessions(13)
+    time.sleep(20)
+    out = []
+    for r in range(runs):
+        load = calm()
+        ctx = br.context(tiles="9")
+        try:
+            page, _net = br.open(ctx)
+            time.sleep(15)
+            dismiss(page)
+            h = heap(page)
+            tiles = page.evaluate(
+                "[...document.querySelectorAll('section.pane')]"
+                ".filter((e) => window.__mfVisible(e)).length"
+            )
+            out.append({"load": load, "heap": h, "tiles": tiles})
+            log(
+                "shell #%d: heap %.1f MB, %d tiles, %d DOM nodes (load %.1f)"
+                % (r + 1, h["heap_mb"], tiles, h["dom_nodes"], load)
+            )
+        finally:
+            ctx.close()
+    return {
+        "runs": out,
+        "heap_mb": summary([x["heap"]["heap_mb"] for x in out]),
+        "dom_nodes": summary([x["heap"]["dom_nodes"] for x in out]),
+        "tiles": summary([x["tiles"] for x in out]),
+    }
+
+
 def part_browser(
     pv: Preview, br: Browser, runs: int, gen: str, n_sessions: int, soak_s: float
 ) -> Dict[str, Any]:
@@ -1028,9 +1162,29 @@ def part_browser(
     times: Dict[str, List] = {a: [] for a in ACTIONS}
     extra: Dict[str, List] = {"session gone on the server (s)": []}
     for r in range(runs):
-        load = calm()
-        pv.add_sessions(n_sessions)
-        ctx = br.context()
+        try:
+            one = _browser_run(pv, br, gen, n_sessions, soak_s, rng, times, extra, r)
+            runs_out.append(one)
+        except Exception as err:  # noqa: BLE001 — one bad run never loses the others
+            log("browser run #%d failed: %s" % (r + 1, str(err).splitlines()[0][:200]))
+    return _browser_summary(runs_out, times, extra)
+
+
+def _browser_run(
+    pv: Preview,
+    br: Browser,
+    gen: str,
+    n_sessions: int,
+    soak_s: float,
+    rng: random.Random,
+    times: Dict[str, List],
+    extra: Dict[str, List],
+    r: int,
+) -> Dict[str, Any]:
+    load = calm()
+    pv.add_sessions(n_sessions)
+    ctx = br.context()
+    try:
         page, net = br.open(ctx)
         time.sleep(10)
         dismiss(page)
@@ -1055,40 +1209,45 @@ def part_browser(
         lt_use = long_tasks(page, mark)
         cd = counter_delta(c0, pv.counters())
         p1 = pv.processes()
-        runs_out.append(
-            {
-                "load": load,
-                "load_max": max(loads),
-                "cycles": cycles,
-                "seconds": round(time.time() - t_start, 1),
-                "heap_after_load": h0,
-                "heap_after_use": h1,
-                "long_tasks_load": {
-                    "n": len(lt_load),
-                    "max_ms": max([d for _, d in lt_load] or [0]),
-                    "total_ms": round(sum(d for _, d in lt_load)),
-                },
-                "long_tasks_use": {
-                    "n": len(lt_use),
-                    "max_ms": max([d for _, d in lt_use] or [0]),
-                    "total_ms": round(sum(d for _, d in lt_use)),
-                },
-                "server_during_use": cd,
-                "server_rss_mb_after_use": p1["server"]["rss_mb"],
-                "server_cpu_pct_use": round(
-                    100
-                    * (p1["server"]["cpu_s"] - p0["server"]["cpu_s"])
-                    / (time.time() - t_start),
-                    2,
-                ),
-                "requests_during_use": len(net.since(t_start)),
-            }
-        )
+        one = {
+            "load": load,
+            "load_max": max(loads),
+            "cycles": cycles,
+            "seconds": round(time.time() - t_start, 1),
+            "heap_after_load": h0,
+            "heap_after_use": h1,
+            "long_tasks_load": {
+                "n": len(lt_load),
+                "max_ms": max([d for _, d in lt_load] or [0]),
+                "total_ms": round(sum(d for _, d in lt_load)),
+            },
+            "long_tasks_use": {
+                "n": len(lt_use),
+                "max_ms": max([d for _, d in lt_use] or [0]),
+                "total_ms": round(sum(d for _, d in lt_use)),
+            },
+            "server_during_use": cd,
+            "server_rss_mb_after_use": p1["server"]["rss_mb"],
+            "server_cpu_pct_use": round(
+                100
+                * (p1["server"]["cpu_s"] - p0["server"]["cpu_s"])
+                / (time.time() - t_start),
+                2,
+            ),
+            "requests_during_use": len(net.since(t_start)),
+        }
         log(
             "browser #%d: heap %.1f → %.1f MB, %d cycles, long tasks %d (load %.1f)"
             % (r + 1, h0["heap_mb"], h1["heap_mb"], cycles, len(lt_use), load)
         )
+        return one
+    finally:
         ctx.close()
+
+
+def _browser_summary(
+    runs_out: List[Dict[str, Any]], times: Dict[str, List], extra: Dict[str, List]
+) -> Dict[str, Any]:
     return {
         "runs": runs_out,
         "heap_after_load_mb": summary(
@@ -1197,8 +1356,9 @@ def main(argv: Optional[List[str]] = None) -> int:
     ap.add_argument(
         "parts",
         nargs="*",
-        default=["bytes", "server", "polls", "browser"],
-        help="probe | bytes | server | polls | browser (default: all but probe)",
+        default=["shell", "bytes", "server", "polls", "firstopen", "browser"],
+        help="probe | shell | bytes | server | polls | firstopen | browser"
+        " (default: all but probe)",
     )
     a = ap.parse_args(argv)
     MAX_LOAD = a.max_load
@@ -1252,6 +1412,11 @@ def main(argv: Optional[List[str]] = None) -> int:
             "rest_0",
             srv,
         )
+        if "shell" in a.parts:
+            br = Browser(pv)
+            part("shell", lambda: part_shell(pv, br, a.runs))
+            br.close()
+            br = None
         pv.add_sessions(a.sessions)
         time.sleep(20)
         br = Browser(pv)
@@ -1264,6 +1429,7 @@ def main(argv: Optional[List[str]] = None) -> int:
             srv,
         )
         part("polls", lambda: part_polls(pv, br, a.runs, a.window))
+        part("firstopen", lambda: part_firstopen(pv, br, a.runs, gen))
         part("browser", lambda: part_browser(pv, br, a.runs, gen, a.sessions, a.soak))
         if "server" in a.parts:
             br.close()

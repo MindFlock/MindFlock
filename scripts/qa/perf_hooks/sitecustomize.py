@@ -27,10 +27,24 @@ if _OUT and _SERVER:
 
     _opens = collections.Counter()
     _spawns = collections.Counter()
+    _callers = collections.Counter()  # "program <- module:function" for spawns
     _lags = []  # (monotonic, seconds late) for lags >= 20 ms
     _ticks = [0]
     _lock = threading.Lock()
     _loops = []
+
+    def _caller():
+        """The three innermost MindFlock functions on the stack, innermost
+        first (not subprocess's own frames): enough to tell which loop or
+        request a git or tmux call comes from."""
+        f = sys._getframe(2)
+        out = []
+        while f is not None and len(out) < 3:
+            fn = f.f_code.co_filename
+            if "/backend/" in fn:
+                out.append(fn.rsplit("/backend/", 1)[1] + ":" + f.f_code.co_name)
+            f = f.f_back
+        return " <- ".join(out) or "?"
 
     def _audit(event, args):
         try:
@@ -49,7 +63,10 @@ if _OUT and _SERVER:
                 _opens[p] += 1
             elif event in ("subprocess.Popen", "os.posix_spawn"):
                 exe = args[0]
-                _spawns[os.path.basename(os.fsdecode(exe)) if exe else "?"] += 1
+                name = os.path.basename(os.fsdecode(exe)) if exe else "?"
+                _spawns[name] += 1
+                if event == "subprocess.Popen":
+                    _callers[name + " <- " + _caller()] += 1
         except Exception:  # noqa: BLE001 — never disturb the server
             pass
 
@@ -123,6 +140,7 @@ if _OUT and _SERVER:
                     "t": time.monotonic(),
                     "opens": _copy(_opens),
                     "spawns": _copy(_spawns),
+                    "callers": _copy(_callers),
                     "lags": lags,
                     "probes": probes,
                 }
