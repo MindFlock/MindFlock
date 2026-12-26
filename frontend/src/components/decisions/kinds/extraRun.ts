@@ -37,7 +37,7 @@ export async function runExtraOp(card: Pick<DecisionCard, "title">, op: ExtraOp,
       return true;
     case "card": {
       // The server carries it out (and says no when the card is gone).
-      await api("/api/decisions/" + encodeURIComponent(op.id) + "/" + encodeURIComponent(op.answer), { json: {} });
+      await api("/api/decisions/" + encodeURIComponent(op.id) + "/" + encodeURIComponent(op.answer), { json: text ? { note: text } : {} });
       return true;
     }
     case "raise_run":

@@ -54,6 +54,7 @@ import { alsoSentOf, NoteForm } from "./NoteForm";
 import { yesMenu } from "./kinds/extra";
 import { ShipMessage } from "./kinds/ShipMessage";
 import { FarChip } from "./FarChip";
+import { rowGlyph } from "./GroupedList";
 import { ReviewBlock } from "./ReviewBlock";
 import "./Decisions.css";
 import { inTeamWords } from "../sidebar/TeamChips";
@@ -151,6 +152,7 @@ function whoWords(card: Card): string {
   if (card.title) return windowName(card.title);
   if (card.group) return card.group.titles.length + " agents";
   if (card.kind === "overlap") return card.where?.repo || "This project";
+  if (card.kind === "ask") return card.where?.repo || "MindFlock";
   return card.kind === "unattended" ? "No session" : "Team run";
 }
 
@@ -161,6 +163,7 @@ function HeadMark({ card, agent }: { card: Card; agent: string }) {
   if (agent) return <AgentLogo agent={agent} size={16} className="dc-head-mark" />;
   if (card.kind === "unattended") return <Icon name="schedule" size={16} className="dc-head-mark" />;
   if (card.kind === "overlap") return <Icon name="merge" size={16} className="dc-head-mark" />;
+  if (card.kind === "ask") return <Icon name={rowGlyph(card.served?.glyph || "")} size={16} className="dc-head-mark" />;
   return null;
 }
 

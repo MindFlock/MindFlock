@@ -74,6 +74,11 @@ your list**. The lower bar's count is that list's count.
   still possible.
 - Y never presses a button that pushes, opens a PR or merges. Click that one.
   On a card with no failed check, the button shows ⇧Y and Shift+Y presses it.
+- MindFlock's own questions ("Can mac-mini take sessions when this computer
+  runs short?", "Move search-index to mac-mini?", "Continue on Work?") are
+  cards in **Waiting on you** like the rest, with the same two buttons and
+  keys as on the phone. Every card the count counts is a card you can answer
+  here.
 - A card can show up in the corner of any view. **Alt+A** goes to it, so its
   keys answer.
 - **Your answers** lists what you answered.

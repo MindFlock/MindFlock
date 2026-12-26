@@ -32,6 +32,7 @@ import { IdeasSection } from "../work/IdeasTab";
 import { YourAnswers } from "./History";
 import { GroupedList } from "./GroupedList";
 import { keepsCard, overlapCards } from "./kinds/extra";
+import { reconcileDeck } from "./kinds/served";
 import { groupOfBand, nextAfterAnswer, noteAnswered, ownCardFor, refsOf, sameGroupQueue, serverCardFor, serverOrder, unnoteAnswered, useAnsweredCards, useOneCount, useOneList, type ServerCard } from "../../lib/oneList";
 import { logAnswer, markUndone } from "../../lib/answerLog";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
@@ -238,9 +239,12 @@ function useDeckSources(gone: ReadonlySet<string>, dismissed: ReadonlySet<string
     return out;
   }, [sigs, known]);
   // Two sessions, one file (T-178): the server's card, drawn from its copy.
+  // Every other server card the web draws no card of its own for (MindFlock's
+  // own questions, a follow-up, a kind added later) is drawn from its copy
+  // too (kinds/served): the stack holds the cards the count counts.
   const server = useOneList()?.cards;
   const cards = useMemo(
-    () => decisionCards({ ...base, dialogs: shown, reviews, closed, gone, dismissed }).concat(overlapCards(server, gone)),
+    () => reconcileDeck(decisionCards({ ...base, dialogs: shown, reviews, closed, gone, dismissed }).concat(overlapCards(server, gone)), server, gone),
     [base, shown, reviews, closed, gone, dismissed, server]
   );
   return { cards, instances: instances || [], dialogs: known, read, sigs };
@@ -974,14 +978,16 @@ function Deck({
     [decided, deck]
   );
   const list = mode === "list";
-  // A server card the view draws no card of its own for: its session, else
-  // the page it belongs to.
+  // A server card the view draws no card for (one with no answer it can
+  // give: kinds/served draws every card that has one): its session, else
+  // the to-do it is about, else what it says. Never Your list for a card
+  // that is not about a to-do.
   const openServerCard = (c: ServerCard) => {
     const t = c.session?.title || "";
     if (t) {
       openSession(t);
       if (!windowed) setView("grid");
-    } else if (c.band === "yours") onPage("todo");
+    } else if (c.ref.startsWith("todo:")) onPage("todo");
     else toast(c.headline);
   };
   const answeredHere = useAnsweredCards();

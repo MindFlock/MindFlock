@@ -1,0 +1,1041 @@
+{
+ "cards": [
+  {
+   "age_text": "",
+   "band": "blocked",
+   "extras": [],
+   "folds": [],
+   "glyph": "k-account",
+   "headline": "The account_switch card: what happened, in a sentence",
+   "id": "account_switch-5b534ae4d2b4",
+   "kind": "account_switch",
+   "look_at": {
+    "text": "The one thing to look at"
+   },
+   "no": {
+    "effect": "What No does",
+    "label": "No",
+    "note_required": false,
+    "op": "no"
+   },
+   "ref": "card:account_switch-5b534ae4d2b4",
+   "session": null,
+   "short": "The account_switch card: what\u2026",
+   "since": 1799996400.0,
+   "subject": "mac-mini",
+   "yes": {
+    "careful": false,
+    "effect": "What Yes does",
+    "label": "Yes",
+    "op": "yes",
+    "outward": false
+   }
+  },
+  {
+   "age_text": "",
+   "band": "blocked",
+   "extras": [],
+   "folds": [],
+   "glyph": "k-paused",
+   "headline": "The budget card: what happened, in a sentence",
+   "id": "budget-f9181283e336",
+   "kind": "budget",
+   "look_at": {
+    "text": "The one thing to look at"
+   },
+   "no": {
+    "effect": "What No does",
+    "label": "No",
+    "note_required": false,
+    "op": "no"
+   },
+   "ref": "session:s-budget",
+   "session": {
+    "agent": "claude",
+    "device": "",
+    "title": "s-budget"
+   },
+   "short": "Reached its budget",
+   "since": 1799996640.0,
+   "subject": "acme-api",
+   "yes": {
+    "careful": false,
+    "effect": "What Yes does",
+    "label": "Yes",
+    "op": "yes",
+    "outward": false
+   }
+  },
+  {
+   "age_text": "",
+   "band": "blocked",
+   "choice": {
+    "more": false,
+    "options": [
+     {
+      "key": "1",
+      "label": "Redis",
+      "op": "pick:1"
+     },
+     {
+      "key": "2",
+      "label": "Postgres",
+      "op": "pick:2"
+     }
+    ]
+   },
+   "extras": [],
+   "folds": [],
+   "glyph": "k-question",
+   "headline": "The choice card: what happened, in a sentence",
+   "id": "choice-03cff4ae438c",
+   "kind": "choice",
+   "look_at": {
+    "text": "The one thing to look at"
+   },
+   "no": null,
+   "ref": "session:s-choice",
+   "session": {
+    "agent": "claude",
+    "device": "",
+    "title": "s-choice"
+   },
+   "short": "The choice card: what happened, in a\u2026",
+   "since": 1799996760.0,
+   "subject": "acme-api",
+   "yes": null
+  },
+  {
+   "age_text": "",
+   "band": "blocked",
+   "extras": [],
+   "folds": [],
+   "glyph": "k-move",
+   "headline": "The memory card: what happened, in a sentence",
+   "id": "memory-d8a1fc280088",
+   "kind": "memory",
+   "look_at": {
+    "text": "The one thing to look at"
+   },
+   "no": {
+    "effect": "What No does",
+    "label": "No",
+    "note_required": false,
+    "op": "no"
+   },
+   "ref": "session:s-memory",
+   "session": {
+    "agent": "claude",
+    "device": "",
+    "title": "s-memory"
+   },
+   "short": "The memory card: what happened, in a\u2026",
+   "since": 1799997000.0,
+   "subject": "acme-api",
+   "yes": {
+    "careful": false,
+    "effect": "What Yes does",
+    "label": "Yes",
+    "op": "yes",
+    "outward": false
+   }
+  },
+  {
+   "age_text": "",
+   "band": "blocked",
+   "extras": [],
+   "folds": [],
+   "glyph": "k-move",
+   "headline": "The memory_move card: what happened, in a sentence",
+   "id": "memory_move-18a30aea534c",
+   "kind": "memory_move",
+   "look_at": {
+    "text": "The one thing to look at"
+   },
+   "no": {
+    "effect": "What No does",
+    "label": "No",
+    "note_required": false,
+    "op": "no"
+   },
+   "ref": "card:memory_move-18a30aea534c",
+   "session": null,
+   "short": "The memory_move card: what happened\u2026",
+   "since": 1799997060.0,
+   "subject": "mac-mini",
+   "yes": {
+    "careful": false,
+    "effect": "What Yes does",
+    "label": "Yes",
+    "op": "yes",
+    "outward": false
+   }
+  },
+  {
+   "age_text": "",
+   "band": "blocked",
+   "extras": [],
+   "folds": [],
+   "glyph": "k-paused",
+   "headline": "The paused card: what happened, in a sentence",
+   "id": "paused-1496b2b995f6",
+   "kind": "paused",
+   "look_at": {
+    "text": "The one thing to look at"
+   },
+   "no": {
+    "effect": "What No does",
+    "label": "No",
+    "note_required": false,
+    "op": "no"
+   },
+   "ref": "session:s-paused",
+   "session": {
+    "agent": "claude",
+    "device": "",
+    "title": "s-paused"
+   },
+   "short": "The paused card: what happened, in a\u2026",
+   "since": 1799997180.0,
+   "subject": "acme-api",
+   "yes": {
+    "careful": false,
+    "effect": "What Yes does",
+    "label": "Yes",
+    "op": "yes",
+    "outward": false
+   }
+  },
+  {
+   "age_text": "",
+   "band": "blocked",
+   "extras": [],
+   "folds": [],
+   "glyph": "k-permission",
+   "headline": "The permission card: what happened, in a sentence",
+   "id": "permission-a32cfe2deed3",
+   "kind": "permission",
+   "look_at": {
+    "text": "The one thing to look at"
+   },
+   "no": {
+    "effect": "What No does",
+    "label": "No",
+    "note_required": false,
+    "op": "no"
+   },
+   "ref": "session:s-permission",
+   "session": {
+    "agent": "claude",
+    "device": "",
+    "title": "s-permission"
+   },
+   "short": "The permission card: what happened, in\u2026",
+   "since": 1799997240.0,
+   "subject": "acme-api",
+   "yes": {
+    "careful": false,
+    "effect": "What Yes does",
+    "label": "Yes",
+    "op": "yes",
+    "outward": false
+   }
+  },
+  {
+   "age_text": "",
+   "band": "blocked",
+   "extras": [],
+   "folds": [],
+   "glyph": "k-plan",
+   "headline": "The plan card: what happened, in a sentence",
+   "id": "plan-4641a496d27c",
+   "kind": "plan",
+   "look_at": {
+    "text": "The one thing to look at"
+   },
+   "no": {
+    "effect": "What No does",
+    "label": "No",
+    "note_required": false,
+    "op": "no"
+   },
+   "ref": "session:s-plan",
+   "session": {
+    "agent": "claude",
+    "device": "",
+    "title": "s-plan"
+   },
+   "short": "The plan card: what happened, in a\u2026",
+   "since": 1799997300.0,
+   "subject": "acme-api",
+   "yes": {
+    "careful": false,
+    "effect": "What Yes does",
+    "label": "Yes",
+    "op": "yes",
+    "outward": false
+   }
+  },
+  {
+   "age_text": "",
+   "band": "blocked",
+   "extras": [],
+   "folds": [],
+   "glyph": "k-question",
+   "headline": "The question card: what happened, in a sentence",
+   "id": "question-470ae3a3bf5e",
+   "kind": "question",
+   "look_at": {
+    "text": "The one thing to look at"
+   },
+   "no": {
+    "effect": "What No does",
+    "label": "No",
+    "note_required": false,
+    "op": "no"
+   },
+   "ref": "session:s-question",
+   "session": {
+    "agent": "claude",
+    "device": "",
+    "title": "s-question"
+   },
+   "short": "The question card: what happened, in a\u2026",
+   "since": 1799997420.0,
+   "subject": "acme-api",
+   "yes": {
+    "careful": false,
+    "effect": "What Yes does",
+    "label": "Yes",
+    "op": "yes",
+    "outward": false
+   }
+  },
+  {
+   "age_text": "",
+   "band": "blocked",
+   "extras": [],
+   "folds": [],
+   "glyph": "k-ship",
+   "headline": "The ready_for_pr card: what happened, in a sentence",
+   "id": "ready_for_pr-16cde5d23659",
+   "kind": "ready_for_pr",
+   "look_at": {
+    "text": "The one thing to look at"
+   },
+   "no": {
+    "effect": "What No does",
+    "label": "No",
+    "note_required": false,
+    "op": "no"
+   },
+   "ref": "session:s-ready-for-pr",
+   "session": {
+    "agent": "claude",
+    "device": "",
+    "title": "s-ready-for-pr"
+   },
+   "short": "Ready for a PR",
+   "since": 1799997480.0,
+   "subject": "acme-api",
+   "yes": {
+    "careful": false,
+    "effect": "What Yes does",
+    "label": "Yes",
+    "op": "yes",
+    "outward": false
+   }
+  },
+  {
+   "age_text": "",
+   "band": "blocked",
+   "extras": [],
+   "folds": [],
+   "glyph": "k-permission",
+   "headline": "The scope card: what happened, in a sentence",
+   "id": "scope-d59140d4e9c5",
+   "kind": "scope",
+   "look_at": {
+    "text": "The one thing to look at"
+   },
+   "no": {
+    "effect": "What No does",
+    "label": "No",
+    "note_required": false,
+    "op": "no"
+   },
+   "ref": "session:s-scope",
+   "session": {
+    "agent": "claude",
+    "device": "",
+    "title": "s-scope"
+   },
+   "short": "The scope card: what happened, in a\u2026",
+   "since": 1799997660.0,
+   "subject": "acme-api",
+   "yes": {
+    "careful": false,
+    "effect": "What Yes does",
+    "label": "Yes",
+    "op": "yes",
+    "outward": false
+   }
+  },
+  {
+   "age_text": "",
+   "band": "blocked",
+   "extras": [],
+   "folds": [],
+   "glyph": "k-permission",
+   "headline": "The setup card: what happened, in a sentence",
+   "id": "setup-f2cefd3d6055",
+   "kind": "setup",
+   "look_at": {
+    "text": "The one thing to look at"
+   },
+   "no": {
+    "effect": "What No does",
+    "label": "No",
+    "note_required": false,
+    "op": "no"
+   },
+   "ref": "session:s-setup",
+   "session": {
+    "agent": "claude",
+    "device": "",
+    "title": "s-setup"
+   },
+   "short": "The setup card: what happened, in a\u2026",
+   "since": 1799997720.0,
+   "subject": "acme-api",
+   "yes": {
+    "careful": false,
+    "effect": "What Yes does",
+    "label": "Yes",
+    "op": "yes",
+    "outward": false
+   }
+  },
+  {
+   "age_text": "",
+   "band": "blocked",
+   "extras": [],
+   "folds": [],
+   "glyph": "k-account",
+   "headline": "The share_history card: what happened, in a sentence",
+   "id": "share_history-ec293888813e",
+   "kind": "share_history",
+   "look_at": {
+    "text": "The one thing to look at"
+   },
+   "no": {
+    "effect": "What No does",
+    "label": "No",
+    "note_required": false,
+    "op": "no"
+   },
+   "ref": "card:share_history-ec293888813e",
+   "session": null,
+   "short": "The share_history card: what happened\u2026",
+   "since": 1799997780.0,
+   "subject": "mac-mini",
+   "yes": {
+    "careful": false,
+    "effect": "What Yes does",
+    "label": "Yes",
+    "op": "yes",
+    "outward": false
+   }
+  },
+  {
+   "age_text": "",
+   "band": "blocked",
+   "extras": [],
+   "folds": [],
+   "glyph": "k-ship",
+   "headline": "The ship card: what happened, in a sentence",
+   "id": "ship-5aec551645d2",
+   "kind": "ship",
+   "look_at": {
+    "text": "The one thing to look at"
+   },
+   "no": {
+    "effect": "What No does",
+    "label": "No",
+    "note_required": false,
+    "op": "no"
+   },
+   "ref": "session:s-ship",
+   "session": {
+    "agent": "claude",
+    "device": "",
+    "title": "s-ship"
+   },
+   "short": "The ship card: what happened, in a\u2026",
+   "since": 1799997840.0,
+   "subject": "acme-api",
+   "yes": {
+    "careful": false,
+    "effect": "What Yes does",
+    "label": "Yes",
+    "op": "yes",
+    "outward": false
+   }
+  },
+  {
+   "age_text": "",
+   "band": "blocked",
+   "extras": [],
+   "folds": [],
+   "glyph": "k-stop",
+   "headline": "The stop card: what happened, in a sentence",
+   "id": "stop-5b5910f73b79",
+   "kind": "stop",
+   "look_at": {
+    "text": "The one thing to look at"
+   },
+   "no": {
+    "effect": "What No does",
+    "label": "No",
+    "note_required": false,
+    "op": "no"
+   },
+   "ref": "session:s-stop",
+   "session": {
+    "agent": "claude",
+    "device": "",
+    "title": "s-stop"
+   },
+   "short": "The stop card: what happened, in a\u2026",
+   "since": 1799997900.0,
+   "subject": "acme-api",
+   "yes": {
+    "careful": false,
+    "effect": "What Yes does",
+    "label": "Yes",
+    "op": "yes",
+    "outward": false
+   }
+  },
+  {
+   "age_text": "",
+   "band": "blocked",
+   "extras": [],
+   "folds": [],
+   "glyph": "k-plan",
+   "headline": "The team_step card: what happened, in a sentence",
+   "id": "team_step-f2145148e05c",
+   "kind": "team_step",
+   "look_at": {
+    "text": "The one thing to look at"
+   },
+   "no": {
+    "effect": "What No does",
+    "label": "No",
+    "note_required": false,
+    "op": "no"
+   },
+   "ref": "session:s-team-step",
+   "session": {
+    "agent": "claude",
+    "device": "",
+    "title": "s-team-step"
+   },
+   "short": "The team_step card: what happened, in\u2026",
+   "since": 1799997960.0,
+   "subject": "acme-api",
+   "yes": {
+    "careful": false,
+    "effect": "What Yes does",
+    "label": "Yes",
+    "op": "yes",
+    "outward": false
+   }
+  },
+  {
+   "age_text": "10 min ago",
+   "band": "blocked",
+   "extras": [],
+   "folds": [],
+   "glyph": "k-move",
+   "headline": "Can mac-mini take sessions when this computer runs short?",
+   "id": "device_takes-4a7f58218046",
+   "kind": "device_takes",
+   "look_at": {
+    "text": "Only when this computer runs low, one session at a time, and you can bring it back."
+   },
+   "no": {
+    "effect": "Nothing moves to mac-mini by itself; you can change this in Settings, Your computers",
+    "label": "Not now",
+    "note_required": false,
+    "op": "no"
+   },
+   "ref": "card:device_takes-4a7f58218046",
+   "session": null,
+   "short": "Can mac-mini take sessions when this\u2026",
+   "since": 1799999400.0,
+   "subject": "mac-mini",
+   "yes": {
+    "careful": false,
+    "effect": "Sessions may move to mac-mini when this computer runs low on memory",
+    "label": "Yes, it can",
+    "op": "yes",
+    "outward": false
+   }
+  },
+  {
+   "age_text": "",
+   "band": "trouble",
+   "extras": [],
+   "folds": [],
+   "glyph": "st-offline",
+   "headline": "The agent_closed card: what happened, in a sentence",
+   "id": "agent_closed-a04f08358772",
+   "kind": "agent_closed",
+   "look_at": {
+    "text": "The one thing to look at"
+   },
+   "no": {
+    "effect": "What No does",
+    "label": "No",
+    "note_required": false,
+    "op": "no"
+   },
+   "ref": "session:s-agent-closed",
+   "session": {
+    "agent": "claude",
+    "device": "",
+    "title": "s-agent-closed"
+   },
+   "short": "Agent closed",
+   "since": 1799996460.0,
+   "subject": "acme-api",
+   "yes": {
+    "careful": false,
+    "effect": "What Yes does",
+    "label": "Yes",
+    "op": "yes",
+    "outward": false
+   }
+  },
+  {
+   "age_text": "",
+   "band": "trouble",
+   "extras": [],
+   "folds": [],
+   "glyph": "k-ship",
+   "headline": "The branch_moved card: what happened, in a sentence",
+   "id": "branch_moved-92d79d204dfa",
+   "kind": "branch_moved",
+   "look_at": {
+    "text": "The one thing to look at"
+   },
+   "no": {
+    "effect": "What No does",
+    "label": "No",
+    "note_required": false,
+    "op": "no"
+   },
+   "ref": "session:s-branch-moved",
+   "session": {
+    "agent": "claude",
+    "device": "",
+    "title": "s-branch-moved"
+   },
+   "short": "The branch moved",
+   "since": 1799996580.0,
+   "subject": "acme-api",
+   "yes": {
+    "careful": false,
+    "effect": "What Yes does",
+    "label": "Yes",
+    "op": "yes",
+    "outward": false
+   }
+  },
+  {
+   "age_text": "",
+   "band": "trouble",
+   "extras": [],
+   "folds": [],
+   "glyph": "k-question",
+   "headline": "The checks card: what happened, in a sentence",
+   "id": "checks-760f1eb05f26",
+   "kind": "checks",
+   "look_at": {
+    "text": "The one thing to look at"
+   },
+   "no": {
+    "effect": "What No does",
+    "label": "No",
+    "note_required": false,
+    "op": "no"
+   },
+   "ref": "session:s-checks",
+   "session": {
+    "agent": "claude",
+    "device": "",
+    "title": "s-checks"
+   },
+   "short": "Its checks failed",
+   "since": 1799996700.0,
+   "subject": "acme-api",
+   "yes": {
+    "careful": false,
+    "effect": "What Yes does",
+    "label": "Yes",
+    "op": "yes",
+    "outward": false
+   }
+  },
+  {
+   "age_text": "",
+   "band": "trouble",
+   "extras": [],
+   "folds": [],
+   "glyph": "k-failed",
+   "headline": "The failed_stop card: what happened, in a sentence",
+   "id": "failed_stop-5c114d917e9e",
+   "kind": "failed_stop",
+   "look_at": {
+    "text": "The one thing to look at"
+   },
+   "no": {
+    "effect": "What No does",
+    "label": "No",
+    "note_required": false,
+    "op": "no"
+   },
+   "ref": "session:s-failed-stop",
+   "session": {
+    "agent": "claude",
+    "device": "",
+    "title": "s-failed-stop"
+   },
+   "short": "A stop failed",
+   "since": 1799996880.0,
+   "subject": "acme-api",
+   "yes": {
+    "careful": false,
+    "effect": "What Yes does",
+    "label": "Yes",
+    "op": "yes",
+    "outward": false
+   }
+  },
+  {
+   "age_text": "",
+   "band": "trouble",
+   "extras": [],
+   "folds": [],
+   "glyph": "k-failed",
+   "headline": "The pr_checks card: what happened, in a sentence",
+   "id": "pr_checks-8920b20f3393",
+   "kind": "pr_checks",
+   "look_at": {
+    "text": "The one thing to look at"
+   },
+   "no": {
+    "effect": "What No does",
+    "label": "No",
+    "note_required": false,
+    "op": "no"
+   },
+   "ref": "session:s-pr-checks",
+   "session": {
+    "agent": "claude",
+    "device": "",
+    "title": "s-pr-checks"
+   },
+   "short": "The PR's checks failed",
+   "since": 1799997360.0,
+   "subject": "acme-api",
+   "yes": {
+    "careful": false,
+    "effect": "What Yes does",
+    "label": "Yes",
+    "op": "yes",
+    "outward": false
+   }
+  },
+  {
+   "age_text": "",
+   "band": "trouble",
+   "extras": [],
+   "folds": [],
+   "glyph": "k-failed",
+   "headline": "The scheduled_failure card: what happened, in a sentence",
+   "id": "scheduled_failure-da548967ec50",
+   "kind": "scheduled_failure",
+   "look_at": {
+    "text": "The one thing to look at"
+   },
+   "no": {
+    "effect": "What No does",
+    "label": "No",
+    "note_required": false,
+    "op": "no"
+   },
+   "ref": "unattended:nightly",
+   "session": null,
+   "short": "Scheduled run failed",
+   "since": 1799997600.0,
+   "subject": "acme-api",
+   "yes": {
+    "careful": false,
+    "effect": "What Yes does",
+    "label": "Yes",
+    "op": "yes",
+    "outward": false
+   }
+  },
+  {
+   "age_text": "",
+   "band": "to_check",
+   "extras": [],
+   "folds": [],
+   "glyph": "k-followup",
+   "headline": "The followup card: what happened, in a sentence",
+   "id": "followup-8339a74bbc4b",
+   "kind": "followup",
+   "look_at": {
+    "text": "The one thing to look at"
+   },
+   "no": {
+    "effect": "What No does",
+    "label": "No",
+    "note_required": false,
+    "op": "no"
+   },
+   "ref": "session:s-followup",
+   "session": {
+    "agent": "claude",
+    "device": "",
+    "title": "s-followup"
+   },
+   "short": "A follow-up came back",
+   "since": 1799996940.0,
+   "subject": "acme-api",
+   "yes": {
+    "careful": false,
+    "effect": "What Yes does",
+    "label": "Yes",
+    "op": "yes",
+    "outward": false
+   }
+  },
+  {
+   "age_text": "",
+   "alt": {
+    "effect": "The other order",
+    "label": "Or: the other goes first",
+    "op": "alt"
+   },
+   "band": "to_check",
+   "extras": [],
+   "folds": [],
+   "glyph": "merge",
+   "headline": "The overlap card: what happened, in a sentence",
+   "id": "overlap-b57fc60add11",
+   "kind": "overlap",
+   "look_at": {
+    "text": "The one thing to look at"
+   },
+   "no": {
+    "effect": "What No does",
+    "label": "No",
+    "note_required": false,
+    "op": "no"
+   },
+   "overlap": {
+    "path": "src/a.py",
+    "paths": [
+     "src/a.py"
+    ],
+    "sessions": [
+     "s-a",
+     "s-b"
+    ]
+   },
+   "ref": "card:overlap-b57fc60add11",
+   "session": null,
+   "short": "2 sessions change one file",
+   "since": 1799997120.0,
+   "subject": "acme-api",
+   "yes": {
+    "careful": false,
+    "effect": "What Yes does",
+    "label": "Yes",
+    "op": "yes",
+    "outward": false
+   }
+  },
+  {
+   "age_text": "",
+   "band": "to_check",
+   "extras": [],
+   "folds": [],
+   "glyph": "k-review",
+   "headline": "The review card: what happened, in a sentence",
+   "id": "review-c333a49f11b9",
+   "kind": "review",
+   "look_at": {
+    "text": "The one thing to look at"
+   },
+   "no": {
+    "effect": "What No does",
+    "label": "No",
+    "note_required": false,
+    "op": "no"
+   },
+   "ref": "session:s-review",
+   "session": {
+    "agent": "claude",
+    "device": "",
+    "title": "s-review"
+   },
+   "short": "Ready to review",
+   "since": 1799997540.0,
+   "subject": "acme-api",
+   "yes": {
+    "careful": false,
+    "effect": "What Yes does",
+    "label": "Yes",
+    "op": "yes",
+    "outward": false
+   }
+  },
+  {
+   "age_text": "",
+   "band": "to_check",
+   "extras": [],
+   "folds": [],
+   "glyph": "k-review",
+   "headline": "The verify card: what happened, in a sentence",
+   "id": "verify-73500bdb3250",
+   "kind": "verify",
+   "look_at": {
+    "text": "The one thing to look at"
+   },
+   "no": {
+    "effect": "What No does",
+    "label": "No",
+    "note_required": false,
+    "op": "no"
+   },
+   "ref": "session:s-verify",
+   "session": {
+    "agent": "claude",
+    "device": "",
+    "title": "s-verify"
+   },
+   "short": "Verify waits on you",
+   "since": 1799998020.0,
+   "subject": "acme-api",
+   "yes": {
+    "careful": false,
+    "effect": "What Yes does",
+    "label": "Yes",
+    "op": "yes",
+    "outward": false
+   }
+  },
+  {
+   "age_text": "",
+   "band": "to_check",
+   "extras": [],
+   "folds": [],
+   "glyph": "k-review",
+   "headline": "The verify_stop card: what happened, in a sentence",
+   "id": "verify_stop-089a21d4dae2",
+   "kind": "verify_stop",
+   "look_at": {
+    "text": "The one thing to look at"
+   },
+   "no": {
+    "effect": "What No does",
+    "label": "No",
+    "note_required": false,
+    "op": "no"
+   },
+   "ref": "session:s-verify-stop",
+   "session": {
+    "agent": "claude",
+    "device": "",
+    "title": "s-verify-stop"
+   },
+   "short": "The verify_stop card: what happened\u2026",
+   "since": 1799998080.0,
+   "subject": "acme-api",
+   "yes": {
+    "careful": false,
+    "effect": "What Yes does",
+    "label": "Yes",
+    "op": "yes",
+    "outward": false
+   }
+  },
+  {
+   "age_text": "",
+   "band": "yours",
+   "extras": [],
+   "folds": [],
+   "glyph": "check",
+   "headline": "The approval card: what happened, in a sentence",
+   "id": "approval-4a84f541a932",
+   "kind": "approval",
+   "look_at": {
+    "text": "The one thing to look at"
+   },
+   "no": {
+    "effect": "What No does",
+    "label": "No",
+    "note_required": false,
+    "op": "no"
+   },
+   "ref": "todo:t-fixture",
+   "session": null,
+   "short": "The approval card: what happened, in a\u2026",
+   "since": 1799996520.0,
+   "subject": "acme-api",
+   "yes": {
+    "careful": false,
+    "effect": "What Yes does",
+    "label": "Yes",
+    "op": "yes",
+    "outward": false
+   }
+  }
+ ],
+ "kinds": [
+  "account_switch",
+  "agent_closed",
+  "approval",
+  "branch_moved",
+  "budget",
+  "checks",
+  "choice",
+  "device_takes",
+  "failed_stop",
+  "followup",
+  "memory",
+  "memory_move",
+  "overlap",
+  "paused",
+  "permission",
+  "plan",
+  "pr_checks",
+  "question",
+  "ready_for_pr",
+  "review",
+  "scheduled_failure",
+  "scope",
+  "setup",
+  "share_history",
+  "ship",
+  "stop",
+  "team_step",
+  "verify",
+  "verify_stop"
+ ]
+}
