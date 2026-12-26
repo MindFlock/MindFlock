@@ -337,6 +337,7 @@ def test_a_working_session_moves_at_its_next_pause_an_idle_one_at_once():
     got = run("""[
           ["working", "asks", "idle", "asleep", "failed", "review"].map(C.atPause),
           C.moveWords({ stage: "waiting", to: "mac-mini" }),
+          C.moveWords({ stage: "waiting", to: "mac-mini", why: "api is switching to another account — move it once the switch is done" }),
           C.moveWords({ stage: "moving", to: "mac-mini" }),
           C.moveWords({ stage: "failed", to: "mac-mini", error: "it went offline" }),
           C.moveWords({ stage: "failed", to: "mac-mini" }),
@@ -346,6 +347,8 @@ def test_a_working_session_moves_at_its_next_pause_an_idle_one_at_once():
     assert got == [
         [False, False, True, True, True, True],
         "To mac-mini at its next pause",
+        # Mid-switch to another account: the server's sentence, then a retry.
+        "api is switching to another account — move it once the switch is done. To mac-mini after that",
         "Moving to mac-mini…",
         "Couldn't move to mac-mini: it went offline. Still here.",
         "Couldn't move to mac-mini: it could not be reached. Still here.",
@@ -400,6 +403,8 @@ def test_the_move_goes_through_the_servers_safe_handoff():
     assert '"/api/instances/" + enc(l.title) + "/handoff"' in src
     assert "{ device: l.device }" in src
     assert 'j.code === "not_at_turn_boundary"' in src
+    # A session mid-switch to another account waits and retries (T-119).
+    assert 'j.code === "switching") { l.stage = "waiting"' in src
     assert '"/api/placement/moves/" + enc(rec.id) + "/undo"' in src
     # The desktop sends the same.
     desk = PLACEMENT.read_text()
