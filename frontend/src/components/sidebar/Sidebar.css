@@ -44,6 +44,11 @@ body.sidebar-resizing .sidebar-resizer {
   );
   outline: none;
 }
+/* The keyboard's ring as well as the stripe: ← → move it (SPEC §15.1). */
+.sidebar-resizer:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: -2px;
+}
 
 /* While dragging, the cursor must not flicker back to a text caret as the
    pointer crosses terminals, and nothing on the page should select. */
@@ -318,7 +323,7 @@ body.narrow .sidebar-resizer {
 }
 
 .device-group .dev-toggle:focus-visible {
-  outline: 1px dashed var(--ring);
+  outline: 2px solid var(--ring);
   outline-offset: 2px;
 }
 

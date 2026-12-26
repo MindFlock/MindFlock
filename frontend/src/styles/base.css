@@ -88,6 +88,15 @@ button {
   outline-offset: 1px;
 }
 
+/* A text field shows the same 2px ring while it has the keyboard, whatever
+   its own sheet says: some forty field rules swapped the ring for a 1px
+   border tint (SPEC §15.1). Not a ui/Field's input (its frame draws the
+   ring, form.css) nor the terminal's hidden input (xterm's). */
+:where(input, textarea, select):not(.ui-field-input, .xterm-helper-textarea, [type="checkbox"], [type="radio"], [type="range"]):focus-visible {
+  outline: 2px solid var(--ring) !important;
+  outline-offset: -1px;
+}
+
 
 
 /* A view's main area takes focus when a key opens the view or the control

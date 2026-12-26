@@ -33,7 +33,7 @@
 }
 
 .pane-head button.tok.usage-trigger:focus-visible {
-  outline: 1px solid var(--ring);
+  outline: 2px solid var(--ring);
   outline-offset: 2px;
   border-radius: var(--radius-sm);
 }
