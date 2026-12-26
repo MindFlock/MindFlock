@@ -317,15 +317,16 @@ export const NUDGE_WORDS = "Want a nudge when this happens?";
 export const NUDGE_ACTION = "Turn on notifications";
 export const NUDGE_BUTTON = "Turn on";
 
-/** The views the nudge may show on: Needs you and Terminals. Its toast sits
- * bottom right (ui/Toast), where the Canvas keeps its map and a Settings page
- * its last rows, so it waits for one of these. */
-export const NUDGE_VIEWS: readonly string[] = ["decisions", "grid"];
+/** The view the nudge may show on: Needs you. Its toast sits bottom right
+ * (ui/Toast), where the Canvas keeps its map, Terminals the last pane's
+ * terminal (its newest lines, T-120) and a Settings page its last rows; Needs
+ * you leaves that corner empty, so it waits for it. */
+export const NUDGE_VIEWS: readonly string[] = ["decisions"];
 
 /** Whether to ask for notifications now: the first time something needs you
  * (`needs` > 0), while this computer's notifications are off — not on, not
  * blocked by the browser, not unsupported — and never asked before; and
- * only while the person is on Needs you or Terminals with no dialog (such
+ * only while the person is on Needs you with no dialog (such
  * as Settings) over it (`view`, `dialog`; left out: anywhere). Elsewhere it
  * waits and asks when they get there. */
 export function shouldNudge(opts: { needs: number; notif: string; asked: boolean; view?: string; dialog?: string | null }): boolean {

@@ -153,9 +153,10 @@ function useNotifyState(): string {
 
 const NUDGE_TOAST = "notify-nudge";
 
-/** Ask once, the first time something needs you (SPEC §10.2) — on Needs you
- * or Terminals, so the toast covers neither the Canvas's map nor a Settings
- * page (setupModel `shouldNudge`); elsewhere it waits until you get there. */
+/** Ask once, the first time something needs you (SPEC §10.2) — on Needs you,
+ * so the toast covers neither the Canvas's map, a pane's terminal nor a
+ * Settings page (setupModel `shouldNudge`); elsewhere it waits until you get
+ * there. */
 function useNotifyNudge(): void {
   const needs = useNeedsYouCount();
   const view = useUi((s) => s.view);
