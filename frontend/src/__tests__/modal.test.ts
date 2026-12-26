@@ -11,6 +11,7 @@
 import type { ReactElement } from "react";
 import { describe, expect, it, vi } from "vitest";
 import KEYMAP_SRC from "../lib/keymap.ts?raw";
+import RENAME_SRC from "../components/dialogs/RenameDialog.tsx?raw";
 
 vi.mock("react", async (orig) => {
   const real = await orig<typeof import("react")>();
@@ -37,6 +38,7 @@ vi.mock("../lib/sessionActions", () => ({ MAX_TITLE_LEN: 120 }));
 
 const { Modal, backdropPress, modalEscape, pushModal } = await import("../components/Modal");
 const { RenameDialog } = await import("../components/dialogs/RenameDialog");
+const { Dialog, scrimCancels } = await import("../components/ui/Dialog");
 
 type Props = Record<string, unknown> & {
   onMouseDown?: (e: { target: unknown; currentTarget: unknown }) => void;
@@ -51,26 +53,22 @@ function key(k: string, prevented = false) {
   } as unknown as KeyboardEvent & { preventDefault: ReturnType<typeof vi.fn>; stopPropagation: ReturnType<typeof vi.fn> };
 }
 
-describe("RenameDialog — the backdrop dismisses on press, never on click", () => {
-  it("renders through the shared Modal", () => {
+describe("RenameDialog — the frame keeps a typed name from a stray click", () => {
+  it("renders through ui/Dialog with the ids the journeys use", () => {
     const el = RenameDialog() as ReactElement<Props>;
-    expect(el.type).toBe(Modal);
+    expect(el.type).toBe(Dialog);
     expect(el.props.id).toBe("rename-dialog");
+    expect(el.props.panelId).toBe("rename-form");
+    expect(el.props.onCancel).toBe(closeDialog);
   });
 
-  it("a press that started inside the card (a selection overshooting the edge) keeps it open", () => {
-    closeDialog.mockClear();
+  it("a name being typed makes it dirty, and a dirty dialog's scrim keeps it", () => {
+    // Unchanged name: the scrim cancels, like Cancel.
     const el = RenameDialog() as ReactElement<Props>;
-    const shell = Modal(el.props as never) as ReactElement<Props>;
-    // The overlay guard (Ctrl+W / Delete) keys on .modal — the class survives.
-    expect(shell.props.className).toBe("modal");
-    expect(shell.props.id).toBe("rename-dialog");
-    expect(shell.props.onClick).toBeUndefined();
-    const backdrop = {};
-    shell.props.onMouseDown!({ target: { inside: "the input" }, currentTarget: backdrop });
-    expect(closeDialog).not.toHaveBeenCalled();
-    shell.props.onMouseDown!({ target: backdrop, currentTarget: backdrop });
-    expect(closeDialog).toHaveBeenCalledTimes(1);
+    expect(el.props.dirty).toBe(false);
+    expect(scrimCancels({ dirty: false })).toBe(true);
+    expect(scrimCancels({ dirty: true })).toBe(false);
+    expect(RENAME_SRC).toContain("dirty={value !== shown}");
   });
 });
 
@@ -186,7 +184,7 @@ describe("dialogs use the shell instead of hand-rolling one", () => {
 
   it("RenameDialog no longer dismisses on a backdrop click", () => {
     const src = SOURCES["../components/dialogs/RenameDialog.tsx"];
-    expect(src).toContain("<Modal");
+    expect(src).toContain("<Dialog");
     expect(src).not.toMatch(/e\.target === e\.currentTarget/);
   });
 });

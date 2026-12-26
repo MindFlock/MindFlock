@@ -83,7 +83,7 @@ import { windowName } from "../../lib/windowName";
 import { setView } from "../../lib/viewMode";
 import { reducedMotion } from "../../lib/viewMode";
 import { openSession } from "../outbox/WaitingRow";
-import { DialogTabs } from "../Modal";
+import { DialogTabs } from "../ui/DialogTabs";
 import { HelpTip } from "../InfoTip";
 import { AddDoor, focusAddBox, ListView, useListTabs, type TodoView } from "../todo/TodoDialog";
 import { deckMode, subscribeDeckMode, type DeckMode } from "../../lib/deckMode";

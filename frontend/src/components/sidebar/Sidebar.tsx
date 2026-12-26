@@ -95,7 +95,7 @@ import { isQuiet } from "../../lib/quietSession";
 import { Hint } from "../onboarding/Hint";
 import { sidebarDeviceNote } from "../../lib/fleet";
 import { SetupChip } from "../setup/SetupChip";
-import { MODAL_OPEN_EVENT } from "../Modal";
+import { MODAL_OPEN_EVENT } from "../ui/Dialog";
 import { showSetupCard, showSetupChip } from "../setup/setupModel";
 import { useSetup } from "../setup/useSetup";
 import { useCalm } from "../../lib/useCalm";
