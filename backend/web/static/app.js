@@ -29030,7 +29030,7 @@ function markDismissed(p, id) {
 		dismissed: [...p.dismissed, id]
 	};
 }
-function markShown(p, id, now) {
+function markShown$1(p, id, now) {
 	return {
 		...p,
 		shown: {
@@ -59170,6 +59170,10 @@ function runChordAction(id, title) {
 }
 //#endregion
 //#region src/lib/viewMode.ts
+var VIEW_WAS = {
+	sky: "the Overview",
+	decisions: "Decisions"
+};
 var VIEW_BLURB = {
 	grid: "Every agent's terminal and tabs, side by side, to talk to it directly",
 	routes: "Your saved routes, what runs by itself, and the Canvas",
@@ -59736,7 +59740,7 @@ var KEYMAP = [
 		help: [
 			"Navigation",
 			"Ctrl+N / Alt+N",
-			"New session — in the Overview, a new-session card in the middle of the view"
+			"New — one line starts a session, several lines several sessions, @name sends to one that is running"
 		],
 		run: () => newSession()
 	},
@@ -59825,7 +59829,7 @@ var KEYMAP = [
 		help: [
 			"Navigation",
 			"Alt+T",
-			"Your list — your own to-dos and notes (in Decisions)"
+			"Your list — your own to-dos, notes and ideas (in Needs you)"
 		],
 		when: () => !isEditingTarget(document.activeElement),
 		run: () => openTodo()
@@ -59837,7 +59841,7 @@ var KEYMAP = [
 		help: [
 			"Navigation",
 			"Alt+O",
-			"Open in new window — the focused session, the Overview or Decisions, in a window of its own"
+			"Open in new window — the focused session, the Canvas or Needs you, in a window of its own"
 		],
 		when: () => popoutKeyAllowed(),
 		run: () => popOutCurrent()
@@ -69077,6 +69081,100 @@ function followOldServerRun() {
 	}, POLL_MS$9);
 }
 //#endregion
+//#region src/lib/whatMoved.ts
+var V1_SEEN = "1.0.0";
+var MOVED_MARK = "what-moved";
+var WHAT_MOVED_TITLE = "MindFlock 1.0: what moved";
+var WHAT_MOVED_PURPOSE = "Everything you used is still here. Eight things moved.";
+var SHOW_ME = "Show me";
+var GOT_IT$1 = "Got it";
+var MOVED_ROWS = [
+	{
+		icon: "device",
+		text: "Usage and your computers are at the bottom right; the branch, route and ports of the session you're on sit at the bottom left"
+	},
+	{
+		icon: "route",
+		text: "The Overview is now Routes › Canvas; pick routes from New and from each tile"
+	},
+	{
+		icon: "k-question",
+		text: VIEW_WAS.decisions + " is now Needs you: one list of everything that waits on you, and every card says what its buttons do"
+	},
+	{
+		icon: "send",
+		text: "The Router is the box at the top (Ctrl+Space) and the New box: write several things at once, or put @name in front to send to a session"
+	},
+	{
+		icon: "idea",
+		text: "Ideas are a section of Your list and wait until you start one; Schedule sits beside Incoming work on the Incoming page"
+	},
+	{
+		icon: "diff",
+		text: "The Map's facts are on the Diff tab and on cards (who else changed a file); its tree picture is in Settings › Experimental"
+	},
+	{
+		icon: "gear",
+		text: "Settings is a page; search finds every setting"
+	},
+	{
+		icon: "keyboard",
+		text: "Your shortcuts still work; Y no longer presses a button that pushes or opens a PR"
+	}
+];
+function rowText(row, mac) {
+	return mac ? row.text.replace("(Ctrl+Space)", "(⌘K)") : row.text;
+}
+var SHOW_ME_TARGETS = [
+	".mf-bar--bottom [data-bar-item=\"bottom.usage\"]",
+	".mf-bar--bottom [data-bar-item=\"bottom.devices\"]",
+	".mf-bar--bottom .mf-bar-zone[data-zone=\"left\"]"
+];
+var PULSE_CLASS = "wm-pulse";
+var PULSE_MS$1 = 1600;
+function isZeroX(v) {
+	const p = parseVersion(v);
+	return !!p && p[0] === 0;
+}
+function planWhatMoved(input) {
+	if (input.toursSeen.includes(MOVED_MARK)) return "none";
+	const seen = isReleaseVersion(input.seen) ? input.seen.trim() : null;
+	if (seen) {
+		if (!isZeroX(seen)) return "none";
+		return input.onboarded ? "show" : "wait";
+	}
+	return input.onboarded && input.release ? "show" : "none";
+}
+function seenFloor(running, seen) {
+	const top = laterVersion(running, seen);
+	return top && compareVersions(top, V1_SEEN) > 0 ? top : V1_SEEN;
+}
+var NOTES_AFTER_MOVED = "1.1.0";
+function movedIsTheNews(updatedFrom0x, entries) {
+	return updatedFrom0x && entries.every((r) => compareVersions(r.version, NOTES_AFTER_MOVED) < 0);
+}
+function movedMayOpen(q) {
+	return q.listLoaded && !q.questionUp && !q.otherOpen && !q.whatsNewOpen && !q.deciding;
+}
+var REMOVED_ACTION = { steer: {
+	name: "Steer",
+	why: "Steer is S on a card in Needs you now"
+} };
+function droppedKeyIds(saved, known) {
+	const keys = saved && typeof saved === "object" ? saved.keys : null;
+	if (!keys || typeof keys !== "object") return [];
+	return Object.keys(keys).filter((id) => !known.has(id)).sort();
+}
+function droppedKeysLine(ids) {
+	if (!ids.length) return "";
+	if (ids.length === 1) {
+		const id = ids[0];
+		const known = REMOVED_ACTION[id];
+		return known ? `Your own key for ${known.name} does nothing now: ${known.why}.` : `Your own key for “${id}” does nothing now: 1.0 has no such action.`;
+	}
+	return `${ids.length} of your own keys do nothing now (${ids.join(", ")}): 1.0 has no such actions.`;
+}
+//#endregion
 //#region src/whatsNew/releases.ts
 var RELEASES = [
 	{
@@ -69781,13 +69879,22 @@ var useWhatsNew = create((set) => ({
 	running: "",
 	seen: null,
 	auto: "deciding",
+	moved: "none",
 	open: (entries) => set({ shown: entries }),
 	close: () => set({ shown: null })
 }));
 //#endregion
 //#region src/components/whatsNew/open.ts
+function updatedFrom0x() {
+	return useUi.getState().toursSeen.includes(MOVED_MARK) || useWhatsNew.getState().moved !== "none";
+}
+function openWhatMoved() {
+	useUi.getState().closeDialog();
+	useWhatsNew.setState({ moved: "shown" });
+}
 function openWhatsNew() {
 	const entries = reopenEntries(RELEASES, useWhatsNew.getState().running);
+	if (movedIsTheNews(updatedFrom0x(), entries)) return openWhatMoved();
 	if (!entries.length) return;
 	useUi.getState().closeDialog();
 	useWhatsNew.getState().open(entries);
@@ -72125,7 +72232,7 @@ function welcomeLine(about, sessions, focused) {
 	return s ? landingLine(agentName(s.program || ""), s.title) : NO_SESSION_LINE;
 }
 function newcomerSeen(running, seen) {
-	return isReleaseVersion(running) ? laterVersion(running, seen) : null;
+	return isReleaseVersion(running) ? seenFloor(running, seen) : null;
 }
 function settleWhatsNewForNewcomer(running) {
 	const seen = newcomerSeen(running, laterVersion(useWhatsNew.getState().seen, readLocalSeen()));
@@ -73751,11 +73858,27 @@ function useAutoWhatsNew() {
 		if (rawVersion !== void 0 && !running && !decided.current) useWhatsNew.setState({ auto: "done" });
 	}, [rawVersion, running]);
 	(0, import_react.useEffect)(() => {
-		if (decided.current || !pulled || !running || !config) return;
+		if (decided.current || !pulled || rawVersion === void 0 || !config) return;
 		let live = true;
 		loadSeen().then((seen) => {
 			if (!live || decided.current) return;
 			useWhatsNew.setState({ seen });
+			const moved = planWhatMoved({
+				seen,
+				onboarded,
+				toursSeen: useUi.getState().toursSeen,
+				release: !!running
+			});
+			if (moved === "wait") return;
+			if (moved === "show") {
+				decided.current = true;
+				useWhatsNew.setState({
+					auto: "done",
+					moved: "due"
+				});
+				return;
+			}
+			if (!running) return;
 			const plan = planWhatsNew({
 				releases: RELEASES,
 				running,
@@ -73764,9 +73887,10 @@ function useAutoWhatsNew() {
 			});
 			if (plan.markSeen) {
 				decided.current = true;
-				saveSeen(plan.markSeen);
+				const mark = seenFloor(plan.markSeen, seen);
+				saveSeen(mark);
 				useWhatsNew.setState({
-					seen: plan.markSeen,
+					seen: mark,
 					auto: "done"
 				});
 				return;
@@ -73787,6 +73911,7 @@ function useAutoWhatsNew() {
 	}, [
 		pulled,
 		running,
+		rawVersion,
 		config,
 		onboarded
 	]);
@@ -91310,7 +91435,7 @@ function FeatureTips() {
 			}
 			const t = nextTip(progress.current, ctx);
 			if (!t) return;
-			save(markShown(progress.current, t.id, now));
+			save(markShown$1(progress.current, t.id, now));
 			setUp({
 				tip: t,
 				at: now
@@ -91783,13 +91908,6 @@ function moreEntries$1(s, a) {
 		onSelect: run
 	});
 	out.push(row("shared", "Shared files", "shared", "hub", a.sharedFiles), row("prompts", "Prompts", "send", null, a.prompts), row("recent", "Recently closed", "restart", "reopen", a.recent), row("favorites", "Favorites", "pin", null, a.favorites));
-	if (a.schedule) {
-		const failed = s.schedFailing || 0;
-		out.push({
-			...row("schedule", "Schedule", "schedule", "schedule", a.schedule),
-			detail: failed > 0 ? failed + " failed" : void 0
-		});
-	}
 	out.push({ kind: "group" }, row("theme", s.light ? "Dark theme" : "Light theme", "moon", "theme", a.theme));
 	return out;
 }
@@ -91802,17 +91920,14 @@ function MoreMenu$1({ light }) {
 	const aliases = useUi((s) => s.aliases);
 	const popped = poppedOutEntries(titles, views, (t) => aliases[t] || t);
 	const openDialogFor = useUi((s) => s.openDialogFor);
-	const sched = useScheduleStatus();
 	const entries = moreEntries$1({
 		update,
-		schedFailing: failingSchedules(sched.templates, sched.status).length,
 		windows: poppedOutMenuEntries(popped).slice(1),
 		windowCount: popped.length,
 		light,
 		key: (id) => barKey(id)
 	}, {
 		restartToUpdate: () => void updateBridge()?.install?.(),
-		schedule: () => openDialogFor("schedule"),
 		sharedFiles: () => useHubUi.getState().toggle(),
 		prompts: () => openDialogFor("prompts"),
 		recent: () => openDialogFor("recent"),
@@ -97412,7 +97527,7 @@ function ModalPortal({ inline, children }) {
 	if (inline || typeof document === "undefined") return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_jsx_runtime.Fragment, { children });
 	return (0, import_react_dom.createPortal)(children, document.body);
 }
-function Dialog({ size = "M", title, purpose, children, onCancel, verb, cancelLabel = "Cancel", quiet, initialFocus, className, inline }) {
+function Dialog({ size = "M", title, purpose, children, onCancel, verb, cancelLabel = "Cancel", noCancel, quiet, initialFocus, className, inline }) {
 	const panel = (0, import_react.useRef)(null);
 	const uid = (0, import_react.useId)();
 	const titleId = uid + "-title";
@@ -97499,7 +97614,7 @@ function Dialog({ size = "M", title, purpose, children, onCancel, verb, cancelLa
 								children: quiet.label
 							}) : null,
 							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "ui-dlg-spacer" }),
-							verb ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
+							verb ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [noCancel ? null : /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
 								variant: "secondary",
 								className: "ui-dlg-cancel",
 								onClick: onCancel,
@@ -98624,7 +98739,7 @@ function watch() {
 function useMoveLine(title) {
 	return useMoves((s) => s.lines[title] ?? null);
 }
-function movedLine(rec, where, branch) {
+function movedLine$1(rec, where, branch) {
 	if (!rec) return "";
 	const parts = [];
 	if (branch) parts.push(branch);
@@ -133810,7 +133925,7 @@ function MovedLine({ inst }) {
 	const moves = useMoveRecords(remote);
 	const rec = remote ? moveOf(inst, moves) : null;
 	if (!rec) return null;
-	const text = movedLine(rec, inst.device_label || inst.device || rec.device || "the other computer", inst.branch);
+	const text = movedLine$1(rec, inst.device_label || inst.device || rec.device || "the other computer", inst.branch);
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
 		className: "pane-moved-line",
 		role: "note",
@@ -141996,6 +142111,10 @@ function ideasRefreshOn(eventName) {
 var AUTO_LABEL = "Start ideas by themselves when usage is low";
 var WAIT_LINE = "Ideas wait here until you start one.";
 var WAIT_TAIL = "Parking a thought costs nothing and makes no branch.";
+var AUTO_KEPT_LINE = "Your ideas still start by themselves. Turn that off in Your list.";
+function movedLine(l) {
+	return l?.auto_kept && l.settings?.auto ? AUTO_KEPT_LINE : "";
+}
 var pct = (v) => typeof v === "number" && Number.isFinite(v) ? Math.round(v) + "%" : "";
 function atOnce(n) {
 	return !n || n <= 1 ? "one at a time" : "up to " + n + " at a time";
@@ -195864,6 +195983,161 @@ function FirstRunGate() {
 	});
 }
 //#endregion
+//#region src/components/onboarding/WhatMoved.tsx
+var KNOWN_KEY_IDS = new Set(KEYMAP.map((e) => e.id).filter((id) => !!id));
+var LIST_WAIT_TICKS = 10;
+function markShown() {
+	const seen = useUi.getState().toursSeen;
+	if (seen.includes(MOVED_MARK)) return;
+	const next = [...seen, MOVED_MARK];
+	try {
+		localStorage.setItem("mf_tours_seen", JSON.stringify(next));
+	} catch {}
+	notePrefWrite("mf_tours_seen");
+	useUi.setState({ toursSeen: next });
+}
+function closeWhatMoved() {
+	const s = useWhatsNew.getState();
+	const seen = seenFloor(s.running, s.seen);
+	saveSeen(seen);
+	useWhatsNew.setState({
+		seen,
+		moved: "done"
+	});
+	markShown();
+}
+function pulsePlaces(doc = document) {
+	let found = 0;
+	for (const sel of SHOW_ME_TARGETS) {
+		const el = doc.querySelector(sel);
+		if (!el) continue;
+		found++;
+		el.classList.remove(PULSE_CLASS);
+		el.offsetWidth;
+		el.classList.add(PULSE_CLASS);
+		window.setTimeout(() => el.classList.remove(PULSE_CLASS), PULSE_MS$1);
+	}
+	return found;
+}
+function showMe() {
+	closeWhatMoved();
+	window.requestAnimationFrame(() => pulsePlaces());
+}
+function useMovedTurn() {
+	const stage = useWhatsNew((s) => s.moved);
+	const whatsNewOpen = useWhatsNew((s) => !!s.shown && s.shown.length > 0);
+	const dialog = useUi((s) => s.openDialog);
+	const touring = useUi((s) => s.tourOpen || !!s.coachTour);
+	const deciding = useUi((s) => s.view === "decisions");
+	const list = useOneList();
+	const [tick, setTick] = (0, import_react.useState)(0);
+	(0, import_react.useEffect)(() => {
+		if (stage !== "due") return;
+		const t = window.setInterval(() => setTick((n) => n + 1), 1e3);
+		return () => window.clearInterval(t);
+	}, [stage]);
+	(0, import_react.useEffect)(() => {
+		if (stage !== "due") return;
+		if (movedMayOpen({
+			otherOpen: !!dialog || touring || overlayOpen(),
+			whatsNewOpen,
+			deciding,
+			listLoaded: !!list || tick >= LIST_WAIT_TICKS,
+			questionUp: cornerCard.up()
+		})) useWhatsNew.setState({ moved: "shown" });
+	}, [
+		stage,
+		whatsNewOpen,
+		dialog,
+		touring,
+		deciding,
+		list,
+		tick
+	]);
+}
+function savedKeymap() {
+	try {
+		return JSON.parse(localStorage.getItem("mf_keymap") || "{}");
+	} catch {
+		return null;
+	}
+}
+function useOwnLines(open) {
+	const ideas = useQuery({
+		queryKey: IDEAS_KEY,
+		queryFn: () => api(IDEAS_PATH),
+		enabled: open,
+		retry: false
+	}, queryClient);
+	if (!open) return [];
+	const out = [];
+	const kept = movedLine(ideas.data);
+	if (kept) out.push({
+		icon: "idea",
+		text: kept
+	});
+	const keys = droppedKeysLine(droppedKeyIds(savedKeymap(), KNOWN_KEY_IDS));
+	if (keys) out.push({
+		icon: "keyboard",
+		text: keys
+	});
+	return out;
+}
+function WhatMoved() {
+	useMovedTurn();
+	const open = useWhatsNew((s) => s.moved === "shown");
+	const own = useOwnLines(open);
+	if (!open) return null;
+	const mac = onMac();
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Dialog, {
+		size: "M",
+		className: "wm-dialog",
+		title: WHAT_MOVED_TITLE,
+		purpose: WHAT_MOVED_PURPOSE,
+		onCancel: closeWhatMoved,
+		verb: {
+			label: GOT_IT$1,
+			onRun: closeWhatMoved
+		},
+		noCancel: true,
+		quiet: {
+			label: SHOW_ME,
+			onClick: showMe
+		},
+		children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("ul", {
+			className: "wm-rows",
+			id: "what-moved",
+			children: [MOVED_ROWS.map((r) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("li", {
+				className: "wm-row",
+				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+					className: "wm-ic",
+					"aria-hidden": "true",
+					children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+						name: r.icon,
+						size: 14
+					})
+				}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+					className: "wm-text",
+					children: rowText(r, mac)
+				})]
+			}, r.icon)), own.map((r) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("li", {
+				className: "wm-row wm-own",
+				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+					className: "wm-ic",
+					"aria-hidden": "true",
+					children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+						name: r.icon,
+						size: 14
+					})
+				}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+					className: "wm-text",
+					children: r.text
+				})]
+			}, r.text))]
+		})
+	});
+}
+//#endregion
 //#region src/components/breaks/useIdle.ts
 var REARM_THROTTLE_MS = 1e3;
 var ACTIVITY = [
@@ -206638,6 +206912,7 @@ function App() {
 		/* @__PURE__ */ (0, import_jsx_runtime.jsx)(WelcomeTour, {}),
 		/* @__PURE__ */ (0, import_jsx_runtime.jsx)(FirstRunGate, {}),
 		/* @__PURE__ */ (0, import_jsx_runtime.jsx)(WhatsNew, {}),
+		/* @__PURE__ */ (0, import_jsx_runtime.jsx)(WhatMoved, {}),
 		/* @__PURE__ */ (0, import_jsx_runtime.jsx)(CoachTourHost, {}),
 		/* @__PURE__ */ (0, import_jsx_runtime.jsx)(FolderPickerWindow, {}),
 		/* @__PURE__ */ (0, import_jsx_runtime.jsx)(RouteStartMenu, {}),

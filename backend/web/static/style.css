@@ -27453,6 +27453,64 @@ span.acct-grip {
     padding: var(--s3) var(--s4);
   }
 }
+/* What moved (WhatMoved.tsx, SPEC §14.4): the rows of a ui/Dialog M, and the
+   one pulse its "Show me" puts on the places row 1 names. */
+
+.wm-rows {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: var(--s3);
+}
+
+.wm-row {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--s3);
+  font-size: var(--fs-md);
+  color: var(--text);
+}
+
+/* The icon's tile: neutral, like every icon that is not a state. */
+.wm-ic {
+  flex: none;
+  width: 28px;
+  height: 28px;
+  border-radius: var(--r8);
+  display: grid;
+  place-items: center;
+  background: var(--panel-2);
+  color: var(--text);
+}
+
+.wm-text {
+  padding-top: var(--s1);
+  line-height: 1.45;
+}
+
+/* Show me: one accent ring that fades, like the bell's flash. */
+.wm-pulse {
+  animation: wm-pulse 1.6s ease-out 1;
+}
+
+@keyframes wm-pulse {
+  0%,
+  35% {
+    box-shadow: 0 0 0 2px var(--accent);
+  }
+
+  100% {
+    box-shadow: 0 0 0 0 transparent;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .wm-pulse {
+    animation: none;
+    box-shadow: 0 0 0 2px var(--accent);
+  }
+}
 /* While you were away (AwayStrip.tsx; SPEC §6.4.1). Neutral: no colour but
    the status icons; the lit filter wears the accent ring. */
 
