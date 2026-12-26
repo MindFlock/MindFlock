@@ -16,7 +16,7 @@ import { fmtMb, memoryReading, memoryTip, memoryTone, type MemoryTone } from "..
 import { useUi } from "../../state/store";
 import { fmtUsd, displayBranch, firstLine } from "../../lib/format";
 import { nextStep, resetStep, withVerifyVerdict } from "../../lib/stage";
-import { cleanupMissing, popOutSession, selectSession } from "../../lib/sessionActions";
+import { cleanupMissing, instances, liveWorkersOf, popOutSession, selectSession, setTeamCloseAsk } from "../../lib/sessionActions";
 import { sessionLabel } from "../../lib/sessionLabel";
 import {
   focusTerm,
@@ -47,6 +47,7 @@ import { SetupApproval } from "../setup/SetupApproval";
 import { isHeldOffline } from "../../lib/heldOffline";
 import { QueueTab } from "./QueueTab";
 import { ThreadTab } from "./ThreadTab";
+import { TeamTab, teamMenuEntries, useTeamPausing } from "./TeamTab";
 import { CodeMapTab } from "./CodeMapTab";
 import { useCodeTree } from "../settings/experimental/CodeTree";
 import { SessionUsageChip } from "../usage/SessionUsageChip";
@@ -222,6 +223,10 @@ function PaneImpl({
   // A group's lead always has one: its plan and its one PR live there, from
   // before its first worker exists.
   const threadShown = leadsTeamRun(inst);
+  // A lead of a hand-run team (workers it spawned or adopted) gets the Team
+  // tab too (SPEC §5.2.2, grid/TeamTab), under the same id: "Team 3".
+  const teamLead = !threadShown && !inst.device && family.children.length > 0;
+  const teamShown = threadShown || teamLead;
   const badge = threadBadge(family.children, threadSeen, effectiveActivity);
   // The Diff tab's badge: review notes left on the diff and not yet sent.
   const notesUnsent = useUnsentNoteCount(title);
@@ -276,7 +281,7 @@ function PaneImpl({
   // A shared-folder (peer) session has no companion shell (it would run
   // outside the sandbox), so a saved "shell" tab opens on the agent instead.
   const savedTab = (inst.peer_share && lastTab === "shell" ? "agent" : lastTab) || "agent";
-  const [tab, setTab] = useState<Tab>(paneTab(savedTab, gitHere, threadShown));
+  const [tab, setTab] = useState<Tab>(paneTab(savedTab, gitHere, teamShown));
   const [booted, setBooted] = useState(false);
   const [wsState, setWsState] = useState("connecting");
   const [shellStarted, setShellStarted] = useState(savedTab === "shell");
@@ -657,7 +662,7 @@ function PaneImpl({
   // when lastTab is changed from outside the pane.
   useEffect(() => {
     if (!lastTab) return;
-    const t = paneTab(lastTab, gitHere, threadShown);
+    const t = paneTab(lastTab, gitHere, teamShown);
     if (t === tab) return;
     // Same rule as showTab: a switch done FOR the user (the commit dialog
     // jumping to the shell to watch pre-commit hooks) must be visible, so the
@@ -672,8 +677,8 @@ function PaneImpl({
   // A team run that ends (or a lead that hands it on) takes its tab with it:
   // the pane goes back to the agent rather than an empty body.
   useEffect(() => {
-    if (tab === "thread" && !threadShown) setTab("agent");
-  }, [tab, threadShown]);
+    if (tab === "thread" && !teamShown) setTab("agent");
+  }, [tab, teamShown]);
 
   // Looking at the Thread is what "seen" means: on open, and again whenever a
   // new report lands while it is open, so the badge only ever counts reports
@@ -953,7 +958,7 @@ function PaneImpl({
     active: tab,
     sharedFolder,
     git: gitHere,
-    thread: threadShown,
+    thread: teamShown,
     calm,
     queueBusy,
     // Code tree on puts the Map tab back in a default head (a customized
@@ -1064,8 +1069,21 @@ function PaneImpl({
       reset: rs && !rs.disabled ? { title: rs.title, run: () => void rs.run() } : null,
       behind: inst.behind || 0,
       workers: flockShown ? workersModes(inst, menuCtx) : [],
-      team: threadShown ? { count: family.children.length, open: () => showTab("thread") } : null,
-      onClose: ask.onClose,
+      team: teamShown
+        ? {
+            count: family.children.length,
+            open: () => showTab("thread"),
+            // Pause team · Message the team… · The team's result · Close the team… (grid/TeamTab).
+            items: teamMenuEntries(title, instances(), {
+              pausing: useTeamPausing.getState().pausing,
+              guest: !!config?.guest,
+              openTab: () => showTab("thread"),
+            }),
+          }
+        : null,
+      // A lead with workers asks once, about them (SPEC §5.2.2), never a
+      // plain "Close api-auth?" first.
+      onClose: liveWorkersOf(title).length ? () => setTeamCloseAsk(title) : ask.onClose,
       onConfirm: ask.onConfirm,
     });
   const menuHead = {
@@ -1209,8 +1227,10 @@ function PaneImpl({
       icon: <Icon name={TAB_ICON.thread} size={14} />,
       className: "thread-tab",
       tip:
-        TEAM_RUN_LABEL +
-        " — the team run this session leads: its plan and merge order to approve, its workers, what they reported; write to any of them as you" + chordTip("t") +
+        (teamLead
+          ? "Team — its workers: each one's state, what it reported and its files; the team's changes in one list"
+          : TEAM_RUN_LABEL +
+            " — the team run this session leads: its plan and merge order to approve, its workers, what they reported; write to any of them as you") + chordTip("t") +
         (badge.needs ? ` · ${badge.needs} need${badge.needs === 1 ? "s" : ""} you` : "") +
         (badge.fresh ? ` · ${badge.fresh} new report${badge.fresh === 1 ? "" : "s"}` : ""),
       badge:
@@ -1518,6 +1538,11 @@ function PaneImpl({
         {threadShown && (
           <div className={"pane-thread" + (tab !== "thread" ? " hidden" : "")}>
             <ThreadTab title={title} active={tab === "thread"} />
+          </div>
+        )}
+        {teamLead && (
+          <div className={"pane-thread" + (tab !== "thread" ? " hidden" : "")}>
+            <TeamTab title={title} active={tab === "thread"} />
           </div>
         )}
         {paneFind && (
