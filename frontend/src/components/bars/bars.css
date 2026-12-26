@@ -76,6 +76,20 @@
   display: none;
 }
 
+/* The bottom bar folded all the way and still too narrow (a 320 px window,
+   a big zoom): its items give way, each keeping a share of the room, instead
+   of drawing over each other or off the window's edge (SPEC §15.1 "Zoom").
+   The two top bars never do: their view tabs and buttons do not fold. */
+.mf-bar--bottom[data-fold-all] .mf-bar-zone {
+  flex: 0 1 auto;
+  overflow: hidden;
+}
+.mf-bar--bottom[data-fold-all] .mf-bar-btn {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+}
+
 /* ---- items ------------------------------------------------------------------ */
 
 /* Items never shrink: a bar that runs out of room overflows, and the

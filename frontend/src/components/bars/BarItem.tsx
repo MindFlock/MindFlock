@@ -371,6 +371,8 @@ export function Bar({ name, ctx, className, children }: BarProps) {
       aria-label={BAR_LABEL[name].replace(/^the /, "The ")}
       data-bar={name}
       data-fold={level || undefined}
+      // Every fold taken: what is left gives way rather than overlap (bars.css).
+      data-fold-all={steps.length > 0 && level >= steps.length ? "" : undefined}
       {...targetProps}
     >
       {(BAR_ZONES[name] as readonly string[]).map((zone) => {
