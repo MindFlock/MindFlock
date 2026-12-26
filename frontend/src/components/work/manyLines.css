@@ -1,0 +1,79 @@
+/* New: several lines are several sessions (ManyLines.tsx, SPEC §8.4.1).
+   Tokens only; no colour (the rows are words, the switch is ui/Segment). */
+.ml-block {
+  display: grid;
+  gap: var(--s1);
+  padding: var(--s2) var(--s3);
+  border: 1px solid var(--hair);
+  border-radius: var(--r8);
+  font-size: var(--fs-sm);
+}
+.ml-head {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  flex-wrap: wrap;
+  font-size: var(--fs-xs);
+}
+.ml-seg {
+  font-size: var(--fs-xs);
+}
+.ml-note {
+  flex: 1 1 0;
+  min-width: 0;
+  text-align: right;
+  color: var(--muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ml-rows {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 2px;
+  max-height: 180px;
+  overflow: auto;
+}
+.ml-row {
+  display: grid;
+  grid-template-columns: 18px minmax(0, 1fr) minmax(0, 1.3fr);
+  gap: var(--s2);
+  align-items: center;
+  padding: 2px 0;
+  font-size: var(--fs-xs);
+}
+.ml-n {
+  color: var(--muted);
+  text-align: right;
+}
+.ml-name {
+  font-family: var(--mono);
+  color: var(--text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ml-task {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ml-more {
+  color: var(--muted);
+}
+.ml-wait {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  margin: var(--s1) 0 0;
+  color: var(--muted);
+  font-size: var(--fs-xs);
+}
+.ml-wait .mf-icon {
+  flex: none;
+}
+.ml-wait.ml-over .mf-icon {
+  color: var(--bad);
+}

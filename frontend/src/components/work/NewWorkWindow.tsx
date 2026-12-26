@@ -17,6 +17,12 @@
  *                      Start ↵ with ▾ (Save as an idea in Your list instead
  *                      · Schedule it instead…)
  *
+ * Two or more tasks in the box (work/ManyLines, T-175): a block under it
+ * with the switch "3 sessions, one per line | One session with all 3
+ * lines" and a row per task; with the first side the title is "3 new
+ * sessions", the button "Start 3 sessions ↵" and Start ▾ keeps them as
+ * ideas or timers, one per line.
+ *
  * With `@name` at the front the box sends instead: the title says "Send to
  * a session", the chips and the route hide (they do not apply) and the
  * button says "Send to api-auth".
@@ -38,6 +44,7 @@ import { Menu, useMenuTrigger, type MenuEntry } from "../ui/Menu";
 import { Segment } from "../ui/Segment";
 import { RoutePickerView } from "../routes/RoutePicker";
 import { DEFAULT_SCHEDULE, scheduleWords, type ScheduleFields } from "./WorkBox";
+import { MANY_PURPOSE, ManyLines, manyStartLabel, manyTitle, overMaxWords, type ManyLinesState } from "./ManyLines";
 import {
   BOX_HINT,
   BOX_PLACEHOLDER,
@@ -144,6 +151,12 @@ export type NewWorkWindowProps = {
   unknownName?: string;
   /** A confident match for "This looks like …'s work". */
   hint: BoxMatch | null;
+  /** The box's tasks and the several-sessions switch (absent for a send). */
+  many?: ManyLinesState;
+  /** Each task's branch, in task order. */
+  manyNames?: readonly string[];
+  /** This computer's room for more sessions now (null: no limit known). */
+  manyRoom?: number | null;
   onSendInstead(title: string): void;
   agent: ChipSpec & { program: string };
   account: ChipSpec | null;
@@ -182,7 +195,9 @@ export function NewWorkWindow(p: NewWorkWindowProps) {
   const split = useMenuTrigger<HTMLButtonElement>();
   const has = !!p.text.trim();
   const sending = !!p.sendTo;
-  const canGo = has && !p.busy && !p.unknownName;
+  const n = p.many?.tasks.length ?? 0;
+  const several = !sending && !!p.many?.many;
+  const canGo = has && !p.busy && !p.unknownName && !(several && overMaxWords(n));
   const localBox = useRef<HTMLTextAreaElement | null>(null);
   const boxRef = p.boxRef ?? localBox;
   // The schedule fields close when the box empties (not while it starts
@@ -201,10 +216,12 @@ export function NewWorkWindow(p: NewWorkWindowProps) {
     if (canGo) p.onStart();
   };
 
-  const startLabel = sending ? "Send to " + p.sendTo : "Start";
+  const startLabel = sending ? "Send to " + p.sendTo : several ? manyStartLabel(n) : "Start";
+  const title = sending ? SEND_TITLE : several ? manyTitle(n) : NEW_TITLE;
+  const purpose = sending ? SEND_PURPOSE : several ? MANY_PURPOSE : NEW_PURPOSE;
   return (
     <>
-      <NewWorkHead title={sending ? SEND_TITLE : NEW_TITLE} purpose={sending ? SEND_PURPOSE : NEW_PURPOSE} onClose={p.onClose} titleId={p.titleId} help={p.help} />
+      <NewWorkHead title={title} purpose={purpose} onClose={p.onClose} titleId={p.titleId} help={p.help} />
       <div className="nf-body nw-body">
         <textarea
           id="new-box"
@@ -216,6 +233,7 @@ export function NewWorkWindow(p: NewWorkWindowProps) {
           rows={boxRows(p.text)}
           value={p.text}
           onChange={(e) => p.setText(e.target.value)}
+          onPaste={p.many?.onPaste}
           onKeyDown={onKey}
         />
         <p className="nw-boxhint" id="new-box-hint">
@@ -240,6 +258,8 @@ export function NewWorkWindow(p: NewWorkWindowProps) {
             <Icon name="x" size={14} />
             <span>{p.unknownName}</span>
           </div>
+        ) : p.many?.shown ? (
+          <ManyLines state={p.many} names={p.manyNames ?? []} room={p.manyRoom ?? null} />
         ) : p.hint ? (
           <div className="nw-hintline" id="new-match">
             <Icon name="send" size={14} />
@@ -363,8 +383,8 @@ export function NewWorkWindow(p: NewWorkWindowProps) {
             align="end"
             width={300}
             entries={[
-              { id: "idea", label: "Save as an idea in Your list instead", icon: "idea", onSelect: p.onIdea },
-              { id: "schedule", label: "Schedule it instead…", icon: "schedule", onSelect: () => setSched(DEFAULT_SCHEDULE) },
+              { id: "idea", label: several ? "Save them as ideas in Your list instead" : "Save as an idea in Your list instead", icon: "idea", onSelect: p.onIdea },
+              { id: "schedule", label: several ? "Schedule them instead…" : "Schedule it instead…", icon: "schedule", onSelect: () => setSched(DEFAULT_SCHEDULE) },
             ]}
           />
         )}

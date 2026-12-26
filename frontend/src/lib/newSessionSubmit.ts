@@ -24,6 +24,7 @@ import {
   startPendingCreate,
 } from "./sessionActions";
 import { tokenize } from "../components/dialogs/FlagChips";
+import { startedWords } from "../components/work/ManyLines";
 import type { RunDraft } from "../components/dialogs/NewList";
 import { setLaneWhenReady, type Lane } from "./laneActions";
 import { ROUTE_LABEL, laneOfRoute } from "./autopilot";
@@ -55,6 +56,20 @@ export type StartAnswer = Instance & {
   account?: StartAccount;
   placement?: PlacementDecision;
 };
+
+/** The 202 of POST /api/instances/batch (several sessions at once): the
+ * names in task order, how many wait their turn, the ones refused. */
+export type BatchAnswer = {
+  titles: string[];
+  started: { title: string; queued?: boolean; position?: number }[];
+  waiting: number;
+  failed: { task: string; error: string; status: number }[];
+  count: number;
+};
+
+/** Several sessions from New's lines: the tasks, and the id that makes a
+ * second press answer the first instead of starting them again. */
+export type ManyStart = { tasks: string[]; requestId: string };
 
 /** What the create path reads from the dialog at the render it was built in. */
 export interface NewSessionSubmitCtx {
@@ -368,11 +383,47 @@ export function newSessionSubmit(ctx: NewSessionSubmitCtx) {
     }
   };
 
+  /** Several sessions at once (New's lines, SPEC §8.4.1): the body every
+   * one of them shares — the same agent, account, folder, computer and
+   * route a single start sends — plus `tasks`, in ONE POST
+   * /api/instances/batch, where each task goes through the one start path.
+   * The dialog stays open (and says "Starting…") until the server answers,
+   * so a refusal lands beside the switch; `requestId` makes a second press
+   * answer the first. Resolves true once the server started any. */
+  const postMany = async (body: Record<string, unknown>, many: ManyStart): Promise<boolean> => {
+    const { route, routeName } = laneAtPress.current;
+    delete body.title;
+    delete body.prompt;
+    body.plan = route || "none";
+    body.from = "new";
+    const target = deviceRef.current;
+    if (!target && autoRef?.current) body.place = "auto";
+    setError("");
+    try {
+      const made = await withMemoryConfirm(many.tasks.length + " new agents", (anyway) =>
+        deviceApi(target)<BatchAnswer>("/api/instances/batch", {
+          json: { ...body, tasks: many.tasks, request_id: many.requestId, ...(anyway ? { start_anyway: true } : {}) },
+        })
+      );
+      closeDialog();
+      const titles = (made.titles || []).map((t) => deviceTitle(target, t));
+      const said = startedWords(titles, made.waiting || 0);
+      toast(said, { duration: 8000, title: said });
+      for (const f of made.failed || []) toast("Couldn't start “" + f.task.split("\n")[0] + "”: " + f.error, { error: true, duration: 9000 });
+      await refreshInstances();
+      if (titles[0]) selectSession(titles[0]);
+      return true;
+    } catch (err) {
+      setError(err instanceof ApiError ? startRefusal(err.body, err.message, routeName) : (err as Error).message);
+      return false;
+    }
+  };
+
   /** Create from the form. `over.prompt` is page 1's Create session, which
    * starts from the sentence as typed (it is also written into the Task box,
    * so a refusal lands on a form that still holds it). Resolves true once a
    * create or run has been sent, false when a guard refused it here. */
-  const submit = async (over: { prompt?: string } = {}): Promise<boolean> => {
+  const submit = async (over: { prompt?: string; many?: ManyStart } = {}): Promise<boolean> => {
     if (runMode) {
       if (splitOn && isNameQuery(repoPath)) {
         setError(
@@ -394,7 +445,8 @@ export function newSessionSubmit(ctx: NewSessionSubmitCtx) {
     }
     if (general) {
       // No folder to check: the guards below are all about one.
-      await postCreate(buildBody({ title, repoPath: "", prompt: over.prompt ?? prompt, inPlace: false, initRepo: false, provisioned: false, general: true }));
+      const body = buildBody({ title, repoPath: "", prompt: over.prompt ?? prompt, inPlace: false, initRepo: false, provisioned: false, general: true });
+      await (over.many ? postMany(body, over.many) : postCreate(body));
       return true;
     }
     if (newFolderBlocked) {
@@ -425,21 +477,26 @@ export function newSessionSubmit(ctx: NewSessionSubmitCtx) {
       );
       return false;
     }
-    await postCreate(
-      buildBody({
-        title,
-        repoPath,
-        prompt: over.prompt ?? prompt,
-        inPlace: inPlace && !laneNeedsWorktree,
-        initRepo,
-        provisioned: provision,
-        baseBranch,
-        baseBranchRemote: baseIsRemote,
-        continueBranch: !!baseBranch && continueOn === baseBranch,
-      })
-    );
+    const body = buildBody({
+      title,
+      repoPath,
+      prompt: over.prompt ?? prompt,
+      inPlace: inPlace && !laneNeedsWorktree,
+      initRepo,
+      provisioned: provision,
+      baseBranch,
+      baseBranchRemote: baseIsRemote,
+      continueBranch: !!baseBranch && continueOn === baseBranch,
+    });
+    // Several of New's lines: each its own session, none of them in place
+    // (two agents in one folder would edit each other's files).
+    if (over.many) {
+      if (body.in_place) body.in_place = false;
+      return postMany(body, over.many);
+    }
+    await postCreate(body);
     return true;
   };
 
-  return { failCreate, buildBody, postCreate, startRun, submit };
+  return { failCreate, buildBody, postCreate, postMany, startRun, submit };
 }

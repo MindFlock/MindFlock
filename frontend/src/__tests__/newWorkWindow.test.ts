@@ -327,9 +327,11 @@ describe("the dialog: one screen first, the full form under More options", () =>
   });
 
   it("keeps Start ▾'s two other ways: an idea in Your list, or a schedule", () => {
-    expect(DIALOG).toContain('await api("/api/ideas", { json: { text } });');
-    expect(DIALOG).toContain('toast("Saved as an idea in Your list");');
-    expect(DIALOG).toContain('await dapi("/api/templates", { json: body });');
+    // One idea or timer per line when several lines start several sessions.
+    expect(DIALOG).toContain("const texts = manyOn ? many.tasks : [text];");
+    expect(DIALOG).toContain('for (const t of texts) await api("/api/ideas", { json: { text: t } });');
+    expect(DIALOG).toContain('"Saved as an idea in Your list"');
+    expect(DIALOG).toContain('for (const body of bodies) await dapi("/api/templates", { json: body });');
   });
 
   it("asks the work box for the session already on it, place new", () => {

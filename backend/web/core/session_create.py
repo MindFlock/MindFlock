@@ -46,6 +46,7 @@ __all__ = [
     "note_started",
     "pool_account",
     "route_check",
+    "start_batch",
     "STARTED_FROM",
     "title_from_prompt",
 ]
@@ -2795,3 +2796,144 @@ async def create_requested(
     title = str(payload.get("title") or "")
     _launch_gate.note_start(title or "new-%d" % time.time_ns())
     return await create(payload, person=person)
+
+
+#: Most sessions one ``POST /api/instances/batch`` starts (the New box's
+#: lines; past this the person splits the list).
+BATCH_MAX = 20
+
+#: Keys a batch never takes from its body: each session's own (its title and
+#: task are made per line) or another path's (an agent's spawn, a team run's
+#: member, a device handoff).
+_BATCH_DROP = (
+    "title",
+    "prompt",
+    "spawned",
+    "parent",
+    "run_member",
+    "handoff",
+    "placed_by",
+)
+
+
+def batch_titles(tasks, repo_path: str = "") -> list:
+    """One free name per task, by :func:`title_from_prompt` (else the
+    folder's name, else ``untitled``), none of them a name a session or a
+    waiting create has, nor one an earlier task of the same batch took
+    ("fix-login", "fix-login-2")."""
+    taken = set(_waiting_names())
+    out = []
+    for task in tasks:
+        base = title_from_prompt(task) or title_from_place(repo_path) or "untitled"
+        name = free_title(base, waiting=taken)
+        taken.add(name)
+        out.append(name)
+    return out
+
+
+async def start_batch(
+    payload: dict, *, person: str = "", link: Optional[dict] = None
+) -> JSONResponse:
+    """``POST /api/instances/batch``: several sessions at once, one per task
+    (the New box's lines, SPEC §8.4.1), each through the one start path with
+    the same choices (agent, account, folder, computer, ``plan``…: every key
+    ``POST /api/instances`` takes, but ``title`` and ``prompt``).
+
+    ``{"tasks": ["…", "…"], ...create keys, "start_anyway"?}``:
+
+    * 2 to :data:`BATCH_MAX` non-empty tasks, else **400** (one task is
+      ``POST /api/instances``).
+    * The launch gate is asked ONCE, as for one person's start: while memory
+      is low the whole batch is **409** ``{"memory_confirm": true, ...,
+      "count": n}`` and nothing starts, until it is resent with
+      ``start_anyway``.
+    * The first task starts now, as a person's start does. Each other one
+      asks the gate as an automatic start (:func:`create_result` with
+      ``auto="new"``): it starts now while this computer has room, else it
+      waits its turn in the gate's queue (``queued: true``) and starts when
+      memory allows. ``GET /api/memory/capacity``'s ``room`` is how many fit
+      now (the New box says so before Start).
+    * Over the device link (``link``) every task goes through
+      :func:`create_requested` (the far computer's own gate decides).
+
+    **202** ``{"titles": [names in task order, the ones that start or wait],
+    "started": [{"title", "queued"?, "position"?}], "waiting": n, "failed":
+    [{"task", "error", "status"}], "count": n}``. A task that is refused
+    does not stop the others; when every one is refused the answer is the
+    first refusal's status with its ``error`` and the same lists."""
+    body = dict(payload or {})
+    raw = body.pop("tasks", None)
+    if not isinstance(raw, list):
+        return JSONResponse(
+            {"error": "tasks must be a list of what each session should do"},
+            status_code=400,
+        )
+    tasks = [str(t).strip() for t in raw if isinstance(t, str) and str(t).strip()]
+    if len(tasks) < 2:
+        return JSONResponse(
+            {
+                "error": "several sessions need two tasks or more; "
+                "start one with POST /api/instances"
+            },
+            status_code=400,
+        )
+    if len(tasks) > BATCH_MAX:
+        return JSONResponse(
+            {
+                "error": "%d sessions at once is the most; this asked for %d"
+                % (BATCH_MAX, len(tasks))
+            },
+            status_code=400,
+        )
+    for key in _BATCH_DROP:
+        body.pop(key, None)
+    start_anyway = body.pop("start_anyway", None) is True
+    body.setdefault("from", "new")
+    if link is None and not start_anyway:
+        verdict = await asyncio.to_thread(_launch_gate.decide, "person")
+        refusal = _launch_gate.person_refusal(verdict)
+        if refusal is not None:
+            refusal = dict(refusal, count=len(tasks))
+            return JSONResponse(refusal, status_code=409)
+    titles = await asyncio.to_thread(
+        batch_titles, tasks, str(body.get("repo_path") or "")
+    )
+    started: list = []
+    failed: list = []
+    for i, (task, title) in enumerate(zip(tasks, titles)):
+        one = dict(body, prompt=task, title=title)
+        if link is not None or i == 0:
+            # A person's start: the gate was asked above (or by the far
+            # computer), so it is not asked again per task.
+            one["start_anyway"] = True
+            resp = await create_requested(one, person=person, link=link)
+            status, rb = _json_result(resp)
+        else:
+            # Placement is the gate's own question here (place_held).
+            one.pop("place", None)
+            status, rb = await create_result(one, person=person, auto="new")
+        if status < 300:
+            got = {"title": str(rb.get("title") or title)}
+            if rb.get("queued"):
+                got["queued"] = True
+                got["position"] = rb.get("position")
+            started.append(got)
+        else:
+            failed.append(
+                {
+                    "task": task,
+                    "error": str(rb.get("detail") or rb.get("error") or status),
+                    "status": status,
+                }
+            )
+    out = {
+        "titles": [s["title"] for s in started],
+        "started": started,
+        "waiting": sum(1 for s in started if s.get("queued")),
+        "failed": failed,
+        "count": len(tasks),
+    }
+    if not started:
+        out["error"] = failed[0]["error"]
+        return JSONResponse(out, status_code=int(failed[0]["status"]))
+    return JSONResponse(out, status_code=202)

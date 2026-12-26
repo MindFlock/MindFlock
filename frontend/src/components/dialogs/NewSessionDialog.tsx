@@ -43,6 +43,7 @@ import {
 import { api } from "../../api/client";
 import { RoutePickerView } from "../routes/RoutePicker";
 import { NewWorkHead, NewWorkWindow, type RecentSent } from "../work/NewWorkWindow";
+import { overMaxWords, useManyLines, useRoom } from "../work/ManyLines";
 import { scheduleName, scheduleWords, type ScheduleFields } from "../work/WorkBox";
 import { loadSent, recentFirst } from "../omnibox/placer";
 import type { MenuEntry } from "../ui/Menu";
@@ -110,7 +111,7 @@ import {
   clampSplit,
   summarySentence,
 } from "../../lib/runStart";
-import { newSessionSubmit, type AtPress } from "../../lib/newSessionSubmit";
+import { newSessionSubmit, type AtPress, type ManyStart } from "../../lib/newSessionSubmit";
 import {
   GENERAL_SAYS,
   GUESS_DEBOUNCE_MS,
@@ -1340,6 +1341,15 @@ export function NewSessionDialog() {
     };
   }, [open]);
 
+  // Several lines are several sessions (work/ManyLines, SPEC §8.4.1): the
+  // box's tasks and the switch, page 1 of one session only; this computer's
+  // room for them, read when the switch first shows; and the id that makes
+  // a second press of Start answer the first (a new id for new tasks).
+  const many = useManyLines(describe, !open || page !== 1 || batch);
+  const readRoom = useCallback(() => dapi<{ room?: number | null }>("/api/memory/capacity"), [dapi]);
+  const manyRoom = useRoom(open && many.shown, readRoom);
+  const manyRequest = useRef({ key: "", id: "" });
+
   if (!open) return null;
 
   const folderPath = repoPath.trim();
@@ -1631,7 +1641,7 @@ export function NewSessionDialog() {
     folderDo({ t: "user-set", path: c.path });
   };
 
-  const submit = (over: { prompt?: string } = {}) => {
+  const submit = (over: { prompt?: string; many?: ManyStart } = {}) => {
     if (startBlocked) {
       setError(startBlocked);
       return;
@@ -1643,6 +1653,19 @@ export function NewSessionDialog() {
       return;
     }
     void submitRaw(over);
+  };
+  /** Several sessions from New's lines: the same checks as one start, then
+   * one POST /api/instances/batch (lib/newSessionSubmit postMany). */
+  const submitMany = async (m: ManyStart): Promise<boolean> => {
+    if (startBlocked) {
+      setError(startBlocked);
+      return false;
+    }
+    if (agentMissing && !runMode) {
+      setError("Can't start yet — pick an agent that's installed.");
+      return false;
+    }
+    return submitRaw({ many: m });
   };
 
   /** Save as template…: the whole form, under the typed name. */
@@ -1787,6 +1810,24 @@ export function NewSessionDialog() {
   const sendToAgent = sendTo ? (liveRows || []).find((r) => r.title === sendTo)?.program || boxMatch?.agent || "" : "";
   const badName = page === 1 && !batch && !sendTo ? unknownName(describe, liveTitles) : "";
   const hint = page === 1 && !batch ? matchHint(boxMatch, describe) : null;
+  /** Start makes several sessions: the switch shows and its first side is
+   * chosen (never for a box addressed to a running session). */
+  const manyOn = many.many && !sendTo && !badName;
+  const manyOver = manyOn ? overMaxWords(many.tasks.length) : "";
+  /** Each task's branch (or, outside a git folder, its name), numbered past
+   * the names already taken and past the ones before it, as the server
+   * names them. */
+  const manyNames = (() => {
+    if (!many.shown) return [];
+    const taken = new Set<string>(device ? [] : takenNames(liveRows || [], aliases));
+    const prefix = (folderCheck?.asked === folderPath && folderCheck?.branchPrefix) || "";
+    const git = isGit && !general;
+    return many.tasks.map((task) => {
+      const nm = plannedName({ prefix, title: "", prompt: task, taken, folder: general ? "" : folderPath });
+      taken.add(nm.title);
+      return git ? nm.branch : nm.title;
+    });
+  })();
 
   /** Start (Enter, Ctrl+Enter, the button): one session, through the one
    * start path, with the chips' agent, account, folder and computer and the
@@ -1806,6 +1847,20 @@ export function NewSessionDialog() {
     // Into the form too, so a refused create reopens on a form that holds it.
     setPrompt(text);
     carried.current = text;
+    if (manyOn) {
+      if (manyOver) {
+        setError(manyOver);
+        return;
+      }
+      // Several sessions, one per task, as the rows show them. The same
+      // tasks keep the same request id, so a second press starts nothing.
+      const key = JSON.stringify([device, many.tasks]);
+      if (manyRequest.current.key !== key)
+        manyRequest.current = { key, id: "new-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 10) };
+      setKeeping(true);
+      void submitMany({ tasks: many.tasks, requestId: manyRequest.current.id }).finally(() => setKeeping(false));
+      return;
+    }
     submit({ prompt: text });
   };
   /** `@api-auth …`: typed into that session (queued if it is busy). */
@@ -1836,8 +1891,10 @@ export function NewSessionDialog() {
     setKeeping(true);
     setError("");
     try {
-      await api("/api/ideas", { json: { text } });
-      toast("Saved as an idea in Your list");
+      // Several lines: one idea per line, as Start would start them.
+      const texts = manyOn ? many.tasks : [text];
+      for (const t of texts) await api("/api/ideas", { json: { text: t } });
+      toast(texts.length > 1 ? "Saved " + texts.length + " ideas in Your list" : "Saved as an idea in Your list");
       draftSpent.current = true;
       closeDialog();
     } catch (err) {
@@ -1852,29 +1909,37 @@ export function NewSessionDialog() {
   const keepScheduled = async (sched: ScheduleFields) => {
     const text = describe.trim();
     if (!text || keeping) return;
-    const name = scheduleName(text);
-    const body = {
-      ...templateFromForm(
-        {
-          name,
-          program: canonAgent(program),
-          repoPath: general ? "" : folderPath,
-          prompt: text,
-          inPlace: false,
-          provision: false,
-          strategy,
-          initRepo: false,
-          lane: draft.lane,
-          askFirst: draft.askFirst,
-        },
-        device ? templates : templatesNow()
-      ),
-      schedule: { at: sched.at, days: sched.days },
-    };
+    // Several lines: one timer per line, each under its own name (the server
+    // keeps templates by name, so two the same would be one).
+    const used = new Set<string>();
+    const bodies = (manyOn ? many.tasks : [text]).map((task) => {
+      let name = scheduleName(task);
+      for (let k = 2; used.has(name); k++) name = scheduleName(task) + " " + k;
+      used.add(name);
+      return {
+        ...templateFromForm(
+          {
+            name,
+            program: canonAgent(program),
+            repoPath: general ? "" : folderPath,
+            prompt: task,
+            inPlace: false,
+            provision: false,
+            strategy,
+            initRepo: false,
+            lane: draft.lane,
+            askFirst: draft.askFirst,
+          },
+          device ? templates : templatesNow()
+        ),
+        schedule: { at: sched.at, days: sched.days },
+      };
+    });
+    const name = bodies.length > 1 ? bodies.length + " tasks" : [...used][0];
     setKeeping(true);
     setError("");
     try {
-      await dapi("/api/templates", { json: body });
+      for (const body of bodies) await dapi("/api/templates", { json: body });
       toast(`Scheduled: ${name} · ${scheduleWords(sched)}`);
       draftSpent.current = true;
       closeDialog();
@@ -2131,6 +2196,9 @@ export function NewSessionDialog() {
             sendToAgent={sendToAgent}
             unknownName={badName}
             hint={hint}
+            many={sendTo || badName ? undefined : many}
+            manyNames={manyNames}
+            manyRoom={manyRoom}
             onSendInstead={(t) => {
               setDescribe(sendInsteadText(t, describe));
               describeRef.current?.focus();
