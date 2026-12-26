@@ -156,9 +156,11 @@ describe("Search settings…", () => {
     expect(html).toContain('placeholder="Search settings… (Ctrl+F)"');
     expect(html).toContain('aria-label="Search settings"');
     const f = src("components/settings/SettingsSearch.tsx");
-    expect(f).toContain('from "../palette/settingsSearch"');
-    expect(f).toContain("searchSettings(query, SEARCH_LIMIT)");
-    expect(f).toContain("revealInSettings(e.anchor);");
+    // The settings index (T-062): sections, registry rows, curated entries;
+    // a pick lands on the row.
+    expect(f).toContain('from "../../lib/settingsSearch"');
+    expect(f).toContain("searchIndex(query, schema, { limit: SEARCH_LIMIT, sections })");
+    expect(f).toContain("landOnHit(h);");
   });
 });
 

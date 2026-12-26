@@ -220,9 +220,12 @@ describe("palette settings search", () => {
   });
 
   it("is merged into the top box's results in one place", () => {
-    // (searchSettings and settingsMatchScore ride the same import: when a
-    // Settings row leads a short search.)
-    expect(paletteSrc).toContain('import { searchSettings, settingsActions, settingsMatchScore } from "../palette/settingsSearch";');
-    expect(paletteSrc.match(/settingsActions\(/g)).toHaveLength(1);
+    // The rows come from the settings index (lib/settingsSearch, T-062);
+    // searchSettings and settingsMatchScore still say when a curated entry
+    // leads a short search.
+    expect(paletteSrc).toContain('import { searchSettings, settingsMatchScore } from "../palette/settingsSearch";');
+    expect(paletteSrc).toContain('import { settingsIndexActions, useSettingsIndexSchema } from "../../lib/settingsSearch";');
+    expect(paletteSrc.match(/settingsIndexActions\(/g)).toHaveLength(1);
+    expect(paletteSrc).not.toMatch(/\bsettingsActions\(/);
   });
 });

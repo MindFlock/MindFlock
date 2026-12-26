@@ -95,6 +95,10 @@ export const FOLD_WORDS = "More options";
 /** Search shows at most this many hits, then "keep typing" (SPEC §9.2). */
 export const SEARCH_LIMIT = 50;
 
+/** The one query the registry is read through (Settings, its search, the
+ * top box's settings rows). */
+export const SCHEMA_KEY = ["settings-schema"] as const;
+
 /** GET /api/settings/schema; `changed` keeps only changed entries, `section`
  * one section. */
 export function fetchSettingsSchema(opts: { changed?: boolean; section?: string } = {}): Promise<SettingsSchema> {

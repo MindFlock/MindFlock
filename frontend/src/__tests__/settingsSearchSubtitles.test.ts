@@ -79,8 +79,11 @@ describe("settings search subtitles", () => {
   });
 
   it("both result lists draw it small under the title", () => {
-    // Settings search names the section it lands in first (T-061).
-    expect(searchBoxSrc).toContain('<span className="set-search-sub">{[sec?.label, h.sub].filter(Boolean).join(" · ")}</span>');
+    // Settings search names the section it lands in first (T-061); a
+    // registry row's line already starts with it ("Section · Card", T-062).
+    expect(searchBoxSrc).toContain('<span className="set-search-sub">{subLine(h, sec)}</span>');
+    expect(searchBoxSrc).toContain('return [sec?.label, h.sub].filter(Boolean).join(" · ");');
+    expect(searchBoxSrc).toMatch(/if \(h\.kind === "setting"\) return h\.sub;/);
     expect(searchBoxSrc).toContain('import "./SettingsSearch.css";');
     expect(searchBoxCss).toContain(".set-search-sub");
     expect(paletteSrc).toContain('{r.sub ? <span className="tbx-sub">{r.sub}</span> : null}');

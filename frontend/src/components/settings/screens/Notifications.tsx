@@ -32,6 +32,7 @@ import { useNotifyConfig } from "../../../state/runs";
 import { SECRET_MASK } from "../useSettings";
 import type { ScreenProps } from "../SettingsDialog";
 import { revealInSettings } from "../../palette/settingsSearch";
+import { DRILL_EVENT } from "../../../lib/settingsSearch";
 import { flashSaved } from "../savedCue";
 import { InfoTip } from "../../InfoTip";
 import { Icon } from "../../../icons";
@@ -167,6 +168,16 @@ export function Notifications({ gotoScreen }: ScreenProps) {
     document.getElementById("settings-screens")?.scrollTo?.({ top: 0 });
   };
   const back = () => open("");
+  // Search lands on a row of Your phone by opening it first (lib/
+  // settingsSearch DRILL_EVENT): its rows are drawn only in the drill-in.
+  useEffect(() => {
+    const onDrill = (e: Event) => {
+      const to = (e as CustomEvent<{ drill?: string }>).detail?.drill;
+      if (to === "phone") setDrill((d) => (d === to ? d : to));
+    };
+    document.addEventListener(DRILL_EVENT, onDrill);
+    return () => document.removeEventListener(DRILL_EVENT, onDrill);
+  }, []);
 
   // "Set up" presses: the phone drill-in saves a topic on the first one, so
   // what the person subscribes to is the topic MindFlock will send to.
@@ -235,6 +246,7 @@ export function Notifications({ gotoScreen }: ScreenProps) {
         </Row>
         <Row
           id="notif-phone-row"
+          setting="notifications.ntfy_enabled"
           label="Your phone"
           help={phoneOn ? "On: pushes through ntfy" + (phoneTopic ? " · topic " + phoneTopic : "") : "Pushes through the free ntfy app, even with MindFlock closed"}
         >
@@ -574,7 +586,7 @@ function Ntfy({ onChange, setup = 0 }: { onChange?(v: NtfyView): void; setup?: n
             }
           />
         </Row>
-        <Row id="ntfy-topic-row" label="Topic" help="A long random name: on the public server it keeps strangers out">
+        <Row id="ntfy-topic-row" setting="notifications.ntfy_topic" label="Topic" help="A long random name: on the public server it keeps strangers out">
           <Field
             id="ntfy-topic"
             className="set-text"
@@ -604,7 +616,7 @@ function Ntfy({ onChange, setup = 0 }: { onChange?(v: NtfyView): void; setup?: n
             Generate
           </Button>
         </Row>
-        <Row id="ntfy-server-row" label="Server" help="Leave as it is for the public server, or point at your own">
+        <Row id="ntfy-server-row" setting="notifications.ntfy_server" label="Server" help="Leave as it is for the public server, or point at your own">
           <Field
             id="ntfy-server"
             className="set-text"
@@ -617,7 +629,7 @@ function Ntfy({ onChange, setup = 0 }: { onChange?(v: NtfyView): void; setup?: n
             onKeyDown={enter}
           />
         </Row>
-        <Row id="ntfy-token-row" label="Access token" help="Only for a protected topic. Blank keeps the saved one">
+        <Row id="ntfy-token-row" setting="notifications.ntfy_token" label="Access token" help="Only for a protected topic. Blank keeps the saved one">
           <Field
             id="ntfy-token"
             className="set-text"
@@ -648,7 +660,7 @@ function Ntfy({ onChange, setup = 0 }: { onChange?(v: NtfyView): void; setup?: n
             </Button>
           ) : null}
         </Row>
-        <Row id="ntfy-click-row" label="Tapping opens" help="The link a tapped alert opens. Never put a token in it">
+        <Row id="ntfy-click-row" setting="notifications.ntfy_click_url" label="Tapping opens" help="The link a tapped alert opens. Never put a token in it">
           <Field
             id="ntfy-click"
             className="set-text"
@@ -665,7 +677,7 @@ function Ntfy({ onChange, setup = 0 }: { onChange?(v: NtfyView): void; setup?: n
             turn's spoken line, a dialog's question — so a phone that reads
             notifications aloud says something useful while it stays in a
             pocket. Saved through the same view as the fields above. */}
-        <Row id="ntfy-agent-words-row" label={AGENT_WORDS_LABEL} help={agentWordsHint(!!view.public_server)}>
+        <Row id="ntfy-agent-words-row" setting="notifications.ntfy_agent_words" label={AGENT_WORDS_LABEL} help={agentWordsHint(!!view.public_server)}>
           <Switch
             id="ntfy-agent-words"
             checked={view.agent_words !== false}

@@ -22,7 +22,7 @@ import { useQuery } from "@tanstack/react-query";
 import { api } from "../../api/client";
 import { Icon } from "../../icons";
 import type { RepoBaseRow } from "../../lib/repoBranches";
-import { changedSettings, fetchSettingsSchema, withBrowserValues, type SettingsSchema } from "../../lib/settingsSchema";
+import { changedSettings, fetchSettingsSchema, SCHEMA_KEY, withBrowserValues, type SettingsSchema } from "../../lib/settingsSchema";
 import { FinishSetupCount, FinishSetupRow } from "../setup/SetupChip";
 import { SETTINGS_GROUPS, type SettingsPlace, type SettingsSectionDef } from "./SettingsDialog";
 import { SettingsSearch } from "./SettingsSearch";
@@ -32,10 +32,10 @@ import { overridesWords, projectOverrides } from "./screens/Project";
 /** The words of the nav's first row. */
 export const BACK_WORDS = "Back to your flock";
 
-/** The query of the registry with this browser's values filled in: the nav's
- * count and the Changed from default list read it. */
-export const SCHEMA_KEY = ["settings-schema"] as const;
+export { SCHEMA_KEY };
 
+/** The registry with this browser's values filled in: the nav's count,
+ * Changed from default and Settings search read it. */
 export function useSettingsSchema(enabled: boolean) {
   return useQuery({
     queryKey: SCHEMA_KEY,
@@ -105,7 +105,7 @@ export function SettingsNav({ sections, place, go, onBack, onSearchPick, open }:
         </button>
         <FinishSetupCount open={open} />
       </div>
-      <SettingsSearch onPick={onSearchPick} />
+      <SettingsSearch onPick={onSearchPick} schema={schema} />
       {/* Phone width: one select instead of the list (screens.css). */}
       <select
         id="settings-nav-select"
