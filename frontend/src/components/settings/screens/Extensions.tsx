@@ -134,10 +134,10 @@ export function Extensions(_: ScreenProps) {
           help={err ? "Failed to start: " + err + ". Turn it off and on again after fixing it." : undefined}
           chips={[own ? "Your own" : "Built-in"]}
         >
-          <span className="ext-row-ctl" data-extension={ext.id}>
-            <Button size="sm" disabled={!on} onClick={() => openDoor({ ...ext, enabled: on })}>
-              {opensInReports(ext) ? "Open in Reports" : "Open"}
-            </Button>
+          <Button size="sm" disabled={!on} onClick={() => openDoor({ ...ext, enabled: on })}>
+            {opensInReports(ext) ? "Open in Reports" : "Open"}
+          </Button>
+          <span data-extension={ext.id}>
             <Switch
               checked={on}
               label={(on ? "Turn off " : "Turn on ") + name}

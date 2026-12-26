@@ -206,3 +206,18 @@ describe("Settings › Extensions: a card per extension", () => {
     expect(wf).toMatch(/<button[^>]*disabled=""[^>]*>Open in Reports<\/button>/);
   });
 });
+
+describe("the top box finds every enabled extension's commands", () => {
+  it("'Database: SQL query pad' and the Database pane; nothing from one that is off", async () => {
+    const { buildPaletteActions } = await import("../components/palette/CommandPalette");
+    const { rankActions } = await import("../components/palette/paletteRank");
+    const hostProxy = new Proxy({}, { get: () => () => undefined }) as never;
+    const acts = buildPaletteActions({ config: undefined, host: hostProxy, extensions: [dbclient, optimizer] });
+    expect(rankActions(acts, "sql query pad").map((a) => a.label)[0]).toBe("Database: SQL query pad");
+    expect(rankActions(acts, "database").map((a) => a.label)).toContain("Database: Open beside your sessions");
+    // The usage optimizer is found by its old name too.
+    expect(rankActions(acts, "optimizer").map((a) => a.label)).toContain("Reports: Usage");
+    const off = buildPaletteActions({ config: undefined, host: hostProxy, extensions: [{ ...dbclient, enabled: false }] });
+    expect(off.map((a) => a.label).filter((l) => l.startsWith("Database:"))).toEqual([]);
+  });
+});
