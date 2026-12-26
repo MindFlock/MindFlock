@@ -29,6 +29,8 @@ vi.mock("../lib/toast", () => ({ toast: vi.fn() }));
 
 const { Appearance } = await import("../components/settings/screens/Appearance");
 const { SettingsCtx } = await import("../components/settings/useSettings");
+// Layout's Sidebar card lists the extensions' bars (a query), as the app does.
+const { QueryClient, QueryClientProvider } = await import("@tanstack/react-query");
 
 /** The settings document the screen's rows read (Terminal › Scroll speed on
  * the phone is a settings.json row since T-061). */
@@ -77,7 +79,13 @@ function renderScreen(): string {
   const saved = g.document;
   g.document = { documentElement: { getAttribute: () => null } };
   try {
-    return renderToStaticMarkup(createElement(SettingsCtx.Provider, { value: MODEL }, createElement(Appearance, {} as never)));
+    return renderToStaticMarkup(
+      createElement(
+        QueryClientProvider,
+        { client: new QueryClient() },
+        createElement(SettingsCtx.Provider, { value: MODEL }, createElement(Appearance, {} as never)),
+      ),
+    );
   } finally {
     g.document = saved;
   }

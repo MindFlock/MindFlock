@@ -177,8 +177,8 @@ describe("Customize: Reset to default has an Undo", () => {
     s.resetSidebarBars();
   });
 
-  it("the dialog offers it in the app's undo toast", () => {
-    const d = code("components/customize/CustomizeDialog.tsx");
+  it("each Layout card offers it in the app's undo toast", () => {
+    const d = code("components/settings/screens/Layout.tsx");
     expect(d).toContain('action: { label: "Undo", ariaLabel: "Undo the reset", onClick: undo }');
   });
 });

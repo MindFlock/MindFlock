@@ -587,7 +587,7 @@ describe("the mic's wiring (components/TopBarMic.tsx)", () => {
     // In the current wake word (lib/voiceWords): "Listen for “MindFlock”" by default.
     expect(tsx).toContain('<span className="mic-pop-label">{wakeSwitchLabel(words)}</span>');
     // The hint lives in Settings → Voice; why standby stopped is the row's tooltip.
-    expect(src("components/settings/screens/Voice.tsx")).toContain("{wakeSwitchHint(words)}");
+    expect(src("components/settings/screens/Voice.tsx")).toContain("help={prefs.wake && wakeLine ? wakeLine : wakeSwitchHint(words)}");
     expect(tsx).toContain('title={(prefs.wake && wake.line) || ""}');
     expect(MIC).toContain('wake.on && !listening && "standby"');
     // Standby: a small still grey dot — no ring, no animation.

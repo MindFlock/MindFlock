@@ -3569,7 +3569,7 @@ def again_plan(flight: dict, at: str = "") -> Tuple[dict, str, bool]:
         raise FlightError(
             "in_flight",
             409,
-            "this route is still going (%s) — Carry on or Retry it instead"
+            "this route is still going (%s) — press Carry on or Run it again instead"
             % flight.get("state"),
         )
     own = own_steps(flight)
@@ -4296,7 +4296,7 @@ def _settle(
             return {
                 "action": "fail",
                 "reason": "the agent never started working in %s — look at its "
-                "window, then Retry" % duration_word(deadline),
+                "window, then press Run it again" % duration_word(deadline),
             }
         return _wait("waiting for the agent to start", **upd)
     return None
@@ -4652,7 +4652,7 @@ def _judge_ship(flight, step, ss, obs, now) -> dict:
         return {
             "action": "fail",
             "reason": "the shipping for %s was turned off before it finished — "
-            "Retry ships it again, or Skip" % step["title"],
+            "press Run it again to ship it, or Skip" % step["title"],
         }
     if not _ours(flight, rec, lane):
         return _wait(_BUSY_NOTE)
@@ -4779,7 +4779,7 @@ def _judge_verify(flight, step, ss, obs, now) -> dict:
         # Its record was deleted (by hand, a cleanup): nothing to wait on.
         return {
             "action": "fail",
-            "reason": "the check's record is gone — Retry starts a new one",
+            "reason": "the check's record is gone — press Run it again for a new one",
             "no_fix": True,
         }
     if not v.get("plan") and str(v.get("error") or "").strip():
@@ -4788,11 +4788,13 @@ def _judge_verify(flight, step, ss, obs, now) -> dict:
         why = str(v["error"]).strip()[:300]
         return {
             "action": "you",
-            "note": "the check couldn't be read: %s — Retry to verify again, or Skip"
+            "note": "the check couldn't be read: %s — press Run it again, or Skip"
             % why,
             "detail": dict(
                 ask="blocked",
-                items=["The check couldn't be read (%s) — Retry or Skip" % why],
+                items=[
+                    "The check couldn't be read (%s) — press Run it again or Skip" % why
+                ],
             ),
         }
     if not v.get("plan"):
@@ -4800,7 +4802,7 @@ def _judge_verify(flight, step, ss, obs, now) -> dict:
             return {
                 "action": "fail",
                 "reason": "no check could be set up for this branch in %s — "
-                "Retry to try again, or Skip" % duration_word(VERIFY_WRITE_DEADLINE_S),
+                "press Run it again, or Skip" % duration_word(VERIFY_WRITE_DEADLINE_S),
                 "no_fix": True,
             }
         return _wait("getting the check ready")
@@ -4890,7 +4892,7 @@ def _judge_verify(flight, step, ss, obs, now) -> dict:
         "detail": dict(
             up,
             ask="blocked",
-            items=["%s — press Retry to verify again, or Skip" % why],
+            items=["%s — press Run it again, or Skip" % why],
         ),
     }
 
@@ -4922,7 +4924,7 @@ def _verify_guard(ss: dict, v: dict, now: float, up: dict) -> Optional[dict]:
                     ask="memory",
                     items=[
                         "Free some memory (close a session or an app), then "
-                        "press Retry — or Skip this check",
+                        "press Run it again — or Skip this check",
                     ],
                 ),
             }
@@ -4953,7 +4955,7 @@ def _verify_guard(ss: dict, v: dict, now: float, up: dict) -> Optional[dict]:
                     "detail": dict(
                         up,
                         ask="blocked",
-                        items=["%s — press Retry to verify again, or Skip" % why],
+                        items=["%s — press Run it again, or Skip" % why],
                     ),
                 }
             why = str(d.get("start_error") or "")
@@ -4961,7 +4963,7 @@ def _verify_guard(ss: dict, v: dict, now: float, up: dict) -> Optional[dict]:
                 "action": "fail",
                 "reason": "the check never started"
                 + (": %s" % why if why else "")
-                + " — Retry to start it again, or Skip",
+                + " — press Run it again, or Skip",
             }
     if state != "running":
         return None
@@ -5146,7 +5148,7 @@ def _judge_reviews(flight, step, ss, obs, now) -> dict:
             return {
                 "action": "fail",
                 "reason": "the push of the review fixes was turned off before it "
-                "finished — Retry pushes them again, or Skip",
+                "finished — press Run it again to push them, or Skip",
             }
         if not _ours(flight, rec, "push"):
             return _wait(_BUSY_NOTE)
@@ -5259,7 +5261,7 @@ def _reviews_unreadable(d: dict, r: dict, now: float) -> dict:
         return {
             "action": "fail",
             "reason": "can't read the PR's review comments: %s — fix that and "
-            "Retry, or Skip" % why,
+            "press Run it again, or Skip" % why,
             "no_fix": True,
         }
     return _wait("can't read the review comments yet: %s" % why, unknown_since=since)
@@ -5435,7 +5437,7 @@ def _judge_checks(flight, step, ss, obs, now) -> dict:
         ):
             return {
                 "action": "fail",
-                "reason": "can't read the CI checks: %s — fix that and Retry, or Skip"
+                "reason": "can't read the CI checks: %s — fix that and press Run it again, or Skip"
                 % why,
                 # Not a red check: nothing the agent's fix round could mend.
                 "no_fix": True,
@@ -5444,7 +5446,7 @@ def _judge_checks(flight, step, ss, obs, now) -> dict:
     if waited > step["config"]["timeout_minutes"] * 60.0:
         return {
             "action": "fail",
-            "reason": "checks still not finished after %s — Retry to wait again, "
+            "reason": "checks still not finished after %s — press Run it again to wait longer, "
             "or Skip" % duration_word(step["config"]["timeout_minutes"] * 60),
             "no_fix": True,
         }
@@ -6691,13 +6693,13 @@ def op_retry(flight: dict, sid: str, now: Optional[float] = None) -> dict:
             "not_failed", 409, "%s has nothing to retry" % flight["steps"][i]["title"]
         )
     keep = _carry(ss["detail"], RETRY_CARRY)
-    why = "you pressed Retry"
+    why = "you pressed Run it again"
     if ss["detail"].get("ask") == ASK_UNREAD:
         why = "you ran it again — its result could not be read"
     elif ss["detail"].get("ask") == "unresolved":
         why = "you gave it another round"
     elif ss["state"] == "failed" or ss["detail"].get("failed_reason"):
-        why = "you pressed Retry after: %s" % short_reason(
+        why = "you pressed Run it again after: %s" % short_reason(
             ss["detail"].get("failed_reason") or ss["note"] or "it failed"
         )
     # A person's go starts the cap's count over (``runs``); what ran before,
@@ -7894,7 +7896,7 @@ def op_edit_step(flight: dict, sid: str, patch, now: Optional[float] = None) -> 
         note += ": halt point %s" % ("set" if step.get("halt") else "cleared")
     if redo:
         _redo_with_edit(flight, sid, ts)
-        note += " — the next Retry or Carry on runs it as edited"
+        note += " — it runs as edited at the next go"
     _hist(flight, ts, sid, "edited", note)
     flight["updated"] = ts
     return flight
@@ -7945,7 +7947,7 @@ def _redo_with_edit(flight: dict, sid: str, now: float) -> None:
         title = next(st["title"] for st in flight["steps"] if st["id"] == sid)
         flight["state"] = "halted"
         flight["reason"] = (
-            "%s was edited after it failed (%s) — press Retry to run it"
+            "%s was edited after it failed (%s) — press Run it again to run it"
             % (title, short_reason(failed))
         )
 

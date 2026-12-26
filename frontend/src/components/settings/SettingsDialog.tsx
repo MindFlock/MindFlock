@@ -17,9 +17,9 @@
  * other; a `drill` screen is a row at the section's foot that opens on its own
  * (`#settings/health/logs`); a `bare` screen draws its own cards (ui/Card),
  * so it gets no head of its own. A section with no screen of its own draws
- * its rows from the registry (SectionRows.tsx: Keyboard, New work, Routes &
- * checks), live where they are kept in settings.json, and a button to the
- * place that edits the rest (the shortcut sheet, Incoming, the Routes page).
+ * its rows from the registry (SectionRows.tsx: New work, Routes & checks),
+ * live where they are kept in settings.json, and a button to the place that
+ * edits the rest (Incoming, the Routes page).
  *
  * Ticketing, PR review and issue handling used to be screens here. They moved
  * to the Intake dialog; their old screen keys still route: `gotoScreen(
@@ -38,6 +38,8 @@ import { General } from "./screens/General";
 import { Appearance } from "./screens/Appearance";
 import { Mobile } from "./screens/Mobile";
 import { Voice } from "./screens/Voice";
+import { VoiceWordsScreen } from "./screens/VoiceWords";
+import { PronounceScreen } from "./screens/Pronounce";
 import { PeerLinks } from "./screens/PeerLinks";
 import { Connections } from "./screens/Connections";
 import { Notifications } from "./screens/Notifications";
@@ -50,7 +52,9 @@ import { Cleanup } from "./screens/Cleanup";
 import { Ide } from "./screens/Ide";
 import { Providers } from "./screens/Providers";
 import { Security } from "./screens/Security";
-import { Devices } from "./screens/Devices";
+import { Devices, DevicesRollout, DevicesSync } from "./screens/Devices";
+import { DevicesReach } from "./screens/DevicesAnywhere";
+import { DevicesSshScreen } from "./screens/DevicesSsh";
 import { Doctor } from "./screens/Doctor";
 import { SystemLogs } from "./screens/SystemLogs";
 import { Advanced } from "./screens/Advanced";
@@ -59,6 +63,7 @@ import { ThisComputer } from "./screens/ThisComputer";
 import { Extensions } from "./screens/Extensions";
 import { Experimental } from "./screens/Experimental";
 import { Traffic } from "./screens/Traffic";
+import { Keyboard } from "./screens/Keyboard";
 
 export interface ScreenProps {
   active: boolean;
@@ -106,7 +111,17 @@ export const SCREENS = [
   // Other machines and other people. Keys stay "devices" / "mobile" / "peer"
   // (old deep links, the palette, docs) — screenKeys.ts maps the new names.
   { key: "voice", label: "Voice", lede: "Talk to your sessions and hear them answer, here and on your phone.", el: (p) => <Voice {...p} /> },
+  // The shortcut editor (SPEC §9.3, T-070): the "?" sheet is read-only.
+  { key: "keyboard", label: "Keyboard", lede: "Every shortcut, and your own.", el: (p) => <Keyboard {...p} /> },
+  // Voice's and Your computers' drill-ins (SPEC §9.3, T-069): each opens on
+  // its own page from a row at its section's foot.
+  { key: "voicewords", label: "Voice words", lede: "The words that send, stop and start over, and the wake word.", el: (p) => <VoiceWordsScreen {...p} /> },
+  { key: "pronounce", label: "Say it as", lede: "Words the voice gets wrong, respelled the way they should sound.", el: (p) => <PronounceScreen {...p} /> },
   { key: "devices", label: "Your devices", lede: "Your other computers: pair them, reach them, share settings.", el: (p) => <Devices {...p} /> },
+  { key: "devicesync", label: "Settings sync", lede: "The same settings on every computer of yours.", el: (p) => <DevicesSync {...p} /> },
+  { key: "devicereach", label: "Reach from anywhere", lede: "Tailscale, the private tunnel and one phone link for all your computers.", el: (p) => <DevicesReach {...p} /> },
+  { key: "devicessh", label: "Add over SSH", lede: "Install MindFlock on a computer you can ssh into, and add it.", el: (p) => <DevicesSshScreen {...p} /> },
+  { key: "devicerollout", label: "Update rollout", lede: "Update all your computers, one at a time.", el: (p) => <DevicesRollout {...p} /> },
   { key: "mobile", label: "Your phone", lede: "Use MindFlock from your phone.", el: (p) => <Mobile {...p} /> },
   { key: "peer", label: "People", lede: "Invite someone or join them, then share sessions, a folder or a feature.", el: (p) => <PeerLinks {...p} /> },
   { key: "security", label: "Access & security", lede: "The access token, and who may open MindFlock in a browser.", el: (p) => <Security {...p} /> },
@@ -203,7 +218,7 @@ export interface SettingsPart {
 
 /** Where the editor of a section without a screen of its own lives. The
  * section draws its registry rows (SectionRows.tsx) and a button there. */
-export type SettingsDoor = "keyboard" | "incoming" | "routes";
+export type SettingsDoor = "incoming" | "routes";
 
 export interface SettingsSectionDef {
   id: string;
@@ -221,8 +236,19 @@ export const SECTIONS = [
   { id: "general", group: "you", label: "General", icon: "gear", lede: "Help, sessions and start-up.", parts: [{ screen: "general", bare: true }] },
   { id: "appearance", group: "you", label: "Appearance", icon: "moon", lede: "How MindFlock looks, on all your devices.", parts: [{ screen: "appearance", bare: true }] },
   { id: "notifications", group: "you", label: "Notifications", icon: "bell", lede: "Where alerts go and what sends one.", parts: [{ screen: "notifications" }] },
-  { id: "voice", group: "you", label: "Voice", icon: "mic", lede: "Talk to your sessions and hear them back.", parts: [{ screen: "voice" }] },
-  { id: "keyboard", group: "you", label: "Keyboard", icon: "keyboard", lede: "Every shortcut, and your own.", door: "keyboard" },
+  {
+    id: "voice",
+    group: "you",
+    label: "Voice",
+    icon: "mic",
+    lede: "Talk to your sessions and hear them back.",
+    parts: [
+      { screen: "voice", bare: true },
+      { screen: "voicewords", title: "Voice words", drill: true },
+      { screen: "pronounce", title: "Say it as", drill: true },
+    ],
+  },
+  { id: "keyboard", group: "you", label: "Keyboard", icon: "keyboard", lede: "Every shortcut, and your own.", parts: [{ screen: "keyboard", bare: true }] },
   {
     id: "agents",
     group: "agents",
@@ -258,9 +284,22 @@ export const SECTIONS = [
     ],
   },
   { id: "cleanup", group: "work", label: "Disk cleanup", icon: "trash", lede: "When finished copies of your repos are removed.", parts: [{ screen: "cleanup", bare: true }] },
-  { id: "computers", group: "devices", label: "Your computers", icon: "device", lede: "This device, your other computers, and what moves between them.", parts: [{ screen: "devices" }] },
-  { id: "phone", group: "devices", label: "Your phone", icon: "phone", lede: "Get MindFlock on your phone.", parts: [{ screen: "mobile" }] },
-  { id: "people", group: "devices", label: "People", icon: "shared", lede: "Connections to other people's MindFlock.", parts: [{ screen: "peer" }] },
+  {
+    id: "computers",
+    group: "devices",
+    label: "Your computers",
+    icon: "device",
+    lede: "This computer, your other computers, and what moves between them.",
+    parts: [
+      { screen: "devices", bare: true },
+      { screen: "devicesync", title: "Settings sync", drill: true },
+      { screen: "devicereach", title: "Reach from anywhere", drill: true },
+      { screen: "devicessh", title: "Add over SSH", drill: true },
+      { screen: "devicerollout", title: "Update rollout", drill: true },
+    ],
+  },
+  { id: "phone", group: "devices", label: "Your phone", icon: "phone", lede: "Get MindFlock on your phone.", parts: [{ screen: "mobile", bare: true }] },
+  { id: "people", group: "devices", label: "People", icon: "shared", lede: "Connections to other people's MindFlock.", parts: [{ screen: "peer", bare: true }] },
   // The registry's id is "security" (backend settings_schema.py, the CLI's
   // `--section security`, the prototype); `#settings/access` (SPEC §14.1)
   // lands here through SECTION_ALIASES.

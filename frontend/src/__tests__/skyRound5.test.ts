@@ -216,7 +216,7 @@ describe("8. which remedy leads on a failure", () => {
     const f = flight({ state: "halted", cursor: 1, step_states: { s1: rec("done"), s2: rec("failed") }, reason: "CI checks failed: 2 red" });
     const html = withClient(createElement(YouStepActions, { flight: f }));
     expect(html).toMatch(/class="btn btn-primary btn-sm fl-btn fl-fix"[^>]*>Ask agent to fix</);
-    expect(html.indexOf(">Ask agent to fix<")).toBeLessThan(html.indexOf(">Retry<"));
+    expect(html.indexOf(">Ask agent to fix<")).toBeLessThan(html.indexOf(">Run it again<"));
     const n = { id: "stop:s2", kind: "stop", row: "main", title: "CI checks", sub: "", state: "halted", icon: "checks", step: STEPS[1], index: 1, editable: false } as DiagramNode;
     expect(hereStop(f, n).primary).toBe("fix");
     const cmd = flight({ ...f, steps: [STEPS[0], step("s2", "command", "Build")] } as Partial<Flight>, [STEPS[0], step("s2", "command", "Build")]);

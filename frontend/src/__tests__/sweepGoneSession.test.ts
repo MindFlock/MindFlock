@@ -48,7 +48,7 @@ function row(rows: Array<{ title: string }>) {
 describe("a parked route whose session is gone can be ended from its Needs-you row", () => {
   it("session open: Retry, the fix, Skip; the name flies to it; no Stop", () => {
     const html = row([{ title: "sc-12" }]);
-    expect(html).toContain(">Retry<");
+    expect(html).toContain(">Run it again<");
     expect(html).toContain("Ask agent to fix");
     expect(html).not.toContain("Stop the route");
     expect(html).toMatch(/<button[^>]*class="sky-perch-name"/);

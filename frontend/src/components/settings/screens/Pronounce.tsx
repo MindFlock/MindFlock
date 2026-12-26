@@ -1,5 +1,5 @@
-/** Settings → Voice → Say it as (`#voice-pronounce`, the sub-block right after
- * "Voice words", under its own `h4.set-subtitle`): the person's own pronunciations — one row per word or phrase
+/** Settings → Voice → Say it as (a drill-in, `#settings/voice/pronounce`; the
+ * `#voice-pronounce` anchor stays): the person's own pronunciations — one row per word or phrase
  * ("MindFlock" → "mind flock", "live" → "lyve"), a field pair that adds one
  * (Enter or Add), × removes a row, and Try speaks a respelling through the
  * current server voice (POST /api/voice/speak with `shape: false`, so what
@@ -19,8 +19,20 @@ import { apiRaw } from "../../../api/client";
 import type { Json } from "../../../api/types";
 import { PRONOUNCE_MAX, PRONOUNCE_MAX_CHARS, normalizePronounce, type PronounceRule } from "../../../lib/spokenText";
 import { voiceAudioCtx } from "../../../lib/voiceDesktop";
-import type { SettingsModel } from "../useSettings";
-import type { VoiceView } from "./Voice";
+import { Button } from "../../ui/Button";
+import { Card } from "../../ui/Card";
+import { Row } from "../../ui/Row";
+import type { ScreenProps } from "../SettingsDialog";
+import { useSettings, type SettingsModel } from "../useSettings";
+import { useVoiceView, type VoiceView } from "./Voice";
+
+/** The drill-in page: the server's verdict (whether this viewer may change
+ * them) read here, as Voice reads it. */
+export function PronounceScreen(p: ScreenProps) {
+  const model = useSettings();
+  const view = useVoiceView(p.active, model.settings);
+  return <PronounceBlock model={model} view={view} />;
+}
 
 /** The saved `voice.pronounce`, normalised the server's way. */
 export function savedPronounce(raw: unknown): PronounceRule[] {
@@ -114,48 +126,110 @@ export function PronounceBlock({ model, view }: { model: SettingsModel; view: Vo
   };
   const kept = sent && sent.doc !== model.settings && sent.n !== rows.length ? rows.length : null;
 
+  const draftHelp = error || (said?.key === "" ? said.text : full ? `That's the most (${PRONOUNCE_MAX}); remove one to add another` : "Enter or Add saves it; Try plays the respelling");
   return (
-    <div className="set-section" id="voice-pronounce">
-      <h4 className="set-subtitle">Say it as</h4>
+    <div id="voice-pronounce">
       <p className="set-hint" id="voice-pronounce-hint">
-        Words the voice gets wrong, respelled the way they should sound — "live" as "lyve", "SQL" as "sequel".
-        They apply to everything read aloud, on every device, before the built-in rules; captions keep the
-        real spelling. Whole words, any capitalisation.
-        {rows.length > 0 && !locked && (
-          <>
-            {" "}
+        Respell the words the voice gets wrong — "live" as "lyve", "SQL" as "sequel". They apply to everything
+        read aloud, on every device, before the built-in rules; captions keep the real spelling. Whole words, any
+        capitalisation.
+        {locked ? <span id="voice-pronounce-locked"> Only the owner of this computer can change them.</span> : null}
+        {kept !== null ? <span className="voice-pronounce-kept" role="status"> The server kept {kept} of them.</span> : null}
+      </p>
+      <Card
+        title="Your words"
+        sub={rows.length ? rows.length + " of " + PRONOUNCE_MAX : undefined}
+        action={
+          rows.length > 0 && !locked ? (
             <button type="button" className="linklike" id="voice-pronounce-reset" onClick={() => void save([])}>
               Remove all
             </button>
-          </>
-        )}
-      </p>
-      {locked && (
-        <p className="set-hint" id="voice-pronounce-locked">
-          Only the owner of this computer can change them.
-        </p>
-      )}
-      {kept !== null && (
-        <p className="set-hint voice-pronounce-kept" role="status">
-          The server kept {kept} of them.
-        </p>
-      )}
-      <div className="voice-pronounce-rows" role="list" aria-label="Say it as">
+          ) : undefined
+        }
+      >
+        <Row id="voice-pronounce-add-row" className="voice-pronounce-row is-draft" label="Add a word" help={draftHelp}>
+          <input
+            id="voice-pronounce-say"
+            className="voice-chip-input"
+            type="text"
+            autoComplete="off"
+            spellCheck={false}
+            maxLength={PRONOUNCE_MAX_CHARS + 20}
+            disabled={locked || full}
+            placeholder="Word or phrase"
+            aria-label="Word or phrase"
+            aria-invalid={error ? true : undefined}
+            value={say}
+            onChange={(e) => {
+              setSay(e.target.value);
+              if (error) setError("");
+            }}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") {
+                e.preventDefault();
+                add();
+              }
+            }}
+          />
+          <span className="voice-pronounce-arrow" aria-hidden="true">
+            →
+          </span>
+          <input
+            id="voice-pronounce-as"
+            className="voice-chip-input"
+            type="text"
+            autoComplete="off"
+            spellCheck={false}
+            maxLength={PRONOUNCE_MAX_CHARS + 20}
+            disabled={locked || full}
+            placeholder="Say it as"
+            aria-label="Say it as"
+            aria-invalid={error ? true : undefined}
+            value={as}
+            onChange={(e) => {
+              setAs(e.target.value);
+              if (error) setError("");
+            }}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") {
+                e.preventDefault();
+                add();
+              }
+            }}
+          />
+          <Button
+            size="sm"
+            variant="quiet"
+            className="voice-pronounce-try"
+            id="voice-pronounce-try-draft"
+            title="Hear the respelling through the current voice"
+            disabled={!as.trim()}
+            onClick={() => void tryIt("", as.trim())}
+          >
+            Try
+          </Button>
+          <Button size="sm" id="voice-pronounce-add" disabled={locked || full} onClick={add}>
+            Add
+          </Button>
+        </Row>
         {rows.map((r) => (
-          <div className="voice-pronounce-row" role="listitem" key={r.say} data-pronounce-say={r.say}>
-            <span className="voice-pronounce-say">{r.say}</span>
-            <span className="voice-pronounce-arrow" aria-hidden="true">
-              →
-            </span>
-            <span className="voice-pronounce-as">{r.as}</span>
-            <button
-              type="button"
-              className="test-btn voice-pronounce-try"
-              title="Hear it through the current voice"
-              onClick={() => void tryIt(r.say, r.as)}
-            >
+          <Row
+            key={r.say}
+            className="voice-pronounce-row"
+            label={
+              <span data-pronounce-say={r.say}>
+                <span className="voice-pronounce-say">{r.say}</span>
+                <span className="voice-pronounce-arrow" aria-hidden="true">
+                  {" → "}
+                </span>
+                <span className="voice-pronounce-as">{r.as}</span>
+              </span>
+            }
+            help={said?.key === r.say ? said.text : undefined}
+          >
+            <Button size="sm" variant="quiet" className="voice-pronounce-try" title="Hear it through the current voice" onClick={() => void tryIt(r.say, r.as)}>
               Try
-            </button>
+            </Button>
             <button
               type="button"
               className="voice-chip-x"
@@ -166,91 +240,9 @@ export function PronounceBlock({ model, view }: { model: SettingsModel; view: Vo
             >
               ×
             </button>
-            {said?.key === r.say && (
-              <span className="set-hint voice-pronounce-said" role="status">
-                {said.text}
-              </span>
-            )}
-          </div>
+          </Row>
         ))}
-      </div>
-      <div className="voice-pronounce-row is-draft">
-        <input
-          id="voice-pronounce-say"
-          type="text"
-          autoComplete="off"
-          spellCheck={false}
-          maxLength={PRONOUNCE_MAX_CHARS + 20}
-          disabled={locked || full}
-          placeholder="Word or phrase"
-          aria-label="Word or phrase"
-          aria-invalid={error ? true : undefined}
-          value={say}
-          onChange={(e) => {
-            setSay(e.target.value);
-            if (error) setError("");
-          }}
-          onKeyDown={(e) => {
-            if (e.key === "Enter") {
-              e.preventDefault();
-              add();
-            }
-          }}
-        />
-        <span className="voice-pronounce-arrow" aria-hidden="true">
-          →
-        </span>
-        <input
-          id="voice-pronounce-as"
-          type="text"
-          autoComplete="off"
-          spellCheck={false}
-          maxLength={PRONOUNCE_MAX_CHARS + 20}
-          disabled={locked || full}
-          placeholder="Say it as"
-          aria-label="Say it as"
-          aria-invalid={error ? true : undefined}
-          value={as}
-          onChange={(e) => {
-            setAs(e.target.value);
-            if (error) setError("");
-          }}
-          onKeyDown={(e) => {
-            if (e.key === "Enter") {
-              e.preventDefault();
-              add();
-            }
-          }}
-        />
-        <button
-          type="button"
-          className="test-btn voice-pronounce-try"
-          id="voice-pronounce-try-draft"
-          title="Hear the respelling through the current voice"
-          disabled={!as.trim()}
-          onClick={() => void tryIt("", as.trim())}
-        >
-          Try
-        </button>
-        <button type="button" className="test-btn" id="voice-pronounce-add" disabled={locked || full} onClick={add}>
-          Add
-        </button>
-        {said?.key === "" && (
-          <span className="set-hint voice-pronounce-said" role="status">
-            {said.text}
-          </span>
-        )}
-      </div>
-      {error && (
-        <span className="set-field-error" role="alert">
-          {error}
-        </span>
-      )}
-      {full && (
-        <span className="set-hint" id="voice-pronounce-full">
-          That's the most ({PRONOUNCE_MAX}); remove one to add another.
-        </span>
-      )}
+      </Card>
     </div>
   );
 }

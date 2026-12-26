@@ -19,6 +19,7 @@ import type { TestPlan, TestStep } from "../../api/types";
 import { behaviorSummary, planForSession, tallyLine } from "../../lib/behaviors";
 import { flightAction, flightPath, stepRetry, stepSkip } from "../../lib/flightsApi";
 import { verifyOf } from "../../lib/sessionState";
+import { ACTION_WORDS } from "../../lib/stateWords";
 import * as actions from "../../lib/verifyActions";
 import { useFlights, useInstances } from "../../state/queries";
 import { useUi } from "../../state/store";
@@ -243,7 +244,7 @@ export function BehaviorsCard({ plan, onClose, compact, flightStep, expanded, on
               disabled={!!busy}
               onClick={() => void withBusy("retry", () => stepRetry(flightStep.flightId, flightStep.stepId))}
             >
-              {busy === "retry" ? "…" : "Retry"}
+              {busy === "retry" ? "…" : ACTION_WORDS.retry}
             </button>
             <button
               type="button"

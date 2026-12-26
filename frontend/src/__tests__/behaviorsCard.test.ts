@@ -153,8 +153,8 @@ describe("BehaviorsCard renders", () => {
     ];
     try {
       const html = render(FAILED, { flightStep: { flightId: "f1", stepId: "s3" } });
-      expect(visible(html)).toContain("Failed · 1 — halted. The route waits here until you Retry, Skip or let the agent fix it.");
-      expect(html).toMatch(/class="btn btn-primary bh-retry"[^>]*>Retry</);
+      expect(visible(html)).toContain("Failed · 1 — halted. The route waits here until you Run it again, Skip or let the agent fix it.");
+      expect(html).toMatch(/class="btn btn-primary bh-retry"[^>]*>Run it again</);
       expect(html).toMatch(/class="btn btn-secondary bh-skip"[^>]*>Skip</);
       expect(html).toMatch(/class="btn btn-secondary bh-fix-agent"[^>]*>Ask agent to fix</);
       expect(html).not.toContain("Skip this stop");

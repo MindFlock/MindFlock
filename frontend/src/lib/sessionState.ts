@@ -469,7 +469,7 @@ export function haltedHint(fl: {
   const why = f?.text ? f.text + (f.fix ? " — " + f.fix : "") : haltedWhy(at, fl.reason);
   return (
     REASON_LABEL.flight_halted + (at ? " at " + at : "") + (why ? " — " + why : "") +
-    "\nRoute “" + (fl.plan_name || "") + "” waits for Retry or Skip on its strip, the Overview or the bell"
+    "\nRoute “" + (fl.plan_name || "") + "” waits for Run it again or Skip on its strip, the Overview or the bell"
   );
 }
 
@@ -1013,7 +1013,7 @@ export function needsYouAction(
     case "flight_paused":
       return { act: "bell", aria: ss.label + " — your halt point: Carry on in the bell" };
     case "flight_halted":
-      return { act: "bell", aria: "Halted — Retry or Skip in the bell" };
+      return { act: "bell", aria: "Halted — Run it again or Skip in the bell" };
     case "precommit_failed":
       return { act: "terminal", aria: "Pre-commit failed — open its Terminal" };
     case "setup_failed":

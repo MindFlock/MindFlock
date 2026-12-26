@@ -182,7 +182,7 @@ export function TailscaleCardView({
   if (!health) {
     return (
       <section className="ts-card" id="tailscale-card">
-        <h3 className="set-section-title">Tailscale on this device</h3>
+        <h3 className="set-section-title">Tailscale on this computer</h3>
         <p className="set-hint">Checking Tailscale…</p>
       </section>
     );
@@ -197,7 +197,7 @@ export function TailscaleCardView({
   return (
     <section className="ts-card" id="tailscale-card" data-state={h.backend_state || ""}>
       <div className="ts-head">
-        <h3 className="set-section-title">Tailscale on this device</h3>
+        <h3 className="set-section-title">Tailscale on this computer</h3>
         <span className={"ts-state" + (h.running ? " ts-ok" : "")}>{label}</span>
       </div>
       {h.installed && h.running && (

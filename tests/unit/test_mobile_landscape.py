@@ -268,7 +268,7 @@ def test_the_words_table():
         ),
         "halted": (
             {"needs": "halted", "reason": "flight_halted"},
-            ["Step failed", "failed", "Retry"],
+            ["Step failed", "failed", "Run it again"],
         ),
         "offline": ({"offline": True}, ["Agent closed", "failed", "Restart"]),
     }
@@ -291,7 +291,7 @@ def test_the_phone_buttons_lost_their_ellipses():
     table = js.split("  var FLOCK_NEEDS_WORDS = {")[1].split("};")[0]
     for gone in ('"Mark done…"', '"Retry…"', '"Carry on…"', '"Restart…"'):
         assert gone not in js
-    assert 'wait_for_me: "Done"' in table and 'halted: "Retry"' in table
+    assert 'wait_for_me: "Done"' in table and 'halted: "Run it again"' in table
     # Done / Carry on / Retry / Restart act from Home, not through a sheet.
     needs = js.split("  function flockNeeds(title, needs) {")[1].split("\n  }\n")[0]
     for key in (

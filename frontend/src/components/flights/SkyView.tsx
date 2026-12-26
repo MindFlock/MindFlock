@@ -159,7 +159,7 @@ import { layoutDiagram, sessionDiagram, type Diagram, type DiagramNode } from ".
 import { STOP_MIME, isShown, newStep, type Flight, type FlightPlan, type FlightRow, type FlightStep, type IntakeSourceRef, type StepKindDef } from "../../lib/flights";
 import { startSavedRoute } from "../../lib/routeStart";
 import { attachGrounded, DEFAULT_SESSION, deleteFlight, startFlightOn, startGrounded, tackOn, tackOnNew, tackOnPlan, tackOnSteps } from "../../lib/flightsApi";
-import { NODE_H, PITCH_X, type WireEnd, type WireIntent } from "../../lib/skyGraph";
+import { BIRD_LANE, NODE_H, PITCH_X, type WireEnd, type WireIntent } from "../../lib/skyGraph";
 import type { CatalogDrop } from "../../lib/stopCatalog";
 import { toast } from "../../lib/toast";
 import { onSessionRenamed } from "../../lib/renameSession";
@@ -438,10 +438,11 @@ export function lineSize(d: Diagram, flight: Flight | null): { w: number; h: num
 export const CHAIN_LABEL_H = 34;
 
 /** Round 18: the size a chain is drawn at before it has measured: its tiles
- * left→right at the pitch (the head one more), its label above. */
+ * left→right at the pitch (the head one more), its label above, the bird's
+ * lane between them. */
 export function chainSize(d: Diagram, head: boolean): { w: number; h: number } {
   const n = d.nodes.filter((x) => x.row === "main" && x.kind !== "session" && x.kind !== "add" && x.kind !== "parent").length + (head ? 1 : 0);
-  return { w: Math.max(LINE_MIN_W, Math.max(1, n) * PITCH_X + 60), h: NODE_H + CHAIN_LABEL_H + 24 };
+  return { w: Math.max(LINE_MIN_W, Math.max(1, n) * PITCH_X + 60), h: NODE_H + CHAIN_LABEL_H + BIRD_LANE };
 }
 
 /** A closed session's line (or removed stops) on its way out: the last

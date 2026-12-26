@@ -250,13 +250,22 @@
   white-space: nowrap;
 }
 
-/* On Your list the To-do board (todo/TodoDialog, its own scrolling panes)
-   keeps most of the height and the page scrolls on to Ideas, whose head
-   shows under it. */
+/* On Your list the To-do board (todo/TodoDialog) takes only the height its
+   lists need, never less than a short list's (240px), and Ideas follows
+   right under it: short lists leave Ideas in view, long ones grow the board
+   and the page scrolls on to Ideas. Its panes don't scroll on their own
+   here (the page does). Ideas starts at the board's left edge. */
 #decisions-view.dc-has-board:has(> #ideas-section) {
   overflow: auto;
 }
 #decisions-view:has(> #ideas-section) > .todo-body {
   flex: none;
-  height: max(320px, 62vh);
+  height: auto;
+  min-height: 240px;
+}
+#decisions-view:has(> #ideas-section) > .todo-body > .todo-list {
+  overflow-y: visible;
+}
+#decisions-view > #ideas-section {
+  padding-inline: 0;
 }

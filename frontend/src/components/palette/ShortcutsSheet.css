@@ -63,15 +63,15 @@
   align-items: start;
 }
 
-/* Each group is a three-column grid — key chips, descriptions in one aligned
-   column, then the edit controls — so rows never start their text at a
-   different x. The key column hugs its content but is capped so an
-   extra-wide chip cluster wraps instead of squeezing the description. Each
-   row is a real box on the SAME tracks (subgrid), so a rebindable row can
-   hover-highlight as one clickable unit. */
+/* Each group is a two-column grid — key chips, then descriptions in one
+   aligned column — so rows never start their text at a different x. The key
+   column hugs its content but is capped so an extra-wide chip cluster wraps
+   instead of squeezing the description. Each row is a real box on the SAME
+   tracks (subgrid). The sheet only reads: Settings › Keyboard changes keys
+   (settings/screens/Keyboard.css). */
 .shortcuts-group {
   display: grid;
-  grid-template-columns: fit-content(200px) 1fr auto;
+  grid-template-columns: fit-content(200px) 1fr;
   column-gap: 12px;
   row-gap: 2px;
   align-content: start;
@@ -124,80 +124,8 @@
   color: var(--muted);
 }
 
-/* Rebindable rows highlight on hover — that's the "you can click me" signal
-   (click: press the new combo; + adds an extra combo; Esc cancels). Static
-   rows (Ctrl+1..9, desktop-shell extras) never light up. */
-.shortcut-row.rebindable {
-  cursor: pointer;
-}
-
-.shortcut-row.rebindable:hover,
-.shortcut-row.rebindable:focus-visible {
-  background: rgba(var(--accent-rgb), 0.10);
-  border-color: var(--accent);
-  outline: none;
-}
-
-.shortcut-row.rebindable:hover .shortcut-desc,
-.shortcut-row.rebindable:focus-visible .shortcut-desc {
-  color: var(--text);
-}
-
 .shortcut-row.customized kbd {
   border-color: var(--accent);
-}
-
-.shortcut-row.capturing {
-  background: rgba(var(--accent-rgb), 0.10);
-  border-color: var(--accent);
-}
-
-.shortcut-row.capturing .shortcut-keys {
-  color: var(--gold);
-  font-style: italic;
-}
-
-/* Edit controls (+ add combo, ↺ reset) live in the third column; + fades in
-   with the row hover, ↺ stays visible as the "this one is customized" mark. */
-.shortcut-controls {
-  display: flex;
-  gap: 2px;
-  align-items: center;
-}
-
-.shortcut-add,
-.shortcut-reset {
-  border: 1px solid var(--border);
-  background: var(--panel-2);
-  color: var(--muted);
-  cursor: pointer;
-  font-size: 11px;
-  border-radius: var(--radius-sm);
-  width: 18px;
-  height: 18px;
-  line-height: 1;
-  padding: 0;
-}
-
-.shortcut-add {
-  opacity: 0;
-}
-
-.shortcut-row:hover .shortcut-add,
-.shortcut-row:focus-visible .shortcut-add,
-.shortcut-add:focus-visible {
-  opacity: 1;
-}
-
-.shortcut-add:hover,
-.shortcut-reset:hover {
-  color: var(--text);
-  border-color: var(--accent);
-}
-
-.shortcuts-restore {
-  margin-left: auto;
-  margin-right: 10px;
 }
 
 .shortcuts-hint {
@@ -230,13 +158,8 @@
   color: var(--muted);
 }
 
-/* "Change keys": rebinding is a mode you ask for, not what a click on a row
-   does by default. */
+/* "Edit in Settings": the door to Settings › Keyboard, before Welcome. */
 .shortcuts-edit {
   margin-left: auto;
   margin-right: 10px;
-}
-
-.shortcuts-edit ~ .shortcuts-restore {
-  margin-left: 0;
 }

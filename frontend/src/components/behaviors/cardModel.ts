@@ -245,5 +245,5 @@ export function verifyStopStand(
 /** The halted Verify stop's line on its card: the failed count leads, as on
  * its face ("Failed · 2 — halted"). */
 export function haltedLine(failed: number): string {
-  return (failed > 0 ? "Failed · " + failed + " — halted" : STATE_WORDS.halted.label) + ". The route waits here until you Retry, Skip or let the agent fix it.";
+  return (failed > 0 ? "Failed · " + failed + " — halted" : STATE_WORDS.halted.label) + ". The route waits here until you Run it again, Skip or let the agent fix it.";
 }

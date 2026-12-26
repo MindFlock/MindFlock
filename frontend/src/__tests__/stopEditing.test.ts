@@ -165,7 +165,7 @@ describe("a box's right-click menu", () => {
     expect(keys(node({ state: "perched" }))).toEqual(["done", "skip", "edit", "note"]);
     // A failed stop can change (Save, then Retry): Edit, and no "can't change" note.
     expect(keys(node({ state: "halted" }))).toEqual(["retry", "fix", "skip", "edit"]);
-    expect(menuItemsFor(node({ state: "halted" }), all).find((i) => i.key === "edit")).toMatchObject({ label: "Edit", title: "Open this stop — change its settings, then Retry runs them (Enter)" });
+    expect(menuItemsFor(node({ state: "halted" }), all).find((i) => i.key === "edit")).toMatchObject({ label: "Edit", title: "Open this stop — change its settings, then Run it again runs them (Enter)" });
     // The route goes on, in words — not "the bird flies on".
     expect(menuItemsFor(node({ state: "halted" }), all).find((i) => i.key === "skip")!.title).toBe("Skip this stop — the route goes on without it");
     expect(keys(node({ state: "current" }))).toEqual(["skip", "edit", "note"]);

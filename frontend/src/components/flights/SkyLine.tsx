@@ -80,7 +80,7 @@ import { ACTION_WORDS, STATE_WORDS } from "../../lib/stateWords";
 import { stateChipClass } from "../ui/StateChip";
 import { headChip, whereBesideHeadChip } from "./skyChip";
 import { atHaltPoint, birdPerch, collapseFlown, drawnIndexes, flownCount, lineWhere, type Diagram, type DiagramNode } from "../../lib/flightDiagram";
-import { NODE_W, TILE, chainColor, chainGraph, type ChainHead, type GraphNode } from "../../lib/skyGraph";
+import { BIRD_LANE, NODE_W, TILE, chainColor, chainGraph, type ChainHead, type GraphNode } from "../../lib/skyGraph";
 import { ageOf, ageWord, fmtDuration, routeClock, segmentTitle, segmentsFor, totalSeconds, type LineSegment } from "../../lib/lineTime";
 import type { Flight, FlightPlan, FlightRow, FlightState, StepKindDef } from "../../lib/flights";
 import { sessionGone } from "../../lib/flights";
@@ -913,8 +913,9 @@ export function SkyLine(p: SkyLineProps): JSX.Element {
       data-glance={glance ? "" : undefined}
       data-age={age || undefined}
       // The sky's zoom, for CSS that counter-scales (a pill, the level of
-      // detail a tile shows): `--sky-z` on every line.
-      style={{ "--sky-z": p.zoom || 1, "--sky-lines": nearLines(p.zoom || 1), "--sky-chain-color": head.color } as React.CSSProperties}
+      // detail a tile shows): `--sky-z` on every line. `--sky-bird-lane`: the
+      // bird's room over the stops, under the task sentence (lib/skyGraph).
+      style={{ "--sky-z": p.zoom || 1, "--sky-lines": nearLines(p.zoom || 1), "--sky-chain-color": head.color, "--sky-bird-lane": BIRD_LANE + "px" } as React.CSSProperties}
       role="group"
       tabIndex={-1}
       data-sky-box

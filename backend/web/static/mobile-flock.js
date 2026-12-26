@@ -520,7 +520,7 @@ var MindFlockFlock = (function () {
     if (s.needs === "wait_for_me")
       return s.verifyStop ? { chip: "Your turn", tone: "attention", act: "open", verb: "Open" }
                           : { chip: "Your turn", tone: "attention", act: "done", verb: "Done" };
-    if (s.needs === "halted") return { chip: "Step failed", tone: "failed", act: "retry", verb: "Retry" };
+    if (s.needs === "halted") return { chip: "Step failed", tone: "failed", act: "retry", verb: "Run it again" };
     // Offline is NOT needs-you: red, with its Restart, but never counted.
     if (s.offline) return { chip: "Agent closed" /*w:state.offline*/, tone: "failed", act: "restart", verb: "Restart" };
     // Finished and not looked at yet: what the summary line's "N to check"

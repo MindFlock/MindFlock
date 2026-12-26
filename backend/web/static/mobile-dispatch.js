@@ -1,0 +1,480 @@
+/* MindFlock phone page — Dispatch (T-140, SPEC §8.3 and §11).
+ *
+ * The bottom of the 1.0 Home is a rounded "Tell your agents anything…" bar
+ * with a mic and a small + (New session, step by step). The bar opens
+ * Dispatch full screen: the trail of what you sent (newest last), each piece
+ * with where it went and its actions always visible, and the box. The
+ * server splits and places (POST /api/dispatch; T-139's engine,
+ * docs/web-api.md "Dispatch"); this file draws what it answers, its words as
+ * given (head, undo.words, kept_by.words, stopping.words), and reads a batch
+ * again while a piece still moves. Undo is offered only when the server says
+ * it can; a piece typed into an agent offers "Send a correction…".
+ *
+ * An answer-only phone cannot dispatch (core/phone_gate.py refuses it), so
+ * the bar appears only after GET /api/dispatch/settings answers 200.
+ *
+ * Every string from a session or the model goes in as text (textContent),
+ * never as markup. The page loads this file before mobile.js; it mounts
+ * itself on the 1.0 Home (html.v1) and needs nothing from mobile.js. */
+var MindFlockDispatch = (function () {
+  "use strict";
+
+  var PIECES_MAX = 12;
+  var MOVING = { waiting: 1, sending: 1, undoing: 1, stopping: 1, queued: 1 };
+
+  // ---- pure rules (tests/unit/test_mobile_dispatch.py runs them in node) ----
+  function placeLabel(p) {
+    if (!p) return "";
+    if (p.kind === "session") return [p.title].concat(p.also || []).join(", ");
+    if (p.kind === "new") return p.title ? "New session \u00b7 " + p.title : "New session";
+    if (p.kind === "idea") return "Saved as an idea";
+    if (p.kind === "schedule") return p.when ? "Scheduled \u00b7 " + p.when : "Scheduled";
+    if (p.kind === "ticket") return "Started " + (p.id || "");
+    return "";
+  }
+  function choiceLabel(p) {
+    if (!p) return "";
+    if (p.kind === "session") return "Send to " + p.title;
+    if (p.kind === "new") return "Start a new session";
+    if (p.kind === "idea") return "Save as an idea";
+    if (p.kind === "schedule") return p.when ? "Schedule it \u00b7 " + p.when : "Schedule it";
+    if (p.kind === "ticket") return "Start " + (p.id || "");
+    return "";
+  }
+  function movingWords(p, nowMs) {
+    if (p.state === "waiting") {
+      var left = p.goes_at ? Math.max(0, Math.ceil(p.goes_at - nowMs / 1000)) : Math.ceil(p.seconds_left || 0);
+      return left > 0 ? "goes in " + left + " s" : "going now";
+    }
+    if (p.state === "sending") return "sending\u2026";
+    if (p.state === "undoing") return "taking it back\u2026";
+    if (p.state === "queued") return "in its queue";
+    return "";
+  }
+  function moving(p) { return !!MOVING[p.state] || !!p.stopping; }
+  // How soon to read a batch again (ms), or null when nothing in it moves.
+  function readAgainIn(b) {
+    var ms = null;
+    (b.pieces || []).forEach(function (p) {
+      if (!moving(p)) return;
+      var here = p.state === "waiting" || p.state === "sending" || p.state === "undoing" ? 1000 : 3000;
+      ms = ms === null ? here : Math.min(ms, here);
+    });
+    return ms;
+  }
+  // "6 thoughts so far": a live guess (a sentence or a line is a thought);
+  // the server splits again on Send, into at most 12 pieces.
+  function thoughtsSoFar(text) {
+    var n = String(text || "").split(/(?<=[.!?])\s+|\n+/).filter(function (t) { return /[A-Za-z0-9]/.test(t); }).length;
+    n = Math.min(PIECES_MAX, n);
+    return n ? n + (n === 1 ? " thought" : " thoughts") + " so far" : "";
+  }
+  // The actions a piece offers now, from the server's state and undo.can.
+  // [{act, label, primary?, choice?}]
+  function actionsFor(p) {
+    var out = [];
+    if (p.state === "held") {
+      (p.choices || []).slice(0, 2).forEach(function (c, k) { out.push({ act: "pick", label: choiceLabel(c), primary: k === 0, choice: k }); });
+      out.push({ act: "elsewhere", label: "Elsewhere\u2026" });
+    } else if (p.state === "undone") {
+      out.push({ act: "again", label: "Send it again" }, { act: "elsewhere", label: "Elsewhere\u2026" });
+    } else if (p.state === "failed") {
+      out.push({ act: "again", label: p.memory_confirm ? "Start anyway" : "Try again" }, { act: "elsewhere", label: "Elsewhere\u2026" });
+    } else if (p.undo && p.undo.can) {
+      out.push({ act: "undo", label: "Undo" });
+      if (p.state === "waiting" || p.state === "sent" || p.state === "queued") out.push({ act: "elsewhere", label: "Elsewhere\u2026" });
+    } else if (p.to && p.to.kind === "session" && (p.state === "sent" || p.state === "queued")) {
+      out.push({ act: "correct", label: "Send a correction\u2026" }, { act: "elsewhere", label: "Elsewhere\u2026" });
+    }
+    return out;
+  }
+
+  // ---- state -----------------------------------------------------------------
+  var D = { ok: false, open: false, batches: [], notes: {}, busy: {}, timers: {}, sending: false, menu: "", sessions: null, rec: null, listening: false, els: null };
+
+  function el(tag, cls, text) {
+    var e = document.createElement(tag);
+    if (cls) e.className = cls;
+    if (text != null) e.textContent = String(text);
+    return e;
+  }
+  function icon(name, size) {
+    var H = window.MindFlockHome;
+    return H && H.icon ? H.icon(name, size || 16) : el("span");
+  }
+  function button(cls, label, onClick) {
+    var b = el("button", cls, label);
+    b.type = "button";
+    b.addEventListener("click", onClick);
+    return b;
+  }
+  function call(method, url, body) {
+    var init = { method: method, headers: {} };
+    if (body !== undefined) { init.headers["Content-Type"] = "application/json"; init.body = JSON.stringify(body); }
+    return fetch(url, init).then(function (r) {
+      return r.json().catch(function () { return {}; }).then(function (j) {
+        if (!r.ok) { var e = new Error((j && j.error) || ("The server said " + r.status)); e.status = r.status; throw e; }
+        return j;
+      });
+    });
+  }
+
+  // ---- the batches -------------------------------------------------------------
+  function put(b) {
+    if (!b || typeof b.id !== "string" || !Array.isArray(b.pieces)) return;
+    var i = -1;
+    D.batches.forEach(function (x, k) { if (x.id === b.id) i = k; });
+    if (i >= 0) D.batches[i] = b; else D.batches.push(b);
+    watch(b);
+    paint();
+  }
+  function watch(b) {
+    clearTimeout(D.timers[b.id]);
+    var ms = readAgainIn(b);
+    if (ms === null) return;
+    D.timers[b.id] = setTimeout(function () {
+      call("GET", "/api/dispatch/" + encodeURIComponent(b.id)).then(function (j) { put(j.batch); })
+        .catch(function () { setTimeout(function () { watch(b); }, 4000); });
+    }, ms);
+  }
+  function load() {
+    call("GET", "/api/dispatch").then(function (j) {
+      if (!Array.isArray(j.batches)) return;
+      D.batches = j.batches.filter(function (b) { return b && typeof b.id === "string" && Array.isArray(b.pieces); });
+      D.batches.forEach(watch);
+      paint();
+      // Opening: the newest message is at the bottom, in view.
+      if (D.toEnd) { D.toEnd = false; scrollEnd(); }
+    }).catch(function () {});
+  }
+  function act(b, p, path, body) {
+    var key = b.id + ":" + p.id;
+    if (D.busy[key]) return;
+    D.busy[key] = true;
+    delete D.notes[key];
+    paint();
+    call("POST", "/api/dispatch/" + encodeURIComponent(b.id) + "/" + encodeURIComponent(p.id) + "/" + path, body)
+      .then(function (j) { delete D.busy[key]; put(j.batch); })
+      .catch(function (err) {
+        delete D.busy[key];
+        // The server's words stay on the piece; never "taken back" from here.
+        D.notes[key] = err.message;
+        call("GET", "/api/dispatch/" + encodeURIComponent(b.id)).then(function (j) { put(j.batch); }).catch(function () { paint(); });
+      });
+  }
+  function send() {
+    var f = D.els && D.els.field;
+    var text = f ? f.value.trim() : "";
+    if (!text || D.sending) return;
+    D.sending = true;
+    D.error = "";
+    paint();
+    call("POST", "/api/dispatch", { text: text }).then(function (j) {
+      D.sending = false;
+      f.value = "";
+      put(j.batch);
+      scrollEnd();
+    }).catch(function (err) {
+      D.sending = false;
+      D.error = err.message;
+      paint();
+    });
+  }
+
+  // ---- voice: the phone's own recognizer, words land in the box --------------
+  function Recognizer() { return window.SpeechRecognition || window.webkitSpeechRecognition || null; }
+  function listen() {
+    var R = Recognizer();
+    if (!R || D.listening) return;
+    var r = new R();
+    r.continuous = true;
+    r.interimResults = false;
+    r.onstart = function () { D.listening = true; paint(); };
+    r.onend = function () { D.listening = false; D.rec = null; paint(); };
+    r.onerror = function () { D.listening = false; paint(); };
+    r.onresult = function (ev) {
+      var f = D.els && D.els.field;
+      if (!f) return;
+      for (var k = ev.resultIndex; k < ev.results.length; k++) {
+        if (!ev.results[k].isFinal) continue;
+        var words = String(ev.results[k][0].transcript || "").trim();
+        if (words) f.value = (f.value.trim() ? f.value.replace(/\s*$/, " ") : "") + words;
+      }
+      paintCount();
+    };
+    D.rec = r;
+    try { r.start(); } catch (e) { D.rec = null; }
+  }
+  function stopListening() { if (D.rec) try { D.rec.stop(); } catch (e) { /* already stopped */ } }
+
+  // ---- the bar on Home -------------------------------------------------------
+  function mountBar() {
+    var home = document.getElementById("home");
+    if (!home || document.getElementById("dsp-bar")) return;
+    var bar = el("div", "dsp-bar");
+    bar.id = "dsp-bar";
+    var open = button("dsp-bar-open", "", function () { show(false); });
+    open.appendChild(icon("send", 16));
+    open.appendChild(el("span", "", "Tell your agents anything\u2026"));
+    bar.appendChild(open);
+    if (Recognizer()) {
+      var mic = button("dsp-round", "", function () { show(true); });
+      mic.setAttribute("aria-label", "Speak to your agents");
+      mic.appendChild(icon("mic", 18));
+      bar.appendChild(mic);
+    }
+    var plus = button("dsp-round", "", function () {
+      var n = document.getElementById("home-new");
+      if (n) n.click();
+    });
+    plus.setAttribute("aria-label", "New session");
+    plus.appendChild(icon("plus", 18));
+    bar.appendChild(plus);
+    home.appendChild(bar);
+    document.getElementById("app").classList.add("dsp-on");
+  }
+
+  // ---- full screen -------------------------------------------------------------
+  function build() {
+    var box = el("section", "dsp-full hidden");
+    box.id = "dsp-full";
+    box.setAttribute("role", "dialog");
+    box.setAttribute("aria-label", "Dispatch");
+    var head = el("header", "dsp-head");
+    var back = button("dsp-back", "", hide);
+    back.setAttribute("aria-label", "Home");
+    back.appendChild(icon("chev-l", 18));
+    head.appendChild(back);
+    var t = el("div", "dsp-title");
+    t.appendChild(el("b", "", "Dispatch"));
+    t.appendChild(el("span", "", "Write it all at once. Each thought goes where it belongs."));
+    head.appendChild(t);
+    box.appendChild(head);
+    var log = el("div", "dsp-log");
+    box.appendChild(log);
+    var form = el("div", "dsp-box");
+    var listening = el("div", "dsp-listen hidden");
+    form.appendChild(listening);
+    var err = el("div", "dsp-err hidden");
+    err.setAttribute("role", "alert");
+    form.appendChild(err);
+    var field = el("textarea", "dsp-field");
+    field.rows = 3;
+    field.placeholder = "Tell your agents anything\u2026";
+    field.setAttribute("aria-label", "Tell your agents anything");
+    field.addEventListener("input", paintCount);
+    form.appendChild(field);
+    var row = el("div", "dsp-row");
+    var mic = null;
+    if (Recognizer()) {
+      mic = button("dsp-round", "", function () { if (D.listening) stopListening(); else listen(); });
+      mic.setAttribute("aria-label", "Speak instead");
+      mic.appendChild(icon("mic", 18));
+      row.appendChild(mic);
+    }
+    var count = el("span", "dsp-count");
+    row.appendChild(count);
+    var go = button("dsp-send", "Send", send);
+    row.appendChild(go);
+    form.appendChild(row);
+    box.appendChild(form);
+    document.getElementById("app").appendChild(box);
+    D.els = { box: box, log: log, field: field, count: count, go: go, mic: mic, err: err, listening: listening };
+  }
+  function show(withVoice) {
+    if (!D.ok) return;
+    if (!D.els) build();
+    D.open = true;
+    D.els.box.classList.remove("hidden");
+    D.toEnd = true;
+    load();
+    paint();
+    scrollEnd();
+    if (withVoice) listen();
+    else setTimeout(function () { D.els.field.focus(); }, 50);
+  }
+  function hide() {
+    D.open = false;
+    D.menu = "";
+    stopListening();
+    if (D.els) D.els.box.classList.add("hidden");
+  }
+  function scrollEnd() { if (D.els) D.els.log.scrollTop = D.els.log.scrollHeight; }
+
+  function paintCount() {
+    if (!D.els) return;
+    var v = D.els.field.value;
+    D.els.count.textContent = D.sending ? "Splitting it into thoughts\u2026" : thoughtsSoFar(v);
+    D.els.go.disabled = !v.trim() || D.sending;
+  }
+  function paint() {
+    if (!D.els || !D.open) return;
+    var log = D.els.log;
+    var keep = log.scrollTop;
+    log.textContent = "";
+    if (!D.batches.length) {
+      var e = el("div", "dsp-empty");
+      e.appendChild(el("b", "", "Sends each thought to the right session"));
+      e.appendChild(el("span", "", "Names it if you say \u201ctell api-auth\u2026\u201d. Starts a new session when nothing fits. Saves \u201ceventually\u2026\u201d as an idea and \u201cevery Friday\u2026\u201d as a schedule. Each piece waits a few seconds before it goes, so Undo can stop it."));
+      log.appendChild(e);
+    }
+    D.batches.forEach(function (b) { log.appendChild(batchEl(b)); });
+    log.scrollTop = keep;
+    D.els.err.textContent = D.error || "";
+    D.els.err.classList.toggle("hidden", !D.error);
+    D.els.listening.textContent = D.listening ? "Listening \u00b7 say as much as you like, it splits the same way" : "";
+    D.els.listening.classList.toggle("hidden", !D.listening);
+    if (D.els.mic) D.els.mic.setAttribute("aria-pressed", D.listening ? "true" : "false");
+    paintCount();
+    var anyWaiting = D.batches.some(function (b) { return b.pieces.some(function (p) { return p.state === "waiting"; }); });
+    clearTimeout(D.tick);
+    if (anyWaiting) D.tick = setTimeout(paint, 500);
+  }
+
+  function batchEl(b) {
+    var w = el("div", "dsp-batch");
+    // The head as the server wrote it; its "1 needs you" part in amber.
+    var head = el("div", "dsp-headline");
+    String(b.head || "").split(" \u00b7 ").forEach(function (part, i) {
+      if (i) head.appendChild(document.createTextNode(" \u00b7 "));
+      head.appendChild(el("span", /\bneeds? you\b/.test(part) ? "dsp-warn" : "", part));
+    });
+    w.appendChild(head);
+    b.pieces.forEach(function (p) { w.appendChild(pieceEl(b, p)); });
+    return w;
+  }
+  function pieceEl(b, p) {
+    var key = b.id + ":" + p.id;
+    var held = p.state === "held", gone = p.state === "undone", failed = p.state === "failed";
+    var c = el("div", "dsp-piece" + (held ? " is-held" : "") + (gone ? " is-gone" : ""));
+    c.appendChild(el("div", "dsp-q", "\u201c" + (p.quote || "") + "\u201d"));
+    var to = el("div", "dsp-to");
+    if (held) {
+      to.appendChild(icon("st-asks", 14));
+      to.appendChild(el("b", "dsp-warn", "Not sure where this goes"));
+    } else if (gone) {
+      to.appendChild(el("span", "dsp-muted", (p.undo && p.undo.words) || ""));
+    } else if (failed) {
+      to.appendChild(icon("st-failed", 14));
+      to.appendChild(el("b", "", "Didn\u2019t go"));
+    } else if (p.to) {
+      to.appendChild(el("span", "dsp-muted", "\u2192"));
+      to.appendChild(el("b", "", placeLabel(p.to)));
+      var mv = movingWords(p, Date.now());
+      if (mv) to.appendChild(el("span", "dsp-muted", "\u00b7 " + mv));
+    }
+    c.appendChild(to);
+    var why = gone ? "" : failed || p.state === "stopping" ? (p.undo && p.undo.words) || "" : p.why || "";
+    if (why) c.appendChild(el("div", "dsp-why", why));
+    [p.stopping && p.stopping.words, p.kept_by && p.kept_by.words].forEach(function (w) { if (w) c.appendChild(el("div", "dsp-why", w)); });
+    if (p.undo_error) c.appendChild(el("div", "dsp-why dsp-warn", p.undo_error));
+    if (D.notes[key]) c.appendChild(el("div", "dsp-why dsp-warn", D.notes[key]));
+    var acts = el("div", "dsp-acts");
+    actionsFor(p).forEach(function (a) {
+      var bt = button("dsp-act" + (a.primary ? " is-primary" : ""), a.label, function () { run(b, p, a); });
+      bt.disabled = !!D.busy[key];
+      acts.appendChild(bt);
+    });
+    if (acts.childNodes.length) c.appendChild(acts);
+    if (D.menu === key) c.appendChild(menuEl(b, p, held));
+    return c;
+  }
+  function run(b, p, a) {
+    if (a.act === "pick") act(b, p, "pick", { choice: a.choice });
+    else if (a.act === "undo") act(b, p, "undo", {});
+    else if (a.act === "again") act(b, p, "move", p.memory_confirm ? { start_anyway: true } : {});
+    else if (a.act === "correct") {
+      D.els.field.value = "@" + p.to.title + " ";
+      D.els.field.focus();
+      paintCount();
+    } else if (a.act === "elsewhere") {
+      var key = b.id + ":" + p.id;
+      D.menu = D.menu === key ? "" : key;
+      if (D.menu && D.sessions === null) {
+        call("GET", "/api/instances").then(function (j) {
+          var list = Array.isArray(j) ? j : (j && j.instances) || [];
+          D.sessions = list.map(function (i) { return i && i.title; }).filter(Boolean);
+          paint();
+        }).catch(function () { D.sessions = []; paint(); });
+      }
+      paint();
+    }
+  }
+  function menuEl(b, p, held) {
+    var m = el("div", "dsp-menu");
+    m.setAttribute("role", "group");
+    m.setAttribute("aria-label", "Send it elsewhere");
+    var here = p.to && p.to.kind === "session" ? p.to.title : "";
+    var places = (D.sessions || []).filter(function (t) { return t !== here; }).slice(0, 8)
+      .map(function (t) { return { kind: "session", title: t }; })
+      .concat([{ kind: "new" }, { kind: "idea" }]);
+    places.forEach(function (to) {
+      m.appendChild(button("dsp-menu-row", choiceLabel(to), function () {
+        D.menu = "";
+        act(b, p, held ? "pick" : "move", { to: to });
+      }));
+    });
+    return m;
+  }
+
+  // ---- styles: this file's own, on the 1.0 tokens (constant text) ---------------
+  var CSS = [
+    "#app.dsp-on[data-screen=\"home\"] > #composer { display: none; }",
+    ".dsp-bar { flex: 0 0 auto; display: flex; gap: var(--s2); align-items: center; padding: var(--s2) max(var(--s4), env(safe-area-inset-right)) calc(var(--s2) + env(safe-area-inset-bottom)) max(var(--s4), env(safe-area-inset-left)); background: var(--panel); border-top: 1px solid var(--hair); }",
+    ".dsp-bar-open { flex: 1 1 auto; display: flex; align-items: center; gap: var(--s2); min-height: 44px; padding: 0 var(--s4); border: 1px solid var(--border); border-radius: 999px; background: var(--bg); color: var(--muted); font-size: 15px; text-align: left; touch-action: manipulation; }",
+    ".dsp-round { flex: 0 0 auto; width: 44px; height: 44px; display: inline-flex; align-items: center; justify-content: center; border: 1px solid var(--border); border-radius: 999px; background: var(--bg); color: var(--text); touch-action: manipulation; }",
+    ".dsp-round[aria-pressed=\"true\"] { border-color: var(--attn-text); color: var(--attn-text); }",
+    ".dsp-full { position: fixed; inset: 0; z-index: 50; display: flex; flex-direction: column; background: var(--bg); color: var(--text); }",
+    ".dsp-full.hidden { display: none; }",
+    ".dsp-head { flex: 0 0 auto; display: flex; align-items: center; gap: var(--s2); padding: max(10px, env(safe-area-inset-top)) var(--s4) var(--s3) var(--s2); background: var(--panel); border-bottom: 1px solid var(--hair); }",
+    ".dsp-back { width: 44px; height: 44px; border: 0; background: transparent; color: var(--text); display: inline-flex; align-items: center; justify-content: center; }",
+    ".dsp-title { display: grid; gap: 2px; min-width: 0; } .dsp-title b { font-size: 16px; font-weight: var(--fw-semibold); } .dsp-title span { color: var(--muted); font-size: var(--fs-sm); }",
+    ".dsp-log { flex: 1 1 auto; min-height: 0; overflow-y: auto; -webkit-overflow-scrolling: touch; padding: var(--s3) var(--s4); display: grid; align-content: start; gap: var(--s4); }",
+    ".dsp-empty { display: grid; gap: var(--s2); padding: var(--s6) var(--s2); text-align: center; color: var(--muted); font-size: var(--fs-md); } .dsp-empty b { color: var(--text); font-size: 16px; }",
+    ".dsp-batch { display: grid; gap: var(--s2); } .dsp-headline { color: var(--muted); font-size: var(--fs-sm); }",
+    ".dsp-piece { display: grid; gap: 4px; padding: var(--s3); border: 1px solid var(--hair); border-radius: var(--r8); background: var(--panel); font-size: var(--fs-md); }",
+    ".dsp-q { overflow-wrap: anywhere; } .dsp-piece.is-gone .dsp-q { color: var(--muted); text-decoration: line-through; }",
+    ".dsp-to { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s1); color: var(--muted); } .dsp-to b { color: var(--text); font-weight: var(--fw-medium); overflow-wrap: anywhere; }",
+    ".dsp-why { color: var(--muted); font-size: var(--fs-sm); overflow-wrap: anywhere; } .dsp-muted { color: var(--muted); }",
+    ".dsp-warn, .dsp-to .dsp-warn { color: var(--attn-text); }",
+    ".dsp-acts { display: flex; flex-wrap: wrap; gap: var(--s2); margin-top: 2px; }",
+    ".dsp-act { min-height: 36px; padding: 0 var(--s3); border: 1px solid var(--border); border-radius: var(--r8); background: var(--bg); color: var(--text); font-size: var(--fs-md); touch-action: manipulation; }",
+    ".dsp-act.is-primary { border-color: var(--accent); background: var(--accent); color: var(--accent-ink); } .dsp-act:disabled { opacity: 0.5; }",
+    ".dsp-menu { display: grid; gap: 1px; padding: 4px; border: 1px solid var(--hair); border-radius: var(--r8); background: var(--panel-2); }",
+    ".dsp-menu-row { min-height: 40px; padding: 0 var(--s3); border: 0; border-radius: var(--r6); background: transparent; color: var(--text); text-align: left; font-size: var(--fs-md); }",
+    ".dsp-box { flex: 0 0 auto; display: grid; gap: var(--s2); padding: var(--s3) max(var(--s4), env(safe-area-inset-right)) calc(var(--s3) + env(safe-area-inset-bottom)) max(var(--s4), env(safe-area-inset-left)); background: var(--panel); border-top: 1px solid var(--hair); }",
+    ".dsp-field { width: 100%; box-sizing: border-box; resize: none; padding: var(--s2) var(--s3); border: 1px solid var(--border); border-radius: var(--r8); background: var(--bg); color: var(--text); font: inherit; font-size: 16px; }",
+    ".dsp-field:focus { outline: none; border-color: var(--accent); }",
+    ".dsp-row { display: flex; align-items: center; gap: var(--s2); } .dsp-count { flex: 1 1 auto; color: var(--muted); font-size: var(--fs-sm); }",
+    ".dsp-send { min-height: 40px; padding: 0 var(--s5); border: 0; border-radius: 999px; background: var(--accent); color: var(--accent-ink); font-size: 15px; font-weight: var(--fw-medium); } .dsp-send:disabled { opacity: 0.5; }",
+    ".dsp-listen, .dsp-err { font-size: var(--fs-sm); } .dsp-listen { color: var(--attn-text); } .dsp-err { color: var(--attn-text); } .dsp-listen.hidden, .dsp-err.hidden { display: none; }",
+  ].join("\n");
+
+  function mount() {
+    var root = document.documentElement;
+    if (!root.classList.contains("v1") || !document.getElementById("home")) return;
+    var st = document.createElement("style");
+    st.id = "dsp-style";
+    st.textContent = CSS;
+    document.head.appendChild(st);
+    // Only a phone the server lets dispatch gets the bar (an answer-only
+    // phone and a guest link answer 403).
+    call("GET", "/api/dispatch/settings").then(function () {
+      D.ok = true;
+      mountBar();
+    }).catch(function () {});
+    document.addEventListener("keydown", function (ev) { if (ev.key === "Escape" && D.open) hide(); });
+  }
+
+  return {
+    mount: mount, show: show, hide: hide,
+    placeLabel: placeLabel, choiceLabel: choiceLabel, movingWords: movingWords,
+    readAgainIn: readAgainIn, thoughtsSoFar: thoughtsSoFar, actionsFor: actionsFor,
+  };
+})();
+
+if (typeof window !== "undefined") {
+  window.MindFlockDispatch = MindFlockDispatch;
+  if (typeof document !== "undefined" && document.getElementById) MindFlockDispatch.mount();
+}
+if (typeof module !== "undefined" && module.exports) module.exports = MindFlockDispatch;
