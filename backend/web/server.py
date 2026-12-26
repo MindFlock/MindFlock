@@ -3671,7 +3671,11 @@ def get_mobile(request: Request) -> JSONResponse:
             else None
         )
         info = (
-            _mobile_info(include_tokens=mine, ticket=ticket)
+            _mobile_info(
+                include_tokens=mine,
+                ticket=ticket,
+                push=_mobile_pair.at_this_computer(request.scope),
+            )
             if ticket
             else _mobile_info(include_tokens=mine)
         )
@@ -18973,7 +18977,10 @@ def mobile_ticket(request: Request) -> JSONResponse:
             },
             status_code=409,
         )
-    link = _mobile_access.phone_link(_mobile_access.mint_ticket())
+    link = _mobile_access.phone_link(
+        _mobile_access.mint_ticket(),
+        push=_mobile_pair.at_this_computer(request.scope),
+    )
     if link is None:
         return JSONResponse(
             {

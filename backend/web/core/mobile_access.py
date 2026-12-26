@@ -409,7 +409,9 @@ def qr_svg(data: str):
 _mobile_svg = qr_svg
 
 
-def _mobile_info(include_tokens: bool = True, ticket: Optional[dict] = None) -> dict:
+def _mobile_info(
+    include_tokens: bool = True, ticket: Optional[dict] = None, push: bool = False
+) -> dict:
     """Mobile (/m) URLs + a scannable QR + access token for Settings → Your phone.
 
     Mirrors the startup banner (:func:`_mobile_banner`): the QR encodes the best
@@ -422,7 +424,8 @@ def _mobile_info(include_tokens: bool = True, ticket: Optional[dict] = None) -> 
     ``ticket`` (:func:`mint_ticket`, only for the person at a browser — see
     the ``/api/mobile`` route): the QR's link carries that one-time ticket
     instead of any token, and ``ticket`` says when it dies. Not on the shared
-    link, whose scan another device may answer.
+    link, whose scan another device may answer. ``push``: the link may carry
+    the ticket's push secret as well (see :func:`_with_ticket`).
     """
     srv = _server()
     port = srv._server_port()
@@ -476,7 +479,7 @@ def _mobile_info(include_tokens: bool = True, ticket: Optional[dict] = None) -> 
     qr_target = qr_url  # only tailnet URLs are reachable from a phone
     ticket_out = None
     if qr_target and ticket and not shared_url and tokens:
-        qr_target = _with_ticket(qr_target, ticket["ticket"])
+        qr_target = _with_ticket(qr_target, ticket["ticket"], push=push)
         ticket_out = {"expires_at": ticket["expires_at"], "ttl_s": TICKET_TTL_S}
     elif qr_target and tokens:
         qr_target = _with_tokens(qr_target, tokens)
@@ -603,7 +606,12 @@ REVOKED_TTL_S = 180 * 24 * 3600
 PHONE_KINDS = ("app", "browser")
 
 _PHONES_LOCK = _threading.Lock()
-_TICKETS: dict = {}  # sha256(ticket) -> {"ticket", "created", "expires"}
+#: sha256(ticket) -> {"ticket", "created", "expires", "push_secret"}
+_TICKETS: dict = {}
+#: sha256(ticket) -> {"push_secret", "expires"} of a ticket a pair call spent,
+#: so that pair call can still reach the ticket's push secret
+#: (:func:`push_secret_for`). Memory only, dies with the ticket's expiry.
+_SPENT_PUSH: dict = {}
 _PHONES_CACHE: dict = {
     "mtime": None,
     "path": "",
@@ -760,14 +768,27 @@ def pairing_live() -> bool:
         return False
 
 
+def _drop_expired(now: float) -> None:
+    """Forget dead tickets and the push secrets of spent ones. Call under
+    the lock."""
+    for table in (_TICKETS, _SPENT_PUSH):
+        for k in [k for k, t in table.items() if t["expires"] <= now]:
+            del table[k]
+
+
 def mint_ticket(now: Optional[float] = None) -> dict:
     """A ticket for one phone link: ``{"ticket", "expires_at"}``. One that
     still has :data:`TICKET_REUSE_MIN_S` to live is handed out again (so a
-    screen that re-reads its QR doesn't mint a pile of them)."""
+    screen that re-reads its QR doesn't mint a pile of them).
+
+    Each ticket is made with a push secret (32 random bytes) that lives in
+    the same in-memory entry, dies with it, and is never in the answer: only
+    the pairing link may carry it (:func:`push_secret_for`,
+    :func:`backend.web.core.mobile_pair.pair_link`). A ticket handed out
+    again keeps its secret."""
     now = _time.time() if now is None else now
     with _PHONES_LOCK:
-        for k in [k for k, t in _TICKETS.items() if t["expires"] <= now]:
-            del _TICKETS[k]
+        _drop_expired(now)
         fresh = sorted(_TICKETS.values(), key=lambda t: t["created"])
         if fresh and fresh[-1]["expires"] - now >= TICKET_REUSE_MIN_S:
             t = fresh[-1]
@@ -780,8 +801,25 @@ def mint_ticket(now: Optional[float] = None) -> dict:
             "ticket": ticket,
             "created": now,
             "expires": now + TICKET_TTL_S,
+            "push_secret": _secrets.token_bytes(32),
         }
         return {"ticket": ticket, "expires_at": now + TICKET_TTL_S}
+
+
+def push_secret_for(ticket: str, now: Optional[float] = None) -> Optional[bytes]:
+    """The 32-byte push secret made with ``ticket`` (relay/CONTRACT.md §2.6),
+    or None when the ticket is unknown or expired. Still there after the
+    pair call spent the ticket, until the ticket would have expired, so that
+    pair call can check the phone's push key (a later ticket). Never log or
+    return it in an answer of its own."""
+    if not ticket or len(str(ticket)) > 128:
+        return None
+    now = _time.time() if now is None else now
+    with _PHONES_LOCK:
+        _drop_expired(now)
+        d = _digest(ticket)
+        t = _TICKETS.get(d) or _SPENT_PUSH.get(d)
+        return None if t is None else t.get("push_secret")
 
 
 def phone_name(user_agent: str) -> str:
@@ -883,6 +921,14 @@ def redeem_ticket(
         )
         if not _save_phones(phones):
             return None
+        if t.get("push_secret") is not None:
+            _SPENT_PUSH[_digest(ticket)] = {
+                "push_secret": t["push_secret"],
+                "expires": t["expires"],
+            }
+            while len(_SPENT_PUSH) > MAX_TICKETS:
+                oldest = min(_SPENT_PUSH, key=lambda k: _SPENT_PUSH[k]["expires"])
+                del _SPENT_PUSH[oldest]
         return credential, phone
 
 
@@ -1110,26 +1156,32 @@ def set_pairing_meta(**fields) -> bool:
         return _save_phones(phones, meta=_clean_meta({"meta": meta}))
 
 
-def _with_ticket(url: str, ticket: str) -> str:
+def _with_ticket(url: str, ticket: str, push: bool = False) -> str:
     """The pairing link for ``ticket`` on the phone URL ``url`` (``…/m``):
     ``…/pair#<ticket>.<fingerprint>``, the secret in the fragment so it never
-    reaches a server log or a proxy (:func:`backend.web.core.mobile_pair.pair_link`)."""
+    reaches a server log or a proxy (:func:`backend.web.core.mobile_pair.pair_link`).
+    ``push``: the caller is the person at this computer itself
+    (:func:`backend.web.core.mobile_pair.at_this_computer`), so the link may
+    also carry the ticket's push secret; ``pair_link`` adds it only on this
+    computer's own https address."""
     from backend.web.core import mobile_pair as _mobile_pair
 
-    return _mobile_pair.pair_link(url, ticket)
+    secret = push_secret_for(ticket) if push else None
+    return _mobile_pair.pair_link(url, ticket, push_secret=secret)
 
 
-def phone_link(ticket: dict) -> Optional[dict]:
+def phone_link(ticket: dict, push: bool = False) -> Optional[dict]:
     """The QR for a ticket on this device's own phone URL: ``{"url",
     "qr_svg", "expires_at"}``, or None when no phone can reach this server
     (local mode, no tailnet). Never the shared link: a ticket is good on the
-    device that minted it, and the shared link may be answered by another."""
+    device that minted it, and the shared link may be answered by another.
+    ``push``: see :func:`_with_ticket`."""
     if _shared_link.advertised_url():
         return None
     url, live = tailnet_url()
     if not url or not live:
         return None
-    target = _with_ticket(url, ticket["ticket"])
+    target = _with_ticket(url, ticket["ticket"], push=push)
     return {
         "url": target,
         "qr_svg": _server()._mobile_svg(target),
