@@ -182,6 +182,13 @@ describe("one card per session: the server's is the one shown", () => {
     expect(reconcileDeck([fresh], fixture.cards.slice(0, 0)).map((c) => c.key)).toEqual([fresh.key]);
   });
 
+  it("a web card of a kind the server never counts (a usage limit: nothing to decide) is not in the stack", () => {
+    const limit = { ...webCard(fixture.cards[0], "permission"), key: "limit:usage-report@1", kind: "usage_limit" as DecisionKind, title: "usage-report" };
+    expect(reconcileDeck([limit], fixture.cards).some((c) => c.key === limit.key)).toBe(false);
+    // Without the server's list (an older server) it stays, as before.
+    expect(reconcileDeck([limit], null).map((c) => c.key)).toEqual([limit.key]);
+  });
+
   it("with no list from the server the web's cards are left as they are", () => {
     expect(reconcileDeck(web, null)).toEqual(web);
   });

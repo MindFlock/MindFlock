@@ -113,13 +113,21 @@ export function drawsServed(web: Pick<DecisionCard, "key" | "title" | "kind" | "
   return refsOf(web).includes(s.ref) && (SERVER_KINDS[web.kind] || []).includes(s.kind);
 }
 
+/** A web card of a kind the server never lists (a usage limit: "nothing to
+ * decide, it carries on by itself"): never counted, so never in the stack. */
+export function neverCounted(card: Pick<DecisionCard, "kind">): boolean {
+  return !(card.kind in SERVER_KINDS) && card.kind !== "ask" && !OWN_COPY.has(card.kind);
+}
+
 /** The stack's cards with the server's list in hand: every web card the
  * server's list has (or that it does not know of yet: a card the next
  * refetch brings), none it holds another card for (one card per session:
- * the server's is the one counted), and a copy of every server card the web
- * draws no card for. `dismissed`: card keys taken away here. Pure. */
+ * the server's is the one counted), none of a kind it never counts, and a
+ * copy of every server card the web draws no card for. `dismissed`: card
+ * keys taken away here. Pure. */
 export function reconcileDeck(web: readonly DecisionCard[], served: readonly ServerCard[] | null | undefined, dismissed?: ReadonlySet<string> | null): DecisionCard[] {
   if (!served) return [...web];
+  web = web.filter((w) => !neverCounted(w));
   const copies: DecisionCard[] = [];
   const replaced = new Set<string>();
   for (const s of served) {
