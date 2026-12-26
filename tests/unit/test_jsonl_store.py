@@ -89,7 +89,9 @@ def test_a_file_over_the_size_line_is_compacted_but_not_over_and_over(tmp_path):
     t.append(p, small)
     assert size < os.stat(p).st_size < size * 1.5
     assert os.stat(p).st_ino == ino
-    # ...until it has grown by half again.
+    # ...until it has grown by half again. The link keeps the old file alive:
+    # Linux may otherwise give its number to the new one.
+    os.link(p, p + ".old")
     t.append(p, small)
     assert os.stat(p).st_ino != ino
     assert len(_file_rows(p)) == 200 + 2 * jsonl_store.CHECK_EVERY
