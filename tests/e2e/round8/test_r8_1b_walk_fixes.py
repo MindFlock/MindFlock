@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import re
 import time
+from urllib.parse import quote
 
 import pytest
 
@@ -55,6 +56,27 @@ def _watch(page, seconds: float) -> tuple:
 # --------------------------------------------------------------------------- #
 # Walk item 4: the "A session needs you · Turn on" nudge covered the Yes.
 # --------------------------------------------------------------------------- #
+def test_a_link_with_a_cards_id_opens_that_card(fleet, surface):
+    """A notification's link names one card by its id. "Two sessions change
+    one file" opened the first card of the list instead."""
+    cards = fleet.decisions()["cards"]
+    assert any(c["kind"] == "overlap" for c in cards), [c["kind"] for c in cards]
+    wrong = []
+    page = surface("desk", "#needs-you")
+    for c in cards:
+        page.goto(page.url.split("#")[0] + "#terminals")
+        page.goto(page.url.split("#")[0] + "#needs-you/" + quote(c["id"], safe=""))
+        top = page.locator("#decisions-view article.dc-card[data-size=full]").first
+        name = (c.get("session") or {}).get("title") or c.get("subject") or ""
+        # That card is named by its two sessions, not by its project.
+        want = "both change" if c["kind"] == "overlap" else "^%s\\b" % re.escape(name)
+        try:
+            expect(top).to_have_attribute("aria-label", re.compile(want), timeout=8_000)
+        except AssertionError:
+            wrong.append((c["kind"], name, top.get_attribute("aria-label")))
+    assert not wrong, wrong
+
+
 @pytest.mark.parametrize("kind", ["desk", "narrow"])
 def test_the_nudge_never_covers_a_cards_yes_or_no_on_needs_you(fleet, surface, kind):
     """On a card to check, the tall card whose Yes sits low (as in the walk:

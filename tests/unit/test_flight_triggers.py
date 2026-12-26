@@ -599,6 +599,8 @@ def test_hook_route_fires_the_plan_by_token(bare):
         "title": "hook: Grafana: CPU high",
         "url": "",
     }
+    # The start carries its route, in case another computer takes it (T-111).
+    assert made[0].pop("route_start")["plan"]["id"] == p["id"]
     assert made == [
         {
             "repo_path": "/repo",

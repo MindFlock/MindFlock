@@ -324,7 +324,12 @@ function Deck({
   // being read): it is looked for while the door is fresh.
   // Found on the first paint when the cards are already there (a deep link,
   // #needs-you/<card id>, shows its card at once, not the oldest first).
-  const firstHit = useMemo(() => cardFor(cards, start), []); // eslint-disable-line react-hooks/exhaustive-deps
+  // A session's name, one of our own keys, or the server's id of a card.
+  const cardAt = (target: string) => {
+    const server = oneList?.cards.find((c) => c.id === target);
+    return cardFor(cards, target) || (server ? ownCardFor(server, cards) : null);
+  };
+  const firstHit = useMemo(() => cardAt(start), []); // eslint-disable-line react-hooks/exhaustive-deps
   const [startKey, setStartKey] = useState(() => firstHit?.key || "");
   // The start card, once found: its title too, so it can be followed when its
   // key changes (a permission card's, once its prompt is read).
@@ -338,7 +343,7 @@ function Deck({
   useEffect(() => {
     const a = asked.current;
     if (!a.target || Date.now() - a.at > START_WINDOW_MS) return;
-    const hit = cardFor(cards, a.target);
+    const hit = cardAt(a.target);
     if (hit) {
       // A card put Later comes back to the front when it is asked for.
       setLater((l) => (l.includes(hit.key) ? l.filter((k) => k !== hit.key) : l));

@@ -67688,7 +67688,7 @@ function cardFor(cards, target) {
 		title: c.title,
 		run: c.run?.id
 	}));
-	const own = cards.findIndex((c) => c.key === t);
+	const own = cards.findIndex((c) => c.key === t || c.key === "card:" + t);
 	const at = own >= 0 ? own : startIndex(items, t);
 	return at >= 0 ? cards[at] : null;
 }
@@ -207113,7 +207113,11 @@ function Deck({ frame, head, start, nonce, scope, windowed, mode, yourList, onPa
 	const groupFor = (0, import_react.useCallback)((c) => (oneList ? groupOfBand(serverCardFor(c, oneList.cards)?.band || "") : null) || groupOf(c), [oneList]);
 	const groupForRef = (0, import_react.useRef)(groupFor);
 	groupForRef.current = groupFor;
-	const firstHit = (0, import_react.useMemo)(() => cardFor(cards, start), []);
+	const cardAt = (target) => {
+		const server = oneList?.cards.find((c) => c.id === target);
+		return cardFor(cards, target) || (server ? ownCardFor(server, cards) : null);
+	};
+	const firstHit = (0, import_react.useMemo)(() => cardAt(start), []);
 	const [startKey, setStartKey] = (0, import_react.useState)(() => firstHit?.key || "");
 	const startCard = (0, import_react.useRef)(firstHit ? {
 		key: firstHit.key,
@@ -207134,7 +207138,7 @@ function Deck({ frame, head, start, nonce, scope, windowed, mode, yourList, onPa
 	(0, import_react.useEffect)(() => {
 		const a = asked.current;
 		if (!a.target || Date.now() - a.at > START_WINDOW_MS) return;
-		const hit = cardFor(cards, a.target);
+		const hit = cardAt(a.target);
 		if (hit) {
 			setLater((l) => l.includes(hit.key) ? l.filter((k) => k !== hit.key) : l);
 			setStartKey(hit.key);

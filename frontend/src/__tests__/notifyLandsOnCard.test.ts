@@ -64,6 +64,9 @@ describe("the door", () => {
     const cards = decisionCards({ instances: [asks("billing-export", NOW - 600), asks("csv-export", NOW - 60)] });
     expect(cards.length).toBe(2);
     expect(cardFor(cards, "csv-export")?.title).toBe("csv-export");
+    // A card drawn from the server's own is keyed `card:<id>`; a link has the id.
+    const two = { ...cards[0], key: "card:overlap:a|b", title: "" };
+    expect(cardFor([...cards, two], "overlap:a|b")).toBe(two);
   });
 });
 

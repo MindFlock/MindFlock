@@ -1583,7 +1583,9 @@ export function cardFor(cards: readonly DecisionCard[], target: string | null | 
   const t = String(target || "");
   if (!t) return null;
   const items = cards.map((c) => ({ key: c.rowKey || c.key, title: c.title, run: c.run?.id }));
-  const own = cards.findIndex((c) => c.key === t);
+  // A card drawn from the server's own (two sessions, one file) is keyed
+  // `card:<its id>`; a link carries the bare id.
+  const own = cards.findIndex((c) => c.key === t || c.key === "card:" + t);
   const at = own >= 0 ? own : startIndex(items, t);
   return at >= 0 ? cards[at] : null;
 }

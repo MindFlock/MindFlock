@@ -18,6 +18,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from backend.config import settings as settings_store
+from backend.web.addons import notify as notify_addon
 from backend.web.addons import notify_app as NA
 from backend.web.core import card_answer as CA
 from backend.web.core import decisions as D
@@ -62,6 +63,8 @@ def board(monkeypatch):
             gaps.extend(state["gaps"])
         return list(state["cards"])
 
+    # A new install: an update from 0.x keeps "Work ready to check" quiet.
+    monkeypatch.setattr(notify_addon, "_home_updated", lambda: False)
     monkeypatch.setattr(D, "decisions", cards)
     monkeypatch.setattr(D, "button_words", lambda: "friendly")
     monkeypatch.setattr(D, "poke", lambda: None)
