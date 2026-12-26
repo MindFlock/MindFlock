@@ -915,7 +915,7 @@ def report(body: dict) -> dict:
     return {
         "kind": "card",
         "card": _public(card),
-        "detail": "Filed for your person under To-do → Ready to check.",
+        "detail": "Filed for your person in Needs you › To check.",
     }
 
 

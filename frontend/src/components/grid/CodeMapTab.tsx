@@ -1371,7 +1371,7 @@ function CodeMap({ title, active }: { title: string; active: boolean }) {
             <b>Code map unavailable.</b>
             <span className="muted">{err}</span>
             <button type="button" className="btn btn-secondary btn-sm cm-btn" onClick={retry}>
-              Retry
+              Try again
             </button>
           </div>
         ) : (
@@ -1424,7 +1424,7 @@ function CodeMap({ title, active }: { title: string; active: boolean }) {
             <b>Couldn't read the worktree.</b>
             <span className="muted">{snapErr}</span>
             <button type="button" className="btn btn-secondary btn-sm cm-btn" onClick={() => void loadSnap()}>
-              Retry
+              Try again
             </button>
           </div>
         )}
@@ -1432,7 +1432,7 @@ function CodeMap({ title, active }: { title: string; active: boolean }) {
           <div className="cm-note cm-note-bottom cm-note-stale" role="status" title={err}>
             map may be out of date ·{" "}
             <button type="button" className="ct-link" onClick={retry}>
-              Retry
+              Try again
             </button>
           </div>
         )}

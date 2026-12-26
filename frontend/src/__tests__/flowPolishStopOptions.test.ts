@@ -338,7 +338,7 @@ describe("the Sky guide says the current product", () => {
     expect(halt).toContain("<b>Pause</b>");
     expect(halt).toContain("<b>Add halt point</b>");
     expect(halt).toContain("<b>Remove halt point</b>");
-    expect(halt).toContain("A <b>halted</b> route is different");
+    expect(halt).toContain("A <b>failed</b> route is different");
     expect(halt).not.toContain("Halt now");
     expect(html("bird")).toContain("pause the route where it is");
   });

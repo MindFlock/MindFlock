@@ -88,7 +88,7 @@ export const COULDNT_DO_INTRO = "Tasks an agent couldn’t finish, and why — t
 export const TODO_HELP =
   "Your own to-dos and notes, and the ones agents asked of you. " +
   "Left over holds finished agent sessions you can tidy up; Couldn’t do, tasks an agent couldn’t finish; History, what your list did. " +
-  "What agents are waiting on is in Decisions.";
+  "What agents are waiting on is in Needs you.";
 
 export type TodoView = "todo" | "couldnt" | "leftovers" | "history";
 

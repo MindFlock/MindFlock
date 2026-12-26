@@ -19,7 +19,7 @@ export function SentBackTab() {
     if (sb) setReportCsv("sent-back", "sent-back", sentBackCsv(sb));
   }, [sb]);
   if (!sb && q.isLoading) return <Loading line="Reading your answers…" />;
-  if (!sb) return <Empty title="Couldn't load Sent back" line={(q.error as Error)?.message || ""} action={{ label: "Retry", onClick: () => void q.refetch() }} />;
+  if (!sb) return <Empty title="Couldn't load Sent back" line={(q.error as Error)?.message || ""} action={{ label: "Try again", onClick: () => void q.refetch() }} />;
   return (
     <div className="rpt-tab" id="reports-sent-back">
       <SentBackBody sb={sb} />

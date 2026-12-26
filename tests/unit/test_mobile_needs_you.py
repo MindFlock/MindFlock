@@ -181,7 +181,7 @@ def test_asking_wait_for_me_halted_in_the_desktops_order():
         ["paused", "wait_for_me"],
         ["ready", "ready"],
     ]
-    assert out["halted"] == "Step failed at CI checks"
+    assert out["halted"] == "Failed at CI checks"
 
 
 @pytest.mark.skipif(shutil.which("node") is None, reason="needs node")

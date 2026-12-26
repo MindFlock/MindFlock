@@ -1166,13 +1166,13 @@
   //   state      tone       label
   //   starting   muted      Starting
   //   working    working    Working
-  //   needs_you  attention  Question · Needs you: <stop> (a flight perched on
-  //                         you at a Wait for me stop, docs/flights.md) ·
+  //   needs_you  attention  Asks you · Asks you: <stop> (a route that waits
+  //                         for you at a stop, docs/flights.md) ·
   //                         Paused before <stop> (a route at its halt point) ·
-  //                         Step failed (a route halted until you Retry or Skip —
-  //                         in the broken tone, red) · Pre-commit failed ·
+  //                         Failed (a route stopped until you Run it again or
+  //                         Skip — in the broken tone, red) · Pre-commit failed ·
   //                         Checks failing · Setup failed
-  //   idle       neutral    Awaiting task
+  //   idle       neutral    Idle
   //   idle       writing    Writing… (a prompt typed and left unsent, `draft`)
   //   limit      waiting    Waiting on limit[, resumes HH:MM]
   //   offline    broken     Agent closed (actions: Restart)
@@ -1183,19 +1183,19 @@
   // 4s poll, not the desktop's event stream.
   var SESSION_STATES = {
     starting:  { tone: "muted",     label: "Starting" },
-    working:   { tone: "working",   label: "Working" },
-    needs_you: { tone: "attention", label: "Question" },
-    idle:      { tone: "neutral",   label: "Awaiting task" },
+    working:   { tone: "working",   label: "Working" /*w:state.working*/ },
+    needs_you: { tone: "attention", label: "Asks you" /*w:state.asks*/ },
+    idle:      { tone: "neutral",   label: "Idle" /*w:state.idle*/ },
     limit:     { tone: "waiting",   label: "Waiting on limit" },
     offline:   { tone: "broken",    label: "Agent closed" /*w:state.offline*/ },
   };
   var REASON_LABEL = {
-    question: "Question",
+    question: "Asks you" /*w:state.asks*/,
     // A session's words, never the stop kind's ("Wait for me"): lib/sessionState.ts.
-    // The shared words table: Your turn (desktop and phone alike).
-    flight_you: "Your turn",
+    // The shared words table: Asks you (desktop and phone alike).
+    flight_you: "Asks you" /*w:state.asks*/,
     flight_paused: "Paused before its halt point",
-    flight_halted: "Step failed",
+    flight_halted: "Failed" /*w:state.failed*/,
     precommit_failed: "Pre-commit failed",
     checks_failing: "Checks failing",
     setup_failed: "Setup failed",
@@ -1308,7 +1308,7 @@
     return head + ": " + (err.message || "couldn't reach MindFlock");
   }
 
-  // "Needs you: Approve the merge" — once: a stop already titled "Wait for
+  // "Asks you: Approve the merge" — once: a stop already titled "Wait for
   // me: …" (or the old "Perch: …" / "You: …") is read without it
   // (lib/sessionState.ts flightYouLabel).
   function youStepLabel(title) {
@@ -1386,11 +1386,11 @@
     // A verify waiting on a person: the agent's reply IS the person's steps,
     // so a question in it reads Confirm verified (sessionState.ts), not Question.
     var verifyWaits = !!verify && (verify.state === "needs_you" || verify.state === "failed" || verify.state === "blocked");
-    // A tool-approval dialog says "Asks permission", a prose question
-    // "Question": the desktop's words (lib/stateWords.ts askWordKey), the
-    // Sessions sheet, the header chip and Home alike.
+    // A tool-approval dialog and a prose question both say "Asks you": the
+    // desktop's words (lib/stateWords.ts), the Sessions sheet, the header
+    // chip and Home alike; the hint says which.
     if (asking && asking.kind === "dialog")
-      return st("needs_you", { reason: "question", label: "Asks permission", inBell: true,
+      return st("needs_you", { reason: "question", label: "Asks you" /*w:state.asks*/, inBell: true,
                                hint: "The agent asks permission" + (asking.text ? ": " + String(asking.text) : "") });
     if (asking && asking.kind === "question" && !verifyWaits)
       return needsYou("question", "The agent asked you a question" + (asking.text ? ": " + String(asking.text) : ""));
@@ -1414,7 +1414,7 @@
       var hfl = inst.flight, at = hfl.step ? String(hfl.step.title || "").trim() : "";
       var why = haltedWhy(at, hfl.reason);
       return st("needs_you", { reason: "flight_halted", label: REASON_LABEL.flight_halted, tone: "broken", inBell: true,
-                               hint: REASON_LABEL.flight_halted + (at ? " at " + at : "") + (why ? " — " + why : "") +
+                               hint: (at ? "Stopped at " + at : REASON_LABEL.flight_halted) + (why ? " — " + why : "") +
                                      " — route “" + (hfl.plan_name || "") + "” waits for Run it again or Skip under ⋯" });
     }
     // The agent checking its own work: its own pill, mid-turn or between
@@ -1560,7 +1560,7 @@
     var at = fl && fl.step ? String(fl.step.title || "").trim() : "";
     return at ? "Paused before " + at + " — Carry on" : "Paused at its halt point — Carry on";
   }
-  // "Step failed at CI checks" — what a halted route's row says beside its state.
+  // "Failed at CI checks" — what a halted route's row says beside its state.
   function haltedWords(inst) {
     var fl = rowFlight(inst);
     var at = fl && fl.step ? String(fl.step.title || "") : "";
@@ -8494,10 +8494,10 @@
   // sessionState's label as a voice says it ("Question" is a chip, not a sentence).
   function voiceStateWord(ss) {
     // A chip word that reads badly after "is" (voice_router.py _SPOKEN_LABEL).
-    var says = { "Awaiting task": "awaiting a task", "Agent closed" /*w:state.offline*/: "closed", "Step failed": "stopped on a failed step" };
+    var says = { "Idle" /*w:state.idle*/: "idle", "Agent closed" /*w:state.offline*/: "closed", "Failed" /*w:state.failed*/: "stopped on a failed step" };
     if (ss.reason === "question") return "waiting on a question";
     if (ss.reason === "flight_you") {
-      var yt = String(ss.label || "").replace(/^(needs you|wait for me|your turn|your step|you)(:\s*|$)/i, "");
+      var yt = String(ss.label || "").replace(/^(asks you|needs you|wait for me|your turn|your step|you)(:\s*|$)/i, "");
       return "needs you" + (yt ? ": " + yt : "");
     }
     if (ss.reason === "flight_paused") return "p" + String(ss.label || "").slice(1) + ", at your halt point";

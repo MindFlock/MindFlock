@@ -24,7 +24,7 @@ export function ProjectsTab() {
     if (data) setReportCsv("projects", "projects", projectsCsv(data.projects || []));
   }, [data]);
   if (!data && q.isLoading) return <Loading line="Counting each project…" />;
-  if (!data) return <Empty title="Couldn't load the projects" line={(q.error as Error)?.message || ""} action={{ label: "Retry", onClick: () => void q.refetch() }} />;
+  if (!data) return <Empty title="Couldn't load the projects" line={(q.error as Error)?.message || ""} action={{ label: "Try again", onClick: () => void q.refetch() }} />;
   return (
     <div className="rpt-tab" id="reports-projects">
       <ProjectsBody data={data} open={(name) => openReports("work", { project: name })} />

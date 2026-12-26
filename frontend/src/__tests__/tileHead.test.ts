@@ -133,7 +133,7 @@ describe("the tile ⋯ (tileMenuEntries)", () => {
       "More",
       "Close session…",
     ]);
-    expect(labels(sub(es, "route"))).toEqual(["Switch route…", "Pause the route", "Stop the route…", "Edit \u201cShip it\u201d…"]);
+    expect(labels(sub(es, "route"))).toEqual(["Switch route…", "Pause the route", "Stop…", "Edit \u201cShip it\u201d…"]);
     const git = sub(es, "git") as UiItem[];
     expect(git.map((g) => g.label)).toEqual(["Commit…", "Push", "Open pull request…", "Merge PR"]);
     expect(git[0].shortcut).toBe("Ctrl+K C");

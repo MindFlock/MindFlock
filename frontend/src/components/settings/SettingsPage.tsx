@@ -291,7 +291,7 @@ export function SettingsPage({ onOpenSysLogsPane }: { onOpenSysLogsPane?: () => 
                 <p className="set-hint" id="settings-load-state" role="alert">
                   Couldn't read settings.{" "}
                   <button type="button" className="linklike" onClick={() => void model.reload()}>
-                    Retry
+                    Try again
                   </button>
                 </p>
               )}

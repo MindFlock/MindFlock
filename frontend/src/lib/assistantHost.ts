@@ -41,7 +41,7 @@ import {
 export const ASSISTANT_DIALOGS: Partial<Record<DialogName, string>> = {
   "new-session": "New session",
   settings: "Settings",
-  intake: "Incoming work",
+  intake: "Incoming",
   // Your list — Decisions' Your list tab (To-do folded into Decisions) — or
   // the To-do extension's grid pane when the person pinned it (lib/todoHub
   // openTodo).
@@ -478,7 +478,7 @@ export function execUiAction(a: UiAction, env: ExecEnv = realEnv): ExecResult {
       }
       case "view":
         env.setView(a.mode);
-        return { ok: true, text: a.mode === "sky" ? "Showing the Overview" : "Showing Terminals" };
+        return { ok: true, text: a.mode === "sky" ? "Showing the Canvas" : "Showing Terminals" };
       case "focus": {
         const title = resolveSession(a.session, env.titles(), env.name);
         if (!title) return { ok: false, text: "No session called " + a.session };

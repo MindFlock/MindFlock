@@ -141,7 +141,7 @@ timer. It has two tabs:
 - **Saved:** your routes and the built-in ones, each as a list of stops you
   can edit.
 - **Running by itself:** everything that works or starts without you, on all
-  your computers, with a **Stop** (or **End route**) on each and **Stop all**.
+  your computers, with a **Stop** (or **Pause**, or **Close**) on each and **Stop all**.
 - **Canvas:** every session drawn with its route.
 
 [flights.md](flights.md) is the guide: put a session on a route, answer a
@@ -163,7 +163,7 @@ its name. **Changed from default** lists what you changed. The sections:
 |---|---|
 | You | General · Appearance · Notifications · Voice · Keyboard |
 | Agents | Agents · Accounts & limits · Agent teams |
-| Work | New work · Routes & checks · Projects & git · Disk cleanup |
+| Work | New · Routes & checks · Projects & git · Disk cleanup |
 | Computers & people | Your computers · Your phone · People · Access & security |
 | MindFlock | Health · Updates · Extensions · Experimental |
 
@@ -177,11 +177,12 @@ From a terminal: `mindflock settings get|set|list|reset <id>`.
 ## Your computers, and moving a session
 
 The bottom bar's computers item ("ethans-laptop +1") opens a list of your
-computers, each with its memory and CPU, and whether it **takes sessions
-when another runs short**. Below the list: **This computer**, **Add a
-computer…** and **Your phone…**. A computer takes sessions only after you say
-so: Needs you asks once for each computer you link, and Settings › Your
-computers › When this computer runs short › **Move them to** changes it.
+computers, each with its memory and CPU, and for each other computer a
+**Takes sessions when another runs short** switch. Below the list: **This
+computer**, **Add a computer…** and **Your phone…**. A computer takes
+sessions only after you say so: Needs you asks once for each computer you
+link, and the switch here or Settings › Your computers › When this computer
+runs short › **Move them to** changes it (the same tick).
 
 - **Add a computer:** it shows one code. On the other computer, run
   `mindflock join CODE`. Settings › Your computers has the same, and more.
@@ -5971,7 +5972,7 @@ at a time back as the default.
      free-text box), **Answer** for a question in words or a prompt whose
      choices couldn't be read (the ask pop-up), **Done** at a Wait for me
      stop, **Carry on** at a halt point, the remedy that leads on a halted
-     route (**Retry**, **Ask agent to fix**, **Run again**), **Open** for a
+     route (**Run it again**, **Let the agent fix it**), **Open** for a
      plan, a Verify or a team run. **⋯** (`.todo-more`, *More actions*) shows
      the rest in the row, in place: the prompt's other choices (**2 Yes, don't
      ask again**, **3 No, say why…**; **2 Always**, **3 No…** on the CLIs
@@ -7605,8 +7606,8 @@ the red **Agent closed** chip on the Overview (the bar and the agent tile) with 
 primary **Restart** button beside it, never inside the chip, and its
 Needs-you row says why and offers **Restart**. A route parked on you whose
 session was closed says so under its stop — *Its session is closed, so no
-agent can fix this: Run again reopens it, or Skip this stop, or Stop the route
-to end it* — not only in a tooltip (round 5: Run again leads there). A failed stop's dialog says the failure once (*It failed:
+agent can fix this: Run it again reopens it, Skip this stop goes on, or Stop ends
+the route* — not only in a tooltip (round 5: Run it again leads there). A failed stop's dialog says the failure once (*It failed:
 test_export_empty*, not *CI checks failed: …* under the CI checks name), and
 a pause says whose it is (*Paused by you*, or *Paused: stop removed*).
 
@@ -7635,9 +7636,9 @@ same on the Overview, the rail, the bell, the phone and in voice:
   no border; full on hover).
 - "If it fails" shows only where the server's kind says `can_fail` (the old
   list stays as the fallback for an older server or a peer).
-- A **closed session's halted route** leads with **Run again** (it reopens the
-  session); Retry only on a stop that needs no session; then Skip and Stop
-  the route.
+- A **closed session's failed route** leads with **Run it again** (it reopens the
+  session; on a stop that needs no session it runs the stop again); then
+  Skip this stop and Stop.
 - On a **test, CI checks or Verify failure** **Ask agent to fix** (the button
   for the *Let the agent fix it* failure handling) is the
   primary remedy, Retry beside it — on the stop, its dialog, its ⋯, the
@@ -9000,7 +9001,10 @@ Two consequences worth knowing:
 
 Customize is **Settings › Appearance › Layout** (T-070: one home each). Its
 cards are **Sidebar**, **Tile head** (the pane header page) and **Bars**
-(`components/settings/screens/Layout.tsx`), then *Optional items*. The sidebar
+(`components/settings/screens/Layout.tsx`), then *Optional items*. The
+settings registry names the same cards (it has no "Layout" card of its own),
+and each card carries its setting's id, so a search for "hidden sidebar
+bars" or "tile head" lands on it. The sidebar
 footer's **⚙ Customize** button (title *Choose which bars the sidebar shows —
 Prompts, Assistant, Tickets…*), the palette's **Customize…**, a tile's
 **Customize header…** and Extensions' **Arrange bars…** still open
@@ -9175,11 +9179,11 @@ The backend is docs/flights.md "Round 21".
   at Push** (focused), **Start from the beginning**, **Start at another
   stop…**. **Start at…** beside "Run these stops" lists the route's stops
   ("3. Push · Ship"); a later stop flies now.
-- **Run again** on an ended route (called "Fly again" until 2026-11-20; the
-  vocabulary says Run): "Run again from Push" and "Run again from another
-  stop…" on a finished, cancelled or halted route's ⋯ menu, on the Finished
-  list's cards and on the Route tab's head; right-click a stop of a finished
-  route for "Run again from here". The toast says which session took it
+- **Run it again** on an ended route (called "Fly again" until 2026-11-20,
+  then "Run again"; the words table says Run it again): "Run it again from
+  Push" and "Run it again from another stop…" on a finished, stopped or
+  failed route's ⋯ menu, on the Finished list's cards and on the Route tab's
+  head; right-click a stop of a finished route for "Run it again from here". The toast says which session took it
   ("Reopened sc-42 and running again from Push").
 - **The stop editor** gets the new fields from `/api/flights/kinds`: a review
   stop's **Fix rounds** and **Findings still open after the last round**, a
@@ -9955,10 +9959,16 @@ fold, closed until opened; Settings search, *Changed from default* and a
 deep link open the fold their row is in (`revealRow`, the `mf-reveal-row`
 event). The few rows other screens still fold outside a card use
 `AdvancedFold` (`components/settings/settingsMode.tsx`), the same closed
-**More options** fold. A section whose controls live on another surface
-(Keyboard, New work, Routes & checks) opens with a door to it, then its
-registry rows (`SectionRows.tsx`): a live control where Settings owns the
-value, else the value in words and a button to where it is changed. The
+**More options** fold. A section whose controls also live on another
+surface (Keyboard, New, Routes & checks) shows its registry rows
+(`SectionRows.tsx`): a live control where Settings owns the value, else the
+value in words and a button to where it is changed; the way to the other
+surface is a card's button (Routes & checks' Defaults has **Open Routes**),
+never a row that only points there. Every row's label is at most 6 words
+and its help one line of at most 80 characters, in the registry
+(`settings_schema.py`, notification rules included) and on every screen, and
+a screen row says its registry entry's own words; a renamed label keeps its
+old words as a search alias (`tests/unit/test_settings_words.py`). The
 row kit (`components/settings/rows.tsx`) saves on change and marks the row
 **✓ Saved**.
 
@@ -11399,8 +11409,9 @@ edge are what tell the quiet light sets apart — Owl's grey card, Wren's
 cream, Magpie's hard edge — and each quiet set has a name and one descriptor
 under it, never a parenthesis as well (`SURFACE_NOTES`: *Default blue-grey*,
 *Pure black ink*, *Neutral silver*, *Low glare, no white*, *Warm cream
-paper*, *High contrast*). The Mode hint names **the theme button in the top
-bar** (a moon in dark, a sun in light). An accent swatch's dot names its own accent
+paper*, *High contrast*). The Mode hint names the ways that still switch it,
+**Ctrl+Shift+L** and **More** in the top bar (the top bar's theme button is
+gone). An accent swatch's dot names its own accent
 (`data-accent-preview`). A preset key is never retired outright — a stored
 name must keep resolving, so an old key stays as an extra selector on the
 block that replaced it.

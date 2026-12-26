@@ -183,7 +183,7 @@ export function buildPaletteActions({ config, host, extensions }: PaletteSources
   // have in mind, and typing "issues" should land on it directly rather than
   // on a dialog you then have to navigate.
   acts.push({
-    label: "Incoming work…",
+    label: "Incoming…",
     hint: "Alt+I",
     top: TOP.intake,
     keywords: "intake sources tickets pull requests issues waiting to fly jira linear shortcut asana github",
@@ -204,11 +204,11 @@ export function buildPaletteActions({ config, host, extensions }: PaletteSources
     keywords: "idea ideas backlog later someday dump free cycles pick up",
     run: () => ui.openDialogFor("ideas"),
   });
-  acts.push({ label: "Incoming work: Tickets", keywords: "intake", run: () => ui.openDialogFor("intake", "tickets") });
-  acts.push({ label: "Incoming work: GitHub PRs", keywords: "intake", run: () => ui.openDialogFor("intake", "prs") });
-  acts.push({ label: "Incoming work: GitHub issues", keywords: "intake", run: () => ui.openDialogFor("intake", "issues") });
+  acts.push({ label: "Incoming: Tickets", keywords: "intake", run: () => ui.openDialogFor("intake", "tickets") });
+  acts.push({ label: "Incoming: Pull requests", keywords: "intake", run: () => ui.openDialogFor("intake", "prs") });
+  acts.push({ label: "Incoming: Issues", keywords: "intake", run: () => ui.openDialogFor("intake", "issues") });
   acts.push({
-    label: "Incoming work: Auto-start",
+    label: "Incoming: Auto-start",
     hint: "what starts on its own",
     keywords: "intake",
     run: () => ui.openDialogFor("intake", "autostart"),
@@ -273,7 +273,7 @@ export function buildPaletteActions({ config, host, extensions }: PaletteSources
   // (once out) back.
   if (viewPopoutSupported() || isViewPoppedOut("sky") || isViewPoppedOut("todo")) {
     for (const v of ["sky", "todo"] as const) {
-      const name = v === "sky" ? "the Overview" : "Decisions";
+      const name = v === "sky" ? "the Canvas" : "Needs you";
       acts.push(
         isViewPoppedOut(v)
           ? { label: "Bring " + name + " back to the main window", keywords: "dock pop in window screen monitor" + (v === "sky" ? " sky" : ""), run: () => dockView(v) }
@@ -295,7 +295,7 @@ export function buildPaletteActions({ config, host, extensions }: PaletteSources
   // The Sky's long-form guide (flights/SkyGuide): the sky shows it, so show
   // the sky first.
   acts.push({
-    label: "Learn the Overview",
+    label: "Learn the Canvas",
     hint: "the guide",
     keywords: "help how guide tutorial sky routes chains stops saved routes saved chains wait for me needs you bird keys",
     run: () => {

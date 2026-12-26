@@ -13,7 +13,7 @@
  *
  * A session asking you something — a dialog on its screen (activity →
  * clarify) or a question in its reply (`session.question`) — gets one too,
- * "[3] name needs you: Question" with the question as the body. Its click
+ * "[3] name asks you" with the question as the body. Its click
  * (`decisions:<title>`) opens Needs you on that session's card, not the
  * session (SPEC §6.6: every notification lands on the card it is about —
  * the stack holds one card per session, the oldest ask first). The in-app
@@ -92,10 +92,8 @@ export function desktopNoteFor(
       const word = askWordKey(cachedRow(title));
       return {
         // The chip's word, from the cached row, as a sentence: "name asks
-        // permission" (the chip is a verb phrase), "name needs you: Question".
-        title:
-          slotted(title) +
-          (word === "permission" ? " " + STATE_WORDS.permission.label.toLowerCase() : " needs you: " + STATE_WORDS[word].label),
+        // you" (the table's word is a verb phrase).
+        title: slotted(title) + " " + STATE_WORDS[word].label.toLowerCase(),
         body: text ? clip(text) : "It's waiting on a dialog — answer it in MindFlock",
         target: DECISIONS_TARGET + title,
       };
@@ -106,7 +104,7 @@ export function desktopNoteFor(
       if (!title) return null;
       const text = String(d.text || "").trim();
       return {
-        title: slotted(title) + " needs you: " + STATE_WORDS.question.label,
+        title: slotted(title) + " " + STATE_WORDS.question.label.toLowerCase(),
         body: text ? clip(text) : "It asked you a question in its reply",
         target: DECISIONS_TARGET + title,
       };

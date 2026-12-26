@@ -224,7 +224,7 @@ function check(name, ok, info) { out.push((ok ? "PASS " : "FAIL ") + name + (ok 
       expanded: host.querySelector(".fl-rv-title").getAttribute("aria-expanded"),
     };
   });
-  check("group shows with its header and count", !s.hidden && s.head === "Ready to check1" && s.rows === 1, s);
+  check("group shows with its header and count", !s.hidden && s.head === "To check1" && s.rows === 1, s);
   check("row: title", s.title === "Fix the login redirect loop", s);
   check("row: session, diff, PR, proof", s.meta.includes("Auth fix") && s.meta.includes("+120 −8 · 4 files") &&
         s.meta.includes("PR #512") && s.meta.includes("2 of 3 checked") && s.meta.includes("1 failed"), s);

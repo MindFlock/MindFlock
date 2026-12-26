@@ -294,7 +294,7 @@ describe("the board", () => {
 
   it("lists Needs-you rows first, each with its action in the row, the first selected with its detail", () => {
     rows = [
-      row("asking", "fix-login", { rank: 0, attn: { p: 0, title: "fix-login", reason: "Question", question: "Which branch?" } }),
+      row("asking", "fix-login", { rank: 0, attn: { p: 0, title: "fix-login", reason: "Asks you", question: "Which branch?" } }),
       row("plan", "docs", { plan: 3 }),
     ];
     const html = render();
@@ -305,7 +305,7 @@ describe("the board", () => {
     // a question in words gets Answer, the plan its Open.
     expect(html.match(/class="todo-row[ "]/g)?.length).toBe(2);
     expect(html).toContain('<span class="todo-row-name">fix-login</span><span class="todo-chip mf-chip mf-chip-sm mf-tone-attention"');
-    expect(html).toContain(">Question</span>");
+    expect(html).toContain(">Asks you</span>");
     expect(html).toContain('title="Read the plan on the session&#x27;s Map and press Go">Open</button>');
     // The first row is selected; the right side is its detail.
     expect(html).toMatch(/aria-current="true" data-needs="fix-login"/);
@@ -318,7 +318,7 @@ describe("the board", () => {
   });
 
   it("opens on the row its target names", () => {
-    rows = [row("asking", "fix-login", { attn: { p: 0, title: "fix-login", reason: "Question" } }), row("plan", "docs", { plan: 1 })];
+    rows = [row("asking", "fix-login", { attn: { p: 0, title: "fix-login", reason: "Asks you" } }), row("plan", "docs", { plan: 1 })];
     const html = render("docs");
     expect(html).toMatch(/aria-current="true" data-needs="docs"/);
     expect(html).toContain(">Open the plan<");

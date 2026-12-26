@@ -504,7 +504,7 @@ export function ConnectGitHub({
                 <a href={flow.verification_uri} target="_blank" rel="noopener noreferrer">
                   Open {flow.verification_uri.replace(/^https?:\/\//, "")}
                 </a>
-                <span className="muted">waiting for you to approve…</span>
+                <span className="muted">Approve it on GitHub, then come back…</span>
                 {/* Without this the same code came back on every reopen until
                     it expired (~15 minutes). */}
                 <button

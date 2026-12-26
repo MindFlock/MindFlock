@@ -127,7 +127,7 @@ export function QueueTab({ title, active }: { title: string; active: boolean }) 
       <div className="queue-loading muted" role="alert">
         Couldn't load the queue.{" "}
         <button type="button" className="btn btn-secondary btn-sm queue-retry" onClick={() => void reload()}>
-          Retry
+          Try again
         </button>
       </div>
     ) : (

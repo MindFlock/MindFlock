@@ -155,7 +155,7 @@ export function Extensions(_: ScreenProps) {
       {isLoading || isError || (extensions && !extensions.length) ? (
         <Card title="Extensions" id="ext-list">
           {isLoading ? <Row label="Loading…" /> : null}
-          {isError ? <Row label="Could not read the extension list from the server." /> : null}
+          {isError ? <Row label="Couldn't read your extensions" /> : null}
           {extensions && !extensions.length ? <Row label="No extensions installed yet." help="Write your own: see below" /> : null}
         </Card>
       ) : null}

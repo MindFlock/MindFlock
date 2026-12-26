@@ -29,7 +29,7 @@ const SCREENS = "components/settings/screens/";
  * ("mindflock.ai/go/*") reads to the comment stripper as a comment opener. */
 function expectRetryLine(path: string, sentence: string, retry: string) {
   expect(squash(src(path))).toContain(
-    `role="alert"> ${sentence}{" "} <button type="button" className="linklike" onClick={() => ${retry}}> Retry </button>`
+    `role="alert"> ${sentence}{" "} <button type="button" className="linklike" onClick={() => ${retry}}> Try again </button>`
   );
 }
 

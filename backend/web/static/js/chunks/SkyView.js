@@ -298,7 +298,7 @@ var BEHAVIORS_MAX = {
 	w: 900,
 	h: 1600
 };
-var BEHAVIORS_EXPLAIN = "What to verify that has no session in the Overview — a closed session, another branch, a watched repo's push";
+var BEHAVIORS_EXPLAIN = "What to verify that has no session on the Canvas — a closed session, another branch, a watched repo's push";
 var VERIFIED_TODAY_S = 86400;
 var REVEAL_AFTER_MS = 320;
 var FLY_GIVE_UP_MS = 3e3;
@@ -612,7 +612,7 @@ function BehaviorsBoard({ plans, expanded, onExpand, onHide, width, height, zoom
 				className: "sky-bh-rows sky-own-scroll",
 				children: !groups.length ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
 					className: "sky-bh-empty",
-					children: "Nothing here: what each session should verify is on its frame in the Overview."
+					children: "Nothing here: what each session should verify is on its frame on the Canvas."
 				}) : groups.map((g) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("section", {
 					className: "sky-bh-group is-" + g.tone,
 					"aria-label": g.label,
@@ -1059,7 +1059,7 @@ function LandingStrip({ data, error = "", width, height, zoom = 1, open = false,
 					children: "Looking at the repos…"
 				}) : !(data.repos || []).length ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
 					className: "sky-landing-empty",
-					children: "No repo in the Overview yet."
+					children: "No repo on the Canvas yet."
 				}) : data.repos.map((r) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)(RepoRow, {
 					repo: r,
 					open,
@@ -1508,7 +1508,7 @@ function SessionCard({ onSession }) {
 		className: "sky-catalog-card sky-catalog-session" + (onSession ? "" : " drag-only"),
 		"data-tour": "flights-newblock",
 		draggable: true,
-		title: "A new session: drag it onto the Overview (or onto stops with no session yet)" + (onSession ? ", or click" : ""),
+		title: "A new session: drag it onto the Canvas (or onto stops with no session yet)" + (onSession ? ", or click" : ""),
 		onDragStart: (e) => {
 			cd.cancel();
 			for (const [type, value] of sessionDragData()) e.dataTransfer.setData(type, value);
@@ -1654,7 +1654,7 @@ function SkyPalette({ width, height, zoom = 1, onHeadDown, draggable = true, onR
 						items: [{
 							key: "dock",
 							label: "Dock at the bottom",
-							title: "Put the stops back in the shelf at the Overview's foot",
+							title: "Put the stops back in the shelf at the Canvas's foot",
 							onSelect: onDock
 						}]
 					}),
@@ -2613,7 +2613,7 @@ function LiveWeatherWord() {
 function WeatherLabel({ weather }) {
 	if (!weather.word) return null;
 	const cloudy = weather.clouds > 0;
-	const title = cloudy ? `The plan window is ${weather.word.slice(6)} used — clouds over the Overview` + (weather.night ? " (and it is quiet hours)" : "") : "Notification quiet hours — the Overview dims";
+	const title = cloudy ? `The plan window is ${weather.word.slice(6)} used — clouds over the Canvas` + (weather.night ? " (and it is quiet hours)" : "") : "Notification quiet hours — the Canvas dims";
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
 		className: "sky-weather-word" + (weather.clouds === 2 ? " is-storm" : cloudy ? " is-cloudy" : " is-night"),
 		title,
@@ -3160,7 +3160,7 @@ function GroundedLine(p) {
 						...edits_default ? { edits_default } : {}
 					})
 				});
-				toast("Removed “" + name + "”", { action: undoAction(entry, "Undo: put “" + name + "” back on the Overview") });
+				toast("Removed “" + name + "”", { action: undoAction(entry, "Undo: put “" + name + "” back on the Canvas") });
 			}
 		} finally {
 			setBusy(false);
@@ -3205,14 +3205,14 @@ function GroundedLine(p) {
 			label: "Discard",
 			danger: true,
 			className: "skl-mi-group",
-			title: "Take this editor off the Overview — the default stops stay as they are (Ctrl+Z puts it back)",
+			title: "Take this editor off the Canvas — the default stops stay as they are (Ctrl+Z puts it back)",
 			onSelect: () => void remove()
 		} : {
 			key: "remove",
 			label: "Remove",
 			danger: true,
 			className: "skl-mi-group",
-			title: "Take these stops off the Overview (Ctrl+Z puts them back)",
+			title: "Take these stops off the Canvas (Ctrl+Z puts them back)",
 			onSelect: () => void remove()
 		}
 	];
@@ -3448,7 +3448,7 @@ function GroundedLine(p) {
 								className: "fl-icon-btn skl-default-discard",
 								disabled: busy,
 								"aria-label": "Discard this edit",
-								title: "Discard — take this editor off the Overview; the default stops stay as they are (Ctrl+Z puts it back)",
+								title: "Discard — take this editor off the Canvas; the default stops stay as they are (Ctrl+Z puts it back)",
 								onClick: () => void remove(),
 								children: "×"
 							})
@@ -3634,7 +3634,7 @@ function Minimap({ rects, cam, viewport, onCamera, onJump, open, onToggle }) {
 			children: [
 				empty ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 					className: "sky-minimap-empty",
-					children: "Nothing on the Overview yet"
+					children: "Nothing on the Canvas yet"
 				}) : null,
 				blocks.map((b) => {
 					const r = byId.get(b.id);
@@ -4038,7 +4038,7 @@ var SKY_SHORTCUT_GROUPS = [
 			},
 			{
 				keys: ["Ctrl", "N"],
-				what: "A new session on the Overview (Alt+N in a browser tab)"
+				what: "A new session on the Canvas (Alt+N in a browser tab)"
 			},
 			{
 				keys: ["double-click"],
@@ -4046,7 +4046,7 @@ var SKY_SHORTCUT_GROUPS = [
 			},
 			{
 				keys: ["Ctrl", "Y"],
-				what: "Switch between Terminals and the Overview"
+				what: "Cycle Terminals, Routes and Needs you"
 			},
 			{
 				keys: [
@@ -4071,7 +4071,7 @@ var SKY_SHORTCUT_GROUPS = [
 			},
 			{
 				keys: ["click"],
-				what: "Place a stop on the Overview"
+				what: "Place a stop on the Canvas"
 			},
 			{
 				keys: ["drag"],
@@ -4704,7 +4704,7 @@ function scrollToShow(scroll, width, left, right, pad = 12) {
 function skyEmptyShows(o) {
 	return o.blank && o.waiting === 0;
 }
-var SKY_EMPTY_TITLE = "Nothing in the Overview yet";
+var SKY_EMPTY_TITLE = "Nothing on the Canvas yet";
 var ADD_TICKET_SOURCE = "Add a ticket source";
 function SkyEmpty({ blank, className, children, newSession = false }) {
 	const { waiting } = useWaiting(false);
@@ -6043,7 +6043,7 @@ function SkyView() {
 	const groundedLanded = (f) => {
 		const how = groundedLanding(useUi.getState().skyMode, instQ.data?.length === 0);
 		if (how === "switch") setSkyMode("all");
-		else if (how === "say") toast("“" + groundedName(f) + "” is on the Overview — All or Mine shows it", { action: {
+		else if (how === "say") toast("“" + groundedName(f) + "” is on the Canvas — All or Mine shows it", { action: {
 			label: "Show all",
 			onClick: () => setSkyMode("all")
 		} });
@@ -6217,7 +6217,7 @@ function SkyView() {
 			},
 			redo: () => deleteFlight(cur)
 		});
-		toast("Removed “" + shown + "”", { action: undoAction(entry, "Undo: put “" + shown + "” back on the Overview") });
+		toast("Removed “" + shown + "”", { action: undoAction(entry, "Undo: put “" + shown + "” back on the Canvas") });
 	};
 	const mergeGrounded = async (key, title, was, at) => {
 		const f = flights?.find((x) => x.id === groundedIdOf(key));
@@ -6248,7 +6248,7 @@ function SkyView() {
 			},
 			redo: async () => cur ? deleteFlight(cur) : false
 		});
-		toast(msg, { action: undoAction(entry, "Undo: put “" + (name || "the stops") + "” back on the Overview") });
+		toast(msg, { action: undoAction(entry, "Undo: put “" + (name || "the stops") + "” back on the Canvas") });
 	};
 	const onShelfDragEnd = () => {
 		dragged.current = null;
@@ -6846,7 +6846,7 @@ function SkyView() {
 			...r,
 			kind: o.def.kind,
 			tone: "",
-			label: o.key === INTAKE_KEY ? "Incoming work" : o.key,
+			label: o.key === INTAKE_KEY ? "Incoming" : o.key,
 			selected: sel.lines.has(o.key)
 		}] : [];
 	})];
@@ -7128,12 +7128,12 @@ function SkyView() {
 	}, [narrow]);
 	const noSessions = instQ.data !== void 0 && instQ.data.length === 0;
 	const groundedHidden = mode === "one" && groundedIds.size > 0;
-	const empty = lines.length > 0 ? "" : groundedHidden && noSessions && !focused && !query ? GROUNDED_HIDDEN_LINE : mode === "one" && focused ? "“" + windowName(focused) + "” isn't in the Overview right now." : mode === "one" && !noSessions ? instQ.data === void 0 ? "" : narrow ? "Pick a session in the list to show its route here." : "Pick a session on the left to show its route here." : query ? "No route matches “" + query + "”." : mode === "perched" ? "Nothing needs you." : instQ.data === void 0 ? "" : "No sessions in the Overview yet — a route is the stops a session's work goes through, from the agent to the PR. Double-click anywhere, or press the Session chip in the shelf below, to start one.";
+	const empty = lines.length > 0 ? "" : groundedHidden && noSessions && !focused && !query ? GROUNDED_HIDDEN_LINE : mode === "one" && focused ? "“" + windowName(focused) + "” isn't on the Canvas right now." : mode === "one" && !noSessions ? instQ.data === void 0 ? "" : narrow ? "Pick a session in the list to show its route here." : "Pick a session on the left to show its route here." : query ? "No route matches “" + query + "”." : mode === "perched" ? "Nothing needs you." : instQ.data === void 0 ? "" : "No sessions on the Canvas yet — a route is the stops a session's work goes through, from the agent to the PR. Double-click anywhere, or press the Session chip in the shelf below, to start one.";
 	const blank = lines.length === 0 && !query && mode !== "perched" && noSessions && !(mode === "one" && focused) && !groundedHidden;
 	const toolbar = /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 		className: "sky-toolbar",
 		role: "toolbar",
-		"aria-label": "The Overview",
+		"aria-label": "The Canvas",
 		children: [
 			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(ChipRow, {
 				className: "sky-modes",
@@ -7223,8 +7223,8 @@ function SkyView() {
 				type: "button",
 				id: "sky-popout",
 				className: "sky-zoom-btn sky-popout",
-				"aria-label": "Open the Overview in a new window",
-				title: "Open the Overview in a window of its own, to keep it on another screen beside Terminals (Alt+O)",
+				"aria-label": "Open the Canvas in a new window",
+				title: "Open the Canvas in a window of its own, to keep it on another screen beside Terminals (Alt+O)",
 				onClick: () => popOutView("sky"),
 				...viewTearProps("sky"),
 				children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
@@ -7259,7 +7259,7 @@ function SkyView() {
 					{
 						key: "keys",
 						label: "Keyboard shortcuts…",
-						title: "Every key the Overview knows (?)",
+						title: "Every key the Canvas knows (?)",
 						onSelect: () => setShortcutsOpen(true)
 					},
 					{
@@ -7500,7 +7500,7 @@ function SkyView() {
 		y: selY(selScreen),
 		ask: selAsk,
 		setAsk: setSelAsk,
-		nameOf: (id) => id === INTAKE_KEY ? "Incoming work" : lines.find((l) => l.id === id)?.name || windowName(id),
+		nameOf: (id) => id === INTAKE_KEY ? "Incoming" : lines.find((l) => l.id === id)?.name || windowName(id),
 		flightOf: (id) => lines.find((l) => l.id === id)?.flight || liveFlightOf(id),
 		kinds,
 		onTidy: tidyThese,
@@ -7702,7 +7702,7 @@ function SkyView() {
 							tabIndex: -1,
 							role: "application",
 							"aria-roledescription": "sky",
-							"aria-label": "The Overview: every session as a route — " + (liveTool === "click" ? "drag anywhere to pan, Shift+drag to select" : "drag empty space to select, the wheel or the arrows to pan") + ", Ctrl+wheel or + / − to zoom, double-click for a new session, Tab for the stops, ? for every key",
+							"aria-label": "The Canvas: every session as a route — " + (liveTool === "click" ? "drag anywhere to pan, Shift+drag to select" : "drag empty space to select, the wheel or the arrows to pan") + ", Ctrl+wheel or + / − to zoom, double-click for a new session, Tab for the stops, ? for every key",
 							style: {
 								backgroundSize: `${GRID * cam.z}px ${GRID * cam.z}px`,
 								backgroundPosition: `${cam.x}px ${cam.y}px`

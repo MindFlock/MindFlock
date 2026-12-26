@@ -927,7 +927,7 @@ function routeCard(r: NeedsYouRow, inst: Instance | undefined): DecisionCard | n
     failure,
   };
   const can = (label: string, op: DecisionOp, why?: string): DecisionAction =>
-    peer ? off(label, peerRoute(inst)) : !fl || !fl.step_id ? off(label, "MindFlock can't tell which stop this is — open the route in the Overview") : { label, op, why };
+    peer ? off(label, peerRoute(inst)) : !fl || !fl.step_id ? off(label, "MindFlock can't tell which stop this is — open the route on the Canvas") : { label, op, why };
   const extra = (label: string, op: DecisionOp, why: string, more: Partial<DecisionExtra> = {}): DecisionExtra => ({ ...can(label, op, why), ...more });
   // The route runs on another of your devices: its stop moves on there
   // (lib/routeRemote), but ending it, or handing words to its agent through
@@ -1725,7 +1725,7 @@ export const KIND_WORDS: Readonly<Record<DecisionKind, string>> = {
   question: "A question in words",
   ship: "A ship you asked to see first",
   team: "A team run's call",
-  route_step: "A route stop waiting for you",
+  route_step: "A route stop that asks you",
   route_paused: "A route paused before a stop",
   halted: "A route stopped on a failure",
   plan: "A plan waiting for Go",

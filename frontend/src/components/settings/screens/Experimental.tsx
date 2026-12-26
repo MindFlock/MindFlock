@@ -4,9 +4,9 @@
  * before 1.0 (backend/web/core/experimental.py seeds that once; those rows
  * say "On: you used it before").
  *
- *   Extending MindFlock  Your own extensions · Shell hooks folder · Guard
- *                        hooks (a link: the editor stays in Agent teams) ·
- *                        Site traffic (dev builds)
+ *   Extending MindFlock  Your own extensions · Shell hooks folder · Site
+ *                        traffic (dev builds). Guard hooks are edited in
+ *                        Agent teams only: a row here would only point there.
  *   Sessions and routes  Placement details · Picked routes wait for Run
  *                        (SPEC: "Wait for Run after picking a route") ·
  *                        Queue loops · Code tree · Engine tuning
@@ -45,8 +45,7 @@ import { useEffect, useState } from "react";
 import { isDevShell } from "../../../lib/shell";
 import { useExperiments, type ExperimentId } from "../../../lib/experiments";
 import { setExperiment } from "../../../lib/experimentsSync";
-import { openSettings, showSettingsPlace } from "../../../lib/openSettings";
-import { revealInSettings } from "../../palette/settingsSearch";
+import { showSettingsPlace } from "../../../lib/openSettings";
 import type { ScreenProps } from "../SettingsDialog";
 import { Button } from "../../ui/Button";
 import { Card } from "../../ui/Card";
@@ -95,24 +94,6 @@ function ExperimentRow({ id: rowId, x }: { id: string; x: ExperimentId }) {
           void setExperiment(x, v).then((ok) => ok && savedAt(rowId));
         }}
       />
-    </Row>
-  );
-}
-
-/** Guard hooks: a link, the editor stays in Agent teams. */
-function GuardHooksRow() {
-  return (
-    <Row id="experimental-guard-hooks" label="Guard hooks" help="Scripts that can stop a launch or a prompt, or rewrite a prompt">
-      <Button
-        size="sm"
-        variant="quiet"
-        onClick={() => {
-          openSettings("agent-teams");
-          revealInSettings("#orch-guard-hooks");
-        }}
-      >
-        Edit in Agent teams ›
-      </Button>
     </Row>
   );
 }
@@ -238,7 +219,6 @@ export function Experimental(_: ScreenProps) {
       <Card title="Extending MindFlock">
         <ExperimentRow id="experimental-own-ext" x="own-ext" />
         <ExperimentRow id="experimental-shell-hooks" x="shell-hooks" />
-        <GuardHooksRow />
         {dev && <TrafficRow />}
       </Card>
       <Card title="Sessions and routes">

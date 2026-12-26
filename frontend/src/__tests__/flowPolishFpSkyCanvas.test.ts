@@ -1,7 +1,7 @@
 /** Flow polish (fp-sky-canvas): every route on the Sky can be followed and
  * un-stuck from the Sky, and saving / naming a route is obvious.
  *
- *  1. A route running on its own (no session): "Step failed" in red with its
+ *  1. A route running on its own (no session): "Failed" in red with its
  *     reason, "Paused" only for a real pause; Retry / Skip / Done / Carry on
  *     on its tile; a read-only stop dialog with those remedies; drawn in the
  *     Needs-you view; the drawer flies the camera to it.
@@ -76,7 +76,7 @@ const waiting = () =>
 describe("1. a route running on its own", () => {
   it("its chip: Halted in red with the reason in its tooltip; Paused only for a real pause; a halt point waits on you", () => {
     const h = G.runChip(halted());
-    expect(h).toMatchObject({ label: "Step failed", tone: "broken" });
+    expect(h).toMatchObject({ label: "Failed", tone: "broken" });
     expect(h.title).toContain("3 tests red");
     expect(h.title).toContain("Run it again or Skip it on the stop.");
     // Round 5: the session chip's words for the same states.
@@ -84,7 +84,7 @@ describe("1. a route running on its own", () => {
     expect(G.runChip(flight({ state: "paused", reason: "stop removed" }))).toMatchObject({ label: "Paused", tone: "muted" });
     expect(G.runChip(atHalt()).tone).toBe("attention");
     expect(G.runChip(atHalt()).label).toMatch(/^Paused before /);
-    expect(G.runChip(waiting())).toMatchObject({ label: "Your turn: Look at the diff", tone: "attention" });
+    expect(G.runChip(waiting())).toMatchObject({ label: "Asks you: Look at the diff", tone: "attention" });
     expect(G.runChip(waiting()).title).toContain("Check the screenshots match");
     expect(G.runChip(flight())).toMatchObject({ label: "Running", tone: "working" });
   });
@@ -119,8 +119,8 @@ describe("1. a route running on its own", () => {
         onFlyOn() {},
       })
     );
-    expect(html).toMatch(/class="fl-box-chip skl-chip skl-free-chip tone-broken" data-run="halted" title="Step failed at “Fix it” — [^"]*3 tests red/);
-    expect(html).toContain(">Step failed<");
+    expect(html).toMatch(/class="fl-box-chip skl-chip skl-free-chip tone-broken" data-run="halted" title="Stopped at “Fix it” — [^"]*3 tests red/);
+    expect(html).toContain(">Failed<");
     expect(html).not.toContain(">Paused<");
     expect(html).toContain(">Run it again<");
     expect(html).toContain(">Skip<");
@@ -252,7 +252,7 @@ describe("5. saving and naming a route", () => {
   });
 
   it("the empty Overview's line says what a route is (the New session button rides it: SkyEmpty newSession)", () => {
-    expect(code("components/flights/SkyView.tsx")).toContain("No sessions in the Overview yet — a route is the stops a session's work goes through, from the agent to the PR.");
+    expect(code("components/flights/SkyView.tsx")).toContain("No sessions on the Canvas yet — a route is the stops a session's work goes through, from the agent to the PR.");
   });
 
   it("the shelf with no saved route says what a route is, in one sentence, and offers Start a route", () => {

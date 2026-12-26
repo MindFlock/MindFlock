@@ -412,7 +412,7 @@ export function CodeTree(p: CodeTreeProps) {
           <span className="muted">{p.growErr}</span>
           {p.onRetry && (
             <button type="button" className="btn btn-secondary btn-sm cm-btn ct-retry" onClick={p.onRetry}>
-              Retry
+              Try again
             </button>
           )}
         </div>

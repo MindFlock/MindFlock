@@ -273,7 +273,7 @@ def test_the_push_is_the_owning_devices_and_covered_rules_stay_quiet():
 
     rule = next(r for r in notify.NOTIFY_RULES if r["id"] == "unattended_failed")
     assert rule["default_enabled"] is True
-    assert rule["label"] == "A scheduled or automatic run didn't succeed"
+    assert rule["label"] == "An automatic run didn't succeed"
     fin = next(r for r in notify.NOTIFY_RULES if r["id"] == "flight_finished")
     assert notify._own_push(fin, {"covered_by": "unattended_failed"}) is False
     assert notify._own_push(fin, {}) is True

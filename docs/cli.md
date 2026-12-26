@@ -36,7 +36,7 @@ mindflock init              # the app's first run: agent, how much it asks, proj
 mindflock uninstall         # undo MindFlock's writes to your repos (see below)
 mindflock mcp               # the MindFlock MCP server on stdio (for an agent CLI to start)
 mindflock mcp --print-config  # how to register it with your own Claude Code / Codex
-mindflock token             # print this machine's access token (for sign-in / pairing)
+mindflock token             # print this computer's access token (for sign-in / pairing)
 mindflock update            # install the newest version (a release, or a checkout's own branch) and restart this install's server onto it
 mindflock update --check    # …only say what would happen and why (exit 1 when an update would run)
 mindflock update --auto on  # …install new versions by themselves (ask: say once per version; off: no checks)
@@ -568,7 +568,7 @@ that have no control in the app yet are reachable here too.
 ```bash
 mindflock settings list                       # every setting, grouped by section (bare `settings` does the same)
 mindflock settings list --changed             # only what differs from its default, like Changed from default
-mindflock settings list --section appearance  # one section, by its id or its name ("New work")
+mindflock settings list --section appearance  # one section, by its id or its name ("New")
 mindflock settings get ui.accent              # the value MindFlock uses: the saved one, else the default
 mindflock settings get ui.accent --json       # the whole entry: label, help, default, value, scope…
 mindflock settings set ui.accent cardinal
@@ -1127,7 +1127,7 @@ terminal attached. It prints `<title> is asleep (freed ~780 MB)`. Idle agents
 also fall asleep on their own after `general.sleep_idle_minutes`. `wake` calls
 `POST /api/instances/{title}/wake`, relaunching the agent into the same
 conversation, and prints `woke <title>` (or `<title> was not asleep`; for a
-session whose agent is offline or held offline it adds that `mindflock resume
+session whose agent closed or is held closed it adds that `mindflock resume
 <title>` starts it).
 Opening the session anywhere, or sending it anything, wakes it too — and
 `attach` wakes a sleeper before landing in its tmux. `ls` shows a sleeper's
@@ -1377,19 +1377,19 @@ feature's internal word, *flight*.)
   `--at STOP` starts at that stop (its id, number or title); `--at resume`
   starts where an earlier, unfinished run of the route on that session or
   branch stopped.
-* `flight again ROUTE [--at STOP] [--title SESSION]` — run an ended route
-  (cancelled, halted or finished) again from the stop it had reached, on its
+* `flight again ROUTE [--at STOP] [--title SESSION]` — **Run it again**: an
+  ended route (stopped, failed or finished) from the stop it had reached, on its
   own session, the session that holds its branch, or its closed session
   reopened. `ROUTE` may be the session's title: its newest route.
 * `flight done ROUTE [--note TEXT]` / `flight skip ROUTE` — tick off (or
-  skip) the stop the route is at, the Overview's **Done** / **Skip**: a Wait for me
+  skip) the stop the route is at, the stop card's **Done** / **Skip**: a Wait for me
   stop; on a Verify stop waiting for your confirm, Done is **Confirm
   verified**, and on one parked because its check couldn't finish or start it
   checks again. Done never passes a Verify stop's open steps (the server's
   sentence says to Retry or Skip). `flight cancel ROUTE` stops the route
-  (**Stop the route**); its session stays open.
-* `flight retry ROUTE` — run the halted (failed) stop again, the Overview's
-  **Retry**; it also re-runs a Verify stop parked because its check couldn't
+  (**Stop**); its session stays open.
+* `flight retry ROUTE` — run the failed stop again, the stop card's
+  **Run it again**; it also re-runs a Verify stop parked because its check couldn't
   finish.
 * `flight resume ROUTE` — **Carry on**: a paused route goes on where it was
   (past its halt point), a halted one runs its stop again. `flight pause

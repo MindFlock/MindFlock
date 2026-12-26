@@ -342,7 +342,7 @@ describe("Minimap", () => {
   it("empty space: a quiet note, no viewport, presses do nothing", () => {
     const p = props({ rects: [] });
     const html = renderToStaticMarkup(createElement(Minimap, p));
-    expect(html).toContain("Nothing on the Overview yet");
+    expect(html).toContain("Nothing on the Canvas yet");
     expect(html).not.toContain("sky-minimap-view");
   });
 });

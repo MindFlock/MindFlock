@@ -52,7 +52,7 @@ describe("the agent tile is the agent", () => {
     const f = flight({ state: "halted", cursor: 2, reason: "CI checks failed: test_export_empty", step_states: { s1: rec("done"), s2: rec("done"), s3: rec("failed", "test_export_empty") } });
     const row = rowOf({ flight: { id: "f_1", plan_name: "Ticket to merge", cursor: 2, total: 4, state: "halted", step: { id: "s3", kind: "checks", title: "CI checks", state: "failed", actor: "robot" } } });
     const head = sessionDiagram([row], "me", { flights: [f] }).nodes.find((n) => n.kind === "session")!;
-    expect(head.chip).toEqual({ label: "Awaiting task", tone: "neutral" });
+    expect(head.chip).toEqual({ label: "Idle", tone: "neutral" });
   });
 
   it("a route waiting on a Wait for me stop leaves the agent's own state on its tile", () => {
@@ -92,11 +92,11 @@ describe("the bar never says the chip's word twice", () => {
   });
 
   it("beside Halted / Paused route chips the state word goes", () => {
-    expect(whereBesideChip("halted at CI checks · failed: x", { reason: "flight_halted", label: "Step failed" })).toBe("at CI checks · failed: x");
+    expect(whereBesideChip("halted at CI checks · failed: x", { reason: "flight_halted", label: "Failed" })).toBe("at CI checks · failed: x");
     expect(whereBesideChip("paused at Open PR", { label: PAUSED_FLIGHT_LABEL })).toBe("at Open PR");
     expect(whereBesideChip("paused before Open PR · your halt point", { label: PAUSED_FLIGHT_LABEL })).toBe("before Open PR · your halt point");
     // Any other chip keeps the line whole.
-    expect(whereBesideChip("halted at CI checks", { reason: "question", label: "Question" })).toBe("halted at CI checks");
+    expect(whereBesideChip("halted at CI checks", { reason: "question", label: "Asks you" })).toBe("halted at CI checks");
     expect(whereBesideChip("needs you at Review", { reason: "flight_you" })).toBe("");
   });
 

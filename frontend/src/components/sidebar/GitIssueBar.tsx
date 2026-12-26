@@ -57,7 +57,7 @@ export function GitIssueBar() {
         id="git-issue-repos-btn"
         type="button"
         className="dc-label dc-open"
-        title="Open Incoming work → GitHub issues"
+        title="Open Incoming › Arrived › Issues"
         onClick={() => openDialogFor("intake", "issues")}
       >
         GitHub issues
@@ -66,7 +66,7 @@ export function GitIssueBar() {
         <span className="dc-sw-label">Auto-start</span>
         <label
           className="dc-switch"
-          title="Auto-start new issues — the same switch as Incoming work → GitHub issues (your repositories are kept either way)"
+          title="Auto-start new issues — the same switch as Incoming › Arrived › Issues (your repositories are kept either way)"
         >
           <input
             type="checkbox"

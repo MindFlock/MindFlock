@@ -183,7 +183,7 @@ def test_ten_things_running_by_themselves_are_ten_rows(templates, switches):
     )
     # Each row says the button that stops it.
     assert {r["group"]: r["stop"] for r in rows} == {
-        "route": "End route",
+        "route": "Stop",
         "working": "Pause",
         "starts": "Stop",
         "helpers": "Close",

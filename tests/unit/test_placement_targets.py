@@ -387,7 +387,7 @@ class TestLadder:
 # --------------------------------------------------------------------------- #
 # The one-time question
 # --------------------------------------------------------------------------- #
-QUESTION = "Can mac-mini take sessions when this computer runs low on memory?"
+QUESTION = "Can mac-mini take sessions when this computer runs short?"
 
 
 class TestAskedOnce:

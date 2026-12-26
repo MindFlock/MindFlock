@@ -12,7 +12,7 @@ import "./AnswerHistory.css";
 
 export const ANSWERS_HEAD = "What you answered";
 export const ANSWERS_NOTE = "Kept in this browser. An answer already sent cannot be taken back here: open the session to put it right.";
-export const ANSWERS_EMPTY = "Nothing answered yet. Each answer you give in Decisions, the ask pop-up or a row is listed here.";
+export const ANSWERS_EMPTY = "Nothing answered yet. Each answer you give in Needs you, the ask pop-up or a row is listed here.";
 
 export function AnswerRows({ rows, now, nameOf, onOpen }: { rows: readonly Answered[]; now: number; nameOf(t: string): string; onOpen?(t: string): void }) {
   return (

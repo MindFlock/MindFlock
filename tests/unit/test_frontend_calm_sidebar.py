@@ -183,7 +183,11 @@ def test_each_bar_label_is_one_door_button_keeping_its_old_id():
         at = code.index(f'id="{bid}"')
         button = code[code.rindex("<button", 0, at) : code.index("</button>", at)]
         assert 'className="dc-label dc-open"' in button, rel
-        assert f'title="Open Incoming work → {label}"' in button, rel
+        # The title names the tab as Incoming › Arrived names it.
+        tab_name = {"tickets": "Tickets", "prs": "Pull requests", "issues": "Issues"}[
+            tab
+        ]
+        assert f'title="Open Incoming › Arrived › {tab_name}"' in button, rel
         assert f'openDialogFor("intake", "{tab}")' in button, rel
         assert button.rstrip().endswith(label), rel
         # No second label span, and no separate open button beside the switch.

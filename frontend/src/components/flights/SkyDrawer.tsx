@@ -83,7 +83,7 @@ export function PerchRow({ flight, kinds, onFocus, onFocusFlight }: { flight: Fl
           {head}
         </span>
       ) : (
-        <button type="button" className="sky-perch-name" title={flight.session ? "Show " + windowName(flight.session) + "'s route" : "Show this route on the Overview"} onClick={go}>
+        <button type="button" className="sky-perch-name" title={flight.session ? "Show " + windowName(flight.session) + "'s route" : "Show this route on the Canvas"} onClick={go}>
           {head}
         </button>
       )}

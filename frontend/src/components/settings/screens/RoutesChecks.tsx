@@ -1,6 +1,6 @@
 /** Settings › Routes & checks (SPEC §9.3, T-071): how far work goes by
  * itself, and how it is checked. Making or changing a route is the Routes
- * page's (the card at the top opens it); here are the defaults.
+ * page's (the Defaults card's Open Routes button); here are the defaults.
  *
  *   Defaults  Default route for new sessions (the one New picks for you;
  *             a project's own page can pick another) · Ask me before it
@@ -17,7 +17,6 @@ import type { SettingDef } from "../../../lib/settingsSchema";
 import { useFlightPlans } from "../../../state/queries";
 import { useUi } from "../../../state/store";
 import { Button } from "../../ui/Button";
-import { Card } from "../../ui/Card";
 import { Picker } from "../../ui/Picker";
 import { Row } from "../../ui/Row";
 import { cardDefs, RegistryCard, type SurfaceDoor } from "../SectionRows";
@@ -88,19 +87,17 @@ export function RoutesChecks(_p: ScreenProps) {
     useUi.getState().closeDialog();
     openRoutesView();
   };
-  const head = (
-    <Card title="Routes" sub="Make or change a route on the Routes page">
-      <Row id="door-routes" label="Make or change a route" help="Each route's steps, its checks and when it runs">
-        <Button size="sm" data-door="routes" onClick={openRoutes}>
-          Open Routes
-        </Button>
-      </Row>
-    </Card>
+  // A route's steps, checks and schedule are made on the Routes page: the
+  // way there is the Defaults card's button, not a row that only points.
+  const toRoutes = (
+    <Button size="sm" id="door-routes" data-door="routes" onClick={openRoutes}>
+      Open Routes
+    </Button>
   );
   if (!schema)
     return (
       <>
-        {head}
+        {toRoutes}
         {q.isError ? (
           <p className="set-hint" role="alert">
             Couldn't read these settings.{" "}
@@ -123,8 +120,7 @@ export function RoutesChecks(_p: ScreenProps) {
   const verify = cardDefs(schema, SECTION, "Verify");
   return (
     <>
-      {head}
-      <RegistryCard title="Defaults" defs={defaults} door={door} custom={custom(defaults)} />
+      <RegistryCard title="Defaults" sub="Make or change a route on the Routes page" action={toRoutes} defs={defaults} door={door} custom={custom(defaults)} />
       <RegistryCard title="Verify" sub="A project's own Verify settings are on its page" defs={verify} door={door} custom={custom(verify)} />
     </>
   );

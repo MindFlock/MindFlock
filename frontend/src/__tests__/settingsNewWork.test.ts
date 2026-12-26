@@ -176,8 +176,8 @@ describe("a value an environment variable sets", () => {
 describe("Routes & checks", () => {
   const html = render(RoutesChecks);
 
-  it("opens with its door, then Defaults in SPEC order, then Verify", () => {
-    expect(cardTitles(html)).toEqual(["Routes", "Defaults", "Verify"]);
+  it("opens on Defaults in SPEC order, with Open Routes as its button, then Verify", () => {
+    expect(cardTitles(html)).toEqual(["Defaults", "Verify"]);
     expect(html).toMatch(/id="door-routes"[\s\S]*data-door="routes"[^>]*>Open Routes</);
     const at = (s: string) => html.indexOf(s);
     expect(at('id="repository.default_route"')).toBeGreaterThan(0);

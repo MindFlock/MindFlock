@@ -334,7 +334,7 @@ def test_settings_nav_order_and_groups():
         "Agents",
         "Accounts & limits",
         "Agent teams",
-        "New work",
+        "New",
         "Routes & checks",
         "Projects & git",
         "Disk cleanup",

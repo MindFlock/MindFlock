@@ -502,7 +502,7 @@ export function DescribeSection({
       <div className="nf-describe-row">
         {/* A textarea, so a longer task can be typed or pasted: three
             lines tall, growing to eight. However many lines, it is ONE
-            prompt (only Incoming work's "Start together…" opens New as a list).
+            prompt (only Incoming's "Start together…" opens New as a list).
             Enter keeps its old meaning ("read this"); Shift+Enter starts
             another line, and in a batch or a split into workers Enter does too. */}
         <textarea
@@ -591,7 +591,7 @@ export function DescribeSection({
       </p>
       {!batch && (
         /* Work that starts from somewhere else — a ticket, a PR, an issue —
-           lives in Incoming work; the draft here waits for you. */
+           lives in Incoming; the draft here waits for you. */
         <p className="nf-describe-eg" id="new-intake-door">
           Starting from a ticket, pull request or issue?{" "}
           <button
@@ -599,7 +599,7 @@ export function DescribeSection({
             className="linklike"
             onClick={() => useUi.getState().openDialogFor("intake")}
           >
-            Open Incoming work
+            Open Incoming
           </button>
         </p>
       )}

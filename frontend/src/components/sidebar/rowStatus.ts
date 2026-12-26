@@ -117,7 +117,7 @@ export function rowStatus(inst: Partial<Instance>, ss: SessionState, noAgent?: A
         return out("asks", undefined, w.detail, true, w.line);
       }
       case "flight_you":
-        return out("asks", undefined, step ? "waiting for you at " + step : "waiting for you", true, step || "Your turn on its route");
+        return out("asks", undefined, step ? "at " + step : "", true, step || "Your turn on its route");
       case "flight_paused":
         return out("paused", undefined, step ? "before " + step : "", true, step ? "Paused before " + step : "Paused on its route");
       case "flight_halted": {

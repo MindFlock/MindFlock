@@ -1059,9 +1059,9 @@ function PaneImpl({
             onResume: () => void controlFlight(routeRow.id, "resume"),
             onStop: () =>
               ask.onConfirm({
-                label: "Stop the route…",
+                label: "Stop…",
                 title: "Stop \u201c" + routeRow.plan_name + "\u201d on " + displayName + "?",
-                verb: "Stop the route",
+                verb: "Stop",
                 question: "The session and its work stay as they are; only the route stops driving it.",
                 run: () => controlFlight(routeRow.id, "cancel"),
               }),
@@ -1724,7 +1724,7 @@ export function TermCover({
         <p className="term-cover-head">{kind === "shell" ? "The shell didn't start" : "The session didn't attach"}</p>
         {h?.error ? <p className="term-cover-error">{h.error}</p> : null}
         <button className="btn btn-primary" type="button" onClick={retry}>
-          Retry
+          Try again
         </button>
       </div>
     );
@@ -1732,7 +1732,7 @@ export function TermCover({
     <div className="term-loading term-cover" role="status">
       <p className="term-cover-head">Can't reach the session — retrying</p>
       <button className="btn btn-secondary" type="button" onClick={retry}>
-        Retry
+        Try again
       </button>
     </div>
   );

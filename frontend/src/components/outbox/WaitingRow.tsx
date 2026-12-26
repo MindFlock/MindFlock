@@ -114,9 +114,9 @@ export function doWaitAction(key: WaitAction["key"], w: OutboxWaiting, runId: st
       useUi.getState().openDecisions({ tab: "todo" });
       return Promise.resolve(true);
     case "retry":
-      return act("Retry", taskPath(runId, taskId, "retry"), { fresh: false }, "Retrying " + w.title);
+      return act("Run it again", taskPath(runId, taskId, "retry"), { fresh: false }, "Running " + w.title + " again");
     case "retry_fresh":
-      return act("Retry fresh", taskPath(runId, taskId, "retry"), { fresh: true }, "Retrying " + w.title + " on a fresh branch");
+      return act("Start over", taskPath(runId, taskId, "retry"), { fresh: true }, "Starting " + w.title + " over on a new branch");
     case "skip":
       return act("Skip", taskPath(runId, taskId, "skip"), {}, "Skipped " + w.title);
     case "approve":
@@ -647,9 +647,9 @@ export async function skipPausedStop(fl: { id: string; step: { id: string } }, f
   return (await stepSkip(fl.id, fl.step.id)) && !!full && skipCarriesOn(full) && controlFlight(fl.id, "resume");
 }
 
-/** Its session is closed: Stop the route ends it (the Sky's words,
+/** Its session is closed: Stop ends its route (the Canvas's words,
  * FlightStrip `YouStepActions gone`), after the same "Stop this route?"
- * question every other Stop the route asks (FlightStrip `useCancelAsk`). */
+ * question every other Stop asks (FlightStrip `useCancelAsk`). */
 function StopRouteButton({ id, busy, run, title = "Its session is closed — end this route" }: { id: string; busy: boolean; run: (fn: () => Promise<unknown>) => Promise<void>; title?: string }) {
   const [asking, setAsking] = useState(false);
   return (
@@ -661,18 +661,18 @@ function StopRouteButton({ id, busy, run, title = "Its session is closed — end
         title={title}
         onClick={() => setAsking(true)}
       >
-        Stop the route
+        Stop
       </button>
       {asking && (
         <Confirm
           title="Stop this route?"
           body="It stops where it is. Its session, branch and work are kept."
-          verb="Stop the route"
+          verb="Stop"
           keepLabel="Keep it running"
           busy={busy}
           onCancel={() => setAsking(false)}
           onConfirm={() =>
-            void run(() => flightAction("Stop the route", flightPath(id, "/cancel"), {}, "Route stopped")).finally(() => setAsking(false))
+            void run(() => flightAction("Stop", flightPath(id, "/cancel"), {}, "Route stopped")).finally(() => setAsking(false))
           }
           destructive
         />
@@ -844,8 +844,8 @@ function FlightHaltedRow({ w, row, shown }: { w: OutboxWaiting; row?: Instance; 
               if (r === "stop") return <StopRouteButton key={r} id={fl.id} busy={busy} run={run} />;
               if (r === "again")
                 return (
-                  <button key={r} type="button" className={cls} disabled={busy} title={full ? flyAgainTitle(full, true) : "Run the route again — its session reopens"} onClick={() => void run(() => flyAgain(fl.id))}>
-                    Run again
+                  <button key={r} type="button" className={cls} disabled={busy} title={full ? flyAgainTitle(full, true) : "Run the route again: its session reopens"} onClick={() => void run(() => flyAgain(fl.id))}>
+                    Run it again
                   </button>
                 );
               if (r === "fix")

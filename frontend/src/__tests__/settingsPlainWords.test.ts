@@ -96,9 +96,10 @@ describe("Appearance: what sets each theme apart", () => {
     expect(sheet).toMatch(/\.theme-preview \.tp-card \{[^}]*background: var\(--panel\);[^}]*border: 1px solid var\(--border\)/);
   });
 
-  it("names the theme button, not a moon the light theme doesn't show", () => {
+  it("names the ways that still switch it (the top bar's theme button is gone), not a moon", () => {
     const a = code("components/settings/screens/Appearance.tsx");
-    expect(a).toContain("The theme button in the top bar switches too.");
+    expect(a).toContain("Every bird has both. Ctrl+Shift+L or More in the top bar switches too");
+    expect(a).not.toContain("The theme button");
     expect(a).not.toContain("The moon");
   });
 });
