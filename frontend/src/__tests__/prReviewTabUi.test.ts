@@ -95,7 +95,8 @@ describe("the Pull requests tab", () => {
     for (const field of ["agent", "depth", "base_branch", "min_age_minutes", "skip_authors"])
       expect(REPOS, field).toContain(field);
     expect(REPOS).toContain("data-repo-field={field}");
-    expect(REPOS).toContain('data-repo-field="agent"');
+    // The per-repo agent is a ui/Picker writing the `agent` field.
+    expect(REPOS).toMatch(/<Picker\s+className="repo-agent"\s+label="Agent"\s+value=\{agent\}[^>]*onChange=\{\(v\) => save\("agent", v\)\}/);
   });
 
   it("wires the watched repos and the toggle", () => {

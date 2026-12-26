@@ -76,8 +76,8 @@ describe("a folder with no git repo asks one question (finding 4)", () => {
 });
 
 describe("density (finding 6 and the can't-use-yet list)", () => {
-  it("folds uninstalled agents behind More agents…, keeping the chosen one", () => {
-    expect(AGENT).toContain("More agents… ({folded} not installed)");
+  it("folds uninstalled agents into the picker's Not installed row, keeping the chosen one", () => {
+    expect(AGENT).toMatch(/unusable=\{\s*folded\.length\s*\? \{ label: "Not installed", items: folded\.map/);
     expect(AGENT).toContain("p.name !== program");
     expect(DIALOG).toContain("foldMissing");
   });

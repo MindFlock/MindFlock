@@ -122,9 +122,10 @@ describe("the create body", () => {
 });
 
 describe("the picker in the form", () => {
-  it("is one select whose first row is Default", () => {
+  it("is one Picker whose first row is Default", () => {
     const tags = tagsWithId(code("components/dialogs/newSession/AgentAccount.tsx"), "new-model");
-    expect(tags.map((t) => t.name)).toEqual(["select"]);
+    expect(tags.map((t) => t.name)).toEqual(["Picker"]);
+    expect(tags[0].text).toMatch(/items=\{\[\s*\{ id: "", label: accountPin/);
     expect(code("components/dialogs/newSession/AgentAccount.tsx")).toContain(
       "\"Default (agent's own)\""
     );

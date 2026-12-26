@@ -32,6 +32,7 @@ import { displayName, useUi } from "../../state/store";
 import { errMsg } from "../../lib/format";
 import { toast } from "../../lib/toast";
 import { Dialog } from "../ui/Dialog";
+import { Picker } from "../ui/Picker";
 import { instances } from "../../lib/sessionActions";
 import { Icon } from "../../icons";
 
@@ -478,18 +479,13 @@ export function SharedZonesView({
       <div className="rzd-shared-head">
         <span className="rzd-shared-title">Shared with the repo (committed)</span>
         {sessions.length > 1 ? (
-          <select
+          <Picker
             className="rzd-shared-target"
-            aria-label="Which session's worktree to read and write the shared zones in"
+            label="Which session's worktree to read and write the shared zones in"
             value={target}
-            onChange={(e) => onTarget(e.target.value)}
-          >
-            {sessions.map((t) => (
-              <option key={t} value={t}>
-                {sessionName(t)}
-              </option>
-            ))}
-          </select>
+            onChange={onTarget}
+            items={sessions.map((t) => ({ id: t, label: sessionName(t) }))}
+          />
         ) : target ? (
           <span className="muted rzd-shared-where">in {sessionName(target)}'s worktree</span>
         ) : null}

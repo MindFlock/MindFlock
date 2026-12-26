@@ -258,7 +258,7 @@ describe("Base branch — the Git & workspace fold's picker", () => {
     expect(SRC).toContain("worktreeMode && branches?.is_git");
     expect(SRC).toContain('id="new-base-branch"');
     const pick = WORKSPACE.slice(WORKSPACE.indexOf('id="new-base-branch"'), WORKSPACE.indexOf("OUTSIDE the mode group"));
-    expect(pick).toContain('<option value="">');
+    expect(pick).toMatch(/<Picker[\s\S]*?items=\{\[\s*\{\s*id: "",/);
   });
 
   it("a remote pick offers a second choice: work on the branch itself (continue_branch)", () => {

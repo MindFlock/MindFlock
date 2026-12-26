@@ -89,20 +89,24 @@ describe("1. starting a Verify", () => {
     expect(toast).toHaveBeenCalledWith("Verify starts when sc-1's current turn ends");
   });
 
-  it("the form: the field, Start, and a Where select only where the repo has environments", () => {
+  it("the form: the field, Start, and a Where picker only where the repo has environments", () => {
     const html = renderToStaticMarkup(createElement(VerifyStartForm, { title: "sc-1", repo: "shop", onClose() {} }));
     expect(html).toContain('placeholder="What should it prove? (optional)"');
     expect(html).toContain('type="submit"');
     expect(html).toContain(">Start</button>");
     expect(html).not.toContain("<select");
+    expect(html).not.toContain("ui-picker");
     queryClient.setQueryData(["test-plan-environments"], {
       repos: { "acme/shop": [{ name: "staging", reach: "", branch: "staging", deploy_minutes: 0 }] },
       names: ["staging"],
     });
     const withEnvs = renderToStaticMarkup(createElement(VerifyStartForm, { title: "sc-1", repo: "shop", onClose() {} }));
-    expect(withEnvs).toContain("<select");
+    // A ui/Picker named Where, showing This branch; staging is its other item.
+    expect(withEnvs).not.toContain("<select");
+    expect(withEnvs).toMatch(/<div class="pv-form-where"><span>Where<\/span><button type="button" class="ui-picker" aria-haspopup="listbox"/);
+    expect(withEnvs).toContain('aria-label="This branch, Where"');
     expect(visible(withEnvs)).toContain("This branch");
-    expect(visible(withEnvs)).toContain("staging");
+    expect(startFormWhere(queryClient.getQueryData(["test-plan-environments"]), "shop").map((c) => c.label)).toEqual(["This branch", "staging"]);
     queryClient.removeQueries({ queryKey: ["test-plan-environments"] });
   });
 

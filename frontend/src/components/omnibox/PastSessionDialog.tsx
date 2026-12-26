@@ -31,6 +31,7 @@ import {
 import { toast } from "../../lib/toast";
 import { refreshInstances } from "../../state/queries";
 import { Dialog } from "../ui/Dialog";
+import { Picker } from "../ui/Picker";
 import "./PastSessionDialog.css";
 
 interface ProviderStatus {
@@ -266,13 +267,13 @@ export function PastSessionDialog() {
           </button>
           <label className="past-agent">
             Start it in{" "}
-            <select value={agent} onChange={(e) => setAgent(e.target.value)} aria-label="Agent for the new session">
-              {[...new Set([agent, ...agents].filter(Boolean))].map((a) => (
-                <option key={a} value={a}>
-                  {a}
-                </option>
-              ))}
-            </select>
+            <Picker
+              label="Agent for the new session"
+              value={agent}
+              onChange={setAgent}
+              searchPlaceholder="Find an agent…"
+              items={[...new Set([agent, ...agents].filter(Boolean))].map((a) => ({ id: a, label: a }))}
+            />
           </label>
         </div>
         {memoryAsk && (

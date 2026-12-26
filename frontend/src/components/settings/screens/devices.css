@@ -342,17 +342,9 @@
   flex-basis: 100%;
 }
 
-/* The pickers sit next to .btn-secondary buttons: the button's text size and
-   corners rather than the taller form-field select from .set-row, and the
-   row stretches both to one height (a select's box is never quite a
-   button's, whatever the padding). */
-.set-row .devices-actions select {
-  padding: 3px 8px;
-  font-size: 12px;
-  border-radius: var(--radius);
-}
-
-.set-row .devices-actions:has(> select) {
+/* A picker next to .btn-secondary buttons: the row stretches both to one
+   height. */
+.set-row .devices-actions:has(> .ui-picker) {
   align-items: stretch;
 }
 

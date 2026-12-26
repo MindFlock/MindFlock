@@ -71,6 +71,7 @@ import {
   WorksInGroup,
 } from "./newSession/WorkspaceFold";
 import { Icon } from "../../icons";
+import { Picker } from "../ui/Picker";
 
 /** The fields the form edits, in the shape POST /api/templates stores. */
 export interface TemplateForm {
@@ -377,17 +378,18 @@ export function ScheduleWhen({
   return (
     <>
       <div className="tpl-schedule-when">
-        <select
+        <Picker
           id="tpl-days"
-          aria-label="Which days"
+          label="Which days"
           value={form.days}
-          onChange={(e) => onForm(daysPatch(form, e.target.value))}
-        >
-          <option value="daily">Every day</option>
-          <option value="weekdays">Weekdays</option>
-          <option value="once">Once</option>
-          <option value="cron">Custom (cron)</option>
-        </select>
+          onChange={(id) => onForm(daysPatch(form, id))}
+          items={[
+            { id: "daily", label: "Every day" },
+            { id: "weekdays", label: "Weekdays" },
+            { id: "once", label: "Once" },
+            { id: "cron", label: "Custom (cron)" },
+          ]}
+        />
         {form.days === "once" && (
           // The day of a one-off: the browser's own date picker, in the
           // same "YYYY-MM-DD" the schedule stores.
@@ -899,22 +901,17 @@ export function TemplateEditor(p: TemplateEditorProps) {
             <span className="muted tpl-autopilot-hint">
               When the agent stops. Applies to Run now and to scheduled runs.
             </span>
-            <select
+            <Picker
               id="tpl-autopilot"
-              aria-labelledby="tpl-autopilot-label"
+              label="Route"
               value={form.autopilot}
-              onChange={(e) => {
-                const autopilot = e.target.value as TemplateForm["autopilot"];
+              onChange={(id) => {
+                const autopilot = id as TemplateForm["autopilot"];
                 // Fast-track commits for this session, so it needs its own worktree.
                 onForm(autopilot && form.mode === "in_place" ? { autopilot, mode: "worktree" } : { autopilot });
               }}
-            >
-              {AUTOPILOT_CHOICES.map(([v, label]) => (
-                <option key={v || "leave"} value={v}>
-                  {label}
-                </option>
-              ))}
-            </select>
+              items={AUTOPILOT_CHOICES.map(([v, label]) => ({ id: v, label }))}
+            />
             {needsGitHub && (
               <p className="tpl-gh-needed error" role="note">
                 Needs GitHub —{" "}

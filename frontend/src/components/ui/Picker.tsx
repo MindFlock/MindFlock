@@ -432,6 +432,10 @@ export type PickerProps = {
   onOpenChange?(open: boolean): void;
   id?: string;
   className?: string;
+  /** A tooltip on the field (what a native select's `title` said). */
+  title?: string;
+  /** The field holds a value that will not save (its error is shown under it). */
+  invalid?: boolean;
 };
 
 export function Picker(props: PickerProps) {
@@ -492,6 +496,8 @@ export function Picker(props: PickerProps) {
         aria-describedby={naming["aria-describedby"]}
         aria-label={naming["aria-labelledby"] ? undefined : [shown, label].filter(Boolean).join(", ") || undefined}
         disabled={disabled}
+        title={props.title}
+        aria-invalid={props.invalid ? true : undefined}
         onClick={() => {
           setSeed("");
           setOpen(!open);

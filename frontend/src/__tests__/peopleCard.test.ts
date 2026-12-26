@@ -124,7 +124,8 @@ describe("Share", () => {
   it("labels every field: Folder, Branch, Agent", () => {
     const html = card({ sas_verified: true });
     for (const l of ["Folder", "Branch", "Agent"]) expect(html).toContain(`<span class="set-hint">${l}</span>`);
-    expect(html).toContain('<option value="claude"');
+    // The agent is a ui/Picker showing the chosen one, named Agent.
+    expect(html).toMatch(/<button type="button" class="ui-picker"[^>]*aria-label="claude, Agent"/);
   });
 
   it("once shared: Bring work home with labelled fields, and Stop sharing", () => {

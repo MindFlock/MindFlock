@@ -256,13 +256,13 @@ describe("each row's per-launch overrides", () => {
   const TABS = { TicketsTab: TICKETS_RAW, PullRequestsTab: PRS_RAW, IssuesTab: ISSUES_RAW, QueueTab: QUEUE_RAW };
 
   it("each row can be started on a different CLI", () => {
-    expect(KIT).toContain('className="ik-item-agent"');
+    expect(KIT).toMatch(/<Picker\s+className=\{"ik-item-agent" \+ \(agent \? " is-picked" : ""\)\}/);
     // Sent only when picked, so an unpicked row keeps the old payload shape.
     for (const [name, src] of Object.entries(TABS)) expect(code(src), name).toContain("agent ? { agent } : {}");
   });
 
   it("each row can choose how far it goes", () => {
-    expect(KIT).toContain('className="ik-item-depth"');
+    expect(KIT).toMatch(/<Picker\s+className=\{"ik-item-depth" \+ \(depth \? " is-picked" : ""\)\}/);
     for (const [name, src] of Object.entries(TABS)) expect(code(src), name).toContain("depth ? { depth } : {}");
     // The pickers share one line (see IntakeDialog.css).
     expect(KIT).toContain('<div className="ik-item-picks">');
@@ -271,7 +271,7 @@ describe("each row's per-launch overrides", () => {
   });
 
   it("each row can choose how hard the agent thinks", () => {
-    expect(KIT).toContain('className="ik-item-effort"');
+    expect(KIT).toMatch(/<Picker\s+className=\{"ik-item-effort" \+ \(effortUsable && effort \? " is-picked" : ""\)\}/);
     for (const [name, src] of Object.entries(TABS)) expect(code(src), name).toContain("effort ? { effort } : {}");
     // A CLI with no effort setting gets a disabled control that says so.
     expect(KIT).toContain('"No effort (" + (effortProvider || "this CLI") + ")"');

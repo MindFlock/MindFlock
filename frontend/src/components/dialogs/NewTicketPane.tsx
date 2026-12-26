@@ -22,6 +22,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api, ApiError } from "../../api/client";
 import { errMsg } from "../../lib/format";
+import { Picker } from "../ui/Picker";
 import { useUi } from "../../state/store";
 import { useMindflockStatus } from "../../state/queries";
 
@@ -321,26 +322,23 @@ export function NewTicketPane({ onClose, brief: firstBrief = "" }: { onClose?: (
           <label className="nt-label" htmlFor="nt-source">
             File on
           </label>
-          <select
+          <Picker
             id="nt-source"
             className="nt-source"
+            label="File on"
             value={source}
             disabled={filing || !sources}
-            onChange={(e) => setSource(e.target.value)}
-          >
-            <option value="">
-              {sources ? (usable.length ? "Choose a source…" : "No source can accept a ticket") : "Loading…"}
-            </option>
-            {(sources || []).map((s) => (
-              // Sources that can't accept a ticket stay on the list, disabled:
-              // "Jira isn't here" and "this Jira source has no project set" are
-              // different problems, and only one of them is the user's to fix.
-              <option key={s.key} value={s.key} disabled={!s.can_create}>
-                {s.label}
-                {s.can_create ? "" : " — unavailable"}
-              </option>
-            ))}
-          </select>
+            onChange={setSource}
+            placeholder={sources ? (usable.length ? "Choose a source…" : "No source can accept a ticket") : "Loading…"}
+            // Sources that can't accept a ticket stay on the list, disabled:
+            // "Jira isn't here" and "this Jira source has no project set" are
+            // different problems, and only one of them is the user's to fix.
+            items={(sources || []).map((s) => ({
+              id: s.key,
+              label: s.label,
+              disabled: s.can_create ? undefined : s.blocker || "unavailable",
+            }))}
+          />
         </div>
       )}
       {chosen && !chosen.can_create && <p className="nt-note">{chosen.blocker}</p>}

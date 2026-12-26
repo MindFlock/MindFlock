@@ -354,12 +354,11 @@
   width: 140px;
 }
 
-.pane-find-near select {
-  font-size: 11px;
-  color: var(--text);
-  background: var(--bg);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
+/* "within N lines" (ui/Picker) at the find bar's small size. */
+.ui-picker.pane-find-within {
+  --ui-field-h: var(--ctl-h-sm);
+  --ui-body: 11px;
+  min-width: 0;
 }
 
 .pane-find-count {

@@ -20,6 +20,7 @@ import {
   sharedCheckoutWarning,
   type PlannedName,
 } from "../newSession";
+import { Picker } from "../../ui/Picker";
 
 type Set<T> = Dispatch<SetStateAction<T>>;
 
@@ -190,10 +191,16 @@ export function StrategyPicker({
   return (
     <label>
       Workspace strategy
-      <select id={id} value={value} onChange={(e) => onChange(e.target.value)}>
-        <option value="worktree">shared base clone (worktree) — fast, default</option>
-        <option value="clone">full clone — standalone</option>
-      </select>
+      <Picker
+        id={id}
+        label="Workspace strategy"
+        value={value}
+        onChange={onChange}
+        items={[
+          { id: "worktree", label: "shared base clone (worktree) — fast, default" },
+          { id: "clone", label: "full clone — standalone" },
+        ]}
+      />
     </label>
   );
 }
@@ -614,9 +621,14 @@ export function GitOptions({
         <label className="nf-base-branch">
           Base branch{" "}
           <span className="muted">— the worktree is cut from it and diffed against it</span>
-          <select id="new-base-branch" disabled value="">
-            <option value="">Loading branches…</option>
-          </select>
+          <Picker
+            id="new-base-branch"
+            label="Base branch"
+            disabled
+            value=""
+            onChange={() => {}}
+            items={[{ id: "", label: "Loading branches…" }]}
+          />
         </label>
       )}
       {worktreeMode && branches?.is_git && branches.branches.length > 0 && (
@@ -628,38 +640,29 @@ export function GitOptions({
           <label className="nf-base-branch">
             Base branch{" "}
             <span className="muted">— the worktree is cut from it and diffed against it</span>
-            <select
+            <Picker
               id="new-base-branch"
+              label="Base branch"
               value={baseBranch}
-              onChange={(e) => setBaseBranch(e.target.value)}
-            >
-              <option value="">
-                {(branches.current || branches.default || "the checked-out branch") +
-                  (branches.current ? " (checked out)" : "")}
-              </option>
-              {branches.branches.some((b) => !b.remote && !b.current) && (
-                <optgroup label="Local">
-                  {branches.branches
-                    .filter((b) => !b.remote && !b.current)
-                    .map((b) => (
-                      <option key={b.name} value={b.name}>
-                        {b.name}
-                      </option>
-                    ))}
-                </optgroup>
-              )}
-              {branches.branches.some((b) => b.remote) && (
-                <optgroup label="Remote">
-                  {branches.branches
-                    .filter((b) => b.remote)
-                    .map((b) => (
-                      <option key={b.name} value={b.name}>
-                        {b.name}
-                      </option>
-                    ))}
-                </optgroup>
-              )}
-            </select>
+              onChange={setBaseBranch}
+              searchPlaceholder="Find a branch…"
+              // Local branches, then remote ones; the group's word rides on
+              // each row as its detail.
+              items={[
+                {
+                  id: "",
+                  label:
+                    (branches.current || branches.default || "the checked-out branch") +
+                    (branches.current ? " (checked out)" : ""),
+                },
+                ...branches.branches
+                  .filter((b) => !b.remote && !b.current)
+                  .map((b) => ({ id: b.name, label: b.name, detail: "Local" })),
+                ...branches.branches
+                  .filter((b) => b.remote)
+                  .map((b) => ({ id: b.name, label: b.name, detail: "Remote" })),
+              ]}
+            />
             {branches.truncated && <span className="muted">Showing the first 200 branches.</span>}
           </label>
           {canContinue && remoteBranchName(baseBranch) && (

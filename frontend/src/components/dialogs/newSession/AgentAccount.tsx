@@ -1,16 +1,14 @@
 /** The New form's Agent / Account / Model fields, and the account pick that
  * steers the agent. */
 
-import { useState, type Dispatch, type MutableRefObject, type SetStateAction } from "react";
+import type { Dispatch, MutableRefObject, SetStateAction } from "react";
 import { api } from "../../../api/client";
 import type { AuthProfile, AuthProfilesResponse } from "../../../api/types";
 import { openSettings } from "../../../lib/openSettings";
+import { Picker } from "../../ui/Picker";
 import { modelLabel, type InstalledMap, type Provider } from "../newSession";
 
 type Set<T> = Dispatch<SetStateAction<T>>;
-
-/** The Agent list's "More agents…" row (never a provider name). */
-const MORE_AGENTS = "\u0000more-agents";
 
 export interface AccountCtx {
   authProfiles: AuthProfilesResponse | undefined;
@@ -87,9 +85,9 @@ export function AgentFields({
   closeDialog,
   foldMissing = false,
 }: {
-  /** List only the agents installed here (and the one chosen), with a
-   * "More agents…" row that shows the rest — a fresh machine has one agent
-   * and six "(not installed)" rows otherwise. */
+  /** List only the agents installed here (and the one chosen), the rest
+   * folded into one "Not installed · N more" row that unfolds them — a fresh
+   * machine has one agent and six "(not installed)" rows otherwise. */
   foldMissing?: boolean;
   /** Whose fields: "new" (the New form) or "tpl" (a template's editor). */
   scope?: string;
@@ -111,11 +109,10 @@ export function AgentFields({
   setAccount?(id: string, agentNow?: string): void;
   closeDialog(): void;
 }) {
-  const [showAll, setShowAll] = useState(false);
   const hidden = (p: Provider) =>
-    foldMissing && !showAll && !!installed && installed[p.name] === false && p.name !== program;
+    foldMissing && !!installed && installed[p.name] === false && p.name !== program;
   const shown = providers.filter((p) => !hidden(p));
-  const folded = providers.length - shown.length;
+  const folded = providers.filter(hidden);
   return (
     <>
       {/* Divs with a <label> for the words only: Manage is a button, and
@@ -136,30 +133,28 @@ export function AgentFields({
             Manage
           </button>
         </span>
-        <select
+        <Picker
           id={scope + "-program"}
+          label="Agent"
           title={defaultLabel ? "The agent each session from this template runs" : "The agent this session runs"}
           value={program}
-          onChange={(e) => {
-            if (e.target.value === MORE_AGENTS) {
-              setShowAll(true);
-              return;
-            }
-            setAgent(e.target.value);
-          }}
-        >
-          {defaultLabel !== undefined && <option value="">{defaultLabel}</option>}
-          {!providers.some((p) => p.name === program) && program && (
-            <option value={program}>{program}</option>
-          )}
-          {shown.map((p) => (
-            <option key={p.name} value={p.name}>
-              {p.name}
-              {installed && installed[p.name] === false ? " (not installed)" : ""}
-            </option>
-          ))}
-          {folded > 0 && <option value={MORE_AGENTS}>More agents… ({folded} not installed)</option>}
-        </select>
+          onChange={setAgent}
+          searchPlaceholder="Find an agent…"
+          items={[
+            ...(defaultLabel !== undefined ? [{ id: "", label: defaultLabel }] : []),
+            ...(!providers.some((p) => p.name === program) && program ? [{ id: program, label: program }] : []),
+            ...shown.map((p) => ({
+              id: p.name,
+              label: p.name + (installed && installed[p.name] === false ? " (not installed)" : ""),
+            })),
+          ]}
+          // The folded ones stay pickable (Create then says to install it).
+          unusable={
+            folded.length
+              ? { label: "Not installed", items: folded.map((p) => ({ id: p.name, label: p.name })), onPick: (it) => setAgent(it.id) }
+              : undefined
+          }
+        />
       </div>
       {/* Accounts are THIS device's logins; a session on another
           device signs in with that device's own. */}
@@ -180,27 +175,26 @@ export function AgentFields({
               Manage
             </button>
           </span>
-          <select
+          <Picker
             id="new-account"
+            label="Account"
             title="Which identity this session's CLI runs as"
-            value={profileId}
-            onChange={(e) => {
+            value={profileId ?? ""}
+            onChange={(id) => {
               if (pendingProfile) pendingProfile.current = null;
-              setAccount(e.target.value);
+              setAccount(id);
             }}
-          >
-            <option value="">
-              {authProfiles?.default_profile
-                ? `App default (${authProfiles.default_profile})`
-                : "App default (CLI's own login)"}
-            </option>
-            <option value="default">CLI's own login</option>
-            {(authProfiles?.profiles || []).map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.label || p.id}
-              </option>
-            ))}
-          </select>
+            items={[
+              {
+                id: "",
+                label: authProfiles?.default_profile
+                  ? `App default (${authProfiles.default_profile})`
+                  : "App default (CLI's own login)",
+              },
+              { id: "default", label: "CLI's own login" },
+              ...(authProfiles?.profiles || []).map((p) => ({ id: p.id, label: p.label || p.id })),
+            ]}
+          />
         </div>
       )}
     </>
@@ -257,25 +251,23 @@ export function ModelRow({
         <div className="nf-quick">
           <label className="nf-agent" style={{ flex: 1 }}>
             <span className="nf-agent-head">Model</span>
-            <select
+            <Picker
               id="new-model"
+              label="Model"
               title="The model this session starts on. Default sends nothing: the agent uses whatever it normally uses."
               value={profileModel}
-              onChange={(e) => setProfileModel(e.target.value)}
-            >
-              {/* "" sends NO profile_model: never a pin nobody chose. */}
-              <option value="">{accountPin ? `Default (${accountPin})` : "Default (agent's own)"}</option>
-              {/* A value from elsewhere (not one of this agent's) stays
-                  VISIBLE and selected, never shown as Default while sent. */}
-              {profileModel && !agentModels.includes(profileModel) && (
-                <option value={profileModel}>{profileModel} (custom)</option>
-              )}
-              {agentModels.map((m) => (
-                <option key={m} value={m}>
-                  {modelLabel(m)}
-                </option>
-              ))}
-            </select>
+              onChange={setProfileModel}
+              items={[
+                // "" sends NO profile_model: never a pin nobody chose.
+                { id: "", label: accountPin ? `Default (${accountPin})` : "Default (agent's own)" },
+                // A value from elsewhere (not one of this agent's) stays
+                // VISIBLE and selected, never shown as Default while sent.
+                ...(profileModel && !agentModels.includes(profileModel)
+                  ? [{ id: profileModel, label: `${profileModel} (custom)` }]
+                  : []),
+                ...agentModels.map((m) => ({ id: m, label: modelLabel(m) })),
+              ]}
+            />
           </label>
         </div>
       )}
@@ -284,31 +276,27 @@ export function ModelRow({
           <label className="nf-agent" style={{ flex: 1 }}>
             <span className="nf-agent-head">Model</span>
             {(profileModels[profileId] || []).length ? (
-              <select
+              <Picker
                 id="new-account-model"
+                label="Model"
                 title="Model this session runs on (through the selected account)"
                 value={profileModel}
-                onChange={(e) => setProfileModel(e.target.value)}
-              >
-                <option value="">
-                  {selectedProfile.model
-                    ? `Account default (${selectedProfile.model})`
-                    : "Account default"}
-                </option>
-                {/* A value typed before the catalog landed (or absent from
-                    it) stays VISIBLE and selected — coercing the display
-                    to "Account default" while still submitting it would
-                    launch a model the form no longer shows. */}
-                {profileModel &&
-                  !(profileModels[profileId] || []).includes(profileModel) && (
-                    <option value={profileModel}>{profileModel} (custom)</option>
-                  )}
-                {(profileModels[profileId] || []).map((m) => (
-                  <option key={m} value={m}>
-                    {m}
-                  </option>
-                ))}
-              </select>
+                onChange={setProfileModel}
+                items={[
+                  {
+                    id: "",
+                    label: selectedProfile.model ? `Account default (${selectedProfile.model})` : "Account default",
+                  },
+                  // A value typed before the catalog landed (or absent from
+                  // it) stays VISIBLE and selected — coercing the display
+                  // to "Account default" while still submitting it would
+                  // launch a model the form no longer shows.
+                  ...(profileModel && !(profileModels[profileId] || []).includes(profileModel)
+                    ? [{ id: profileModel, label: `${profileModel} (custom)` }]
+                    : []),
+                  ...(profileModels[profileId] || []).map((m) => ({ id: m, label: m })),
+                ]}
+              />
             ) : (
               <input
                 id="new-account-model"

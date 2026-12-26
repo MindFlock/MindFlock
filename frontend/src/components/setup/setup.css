@@ -416,7 +416,7 @@
 .setup-checklist .setup-agent-pick-label {
   font-weight: 600;
 }
-.setup-checklist .setup-agent-pick select {
+.setup-checklist .setup-agent-pick .ui-picker {
   max-width: 100%;
 }
 .setup-checklist .setup-agent-pick .setup-hint {

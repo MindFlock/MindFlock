@@ -100,10 +100,6 @@
   color: var(--muted);
 }
 
-.past-session .past-agent select {
-  width: auto;
-}
-
 .past-session .past-memory {
   margin: 0;
   font-size: 12px;

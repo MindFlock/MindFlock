@@ -29,6 +29,7 @@ import {
 import { useFolderPickerWhile } from "../../../lib/folderPicker";
 import { Elapsed } from "./FooterActions";
 import { useUi } from "../../../state/store";
+import { Picker } from "../../ui/Picker";
 
 type Set<T> = Dispatch<SetStateAction<T>>;
 
@@ -639,28 +640,24 @@ export function DescribeSection({
             // Typed tasks need a folder; tickets bring their own (the
             // source's repo).
             <span className="rt-repo-pick">
-              <select
+              <Picker
                 id="new-run-repo"
                 className="rt-repo"
+                label="Tasks start in"
                 value={runBrowse ? BROWSE_VALUE : repoPath}
                 title={repoPath + " — each gets its own worktree there"}
-                onChange={(e) => {
+                onChange={(v) => {
                   // "Browse…" opens the folder browser right here, so
                   // ANY folder can be the one — not only a suggestion.
-                  if (e.target.value === BROWSE_VALUE) {
+                  if (v === BROWSE_VALUE) {
                     setRunBrowse(true);
                     return;
                   }
                   setRunBrowse(false);
-                  folderDo({ t: "user-set", path: e.target.value });
+                  folderDo({ t: "user-set", path: v });
                 }}
-              >
-                {runRepoOptions(repoPath, suggestions, leafName).map((o) => (
-                  <option key={o.value} value={o.value}>
-                    {o.label}
-                  </option>
-                ))}
-              </select>
+                items={runRepoOptions(repoPath, suggestions, leafName).map((o) => ({ id: o.value, label: o.label }))}
+              />
             </span>
           ) : null
         }

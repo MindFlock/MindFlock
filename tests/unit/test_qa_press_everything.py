@@ -267,3 +267,24 @@ def test_a_press_writes_what_the_page_said():
         and "'.ui-toast, [role=status], [role=alert]'" in src
     )
     assert 'rec["said"] = said[:3]' in src
+
+
+def test_fake_tickets_answer_only_the_two_reads_in_the_browser():
+    listing = qa.fake_answer("GET", "/api/tickets?fresh=1")
+    assert listing["sources"] == ["acme"]
+    assert {t["bucket"] for t in listing["tickets"]} <= set(listing["buckets"])
+    assert len(listing["tickets"]) == 5
+    sources = qa.fake_answer("GET", "/api/settings/ticketing/sources")
+    assert sources["sources"][0]["id"] == "acme"
+    # Writes and everything else go to the server as usual.
+    assert qa.fake_answer("POST", "/api/tickets/start") is None
+    assert qa.fake_answer("GET", "/api/tickets/claims") is None
+    assert qa.fake_answer("GET", "/api/instances") is None
+
+
+def test_a_resumed_run_keeps_to_max_views():
+    """--resume walks into what an earlier run reached; the addresses it
+    navigated to count against --max-views like new ones."""
+    src = _SCRIPT.read_text()
+    resumed = src.split("if kkey in self.resumed:")[1].split("continue")[0]
+    assert "self.a.max_views" in resumed
