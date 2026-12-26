@@ -1082,6 +1082,8 @@ export function NewSessionDialog() {
     fasttrackDefault: config?.fasttrack_default,
     // What ONE session starts on: Settings' default route for new sessions.
     defaultRoute: config?.default_route,
+    // Where "Ask me before it ships" starts (Settings › Routes & checks).
+    askFirstDefault: config?.ship_ask_first,
     // The "Set it up myself" form makes ONE session: it starts Off.
     single: page !== 1,
     batch: page === 1 && batch,

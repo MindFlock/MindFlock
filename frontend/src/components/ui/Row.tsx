@@ -50,17 +50,20 @@ export type RowProps = {
   chips?: (string | ReactNode)[];
   /** The deep-link target id (`#<id>`). */
   id?: string;
+  /** The registry id (`group.field`) of a row whose `id` is a screen's own:
+   * search and Changed from default land on it by this (ui/Card revealRow). */
+  setting?: string;
   children?: ReactNode;
   className?: string;
 };
 
-export function Row({ label, help, default: dflt, chips, id, children, className }: RowProps) {
+export function Row({ label, help, default: dflt, chips, id, setting, children, className }: RowProps) {
   const auto = useId();
   const labelId = auto + "-label";
   const helpText = rowHelpText(help, dflt);
   const helpId = helpText ? auto + "-help" : undefined;
   return (
-    <div id={id} className={"ui-row" + (className ? " " + className : "")} data-ui-row="">
+    <div id={id} className={"ui-row" + (className ? " " + className : "")} data-ui-row="" data-setting={setting && setting !== id ? setting : undefined}>
       <div className="ui-row-text">
         <div className="ui-row-head">
           <span id={labelId} className="ui-row-label">

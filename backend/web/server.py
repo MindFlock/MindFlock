@@ -5180,6 +5180,12 @@ def get_config(request: Request) -> JSONResponse:
             # fast-track default above, as its route).
             "default_route": _default_route(),
             "batch_route": _lanes.route_of_lane(_fasttrack_default()),
+            # The percent a schedule's "Skip when usage is over" turns on at
+            # (Settings › New work › Schedule).
+            "schedule_usage_skip": _template_schedule_usage_skip(),
+            # Where New's "Ask me before it ships" starts (Settings › Routes &
+            # checks).
+            "ship_ask_first": _ship_ask_first(),
             # A guest link (backend.web.core.guests): {label, sessions} — the
             # rail crosses out every other session; None for the owner.
             "guest": _guests.public_scope(request),
@@ -13507,6 +13513,21 @@ async def instance_set_lane(title: str, payload: Optional[dict] = None) -> JSONR
             "autopilot": _autopilot_dto(title),
         }
     )
+
+
+def _ship_ask_first() -> bool:
+    try:
+        from backend.config import settings as _settings
+
+        return _settings.load_settings().repository.ship_ask_first is True
+    except Exception:  # noqa: BLE001 — New starts unticked, as in 0.24
+        return False
+
+
+def _template_schedule_usage_skip() -> int:
+    from backend.web.core import template_schedule as _ts
+
+    return _ts.usage_skip_default()
 
 
 def _default_route() -> str:

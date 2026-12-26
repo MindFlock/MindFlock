@@ -806,6 +806,10 @@ class RepositorySettings:
     # it (or to tell the user when it is a conflict that needs their call).
     # Defaults on, so only the OFF state is ever written.
     fasttrack_failure_notes: bool = True
+    # Settings › Routes & checks "Ask me before it ships" (SPEC §9.3): where
+    # the New dialog's toggle of the same name starts. Off (0.24's start: the
+    # toggle always started unticked); a session's own toggle still wins.
+    ship_ask_first: bool = False
     #: The repos Verify tracks, as ``owner/name`` slugs — the same spelling
     #: :attr:`GithubSettings.repos` uses, because it is the same kind of thing: a
     #: GitHub repo somebody CONFIGURED by typing its name. MEMBERSHIP IS THE
@@ -959,6 +963,8 @@ class RepositorySettings:
             d["precommit_retry_hooks"] = self.precommit_retry_hooks
         if not self.fasttrack_failure_notes:
             d["fasttrack_failure_notes"] = False
+        if self.ship_ask_first:
+            d["ship_ask_first"] = True
         # Same emit-on-deviation rule as `github.repos` / `github.repo_settings`,
         # whose shape these two copy: an empty list and an empty map are not
         # written at all, and the coercer below has already dropped every block
@@ -1016,6 +1022,7 @@ class RepositorySettings:
             default_route=str(d.get("default_route", "") or "").strip(),
             precommit_retry_hooks=str(d.get("precommit_retry_hooks", "") or ""),
             fasttrack_failure_notes=d.get("fasttrack_failure_notes", True) is not False,
+            ship_ask_first=d.get("ship_ask_first") is True,
             verify_repos=_str_list(d.get("verify_repos")),
             verify_repo_settings=_verify_repo_settings(d.get("verify_repo_settings")),
             # Absent => on. Only an explicit `false` pauses it, so a settings
@@ -2488,6 +2495,15 @@ class VoiceSettings:
         )
 
 
+#: ``flights.schedule_usage_skip``'s default: the percent 0.24 turned a
+#: schedule's "Skip when usage is over" on at.
+SCHEDULE_USAGE_SKIP_DEFAULT = 80
+
+#: ``flights.schedule_failures``'s choices: "" = Needs you, "bell" = only the
+#: bell.
+SCHEDULE_FAILURES = ("", "bell")
+
+
 @dataclass
 class FlightsSettings:
     """Routes (flights, docs/flights.md) the app picks for you.
@@ -2497,19 +2513,46 @@ class FlightsSettings:
     (:func:`backend.web.core.pr_review.run_pr_review`, ``POST
     /api/pr-review``, MCP ``run_pr_review``). Empty = none configured: the
     action then needs a route named per call.
+
+    ``schedule_usage_skip``: the percent a schedule's "Skip when usage is
+    over" uses when it is turned on without a number of its own (Settings ›
+    New work › Schedule, SPEC §8.6). A schedule that already holds a percent
+    keeps it; 0.24 turned it on at 80, which is the default, so nothing an
+    updating user set changes.
+
+    ``schedule_failures``: where a scheduled run that failed or did not start
+    is told: ``""`` (the default) a card in Needs you, as 0.24 did, or
+    ``"bell"`` only in the bell (Incoming › Scheduled still lists it).
     """
 
     pr_review_plan: str = ""
+    schedule_usage_skip: int = SCHEDULE_USAGE_SKIP_DEFAULT
+    schedule_failures: str = ""
 
     def to_dict(self) -> dict:
         d: dict = {}
         if self.pr_review_plan:
             d["pr_review_plan"] = self.pr_review_plan
+        if self.schedule_usage_skip != SCHEDULE_USAGE_SKIP_DEFAULT:
+            d["schedule_usage_skip"] = self.schedule_usage_skip
+        if self.schedule_failures:
+            d["schedule_failures"] = self.schedule_failures
         return d
 
     @classmethod
     def from_dict(cls, d: dict) -> "FlightsSettings":
-        return cls(pr_review_plan=str(d.get("pr_review_plan") or "").strip()[:120])
+        try:
+            pct = int(round(float(d.get("schedule_usage_skip"))))
+        except (TypeError, ValueError):
+            pct = SCHEDULE_USAGE_SKIP_DEFAULT
+        if not 1 <= pct <= 100:
+            pct = SCHEDULE_USAGE_SKIP_DEFAULT
+        failures = str(d.get("schedule_failures") or "").strip()
+        return cls(
+            pr_review_plan=str(d.get("pr_review_plan") or "").strip()[:120],
+            schedule_usage_skip=pct,
+            schedule_failures=failures if failures in SCHEDULE_FAILURES else "",
+        )
 
 
 #: ``updates.mode``'s choices (:mod:`backend.web.core.self_update`).

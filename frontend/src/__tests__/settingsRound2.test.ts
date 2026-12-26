@@ -166,12 +166,12 @@ describe("Agents screen", () => {
     expect(codingSrc).toContain("placeholder={flagsPlaceholder(provider)}");
   });
 
-  it("answers 'how many at once' plainly; the ticket limit is Intake's, linked", () => {
+  it("answers 'how many at once' plainly; the ticket limit is New work's, linked", () => {
     expect(codingSrc).toContain('id="coding-sessions-at-once"');
-    // engine.max_sessions lives once, in Intake › Auto-start (settingsScreens pins it).
+    // engine.max_sessions is New work › Ticket sessions' row (T-071); this one links to it.
     expect(codingSrc).not.toContain('field="max_sessions"');
     expect(codingSrc).toMatch(
-      /<Row\s+id="coding-ticket-sessions-at-once"\s+label="Ticket sessions at once"[\s\S]{0,300}openIntakeAt\("autostart", "#ik-max-sessions-row"\)/
+      /<Row\s+id="coding-ticket-sessions-at-once"\s+label="Ticket sessions at once"[\s\S]{0,300}openSettingRow\("new-work", "engine\.max_sessions"\)/
     );
     // The agent limit itself is a live box now (general.max_live_agents, This computer).
     expect(codingSrc).toMatch(/id="coding-sessions-at-once"\s+group="general"\s+field="max_live_agents"\s+chips=\{\["This computer"\]\}/);

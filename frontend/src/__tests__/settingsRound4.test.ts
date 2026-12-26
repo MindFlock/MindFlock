@@ -206,9 +206,11 @@ describe("Workspace: where worktrees live", () => {
     expect(w()).toContain("pathsUrl(typed === stored ? undefined : typed)");
     expect(w()).toContain('id="workspace-dir-check"');
   });
-  it("points at Intake for worktree/clone (moved there with the rest of ticket setup)", () => {
+  it("worktree/clone is New work's live row now; Workspace's pointer retired (T-071)", () => {
     expect(w()).not.toMatch(/group="engine"\s+field="mode"/);
-    expect(w()).toMatch(/<Row\s+id="workspace-copy-mode"[\s\S]{0,400}openIntakeAt\("autostart", "#ik-copy-mode"\)/);
+    expect(w()).not.toContain('id="workspace-copy-mode"');
+    expect(w()).not.toContain("openIntakeAt");
+    expect(code("components/settings/screens/NewWork.tsx")).toMatch(/group="engine"\s+field="mode"/);
     expect(code("components/settings/screens/Advanced.tsx")).not.toContain('field="mode"');
     expect(code("components/intake/AutoStartSwitches.tsx")).toMatch(/group="engine"\s+field="mode"/);
   });

@@ -231,6 +231,8 @@ type RowActs = {
   onPause(paused: boolean): void;
   /** Skip when usage is over: the percent to skip at (0 = off). */
   onUsageSkip?: (pct: number) => void;
+  /** The percent it turns on at (Settings › New work › Schedule). */
+  usageSkipDefault?: number;
   /** Edit… — the whole setup (a route has its Starts row instead). */
   onEdit?: () => void;
   /** null: it can't be deleted (a built-in route) — with why. */
@@ -239,7 +241,9 @@ type RowActs = {
 };
 
 /** "Skip when usage is over" turned on without a number (SPEC §8.4.2 [80%];
- * the server's USAGE_SKIP_DEFAULT). */
+ * the server's USAGE_SKIP_DEFAULT). The person's own percent comes from
+ * Settings › New work › Schedule (/api/config `schedule_usage_skip`, the
+ * view's `usageSkipDefault`); this is what is used before it is known. */
 export const USAGE_SKIP_DEFAULT = 80;
 
 /** Run now ▾'s menu for a row on a timer (SPEC §8.4.2): Edit schedule…,
@@ -262,13 +266,14 @@ export function timerMenu(t: Template, info: TemplateRunInfo, acts: RowActs, now
   const usageSkip = Number(t.schedule?.usage_skip) || 0;
   if (acts.onUsageSkip && !info.once_done) {
     const set = acts.onUsageSkip;
+    const dflt = acts.usageSkipDefault || USAGE_SKIP_DEFAULT;
     out.push({
       id: "usage-skip",
-      label: "Skip when usage is over " + (usageSkip || USAGE_SKIP_DEFAULT) + "%",
+      label: "Skip when usage is over " + (usageSkip || dflt) + "%",
       checked: usageSkip > 0,
       sub: usageSkip > 0 ? "A scheduled run waits for the next time when its account is that full" : undefined,
       disabled: acts.busy ? "saving…" : undefined,
-      onSelect: () => set(usageSkip > 0 ? 0 : USAGE_SKIP_DEFAULT),
+      onSelect: () => set(usageSkip > 0 ? 0 : dflt),
     });
   }
   if (acts.onEdit) out.push({ id: "edit", label: "Edit…", icon: "edit", detail: "folder, agent, task", onSelect: acts.onEdit });
@@ -556,6 +561,7 @@ export function ScheduledTabView(p: ScheduledTabViewProps) {
           onSkip: (until) => p.onSkipPlan?.(e.f, until),
           onPause: (v) => p.onPausePlan?.(e.f, v),
           onUsageSkip: p.onUsageSkipPlan ? (pct) => p.onUsageSkipPlan?.(e.f, pct) : undefined,
+          usageSkipDefault: p.usageSkipDefault,
           onDelete: builtin ? null : () => p.onAskDeletePlan?.(e.f),
           busy: p.planFlagging === e.f.id,
         }
@@ -564,6 +570,7 @@ export function ScheduledTabView(p: ScheduledTabViewProps) {
           onSkip: (until) => p.onSkip?.(t.name, until),
           onPause: (v) => p.onPause?.(t.name, v),
           onUsageSkip: p.onUsageSkip ? (pct) => p.onUsageSkip?.(t.name, pct) : undefined,
+          usageSkipDefault: p.usageSkipDefault,
           onEdit: () => p.dispatch({ t: "edit", name: t.name }),
           onDelete: () => p.dispatch({ t: "ask-delete", name: t.name }),
           busy: p.flagging === t.name,

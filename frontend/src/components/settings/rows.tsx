@@ -33,6 +33,8 @@ export function savedAt(id?: string): boolean {
 
 type Common = {
   id?: string;
+  /** The registry id when `id` is the screen's own (ui/Row `setting`). */
+  setting?: string;
   label: ReactNode;
   help?: string;
   chips?: (string | ReactNode)[];

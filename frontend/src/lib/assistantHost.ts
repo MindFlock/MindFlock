@@ -84,6 +84,8 @@ export const ASSISTANT_SETTINGS_SCREENS: Record<Exclude<ScreenKey, "traffic">, s
   spending: "Spending",
   localmodel: "Local model",
   orchestration: "Agent teams",
+  newwork: "Tickets, ideas and schedule",
+  routeschecks: "Routes & checks",
   workspace: "Workspace",
   ide: "Editor",
   cleanup: "Disk cleanup",

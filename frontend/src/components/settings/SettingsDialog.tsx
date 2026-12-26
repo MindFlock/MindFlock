@@ -16,10 +16,10 @@
  * the same places as the nav. A section shows its screens one under the
  * other; a `drill` screen is a row at the section's foot that opens on its own
  * (`#settings/health/logs`); a `bare` screen draws its own cards (ui/Card),
- * so it gets no head of its own. A section with no screen of its own draws
- * its rows from the registry (SectionRows.tsx: New work, Routes & checks),
- * live where they are kept in settings.json, and a button to the place that
- * edits the rest (Incoming, the Routes page).
+ * so it gets no head of its own. New work and Routes & checks draw their
+ * cards from the registry (NewWork.tsx, RoutesChecks.tsx on SectionRows'
+ * RegistryCard): live where a value is kept here, and a button to the place
+ * that edits the rest (Incoming, the Routes page).
  *
  * Ticketing, PR review and issue handling used to be screens here. They moved
  * to the Intake dialog; their old screen keys still route: `gotoScreen(
@@ -64,6 +64,8 @@ import { Extensions } from "./screens/Extensions";
 import { Experimental } from "./screens/Experimental";
 import { Traffic } from "./screens/Traffic";
 import { Keyboard } from "./screens/Keyboard";
+import { NewWork } from "./screens/NewWork";
+import { RoutesChecks } from "./screens/RoutesChecks";
 
 export interface ScreenProps {
   active: boolean;
@@ -105,6 +107,10 @@ export const SCREENS = [
   { key: "localmodel", label: "Local model", lede: "Run an agent on a model on this computer: no key, nothing leaves it.", el: (p) => <LocalModel {...p} /> },
   { key: "orchestration", label: "Agent teams", lede: "Let agents see each other, send messages and start workers.", el: (p) => <AgentOrchestration {...p} /> },
   { key: "connections", label: "Connections", lede: "GitHub, your ticket tracker and your agent: what MindFlock talks to.", term: "GitHub & trackers", el: (p) => <Connections {...p} /> },
+  // The two work sections (SPEC §8.6, §9.3, T-071): their own screens since
+  // 1.0 (they were the registry's rows under a door card).
+  { key: "newwork", label: "Tickets, ideas and schedule", lede: "Tickets, ideas, sending tasks and the schedule.", el: (p) => <NewWork {...p} /> },
+  { key: "routeschecks", label: "Routes & checks", lede: "How far work goes by itself, and how it is checked.", el: (p) => <RoutesChecks {...p} /> },
   { key: "workspace", label: "Workspace", lede: "Folders, branches and shipping.", term: "Projects & git", el: (p) => <Workspace {...p} /> },
   { key: "ide", label: "Editor", lede: "The editor that opens a session's folder.", term: "IDE", el: (p) => <Ide {...p} /> },
   { key: "cleanup", label: "Disk cleanup", lede: "Free disk space: remove the copies of your projects (worktrees) that agents leave behind, only when no work would be lost.", term: "git worktrees", el: (p) => <Cleanup {...p} /> },
@@ -216,10 +222,6 @@ export interface SettingsPart {
   bare?: boolean;
 }
 
-/** Where the editor of a section without a screen of its own lives. The
- * section draws its registry rows (SectionRows.tsx) and a button there. */
-export type SettingsDoor = "incoming" | "routes";
-
 export interface SettingsSectionDef {
   id: string;
   group: SettingsGroupId;
@@ -227,7 +229,6 @@ export interface SettingsSectionDef {
   icon: IconName;
   lede: string;
   parts?: readonly SettingsPart[];
-  door?: SettingsDoor;
 }
 
 /** The sections (SPEC §9.3), in nav order. Ids, labels and ledes are the
@@ -270,8 +271,8 @@ export const SECTIONS = [
     parts: [{ screen: "accounts", bare: true }, { screen: "spending", title: "Spending", bare: true }],
   },
   { id: "agent-teams", group: "agents", label: "Agent teams", icon: "flock", lede: "Workers that sessions start, and the tools they share.", parts: [{ screen: "orchestration", bare: true }] },
-  { id: "new-work", group: "work", label: "New work", icon: "incoming", lede: "Tickets, ideas, sending tasks and the schedule.", door: "incoming" },
-  { id: "routes", group: "work", label: "Routes & checks", icon: "route", lede: "How far work goes by itself, and how it is checked.", door: "routes" },
+  { id: "new-work", group: "work", label: "New work", icon: "incoming", lede: "Tickets, ideas, sending tasks and the schedule.", parts: [{ screen: "newwork", bare: true }] },
+  { id: "routes", group: "work", label: "Routes & checks", icon: "route", lede: "How far work goes by itself, and how it is checked.", parts: [{ screen: "routeschecks", bare: true }] },
   {
     id: "projects-git",
     group: "work",

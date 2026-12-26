@@ -23,17 +23,15 @@
  * see it, and leaving returns to the card.
  *
  * A section's content is its screens (SettingsDialog.tsx SCREENS), one under
- * the other, or, for a section with no screen of its own (New work, Routes &
- * checks), its registry rows (SectionRows.tsx) and a button to where
- * the rest is edited. Every section is always in the nav; there is no basic
+ * the other (New work and Routes & checks have theirs since T-071:
+ * NewWork.tsx, RoutesChecks.tsx). Every section is always in the nav; there is no basic
  * mode (SPEC §9.1). */
 
 import { useEffect, useLayoutEffect, useMemo, useRef, type RefObject } from "react";
 import { DEFAULT_SETTINGS_SCREEN, showSettingsPlace } from "../../lib/openSettings";
 import { lastSettingsScreen, rememberSettingsScreen } from "../../lib/settingsLastScreen";
-import { openRoutesView } from "../../lib/viewMode";
 import { usedLine, usedNote } from "../../lib/repoBranches";
-import { changedSettings, scopeChip, whereLine, type SettingDef } from "../../lib/settingsSchema";
+import { changedSettings, scopeChip, whereLine } from "../../lib/settingsSchema";
 import { normalizeRepo } from "../../lib/repoBranches";
 import { useUi } from "../../state/store";
 import { Modal } from "../Modal";
@@ -52,15 +50,12 @@ import {
   SCREENS,
   stackedParts,
   type ScreenProps,
-  type SettingsDoor,
   type SettingsPart,
   type SettingsPlace,
   type SettingsSectionDef,
 } from "./SettingsDialog";
 import { repoName, SettingsNav, useKnownRepos, useSettingsSchema } from "./SettingsNav";
 import { noteTouched } from "./savedCue";
-import { SectionRows, type SurfaceDoor } from "./SectionRows";
-import { ROUTE_ROWS } from "./screens/Workspace";
 import { SettingsCtx, useSettings, useSettingsModel } from "./useSettings";
 
 /** Where the page lands for `target`: the place it names, else where you
@@ -109,23 +104,6 @@ function PageHead({ crumb, title, lede, help }: { crumb: React.ReactNode; title:
     </header>
   );
 }
-
-/** The doors of the sections whose editor lives elsewhere: a card that
- * leads the section's registry rows. */
-const DOORS: Record<SettingsDoor, { card: string; label: string; line: string; button: string }> = {
-  incoming: {
-    card: "Where new work comes from",
-    label: "Sources",
-    line: "Ticket sources, pull requests and issues are set in Incoming",
-    button: "Edit in Incoming",
-  },
-  routes: {
-    card: "Routes",
-    label: "Make or change a route",
-    line: "Routes are made and changed on the Routes page",
-    button: "Open Routes",
-  },
-};
 
 export function SettingsPage({ onOpenSysLogsPane }: { onOpenSysLogsPane?: () => void }) {
   const open = useUi((s) => s.openDialog === "settings");
@@ -200,23 +178,6 @@ export function SettingsPage({ onOpenSysLogsPane }: { onOpenSysLogsPane?: () => 
     },
   };
 
-  const openDoor = (d: SettingsDoor) => {
-    if (d === "incoming") openDialogFor("intake");
-    else {
-      closeDialog();
-      openRoutesView();
-    }
-  };
-  // Where a registry row edited outside Settings opens (SectionRows).
-  const surfaceDoors: Partial<Record<SettingDef["editor_surface"], SurfaceDoor>> = {
-    incoming: { label: "Edit in Incoming", open: () => openDoor("incoming") },
-    routes: { label: "Open Routes", open: () => openDoor("routes") },
-    keyboard: { label: "Open", open: () => go("keyboard") },
-    layout: { label: "Customize…", open: () => openDialogFor("customize") },
-    accounts: { label: "Open", open: () => go("accounts") },
-    project: { label: "Open", open: () => go("projects-git") },
-  };
-
   const part = (p: SettingsPart, head: boolean) => (
     <ScreenSection key={p.screen} screen={p.screen} title={p.title} head={head && !p.bare} props={props} />
   );
@@ -253,22 +214,7 @@ export function SettingsPage({ onOpenSysLogsPane }: { onOpenSysLogsPane?: () => 
           title={section.label}
           lede={section.lede}
         />
-        {section.door ? (
-          <SectionRows
-            section={section.id}
-            doors={surfaceDoors}
-            custom={section.id === "routes" ? ROUTE_ROWS : undefined}
-            lead={
-              <Card title={DOORS[section.door].card}>
-                <Row id={"door-" + section.door} label={DOORS[section.door].label} help={DOORS[section.door].line}>
-                  <Button size="sm" data-door={section.door} onClick={() => openDoor(section.door!)}>
-                    {DOORS[section.door].button}
-                  </Button>
-                </Row>
-              </Card>
-            }
-          />
-        ) : model.status === "ready" ? (
+        {model.status === "ready" ? (
           <>
             {stacked.map((p) => part(p, stacked.length > 1))}
             {drills.length ? (
@@ -333,12 +279,12 @@ export function SettingsPage({ onOpenSysLogsPane }: { onOpenSysLogsPane?: () => 
               {/* Until the settings document has loaded, fields would read
                   empty and switches off — values that aren't real. Say so
                   instead of showing them. */}
-              {model.status === "loading" && place.kind === "section" && !section?.door && (
+              {model.status === "loading" && place.kind === "section" && (
                 <p className="set-hint" id="settings-load-state" role="status">
                   Loading settings…
                 </p>
               )}
-              {model.status === "error" && place.kind === "section" && !section?.door && (
+              {model.status === "error" && place.kind === "section" && (
                 <p className="set-hint" id="settings-load-state" role="alert">
                   Couldn't read settings.{" "}
                   <button type="button" className="linklike" onClick={() => void model.reload()}>
