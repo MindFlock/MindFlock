@@ -708,16 +708,23 @@ export function fixFace(fix: StepFix): string {
   return "Agent fixing · round " + fix.round;
 }
 
-/** The line's return wires back to the agent: for every stop of `line` with
- * a return mark (`ret`), an edge from it back to its `to` — an Agent stop
- * drawn before it, else the session tile (`head`). With no head and no such
- * stop it draws none. */
+/** The line's return wires back to the agent: for the stop of `line` whose
+ * fix round is running now (its return mark `ret` shows "fixing": it failed
+ * and the agent is fixing it), an edge from it back to its `to` — an Agent
+ * stop drawn before it, else the session tile (`head`). With no head and no
+ * such stop it draws none.
+ *
+ * Only while a fix round really runs (judge finding 5, SPEC §7.2 "Lanes are
+ * straight"): a route that has a fix loop and went well stays a straight
+ * line — a dashed curve back to the agent read as "this goes round again",
+ * the fault the owner hit in the old version. The stop keeps its mark, so
+ * its popover still says a failure goes back to the agent. */
 export function returnEdges(line: readonly DiagramNode[], head?: string): DiagramEdge[] {
   const stops = line.filter((n) => n.row === "main" && (n.kind === "stop" || n.kind === "group"));
   const out: DiagramEdge[] = [];
   stops.forEach((n, i) => {
     const m = n.ret;
-    if (!m) return;
+    if (!m || m.shown !== "fixing") return;
     const target = m.to === LOOP_AGENT ? undefined : stops.slice(0, i).find((b) => b.step?.id === m.to || b.group?.steps.some((s) => s.id === m.to));
     const to = target ? target.id : head;
     if (!to) return;

@@ -13,23 +13,23 @@ import { code } from "./sourceText";
 describe("the pane's cover over a waiting terminal", () => {
   it("says the agent limit when that is what holds it", () => {
     expect(gateCover({ why: "cap" })).toEqual({
-      head: "Waiting for a free agent slot",
+      head: "Waits · free slot",
       body: "It starts by itself when a running agent finishes or goes to sleep.",
     });
   });
   it("says memory only when memory holds it", () => {
-    expect(gateCover({ why: "memory" }).head).toBe("Waiting for memory");
-    expect(gateCover({ why: "queue", position: 3 }).head).toBe("Queued — 2 ahead");
+    expect(gateCover({ why: "memory" }).head).toBe("Waits · memory");
+    expect(gateCover({ why: "queue", position: 3 }).head).toBe("Waits · 2 ahead");
   });
   it("guesses no reason before the list says one", () => {
-    expect(gateCover(undefined).head).toBe("Waiting to start");
-    expect(notSentLine("waiting", "memory")).toBe("Waiting to start — that wasn't sent");
+    expect(gateCover(undefined).head).toBe("Waits to start");
+    expect(notSentLine("waiting", "memory")).toBe("Waits to start — that wasn't sent");
   });
   it("is what the pane draws", () => {
     const pane = code("components/grid/Pane.tsx");
     expect(pane).toContain('<p className="term-cover-head">{gateCover(wait).head}</p>');
     expect(pane).toContain("wait={inst.waiting_for_memory}");
-    expect(pane).not.toContain('<p className="term-cover-head">Waiting for memory</p>');
+    expect(pane).not.toContain('<p className="term-cover-head">Waits · memory</p>');
   });
 });
 

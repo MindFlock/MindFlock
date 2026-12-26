@@ -275,7 +275,7 @@ import { liveBoxParts } from "./FlightStrip";
 import { IntakeLane, openDefaultEditor } from "./IntakeLane";
 import { NewSessionBlock } from "./NewSessionBlock";
 import { DrawerBandTab, SkyDrawer } from "./SkyDrawer";
-import { legibleFit } from "./glance";
+import { FIT_MIN_Z, legibleFit } from "./glance";
 import { groupByDevice } from "./skyDevices";
 import { BEHAVIORS_EXPLAIN, useBehaviorsBoard, useBehaviorsRequest } from "./BehaviorsBoard";
 import { SkyFlock, WeatherWord } from "./SkyFlock";
@@ -950,14 +950,41 @@ export function SkyView() {
     for (const o of objects) if (o.def.kind === "note") rects.push({ ...posOf(o.key), ...objectBox(o) });
     return rects;
   }, [lines, posOf, intakeOn, intakeBox, objects, objectBox]);
+  // A fit armed to run once every line has its new spot (after a Tidy, or a
+  // Fit that re-flowed the lines first: the effect after `tidy`); disarmed
+  // after 2 s regardless.
+  const tidyFit = useRef(false);
+  const tidyFitTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const armFit = useCallback(() => {
+    tidyFit.current = true;
+    clearTimeout(tidyFitTimer.current);
+    tidyFitTimer.current = setTimeout(() => (tidyFit.current = false), 2000);
+  }, []);
   /** Fit all (round 21b): ONE fit for `0`, Shift+1, the zoom menu's Fit all,
    * the toolbar's Fit and the fit after a Tidy — everything on screen, notes
    * included, down to the legibility floor (`legibleFit`, glance.ts: never
-   * under 62 %, where a card's names still read ≥ 11px; past it the rest is
-   * a scroll away). Eased, unless `instant`. */
+   * under 56 %, where a card's names still read ≥ 11px; past it the rest is
+   * a scroll away). Eased, unless `instant`.
+   *
+   * More rows before a smaller scale (judge finding 5: 14 sessions at
+   * 1440 × 900 cut off at 62 %): when the lines would need less than the
+   * floor, the lines on an automatic spot (none the owner placed) flow again
+   * first, at their sizes now, into the rows that fill the window best
+   * (`fillWidth`), and the fit follows once they have their spots. A spot is
+   * kept from when the line first came, at the size it had then — wider
+   * before its return loop went, measured at another zoom — so the rows had
+   * gaps the width of a lane. Pinned lines, open windows and the camera's
+   * own zoom (−, +, Ctrl+wheel) are left as they are. */
   const fitAll = useCallback((instant = false) => {
-    goTo(legibleFit(boundsOf(everyRect()), vp.w, vp.h, mode === "one" ? 1.5 : 1), instant);
-  }, [everyRect, mode, vp.w, vp.h, goTo]);
+    const b = boundsOf(everyRect());
+    if (!tidyFit.current && mode !== "one" && Object.keys(autoPos).length && fitCamera(b, vp.w, vp.h, 1).z < FIT_MIN_Z - 1e-9) {
+      setAutoPos({});
+      armFit();
+      return;
+    }
+    tidyFit.current = false;
+    goTo(legibleFit(b, vp.w, vp.h, mode === "one" ? 1.5 : 1), instant);
+  }, [everyRect, mode, vp.w, vp.h, goTo, autoPos, armFit]);
   /** The first picture (a first visit, a new view) — legibly (`firstFit`:
    * the width at no less than mid, top-left, when everything would need far).
    * Only this automatic fit keeps the floor; Fit all never does. */
@@ -1212,17 +1239,13 @@ export function SkyView() {
    * ends with everything on screen (the effect below `tidyFit`). Tidy these
    * and the lane making way leave the camera where it is. */
   const tidyTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-  const tidyFit = useRef(false);
-  const tidyFitTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const tidy = () => {
     setAutoPos({});
     setLayout((l) => closeSkyWindows(tidySkyLayout(l)));
     // Arm the fit (the effect below); disarmed after 2 s regardless, so a
     // line that never gets its spot (never measured) can't jump the camera
     // long after the Tidy.
-    tidyFit.current = true;
-    clearTimeout(tidyFitTimer.current);
-    tidyFitTimer.current = setTimeout(() => (tidyFit.current = false), 2000);
+    armFit();
     if (motionOff) return;
     setTidying(true);
     clearTimeout(tidyTimer.current);
@@ -1234,7 +1257,7 @@ export function SkyView() {
     if (!tidyFit.current) return;
     const spotted = (id: string) => mode === "one" || !!autoPos[id] || !!layout[id]?.pinned;
     if (!lines.every((l) => spotted(l.id)) || (intakeOn && !spotted(INTAKE_KEY))) return;
-    tidyFit.current = false;
+    // fitAll fits and disarms (armed, it never flows the lines again).
     fitAll();
   }, [place, autoPos, layout, lines, intakeOn, mode, fitAll]);
   /** Tidy these (the selection bar): only their spots are forgotten, only

@@ -415,7 +415,13 @@ def test_the_phone_shows_waiting_for_memory():
 
     js = (Path(server.__file__).parent / "static" / "mobile.js").read_text()
     at = js.index("inst.waiting_for_memory")
-    assert '"Waiting for memory"' in js[at : at + 600]
+    # The table's word first, then why (words.json waits): "Waits · memory",
+    # "Waits · free slot" for the agent limit, as the rail's lib/waitWhy.
+    assert "var wchip = waitChip(inst.waiting_for_memory);" in js[at : at + 600]
+    table = js[js.index("  var WAIT_CHIP = {") :]
+    table = table[: table.index("};")]
+    assert 'memory: "Waits · memory" /*w:wait.memory*/' in table
+    assert 'cap: "Waits · free slot" /*w:wait.slot*/' in table
     # Before the provisioning row: a queued worker IS a pending row.
     assert at < js.index('return st("starting", { hint: "Provisioning workspace" })')
 

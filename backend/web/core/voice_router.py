@@ -1731,7 +1731,7 @@ def session_state(row: dict, now: Optional[float] = None) -> dict:
     if row.get("pending") or status == "loading":
         return st("starting", "Starting")
     if row.get("sleeping"):
-        return st("idle", "Sleeping")
+        return st("idle", _words.state_word("asleep"))
     if setup.get("state") == "running":
         return st("starting", "Starting")
     if setup.get("state") == "failed":
@@ -1781,7 +1781,7 @@ def session_state(row: dict, now: Optional[float] = None) -> dict:
     if act == "limit":
         q = row.get("queue") if isinstance(row.get("queue"), dict) else {}
         until = _num(q.get("limited_until"))
-        label = "Waiting on limit"
+        label = _words.wait_word("limit")
         if until > now:
             label += ", resumes " + time.strftime("%H:%M", time.localtime(until))
         return st("limit", label)

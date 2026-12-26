@@ -93,6 +93,7 @@ import { Since, sinceAria, useRowPlace } from "./Since";
 import { isFamilyFolded, needsText, useFamilyOpen, workersText, type FamilyMark } from "../../lib/familyFold";
 import { TeamChips } from "./TeamChips";
 import { railChipWords } from "../../lib/railChip";
+import { stateWord } from "../../words";
 import { closingLine, orphanLine, setKeepOpen } from "../../lib/autoClose";
 import { arrivingLine, cancelArrival } from "../../lib/placement";
 import { MoveRowLine, useMoveData, useMoveLine } from "../devices/MoveToMenu";
@@ -1034,7 +1035,7 @@ export const SidebarRow = memo(function SidebarRow({
       type="button"
       className={"stagechip chip-restart chip-wake " + chip.cls + " " + chipCls}
       title={chip.title}
-      aria-label={"Sleeping — wake the agent"}
+      aria-label={stateWord("asleep") + " — wake the agent"}
       onClick={(e) => act(() => void wakeSession(title), e)}
       onDoubleClick={(e) => e.stopPropagation()}
     >

@@ -35,7 +35,14 @@ describe("finding 1: 0, Shift+1, the zoom menu's Fit all and the Fit button are 
   });
 
   it("M8: Fit all stops at the legible floor (titles ≥ 11 px) and scrolls from the top-left; above it, it is the bare fit", () => {
-    expect(FIT_MIN_Z).toBe(LOD_MID);
+    // Judge finding 5: the floor is where the glance counter-scale caps
+    // (--sky-g ≤ 1.6), under the mid level's 62 %: down to it a stop's name
+    // reads as it does at 62 %, so Fit shows more without a smaller label.
+    expect(FIT_MIN_Z).toBe(0.9 / 1.6);
+    expect(FIT_MIN_Z).toBeLessThan(LOD_MID);
+    const named = (z: number) => 12.5 * Math.min(1.6, Math.max(1, 0.9 / z)) * z;
+    expect(named(FIT_MIN_Z)).toBeCloseTo(named(LOD_MID), 6);
+    expect(cssRule(css("components/flights/SkyChain.css"), ".skl[data-glance]")).toContain("--sky-g: clamp(1, calc(0.9 / var(--sky-z, 1)), 1.6);");
     const b = boundsOf(rects)!;
     // Too tall for the floor: the floor, the bounds' top-left at the pad.
     const cam = legibleFit(b, VW, VH, 1, 56);
@@ -51,10 +58,24 @@ describe("finding 1: 0, Shift+1, the zoom menu's Fit all and the Fit button are 
     expect(legibleFit(null, VW, VH)).toEqual(fitCamera(null, VW, VH));
   });
 
+  it("judge finding 5: more rows before a smaller scale — Fit flows the lines on an automatic spot again first, when they would need less than the floor", () => {
+    const fit = sky.match(/const fitAll = useCallback\(\(instant = false\) => \{[\s\S]*?\n {2}\}, \[/)![0];
+    expect(fit).toContain("const b = boundsOf(everyRect());");
+    expect(fit).toContain('if (!tidyFit.current && mode !== "one" && Object.keys(autoPos).length && fitCamera(b, vp.w, vp.h, 1).z < FIT_MIN_Z - 1e-9) {');
+    // Only the automatic spots go (pinned lines and open windows stay), and
+    // the fit follows once the lines have their new spots — once.
+    expect(fit).toContain("setAutoPos({});\n      armFit();\n      return;");
+    expect(fit).not.toContain("tidySkyLayout");
+    expect(fit).not.toContain("closeSkyWindows");
+    expect(fit).toContain("tidyFit.current = false;");
+    // Where the route is never widens its card: it fills the room left.
+    expect(cssRule(css("components/flights/SkyLine.css"), ".skl-chainline > .skl-bar.skl-label .skl-where:not(.skl-clock)")).toMatch(/flex: 1 1 0;\s*width: 0;/);
+  });
+
   it("fitAll is legibleFit over every line, the lane, the right column and the notes — no `whole` flag", () => {
     const fit = sky.match(/const fitAll = useCallback\(\(instant = false\) => \{[\s\S]*?\n {2}\}, \[/);
     expect(fit).not.toBeNull();
-    expect(fit![0]).toContain("goTo(legibleFit(boundsOf(everyRect()), vp.w, vp.h, mode === \"one\" ? 1.5 : 1), instant);");
+    expect(fit![0]).toContain("goTo(legibleFit(b, vp.w, vp.h, mode === \"one\" ? 1.5 : 1), instant);");
     expect(fit![0]).not.toContain("firstFit");
     expect(sky).not.toMatch(/fitAll\((true|false)/);
     const every = sky.match(/const everyRect = useCallback\(\(\): Rect\[\] => \{[\s\S]*?\n {2}\}, \[/);

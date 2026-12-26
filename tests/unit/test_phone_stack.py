@@ -703,6 +703,10 @@ def test_the_stack_hides_the_box_and_draws_with_the_tokens():
     # The box at the bottom goes while the stack is up, on Home only (a
     # session's own box is never hidden by it).
     assert 'html.v1 #app.v1-stacked[data-screen="home"] > #composer' in sec
+    # Nor is Home's Dispatch bar on the card screen (judge finding 10: the
+    # approved 91-phone390-check-card has no box there, the thumb zone is the
+    # two answers'); tests/integration/test_mobile_smoke.py sees it in Chrome.
+    assert "html.v1 #app.v1-stacked #dsp-bar { display: none; }" in sec
     # No colour of its own: tokens only.
     assert not re.search(r"#[0-9a-fA-F]{3,8}\b|rgba?\(", sec)
 

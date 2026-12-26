@@ -25,6 +25,7 @@ import { toast } from "../lib/toast";
 import { refreshInstances } from "../state/queries";
 import { sleepOffer, sleepOfferWords } from "./usage/memoryActs";
 import { useActSessions } from "./usage/useMemoryActs";
+import { pressureWord } from "../words";
 
 const GB = 1024 ** 3;
 const RANK: Record<string, number> = { ok: 0, unknown: 0, low: 1, critical: 2 };
@@ -87,11 +88,13 @@ export function windowsDetail(m: MemoryReading): string {
   return bits.join(" · ");
 }
 
-/** The notice's head, in the words table's name for the state ("Memory:
- * tight", SPEC §13.1, §17.4): "Memory is tight", "Memory is very tight —
- * agents may be killed", or Windows' own when it is what reads short. */
-export function noticeHead(critical: boolean, windows: boolean): string {
-  return (windows ? "Windows memory is " : "Memory is ") + (critical ? "very tight" : "tight");
+/** The card's head: the one name of this state (words.json `pressure`,
+ * OD-63), the same as the sidebar's bar and the bottom bar's item; "Memory
+ * tight" was also "Memory is running low" and "Memory low" before.
+ * Exported for tests. */
+export function memoryHead(windows: boolean): string {
+  // Critical is the card's red and its "Agents may be killed soon." line.
+  return pressureWord("memory") + (windows ? " on Windows" : "");
 }
 
 /** Who a slot job is: its session, else its folder, else its pid. */
@@ -147,7 +150,7 @@ export function MemoryNotice() {
   return (
     <div id="memory-notice" role="status" className={critical ? "critical" : ""}>
       <div className="mn-head">
-        <Icon name="st-failed" size={14} /> {noticeHead(critical, windows)}
+        <Icon name="st-failed" size={14} /> {memoryHead(windows)}
       </div>
       <div className="mn-detail">{detail}</div>
       {reason && <div className="mn-detail mn-why">{reason}</div>}

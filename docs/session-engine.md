@@ -1071,7 +1071,7 @@ person's start is never held.
 The laptop was turned off with agents running; the next morning every session
 read "Offline" though nothing was broken. So `hold_on_boot` holds only what
 looks like a crash, and puts the rest to **sleep** (`web/core/sleep.py`, reason
-`shutdown`): painted **Sleeping** ("the computer was turned off or restarted"),
+`shutdown`): painted **Asleep** ("the computer was turned off or restarted"),
 outside the Offline count and Start all, no bell, not in `announce_held`'s
 count, and woken — resuming the conversation — when a person opens it or sends
 it something.
@@ -1113,7 +1113,7 @@ it something.
   launch gate (`ensure_awake(auto=True, person=True)`), so a grid of nine
   sleepers restoring at once starts them one at a time as memory, the agents
   still warming and the stagger allow; a wait closes the socket **4410**
-  with `{waiting_for_memory: true}` and the pane says "Waiting for memory"
+  with `{waiting_for_memory: true}` and the pane says "Waits · memory"
   with **Start anyway** (`POST /api/launch-gate/{title}/start`), checking
   again every 5 s. This holds for every sleeper, not only boot-sleepers.
 - **Cut off mid-turn.** The boot reads `died_mid_turn` *as of the previous
@@ -1836,7 +1836,7 @@ queue. The queue drains by itself, one launch at a time, at least 20 s apart
 (`MINDFLOCK_AUTO_LAUNCH_SPACING`), as the gate allows. Past 32 waiting
 (`MINDFLOCK_LAUNCH_QUEUE_MAX`) a new one is refused. A waiting session's row
 carries `waiting_for_memory` (`{id, title, kind, source, parent, since,
-reason, position, creates}`); the rail says **Waiting for memory** on it, with
+reason, position, creates}`); the rail says **Waits · memory** on it, with
 **Start anyway** on hover. An agent-spawned create that waits has no session
 yet. It is listed as a provisioning placeholder row (`pending`, the one
 force-starts use), so the orchestrator's `wait_for_session` and the rail both

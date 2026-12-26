@@ -33,9 +33,10 @@
 import type { Instance } from "../api/types";
 import { STATE_WORD, type StateIconName } from "../icons/names";
 import { haltedWhy } from "./flights";
-import type { SessionState } from "./sessionState";
+import { HELD_WORKER_LABEL, type SessionState } from "./sessionState";
 import { liveStep } from "./stage";
 import { STATE_WORDS, askWordKey } from "./stateWords";
+import { waitWord } from "../words";
 
 export type TileBody = "closed" | "moving" | "asleep";
 
@@ -264,10 +265,10 @@ export function tileStatus(inst: Partial<Instance>, ss: SessionState, opts: Tile
   const you = title ? sentLine(title, ss, now) : null;
 
   if (ss.state === "starting") {
-    if (ss.waiting) return make("st-waiting", "Waits for memory to start", { word: "Waits for memory", tip: ss.hint || "" });
+    if (ss.waiting) return make("st-waiting", "Waits for memory to start", { word: ss.label || waitWord("memory"), tip: ss.hint || "" });
     if (ss.label === STATE_WORDS.trying_again.label)
       return make("st-waiting", "Couldn't start yet. Trying again", { word: ss.label, tip: ss.hint || "" });
-    if (/^waiting$/i.test(ss.label)) return make("st-waiting", "Waits its turn to start", { word: "Waiting", tip: ss.hint || "" });
+    if (ss.label === HELD_WORKER_LABEL) return make("st-waiting", "Waits its turn to start", { word: HELD_WORKER_LABEL, tip: ss.hint || "" });
     if (you) return make("st-working", "You sent: " + you, { tip: ss.hint || "" });
     const step = stepLine(inst);
     return make("st-working", step?.sentence || "Starting the agent…", { tip: step?.tip || ss.hint || "" });

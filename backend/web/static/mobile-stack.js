@@ -87,6 +87,9 @@ var MindFlockStack = (function () {
   // ---- the pure rules (tests run these under node) ---------------------------
   function has(o, k) { return Object.prototype.hasOwnProperty.call(o, k); }
   function str(v) { return v == null ? "" : String(v); }
+  // The card's headline: the server's, as is. The desktop's big card prints
+  // the same one (frontend lib/cardFace servedHeadline; judge finding 3).
+  function headline(c) { return str(c && c.headline).trim(); }
   // A button's word without the "…" that says a note follows.
   function word(label) { return str(label).replace(/(\u2026|\.\.\.)\s*$/, "").trim(); }
   // The card's Look at line, or "" when it says nothing its headline does
@@ -623,7 +626,7 @@ var MindFlockStack = (function () {
       head.appendChild(more);
     }
     card.appendChild(head);
-    card.appendChild(el("h2", "v1s-hl", str(c.headline)));
+    card.appendChild(el("h2", "v1s-hl", headline(c)));
     // A plan waiting for a go: the plan itself, on the card.
     if (c.kind === "plan" && c.plan) card.appendChild(planEl(c.plan, c.session && c.session.title ? function () { openSession(c); } : null));
     var lookText = lookAtText(c);
@@ -1223,7 +1226,7 @@ var MindFlockStack = (function () {
     isOpen: function () { return S.isOpen; },
     // the pure rules, for the tests
     face: face, swipe: swipe, act: act, hint: hint, checksLine: checksLine, overlapLine: overlapLine, farLine: farLine, seenBody: seenBody,
-    alsoSent: alsoSent, noteAsk: noteAsk, nextAfter: nextAfter, counter: counter, sameSession: sameSession,
+    headline: headline, alsoSent: alsoSent, noteAsk: noteAsk, nextAfter: nextAfter, counter: counter, sameSession: sameSession,
     parseDiff: parseDiff, safeUrl: safeUrl, opAllowed: opAllowed, word: word, lookAtText: lookAtText, linkCard: linkCard,
     planBlocks: planBlocks, planSpans: planSpans, planNote: planNote, planEl: planEl, PLAN_MISSING: PLAN_MISSING,
     ANSWER_ONLY_OPS: ANSWER_ONLY_OPS, NOTE_ASKS: NOTE_ASKS, NOTE_ASK: NOTE_ASK, SWIPE_PX: SWIPE_PX,

@@ -208,8 +208,8 @@ describe("the working counts", () => {
     expect(fleetItemText(c)).toBe("1 working · 2 queued · 1 held");
     expect(c.waiting.map((w) => [w.name, w.reason])).toEqual([
       ["worker-ui", "Waits for worker-api"],
-      ["f", "Waiting for memory"],
-      ["ticket-42", "Queued — 1 ahead"],
+      ["f", "Waits · memory"],
+      ["ticket-42", "Waits · 1 ahead"],
     ]);
   });
 
@@ -224,21 +224,21 @@ describe("the working counts", () => {
     expect(heldReason({ state: "held", word: "", detail: "", after: [], fence: null })).toBe("Waits for its turn");
   });
 
-  it("opens Your agents: the counts by state, then Waiting to start with each reason", () => {
+  it("opens Your agents: the counts by state, then Waits to start with each reason", () => {
     const c = fleetCounts([working("a"), queued("search-index"), row("z", { activity: "offline", sleeping: { since: 0 } as never })]);
     expect(fleetStateRows(c).map((r) => r.text)).toEqual(["1 working", "1 queued", "1 asleep"]);
     const html = renderToStaticMarkup(createElement(FleetPopoverBody, { counts: c }));
-    expect(html).toContain("Waiting to start");
+    expect(html).toContain("Waits to start");
     expect(html).toContain("search-index");
-    expect(html).toContain("Waiting for memory");
+    expect(html).toContain("Waits · memory");
     expect(html).toContain('data-icon="st-working"');
     // No "need you" count: it lives only on the Needs you tab.
     expect(html).not.toMatch(/need you/i);
   });
 
-  it("has no Waiting to start section when nothing waits", () => {
+  it("has no Waits to start section when nothing waits", () => {
     const html = renderToStaticMarkup(createElement(FleetPopoverBody, { counts: fleetCounts([working("a")]) }));
-    expect(html).not.toContain("Waiting to start");
+    expect(html).not.toContain("Waits to start");
   });
 });
 

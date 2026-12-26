@@ -772,51 +772,139 @@ var MindFlockFlock = (function () {
     ];
   }
 
-  // The 5-hour share of the agent with the least room, from GET /api/usage:
-  // { name: "Claude", pct } or null (no agent on a plan window). The same
-  // reading as the desktop's usage item (bars/items/usage/usageItemModel
-  // usageItemModel, its first agent): per agent, the account with the most
-  // room (its `pools`), else its own reading; every account out is 100%;
-  // a window that has not started is 0%. Ties go to the server's order.
+  // The usage figure, by the desktop pill's rule (frontend bars/items/usage
+  // usageItemModel, OD-50; judge finding 3: the phone said "Claude 12%", the
+  // account with the most room, while the desktop said 100%): per agent on a
+  // plan window, the account most of its open sessions run on (ties: the
+  // pool's order), else the one a new session starts on, and that account's
+  // own reading (none: unknown, null); every account out is 100%; with no
+  // pool, the agent's own reading. The agent shown is the one with the least
+  // room (null last), ties to the server's order. From GET /api/usage and the
+  // session rows (GET /api/instances: provider|program, profile_effective,
+  // status). → { name: "Claude", pct } (pct null: no reading) or null.
   // nowSec: the clock (seconds), for accounts cooling down.
   function pctOf(m) {
     var v = m && m.percent_used;
-    return v == null || !isFinite(Number(v)) ? null : Math.max(0, Math.round(Number(v)));
+    return v == null || typeof v !== "number" || !isFinite(v) ? null : Math.max(0, Math.round(v));
   }
-  function headOf(w) {   // its 5-hour meter, else its week's (a weekly-only plan)
+  function has(v) { return typeof v === "number" && isFinite(v); }
+  // Its 5-hour meter, else its week's (a weekly-only plan): the desktop's
+  // fiveHourOf / weekOf / headlineOf, step for step.
+  function fiveOf(w) {
+    if (w.session && (has(w.session.percent_used) || has(w.session.end))) return pctOf(w.session);
+    if (w.window_kind === "weekly") return null;
+    if (!has(w.percent_used) && !has(w.end)) return null;
+    return pctOf(w);
+  }
+  function weekOf(w) {
+    if (w.weekly && (has(w.weekly.percent_used) || has(w.weekly.end))) return pctOf(w.weekly);
+    if (w.window_kind === "weekly" && (has(w.percent_used) || has(w.end))) return pctOf(w);
+    return null;
+  }
+  function headOf(w) {
     if (!w) return null;
-    if (w.session && pctOf(w.session) != null) return pctOf(w.session);
-    if (pctOf(w) != null) return pctOf(w);
-    return w.weekly ? pctOf(w.weekly) : null;
+    var five = fiveOf(w);
+    return five != null ? five : weekOf(w);
   }
-  function usageTop(body, nowSec) {
-    var now = nowSec == null ? Date.now() / 1000 : Number(nowSec);
-    var pools = (body && body.pools && typeof body.pools === "object") ? body.pools : {};
+  function acctOut(a, now) {
+    if (has(a.cooling_until) && a.cooling_until > now) return true;
+    var h = headOf(a.reading);
+    return h != null && h >= 100;
+  }
+  function signedOut(a) { return a.signed_in === false || a.unread === "signed_out" || a.unread === "no_token"; }
+  function inUseAccount(pool, agent, rows, now) {
+    var counts = {};
+    (rows || []).forEach(function (r) {
+      if (!r || String(r.provider || r.program || "") !== agent) return;
+      if (r.status === "closed" || r.status === "deleted") return;
+      var id = r.profile_effective || "default";
+      counts[id] = (counts[id] || 0) + 1;
+    });
     var best = null;
-    ((body && body.providers) || []).forEach(function (p) {
+    (pool.accounts || []).forEach(function (a) {
+      if (!a || a.left_out || !(counts[a.id] > 0)) return;
+      if (!best || counts[a.id] > counts[best.id]) best = a;
+    });
+    if (best) return best;
+    var live = (pool.accounts || []).filter(function (a) { return a && !a.left_out && !signedOut(a) && !acctOut(a, now); });
+    var notKept = live.filter(function (a) { return !a.kept && a.id !== pool.reserve_id; });
+    return notKept[0] || live[0] || null;
+  }
+  function usageTop(body, nowSec, rows) {
+    var now = nowSec == null ? Date.now() / 1000 : Number(nowSec);
+    var pools = (body && body.pools && typeof body.pools === "object" && !Array.isArray(body.pools)) ? body.pools : {};
+    var best = null;
+    ((body && body.providers) || []).forEach(function (p, order) {
       if (!p || p.mode !== "windowed") return;
       var own = headOf(p.window);
-      var accts = ((pools[p.name] && pools[p.name].accounts) || []).filter(function (a) { return a && !a.left_out; });
-      var room = null, out = accts.length > 0;
-      accts.forEach(function (a) {
-        var cooling = a.cooling_until != null && Number(a.cooling_until) > now;
-        var h = headOf(a.reading);
-        if (!cooling && !(h != null && h >= 100)) out = false;
-        if (!cooling && h != null && (room == null || h < room)) room = h;
-      });
-      if (!accts.length) out = own != null && own >= 100;
-      var pct = out ? 100 : room != null ? room : own != null ? own : 0;
+      var pool = pools[p.name] && Array.isArray(pools[p.name].accounts) && pools[p.name].accounts.length ? pools[p.name] : null;
+      var accts = pool ? pool.accounts.filter(function (a) { return a && !a.left_out; }) : [];
+      var out = accts.length ? accts.every(function (a) { return acctOut(a, now); }) : own != null && own >= 100;
+      var use = pool ? inUseAccount(pool, p.name, rows, now) : null;
+      var head = pool ? (use ? headOf(use.reading) : null) : own;
+      var pct = out ? 100 : head;
       var name = String(p.label || p.name || "").replace(/ Code$/, "").replace(/ CLI$/, "");
-      if (name && (!best || pct > best.pct)) best = { name: name, pct: pct };
+      if (!name) return;
+      var rank = pct == null ? -1 : pct;
+      if (!best || rank > best.rank) best = { name: name, pct: pct, rank: rank };
     });
-    return best;
+    return best ? { name: best.name, pct: best.pct } : null;
   }
-  // The status line under the pills: "6 working · Claude 42%".
+  // The status line under the pills: "2 working · 1 queued · Claude 42%".
+  // c: { counts (fleetCounts), usage (usageTop) }; an older caller's
+  // { working: n } still reads.
   function statusLine(c) {
     c = c || {};
-    var bits = [n(c.working) + " working"];
-    if (c.usage && c.usage.name) bits.push(c.usage.name + " " + n(c.usage.pct) + "%");
+    var counts = c.counts || { working: n(c.working), queued: 0, held: 0 };
+    var bits = [fleetText(counts) || "0 working"];
+    if (c.usage && c.usage.name) bits.push(c.usage.name + " " + (c.usage.pct == null ? "\u2013" : n(c.usage.pct) + "%"));
     return bits.join(" \u00b7 ");
+  }
+
+  // Working, queued and held: ONE rule, the desktop bottom bar's (frontend
+  // bars/items/fleet/fleetItemModel fleetCounts; judge finding 3: the phone
+  // said "3 working" with a queued session among them while the desktop
+  // said "2 working · 1 queued"). Over the raw /api/instances rows:
+  //   queued   an automatic start waiting in the launch gate (waiting_for_memory)
+  //   held     a worker its lead holds until its turn (order.state "held")
+  //   working  its agent is at work (activity "working")
+  //   asleep   put to sleep (shown in no count)
+  // Sessions shared to you from someone else's computer (peer_share) and a
+  // row still being made (pending) are not counted; your other computers' are.
+  function bucket(inst) {
+    if (!inst || inst.peer_share || inst.pending) return "";
+    if (inst.waiting_for_memory) return "queued";
+    if (inst.order && inst.order.state === "held") return "held";
+    if (inst.activity === "working") return "working";
+    if (inst.sleeping) return "asleep";
+    return "";
+  }
+  function fleetCounts(insts) {
+    var out = { working: 0, queued: 0, held: 0, asleep: 0 };
+    (insts || []).forEach(function (i) { var b = bucket(i); if (b) out[b] += 1; });
+    return out;
+  }
+  // "2 working · 1 queued · 1 held", a 0 left out; null with none of them
+  // (the desktop item draws nothing then).
+  function fleetText(c) {
+    c = c || {};
+    if (!n(c.working) && !n(c.queued) && !n(c.held)) return null;
+    var parts = [n(c.working) + " working"];
+    if (n(c.queued)) parts.push(n(c.queued) + " queued");
+    if (n(c.held)) parts.push(n(c.held) + " held");
+    return parts.join(" \u00b7 ");
+  }
+  // The 1.0 Home's group of a session, by the same rule: what needs you,
+  // then the counted working, then what waits to start or to go on by itself
+  // (queued, held, an account's limit, a start under way), then the rest.
+  // row: { needs, state (the rail's state word), inst (the raw row) }.
+  function homeGroup(row) {
+    if (row && row.needs) return "needs";
+    var b = bucket(row && row.inst);
+    if (b === "working") return "working";
+    if (b === "queued" || b === "held") return "waiting";
+    if (row && (row.state === "limit" || row.state === "starting")) return "waiting";
+    return "quiet";
   }
 
   // The Needs you block's second line, from GET /api/decisions `counts`
@@ -845,6 +933,7 @@ var MindFlockFlock = (function () {
   return {
     layoutOf: layoutOf, layoutStored: layoutStored, stateOf: stateOf, stateWord: stateWord, stateIcon: stateIcon,
     iconTone: iconTone, dots: dots, onRoute: onRoute, loop: loop, usageTop: usageTop, statusLine: statusLine,
+    bucket: bucket, fleetCounts: fleetCounts, fleetText: fleetText, homeGroup: homeGroup,
     groupsLine: groupsLine, firstLine: firstLine, STATE_WORD: STATE_WORD, STATE_ICON: STATE_ICON,
     GROUPS: GROUPS, VIEWS: VIEWS,
     group: group, home: home, quietBreakdown: quietBreakdown, devices: devices, onDevice: onDevice, shipStep: shipStep, fresh: fresh,

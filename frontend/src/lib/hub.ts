@@ -15,6 +15,7 @@
 
 import { useEffect } from "react";
 import { STATE_WORDS } from "./stateWords";
+import { waitWord } from "../words";
 import { useQuery } from "@tanstack/react-query";
 import { create } from "zustand";
 import { ApiError, api, apiRaw, instApi } from "../api/client";
@@ -462,7 +463,7 @@ export function stateWord(activity: string | undefined): string {
   const a = String(activity || "");
   if (a === "working") return STATE_WORDS.working.label;
   if (a === "clarify" || a === "ask" || a === "question") return STATE_WORDS.question.label;
-  if (a === "limit") return "Waiting on limit";
+  if (a === "limit") return waitWord("limit");
   if (a === "offline") return STATE_WORDS.offline.label;
   if (a === "starting" || a === "loading") return "Starting";
   return STATE_WORDS.idle.label;

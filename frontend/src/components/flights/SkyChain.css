@@ -1549,8 +1549,12 @@
 }
 
 /* At a glance the StateChip counter-scales whole (type, height, padding),
-   so it reads at the rail chip's size on screen. */
+   so it reads at the rail chip's size on screen. The bar's hidden chip (the
+   room `.skl-glance-line` draws over) scales with it, so a lane head is
+   never cut: "Waits · memory" read "Waits · me…" on a card with no branch
+   to widen its bar (judge finding 4). */
 .skl[data-glance] .sky-head-chip.mf-chip,
+.skl-chainline.skl-frame[data-glance] > .skl-bar.skl-frame-bar > .skl-bar-mid > .skl-state-chip.mf-chip,
 .skl-chainline.skl-frame[data-glance] > .skl-bar.skl-frame-bar .skl-glance-line .skl-state-chip.mf-chip {
   height: calc(18px * var(--sky-g));
   padding: 0 calc(7px * var(--sky-g));

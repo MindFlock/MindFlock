@@ -4,7 +4,7 @@
  * "Needs you: Loo…" at the rail's default width. */
 
 import { describe, expect, it } from "vitest";
-import { railChipWords } from "../lib/railChip";
+import { railChipWords, waitHead } from "../lib/railChip";
 import { REASON_LABEL, flightYouLabel, haltPointLabel } from "../lib/sessionState";
 import rowSrc from "../components/sidebar/SidebarRow.tsx?raw";
 
@@ -33,12 +33,24 @@ describe("railChipWords", () => {
     expect(railChipWords(REASON_LABEL.flight_paused).chip).toBe("Paused");
   });
 
-  it("a usage limit: the state's words on the chip, when it lifts in the tooltip", () => {
-    expect(railChipWords("Waiting on limit, resumes 14:05")).toEqual({
-      chip: "Waiting on limit",
-      detail: "Resumes 14:05",
+  it("a usage limit: the table's word on the chip, why and when it lifts in the tooltip", () => {
+    // "Waits · account limit" is longer than the rail's 17: the chip keeps
+    // the table's word, the tooltip the rest (judge finding 4).
+    expect(railChipWords("Waits · account limit, resumes 14:05")).toEqual({
+      chip: "Waits",
+      detail: "Waits · account limit · Resumes 14:05",
       line: false,
     });
+    // A row cached before the rename reads the same.
+    expect(railChipWords("Waiting on limit, resumes 14:05").chip).toBe("Waits");
+  });
+
+  it("a wait that fits the rail keeps its why on the chip", () => {
+    expect(railChipWords("Waits · free slot")).toEqual({ chip: "Waits · free slot", detail: "", line: false });
+    expect(railChipWords("Waits · memory").chip).toBe("Waits · memory");
+    expect(railChipWords("Waits · agents starting")).toEqual({ chip: "Waits", detail: "Waits · agents starting", line: false });
+    expect(waitHead("Waits · account limit, resumes 14:05")).toBe("Waits · account limit");
+    expect(waitHead("Working")).toBe("");
   });
 
   it("keeps a glyph in front of a shortened end state", () => {
@@ -54,7 +66,9 @@ describe("railChipWords", () => {
     const labels = [
       flightYouLabel("Approve the merge into main after the review"),
       haltPointLabel("Push the branch to origin"),
-      "Waiting on limit, resumes 23:59",
+      "Waits · account limit, resumes 23:59",
+      "Waits · agents starting",
+      "Waits · free slot",
       "◌ Can't confirm it finished",
       ...Object.values(REASON_LABEL),
     ];

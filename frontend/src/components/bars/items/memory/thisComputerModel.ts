@@ -23,6 +23,7 @@
 
 import type { DevicesResponse, MemoryReading } from "../../../../api/types";
 import { deviceLabel } from "../../../../lib/devices";
+import { PRESSURE } from "../../../../words";
 import type { CapabilityReport, MoveProposal, PlacementDevices } from "../../../../lib/placement";
 import type { MemoryDetail } from "../../../usage/memoryModel";
 import { machineFromDetail, machineFromReading } from "../../../usage/memoryModel";
@@ -113,9 +114,9 @@ export interface OtherComputer {
 function reportWord(r: CapabilityReport | null): string {
   if (!r) return "not reporting";
   const mem = r.headroom?.memory?.level;
-  if (mem === "low" || mem === "critical") return "memory tight";
+  if (mem === "low" || mem === "critical") return PRESSURE.memory.short;
   const cpu = r.headroom?.cpu?.level;
-  if (cpu === "busy" || cpu === "overloaded") return "CPU busy";
+  if (cpu === "busy" || cpu === "overloaded") return PRESSURE.cpu.short;
   return "fine";
 }
 

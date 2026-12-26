@@ -552,7 +552,7 @@ def test_home_draws_the_waiting_starts_in_waiting_to_start():
         home.index("  function paint(m, force) {") : home.index("  function paintHead(")
     ]
     assert (
-        'group(list, "Waiting to start", waiting, N0 && typeof N0.starts === "function" ? N0.starts() : null);'
+        'group(list, "Waits" /*w:state.waiting*/, waiting, N0 && typeof N0.starts === "function" ? N0.starts() : null);'
         in paint
     )
     # Home repaints when they change.

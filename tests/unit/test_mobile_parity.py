@@ -97,7 +97,7 @@ def test_state_labels_match_the_rail():
         # A word of the words table carries its stamp (/*w:state.<id>*/:
         # scripts/check_words.py writes it from frontend/src/words/words.json).
         assert re.search(
-            r'\b%s:\s*\{ tone: "\w+",\s*label: "%s"(?: /\*w:state\.[a-z-]+\*/)? \}'
+            r'\b%s:\s*\{ tone: "\w+",\s*label: "%s"(?: /\*w:(?:state|wait)\.[a-z-]+\*/)? \}'
             % (state, re.escape(label)),
             table,
         ), state
@@ -115,7 +115,7 @@ def test_state_labels_match_the_rail():
         "Checks failing",
         "Setup failed",
         "Idle",
-        "Waiting on limit",
+        "Waits · account limit",
         "Agent closed",
     ):
         assert '"%s"' % word in js, word
@@ -179,6 +179,18 @@ def test_session_state_reads_like_the_rail():
         },
         # A worker's branch-only dto (no id) is not a route of its own.
         "halted_noid": {"activity": "idle", "flight": {"id": "", "state": "halted"}},
+        # The table's words, as the rail (judge finding 4): Asleep, never
+        # "Sleeping"; a start that waits says Waits, then why.
+        "asleep": {"activity": "offline", "sleeping": {"since": 1, "reason": "idle"}},
+        "slot": {
+            "activity": "offline",
+            "waiting_for_memory": {"why": "cap", "position": 1},
+        },
+        "memory": {"activity": "offline", "waiting_for_memory": {"reason": "low"}},
+        "ahead": {
+            "activity": "offline",
+            "waiting_for_memory": {"why": "queue", "position": 3},
+        },
     }
     script = (
         src
@@ -201,7 +213,11 @@ def test_session_state_reads_like_the_rail():
     assert out["checks"][3] == 2
     assert out["setup"][:2] == ["Setup failed", "attention"]
     assert out["idle"][:2] == ["Idle", "neutral"] and out["idle"][3] == 9
-    assert out["limit"][:2] == ["Waiting on limit", "waiting"]
+    assert out["limit"][:2] == ["Waits · account limit", "waiting"]
+    assert out["asleep"][0] == "Asleep"
+    assert out["slot"][0] == "Waits · free slot"
+    assert out["memory"][0] == "Waits · memory"
+    assert out["ahead"][0] == "Waits · 2 ahead"
     # Offline is the one with Restart, and it is in the bell (ranked).
     # Offline is red and restartable but NOT needs-you, so it is not ranked
     # with what needs you (Home lifts it just below: mobile.js flockRank).

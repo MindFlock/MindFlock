@@ -72,6 +72,7 @@ import { hasUncommitted, sessionMenu, workersModes } from "../../lib/sessionMenu
 import { actionCtx, sessionAction } from "../../lib/sessionActionTable";
 import { useCalm } from "../../lib/useCalm";
 import { agentBlocked, agentBlockedState, deriveSessionState } from "../../lib/sessionState";
+import { waitWord } from "../../words";
 import { tileStatus } from "../../lib/tileState";
 import { isShown as routeShown } from "../../lib/flights";
 import { PaneFullLine, PaneStatus, PaneStatusBody } from "./PaneStatus";
@@ -1697,7 +1698,7 @@ export function TermCover({
   if (cover === "waiting")
     return (
       <div className="term-loading term-cover" role="status">
-        <p className="term-cover-head">Waiting its turn</p>
+        <p className="term-cover-head">{waitWord("turn")}</p>
         <p>Its agent starts when the workers before it finish.</p>
         <button
           className="btn btn-primary"

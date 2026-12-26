@@ -4,25 +4,29 @@
  * (lib/sessionState, SidebarRow), the Memory gauge (usage/memoryModel) and a
  * team run's badge (RunGroupHeader).
  *
- * The rail used to say "Memory low — new agents wait" whenever anything was
+ * The rail used to say "Memory tight — new agents wait" whenever anything was
  * queued, while the gauge beside it said "OK — room to spare": the queue also
  * holds starts back for the live-agent cap, the spacing between automatic
  * starts and agents still warming up. Each `why` now has its own words, and
  * only `memory` and `warming` may say "memory".
  *
- *   why      chip                                        what clears it
- *   memory   Waiting for memory                          room frees up
- *   warming  Waiting — other agents are still starting   they settle
- *   spacing  Starting shortly                            a few seconds
- *   cap      Waiting for a free agent slot               an agent finishes
- *   queue    Queued — N ahead                            the ones ahead start
- *   restart  Queued                                      its turn after a restart
- *   drive    Waiting for the drive                       the drive answers (≤1 min)
+ *   why      chip                        what clears it
+ *   memory   Waits · memory              room frees up
+ *   warming  Waits · agents starting     they settle
+ *   spacing  Waits · a few seconds       a few seconds
+ *   cap      Waits · free slot           an agent finishes
+ *   queue    Waits · N ahead             the ones ahead start
+ *   restart  Waits · in line             its turn after a restart
+ *   drive    Waits · the drive           the drive answers (≤1 min)
+ *
+ * Every chip is the words table's state word first, then why (words.json
+ * `waits`, words/index.ts waitWord), short enough for a Canvas lane head.
  *
  * An older server sends no `why`: it is read from the `reason` text (the
  * regexes `holdingLine` used to apply). Pure. */
 
 import { relTime } from "./format";
+import { pressureWord, stateWord, waitWord } from "../words";
 
 export type WaitWhy = "memory" | "warming" | "cap" | "spacing" | "queue" | "restart" | "drive";
 
@@ -66,25 +70,25 @@ export function aboutMemory(why: WaitWhy): boolean {
   return why === "memory" || why === "warming";
 }
 
-/** The waiting row's chip: "Waiting for memory", "Queued — 2 ahead". */
+/** The waiting row's chip: "Waits · memory", "Waits · 2 ahead". */
 export function waitChip(why: WaitWhy, position = 1): string {
   switch (why) {
     case "memory":
-      return "Waiting for memory";
+      return waitWord("memory");
     case "warming":
-      return "Waiting — other agents are still starting";
+      return waitWord("warming");
     case "spacing":
-      return "Starting shortly";
+      return waitWord("spacing");
     case "cap":
-      return "Waiting for a free agent slot";
+      return waitWord("slot");
     case "queue": {
       const ahead = Math.max(0, (Number(position) || 1) - 1);
-      return ahead ? "Queued — " + ahead + " ahead" : "Queued";
+      return ahead ? stateWord("waiting") + " · " + ahead + " ahead" : waitWord("queue");
     }
     case "restart":
-      return "Queued";
+      return waitWord("queue");
     case "drive":
-      return "Waiting for the drive";
+      return waitWord("drive");
   }
 }
 
@@ -185,7 +189,7 @@ export function waitHint(w: WaitLike, nowMs: number): string {
  * for every reason — with memory to spare, the real one was the agent
  * limit. `w` missing (the list has not said why yet): no reason is guessed. */
 export function gateCover(w: { why?: unknown; reason?: string | null; position?: number | null } | null | undefined): { head: string; body: string } {
-  if (!w) return { head: "Waiting to start", body: "It starts by itself when its turn comes." };
+  if (!w) return { head: stateWord("waiting") + " to start", body: "It starts by itself when its turn comes." };
   const why = waitWhyOf(w);
   return { head: waitChip(why, Number(w.position) || 1), body: waitClears(why) + "." };
 }
@@ -200,7 +204,7 @@ export const SESSIONS_AT_ONCE_HINT =
 export function holdHead(why: WaitWhy): string {
   switch (why) {
     case "memory":
-      return "Memory low — new agents wait";
+      return pressureWord("memory") + " — new agents wait";
     case "warming":
       return "Agents still starting — new agents wait";
     case "cap":

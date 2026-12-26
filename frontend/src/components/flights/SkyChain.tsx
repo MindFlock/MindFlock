@@ -35,6 +35,7 @@ import { isLive, youItems, type Flight, type StepKindDef } from "../../lib/fligh
 import { verifyOf, verifyWord, type SessionTone } from "../../lib/sessionState";
 import { STATE_WORDS, toneOf } from "../../lib/stateWords";
 import { railChipWords } from "../../lib/railChip";
+import { stateWord, waitWord } from "../../words";
 import { stateChipClass } from "../ui/StateChip";
 import { behaviorSummary, nextNeedingYou, planForSession } from "../../lib/behaviors";
 import { findPlan, useBehaviorsFocus, type BehaviorsTarget } from "../../lib/behaviorsFocus";
@@ -171,19 +172,31 @@ export function agentStep(
   const working = main.find((n) => n.state === "current" && AGENT_STOP_ICONS.has(n.icon));
   if (working) return working.title;
   if (!row) return "Agent";
-  if (row.sleeping || row.status === "paused") return "Asleep";
+  if (row.sleeping || row.status === "paused") return stateWord("asleep");
   switch (row.activity) {
     case "working":
       return STATE_WORDS.working.label;
     case "clarify":
       return chip === STATE_WORDS.permission.label ? STATE_WORDS.permission.label : STATE_WORDS.question.label;
     case "limit":
-      return "At its usage limit";
+      return waitWord("limit");
     case "offline":
       return STATE_WORDS.offline.label;
     default:
-      return STATE_WORDS.idle.label;
+      return agentPassed(main) ? AGENT_DONE : STATE_WORDS.idle.label;
   }
+}
+
+/** The agent tile's label once the route is past it: its part is done
+ * (judge finding 5). "Idle" there read as the agent's live state on a stop
+ * the route had finished with; the tile wears the done check with it. */
+export const AGENT_DONE = "Done";
+
+/** The route has gone past the agent: a stop of it is done, or the route
+ * stands at a stop that is not the agent's own (a Push, a Wait for me, a
+ * failed Command). A route not begun yet has neither. */
+export function agentPassed(main: readonly Pick<DiagramNode, "state" | "icon">[]): boolean {
+  return main.some((n) => n.state === "done" || (n.state !== "pending" && n.state !== "skipped" && !AGENT_STOP_ICONS.has(n.icon)));
 }
 
 /** What the agent is doing now (the agent tile's summary): the task
@@ -623,10 +636,14 @@ export function SkyChain(p: SkyChainProps): JSX.Element {
     // its state colour, to come grey. The agent, a handoff, a sub-session
     // and the Verify tile stay tiles.
     const dot = !isHead && !sub_ && !bh && (dn.kind === "stop" || dn.kind === "group" || dn.kind === "rung");
+    // The session's agent tile once the route is past it (`agentStep` says
+    // Done): the done check, as on a finished stop (judge finding 5).
+    const headDone = isHead && head.kind === "session" && head.title === AGENT_DONE;
     const cls = [
       "sky-node",
       isHead ? "sky-head sky-head-" + head.kind : "sky-node-" + dn.kind,
       isAgent ? "sky-agent" : "",
+      headDone ? "is-agent-done" : "",
       sub_ ? "sky-subframe" : "",
       bh ? "sky-behaviors is-" + bh.tone : "",
       "st-" + dn.state,
@@ -737,7 +754,7 @@ export function SkyChain(p: SkyChainProps): JSX.Element {
               {bh.tone === "ok" ? <Icon name="check" size={12} /> : "!"}
             </span>
           )}
-          {!isHead && !dot && dn.state === "done" && (
+          {((!isHead && !dot && dn.state === "done") || headDone) && (
             <span className="sky-badge sky-badge-done" aria-hidden="true">
               <Icon name="check" size={12} />
             </span>

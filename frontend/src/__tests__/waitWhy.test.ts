@@ -52,13 +52,13 @@ describe("the words for each why", () => {
   });
 
   it("the chips", () => {
-    expect(waitChip("memory")).toBe("Waiting for memory");
-    expect(waitChip("warming")).toBe("Waiting — other agents are still starting");
-    expect(waitChip("spacing")).toBe("Starting shortly");
-    expect(waitChip("cap")).toBe("Waiting for a free agent slot");
-    expect(waitChip("queue", 3)).toBe("Queued — 2 ahead");
-    expect(waitChip("queue", 1)).toBe("Queued");
-    expect(waitChip("restart")).toBe("Queued");
+    expect(waitChip("memory")).toBe("Waits · memory");
+    expect(waitChip("warming")).toBe("Waits · agents starting");
+    expect(waitChip("spacing")).toBe("Waits · a few seconds");
+    expect(waitChip("cap")).toBe("Waits · free slot");
+    expect(waitChip("queue", 3)).toBe("Waits · 2 ahead");
+    expect(waitChip("queue", 1)).toBe("Waits · in line");
+    expect(waitChip("restart")).toBe("Waits · in line");
   });
 
   it("an older server's reason text reads as its why", () => {

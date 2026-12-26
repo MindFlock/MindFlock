@@ -7,7 +7,7 @@
 
 import { describe, expect, it } from "vitest";
 import { moveWords, roomyComputer, rowActs, sleepOffer, sleepOfferWords, type ActSession } from "../components/usage/memoryActs";
-import { memoryDetail, memoryReason, noticeHead } from "../components/MemoryNotice";
+import { memoryDetail, memoryHead, memoryReason } from "../components/MemoryNotice";
 import { levelWords, memoryPopModel } from "../components/usage/memoryModel";
 import NOTICE_SRC from "../components/MemoryNotice.tsx?raw";
 import POP_SRC from "../components/usage/OverallMemory.tsx?raw";
@@ -65,9 +65,8 @@ describe("the words", () => {
     const m = memoryPopModel(null, { level: "low", usedMb: 20000, totalMb: 24000 } as never);
     expect(m.machine.find((r) => r[0] === "Pressure")).toBeUndefined();
     expect(m.machine.find((r) => r[0] === "Memory")?.[1]).toMatch(/^Tight/);
-    expect(noticeHead(false, false)).toBe("Memory is tight");
-    expect(noticeHead(true, false)).toBe("Memory is very tight");
-    expect(noticeHead(false, true)).toBe("Windows memory is tight");
+    expect(memoryHead(false)).toBe("Memory tight");
+    expect(memoryHead(true)).toBe("Memory tight on Windows");
   });
   it("the reason is printed once: the stall leaves the numbers line when the server's sentence names it", () => {
     const m = { level: "low" as const, available: 2 * GB, total: 24 * GB, available_pct: 8, psi: { some_avg60: 24 }, why: ["processes stalled on memory 24% of the last minute"] };
