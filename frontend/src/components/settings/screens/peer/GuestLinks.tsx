@@ -260,7 +260,7 @@ export function GuestLinks() {
 
   return (
     <div className="peer-guests" id="peer-guests">
-      <h4 className="set-subtitle">Let someone into a few of your sessions</h4>
+      <h3 className="set-subtitle">Let someone into a few of your sessions</h3>
       <p className="set-hint">
         No second MindFlock needed: they open the link in a browser — from anywhere, it goes through a Cloudflare
         tunnel to this computer — and type into the sessions you pick, under the names you gave them. Workers

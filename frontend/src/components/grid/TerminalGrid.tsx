@@ -297,6 +297,8 @@ export function TerminalGrid({ specialPanes }: { specialPanes: SpecialPaneDesc[]
         }
       }}
     >
+      {/* The view's one h1 (SPEC §15.1): no title is drawn, the tab says it. */}
+      <h1 className="mf-sr-only">Terminals</h1>
       {/* Every account of an agent at its limit: one calm line (T-119). */}
       <AllOutBanner />
       {booting && (

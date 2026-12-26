@@ -214,10 +214,10 @@ export function TodoBoard({ parts, listTab = "todo", target, nonce, leave, list:
           // Headed like Ready to check under it: the tab above holds both
           // groups, so each says what it is (its count is THE count).
           <section className="todo-group todo-blocking" id="todo-group-blocking" aria-labelledby="todo-group-blocking-h">
-            <h3 className="todo-group-head mf-section-label" id="todo-group-blocking-h">
+            <h2 className="todo-group-head mf-section-label" id="todo-group-blocking-h">
               Needs you
               <span className={"todo-count " + NEED_YOU_COUNT_CLASS}>{list.count}</span>
-            </h3>
+            </h2>
             {rows.map((r) => (
               <TodoRow
                 key={r.key}
@@ -233,10 +233,10 @@ export function TodoBoard({ parts, listTab = "todo", target, nonce, leave, list:
         {parts.needs && middle}
         {parts.check && cards.length > 0 && (
           <section className="todo-group" id="todo-group-ready" aria-labelledby="todo-group-ready-h">
-            <h3 className="todo-group-head mf-section-label" id="todo-group-ready-h">
+            <h2 className="todo-group-head mf-section-label" id="todo-group-ready-h">
               Ready to check
               <span className="todo-count is-quiet">{cards.length}</span>
-            </h3>
+            </h2>
             <ReadyToCheckList
               cards={cards}
               selectedId={shown?.group === "ready" ? shown.id : null}

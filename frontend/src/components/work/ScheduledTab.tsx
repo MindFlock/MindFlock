@@ -870,10 +870,10 @@ export function ScheduledTabView(p: ScheduledTabViewProps) {
         </p>
       )}
       <div className="scd-list" id="schedule-list" ref={listRef}>
-        <h3 className="scd-head" id="schedule-scheduled">
+        <h2 className="scd-head" id="schedule-scheduled">
           <Icon name="schedule" size={14} /> On a timer
           {n > 0 && <span className="scd-count">{n}</span>}
-        </h3>
+        </h2>
         {loose.map(looseRow)}
         {timerRows.map(timerRow)}
         {!loaded && !loadError && n === 0 && <p className="scd-none muted">Loading…</p>}
@@ -909,20 +909,20 @@ export function ScheduledTabView(p: ScheduledTabViewProps) {
 
         {bareStarred.length > 0 && (
           <>
-            <h3 className="scd-head" id="schedule-routes">
+            <h2 className="scd-head" id="schedule-routes">
               <Icon name="route" size={14} /> Saved routes with no timer
               <span className="scd-head-hint">give one a time and it starts by itself</span>
-            </h3>
+            </h2>
             {bareStarred.map(routeRow)}
           </>
         )}
         {bareSetups.length + untimedPlans.length > 0 && (
           <>
-            <h3 className="scd-head" id="schedule-saved">
+            <h2 className="scd-head" id="schedule-saved">
               <Icon name="play" size={14} /> Not scheduled
               <span className="scd-count">{bareSetups.length + untimedPlans.length}</span>
               <span className="scd-head-hint">Run now, or schedule one</span>
-            </h3>
+            </h2>
             {bareSetups.map(setupRow)}
             {untimedPlans.map(routeRow)}
           </>

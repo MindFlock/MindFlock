@@ -281,6 +281,8 @@ export function RoutesPageView({ on, counts }: { on: RoutesTab; counts?: Record<
         // The page's main area (the Canvas brings its own <main>): a key that
         // opens Routes lands focus here, and a screen reader can jump to it.
         <main className="rp-body" aria-label="Routes">
+          {/* The view's one h1 (SPEC §15.1): the tabs above say the rest. */}
+          <h1 className="mf-sr-only">Routes</h1>
           {on === "running" ? <RunningTab /> : <SavedTab />}
         </main>
       )}
