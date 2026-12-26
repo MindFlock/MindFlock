@@ -936,20 +936,23 @@ _MEM_HOLD: Dict[str, float] = {}
 
 
 def _continue_line(item: dict) -> bool:
-    """A line MindFlock types to carry an interrupted conversation on (the
-    account switch's parked line with its summary, a revived or faulted
-    turn's "continue"; core.send_outcome.CONTINUE_LEAD): what comes after it
-    belongs to the conversation it carries on."""
-    return str(item.get("text") or "").startswith(_send_outcome.CONTINUE_LEAD)
+    """An item that carries the conversation on (its ``carries`` flag, set
+    where the item was made: the account switch's continue line, a revived
+    or faulted turn's continue line, a moved session's first line, a new
+    session's first task prompt; core.prompt_queue.enqueue). Never read from
+    the text. An item stored without the flag (from before it existed)
+    counts as not carrying."""
+    return item.get("carries") is True
 
 
 def _person_pick(title: str) -> Optional[dict]:
     """While new turns are paused: the item a person's own queued ``/send``
     (``person``) lets go now, or None when the queue holds none. That is the
     first ``person`` item, past the automatic ones ahead of it, which keep
-    their order and go after the release, once each. A continue line ahead
-    of it goes first (one per settled turn, as always): the person's text
-    must not land in a conversation that has not been carried on yet."""
+    their order and go after the release, once each. The items ahead of it
+    that carry the conversation on (:func:`_continue_line`) go first, one
+    per settled turn, in their order: the person's text must not land in a
+    conversation that has not been carried on yet."""
     st = _prompt_queue.get_state(title)
     if not st["enabled"]:
         return None

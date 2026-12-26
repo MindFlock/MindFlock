@@ -1257,9 +1257,11 @@ def test_create_extra_launch_args_keep_the_users_defaults(create, monkeypatch):
 def test_create_queues_the_prompt_for_a_cli_that_cannot_take_one(create, monkeypatch):
     """A plain session on a CLI with no prompt argument (custom script, aider,
     …) used to launch bare and drop its task."""
-    queued = []
+    queued, kws = [], []
     monkeypatch.setattr(
-        server._prompt_queue, "enqueue", lambda t, p: queued.append((t, p))
+        server._prompt_queue,
+        "enqueue",
+        lambda t, p, **k: (queued.append((t, p)), kws.append(k)),
     )
     monkeypatch.setattr(server._prompt_queue, "set_flags", lambda t, **k: None)
     monkeypatch.setattr(server, "_red_zone_prompt", lambda p, *a: p)
@@ -1267,6 +1269,8 @@ def test_create_queues_the_prompt_for_a_cli_that_cannot_take_one(create, monkeyp
     assert r.status_code == 202
     assert r.json()["prompt_delivery"] == "queued"
     assert queued == [("g", "do the thing")]
+    # The first task prompt carries the conversation (review of #584, 3).
+    assert kws == [{"carries": True}]
     # A CLI that takes the prompt at launch is seeded as before.
     r = create.post(title="c", program="claude", prompt="do it")
     assert r.json()["prompt_delivery"] == "seeded" and len(queued) == 1
@@ -1279,7 +1283,7 @@ def test_create_never_queues_a_prompt_for_a_bare_shell(create, monkeypatch, prog
     (the red-zone note's backticked paths as command substitutions)."""
     queued = []
     monkeypatch.setattr(
-        server._prompt_queue, "enqueue", lambda t, p: queued.append((t, p))
+        server._prompt_queue, "enqueue", lambda t, p, **k: queued.append((t, p))
     )
     monkeypatch.setattr(server._prompt_queue, "set_flags", lambda t, **k: None)
     monkeypatch.setattr(server, "_red_zone_prompt", lambda p, *a: p)
@@ -1433,7 +1437,7 @@ def test_a_handoff_holds_its_brief_until_released(create, monkeypatch):
     monkeypatch.setattr(
         server._prompt_queue,
         "enqueue",
-        lambda t, p: (queued.append((t, p)), calls.append("enqueue")),
+        lambda t, p, **k: (queued.append((t, p)), calls.append("enqueue")),
     )
     monkeypatch.setattr(
         server._prompt_queue,
@@ -1641,7 +1645,7 @@ def test_a_handoff_is_never_queued_on_the_receiving_side(create, monkeypatch):
 
     monkeypatch.setattr(session_create, "_create_gated", never)
     monkeypatch.setattr(Hd, "arm_receive", lambda *a, **k: "")
-    monkeypatch.setattr(server._prompt_queue, "enqueue", lambda t, p: None)
+    monkeypatch.setattr(server._prompt_queue, "enqueue", lambda t, p, **k: None)
     monkeypatch.setattr(server._prompt_queue, "set_flags", lambda t, **k: None)
     monkeypatch.setattr(server, "_red_zone_prompt", lambda p, *a: p)
     body = dict(

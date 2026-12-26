@@ -961,11 +961,16 @@ by itself. A person typing into a session is never held.
   paused the drain sends the **first `person` item, past the automatic
   ones ahead of it**, one per settled turn; those keep their order and go
   after the release, once each. Outside a pause the queue's order is
-  unchanged. Two things still go before it: a **continue line** ahead of it
-  (a line MindFlock types to carry an interrupted conversation on, such as
-  the account switch's parked line with its summary, or a revived turn's
-  "continue": text that starts with MindFlock's note) is sent first, so the
-  person's text never lands in a conversation that has not been carried on;
+  unchanged. Two things still go before it: the items ahead of it that
+  **carry the conversation on** are sent first, in their order (the queue
+  item's `carries` flag, set where the item is made: the account switch's
+  parked line with its summary, a revived or faulted turn's "continue", a
+  moved session's first line, a new session's first task prompt; never read
+  from the text), so the person's text never lands in a conversation that
+  has not been carried on. An item stored before the flag existed counts as
+  not carrying. A `/send` to a sleeping agent, which puts the person's text
+  first in the queue, puts it after the items at the front that carry the
+  conversation on;
   and whatever holds the whole queue holds it too (a worker order's park, a
   switch whose continue line is not typed yet, a move between devices, an
   orchestrator waiting on its workers, a person at the keys). **Send now** on

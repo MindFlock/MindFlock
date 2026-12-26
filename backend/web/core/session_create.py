@@ -1238,7 +1238,8 @@ async def _create(
             else:
                 inst.Prompt = ""
                 srv._prompt_queue.set_flags(title, held=True, enabled=False)
-                srv._prompt_queue.enqueue(title, prompt)
+                # The moved session's first line: it carries the conversation.
+                srv._prompt_queue.enqueue(title, prompt, carries=True)
                 _handoff.note_brief(title, prompt)
                 prompt_delivery = "held_for_handoff"
         except Exception as err:  # noqa: BLE001 — refuse rather than seed it
@@ -1275,7 +1276,8 @@ async def _create(
         # sent to a real agent by a request that answered 409.
         try:
             inst.Prompt = ""
-            srv._prompt_queue.enqueue(title, prompt)
+            # The first task prompt: what a later line builds on.
+            srv._prompt_queue.enqueue(title, prompt, carries=True)
             # held=False: a namesake's stale "held" must not park this one.
             srv._prompt_queue.set_flags(title, enabled=True, held=False)
             prompt_delivery = "queued"

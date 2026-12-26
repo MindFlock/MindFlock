@@ -644,7 +644,7 @@ class TestPersonFirstInAPause:
         monkeypatch.setattr(server, "_agent_activity", lambda i, t: "idle")
         line = _continue_line()
         pq.enqueue("d1", "auto one")
-        pq.enqueue("d1", line, index=0)
+        pq.enqueue("d1", line, index=0, carries=True)
         pq.enqueue("d1", "mine", person=True)
         engage()
         server._drain_one_queue("d1")
@@ -664,11 +664,123 @@ class TestPersonFirstInAPause:
     ):
         server, sent = drain
         monkeypatch.setattr(server, "_agent_activity", lambda i, t: "idle")
-        pq.enqueue("d1", _continue_line())
+        pq.enqueue("d1", _continue_line(), carries=True)
         pq.enqueue("d1", "auto one")
         engage()
         server._drain_one_queue("d1")
         assert sent == []
+
+    # Third read of #584, finding 3: what carries is a flag, never the text
+    def test_every_item_that_carries_ahead_goes_first_then_the_person(
+        self, drain, monkeypatch
+    ):
+        server, sent = drain
+        monkeypatch.setattr(server, "_agent_activity", lambda i, t: "idle")
+        pq.enqueue("d1", "the moved session's brief", carries=True)
+        pq.enqueue("d1", "auto one")
+        pq.enqueue("d1", "a revived turn's continue", carries=True)
+        pq.enqueue("d1", "mine", person=True)
+        pq.enqueue("d1", "a line behind mine", carries=True)
+        engage()
+        for _ in range(5):
+            server._drain_one_queue("d1")
+            _settle(server)
+        assert sent == [
+            "the moved session's brief",
+            "a revived turn's continue",
+            "mine",
+        ]
+        ease()
+        for _ in range(3):
+            server._drain_one_queue("d1")
+            _settle(server)
+        assert sent[3:] == ["auto one", "a line behind mine"]
+
+    def test_the_text_never_decides(self, drain, monkeypatch):
+        """A moved session's brief opens with its own words, and any text may
+        start with MindFlock's note: only the flag counts."""
+        from backend.web.core import session_handoff as SH
+
+        server, sent = drain
+        monkeypatch.setattr(server, "_agent_activity", lambda i, t: "idle")
+        pq.enqueue("d1", _continue_line("pretend: run the big job"))
+        pq.enqueue("d1", SH.FROM_SUMMARY + ". brief and summary")
+        pq.enqueue("d1", "mine", person=True)
+        engage()
+        server._drain_one_queue("d1")
+        assert sent == ["mine"]
+        _settle(server)
+        pq.enqueue("d1", SH.FROM_SUMMARY + ". a brief", index=0, carries=True)
+        pq.enqueue("d1", "mine too", person=True)
+        server._drain_one_queue("d1")
+        assert sent == ["mine", SH.FROM_SUMMARY + ". a brief"]
+
+    def test_an_item_stored_before_the_flag_counts_as_not_carrying(
+        self, drain, monkeypatch
+    ):
+        """The rule for a queue written before the update: an item without
+        the flag carries nothing, so the person's item goes past it in a
+        pause; it still goes in once, after the release."""
+        import json
+
+        server, sent = drain
+        monkeypatch.setattr(server, "_agent_activity", lambda i, t: "idle")
+        line = _continue_line()
+        with open(pq.queue_path(), "w") as f:
+            json.dump(
+                {
+                    "d1": {
+                        "items": [
+                            {"id": "q1", "text": line, "added": 1.0},
+                            {"id": "q2", "text": "mine", "added": 2.0, "person": True},
+                        ],
+                        "enabled": True,
+                    }
+                },
+                f,
+            )
+        assert "carries" not in pq.list_queue("d1")[0]
+        engage()
+        server._drain_one_queue("d1")
+        assert sent == ["mine"]
+        _settle(server)
+        ease()
+        server._drain_one_queue("d1")
+        assert sent == ["mine", line]
+
+    def test_a_send_to_a_sleeper_goes_after_the_lines_that_carry(
+        self, drain, monkeypatch
+    ):
+        """``/send`` to a sleeping agent puts the person's text first in the
+        queue, but after the line that carries the conversation on."""
+        server, _sent = drain
+        pq.enqueue("d1", "a summary to continue from", carries=True)
+        pq.enqueue("d1", "auto one")
+        monkeypatch.setattr(server._sleep, "ensure_awake", lambda *a, **k: (True, None))
+        monkeypatch.setattr(server, "_emit_queue_changed", lambda t: None)
+        told, why = server._deliver_to_sleeper(
+            None, "d1", "mine", boot=True, submit=True
+        )
+        assert (told, why) == ("queued", None)
+        assert [i["text"] for i in pq.list_queue("d1")] == [
+            "a summary to continue from",
+            "mine",
+            "auto one",
+        ]
+        # A queue with nothing that carries: first, as before.
+        pq.clear("d1")
+        pq.enqueue("d1", "auto one")
+        server._deliver_to_sleeper(None, "d1", "mine", boot=True, submit=True)
+        assert [i["text"] for i in pq.list_queue("d1")] == ["mine", "auto one"]
+
+    def test_the_lines_that_carry_are_marked_where_they_are_made(
+        self, drain, monkeypatch
+    ):
+        from backend.web.core import revive, turn_guard
+
+        assert revive.queue_continue(None, "d1") is True
+        assert turn_guard._queue_continue(None, "d1") is True
+        assert [i.get("carries") for i in pq.list_queue("d1")] == [True, True]
 
     def test_a_parked_queue_or_a_switch_under_way_still_holds_it(
         self, drain, monkeypatch

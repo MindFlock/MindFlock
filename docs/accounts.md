@@ -617,10 +617,17 @@ newest conversation by itself), it waits and says so.
   the pool's pick when the session started with no account chosen (noted in
   the journal's `pins`). Any other pin, an unknown one included (a session
   from before this version), counts as yours: the session waits with the
-  reset sentence and the needs-you card offers the switch. After your Yes it
-  stays yours: its next limit asks again. A session with no pin of its own
-  (it follows the default account) is not pinned. This is the default until
-  the owner decides (`PERSON_PIN_ASKS`); a `wait` pool still only waits;
+  reset sentence and the needs-you card offers the switch. An account chosen
+  any other way (the account chip, or anything else that calls the profile
+  route but the switch itself) is yours from then on, even when it is the
+  account the pool or a switch had picked; a switch under way for that
+  session stops (its summary, if it had one, still goes in through the
+  queue). After your Yes it stays yours: its next limit asks again. One card
+  can hold sessions of both kinds: each keeps its own answer to "a person
+  pinned it", so a Yes never turns your pin into MindFlock's. A session with
+  no pin of its own (it follows the default account) is not pinned. This is
+  the default until the owner decides (`PERSON_PIN_ASKS`); a `wait` pool
+  still only waits;
 - the limit is the whole account's: when the newest notice on its screen
   names one model (*your Fable limit resets …*), the model downshift steps
   it down first (SPEC §13.2) and nothing switches;
@@ -638,18 +645,34 @@ account kept for sessions you start); a session you started may.
 
 Every step is written to `~/.mindflock/limit_switch.json` (per session:
 decided, relaunched, typing, done), so a server restart in the middle
-finishes the switch it was doing and never starts the same one again. A
+finishes the switch it was doing and never starts the same one again. Each
+write is made under one file lock that processes share
+(`limit_switch.json.lock`): the journal is read afresh under it and the
+session's record is fetched again by its id, so a write by another server
+(an answer, a pool's pick, a rename) is never undone and a typed line is
+never typed again. A lock that is not free within half a second skips that
+step until the next pass; a note made on the server's event loop (the pool's
+pick at a start, a person's choice of account) never waits for it and is
+written first by the next pass. A
 relaunch counts only when the agent's tmux session carries the launch note
 `@mindflock-profile` naming the new account: the profile route saves the pin
 first, so a pin that names the new account proves nothing when the agent
 did not come back. Two servers on one config directory never both switch:
 the pass runs only in the one holding the `limit-switch` lease (the same
-`sleep.hold_lease` the model downshift and the sleep sweep use); the other
+`sleep.hold_lease` the model downshift and the sleep sweep use), renewed
+right before each relaunch and each typed line, and a server that lost it
+meanwhile does nothing; the other
 does nothing and never writes the journal from its pass, and each re-reads
 the journal when the other replaced it (an answer given on the other
 server's card counts). While
 a switch is under way the queue, the limit watch and the mail lane leave
-that session alone, so the continue line goes in first. A limit reading
+that session alone, so the continue line goes in first, and a move between
+devices does not start (`limit_switch.in_flight`). A session a move already
+holds (also one held between the saved pin and the relaunch) is not
+relaunched, typed into or parked meanwhile: the switch goes on where it
+stood once the hold ends. A session closed with a switch open loses the
+record with it; a summary not yet typed is dropped then, and the log says
+so. A limit reading
 taken from the screen meanwhile does not hold the line back (the relaunched
 agent may redraw the old account's banner); only the agent's own report of
 a limit (Claude's `StopFailure`) newer than the relaunch does. A switch already
@@ -661,7 +684,12 @@ prompt it can go into (the agent reads busy, a dialog stays up), it goes
 **first in the session's prompt queue**, the summary with it, and the queue
 types it once the agent is ready, before any other queued prompt. That
 switches the queue on, as any queued prompt does, unless a worker order
-holds it. If the relaunch itself keeps failing, the switch stops after 4
+holds it. The parked line is marked as carrying the conversation
+(`carries`), so while new turns are paused it still goes before a person's
+queued text. If you type into the new conversation before the line goes
+in, nothing is typed under you: a resumed conversation needs nothing more,
+and a summary is parked the same way, so the new conversation still gets
+it once, after your turn. If the relaunch itself keeps failing, the switch stops after 4
 tries, 30 seconds apart: the session says *Couldn't restart it on Work.
 Waits for Personal's limit to reset at 3:40 pm.*, behaves like any session
 at its limit, and that limit never starts the switch again.
