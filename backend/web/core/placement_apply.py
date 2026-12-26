@@ -487,6 +487,31 @@ async def _listed_there(dev: dict, name: str) -> Optional[bool]:
     return any(isinstance(r, dict) and r.get("title") == name for r in rows)
 
 
+async def _titles_there(dev: dict) -> Optional[List[str]]:
+    """The names ``dev`` lists now, or None when it does not answer (or the
+    read fails: the start goes on, settled without its list)."""
+    from backend.web.core import remote as _remote
+
+    try:
+        status, body = await _remote.get_json(dev, "/api/instances", LIST_TIMEOUT)
+    except Exception:  # noqa: BLE001
+        return None
+    if status != 200:
+        return None
+    rows = body.get("instances") if isinstance(body, dict) else body
+    if not isinstance(rows, list):
+        return None
+    return [str(r.get("title")) for r in rows if isinstance(r, dict) and r.get("title")]
+
+
+def _near(names: Optional[List[str]], name: str) -> Optional[List[str]]:
+    """Of ``names``, those a create of ``name`` could end up as (``name``,
+    ``name-2``…): what an older device had before the create."""
+    if names is None:
+        return None
+    return sorted(n for n in names if n == name or n.startswith(name + "-"))
+
+
 async def _free_name(dev: dict, title: str) -> Tuple[str, Optional[bool]]:
     """``title``, stepped past a name ``dev`` already uses, so a create that
     then gets no answer can be looked for by its name → ``(name, answered)``."""
@@ -573,7 +598,14 @@ async def place_held(payload: Dict[str, Any], *, kind: str) -> Optional[JSONResp
     body["title"] = name
     try:
         got, val = await _send_once(
-            dev, body, decision, name=name, how="held", kind=kind, here=payload
+            dev,
+            body,
+            decision,
+            name=name,
+            how="held",
+            kind=kind,
+            here=payload,
+            before=[],  # _free_name: the device did not list this name
         )
     except _send.Refusal as err:
         _log.record(
@@ -663,7 +695,7 @@ def placed_alive(title: str) -> Optional[bool]:
         if not _remote.is_remote_title(title):
             return None
         rec = _record_for_title(title)
-        if rec is not None:
+        if rec is not None and rec.get("state") != "there":
             # A start whose device has not said whether it started it: can't
             # be told. Settled here: whether its session here still runs.
             if rec.get("state") == "here" and rec.get("started"):
@@ -733,13 +765,20 @@ def unsettled_path() -> str:
 
 
 def _u_load() -> Dict[str, dict]:
+    """The records. A missing file is none; any other read error raises
+    spawn_intent.StoreUnreadable: writing over it would forget starts that
+    may run there, and nothing then stops a second one."""
+    from backend.web.core.spawn_intent import StoreUnreadable
+
     try:
         with open(unsettled_path(), "r", encoding="utf-8") as f:
             data = json.load(f)
-    except (OSError, ValueError):
+    except FileNotFoundError:
         return {}
+    except (OSError, ValueError) as err:
+        raise StoreUnreadable("placement_unsettled.json can't be read: %s" % err)
     if not isinstance(data, dict):
-        return {}
+        raise StoreUnreadable("placement_unsettled.json can't be read")
     return {k: v for k, v in data.items() if isinstance(v, dict)}
 
 
@@ -759,10 +798,17 @@ def _unsettled_put(rec: Dict[str, Any]) -> None:
         _u_save(data)
 
 
-def _unsettled_update(rid: str, **kw: Any) -> Optional[dict]:
+def _unsettled_update(
+    rid: str, _expect: Optional[Tuple[str, ...]] = None, **kw: Any
+) -> Optional[dict]:
+    """Change record ``rid`` → the record after, or None when it is gone or
+    (``_expect``) its state is no longer one of those: someone else settled
+    it meanwhile, and the caller must not act on what it read before."""
     with _U_LOCK:
         data = _u_load()
         if rid not in data:
+            return None
+        if _expect is not None and data[rid].get("state") not in _expect:
             return None
         data[rid].update(kw)
         _u_save(data)
@@ -776,8 +822,54 @@ def _unsettled_drop(rid: str) -> None:
             _u_save(data)
 
 
-def _is_open(rec: Dict[str, Any]) -> bool:
-    if rec.get("id") in _SENDING:
+def _unsettled_get(rid: str) -> Optional[dict]:
+    with _U_LOCK:
+        rec = _u_load().get(rid)
+    return dict(rec, id=rid) if rec is not None else None
+
+
+async def _take(rid: str) -> Optional[dict]:
+    """Claim record ``rid`` for this task and read it NOW → the record, or
+    None when another task holds it or it is gone. A record read before an
+    await is stale: a person's Start it here, a send's own ending or another
+    round may have settled it meanwhile. When a record is returned, the
+    caller discards ``rid`` from :data:`_SENDING` when it is done."""
+    if rid in _SENDING:
+        return None
+    _SENDING.add(rid)
+    try:
+        rec = await asyncio.to_thread(_unsettled_get, rid)
+    except BaseException:
+        _SENDING.discard(rid)
+        raise
+    if rec is None:
+        _SENDING.discard(rid)
+    return rec
+
+
+async def _forget(rid: str) -> bool:
+    """Drop ``rid`` after its create was answered → whether it is gone. A
+    disk error here is bookkeeping: it never decides where the start runs."""
+    try:
+        await asyncio.to_thread(_unsettled_drop, rid)
+        return True
+    except Exception:  # noqa: BLE001
+        return False
+
+
+async def _keep(rid: str, **kw: Any) -> None:
+    """Note ``kw`` on ``rid``; a disk error leaves the record as it was
+    (still open: settle_once asks again)."""
+    try:
+        await asyncio.to_thread(_unsettled_update, rid, **kw)
+    except Exception:  # noqa: BLE001
+        pass
+
+
+def _is_open(rec: Dict[str, Any], held: bool = False) -> bool:
+    """Whether ``rec`` waits for an answer or a person. ``held``: the caller
+    holds its id in :data:`_SENDING` (else a held id reads as not open)."""
+    if not held and rec.get("id") in _SENDING:
         return False
     if rec.get("state") in _OPEN:
         return True
@@ -883,6 +975,7 @@ async def _after_no_answer(
     probes: int = NO_ANSWER_PROBES,
     *,
     listing: bool = True,
+    before: Optional[List[str]] = None,
 ) -> Tuple[str, str]:
     """Settle a create ``dev`` did not answer → ``("there", its name)``,
     ``("here", "")`` (never seen after every probe, and the cancel is
@@ -890,7 +983,9 @@ async def _after_no_answer(
     route) is asked for its list: listed = there; not listed can't be
     cancelled, so it stays unknown. ``listing=False``: an older device is
     not asked for its list (a send's name may be one it already had), so it
-    stays unknown."""
+    stays unknown. ``before``: the names it listed before the create
+    (:func:`_near`); a name it had then is never taken for this start, and
+    with no list from before the list is not trusted at all."""
     last = ""
     for i in range(probes):
         if i:
@@ -898,7 +993,7 @@ async def _after_no_answer(
         state, title = await _ask(dev, rid)
         if state == "started":
             return "there", title or name
-        if state == "old" and listing:
+        if state == "old" and listing and before is not None and name not in before:
             if await _listed_there(dev, name):
                 return "there", name
         last = state
@@ -929,6 +1024,7 @@ async def _send_once(
     kind: str,
     here: Optional[Dict[str, Any]] = None,
     person: str = "",
+    before: Optional[List[str]] = None,
 ) -> Tuple[str, Any]:
     """:func:`forward` with a request id written here first →
     ``("ok", (status, body))``, ``("there", name)`` (no answer, but it
@@ -936,11 +1032,17 @@ async def _send_once(
     ``("here", None)`` (never seen there and cancelled: go on here). A
     refusal (or any other error) raises, as :func:`forward` does: it started
     nothing. ``here``: the create to run here should it settle here later
-    (default ``body``); ``how``/``kind``/``person``: how to run it then."""
+    (default ``body``); ``how``/``kind``/``person``: how to run it then.
+    ``before``: the names near ``name`` the device listed before (read here
+    when None; :func:`_near`)."""
     from backend.web.core import send_session as _send
     from backend.web.core import spawn_intent as _spawn_intent
 
     rid = _spawn_intent.new_place_id()
+    # An older device (no request route) is settled by its list: what it had
+    # before, so an older session of the same name is never taken for this.
+    if before is None:
+        before = _near(await _titles_there(dev), name)
     rec = {
         "id": rid,
         "device": dev["key"],
@@ -954,9 +1056,11 @@ async def _send_once(
         "decision": _summary(decision),
         "state": "sending",
         "since": time.time(),
+        "before": before,
     }
     _SENDING.add(rid)
     try:
+        # Nothing is sent when this fails: the caller goes on here.
         await asyncio.to_thread(_unsettled_put, rec)
         try:
             status, out = await forward(
@@ -964,25 +1068,31 @@ async def _send_once(
             )
         except _send.Refusal as err:
             if err.code not in _NO_ANSWER:
+                # A refusal: the device made nothing.
+                await _forget(rid)
                 raise
             name = str(err.extra.get("name") or name)
-            got, val = await _after_no_answer(dev, rid, name)
-            if got == "unknown":
-                await asyncio.to_thread(
-                    _unsettled_update, rid, state="unknown", name=name
-                )
-                return "unknown", name
-            await asyncio.to_thread(_unsettled_drop, rid)
-            if got == "there":
+        except Exception:  # noqa: BLE001 — it may have been sent: ask by the id
+            pass
+        else:
+            # Started there. The bookkeeping after it never leads to a
+            # second start: a record it can't drop is settled "there" later.
+            await _forget(rid)
+            return "ok", (status, out)
+        got, val = await _after_no_answer(dev, rid, name, before=before)
+        if got == "there":
+            await _forget(rid)
+            try:
                 await _note_there(dev, val)
-                return "there", val
+            except Exception:  # noqa: BLE001
+                pass
+            return "there", val
+        if got == "here" and await _forget(rid):
             return "here", None
-        await asyncio.to_thread(_unsettled_drop, rid)
-        return "ok", (status, out)
-    except Exception:
-        # A refusal or an error: it started nothing there.
-        await asyncio.to_thread(_unsettled_drop, rid)
-        raise
+        # Unknown, or settled here but its record can't be cleared: it waits
+        # on disk, and settle_once starts it here once if that is the answer.
+        await _keep(rid, state="unknown", name=name)
+        return "unknown", name
     # A cancelled task (the server stopping mid-send) keeps the record: the
     # next server settles it by its id.
     finally:
@@ -1031,6 +1141,9 @@ async def send_once(
             "in_progress",
             "this session is being sent to %s right now — wait for that" % key,
         )
+    # A repeat of a send that is not settled asks for the same start. Its
+    # own refusal says nothing about the first try: the record is kept.
+    repeat = bool(rid)
     rid = rid or _spawn_intent.new_place_id()
     old = data.get(rid) or {}
     rec = {
@@ -1043,37 +1156,38 @@ async def send_once(
         "state": "sending",
         "since": old.get("since") or time.time(),
     }
+    maybe = _send.Refusal(
+        502, "maybe_started", MAYBE_STARTED % (key, key, after), device=key
+    )
     _SENDING.add(rid)
     try:
         await asyncio.to_thread(_unsettled_put, rec)
+        name = title
         try:
             name, resp = await _send._create(
                 dev, title, dict(body, request_id=rid), after
             )
         except _send.Refusal as err:
             if err.code not in _NO_ANSWER:
+                if repeat:
+                    await _keep(rid, state="unknown")
+                else:
+                    await _forget(rid)
                 raise
             name = str(err.extra.get("name") or title)
-            got, val = await _after_no_answer(dev, rid, name, listing=False)
-            if got == "there":
-                await asyncio.to_thread(_unsettled_drop, rid)
-                return val, {"title": val, "settled": True}
-            if got == "here":
-                await asyncio.to_thread(_unsettled_drop, rid)
-                raise _send._unreachable(key, after)
-            await asyncio.to_thread(_unsettled_update, rid, state="unknown", name=name)
-            raise _send.Refusal(
-                502, "maybe_started", MAYBE_STARTED % (key, key, after), device=key
-            )
-        await asyncio.to_thread(_unsettled_drop, rid)
-        return name, resp
-    except _send.Refusal as err:
-        if err.code not in ("maybe_started",):
-            await asyncio.to_thread(_unsettled_drop, rid)
-        raise
-    except Exception:
-        await asyncio.to_thread(_unsettled_drop, rid)
-        raise
+        except Exception:  # noqa: BLE001 — it may have been sent: ask by the id
+            pass
+        else:
+            await _forget(rid)
+            return name, resp
+        got, val = await _after_no_answer(dev, rid, name, listing=False)
+        if got == "there":
+            await _forget(rid)
+            return val, {"title": val, "settled": True}
+        if got == "here" and await _forget(rid):
+            raise _send._unreachable(key, after)
+        await _keep(rid, state="unknown", name=name)
+        raise maybe
     finally:
         _SENDING.discard(rid)
 
@@ -1111,19 +1225,29 @@ def _unknown_answer(dev: dict, name: str, decision: Dict[str, Any]) -> JSONRespo
 async def _run_here(rec: Dict[str, Any], reason: str, *, cancel_owed: bool) -> dict:
     """Create ``rec``'s start HERE, once: the record says ``here`` before
     the create runs (a restart in between leaves it for a person, never
-    started twice), then ``started`` with the local title."""
+    started twice), then ``started`` with the local title. Nothing runs (a
+    409) when the record is gone or no longer in the state ``rec`` holds."""
     from backend.web.core import placement_log as _log
     from backend.web.core import session_create as _sc
 
     rid = str(rec["id"])
-    await asyncio.to_thread(
+    # Only from the state the caller just read: had anyone settled it since
+    # (or dropped it), it is not started here again.
+    claimed = await asyncio.to_thread(
         _unsettled_update,
         rid,
+        (str(rec.get("state") or ""),),
         state="here",
         started=False,
         cancel_owed=cancel_owed,
         settled_at=time.time(),
     )
+    if claimed is None:
+        return {
+            "status": 409,
+            "body": {"error": "it is not waiting any more", "code": "settled"},
+            "title": "",
+        }
     payload = dict(rec.get("payload") or {})
     how = rec.get("how") or "held"
     token = _STAY_HERE.set(True)
@@ -1175,7 +1299,9 @@ async def _settle_open(rec: Dict[str, Any]) -> bool:
     rid, name = str(rec["id"]), str(rec.get("name") or "")
     label = rec.get("label") or dev["key"]
     send = rec.get("how") in _SENDS
-    got, val = await _after_no_answer(dev, rid, name, probes=1, listing=not send)
+    got, val = await _after_no_answer(
+        dev, rid, name, probes=1, listing=not send, before=rec.get("before")
+    )
     if send and got in ("there", "here"):
         await asyncio.to_thread(_unsettled_drop, rid)
         _log.record(
@@ -1192,7 +1318,16 @@ async def _settle_open(rec: Dict[str, Any]) -> bool:
         return True
     if got == "there":
         await _note_there(dev, val)
-        await asyncio.to_thread(_unsettled_drop, rid)
+        # Kept a while as settled there: the start's owner (an idea that
+        # lost its answer in a restart) finds its session by it.
+        await asyncio.to_thread(
+            _unsettled_update,
+            rid,
+            ("sending", "unknown"),
+            state="there",
+            name=val,
+            settled_at=time.time(),
+        )
         _log.record(
             "place",
             _remote.join_title(dev["key"], val),
@@ -1264,21 +1399,21 @@ async def settle_once() -> int:
         return 0
     now = time.time()
     n = 0
-    for rid, rec in data.items():
-        if rid in _SENDING:
+    for rid in list(data):
+        # Each record is read again once claimed: the first read is from
+        # before this round's awaits.
+        rec = await _take(rid)
+        if rec is None:
             continue
-        rec = dict(rec, id=rid)
-        _SENDING.add(rid)
         try:
-            if rec.get("state") in _OPEN:
+            state = rec.get("state")
+            if state in _OPEN:
                 n += bool(await _settle_open(rec))
-            elif rec.get("state") == "here" and rec.get("cancel_owed"):
+            elif state == "here" and rec.get("cancel_owed"):
                 n += bool(await _settle_owed(rec))
             elif (
-                rec.get("state") == "here"
-                and rec.get("started")
-                and now - float(rec.get("settled_at") or 0) > SETTLED_KEEP_S
-            ):
+                state == "there" or (state == "here" and rec.get("started"))
+            ) and now - float(rec.get("settled_at") or 0) > SETTLED_KEEP_S:
                 await asyncio.to_thread(_unsettled_drop, rid)
         except Exception:  # noqa: BLE001 — the next round asks again
             pass
@@ -1302,26 +1437,23 @@ async def start_here(rid: str) -> Tuple[int, dict]:
     cancel_owed: true})``; its device is told to cancel the create when it
     answers again. 404 for an unknown id, 409 when it is no longer waiting
     (settled, or being settled right now)."""
-    with _U_LOCK:
-        rec = _u_load().get(rid)
-    if rec is None:
-        return 404, {"error": "no start waiting with that id", "code": "unknown"}
-    rec = dict(rec, id=rid)
     if rid in _SENDING:
         return 409, {
             "error": "it is being settled right now: look again in a moment",
             "code": "busy",
         }
-    if not _is_open(rec):
-        return 409, {"error": "it is not waiting any more", "code": "settled"}
-    if rec.get("how") in _SENDS:
-        return 409, {
-            "error": "a session sent from here runs here already",
-            "code": "send",
-        }
-    label = rec.get("label") or rec.get("device") or "that device"
-    _SENDING.add(rid)
+    rec = await _take(rid)
+    if rec is None:
+        return 404, {"error": "no start waiting with that id", "code": "unknown"}
     try:
+        if not _is_open(rec, held=True):
+            return 409, {"error": "it is not waiting any more", "code": "settled"}
+        if rec.get("how") in _SENDS:
+            return 409, {
+                "error": "a session sent from here runs here already",
+                "code": "send",
+            }
+        label = rec.get("label") or rec.get("device") or "that device"
         got = await _run_here(
             rec,
             "you chose to start it here; %s is told to cancel it when it answers"
@@ -1359,6 +1491,48 @@ def _local_exists(title: str) -> bool:
         return _server.ENGINE.instances.get(title) is not None
     except Exception:  # noqa: BLE001
         return False
+
+
+def start_outcome(task: str, live: Optional[set] = None) -> Optional[str]:
+    """What became of an automatic start sent on its way as ``task`` (its
+    payload's title) whose owner never heard back (this server restarted in
+    the middle of the send) → the session's title (``<device>::<name>`` when
+    it runs there, its title here when it runs here), "" when nothing
+    started anywhere, None while that is not known yet (still waiting on its
+    device, or the store can't be read): the owner must not start it again
+    then. ``live``: the titles here now (a start that ran here before the
+    restart)."""
+    from backend.web.core import remote as _remote
+
+    if not task:
+        return ""
+    try:
+        with _U_LOCK:
+            data = _u_load()
+    except Exception:  # noqa: BLE001
+        return None
+    best = None
+    for rec in data.values():
+        if rec.get("how") in _SENDS or rec.get("task") != task:
+            continue
+        if best is None or float(rec.get("since") or 0) > float(best.get("since") or 0):
+            best = rec
+    if best is not None:
+        state = best.get("state")
+        if state == "there":
+            return _remote.join_title(
+                str(best.get("device") or ""), str(best.get("name") or "")
+            )
+        if (
+            state == "here"
+            and best.get("started")
+            and int(best.get("status") or 0) < 400
+        ):
+            return str(best.get("local_title") or "")
+        return None
+    if live is not None and task in live:
+        return task
+    return ""
 
 
 def _record_for_title(title: str) -> Optional[dict]:
@@ -1404,12 +1578,22 @@ def _received(rid: str, who: Optional[dict], exists) -> Tuple[Optional[dict], An
             {"error": "only the device that sent it may ask", "code": "not_origin"},
         )
     if rec.get("orphaned"):
-        # Its create ran in an earlier run of this server: it started only
-        # if its session is here.
-        title = str(rec.get("title") or "")
-        if title and (exists or _local_exists)(title):
-            rec = _spawn_intent.place_mark_done(rid, title)
+        # Nothing creates it any more (an earlier run of this server, a
+        # create that raised): it started only if the session it made is
+        # here, by the title it was made under (spawn_intent.place_made) —
+        # never by the name it asked for, which may be an older session's.
+        made = str(rec.get("made") or "")
+        if made and (exists or _local_exists)(made):
+            rec = _spawn_intent.place_mark_done(rid, made)
     return rec, None
+
+
+def _not_known(err: Exception) -> Tuple[int, dict]:
+    return 503, {
+        "error": "this device can't read its placement requests now (%s): "
+        "not known, ask again" % err,
+        "state": "not_known",
+    }
 
 
 def _received_body(rid: str, rec: Optional[dict]) -> dict:
@@ -1431,7 +1615,12 @@ def received_status(
     state}`` with state ``started`` (and ``title``), ``in_progress``,
     ``never_seen`` or ``cancelled``. 400 for an id placement did not make,
     403 for a device other than the one that sent it."""
-    rec, refused = _received(rid, who, exists)
+    from backend.web.core.spawn_intent import StoreUnreadable
+
+    try:
+        rec, refused = _received(rid, who, exists)
+    except StoreUnreadable as err:
+        return _not_known(err)
     if refused is not None:
         return refused
     return 200, _received_body(rid, rec)
@@ -1447,17 +1636,20 @@ def received_cancel(
     one being created now ``in_progress``."""
     from backend.web.core import spawn_intent as _spawn_intent
 
-    rec, refused = _received(rid, who, exists)
-    if refused is not None:
-        return refused
-    if rec is not None and rec.get("state") == "done":
-        return 200, _received_body(rid, rec)
-    was = (rec or {}).get("state")
-    got = _spawn_intent.place_cancel(
-        rid,
-        device=str((who or {}).get("device") or ""),
-        verified=bool((who or {}).get("verified")),
-    )
+    try:
+        rec, refused = _received(rid, who, exists)
+        if refused is not None:
+            return refused
+        if rec is not None and rec.get("state") == "done":
+            return 200, _received_body(rid, rec)
+        was = (rec or {}).get("state")
+        got = _spawn_intent.place_cancel(
+            rid,
+            device=str((who or {}).get("device") or ""),
+            verified=bool((who or {}).get("verified")),
+        )
+    except _spawn_intent.StoreUnreadable as err:
+        return _not_known(err)
     if got.get("state") == "cancelled" and was != "cancelled":
         from backend.web.core import placement_log as _log
 
