@@ -713,6 +713,14 @@ _STAY_HERE: "contextvars.ContextVar[bool]" = contextvars.ContextVar(
 )
 _U_LOCK = threading.Lock()
 _OPEN = ("sending", "unknown")
+#: send_session's codes for a create whose answer proves nothing: settled by
+#: the request id (send_session._create raises ``no_answer`` when the body
+#: carries one: no answer, a 5xx, a 2xx with no title, "still being
+#: handled"). A 4xx refusal is never one of them.
+_NO_ANSWER = ("device_offline", "no_answer")
+#: Sends (send_session, send_files' start): their record is only for the id
+#: (no Start it here: the session is here already).
+_SENDS = ("send", "files")
 
 
 def unsettled_path() -> str:
@@ -816,7 +824,9 @@ def unsettled(open_only: bool = True) -> List[dict]:
                 "since": rec.get("since") or 0,
                 "state": rec.get("state") or "",
                 "sentence": _sentence(rec) if is_open else "",
-                "actions": ["here"] if is_open else [],
+                "actions": (
+                    ["here"] if is_open and rec.get("how") not in _SENDS else []
+                ),
                 "local_title": rec.get("local_title") or "",
                 "cancel_owed": bool(rec.get("cancel_owed")),
             }
@@ -867,13 +877,20 @@ async def _cancel(dev: dict, rid: str) -> Tuple[str, str]:
 
 
 async def _after_no_answer(
-    dev: dict, rid: str, name: str, probes: int = NO_ANSWER_PROBES
+    dev: dict,
+    rid: str,
+    name: str,
+    probes: int = NO_ANSWER_PROBES,
+    *,
+    listing: bool = True,
 ) -> Tuple[str, str]:
     """Settle a create ``dev`` did not answer → ``("there", its name)``,
     ``("here", "")`` (never seen after every probe, and the cancel is
     confirmed) or ``("unknown", last answer)``. An older device (no request
     route) is asked for its list: listed = there; not listed can't be
-    cancelled, so it stays unknown."""
+    cancelled, so it stays unknown. ``listing=False``: an older device is
+    not asked for its list (a send's name may be one it already had), so it
+    stays unknown."""
     last = ""
     for i in range(probes):
         if i:
@@ -881,7 +898,7 @@ async def _after_no_answer(
         state, title = await _ask(dev, rid)
         if state == "started":
             return "there", title or name
-        if state == "old":
+        if state == "old" and listing:
             if await _listed_there(dev, name):
                 return "there", name
         last = state
@@ -946,11 +963,14 @@ async def _send_once(
                 dev, dict(body, title=name, request_id=rid), decision
             )
         except _send.Refusal as err:
-            if err.code != "device_offline":
+            if err.code not in _NO_ANSWER:
                 raise
+            name = str(err.extra.get("name") or name)
             got, val = await _after_no_answer(dev, rid, name)
             if got == "unknown":
-                await asyncio.to_thread(_unsettled_update, rid, state="unknown")
+                await asyncio.to_thread(
+                    _unsettled_update, rid, state="unknown", name=name
+                )
                 return "unknown", name
             await asyncio.to_thread(_unsettled_drop, rid)
             if got == "there":
@@ -965,6 +985,95 @@ async def _send_once(
         raise
     # A cancelled task (the server stopping mid-send) keeps the record: the
     # next server settles it by its id.
+    finally:
+        _SENDING.discard(rid)
+
+
+#: A send whose device did not say whether it started it.
+MAYBE_STARTED = (
+    "%s stopped answering while it was starting the session, so it may have "
+    "started there. Look on %s first (its session list); sending this "
+    "session again asks for the same start and never makes a second one. %s"
+)
+
+
+async def send_once(
+    dev: dict, title: str, body: Dict[str, Any], after: str, *, how: str = "send"
+) -> Tuple[str, Dict[str, Any]]:
+    """send_session's create on ``dev`` with a request id → ``(name,
+    answer)``, raising its Refusal. The id is kept here until the start is
+    settled; a repeat of the same send (same device, same session) reuses it
+    while the first is unsettled, so the device replays the first answer
+    instead of making a second session. A lost answer is settled by the id:
+    started = the answer; never seen after every probe and a confirmed
+    cancel = :func:`send_session._unreachable` ("send again", now true);
+    anything else = ``maybe_started`` (:data:`MAYBE_STARTED`)."""
+    from backend.web.core import send_session as _send
+    from backend.web.core import spawn_intent as _spawn_intent
+
+    key = dev["key"]
+    with _U_LOCK:
+        data = _u_load()
+    rid = next(
+        (
+            k
+            for k, r in data.items()
+            if r.get("how") == how
+            and r.get("device") == key
+            and r.get("task") == title
+            and r.get("state") in _OPEN
+        ),
+        "",
+    )
+    if rid and rid in _SENDING:
+        raise _send.Refusal(
+            409,
+            "in_progress",
+            "this session is being sent to %s right now — wait for that" % key,
+        )
+    rid = rid or _spawn_intent.new_place_id()
+    old = data.get(rid) or {}
+    rec = {
+        "id": rid,
+        "device": key,
+        "label": dev.get("host") or key,
+        "name": old.get("name") or title,
+        "task": title,
+        "how": how,
+        "state": "sending",
+        "since": old.get("since") or time.time(),
+    }
+    _SENDING.add(rid)
+    try:
+        await asyncio.to_thread(_unsettled_put, rec)
+        try:
+            name, resp = await _send._create(
+                dev, title, dict(body, request_id=rid), after
+            )
+        except _send.Refusal as err:
+            if err.code not in _NO_ANSWER:
+                raise
+            name = str(err.extra.get("name") or title)
+            got, val = await _after_no_answer(dev, rid, name, listing=False)
+            if got == "there":
+                await asyncio.to_thread(_unsettled_drop, rid)
+                return val, {"title": val, "settled": True}
+            if got == "here":
+                await asyncio.to_thread(_unsettled_drop, rid)
+                raise _send._unreachable(key, after)
+            await asyncio.to_thread(_unsettled_update, rid, state="unknown", name=name)
+            raise _send.Refusal(
+                502, "maybe_started", MAYBE_STARTED % (key, key, after), device=key
+            )
+        await asyncio.to_thread(_unsettled_drop, rid)
+        return name, resp
+    except _send.Refusal as err:
+        if err.code not in ("maybe_started",):
+            await asyncio.to_thread(_unsettled_drop, rid)
+        raise
+    except Exception:
+        await asyncio.to_thread(_unsettled_drop, rid)
+        raise
     finally:
         _SENDING.discard(rid)
 
@@ -1065,7 +1174,22 @@ async def _settle_open(rec: Dict[str, Any]) -> bool:
         return False
     rid, name = str(rec["id"]), str(rec.get("name") or "")
     label = rec.get("label") or dev["key"]
-    got, val = await _after_no_answer(dev, rid, name, probes=1)
+    send = rec.get("how") in _SENDS
+    got, val = await _after_no_answer(dev, rid, name, probes=1, listing=not send)
+    if send and got in ("there", "here"):
+        await asyncio.to_thread(_unsettled_drop, rid)
+        _log.record(
+            "send",
+            _remote.join_title(dev["key"], val if got == "there" else name),
+            dev["key"],
+            (
+                "%s started the session sent to it (it had not answered)" % label
+                if got == "there"
+                else "%s never started the session sent to it; it is cancelled there: "
+                "send it again" % label
+            ),
+        )
+        return True
     if got == "there":
         await _note_there(dev, val)
         await asyncio.to_thread(_unsettled_drop, rid)
@@ -1190,6 +1314,11 @@ async def start_here(rid: str) -> Tuple[int, dict]:
         }
     if not _is_open(rec):
         return 409, {"error": "it is not waiting any more", "code": "settled"}
+    if rec.get("how") in _SENDS:
+        return 409, {
+            "error": "a session sent from here runs here already",
+            "code": "send",
+        }
     label = rec.get("label") or rec.get("device") or "that device"
     _SENDING.add(rid)
     try:
