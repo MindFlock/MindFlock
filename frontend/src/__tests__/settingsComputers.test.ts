@@ -80,6 +80,8 @@ describe("Your computers opens on This computer and the roster (the ticket's acc
 
   it("Add a computer is the roster card's action", () => {
     expect(SCREEN).toMatch(/id="devices-roster"\s*title="Your other computers"\s*action=\{[\s\S]{0,400}id="devices-invite-new"[\s\S]{0,400}Add a computer/);
+    // It opens the one dialog with one code (T-145), not a code inline.
+    expect(SCREEN).toMatch(/id="devices-invite-new"[\s\S]{0,120}onClick=\{openAddComputer\}/);
   });
 
   it("a paused sync says so on the screen and opens its drill-in", () => {

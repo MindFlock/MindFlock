@@ -26,7 +26,7 @@
  * Nothing here installs or signs in by itself: the install starts on a click
  * (a tile, or Continue), the sign-in on Sign in. */
 
-import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { handoffAgent } from "../../lib/firstRunHandoff";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "../../api/client";
@@ -45,6 +45,7 @@ import { AgentLogo } from "../ui/AgentLogo";
 import { Button } from "../ui/Button";
 import { Field } from "../ui/Field";
 import type { FirstRunStepProps } from "./FirstRun";
+import { FoundLine } from "./FoundLine";
 import "./stepAgent.css";
 
 // --- The words (exact copy, SPEC §10.1) ------------------------------------
@@ -225,6 +226,16 @@ function watchKeeper(sock: WebSocket): void {
   }, 2000);
 }
 
+/** Make `name` the default agent and start its install: Join your flock's
+ * Sign in (./JoinFlock), when the agent the other computer uses isn't on
+ * this one yet. The run outlives the screen, as step 1's does. */
+export async function installAgent(name: string): Promise<void> {
+  await chooseSetupAgent(name).catch(() => {
+    /* the old default stays; the install still runs for the default */
+  });
+  startInstallSocket();
+}
+
 function stopInstallSocket(): void {
   try {
     keeper?.close();
@@ -257,7 +268,7 @@ let remembered = "";
 
 // --- The step ---------------------------------------------------------------
 
-export default function StepAgent({ setReady, setOnNext }: FirstRunStepProps) {
+export default function StepAgent({ setReady, setOnNext, join }: FirstRunStepProps) {
   const { data: status, isError, refetch } = useQuery(
     { queryKey: SETUP_KEY, queryFn: () => api<SetupStatus>("/api/setup"), staleTime: 30_000 },
     queryClient
@@ -417,6 +428,7 @@ export default function StepAgent({ setReady, setOnNext }: FirstRunStepProps) {
       elapsed={installing ? elapsedSecs(run, since.current, now) : null}
       installing={installing}
       onRetryInstall={(n) => void install(n)}
+      found={join ? <FoundLine onJoin={join} /> : null}
     />
   );
 }
@@ -438,6 +450,8 @@ export interface ViewProps {
   elapsed: number | null;
   installing: string;
   onRetryInstall(name: string): void;
+  /** Above the tiles: "MindFlock is already on mac-mini. · Join it" (T-145). */
+  found?: ReactNode;
 }
 
 export function StepAgentBody({
@@ -452,10 +466,11 @@ export function StepAgentBody({
   elapsed,
   installing,
   onRetryInstall,
+  found,
 }: ViewProps) {
   const tile = tiles.find((t) => t.name === chosen);
   const shown = showAll ? tiles : shownTiles(tiles, chosen);
-  const found = tiles.some(isInstalled);
+  const anyFound = tiles.some(isInstalled);
   const steps = status?.doctor?.install?.steps;
 
   return (
@@ -475,8 +490,9 @@ export function StepAgentBody({
         )
       ) : (
         <>
+          {found}
           <p className="fr-agent-note">
-            {found
+            {anyFound
               ? "Found on this computer"
               : "None found on this computer yet. Pick one and MindFlock installs it."}
           </p>
@@ -514,8 +530,6 @@ export function StepAgentBody({
           {tile && needsSignIn(tile) ? <SignInPanel key={tile.name} tile={tile} busy={!!installing} /> : null}
         </>
       )}
-      {/* T-145: "Already use MindFlock on another computer? Join your flock"
-          goes here. */}
       <p className="fr-agent-consent">{CONSENT_LINE}</p>
     </div>
   );
@@ -641,7 +655,7 @@ function SignInPanel({ tile, busy }: { tile: AgentTile; busy: boolean }) {
 
 /** The agent's own login, in a terminal inside the card. Keys typed there
  * stay there: Esc and Enter are the terminal's, not the card's. */
-function SignInTerm({ provider, onClose }: { provider: string; onClose(): void }) {
+export function SignInTerm({ provider, onClose }: { provider: string; onClose(): void }) {
   const host = useRef<HTMLDivElement>(null);
   const state = useWsTerm(host, loginTerminalPath(provider), true);
   const signedIn = useLoginWatch(provider);

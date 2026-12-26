@@ -50,6 +50,7 @@ import { MemoryConfirm } from "./components/MemoryConfirm";
 import { ChatPanel } from "./components/chat/ChatPanel";
 import { RenameDialog } from "./components/dialogs/RenameDialog";
 import { MoveSessionDialog } from "./components/dialogs/MoveSessionDialog";
+import { AddComputerHost } from "./components/devices/AddComputer";
 import { MoveToRepoDialog } from "./components/dialogs/MoveToRepoDialog";
 import { CouldntDoDialog } from "./components/dialogs/CouldntDoDialog";
 import { GuestNameDialog } from "./components/dialogs/GuestNameDialog";
@@ -412,6 +413,8 @@ export default function App() {
       <MakePrDialog />
       <RenameDialog />
       <MoveSessionDialog />
+      {/* Add a computer (T-145): every door calls openAddComputer(). */}
+      <AddComputerHost />
       <MoveToRepoDialog />
       <CouldntDoDialog />
       <GuestNameDialog />

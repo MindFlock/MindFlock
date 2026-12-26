@@ -43,7 +43,7 @@ import { deriveSessionState } from "../../lib/sessionState";
 import { isRemote } from "../../lib/playbooks";
 import { agentName } from "../../lib/agentNames";
 import { errMsg } from "../../lib/format";
-import { openSettings } from "../../lib/openSettings";
+import { openAddComputer } from "./AddComputer";
 import { queryClient, refreshInstances, useDevices } from "../../state/queries";
 import { displayName } from "../../state/store";
 import { otherComputers, type OtherComputer, type Targets } from "../bars/items/memory/thisComputerModel";
@@ -597,10 +597,9 @@ function cachedTargets(inst: Partial<Instance>): MoveTarget[] {
 
 // ---- the menus --------------------------------------------------------------
 
-/** Add a computer…: Settings › Your computers, where it is done (T-145
- * gives it its own dialog). */
+/** Add a computer…: the one dialog with one code (./AddComputer, T-145). */
 function addComputer(): MenuItem {
-  return { id: "add-computer", label: "Add a computer…", icon: "plus", onSelect: () => openSettings("devices") };
+  return { id: "add-computer", label: "Add a computer…", icon: "plus", onSelect: openAddComputer };
 }
 
 /** One computer's row. `pick` moves to it. `current`: the computer a move
