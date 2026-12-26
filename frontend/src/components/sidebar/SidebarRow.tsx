@@ -637,7 +637,7 @@ export const SidebarRow = memo(function SidebarRow({
   // A move of yours (devices/MoveToMenu): "To mac-mini at its next pause ·
   // Cancel", then "Moving to mac-mini…", or why it couldn't. The menu's
   // computers are read while it is open.
-  const moveLine = useMoveLine(title);
+  const moveLine = useMoveLine(inst);
   useMoveData(!!menuAt, inst);
   // A worker drawn right under its family needs no "↳ parent" line: the
   // connector says it (the name's tooltip still does).

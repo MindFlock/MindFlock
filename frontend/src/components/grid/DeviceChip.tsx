@@ -3,7 +3,10 @@
  * waits or runs. Its menu: what is happening (a pending move: Cancel the
  * move), **Bring back to <this computer>** for a session moved from here,
  * and **Move to ›** (devices/MoveToMenu) for a session of this computer.
- * A session here, not moving, has no chip (nothing is not the default).
+ * A session here, not moving, has no chip (nothing is not the default),
+ * unless it is pinned: then the chip is this computer's name with a small
+ * pin, and its menu says "Stays on this computer" over Move to › (whose
+ * foot unpins it).
  *
  * The pane's one line after a move ("Moved to mac-mini with feat/x, 3
  * uncommitted files and …") is MovedLine, below. */
@@ -18,8 +21,10 @@ import { selfName } from "../bars/items/devices/devicesItemModel";
 import {
   BRING_BACK,
   MOVE_TO,
+  STAYS_HERE,
   bringBack,
   cancelMove,
+  isPinned,
   moveLineWords,
   moveOf,
   movedLine,
@@ -42,6 +47,7 @@ export function deviceChipEntries(o: {
   moveTo?: MenuEntry[];
 }): MenuEntry[] {
   const out: MenuEntry[] = [];
+  if (!o.moving && !isRemote(o.inst) && isPinned(o.inst)) out.push({ kind: "group", label: STAYS_HERE });
   if (o.moving) {
     out.push({ kind: "group", label: o.moving.text });
     if (o.moving.cancel) out.push({ id: "move-cancel", label: "Cancel the move", icon: "x", onSelect: o.onCancel });
@@ -67,14 +73,15 @@ export function deviceChipEntries(o: {
 export function DeviceChip({ inst, device }: { inst: Instance; device: string }) {
   const slot = useRef<HTMLSpanElement | null>(null);
   const [open, setOpen] = useState(false);
-  const line = useMoveLine(inst.title);
+  const line = useMoveLine(inst);
   const remote = isRemote(inst);
   useMoveData(open, inst);
   const moves = useMoveRecords(open && remote);
   const here = selfName(useDevices().data);
-  if (!remote && !line) return null;
+  const pinned = !remote && isPinned(inst);
+  if (!remote && !line && !pinned) return null;
   const words = moveLineWords(line);
-  const label = line && !line.back && line.stage !== "failed" ? "to " + (line.label || line.device) : device;
+  const label = line && !line.back && line.stage !== "failed" ? "to " + (line.label || line.device) : remote ? device : here || device;
   const rec = moveOf(inst, moves);
   const entries = deviceChipEntries({
     inst,
@@ -88,8 +95,14 @@ export function DeviceChip({ inst, device }: { inst: Instance; device: string })
   return (
     <span className="tile-chip-slot" ref={slot}>
       <Chip
-        icon={line && !line.back ? "k-move" : "device"}
-        title={words ? words.title : "Runs on " + device + (rec ? " · you moved it. Click to bring it back" : "")}
+        icon={line && !line.back ? "k-move" : pinned ? "pin" : "device"}
+        title={
+          words
+            ? words.title
+            : pinned
+              ? "Stays on this computer: you pinned it (Never move this one)"
+              : "Runs on " + device + (rec ? " · you moved it. Click to bring it back" : "")
+        }
         className="tile-chip tile-device"
         onClick={(e) => {
           e.stopPropagation();

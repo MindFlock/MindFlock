@@ -15,12 +15,16 @@
  *   Move to      the session's ⋯ sheet: the same list as the desktop's Move
  *                to ›, the same greyed reasons, the same note about a dev
  *                server, and Bring back for a session that was moved. One tap
- *                on a computer moves it: a working session goes at its next
- *                pause (held here, as on the desktop: the server refuses a
- *                mid-turn move), an idle one at once, with the server's safe
- *                handoff (POST /api/instances/<title>/handoff {device}). The
- *                row's line 2 says "To mac-mini at its next pause", then
- *                "Moving to mac-mini…"; Cancel is in the sheet until it goes.
+ *                on a computer moves it: the server keeps the move until the
+ *                session's next pause, as for the desktop (POST
+ *                /api/instances/<title>/move-to {device}; backend
+ *                core/move_wait, T-188), so it goes with this page closed.
+ *                The row's line 2 is the row's own (`move.wait`): "To
+ *                mac-mini at its next pause", then "Moving to mac-mini…";
+ *                Cancel is in the sheet while the server offers it. Never
+ *                move this one is the sheet's last row; a pinned session's
+ *                sheet says "Stays on this computer". After a Move to for
+ *                several (the selection bar) the selection clears.
  *
  * In the iPhone app (mobile-bridge.js, cap "computers") Your computers also
  * offers the app's own Computers sheet (switch, add, sign out) and its
@@ -36,11 +40,10 @@ var MindFlockComputers = (function () {
 
   var W = typeof window !== "undefined" ? window : null;
   var DEVICES_MS = 30000;   // the computers and this one's memory, at most this often
-  var MOVE_TICK_MS = 5000;  // a held move looks for its pause
-  var RETRY_MS = 5000;      // and asks the server no more often than this
-  var SETTLE_MS = 2000;     // a started move's record is read this often…
-  var SETTLE_MAX = 10 * 60 * 1000;  // …for at most this long
+  var PENDING_MS = 15000;   // a move just asked for shows until the row carries it
   var CALM_LEAD = "All fine. Nothing to do.";
+  var STAYS_HERE = "Stays on this computer \u00b7 you pinned it";
+  var NEVER_MOVE = "Never move this one";
 
   // ---- pure rules (tests/unit/test_mobile_computers.py runs these in node) --
   function str(v) { return v == null ? "" : String(v); }
@@ -280,20 +283,40 @@ var MindFlockComputers = (function () {
   }
   // The skips of a Move to for several (the selection bar): the ones on
   // another computer.
+  // another computer, and the pinned ones (Never move this one).
   function moveManySplit(rows) {
     var apply = [], skip = [];
     (rows || []).forEach(function (r) {
-      if (r.local) apply.push(r.title);
-      else skip.push({ title: r.title, one: "is on another computer", many: "are on other computers" });
+      if (!r.local) skip.push({ title: r.title, one: "is on another computer", many: "are on other computers" });
+      else if (r.pinned) skip.push({ title: r.title, one: "is pinned to this computer", many: "are pinned to this computer" });
+      else apply.push(r.title);
     });
     return { apply: apply, skip: skip };
   }
+  // The line a row shows (pure): a Bring back under way on this phone, else
+  // the server's (the row's move.wait, the same on every window), else a
+  // move just asked for (for a moment) or one the server refused.
+  function lineOf(inst, local, now) {
+    if (local && local.back) return local;
+    var w = inst && inst.move && inst.move.wait;
+    if (w && w.device) {
+      return {
+        title: str(inst.title), device: str(w.device), to: str(w.label || w.device),
+        stage: w.ask ? "ask" : str(w.stage), ask: str(w.ask), error: str(w.error),
+        cancel: w.cancel !== false, server: true,
+      };
+    }
+    if (!local) return null;
+    if (local.stage === "failed" || (now || Date.now()) - (local.at || 0) < PENDING_MS) return local;
+    return null;
+  }
+  function pinnedOf(inst) { return !!(inst && inst.move && inst.move.pinned); }
 
   // ---- state ---------------------------------------------------------------------
   var C = {
     hooks: {}, mounted: false, answerOnly: null,
     devices: null, devicesOk: true, placement: null, targets: null, reading: null, readAt: 0, reading$: false,
-    moves: null, decide: {}, lines: {}, timer: null, sheet: null, els: null, chipSig: "",
+    moves: null, decide: {}, lines: {}, sheet: null, els: null, chipSig: "", moveMany: false,
   };
   function hook(name) { var f = C.hooks[name]; return typeof f === "function" ? f : function () {}; }
   function B() { return W && W.MindFlockBridge; }
@@ -611,13 +634,16 @@ var MindFlockComputers = (function () {
   // run) is the sheet's own row maker. null when this phone may not move.
   function moveRow(title, inst, make) {
     if (C.answerOnly !== false || !inst || inst.remote_peer || typeof make !== "function") return null;
-    var line = C.lines[title];
-    var hint = line ? moveWords(line) : isLocal(inst) ? "to another of your computers" : "it runs on " + str(inst.device || "another computer");
+    var line = lineNow(title);
+    var hint = line ? moveWords(line) : pinnedOf(inst) ? "stays on this computer: you pinned it" : isLocal(inst) ? "to another of your computers" : "it runs on " + str(inst.device || "another computer");
     return make("Move to \u203a", hint, function () { openMove(title); });
   }
   function openMove(titles) {
     var list = Array.isArray(titles) ? titles.slice() : [str(titles)];
     if (!list.length) return;
+    // From the selection bar (a list): the selection clears once a
+    // computer is picked, as on the desktop.
+    C.moveMany = Array.isArray(titles);
     readMore();
     if (list.length === 1) {
       var inst = hook("inst")(list[0]);
@@ -640,11 +666,15 @@ var MindFlockComputers = (function () {
     var inst = one ? hook("inst")(titles[0]) : null;
     head(sh, one ? "Move " + nameOf(titles[0]) + " to" : "Move " + titles.length + " sessions to");
     var list = el("div", "mc-list");
-    // A move that waits for its pause can still be cancelled.
-    var waiting = titles.filter(function (t) { return C.lines[t] && C.lines[t].stage === "waiting"; });
+    // A move that waits for its pause can still be cancelled (and one under
+    // way while the server says the session here can still be kept).
+    var waiting = titles.filter(function (t) {
+      var l = lineNow(t);
+      return l && !l.back && (l.stage === "waiting" || l.stage === "ask" || (l.stage === "moving" && l.server && l.cancel));
+    });
     if (waiting.length) {
       list.appendChild(row(waiting.length === 1 ? "Cancel the move" : "Cancel " + waiting.length + " moves",
-        waiting.length === 1 ? moveWords(C.lines[waiting[0]]) : "they wait for their next pause", function () {
+        waiting.length === 1 ? moveWords(lineNow(waiting[0])) : "they wait for their next pause", function () {
           waiting.forEach(cancelMove);
           repaint();
         }));
@@ -657,103 +687,88 @@ var MindFlockComputers = (function () {
       sh.appendChild(list);
       return;
     }
-    var rows = titles.map(function (t) { var i = hook("inst")(t); return { title: t, local: isLocal(i) }; });
+    var rows = titles.map(function (t) { var i = hook("inst")(t); return { title: t, local: isLocal(i), pinned: pinnedOf(i) }; });
+    var pinned = one && pinnedOf(inst);
     var split = moveManySplit(rows);
     if (!one && split.skip.length) {
       var names2 = split.skip.map(function (s) { return nameOf(s.title); });
       sh.appendChild(el("p", "wk-sh-sub", andList(names2) + " " + (names2.length === 1 ? split.skip[0].one : split.skip[0].many) + ": " + (names2.length === 1 ? "it stays" : "they stay") + "."));
     }
-    var note = one ? staysHereNote(inst) : "";
+    var note = pinned ? STAYS_HERE : one ? staysHereNote(inst) : "";
     if (note) sh.appendChild(el("p", "wk-sh-sub", note));
     var dec = one && C.decide[titles[0]] ? C.decide[titles[0]].body : null;
     var ts = targetsFor(computers(), dec, "");
-    var to = one && C.lines[titles[0]] && C.lines[titles[0]].stage === "waiting" ? C.lines[titles[0]].device : "";
+    var cur = one ? lineNow(titles[0]) : null;
+    var to = cur && !cur.back && cur.stage === "waiting" ? cur.device : "";
     if (!C.devices) list.appendChild(row("Reading your computers\u2026", "", null, { off: true }));
     else if (!ts.length) list.appendChild(row("No other computer yet", "add one first", null, { off: true }));
-    else if (!split.apply.length) list.appendChild(row("Nothing here to move", "they run on other computers", null, { off: true }));
+    else if (!split.apply.length && !pinned) list.appendChild(row("Nothing here to move", split.skip.length && split.skip.every(function (k) { return k.one.indexOf("pinned") >= 0; }) ? "you pinned them here" : "they run on other computers", null, { off: true }));
     else ts.forEach(function (t) {
-      var sub = t.why || t.note;
+      var sub = pinned ? "unpin it first" : t.why || t.note;
       list.appendChild(row(t.name, sub, function () {
         split.apply.forEach(function (title) { requestMove(title, t.key, t.name); });
         close();
+        if (C.moveMany && W && W.MindFlockSelect && W.MindFlockSelect.clear) W.MindFlockSelect.clear();
         hook("changed")();
-      }, { off: !!t.why, detail: t.key === to ? "at its next pause" : t.room }));
+      }, { off: pinned || !!t.why, detail: t.key === to ? "at its next pause" : t.room }));
     });
+    if (one && inst && isLocal(inst))
+      list.appendChild(row(NEVER_MOVE, pinned ? "on: it stays on this computer. Tap to unpin" : "the ladder and Move to leave it here", function () {
+        setNeverMove(titles[0], !pinned);
+        close();
+      }, { detail: pinned ? "on" : "off" }));
     sh.appendChild(list);
     var foot = el("div", "mc-foot");
     foot.appendChild(button("wk-link-btn", "Add a computer\u2026", function () { close(); hook("leave")("/#settings/devices"); }));
     sh.appendChild(foot);
   }
 
-  // A move asked for: held here until the session's turn ends, then sent.
+  // A move asked for: the server keeps it until the session's next pause
+  // (backend core/move_wait), the same request as the desktop's.
   function requestMove(title, device, label) {
     var inst = hook("inst")(title);
-    if (!inst || !isLocal(inst)) return;
-    C.lines[title] = { title: title, device: device, to: label || device, stage: "waiting", last: 0 };
-    watch();
-    fire(title);
-  }
-  function cancelMove(title) {
-    var l = C.lines[title];
-    if (!l || l.stage === "moving") return;
-    delete C.lines[title];
-    hook("changed")();
-  }
-  function watch() {
-    if (C.timer) return;
-    C.timer = setInterval(function () {
-      var any = false;
-      Object.keys(C.lines).forEach(function (t) { if (C.lines[t].stage === "waiting") { any = true; fire(t); } });
-      if (!any) { clearInterval(C.timer); C.timer = null; }
-    }, MOVE_TICK_MS);
-  }
-  function fire(title) {
-    var l = C.lines[title];
-    if (!l || l.stage !== "waiting") return;
-    if (!hook("inst")(title)) { delete C.lines[title]; hook("changed")(); return; }
-    if (!atPause(hook("state")(title))) return;
-    if (Date.now() - l.last < RETRY_MS) return;
-    l.last = Date.now();
-    l.stage = "moving";
-    hook("changed")();
-    run(l, false);
-  }
-  function run(l, unchecked) {
-    var since = Date.now() / 1000 - 30;
-    call("POST", "/api/instances/" + enc(l.title) + "/handoff", unchecked ? { device: l.device, unchecked_ok: true } : { device: l.device }).then(function (res) {
-      var j = res.j || {};
-      if (res.status >= 200 && res.status < 300 && j.state !== "refused") { settle(l, since); return; }
-      if (res.status === 409 && j.code === "not_at_turn_boundary") { l.stage = "waiting"; hook("changed")(); return; }
-      if (res.status === 409 && j.code === "unchecked" && j.ask) {
-        l.stage = "ask";
-        l.ask = str(j.error || j.message) || "Its changes could not be checked before the move.";
+    if (!inst || !isLocal(inst) || pinnedOf(inst)) return;
+    var l = { title: title, device: device, to: label || device, stage: "waiting", at: Date.now() };
+    C.lines[title] = l;
+    call("POST", "/api/instances/" + enc(title) + "/move-to", { device: device, label: label || device, from: "phone" }).then(function (res) {
+      if (C.lines[title] !== l) return;
+      if (res.status >= 200 && res.status < 300) {
+        // The row carries it from here (the next poll); until then, l shows.
+        if (res.j && res.j.move) inst.move = res.j.move;
+        delete C.lines[title];
       } else {
         l.stage = "failed";
-        l.error = shortWhy(res.status === 0 ? "it could not be reached" : str(j.error || j.detail || j.message));
+        l.error = shortWhy(res.status === 0 ? "it could not be reached" : dropName(str(res.j.error || res.j.detail || res.j.message), title));
       }
       hook("changed")();
     });
   }
+  function cancelMove(title) {
+    var l = C.lines[title];
+    if (l && l.back) return;
+    if (l) delete C.lines[title];
+    call("POST", "/api/instances/" + enc(title) + "/move-to/cancel").then(function (res) {
+      var inst = hook("inst")(title);
+      if (inst && res.status === 200 && res.j) inst.move = res.j.move || null;
+      hook("changed")();
+    });
+    hook("changed")();
+  }
+  // Never move this one: a pin saved with the session (the server's).
+  function setNeverMove(title, on) {
+    call("POST", "/api/instances/" + enc(title) + "/never-move", { pinned: !!on }).then(function (res) {
+      var inst = hook("inst")(title);
+      if (inst && res.status === 200 && res.j) inst.move = res.j.move || null;
+      hook("changed")();
+    });
+  }
+  // The server's reason without the session's own name in front.
+  function dropName(msg, title) { return msg.indexOf(title + " ") === 0 ? msg.slice(title.length + 1) : msg; }
+  function lineNow(title) { return lineOf(hook("inst")(title), C.lines[title], Date.now()); }
   function shortWhy(msg) {
     var line = str(msg).split("\n")[0].replace(/\.\s*$/, "").trim();
     if (!line) return "";
     return line.length > 80 ? line.slice(0, 79).trimEnd() + "\u2026" : line;
-  }
-  function settle(l, since) {
-    var started = Date.now();
-    (function poll() {
-      readMoves(function () {
-        var rec = (C.moves || []).filter(function (m) { return m && m.title === l.title && (num(m.started) || 0) >= since; })[0];
-        if (rec && rec.state === "done") { delete C.lines[l.title]; hook("changed")(); return; }
-        if (rec && rec.state && rec.state !== "running") {
-          l.stage = "failed";
-          l.error = shortWhy(rec.error) || "";
-          hook("changed")();
-          return;
-        }
-        if (Date.now() - started < SETTLE_MAX && C.lines[l.title] === l) setTimeout(poll, SETTLE_MS);
-      });
-    })();
   }
   function bringBack(inst, rec) {
     if (!rec || !rec.id) return;
@@ -768,9 +783,13 @@ var MindFlockComputers = (function () {
       hook("changed")();
     });
   }
-  // The row's line 2 while its move is held, going or failed ("" = none).
-  function lineFor(title) { return moveWords(C.lines[title]); }
-  function linesSig() { return JSON.stringify(Object.keys(C.lines).map(function (t) { return [t, moveWords(C.lines[t])]; })); }
+  // The row's line 2 while its move waits, goes or failed ("" = none).
+  function lineFor(title) { return moveWords(lineNow(title)); }
+  function linesSig() {
+    var titles = Object.keys(C.lines);
+    (hook("rows")() || []).forEach(function (r) { if (r && r.move && r.move.wait && titles.indexOf(str(r.title)) < 0) titles.push(str(r.title)); });
+    return JSON.stringify(titles.sort().map(function (t) { return [t, lineFor(t)]; }));
+  }
 
   var CSS = [
     ".mc-chip { display: inline-flex; align-items: center; gap: 4px; max-width: 100%; min-height: 28px; margin-top: 2px; padding: 0 var(--s2); border: 1px solid var(--hair); border-radius: 999px; background: transparent; color: var(--muted); font: inherit; font-size: var(--fs-sm); touch-action: manipulation; }",
@@ -792,13 +811,13 @@ var MindFlockComputers = (function () {
 
   return {
     mount: mount, refresh: refresh, openList: openList, openMove: openMove, moveRow: moveRow,
-    lineFor: lineFor, linesSig: linesSig, requestMove: requestMove, cancelMove: cancelMove, close: close,
+    lineFor: lineFor, linesSig: linesSig, requestMove: requestMove, cancelMove: cancelMove, setNeverMove: setNeverMove, close: close,
     isOpen: function () { return !!C.sheet; },
     // the pure rules, for the tests
     linked: linked, selfName: selfName, reportWord: reportWord, others: others, otherLine: otherLine,
     shortNow: shortNow, thisWord: thisWord, meters: meters, leadOf: leadOf, otherLead: otherLead, nextMove: nextMove,
     hardReason: hardReason, targetsFor: targetsFor, staysHereNote: staysHereNote, isLocal: isLocal, atPause: atPause,
-    moveWords: moveWords, moveOf: moveOf, chipOf: chipOf, moveManySplit: moveManySplit, CALM_LEAD: CALM_LEAD,
+    moveWords: moveWords, moveOf: moveOf, chipOf: chipOf, moveManySplit: moveManySplit, lineOf: lineOf, CALM_LEAD: CALM_LEAD,
   };
 })();
 

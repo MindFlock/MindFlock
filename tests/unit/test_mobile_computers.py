@@ -4,8 +4,8 @@ text.
 
 The phone says what the desktop says: the same state words per computer,
 the same This computer lead sentence, the same Move to list with the same
-greyed reasons, and the same request to move (the server's safe handoff, at
-the session's next pause). An answer-only phone is shown none of it."""
+greyed reasons, and the same request to move (kept by the server until the
+session's next pause, then its safe handoff). An answer-only phone is shown none of it."""
 
 from __future__ import annotations
 
@@ -395,15 +395,86 @@ def test_bring_back_finds_the_move_that_sent_it_there():
     assert got == ["m1", None, None, True, False, False, False]
 
 
-def test_the_move_goes_through_the_servers_safe_handoff():
+def test_the_move_is_kept_by_the_server_like_the_desktops():
+    """T-188: the phone asks the server to keep the move until the session's
+    next pause (core.move_wait), the desktop's own request; the line is the
+    row's, so it is the same on every window and survives this page."""
     src = COMP.read_text()
-    assert '"/api/instances/" + enc(l.title) + "/handoff"' in src
-    assert "{ device: l.device }" in src
-    assert 'j.code === "not_at_turn_boundary"' in src
+    assert '"/api/instances/" + enc(title) + "/move-to"' in src
+    assert '{ device: device, label: label || device, from: "phone" }' in src
+    assert '"/api/instances/" + enc(title) + "/move-to/cancel"' in src
+    assert '"/api/instances/" + enc(title) + "/never-move"' in src
     assert '"/api/placement/moves/" + enc(rec.id) + "/undo"' in src
+    # No move is held or fired from the page any more.
+    assert "/handoff" not in src
+    assert "setInterval" not in src
     # The desktop sends the same.
-    desk = PLACEMENT.read_text()
-    assert "/handoff" in desk and "/undo" in desk
+    desk = PLACEMENT.read_text() + MOVE_MENU.read_text()
+    assert "/move-to" in desk and "/never-move" in desk and "/undo" in desk
+    assert "/handoff`" not in MOVE_MENU.read_text()
+
+
+@needs_node
+def test_the_line_is_the_rows_own():
+    got = run("""(() => {
+          const w = { device: "mini", label: "mac-mini", stage: "waiting", at: 1, cancel: true };
+          const row = { title: "api", move: { pinned: false, wait: w } };
+          const sent = { title: "api", device: "mini", to: "mac-mini", stage: "waiting", at: 1000 };
+          const back = { title: "api", to: "laptop", stage: "moving", back: true };
+          return [
+            C.moveWords(C.lineOf(row, null)),
+            C.moveWords(C.lineOf({ title: "api", move: { wait: Object.assign({}, w, { stage: "moving", cancel: false }) } }, null)),
+            C.lineOf({ title: "api", move: { wait: Object.assign({}, w, { stage: "moving", cancel: false }) } }, null).cancel,
+            C.moveWords(C.lineOf({ title: "api", move: { wait: Object.assign({}, w, { stage: "failed", error: "it is not connected" }) } }, null)),
+            C.lineOf({ title: "api" }, null),
+            C.moveWords(C.lineOf({ title: "api" }, sent, 2000)),
+            C.lineOf({ title: "api" }, sent, 1000 + 60000),
+            C.lineOf(row, back) === back,
+          ];
+        })()""")
+    assert got == [
+        "To mac-mini at its next pause",
+        "Moving to mac-mini…",
+        False,
+        "Couldn't move to mac-mini: it is not connected. Still here.",
+        None,
+        "To mac-mini at its next pause",
+        None,
+        True,
+    ]
+
+
+@needs_node
+def test_several_at_once_leave_pinned_sessions_and_other_computers_sessions():
+    got = run("""C.moveManySplit([
+          { title: "a", local: true },
+          { title: "b", local: true, pinned: true },
+          { title: "mini::c", local: false },
+        ])""")
+    assert got == {
+        "apply": ["a"],
+        "skip": [
+            {"title": "b", "one": "is pinned to this computer", "many": "are pinned to this computer"},
+            {"title": "mini::c", "one": "is on another computer", "many": "are on other computers"},
+        ],
+    }
+
+
+def test_never_move_this_one_and_the_selection_clearing():
+    src = COMP.read_text()
+    assert 'var NEVER_MOVE = "Never move this one";' in src
+    assert 'var STAYS_HERE = "Stays on this computer \\u00b7 you pinned it";' in src
+    assert "Stays on this computer · you pinned it" in MOVE_MENU.read_text()
+    # After a Move to for several (the selection bar), the selection clears,
+    # as the desktop's selection bar does.
+    assert "C.moveMany = Array.isArray(titles);" in src
+    assert (
+        "if (C.moveMany && W && W.MindFlockSelect && W.MindFlockSelect.clear) W.MindFlockSelect.clear();"
+        in src
+    )
+    assert "setBulkMode(false)" in (
+        ROOT / "frontend" / "src" / "components" / "sidebar" / "SelectionBar.tsx"
+    ).read_text()
 
 
 def test_move_to_sits_in_the_sessions_sheet_and_only_for_a_phone_that_may_act():
@@ -416,9 +487,13 @@ def test_move_to_sits_in_the_sessions_sheet_and_only_for_a_phone_that_may_act():
     assert "if (C.answerOnly !== false || !C.devicesOk) return;" in src
     for path in ("/api/devices", "/api/placement/devices", "/api/placement/moves"):
         assert not phone_gate.answer_only_allowed("http", "GET", path), path
-    assert not phone_gate.answer_only_allowed(
-        "http", "POST", "/api/instances/a/handoff"
-    )
+    for path in (
+        "/api/instances/a/handoff",
+        "/api/instances/a/move-to",
+        "/api/instances/a/move-to/cancel",
+        "/api/instances/a/never-move",
+    ):
+        assert not phone_gate.answer_only_allowed("http", "POST", path), path
 
 
 def test_more_lists_the_desktops_names_for_a_phone_that_may_act():

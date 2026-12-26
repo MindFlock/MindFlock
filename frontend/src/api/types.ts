@@ -303,6 +303,25 @@ export interface ListeningPort {
   proc: string;
 }
 
+/** A move the server keeps until the session's next pause (backend
+ * core/move_wait): `waiting` for the pause, `moving` (the handoff runs),
+ * `failed` (it ended here: `error`, or `ask` with Move anyway). `cancel`:
+ * Cancel is offered now; `cancel_why` says why not once it is too late.
+ * `held`: why it still waits ("it is mid-turn"). */
+export interface MoveWait {
+  device: string;
+  label: string;
+  stage: "waiting" | "moving" | "failed";
+  at: number;
+  by?: string;
+  cancel?: boolean;
+  cancel_why?: string;
+  error?: string;
+  ask?: string;
+  held?: string;
+  step?: string;
+}
+
 export interface Instance {
   title: string;
   branch: string;
@@ -480,6 +499,10 @@ export interface Instance {
   /** `closing`: the sender is closing the original right now — too late to
    * cancel (absent = false, an older server). */
   handoff?: { receiving: boolean; from: string; since: number; closing?: boolean } | null;
+  /** A move to another computer the server keeps until the session's next
+   * pause, and "Never move this one" (backend core/move_wait row). Null or
+   * absent when it has neither (or on an older server). */
+  move?: { pinned: boolean; wait: MoveWait | null } | null;
   /** Its last turn ended on an error the CLI itself reported (Claude's
    * StopFailure hook): `auth` = signed out, `billing` = an account problem. */
   turn_failure?: { kind: string; error: string; ts?: number | null; message?: string } | null;

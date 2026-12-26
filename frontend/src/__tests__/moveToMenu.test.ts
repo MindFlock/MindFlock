@@ -21,7 +21,7 @@ const toastMock = vi.hoisted(() => vi.fn());
 vi.mock("../lib/toast", () => ({ toast: toastMock, retractToast: vi.fn() }));
 
 import { ApiError } from "../api/client";
-import type { Instance } from "../api/types";
+import type { Instance, MoveWait } from "../api/types";
 import type { OtherComputer } from "../components/bars/items/memory/thisComputerModel";
 import type { PlacementDecision } from "../lib/placement";
 import { queryClient } from "../state/queries";
@@ -33,6 +33,7 @@ import {
   cancelMove,
   carriesConversation,
   hardReason,
+  lineFor,
   moveLineWords,
   moveManyEntries,
   moveOf,
@@ -40,6 +41,7 @@ import {
   moveToEntries,
   movedLine,
   requestMove,
+  setNeverMove,
   shortError,
   staysHereNote,
   useMoves,
@@ -190,8 +192,23 @@ describe("the row's line 2 while it moves", () => {
       anyway: false,
     });
   });
-  it("then Moving to mac-mini… (no Cancel: the server's move has no cancel)", () => {
+  it("then Moving to mac-mini…, with Cancel only while the server says the session here can still be kept", () => {
     expect(moveLineWords({ ...base, stage: "moving" })).toMatchObject({ text: "Moving to mac-mini…", cancel: false });
+    expect(moveLineWords({ ...base, stage: "moving", server: true, cancel: true })).toMatchObject({ cancel: true });
+    const late = moveLineWords({
+      ...base,
+      stage: "moving",
+      server: true,
+      cancel: false,
+      cancelWhy: "It is closing here and starting on mac-mini: too late to cancel.",
+    })!;
+    expect(late.cancel).toBe(false);
+    expect(late.title).toContain("too late to cancel");
+  });
+  it("the tooltip says why it still waits", () => {
+    expect(moveLineWords({ ...base, held: "it is mid-turn" })!.title).toBe(
+      "Moves to mac-mini at its next pause. It finishes its turn first so nothing is lost. Waiting now: it is mid-turn."
+    );
   });
   it("a failure says why and that it stayed", () => {
     expect(moveLineWords({ ...base, stage: "failed", error: "it went offline" })!.text).toBe("Couldn't move to mac-mini: it went offline. Still here.");
@@ -218,8 +235,9 @@ describe("the row's line 2 while it moves", () => {
   });
 });
 
-describe("the move waits in this window for the session's pause", () => {
+describe("the server keeps the move; the row carries its line", () => {
   const set = (rows: Partial<Instance>[]) => queryClient.setQueryData(["instances"], rows.map((r) => inst(r)));
+  const wait = (o: Partial<MoveWait> = {}): MoveWait => ({ device: "mac-mini", label: "mac-mini", stage: "waiting", at: 1, cancel: true, ...o });
   beforeEach(() => {
     apiMock.mockReset();
     toastMock.mockReset();
@@ -230,50 +248,116 @@ describe("the move waits in this window for the session's pause", () => {
     queryClient.removeQueries({ queryKey: ["instances"] });
   });
 
-  it("a working session waits (nothing is sent); Cancel drops it and nothing changes", async () => {
+  it("Move to asks the server to keep it, even for a working session; no toast", async () => {
     set([{ activity: "working" }]);
-    expect(atPause(inst({ activity: "working" }))).toBe(false);
-    requestMove("api-auth", "mac-mini", "mac-mini");
-    await Promise.resolve();
-    expect(useMoves.getState().lines["api-auth"].stage).toBe("waiting");
-    expect(apiMock).not.toHaveBeenCalled();
-    cancelMove("api-auth");
-    expect(useMoves.getState().lines["api-auth"]).toBeUndefined();
-    expect(apiMock).not.toHaveBeenCalled();
-    expect(toastMock).not.toHaveBeenCalled();
-  });
-
-  it("an idle session goes at once: the server's handoff, by hand", async () => {
-    set([{ activity: "idle" }]);
     apiMock.mockImplementation((path: string) =>
-      path.endsWith("/handoff") ? Promise.resolve({ state: "running" }) : new Promise(() => {})
+      path.endsWith("/move-to") ? Promise.resolve({ move: { pinned: false, wait: wait() } }) : Promise.resolve([])
     );
     requestMove("api-auth", "mac-mini", "mac-mini");
-    await vi.waitFor(() => expect(apiMock).toHaveBeenCalledWith("/api/instances/api-auth/handoff", { json: { device: "mac-mini" } }));
-    expect(useMoves.getState().lines["api-auth"].stage).toBe("moving");
+    expect(useMoves.getState().lines["api-auth"].stage).toBe("waiting");
+    await vi.waitFor(() =>
+      expect(apiMock).toHaveBeenCalledWith("/api/instances/api-auth/move-to", { json: { device: "mac-mini", label: "mac-mini" } })
+    );
+    await vi.waitFor(() => expect(useMoves.getState().lines["api-auth"]).toBeUndefined());
     expect(toastMock).not.toHaveBeenCalled();
+    expect(apiMock.mock.calls.some(([p]) => String(p).endsWith("/handoff"))).toBe(false);
   });
 
-  it("a turn that had not ended after all: back to waiting", async () => {
-    set([{ activity: "idle" }]);
-    apiMock.mockRejectedValue(new ApiError(409, "x", { code: "not_at_turn_boundary", error: "api-auth can't move now: mid-turn" }));
-    requestMove("api-auth", "mac-mini", "mac-mini");
-    await vi.waitFor(() => expect(useMoves.getState().lines["api-auth"].stage).toBe("waiting"));
+  it("the line is the row's, so every window shows the same; a closed window loses nothing", () => {
+    const row = inst({ move: { pinned: false, wait: wait({ held: "it is mid-turn" }) } });
+    expect(lineFor(row, null)).toMatchObject({ stage: "waiting", label: "mac-mini", server: true, held: "it is mid-turn" });
+    expect(lineFor(inst(), null)).toBeNull();
+    // A request just sent shows until the row carries it, for a moment only.
+    const sent: MoveLine = { title: "api-auth", device: "mac-mini", label: "mac-mini", stage: "waiting", at: 1000 };
+    expect(lineFor(inst(), sent, 2000)).toBe(sent);
+    expect(lineFor(inst(), sent, 1000 + 60_000)).toBeNull();
+    // A Bring back under way is this window's own.
+    const back: MoveLine = { ...sent, stage: "moving", back: true };
+    expect(lineFor(row, back)).toBe(back);
   });
 
-  it("a refusal stays on the line in the server's words, until the session changes", async () => {
-    set([{ activity: "idle" }]);
-    apiMock.mockRejectedValue(new ApiError(409, "x", { code: "fenced", error: "api-auth has a fence that holds only here — clear it first, or keep it here" }));
+  it("Cancel goes to the server; it drops a move that has not started", async () => {
+    set([{ move: { pinned: false, wait: wait() } }]);
+    apiMock.mockResolvedValue({ move: null });
+    cancelMove("api-auth");
+    await vi.waitFor(() => expect(apiMock).toHaveBeenCalledWith("/api/instances/api-auth/move-to/cancel", { method: "POST" }));
+    await vi.waitFor(() => expect(queryClient.getQueryData<Instance[]>(["instances"])![0].move).toBeNull());
+  });
+
+  it("a request the server refuses stays on the line in its words", async () => {
+    apiMock.mockRejectedValue(new ApiError(409, "x", { code: "pinned", error: "api-auth stays on this computer: you pinned it. Unpin it first" }));
     requestMove("api-auth", "mac-mini", "mac-mini");
     await vi.waitFor(() => expect(useMoves.getState().lines["api-auth"].stage).toBe("failed"));
     expect(moveLineWords(useMoves.getState().lines["api-auth"])!.text).toBe(
-      "Couldn't move to mac-mini: has a fence that holds only here — clear it first, or keep it here. Still here."
+      "Couldn't move to mac-mini: stays on this computer: you pinned it. Unpin it first. Still here."
     );
+  });
+
+  it("Never move this one goes to the server", async () => {
+    set([{}]);
+    apiMock.mockResolvedValue({ move: { pinned: true, wait: null } });
+    setNeverMove("api-auth", true);
+    await vi.waitFor(() => expect(apiMock).toHaveBeenCalledWith("/api/instances/api-auth/never-move", { json: { pinned: true } }));
+    await vi.waitFor(() => expect(queryClient.getQueryData<Instance[]>(["instances"])![0].move?.pinned).toBe(true));
   });
 
   it("another computer's session is never asked to move from here", () => {
     requestMove("mac-mini::api-auth", "work-pc", "work-pc");
     expect(useMoves.getState().lines["mac-mini::api-auth"]).toBeUndefined();
+    expect(apiMock).not.toHaveBeenCalled();
+  });
+
+  it("a session at a pause is told apart from a busy one", () => {
+    expect(atPause(inst({ activity: "working" }))).toBe(false);
+    expect(atPause(inst({ activity: "idle" }))).toBe(true);
+  });
+});
+
+describe("Never move this one, in Move to ›", () => {
+  const targets: MoveTarget[] = [{ key: "mac-mini", name: "mac-mini", room: "9.8 GB free", why: "", note: "" }];
+  const h = { onMove: vi.fn(), onCancel: vi.fn(), onBringBack: vi.fn(), onPin: vi.fn() };
+  const items = (es: ReturnType<typeof moveToEntries>) => es.filter((e): e is MenuItem => e.kind !== "group");
+  it("a toggle row at the foot, before Add a computer…", () => {
+    const es = items(moveToEntries({ inst: inst(), targets, here: "ethan-laptop", ...h }));
+    expect(es.map((e) => e.label)).toEqual(["mac-mini", "Never move this one", "Add a computer…"]);
+    expect(es[1]).toMatchObject({ checked: false, icon: "pin" });
+    es[1].onSelect!();
+    expect(h.onPin).toHaveBeenCalledWith(true);
+  });
+  it("pinned: says Stays on this computer, greys the computers and offers to unpin", () => {
+    h.onPin.mockReset();
+    const es = moveToEntries({ inst: inst({ move: { pinned: true, wait: null } }), targets, here: "ethan-laptop", ...h });
+    expect(es[0]).toEqual({ kind: "group", label: "Stays on this computer · you pinned it", wrap: true });
+    const rows = items(es);
+    expect(rows[0]).toMatchObject({ label: "mac-mini", disabled: "unpin it first" });
+    expect(rows[1]).toMatchObject({ label: "Never move this one", checked: true });
+    rows[1].onSelect!();
+    expect(h.onPin).toHaveBeenCalledWith(false);
+  });
+  it("under way: Cancel while it can still be kept here, greyed once it is too late", () => {
+    const moving = (cancel: boolean): MoveLine => ({
+      title: "api-auth",
+      device: "mac-mini",
+      label: "mac-mini",
+      stage: "moving",
+      at: 1,
+      server: true,
+      cancel,
+      cancelWhy: cancel ? undefined : "too late",
+    });
+    const can = items(moveToEntries({ inst: inst(), targets, here: "x", line: moving(true), ...h }))[0];
+    expect(can.id).toBe("move-cancel");
+    expect(can.disabled).toBeUndefined();
+    expect(can.onSelect).toBe(h.onCancel);
+    expect(items(moveToEntries({ inst: inst(), targets, here: "x", line: moving(false), ...h }))[0]).toMatchObject({
+      id: "move-cancel",
+      disabled: "too late: it is closing here",
+    });
+  });
+  it("several at once leave a pinned session out", () => {
+    queryClient.setQueryData(["instances"], [inst({ move: { pinned: true, wait: null } })]);
+    expect(items(moveManyEntries(["api-auth"]))[0]).toMatchObject({ label: "Nothing here to move", disabled: "you pinned it here" });
+    queryClient.removeQueries({ queryKey: ["instances"] });
   });
 });
 
@@ -347,6 +431,11 @@ describe("the tile's device chip", () => {
   it("a session elsewhere: Bring back to this computer", () => {
     const es = deviceChipEntries({ inst: inst({ title: "mac-mini::api-auth", device: "mac-mini" }), here: "ethan-laptop", canBringBack: true, ...h });
     expect((es[0] as MenuItem).label).toBe("Bring back to ethan-laptop");
+  });
+  it("a pinned session here: Stays on this computer, then Move to › (whose foot unpins)", () => {
+    const es = deviceChipEntries({ inst: inst({ move: { pinned: true, wait: null } }), here: "ethan-laptop", canBringBack: false, moveTo: [], ...h });
+    expect(es[0]).toEqual({ kind: "group", label: "Stays on this computer · you pinned it" });
+    expect(es.filter((e): e is MenuItem => e.kind !== "group").map((e) => e.label)).toEqual(["Move to"]);
   });
   it("a pending move: what is happening, Cancel the move, then Move to ›", () => {
     const es = deviceChipEntries({
