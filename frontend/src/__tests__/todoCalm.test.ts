@@ -229,3 +229,11 @@ describe("the embedded list, calm (the To-do extension)", () => {
     expect(EXT_CSS).toContain(".mfx-todo.mfx-todo-root.is-calm .mfx-todo-add {\n  order: -1;");
   });
 });
+
+describe("headings", () => {
+  it("no level is skipped: the page's h2 sections, their groups h3", () => {
+    // Drawn only when something waits, so a browser walk can miss it.
+    expect(VIEW_JS).not.toContain('el("h4"');
+    expect(VIEW_JS.match(/el\("h3", \{ class: "mfx-todo-tier-head/g)?.length).toBe(4);
+  });
+});
