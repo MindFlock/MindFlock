@@ -397,10 +397,6 @@
     "frontend/src/lib/hub.ts": {
       "not:this device": 3
     },
-    "frontend/src/lib/keymap.ts": {
-      "not:Decisions": 2,
-      "not:the Overview": 2
-    },
     "frontend/src/lib/lineTime.ts": {
       "not:Halted": 1
     },
