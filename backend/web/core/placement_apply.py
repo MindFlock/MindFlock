@@ -813,6 +813,29 @@ def placed_alive(title: str) -> Optional[bool]:
         return None
 
 
+def placed_record(title: str, rid: str = "") -> Optional[dict]:
+    """The start record behind a placed ``<device>::<name>`` (with ``id``):
+    by its request id ``rid`` when known — a start settled there under
+    another name keeps its id, not its name — else the newest start under
+    that title (an older one of the same name may still be kept). None when
+    none is kept (it started there over a week ago, or was never placed).
+    Raises spawn_intent.StoreUnreadable when the file can't be read."""
+    from backend.web.core import remote as _remote
+
+    rec = _unsettled_get(rid) if rid else None
+    if rec is not None:
+        return rec
+    key, _sep, name = title.partition(_remote.NS)
+    with _U_LOCK:
+        data = _u_load()
+    hits = [
+        dict(r, id=i)
+        for i, r in data.items()
+        if r.get("device") == key and r.get("name") == name
+    ]
+    return max(hits, key=lambda r: float(r.get("since") or 0)) if hits else None
+
+
 # --------------------------------------------------------------------------- #
 # A start that carries its route and its ticket (T-111, SPEC §13.1 step 1)
 # --------------------------------------------------------------------------- #

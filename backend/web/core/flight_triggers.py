@@ -297,8 +297,9 @@ def _held(plan: dict) -> str:
     the hook, which cannot wait, is refused ``busy`` instead."""
     from backend.web.core import template_schedule as ts
 
-    runs = ts.load_runs(ts.flight_runs_path())
-    return ts.flight_busy_reason(runs.get(ts._key(plan.get("id"))) or {})
+    path = ts.flight_runs_path()
+    key = ts._key(plan.get("id"))
+    return ts.flight_busy_reason(ts.load_runs(path).get(key) or {}, key=key, path=path)
 
 
 async def _fire(
