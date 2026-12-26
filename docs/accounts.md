@@ -627,9 +627,18 @@ newest conversation by itself), it waits and says so.
   reset sentence and the needs-you card offers the switch. An account chosen
   any other way (the account chip, or anything else that calls the profile
   route but the switch itself) is yours from then on, even when it is the
-  account the pool or a switch had picked; a switch under way for that
+  account the pool or a switch had picked. The route writes that choice to
+  the journal before it changes anything; when it can't within 2 seconds
+  (another server holds the journal's lock), it changes nothing and answers
+  *MindFlock couldn't record this choice just now. Try again in a moment.*,
+  so a choice MindFlock never recorded can't be switched away after a
+  restart. Choosing an account takes the session off every card, answered
+  or not: a Yes you gave before is not carried out on the account you left.
+  A Yes is also dropped when the session is no longer on the account the
+  card asked about, however that changed. A switch under way for that
   session stops (its summary, if it had one, still goes in through the
-  queue). After your Yes it stays yours: its next limit asks again. One card
+  queue, unless the session left the account the switch went to: see
+  below). After your Yes it stays yours: its next limit asks again. One card
   can hold sessions of both kinds: each keeps its own answer to "a person
   pinned it", so a Yes never turns your pin into MindFlock's. A session with
   no pin of its own (it follows the default account) is not pinned. This is
@@ -659,8 +668,13 @@ session's record is fetched again by its id, so a write by another server
 (an answer, a pool's pick, a rename) is never undone and a typed line is
 never typed again. A lock that is not free within half a second skips that
 step until the next pass; a note made on the server's event loop (the pool's
-pick at a start, a person's choice of account) never waits for it and is
-written first by the next pass. A
+pick at a start, a rename) never waits for it and is written first by the
+next pass, on every server, also one that does not switch. A note kept only
+in memory is lost by a restart; losing a pool's pick only makes that
+session ask instead of switch. An answer on a card is written before the
+answer says ok: when the lock stays busy for half a second the card answers
+*MindFlock couldn't save that answer just now. Try again in a moment.*
+(503), nothing is recorded and the card stays. A
 relaunch counts only when the agent's tmux session carries the launch note
 `@mindflock-profile` naming the new account: the profile route saves the pin
 first, so a pin that names the new account proves nothing when the agent
@@ -696,7 +710,12 @@ holds it. The parked line is marked as carrying the conversation
 queued text. If you type into the new conversation before the line goes
 in, nothing is typed under you: a resumed conversation needs nothing more,
 and a summary is parked the same way, so the new conversation still gets
-it once, after your turn. If the relaunch itself keeps failing, the switch stops after 4
+it once, after your turn. If the session is no longer on the account a
+switch by summary went to (you chose another, most often the one it came
+from), the switch ends without its line: *Continued on Work… it starts
+fresh with a summary* would be untrue there, and the account chip gave
+that account its own conversation back (each account's last conversation
+in a window is kept, and a swap restores it). The log says so. If the relaunch itself keeps failing, the switch stops after 4
 tries, 30 seconds apart: the session says *Couldn't restart it on Work.
 Waits for Personal's limit to reset at 3:40 pm.*, behaves like any session
 at its limit, and that limit never starts the switch again.

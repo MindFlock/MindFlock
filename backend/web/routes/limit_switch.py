@@ -5,7 +5,9 @@
   or ``no`` (they wait for the reset). ``titles`` narrows the answer to the
   sessions the card showed; without it every open session of the batch is
   answered. **404** when the batch has no open session with those names
-  (answered elsewhere, or over); **400** for another op. The decision card
+  (answered elsewhere, or over); **400** for another op; **503** ``busy``
+  when the answer could not be saved (nothing recorded, the card stays:
+  answer again). The decision card
   (``GET /api/decisions``) posts here. A guest link gets 403, and so does
   a request over the device link (``remote.from_remote``, as the placement
   routes refuse it): the person at THIS device answers for its accounts.
@@ -52,6 +54,8 @@ async def limit_switch_answer(batch_id: str, op: str, request: Request) -> JSONR
         out = await asyncio.to_thread(_limit_switch.answer, batch_id, op, titles)
     except ValueError as err:
         return JSONResponse({"error": str(err)}, status_code=400)
+    except _limit_switch.TryAgain as err:
+        return JSONResponse({"error": str(err), "code": "busy"}, status_code=503)
     except KeyError:
         return JSONResponse(
             {
