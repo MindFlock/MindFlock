@@ -454,7 +454,7 @@ def _qr():
 
 def test_h4_typed_code_has_no_push_fields_and_no_version_message():
     private, request = e2e.phone_request(None, PID)
-    assert private is None and request == {"phone_id": PID.hex()}  # no push field
+    assert private is None and request == {"phone_uid": PID.hex()}  # no push field
     c = e2e.computer_pair(None, request)
     assert (c.outcome, c.answer, c.message, c.keys) == ("no_push", {}, None, None)
     p = e2e.phone_pair(None, None, c.answer)

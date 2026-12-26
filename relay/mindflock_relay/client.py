@@ -401,18 +401,26 @@ def new_activity_id() -> str:
 
 
 async def replace_pairing(
-    pairings: Dict[bytes, ComputerClient], phone_id: bytes, new: ComputerClient
+    pairings: Dict[bytes, ComputerClient],
+    pairing: e2e.ComputerPairing,
+    new: Optional[ComputerClient],
 ) -> Optional[Answer]:
-    """The computer's side of a new pairing (CONTRACT.md §2.9): one pairing
-    per phone id. A new pairing with an id the computer already holds
-    replaces the old one: the old pairing's unregister is sent once with its
-    own sender token (nothing when the switch is off: the relay deletes a
+    """The computer's side of a pairing that succeeded (CONTRACT.md §2.9).
+
+    Only a pairing with push (row 9 of §2.7) carries the phone's uid, which
+    the phone's key proof covered; it replaces a pairing the computer holds
+    for that uid: the old pairing's unregister is sent once with its own
+    sender token (nothing when the switch is off: the relay deletes a
     registration nobody uses 30 days after its last use), then its keys are
-    forgotten and its daily clears end with it. T-151 also revokes the old
-    pairing's phone credential. Returns the old unregister's answer, or None
-    when there was no old pairing."""
-    old = pairings.get(phone_id)
-    pairings[phone_id] = new
+    forgotten and its proving tries end with it. T-151 also revokes the old
+    pairing's phone credential. In every other row (``pairing.phone_uid`` is
+    None) nothing is replaced or revoked: both pairings stay, and the person
+    signs the old one out in Settings › Your phone. Returns the old
+    unregister's answer, or None when nothing was replaced."""
+    if pairing.phone_uid is None or new is None:
+        return None
+    old = pairings.get(pairing.phone_uid)
+    pairings[pairing.phone_uid] = new
     if old is None:
         return None
     return await old.unregister()
@@ -422,12 +430,14 @@ async def replace_pairing(
 class PhoneClient:
     """The phone's side, for tests and as the reference for the Swift app.
 
-    One per pairing. ``owed_tell``, ``unregister_owed``, ``off`` and
-    ``removed`` are storage, not process memory: on a phone they live in the
-    app group with the pairing, so a relaunch keeps what is still owed."""
+    One per pairing. ``owed_tell``, ``unregister_owed``, ``off``,
+    ``removed`` and ``dropped`` are storage, not process memory: on a phone
+    they live in the app group with the pairing, so a relaunch keeps what is
+    still owed."""
 
     base_url: str
-    keys: e2e.PushKeys
+    #: None once the pairing is dropped (``drop``): its keys are deleted.
+    keys: Optional[e2e.PushKeys]
     post: Post
     #: Tells this pairing's computer, through its own API (T-153), that a
     #: register was answered 200 and whether it said ``proven``:
@@ -446,8 +456,26 @@ class PhoneClient:
     #: The person removed this computer: final, its unregister is never
     #: cancelled and the pairing never registers again.
     removed: bool = False
+    #: The phone dropped this pairing (CONTRACT.md §2.8, §2.9): a newer one
+    #: with the same computer replaced it, or the computer said this phone was
+    #: signed out. Its keys and token are deleted, nothing is owed, and it
+    #: makes no call again.
+    dropped: bool = False
+
+    def drop(self) -> None:
+        """Delete this pairing's keys and token and anything it still owed (a
+        word, an unregister); it never registers or calls again."""
+        self.dropped, self.keys = True, None
+        self.owed_tell, self.unregister_owed = None, False
+
+    def signed_out(self) -> None:
+        """The computer answered this phone with ``"signed_out": true``: it
+        signed this pairing out (§2.8) and sent the unregister itself."""
+        self.drop()
 
     async def _call(self, path: str, body: Dict[str, Any]) -> Tuple[int, bytes]:
+        if self.dropped or self.keys is None:  # a dropped pairing calls nothing
+            return 0, b""
         status, _, raw = await self.post(
             self.base_url.rstrip("/") + path,
             _headers(self.keys.sender_token),
@@ -465,7 +493,7 @@ class PhoneClient:
         a 200 the phone must tell the computer (``contact_computer``) whether
         the answer said ``proven``. Never while an unregister is owed or the
         relay is off or the computer removed: returns 0 and sends nothing."""
-        if self.removed or self.off or self.unregister_owed:
+        if self.dropped or self.removed or self.off or self.unregister_owed:
             return 0
         body: Dict[str, Any] = {"env": env, "device_token": device_token}
         if la_start_token:
@@ -488,7 +516,10 @@ class PhoneClient:
     ) -> None:
         """What the phone does for this pairing at every launch: an owed
         unregister first, then a register unless the relay is off or the
-        computer removed, then any word still owed."""
+        computer removed, then any word still owed. A dropped pairing does
+        nothing."""
+        if self.dropped:
+            return
         if self.unregister_owed:
             await self.unregister()
         if not (self.removed or self.off):
@@ -506,7 +537,7 @@ class PhoneClient:
         computer's switch as it is now (CONTRACT.md §6); the phone acts on any
         difference from what it last acted on, and on nothing else. Returns
         the status of the call it made, or 0 for none."""
-        if on == (not self.off):
+        if self.dropped or on == (not self.off):
             return 0
         if on:
             return await self.relay_on(device_token, env, la_start_token)
@@ -526,7 +557,7 @@ class PhoneClient:
         """The computer's switch is on again: this cancels an unregister still
         owed for switching it off, then registers. Never for a removed
         computer (returns 0)."""
-        if self.removed:
+        if self.removed or self.dropped:
             return 0
         self.off, self.unregister_owed = False, False
         return await self.register(device_token, env, la_start_token)
@@ -540,7 +571,7 @@ class PhoneClient:
     async def contact_computer(self) -> None:
         """Call after every register and at every contact with this pairing's
         computer: hands over a tell that is still owed (CONTRACT.md §4.1)."""
-        if self.owed_tell is None or self.tell is None or self.removed:
+        if self.owed_tell is None or self.tell is None or self.removed or self.dropped:
             return
         try:
             told = await self.tell(self.owed_tell)
@@ -560,8 +591,26 @@ class PhoneClient:
         phone keeps the pairing's sender token and calls again, after
         ``Retry-After`` or at its next launch at the latest, until it gets
         200; ``unregister_owed`` says one is still owed."""
+        if self.dropped:
+            return 0
         self.unregister_owed = True
         status, _ = await self._call("/v1/unregister", {})
         if status == 200:
             self.unregister_owed = False
         return status
+
+
+def phone_paired(
+    pairings: Dict[str, PhoneClient], fingerprint: str, new: PhoneClient
+) -> Optional[PhoneClient]:
+    """The phone's side of a pairing that completed, in any row of CONTRACT.md
+    §2.7 that pairs (§2.9): one pairing per computer, keyed by the computer's
+    identity fingerprint. A pairing the phone already holds for that computer
+    is dropped: its keys, token and anything it owed are deleted and it never
+    registers again. Returns the dropped pairing, or None."""
+    old = pairings.get(fingerprint)
+    pairings[fingerprint] = new
+    if old is None or old is new:
+        return None
+    old.drop()
+    return old

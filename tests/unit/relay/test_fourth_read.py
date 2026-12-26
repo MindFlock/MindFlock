@@ -33,6 +33,7 @@ from mindflock_relay.client import (
     ComputerClient,
     PhoneClient,
     Result,
+    phone_paired,
     replace_pairing,
 )
 from mindflock_relay.config import Config, Limits
@@ -156,7 +157,7 @@ def test_f2_a_refused_pairing_is_403_pair_refused_and_creates_nothing():
     private, request = e2e.phone_request(secret, PID)
     c = e2e.computer_pair(e2e.new_push_secret(), request)
     assert (c.status, c.answer) == (403, {"error": "pair_refused"})
-    assert (c.outcome, c.private, c.keys, c.phone_id) == ("refuse", None, None, None)
+    assert (c.outcome, c.private, c.keys, c.phone_uid) == ("refuse", None, None, None)
     assert (e2e.PAIR_REFUSED_STATUS, e2e.PAIR_REFUSED) == (403, c.answer)
     p = e2e.phone_pair(secret, private, c.answer, c.status)
     assert (p.outcome, p.message, p.keys) == ("refuse", e2e.MSG_REFUSED, None)
@@ -174,25 +175,26 @@ def test_f2_the_phone_reads_the_status_before_any_push_field():
     assert (p.outcome, p.message) == ("refuse", None)  # not the fixed body
 
 
-# --- f3: one pairing per phone id, and a reinstall --------------------------------
+# --- f3: one pairing per phone uid, and a reinstall --------------------------------
 
 
-def test_f3_the_phone_id_is_in_the_request_and_under_the_proof():
+def test_f3_the_phone_uid_is_in_the_request_and_under_the_proof():
     secret = e2e.new_push_secret()
     private, request = e2e.phone_request(secret, PID)
-    assert request["phone_id"] == PID.hex()
-    assert e2e.computer_pair(secret, request).phone_id == PID
-    swapped = {**request, "phone_id": "ff" * 16}  # changed on the way
+    assert request["phone_uid"] == PID.hex()
+    assert e2e.computer_pair(secret, request).phone_uid == PID
+    swapped = {**request, "phone_uid": "ff" * 16}  # changed on the way
     c = e2e.computer_pair(secret, swapped)
     assert (c.outcome, c.status) == ("refuse", 403)
     for bad in (None, "", "AB" * 16, "ab" * 15):
-        broken = {**request, "phone_id": bad}
+        broken = {**request, "phone_uid": bad}
         assert e2e.computer_pair(secret, broken).outcome == "refuse"
-    missing = {k: v for k, v in request.items() if k != "phone_id"}
+    missing = {k: v for k, v in request.items() if k != "phone_uid"}
     assert e2e.computer_pair(secret, missing).outcome == "refuse"
-    # A typed code carries the id alone: the computer still knows the phone.
+    # A typed code carries the uid alone, unchecked: nothing to replace by.
     _, typed = e2e.phone_request(None, PID)
-    assert e2e.computer_pair(None, typed).phone_id == PID
+    assert typed == {"phone_uid": PID.hex()}
+    assert e2e.computer_pair(None, typed).phone_uid is None
 
 
 async def test_f3_a_new_pairing_with_the_same_id_replaces_the_old_one(apple, store):
@@ -202,20 +204,29 @@ async def test_f3_a_new_pairing_with_the_same_id_replaces_the_old_one(apple, sto
     pairings = {}
     for k, pid in ((old_keys, PID), (other_keys, bytes(16))):
         recorder, computer, api, phone = await proven_row(app, clock, k)
-        assert await replace_pairing(pairings, pid, computer) is None
+        assert await replace_pairing(pairings, _row9(pid), computer) is None
     assert row(app, old_keys) is not None
     recorder, new, api, phone = both_ends(app, clock, new_keys)
-    assert await replace_pairing(pairings, PID, new) == Result.SENT
+    assert await replace_pairing(pairings, _row9(PID), new) == Result.SENT
     assert pairings[PID] is new and len(pairings) == 2
     assert row(app, old_keys) is None  # its unregister went, with its own token
     assert row(app, other_keys) is not None  # another phone: untouched
 
 
+def _row9(uid):
+    """A pairing with push (row 9) for ``uid``, as the computer's code gets it."""
+    secret = e2e.new_push_secret()
+    _, request = e2e.phone_request(secret, uid)
+    result = e2e.computer_pair(secret, request)
+    assert (result.outcome, result.phone_uid) == ("push", uid)
+    return result
+
+
 def test_f3_a_first_launch_clears_the_keychain_but_keeps_the_id():
-    kept = {"phone_id": PID, "push_key:abc": b"k" * 32, "pairing:abc": b"{}"}
-    assert e2e.phone_first_launch(kept) == {"phone_id": PID}
+    kept = {"phone_uid": PID, "push_key:abc": b"k" * 32, "pairing:abc": b"{}"}
+    assert e2e.phone_first_launch(kept) == {"phone_uid": PID}
     fresh = e2e.phone_first_launch({"push_key:abc": b"k" * 32})
-    assert set(fresh) == {"phone_id"} and len(fresh["phone_id"]) == 16
+    assert set(fresh) == {"phone_uid"} and len(fresh["phone_uid"]) == 16
 
 
 # --- f4: the switch is a state -----------------------------------------------------
@@ -395,3 +406,78 @@ def test_f_minor_no_push_beside_a_key_tells_the_computer():
     )
     bare = e2e.phone_pair(secret, private, {"push_contract": 3, "push": "none"})
     assert not bare.tell_computer  # no key: nothing to tell
+
+
+# --- f6: the last round: the phone drops an old pairing; rows 1-8 replace nothing -
+
+
+async def test_f6_after_a_re_pair_the_next_launch_does_not_register_the_old_token(
+    apple, store
+):
+    clock = Clock(1_800_000_000.0)
+    app = make_app(apple, store, clock)
+    old_keys, new_keys = pair(), pair()
+    recorder, computer, api, old = await proven_row(app, clock, old_keys)
+    api.reachable = False
+    assert await old.register(DEVICE) == 200  # a word owed
+    old.unregister_owed = False
+    pairings = {}
+    assert phone_paired(pairings, "f" * 32, old) is None
+    new = PhoneClient(BASE, new_keys[1], Recorder(app))
+    assert phone_paired(pairings, "f" * 32, new) is old  # the same computer
+    assert old.dropped and old.keys is None
+    assert (old.owed_tell, old.unregister_owed) == (None, False)
+    before = len(recorder.requests)
+    await old.launch(DEVICE)  # registers nothing, tells nothing
+    assert await old.register(DEVICE) == 0
+    assert await old.heard_switch(False, DEVICE) == 0
+    assert await old.unregister() == 0 and not old.unregister_owed
+    assert len(recorder.requests) == before
+    assert api.told == [False]  # only the word from before the re-pair
+    await new.launch(DEVICE)
+    assert pairings == {"f" * 32: new}
+    other = PhoneClient(BASE, pair()[1], Recorder(app))
+    assert phone_paired(pairings, "e" * 32, other) is None  # another computer
+
+
+async def test_f6_signed_out_drops_the_pairing(apple, store, keys):
+    clock = Clock(1_800_000_000.0)
+    app = make_app(apple, store, clock)
+    recorder, computer, api, phone = await proven_row(app, clock, keys)
+    phone.unregister_owed, phone.owed_tell = True, False
+    phone.signed_out()  # the computer answered "signed_out": true
+    before = len(recorder.requests)
+    await phone.launch(DEVICE)
+    assert len(recorder.requests) == before
+    assert phone.dropped and phone.keys is None
+    assert (phone.owed_tell, phone.unregister_owed) == (None, False)
+
+
+def _rows_1_to_4():
+    secret = e2e.new_push_secret()
+    _, with_push = e2e.phone_request(secret, PID)
+    _, typed = e2e.phone_request(None, PID)
+    old_version = {**with_push, "push_contract": 2}
+    return {
+        "1 typed code": (None, typed),
+        "2 no secret on the computer": (None, with_push),
+        "3 no push fields": (secret, typed),
+        "4 version mismatch at the computer": (secret, old_version),
+    }
+
+
+@pytest.mark.parametrize("case", list(_rows_1_to_4()))
+async def test_f6_rows_1_to_4_replace_and_revoke_nothing(apple, store, case):
+    clock = Clock(1_800_000_000.0)
+    app = make_app(apple, store, clock)
+    old_keys = pair()
+    recorder, old, api, phone = await proven_row(app, clock, old_keys)
+    pairings = {PID: old}
+    secret, request = _rows_1_to_4()[case]
+    result = e2e.computer_pair(secret, request)
+    assert result.outcome == "no_push" and result.phone_uid is None
+    before = len(recorder.requests)
+    assert await replace_pairing(pairings, result, None) is None
+    assert pairings == {PID: old}  # both pairings stay
+    assert len(recorder.requests) == before  # no unregister for the old one
+    assert row(app, old_keys) is not None
