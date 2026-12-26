@@ -16457,7 +16457,7 @@
     var dead = flockDeadNote(inst);
     // "Tap Restart to send": the button's own word, said as what to do.
     var want = dead ? (window.innerWidth < 376 ? "" : "Tap ") + (inst.held_offline ? "Start" : "Restart") + (window.innerWidth < 376 ? " first" : " to send")
-      : flock.v1 ? "Tell it something…" : window.innerWidth < 376 ? "Message" : "Message " + rowName(inst) + "…";
+      : flock.v1 ? (window.innerWidth < 340 ? "Tell it…" : "Tell it something…") : window.innerWidth < 376 ? "Message" : "Message " + rowName(inst) + "…";
     if (composeEl.placeholder !== want) composeEl.placeholder = want;
     appEl.classList.toggle("fl-dead", !!dead);
     var tw = document.getElementById("term-wrap");

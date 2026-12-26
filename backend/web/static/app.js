@@ -26046,7 +26046,7 @@ function instApi(title, suffix, opts) {
 //#endregion
 //#region src/lib/guest.ts
 var locked = [];
-var listeners$20 = /* @__PURE__ */ new Set();
+var listeners$21 = /* @__PURE__ */ new Set();
 function splitLockedRows(list) {
 	if (!Array.isArray(list)) {
 		setLocked([]);
@@ -26070,7 +26070,7 @@ function splitLockedRows(list) {
 function setLocked(rows) {
 	if (rows.length === locked.length && rows.every((r, i) => r.title === locked[i].title && r.status === locked[i].status && r.device === locked[i].device)) return;
 	locked = rows;
-	for (const l of listeners$20) l();
+	for (const l of listeners$21) l();
 }
 function guestNote(guest) {
 	if (!guest) return "";
@@ -30139,13 +30139,13 @@ function elsewhereOf(v) {
 	};
 }
 var pending$4 = null;
-var listeners$19 = /* @__PURE__ */ new Set();
+var listeners$20 = /* @__PURE__ */ new Set();
 function emit$4() {
-	for (const l of listeners$19) l();
+	for (const l of listeners$20) l();
 }
 function subscribeMemoryConfirm(fn) {
-	listeners$19.add(fn);
-	return () => listeners$19.delete(fn);
+	listeners$20.add(fn);
+	return () => listeners$20.delete(fn);
 }
 function currentMemoryConfirm() {
 	return pending$4;
@@ -34029,7 +34029,7 @@ function readStored$2() {
 	}
 }
 var size = readStored$2();
-var listeners$18 = /* @__PURE__ */ new Set();
+var listeners$19 = /* @__PURE__ */ new Set();
 function termFontSize() {
 	return size;
 }
@@ -34044,13 +34044,13 @@ function setTermFontSize(v) {
 	return size;
 }
 function onTermFontChange(cb) {
-	listeners$18.add(cb);
+	listeners$19.add(cb);
 	return () => {
-		listeners$18.delete(cb);
+		listeners$19.delete(cb);
 	};
 }
 function notify$3(why) {
-	for (const cb of [...listeners$18]) try {
+	for (const cb of [...listeners$19]) try {
 		cb(why);
 	} catch {}
 }
@@ -34069,7 +34069,7 @@ if (typeof document !== "undefined" && document.fonts && typeof document.fonts.l
 }).catch(() => {});
 //#endregion
 //#region src/lib/wsTerm.ts
-var NOT_YET = 4404;
+var NOT_YET$1 = 4404;
 var NOT_READY = 4409;
 var PAUSED_CLOSE = 4423;
 var HELD_CLOSE = 4424;
@@ -34082,12 +34082,12 @@ var RETRY_MAX_MS = 3e3;
 var RETRY_LIMIT = 100;
 function retryAfter(code, attempts, reconnect) {
 	if (!reconnect || attempts >= RETRY_LIMIT || code === PAUSED_CLOSE || code === HELD_CLOSE) return null;
-	if (code === NOT_YET || code === NOT_READY) return RETRY_MS[attempts] ?? RETRY_MAX_MS;
+	if (code === NOT_YET$1 || code === NOT_READY) return RETRY_MS[attempts] ?? RETRY_MAX_MS;
 	if (code === 1006 || code === 1001 || attempts === 0) return RETRY_MS[attempts] ?? RETRY_MAX_MS;
 	return null;
 }
 function isStarting(code) {
-	return code === NOT_YET || code === NOT_READY;
+	return code === NOT_YET$1 || code === NOT_READY;
 }
 var NOTICE_MS = 3e3;
 function showTermNotice(host, text) {
@@ -39146,7 +39146,7 @@ function readStored$1() {
 	}
 }
 var current$5 = readStored$1();
-var listeners$17 = /* @__PURE__ */ new Set();
+var listeners$18 = /* @__PURE__ */ new Set();
 function adoptDensity(d) {
 	applyDensity(d);
 	if (d === current$5) return;
@@ -39154,7 +39154,7 @@ function adoptDensity(d) {
 	try {
 		storage$3()?.setItem(DENSITY_STORAGE_KEY, d);
 	} catch {}
-	for (const l of [...listeners$17]) l();
+	for (const l of [...listeners$18]) l();
 }
 function getDensity() {
 	return current$5;
@@ -39179,8 +39179,8 @@ function installDensity() {
 	}).catch(() => {});
 }
 function subscribeDensity(fn) {
-	listeners$17.add(fn);
-	return () => listeners$17.delete(fn);
+	listeners$18.add(fn);
+	return () => listeners$18.delete(fn);
 }
 function useDensity() {
 	return (0, import_react.useSyncExternalStore)(subscribeDensity, getDensity, getDensity);
@@ -40811,7 +40811,7 @@ function readStored() {
 	}
 }
 var current$4 = readStored();
-var listeners$16 = /* @__PURE__ */ new Set();
+var listeners$17 = /* @__PURE__ */ new Set();
 function samePref(a, b) {
 	const ak = Object.keys(a.items);
 	return ak.length === Object.keys(b.items).length && ak.every((k) => b.items[k] === a.items[k]);
@@ -40822,7 +40822,7 @@ function adoptBarsPref(pref) {
 	try {
 		storage$2()?.setItem(BARS_STORAGE_KEY, JSON.stringify(pref));
 	} catch {}
-	for (const l of [...listeners$16]) l();
+	for (const l of [...listeners$17]) l();
 }
 function getBarsPref() {
 	return current$4;
@@ -40847,8 +40847,8 @@ function wire() {
 }
 function subscribe$4(fn) {
 	wire();
-	listeners$16.add(fn);
-	return () => listeners$16.delete(fn);
+	listeners$17.add(fn);
+	return () => listeners$17.delete(fn);
 }
 function useBarsPref() {
 	return (0, import_react.useSyncExternalStore)(subscribe$4, getBarsPref, getBarsPref);
@@ -40957,12 +40957,12 @@ function validateBarItems(items) {
 	return problems;
 }
 var items = /* @__PURE__ */ new Map();
-var listeners$15 = /* @__PURE__ */ new Set();
+var listeners$16 = /* @__PURE__ */ new Set();
 var version$2 = 0;
 var snapshots = /* @__PURE__ */ new Map();
 function emit$3() {
 	version$2 += 1;
-	for (const l of [...listeners$15]) l();
+	for (const l of [...listeners$16]) l();
 }
 function registerBarItem(spec) {
 	const held = items.get(spec.id);
@@ -40995,8 +40995,8 @@ function barItems(bar) {
 	return list;
 }
 function subscribeBarItems(fn) {
-	listeners$15.add(fn);
-	return () => listeners$15.delete(fn);
+	listeners$16.add(fn);
+	return () => listeners$16.delete(fn);
 }
 function itemInContext(it, ctx) {
 	if (it.view !== void 0) {
@@ -54539,6 +54539,528 @@ registerBarItem({
 	}
 });
 //#endregion
+//#region src/lib/joinFlock.ts
+var ADD_TITLE = "Add a computer";
+var GOOD_FOR = "Good for 10 minutes";
+var WAITING = "Waiting for the other computer…";
+var NOT_INSTALLED = "Not installed there yet? This installs MindFlock and joins:";
+var TAKES_QUESTION = "Can it take sessions when this computer runs short of memory or CPU?";
+var TAKES_LATER = "You can change this in Settings › Your computers.";
+var JOIN_TITLE = "Join your flock";
+var JOIN_LEAD = "Your projects, routes and settings come along from your other computer.";
+var JOIN_HINT = "Find the code on your other computer: Settings › Your computers › Add a computer.";
+var LOGINS_STAY = "A browser opens. Logins never travel between computers, so each one signs in once.";
+var PEER_NOT_COMPUTER = "That's an invite from another person. It links you to them (People), not to your computers.";
+function joinCommand(code) {
+	return "mindflock join " + code;
+}
+var ALPHABET = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
+function normalizeCode$1(text) {
+	return text.replace(/[\s-]+/g, "").toUpperCase().replace(/[IL]/g, "1").replace(/O/g, "0").replace(/U/g, "V");
+}
+function formatTyped(text) {
+	const n = normalizeCode$1(text).split("").filter((c) => ALPHABET.includes(c)).join("").slice(0, 8);
+	return n.length > 4 ? n.slice(0, 4) + "-" + n.slice(4) : n;
+}
+function codeKind(text) {
+	if (/mfp[12]:[a-z2-7]+-[a-z2-7]{4}/i.test(text)) return "peer";
+	const words = text.trim().split(/\s+/);
+	const n = normalizeCode$1(words.length > 1 ? words[words.length - 1] : text);
+	return n.length === 8 && [...n].every((c) => ALPHABET.includes(c)) ? "device" : "";
+}
+function codeToSend(text) {
+	if (codeKind(text) !== "device") return "";
+	const words = text.trim().split(/\s+/);
+	return formatTyped(words.length > 1 ? words[words.length - 1] : text);
+}
+function errorLine(message) {
+	const t = message.trim().replace(/\s+—\s+/g, ". ");
+	if (!t) return "That didn't work. Check the code and try it again.";
+	const s = t.charAt(0).toUpperCase() + t.slice(1);
+	return /[.!?]$/.test(s) ? s : s + ".";
+}
+function n(count, word) {
+	return count + " " + word + (count === 1 ? "" : "s");
+}
+var NOT_YET = "Your projects, routes and settings haven't come along yet: press Sync now in Settings › Your computers.";
+function cameAlong(along, synced = true) {
+	if (!synced) return NOT_YET;
+	const parts = [];
+	if (along?.projects) parts.push(n(along.projects, "project"));
+	if (along?.routes) parts.push(n(along.routes, "route"));
+	if (!parts.length) return "Your settings came along.";
+	return parts.join(", ") + " and your settings came along.";
+}
+function joinedSince(st, since) {
+	if (!st) return null;
+	const live = new Set((st.members || []).map((m) => m.key));
+	return (st.admitted || []).filter((a) => a.at >= since - 1 && live.has(a.device)).sort((a, b) => b.at - a.at)[0] || null;
+}
+function joinable(candidates) {
+	return candidates.filter((c) => c.reachable && !c.member && (c.fleet_proto || 0) >= 1);
+}
+//#endregion
+//#region src/components/ui/Dialog.tsx
+var TABBABLE = "a[href], button:not([disabled]), input:not([disabled]):not([type=\"hidden\"]), select:not([disabled]), textarea:not([disabled]), [contenteditable=\"true\"], [tabindex]:not([tabindex=\"-1\"])";
+var FIELD = "input:not([disabled]):not([type=\"hidden\"]), select:not([disabled]), textarea:not([disabled]), [contenteditable=\"true\"]";
+function trapTarget(count, index, back) {
+	if (count === 0) return -1;
+	if (back) return index <= 0 ? count - 1 : null;
+	return index < 0 || index >= count - 1 ? 0 : null;
+}
+function enterRunsVerb(el) {
+	if (!el || !el.tagName) return true;
+	if (el.isContentEditable) return false;
+	const tag = el.tagName.toUpperCase();
+	if (tag === "BUTTON" || tag === "A" || tag === "TEXTAREA" || tag === "SELECT" || tag === "SUMMARY") return false;
+	if (tag === "INPUT") {
+		const t = (el.type || "text").toLowerCase();
+		return ![
+			"button",
+			"submit",
+			"reset",
+			"checkbox",
+			"radio",
+			"file",
+			"image",
+			"color",
+			"range"
+		].includes(t);
+	}
+	return true;
+}
+var openModals = [];
+function useModalFocus(panel, initial) {
+	(0, import_react.useEffect)(() => {
+		const el = panel.current;
+		if (!el || typeof document === "undefined") return;
+		const opener = document.activeElement;
+		openModals.push(el);
+		(initial?.current ?? el.querySelector(FIELD) ?? el).focus({ preventScroll: true });
+		const onFocusIn = (e) => {
+			if (openModals[openModals.length - 1] !== el) return;
+			if (e.target instanceof Node && !el.contains(e.target)) el.focus({ preventScroll: true });
+		};
+		document.addEventListener("focusin", onFocusIn);
+		return () => {
+			document.removeEventListener("focusin", onFocusIn);
+			const at = openModals.lastIndexOf(el);
+			if (at >= 0) openModals.splice(at, 1);
+			if (opener && opener.isConnected && typeof opener.focus === "function") opener.focus({ preventScroll: true });
+		};
+	}, []);
+}
+function trapTab(e, panel) {
+	const items = Array.from(panel.querySelectorAll(TABBABLE)).filter((n) => !n.closest("[inert]"));
+	const at = items.indexOf(document.activeElement);
+	const to = trapTarget(items.length, at, e.shiftKey);
+	if (to === null) return;
+	e.preventDefault();
+	(to < 0 ? panel : items[to]).focus();
+}
+function ModalPortal({ inline, children }) {
+	if (inline || typeof document === "undefined") return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_jsx_runtime.Fragment, { children });
+	return (0, import_react_dom.createPortal)(children, document.body);
+}
+function Dialog({ size = "M", title, purpose, children, onCancel, verb, cancelLabel = "Cancel", noCancel, quiet, initialFocus, className, inline }) {
+	const panel = (0, import_react.useRef)(null);
+	const uid = (0, import_react.useId)();
+	const titleId = uid + "-title";
+	const purposeId = uid + "-purpose";
+	useModalFocus(panel, initialFocus);
+	verb?.label;
+	quiet?.label;
+	const run = () => {
+		if (verb && !verb.disabled) verb.onRun();
+	};
+	const onKeyDown = (e) => {
+		if (e.key === "Escape") {
+			e.preventDefault();
+			e.stopPropagation();
+			onCancel();
+		} else if (e.key === "Enter") {
+			e.stopPropagation();
+			if (e.nativeEvent.isComposing || e.altKey || e.shiftKey) return;
+			const mod = e.ctrlKey || e.metaKey;
+			if (verb && !verb.disabled && !verb.noEnter && (mod || enterRunsVerb(e.target))) {
+				e.preventDefault();
+				verb.onRun();
+			}
+		} else if (e.key === "Tab" && panel.current) {
+			e.stopPropagation();
+			trapTab(e, panel.current);
+		}
+	};
+	const hasFooter = !!verb || !!quiet;
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ModalPortal, {
+		inline,
+		children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+			className: "ui-dlg-layer",
+			children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+				className: "ui-dlg-scrim",
+				onMouseDown: onCancel,
+				"aria-hidden": "true"
+			}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+				ref: panel,
+				className: "ui-dlg ui-dlg-" + size.toLowerCase() + (className ? " " + className : ""),
+				role: "dialog",
+				"aria-modal": "true",
+				"aria-labelledby": titleId,
+				"aria-describedby": purpose ? purposeId : void 0,
+				tabIndex: -1,
+				onKeyDown,
+				children: [
+					/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+						className: "ui-dlg-head",
+						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+							className: "ui-dlg-titles",
+							children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h2", {
+								id: titleId,
+								className: "ui-dlg-title",
+								children: title
+							}), purpose ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+								id: purposeId,
+								className: "ui-dlg-purpose",
+								children: purpose
+							}) : null]
+						}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+							type: "button",
+							className: "ui-dlg-x",
+							"aria-label": "Close",
+							title: "Close · Esc",
+							onClick: onCancel,
+							children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+								name: "x",
+								size: 16
+							})
+						})]
+					}),
+					children != null && children !== false ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+						className: "ui-dlg-body",
+						children
+					}) : null,
+					hasFooter ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+						className: "ui-dlg-foot",
+						children: [
+							quiet ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
+								variant: "ghost",
+								className: "ui-dlg-quiet",
+								onClick: quiet.onClick,
+								children: quiet.label
+							}) : null,
+							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "ui-dlg-spacer" }),
+							verb ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [noCancel ? null : /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
+								variant: "secondary",
+								className: "ui-dlg-cancel",
+								onClick: onCancel,
+								children: cancelLabel
+							}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(Button, {
+								variant: verb.danger ? "danger" : "primary",
+								className: "ui-dlg-verb",
+								disabled: verb.disabled,
+								"aria-keyshortcuts": verb.noEnter ? void 0 : "Enter",
+								onClick: run,
+								children: [verb.label, verb.noEnter ? null : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("kbd", {
+									className: "ui-dlg-kbd",
+									"aria-hidden": "true",
+									children: "Enter"
+								})]
+							})] }) : null
+						]
+					}) : null
+				]
+			})]
+		})
+	});
+}
+//#endregion
+//#region src/components/devices/AddComputer.tsx
+var isOpen = false;
+var listeners$15 = /* @__PURE__ */ new Set();
+function setOpen(v) {
+	if (isOpen === v) return;
+	isOpen = v;
+	listeners$15.forEach((l) => l());
+}
+function openAddComputer() {
+	setOpen(true);
+}
+function useAddComputerOpen() {
+	return (0, import_react.useSyncExternalStore)((l) => {
+		listeners$15.add(l);
+		return () => listeners$15.delete(l);
+	}, () => isOpen, () => isOpen);
+}
+function AddComputerHost() {
+	return useAddComputerOpen() ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(AddComputer, { onClose: () => setOpen(false) }) : null;
+}
+var WAIT_POLL_MS = 2e3;
+function AddComputer({ onClose, inline }) {
+	const [invite, setInvite] = (0, import_react.useState)(null);
+	const [error, setError] = (0, import_react.useState)("");
+	const [joined, setJoined] = (0, import_react.useState)(null);
+	const [copied, setCopied] = (0, import_react.useState)("");
+	const [line, setLine] = (0, import_react.useState)("");
+	const [nowSec, setNowSec] = (0, import_react.useState)(() => Date.now() / 1e3);
+	const [saving, setSaving] = (0, import_react.useState)(false);
+	const joinedRef = (0, import_react.useRef)(false);
+	const makeCode = (0, import_react.useCallback)(async () => {
+		setError("");
+		setInvite(null);
+		setLine("");
+		try {
+			setInvite(await api("/api/fleet/invite", { json: {} }));
+		} catch (e) {
+			setError(e instanceof ApiError || e instanceof Error ? e.message : "Couldn't make a code.");
+		}
+	}, []);
+	(0, import_react.useEffect)(() => {
+		makeCode();
+	}, [makeCode]);
+	(0, import_react.useEffect)(() => {
+		if (!invite) return;
+		let live = true;
+		api("/api/fleet/bootstrap", { json: { code: invite.code } }).then((b) => live && setLine(String(b?.line || ""))).catch(() => {});
+		return () => {
+			live = false;
+		};
+	}, [invite]);
+	const since = invite ? invite.expires_at - 600 : 0;
+	const expired = !!invite && nowSec >= invite.expires_at;
+	(0, import_react.useEffect)(() => {
+		if (!invite || joined || expired) return;
+		let live = true;
+		const look = async () => {
+			if (document.hidden) return;
+			try {
+				const st = await api("/api/fleet");
+				const hit = live ? joinedSince(st, since) : null;
+				if (hit) {
+					joinedRef.current = true;
+					setJoined({
+						device: hit.device,
+						host: hit.host || hit.device
+					});
+				}
+			} catch {}
+		};
+		const t = window.setInterval(() => {
+			setNowSec(Date.now() / 1e3);
+			look();
+		}, WAIT_POLL_MS);
+		return () => {
+			live = false;
+			window.clearInterval(t);
+		};
+	}, [
+		invite,
+		joined,
+		expired,
+		since
+	]);
+	(0, import_react.useEffect)(() => () => {
+		if (!joinedRef.current) api("/api/fleet/invite", { method: "DELETE" }).catch(() => {});
+	}, []);
+	const copy = async (what, text) => {
+		if (await copyText(text)) {
+			setCopied(what);
+			window.setTimeout(() => setCopied((c) => c === what ? "" : c), 1500);
+		}
+	};
+	const answer = async (yes) => {
+		if (!joined || saving) return;
+		setSaving(true);
+		const device = joined.device;
+		try {
+			await api("/api/placement/takes/" + encodeURIComponent(device), { json: { answer: yes ? "yes" : "no" } });
+		} catch (e) {
+			if (e instanceof ApiError && e.status === 404) await placementApi.saveSettings({ targets: { [device]: { takes: yes } } }).catch(() => {});
+		}
+		setSaving(false);
+		onClose();
+	};
+	if (joined) return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Dialog, {
+		size: "M",
+		className: "addc",
+		title: ADD_TITLE,
+		onCancel: () => void answer(false),
+		cancelLabel: "Not now",
+		verb: {
+			label: "Yes, it can",
+			onRun: () => void answer(true),
+			disabled: saving,
+			noEnter: true
+		},
+		inline,
+		children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+			className: "addc-body",
+			"data-phase": "joined",
+			children: [
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+					className: "addc-p",
+					id: "addc-joined",
+					children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("strong", { children: [joined.host, " joined."] })
+				}),
+				/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+					className: "addc-box addc-q",
+					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+						className: "addc-ok",
+						"aria-hidden": "true",
+						children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+							name: "check",
+							size: 14
+						})
+					}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+						className: "addc-qline",
+						children: TAKES_QUESTION
+					}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+						className: "addc-muted",
+						children: TAKES_LATER
+					})] })]
+				}),
+				/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+					className: "addc-what",
+					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { children: [
+						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("strong", { children: "Yes, it can:" }),
+						" when this computer runs short, sessions move to ",
+						joined.host,
+						" at their next pause."
+					] }), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("strong", { children: "Not now:" }), " it runs only what you start or move there."] })]
+				})
+			]
+		})
+	}, "joined");
+	const local = invite?.warning === "local_only";
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Dialog, {
+		size: "M",
+		className: "addc",
+		title: ADD_TITLE,
+		onCancel: onClose,
+		inline,
+		children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+			className: "addc-body",
+			"data-phase": "code",
+			children: [error ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+				className: "addc-box addc-col",
+				role: "alert",
+				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
+					className: "addc-p",
+					children: ["Couldn't make a code: ", error]
+				}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
+					size: "sm",
+					onClick: () => void makeCode(),
+					children: "Make a code"
+				}) })]
+			}) : !invite ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+				className: "addc-muted",
+				"aria-busy": "true",
+				children: "Making a code…"
+			}) : /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
+				/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
+					className: "addc-p",
+					children: [
+						"On the other computer, open MindFlock and choose ",
+						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("strong", { children: "Join your flock" }),
+						", or run",
+						" ",
+						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("code", {
+							className: "addc-cmd",
+							children: joinCommand(invite.code)
+						})
+					]
+				}),
+				/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+					className: "addc-box",
+					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+						className: "addc-grow",
+						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+							className: "addc-code",
+							id: "addc-code",
+							"aria-label": "The code",
+							children: invite.code
+						}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+							className: "addc-muted",
+							children: expired ? "This code ran out." : GOOD_FOR
+						})]
+					}), expired ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
+						onClick: () => void makeCode(),
+						children: "Make a new code"
+					}) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
+						icon: copied === "code" ? "check" : "copy",
+						onClick: () => void copy("code", joinCommand(invite.code)),
+						children: copied === "code" ? "Copied" : "Copy"
+					})]
+				}),
+				local ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+					className: "addc-box addc-col",
+					role: "status",
+					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+						className: "addc-p",
+						children: "Your other computers can't reach this one yet: it only listens on this computer. Make it reachable first, in Settings › Your computers."
+					}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
+						size: "sm",
+						onClick: () => openSettings("devices"),
+						children: "Open Your computers"
+					}) })]
+				}) : null,
+				line && !expired ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+					className: "addc-what",
+					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+						className: "addc-row",
+						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+							className: "addc-grow",
+							children: NOT_INSTALLED
+						}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
+							size: "sm",
+							icon: copied === "line" ? "check" : "copy",
+							onClick: () => void copy("line", line),
+							children: copied === "line" ? "Copied" : "Copy"
+						})]
+					}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("pre", {
+						className: "addc-line",
+						children: line.replace(" | ", " \\\n  | ")
+					})]
+				}) : null,
+				!expired ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
+					className: "addc-wait",
+					role: "status",
+					children: [
+						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+							className: "btn-spin",
+							"aria-hidden": "true"
+						}),
+						" ",
+						WAITING
+					]
+				}) : null
+			] }), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+				className: "addc-links",
+				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)(Button, {
+					variant: "quiet",
+					size: "sm",
+					title: "For a server with no screen",
+					onClick: () => {
+						onClose();
+						openSettings("devicessh");
+					},
+					children: ["Add over SSH… ", /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+						className: "addc-muted",
+						children: "for a server with no screen"
+					})]
+				}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
+					variant: "quiet",
+					size: "sm",
+					onClick: () => {
+						onClose();
+						openSettings("mobile");
+					},
+					children: "Your phone…"
+				})]
+			})]
+		})
+	});
+}
+//#endregion
 //#region src/components/bars/items/devices/DevicesItem.tsx
 var DEVICES_ITEM_ID = "bottom.devices";
 function DevicesItem() {
@@ -54587,7 +55109,7 @@ function devicesFooter(onThisComputer) {
 			id: "add-computer",
 			label: "Add a computer…",
 			icon: "plus",
-			onSelect: () => openSettings("devices")
+			onSelect: openAddComputer
 		},
 		{
 			id: "phone",
@@ -97133,6 +97655,33 @@ function handoffAgent() {
 	return taken?.agent ?? "";
 }
 //#endregion
+//#region src/components/firstrun/FoundLine.tsx
+function FoundLine({ onJoin }) {
+	const { data } = useQuery({
+		queryKey: ["fleet", "found"],
+		queryFn: () => api("/api/fleet"),
+		staleTime: 15e3
+	}, queryClient);
+	const hits = joinable(data?.candidates || []);
+	if (hits.length !== 1) return null;
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
+		className: "fr-agent-note fr-join-found",
+		id: "fr-join-found",
+		children: [
+			"MindFlock is already on ",
+			hits[0].host || hits[0].device,
+			".",
+			" ",
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+				type: "button",
+				className: "linklike",
+				onClick: onJoin,
+				children: "Join it"
+			})
+		]
+	});
+}
+//#endregion
 //#region src/components/firstrun/StepAgent.tsx
 var CONSENT_LINE = "It installs into your home folder and may ask for your password once.";
 var GO_ON_LINE = "You can go on — sign-in waits for you.";
@@ -97257,6 +97806,10 @@ function watchKeeper(sock) {
 		} catch {}
 	}, 2e3);
 }
+async function installAgent(name) {
+	await chooseSetupAgent(name).catch(() => {});
+	startInstallSocket();
+}
 function stopInstallSocket() {
 	try {
 		keeper?.close();
@@ -97270,7 +97823,7 @@ function runVerdict(s, saw, waitedMs) {
 	return s.exit_code === 0 ? "done" : "failed";
 }
 var remembered = "";
-function StepAgent({ setReady, setOnNext }) {
+function StepAgent({ setReady, setOnNext, join }) {
 	const { data: status, isError, refetch } = useQuery({
 		queryKey: SETUP_KEY,
 		queryFn: () => api("/api/setup"),
@@ -97407,17 +97960,18 @@ function StepAgent({ setReady, setOnNext }) {
 		onChoose: choose,
 		elapsed: installing ? elapsedSecs(run, since.current, now) : null,
 		installing,
-		onRetryInstall: (n) => void install(n)
+		onRetryInstall: (n) => void install(n),
+		found: join ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(FoundLine, { onJoin: join }) : null
 	});
 }
 function elapsedSecs(run, seenAt, now) {
 	const from = run?.started_at ? run.started_at * 1e3 : seenAt;
 	return Math.max(0, (now - from) / 1e3);
 }
-function StepAgentBody({ status, loadFailed, onRetry, tiles, chosen, showAll, onShowAll, onChoose, elapsed, installing, onRetryInstall }) {
+function StepAgentBody({ status, loadFailed, onRetry, tiles, chosen, showAll, onShowAll, onChoose, elapsed, installing, onRetryInstall, found }) {
 	const tile = tiles.find((t) => t.name === chosen);
 	const shown = showAll ? tiles : shownTiles(tiles, chosen);
-	const found = tiles.some(isInstalled);
+	const anyFound = tiles.some(isInstalled);
 	const steps = status?.doctor?.install?.steps;
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 		className: "fr-agent-step",
@@ -97438,9 +97992,10 @@ function StepAgentBody({ status, loadFailed, onRetry, tiles, chosen, showAll, on
 			"aria-busy": "true",
 			children: "Looking for coding agents…"
 		}) : /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
+			found,
 			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
 				className: "fr-agent-note",
-				children: found ? "Found on this computer" : "None found on this computer yet. Pick one and MindFlock installs it."
+				children: anyFound ? "Found on this computer" : "None found on this computer yet. Pick one and MindFlock installs it."
 			}),
 			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
 				className: "fr-agents" + (showAll ? " fr-agents-all" : ""),
@@ -98380,180 +98935,6 @@ async function expectBackgroundJob(title, jobId, secs) {
 	toast(secs == null ? "Cleared the job's expected time in " + displayName(title) : "The job in " + displayName(title) + " is expected to take ~" + formatSpan(secs));
 	refreshInstances();
 	return true;
-}
-//#endregion
-//#region src/components/ui/Dialog.tsx
-var TABBABLE = "a[href], button:not([disabled]), input:not([disabled]):not([type=\"hidden\"]), select:not([disabled]), textarea:not([disabled]), [contenteditable=\"true\"], [tabindex]:not([tabindex=\"-1\"])";
-var FIELD = "input:not([disabled]):not([type=\"hidden\"]), select:not([disabled]), textarea:not([disabled]), [contenteditable=\"true\"]";
-function trapTarget(count, index, back) {
-	if (count === 0) return -1;
-	if (back) return index <= 0 ? count - 1 : null;
-	return index < 0 || index >= count - 1 ? 0 : null;
-}
-function enterRunsVerb(el) {
-	if (!el || !el.tagName) return true;
-	if (el.isContentEditable) return false;
-	const tag = el.tagName.toUpperCase();
-	if (tag === "BUTTON" || tag === "A" || tag === "TEXTAREA" || tag === "SELECT" || tag === "SUMMARY") return false;
-	if (tag === "INPUT") {
-		const t = (el.type || "text").toLowerCase();
-		return ![
-			"button",
-			"submit",
-			"reset",
-			"checkbox",
-			"radio",
-			"file",
-			"image",
-			"color",
-			"range"
-		].includes(t);
-	}
-	return true;
-}
-var openModals = [];
-function useModalFocus(panel, initial) {
-	(0, import_react.useEffect)(() => {
-		const el = panel.current;
-		if (!el || typeof document === "undefined") return;
-		const opener = document.activeElement;
-		openModals.push(el);
-		(initial?.current ?? el.querySelector(FIELD) ?? el).focus({ preventScroll: true });
-		const onFocusIn = (e) => {
-			if (openModals[openModals.length - 1] !== el) return;
-			if (e.target instanceof Node && !el.contains(e.target)) el.focus({ preventScroll: true });
-		};
-		document.addEventListener("focusin", onFocusIn);
-		return () => {
-			document.removeEventListener("focusin", onFocusIn);
-			const at = openModals.lastIndexOf(el);
-			if (at >= 0) openModals.splice(at, 1);
-			if (opener && opener.isConnected && typeof opener.focus === "function") opener.focus({ preventScroll: true });
-		};
-	}, []);
-}
-function trapTab(e, panel) {
-	const items = Array.from(panel.querySelectorAll(TABBABLE)).filter((n) => !n.closest("[inert]"));
-	const at = items.indexOf(document.activeElement);
-	const to = trapTarget(items.length, at, e.shiftKey);
-	if (to === null) return;
-	e.preventDefault();
-	(to < 0 ? panel : items[to]).focus();
-}
-function ModalPortal({ inline, children }) {
-	if (inline || typeof document === "undefined") return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_jsx_runtime.Fragment, { children });
-	return (0, import_react_dom.createPortal)(children, document.body);
-}
-function Dialog({ size = "M", title, purpose, children, onCancel, verb, cancelLabel = "Cancel", noCancel, quiet, initialFocus, className, inline }) {
-	const panel = (0, import_react.useRef)(null);
-	const uid = (0, import_react.useId)();
-	const titleId = uid + "-title";
-	const purposeId = uid + "-purpose";
-	useModalFocus(panel, initialFocus);
-	verb?.label;
-	quiet?.label;
-	const run = () => {
-		if (verb && !verb.disabled) verb.onRun();
-	};
-	const onKeyDown = (e) => {
-		if (e.key === "Escape") {
-			e.preventDefault();
-			e.stopPropagation();
-			onCancel();
-		} else if (e.key === "Enter") {
-			e.stopPropagation();
-			if (e.nativeEvent.isComposing || e.altKey || e.shiftKey) return;
-			const mod = e.ctrlKey || e.metaKey;
-			if (verb && !verb.disabled && (mod || enterRunsVerb(e.target))) {
-				e.preventDefault();
-				verb.onRun();
-			}
-		} else if (e.key === "Tab" && panel.current) {
-			e.stopPropagation();
-			trapTab(e, panel.current);
-		}
-	};
-	const hasFooter = !!verb || !!quiet;
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ModalPortal, {
-		inline,
-		children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-			className: "ui-dlg-layer",
-			children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-				className: "ui-dlg-scrim",
-				onMouseDown: onCancel,
-				"aria-hidden": "true"
-			}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-				ref: panel,
-				className: "ui-dlg ui-dlg-" + size.toLowerCase() + (className ? " " + className : ""),
-				role: "dialog",
-				"aria-modal": "true",
-				"aria-labelledby": titleId,
-				"aria-describedby": purpose ? purposeId : void 0,
-				tabIndex: -1,
-				onKeyDown,
-				children: [
-					/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-						className: "ui-dlg-head",
-						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-							className: "ui-dlg-titles",
-							children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h2", {
-								id: titleId,
-								className: "ui-dlg-title",
-								children: title
-							}), purpose ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
-								id: purposeId,
-								className: "ui-dlg-purpose",
-								children: purpose
-							}) : null]
-						}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-							type: "button",
-							className: "ui-dlg-x",
-							"aria-label": "Close",
-							title: "Close · Esc",
-							onClick: onCancel,
-							children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
-								name: "x",
-								size: 16
-							})
-						})]
-					}),
-					children != null && children !== false ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-						className: "ui-dlg-body",
-						children
-					}) : null,
-					hasFooter ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-						className: "ui-dlg-foot",
-						children: [
-							quiet ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
-								variant: "ghost",
-								className: "ui-dlg-quiet",
-								onClick: quiet.onClick,
-								children: quiet.label
-							}) : null,
-							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "ui-dlg-spacer" }),
-							verb ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [noCancel ? null : /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
-								variant: "secondary",
-								className: "ui-dlg-cancel",
-								onClick: onCancel,
-								children: cancelLabel
-							}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(Button, {
-								variant: verb.danger ? "danger" : "primary",
-								className: "ui-dlg-verb",
-								disabled: verb.disabled,
-								"aria-keyshortcuts": "Enter",
-								onClick: run,
-								children: [verb.label, /* @__PURE__ */ (0, import_jsx_runtime.jsx)("kbd", {
-									className: "ui-dlg-kbd",
-									"aria-hidden": "true",
-									children: "Enter"
-								})]
-							})] }) : null
-						]
-					}) : null
-				]
-			})]
-		})
-	});
 }
 //#endregion
 //#region src/components/ui/Confirm.tsx
@@ -99750,7 +100131,7 @@ function addComputer$1() {
 		id: "add-computer",
 		label: "Add a computer…",
 		icon: "plus",
-		onSelect: () => openSettings("devices")
+		onSelect: openAddComputer
 	};
 }
 function targetRow(t, pick, current, pinned) {
@@ -111525,7 +111906,7 @@ function goTo(id) {
 			openSettings("peer");
 			return;
 		case "computer":
-			openSettings("devices");
+			openAddComputer();
 			return;
 	}
 }
@@ -183622,12 +184003,7 @@ function takersEntries(computers, onToggle) {
 	}));
 }
 function addComputer() {
-	const btn = typeof document !== "undefined" ? document.getElementById("devices-invite-new") : null;
-	(typeof document !== "undefined" ? document.getElementById("devices-roster") : null)?.scrollIntoView?.({
-		block: "center",
-		behavior: "smooth"
-	});
-	if (btn instanceof HTMLButtonElement && !btn.disabled) btn.click();
+	openAddComputer();
 }
 function Step({ n, label }) {
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
@@ -184129,6 +184505,7 @@ function Devices(p) {
 	}, [loadAll]);
 	const now = useNow(liveInvite(st) ? 1e3 : false) / 1e3;
 	const invite = liveInvite(st, now);
+	const addOpen = useAddComputerOpen();
 	const joinState = st?.join?.state || "idle";
 	const lastJoin = (0, import_react.useRef)(null);
 	(0, import_react.useEffect)(() => {
@@ -184624,10 +185001,8 @@ function Devices(p) {
 				icon: "plus",
 				id: "devices-invite-new",
 				disabled: !!busy,
-				onClick: () => void run("invite", async () => {
-					if ((await api("/api/fleet/invite", { json: {} }))?.warning === "local_only") setReachAsk(true);
-				}),
-				children: busy === "invite" ? "Making a code…" : "Add a computer"
+				onClick: openAddComputer,
+				children: "Add a computer"
 			}) : void 0,
 			more: {
 				summary: "A computer that isn't on this network",
@@ -184708,7 +185083,7 @@ function Devices(p) {
 						},
 						children: "Make reachable"
 					})]
-				}) : invite ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+				}) : invite && !addOpen ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 					className: "devices-invite",
 					id: "devices-invite",
 					children: [
@@ -197123,6 +197498,322 @@ function Flock({ id, className, options, apiRef }) {
 	});
 }
 //#endregion
+//#region src/components/firstrun/JoinFlock.tsx
+function JoinStepper({ step }) {
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("ol", {
+		className: "fr-stepper",
+		"aria-label": `Step ${step} of 2`,
+		children: ["Code", "Sign in"].map((name, i) => {
+			const n = i + 1;
+			return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("li", {
+				className: "fr-st fr-st-" + (n === step ? "on" : n < step ? "done" : "todo"),
+				"aria-current": n === step ? "step" : void 0,
+				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+					className: "fr-n",
+					"aria-hidden": "true",
+					children: n < step ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+						name: "check",
+						size: 12
+					}) : n
+				}), name]
+			}, name);
+		})
+	});
+}
+var held = false;
+var holdListeners = /* @__PURE__ */ new Set();
+function setHold(on) {
+	if (held === on) return;
+	held = on;
+	holdListeners.forEach((fn) => fn());
+}
+function useJoinHold() {
+	return (0, import_react.useSyncExternalStore)((fn) => {
+		holdListeners.add(fn);
+		return () => void holdListeners.delete(fn);
+	}, () => held, () => held);
+}
+function JoinFlock({ onBack, onDone }) {
+	(0, import_react.useEffect)(() => {
+		setHold(true);
+		return () => setHold(false);
+	}, []);
+	const [text, setText] = (0, import_react.useState)("");
+	const [error, setError] = (0, import_react.useState)("");
+	const [busy, setBusy] = (0, import_react.useState)(false);
+	const [choices, setChoices] = (0, import_react.useState)([]);
+	const [device, setDevice] = (0, import_react.useState)("");
+	const [joined, setJoined] = (0, import_react.useState)(null);
+	const field = (0, import_react.useRef)(null);
+	(0, import_react.useEffect)(() => {
+		field.current?.focus({ preventScroll: true });
+	}, []);
+	const kind = codeKind(text);
+	const code = codeToSend(text);
+	const peer = kind === "peer";
+	const canJoin = !!code && !busy && (!choices.length || !!device);
+	const join = async (e) => {
+		e?.preventDefault();
+		if (!canJoin) return;
+		setBusy(true);
+		setError("");
+		try {
+			const j = await api("/api/fleet/join", { json: device ? {
+				code,
+				device
+			} : { code } });
+			setJoined(j);
+			refreshSetup(true);
+		} catch (err) {
+			const body = err instanceof ApiError ? err.body : null;
+			if (body?.code === "choose" && body.choices?.length) {
+				setChoices(body.choices);
+				setError("");
+			} else {
+				setError(errorLine(err instanceof Error ? err.message : ""));
+				field.current?.focus({ preventScroll: true });
+			}
+		}
+		setBusy(false);
+	};
+	const onKeyDown = (e) => {
+		if (e.key === "Escape") {
+			e.preventDefault();
+			e.stopPropagation();
+			if (!busy) onBack();
+		}
+	};
+	if (joined) return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Joined, {
+		along: joined.along ?? null,
+		synced: !joined.error,
+		host: joined.host || joined.device,
+		onDone
+	});
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+		className: "fr-join",
+		onKeyDown,
+		children: [
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(JoinStepper, { step: 1 }),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("form", {
+				className: "fr-top",
+				onSubmit: join,
+				id: "fr-join-form",
+				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+					className: "fr-ask",
+					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h2", {
+						className: "fr-q",
+						children: JOIN_TITLE
+					}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+						className: "fr-lead",
+						children: JOIN_LEAD
+					})]
+				}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+					className: "fr-body fr-join-body",
+					children: [
+						/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Field, {
+							inputRef: field,
+							className: "fr-join-field",
+							id: "fr-join-code",
+							value: text,
+							onChange: (v) => {
+								setText(/\s|:/.test(v) ? v : formatTyped(v));
+								setError("");
+								setChoices([]);
+								setDevice("");
+							},
+							invalid: !!error || peer,
+							maxLength: 2048,
+							spellCheck: false,
+							autoComplete: "off",
+							autoCapitalize: "characters",
+							label: "The code from your other computer",
+							"aria-describedby": "fr-join-line",
+							placeholder: "XXXX-XXXX"
+						}),
+						choices.length ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("fieldset", {
+							className: "fr-join-choose",
+							children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("legend", {
+								className: "fr-agent-note",
+								children: "Which computer made the code?"
+							}), choices.map((c) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
+								className: "fr-join-choice",
+								children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
+									type: "radio",
+									name: "fr-join-device",
+									value: c.device,
+									checked: device === c.device,
+									onChange: () => setDevice(c.device)
+								}), c.host || c.device]
+							}, c.device))]
+						}) : null,
+						/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
+							className: "fr-join-line" + (error || peer ? " is-bad" : ""),
+							id: "fr-join-line",
+							role: error || peer ? "alert" : void 0,
+							children: [error || peer ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+								name: "st-failed",
+								size: 12
+							}) : null, error || (peer ? PEER_NOT_COMPUTER : JOIN_HINT)]
+						})
+					]
+				})]
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+				className: "fr-foot",
+				children: [
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
+						variant: "quiet",
+						icon: "chev-l",
+						className: "fr-back",
+						onClick: onBack,
+						disabled: busy,
+						children: "Back"
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "fr-grow" }),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
+						variant: "primary",
+						size: "lg",
+						className: "fr-next",
+						type: "submit",
+						form: "fr-join-form",
+						kbd: "Enter",
+						"aria-keyshortcuts": "Enter",
+						disabled: !canJoin,
+						children: busy ? "Joining…" : "Join"
+					})
+				]
+			})
+		]
+	});
+}
+function Joined({ along, synced, host, onDone }) {
+	const { data: status } = useQuery({
+		queryKey: SETUP_KEY,
+		queryFn: () => api("/api/setup"),
+		refetchInterval: 3e3
+	}, queryClient);
+	const [installing, setInstalling] = (0, import_react.useState)(false);
+	const [term, setTerm] = (0, import_react.useState)(false);
+	const agent = along?.agent || status?.default_provider || "claude";
+	const tile = agentTiles(status, { installing: installing ? agent : "" }).find((t) => t.name === agent) || {
+		name: agent,
+		label: agentName(agent),
+		state: installing ? "installing" : "missing"
+	};
+	const name = tile.label;
+	const ready = tile.state === "signed-in" || tile.state === "api-key";
+	(0, import_react.useEffect)(() => {
+		if (installing && isInstalled(tile)) setInstalling(false);
+	}, [installing, tile]);
+	const signIn = () => {
+		if (ready) return onDone();
+		if (tile.state === "missing" || tile.state === "failed") {
+			setInstalling(true);
+			installAgent(agent);
+			return;
+		}
+		if (tile.state !== "installing") setTerm(true);
+	};
+	const w = stateWords(tile);
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+		className: "fr-join",
+		children: [
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(JoinStepper, { step: 2 }),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+				className: "fr-top",
+				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+					className: "fr-ask",
+					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h2", {
+						className: "fr-q",
+						id: "fr-joined",
+						children: "You're in."
+					}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
+						className: "fr-lead",
+						children: [
+							cameAlong(along, synced),
+							" ",
+							ready ? `${name} is signed in on this computer too.` : `Sign in to ${name} on this computer to start.`
+						]
+					})]
+				}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+					className: "fr-body fr-join-body",
+					children: [
+						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+							className: "fr-agents fr-join-agent",
+							children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+								className: "fr-agent is-on",
+								"data-agent": tile.name,
+								"data-state": tile.state,
+								children: [
+									/* @__PURE__ */ (0, import_jsx_runtime.jsx)(AgentLogo, {
+										agent: tile.name,
+										name,
+										size: 40,
+										decorative: true
+									}),
+									/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+										className: "fr-agent-name",
+										children: name
+									}),
+									/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+										className: "fr-agent-state",
+										children: [w.icon ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+											name: w.icon,
+											size: 12
+										}) : null, w.text]
+									})
+								]
+							})
+						}),
+						term ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(SignInTerm, {
+							provider: tile.name,
+							onClose: () => setTerm(false)
+						}) : ready ? null : /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
+							className: "fr-join-line fr-join-lock",
+							children: [
+								/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+									name: "account",
+									size: 14
+								}),
+								" ",
+								LOGINS_STAY
+							]
+						}),
+						tile.state === "missing" || tile.state === "failed" ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+							className: "fr-agent-consent",
+							children: CONSENT_LINE
+						}) : null
+					]
+				})]
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+				className: "fr-foot",
+				"data-joined": host,
+				children: [
+					ready ? null : /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
+						variant: "quiet",
+						className: "fr-skip",
+						onClick: onDone,
+						title: "Sign in later, from Finish setting up",
+						children: "Skip setup"
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "fr-grow" }),
+					term && !ready ? null : /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
+						variant: "primary",
+						size: "lg",
+						className: "fr-next",
+						kbd: "Enter",
+						"aria-keyshortcuts": "Enter",
+						disabled: tile.state === "installing",
+						onClick: signIn,
+						children: ready ? "Start" : tile.state === "installing" ? "Installing…" : "Sign in"
+					})
+				]
+			})
+		]
+	});
+}
+//#endregion
 //#region src/components/dialogs/newSession/FolderBrowser.tsx
 function FolderBrowser({ device = "", initialPath, selected, onSelect, onPick, fallback = false, onListing }) {
 	const [data, setData] = (0, import_react.useState)(null);
@@ -198298,6 +198989,7 @@ function FirstRun({ initialStep, onStep, onClose, inline }) {
 	const [step, setStep] = (0, import_react.useState)(() => clampStep(initialStep));
 	const [ready, setReady] = (0, import_react.useState)(() => readyByDefault(clampStep(initialStep)));
 	const [busy, setBusy] = (0, import_react.useState)(false);
+	const [joining, setJoining] = (0, import_react.useState)(false);
 	const onNextRef = (0, import_react.useRef)(null);
 	const card = (0, import_react.useRef)(null);
 	const body = (0, import_react.useRef)(null);
@@ -198337,6 +199029,10 @@ function FirstRun({ initialStep, onStep, onClose, inline }) {
 	};
 	const skip = () => onClose("skipped");
 	const onKeyDown = (e) => {
+		if (joining) {
+			if (e.key === "Tab" && card.current) trapTab(e, card.current);
+			return;
+		}
 		const act = cardKey({
 			...e,
 			isComposing: e.nativeEvent.isComposing,
@@ -198352,8 +199048,9 @@ function FirstRun({ initialStep, onStep, onClose, inline }) {
 		} else if (e.key === "Tab" && card.current) trapTab(e, card.current);
 	};
 	(0, import_react.useEffect)(() => {
+		if (joining) return;
 		(body.current?.querySelector("input:not([disabled]), textarea:not([disabled])") ?? card.current)?.focus({ preventScroll: true });
-	}, [step]);
+	}, [step, joining]);
 	const lastHeight = (0, import_react.useRef)(null);
 	(0, import_react.useLayoutEffect)(() => {
 		const el = card.current;
@@ -198373,7 +199070,7 @@ function FirstRun({ initialStep, onStep, onClose, inline }) {
 			el.style.overflow = "";
 		}, 280);
 		return () => window.clearTimeout(t);
-	}, [step]);
+	}, [step, joining]);
 	const q = FIRST_RUN_QUESTIONS[step];
 	const Body = STEP_BODIES[step];
 	const goFromBody = (0, import_react.useCallback)((to) => {
@@ -198394,7 +199091,7 @@ function FirstRun({ initialStep, onStep, onClose, inline }) {
 			children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Flock, {
 				className: "fr-flock",
 				options: FIRST_RUN_FLOCK
-			}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+			}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
 				ref: card,
 				className: "fr-card",
 				role: "dialog",
@@ -198403,7 +199100,10 @@ function FirstRun({ initialStep, onStep, onClose, inline }) {
 				"aria-describedby": uid + "-lead",
 				tabIndex: -1,
 				onKeyDown,
-				children: [
+				children: joining ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(JoinFlock, {
+					onBack: () => setJoining(false),
+					onDone: () => onClose("done")
+				}) : /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
 					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("ol", {
 						className: "fr-stepper",
 						"aria-label": `Step ${step} of 3`,
@@ -198456,7 +199156,8 @@ function FirstRun({ initialStep, onStep, onClose, inline }) {
 									setReady,
 									setOnNext,
 									next: () => void next(),
-									go: goFromBody
+									go: goFromBody,
+									join: () => setJoining(true)
 								})
 							}) : null
 						]
@@ -198480,6 +199181,13 @@ function FirstRun({ initialStep, onStep, onClose, inline }) {
 								children: "Skip setup"
 							}),
 							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "fr-grow" }),
+							step === 1 ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
+								size: "lg",
+								className: "fr-join-open",
+								onClick: () => setJoining(true),
+								disabled: busy,
+								children: "Join your flock…"
+							}) : null,
 							/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
 								variant: "primary",
 								size: "lg",
@@ -198492,7 +199200,7 @@ function FirstRun({ initialStep, onStep, onClose, inline }) {
 							})
 						]
 					})
-				]
+				] })
 			})]
 		})
 	});
@@ -198545,7 +199253,8 @@ function FirstRunGate() {
 		guest: !!config?.guest
 	});
 	const [closed, setClosed] = (0, import_react.useState)(null);
-	const open = due === true && closed === null;
+	const holding = useJoinHold();
+	const open = (due === true || holding) && closed === null;
 	const [handoff] = (0, import_react.useState)(() => takeFirstRunHandoff());
 	const setupOpen = useUi((s) => s.openDialog === "setup");
 	(0, import_react.useEffect)(() => {
@@ -209770,6 +210479,7 @@ function App() {
 		/* @__PURE__ */ (0, import_jsx_runtime.jsx)(MakePrDialog, {}),
 		/* @__PURE__ */ (0, import_jsx_runtime.jsx)(RenameDialog, {}),
 		/* @__PURE__ */ (0, import_jsx_runtime.jsx)(MoveSessionDialog, {}),
+		/* @__PURE__ */ (0, import_jsx_runtime.jsx)(AddComputerHost, {}),
 		/* @__PURE__ */ (0, import_jsx_runtime.jsx)(MoveToRepoDialog, {}),
 		/* @__PURE__ */ (0, import_jsx_runtime.jsx)(CouldntDoDialog, {}),
 		/* @__PURE__ */ (0, import_jsx_runtime.jsx)(GuestNameDialog, {}),

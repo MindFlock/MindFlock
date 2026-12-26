@@ -4959,6 +4959,539 @@ button.mf-agents-row:focus-visible {
   color: var(--muted);
   white-space: nowrap;
 }
+/* ui/Dialog, ui/Confirm, ui/Toast, ui/Sheet (SPEC §4.7). Tokens only: every
+   size, colour and radius comes from styles/tokens.css. Floats rise 4 px over
+   120 ms (SPEC §4.4); prefers-reduced-motion drops every movement.
+
+   Stacking: the dialog and sheet layers (800) draw over every older .modal
+   (60–70) and under the folder picker window (900) a dialog can open, and the
+   toasts (1000) draw over all of them. */
+
+/* ---- Dialog ------------------------------------------------------------ */
+
+/* The dialog body's 20 px (SPEC §4.7) and the toast's 10 px, built from
+   the 4 px grid. */
+.ui-dlg-layer,
+.ui-toasts {
+  --dlg-pad: calc(var(--s4) + var(--s1));
+  --toast-pad: calc(var(--s2) + var(--s1) / 2);
+}
+
+.ui-dlg-layer,
+.ui-sheet-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 800;
+}
+
+.ui-dlg-layer {
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding: 12vh var(--s4) var(--s4);
+  box-sizing: border-box;
+}
+
+.ui-dlg-scrim {
+  position: absolute;
+  inset: 0;
+  background: var(--scrim);
+  backdrop-filter: blur(var(--scrim-blur));
+  animation: ui-dlg-fade 120ms ease-out;
+}
+
+.ui-dlg {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  max-width: 100%;
+  max-height: calc(100vh - 12vh - var(--s6));
+  background: var(--dialog);
+  color: var(--text);
+  border: 1px solid var(--hair);
+  border-radius: var(--r12);
+  box-shadow: var(--shadow-float);
+  font-size: var(--fs-md);
+  line-height: var(--lh);
+  animation: ui-rise 120ms ease-out;
+  outline: none;
+}
+
+.ui-dlg-s {
+  width: 400px;
+}
+.ui-dlg-m {
+  width: 560px;
+}
+.ui-dlg-l {
+  width: 800px;
+}
+
+.ui-dlg-head {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--s3);
+  padding: var(--s4) var(--s4) var(--s3) var(--dlg-pad);
+}
+
+.ui-dlg-titles {
+  flex: 1;
+  min-width: 0;
+}
+
+.ui-dlg-title {
+  margin: 0;
+  font-size: var(--fs-lg);
+  font-weight: var(--fw-semibold);
+  line-height: var(--lh);
+  text-wrap: pretty;
+}
+
+.ui-dlg-purpose {
+  margin: calc(var(--s1) / 2) 0 0;
+  color: var(--muted);
+  font-size: var(--fs-sm);
+  text-wrap: pretty;
+}
+
+/* The × — the one close (SPEC §4.5), an icon button the size of a small
+   button. */
+.ui-dlg-x,
+.ui-toast-x {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  width: var(--button-h-sm);
+  height: var(--button-h-sm);
+  padding: 0;
+  border: 0;
+  border-radius: var(--r6);
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+}
+.ui-dlg-x:hover,
+.ui-toast-x:hover {
+  background: var(--hover);
+  color: var(--text);
+}
+.ui-dlg-x:active,
+.ui-toast-x:active {
+  background: var(--press);
+}
+.ui-dlg-x:focus-visible,
+.ui-toast-x:focus-visible,
+.ui-sheet-grab:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+
+.ui-dlg-body {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: var(--s1) var(--dlg-pad) var(--dlg-pad);
+}
+
+.ui-dlg-foot {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  padding: var(--s3) var(--s4);
+  border-top: 1px solid var(--hair);
+}
+
+/* A head with no body: the footer's hairline sits under the purpose line. */
+.ui-dlg-head + .ui-dlg-foot {
+  margin-top: var(--s1);
+}
+
+.ui-dlg-spacer {
+  flex: 1;
+}
+
+.ui-dlg-quiet {
+  color: var(--muted);
+}
+
+/* The verb's Enter hint: a key cap in the button's own ink. */
+.ui-dlg-kbd {
+  display: inline-block;
+  margin-left: var(--s1);
+  padding: 0 var(--s1);
+  border: 1px solid color-mix(in srgb, currentColor 35%, transparent);
+  border-radius: var(--r4);
+  font: inherit;
+  font-size: var(--fs-micro);
+  font-weight: var(--fw-medium);
+  line-height: 16px;
+  opacity: 0.8;
+}
+
+/* No keyboard, no key hint. */
+@media (hover: none) and (pointer: coarse) {
+  .ui-dlg-kbd {
+    display: none;
+  }
+}
+
+/* Full screen on a narrow window, whatever the size. */
+@media (max-width: 600px) {
+  .ui-dlg-layer {
+    padding: 0;
+  }
+  .ui-dlg,
+  .ui-dlg-s,
+  .ui-dlg-m,
+  .ui-dlg-l {
+    width: 100%;
+    height: 100%;
+    max-height: none;
+    border: 0;
+    border-radius: 0;
+  }
+}
+
+/* ---- Toast ------------------------------------------------------------- */
+
+.ui-toasts {
+  position: fixed;
+  right: var(--s3);
+  bottom: calc(var(--lower-bar-h) + var(--s3));
+  z-index: 1000;
+  display: flex;
+  flex-direction: column;
+  gap: var(--s2);
+  pointer-events: none;
+}
+
+.ui-toast {
+  position: relative;
+  overflow: hidden;
+  box-sizing: border-box;
+  width: 340px;
+  max-width: calc(100vw - var(--s5));
+  display: grid;
+  grid-template-columns: 16px minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: var(--s1) 10px;
+  padding: var(--toast-pad) var(--s2) var(--toast-pad) var(--s3);
+  background: var(--float);
+  color: var(--text);
+  border: 1px solid var(--hair);
+  border-radius: var(--r10);
+  box-shadow: var(--shadow-float);
+  font-size: var(--fs-md);
+  line-height: var(--lh);
+  pointer-events: auto;
+  animation: ui-rise 120ms ease-out;
+}
+
+/* Neutral unless the glyph is a state's own (Icon.css gives st-* their
+   colour with an mf-icon-<tone> class, which this must not override). */
+.ui-toast-icon:not([class*="mf-icon-"]) {
+  color: var(--muted);
+}
+
+.ui-toast-title {
+  font-weight: var(--fw-semibold);
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ui-toast-msg {
+  grid-column: 2 / 4;
+  color: var(--muted);
+  font-size: var(--fs-sm);
+}
+
+/* The time left to press the action: a hairline along the foot that runs
+   out. Held while the pointer or focus is on the toast. */
+.ui-toast-timer {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 2px;
+  background: var(--muted);
+  opacity: 0.5;
+  transform-origin: left center;
+  animation-name: ui-toast-run;
+  animation-timing-function: linear;
+  animation-fill-mode: forwards;
+}
+.ui-toast:hover .ui-toast-timer,
+.ui-toast:focus-within .ui-toast-timer {
+  animation-play-state: paused;
+}
+
+@keyframes ui-toast-run {
+  from {
+    transform: scaleX(1);
+  }
+  to {
+    transform: scaleX(0);
+  }
+}
+
+@media (max-width: 600px) {
+  .ui-toasts {
+    left: var(--s3);
+    align-items: stretch;
+  }
+  .ui-toast {
+    width: auto;
+    max-width: none;
+  }
+}
+
+/* ---- Sheet (the phone) --------------------------------------------------- */
+
+.ui-sheet {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  display: flex;
+  flex-direction: column;
+  max-height: 85vh;
+  box-sizing: border-box;
+  --sheet-safe: env(safe-area-inset-bottom, 0px);
+  padding: 0 var(--s3) calc(var(--s4) + var(--sheet-safe));
+  background: var(--dialog);
+  color: var(--text);
+  border-radius: var(--radius-xl) var(--radius-xl) 0 0;
+  box-shadow: var(--shadow-float);
+  font-size: var(--fs-md);
+  line-height: var(--lh);
+  outline: none;
+  animation: ui-sheet-up 180ms ease-out;
+  transition: transform 180ms ease-out;
+}
+.ui-sheet.is-dragging {
+  transition: none;
+}
+
+.ui-sheet-top {
+  flex: none;
+  touch-action: none;
+  cursor: grab;
+}
+
+/* The grab handle: a full-width strip, so the thumb finds it. */
+.ui-sheet-grab {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 20px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--r6);
+  background: transparent;
+  cursor: inherit;
+}
+
+.ui-sheet-bar {
+  width: 36px;
+  height: 4px;
+  border-radius: var(--radius-pill);
+  background: var(--press);
+}
+
+.ui-sheet-title {
+  margin: 0;
+  padding: var(--s1) var(--s2) var(--s2);
+  font-size: var(--fs-lg);
+  font-weight: var(--fw-semibold);
+}
+
+.ui-sheet-body {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+
+/* ---- Motion ------------------------------------------------------------ */
+
+@keyframes ui-rise {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+}
+
+@keyframes ui-dlg-fade {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes ui-sheet-up {
+  from {
+    transform: translateY(100%);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ui-dlg,
+  .ui-dlg-scrim,
+  .ui-toast,
+  .ui-sheet {
+    animation: none;
+    transition: none;
+  }
+  /* No running line either: the toast still waits its time. */
+  .ui-toast-timer {
+    display: none;
+  }
+}
+/* Add a computer (components/devices/AddComputer.tsx, SPEC §13.1.2).
+   Tokens only, inside ui/Dialog's frame. Colour only in the joined check
+   (a status icon). */
+
+.addc-body {
+  display: grid;
+  gap: var(--s3);
+  min-width: 0;
+}
+
+.addc-body > * {
+  min-width: 0;
+}
+
+.addc-p,
+.addc-qline,
+.addc-muted,
+.addc-wait {
+  margin: 0;
+}
+
+.addc-p {
+  line-height: 1.55;
+}
+
+.addc-muted {
+  color: var(--muted);
+  font-size: var(--fs-sm);
+}
+
+.addc-cmd {
+  font-family: var(--mono);
+  font-size: var(--fs-sm);
+  padding: 1px var(--s1);
+  border-radius: var(--r4);
+  background: var(--hover);
+  white-space: nowrap;
+}
+
+/* The code, in a box of its own: big enough to read across a desk. */
+.addc-box {
+  display: flex;
+  align-items: center;
+  gap: var(--s3);
+  padding: var(--s3) var(--s4);
+  border-radius: var(--r10);
+  border: 1px solid var(--hair);
+  background: var(--bg);
+}
+
+.addc-col {
+  display: grid;
+  align-items: start;
+  gap: var(--s2);
+}
+
+.addc-grow {
+  flex: 1;
+  min-width: 0;
+}
+
+.addc-code {
+  font-family: var(--mono);
+  font-size: 28px;
+  font-weight: var(--fw-medium);
+  letter-spacing: 0.06em;
+  line-height: 1.15;
+}
+
+.addc-what {
+  display: grid;
+  gap: var(--s1);
+  color: var(--muted);
+  font-size: var(--fs-sm);
+}
+
+.addc-what strong {
+  color: var(--text);
+  font-weight: var(--fw-medium);
+}
+
+.addc-row {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+}
+
+.addc-line {
+  display: block;
+  margin: 0;
+  padding: var(--s2) var(--s3);
+  border-radius: var(--r6);
+  background: var(--term-bg);
+  color: var(--term-fg);
+  font-family: var(--mono);
+  font-size: var(--fs-xs);
+  line-height: 1.6;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.addc-wait {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  color: var(--muted);
+  font-size: var(--fs-sm);
+}
+
+/* The footer links (Add over SSH…, Your phone…): quiet, at the foot. */
+.addc-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s1);
+  padding-top: var(--s2);
+  border-top: 1px solid var(--hair);
+}
+
+.addc-links .addc-muted {
+  margin-left: var(--s1);
+}
+
+/* The one question. */
+.addc-q {
+  align-items: flex-start;
+}
+
+.addc-qline {
+  font-size: var(--fs-md);
+  font-weight: var(--fw-medium);
+  line-height: 1.4;
+}
+
+.addc-ok {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  color: var(--ok);
+  background: color-mix(in srgb, var(--ok) 20%, transparent);
+}
 /* The bottom bar's devices item and its Devices popover (DevicesItem.tsx;
  * SPEC §5.5). Quiet text; the only colour is the red st-offline icon of a
  * computer that is not connected. */
@@ -6411,396 +6944,6 @@ button.assist-chip:hover {
   .wn-feature {
     flex-direction: column;
     gap: 6px;
-  }
-}
-/* ui/Dialog, ui/Confirm, ui/Toast, ui/Sheet (SPEC §4.7). Tokens only: every
-   size, colour and radius comes from styles/tokens.css. Floats rise 4 px over
-   120 ms (SPEC §4.4); prefers-reduced-motion drops every movement.
-
-   Stacking: the dialog and sheet layers (800) draw over every older .modal
-   (60–70) and under the folder picker window (900) a dialog can open, and the
-   toasts (1000) draw over all of them. */
-
-/* ---- Dialog ------------------------------------------------------------ */
-
-/* The dialog body's 20 px (SPEC §4.7) and the toast's 10 px, built from
-   the 4 px grid. */
-.ui-dlg-layer,
-.ui-toasts {
-  --dlg-pad: calc(var(--s4) + var(--s1));
-  --toast-pad: calc(var(--s2) + var(--s1) / 2);
-}
-
-.ui-dlg-layer,
-.ui-sheet-layer {
-  position: fixed;
-  inset: 0;
-  z-index: 800;
-}
-
-.ui-dlg-layer {
-  display: flex;
-  align-items: flex-start;
-  justify-content: center;
-  padding: 12vh var(--s4) var(--s4);
-  box-sizing: border-box;
-}
-
-.ui-dlg-scrim {
-  position: absolute;
-  inset: 0;
-  background: var(--scrim);
-  backdrop-filter: blur(var(--scrim-blur));
-  animation: ui-dlg-fade 120ms ease-out;
-}
-
-.ui-dlg {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  box-sizing: border-box;
-  max-width: 100%;
-  max-height: calc(100vh - 12vh - var(--s6));
-  background: var(--dialog);
-  color: var(--text);
-  border: 1px solid var(--hair);
-  border-radius: var(--r12);
-  box-shadow: var(--shadow-float);
-  font-size: var(--fs-md);
-  line-height: var(--lh);
-  animation: ui-rise 120ms ease-out;
-  outline: none;
-}
-
-.ui-dlg-s {
-  width: 400px;
-}
-.ui-dlg-m {
-  width: 560px;
-}
-.ui-dlg-l {
-  width: 800px;
-}
-
-.ui-dlg-head {
-  display: flex;
-  align-items: flex-start;
-  gap: var(--s3);
-  padding: var(--s4) var(--s4) var(--s3) var(--dlg-pad);
-}
-
-.ui-dlg-titles {
-  flex: 1;
-  min-width: 0;
-}
-
-.ui-dlg-title {
-  margin: 0;
-  font-size: var(--fs-lg);
-  font-weight: var(--fw-semibold);
-  line-height: var(--lh);
-  text-wrap: pretty;
-}
-
-.ui-dlg-purpose {
-  margin: calc(var(--s1) / 2) 0 0;
-  color: var(--muted);
-  font-size: var(--fs-sm);
-  text-wrap: pretty;
-}
-
-/* The × — the one close (SPEC §4.5), an icon button the size of a small
-   button. */
-.ui-dlg-x,
-.ui-toast-x {
-  flex: none;
-  display: inline-grid;
-  place-items: center;
-  width: var(--button-h-sm);
-  height: var(--button-h-sm);
-  padding: 0;
-  border: 0;
-  border-radius: var(--r6);
-  background: transparent;
-  color: var(--muted);
-  cursor: pointer;
-}
-.ui-dlg-x:hover,
-.ui-toast-x:hover {
-  background: var(--hover);
-  color: var(--text);
-}
-.ui-dlg-x:active,
-.ui-toast-x:active {
-  background: var(--press);
-}
-.ui-dlg-x:focus-visible,
-.ui-toast-x:focus-visible,
-.ui-sheet-grab:focus-visible {
-  outline: none;
-  box-shadow: var(--focus-ring);
-}
-
-.ui-dlg-body {
-  flex: 1;
-  min-height: 0;
-  overflow: auto;
-  padding: var(--s1) var(--dlg-pad) var(--dlg-pad);
-}
-
-.ui-dlg-foot {
-  display: flex;
-  align-items: center;
-  gap: var(--s2);
-  padding: var(--s3) var(--s4);
-  border-top: 1px solid var(--hair);
-}
-
-/* A head with no body: the footer's hairline sits under the purpose line. */
-.ui-dlg-head + .ui-dlg-foot {
-  margin-top: var(--s1);
-}
-
-.ui-dlg-spacer {
-  flex: 1;
-}
-
-.ui-dlg-quiet {
-  color: var(--muted);
-}
-
-/* The verb's Enter hint: a key cap in the button's own ink. */
-.ui-dlg-kbd {
-  display: inline-block;
-  margin-left: var(--s1);
-  padding: 0 var(--s1);
-  border: 1px solid color-mix(in srgb, currentColor 35%, transparent);
-  border-radius: var(--r4);
-  font: inherit;
-  font-size: var(--fs-micro);
-  font-weight: var(--fw-medium);
-  line-height: 16px;
-  opacity: 0.8;
-}
-
-/* No keyboard, no key hint. */
-@media (hover: none) and (pointer: coarse) {
-  .ui-dlg-kbd {
-    display: none;
-  }
-}
-
-/* Full screen on a narrow window, whatever the size. */
-@media (max-width: 600px) {
-  .ui-dlg-layer {
-    padding: 0;
-  }
-  .ui-dlg,
-  .ui-dlg-s,
-  .ui-dlg-m,
-  .ui-dlg-l {
-    width: 100%;
-    height: 100%;
-    max-height: none;
-    border: 0;
-    border-radius: 0;
-  }
-}
-
-/* ---- Toast ------------------------------------------------------------- */
-
-.ui-toasts {
-  position: fixed;
-  right: var(--s3);
-  bottom: calc(var(--lower-bar-h) + var(--s3));
-  z-index: 1000;
-  display: flex;
-  flex-direction: column;
-  gap: var(--s2);
-  pointer-events: none;
-}
-
-.ui-toast {
-  position: relative;
-  overflow: hidden;
-  box-sizing: border-box;
-  width: 340px;
-  max-width: calc(100vw - var(--s5));
-  display: grid;
-  grid-template-columns: 16px minmax(0, 1fr) auto auto;
-  align-items: center;
-  gap: var(--s1) 10px;
-  padding: var(--toast-pad) var(--s2) var(--toast-pad) var(--s3);
-  background: var(--float);
-  color: var(--text);
-  border: 1px solid var(--hair);
-  border-radius: var(--r10);
-  box-shadow: var(--shadow-float);
-  font-size: var(--fs-md);
-  line-height: var(--lh);
-  pointer-events: auto;
-  animation: ui-rise 120ms ease-out;
-}
-
-/* Neutral unless the glyph is a state's own (Icon.css gives st-* their
-   colour with an mf-icon-<tone> class, which this must not override). */
-.ui-toast-icon:not([class*="mf-icon-"]) {
-  color: var(--muted);
-}
-
-.ui-toast-title {
-  font-weight: var(--fw-semibold);
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.ui-toast-msg {
-  grid-column: 2 / 4;
-  color: var(--muted);
-  font-size: var(--fs-sm);
-}
-
-/* The time left to press the action: a hairline along the foot that runs
-   out. Held while the pointer or focus is on the toast. */
-.ui-toast-timer {
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  height: 2px;
-  background: var(--muted);
-  opacity: 0.5;
-  transform-origin: left center;
-  animation-name: ui-toast-run;
-  animation-timing-function: linear;
-  animation-fill-mode: forwards;
-}
-.ui-toast:hover .ui-toast-timer,
-.ui-toast:focus-within .ui-toast-timer {
-  animation-play-state: paused;
-}
-
-@keyframes ui-toast-run {
-  from {
-    transform: scaleX(1);
-  }
-  to {
-    transform: scaleX(0);
-  }
-}
-
-@media (max-width: 600px) {
-  .ui-toasts {
-    left: var(--s3);
-    align-items: stretch;
-  }
-  .ui-toast {
-    width: auto;
-    max-width: none;
-  }
-}
-
-/* ---- Sheet (the phone) --------------------------------------------------- */
-
-.ui-sheet {
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  display: flex;
-  flex-direction: column;
-  max-height: 85vh;
-  box-sizing: border-box;
-  --sheet-safe: env(safe-area-inset-bottom, 0px);
-  padding: 0 var(--s3) calc(var(--s4) + var(--sheet-safe));
-  background: var(--dialog);
-  color: var(--text);
-  border-radius: var(--radius-xl) var(--radius-xl) 0 0;
-  box-shadow: var(--shadow-float);
-  font-size: var(--fs-md);
-  line-height: var(--lh);
-  outline: none;
-  animation: ui-sheet-up 180ms ease-out;
-  transition: transform 180ms ease-out;
-}
-.ui-sheet.is-dragging {
-  transition: none;
-}
-
-.ui-sheet-top {
-  flex: none;
-  touch-action: none;
-  cursor: grab;
-}
-
-/* The grab handle: a full-width strip, so the thumb finds it. */
-.ui-sheet-grab {
-  display: grid;
-  place-items: center;
-  width: 100%;
-  height: 20px;
-  padding: 0;
-  border: 0;
-  border-radius: var(--r6);
-  background: transparent;
-  cursor: inherit;
-}
-
-.ui-sheet-bar {
-  width: 36px;
-  height: 4px;
-  border-radius: var(--radius-pill);
-  background: var(--press);
-}
-
-.ui-sheet-title {
-  margin: 0;
-  padding: var(--s1) var(--s2) var(--s2);
-  font-size: var(--fs-lg);
-  font-weight: var(--fw-semibold);
-}
-
-.ui-sheet-body {
-  flex: 1;
-  min-height: 0;
-  overflow: auto;
-  overscroll-behavior: contain;
-}
-
-/* ---- Motion ------------------------------------------------------------ */
-
-@keyframes ui-rise {
-  from {
-    opacity: 0;
-    transform: translateY(4px);
-  }
-}
-
-@keyframes ui-dlg-fade {
-  from {
-    opacity: 0;
-  }
-}
-
-@keyframes ui-sheet-up {
-  from {
-    transform: translateY(100%);
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .ui-dlg,
-  .ui-dlg-scrim,
-  .ui-toast,
-  .ui-sheet {
-    animation: none;
-    transition: none;
-  }
-  /* No running line either: the toast still waits its time. */
-  .ui-toast-timer {
-    display: none;
   }
 }
 /* The session pane's "waiting for your approval" card (SetupApproval.tsx). */
@@ -27598,6 +27741,72 @@ span.acct-grip {
   border-top: 1px solid var(--border);
 }
 
+/* Join your flock (components/firstrun/JoinFlock.tsx, SPEC §10.1 "1 (join)").
+   Inside the first-run card's frame (firstRun.css): the same stepper, top
+   and footer classes. Tokens only; colour only in the agent's status icon. */
+
+/* The join replaces the card's three children with its own: it lays them
+   out the same way (a column). */
+.fr-join {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.fr-join-body {
+  justify-items: start;
+}
+
+/* The code: ui/Field, wider type in monospace so a code read aloud is easy
+   to check. */
+.fr-join-field {
+  width: 100%;
+  max-width: 280px;
+}
+
+.fr-join-field input {
+  font-family: var(--mono);
+  font-size: var(--fs-lg);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.fr-join-line {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--fs-sm);
+  line-height: 1.45;
+}
+
+.fr-join-line.is-bad {
+  color: var(--text);
+}
+
+.fr-join-choose {
+  display: grid;
+  gap: var(--s1);
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.fr-join-choice {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  font-size: var(--fs-md);
+}
+
+.fr-join-agent {
+  grid-template-columns: minmax(0, 160px);
+}
+
+.fr-join-found {
+  margin: 0;
+}
 /* First run, step 2's body (components/firstrun/StepProject.tsx, SPEC §10.1).
    Tokens only. The picked repo carries the selection (the accent edge, as
    step 1's chosen tile does); Continue, in the card's footer, stays the
