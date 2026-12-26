@@ -298,7 +298,7 @@ export async function saveHere(items: HubItem[]): Promise<void> {
   const rem = items.filter((i) => i.remote);
   if (!rem.length) return;
   const got = await bringHere(rem);
-  if (got.length) say(got.length === 1 ? "Saved " + got[0].name + " on this device as " + got[0].ref : batchLine(got.length, rem.length, "Saved") + " on this device");
+  if (got.length) say(got.length === 1 ? "Saved " + got[0].name + " on this computer as " + got[0].ref : batchLine(got.length, rem.length, "Saved") + " on this computer");
 }
 
 let bridged = false;
@@ -479,7 +479,7 @@ export function whoLabel(it: Pick<HubItem, "by" | "by_name"> & { origin?: HubOri
   if (it.origin) return "from " + (it.origin.name || it.origin.device);
   if (it.by === "session" && it.remote) return "session " + (it.by_name || "?");
   if (it.by === "session") return "session " + displayName(it.by_name || "?");
-  if (it.by === "device") return "device " + (it.by_name || "?");
+  if (it.by === "device") return "computer " + (it.by_name || "?");
   if (it.by === "phone") return "your phone";
   return "you";
 }
@@ -649,7 +649,7 @@ export async function rebuildHub(): Promise<void> {
     say(
       "Rebuilt the list: " + r.items + (r.items === 1 ? " item" : " items") + " — nothing was lost" +
         (r.read_again
-          ? ". " + r.read_again + " read again " + (r.read_again === 1 ? "is" : "are") + " kept on this device only — More → Show on my other devices to share one again"
+          ? ". " + r.read_again + " read again " + (r.read_again === 1 ? "is" : "are") + " kept on this computer only — More → Show on my other computers to share one again"
           : "")
     );
   } catch (err) {

@@ -66,7 +66,7 @@ describe("people who share with you", () => {
 describe("a computer's ⋯", () => {
   it("keeps 0.24's rows: Add to my devices… / Connect…, then Disconnect…", () => {
     expect(items(deviceMenuEntries({ action: "add", canDisconnect: true, onAction: noop, onDisconnect: noop })).map((e) => e.label)).toEqual([
-      "Add to my devices…",
+      "Add to my computers…",
       "Disconnect…",
     ]);
     expect(items(deviceMenuEntries({ action: "connect", canDisconnect: false, onAction: noop, onDisconnect: noop })).map((e) => e.label)).toEqual([
@@ -81,7 +81,7 @@ describe("a computer's ⋯", () => {
   });
 
   it("a note with nothing to press offers Your devices…; this computer has no ⋯", () => {
-    expect(items(deviceMenuEntries({ note: "remote control is off on that device", canDisconnect: false, onAction: noop, onDisconnect: noop })).map((e) => e.label)).toEqual(["Your devices…"]);
+    expect(items(deviceMenuEntries({ note: "remote control is off on that computer", canDisconnect: false, onAction: noop, onDisconnect: noop })).map((e) => e.label)).toEqual(["Your computers…"]);
     expect(deviceMenuEntries({ canDisconnect: false, onAction: noop, onDisconnect: noop })).toEqual([]);
   });
 });

@@ -219,7 +219,7 @@ const UI_PLACES: HelpPlace[] = [
   {
     id: "sidebar.filter",
     label: "Find a session (sidebar)",
-    caption: "Press / (or Find a session above the list) and type part of a session's name, branch, task or device.",
+    caption: "Press / (or Find a session above the list) and type part of a session's name, branch, task or computer.",
     keywords: ["filter", "search sessions", "find a session", "narrow", "filter sessions", "switch session", "quick switcher", "jump to session"],
     target: "#rail-find",
     reach: { kind: "sidebar" },

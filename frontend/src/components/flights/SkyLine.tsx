@@ -972,7 +972,7 @@ export function SkyLine(p: SkyLineProps): JSX.Element {
         {deviceTag && (
           // Another of your devices runs it (M7): its name on the bar, at
           // every zoom (outside the bar's middle, which a glance redraws).
-          <span className="skl-device" title={"Runs on " + deviceTag.label + ", another of your devices"} data-device={deviceTag.key}>
+          <span className="skl-device" title={"Runs on " + deviceTag.label + ", another of your computers"} data-device={deviceTag.key}>
             <span className="skl-device-icon" aria-hidden="true">
               ⌂
             </span>

@@ -35,7 +35,7 @@ describe("the rail row renders the lineage sub-line", () => {
     };
     const m = lineageMark("", true, id, origin);
     expect(m).toMatchObject({ text: "from tripwire-send on EthanLaptop2026", spawned: true });
-    expect(m?.title).toContain("as that device reported it");
+    expect(m?.title).toContain("as that computer reported it");
     const you = lineageMark("", false, id, { ...origin, by: "person", session: "", label: "you, from EthanLaptop2026" });
     expect(you).toMatchObject({ text: "you, from EthanLaptop2026", spawned: false });
     expect(lineageMark("", true, id, { ...origin, verified: false })?.title).toContain("only said so");

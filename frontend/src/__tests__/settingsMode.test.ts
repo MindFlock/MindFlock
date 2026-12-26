@@ -60,7 +60,7 @@ const SECTION_ORDER = [
   "extensions",
   "experimental",
 ];
-const GROUP_HEADINGS = ["You", "Agents", "Work", "Devices & people", "MindFlock"];
+const GROUP_HEADINGS = ["You", "Agents", "Work", "Computers & people", "MindFlock"];
 
 /** Render the open dialog (optionally deep-linked) and read its nav. */
 function renderNav(target: string | null = null) {
@@ -233,7 +233,7 @@ describe("advanced controls on basic screens are folded", () => {
   it("the basic screens don't tell a newcomer about other devices", () => {
     for (const f of ["General", "Workspace", "Appearance", "CodingCli", "Voice"]) {
       const text = src("components/settings/screens/" + f + ".tsx");
-      expect(text, f).not.toMatch(/Tailscale|your devices|Your phone/i);
+      expect(text, f).not.toMatch(/Tailscale|your computers|Your phone/i);
     }
   });
 });

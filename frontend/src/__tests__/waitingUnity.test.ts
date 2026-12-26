@@ -263,7 +263,7 @@ describe("a scope (a rail device header's count)", () => {
     expect(web.count).toBe(1);
     expect(scopeWords({ repo: "web" })).toBe("Only web");
     expect(scopeWords({ device: "mini" })).toBe("Only mini");
-    expect(scopeWords({ device: "" })).toBe("Only this device");
+    expect(scopeWords({ device: "" })).toBe("Only this computer");
     expect(scoped(list, null, src.instances)).toBe(list);
   });
 

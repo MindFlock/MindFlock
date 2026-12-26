@@ -236,7 +236,7 @@ const SKETCHES: Record<SkyGuideSection, ReactNode> = {
     </Sketch>
   ),
   saved: (
-    <Sketch label="Three places: this browser for the layout, every device for saved routes, this machine for running routes">
+    <Sketch label="Three places: this browser for the layout, every computer for saved routes, this machine for running routes">
       <rect className="sg-pane" x={16} y={24} width={70} height={46} rx={4} />
       <text className="sg-text" x={22} y={88}>layout: here</text>
       <path className="sg-cloud" d="M136 64 a14 14 0 0 1 4 -27 a18 18 0 0 1 34 -2 a13 13 0 0 1 6 29 Z" />
@@ -355,8 +355,8 @@ const WORDS: Record<SkyGuideSection, ReactNode> = {
   ),
   saved: (
     <>
-      <p><b>The layout</b> — where each route sits, its sizes, the Incoming work lane's spot, the tool — is kept per device, in this browser.</p>
-      <p><b>Saved routes</b> live on the server and are synced across your devices, like templates.</p>
+      <p><b>The layout</b> — where each route sits, its sizes, the Incoming work lane's spot, the tool — is kept per computer, in this browser.</p>
+      <p><b>Saved routes</b> live on the server and are synced across your computers, like templates.</p>
       <p><b>Running routes</b> — the stops a session is running and where the bird is — stay on the machine that runs them, never synced.</p>
     </>
   ),

@@ -92,7 +92,7 @@ export function DevicesFarInvite({ active, disabled }: { active: boolean; disabl
   function renderInvite(inv: NonNullable<AnywhereInviteState["invite"]>) {
     return (
       <div className="devices-invite devices-far-invite" id="devices-far-invite">
-        <span className="set-hint">On the new computer: open MindFlock → Settings → Your devices, paste this code into “Paste a code”, then Join.</span>
+        <span className="set-hint">On the new computer: open MindFlock → Settings → Your computers, paste this code into “Paste a code”, then Join.</span>
         <div className="devices-command devices-far-code-row">
           <code className="devices-far-code" id="devices-far-code">
             {inv.code}
@@ -115,7 +115,7 @@ export function DevicesFarInvite({ active, disabled }: { active: boolean; disabl
           </span>
         )}
         <span className="set-hint" id="devices-far-countdown">
-          {farInviteLine(inv, now)} · Anyone with this code can join your devices — send it only to yourself.
+          {farInviteLine(inv, now)} · Anyone with this code can join your computers — send it only to yourself.
         </span>
         <button
           type="button"

@@ -1054,7 +1054,7 @@ export function NewSessionDialog() {
   const mcpOk = useMemo(
     () =>
       device
-        ? { ok: false, reason: "Splitting into workers only starts sessions on this device" }
+        ? { ok: false, reason: "Splitting into workers only starts sessions on this computer" }
         : teamRunCaps(config?.caps).split
           ? splitGate(config?.caps, canonAgent(program))
           : { ok: false, reason: SERVER_NO_SPLIT },
@@ -2396,11 +2396,11 @@ export function NewSessionDialog() {
                     setAutoPicked(v === AUTO);
                     if (v !== AUTO) setDevicePick(v);
                   }}
-                  title="The device the session lives on — its folders, its agents, its accounts"
+                  title="The computer the session lives on — its folders, its agents, its accounts"
                 >
                   {autoActive && <option value={AUTO}>Auto</option>}
                   <option value="">
-                    {devicesResp?.self?.host ? devicesResp.self.host + " (this device)" : "This device"}
+                    {devicesResp?.self?.host ? devicesResp.self.host + " (this computer)" : "This computer"}
                   </option>
                   {startable.map((d) => (
                     <option key={d.device} value={d.device}>

@@ -150,7 +150,7 @@ describe("after a join", () => {
   });
   it("a reachable one hears the usual line", () => {
     expect(joinedToast(joined({ self_reachable: true }))).toEqual({
-      text: "Joined mac-mini — your settings now follow your other devices",
+      text: "Joined mac-mini — your settings now follow your other computers",
       offerReach: false,
     });
   });
@@ -163,7 +163,7 @@ describe("after a join", () => {
       reason: "connection refused on :8765",
     };
     expect(admitLine(a)).toBe(
-      "Joined, but rig isn't reachable from here — connection refused on :8765. On rig: Settings → Your devices → Make reachable."
+      "Joined, but rig isn't reachable from here — connection refused on :8765. On rig: Settings → Your computers → Make reachable."
     );
     expect(admitLine({ ...a, state: "reachable" })).toBe("");
   });
@@ -172,10 +172,10 @@ describe("after a join", () => {
 describe("Match my other devices and the phone-link table", () => {
   it("says what would change", () => {
     expect(matchText({ reachable: true, shared_link: "mindflock" })).toBe(
-      "Match your other devices: reachable on Tailscale + phone link “mindflock”"
+      "Match your other computers: reachable on Tailscale + phone link “mindflock”"
     );
     expect(matchText({ reachable: false, shared_link: "mindflock" })).toBe(
-      "Match your other devices: phone link “mindflock”"
+      "Match your other computers: phone link “mindflock”"
     );
     expect(matchText(null)).toBe("");
   });
@@ -221,7 +221,7 @@ describe("approve from wherever you are", () => {
   it("a copied request's toast says where it asked", () => {
     expect(
       deviceEventNote("device.join_requested", { host: "Mini", code: "123 456", via: "rig", via_host: "Rig" })?.toast
-    ).toBe("Mini wants to join your devices (asked Rig) — code 123 456");
+    ).toBe("Mini wants to join your computers (asked Rig) — code 123 456");
   });
 });
 
@@ -229,17 +229,17 @@ describe("sidebar: Add to my devices, not a token paste", () => {
   const dev = { reachable: true, remote_control: false, needs_token: false, member: false, connected: false };
   it("offers a MindFlock that can join as one of your devices", () => {
     expect(sidebarDeviceNote({ ...dev, fleet_proto: 1 }, 0)).toEqual({
-      note: "Not one of your devices yet — joining turns remote control on",
+      note: "Not one of your computers yet — joining turns remote control on",
       action: "add",
     });
     expect(sidebarDeviceNote({ ...dev, remote_control: true, needs_token: true, fleet_proto: 1 }, 0)).toEqual({
-      note: "Not one of your devices yet",
+      note: "Not one of your computers yet",
       action: "add",
     });
   });
   it("keeps the token paste only for one too old to join", () => {
     expect(sidebarDeviceNote({ ...dev, remote_control: true, needs_token: true, fleet_proto: 0 }, 0)).toEqual({
-      note: "needs that device's access token",
+      note: "needs that computer's access token",
       action: "connect",
     });
   });
@@ -255,7 +255,7 @@ describe("sidebar: Add to my devices, not a token paste", () => {
 describe("desktop notifications", () => {
   it("say what needs you and which screen the click opens", () => {
     expect(desktopNoteFor("device.join_requested", { host: "Mini", code: "123 456" })).toEqual({
-      title: "Mini wants to join your devices",
+      title: "Mini wants to join your computers",
       body: "Code 123 456 — check it shows the same, then Approve",
       target: "devices",
     });

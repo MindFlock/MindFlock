@@ -207,10 +207,10 @@ export function uncheckedAsk(err: unknown): string | null {
 
 export function autoLine(d: PlacementDecision | null, pending = false): string {
   if (pending && !d) return "Auto — choosing…";
-  if (!d) return "Auto — picks the best device when you press Create";
+  if (!d) return "Auto — picks the best computer when you press Create";
   const r = (d.reason || "").trim();
   if (r) return r;
-  return d.here ? "Auto → this device" : `Auto → ${d.label || d.device}`;
+  return d.here ? "Auto → this computer" : `Auto → ${d.label || d.device}`;
 }
 
 /** The toast after a create that Auto sent elsewhere, or "" when it stayed
@@ -224,7 +224,7 @@ export function placedToast(p: PlacementDecision | null | undefined): string {
 
 /** The toast after a move: "Moved build-api to ML-Rig-2023 — has a GPU". */
 export function movedToast(d: { title?: string; device?: string; label?: string; auto?: boolean; reason?: string }): string {
-  const where = d.label || d.device || "another device";
+  const where = d.label || d.device || "another computer";
   const why = (d.reason || "").replace(/^Auto → [^:]*: ?/, "").trim();
   const head = "Moved " + (d.title || "the session") + " to " + where + (d.auto ? " (this computer was overloaded)" : "");
   return why && why !== "moved by hand" ? head + " — " + why : head;
@@ -232,7 +232,7 @@ export function movedToast(d: { title?: string; device?: string; label?: string;
 
 /** The proposal toast: "build-api would run better on Mac mini: …". */
 export function proposalToast(d: { title?: string; device?: string; label?: string; reason?: string }): string {
-  const where = d.label || d.device || "another device";
+  const where = d.label || d.device || "another computer";
   const why = (d.reason || "").replace(/^Auto → [^:]*: ?/, "").trim();
   return "This computer is overloaded. Move " + (d.title || "a session") + " to " + where + "?" + (why ? " " + why : "");
 }
@@ -405,7 +405,7 @@ export function arrivingLine(
 ): { text: string; title: string; closing: boolean } | null {
   const h = inst?.handoff;
   if (!h || !h.receiving) return null;
-  const from = h.from || "another device";
+  const from = h.from || "another computer";
   if (h.closing)
     return {
       text: "arriving from " + from,
@@ -434,7 +434,7 @@ export async function cancelArrival(title: string): Promise<void> {
       "Move cancelled: " +
         title +
         "'s brief waits here, parked. The original may still be running on " +
-        (r.from || "the other device") +
+        (r.from || "the other computer") +
         " — check there."
     );
   } catch (e) {

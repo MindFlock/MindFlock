@@ -217,7 +217,7 @@ function apply(dim: Dim, name: string) {
   // the next sync quietly putting the old one back.
   api("/api/settings", { json: { ui: { [dim.field]: name } } }).catch((e) =>
     toast(
-      "Couldn't save the " + dim.field + " for your other devices — " +
+      "Couldn't save the " + dim.field + " for your other computers — " +
         ((e as Error)?.message || "the server refused it"),
       { duration: 8000 }
     )

@@ -73,7 +73,7 @@ function DeviceCard({
         <span className="devices-name">
           <strong>
             {r?.label || name}
-            {self ? " (this device)" : ""}
+            {self ? " (this computer)" : ""}
           </strong>
           <span className="devices-note devices-load">{headline ?? capsHeadline(r)}</span>
           {note && <span className={"devices-note" + (warn ? " warn" : "")}>{note}</span>}
@@ -208,10 +208,10 @@ export function DevicesPlacement() {
       <h3 className="set-section-title">Placement — where new work runs</h3>
       <p className="set-hint set-block-hint">
         {devs.active
-          ? "Auto is on: a new session goes to the device that fits it best — the repo is there, the credentials and GPU it needs, the most free CPU and memory, and not the computer you are using when another can take heavy work. The New dialog says where and why."
+          ? "Auto is on: a new session goes to the computer that fits it best — the repo is there, the credentials and GPU it needs, the most free CPU and memory, and not the computer you are using when another can take heavy work. The New dialog says where and why."
           : devs.peers.length
-            ? "Auto waits for another device to answer."
-            : "Auto starts working once a second device is connected."}
+            ? "Auto waits for another computer to answer."
+            : "Auto starts working once a second computer is connected."}
       </p>
 
       {/* Each computer's report (what it has, what it runs): Settings ›
@@ -239,7 +239,7 @@ export function DevicesPlacement() {
           </ul>
           <div className="devices-actions">
             <button type="button" className="test-btn" id="placement-refresh" disabled={busy} onClick={() => void refresh()}>
-              {busy ? "Asking…" : "Ask the devices again"}
+              {busy ? "Asking…" : "Ask the computers again"}
             </button>
           </div>
         </>
@@ -279,14 +279,14 @@ export function DevicesPlacement() {
       <label className="set-row" id="placement-auto-row">
         <span className="set-label">Auto for new sessions</span>
         <select value={cfg.auto} onChange={(e) => void save({ auto: e.target.value })}>
-          <option value="on">On — the New dialog, the phone and started work pick a device</option>
+          <option value="on">On — the New dialog, the phone and started work pick a computer</option>
           <option value="off">Off — new sessions start where you start them</option>
         </select>
       </label>
       <label className="set-row" id="placement-move-row">
         <span className="set-label">When this computer stays overloaded</span>
         <span className="set-hint devices-when">
-          A background session nobody has open, between turns, can move to another device: its branch, its uncommitted
+          A background session nobody has open, between turns, can move to another computer: its branch, its uncommitted
           files and a brief go across; logins never do. You can always move it back.
         </span>
         <select value={cfg.auto_move} onChange={(e) => void save({ auto_move: e.target.value })}>
@@ -301,17 +301,17 @@ export function DevicesPlacement() {
         )}
       </label>
       <label className="set-row" id="placement-seat-row">
-        <span className="set-label">You sit at this device</span>
+        <span className="set-label">You sit at this computer</span>
         <select value={cfg.seat} onChange={(e) => void save({ seat: e.target.value })}>
           <option value="auto">Work it out (this computer's own window was used lately)</option>
-          <option value="yes">Yes — keep heavy work off it when another device can take it</option>
+          <option value="yes">Yes — keep heavy work off it when another computer can take it</option>
           <option value="no">No</option>
         </select>
       </label>
       <label className="set-row" id="placement-label-row">
         <span className="set-label">Name and tags</span>
         <span className="set-hint devices-when">
-          Tags name what this device can reach, like vpn:corp — a repo can then ask for it.
+          Tags name what this computer can reach, like vpn:corp — a repo can then ask for it.
         </span>
         <span className="placement-inline">
           <input
@@ -341,7 +341,7 @@ export function DevicesPlacement() {
       <div className="set-row placement-rules" id="placement-rules">
         <span className="set-label">Per-repo rules</span>
         <span className="set-hint devices-when">
-          Pin a repo to a device, keep its data on this one, or say what its work needs.
+          Pin a repo to a computer, keep its data on this one, or say what its work needs.
         </span>
         <table className="placement-rule-table">
           <tbody>

@@ -89,7 +89,7 @@ export const ASSISTANT_SETTINGS_SCREENS: Record<Exclude<ScreenKey, "traffic">, s
   cleanup: "Disk cleanup",
   security: "Access & security",
   appearance: "Appearance",
-  devices: "Your devices",
+  devices: "Your computers",
   devicesync: "Settings sync",
   devicereach: "Reach from anywhere",
   devicessh: "Add over SSH",

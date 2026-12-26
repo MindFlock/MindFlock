@@ -85,7 +85,7 @@ describe("the Update-all line", () => {
   it("counts every device behind, this one included", () => {
     expect(devicesBehind(members, "0.8.0").map((m) => m.key)).toEqual(["me", "rig", "dev"]);
     expect(updateAllLine(members, "0.8.0")).toBe(
-      "MindFlock v0.8.0 is out — 3 of your devices are behind. 1 can't be updated from here (see its row)."
+      "MindFlock v0.8.0 is out — 3 of your computers are behind. 1 can't be updated from here (see its row)."
     );
   });
   it("is empty when nothing is behind or the newest release is unknown", () => {
@@ -103,13 +103,13 @@ describe("the rollout", () => {
     ...r,
   });
   it("says what it is doing, how it ended, and why it stopped", () => {
-    expect(rolloutLine(roll({}))).toBe("Updating your devices to v0.8.0, one at a time…");
+    expect(rolloutLine(roll({}))).toBe("Updating your computers to v0.8.0, one at a time…");
     expect(rolloutLine(roll({ state: "halted", error: "Rig: timed out" }))).toBe(
-      "Stopped updating your devices: Rig: timed out."
+      "Stopped updating your computers: Rig: timed out."
     );
     expect(
       rolloutLine(roll({ state: "done", members: [{ key: "a", host: "A", step: "skipped" }] }))
-    ).toBe("Your devices are on v0.8.0 — 1 skipped (see below).");
+    ).toBe("Your computers are on v0.8.0 — 1 skipped (see below).");
     expect(rolloutLine(roll({ state: "idle" }))).toBe("");
     expect(rolloutLine(undefined)).toBe("");
   });
@@ -118,7 +118,7 @@ describe("the rollout", () => {
       "Rig: failed — rolled back"
     );
     expect(rolloutRowText({ key: "me", host: "Laptop", self: true, step: "updating" })).toBe(
-      "Laptop (this device): updating…"
+      "Laptop (this computer): updating…"
     );
   });
 });
@@ -141,12 +141,12 @@ describe("update.available", () => {
       here: true,
       count: 2,
       behind: [{ key: "rig", host: "Rig", version: "0.6.1" }],
-      detail: "MindFlock v0.8.0 is out — 2 of your devices are behind",
+      detail: "MindFlock v0.8.0 is out — 2 of your computers are behind",
     };
     expect(updateNote(d)).toEqual({
       text: d.detail,
       screen: "devices",
-      toast: d.detail + " — Update them in Settings → Your devices",
+      toast: d.detail + " — Update them in Settings → Your computers",
     });
     expect(notifFromEvent(env({ data: d }))).toEqual({
       text: d.detail,

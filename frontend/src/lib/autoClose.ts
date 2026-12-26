@@ -112,7 +112,7 @@ export function closingLine(
   return {
     text: mins <= 0 ? "closes now" : "closes in " + mins + " min",
     title:
-      "Done and idle: started by an agent on " + (inst.origin.device_name || "another device") +
+      "Done and idle: started by an agent on " + (inst.origin.device_name || "another computer") +
       ", it closes by itself (its folder is kept; its last reply stays in Recently closed). " +
       "Keep leaves it open.",
   };
