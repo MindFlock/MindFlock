@@ -10,7 +10,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import type { Flight, FlightReturn, FlightStep, StepRunState } from "../lib/flights";
 import { birdPerch, fixFace, fixOf, flightDiagram, loopCaption, loopIdlePill, returnEdges, returnLabel, returnMark, returnTitle, type DiagramNode } from "../lib/flightDiagram";
-import { HEAD_ID, chainColor, chainGraph, fitLabel, inPortOf, labelWidth, outPortOf, wireLabel, type ChainHead } from "../lib/skyGraph";
+import { HEAD_ID, chainBBox, chainColor, chainGraph, fitLabel, inPortOf, labelWidth, outPortOf, wireLabel, type ChainHead } from "../lib/skyGraph";
 import { SkyChain } from "../components/flights/SkyChain";
 
 const step = (id: string, kind: string, title: string, config: Record<string, unknown> = {}, extra: Partial<FlightStep> = {}): FlightStep => ({ id, kind, title, config, on_fail: "halt", ...extra });
@@ -92,22 +92,34 @@ describe("the fix state and the words", () => {
 });
 
 describe("the edges", () => {
-  it("each stop with a return gets a fix edge back to the Agent stop before it", () => {
-    const d = flightDiagram(flight(ROUTE, 1, { s1: rec("done") }, RETURNS));
+  it("a route with a fix loop that goes well stays a straight line: no fix edge (judge finding 5)", () => {
+    // Commit and Push may hand a failure back; nothing failed.
+    const runs: Record<string, StepRunState>[] = [{ s1: rec("done") }, { s1: rec("done"), s2: rec("done"), s3: rec("running") }];
+    for (const states of runs) {
+      const d = flightDiagram(flight(ROUTE, 1, states, RETURNS));
+      expect(d.edges.filter((e) => e.kind === "fix")).toEqual([]);
+      // The stops keep their mark: the popover still says a failure goes back.
+      expect(d.nodes.find((n) => n.id === "stop:s2")?.ret?.case).toBe("if pre-commit fails");
+    }
+    // A fix that is over (fixed, or halted after its rounds) draws none either.
+    const fixed = { ...FIXING, active: false, outcome: "fixed" };
+    const d = flightDiagram(flight(ROUTE, 2, { s1: rec("done"), s2: rec("done", { fix: fixed }) }, RETURNS));
+    expect(d.edges.some((e) => e.kind === "fix")).toBe(false);
+  });
+
+  it("while a fix round runs: one edge, from the stop that failed back to the Agent stop before it", () => {
+    const d = flightDiagram(flight(ROUTE, 2, { s1: rec("done"), s2: rec("done"), s3: rec("running", { fix: FIXING }) }, RETURNS));
     const fix = d.edges.filter((e) => e.kind === "fix");
-    expect(fix.map((e) => [e.from, e.to])).toEqual([
-      ["stop:s2", "stop:s1"],
-      ["stop:s3", "stop:s1"],
-    ]);
-    expect(fix[0].ret?.case).toBe("if pre-commit fails");
-    // Open PR hands nothing back: no wire.
-    expect(d.edges.some((e) => e.kind === "fix" && e.from === "stop:s4")).toBe(false);
+    expect(fix.map((e) => [e.from, e.to])).toEqual([["stop:s3", "stop:s1"]]);
+    expect(fix[0].ret?.shown).toBe("fixing");
   });
 
   it("back to the session's agent goes to the head; with no head, none", () => {
-    const n: DiagramNode = { id: "stop:c", kind: "stop", row: "main", title: "Checks", sub: "", state: "current", icon: "checks", step: step("c", "checks", "Checks"), ret: { to: "agent", case: "if CI checks fail", of: 2, shown: "case" } };
+    const n: DiagramNode = { id: "stop:c", kind: "stop", row: "main", title: "Checks", sub: "", state: "current", icon: "checks", step: step("c", "checks", "Checks"), ret: { to: "agent", case: "if CI checks fail", of: 2, shown: "fixing" } };
     expect(returnEdges([me, n], me.id)).toEqual([{ from: "stop:c", to: me.id, kind: "fix", ret: n.ret }]);
     expect(returnEdges([n])).toEqual([]);
+    // Quiet (nothing failed): no wire, head or not.
+    expect(returnEdges([me, { ...n, ret: { ...n.ret!, shown: "case" } }], me.id)).toEqual([]);
   });
 
   it("the fixing stop's face and its bird: the bird sits on the agent it went back to", () => {
@@ -128,30 +140,30 @@ describe("the wires on the Sky", () => {
   const graph = (states: Record<string, StepRunState>, steps = ROUTE, returns = RETURNS) => chainGraph(flightDiagram(flight(steps, 1, states, returns)), { head, key: "sc-25250", flightId: "f_1" });
 
   it("a fix wire runs under the route with an arrowhead into the stop it goes back to", () => {
-    const g = graph({ s1: rec("done") });
+    const g = graph({ s1: rec("done"), s2: rec("running", { fix: FIXING }) });
     const w = g.wires.find((x) => x.id === "fix:stop:s2>stop:s1")!;
     expect(w.kind).toBe("fix");
     const s1 = g.nodes.find((n) => n.id === "stop:s1")!;
     expect(w.mid.y).toBeGreaterThan(s1.y + s1.h);
     expect(w.arrow).toMatch(/^M .* Z$/);
-    // At the Routes page's 96 px pitch (T-046) the run is short: the case is
-    // cut to fit, whole in the label's title.
-    expect(w.label?.text).toMatch(/^if pre-commit/);
-    expect(w.label?.title).toContain("if pre-commit fails");
+    // At the Routes page's 96 px pitch (T-046) the run is short: the reason
+    // gives way, whole in the label's title.
+    expect(w.label?.text).toMatch(/fixing 1\/2$/);
+    expect(w.label?.title).toContain("pre-commit failed at ruff");
   });
 
-  it("two return wires on overlapping spans stack a lane apart, and so do their labels", () => {
-    const g = graph({ s1: rec("done") });
-    const a = g.wires.find((x) => x.id === "fix:stop:s2>stop:s1")!;
-    const b = g.wires.find((x) => x.id === "fix:stop:s3>stop:s1")!;
-    expect(a.lane).not.toBe(b.lane);
-    expect(Math.abs(a.mid.y - b.mid.y)).toBeGreaterThanOrEqual(16);
-    expect(Math.abs(a.label!.at.y - b.label!.at.y)).toBeGreaterThanOrEqual(16);
+  it("a quiet route draws no wire, so its lane is no deeper than its tiles", () => {
+    const quiet = graph({ s1: rec("done") });
+    const fixing = graph({ s1: rec("done"), s2: rec("running", { fix: FIXING }) });
+    expect(quiet.wires.some((w) => w.kind === "fix")).toBe(false);
+    const bottom = (g: typeof quiet) => Math.max(...g.nodes.map((n) => n.y + n.h));
+    expect(chainBBox(quiet).y + chainBBox(quiet).h).toBeLessThanOrEqual(bottom(quiet) + 24);
+    expect(chainBBox(fixing).h).toBeGreaterThan(chainBBox(quiet).h);
   });
 
   it("a fix wire and a Loop on the same span stack too", () => {
     const steps = [ROUTE[0], ROUTE[1], step("lp", "loop", "Loop", { back_to: "s1", times: 3 }), ROUTE[2]];
-    const g = graph({ s1: rec("done") }, steps, { s2: RETURNS.s2 });
+    const g = graph({ s1: rec("done"), s2: rec("running", { fix: FIXING }) }, steps, { s2: RETURNS.s2 });
     const fix = g.wires.find((x) => x.kind === "fix")!;
     const loop = g.wires.find((x) => x.kind === "loop")!;
     expect([fix.from, fix.to]).toEqual([loop.from, loop.to]);

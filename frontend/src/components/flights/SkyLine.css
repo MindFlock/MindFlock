@@ -1028,6 +1028,15 @@
   white-space: nowrap;
 }
 
+/* Where the route is never widens its card (judge finding 5: with it, a
+   route's card was up to 220px wider than its stops, and 14 sessions did
+   not fit at 1440 × 900): it fills the room the name, the chip and the stops
+   leave, cut with an ellipsis, whole in its title and on the stop itself. */
+.skl-chainline > .skl-bar.skl-label .skl-where:not(.skl-clock) {
+  flex: 1 1 0;
+  width: 0;
+}
+
 /* How long the route has been where it is: whole, after a where that may
    be cut short. */
 .skl-chainline > .skl-bar.skl-label .skl-where.skl-clock {

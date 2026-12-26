@@ -16,8 +16,26 @@ const row = (over: Partial<Instance> = {}) => ({ activity: "idle", status: "runn
 describe("M8: the agent tile names the step it is on", () => {
   it("the current agent stop's title; a stop that is not the agent's never repeats on the agent", () => {
     expect(agentStep(row({ activity: "working" }), [stop("Plan it", "done"), stop("Write the fix", "current"), stop("Push", "pending", "ship")])).toBe("Write the fix");
-    // The flight sits on a human/ship stop: the tile says what the agent does, not that stop's name.
-    expect(agentStep(row({ activity: "idle" }), [stop("Write it", "done"), stop("Push", "current", "ship")])).toBe("Idle");
+    // The flight sits on a human/ship stop: the tile never says that stop's
+    // name. The route is past the agent: its part is Done, not "Idle" (judge
+    // finding 5: "Idle" on a stop the route had finished with).
+    expect(agentStep(row({ activity: "idle" }), [stop("Write it", "done"), stop("Push", "current", "ship")])).toBe("Done");
+  });
+
+  it("judge finding 5: a passed agent stop says Done and wears the done check; a route not begun, Idle", () => {
+    // routes-running's release-notes: Lint ✓, Tell me ✓, the agent idle.
+    expect(agentStep(row({ activity: "idle" }), [stop("Lint", "done", "shell"), stop("Tell me", "done", "notify")])).toBe("Done");
+    // At its first stop that is not the agent's (search-index's halt point, flaky-ci's failed tests).
+    expect(agentStep(row({ activity: "idle" }), [stop("Run the tests", "failed", "shell")])).toBe("Done");
+    expect(agentStep(row({ activity: "idle" }), [stop("Push", "paused", "ship")])).toBe("Done");
+    // Not begun: every stop still to come.
+    expect(agentStep(row({ activity: "idle" }), [stop("Lint", "pending", "shell")])).toBe("Idle");
+    // The agent's own live state wins: working, asking, asleep.
+    expect(agentStep(row({ activity: "working" }), [stop("Lint", "done", "shell"), stop("Push", "current", "ship")])).toBe("Working");
+    expect(agentStep(row({ activity: "clarify" }), [stop("Lint", "done", "shell")], "Asks you")).toBe("Asks you");
+    const src = code("components/flights/SkyChain.tsx");
+    expect(src).toContain('const headDone = isHead && head.kind === "session" && head.title === AGENT_DONE;');
+    expect(src).toContain('{((!isHead && !dot && dn.state === "done") || headDone) && (');
   });
 
   it("a fix loop says so", () => {

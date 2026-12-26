@@ -2733,8 +2733,24 @@ or scrolls down to the rest. It drives the automatic fit (a first visit, a
 new view, the lines changing shape until the owner moves the camera) and the
 `0` key.
 
-The toolbar's **Fit** fits everything (`legibleFit`) down to 62 %, then
-scrolls: see "UX unity pass 2 on the Overview" above.
+The toolbar's **Fit** fits everything (`legibleFit`) down to 56 % (0.9 / 1.6,
+where the glance counter-scale `--sky-g` caps, so a stop's name, its chip and
+its buttons read on screen as they do at 62 %), then scrolls: see "UX unity
+pass 2 on the Overview" above. When the routes would need less than that,
+Fit first flows the routes on an automatic spot again, at their sizes now,
+into the rows that fill the window best (`fillWidth`), and fits once they
+have their new spots: a spot is kept from when a route first came, at the
+size it had then, so a route that has since narrowed left a gap the width of
+a lane. A pinned route stays where it was put. Where the route is ("at Run
+the tests · exited 1…") fills the room its card already has, never widening
+it (judge finding 5: 14 sessions at 1440 × 900).
+
+A route's return wire to the agent is drawn only while a fix round runs:
+from the stop that failed, lit, with the reason and the round. A route that
+has a fix loop and went well stays a straight line (SPEC §7.2); the stop's
+popover still says a failure goes back to the agent. Once the route is past
+its agent, the agent tile reads **Done** with the done check, not the
+agent's own Idle.
 
 ## Halt points
 
@@ -8871,6 +8887,11 @@ reason and round ("pre-commit failed at ruff · fixing 1/2"), the stop says
 "Agent fixing · round 1" and the bird sits on the agent; after, "fixed after 1
 round" until the route passes the next stop. Loops say their case in words
 too ("↻ repeat ×3 · every 30 min"), and every return wire has an arrowhead.
+
+Changed by judge finding 5 (1.0): the wire is drawn only while its fix round
+runs, from the stop that failed. Quiet, a dashed curve back to the agent read
+as "this goes round again" on a route that went well; the stop keeps its case
+in its popover and tooltip, and the lane stays a straight line.
 
 - Server: `flights.returns_of` (pure; the API adds it as `returns` — the store
   never does), `detail.fix = {active, round, rounds, of, reason, since, to,

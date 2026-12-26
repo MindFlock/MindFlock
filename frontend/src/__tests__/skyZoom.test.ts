@@ -119,7 +119,7 @@ describe("the first picture", () => {
     const sky = code("components/flights/SkyView.tsx");
     // Round 17: through the eased camera (`goTo`), instant only for the first picture.
     expect(sky).toContain("goTo(firstFit(boundsOf(everyRect()), vp.w, vp.h, mode === \"one\" ? 1.5 : 1), true);");
-    expect(sky).toContain("goTo(legibleFit(boundsOf(everyRect()), vp.w, vp.h, mode === \"one\" ? 1.5 : 1), instant);");
+    expect(sky).toContain("goTo(legibleFit(b, vp.w, vp.h, mode === \"one\" ? 1.5 : 1), instant);");
     expect(sky).toContain('else if (mode !== "one") firstPicture();');
     expect(sky).toContain("onClick={() => fitAll()}");
     expect(sky).toMatch(/k === "0"\) \{\s*handled\(\);\s*fitAll\(\);/);
