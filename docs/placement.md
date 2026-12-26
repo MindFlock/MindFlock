@@ -352,8 +352,7 @@ How the grant is checked:
    MindFlock can read: Claude Code, aider and goose (the box readers are in
    `backend/providers`: Claude Code's own, and the `input_prompt` config
    field, set only from the real CLI's screens; docs/providers.md). Every
-   other agent moves only by hand, after Move anyway. Settings → Placement
-   says this under "When this computer stays overloaded"
+   other agent moves only by hand, after Move anyway
    (`GET /api/placement/movable-agents`).
    **Input then waits** for the whole move: one server-side hold
    (`core/input_hold.py`), checked by every path that types into an agent
@@ -834,7 +833,9 @@ sessions at a turn boundary. Either way, placement then:
 - skips any session someone has open, any recently considered one (30 min
   cooldown), any with no better device, and any that never moves by itself
   (`stays`, above);
-- acts on Settings → Placement → "When this computer stays overloaded":
+- acts on Settings › Your computers › When this computer runs short, step 3
+  "Move sessions to another computer" (`auto_move`: Automatically = on,
+  Ask me = ask, Never = off):
   - **ask** (default): one proposal, a toast with "Move it";
   - **on**: moves at most one session per 5 min, announced with "Move it
     back";
@@ -904,7 +905,7 @@ asks `placement_offload.wake_there` when all of these hold:
 - placement picks another device for it under the target rules, it passes
   `stays`, and it was not considered in the last 30 minutes.
 
-Then, by "When this computer stays overloaded":
+Then, by step 3 "Move sessions to another computer" (`auto_move`):
 
 - **on**: it moves, still asleep, by `move(auto=True)` (every rule above,
   the target rules included), with what waits for it in the brief, and
@@ -1075,8 +1076,8 @@ by itself. A person typing into a session is never held.
 
 A computer that is busy on CPU is eased by the same ladder as one short on
 memory (SPEC §13.1, OWNER-DECISIONS 63: "this computer runs short"). There
-is no second ladder and no second setting: the same switch ("When this
-computer stays overloaded", `auto_move`, default **ask**), the same target
+is no second ladder and no second setting: the same switch (step 3 of
+"When this computer runs short", `auto_move`, default **ask**), the same target
 rules, the same episode. `core/cpu_level.py` gives each device a CPU level,
 **ok**, **busy** or **unknown**, read from the gauge's own raw readings
 (`backend/cpu_pressure.py`), published next to the memory level
@@ -1357,6 +1358,11 @@ runs it (Linux, needs tmux and git; `MINDFLOCK_SKIP_E2E=1` skips).
 | `GET /api/placement/proposals`, `POST …/{id}/accept`, `…/dismiss` | overload proposals (accept takes `{unchecked_ok?}`; 409 `{code: "unchecked", ask: true}` keeps the proposal and asks; 409 `{code: "target_refused"}` drops it: the device it named fails the target rules now) |
 | `GET /api/placement/stays?title=a&title=b` | why each named session stays put, `{stays: {title: words}}` (at most 8): the never-move rules' short words ("dev server on :5173", "you pinned it"), "" when it may move by itself now; This computer's Biggest sessions here reads it |
 | `GET /api/placement/movable-agents` | `{by_itself: [...], by_hand: [...]}`: the agents whose prompt box can be read (they move by themselves) and the rest |
+| `POST /api/instances/{title}/move-to` | Move to, kept by the server (core/move_wait): `{device, label?, unchecked_ok?, from?}` → 202 `{move: {pinned, wait}}`. The move waits on the server until the session's next pause (not typed into for 20 s, not mid-turn, no open question, no account switch, at most 2 at once), then runs as `/handoff` does; a window closed meanwhile changes nothing. A restart in the middle never starts it again: it reads failed. 409 `pinned` (Never move this one), `moving`; 404/400 for an unknown device. `unchecked_ok` counts only from the person at this computer |
+| `POST …/move-to/cancel`, `POST …/move-to/anyway` | drop a waiting move, or cancel one under way (409 `too_late` once its copy there is closing it here); Move anyway after an `ask` (the person here only, 403 otherwise) |
+| `POST /api/instances/{title}/never-move` | `{pinned: bool}` → `{pinned, wait}`: Never move this one, kept through rename, sleep and restart and bound to the session's creation time; every automatic move honours it (`placement_handoff.checks` refuses `pinned`, "you pinned it"), and pinning drops a waiting move. Every row carries `move: {pinned, wait}` (or null) |
+| `GET /api/placement/waiting` | every waiting or failed move, `{waits: {title: row}}` |
+| `GET/PUT /api/placement/come-back` | Coming back (SPEC §13.1): `{mode: auto\|ask\|never, ok, ok_for, moves}`; PUT `{mode}` (400 `bad_mode`). `ok` = this computer fine for 15 min; `moves` = the ladder's finished moves still running there (never a hand move). **auto**: brought back one at a time (`POST …/moves/{id}/undo`), oldest first, each tried at most every 30 min; **ask** (default): each row offers "↩ Bring back"; **never**: nothing by itself |
 
 Events: `placement.decision` (every log row), `placement.moved`,
 `placement.move_proposed`, `placement.takes_asked`, `placement.takes_answered`;
