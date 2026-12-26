@@ -110,7 +110,18 @@ same random answers).
   address or card text in a log line, an error, an event or the status.
 - **Signing a phone out** sends the relay one request to delete that phone's
   registration, with its old token, while the switch is on; it never holds up the
-  sign-out.
+  sign-out. A phone list (`phones.json`) that is missing or can't be read says
+  nothing about who is paired: nothing is sent to any phone and no keys are
+  deleted until it reads again. A push store that can't be looked at is never
+  taken for an empty one either.
+- **One sender per MindFlock home**: two servers on one home share the paired
+  phones, so the first to need the relay takes a lock (`push_sender.lock`
+  beside `phone_push.json`) and holds it while it runs. The other sends nothing
+  at all (no card, clear, Live Activity or proving note), and its Settings says
+  so in one sentence ("Another MindFlock server on this computer sends the
+  notifications to your phones, so this one sends none."). When the holder
+  stops, the other takes over within seconds. Nothing takes the lock while the
+  switch is off or no address is set.
 
 Settings reads `GET /api/mobile/push` (each phone's state in one plain sentence) and
 can send one harmless test notification to a phone with `POST /api/mobile/push/test`
@@ -126,13 +137,24 @@ events, so one card gives at most one notification per phone:
 - a card that can be answered with a plain Yes or No goes once it has waited 5
   seconds (answered at the desk sooner: nothing), if the notify rule for its kind is on
   for the app ([web-api.md](web-api.md) lists which rule governs which card);
+- a card goes to a phone **at most once**, whatever the relay answered: it is
+  written down before the call, and if that can't be saved nothing is sent. A phone
+  holds at most 64 of them at once; a card over that is never pushed;
+- turning the switch back on sends only cards that are new since: the ones already
+  waiting while it was off (also across a restart) are never pushed;
 - like ntfy, nothing about a session someone is looking at, and while a desktop window
   is in use the notification waits until it is idle (at most an hour);
 - when the card is answered anywhere, or asks something else, the phone gets a
   background `clear` for it, also for cards answered while the computer was off; only
   when the whole list could be read: while part of it can't be (just after a start,
-  a store that fails) nothing is cleared, and an answer to a card it lacks is told to
-  try again rather than that the card is gone;
+  before the sessions are first read, a store that fails) nothing is cleared, and an
+  answer to a card it lacks is told to try again rather than that the card is gone. A
+  `clear` with no answer is tried at most three times (again after a minute, then
+  after five);
+- a restart numbers questions anew, so the same question (same session, kind,
+  headline, Yes and No) comes back under a new id: its notification is replaced at
+  once and quietly (a `clear` for the old id, the new one marked quiet), never rung
+  again. The same question asked again while the server runs is a new notification;
 - twenty cards at once are twenty notifications but one sound: the others are marked
   quiet inside the sealed note.
 
@@ -144,9 +166,17 @@ as the notification's thread. Never more than the card shows.
 **Live Activities** (`backend/web/core/phone_follow.py`): when the app follows a
 session (`POST /api/mobile/follow`), the computer starts one through the relay and
 sends an update when the session's state, as its sidebar row shows it, changes, at most
-one every 15 seconds; it ends it when the session closes or the app stops following.
-A renamed session is still followed, under its new name.
-At most 8 per phone.
+one try every 15 seconds (a try that failed counts), and looks again every 30 seconds
+while anything is followed, so a change whose row came late, or a try that failed, is
+never lost. It ends it when the session closes or the app stops following; the end is
+tried up to three times (again after 30 seconds, then after two minutes), since a lost
+end leaves a wrong Lock Screen. Just after a start nothing ends a follow for a missing
+row until the sessions have been read once. A renamed session is still followed,
+under its new name. The follow call waits for the relay's answer to the start: a start
+the computer could not even send in time is called off, never sent later, and one that
+got no answer is ended, so no activity is left that nothing updates or ends. A Live
+Activity lasts eight hours on the phone; following the session again after that
+starts a new one. At most 8 per phone.
 
 **What the relay can see of it**: for a card, its kind (such as `k-permission`), the
 time, and the sealed note's size rounded up to 256, 512, 1024 or 2048 bytes; a `clear`
