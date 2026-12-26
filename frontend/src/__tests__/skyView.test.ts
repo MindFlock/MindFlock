@@ -507,7 +507,7 @@ describe("round 13: nothing focused, place don't tack, the floating palette", ()
     expect(v).toContain('readPref(PALETTE_MODE_KEY) === "float" ? "float" : "shelf"');
     expect(v).toContain("writePref(PALETTE_MODE_KEY, m);");
     expect(v).toContain('const paletteOn = paletteMode === "float" && !narrow;');
-    expect(v).toMatch(/<SkyPalette[\s\S]*?zoom=\{cam\.z\}[\s\S]*?onHeadDown=\{\(e\) => onDragStart\(PALETTE_KEY, e\)\}[\s\S]*?onResize=\{\(w, h\) => onLayout\(PALETTE_KEY, \{ w, h \}\)\}[\s\S]*?onDock=\{\(\) => setPaletteMode\("shelf"\)\}[\s\S]*?onSession=\{newHere\}/);
+    expect(v).toMatch(/<SkyPalette[\s\S]*?zoom=\{cam\.z\}[\s\S]*?onHeadDown=\{\(e\) => onDragStart\(PALETTE_KEY, e\)\}[\s\S]*?onResize=\{\(w, h\) => onLayout\(PALETTE_KEY, \{ w, h \}\)\}[\s\S]*?onClose=\{\(\) => \{\s*setPaletteMode\("shelf"\);[\s\S]*?onSession=\{newHere\}/);
     expect(v).toContain('onFloat={narrow ? undefined : () => setPaletteMode("float")}');
     // Floating, the bottom shelf gives way.
     expect(v).toMatch(/\{!paletteOn && \(\s*<StopShelf/);
@@ -586,7 +586,7 @@ describe("round 14: Ctrl+Z, removals that don't ask, All blocks… on the Overvi
     expect(v).toContain("const f = catalogFrame(view, screen, c.z, stored);");
     expect(v).toContain("onLayout(PALETTE_KEY, { x: f.x, y: f.y, pinned: true });");
     expect(v).toContain('setPaletteMode("float");');
-    expect(v).toContain('onClose={() => setPaletteMode("shelf")}');
+    expect(v).toMatch(/onClose=\{\(\) => \{\s*setPaletteMode\("shelf"\);\s*requestAnimationFrame\(\(\) => document\.querySelector<HTMLElement>\("\.sky-shelf-float"\)\?\.focus\(/);
     expect(v).toContain("focusFilter={!!catalogOpen || filterFocus}");
     expect(v).toContain("width={paletteFrameNow?.w ?? (catalogOpen?.w || undefined)}");
     expect(v).toMatch(/k === "Escape" && catalogOpen && paletteOn\) \{\s*handled\(\);\s*setPaletteMode\("shelf"\);/);

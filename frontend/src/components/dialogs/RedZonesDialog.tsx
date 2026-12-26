@@ -176,7 +176,7 @@ export function RedZonesDialog() {
           {zoneCount} zone{zoneCount === 1 ? "" : "s"} across {rows.filter((r) => r.zones.length).length} repo
           {rows.filter((r) => r.zones.length).length === 1 ? "" : "s"}
         </span>
-        <button className="btn btn-ghost btn-sm" type="button" onClick={() => void load()} disabled={loading}>
+        <button className="btn btn-secondary btn-sm" type="button" onClick={() => void load()} disabled={loading}>
           {loading ? "Loading…" : "Refresh"}
         </button>
       </div>

@@ -1186,6 +1186,7 @@ export function sessionDiagram(rows: readonly Instance[], title: string, opts: S
   let flightId = "";
   let insertFrom = 0;
   let loops: DiagramEdge[] = [];
+  let finished = false;
   const fl = row.flight as FlightRow | null | undefined;
   if (fl && isShown(fl)) {
     mode = "flight";
@@ -1221,8 +1222,10 @@ export function sessionDiagram(rows: readonly Instance[], title: string, opts: S
   } else if (landedFlightOf(title, opts.flights) && !ladderRungs(row).length) {
     // A flight that landed stays on its session's line, its stops flown (the
     // owner: the stops must not go away from the flow once they finish) —
-    // until the session builds or flies its next chain.
+    // until the session builds or flies its next chain. It takes no new
+    // stop (the server refuses one with 409): no trailing +.
     const done = landedFlightOf(title, opts.flights)!;
+    finished = true;
     mode = "flight";
     flightId = done.id;
     insertFrom = done.steps.length;
@@ -1247,7 +1250,7 @@ export function sessionDiagram(rows: readonly Instance[], title: string, opts: S
         });
     }
   }
-  line.push(addNode("Add a stop"));
+  if (!finished) line.push(addNode("Add a stop"));
 
   const fans = family && mode === "flight" && fl ? branchesOf(title, kids, line, fl, opts.flights?.find((f) => f.id === fl.id)) : null;
   if (fans) {

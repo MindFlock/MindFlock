@@ -194,19 +194,10 @@
   font-size: 11px;
 }
 
-.dlg-sort select {
-  font-size: 11px;
-  padding: 5px 6px;
-  border-radius: var(--radius);
-  border: 1px solid var(--border);
-  background: var(--panel-2);
-  color: var(--text);
-  cursor: pointer;
-}
-
-.dlg-sort select:focus {
-  outline: none;
-  border-color: var(--accent);
+/* The key is a ui/Picker; narrower than a form field, the row is short. */
+.dlg-sort .ui-picker {
+  min-width: 0;
+  --ui-field-h: 28px;
 }
 
 .dlg-sort-dir {

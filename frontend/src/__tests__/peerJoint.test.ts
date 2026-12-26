@@ -108,7 +108,7 @@ describe("no joint task", () => {
     const html = view(null);
     expect(html).toContain('data-tour="people-joint"');
     expect(html).toContain('data-joint-phase="none"');
-    expect(html).toMatch(/<button[^>]*class="test-btn peer-joint-start"[^>]*>Start a joint task</);
+    expect(html).toMatch(/<button[^>]*class="btn btn-secondary peer-joint-start"[^>]*>Start a joint task</);
     expect(html).not.toMatch(/peer-joint-start"[^>]*disabled/);
   });
 
@@ -218,7 +218,7 @@ describe("active", () => {
     expect(html).toContain("Bea&#x27;s half");
     expect(html).toContain("client · main · codex");
     expect(html).toMatch(/peer-half-open"[^>]*>Open session</);
-    expect(html).toMatch(/<button type="button" class="test-btn peer-half-watch"(?![^>]*disabled)[^>]*>Watch their session</);
+    expect(html).toMatch(/<button type="button" class="btn btn-secondary peer-half-watch"(?![^>]*disabled)[^>]*>Watch their session</);
   });
 
   it("Watch their session waits for their half and for them to be online", () => {

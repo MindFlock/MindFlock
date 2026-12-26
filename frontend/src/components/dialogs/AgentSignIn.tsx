@@ -375,7 +375,7 @@ export function AgentSignIn({
     <>
       <button
         type="button"
-        className={(primary ? "btn btn-primary" : "test-btn") + " agent-signin-btn" + (className ? " " + className : "")}
+        className={(primary ? "btn btn-primary" : "btn btn-secondary") + " agent-signin-btn" + (className ? " " + className : "")}
         data-tour={dataTour}
         onClick={(e) => {
           e.stopPropagation();

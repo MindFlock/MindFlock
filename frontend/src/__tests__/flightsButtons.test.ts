@@ -15,13 +15,13 @@ const TIERS: Record<string, string> = {
   // primary — .btn-primary (styles/system.css: `btn btn-primary`, or alone,
   // the older spelling)
   "btn-primary": "primary",
-  // secondary — `btn btn-secondary` (styles/system.css); .test-btn is its
-  // older spelling, the same look
+  // secondary — `btn btn-secondary` (styles/system.css)
   "btn-secondary": "secondary",
-  "test-btn": "secondary",
   // quiet — `btn btn-ghost` (styles/system.css); with btn-broken, a small
   // destructive action (StopDialog's Remove)
   "btn-ghost": "quiet",
+  // the one close of a dialog or a panel drawn like one (ui/Dialog's ×)
+  "ui-dlg-x": "quiet (ui/Dialog's ×)",
   // UX unity pass: Tidy went to the toolbar's ⋯; Pan-on's chip took its tier.
   "sky-tool-on": "secondary (Sky.css)",
   "sky-zoom-btn": "secondary, segmented (Sky.css)",
@@ -90,14 +90,15 @@ describe("every flights button wears a tier", () => {
     // Round 14: the palette IS all the blocks — its All blocks… went; the ×
     // that returns to the shelf is the quiet tier.
     expect(palette).not.toContain("sky-palette-all");
-    expect(palette).toContain('className="fl-icon-btn sky-palette-close"');
+    expect(palette).toContain('className="btn btn-ghost btn-sm mf-pophead-action sky-palette-close"');
     const catalog = SRC["components/flights/StopCatalog.tsx"];
-    expect(catalog).toContain('className="test-btn sky-catalog-add"');
+    expect(catalog).toContain('className="btn btn-secondary sky-catalog-add"');
     expect(catalog).toMatch(/className=\{"fl-icon-btn sky-catalog-shelf"/);
     // ⤢ Float the blocks: the fold handle's quiet tab.
     expect(SRC["components/flights/StopShelf.tsx"]).toContain('className="sky-shelf-fold sky-shelf-float"');
     // The ⋯ are the house OverflowMenu (a quiet icon button opening a ui/Menu).
-    expect(palette).toContain("<OverflowMenu");
+    // The palette is a ui/Popover: one × in its head, no ⋯.
+    expect(palette).not.toContain("<OverflowMenu");
     expect(catalog).toContain("<OverflowMenu");
   });
 
@@ -110,12 +111,12 @@ describe("every flights button wears a tier", () => {
     for (const [path, src] of FLIGHTS) expect(src, path).not.toMatch(/(?<!\bbtn )\bbtn-secondary\b/);
   });
 
-  it("the dialogs name their tiers: every action is btn-primary, btn btn-secondary or test-btn", () => {
+  it("the dialogs name their tiers: every action is btn-primary, btn btn-secondary or btn btn-ghost", () => {
     for (const f of ["StopDialog.tsx", "TakeoffDialog.tsx", "NewSessionBlock.tsx"]) {
       const src = SRC["components/flights/" + f];
       const tags = [...tagsWith(src, "type", "button"), ...tagsWith(src, "type", "submit")].filter((t) => t.name === "button");
       const actions = tags.filter((t) => !/fl-icon-btn|sky-new-close/.test(t.text));
-      for (const t of actions) expect(t.text, f).toMatch(/className="[^"]*\b(test-btn|btn-primary|btn-secondary|btn-ghost)\b/);
+      for (const t of actions) expect(t.text, f).toMatch(/className="[^"]*\b(btn-primary|btn-secondary|btn-ghost)\b/);
     }
   });
 });
@@ -123,17 +124,15 @@ describe("every flights button wears a tier", () => {
 describe("the toolbar is the secondary tier", () => {
   const sky = css("components/flights/Sky.css");
   const canvas = css("components/flights/FlywayCanvas.css");
-  const testBtn = cssRule(css("components/dialogs/SetupDialog.css"), ".test-btn");
   const primary = cssRule(css("components/settings/screens/screens.css"), ".btn-primary");
 
   it("the tiers' radius and the toolbar's height are one token each", () => {
-    expect(testBtn).toContain("border-radius: var(--radius)");
     expect(primary).toContain("border-radius: var(--radius)");
     expect(canvas).toMatch(/--fl-btn-radius: var\(--radius\);/);
     expect(canvas).toMatch(/--fl-ctl-h: 28px;/);
   });
 
-  it("Pan's chip (Tidy's old place): .test-btn's fill and border, the shared radius and height", () => {
+  it("Pan's chip (Tidy's old place): the secondary tier's fill and border, the shared radius and height", () => {
     const tidy = cssRule(sky, ".sky-toolbar .fl-btn.sky-tool-on");
     expect(tidy).toContain("background: var(--panel-2)");
     expect(tidy).toContain("border: 1px solid var(--border)");

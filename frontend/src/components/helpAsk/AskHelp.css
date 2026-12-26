@@ -36,25 +36,6 @@
   font-weight: 600;
 }
 
-#ask-help .ask-x {
-  border: none;
-  background: none;
-  color: var(--muted);
-  font: inherit;
-  font-size: 13px;
-  padding: var(--ctl-pad-xs);
-  min-height: var(--ctl-h-xs);
-  border-radius: var(--radius-sm);
-  cursor: pointer;
-}
-
-#ask-help .ask-x:hover,
-#ask-help .ask-x:focus-visible {
-  background: var(--panel-2);
-  color: var(--text);
-  outline: none;
-}
-
 #ask-help .ask-form {
   display: flex;
   gap: 6px;

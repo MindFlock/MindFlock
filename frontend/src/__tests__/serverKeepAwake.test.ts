@@ -35,8 +35,8 @@ describe("keep-awake row", () => {
   });
 
   it("says whether it holds the lock now", () => {
-    expect(keepAwakeLine({ ...base, holding: true })).toBe("Holding the computer awake now.");
-    expect(keepAwakeLine(base)).toBe("Not holding: no agent is working.");
+    expect(keepAwakeLine({ ...base, holding: true })).toBe("Keeping this computer awake now.");
+    expect(keepAwakeLine(base)).toBe("Nothing working — sleep is allowed.");
     expect(keepAwakeLine({ ...base, mode: "off" })).toBe("");
     expect(keepAwakeLine(null)).toBe("");
   });

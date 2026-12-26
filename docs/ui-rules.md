@@ -89,6 +89,12 @@ toast that disappears.
   sensible when a dialog closes.
 - Anything a person may want to do by voice uses the same words on screen
   and in the voice line.
+- A drop-down or menu in the web UI is `ui/Picker` or `ui/Menu`, not a native
+  `<select>` or a hand-made list (the older selects still left are listed in
+  `docs/qa/1.0-ux-sweep.md`); while a dialog is open the view under it is
+  `inert` (`components/ui/inert.ts`). The hand-written phone page at
+  `/m` keeps native selects: on a phone the system's own list is the one
+  people know.
 
 ## 7. Review rubric
 

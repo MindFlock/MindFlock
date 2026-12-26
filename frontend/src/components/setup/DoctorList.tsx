@@ -184,7 +184,7 @@ function CopyFix({ command }: { command: string }) {
   return (
     <button
       type="button"
-      className="test-btn doctor-fix-copy"
+      className="btn btn-secondary doctor-fix-copy"
       aria-label={"Copy " + command}
       onClick={(e) => {
         e.stopPropagation();

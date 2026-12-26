@@ -1,6 +1,7 @@
 /** The floating blocks palette (SkyPalette, docs/flights.md "As built: round
- * 14 palette"): EVERY block as a sky object — a head to drag it by (Blocks, a
- * count, the filter, a ⋯ with Dock at the bottom, a ×), the catalog's body
+ * 14 palette"): EVERY block as a sky object, drawn as a ui/Popover (its
+ * surface and head: Stops, a muted count, the filter, one × that Esc also
+ * presses) and dragged by that head, the catalog's body
  * compact (the Session card, every kind, every saved stop; the same drag
  * MIMEs), a click or a double-click = `onPlace` once, a ★ per card that sets
  * the bottom shelf's pick, a corner handle that sizes it by the zoom.
@@ -78,40 +79,40 @@ describe("the palette's seam with the Canvas", () => {
 });
 
 describe("SkyPalette", () => {
-  const html = render(createElement(SkyPalette, { onPlace() {}, onDock() {}, onSession() {}, onResize() {}, onHeadDown() {}, onClose() {}, width: 400, height: 380 }), {
+  const html = render(createElement(SkyPalette, { onPlace() {}, onSession() {}, onResize() {}, onHeadDown() {}, onClose() {}, width: 400, height: 380 }), {
     kinds: ["agent", "you", "ship", "verify", "wait"],
     plans: ["builtin:ticket"],
   });
 
   it("a panel at the frame the host keeps", () => {
-    expect(html).toMatch(/^<section class="sky-palette" data-tour="sky-palette" aria-label="Stops palette" style="width:400px;height:380px">/);
+    // The ui/Popover's surface: a non-modal dialog named by its title.
+    expect(html).toMatch(/^<section class="mf-float mf-pop sky-palette" data-tour="sky-palette" role="dialog" aria-modal="false" aria-labelledby="sky-palette-title" style="width:400px;height:380px">/);
     expect(render(createElement(SkyPalette, {}))).toContain('style="width:360px;height:420px"');
   });
 
-  it("the head: Stops, a count of every stop and saved route, the filter, a ⋯ with Dock at the bottom, a × back to the shelf; it moves the palette when the host lets it", () => {
-    const head = html.slice(html.indexOf('class="sky-palette-head'), html.indexOf("sky-catalog-list"));
-    expect(head).toContain('class="sky-palette-head movable" data-sky-head="true" title="Drag to move the stops palette"');
-    expect(head).toContain('<strong class="sky-palette-title">Stops</strong>');
+  it("the head (the Popover's): Stops, a muted count of every stop and saved route, the filter, one × back to the shelf; it moves the palette when the host lets it", () => {
+    const head = html.slice(html.indexOf('class="mf-pophead sky-palette-head'), html.indexOf("sky-catalog-list"));
+    expect(head).toContain('class="mf-pophead sky-palette-head movable" data-sky-head="true" title="Drag to move the stops palette"');
+    expect(head).toContain('<span class="mf-pophead-title sky-palette-title" id="sky-palette-title">Stops</span>');
     // Every kind (6) and every saved stop (2) — not just the pick's.
-    expect(head).toMatch(/<span class="sky-palette-count"[^>]*>8<\/span>/);
+    expect(head).toMatch(/<span class="mf-pophead-status sky-palette-count"[^>]*>8<\/span>/);
     expect(head).toContain('<input class="fl-input sky-catalog-filter" type="text" placeholder="Filter stops…" aria-label="Filter stops" aria-controls="sky-palette-list"');
-    expect(head).toContain('<summary aria-label="The stops palette — more"');
-    expect(head).toContain(">Dock at the bottom</button>");
-    expect(head).toContain('<button type="button" class="fl-icon-btn sky-palette-close" aria-label="Close the stops palette" title="Close — back to the shelf">×</button>');
-    expect(head.indexOf("ofm")).toBeLessThan(head.indexOf("sky-palette-close"));
+    // The ⋯ (its one item did what × does) is gone: one icon action.
+    expect(head).not.toContain("The stops palette — more");
+    expect(head).toMatch(/<button type="button" class="btn btn-ghost btn-sm mf-pophead-action sky-palette-close" aria-label="Close the stops palette"[^>]*><svg/);
     // All blocks… is gone from the palette: it IS all the blocks.
     expect(html).not.toContain("sky-palette-all");
-    // No onDock: no ⋯; no onClose: no ×; no onHeadDown (or click mode): no move hint.
+    // No onClose: no ×; no onHeadDown (or click mode): no move hint.
     const still = render(createElement(SkyPalette, { onHeadDown() {}, draggable: false }));
-    expect(still).toContain('class="sky-palette-head" data-sky-head="true"');
-    expect(still).not.toContain("The stops palette — more");
+    expect(still).toContain('class="mf-pophead sky-palette-head" data-sky-head="true"');
     expect(still).not.toContain("sky-palette-close");
     const src = code("components/flights/SkyPalette.tsx");
     expect(src).toContain("if (draggable && onHeadDown && headPress(e)) onHeadDown(e);");
     expect(src).toContain('closest("button, a, input, summary, [data-no-drag]")');
-    expect(src).toContain('items={[{ key: "dock", label: "Dock at the bottom"');
-    expect(src).toContain("onSelect: onDock }]");
     expect(src).toContain("onClick={onClose}");
+    // Esc anywhere in it closes it, as every popover's does.
+    expect(src).toMatch(/if \(e\.key !== "Escape" \|\| e\.defaultPrevented \|\| !onClose\) return;\s*e\.preventDefault\(\);\s*e\.stopPropagation\(\);\s*onClose\(\);/);
+    expect(src).not.toContain("OverflowMenu");
   });
 
   it("focusFilter (opened by All blocks…) focuses the filter on mount", () => {
@@ -199,13 +200,13 @@ describe("SkyPalette", () => {
   it("the cards fill the frame; the filter takes the head's room; the frame holds its least size", () => {
     const css = cssOf("components/flights/SkyPalette.css");
     expect(css).toMatch(/\.sky-palette-head \.sky-catalog-filter\.fl-input\.fl-input \{\s*flex: 1;\s*min-width: 0;\s*max-width: none;/);
-    expect(css).toMatch(/\.sky-palette \{[^}]*min-width: 240px;[^}]*min-height: 200px;/);
+    expect(css).toMatch(/\.sky-palette\.mf-float \{[^}]*min-width: 240px;[^}]*min-height: 200px;/);
   });
 
-  it("no native dialogs; Esc does nothing special", () => {
+  it("no native dialogs; Esc closes it (back to the shelf), as any popover", () => {
     const src = code("components/flights/SkyPalette.tsx");
     expect(src).not.toMatch(/\bwindow\.(prompt|alert|confirm)\(/);
-    expect(src).not.toContain('"Escape"');
+    expect(src.match(/"Escape"/g)).toHaveLength(1);
   });
 });
 

@@ -298,7 +298,7 @@ export function GuestLinks() {
           <span className="set-hint">
             A guest link only limits anything while every visitor needs a token — turn the access gate on first.
           </span>
-          <button type="button" className="test-btn" id="peer-guests-gate-on" disabled={busy} onClick={() => void gate()}>
+          <button type="button" className="btn btn-secondary" id="peer-guests-gate-on" disabled={busy} onClick={() => void gate()}>
             {busy ? "Turning on…" : "Turn the gate on"}
           </button>
         </div>
@@ -399,7 +399,7 @@ export function GuestLinks() {
           <div className="set-row">
             <button
               type="button"
-              className="test-btn"
+              className="btn btn-secondary"
               id="peer-guests-copy"
               disabled={!madeRow.url}
               onClick={() => copy(madeRow)}
@@ -407,13 +407,13 @@ export function GuestLinks() {
               Copy link
             </button>
             {localLive(madeRow) ? (
-              <button type="button" className="test-btn" onClick={() => copyLocal(madeRow)}>
+              <button type="button" className="btn btn-secondary" onClick={() => copyLocal(madeRow)}>
                 Copy on-your-network link
               </button>
             ) : (
               <button
                 type="button"
-                className="test-btn"
+                className="btn btn-secondary"
                 id="peer-guests-local-reach"
                 title="MindFlock only listens on this computer, so an on-your-network link wouldn't open for anyone else. Make it reachable in Your computers first."
                 onClick={() => openSettings("devices")}
@@ -421,7 +421,7 @@ export function GuestLinks() {
                 On-your-network link: Make reachable first
               </button>
             )}
-            <button type="button" className="test-btn" onClick={() => setMade(null)}>
+            <button type="button" className="btn btn-secondary" onClick={() => setMade(null)}>
               Done
             </button>
           </div>
@@ -444,7 +444,7 @@ export function GuestLinks() {
           {links.map((l) => (
             <li key={l.id} data-guest={l.id}>
               <span className="set-hint">{guestLinkLine(l)}</span>{" "}
-              <button type="button" className="test-btn" disabled={busy} onClick={() => copy(l)}>
+              <button type="button" className="btn btn-secondary" disabled={busy} onClick={() => copy(l)}>
                 Copy
               </button>{" "}
               <button

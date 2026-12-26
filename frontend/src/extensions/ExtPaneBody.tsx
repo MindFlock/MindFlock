@@ -26,7 +26,7 @@ export function ExtSurfaceError({
         {label} failed: {error || "no reason recorded"}
       </p>
       <p>
-        <button type="button" className="test-btn" onClick={onRetry}>
+        <button type="button" className="btn btn-secondary" onClick={onRetry}>
           Try again
         </button>
       </p>

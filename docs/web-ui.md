@@ -11968,9 +11968,9 @@ change them* for a viewer the server won't let configure.
 
 Gone in 1.0 (T-085, SPEC §10.3): the mic opens nothing by itself, its options
 have no **?**, and Settings → Voice has no *Show me how*. The mic's options
-open only on a right-click or Shift+click. The hooks it named
-(`data-tour="voice-mic"`, `#mic-pill`, `#mic-wake-row`, `#mic-replies-row`)
-stay for [Ask how something works](#ask-how-something-works).
+open only on a right-click or Shift+click, as a `ui/Menu` (`#mic-pop`). The
+hooks it named (`data-tour="voice-mic"`, `#mic-pill`) stay for
+[Ask how something works](#ask-how-something-works).
 
 ## Mobile UI (`/m`)
 

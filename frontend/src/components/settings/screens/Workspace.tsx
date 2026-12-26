@@ -73,7 +73,6 @@ function PathLine({ id, label, path, hint }: { id: string; label: string; path: 
     >
       <Button
         size="sm"
-        variant="quiet"
         disabled={!path}
         onClick={() => void copyText(path).then((ok) => toast(ok ? "Path copied" : "Copy failed"))}
       >

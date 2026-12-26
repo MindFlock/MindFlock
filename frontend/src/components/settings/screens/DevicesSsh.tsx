@@ -83,7 +83,7 @@ export function DevicesSsh({ active }: { active: boolean }) {
         {!open && (
           <button
             type="button"
-            className="test-btn"
+            className="btn btn-secondary"
             id="devices-ssh-open"
             onClick={() => setOpen(true)}
           >
@@ -126,7 +126,7 @@ export function DevicesSsh({ active }: { active: boolean }) {
             />
             <button
               type="button"
-              className="test-btn"
+              className="btn btn-secondary"
               id="devices-ssh-plan"
               disabled={!target || !!problem || !!busy}
               onClick={() =>
@@ -137,7 +137,7 @@ export function DevicesSsh({ active }: { active: boolean }) {
             </button>
             <button
               type="button"
-              className="test-btn"
+              className="btn btn-secondary"
               id="devices-ssh-add"
               disabled={!target || !!problem || !!busy || !st.ssh}
               onClick={() =>
@@ -254,7 +254,7 @@ function SshRow({
         </p>
       )}
       {outputs.length > 0 && (
-        <button type="button" className="test-btn" onClick={() => setShowOut(!showOut)}>
+        <button type="button" className="btn btn-secondary" onClick={() => setShowOut(!showOut)}>
           {showOut ? "Hide output" : "Show output"}
         </button>
       )}
@@ -289,7 +289,7 @@ function SshRow({
           {act && (
             <button
               type="button"
-              className="test-btn"
+              className="btn btn-secondary"
               disabled={!!busy}
               data-ssh-action={act.step}
               onClick={press}
@@ -298,7 +298,7 @@ function SshRow({
             </button>
           )}{" "}
           {!removing ? (
-            <button type="button" className="test-btn" disabled={!!busy} onClick={() => setRemoving(true)}>
+            <button type="button" className="btn btn-secondary" disabled={!!busy} onClick={() => setRemoving(true)}>
               Remove
             </button>
           ) : (
@@ -311,7 +311,7 @@ function SshRow({
               )}{" "}
               <button
                 type="button"
-                className="test-btn"
+                className="btn btn-secondary"
                 disabled={!!busy}
                 onClick={() =>
                   void run(`remove:${d.id}`, async () => {
@@ -324,7 +324,7 @@ function SshRow({
               >
                 Stop the forward and unpair
               </button>{" "}
-              <button type="button" className="test-btn" onClick={() => setRemoving(false)}>
+              <button type="button" className="btn btn-secondary" onClick={() => setRemoving(false)}>
                 Keep it
               </button>
             </span>

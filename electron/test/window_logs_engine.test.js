@@ -89,11 +89,13 @@ test('Open log folder and Ctrl+Shift+O open the same folder the same way', () =>
   const open = topFn('openLogFolder')
   assert.ok(open.includes('logger.paths().dir') && open.includes('shell.openPath(dir)'))
   assert.ok(mainJs.includes("case 'open-logs':\n      return openLogFolder()"))
-  const shortcut = mainJs.slice(mainJs.indexOf('// Ctrl+Shift+O opens the logs folder'))
-  const branch = shortcut.slice(0, shortcut.indexOf('openLogFolder()') + 20)
-  assert.ok(branch.length < 400 && branch.includes("input.key === 'O' || input.key === 'o'"))
+  // The key is keys.windowKey's 'logs' (electron/test/keys.test.js); main.js
+  // opens the folder for it.
+  assert.ok(mainJs.includes("if (act === 'logs') { openLogFolder(); return }"))
+  const keysJs = fs.readFileSync(path.join(__dirname, '..', 'keys.js'), 'utf8')
+  assert.ok(keysJs.includes("if (input.shift && (key === 'O' || key === 'o')) return 'logs'"))
   // One key, one action: Ctrl+Shift+L is the page's theme key, never the logs.
-  assert.ok(!/input\.key === 'L'/.test(mainJs))
+  assert.ok(!/key === 'L'/.test(mainJs + keysJs))
 })
 
 test('engine:update-info re-runs a failed check before answering', () => {

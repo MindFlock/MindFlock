@@ -106,7 +106,7 @@ body.view-switch #sky-view {
    - Which lines (All / Mine / Perched on you / This session) is the top bar's
      Grid · Sky pair (.tb-views): one bordered group, the keys bare and muted,
      the chosen one filled panel-2 with a border, like a pressed key.
-   - Pan's chip (Pan on) is the secondary tier (.test-btn): panel-2, the
+   - Pan's chip (Pan on) is the secondary tier (.btn-secondary): panel-2, the
      border, the accent border under the pointer.
    - Zoom is a segmented control in the secondary tier: that fill, border and
      radius around the whole group, a 1px divider between the keys. */

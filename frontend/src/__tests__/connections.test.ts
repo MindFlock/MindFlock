@@ -161,7 +161,7 @@ describe("actions and fixes", () => {
 
   it("renders the action button with the server's label", () => {
     const html = render(row({ action: { label: "Connect", kind: "dialog", target: "connect-github" } }));
-    expect(html).toContain('class="test-btn conn-configure">Connect</button>');
+    expect(html).toContain('class="btn btn-secondary conn-configure">Connect</button>');
   });
 });
 

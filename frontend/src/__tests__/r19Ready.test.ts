@@ -93,4 +93,13 @@ describe("a flight that landed", () => {
       ["stop:s2", "done", false],
     ]);
   });
+  it("offers no + after its stops: a finished route takes none (the server refuses with 409)", () => {
+    const done = { ...ready(), id: "f9", state: "done", finished: 5, step_states: {} } as unknown as Flight;
+    const r = { ...row(done), flight: null } as unknown as Instance;
+    const d = sessionDiagram([r], "me", { flights: [done] });
+    expect(d.nodes.some((n) => n.kind === "add")).toBe(false);
+    // A live one still does.
+    const live = sessionDiagram([row(ready())], "me", { flights: [ready()] });
+    expect(live.nodes.some((n) => n.kind === "add")).toBe(true);
+  });
 });

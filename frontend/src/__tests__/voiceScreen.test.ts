@@ -5,7 +5,7 @@
  * model (the vitest environment is node; the requests go to a mocked apiRaw).
  *
  * What is pinned: the built-in engine is first and the default, and asks for
- * nothing but a voice (a select of its voices, free text when it lists
+ * nothing but a voice (a picker of its voices, free text when it lists
  * none); a host unfolds URL / key / model and local models a model size and
  * a piper voice; a saved key shows Clear; the readiness line is the server's
  * verdict word for word, with the built-in engine's own sentence when it is
@@ -28,6 +28,7 @@ import mobileSrc from "../components/settings/screens/Mobile.tsx?raw";
 import voiceSrc from "../components/settings/screens/Voice.tsx?raw";
 import voiceCss from "../components/settings/screens/voice.css?raw";
 import micSrc from "../components/TopBarMic.tsx?raw";
+import src_micMenu from "../lib/micMenu.ts?raw";
 
 // apiRaw records the call; `raw` answers it. (A vi.fn returning a rejected
 // promise fails the test under vitest 5 even when the caller catches it.)
@@ -374,7 +375,7 @@ describe("VoiceSectionView", () => {
     expect(VOICE_BACKENDS[0].label).toBe("This computer (built in)");
   });
 
-  it("fresh install: the built-in engine, its voices in a select, ready lines and live Try-it buttons", () => {
+  it("fresh install: the built-in engine, its voices in a picker, ready lines and live Try-it buttons", () => {
     const html = render({}, BUILTIN);
     expect(html).toContain('id="voice-engines"');
     // The engine is a ui/Picker showing the choice, named by its row.
@@ -382,10 +383,10 @@ describe("VoiceSectionView", () => {
     // with the words on it (SPEC §15.1, label in name).
     expect(html).toMatch(/data-field="stt_backend"[^>]*><button type="button" class="ui-picker"[^>]*aria-labelledby="([^" ]+) [^" ]+-label"[^>]*><span id="\1" class="ui-picker-value">This computer \(built in\)<\/span>/);
     for (const f of ["stt_url", "stt_api_key", "stt_model", "tts_url", "tts_api_key", "tts_model"]) expect(field(html, f)).toBe(false);
-    // The voice name is a select of the system's voices, default first,
-    // named by its row (SettingField reads the row's label, SPEC §15.1).
+    // The voice name is a ui/Picker of the system's voices showing the
+    // default, named by its value and then its row (SPEC §15.1).
     expect(html).toMatch(
-      /<select aria-labelledby="[^"]+-label" aria-describedby="[^"]+-help" data-group="voice" data-field="tts_voice"><option value="" selected="">The system&#x27;s default<\/option><option value="Microsoft David Desktop">/
+      /<span data-group="voice" data-field="tts_voice"><button type="button" class="ui-picker"[^>]*aria-labelledby="([^" ]+) [^"]+-label" aria-describedby="[^"]+-help"[^>]*><span id="\1" class="ui-picker-value">The system&#x27;s default<\/span>/
     );
     expect(html).toContain("Server voice ready (system): Windows voices.");
     expect(tag(html, "voice-try-say")).not.toContain("disabled");
@@ -791,7 +792,8 @@ describe("this computer's mic (the popover's prefs, in Settings too)", () => {
     expect(html).toContain("Hold to talk");
     // The popover and this screen read the same prefs module (and choices).
     expect(voiceSrc).toContain("loadVoicePrefs, onVoicePrefs, saveVoicePrefs, REPLIES_CHOICES");
-    expect(micSrc).toMatch(/REPLIES_CHOICES\.map\(\(c\) =>[\s\S]*?name="mic-replies"/);
+    expect(micSrc).toContain("entries={micMenuEntries({");
+    expect(src_micMenu).toMatch(/for \(const c of REPLIES_CHOICES\)[\s\S]*?checked: o\.prefs\.replies === c\.value/);
   });
 });
 

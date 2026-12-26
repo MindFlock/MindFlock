@@ -12,9 +12,12 @@
  * Outside · People, the Session card first in Work), the saved stops after. Each card drags with its chip's MIME; a click or a
  * double-click (once) → `onPlace(drop)`: the host puts it on the board to the
  * palette's right. A card's ★ / ☆ sets the bottom shelf's pick
- * (`useShelfPick`) — the palette itself always shows everything. The head's
- * ⋯ → **Dock at the bottom** (`onDock`), its × (`onClose`) → back to the
- * shelf. */
+ * (`useShelfPick`) — the palette itself always shows everything.
+ *
+ * It is drawn as a ui/Popover (SPEC §4.7): the Popover's surface, and its
+ * head — the title, a muted count, one icon action (× → back to the shelf,
+ * `onClose`) — with the filter in the head's row. A non-modal dialog named
+ * by its title; Esc anywhere in it closes it, as every popover's does. It stays a Canvas object you move and size. */
 
 import { useEffect, useRef, useState, type DragEvent, type JSX, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from "react";
 import { useClickOrDouble } from "../../lib/clickOrDouble";
@@ -22,7 +25,8 @@ import { savedStopOrder } from "../../lib/groundedLines";
 import { catalogMatch, onShelf, toggleShelf, type CatalogDrop } from "../../lib/stopCatalog";
 import { useFlightKinds, useFlightPlans } from "../../state/queries";
 import type { FlightPlan } from "../../lib/flights";
-import { OverflowMenu } from "../OverflowMenu";
+import { Icon } from "../../icons";
+import { Tooltip } from "../ui/Tooltip";
 import { StopIcon } from "./Bird";
 import { StopCatalogBody } from "./StopCatalog";
 import { sessionDragData, useShelfPick } from "./StopShelf";
@@ -67,11 +71,9 @@ export interface SkyPaletteProps {
   onMeasure?(w: number, h: number): void;
   /** A card's click or double-click: the host places a grounded line next to the palette. */
   onPlace?(drop: CatalogDrop): void;
-  /** The ⋯'s "Dock at the bottom". */
-  onDock?(): void;
   /** A Session chip pressed. */
   onSession?(): void;
-  /** The head's ×: back to the shelf (the host sets shelf mode). */
+  /** The head's × and Esc: back to the shelf (the host sets shelf mode). */
   onClose?(): void;
   /** Opened by "All blocks…": the filter takes the focus on mount. */
   focusFilter?: boolean;
@@ -115,7 +117,7 @@ function SessionCard({ onSession }: { onSession?(): void }) {
   );
 }
 
-export function SkyPalette({ width, height, zoom = 1, onHeadDown, draggable = true, onResize, onMeasure, onPlace, onDock, onSession, onClose, focusFilter = false, onEditPlan }: SkyPaletteProps): JSX.Element {
+export function SkyPalette({ width, height, zoom = 1, onHeadDown, draggable = true, onResize, onMeasure, onPlace, onSession, onClose, focusFilter = false, onEditPlan }: SkyPaletteProps): JSX.Element {
   const kinds = useFlightKinds().data;
   const plans = useFlightPlans().data;
   const [shelf, changeShelf] = useShelfPick();
@@ -189,7 +191,22 @@ export function SkyPalette({ width, height, zoom = 1, onHeadDown, draggable = tr
   const count = (kinds?.length || 0) + allSaved.length;
 
   return (
-    <section ref={rootRef} className="sky-palette" data-tour="sky-palette" aria-label="Stops palette" style={{ width: frame.w, height: frame.h }}>
+    <section
+      ref={rootRef}
+      className="mf-float mf-pop sky-palette"
+      data-tour="sky-palette"
+      role="dialog"
+      aria-modal="false"
+      aria-labelledby="sky-palette-title"
+      style={{ width: frame.w, height: frame.h }}
+      onKeyDown={(e) => {
+        // Esc closes it from anywhere inside, as any popover's does.
+        if (e.key !== "Escape" || e.defaultPrevented || !onClose) return;
+        e.preventDefault();
+        e.stopPropagation();
+        onClose();
+      }}
+    >
       <StopCatalogBody
         kinds={kinds || []}
         plans={allSaved}
@@ -204,17 +221,20 @@ export function SkyPalette({ width, height, zoom = 1, onHeadDown, draggable = tr
         onShelfToggle={(d: CatalogDrop) => changeShelf((p) => toggleShelf(p, d))}
         lead={(q) => (catalogMatch(q, "Session", "A new agent session") ? <SessionCard key="session" onSession={onSession} /> : null)}
         head={(filter) => (
-          <div className={"sky-palette-head" + (moveHint ? " movable" : "")} data-sky-head title={moveHint} onPointerDown={headDown}>
-            <strong className="sky-palette-title">Stops</strong>
-            <span className="sky-palette-count" title={count + " stops and saved routes — the star puts one on the bottom shelf"}>
+          <div className={"mf-pophead sky-palette-head" + (moveHint ? " movable" : "")} data-sky-head title={moveHint} onPointerDown={headDown}>
+            <span className="mf-pophead-title sky-palette-title" id="sky-palette-title">
+              Stops
+            </span>
+            <span className="mf-pophead-status sky-palette-count" title={count + " stops and saved routes — the star puts one on the bottom shelf"}>
               {count}
             </span>
             {filter}
-            {onDock && <OverflowMenu label="The stops palette — more" items={[{ key: "dock", label: "Dock at the bottom", title: "Put the stops back in the shelf at the Canvas's foot", onSelect: onDock }]} />}
             {onClose && (
-              <button type="button" className="fl-icon-btn sky-palette-close" aria-label="Close the stops palette" title="Close — back to the shelf" onClick={onClose}>
-                ×
-              </button>
+              <Tooltip label="Close — back to the shelf" kbd="Esc">
+                <button type="button" className="btn btn-ghost btn-sm mf-pophead-action sky-palette-close" aria-label="Close the stops palette" onClick={onClose}>
+                  <Icon name="x" size={14} />
+                </button>
+              </Tooltip>
             )}
           </div>
         )}

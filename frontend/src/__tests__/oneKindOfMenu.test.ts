@@ -1,0 +1,101 @@
+/** One kind of menu (SPEC §4.7, the button sweep's goal 0): every drop-down
+ * in the browser UI is a ui/Picker and every menu a ui/Menu, so they look,
+ * move and close the same way (Esc, Tab, a press outside; focus back on the
+ * trigger). The sweep (docs/qa/1.0-ux-sweep.md) found these drawn by the
+ * browser or by their own code:
+ *
+ *   native <select>   Settings fields with a list (Its voice and the rest),
+ *                     the Settings section list at phone width, Recently
+ *                     closed › Sort, More › Prompts › Paste into,
+ *                     Settings › Projects & git › Editor
+ *   own menus         the mic's options, a team run's ⋯ in the sidebar, the
+ *                     Shared files paperclip
+ *
+ * The phone page (/m) is hand-written for phones and keeps native selects on
+ * purpose: it is not in src/ and not checked here. */
+
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { describe, expect, it, vi } from "vitest";
+import { code } from "./sourceText";
+
+vi.mock("../api/client", () => ({ api: vi.fn(async () => ({})), apiRaw: vi.fn(async () => ({})) }));
+vi.mock("../lib/toast", () => ({ toast: vi.fn() }));
+
+const { SettingField, SettingsCtx } = await import("../components/settings/useSettings");
+const { SortPicker } = await import("../components/dialogs/SortPicker");
+
+const MODEL = {
+  settings: { voice: { assistant_voice: "am_puck" } },
+  status: "",
+  reload: () => {},
+  saveField: async () => true,
+  saveGroup: async () => true,
+  saveGroups: async () => true,
+  get: (g: string, f: string) => (g === "voice" && f === "assistant_voice" ? "am_puck" : undefined),
+};
+
+describe("drop-downs are ui/Picker", () => {
+  it("a Settings field with a list (Its voice) is a Picker showing the value, keeping its group and field", () => {
+    const html = renderToStaticMarkup(
+      createElement(
+        SettingsCtx.Provider,
+        { value: MODEL as never },
+        createElement(SettingField, {
+          group: "voice",
+          field: "assistant_voice",
+          options: [
+            { value: "af_heart", label: "Heart" },
+            { value: "am_puck", label: "Puck" },
+          ],
+        }),
+      ),
+    );
+    expect(html).not.toContain("<select");
+    expect(html).toMatch(/<span[^>]*data-group="voice" data-field="assistant_voice"[^>]*><button type="button" class="ui-picker"/);
+    expect(html).toContain('class="ui-picker-value">Puck</span>');
+  });
+
+  it("Recently closed › Sort is a Picker beside its direction button", () => {
+    const html = renderToStaticMarkup(
+      createElement(SortPicker, {
+        id: "recent-sort",
+        options: [
+          { key: "closed", label: "Closed", defaultDir: "desc", asc: "oldest first", desc: "newest first" },
+          { key: "name", label: "Name", defaultDir: "asc", asc: "A to Z", desc: "Z to A" },
+        ],
+        pref: { key: "name", dir: "asc" },
+        onKey: () => {},
+        onFlip: () => {},
+      }),
+    );
+    expect(html).not.toContain("<select");
+    expect(html).toMatch(/<button id="recent-sort" type="button" class="ui-picker"/);
+    expect(html).toContain('class="ui-picker-value">Name</span>');
+    expect(html).toContain('aria-label="Sort direction: A to Z"');
+  });
+
+  it.each([
+    "components/settings/useSettings.tsx",
+    "components/settings/SettingsNav.tsx",
+    "components/settings/screens/Ide.tsx",
+    "components/dialogs/PromptsDialog.tsx",
+    "components/dialogs/SortPicker.tsx",
+  ])("%s draws no native select", (path) => {
+    expect(code(path)).not.toMatch(/<select\b/);
+    expect(code(path)).toMatch(/<Picker\b/);
+  });
+});
+
+describe("menus are ui/Menu", () => {
+  it.each([
+    ["components/TopBarMic.tsx", "the mic's options"],
+    ["components/sidebar/RunGroupHeader.tsx", "a team run's ⋯"],
+    ["components/hub/HubAttach.tsx", "the Shared files paperclip"],
+  ])("%s (%s) opens a ui/Menu, not a menu of its own", (path) => {
+    const src = code(path);
+    expect(src).toMatch(/<Menu\b/);
+    expect(src).not.toMatch(/role="menu"/);
+    expect(src).not.toMatch(/role="menuitem/);
+  });
+});

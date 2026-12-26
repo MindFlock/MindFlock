@@ -113,7 +113,7 @@
   transition: outline-color 0.3s;
 }
 
-/* The phone-width nav (a <select>); hidden at desktop width. */
+/* The phone-width nav (a ui/Picker); hidden at desktop width. */
 .set-nav-select {
   display: none;
 }
@@ -154,15 +154,10 @@
 
   #settings-nav .set-nav-select {
     display: block;
+  }
+
+  #settings-nav .set-nav-select .ui-picker {
     width: 100%;
-    box-sizing: border-box;
-    background: var(--bg);
-    border: 1px solid var(--border);
-    color: var(--text);
-    border-radius: var(--radius);
-    padding: 8px 10px;
-    font-size: 14px;
-    font-family: inherit;
   }
 
   /* The mode switch's narrow layout is in settingsMode.css: that sheet is
@@ -270,7 +265,7 @@
 }
 
 /* Primary action button (add / create), one accent style everywhere. Secondary
-   actions (Test, Re-check) stay the outline .test-btn — same size, so a
+   actions (Test, Re-check) stay the outline .btn-secondary — same size, so a
    primary/secondary pair lines up. */
 .btn-primary {
   cursor: pointer;
@@ -1019,7 +1014,7 @@
   font: 12px ui-monospace, Menlo, Consolas, monospace;
   resize: vertical;
 }
-.peer-action > .test-btn,
+.peer-action > .btn-secondary,
 .peer-invite #peer-invite-copy {
   align-self: flex-start;
 }

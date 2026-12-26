@@ -622,7 +622,7 @@ export function NoRemoteOptIn() {
           <pre>{OPT_IN_SNIPPET}</pre>
           <button
             type="button"
-            className="test-btn"
+            className="btn btn-secondary"
             onClick={() =>
               void copyText(OPT_IN_SNIPPET).then((ok) =>
                 toast(ok ? "Copied" : "Couldn't copy — select the text instead"),

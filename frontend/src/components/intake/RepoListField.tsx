@@ -138,7 +138,7 @@ export function RepoListField({
           {many && (
             <button
               type="button"
-              className="test-btn tk-repo-remove"
+              className="btn btn-secondary tk-repo-remove"
               aria-label={`Remove repo ${i + 1}`}
               title="Remove this repo"
               onClick={() => commit(removeRepoRow(rows, i))}
@@ -149,7 +149,7 @@ export function RepoListField({
         </div>
       ))}
       <div>
-        <button type="button" className="test-btn tk-repo-add" onClick={() => setRows(addRepoRow(rows))}>
+        <button type="button" className="btn btn-secondary tk-repo-add" onClick={() => setRows(addRepoRow(rows))}>
           + Add repo
         </button>
       </div>

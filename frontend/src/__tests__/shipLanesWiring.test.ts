@@ -208,16 +208,21 @@ describe("no Outbox: the bell and the group header", () => {
       "summaryFor(outbox, group.id)",
       "useRun(group.done && !kept ? group.id : null)",
       "summaryText(outbox, group.id, record)",
-      "group.done && ",
-      "Copy summary <span",
-      "disabled={!summary}",
-      "copyText(summary)",
+    ]);
+    // Its rows (a ui/Menu's): Copy summary only once finished, disabled
+    // with the reason until there is one.
+    const rows = fn(RGH, "runGroupEntries");
+    expectAll(rows, [
+      "if (group.done) {",
+      'label: "Copy summary"',
+      'disabled: o.summary ? undefined : o.looking ?',
+      "copyText(o.summary)",
       '"Copied the summary as Markdown"',
       '"MindFlock has no summary for this team run"',
     ]);
     expect(allCode()).not.toContain("No summary for this group yet");
     // Queued lines keep their Start now / Take out of run here.
-    expectAll(menu, ['taskPath(id, t.id, "start-now")', 'taskPath(id, t.id, "skip")']);
+    expectAll(rows, ['taskPath(id, t.id, "start-now")', 'taskPath(id, t.id, "skip")']);
     expect(has(fn(OUTBOX, "summaryFor"), "x.run === runId")).toBe(true);
     expect(has(fn(OUTBOX, "summaryText"), "run?.summary?.text_md")).toBe(true);
   });
@@ -294,6 +299,9 @@ describe("no Outbox: the bell and the group header", () => {
       [WAIT, "ApprovePreview"],
       [RGH, "RunGroupHeader"],
       [RGH, "RunGroupMenu"],
+      [RGH, "runGroupEntries"],
+      [RGH, "AddTasksDialog"],
+      [RGH, "CancelRunConfirm"],
       [RGH, "QueuedRow"],
       ["lib/runs.ts", "splitRail"],
       ["lib/agentMessages.ts", "shipLine"],
@@ -304,11 +312,13 @@ describe("no Outbox: the bell and the group header", () => {
         expect(body, name + ": " + absent).not.toContain(absent);
       }
     }
-    // The cancel confirmation is an inline row in the menu.
-    const menu = fn(RGH, "RunGroupMenu");
-    expectAll(menu, [
-      "<span>Stop starting new work and stop shipping? Sessions and branches are kept.</span>",
-      "Cancel team run </button>",
+    // The cancel confirmation is a ui/Confirm in the page, saying what is kept.
+    const confirm = fn(RGH, "CancelRunConfirm");
+    expectAll(confirm, [
+      '<Confirm',
+      'body="Stop starting new work and stop shipping? Sessions and branches are kept."',
+      'verb="Cancel team run"',
+      'keepLabel="Keep going"',
     ]);
   });
 

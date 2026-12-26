@@ -583,12 +583,17 @@ describe("the mic's wiring (components/TopBarMic.tsx)", () => {
 
   it("the popover has the switch and its hint; the button shows standby, quietly", () => {
     const tsx = src("components/TopBarMic.tsx");
-    expect(tsx).toMatch(/id="mic-wake"\s*checked=\{!!prefs\.wake\}\s*onChange=\{\(e\) => setWakePref\(e\.target\.checked\)\}/);
-    // In the current wake word (lib/voiceWords): "Listen for “MindFlock”" by default.
-    expect(tsx).toContain('<span className="mic-pop-label">{wakeSwitchLabel(words)}</span>');
+    // The switch is a checked row of the mic's ui/Menu (lib/micMenu), in the
+    // current wake word (lib/voiceWords): "Listen for “MindFlock”" by default.
+    const menu = code("lib/micMenu.ts");
+    expect(menu).toContain("label: wakeSwitchLabel(o.words)");
+    expect(menu).toContain("checked: !!o.prefs.wake");
+    expect(menu).toContain("onSelect: () => o.setWake(!o.prefs.wake)");
+    expect(tsx).toContain("setWake: setWakePref,");
     // The hint lives in Settings → Voice; why standby stopped is the row's tooltip.
     expect(src("components/settings/screens/Voice.tsx")).toContain("help={prefs.wake && wakeLine ? wakeLine : wakeSwitchHint(words)}");
-    expect(tsx).toContain('title={(prefs.wake && wake.line) || ""}');
+    expect(tsx).toContain('wakeLine: (prefs.wake && wake.line) || "",');
+    expect(menu).toContain("sub: o.wakeLine || undefined");
     expect(MIC).toContain('wake.on && !listening && "standby"');
     // Standby: a small still grey dot — no ring, no animation.
     const css = src("components/TopBarMic.css");

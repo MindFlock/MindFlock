@@ -107,7 +107,7 @@ export function RepoEnvironments({ value, onSave }: { value: readonly VerifyEnv[
           <div className="vf-env-acts">
             <button
               type="button"
-              className="test-btn"
+              className="btn btn-secondary"
               aria-label={"Remove the environment " + (r.name || "without a name")}
               onClick={() => {
                 const next = rows.filter((_, j) => j !== i);
@@ -121,7 +121,7 @@ export function RepoEnvironments({ value, onSave }: { value: readonly VerifyEnv[
         </div>
       ))}
       <div>
-        <button type="button" className="test-btn" onClick={() => setRows([...rows, blank()])}>
+        <button type="button" className="btn btn-secondary" onClick={() => setRows([...rows, blank()])}>
           + Add an environment
         </button>
       </div>

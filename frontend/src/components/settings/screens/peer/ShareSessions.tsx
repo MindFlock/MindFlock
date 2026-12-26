@@ -253,7 +253,7 @@ export function TheirSessions(props: { link: PeerLink; view: SessionsView }) {
               <span className="peer-grow">{theirsLine(t)}</span>
               <button
                 type="button"
-                className="test-btn"
+                className="btn btn-secondary"
                 title="Open it on your rail"
                 onClick={() => {
                   const row = rowOf(t.title);

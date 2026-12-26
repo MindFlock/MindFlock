@@ -136,7 +136,7 @@ export function JointCheck({
               <button
                 key={value}
                 type="button"
-                className={"test-btn peer-joint-answer-btn" + (result === value ? " on" : "")}
+                className={"btn btn-secondary peer-joint-answer-btn" + (result === value ? " on" : "")}
                 aria-pressed={result === value}
                 disabled={!!busy}
                 onClick={() => act("answer", () => answerStep(linkId, s.id, result === value ? "" : value))}
@@ -206,7 +206,7 @@ export function JointCheck({
             <button type="button" className="btn-primary" disabled={!!busy} onClick={save}>
               {busy === "write" ? "Saving…" : "Save behaviors"}
             </button>
-            <button type="button" className="test-btn" disabled={!!busy} onClick={() => setEditing(false)}>
+            <button type="button" className="btn btn-secondary" disabled={!!busy} onClick={() => setEditing(false)}>
               Cancel
             </button>
           </div>
@@ -224,7 +224,7 @@ export function JointCheck({
         <div className="peer-joint-actions">
           <button
             type="button"
-            className="test-btn"
+            className="btn btn-secondary"
             disabled={!!busy}
             onClick={() => {
               setDraft(stepsToLines(steps));
@@ -236,14 +236,14 @@ export function JointCheck({
           </button>
           <button
             type="button"
-            className="test-btn"
+            className="btn btn-secondary"
             disabled={!!busy || asking}
             onClick={() => act("ask", () => askCheck(linkId))}
           >
             {busy === "ask" ? "Asking…" : "Ask my agent"}
           </button>
           {myAgentSteps ? (
-            <button type="button" className="test-btn" disabled={!!busy} onClick={() => act("run", () => runCheck(linkId))}>
+            <button type="button" className="btn btn-secondary" disabled={!!busy} onClick={() => act("run", () => runCheck(linkId))}>
               {busy === "run" ? "Starting…" : "Check mine"}
             </button>
           ) : null}

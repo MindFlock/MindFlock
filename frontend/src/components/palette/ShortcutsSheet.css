@@ -43,18 +43,6 @@
   background: var(--panel);
 }
 
-.shortcuts-close {
-  cursor: pointer;
-  border: 0;
-  background: transparent;
-  color: var(--muted);
-  font-size: 15px;
-}
-
-.shortcuts-close:hover {
-  color: var(--text);
-}
-
 .shortcuts-body {
   padding: 12px 16px;
   display: grid;

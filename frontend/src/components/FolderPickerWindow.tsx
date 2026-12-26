@@ -182,6 +182,8 @@ export function FolderPickerWindow() {
       ref={rootRef}
       className="fpw"
       id="folder-picker"
+      // Opened from a dialog's Browse…: it stays reachable over it (ui/inert.ts).
+      data-keep-reachable=""
       role="dialog"
       aria-modal="false"
       aria-labelledby="fpw-title"
@@ -202,13 +204,13 @@ export function FolderPickerWindow() {
         </span>
         <button
           type="button"
-          className="fpw-close"
+          className="ui-dlg-x fpw-close"
           id="fpw-close"
           aria-label="Close"
-          title="Close without picking (Esc)"
+          title="Close without picking · Esc"
           onClick={() => closeFolderPicker(req.id)}
         >
-          <Icon name="x" size={14} />
+          <Icon name="x" size={16} />
         </button>
       </div>
       <div className="fpw-body">

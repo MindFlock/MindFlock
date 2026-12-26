@@ -136,6 +136,12 @@
   background: var(--panel-2);
 }
 
+/* A lane route while placing on the Canvas: its click is off (it goes onto
+   a session's line, still by drag), so it reads dimmed, as a disabled control. */
+.sky-catalog-card.is-off {
+  opacity: 0.55;
+}
+
 .sky-catalog-card.perch {
   border-color: color-mix(in srgb, var(--tone-attention) 45%, var(--border));
 }
@@ -295,9 +301,9 @@
   margin-top: auto;
 }
 
-/* Add: the secondary tier (.test-btn), shown on the picked card and under the
+/* Add: the secondary tier (.btn-secondary), shown on the picked card and under the
    pointer so a full grid stays calm. */
-.sky-catalog-add.test-btn {
+.sky-catalog-add.btn-secondary {
   flex: none;
   visibility: hidden;
 }
@@ -308,7 +314,7 @@
 }
 
 @media (hover: none) {
-  .sky-catalog-add.test-btn {
+  .sky-catalog-add.btn-secondary {
     visibility: visible;
   }
 }

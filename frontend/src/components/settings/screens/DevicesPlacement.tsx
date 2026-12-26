@@ -220,7 +220,7 @@ export function DevicesPlacement() {
             ))}
           </ul>
           <div className="devices-actions">
-            <button type="button" className="test-btn" id="placement-refresh" disabled={busy} onClick={() => void refresh()}>
+            <button type="button" className="btn btn-secondary" id="placement-refresh" disabled={busy} onClick={() => void refresh()}>
               {busy ? "Asking…" : "Ask the computers again"}
             </button>
           </div>
@@ -328,7 +328,7 @@ export function DevicesPlacement() {
                   />
                 </td>
                 <td>
-                  <button type="button" className="test-btn" onClick={() => saveRule(key, null)}>
+                  <button type="button" className="btn btn-secondary" onClick={() => saveRule(key, null)}>
                     Remove
                   </button>
                 </td>
@@ -349,7 +349,7 @@ export function DevicesPlacement() {
           </select>
           <button
             type="button"
-            className="test-btn"
+            className="btn btn-secondary"
             disabled={!newKey}
             onClick={() => {
               saveRule(newKey, { ...EMPTY_RULE, stays: true });

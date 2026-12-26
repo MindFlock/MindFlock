@@ -204,7 +204,7 @@ export function InviteSessions(props: {
               />
               <button
                 type="button"
-                className="test-btn"
+                className="btn btn-secondary"
                 id="peer-invite-copy-link"
                 disabled={inviteLeft <= 0}
                 onClick={() =>
@@ -228,7 +228,7 @@ export function InviteSessions(props: {
           <div className="set-row">
             <button
               type="button"
-              className="test-btn"
+              className="btn btn-secondary"
               id="peer-invite-copy"
               disabled={inviteLeft <= 0}
               onClick={() =>
@@ -238,11 +238,11 @@ export function InviteSessions(props: {
               Copy invite message
             </button>
             {inviteLeft > 0 ? (
-              <button type="button" className="test-btn" onClick={() => cancelInvite(invite.invite_id)}>
+              <button type="button" className="btn btn-secondary" onClick={() => cancelInvite(invite.invite_id)}>
                 Cancel invite
               </button>
             ) : (
-              <button type="button" className="test-btn" onClick={() => setInvite(null)}>
+              <button type="button" className="btn btn-secondary" onClick={() => setInvite(null)}>
                 Dismiss
               </button>
             )}
@@ -421,7 +421,7 @@ export function InviteSessions(props: {
                   {i.direct ? "Same-network invite" : "Invite"}
                   {opens} waiting · {inviteExpiryText(left)}
                 </span>{" "}
-                <button type="button" className="test-btn" onClick={() => cancelInvite(i.invite_id)}>
+                <button type="button" className="btn btn-secondary" onClick={() => cancelInvite(i.invite_id)}>
                   Cancel
                 </button>
               </li>

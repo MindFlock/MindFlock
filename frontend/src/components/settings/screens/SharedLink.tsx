@@ -59,7 +59,7 @@ function CopyButton({ text, what }: { text: string; what: string }) {
   return (
     <button
       type="button"
-      className="test-btn"
+      className="btn btn-secondary"
       onClick={() => copyText(text).then((ok) => toast(ok ? what + " copied" : "Copy failed"))}
     >
       Copy
@@ -268,7 +268,7 @@ export function SetupChecklist({
     <div className="sl-setup">
       <div className="sl-setup-head">
         <span className="set-label">Setup</span>
-        <button type="button" className="test-btn" disabled={busy} onClick={onRecheck}>
+        <button type="button" className="btn btn-secondary" disabled={busy} onClick={onRecheck}>
           {busy ? "Checking…" : "Re-check"}
         </button>
       </div>

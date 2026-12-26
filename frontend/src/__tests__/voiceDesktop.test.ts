@@ -1865,9 +1865,11 @@ describe("wiring", () => {
   it("opens its options on right-click and Shift+click: controls only, the rest in Settings → Voice", () => {
     expect(MIC).toContain("onContextMenu=");
     expect(MIC).toContain("e.shiftKey");
-    expect(MIC).toContain("Read replies aloud");
-    expect(MIC).toContain("<span>Click</span>");
-    expect(MIC).toContain("<span>Hold</span>");
+    // Its rows are a ui/Menu's (lib/micMenu).
+    const menu = src("lib/micMenu.ts");
+    expect(menu).toContain("Read replies aloud");
+    expect(menu).toContain('label: "Click to talk"');
+    expect(menu).toContain('label: "Hold to talk"');
     // The explainers and the diagnostics moved out of the popover.
     expect(MIC).not.toContain("openSettings(");
     expect(src("components/settings/screens/Voice.tsx")).toContain("{micDiagnostics()}");
@@ -1908,11 +1910,14 @@ describe("wiring", () => {
 
 
 describe("the voice options popover closes easily", () => {
-  it("has a close button, closes on a mic click, and watches pointerdown in the capture phase", () => {
-    expect(MIC_SRC).toContain('id="mic-pop-close"');
+  it("is a ui/Menu (Esc and a press outside close it, in the capture phase) and a mic click closes it", () => {
+    // ui/Menu's useDismiss watches pointerdown in the capture phase, so a
+    // click on a terminal pane (xterm keeps its pointer events) closes it.
+    expect(MIC_SRC).toContain("<Menu");
+    expect(MIC_SRC).toContain("onClose={() => setMenuOpen(false)}");
     expect(MIC_SRC).toContain("if (menuOpen) {\n              setMenuOpen(false);");
-    expect(MIC_SRC).toContain('document.addEventListener("pointerdown", onDown, true)');
-    expect(MIC_SRC).not.toContain('document.addEventListener("mousedown", onDown)');
+    expect(src("components/ui/placement.ts")).toContain('document.addEventListener("pointerdown", onDown, true);');
+    expect(MIC_SRC).not.toContain('id="mic-pop-close"');
   });
 });
 
@@ -2430,7 +2435,8 @@ describe("the push-to-talk hotkey", () => {
     expect(on).toContain("k.start(textField(document.activeElement))");
     expect(on).toContain("k.finish()");
     expect(blockFrom(MIC, "const start = (", "const finish = (")).toContain("voiceAudioCtx()");
-    expect(src("components/TopBarMic.tsx")).toContain('<span className="mic-pop-key"> {talkHotkey()}</span>');
+    expect(src("components/TopBarMic.tsx")).toContain("talkKey: talkHotkey(),");
+    expect(src("lib/micMenu.ts")).toContain('label: "Push to talk" + (o.talkKey ? " · " + o.talkKey : "")');
     expect(src("components/settings/screens/Voice.tsx")).toContain("Hotkey:");
   });
 });

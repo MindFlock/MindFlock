@@ -68,7 +68,7 @@
   flex: 1 1 12em;
 }
 
-.mobile-body .test-btn {
+.mobile-body .btn-secondary {
   white-space: nowrap;
 }
 
@@ -261,7 +261,7 @@ details.sl-fix[open]>*:not(summary) {
   color: var(--text);
 }
 
-.sl-snippet .test-btn {
+.sl-snippet .btn-secondary {
   flex: none;
 }
 

@@ -280,7 +280,7 @@ export function TestButton({
     <>
       <button
         type="button"
-        className="test-btn"
+        className="btn btn-secondary"
         disabled={state.testing}
         onClick={async () => {
           if (!result) setOwn({ testing: true });
@@ -630,7 +630,7 @@ export function GithubSetupCard({
       body: (
         <button
           type="button"
-          className={connected ? "btn-primary" : "test-btn"}
+          className={connected ? "btn-primary" : "btn btn-secondary"}
           id="ik-setup-repo"
           onClick={onPickRepo}
         >
@@ -923,7 +923,7 @@ export function useBusyAction(action: () => void | Promise<unknown>): [() => voi
  * so a click shows it was taken and can't be doubled. */
 export function RefreshButton({ id, onClick, busy }: { id?: string; onClick(): void; busy: boolean }) {
   return (
-    <button type="button" id={id} className="test-btn" onClick={onClick} disabled={busy}>
+    <button type="button" id={id} className="btn btn-secondary" onClick={onClick} disabled={busy}>
       {busy ? "Refreshing…" : "Refresh"}
     </button>
   );
@@ -1071,7 +1071,7 @@ function StartMenuButton({
       <button
         {...m.triggerProps}
         type="button"
-        className={(quiet ? "test-btn" : "btn-primary") + " pr-review-btn ik-start-more"}
+        className={(quiet ? "btn btn-secondary" : "btn-primary") + " pr-review-btn ik-start-more"}
         disabled={disabled}
         aria-label={"More ways to start " + reference}
         title="A route for this one only · Save as an idea · Skip"
@@ -1697,11 +1697,11 @@ export function WorkItemRow({
                 type="button"
                 className={
                   canReopen
-                    ? "test-btn ik-start-again"
+                    ? "btn btn-secondary ik-start-again"
                     : // It starts on its own anyway: Start is the quiet "now, not
                       // later" button, and the "will auto-start" chip carries the row.
                       willAutoStart
-                      ? "test-btn pr-review-btn ik-start-quiet"
+                      ? "btn btn-secondary pr-review-btn ik-start-quiet"
                       : "btn-primary pr-review-btn"
                 }
                 disabled={state === "starting"}

@@ -237,7 +237,7 @@ export function WaitingRow({
               <button
                 key={a.key}
                 type="button"
-                className={a.primary ? "btn-primary pr-review-btn" : "test-btn"}
+                className={a.primary ? "btn-primary pr-review-btn" : "btn btn-secondary"}
                 disabled={busy && a.key !== "open"}
                 title={a.title}
                 onClick={() => {
@@ -471,7 +471,7 @@ function BudgetRow({ w, runInfo }: { w: OutboxWaiting; runInfo?: RunInfo }) {
         {(w.actions || []).includes("stop") && runId && (
           <button
             type="button"
-            className="test-btn"
+            className="btn btn-secondary"
             disabled={busy}
             title="Cancel the team run — nothing new starts or ships; sessions and branches stay"
             onClick={() => go(() => cancelRun(runId, name))}
@@ -505,7 +505,7 @@ function ApproveButtons({
   return (
     <>
       {hasRow && (
-        <button type="button" className="test-btn" title="Open its Diff tab" onClick={() => openSession(w.title, "diff")}>
+        <button type="button" className="btn btn-secondary" title="Open its Diff tab" onClick={() => openSession(w.title, "diff")}>
           Diff
         </button>
       )}
@@ -656,7 +656,7 @@ function StopRouteButton({ id, busy, run, title = "Its session is closed — end
     <>
       <button
         type="button"
-        className="test-btn"
+        className="btn btn-secondary"
         disabled={busy}
         title={title}
         onClick={() => setAsking(true)}
@@ -722,7 +722,7 @@ function FlightYouRow({ w, row, shown }: { w: OutboxWaiting; row?: Instance; sho
                 <button
                   key={o.key}
                   type="button"
-                  className={o.primary ? "btn-primary pr-review-btn" : "test-btn"}
+                  className={o.primary ? "btn-primary pr-review-btn" : "btn btn-secondary"}
                   disabled={busy}
                   title={o.title}
                   onClick={() => void run(() => (o.key === "retry" ? stepRetry(fl.id, fl.step.id) : o.key === "fix" ? stepFix(fl.id, fl.step.id) : stepDone(fl.id, fl.step.id)))}
@@ -733,7 +733,7 @@ function FlightYouRow({ w, row, shown }: { w: OutboxWaiting; row?: Instance; sho
               {ask === "owed" && (
                 <button
                   type="button"
-                  className="test-btn"
+                  className="btn btn-secondary"
                   disabled={busy}
                   title={"Skip “" + fl.step.title + "” — the checks stay unconfirmed and the route goes on"}
                   onClick={() => void run(() => stepSkip(fl.id, fl.step.id))}
@@ -768,7 +768,7 @@ function FlightYouRow({ w, row, shown }: { w: OutboxWaiting; row?: Instance; sho
               )}
               <button
                 type="button"
-                className="test-btn"
+                className="btn btn-secondary"
                 disabled={busy}
                 title={"Skip “" + fl.step.title + "” — the route goes on without it"}
                 onClick={() => void run(() => stepSkip(fl.id, fl.step.id))}
@@ -780,7 +780,7 @@ function FlightYouRow({ w, row, shown }: { w: OutboxWaiting; row?: Instance; sho
           {fl && gone && <StopRouteButton id={fl.id} busy={busy} run={run} />}
           {fl && !gone && ask === "unread" && <StopRouteButton id={fl.id} busy={busy} run={run} title="End this route here — its session stays" />}
           {row && (
-            <button type="button" className="test-btn" onClick={() => openSession(w.title)}>
+            <button type="button" className="btn btn-secondary" onClick={() => openSession(w.title)}>
               Open <Icon name="external" size={12} />
             </button>
           )}
@@ -840,7 +840,7 @@ function FlightHaltedRow({ w, row, shown }: { w: OutboxWaiting; row?: Instance; 
         <div className="ob-acts">
           {fl &&
             remedies.map((r, i) => {
-              const cls = (i === 0 ? "btn-primary pr-review-btn" : "test-btn") + " ob-remedy-" + r;
+              const cls = (i === 0 ? "btn-primary pr-review-btn" : "btn btn-secondary") + " ob-remedy-" + r;
               if (r === "stop") return <StopRouteButton key={r} id={fl.id} busy={busy} run={run} />;
               if (r === "again")
                 return (
@@ -867,7 +867,7 @@ function FlightHaltedRow({ w, row, shown }: { w: OutboxWaiting; row?: Instance; 
               );
             })}
           {row && (
-            <button type="button" className="test-btn" onClick={() => openSession(w.title)}>
+            <button type="button" className="btn btn-secondary" onClick={() => openSession(w.title)}>
               Open <Icon name="external" size={12} />
             </button>
           )}
@@ -918,7 +918,7 @@ function FlightPausedRow({ w, row, shown }: { w: OutboxWaiting; row?: Instance; 
               </button>
               <button
                 type="button"
-                className="test-btn"
+                className="btn btn-secondary"
                 disabled={busy}
                 title={"Skip “" + (at || "this stop") + "” — the route goes on without it"}
                 // A skip alone leaves a paused route paused at the next stop:
@@ -931,7 +931,7 @@ function FlightPausedRow({ w, row, shown }: { w: OutboxWaiting; row?: Instance; 
           )}
           {fl && gone && <StopRouteButton id={fl.id} busy={busy} run={run} />}
           {row && (
-            <button type="button" className="test-btn" onClick={() => openSession(w.title)}>
+            <button type="button" className="btn btn-secondary" onClick={() => openSession(w.title)}>
               Open <Icon name="external" size={12} />
             </button>
           )}

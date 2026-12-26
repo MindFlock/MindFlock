@@ -318,3 +318,16 @@ export function prunedMessage(r: PruneResult): string {
   ];
   return bits.filter(Boolean).join(" · ");
 }
+
+/** What Refresh found, for the line beside it: "Up to date" when the same
+ * rows came back (in any order), else how many are new and how many went;
+ * "" when there was no list before to compare with (the first load). */
+export function refreshNote(before: readonly RecentRow[] | null | undefined, after: readonly RecentRow[]): string {
+  if (!before) return "";
+  const had = new Set(before.map((r) => r.id));
+  const has = new Set(after.map((r) => r.id));
+  const added = after.filter((r) => !had.has(r.id)).length;
+  const gone = before.filter((r) => !has.has(r.id)).length;
+  if (!added && !gone) return "Up to date";
+  return [added ? added + " new" : "", gone ? gone + " gone" : ""].filter(Boolean).join(" · ");
+}

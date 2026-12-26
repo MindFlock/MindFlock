@@ -1136,7 +1136,7 @@ export function TicketsTab({ gotoTab, focus, adding, startAdd, endAdd, draftStas
             <button
               type="button"
               id="ticketing-add"
-              className="test-btn"
+              className="btn btn-secondary"
               onClick={() => startAdd({ kind: null })}
             >
               + Add a ticket source
@@ -1286,7 +1286,7 @@ function StatePicker({
               }
             }}
           />
-          <button type="button" className="test-btn tk-state-add" disabled={!typed.trim()} onClick={addTyped}>
+          <button type="button" className="btn btn-secondary tk-state-add" disabled={!typed.trim()} onClick={addTyped}>
             Add
           </button>
         </span>

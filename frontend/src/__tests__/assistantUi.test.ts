@@ -187,8 +187,11 @@ describe("the mic's wiring (TopBarMic)", () => {
   it("turning it on warms the model and reads the talk level; Alt+M and the menu item toggle it", () => {
     expect(mic).toMatch(/assistant\.setMode\(true\);[\s\S]{0,200}warmAssistant\(\);\s*void refreshCfg\(true\);\s*loadAssistantTalk\(\);/);
     expect(mic).toContain("window.addEventListener(VOICE_ASSISTANT_EVENT, on);");
-    expect(mic).toContain('id="mic-assistant"');
-    expect(mic).toContain('"Talk to MindFlock"');
+    // The menu item is a ui/Menu row (lib/micMenu): checked while it is on.
+    const menu = code("lib/micMenu.ts");
+    expect(menu).toContain('id: "assistant"');
+    expect(menu).toContain('"Talk to MindFlock"');
+    expect(menu).toContain("onSelect: o.toggleAssistant");
     expect(mic).toContain("<AssistantStrip");
   });
 
