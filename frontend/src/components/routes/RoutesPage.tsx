@@ -278,7 +278,11 @@ export function RoutesPageView({ on, counts }: { on: RoutesTab; counts?: Record<
       {on === "canvas" ? (
         <CanvasView />
       ) : (
-        <div className="rp-body">{on === "running" ? <RunningTab /> : <SavedTab />}</div>
+        // The page's main area (the Canvas brings its own <main>): a key that
+        // opens Routes lands focus here, and a screen reader can jump to it.
+        <main className="rp-body" aria-label="Routes">
+          {on === "running" ? <RunningTab /> : <SavedTab />}
+        </main>
       )}
     </div>
   );

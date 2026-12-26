@@ -88,6 +88,15 @@ button {
   outline-offset: 1px;
 }
 
+
+
+/* A view's main area takes focus when a key opens the view or the control
+   that had focus goes away (lib/focusHome): its ring sits inside its edge,
+   where nothing clips it. */
+:is(main, [role="main"], .modal)[tabindex="-1"]:focus-visible {
+  outline-offset: -2px;
+}
+
 body {
   display: grid;
   /* --sidebar-w is written by App.tsx from the UI store (the sidebar's right
