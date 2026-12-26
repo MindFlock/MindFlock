@@ -14,6 +14,7 @@
  * SkyView). Given `open` it is controlled instead (the tests, a future host).
  * No window.prompt/alert/confirm: the desktop app has none. */
 
+import { stateWord } from "../../words";
 import { useState, type KeyboardEvent, type ReactNode } from "react";
 import { create } from "zustand";
 import { Dialog } from "../ui/Dialog";
@@ -24,7 +25,7 @@ import "./SkyGuide.css";
 
 export const SKY_GUIDE_SECTIONS = [
   { id: "start", title: "Start here" },
-  { id: "what", title: "What the Overview is for" },
+  { id: "what", title: "What the Canvas is for" },
   { id: "lines", title: "Routes, stops and wires" },
   { id: "stops", title: "Stops and saved routes" },
   { id: "bird", title: "The bird" },
@@ -32,7 +33,7 @@ export const SKY_GUIDE_SECTIONS = [
   { id: "grounded", title: "Routes on their own, and handoffs" },
   { id: "select", title: "Selection" },
   { id: "keys", title: "Tools and the keyboard" },
-  { id: "intake", title: "The Incoming work lane" },
+  { id: "intake", title: "The Incoming lane" },
   { id: "saved", title: "Where things are saved" },
 ] as const;
 
@@ -63,7 +64,7 @@ export const closeSkyGuide = () => useSkyGuide.getState().close();
 export function SkyGuideButton() {
   return (
     <span className="tour-btn-wrap" data-tour="sky-guide">
-      <button type="button" className="tour-btn" aria-label="Learn the Overview" title="Learn the Overview: the guide" onClick={() => openSkyGuide()}>
+      <button type="button" className="tour-btn" aria-label="Learn the Canvas" title="Learn the Canvas: the guide" onClick={() => openSkyGuide()}>
         ?
       </button>
     </span>
@@ -73,7 +74,7 @@ export function SkyGuideButton() {
 /** The keyboard table (Tools and the keyboard), exported for the test. */
 export const SKY_GUIDE_KEYS: readonly (readonly [string, string])[] = [
   ["V", "Select tool: routes move by their bars, a drag on empty space selects"],
-  ["H", "Pan tool: any drag pans the Overview, a click selects"],
+  ["H", "Pan tool: any drag pans the Canvas, a click selects"],
   ["Space (held)", "Pan with the mouse, in either tool"],
   ["0", "Fit every route, titles still readable"],
   ["1", "Fit the focused route to the window"],
@@ -84,8 +85,8 @@ export const SKY_GUIDE_KEYS: readonly (readonly [string, string])[] = [
   ["Esc", "Clear the selection, fold an open session, cancel a pick"],
   ["Ctrl+A", "Select every route"],
   ["Enter", "Open the focused route's session; on a stop, its dialog"],
-  ["Ctrl+Y", "Switch between Terminals and the Overview"],
-  ["Ctrl/Alt+N", "A new session on the Overview (double-click empty space does too)"],
+  ["Ctrl+Y", "Cycle Terminals, Routes and Needs you"],
+  ["Ctrl/Alt+N", "A new session on the Canvas (double-click empty space does too)"],
 ];
 
 // --- The sketches ----------------------------------------------------------
@@ -161,7 +162,7 @@ const SKETCHES: Record<SkyGuideSection, ReactNode> = {
     </Sketch>
   ),
   stops: (
-    <Sketch label="A saved route on the Overview: one group holding three stops, and its chip on the shelf with a dot per stop">
+    <Sketch label="A saved route on the Canvas: one group holding three stops, and its chip on the shelf with a dot per stop">
       <Box x={12} y={24} w={150} h={56} cls="sg-group" />
       <text className="sg-text" x={20} y={38}>Ticket to merge · 2 of 3</text>
       <Box x={20} y={46} w={40} h={24} cls="sg-done" />
@@ -221,7 +222,7 @@ const SKETCHES: Record<SkyGuideSection, ReactNode> = {
     </Sketch>
   ),
   intake: (
-    <Sketch label="The Incoming work lane folded to a row of sources, and expanded to show each waiting item with Run">
+    <Sketch label="The Incoming lane folded to a row of sources, and expanded to show each waiting item with Run">
       <Bar x={12} y={12} w={120} />
       <Box x={12} y={26} w={56} cls="sg-group" />
       <Box x={76} y={26} w={56} cls="sg-group" />
@@ -280,21 +281,21 @@ const WORDS: Record<SkyGuideSection, ReactNode> = {
         <b>{VISION_BREATH[0]}</b> {VISION_BREATH.slice(1).join(" ")}
       </p>
       <p>
-        The Overview is {SKY_LINE.charAt(0).toLowerCase() + SKY_LINE.slice(1)} The test for every stop: <b>{STOP_TEST.charAt(0).toLowerCase() + STOP_TEST.slice(1)}</b>
+        The Canvas is {SKY_LINE.charAt(0).toLowerCase() + SKY_LINE.slice(1)} The test for every stop: <b>{STOP_TEST.charAt(0).toLowerCase() + STOP_TEST.slice(1)}</b>
       </p>
       <ol className="sky-guide-start">
         <li><b>Each session has a route.</b> Its agent comes first; the stops after it run left to right, along the wires, once the agent's turn ends.</li>
         <li><b>+ adds a stop.</b> Click the <b>+</b> after the last stop, or drag <b>Agent</b>, <b>Wait for me</b>, <b>Ship</b>, <b>Verify</b>, <b>Wait</b> or <b>Loop</b> up from the shelf. Double-click empty space for a new session.</li>
         <li><b>Wire it.</b> Drag from a stop's round port onto another stop to move it there. Double-click a stop to edit it.</li>
         <li><b>The bird shows where the work is.</b> <b>Run</b> (or your next prompt) sets the route going and the bird moves along it. A <b>Wait for me</b> stop holds the route and shows under <b>Needs you</b> on the bell: press <b>Done</b> and it carries on.</li>
-        <li><b>Help.</b> The Overview's <b>?</b> opens this guide; the <kbd>?</kbd> key lists every shortcut.</li>
+        <li><b>Help.</b> The Canvas's <b>?</b> opens this guide; the <kbd>?</kbd> key lists every shortcut.</li>
       </ol>
     </>
   ),
   what: (
     <>
-      <p>The Overview is the main area's second view, for seeing where all the work is. Every session shows as its route — the same sessions as Terminals, with the same selection and the same open tabs; only the drawing changes. Terminals is for inside the work: talking to the agents.</p>
-      <p>Switch with <b>Terminals · Overview</b> on the top bar, or <kbd>Ctrl+Y</kbd>. The chips on the Overview's toolbar choose which routes show, and the find field jumps to one by name.</p>
+      <p>The Canvas is a view of Routes, for seeing where all the work is. Every session shows as its route — the same sessions as Terminals, with the same selection and the same open tabs; only the drawing changes. Terminals is for inside the work: talking to the agents.</p>
+      <p>Open it from the lower bar: <b>Routes › Canvas</b> (<kbd>Alt+R</kbd>); <kbd>Ctrl+Y</kbd> cycles Terminals, Routes and Needs you. The chips on the Canvas's toolbar choose which routes show, and the find field jumps to one by name.</p>
     </>
   ),
   lines: (
@@ -309,7 +310,7 @@ const WORDS: Record<SkyGuideSection, ReactNode> = {
     <>
       <p>A <b>stop</b> moves the work, checks the work, or asks you: <b>Agent</b> gives the session's agent a prompt and waits for its turn to settle, <b>Wait for me</b> holds the route until you press Done (it shows under <b>Needs you</b> meanwhile), <b>Ship</b> commits, pushes, opens or merges the PR, <b>Verify</b> has the session's own agent check its work — it comes up with its steps, runs them and shows evidence for each, and the route waits on you for what only a person can confirm, <b>Wait</b> waits a while or until a time of day, <b>Loop</b> sends the route back to an earlier stop, a number of times, every so often. <b>All stops…</b> on the shelf lists the rest, each with what it does.</p>
       <p>Open a stop and its form reads back what the route will do there, in one sentence, as you change it; each option says what it does, its default and its range. <b>If it fails</b> picks what a failure does: <b>Halt</b> stops the route there, red, for you to Run it again or Skip; <b>Let the agent fix it</b> hands the failure to the agent and runs the stop again (up to {FIX_ROUNDS} rounds, then it halts); <b>Skip</b> goes on as if the stop was not there; <b>Ask me</b> waits on you, showing the failure.</p>
-      <p>A <b>saved route</b> is a named route kept on the shelf — <i>Ticket to merge</i>, say — that you drag on whole. On the Overview it arrives as a <b>group</b>: one stop with its stops inside, run one by one, reading <i>2 of 3</i> while it does. Double-click it to see and change each of its stops.</p>
+      <p>A <b>saved route</b> is a named route kept on the shelf — <i>Ticket to merge</i>, say — that you drag on whole. On the Canvas it arrives as a <b>group</b>: one stop with its stops inside, run one by one, reading <i>2 of 3</i> while it does. Double-click it to see and change each of its stops.</p>
       <p>To change a saved route, right-click its chip on the shelf (or open its More menu in <b>All stops…</b>) and pick <b>Edit in Routes</b>: it opens in the route editor on Routes › Saved, where you change its stops (routes already running keep their own copy). The same menu renames, resets or deletes it, or picks what starts it.</p>
     </>
   ),
@@ -323,7 +324,7 @@ const WORDS: Record<SkyGuideSection, ReactNode> = {
   halt: (
     <>
       <p><b>Pause</b> (on the current stop, or a click on the bird) pauses the route where it is. <b>Add halt point</b> on a stop ahead makes it a halt point: the route pauses when it reaches that stop, before doing it, and the stop wears a pause badge; <b>Remove halt point</b> takes it off. <b>Carry on</b> goes on from a pause.</p>
-      <p>A <b>halted</b> route is different: a stop failed and its <b>If it fails</b> said Halt. It turns red and waits for <b>Run it again</b>, <b>Skip</b> or <b>Ask agent to fix</b> (the <b>Let the agent fix it</b> failure handling, run once by hand). A route that ended — finished, stopped, or left halted — offers <b>Run again</b> in its More menu: from where it stopped, or from another stop. An agent that went <b>Offline</b> shows a red <b>Offline</b> chip and a <b>Restart</b> button beside it: press Restart to relaunch the agent where it left off.</p>
+      <p>A <b>failed</b> route is different: a stop failed and its <b>If it fails</b> said to stop and ask you. It turns red and waits for <b>Run it again</b>, <b>Skip</b> or <b>Let the agent fix it</b>. A route that ended (finished, stopped, or left failed) offers <b>Run it again</b> in its More menu: from where it stopped, or from another stop. An agent that closed shows a red <b>{stateWord("offline")}</b> chip and a <b>Restart</b> button beside it: press Restart to start the agent again where it left off.</p>
       <p><b>Remove</b> (🗑, the menu, or <kbd>Delete</kbd>) takes a stop off at once, with <b>Undo</b> in the toast. Removing the stop the route is on asks first, then stops its work and pauses the route right before the next stop; Carry on goes into it. A finished route's stop asks too: removing it clears the whole finished route.</p>
     </>
   ),
@@ -348,16 +349,16 @@ const WORDS: Record<SkyGuideSection, ReactNode> = {
   ),
   intake: (
     <>
-      <p>The Incoming work lane, top left, holds work arriving by itself that hasn't started yet: one card per source — tickets, pull requests, issues — with the items in it. Each source says which route its items take.</p>
-      <p>Folded it is a row of sources; expand it (the arrow on its head, or double-click the head) to see every item with its <b>Run</b> button. Run starts a session on that item, and its route appears in the Overview.</p>
+      <p>The Incoming lane, top left, holds work arriving by itself that hasn't started yet: one card per source — tickets, pull requests, issues — with the items in it. Each source says which route its items take.</p>
+      <p>Folded it is a row of sources; expand it (the arrow on its head, or double-click the head) to see every item with its <b>Run</b> button. Run starts a session on that item, and its route appears on the Canvas.</p>
       <p>Drag the lane by its head like a route; Tidy puts it back.</p>
     </>
   ),
   saved: (
     <>
-      <p><b>The layout</b> — where each route sits, its sizes, the Incoming work lane's spot, the tool — is kept per computer, in this browser.</p>
+      <p><b>The layout</b> — where each route sits, its sizes, the Incoming lane's spot, the tool — is kept per computer, in this browser.</p>
       <p><b>Saved routes</b> live on the server and are synced across your computers, like templates.</p>
-      <p><b>Running routes</b> — the stops a session is running and where the bird is — stay on the machine that runs them, never synced.</p>
+      <p><b>A route as it runs</b> (the stop a session is on, and where the bird is) stays on the computer that runs it, never synced.</p>
     </>
   ),
 };
@@ -401,7 +402,7 @@ function SkyGuideBody({ start, onClose, portal }: { start: SkyGuideSection; onCl
       panelId="sky-guide-card"
       className="sky-guide-dlg"
       inline={!portal}
-      title="Learn the Overview"
+      title="Learn the Canvas"
       purpose="What each part is for and how to use it, one section at a time."
       onCancel={onClose}
     >

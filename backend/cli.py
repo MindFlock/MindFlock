@@ -23,7 +23,7 @@ Installed via ``[project.scripts]``::
     mindflock delete TITLE... [--yes]  # …and delete the worktree + branch (asks y/N)
     mindflock rm [--wipe] TITLE...     # alias: rm = close, rm --wipe = delete
     mindflock pause TITLE...      # stop the agent; the session stays in the sidebar
-    mindflock resume TITLE...     # get an agent going again: paused, offline or held offline
+    mindflock resume TITLE...     # get an agent going again: paused, closed or held closed
     mindflock open TITLE          # open the session workspace in the IDE
     mindflock events [--follow]   # print the /api/events stream
     mindflock msg TITLE "text…"   # message a session's agent (typed in when idle)
@@ -430,11 +430,11 @@ def _build_parser() -> argparse.ArgumentParser:
         "resume",
         parents=[server_opts],
         help="get sessions' agents going again: resume a paused one, start "
-        "one that is offline or held offline",
+        "one whose agent closed or is held closed",
         description="Get one or more sessions' agents going again on the "
         "running server, whatever stopped them: a paused session is resumed "
-        "in its worktree, a sleeping one is woken, and one whose agent is "
-        "offline or held offline is started (the Start button; it releases "
+        "in its worktree, a sleeping one is woken, and one whose agent closed "
+        "(or is held closed after a crash) is started (the Start button; it releases "
         "the hold). The conversation is resumed. A session that is already "
         "running is left alone. TITLE may be any unambiguous prefix.",
     )
@@ -829,8 +829,8 @@ def _build_parser() -> argparse.ArgumentParser:
     fl_again = fl_sub.add_parser(
         "again",
         parents=[server_opts_nested],
-        help="run an ended (stopped, halted or finished) route again, from the "
-        "stop it had reached",
+        help="Run it again: an ended (stopped, failed or finished) route, from "
+        "the stop it had reached",
     )
     fl_again.add_argument(
         "flight", metavar="ROUTE", help="route id (prefix ok) or its session"
@@ -850,11 +850,11 @@ def _build_parser() -> argparse.ArgumentParser:
     for verb, text in (
         ("done", "tick off the Wait for me stop the route waits on you at"),
         ("skip", "skip the route's current stop"),
-        ("retry", "run the route's failed (halted) stop again"),
-        ("resume", "Carry on: a paused route where it was, a halted one again"),
+        ("retry", "Run it again: the route's failed stop"),
+        ("resume", "Carry on: a paused route where it was, a failed one again"),
         ("pause", "Pause the route where it is"),
         ("jump", "Jump here: move the route to one of its stops"),
-        ("cancel", "Stop the route (its session stays)"),
+        ("cancel", "Stop: end the route (its session stays)"),
     ):
         p_verb = fl_sub.add_parser(verb, parents=[server_opts_nested], help=text)
         p_verb.add_argument(
@@ -1290,7 +1290,7 @@ def _build_parser() -> argparse.ArgumentParser:
 
     sub.add_parser(
         "token",
-        help="print this machine's access token (what another computer or the sign-in page asks for)",
+        help="print this computer's access token (what another computer or the sign-in page asks for)",
         description=(
             "Print the access token this machine's MindFlock server checks: "
             "MINDFLOCK_AUTH_TOKEN when set, else the one persisted in "
@@ -3057,7 +3057,7 @@ def _flight_needs(f: dict) -> Optional[Tuple[str, List[str]]]:
             why or "Verify needs you: confirm its steps in the app",
             ["confirm its steps in the app", "skip", "cancel"],
         )
-    return why or "waiting for you", ["done", "skip", "cancel"]
+    return why or "asks you", ["done", "skip", "cancel"]
 
 
 def _flight_action(action: str, fid: str) -> str:

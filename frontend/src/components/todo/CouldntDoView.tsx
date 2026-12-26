@@ -75,10 +75,10 @@ export function CouldntDoView({ onLeave, target = "", nonce = 0 }: { onLeave(): 
     <div className="todo-body cd-body" id="couldnt-do-view">
       <div className="todo-list" aria-label="Couldn’t do">
         <section className="todo-group cd-group">
-          <h3 className="todo-group-head mf-section-label">
+          <h2 className="todo-group-head mf-section-label">
             Couldn’t do
             <span className="todo-count">{items.length}</span>
-          </h3>
+          </h2>
           {summary && (
             <p className="cd-summary" id="couldnt-do-summary">
               {summary}

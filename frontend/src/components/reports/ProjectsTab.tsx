@@ -24,7 +24,7 @@ export function ProjectsTab() {
     if (data) setReportCsv("projects", "projects", projectsCsv(data.projects || []));
   }, [data]);
   if (!data && q.isLoading) return <Loading line="Counting each project…" />;
-  if (!data) return <Empty title="Couldn't load the projects" line={(q.error as Error)?.message || ""} action={{ label: "Retry", onClick: () => void q.refetch() }} />;
+  if (!data) return <Empty title="Couldn't load the projects" line={(q.error as Error)?.message || ""} action={{ label: "Try again", onClick: () => void q.refetch() }} />;
   return (
     <div className="rpt-tab" id="reports-projects">
       <ProjectsBody data={data} open={(name) => openReports("work", { project: name })} />
@@ -63,7 +63,7 @@ export function ProjectsBody({ data, open }: { data: ProjectsAnswer; open(name: 
         </table>
       </section>
       <div className="rpt-h-row">
-        <h3 className="rpt-h">Merged, by week</h3>
+        <h2 className="rpt-h">Merged, by week</h2>
         <span className="rpt-muted">{"the last " + (data.weeks || 8) + " weeks"}</span>
       </div>
       <div className="rpt-weeks">

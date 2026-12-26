@@ -19,7 +19,7 @@ export function SentBackTab() {
     if (sb) setReportCsv("sent-back", "sent-back", sentBackCsv(sb));
   }, [sb]);
   if (!sb && q.isLoading) return <Loading line="Reading your answers…" />;
-  if (!sb) return <Empty title="Couldn't load Sent back" line={(q.error as Error)?.message || ""} action={{ label: "Retry", onClick: () => void q.refetch() }} />;
+  if (!sb) return <Empty title="Couldn't load Sent back" line={(q.error as Error)?.message || ""} action={{ label: "Try again", onClick: () => void q.refetch() }} />;
   return (
     <div className="rpt-tab" id="reports-sent-back">
       <SentBackBody sb={sb} />
@@ -74,7 +74,7 @@ export function SentBackBody({ sb }: { sb: SentBack }) {
       )}
       {(sb.repos || []).length > 0 && (
         <>
-          <h3 className="rpt-h">Most sent back</h3>
+          <h2 className="rpt-h">Most sent back</h2>
           <section className="rpt-list">
             {sb.repos.map((r) => (
               <div key={r.repo} className="rpt-row rpt-sb-repo" title={r.repo}>
@@ -92,7 +92,7 @@ export function SentBackBody({ sb }: { sb: SentBack }) {
       )}
       {(sb.notes || []).length > 0 && (
         <>
-          <h3 className="rpt-h">In your words, when you sent work back</h3>
+          <h2 className="rpt-h">In your words, when you sent work back</h2>
           <section className="rpt-list">
             {sb.notes.map((n, i) => (
               <div key={i} className="rpt-row rpt-sb-note">

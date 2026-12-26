@@ -1,0 +1,174 @@
+"""scripts/qa/press_everything.py: the crawl that presses every control (T-124).
+
+The browser part needs a scratch app and Chrome (run it by hand, see
+docs/qa/1.0-ux-sweep.md); these tests pin the parts that decide what it is
+allowed to do: nothing that leaves the computer or restarts the server is
+sent, controls that change the fleet are pressed last, a setting a press
+wrote is put back, and the summary counts what the runs say.
+"""
+
+from __future__ import annotations
+
+import importlib.util
+import json
+import sys
+from pathlib import Path
+
+import pytest
+
+_SCRIPT = Path(__file__).resolve().parents[2] / "scripts" / "qa" / "press_everything.py"
+_spec = importlib.util.spec_from_file_location("qa_press_everything", _SCRIPT)
+qa = importlib.util.module_from_spec(_spec)
+sys.modules["qa_press_everything"] = qa
+_spec.loader.exec_module(qa)
+
+
+@pytest.mark.parametrize(
+    "path",
+    [
+        "/api/server/restart",
+        "/api/self/restart/engine",
+        "/api/update/start",
+        "/fleet/update/apply",
+        "/api/voice/install-local",
+        "/drivers/install",
+        "/api/setup/agent",
+        "/github/device/start",
+        "/api/remote-login",
+        "/api/feedback/send",
+        "/api/peer/join",
+        "/api/devices/anywhere/invite",
+        "/api/instances/flaky-ci/push-branch",
+        "/api/instances/flaky-ci/make-pr",
+        "/api/instances/flaky-ci/merge-pr",
+        "/api/tickets/merge",
+        "/api/mobile/push/test",
+    ],
+)
+def test_requests_that_leave_the_computer_are_stopped(path):
+    assert qa.OUTWARD.search(path), path
+
+
+@pytest.mark.parametrize(
+    "path",
+    ["/api/settings", "/api/prefs", "/api/instances/flaky-ci/send", "/api/away/here"],
+)
+def test_local_requests_go_through(path):
+    assert not qa.OUTWARD.search(path), path
+
+
+@pytest.mark.parametrize(
+    "name",
+    [
+        "Close session",
+        "Delete unused worktrees",
+        "Sleep idle sessions",
+        "Wake",
+        "Restart",
+        "Start anyway",
+        "Sure, just this once",
+    ],
+)
+def test_controls_that_change_the_fleet_are_pressed_last(name):
+    assert qa.DESTRUCTIVE.search(name), name
+
+
+@pytest.mark.parametrize(
+    "name", ["New session", "Open Settings", "Display", "Notifications", "Close"]
+)
+def test_ordinary_controls_are_pressed_in_the_first_pass(name):
+    assert not qa.DESTRUCTIVE.search(name), name
+
+
+@pytest.mark.parametrize(
+    "name",
+    [
+        "Push",
+        "Open a PR",
+        "Merge and delete sc-41",
+        "Sign in",
+        "Install",
+        "Send feedback",
+    ],
+)
+def test_outward_controls_stop_at_their_confirm_step(name):
+    assert qa.OUTWARD_NAME.search(name), name
+
+
+def test_a_setting_a_press_wrote_is_put_back():
+    snap = {
+        "ui": {"accent": "", "surface": "swallow"},
+        "general": {"serve_mode": "local"},
+    }
+    body = {
+        "ui": {"accent": "oriole", "font": "big"},
+        "general": {"serve_mode": "tailscale"},
+    }
+    assert qa.put_back(body, snap) == {
+        "ui": {"accent": "", "font": ""},
+        "general": {"serve_mode": "local"},
+    }
+
+
+def test_names_lose_their_clocks_and_session_titles():
+    assert (
+        qa.norm("billing-export, waiting 3 minutes", ["billing-export"])
+        == "‹s›, waiting # minutes"
+    )
+
+
+def test_the_summary_counts_runs_and_lists_the_marked_presses(tmp_path):
+    run = {
+        "scenario": "v1-fleet",
+        "width": 1440,
+        "surface": "web",
+        "found": 7,
+        "presses": [
+            {
+                "view": "terminals",
+                "via": [],
+                "role": "button",
+                "name": "New session",
+                "cls": "btn btn-primary",
+                "outcome": "layer",
+                "marks": [],
+            },
+            {
+                "view": "terminals",
+                "via": ["More"],
+                "role": "menuitem",
+                "name": "Refresh",
+                "cls": "mf-mrow",
+                "outcome": "nothing",
+                "marks": ["a"],
+                "detail": "nothing visible",
+            },
+            {
+                "view": "terminals",
+                "via": [],
+                "role": "button",
+                "name": "Refresh",
+                "cls": "btn btn-ghost",
+                "outcome": "changed",
+                "marks": ["b"],
+                "errors": ["HTTP 404 GET /x"],
+            },
+            {
+                "view": "terminals",
+                "via": [],
+                "role": "button",
+                "name": "Close session",
+                "cls": "kill",
+                "outcome": "skipped",
+                "marks": [],
+            },
+        ],
+    }
+    p = tmp_path / "run.json"
+    p.write_text(json.dumps(run))
+    md = qa.summarize([str(p)])
+    assert "| v1-fleet 1440 px | 1 | 7 | 4 | 3 | 1 | 1 | 1 | 0 | 0 | 0 |" in md
+    assert "More › Refresh | a |" in md
+    assert "HTTP 404 GET /x" in md
+    # The same name drawn two ways is a candidate for "looks different elsewhere".
+    assert "| Refresh | btn btn-ghost, mf-mrow |" in md

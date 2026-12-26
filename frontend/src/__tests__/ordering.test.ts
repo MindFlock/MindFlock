@@ -176,7 +176,7 @@ describe("attentionItems", () => {
     // The words are lib/sessionState's labels — the same ones the row's chip
     // and the toast use.
     expect(items.map((i) => [i.p, i.title, i.reason])).toEqual([
-      [0, "clar1", "Question"],
+      [0, "clar1", "Asks you"],
       [1, "broken1", "Pre-commit failed at lint"],
       [2, "checkfail1", "Checks failing"],
       [3, "pushed1", "pushed — ready for PR"],

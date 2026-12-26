@@ -34,6 +34,7 @@ import { createPortal } from "react-dom";
 import { useUi } from "../../state/store";
 import { TOURS } from "../../lib/tours";
 import "./CoachTour.css";
+import { motionReduced } from "../../lib/motion";
 
 export interface CoachStep {
   /** CSS selector (a list is fine: first match wins); "" = nothing to point at. */
@@ -211,12 +212,7 @@ function whollyShown(el: HTMLElement): boolean {
 }
 
 function reducedMotion(): boolean {
-  if (useUi.getState().reduceMotion) return true;
-  try {
-    return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-  } catch {
-    return false;
-  }
+  return useUi.getState().reduceMotion || motionReduced();
 }
 
 /** Bring a step's target into view: the first visible match, or else the

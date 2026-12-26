@@ -22,6 +22,11 @@ import { queryClient } from "../state/queries";
 import { displayName, useUi } from "../state/store";
 import { copyText } from "./clipboard";
 import { errMsg } from "./format";
+// A static import although sessionActions reaches this module (through
+// terminals): selectSession is only called at run time, when both modules
+// are loaded. An `import()` here made sessionActions a lazy entry of its own,
+// which splits app.js (lazyPages.ts says why).
+import { selectSession } from "./sessionActions";
 
 export type HubKind = "image" | "text" | "file";
 
@@ -731,7 +736,6 @@ export function download(it: HubItem): void {
 /** Open a session's Queue tab (a queued send's "Open queue"). */
 export async function openQueue(title: string): Promise<void> {
   useUi.getState().setLastTab(title, "queue");
-  const { selectSession } = await import("./sessionActions");
   selectSession(title);
 }
 
@@ -779,8 +783,7 @@ export async function putInPrompt(
     if (opts.focus) {
       // The person types next, in that session: the drawer would cover it.
       useHubUi.getState().setOpen(false);
-      const { selectSession } = await import("./sessionActions");
-      selectSession(title);
+          selectSession(title);
     }
     flashTarget(title);
     return true;

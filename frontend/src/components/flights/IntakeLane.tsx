@@ -80,7 +80,7 @@ export interface IntakeLaneProps {
 }
 
 /** The folded rail's words when the narrow Sky folded it (not the person). */
-export const LANE_AUTO_FOLDED = "Incoming work folded to make room on a narrow Overview";
+export const LANE_AUTO_FOLDED = "Incoming folded to make room on a narrow Canvas";
 
 /** Per browser: whether the person folded the lane to its rail. */
 const COLLAPSED_LS_KEY = "mf_sky_lane_collapsed";
@@ -220,8 +220,8 @@ function Block({
         <button
           type="button"
           className="sky-lane-more"
-          aria-label={"Open " + block.label + " in Incoming work"}
-          title="Open this source in Incoming work"
+          aria-label={"Open " + block.label + " in Incoming"}
+          title="Open this source in Incoming"
           onClick={() => useUi.getState().openDialogFor("intake", block.target)}
         >
           <Icon name="more" size={14} />
@@ -367,7 +367,7 @@ export function IntakeLane({ rows, plans, onFly, width = 260, height, zoom = 1, 
       <nav
         ref={rootRef}
         className="sky-lane sky-lane-rail"
-        aria-label="Incoming work"
+        aria-label="Incoming"
         data-collapsed="true"
         data-auto={autoFolded ? "" : undefined}
         title={[autoFolded ? LANE_AUTO_FOLDED : "", moveHint].filter(Boolean).join(" · ") || undefined}
@@ -394,7 +394,7 @@ export function IntakeLane({ rows, plans, onFly, width = 260, height, zoom = 1, 
   }
 
   return (
-    <nav ref={rootRef} className="sky-lane" aria-label="Incoming work" data-open={open ? "" : undefined} style={{ width: frameNow.w, height: frameNow.h > 0 ? frameNow.h : undefined }}>
+    <nav ref={rootRef} className="sky-lane" aria-label="Incoming" data-open={open ? "" : undefined} style={{ width: frameNow.w, height: frameNow.h > 0 ? frameNow.h : undefined }}>
       <div
         className="sky-lane-head"
         data-sky-head
@@ -406,7 +406,7 @@ export function IntakeLane({ rows, plans, onFly, width = 260, height, zoom = 1, 
           onToggleOpen();
         }}
       >
-        <span className="sky-lane-title">Incoming work</span>
+        <span className="sky-lane-title">Incoming</span>
         {total > 0 && <span className="fl-count">{total}</span>}
         {onToggleOpen && (
           <button
@@ -428,7 +428,7 @@ export function IntakeLane({ rows, plans, onFly, width = 260, height, zoom = 1, 
         <p className="sky-lane-empty muted">
           No sources yet.{" "}
           <button type="button" className="linklike" onClick={() => useUi.getState().openDialogFor("intake")}>
-            Incoming work ›
+            Incoming ›
           </button>
         </p>
       ) : (
@@ -443,6 +443,20 @@ export function IntakeLane({ rows, plans, onFly, width = 260, height, zoom = 1, 
           tabIndex={0}
           data-no-drag
           aria-label="Resize the intake lane"
+          // A focusable separator says where it is and moves by keys too:
+          // ← → the width, ↑ ↓ the height, 20 px a press (SPEC §15.1).
+          aria-orientation="vertical"
+          aria-valuenow={frameNow.w}
+          aria-valuemin={200}
+          onKeyDown={(e) => {
+            const dw = e.key === "ArrowRight" ? 20 : e.key === "ArrowLeft" ? -20 : 0;
+            const dh = e.key === "ArrowDown" ? 20 : e.key === "ArrowUp" ? -20 : 0;
+            if (!onResize || (!dw && !dh)) return;
+            e.preventDefault();
+            e.stopPropagation();
+            const h = height ?? (rootRef.current ? rootRef.current.offsetHeight : 320);
+            onResize(Math.max(200, width + dw), Math.max(160, h + dh));
+          }}
           title="Drag to resize the intake lane"
           onPointerDown={resizeDown}
           onPointerMove={resizeMove}

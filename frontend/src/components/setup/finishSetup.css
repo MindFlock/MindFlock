@@ -42,7 +42,9 @@
   font-size: var(--fs-sm);
   font-weight: var(--fw-regular);
   white-space: nowrap;
-  overflow: hidden;
+  /* Cut sideways only, so its 28 px hit area (styles/base.css) shows. */
+  overflow-x: clip;
+  overflow-y: visible;
   cursor: pointer;
 }
 #setup-chip .fs-chip-words {

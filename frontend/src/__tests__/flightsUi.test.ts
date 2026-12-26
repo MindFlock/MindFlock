@@ -204,7 +204,7 @@ describe("a flight's card", () => {
     const pending = html.slice(html.indexOf('data-node="stop:s4"'));
     expect(pending).toContain('aria-label="Actions for Merge"');
     expect(pending).toContain(">Jump here</button>");
-    expect(html).toContain(">Stop the route</button>");
+    expect(html).toContain(">Stop</button>");
   });
 
   it("a halted flight offers Run it again, not Done", () => {
@@ -362,7 +362,7 @@ describe("the pane's Flight tab: the session diagram", () => {
   });
 });
 
-describe("the Overview", () => {
+describe("the Canvas", () => {
   /** The sky view — `sky/<title>`: on that session alone. */
   const render = (target: "sky" | `sky/${string}`) => {
     const one = target.startsWith("sky/") ? target.slice(4) : "";
@@ -405,7 +405,7 @@ describe("the Overview", () => {
     expect(html).toContain('data-tour="sky-line"');
   });
 
-  it("the Overview view: the main area, every session a line with the bird on its active box — hidden helpers left out", () => {
+  it("the Canvas view: the main area, every session a line with the bird on its active box — hidden helpers left out", () => {
     const html = render("sky");
     // The drawer starts folded to its tab: neutral, what needs you is the
     // Needs you view's (T-046).
@@ -508,7 +508,7 @@ describe("no native <select> in Flights", () => {
   });
 });
 
-describe("a source's flyway chips (on Incoming work's source cards)", () => {
+describe("a source's flyway chips (on Incoming's source cards)", () => {
   const PLANS: FlightPlan[] = [
     { ...PLAN, id: "builtin:ticket", name: "Ticket to merge" },
     { ...PLAN, id: "p_mine", name: "Mine", builtin: false },
@@ -525,7 +525,7 @@ describe("a source's flyway chips (on Incoming work's source cards)", () => {
     expect(planChoices(PLANS, "tickets", "p_gone").at(-1)).toEqual({ value: "p_gone", label: "p_gone (not found)" });
   });
 
-  it("is ONE \"Route\" control: the rungs, a divider, the saved stops, Edit in the Overview…, and the stops it resolves to", () => {
+  it("is ONE \"Route\" control: the rungs, a divider, the saved stops, Edit on the Canvas…, and the stops it resolves to", () => {
     const html = withClient(
       createElement(PlanSelect, { kind: "tickets", target: "sc", depth: "push", plan: "p_mine", onChange: () => {}, className: "tk-depth", field: { attr: "data-tk-field" } }),
       (c) => c.setQueryData(["flight-plans"], PLANS)
@@ -538,7 +538,7 @@ describe("a source's flyway chips (on Incoming work's source cards)", () => {
     expect(html).toMatch(/<button type="button" role="radio" aria-checked="true" class="fl-pick fl-reach-plan on"[^>]*data-value="plan:p_mine">Mine<\/button>/);
     expect(html).toMatch(/aria-checked="false" class="fl-pick" data-value="push">Push</);
     expect(html).toContain('class="fl-reach-sep"');
-    expect(html).toContain(">Edit in the Overview…</button>");
+    expect(html).toContain(">Edit on the Canvas…</button>");
     expect(html).not.toContain("Fast-track");
     expect(html).not.toContain("<select");
     // A rung: its chip on, and the ladder in words underneath.
@@ -554,7 +554,7 @@ describe("a source's flyway chips (on Incoming work's source cards)", () => {
       (c) => c.setQueryData(["flight-plans"], null)
     );
     expect(none).toMatch(/aria-checked="true" class="fl-pick on" data-value="leave">Agent only</);
-    expect(none).not.toContain("Edit in the Overview");
+    expect(none).not.toContain("Edit on the Canvas");
     // A card the server doesn't hold yet can't open its editor.
     const draft = withClient(
       createElement(PlanSelect, { kind: "tickets", target: "", depth: "", plan: "", onChange: () => {}, field: { attr: "data-tk-field" } }),

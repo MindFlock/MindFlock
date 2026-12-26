@@ -68,7 +68,7 @@ export function cardMenuItems(plan: TestPlan, ctx: CardMenuCtx): CardMenuItem[] 
     items.push({ key: "watch", label: "Open the agent verifying", title: "Open " + watch + " as a pane — closing it doesn't stop Verify" });
   if (running) items.push({ key: "cancel", label: "Stop verifying", title: "Stop the agent — what it found so far is kept" });
   if (ctx.session) {
-    items.push({ key: "session", label: "Open the work session", title: "Show " + ctx.session.title + " in the Overview" });
+    items.push({ key: "session", label: "Open the work session", title: "Show " + ctx.session.title + " on the Canvas" });
     items.push({ key: "diff", label: "View diff", title: "Show what changed on " + (plan.branch || "this branch") });
     items.push({ key: "risk", label: "What could break", title: "Open the map on what imports these changes" });
     if (ctx.session.pr_url) items.push({ key: "pr", label: "Open PR", title: ctx.session.pr_url, external: true });

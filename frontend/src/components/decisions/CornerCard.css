@@ -110,3 +110,42 @@
 :root:has(.corner-card[data-place="bottom"]) .ui-toasts {
   bottom: calc(var(--lower-bar-h) + var(--s3) + var(--corner-card-h, 0px) + var(--s2));
 }
+
+/* A narrow window (1280 px at 200 % zoom is 640 px): the card and the toasts
+ * above it leave the work readable. Narrower, a two-line headline, one line
+ * of help (its whole sentence in the tooltip), never taller than the room
+ * between the bars; what does not fit scrolls inside the card. */
+@media (max-width: 720px) {
+  .corner-card {
+    width: 280px;
+    /* One column no wider than the card: the foot's one-line help would
+       otherwise widen it to its full sentence and push the answers off. */
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--s1);
+    padding: var(--s2) var(--s2) var(--s1);
+    max-height: calc(100vh - var(--upper-bar-h) - var(--lower-bar-h) - 2 * var(--s3));
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+  .corner-headline {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    overflow: hidden;
+  }
+  .corner-foot {
+    gap: var(--s2);
+    padding-top: var(--s1);
+  }
+  .corner-foot > span:first-child {
+    flex: 1 1 auto;
+    min-width: 0;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .corner-foot > .btn {
+    flex: none;
+  }
+}

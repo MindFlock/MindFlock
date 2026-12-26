@@ -64,7 +64,11 @@ def test_home_folds_it_with_todo_into_the_summary_line():
 def test_refreshes_with_home_and_on_the_event():
     js = MOBILE.read_text()
     home = js[js.index("  function flockHome(") : js.index("  var FLOCK_CLEARED_MS")]
-    assert "window.MindFlockHomeReview.refresh();" in home
+    # Read after every poll of the list, beside Home's other parts.
+    side = js[js.index("  function flockSideReads(") :][:900]
+    assert "window.MindFlockHomeReview.refresh();" in side
+    poll = js[js.index("  function poll(") :]
+    assert "    flockSideReads();" in poll[: poll.index("  function schedulePoll(")]
     # A note being typed holds Home's redraw.
     assert "window.MindFlockHomeReview.holding()" in home
     on_event = js[js.index("  voice.onEvent = function (f) {") :][:600]
@@ -224,7 +228,7 @@ function check(name, ok, info) { out.push((ok ? "PASS " : "FAIL ") + name + (ok 
       expanded: host.querySelector(".fl-rv-title").getAttribute("aria-expanded"),
     };
   });
-  check("group shows with its header and count", !s.hidden && s.head === "Ready to check1" && s.rows === 1, s);
+  check("group shows with its header and count", !s.hidden && s.head === "To check1" && s.rows === 1, s);
   check("row: title", s.title === "Fix the login redirect loop", s);
   check("row: session, diff, PR, proof", s.meta.includes("Auth fix") && s.meta.includes("+120 −8 · 4 files") &&
         s.meta.includes("PR #512") && s.meta.includes("2 of 3 checked") && s.meta.includes("1 failed"), s);

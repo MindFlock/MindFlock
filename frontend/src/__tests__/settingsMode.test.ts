@@ -240,7 +240,7 @@ describe("advanced controls on basic screens are folded", () => {
 
 // Two layers (the usability study, E07/E11): each nav item keeps its plain
 // label; the precise term a programmer looks for rides its tooltip, with the
-// lede. Connections leads with GitHub and points to Incoming work.
+// lede. Connections leads with GitHub and points to Incoming.
 describe("the nav's two layers", () => {
   it("a plain label, the precise term and the lede in its tooltip", () => {
     expect(navTitle({ label: "Connections", term: "GitHub & trackers", lede: "X." })).toBe("Connections (GitHub & trackers) — X.");
@@ -253,11 +253,11 @@ describe("the nav's two layers", () => {
     expect(nav).toMatch(/data-section="health"[^>]*>[\s\S]*?<span class="set-nav-label">Health<\/span><\/button>/);
   });
 
-  it("Connections points a tracker to Incoming work", () => {
+  it("Connections points a tracker to Incoming", () => {
     const c = src("components/settings/screens/Connections.tsx");
     expect(c).toContain('id="connections-incoming-door"');
     expect(c).toContain('onClick={() => deps.openDialogFor("intake", "tickets")}');
-    expect(c).toContain('title="Tickets, PRs and issues come in through Incoming work"');
+    expect(c).toContain('title="Tickets, PRs and issues come in through Incoming"');
     expect(c).toContain("Connect a tracker ›");
   });
 });

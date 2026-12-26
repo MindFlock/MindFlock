@@ -812,7 +812,7 @@ export function SkyLine(p: SkyLineProps): JSX.Element {
         setView("grid");
       },
     },
-    { key: "only", label: "Show only this route", title: "This session: one route, filling the Overview", onSelect: () => showInSky(p.title) },
+    { key: "only", label: "Show only this route", title: "This session: one route, filling the Canvas", onSelect: () => showInSky(p.title) },
     ...(folds
       ? [{ key: "flown", label: foldFlown ? "Show finished stops" : "Fold finished stops", title: "The stops this route has already run: each on its own, or one pill", className: "skl-mi-group", onSelect: () => setFoldFlown((x) => !x) }]
       : []),
@@ -1029,7 +1029,7 @@ export function SkyLine(p: SkyLineProps): JSX.Element {
           </span>
         )}
         {p.layout.pinned && (
-          <span className="skl-pin" title="Pinned: the Overview's layout leaves this route where you put it" aria-label="Pinned">
+          <span className="skl-pin" title="Pinned: the Canvas's layout leaves this route where you put it" aria-label="Pinned">
             📌
           </span>
         )}

@@ -111,7 +111,7 @@ export function NewTicketPane({ onClose, brief: firstBrief = "" }: { onClose?: (
     ? ""
     : (status.desired ?? status.running)
       ? "Auto-start is on for tickets: once this ticket is in one of its source's auto-start states, a session starts on its own."
-      : "Auto-start is off for tickets. Start it from Incoming work → Tickets.";
+      : "Auto-start is off for tickets. Start it from Incoming › Arrived › Tickets.";
   const [sourcesError, setSourcesError] = useState("");
   const [source, setSource] = useState("");
   // New's "File it as a ticket…" hands over the box's words as the brief.
@@ -232,7 +232,7 @@ export function NewTicketPane({ onClose, brief: firstBrief = "" }: { onClose?: (
             File another
           </button>
           <button className="btn btn-secondary" type="button" onClick={() => openDialogFor("intake", "tickets")}>
-            Open Incoming work
+            Open Incoming
           </button>
           <button className="btn btn-primary" type="button" onClick={closeDialog}>
             Done
@@ -248,11 +248,11 @@ export function NewTicketPane({ onClose, brief: firstBrief = "" }: { onClose?: (
       <div className="nt-pane nt-empty">
         <p className="nt-note">
           No ticketing source is connected, so there is nowhere to file a ticket.
-          Connect one under Incoming work → Tickets and this tab will use it.
+          Connect one under Incoming › Arrived › Tickets and this tab will use it.
         </p>
         <div className="modal-actions">
           <button className="btn btn-primary" type="button" onClick={() => openDialogFor("intake", "tickets")}>
-            Open Incoming work
+            Open Incoming
           </button>
         </div>
       </div>
@@ -313,7 +313,7 @@ export function NewTicketPane({ onClose, brief: firstBrief = "" }: { onClose?: (
             className="linklike"
             onClick={() => setSourcesTry((n) => n + 1)}
           >
-            Retry
+            Try again
           </button>
         </p>
       ) : (
@@ -371,7 +371,7 @@ export function NewTicketPane({ onClose, brief: firstBrief = "" }: { onClose?: (
               ? "Still writing…"
               : "Filing…"
             : draft
-              ? "Retry"
+              ? "Try again"
               : "Create ticket"}
         </button>
       </div>

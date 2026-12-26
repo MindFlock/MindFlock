@@ -14,7 +14,7 @@ vi.mock("../api/client", async (orig) => ({
   api: (...a: unknown[]) => api(...a),
 }));
 
-const { PathCandidates, PathField, browseNames, remoteCompletionTitle } = await import("../components/PathField");
+const { PATH_FIELD_WAY_OUT, PathCandidates, PathField, browseNames, remoteCompletionTitle } = await import("../components/PathField");
 
 const PATHFIELD = code("components/PathField.tsx");
 const CSS = src("components/PathField.css");
@@ -38,6 +38,27 @@ describe("the field", () => {
     );
     expect(html).toContain('title="' + remoteCompletionTitle("mac-mini") + '"');
     expect(remoteCompletionTitle("mac-mini")).toMatch(/this computer only.*mac-mini/);
+  });
+
+  it("says its way out in its hint: Tab completes, so Shift+Tab (Esc first) leaves", () => {
+    // Tab completes the path, so Tab alone may never leave the field: its
+    // accessible description says the way out, in 80 characters or fewer
+    // (docs/qa/1.0-a11y.md, fault 11).
+    const html = renderToStaticMarkup(
+      createElement(PathField, { id: "ws", value: "~/pro", onChange: () => undefined, "aria-describedby": "own-help" })
+    );
+    const by = html.match(/<input[^>]*aria-describedby="([^"]+)"/);
+    expect(by).not.toBeNull();
+    const ids = by![1].split(" ");
+    expect(ids[0]).toBe("own-help"); // the caller's own help is kept, first
+    const hint = html.match(new RegExp('<span id="' + ids[1] + '" hidden="">([^<]*)</span>'));
+    expect(hint && hint[1]).toBe(PATH_FIELD_WAY_OUT);
+    expect(PATH_FIELD_WAY_OUT.length).toBeLessThanOrEqual(80);
+    expect(PATH_FIELD_WAY_OUT).toMatch(/^Tab completes .*Shift\+Tab leaves.*Esc first/);
+    // Another computer's field skips completion: no way out to say.
+    const remote = renderToStaticMarkup(createElement(PathField, { value: "/srv", device: "mac-mini", onChange: () => undefined }));
+    expect(remote).not.toContain("aria-describedby");
+    expect(remote).not.toContain(PATH_FIELD_WAY_OUT);
   });
 
   it("lets a caller's own title win", () => {

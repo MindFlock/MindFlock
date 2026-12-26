@@ -103,7 +103,7 @@ describe("a stop that can't change", () => {
     const html = render({ node: perch, def: YOU, onRemove: () => {}, onDone: () => {}, onSkip: () => {}, onToggleHalt: () => {} });
     expect(html).toContain("<strong>Wait for me</strong>");
     expect(html).toContain("stop-dialog-perch");
-    expect(html).toContain(">Your turn<");
+    expect(html).toContain(">Asks you<");
     // Flow polish: a stop waiting on you leads with its remedies (under the
     // chip), then Remove at the foot (the × closes).
     expect(buttons(html.replace(/<div class="rt-seg" role="group" aria-label="If it fails">.*?<\/div>/, "")).filter((b) => ["Remove", "Done", "Run it again", "Skip", "Close"].includes(b))).toEqual(["Done", "Skip", "Remove"]);

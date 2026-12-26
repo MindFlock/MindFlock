@@ -203,7 +203,7 @@ export function LandingStrip({ data, error = "", width, height, zoom = 1, open =
         ) : !data ? (
           <p className="sky-landing-empty">Looking at the repos…</p>
         ) : !(data.repos || []).length ? (
-          <p className="sky-landing-empty">No repo in the Overview yet.</p>
+          <p className="sky-landing-empty">No repo on the Canvas yet.</p>
         ) : (
           data.repos.map((r) => <RepoRow key={r.root} repo={r} open={open} now={now} />)
         )}

@@ -24,7 +24,7 @@ def test_the_rule_is_on_by_default_for_the_event():
     assert rule["event"] == "todo.approval_wanted"
     assert "todo.approval_wanted" in E.EVENT_NAMES
     assert rule["default_enabled"] is True
-    assert rule["label"] == "A to-do is ready for your approval"
+    assert rule["label"] == "A list item waits for approval"
 
 
 def test_it_matches_the_event_and_nothing_else():
@@ -51,7 +51,7 @@ def test_the_push_says_it_in_generic_words():
         },
     }
     body, spoken = notify.push_body(_rule(), envelope, None)
-    assert body == "A to-do is ready for your approval" and spoken is False
+    assert body == "An item on Your list waits for your approval" and spoken is False
     assert "pricing" not in body and "pricing" not in _rule()["title"]
 
 

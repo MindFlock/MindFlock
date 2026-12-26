@@ -106,11 +106,11 @@ describe("the saved stops on the shelf", () => {
     expect(tap).toContain('aria-label="Add “Mine” to the focused route"');
   });
 
-  it("round 13 — with onPlace a click puts it on the Overview instead", () => {
+  it("round 13 — with onPlace a click puts it on the Canvas instead", () => {
     const tap = render(createElement(StopShelf, { onPlace() {}, onTackPlan() {} }));
     expect(tap).toMatch(/<button type="button" class="sky-stop-chip sky-saved-chip" data-plan="p_mine"/);
-    expect(tap).toContain('aria-label="Put “Mine” on the Overview"');
-    expect(tap).toContain("Click to put it on the Overview, or drag it onto a route or the Overview — right-click for more");
+    expect(tap).toContain('aria-label="Put “Mine” on the Canvas"');
+    expect(tap).toContain("Click to put it on the Canvas, or drag it onto a route or the Canvas — right-click for more");
     expect(tap).not.toContain("to the focused route");
   });
 
@@ -140,7 +140,7 @@ describe("a saved stop's menu", () => {
     expect(code("components/flights/StopCatalog.tsx")).toContain("await savePlan({ ...plan, name: c.name });");
     expect(src).not.toContain("InlineConfirm");
     expect(src).toMatch(
-      /<DialogIsland>\s*<Confirm\s+title=\{"Delete the saved route “" \+ deleting\.name \+ "”\?"\}\s+body="It leaves the shelf\. Stops already on the Overview stay\."\s+verb="Delete route"\s+destructive\s+busy=\{busy\}/
+      /<DialogIsland>\s*<Confirm\s+title=\{"Delete the saved route “" \+ deleting\.name \+ "”\?"\}\s+body="It leaves the shelf\. Stops already on the Canvas stay\."\s+verb="Delete route"\s+destructive\s+busy=\{busy\}/
     );
     expect(src).toContain("{acts.confirm}");
     expect(src).toContain("<TakeoffDialog plan={takeoff}");

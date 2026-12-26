@@ -4,8 +4,10 @@
  * some client says it is showing that session: each mounted port chip
  * registers its title here (watchSessionPorts), and one batched
  * POST /api/session-ports/visible goes out when the set changes and every
- * HEARTBEAT_MS while it is not empty. The ports themselves ride the
- * instance rows (`Instance.listening`).
+ * HEARTBEAT_MS while it is not empty — and only while the window is seen: a
+ * hidden window shows no row, so it says nothing, and the server stops
+ * scanning once its 30 s window passes; coming back posts at once. The ports
+ * themselves ride the instance rows (`Instance.listening`).
  *
  * The link: the page's own host name, so a dev server bound to every
  * interface opens from the phone or another machine too — except a port bound
@@ -62,10 +64,12 @@ export function watchedTitles(): string[] {
   return [...watched.keys()].sort();
 }
 
+const hidden = (): boolean => typeof document !== "undefined" && document.hidden === true;
+
 function post(): void {
   batchTimer = null;
   const titles = watchedTitles();
-  if (!titles.length || unsupported) return;
+  if (!titles.length || unsupported || hidden()) return;
   api<{ supported?: boolean }>("/api/session-ports/visible", { json: { titles } })
     .then((r) => {
       // Not on this system (macOS, Windows): stop asking until a reload.
@@ -81,9 +85,21 @@ function schedule(): void {
   if (batchTimer === null) batchTimer = setTimeout(post, BATCH_MS);
 }
 
+/** Back in view: say what is on screen now, without waiting for the beat. */
+function onVisibility(): void {
+  if (!hidden() && watched.size) schedule();
+}
+
+function startBeat(): void {
+  if (beatTimer !== null) return;
+  beatTimer = setInterval(schedule, HEARTBEAT_MS);
+  if (typeof document !== "undefined") document.addEventListener("visibilitychange", onVisibility);
+}
+
 function stopBeat(): void {
   if (beatTimer !== null) clearInterval(beatTimer);
   beatTimer = null;
+  if (typeof document !== "undefined") document.removeEventListener("visibilitychange", onVisibility);
 }
 
 /** A row showing `title` is on screen until the returned function runs. */
@@ -92,7 +108,7 @@ export function watchSessionPorts(title: string): () => void {
   const n = watched.get(title) || 0;
   watched.set(title, n + 1);
   if (n === 0) schedule();
-  if (beatTimer === null) beatTimer = setInterval(schedule, HEARTBEAT_MS);
+  startBeat();
   let done = false;
   return () => {
     if (done) return;

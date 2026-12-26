@@ -18,7 +18,24 @@ damaged under the running server — `MindFlock's engine install is damaged
 
 ### `GET /api/instances`
 
-List all sessions. Each item:
+List all sessions. Each item is below.
+
+**Change marks for the phone page** (`?marks=1`). Asked as
+`GET /api/instances?marks=1`, the answer (the same list) also carries the
+header `X-MindFlock-Marks: fleet=1a2b3c4d,decisions=…,outbox=…,todo=…,review=…`:
+for each part the phone page reads besides the list, eight hex characters
+of a hash of what that part's read would answer now (`fleet`: the join
+requests of `GET /api/fleet`; `decisions`: `GET /api/decisions`' count, groups
+and cards without `age_text`; `outbox`: `GET /api/outbox`' waiting rows;
+`todo`: `GET /api/todo`'s items; `review`: `GET /api/todo/review`'s open
+cards). The page reads a part again only when its mark moved, or once a
+minute. A part whose source fails (an addon off) is left out, and the page
+keeps that part's own clock; so does a page whose server is older and sends
+no header. No header for a guest link or another MindFlock. The
+marks are worked out at most once per 1.5 s for every caller together
+(`backend/web/core/phone_marks.py`).
+
+Each item:
 
 ```jsonc
 {

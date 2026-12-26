@@ -16,6 +16,7 @@ import type { OutboxResponse, OutboxSummary, OutboxWaiting } from "../../api/typ
 import { releaseChoices } from "../../lib/splitRun";
 import type { AttentionItem } from "../sidebar/ordering";
 import { askWordKey, STATE_WORDS } from "../../lib/stateWords";
+import { actionWord } from "../../words";
 
 type Keyed = { key?: string; title?: string };
 
@@ -259,9 +260,9 @@ export function waitingActions(
     open();
     return out;
   }
-  if (a.has("retry") && can.run && can.task) out.push({ key: "retry", label: "Retry", primary: true });
+  if (a.has("retry") && can.run && can.task) out.push({ key: "retry", label: actionWord("run-again"), primary: true });
   if (a.has("retry_fresh") && can.run && can.task)
-    out.push({ key: "retry_fresh", label: "Retry fresh", primary: false, title: "Start it again on a new branch; the old one is kept" });
+    out.push({ key: "retry_fresh", label: "Start over", primary: false, title: "Start it again on a new branch; the old one is kept" });
   if (can.row) out.push({ key: "open", label: w.kind === "conflict" ? "Open the team run" : "Open", primary: false, go: true });
   if (a.has("skip") && can.run && can.task)
     out.push({ key: "skip", label: "Skip", primary: false, title: "Take it out of the team run — its session and branch stay" });

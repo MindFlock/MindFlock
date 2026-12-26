@@ -675,7 +675,7 @@ class TestReportResult:
         api.top_routes[("POST", "/api/todo/review/report")] = lambda body, q: {
             "kind": "card",
             "card": {"id": "rv_other-abc123"},
-            "detail": "Filed for your person under To-do → Ready to check.",
+            "detail": "Filed for your person in Needs you › To check.",
         }
         claims = [{"text": "it works", "evidence": "curl → 200"}]
         out = box.report_result(
@@ -686,7 +686,7 @@ class TestReportResult:
             "sent_to": "todo",
             "kind": "card",
             "status": "done",
-            "detail": "Filed for your person under To-do → Ready to check.",
+            "detail": "Filed for your person in Needs you › To check.",
             "card": "rv_other-abc123",
         }
         (call,) = [c for c in api.calls if c[1] == "/api/todo/review/report"]

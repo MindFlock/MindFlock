@@ -124,7 +124,7 @@ describe("the view", () => {
     expect(html.indexOf(">old<")).toBeLessThan(html.indexOf(">young<"));
     // One count: the title's number is the stack's pill, what the lower
     // bar shows while it is open.
-    expect(html).toMatch(/<h1 class="dc-title" id="dc-title">Needs you<span class="dc-pill" id="dc-count" aria-label="2 need you" aria-live="polite">2<\/span><\/h1>/);
+    expect(html).toMatch(/<h1 class="dc-title" id="dc-title">Needs you<span class="dc-pill" id="dc-count" aria-label="2 need you">2<\/span><\/h1>/);
     expect(html).toContain('<span class="dc-parts" id="dc-parts">2 waiting</span>');
     // The queue's foot: Your list and Your answers.
     expect(html).toContain('id="dc-yourlist-link"');

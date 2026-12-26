@@ -171,7 +171,7 @@ export function Minimap({ rects, cam, viewport, onCamera, onJump, open, onToggle
         onPointerCancel={onPointerCancel}
         onDoubleClick={(e) => e.stopPropagation()}
       >
-        {empty ? <span className="sky-minimap-empty">Nothing on the Overview yet</span> : null}
+        {empty ? <span className="sky-minimap-empty">Nothing on the Canvas yet</span> : null}
         {blocks.map((b) => {
           const r = byId.get(b.id);
           const line = LINE_KINDS.has(b.kind);

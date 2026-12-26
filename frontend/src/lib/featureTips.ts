@@ -103,11 +103,11 @@ export const FEATURE_TIPS: readonly FeatureTip[] = [
   },
   {
     id: "intake",
-    feature: "Incoming work",
-    text: "Incoming work lists your tickets, pull requests and issues, and starts a session from any of them.",
+    feature: "Incoming",
+    text: "Incoming lists your tickets, pull requests and issues, and starts a session from any of them.",
     anchor: "#intake-btn",
     keys: "intake",
-    tryLabel: "Open Incoming work",
+    tryLabel: "Open Incoming",
     used: (w) => w.openDialog === "intake",
   },
   {

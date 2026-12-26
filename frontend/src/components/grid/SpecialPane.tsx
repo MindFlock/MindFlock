@@ -149,13 +149,13 @@ function VerifyBody({ desc, headDrag }: { desc: SpecialPaneDesc; headDrag: HeadD
         <span className="state">{state}</span>
         <div className="actions">
           {/* The way back. Watch is a ONE-WAY trip without it: the run is
-              opened from the Behaviors card in the Overview, and this pane lives in
+              opened from the Behaviors card on the Canvas, and this pane lives in
               Terminals — so the button flies back to the card it came from
               (openBehaviors, docs/behaviors.md §4). (The head's Close closes the
               window; the run keeps going either way.) */}
           <button
             className="act verify-pane-back"
-            title="Back to this Verify on the route, in the Overview (Alt+V: the next that needs you)"
+            title="Back to this Verify on the route, on the Canvas (Alt+V: the next that needs you)"
             onClick={(e) => {
               e.stopPropagation();
               openBehaviors(planId ? { planId } : { next: true });
@@ -267,14 +267,14 @@ function ExtBody({ desc, headDrag }: { desc: SpecialPaneDesc; headDrag: HeadDrag
             // closes this pane and opens your list in Decisions.
             <button
               className="act todo-pane-unpin"
-              title="Open your list in Decisions again (and stop opening it here)"
+              title="Open your list in Needs you again (and stop opening it here)"
               onClick={(e) => {
                 e.stopPropagation();
                 closeExtPaneByKey(extKey);
                 openTodoAsDialog();
               }}
             >
-              Open in Decisions
+              Open in Needs you
             </button>
           )}
           {backCommand && (

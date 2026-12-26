@@ -31,7 +31,7 @@ describe("New → Ticket's Retry", () => {
 
   it("is what the button files with, and says Retry while a draft is shown", () => {
     expect(PANE).toContain("json: composeBody(source, brief, draft)");
-    expect(PANE).toContain(': draft ? "Retry" : "Create ticket"');
+    expect(PANE).toContain(': draft ? "Try again" : "Create ticket"');
   });
 
   it("drops the draft once the sentence changes, so an edit drafts anew", () => {
@@ -41,7 +41,7 @@ describe("New → Ticket's Retry", () => {
 
 describe("New → Ticket's source list", () => {
   it("has a Retry beside a load failure that fetches the list again", () => {
-    expect(PANE).toMatch(/\{sourcesError\}\{" "\} <button [^>]*onClick=\{\(\) => setSourcesTry\(\(n\) => n \+ 1\)\} > Retry <\/button>/);
+    expect(PANE).toMatch(/\{sourcesError\}\{" "\} <button [^>]*onClick=\{\(\) => setSourcesTry\(\(n\) => n \+ 1\)\} > Try again <\/button>/);
     expect(PANE).toContain("}, [sourcesTry]);");
   });
 });

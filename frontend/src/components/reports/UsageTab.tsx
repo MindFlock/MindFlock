@@ -142,15 +142,15 @@ export function UsageTab() {
       {!data && q.isLoading ? (
         <Loading line="Loading usage history…" />
       ) : !data ? (
-        <Empty title="Couldn't load usage" line={(q.error as Error)?.message || "Couldn't reach MindFlock. Is it still running?"} action={{ label: "Retry", onClick: () => void q.refetch() }} />
+        <Empty title="Couldn't load usage" line={(q.error as Error)?.message || "Couldn't reach MindFlock. Is it still running?"} action={{ label: "Try again", onClick: () => void q.refetch() }} />
       ) : (
         <OptimizerBody data={data} rangeLabel={rangeLabel} only={chosen?.agent || ""} />
       )}
-      <h3 className="rpt-h">Usage history</h3>
+      <h2 className="rpt-h">Usage history</h2>
       <section className="rpt-card">
         <UsageHistoryBody usage={usage} />
       </section>
-      <h3 className="rpt-h">What scheduled runs cost</h3>
+      <h2 className="rpt-h">What scheduled runs cost</h2>
       <section className="rpt-card">
         <ScheduledCost />
       </section>
@@ -178,7 +178,7 @@ export function OptimizerBody({ data, rangeLabel, only }: { data: OptSummary; ra
   return (
     <>
       <div className="rpt-h-row">
-        <h3 className="rpt-h">Usage report</h3>
+        <h2 className="rpt-h">Usage report</h2>
         <span className="rpt-muted">{(one ? one.label + " · " : "") + "last " + rangeLabel + " · sampled every minute"}</span>
       </div>
       <section className="rpt-card rpt-opt-head">
@@ -255,9 +255,9 @@ function ProviderSections({ p, data, rangeLabel, titled = false }: { p: OptProvi
     <>
       {titled && (
         <div className="rpt-h-row rpt-prov-head">
-          <h3 className="rpt-h">
+          <h2 className="rpt-h">
             <AgentLogo agent={p.name} size={16} decorative /> {p.label}
-          </h3>
+          </h2>
           <span className="rpt-muted">{scoreNote(p, rangeLabel) + (note ? " " + note : "")}</span>
         </div>
       )}
@@ -269,7 +269,7 @@ function ProviderSections({ p, data, rangeLabel, titled = false }: { p: OptProvi
       {p.mode === "windowed" && (
         <>
           <div className="rpt-h-row">
-            <h3 className="rpt-h">{pre + "Window fill"}</h3>
+            <h2 className="rpt-h">{pre + "Window fill"}</h2>
             <span className="rpt-muted">how full each window got before it reset</span>
           </div>
           <section className="rpt-card">
@@ -278,7 +278,7 @@ function ProviderSections({ p, data, rangeLabel, titled = false }: { p: OptProvi
           </section>
         </>
       )}
-      <h3 className="rpt-h">{pre + "Uptime"}</h3>
+      <h2 className="rpt-h">{pre + "Uptime"}</h2>
       <section className="rpt-card">
         <p className="rpt-muted">What this provider's sessions were doing, and (the thin row on top) when you were typing into MindFlock.</p>
         <UptimeStrip buckets={p.timeline || []} since={since} now={now} />
@@ -295,13 +295,13 @@ function ProviderSections({ p, data, rangeLabel, titled = false }: { p: OptProvi
           ))}
         </div>
       </section>
-      <h3 className="rpt-h">{pre + "Time split"}</h3>
+      <h2 className="rpt-h">{pre + "Time split"}</h2>
       <section className="rpt-card rpt-flush">
         <SplitTable split={p.split || {}} />
       </section>
       {p.tokens && p.tokens.length > 0 && (
         <>
-          <h3 className="rpt-h">{pre + "Tokens per " + (data.bucket_s >= 3600 ? Math.round(data.bucket_s / 3600) + "h" : Math.round(data.bucket_s / 60) + "m")}</h3>
+          <h2 className="rpt-h">{pre + "Tokens per " + (data.bucket_s >= 3600 ? Math.round(data.bucket_s / 3600) + "h" : Math.round(data.bucket_s / 60) + "m")}</h2>
           <section className="rpt-card">
             <TokenColumns points={p.tokens} since={since} now={now} />
           </section>

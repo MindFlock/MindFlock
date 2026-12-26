@@ -91,7 +91,7 @@ function HoldFocus({ panel }: { panel: RefObject<HTMLElement | null> }) {
 /** The page's head: the crumb, the title (20) and one line. */
 function PageHead({ crumb, title, lede, help }: { crumb: React.ReactNode; title: string; lede?: string; help?: React.ReactNode }) {
   return (
-    <header className="set-page-head">
+    <div className="set-page-head">
       <div className="set-page-crumb">{crumb}</div>
       <div className="set-page-title-row">
         <h1 className="set-page-title" id="settings-title">
@@ -100,7 +100,7 @@ function PageHead({ crumb, title, lede, help }: { crumb: React.ReactNode; title:
         {help}
       </div>
       {lede ? <p className="set-page-lede">{lede}</p> : null}
-    </header>
+    </div>
   );
 }
 
@@ -247,11 +247,14 @@ export function SettingsPage({ onOpenSysLogsPane }: { onOpenSysLogsPane?: () => 
   return (
     <SettingsCtx.Provider value={model}>
       <RowExtrasContext.Provider value={extras}>
+        {/* The region's name is its own, never a section's: a section's title
+            can be another page's name ("Incoming"), and two regions must not
+            share one (SPEC §15.1). The section is the h1 inside. */}
         <Modal
           id="settings-page"
           className="set-page"
           role="region"
-          aria-labelledby="settings-title"
+          aria-label="Settings"
           closeOnBackdrop={false}
           onClose={closeDialog}
         >
@@ -291,7 +294,7 @@ export function SettingsPage({ onOpenSysLogsPane }: { onOpenSysLogsPane?: () => 
                 <p className="set-hint" id="settings-load-state" role="alert">
                   Couldn't read settings.{" "}
                   <button type="button" className="linklike" onClick={() => void model.reload()}>
-                    Retry
+                    Try again
                   </button>
                 </p>
               )}

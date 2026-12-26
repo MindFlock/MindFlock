@@ -71,7 +71,7 @@ describe("the stops row", () => {
     expect(blocks.indexOf("sky-session-chip")).toBeLessThan(blocks.indexOf('data-kind="agent"'));
     expect(html.indexOf('data-kind="wait"')).toBeLessThan(html.indexOf("sky-catalog-chip"));
     // Tooltip: the kind's summary.
-    expect(html).toContain('title="Ship does its thing\nClick to tack it onto the focused route, or drag it onto a route or the Overview — right-click for more"');
+    expect(html).toContain('title="Ship does its thing\nClick to tack it onto the focused route, or drag it onto a route or the Canvas — right-click for more"');
     expect(html).not.toMatch(/\b(node|plane)\b/i);
   });
 
@@ -117,7 +117,7 @@ describe("the stops row", () => {
     const drag = render(createElement(StopShelf, {}));
     // Only All blocks… is still a button: it opens the catalog, it doesn't tack.
     expect(drag.match(/<button type="button" class="sky-stop-chip[^"]*"/g)).toEqual(['<button type="button" class="sky-stop-chip sky-catalog-chip"']);
-    expect(drag).toMatch(/<span class="sky-stop-chip drag-only" data-kind="agent" draggable="true" title="Agent does its thing\nDrag onto a route or the Overview — right-click for more"/);
+    expect(drag).toMatch(/<span class="sky-stop-chip drag-only" data-kind="agent" draggable="true" title="Agent does its thing\nDrag onto a route or the Canvas — right-click for more"/);
     const src = code("components/flights/StopShelf.tsx");
     expect(src).toContain("const cd = useClickOrDouble(onClick && (() => onClick(def.kind)));");
     expect(src).toContain("const clickKind = onPlace ? (kind: string) => onPlace({ kind }) : onTack;");
@@ -126,7 +126,7 @@ describe("the stops row", () => {
   it("round 14 — All stops… with onCatalog: the host floats the palette (no dialog of its own)", () => {
     const html = render(createElement(StopShelf, { onPlace() {}, onCatalog() {} }));
     expect(html).toContain(
-      '<button type="button" class="sky-stop-chip sky-catalog-chip" data-tour="sky-catalog" title="Every stop and saved route, in a palette on the Overview you can filter and drag from"><span class="sky-stop-icon" aria-hidden="true">⊞</span><span class="sky-stop-name">All stops…</span></button>'
+      '<button type="button" class="sky-stop-chip sky-catalog-chip" data-tour="sky-catalog" title="Every stop and saved route, in a palette on the Canvas you can filter and drag from"><span class="sky-stop-icon" aria-hidden="true">⊞</span><span class="sky-stop-name">All stops…</span></button>'
     );
     expect(html).not.toContain("aria-haspopup");
     const src = code("components/flights/StopShelf.tsx");
@@ -150,9 +150,9 @@ describe("the stops row", () => {
   it("round 13 — with onPlace a click PUTS IT ON THE BOARD, never onto the focused line", () => {
     const html = render(createElement(StopShelf, { onPlace() {}, onTack() {}, onTackPlan() {} }));
     expect(html).toMatch(/<button type="button" class="sky-stop-chip" data-kind="agent" draggable="true"/);
-    expect(html).toContain('aria-label="Put “Ship” on the Overview"');
+    expect(html).toContain('aria-label="Put “Ship” on the Canvas"');
     expect(html).not.toContain("onto the focused route");
-    expect(html).toContain('title="Ship does its thing\nClick to put it on the Overview, or drag it onto a route or the Overview — right-click for more"');
+    expect(html).toContain('title="Ship does its thing\nClick to put it on the Canvas, or drag it onto a route or the Canvas — right-click for more"');
     const src = code("components/flights/StopShelf.tsx");
     // The catalog's Add (and Enter) place too; onTack / onTackPlan stay for the host's drops.
     expect(src).toMatch(/const add = \(d: CatalogDrop\) => \{\s*setCatalog\(false\);\s*if \(onPlace\) return onPlace\(d\);/);

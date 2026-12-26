@@ -1166,13 +1166,13 @@
   //   state      tone       label
   //   starting   muted      Starting
   //   working    working    Working
-  //   needs_you  attention  Question · Needs you: <stop> (a flight perched on
-  //                         you at a Wait for me stop, docs/flights.md) ·
+  //   needs_you  attention  Asks you · Asks you: <stop> (a route that waits
+  //                         for you at a stop, docs/flights.md) ·
   //                         Paused before <stop> (a route at its halt point) ·
-  //                         Step failed (a route halted until you Retry or Skip —
-  //                         in the broken tone, red) · Pre-commit failed ·
+  //                         Failed (a route stopped until you Run it again or
+  //                         Skip — in the broken tone, red) · Pre-commit failed ·
   //                         Checks failing · Setup failed
-  //   idle       neutral    Awaiting task
+  //   idle       neutral    Idle
   //   idle       writing    Writing… (a prompt typed and left unsent, `draft`)
   //   limit      waiting    Waiting on limit[, resumes HH:MM]
   //   offline    broken     Agent closed (actions: Restart)
@@ -1183,19 +1183,19 @@
   // 4s poll, not the desktop's event stream.
   var SESSION_STATES = {
     starting:  { tone: "muted",     label: "Starting" },
-    working:   { tone: "working",   label: "Working" },
-    needs_you: { tone: "attention", label: "Question" },
-    idle:      { tone: "neutral",   label: "Awaiting task" },
+    working:   { tone: "working",   label: "Working" /*w:state.working*/ },
+    needs_you: { tone: "attention", label: "Asks you" /*w:state.asks*/ },
+    idle:      { tone: "neutral",   label: "Idle" /*w:state.idle*/ },
     limit:     { tone: "waiting",   label: "Waiting on limit" },
     offline:   { tone: "broken",    label: "Agent closed" /*w:state.offline*/ },
   };
   var REASON_LABEL = {
-    question: "Question",
+    question: "Asks you" /*w:state.asks*/,
     // A session's words, never the stop kind's ("Wait for me"): lib/sessionState.ts.
-    // The shared words table: Your turn (desktop and phone alike).
-    flight_you: "Your turn",
+    // The shared words table: Asks you (desktop and phone alike).
+    flight_you: "Asks you" /*w:state.asks*/,
     flight_paused: "Paused before its halt point",
-    flight_halted: "Step failed",
+    flight_halted: "Failed" /*w:state.failed*/,
     precommit_failed: "Pre-commit failed",
     checks_failing: "Checks failing",
     setup_failed: "Setup failed",
@@ -1308,7 +1308,7 @@
     return head + ": " + (err.message || "couldn't reach MindFlock");
   }
 
-  // "Needs you: Approve the merge" — once: a stop already titled "Wait for
+  // "Asks you: Approve the merge" — once: a stop already titled "Wait for
   // me: …" (or the old "Perch: …" / "You: …") is read without it
   // (lib/sessionState.ts flightYouLabel).
   function youStepLabel(title) {
@@ -1386,11 +1386,11 @@
     // A verify waiting on a person: the agent's reply IS the person's steps,
     // so a question in it reads Confirm verified (sessionState.ts), not Question.
     var verifyWaits = !!verify && (verify.state === "needs_you" || verify.state === "failed" || verify.state === "blocked");
-    // A tool-approval dialog says "Asks permission", a prose question
-    // "Question": the desktop's words (lib/stateWords.ts askWordKey), the
-    // Sessions sheet, the header chip and Home alike.
+    // A tool-approval dialog and a prose question both say "Asks you": the
+    // desktop's words (lib/stateWords.ts), the Sessions sheet, the header
+    // chip and Home alike; the hint says which.
     if (asking && asking.kind === "dialog")
-      return st("needs_you", { reason: "question", label: "Asks permission", inBell: true,
+      return st("needs_you", { reason: "question", label: "Asks you" /*w:state.asks*/, inBell: true,
                                hint: "The agent asks permission" + (asking.text ? ": " + String(asking.text) : "") });
     if (asking && asking.kind === "question" && !verifyWaits)
       return needsYou("question", "The agent asked you a question" + (asking.text ? ": " + String(asking.text) : ""));
@@ -1414,7 +1414,7 @@
       var hfl = inst.flight, at = hfl.step ? String(hfl.step.title || "").trim() : "";
       var why = haltedWhy(at, hfl.reason);
       return st("needs_you", { reason: "flight_halted", label: REASON_LABEL.flight_halted, tone: "broken", inBell: true,
-                               hint: REASON_LABEL.flight_halted + (at ? " at " + at : "") + (why ? " — " + why : "") +
+                               hint: (at ? "Stopped at " + at : REASON_LABEL.flight_halted) + (why ? " — " + why : "") +
                                      " — route “" + (hfl.plan_name || "") + "” waits for Run it again or Skip under ⋯" });
     }
     // The agent checking its own work: its own pill, mid-turn or between
@@ -1560,7 +1560,7 @@
     var at = fl && fl.step ? String(fl.step.title || "").trim() : "";
     return at ? "Paused before " + at + " — Carry on" : "Paused at its halt point — Carry on";
   }
-  // "Step failed at CI checks" — what a halted route's row says beside its state.
+  // "Failed at CI checks" — what a halted route's row says beside its state.
   function haltedWords(inst) {
     var fl = rowFlight(inst);
     var at = fl && fl.step ? String(fl.step.title || "") : "";
@@ -1946,11 +1946,21 @@
   }
 
   function poll() {
-    return fetch("/api/instances")
+    // ?marks=1: the answer's X-MindFlock-Marks header says which of the
+    // other reads moved (window.MindFlockMarks, mobile-home.js); an older
+    // server ignores the query and sends none.
+    return fetch("/api/instances?marks=1")
       // Only a 2xx list replaces `instances`: a 401, a 5xx or an error body
       // used to become [] here, and renderPicker then closed the open
       // terminal to show "No sessions yet".
-      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (r) {
+        if (!r.ok) return null;
+        return r.json().then(function (list) {
+          var M = typeof window !== "undefined" ? window.MindFlockMarks : null;
+          if (Array.isArray(list) && M) M.take(r);
+          return list;
+        });
+      })
       .catch(function () { return null; })
       .then(function (list) {
         if (!Array.isArray(list)) { pollFailed(); return; }
@@ -1974,7 +1984,8 @@
         // sheet is selected the tick it shows up, and both of those read the
         // selection.
         claimPending();
-        pollApprovals();
+        var marks = typeof window !== "undefined" ? window.MindFlockMarks : null;
+        if (!marks || marks.due("fleet", approveAt, 0)) pollApprovals();
         // ...and after claimPending, because the session it just selected is
         // exactly the one that is still provisioning.
         attachWhenReady();
@@ -2079,11 +2090,15 @@
         pollApprovals();
       });
   }
+  var approveAt = 0;   // the last answered GET /api/fleet (MindFlockMarks "fleet")
   function pollApprovals() {
     if (!approveEl) return;
+    var M = window.MindFlockMarks;
+    var under = M ? M.mark("fleet") : undefined;
     fetch("/api/fleet")
       .then(function (r) { return r.ok ? r.json() : null; })
       .then(function (j) {
+        if (j) { approveAt = Date.now(); if (M) M.saw("fleet", under); }
         var reqs = (j && Array.isArray(j.requests)) ? j.requests : [];
         renderApprovals(reqs.filter(function (r) { return r && r.id; }));
       })
@@ -5865,10 +5880,28 @@
     var m = document.querySelector('meta[name="theme-color"]');
     if (m) m.setAttribute("content", cssVar("--bg", light ? "#f4f5f8" : "#0f1117"));
   }
+  // Reduce motion: the desktop's switch (prefs.reduce_motion) does here what
+  // the system setting does. html.reduce-motion is set before first paint
+  // from the cached copy (mobile.html) and here from the server; one rule in
+  // mobile.css stills every animation and transition under it.
+  var motionOs = window.matchMedia ? window.matchMedia("(prefers-reduced-motion: reduce)") : null;
+  var motionPref = false;
+  try { motionPref = localStorage.getItem("mf_reduce_motion") === "true"; } catch (e) {}
+  function applyReduceMotion(on) {
+    motionPref = on === true;
+    try { localStorage.setItem("mf_reduce_motion", motionPref ? "true" : "false"); } catch (e) {}
+    document.documentElement.classList.toggle("reduce-motion", motionPref || !!(motionOs && motionOs.matches));
+  }
+  if (motionOs) {
+    var onMotionOs = function () { applyReduceMotion(motionPref); };
+    if (motionOs.addEventListener) motionOs.addEventListener("change", onMotionOs);
+    else if (motionOs.addListener) motionOs.addListener(onMotionOs);
+  }
   function syncTheme() {
     fetch("/api/prefs")
       .then(function (r) { return r.ok ? r.json() : null; })
       .then(function (j) {
+        if (j && typeof j.reduce_motion === "boolean") applyReduceMotion(j.reduce_motion);
         if (!j || typeof j.theme !== "string") return;   // an older server: keep this browser's
         var t = j.theme === "light" || j.theme === "dark" ? j.theme : "";
         try { if (t) localStorage.setItem("cs_theme", t); else localStorage.removeItem("cs_theme"); } catch (e) {}
@@ -8494,10 +8527,10 @@
   // sessionState's label as a voice says it ("Question" is a chip, not a sentence).
   function voiceStateWord(ss) {
     // A chip word that reads badly after "is" (voice_router.py _SPOKEN_LABEL).
-    var says = { "Awaiting task": "awaiting a task", "Agent closed" /*w:state.offline*/: "closed", "Step failed": "stopped on a failed step" };
+    var says = { "Idle" /*w:state.idle*/: "idle", "Agent closed" /*w:state.offline*/: "closed", "Failed" /*w:state.failed*/: "stopped on a failed step" };
     if (ss.reason === "question") return "waiting on a question";
     if (ss.reason === "flight_you") {
-      var yt = String(ss.label || "").replace(/^(needs you|wait for me|your turn|your step|you)(:\s*|$)/i, "");
+      var yt = String(ss.label || "").replace(/^(asks you|needs you|wait for me|your turn|your step|you)(:\s*|$)/i, "");
       return "needs you" + (yt ? ": " + yt : "");
     }
     if (ss.reason === "flight_paused") return "p" + String(ss.label || "").slice(1) + ", at your halt point";
@@ -17137,11 +17170,10 @@
     var folds = flockFolds();
     var f = FL.fold(rows, { closed: folds.devices, open: folds.workers });
     var seen = flockSeenMap();
-    if (window.MindFlockHomeTodo) window.MindFlockHomeTodo.refresh();
-    if (window.MindFlockHomeReview) window.MindFlockHomeReview.refresh();
-    // What needs you that is about no session (otherNeeds): counted and
-    // listed with the sessions, so the phone's number is the desktop's.
-    flockOtherRefresh();
+    // To-do, Ready to check, and what needs you that is about no session
+    // (otherNeeds: counted and listed with the sessions, so the phone's
+    // number is the desktop's), each when its mark moved.
+    flockSideReads();
     var others = flockOther.rows;
     var needCount = all.count + others.length;
     if (flock.v1) { flockBadge(all); v1Paint(rows, all, others); return; }
@@ -17775,7 +17807,10 @@
   var flockOther = { rows: [], at: 0, busy: false };
   var FLOCK_OTHER_MS = 10000;
   function flockOtherRefresh(force) {
-    if (flockOther.busy || (!force && Date.now() - flockOther.at < FLOCK_OTHER_MS)) return;
+    var M = window.MindFlockMarks;
+    if (flockOther.busy) return;
+    if (!force && (M ? !M.due("outbox", flockOther.at, FLOCK_OTHER_MS) : Date.now() - flockOther.at < FLOCK_OTHER_MS)) return;
+    var under = M ? M.mark("outbox") : undefined;
     flockOther.busy = true;
     fetch("/api/outbox")
       .then(function (r) { return r.ok ? r.json() : null; })
@@ -17784,12 +17819,33 @@
         flockOther.busy = false;
         flockOther.at = Date.now();
         if (!body) return;
+        if (M) M.saw("outbox", under);
         var next = otherNeeds(body.groups && body.groups.waiting);
         var changed = JSON.stringify(next.map(function (w) { return [w.key, w.reason, w.text]; })) !==
           JSON.stringify(flockOther.rows.map(function (w) { return [w.key, w.reason, w.text]; }));
         flockOther.rows = next;
         if (changed && flock.on && flock.state.screen === "home") flockHome(true);
       });
+  }
+  // The Home's reads beside the session list, after every poll (flockHome):
+  // the To-do list, Ready to check and the outbox's waiting rows, each when
+  // its mark moved (window.MindFlockMarks) or on its own clock from a server
+  // without marks. mobile-todo.js reads at most every 15 s whatever it is
+  // asked, so a moved mark keeps asking it for FLOCK_TODO_CHASE_MS.
+  var FLOCK_TODO_CHASE_MS = 20000;
+  var flockTodoMark = { seen: undefined, until: 0, at: 0 };
+  function flockSideReads() {
+    var M = window.MindFlockMarks, T = window.MindFlockHomeTodo;
+    if (T) {
+      if (!M || !M.on("todo")) T.refresh();
+      else if (!document.hidden) {
+        var now = Date.now(), m = M.mark("todo");
+        if (m !== flockTodoMark.seen) { flockTodoMark.seen = m; flockTodoMark.until = now + FLOCK_TODO_CHASE_MS; }
+        if (now < flockTodoMark.until || now - flockTodoMark.at > M.SAFETY_MS) { flockTodoMark.at = now; T.refresh(); }
+      }
+    }
+    if (window.MindFlockHomeReview) window.MindFlockHomeReview.refresh();
+    flockOtherRefresh();
   }
   function flockOtherAct(w, what, btn) {
     var u = w.unattended || {};
@@ -18322,16 +18378,20 @@
   }
   flockInit();
 
-  // Visibility-aware cadence: 4s while visible, ~30s while the tab is hidden
-  // (a backgrounded phone browser doesn't need a fresh session list) — 10s
-  // while page notifications are on, or an ask would wait half a minute.
+  // Visibility-aware cadence: 4s while visible, nothing at all while the
+  // page is hidden (a backgrounded phone doesn't need a fresh session list;
+  // the iPhone app and ntfy push what needs you) — except every 10s while
+  // this page's own notifications are on, or an ask would never show.
   // Self-rescheduling timeout re-reads the cadence every cycle; returning to
-  // the tab polls immediately and re-arms at 4s.
+  // the page polls once at once and re-arms at 4s.
+  var POLL_MS = 4000;
   var _pollTimer = null;
   function schedulePoll() {
     clearTimeout(_pollTimer);
-    _pollTimer = setTimeout(function () { poll(); schedulePoll(); },
-      document.hidden ? (askNotifyAllowed() ? ASK_HIDDEN_POLL_MS : 30000) : 4000);
+    _pollTimer = null;
+    var wait = !document.hidden ? POLL_MS : askNotifyAllowed() ? ASK_HIDDEN_POLL_MS : 0;
+    if (!wait) return;
+    _pollTimer = setTimeout(function () { poll(); schedulePoll(); }, wait);
   }
   schedulePoll();
   document.addEventListener("visibilitychange", function () {

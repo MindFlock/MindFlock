@@ -503,6 +503,7 @@ from backend.web.core import flock_mode as _flock_mode
 from backend.web.core import mobile_access as _mobile_access
 from backend.web.core import mobile_pair as _mobile_pair
 from backend.web.core import phone_gate as _phone_gate
+from backend.web.core import phone_marks as _phone_marks
 from backend.web.core.mobile_access import (
     _local_only_mode,
     _mobile_banner,
@@ -2832,7 +2833,10 @@ def list_instances(request: Request) -> JSONResponse:
             _rename.overlay(cached)
             _flock_overlay(cached)
             _session_view.overlay(cached)
-            return JSONResponse(_guest_rows(request, cached + remote + _pending_rows()))
+            return _phone_marks.attach(
+                request,
+                JSONResponse(_guest_rows(request, cached + remote + _pending_rows())),
+            )
     queues = _prompt_queue.snapshot()
     by_title = {d.get("title"): d for d in cached}
     # The title set moved while the snapshot is still fresh (sessions ending
@@ -2860,7 +2864,9 @@ def list_instances(request: Request) -> JSONResponse:
     _rename.overlay(snap)
     _flock_overlay(snap)
     _session_view.overlay(snap)
-    return JSONResponse(_guest_rows(request, snap + remote + _pending_rows()))
+    return _phone_marks.attach(
+        request, JSONResponse(_guest_rows(request, snap + remote + _pending_rows()))
+    )
 
 
 def _guest_rows(request: Request, rows: list) -> list:

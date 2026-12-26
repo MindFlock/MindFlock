@@ -260,10 +260,11 @@ def test_assistant_agent_file_has_one_name_and_two_doors():
 
 
 def test_stage_chip_says_question():
-    # The word is lib/sessionState's (one label per state, the same everywhere);
-    # the class stays the activity word "clarify".
+    # The word is lib/sessionState's (one label per state, the same everywhere:
+    # the words table's "Asks you", stamped); the class stays the activity
+    # word "clarify".
     state = _read("lib/sessionState.ts")
-    assert 'question: "Question",' in state
+    assert 'question: "Asks you" /*w:state.asks*/,' in state
     assert 'label: "clarify"' not in state and 'label: "clarify"' not in _read(
         "lib/stage.ts"
     )

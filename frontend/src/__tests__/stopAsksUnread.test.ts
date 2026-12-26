@@ -109,7 +109,7 @@ describe("a stop whose result could not be read", () => {
     expect(html).toContain(NOTE);
     expect(html).toContain(SAID);
     expect(html).toContain('aria-label="What it said"');
-    expect(buttons(html)).toEqual(["Run it again", "Count it as passed", "Send it to the agent", "Stop the route"]);
+    expect(buttons(html)).toEqual(["Run it again", "Count it as passed", "Send it to the agent", "Stop"]);
     // Not the halted stop's "fl-fix", which an Overview tile puts on a row
     // of its own after everything else: Stop the route stays last.
     expect(html).toContain("fl-btn fl-send");
@@ -125,7 +125,7 @@ describe("a stop whose result could not be read", () => {
     quiet.step_states.s2.detail.said = "  ";
     expect(A.canSendSaid(quiet)).toBe(false);
     expect(A.canSendSaid(unread({ state: "running" }))).toBe(false);
-    for (const f of [unread({ session: "" }), quiet]) expect(buttons(withClient(createElement(YouStepActions, { flight: f })))).toEqual(["Run it again", "Count it as passed", "Stop the route"]);
+    for (const f of [unread({ session: "" }), quiet]) expect(buttons(withClient(createElement(YouStepActions, { flight: f })))).toEqual(["Run it again", "Count it as passed", "Stop"]);
     // Its session closed: nobody to send it to.
     expect(buttons(withClient(createElement(YouStepActions, { flight: unread(), gone: true })))).not.toContain("Send it to the agent");
   });

@@ -382,7 +382,7 @@ describe("SetupChecklist", () => {
     const html = render();
     expect(html).toContain("Couldn&#x27;t load setup.");
     expect(html).toContain("setup-retry");
-    expect(html).toContain(">Retry<");
+    expect(html).toContain(">Try again<");
     expect(html).not.toContain("setup status failed");
     const agent = html.slice(html.indexOf('data-step="agent_login"'), html.indexOf('data-step="repo"'));
     expect(agent).toContain("Couldn&#x27;t check your agent");

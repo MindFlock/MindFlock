@@ -5,7 +5,7 @@
  *   On a route                     every session on a route: where it is and
  *                                  what happens next ("then push, by itself"
  *                                  in amber when the next stop sends work
- *                                  out without asking). End route.
+ *                                  out without asking). Stop.
  *   Agents working with no route   every working agent that is on no route.
  *                                  Pause: it stops at the end of its turn.
  *   Starts by itself               every schedule that is on, every saved
@@ -22,8 +22,8 @@
  * Stop all stops (POST …/stop-all), so the numbers in its confirm are the
  * ones it acts on. A live route row is drawn by RunningList's row (the card
  * inline, the strip, the full line on a click) with this page's next line
- * and End route; every other row is one line here. A stopped row stays on
- * the page, muted, with Start again; End route also offers Undo for 10 s.
+ * and Stop; every other row is one line here. A stopped row stays on
+ * the page, muted, with Start again; a route's Stop also offers Undo for 10 s.
  * The count in the head and on the tab is the rows still going by
  * themselves. A row on another computer names it ("· on mac-mini"). */
 
@@ -76,7 +76,7 @@ export type UnattendedRow = {
    * (core.job_usage); "" (older servers: absent) when nothing was measured,
    * and then nothing is shown. */
   cost?: string;
-  /** The button's word: End route · Pause · Stop · Close. */
+  /** The button's word: Stop · Pause · Close. */
   stop: string;
   can_start: boolean;
   why?: string;
@@ -96,7 +96,7 @@ export type RunningAnswer = {
 
 /** The head's line (SPEC §7.2). */
 export const HEAD_LINE =
-  "Everything that works or starts without you, on all your computers. End route, Pause or Stop ends one thing; the work, the branches and the schedules are kept.";
+  "Everything that works or starts without you, on all your computers. Stop or Pause ends one thing; the work, the branches and the schedules are kept.";
 
 /** The rows in their groups, the server's order kept. */
 export function groupRows(rows: readonly UnattendedRow[]): Record<RunGroupId, UnattendedRow[]> {
@@ -151,7 +151,7 @@ export function itemFor(row: UnattendedRow, items: readonly RunItem[]): RunItem 
 
 const KEY = ["unattended-running"] as const;
 const LIVE_MS = 5_000;
-/** How long End route can be undone. */
+/** How long a route's Stop can be undone. */
 export const UNDO_MS = 10_000;
 
 /** The list, live (every 5 s; at once after a press). */
@@ -250,7 +250,7 @@ function Where({ row }: { row: UnattendedRow }) {
   return row.device ? <span className="rl-device"> · on {row.device_name || row.device}</span> : null;
 }
 
-/** End route · Pause · Stop · Close, or Start again on a stopped row. */
+/** Stop · Pause · Close, or Start again on a stopped row. */
 function RowButton({ row }: { row: UnattendedRow }) {
   if (row.state === "stopped") {
     return row.can_start ? (

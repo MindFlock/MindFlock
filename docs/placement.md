@@ -20,7 +20,7 @@ steps are in Settings › Your computers › **When this computer runs short**:
 3. **Move sessions to another computer:** **Automatically**, **Ask me** or
    **Never**. A session moves only to a computer you said may take sessions.
    Needs you asks that once for each computer you link ("Can mac-mini take
-   sessions when this computer runs low on memory?"), and **Move them to ›
+   sessions when this computer runs short?"), and **Move them to ›
    Choose** changes it. **Never moved** lists what never moves by itself,
    such as sessions you pinned. **Coming back** says whether moved sessions
    return when this computer has room again.
@@ -1192,7 +1192,7 @@ Settings (`PUT /api/placement/settings {targets: {...}}`, a key set to `null`
 is removed). They never sync.
 
 **Asked once.** When a computer is linked, MindFlock asks once: "Can mac-mini
-take sessions when this computer runs low on memory?", with the computer's
+take sessions when this computer runs short?", with the computer's
 real name (its label, else its host name). `placement.takes_asks` raises the
 question the first time it sees a linked computer that has never been asked
 about and whose switches you have not set in Settings. It writes the question

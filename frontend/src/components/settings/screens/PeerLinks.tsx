@@ -278,7 +278,7 @@ export function PeerLinks(_: ScreenProps) {
       <Card id="peer-invite-card" title="Invite or join" sub="Inviting or joining turns connections on">
       <div className="peer-actions" id="peer-actions">
         <div className="peer-action" data-tour="people-invite">
-          <h4 className="set-subtitle">Invite someone</h4>
+          <h3 className="set-subtitle">Invite someone</h3>
           {joined ? (
             <div id="peer-joined" className="peer-invite" data-tour="people-safety">
               <JoinedCard
@@ -319,7 +319,7 @@ export function PeerLinks(_: ScreenProps) {
           )}
         </div>
         <div className="peer-action" data-tour="people-join">
-          <h4 className="set-subtitle">Join someone</h4>
+          <h3 className="set-subtitle">Join someone</h3>
           <div className="set-row">
             <input
               id="peer-join-code"
@@ -397,7 +397,7 @@ export function PeerLinks(_: ScreenProps) {
 
       {st && st.links.length > 0 && (
         <>
-          <h4 className="set-subtitle">People you work with</h4>
+          <h3 className="set-subtitle">People you work with</h3>
           {!st.enabled && (
             <div className="peer-row peer-off-note" id="peer-off-note">
               <span className="set-hint">Connections to people are off — nobody connects until you turn them on.</span>

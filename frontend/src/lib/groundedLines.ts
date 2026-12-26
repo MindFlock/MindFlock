@@ -301,7 +301,7 @@ export function runChip(f: Pick<Flight, "state" | "reason" | "steps" | "cursor" 
   if (atHaltPoint(f)) return { label: haltPointLabel(step?.title), tone: "attention", title: "Paused at your halt point before “" + (step?.title || "the next stop") + "” — Carry on to go on" };
   if (f.state === "halted") {
     const why = haltedWhy(step?.title, f.reason);
-    return { label: STATE_WORDS.halted.label, tone: "broken", title: STATE_WORDS.halted.label + (step ? " at “" + step.title + "”" : "") + (why ? " — " + why : "") + ". Run it again or Skip it on the stop." };
+    return { label: STATE_WORDS.halted.label, tone: "broken", title: (step ? "Stopped at “" + step.title + "”" : STATE_WORDS.halted.label) + (why ? " — " + why : "") + ". Run it again or Skip it on the stop." };
   }
   if (f.state === "waiting_you") {
     const why = perchWhy(f);

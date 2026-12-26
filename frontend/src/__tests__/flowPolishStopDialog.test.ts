@@ -170,7 +170,7 @@ describe("the parked dialog leads with why and what to do", () => {
   });
 
   it("chip and reason, then the remedies (Retry primary), then the settings folded shut", () => {
-    const chip = halted.indexOf('class="stop-dialog-chip fl-st-halted">Step failed<');
+    const chip = halted.indexOf('class="stop-dialog-chip fl-st-halted">Failed<');
     const why = halted.indexOf("It failed: Checks failed");
     const acts = halted.indexOf('class="stop-dialog-remedies');
     const fold = halted.indexOf('<details class="stop-dialog-settings"><summary>Its settings</summary>');

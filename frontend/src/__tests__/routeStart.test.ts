@@ -127,15 +127,15 @@ describe("Fly again on an ended route", () => {
   });
 
   it("says where it flies again from: the first stop it had not finished", () => {
-    expect(RS.flyAgainLabel(flight())).toBe("Run again from Push");
+    expect(RS.flyAgainLabel(flight())).toBe("Run it again from Push");
     // A skipped stop at the cursor was passed: the next one.
     const skipped = flight({ step_states: { s1: { state: "done" }, s2: { state: "done" }, s3: { state: "skipped" }, s4: { state: "pending" } } as unknown as Flight["step_states"] });
     expect(RS.reachedIndex(skipped)).toBe(3);
-    expect(RS.flyAgainLabel(skipped)).toBe("Run again from CI green");
+    expect(RS.flyAgainLabel(skipped)).toBe("Run it again from CI green");
     // A route that got past every stop starts over.
     const done = flight({ state: "done", cursor: 4, step_states: Object.fromEntries(STEPS.map((s) => [s.id, { state: "done" }])) as unknown as Flight["step_states"] });
     expect(RS.againStop(done)).toBeNull();
-    expect(RS.flyAgainLabel(done)).toBe("Run again");
+    expect(RS.flyAgainLabel(done)).toBe("Run it again");
   });
 
   it("is the primary action on a cancelled or halted route, not on a finished one", () => {
@@ -145,13 +145,13 @@ describe("Fly again on an ended route", () => {
   });
 
   it("the route's ⋯ offers it twice: from where it stopped, and from another stop", () => {
-    expect(flyAgainItems(flight()).map((i) => i.label)).toEqual(["Run again from Push", "Run again from another stop…"]);
+    expect(flyAgainItems(flight()).map((i) => i.label)).toEqual(["Run it again from Push", "Run it again from another stop…"]);
     expect(flyAgainItems(flight({ state: "running" }))).toEqual([]);
   });
 
   it("a stop of a route that ended leads its menu with Fly again from here", () => {
     const n = { step: STEPS[1], title: "Commit" };
-    expect(withAgainItem([], n, flight())[0]).toMatchObject({ key: AGAIN_HERE_KEY, label: "Run again from here" });
+    expect(withAgainItem([], n, flight())[0]).toMatchObject({ key: AGAIN_HERE_KEY, label: "Run it again from here" });
     expect(withAgainItem([], n, flight({ state: "running" }))).toEqual([]);
     expect(withAgainItem([], { step: step("zz", "ship", "x"), title: "x" }, flight())).toEqual([]);
     expect(withAgainItem([], n, null)).toEqual([]);
@@ -182,7 +182,7 @@ describe("a route's own stops (not the checks perches it added itself)", () => {
     const states = Object.fromEntries(STEPS.map((s) => [s.id, { state: "done" }]));
     const f = flight({ state: "cancelled", steps: [...STEPS, perch], cursor: 4, owed_perch: "p9", step_states: { ...states, p9: { state: "perched" } } as unknown as Flight["step_states"] });
     expect(RS.carryIndex(f)).toBe(4);
-    expect(RS.flyAgainLabel(f)).toBe("Run again");
+    expect(RS.flyAgainLabel(f)).toBe("Run it again");
   });
 
   it("standing on a perch it added mid-route = the next own stop", () => {
@@ -192,13 +192,13 @@ describe("a route's own stops (not the checks perches it added itself)", () => {
       owed_added: ["p5"],
       step_states: { s1: { state: "done" }, s2: { state: "done" }, s3: { state: "done" }, p5: { state: "perched" }, s4: { state: "pending" } } as unknown as Flight["step_states"],
     });
-    expect(RS.flyAgainLabel(f)).toBe("Run again from CI green");
+    expect(RS.flyAgainLabel(f)).toBe("Run it again from CI green");
   });
 
   it("never past a Verify stop whose check it still owed: the earliest of those", () => {
     const f = flight({ cursor: 3, step_states: { s1: { state: "done" }, s2: { state: "done" }, s3: { state: "done" }, s4: { state: "pending" } } as unknown as Flight["step_states"], owed: [{ step: "s2", title: "Commit", plan: "", items: ["a"] }] });
     expect(RS.carryIndex(f)).toBe(1);
-    expect(RS.flyAgainLabel(f)).toBe("Run again from Commit");
+    expect(RS.flyAgainLabel(f)).toBe("Run it again from Commit");
   });
 
   it("a route whose only stops are its own perches can't fly again", () => {

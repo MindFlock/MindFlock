@@ -130,7 +130,7 @@ describe("the verify pill", () => {
     expect(ss({ verify: v }, "working").label).toBe("Working");
     expect(ss({ verify: verify({ state: "failed" }) }, "working").label).toBe("Working");
     expect(ss({ verify: verify({ state: "passed" }) }, "working").label).toBe("Working");
-    // Its reply IS the person's steps: Confirm verified, not "Question".
+    // Its reply IS the person's steps: Confirm verified, not "Asks you".
     const asking = { kind: "question" as const, text: "Can you check it on a phone?", ts: 1, dialog_id: null, parsed: false, source: null };
     expect(ss({ verify: v, asking }).label).toBe("Confirm verified");
     // Ahead of a stuck idle, and of failing checks.
@@ -143,7 +143,7 @@ describe("the verify pill", () => {
       expect(ss({ verify: v }, "working")).toEqual(ss({}, "working"));
       expect(ss({ verify: v, check: { state: "failed" } as Instance["check"] })).toEqual(ss({ check: { state: "failed" } as Instance["check"] }));
     }
-    expect(ss({}).label).toBe("Awaiting task");
+    expect(ss({}).label).toBe("Idle");
     expect(ss({}, "working").label).toBe("Working");
     expect(S.verifyOf({ verify: { nope: 1 } } as unknown as Instance)).toBeNull();
   });

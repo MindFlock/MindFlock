@@ -82,7 +82,7 @@ export function Ide(_: ScreenProps) {
         <p className="set-hint" id="ide-load-state" role="alert">
           Couldn't load IDE settings.{" "}
           <button type="button" className="linklike" onClick={() => void load()}>
-            Retry
+            Try again
           </button>
         </p>
       )}
@@ -124,6 +124,7 @@ export function Ide(_: ScreenProps) {
           <input
             type="checkbox"
             id="cursor-auto"
+            aria-labelledby="ide-auto-label"
             checked={autoAdopt}
             onChange={async (e) => {
               const el = e.target;
@@ -172,11 +173,14 @@ function OpenOnTicketRow() {
       data-setting="engine.open_cursor"
       title="Opens each new ticket, issue or PR session in your editor as soon as it is ready"
     >
-      <span className="set-label">Open IDE when a ticket starts</span>
+      <span className="set-label" id="ide-ticket-label">
+        Open IDE when a ticket starts
+      </span>
       <label className="ca-switch">
         <input
           type="checkbox"
           id="ide-ticket"
+          aria-labelledby="ide-ticket-label"
           checked={!!on}
           disabled={on === null}
           onChange={async (e) => {

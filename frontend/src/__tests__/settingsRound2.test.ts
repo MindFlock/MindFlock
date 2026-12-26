@@ -24,12 +24,12 @@ import generalSrc from "../components/settings/screens/General.tsx?raw";
 /** Every rule id the server ships (backend/web/addons/notify.py), with the
  * templated title/body it sends — the screen must never show these bodies. */
 const SERVER_RULES = [
-  ["session_offline", "The agent process is gone — Restart it from the rail."],
+  ["session_offline", "Its agent closed by itself — Restart it from the sidebar."],
   ["needs_input", "The agent is waiting on a clarification."],
   ["pr_closed", "The pull request is no longer open."],
   ["pr_approved", "A reviewer approved the pull request — it is ready to merge."],
   ["pr_changes_requested", "A reviewer asked for changes on the pull request."],
-  ["budget_exceeded", "The session's estimated cost crossed its configured budget."],
+  ["budget_exceeded", "The session's estimated cost passed its budget."],
   ["usage_limit", "The agent hit its usage limit."],
   ["usage_restored", "The provider's window reset — {session} can run again."],
   ["session_idle", "The agent finished its turn."],

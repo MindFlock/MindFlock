@@ -128,7 +128,7 @@ function CopyBox({ text }: { text: string }) {
  * (colour only in status icons, SPEC §4.3). */
 function StepGlyph({ state }: { state: RowState }) {
   return (
-    <span className={"mobile-row-glyph st-" + state} aria-label={state === "ok" ? "done" : state === "fail" ? "not yet" : "checking"}>
+    <span className={"mobile-row-glyph st-" + state} role="img" aria-label={state === "ok" ? "done" : state === "fail" ? "not yet" : "checking"}>
       <Icon name={GLYPH[state]} size={14} />
     </span>
   );

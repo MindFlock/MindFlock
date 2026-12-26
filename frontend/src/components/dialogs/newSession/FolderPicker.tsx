@@ -443,6 +443,7 @@ export function FolderField({
           role="combobox"
           aria-expanded={!!searchHits}
           aria-controls={comp.inputProps["aria-controls"] ?? ids.list}
+          aria-describedby={comp.inputProps["aria-describedby"]}
           aria-autocomplete="list"
           aria-activedescendant={selIndex >= 0 ? ids.hit + selIndex : undefined}
           onChange={(e) => {

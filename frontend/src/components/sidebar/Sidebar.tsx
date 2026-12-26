@@ -43,7 +43,7 @@ import {
   usePeerLinkMap,
   useSharesWithYou,
 } from "./PeopleGroups";
-import { DeviceHeader, DropLines, idleHere, sessionsMenuEntries, useDropMarks } from "./DeviceGroups";
+import { DeviceHeader, DropLines, idleHere, sessionsMenuEntries, sleepableHere, useDropMarks } from "./DeviceGroups";
 import { selectionListProps } from "./Selection";
 import { installPeerFocus, isPeerRow, peerGroups, peerGroupWords } from "../../lib/peerSessions";
 import { useExtensionBarDefs } from "../../extensions/ExtensionBar";
@@ -981,7 +981,7 @@ export function Sidebar({ onOpenChat }: Props) {
                     collapsed={local.collapsed}
                     title={"This computer" + (devices?.self?.host ? " — " + devices.self.host : "")}
                     showForget={false}
-                    sessionsMenu={sessionsMenuEntries(idleHere(localRows), remoteDevs.length > 0)}
+                    sessionsMenu={sessionsMenuEntries(idleHere(localRows), remoteDevs.length > 0, sleepableHere(localRows))}
                     onToggle={() => ui.toggleDeviceCollapsed("__self")}
                   />
                 )}

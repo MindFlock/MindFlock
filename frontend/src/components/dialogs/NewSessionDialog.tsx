@@ -47,7 +47,7 @@ import { NewWorkHead, NewWorkWindow, SHORT_HERE, type RecentSent } from "../work
 import { overMaxWords, useManyLines, useRoom } from "../work/ManyLines";
 import { BoxTools, SaveSetupRow, SavedSetupsChip, keepEntries, setupNameProblem } from "../work/SavedSetups";
 import { NewTicketPane } from "./NewTicketPane";
-import { Dialog } from "../ui/Dialog";
+import { Dialog, ModalFocus, trapTab } from "../ui/Dialog";
 import { hereSession } from "../bars/items/memory/MemoryPopover";
 import { memoryConfirmDeps, sleptLine, type Elsewhere } from "../../lib/memoryConfirm";
 import { accountFace, roomPickFor, shownProfile } from "../../lib/nextWithRoom";
@@ -2352,6 +2352,8 @@ export function NewSessionDialog() {
         if (e.target === e.currentTarget) closeDialog();
       }}
       onKeyDown={(e) => {
+        // Tab stays inside the dialog (ui/Dialog's rules, SPEC §15.1).
+        if (e.key === "Tab" && rootRef.current) trapTab(e, rootRef.current);
         if (e.key === "Escape") {
           e.preventDefault();
           // Escape out of the browser is a cancel, not merely a close: browsing
@@ -2374,6 +2376,8 @@ export function NewSessionDialog() {
         }
       }}
     >
+      {/* Focus: into the box on open, back to what opened New on close. */}
+      <ModalFocus panel={rootRef} />
       <form
         id="new-form"
         ref={dropZoneRef}

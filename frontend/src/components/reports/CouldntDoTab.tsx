@@ -44,7 +44,7 @@ export function CouldntDoTab() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [q.data]);
   if (q.isLoading) return <Loading line="Reading the list…" />;
-  if (q.error) return <Empty title="Couldn't load the list" line={errMsg(q.error)} action={{ label: "Retry", onClick: () => void q.refetch() }} />;
+  if (q.error) return <Empty title="Couldn't load the list" line={errMsg(q.error)} action={{ label: "Try again", onClick: () => void q.refetch() }} />;
   const fixable = fixableNote(counts);
   return (
     <div className="rpt-tab" id="reports-couldnt-do">

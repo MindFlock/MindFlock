@@ -6,7 +6,7 @@
        viewport instead of panning over it (Chrome 108+), so no blank band
        appears next to the key bar while composing. iOS ignores it — the
        visualViewport offset compensation in mobile.js covers that path. -->
-  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover, interactive-widget=resizes-content" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="theme-color" content="#0f1117" />
@@ -18,6 +18,11 @@
        mobile.js syncTheme then adopts the server's prefs.theme (your choice on
        any device) over this browser's copy. -->
   <script>try{var _t=localStorage.getItem('cs_theme');if(_t==='light'||(_t!=='dark'&&window.matchMedia&&window.matchMedia('(prefers-color-scheme: light)').matches))document.documentElement.classList.add('light');}catch(e){}</script>
+  <!-- Reduce motion before first paint, as the desktop's index.html: the
+       switch in Settings › Appearance (prefs.reduce_motion, cached here as
+       mf_reduce_motion by mobile.js syncTheme) or the system setting sets
+       html.reduce-motion, and one rule in mobile.css stills everything. -->
+  <script>try{if(localStorage.getItem('mf_reduce_motion')==='true'||(window.matchMedia&&window.matchMedia('(prefers-reduced-motion: reduce)').matches))document.documentElement.classList.add('reduce-motion');}catch(e){}</script>
   <!-- Which page before first paint (mobile-flock.js layoutOf says the same,
        keep in step): html.v1 is the 1.0 Home and its tokens (the default);
        ?layout=classic (or ⋯ › Classic layout) is 0.24's Home, kept one

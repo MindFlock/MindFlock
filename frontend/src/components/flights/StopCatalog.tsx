@@ -421,7 +421,7 @@ export function StopCatalogBody({
     );
   };
 
-  const how = onAdd ? (place ? "Drag onto a route or the Overview, or click to put it on the Overview" : "Drag onto a route or the Overview, or click to add it to the focused route") : "Drag onto a route or the Overview";
+  const how = onAdd ? (place ? "Drag onto a route or the Canvas, or click to put it on the Canvas" : "Drag onto a route or the Canvas, or click to add it to the focused route") : "Drag onto a route or the Canvas";
 
   const card = (c: CatalogCard<StepKindDef, FlightPlan>, n: number) => {
     const plan = c.section === "multi" ? c.plan : null;
@@ -526,7 +526,7 @@ export function StopCatalogBody({
     />
   );
 
-  const what = place ? "puts it on the Overview" : "adds it to the focused route";
+  const what = place ? "puts it on the Canvas" : "adds it to the focused route";
   // The saved route Delete is asking about (its ⋯ → Delete).
   const doomed = deleting ? plans.find((p) => p.id === deleting) : undefined;
   let i = -1;
@@ -569,9 +569,9 @@ export function StopCatalogBody({
             <div className="sky-catalog-grid">{cards.multi.map((c) => card(c, ++i))}</div>
           </section>
         )}
-        {rows.length + leads === 0 && <p className="sky-catalog-empty muted">{query.trim() ? "Nothing matches “" + query.trim() + "”." : "No stops yet — this server may be too old for the Overview."}</p>}
+        {rows.length + leads === 0 && <p className="sky-catalog-empty muted">{query.trim() ? "Nothing matches “" + query.trim() + "”." : "No stops yet — this server may be too old for the Canvas."}</p>}
         <p className="sky-catalog-hint muted">
-          {onAdd ? "Drag a stop onto a route or the Overview · a click or a double-click " + what + " · the arrows pick, Enter " + what : "Drag a stop onto a route or the Overview"}
+          {onAdd ? "Drag a stop onto a route or the Canvas · a click or a double-click " + what + " · the arrows pick, Enter " + what : "Drag a stop onto a route or the Canvas"}
         </p>
       </div>
       {takeoff && <TakeoffDialog plan={takeoff} onClose={() => setTakeoff(null)} />}
@@ -581,7 +581,7 @@ export function StopCatalogBody({
         <DialogIsland>
           <Confirm
             title={"Delete the saved route “" + doomed.name + "”?"}
-            body="It leaves the catalog and the shelf. Stops already on the Overview stay."
+            body="It leaves the catalog and the shelf. Stops already on the Canvas stay."
             verb="Delete route"
             destructive
             busy={busy}

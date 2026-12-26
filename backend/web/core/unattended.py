@@ -55,6 +55,7 @@ from typing import Callable, Dict, Iterable, Iterator, List, Optional, Tuple
 
 from backend.config.config import GetConfigDir
 from backend.fsutil import atomic_write_json, read_json
+from backend.words import action_word
 
 _FileName = "unattended.json"
 #: The watchdog's own marks (``last_alive``, ``missed_at``, ``watch_since``):
@@ -2563,7 +2564,7 @@ async def run_loop() -> None:
 #   route    every session on a route (a saved route's flight, or one of the
 #            four lane routes): where it is and what happens next — amber
 #            (``sends_out``) when the next stop sends work out by itself.
-#            End route takes it off the route where it is (the flight is
+#            Stop takes it off the route where it is (the flight is
 #            cancelled; session, work and branch stay); Start again flies the
 #            same route again at the first stop it had not finished.
 #   working  every session whose agent is working on no route: Pause stops
@@ -2594,9 +2595,10 @@ _STOPS_LOCK = threading.RLock()
 STOPS_KEEP_S = 12 * 3600.0
 #: The groups, in the page's order.
 RUN_GROUPS = ("route", "working", "starts", "helpers")
-#: What the button on each group's rows says (SPEC §7.2).
+#: What the button on each group's rows says (SPEC §7.2, §17.2: a route's is
+#: the table's stop-route word).
 STOP_WORD = {
-    "route": "End route",
+    "route": action_word("stop-route"),
     "working": "Pause",
     "starts": "Stop",
     "helpers": "Close",

@@ -1,6 +1,6 @@
 /** "Writing…" (owner request 2026-12-04): a prompt typed into a session's
  * agent box and left unsent for 5 s while the person is in another session
- * reads "Writing…" instead of "Awaiting task", so a half-written prompt is not
+ * reads "Writing…" instead of "Idle", so a half-written prompt is not
  * forgotten. The server sets the row's `draft` only after 5 s of quiet
  * (backend core/draft.py); the row decides the rest here. Pinned:
  *
@@ -50,8 +50,8 @@ describe("Writing… state", () => {
   });
 
   it("keeps Idle in the session you are in, and with no draft", () => {
-    expect(state(row(), "a").label).toBe("Awaiting task");
-    expect(state(row({ draft: null })).label).toBe("Awaiting task");
+    expect(state(row(), "a").label).toBe("Idle");
+    expect(state(row({ draft: null })).label).toBe("Idle");
   });
 
   it("loses to working, a question, a limit and offline", () => {
@@ -81,7 +81,7 @@ describe("Writing… state", () => {
 
   it("reads the store's focus by default", () => {
     useUi.getState().setFocused("a");
-    expect(deriveSessionState(row(), { now: NOW, activity: "idle" }).label).toBe("Awaiting task");
+    expect(deriveSessionState(row(), { now: NOW, activity: "idle" }).label).toBe("Idle");
     useUi.getState().setFocused("b");
     expect(deriveSessionState(row(), { now: NOW, activity: "idle" }).label).toBe(WRITING_LABEL);
   });

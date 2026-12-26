@@ -1,5 +1,5 @@
 /** The usability-study renames (ux-lab Orla A/B, E04 and E05): Intake →
- * Incoming work, Sky → Overview, Grid → Terminals. Labels only — the old
+ * Incoming, Sky → Overview, Grid → Terminals. Labels only — the old
  * words stay findable: the palette still finds each place by its old name,
  * the tooltips say it once ("Overview (was Sky)"), and the ids, hash routes
  * and saved `view` values keep the old names so links and layouts survive. */
@@ -25,7 +25,7 @@ function top(query: string): string[] {
 }
 
 describe("the new names", () => {
-  it("views: Terminals, Routes, Needs you — under the old ids; the Overview is Routes' Canvas", () => {
+  it("views: Terminals, Routes, Needs you — under the old ids; the Canvas is Routes' Canvas", () => {
     expect(VIEWS).toEqual(["grid", "routes", "decisions"]);
     expect(VIEWS.map(viewLabel)).toEqual(["Terminals", "Routes", "Needs you"]);
     expect(viewLabel("sky")).toBe("Canvas");
@@ -40,24 +40,24 @@ describe("the new names", () => {
     expect(viewTitleName("grid")).toBe("Terminals");
   });
 
-  it("the top bar's Incoming work tooltip names the old word and where work comes from", () => {
-    expect(INTAKE_TITLE.startsWith("Incoming work (was Intake) — ")).toBe(true);
+  it("the top bar's Incoming tooltip names the old word and where work comes from", () => {
+    expect(INTAKE_TITLE.startsWith("Incoming (was Intake) — ")).toBe(true);
     expect(INTAKE_TITLE).toContain("from your tracker or GitHub");
     expect(INTAKE_TITLE.match(/Intake/g)).toHaveLength(1);
   });
 });
 
 describe("the palette finds them by the old words", () => {
-  it('"intake" finds Incoming work first, and its tabs', () => {
+  it('"intake" finds Incoming first, and its tabs', () => {
     useUi.setState({ view: "grid" });
     const rows = top("intake");
-    expect(rows[0]).toBe("Incoming work…");
-    for (const tab of ["Incoming work: Tickets", "Incoming work: GitHub PRs", "Incoming work: GitHub issues", "Incoming work: Auto-start"])
+    expect(rows[0]).toBe("Incoming…");
+    for (const tab of ["Incoming: Tickets", "Incoming: Pull requests", "Incoming: Issues", "Incoming: Auto-start"])
       expect(rows).toContain(tab);
   });
 
   it('"incoming" finds it by its new name too', () => {
-    expect(top("incoming")[0]).toBe("Incoming work…");
+    expect(top("incoming")[0]).toBe("Incoming…");
   });
 
   it('"sky" and "overview" find the Canvas from Terminals', () => {

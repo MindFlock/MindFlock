@@ -24,7 +24,7 @@ device, :mod:`placement_exchange` for the others):
   "Always on" devices are preferred (:func:`auto_target_refusal`). A move the
   person asks for is not held to them. :func:`takes_asks` raises the
   one-time question per linked device ("Can mac-mini take sessions when
-  this computer runs low on memory?"), :func:`takes_cards` shows it as
+  this computer runs short?"), :func:`takes_cards` shows it as
   decision cards, :func:`answer_takes` stores the answer.
 
 Never raises from :func:`where`; :func:`decide` is total over its inputs.
@@ -766,7 +766,7 @@ def offer_offload(heavy: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
 # "Can mac-mini take sessions?": asked once per linked device
 # --------------------------------------------------------------------------- #
 #: The question (SPEC §13.1 "Where it goes"), with the device's real name.
-TAKES_QUESTION = "Can %s take sessions when this computer runs low on memory?"
+TAKES_QUESTION = "Can %s take sessions when this computer runs short?"
 #: The decision card's kind (core.decisions contract).
 TAKES_KIND = "device_takes"
 

@@ -26,6 +26,7 @@ from backend.web import server
 from backend.web.addons import notify as notify_addon
 from backend.web.addons.base import AppContext
 from backend.web.core import events, mobile_access, ntfy
+from tests._bundle import served_bundle
 
 client = TestClient(server.app)
 
@@ -646,7 +647,7 @@ def test_dispatch_pushes_a_matching_event(pushes):
     S.update_settings(notifications={"ntfy_enabled": True, "ntfy_topic": "t1"})
     _addon()._on_event(_clarify())
     (push,) = pushes
-    assert push["title"] == "alpha needs you: Question"
+    assert push["title"] == "alpha asks you"
     assert push["message"] == "The agent is waiting on a clarification."
     # Priority 4 is what rings a phone through most do-not-disturb setups.
     assert push["priority"] == 4 and push["tags"] == ["question"]
@@ -771,7 +772,7 @@ def test_dedupe_is_per_RULE_not_per_EVENT(pushes):
     addon._on_event(_clarify())  # same session, same event, within the window
     assert [p["title"] for p in pushes] == [
         "alpha ran out of usage",
-        "alpha needs you: Question",
+        "alpha asks you",
     ]
     # The window still collapses a flap of the SAME rule, which is all it is for.
     addon._on_event(_clarify())
@@ -880,7 +881,7 @@ async def test_startup_subscribes_to_the_bus(pushes):
     events.BUS.emit(
         "session.activity_changed", session="gamma", old="working", new="clarify"
     )
-    assert len(pushes) == 1 and pushes[0]["title"] == "gamma needs you: Question"
+    assert len(pushes) == 1 and pushes[0]["title"] == "gamma asks you"
     await addon.on_shutdown(ctx)
     events.BUS.emit(
         "session.activity_changed", session="delta", old="working", new="clarify"
@@ -1017,7 +1018,7 @@ def test_push_metadata_is_not_exposed_to_the_client():
 def test_frontend_wires_the_ntfy_section():
     """Contract: the Settings ntfy section (pinned in
     frontend/src/__tests__/notifyWiring.test.ts) calls routes the server serves."""
-    js = client.get("/app.js").text
+    js = served_bundle(client)
     paths = server.app.openapi()["paths"]
     for called in ("/api/notify/ntfy", "/api/notify/ntfy/test"):
         assert '"%s"' % called in js, called
@@ -1413,7 +1414,7 @@ def test_no_push_about_the_session_you_are_looking_at(pushes, quiet):
     assert pushes == []
     # Another session still pushes (a phone in hand is not a desktop).
     a._on_event(_clarify("beta"))
-    assert [p["title"] for p in pushes] == ["beta needs you: Question"]
+    assert [p["title"] for p in pushes] == ["beta asks you"]
 
 
 def test_unsure_presence_notifies(pushes, quiet):
@@ -1458,7 +1459,7 @@ def test_a_question_waits_for_the_desktop_to_go_idle(pushes, quiet):
     # The desk goes quiet: the question reaches the phone, once.
     _look("beta", focused=False)
     assert a._flush_deferred() == ["alpha"]
-    assert [p["title"] for p in pushes] == ["alpha needs you: Question"]
+    assert [p["title"] for p in pushes] == ["alpha asks you"]
     assert pushes[0]["sequence_id"].startswith("mf-")
     assert a._flush_deferred() == []
     if a._defer_timer is not None:
