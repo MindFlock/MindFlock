@@ -113,8 +113,10 @@ ANSWER_ONLY_ALLOWED = (
         "GET",
         r"/(?:mobile(?:-[a-z]+)*\.(?:js|css)|theme\.css|spoken-text\.js"
         r"|favicon\.png|apple-touch-icon\.png|logo\.png"
+        r"|mobile\.webmanifest|mobile-icon-(?:192|512)\.png"
         r"|vendor/xterm(?:-addon-fit)?\.(?:js|css))",
-        "the phone page's own static files (committed build output)",
+        "the phone page's own static files (committed build output), its "
+        "web manifest and Home Screen icons",
     ),
     (
         "GET",
@@ -173,6 +175,13 @@ ANSWER_ONLY_ALLOWED = (
         "watching one of this computer's sessions: its conversation, "
         "scrollback, last reply, the prompt it waits on and its key strip, "
         "its diff, its voice state, its live map",
+    ),
+    ("GET", r"/api/away", "While you were away: the four numbers (core.away)"),
+    (
+        "POST",
+        r"/api/away/here",
+        "the person's own tap or key on the page, so an absence ends "
+        "(bookkeeping: a time, nothing else)",
     ),
     ("GET", r"/api/todo", "the to-do sheet"),
     ("GET", r"/api/todo/review", "the Ready to check cards"),

@@ -98,6 +98,12 @@ BUSY_ACTIVITIES = {
 }
 #: The history's words for a slot passed over by "Skip next".
 SKIPPED_BY_HAND = "you skipped this run"
+#: "Skip when usage is over" (SPEC §8.4.2): the percent of its 5-hour window
+#: a schedule's ``usage_skip`` holds when it is turned on without a number.
+USAGE_SKIP_DEFAULT = 80
+#: The history entry's ``reason`` for a run skipped because its account was
+#: over (a skip, never a failure: no red row, no Needs you card, no bell).
+SKIPPED_USAGE = "skipped_usage"
 _HHMM_RE = re.compile(r"^([01]?\d|2[0-3]):([0-5]\d)$")
 
 
@@ -173,6 +179,9 @@ def _flags(raw: dict) -> dict:
         out["spread"] = True
     if raw.get("paused") is True:
         out["paused"] = True
+    usage = normalize_usage_skip(raw.get("usage_skip"))
+    if usage:
+        out["usage_skip"] = usage
     try:
         until = float(raw.get("skip_until") or 0)
     except (TypeError, ValueError):
@@ -180,6 +189,24 @@ def _flags(raw: dict) -> dict:
     if until > 0:
         out["skip_until"] = int(until)
     return out
+
+
+def normalize_usage_skip(raw) -> int:
+    """A schedule's "Skip when usage is over" as the stored percent: ``0`` for
+    off (absent, ``False``, ``0``: the shape a 0.24 schedule has), ``True``
+    for :data:`USAGE_SKIP_DEFAULT`, else a whole percent from 1 to 100.
+    Raises ``ValueError`` for anything else."""
+    if raw in (None, "", False, 0):
+        return 0
+    if raw is True:
+        return USAGE_SKIP_DEFAULT
+    try:
+        pct = float(raw)
+    except (TypeError, ValueError):
+        pct = -1.0
+    if not 1 <= pct <= 100:
+        raise ValueError("schedule.usage_skip must be a percent from 1 to 100")
+    return int(round(pct))
 
 
 def schedule_or_none(raw) -> Optional[dict]:
@@ -896,6 +923,118 @@ async def precheck_skip(sched: Optional[dict], cwd: str) -> str:
     return "its precheck said no (%s)" % (res.get("detail") or "it failed")
 
 
+def _default_program() -> str:
+    try:
+        from backend.web import server
+
+        return str(server.ENGINE.default_program() or "")
+    except Exception:  # noqa: BLE001
+        return ""
+
+
+def _account_label(agent: str, profile_id: str, labels: dict) -> str:
+    """How the row names an account: its own label ("Work"), else the
+    agent's name for the agent's own login ("Claude Code")."""
+    named = labels.get(profile_id or "default")
+    if named:
+        return str(named)
+    try:
+        from backend.providers import auth_profiles as ap
+
+        prof = ap.get_profile(profile_id)
+        if prof is not None and prof.label:
+            return prof.label
+    except Exception:  # noqa: BLE001
+        pass
+    from backend.init_wizard import agent_name
+
+    return agent_name(agent)
+
+
+def _held_on(agent: str, profile_id: str, now: float) -> bool:
+    """Whether a session on ``agent``'s ``profile_id`` account is held at its
+    usage limit right now (the queue's holds, :mod:`core.limit_holds`, read
+    only): the limit is known, not guessed."""
+    try:
+        from backend.providers import auth_profiles as ap
+        from backend.web import server
+        from backend.web.core import limit_holds
+        from backend.web.core import session_create as sc
+
+        holds = dict(limit_holds.HOLDS)
+        for title, until in holds.items():
+            try:
+                if float(until) <= now:
+                    continue
+            except (TypeError, ValueError):
+                continue
+            inst = server.ENGINE.instances.get(title)
+            if inst is None:
+                continue
+            if sc._cli_of(getattr(inst, "Program", "") or "") != agent:
+                continue
+            pid = ap.effective_profile_id(getattr(inst, "ProfileId", "") or "")
+            if (pid or ap.AMBIENT_ID) == (profile_id or ap.AMBIENT_ID):
+                return True
+    except Exception:  # noqa: BLE001
+        return False
+    return False
+
+
+def usage_over(program: str, pct: int, now: Optional[float] = None) -> str:
+    """Why a SCHEDULED run of ``program`` is skipped over usage → "" to start
+    it, else the row's words ("Work is at its limit", "Work is at 85% of its
+    5-hour window").
+
+    The account is the one the run would start on: the agent's pool picks
+    it the way an automatic start does (``session_create.next_with_room``),
+    else the default account. It is over when it is cooling down after a
+    limit, a session on it is held at its limit (:mod:`core.limit_holds`),
+    or a reading under 30 minutes old has it at or past ``pct`` of its
+    5-hour window. Usage that can't be read starts the run: never skip on a
+    guess. Blocking (reads files, never a login); never raises."""
+    if not pct:
+        return ""
+    try:
+        from backend.providers import auth_profiles as ap
+        from backend.providers import profile_home as ph
+        from backend.web.core import session_create as sc
+
+        now = time.time() if now is None else float(now)
+        program = str(program or "").strip() or _default_program()
+        agent = sc._cli_of(program)
+        if not agent:
+            return ""
+        pool = ap.pool(agent) or {}
+        labels = pool.get("labels") or {}
+        pick = sc.next_with_room(program, automatic=True, now=now)
+        if pick:
+            pid = str(pick.get("profile_id") or "")
+        else:
+            pid = ap.effective_profile_id("") or ap.AMBIENT_ID
+        reading_id = "" if pid == ap.AMBIENT_ID else pid
+        label = _account_label(agent, reading_id, labels)
+        at_limit = "%s is at its limit" % label
+        if ph.cooling_until(agent, reading_id, now) is not None:
+            return at_limit
+        if _held_on(agent, reading_id, now):
+            return at_limit
+        used = sc._fresh_pct(ph, agent, reading_id, now)
+        if used is None:
+            return ""
+        if used >= 100:
+            return at_limit
+        if used >= pct:
+            return "%s is at %d%% of its 5-hour window" % (label, int(used))
+        return ""
+    except Exception:  # noqa: BLE001 — unreadable usage never skips a run
+        return ""
+
+
+def _usage_skip_reason(sched: Optional[dict], program: str, now: float) -> str:
+    return usage_over(program, int((sched or {}).get("usage_skip") or 0), now)
+
+
 def _skip_entry(now: float, busy: str, why: str, prev: str) -> dict:
     entry = {"at": now, "trigger": "schedule", "skipped": busy, "session": prev}
     if why:
@@ -922,11 +1061,14 @@ async def tick(now: Optional[float] = None, here: Optional[bool] = None) -> List
             prev = str((new_runs.get(key) or {}).get("last_session") or "")
             busy = await asyncio.to_thread(busy_reason, prev)
             why = ""
+            sched = schedule_or_none(tpl.get("schedule"))
             if not busy:
-                busy = await precheck_skip(
-                    schedule_or_none(tpl.get("schedule")),
-                    str(tpl.get("repo_path") or ""),
+                busy = await asyncio.to_thread(
+                    _usage_skip_reason, sched, str(tpl.get("program") or ""), now
                 )
+                why = SKIPPED_USAGE if busy else ""
+            if not busy:
+                busy = await precheck_skip(sched, str(tpl.get("repo_path") or ""))
                 why = _sched.SKIPPED_PRECHECK if busy else ""
             if busy:
                 await asyncio.to_thread(
@@ -936,8 +1078,14 @@ async def tick(now: Optional[float] = None, here: Optional[bool] = None) -> List
                     last_skip_at=now,
                     last_skip=busy,
                 )
+                # Over usage is a quiet skip: the row and its history say it,
+                # the bell and push stay out of it (it is not news).
                 _emit(
-                    "template.run_skipped",
+                    (
+                        "template.usage_skipped"
+                        if why == SKIPPED_USAGE
+                        else "template.run_skipped"
+                    ),
                     tpl,
                     "schedule",
                     reason=busy,
@@ -1234,6 +1382,15 @@ async def tick_flights(
             rec = new_runs.get(key) or {}
             busy = await asyncio.to_thread(flight_busy_reason, rec)
             why = ""
+            if not busy:
+                sess = row["plan"].get("session")
+                busy = await asyncio.to_thread(
+                    _usage_skip_reason,
+                    schedule_or_none(row.get("schedule")),
+                    str((sess if isinstance(sess, dict) else {}).get("program") or ""),
+                    now,
+                )
+                why = SKIPPED_USAGE if busy else ""
             if not busy:
                 busy = await precheck_skip(
                     row.get("schedule"), _plan_folder(row["plan"])

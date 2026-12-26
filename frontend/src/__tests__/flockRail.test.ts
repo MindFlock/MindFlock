@@ -376,7 +376,9 @@ describe("inFamily: who gets the one-click answer strip", () => {
 
 describe("Sidebar: families stay together and numbering follows the rendered order", () => {
   beforeEach(() => {
-    useUi.setState({ order: ["web", "api", "w1", "other", "w2"], filter: "", hidden: new Set() });
+    // The drag order (a saved 0.24 "manual"): these pin families and
+    // numbering, not the fleet order (the default since T-182: fleetOrder.test).
+    useUi.setState({ railSort: "manual", order: ["web", "api", "w1", "other", "w2"], filter: "", hidden: new Set() });
     // Workers fold by default (lib/familyFold): these tests look at an OPEN family.
     useFamilyOpen.setState({ opened: new Set(["api"]) });
   });

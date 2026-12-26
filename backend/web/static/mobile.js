@@ -4506,6 +4506,14 @@
         h.textContent = "  " + (typeof flock !== "undefined" && flock.on ? flockHint(ss.hint) : ss.hint);
         actStateEl.appendChild(h);
       }
+      // A phone that may only answer (core/phone_gate.py refuses every
+      // session action to it): the head and a line, no button. Until the
+      // phone's rights are known it is treated the same way.
+      var MW = typeof window !== "undefined" ? window.MindFlockWork : null;
+      if (typeof flock !== "undefined" && flock.v1 && MW && MW.answerOnly && MW.answerOnly() !== false) {
+        actListEl.appendChild(folderNote("This phone can only answer: act on " + nameOf(title) + " on your computer."));
+        return;
+      }
       // What the route and Verify wait on, and the taps that answer them —
       // first, so the one thing to do is one tap away. A Verify that waits on
       // nothing (Verify, or Verify again once verified) comes after Restart /
@@ -4546,6 +4554,21 @@
         // Flock: the git bar is one next-step button in the header; every
         // step is still here, the next one marked.
         if (typeof flock !== "undefined" && flock.on) flockGitRows(title, inst).forEach(function (r) { actListEl.appendChild(r); });
+        // Move to › (SPEC §13.1.1, T-154): the desktop's list of computers,
+        // for a phone that may do more than answer.
+        var MC = typeof window !== "undefined" ? window.MindFlockComputers : null;
+        var moveRow = MC && typeof flock !== "undefined" && flock.v1 ? MC.moveRow(title, inst, function (label, hint, run) {
+          return actRow(label, hint, function () { closeActSheet(); run(); });
+        }) : null;
+        if (moveRow) actListEl.appendChild(moveRow);
+        // On the Lock Screen: only the iPhone app can (mobile-bridge.js cap
+        // "follow"); the page's own notifications stay either way.
+        var BR = typeof window !== "undefined" ? window.MindFlockBridge : null;
+        if (BR && BR.can("follow") && typeof flock !== "undefined" && flock.v1 && v1MayAct())
+          actListEl.appendChild(actRow("Follow on the Lock Screen", "its route step on the Lock Screen until it stops", function () {
+            closeActSheet();
+            BR.follow(title).then(function (r) { if (!r.ok && r.error !== "cancelled") flockNote("The Lock Screen did not take it."); });
+          }));
         actListEl.appendChild(actRow(typeof flock !== "undefined" && flock.on ? "Close session" : "Close", "stops the agent and moves it to Recently closed",
           function () { closeSession(title); }));
         // A peer (sandboxed shared-folder) session is unshared, never deleted —
@@ -17204,7 +17227,7 @@
       // The icon's label after its word: what it needs from you, or why it
       // stopped. Never a running time.
       detail: r.needs ? flockClip(flockLine(r), 90) : "",
-      line: flockClip(flockPurpose(inst) || inst.task_headline || inst.task || "", 90),
+      line: flockClip((window.MindFlockComputers && window.MindFlockComputers.lineFor(inst.title)) || flockPurpose(inst) || inst.task_headline || inst.task || "", 90),
       dots: FL.dots(fl),
       route: FL.onRoute(fl) ? flockRouteWhere(inst).replace(/\u00a0/g, " ") + (step ? ": " + step : "") : "",
     };
@@ -17779,6 +17802,22 @@
     location.href = url;
   }
 
+  // The 1.0 Home's state id of one session (mobile-flock.js stateOf), "" when
+  // it is not listed.
+  function v1StateOf(title) {
+    var r = flockRows().filter(function (x) { return x.title === title; })[0];
+    return r ? v1RowOf(r).state : "";
+  }
+  // fn(true | false) once this phone's rights are known: true when it may
+  // only answer (mobile-work.js reads its row of the Paired phones list).
+  function v1AnswerOnly(fn) {
+    if (window.MindFlockWork && window.MindFlockWork.whenPhone) window.MindFlockWork.whenPhone(fn);
+    else fn(true);
+  }
+  // Known now: false only when this phone may do more than answer.
+  function v1MayAct() {
+    return !!(window.MindFlockWork && window.MindFlockWork.answerOnly && window.MindFlockWork.answerOnly() === false);
+  }
   // Home's ⋯: the page-wide things that used to hide in the Sessions sheet.
   function flockMenu() {
     var sheet = flockEls.menu;
@@ -17793,12 +17832,28 @@
       b.addEventListener("click", function () { closeSheet(sheet); run(); });
       listEl.appendChild(b);
     }
-    row("New session", "say what you want done; it picks the folder", openNewSheet);
-    row("Shared files", "files and pictures every session can use", openHubSheet);
-    row("Recently closed", "reopen a session you closed", openRecentSheet);
+    // ⋯ More (SPEC §11, T-154): the desktop's names, in its order — Your
+    // list · Recently closed · Extensions · Reports · Settings — for a phone
+    // that may do more than answer (the gate refuses the rest to one that
+    // may only answer, the desktop page included). Then the phone's own.
+    var mayAct = !flock.v1 || v1MayAct();
+    if (flock.v1 && mayAct) {
+      row("Your list", "chores for you, then Ideas with Start on each", function () { flockLeaveTo("/#your-list"); });
+      row("Recently closed", "reopen a session you closed", openRecentSheet);
+      row("Extensions", "the database and the other add-ons", function () { flockLeaveTo("/#settings/extensions"); });
+      row("Reports", "projects, work, usage", function () { flockLeaveTo("/#reports"); });
+      row("Settings", "on your computer's page", function () { flockLeaveTo("/#settings"); });
+      var sep = document.createElement("div");
+      sep.className = "act-sub";
+      sep.textContent = "This phone";
+      listEl.appendChild(sep);
+    }
+    if (mayAct) row("New session", "say what you want done; it picks the folder", openNewSheet);
+    if (mayAct) row("Shared files", "files and pictures every session can use", openHubSheet);
+    if (!flock.v1) row("Recently closed", "reopen a session you closed", openRecentSheet);
     // Decisions (the web app's deck view): everything waiting on you, one
     // card at a time — swipe right to approve, left to reject, up to steer.
-    row("Decisions", "everything waiting on you, one card at a time: swipe to approve, reject or steer", function () {
+    if (mayAct) row("Decisions", "everything waiting on you, one card at a time: swipe to approve, reject or steer", function () {
       flockLeaveTo("/#decisions");
     });
     row("Voice", "talk to your sessions, and its settings", voiceSheetOpen);
@@ -18053,6 +18108,12 @@
         name: function (t) { return nameOf(t); },
         open: function (t) { select(t); },
         press: function (t) { openActSheet(t); },
+        // Several at once (mobile-select.js, T-174).
+        selectable: function () { return !!(window.MindFlockSelect && window.MindFlockSelect.selectable()); },
+        selecting: function () { return !!(window.MindFlockSelect && window.MindFlockSelect.selecting()); },
+        picked: function (t) { return !!(window.MindFlockSelect && window.MindFlockSelect.picked(t)); },
+        pick: function (t) { if (window.MindFlockSelect) window.MindFlockSelect.pick(t); },
+        pickSig: function () { return window.MindFlockSelect ? window.MindFlockSelect.pickSig() : ""; },
         needs: flockNeedsInto,
         empty: flockEmpty,
         // Incoming has no list on the phone yet: the computer's page has it.
@@ -18085,6 +18146,43 @@
           },
           toast: function (msg) { flockNote(msg); },
           status: function (msg) { flockToast(msg); },
+        });
+      }
+      // The iPhone app's bridge and the install basics (mobile-bridge.js,
+      // T-154): the "Open in the app" banner, and text shared to the page
+      // (the manifest's share_target, or the app's share sheet) in Dispatch.
+      if (window.MindFlockBridge) {
+        window.MindFlockBridge.mount();
+        window.MindFlockBridge.shared(function (text, note) {
+          if (window.MindFlockDispatch && window.MindFlockDispatch.prefill) window.MindFlockDispatch.prefill(text, note);
+        });
+      }
+      // Your computers, the head's chip and Move to (mobile-computers.js, T-154).
+      if (window.MindFlockComputers) {
+        window.MindFlockComputers.mount({
+          name: function (t) { return nameOf(t); },
+          inst: function (t) { return instByTitle(t); },
+          rows: function () { return instances; },
+          state: function (t) { return v1StateOf(t); },
+          changed: function () { if (flock.state.screen === "home") flockHome(true); },
+          leave: function (url) { flockLeaveTo(url); },
+          answerOnly: v1AnswerOnly,
+        });
+      }
+      // Several at once: long-press a row, tap others, the bottom bar
+      // (mobile-select.js, T-174's phone half).
+      if (window.MindFlockSelect) {
+        window.MindFlockSelect.mount({
+          name: function (t) { return nameOf(t); },
+          inst: function (t) { return instByTitle(t); },
+          state: function (t) { return v1StateOf(t); },
+          answerOnly: v1AnswerOnly,
+          redraw: function () { if (window.MindFlockHome) window.MindFlockHome.redraw(); },
+          begin: function (t) { beginEnd(t); if (flock.state.screen === "home") flockHome(true); },
+          settled: function (t) { endSettled(t); },
+          refused: function (t) { endRefused(t); },
+          poll: function () { poll(); },
+          move: function (titles) { if (window.MindFlockComputers) window.MindFlockComputers.openMove(titles); },
         });
       }
     }

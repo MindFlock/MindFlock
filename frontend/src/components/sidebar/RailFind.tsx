@@ -6,40 +6,59 @@
 
 import { useSyncExternalStore } from "react";
 import { useUi } from "../../state/store";
-import { RAIL_SORT_LABEL, type RailSortMode } from "../../lib/railSort";
+import { SORT_DETAIL, SORT_LABEL, sortChoices, type RailSort } from "./order";
+import { Menu, useMenuTrigger, type MenuEntry } from "../ui/Menu";
+import { Tooltip } from "../ui/Tooltip";
+import { btnClass } from "../ui/Button";
 import { openSessionFinder } from "../../lib/sessionFinder";
 import { keymapVersion, subscribeKeymap } from "../../lib/keymap";
 import { usableShortcuts } from "../palette/ShortcutsSheet";
 import { Icon } from "../../icons";
 
-/** The order control: Manual (the default) or Needs you first (lib/
- * railSort). One press flips it; Customize → Session list has the same
- * choice for when the row is hidden. The same ⇅ either way — lit (accent
- * fill) for Needs you first — so the row never shifts. */
+/** Sort ▾ (SPEC §5.2, ./order): What waits on you first (the default), By
+ * name, By project — and a saved 0.24 choice (Your own order, Needs you
+ * first) while it is the one in use, so it keeps its exact effect until the
+ * person picks another. Customize → Session list has the same choice for
+ * when the head is hidden. Lit while a fixed order is in use. */
 export function RailSortToggle() {
   const mode = useUi((s) => s.railSort);
   const setMode = useUi((s) => s.setRailSort);
-  const next: RailSortMode = mode === "manual" ? "needs_you" : "manual";
-  const on = mode === "needs_you";
+  const m = useMenuTrigger();
+  const words = "Order: " + SORT_LABEL[mode] + " (" + SORT_DETAIL[mode] + ")";
   return (
-    <button
-      id="rail-sort-toggle"
-      type="button"
-      className={"rail-sort-toggle" + (on ? " on" : "")}
-      aria-pressed={on}
-      aria-label={"Order: " + RAIL_SORT_LABEL[mode] + " — switch to " + RAIL_SORT_LABEL[next]}
-      title={
-        "Order: " +
-        RAIL_SORT_LABEL[mode] +
-        (on
-          ? " — sessions that need you rise to the top by themselves (calmly: never while the pointer is over the list). Click for Manual."
-          : " — your drag order. Click for Needs you first: sessions that need you rise to the top, your order kept inside each group.")
-      }
-      onClick={() => setMode(next)}
-    >
-      <Icon name="sort" size={14} />
-    </button>
+    <>
+      <Tooltip label={words}>
+        <button
+          {...m.triggerProps}
+          id="rail-sort-toggle"
+          type="button"
+          className={btnClass("ghost", "sm") + " rail-sort-toggle" + (mode !== "fleet" ? " on" : "")}
+          aria-label={words + " — change the order"}
+        >
+          <Icon name="sort" size={14} />
+        </button>
+      </Tooltip>
+      {m.open && (
+        <Menu
+          {...m.menuProps}
+          label="Order the sessions"
+          align="end"
+          entries={sortEntries(mode, setMode)}
+        />
+      )}
+    </>
   );
+}
+
+/** Sort ▾'s rows: one per choice, the one in use checked. Pure. */
+export function sortEntries(mode: RailSort, choose: (mode: RailSort) => void): MenuEntry[] {
+  return sortChoices(mode).map((c) => ({
+    id: "sort." + c,
+    label: SORT_LABEL[c],
+    sub: SORT_DETAIL[c][0].toUpperCase() + SORT_DETAIL[c].slice(1),
+    checked: c === mode,
+    onSelect: () => choose(c),
+  }));
 }
 
 /** A magnifier drawn in the text colour (no icon font, no new colour). */

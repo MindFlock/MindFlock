@@ -452,6 +452,15 @@ export interface Instance {
   budget: BudgetStatus | null;
   activity: Activity | string;
   activity_since: number;
+  /** Its place in the sidebar's fleet order (backend core/session_view.py,
+   * SPEC §5.2): 0 waiting on you · 1 stopped or failing · 2 to check ·
+   * 3 working · 4 waiting to start · 5 idle · 6 finished. The web takes 0–2
+   * from the one Needs you list, never from here (components/sidebar/order).
+   * Optional: an older server doesn't send it. */
+  urgency?: number;
+  /** When it entered its state (epoch seconds), or null: line 2's since
+   * when. Optional: an older server doesn't send it. */
+  since?: number | null;
   /** The person's Escape / Ctrl+C that ended the current idle turn (epoch
    * seconds), or null (backend core/agent_io.py "Honest end states").
    * Optional: an older server doesn't send it. */

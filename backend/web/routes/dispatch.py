@@ -808,6 +808,16 @@ async def dispatch_settings_set(payload: dict, request: Request) -> JSONResponse
     return JSONResponse(await asyncio.to_thread(_pr.set_dispatch_settings, patch))
 
 
+async def _repeated(batch_id: str) -> JSONResponse:
+    """The answer to a message sent again with the same id: the batch it
+    became the first time (None once cleared). Nothing is sent."""
+    try:
+        batch = _pr.view_batch(await asyncio.to_thread(_pr.get_batch, batch_id))
+    except _pr.DispatchError:
+        batch = None
+    return JSONResponse({"batch": batch, "batch_id": batch_id, "replayed": True})
+
+
 @router.post("/api/dispatch")
 async def dispatch(payload: dict, request: Request) -> JSONResponse:
     refused = _refused(request)
@@ -820,6 +830,14 @@ async def dispatch(payload: dict, request: Request) -> JSONResponse:
     tickets = _tickets(payload.get("tickets"))
     if tickets is None:
         return _bad("tickets must be a list of {source, id, title}")
+    try:
+        request_id = _pr.clean_request_id(payload.get("request_id"))
+    except ValueError:
+        return _bad("request_id must be 8 to 64 letters, digits or -")
+    # Asked again before the (slow) split; new_batch checks once more.
+    before = await asyncio.to_thread(_pr.seen_request, request_id, _person(request))
+    if before:
+        return await _repeated(before)
     settings = await asyncio.to_thread(_pr.dispatch_settings)
     rows = await asyncio.to_thread(_session_rows, request)
     pieces = await asyncio.to_thread(_split, text, rows, tickets, settings)
@@ -827,8 +845,15 @@ async def dispatch(payload: dict, request: Request) -> JSONResponse:
         return _bad("nothing to send")
     try:
         batch = await asyncio.to_thread(
-            _pr.new_batch, text, pieces, settings["grace_s"], _person(request)
+            _pr.new_batch,
+            text,
+            pieces,
+            settings["grace_s"],
+            _person(request),
+            request_id=request_id,
         )
+    except _pr.RepeatedRequest as err:
+        return await _repeated(err.batch_id)
     except _pr.DispatchError as err:
         return _err(err)
     await _start(batch, request, float(settings["grace_s"]))
@@ -847,6 +872,8 @@ async def dispatch_list(request: Request) -> JSONResponse:
         {
             "batches": [_pr.view_batch(b, now) for b in got],
             "settings": await asyncio.to_thread(_pr.dispatch_settings),
+            # A sender may repeat a POST with the same request_id safely.
+            "request_ids": True,
         }
     )
 

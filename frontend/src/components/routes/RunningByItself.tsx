@@ -1,0 +1,387 @@
+/** Routes › Running by itself (`#routes/running`; SPEC §7.2, OD-90, OD-100;
+ * T-184): one page that answers "what is working or starting without me,
+ * and how do I stop it", on all your computers.
+ *
+ *   On a route                     every session on a route: where it is and
+ *                                  what happens next ("then push, by itself"
+ *                                  in amber when the next stop sends work
+ *                                  out without asking). End route.
+ *   Agents working with no route   every working agent that is on no route.
+ *                                  Pause: it stops at the end of its turn.
+ *   Starts by itself               every schedule that is on, every saved
+ *                                  route a webhook or a watched branch
+ *                                  starts, the ticket pipeline's Auto-start,
+ *                                  Ideas while it starts them. Stop.
+ *   Helpers still running          reviewers and verifiers MindFlock started
+ *                                  for a stop, with why. Close.
+ *
+ * The rows are the server's (GET /api/unattended/running, core.unattended
+ * "Running by itself"): the same list the phone and the CLI get, and the one
+ * Stop all stops (POST …/stop-all), so the numbers in its confirm are the
+ * ones it acts on. A live route row is drawn by RunningList's row (the card
+ * inline, the strip, the full line on a click) with this page's next line
+ * and End route; every other row is one line here. A stopped row stays on
+ * the page, muted, with Start again; End route also offers Undo for 10 s.
+ * The count in the head and on the tab is the rows still going by
+ * themselves. A row on another computer names it ("· on mac-mini"). */
+
+import { useMemo, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { ApiError, api } from "../../api/client";
+import type { Instance } from "../../api/types";
+import { Icon, type IconName } from "../../icons";
+import { toast } from "../../lib/toast";
+import { windowName } from "../../lib/windowName";
+import { stateWord } from "../../words";
+import { queryClient, refreshInstances, useFlightPlans, useInstances } from "../../state/queries";
+import { refreshFlights } from "../../lib/flightsApi";
+import { AgentLogo } from "../ui/AgentLogo";
+import { Button } from "../ui/Button";
+import { Confirm } from "../ui/Confirm";
+import { Empty } from "../ui/Empty";
+import { RunRow, useRunning, type RunItem } from "./RunningList";
+import "./runningList.css";
+import "./runningByItself.css";
+
+// ---- the server's rows (pure, for tests) ---------------------------------------
+
+export type RunGroupId = "route" | "working" | "starts" | "helpers";
+
+export const RUN_GROUPS: readonly RunGroupId[] = ["route", "working", "starts", "helpers"];
+
+export const RUN_GROUP_LABEL: Record<RunGroupId, string> = {
+  route: "On a route",
+  working: "Agents working with no route",
+  starts: "Starts by itself",
+  helpers: "Helpers still running",
+};
+
+/** One row (core.unattended `_row`). */
+export type UnattendedRow = {
+  id: string;
+  group: RunGroupId;
+  name: string;
+  title: string;
+  agent: string;
+  device: string;
+  device_name: string;
+  state: "running" | "stopped";
+  what: string;
+  next: string;
+  sends_out: boolean;
+  /** The button's word: End route · Pause · Stop · Close. */
+  stop: string;
+  can_start: boolean;
+  why?: string;
+  task?: string;
+  flight?: string;
+};
+
+export type StopAllParts = { route: number; working: number; schedules: number; sources: number; helpers: number; total: number };
+
+export type RunningAnswer = {
+  rows: UnattendedRow[];
+  count: number;
+  parts: StopAllParts;
+  line: string;
+  device: string;
+};
+
+/** The head's line (SPEC §7.2). */
+export const HEAD_LINE =
+  "Everything that works or starts without you, on all your computers. End route, Pause or Stop ends one thing; the work, the branches and the schedules are kept.";
+
+/** The rows in their groups, the server's order kept. */
+export function groupRows(rows: readonly UnattendedRow[]): Record<RunGroupId, UnattendedRow[]> {
+  const out: Record<RunGroupId, UnattendedRow[]> = { route: [], working: [], starts: [], helpers: [] };
+  for (const r of rows) if (out[r.group]) out[r.group].push(r);
+  return out;
+}
+
+/** The page's number: the rows still going by themselves. */
+export function liveCount(rows: readonly UnattendedRow[] | null | undefined): number {
+  return (rows || []).filter((r) => r.state === "running").length;
+}
+
+/** What a stopped row says before Start again: the server's words, else
+ * "Stopped" / the paused state's word / "Closed". */
+export function stoppedWord(r: Pick<UnattendedRow, "group" | "what">): string {
+  if (r.group === "working") return r.what || stateWord("paused");
+  if (r.group === "helpers") return "Closed";
+  if (r.group === "route") return r.what || "Taken off its route";
+  // When and what it would run stay as they were: say so beside "Stopped".
+  return r.what ? "Stopped · " + r.what : "Stopped";
+}
+
+/** The toast after a stop. */
+export function stoppedToast(r: Pick<UnattendedRow, "group" | "name" | "title">): string {
+  const who = r.title ? windowName(r.title) : r.name;
+  switch (r.group) {
+    case "route":
+      return "Took " + who + " off " + r.name + ". Its work and branch stay";
+    case "working":
+      return who + " pauses at the end of its turn";
+    case "helpers":
+      return "Closed " + who + ". Recently closed can bring it back";
+    default:
+      return r.name + " stops starting work. It is kept as it is";
+  }
+}
+
+/** The confirm's title: "Stop all 10?". */
+export function stopAllTitle(n: number): string {
+  return "Stop all " + n + "?";
+}
+
+/** The server row a RunningList item stands for (same session, same computer). */
+export function itemFor(row: UnattendedRow, items: readonly RunItem[]): RunItem | null {
+  const same = items.filter((i) => i.title === row.title || i.title === row.title.split("::").pop());
+  if (same.length <= 1) return same[0] || null;
+  return same.find((i) => (i.device || "") === (row.device || "")) || same[0];
+}
+
+// ---- the data ------------------------------------------------------------------
+
+const KEY = ["unattended-running"] as const;
+const LIVE_MS = 5_000;
+/** How long End route can be undone. */
+export const UNDO_MS = 10_000;
+
+/** The list, live (every 5 s; at once after a press). */
+export function useUnattended() {
+  // The app's own client, named: the page and the tab count share one read.
+  return useQuery(
+    {
+    queryKey: KEY,
+    queryFn: async (): Promise<RunningAnswer | null> => {
+      try {
+        return await api<RunningAnswer>("/api/unattended/running");
+      } catch {
+        return null;
+      }
+    },
+      refetchInterval: () => (typeof document !== "undefined" && document.hidden ? 30_000 : LIVE_MS),
+    },
+    queryClient
+  );
+}
+
+function refresh() {
+  void queryClient.invalidateQueries({ queryKey: KEY });
+  void refreshInstances();
+  void refreshFlights();
+}
+
+function refusal(err: unknown): string {
+  if (err instanceof ApiError) {
+    const b = (err as ApiError & { body?: { detail?: string; error?: string } }).body;
+    if (b && typeof b === "object") return String(b.detail || b.error || err.message);
+  }
+  return err instanceof Error ? err.message : String(err);
+}
+
+async function act(row: UnattendedRow, verb: "stop" | "start"): Promise<boolean> {
+  try {
+    await api("/api/unattended/running/" + encodeURIComponent(row.id) + "/" + verb, { method: "POST" });
+    return true;
+  } catch (err) {
+    toast((verb === "stop" ? "Couldn't stop " : "Couldn't start ") + (row.title ? windowName(row.title) : row.name) + ": " + refusal(err), { error: true });
+    return false;
+  } finally {
+    refresh();
+  }
+}
+
+async function stopOne(row: UnattendedRow) {
+  if (!(await act(row, "stop"))) return;
+  toast(stoppedToast(row), {
+    duration: row.group === "route" ? UNDO_MS : undefined,
+    action:
+      row.group === "route"
+        ? {
+            label: "Undo",
+            ariaLabel: "Undo: put " + windowName(row.title) + " back on " + row.name + " at the same stop",
+            onClick: () => void act(row, "start").then((ok) => ok && toast(windowName(row.title) + " is back on " + row.name)),
+          }
+        : undefined,
+  });
+}
+
+async function startAgain(row: UnattendedRow) {
+  if (await act(row, "start")) toast((row.title ? windowName(row.title) : row.name) + " started again");
+}
+
+async function stopAll(n: number) {
+  try {
+    const out = await api<{ failed?: Array<{ id: string; detail: string }> }>("/api/unattended/running/stop-all", { method: "POST" });
+    const failed = out?.failed || [];
+    if (failed.length) toast("Stopped all but " + failed.length + ": " + failed.map((f) => f.detail).join("; "), { error: true });
+    else toast("Stopped all " + n + ". Each one is kept with Start again");
+  } catch (err) {
+    toast("Stop all didn't go through: " + refusal(err), { error: true });
+  } finally {
+    refresh();
+  }
+}
+
+// ---- the rows -------------------------------------------------------------------
+
+const GROUP_ICON: Record<RunGroupId, IconName> = {
+  route: "route",
+  working: "st-working",
+  starts: "schedule",
+  helpers: "stop-review",
+};
+
+function startIcon(r: UnattendedRow): IconName {
+  if (r.id === "intake") return "incoming";
+  if (r.id === "ideas") return "idea";
+  return "schedule";
+}
+
+function Where({ row }: { row: UnattendedRow }) {
+  return row.device ? <span className="rl-device"> · on {row.device_name || row.device}</span> : null;
+}
+
+/** End route · Pause · Stop · Close, or Start again on a stopped row. */
+function RowButton({ row }: { row: UnattendedRow }) {
+  if (row.state === "stopped") {
+    return row.can_start ? (
+      <Button size="sm" variant="quiet" onClick={() => void startAgain(row)}>
+        Start again
+      </Button>
+    ) : null;
+  }
+  return (
+    <Button size="sm" variant="quiet" onClick={() => void stopOne(row)}>
+      {row.stop}
+    </Button>
+  );
+}
+
+/** "then push, by itself" — amber when the next stop sends work out. */
+function NextLine({ row }: { row: UnattendedRow }) {
+  if (!row.next) return null;
+  return <span className={"rbi-next" + (row.sends_out ? " rbi-out" : "")}>{row.next}</span>;
+}
+
+/** Every row that is not a live route drawn by RunningList: one line. */
+function PlainRow({ row }: { row: UnattendedRow }) {
+  const stopped = row.state === "stopped";
+  const who = row.title ? windowName(row.title) : row.name;
+  const line = stopped ? stoppedWord(row) : row.group === "helpers" ? row.why || row.what : row.what;
+  const sub = row.group === "route" ? row.name : row.group === "helpers" ? row.what : row.group === "working" ? row.task || "" : "";
+  return (
+    <li className={"rl-row rbi-row" + (stopped ? " rbi-stopped" : "")} data-row={row.id} data-group={row.group} data-state={row.state}>
+      <div className="rbi-head">
+        {row.agent ? <AgentLogo agent={row.agent} size={16} /> : <Icon name={row.group === "starts" ? startIcon(row) : GROUP_ICON[row.group]} size={16} />}
+        <span className="rbi-name" title={row.title || row.name}>
+          {who}
+          <Where row={row} />
+        </span>
+        <span className="rbi-what">
+          {sub && <span className="rbi-sub">{sub}</span>}
+          <span className="rbi-line">{line}</span>
+          {!stopped && <NextLine row={row} />}
+        </span>
+        {stopped ? (
+          <Icon name="st-paused" size={16} label="Stopped" />
+        ) : row.group === "working" || row.group === "helpers" ? (
+          <Icon name="st-working" size={16} label={stateWord("working")} />
+        ) : (
+          <span />
+        )}
+        <span className="rbi-act">
+          <RowButton row={row} />
+        </span>
+      </div>
+    </li>
+  );
+}
+
+// ---- the page ------------------------------------------------------------------------
+
+export type RunningByItselfProps = {
+  /** The answer to draw (tests, the dev sheet); else the live one. */
+  data?: RunningAnswer | null;
+  /** The route row open at first (tests, a link). */
+  initialOpen?: string;
+};
+
+/** Routes › Running by itself: the head with Stop all, then the four groups. */
+export function RunningByItself({ data: given, initialOpen = "" }: RunningByItselfProps) {
+  const live = useUnattended();
+  const data = given !== undefined ? given : live.data;
+  const groups = useRunning();
+  const { data: instances } = useInstances();
+  const plans = useFlightPlans().data;
+  const [open, setOpen] = useState(initialOpen);
+  const [asking, setAsking] = useState(false);
+  const rows = data?.rows || [];
+  const byGroup = useMemo(() => groupRows(rows), [rows]);
+  const items = useMemo(() => [...groups.needs, ...groups.working], [groups]);
+  const byTitle = useMemo(() => new Map((instances || []).map((i: Instance) => [i.title, i])), [instances]);
+  const n = liveCount(rows);
+  const firstCard = groups.needs.find((x) => x.card)?.title || "";
+  const parts = data?.parts;
+
+  return (
+    <section className="rp-col rp-running rl rbi" aria-label="Running by itself">
+      <div className="rbi-top">
+        <h1 className="rp-title">
+          Running by itself <span className="rp-count">{n}</span>
+        </h1>
+        {n > 0 && (
+          <Button size="sm" variant="secondary" onClick={() => setAsking(true)}>
+            {"Stop all " + n + "…"}
+          </Button>
+        )}
+      </div>
+      <p className="rp-line">{HEAD_LINE}</p>
+      {data === null && <p className="rp-line rbi-off">The list couldn't be read. It tries again every few seconds.</p>}
+      {data === undefined ? null : !rows.length ? (
+        data === null ? null : <Empty icon="route" title="Nothing is running by itself" line="Routes, schedules and agents that work without you show up here, each with its Stop." />
+      ) : (
+        RUN_GROUPS.filter((g) => byGroup[g].length).map((g) => (
+          <div key={g} className="rl-group" data-group={g}>
+            <h2 className="rp-group">
+              {RUN_GROUP_LABEL[g]} <span className="rp-count">{liveCount(byGroup[g])}</span>
+            </h2>
+            <ul className="rl-rows">
+              {byGroup[g].map((row) => {
+                const item = g === "route" && row.state === "running" ? itemFor(row, items) : null;
+                if (!item) return <PlainRow key={row.id} row={row} />;
+                return (
+                  <RunRow
+                    key={row.id}
+                    item={item}
+                    inst={byTitle.get(item.title)}
+                    open={open === row.id}
+                    onToggle={() => setOpen((t) => (t === row.id ? "" : row.id))}
+                    primary={item.title === firstCard}
+                    instances={instances || []}
+                    plans={plans}
+                    extra={<RowButton row={row} />}
+                    note={row.next ? <div className="rbi-note"><NextLine row={row} /></div> : undefined}
+                  />
+                );
+              })}
+            </ul>
+          </div>
+        ))
+      )}
+      {asking && parts && (
+        <Confirm
+          title={stopAllTitle(parts.total)}
+          body={(data?.line || "") + " Every row stays here with Start again."}
+          verb={"Stop all " + parts.total}
+          onCancel={() => setAsking(false)}
+          onConfirm={() => {
+            setAsking(false);
+            void stopAll(parts.total);
+          }}
+        />
+      )}
+    </section>
+  );
+}

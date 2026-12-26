@@ -1196,3 +1196,33 @@ def test_a_piece_from_before_ids_is_not_removed_blind(client):
     assert "not removed blind" in r.json()["error"]
     p = _piece(client, b, 3)
     assert p["state"] == "sent" and "not removed blind" in p["undo_error"]
+
+
+def test_a_message_sent_again_with_its_id_goes_once(client):
+    """The iPhone app repeats a held message whose answer it never saw."""
+    c = client[0] if isinstance(client, tuple) else client
+    assert c.get("/api/dispatch").json()["request_ids"] is True
+    body = {"text": "tell api-auth to add tests", "request_id": "held-0001-abcd"}
+    first = c.post("/api/dispatch", json=body).json()
+    again = c.post("/api/dispatch", json=body).json()
+    assert again["replayed"] is True
+    assert again["batch"]["id"] == again["batch_id"] == first["batch"]["id"]
+    assert len(c.get("/api/dispatch").json()["batches"]) == 1
+    # The same words under another id, or none, are another message.
+    c.post("/api/dispatch", json=dict(body, request_id="held-0002-abcd"))
+    c.post("/api/dispatch", json={"text": body["text"]})
+    assert len(c.get("/api/dispatch").json()["batches"]) == 3
+    bad = c.post("/api/dispatch", json=dict(body, request_id="no spaces please"))
+    assert bad.status_code == 400
+
+
+def test_a_cleared_list_still_knows_the_ids_it_had():
+    pieces = [{"text": "x", "to": None}]
+    first = pr.new_batch("x", pieces, 0, "ann", request_id="held-0003-abcd")
+    pr.clear_batches()
+    pr.set_ask_first(True)  # another write of the same file keeps them
+    assert pr.seen_request("held-0003-abcd", "ann") == first["id"]
+    with pytest.raises(pr.RepeatedRequest):
+        pr.new_batch("x", pieces, 0, "ann", request_id="held-0003-abcd")
+    # Another person's id is their own.
+    assert pr.seen_request("held-0003-abcd", "bob") == ""

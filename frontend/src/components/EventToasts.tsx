@@ -130,7 +130,15 @@ function repeatsScreen(title: string): boolean {
     focused: typeof document !== "undefined" && document.hasFocus(),
     view: ui.view,
     instances: instances(),
-    layout: { hidden: ui.hidden, viewMode: effectiveViewMode(ui), mru: ui.mru, order: ui.order, poppedOut: poppedOut() },
+    layout: {
+      hidden: ui.hidden,
+      viewMode: effectiveViewMode(ui),
+      mru: ui.mru,
+      order: ui.order,
+      poppedOut: poppedOut(),
+      focused: ui.focused,
+      urgent: ui.urgentOrder,
+    },
   });
 }
 

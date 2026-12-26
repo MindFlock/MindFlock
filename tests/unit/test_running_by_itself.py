@@ -1,0 +1,454 @@
+"""Routes › Running by itself (SPEC §7.2, OD-90, OD-100; T-184): every
+unattended thing on one list (core.unattended "Running by itself"), the one
+thing that stops each, Start again, and Stop all. Temp stores and fakes only:
+no real session is paused, no real schedule touched."""
+
+from __future__ import annotations
+
+import asyncio
+import time
+
+import pytest
+
+from backend.web.core import flight_driver as D
+from backend.web.core import flights as F
+from backend.web.core import unattended as U
+
+NOW = time.time()
+
+SHIP_IT = [
+    {"kind": "agent", "title": "Agent works"},
+    {"kind": "command", "title": "Run the tests", "config": {"command": "true"}},
+    {"kind": "ship", "title": "Push", "config": {"lane": "push"}},
+    {"kind": "you", "title": "Approve", "config": {"text": "ok?"}},
+]
+
+
+@pytest.fixture(autouse=True)
+def _stores(tmp_path, monkeypatch):
+    monkeypatch.setenv("MINDFLOCK_FLIGHTS_DIR", str(tmp_path / "flights"))
+    monkeypatch.setenv(
+        "MINDFLOCK_UNATTENDED_STOPPED_FILE", str(tmp_path / "unattended_stopped.json")
+    )
+    monkeypatch.setattr(U, "this_device", lambda: "laptop")
+    yield
+
+
+@pytest.fixture
+def templates(monkeypatch):
+    """The template store, in memory."""
+    from backend.web.addons import templates as T
+
+    items = [
+        {
+            "name": "Nightly deps",
+            "task": "bump",
+            "schedule": {"at": "03:00", "days": "daily"},
+        },
+        {"name": "No schedule", "task": "x"},
+    ]
+    monkeypatch.setattr(T, "list_templates", lambda: [dict(t) for t in items])
+
+    def save(tpl):
+        for i, t in enumerate(items):
+            if t["name"].lower() == tpl["name"].lower():
+                items[i] = dict(tpl)
+        return tpl
+
+    monkeypatch.setattr(T, "save_template", save)
+    return items
+
+
+@pytest.fixture
+def switches(monkeypatch):
+    """The ticket pipeline's Auto-start and the Ideas switch, in memory."""
+    state = {"intake": True, "ideas": False}
+    monkeypatch.setattr(U, "_intake_on", lambda: state["intake"])
+    monkeypatch.setattr(U, "_ideas_on", lambda: state["ideas"])
+
+    async def set_intake(on):
+        state["intake"] = on
+
+    monkeypatch.setattr(U, "_set_intake", set_intake)
+    monkeypatch.setattr(U, "_set_ideas", lambda on: state.update(ideas=on))
+    return state
+
+
+def _flight(session, plan, at=1, state="running"):
+    f = F.take_off(plan, session=session, repo_root="/r", branch=session, attach=True)
+
+    def fn(x):
+        for s in x["steps"][:at]:
+            x["step_states"][s["id"]]["state"] = "done"
+        x["step_states"][x["steps"][at]["id"]].update(state="running")
+        x["cursor"] = at
+        x["state"] = state
+
+    return F.mutate(f["id"], fn)
+
+
+def _plan_id(name):
+    return next(p["id"] for p in F.list_plans() if p["name"] == name)
+
+
+def _sess(title, activity="idle", **kw):
+    return dict({"title": title, "program": "claude", "activity": activity}, **kw)
+
+
+def _fleet(templates, switches):
+    """4 sessions on routes (3 flights + 1 lane), 2 agents working with no
+    route, 2 schedules (a template, a saved route), the ticket pipeline's
+    Auto-start, 1 stale reviewer — and things that are NOT running by
+    themselves (an idle session, a template with no schedule)."""
+    ship = F.save_plan({"name": "Ship it", "steps": [dict(s) for s in SHIP_IT]})
+    F.save_plan(
+        {
+            "name": "Nightly audit",
+            "steps": [{"kind": "agent", "title": "Audit"}],
+            "trigger": {
+                "kind": "schedule",
+                "schedule": {"at": "02:00", "days": "daily"},
+            },
+        }
+    )
+    review = F.save_plan(
+        {
+            "name": "Second opinion",
+            "steps": [
+                {"kind": "agent", "title": "Agent works"},
+                {"kind": "review", "title": "Second opinion"},
+            ],
+        }
+    )
+    for t in ("api-auth", "billing", "search-index"):
+        _flight(t, ship)
+    done = _flight("old-work", review, at=1)
+
+    def finish(x):
+        x["step_states"]["s2"].update(
+            state="done", detail={"children": ["old-work-review"]}
+        )
+        x["state"] = "done"
+        x["finished"] = NOW - 41 * 60
+
+    F.mutate(done["id"], finish)
+    sessions = [
+        _sess("api-auth", "working"),
+        _sess("billing"),
+        _sess("search-index"),
+        _sess("docs-fix", lane={"target": "pr", "owner": "docs-fix"}),
+        _sess("worker-1", "working"),
+        _sess("worker-2", "working", purpose="Rename the flags"),
+        _sess("old-work"),
+        _sess("old-work-review", "idle", parent="old-work"),
+        _sess("idle-one"),
+    ]
+    return sessions
+
+
+def test_ten_things_running_by_themselves_are_ten_rows(templates, switches):
+    sessions = _fleet(templates, switches)
+    rows = U.running_rows(NOW, sessions=sessions)
+    by_group = {g: [r["id"] for r in rows if r["group"] == g] for g in U.RUN_GROUPS}
+    assert by_group == {
+        "route": [
+            "route:api-auth",
+            "route:billing",
+            "route:search-index",
+            "route:docs-fix",
+        ],
+        "working": ["agent:worker-1", "agent:worker-2"],
+        "starts": [
+            "template:nightly deps",
+            "plan:%s" % _plan_id("Nightly audit"),
+            "intake",
+        ],
+        "helpers": ["helper:old-work-review"],
+    }
+    assert len(rows) == 10
+    assert U.count_running(rows) == 10
+    parts = U.stop_all_parts(rows)
+    assert parts == {
+        "route": 4,
+        "working": 2,
+        "schedules": 2,
+        "sources": 1,
+        "helpers": 1,
+        "total": 10,
+    }
+    assert U.stop_all_line(parts) == (
+        "4 routes stop where they are, and an agent that is working on one pauses "
+        "at the end of its turn. 2 agents working with no route pause too. "
+        "2 schedules and 1 source stop starting work. 1 helper closes."
+    )
+    # Each row says the button that stops it.
+    assert {r["group"]: r["stop"] for r in rows} == {
+        "route": "End route",
+        "working": "Pause",
+        "starts": "Stop",
+        "helpers": "Close",
+    }
+
+
+def test_a_route_row_says_what_happens_next_and_amber_when_it_sends_work_out(
+    templates, switches
+):
+    sessions = _fleet(templates, switches)
+    rows = {r["id"]: r for r in U.running_rows(NOW, sessions=sessions)}
+    api = rows["route:api-auth"]
+    assert api["name"] == "Ship it"
+    assert api["what"] == "Step 2 of 4 · Run the tests"
+    assert api["next"] == "then push, by itself" and api["sends_out"] is True
+    lane = rows["route:docs-fix"]
+    assert lane["name"] == "Open a PR" and lane["sends_out"] is True
+    helper = rows["helper:old-work-review"]
+    assert (
+        helper["why"] == "Its route finished 41 min ago; this reviewer never reported"
+    )
+    assert helper["can_start"] is False
+
+
+def test_route_next_words():
+    f = {
+        "state": "running",
+        "cursor": 0,
+        "steps": [
+            {"id": "s1", "kind": "agent", "title": "Agent works"},
+            {"id": "s2", "kind": "review", "title": "Second opinion"},
+            {
+                "id": "s3",
+                "kind": "ship",
+                "title": "Open a PR",
+                "config": {"lane": "pr", "ask_first": True},
+            },
+        ],
+        "step_states": {},
+    }
+    assert U.route_next(f) == ("then second opinion", False)
+    f["cursor"] = 1
+    # Asks first: not "by itself".
+    assert U.route_next(f) == ("then open a PR", False)
+    assert U.route_next(dict(f, state="waiting_you")) == ("waits for you", False)
+    assert (
+        U.route_next(dict(f, state="ready", start_on="run"))[0]
+        == "waits for you to press Run"
+    )
+    assert U.step_sends_out({"kind": "ship", "config": {}}) is True  # no lane = push
+    assert U.step_sends_out({"kind": "ship", "config": {"lane": "commit"}}) is False
+
+
+def test_stop_on_a_schedule_keeps_its_settings_and_start_again_turns_it_back_on(
+    templates, switches
+):
+    before = dict(templates[0]["schedule"])
+    out = asyncio.run(U.stop_row("template:nightly deps", NOW))
+    assert out["row"]["state"] == U.STOPPED
+    # Paused the way its own Pause does: when and what it runs are unchanged.
+    sched = templates[0]["schedule"]
+    assert sched.pop("paused") is True and sched == before
+    templates[0]["schedule"]["paused"] = True
+    # The template scheduler skips a paused schedule at its next time.
+    from backend.web.core import template_schedule as ts
+
+    assert "paused" in ts.normalize_schedule(templates[0]["schedule"])
+    row = next(
+        r
+        for r in U.running_rows(NOW, sessions=[])
+        if r["id"] == "template:nightly deps"
+    )
+    assert row["state"] == U.STOPPED and row["can_start"] is True
+    asyncio.run(U.start_row("template:nightly deps"))
+    assert templates[0]["schedule"] == before
+
+
+def test_stop_on_a_saved_routes_schedule_pauses_its_trigger(templates, switches):
+    plan = F.save_plan(
+        {
+            "name": "Nightly audit",
+            "steps": [{"kind": "agent", "title": "Audit"}],
+            "trigger": {
+                "kind": "schedule",
+                "schedule": {"at": "02:00", "days": "daily"},
+            },
+        }
+    )
+    rid = "plan:%s" % plan["id"]
+    asyncio.run(U.stop_row(rid, NOW))
+    trig = F.get_plan(plan["id"])["trigger"]
+    assert trig["paused"] is True and trig["schedule"] == plan["trigger"]["schedule"]
+    asyncio.run(U.start_row(rid))
+    assert F.get_plan(plan["id"])["trigger"]["paused"] is False
+
+
+def test_ideas_and_the_ticket_pipeline_stay_on_the_page_once_stopped(
+    templates, switches
+):
+    switches["ideas"] = True
+    ids = [r["id"] for r in U.running_rows(NOW, sessions=[])]
+    assert "ideas" in ids and "intake" in ids
+    asyncio.run(U.stop_row("ideas", NOW))
+    asyncio.run(U.stop_row("intake", NOW))
+    assert switches == {"intake": False, "ideas": False}
+    rows = {r["id"]: r for r in U.running_rows(NOW, sessions=[])}
+    assert rows["ideas"]["state"] == rows["intake"]["state"] == U.STOPPED
+    asyncio.run(U.start_row("ideas"))
+    assert switches["ideas"] is True
+
+
+def test_end_route_keeps_the_session_and_start_again_puts_it_back_at_the_same_stop(
+    templates, switches, monkeypatch
+):
+    ship = F.save_plan({"name": "Ship it", "steps": [dict(s) for s in SHIP_IT]})
+    f = _flight("api-auth", ship, at=1)
+    sessions = [_sess("api-auth")]
+    monkeypatch.setattr(U, "_snapshot", lambda: sessions)
+    flown = []
+
+    async def again(fid, body):
+        flown.append((fid, body))
+        return {"flight": None}
+
+    monkeypatch.setattr(D, "again", again)
+    monkeypatch.setattr(
+        D,
+        "operate",
+        lambda fid, op: F.mutate(fid, lambda x: x.update(state="cancelled")),
+    )
+    out = asyncio.run(U.stop_row("route:api-auth", NOW))
+    assert out["undo"] is True and out["row"]["state"] == U.STOPPED
+    assert F.get(f["id"])["state"] == "cancelled"
+    row = next(
+        r for r in U.running_rows(NOW, sessions=sessions) if r["id"] == "route:api-auth"
+    )
+    assert (
+        row["state"] == U.STOPPED
+        and row["what"] == "Taken off its route at Run the tests"
+    )
+    asyncio.run(U.start_row("route:api-auth"))
+    # Flown again on the same session at the first stop it had not finished.
+    assert flown == [(f["id"], {"title": "api-auth", "at": F.RESUME})]
+    assert "route:api-auth" not in U.load_stops()
+
+
+def test_pause_waits_for_the_end_of_the_turn(templates, switches, monkeypatch):
+    sessions = [_sess("worker-1", "working")]
+    monkeypatch.setattr(U, "_snapshot", lambda: sessions)
+    paused = []
+
+    async def pause(title):
+        paused.append(title)
+        return True
+
+    monkeypatch.setattr(U, "_pause_now", pause)
+    asyncio.run(U.stop_row("agent:worker-1", NOW))
+    assert paused == []  # still on its turn
+    row = next(
+        r for r in U.running_rows(NOW, sessions=sessions) if r["id"] == "agent:worker-1"
+    )
+    assert row["state"] == U.STOPPED and row["what"] == "Pauses at the end of its turn"
+    assert asyncio.run(U.settle_pauses(NOW)) == []
+    sessions[0]["activity"] = "idle"  # the turn ended
+    assert asyncio.run(U.settle_pauses(NOW)) == ["worker-1"]
+    assert paused == ["worker-1"]
+    row = next(
+        r for r in U.running_rows(NOW, sessions=sessions) if r["id"] == "agent:worker-1"
+    )
+    assert row["what"] == "Paused: its work stays"
+
+
+def test_stop_all_stops_every_row_and_leaves_no_agent_working(
+    templates, switches, monkeypatch
+):
+    sessions = _fleet(templates, switches)
+    monkeypatch.setattr(U, "_snapshot", lambda: sessions)
+    monkeypatch.setattr(
+        D,
+        "operate",
+        lambda fid, op: F.mutate(fid, lambda x: x.update(state="cancelled")),
+    )
+    from backend.web.core import lanes as L
+
+    def set_lane(title, lane, **kw):
+        for s in sessions:
+            if s["title"] == title:
+                s["lane"] = (
+                    None if lane == "leave" else {"target": lane, "owner": title}
+                )
+
+    monkeypatch.setattr(L, "set_lane", set_lane)
+    closed, paused = [], []
+    from backend.web.core import session_end
+
+    def end_session(eng, title, **kw):
+        # Closed (kept in Recently closed): its session leaves the list.
+        assert kw == {"wipe": False}
+        closed.append(title)
+        sessions[:] = [s for s in sessions if s["title"] != title]
+
+    monkeypatch.setattr(session_end, "end_session", end_session)
+
+    class _Srv:
+        ENGINE = object()
+
+    import backend.web.server as srv_mod
+
+    monkeypatch.setattr(srv_mod, "ENGINE", _Srv.ENGINE, raising=False)
+
+    async def pause(title):
+        paused.append(title)
+        return True
+
+    monkeypatch.setattr(U, "_pause_now", pause)
+    out = asyncio.run(U.stop_all(NOW))
+    assert out["failed"] == []
+    assert out["parts"]["total"] == 10
+    assert closed == ["old-work-review"]
+    assert switches["intake"] is False
+    # The working agents (one on a route, two on none) pause at their turn's end.
+    for s in sessions:
+        s["activity"] = "idle"
+    asyncio.run(U.settle_pauses(NOW))
+    assert sorted(paused) == ["api-auth", "worker-1", "worker-2"]
+    rows = U.running_rows(NOW, sessions=sessions)
+    assert [(r["id"], r["state"]) for r in rows if r["state"] != U.STOPPED] == []
+    assert U.count_running(rows) == 0
+    # Every row stayed on the page, stopped, with Start again (a closed
+    # helper is gone: its session is in Recently closed).
+    assert all(r["state"] == U.STOPPED for r in rows)
+
+
+def test_a_stopped_row_follows_a_renamed_session():
+    U.mark_stopped(
+        "agent:old", {"kind": "agent", "title": "old", "pending": False}, NOW
+    )
+    U.rename_stopped("old", "new")
+    stops = U.load_stops(NOW)
+    assert "agent:old" not in stops and stops["agent:new"]["title"] == "new"
+
+
+def test_a_row_on_another_computer_is_named_by_its_device():
+    assert U.split_row_id("mac-mini::route:api-auth") == ("mac-mini", "route:api-auth")
+    assert U.split_row_id("route:api-auth") == ("", "route:api-auth")
+    assert U.split_row_id("intake") == ("", "intake")
+    assert U.split_row_id("mac-mini::intake") == ("mac-mini", "intake")
+
+
+def test_the_routes_serve_the_list(templates, switches, monkeypatch):
+    from fastapi import FastAPI
+    from fastapi.testclient import TestClient
+
+    from backend.web.routes import unattended as R
+
+    sessions = _fleet(templates, switches)
+    monkeypatch.setattr(U, "_snapshot", lambda: sessions)
+    app = FastAPI()
+    app.include_router(R.router)
+    c = TestClient(app)
+    body = c.get("/api/unattended/running?mine=1").json()
+    assert body["count"] == 10 and len(body["rows"]) == 10
+    assert body["parts"]["total"] == 10
+    r = c.post("/api/unattended/running/template:nightly deps/stop")
+    assert r.status_code == 200 and r.json()["row"]["state"] == "stopped"
+    assert c.post("/api/unattended/running/nothing:here/stop").status_code == 404
+    # The old list is where it was.
+    assert c.get("/api/unattended").status_code == 200

@@ -53,6 +53,8 @@ export interface TemplateSchedule {
   /** The person's precheck and spread (lib/flights ScheduleExtras). */
   precheck?: { command: string; timeout_s?: number };
   spread?: boolean;
+  /** "Skip when usage is over" (Run now ▾), in percent; absent = off. */
+  usage_skip?: number;
 }
 
 export type TemplateAutopilot = "commit" | "push" | "pr";
@@ -358,16 +360,18 @@ export function inLabel(epochSec: number, now: Date = new Date()): string {
 }
 
 /** The template with its schedule's switches changed — what Pause / Resume /
- * Skip next / Undo skip POST (the whole template: the server upserts by
- * name). A `skip_until` of 0 (or a past one) is dropped. */
+ * Skip next / Undo skip / Skip when usage is over POST (the whole template:
+ * the server upserts by name). A `skip_until` of 0 (or a past one) and a
+ * `usage_skip` of 0 are dropped. */
 export function withScheduleFlags(
   t: Template,
-  patch: { paused?: boolean; skip_until?: number },
+  patch: { paused?: boolean; skip_until?: number; usage_skip?: number },
   nowSec: number = Date.now() / 1000
 ): Template {
   const sched: TemplateSchedule = { ...(t.schedule || {}), ...patch };
   if (!sched.paused) delete sched.paused;
   if (!sched.skip_until || sched.skip_until <= nowSec) delete sched.skip_until;
+  if (!sched.usage_skip) delete sched.usage_skip;
   return { ...t, schedule: sched };
 }
 

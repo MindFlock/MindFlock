@@ -12,6 +12,7 @@
 
 import { familyMarks, hideFoldedFamilies, isFamilyFolded, type FamilyMark, type FoldEntry } from "../../lib/familyFold";
 import type { StateTone } from "../../lib/stateWords";
+import type { RailSort } from "./order";
 
 // What "needs you" means is lib/needsYou's (`countsAsNeedsYou`,
 // `COUNTED_KINDS`): the Sidebar builds the `needs` sets below from it.
@@ -73,8 +74,9 @@ export function remoteKids<T extends { title: string; parent?: string; device?: 
 
 /** Which rows that need you are pinned to the top of a section.
  *
- * Needs you first (lib/railSort): all of them — rising is the point.
- * Manual: only the ones a fold would otherwise HIDE — the whole section is
+ * Needs you first (lib/railSort) and the fleet order (./order, whose own
+ * calm set the Sidebar passes): all of them — rising is the point.
+ * Manual, By name and By project: only the ones a fold would otherwise HIDE — the whole section is
  * folded (a device header), or the row sits in a folded run group. Every
  * other row keeps its manual place, whatever its state: "Manual must mean
  * manual" (the owner, 2026-12-15: "even with order set to manual i still see
@@ -82,11 +84,11 @@ export function remoteKids<T extends { title: string; parent?: string; device?: 
  * in both modes). The never-hidden rule above still holds: the family and
  * quiet folds already keep a row that needs you on the rail in place. */
 export function pinsFor(
-  mode: "manual" | "needs_you",
+  mode: RailSort,
   needs: ReadonlySet<string>,
   o: { sectionFolded: boolean; inFoldedGroup: (key: string) => boolean }
 ): ReadonlySet<string> {
-  if (mode === "needs_you" || o.sectionFolded) return needs;
+  if (mode === "needs_you" || mode === "fleet" || o.sectionFolded) return needs;
   const out = new Set<string>();
   for (const k of needs) if (o.inFoldedGroup(k)) out.add(k);
   return out;

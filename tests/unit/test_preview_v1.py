@@ -335,10 +335,31 @@ def test_the_0_24_home_keeps_its_owners_keys_and_the_isolations(lay):
     assert st["prefs"]["hidden_bars"] == []
     assert st["repository"]["fasttrack_depth"] == "push"
     assert st["prefs"]["whats_new_seen"] == "0.24.0"
+    # Their own keys, in 0.24's saved shape (lib/keymap `mf_keymap`): New
+    # among them, so the 1.0 app shows a custom New key still works.
+    assert st["prefs"]["keymap"]["keys"]["new"] == [
+        {"key": "n", "alt": True, "shift": True}
+    ]
+    assert st["prefs"]["keymap"]["chords"] == {}
     # The isolation's own keys still hold.
     assert st["updates"]["mode"] == "off"
     assert st["general"]["ingestion_autostart"] is False
     assert st["ui"]["cursor_autoadopt"] is False
+
+
+def test_the_updater_scenario_keeps_its_0x_seen_version_for_what_moved():
+    """Every other scenario's shots mark What's new seen at 1.0.0 or above,
+    so the 1.0 UI never reads them as an update from 0.x and no What moved
+    covers the view; updater-0.24 keeps its own 0.24.0 (SPEC §14.4)."""
+    assert shots.seen_floor("0.24.0") == "1.0.0"
+    assert shots.seen_floor("1.2.3") == "1.2.3"
+    assert shots.seen_floor("") == "1.0.0"
+    assert scenarios.SCENARIOS["updater-0.24"].get("updating") is True
+    assert not any(
+        sc.get("updating")
+        for name, sc in scenarios.SCENARIOS.items()
+        if name != "updater-0.24"
+    )
 
 
 def test_an_unknown_agent_state_is_refused(monkeypatch, outside_home):

@@ -35,7 +35,7 @@ export function useScheduleStatus(): { templates: Template[]; status: TemplateRu
     const offs: Array<() => void> = [];
     if (bus) {
       // An unattended run's alert raised or cleared moves a card's health.
-      for (const name of ["template.run_started", "template.run_failed", "run.unattended_failed", "run.unattended_cleared"]) {
+      for (const name of ["template.run_started", "template.run_failed", "template.usage_skipped", "run.unattended_failed", "run.unattended_cleared"]) {
         offs.push(
           bus.subscribe(name, (env) => {
             if (typeof bus.isReplay === "function" && bus.isReplay(env)) return;

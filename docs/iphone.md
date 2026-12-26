@@ -97,12 +97,148 @@ https, a LAN address) connects, but the app won't open it: it says
 reachable** on the computer (Settings, Your computers). The iPhone simulator
 is the one exception: it may use a computer on `127.0.0.1`.
 
+## When a computer doesn't answer
+
+The app checks the computer showing every 5 seconds (`GET /api/remote/hello`,
+which is public: no sign-in is sent). After **10 seconds without an answer**
+the page gives way to a native screen. It names the cause only when the
+evidence shows it:
+
+| The app says | When | Evidence |
+|---|---|---|
+| Can't reach <computer>. It may be asleep, or this iPhone is off its network. | Nothing answers, the iPhone has a network and, for a Tailscale address, Tailscale is on | every address timed out or refused; the network path is up; a `100.64.0.0/10` address is on the iPhone |
+| This iPhone is not on your Tailscale network. | Every address is a Tailscale one and the iPhone has no Tailscale address | the network path is up, no `100.64.0.0/10` address on any interface |
+| No internet connection. | The iPhone has no network | the network path is down, or every call failed as "not connected to the internet" |
+| This iPhone was signed out of <computer> from the computer. | The computer turned the sign-in down | 401 at the signed hello or from the page |
+| <computer> runs MindFlock <version>. | It answers but has no signed hello, and its version is older than 1.0 | 404 at `/api/mobile/hello`, `version` from `/api/remote/hello` |
+| This address didn't prove it is <computer>. | Something answers, but its signature doesn't match | the signed hello failed its check |
+| Can't reach <computer>. This iPhone can't tell why: … | The evidence disagrees, or isn't there | anything else |
+
+Under the title: **Last reached 10:14 pm.** (or "yesterday …", or a date),
+from the last answer this iPhone had, kept on the iPhone. Then:
+
+- **Try again**, and a new try every 10 seconds by itself, and whenever the
+  network changes. When the computer answers, its page comes back.
+- **Use <other computer>** when another connected computer answers (the app
+  checks the others with the same signed hello). At launch, if the last
+  computer doesn't answer and another does, the app opens the other one and
+  says "<computer> is not answering. Showing <other>."
+- **Open Tailscale** when Tailscale is off (or may be).
+- **Computers**, when there are others to switch to.
+- **Look at how things were at 10:14 pm**: the last-seen view (below).
+- A Dispatch box, **Send when <computer> is back** (below), on a computer
+  this iPhone may type to.
+
+A computer with an older MindFlock can't prove who it is, so the app sends
+it no sign-in and doesn't load its page: it gets this native screen instead
+of the page with a banner.
+
+### The last-seen view
+
+While the page shows, the app keeps a short summary of the flock (every
+30 seconds): the needs-you count, which sessions are working or quiet, and
+each one's task line. Not the terminal, the prompt, a diff or an answer. It
+is a file on this iPhone only (protected until the first unlock, not backed
+up), replaced each time and deleted when you sign out of the computer.
+
+It opens as a sheet titled "<computer> · last seen" that says **How things
+were at 10:14 pm. Read-only: nothing here can be answered or changed.** It
+has no buttons but **Done**.
+
+### Held text
+
+Text typed into the Dispatch box while the computer doesn't answer is
+**held** on this iPhone ("Held · goes when <computer> is back"; the ✕
+discards it). Only Dispatch text is ever held: an answer to an agent (a Yes,
+a No, a reply) is never queued and never sent later.
+
+When the computer answers again, the app says "Sending your held message to
+<computer> in 5 s" with **Undo**, then sends it once and says "Sent your held
+message to <computer>." Text held for more than an hour asks "Still send
+this?" first.
+
+`POST /api/dispatch` takes no request id, so "once" is kept this way:
+
+1. Before sending, the app lists the computer's Dispatch messages
+   (`GET /api/dispatch`) and writes the ids it saw to the held file, with the
+   text marked as being sent.
+2. It sends. A good answer gives the new message's id, which the app keeps
+   and the held text is gone.
+3. If the app is killed, or the answer is lost, between the send and the
+   answer, the next time the computer answers the app lists the messages
+   again. A message that is new since step 1, has the same text and isn't
+   one the app already counted means it was sent: nothing is sent again.
+   If there is no such message, it wasn't sent, and it goes once.
+
+What can still go wrong, said plainly:
+
+- If, in that window, someone sends the **same text** from another device,
+  the app counts that message as its own and doesn't send its copy.
+- If the computer's list moved on too far to tell (it keeps the last 50, and
+  the ids seen before are gone), or was cleared, the app doesn't guess: it
+  asks "This may already have been sent. Send it again?" with **Send** and
+  **Discard**.
+- If the list was cleared after the message landed and there were no
+  messages before it, the app can't see that it was sent, and sends it
+  again.
+- A computer whose MindFlock has no Dispatch keeps the text held, and says
+  so.
+
+A computer that refuses the text (too long, this iPhone may only answer)
+says why, and the held text stays until you discard it.
+
+## Face ID
+
+When a computer is connected, the app asks for Face ID (or the iPhone's
+passcode, or Touch ID) **each time it is opened** ("When opening").
+Computers › Face ID (or Passcode) changes that to **After 5 minutes** away or
+**Never**. While locked, the app
+shows only the logo and "MindFlock is locked"; it draws no session before
+unlocking. The cover goes up the moment the app stops being in front, so the
+picture in the app switcher is the cover too, and the keyboard is put away.
+An iPhone with no passcode set has nothing to unlock with, so the app opens
+unlocked and says so in that setting.
+
+A Yes from the Lock Screen asks for Face ID as well; that is the
+notifications' part (T-157).
+
+## First launch
+
+1. **Scan the code on your computer** (or **Paste a link instead**, or **Try
+   a demo flock**).
+2. Once connected, if the computer can send notifications: **Connected to
+   <computer>**, a picture of what one looks like (a real waiting card from
+   the computer when there is one, otherwise an example marked "Example"),
+   and **Turn on notifications** or **Not now**. Turning them on is when
+   iOS asks.
+3. The flock.
+
+## The demo flock
+
+**Try a demo flock** opens a made-up flock: a "Demo computer" with three
+cards to go through and six sessions. A band at the top of every demo screen
+says **DEMO · Demo flock · nothing here is real** with **Leave the demo**.
+Yes, No (a No asks for a note) and Dispatch change only the demo, and each
+says so ("Done in the demo: nothing was sent."). It needs no computer and no
+network, and nothing in it is stored. It is what Apple's reviewer uses.
+
+### How the demo and the last-seen view are shown
+
+Both are drawn by the app itself (SwiftUI), never in the web view. The web
+view's rules above don't change for them: no origin is added to what it may
+load, and neither the demo nor the last-seen view opens a page.
+
 ## When something is wrong
 
 | You see | What to do |
 |---|---|
 | This iPhone can't reach <computer> yet | The computer is reached through Tailscale: install Tailscale on the iPhone, sign in with the same account, turn it on, then **Try again**. |
-| Can't reach <computer> | It may be asleep, or the iPhone is off its network. **Try again**, or switch in **Computers**. |
+| Can't reach <computer> | It may be asleep, or the iPhone is off its network. Wake it, then **Try again** (it tries by itself every 10 seconds), or use another computer. |
+| This iPhone is not on your Tailscale network | Open Tailscale on the iPhone and turn it on. |
+| No internet connection | Turn off Airplane Mode, or join a network. |
+| <computer> runs MindFlock <version> | Update MindFlock on the computer. |
+| This address didn't prove it is <computer> | Something else answered at its address. Check you're on your own network. |
+| This may already have been sent. Send it again? | The app can't tell whether held text reached the computer. Look at Dispatch on the computer, then **Send** or **Discard**. |
 | That code was already used, or it expired | Codes work once, for a few minutes. Make a new one in Settings › Your phone. |
 | This computer doesn't take phone sign-ins | Turn on phone sign-ins in the computer's Settings › Your phone. |
 | This isn't the computer whose code you scanned | The answer came from a different MindFlock, so nothing was saved. Scan the code again, on your own network. |

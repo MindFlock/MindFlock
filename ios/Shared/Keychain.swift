@@ -23,10 +23,25 @@ struct KeychainError: Error, Equatable, CustomStringConvertible {
 ///   spike 2);
 /// - never synchronizable.
 ///
-/// `accessGroup` stays nil until the notification extension exists (T-157):
-/// that ticket moves these items into the group it shares with the extension.
+/// `accessGroup` is the app group both the app and its notification service
+/// extension hold (`Shared.keychain`, T-157), so the extension reads the push
+/// keys while the phone is locked (relay/CONTRACT.md §2.1). nil is the app's
+/// default group (a build without the entitlement).
 struct KeychainStore: SecretStore {
     var accessGroup: String?
+
+    /// Whether this build may keep items in `group`: a test item is written
+    /// and deleted (an unsigned build without the entitlement gets
+    /// `errSecMissingEntitlement`).
+    static func groupUsable(_ group: String) -> Bool {
+        if let known = probed[group] { return known }
+        let store = KeychainStore(accessGroup: group)
+        let ok = (try? store.write(Data([1]), service: "MindFlock.probe", account: "probe")) != nil
+        try? store.delete(service: "MindFlock.probe", account: "probe")
+        probed[group] = ok
+        return ok
+    }
+    nonisolated(unsafe) private static var probed: [String: Bool] = [:]
 
     static let accessible = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
 

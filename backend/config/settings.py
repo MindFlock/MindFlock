@@ -27,6 +27,7 @@ import json
 import logging
 import os
 import re
+import threading
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional
@@ -3590,14 +3591,20 @@ def settings_path() -> Path:
 # call. Any save invalidates it; tests can call `invalidate()` directly.
 _CACHE: Optional[Settings] = None
 _CACHE_PATH: Optional[str] = None
+#: Goes up at every :func:`invalidate`: a read that began before a save must
+#: not be kept as the process's copy after it.
+_CACHE_GEN = 0
+_CACHE_LOCK = threading.Lock()
 
 
 def invalidate() -> None:
     """Drop the in-memory settings cache (call after an out-of-band file change
     or when switching ``$MINDFLOCK_SETTINGS_FILE`` mid-process, e.g. in tests)."""
-    global _CACHE, _CACHE_PATH
-    _CACHE = None
-    _CACHE_PATH = None
+    global _CACHE, _CACHE_PATH, _CACHE_GEN
+    with _CACHE_LOCK:
+        _CACHE = None
+        _CACHE_PATH = None
+        _CACHE_GEN += 1
 
 
 def load_settings() -> Settings:
@@ -3611,8 +3618,10 @@ def load_settings() -> Settings:
     global _CACHE, _CACHE_PATH
     path = settings_path()
     key = str(path)
-    if _CACHE is not None and _CACHE_PATH == key:
-        return _CACHE
+    with _CACHE_LOCK:
+        if _CACHE is not None and _CACHE_PATH == key:
+            return _CACHE
+        gen = _CACHE_GEN
 
     try:
         raw = path.read_text(encoding="utf-8")
@@ -3621,8 +3630,10 @@ def load_settings() -> Settings:
         parsed = {}
 
     settings = Settings.from_dict(parsed if isinstance(parsed, dict) else {})
-    _CACHE = settings
-    _CACHE_PATH = key
+    with _CACHE_LOCK:
+        if gen == _CACHE_GEN:
+            _CACHE = settings
+            _CACHE_PATH = key
     return settings
 
 

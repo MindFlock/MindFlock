@@ -9,6 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **A setting you just saved can't go back to its old value.** A save that
+  landed while another part of MindFlock was reading the settings file could
+  be ignored until the next save or restart.
+- **Reading a session's text no longer waits for its status.** On a busy
+  machine that could take up to 8 seconds; it now takes 1 at most.
 - **Claude no longer stops on "Trust this repository?" in a new repo.** Newer
   Claude Code asks this about the repo a session's folder belongs to, with
   "No, exit" selected, and the session looked idle. Starting a session in a

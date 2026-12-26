@@ -655,7 +655,7 @@ def _load() -> dict:
         i for i in (data.get("items") or []) if isinstance(i, dict) and i.get("id")
     ]
     out = {"items": items, "ask_first": data.get("ask_first") is True}
-    for key in ("batches", "dispatch", "stops"):
+    for key in ("batches", "dispatch", "stops", "requests"):
         if key in data:
             out[key] = data[key]
     return out
@@ -752,6 +752,8 @@ def clear() -> dict:
 PIECES_MAX = 12
 #: Batches kept in the history (``router.json``'s ``batches``).
 BATCHES_MAX = 50
+#: Sender's ids remembered (:func:`seen_request`), newest kept.
+REQUESTS_MAX = 500
 #: Seconds a piece waits before it goes (Undo stops it), by default.
 GRACE_DEFAULT_S = 5
 #: Longest grace the setting takes.
@@ -1648,15 +1650,56 @@ def set_dispatch_settings(patch: dict) -> dict:
         return data["dispatch"]
 
 
+class RepeatedRequest(Exception):
+    """The sender's id was already used: ``batch_id`` is what it became."""
+
+    def __init__(self, batch_id: str) -> None:
+        super().__init__(batch_id)
+        self.batch_id = batch_id
+
+
+def clean_request_id(value: object) -> str:
+    """The sender's id for one message, or "" when it gave none. Raises
+    ValueError for one that is not 8 to 64 letters, digits or ``-``."""
+    if value is None or value == "":
+        return ""
+    if not isinstance(value, str) or not re.fullmatch(r"[A-Za-z0-9-]{8,64}", value):
+        raise ValueError("request_id")
+    return value
+
+
+def _find_request(data: dict, request_id: str, person: str) -> str:
+    for r in data.get("requests") or []:
+        if (
+            isinstance(r, dict)
+            and r.get("id") == request_id
+            and str(r.get("person") or "") == person
+        ):
+            return str(r.get("batch") or "")
+    return ""
+
+
+def seen_request(request_id: str, person: str = "") -> str:
+    """The batch a message with this id already became, or "". Kept apart
+    from the batches, so clearing the list does not forget it."""
+    if not request_id:
+        return ""
+    with _LOCK:
+        return _find_request(_load(), request_id, str(person or ""))
+
+
 def new_batch(
     text: str,
     pieces: List[dict],
     grace_s: float,
     person: str = "",
     now: Optional[float] = None,
+    request_id: str = "",
 ) -> dict:
     """Keep a dispatched message and its pieces: a placed piece waits
-    ``grace_s`` (0: it is due at once), a held one waits for a pick."""
+    ``grace_s`` (0: it is due at once), a held one waits for a pick. A
+    ``request_id`` this person already used raises :class:`RepeatedRequest`
+    and keeps nothing."""
     now = time.time() if now is None else now
     if len(pieces) > PIECES_MAX:
         raise DispatchError(
@@ -1681,6 +1724,15 @@ def new_batch(
         batch["pieces"].append(item)
     with _LOCK:
         data = _load_all()
+        if request_id:
+            before = _find_request(data, request_id, batch["person"])
+            if before:
+                raise RepeatedRequest(before)
+            kept = [r for r in data.get("requests") or [] if isinstance(r, dict)]
+            kept.append(
+                {"id": request_id, "person": batch["person"], "batch": batch["id"]}
+            )
+            data["requests"] = kept[-REQUESTS_MAX:]
         data["batches"].append(batch)
         data["batches"] = data["batches"][-BATCHES_MAX:]
         _save(data)

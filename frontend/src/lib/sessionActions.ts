@@ -155,6 +155,8 @@ export function selectSession(
     mru: ui.mru,
     order: ui.order,
     poppedOut: poppedOut(),
+    focused: ui.focused,
+    urgent: ui.urgentOrder,
   });
   const focused = ui.focused;
   if (!visible.includes(title) && focused && focused !== title && visible.includes(focused)) {

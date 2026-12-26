@@ -362,6 +362,14 @@ def _ideas(old: str, new: str) -> None:
     m.rename_session(old, new)
 
 
+def _unattended_stopped(old: str, new: str) -> None:
+    """Routes › Running by itself's stopped rows (a route taken off, an
+    agent paused) follow the session (core.unattended)."""
+    from backend.web.core import unattended as m
+
+    m.rename_stopped(old, new)
+
+
 def _limit_switch(old: str, new: str) -> None:
     """A switch at a usage limit under way keeps its journal record and its
     place on an Ask-me card (core.limit_switch)."""
@@ -757,6 +765,9 @@ def install() -> None:
     register("limit holds", _limit_holds, files=("limit_holds.json",))
     register("couldn't do", _couldnt_do, files=("couldnt_do.json",))
     register("ideas", _ideas, files=("ideas.json",))
+    register(
+        "running by itself", _unattended_stopped, files=("unattended_stopped.json",)
+    )
     register("job usage", _job_usage, files=("job_usage.json",))
     register("limit switch", _limit_switch, files=("limit_switch.json",))
     register("router", _router, files=("router.json",))

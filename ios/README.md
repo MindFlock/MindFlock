@@ -32,13 +32,25 @@ To try it against a computer, run MindFlock with phone pairing on, open
 no camera). In the simulator only, a computer on `127.0.0.1` is allowed over
 plain http; a real iPhone needs the computer's https address.
 
-A debug build in the simulator also takes two launch arguments that stand in
+A debug build in the simulator also takes launch arguments that stand in
 for a person's hands (they do nothing in a release build or on an iPhone):
 
 ```bash
 xcrun simctl launch <device> ai.mindflock.app -MFSimulatedScan '<pairing link>'  # one scan, fresh install
+xcrun simctl launch <device> ai.mindflock.app -MFSimulatedAdd '<pairing link>'   # one more computer
 xcrun simctl launch <device> ai.mindflock.app -MFOpenComputers YES               # open Computers
+xcrun simctl launch <device> ai.mindflock.app -MFOpenDemo YES                    # the demo (no computer); "stack" opens its cards
+xcrun simctl launch <device> ai.mindflock.app -MFHoldText 'words'                # hold these on the Can't reach screen
+xcrun simctl launch <device> ai.mindflock.app -MFHoldText 'words' -MFOpenLastSeen YES  # then open the last-seen view
+xcrun simctl launch <device> ai.mindflock.app -MFShowNotificationsScreen YES     # the notifications screen, for the current computer
 ```
+
+The simulator reports a passcode, so the Face ID lock asks for it and nothing
+can type it. Turn the lock off for a flow with
+`xcrun simctl spawn <device> defaults write ai.mindflock.app MindFlock.lock.timing never`,
+or enrol Face ID (Features › Face ID) and answer with Matching Face.
+`simctl uninstall` keeps the Keychain: `xcrun simctl keychain <device> reset`
+for a real first launch.
 
 ## Signing
 
@@ -51,11 +63,19 @@ Everything an Apple account touches is in one file,
 | `MF_BUNDLE_ID` | `ai.mindflock.app` (placeholder) | the registered bundle id |
 | `MF_DISPLAY_NAME` | `MindFlock` | the name under the icon |
 | `MF_PUSH_RELAY_URL` | `https://push.mindflock.ai` | the push relay (T-157) |
+| `MF_APS_ENVIRONMENT` | `development` | `production` for TestFlight and the App Store |
 
 Simulator builds sign ad hoc and need no team. Keep your team out of git:
 put it in an untracked `Config/Local.xcconfig` and add
 `#include? "Local.xcconfig"` at the end of `MindFlock.xcconfig` locally, or
 pass `DEVELOPMENT_TEAM=...` to `xcodebuild`.
+
+Notifications (T-157) need, on the registered App ID: the Push
+Notifications capability, the app group `group.<MF_BUNDLE_ID>` on both the
+app and `<MF_BUNDLE_ID>.NotificationService`, and the same id as a Keychain
+sharing group. The entitlements are `Config/MindFlock.entitlements` and
+`Config/NotificationService.entitlements`; the app group id doubles as the
+Keychain access group, so no team prefix is written anywhere.
 
 ## Layout
 
@@ -68,25 +88,41 @@ files appear.
 |---|---|---|
 | `MindFlock/App/` | T-155 | the app, the web view and its origin policy, the bridge, brand |
 | `MindFlock/Pairing/` | T-155 | pairing codes, the pairing call, push keys, the Keychain, Computers |
-| `MindFlock/Connection/` | T-156 | reachability, the honest Can't reach screen |
-| `MindFlock/Lock/`, `FirstLaunch/`, `Demo/` | T-156 | Face ID lock, first launch, the demo computer |
+| `MindFlock/Connection/` | T-156 | the liveness watch, why a computer doesn't answer (`Reachability.swift`), the Can't reach screen, the last-seen view, held Dispatch text |
+| `MindFlock/Lock/` | T-156 | the Face ID lock and the cover over the app switcher |
+| `MindFlock/FirstLaunch/` | T-156 | the notifications screen after the first pairing |
+| `MindFlock/Demo/` | T-156 | the demo flock: in memory, no network |
 | `MindFlock/Notifications/` | T-157 | push registration, the notification service and its actions |
 | `MindFlock/Widgets/`, `Share/`, `Intents/` | T-158 | widgets, share sheet, App Intents |
 | `MindFlock/Resources/` | — | the asset catalog |
-| `Config/` | — | the xcconfig and Info.plist (outside the synced folder on purpose) |
+| `Shared/` | T-157 | compiled into the app and the extension: the Keychain store, push keys, sealed notes, the card's notification and its buttons |
+| `NotificationService/` | T-157 | the notification service extension: opens a sealed note, else shows "An agent needs you" |
+| `Config/` | — | the xcconfig, the Info.plists and the entitlements (outside the synced folders on purpose) |
 
 An app extension (the notification service, widgets, share) is its own
-target. Give it its own folder **outside** `MindFlock/` (for example
-`NotificationService/`) and its own synchronised group, or add a membership
-exception so the app target doesn't compile its files. Code shared with an
-extension (the Keychain store, `Computer`) moves the Keychain items into a
-shared access group; T-157 does that and migrates the items written here.
+target with its own folder **outside** `MindFlock/` and its own synchronised
+group, as `NotificationService/` is. Code an extension needs goes in
+`Shared/`, which both targets compile. Keychain items live in the shared
+access group. Builds before T-157 wrote them to the app's own group; those
+builds never shipped, and the first launch after installing counts as a
+fresh install (CONTRACT.md §2.9), so their items are not carried over: such
+a phone pairs again.
+
+A simulator takes a push file: `xcrun simctl push <device> ai.mindflock.app
+note.apns`. On the simulator used for T-157 (iOS 26.5) the notification
+arrived but the service extension was never started, so a sealed note
+showed the relay's plain words; the extension is checked by the unit tests
+and needs a real iPhone to see.
 
 ## Keys and secrets
 
 - Each computer's sign-in and notification keys are Keychain items
   (`kSecClassGenericPassword`, `AfterFirstUnlockThisDeviceOnly`, never
   synchronised). The record beside them holds nothing secret.
+- The last-seen summary and held Dispatch text are files in Application
+  Support (`ProtectedFile`): written whole, protected until the first unlock,
+  excluded from backup, deleted with the computer. No terminal, prompt or
+  answer text is kept.
 - `Log` (`App/Brand.swift`) is the only logger. Never log a sign-in, a
   ticket, a pairing link, a cookie or a key; `test_ios_project.py` fails on a
   log line that names one.

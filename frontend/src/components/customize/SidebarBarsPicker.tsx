@@ -188,18 +188,18 @@ export function SidebarBarsPicker() {
               id="cz-rail-sort"
               type="checkbox"
               role="switch"
-              checked={railSort === "needs_you"}
-              onChange={() => setRailSort(railSort === "needs_you" ? "manual" : "needs_you")}
+              checked={railSort === "fleet"}
+              onChange={() => setRailSort(railSort === "fleet" ? "manual" : "fleet")}
             />
             <span className="cz-track" aria-hidden="true" />
           </label>
           <span className="cz-text">
             <label className="cz-name" htmlFor="cz-rail-sort">
-              Needs you first
+              What waits on you first
             </label>
             <span className="cz-note">
-              Sessions that need you rise to the top, then finished, working, idle, offline · your drag order
-              inside each · off: Manual
+              Waiting on you, stopped, to check, then working, waiting to start, idle and finished · the longest
+              wait first · off: your own order · By name and By project are in the list's sort menu
             </span>
           </span>
         </li>

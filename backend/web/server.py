@@ -227,6 +227,7 @@ from backend.workspace_setup import is_refresher_dirname as _is_refresher_dirnam
 
 # Core modules the monolith was split into (see backend.web/core/).
 from backend.web.core import aliases as _aliases
+from backend.web.core import session_view as _session_view
 from backend.web.core import rename as _rename
 from backend.web.core import unhandled as _unhandled
 from backend.web.core import (
@@ -1007,6 +1008,11 @@ async def lifespan(app: FastAPI):
 
         _pr_watch_loop.subscribe()
         _register_task(_pr_watch_loop.run_loop())
+    # While you were away (core.away): the landings it counts, from the bus.
+    if _team_run_loop_enabled():
+        from backend.web.core import away as _away_log
+
+        _away_log.subscribe()
     # Worker order: release an orchestrator's held workers when their turn
     # comes, land their fences first (core.worker_order). Off under pytest
     # like the team-run loop.
@@ -1943,6 +1949,28 @@ def _agent_activity_cached(inst, title: str) -> str:
     return _probe_cached("activity", inst, probe)
 
 
+#: How long a request for a session's text waits for its activity. A fresh probe
+#: can ask the agent's CLI, which takes up to 8 s on a loaded machine.
+_ACTIVITY_WAIT_S = 1.0
+
+
+async def _agent_activity_soon(inst, title: str) -> str:
+    """:func:`_agent_activity_cached`, waited for at most ``_ACTIVITY_WAIT_S``:
+    after that the last value known for this session (``""`` when there is
+    none), while the probe finishes in its thread and fills the memo."""
+    probe = asyncio.ensure_future(
+        asyncio.to_thread(_agent_activity_cached, inst, title)
+    )
+    done, _ = await asyncio.wait({probe}, timeout=_ACTIVITY_WAIT_S)
+    if done:
+        return probe.result()
+    # Nobody waits for it any more: read its error so none is logged as lost.
+    probe.add_done_callback(lambda f: f.cancelled() or f.exception())
+    with _PROBE_CACHE_LOCK:
+        hit = _PROBE_CACHE.get(("activity", title))
+    return hit[2] if hit and hit[1]() is inst else ""
+
+
 def _background_jobs(inst, title: str) -> Optional[list]:
     """The background jobs the session's CLI left running past its turn, as
     the activity probe last classified them (running / waiting / stuck), or
@@ -2791,6 +2819,7 @@ def list_instances(request: Request) -> JSONResponse:
             _aliases.overlay(cached)
             _rename.overlay(cached)
             _flock_overlay(cached)
+            _session_view.overlay(cached)
             return JSONResponse(_guest_rows(request, cached + remote + _pending_rows()))
     queues = _prompt_queue.snapshot()
     by_title = {d.get("title"): d for d in cached}
@@ -2818,6 +2847,7 @@ def list_instances(request: Request) -> JSONResponse:
     _aliases.overlay(snap)
     _rename.overlay(snap)
     _flock_overlay(snap)
+    _session_view.overlay(snap)
     return JSONResponse(_guest_rows(request, snap + remote + _pending_rows()))
 
 
@@ -13746,6 +13776,10 @@ app.include_router(_phone_app_routes.router)
 from backend.web.routes import limit_switch as _limit_switch_routes  # noqa: E402
 
 app.include_router(_limit_switch_routes.router)
+# --- While you were away, after an absence: routes/away.py (core.away) ---------
+from backend.web.routes import away as _away_routes  # noqa: E402
+
+app.include_router(_away_routes.router)
 # --- Guard hooks the person configures (owner-only): routes/user_guards.py ---
 from backend.web.core import user_guards as _user_guards  # noqa: E402
 from backend.web.routes import user_guards as _user_guards_routes  # noqa: E402
@@ -17780,7 +17814,7 @@ async def instance_output(
         # own Say: line, "digest" = made from the reply, "none" = nothing).
         sp = await asyncio.to_thread(_spoken.spoken_for, title, inst)
         try:
-            activity = await asyncio.to_thread(_agent_activity_cached, inst, title)
+            activity = await _agent_activity_soon(inst, title)
         except Exception:  # noqa: BLE001 — enrichment only
             activity = ""
         return JSONResponse(
@@ -17800,7 +17834,7 @@ async def instance_output(
         return JSONResponse({"error": oerr}, status_code=status)
     text, truncated = _agent_io.tail(text, limit_chars)
     try:
-        activity = await asyncio.to_thread(_agent_activity_cached, inst, title)
+        activity = await _agent_activity_soon(inst, title)
     except Exception:  # noqa: BLE001 — enrichment only
         activity = ""
     body = {

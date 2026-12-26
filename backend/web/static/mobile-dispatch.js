@@ -90,7 +90,7 @@ var MindFlockDispatch = (function () {
   }
 
   // ---- state -----------------------------------------------------------------
-  var D = { ok: false, open: false, batches: [], notes: {}, busy: {}, timers: {}, sending: false, menu: "", sessions: null, rec: null, listening: false, els: null };
+  var D = { ok: false, open: false, batches: [], notes: {}, busy: {}, timers: {}, sending: false, menu: "", sessions: null, rec: null, listening: false, els: null, pending: null };
 
   function el(tag, cls, text) {
     var e = document.createElement(tag);
@@ -183,7 +183,28 @@ var MindFlockDispatch = (function () {
 
   // ---- voice: the phone's own recognizer, words land in the box --------------
   function Recognizer() { return window.SpeechRecognition || window.webkitSpeechRecognition || null; }
+  // The iPhone app's dictation (mobile-bridge.js, cap "speech"), else the
+  // page's own recognition.
+  function appSpeech() { var B = window.MindFlockBridge; return B && B.can && B.can("speech") ? B : null; }
+  function canSpeak() { return !!(appSpeech() || Recognizer()); }
+  function addWords(words) {
+    var f = D.els && D.els.field;
+    words = String(words || "").trim();
+    if (!f || !words) return;
+    f.value = (f.value.trim() ? f.value.replace(/\s*$/, " ") : "") + words;
+    paintCount();
+  }
   function listen() {
+    var A = appSpeech();
+    if (A && !D.listening) {
+      D.listening = true;
+      D.rec = { app: true };
+      paint();
+      A.startSpeech("", function (text, final) { if (final) addWords(text); }).then(function (r) {
+        if (!r.ok) { D.listening = false; D.rec = null; paint(); }
+      });
+      return;
+    }
     var R = Recognizer();
     if (!R || D.listening) return;
     var r = new R();
@@ -205,7 +226,25 @@ var MindFlockDispatch = (function () {
     D.rec = r;
     try { r.start(); } catch (e) { D.rec = null; }
   }
-  function stopListening() { if (D.rec) try { D.rec.stop(); } catch (e) { /* already stopped */ } }
+  function stopListening() {
+    if (D.rec && D.rec.app) { D.rec = null; D.listening = false; var A = appSpeech(); if (A) A.stopSpeech(); paint(); return; }
+    if (D.rec) try { D.rec.stop(); } catch (e) { /* already stopped */ }
+  }
+  // Text shared to the page (mobile-bridge.js: the manifest's share_target
+  // or the app's share sheet): Dispatch opens with it in the box, not sent.
+  // note: what could not come along ("1 shared item is not text…").
+  function prefill(text, note) {
+    D.pending = { text: String(text || ""), note: String(note || "") };
+    if (D.ok) takePending();
+  }
+  function takePending() {
+    var p = D.pending;
+    if (!p) return;
+    D.pending = null;
+    show(false);
+    if (p.text) { D.els.field.value = p.text; paintCount(); }
+    if (p.note) { D.error = p.note; paint(); }
+  }
 
   // ---- the bar on Home -------------------------------------------------------
   function mountBar() {
@@ -217,7 +256,7 @@ var MindFlockDispatch = (function () {
     open.appendChild(icon("send", 16));
     open.appendChild(el("span", "", "Tell your agents anything\u2026"));
     bar.appendChild(open);
-    if (Recognizer()) {
+    if (canSpeak()) {
       var mic = button("dsp-round", "", function () { show(true); });
       mic.setAttribute("aria-label", "Speak to your agents");
       mic.appendChild(icon("mic", 18));
@@ -266,7 +305,7 @@ var MindFlockDispatch = (function () {
     form.appendChild(field);
     var row = el("div", "dsp-row");
     var mic = null;
-    if (Recognizer()) {
+    if (canSpeak()) {
       mic = button("dsp-round", "", function () { if (D.listening) stopListening(); else listen(); });
       mic.setAttribute("aria-label", "Speak instead");
       mic.appendChild(icon("mic", 18));
@@ -462,12 +501,13 @@ var MindFlockDispatch = (function () {
     call("GET", "/api/dispatch/settings").then(function () {
       D.ok = true;
       mountBar();
+      takePending();
     }).catch(function () {});
     document.addEventListener("keydown", function (ev) { if (ev.key === "Escape" && D.open) hide(); });
   }
 
   return {
-    mount: mount, show: show, hide: hide,
+    mount: mount, show: show, hide: hide, prefill: prefill,
     placeLabel: placeLabel, choiceLabel: choiceLabel, movingWords: movingWords,
     readAgainIn: readAgainIn, thoughtsSoFar: thoughtsSoFar, actionsFor: actionsFor,
   };

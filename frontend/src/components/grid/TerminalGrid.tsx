@@ -66,6 +66,10 @@ export interface DragCtx {
   end(): void;
 }
 
+/** No urgent order (a fixed layout does not read it): one array, so the
+ * shallow selector sees no change. */
+const NO_URGENT: string[] = [];
+
 export function TerminalGrid({ specialPanes }: { specialPanes: SpecialPaneDesc[] }) {
   const { data: instances, isSuccess } = useInstances();
   const { data: config } = useConfig();
@@ -80,6 +84,11 @@ export function TerminalGrid({ specialPanes }: { specialPanes: SpecialPaneDesc[]
       order: s.order,
       gridRows: s.gridRows,
       setGridRows: s.setGridRows,
+      // Auto's choice (grid/layout autoTitles): the focused one and the most
+      // urgent. Read only under Auto, so a focus change under a fixed
+      // layout still leaves the grid alone.
+      focused: s.viewMode === "auto" ? s.focused : null,
+      urgentOrder: s.viewMode === "auto" ? s.urgentOrder : NO_URGENT,
     }))
   );
   const [drag, setDrag] = useState<{ dragTitle: string; targetTitle?: string; side?: DropSide } | null>(null);
@@ -114,8 +123,10 @@ export function TerminalGrid({ specialPanes }: { specialPanes: SpecialPaneDesc[]
         mru: ui.mru,
         order: ui.order,
         poppedOut: popped,
+        focused: ui.focused,
+        urgent: ui.urgentOrder,
       }),
-    [workable, specialByKey, ui.hidden, ui.viewMode, ui.narrow, ui.mru, ui.order, popped]
+    [workable, specialByKey, ui.hidden, ui.viewMode, ui.narrow, ui.mru, ui.order, popped, ui.focused, ui.urgentOrder]
   );
   const byTitle = useMemo(() => {
     const all = new Map(workable.map((i) => [i.title, i]));

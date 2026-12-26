@@ -6,14 +6,18 @@ import type { Instance } from "../../api/types";
 import type { ViewMode } from "../../state/store";
 import { orderedInstances, orderedKeys } from "../sidebar/ordering";
 
-/** Hard ceiling on simultaneously-rendered panes ("Auto" grows only to this). */
+/** Hard ceiling on simultaneously-rendered panes (the "9 · small panes" choice). */
 export const MAX_VISIBLE = 9;
+
+/** Auto never draws more than this (SPEC §5.1, OD-88): past four a pane is
+ * too small to read, and the sidebar is where the whole fleet is seen. */
+export const AUTO_MAX = 4;
 
 /** Sentinel slot marking where a dragged window will land. */
 export const DROP_PH = "\u0000drop";
 
 export function viewCap(viewMode: ViewMode | string): number {
-  return viewMode === "auto" ? Infinity : parseInt(viewMode, 10);
+  return viewMode === "auto" ? AUTO_MAX : parseInt(viewMode, 10);
 }
 
 export interface VisibleOpts {
@@ -26,6 +30,12 @@ export interface VisibleOpts {
    * the order and the MRU keep them, so one that comes back is judged
    * exactly as it was before it left. */
   poppedOut?: ReadonlySet<string>;
+  /** Auto only: the focused session (always on screen) and this computer's
+   * sessions most urgent first (the store's `urgentOrder`, the sidebar's
+   * calm fleet order): with more than AUTO_MAX, Auto shows the focused one
+   * and the most urgent. Without them Auto keeps the most recently used. */
+  focused?: string | null;
+  urgent?: readonly string[];
 }
 
 /** Not shown in THIS window: hidden, or popped out into one of its own. */
@@ -45,15 +55,47 @@ function capTitles(all: string[], cap: number, mru: string[]): string[] {
   return all.filter((t) => chosen.has(t));
 }
 
+/** Auto with more than AUTO_MAX: the focused one, then the most urgent,
+ * then (should those not fill it) the most recently used — kept in the
+ * ORDER GIVEN, like capTitles. */
+export function autoTitles(
+  all: string[],
+  cap: number,
+  focused: string | null | undefined,
+  urgent: readonly string[],
+  mru: string[]
+): string[] {
+  if (all.length <= cap) return all;
+  const have = new Set(all);
+  const pick: string[] = [];
+  const add = (t: string) => {
+    if (pick.length < cap && have.has(t) && !pick.includes(t)) pick.push(t);
+  };
+  if (focused) add(focused);
+  urgent.forEach(add);
+  mru.forEach(add);
+  all.forEach(add);
+  const chosen = new Set(pick);
+  return all.filter((t) => chosen.has(t));
+}
+
+/** The capped titles of `all` for the opts' layout. */
+function capFor(all: string[], opts: VisibleOpts): string[] {
+  const cap = Math.min(viewCap(opts.viewMode), MAX_VISIBLE);
+  if (opts.viewMode === "auto" && opts.urgent && opts.urgent.length)
+    return autoTitles(all, cap, opts.focused, opts.urgent, opts.mru);
+  return capTitles(all, cap, opts.mru);
+}
+
 /** Which instances get a pane: hidden never; fixed views cap to the N
- * most-recently-selected (MRU, filled from stable order), displayed in
- * stable sidebar order. */
+ * most-recently-selected (MRU, filled from stable order), Auto to the
+ * focused one and the most urgent (autoTitles); displayed in stable sidebar
+ * order. */
 export function computeVisible(instances: Instance[], opts: VisibleOpts): Instance[] {
   const { rows } = orderedInstances(instances, opts.order);
   const off = offGrid(opts);
   const shown = rows.filter((i) => !off(i.title));
-  const cap = Math.min(viewCap(opts.viewMode), MAX_VISIBLE);
-  const chosen = new Set(capTitles(shown.map((i) => i.title), cap, opts.mru));
+  const chosen = new Set(capFor(shown.map((i) => i.title), opts));
   return shown.filter((i) => chosen.has(i.title));
 }
 
@@ -79,7 +121,7 @@ export function computeVisibleSlots(
     instances.map((i) => i.title).concat(specialKeys),
     opts.order
   ).filter((t) => !offGrid(opts)(t));
-  return capTitles(all, Math.min(viewCap(opts.viewMode), MAX_VISIBLE), opts.mru);
+  return capFor(all, opts);
 }
 
 /** Balanced default: 2 windows -> one row of two; 4 -> 2x2; etc. */

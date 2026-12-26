@@ -1,0 +1,176 @@
+import CryptoKit
+import Foundation
+
+/// The card inside an opened notification (relay/CONTRACT.md §3.3: "the card
+/// as T-153 defines it: id, session, computer, headline, Look at, button
+/// words, `outward`, `careful`"). Read leniently, in the shape of a decision
+/// card (`GET /api/decisions`, docs/web-api.md "Decisions"): a field may be a
+/// plain string or the card's object form. Holds nothing secret.
+struct CardNote: Equatable {
+    /// The card kind, `k-…` (the push's `k`, which the note repeats).
+    let kind: String
+    let id: String
+    let session: String?
+    let computer: String?
+    let headline: String
+    let lookAt: String?
+    let yes: Button?
+    let no: Button?
+    /// Yes sends work out of the computer (a push, a PR, a merge).
+    let outward: Bool
+    /// Yes spends money or is otherwise only ever a deliberate press.
+    let careful: Bool
+    /// A choice card with three answers or more: no answer buttons.
+    let isChoice: Bool
+    let badge: Int?
+    let thread: String?
+
+    struct Button: Equatable {
+        let label: String
+        let op: String
+        /// For No: the note is required (it opens the reply field).
+        var noteRequired = false
+    }
+
+    /// The alert kinds of §4.3, one notification category each.
+    static let alertKinds = ["k-permission", "k-question", "k-review", "k-paused", "k-stop", "k-failed",
+                             "k-plan", "k-ship", "k-followup", "k-account", "k-move"]
+
+    init?(message m: [String: Any]) {
+        guard let kind = m["kind"] as? String, let card = m["card"] as? [String: Any],
+              let id = card["id"] as? String, !id.isEmpty
+        else { return nil }
+        func text(_ v: Any?, _ key: String) -> String? {
+            let s = (v as? String) ?? ((v as? [String: Any])?[key] as? String)
+            return s.flatMap { $0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : $0 }
+        }
+        self.kind = kind
+        self.id = id
+        session = text(card["session"], "title")
+        computer = text(card["computer"], "name")
+        headline = text(card["headline"], "text") ?? ""
+        lookAt = text(card["look_at"], "text")
+        let yesObj = card["yes"] as? [String: Any]
+        let noObj = card["no"] as? [String: Any]
+        yes = text(card["yes"], "label").map { Button(label: $0, op: yesObj?["op"] as? String ?? "yes") }
+        no = text(card["no"], "label").map { label in
+            Button(label: label, op: noObj?["op"] as? String ?? "no",
+                   noteRequired: (noObj?["note_required"] as? Bool) ?? label.hasSuffix("…"))
+        }
+        outward = (card["outward"] as? Bool) == true || (yesObj?["outward"] as? Bool) == true
+        careful = (card["careful"] as? Bool) == true || (yesObj?["careful"] as? Bool) == true
+        let choice = card["choice"]
+        let options = ((choice as? [String: Any])?["options"] as? [Any]) ?? (choice as? [Any])
+        isChoice = (options?.count ?? 0) >= 3 || (choice is [String: Any] && options == nil)
+        badge = SealedNote.int(m["badge"])
+        thread = m["thread"] as? String
+    }
+}
+
+/// What the notification offers for one card (research/round-5-iphone.md §3
+/// item 2): Yes is a button with the card's own words; a No that goes back
+/// to an agent is a reply field with the card's No words (a No always carries
+/// a note); MindFlock's own questions have two plain buttons; a choice card
+/// has none (tapping opens it).
+struct CardActions: Equatable {
+    var yes: String?
+    var no: String?
+    /// No opens a reply field on the notification.
+    var noIsReply = false
+    /// Yes asks for Face ID (the phone unlocked) before it runs: a
+    /// permission, a ship, work that leaves the computer, or money.
+    var yesNeedsUnlock = false
+
+    static let yesID = "mf.yes"
+    static let noID = "mf.no"
+    static let sendWord = "Send"
+    static let replyPlaceholder = "Tell the agent what to change"
+
+    init(yes: String? = nil, no: String? = nil, noIsReply: Bool = false, yesNeedsUnlock: Bool = false) {
+        self.yes = yes
+        self.no = no
+        self.noIsReply = noIsReply
+        self.yesNeedsUnlock = yesNeedsUnlock
+    }
+
+    /// `canType`: false for an answer-only phone, which never gets a reply
+    /// field (its No goes with the computer's fixed note).
+    init(card: CardNote, canType: Bool) {
+        guard !card.isChoice else { return }
+        yes = card.yes?.label
+        if let no = card.no {
+            self.no = no.label
+            noIsReply = no.noteRequired && canType
+        }
+        yesNeedsUnlock = card.yes != nil
+            && (card.kind == "k-permission" || card.kind == "k-ship" || card.outward || card.careful)
+    }
+
+    var isEmpty: Bool { yes == nil && no == nil }
+
+    /// The category this set of buttons is registered under: the bare kind
+    /// for none (the category of §4.3, which carries no answer), else the kind
+    /// and a short hash of the words and options, so every word set (Plain,
+    /// Friendly, Casual) gets its own.
+    func category(kind: String) -> String {
+        guard !isEmpty else { return kind }
+        let key = [yes ?? "", no ?? "", noIsReply ? "r" : "b", yesNeedsUnlock ? "u" : "-"].joined(separator: "\u{1f}")
+        let h = Data(SHA256.hash(data: Data(key.utf8))).prefix(5).hex
+        return "\(kind).\(h)"
+    }
+}
+
+/// The notification for one opened note, or the one that says only that an
+/// agent needs you.
+struct NoteContent: Equatable {
+    var title: String
+    var subtitle: String
+    var body: String
+    var category: String
+    var thread: String?
+    var badge: Int?
+    var actions: CardActions
+    /// `userInfo["mf"]`: what an answer needs. Never a key, a token or the
+    /// sign-in: those stay in the Keychain.
+    var info: [String: String]
+
+    static let fallbackTitle = "MindFlock"
+    static let fallbackBody = "An agent needs you"
+
+    /// The note could not be opened or failed a check (§3.4): no session, no
+    /// headline, no buttons.
+    static let fallback = NoteContent(title: fallbackTitle, subtitle: "", body: fallbackBody, category: "",
+                                      thread: nil, badge: nil, actions: CardActions(), info: [:])
+
+    init(title: String, subtitle: String, body: String, category: String, thread: String?, badge: Int?,
+         actions: CardActions, info: [String: String]) {
+        self.title = title
+        self.subtitle = subtitle
+        self.body = body
+        self.category = category
+        self.thread = thread
+        self.badge = badge
+        self.actions = actions
+        self.info = info
+    }
+
+    /// `pairing`: the app's id for the computer whose key opened the note;
+    /// `computerName` its name here; `several`: more than one computer is
+    /// paired, so the computer is named.
+    init(card: CardNote, pairing: String, computerName: String, canType: Bool, several: Bool) {
+        let actions = CardActions(card: card, canType: canType)
+        title = card.session ?? Self.fallbackTitle
+        subtitle = several ? computerName : ""
+        let head = card.headline.isEmpty ? Self.fallbackBody : card.headline
+        body = card.lookAt.map { head + "\nLook at: " + $0 } ?? head
+        category = actions.category(kind: card.kind)
+        thread = card.thread
+        badge = card.badge
+        self.actions = actions
+        var info = ["pairing": pairing, "card": card.id, "kind": card.kind, "computer": computerName]
+        if let yes = card.yes, actions.yes != nil { info["yes"] = yes.op; info["yesLabel"] = yes.label }
+        if let no = card.no, actions.no != nil { info["no"] = no.op; info["noLabel"] = no.label }
+        if let s = card.session { info["session"] = s }
+        self.info = info
+    }
+}
