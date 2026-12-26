@@ -596,6 +596,23 @@ def _place_orphaned(rec: dict, now: float) -> bool:
     )
 
 
+def place_starting(rec: dict, now: Optional[float] = None) -> bool:
+    """A create this run answered whose session is not saved yet
+    (:func:`place_kept`): until it is, the device says "in progress", so a
+    sender that lost the answer never settles on a session a restart would
+    lose. Not one waiting in the launch gate's queue (that queue is on disk),
+    and never past :data:`RECEIPT_STALE_S`."""
+    now = _time.time() if now is None else float(now)
+    body = rec.get("body") if isinstance(rec.get("body"), dict) else {}
+    return (
+        rec.get("state") == "done"
+        and rec.get("kept") is False
+        and rec.get("boot") == _BOOT
+        and not body.get("queued")
+        and now - float(rec.get("at") or 0) < RECEIPT_STALE_S
+    )
+
+
 def _exists_here(title: str) -> bool:
     try:
         from backend.web.core import placement_apply as _apply

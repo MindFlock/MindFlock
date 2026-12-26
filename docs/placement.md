@@ -230,9 +230,9 @@ run twice, once there and once here, on the same repository. So:
    "never seen" would start a second one). A create is answered while its
    session still starts, and only a started session is saved, so the receipt
    also says when a restart would bring the session back (`kept`,
-   core.spawn_intent.place_kept): a receiver that restarted before that
-   answers by whether the session is there too, never `started` for one it
-   lost. A repeat of that id whose
+   core.spawn_intent.place_kept). Until then it answers `in_progress`; a
+   receiver that restarted before that answers by whether the session is
+   there, never `started` for one it lost. A repeat of that id whose
    session exists replays it. A create that waits in the receiving
    computer's launch-gate queue notes its title when it is queued: a queued
    start counts as existing there (it starts by itself later), and its

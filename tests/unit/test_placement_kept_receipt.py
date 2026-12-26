@@ -6,6 +6,7 @@ start ends, so the receipt counts only from then (spawn_intent.place_kept).
 
 from __future__ import annotations
 
+import asyncio
 import inspect
 
 import pytest
@@ -40,9 +41,60 @@ def _state(rid, here):
     return P.received_status(rid, exists=lambda t: t in here)[1]["state"]
 
 
-def test_started_while_the_server_that_answered_still_runs():
+def test_still_starting_is_in_progress_until_it_is_saved():
+    # The sender lost the answer and asks at once: "started" here would be
+    # believed, and a restart a moment later loses the session.
+    rid = _answered()
+    assert _state(rid, here={"sc-104"}) == "in_progress"
+    got = P.received_cancel(rid, exists=lambda t: True)[1]
+    assert got["state"] == "in_progress"  # nor may it be cancelled
+    SI.place_kept("sc-104")
+    assert _state(rid, here={"sc-104"}) == "started"
+
+
+def test_a_start_that_failed_or_was_closed_keeps_its_answer():
     rid = _answered()
     assert _state(rid, here=set()) == "started"
+
+
+def test_in_progress_has_an_end(monkeypatch):
+    rid = _answered()
+    monkeypatch.setattr(SI, "RECEIPT_STALE_S", 0.0)
+    assert _state(rid, here={"sc-104"}) == "started"
+
+
+def test_a_start_waiting_in_the_queue_is_started():
+    # The queue is on disk: a restart keeps it.
+    rid = SI.new_place_id()
+    SI.receipt_begin("spawn", rid, meta={"title": "sc-104"})
+    SI.place_made("sc-104")
+    SI.receipt_finish("spawn", rid, 202, {"title": "sc-104", "queued": True})
+    assert _state(rid, here={"sc-104"}) == "started"
+
+
+def test_the_sender_waits_for_a_start_that_is_not_saved_yet(monkeypatch):
+    """The fault itself: asked before the restart and after it."""
+    rid = _answered()
+    seen = []
+
+    async def ask(_dev, _rid):
+        here = {"sc-104"} if not seen else set()
+        got = P.received_status(rid, exists=lambda t: t in here)[1]
+        seen.append(got["state"])
+        if len(seen) == 1:
+            _restart(monkeypatch)  # it dies right after answering
+        return got["state"], got.get("title", "")
+
+    async def cancel(_dev, _rid):
+        got = P.received_cancel(rid, exists=lambda t: False)[1]
+        return got["state"], ""
+
+    monkeypatch.setattr(P, "_ask", ask)
+    monkeypatch.setattr(P, "_cancel", cancel)
+    monkeypatch.setattr(P, "NO_ANSWER_GAP_S", 0)
+    got = asyncio.run(P._after_no_answer({"key": "mini"}, rid, "sc-104"))
+    assert seen == ["in_progress", "never_seen", "never_seen"]
+    assert got == ("here", "")  # cancelled there: the sender starts it
 
 
 def test_a_restart_before_the_session_was_saved_lost_it(monkeypatch):

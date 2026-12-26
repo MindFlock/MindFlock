@@ -234,6 +234,20 @@ def own(dev: Device, needle: str) -> List[str]:
     ]
 
 
+def _receipts(dev: Device, title: str) -> List[dict]:
+    """What ``dev`` keeps about the starts of ``title`` sent to it."""
+    try:
+        data = json.loads((dev.mf_home / "placement_requests.json").read_text())
+    except (OSError, ValueError):
+        return []
+    rows = data.get("requests") if isinstance(data.get("requests"), dict) else data
+    return [
+        {k: r.get(k) for k in ("state", "made", "kept", "status", "at")}
+        for r in rows.values()
+        if isinstance(r, dict) and title in (r.get("title"), r.get("made"))
+    ]
+
+
 def unsettled(dev: Device) -> List[dict]:
     return (dev.api("GET", "/api/placement/unsettled")[1] or {}).get("items") or []
 
@@ -723,6 +737,9 @@ def part_tickets(w: World, r: Run) -> None:
         sum(n) <= 1 and (n[1] == 1 or not (out.get("r") or {}).get("branch")),
         got=out.get("r"),
         here_there=n,
+        lost=list(wire.lost),
+        saved_there=mini.saved("sc-104"),
+        receipts_there=_receipts(mini, "sc-104"),
     )
 
     cap(mini, 1)

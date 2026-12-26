@@ -2530,6 +2530,12 @@ def _received(rid: str, who: Optional[dict], exists) -> Tuple[Optional[dict], An
         made = str(rec.get("made") or "")
         if made and (exists or _local_exists)(made):
             rec = _spawn_intent.place_mark_done(rid, made)
+    elif _spawn_intent.place_starting(rec):
+        # Answered, but its session is still starting: a restart here would
+        # lose it, so it is not "started" yet. Gone already (its start
+        # failed, or it was closed): the answer it was given stands.
+        made = str(rec.get("made") or "")
+        rec["starting"] = bool(made) and bool((exists or _local_exists)(made))
     return rec, None
 
 
@@ -2544,6 +2550,8 @@ def _not_known(rid: str, err: Exception) -> Tuple[int, dict]:
 def _received_body(rid: str, rec: Optional[dict]) -> dict:
     if rec is None or rec.get("orphaned"):
         return {"request_id": rid, "state": "never_seen"}
+    if rec.get("starting"):
+        return {"request_id": rid, "state": "in_progress"}
     out = {"request_id": rid, "state": _STATE_WORD.get(rec.get("state"), "never_seen")}
     if out["state"] == "started":
         body = rec.get("body") if isinstance(rec.get("body"), dict) else {}
