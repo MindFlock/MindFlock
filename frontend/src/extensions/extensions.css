@@ -58,40 +58,18 @@
   flex: none;
 }
 
-/* The shared extension dialog: a FIXED-size centered card like #settings-panel
-   and #intake-panel — the body scrolls, the frame never resizes with what the
-   extension renders (an explorer tree that grows on expand must not walk the
-   dialog around the screen). Wider than both because a database explorer is a
-   tree beside a form. */
+/* The shared extension dialog: ui/Dialog's L card at a FIXED height, like
+   #settings-panel and #intake-panel — the body scrolls, the frame never
+   resizes with what the extension renders (an explorer tree that grows on
+   expand must not walk the dialog around the screen). */
 #ext-dialog-panel {
-  width: min(960px, 94vw);
   height: min(86vh, 720px);
-  padding: 18px 22px 20px;
-  border-radius: var(--radius-lg);
-  background: var(--panel);
-  border: 1px solid var(--border);
-  color: var(--text);
-  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.35);
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
 }
 
-#ext-dialog-panel .ws-head {
-  display: flex;
-  align-items: center;
-  gap: 9px;
-  flex: none;
-}
-
-#ext-dialog-panel .ws-head h2 {
-  margin: 0;
-  flex: 1;
-  min-width: 0;
-  font-size: 14.5px;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+@media (max-width: 600px) {
+  #ext-dialog-panel {
+    height: 100%;
+  }
 }
 
 #ext-dialog-body {

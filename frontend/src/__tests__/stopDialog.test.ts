@@ -1,4 +1,4 @@
-/** Round 11 — a box edits in a DIALOG (StopDialog, on the app's Modal), not
+/** Round 11 — a box edits in a DIALOG (StopDialog, on ui/Dialog), not
  * an inline panel: a stop that can change (its kind read-only, Title, its
  * kind's fields, If it fails, its halt point; Save · Cancel · Remove ·
  * Duplicate), one that can't (read-only, its state and note, only what it
@@ -43,15 +43,21 @@ const YOU: StepKindDef = { kind: "you", label: "Perch", actor: "you", summary: "
 const push: FlightStep = { id: "s2", kind: "ship", title: "Push", config: { lane: "push" }, on_fail: "halt" };
 const stop = (over: Partial<DiagramNode> = {}): DiagramNode => ({ id: "stop:s2", kind: "stop", row: "main", title: "Push", sub: "push", state: "pending", icon: "ship", step: push, index: 1, editable: true, ...over });
 const render = (props: Record<string, unknown>) => renderToStaticMarkup(createElement(StopDialog, { portal: false, onClose: () => {}, ...props } as never));
-const buttons = (html: string) => [...html.matchAll(/<button type="(?:button|submit)"[^>]*>([^<]+)<\/button>/g)].map((m) => m[1]);
+// A button's words (the dialog's verb ends in its Enter key cap).
+const buttons = (html: string) => [...html.matchAll(/<button type="(?:button|submit)"[^>]*>([^<]+)(?:<kbd class="ui-dlg-kbd" aria-hidden="true">Enter<\/kbd>)?<\/button>/g)].map((m) => m[1]);
 
 describe("a stop that can change", () => {
   const html = render({ node: stop(), def: SHIP, onSave: () => {}, onRemove: () => {}, onDuplicate: () => {} });
 
-  it("is a Modal with the house shape: the backdrop, an h2, .modal-actions", () => {
-    expect(html).toMatch(/^<div id="stop-dialog" role="dialog" aria-modal="true" aria-label="Edit “Push”" tabindex="-1" class="modal stop-dialog-modal">/);
-    expect(html).toContain("<h2>Edit stop</h2>");
-    expect(html).toContain('class="modal-actions stop-dialog-actions"');
+  it("is a ui/Dialog (M) in an island: the title names the stop, one line says what it does, the actions row, the footer", () => {
+    expect(html).toMatch(
+      /^<div class="sky-dialog-island" style="display:contents"><div class="ui-dlg-layer" id="stop-dialog"><div class="ui-dlg-scrim" aria-hidden="true"><\/div><div class="ui-dlg ui-dlg-m stop-dialog" role="dialog" aria-modal="true" aria-labelledby="[^"]+" aria-describedby="[^"]+" tabindex="-1">/
+    );
+    expect(html).toMatch(/class="ui-dlg-title">Edit the stop “Push”<\/h2><p id="[^"]+" class="ui-dlg-purpose">Change what this stop does, then Save\.<\/p>/);
+    expect(html).toContain('<div class="stop-dialog-actions">');
+    expect(html).toContain('<div class="ui-dlg-foot">');
+    expect(html).not.toContain("modal-actions");
+    expect(html).not.toContain("<form");
   });
 
   it("its kind read-only, its Title, its kind's fields, If it fails and its halt point", () => {
@@ -69,8 +75,9 @@ describe("a stop that can change", () => {
 
   it("Remove · Duplicate on the left, Cancel · Save — Save works with nothing changed (a new stop's defaults)", () => {
     expect(buttons(html).filter((b) => ["Remove", "Duplicate", "Cancel", "Save"].includes(b))).toEqual(["Remove", "Duplicate", "Cancel", "Save"]);
-    expect(html).toMatch(/<button type="submit" class="btn-primary" title="Keep it as it is">Save<\/button>/);
-    expect(code("components/flights/StopDialog.tsx")).toContain("if (dirty) void save();\n          else p.onClose();");
+    expect(html).toContain('<button type="button" class="btn btn-secondary ui-dlg-cancel">Cancel</button>');
+    expect(html).toMatch(/<button type="button" class="btn btn-primary ui-dlg-verb" title="Keep it as it is" aria-keyshortcuts="Enter">Save<kbd/);
+    expect(code("components/flights/StopDialog.tsx")).toContain("if (dirty) void save();\n    else p.onClose();");
     expect(html).toContain('class="btn btn-ghost btn-broken"');
   });
 
@@ -80,12 +87,13 @@ describe("a stop that can change", () => {
 });
 
 describe("a stop that can't change", () => {
-  it("flown: read-only, its state and note, Remove and Close only", () => {
+  it("flown: read-only, its state and note, Remove only (the × closes; no Close button, no footer)", () => {
     const html = render({ node: stop({ state: "done", editable: false }), def: SHIP, note: "This stop has flown — it can't change now.", onRemove: () => {} });
-    expect(html).toContain("<h2>Stop</h2>");
+    expect(html).toMatch(/class="ui-dlg-title">The stop “Push”<\/h2><p id="[^"]+" class="ui-dlg-purpose">Its settings can&#x27;t change now\.<\/p>/);
+    expect(html).not.toContain("ui-dlg-foot");
     expect(html).toMatch(/class="stop-dialog-state" role="status"><strong class="stop-dialog-chip fl-st-done">Done<\/strong><span>This stop has flown — it can&#x27;t change now\.<\/span>/);
-    const acts = html.slice(html.indexOf('class="modal-actions'));
-    expect(buttons(acts)).toEqual(["Remove", "Close"]);
+    const acts = html.slice(html.indexOf('class="stop-dialog-actions'));
+    expect(buttons(acts)).toEqual(["Remove"]);
     expect(html).not.toContain("Halt point");
     expect(html).not.toContain(">Save<");
   });
@@ -97,8 +105,8 @@ describe("a stop that can't change", () => {
     expect(html).toContain("stop-dialog-perch");
     expect(html).toContain(">Your turn<");
     // Flow polish: a stop waiting on you leads with its remedies (under the
-    // chip), then Remove · Close at the foot.
-    expect(buttons(html.replace(/<div class="rt-seg" role="group" aria-label="If it fails">.*?<\/div>/, "")).filter((b) => ["Remove", "Done", "Run it again", "Skip", "Close"].includes(b))).toEqual(["Done", "Skip", "Remove", "Close"]);
+    // chip), then Remove at the foot (the × closes).
+    expect(buttons(html.replace(/<div class="rt-seg" role="group" aria-label="If it fails">.*?<\/div>/, "")).filter((b) => ["Remove", "Done", "Run it again", "Skip", "Close"].includes(b))).toEqual(["Done", "Skip", "Remove"]);
     expect(html).toContain("Halt point — the route pauses before this stop");
     const halted = render({ node: stop({ state: "halted", editable: false }), def: SHIP, onRetry: () => {}, onSkip: () => {} });
     expect(buttons(halted)).toContain("Run it again");
@@ -143,8 +151,16 @@ describe("a group's dialog", () => {
     expect(buttons(html).filter((b) => /^[A-Z]/.test(b))).toEqual(["Remove", "Ungroup", "Save as a route", "Cancel", "Save"]);
   });
 
-  it("without a rename to make (nothing ahead can change): Close", () => {
-    expect(buttons(render({ node: group, onRemove: () => {} })).filter((b) => /^[A-Z]/.test(b))).toEqual(["Remove", "Close"]);
+  it("titled with its name, the rename is the dialog's verb (greyed until the name changes)", () => {
+    expect(html).toMatch(/class="ui-dlg-title">Edit the group “Ticket to merge”<\/h2><p id="[^"]+" class="ui-dlg-purpose">Rename it, or change the stops in it\.<\/p>/);
+    expect(html).toMatch(/<button type="button" class="btn btn-primary ui-dlg-verb" disabled="" aria-keyshortcuts="Enter">Save<kbd/);
+  });
+
+  it("without a rename to make (nothing ahead can change): Remove only, no footer (the × closes)", () => {
+    const ro = render({ node: group, onRemove: () => {} });
+    expect(buttons(ro).filter((b) => /^[A-Z]/.test(b))).toEqual(["Remove"]);
+    expect(ro).toMatch(/class="ui-dlg-title">The group “Ticket to merge”<\/h2>/);
+    expect(ro).not.toContain("ui-dlg-foot");
   });
 });
 

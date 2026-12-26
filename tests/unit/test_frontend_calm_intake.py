@@ -218,12 +218,12 @@ def test_security_and_accounts_never_call_a_native_confirm():
     for name in ("Security.tsx", "Accounts.tsx"):
         code = _code(_SETTINGS / "screens" / name)
         assert not re.search(r"\bconfirm\(", code), name
-    # Security asks inline; Accounts & limits (T-073) asks with ui/Confirm,
-    # the kit's dialog, which the desktop app draws like any other.
-    assert "<InlineConfirm" in _code(_SETTINGS / "screens" / "Security.tsx")
+    # Both ask with ui/Confirm, the kit's dialog, which the desktop app draws
+    # like any other (T-025 moved Security off the inline row).
+    assert "<Confirm" in _code(_SETTINGS / "screens" / "Security.tsx")
     assert "<Confirm" in _code(_SETTINGS / "screens" / "Accounts.tsx")
     sec = _read(_SETTINGS / "screens" / "Security.tsx")
-    assert 'confirmLabel="Turn it off"' in sec
+    assert 'verb="Turn it off"' in sec
     assert "Regenerate" in sec
     # Same server calls as before.
     assert '"/api/settings/auth-token/rotate"' in sec
@@ -235,13 +235,13 @@ def test_security_and_accounts_never_call_a_native_confirm():
 
 
 def test_devices_screen_asks_inline_and_owns_settings_sync():
-    """Settings → Your devices: Remove / Leave ask with InlineConfirm and codes are
+    """Settings → Your devices: Remove / Leave ask with ui/Confirm and codes are
     typed into inline inputs — the desktop app has no native confirm/prompt,
     so either would silently do nothing there. Settings sync moved here from
     Security (it only runs between your own devices)."""
     dev = _code(_SETTINGS / "screens" / "Devices.tsx")
     assert not re.search(r"\b(confirm|prompt|alert)\(", dev)
-    assert "<InlineConfirm" in dev
+    assert "<Confirm" in dev
     for route in (
         '"/api/fleet"',
         '"/api/fleet/invite"',

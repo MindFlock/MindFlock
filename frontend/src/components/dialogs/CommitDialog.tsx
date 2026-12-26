@@ -14,7 +14,7 @@ import { errorPop } from "../../lib/errorPop";
 import { breachFocus } from "../../lib/mapEntry";
 import { pickFastTrack, type Lane } from "../../lib/laneActions";
 import { FastTrackChoice } from "./FastTrackChoice";
-import { Modal } from "../Modal";
+import { Dialog } from "../ui/Dialog";
 import { onSessionRenamed, renameMapKey } from "../../lib/renameSession";
 
 /** What "Then fast-track to" offers once this commit has landed: Commit itself
@@ -204,105 +204,87 @@ export function CommitDialog() {
   }
 
   return (
-    // Backdrop press and Escape dismiss (the Modal shell): reaching for Cancel
-    // to put away a dialog you're already looking away from is a wasted trip.
-    <Modal id="commit-dialog" onClose={dismiss}>
-      <form
-        id="commit-form"
-        onSubmit={(e) => {
-          e.preventDefault();
-          void submitCommit();
-        }}
-      >
-        <h2>Commit</h2>
-        {/* The label is deliberately NOT wrapping the textarea any more: the ✨
-            button belongs on the field's own header row, and a <button> inside a
-            <label> is invalid HTML (interactive content) — so the two are
-            associated with htmlFor instead. */}
-        <div id="commit-msg-field">
-          <div className="cm-head">
-            <label htmlFor="commit-msg">
-              Message{" "}
-              <span className="muted">
-                (multiline — first line is the summary; Ctrl+Enter to commit)
-              </span>
-            </label>
-            <button
-              className="btn btn-secondary btn-sm"
-              type="button"
-              id="commit-write"
-              onClick={() => void writeMessage()}
-              disabled={writing}
-              aria-busy={writing || undefined}
-              title={
-                "Read the diff and write the commit message, using this session's" +
-                " coding CLI. Replaces what's in the box."
-              }
-            >
-              {writing ? (
-                <>
-                  {/* The label alone read as a dead button on a slow CLI start
-                      (the generator's budget is 120s) — the ring is what says
-                      it is still running. */}
-                  <span className="btn-spin" aria-hidden="true" /> Writing…
-                </>
-              ) : (
-                "✨ Write it"
-              )}
-            </button>
-          </div>
-          <textarea
-            id="commit-msg"
-            ref={msgRef}
-            rows={8}
-            autoComplete="off"
-            spellCheck={false}
-            placeholder={"Short summary line\n\nOptional longer description…"}
-            value={msg}
-            onChange={(e) => setMsg(e.target.value)}
-            // Ctrl/Cmd+Enter commits without reaching for the mouse (Enter
-            // alone inserts a newline, since the message is multiline).
-            onKeyDown={(e) => {
-              if ((e.ctrlKey || e.metaKey) && e.key === "Enter") {
-                e.preventDefault();
-                void submitCommit();
-              }
-            }}
+    // The scrim, Esc, the × and Cancel all dismiss (`dismiss` keeps the
+    // message for next time, so none of them costs a written message).
+    <Dialog
+      size="M"
+      id="commit-dialog"
+      panelId="commit-form"
+      title="Commit"
+      purpose="The first line is the summary. Ctrl+Enter commits from the message box."
+      onCancel={dismiss}
+      cancelId="commit-cancel"
+      initialFocus={msgRef}
+      verb={{
+        id: "commit-submit",
+        label: submitLabel,
+        onRun: () => void submitCommit(),
+        disabled: writing,
+        title: writing ? "Wait for the message being written" : undefined,
+      }}
+    >
+      {/* The label is deliberately NOT wrapping the textarea: the ✨ button
+          belongs on the field's own header row, and a <button> inside a
+          <label> is invalid HTML (interactive content) — so the two are
+          associated with htmlFor instead. */}
+      <div id="commit-msg-field">
+        <div className="cm-head">
+          <label htmlFor="commit-msg">Message</label>
+          <button
+            className="btn btn-secondary btn-sm"
+            type="button"
+            id="commit-write"
+            onClick={() => void writeMessage()}
+            disabled={writing}
+            aria-busy={writing || undefined}
+            title={"Read the diff and write the commit message, using this session's" + " coding CLI. Replaces what's in the box."}
+          >
+            {writing ? (
+              <>
+                {/* The label alone read as a dead button on a slow CLI start
+                    (the generator's budget is 120s) — the ring is what says
+                    it is still running. */}
+                <span className="btn-spin" aria-hidden="true" /> Writing…
+              </>
+            ) : (
+              "✨ Write it"
+            )}
+          </button>
+        </div>
+        {/* Ctrl/Cmd+Enter commits from the box (ui/Dialog runs the verb on
+            a modified Enter from anywhere); Enter alone is a new line. */}
+        <textarea
+          id="commit-msg"
+          ref={msgRef}
+          rows={8}
+          autoComplete="off"
+          spellCheck={false}
+          placeholder={"Short summary line\n\nOptional longer description…"}
+          value={msg}
+          onChange={(e) => setMsg(e.target.value)}
+        />
+      </div>
+      <div id="commit-ft-row">
+        <span className="cm-ft-label">Then, by itself</span>
+        <div className="cm-ft-ctl">
+          <FastTrackChoice
+            id="commit-ft"
+            label="Then, by itself"
+            value={lane}
+            onChange={setLane}
+            askFirst={askFirst}
+            onAskFirst={setAskFirst}
+            lanes={AFTER_COMMIT}
+            laneTitle={{ leave: "Just this commit — MindFlock goes no further" }}
           />
         </div>
-        <div id="commit-ft-row">
-          <span className="cm-ft-label">Then, by itself</span>
-          <div className="cm-ft-ctl">
-            <FastTrackChoice
-              id="commit-ft"
-              label="Then, by itself"
-              value={lane}
-              onChange={setLane}
-              askFirst={askFirst}
-              onAskFirst={setAskFirst}
-              lanes={AFTER_COMMIT}
-              laneTitle={{ leave: "Just this commit — MindFlock goes no further" }}
-            />
-          </div>
-        </div>
-        <div className="modal-actions">
-          <button className="btn btn-secondary" type="button" id="commit-cancel" onClick={dismiss}>
-            Cancel
-          </button>
-          <button
-            className="btn btn-primary"
-            type="submit"
-            disabled={writing}
-            title={writing ? "Wait for the message being written" : undefined}
-          >
-            {submitLabel}
-          </button>
-        </div>
-        <p id="commit-error" className="error">
+      </div>
+      {error ? (
+        <p id="commit-error" className="error" role="alert">
           {error}
         </p>
-      </form>
-    </Modal>
+      ) : null}
+    </Dialog>
   );
 }
 

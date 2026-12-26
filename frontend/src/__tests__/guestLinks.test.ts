@@ -177,8 +177,9 @@ describe("the wiring", () => {
     expect(GUESTS).toMatch(/const ack = \(on: boolean\) => \{\s*setUnderstood\(on\);\s*setPickOpen\(on\);/);
     // Cancelling the picker unticks; the picker is a dialog of its own.
     expect(GUESTS).toMatch(/const cancelPick = \(\) => \{\s*setPickOpen\(false\);\s*setUnderstood\(false\);/);
-    expect(GUESTS).toMatch(/\{pickOpen && \(\s*<Modal id="peer-guests-pick"/);
-    expect(GUESTS).toMatch(/id="peer-guests-create"[\s\S]{0,120}disabled=\{busy \|\| picked\.size === 0 \|\| !understood\}/);
+    expect(GUESTS).toMatch(/\{pickOpen && \(\s*<Dialog\s+size="M"\s+id="peer-guests-pick"\s+panelId="peer-guests-pick-form"/);
+    expect(GUESTS).toMatch(/onCancel=\{cancelPick\}\s+cancelId="peer-guests-cancel"/);
+    expect(GUESTS).toMatch(/id: "peer-guests-create"[\s\S]{0,200}disabled: busy \|\| picked\.size === 0 \|\| !understood,\s+busy,/);
     // Root sessions only: a sub-session always comes with its parent.
     expect(GUESTS).toMatch(/!i\.pending && !i\.locked && !i\.parent\)/);
   });

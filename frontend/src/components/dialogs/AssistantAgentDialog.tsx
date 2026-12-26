@@ -6,7 +6,7 @@ import { api } from "../../api/client";
 import { useUi } from "../../state/store";
 import { toast } from "../../lib/toast";
 import { errMsg } from "../../lib/format";
-import { DialogHead, Modal } from "../Modal";
+import { Dialog } from "../ui/Dialog";
 import { AgentPicker, useAgentChoices } from "../settings/screens/AgentPicker";
 
 /** Where the instructions load stands. Save stays off until "ok": a box that
@@ -36,10 +36,10 @@ export function AssistantAgentDialog() {
   const taRef = useRef<HTMLTextAreaElement | null>(null);
   // Typed into the box before the load landed: the load must not overwrite it.
   const typed = useRef(false);
-  // Bumped per load, so a slow answer for an earlier open or Retry is dropped.
+  // Bumped per load, so a slow answer for an earlier open or read is dropped.
   const loadSeq = useRef(0);
 
-  /** Load the file (on open, and from Retry). Never replaces typed text. */
+  /** Load the file (on open, and from "Read them again"). Never replaces typed text. */
   const loadInstructions = async () => {
     const seq = ++loadSeq.current;
     setLoad("loading");
@@ -111,78 +111,88 @@ export function AssistantAgentDialog() {
   };
 
   return (
-    // A backdrop click never throws away unsaved instructions.
-    <Modal id="assistant-agent-dialog" onClose={closeDialog} closeOnBackdrop={!dirty}>
-      <div id="assistant-agent-panel">
-        {/* "Instructions", like both of its doors: "Agent" is the coding
-            agent's word alone. Its file is still the agent file. */}
-        <DialogHead title="Assistant instructions" onClose={closeDialog} closeId="assistant-agent-close" />
-        <p className="set-hint">
-          Your own instructions for the personal assistant — added on top of its built-in
-          behavior. MindFlock always keeps the assistant's core rules (how it answers, how it
-          manages your To-do list), so nothing here can break those. Describe how it should
-          behave, what it knows, tone, etc. Applies the next time it starts.
-        </p>
-        <AgentPicker
-          label="Agent"
-          value={agent}
-          choices={agentChoices}
-          onChange={async (v) => {
-            setAgent(v);
-            try {
-              await api("/api/settings", {
-                method: "PUT",
-                json: { coding_cli: { assistant_provider: v } },
-              });
-              setStatus("Agent saved — Save & restart to switch the running assistant.");
-            } catch (err) {
-              setStatus("Could not save agent: " + ((err as Error).message || ""));
-            }
-          }}
-          hint={
-            <>
-              Which agent runs the assistant. It doesn't have to be the one your sessions
-              use. Takes effect the next time the assistant starts — <b>Save &amp; restart</b>
-              below does that now.
-            </>
+    // "Instructions", like both of its doors: "Agent" is the coding agent's
+    // word alone. Its file is still the agent file. `dirty`: a press on the
+    // scrim never throws away unsaved instructions.
+    <Dialog
+      size="L"
+      id="assistant-agent-dialog"
+      panelId="assistant-agent-panel"
+      title="Assistant instructions"
+      purpose="Your own instructions for the personal assistant, added on top of its built-in behavior."
+      onCancel={closeDialog}
+      cancelId="assistant-agent-close"
+      dirty={dirty}
+      initialFocus={taRef}
+      verb={{
+        id: "assistant-agent-save",
+        label: saving ? "Saving…" : "Save",
+        onRun: () => void save(false),
+        disabled: !canSave,
+        busy: saving,
+      }}
+    >
+      <p className="set-hint">
+        MindFlock always keeps the assistant's core rules (how it answers, how it manages your
+        To-do list), so nothing here can break those. Describe how it should behave, what it
+        knows, tone, etc. Applies the next time it starts.
+      </p>
+      <AgentPicker
+        label="Agent"
+        value={agent}
+        choices={agentChoices}
+        onChange={async (v) => {
+          setAgent(v);
+          try {
+            await api("/api/settings", {
+              method: "PUT",
+              json: { coding_cli: { assistant_provider: v } },
+            });
+            setStatus("Agent saved — Save & restart to switch the running assistant.");
+          } catch (err) {
+            setStatus("Could not save agent: " + ((err as Error).message || ""));
           }
-        />
-        <textarea
-          id="assistant-agent-text"
-          ref={taRef}
-          rows={16}
-          spellCheck={false}
-          placeholder="e.g. Always answer concisely. Prefer bullet points. I work in Pacific time. Call me Ethan."
-          value={text}
-          onChange={(e) => {
-            typed.current = true;
-            setText(e.target.value);
-          }}
-        />
-        {load === "failed" && (
-          <p className="set-hint" id="assistant-agent-load-failed" role="alert">
-            Couldn't load the instructions. {loadError}{" "}
-            <button type="button" className="linklike" onClick={() => void loadInstructions()}>
-              Retry
-            </button>
-          </p>
-        )}
-        <div className="modal-actions">
-          <span id="assistant-agent-status" className="set-hint">{status}</span>
-          <button
-            type="button"
-            id="assistant-agent-restart"
-            className="test-btn"
-            disabled={!canSave}
-            onClick={() => void save(true)}
-          >
-            Save &amp; restart
+        }}
+        hint={
+          <>
+            Which agent runs the assistant. It doesn't have to be the one your sessions
+            use. Takes effect the next time the assistant starts — <b>Save &amp; restart</b>
+            below does that now.
+          </>
+        }
+      />
+      <textarea
+        id="assistant-agent-text"
+        ref={taRef}
+        rows={16}
+        spellCheck={false}
+        placeholder="e.g. Always answer concisely. Prefer bullet points. I work in Pacific time. Call me Ethan."
+        value={text}
+        onChange={(e) => {
+          typed.current = true;
+          setText(e.target.value);
+        }}
+      />
+      {load === "failed" && (
+        <p className="set-hint" id="assistant-agent-load-failed" role="alert">
+          Couldn't load the instructions. {loadError}{" "}
+          <button type="button" className="linklike" onClick={() => void loadInstructions()}>
+            Read them again
           </button>
-          <button className="btn btn-primary" type="button" id="assistant-agent-save" disabled={!canSave} onClick={() => void save(false)}>
-            Save
-          </button>
-        </div>
+        </p>
+      )}
+      <div className="assistant-agent-acts">
+        <span id="assistant-agent-status" className="set-hint">{status}</span>
+        <button
+          type="button"
+          id="assistant-agent-restart"
+          className="btn btn-secondary btn-sm"
+          disabled={!canSave}
+          onClick={() => void save(true)}
+        >
+          Save &amp; restart
+        </button>
       </div>
-    </Modal>
+    </Dialog>
   );
 }

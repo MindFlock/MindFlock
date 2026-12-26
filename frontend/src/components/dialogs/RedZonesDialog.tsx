@@ -31,7 +31,7 @@ import { refreshInstances } from "../../state/queries";
 import { displayName, useUi } from "../../state/store";
 import { errMsg } from "../../lib/format";
 import { toast } from "../../lib/toast";
-import { DialogHead, Modal } from "../Modal";
+import { Dialog } from "../ui/Dialog";
 import { instances } from "../../lib/sessionActions";
 import { Icon } from "../../icons";
 
@@ -117,13 +117,13 @@ export function RedZonesDialog() {
     if (open) void load();
   }, [open, load]);
 
-  // Move focus into the dialog (the first repo's pattern input, else the
-  // panel) so keys land here and not on the page behind it.
-  const panelRef = useRef<HTMLDivElement | null>(null);
+  // Once the repos are in, focus the first repo's pattern input (ui/Dialog
+  // focused the panel itself while they loaded), unless the person already
+  // moved focus to something inside.
   useEffect(() => {
     if (!open) return;
     const t = setTimeout(() => {
-      const panel = panelRef.current;
+      const panel = document.getElementById("red-zones-panel");
       const ae = document.activeElement;
       if (!panel || (ae && ae !== panel && panel.contains(ae))) return;
       const first = panel.querySelector<HTMLInputElement>(".rzd-add-pattern");
@@ -163,56 +163,47 @@ export function RedZonesDialog() {
   const zoneCount = rows.reduce((n, r) => n + r.zones.length, 0);
 
   return (
-    <Modal id="red-zones-dialog" onClose={closeDialog}>
-      <div
-        id="red-zones-panel"
-        ref={panelRef}
-        tabIndex={-1}
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="rzd-title"
-      >
-        <DialogHead
-          title="Zones"
-          titleId="rzd-title"
-          meta={
-            <span className="muted rzd-total">
-              {zoneCount} zone{zoneCount === 1 ? "" : "s"} across {rows.filter((r) => r.zones.length).length} repo
-              {rows.filter((r) => r.zones.length).length === 1 ? "" : "s"}
-            </span>
-          }
-          actions={
-            <button className="btn btn-ghost" type="button" onClick={() => void load()} disabled={loading}>
-              {loading ? "Loading…" : "Refresh"}
-            </button>
-          }
-          onClose={closeDialog}
-        />
-        <p className="rzd-intro muted">
-          <b>⛔ Keep out</b> — paths the agent may read but not change. These apply to every session on the repo: Claude
-          Code is stopped before the edit; other agents are detected, flagged and blocked at push. <b>Only here</b>{" "}
-          (scope a task to some paths), worktree-only zones and “allow here” are set from a session's <b>Map</b> tab.
-        </p>
-        {error && <p className="error">{error}</p>}
-        <div className="rzd-list">
-          {!rows.length && !loading && (
-            <p className="muted rzd-empty">
-              No repos yet. Open a session on a git repo and it shows up here — or add a zone from its Map tab.
-            </p>
-          )}
-          {rows.map((r) => (
-            <RepoCard
-              key={r.id}
-              row={r}
-              onRepos={(next) => {
-                setRepos(next);
-                refreshInstances();
-              }}
-            />
-          ))}
-        </div>
+    <Dialog
+      size="L"
+      id="red-zones-dialog"
+      panelId="red-zones-panel"
+      title="Zones"
+      purpose="Keep-out zones for each repo: paths an agent may read but not change, in every session on it."
+      onCancel={closeDialog}
+    >
+      <div className="rzd-bar">
+        <span className="muted rzd-total">
+          {zoneCount} zone{zoneCount === 1 ? "" : "s"} across {rows.filter((r) => r.zones.length).length} repo
+          {rows.filter((r) => r.zones.length).length === 1 ? "" : "s"}
+        </span>
+        <button className="btn btn-ghost btn-sm" type="button" onClick={() => void load()} disabled={loading}>
+          {loading ? "Loading…" : "Refresh"}
+        </button>
       </div>
-    </Modal>
+      <p className="rzd-intro muted">
+        <b>⛔ Keep out</b> — paths the agent may read but not change. These apply to every session on the repo: Claude
+        Code is stopped before the edit; other agents are detected, flagged and blocked at push. <b>Only here</b>{" "}
+        (scope a task to some paths), worktree-only zones and “allow here” are set from a session's <b>Map</b> tab.
+      </p>
+      {error && <p className="error">{error}</p>}
+      <div className="rzd-list">
+        {!rows.length && !loading && (
+          <p className="muted rzd-empty">
+            No repos yet. Open a session on a git repo and it shows up here — or add a zone from its Map tab.
+          </p>
+        )}
+        {rows.map((r) => (
+          <RepoCard
+            key={r.id}
+            row={r}
+            onRepos={(next) => {
+              setRepos(next);
+              refreshInstances();
+            }}
+          />
+        ))}
+      </div>
+    </Dialog>
   );
 }
 

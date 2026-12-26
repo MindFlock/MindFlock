@@ -18,7 +18,7 @@ import { useEffect, useState } from "react";
 import { api } from "../../../../api/client";
 import { selectSession } from "../../../../lib/sessionActions";
 import { useUi } from "../../../../state/store";
-import { InlineConfirm } from "../../useSettings";
+import { Confirm } from "../../../ui/Confirm";
 import { PathField } from "../../../PathField";
 import {
   baseName,
@@ -375,16 +375,17 @@ function JointActive(props: JointProps & { joint: PeerJoint; now?: number }) {
         </button>
       </div>
       {confirm && (
-        <InlineConfirm
+        <Confirm
           title="Cancel the joint task?"
           body={<span>Both sessions keep running — stop sharing separately.</span>}
-          confirmLabel="Cancel the task"
+          verb="Cancel the task"
           busy={!!busy}
           onCancel={() => setConfirm(false)}
           onConfirm={() => {
             setConfirm(false);
             void act("cancel", () => api(jointPath(link.link_id, "/cancel"), { json: {} }), (r) => syncedText("Joint task cancelled", r as Synced, link.peer_name));
           }}
+          destructive
         />
       )}
       {err && <p className="error">{err}</p>}

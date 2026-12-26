@@ -30,7 +30,7 @@ import {
 } from "../../lib/sessionSearch";
 import { toast } from "../../lib/toast";
 import { refreshInstances } from "../../state/queries";
-import { Modal } from "../Modal";
+import { Dialog } from "../ui/Dialog";
 import "./PastSessionDialog.css";
 
 interface ProviderStatus {
@@ -144,144 +144,146 @@ export function PastSessionDialog() {
 
   const open = hit?.open;
   return (
-    <Modal id="past-session" portal onClose={closePastSession} role="dialog" aria-label={"Past session " + title}>
-      <div className="modal-content past-session">
-        <h2 className="past-title">{title}</h2>
-        <p className="past-meta muted">
-          {[
-            hit?.repo || (src?.repo ? src.repo.split("/").filter(Boolean).pop() : ""),
-            hit?.branch || src?.branch,
-            hit?.provider || src?.provider,
-            hit ? ageText(hit.updated_at) : "",
-          ]
-            .filter(Boolean)
-            .join(" · ")}
+    <Dialog
+      size="L"
+      id="past-session"
+      className="past-session"
+      title={title}
+      purpose="Go back to it, or continue it in a new session."
+      onCancel={closePastSession}
+      dirty={!!handoff && prompt !== handoff.prompt}
+      verb={{
+        label: "Start new session",
+        onRun: () => void start(false),
+        disabled: !prompt || loading || !src || (!src.folder_exists && !src.repo),
+        busy,
+      }}
+    >
+      <p className="past-meta muted">
+        {[
+          hit?.repo || (src?.repo ? src.repo.split("/").filter(Boolean).pop() : ""),
+          hit?.branch || src?.branch,
+          hit?.provider || src?.provider,
+          hit ? ageText(hit.updated_at) : "",
+        ]
+          .filter(Boolean)
+          .join(" · ")}
+      </p>
+      {hit && (
+        <p className="past-snippet">
+          <Snippet hit={hit} />
         </p>
-        {hit && (
-          <p className="past-snippet">
-            <Snippet hit={hit} />
-          </p>
-        )}
-        {open && (
-          <div className="past-open">
-            {open.kind === "select" && (
-              <button
-                className="btn btn-primary btn-sm"
-                type="button"
-                onClick={() => {
-                  closePastSession();
-                  selectSession(open.title);
-                }}
-              >
-                Open session
-              </button>
-            )}
-            {open.kind === "reopen" && (
-              <button className="btn btn-primary btn-sm" type="button" disabled={busy || open.exists === false} onClick={() => void reopen(open.closed_id)}>
-                Reopen
-              </button>
-            )}
-            {open.kind === "resume" && open.command && (
-              <button
-                className="btn btn-secondary btn-sm"
-                type="button"
-                title={(open.folder ? "cd " + open.folder + " && " : "") + open.command}
-                onClick={() =>
-                  void copyText((open.folder ? "cd " + JSON.stringify(open.folder) + " && " : "") + open.command).then(
-                    (ok) => toast(ok ? "Resume command copied" : "Couldn't copy")
-                  )
-                }
-              >
-                Copy resume command
-              </button>
-            )}
-            {open.kind === "reopen" && open.exists === false && (
-              <span className="muted"> Its folder is gone; continue it in a new session instead.</span>
-            )}
-          </div>
-        )}
-
-        <div className="past-handoff">
-          <div className="past-handoff-head">
-            <strong title={CONTINUE_TITLE}>{CONTINUE_LABEL}</strong>
-            <span className="past-forms" role="radiogroup" aria-label="Prompt length">
-              {(["focused", "full"] as const).map((f) => (
-                <button
-                  key={f}
-                  type="button"
-                  role="radio"
-                  aria-checked={form === f}
-                  className={"past-form-opt" + (form === f ? " active" : "")}
-                  onClick={() => setForm(f)}
-                >
-                  {f === "focused" ? "Short" : "Full"}
-                </button>
-              ))}
-            </span>
-          </div>
-          <p className="muted past-help">
-            The task, what was done, what is still open and the files it touched. The old conversation is quoted as
-            history, not orders. Edit it before you send it if you like.
-          </p>
-          {error ? (
-            <p className="error">{error}</p>
-          ) : (
-            <textarea
-              className="past-prompt"
-              aria-label="Prompt for the new session"
-              value={loading && !prompt ? "Writing the prompt…" : prompt}
-              readOnly={loading}
-              onChange={(e) => setPrompt(e.target.value)}
-              spellCheck={false}
-            />
+      )}
+      {open && (
+        <div className="past-open">
+          {open.kind === "select" && (
+            <button
+              className="btn btn-primary btn-sm"
+              type="button"
+              onClick={() => {
+                closePastSession();
+                selectSession(open.title);
+              }}
+            >
+              Open session
+            </button>
           )}
+          {open.kind === "reopen" && (
+            <button className="btn btn-primary btn-sm" type="button" disabled={busy || open.exists === false} onClick={() => void reopen(open.closed_id)}>
+              Reopen
+            </button>
+          )}
+          {open.kind === "resume" && open.command && (
+            <button
+              className="btn btn-secondary btn-sm"
+              type="button"
+              title={(open.folder ? "cd " + open.folder + " && " : "") + open.command}
+              onClick={() =>
+                void copyText((open.folder ? "cd " + JSON.stringify(open.folder) + " && " : "") + open.command).then(
+                  (ok) => toast(ok ? "Resume command copied" : "Couldn't copy")
+                )
+              }
+            >
+              Copy resume command
+            </button>
+          )}
+          {open.kind === "reopen" && open.exists === false && (
+            <span className="muted"> Its folder is gone; continue it in a new session instead.</span>
+          )}
+        </div>
+      )}
+
+      <div className="past-handoff">
+        <div className="past-handoff-head">
+          <strong title={CONTINUE_TITLE}>{CONTINUE_LABEL}</strong>
+          <span className="past-forms" role="radiogroup" aria-label="Prompt length">
+            {(["focused", "full"] as const).map((f) => (
+              <button
+                key={f}
+                type="button"
+                role="radio"
+                aria-checked={form === f}
+                className={"past-form-opt" + (form === f ? " active" : "")}
+                onClick={() => setForm(f)}
+              >
+                {f === "focused" ? "Short" : "Full"}
+              </button>
+            ))}
+          </span>
+        </div>
+        <p className="muted past-help">
+          The task, what was done, what is still open and the files it touched. The old conversation is quoted as
+          history, not orders. Edit it before you send it if you like.
+        </p>
+        {error ? (
+          <p className="error" role="alert">
+            {error}
+          </p>
+        ) : (
+          <textarea
+            className="past-prompt"
+            aria-label="Prompt for the new session"
+            value={loading && !prompt ? "Writing the prompt…" : prompt}
+            readOnly={loading}
+            onChange={(e) => setPrompt(e.target.value)}
+            spellCheck={false}
+          />
+        )}
+        <div className="past-actions">
           {handoff && (
-            <p className="muted past-count">
+            <span className="muted past-count">
               {prompt.length.toLocaleString()} characters
               {src && !src.folder_exists && src.repo ? " · its folder is gone: the new session gets a fresh worktree" : ""}
-            </p>
+            </span>
           )}
-          {memoryAsk && (
-            <p className="past-memory">
-              {memoryAsk}{" "}
-              <button className="btn btn-secondary btn-sm" type="button" disabled={busy} onClick={() => void start(true)}>
-                Start anyway
-              </button>
-            </p>
-          )}
-          <div className="past-actions">
-            <button
-              className="btn btn-ghost"
-              type="button"
-              disabled={!prompt || loading}
-              onClick={() => void copyText(prompt).then((ok) => toast(ok ? "Prompt copied" : "Couldn't copy"))}
-            >
-              Copy
-            </button>
-            <button className="btn btn-secondary past-close" type="button" onClick={closePastSession}>
-              Close
-            </button>
-            <label className="past-agent">
-              in{" "}
-              <select value={agent} onChange={(e) => setAgent(e.target.value)} aria-label="Agent for the new session">
-                {[...new Set([agent, ...agents].filter(Boolean))].map((a) => (
-                  <option key={a} value={a}>
-                    {a}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <button
-              type="button"
-              className="btn btn-primary"
-              disabled={!prompt || loading || busy || !src || (!src.folder_exists && !src.repo)}
-              onClick={() => void start(false)}
-            >
-              Start new session
-            </button>
-          </div>
+          <button
+            className="btn btn-ghost btn-sm past-copy"
+            type="button"
+            disabled={!prompt || loading}
+            onClick={() => void copyText(prompt).then((ok) => toast(ok ? "Prompt copied" : "Couldn't copy"))}
+          >
+            Copy
+          </button>
+          <label className="past-agent">
+            Start it in{" "}
+            <select value={agent} onChange={(e) => setAgent(e.target.value)} aria-label="Agent for the new session">
+              {[...new Set([agent, ...agents].filter(Boolean))].map((a) => (
+                <option key={a} value={a}>
+                  {a}
+                </option>
+              ))}
+            </select>
+          </label>
         </div>
+        {memoryAsk && (
+          <p className="past-memory">
+            {memoryAsk}{" "}
+            <button className="btn btn-secondary btn-sm" type="button" disabled={busy} onClick={() => void start(true)}>
+              Start anyway
+            </button>
+          </p>
+        )}
       </div>
-    </Modal>
+    </Dialog>
   );
 }

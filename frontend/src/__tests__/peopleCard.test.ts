@@ -221,8 +221,8 @@ describe("the screen", () => {
     expect(PEOPLE_SRC).not.toContain("one of you invites, the other joins");
     expect(PEOPLE_SRC).not.toContain('id="peer-intro"');
     expect(SETTINGS_DIALOG_SRC).toContain('lede: "Invite someone or join them, then share sessions, a folder or a feature."');
-    // The invite is made in the picker (peer/InviteSessions), its primary button.
-    expect(INVITE_SRC).toMatch(/className="btn-primary"\s+id="peer-invite"/);
+    // The invite is made in the picker (peer/InviteSessions), its verb.
+    expect(INVITE_SRC).toMatch(/verb=\{\{\s+id: "peer-invite",\s+label: makeInviteLabel\(picked\.size, busy\),/);
     expect(PEOPLE_SRC).toContain('<h4 className="set-subtitle">Join someone</h4>');
     expect(PEOPLE_SRC).not.toContain("Join a peer</h4>");
   });

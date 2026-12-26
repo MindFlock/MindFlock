@@ -1345,9 +1345,6 @@
   text-align: left;
   cursor: auto;
 }
-.sky-bh-open.sky-bh-ask {
-  padding: 10px 12px;
-}
 
 /* The frame carries the tone: a thin red top edge when a behavior failed
    (screen-thin at any zoom). */

@@ -36,7 +36,7 @@ import {
   useTicketingSources,
 } from "../../state/queries";
 import { SettingField, useSettings } from "../settings/useSettings";
-import { InlineConfirm } from "../InlineConfirm";
+import { Confirm } from "../ui/Confirm";
 import { AutomationSwitch } from "./kit";
 import { prsOn, useGithubSettings } from "./switches";
 import { sourceDisplayName } from "./TicketsTab";
@@ -222,18 +222,17 @@ export function AutoStartSwitches({ gotoTab }: { gotoTab(key: IntakeTabKey): voi
         }
       />
       {asking && (
-        <InlineConfirm
+        <Confirm
           id="tk-ingestion-confirm"
-          title={names + " can't connect."}
+          title={"Turn on auto-start while " + names + " can't connect?"}
           body={
             <>
               {broken.map((b) => b.why).join(" ")} Auto-start does nothing for{" "}
               {one ? "it" : "them"} until then.
             </>
           }
-          confirmLabel="Turn on anyway"
-          kind="primary"
-          cancelLabel="Not now"
+          verb="Turn on anyway"
+          keepLabel="Not now"
           onConfirm={() => {
             setAsking(false);
             void toggleTickets(true);

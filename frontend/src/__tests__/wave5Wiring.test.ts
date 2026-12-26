@@ -15,10 +15,10 @@
  * app.js/style.css. core/events.js, mobile.js, the docs and the commit-message
  * routes the dialog calls stay there. Source helpers: sourceText.ts. */
 
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import { KEYMAP, shortcutLabels } from "../lib/keymap";
 import { PR_REMEDY } from "../lib/sessionActions";
-import { backdropPress } from "../components/Modal";
+import { scrimCancels } from "../components/ui/Dialog";
 import { blockFrom, code, codeFilesWith, css, squash } from "./sourceText";
 
 /** A top-level function's body in a source file, through its closing brace. */
@@ -259,32 +259,25 @@ describe("the commit dialog", () => {
     expect(css("components/dialogs/smallDialogs.css")).toContain("#commit-form #commit-write");
   });
 
-  it("closes on a backdrop mousedown that started on the backdrop", () => {
-    // The dialog renders through the shared Modal shell, which owns the rule:
-    // mousedown rather than click, and only when the backdrop is the event's
-    // own target, so a selection that started in the textarea and overshot
-    // cannot discard the message. Closing keeps the box's text for the
-    // session (dismiss), so even a real backdrop press loses nothing.
-    expect(squash(code("components/dialogs/CommitDialog.tsx"))).toContain(
-      '<Modal id="commit-dialog" onClose={dismiss}>'
-    );
-    const modal = code("components/Modal.tsx");
-    expect(modal).toContain("onMouseDown={closeOnBackdrop ? backdropPress(onClose) : undefined}");
-    expect(modal).toContain("if (e.target === e.currentTarget) onClose();");
-    // No click handler anywhere in the shell (the type-level Omit of the prop
-    // is the only mention). The title row and tabs below it (DialogHead,
-    // DialogTabs) are the dialog's content, with buttons of their own.
-    const shell = modal.slice(0, modal.indexOf("export interface DialogHeadProps"));
-    expect(shell).toContain("export function Modal(");
-    expect(shell.replace('"onMouseDown" | "onClick"', "")).not.toContain("onClick");
-
-    const onClose = vi.fn();
-    const press = backdropPress(onClose);
-    const card = {};
-    const backdrop = {};
-    press({ target: card, currentTarget: backdrop } as never);
-    expect(onClose).not.toHaveBeenCalled();
-    press({ target: backdrop, currentTarget: backdrop } as never);
-    expect(onClose).toHaveBeenCalledTimes(1);
+  it("closes on a press on the scrim, never on a click that started in the card", () => {
+    // The dialog renders through ui/Dialog, which owns the rule: the scrim
+    // is the panel's sibling and listens for mousedown only, so a selection
+    // that started in the textarea and overshot the card cannot discard the
+    // message. Closing keeps the box's text for the session (dismiss), so
+    // even a real press on the scrim loses nothing.
+    expect(squash(code("components/dialogs/CommitDialog.tsx"))).toMatch(/<Dialog [^>]*id="commit-dialog"[^>]*onCancel=\{dismiss\}/);
+    const dlg = code("components/ui/Dialog.tsx");
+    expect(dlg).toContain('<div className="ui-dlg-scrim" onMouseDown={scrimCancels({ dirty, locked }) ? onCancel : undefined} aria-hidden="true" />');
+    // The scrim closes before the panel opens: siblings, so no press inside
+    // the panel can bubble to it, and no click handler anywhere on either.
+    // (The layer's own onClick only ends a press there, so it cannot reach
+    // whatever rendered the dialog.)
+    expect(dlg).toContain("onClick={stopPress}");
+    const frame = dlg.slice(dlg.indexOf('<div className="ui-dlg-scrim"'), dlg.indexOf("onKeyDown={onKeyDown}"));
+    expect(frame).not.toContain("onClick");
+    expect(scrimCancels({})).toBe(true);
+    // Something typed, or a dialog that must be answered: the scrim keeps it.
+    expect(scrimCancels({ dirty: true })).toBe(false);
+    expect(scrimCancels({ locked: true })).toBe(false);
   });
 });

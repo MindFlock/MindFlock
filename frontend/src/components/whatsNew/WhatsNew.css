@@ -1,79 +1,10 @@
-/* What's new (components/whatsNew/WhatsNew.tsx): one card on the shared .modal
-   backdrop. Theme tokens only, so light and dark both follow the theme; a
-   phone-narrow window (480px) gets the full width less a 16px gutter. */
+/* What's new (components/whatsNew/WhatsNew.tsx): ui/Dialog draws the card,
+   the head, the × and the footer (the star link, Got it); the releases keep
+   their own look inside the body. Theme tokens only, so light and dark both
+   follow the theme. */
 
-#whats-new {
-  z-index: 150;
-}
-
-.wn-card {
-  position: relative;
-  width: min(540px, calc(100vw - 32px));
-  box-sizing: border-box;
-  max-height: calc(100vh - 48px);
-  display: flex;
-  flex-direction: column;
-  background: var(--panel);
-  color: var(--text);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
-  padding: 22px 22px 16px;
-  box-shadow: 0 18px 50px rgba(0, 0, 0, 0.45);
-  animation: wn-in 180ms ease-out;
-}
-
-@keyframes wn-in {
-  from {
-    opacity: 0;
-    transform: translateY(8px) scale(0.98);
-  }
-  to {
-    opacity: 1;
-    transform: none;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .wn-card {
-    animation: none;
-  }
-}
-
-.wn-x {
-  position: absolute;
-  top: 10px;
-  right: 12px;
-  width: 28px;
-  height: 28px;
-  border: 0;
-  border-radius: var(--radius);
-  background: none;
-  color: var(--muted);
-  font-size: 20px;
-  line-height: 1;
-  cursor: pointer;
-}
-
-.wn-x:hover {
-  color: var(--text);
-  background: var(--panel-2);
-}
-
-.wn-title {
-  margin: 0 32px 4px 0;
-  font-size: 18px;
-  font-weight: 650;
-}
-
-/* The features scroll inside the card; the title and Got it stay put. */
-.wn-body {
-  overflow-y: auto;
-  min-height: 0;
-  margin: 0 -6px;
-  padding: 0 6px;
-}
-
-.wn-release + .wn-release {
+/* Inside "Also in this release" (the body's own gap spaces the rest). */
+.wn-also .wn-release + .wn-release {
   margin-top: 14px;
 }
 
@@ -85,7 +16,7 @@
 }
 
 .wn-headline {
-  margin: 4px 0 10px;
+  margin: 0 0 10px;
   font-size: 13px;
   color: var(--muted);
 }
@@ -134,7 +65,6 @@
 }
 
 .wn-also {
-  margin-top: 12px;
   border-top: 1px solid var(--border);
   padding-top: 8px;
 }
@@ -145,32 +75,8 @@
   color: var(--muted);
 }
 
-.wn-actions {
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 14px;
-  margin-top: 14px;
-}
-
-.wn-star {
-  margin-right: auto;
-  font-size: 12.5px;
-  color: var(--muted);
-  text-decoration: none;
-}
-
-.wn-star:hover,
-.wn-star:focus-visible {
-  color: var(--accent);
-  text-decoration: underline;
-}
-
 /* A phone: the "Show me" drops under its words rather than squeezing them. */
 @media (max-width: 480px) {
-  .wn-card {
-    padding: 18px 16px 14px;
-  }
   .wn-feature {
     flex-direction: column;
     gap: 6px;

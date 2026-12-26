@@ -75,11 +75,12 @@ describe("#6 Your phone follows the Tailscale sign-in", () => {
 });
 
 describe("#18 revoking a guest link asks first", () => {
-  it("Revoke… is a danger button that opens an inline confirm", () => {
+  it("Revoke… is a danger button that opens a ui/Confirm naming the guest", () => {
     const src = flat(SCREENS + "peer/GuestLinks.tsx");
     expect(src).toContain('className="btn btn-ghost btn-sm btn-broken" disabled={busy || confirmRevoke === l.id} onClick={() => setConfirmRevoke(l.id)} > Revoke…');
     expect(src).not.toContain("onClick={() => void revoke(l.id)}");
-    expect(src).toContain('title="Revoke this guest link?" body="Whoever has it loses access."');
+    expect(src).toContain('<Confirm id="peer-guests-revoke-confirm" title={"Revoke the guest link for " + (l.name || l.label || "a guest not in yet") + "?"} body="Whoever has it loses access.');
+    expect(src).toContain('verb={busy ? "Revoking…" : "Revoke link"} busy={busy} destructive');
     expect(src).toContain("onConfirm={() => void revoke(l.id)} onCancel={() => setConfirmRevoke(null)}");
   });
 });

@@ -33,9 +33,9 @@
  *
  * Electron has no window.prompt/alert/confirm — dialogs are DOM, always. */
 
-import { useEffect, useRef, type HTMLAttributes, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent, type ReactNode } from "react";
+import { useEffect, useRef, type HTMLAttributes, type MouseEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { NEED_YOU_COUNT_CLASS } from "../lib/stateWords";
+import { MODAL_OPEN_EVENT } from "./ui/Dialog";
 
 export interface ModalProps extends Omit<HTMLAttributes<HTMLDivElement>, "onMouseDown" | "onClick"> {
   /** Dismiss — the backdrop press and Escape both call it. */
@@ -65,8 +65,9 @@ type ModalToken = { passive?: () => boolean };
 const stack: ModalToken[] = [];
 
 /** Fired on window when any modal opens (see the header: the narrow
- * sidebar drawer closes on it, so a dialog is never drawn under it). */
-export const MODAL_OPEN_EVENT = "mf:modal-open";
+ * sidebar drawer closes on it, so a dialog is never drawn under it). One
+ * name for both shells: ui/Dialog owns it. */
+export { MODAL_OPEN_EVENT };
 
 /** The backdrop's press handler: only a mousedown whose target IS the
  * backdrop counts (a press bubbling up from the card never does). */
@@ -169,144 +170,11 @@ export function Modal({
   return portal ? createPortal(shell, document.body) : shell;
 }
 
-// --- The one dialog frame --------------------------------------------------
+// --- The head -----------------------------------------------------------
 //
-// Settings, Intake, New, To-do and the Shared files drawer each drew their own
-// head: a subtitle cut off at the head's width here, five buttons used as
-// tabs there, an "✕" instead of Close in the drawer. One frame now:
-//
-//   title · ? · (short counts) · ─ spacer ─ · primary action · Close
-//
-// and, under it, the dialog's tabs when it has views (Intake, To-do —
-// DialogTabs); Settings keeps its left nav (it has twenty screens). The "?"
-// is the dialog's help text (HelpTip, InfoTip.tsx) — never a subtitle line,
-// never a tour (SPEC §10.3). The top edge is the shell's
-// (`.modal.top-dialog`, Modal.css); each card keeps the width its content
-// wants.
+// DialogHead (title · ? · counts · actions · a "Close" word) is gone (T-025):
+// every dialog is a ui/Dialog, whose head is a title, one line and the ×.
 
-export interface DialogHeadProps {
-  title: ReactNode;
-  /** The h2's id (the card's aria-labelledby). */
-  titleId?: string;
-  /** The "?": a `<HelpTip>…</HelpTip>`. */
-  help?: ReactNode;
-  /** A few words right after the "?" (To-do's counts). Never a sentence:
-   * a sentence goes in the "?". */
-  meta?: ReactNode;
-  /** The primary action(s), right-aligned before Close. */
-  actions?: ReactNode;
-  /** Close. Omitted: no Close (a host that closes the dialog itself). */
-  onClose?: () => void;
-  closeId?: string;
-  /** Close's accessible name, when "Close" alone is ambiguous. */
-  closeLabel?: string;
-  className?: string;
-  id?: string;
-}
-
-export function DialogHead({ title, titleId, help, meta, actions, onClose, closeId, closeLabel, className, id }: DialogHeadProps) {
-  return (
-    <div className={"ws-head dlg-head" + (className ? " " + className : "")} id={id}>
-      {title != null && title !== "" && <h2 id={titleId}>{title}</h2>}
-      {help}
-      {meta}
-      <span className="dlg-head-sp" aria-hidden="true" />
-      {actions}
-      {onClose && (
-        <button type="button" id={closeId} className="dlg-close" title="Close (Esc)" aria-label={closeLabel} onClick={onClose}>
-          Close
-        </button>
-      )}
-    </div>
-  );
-}
-
-export interface DialogTab {
-  key: string;
-  label: ReactNode;
-  /** A count beside the label (0 or absent: none). */
-  count?: number;
-  /** The count's tone: "attention" (something needs you — common.md's
-   * yellow), "failed" (red), default the accent. */
-  tone?: "attention" | "failed";
-  /** The tab button's own id (default `${idPrefix}-tab-${key}`). */
-  id?: string;
-  /** The panel it shows (aria-controls). */
-  controls?: string;
-  title?: string;
-  disabled?: boolean;
-}
-
-/** Which tab a key press moves to: ←/→ wrap, Home/End, -1 for any other
- * key. Exported for the test. */
-export function tabKeyTarget(key: string, at: number, n: number): number {
-  if (n <= 0) return -1;
-  if (key === "ArrowRight") return (at + 1) % n;
-  if (key === "ArrowLeft") return (at - 1 + n) % n;
-  if (key === "Home") return 0;
-  if (key === "End") return n - 1;
-  return -1;
-}
-
-/** A dialog's views, as tabs under its title (Intake's look): one tab stop,
- * the arrows move between them. */
-export function DialogTabs({
-  tabs,
-  value,
-  onChange,
-  label,
-  idPrefix,
-  id,
-}: {
-  tabs: readonly DialogTab[];
-  value: string;
-  onChange(key: string): void;
-  /** The tablist's accessible name. */
-  label: string;
-  idPrefix: string;
-  id?: string;
-}) {
-  const refs = useRef<Record<string, HTMLButtonElement | null>>({});
-  const live = tabs.filter((t) => !t.disabled);
-  const onKey = (e: ReactKeyboardEvent<HTMLButtonElement>, key: string) => {
-    const to = tabKeyTarget(e.key, live.findIndex((t) => t.key === key), live.length);
-    if (to < 0) return;
-    e.preventDefault();
-    onChange(live[to].key);
-    refs.current[live[to].key]?.focus();
-  };
-  return (
-    <div className="dlg-tabs" role="tablist" aria-label={label} id={id}>
-      {tabs.map((t) => {
-        const on = t.key === value;
-        return (
-          <button
-            key={t.key}
-            ref={(el) => {
-              refs.current[t.key] = el;
-            }}
-            type="button"
-            role="tab"
-            id={t.id || idPrefix + "-tab-" + t.key}
-            aria-selected={on}
-            aria-controls={t.controls}
-            tabIndex={on ? 0 : -1}
-            disabled={t.disabled}
-            title={t.title}
-            className={"dlg-tab" + (on ? " active" : "")}
-            data-tab={t.key}
-            onClick={() => onChange(t.key)}
-            onKeyDown={(e) => onKey(e, t.key)}
-          >
-            {t.label}
-            {!!t.count && t.count > 0 && (
-              <span className={"dlg-tab-count" + (t.tone ? " tone-" + t.tone : "") + (t.tone === "attention" ? " " + NEED_YOU_COUNT_CLASS : "")}>
-                {t.count}
-              </span>
-            )}
-          </button>
-        );
-      })}
-    </div>
-  );
-}
+// The dialog tabs moved to ui/DialogTabs (T-025); re-exported for the two
+// screens still on this frame.
+export { DialogTabs, tabKeyTarget, type DialogTab } from "./ui/DialogTabs";

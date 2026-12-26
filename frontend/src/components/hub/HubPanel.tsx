@@ -81,8 +81,8 @@ import {
   type HubItem,
 } from "../../lib/hub";
 import type { Instance } from "../../api/types";
-import { DialogHead, Modal } from "../Modal";
-import { HelpTip } from "../InfoTip";
+import { Dialog, DialogTitleRow } from "../ui/Dialog";
+import { Confirm } from "../ui/Confirm";
 import { HubSendStep, hubTargets } from "./HubSendStep";
 import { RowMenu, type RowMenuOpen } from "../sidebar/RowMenu";
 import "./HubPanel.css";
@@ -447,16 +447,16 @@ function HubDrawer() {
         void add(Array.from(e.dataTransfer.files || []));
       }}
     >
-      {/* The dialog frame's title row (Modal.tsx DialogHead): title, "?",
-          Close — the same row every dialog has, Close a word, not an ✕. */}
+      {/* The dialog frame's head (ui/Dialog's DialogTitleRow): title, one
+          line saying what it is, the ×. The same head every dialog has. */}
       <header className="hub-head">
-        <DialogHead
+        <DialogTitleRow
           title="Shared files"
-          help={
-            <HelpTip id="hub-help" label="About Shared files">
-              Files and text every session can use. Each item has a code like <code>file:k7m2</code> — put it in any prompt
-              and the agent gets the file.
-            </HelpTip>
+          purpose={
+            <>
+              Files and text every session can use. Put an item's code, like <code>file:k7m2</code>, in any prompt and the agent gets the
+              file.
+            </>
           }
           onClose={() => setOpen(false)}
           closeId="hub-close"
@@ -690,89 +690,81 @@ function HubDrawer() {
                   Clear
                 </button>
               </div>
-              {removing ? (
-                <div className="hub-selbar-confirm" role="alertdialog" aria-label={"Remove " + n + (n === 1 ? " item" : " items") + "?"}>
-                  <p>
-                    Remove {selLocal.length === 1 ? selLocal[0].name : selLocal.length + " items"}?{" "}
-                    {selLocal.length === 1 ? "Its code stops" : "Their codes stop"} working in every session (Undo right after).
-                    {selRemote > 0 && " The " + selRemote + " on other computers stay there."}
-                  </p>
-                  <div className="hub-confirm-actions">
-                    <button type="button" className="btn btn-secondary" autoFocus onClick={() => setRemoving(false)}>
-                      Keep
-                    </button>
-                    <button
-                      type="button"
-                      className="btn btn-danger"
-                      onClick={() => {
-                        const these = selLocal;
-                        clearSel();
-                        void removeItems(these);
-                      }}
-                    >
-                      Remove {selLocal.length === 1 ? "it" : selLocal.length}
-                    </button>
-                  </div>
-                </div>
-              ) : (
-                <div className="hub-selbar-acts">
+              {removing && (
+                <Confirm
+                  title={"Remove " + (selLocal.length === 1 ? "“" + selLocal[0].name + "”" : selLocal.length + " items") + "?"}
+                  body={
+                    (selLocal.length === 1 ? "Its code stops" : "Their codes stop") +
+                    " working in every session. Undo brings it back right after." +
+                    (selRemote > 0 ? " The " + selRemote + " on other computers stay there." : "")
+                  }
+                  verb={selLocal.length === 1 ? "Remove it" : "Remove " + selLocal.length}
+                  destructive
+                  onCancel={() => setRemoving(false)}
+                  onConfirm={() => {
+                    const these = selLocal;
+                    clearSel();
+                    void removeItems(these);
+                  }}
+                />
+              )}
+              <div className="hub-selbar-acts">
+                <button
+                  type="button"
+                  className="btn btn-primary"
+                  onClick={() => useThen(selItems, (here) => useHubUi.getState().openSend(here))}
+                >
+                  Send to session…
+                </button>
+                {here && (
                   <button
                     type="button"
-                    className="btn btn-primary"
-                    onClick={() => useThen(selItems, (here) => useHubUi.getState().openSend(here))}
+                    className="btn btn-secondary"
+                    title={"Type " + (n === 1 ? "its code" : "their " + n + " codes") + " into " + displayName(here) + "'s prompt"}
+                    onClick={() => useThen(selItems, (these) => void putInPrompt(here, these, "", { focus: true }))}
                   >
-                    Send to session…
+                    Put in {displayName(here)}'s prompt
                   </button>
-                  {here && (
-                    <button
-                      type="button"
-                      className="btn btn-secondary"
-                      title={"Type " + (n === 1 ? "its code" : "their " + n + " codes") + " into " + displayName(here) + "'s prompt"}
-                      onClick={() => useThen(selItems, (these) => void putInPrompt(here, these, "", { focus: true }))}
-                    >
-                      Put in {displayName(here)}'s prompt
-                    </button>
-                  )}
-                  <button type="button" className="btn btn-secondary" onClick={() => void copyRefs(selItems)}>
-                    {n === 1 ? "Copy code" : "Copy codes"}
+                )}
+                <button type="button" className="btn btn-secondary" onClick={() => void copyRefs(selItems)}>
+                  {n === 1 ? "Copy code" : "Copy codes"}
+                </button>
+                {selRemote > 0 && (
+                  <button
+                    type="button"
+                    className="btn btn-secondary"
+                    title="Fetch them from the computer they are on, into this computer's shared files"
+                    onClick={() => void saveHere(selItems)}
+                  >
+                    {selRemote === n ? "Save to this computer" : "Save " + selRemote + " to this computer"}
                   </button>
-                  {selRemote > 0 && (
-                    <button
-                      type="button"
-                      className="btn btn-secondary"
-                      title="Fetch them from the computer they are on, into this computer's shared files"
-                      onClick={() => void saveHere(selItems)}
-                    >
-                      {selRemote === n ? "Save to this computer" : "Save " + selRemote + " to this computer"}
-                    </button>
-                  )}
-                  {toPin > 0 && (
-                    <button
-                      type="button"
-                      className="btn btn-secondary"
-                      title={toUnpin ? toUnpin + " already pinned — this pins the other " + toPin : "Keep them past the automatic clean-up"}
-                      onClick={() => void pinItems(selLocal.filter((i) => !i.pinned), true)}
-                    >
-                      {toUnpin ? "Pin " + toPin : "Pin"}
-                    </button>
-                  )}
-                  {toUnpin > 0 && (
-                    <button
-                      type="button"
-                      className="btn btn-secondary"
-                      title={toPin ? toPin + " not pinned — this unpins the " + toUnpin + " that are" : "Let them go with the automatic clean-up"}
-                      onClick={() => void pinItems(selLocal.filter((i) => i.pinned), false)}
-                    >
-                      {toPin ? "Unpin " + toUnpin : "Unpin"}
-                    </button>
-                  )}
-                  {selLocal.length > 0 && (
-                    <button type="button" className="btn btn-ghost btn-broken" onClick={() => setRemoving(true)}>
-                      Remove…
-                    </button>
-                  )}
-                </div>
-              )}
+                )}
+                {toPin > 0 && (
+                  <button
+                    type="button"
+                    className="btn btn-secondary"
+                    title={toUnpin ? toUnpin + " already pinned — this pins the other " + toPin : "Keep them past the automatic clean-up"}
+                    onClick={() => void pinItems(selLocal.filter((i) => !i.pinned), true)}
+                  >
+                    {toUnpin ? "Pin " + toPin : "Pin"}
+                  </button>
+                )}
+                {toUnpin > 0 && (
+                  <button
+                    type="button"
+                    className="btn btn-secondary"
+                    title={toPin ? toPin + " not pinned — this unpins the " + toUnpin + " that are" : "Let them go with the automatic clean-up"}
+                    onClick={() => void pinItems(selLocal.filter((i) => i.pinned), false)}
+                  >
+                    {toPin ? "Unpin " + toUnpin : "Unpin"}
+                  </button>
+                )}
+                {selLocal.length > 0 && (
+                  <button type="button" className="btn btn-ghost btn-broken" onClick={() => setRemoving(true)}>
+                    Remove…
+                  </button>
+                )}
+              </div>
             </div>
           ) : (
             list && (
@@ -782,22 +774,21 @@ function HubDrawer() {
                   Deleted automatically {list.keep_days} days after last use — Pin to keep
                 </span>
                 {(dq.data?.devices.length || 0) > 0 && <OfferSwitch />}
-                {unpinned > 0 &&
-                  (clearing ? (
-                    <span className="hub-foot-confirm" role="alertdialog" aria-label="Remove every unpinned item?">
-                      Remove {unpinned} unpinned?{" "}
-                      <button type="button" className="hub-link" onClick={() => void clearUnpinned()}>
-                        Remove
-                      </button>{" "}
-                      <button type="button" className="hub-link" autoFocus onClick={() => setClearing(false)}>
-                        Keep
-                      </button>
-                    </span>
-                  ) : (
-                    <button type="button" className="hub-link" onClick={() => setClearing(true)}>
-                      Remove unpinned items
-                    </button>
-                  ))}
+                {unpinned > 0 && (
+                  <button type="button" className="hub-link" onClick={() => setClearing(true)}>
+                    Remove unpinned items
+                  </button>
+                )}
+                {clearing && (
+                  <Confirm
+                    title={"Remove " + unpinned + " unpinned " + (unpinned === 1 ? "item" : "items") + "?"}
+                    body="Pinned items stay. The codes of the removed ones stop working in every session."
+                    verb="Remove unpinned"
+                    destructive
+                    onCancel={() => setClearing(false)}
+                    onConfirm={() => void clearUnpinned()}
+                  />
+                )}
               </footer>
             )
           )}
@@ -811,17 +802,11 @@ function HubDrawer() {
 /** A picture, large, in-page (images only, served the same safe way). */
 function PictureViewer({ item, onClose }: { item: HubItem; onClose(): void }) {
   return (
-    <Modal onClose={onClose} className="hub-viewer" role="dialog" aria-modal="true" aria-label={item.name} portal>
+    <Dialog size="L" className="hub-viewer" title={item.name} purpose="A picture in Shared files, shown large." onCancel={onClose}>
       <figure className="hub-viewer-card">
         <img src={rawUrl(item)} alt={item.name} />
-        <figcaption>
-          <span>{item.name}</span>
-          <button type="button" className="btn btn-secondary" autoFocus onClick={onClose}>
-            Close
-          </button>
-        </figcaption>
       </figure>
-    </Modal>
+    </Dialog>
   );
 }
 

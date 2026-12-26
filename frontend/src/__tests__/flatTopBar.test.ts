@@ -265,11 +265,11 @@ describe("flyways live in the Overview", () => {
     expect(drawer).not.toContain("useWaiting(");
   });
 
-  it("a saved stop's chip menu resets a built-in or deletes yours (asked inline); Takes off… opens the route's Starts row", () => {
+  it("a saved stop's chip menu resets a built-in or deletes yours (asked in a ui/Confirm); Takes off… opens the route's Starts row", () => {
     const shelf = code("components/flights/StopShelf.tsx");
     expect(shelf).toContain('label: "Reset to default"');
     expect(shelf).toContain('label: "Delete"');
-    expect(shelf).toContain("<InlineConfirm");
+    expect(shelf).toMatch(/<Confirm\s+title=\{"Delete the saved route “" \+ deleting\.name \+ "”\?"\}/);
     expect(shelf).not.toMatch(/\bconfirm\(/);
     expect(code("components/flights/TakeoffDialog.tsx")).toContain('openRoutes("saved", { id: plan.id });');
     expect(code("components/routes/RouteEditor.tsx")).toContain("<RouteStarts");

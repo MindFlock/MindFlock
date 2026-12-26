@@ -4,7 +4,7 @@
  * Start here opens with the picture in one breath, what the Sky is for and
  * the test every stop passes (lib/onboarding — the same words as the
  * welcome card), in the words of docs/vocabulary.md. A
- * wide `Modal` (`#sky-guide`): a list of sections on the left, the chosen
+ * wide ui/Dialog (L, `#sky-guide`): a list of sections on the left, the chosen
  * section on the right, each with a small inline sketch drawn in
  * `currentColor` and the theme tokens (SkyGuide.css), so both themes work.
  *
@@ -16,7 +16,7 @@
 
 import { useState, type KeyboardEvent, type ReactNode } from "react";
 import { create } from "zustand";
-import { Modal } from "../Modal";
+import { Dialog } from "../ui/Dialog";
 import { SKY_LINE, STOP_TEST, VISION_BREATH } from "../../lib/onboarding";
 import { FIX_ROUNDS } from "../../lib/verifyStop";
 import "../onboarding/CoachTour.css";
@@ -395,54 +395,55 @@ function SkyGuideBody({ start, onClose, portal }: { start: SkyGuideSection; onCl
     (e.currentTarget.querySelector(`[data-section="${next.id}"]`) as HTMLElement | null)?.focus();
   };
   return (
-    <Modal id="sky-guide" className="sky-guide-modal" onClose={onClose} portal={portal} role="dialog" aria-modal="true" aria-labelledby="sky-guide-title">
-      <div className="sky-guide">
-        <header className="sky-guide-head">
-          <h2 id="sky-guide-title">Learn the Overview</h2>
-          <button type="button" className="fl-icon-btn sky-guide-x" aria-label="Close the guide" title="Close (Esc)" onClick={onClose}>
-            ×
-          </button>
-        </header>
-        <div className="sky-guide-body">
-          <nav className="sky-guide-nav" aria-label="Sections" onKeyDown={onNavKey}>
-            {SKY_GUIDE_SECTIONS.map((s, n) => (
-              <button
-                key={s.id}
-                type="button"
-                data-section={s.id}
-                className={"fl-stopmenu-item sky-guide-nav-item" + (s.id === at ? " on" : "")}
-                aria-current={s.id === at ? "true" : undefined}
-                onClick={() => setAt(s.id)}
-              >
-                <span className="sky-guide-n">{n + 1}</span>
-                {s.title}
+    <Dialog
+      size="L"
+      id="sky-guide"
+      panelId="sky-guide-card"
+      className="sky-guide-dlg"
+      inline={!portal}
+      title="Learn the Overview"
+      purpose="What each part is for and how to use it, one section at a time."
+      onCancel={onClose}
+    >
+      <div className="sky-guide-body">
+        <nav className="sky-guide-nav" aria-label="Sections" onKeyDown={onNavKey}>
+          {SKY_GUIDE_SECTIONS.map((s, n) => (
+            <button
+              key={s.id}
+              type="button"
+              data-section={s.id}
+              className={"fl-stopmenu-item sky-guide-nav-item" + (s.id === at ? " on" : "")}
+              aria-current={s.id === at ? "true" : undefined}
+              onClick={() => setAt(s.id)}
+            >
+              <span className="sky-guide-n">{n + 1}</span>
+              {s.title}
+            </button>
+          ))}
+        </nav>
+        <section className="sky-guide-page" aria-labelledby="sky-guide-page-title" data-section={at}>
+          <h3 id="sky-guide-page-title">{title}</h3>
+          <div className="sky-guide-sketch">{SKETCHES[at]}</div>
+          <div className="sky-guide-words">{WORDS[at]}</div>
+          <div className="sky-guide-foot">
+            <button type="button" className="test-btn" disabled={k === 0} onClick={() => setAt(SKY_GUIDE_SECTIONS[k - 1].id)}>
+              Back
+            </button>
+            <span className="muted">
+              {k + 1} of {SKY_GUIDE_SECTIONS.length}
+            </span>
+            {k < SKY_GUIDE_SECTIONS.length - 1 ? (
+              <button type="button" className="btn-primary" onClick={() => setAt(SKY_GUIDE_SECTIONS[k + 1].id)}>
+                Next: {SKY_GUIDE_SECTIONS[k + 1].title}
               </button>
-            ))}
-          </nav>
-          <section className="sky-guide-page" aria-labelledby="sky-guide-page-title" data-section={at}>
-            <h3 id="sky-guide-page-title">{title}</h3>
-            <div className="sky-guide-sketch">{SKETCHES[at]}</div>
-            <div className="sky-guide-words">{WORDS[at]}</div>
-            <div className="sky-guide-foot">
-              <button type="button" className="test-btn" disabled={k === 0} onClick={() => setAt(SKY_GUIDE_SECTIONS[k - 1].id)}>
-                Back
+            ) : (
+              <button type="button" className="btn-primary" onClick={onClose}>
+                Done
               </button>
-              <span className="muted">
-                {k + 1} of {SKY_GUIDE_SECTIONS.length}
-              </span>
-              {k < SKY_GUIDE_SECTIONS.length - 1 ? (
-                <button type="button" className="btn-primary" onClick={() => setAt(SKY_GUIDE_SECTIONS[k + 1].id)}>
-                  Next: {SKY_GUIDE_SECTIONS[k + 1].title}
-                </button>
-              ) : (
-                <button type="button" className="btn-primary" onClick={onClose}>
-                  Done
-                </button>
-              )}
-            </div>
-          </section>
-        </div>
+            )}
+          </div>
+        </section>
       </div>
-    </Modal>
+    </Dialog>
   );
 }

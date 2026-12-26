@@ -340,22 +340,12 @@
   word-break: break-all;
 }
 
-#install-dialog .install-manual {
-  padding: 0 14px;
-}
-
 /* Step ②: the default agent's card (the same card Settings shows). */
 .setup-checklist .agent-card {
   margin: 4px 0 6px;
 }
 .setup-checklist .agent-card .conn-row {
   background: var(--panel);
-}
-
-/* The Setup modal's Close sits top-right, like every other dialog's (it
-   followed the title because the head has no status line to push it). */
-#setup-panel-dlg .ws-head #setup-close {
-  margin-left: auto;
 }
 
 /* Step ①'s first paint before anything is known: the install row's shape,

@@ -7,7 +7,7 @@ import { api } from "../../api/client";
 import { errMsg } from "../../lib/format";
 import { humanSize, refreshHub, useHub, useHubUi } from "../../lib/hub";
 import { toast } from "../../lib/toast";
-import { InlineConfirm } from "../InlineConfirm";
+import { Confirm } from "../ui/Confirm";
 
 export function HubCleanup() {
   const q = useHub(true);
@@ -54,13 +54,14 @@ export function HubCleanup() {
         )}
       </span>
       {asking && (
-        <InlineConfirm
+        <Confirm
           title={"Remove " + unpinned + " unpinned " + (unpinned === 1 ? "item" : "items") + "?"}
           body="Their references stop working in every session. Pinned items stay."
-          confirmLabel="Remove them"
+          verb="Remove them"
           busy={busy}
           onConfirm={() => void clear()}
           onCancel={() => setAsking(false)}
+          destructive
         />
       )}
     </div>

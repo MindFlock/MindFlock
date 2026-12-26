@@ -130,11 +130,6 @@ a.conn-docs {
   color: var(--green);
   font-weight: 600;
 }
-#signin-close.signin-done {
-  background: var(--accent);
-  border-color: var(--accent);
-  color: var(--accent-ink);
-}
 
 /* The agent card's one next action, when it is Install: the same button
    (and fold) as the Setup checklist's step ①. */

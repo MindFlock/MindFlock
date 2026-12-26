@@ -227,13 +227,18 @@ describe("5. saving and naming a route", () => {
     expect(g).toContain("planToSave(asked ?? name, flight.steps, p.plans as FlightPlan[], asked !== undefined ? { fresh: true } : { into: editing?.id })");
   });
 
-  it("the name is asked inline (an InlineConfirm with a field), never window.prompt", () => {
+  it("the name is asked in a small ui/Dialog with a field, never window.prompt", () => {
     const html = renderToStaticMarkup(createElement(SaveRouteAsk, { initial: "Commit + 2 more", plans, onSave() {}, onCancel() {} }));
-    expect(html).toContain('role="alertdialog" aria-label="Save as a route"');
+    expect(html).toContain('class="ui-dlg ui-dlg-s skl-save-route" role="dialog"');
+    expect(html).toMatch(/class="ui-dlg-title">Save as a route<\/h2><p id="[^"]+" class="ui-dlg-purpose">It goes on the shelf; routes already running keep their own copy\.<\/p>/);
     expect(html).toContain('aria-label="The saved route&#x27;s name"');
     expect(html).toContain('value="Commit + 2 more"');
-    expect(html).toContain("routes already running keep their own copy");
-    expect(html).toContain(">Save<");
+    expect(html).toContain('<button type="button" class="btn btn-secondary ui-dlg-cancel">Cancel</button>');
+    expect(html).toMatch(/<button type="button" class="btn btn-primary ui-dlg-verb" aria-keyshortcuts="Enter">Save<kbd/);
+    // Typed text is not lost to a stray press outside; its keys stay out of the sky.
+    const src = code("components/flights/StopShelf.tsx");
+    expect(src).toContain("dirty={name !== initial}");
+    expect(src).toMatch(/<DialogIsland>\s*<Dialog\s+size="S"\s+className="skl-save-route"/);
     for (const f of ["components/flights/StopShelf.tsx", "components/flights/GroundedLine.tsx", "components/flights/SkyLine.tsx"]) expect(code(f)).not.toMatch(/\bwindow\.(prompt|alert|confirm)\(/);
   });
 

@@ -130,32 +130,9 @@
 
 /* --- How MindFlock works (Settings → Help) --------------------------------- */
 
-#how-it-works {
-  z-index: 200;
-}
-
-.hiw-card {
-  position: relative;
-  width: min(500px, calc(100vw - 32px));
-  box-sizing: border-box;
-  max-height: calc(100vh - 40px);
-  overflow-y: auto;
-  background: var(--panel);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
-  padding: 24px 24px 18px;
-  box-shadow: 0 18px 50px rgba(0, 0, 0, 0.5);
-  color: var(--text);
-}
-
-.hiw-card h2 {
-  margin: 0 0 14px;
-  font-size: 18px;
-  text-align: center;
-}
-
-.hiw-breath {
-  margin: 16px 0 0;
+/* ui/Dialog draws the card, the head and Got it; the picture and its lines
+   keep their own look inside the body. */
+#how-it-works .hiw-breath {
   font-size: 13.5px;
   line-height: 1.6;
   color: var(--muted);
@@ -165,8 +142,7 @@
   color: var(--text);
 }
 
-.hiw-views {
-  margin: 14px 0 0;
+#how-it-works .hiw-views {
   padding: 0;
   list-style: none;
   display: grid;
@@ -178,13 +154,6 @@
 
 .hiw-views b {
   color: var(--text);
-}
-
-.hiw-foot {
-  display: flex;
-  justify-content: flex-end;
-  gap: 8px;
-  padding-top: 18px;
 }
 
 /* --- The empty Sky and the empty Grid --------------------------------------- */

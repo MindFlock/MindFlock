@@ -321,17 +321,20 @@ describe("rewind to here", () => {
     expect(REWIND_ITEM).toMatchObject({ key: "rewind", label: "Rewind to here", danger: true });
   });
 
-  it("asks inline on the stage and posts the op; the server's refusal shows under the question — never window.confirm", () => {
+  it("asks in a ui/Confirm and posts the op; the server's refusal shows in the question — never window.confirm", () => {
     const canvas = code("components/flights/FlywayCanvas.tsx");
     expect(canvas).not.toMatch(/window\.confirm|confirm\(/);
     expect(canvas).not.toMatch(/window\.prompt|alert\(/);
     expect(canvas).toContain('"/steps/" + encodeURIComponent(sid) + "/op/rewind"');
-    expect(canvas).toContain('className="fl-rewind"');
-    expect(canvas).toContain("<InlineConfirm");
-    expect(canvas).toContain('confirmLabel="Rewind"');
+    expect(canvas).not.toContain("InlineConfirm");
+    // Red: work since the checkpoint is lost, so Enter never rewinds. Its
+    // island keeps its presses off the stage.
+    expect(canvas).toMatch(/<DialogIsland>\s*<Confirm\s+title=\{"Rewind to “" \+ rewindNode\.title \+ "”\?"\}/);
+    expect(canvas).toMatch(/verb="Rewind"\s+destructive\s+busy=\{rewind\.busy\}/);
     expect(canvas).toContain("error: errMsg(err)");
-    expect(canvas).toMatch(/<p className="fl-rewind-error" role="alert">/);
-    // The menu stays the stage's: counter-scaled like the menu.
-    expect(css("components/flights/FlywayCanvas.css")).toMatch(/\.fl-rewind\s*\{[^}]*scale\(calc\(1 \/ var\(--sky-z, 1\)\)\)/);
+    expect(canvas).toMatch(/>\s*\{rewind\.error && \(\s*<p className="fl-rewind-error" role="alert">[\s\S]*?<\/Confirm>/);
+    // Keep it / Esc / ×: the box gets the focus back once the question is gone.
+    expect(canvas).toContain("setTimeout(() => boxRefs.current[id]?.focus(), 0);");
+    expect(css("components/flights/FlywayCanvas.css")).not.toMatch(/\.fl-rewind\s*\{/);
   });
 });

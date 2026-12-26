@@ -49,8 +49,8 @@ import {
 import { toast } from "../../lib/toast";
 import { useWsTerm } from "../../lib/wsTerm";
 import { notifyConnectionsChanged } from "../settings/screens/Connections";
-import { DialogHead, Modal } from "../Modal";
-import { HelpTip } from "../InfoTip";
+import { Dialog } from "../ui/Dialog";
+import { useEscapeFirst } from "./AgentSignIn";
 import { isCommand } from "../setup/DoctorList";
 import "../settings/connectGitHub.css";
 import "./ConnectGitHub.css";
@@ -177,49 +177,45 @@ function GhSignInWindow({ onClose }: { onClose(): void }) {
     closeRef.current();
   };
   // Escape in the capture phase: it closes this window before the terminal
-  // inside it sees the key, and (topmost wins) never the dialog under it.
+  // inside it sees the key, and never the dialog under it.
+  useEscapeFirst("gh-signin-dialog", () => void close());
   return (
-    <Modal
+    <Dialog
+      size="L"
       id="gh-signin-dialog"
-      role="dialog"
-      aria-modal="true"
-      portal
-      escapeCapture
-      onClose={() => void close()}
+      className="prov-login-panel"
+      title="Sign in to GitHub"
+      purpose="The GitHub CLI's own sign-in runs in the terminal below. Closing this window ends it."
+      onCancel={() => void close()}
+      // Done once connected: until then Cancel (or the ×) leaves.
+      verb={{
+        id: "gh-signin-close",
+        label: "Done",
+        onRun: () => void close(),
+        disabled: login === null,
+        title: login === null ? "Sign in through the terminal first" : undefined,
+      }}
     >
-      <div className="prov-login-panel">
-        <DialogHead
-          title="Sign in to GitHub"
-          meta={
-            <span className={login !== null ? "signin-ok" : "muted"} id="gh-signin-status" role="status">
-              {login !== null
-                ? <><Icon name="check" size={12} /> {"Connected" + (login ? " as @" + login : "") + ". You can close this window."}</>
-                : state === "streaming"
-                  ? ""
-                  : state}
-            </span>
-          }
-          actions={
-            <button
-              type="button"
-              id="gh-signin-close"
-              className={"dlg-close" + (login !== null ? " signin-done" : "")}
-              onClick={() => void close()}
-            >
-              {login !== null ? "Done" : "Close"}
-            </button>
-          }
-        />
-        {login === null && (
-          <ol className="gh-cli-steps muted" id="gh-cli-steps">
-            {GH_CLI_STEPS.map((t) => (
-              <li key={t}>{t}</li>
-            ))}
-          </ol>
+      <p className={login !== null ? "signin-ok" : "muted"} id="gh-signin-status" role="status">
+        {login !== null ? (
+          <>
+            <Icon name="check" size={12} /> {"Connected" + (login ? " as @" + login : "") + ". You can close this window."}
+          </>
+        ) : state === "streaming" ? (
+          ""
+        ) : (
+          state
         )}
-        <div className="prov-login-term login-term-dark" ref={hostRef} />
-      </div>
-    </Modal>
+      </p>
+      {login === null && (
+        <ol className="gh-cli-steps muted" id="gh-cli-steps">
+          {GH_CLI_STEPS.map((t) => (
+            <li key={t}>{t}</li>
+          ))}
+        </ol>
+      )}
+      <div className="prov-login-term login-term-dark" ref={hostRef} />
+    </Dialog>
   );
 }
 
@@ -303,8 +299,8 @@ export function ConnectGitHub({
     }
   };
 
-  // The status read failed: say so in words, the reason under it, and a Retry
-  // (the Setup dialog's "Couldn't load setup" + Retry), never a dead end that
+  // The status read failed: say so in words, the reason under it, and Check
+  // again (the Setup dialog's "Couldn't load setup"), never a dead end that
   // has to be closed and reopened.
   if (err)
     return (
@@ -321,7 +317,7 @@ export function ConnectGitHub({
               void run("retry", load);
             }}
           >
-            {busy === "retry" ? "Retrying…" : "Retry"}
+            {busy === "retry" ? "Checking…" : "Check again"}
           </button>
         </p>
         <p className="muted gh-load-reason">{err}</p>
@@ -788,23 +784,14 @@ export function ConnectGitHubDialog() {
   }, []);
   if (!open) return null;
   return (
-    <Modal
+    <Dialog
+      size="M"
       id="connect-github-dialog"
-      role="dialog"
-      aria-modal="true"
-      portal
-      escapeCapture
-      onClose={() => setOpen(false)}
+      title="Connect GitHub"
+      purpose="So agents can open and merge pull requests."
+      onCancel={() => setOpen(false)}
     >
-      <div className="connect-github-panel">
-        <DialogHead
-          title="Connect GitHub"
-          help={<HelpTip id="connect-github-help">So agents can open and merge pull requests.</HelpTip>}
-          onClose={() => setOpen(false)}
-          closeId="connect-github-close"
-        />
-        <ConnectGitHub onDone={() => setOpen(false)} />
-      </div>
-    </Modal>
+      <ConnectGitHub onDone={() => setOpen(false)} />
+    </Dialog>
   );
 }

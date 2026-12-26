@@ -112,6 +112,7 @@ import { owedGroups, owedNoteOf, owedTip } from "../../lib/stopAsks";
 import { PortChips } from "./PortChips";
 import { Icon } from "../../icons";
 import { Tooltip } from "../ui/Tooltip";
+import { Confirm } from "../ui/Confirm";
 import { ProgressLine } from "../routes/ProgressLine";
 import type { FlightRow } from "../../lib/flights";
 import { agentName } from "../../lib/agentNames";
@@ -373,8 +374,8 @@ export const SidebarRow = memo(function SidebarRow({
     const b = el?.getBoundingClientRect();
     return b && b.width > 0 ? b : rowRef.current?.getBoundingClientRect();
   };
-  // The row's ✕ on a session with uncommitted changes asks first, on a strip
-  // under the row (never confirm(): the desktop app has none).
+  // The row's ✕ on a session with uncommitted changes asks first, with
+  // ui/Confirm (never confirm(): the desktop app has none).
   const [closeArmed, setCloseArmed] = useState(false);
   // The sessions holding this row's folder when a Delete 409ed ("Duplicate
   // session" runs in place). Drawn as a card under the row, outside the menu,
@@ -1816,29 +1817,26 @@ export const SidebarRow = memo(function SidebarRow({
         <div className="inst-tail">
           {(nested || nest.stem) && <NestLines nest={nest} part="tail" />}
           {closeArmed && !missing && (
-            <div className="close-confirm" role="group" aria-label={`Close ${shown}?`}>
-              <span className="del-q">
-                Close session? Its {uncommitted} uncommitted change{uncommitted === 1 ? "" : "s"} stay in its
-                folder — reopen it from Recently closed.
-              </span>
-              <span className="del-acts">
-                <button
-                  type="button"
-                  className="danger"
-                  onClick={(e) =>
-                    act(() => {
-                      setCloseArmed(false);
-                      sessionAction("close").run(title);
-                    }, e)
-                  }
-                >
-                  Close session
-                </button>
-                <button type="button" autoFocus onClick={(e) => act(() => setCloseArmed(false), e)}>
-                  Cancel
-                </button>
-              </span>
-            </div>
+            // ui/Confirm (T-025): the question names the session and says what
+            // is kept and how to undo — the same words as the pane's ⋯ Close.
+            <Confirm
+              id="close-confirm"
+              title={"Close " + shown + "?"}
+              body={
+                "Its " +
+                uncommitted +
+                " uncommitted change" +
+                (uncommitted === 1 ? "" : "s") +
+                " stay in its folder, with the branch and its commits. Recently closed can reopen it."
+              }
+              verb="Close session"
+              destructive
+              onCancel={() => setCloseArmed(false)}
+              onConfirm={() => {
+                setCloseArmed(false);
+                sessionAction("close").run(title);
+              }}
+            />
           )}
           {askedWords !== undefined && (
             <AnswerStrip title={title} activity={activity} question={askedWords} variant="rail" onOpen={() => selectSession(title)} />

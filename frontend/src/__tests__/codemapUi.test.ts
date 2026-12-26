@@ -18,7 +18,7 @@
 
 import { describe, expect, it, vi } from "vitest";
 import { ApiError } from "../api/client";
-import { css, dropComments, src } from "./sourceText";
+import { css, dropComments, squash, src } from "./sourceText";
 
 const errorPop = vi.fn();
 vi.mock("../lib/errorPop", async (orig) => ({
@@ -330,9 +330,15 @@ describe("the Zones dialog and Plan first", () => {
     const km = src("lib/keymap.ts");
     expect(km).toContain("export function overlayOpen()");
     expect(km).toContain("OVERLAY_SELECTOR");
-    expect(src("components/dialogs/RedZonesDialog.tsx")).toContain('<Modal id="red-zones-dialog" onClose={closeDialog}>');
-    // The shared Modal shell owns Escape: a window listener, whatever is focused.
-    expect(src("components/Modal.tsx")).toContain('window.addEventListener("keydown", onKey, escapeCapture)');
+    expect(squash(src("components/dialogs/RedZonesDialog.tsx"))).toContain(
+      '<Dialog size="L" id="red-zones-dialog" panelId="red-zones-panel" title="Zones"'
+    );
+    expect(squash(src("components/dialogs/RedZonesDialog.tsx"))).toContain("onCancel={closeDialog}");
+    // ui/Dialog owns Escape: its panel answers the key, and focus that
+    // wanders out (a click behind it) is pulled back in, whatever was focused.
+    const frame = src("components/ui/Dialog.tsx");
+    expect(frame).toContain("onKeyDown={onKeyDown}");
+    expect(frame).toContain('document.addEventListener("focusin", onFocusIn)');
   });
 
   it("disables Plan first on a CLI without plan support, and never sends it", () => {

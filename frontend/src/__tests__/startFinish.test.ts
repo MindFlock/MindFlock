@@ -158,9 +158,15 @@ describe("accessible names and live regions", () => {
       '<Modal id="settings-page" className="set-page" role="region" aria-labelledby="settings-title"'
     );
     expect(code("components/settings/SettingsPage.tsx")).toContain('<h1 className="set-page-title" id="settings-title">');
-    expect(code("components/dialogs/SetupDialog.tsx")).toContain(
-      '<div id="setup-panel-dlg" role="dialog" aria-modal="true" aria-labelledby="setup-title">'
+    // Setup is a ui/Dialog (T-025): its panel is the modal dialog, named by
+    // its title.
+    expect(squash(code("components/dialogs/SetupDialog.tsx"))).toContain(
+      '<Dialog size="M" id="setup-dialog" panelId="setup-panel-dlg" title="Set up MindFlock"'
     );
+    const frame = squash(code("components/ui/Dialog.tsx"));
+    expect(frame).toContain('role = "dialog",');
+    expect(frame).toContain("id={panelId}");
+    expect(frame).toContain('role={role} aria-modal="true" aria-labelledby={titleId}');
   });
 
   it("the template editors' error line is mounted before it has anything to say", () => {

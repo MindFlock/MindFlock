@@ -35,7 +35,8 @@ import { api } from "../../../api/client";
 import { toast } from "../../../lib/toast";
 import { useNow } from "../../../lib/useNow";
 import { reprobeDoctor, type EventEnvelope } from "../../../state/queries";
-import { InlineConfirm, SettingField, useSettings } from "../useSettings";
+import { SettingField, useSettings } from "../useSettings";
+import { Confirm } from "../../ui/Confirm";
 import { copyText } from "../../../lib/clipboard";
 import { Button } from "../../ui/Button";
 import { Card } from "../../ui/Card";
@@ -523,15 +524,16 @@ function PeopleCard({ on, onToggle, st, busy, error }: { on: boolean; onToggle(o
       </Row>
       {error && <p className="error peer-toggle-error devices-card-note">{error}</p>}
       {asking && st && (
-        <InlineConfirm
+        <Confirm
           title={disableConfirmText(st.links)}
           body={<span>Shared folders and connections are kept. To pick up again, turn this on and press Reopen on a card.</span>}
-          confirmLabel="Turn off"
+          verb="Turn off"
           onCancel={() => setAsking(false)}
           onConfirm={() => {
             setAsking(false);
             onToggle(false);
           }}
+          destructive
         />
       )}
       <Row id="peer.display_name" label="Your name for people" help="What the other person sees">

@@ -219,7 +219,7 @@ export function terminalFocused(): boolean {
  *
  * Visible = present, no `hidden` attribute, no `.hidden` class on it or an
  * ancestor, and not `display:none` where computed style is available. */
-export const OVERLAY_SELECTOR = '[role="dialog"], .modal, .dialog, .palette, [data-modal], .mf-menu';
+export const OVERLAY_SELECTOR = '[role="dialog"], [role="alertdialog"], .modal, .dialog, .palette, [data-modal], .mf-menu';
 const POPOVER_IDS = ["break-screen", "prompts-menu", "notif-pop", "help-menu", "more-menu"];
 
 function elementVisible(el: Element): boolean {

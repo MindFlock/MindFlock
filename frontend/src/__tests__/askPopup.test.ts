@@ -322,9 +322,9 @@ describe("askSuppressed: the open / suppress rules", () => {
     expect(useUi.getState().dialogTarget).toBe("s");
   });
 
-  it("the pop-up is a centred `.modal`, keeps Esc in the capture phase, ignores backdrop presses, and never opens by itself", () => {
+  it("the pop-up is a ui/Dialog M, answers Esc itself (the mic first), ignores scrim presses, and never opens by itself", () => {
     const c = code("components/dialogs/AskDialog.tsx");
-    expect(c).toMatch(/<Modal[\s\S]*?escapeCapture[\s\S]*?closeOnBackdrop=\{false\}/);
+    expect(c).toMatch(/<UiDialog\s+size="M"\s+id="ask-dialog"[\s\S]*?\bdirty\b[\s\S]*?onEscape=\{\(\) => askMic\(\)\?\.cancel\(\) === true\}/);
     expect(c).not.toContain("top-dialog");
     // No opening by itself (SPEC §6.6.1): the corner card is that door.
     expect(c).not.toContain("KEYS_QUIET_MS");
@@ -366,7 +366,7 @@ describe("keys while it is up", () => {
   it("Esc is Later — unless the mic was listening, which it stops first", () => {
     const c = code("components/dialogs/AskDialog.tsx");
     expect(c).toMatch(/onEscape=\{\(\) => askMic\(\)\?\.cancel\(\) === true\}/);
-    expect(c).toMatch(/onClose=\{\(\) => laterRef\.current\?\.\(\)\}/);
+    expect(c).toMatch(/onCancel=\{\(\) => laterRef\.current\?\.\(\)\}/);
     // Enter sends the box, Shift+Enter is a newline.
     expect(c).toMatch(/e\.key !== "Enter" \|\| e\.shiftKey/);
   });

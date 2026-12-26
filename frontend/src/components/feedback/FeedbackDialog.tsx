@@ -6,7 +6,7 @@
  * MindFlock adds — which can be unticked. */
 
 import { useEffect, useRef, useState } from "react";
-import { Modal } from "../Modal";
+import { Dialog } from "../ui/Dialog";
 import { errMsg } from "../../lib/format";
 import { toast } from "../../lib/toast";
 import { displayName } from "../../state/store";
@@ -45,6 +45,8 @@ function Box({ want, onClose }: { want: string | null; onClose(): void }) {
   const [about, setAbout] = useState(true);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
+  // Something typed: a click outside keeps the box (the scrim never loses it).
+  const [edited, setEdited] = useState(false);
   // Typed before the list came back: the person's words win over a draft.
   const touched = useRef(false);
   const bodyRef = useRef<HTMLTextAreaElement>(null);
@@ -55,6 +57,7 @@ function Box({ want, onClose }: { want: string | null; onClose(): void }) {
     setTitle(d?.title || "");
     setBody(d?.body || "");
     touched.current = false;
+    setEdited(false);
   };
 
   useEffect(() => {
@@ -66,7 +69,6 @@ function Box({ want, onClose }: { want: string | null; onClose(): void }) {
         if (!touched.current) take(pickDraft(got.drafts || [], want));
       })
       .catch((e) => live && setErr(errMsg(e)));
-    bodyRef.current?.focus();
     return () => {
       live = false;
     };
@@ -121,46 +123,74 @@ function Box({ want, onClose }: { want: string | null; onClose(): void }) {
 
   const edit = <T,>(set: (v: T) => void) => (v: T) => {
     touched.current = true;
+    setEdited(true);
     set(v);
   };
 
   return (
-    <Modal onClose={onClose} className="feedback-modal" role="dialog" aria-modal="true" aria-labelledby="feedback-h">
-      <div className="modal-card feedback-card">
-        <h3 id="feedback-h">Tell us about MindFlock</h3>
-        {draft && (
-          <p className="feedback-from" role="status">
+    <Dialog
+      size="M"
+      id="feedback-modal"
+      panelId="feedback-card"
+      title="Tell us about MindFlock"
+      purpose="Report a problem or share an idea with the MindFlock developers."
+      onCancel={onClose}
+      initialFocus={bodyRef}
+      dirty={edited}
+      quiet={
+        others.length > 0
+          ? { label: others.length === 1 ? "1 more draft" : others.length + " more drafts", onClick: () => take(others[0]) }
+          : undefined
+      }
+      verb={{
+        // A public issue: Enter in the title line never sends it; Ctrl+Enter
+        // in the text does (the text area's own key, below).
+        label: busy ? "Sending…" : info && !info.signed_in ? "Open on GitHub" : "Send",
+        onRun: () => void send(),
+        disabled: !canSend,
+        busy,
+        noEnter: true,
+        title: "Ctrl+Enter",
+      }}
+    >
+      {draft && (
+        <div className="feedback-from">
+          <p role="status">
             {draft.session ? displayName(draft.session) + "'s agent" : "An agent"} drafted this for you. Read it, change
             anything, then send it.
             {draft.removed > 0 && " " + draft.removed + (draft.removed === 1 ? " path or key was" : " paths or keys were") + " replaced."}
           </p>
-        )}
-        <div className="feedback-kinds" role="radiogroup" aria-label="What kind of report">
-          {(Object.keys(KIND_LABEL) as FeedbackKind[]).map((k) => (
-            <label key={k} className={"feedback-kind" + (k === kind ? " on" : "")}>
-              <input type="radio" name="feedback-kind" checked={k === kind} onChange={() => edit(setKind)(k)} />
-              {KIND_LABEL[k]}
-            </label>
-          ))}
+          <button type="button" className="btn btn-ghost btn-sm btn-broken feedback-discard" disabled={busy} onClick={() => void discard()}>
+            Discard draft
+          </button>
         </div>
-        <label className="feedback-label" htmlFor="feedback-title">
+      )}
+      <div className="feedback-kinds" role="radiogroup" aria-label="What kind of report">
+        {(Object.keys(KIND_LABEL) as FeedbackKind[]).map((k) => (
+          <label key={k} className={"feedback-kind" + (k === kind ? " on" : "")}>
+            <input type="radio" name="feedback-kind" checked={k === kind} onChange={() => edit(setKind)(k)} />
+            {KIND_LABEL[k]}
+          </label>
+        ))}
+      </div>
+      <label>
+        <span>
           Title <span className="muted">(optional)</span>
-        </label>
+        </span>
         <input
           id="feedback-title"
-          className="feedback-input"
           value={title}
           maxLength={200}
           placeholder="One line"
           onChange={(e) => edit(setTitle)(e.target.value)}
         />
-        <label className="feedback-label" htmlFor="feedback-body">
-          {kind === "bug" ? "What happened, and what did you expect?" : "What's on your mind?"}
-        </label>
+      </label>
+      <label>
+        {kind === "bug" ? "What happened, and what did you expect?" : "What's on your mind?"}
         <textarea
           id="feedback-body"
           ref={bodyRef}
-          className="feedback-input feedback-body"
+          className="feedback-body"
           rows={8}
           maxLength={20000}
           value={body}
@@ -172,42 +202,23 @@ function Box({ want, onClose }: { want: string | null; onClose(): void }) {
             }
           }}
         />
-        {info && (
-          <label className="feedback-about">
-            <input type="checkbox" checked={about} onChange={(e) => setAbout(e.target.checked)} />
-            <span>
-              Add <code>{info.about}</code>
-            </span>
-          </label>
-        )}
-        <p className="feedback-where muted">
-          {destinationLine(info)} Don't include anything private: your code, company or project names, or keys.
+      </label>
+      {info && (
+        <label className="check feedback-about">
+          <input type="checkbox" checked={about} onChange={(e) => setAbout(e.target.checked)} />
+          <span>
+            Add <code>{info.about}</code>
+          </span>
+        </label>
+      )}
+      <p className="feedback-where muted">
+        {destinationLine(info)} Don't include anything private: your code, company or project names, or keys.
+      </p>
+      {err && (
+        <p className="feedback-err" role="alert">
+          {err}
         </p>
-        {err && (
-          <p className="feedback-err" role="alert">
-            {err}
-          </p>
-        )}
-        <div className="feedback-actions">
-          {others.length > 0 && (
-            <button type="button" className="btn btn-ghost feedback-next" disabled={busy} onClick={() => take(others[0])}>
-              {others.length === 1 ? "1 more draft" : others.length + " more drafts"}
-            </button>
-          )}
-          <span className="feedback-grow" />
-          {draft && (
-            <button type="button" className="btn btn-ghost feedback-discard" disabled={busy} onClick={() => void discard()}>
-              Discard draft
-            </button>
-          )}
-          <button type="button" className="btn btn-secondary" disabled={busy} onClick={onClose}>
-            Cancel
-          </button>
-          <button type="button" className="btn btn-primary" disabled={!canSend} title="Ctrl+Enter" onClick={() => void send()}>
-            {busy ? "Sending…" : info && !info.signed_in ? "Open on GitHub" : "Send"}
-          </button>
-        </div>
-      </div>
-    </Modal>
+      )}
+    </Dialog>
   );
 }

@@ -49,7 +49,7 @@ import { ApiError } from "../../api/client";
 import { refreshInstances, useInstances, type EventEnvelope } from "../../state/queries";
 import { useOutbox } from "../../state/runs";
 import { useUi } from "../../state/store";
-import { Modal } from "../Modal";
+import { Dialog as UiDialog } from "../ui/Dialog";
 import { MicGlyph, talkHotkey } from "../TopBarMic";
 import { optionLabel, pairWords, primaryIndex, questionText, retryWords, useAnswerStrip, yesNoPair } from "../AnswerStrip";
 import { btnClass } from "../ui/Button";
@@ -325,19 +325,19 @@ export function AskDialog() {
     }
   };
   return (
-    <Modal
+    <UiDialog
+      size="M"
       id="ask-dialog"
       className="ask-modal"
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="ask-title"
-      escapeCapture
+      title={windowName(current.title) + " is asking"}
+      purpose="Answer here, or put it off with Later: the bell keeps it."
       // Opened by itself: focus stays where the person is typing.
       keepFocus={!armed}
-      data-armed={armed ? "1" : "0"}
-      closeOnBackdrop={false}
+      panelProps={{ "data-armed": armed ? "1" : "0" }}
+      // A stray press beside the card never puts a question off.
+      dirty
       onEscape={() => askMic()?.cancel() === true}
-      onClose={() => laterRef.current?.()}
+      onCancel={() => laterRef.current?.()}
     >
       <AskPanel
         key={current.title + "|" + current.key}
@@ -353,7 +353,7 @@ export function AskDialog() {
         laterRef={laterRef}
         armed={armed}
       />
-    </Modal>
+    </UiDialog>
   );
 }
 
@@ -655,7 +655,7 @@ function AskPanel({ item, index, count, onStep, onDone, laterRef, armed }: Panel
     if (!armed) return;
     const t = setTimeout(() => {
       const el = cardRef.current;
-      if (el && !el.closest(".modal")?.contains(document.activeElement)) el.focus({ preventScroll: true });
+      if (el && !el.closest(".ui-dlg")?.contains(document.activeElement)) el.focus({ preventScroll: true });
     }, 0);
     return () => clearTimeout(t);
   }, [armed]);
@@ -710,9 +710,6 @@ function AskPanel({ item, index, count, onStep, onDone, laterRef, armed }: Panel
             {slot}
           </span>
         )}
-        <h2 id="ask-title" title={title}>
-          {name}
-        </h2>
         <span className="ask-kind" data-kind={kind.toLowerCase().replace(/\s+/g, "-")}>
           {kind}
         </span>
@@ -873,7 +870,8 @@ function AskPanel({ item, index, count, onStep, onDone, laterRef, armed }: Panel
           {ARM_HINT}
         </div>
       )}
-      <div className="modal-actions">
+      {/* The frame's footer: the keys, the quiet way out, Later, Send. */}
+      <div className="ask-foot ui-dlg-foot">
         <span className="ask-keys">
           {d && isSelect(d)
             ? selectStage(d) === "multi" && /^submit$/i.test(String(d.button || "").trim())

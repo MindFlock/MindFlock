@@ -1,5 +1,5 @@
 /** The Setup modal: the first-run checklist (components/setup/SetupChecklist —
- * the SAME component the empty grid's card renders) behind a Close button.
+ * the SAME component the empty grid's card renders) in a ui/Dialog (M).
  *
  * It opens from the "Setup 3/5" chip, the sidebar's doctor chip, the command
  * palette ("Open Setup checklist") and the desktop app's `?setup=1`. It never
@@ -12,7 +12,7 @@
  * checklist's Connect GitHub button opens that dialog, whose Test is the one. */
 
 import { useUi } from "../../state/store";
-import { DialogHead, Modal } from "../Modal";
+import { Dialog } from "../ui/Dialog";
 import { SetupChecklist } from "../setup/SetupChecklist";
 
 export {
@@ -32,14 +32,16 @@ export function SetupDialog() {
   if (!open) return null;
 
   return (
-    <Modal id="setup-dialog" onClose={closeDialog}>
-      <div id="setup-panel-dlg" role="dialog" aria-modal="true" aria-labelledby="setup-title">
-        {/* The progress line is the checklist's own first line. */}
-        <DialogHead title="Setup" titleId="setup-title" onClose={closeDialog} closeId="setup-close" />
-        <div id="setup-dialog-body">
-          <SetupChecklist />
-        </div>
-      </div>
-    </Modal>
+    <Dialog
+      size="M"
+      id="setup-dialog"
+      panelId="setup-panel-dlg"
+      title="Set up MindFlock"
+      purpose="What your first session needs, then what you can connect later."
+      onCancel={closeDialog}
+    >
+      {/* The progress line is the checklist's own first line. */}
+      <SetupChecklist />
+    </Dialog>
   );
 }

@@ -15,13 +15,36 @@
  * say "✓ Signed in" the moment it lands (`/api/setup` → `logins`). */
 
 import { useEffect, useRef, useState } from "react";
-import { DialogHead, Modal } from "../Modal";
+import { Dialog } from "../ui/Dialog";
 import { api } from "../../api/client";
 import { useWsTerm } from "../../lib/wsTerm";
 import { notifyConnectionsChanged } from "../settings/screens/Connections";
 import { agentName } from "../../lib/agentNames";
 import "./ConnectGitHub.css";
 import { Icon } from "../../icons";
+
+/** Esc closes a terminal window before the terminal inside it sees the key:
+ * xterm takes every key it can (Esc included) and stops it there, so the
+ * dialog's own Esc would never hear it. A capture-phase listener on window,
+ * for a key pressed inside this window's layer (`layerId`) only, so Esc in a
+ * window opened over it, or anywhere else, is left alone. Shared by the agent
+ * sign-in, the GitHub CLI sign-in and the installer. */
+export function useEscapeFirst(layerId: string, onEscape: () => void) {
+  const fn = useRef(onEscape);
+  fn.current = onEscape;
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape" || e.defaultPrevented || e.isComposing) return;
+      const layer = document.getElementById(layerId);
+      if (!layer || !(e.target instanceof Node) || !layer.contains(e.target)) return;
+      e.preventDefault();
+      e.stopPropagation();
+      fn.current();
+    };
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
+  }, [layerId]);
+}
 
 /** The doctor row shape this needs (a subset of DoctorCheckItem). */
 export interface SignInCheck {
@@ -285,41 +308,42 @@ export function SignInWindow({
 
   // Escape is caught in the capture phase: it must close this window before
   // the terminal inside it (or the dialog under it) sees the key.
+  useEscapeFirst("signin-dialog", () => void close());
+
   return (
-    <Modal
+    <Dialog
+      size="L"
       id="signin-dialog"
-      role="dialog"
-      aria-modal="true"
-      portal
-      escapeCapture
-      onClose={() => void close()}
+      className="prov-login-panel"
+      title={"Sign in to " + agentDisplayName(provider) + (profile ? " (" + profile + ")" : "")}
+      purpose="The agent's own sign-in runs in the terminal below. Closing this window ends it."
+      onCancel={() => void close()}
+      // Done once signed in: until then Cancel (or the ×) leaves.
+      verb={{
+        id: "signin-close",
+        label: "Done",
+        onRun: () => void close(),
+        disabled: !signedIn,
+        title: signedIn ? undefined : "Sign in through the terminal first",
+      }}
     >
-      <div className="prov-login-panel">
-        {/* Close turns into Done once signed in, so it is the head's action
-            rather than DialogHead's fixed Close. */}
-        <DialogHead
-          title={"Sign in to " + agentDisplayName(provider) + (profile ? " (" + profile + ")" : "")}
-          meta={
-            <span className={signedIn && !same.length ? "signin-ok" : "muted"} id="signin-status" role="status">
-              {signedIn && !same.length && <><Icon name="check" size={12} />{" "}</>}{status}
-            </span>
-          }
-          actions={
-            <button type="button" id="signin-close" className={"dlg-close" + (signedIn ? " signin-done" : "")} onClick={() => void close()}>
-              {signedIn ? "Done" : "Close"}
-            </button>
-          }
-        />
-        {!signedIn && (
-          <ol className="signin-steps muted" id="signin-steps">
-            {signInSteps(provider).map((t) => (
-              <li key={t}>{t}</li>
-            ))}
-          </ol>
+      <p className={signedIn && !same.length ? "signin-ok" : "muted"} id="signin-status" role="status">
+        {signedIn && !same.length && (
+          <>
+            <Icon name="check" size={12} />{" "}
+          </>
         )}
-        <div className="prov-login-term login-term-dark" ref={hostRef} />
-      </div>
-    </Modal>
+        {status}
+      </p>
+      {!signedIn && (
+        <ol className="signin-steps muted" id="signin-steps">
+          {signInSteps(provider).map((t) => (
+            <li key={t}>{t}</li>
+          ))}
+        </ol>
+      )}
+      <div className="prov-login-term login-term-dark" ref={hostRef} />
+    </Dialog>
   );
 }
 

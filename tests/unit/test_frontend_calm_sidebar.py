@@ -459,8 +459,9 @@ def test_the_sweep_never_runs_before_it_is_answered():
         "alt: choice.clean ? { label: choice.clean, run: () => sweep(false) } : undefined,"
         in dlg
     )
-    # Nothing to remove is a notice: no run, one button.
-    assert 'setAsk({ text: nothingMessage(pre), okLabel: "OK" });' in dlg
+    # Nothing to remove is a notice: no run, one button (never "OK").
+    assert 'setAsk({ text: nothingMessage(pre), okLabel: "Got it" });' in dlg
+    assert 'okLabel: "OK"' not in dlg
 
 
 def test_a_follow_up_question_refocuses_its_harmless_answer():
@@ -472,7 +473,7 @@ def test_a_follow_up_question_refocuses_its_harmless_answer():
     assert "setAskState(a && { ...a, seq: ++askSeq.current })" in dlg
     bar = dlg[dlg.index('id="recent-ask"') :]
     assert bar.index("key={ask.seq}") < bar.index("</div>")
-    # The harmless answer (Cancel, or the lone OK) holds the focus.
+    # The harmless answer (Cancel, or the lone Got it) holds the focus.
     assert re.search(r"autoFocus\s+onClick=\{\(\) => setAsk\(null\)\}", bar)
 
 

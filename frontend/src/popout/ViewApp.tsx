@@ -42,7 +42,7 @@ import { CommitDialog } from "../components/dialogs/CommitDialog";
 import { MakePrDialog } from "../components/dialogs/MakePrDialog";
 import { MoveSessionDialog } from "../components/dialogs/MoveSessionDialog";
 import { CouldntDoDialog } from "../components/dialogs/CouldntDoDialog";
-import { MemoryConfirm } from "../components/MemoryConfirm";
+import { MemoryLowDialog } from "../components/dialogs/MemoryLowDialog";
 import { TeamCloseAsk } from "../components/grid/TeamTab";
 import { FolderPickerWindow } from "../components/FolderPickerWindow";
 import { RouteStartMenu } from "../components/flights/RouteStartMenu";
@@ -197,7 +197,7 @@ export function ViewWindow({
       <MakePrDialog />
       <MoveSessionDialog />
       <CouldntDoDialog />
-      <MemoryConfirm />
+      <MemoryLowDialog />
       <TeamCloseAsk />
       <FolderPickerWindow />
       <RouteStartMenu />

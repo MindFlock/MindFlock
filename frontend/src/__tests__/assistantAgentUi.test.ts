@@ -17,8 +17,8 @@ describe("the assistant agent file UI", () => {
     expect(btn[0].text).toContain('openDialogFor("assistant-agent")');
   });
 
-  it("is a modal with a textarea for the instructions", () => {
-    expect(tagsWith(DIALOG, "id", "assistant-agent-dialog").map((t) => t.name)).toEqual(["Modal"]);
+  it("is a dialog with a textarea for the instructions", () => {
+    expect(tagsWith(DIALOG, "id", "assistant-agent-dialog").map((t) => t.name)).toEqual(["Dialog"]);
     expect(tagsWithId(DIALOG, "assistant-agent-text").map((t) => t.name)).toEqual(["textarea"]);
   });
 });

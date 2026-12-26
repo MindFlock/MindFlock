@@ -12,7 +12,7 @@ import { useEffect, useState } from "react";
 import type { Instance } from "../../api/types";
 import { useUi } from "../../state/store";
 import { useInstances } from "../../state/queries";
-import { Modal } from "../Modal";
+import { Dialog } from "../ui/Dialog";
 import { PathField } from "../PathField";
 import { MOVE_MID_TURN, moveSession } from "../../lib/sessionActions";
 import { windowName } from "../../lib/windowName";
@@ -84,64 +84,54 @@ function MoveForm({ title, folder, onClose }: { title: string; folder: string; o
   };
 
   return (
-    <Modal id="move-dialog" onClose={onClose}>
-      <form
-        id="move-form"
-        onSubmit={(e) => {
-          e.preventDefault();
-          void submit();
-        }}
-      >
-        <h2>Move “{name}” to a folder</h2>
-        <div className="move-now">
-          <span className="move-now-label">Now in</span>
-          <code className="move-now-path" title={folder}>
-            {folder || "(folder unknown)"}
-          </code>
-        </div>
-        <label>
-          New folder
-          <PathField
-            id="move-dest"
-            value={dest}
-            onChange={(v) => {
-              setDest(v);
-              setMidTurn(false);
-            }}
-            pickerTitle="Pick where the folder goes"
-            placeholder="/path/to/new-folder"
-            aria-invalid={midTurn}
-          />
-        </label>
-        <p className="move-says">
-          MindFlock pauses the agent, moves the folder, and resumes it there. Linked worktrees are repaired.
+    <Dialog
+      size="M"
+      id="move-dialog"
+      panelId="move-form"
+      title={"Move “" + name + "” to a folder"}
+      purpose="MindFlock pauses the agent, moves the folder, and resumes it there. Linked worktrees are repaired."
+      onCancel={onClose}
+      cancelId="move-cancel"
+      dirty={dest !== moveDestSeed(folder) || force}
+      verb={{ id: "move-submit", label: busy ? "Moving…" : "Move", onRun: () => void submit(), disabled: !!why, busy, title: why || undefined }}
+    >
+      <div className="move-now">
+        <span className="move-now-label">Now in</span>
+        <code className="move-now-path" title={folder}>
+          {folder || "(folder unknown)"}
+        </code>
+      </div>
+      <label>
+        New folder
+        <PathField
+          id="move-dest"
+          value={dest}
+          onChange={(v) => {
+            setDest(v);
+            setMidTurn(false);
+          }}
+          pickerTitle="Pick where the folder goes"
+          placeholder="/path/to/new-folder"
+          aria-invalid={midTurn}
+        />
+      </label>
+      <label className="check move-force">
+        <input
+          type="checkbox"
+          id="move-force"
+          checked={force}
+          onChange={(e) => {
+            setForce(e.target.checked);
+            setMidTurn(false);
+          }}
+        />
+        Even if it is mid-turn
+      </label>
+      {midTurn && (
+        <p className="move-midturn" role="alert">
+          {MOVE_MID_TURN}
         </p>
-        <label className="move-force">
-          <input
-            type="checkbox"
-            id="move-force"
-            checked={force}
-            onChange={(e) => {
-              setForce(e.target.checked);
-              setMidTurn(false);
-            }}
-          />
-          Even if it is mid-turn
-        </label>
-        {midTurn && (
-          <p className="move-midturn" role="alert">
-            {MOVE_MID_TURN}
-          </p>
-        )}
-        <div className="modal-actions">
-          <button className="btn btn-secondary" type="button" id="move-cancel" onClick={onClose}>
-            Cancel
-          </button>
-          <button className="btn btn-primary" type="submit" id="move-submit" disabled={!!why || busy} title={why || undefined}>
-            {busy ? "Moving…" : "Move"}
-          </button>
-        </div>
-      </form>
-    </Modal>
+      )}
+    </Dialog>
   );
 }

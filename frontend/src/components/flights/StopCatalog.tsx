@@ -4,8 +4,8 @@
  * one-line summary; by family since round 15, "As built: round 15
  * palette-groups") and **Multi-step** (every saved stop: its name, a
  * built-in badge, a box per step, "a → b → c"). The floating palette
- * (SkyPalette) IS this body, compact; `StopCatalog` wraps it in a Modal for a
- * shelf whose host floats no palette.
+ * (SkyPalette) IS this body, compact; `StopCatalog` wraps it in a ui/Dialog
+ * for a shelf whose host floats no palette.
  *
  * A card is dragged onto the board like its chip on the shelf (the same
  * MIMEs, lib/stopCatalog). A click or a double-click on a card places it once
@@ -13,7 +13,7 @@
  * picked → `onAdd({kind} | {planId})` (the host places it on the board). ★ /
  * ☆ puts it on the bottom shelf or takes it off. A saved stop's ⋯: Rename (a
  * field on the card), Takes off…, On the shelf, Export to a file, Reset to
- * default (a built-in) or Delete (yours, confirmed on the card). The Saved
+ * default (a built-in) or Delete (yours, asked in a ui/Confirm). The Saved
  * routes label carries **Import** (a route file, or a link to one) and
  * **Export all** (every route of your own in one file): `RouteShare`. */
 
@@ -26,8 +26,9 @@ import { cardMenu, catalogCards, familyLabel, gridMove, savedDragData, stopDragD
 import { errMsg } from "../../lib/format";
 import { downloadRoutes, importLines, importRouteFile, importRouteLink, isRouteLink, ROUTE_FILE_SUFFIX, type ImportResult } from "../../lib/routeFiles";
 import { toast } from "../../lib/toast";
-import { InlineConfirm } from "../InlineConfirm";
-import { Modal } from "../Modal";
+import { Confirm } from "../ui/Confirm";
+import { Dialog } from "../ui/Dialog";
+import { DialogIsland } from "./DialogIsland";
 import { OverflowMenu } from "../OverflowMenu";
 import { StopIcon } from "./Bird";
 import { TakeoffDialog } from "./TakeoffDialog";
@@ -118,7 +119,7 @@ export interface StopCatalogBodyProps {
   /** The palette's cards: an icon, the name, one line (a kind's summary, a
    * saved stop's boxes); no badges, no Add (a click places). */
   compact?: boolean;
-  /** The list's and the cards' ids: "sky-catalog" (the Modal), "sky-palette". */
+  /** The list's and the cards' ids: "sky-catalog" (the dialog), "sky-palette". */
   idPrefix?: string;
   /** Extra classes on the list (the palette's `sky-palette-body`). */
   listClass?: string;
@@ -281,9 +282,9 @@ export function RouteShare({ canExport, compact = false }: { canExport: boolean;
   );
 }
 
-/** A click on a card's own controls (★, ⋯, the rename field, Add, the
- * question) is theirs, not the card's. */
-const inner = (t: EventTarget) => !!(t as Element).closest?.("button, input, summary, .vf-menu, .set-confirm");
+/** A click on a card's own controls (★, ⋯, the rename field, Add) is
+ * theirs, not the card's. */
+const inner = (t: EventTarget) => !!(t as Element).closest?.("button, input, summary, .vf-menu");
 
 /** The catalog's content — the filter (handed to `head`), then **Blocks** (a
  * grid per family under its label row — Work · Ship · Outside · People — or
@@ -494,24 +495,12 @@ export function StopCatalogBody({
         ) : (
           about && <span className="sky-catalog-summary">{about}</span>
         )}
-        {asking && plan ? (
-          <InlineConfirm
-            title={"Delete “" + plan.name + "”?"}
-            body="It leaves the catalog and the shelf. Stops already on the Overview stay."
-            confirmLabel="Delete"
-            busy={busy}
-            onConfirm={() => void remove(plan)}
-            onCancel={() => setDeleting("")}
-          />
-        ) : (
-          onAdd &&
-          !compact && (
-            <span className="sky-catalog-card-foot">
-              <button type="button" className="test-btn sky-catalog-add" tabIndex={-1} aria-label={"Add “" + c.name + "”"} onClick={() => add(c.drop)}>
-                Add
-              </button>
-            </span>
-          )
+        {onAdd && !compact && (
+          <span className="sky-catalog-card-foot">
+            <button type="button" className="test-btn sky-catalog-add" tabIndex={-1} aria-label={"Add “" + c.name + "”"} onClick={() => add(c.drop)}>
+              Add
+            </button>
+          </span>
         )}
       </div>
     );
@@ -538,6 +527,8 @@ export function StopCatalogBody({
   );
 
   const what = place ? "puts it on the Overview" : "adds it to the focused route";
+  // The saved route Delete is asking about (its ⋯ → Delete).
+  const doomed = deleting ? plans.find((p) => p.id === deleting) : undefined;
   let i = -1;
   return (
     <>
@@ -584,6 +575,21 @@ export function StopCatalogBody({
         </p>
       </div>
       {takeoff && <TakeoffDialog plan={takeoff} onClose={() => setTakeoff(null)} />}
+      {doomed && (
+        // An island: in the floating palette the question would otherwise
+        // hand its presses to the palette's drag.
+        <DialogIsland>
+          <Confirm
+            title={"Delete the saved route “" + doomed.name + "”?"}
+            body="It leaves the catalog and the shelf. Stops already on the Overview stay."
+            verb="Delete route"
+            destructive
+            busy={busy}
+            onConfirm={() => void remove(doomed)}
+            onCancel={() => setDeleting("")}
+          />
+        </DialogIsland>
+      )}
     </>
   );
 }
@@ -594,47 +600,44 @@ export interface StopCatalogProps extends Omit<StopCatalogBodyProps, "head" | "c
   portal?: boolean;
 }
 
-/** **All blocks** as a dialog — the shelf's fallback when its host floats no
- * palette (`onCatalog` not given). A card the size of a good dialog, not of
- * the window (round 14: the board must show around it, so a drag out of it
- * reads as the move). A card being dragged lets the pointer through to the
- * sky (`.is-dragging`, the backdrop would take the drop) and fades it; a drop
- * that landed closes it. */
+/** **All blocks** as a dialog (ui/Dialog, L) — the shelf's fallback when its
+ * host floats no palette (`onCatalog` not given). The size of a good dialog,
+ * not of the window (round 14: the board must show around it, so a drag out
+ * of it reads as the move). A card being dragged lets the pointer through to
+ * the sky (`.is-dragging`: the scrim would take the drop) and fades it; a
+ * drop that landed closes it. */
 export function StopCatalog({ onClose, portal = true, ...body }: StopCatalogProps): JSX.Element {
   const [dragging, setDragging] = useState(false);
   const esc = useRef<(() => boolean) | null>(null);
   return (
-    <Modal
-      id="sky-catalog"
-      className={"sky-catalog-modal" + (dragging ? " is-dragging" : "")}
-      onClose={onClose}
-      onEscape={() => esc.current?.() ?? false}
-      portal={portal}
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="sky-catalog-title"
-    >
-      <div className="sky-catalog" onKeyDown={(e) => e.key === "Escape" || e.stopPropagation()}>
-        <StopCatalogBody
-          {...body}
-          autoFocus
-          escRef={esc}
-          onDrag={(on, landed) => {
-            setDragging(on);
-            if (!on && landed) onClose();
-          }}
-          head={(filter) => (
-            <div className="sky-catalog-head">
-              <h2 id="sky-catalog-title">All stops</h2>
-              {filter}
-              <button type="button" className="fl-icon-btn sky-catalog-close" aria-label="Close" title="Close (Esc)" onClick={onClose}>
-                ×
-              </button>
-            </div>
-          )}
-        />
-      </div>
-    </Modal>
+    // An island: a key typed or a press made in the catalog stays there,
+    // never reaching the Overview it was opened from (the dialog has answered
+    // Esc and Tab itself).
+    <DialogIsland>
+      <Dialog
+        size="L"
+        id="sky-catalog"
+        className={"sky-catalog" + (dragging ? " is-dragging" : "")}
+        inline={!portal}
+        title="All stops"
+        purpose={body.onAdd ? "Drag a stop to where it goes, or click it to add it." : "Drag a stop to where it goes."}
+        onCancel={onClose}
+        onEscape={() => esc.current?.() ?? false}
+      >
+        <div className="sky-catalog-in">
+          <StopCatalogBody
+            {...body}
+            autoFocus
+            escRef={esc}
+            onDrag={(on, landed) => {
+              setDragging(on);
+              if (!on && landed) onClose();
+            }}
+            head={(filter) => <div className="sky-catalog-head">{filter}</div>}
+          />
+        </div>
+      </Dialog>
+    </DialogIsland>
   );
 }
 

@@ -48,7 +48,9 @@ describe("the guide's sections", () => {
     for (const s of SKY_GUIDE_SECTIONS) {
       const html = render(s.id);
       expect(html, s.id).toContain('id="sky-guide"');
-      expect(html, s.id).toContain('class="modal sky-guide-modal"');
+      expect(html, s.id).toContain('class="ui-dlg-layer"');
+      expect(html, s.id).toContain('class="ui-dlg ui-dlg-l sky-guide-dlg"');
+      expect(html, s.id).toContain(">Learn the Overview</h2>");
       expect(html, s.id).toContain(`<h3 id="sky-guide-page-title">${s.title.replace("&", "&amp;")}</h3>`);
       expect(html, s.id).toContain(`data-section="${s.id}"`);
       expect(html, s.id).toMatch(/<svg class="sg-sketch"[^>]*role="img"[^>]*aria-label="[^"]+"/);

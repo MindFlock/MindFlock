@@ -39,7 +39,7 @@
  * Everything is /api/fleet* and /api/settings/sync*. Polls every 3 s while
  * open and refetches on device.* / settings.synced / settings.sync_paused
  * events. No native prompt/confirm anywhere: the desktop app has neither
- * (InlineConfirm). */
+ * (ui/Confirm). */
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api, ApiError } from "../../../api/client";
@@ -92,7 +92,8 @@ import { DEVICES_FOCUS_EVENT, joinPeerInvite, takePendingDevicesFocus } from "..
 import type { DevicesFocus } from "../../../lib/deviceActions";
 import { GATE_ON_NOTE, turnGateOn } from "../../../lib/gateOn";
 import { fetchSettingsDoc, refreshConfig } from "../../../state/queries";
-import { InlineConfirm, useSettings } from "../useSettings";
+import { useSettings } from "../useSettings";
+import { Confirm } from "../../ui/Confirm";
 import { useMakeReachable } from "../useMakeReachable";
 import { useServerRestart } from "../useServerRestart";
 import type { MakeReachableResult } from "../useMakeReachable";
@@ -473,12 +474,11 @@ export function Devices(p: ScreenProps) {
   // Saved choice not live yet (an explicit choice only — "" never nags).
   const modePending = !!serveMode && tailscaleMode === local;
   const reachConfirm = reachAsk && (
-    <InlineConfirm
+    <Confirm
       id="devices-reach-confirm"
       title="Make this computer reachable?"
       body={MAKE_REACHABLE_TEXT}
-      confirmLabel={reach.busy ? (reach.restarting ? "Restarting…" : "Saving…") : "Make reachable"}
-      kind="primary"
+      verb={reach.busy ? (reach.restarting ? "Restarting…" : "Saving…") : "Make reachable"}
       busy={reach.busy}
       onConfirm={makeReachable}
       onCancel={() => setReachAsk(false)}
@@ -534,14 +534,14 @@ export function Devices(p: ScreenProps) {
         <ReadinessLine r={readiness[m.key]} self={m.self} />
         {confirm === m.key &&
           (m.self ? (
-            <InlineConfirm
+            <Confirm
               id="devices-leave-confirm"
               title="Leave your computers?"
               body={
                 "This computer stops sharing settings, sign-in and ticket claims with the " +
                 "others, and settings sync turns off here. Its own settings stay as they are."
               }
-              confirmLabel={busy === "leave" ? "Leaving…" : "Leave"}
+              verb={busy === "leave" ? "Leaving…" : "Leave"}
               busy={busy === "leave"}
               onConfirm={() =>
                 void run(
@@ -554,9 +554,10 @@ export function Devices(p: ScreenProps) {
                 )
               }
               onCancel={() => setConfirm(null)}
+              destructive
             />
           ) : (
-            <InlineConfirm
+            <Confirm
               id="devices-remove-confirm"
               title={"Remove " + (m.host || m.key) + "?"}
               body={
@@ -579,7 +580,7 @@ export function Devices(p: ScreenProps) {
                   )}
                 </>
               }
-              confirmLabel={busy === "remove:" + m.key ? "Removing…" : "Remove"}
+              verb={busy === "remove:" + m.key ? "Removing…" : "Remove"}
               busy={busy === "remove:" + m.key}
               onConfirm={() => {
                 const rotate = rotateTokens;
@@ -597,6 +598,7 @@ export function Devices(p: ScreenProps) {
                 });
               }}
               onCancel={() => setConfirm(null)}
+              destructive
             />
           ))}
       </div>
@@ -994,7 +996,7 @@ export function Devices(p: ScreenProps) {
           </div>
         )}
         {match && matchAsk && (
-          <InlineConfirm
+          <Confirm
             id="devices-match-confirm"
             title={match + "?"}
             body={
@@ -1003,8 +1005,7 @@ export function Devices(p: ScreenProps) {
                 ? "This computer also answers your phone link “" + st.match.shared_link + "”, so your phone reaches whichever of your computers is awake."
                 : "")
             }
-            confirmLabel={reach.busy ? "Applying…" : "Match"}
-            kind="primary"
+            verb={reach.busy ? "Applying…" : "Match"}
             busy={reach.busy}
             onConfirm={() =>
               void (async () => {
@@ -1148,12 +1149,11 @@ export function Devices(p: ScreenProps) {
                     </span>
                   )}
                   {!blocker && addFor === c.device && (
-                    <InlineConfirm
+                    <Confirm
                       id="devices-add-confirm"
                       title={"Add " + name + " to your computers?"}
                       body={<span data-add-note={c.device}>{addPairedNote(name)}</span>}
-                      confirmLabel={busy === "add:" + c.device ? "Adding…" : "Add"}
-                      kind="primary"
+                      verb={busy === "add:" + c.device ? "Adding…" : "Add"}
                       busy={busy === "add:" + c.device}
                       onConfirm={() =>
                         void run("add:" + c.device, async () => {
@@ -1295,12 +1295,11 @@ export function Devices(p: ScreenProps) {
             </label>
           )}
           {farAsk && routeCode(pasted).kind === "anywhere" && (
-            <InlineConfirm
+            <Confirm
               id="devices-far-confirm"
               title={FAR_CONFIRM_TITLE}
               body={farConfirmBody(farAsk.info, farReach)}
-              confirmLabel={busy === "paste" ? "Joining…" : farConfirmLabel(farAsk.info)}
-              kind="primary"
+              verb={busy === "paste" ? "Joining…" : farConfirmLabel(farAsk.info)}
               busy={busy === "paste"}
               onConfirm={() => void joinFarConfirmed()}
               onCancel={() => setFarAsk(null)}
@@ -1557,17 +1556,18 @@ function SettingsSyncRows(props: {
                           Unpin
                         </button>
                         {replaces && unpinFor === path && (
-                          <InlineConfirm
+                          <Confirm
                             id="settings-sync-unpin-confirm"
                             title={"Unpin " + syncLabel(path, sync) + "?"}
                             body={replaces}
-                            confirmLabel={busy === "pin:" + path ? "Unpinning…" : "Unpin"}
+                            verb={busy === "pin:" + path ? "Unpinning…" : "Unpin"}
                             busy={busy === "pin:" + path}
                             onConfirm={() => {
                               setUnpinFor(null);
                               void setPinned(path, false);
                             }}
                             onCancel={() => setUnpinFor(null)}
+                            destructive
                           />
                         )}
                       </li>

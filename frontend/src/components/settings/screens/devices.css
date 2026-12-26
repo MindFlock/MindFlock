@@ -267,11 +267,6 @@
   color: var(--text);
 }
 
-/* A kept-separate source's Unpin confirm: its own line under the row. */
-.devices-plain > li > .set-confirm {
-  flex-basis: 100%;
-}
-
 /* Devices that left on their own: plain lines, no warning box. */
 .devices-left {
   display: flex;
@@ -629,7 +624,6 @@
 .ui-card > .devices-join,
 .ui-card > .devices-list,
 .ui-card > .devices-paste-row,
-.ui-card > .set-confirm,
 .ui-card-fold > #devices-far,
 .ui-card > .mobile-ts-details,
 .ui-card > .sl-snippet,

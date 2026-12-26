@@ -41,7 +41,8 @@ import { findPlan, useBehaviorsFocus, type BehaviorsTarget } from "../../lib/beh
 import { removePlan } from "../../lib/verifyActions";
 import { useTestPlans } from "../../state/queries";
 import { BehaviorsCard } from "../behaviors/BehaviorsCard";
-import { InlineConfirm } from "../InlineConfirm";
+import { Confirm } from "../ui/Confirm";
+import { DialogIsland } from "./DialogIsland";
 import { StopMenu, type SkyMenuItem } from "./StopMenu";
 import { agentName } from "../../lib/agentNames";
 import { firstLine } from "../../lib/format";
@@ -1029,9 +1030,6 @@ function Countdown({ until }: { until: number }): JSX.Element {
 export const BH_CARD_W = 380;
 export const BH_CARD_MIN_H = 220;
 export const BH_CARD_MAX_H = 560;
-/** The "Delete these behaviors?" question, asked in the tile's place. */
-export const BH_ASK_W = 300;
-export const BH_ASK_H = 170;
 
 /** The card's head + foot, and one row (its text, expect line, who checks it
  * and its answer buttons or the agent's note), as drawn at BH_CARD_W:
@@ -1154,9 +1152,11 @@ export function useBehaviorsTile(
       // Round 21: a halted / waiting stop's room rides along here, the box
       // map every host already merges into the graph (`stopTileBoxes`).
       const stops = stopTileBoxes(d, opts.flight);
-      const host = mode && plan ? d.nodes.find((n) => !!n.behaviors) : undefined;
+      // The open card takes the tile's place; Delete's question is a dialog
+      // over the Overview, so the tile keeps its size.
+      const host = mode === "card" && plan ? d.nodes.find((n) => !!n.behaviors) : undefined;
       if (!host) return stops;
-      return { ...stops, [host.id]: mode === "ask" ? { w: BH_ASK_W, h: BH_ASK_H } : behaviorsCardBox(plan) };
+      return { ...stops, [host.id]: behaviorsCardBox(plan) };
     },
     [mode, plan, opts.flight]
   );
@@ -1177,30 +1177,13 @@ export function useBehaviorsTile(
     return { flightId: f.id, stepId: n.step.id };
   };
   const renderOpen = (n: DiagramNode): ReactNode => {
-    if (!mode || !plan || !n.behaviors) return null;
+    if (mode !== "card" || !plan || !n.behaviors) return null;
     const esc = (e: KeyboardEvent<HTMLDivElement>) => {
       if (e.key !== "Escape") return;
       e.preventDefault();
       e.stopPropagation();
       close();
     };
-    if (mode === "ask")
-      return (
-        <div className="sky-bh-open sky-bh-ask sky-own-scroll" data-no-drag data-plan={plan.id} onKeyDown={esc}>
-          <InlineConfirm
-            title="Delete these behaviors?"
-            body={"What “" + title + "” should do in real use, and every answer to it, go for good."}
-            confirmLabel="Delete these behaviors"
-            cancelLabel="Keep them"
-            busy={busy}
-            onConfirm={() => {
-              setBusy(true);
-              void removePlan(plan, { onGone: close }).finally(() => setBusy(false));
-            }}
-            onCancel={close}
-          />
-        </div>
-      );
     return (
       <div className="sky-bh-open sky-own-scroll" data-no-drag data-plan={plan.id} onKeyDown={esc}>
         <BehaviorsCard plan={plan} onClose={close} flightStep={flightStep(n)} />
@@ -1231,5 +1214,41 @@ export function useBehaviorsTile(
           document.body
         )
       : null;
-  return { plan, mark, apply, big, onOpen, onMenu, renderOpen, menu, frameClass: behaviorsFrameClass(mark), open: mode === "card" };
+  // The ⋯'s Delete asks first (a ui/Confirm; its island keeps its presses
+  // off the chain it was opened from).
+  const ask =
+    mode === "ask" && plan ? (
+      <DialogIsland>
+        <Confirm
+          title={"Delete the behaviors of “" + title + "”?"}
+          body={"What “" + title + "” should do in real use, and every answer to it, go for good."}
+          verb="Delete behaviors"
+          keepLabel="Keep them"
+          destructive
+          busy={busy}
+          onConfirm={() => {
+            setBusy(true);
+            void removePlan(plan, { onGone: close }).finally(() => setBusy(false));
+          }}
+          onCancel={close}
+        />
+      </DialogIsland>
+    ) : null;
+  return {
+    plan,
+    mark,
+    apply,
+    big,
+    onOpen,
+    onMenu,
+    renderOpen,
+    menu: menu || ask ? (
+      <>
+        {menu}
+        {ask}
+      </>
+    ) : null,
+    frameClass: behaviorsFrameClass(mark),
+    open: mode === "card",
+  };
 }

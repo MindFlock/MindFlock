@@ -37,7 +37,7 @@ import type { EventEnvelope } from "../../../../state/queries";
 import { useInstances } from "../../../../state/queries";
 import { displayName } from "../../../../state/store";
 import { InstallMissing, type InstallStep } from "../../../dialogs/InstallTerminal";
-import { Modal } from "../../../Modal";
+import { Dialog } from "../../../ui/Dialog";
 import { errText } from "./useAct";
 
 export type MadeInvite = PeerInvite & { at: number };
@@ -273,148 +273,141 @@ export function InviteSessions(props: {
       )}
 
       {pickOpen && (
-        <Modal id="peer-invite-pick" role="dialog" aria-modal="true" portal onClose={cancelPick}>
-          <form
-            id="peer-invite-pick-form"
-            onSubmit={(e) => {
-              e.preventDefault();
-              void create();
-            }}
-          >
-            <h2>Which sessions?</h2>
-            <p className="set-hint">
-              The sessions you tick are shared with them the moment they join — they appear on their rail at once, no
-              second step for either of you. None ticked? The invite just connects you, and you share sessions later
-              from their card.
-            </p>
-            {sessions.length === 0 ? (
-              <span className="set-hint">No sessions yet — you can still make an invite that just connects.</span>
-            ) : (
-              <ul className="peer-guest-pick" aria-label="Sessions">
-                {sessions.map((s) => {
-                  const mode = picked.get(s.title);
-                  return (
-                    <li key={s.title}>
-                      <label>
-                        <input
-                          type="checkbox"
-                          checked={!!mode}
-                          onChange={() => toggle(s.title)}
-                          data-session={s.title}
-                        />{" "}
-                        {displayName(s.title)}
-                        {s.branch && s.branch !== s.title ? <span className="set-hint"> · {s.branch}</span> : null}
-                      </label>
-                      {mode && (
-                        <select
-                          aria-label={`How ${displayName(s.title)} is shared`}
-                          data-mode-for={s.title}
-                          value={mode}
-                          onChange={(e) => setMode(s.title, e.target.value as PeerMode)}
-                        >
-                          {MODE_CHOICES.map((c) => (
-                            <option
-                              key={c.mode}
-                              value={c.mode}
-                              disabled={c.mode === "gated" && !gatedFree(picked, s.title, sandbox)}
-                              title={c.hint}
-                            >
-                              {c.label}
-                            </option>
-                          ))}
-                        </select>
-                      )}
-                    </li>
-                  );
-                })}
-              </ul>
-            )}
-            {!sandbox && picked.size > 0 && (
-              <span className="set-hint">Gated needs Linux or macOS (the sandbox) — here a session is shared in full.</span>
-            )}
-            {sandbox && picked.size > 1 && (
-              <span className="set-hint">A link carries one gated session — share the others in full.</span>
-            )}
-            <fieldset className="peer-share-modes" id="peer-invite-reach">
-              <legend className="set-hint">Where are they?</legend>
-              {cloudflaredMissing ? (
-                <>
-                  <label>
-                    <input
-                      type="radio"
-                      name="peer-invite-reach"
-                      id="peer-reach-direct"
-                      checked={direct === true}
-                      onChange={() => setDirect(true)}
-                    />{" "}
-                    They're on my network or Tailscale
-                  </label>
-                  <label>
-                    <input
-                      type="radio"
-                      name="peer-invite-reach"
-                      id="peer-reach-remote"
-                      checked={direct === false}
-                      onChange={() => {
-                        setDirect(false);
-                        props.onRemote();
-                      }}
-                    />{" "}
-                    They're somewhere else
-                  </label>
-                  {direct === false && (
-                    <>
-                      <span className="set-hint">
-                        To reach someone on another network this computer needs <strong>cloudflared</strong> (free, no
-                        account; MindFlock never downloads it for you). Install it, then make the invite.
-                      </span>
-                      <InstallMissing steps={install} onDone={() => props.reload()} />
-                    </>
-                  )}
-                </>
-              ) : st?.relay?.setting !== "off" ? (
+        <Dialog
+          size="M"
+          id="peer-invite-pick"
+          panelId="peer-invite-pick-form"
+          title="Which sessions?"
+          purpose="The sessions you tick are shared with them the moment they join."
+          onCancel={cancelPick}
+          cancelId="peer-invite-cancel"
+          dirty={picked.size > 0 || direct !== null}
+          verb={{
+            id: "peer-invite",
+            label: makeInviteLabel(picked.size, busy),
+            onRun: () => void create(),
+            disabled: busy || !understood || !reach,
+            busy,
+            title: !reach ? "Say where they are first" : undefined,
+          }}
+        >
+          <p className="set-hint">
+            They appear on their rail at once, no second step for either of you. None ticked? The invite just
+            connects you, and you share sessions later from their card.
+          </p>
+          {sessions.length === 0 ? (
+            <span className="set-hint">No sessions yet — you can still make an invite that just connects.</span>
+          ) : (
+            <ul className="peer-guest-pick" aria-label="Sessions">
+              {sessions.map((s) => {
+                const mode = picked.get(s.title);
+                return (
+                  <li key={s.title}>
+                    <label>
+                      <input
+                        type="checkbox"
+                        checked={!!mode}
+                        onChange={() => toggle(s.title)}
+                        data-session={s.title}
+                      />{" "}
+                      {displayName(s.title)}
+                      {s.branch && s.branch !== s.title ? <span className="set-hint"> · {s.branch}</span> : null}
+                    </label>
+                    {mode && (
+                      <select
+                        aria-label={`How ${displayName(s.title)} is shared`}
+                        data-mode-for={s.title}
+                        value={mode}
+                        onChange={(e) => setMode(s.title, e.target.value as PeerMode)}
+                      >
+                        {MODE_CHOICES.map((c) => (
+                          <option
+                            key={c.mode}
+                            value={c.mode}
+                            disabled={c.mode === "gated" && !gatedFree(picked, s.title, sandbox)}
+                            title={c.hint}
+                          >
+                            {c.label}
+                          </option>
+                        ))}
+                      </select>
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+          {!sandbox && picked.size > 0 && (
+            <span className="set-hint">Gated needs Linux or macOS (the sandbox) — here a session is shared in full.</span>
+          )}
+          {sandbox && picked.size > 1 && (
+            <span className="set-hint">A link carries one gated session — share the others in full.</span>
+          )}
+          <fieldset className="peer-share-modes" id="peer-invite-reach">
+            <legend className="set-hint">Where are they?</legend>
+            {cloudflaredMissing ? (
+              <>
                 <label>
                   <input
-                    type="checkbox"
-                    id="peer-invite-direct"
-                    checked={!!direct}
-                    onChange={(e) => setDirect(e.target.checked)}
+                    type="radio"
+                    name="peer-invite-reach"
+                    id="peer-reach-direct"
+                    checked={direct === true}
+                    onChange={() => setDirect(true)}
                   />{" "}
-                  Same network or Tailscale? Make a direct invite
-                  <span className="set-hint peer-share-mode-hint">
-                    Otherwise it goes through a relay, so they can be anywhere.
-                  </span>
+                  They're on my network or Tailscale
                 </label>
-              ) : (
-                <span className="set-hint">They need to be on your network or Tailscale (the relay is off).</span>
-              )}
-            </fieldset>
-            {busy && stage && (
-              <span className="set-hint peer-stage" id="peer-invite-stage">
-                {stage}
-              </span>
+                <label>
+                  <input
+                    type="radio"
+                    name="peer-invite-reach"
+                    id="peer-reach-remote"
+                    checked={direct === false}
+                    onChange={() => {
+                      setDirect(false);
+                      props.onRemote();
+                    }}
+                  />{" "}
+                  They're somewhere else
+                </label>
+                {direct === false && (
+                  <>
+                    <span className="set-hint">
+                      To reach someone on another network this computer needs <strong>cloudflared</strong> (free, no
+                      account; MindFlock never downloads it for you). Install it, then make the invite.
+                    </span>
+                    <InstallMissing steps={install} onDone={() => props.reload()} />
+                  </>
+                )}
+              </>
+            ) : st?.relay?.setting !== "off" ? (
+              <label>
+                <input
+                  type="checkbox"
+                  id="peer-invite-direct"
+                  checked={!!direct}
+                  onChange={(e) => setDirect(e.target.checked)}
+                />{" "}
+                Same network or Tailscale? Make a direct invite
+                <span className="set-hint peer-share-mode-hint">
+                  Otherwise it goes through a relay, so they can be anywhere.
+                </span>
+              </label>
+            ) : (
+              <span className="set-hint">They need to be on your network or Tailscale (the relay is off).</span>
             )}
-            {err && (
-              <p className="error" id="peer-invite-error">
-                {err}
-              </p>
-            )}
-            <div className="modal-actions">
-              <button className="btn btn-secondary" type="button" id="peer-invite-cancel" onClick={cancelPick}>
-                Cancel
-              </button>
-              <button
-                type="submit"
-                className="btn-primary"
-                id="peer-invite"
-                disabled={busy || !understood || !reach}
-                title={!reach ? "Say where they are first" : undefined}
-              >
-                {makeInviteLabel(picked.size, busy)}
-              </button>
-            </div>
-          </form>
-        </Modal>
+          </fieldset>
+          {busy && stage && (
+            <span className="set-hint peer-stage" id="peer-invite-stage">
+              {stage}
+            </span>
+          )}
+          {err && (
+            <p className="error" id="peer-invite-error" role="alert">
+              {err}
+            </p>
+          )}
+        </Dialog>
       )}
 
       {otherInvites.length > 0 && (

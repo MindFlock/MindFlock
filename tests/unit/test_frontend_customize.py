@@ -46,15 +46,16 @@ def test_customize_is_sidebar_and_pane_header_and_prompts_is_its_own_dialog():
     assert "<LayoutCards />" in _src("components/settings/screens/Appearance.tsx")
     code = _code("components/customize/CustomizeDialog.tsx")
     assert "Outbox" not in code and '"outbox"' not in code
-    # Both close through the shared Modal shell (Settings is one), which
-    # leaves an Escape some child already claimed (defaultPrevented) alone.
+    # Settings closes through the shared Modal shell, Prompts through
+    # ui/Dialog (T-025); the dialog leaves an Escape some child already
+    # claimed (defaultPrevented) alone.
     assert "<Modal" in _src("components/settings/SettingsPage.tsx")
-    assert "e.defaultPrevented" in _src("components/Modal.tsx")
+    assert "e.defaultPrevented" in _src("components/ui/Dialog.tsx")
     dialog = _src("components/dialogs/PromptsDialog.tsx")
     assert "export function PromptsDialog()" in dialog
     assert 'id="prompts-dialog"' in dialog
     assert 'useUi((s) => s.openDialog === "prompts")' in dialog
-    assert "<Modal" in dialog
+    assert "<Dialog" in dialog
     app = _code("App.tsx")
     assert "<CustomizeDialog />" in app and "<PromptsDialog />" in app
     assert "OutboxDialog" not in app

@@ -6,7 +6,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { displayName, useUi } from "../../state/store";
-import { Modal } from "../Modal";
+import { Dialog } from "../ui/Dialog";
 import { errMsg } from "../../lib/format";
 import { toast } from "../../lib/toast";
 import {
@@ -37,6 +37,8 @@ function CouldntDoForm({ title }: { title: string }) {
   const [error, setError] = useState("");
   const wrongRef = useRef<HTMLTextAreaElement | null>(null);
   const typed = useRef(false);
+  // Typed something: a stray click on the scrim keeps the dialog.
+  const [touched, setTouched] = useState(false);
 
   useEffect(() => {
     let live = true;
@@ -81,89 +83,71 @@ function CouldntDoForm({ title }: { title: string }) {
 
   const edit = (set: (v: string) => void) => (e: { target: { value: string } }) => {
     typed.current = true;
+    setTouched(true);
     set(e.target.value);
   };
 
   return (
-    <Modal id="couldnt-do-dialog" onClose={close}>
-      <form
-        id="couldnt-do-form"
-        onSubmit={(e) => {
-          e.preventDefault();
-          void submit();
-        }}
-      >
-        <h2>Couldn’t do this</h2>
-        <p className="cd-intro muted">
-          {displayName(title)} goes on the Couldn’t do list, to try again later with a clearer request, a way to check the
-          work, or a newer model.
-        </p>
-        <label>
-          What was asked
-          <textarea
-            id="couldnt-do-task"
-            rows={3}
-            value={task}
-            placeholder={loading ? "Reading the session…" : "The task, in a sentence or two"}
-            onChange={edit(setTask)}
-          />
-        </label>
-        <label>
-          What went wrong
-          <textarea
-            id="couldnt-do-wrong"
-            ref={wrongRef}
-            rows={5}
-            value={wrong}
-            placeholder={loading ? "Reading the session’s last reply…" : "What happened instead"}
-            onChange={edit(setWrong)}
-          />
-        </label>
-        <fieldset className="cd-reasons">
-          <legend>Why</legend>
-          {REASONS.map((r) => (
-            <label key={r} className="cd-reason">
-              <input
-                type="radio"
-                name="couldnt-do-reason"
-                value={r}
-                checked={reason === r}
-                onChange={() => setReason(r)}
-              />
-              <span>
-                <b>{REASON_LABEL[r]}</b>
-                <span className="muted">{REASON_HINT[r]}</span>
-              </span>
-            </label>
-          ))}
-          <label className="cd-reason">
-            <input
-              type="radio"
-              name="couldnt-do-reason"
-              value=""
-              checked={reason === ""}
-              onChange={() => setReason("")}
-            />
+    <Dialog
+      size="M"
+      id="couldnt-do-dialog"
+      panelId="couldnt-do-form"
+      title="Couldn’t do this"
+      purpose={
+        <>
+          {displayName(title)} goes on the Couldn’t do list, to try again later with a clearer request, a way to check the work, or a
+          newer model.
+        </>
+      }
+      onCancel={close}
+      dirty={touched}
+      verb={{ label: busy ? "Saving…" : "Add to the list", onRun: () => void submit(), disabled: !task.trim(), busy }}
+    >
+      <label>
+        What was asked
+        <textarea
+          id="couldnt-do-task"
+          rows={3}
+          value={task}
+          placeholder={loading ? "Reading the session…" : "The task, in a sentence or two"}
+          onChange={edit(setTask)}
+        />
+      </label>
+      <label>
+        What went wrong
+        <textarea
+          id="couldnt-do-wrong"
+          ref={wrongRef}
+          rows={5}
+          value={wrong}
+          placeholder={loading ? "Reading the session’s last reply…" : "What happened instead"}
+          onChange={edit(setWrong)}
+        />
+      </label>
+      <fieldset className="cd-reasons">
+        <legend>Why</legend>
+        {REASONS.map((r) => (
+          <label key={r} className="cd-reason">
+            <input type="radio" name="couldnt-do-reason" value={r} checked={reason === r} onChange={() => setReason(r)} />
             <span>
-              <b>Not sure yet</b>
-              <span className="muted">Sort it later, from the list.</span>
+              <b>{REASON_LABEL[r]}</b>
+              <span className="muted">{REASON_HINT[r]}</span>
             </span>
           </label>
-        </fieldset>
-        {error && (
-          <p className="cd-error" role="alert">
-            {error}
-          </p>
-        )}
-        <div className="modal-actions">
-          <button className="btn btn-secondary" type="button" onClick={close}>
-            Cancel
-          </button>
-          <button className="btn btn-primary" type="submit" disabled={busy || !task.trim()}>
-            {busy ? "Saving…" : "Add to the list"}
-          </button>
-        </div>
-      </form>
-    </Modal>
+        ))}
+        <label className="cd-reason">
+          <input type="radio" name="couldnt-do-reason" value="" checked={reason === ""} onChange={() => setReason("")} />
+          <span>
+            <b>Not sure yet</b>
+            <span className="muted">Sort it later, from the list.</span>
+          </span>
+        </label>
+      </fieldset>
+      {error && (
+        <p className="cd-error" role="alert">
+          {error}
+        </p>
+      )}
+    </Dialog>
   );
 }

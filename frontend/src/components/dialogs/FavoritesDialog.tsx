@@ -17,7 +17,7 @@ import {
   sortFavorites,
   type FavoriteRow,
 } from "../../lib/favorites";
-import { DialogHead, Modal } from "../Modal";
+import { Dialog } from "../ui/Dialog";
 import { Icon } from "../../icons";
 
 export function FavoritesDialog() {
@@ -47,71 +47,65 @@ export function FavoritesDialog() {
   };
 
   return (
-    <Modal id="favorites-dialog" onClose={closeDialog}>
-      <div id="favorites-panel">
-        <DialogHead
-          title="Favorites"
-          meta={
-            <span className="muted" id="favorites-total">
-              {rows.length} session{rows.length === 1 ? "" : "s"}
-            </span>
-          }
-          onClose={closeDialog}
-          closeId="favorites-close"
-        />
-        <p className="set-hint" style={{ margin: 0 }}>
-          Sessions you come back to. Star one from its More menu. A closed favorite reopens with the same folder,
-          branch and conversation, and a favorite never closes by itself.
+    <Dialog
+      size="M"
+      id="favorites-dialog"
+      panelId="favorites-panel"
+      title="Favorites"
+      purpose="Sessions you come back to. They never close by themselves, and a closed one reopens with the same folder, branch and conversation."
+      onCancel={closeDialog}
+    >
+      <p className="muted" id="favorites-total">
+        {rows.length} session{rows.length === 1 ? "" : "s"}
+      </p>
+      {isLoading && <p className="muted">Loading…</p>}
+      {error && <p className="error">{(error as Error).message}</p>}
+      {!isLoading && !error && !rows.length && (
+        <p className="muted" id="favorites-empty">
+          No favorites yet. Open a session's More menu and choose “Add to favorites”.
         </p>
-        {isLoading && <p className="muted">Loading…</p>}
-        {error && <p className="error">{(error as Error).message}</p>}
-        {!isLoading && !error && !rows.length && (
-          <p className="muted" id="favorites-empty">
-            No favorites yet. Open a session's More menu and choose “Add to favorites”.
-          </p>
-        )}
-        <ul id="favorites-list" className="favorites-list">
-          {rows.map((r) => (
-            <li key={r.title} className={"fav-row fav-" + r.state} data-title={r.title}>
-              <span className="fav-star" aria-hidden="true">
-                <Icon name="pin" size={14} />
-              </span>
-              <span className="fav-name" title={r.folder || r.title}>
-                {displayName(r.title)}
-              </span>
-              <span className="fav-state muted">
-                {favoriteStateText(r)}
-                {r.branch ? " · " + r.branch : ""}
-              </span>
-              <span className="fav-acts">
-                {r.state === "open" && (
-                  <button type="button" className="btn btn-primary btn-sm fav-open" onClick={() => go(r.title)}>
-                    Open
-                  </button>
-                )}
-                {r.state === "closed" && (
-                  <button
-                    type="button"
-                    className="btn btn-primary btn-sm fav-reopen"
-                    title="Reopen it with the same folder, branch and conversation"
-                    onClick={() => void reopen(r)}
-                  >
-                    Reopen
-                  </button>
-                )}
+      )}
+      <ul id="favorites-list" className="favorites-list">
+        {rows.map((r) => (
+          <li key={r.title} className={"fav-row fav-" + r.state} data-title={r.title}>
+            <span className="fav-star" aria-hidden="true">
+              <Icon name="pin" size={14} />
+            </span>
+            <span className="fav-name" title={r.folder || r.title}>
+              {displayName(r.title)}
+            </span>
+            <span className="fav-state muted">
+              {favoriteStateText(r)}
+              {r.branch ? " · " + r.branch : ""}
+            </span>
+            <span className="fav-acts">
+              {r.state === "open" && (
+                <button type="button" className="btn btn-primary btn-sm fav-open" onClick={() => go(r.title)}>
+                  Open
+                </button>
+              )}
+              {r.state === "closed" && (
                 <button
                   type="button"
-                  className="btn btn-ghost btn-sm fav-unstar"
-                  title="Remove from Favorites (the session itself is not touched)"
-                  onClick={() => void setFavorite(r.title, false)}
+                  className="btn btn-primary btn-sm fav-reopen"
+                  title="Reopen it with the same folder, branch and conversation"
+                  onClick={() => void reopen(r)}
                 >
-                  Unstar
+                  Reopen
                 </button>
-              </span>
-            </li>
-          ))}
-        </ul>
-      </div>
-    </Modal>
+              )}
+              <button
+                type="button"
+                className="btn btn-ghost btn-sm fav-unstar"
+                title="Remove from Favorites (the session itself is not touched)"
+                onClick={() => void setFavorite(r.title, false)}
+              >
+                Unstar
+              </button>
+            </span>
+          </li>
+        ))}
+      </ul>
+    </Dialog>
   );
 }

@@ -195,8 +195,8 @@ describe("wiring", () => {
 
   it("closing by any way records seen; the seen version rides the synced prefs with a localStorage fallback", () => {
     const view = code("components/whatsNew/WhatsNew.tsx");
-    expect(view).toContain("onClose={closeWhatsNew}");
-    expect(view).toContain("Got it");
+    expect(view).toContain("onCancel={closeWhatsNew}");
+    expect(view).toContain('verb={{ label: "Got it", onRun: closeWhatsNew }}');
     const seen = src("components/whatsNew/seen.ts");
     expect(seen).toContain('"/api/prefs"');
     expect(seen).toContain("localStorage.setItem");

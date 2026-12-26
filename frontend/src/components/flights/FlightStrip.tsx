@@ -22,7 +22,8 @@ import { useUi } from "../../state/store";
 import { selectSession } from "../../lib/sessionActions";
 import { useNow } from "../../lib/useNow";
 import { OverflowMenu, type MenuItem } from "../OverflowMenu";
-import { InlineConfirm } from "../InlineConfirm";
+import { Confirm } from "../ui/Confirm";
+import { DialogIsland } from "./DialogIsland";
 import {
   currentElapsed,
   flightProgress,
@@ -581,18 +582,20 @@ export function stopMenuItems(flight: Flight, n: DiagramNode, onCancelAsk: () =>
   return items;
 }
 
-/** The cancel question, under a card or the pane's diagram. */
+/** The cancel question (a ui/Confirm), opened from a card or the pane's
+ * diagram; its island keeps its presses off the card under it. */
 export function useCancelAsk(flight: Flight | null) {
   const [asking, setAsking] = useState(false);
   const [busy, setBusy] = useState(false);
   const node: ReactNode =
     asking && flight ? (
-      <div onClick={stop}>
-        <InlineConfirm
-          title="Stop this route?"
+      <DialogIsland>
+        <Confirm
+          title={flight.plan_name ? "Stop the route “" + flight.plan_name + "”?" : "Stop this route?"}
           body="It stops where it is. Its session, branch and work are kept."
-          confirmLabel="Stop the route"
-          cancelLabel="Keep it running"
+          verb="Stop the route"
+          keepLabel="Keep it running"
+          destructive
           busy={busy}
           onCancel={() => setAsking(false)}
           onConfirm={async () => {
@@ -605,7 +608,7 @@ export function useCancelAsk(flight: Flight | null) {
             }
           }}
         />
-      </div>
+      </DialogIsland>
     ) : null;
   return { node, ask: () => setAsking(true) };
 }

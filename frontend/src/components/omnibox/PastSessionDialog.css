@@ -1,22 +1,10 @@
 /* "Past session" (PastSessionDialog.tsx): a search result or a Recently
-   closed row, its way back, and its hand-off prompt. A panel like
-   #recent-panel, drawn in a portal over whatever opened it. */
-.past-session {
-  background: var(--panel);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
-  padding: 18px;
-  width: 760px;
-  max-width: 92vw;
-  max-height: 86vh;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  overflow: auto;
-}
+   closed row, its way back, and its hand-off prompt. ui/Dialog draws the
+   card, the head and the footer (Cancel, Start new session); these are only
+   the parts it has of its own. */
 
-.past-session .past-title {
-  margin: 0;
+/* A session's title can be one long word. */
+.past-session .ui-dlg-title {
   overflow-wrap: anywhere;
 }
 
@@ -28,7 +16,6 @@
 }
 
 .past-session .past-snippet {
-  margin: 0;
   padding: 8px 10px;
   border-left: 3px solid var(--border);
   background: var(--bg);
@@ -56,7 +43,6 @@
   gap: 6px;
   border-top: 1px solid var(--border);
   padding-top: 10px;
-  margin-top: 4px;
 }
 
 .past-session .past-handoff-head {
@@ -86,15 +72,15 @@
 }
 
 .past-session .past-prompt {
-  width: 100%;
   min-height: 260px;
   resize: vertical;
   font-family: ui-monospace, Menlo, Consolas, monospace;
   font-size: 12px;
   line-height: 1.4;
-  box-sizing: border-box;
 }
 
+/* The count at the left; Copy, then the agent the new session starts in, at
+   the right (Start new session is the footer's verb). */
 .past-session .past-actions {
   display: flex;
   align-items: center;
@@ -102,15 +88,20 @@
   flex-wrap: wrap;
 }
 
+.past-session .past-copy {
+  margin-left: auto;
+}
+
 .past-session .past-agent {
   display: inline-flex;
   align-items: center;
   gap: 4px;
+  font-size: 12px;
+  color: var(--muted);
 }
 
-/* Copy stays left; Close, then the agent and Start, at the right. */
-.past-session .past-close {
-  margin-left: auto;
+.past-session .past-agent select {
+  width: auto;
 }
 
 .past-session .past-memory {

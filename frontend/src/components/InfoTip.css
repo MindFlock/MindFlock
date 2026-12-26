@@ -3,9 +3,7 @@
 
    The icon rides the text it follows — inline, sized to the line, muted until
    you reach for it — so a row reads as one plain line with a quiet "there is
-   more" at its end, not as a row plus a widget. `button.infotip-btn` beats the
-   header rule that paints every button in a dialog head as a pill
-   (`.ws-head button`, smallDialogs.css) by coming later at equal specificity. */
+   more" at its end, not as a row plus a widget. */
 button.infotip-btn {
   display: inline-flex;
   align-items: center;

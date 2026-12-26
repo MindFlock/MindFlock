@@ -1,5 +1,5 @@
 /** Settings → People → "Let someone into a few of your sessions" (guest
- * links, docs/people.md): pick sessions on THIS device, name who it's for,
+ * links, docs/people.md): pick sessions on THIS computer, name who it's for,
  * and hand them a link. They open it in a browser and work in those
  * sessions — their rail lists those and nothing else. Sub-sessions are not
  * picked: they come with their parent, spawned before or after the link.
@@ -36,8 +36,8 @@ import { toast } from "../../../../lib/toast";
 import { refreshConfig, reprobeDoctor, useConfig, useInstances } from "../../../../state/queries";
 import { displayName } from "../../../../state/store";
 import { InstallMissing, type InstallStep } from "../../../dialogs/InstallTerminal";
-import { InlineConfirm } from "../../../InlineConfirm";
-import { Modal } from "../../../Modal";
+import { Dialog } from "../../../ui/Dialog";
+import { Confirm } from "../../../ui/Confirm";
 import { errText } from "./useAct";
 import { Icon } from "../../../../icons";
 
@@ -90,8 +90,8 @@ export function GuestLinks() {
   /** The guest link whose Revoke is asking "are you sure?" inline. */
   const [confirmRevoke, setConfirmRevoke] = useState<string | null>(null);
 
-  // Sessions a link can name: this device's own ROOT sessions (not another
-  // device's rows, not a verify run, not one still being created, and not a
+  // Sessions a link can name: this computer's own ROOT sessions (not another
+  // computer's rows, not a verify run, not one still being created, and not a
   // sub-session — those always come with their parent).
   const sessions = useMemo(
     () => (instances || []).filter((i) => !i.device && !i.hidden_by && !i.pending && !i.locked && !i.parent),
@@ -323,56 +323,51 @@ export function GuestLinks() {
       )}
 
       {pickOpen && (
-        <Modal id="peer-guests-pick" role="dialog" aria-modal="true" portal onClose={cancelPick}>
-          <form
-            id="peer-guests-pick-form"
-            onSubmit={(e) => {
-              e.preventDefault();
+        <Dialog
+          size="M"
+          id="peer-guests-pick"
+          panelId="peer-guests-pick-form"
+          title="Which sessions?"
+          purpose="The guest works in the sessions you tick, under the names you see here."
+          onCancel={cancelPick}
+          cancelId="peer-guests-cancel"
+          dirty={picked.size > 0}
+          verb={{
+            id: "peer-guests-create",
+            label: busy ? "Making…" : "Make a link",
+            onRun: () => {
               if (picked.size > 0 && understood) void create();
-            }}
-          >
-            <h2>Which sessions?</h2>
-            <p className="set-hint">
-              The guest works in the sessions you tick, under the names you see here. Workers aren't listed —
-              they always come with the session that started them, whether they exist now or get spawned later. They pick their own
-              name when they open the link; that's the pill you'll see them as.
-            </p>
-            {sessions.length === 0 ? (
-              <span className="set-hint">Start a session first — a link opens sessions that exist.</span>
-            ) : (
-              <ul className="peer-guest-pick">
-                {sessions.map((s) => (
-                  <li key={s.title}>
-                    <label>
-                      <input
-                        type="checkbox"
-                        checked={picked.has(s.title)}
-                        onChange={() => toggle(s.title)}
-                        data-session={s.title}
-                      />{" "}
-                      {displayName(s.title)}
-                      {s.branch && s.branch !== s.title ? <span className="set-hint"> · {s.branch}</span> : null}
-                    </label>
-                  </li>
-                ))}
-              </ul>
-            )}
-            <div className="modal-actions">
-              <button className="btn btn-secondary" type="button" id="peer-guests-cancel" onClick={cancelPick}>
-                Cancel
-              </button>
-              <button
-                type="submit"
-                className="btn-primary"
-                id="peer-guests-create"
-                disabled={busy || picked.size === 0 || !understood}
-                title={picked.size === 0 ? "Tick at least one session" : undefined}
-              >
-                {busy ? "Making…" : "Make a link"}
-              </button>
-            </div>
-          </form>
-        </Modal>
+            },
+            disabled: busy || picked.size === 0 || !understood,
+            busy,
+            title: picked.size === 0 ? "Tick at least one session" : undefined,
+          }}
+        >
+          <p className="set-hint">
+            Workers aren't listed — they always come with the session that started them, whether they exist now or
+            get spawned later. They pick their own name when they open the link; that's the pill you'll see them as.
+          </p>
+          {sessions.length === 0 ? (
+            <span className="set-hint">Start a session first — a link opens sessions that exist.</span>
+          ) : (
+            <ul className="peer-guest-pick">
+              {sessions.map((s) => (
+                <li key={s.title}>
+                  <label>
+                    <input
+                      type="checkbox"
+                      checked={picked.has(s.title)}
+                      onChange={() => toggle(s.title)}
+                      data-session={s.title}
+                    />{" "}
+                    {displayName(s.title)}
+                    {s.branch && s.branch !== s.title ? <span className="set-hint"> · {s.branch}</span> : null}
+                  </label>
+                </li>
+              ))}
+            </ul>
+          )}
+        </Dialog>
       )}
 
       {needsInstall && (
@@ -463,12 +458,13 @@ export function GuestLinks() {
               {/* Revoking cuts the guest off at once: ask first, like Stop
                   sharing and Remove connection do. */}
               {confirmRevoke === l.id && (
-                <InlineConfirm
+                <Confirm
                   id="peer-guests-revoke-confirm"
-                  title="Revoke this guest link?"
-                  body="Whoever has it loses access."
-                  confirmLabel={busy ? "Revoking…" : "Revoke"}
+                  title={"Revoke the guest link for " + (l.name || l.label || "a guest not in yet") + "?"}
+                  body="Whoever has it loses access. Your sessions stay as they are; make a new link to let them back in."
+                  verb={busy ? "Revoking…" : "Revoke link"}
                   busy={busy}
+                  destructive
                   onConfirm={() => void revoke(l.id)}
                   onCancel={() => setConfirmRevoke(null)}
                 />

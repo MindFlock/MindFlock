@@ -96,7 +96,7 @@ describe("the rail's Find a session row (it replaced the filter box)", () => {
 
 describe("session rename (alias)", () => {
   it("has a Rename dialog, persisted client-side aliases, and one table row both menus read", () => {
-    expect(normCode("components/dialogs/RenameDialog.tsx")).toContain("Rename session");
+    expect(normCode("components/dialogs/RenameDialog.tsx")).toContain("Rename the session");
     // Aliases persist client-side; the real title still keys operations.
     expect(has(STORE, 'aliases: load<Record<string, string>>("mf_aliases", {})')).toBe(true);
     expect(has(STORE, 'save("mf_aliases", aliases);')).toBe(true);

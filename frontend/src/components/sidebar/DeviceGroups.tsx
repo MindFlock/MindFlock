@@ -23,6 +23,7 @@ import { isRemote } from "../../lib/playbooks";
 import { deriveSessionState } from "../../lib/sessionState";
 import { sleepSession } from "../../lib/wake";
 import { Menu, useMenuTrigger, type MenuEntry } from "../ui/Menu";
+import { Confirm } from "../ui/Confirm";
 import type { PlacementDecision } from "../../lib/placement";
 import { deviceMenuEntries, GroupMenu } from "./PeopleGroups";
 import { deviceCounts } from "./railPin";
@@ -251,8 +252,8 @@ export function DeviceHeader(props: {
   onToggle(): void;
 }) {
   // The Disconnect forgets the device's token — pairing it again is the only
-  // way back — so it asks first, on a strip under the header (the row ✕'s
-  // close-confirm; never confirm(): the desktop app has none).
+  // way back — so it asks first, with ui/Confirm (never confirm(): the
+  // desktop app has none).
   const [armed, setArmed] = useState(false);
   const disconnect = async () => {
     setArmed(false);
@@ -343,19 +344,15 @@ export function DeviceHeader(props: {
         />
       </li>
       {armed && props.showForget && (
-        <li className="device-forget-confirm" role="group" aria-label={`Disconnect ${props.label}?`}>
-          <span className="del-q">
-            Disconnect {props.label}? This forgets its token — its sessions leave this list until you pair it again.
-          </span>
-          <span className="del-acts">
-            <button type="button" className="danger" onClick={() => void disconnect()}>
-              Disconnect
-            </button>
-            <button type="button" autoFocus onClick={() => setArmed(false)}>
-              Cancel
-            </button>
-          </span>
-        </li>
+        <Confirm
+          id="device-forget-confirm"
+          title={"Disconnect " + props.label + "?"}
+          body="This forgets its token: its sessions leave this list until you pair it again. Their work stays on that computer."
+          verb="Disconnect"
+          destructive
+          onCancel={() => setArmed(false)}
+          onConfirm={() => void disconnect()}
+        />
       )}
     </>
   );

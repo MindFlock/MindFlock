@@ -129,12 +129,20 @@ describe("the popover drops down from the bar", () => {
 });
 
 describe("the feedback dialog's buttons are the app's own (owner, 2026-12-15)", () => {
-  it("every button in its footer carries a .btn tier, one of them primary", () => {
+  it("its footer is ui/Dialog's (Cancel, Send the one primary, more drafts the quiet link); its own buttons carry a .btn tier", () => {
+    // T-025: the footer moved onto ui/Dialog — Cancel, the verb (the one
+    // primary) and "N more drafts" as the quiet link; Discard draft sits by
+    // the draft's note as a small destructive button.
     const src = code("components/feedback/FeedbackDialog.tsx");
-    const footer = src.slice(src.indexOf('className="feedback-actions"'));
-    const buttons = footer.match(/<button[^>]*>/g) || [];
-    expect(buttons.length).toBeGreaterThanOrEqual(4);
-    for (const b of buttons) expect(b).toMatch(/className="btn btn-(primary|secondary|ghost)[ "]/);
-    expect(buttons.filter((b) => b.includes("btn-primary"))).toHaveLength(1);
+    expect(src).toContain("<Dialog");
+    expect(src).not.toContain("<Modal");
+    expect(src).toMatch(/quiet=\{\s+others\.length > 0\s+\? \{ label: others\.length === 1 \? "1 more draft" : others\.length \+ " more drafts", onClick: \(\) => take\(others\[0\]\) \}/);
+    expect(src).toMatch(/verb=\{\{[\s\S]*label: busy \? "Sending…" : info && !info\.signed_in \? "Open on GitHub" : "Send",\s+onRun: \(\) => void send\(\),\s+disabled: !canSend,\s+busy,/);
+    expect(src).not.toMatch(/cancelLabel=/);
+    const buttons = src.match(/<button[^>]*>/g) || [];
+    expect(buttons.length).toBe(1);
+    for (const b of buttons) expect(b).toMatch(/className="btn btn-(secondary|ghost)[ "]/);
+    expect(buttons[0]).toContain("btn-broken feedback-discard");
+    expect(src).not.toContain("btn-primary");
   });
 });

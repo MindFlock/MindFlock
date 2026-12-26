@@ -32,7 +32,8 @@ import { errMsg } from "../../lib/format";
 import { toast } from "../../lib/toast";
 import { queryClient } from "../../state/queries";
 import { reopenClosed, runningWord, sessionOpen } from "../../lib/skyClose";
-import { InlineConfirm } from "../InlineConfirm";
+import { Confirm } from "../ui/Confirm";
+import { DialogIsland } from "./DialogIsland";
 import { TextField } from "./controls";
 // Its sheet (SkySelection.css) is imported by SkyView, where it always sat
 // in the stylesheet: the pane's Route tab imports this bar earlier, and the
@@ -396,37 +397,44 @@ export function SkySelectionBar(p: SkySelectionProps): JSX.Element | null {
         </div>
       )}
       {p.ask === "remove" && asks && !one && removable.length > 0 && (
-        <InlineConfirm
-          title={"Remove " + plural(removable.length, "route") + "? " + names(runningLines) + (runningLines.length === 1 ? " " + runningWord(p.rowOf?.(runningLines[0])) : " are running") + "."}
-          body={
-            <>
-              {sessions.length > 0 && (
-                <span className="sky-selbar-says">
-                  {plural(sessions.length, "session")} {sessions.length === 1 ? "closes" : "close"} ({names(sessions)}): {sessions.length === 1 ? "its agent stops and it moves" : "their agents stop and they move"} to Recently closed.
-                </span>
-              )}
-              {groundedLines.length > 0 && (
-                <span className="sky-selbar-says">
-                  {plural(groundedLines.length, "route")} with no session {groundedLines.length === 1 ? "leaves" : "leave"} the Overview ({names(groundedLines)}). A saved route on the shelf stays.
-                </span>
-              )}
-            </>
-          }
-          confirmLabel="Remove"
-          busy={busy}
-          onConfirm={() => void removeLines()}
-          onCancel={() => p.setAsk("")}
-        />
+        <DialogIsland>
+          <Confirm
+            title={removable.length === 1 ? "Remove the route “" + p.nameOf(removable[0]) + "”?" : "Remove " + plural(removable.length, "route") + "?"}
+            body={
+              <>
+                <span className="sky-selbar-says">{names(runningLines) + (runningLines.length === 1 ? " " + runningWord(p.rowOf?.(runningLines[0])) : " are running") + " right now."}</span>
+                {sessions.length > 0 && (
+                  <span className="sky-selbar-says">
+                    {plural(sessions.length, "session")} {sessions.length === 1 ? "closes" : "close"} ({names(sessions)}): {sessions.length === 1 ? "its agent stops and it moves" : "their agents stop and they move"} to Recently closed.
+                  </span>
+                )}
+                {groundedLines.length > 0 && (
+                  <span className="sky-selbar-says">
+                    {plural(groundedLines.length, "route")} with no session {groundedLines.length === 1 ? "leaves" : "leave"} the Overview ({names(groundedLines)}). A saved route on the shelf stays.
+                  </span>
+                )}
+              </>
+            }
+            verb={removable.length === 1 ? "Remove route" : "Remove routes"}
+            destructive
+            busy={busy}
+            onConfirm={() => void removeLines()}
+            onCancel={() => p.setAsk("")}
+          />
+        </DialogIsland>
       )}
       {p.ask === "remove" && asks && one && (
-        <InlineConfirm
-          title={"Remove " + plural(one.nodes.length, "stop") + "? The route is at “" + runningStop + "” right now."}
-          body={"They leave “" + p.nameOf(one.line) + "”, and the route pauses right before what follows. Ctrl+Z puts them back."}
-          confirmLabel="Remove"
-          busy={busy}
-          onConfirm={() => void removeStops()}
-          onCancel={() => p.setAsk("")}
-        />
+        <DialogIsland>
+          <Confirm
+            title={"Remove " + plural(one.nodes.length, "stop") + " from “" + p.nameOf(one.line) + "”?"}
+            body={"The route is at “" + runningStop + "” right now. They leave the route, and it pauses right before what follows. Ctrl+Z puts them back."}
+            verb={one.nodes.length === 1 ? "Remove stop" : "Remove stops"}
+            destructive
+            busy={busy}
+            onConfirm={() => void removeStops()}
+            onCancel={() => p.setAsk("")}
+          />
+        </DialogIsland>
       )}
     </div>
   );
