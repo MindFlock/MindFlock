@@ -108319,6 +108319,7 @@ function useNotifyState() {
 	}, []);
 	return st;
 }
+var NUDGE_TOAST = "notify-nudge";
 function useNotifyNudge() {
 	const needs = useNeedsYouCount();
 	const view = useUi((s) => s.view);
@@ -108335,6 +108336,7 @@ function useNotifyNudge() {
 		})) return;
 		writeFlag(NUDGE_ASKED_KEY, true);
 		toastStore.show({
+			id: NUDGE_TOAST,
 			icon: "bell",
 			title: NUDGE_TITLE,
 			message: NUDGE_WORDS + " " + NUDGE_ACTION + ".",
@@ -108349,6 +108351,11 @@ function useNotifyNudge() {
 		view,
 		dialog
 	]);
+	(0, import_react.useEffect)(() => {
+		if (!panel || !toastStore.shown().some((t) => t.id === NUDGE_TOAST)) return;
+		toastStore.dismiss(NUDGE_TOAST);
+		writeFlag(NUDGE_ASKED_KEY, false);
+	}, [panel]);
 }
 var WORKED_EVENT = "mf:finish-setup-worked";
 var FINISH_REREAD_MS = 3e4;
