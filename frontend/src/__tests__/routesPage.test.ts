@@ -184,10 +184,15 @@ describe("the page", () => {
     expect(html).toContain("1 session on it now: api-auth");
   });
 
-  it("Running lists every session on a route, and only those", () => {
+  it("Running by itself draws the server's list: a session on a route, and not one that is idle", async () => {
+    const { queryClient } = await import("../state/queries");
+    const row = { id: "route:api-auth", group: "route", name: "Ship it", title: "api-auth", agent: "claude", device: "", device_name: "", state: "running", what: "Step 1 of 2", next: "", sends_out: false, stop: "End route", can_start: true };
+    queryClient.setQueryData(["unattended-running"], { rows: [row], count: 1, parts: { route: 1, working: 0, schedules: 0, sources: 0, helpers: 0, total: 1 }, line: "", device: "" });
     const html = renderToStaticMarkup(createElement(RP.RoutesPageView, { on: "running" }));
+    queryClient.removeQueries({ queryKey: ["unattended-running"] });
     expect(html).toContain('data-tab="running"');
     expect(html).toContain("api-auth");
+    expect(html).toContain("End route");
     expect(html).not.toContain("idle-one");
   });
 

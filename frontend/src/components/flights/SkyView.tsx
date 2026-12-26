@@ -156,7 +156,7 @@ import { viewPopoutSupported } from "../../lib/popout";
 import { viewTearProps } from "../grid/viewTear";
 import { overlayOpen } from "../../lib/keymap";
 import { layoutDiagram, sessionDiagram, type Diagram, type DiagramNode } from "../../lib/flightDiagram";
-import { STOP_MIME, isShown, newStep, type Flight, type FlightPlan, type FlightRow, type FlightStep, type IntakeSourceRef, type StepKindDef } from "../../lib/flights";
+import { PICKED_STARTS_ON, STOP_MIME, isShown, newStep, type Flight, type FlightPlan, type FlightRow, type FlightStep, type IntakeSourceRef, type StepKindDef } from "../../lib/flights";
 import { startSavedRoute } from "../../lib/routeStart";
 import { attachGrounded, DEFAULT_SESSION, deleteFlight, startFlightOn, startGrounded, tackOn, tackOnNew, tackOnPlan, tackOnSteps } from "../../lib/flightsApi";
 import { BIRD_LANE, NODE_H, PITCH_X, type WireEnd, type WireIntent } from "../../lib/skyGraph";
@@ -1445,8 +1445,10 @@ export function SkyView() {
     const live = liveFlightOf(title);
     if (live) void tackOnPlan(live.id, plan.id);
     // An earlier run of it here stopped part way: a menu at the drop says
-    // where it carries on (lib/routeStart); else it starts as always.
-    else void startSavedRoute(plan, title, { at, normal: () => startFlightOn(title, plan.id, NEW_ROUTE_STARTS_ON) });
+    // where it carries on (lib/routeStart); else it starts at once (a
+    // person picked it, SPEC §7.2), or waits for ▶ Run while "Picked routes
+    // wait for Run" is on: the server decides (PICKED_STARTS_ON).
+    else void startSavedRoute(plan, title, { at, normal: () => startFlightOn(title, plan.id, PICKED_STARTS_ON) });
   };
   /** A grounded flight takes off on `title` (its ⋯ Fly on a session…). */
   const onAttach = (f: Flight, title: string) => {

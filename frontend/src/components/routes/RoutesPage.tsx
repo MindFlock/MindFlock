@@ -5,8 +5,11 @@
  *   Saved     the saved routes: a list at the left, the picked one in the
  *             list editor at the right (`#routes`, `#routes/saved/<id>`;
  *             RouteList + RouteEditor).
- *   Running   every session on a route (`#routes/running`): Needs you ·
- *             Working · Finished today, the card inline (RunningList, T-045).
+ *   Running   everything that works or starts without you
+ *             (`#routes/running`): On a route · Agents working with no
+ *             route · Starts by itself · Helpers still running, each with
+ *             its Stop, and Stop all (RunningByItself, T-184; a route row is
+ *             RunningList's, the card inline).
  *   Canvas    today's Overview (components/flights/SkyView), mounted
  *             unchanged with its prefs (`#routes/canvas`, `#routes/canvas/<title>`).
  *             Its code is a chunk of its own, fetched the first time the tab
@@ -30,7 +33,7 @@ import { BarButton } from "../bars/BarItem";
 import { FOLD, registerBarItem, type BarItemProps, type BarContext } from "../bars/registry";
 import type { MenuItem } from "../ui/Menu";
 import { SavedRoutes } from "./RouteEditor";
-import { RunningList, runningCount, useRunning } from "./RunningList";
+import { RunningByItself, liveCount, useUnattended } from "./RunningByItself";
 import "./routesPage.css";
 
 // ---- the address ------------------------------------------------------------
@@ -132,11 +135,13 @@ export function openRoutes(tab?: RoutesTab, opts: { id?: string; title?: string 
 
 // ---- the tabs in the lower bar ----------------------------------------------
 
-/** Saved counts the saved routes; Running the sessions on a route now, the
- * same number its page head says (RunningList `runningCount`). */
+/** Saved counts the saved routes; Running by itself the rows on that page
+ * still going by themselves, the same number its page head says
+ * (RunningByItself `liveCount`; null until the list is read). */
 function useTabCounts(): Record<RoutesTab, number | null> {
   const { data: plans } = useFlightPlans();
-  const running = runningCount(useRunning());
+  const { data: unattended } = useUnattended();
+  const running = unattended ? liveCount(unattended.rows) : null;
   return { saved: plans ? plans.length : null, running, canvas: null };
 }
 
@@ -231,9 +236,9 @@ function SavedTab() {
 
 // ---- Running ------------------------------------------------------------------
 
-/** Every session on a route: Needs you · Working · Finished today (T-045). */
+/** Everything that works or starts without you, with its Stop (T-184). */
 function RunningTab() {
-  return <RunningList />;
+  return <RunningByItself />;
 }
 
 // ---- the page -----------------------------------------------------------------

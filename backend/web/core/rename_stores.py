@@ -362,6 +362,14 @@ def _ideas(old: str, new: str) -> None:
     m.rename_session(old, new)
 
 
+def _unattended_stopped(old: str, new: str) -> None:
+    """Routes › Running by itself's stopped rows (a route taken off, an
+    agent paused) follow the session (core.unattended)."""
+    from backend.web.core import unattended as m
+
+    m.rename_stopped(old, new)
+
+
 def _job_usage(old: str, new: str) -> None:
     """Scheduled job runs: a measured run keeps naming its sessions, so an
     open run never closes early as "gone" (core.job_usage)."""
@@ -741,6 +749,9 @@ def install() -> None:
     register("limit holds", _limit_holds, files=("limit_holds.json",))
     register("couldn't do", _couldnt_do, files=("couldnt_do.json",))
     register("ideas", _ideas, files=("ideas.json",))
+    register(
+        "running by itself", _unattended_stopped, files=("unattended_stopped.json",)
+    )
     register("job usage", _job_usage, files=("job_usage.json",))
     register("router", _router, files=("router.json",))
     register("worker order", _worker_order, files=("worker_order.json",))

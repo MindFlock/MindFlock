@@ -8473,12 +8473,31 @@ def split_off(
 # --------------------------------------------------------------------------- #
 # Ready chains (docs/flights.md "Round 19: a chain starts when you say so")
 # --------------------------------------------------------------------------- #
+#: A body's ``start_on`` for a route a PERSON picked for a session (the
+#: Canvas, a tile's switch popover, the selection bar; SPEC §7.2, OD-25/90):
+#: it starts at once, unless Settings › Experimental "Picked routes wait for
+#: Run" (``wait-run``) is on, when it waits ready for Run as in 0.x. Never
+#: stored: :func:`normalize_start_on` turns it into ``"now"`` or ``"run"``.
+PICKED = "picked"
+
+
+def picked_start_on() -> str:
+    """How a picked route starts on this computer: ``"run"`` while the
+    ``wait-run`` experiment is on, else ``"now"``."""
+    from backend.web.core import experimental
+
+    return "run" if experimental.is_on("wait-run") else "now"
+
+
 def normalize_start_on(raw) -> str:
     """A body's ``start_on``: absent / null / ``""`` is ``"now"`` (today's
-    behaviour); anything outside :data:`START_ON` is 400 ``bad_start_on``."""
+    behaviour); :data:`PICKED` is :func:`picked_start_on`; anything else
+    outside :data:`START_ON` is 400 ``bad_start_on``."""
     if raw is None or raw == "":
         return "now"
     value = str(raw).strip().lower()
+    if value == PICKED:
+        return picked_start_on()
     if value not in START_ON:
         raise FlightError(
             "bad_start_on", 400, "start_on is one of %s" % " | ".join(START_ON)
