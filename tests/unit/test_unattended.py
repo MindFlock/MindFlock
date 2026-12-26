@@ -422,7 +422,10 @@ def test_the_watchdog_raises_one_didnt_start_item_per_schedule(bus, monkeypatch)
             {
                 "armed_at": NOW - 3 * 86400,
                 "history": [
-                    {"at": d + 1} for d in U.due_times(DAILY, NOW - 3 * 86400, NOW)
+                    # Up to the scan's own time: between about 7 and 9 in the
+                    # morning a due time falls inside those two hours.
+                    {"at": d + 1}
+                    for d in U.due_times(DAILY, NOW - 3 * 86400, NOW + 7200)
                 ],
             },
         )
