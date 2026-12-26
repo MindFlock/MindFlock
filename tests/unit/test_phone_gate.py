@@ -14,6 +14,7 @@ import asyncio
 import json
 import time
 import re
+from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
@@ -68,6 +69,8 @@ def _ws(path):
 PINNED_ALLOW_LIST = [
     ("GET", "/m"),
     ("GET", "<static>"),
+    ("GET", "<agent logos>"),
+    ("GET", "<fonts>"),
     ("GET", "/api/decisions"),
     ("POST", "/api/decisions/[^/]+/[^/]+"),
     ("POST", "/api/mobile/phones/[^/]+/revoke"),
@@ -94,6 +97,10 @@ def test_the_answer_only_allow_list_is_short_pinned_and_explained():
         assert len(why) > 8, pattern
         if "mobile" in pattern and "xterm" in pattern:
             pattern = "<static>"
+        elif pattern.startswith("/agents/"):
+            pattern = "<agent logos>"
+        elif pattern.startswith("/fonts/"):
+            pattern = "<fonts>"
         elif "conversation" in pattern:
             pattern = "<session reads>"
         elif pattern.endswith("/terminal"):
@@ -111,6 +118,10 @@ ALLOWED = [
     _http("GET", "/vendor/xterm.js"),
     _http("GET", "/vendor/xterm-addon-fit.js"),
     _http("GET", "/favicon.png"),
+    _http("GET", "/mobile-stack.js"),
+    _http("GET", "/agents/claude.svg"),
+    _http("GET", "/agents/amp.png"),
+    _http("GET", "/fonts/Inter-Regular-latin.woff2"),
     _http("GET", "/api/decisions"),
     _http("POST", "/api/decisions/c1/yes"),
     _http("POST", "/api/mobile/phones/p1/revoke"),
@@ -128,6 +139,19 @@ REFUSED = [
     _http("GET", "/assets/app.js"),
     _http("GET", "/extensions/x/index.html"),
     _http("GET", "/api/flights"),
+    # The logos and fonts folders give out their pictures and type only (T-091).
+    _http("GET", "/agents/PROVENANCE.md"),
+    _http("GET", "/agents/claude.svg.js"),
+    _http("GET", "/agents/x/claude.svg"),
+    _http("GET", "/agents/../api/settings"),
+    _http("GET", "/agents/.svg"),
+    _http("GET", "/agents/claude.svg/x"),
+    _http("POST", "/agents/claude.svg"),
+    _http("GET", "/fonts/SOURCES.txt"),
+    _http("GET", "/fonts/Inter-LICENSE.txt"),
+    _http("GET", "/fonts/x.woff2.map"),
+    _http("GET", "/fonts/../index.html"),
+    _http("DELETE", "/fonts/Inter-Regular-latin.woff2"),
     _http("GET", "/api/browse"),
     _http("GET", "/api/hub"),
     _http("GET", "/api/voice"),
@@ -1958,3 +1982,42 @@ def test_an_answer_only_phone_may_not_widen_a_zone_push_or_change_an_allowance(
             "/api/decisions/%s/%s" % (cards[kind]["id"], op), json={}, headers=BROWSER
         )
         assert r.status_code == 200, (kind, op, r.text)
+
+
+def test_the_logos_and_fonts_widening_reaches_their_pictures_and_type_only():
+    """T-091: the stack's card head draws the agent's logo and the page its
+    type, so an answer-only phone may GET /agents/<picture> and
+    /fonts/<woff2>. Walk every file the app serves (its static folder) and
+    the shared folders they come from: what the two entries let through is
+    exactly those pictures and font files; every other file is as before."""
+    root = Path(pg.__file__).resolve().parents[1] / "static"
+    public = Path(pg.__file__).resolve().parents[3] / "frontend" / "public"
+    paths = set()
+    for base in (root, public):
+        for f in base.rglob("*"):
+            if f.is_file():
+                paths.add("/" + f.relative_to(base).as_posix())
+    assert "/agents/claude.svg" in paths and "/fonts/Inter-Regular-latin.woff2" in paths
+    widened = [
+        (m, re.compile(p))
+        for m, p, _why in pg.ANSWER_ONLY_ALLOWED
+        if p.startswith("/agents/") or p.startswith("/fonts/")
+    ]
+    assert len(widened) == 2
+    through = {p for p in paths if any(rx.fullmatch(p) for _m, rx in widened)}
+    want = {
+        p
+        for p in paths
+        if (
+            p.startswith("/agents/")
+            and p.count("/") == 2
+            and p.endswith((".svg", ".png"))
+        )
+        or (p.startswith("/fonts/") and p.count("/") == 2 and p.endswith(".woff2"))
+    }
+    assert through == want and want
+    # Nothing outside those two folders, and no other kind of file in them.
+    assert all(p.rsplit(".", 1)[-1] in ("svg", "png", "woff2") for p in through)
+    for p in paths - through:
+        if p.startswith(("/agents/", "/fonts/")):
+            assert not pg.answer_only_allowed("http", "GET", p), p

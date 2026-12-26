@@ -32,7 +32,7 @@ describe("the words table", () => {
       idle: ["Awaiting task", "quiet", false],
       ready_to_check: ["Ready to check", "quiet", false],
     });
-    expect(Object.values(ACTION_WORDS)).toEqual(["Answer", "Done", "Carry on", "Retry", "Skip", "Restart", "Open"]);
+    expect(Object.values(ACTION_WORDS)).toEqual(["Answer", "Done", "Carry on", "Run it again", "Skip", "Restart", "Open"]);
     // No action word carries an ellipsis: that is the call site's, when the
     // button opens a further choice.
     for (const w of Object.values(ACTION_WORDS)) expect(w).not.toMatch(/…|\.\.\./);

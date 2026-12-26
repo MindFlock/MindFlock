@@ -9,7 +9,8 @@
  *   Density           Comfortable · Compact (state/density.ts, ui.density)
  *   Motion & comfort  Reduce motion · Birds on the Canvas · Idle flock after
  *                     · Take a break after
- *   Layout            Sidebar and Tile head: the Customize window's pages
+ *   Layout            Sidebar · Tile head · Bars: the layout editors
+ *                     themselves (Layout.tsx, T-070)
  *   Optional items    the removed display items, back as switches that
  *                     start off (AppearanceLayout.tsx, T-162)
  *   Terminal          Font size · Scroll speed on desktop · on the phone
@@ -43,7 +44,6 @@ import { useUi } from "../../../state/store";
 import type { ScreenProps } from "../SettingsDialog";
 import { InfoTip } from "../../InfoTip";
 import { DENSITIES, DENSITY_LABELS, setDensity, useDensity, type Density } from "../../../state/density";
-import { Button } from "../../ui/Button";
 import { Card } from "../../ui/Card";
 import { Field } from "../../ui/Field";
 import { Row } from "../../ui/Row";
@@ -51,6 +51,7 @@ import { Segment } from "../../ui/Segment";
 import { Switch } from "../../ui/Switch";
 import { savedAt, SettingNumberRow } from "../rows";
 import { OptionalItemsCard } from "./AppearanceLayout";
+import { LayoutCards } from "./Layout";
 
 /* The aviary, in the order theme.css defines it: the quiet sets, then round the
    color wheel by the hue the window wears. Where a name exists in both
@@ -311,7 +312,7 @@ export function Appearance(_: ScreenProps) {
         <IdleFlockRow />
         <TakeABreakRow />
       </Card>
-      <LayoutCard />
+      <LayoutCards />
       <OptionalItemsCard />
       <Card title="Terminal">
         <TerminalFontSizeRow />
@@ -345,30 +346,6 @@ function DensityRow() {
         options={DENSITIES.map((k) => ({ value: k, label: DENSITY_LABELS[k] }))}
       />
     </Row>
-  );
-}
-
-/** Layout: the Customize window's two pages, each opened on its own. */
-function LayoutCard() {
-  const openDialogFor = useUi((s) => s.openDialogFor);
-  const setPage = useUi((s) => s.setCustomizePage);
-  const open = (page: "sidebar" | "pane") => {
-    setPage(page);
-    openDialogFor("customize");
-  };
-  return (
-    <Card title="Layout">
-      <Row id="appearance-layout-sidebar" label="Sidebar" help="Which bars it shows, and in what order">
-        <Button size="sm" variant="quiet" onClick={() => open("sidebar")}>
-          Customize…
-        </Button>
-      </Row>
-      <Row id="appearance-layout-tile" label="Tile head" help="The tabs and buttons along the top of a session tile">
-        <Button size="sm" variant="quiet" onClick={() => open("pane")}>
-          Customize…
-        </Button>
-      </Row>
-    </Card>
   );
 }
 

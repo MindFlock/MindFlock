@@ -47,7 +47,7 @@ import { agentName } from "../../lib/agentNames";
 import { firstLine } from "../../lib/format";
 import { taskLineOf } from "../sidebar/TaskLine";
 import { windowName } from "../../lib/windowName";
-import { HEAD_ID, NODE_H, NODE_W, TILE, canFollow, chainColor, inPortOf, isBranchRow, moveNodes, snapPos, type ChainGraph, type GraphNode, type GraphWire } from "../../lib/skyGraph";
+import { BIRD_W, HEAD_ID, NODE_H, NODE_W, TILE, canFollow, chainColor, inPortOf, isBranchRow, moveNodes, snapPos, type ChainGraph, type GraphNode, type GraphWire } from "../../lib/skyGraph";
 import { chainOrder, isStopNode, type ClickMods } from "../../lib/skySelect";
 import type { Pos } from "../../lib/skyLayout";
 import { haltMark } from "../../lib/stopEditing";
@@ -1001,7 +1001,7 @@ export function SkyChain(p: SkyChainProps): JSX.Element {
           </span>
         ) : null,
       )}
-      {birdOn && p.bird && <BirdMarker tone={p.bird.tone} x={birdOn.x + birdOn.w / 2} y={birdOn.y} size={22} label={"The route is at “" + (birdOn.id === HEAD_ID ? head.title : birdOn.node.title) + "”"} className="sky-chain-bird" />}
+      {birdOn && p.bird && <BirdMarker tone={p.bird.tone} x={birdOn.x + birdOn.w / 2} y={birdOn.y} size={BIRD_W} label={"The route is at “" + (birdOn.id === HEAD_ID ? head.title : birdOn.node.title) + "”"} className="sky-chain-bird" />}
     </div>
   );
 }

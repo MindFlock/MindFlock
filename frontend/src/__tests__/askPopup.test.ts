@@ -322,12 +322,13 @@ describe("askSuppressed: the open / suppress rules", () => {
     expect(useUi.getState().dialogTarget).toBe("s");
   });
 
-  it("the pop-up is a centred `.modal`, keeps Esc in the capture phase, ignores backdrop presses and waits for quiet keys", () => {
+  it("the pop-up is a centred `.modal`, keeps Esc in the capture phase, ignores backdrop presses, and never opens by itself", () => {
     const c = code("components/dialogs/AskDialog.tsx");
     expect(c).toMatch(/<Modal[\s\S]*?escapeCapture[\s\S]*?closeOnBackdrop=\{false\}/);
     expect(c).not.toContain("top-dialog");
-    expect(c).toContain("KEYS_QUIET_MS");
-    expect(c).toMatch(/requestIdleCallback/);
+    // No opening by itself (SPEC §6.6.1): the corner card is that door.
+    expect(c).not.toContain("KEYS_QUIET_MS");
+    expect(c).not.toMatch(/requestIdleCallback/);
     expect(code("App.tsx")).toContain("<AskDialog />");
   });
 });
@@ -761,10 +762,11 @@ describe("voice: the pop-up is the one hands-free entry", () => {
     expect(d.active).toBe(false);
   });
 
-  it("the mic routes to the pop-up's ask, and leaves read-outs to it while it is on", () => {
+  it("the mic routes to the pop-up's ask, and reads a dialog out itself (the pop-up no longer opens by itself)", () => {
     const mic = code("components/TopBarMic.tsx");
     expect(mic).toMatch(/const ask = askVoice\(\);\s*if \(ask && !opts\.title && \(!into \|\| into === ask\.field\(\)\)\)/);
-    expect(mic).toMatch(/env\.new === "clarify" && !askPopupOn\(\)/);
+    expect(mic).toContain('else if (env.new === "clarify") void hands.current?.dialog(env.session);');
+    expect(mic).not.toContain("askPopupOn");
     // A reply's question never opens the pop-up: the mic listens itself
     // (for a prompt it sent), and a Reply meanwhile waits for the read-out.
     expect(mic).toContain("asksSaid.set(title, { done: said, at: Date.now() });");

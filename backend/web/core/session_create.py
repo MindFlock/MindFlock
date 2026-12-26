@@ -2536,6 +2536,14 @@ async def _create_gated(
     err_resp, ctx = await preflight(payload)
     if err_resp is not None:
         return err_resp, ""
+    # No room here for an automatic start: a device of yours with room may
+    # take it (core.placement_apply.place_held, SPEC §13.1 step 1). None =
+    # it starts or waits here, as before (always so with one computer).
+    from backend.web.core import placement_apply as _placement_apply
+
+    placed = await _placement_apply.place_held(payload, kind=kind)
+    if placed is not None:
+        return placed, ""
     async with _gate_lock():
         if title:
             refusal = _title_refusal(title)

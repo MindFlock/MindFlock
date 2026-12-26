@@ -78,7 +78,7 @@ describe("1. a route running on its own", () => {
     const h = G.runChip(halted());
     expect(h).toMatchObject({ label: "Step failed", tone: "broken" });
     expect(h.title).toContain("3 tests red");
-    expect(h.title).toContain("Retry");
+    expect(h.title).toContain("Run it again or Skip it on the stop.");
     // Round 5: the session chip's words for the same states.
     expect(G.runChip(flight({ state: "paused", reason: "" }))).toMatchObject({ label: "Paused by you", tone: "muted" });
     expect(G.runChip(flight({ state: "paused", reason: "stop removed" }))).toMatchObject({ label: "Paused", tone: "muted" });
@@ -122,7 +122,7 @@ describe("1. a route running on its own", () => {
     expect(html).toMatch(/class="fl-box-chip skl-chip skl-free-chip tone-broken" data-run="halted" title="Step failed at “Fix it” — [^"]*3 tests red/);
     expect(html).toContain(">Step failed<");
     expect(html).not.toContain(">Paused<");
-    expect(html).toContain(">Retry<");
+    expect(html).toContain(">Run it again<");
     expect(html).toContain(">Skip<");
     const src = code("components/flights/GroundedLine.tsx");
     expect(src).toContain("renderInBox={running ? parts.renderInBox : undefined}");

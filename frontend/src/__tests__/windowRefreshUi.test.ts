@@ -1,4 +1,5 @@
-/** Settings → Agent CLI → the window-refresh block.
+/** Settings › Accounts & limits › Spending → the window-refresh block
+ * (Keep usage windows warm; in Agents until T-073).
  *
  * Moved from tests/unit/test_window_refresh.py, which grepped the built
  * bundle. The /api/window-refresh route the block reads and writes is a
@@ -8,12 +9,14 @@
 import { describe, expect, it } from "vitest";
 import { src, tagsWithId } from "./sourceText";
 
-const CODING = src("components/settings/screens/CodingCli.tsx");
+const CODING = src("components/settings/screens/accounts/WindowRefresh.tsx");
+const SPENDING = src("components/settings/screens/Spending.tsx");
 
 describe("the window-refresh settings block", () => {
-  it("is its own WindowRefresh component, mounted on the Agent CLI screen", () => {
-    expect(CODING).toContain("function WindowRefresh()");
-    expect(CODING).toContain("<WindowRefresh />");
+  it("is its own WindowRefresh component, mounted in Spending (not Agents any more)", () => {
+    expect(CODING).toContain("export function WindowRefresh()");
+    expect(SPENDING).toContain("<WindowRefresh />");
+    expect(src("components/settings/screens/CodingCli.tsx")).not.toContain("<WindowRefresh />");
   });
 
   it.each(["wr-enabled", "wr-interval", "wr-anchor", "wr-providers", "wr-status"])("has its %s control", (id) => {
@@ -35,7 +38,7 @@ describe("the window-refresh settings block", () => {
 
 describe("Keep usage windows warm names agents by product (polish pass 3, area c)", () => {
   it("labels each checkbox and the next-refresh line with agentName, not the CLI id", () => {
-    const cli = src("components/settings/screens/CodingCli.tsx");
+    const cli = CODING;
     expect(cli).toContain('agentName(o.name) + ": next ~"');
     expect(cli).toContain("{agentName(o.name) +");
     expect(cli).not.toContain("{o.name +");

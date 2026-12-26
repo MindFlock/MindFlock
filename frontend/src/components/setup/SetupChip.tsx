@@ -24,6 +24,7 @@
  * count as done and the checklist is re-read with a fresh doctor run, so the
  * agent row never sits beside a running agent. */
 
+import { useDispatch } from "../dispatch/dispatchStore";
 import { useEffect, useState, useSyncExternalStore, type CSSProperties } from "react";
 import { Icon } from "../../icons";
 import { useNeedsYouCount } from "../../lib/needsYou";
@@ -149,20 +150,37 @@ function useNotifyState(): string {
   return st;
 }
 
-/** Ask once, the first time something needs you (SPEC §10.2). */
+const NUDGE_TOAST = "notify-nudge";
+
+/** Ask once, the first time something needs you (SPEC §10.2) — on Needs you
+ * or Terminals, so the toast covers neither the Canvas's map nor a Settings
+ * page (setupModel `shouldNudge`); elsewhere it waits until you get there. */
 function useNotifyNudge(): void {
   const needs = useNeedsYouCount();
+  const view = useUi((s) => s.view);
+  const openDialog = useUi((s) => s.openDialog);
+  // Dispatch's docked panel has its writing box in the toast's corner.
+  const panel = useDispatch((s) => s.panelOpen);
+  const dialog = openDialog || (panel ? "dispatch" : null);
   useEffect(() => {
-    if (!shouldNudge({ needs, notif: notifyState(), asked: readFlag(NUDGE_ASKED_KEY) })) return;
+    if (!shouldNudge({ needs, notif: notifyState(), asked: readFlag(NUDGE_ASKED_KEY), view, dialog })) return;
     writeFlag(NUDGE_ASKED_KEY, true);
     toastStore.show({
+      id: NUDGE_TOAST,
       icon: "bell",
       title: NUDGE_TITLE,
       message: NUDGE_WORDS + " " + NUDGE_ACTION + ".",
       action: { label: NUDGE_BUTTON, onRun: () => void turnOnNotifications() },
       duration: 15_000,
     });
-  }, [needs]);
+  }, [needs, view, dialog]);
+  // Showing already as the panel opens: it steps aside, and asks again once
+  // the panel is closed.
+  useEffect(() => {
+    if (!panel || !toastStore.shown().some((t) => t.id === NUDGE_TOAST)) return;
+    toastStore.dismiss(NUDGE_TOAST);
+    writeFlag(NUDGE_ASKED_KEY, false);
+  }, [panel]);
 }
 
 // ---------------------------------------------------------------------------

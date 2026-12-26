@@ -23,8 +23,8 @@
  * see it, and leaving returns to the card.
  *
  * A section's content is its screens (SettingsDialog.tsx SCREENS), one under
- * the other, or, for a section with no screen of its own (Keyboard, New work,
- * Routes & checks), its registry rows (SectionRows.tsx) and a button to where
+ * the other, or, for a section with no screen of its own (New work, Routes &
+ * checks), its registry rows (SectionRows.tsx) and a button to where
  * the rest is edited. Every section is always in the nav; there is no basic
  * mode (SPEC §9.1). */
 
@@ -113,12 +113,6 @@ function PageHead({ crumb, title, lede, help }: { crumb: React.ReactNode; title:
 /** The doors of the sections whose editor lives elsewhere: a card that
  * leads the section's registry rows. */
 const DOORS: Record<SettingsDoor, { card: string; label: string; line: string; button: string }> = {
-  keyboard: {
-    card: "Shortcuts",
-    label: "Change a shortcut",
-    line: "Click one in the shortcut sheet to change it; each has its own reset",
-    button: "Open the shortcut sheet",
-  },
   incoming: {
     card: "Where new work comes from",
     label: "Sources",
@@ -207,8 +201,7 @@ export function SettingsPage({ onOpenSysLogsPane }: { onOpenSysLogsPane?: () => 
   };
 
   const openDoor = (d: SettingsDoor) => {
-    if (d === "keyboard") openDialogFor("shortcuts");
-    else if (d === "incoming") openDialogFor("intake");
+    if (d === "incoming") openDialogFor("intake");
     else {
       closeDialog();
       openRoutesView();
@@ -218,7 +211,7 @@ export function SettingsPage({ onOpenSysLogsPane }: { onOpenSysLogsPane?: () => 
   const surfaceDoors: Partial<Record<SettingDef["editor_surface"], SurfaceDoor>> = {
     incoming: { label: "Edit in Incoming", open: () => openDoor("incoming") },
     routes: { label: "Open Routes", open: () => openDoor("routes") },
-    keyboard: { label: "Open the sheet", open: () => openDoor("keyboard") },
+    keyboard: { label: "Open", open: () => go("keyboard") },
     layout: { label: "Customize…", open: () => openDialogFor("customize") },
     accounts: { label: "Open", open: () => go("accounts") },
     project: { label: "Open", open: () => go("projects-git") },

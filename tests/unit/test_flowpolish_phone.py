@@ -268,7 +268,7 @@ def test_route_actions_per_state():
         rows, "rows.map(routeModel)"
     )
     # Round 5: a CI failure leads with the agent's fix, Retry beside it.
-    assert _labels(halt) == ["Let the agent fix it", "Retry", "Skip"]
+    assert _labels(halt) == ["Let the agent fix it", "Run it again", "Skip"]
     assert halt["head"] == "Route “Ticket to PR” · Step failed at CI checks"
     # The reason in the server's words, without the stop's name in front.
     assert halt["detail"] == "Failed: 2 red"

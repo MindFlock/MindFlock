@@ -44,8 +44,12 @@ ICONS = (
     "check",
     "chev-l",
     "chev-r",
+    "idea",
+    "mic",
     "more",
     "plus",
+    "schedule",
+    "send",
     "st-asks",
     "st-failed",
     "st-idle",
@@ -55,6 +59,25 @@ ICONS = (
     "st-review",
     "st-waiting",
     "st-working",
+    # The card on the stack (mobile-stack.js, T-091): its kind when it is
+    # about no session, Look at, the two buttons, the overlap, the folds.
+    "chev-d",
+    "external",
+    "k-account",
+    "k-failed",
+    "k-followup",
+    "k-move",
+    "k-paused",
+    "k-permission",
+    "k-plan",
+    "k-question",
+    "k-review",
+    "k-ship",
+    "k-stop",
+    "merge",
+    "push",
+    "send-back",
+    "x",
 )
 
 CSS_BEGIN = "/* tokens:begin (scripts/phone_shared.py --write copies these from frontend/src/styles/tokens.css; do not edit) */\n"

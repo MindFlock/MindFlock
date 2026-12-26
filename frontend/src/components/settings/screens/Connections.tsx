@@ -1,15 +1,18 @@
-/** Settings → Connections: THE dashboard of every outside thing MindFlock
- * talks to — agents, GitHub, ticket trackers, your devices / phone /
- * people, the MCP, databases, ntfy, extensions. One row each, three states
- * (connected / needs attention / off), one action and one Test per row, and
- * the fix command with Copy when there is one.
+/** Settings › Health › What MindFlock talks to (SPEC §9.3; the screen key
+ * stays "connections"): every outside thing MindFlock talks to — agents,
+ * GitHub, ticket trackers, your devices / phone / people, the MCP,
+ * databases, ntfy, extensions. One row each, three states (connected / needs
+ * attention / off) shown as a word with a status icon, one action and one
+ * Test per row, and the fix command with Copy when there is one.
  *
- * It leads with what the person USES — their default agent, GitHub, their
- * ticket tracker ("What you use", which is also what the header counts, in
- * both modes). Every other agent CLI found on the machine sits folded under
- * "Other agents" with neutral pills: an agent you never set up is "Not set
- * up", not a warning. The rest (devices, orchestration, databases, phone
- * push, extensions, system) is the Advanced fold, as before.
+ * Health opens on its live summary ("3 connected · 0 need attention",
+ * HealthSummary), counted over what the person USES — their default agent,
+ * GitHub, their ticket tracker — and the tools this computer needs, with
+ * "Install everything missing" beside it when something is. The card shows
+ * those rows; every other agent CLI found on the machine (neutral words: an
+ * agent you never set up is "Not set up", not a warning) and the rest
+ * (devices, orchestration, databases, phone push, extensions, system) sit in
+ * its More options fold.
  *
  * The server builds the rows (backend/web/addons/connections.py); this
  * renders what it gets, grouped by `kind`. It refreshes every 30 s while open
@@ -35,9 +38,11 @@ import { InstallMissing } from "../../dialogs/InstallTerminal";
 import { agentName } from "../../../lib/agentNames";
 import { reprobeDoctor, useDoctor } from "../../../state/queries";
 import { refreshSetup } from "../../setup/useSetup";
-import { AdvancedFold } from "../settingsMode";
+import { isRequiredCheck } from "../../setup/setupModel";
+import { Card } from "../../ui/Card";
+import { Button } from "../../ui/Button";
 import "./connections.css";
-import { Icon } from "../../../icons";
+import { Icon, type IconName } from "../../../icons";
 
 /** Dispatch after anything that changes a connection (a sign-in, a saved
  * token, a test elsewhere) so an open Connections screen re-reads at once. */
@@ -229,6 +234,37 @@ export function summaryLine(rows: Array<{ status?: string }>): string {
   for (const r of rows) n[rowStatus(r)] += 1;
   const need = n.needs_attention === 1 ? "needs" : "need";
   return `${n.connected} connected · ${n.needs_attention} ${need} attention · ${n.off} off`;
+}
+
+/** The status icon beside a row's word, by tone (none for off and neutral). */
+export const STATE_ICON: Partial<Record<ShownStatus["tone"], IconName>> = {
+  connected: "st-landed",
+  needs_attention: "st-asks",
+};
+
+/** Health's live summary (SPEC §9.3): "3 connected · 0 need attention", over
+ * what you use (the default agent, GitHub, your trackers) and the tools this
+ * computer needs. A required tool that is missing needs attention too; a
+ * connection you never set up is counted apart ("· 1 not set up"), never as a
+ * problem. */
+const AGENT_CHECKS = new Set(["agent-cli", "agent-auth"]);
+
+export function healthSummary(
+  core: ReadonlyArray<{ status?: string }>,
+  checks: ReadonlyArray<{ status?: string; required?: boolean; id?: string }> = []
+): { text: string; need: number; connected: number; off: number } {
+  const n = { connected: 0, needs_attention: 0, off: 0 };
+  for (const r of core) n[rowStatus(r)] += 1;
+  // The agent's CLI and sign-in checks are the agent row's own state: count
+  // them once, on the row.
+  const missing = checks.filter(
+    (c) => c.status === "fail" && isRequiredCheck(c) && !AGENT_CHECKS.has(String(c.id || ""))
+  ).length;
+  const need = n.needs_attention + missing;
+  const text =
+    `${n.connected} connected · ${need} ${need === 1 ? "needs" : "need"} attention` +
+    (n.off ? ` · ${n.off} not set up` : "");
+  return { text, need, connected: n.connected, off: n.off };
 }
 
 export interface TestOutcome {
@@ -477,7 +513,14 @@ export function ConnectionRowView({
           </div>
         )}
       </div>
-      <span className={"conn-pill conn-" + shown.tone}>{shown.pill}</span>
+      <span className="conn-state">
+        {/* Colour only in the status icon (SPEC §4.3): green connected,
+            amber needs attention; off and "not your concern" have none. */}
+        {STATE_ICON[shown.tone] ? (
+          <Icon name={STATE_ICON[shown.tone] as IconName} size={12} className={"conn-ico conn-ico-" + shown.tone} />
+        ) : null}
+        <span className={"conn-pill conn-" + shown.tone}>{shown.pill}</span>
+      </span>
       <div className="conn-actions">
         {showTest && (
           <button type="button" className="test-btn conn-test" disabled={testing} onClick={onTest}>
@@ -573,10 +616,9 @@ export function Connections({ gotoScreen }: ScreenProps) {
   const { core, otherAgents, rest } = conns ? splitRows(conns) : { core: [], otherAgents: [], rest: [] };
   const more = groupRows(rest);
   const { here: otherHere, installable } = otherAgentsView(otherAgents);
-  // The count is "what you use" in BOTH modes, so it means one thing: an
-  // agent CLI or a device row nobody asked about never reads as "needs
-  // attention" up here, and advanced mode shows the same numbers.
-  const counted = conns ? core : null;
+  // A card shows at most 6 rows (SPEC §9.1); a seventh tracker goes in the fold.
+  const shownCore = core.slice(0, CORE_ROWS);
+  const foldedCore = core.slice(CORE_ROWS);
   const renderRow = (c: ConnectionRow) => (
     <ConnectionRowView
       key={c.id || c.name}
@@ -594,65 +636,115 @@ export function Connections({ gotoScreen }: ScreenProps) {
       {g.rows.map(renderRow)}
     </section>
   );
+  const foldCount = foldedCore.length + otherHere.length + rest.length;
+  const foldWhat = [foldedCore.length ? "More trackers" : "", otherHere.length ? "Other agents" : "", ...more.map((g) => g.label)]
+    .filter(Boolean)
+    .join(", ");
 
   return (
     <>
       {/* The counts as a plain line, not a shouted caps title; no "Connect
           sets one up" line — the buttons say what they do. */}
-      <p className="set-hint conn-summary" data-tour="settings-status">
-        <span id="settings-connections-summary">{counted ? summaryLine(counted) : ""}</span>
-      </p>
-      {/* Where most non-programmers looked first for "connect our Jira" (the
-          usability study, U1): the tracker's sources and auto-start live in
-          Incoming work, so say so here and open it. */}
-      <p className="set-hint" id="connections-incoming-door">
-        Tickets, PRs and issues come in through Incoming work —{" "}
-        <button type="button" className="linklike" onClick={() => deps.openDialogFor("intake", "tickets")}>
-          Connect a tracker ›
-        </button>
-      </p>
-      <div id="settings-connections-list" className="conn-list">
-        {error ? (
-          <p className="error">{error}</p>
-        ) : conns === null ? (
-          <p className="set-hint">Checking…</p>
-        ) : (
-          <>
-            {core.length ? (
-              <section className="conn-group" data-kind="core" id="connections-core">
-                <h4 className="conn-group-title">What you use</h4>
-                {core.map(renderRow)}
-              </section>
-            ) : null}
-            {otherHere.length ? (
-              // A plain fold, not AdvancedFold: it stays visible (closed) in
-              // basic mode — "can I use Codex too?" is a basic question.
-              <details className="pr-advanced set-adv-fold" id="connections-other-agents">
-                <summary>{`Other agents on this computer (${otherHere.length})`}</summary>
-                <div className="pr-advanced-body set-adv-fold-body">
-                  <p className="set-hint">Only if you want to try another agent. Nothing here needs fixing.</p>
-                  {otherHere.map(renderRow)}
-                </div>
-              </details>
-            ) : null}
-            {installable ? (
-              <p className="set-hint" id="connections-installable">
-                {installableLine(installable)}{" "}
-                <button type="button" className="linklike" data-goto-screen="coding" onClick={() => deps.gotoScreen("coding")}>
-                  Set one up in Agents ›
-                </button>
-              </p>
-            ) : null}
-            {more.length ? (
-              // Folded even in advanced mode: the rows above are what you
-              // use; these are there when you go looking.
-              <AdvancedFold id="connections-advanced" summary="More connections" defaultOpen={false}>
-                {more.map(renderGroup)}
-              </AdvancedFold>
-            ) : null}
-          </>
-        )}
-      </div>
+      <HealthSummary core={conns ? core : null} />
+      <Card
+        id="health-connections"
+        className="health-conns"
+        title="What MindFlock talks to"
+        // Where most non-programmers looked first for "connect our Jira" (the
+        // usability study, U1): the tracker's sources and auto-start live in
+        // Incoming work, so say so here and open it.
+        action={
+          <Button size="sm" variant="quiet" id="connections-incoming-door" title="Tickets, PRs and issues come in through Incoming work" onClick={() => deps.openDialogFor("intake", "tickets")}>
+            Connect a tracker ›
+          </Button>
+        }
+        more={
+          foldCount
+            ? {
+                count: foldCount,
+                summary: foldWhat,
+                children: (
+                  // The rows above are what you use; these are there when you
+                  // go looking ("can I use Codex too?", the MCP, databases).
+                  <div id="connections-advanced" className="conn-fold">
+                    {foldedCore.length ? (
+                      <section className="conn-group" data-kind="core-more">
+                        <h4 className="conn-group-title">More trackers</h4>
+                        {foldedCore.map(renderRow)}
+                      </section>
+                    ) : null}
+                    {otherHere.length ? (
+                      <section className="conn-group" data-kind="other-agents" id="connections-other-agents">
+                        <h4 className="conn-group-title">{`Other agents on this computer (${otherHere.length})`}</h4>
+                        <p className="set-hint conn-group-hint">Only if you want to try another agent. Nothing here needs fixing.</p>
+                        {otherHere.map(renderRow)}
+                      </section>
+                    ) : null}
+                    {more.map(renderGroup)}
+                  </div>
+                ),
+              }
+            : undefined
+        }
+      >
+        <div id="settings-connections-list" className="conn-list">
+          {error ? (
+            <p className="error conn-note">{error}</p>
+          ) : conns === null ? (
+            <p className="set-hint conn-note">Checking…</p>
+          ) : (
+            <>
+              {shownCore.length ? (
+                <section className="conn-group" data-kind="core" id="connections-core">
+                  {shownCore.map(renderRow)}
+                </section>
+              ) : null}
+              {installable ? (
+                <p className="set-hint conn-note" id="connections-installable">
+                  {installableLine(installable)}{" "}
+                  <button type="button" className="linklike" data-goto-screen="coding" onClick={() => deps.gotoScreen("coding")}>
+                    Set one up in Agents ›
+                  </button>
+                </p>
+              ) : null}
+            </>
+          )}
+        </div>
+      </Card>
     </>
+  );
+}
+
+/** Rows "What MindFlock talks to" shows before its More options fold. */
+export const CORE_ROWS = 6;
+
+/** Health's summary line, live (SPEC §9.3), with the one button that fixes
+ * what is missing on this computer: "Install everything missing" (the
+ * doctor's install plan, the same window as the setup checklist's step ①).
+ * It reads the shared doctor payload, so Tools on this computer's Re-check
+ * and an install both update it. */
+export function HealthSummary({ core }: { core: ConnectionRow[] | null }) {
+  const { data: doctor } = useDoctor();
+  const steps = doctor?.install?.steps || [];
+  const sum = core ? healthSummary(core, doctor?.checks || []) : null;
+  const done = () => {
+    void reprobeDoctor().catch(() => undefined);
+    void refreshSetup(true);
+    notifyConnectionsChanged();
+  };
+  return (
+    <div className="health-summary" id="health-summary" data-need={sum ? sum.need : undefined}>
+      <p className="set-hint conn-summary" data-tour="settings-status">
+        {sum ? (
+          <Icon name={sum.need ? "st-asks" : "st-landed"} size={14} className={"conn-ico conn-ico-" + (sum.need ? "needs_attention" : "connected")} />
+        ) : null}
+        <span id="settings-connections-summary">{sum ? sum.text : "Checking…"}</span>
+      </p>
+      {steps.length ? (
+        <div className="health-install">
+          <InstallMissing steps={steps} onDone={done} />
+        </div>
+      ) : null}
+    </div>
   );
 }

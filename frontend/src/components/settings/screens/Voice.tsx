@@ -7,35 +7,33 @@
  * fresh install talks with no model download. Local models (faster-whisper /
  * piper) or an OpenAI-compatible host replace it only when someone picks one.
  *
- * In order: the intro; **Recognition** and **Voice** (the server's engine for
- * each, with the server's readiness line under it — `#voice-engines`, where
- * the mic and the phone page deep-link — and, under Recognition, the
- * one-click local-models installer when the built-in recognizer is basic or
- * local models are picked but missing; once local recognition streams, the
- * **Live words** row: which engine types the words — Moonshine or whisper —
- * and the one-click "Install fast recognition (Moonshine)" when it is
- * missing); **Assistant** (`#voice-assistant`, once the server reports its
- * built-in Kokoro voice: the talk level — `voice.assistant_talk` —, the
- * assistant's voice — `voice.assistant_voice`, from
- * GET /api/voice/voices?engine=kokoro, with ▶ to hear the picked one — and
- * its model, `voice.assistant_model`, plus the one-click "Install the
- * built-in voice" while Kokoro is missing); **On the phone page**, where the
- * phone page runs each (`voice.stt` / `voice.tts`, phone | server); **This
- * computer's mic** (per-browser prefs);
- * **Voice words** (`voice.words`, ./VoiceWords.tsx); **Permission dialogs** (the approve-by-voice switch); **Try it** (speak a
- * sentence, hear three seconds back); **Privacy**.
- *
- * Built only from the shared Settings pieces, like every other screen: a
- * `.set-section` per concern under a `.set-section-title`, each field a
- * `.set-row` (label, control, hint), the switch a `.set-switch-row`, and the
- * installer and the Try-it buttons General's action rows (`.onboarding-action`:
- * label and hint left, button right), their progress and results in the hint.
+ * Settings' cards and rows (ui/Card, ui/Row, T-061), at most 6 rows a card
+ * before its More options, in SPEC §9.3's order (T-069):
+ *  - **Engines** (`#voice-engines`, where the mic and the phone page
+ *    deep-link): Recognition and Voice, each the server's engine with its
+ *    readiness verdict in words (the server's sentence is its ⓘ), then the
+ *    ONE installer row (`pickInstall`): local models, fast recognition
+ *    (Moonshine) or the built-in voice (Kokoro), whichever would go in now —
+ *    they share one server installer that runs one at a time. More options:
+ *    each engine's server, key, model and voice name, the Live words row
+ *    (which engine types the words) and the note on your own model server.
+ *  - **Assistant** (`#voice-assistant`, once the server reports its built-in
+ *    Kokoro voice): the talk level, its voice with ▶ to hear it, its model.
+ *  - **This computer's mic** (`#voice-mic`, "This browser": per-browser
+ *    prefs): read replies aloud, push to talk, the wake word; More options:
+ *    spoken confirmations, sounds, how dictation works.
+ *  - **On the phone** (`#voice-phone`): where the phone page runs each
+ *    (`voice.stt` / `voice.tts`, phone | server).
+ *  - **Voice words ›** and **Say it as ›**: drill-ins, their own pages
+ *    (./VoiceWords.tsx, ./Pronounce.tsx), rows at the section's foot.
+ *  - **Approve by voice** (`#voice-approve-card`), **Try it** (`#voice-try`:
+ *    speak a sentence, hear three seconds back), then the privacy notes.
  *
  * The fields save through the regular settings model (POST /api/settings
  * {voice}); GET /api/voice?warm=0 — the server's offline verdict on the saved
  * fields, plus what the built-in engine has (`system`, absent on an older
- * server) — is re-read after every save. This used to be the bottom of the
- * phone screen (Mobile.tsx keeps a one-line pointer, `#mobile-voice`). */
+ * server) — is re-read after every save (`useVoiceView`, shared with the
+ * drill-ins). The phone screen keeps a one-line pointer here, `#mobile-voice`. */
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { api, apiRaw } from "../../../api/client";
@@ -48,12 +46,16 @@ import { MIC_CONSTRAINTS } from "../../../lib/voiceMic";
 import { onWakeStatus, wakeStatus, wakeSwitchHint, wakeSwitchLabel } from "../../../lib/wakeWord";
 import { applyVoiceView, quoted } from "../../../lib/voiceWords";
 import { useVoiceWords } from "../../../lib/useVoiceWords";
-import { VoiceWordsBlock } from "./VoiceWords";
-import { PronounceBlock } from "./Pronounce";
 import type { ScreenProps } from "../SettingsDialog";
 import { SECRET_MASK, SettingField, useSettings, type SettingsModel } from "../useSettings";
-import { AdvancedFold } from "../settingsMode";
 import { InfoTip } from "../../InfoTip";
+import { Button } from "../../ui/Button";
+import { Card } from "../../ui/Card";
+import { Chip } from "../../ui/Chip";
+import { Picker } from "../../ui/Picker";
+import { Row } from "../../ui/Row";
+import { Segment } from "../../ui/Segment";
+import { Switch } from "../../ui/Switch";
 import "./voice.css";
 import { Icon } from "../../../icons";
 
@@ -335,16 +337,12 @@ export function Voice(p: ScreenProps) {
   return <VoiceSection active={p.active} />;
 }
 
-/** The screen's live state: the settings document (every field saves on its
- * own, like the rest of Settings) and the server's verdict, re-read after
- * each save because it is about the saved fields. */
-export function VoiceSection({ active }: { active: boolean }) {
-  const model = useSettings();
+/** GET /api/voice?warm=0 while `active`: the server's verdict on the saved
+ * fields, re-read whenever `doc` (the settings document, a new object on
+ * every save) or `reread` changes. Voice and its drill-ins (Voice words, Say
+ * it as) read it the same way. */
+export function useVoiceView(active: boolean, doc: unknown, reread = 0): VoiceView | null {
   const [view, setView] = useState<VoiceView | null>(null);
-  // Bumped after an install finishes: re-read the verdict even when the
-  // settings doc came back unchanged.
-  const [reread, setReread] = useState(0);
-  const doc = model.settings;
   useEffect(() => {
     if (!active) return;
     let live = true;
@@ -364,9 +362,19 @@ export function VoiceSection({ active }: { active: boolean }) {
     return () => {
       live = false;
     };
-    // `doc` changes identity on every save, which is exactly when the verdict
-    // may change.
   }, [active, doc, reread]);
+  return view;
+}
+
+/** The screen's live state: the settings document (every field saves on its
+ * own, like the rest of Settings) and the server's verdict, re-read after
+ * each save because it is about the saved fields. */
+export function VoiceSection({ active }: { active: boolean }) {
+  const model = useSettings();
+  // Bumped after an install finishes: re-read the verdict even when the
+  // settings doc came back unchanged.
+  const [reread, setReread] = useState(0);
+  const view = useVoiceView(active, model.settings, reread);
 
   const [installSupported, setInstallSupported] = useState(false);
   const [installStatus, setInstallStatus] = useState<InstallStatus>({ state: "idle" });
@@ -468,7 +476,13 @@ export function VoiceSection({ active }: { active: boolean }) {
 
 /** The screen's markup, given the model and the server's verdict (so a test
  * can render it without a dialog or a fetch). `tryRow` defaults to the
- * buttons with no live handlers' state. */
+ * buttons with no live handlers' state.
+ *
+ * Cards in SPEC §9.3's order: Engines (with the one installer), Assistant,
+ * This computer's mic, On the phone, Approve by voice, Try it; Voice words
+ * and Say it as are drill-ins at the section's foot (SettingsDialog). No
+ * card shows more than 6 rows: server, key and model fields, the live words
+ * and your own model server wait in Engines' More options. */
 export function VoiceSectionView({
   model,
   view,
@@ -483,90 +497,72 @@ export function VoiceSectionView({
   onClearKey(kind: VoiceKind): void;
   /** The local-models installer; none (a test, an older server) draws no button. */
   install?: InstallProps;
-  /** The Moonshine installer (the Live words row's button); none draws no button. */
+  /** The Moonshine installer; none draws no button. */
   fast?: InstallProps;
-  /** The built-in voice's installer (the Assistant section's button); none draws no button. */
+  /** The built-in voice's installer; none draws no button. */
   assistant?: InstallProps;
   tryRow?: ReactNode;
 }) {
   const approve = model.get("voice", "approve_dialogs") !== false;
-  // Flat, like every screen: the section's titles and rows are its direct
-  // children (screens.css spaces those), and a concern that needs an anchor
-  // is a shared .set-section, which spaces its own the same way.
+  const offered = pickInstall(model, view, { local: install, moonshine: fast, kokoro: assistant });
   return (
     <section id="voice-screen">
-      {/* No intro: the screen's head already says what Voice is for, and the
-          engines say the rest. Engine and model names (whisper sizes,
-          Moonshine, model servers by their project names) are for whoever
-          runs one: they sit in the Advanced fold under the engines, folded
-          in basic mode too, so the screen opens on plain choices. */}
-      <div className="set-section" id="voice-engines">
-        <VoiceKindBlock kind="stt" title="Recognition" model={model} view={view} onClearKey={onClearKey} install={install} />
-        <VoiceKindBlock kind="tts" title="Voice" model={model} view={view} onClearKey={onClearKey} />
-        <AdvancedFold id="voice-advanced" summary="Advanced" basic defaultOpen={false}>
-          <LiveWordsRow model={model} view={view} fast={fast} />
-          <p className="set-hint set-block-hint" id="voice-own-models">
-            <strong>Bring your own models.</strong> Any model server that speaks the OpenAI shape plugs in as
-            <em> Your own model server</em> — your own cloned voices in Voice Lab, Kokoro-FastAPI or
-            openedai-speech for the voice, a local whisper server for recognition, or a hosted service. Give it
-            the server's URL; a server on this computer or your network needs no API key. Swap models any time
-            by changing the Model and Voice name fields.
-          </p>
-        </AdvancedFold>
-      </div>
-      {view?.kokoro && <AssistantBlock model={model} view={view} install={assistant} />}
-      <div className="set-section" id="voice-phone">
-        <h3 className="set-section-title">On the phone page</h3>
-        <p className="set-hint" id="voice-phone-hint">
-          The phone's own engine needs nothing set up. The desktop app always uses this computer.
-        </p>
-        <PhoneWhere kind="stt" title="Recognition runs on" />
-        <PhoneWhere kind="tts" title="The voice runs on" />
-      </div>
+      <Card
+        id="voice-engines"
+        title="Engines"
+        sub="What hears you and what speaks, on this computer"
+        more={{
+          summary: "Servers, keys and models, live words, your own model server",
+          children: (
+            <>
+              <EngineFields kind="stt" model={model} view={view} onClearKey={onClearKey} />
+              <EngineFields kind="tts" model={model} view={view} onClearKey={onClearKey} />
+              <LiveWordsRow model={model} view={view} />
+              <Row
+                id="voice-own-models"
+                label="Your own model server"
+                help="Any server with the OpenAI shape: give its URL under the engine you pick"
+              />
+            </>
+          ),
+        }}
+      >
+        <EngineRow kind="stt" model={model} view={view} />
+        <EngineRow kind="tts" model={model} view={view} />
+        {offered && <InstallerRow offered={offered} allowed={view?.configure_allowed !== false} />}
+      </Card>
+      {view?.kokoro && <AssistantCard model={model} view={view} />}
       <MicPrefs />
-      <VoiceWordsBlock model={model} view={view} />
-      <PronounceBlock model={model} view={view} />
-      <h3 className="set-section-title">Permission dialogs</h3>
-      <div className="set-row set-switch-row" id="voice-approve-row">
-        <span className="notif-rule-text">
-          <span className="set-label" id="voice-approve-label">
-            Approve dialogs by voice
-          </span>
-          <span className="set-hint notif-rule-desc">
-            A spoken yes or no answers a permission dialog after its command is read aloud. 'Always' is
-            only accepted when you say the word.
-          </span>
-        </span>
-        {/* label wraps only the switch, so clicking the row text never flips it */}
-        <label className="ca-switch">
-          <input
-            type="checkbox"
-            id="voice-approve"
-            aria-labelledby="voice-approve-label"
-            checked={approve}
-            onChange={(e) => {
-              model.saveField("voice", "approve_dialogs", e.target.checked);
-            }}
-          />
-          <span className="ca-slider" />
-        </label>
-      </div>
+      <Card id="voice-phone" title="On the phone" sub="The desktop app always uses this computer.">
+        <PhoneWhere kind="stt" title="Phone listens with" />
+        <PhoneWhere kind="tts" title="Phone speaks with" />
+      </Card>
+      <Card id="voice-approve-card" title="Approve by voice">
+        <Row
+          id="voice-approve-row"
+          label="Approve dialogs by voice"
+          help="A spoken yes or no answers a permission dialog after it is read aloud"
+        >
+          <Switch id="voice-approve" checked={approve} onChange={(on) => void model.saveField("voice", "approve_dialogs", on)} />
+        </Row>
+      </Card>
       {tryRow ?? <TryButtons view={view} install={install} />}
-      <h3 className="set-section-title">Privacy</h3>
-      {/* One stack of notes, at the in-field gap: they are one thought. */}
-      <div className="set-row" id="voice-privacy-notes">
+      <div className="voice-hints" id="voice-privacy-notes">
+        <p className="set-hint" id="voice-approve-always">
+          A spoken yes answers once. 'Always' is only accepted when you say the word.
+        </p>
         <p className="set-hint" id="voice-privacy-local">
-          The built-in engines (Windows' and Apple's on-device speech) and local models keep your audio on
-          this computer. Your own model server, or a hosted one, receives what you send it.
+          The built-in engines (Windows' and Apple's on-device speech) and local models keep your audio on this
+          computer. Your own model server, or a hosted one, receives what you send it.
         </p>
         <p className="set-hint" id="voice-privacy">
-          The phone's own recognition sends audio to Google on Android and to Apple on iOS when no on-device
-          model exists.
+          The phone's own recognition sends audio to Google on Android and to Apple on iOS when no on-device model
+          exists.
         </p>
         <p className="set-hint" id="voice-iphone">
           DuckDuckGo, Firefox and in-app browsers have no speech recognition of their own; recognition on this
-          computer works in all of them. On iPhone, voice needs a Safari tab: the home-screen icon cannot hear you. Recognition on this
-          computer fixes that.
+          computer works in all of them. On iPhone, voice needs a Safari tab: the home-screen icon cannot hear you.
+          Recognition on this computer fixes that.
         </p>
       </div>
     </section>
@@ -577,7 +573,8 @@ export function VoiceSectionView({
  * per-browser prefs, lib/voiceDesktop loadVoicePrefs): Read replies aloud —
  * Off (the desktop's default), replies to what you said by voice, or
  * everything every session says — and the push-to-talk mode. Both surfaces
- * follow each other through VOICE_PREFS_EVENT. */
+ * follow each other through VOICE_PREFS_EVENT. Its card carries the
+ * "This browser" chip: unlike the rest of Voice, it is kept per browser. */
 export function MicPrefs() {
   const [prefs, setPrefs] = useState<VoicePrefs>(loadVoicePrefs);
   useEffect(() => onVoicePrefs(setPrefs), []);
@@ -590,146 +587,101 @@ export function MicPrefs() {
     saveVoicePrefs(p);
   };
   return (
-    <>
-      <h3 className="set-section-title">This computer's mic</h3>
-      <p className="set-hint" id="voice-mic-hint">
-        The mic in the top bar; the same choices are in its popover. These are per browser.
-      </p>
-      <div className="set-row" id="voice-replies-row">
-        <span className="notif-rule-text">
-          <span className="set-label" id="voice-replies-label">
-            Read replies aloud
-          </span>
-          <span className="set-hint notif-rule-desc">
-            Off by default here. A line from a session other than the one in front of you starts with its
-            name; lines from several sessions play one at a time, never over each other. A question read
-            out opens the mic for your answer.
-          </span>
-        </span>
-        <div className="voice-ptt-choices" id="voice-replies" role="radiogroup" aria-labelledby="voice-replies-label">
-          {REPLIES_CHOICES.map((c) => (
-            <label className="voice-ptt-choice" key={c.value}>
-              <input
-                type="radio"
-                name="voice-replies"
-                value={c.value}
-                checked={prefs.replies === c.value}
-                onChange={() => save({ ...prefs, replies: c.value })}
+    <Card
+      id="voice-mic"
+      title={
+        <>
+          This computer's mic <Chip outline>This browser</Chip>
+        </>
+      }
+      sub="The mic in the top bar; its popover has the same choices"
+      more={{
+        summary: "Spoken confirmations, sounds, how dictation works",
+        children: (
+          <>
+            <Row
+              id="voice-confirm-row"
+              label="Spoken confirmations"
+              help="Says “Sent.” or “Cleared.” for what you did, even with replies off"
+            >
+              <Switch
+                id="voice-confirm"
+                checked={prefs.confirm !== false}
+                onChange={(on) => {
+                  if (on) voiceAudioCtx();
+                  save({ ...prefs, confirm: on });
+                }}
               />
-              <span>{c.label}</span>
-            </label>
-          ))}
-        </div>
-      </div>
-      <div className="set-row" id="voice-ptt-row">
-        <span className="set-label">Push to talk</span>
-        <div className="voice-ptt-choices" role="radiogroup" aria-label="Push to talk">
-          <label className="voice-ptt-choice">
-            <input type="radio" name="voice-ptt" checked={prefs.ptt !== "hold"} onChange={() => save({ ...prefs, ptt: "toggle" })} />
-            <span>Click to talk — press to start; it listens until you say {quoted(words.end[0])} or press again</span>
-          </label>
-          <label className="voice-ptt-choice">
-            <input type="radio" name="voice-ptt" checked={prefs.ptt === "hold"} onChange={() => save({ ...prefs, ptt: "hold" })} />
-            <span>Hold to talk — hold the mic or the Talk hotkey while you speak</span>
-          </label>
-        </div>
-      </div>
-      <div className="set-row set-switch-row" id="voice-wake-row">
-        <span className="notif-rule-text">
-          <span className="set-label" id="voice-wake-label">
-            {wakeSwitchLabel(words)}
-          </span>
-          <span className="set-hint notif-rule-desc" id="voice-wake-hint">
-            {wakeSwitchHint(words)}
-          </span>
-          {prefs.wake && wakeLine && (
-            <span className="set-hint notif-rule-desc" id="voice-wake-line">
-              {wakeLine}
-            </span>
-          )}
-        </span>
-        {/* label wraps only the switch, so clicking the row text never flips it */}
-        <label className="ca-switch">
-          <input
-            type="checkbox"
-            id="voice-wake"
-            aria-labelledby="voice-wake-label"
-            checked={!!prefs.wake}
-            onChange={(e) => {
-              // In the click: the audio engine starts here, so standby can.
-              if (e.target.checked) voiceAudioCtx();
-              save({ ...prefs, wake: e.target.checked });
-            }}
+            </Row>
+            <Row id="voice-sounds-row" label="Sounds" help="A rising chime when the mic listens, a falling one when it stops">
+              <Switch
+                id="voice-sounds"
+                checked={prefs.sounds !== false}
+                onChange={(on) => {
+                  if (on) voiceAudioCtx();
+                  save({ ...prefs, sounds: on });
+                }}
+              />
+            </Row>
+            {/* What the top-bar mic's options no longer explain (they are
+                controls only): how dictation and hands-free answers work,
+                and its diagnostics. */}
+            <div className="voice-hints" id="voice-mic-howto">
+              <p className="set-hint" id="voice-mic-typing">
+                The words are typed into the session as you speak, and corrected when the accurate pass hears a
+                phrase otherwise. {dictHint(words)}; Esc takes them back. A click keeps the mic on across messages until
+                {" " + quoted(words.end[0])}. Say {quoted(words.stop.find((p) => p.includes(" ")) || words.stop[0])} to stop, “focus 3” or
+                “next session” to switch, and “yes”, “no”, “always” or a number to answer a dialog. Hotkey:{" "}
+                {talkHotkey() || "the Talk shortcut in Keyboard shortcuts"}.
+              </p>
+              <p className="set-hint" id="voice-mic-handsfree">
+                With Read replies aloud on, a dialog on the focused session — or a question in a reply to what you
+                sent — is read out and the mic listens 12 s for your answer. A line from a session other than the
+                one in front of you starts with its name; lines from several sessions play one at a time.
+              </p>
+              <p className="set-hint" id="voice-mic-diag">
+                {micDiagnostics()}
+              </p>
+            </div>
+          </>
+        ),
+      }}
+    >
+      <Row id="voice-replies-row" label="Read replies aloud" help="Off by default here. A question read out opens the mic">
+        <span id="voice-replies">
+          <Picker
+            value={prefs.replies}
+            onChange={(v) => save({ ...prefs, replies: v as VoicePrefs["replies"] })}
+            items={REPLIES_CHOICES.map((c) => ({ id: c.value, label: c.label }))}
           />
-          <span className="ca-slider" />
-        </label>
-      </div>
-      <div className="set-row set-switch-row" id="voice-confirm-row">
-        <span className="notif-rule-text">
-          <span className="set-label" id="voice-confirm-label">
-            Spoken confirmations
-          </span>
-          <span className="set-hint notif-rule-desc" id="voice-confirm-hint">
-            Say “Sent.” or “Cleared.” in the reply voice for what you did, even with Read replies aloud off. Off
-            unless you want them: the chimes answer a start and a stop, and a switch says the session's name anyway.
-          </span>
         </span>
-        <label className="ca-switch">
-          <input
-            type="checkbox"
-            id="voice-confirm"
-            aria-labelledby="voice-confirm-label"
-            checked={prefs.confirm !== false}
-            onChange={(e) => {
-              if (e.target.checked) voiceAudioCtx();
-              save({ ...prefs, confirm: e.target.checked });
-            }}
-          />
-          <span className="ca-slider" />
-        </label>
-      </div>
-      <div className="set-row set-switch-row" id="voice-sounds-row">
-        <span className="notif-rule-text">
-          <span className="set-label" id="voice-sounds-label">
-            Sounds
-          </span>
-          <span className="set-hint notif-rule-desc" id="voice-sounds-hint">
-            A rising chime when the mic starts listening, a falling one when it stops.
-          </span>
-        </span>
-        <label className="ca-switch">
-          <input
-            type="checkbox"
-            id="voice-sounds"
-            aria-labelledby="voice-sounds-label"
-            checked={prefs.sounds !== false}
-            onChange={(e) => {
-              if (e.target.checked) voiceAudioCtx();
-              save({ ...prefs, sounds: e.target.checked });
-            }}
-          />
-          <span className="ca-slider" />
-        </label>
-      </div>
-      {/* What the top-bar mic's options no longer explain (they are controls
-          only): how dictation and hands-free answers work, and its diagnostics. */}
-      <div className="set-row" id="voice-mic-howto">
-        <p className="set-hint" id="voice-mic-typing">
-          The words are typed into the session as you speak, and corrected when the accurate pass hears a
-          phrase otherwise. {dictHint(words)}; Esc takes them back. A click keeps the mic on across messages until
-          {" " + quoted(words.end[0])}. Say {quoted(words.stop.find((p) => p.includes(" ")) || words.stop[0])} to stop, “focus 3” or
-          “next session” to switch, and “yes”, “no”, “always” or a number to answer a dialog. Hotkey:{" "}
-          {talkHotkey() || "the Talk shortcut in Keyboard shortcuts"}.
-        </p>
-        <p className="set-hint" id="voice-mic-handsfree">
-          With Read replies aloud on, a dialog on the focused session — or a question in a reply to what you
-          sent — is read out and the mic listens 12 s for your answer.
-        </p>
-        <p className="set-hint" id="voice-mic-diag">
-          {micDiagnostics()}
-        </p>
-      </div>
-    </>
+      </Row>
+      <Row
+        id="voice-ptt-row"
+        label="Push to talk"
+        help={prefs.ptt === "hold" ? "Hold the mic or the Talk hotkey while you speak" : `Press to start; it listens until you say ${quoted(words.end[0])} or press again`}
+      >
+        <Segment
+          value={prefs.ptt === "hold" ? "hold" : "toggle"}
+          onChange={(v) => save({ ...prefs, ptt: v as VoicePrefs["ptt"] })}
+          options={[
+            { value: "toggle", label: "Click to talk" },
+            { value: "hold", label: "Hold to talk" },
+          ]}
+        />
+      </Row>
+      <Row id="voice-wake-row" label={wakeSwitchLabel(words)} help={prefs.wake && wakeLine ? wakeLine : wakeSwitchHint(words)}>
+        <Switch
+          id="voice-wake"
+          checked={!!prefs.wake}
+          onChange={(on) => {
+            // In the click: the audio engine starts here, so standby can.
+            if (on) voiceAudioCtx();
+            save({ ...prefs, wake: on });
+          }}
+        />
+      </Row>
+    </Card>
   );
 }
 
@@ -739,139 +691,111 @@ function PhoneWhere({ kind, title }: { kind: VoiceKind; title: string }) {
   const model = useSettings();
   const where = String(model.get("voice", kind) || "phone");
   return (
-    <label className="set-row" data-phone-kind={kind}>
-      <span className="set-label">{title}</span>
-      <select data-group="voice" data-field={kind} value={where} onChange={(e) => model.saveField("voice", kind, e.target.value)}>
-        <option value="phone">The phone</option>
-        <option value="server">This computer</option>
-      </select>
-    </label>
-  );
-}
-
-/** A check / failed status line in a hint (the readiness verdict, an install's end, a
- * Try-it result): the glyph in the colours the phone-setup checklist uses
- * (`.mobile-row-glyph`). */
-function StatusText({ ok, text }: { ok: boolean; text: string }) {
-  return (
-    <>
-      <span className={"mobile-row-glyph st-" + (ok ? "ok" : "fail")} aria-hidden="true">
-        <Icon name={ok ? "check" : "st-failed"} size={12} />{" "}
+    <Row id={"voice." + kind} label={title} help={kind === "stt" ? "The phone's own recognition needs nothing set up" : "The phone's own voice needs nothing set up"}>
+      <span data-group="voice" data-field={kind} data-phone-kind={kind}>
+        <Segment
+          value={where}
+          onChange={(v) => void model.saveField("voice", kind, v)}
+          options={[
+            { value: "phone", label: "The phone" },
+            { value: "server", label: "This computer" },
+          ]}
+        />
       </span>
-      {text}
-    </>
+    </Row>
   );
 }
 
-/** One kind — recognition or the voice: its title, the server's backend, the
- * fields that apply to it, then the server's verdict. Rendered flat into
- * `#voice-engines` (a .set-section), the title carrying `data-kind`. */
-function VoiceKindBlock({
-  kind,
-  title,
-  model,
-  view,
-  onClearKey,
-  install,
-}: {
-  kind: VoiceKind;
-  title: string;
-  model: SettingsModel;
-  view: VoiceView | null;
-  onClearKey(kind: VoiceKind): void;
-  install?: InstallProps;
-}) {
+/** A check / failed status glyph (the readiness verdict, an install's end, a
+ * Try-it result), in the colours the phone-setup checklist uses
+ * (`.mobile-row-glyph`): colour only in status icons (SPEC §4.3). */
+function StatusGlyph({ ok }: { ok: boolean }) {
+  return (
+    <span className={"mobile-row-glyph st-" + (ok ? "ok" : "fail")} aria-label={ok ? "ready" : "not ready"}>
+      <Icon name={ok ? "check" : "st-failed"} size={12} />
+    </span>
+  );
+}
+
+/** One kind's engine — recognition or the voice: the server's backend as a
+ * Picker, its readiness in words as the help line (the ✓ / ✗ beside the
+ * label, the server's own sentence behind the ⓘ). */
+function EngineRow({ kind, model, view }: { kind: VoiceKind; model: SettingsModel; view: VoiceView | null }) {
+  const saved = String(model.get("voice", kind + "_backend") || "");
+  const backend = effectiveBackend(kind, saved, view);
+  const line = readinessLine(kind, view, "server", backend);
+  const idle = kind === "stt" ? "What turns your words into text" : "What reads the agent's words aloud";
+  return (
+    <Row
+      id={"voice-engine-" + kind}
+      label={kind === "stt" ? "Recognition" : "Voice"}
+      help={line.text ? readyWords(kind, line, !!view) : idle}
+      chips={line.text && view ? [<StatusGlyph key="s" ok={line.ok} />] : undefined}
+    >
+      {line.text && view ? (
+        <span id={"voice-ready-" + kind} data-ready={line.ok ? "ok" : "fail"}>
+          <InfoTip id={"voice-ready-" + kind + "-detail"} label="Details">
+            {line.text}
+          </InfoTip>
+        </span>
+      ) : null}
+      <span data-group="voice" data-field={kind + "_backend"} data-kind={kind}>
+        <Picker
+          value={backend}
+          onChange={(v) => void model.saveField("voice", kind + "_backend", v)}
+          items={backendOptions(kind).map((o) => ({ id: o.value, label: o.label }))}
+        />
+      </span>
+    </Row>
+  );
+}
+
+/** One kind's own fields, in Engines' More options: only those its engine
+ * uses (a server's URL and key, a model, the voice's name). */
+function EngineFields({ kind, model, view, onClearKey }: { kind: VoiceKind; model: SettingsModel; view: VoiceView | null; onClearKey(kind: VoiceKind): void }) {
   const saved = String(model.get("voice", kind + "_backend") || "");
   const backend = effectiveBackend(kind, saved, view);
   const f = voiceFields(kind, "server", backend);
-  const line = readinessLine(kind, view, "server", backend);
   const keySaved = model.get("voice", kind + "_api_key") === SECRET_MASK;
   const local = backend === "local";
   const voices = view?.system?.voices || [];
-  const offer = kind === "stt" ? installOffer(backend, view) : null;
-  // Shown while it runs, and after this page ran it (its outcome), even once
-  // local models are ready and the offer is gone.
-  const showInstall =
-    kind === "stt" && !!install?.supported && (!!offer || install.status.state === "running" || install.touched);
+  const word = kind === "stt" ? "Recognition" : "Voice";
   return (
     <>
-      <h3 className="set-section-title" data-kind={kind}>
-        {title}
-      </h3>
-      {f.backend && (
-        <label className="set-row">
-          <span className="set-label">Engine</span>
-          <select
-            data-group="voice"
-            data-field={kind + "_backend"}
-            value={backend}
-            onChange={(e) => model.saveField("voice", kind + "_backend", e.target.value)}
-          >
-            {backendOptions(kind).map((o) => (
-              <option key={o.value} value={o.value}>
-                {o.label}
-              </option>
-            ))}
-          </select>
-          <span className="set-hint">
-            {kind === "stt" ? "What turns your words into text." : "What reads the agent's words aloud."}
-          </span>
-        </label>
-      )}
       {f.url && (
-        <label className="set-row">
-          <span className="set-label">URL</span>
+        <Row id={"voice." + kind + "_url"} label={word + " server"} help="Its base URL. Blank means OpenAI; your own server on this computer works too">
           <SettingField group="voice" field={kind + "_url"} placeholder="https://api.openai.com/v1" />
-          <span className="set-hint">
-            The server's base URL. Your own server on this computer, e.g. http://127.0.0.1:8770/v1 for Voice
-            Lab; blank means OpenAI; Groq: https://api.groq.com/openai/v1.
-          </span>
-        </label>
+        </Row>
       )}
       {f.key && (
-        // A <div>, not a <label>: Clear sits in the hint line, and a button
-        // inside a label would also focus the field.
-        <div className="set-row">
-          <span className="set-label">API key</span>
+        <Row
+          id={"voice." + kind + "_api_key"}
+          label={word + " key"}
+          help={keySaved ? "A key is saved. Leave blank to keep it" : "Only for a hosted service. A server on your network needs none"}
+        >
           <SettingField group="voice" field={kind + "_api_key"} type="password" placeholder="none needed for a server on this computer" />
           {keySaved ? (
-            <span className="test-row">
-              <button
-                type="button"
-                className="test-btn"
-                id={"voice-clear-" + kind}
-                title="Forget the saved key"
-                onClick={() => onClearKey(kind)}
-              >
-                Clear
-              </button>
-              <span className="set-hint">A key is saved. Leave blank to keep it.</span>
-            </span>
-          ) : (
-            <span className="set-hint">
-              Only for a hosted service. A server on this computer or your network needs none.
-            </span>
-          )}
-        </div>
+            <Button size="sm" variant="quiet" id={"voice-clear-" + kind} title="Forget the saved key" onClick={() => onClearKey(kind)}>
+              Clear
+            </Button>
+          ) : null}
+        </Row>
       )}
       {f.model && (
-        <label className="set-row">
-          <span className="set-label">Model</span>
+        <Row
+          id={"voice." + kind + "_model"}
+          label={word + " model"}
+          help={local ? "Tiny, base, small or medium: bigger hears better and runs slower" : "The host's model name"}
+        >
           <SettingField
             group="voice"
             field={kind + "_model"}
             placeholder={local ? (kind === "stt" ? "auto" : "small") : kind === "stt" ? "gpt-transcribe" : "gpt-4o-mini-tts"}
           />
-          <span className="set-hint">
-            {local
-              ? "Tiny, base, small or medium: bigger hears better and runs slower. Empty picks one for your language."
-              : "The host's model name (Groq: whisper-large-v3-turbo)."}
-          </span>
-        </label>
+        </Row>
       )}
       {f.voice && (
-        <label className="set-row">
-          <span className="set-label">Voice name</span>
+        <Row id="voice.tts_voice" label="Voice name" help="Which of the engine's voices reads aloud">
           {backend === "system" && voices.length ? (
             <SettingField group="voice" field="tts_voice" options={systemVoiceOptions(voices, model.get("voice", "tts_voice"))} />
           ) : (
@@ -889,21 +813,8 @@ function VoiceKindBlock({
               }
             />
           )}
-        </label>
+        </Row>
       )}
-      {line.text && (
-        // The verdict in plain words; the server's own sentence (engine
-        // names, decoders, hosts) behind the ⓘ.
-        <p className="set-hint" id={"voice-ready-" + kind}>
-          <StatusText ok={line.ok} text={readyWords(kind, line, !!view)} />{" "}
-          {view && (
-            <InfoTip id={"voice-ready-" + kind + "-detail"} label="Details">
-              {line.text}
-            </InfoTip>
-          )}
-        </p>
-      )}
-      {showInstall && install && <InstallRow offer={offer} install={install} allowed={view?.configure_allowed !== false} />}
     </>
   );
 }
@@ -961,6 +872,11 @@ export type InstallWhat = "local" | "moonshine" | "kokoro";
 export const MOONSHINE_LABEL = "Install fast recognition (Moonshine, ~200 MB)";
 export const MOONSHINE_WHY =
   "Moonshine types your words as you say them and has the text ready about 30 ms after you stop (whisper takes about a second). English only; long dictation is still polished by whisper.";
+/** The installer row's plain line and button for fast recognition: the row
+ * sits above Engines' More options, where no engine is named (pass 2, M12);
+ * MOONSHINE_WHY and MOONSHINE_LABEL say it by name on the live-words row. */
+export const FAST_WHY = "Types your words as you say them, ready the moment you stop. English only";
+export const FAST_LABEL = "Install (about 200 MB)";
 export const MOONSHINE_DONE = "Installed — live words now use Moonshine";
 /** After a failed Moonshine install, past the reason and its next step:
  * nothing is lost (doctor would only send you back to this button). */
@@ -1075,7 +991,7 @@ export function tryInstallFix(view: VoiceView | null | undefined, install: Insta
 }
 
 /** The Recognition row's line before the install is started from there. */
-export const TRY_INSTALL_LINE = "Local models aren't installed on the server yet. Install them here; they run on this computer.";
+export const TRY_INSTALL_LINE = "Local models aren't installed yet: install them under Engines, above";
 
 /** The installer row's button and line for a status (`allowed` false: the
  * viewer may not change the server; `size`: the download's, for a failure's
@@ -1172,83 +1088,108 @@ export async function installLocalModels(
   return pollInstall(onStatus, { ...opts, call, already });
 }
 
-/** The installer row under Recognition, one of General's action rows: the
- * label and, in the hint position, the recommendation (for a basic
- * recognizer), the step with a progress bar and the install's last log line
- * while it runs, or how it ended; the button on the right. */
-function InstallRow({ offer, install, allowed }: { offer: "basic" | "local" | null; install: InstallProps; allowed: boolean }) {
-  const v = installView(install.status, allowed);
+/** The one installer (SPEC §9.3, T-069): local models, fast recognition
+ * (Moonshine) and the built-in voice (Kokoro) share one server installer
+ * that runs one at a time, so the screen offers one row for it, in Engines.
+ * It names what it would put in now: the install running or just run here
+ * first, else the local models (a basic built-in recognizer, or local models
+ * picked but missing), else fast recognition (local recognition streams on
+ * whisper and the setting would use Moonshine), else the built-in voice
+ * (the assistant's, while it is missing). Null: nothing to install. */
+export type OfferedInstall = { what: InstallWhat; install: InstallProps; offer: "basic" | "local" | null };
+
+export function pickInstall(
+  model: Pick<SettingsModel, "get">,
+  view: VoiceView | null | undefined,
+  all: Partial<Record<InstallWhat, InstallProps>>
+): OfferedInstall | null {
+  const order: InstallWhat[] = ["local", "moonshine", "kokoro"];
+  const live = order.find((w) => {
+    const i = all[w];
+    return !!i?.supported && (i.status.state === "running" || i.touched);
+  });
+  const stt = effectiveBackend("stt", String(model.get("voice", "stt_backend") || ""), view);
+  const offer = installOffer(stt, view);
+  if (live) return { what: live, install: all[live]!, offer: live === "local" ? offer : null };
+  if (all.local?.supported && offer) return { what: "local", install: all.local, offer };
+  if (all.moonshine?.supported && moonshineOffer(view, model.get("voice", "stt_stream_model")) && !accurateOff(view, model.get("voice", "stt_final")))
+    return { what: "moonshine", install: all.moonshine, offer: null };
+  if (all.kokoro?.supported && view?.kokoro && !view.kokoro.available) return { what: "kokoro", install: all.kokoro, offer: null };
+  return null;
+}
+
+/** What the one installer row says for each install: its label, the line
+ * before it starts, its button, and its button and line for a status. */
+function installDef(what: InstallWhat): { label: string; idle: string; button: string; view(st: InstallStatus, allowed: boolean): ReturnType<typeof installView> } {
+  if (what === "moonshine") return { label: "Fast recognition", idle: FAST_WHY, button: FAST_LABEL, view: moonshineView };
+  if (what === "kokoro") return { label: "Built-in voice", idle: KOKORO_WHY, button: KOKORO_LABEL, view: kokoroView };
+  return { label: "Local models", idle: LOCAL_MODELS_LINE, button: INSTALL_LABEL, view: (st, ok) => installView(st, ok) };
+}
+
+/** The installer row: its label with the outcome's ✓ / ✗, in the help line
+ * the recommendation (a basic recognizer), the step and the last log line
+ * while it runs, or how it ended; the progress and the button on the right. */
+function InstallerRow({ offered, allowed }: { offered: OfferedInstall; allowed: boolean }) {
+  const def = installDef(offered.what);
+  const st = offered.install.status;
+  const v = def.view(st, allowed);
+  const idle = offered.offer === "basic" ? INSTALL_BASIC_LINE : def.idle;
+  const help = v.text || idle;
   return (
-    <div className="set-row onboarding-action" id="voice-install" data-offer={offer || ""}>
-      <div className="onboarding-action-text">
-        <span className="set-label">Local models</span>
-        {offer === "basic" && (
-          <span className="set-hint" id="voice-install-why">
-            {INSTALL_BASIC_LINE}
+    <Row
+      id="voice-install"
+      className="voice-install"
+      label={def.label}
+      help={help}
+      chips={st.state === "done" || st.state === "failed" ? [<StatusGlyph key="s" ok={st.state === "done"} />] : undefined}
+    >
+      <span id="voice-install-status" className="voice-install-status" data-what={offered.what} data-offer={offered.offer || ""} data-state={st.state} role="status" aria-label={v.text || undefined}>
+        {v.button === "busy" && <progress className="voice-install-progress" aria-label={"Installing " + def.label.toLowerCase()} />}
+        {v.last && (
+          <span className="voice-install-log" id="voice-install-log" title={v.last}>
+            {v.last}
           </span>
         )}
-        <InstallStatus
-          v={v}
-          state={install.status.state}
-          idle={offer === "basic" ? "" : LOCAL_MODELS_LINE}
-          idPrefix="voice-install"
-        />
-      </div>
-      <InstallButton v={v} install={install} id="voice-install-btn" />
-    </div>
+      </span>
+      {v.button ? (
+        <Button
+          size="sm"
+          id="voice-install-btn"
+          disabled={v.disabled}
+          title={v.disabled && v.button === "install" ? v.text : undefined}
+          onClick={offered.install.onInstall}
+        >
+          {v.button === "retry" ? "Try again" : v.button === "busy" ? "Installing…" : def.button}
+        </Button>
+      ) : null}
+    </Row>
   );
 }
 
-/** Under Recognition while it streams: which engine types the live words
- * (`liveWordsLine`), and — when Moonshine is missing and the setting would
- * use it — the one-click install, its progress and how it ended. A
- * Moonshine install this page ran stays shown with its outcome. */
-function LiveWordsRow({ model, view, fast }: { model: SettingsModel; view: VoiceView | null; fast?: InstallProps }) {
+/** In Engines' More options while recognition streams: which engine types
+ * the live words (`liveWordsLine`), and the way back when whisper's accurate
+ * pass is off and Moonshine alone would type nothing. */
+function LiveWordsRow({ model, view }: { model: SettingsModel; view: VoiceView | null }) {
   const line = liveWordsLine(view);
   if (!line) return null;
   if (accurateOff(view, model.get("voice", "stt_final"))) {
     return (
-      <div className="set-row onboarding-action" id="voice-accurate-off">
-        <div className="onboarding-action-text">
-          <span className="set-label" id="voice-live-words">
-            {line}
-          </span>
-          <p className="set-hint" id="voice-accurate-off-hint">
-            {ACCURATE_OFF_LINE}
-          </p>
-        </div>
-        <button
-          type="button"
-          className="test-btn"
-          id="voice-accurate-on-btn"
-          disabled={view?.configure_allowed === false}
-          onClick={() => void model.saveField("voice", "stt_final", "")}
-        >
+      <Row id="voice-accurate-off" label={line} help={ACCURATE_OFF_LINE}>
+        <Button size="sm" id="voice-accurate-on-btn" disabled={view?.configure_allowed === false} onClick={() => void model.saveField("voice", "stt_final", "")}>
           {ACCURATE_ON_LABEL}
-        </button>
-      </div>
+        </Button>
+      </Row>
     );
   }
+  // While fast recognition is on offer (the installer above), the engine
+  // names say what it changes: MOONSHINE_LABEL is what the button installs.
   const offer = moonshineOffer(view, model.get("voice", "stt_stream_model"));
-  const showInstall = !!fast?.supported && (offer || fast.status.state === "running" || fast.touched);
-  if (!showInstall || !fast) {
-    return (
-      <p className="set-hint" id="voice-live-words">
-        {line}
-      </p>
-    );
-  }
-  const v = moonshineView(fast.status, view?.configure_allowed !== false);
   return (
-    <div className="set-row onboarding-action" id="voice-moonshine">
-      <div className="onboarding-action-text">
-        <span className="set-label" id="voice-live-words">
-          {line}
-        </span>
-        <InstallStatus v={v} state={fast.status.state} idle={MOONSHINE_WHY} idPrefix="voice-moonshine" busyLabel="Installing fast recognition" />
-      </div>
-      <InstallButton v={v} install={fast} id="voice-moonshine-btn" label={MOONSHINE_LABEL} />
-    </div>
+    <Row
+      id="voice-live-words"
+      label={line}
+      help={offer ? MOONSHINE_WHY + " The installer above: " + MOONSHINE_LABEL + "." : "Types your words as you say them; whisper writes the final text"}
+    />
   );
 }
 
@@ -1339,10 +1280,10 @@ export async function sampleVoice(ctx: AudioContext | null, voice: string, now =
 }
 
 /** Settings → Voice → Assistant: how much the voice assistant says, its
- * voice (with ▶ to hear it) and its model, and — while the built-in Kokoro
- * voice is missing — its one-click install. Shown only once the server
- * reports `kokoro` (an older server has no assistant). */
-function AssistantBlock({ model, view, install }: { model: SettingsModel; view: VoiceView; install?: InstallProps }) {
+ * voice (with ▶ to hear it) and its model. Shown only once the server
+ * reports `kokoro` (an older server has no assistant); while the built-in
+ * voice is missing, the one installer in Engines offers it. */
+function AssistantCard({ model, view }: { model: SettingsModel; view: VoiceView }) {
   const [voices, setVoices] = useState<VoicesView | null>(null);
   useEffect(() => {
     let live = true;
@@ -1373,149 +1314,41 @@ function AssistantBlock({ model, view, install }: { model: SettingsModel; view: 
     setSample(got);
     setPlaying(false);
   };
-  const allowed = view.configure_allowed !== false;
-  const showInstall = !!install?.supported && (!ready || install.status.state === "running" || install.touched);
-  const v = install ? kokoroView(install.status, allowed) : null;
   return (
-    <div className="set-section" id="voice-assistant">
-      <h3 className="set-section-title">Assistant</h3>
-      <p className="set-hint" id="voice-assistant-hint">
-        Talk to MindFlock itself: start a phrase with “MindFlock, …” to switch views, open things, start a session or
-        change a setting. It answers in its own voice, which runs on this computer.
-      </p>
-      <div className="set-row" id="voice-assistant-talk-row">
-        <span className="notif-rule-text">
-          <span className="set-label" id="voice-assistant-talk-label">
-            How much it talks
-          </span>
-          <span className="set-hint notif-rule-desc" id="voice-assistant-talk-hint">
-            {TALK_CHOICES.map((c) => (
-              <span key={c.value} className="voice-talk-line" data-talk={c.value}>
-                <strong>{c.label}:</strong> {c.hint}{" "}
-              </span>
-            ))}
-          </span>
+    <Card id="voice-assistant" title="Assistant" sub="Start a phrase with “MindFlock, …” to switch views, open things or change a setting">
+      <Row id="voice-assistant-talk-row" label="How much it talks" help={TALK_CHOICES.find((c) => c.value === talk)?.hint}>
+        <span id="voice-assistant-talk" data-group="voice" data-field="assistant_talk">
+          <Segment
+            value={talk}
+            onChange={(v) => void model.saveField("voice", "assistant_talk", v)}
+            options={TALK_CHOICES.map((c) => ({ value: c.value, label: c.label }))}
+          />
         </span>
-        <div className="voice-ptt-choices" id="voice-assistant-talk" role="radiogroup" aria-labelledby="voice-assistant-talk-label">
-          {TALK_CHOICES.map((c) => (
-            <label className="voice-ptt-choice" key={c.value} title={c.hint}>
-              <input
-                type="radio"
-                name="voice-assistant-talk"
-                value={c.value}
-                checked={talk === c.value}
-                onChange={() => model.saveField("voice", "assistant_talk", c.value)}
-              />
-              <span>{c.label}</span>
-            </label>
-          ))}
-        </div>
-      </div>
-      {/* A <div>, not a <label>: ▶ sits beside the select. */}
-      <div className="set-row" id="voice-assistant-voice-row">
-        <span className="set-label">Its voice</span>
-        <span className="test-row">
-          <SettingField group="voice" field="assistant_voice" options={assistantVoiceOptions(voices?.voices, saved)} />
-          <button
-            type="button"
-            className="test-btn"
-            id="voice-assistant-sample"
-            disabled={playing || !ready}
-            title={ready ? "Hear this voice" : "Install the built-in voice to hear it"}
-            aria-label="Play a sample of this voice"
-            onClick={() => void play()}
-          >
-            {playing ? "…" : <Icon name="play" size={12} />}
-          </button>
-        </span>
-        {sample ? (
-          <span className="set-hint" id="voice-assistant-sample-line" role="status">
-            <StatusText ok={sample.ok} text={sample.text} />
-          </span>
-        ) : (
-          <span className="set-hint">
-            {ready ? "Built in, on this computer." : "The built-in voice isn't installed yet; until it is, the assistant uses the regular voice."}
-          </span>
-        )}
-      </div>
-      <label className="set-row" id="voice-assistant-model-row">
-        <span className="set-label">Model</span>
+      </Row>
+      <Row
+        id="voice-assistant-voice-row"
+        label="Its voice"
+        help={sample ? sample.text : ready ? "Built in, on this computer" : "Not installed yet: until it is, the assistant uses the regular voice"}
+        chips={sample ? [<StatusGlyph key="s" ok={sample.ok} />] : undefined}
+      >
+        <SettingField group="voice" field="assistant_voice" options={assistantVoiceOptions(voices?.voices, saved)} />
+        <Button
+          size="sm"
+          variant="quiet"
+          id="voice-assistant-sample"
+          disabled={playing || !ready}
+          title={ready ? "Hear this voice" : "Install the built-in voice to hear it"}
+          aria-label="Play a sample of this voice"
+          icon={playing ? undefined : "play"}
+          onClick={() => void play()}
+        >
+          {playing ? "…" : null}
+        </Button>
+      </Row>
+      <Row id="voice-assistant-model-row" label="Model" help="What works out what you asked" default={ASSISTANT_MODEL_DEFAULT}>
         <SettingField group="voice" field="assistant_model" placeholder={ASSISTANT_MODEL_DEFAULT} />
-        <span className="set-hint">The model that works out what you asked. Blank: {ASSISTANT_MODEL_DEFAULT}, the fast one.</span>
-      </label>
-      {showInstall && install && v && (
-        <div className="set-row onboarding-action" id="voice-kokoro">
-          <div className="onboarding-action-text">
-            <span className="set-label">Built-in voice</span>
-            <InstallStatus v={v} state={install.status.state} idle={KOKORO_WHY} idPrefix="voice-kokoro" busyLabel="Installing the built-in voice" />
-          </div>
-          <InstallButton v={v} install={install} id="voice-kokoro-btn" label={KOKORO_LABEL} />
-        </div>
-      )}
-    </div>
-  );
-}
-
-/** The installer's lines in a row's hint position: how it ended (✓ / ✗),
- * the step while it runs (with the progress bar and the last log line), or
- * `idle` before it was started ("" draws nothing). */
-function InstallStatus({
-  v,
-  state,
-  idle,
-  idPrefix,
-  busyLabel = "Installing local models",
-}: {
-  v: ReturnType<typeof installView>;
-  state: InstallStatus["state"];
-  idle: string;
-  idPrefix: string;
-  /** The progress bar's name for a screen reader. */
-  busyLabel?: string;
-}) {
-  return (
-    <>
-      {v.text ? (
-        <span className="set-hint" id={idPrefix + "-status"} role="status">
-          {state === "done" || state === "failed" ? <StatusText ok={state === "done"} text={v.text} /> : v.text}
-        </span>
-      ) : (
-        idle && <span className="set-hint">{idle}</span>
-      )}
-      {v.button === "busy" && <progress className="voice-install-progress" aria-label={busyLabel} />}
-      {v.last && (
-        <span className="set-hint voice-install-log" id={idPrefix + "-log"} title={v.last}>
-          {v.last}
-        </span>
-      )}
-    </>
-  );
-}
-
-/** The installer's button for a status (none once it is done). */
-function InstallButton({
-  v,
-  install,
-  id,
-  label = INSTALL_LABEL,
-}: {
-  v: ReturnType<typeof installView>;
-  install: InstallProps;
-  id: string;
-  label?: string;
-}) {
-  if (!v.button) return null;
-  return (
-    <button
-      type="button"
-      className="test-btn"
-      id={id}
-      disabled={v.disabled}
-      title={v.disabled && v.button === "install" ? v.text : undefined}
-      onClick={install.onInstall}
-    >
-      {v.button === "retry" ? "Try again" : v.button === "busy" ? "Installing…" : label}
-    </button>
+      </Row>
+    </Card>
   );
 }
 
@@ -1524,10 +1357,11 @@ const canRecord = () => typeof navigator !== "undefined" && !!navigator.mediaDev
 /** A Try-it result, and which button it answers. */
 type TryOutcome = TryResult & { kind: "say" | "hear" };
 
-/** Try it: one action row per button, the way General lists its tours — the
- * label and, in the hint position, the button's last result, else why it
- * can't run, else what it does (stateless: the live handlers and their state
- * come from TryRow). */
+/** Try it: a card of two rows, the button's last result in the help line
+ * (its ✓ / ✗ beside the label), else why it can't run, else what it does
+ * (stateless: the live handlers and their state come from TryRow). When
+ * missing local models are what stops recognition, its row says so and
+ * points at the one installer, in Engines. */
 function TryButtons({
   view,
   install,
@@ -1538,9 +1372,6 @@ function TryButtons({
   onHear,
 }: {
   view: VoiceView | null;
-  /** The local-models installer: when missing local models are what stops
-   * recognition, the Recognition row offers the install instead of a
-   * disabled Try button and a terminal command. */
   install?: InstallProps;
   busy?: "" | "say" | "hear";
   left?: number;
@@ -1550,61 +1381,31 @@ function TryButtons({
 }) {
   const st = tryState(view, canRecord());
   const fix = tryInstallFix(view, install);
-  const fixV = fix && install ? installView(install.status, view?.configure_allowed !== false) : null;
-  const hint = (kind: "say" | "hear", why: string, idle: string) =>
-    result?.kind === kind ? (
-      <span className="set-hint" id="voice-try-result" role="status">
-        <StatusText ok={result.ok} text={result.text} />
-      </span>
-    ) : (
-      <span className="set-hint" id={`voice-try-${kind}-hint`}>
-        {why || idle}
-      </span>
-    );
+  const help = (kind: "say" | "hear", why: string, idle: string) => (result?.kind === kind ? result.text : why || idle);
+  const chips = (kind: "say" | "hear") => (result?.kind === kind ? [<StatusGlyph key="s" ok={result.ok} />] : undefined);
   return (
-    <div className="set-section" id="voice-try">
-      <h3 className="set-section-title">Try it</h3>
-      <div className="set-row onboarding-action" data-try="say">
-        <div className="onboarding-action-text">
-          <span className="set-label">The voice</span>
-          {hint("say", st.say.why, `Speaks “${TEST_SENTENCE}” through this computer's speakers.`)}
-        </div>
-        <button
-          type="button"
-          className="test-btn"
-          id="voice-try-say"
-          disabled={!st.say.ok || !!busy}
-          title={st.say.why || undefined}
-          onClick={onSay}
-        >
+    <Card id="voice-try" title="Try it">
+      <Row
+        id="voice-try-say-row"
+        label="The voice"
+        help={help("say", st.say.why, `Speaks “${TEST_SENTENCE}” through this computer's speakers`)}
+        chips={chips("say")}
+      >
+        <Button size="sm" id="voice-try-say" disabled={!st.say.ok || !!busy} title={st.say.why || undefined} onClick={onSay}>
           {busy === "say" ? "Speaking…" : "Say a test sentence"}
-        </button>
-      </div>
-      <div className="set-row onboarding-action" data-try="hear">
-        <div className="onboarding-action-text">
-          <span className="set-label">Recognition</span>
-          {fixV && install ? (
-            <InstallStatus v={fixV} state={install.status.state} idle={TRY_INSTALL_LINE} idPrefix="voice-try-install" />
-          ) : (
-            hint("hear", st.hear.why, `Listens for ${LISTEN_SECONDS} seconds: say a short sentence.`)
-          )}
-        </div>
-        {fixV && install ? (
-          <InstallButton v={fixV} install={install} id="voice-try-install-btn" />
-        ) : (
-          <button
-            type="button"
-            className="test-btn"
-            id="voice-try-hear"
-            disabled={!st.hear.ok || !!busy}
-            title={st.hear.why || undefined}
-            onClick={onHear}
-          >
-            {busy === "hear" ? (left > 0 ? `Listening… ${left}` : "Recognizing…") : "Try recognition"}
-          </button>
-        )}
-      </div>
-    </div>
+        </Button>
+      </Row>
+      <Row
+        id="voice-try-hear-row"
+        label="Recognition"
+        help={fix ? TRY_INSTALL_LINE : help("hear", st.hear.why, `Listens for ${LISTEN_SECONDS} seconds: say a short sentence`)}
+        chips={fix ? undefined : chips("hear")}
+      >
+        <Button size="sm" id="voice-try-hear" disabled={fix || !st.hear.ok || !!busy} title={(fix ? TRY_INSTALL_LINE : st.hear.why) || undefined} onClick={onHear}>
+          {busy === "hear" ? (left > 0 ? `Listening… ${left}` : "Recognizing…") : "Try recognition"}
+        </Button>
+      </Row>
+    </Card>
   );
 }
 

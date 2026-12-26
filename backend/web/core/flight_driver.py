@@ -1993,7 +1993,7 @@ async def _start_verify_run(
 MEMORY_PARK_S = 5 * 60.0
 #: What works on a stop parked on memory (Done there is "retry" too).
 MEMORY_ITEMS = [
-    "Free some memory (close a session or an app), then press Retry — or "
+    "Free some memory (close a session or an app), then press Run it again — or "
     "Skip this stop",
 ]
 
@@ -4641,7 +4641,7 @@ def _no_blanket_done(flight: dict, sid: str) -> None:
         raise _flights.FlightError(
             "answer_behaviors",
             409,
-            "%s isn't verified yet — Retry to verify again, or Skip" % cur["title"],
+            "%s isn't verified yet — press Run it again, or Skip" % cur["title"],
         )
 
 

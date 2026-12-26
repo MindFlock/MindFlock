@@ -132,17 +132,20 @@ describe("#19 a save reports once, by the control", () => {
 
 describe("#20 one load-failure line, with Retry", () => {
   it("each screen says Couldn't load … and offers Retry", () => {
-    expectRetryLine(SCREENS + "SystemLogs.tsx", "Couldn't load the log.", "void load()");
+    // System logs says what its button does (the words table: no "Retry").
+    expect(squash(src(SCREENS + "SystemLogs.tsx"))).toContain(
+      `role="alert"> Couldn't load the log.{" "} <button type="button" className="linklike" onClick={() => void load()}> Read it again </button>`
+    );
     expectRetryLine(SCREENS + "SharedLink.tsx", "Couldn't load the shared link.", "void load()");
     expectRetryLine(SCREENS + "Traffic.tsx", "Couldn't load traffic data.", "void q.refetch()");
     expectRetryLine(SCREENS + "Providers.tsx", "Couldn't load agents.", "void load()");
     expectRetryLine(SCREENS + "Ide.tsx", "Couldn't load IDE settings.", "void load()");
-    // Your phone's sentence is state; its Retry sits right after it.
+    // Your phone's sentence is state: the reachable step's help line says it,
+    // and its button reads the links again (T-069; "Retry" is a banned word).
     const mobile = flat(SCREENS + "Mobile.tsx");
     expect(mobile).toContain(`setError("Couldn't load the phone links.");`);
-    expect(mobile).toContain(
-      '{error}{" "} <button type="button" className="linklike" onClick={() => void load()}> Retry </button>'
-    );
+    expect(mobile).toMatch(/: error \? error :/);
+    expect(mobile).toContain('<Button size="sm" variant="quiet" id="mobile-load-state" onClick={() => void load()}> Look again </Button>');
   });
 
   it("no screen in this package says Could not load any more", () => {

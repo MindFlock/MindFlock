@@ -244,7 +244,7 @@ describe("the view", () => {
     expect(html).toMatch(/class="dc-look"[\s\S]*?Look at:[\s\S]*?<span class="dc-look-text">Fix login<\/span>/);
     expect(html).toMatch(/Files<span class="dc-fold-counts">2 · <span class="dc-add">\+9<\/span> <span class="dc-del">−1<\/span>/);
     // A ship says what it does in its button, and under it.
-    expect(html).toMatch(/class="btn btn-primary dc-btn dc-yes dc-approve"[^>]*>[\s\S]*?<span class="dc-btn-label">Push<\/span><span class="dc-btn-click">click<\/span><\/span><span class="dc-btn-effect">Pushes the branch to the remote</);
+    expect(html).toMatch(/class="btn btn-primary dc-btn dc-yes dc-approve"[^>]*>[\s\S]*?<span class="dc-btn-label">Push<\/span><kbd>⇧Y<\/kbd><\/span><span class="dc-btn-effect">Pushes the branch to the remote</);
     expect(html).toMatch(/<span class="dc-btn-label">Not yet…<\/span><kbd>N<\/kbd><\/span><span class="dc-btn-effect">Nothing ships\. The agent gets your why</);
     // No button says Reject, Approve or Steer, and nothing is shown disabled
     // with a list of reasons.

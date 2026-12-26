@@ -65,7 +65,7 @@ describe("a click on the bird", () => {
     expect(birdAction("working", true)).toMatchObject({ key: "pause", label: "Pause" });
     expect(birdAction("you", true)).toMatchObject({ key: "pause", label: "Pause" });
     expect(birdAction("paused", true)).toMatchObject({ key: "resume", label: "Carry on" });
-    expect(birdAction("halted", true)).toMatchObject({ key: "retry", label: "Retry" });
+    expect(birdAction("halted", true)).toMatchObject({ key: "retry", label: "Run it again", title: "Run this stop again" });
   });
 
   it("does nothing off a flight's stop (the session box, a fast-track rung)", () => {
@@ -171,8 +171,8 @@ describe("the bird's markup", () => {
     expect(html).not.toContain("fl-flapping");
   });
 
-  it("halted on a failure: Retry", () => {
-    expect(marker(render(flight({ state: "halted", reason: "push failed" })))).toMatch(/class="fl-bird-marker tone-halted"[^>]*role="button"[^>]*title="Retry/);
+  it("halted on a failure: Run it again", () => {
+    expect(marker(render(flight({ state: "halted", reason: "push failed" })))).toMatch(/class="fl-bird-marker tone-halted"[^>]*role="button"[^>]*title="Run this stop again/);
   });
 
   it("a bird with nowhere to jump still clicks, and says nothing of a drag", () => {

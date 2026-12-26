@@ -42,6 +42,7 @@ import { HALT_POINT_REASON, atHaltPoint, type HeldMark, flightDiagram, nodeAtInd
 import { windowName } from "../../lib/windowName";
 import { reviveSession, startSession } from "../../lib/revive";
 import { controlFlight, flyAgain, jumpFlight, stepDone, stepFix, stepRetry, stepSkip } from "../../lib/flightsApi";
+import { ACTION_WORDS } from "../../lib/stateWords";
 import { canFlyAgain, flyAgainLabel, flyAgainPrimary, flyAgainTitle, pickAgainStop } from "../../lib/routeStart";
 import "./RouteStartMenu.css";
 import { ASK_TILE_W, OWED_OPEN, OWED_OPEN_TITLE, UNREAD_SAID, askOffers, canSendSaid, askRetries, askRoom, askSentence, askTextOf, flightAsk, owedGroups, owedItemsText, owedNoteOf } from "../../lib/stopAsks";
@@ -147,7 +148,7 @@ export function VerifyStopActions({ flight, compact = false }: { flight: Flight;
               void stepRetry(flight.id, step.id).finally(() => setBusy(false));
             }}
           >
-            Retry
+            {ACTION_WORDS.retry}
           </button>
           {skip}
         </div>
@@ -435,7 +436,7 @@ function RemedyButton({
     case "retry":
       return (
         <button type="button" className={(primary ? "btn btn-primary btn-sm" : "btn btn-secondary btn-sm") + " fl-btn fl-retry"} disabled={busy} title={handed ? "Run “" + step.title + "” again" : "Run this stop again"} onClick={() => void run(() => stepRetry(flight.id, step.id))}>
-          Retry
+          {ACTION_WORDS.retry}
         </button>
       );
     case "fix":
@@ -567,9 +568,9 @@ export function stopMenuItems(flight: Flight, n: DiagramNode, onCancelAsk: () =>
   const items: MenuItem[] = [];
   const atCursor = n.index === flight.cursor;
   if (!atCursor) items.push({ key: "jump", label: "Jump here", title: "Move the route to this stop", onSelect: () => void jumpFlight(flight.id, step.id, step.title) });
-  // A reached halt point failed nothing: Carry on (below), no Retry.
+  // A reached halt point failed nothing: Carry on (below), no Run it again.
   if ((n.state === "halted" || n.state === "failed") && !(atCursor && atHaltPoint(flight)))
-    items.push({ key: "retry", label: "Retry", title: "Run this stop again", onSelect: () => void stepRetry(flight.id, step.id) });
+    items.push({ key: "retry", label: ACTION_WORDS.retry, title: "Run this stop again", onSelect: () => void stepRetry(flight.id, step.id) });
   if (atCursor)
     items.push(
       flight.state === "halted" || flight.state === "paused"

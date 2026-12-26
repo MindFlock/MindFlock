@@ -97,20 +97,24 @@ describe('the "?" sheet', () => {
     expect(has(SHEET, '<div className="shortcuts-card" ref={cardRef} tabIndex={-1}')).toBe(true);
   });
 
-  it("makes a rebindable row a keyboard button: Enter or Space starts recording", () => {
-    expect(has(SHEET, 'role={meta ? "button" : undefined}')).toBe(true);
-    expect(has(SHEET, "tabIndex={meta ? 0 : undefined}")).toBe(true);
-    expect(has(SHEET, 'e.key !== "Enter" && e.key !== " "')).toBe(true);
-    // A key pressed on the row's own + / ↺ is theirs, not the row's.
-    expect(has(SHEET, "e.target !== e.currentTarget")).toBe(true);
-    expect(has(normCode("components/palette/ShortcutsSheet.css"), ".shortcut-row.rebindable:focus-visible")).toBe(true);
+  // Changing keys moved to Settings › Keyboard (T-070); the sheet only reads.
+  const EDITOR = normCode("components/settings/screens/Keyboard.tsx");
+
+  it("makes a row's keys a real button in Settings › Keyboard: Tab reaches it, Enter or Space starts recording", () => {
+    expect(has(EDITOR, '<button type="button" className={"kb-keys" + (isCapturing ? " capturing" : "")}')).toBe(true);
+    expect(has(EDITOR, 'onClick={() => setCapturing(isCapturing ? null : { meta, mode: "set" })}')).toBe(true);
+    // + and ↺ are buttons of their own beside it, so a key on them is theirs.
+    expect(has(EDITOR, 'className="shortcut-add"')).toBe(true);
+    expect(has(EDITOR, 'className="shortcut-reset"')).toBe(true);
+    expect(has(normCode("components/settings/screens/Keyboard.css"), ".kb-keys:focus-visible")).toBe(true);
+    expect(has(SHEET, 'role={meta ? "button" : undefined}')).toBe(false);
   });
 
-  it("Restore defaults keeps a copy and offers Undo; ↺ says what it restored", () => {
-    expect(has(SHEET, "const saved = keyOverridesSnapshot(); resetAllOverrides();")).toBe(true);
-    expect(has(SHEET, 'toast("Restored the default shortcuts", { action: { label: "Undo", onClick: () => restoreKeyOverrides(saved) }')).toBe(true);
-    expect(has(SHEET, '"Restored the default for " + (meta.kind === "chord" ? CHORDS[meta.id].desc : desc)')).toBe(true);
-    expect(SHEET).not.toContain("Shortcuts restored to defaults");
+  it("Reset all keeps a copy and offers Undo; ↺ says what it restored", () => {
+    expect(has(EDITOR, "const saved = keyOverridesSnapshot(); resetAllOverrides();")).toBe(true);
+    expect(has(EDITOR, 'toast("Restored the default shortcuts", { action: { label: "Undo", onClick: () => restoreKeyOverrides(saved) }')).toBe(true);
+    expect(has(EDITOR, '"Restored the default for " + (meta.kind === "chord" ? CHORDS[meta.id].desc : label)')).toBe(true);
+    expect(EDITOR).not.toContain("Shortcuts restored to defaults");
   });
 
   it("the Undo puts every custom key and chord back", () => {

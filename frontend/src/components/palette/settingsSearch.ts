@@ -93,6 +93,20 @@ export const SETTINGS_SEARCH: readonly SettingsSearchEntry[] = [
     terms: ["budget", "budgets", "cost", "spend", "money", "dollars", "usd", "usage resets", "resume", "plan window", "budgets, resume and sleep", "resume and sleep"],
   },
   {
+    key: "spending",
+    label: "Accounts & limits → Switch to the next model when one runs out",
+    sub: "Fable → Opus → Sonnet → Haiku, so the work doesn't stop",
+    terms: ["model downshift", "downshift", "model fallback", "next model", "out of usage", "model limit", "sonnet", "opus"],
+    anchor: "#accounts-model-downshift",
+  },
+  {
+    key: "accounts",
+    label: "Accounts & limits → When an account hits its limit",
+    sub: "Switch or wait, in order or spread evenly, and the account kept for you",
+    terms: ["usage limit", "hits its limit", "limit swap", "switch account", "rotation", "spread evenly", "in order", "kept account", "reserve", "account order"],
+    anchor: "#accounts-pools",
+  },
+  {
     key: "thiscomputer",
     label: "Health → This computer",
     sub: "Keep it awake, room for new work, MindFlock's helpers, idle agents' memory",
@@ -208,8 +222,8 @@ export const SETTINGS_SEARCH: readonly SettingsSearchEntry[] = [
     anchor: "#agents-plan-mode",
   },
   {
-    key: "coding",
-    label: "Agents → Keep usage windows warm",
+    key: "spending",
+    label: "Accounts & limits → Keep usage windows warm",
     sub: "A tiny scheduled message, so a fresh usage window starts when you want it",
     terms: ["window refresh", "keep warm", "usage window", "keepalive", "anchor", "5-hour window"],
     anchor: "#wr-row",
@@ -352,6 +366,36 @@ export const SETTINGS_SEARCH: readonly SettingsSearchEntry[] = [
     terms: ["dark", "light", "dark mode", "light mode", "night mode", "mode"],
     anchor: "#mode-swatches",
   },
+  // Appearance › Layout (SPEC §9.3, T-070): the Customize window's pages
+  // and the bars' optional items, edited on the page now.
+  {
+    key: "appearance",
+    label: "Appearance → Sidebar",
+    sub: "Which bars sit around your session list, in what order, and the finder",
+    terms: ["customize", "sidebar", "sidebar bars", "tools bars", "bar order", "reorder bars", "hide a bar", "find a session", "magnifier", "session filter", "needs you first", "sort sessions"],
+    anchor: "#appearance-layout-sidebar",
+  },
+  {
+    key: "appearance",
+    label: "Appearance → Tile head",
+    sub: "The tabs and buttons along the top of a session tile, with a preview",
+    terms: ["tile head", "pane header", "tile header", "header buttons", "header tabs", "customize header", "pin to header"],
+    anchor: "#appearance-layout-tile",
+  },
+  {
+    key: "appearance",
+    label: "Appearance → Bars",
+    sub: "What the upper and bottom bars show: mic, Help, branch, route, ports, usage…",
+    terms: ["bars", "show in the bar", "hide from the bar", "upper bar", "lower bar", "bottom bar", "status bar", "ports", "branch in the bar", "route in the bar", "usage in the bar", "computers in the bar", "working counts", "mic button", "help button"],
+    anchor: "#appearance-layout-bars",
+  },
+  // Settings › Keyboard (T-070): the shortcut editor; the "?" sheet only reads.
+  {
+    key: "keyboard",
+    label: "Keyboard",
+    sub: "Every shortcut: change one, add another key, or put the defaults back",
+    terms: ["keyboard", "shortcut", "shortcuts", "keys", "hotkeys", "keybindings", "key bindings", "rebind", "change a key", "reset shortcuts"],
+  },
   {
     key: "devices",
     label: "Your devices",
@@ -373,10 +417,45 @@ export const SETTINGS_SEARCH: readonly SettingsSearchEntry[] = [
     anchor: "#person-card",
   },
   {
+    key: "devicesync",
+    label: "Your computers → Settings sync",
+    sub: "The same settings on every computer of yours, and the ones kept different",
+    terms: ["settings sync", "sync settings", "share settings", "keep different", "pinned settings", "unpin"],
+    anchor: "#settings-sync-row",
+  },
+  {
+    key: "devicereach",
+    label: "Your computers → Reach from anywhere",
+    sub: "Tailscale on this computer, the private tunnel, and one phone link for all",
+    terms: ["reach from anywhere", "tailscale", "tunnel", "no tailscale", "phone link", "shared link", "one link"],
+    anchor: "#devices-anywhere",
+  },
+  {
+    key: "devicessh",
+    label: "Your computers → Add over SSH",
+    sub: "Install MindFlock on a computer you can ssh into, and add it",
+    terms: ["ssh", "add over ssh", "remote install", "server", "vps"],
+    anchor: "#devices-ssh",
+  },
+  {
+    key: "devicerollout",
+    label: "Your computers → Update rollout",
+    sub: "Update every computer of yours, one at a time",
+    terms: ["update all", "rollout", "update my computers", "update devices", "behind"],
+    anchor: "#devices-update",
+  },
+  {
     key: "mobile",
     label: "Your phone",
     sub: "Use MindFlock itself from your phone, over Tailscale",
-    terms: ["phone", "mobile", "qr", "qr code", "use on phone", "tailscale"],
+    terms: ["phone", "mobile", "qr", "qr code", "use on phone", "iphone", "app store", "tailscale"],
+  },
+  {
+    key: "mobile",
+    label: "Your phone → Phones signed in",
+    sub: "Each phone signs in on its own and is signed out here",
+    terms: ["paired phones", "phones signed in", "sign out phone", "each phone signs in", "phone pairing"],
+    anchor: "#mobile-pairing",
   },
   {
     key: "voice",
@@ -385,17 +464,31 @@ export const SETTINGS_SEARCH: readonly SettingsSearchEntry[] = [
     terms: ["voice", "speech", "microphone", "mic", "dictation", "recognition", "whisper", "piper", "text to speech", "tts", "stt", "talk", "spoken replies","read replies aloud","push to talk","hold to talk","click to talk", "approve dialogs by voice", "wake word", "hey mindflock", "listen for mindflock", "standby", "privacy", "audio"],
   },
   {
-    key: "voice",
+    key: "voicewords",
     label: "Voice → Voice words",
     sub: "The words that send, stop and start over, and the wake word",
     terms: ["keywords", "voice words", "over", "over and out", "disregard", "wake word", "radio words", "stop words"],
     anchor: "#voice-words",
   },
   {
+    key: "pronounce",
+    label: "Voice → Say it as",
+    sub: "Words the voice gets wrong, respelled the way they should sound",
+    terms: ["say it as", "pronounce", "pronunciation", "respell", "how it says"],
+    anchor: "#voice-pronounce",
+  },
+  {
     key: "peer",
     label: "People",
     sub: "Invite someone and share one folder with their agent",
-    terms: ["people", "peer", "share", "invite", "collaborate", "teammate", "pair", "pairing", "join", "link", "safety number", "joint task"],
+    terms: ["people", "peer", "share", "invite", "collaborate", "teammate", "pair", "pairing", "join", "link", "safety number", "joint task", "connections to people"],
+  },
+  {
+    key: "peer",
+    label: "People → How they reach you",
+    sub: "The relay, port and addresses people on other networks use",
+    terms: ["relay", "cloudflare", "cloudflared", "peer port", "advertise", "egress", "relay url"],
+    anchor: "#peer-relay-field",
   },
   {
     key: "extensions",
@@ -415,6 +508,13 @@ export const SETTINGS_SEARCH: readonly SettingsSearchEntry[] = [
     sub: "MindFlock's own logs, to paste into a bug report",
     terms: ["logs", "log", "errors", "debug"],
   },
+  // Health (T-067): what moved into folds or gained a row there.
+  { key: "connections", label: "Health → Install everything missing", sub: "One button on Health's summary installs the tools this computer lacks", terms: ["install everything", "install missing", "missing tools", "dependencies", "tmux", "git"], anchor: "#health-summary" },
+  { key: "connections", label: "Health → Other agents on this computer", sub: "Agent CLIs found here besides your default, with Test", terms: ["other agents", "codex", "gemini", "installed agents", "agent cli"], anchor: "#connections-other-agents" },
+  { key: "connections", label: "Health → More connections", sub: "Devices and people, agent orchestration, databases, phone push, extensions", terms: ["mcp", "database", "databases", "ntfy", "phone push", "orchestration", "devices", "system"], anchor: "#connections-advanced" },
+  { key: "thiscomputer", label: "Health → Agents running at once", sub: "How many agents run at once on this computer; more wait in line", terms: ["agents at once", "how many agents", "max agents", "live agents"], anchor: "#health-agents-at-once" },
+  { key: "thiscomputer", label: "Health → Memory thresholds", sub: "When free memory counts as low or critical, and sleeping sooner then", terms: ["memory threshold", "low memory", "critical memory", "out of memory", "memory pressure", "ram"], anchor: "#health-memory-low" },
+  { key: "logs", label: "Health → First-start report", sub: "What mindflock serve printed the first time it ran", terms: ["first start", "first-start", "serve report", "startup report"], anchor: "#logs-first-start" },
   {
     key: "advanced",
     label: "Updates → Updates",

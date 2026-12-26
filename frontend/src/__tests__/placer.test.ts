@@ -33,7 +33,7 @@ vi.mock("../lib/toast", () => ({ toast: (...a: unknown[]) => toastMock(...a) }))
 
 const m = await import("../components/omnibox/placer");
 const T = await import("../components/omnibox/thoughts");
-const D = await import("../components/omnibox/dispatchTrail");
+const DSP = await import("../components/dispatch/Dispatch");
 const { sentLine } = await import("../lib/tileState");
 const { useUi } = await import("../state/store");
 const { KEYMAP } = await import("../lib/keymap");
@@ -227,18 +227,14 @@ describe("one thought for several named sessions goes to each", () => {
     expect(T.leadingNames("@api-auth @nobody pull main", NAMES)).toBeNull(); // every name must match
     expect(T.leadingNames("@api-auth @docs", NAMES)).toBeNull(); // nothing to send
   });
-  it("one place, both names, each gets the same words", async () => {
+  it("one place, both names; the trail names each (the engine sends to every one)", () => {
     const p = T.placeByCue("@api-auth @billing-export pull the latest main", NAMES)!;
     expect(p.to).toMatchObject({ kind: "session", title: "api-auth", also: ["billing-export"], how: "name" });
     expect(p.text).toBe("Pull the latest main");
     expect(T.placeWords(p.to!)).toBe("api-auth and billing-export");
-    apiMock.mockReset();
-    apiMock.mockResolvedValue({ item: { status: "sent" } });
-    await D.sendPiece({ ...p, id: 1, state: "sending" });
-    expect(apiMock.mock.calls.map((c) => (c[1] as { json: { target: string; text: string } }).json)).toEqual([
-      expect.objectContaining({ target: "api-auth", text: "Pull the latest main" }),
-      expect.objectContaining({ target: "billing-export", text: "Pull the latest main" }),
-    ]);
+    // Dispatch's server place for it is {kind: "session", title, also}: the
+    // trail's row says both.
+    expect(DSP.placeLabel({ kind: "session", title: "api-auth", also: ["billing-export"] })).toBe("api-auth, billing-export");
   });
   it("the router's several targets become one place too", () => {
     const p = T.placeFromPick("@a @b pull", m.toPick({ target: "a", targets: ["a", "b"], confidence: "high", how: "name", text: "pull" }, "@a @b pull"));
@@ -279,13 +275,16 @@ describe("no Router window, no Router word (T-056)", () => {
     expect(entry).toContain("run: () => _host?.togglePalette(),");
     expect(entry).toContain('"The top box, to tell your agents anything"');
   });
-  it("Recently sent is in the palette, the trail's last row and What's new; the upper bar has no Router button", () => {
+  it("Recently sent is in the palette and What's new, the trail's last row opens Dispatch; the upper bar has no Router button", () => {
     expect(code("components/TopBar.tsx")).not.toContain('id="router-btn"');
     const pal = code("components/palette/CommandPalette.tsx");
     expect(pal).toContain('label: "Recently sent…",');
     expect(pal).toContain("run: () => openRecentlySent(),");
     const box = code("components/omnibox/TopBox.tsx");
-    expect(box).toContain('className="tbx-more" onClick={() => useSentView.getState().set(true)}');
+    // The trail's last row opens Dispatch's docked panel (T-140); Recently
+    // sent stays in the box for the palette row and What's new.
+    expect(box).toContain("onMore={() => openDispatch()}");
+    expect(code("components/dispatch/Dispatch.tsx")).toContain('<button type="button" className="tbx-more" onClick={onMore}>');
     expect(box).toContain("<RecentlySent");
     expect(box).toContain("onUndo: (t) => openTopBox(t),");
     expect(code("components/whatsNew/actions.ts")).toContain("router: () => openRecentlySent(),");

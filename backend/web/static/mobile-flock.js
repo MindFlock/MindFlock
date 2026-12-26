@@ -520,7 +520,7 @@ var MindFlockFlock = (function () {
     if (s.needs === "wait_for_me")
       return s.verifyStop ? { chip: "Your turn", tone: "attention", act: "open", verb: "Open" }
                           : { chip: "Your turn", tone: "attention", act: "done", verb: "Done" };
-    if (s.needs === "halted") return { chip: "Step failed", tone: "failed", act: "retry", verb: "Retry" };
+    if (s.needs === "halted") return { chip: "Step failed", tone: "failed", act: "retry", verb: "Run it again" };
     // Offline is NOT needs-you: red, with its Restart, but never counted.
     if (s.offline) return { chip: "Agent closed" /*w:state.offline*/, tone: "failed", act: "restart", verb: "Restart" };
     // Finished and not looked at yet: what the summary line's "N to check"
@@ -761,11 +761,13 @@ var MindFlockFlock = (function () {
   // give yet: the pill says "Incoming"), routes, need }.
   function loop(c) {
     c = c || {};
-    var inc = c.incoming == null ? null : n(c.incoming), need = n(c.need), routes = n(c.routes);
+    var inc = c.incoming == null ? null : n(c.incoming), routes = n(c.routes);
+    // need: the server's one count, null until it has answered (no number).
+    var need = c.need == null ? null : n(c.need);
     return [
       { key: "incoming", n: inc, text: inc == null ? "Incoming" : inc + " incoming" },
       { key: "routes", n: routes, text: routes + " on routes" },
-      { key: "needs", n: need, text: needWords(need), hot: need > 0 },
+      { key: "needs", n: need, text: need == null ? "Needs you" : needWords(need), hot: need > 0 },
     ];
   }
 

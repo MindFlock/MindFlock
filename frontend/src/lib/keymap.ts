@@ -90,6 +90,10 @@ export const VOICE_TALK_EVENT = "mindflock:voice-talk";
  * press ends it. */
 export const VOICE_ASSISTANT_EVENT = "mindflock:voice-assistant";
 
+/** Ctrl+Shift+Space → Dispatch's docked panel (components/dispatch): open
+ * it, or close it when it is open. */
+export const DISPATCH_TOGGLE_EVENT = "mindflock:dispatch-toggle";
+
 function voiceAssistant() {
   if (typeof window === "undefined") return;
   window.dispatchEvent(new CustomEvent(VOICE_ASSISTANT_EVENT));
@@ -638,6 +642,18 @@ export const KEYMAP: KeymapEntry[] = [
     aliasOf: "palette",
     when: () => !onMac(),
     run: () => _host?.togglePalette(),
+  },
+  {
+    // Dispatch's docked panel (SPEC §8.3): long writing and everything you
+    // have sent. Ctrl+Shift+Space on every platform.
+    key: " ",
+    mod: "ctrl",
+    shift: true,
+    id: "dispatch",
+    help: ["Navigation", "Ctrl+Shift+Space", "Dispatch: write it all at once, and see everything you have sent"],
+    run: () => {
+      if (typeof window !== "undefined") window.dispatchEvent(new CustomEvent(DISPATCH_TOGGLE_EVENT));
+    },
   },
   {
     key: "b",

@@ -218,9 +218,15 @@ describe("General's old power fold went to the sections its rows belong to (T-06
       expect(spending, f).toContain('field="' + f + '"');
       expect(general, f).not.toContain('field="' + f + '"');
     }
-    const rows = general.slice(general.indexOf("export function ThisComputerRows()"));
-    for (const row of ["<KeepAwakeRow />", "<FairShareRow />", "<SelfWatchRow />", "<SleepIdleRow />"]) expect(rows, row).toContain(row);
-    expect(src("components/settings/screens/ThisComputer.tsx")).toContain("<ThisComputerRows />");
+    const rows = general.slice(general.indexOf("export function ThisComputerRows("));
+    for (const row of [
+      '<KeepAwakeRow chips={envChip("general.keep_awake")} />',
+      '<FairShareRow chips={envChip("general.fair_share")} />',
+      '<SelfWatchRow chips={envChip("general.self_watch")} />',
+      "<SleepIdleRow />",
+    ])
+      expect(rows, row).toContain(row);
+    expect(src("components/settings/screens/ThisComputer.tsx")).toContain("<ThisComputerRows envChip={envChip} />");
   });
 
   it("a rare setting outside a card still folds, closed: it doesn't disappear", () => {
@@ -295,7 +301,7 @@ describe("pointers where people looked first (the first-click test)", () => {
     // pointer went to General, where it no longer is (fixed in T-066).
     const c = src("components/settings/screens/CodingCli.tsx");
     expect(c).toMatch(/id="coding-fair-share-pointer"[\s\S]*gotoScreen\("thiscomputer"\);\s*revealInSettings\("#general-fair-share"\);/);
-    expect(src("components/settings/screens/ThisComputer.tsx")).toContain("<ThisComputerRows />");
+    expect(src("components/settings/screens/ThisComputer.tsx")).toContain("<ThisComputerRows envChip={envChip} />");
     expect(src("components/settings/screens/General.tsx")).toContain('id="general-fair-share"');
   });
 

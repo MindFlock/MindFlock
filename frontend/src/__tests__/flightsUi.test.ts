@@ -207,9 +207,9 @@ describe("a flight's card", () => {
     expect(html).toContain(">Stop the route</button>");
   });
 
-  it("a halted flight offers Retry, not Done", () => {
+  it("a halted flight offers Run it again, not Done", () => {
     const h = card(flight({ state: "halted", cursor: 1, reason: "Checks failed" }), true);
-    expect(h).toContain(">Retry</button>");
+    expect(h).toContain(">Run it again</button>");
     expect(h).not.toContain(">Done</button>");
     expect(h).toContain("Checks failed");
   });

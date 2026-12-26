@@ -31,6 +31,7 @@ import { ReportsLink } from "../reports/HowItsDoing";
 import { IdeasSection } from "../work/IdeasTab";
 import { YourAnswers } from "./History";
 import { GroupedList } from "./GroupedList";
+import { overlapCards } from "./kinds/extra";
 import { groupOfBand, nextInGroup, noteAnswered, ownCardFor, refsOf, serverCardFor, serverOrder, unnoteAnswered, useAnsweredCards, useOneCount, useOneList, type ServerCard } from "../../lib/oneList";
 import { logAnswer, markUndone } from "../../lib/answerLog";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
@@ -71,7 +72,8 @@ import { DecisionIcon } from "./DecisionIcons";
 import { CHOOSE_PRESS, DecisionCard as DecisionCardFace, isAnyway } from "./DecisionCard";
 import { fetchDialog } from "../../lib/flockActions";
 import { pushedDialog } from "../../lib/askPush";
-import { cardFace, DECK_KEYS_HELP, keyHints, outwardKeyLine, type CardFace, type FaceButton, type FaceRow, type FaceRun } from "../../lib/cardFace";
+import { cardFace, DECK_KEYS_HELP, keyHints, outwardKeyLine, shiftYes, type CardFace, type FaceButton, type FaceRow, type FaceRun } from "../../lib/cardFace";
+import { serverKeysFor } from "../../lib/outwardKeys";
 import { openAskFromStack, stackAsk } from "../../lib/ask";
 import { askingOf } from "../../lib/ask";
 import { isEditingTarget, overlayOpen } from "../../lib/keymap";
@@ -232,7 +234,12 @@ function useDeckSources(gone: ReadonlySet<string>, dismissed: ReadonlySet<string
     for (const [t] of sigs) out[t] = known[t] ? known[t].d : undefined;
     return out;
   }, [sigs, known]);
-  const cards = useMemo(() => decisionCards({ ...base, dialogs: shown, reviews, closed, gone, dismissed }), [base, shown, reviews, closed, gone, dismissed]);
+  // Two sessions, one file (T-178): the server's card, drawn from its copy.
+  const server = useOneList()?.cards;
+  const cards = useMemo(
+    () => decisionCards({ ...base, dialogs: shown, reviews, closed, gone, dismissed }).concat(overlapCards(server, gone)),
+    [base, shown, reviews, closed, gone, dismissed, server]
+  );
   return { cards, instances: instances || [], dialogs: known, read, sigs };
 }
 
@@ -476,7 +483,12 @@ function Deck({
   }, [topKey]); // eslint-disable-line react-hooks/exhaustive-deps
   // What the top card says (lib/cardFace): its two buttons or its rows.
   const wordSet = useCardWordSet();
-  const face = useMemo(() => (top ? cardFace(top, wordSet) : null), [top, wordSet]);
+  // Whether its Yes sends work out is the server's word (lib/outwardKeys).
+  const topKeys = useMemo(() => (top ? serverKeysFor(top, oneList?.cards) : null), [top, oneList]);
+  const face = useMemo(() => (top ? cardFace(top, wordSet, topKeys) : null), [top, wordSet, topKeys]);
+  // Why the last key did nothing, on the card (SPEC §6.3); a new card clears it.
+  const [keyLine, setKeyLine] = useState("");
+  useEffect(() => setKeyLine(""), [topKey]);
 
   // "waiting 12 min" moves on; a session that came back drops off the
   // reviving line once it picked the words up (working) or after a while.
@@ -813,10 +825,11 @@ function Deck({
           // "Are you sure?" is never answered by the key that asked it: a
           // run of Ys would go straight through. It takes a click.
           if (confirming) return void setShake((n) => n + 1);
-          // No key sends work out (lib/cardFace `outward`).
-          if (face?.yes?.outward && !face.yes.off) {
+          // Plain Y never sends work out; Shift+Y does on a clean card, no
+          // key on a careful one (lib/outwardKeys). The card says why.
+          if (face?.yes && !face.yes.off && (face.yes.careful || (face.yes.outward && !(c.shift && shiftYes(face))))) {
             setShake((n) => n + 1);
-            return void toast(outwardKeyLine(face.yes));
+            return void setKeyLine(outwardKeyLine(face.yes));
           }
           return face?.yes ? press(face.yes) : undefined;
         case "reject":
@@ -1014,12 +1027,13 @@ function Deck({
           <DecisionCardFace
             key={top.key}
             card={top}
-            face={face || cardFace(top)}
+            face={face || cardFace(top, wordSet, topKeys)}
             instances={instances}
             now={now}
             exit={exit && exit.key === top.key ? exit.dir : null}
             returned={returnedLine(returned, top, now)}
             shake={shake}
+            line={keyLine}
             details={details}
             onDetails={() => setDetails((v) => !v)}
             steering={steering}

@@ -16,7 +16,6 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import PEOPLE_SRC from "../components/settings/screens/PeerLinks.tsx?raw";
-import ADV_SRC from "../components/settings/screens/peer/PeerAdvanced.tsx?raw";
 import CARD_SRC from "../components/settings/screens/peer/PeerLinkCard.tsx?raw";
 import VIEWER_SRC from "../components/PeerSessionViewer.tsx?raw";
 import TOASTS_SRC from "../components/EventToasts.tsx?raw";
@@ -281,8 +280,8 @@ describe("the off switch", () => {
   });
 
   it("confirms first, then POST /api/peer/disable and refetch", () => {
-    expect(ADV_SRC).toContain("if (!e.target.checked && people > 0) setAsking(true);");
-    expect(ADV_SRC).toContain("title={disableConfirmText(st.links)}");
+    expect(PEOPLE_SRC).toContain("if (!next && people > 0) setAsking(true);");
+    expect(PEOPLE_SRC).toContain("title={disableConfirmText(st.links)}");
     expect(PEOPLE_SRC).toContain('await api(enable ? "/api/peer/enable" : "/api/peer/disable", { json: {} });');
     expect(PEOPLE_SRC).toMatch(/await s\.reload\(\);\s+setToggling\(false\);\s+load\(\);/);
     expect(PEOPLE_SRC).toContain("onToggle={(v) => void toggle(v)}");
@@ -300,7 +299,7 @@ describe("the off switch", () => {
     expect(listenText({ host: "0.0.0.0", port: 8799, listening: false, bound: null })).toBe("direct connections closed");
     // an older server without `bound`
     expect(listenText({ host: "0.0.0.0", port: 8799, listening: true })).toBe("direct connections open (0.0.0.0:8799)");
-    expect(ADV_SRC).toContain("{listenText(st.listen)}");
+    expect(PEOPLE_SRC).toContain("{listenText(st.listen)}");
   });
 });
 

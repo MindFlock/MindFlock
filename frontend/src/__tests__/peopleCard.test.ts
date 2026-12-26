@@ -11,7 +11,6 @@ import { describe, expect, it, vi } from "vitest";
 import PEOPLE_SRC from "../components/settings/screens/PeerLinks.tsx?raw";
 import SETTINGS_DIALOG_SRC from "../components/settings/SettingsDialog.tsx?raw";
 import INVITE_SRC from "../components/settings/screens/peer/InviteSessions.tsx?raw";
-import ADV_SRC from "../components/settings/screens/peer/PeerAdvanced.tsx?raw";
 import VIEWER_SRC from "../components/PeerSessionViewer.tsx?raw";
 import TOASTS_SRC from "../components/EventToasts.tsx?raw";
 import BELL_SRC from "../components/NotificationsBell.tsx?raw";
@@ -245,9 +244,11 @@ describe("the screen", () => {
   });
 
   it("turning connections off asks first when anyone would be dropped", () => {
-    expect(ADV_SRC).toContain('<span className="set-label">Connections to people</span>');
-    expect(ADV_SRC).toContain("if (!e.target.checked && people > 0) setAsking(true);");
-    expect(ADV_SRC).toContain("title={disableConfirmText(st.links)}");
+    // The master switch heads People's first card (SPEC §9.3, T-069).
+    expect(PEOPLE_SRC).toMatch(/<Row\s+id="peer\.enabled"\s+label="Connections to people"/);
+    expect(PEOPLE_SRC.indexOf("<PeopleCard on={on}")).toBeLessThan(PEOPLE_SRC.indexOf('id="peer-invite-card"'));
+    expect(PEOPLE_SRC).toContain("if (!next && people > 0) setAsking(true);");
+    expect(PEOPLE_SRC).toContain("title={disableConfirmText(st.links)}");
   });
 
   it("the palette finds People by the words a colleague uses", () => {

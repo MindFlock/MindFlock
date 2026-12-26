@@ -218,7 +218,10 @@ def test_security_and_accounts_never_call_a_native_confirm():
     for name in ("Security.tsx", "Accounts.tsx"):
         code = _code(_SETTINGS / "screens" / name)
         assert not re.search(r"\bconfirm\(", code), name
-        assert "<InlineConfirm" in code, name
+    # Security asks inline; Accounts & limits (T-073) asks with ui/Confirm,
+    # the kit's dialog, which the desktop app draws like any other.
+    assert "<InlineConfirm" in _code(_SETTINGS / "screens" / "Security.tsx")
+    assert "<Confirm" in _code(_SETTINGS / "screens" / "Accounts.tsx")
     sec = _read(_SETTINGS / "screens" / "Security.tsx")
     assert 'confirmLabel="Turn it off"' in sec
     assert "Regenerate" in sec
@@ -226,8 +229,9 @@ def test_security_and_accounts_never_call_a_native_confirm():
     assert '"/api/settings/auth-token/rotate"' in sec
     assert 's.saveField("general", "auth_mode", "off")' in sec
     acc = _read(_SETTINGS / "screens" / "Accounts.tsx")
-    assert 'confirmLabel="Remove anyway"' in acc
-    assert "save(p.next, p.nextDefault, true)" in acc
+    # A removal the server refuses (sessions still on it) asks once more.
+    assert 'verb={removing.force ? "Remove anyway" : "Remove"}' in acc
+    assert "!!r.force," in acc
 
 
 def test_devices_screen_asks_inline_and_owns_settings_sync():
@@ -285,7 +289,16 @@ def test_settings_nav_order_and_groups():
         "ide",
         "cleanup",
         "voice",
+        "keyboard",
+        # Voice's and Your computers' drill-ins (SPEC §9.3, T-069): screens
+        # of their own, opened from rows at their section's foot.
+        "voicewords",
+        "pronounce",
         "devices",
+        "devicesync",
+        "devicereach",
+        "devicessh",
+        "devicerollout",
         "mobile",
         "peer",
         "security",
