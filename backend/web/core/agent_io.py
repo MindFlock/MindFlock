@@ -517,11 +517,29 @@ def current_dialog(name: str, program: str) -> Tuple[Optional[dict], Optional[st
             again = _parse_dialog(program, more)
             if again is not None and _labels_visible(again, screen):
                 parsed, screen = again, more
-    body = dialogs.describe(parsed, screen)
     # A plan waiting for a go carries the plan (core.plan_card).
     from backend.web.core import plan_card as _plan_card
 
-    body = _plan_card.enrich(body, screen, name)
+    if (
+        parsed is None
+        and _options_on_screen(screen)
+        and _plan_card.options_look_planned(screen)
+    ):
+        # A plan longer than the screen took the prompt's heading with it:
+        # read as deep as a plan goes.
+        deep, err3 = capture_screen(name, colors=True, back=_plan_card.BACK_ROWS)
+        if err3 is None and deep:
+            again = _parse_dialog(program, deep)
+            if again is not None and _labels_visible(again, screen):
+                parsed, screen = again, deep
+    body = dialogs.describe(parsed, screen)
+
+    body = _plan_card.enrich(
+        body,
+        screen,
+        name,
+        more=lambda: capture_screen(name, back=_plan_card.BACK_ROWS)[0],
+    )
     if body.get("multi"):
         if len(_TOGGLE_IDS) >= _ANSWERED_MAX:
             _TOGGLE_IDS.clear()

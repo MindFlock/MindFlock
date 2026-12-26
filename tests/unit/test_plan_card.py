@@ -309,3 +309,133 @@ def test_a_typed_answer_that_approves_is_left_to_the_session():
     labels = [x["label"] for x in card["extras"]]
     assert labels == ["Answer in your own words…"]
     assert D.acts(card, "open") and D.acts(card, "open")[0]["method"] == "OPEN"
+
+
+# --------------------------------------------------------------------------- #
+# A long plan whose start scrolled off the screen: read from the scrollback
+# --------------------------------------------------------------------------- #
+def _long_plan_screens(rows: int = 120, visible: int = 40):
+    """The 2.1.358 prompt with a plan of ``rows`` lines: the whole of it
+    (screen + scrollback) and the last ``visible`` rows (the screen)."""
+    plan = ["# A long plan", ""] + [
+        "%d. Step %d of the work" % (i, i) for i in range(1, rows - 1)
+    ]
+    full = (
+        [
+            "● Here it is.",
+            "",
+            "─" * 60,
+            " Ready to code?",
+            "",
+            " Here is Claude's plan:",
+        ]
+        + [" ╭" + "─" * 58 + "╮"]
+        + [" │ " + ln.ljust(56) + " │" for ln in plan]
+        + [" ╰" + "─" * 58 + "╯", "", " Would you like to proceed?", ""]
+        + [
+            " ❯ 1. Yes, clear context and auto-accept edits (shift+tab)",
+            "   2. Yes, auto-accept edits",
+            "   3. Yes, manually approve edits",
+            "   4. No, keep planning",
+            "",
+            " ctrl-g to edit in Vim",
+        ]
+    )
+    return "\n".join(plan), "\n".join(full) + "\n", "\n".join(full[-visible:]) + "\n"
+
+
+def _parsed(screen: str) -> dict:
+    return dialogs.describe(providers.resolve("claude").parse_dialog(screen), screen)
+
+
+def test_a_long_plan_whose_start_scrolled_off_is_read_from_the_scrollback():
+    P._BACK_MEMO.clear()
+    plan, full, visible = _long_plan_screens()
+    # The row's path: the body as GET /dialog read it (deep), the probe's
+    # screen as it is (the last rows).
+    body = _parsed(full)
+    assert body["parsed"] and not _parsed(visible).get("parsed")
+    # The screen alone holds no lead-in: never a guess at part of it.
+    alone = P.enrich(body, visible, "mf", NOW, records=lambda _n: [])
+    assert alone["plan"]["found"] is False and alone["plan"]["text"] == ""
+    asked = []
+    got = P.enrich(
+        body,
+        visible,
+        "mf",
+        NOW,
+        records=lambda _n: [],
+        more=lambda: asked.append(1) or full,
+    )
+    assert got["plan"]["text"] == plan
+    assert got["plan"]["source"] == "screen" and got["plan"]["found"] is True
+    assert got["plan"]["title"] == "A long plan" and got["plan"]["cut"] is False
+    # Read once per prompt, however often a probe asks.
+    P.enrich(
+        body,
+        visible,
+        "mf",
+        NOW,
+        records=lambda _n: [],
+        more=lambda: asked.append(1) or full,
+    )
+    assert asked == [1]
+
+
+def test_the_agents_copy_wins_and_the_scrollback_is_not_read():
+    P._BACK_MEMO.clear()
+    _plan, full, visible = _long_plan_screens()
+    recs = [
+        {"ts": NOW - 5, "ev": "pre", "kind": "plan", "id": "t", "plan": "# Mine\n1. x"}
+    ]
+    got = P.enrich(
+        _parsed(full),
+        visible,
+        "mf",
+        NOW,
+        records=lambda _n: recs,
+        more=lambda: pytest.fail("the scrollback was read"),
+    )
+    assert got["plan"]["text"] == "# Mine\n1. x" and got["plan"]["source"] == "agent"
+
+
+def test_a_scrollback_plan_longer_than_the_hook_keeps_is_cut_and_says_so():
+    P._BACK_MEMO.clear()
+    _plan, full, visible = _long_plan_screens(rows=400, visible=40)
+    full = full.replace("Step", "Step " + "x" * 30)
+    visible = "\n".join(full.splitlines()[-40:]) + "\n"
+    got = P.enrich(
+        _parsed(full), visible, "mf", NOW, records=lambda _n: [], more=lambda: full
+    )
+    assert got["plan"]["cut"] is True and len(got["plan"]["text"]) == 12000
+
+
+def test_a_long_plan_prompt_is_read_as_a_plan_from_deep_in_the_scrollback(
+    monkeypatch,
+):
+    """`GET /dialog` on a plan longer than the screen: the prompt's heading
+    scrolled off with the plan's top, so neither the screen nor 40 rows back
+    parse; the plan's own choices on the screen send it 400 rows back, where
+    the prompt and the whole plan are."""
+    import subprocess
+
+    from backend.web.core import agent_io
+    from backend.web.core import proc
+
+    P._BACK_MEMO.clear()
+    plan, full, visible = _long_plan_screens(rows=120, visible=40)
+    lines = full.splitlines()
+    calls = []
+
+    def run(args, **kw):
+        calls.append(list(args))
+        back = int(args[args.index("-S") + 1].lstrip("-")) if "-S" in args else 0
+        out = "\n".join(lines[-(40 + back) :]) + "\n"
+        return subprocess.CompletedProcess(args, 0, out, "")
+
+    monkeypatch.setattr(proc, "run_capped", run)
+    body, err = agent_io.current_dialog("mindflock_p", "claude")
+    assert err is None and body["parsed"] is True
+    assert [c[c.index("-S") + 1] for c in calls if "-S" in c][:2] == ["-40", "-400"]
+    assert body["plan"]["text"] == plan and body["plan"]["source"] == "screen"
+    assert [o["key"] for o in body["options"]] == ["1", "2", "3", "4"]

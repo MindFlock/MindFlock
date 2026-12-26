@@ -350,6 +350,44 @@ def feed_plan(records, since: float = 0.0) -> Optional[Tuple[str, bool]]:
     return text, len(text) in _HOOK_CAPS
 
 
+#: Scrollback rows read for a plan whose start scrolled off the screen.
+BACK_ROWS = 400
+#: A plan prompt's own choices, as they show under a long plan whose top
+#: (the prompt's heading with it) scrolled off.
+_PLAN_OPTIONS_SEEN = re.compile(
+    r"\bkeep planning\b|\b(?:manually approve|auto-accept) edits\b", re.I
+)
+
+
+def options_look_planned(screen: str) -> bool:
+    """The visible screen shows a plan prompt's choices: a prompt the cheap
+    read could not parse is worth reading from deeper in the scrollback."""
+    from backend.providers import dialogs
+
+    return bool(_PLAN_OPTIONS_SEEN.search(dialogs.strip_ansi(screen or "")))
+
+
+#: The scrollback's reading per session: (prompt id, text or None), so a
+#: probe that asks every few seconds reads it once per prompt.
+_BACK_MEMO: Dict[str, Tuple[str, Optional[str]]] = {}
+
+
+def _from_scrollback(
+    tmux_name: str, body: dict, more: Callable[[], Optional[str]]
+) -> Optional[str]:
+    key = str(body.get("id") or "")
+    with _FEED_LOCK:
+        hit = _BACK_MEMO.get(tmux_name)
+    if hit is not None and key and hit[0] == key:
+        return hit[1]
+    text = screen_plan(more() or "")
+    with _FEED_LOCK:
+        if len(_BACK_MEMO) > 256:
+            _BACK_MEMO.clear()
+        _BACK_MEMO[tmux_name] = (key, text)
+    return text
+
+
 def enrich(
     body: Optional[dict],
     screen: str = "",
@@ -357,9 +395,13 @@ def enrich(
     since: float = 0.0,
     *,
     records: Optional[Callable[[str], list]] = None,
+    more: Optional[Callable[[], Optional[str]]] = None,
 ) -> Optional[dict]:
     """``body`` (a ``GET /dialog`` body) with ``plan`` added when it is a
-    plan prompt; ``body`` itself otherwise. Never raises."""
+    plan prompt; ``body`` itself otherwise. ``more`` gives the screen with
+    :data:`BACK_ROWS` of scrollback above it, read (once per prompt) when the
+    plan's start scrolled off the screen and the agent left no copy. Never
+    raises."""
     try:
         if not isinstance(body, dict) or not body.get("parsed"):
             return body
@@ -375,8 +417,13 @@ def enrich(
             source = "agent"
         else:
             on_screen = screen_plan(screen)
+            if not on_screen and more is not None:
+                on_screen = _from_scrollback(tmux_name, body, more)
             if on_screen:
                 text, source = on_screen, "screen"
+                if len(text) > _HOOK_CAPS[0]:
+                    # As long as the hook keeps, and said to be the start.
+                    text, cut = text[: _HOOK_CAPS[0]], True
         out = dict(body)
         out["plan"] = {
             "text": text,
