@@ -25787,13 +25787,13 @@ function publishToast() {
 }
 //#endregion
 //#region src/api/guardNotice.ts
-var clip$9 = (s, n = 80) => s.length > n ? s.slice(0, n - 1) + "…" : s;
+var clip$10 = (s, n = 80) => s.length > n ? s.slice(0, n - 1) + "…" : s;
 function guardNoticeText(body) {
 	if (!body || typeof body !== "object") return "";
 	const g = body.guard;
 	if (!g || typeof g !== "object") return "";
 	const parts = [];
-	if (g.rewritten) parts.push("Your guard hook rewrote this prompt: sent “" + clip$9(String(g.sent_text ?? "")) + "” instead of “" + clip$9(String(g.original ?? "")) + "”");
+	if (g.rewritten) parts.push("Your guard hook rewrote this prompt: sent “" + clip$10(String(g.sent_text ?? "")) + "” instead of “" + clip$10(String(g.original ?? "")) + "”");
 	for (const w of Array.isArray(g.warnings) ? g.warnings : []) parts.push(String(w));
 	return parts.join(" · ");
 }
@@ -32217,7 +32217,7 @@ var ANSWER = {
 function stepsCount(n) {
 	return n + (n === 1 ? " step" : " steps");
 }
-function clip$8(text, max = 70) {
+function clip$9(text, max = 70) {
 	const t = String(text || "").trim().replace(/\s+/g, " ").replace(/[.]$/, "");
 	if (t.length <= max) return t;
 	const cut = t.slice(0, max);
@@ -32305,7 +32305,7 @@ function said(plan) {
 		const open = openHumanSteps(plan).length;
 		return {
 			tone: "bad",
-			sentence: kept + (first ? "Failed: “" + clip$8(first.text) + "”" : "A step failed") + (failed > 1 ? " (+" + (failed - 1) + " more)" : "") + "." + (open ? " " + stepsCount(open) + " still " + (open === 1 ? "needs" : "need") + " you." : ""),
+			sentence: kept + (first ? "Failed: “" + clip$9(first.text) + "”" : "A step failed") + (failed > 1 ? " (+" + (failed - 1) + " more)" : "") + "." + (open ? " " + stepsCount(open) + " still " + (open === 1 ? "needs" : "need") + " you." : ""),
 			action: FAILED
 		};
 	}
@@ -37757,7 +37757,7 @@ function envTitle(name, envs) {
 		const e = (list || []).find((x) => x.name === name);
 		if (!e) continue;
 		const bits = [
-			e.reach?.trim() ? clip$7(e.reach.trim(), 60) : "",
+			e.reach?.trim() ? clip$8(e.reach.trim(), 60) : "",
 			e.branch ? "deploys from " + e.branch : "",
 			e.deploy_minutes ? e.deploy_minutes + " min to deploy" : ""
 		].filter(Boolean);
@@ -37765,7 +37765,7 @@ function envTitle(name, envs) {
 	}
 	return lines.join("\n");
 }
-var clip$7 = (s, n) => s.length > n ? s.slice(0, n - 1) + "…" : s;
+var clip$8 = (s, n) => s.length > n ? s.slice(0, n - 1) + "…" : s;
 var ENV_NAME_RE = /^[a-z0-9_-]+$/;
 function envNameError(name, others = []) {
 	const n = name.trim();
@@ -49412,7 +49412,7 @@ function stopSentence(step, fallback = "halt", body = "", kinds) {
 }
 //#endregion
 //#region src/lib/flightDiagram.ts
-var clip$6 = (s, n = 34) => {
+var clip$7 = (s, n = 34) => {
 	const t = s.replace(/\s+/g, " ").trim();
 	return t.length > n ? t.slice(0, n - 1).trimEnd() + "…" : t;
 };
@@ -49430,7 +49430,7 @@ function stopSummary(step) {
 	switch (step.kind) {
 		case "agent": {
 			const p = String(c.prompt ?? "").trim();
-			return (p ? "“" + clip$6(p, 28) + "”" : "works its turn") + (c.fresh ? " · new session" : "");
+			return (p ? "“" + clip$7(p, 28) + "”" : "works its turn") + (c.fresh ? " · new session" : "");
 		}
 		case "ship": {
 			const lane = normalizeLane(String(c.lane ?? "push")) || "push";
@@ -49442,7 +49442,7 @@ function stopSummary(step) {
 			const items = youItems(step);
 			if (items.length) return items.length + (items.length === 1 ? " item" : " items") + " to tick";
 			const t = String(c.text ?? "").trim();
-			return t ? clip$6(t) : YOU_WAITS;
+			return t ? clip$7(t) : YOU_WAITS;
 		}
 		case "wait": {
 			const until = String(c.until ?? "").trim();
@@ -49453,7 +49453,7 @@ function stopSummary(step) {
 		case "checks": return "up to " + num$7(c.timeout_minutes, 60) + " min";
 		case "command": {
 			const cmd = String(c.command ?? "").trim();
-			return cmd ? clip$6(cmd, 30) : "no command yet";
+			return cmd ? clip$7(cmd, 30) : "no command yet";
 		}
 		case "ticket": {
 			const st = String(c.state ?? "").trim();
@@ -49461,7 +49461,7 @@ function stopSummary(step) {
 		}
 		case "notify": {
 			const t = String(c.text ?? "").trim();
-			return t ? clip$6(t) : "a ping";
+			return t ? clip$7(t) : "a ping";
 		}
 		case "split": {
 			const lines = (Array.isArray(c.prompts) ? c.prompts.map(String) : String(c.prompts ?? "").split("\n")).filter((l) => l.trim()).length;
@@ -49473,7 +49473,7 @@ function stopSummary(step) {
 			const until = String(c.until ?? "").trim();
 			const every = num$7(c.every_seconds, 0) > 0 ? num$7(c.every_seconds, 0) : Math.max(0, num$7(c.every_minutes, 0)) * 60;
 			const parts = [times > 0 ? times + (times === 1 ? " run" : " runs") : until ? "" : "until stopped"];
-			if (until) parts.push("until " + clip$6(until, 22));
+			if (until) parts.push("until " + clip$7(until, 22));
 			if (every) parts.push("every " + durationWord$1(every));
 			if (c.fresh) parts.push("fresh context");
 			return parts.filter(Boolean).join(" · ");
@@ -49515,14 +49515,14 @@ function loopLine(step, rec) {
 	const m = loopMark(step, rec);
 	const run = Math.max(1, m.runs + 1);
 	const until = String(step.config?.until ?? "").trim();
-	const counter = m.times > 0 ? "run " + run + " of " + m.times : "run " + run + (until ? " — until " + clip$6(until, 22) : "");
+	const counter = m.times > 0 ? "run " + run + " of " + m.times : "run " + run + (until ? " — until " + clip$7(until, 22) : "");
 	const note = String(rec?.note ?? "").replace(/\s+/g, " ").trim();
 	if (!note) return counter;
 	if (/usage limit|the limit/i.test(note)) return "waiting on the limit";
 	const next = /^next run in\s+(.+)$/i.exec(note);
 	if (next) return counter + " · next in " + next[1];
-	if (/^run \d/i.test(note)) return clip$6(note, 40);
-	return counter + " · " + clip$6(note, 28);
+	if (/^run \d/i.test(note)) return clip$7(note, 40);
+	return counter + " · " + clip$7(note, 28);
 }
 function loopEdges(line, head) {
 	const stops = line.filter((n) => n.row === "main" && n.kind === "stop" && n.step);
@@ -49650,7 +49650,7 @@ function loopIdlePill(m, via) {
 	const pace = loopPace(via);
 	if (m.times > 0) return "repeat ×" + m.times + pace;
 	const until = String(via?.step?.config?.until ?? "").trim();
-	return (until ? "until " + clip$6(until, 18) : "until stopped") + pace;
+	return (until ? "until " + clip$7(until, 18) : "until stopped") + pace;
 }
 function loopPace(via) {
 	const c = via?.step?.config || {};
@@ -49662,7 +49662,7 @@ function loopCaption(m, via) {
 	if (m.state === "pending" && m.runs === 0) return "";
 	const until = String(via?.step?.config?.until ?? "").trim();
 	const pace = loopPace(via);
-	if (until) return "until " + clip$6(until, 18) + pace;
+	if (until) return "until " + clip$7(until, 18) + pace;
 	return pace ? pace.slice(3) : m.times > 0 ? "" : "until stopped";
 }
 function fixOf(detail) {
@@ -49698,7 +49698,7 @@ function fixingWord(m, fix) {
 }
 function returnLabel(m) {
 	const f = m.fix;
-	if (m.shown === "fixing" && f) return (f.reason ? clip$6(f.reason, 40) + " · " : "") + fixingWord(m, f);
+	if (m.shown === "fixing" && f) return (f.reason ? clip$7(f.reason, 40) + " · " : "") + fixingWord(m, f);
 	if (m.shown === "fixed" && f) return "fixed after " + f.rounds + (f.rounds === 1 ? " round" : " rounds");
 	if (m.shown === "halted" && f) return "halted after " + f.rounds + (f.rounds === 1 ? " round" : " rounds");
 	return m.case;
@@ -49917,7 +49917,7 @@ function taskSummary(step, subject) {
 	return "gives the agent " + (k === "ticket" ? "the ticket" : k === "issue" ? "the issue" : k === "pr" ? "the pull request" : "its task") + (c.fresh ? " · new session" : "");
 }
 function liveNote(note) {
-	return clip$6(String(note ?? ""), 60);
+	return clip$7(String(note ?? ""), 60);
 }
 function looksOf(s, kinds) {
 	const out = {};
@@ -49942,7 +49942,7 @@ function leftWord(secs) {
 function receiptOf(detail) {
 	const r = detail?.receipt;
 	if (typeof r !== "string" && typeof r !== "number") return "";
-	return clip$6(String(r).replace(/\s+/g, " ").trim(), 80);
+	return clip$7(String(r).replace(/\s+/g, " ").trim(), 80);
 }
 function flightDiagram(f, kinds) {
 	const { line, loops } = liftLoops(flightStops(f, kinds));
@@ -50163,7 +50163,7 @@ function sessionDiagram(rows, title, opts = {}) {
 				kind: "rung",
 				row: "main",
 				title: LANE_LABEL[r.lane],
-				sub: "route" + (r.state === "current" && row.autopilot?.note ? " · " + clip$6(row.autopilot.note, 24) : ""),
+				sub: "route" + (r.state === "current" && row.autopilot?.note ? " · " + clip$7(row.autopilot.note, 24) : ""),
 				state: r.state,
 				icon: "ship",
 				reason: r.state === "halted" ? reason : ""
@@ -50377,7 +50377,7 @@ function groupNode(id, g, run) {
 		kind: "group",
 		row: "main",
 		title: g.name,
-		sub: flying ? flying.title : total + (total === 1 ? " stop: " : " stops: ") + clip$6(titles, 40),
+		sub: flying ? flying.title : total + (total === 1 ? " stop: " : " stops: ") + clip$7(titles, 40),
 		state,
 		icon: "group",
 		perch: flying?.perch,
@@ -50671,7 +50671,7 @@ function branchesOf(title, kids, line, fl, full) {
 			kind: "branch",
 			row: "branch",
 			title: windowName(k.title),
-			sub: inner || (entry?.report ? clip$6(String(entry.report)) : k.last_report?.summary ? clip$6(k.last_report.summary) : ""),
+			sub: inner || (entry?.report ? clip$7(String(entry.report)) : k.last_report?.summary ? clip$7(k.last_report.summary) : ""),
 			state: BRANCH_NODE_STATE[state],
 			icon: "session",
 			session: k.title,
@@ -53782,7 +53782,7 @@ function foldTone(tones) {
 	if (tones.length && tones.every((t) => t === "done" || t === "skipped")) return tones.includes("done") ? "done" : "skipped";
 	return "future";
 }
-var clip$5 = (s, n) => {
+var clip$6 = (s, n) => {
 	const t = String(s ?? "").replace(/\s+/g, " ").trim();
 	return t.length > n ? t.slice(0, n - 1).trimEnd() + "…" : t;
 };
@@ -53796,7 +53796,7 @@ function stopOf(n, f, loops) {
 	const paused = state === "paused";
 	const receipt = n.receipt || receiptOf(rec?.detail);
 	const note = liveNote(rec?.note);
-	const status = tone === "attn" ? paused ? "paused" : "needs you" : tone === "danger" && current ? clip$5(receipt || "failed", 24) : tone === "working" ? clip$5(note, 24) : tone === "skipped" ? "skipped" : "";
+	const status = tone === "attn" ? paused ? "paused" : "needs you" : tone === "danger" && current ? clip$6(receipt || "failed", 24) : tone === "working" ? clip$6(note, 24) : tone === "skipped" ? "skipped" : "";
 	const loop = lp?.loop || n.loop;
 	return {
 		key: n.id,
@@ -53938,7 +53938,7 @@ function routeLineOfRow(row) {
 			tone,
 			current: at,
 			word,
-			status: at ? curTone === "attn" ? row.state === "paused" ? "paused" : "needs you" : curTone === "danger" ? "failed" : clip$5(row.step?.note || "", 24) : "",
+			status: at ? curTone === "attn" ? row.state === "paused" ? "paused" : "needs you" : curTone === "danger" ? "failed" : clip$6(row.step?.note || "", 24) : "",
 			detail: at ? row.step?.note || "" : "",
 			reason: at ? row.reason || "" : "",
 			receipt: "",
@@ -60627,7 +60627,7 @@ function peerEventNote(event, data) {
 		}
 		case "peer.message": {
 			const text = d.stored === false ? name + " sent a message (your shared agent has it too)" : name + " sent you a message";
-			const preview = clip$4(String(d.text_head || d.text || "").replace(/\s+/g, " ").trim(), 200);
+			const preview = clip$5(String(d.text_head || d.text || "").replace(/\s+/g, " ").trim(), 200);
 			return {
 				text: preview ? text + ": " + preview : text,
 				cls: "n-info",
@@ -60647,7 +60647,7 @@ function peerEventNote(event, data) {
 			const text = name + " proposes a joint task — accept in People";
 			const brief = String(d.brief || "").trim();
 			return {
-				text: brief ? text + ": " + clip$4(brief, 80) : text,
+				text: brief ? text + ": " + clip$5(brief, 80) : text,
 				cls: "n-info",
 				toast: text
 			};
@@ -60707,7 +60707,7 @@ function peerEventNote(event, data) {
 		default: return null;
 	}
 }
-function clip$4(s, n) {
+function clip$5(s, n) {
 	return s.length > n ? s.slice(0, n - 1).trimEnd() + "…" : s;
 }
 function baseName$2(path) {
@@ -83658,7 +83658,7 @@ function slotted(title) {
 	const n = slotNumber(title);
 	return (n ? "[" + n + "] " : "") + windowName(title);
 }
-function clip$3(text, max = 200) {
+function clip$4(text, max = 200) {
 	const t = text.replace(/\s+/g, " ").trim();
 	return t.length > max ? t.slice(0, max - 1).trimEnd() + "…" : t;
 }
@@ -83675,7 +83675,7 @@ function desktopNoteFor(event, data, env) {
 			const word = askWordKey(cachedRow(title));
 			return {
 				title: slotted(title) + (word === "permission" ? " " + STATE_WORDS.permission.label.toLowerCase() : " needs you: " + STATE_WORDS[word].label),
-				body: text ? clip$3(text) : "It's waiting on a dialog — answer it in MindFlock",
+				body: text ? clip$4(text) : "It's waiting on a dialog — answer it in MindFlock",
 				target: DECISIONS_TARGET + title
 			};
 		}
@@ -83685,7 +83685,7 @@ function desktopNoteFor(event, data, env) {
 			const text = String(d.text || "").trim();
 			return {
 				title: slotted(title) + " needs you: " + STATE_WORDS.question.label,
-				body: text ? clip$3(text) : "It asked you a question in its reply",
+				body: text ? clip$4(text) : "It asked you a question in its reply",
 				target: DECISIONS_TARGET + title
 			};
 		}
@@ -83694,7 +83694,7 @@ function desktopNoteFor(event, data, env) {
 			if (!n) return null;
 			return {
 				title: n.title,
-				body: clip$3(n.body, 240),
+				body: clip$4(n.body, 240),
 				target: DECISIONS_TARGET + String(d.session || "")
 			};
 		}
@@ -83709,7 +83709,7 @@ function desktopNoteFor(event, data, env) {
 		}
 		case "device.pair_unfinished": return {
 			title: "Check your devices",
-			body: clip$3(String(d.detail || "A pairing code was used but the join didn't finish")),
+			body: clip$4(String(d.detail || "A pairing code was used but the join didn't finish")),
 			target: "devices"
 		};
 		case "peer.link_added": return {
@@ -122232,7 +122232,7 @@ function tailPath(p) {
 	const last = segs[segs.length - 1];
 	return last.length <= 6 && segs.length > 1 ? segs[segs.length - 2] + "/" + last : last;
 }
-function clip$2(s, n = 22) {
+function clip$3(s, n = 22) {
 	return s.length > n ? s.slice(0, n - 1) + "…" : s;
 }
 function trunkPath(M, T) {
@@ -123705,13 +123705,13 @@ function renderOverlay(v, now) {
 		}
 		g.globalAlpha = alpha;
 		drawBird(g, sx, sy, birdPx, A.ag.color, pose, now, !v.reducedMotion);
-		const tag0 = W < 700 && !(A.ag.parent && A.done) && A.file ? `${A.ag.glyph} ${pose.fly ? "→ " : pose.blocked ? "✕ " : ""}${A.file.name}` : `${A.ag.glyph} ${clip$2(A.ag.short || A.ag.name)}${A.ag.parent && A.done ? pose.fly ? " → home" : " · done" : doing}`;
+		const tag0 = W < 700 && !(A.ag.parent && A.done) && A.file ? `${A.ag.glyph} ${pose.fly ? "→ " : pose.blocked ? "✕ " : ""}${A.file.name}` : `${A.ag.glyph} ${clip$3(A.ag.short || A.ag.name)}${A.ag.parent && A.done ? pose.fly ? " → home" : " · done" : doing}`;
 		g.font = `600 10.5px ${P.font}`;
 		const th = 16;
 		let tag = tag0, tw = 0, bx = 0, by = 0, far = false, placedTag = false;
 		const zd = terrs.filter((T) => !(A.file && isUnder(A.file.node, T.n)));
 		const offZones = (x0, y0, x1, y1) => zd.every((T) => T.polys.every((poly) => rectPolyDist(x0, y0, x1, y1, poly) > 0));
-		const bare = A.ag.parent ? `${A.ag.glyph} ${clip$2(A.ag.short || A.ag.name, 14)}` : A.ag.glyph;
+		const bare = A.ag.parent ? `${A.ag.glyph} ${clip$3(A.ag.short || A.ag.name, 14)}` : A.ag.glyph;
 		const tries = tag0 === bare ? [
 			[
 				tag0,
@@ -125667,7 +125667,7 @@ function drawColumnRows(v, g, S, want, fits) {
 		g.restore();
 		const x0 = r.R[0] + LEAF_PAD;
 		g.font = `${changer ? 600 : 400} 10.5px ${P.font}`;
-		const txt = r.R[2] - r.R[0] < want[r.i].w ? clip$2(l.file.name, Math.max(6, Math.floor((r.R[2] - r.R[0]) / 6))) : l.file.name;
+		const txt = r.R[2] - r.R[0] < want[r.i].w ? clip$3(l.file.name, Math.max(6, Math.floor((r.R[2] - r.R[0]) / 6))) : l.file.name;
 		labelBack(g, P, x0, r.y - LEAF_H / 2, r.R[2] - r.R[0] - 2 * LEAF_PAD);
 		g.strokeStyle = P.halo;
 		g.lineWidth = 3;
@@ -126660,7 +126660,7 @@ function dispName(M, f) {
 	if ((M.nameCount.get(f.name) || 0) > 1 && f.path.includes("/")) return baseOf(dirOf(f.path)) + "/" + f.name;
 	return f.name;
 }
-var clip$1 = (s, n = 22) => s.length > n ? s.slice(0, n - 1) + "…" : s;
+var clip$2 = (s, n = 22) => s.length > n ? s.slice(0, n - 1) + "…" : s;
 function BirdIcon({ color }) {
 	const ref = (0, import_react.useRef)(null);
 	(0, import_react.useEffect)(() => {
@@ -126986,7 +126986,7 @@ function ActivityCard(p) {
 						children: [r.A && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
 							className: "who",
 							style: { color: r.A.ag.color },
-							children: [clip$1(r.A.ag.short || r.A.ag.name, 18), " "]
+							children: [clip$2(r.A.ag.short || r.A.ag.name, 18), " "]
 						}), r.text]
 					})
 				]
@@ -127071,7 +127071,7 @@ function FileCard(p) {
 					children: [
 						A.ag.glyph,
 						" ",
-						clip$1(A.ag.name)
+						clip$2(A.ag.name)
 					]
 				}),
 				" ",
@@ -127179,7 +127179,7 @@ function FileCard(p) {
 					type: "button",
 					className: "btn btn-secondary btn-sm cm-btn",
 					onClick: p.onFolder,
-					children: ["Folder: ", clip$1(f.node.kind === "crown" ? baseOf(f.node.name) : f.node.label || f.node.name, 18)]
+					children: ["Folder: ", clip$2(f.node.kind === "crown" ? baseOf(f.node.name) : f.node.label || f.node.name, 18)]
 				}),
 				p.changed && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 					type: "button",
@@ -127255,7 +127255,7 @@ function NodeCard(p) {
 					children: [
 						A.ag.glyph,
 						" ",
-						clip$1(A.ag.name)
+						clip$2(A.ag.name)
 					]
 				}),
 				" ",
@@ -127333,7 +127333,7 @@ function NodeCard(p) {
 						children: [
 							A.ag.glyph,
 							" ",
-							clip$1(A.ag.name)
+							clip$2(A.ag.name)
 						]
 					}),
 					" ",
@@ -127492,7 +127492,7 @@ function BlastCard(p) {
 					children: [
 						bd.ag.glyph,
 						" ",
-						clip$1(bd.ag.name)
+						clip$2(bd.ag.name)
 					]
 				}),
 				" ",
@@ -127531,13 +127531,13 @@ function BlastCard(p) {
 					type: "button",
 					className: "btn btn-secondary btn-sm cm-btn",
 					onClick: p.onFolder,
-					children: ["Folder: ", clip$1(where || "", 18)]
+					children: ["Folder: ", clip$2(where || "", 18)]
 				}),
 				srcs.length === 1 && srcs[0].leaf && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
 					type: "button",
 					className: "btn btn-secondary btn-sm cm-btn",
 					onClick: () => p.onFile(srcs[0]),
-					children: ["Go to ", clip$1(srcs[0].name, 18)]
+					children: ["Go to ", clip$2(srcs[0].name, 18)]
 				})
 			]
 		})
@@ -127571,7 +127571,7 @@ function TipBody({ M, hit, agents, zones, tool, folded }) {
 					children: [
 						A.created.has(f.id) ? "created" : "edited",
 						" by ",
-						clip$1(A.ag.name)
+						clip$2(A.ag.name)
 					]
 				}),
 				" ",
@@ -127581,13 +127581,13 @@ function TipBody({ M, hit, agents, zones, tool, folded }) {
 				style: { color: A.ag.color },
 				children: [
 					"bud: ",
-					clip$1(A.ag.name),
+					clip$2(A.ag.name),
 					" plans to touch it"
 				]
 			}, "p" + A.ag.id));
 			else if (A.reads.has(f.id)) rows.push(/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 				style: { color: A.ag.color },
-				children: ["read by ", clip$1(A.ag.name)]
+				children: ["read by ", clip$2(A.ag.name)]
 			}, "r" + A.ag.id));
 			const dep = depOf(M, A, f.id);
 			if (dep) rows.push(/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { children: [
@@ -127598,7 +127598,7 @@ function TipBody({ M, hit, agents, zones, tool, folded }) {
 				" ",
 				/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("i", { children: [
 					"(",
-					clip$1(A.ag.name),
+					clip$2(A.ag.name),
 					"'s edit — could break)"
 				] })
 			] }, "g" + A.ag.id));
@@ -127720,7 +127720,7 @@ function TipBody({ M, hit, agents, zones, tool, folded }) {
 		return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
 			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("b", {
 				style: { color: A.ag.color },
-				children: [clip$1(A.ag.name), "'s nest"]
+				children: [clip$2(A.ag.name), "'s nest"]
 			}),
 			" ",
 			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("i", { children: A.nest === M.crown ? "trunk" : A.nest ? A.nest.path : "" }),
@@ -127744,7 +127744,7 @@ function TipBody({ M, hit, agents, zones, tool, folded }) {
 			files,
 			bd.ag ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("i", { children: [
 				" (",
-				clip$1(bd.ag.name),
+				clip$2(bd.ag.name),
 				"'s edit",
 				bd.files.size > 1 ? "s" : "",
 				")"
@@ -127779,7 +127779,7 @@ var MapGuideContext = (0, import_react.createContext)({
 });
 //#endregion
 //#region src/components/grid/codemap/BirdIndex.tsx
-var clip = (s, n = 22) => s.length > n ? s.slice(0, n - 1) + "…" : s;
+var clip$1 = (s, n = 22) => s.length > n ? s.slice(0, n - 1) + "…" : s;
 var plural$5 = (n, one, many = one + "s") => `${n} ${n === 1 ? one : many}`;
 var EXPANDED = /* @__PURE__ */ new Map();
 var RISK_DONE = /* @__PURE__ */ new Map();
@@ -128095,7 +128095,7 @@ function RailRow({ A, sub, following, n, onFollow }) {
 			}),
 			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 				className: "nm",
-				children: clip(A.ag.short || A.ag.name, n)
+				children: clip$1(A.ag.short || A.ag.name, n)
 			}),
 			A.edits.size > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 				className: "n",
@@ -128161,7 +128161,7 @@ function AgentRow({ p, A, subs, open, onToggle }) {
 							children: [
 								A.ag.glyph,
 								" ",
-								clip(A.ag.name, 18)
+								clip$1(A.ag.name, 18)
 							]
 						}),
 						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
@@ -128229,7 +128229,7 @@ function AgentRow({ p, A, subs, open, onToggle }) {
 					/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { children: [
 						" ",
 						"· ",
-						area.slice(0, 2).map(([k, n]) => `${clip(k, 16)} ${n}`).join(", "),
+						area.slice(0, 2).map(([k, n]) => `${clip$1(k, 16)} ${n}`).join(", "),
 						area.length > 2 ? "…" : ""
 					] })
 				]
@@ -128253,7 +128253,7 @@ function AgentRow({ p, A, subs, open, onToggle }) {
 						}),
 						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 							className: "nm",
-							children: clip(S.ag.short || S.ag.name, 20)
+							children: clip$1(S.ag.short || S.ag.name, 20)
 						}),
 						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 							className: "st " + S.status,
@@ -128454,7 +128454,7 @@ function Changes({ p, sum, notes = [], riskOpen, onRisk, allFolders = false, onA
 				className: "ct-bix-sum",
 				children: sum.tops.map(([k, n], i) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { children: [
 					i ? " · " : "",
-					clip(k, 18),
+					clip$1(k, 18),
 					" ",
 					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("b", { children: n })
 				] }, k))
@@ -141711,6 +141711,447 @@ function openCount(ideas) {
 //#region src/components/flights/embedGuard.ts
 var embeddedGuard = { current: null };
 //#endregion
+//#region src/components/intake/queue.ts
+function isQueued(item) {
+	return item.eligible === true && !item.has_session;
+}
+function oldestFirst(rows) {
+	return rows.slice().sort((a, b) => {
+		const ta = Date.parse(a.created_at || "");
+		const tb = Date.parse(b.created_at || "");
+		if (!isFinite(ta) && !isFinite(tb)) return 0;
+		if (!isFinite(ta)) return 1;
+		if (!isFinite(tb)) return -1;
+		return ta - tb;
+	});
+}
+function ref(repo, number) {
+	return (repo || "") + "#" + (number ?? "?");
+}
+function queuedOf(kind, payloads) {
+	if (kind === "tickets") {
+		const labels = payloads.tickets?.source_labels || {};
+		return oldestFirst((payloads.tickets?.tickets || []).filter(isQueued)).map((t) => ({
+			kind,
+			key: "tickets:" + (t.source || "") + ":" + (t.id ?? t.slug ?? ""),
+			reference: t.slug || String(t.id ?? ""),
+			title: t.name || "",
+			url: t.url,
+			group: labels[t.source || ""] || t.source || "Tickets",
+			created_at: t.created_at,
+			state: t.bucket,
+			assignee: t.mine === false ? t.assignee || "someone else" : void 0,
+			route: t.route,
+			target: {
+				kind: "tickets",
+				source: t.source || "",
+				id: String(t.id ?? "")
+			}
+		}));
+	}
+	return oldestFirst((kind === "prs" ? payloads.prs?.prs || [] : payloads.issues?.issues || []).filter(isQueued)).map((r) => ({
+		kind,
+		key: kind + ":" + (r.repo || "") + ":" + (r.number ?? ""),
+		reference: ref(r.repo, r.number),
+		title: r.title || "",
+		url: r.url,
+		group: r.repo || (kind === "prs" ? "Pull requests" : "Issues"),
+		created_at: r.created_at,
+		target: {
+			kind,
+			repo: r.repo || "",
+			number: r.number ?? 0
+		}
+	}));
+}
+function collectQueued(payloads) {
+	return [
+		...queuedOf("tickets", payloads),
+		...queuedOf("prs", payloads),
+		...queuedOf("issues", payloads)
+	];
+}
+function runState(opts) {
+	if (!opts.engineAvailable || !opts.configured) return "unset";
+	if (opts.runsElsewhere) return "elsewhere";
+	if (!opts.switchOn) return "off-switch";
+	if (!opts.engineOn) return "off-engine";
+	return "on";
+}
+function runsOnText(device) {
+	return "Runs on " + (device || "another of your devices");
+}
+function byGroup(items) {
+	const out = [];
+	for (const item of items) {
+		const found = out.find((g) => g.group === item.group);
+		if (found) found.items.push(item);
+		else out.push({
+			group: item.group,
+			items: [item]
+		});
+	}
+	return out;
+}
+//#endregion
+//#region src/components/intake/vocab.ts
+function friendlySourceError(name, raw, onCard = false) {
+	if (onCard) return friendlySourceError(name, raw).replace(/ — (press Fix on its heading|check its permissions with Fix on its heading|check it with Fix on its heading|finish it with Fix on its heading)/, "");
+	const text = String(raw || "").trim();
+	const status = text.match(/\b(?:HTTP\s*)?(401|403|404|429|5\d\d)\b/i)?.[1] || "";
+	if (status === "401" || /unauthori[sz]ed|invalid token|bad credentials/i.test(text)) return name + " rejected the token — press Fix on its heading.";
+	if (status === "403" || /forbidden/i.test(text)) return name + " refused access with this token — check its permissions with Fix on its heading.";
+	if (status === "404") return name + " couldn't find what this source points at — check it with Fix on its heading.";
+	if (status === "429") return name + " is rate-limiting requests — try Refresh in a minute.";
+	if (status.startsWith("5")) return name + " is having trouble (server error) — try Refresh later.";
+	if (/timed? ?out|timeout|connection|resolve|network|unreachable|ssl/i.test(text)) return name + " can't be reached — check your network, then Refresh.";
+	if (/missing|required/i.test(text)) return name + " isn't set up yet — finish it with Fix on its heading.";
+	const clean = text.replace(/[:\s]*[{[].*$/s, "").trim();
+	return name + " can't be listed" + (clean ? " — " + clean : "") + ".";
+}
+var TOKEN_URLS = {
+	jira: "https://id.atlassian.com/manage-profile/security/api-tokens",
+	shortcut: "https://app.shortcut.com/settings/account/api-tokens",
+	linear: "https://linear.app/settings/account/security",
+	asana: "https://app.asana.com/0/my-apps"
+};
+function siteHost(url) {
+	const raw = String(url || "").trim();
+	if (!raw) return "";
+	try {
+		return new URL(/^[a-z]+:\/\//i.test(raw) ? raw : "https://" + raw).host;
+	} catch {
+		return "";
+	}
+}
+function friendlyTestError(provider, raw, baseUrl) {
+	const text = String(raw || "").trim();
+	if (provider !== "jira") return text;
+	const host = siteHost(baseUrl) || "that address";
+	const status = text.match(/\bHTTP\s*(\d{3})\b/i)?.[1] || text.match(/\breturned (\d{3})\b/i)?.[1] || "";
+	if (status === "404") return "No Jira site at " + host + " — check the Site URL";
+	if (status === "401" || status === "403" || /rejected the credentials/i.test(text)) return "Jira rejected the email + token pair";
+	if (/network error|reaching jira|timed? ?out|resolve|connect/i.test(text)) return "Can't reach " + host + " from this machine";
+	return text;
+}
+function friendlyStartError(name, raw) {
+	const text = String(raw || "").trim();
+	const status = text.match(/\bAPI returned (\d{3})\b/i)?.[1] || "";
+	if (status === "401" || !!status && /unauthori[sz]ed|bad credentials/i.test(text)) return name + " rejected the API token. Fix it in Incoming work → Tickets — press Fix on the source's heading.";
+	if (status === "403") return name + " refused access with this token. Check its permissions in Incoming work → Tickets.";
+	if (status === "404") return name + " couldn't find this ticket — it may have been deleted or moved.";
+	if (status === "429") return name + " is rate-limiting requests — try again in a minute.";
+	if (status.startsWith("5")) return name + " is having trouble (server error) — try again later.";
+	return text.replace(/[:\s]*[{[].*$/s, "").trim() || "the server gave no reason";
+}
+function savedFilter(source) {
+	return String(source && source.workflow_state || "").split(",").map((s) => s.trim()).filter(Boolean);
+}
+function savedLabels(source) {
+	return String(source && source.ingest_labels || "").split(",").map((s) => s.trim()).filter(Boolean);
+}
+function stateName(id, ...lists) {
+	for (const list of lists) {
+		const st = (list || []).find((s) => String(s.id) === String(id));
+		if (st && st.name) return st.name;
+	}
+	return null;
+}
+function listNames(names) {
+	if (names.length <= 2) return names.join(" and ");
+	if (names.length === 3) return names[0] + ", " + names[1] + " and " + names[2];
+	return names.slice(0, 2).join(", ") + " and " + (names.length - 2) + " more";
+}
+function filterSummary(opts) {
+	const { ids, names, labels } = opts;
+	if (ids.length) {
+		const named = names.length >= ids.length;
+		return {
+			kind: "states",
+			text: named ? listNames(names) : ids.length + (ids.length === 1 ? " saved state" : " saved states"),
+			named
+		};
+	}
+	if (labels.length) return {
+		kind: "labels",
+		text: "label " + listNames(labels),
+		named: true
+	};
+	if (opts.waiting) return {
+		kind: "waiting",
+		text: "nothing yet",
+		named: true
+	};
+	return {
+		kind: "none",
+		text: "every state",
+		named: true
+	};
+}
+//#endregion
+//#region src/components/intake/PrReviewAction.tsx
+async function reviewOpenPr(prUrl) {
+	if (!prUrl) return false;
+	return !!await startPrReview({ prUrl });
+}
+function PrReviewAction({ prUrl, reference }) {
+	const [supported, setSupported] = (0, import_react.useState)(prReviewSupported);
+	const [busy, setBusy] = (0, import_react.useState)(false);
+	(0, import_react.useEffect)(() => onPrReviewSupport(() => setSupported(prReviewSupported())), []);
+	if (!prUrl || !supported) return null;
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+		type: "button",
+		className: "linklike ik-pr-review",
+		"data-pr-review": prUrl,
+		disabled: busy,
+		title: "Run your team's PR review route (Settings → Workspace → PR review route) on " + reference + " — in its session, after the current stop if it is already on a route",
+		onClick: () => {
+			setBusy(true);
+			reviewOpenPr(prUrl).finally(() => setBusy(false));
+		},
+		children: busy ? "Starting review…" : "Run PR review"
+	});
+}
+//#endregion
+//#region src/components/intake/RowExtras.tsx
+function ticketStartBody(t, c = {}, override = false) {
+	return {
+		source: t.source,
+		id: t.id,
+		from: "incoming",
+		...c.plan ? { plan: c.plan } : {},
+		...c.agent ? { agent: c.agent } : {},
+		...c.depth ? { depth: c.depth } : {},
+		...c.effort ? { effort: c.effort } : {},
+		...c.repo ? { repo: c.repo } : {},
+		...override ? { override_claim: true } : {}
+	};
+}
+function postTicketStart(t, c = {}, override = false) {
+	return api("/api/tickets/start", { json: ticketStartBody(t, c, override) });
+}
+function claimTitle(slug, c) {
+	return slug + ": " + c.name + " is on this";
+}
+function askClaim(t, c, again, onStarted) {
+	const why = c.why === "label" ? "Their label is on it" : "It is assigned to them";
+	confirmPop(claimTitle(t.slug, c), why + " on " + (t.source_label || t.source) + ". Start anyway starts it here; on the tracker it stays theirs.", [{
+		label: "Start anyway",
+		primary: true,
+		title: "Start it here anyway; the ticket stays assigned to " + c.name,
+		run: () => void again().then((ok) => {
+			refreshInstances();
+			onStarted();
+			toast("Session " + (ok?.title || t.slug) + ": starting, see the sidebar");
+		}, (e) => errorPop("Start failed: " + t.slug, e.message || "error"))
+	}], "Not now");
+}
+function asked(err) {
+	const e = err instanceof Error ? err : new Error(String(err));
+	e.asked = true;
+	return e;
+}
+function askedAlready(err) {
+	return !!err?.asked;
+}
+function pickedStartedWords(titles) {
+	const n = titles.length;
+	return "Started " + n + (n === 1 ? " session" : " sessions") + ": " + titles.join(", ");
+}
+function startPickedLabel(n) {
+	return "Start " + n;
+}
+async function startEach(items, claimedBy, post = (t) => postTicketStart(t)) {
+	const titles = [];
+	const claimed = [];
+	const failed = [];
+	for (const t of items) try {
+		const r = await post(t);
+		titles.push(r?.title || t.slug);
+	} catch (err) {
+		const c = claimedBy(err);
+		if (c) claimed.push({
+			t,
+			c
+		});
+		else failed.push({
+			t,
+			msg: friendlyStartError(t.source_label || t.source, err.message || "")
+		});
+	}
+	return {
+		titles,
+		claimed,
+		failed
+	};
+}
+function StartPicked({ picked, claimedBy, onTogether, onDone }) {
+	const [busy, setBusy] = (0, import_react.useState)(false);
+	const going = (0, import_react.useRef)(false);
+	const more = useMenuTrigger();
+	const n = picked.length;
+	const go = async () => {
+		if (going.current || !n) return;
+		going.current = true;
+		setBusy(true);
+		try {
+			const { titles, claimed, failed } = await startEach(picked, claimedBy);
+			refreshInstances();
+			if (titles.length) toast(pickedStartedWords(titles), { title: pickedStartedWords(titles) });
+			for (const { t, msg } of failed) errorPop("Start failed: " + t.slug, msg);
+			for (const { t, c } of claimed) askClaim(t, c, () => postTicketStart(t, {}, true), onDone);
+			onDone();
+		} finally {
+			going.current = false;
+			setBusy(false);
+		}
+	};
+	const entries = [{
+		id: "together",
+		label: "Start together…",
+		sub: "one batch; its route and pace are picked in New",
+		icon: "queue",
+		onSelect: onTogether
+	}];
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+		className: "ik-split",
+		role: "group",
+		"aria-label": "Start the " + n + " picked",
+		children: [
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
+				size: "sm",
+				variant: "primary",
+				id: "tk-start-picked",
+				disabled: busy,
+				onClick: () => void go(),
+				title: "Start a session for each of the " + n + " picked, as their rows' Start would",
+				children: busy ? "Starting…" : startPickedLabel(n)
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
+				size: "sm",
+				variant: "primary",
+				icon: "chev-d",
+				id: "tk-start-picked-more",
+				"aria-label": "More ways to start the picked",
+				disabled: busy,
+				...more.triggerProps
+			}),
+			more.open && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Menu, {
+				...more.menuProps,
+				label: "Start the picked",
+				align: "end",
+				entries
+			})
+		]
+	});
+}
+function TrackerLink({ url, where }) {
+	if (!url) return null;
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("a", {
+		className: "linklike ik-tracker-link",
+		href: url,
+		target: "_blank",
+		rel: "noopener noreferrer",
+		title: "Open it on " + where,
+		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+			name: "external",
+			size: 12
+		}), " Open on the tracker"]
+	});
+}
+function moreEntry(openOptions, what = "ticket") {
+	return {
+		id: "more",
+		label: "More for this " + what + "…",
+		detail: "repo, agent, effort",
+		icon: "gear",
+		onSelect: openOptions
+	};
+}
+function prStartEntries(prUrl, openOptions) {
+	const out = [];
+	if (prUrl && prReviewSupported()) out.push({
+		id: "review",
+		label: "Review this pull request",
+		detail: "your review route",
+		icon: "k-review",
+		onSelect: () => void reviewOpenPr(prUrl)
+	});
+	out.push(moreEntry(openOptions, "pull request"));
+	return out;
+}
+var NEXT_UP_SHOWN = 3;
+function nextUpOf(items) {
+	return items.slice(0, NEXT_UP_SHOWN);
+}
+function nextUpNote(autoOn) {
+	return autoOn ? "start by themselves, in this order" : "wait for auto-start, in this order";
+}
+function NextUp({ onAll, sourceName = (id) => id, autoOn = true }) {
+	const tickets = usePanelQuery("tickets");
+	const prs = usePanelQuery("github-prs");
+	const issues = usePanelQuery("github-issues");
+	const all = collectQueued({
+		tickets: tickets.data ?? null,
+		prs: prs.data ?? null,
+		issues: issues.data ?? null
+	});
+	if (!all.length) return null;
+	const shown = nextUpOf(all);
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("section", {
+		className: "ik-nextup",
+		id: "intake-next-up",
+		"aria-label": "Next up",
+		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+			className: "ik-nextup-head",
+			children: [
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+					className: "ik-nextup-label",
+					children: "Next up"
+				}),
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+					className: "muted",
+					children: nextUpNote(autoOn)
+				}),
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "nw-grow" }),
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+					type: "button",
+					className: "linklike",
+					id: "intake-next-up-all",
+					onClick: onAll,
+					children: all.length > shown.length ? "All " + all.length + "…" : "Auto-start…"
+				})
+			]
+		}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("ol", {
+			className: "ik-nextup-rows",
+			children: shown.map((it) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("li", {
+				className: "ik-nextup-row",
+				children: [
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+						name: "queue",
+						size: 12
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("a", {
+						className: "pr-open-ref",
+						href: it.url || "#",
+						target: "_blank",
+						rel: "noopener noreferrer",
+						children: it.reference
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+						className: "ik-nextup-title",
+						children: it.title
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+						className: "muted ik-nextup-group",
+						children: it.target.kind === "tickets" ? sourceName(it.target.source) : it.group
+					})
+				]
+			}, it.key))
+		})]
+	});
+}
+//#endregion
 //#region src/lib/failureText.ts
 var CHIP_BUDGET = 58;
 function shortReason(reason, budget = CHIP_BUDGET) {
@@ -142866,6 +143307,10 @@ function WorkItemRow({ reference, url, title, meta, tooltip, hasSession, session
 								setStartedTitle(newTitle);
 								setState("started");
 							} catch (err) {
+								if (askedAlready(err)) {
+									setState("idle");
+									return;
+								}
 								errorPop(failPrefix + " — " + reference, err.message || "error");
 								setState("idle");
 							}
@@ -142885,7 +143330,7 @@ function WorkItemRow({ reference, url, title, meta, tooltip, hasSession, session
 							role: "group",
 							"aria-label": "Start " + reference,
 							children: [button, /* @__PURE__ */ (0, import_jsx_runtime.jsx)(StartMenuButton, {
-								entries: () => startMenu((c) => void run(c)),
+								entries: () => startMenu((c) => void run(c), { openOptions: () => setOptsOpen(true) }),
 								reference,
 								disabled: state === "starting",
 								quiet: canReopen || willAutoStart
@@ -143208,89 +143653,6 @@ function shownWaiting(block, max = LANE_WAITING_SHOWN) {
 		shown: block.waiting.slice(0, max),
 		more: Math.max(0, block.waiting.length - max)
 	};
-}
-//#endregion
-//#region src/components/intake/queue.ts
-function isQueued(item) {
-	return item.eligible === true && !item.has_session;
-}
-function oldestFirst(rows) {
-	return rows.slice().sort((a, b) => {
-		const ta = Date.parse(a.created_at || "");
-		const tb = Date.parse(b.created_at || "");
-		if (!isFinite(ta) && !isFinite(tb)) return 0;
-		if (!isFinite(ta)) return 1;
-		if (!isFinite(tb)) return -1;
-		return ta - tb;
-	});
-}
-function ref(repo, number) {
-	return (repo || "") + "#" + (number ?? "?");
-}
-function queuedOf(kind, payloads) {
-	if (kind === "tickets") {
-		const labels = payloads.tickets?.source_labels || {};
-		return oldestFirst((payloads.tickets?.tickets || []).filter(isQueued)).map((t) => ({
-			kind,
-			key: "tickets:" + (t.source || "") + ":" + (t.id ?? t.slug ?? ""),
-			reference: t.slug || String(t.id ?? ""),
-			title: t.name || "",
-			url: t.url,
-			group: labels[t.source || ""] || t.source || "Tickets",
-			created_at: t.created_at,
-			state: t.bucket,
-			assignee: t.mine === false ? t.assignee || "someone else" : void 0,
-			route: t.route,
-			target: {
-				kind: "tickets",
-				source: t.source || "",
-				id: String(t.id ?? "")
-			}
-		}));
-	}
-	return oldestFirst((kind === "prs" ? payloads.prs?.prs || [] : payloads.issues?.issues || []).filter(isQueued)).map((r) => ({
-		kind,
-		key: kind + ":" + (r.repo || "") + ":" + (r.number ?? ""),
-		reference: ref(r.repo, r.number),
-		title: r.title || "",
-		url: r.url,
-		group: r.repo || (kind === "prs" ? "Pull requests" : "Issues"),
-		created_at: r.created_at,
-		target: {
-			kind,
-			repo: r.repo || "",
-			number: r.number ?? 0
-		}
-	}));
-}
-function collectQueued(payloads) {
-	return [
-		...queuedOf("tickets", payloads),
-		...queuedOf("prs", payloads),
-		...queuedOf("issues", payloads)
-	];
-}
-function runState(opts) {
-	if (!opts.engineAvailable || !opts.configured) return "unset";
-	if (opts.runsElsewhere) return "elsewhere";
-	if (!opts.switchOn) return "off-switch";
-	if (!opts.engineOn) return "off-engine";
-	return "on";
-}
-function runsOnText(device) {
-	return "Runs on " + (device || "another of your devices");
-}
-function byGroup(items) {
-	const out = [];
-	for (const item of items) {
-		const found = out.find((g) => g.group === item.group);
-		if (found) found.items.push(item);
-		else out.push({
-			group: item.group,
-			items: [item]
-		});
-	}
-	return out;
 }
 //#endregion
 //#region src/components/flights/useWaiting.ts
@@ -144104,101 +144466,6 @@ function startablePicks(picked, listed, key) {
 		if (t && canPick(t)) out.push(t);
 	}
 	return out;
-}
-//#endregion
-//#region src/components/intake/vocab.ts
-function friendlySourceError(name, raw, onCard = false) {
-	if (onCard) return friendlySourceError(name, raw).replace(/ — (press Fix on its heading|check its permissions with Fix on its heading|check it with Fix on its heading|finish it with Fix on its heading)/, "");
-	const text = String(raw || "").trim();
-	const status = text.match(/\b(?:HTTP\s*)?(401|403|404|429|5\d\d)\b/i)?.[1] || "";
-	if (status === "401" || /unauthori[sz]ed|invalid token|bad credentials/i.test(text)) return name + " rejected the token — press Fix on its heading.";
-	if (status === "403" || /forbidden/i.test(text)) return name + " refused access with this token — check its permissions with Fix on its heading.";
-	if (status === "404") return name + " couldn't find what this source points at — check it with Fix on its heading.";
-	if (status === "429") return name + " is rate-limiting requests — try Refresh in a minute.";
-	if (status.startsWith("5")) return name + " is having trouble (server error) — try Refresh later.";
-	if (/timed? ?out|timeout|connection|resolve|network|unreachable|ssl/i.test(text)) return name + " can't be reached — check your network, then Refresh.";
-	if (/missing|required/i.test(text)) return name + " isn't set up yet — finish it with Fix on its heading.";
-	const clean = text.replace(/[:\s]*[{[].*$/s, "").trim();
-	return name + " can't be listed" + (clean ? " — " + clean : "") + ".";
-}
-var TOKEN_URLS = {
-	jira: "https://id.atlassian.com/manage-profile/security/api-tokens",
-	shortcut: "https://app.shortcut.com/settings/account/api-tokens",
-	linear: "https://linear.app/settings/account/security",
-	asana: "https://app.asana.com/0/my-apps"
-};
-function siteHost(url) {
-	const raw = String(url || "").trim();
-	if (!raw) return "";
-	try {
-		return new URL(/^[a-z]+:\/\//i.test(raw) ? raw : "https://" + raw).host;
-	} catch {
-		return "";
-	}
-}
-function friendlyTestError(provider, raw, baseUrl) {
-	const text = String(raw || "").trim();
-	if (provider !== "jira") return text;
-	const host = siteHost(baseUrl) || "that address";
-	const status = text.match(/\bHTTP\s*(\d{3})\b/i)?.[1] || text.match(/\breturned (\d{3})\b/i)?.[1] || "";
-	if (status === "404") return "No Jira site at " + host + " — check the Site URL";
-	if (status === "401" || status === "403" || /rejected the credentials/i.test(text)) return "Jira rejected the email + token pair";
-	if (/network error|reaching jira|timed? ?out|resolve|connect/i.test(text)) return "Can't reach " + host + " from this machine";
-	return text;
-}
-function friendlyStartError(name, raw) {
-	const text = String(raw || "").trim();
-	const status = text.match(/\bAPI returned (\d{3})\b/i)?.[1] || "";
-	if (status === "401" || !!status && /unauthori[sz]ed|bad credentials/i.test(text)) return name + " rejected the API token. Fix it in Incoming work → Tickets — press Fix on the source's heading.";
-	if (status === "403") return name + " refused access with this token. Check its permissions in Incoming work → Tickets.";
-	if (status === "404") return name + " couldn't find this ticket — it may have been deleted or moved.";
-	if (status === "429") return name + " is rate-limiting requests — try again in a minute.";
-	if (status.startsWith("5")) return name + " is having trouble (server error) — try again later.";
-	return text.replace(/[:\s]*[{[].*$/s, "").trim() || "the server gave no reason";
-}
-function savedFilter(source) {
-	return String(source && source.workflow_state || "").split(",").map((s) => s.trim()).filter(Boolean);
-}
-function savedLabels(source) {
-	return String(source && source.ingest_labels || "").split(",").map((s) => s.trim()).filter(Boolean);
-}
-function stateName(id, ...lists) {
-	for (const list of lists) {
-		const st = (list || []).find((s) => String(s.id) === String(id));
-		if (st && st.name) return st.name;
-	}
-	return null;
-}
-function listNames(names) {
-	if (names.length <= 2) return names.join(" and ");
-	if (names.length === 3) return names[0] + ", " + names[1] + " and " + names[2];
-	return names.slice(0, 2).join(", ") + " and " + (names.length - 2) + " more";
-}
-function filterSummary(opts) {
-	const { ids, names, labels } = opts;
-	if (ids.length) {
-		const named = names.length >= ids.length;
-		return {
-			kind: "states",
-			text: named ? listNames(names) : ids.length + (ids.length === 1 ? " saved state" : " saved states"),
-			named
-		};
-	}
-	if (labels.length) return {
-		kind: "labels",
-		text: "label " + listNames(labels),
-		named: true
-	};
-	if (opts.waiting) return {
-		kind: "waiting",
-		text: "nothing yet",
-		named: true
-	};
-	return {
-		kind: "none",
-		text: "every state",
-		named: true
-	};
 }
 //#endregion
 //#region src/components/intake/addDraft.ts
@@ -147132,16 +147399,18 @@ function AssignedTickets({ sources, catalog, agents, sourceAgents, defaultAgent,
 						" ·",
 						" "
 					] }),
-					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-						type: "button",
-						id: "tk-start-together",
-						className: "btn btn-primary btn-sm ik-pick-go",
-						onClick: () => {
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)(StartPicked, {
+						picked: pickedNow,
+						claimedBy,
+						onTogether: () => {
 							const text = startTogetherText(pickedNow);
 							setPicked(/* @__PURE__ */ new Map());
 							useUi.getState().openNewWith(text);
 						},
-						children: "Start together…"
+						onDone: () => {
+							setPicked(/* @__PURE__ */ new Map());
+							setTimeout(relistTickets, 5e3);
+						}
 					}),
 					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 						type: "button",
@@ -147183,11 +147452,14 @@ function AssignedTicketRow({ t, all, agents, configuredAgent, configuredDepth, c
 		eligibleLabel,
 		eligibleOn: autoOn,
 		reasons: t.reasons,
-		housekeeping: canMerge ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(MergeButton, {
+		housekeeping: canMerge || t.url ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(TrackerLink, {
+			url: t.url,
+			where: t.source_label || t.source
+		}), canMerge ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(MergeButton, {
 			reference: t.slug,
 			open: merging,
 			onToggle: () => setMerging((v) => !v)
-		}) : null,
+		}) : null] }) : null,
 		onDrawerClose: () => setMerging(false),
 		drawer: merging ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(MergeDrawer, {
 			row: t,
@@ -147198,7 +147470,7 @@ function AssignedTicketRow({ t, all, agents, configuredAgent, configuredDepth, c
 		}) : null,
 		actionLabel: "Start",
 		failPrefix: "Start failed",
-		startMenu: (start) => ticketStartEntries({
+		startMenu: (start, more) => [...ticketStartEntries({
 			plans,
 			kinds,
 			sourceRoute: sourceRoute?.id || "",
@@ -147211,7 +147483,7 @@ function AssignedTicketRow({ t, all, agents, configuredAgent, configuredDepth, c
 				url: t.url
 			}),
 			onSkip: () => skipWithUndo(rowSkipKey, t.slug)
-		}),
+		}), moreEntry(more.openOptions)],
 		workspace: t.workspace,
 		onReopen: async () => {
 			const title = await reopenIntakeItem({
@@ -147238,18 +147510,12 @@ function AssignedTicketRow({ t, all, agents, configuredAgent, configuredDepth, c
 			try {
 				r = await start(false);
 			} catch (err) {
-				if (claimedBy(err)) errorPop("Start failed — " + t.slug, err.message, [{
-					label: "Override",
-					primary: true,
-					title: "Start it here anyway — the ticket stays assigned to them",
-					run: () => void start(true).then((ok) => {
-						refreshInstances();
-						setTimeout(onStarted, 5e3);
-						toast("Session " + (ok?.title || t.slug) + " — starting, see the sidebar");
-					}, (e) => errorPop("Start failed — " + t.slug, e.message || "error"))
-				}]);
-				if (!claimedBy(err)) throw new Error(friendlyStartError(t.source_label || t.source, err.message || ""));
-				throw err;
+				const claim = claimedBy(err);
+				if (claim) {
+					askClaim(t, claim, () => start(true), () => setTimeout(onStarted, 5e3));
+					throw asked(err);
+				}
+				throw new Error(friendlyStartError(t.source_label || t.source, err.message || ""));
 			}
 			refreshInstances();
 			setTimeout(onStarted, 5e3);
@@ -148350,30 +148616,6 @@ function EpicsTab({ gotoTab }) {
 	});
 }
 //#endregion
-//#region src/components/intake/PrReviewAction.tsx
-async function reviewOpenPr(prUrl) {
-	if (!prUrl) return false;
-	return !!await startPrReview({ prUrl });
-}
-function PrReviewAction({ prUrl, reference }) {
-	const [supported, setSupported] = (0, import_react.useState)(prReviewSupported);
-	const [busy, setBusy] = (0, import_react.useState)(false);
-	(0, import_react.useEffect)(() => onPrReviewSupport(() => setSupported(prReviewSupported())), []);
-	if (!prUrl || !supported) return null;
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-		type: "button",
-		className: "linklike ik-pr-review",
-		"data-pr-review": prUrl,
-		disabled: busy,
-		title: "Run your team's PR review route (Settings → Workspace → PR review route) on " + reference + " — in its session, after the current stop if it is already on a route",
-		onClick: () => {
-			setBusy(true);
-			reviewOpenPr(prUrl).finally(() => setBusy(false));
-		},
-		children: busy ? "Starting review…" : "Run PR review"
-	});
-}
-//#endregion
 //#region src/components/intake/PullRequestsTab.tsx
 var PR_GROUPS_KEY = "mf_intake_pr_groups";
 function PullRequestsTab({ gotoTab, focus, adding, startAdd, endAdd }) {
@@ -148498,6 +148740,7 @@ function PullRequestsTab({ gotoTab, focus, adding, startAdd, endAdd }) {
 					eligibleOn: enabled,
 					reasons: p.reasons,
 					actionLabel: "Start",
+					startMenu: (_start, more) => prStartEntries(p.url, more.openOptions),
 					failPrefix: "Start failed",
 					workspace: p.workspace,
 					actionExtra: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(PrReviewAction, {
@@ -149454,7 +149697,7 @@ function composeBody(source, brief, draft) {
 	if (draft) body.draft = draft;
 	return body;
 }
-function NewTicketPane({ onClose } = {}) {
+function NewTicketPane({ onClose, brief: firstBrief = "" } = {}) {
 	const closeStore = useUi((s) => s.closeDialog);
 	const closeDialog = onClose || closeStore;
 	const openDialogFor = useUi((s) => s.openDialogFor);
@@ -149463,7 +149706,7 @@ function NewTicketPane({ onClose } = {}) {
 	const autoNote = !status?.available ? "" : status.desired ?? status.running ? "Auto-start is on for tickets: once this ticket is in one of its source's auto-start states, a session starts on its own." : "Auto-start is off for tickets. Start it from Incoming work → Tickets.";
 	const [sourcesError, setSourcesError] = (0, import_react.useState)("");
 	const [source, setSource] = (0, import_react.useState)("");
-	const [brief, setBrief] = (0, import_react.useState)("");
+	const [brief, setBrief] = (0, import_react.useState)(firstBrief);
 	const [filing, setFiling] = (0, import_react.useState)(false);
 	const [slow, setSlow] = (0, import_react.useState)(false);
 	const [error, setError] = (0, import_react.useState)("");
@@ -149842,6 +150085,12 @@ function IntakeDialog({ target = null } = {}) {
 	const onWizard = (0, import_react.useCallback)((open) => setWizards((n) => Math.max(0, n + (open ? 1 : -1))), []);
 	const model = useSettingsModel(open);
 	const savedSources = useTicketingSources(open).data || [];
+	const autoOn = useIntakeSwitches(savedSources.length).onKinds.length > 0;
+	const catalog = useTicketingCatalog(open).data || [];
+	const sourceName = (id) => {
+		const src = savedSources.find((x) => x.id === id);
+		return src ? sourceDisplayName(src, catalog) : id;
+	};
 	const draftStash = (0, import_react.useRef)(null);
 	const counts = useIncomingCounts();
 	(0, import_react.useEffect)(() => {
@@ -149945,6 +150194,11 @@ function IntakeDialog({ target = null } = {}) {
 						/* @__PURE__ */ (0, import_jsx_runtime.jsx)(AutoStartLine, {
 							ticketSources: savedSources.length,
 							gotoTab: switchTab
+						}),
+						/* @__PURE__ */ (0, import_jsx_runtime.jsx)(NextUp, {
+							onAll: () => setAutoStart(true),
+							sourceName,
+							autoOn
 						}),
 						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
 							className: "inc-seg",
@@ -162893,6 +163147,212 @@ function sentinel(kind, ref = "") {
 	return windowKey(kind, ref);
 }
 //#endregion
+//#region src/components/work/ManyLines.tsx
+var FENCE_RE = /^\s*(```|~~~)/;
+var BULLET_RE = /^\s*(?:[-*\u2022+]|\d{1,3}[.)])\s+\S/;
+var CODEISH_RE = /^(?:Traceback \(most recent call last\)|File "|at \S+\(|\w*(?:Error|Exception|Warning)\b[:(]|\$ |>>> |\.\.\. |[{}[\]()<>#=|/\\@`~;]|\d+\s*[:|] )|[{};]\s*$|=>|->|::|==|!=|\w\(\)/;
+var CARRY_RE = /^(?:because|since|so that|which|that|but|or|with|where|when|while|unless|until|e\.g\.|i\.e\.|for example)\b/i;
+var OPENS_RE = /[:,(\[{\\-]\s*$/;
+function lineBlocks(text) {
+	const groups = [];
+	let fenced = false;
+	let blank = false;
+	let intro = false;
+	for (const raw of String(text || "").replace(/\r\n/g, "\n").split("\n")) {
+		const line = raw.replace(/\s+$/, "");
+		if (FENCE_RE.test(line)) {
+			if (!groups.length) groups.push([]);
+			groups[groups.length - 1].push(line);
+			fenced = !fenced;
+			blank = false;
+			continue;
+		}
+		if (fenced) {
+			groups[groups.length - 1].push(line);
+			continue;
+		}
+		if (!line.trim()) {
+			blank = true;
+			continue;
+		}
+		const last = groups.length ? groups[groups.length - 1] : null;
+		const prev = last && last.length ? last[last.length - 1] : "";
+		const indented = line[0] === " " || line[0] === "	";
+		const bullet = BULLET_RE.test(line);
+		if (groups.length > 0 && (indented || CODEISH_RE.test(line.trim()) || bullet && intro || !blank && !bullet && (OPENS_RE.test(prev) || CARRY_RE.test(line)))) {
+			if (blank) groups[groups.length - 1].push("");
+			groups[groups.length - 1].push(line);
+		} else {
+			groups.push([line]);
+			intro = line.endsWith(":");
+		}
+		if (line.endsWith(":")) intro = true;
+		blank = false;
+	}
+	return groups.filter((g) => g.some((x) => x.trim()));
+}
+function lineTasks(text) {
+	return lineBlocks(text).map((g) => g.join("\n").replace(/^\n+|\n+$/g, "")).filter((t) => /[A-Za-z0-9]/.test(t));
+}
+function lineCount(text) {
+	return String(text || "").split(/\r?\n/).filter((l) => l.trim()).length;
+}
+function pastedAsOne(pasted) {
+	const t = String(pasted || "").replace(/\r\n/g, "\n");
+	if (t.split("\n").filter((l) => l.trim()).length < 2) return false;
+	return /\n[ \t]*\n/.test(t.trim()) || /^[ \t]+\S/m.test(t) || /^\s*(```|~~~)/m.test(t);
+}
+var MANY_MAX = 20;
+var manyTitle = (n) => n + " new sessions";
+var MANY_PURPOSE = "One per line. Each starts on its own branch.";
+var manyStartLabel = (n) => "Start " + n + " sessions";
+var manyOption = (n) => n + " sessions, one per line";
+var oneOption = (lines) => "One session with all " + lines + " lines";
+function startNowCount(n, room) {
+	if (room === null || room === void 0 || !Number.isFinite(room)) return n;
+	return Math.max(1, Math.min(n, Math.floor(room)));
+}
+function waitWords(n, room) {
+	const now = startNowCount(n, room);
+	if (now >= n) return "";
+	const rest = n - now;
+	const tail = rest === 1 ? "the other one waits its turn and starts by itself." : "the other " + rest + " wait their turn and start by themselves.";
+	return now + " at a time is the limit on this computer now; " + tail;
+}
+function overMaxWords(n) {
+	return n > MANY_MAX ? "20 sessions at once is the most. Remove some lines, or start one session with all of them." : "";
+}
+function startedWords(titles, waiting) {
+	const wait = waiting > 0 ? " (" + waiting + (waiting === 1 ? " waits its turn" : " wait their turn") + ")" : "";
+	return "Started " + titles.length + " sessions" + wait + ": " + titles.join(", ");
+}
+function effectiveChoice(picked, pastedOne) {
+	return picked ?? (pastedOne ? "one" : "many");
+}
+function useManyLines(text, off = false) {
+	const [picked, setPicked] = (0, import_react.useState)(null);
+	const [pastedOne, setPastedOne] = (0, import_react.useState)(false);
+	const empty = !text.trim();
+	(0, import_react.useEffect)(() => {
+		if (empty) {
+			setPicked(null);
+			setPastedOne(false);
+		}
+	}, [empty]);
+	const tasks = off ? [] : lineTasks(text);
+	const shown = tasks.length >= 2;
+	const choice = effectiveChoice(picked, pastedOne);
+	const onPaste = (0, import_react.useCallback)((e) => {
+		if (pastedAsOne(e.clipboardData?.getData("text/plain") || e.clipboardData?.getData("text") || "")) setPastedOne(true);
+	}, []);
+	const keepOne = (0, import_react.useCallback)(() => setPastedOne(true), []);
+	return {
+		tasks,
+		lines: lineCount(text),
+		shown,
+		choice,
+		many: shown && choice === "many",
+		choose: setPicked,
+		onPaste,
+		keepOne
+	};
+}
+function useRoom(shown, read) {
+	const [room, setRoom] = (0, import_react.useState)(null);
+	const asked = (0, import_react.useRef)(false);
+	(0, import_react.useEffect)(() => {
+		if (!shown) {
+			asked.current = false;
+			return;
+		}
+		if (asked.current) return;
+		asked.current = true;
+		let live = true;
+		read().then((c) => {
+			if (live) setRoom(typeof c?.room === "number" ? c.room : null);
+		}).catch(() => {
+			if (live) setRoom(null);
+		});
+		return () => {
+			live = false;
+		};
+	}, [shown, read]);
+	return room;
+}
+function ManyLines({ state, names, room }) {
+	if (!state.shown) return null;
+	const n = state.tasks.length;
+	const over = overMaxWords(n);
+	const wait = state.many && !over ? waitWords(n, room) : "";
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+		className: "ml-block",
+		id: "new-many",
+		"data-many": state.many ? "many" : "one",
+		children: [
+			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+				className: "ml-head",
+				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Segment, {
+					label: "How many sessions",
+					className: "ml-seg",
+					value: state.choice,
+					onChange: state.choose,
+					options: [{
+						value: "many",
+						label: manyOption(n),
+						id: "new-many-each"
+					}, {
+						value: "one",
+						label: oneOption(state.lines),
+						id: "new-many-one"
+					}]
+				}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+					className: "ml-note",
+					children: state.many ? "each on its own branch, with the choices below" : "one branch; the agent gets every line"
+				})]
+			}),
+			state.many && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("ol", {
+				className: "ml-rows",
+				"aria-label": "What will start",
+				children: state.tasks.map((t, i) => {
+					const [first, ...rest] = t.split("\n");
+					const more = rest.filter((x) => x.trim()).length;
+					return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("li", {
+						className: "ml-row",
+						children: [
+							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+								className: "ml-n",
+								children: i + 1
+							}),
+							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+								className: "ml-name",
+								title: names[i] || "",
+								children: names[i] || ""
+							}),
+							/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+								className: "ml-task",
+								title: t,
+								children: [first, more > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+									className: "ml-more",
+									children: [" · and ", more === 1 ? "1 more line" : more + " more lines"]
+								})]
+							})
+						]
+					}, i);
+				})
+			}),
+			(over || wait) && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
+				className: "ml-wait" + (over ? " ml-over" : ""),
+				id: "new-many-wait",
+				role: over ? "alert" : void 0,
+				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+					name: over ? "x" : "queue",
+					size: 14
+				}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: over || wait })]
+			})
+		]
+	});
+}
+//#endregion
 //#region src/components/dialogs/newSession/startWords.ts
 var NEW_TITLE = "New session";
 var NEW_PURPOSE = "Say what you want done. It starts on its own branch.";
@@ -163077,7 +163537,9 @@ function NewWorkWindow(p) {
 	const split = useMenuTrigger();
 	const has = !!p.text.trim();
 	const sending = !!p.sendTo;
-	const canGo = has && !p.busy && !p.unknownName;
+	const n = p.many?.tasks.length ?? 0;
+	const several = !sending && !!p.many?.many;
+	const canGo = has && !p.busy && !p.unknownName && !(several && overMaxWords(n));
 	const localBox = (0, import_react.useRef)(null);
 	const boxRef = p.boxRef ?? localBox;
 	const hadText = (0, import_react.useRef)(has);
@@ -163094,11 +163556,12 @@ function NewWorkWindow(p) {
 		e.stopPropagation();
 		if (canGo) p.onStart();
 	};
-	const startLabel = sending ? "Send to " + p.sendTo : "Start";
+	const startLabel = sending ? "Send to " + p.sendTo : several ? manyStartLabel(n) : "Start";
+	const title = sending ? SEND_TITLE : several ? manyTitle(n) : NEW_TITLE;
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
 		/* @__PURE__ */ (0, import_jsx_runtime.jsx)(NewWorkHead, {
-			title: sending ? SEND_TITLE : NEW_TITLE,
-			purpose: sending ? SEND_PURPOSE : NEW_PURPOSE,
+			title,
+			purpose: sending ? SEND_PURPOSE : several ? MANY_PURPOSE : NEW_PURPOSE,
 			onClose: p.onClose,
 			titleId: p.titleId,
 			help: p.help
@@ -163116,12 +163579,16 @@ function NewWorkWindow(p) {
 					rows: boxRows(p.text),
 					value: p.text,
 					onChange: (e) => p.setText(e.target.value),
+					onPaste: p.many?.onPaste,
 					onKeyDown: onKey
 				}),
-				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
-					className: "nw-boxhint",
-					id: "new-box-hint",
-					children: BOX_HINT
+				/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+					className: "nw-boxfoot",
+					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+						className: "nw-boxhint",
+						id: "new-box-hint",
+						children: BOX_HINT
+					}), !sending && p.boxTools]
 				}),
 				sending ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 					className: "nw-hintline",
@@ -163155,6 +163622,10 @@ function NewWorkWindow(p) {
 						name: "x",
 						size: 14
 					}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: p.unknownName })]
+				}) : p.many?.shown ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ManyLines, {
+					state: p.many,
+					names: p.manyNames ?? [],
+					room: p.manyRoom ?? null
 				}) : p.hint ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 					className: "nw-hintline",
 					id: "new-match",
@@ -163219,6 +163690,7 @@ function NewWorkWindow(p) {
 								menuLabel: "Account",
 								entries: p.account.entries
 							}),
+							p.setups,
 							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "nw-grow" }),
 							/* @__PURE__ */ (0, import_jsx_runtime.jsx)(ChipMenu, {
 								id: "new-folder-chip",
@@ -163351,6 +163823,7 @@ function NewWorkWindow(p) {
 						})
 					]
 				}),
+				!sending && p.below,
 				p.error ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
 					className: "nw-error",
 					id: "new-error",
@@ -163417,21 +163890,275 @@ function NewWorkWindow(p) {
 					label: "Other ways to keep it",
 					align: "end",
 					width: 300,
-					entries: [{
-						id: "idea",
-						label: "Save as an idea in Your list instead",
-						icon: "idea",
-						onSelect: p.onIdea
-					}, {
-						id: "schedule",
-						label: "Schedule it instead…",
-						icon: "schedule",
-						onSelect: () => setSched(DEFAULT_SCHEDULE)
-					}]
+					entries: [
+						{
+							id: "idea",
+							label: several ? "Save them as ideas in Your list instead" : "Save as an idea in Your list instead",
+							icon: "idea",
+							onSelect: p.onIdea
+						},
+						{
+							id: "schedule",
+							label: several ? "Schedule them instead…" : "Schedule it instead…",
+							icon: "schedule",
+							onSelect: () => setSched(DEFAULT_SCHEDULE)
+						},
+						...p.keepMore || []
+					]
 				})
 			]
 		})
 	] });
+}
+//#endregion
+//#region src/components/work/SavedSetups.tsx
+function setupDetail(t) {
+	return [(t.repo_path || "").replace(/[\\/]+$/, "").split(/[\\/]/).pop() || "no project", t.program || ""].filter(Boolean).join(" · ");
+}
+function setupTimer(t) {
+	return hasSchedule(t) ? templateScheduleLine(t) || "on a timer" : void 0;
+}
+function setupEntries(templates, active, onPick, onManage) {
+	const rows = templates.map((t) => ({
+		id: "setup:" + t.name,
+		label: t.name,
+		detail: setupDetail(t),
+		sub: setupTimer(t),
+		checked: t.name === active,
+		onSelect: () => onPick(t)
+	}));
+	if (!rows.length) rows.push({
+		id: "none",
+		label: "No saved setups yet",
+		disabled: "Start ▾ › Save this setup… keeps the one in New"
+	});
+	return [
+		...rows,
+		{ kind: "group" },
+		{
+			id: "manage",
+			label: "Manage saved setups…",
+			icon: "gear",
+			onSelect: onManage
+		}
+	];
+}
+function SavedSetupsChip({ templates, active, onPick, onManage }) {
+	const on = templates.some((t) => t.name === active);
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ChipMenu, {
+		id: "new-setups-chip",
+		label: on ? active : "Saved setups",
+		icon: "star",
+		title: "Start from a setup you saved: its agent, folder, task and route",
+		menuLabel: "Saved setups",
+		entries: setupEntries(templates, active, onPick, onManage)
+	});
+}
+function setupNameProblem(name, templates) {
+	const n = name.trim();
+	if (!n) return "Give it a name.";
+	if (templates.some((t) => t.name.toLowerCase() === n.toLowerCase())) return "Another saved setup has that name.";
+	return "";
+}
+function SaveSetupRow({ name, setName, problem, busy, onSave, onCancel }) {
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+		className: "nw-sched ss-save",
+		id: "new-save-setup",
+		children: [
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Field, {
+				label: "Save this setup as",
+				className: "ss-name",
+				value: name,
+				onChange: setName,
+				placeholder: "e.g. Docs fix in acme-api",
+				autoFocus: true
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+				className: "nw-grow muted ss-why",
+				children: name.trim() ? problem : "The agent, the folder, the task and the route"
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
+				size: "sm",
+				variant: "quiet",
+				onClick: onCancel,
+				children: "Cancel"
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
+				size: "sm",
+				variant: "primary",
+				id: "new-save-setup-go",
+				disabled: !!problem || busy,
+				onClick: onSave,
+				children: busy ? "Saving…" : "Save setup"
+			})
+		]
+	});
+}
+function clip(text) {
+	const one = text.replace(/\s+/g, " ").trim();
+	return one.length > 64 ? one.slice(0, 63) + "…" : one;
+}
+function savedTextEntries(saved, onInsert) {
+	const row = (p, k) => ({
+		id: k + p.name,
+		label: p.name,
+		sub: clip(p.prompt),
+		onSelect: () => onInsert(p)
+	});
+	const out = saved.map((p) => row(p, "u:"));
+	if (saved.length && BUILTIN_PRESETS.length) out.push({ kind: "group" });
+	return [...out, ...BUILTIN_PRESETS.map((p) => row(p, "b:"))];
+}
+function BoxTools({ boxRef, text, setText, saved, onInserted }) {
+	const savedMenu = useMenuTrigger();
+	const filesMenu = useMenuTrigger();
+	const hub = useHub(filesMenu.open);
+	const [err, setErr] = (0, import_react.useState)("");
+	(0, import_react.useEffect)(() => {
+		if (!err) return;
+		const t = window.setTimeout(() => setErr(""), 5e3);
+		return () => window.clearTimeout(t);
+	}, [err]);
+	const insert = (words) => {
+		const el = boxRef.current;
+		const caret = el && document.activeElement === el ? {
+			start: el.selectionStart,
+			end: el.selectionEnd
+		} : null;
+		onInserted?.();
+		setText(insertSaved(text, words, caret));
+		window.setTimeout(() => boxRef.current?.focus(), 0);
+	};
+	const attach = async (ref) => {
+		try {
+			const r = await api("/api/hub/expand", { json: { text: ref } });
+			insert(r.text || ref);
+		} catch {
+			setErr("Couldn't read that shared file; its code is in the box instead.");
+			insert(ref);
+		}
+	};
+	const items = (hub.data?.items || []).slice(0, 10);
+	const fileEntries = items.length ? items.map((it) => ({
+		id: it.id,
+		label: it.name,
+		detail: it.ref,
+		onSelect: () => void attach(it.ref)
+	})) : [{
+		id: "none",
+		label: hub.data ? "Nothing in Shared files yet" : "Reading Shared files…",
+		disabled: hub.data ? "empty" : "a moment"
+	}];
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+		className: "ss-tools",
+		children: [
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
+				size: "sm",
+				variant: "quiet",
+				icon: "edit",
+				id: "new-saved-text",
+				"aria-label": "Insert saved text",
+				title: "Insert saved text at the caret",
+				...savedMenu.triggerProps
+			}),
+			savedMenu.open && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Menu, {
+				...savedMenu.menuProps,
+				label: "Insert saved text",
+				align: "end",
+				width: 340,
+				entries: savedTextEntries(saved, (p) => insert(p.prompt))
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
+				size: "sm",
+				variant: "quiet",
+				icon: "shared",
+				id: "new-shared-files",
+				"aria-label": "Attach from Shared files",
+				title: "Attach from Shared files: the agent gets its path",
+				...filesMenu.triggerProps
+			}),
+			filesMenu.open && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Menu, {
+				...filesMenu.menuProps,
+				label: "Attach from Shared files",
+				align: "end",
+				width: 300,
+				entries: fileEntries
+			}),
+			err ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+				className: "ss-err",
+				role: "alert",
+				children: [
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+						name: "x",
+						size: 12
+					}),
+					" ",
+					err
+				]
+			}) : null
+		]
+	});
+}
+function keepEntries(o) {
+	return [
+		{ kind: "group" },
+		{
+			id: "save-setup",
+			label: "Save this setup…",
+			icon: "star",
+			onSelect: o.onSaveSetup
+		},
+		...o.several ? [] : [{
+			id: "ticket",
+			label: "File it as a ticket…",
+			icon: "incoming",
+			onSelect: o.onFileTicket
+		}]
+	];
+}
+//#endregion
+//#region src/lib/nextWithRoom.ts
+function roomPickFor(resp, agent) {
+	if (!resp || (resp.profiles || []).length < 2) return null;
+	const p = resp.next_with_room?.[agent];
+	if (!p || typeof p.profile_id !== "string" || !p.profile_id) return null;
+	return p;
+}
+function roomLabel(p) {
+	return "Next with room (" + (p.label || p.profile_id) + ")";
+}
+function roomWhy(p) {
+	const to = p.label || p.profile_id;
+	const from = p.from || "the default account";
+	switch (p.why) {
+		case "": return to + " has room, so it starts there.";
+		case "limit": return from + " is at its limit, so it starts on " + to + ".";
+		case "early": return from + " has used most of its 5-hour window, so it starts on " + to + ".";
+		case "kept": return from + " is kept for sessions you start, so it starts on " + to + ".";
+		default: return p.why + ": it starts on " + to + ".";
+	}
+}
+var ACCOUNT_TITLE = "Which account it runs on: the next one with room unless you pick one. Settings › Accounts & limits";
+function accountFace(profs, defaultId, picked, pick) {
+	const def = profs.find((p) => p.id === defaultId);
+	const mine = profs.find((p) => p.id === picked);
+	const room = !picked && pick ? pick : null;
+	if (room) return {
+		label: roomLabel(room),
+		title: roomWhy(room),
+		nowOn: room.label || room.profile_id
+	};
+	return {
+		label: "@" + (mine ? mine.label || mine.id : picked === "default" ? "CLI's own login" : def ? def.label || def.id : "Next with room"),
+		title: ACCOUNT_TITLE,
+		nowOn: def ? def.label || def.id : ""
+	};
+}
+function batchProfile(picked, roomId) {
+	return picked || roomId || "";
+}
+function shownProfile(picked, pick) {
+	return picked || (pick ? pick.profile_id : "");
 }
 //#endregion
 //#region src/components/dialogs/FlagChips.tsx
@@ -164339,6 +165066,43 @@ function newSessionSubmit(ctx) {
 			return false;
 		}
 	};
+	const postMany = async (body, many) => {
+		const { route, routeName } = laneAtPress.current;
+		delete body.title;
+		delete body.prompt;
+		body.plan = route || "none";
+		body.from = "new";
+		const target = deviceRef.current;
+		if (!target && autoRef?.current) body.place = "auto";
+		const account = batchProfile(String(body.profile_id || ""), ctx.roomProfileId || "");
+		if (account && !target) body.profile_id = account;
+		setError("");
+		try {
+			const made = await withMemoryConfirm(many.tasks.length + " new agents", (anyway) => deviceApi(target)("/api/instances/batch", { json: {
+				...body,
+				tasks: many.tasks,
+				request_id: many.requestId,
+				...anyway ? { start_anyway: true } : {}
+			} }));
+			closeDialog();
+			const titles = (made.titles || []).map((t) => deviceTitle$1(target, t));
+			const said = startedWords(titles, made.waiting || 0);
+			toast(said, {
+				duration: 8e3,
+				title: said
+			});
+			for (const f of made.failed || []) toast("Couldn't start “" + f.task.split("\n")[0] + "”: " + f.error, {
+				error: true,
+				duration: 9e3
+			});
+			await refreshInstances();
+			if (titles[0]) selectSession(titles[0]);
+			return true;
+		} catch (err) {
+			setError(err instanceof ApiError ? startRefusal(err.body, err.message, routeName) : err.message);
+			return false;
+		}
+	};
 	const submit = async (over = {}) => {
 		if (runMode) {
 			if (splitOn && isNameQuery(repoPath)) {
@@ -164354,7 +165118,7 @@ function newSessionSubmit(ctx) {
 			return false;
 		}
 		if (general) {
-			await postCreate(buildBody({
+			const body = buildBody({
 				title,
 				repoPath: "",
 				prompt: over.prompt ?? prompt,
@@ -164362,7 +165126,8 @@ function newSessionSubmit(ctx) {
 				initRepo: false,
 				provisioned: false,
 				general: true
-			}));
+			});
+			await (over.many ? postMany(body, over.many) : postCreate(body));
 			return true;
 		}
 		if (newFolderBlocked) {
@@ -164377,7 +165142,7 @@ function newSessionSubmit(ctx) {
 			failCreate(`“${repoPath.trim()}” is a name to look up, not a folder — pick one of the matches, or type ${fullPathHint()} (Browse… fills one in).`);
 			return false;
 		}
-		await postCreate(buildBody({
+		const body = buildBody({
 			title,
 			repoPath,
 			prompt: over.prompt ?? prompt,
@@ -164387,13 +165152,19 @@ function newSessionSubmit(ctx) {
 			baseBranch,
 			baseBranchRemote: baseIsRemote,
 			continueBranch: !!baseBranch && continueOn === baseBranch
-		}));
+		});
+		if (over.many) {
+			if (body.in_place) body.in_place = false;
+			return postMany(body, over.many);
+		}
+		await postCreate(body);
 		return true;
 	};
 	return {
 		failCreate,
 		buildBody,
 		postCreate,
+		postMany,
 		startRun,
 		submit
 	};
@@ -165929,6 +166700,28 @@ function NewSessionDialog() {
 			live = false;
 		};
 	}, [open]);
+	const many = useManyLines(describe, !open || page !== 1 || batch);
+	const readRoom = (0, import_react.useCallback)(() => dapi("/api/memory/capacity"), [dapi]);
+	const manyRoom = useRoom(open && many.shown, readRoom);
+	const manyRequest = (0, import_react.useRef)({
+		key: "",
+		id: ""
+	});
+	const [setupName, setSetupName] = (0, import_react.useState)(null);
+	const [setupBusy, setSetupBusy] = (0, import_react.useState)(false);
+	const [ticketBrief, setTicketBrief] = (0, import_react.useState)(null);
+	const startAfterSleep = (0, import_react.useRef)(false);
+	const startNowRef = (0, import_react.useRef)(() => {});
+	(0, import_react.useEffect)(() => {
+		if (!startAfterSleep.current || device || auto) return;
+		startAfterSleep.current = false;
+		startNowRef.current();
+	}, [device, auto]);
+	(0, import_react.useEffect)(() => {
+		if (open) return;
+		setSetupName(null);
+		setTicketBrief(null);
+	}, [open]);
 	if (!open) return null;
 	const folderPath = repoPath.trim();
 	const offerProvision = provisioningAvailable || !!folderPath;
@@ -165953,7 +166746,8 @@ function NewSessionDialog() {
 	const others = device ? [] : sessionsInRepo(liveRows || [], [folderPath, folderCheck?.asked === folderPath ? folderCheck.resolved || "" : ""]);
 	const baseLabel = baseBranch || branches?.current || "";
 	const agentMissing = device ? "" : agentMissingReason(canonAgent(program), installed);
-	const effectiveProfile = device ? void 0 : (authProfiles?.profiles || []).find((p) => p.id === effectiveProfileId(profileId, authProfiles?.default_profile));
+	const roomPick = device ? null : roomPickFor(authProfiles, canonAgent(program));
+	const effectiveProfile = device ? void 0 : (authProfiles?.profiles || []).find((p) => p.id === effectiveProfileId(shownProfile(profileId, roomPick), authProfiles?.default_profile));
 	const agentModels = agentModelChoices(providers, canonAgent(program), effectiveProfile?.kind || "");
 	const agentSignedOut = !device && !agentMissing && !!signedOut[canonAgent(program)];
 	const moreBits = [];
@@ -166054,6 +166848,7 @@ function NewSessionDialog() {
 		planOk,
 		launchArgs,
 		profileId,
+		roomProfileId: roomPick?.profile_id || "",
 		profileModel,
 		strategy,
 		inPlace,
@@ -166116,6 +166911,17 @@ function NewSessionDialog() {
 			return;
 		}
 		submitRaw(over);
+	};
+	const submitMany = async (m) => {
+		if (startBlocked) {
+			setError(startBlocked);
+			return false;
+		}
+		if (agentMissing && !runMode) {
+			setError("Can't start yet — pick an agent that's installed.");
+			return false;
+		}
+		return submitRaw({ many: m });
 	};
 	const saveTplBlocked = !(saveTplName || "").trim() ? "Give it a name." : templateNameTaken(saveTplName || "", device ? templates : templatesNow()) || (!folderPath && !prompt.trim() ? "Pick a folder or write a task first." : "");
 	const saveAsTemplate = async () => {
@@ -166226,6 +167032,25 @@ function NewSessionDialog() {
 	const sendToAgent = sendTo ? (liveRows || []).find((r) => r.title === sendTo)?.program || boxMatch?.agent || "" : "";
 	const badName = page === 1 && !batch && !sendTo ? unknownName(describe, liveTitles) : "";
 	const hint = page === 1 && !batch ? matchHint(boxMatch, describe) : null;
+	const manyOn = many.many && !sendTo && !badName;
+	const manyOver = manyOn ? overMaxWords(many.tasks.length) : "";
+	const manyNames = (() => {
+		if (!many.shown) return [];
+		const taken = new Set(device ? [] : takenNames(liveRows || [], aliases));
+		const prefix = folderCheck?.asked === folderPath && folderCheck?.branchPrefix || "";
+		const git = isGit && !general;
+		return many.tasks.map((task) => {
+			const nm = plannedName({
+				prefix,
+				title: "",
+				prompt: task,
+				taken,
+				folder: general ? "" : folderPath
+			});
+			taken.add(nm.title);
+			return git ? nm.branch : nm.title;
+		});
+	})();
 	const startNow = () => {
 		const text = describe.trim();
 		if (!text || keeping) return;
@@ -166240,8 +167065,26 @@ function NewSessionDialog() {
 		setError("");
 		setPrompt(text);
 		carried.current = text;
+		if (manyOn) {
+			if (manyOver) {
+				setError(manyOver);
+				return;
+			}
+			const key = JSON.stringify([device, many.tasks]);
+			if (manyRequest.current.key !== key) manyRequest.current = {
+				key,
+				id: "new-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 10)
+			};
+			setKeeping(true);
+			submitMany({
+				tasks: many.tasks,
+				requestId: manyRequest.current.id
+			}).finally(() => setKeeping(false));
+			return;
+		}
 		submit({ prompt: text });
 	};
+	startNowRef.current = startNow;
 	const sendToSession = async (target, words) => {
 		if (!words) {
 			setError("Write what " + target + " should do after its name.");
@@ -166271,8 +167114,9 @@ function NewSessionDialog() {
 		setKeeping(true);
 		setError("");
 		try {
-			await api("/api/ideas", { json: { text } });
-			toast("Saved as an idea in Your list");
+			const texts = manyOn ? many.tasks : [text];
+			for (const t of texts) await api("/api/ideas", { json: { text: t } });
+			toast(texts.length > 1 ? "Saved " + texts.length + " ideas in Your list" : "Saved as an idea in Your list");
 			draftSpent.current = true;
 			closeDialog();
 		} catch (err) {
@@ -166284,29 +167128,35 @@ function NewSessionDialog() {
 	const keepScheduled = async (sched) => {
 		const text = describe.trim();
 		if (!text || keeping) return;
-		const name = scheduleName$1(text);
-		const body = {
-			...templateFromForm({
-				name,
-				program: canonAgent(program),
-				repoPath: general ? "" : folderPath,
-				prompt: text,
-				inPlace: false,
-				provision: false,
-				strategy,
-				initRepo: false,
-				lane: draft.lane,
-				askFirst: draft.askFirst
-			}, device ? templates : templatesNow()),
-			schedule: {
-				at: sched.at,
-				days: sched.days
-			}
-		};
+		const used = /* @__PURE__ */ new Set();
+		const bodies = (manyOn ? many.tasks : [text]).map((task) => {
+			let name = scheduleName$1(task);
+			for (let k = 2; used.has(name); k++) name = scheduleName$1(task) + " " + k;
+			used.add(name);
+			return {
+				...templateFromForm({
+					name,
+					program: canonAgent(program),
+					repoPath: general ? "" : folderPath,
+					prompt: task,
+					inPlace: false,
+					provision: false,
+					strategy,
+					initRepo: false,
+					lane: draft.lane,
+					askFirst: draft.askFirst
+				}, device ? templates : templatesNow()),
+				schedule: {
+					at: sched.at,
+					days: sched.days
+				}
+			};
+		});
+		const name = bodies.length > 1 ? bodies.length + " tasks" : [...used][0];
 		setKeeping(true);
 		setError("");
 		try {
-			await dapi("/api/templates", { json: body });
+			for (const body of bodies) await dapi("/api/templates", { json: body });
 			toast(`Scheduled: ${name} · ${scheduleWords(sched)}`);
 			draftSpent.current = true;
 			closeDialog();
@@ -166331,21 +167181,22 @@ function NewSessionDialog() {
 	})();
 	const accountChip = !device && (authProfiles?.profiles || []).length > 0 ? (() => {
 		const profs = authProfiles?.profiles || [];
-		const def = profs.find((p) => p.id === authProfiles?.default_profile);
-		const picked = profs.find((p) => p.id === profileId);
+		const { label, title, nowOn } = accountFace(profs, authProfiles?.default_profile, profileId, roomPick);
+		const roomRow = (id) => !profileId && roomPick?.profile_id === id ? "next with room" : void 0;
 		return {
-			label: "@" + (picked ? picked.label || picked.id : profileId === "default" ? "CLI's own login" : def ? def.label || def.id : "Next with room"),
+			label,
 			entries: [
 				{
 					id: "",
 					label: "The next one with room",
-					detail: def ? "now " + (def.label || def.id) : void 0,
+					detail: nowOn ? "now " + nowOn : void 0,
 					checked: !profileId,
 					onSelect: () => setAccount("")
 				},
 				{
 					id: "default",
 					label: "CLI's own login",
+					detail: roomRow("default"),
 					checked: profileId === "default",
 					onSelect: () => setAccount("default")
 				},
@@ -166353,11 +167204,12 @@ function NewSessionDialog() {
 				...profs.map((p) => ({
 					id: p.id,
 					label: p.label || p.id,
+					detail: roomRow(p.id),
 					checked: profileId === p.id,
 					onSelect: () => setAccount(p.id)
 				}))
 			],
-			title: "Which account it runs on: the next one with room unless you pick one. Settings › Accounts & limits"
+			title
 		};
 	})() : null;
 	const folderChip = {
@@ -166365,6 +167217,21 @@ function NewSessionDialog() {
 		label: general ? "General, no project" : leafName(folderPath) || "Pick a folder",
 		title: general ? "No folder, no git: ask or do anything on this computer" : folderPath,
 		entries: [
+			{
+				id: "general",
+				label: "No project",
+				detail: "no folder, no git",
+				icon: "terminal",
+				checked: general,
+				onSelect: () => pickPlace({
+					kind: "general",
+					path: "",
+					label: GENERAL_SAYS,
+					why: "",
+					guessed: false
+				})
+			},
+			{ kind: "group" },
 			...suggestions.slice(0, 8).map((f) => ({
 				id: f.path,
 				label: f.name || leafName(f.path),
@@ -166386,19 +167253,6 @@ function NewSessionDialog() {
 			}] : [],
 			{ kind: "group" },
 			{
-				id: "general",
-				label: GENERAL_SAYS,
-				icon: "terminal",
-				checked: general,
-				onSelect: () => pickPlace({
-					kind: "general",
-					path: "",
-					label: GENERAL_SAYS,
-					why: "",
-					guessed: false
-				})
-			},
-			{
 				id: "other",
 				label: "Another folder…",
 				icon: "folder",
@@ -166408,6 +167262,64 @@ function NewSessionDialog() {
 				}
 			}
 		]
+	};
+	const idleHere = (liveRows || []).filter((r) => !r.title.includes("::") && hereSession(r).state === "idle").map((r) => r.title);
+	const sleepThenStart = async () => {
+		try {
+			toast(sleptLine(await memoryConfirmDeps.sleepIdle()));
+		} catch (err) {
+			setError("Couldn't put idle sessions to sleep: " + errMsg(err));
+			return;
+		}
+		if (!device && !auto) {
+			startNow();
+			return;
+		}
+		startAfterSleep.current = true;
+		setAutoPicked(false);
+		setDevicePick("");
+	};
+	const pickSetup = (t) => {
+		fillFromTemplate(t);
+		if (t.repo_path) {
+			placePicked.current = true;
+			setGeneral(false);
+		}
+		if (t.prompt) setDescribe(t.prompt);
+		setError("");
+		window.setTimeout(() => describeRef.current?.focus(), 0);
+	};
+	const setupTemplates = device ? templates : templatesNow();
+	const setupProblem = setupName === null ? "" : setupNameProblem(setupName, setupTemplates) || (!folderPath && !general && !describe.trim() ? "Pick a folder or write a task first." : "");
+	const saveSetup = async () => {
+		if (setupName === null || setupProblem || setupBusy) return;
+		const lane = laneOfRoute(route);
+		const body = templateFromForm({
+			name: setupName.trim(),
+			program: canonAgent(program),
+			repoPath: general ? "" : folderPath,
+			prompt: describe.trim(),
+			inPlace: inPlace && !laneNeedsWorktree,
+			provision: provisionOn,
+			strategy,
+			initRepo,
+			lane: lane || draft.lane,
+			askFirst: draft.askFirst
+		}, setupTemplates);
+		setSetupBusy(true);
+		try {
+			if (device) {
+				const d = await dapi("/api/templates", { json: body });
+				setTemplates(d.templates || []);
+			} else setTemplates(await saveTemplate(body));
+			setActiveTemplate(String(body.name));
+			setSetupName(null);
+			toast("Saved setup “" + body.name + "”: it is under Saved setups next time");
+		} catch (err) {
+			setError("Couldn't save the setup: " + errMsg(err));
+		} finally {
+			setSetupBusy(false);
+		}
 	};
 	const computerChip = startable.length > 0 || autoActive ? {
 		label: auto ? "Auto" : device ? deviceLabel(startable.find((d) => d.device === device), startable, devicesResp?.self?.host || "") : "this computer",
@@ -166438,7 +167350,14 @@ function NewSessionDialog() {
 					setAutoPicked(false);
 					setDevicePick(d.device);
 				}
-			}))
+			})),
+			...idleHere.length ? [{ kind: "group" }, {
+				id: "sleep-start",
+				label: "Start here after sleeping idle sessions",
+				icon: "moon",
+				disabled: describe.trim() ? void 0 : "write the task first",
+				onSelect: () => void sleepThenStart()
+			}] : []
 		]
 	} : null;
 	const routeWhy = (id) => newRouteWhy(id, plans.data, {
@@ -166565,7 +167484,7 @@ function NewSessionDialog() {
 				if (oneScreen) startNow();
 				else submit();
 			},
-			children: oneScreen ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(NewWorkWindow, {
+			children: oneScreen ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(NewWorkWindow, {
 				titleId: "new-dialog-title",
 				text: describe,
 				setText: (t) => {
@@ -166579,6 +167498,38 @@ function NewSessionDialog() {
 				sendToAgent,
 				unknownName: badName,
 				hint,
+				many: sendTo || badName ? void 0 : many,
+				manyNames,
+				manyRoom,
+				setups: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(SavedSetupsChip, {
+					templates: setupTemplates,
+					active: activeTemplate,
+					onPick: pickSetup,
+					onManage: () => useUi.getState().openDialogFor("templates", templatesTarget({
+						fromNew: true,
+						schedule: null
+					}))
+				}),
+				boxTools: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(BoxTools, {
+					boxRef: describeRef,
+					text: describe,
+					setText: setDescribe,
+					saved: savedPresets,
+					onInserted: many.keepOne
+				}),
+				keepMore: keepEntries({
+					onSaveSetup: () => setSetupName(""),
+					onFileTicket: () => setTicketBrief(describe.trim()),
+					several: manyOn
+				}),
+				below: setupName !== null ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(SaveSetupRow, {
+					name: setupName,
+					setName: setSetupName,
+					problem: setupProblem,
+					busy: setupBusy,
+					onSave: () => void saveSetup(),
+					onCancel: () => setSetupName(null)
+				}) : null,
 				onSendInstead: (t) => {
 					setDescribe(sendInsteadText(t, describe));
 					describeRef.current?.focus();
@@ -166612,7 +167563,16 @@ function NewSessionDialog() {
 				onIdea: () => void keepAsIdea(),
 				onSchedule: (sc) => void keepScheduled(sc),
 				scheduleFirst
-			}) : /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
+			}), ticketBrief !== null ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Dialog, {
+				size: "M",
+				title: "File it as a ticket",
+				purpose: "Your words become the ticket's brief, written into the tracker you pick.",
+				onCancel: () => setTicketBrief(null),
+				children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(NewTicketPane, {
+					brief: ticketBrief,
+					onClose: () => setTicketBrief(null)
+				})
+			}) : null] }) : /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
 				/* @__PURE__ */ (0, import_jsx_runtime.jsx)(NewHead, { onClose: closeDialog }),
 				/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 					className: "nf-body",

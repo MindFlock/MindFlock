@@ -15777,6 +15777,55 @@ p.dc-muted {
     opacity: 1;
   }
 }
+/* Incoming's 0.24 extras (intake/RowExtras): Next up, the tracker link. */
+.ik-nextup {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s1);
+  margin: 0 0 var(--s3);
+  padding: var(--s2) var(--s3);
+  border: 1px solid var(--hair);
+  border-radius: var(--r8);
+}
+.ik-nextup-head {
+  display: flex;
+  align-items: baseline;
+  gap: var(--s2);
+  font-size: var(--fs-sm);
+}
+.ik-nextup-label {
+  font-weight: 600;
+}
+.ik-nextup-rows {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.ik-nextup-row {
+  display: grid;
+  grid-template-columns: 14px auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--s2);
+  font-size: var(--fs-sm);
+  color: var(--muted);
+}
+.ik-nextup-title {
+  color: var(--text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.ik-nextup-group {
+  font-size: var(--fs-xs);
+}
+.ik-tracker-link {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s1);
+}
 /* The Sky's intake lane (IntakeLane.tsx): a column of source blocks pinned to
  * the sky's left edge; the Sky positions it (INTAKE_W, 240 plane px), this
  * styles what is inside.
@@ -22421,6 +22470,85 @@ details.fl-group-waiting > summary {
     animation: ui-loading-glide 1.6s ease-in-out infinite alternate;
   }
 }
+/* New: several lines are several sessions (ManyLines.tsx, SPEC §8.4.1).
+   Tokens only; no colour (the rows are words, the switch is ui/Segment). */
+.ml-block {
+  display: grid;
+  gap: var(--s1);
+  padding: var(--s2) var(--s3);
+  border: 1px solid var(--hair);
+  border-radius: var(--r8);
+  font-size: var(--fs-sm);
+}
+.ml-head {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  flex-wrap: wrap;
+  font-size: var(--fs-xs);
+}
+.ml-seg {
+  font-size: var(--fs-xs);
+}
+.ml-note {
+  flex: 1 1 0;
+  min-width: 0;
+  text-align: right;
+  color: var(--muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ml-rows {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 2px;
+  max-height: 180px;
+  overflow: auto;
+}
+.ml-row {
+  display: grid;
+  grid-template-columns: 18px minmax(0, 1fr) minmax(0, 1.3fr);
+  gap: var(--s2);
+  align-items: center;
+  padding: 2px 0;
+  font-size: var(--fs-xs);
+}
+.ml-n {
+  color: var(--muted);
+  text-align: right;
+}
+.ml-name {
+  font-family: var(--mono);
+  color: var(--text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ml-task {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ml-more {
+  color: var(--muted);
+}
+.ml-wait {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  margin: var(--s1) 0 0;
+  color: var(--muted);
+  font-size: var(--fs-xs);
+}
+.ml-wait .mf-icon {
+  flex: none;
+}
+.ml-wait.ml-over .mf-icon {
+  color: var(--bad);
+}
 /* New's one screen (NewWorkWindow.tsx, SPEC §8.4.1): ui/Dialog M at 660 px,
    inside New's own frame (#new-form). Tokens only; the one colour is the
    amber line that says what Start sends out by itself (--warn). */
@@ -22460,10 +22588,36 @@ details.fl-group-waiting > summary {
 .nw-box::placeholder {
   color: var(--muted);
 }
-.nw-boxhint {
+.nw-boxfoot {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--s2);
   margin: calc(var(--s2) * -1) 0 0;
+}
+.nw-boxhint {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
   color: var(--muted);
   font-size: var(--fs-sm);
+}
+/* Saved text and Shared files at the box's right end (work/SavedSetups). */
+.ss-tools {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  flex: none;
+  margin-top: -2px;
+}
+.ss-err {
+  font-size: var(--fs-xs);
+  color: var(--muted);
+}
+.ss-name {
+  width: 260px;
+}
+.ss-why {
+  font-size: var(--fs-xs);
 }
 .nw-hintline {
   display: flex;
@@ -22600,6 +22754,9 @@ details.fl-group-waiting > summary {
   display: inline-block;
   vertical-align: -2px;
   margin: 0 2px;
+}
+.ss-save {
+  align-items: center;
 }
 /* The picture in one breath (VisionPicture), How MindFlock works, and the
    empty Sky / Grid (SkyEmpty, GridEmpty). Theme tokens only, so light and dark
