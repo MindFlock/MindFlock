@@ -11605,13 +11605,15 @@ layout below; the session screen, the sheets and ⋯ are the Flock layout's.
   amber while above 0), and the status line **6 working · Claude 42%** (the
   5-hour share of the agent with the least room, read as the desktop's usage
   item reads `GET /api/usage`). Each pill opens its list: *need you* the
-  Needs you list (0.24's cards with their answers, until the stack), *on
-  routes* the sessions on a route with their stop, *Incoming* the computer's
-  Incoming page.
+  stack (below; lit while it is up, a second tap closes it), *on routes* the
+  sessions on a route with their stop, *Incoming* the computer's Incoming
+  page.
 - **The Needs you block:** the count (`GET /api/decisions` `count`, read in
-  one place, `needsYouCount`), its groups ("5 waiting · 3 stopped · 3 to
-  check · 1 from your list"), the first card ("First: docs-refresh: …") and
-  **Go through them**.
+  one place, `needsYouCount`), its groups in the server's words (`parts`:
+  "5 waiting · 3 stopped · 3 to check · 1 from your list"), the first card
+  ("First: docs-refresh: …") and **Go through them**. The pill, the block and
+  the session screen's back badge print that one count and nothing the page
+  counts itself; until the server has answered they show no number.
 - **Working**, **Waiting to start**, **Quiet**: rows like the desktop
   sidebar's, the status icon on the left, the name, the route dots on the
   right, line 2 the task. A row shows no state word and no running time: the
@@ -11624,6 +11626,39 @@ into `mobile.css` and `mobile-home.js` by `scripts/phone_shared.py`
 (`tests/unit/test_phone_shell.py` fails when a stamp is stale); the fonts and
 the agent logos are the shared files under `/fonts/` and `/agents/`. The 1.0
 look is scoped to `html.v1`, so the classic layouts keep 0.24's.
+
+### The stack (Needs you, one card at a time)
+
+**Go through them** or the need-you pill opens the stack
+(`backend/web/static/mobile-stack.js`, SPEC §11, §6.3): the cards of
+`GET /api/decisions`, the same as the desktop's: the head (the agent's logo ·
+the session · "6 min ago" · ⋯ for the card's other answers), the headline,
+Look at, a card to check's checks and overlap lines, the folds (closed;
+Files lists the changed files and a file opens its diff in place), and two
+thumb buttons at the bottom, No left and Yes right, each with its effect
+line. "2 of 7" is the card's place in the server's list, of its count.
+
+- **Swipe →** sends the Yes and the toast says what came of it. A Yes that
+  sends work out of this computer (`yes.outward`: a push, a PR, a merge, a
+  message to another person or computer) is **never** sent by a swipe: the
+  swipe lights the Yes button and says so, and only a tap on it sends. With a
+  failed check (or `careful`) that button is the amber outline, not filled.
+- **Swipe ←** is the No: one that sends work back to an agent opens the note
+  sheet (the keyboard up, the server's own question, "Also sent:" chips for
+  the failed checks that go along, **Send** off until there are words);
+  MindFlock's own questions ("Leave it") go at once.
+- **Swipe ↑ / ↓** (or **Not now · next card**) the next card / the one before;
+  nothing is decided. After an answer the next card is the next one of the
+  same group.
+- **A phone that may only answer** (its pairing has typing off) draws only the
+  answers `core/phone_gate.py` `ANSWER_ONLY_CARD_OPS` lets it make on that
+  kind of card, and one line says what is left for the computer ("Answer
+  “Approve and run” on your computer: it runs commands."). It sends no words:
+  its No goes with the server's fixed note, and the sheet says so. Such a
+  phone may load the stack's script, the agent logos (`/agents/<picture>`)
+  and the fonts (`/fonts/<file>.woff2`), nothing else of those folders.
+- **The push's No…** button opens `/m?s=<session>&no=1`: that session's card
+  on the stack with its note sheet open.
 
 **Layouts.** ⋯ → *Classic layout* (Experimental, kept one release after 1.0)
 or `?layout=classic` gives the Flock layout's Home as 0.24 had it; from

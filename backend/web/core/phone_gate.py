@@ -114,6 +114,18 @@ ANSWER_ONLY_ALLOWED = (
         r"|vendor/xterm(?:-addon-fit)?\.(?:js|css))",
         "the phone page's own static files (committed build output)",
     ),
+    (
+        "GET",
+        r"/agents/[A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+)*\.(?:svg|png)",
+        "an agent's logo on a card head (the shared files of "
+        "frontend/public/agents); a picture, nothing else of that folder",
+    ),
+    (
+        "GET",
+        r"/fonts/[A-Za-z0-9_-]+\.woff2",
+        "the page's type (the shared files of frontend/public/fonts); "
+        "the font files only",
+    ),
     ("GET", r"/api/decisions", "the decision cards it answers"),
     (
         "POST",

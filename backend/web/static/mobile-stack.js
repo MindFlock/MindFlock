@@ -1,0 +1,988 @@
+/* MindFlock phone page — the stack (T-091, SPEC §11, §6.1–6.3).
+ *
+ * "Next card, next card": what needs you, one card at a time, the same cards
+ * as the desktop (GET /api/decisions builds them once for every surface). A
+ * card shows the same head (the agent's logo · the session · "6 min ago"),
+ * the same headline, Look at, folds (closed), button words and effect lines.
+ * Two thumb-sized buttons at the bottom: No left, Yes right.
+ *
+ *   swipe →   Yes, sent at once. A Yes that sends work out of this computer
+ *             (`yes.outward`: push, PR, merge, a message to another person or
+ *             computer) is never sent by a swipe: the swipe lights the card's
+ *             Yes button and says so, and only a tap on it sends (SPEC §6.3,
+ *             OD-99).
+ *   swipe ←   No. A No that sends work back to an agent opens the note sheet:
+ *             the keyboard comes up, "Also sent:" chips under it, Send stays
+ *             off until there are words (the server refuses it without).
+ *             MindFlock's own questions ("Leave it") go at once.
+ *   swipe ↑ ↓ the next card / the one before; nothing is decided.
+ *
+ * After an answer the next card is the next one of the same group. Every
+ * number here is the server's (the count, "2 of 7"); nothing is counted in
+ * the page.
+ *
+ * A phone that may only answer (its pairing has typing off) gets only the
+ * answers core/phone_gate.py ANSWER_ONLY_CARD_OPS lets it make on that kind
+ * of card, so no button leads to a 403, and one line says what is left for
+ * the computer. Such a phone sends no words: its No goes with the server's
+ * fixed note, and the sheet says so.
+ *
+ * The push's "No…" button opens /m?s=<session>&no=1: mobile.js hands it to
+ * open({ session, note: true }), which opens that session's card with its
+ * note sheet.
+ *
+ * Text from agents, sessions and branches only ever goes in as text
+ * (textContent, attributes), never as markup; the icons are mobile-home.js's
+ * own constant glyphs.
+ *
+ * A seam: mobile-home.js opens it (window.MindFlockStack.open) and mobile.js
+ * mounts it; without this file the Needs you pill opens the 0.24 list. */
+var MindFlockStack = (function () {
+  "use strict";
+
+  var W = typeof window !== "undefined" ? window : null;
+  var READ_MS = 4000;      // the list, while the stack is on screen
+  var SWIPE_PX = 80;       // how far a finger goes before it is a swipe
+  var MOVE_PX = 8;         // less than this is a tap
+  var TOAST_MS = 4000;
+  var DIFF_LINES = 400;
+
+  // ---- what a phone that may only answer can press --------------------------
+  // A copy of core/phone_gate.py ANSWER_ONLY_CARD_OPS (tests/unit/
+  // test_phone_stack.py keeps the two equal): kind → the ops it may make, or
+  // null for every op the card offers. A kind not named: every op.
+  var ANSWER_ONLY_OPS = {
+    setup: ["no", "open"],
+    budget: ["no", "open"],
+    scope: ["no", "open"],
+    branch_moved: ["no", "open"],
+    pr_checks: null,
+    memory: ["yes", "no"],
+  };
+  // What a hidden answer does that such a phone may not (the refusal's words).
+  var COMPUTER_WHY = {
+    setup: "it runs commands",
+    budget: "it spends money",
+    scope: "it changes what the agent may touch",
+    branch_moved: "it sends work out of your computer",
+    memory: "it changes a setting",
+  };
+  // The note sheet's question: a copy of core/decisions.py _NOTE_ASKS (the
+  // words of the server's own 400), kept equal by the same test.
+  var NOTE_ASKS = {
+    permission: "Say why not: {who} reads your note and carries on without it",
+    question: "Say why not: {who} reads your note",
+    failed_stop: "Say why you stop the route here: {who} reads your note",
+    paused: "Say why it should wait: {who} reads your note, and the route stays paused",
+    plan: "Say what should change: {who} plans again with your note",
+    ship: "Say what should change first: {who} reads your note. Nothing ships",
+    ready_for_pr: "Say what should change first: {who} reads your note",
+    followup: "Say what didn't work: {who} reads your note",
+    approval: "Say why it isn't needed: your note is kept with the to-do it closes",
+  };
+  var NOTE_ASK = "Say why: {who} reads your note and fixes it";
+  var NOTE_PLACEHOLDER = "e.g. \u201cI don't like it, try again\u201d is enough";
+
+  // ---- the pure rules (tests run these under node) ---------------------------
+  function has(o, k) { return Object.prototype.hasOwnProperty.call(o, k); }
+  function str(v) { return v == null ? "" : String(v); }
+  // A button's word without the "…" that says a note follows.
+  function word(label) { return str(label).replace(/(\u2026|\.\.\.)\s*$/, "").trim(); }
+  function opAllowed(kind, op, answerOnly) {
+    if (!answerOnly) return true;
+    var ops = has(ANSWER_ONLY_OPS, str(kind)) ? ANSWER_ONLY_OPS[str(kind)] : null;
+    return ops == null || ops.indexOf(str(op)) >= 0;
+  }
+
+  // What the card offers this phone: { kind, yes, no, rows, more, extras,
+  // quiet (a failed stop's Run it again and Skip this stop, as buttons on the
+  // card), hidden (the labels an answer-only phone may not press), computer
+  // (the one line that says so), outward, careful, note, answerOnly }.
+  function face(card, answerOnly) {
+    card = card || {};
+    var kind = str(card.kind);
+    var hidden = [];
+    function ok(b) { return opAllowed(kind, b.op, answerOnly); }
+    var yes = card.yes && card.yes.op ? card.yes : null;
+    var no = card.no && card.no.op ? card.no : null;
+    if (yes && !ok(yes)) { hidden.push(str(yes.label)); yes = null; }
+    if (no && !ok(no)) { hidden.push(str(no.label)); no = null; }
+    var choice = card.choice && Array.isArray(card.choice.options) ? card.choice : null;
+    var rows = [];
+    if (choice) choice.options.forEach(function (o) {
+      if (!o || !o.op) return;
+      if (ok(o)) rows.push(o); else hidden.push(str(o.label));
+    });
+    var extras = [], quiet = [];
+    (Array.isArray(card.extras) ? card.extras : []).forEach(function (x) {
+      if (!x || !x.op) return;
+      // "open" is the page's own: it opens the session here, nothing is posted.
+      if (x.op === "open") { if (card.session && card.session.title) extras.push(x); return; }
+      if (!ok(x)) { hidden.push(str(x.label)); return; }
+      if (kind === "failed_stop" && (x.op === "run_again" || x.op === "skip")) quiet.push(x);
+      else extras.push(x);
+    });
+    var computer = "";
+    if (answerOnly && hidden.length) {
+      computer = "Answer \u201c" + word(hidden[0]) + "\u201d on your computer: " +
+        (COMPUTER_WHY[kind] || "this phone can only answer") + ".";
+    }
+    var label = yes ? str(yes.label) : "";
+    return {
+      kind: kind, yes: yes, no: no, rows: rows, more: !!(choice && choice.more),
+      extras: extras, quiet: quiet, hidden: hidden, computer: computer,
+      outward: !!(yes && yes.outward),
+      // Amber outline, never the filled button: a check failed, or the
+      // server marked it careful (an approval that goes to customers).
+      careful: !!(yes && (yes.careful || /^Do it anyway\b/.test(label))),
+      note: !!(no && no.note_required),
+      answerOnly: !!answerOnly,
+    };
+  }
+
+  // A finger's travel → "right" | "left" | "up" | "down" | "".
+  function swipe(dx, dy) {
+    var ax = Math.abs(dx), ay = Math.abs(dy);
+    if (Math.max(ax, ay) < SWIPE_PX) return "";
+    if (ax > ay) return dx > 0 ? "right" : "left";
+    return dy < 0 ? "up" : "down";
+  }
+  // What a swipe does on a card's face: { act: "send", op } | { act:
+  // "confirm" } (an outward Yes: light the button, send nothing) | { act:
+  // "note" } | { act: "next" } | { act: "back" } | { act: "none" }.
+  function act(f, dir) {
+    if (dir === "up") return { act: "next" };
+    if (dir === "down") return { act: "back" };
+    if (dir === "right") {
+      if (!f.yes || f.rows.length) return { act: "none" };
+      return f.outward ? { act: "confirm" } : { act: "send", op: str(f.yes.op) };
+    }
+    if (dir === "left") {
+      if (!f.no || f.rows.length) return { act: "none" };
+      return f.note ? { act: "note" } : { act: "send", op: str(f.no.op) };
+    }
+    return { act: "none" };
+  }
+  // The hint line under the card: what each swipe does here.
+  function hint(f) {
+    if (f.rows.length) return "Tap an answer \u00b7 Swipe \u2191 next";
+    var sw = [];
+    if (f.yes && !f.outward) sw.push("\u2192 " + word(f.yes.label));
+    if (f.no) sw.push("\u2190 " + word(f.no.label));
+    sw.push("\u2191 next");
+    var line = "Swipe " + sw.join(" \u00b7 ");
+    return f.yes && f.outward ? "Yes is a tap here, never a swipe \u00b7 " + line : line;
+  }
+  function lowerFirst(s) { s = str(s); return /^[A-Z][a-z]/.test(s) ? s.charAt(0).toLowerCase() + s.slice(1) : s; }
+  // A card to check: "All 2 checks passed" / "1 of 2 checks failed: amounts
+  // keep two decimals" ({ text, bad }), or null when no check ran.
+  function checksLine(review) {
+    var all = review && Array.isArray(review.checks) ? review.checks : [];
+    var ran = all.filter(function (c) { return c && (c.passed === true || c.passed === false); });
+    if (!ran.length) return null;
+    var bad = ran.filter(function (c) { return c.passed === false; });
+    if (bad.length) {
+      var what = lowerFirst(bad[0].name);
+      var lead = ran.length === 1 ? "Its check failed" : bad.length + " of " + ran.length + " checks failed";
+      return { text: what ? lead + ": " + what : lead, bad: true };
+    }
+    return { text: ran.length === 1 ? "Its check passed" : "All " + ran.length + " checks passed", bad: false };
+  }
+  // "billing-export also changed export_csv.py", or "".
+  function overlapLine(review) {
+    var ov = review && review.overlap;
+    if (!ov || !ov.path || !Array.isArray(ov.sessions) || !ov.sessions.length) return "";
+    var file = str(ov.path).split("/").pop();
+    return ov.sessions.map(str).join(", ") + " also changed " + file;
+  }
+  // What goes along with a send-back by itself (addons/todo/review.py adds
+  // the failed checks to the note): the chips under "Also sent:".
+  function alsoSent(card) {
+    if (!card || card.kind !== "review" || !card.review || !Array.isArray(card.review.checks)) return [];
+    return card.review.checks.filter(function (c) { return c && c.passed === false && c.name; }).map(function (c) { return str(c.name); });
+  }
+  function noteAsk(card) {
+    var who = card && card.session && card.session.title ? str(card.session.title) : "the agent";
+    var k = str(card && card.kind);
+    return (has(NOTE_ASKS, k) ? NOTE_ASKS[k] : NOTE_ASK).replace("{who}", who);
+  }
+  // The card to show after `id` left the list (answered, here or elsewhere):
+  // the next one of its group, else the next group's first, else the first.
+  function nextAfter(oldCards, newCards, id) {
+    oldCards = oldCards || []; newCards = newCards || [];
+    var live = {};
+    newCards.forEach(function (c) { live[c.id] = true; });
+    var at = -1;
+    for (var i = 0; i < oldCards.length; i++) if (oldCards[i].id === id) { at = i; break; }
+    if (at >= 0) {
+      var band = oldCards[at].band;
+      for (var j = at + 1; j < oldCards.length; j++) if (oldCards[j].band === band && live[oldCards[j].id]) return oldCards[j].id;
+      for (var k = 0; k < newCards.length; k++) if (newCards[k].band === band) return newCards[k].id;
+      for (var m = at + 1; m < oldCards.length; m++) if (live[oldCards[m].id]) return oldCards[m].id;
+    }
+    return newCards.length ? newCards[0].id : null;
+  }
+  // "2 of 7": where the card is in the server's list, of the server's count.
+  function counter(body, id) {
+    var H = W ? W.MindFlockHome : null;
+    var n = H ? H.needsYouCount(body) : (body && typeof body.count === "number" ? body.count : null);
+    var cards = (body && body.cards) || [];
+    var at = -1;
+    for (var i = 0; i < cards.length; i++) if (cards[i].id === id) { at = i; break; }
+    return n == null || at < 0 ? "" : (at + 1) + " of " + n;
+  }
+  // A link's title against a card's session: "<device>::<title>" (the shared
+  // phone link) names this computer's session by its device too.
+  function sameSession(card, title) {
+    var t = card && card.session ? str(card.session.title) : "";
+    title = str(title);
+    if (!t || !title) return false;
+    if (t === title) return true;
+    var i = title.indexOf("::");
+    return i > 0 && title.slice(i + 2) === t;
+  }
+  // A unified diff → [{ path, added, removed, lines }].
+  function parseDiff(text) {
+    var out = [], cur = null;
+    str(text).split("\n").forEach(function (ln) {
+      var m = /^diff --git a\/(.*) b\/(.*)$/.exec(ln);
+      if (m) { cur = { path: m[2], added: 0, removed: 0, lines: [] }; out.push(cur); return; }
+      if (!cur) return;
+      if (/^(index |--- |\+\+\+ |new file|deleted file|similarity|rename |old mode|new mode)/.test(ln)) return;
+      if (ln.charAt(0) === "+") cur.added++;
+      else if (ln.charAt(0) === "-") cur.removed++;
+      cur.lines.push(ln);
+    });
+    return out;
+  }
+  // Look at's Open: a page of this app, or an http(s) link; nothing else.
+  function safeUrl(u) {
+    u = str(u).trim();
+    return /^\/(?!\/)/.test(u) || /^https?:\/\//i.test(u) ? u : "";
+  }
+
+  // ---- the screen ------------------------------------------------------------
+  var S = {
+    root: null, els: null, hooks: {}, isOpen: false, body: null, id: null,
+    want: null, answerOnly: false, phoneRead: false, busy: "", sheet: null,
+    confirm: "", fold: "", say: null, diff: null, timer: null, seq: 0,
+    pushed: false, popping: false, sig: "", mine: {}, toastTimer: null,
+  };
+  function H() { return W ? W.MindFlockHome : null; }
+  function el(tag, cls, text) {
+    var e = document.createElement(tag);
+    if (cls) e.className = cls;
+    if (text != null) e.textContent = String(text);
+    return e;
+  }
+  function icon(name, size) {
+    var h = H();
+    return h ? h.icon(name, size || 16) : el("span");
+  }
+  function hook(name) {
+    var f = S.hooks[name];
+    return typeof f === "function" ? f : function () {};
+  }
+  function nameOf(card) {
+    var t = card && card.session ? str(card.session.title) : "";
+    if (!t) return str(card && card.subject);
+    var n = S.hooks.name ? S.hooks.name(t) : "";
+    return n || t;
+  }
+  function cards() { return (S.body && Array.isArray(S.body.cards)) ? S.body.cards : []; }
+  function current() {
+    var cs = cards();
+    for (var i = 0; i < cs.length; i++) if (cs[i].id === S.id) return cs[i];
+    return null;
+  }
+
+  // home: the #home section; hooks (mobile.js):
+  //   name(title)          the session's name as the page shows it
+  //   open(title)          open the session's screen
+  //   view(name, session)  a view the phone does not have (on the computer's page)
+  function mount(home, hooks) {
+    if (!home || S.root) return;
+    S.hooks = hooks || {};
+    var root = el("section", "v1s");
+    root.id = "v1-stack";
+    root.hidden = true;
+    root.setAttribute("aria-label", "Needs you, one at a time");
+    var top = el("div", "v1s-top");
+    var back = el("button", "v1-back");
+    back.type = "button";
+    back.appendChild(icon("chev-l", 14));
+    back.appendChild(document.createTextNode(" Home"));
+    back.addEventListener("click", function () { close(); });
+    var of = el("span", "v1s-of");
+    top.appendChild(back);
+    top.appendChild(of);
+    var scroll = el("div", "v1s-scroll");
+    var cardBox = el("div", "v1s-cardbox");
+    scroll.appendChild(cardBox);
+    var btns = el("div", "v1s-btns");
+    var toast = el("div", "v1s-toast");
+    toast.setAttribute("role", "status");
+    toast.hidden = true;
+    var layer = el("div", "v1s-layer");
+    layer.hidden = true;
+    layer.addEventListener("click", function () { closeSheet(); });
+    var sheet = el("div", "v1s-sheet");
+    sheet.hidden = true;
+    sheet.setAttribute("role", "dialog");
+    root.appendChild(top);
+    root.appendChild(scroll);
+    root.appendChild(toast);
+    root.appendChild(btns);
+    root.appendChild(layer);
+    root.appendChild(sheet);
+    home.appendChild(root);
+    S.root = root;
+    S.els = { of: of, scroll: scroll, cardBox: cardBox, btns: btns, toast: toast, layer: layer, sheet: sheet };
+    gestures(scroll);
+    W.addEventListener("popstate", function () {
+      if (S.popping) { S.popping = false; return; }
+      if (!S.isOpen) return;
+      if (history.state && history.state.mfStack) return;
+      S.pushed = false;
+      close(true);
+    });
+    document.addEventListener("keydown", function (ev) {
+      if (!S.isOpen) return;
+      if (ev.key === "Escape") { if (S.sheet) closeSheet(); else close(); }
+    });
+    document.addEventListener("visibilitychange", function () { if (S.isOpen && !document.hidden) read(); });
+    if (W.visualViewport) W.visualViewport.addEventListener("resize", liftSheet);
+  }
+
+  // open(), open("<card id>"), or open({ id?, session?, note? }): the stack,
+  // at that card (a session's card: the push's link), its note sheet open
+  // when `note`.
+  function open(arg) {
+    if (!S.root) return;
+    var want = typeof arg === "string" ? { id: arg } : (arg && typeof arg === "object" ? arg : {});
+    S.want = want.id || want.session ? want : null;
+    if (want.id) S.id = want.id;
+    S.confirm = ""; S.fold = ""; S.say = null; S.diff = null;
+    if (!S.isOpen) {
+      S.isOpen = true;
+      S.root.hidden = false;
+      var app = document.getElementById("app");
+      if (app) app.classList.add("v1-stacked");
+      try { history.pushState({ mfStack: 1 }, ""); S.pushed = true; } catch (e) { S.pushed = false; }
+    }
+    var h = H();
+    if (h && h.decisions() && !S.body) S.body = h.decisions();
+    if (S.body) settle(S.body, false);
+    paint(true);
+    if (h) h.redraw();
+    read();
+    readPhone();
+    clearInterval(S.timer);
+    S.timer = setInterval(function () { if (!document.hidden) read(); }, READ_MS);
+  }
+  function close(fromBack) {
+    if (!S.isOpen) return;
+    S.isOpen = false;
+    clearInterval(S.timer);
+    S.timer = null;
+    closeSheet(true);
+    S.root.hidden = true;
+    var app = document.getElementById("app");
+    if (app) app.classList.remove("v1-stacked");
+    if (!fromBack && S.pushed) { S.popping = true; try { history.back(); } catch (e) { S.popping = false; } }
+    S.pushed = false;
+    var h = H();
+    if (h) { h.redraw(); h.refresh(true); }
+  }
+  // Away to another screen of the page (a session): the stack's history
+  // entry is left as a plain one, so Back from there comes Home.
+  function leave(fn) {
+    if (S.pushed) { try { history.replaceState(null, ""); } catch (e) {} S.pushed = false; }
+    close(true);
+    fn();
+  }
+
+  // ---- the reads -------------------------------------------------------------
+  // Only the newest read counts: one that left before an answer must not
+  // bring the answered card back.
+  function read() {
+    var mine = ++S.seq;
+    fetch("/api/decisions").then(function (r) { return r.ok ? r.json() : null; })
+      .catch(function () { return null; })
+      .then(function (body) {
+        if (mine !== S.seq || !body || !S.root) return;
+        var h = H();
+        if (h) h.take(body);
+        settle(body, true);
+        if (S.isOpen) paint();
+      });
+  }
+  // Whether this phone may only answer: its own row of the Paired phones
+  // list (GET /api/mobile/phones, `this`) says can_type false.
+  function readPhone() {
+    if (S.phoneRead) return;
+    S.phoneRead = true;
+    fetch("/api/mobile/phones").then(function (r) { return r.ok ? r.json() : null; })
+      .catch(function () { return null; })
+      .then(function (j) {
+        var me = j && Array.isArray(j.phones) ? j.phones.filter(function (p) { return p && p.this; })[0] : null;
+        var only = !!(me && me.can_type === false);
+        if (only !== S.answerOnly) { S.answerOnly = only; if (S.isOpen) paint(true); }
+      });
+  }
+  // A new list: keep the card on screen if it is still there; else the next
+  // of its group, saying so when it was answered somewhere else. `fresh`:
+  // the server's answer just now (a link's card missing from the Home's
+  // older copy is not taken for answered).
+  function settle(body, fresh) {
+    var old = cards();
+    S.body = body;
+    var now = cards();
+    if (S.want) {
+      var want = S.want, hit = null;
+      now.forEach(function (c) {
+        if (hit) return;
+        if ((want.id && c.id === want.id) || (want.session && sameSession(c, want.session))) hit = c;
+      });
+      if (!hit && !fresh) {
+        if (!S.id || !now.some(function (c) { return c.id === S.id; })) S.id = now.length ? now[0].id : null;
+        return;
+      }
+      S.want = null;
+      if (hit) {
+        S.id = hit.id;
+        if (want.note) setTimeout(function () { var c = current(); if (c && c.id === hit.id) noteSheet(c); }, 0);
+      } else {
+        S.id = now.length ? now[0].id : null;
+        S.say = { id: S.id, text: "That one was already answered, or what it asked changed." };
+      }
+      return;
+    }
+    if (S.id && now.some(function (c) { return c.id === S.id; })) return;
+    var gone = S.id;
+    S.id = gone ? nextAfter(old, now, gone) : (now.length ? now[0].id : null);
+    if (gone && !S.mine[gone] && S.id) S.say = { id: S.id, text: "The one before was answered somewhere else." };
+    if (gone && S.sheet && S.sheet.id === gone) closeSheet(true);
+  }
+
+  // ---- paint -----------------------------------------------------------------
+  function paint(force) {
+    if (!S.root || !S.isOpen) return;
+    var c = current();
+    var f = c ? face(c, S.answerOnly) : null;
+    S.els.of.textContent = c ? counter(S.body, c.id) : "";
+    var sig = JSON.stringify([c, S.answerOnly, S.busy, S.confirm, S.fold, S.say, S.diff && [S.diff.title, S.diff.err, S.diff.files && S.diff.files.length, S.diff.file], cards().length, c && nameOf(c)]);
+    if (sig === S.sig && !force) return;
+    S.sig = sig;
+    var box = S.els.cardBox, btns = S.els.btns;
+    box.textContent = "";
+    btns.textContent = "";
+    if (!c) {
+      var empty = el("div", "v1s-empty");
+      empty.appendChild(el("h2", "", "Nothing needs you."));
+      empty.appendChild(el("p", "", "Your agents are working."));
+      box.appendChild(empty);
+      btns.hidden = true;
+      return;
+    }
+    btns.hidden = false;
+    box.appendChild(cardEl(c, f));
+    if (cards().length > 1) {
+      var next = el("button", "v1s-notnow", "Not now \u00b7 next card");
+      next.type = "button";
+      next.addEventListener("click", function () { go(1); });
+      box.appendChild(next);
+    }
+    thumbs(btns, c, f);
+  }
+
+  function cardEl(c, f) {
+    var card = el("article", "v1s-card");
+    card.setAttribute("data-card", str(c.id));
+    card.setAttribute("data-kind", f.kind);
+    // The head: the agent's logo · the session · when. Nothing else.
+    var head = el("div", "v1s-head");
+    var s = c.session || null;
+    var h = H();
+    if (s && h) head.appendChild(h.agentLogo(s.agent_logo, s.agent || s.title, 18));
+    else head.appendChild(icon(str(c.glyph) || "k-question", 18));
+    head.appendChild(el("b", "v1s-who", nameOf(c)));
+    if (c.age_text) head.appendChild(el("span", "v1s-age", "\u00b7 " + str(c.age_text)));
+    head.appendChild(el("span", "v1s-grow"));
+    if (f.extras.length) {
+      var more = el("button", "v1s-more");
+      more.type = "button";
+      more.setAttribute("aria-label", "More for " + nameOf(c));
+      more.appendChild(icon("more", 18));
+      more.addEventListener("click", function () { extrasSheet(c); });
+      head.appendChild(more);
+    }
+    card.appendChild(head);
+    card.appendChild(el("h2", "v1s-hl", str(c.headline)));
+    if (c.look_at && c.look_at.text) {
+      var look = el("div", "v1s-look");
+      look.appendChild(icon("k-review", 16));
+      look.appendChild(el("span", "", "Look at: " + str(c.look_at.text)));
+      var url = safeUrl(c.look_at.open_url);
+      if (url) {
+        var a = el("a", "v1s-open", "Open ");
+        a.href = url;
+        a.target = "_blank";
+        a.rel = "noopener noreferrer";
+        a.appendChild(icon("external", 12));
+        look.appendChild(a);
+      }
+      card.appendChild(look);
+    }
+    var chk = checksLine(c.review), ov = overlapLine(c.review);
+    if (chk || ov) {
+      var rv = el("div", "v1s-review");
+      if (chk) {
+        var cl = el("span", chk.bad ? "v1s-bad" : "");
+        cl.appendChild(icon(chk.bad ? "x" : "check", 14));
+        cl.appendChild(document.createTextNode(" " + chk.text));
+        rv.appendChild(cl);
+      }
+      if (ov) {
+        var ol = el("span", "v1s-warn");
+        ol.appendChild(icon("merge", 14));
+        ol.appendChild(document.createTextNode(" " + ov));
+        rv.appendChild(ol);
+      }
+      card.appendChild(rv);
+    }
+    var folds = Array.isArray(c.folds) ? c.folds : [];
+    if (folds.length) {
+      var row = el("div", "v1s-folds");
+      folds.forEach(function (fd) {
+        var b = el("button", "v1s-fold");
+        b.type = "button";
+        var on = S.fold === fd.id;
+        b.setAttribute("aria-expanded", on ? "true" : "false");
+        b.appendChild(icon(on ? "chev-d" : "chev-r", 12));
+        b.appendChild(document.createTextNode(" " + str(fd.title)));
+        if (fd.counts) b.appendChild(el("span", "v1s-counts", str(fd.counts)));
+        b.addEventListener("click", function () {
+          S.fold = on ? "" : fd.id;
+          if (S.fold === "files") readDiff(c);
+          paint(true);
+        });
+        row.appendChild(b);
+      });
+      card.appendChild(row);
+      var open = folds.filter(function (fd) { return fd.id === S.fold; })[0];
+      if (open) card.appendChild(foldBody(c, open));
+    }
+    if (f.quiet.length) {
+      var q = el("div", "v1s-quiet");
+      f.quiet.forEach(function (x) {
+        var b = el("button", "v1s-qbtn", str(x.label));
+        b.type = "button";
+        b.disabled = !!S.busy;
+        b.addEventListener("click", function () { press(c, x.op, str(x.label)); });
+        q.appendChild(b);
+      });
+      card.appendChild(q);
+    }
+    if (f.computer) card.appendChild(el("p", "v1s-computer", f.computer));
+    card.appendChild(el("p", "v1s-hint", hint(f)));
+    if (S.say && S.say.id === c.id && S.say.text) {
+      var say = el("p", "v1s-say", S.say.text);
+      say.setAttribute("role", "status");
+      card.appendChild(say);
+    }
+    var stamp = el("div", "v1s-stamp");
+    stamp.setAttribute("aria-hidden", "true");
+    card.appendChild(stamp);
+    return card;
+  }
+
+  // An open fold: its lines; Files lists the changed files and a file opens
+  // its diff in place.
+  function foldBody(c, fd) {
+    var body = el("div", "v1s-foldbody");
+    if (fd.id !== "files") { body.appendChild(el("div", "v1s-lines", str(fd.body))); return body; }
+    var d = S.diff && S.diff.card === c.id ? S.diff : null;
+    var listed = c.review && Array.isArray(c.review.files) && c.review.files.length ? c.review.files : null;
+    var files = listed || (d && d.files) || [];
+    if (!files.length) {
+      body.appendChild(el("div", "v1s-lines", d && d.err ? d.err : d && d.files ? "No changes yet." : str(fd.body) || "Reading the files\u2026"));
+      return body;
+    }
+    files.forEach(function (fl) {
+      var b = el("button", "v1s-file");
+      b.type = "button";
+      b.appendChild(el("span", "v1s-path", str(fl.path)));
+      b.appendChild(el("span", "v1s-pm", "+" + (Number(fl.added) || 0) + " \u2212" + (Number(fl.removed) || 0)));
+      var on = d && d.file === fl.path;
+      b.setAttribute("aria-expanded", on ? "true" : "false");
+      b.addEventListener("click", function () {
+        readDiff(c, function () { S.diff.file = on ? "" : str(fl.path); paint(true); });
+      });
+      body.appendChild(b);
+      if (on) {
+        var part = (d.files || []).filter(function (x) { return x.path === fl.path; })[0];
+        var pre = el("pre", "v1s-diff");
+        if (!part) pre.textContent = d.err || "This file's diff is not here.";
+        else part.lines.slice(0, DIFF_LINES).forEach(function (ln) {
+          var k = ln.charAt(0);
+          pre.appendChild(el("span", k === "+" ? "v1s-add" : k === "-" ? "v1s-del" : k === "@" ? "v1s-hunk" : "", ln + "\n"));
+        });
+        body.appendChild(pre);
+      }
+    });
+    return body;
+  }
+  function readDiff(c, then) {
+    var title = c.session && c.session.title ? str(c.session.title) : "";
+    if (S.diff && S.diff.card === c.id && (S.diff.files || S.diff.err)) { if (then) then(); return; }
+    S.diff = { card: c.id, title: title, files: null, err: "", file: "" };
+    if (!title) { S.diff.err = "No session to read a diff from."; if (then) then(); return; }
+    fetch("/api/instances/" + encodeURIComponent(title) + "/diff")
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .catch(function () { return null; })
+      .then(function (j) {
+        if (!S.diff || S.diff.card !== c.id) return;
+        if (!j || j.error) S.diff.err = "Couldn't read the diff here. Open it on your computer.";
+        else S.diff.files = parseDiff(j.content);
+        if (then) then(); else paint(true);
+      });
+  }
+
+  // The two thumb buttons (No left, Yes right), or a choice's answers.
+  function thumbs(btns, c, f) {
+    function btn(cls, glyph, label, effect, fn) {
+      var b = el("button", "v1s-btn " + cls);
+      b.type = "button";
+      b.disabled = !!S.busy;
+      b.appendChild(icon(glyph, 16));
+      b.appendChild(el("b", "", label));
+      if (effect) b.appendChild(el("span", "v1s-eff", effect));
+      b.addEventListener("click", fn);
+      btns.appendChild(b);
+      return b;
+    }
+    btns.className = "v1s-btns";
+    if (f.rows.length) {
+      btns.classList.add("v1s-rows");
+      f.rows.forEach(function (o, i) {
+        btn(i === 0 ? "v1s-yes" : "", i === 0 ? "check" : "chev-r", str(o.label), "", function () { press(c, o.op, str(o.label)); });
+      });
+      if (f.more && c.session && c.session.title) btn("", "more", "More\u2026", "Every answer, in the session", function () { openSession(c); });
+      return;
+    }
+    if (f.no) {
+      btn("v1s-no", f.note ? "send-back" : "x", str(f.no.label), str(f.no.effect), function () {
+        if (f.note) noteSheet(c); else press(c, f.no.op, str(f.no.label));
+      });
+    }
+    if (f.yes) {
+      var y = btn("v1s-yes" + (f.careful ? " v1s-anyway" : "") + (S.confirm === c.id ? " v1s-confirm" : ""),
+        f.outward ? "push" : "check", str(f.yes.label), str(f.yes.effect), function () { press(c, f.yes.op, str(f.yes.label)); });
+      if (f.outward) y.setAttribute("aria-description", "Sends work out of this computer");
+    }
+    if (!f.no && !f.yes && c.session && c.session.title) {
+      btn("", "chev-r", "Open session", "Answer it there", function () { openSession(c); });
+    }
+    if (btns.childNodes.length === 1) btns.classList.add("v1s-one");
+    btns.hidden = !btns.childNodes.length;
+  }
+
+  // ---- moving between cards ---------------------------------------------------
+  function go(delta) {
+    var cs = cards();
+    if (!cs.length) return;
+    var at = 0;
+    for (var i = 0; i < cs.length; i++) if (cs[i].id === S.id) { at = i; break; }
+    S.id = cs[(at + delta + cs.length) % cs.length].id;
+    S.confirm = ""; S.fold = ""; S.say = null;
+    paint(true);
+    if (S.els) S.els.scroll.scrollTop = 0;
+  }
+  function openSession(c) {
+    var t = c && c.session ? str(c.session.title) : "";
+    if (t) leave(function () { hook("open")(t); });
+  }
+
+  // ---- answering --------------------------------------------------------------
+  // One of the card's ops: POST /api/decisions/<id>/<op> {note?}. A Yes is
+  // never queued: with no answer from the computer nothing is sent.
+  function press(c, op, label, note) {
+    if (!c || S.busy) return;
+    op = str(op);
+    if (op === "open") { openSession(c); return; }
+    S.busy = c.id;
+    S.say = null;
+    paint(true);
+    var init = { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(note ? { note: note } : {}) };
+    fetch("/api/decisions/" + encodeURIComponent(str(c.id)) + "/" + encodeURIComponent(op), init)
+      .then(function (r) { return r.json().catch(function () { return {}; }).then(function (j) { return { status: r.status, j: j || {} }; }); })
+      .catch(function () { return { status: 0, j: {} }; })
+      .then(function (res) {
+        S.busy = "";
+        var j = res.j;
+        if (res.status >= 200 && res.status < 300 && j.ok !== false) {
+          closeSheet(true);
+          S.mine[c.id] = true;
+          if (j.open) { var t = str(j.open); leave(function () { hook("open")(t); }); return; }
+          if (j.view) { var v = str(j.view), s = str(j.session); leave(function () { hook("view")(v, s); }); return; }
+          toast(word(label) + " \u2014 " + (str(c.subject) || nameOf(c)), str(j.effect));
+          var old = cards();
+          var rest = old.filter(function (x) { return x.id !== c.id; });
+          var next = nextAfter(old, rest, c.id);
+          S.body = Object.assign({}, S.body, { cards: rest });
+          S.id = next;
+          S.confirm = ""; S.fold = ""; S.diff = null;
+          paint(true);
+          if (S.els) S.els.scroll.scrollTop = 0;
+          read();
+          return;
+        }
+        var why = str(j.error);
+        if (res.status === 404 && j.code === "gone") { S.mine[c.id] = true; S.say = null; closeSheet(true); toast("That one was already answered, or what it asked changed", ""); read(); return; }
+        if (res.status === 400 && j.code === "note_required") { noteSheet(c, why); paint(true); return; }
+        if (res.status === 403 && j.code === "answer_only") { S.answerOnly = true; closeSheet(true); }
+        S.say = { id: c.id, text: res.status === 0 ? "Couldn't reach your computer. Nothing was sent." : (why || "That did not go through.") };
+        if (S.sheet && S.sheet.id === c.id) sheetError(S.say.text);
+        paint(true);
+      });
+  }
+  // An outward Yes after a swipe: the button is lit and named; a tap sends.
+  function confirmOutward(c, f) {
+    S.confirm = c.id;
+    S.say = { id: c.id, text: "\u201c" + word(f.yes.label) + "\u201d sends work out of this computer. Tap the button to do it." };
+    paint(true);
+    var b = S.els.btns.querySelector(".v1s-confirm");
+    if (b) { try { b.focus({ preventScroll: true }); } catch (e) { b.focus(); } }
+  }
+
+  function toast(title, sub) {
+    var t = S.els.toast;
+    t.textContent = "";
+    t.appendChild(el("b", "", title));
+    if (sub) t.appendChild(el("span", "", sub));
+    t.hidden = false;
+    clearTimeout(S.toastTimer);
+    S.toastTimer = setTimeout(function () { t.hidden = true; }, TOAST_MS);
+  }
+
+  // ---- the sheets: the note, and ⋯ ---------------------------------------------
+  function openSheet(id, mode, label) {
+    var sh = S.els.sheet;
+    sh.textContent = "";
+    sh.className = "v1s-sheet v1s-sheet-" + mode;
+    sh.setAttribute("aria-label", label);
+    sh.appendChild(el("div", "v1s-grab"));
+    S.sheet = { id: id, mode: mode };
+    S.els.layer.hidden = false;
+    sh.hidden = false;
+    liftSheet();
+    return sh;
+  }
+  function closeSheet(quiet) {
+    if (!S.els) return;
+    S.sheet = null;
+    S.els.sheet.hidden = true;
+    S.els.layer.hidden = true;
+    S.els.sheet.textContent = "";
+    if (!quiet && S.isOpen) paint(true);
+  }
+  // Over the keyboard: the visual viewport's bottom, not the layout's.
+  function liftSheet() {
+    if (!S.els || S.els.sheet.hidden) return;
+    var vv = W.visualViewport;
+    var lift = vv ? Math.max(0, W.innerHeight - vv.height - vv.offsetTop) : 0;
+    S.els.sheet.style.bottom = lift + "px";
+  }
+  function sheetError(text) {
+    var e = S.els.sheet.querySelector(".v1s-err");
+    if (e) e.textContent = text || "";
+  }
+
+  // No: the note form as a bottom sheet, the keyboard up, Send off until
+  // there are words. On a phone that may only answer: no words go, said so.
+  function noteSheet(c, why) {
+    var f = face(c, S.answerOnly);
+    if (!f.no) return;
+    var sh = openSheet(c.id, "note", word(f.no.label));
+    sh.appendChild(el("b", "v1s-sh-title", str(f.no.label)));
+    var row = el("div", "v1s-sh-row");
+    var cancel = el("button", "v1s-sh-btn", "Cancel");
+    cancel.type = "button";
+    cancel.addEventListener("click", function () { closeSheet(); });
+    if (S.answerOnly) {
+      sh.appendChild(el("p", "v1s-sh-ask", "This phone can only answer, so it sends no words: " + nameOf(c) +
+        " is told you said no, without a reason. To say why, answer on your computer."));
+      sh.appendChild(el("p", "v1s-err"));
+      var go1 = el("button", "v1s-sh-btn v1s-sh-send", word(f.no.label));
+      go1.type = "button";
+      go1.addEventListener("click", function () { press(c, f.no.op, str(f.no.label)); });
+      row.appendChild(cancel);
+      row.appendChild(el("span", "v1s-grow"));
+      row.appendChild(go1);
+      sh.appendChild(row);
+      return;
+    }
+    var ask = el("label", "v1s-sh-ask", why || noteAsk(c));
+    ask.setAttribute("for", "v1s-note");
+    sh.appendChild(ask);
+    var ta = el("textarea", "v1s-note");
+    ta.id = "v1s-note";
+    ta.rows = 3;
+    ta.placeholder = NOTE_PLACEHOLDER;
+    ta.setAttribute("enterkeyhint", "send");
+    sh.appendChild(ta);
+    var also = alsoSent(c);
+    if (also.length) {
+      var as = el("div", "v1s-also");
+      as.appendChild(el("span", "v1s-also-h", "Also sent:"));
+      also.forEach(function (t) {
+        var chip = el("span", "v1s-chip");
+        chip.appendChild(icon("x", 12));
+        chip.appendChild(document.createTextNode(" " + t));
+        as.appendChild(chip);
+      });
+      sh.appendChild(as);
+    }
+    sh.appendChild(el("p", "v1s-err"));
+    var send = el("button", "v1s-sh-btn v1s-sh-send");
+    send.type = "button";
+    send.disabled = true;
+    send.title = "Say why first: a few words are enough";
+    send.appendChild(icon("send-back", 14));
+    send.appendChild(document.createTextNode(" Send"));
+    function go2() { var t = ta.value.trim(); if (t) press(c, f.no.op, str(f.no.label), t); }
+    send.addEventListener("click", go2);
+    ta.addEventListener("input", function () { send.disabled = !ta.value.trim(); });
+    ta.addEventListener("keydown", function (ev) {
+      if (ev.key === "Enter" && !ev.shiftKey && !ev.isComposing) { ev.preventDefault(); go2(); }
+    });
+    row.appendChild(cancel);
+    row.appendChild(el("span", "v1s-grow"));
+    row.appendChild(send);
+    sh.appendChild(row);
+    // In the same tap as the swipe or the button, so a phone raises its keyboard.
+    try { ta.focus({ preventScroll: true }); } catch (e) { ta.focus(); }
+  }
+
+  // ⋯: the card's other answers (what this phone may press), and Open session.
+  function extrasSheet(c) {
+    var f = face(c, S.answerOnly);
+    var sh = openSheet(c.id, "more", "More for " + nameOf(c));
+    sh.appendChild(el("b", "v1s-sh-title", nameOf(c)));
+    f.extras.forEach(function (x) {
+      var b = el("button", "v1s-sh-row-btn", str(x.label));
+      b.type = "button";
+      b.addEventListener("click", function () { closeSheet(true); press(c, x.op, str(x.label)); });
+      sh.appendChild(b);
+    });
+    if (f.computer) sh.appendChild(el("p", "v1s-computer", f.computer));
+    var row = el("div", "v1s-sh-row");
+    var cancel = el("button", "v1s-sh-btn", "Cancel");
+    cancel.type = "button";
+    cancel.addEventListener("click", function () { closeSheet(); });
+    row.appendChild(el("span", "v1s-grow"));
+    row.appendChild(cancel);
+    sh.appendChild(row);
+  }
+
+  // ---- swipes ------------------------------------------------------------------
+  // Touch (and a mouse, for a desktop browser): sideways moves the card and
+  // shows the button's own words; up and down are the next card and the one
+  // before when the card is not scrolling.
+  function gestures(area) {
+    var g = null;
+    function cardNode() { return S.els.cardBox.querySelector(".v1s-card"); }
+    function start(x, y, target) {
+      if (S.sheet || S.busy || !current()) return;
+      // A swipe may start on a fold or a button (a drag is never its tap);
+      // not in a field, a link or the diff, which scroll or select.
+      if (target && target.closest && target.closest("a, textarea, input, pre")) return;
+      g = { x: x, y: y, dx: 0, dy: 0, top: area.scrollTop, mode: "" };
+    }
+    function move(x, y) {
+      if (!g) return false;
+      g.dx = x - g.x; g.dy = y - g.y;
+      if (!g.mode && Math.max(Math.abs(g.dx), Math.abs(g.dy)) > MOVE_PX) g.mode = Math.abs(g.dx) > Math.abs(g.dy) ? "h" : "v";
+      var node = cardNode();
+      if (!node) return false;
+      if (g.mode === "h") {
+        node.style.transition = "none";
+        node.style.transform = "translateX(" + g.dx + "px) rotate(" + (g.dx / 40).toFixed(2) + "deg)";
+        var dir = swipe(g.dx, 0), f = face(current(), S.answerOnly), a = act(f, dir);
+        var stamp = node.querySelector(".v1s-stamp");
+        var words = "";
+        if (a.act === "send") words = word(dir === "right" ? f.yes.label : f.no.label);
+        else if (a.act === "note") words = word(f.no.label) + "\u2026";
+        else if (a.act === "confirm") words = "Tap \u201c" + word(f.yes.label) + "\u201d";
+        if (stamp) { stamp.textContent = words; stamp.className = "v1s-stamp" + (words ? " v1s-on v1s-" + dir : ""); }
+        return true;
+      }
+      return false;
+    }
+    var dragged = false;
+    function end() {
+      if (!g) return;
+      var gg = g;
+      g = null;
+      dragged = !!gg.mode;
+      var node = cardNode();
+      if (node) {
+        node.style.transition = "";
+        node.style.transform = "";
+        var stamp = node.querySelector(".v1s-stamp");
+        if (stamp) { stamp.textContent = ""; stamp.className = "v1s-stamp"; }
+      }
+      var dir = "";
+      if (gg.mode === "h") dir = swipe(gg.dx, 0);
+      // Up or down only when the card did not scroll under the finger.
+      else if (gg.mode === "v" && Math.abs(area.scrollTop - gg.top) < 2) dir = swipe(0, gg.dy);
+      if (dir) swiped(dir);
+    }
+    // The click a mouse drag ends with is not a press of what it ended on.
+    area.addEventListener("click", function (ev) {
+      if (dragged) { dragged = false; ev.preventDefault(); ev.stopPropagation(); }
+    }, true);
+    area.addEventListener("touchstart", function (ev) {
+      if (ev.touches.length !== 1) { g = null; return; }
+      start(ev.touches[0].clientX, ev.touches[0].clientY, ev.target);
+    }, { passive: true });
+    area.addEventListener("touchmove", function (ev) {
+      if (!g || !ev.touches.length) return;
+      if (move(ev.touches[0].clientX, ev.touches[0].clientY) && ev.cancelable) ev.preventDefault();
+    }, { passive: false });
+    area.addEventListener("touchend", function () { end(); });
+    area.addEventListener("touchcancel", function () {
+      g = null;
+      var node = cardNode();
+      if (node) node.style.transform = "";
+    });
+    area.addEventListener("pointerdown", function (ev) { dragged = false; if (ev.pointerType === "mouse" && ev.button === 0) start(ev.clientX, ev.clientY, ev.target); });
+    W.addEventListener("pointermove", function (ev) { if (ev.pointerType === "mouse") move(ev.clientX, ev.clientY); });
+    W.addEventListener("pointerup", function (ev) { if (ev.pointerType === "mouse") end(); });
+  }
+  function swiped(dir) {
+    var c = current();
+    if (!c) return;
+    var f = face(c, S.answerOnly), a = act(f, dir);
+    if (a.act === "send") press(c, a.op, str(dir === "right" ? f.yes.label : f.no.label));
+    else if (a.act === "confirm") confirmOutward(c, f);
+    else if (a.act === "note") noteSheet(c);
+    else if (a.act === "next") go(1);
+    else if (a.act === "back") go(-1);
+    else if (f.rows.length && (dir === "right" || dir === "left")) { S.say = { id: c.id, text: "Tap one of the answers below." }; paint(true); }
+  }
+
+  return {
+    mount: mount, open: open, close: close,
+    isOpen: function () { return S.isOpen; },
+    // the pure rules, for the tests
+    face: face, swipe: swipe, act: act, hint: hint, checksLine: checksLine, overlapLine: overlapLine,
+    alsoSent: alsoSent, noteAsk: noteAsk, nextAfter: nextAfter, counter: counter, sameSession: sameSession,
+    parseDiff: parseDiff, safeUrl: safeUrl, opAllowed: opAllowed, word: word,
+    ANSWER_ONLY_OPS: ANSWER_ONLY_OPS, NOTE_ASKS: NOTE_ASKS, NOTE_ASK: NOTE_ASK, SWIPE_PX: SWIPE_PX,
+  };
+})();
+
+if (typeof window !== "undefined") window.MindFlockStack = MindFlockStack;
+if (typeof module !== "undefined" && module.exports) module.exports = MindFlockStack;

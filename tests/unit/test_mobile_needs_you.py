@@ -289,8 +289,8 @@ def test_the_phone_counts_what_needs_you_about_no_session():
     """The desktop said 3 need you and the phone 2: a scheduled run that
     never started has no session, and Home listed sessions only. The phone
     now adds the server's waiting rows about no session (an unattended run,
-    a to-do waiting on the person, a MindFlock helper) to its count, its
-    Needs you list and the back button's badge."""
+    a to-do waiting on the person, a MindFlock helper) to its count and its
+    Needs you list; the back button's badge prints the server's count."""
     js = JS.read_text()
     assert 'var OTHER_NEED_KINDS = ["unattended", "todo", "helper_memory"];' in js
     fn = js[
@@ -338,5 +338,9 @@ def test_the_phone_counts_what_needs_you_about_no_session():
         "others.forEach(function (w) { needSec.appendChild(placed(flockOtherCard(w))); });"
         in home
     )
-    badge = js[js.index("  function flockBadge(h) {") :][:400]
-    assert "+ flockOther.rows.length" in badge
+    # The back badge (T-091) prints the server's one count, which has those
+    # rows in it already: nothing added up in the page.
+    badge = js[js.index("  function flockBadge() {") :]
+    badge = badge[: badge.index("\n  }\n") + 4]
+    assert "var n = H.needsYouCount(H.decisions()) || 0;" in badge
+    assert "flockOther" not in badge and not re.search(r"\.needs\b", badge)

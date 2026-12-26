@@ -761,11 +761,13 @@ var MindFlockFlock = (function () {
   // give yet: the pill says "Incoming"), routes, need }.
   function loop(c) {
     c = c || {};
-    var inc = c.incoming == null ? null : n(c.incoming), need = n(c.need), routes = n(c.routes);
+    var inc = c.incoming == null ? null : n(c.incoming), routes = n(c.routes);
+    // need: the server's one count, null until it has answered (no number).
+    var need = c.need == null ? null : n(c.need);
     return [
       { key: "incoming", n: inc, text: inc == null ? "Incoming" : inc + " incoming" },
       { key: "routes", n: routes, text: routes + " on routes" },
-      { key: "needs", n: need, text: needWords(need), hot: need > 0 },
+      { key: "needs", n: need, text: need == null ? "Needs you" : needWords(need), hot: need > 0 },
     ];
   }
 
