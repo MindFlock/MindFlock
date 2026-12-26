@@ -1797,6 +1797,51 @@ def rows_published() -> bool:
     return srv is None or bool(getattr(srv, "_SNAPSHOT_AT", 1.0))
 
 
+#: The card kinds each source named in ``gaps`` makes (None: it feeds every
+#: kind). A reader that acts on a card's absence while a source can't be read
+#: holds back only for the kinds that source makes (addons/notify_app's rule
+#: 5); a name not here counts as every kind. A source that makes no card
+#: (``autopilot``) holds back nothing once its first minutes have passed.
+GAP_KINDS: Dict[str, Optional[frozenset]] = {
+    "sessions": None,  # the rows: every kind hangs on them
+    "waiting": frozenset(
+        {
+            "choice",
+            "permission",
+            "question",
+            "ship",
+            "team_step",
+            "plan",
+            "ready_for_pr",
+            "stop",
+            "verify_stop",
+            "memory",
+            "scheduled_failure",
+            "approval",
+        }
+    ),
+    "flights": frozenset({"stop", "verify_stop", "paused", "failed_stop"}),
+    "helpers": frozenset({"memory"}),
+    "todos": frozenset({"approval"}),
+    "unattended": frozenset({"scheduled_failure"}),
+    "reviews": frozenset({"review"}),
+    "followups": frozenset({"followup"}),
+    "autopilot": frozenset(),
+    "placement": frozenset({"device_takes"}),
+    "memory": frozenset({"memory_move"}),
+    "history": frozenset({"share_history"}),
+    "limit_switch": frozenset({"account_switch"}),
+    "plans": frozenset({"verify"}),
+    "overlap": frozenset({"overlap", "review"}),
+}
+
+
+def gap_kinds(name: str) -> Optional[frozenset]:
+    """The card kinds the source ``name`` (a ``gaps`` entry) makes; None:
+    every kind."""
+    return GAP_KINDS.get(str(name), None)
+
+
 def decisions(session: str = "", *, gaps: Optional[List[str]] = None) -> List[dict]:
     """:func:`build` over the live server's state (internal plan included;
     :func:`public` strips it).
@@ -1821,7 +1866,7 @@ def decisions(session: str = "", *, gaps: Optional[List[str]] = None) -> List[di
         gap("sessions")
     rows = [r for r in _events.sessions_snapshot() if isinstance(r, dict)]
     try:
-        waiting = _outbox.outbox("all")["groups"]["waiting"]
+        waiting = _outbox.outbox("all", gaps=gaps)["groups"]["waiting"]
     except Exception:  # noqa: BLE001 — the list never fails on one source
         gap("waiting")
         waiting = []
@@ -1868,14 +1913,15 @@ def decisions(session: str = "", *, gaps: Optional[List[str]] = None) -> List[di
     try:
         from backend.providers import profile_home as _profile_home
 
-        device_asks = list(device_asks) + _profile_home.history_cards()
+        # The inner builder: the public one hides its own error.
+        device_asks = list(device_asks) + _profile_home._history_cards(time.time())
     except Exception:  # noqa: BLE001
         gap("history")
         pass
     try:
         from backend.web.core import limit_switch as _limit_switch
 
-        device_asks = list(device_asks) + _limit_switch.cards()
+        device_asks = list(device_asks) + _limit_switch.cards(gaps=gaps)
     except Exception:  # noqa: BLE001
         gap("limit_switch")
         pass

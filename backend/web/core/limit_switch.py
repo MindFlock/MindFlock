@@ -205,6 +205,8 @@ PERSON_PIN_WAIT_S = 2.0
 _LOCK = threading.RLock()
 _DOC: Dict[str, dict] = {}
 _LOADED = [False]
+#: The last read of the store failed (it exists but could not be read).
+_UNREAD = [False]
 #: The journal file as this process last read or wrote it (inode, mtime,
 #: size): another stamp means another process replaced it, so it is re-read.
 _SEEN: List[Optional[Tuple[int, int, int]]] = [None]
@@ -309,16 +311,22 @@ def _load(force: bool = False) -> dict:
             _LOADED[0] = True
             data: dict = {}
             _SEEN[0] = _stamp(path)  # before the read: a later change re-reads
+            _UNREAD[0] = False
             if path is not None:
                 try:
                     data = json.loads(path.read_text("utf-8"))
-                except Exception:  # noqa: BLE001 — missing or unreadable
+                except FileNotFoundError:
                     data = {}
+                except Exception:  # noqa: BLE001 — unreadable: no switches, said
+                    data = {}
+                    _UNREAD[0] = True
             if not isinstance(data, dict):
                 data = {}
             for key in ("switches", "batches", "pins"):
                 val = data.get(key)
                 _DOC[key] = dict(val) if isinstance(val, dict) else {}
+            if _UNREAD[0]:
+                _LOADED[0] = False  # read it again next time
         return _DOC
 
 
@@ -503,6 +511,7 @@ def _reset_for_tests() -> None:
         _DOC.clear()
         _LOADED[0] = False
         _SEEN[0] = None
+        _UNREAD[0] = False
         _BATCH.clear()
         _WAITS.clear()
         _ACTED.clear()
@@ -2024,16 +2033,26 @@ def _open_titles(b: dict) -> List[str]:
     return sorted(t for t, v in (b.get("titles") or {}).items() if not v.get("answer"))
 
 
-def cards(now: Optional[float] = None) -> List[dict]:
+def cards(
+    now: Optional[float] = None, *, gaps: Optional[List[str]] = None
+) -> List[dict]:
     """The Ask-me cards (core.decisions' contract, band ``yours``, no single
-    session): one per batch with sessions not answered yet. Never raises."""
+    session): one per batch with sessions not answered yet. Never raises.
+    ``gaps``: when a list, ``"limit_switch"`` is added to it when the cards
+    could not be built or the store could not be read (the list then lacks
+    them)."""
     try:
         from backend.providers import profile_home as ph
 
         if not ph.LIMIT_SWAP_WIRED:
             return []
-        return _cards(time.time() if now is None else float(now))
+        out = _cards(time.time() if now is None else float(now))
+        if _UNREAD[0] and gaps is not None and "limit_switch" not in gaps:
+            gaps.append("limit_switch")
+        return out
     except Exception:  # noqa: BLE001
+        if gaps is not None and "limit_switch" not in gaps:
+            gaps.append("limit_switch")
         return []
 
 

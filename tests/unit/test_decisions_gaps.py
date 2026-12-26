@@ -24,7 +24,7 @@ SOURCES = [
     ("backend.web.core.autopilot.snapshot", "autopilot"),
     ("backend.web.core.placement.takes_cards", "placement"),
     ("backend.web.core.memory_episode.cards", "memory"),
-    ("backend.providers.profile_home.history_cards", "history"),
+    ("backend.providers.profile_home._history_cards", "history"),
     ("backend.web.core.limit_switch.cards", "limit_switch"),
     ("backend.web.core.test_plans.list_plans", "plans"),
     ("backend.web.core.overlap.current", "overlap"),
@@ -37,7 +37,8 @@ def sources(monkeypatch):
     rows = [_row("api", activity="working")]
     monkeypatch.setattr("backend.web.core.events.sessions_snapshot", lambda: list(rows))
     monkeypatch.setattr(
-        "backend.web.core.outbox.outbox", lambda which: {"groups": {"waiting": []}}
+        "backend.web.core.outbox.outbox",
+        lambda which, gaps=None: {"groups": {"waiting": []}},
     )
     monkeypatch.setattr(
         "backend.web.core.flights.list_flights", lambda include_finished=False: []
@@ -47,8 +48,8 @@ def sources(monkeypatch):
     monkeypatch.setattr("backend.web.core.autopilot.snapshot", lambda: {})
     monkeypatch.setattr("backend.web.core.placement.takes_cards", lambda: [])
     monkeypatch.setattr("backend.web.core.memory_episode.cards", lambda: [])
-    monkeypatch.setattr("backend.providers.profile_home.history_cards", lambda: [])
-    monkeypatch.setattr("backend.web.core.limit_switch.cards", lambda: [])
+    monkeypatch.setattr("backend.providers.profile_home._history_cards", lambda now: [])
+    monkeypatch.setattr("backend.web.core.limit_switch.cards", lambda gaps=None: [])
     monkeypatch.setattr("backend.web.core.test_plans.list_plans", lambda: [])
     monkeypatch.setattr("backend.web.core.overlap.current", lambda rows: [])
     monkeypatch.setattr(
@@ -118,3 +119,99 @@ def test_a_session_row_that_cant_be_built_is_a_gap_of_the_list(sources, monkeypa
     gaps = []
     D.decisions(gaps=gaps)
     assert gaps == ["sessions"]
+
+
+# --- sources that used to hide their own error (N2) --------------------------------
+
+
+@pytest.mark.parametrize(
+    "attr,name",
+    [
+        ("backend.web.core.self_watch.asks", "helpers"),
+        ("backend.web.addons.todo.store.for_person", "todos"),
+        ("backend.web.core.unattended.items", "unattended"),
+        ("backend.web.core.flights.list_flights", "flights"),
+    ],
+)
+def test_a_source_the_outbox_reads_names_itself_when_it_fails(monkeypatch, attr, name):
+    from backend.web.core import outbox as O
+
+    monkeypatch.setattr("backend.web.core.events.sessions_snapshot", lambda: [])
+    monkeypatch.setattr("backend.web.core.team_runs.list_runs", lambda *a, **k: [])
+    monkeypatch.setattr("backend.web.server._pending_rows", lambda: [])
+    monkeypatch.setattr("backend.web.core.autopilot.snapshot", lambda: {})
+    for other in (
+        "backend.web.core.self_watch.asks",
+        "backend.web.addons.todo.store.for_person",
+        "backend.web.core.unattended.items",
+    ):
+        monkeypatch.setattr(other, lambda: [])
+    monkeypatch.setattr(
+        "backend.web.core.flights.list_flights", lambda include_finished=False: []
+    )
+    monkeypatch.setattr(attr, _boom)
+    gaps = []
+    assert O.outbox("all", gaps=gaps)["groups"]["waiting"] == []
+    assert gaps == [name]
+    assert O.outbox("all")["groups"]["waiting"] == []  # without gaps: as before
+
+
+def test_the_outbox_s_gaps_reach_the_list(sources, monkeypatch):
+    def outbox(which, gaps=None):
+        gaps.append("todos")
+        return {"groups": {"waiting": []}}
+
+    monkeypatch.setattr("backend.web.core.outbox.outbox", outbox)
+    gaps = []
+    D.decisions(gaps=gaps)
+    assert gaps == ["todos"]
+
+
+def test_the_history_cards_that_cant_be_built_are_a_gap(sources, monkeypatch):
+    import backend.providers.profile_home as ph
+
+    monkeypatch.setattr(ph, "_history_cards", _boom)
+    assert ph.history_cards() == []  # the public one still never raises
+    gaps = []
+    D.decisions(gaps=gaps)
+    assert gaps == ["history"]
+
+
+def test_the_limit_switch_names_itself_when_its_cards_or_store_fail(
+    tmp_path, monkeypatch
+):
+    from backend.web.core import limit_switch as LS
+
+    LS._reset_for_tests()
+    monkeypatch.setattr(LS, "_cards", _boom)
+    gaps = []
+    assert LS.cards(gaps=gaps) == [] and gaps == ["limit_switch"]
+    assert LS.cards() == []
+    monkeypatch.undo()
+    store = tmp_path / "limit_switch.json"
+    store.write_text("{not json", "utf-8")
+    monkeypatch.setattr(LS, "_store_path", lambda: store)
+    LS._reset_for_tests()
+    gaps = []
+    assert LS.cards(gaps=gaps) == [] and gaps == ["limit_switch"]
+    store.write_text('{"batches": {}}', "utf-8")
+    gaps = []
+    assert LS.cards(gaps=gaps) == [] and gaps == []  # read again: whole
+    store.unlink()
+    LS._reset_for_tests()
+    gaps = []
+    assert LS.cards(gaps=gaps) == [] and gaps == []  # missing is empty, not a gap
+    LS._reset_for_tests()
+
+
+def test_every_gap_name_says_which_kinds_it_holds_back():
+    names = {name for _a, name in SOURCES} | {
+        "sessions",
+        "helpers",
+        "todos",
+        "unattended",
+    }
+    assert names <= set(D.GAP_KINDS)
+    assert D.gap_kinds("sessions") is None and D.gap_kinds("no such") is None
+    assert D.gap_kinds("reviews") == {"review"}
+    assert D.gap_kinds("autopilot") == frozenset()
