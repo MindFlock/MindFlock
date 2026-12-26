@@ -78,6 +78,9 @@ import { ReportsPage } from "./components/reports/ReportsPage";
 import { RouteStartMenu } from "./components/flights/RouteStartMenu";
 import { HubPanel } from "./components/hub/HubPanel";
 import { FeedbackDialog } from "./components/feedback/FeedbackDialog";
+import { ReportProblem } from "./components/help/ReportProblem";
+// About this page registers itself at the lower bar's right end (T-181).
+import "./components/help/AboutPage";
 import { AskHelp } from "./components/helpAsk/AskHelp";
 // Last: its rows reuse the Sky's and the bell's parts, and a module first
 // reached through it would move their sheets in the bundle (CSS order follows
@@ -435,7 +438,9 @@ export default function App() {
       <HubPanel />
       {/* Feedback about MindFlock itself (lib/feedback.ts). */}
       <FeedbackDialog />
-      {/* Ask how something works (lib/helpAsk): ? Help's question box. */}
+      {/* Help › Report a problem… (components/help/ReportProblem, T-143). */}
+      <ReportProblem />
+      {/* Ask how something works (lib/helpAsk): the palette's question box. */}
       <AskHelp />
       <TopBox host={host} />
       {/* Dispatch docked at the right (SPEC §8.3): Everything you have sent…, Ctrl+Shift+Space. */}

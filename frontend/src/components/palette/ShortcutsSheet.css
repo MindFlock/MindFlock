@@ -15,7 +15,7 @@
 }
 
 .shortcuts-card {
-  width: 760px;
+  width: 1040px;
   max-width: 100%;
   max-height: 80vh;
   overflow-y: auto;
@@ -58,7 +58,7 @@
 .shortcuts-body {
   padding: 12px 16px;
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
   gap: 18px 32px;
   align-items: start;
 }
@@ -162,4 +162,13 @@
 .shortcuts-edit {
   margin-left: auto;
   margin-right: 10px;
+}
+
+/* The card column's one note (a Yes that sends work out of this computer). */
+.shortcuts-note {
+  grid-column: 1 / -1;
+  margin: 6px 0 0;
+  font-size: var(--fs-xs);
+  color: var(--muted);
+  line-height: 1.4;
 }

@@ -1,0 +1,155 @@
+/* Help (SPEC §5.7, §10.3): the About this page card's body and Report a
+   problem's dialog. Tokens only: colour lives in the status icons and the
+   route dots alone (SPEC §4.3). */
+
+/* --- About this page ------------------------------------------------------ */
+.about-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s2);
+  font-size: var(--fs-sm);
+  color: var(--text);
+}
+.about-line {
+  margin: 0;
+  line-height: 1.45;
+}
+.about-numbers {
+  color: var(--muted);
+}
+.about-legend {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s1);
+  padding-top: var(--s2);
+  border-top: 1px solid var(--hair);
+}
+.about-legend-head {
+  margin: var(--s1) 0 0;
+  color: var(--muted);
+  font-size: var(--fs-xs);
+}
+.about-signs,
+.about-dots {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--s1) var(--s3);
+}
+.about-signs li,
+.about-dots li {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  min-width: 0;
+}
+.about-dots .pl-dot {
+  --pl-dot: 6px;
+}
+.about-usage {
+  margin: var(--s1) 0 0;
+  color: var(--muted);
+  font-size: var(--fs-xs);
+  line-height: 1.45;
+}
+
+/* --- Report a problem ----------------------------------------------------- */
+.report-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s3);
+  font-size: var(--fs-sm);
+}
+.report-label {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s1);
+}
+.report-what {
+  width: 100%;
+  min-height: 88px;
+  resize: vertical;
+  box-sizing: border-box;
+  padding: var(--s2);
+  border: 1px solid var(--hair);
+  border-radius: var(--r6);
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+}
+.report-boxes {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s2);
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.report-box {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--s2);
+}
+.report-box input {
+  margin: 2px 0 0;
+}
+.report-box-sub {
+  display: block;
+  color: var(--muted);
+  font-size: var(--fs-xs);
+}
+.report-box.is-disabled {
+  color: var(--muted);
+}
+.report-shot {
+  max-width: 160px;
+  max-height: 100px;
+  border: 1px solid var(--hair);
+  border-radius: var(--r4);
+}
+.report-preview-head {
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--fs-xs);
+}
+.report-preview {
+  margin: 0;
+  max-height: 180px;
+  overflow: auto;
+  padding: var(--s2);
+  border: 1px solid var(--hair);
+  border-radius: var(--r6);
+  font-family: var(--mono, ui-monospace, monospace);
+  font-size: var(--fs-xs);
+  line-height: var(--lh-mono);
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+.report-note {
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--fs-xs);
+}
+.report-done {
+  margin: 0;
+  font-size: var(--fs-sm);
+}
+.report-done code {
+  font-size: var(--fs-xs);
+}
+
+/* T-181: at 1024 px and narrower the button is its icon alone, even when the
+ * bar has room (the fold drops it sooner when room runs out). The card still
+ * opens; the words stay in the tooltip and the accessible name. */
+@media (max-width: 1024px) {
+  #about-page-btn {
+    width: var(--button-h-sm);
+    padding: 0;
+    justify-content: center;
+  }
+  #about-page-btn .mf-bar-label {
+    display: none;
+  }
+}

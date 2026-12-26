@@ -1,6 +1,7 @@
 /** The sidebar's footer (SPEC §5.2): Recently closed · Favorites (icons with
  * tooltips) · the Finish setting up chip (until done or dismissed) ·
- * Customize · Help, on one calm line. Above it, while they apply: the
+ * Customize, on one calm line. No ? here: Help is the upper bar's ? between
+ * ⋯ and the gear, one Help in one place (SPEC §5.7, OD-61). Above it, while they apply: the
  * doctor's "setup issues" line and the view picker. */
 
 import type { ReactNode } from "react";
@@ -9,7 +10,6 @@ import { useUi } from "../../state/store";
 import { btnClass } from "../ui/Button";
 import { Tooltip } from "../ui/Tooltip";
 import { FooterCustomize } from "./FooterCustomize";
-import { HelpMenu } from "./HelpMenu";
 
 export interface SidebarFooterProps {
   /** Sessions in Recently closed (0 hides the button). */
@@ -61,8 +61,6 @@ export function SidebarFooter({ closedCount, favCount, setupChip, children }: Si
         {setupChip ? <span className="setup-chip-slot">{setupChip}</span> : null}
         <span className="foot-spacer" />
         <FooterCustomize />
-        {/* Send feedback…, Keyboard shortcuts, What's new (HelpMenu). */}
-        <HelpMenu />
       </div>
     </footer>
   );

@@ -75,8 +75,10 @@ describe("the version's home", () => {
     const top = code("components/TopBar.tsx");
     expect(top).not.toContain("v{version}");
     expect(top).not.toContain("engineVersion");
-    const help = code("components/sidebar/HelpMenu.tsx");
-    expect(help).toContain('aside: version ? { text: "v" + version');
+    // The Help menu's footer: "MindFlock 1.0.0 · ✓ Up to date" (SPEC §5.7).
+    const help = code("components/help/HelpMenu.tsx");
+    expect(help).toContain("engineVersion(useDoctor().data?.version)");
+    expect(help).toContain('const name = "MindFlock" + (s.version ? " " + s.version : "");');
   });
 
   it("shows no made-up version for a source tree", () => {

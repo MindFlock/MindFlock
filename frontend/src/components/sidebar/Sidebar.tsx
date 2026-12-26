@@ -3,8 +3,8 @@
  * requests, Issues, Verify, Assistant — each hideable in Customize → Sidebar),
  * the addon-bars mount, the Find a session row, bulk bar, device-grouped
  * session list (workers folded under their parents) with its
- * "Recently closed" link, and the footer (view picker + count + Customize
- * + ? Help — feedback, keyboard shortcuts, what's new). */
+ * "Recently closed" link, and the footer (view picker + count + Customize)
+ * (Help is the upper bar's ?, components/help/HelpMenu). */
 
 import { MemoryWaitBar } from "./MemoryWaitBar";
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";

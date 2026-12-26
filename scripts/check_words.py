@@ -137,7 +137,47 @@ def validate(table: dict) -> None:
             "banned %r" % b,
         )
         need(b["not"] not in said, "%r is both a word and banned" % b["not"])
+    validate_pages(table, need)
     need('"""' not in json.dumps(table, ensure_ascii=False), "three quotes in a row")
+
+
+#: The views that have an About this page card (SPEC §5.1, §10.3; T-181).
+PAGE_IDS = ("terminals", "incoming", "routes", "needs-you", "your-list", "reports")
+#: A route dot's tones (frontend/src/lib/routeLine.ts StopTone).
+STOP_TONES = {"done", "working", "attn", "danger", "skipped", "future"}
+
+
+def validate_pages(table: dict, need) -> None:
+    """The About this page texts: one entry per view, each with what the page
+    is for, its one rule, where its numbers come from and its docs page."""
+    pages = table.get("pages")
+    need(isinstance(pages, list) and pages, "no pages")
+    ids = [p.get("id") for p in pages]
+    need(sorted(ids) == sorted(PAGE_IDS), "pages must be %s" % ", ".join(PAGE_IDS))
+    for p in pages:
+        for k in ("id", "name", "for", "rule", "numbers", "docs"):
+            need(
+                isinstance(p.get(k), str) and p[k],
+                "page %r lacks %s" % (p.get("id"), k),
+            )
+        need(p["docs"].endswith(".md"), "page %s: docs is a docs/ file" % p["id"])
+        leg = p.get("legend")
+        if leg is None:
+            continue
+        for k in ("signs", "dots", "usage"):
+            need(
+                isinstance(leg.get(k), str) and leg[k],
+                "page %s legend lacks %s" % (p["id"], k),
+            )
+        for t in leg.get("tones") or []:
+            need(
+                t.get("tone") in STOP_TONES,
+                "page %s: no route tone %r" % (p["id"], t.get("tone")),
+            )
+            need(
+                isinstance(t.get("word"), str) and t["word"],
+                "page %s: a tone lacks its word" % p["id"],
+            )
 
 
 def lookup(table: dict, kind: str, ident: str, field: Optional[str]) -> str:
@@ -200,9 +240,44 @@ def doc_blocks(table: dict) -> Dict[str, str]:
     banned = ["| Not | Say |", "|---|---|"]
     for b in table["banned"]:
         banned.append("| %s | %s |" % (_cell(b["not"]), _cell(b["say"])))
+    pages = [
+        "| Page | What it is for | Its one rule | Where its numbers come from | Docs |",
+        "|---|---|---|---|---|",
+    ]
+    for p in table.get("pages") or []:
+        pages.append(
+            "| %s | %s | %s | %s | %s |"
+            % (
+                _cell(p["name"]),
+                _cell(p["for"]),
+                _cell(p["rule"]),
+                _cell(p["numbers"]),
+                _code(p["docs"]),
+            )
+        )
+        leg = p.get("legend")
+        if leg:
+            tones = " · ".join(
+                "%s %s" % (t["tone"], t["word"]) for t in leg.get("tones") or []
+            )
+            pages.append(
+                "| %s (legend) | %s every state above. %s %s | — | %s | — |"
+                % (
+                    _cell(p["name"]),
+                    _cell(leg["signs"]),
+                    _cell(leg["dots"]),
+                    _cell(tones),
+                    _cell(leg["usage"]),
+                )
+            )
     return {
         name: "\n".join(rows) + "\n"
-        for name, rows in (("states", states), ("actions", actions), ("banned", banned))
+        for name, rows in (
+            ("states", states),
+            ("actions", actions),
+            ("banned", banned),
+            ("pages", pages),
+        )
     }
 
 

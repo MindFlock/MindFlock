@@ -793,6 +793,7 @@ from backend.web.routes import self_watch as _self_watch_routes
 from backend.web.routes import hub as _hub_routes
 from backend.web.routes import feedback as _feedback_routes
 from backend.web.routes import help as _help_routes
+from backend.web.routes import help_report as _help_report_routes
 from backend.web.routes import flock as _flock_routes
 from backend.web.routes import review_notes as _review_notes_routes
 from backend.web.routes.peer import (
@@ -13701,6 +13702,8 @@ app.include_router(_hub_routes.router)
 
 # --- Feedback (report a MindFlock problem or idea): routes/feedback.py ------
 app.include_router(_feedback_routes.router)
+# --- Help › Report a problem (cleaned log tail, versions): routes/help_report.py
+app.include_router(_help_report_routes.router)
 
 # --- Ask how something works (questions about MindFlock): routes/help.py -----
 app.include_router(_help_routes.router)

@@ -216,6 +216,6 @@ describe("the running version is Help's, not the bar's (SPEC §5.1, T-019)", () 
     const src = code("components/TopBar.tsx");
     expect(src).not.toContain("tb-version");
     expect(src).not.toContain("v{version}");
-    expect(code("components/sidebar/HelpMenu.tsx")).toContain('aside: version ? { text: "v" + version');
+    expect(code("components/help/HelpMenu.tsx")).toContain('const name = "MindFlock" + (s.version ? " " + s.version : "");');
   });
 });

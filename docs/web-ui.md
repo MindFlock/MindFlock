@@ -229,7 +229,7 @@ same session finder as the rail's **Find a session** box and `/` — every
 command is still one `Ctrl+P` / `⌘P` away in the command palette (below); the
 Overview keeps its own route finder. The bar's centre shows only *MindFlock*: the
 version lives in the logo's tooltip (*MindFlock v0.17.2 — What's new*; a click
-opens the release notes) and beside **What's new** in **? Help**. **Incoming work** sits beside **New**
+opens the release notes) and in the Help menu's footer (**MindFlock 1.0.0 · ✓ Up to date**). **Incoming work** sits beside **New**
 because both are about starting sessions — one from scratch, one from what came
 in; **Needs you** sits right after **Incoming work** because it is the other end of the
 same arc — Incoming work is work coming in, Decisions is work coming back to you
@@ -1142,17 +1142,9 @@ list, a **★ Favorites** link shows once you have starred a session (see
 [Favorites](#favorites)) and a **Recently closed** link once anything is
 closed (see [Recently closed](#recently-closed)). Below: **View** **Auto** · **1** · **2** ·
 **4** · **9** (one button per grid size, the active one filled), the session
-count, **⚙ Customize** (see [Customize](#customize)) and **? Help** — a menu,
-opening upward, of **Ask how something works…** (see [Ask how something
-works](#ask-how-something-works)), **Send feedback…** (see [Feedback](#feedback)), **Keyboard
-shortcuts** (the shortcut sheet; `?` still opens it) and **What's new** (this
-release's notes; the row shows the version you are running, and the top
-bar's logo opens them too). There is no Docs
-row: the app links to no documentation site. The menu takes ↑/↓/Home/End, Esc
-(or Tab) closes it and gives the keyboard back to **? Help**, and it is drawn
-over the page (`#help-menu`, body-mounted), so the sidebar never clips it. A
-report an agent drafted for you is a small accent dot on **? Help** and
-"1 draft" on **Send feedback…** until you send or discard it. The command
+count and **⚙ Customize** (see [Customize](#customize)). There is no **?**
+here: Help is the upper bar's **?** (see [Help](#help)), one Help in one
+place. The command
 palette, Incoming work, Verify and Settings live in the top bar, not down here, and
 the desktop-notification on/off toggle lives in Settings → Notifications.
 Disk management is not a screen of its own any more: it is the same page as
@@ -1481,7 +1473,10 @@ entry matched better than by just containing one of its words
 (`settingsMatchStrong`); otherwise it comes after the matches, before the
 past-session search rows.
 
-**Shortcut sheet** (`?`, or **? Help → Keyboard shortcuts**) — in a browser tab, each row
+**Shortcut sheet** (Ctrl+/ or ⌘/ from anywhere; `?` when no terminal or text
+field has the keyboard; or **Help → Keyboard shortcuts**) — three columns,
+**Anywhere** · **A card in Needs you** · **A session**, read-only, with
+**Change shortcuts…** (Settings › Keyboard). In a browser tab, each row
 leads with the combo that works there (Alt+N before Ctrl+N, Delete before
 Ctrl+W), keys the browser keeps for itself (Ctrl+N/W/T, Ctrl+Tab, Ctrl+PgUp/Dn,
 Ctrl+1…9) are drawn faded, and rows with nothing usable in a tab sort last,
@@ -4162,10 +4157,54 @@ what any other surface (the guest pill) calls. Messages load from
 every 15 s while a window is up; nothing is persisted — see
 [people.md](people.md#a-small-chat).
 
+## Help
+
+The **?** in the upper bar, between **⋯** and the gear ("Help · F1"), is the
+one Help (SPEC §5.7; `frontend/src/components/help/`). F1 opens its menu
+from anywhere; with Help taken off the bar (right-click › Show in the bar),
+F1 opens the shortcut sheet. The menu (`#help-menu`, a `ui/Menu`, 280 px):
+
+- **Keyboard shortcuts** `Ctrl /` — the shortcut sheet.
+- **Docs ↗** — the docs (`docs/` in the repository) in the browser.
+- **What's new in 1.0** — this release's notes; for someone who updated from
+  0.x it opens as **What moved**.
+- **Report a problem…** — see below. Not shown to a guest.
+- **About this page** — the open view's card (see below).
+- A row for reports an agent drafted, only while one waits (see
+  [Feedback](#feedback)).
+- The footer: **MindFlock 1.0.0 · ✓ Up to date**, or **Update ready ·
+  Restart** when the desktop app downloaded one, or "1.1.0 is out" (opens
+  Settings › Updates). Read when the menu opens, never polled.
+
+**Report a problem…** asks **What happened?** and offers three boxes:
+**Attach the last 200 lines of the log**, **Attach versions** (MindFlock,
+the system and the agents you use) and **Attach a screenshot of this
+window** (the desktop app only; off by default). Under them, **What will be
+on the page** shows the exact report. Everything in it is cleaned on the
+server first: tokens and keys of every common shape, passwords, e-mail
+addresses, your home folder and other users' folders, and your sessions'
+names, branches and tasks ([`/api/help/report`](web-api.md#report-a-problem-apihelpreport)).
+MindFlock sends nothing itself: **Open on GitHub ↗** opens the pre-filled
+`issues/new` page in your browser, where nothing is filed until you press
+Create; a log too long for a link loses its oldest lines (the page says how
+many). **Save to a file instead** (and, with no network, the only button)
+writes it to `~/Downloads` and says where. A link cannot carry a picture,
+so a ticked screenshot is saved to a file for you to drag into the issue.
+
+**About this page** sits at the right end of the lower bar on Terminals,
+Incoming, Routes, Needs you, Your list and Reports (`#<view>/about`). Its
+card has three lines, what the page is for, its one rule and where its
+numbers come from, then **Read more in the docs**; on Terminals also the
+legend: every row sign with its word, the route dots, and what the two
+percentages at the bottom right are. The sentences are the words table's
+(see [vocabulary.md](vocabulary.md)). It opens only when you ask: a click,
+Help › About this page, or a `#<view>/about` link you follow, never on a
+reload, so an update's restart never brings it back. Esc closes it. In a
+narrow window the button drops its words to the `?` icon first.
+
 ## Feedback
 
-**? Help → Send feedback…**, at the foot of the sidebar (and "Send feedback or
-report a problem…" in the palette), opens one box for telling the MindFlock
+"Send feedback or report a problem…" in the palette opens one box for telling the MindFlock
 developers about a problem or an idea: pick what kind, write a line or two,
 **Send**. The box says where it goes before you send — a public GitHub issue
 on `MindFlock/MindFlock`, filed as your GitHub account — and shows the one
@@ -4176,18 +4215,16 @@ opens the same report pre-filled in the browser.
 An agent can write the report for you: ask it to report the problem and it
 drafts one (the MCP's `report_issue`). A toast offers **Review**; the box
 opens on the draft, saying which session wrote it and how many paths or keys
-were replaced. Until you send or discard it, a small accent dot sits on
-**? Help** and **Send feedback…** says "1 draft", so a draft whose toast went
+were replaced. Until you send or discard it, a small dot sits on
+**?** in the upper bar and Help has a row for it ("1 draft"), so a draft whose toast went
 by is not lost (read on load, on each `feedback.draft` event and when the box
 closes — never polled). Nothing is sent until you press Send. **Discard
 draft** throws it away. Not shown to a guest. (It used to be a **Feedback**
-link beside the version in the top bar; the owner moved it into **? Help**,
-where Linear, Notion and Figma keep theirs.)
+link beside the version in the top bar.)
 
 ## Ask how something works
 
-**? Help → Ask how something works…** (the menu's first row, and "Ask how
-something works…" in the palette) opens a small box at the foot of the
+"Ask how something works…" in the palette opens a small box at the foot of the
 sidebar for a question about MindFlock itself — "how do I schedule a
 template?", "where do I change the theme?", "what does Goes as far as do?".
 It is for learning the app, not a chat with an agent
@@ -4200,8 +4237,8 @@ in a phone-narrow window, in the window's bottom-left corner. It is not a
 modal: the app stays live behind it; ✕ or Esc closes it (Esc while a
 question is out cancels the question). Empty, it offers four starter
 questions the docs answer well and says once what answers them. No keyboard
-shortcut: `?` is the shortcut sheet, Alt+H is Shared files, and F1 is the
-browser's own help.
+shortcut: `?` and Ctrl+/ are the shortcut sheet, Alt+H is Shared files, and
+F1 is Help.
 
 **An answer** has up to two parts:
 
@@ -6379,7 +6416,7 @@ go** starts the Welcome [tour](#tours) over the checklist. It counts as seen
   top-right, like every dialog's). The modal never opens
   by itself — not on a failing doctor probe, not on a first load. In a
   phone-narrow window the sidebar is a drawer over the page; any dialog that
-  opens (the chip's Setup, ? Help's rows, …) closes the drawer first
+  opens (the chip's Setup, Help's rows, …) closes the drawer first
   (`Modal`'s `mf:modal-open` event → `closeDrawerForModal`), so it is never
   drawn under it. The
   doctor chip stays down while the Terminals view card or this chip is showing,
@@ -6463,7 +6500,7 @@ the corner (`onboarding/WelcomeTour.tsx`; bottom right over the lower bar,
 the place and shape of an ask): **Your first bird is flying** — *Claude Code
 is working on health-endpoint. Keep working: Needs you tells you when it
 wants you.* — **Got it** / **Show me around (1 min)**, and at its foot *This
-is the only tour. Every page has “About this page” at its bottom right.* It
+is the only tour. Every page has “About this page” at the right end of the lower bar.* It
 never takes the keyboard (nothing in it is focused, no trap, no page-wide
 keys; `Esc` closes it only from inside), and it is not drawn under 600 px.
 Every close marks it seen (the synced `prefs.welcome_tour`). Afterwards it
@@ -6508,7 +6545,7 @@ theirs — and closing a first launch's welcome marks it seen too, so a
 newcomer who closes it before the slow first doctor probe tells What's new
 the version is not read as an upgrader), never before onboarding is done or over the welcome card, a tour or a
 dialog, and never lists an entry above the running version. Reopen it from the
-palette (**What's new**), the sidebar's **? Help → What's new**, **Settings →
+palette (**What's new**), **Help → What's new in 1.0**, **Settings →
 General → Help**, or a click on the version beside the wordmark. Details: `docs/vision/whats-new.md`.
 
 ### Feature tips
