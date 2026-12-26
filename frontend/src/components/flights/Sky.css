@@ -48,7 +48,7 @@ body.view-switch #sky-view {
 .view-ghost.is-focused {
   border-color: var(--accent);
   box-shadow:
-    0 0 0 1px var(--accent),
+    0 0 0 1px var(--ring),
     0 10px 30px rgba(var(--accent-rgb), 0.3);
 }
 
@@ -150,7 +150,7 @@ body.view-switch #sky-view {
 }
 
 .sky-toolbar .sky-modes .fl-pick:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--ring);
   outline-offset: 0;
 }
 
@@ -189,7 +189,7 @@ body.view-switch #sky-view {
 }
 
 .sky-toolbar .fl-btn.sky-tool-on:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--ring);
   outline-offset: 1px;
 }
 
@@ -232,7 +232,7 @@ body.view-switch #sky-view {
 
 /* Inside the group's clip: the ring sits within the key. */
 .sky-toolbar .sky-zoom-btn:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--ring);
   outline-offset: -2px;
 }
 
@@ -301,7 +301,7 @@ body.view-switch #sky-view {
 }
 
 .sky-flypick .fl-chip:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--ring);
   outline-offset: 1px;
 }
 
@@ -394,7 +394,7 @@ body.view-switch #sky-view {
 
 .sky-line.is-flash {
   box-shadow:
-    0 0 0 2px var(--accent),
+    0 0 0 2px var(--ring),
     0 0 26px rgba(var(--accent-rgb), 0.45);
 }
 
@@ -688,14 +688,14 @@ body.view-switch #sky-view {
 .sky-line-slot.is-flash .skl,
 .sky-line-slot.is-flash .sky-line {
   box-shadow:
-    0 0 0 2px var(--accent),
+    0 0 0 2px var(--ring),
     0 0 26px rgba(var(--accent-rgb), 0.45);
 }
 
 .sky-line.is-drop-target {
   border-color: var(--accent);
   box-shadow:
-    0 0 0 2px var(--accent),
+    0 0 0 2px var(--ring),
     0 12px 32px rgba(var(--accent-rgb), 0.3);
 }
 
@@ -787,7 +787,7 @@ body.view-switch #sky-view {
 }
 
 .sky-drawer-tab:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--ring);
   outline-offset: -2px;
 }
 
@@ -1001,7 +1001,7 @@ details.fl-group-waiting > summary {
 }
 
 .sky-intake.is-selected > .sky-lane {
-  outline: 2px dashed var(--accent);
+  outline: 2px dashed var(--ring);
   outline-offset: 5px;
 }
 
@@ -1146,4 +1146,53 @@ details.fl-group-waiting > summary {
 
 .sky-empty.sky-empty-plain .sky-empty-new {
   pointer-events: auto;
+}
+
+/* --- Colour only where it means something (SPEC §4.3; T-120) -------------
+   The Canvas (#sky-view: the map, its band and its drawer) has no leading
+   card, so no Yes on it is filled: each one is the outlined Yes, "a purple
+   outline with purple text" (SPEC "Every Yes is the purple one"), and one
+   session's strip never outshouts the next. The words are --accent-text
+   (4.5:1 on every surface), the outline the ring (3:1); scripts/qa/contrast.py
+   measures both. */
+#sky-view .btn.btn-primary {
+  border-color: var(--ring);
+  background: transparent;
+  color: var(--accent-text);
+}
+
+#sky-view .btn.btn-primary:hover:not(:disabled) {
+  filter: none;
+  background: var(--hover);
+}
+
+/* A state chip on the Canvas: its words in the text colour on a neutral
+   chip, the state's colour only in a small dot before them (no coloured
+   state words). */
+#sky-view .mf-chip:is(.mf-tone-attention, .mf-tone-failed, .mf-tone-working, .mf-tone-quiet) {
+  background: var(--panel-2);
+  color: var(--text);
+  box-shadow: inset 0 0 0 1px var(--hair);
+}
+
+#sky-view .mf-chip:is(.mf-tone-attention, .mf-tone-failed, .mf-tone-working, .mf-tone-quiet)::before {
+  content: "";
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  margin-right: 5px;
+  border-radius: 50%;
+  background: var(--mf-tone);
+  vertical-align: 1px;
+}
+
+/* A state chip on a frame's bar keeps its whole words beside the where-line
+   (the where gives way first), and when it alone is wider than the room it
+   ends in an ellipsis, its words in full in its tooltip (skyChip.ts), instead
+   of being cut mid-word at the bar's edge ("Waiting for a free a"). Never
+   flex-shrink: any shrink at all, even a fraction of a pixel, draws the
+   ellipsis. */
+#sky-view .skl-chainline.skl-frame > .skl-bar.skl-frame-bar .skl-state-chip {
+  flex: none;
+  max-width: 100%;
 }

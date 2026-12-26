@@ -205,7 +205,7 @@
 }
 
 .ik-groups .tk-bucket-toggle:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--ring);
   outline-offset: -2px;
 }
 
@@ -959,7 +959,7 @@
 }
 
 #intake-panel .tk-advanced > summary:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--ring);
   outline-offset: 2px;
   border-radius: var(--radius-sm);
 }
@@ -1236,7 +1236,7 @@
   margin: 3px 0;
 }
 .ik-detail-btn:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--ring);
   outline-offset: 1px;
 }
 

@@ -394,7 +394,7 @@
 
 /* The candidate the sidebar's "Add to my devices…" pointed at. */
 .devices-list li.devices-focus {
-  outline: 1px solid color-mix(in srgb, var(--accent) 60%, transparent);
+  outline: 1px solid color-mix(in srgb, var(--ring) 60%, transparent);
   border-radius: var(--radius);
 }
 

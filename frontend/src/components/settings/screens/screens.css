@@ -107,7 +107,7 @@
 
 /* The control a search landed on, outlined for a moment. */
 #settings-screens [data-search-hit] {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--ring);
   outline-offset: 4px;
   border-radius: var(--radius);
   transition: outline-color 0.3s;
@@ -283,10 +283,6 @@
   color: var(--accent-ink);
   font-weight: 600;
   font-family: inherit;
-}
-
-.btn-primary:hover {
-  filter: brightness(1.08);
 }
 
 /* Narrow numeric/time input (e.g. refresh interval, fresh-window time) —
@@ -493,7 +489,9 @@
 }
 
 .repo-add-row button:where(:not(.btn)):hover {
-  filter: brightness(1.08);
+  /* Darkens, never brightens: brightening sinks the white words on a light
+     accent (styles/system.css .btn-primary; scripts/qa/contrast.py). */
+  filter: brightness(0.97);
 }
 
 .repo-add-row button:where(:not(.btn)):active {
@@ -644,7 +642,9 @@
 }
 
 .pr-review-btn:hover:not(:disabled) {
-  filter: brightness(1.08);
+  /* Darkens, never brightens: brightening sinks the white words on a light
+     accent (styles/system.css .btn-primary; scripts/qa/contrast.py). */
+  filter: brightness(0.97);
 }
 
 .pr-review-btn:disabled {

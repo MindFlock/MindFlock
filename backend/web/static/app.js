@@ -34547,6 +34547,19 @@ var ANSI_LIGHT = {
 };
 var SELECTION_DARK = "#3a415466";
 var SELECTION_LIGHT = "#b9c0d466";
+var ANSI_STATE_TOKENS = {
+	green: "--done-text",
+	yellow: "--attn-text",
+	red: "--danger-text"
+};
+function withStateColours(p, read) {
+	const out = { ...p };
+	for (const [key, token] of Object.entries(ANSI_STATE_TOKENS)) {
+		const c = read(token);
+		if (/^#[0-9a-f]{6}$/i.test(c)) out[key] = c;
+	}
+	return out;
+}
 function ansiPalette(light) {
 	return light ? ANSI_LIGHT : ANSI_DARK;
 }
@@ -34559,6 +34572,31 @@ function cssVar(name, fallback) {
 		return fallback;
 	}
 }
+var colourCtx;
+function cssColour(name) {
+	try {
+		const v = getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+		if (!v) return "";
+		colourCtx ??= document.createElement("canvas").getContext("2d", { willReadFrequently: true });
+		const ctx = colourCtx;
+		if (!ctx) return "";
+		const unset = "#010203";
+		ctx.fillStyle = unset;
+		ctx.fillStyle = v;
+		if (ctx.fillStyle === unset) return "";
+		ctx.clearRect(0, 0, 1, 1);
+		ctx.fillRect(0, 0, 1, 1);
+		const [r, g, b, a] = ctx.getImageData(0, 0, 1, 1).data;
+		if (a < 255) return "";
+		return "#" + [
+			r,
+			g,
+			b
+		].map((x) => x.toString(16).padStart(2, "0")).join("");
+	} catch {
+		return "";
+	}
+}
 function termTheme() {
 	const light = document.documentElement.classList.contains("light");
 	return {
@@ -34566,7 +34604,7 @@ function termTheme() {
 		foreground: cssVar("--term-fg", light ? "#1f2430" : "#d7dae3"),
 		cursor: cssVar("--accent", "#7d56f4"),
 		selectionBackground: light ? SELECTION_LIGHT : SELECTION_DARK,
-		...ansiPalette(light)
+		...withStateColours(ansiPalette(light), cssColour)
 	};
 }
 function rethemeAll() {
@@ -49470,8 +49508,7 @@ function railChipWords(label) {
 function headChip(ss, inst) {
 	const c = chipOf(ss, inst);
 	const label = c.key ? c.label : railChipWords(ss.label).chip || ss.label;
-	const full = String(ss.label || "");
-	const title = [full !== label ? full : "", ss.hint || ""].filter(Boolean).join("\n");
+	const title = [String(ss.label || "") || label, ss.hint || ""].filter(Boolean).join("\n");
 	return {
 		label,
 		tone: c.tone,
@@ -94443,7 +94480,7 @@ var NUDGE_TITLE = "A session needs you";
 var NUDGE_WORDS = "Want a nudge when this happens?";
 var NUDGE_ACTION = "Turn on notifications";
 var NUDGE_BUTTON = "Turn on";
-var NUDGE_VIEWS = ["decisions", "grid"];
+var NUDGE_VIEWS = ["decisions"];
 function shouldNudge(opts) {
 	if (opts.view !== void 0 && (!NUDGE_VIEWS.includes(opts.view) || !!opts.dialog)) return false;
 	return opts.needs > 0 && opts.notif === "off" && !opts.asked;
@@ -165792,10 +165829,6 @@ function SkyLine(p) {
 					startRename();
 				},
 				children: [
-					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-						className: "skl-id-dot",
-						"aria-hidden": "true"
-					}),
 					naming === null ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 						className: "skl-name",
 						children: name

@@ -75,6 +75,26 @@ export const ANSI_LIGHT: AnsiPalette = {
 export const SELECTION_DARK = "#3a415466";
 export const SELECTION_LIGHT = "#b9c0d466";
 
+/** The three ANSI colours that mean a state come from the app's state words
+ * (SPEC §4.3: the terminal's green, yellow and red are --done, --attn and
+ * --danger), so a CLI's pass, warning and failure match the status icons of
+ * every theme. The words' forms, not the icons', because these are text:
+ * each holds 4.5:1 on every set's terminal background (scripts/qa/contrast.py
+ * measures them). The fixed palette above stays the fallback. */
+export const ANSI_STATE_TOKENS = { green: "--done-text", yellow: "--attn-text", red: "--danger-text" } as const;
+
+/** `p` with green, yellow and red read from the state words. `read` gives a
+ * token's colour as #rrggbb, or "" when it can't (no DOM, an old browser):
+ * that colour keeps the palette's own. Pure. */
+export function withStateColours(p: AnsiPalette, read: (token: string) => string): AnsiPalette {
+  const out = { ...p };
+  for (const [key, token] of Object.entries(ANSI_STATE_TOKENS) as [keyof typeof ANSI_STATE_TOKENS, string][]) {
+    const c = read(token);
+    if (/^#[0-9a-f]{6}$/i.test(c)) out[key] = c;
+  }
+  return out;
+}
+
 /** The palette for a mode. */
 export function ansiPalette(light: boolean): AnsiPalette {
   return light ? ANSI_LIGHT : ANSI_DARK;

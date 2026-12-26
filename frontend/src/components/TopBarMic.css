@@ -211,7 +211,7 @@
 }
 
 .mic-pop .mic-seg-opt input:focus-visible + span {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--ring);
   outline-offset: -2px;
 }
 

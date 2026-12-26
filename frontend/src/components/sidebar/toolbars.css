@@ -193,7 +193,7 @@
 #pr-review-bar .dc-open:focus-visible,
 #git-issue-bar .dc-open:focus-visible,
 #verify-bar .dc-open:focus-visible {
-  outline: 1px solid var(--accent);
+  outline: 1px solid var(--ring);
   outline-offset: 2px;
   border-radius: var(--radius-sm);
 }

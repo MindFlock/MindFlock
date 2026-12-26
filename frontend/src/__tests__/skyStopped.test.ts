@@ -66,7 +66,9 @@ describe("an offline agent carries its remedy on the Sky", () => {
 
   it("one on another device (not restartable here) is the chip alone", () => {
     const html = renderToStaticMarkup(createElement(SkyStateChip, { ss: { ...offline, restartable: false }, title: "sc-1", className: "c" }));
-    expect(html).toBe('<span class="c mf-chip mf-chip-sm mf-tone-failed" title="' + (offline.hint || "").replace(/'/g, "&#x27;") + '">Offline</span>');
+    // The tooltip leads with the chip's own words (a narrow frame can end the
+    // chip in an ellipsis; T-120), then the hint.
+    expect(html).toBe('<span class="c mf-chip mf-chip-sm mf-tone-failed" title="Offline\n' + (offline.hint || "").replace(/'/g, "&#x27;") + '">Offline</span>');
   });
 
   it("the Needs-you drawer's offline row says why and offers Restart", () => {

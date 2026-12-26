@@ -86,7 +86,7 @@
 /* The session picked on the rail while Decisions shows (lib/decisionsPick). */
 .tidy-row.is-picked {
   border-color: var(--accent);
-  box-shadow: 0 0 0 1px var(--accent);
+  box-shadow: 0 0 0 1px var(--ring);
 }
 
 /* Centred on the title's line (24px, the Open button's height). */
@@ -130,7 +130,7 @@
     center / 11px 11px no-repeat;
 }
 .tidy-check:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--ring);
   outline-offset: 1px;
 }
 

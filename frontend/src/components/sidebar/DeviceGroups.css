@@ -9,7 +9,7 @@
 }
 #sidebar .device-group.is-drop.is-over {
   background: var(--sel);
-  box-shadow: inset 0 0 0 1.5px var(--accent);
+  box-shadow: inset 0 0 0 1.5px var(--ring);
 }
 #sidebar .device-group.is-drop.is-cant {
   opacity: 0.5;

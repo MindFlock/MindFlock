@@ -28,6 +28,7 @@ What it measures, per look (a surface set, a mode, an accent):
 * the buttons: --accent-ink on --accent (the primary) and the Danger
   button's ink on its red, resting and hovered as styles/system.css's hover
   filter draws them (4.5);
+* an outlined Yes's words, --accent-text, on the window's surfaces (4.5);
 * the focus ring: --ring (the accent nudged toward the text) on every
   surface, and --topbar-ring on the upper bar's (3); the active view's
   underline, --accent on the lower bar (3);
@@ -324,13 +325,19 @@ class Sheets:
 
 
 def read_ansi(ts: str) -> dict[str, dict[str, str]]:
-    """The terminal's light and dark ANSI palettes from lib/termPalette.ts."""
+    """The terminal's light and dark ANSI palettes from lib/termPalette.ts, and
+    the state tokens it reads green, yellow and red from (``"tokens"``)."""
     out = {}
     for mode, name in (("dark", "ANSI_DARK"), ("light", "ANSI_LIGHT")):
         m = re.search(rf"export const {name}\b[^=]*=\s*\{{(.*?)\}};", ts, re.S)
         out[mode] = (
             dict(re.findall(r"(\w+):\s*\"(#[0-9a-fA-F]{6})\"", m.group(1))) if m else {}
         )
+    # The tokens the live palette reads for green, yellow and red.
+    m = re.search(r"export const ANSI_STATE_TOKENS\s*=\s*\{(.*?)\}", ts, re.S)
+    out["tokens"] = (
+        dict(re.findall(r"(\w+):\s*\"(--[\w-]+)\"", m.group(1))) if m else {}
+    )
     return out
 
 
@@ -639,11 +646,28 @@ def surface_pairs(sheets: Sheets, mode: str, surface: str) -> list[Pair]:
                     TEXT,
                 )
             )
+        # What the terminal draws: the state word the palette reads instead
+        # (termPalette.ts ANSI_STATE_TOKENS); the hex above is its fallback.
+        token = sheets.ansi.get("tokens", {}).get(colour)
+        if token:
+            role = f"ANSI {colour} ({state}, from {token})"
+            out.append(
+                _pair(
+                    tag,
+                    "terminal",
+                    role,
+                    token,
+                    look.colour(token),
+                    "--term-bg",
+                    term,
+                    TEXT,
+                )
+            )
     return out
 
 
 def accent_pairs(sheets: Sheets, mode: str, surface: str, accent: str) -> list[Pair]:
-    """The accent's four places, for one accent on one surface set."""
+    """The accent's places, for one accent on one surface set."""
     look = sheets.look(mode, surface, accent)
     tag = look_name(mode, surface, accent or "default")
     acc = look.colour("--accent")
@@ -681,6 +705,25 @@ def accent_pairs(sheets: Sheets, mode: str, surface: str, accent: str) -> list[P
             ICON,
         ),
     ]
+    # An outlined Yes's words (the Canvas's Yes, Sky.css) on the window's surfaces.
+    if "--accent-text" in look.raw:
+        words = look.colour("--accent-text")
+        for name in ("page", "panel", "raised", "float", "dialog", "hovered"):
+            fill, tint = SURFACES[name][1:3]
+            bg_name = f"{tint} over {fill}" if tint else fill
+            bg = surface_colour(look, name)
+            out.append(
+                _pair(
+                    tag,
+                    name,
+                    "outlined Yes text",
+                    "--accent-text",
+                    words,
+                    bg_name,
+                    bg,
+                    TEXT,
+                )
+            )
     for name, (region, fill, tint, _) in SURFACES.items():
         if region in ("terminal", "topbox"):
             continue  # the top box's ring is drawn around it, on the bar

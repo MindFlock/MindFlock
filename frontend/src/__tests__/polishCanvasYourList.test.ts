@@ -79,20 +79,20 @@ describe("Your list's board takes only the height it needs", () => {
   });
 });
 
-describe("the notifications nudge waits for Needs you or Terminals", () => {
+describe("the notifications nudge waits for Needs you", () => {
   const base = { needs: 1, notif: "off", asked: false };
 
-  it("asks on Needs you and on Terminals", () => {
-    expect(NUDGE_VIEWS).toEqual(["decisions", "grid"]);
+  it("asks on Needs you", () => {
+    expect(NUDGE_VIEWS).toEqual(["decisions"]);
     expect(shouldNudge({ ...base, view: "decisions", dialog: null })).toBe(true);
-    expect(shouldNudge({ ...base, view: "grid", dialog: null })).toBe(true);
   });
 
-  it("waits on the Canvas, Routes and Reports, and while a dialog (Settings) is open", () => {
+  it("waits on Terminals (its toast would cover the last pane's terminal, T-120), the Canvas, Routes and Reports, and while a dialog (Settings) is open", () => {
+    expect(shouldNudge({ ...base, view: "grid", dialog: null })).toBe(false);
     expect(shouldNudge({ ...base, view: "sky", dialog: null })).toBe(false);
     expect(shouldNudge({ ...base, view: "routes", dialog: null })).toBe(false);
     expect(shouldNudge({ ...base, view: "reports", dialog: null })).toBe(false);
-    expect(shouldNudge({ ...base, view: "grid", dialog: "settings" })).toBe(false);
+    expect(shouldNudge({ ...base, view: "decisions", dialog: "settings" })).toBe(false);
   });
 
   it("the chip passes the view and the open dialog, and asks again when they change", () => {

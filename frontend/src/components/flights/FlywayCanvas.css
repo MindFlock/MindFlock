@@ -138,7 +138,7 @@
 
 /* The hover ring: 1px at half the accent (an open box is never restyled). */
 .fl-box:where(:not(.fl-box-open):hover) {
-  outline-color: color-mix(in srgb, var(--accent) 50%, transparent);
+  outline-color: color-mix(in srgb, var(--ring) 50%, transparent);
 }
 
 /* Keyboard focus: the hover ring in the selection's colour. The one
@@ -147,7 +147,7 @@
 .fl-box:focus-visible,
 .fl-box.selected {
   border-color: var(--accent);
-  outline-color: var(--accent);
+  outline-color: var(--ring);
 }
 
 .fl-draggable {
@@ -164,7 +164,7 @@
 /* A box in the hand wears the selection ring over the raised shadow. */
 .fl-box.fl-lifted {
   outline-width: calc(2px / var(--sky-z, 1));
-  outline-color: var(--accent);
+  outline-color: var(--ring);
 }
 
 .fl-box-head {
@@ -436,7 +436,7 @@
 }
 
 .fl-described {
-  box-shadow: 0 0 0 2px var(--accent), 0 0 18px rgba(var(--accent-rgb), 0.45);
+  box-shadow: 0 0 0 2px var(--ring), 0 0 18px rgba(var(--accent-rgb), 0.45);
 }
 
 @keyframes fl-box-glow {
@@ -486,7 +486,7 @@
 }
 
 .fl-box-add:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--ring);
   outline-offset: 1px;
 }
 
@@ -533,7 +533,7 @@
 }
 
 .fl-gap-add:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--ring);
   outline-offset: 1px;
 }
 
@@ -675,7 +675,7 @@
 }
 
 .fl-tool:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--ring);
   outline-offset: 1px;
 }
 
@@ -900,7 +900,7 @@
 }
 
 .fl-toggle:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--ring);
   outline-offset: 1px;
 }
 
@@ -962,7 +962,7 @@
 }
 
 .fl-pick:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--ring);
   outline-offset: 1px;
 }
 
@@ -1061,7 +1061,7 @@
 }
 
 .fl-bird-marker[role="button"]:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--ring);
   outline-offset: 2px;
 }
 
@@ -1099,13 +1099,13 @@
 
 /* Every stop it can land on, and the one under it. */
 .fl-box.fl-jump-target {
-  outline: 2px dashed color-mix(in srgb, var(--accent) 70%, transparent);
+  outline: 2px dashed color-mix(in srgb, var(--ring) 70%, transparent);
   outline-offset: 3px;
 }
 
 .fl-box.fl-jump-over {
   outline-style: solid;
-  outline-color: var(--accent);
+  outline-color: var(--ring);
   box-shadow: 0 0 0 5px rgba(var(--accent-rgb), 0.3);
 }
 
@@ -1164,7 +1164,7 @@
   border-style: solid;
   border-color: var(--accent);
   background: rgba(var(--accent-rgb), 0.16);
-  box-shadow: 0 0 0 2px var(--accent), 0 0 18px rgba(var(--accent-rgb), 0.45);
+  box-shadow: 0 0 0 2px var(--ring), 0 0 18px rgba(var(--accent-rgb), 0.45);
 }
 
 /* An open box: a card around whatever it holds (the Sky's pane). */
@@ -1314,7 +1314,7 @@
 }
 
 .fl-loop-pill:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--ring);
   outline-offset: 2px;
 }
 
@@ -1366,7 +1366,7 @@
 }
 
 .fl-box.fl-loop-target {
-  box-shadow: 0 0 0 2px var(--accent);
+  box-shadow: 0 0 0 2px var(--ring);
 }
 
 .fl-wire-loop.fl-loop-drawing {

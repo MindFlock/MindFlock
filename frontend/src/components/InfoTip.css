@@ -36,7 +36,7 @@ button.infotip-btn:focus {
 button.infotip-btn:focus-visible {
   color: var(--accent);
   opacity: 1;
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--ring);
   outline-offset: 1px;
 }
 

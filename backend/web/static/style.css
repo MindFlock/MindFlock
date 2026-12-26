@@ -1654,7 +1654,7 @@ body:has(.mf-bottom-bar) #machine-notices {
 }
 
 .fl-stopmenu-item:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--ring);
   outline-offset: -2px;
   background: var(--panel-2);
 }
@@ -2282,7 +2282,7 @@ body:has(.mf-bottom-bar) #machine-notices {
   border-top: 1px solid color-mix(in srgb, var(--border) 60%, transparent);
 }
 .bh-row:focus-visible {
-  box-shadow: 0 0 0 2px var(--accent);
+  box-shadow: 0 0 0 2px var(--ring);
 }
 .bh-row.is-yours {
   border-left-color: var(--accent);
@@ -2636,21 +2636,22 @@ body:has(.mf-bottom-bar) #machine-notices {
 .fl-check-row:focus-visible,
 .fl-strip-line:focus-visible,
 .sky-perch-name:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--ring);
   outline-offset: 1px;
 }
 
-/* A link-styled button in the flights' surfaces: the accent as text holds
-   4.5:1 only as --fl-ink-accent (FlywayCanvas.css). */
+/* A link-styled button in the flights' surfaces ("Incoming work ›"): the
+   text colour, its underline saying it is a link. Not the accent: SPEC §4.3
+   keeps the accent to four places (T-120). */
 .sky button.linklike,
 .fl-session button.linklike,
 button.linklike.fl-open-sky {
-  color: var(--fl-ink-accent, var(--accent));
+  color: var(--text);
 }
 
 .sky button.linklike:focus-visible,
 .fl-session button.linklike:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--ring);
   outline-offset: 2px;
   border-radius: var(--radius-sm);
 }
@@ -2732,7 +2733,7 @@ details.fl-group-landed > summary {
 }
 
 .fl-strip-body:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--ring);
   outline-offset: -2px;
 }
 
@@ -3116,7 +3117,7 @@ a.fl-waiting-ref:hover {
 }
 
 .fl-tick input[type="checkbox"]:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--ring);
   outline-offset: 1px;
 }
 
@@ -3910,7 +3911,7 @@ button.linklike.fl-owed-note[aria-expanded="true"] {
 
 /* The hover ring: 1px at half the accent (an open box is never restyled). */
 .fl-box:where(:not(.fl-box-open):hover) {
-  outline-color: color-mix(in srgb, var(--accent) 50%, transparent);
+  outline-color: color-mix(in srgb, var(--ring) 50%, transparent);
 }
 
 /* Keyboard focus: the hover ring in the selection's colour. The one
@@ -3919,7 +3920,7 @@ button.linklike.fl-owed-note[aria-expanded="true"] {
 .fl-box:focus-visible,
 .fl-box.selected {
   border-color: var(--accent);
-  outline-color: var(--accent);
+  outline-color: var(--ring);
 }
 
 .fl-draggable {
@@ -3936,7 +3937,7 @@ button.linklike.fl-owed-note[aria-expanded="true"] {
 /* A box in the hand wears the selection ring over the raised shadow. */
 .fl-box.fl-lifted {
   outline-width: calc(2px / var(--sky-z, 1));
-  outline-color: var(--accent);
+  outline-color: var(--ring);
 }
 
 .fl-box-head {
@@ -4208,7 +4209,7 @@ button.linklike.fl-owed-note[aria-expanded="true"] {
 }
 
 .fl-described {
-  box-shadow: 0 0 0 2px var(--accent), 0 0 18px rgba(var(--accent-rgb), 0.45);
+  box-shadow: 0 0 0 2px var(--ring), 0 0 18px rgba(var(--accent-rgb), 0.45);
 }
 
 @keyframes fl-box-glow {
@@ -4258,7 +4259,7 @@ button.linklike.fl-owed-note[aria-expanded="true"] {
 }
 
 .fl-box-add:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--ring);
   outline-offset: 1px;
 }
 
@@ -4305,7 +4306,7 @@ button.linklike.fl-owed-note[aria-expanded="true"] {
 }
 
 .fl-gap-add:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--ring);
   outline-offset: 1px;
 }
 
@@ -4447,7 +4448,7 @@ button.linklike.fl-owed-note[aria-expanded="true"] {
 }
 
 .fl-tool:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--ring);
   outline-offset: 1px;
 }
 
@@ -4672,7 +4673,7 @@ button.linklike.fl-owed-note[aria-expanded="true"] {
 }
 
 .fl-toggle:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--ring);
   outline-offset: 1px;
 }
 
@@ -4734,7 +4735,7 @@ button.linklike.fl-owed-note[aria-expanded="true"] {
 }
 
 .fl-pick:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--ring);
   outline-offset: 1px;
 }
 
@@ -4833,7 +4834,7 @@ button.linklike.fl-owed-note[aria-expanded="true"] {
 }
 
 .fl-bird-marker[role="button"]:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--ring);
   outline-offset: 2px;
 }
 
@@ -4871,13 +4872,13 @@ button.linklike.fl-owed-note[aria-expanded="true"] {
 
 /* Every stop it can land on, and the one under it. */
 .fl-box.fl-jump-target {
-  outline: 2px dashed color-mix(in srgb, var(--accent) 70%, transparent);
+  outline: 2px dashed color-mix(in srgb, var(--ring) 70%, transparent);
   outline-offset: 3px;
 }
 
 .fl-box.fl-jump-over {
   outline-style: solid;
-  outline-color: var(--accent);
+  outline-color: var(--ring);
   box-shadow: 0 0 0 5px rgba(var(--accent-rgb), 0.3);
 }
 
@@ -4936,7 +4937,7 @@ button.linklike.fl-owed-note[aria-expanded="true"] {
   border-style: solid;
   border-color: var(--accent);
   background: rgba(var(--accent-rgb), 0.16);
-  box-shadow: 0 0 0 2px var(--accent), 0 0 18px rgba(var(--accent-rgb), 0.45);
+  box-shadow: 0 0 0 2px var(--ring), 0 0 18px rgba(var(--accent-rgb), 0.45);
 }
 
 /* An open box: a card around whatever it holds (the Sky's pane). */
@@ -5086,7 +5087,7 @@ button.linklike.fl-owed-note[aria-expanded="true"] {
 }
 
 .fl-loop-pill:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--ring);
   outline-offset: 2px;
 }
 
@@ -5138,7 +5139,7 @@ button.linklike.fl-owed-note[aria-expanded="true"] {
 }
 
 .fl-box.fl-loop-target {
-  box-shadow: 0 0 0 2px var(--accent);
+  box-shadow: 0 0 0 2px var(--ring);
 }
 
 .fl-wire-loop.fl-loop-drawing {
@@ -5510,7 +5511,7 @@ button.linklike.fl-owed-note[aria-expanded="true"] {
 }
 
 .fl-box-flown:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--ring);
   outline-offset: 2px;
 }
 /* The bottom bar's "Your agents" popover (FleetItem.tsx; SPEC §5.5). Quiet
@@ -5933,7 +5934,7 @@ button.mf-agents-row:focus-visible {
 }
 
 .moved-hint-link:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--ring);
   outline-offset: 1px;
 }
 
@@ -6223,7 +6224,7 @@ button.assist-chip:hover {
 .assist-confirm .btn:focus-visible,
 .assist-chip:focus-visible,
 .assist-close:focus-visible {
-  outline: 1px solid var(--accent);
+  outline: 1px solid var(--ring);
   outline-offset: 1px;
 }
 
@@ -6245,7 +6246,7 @@ button.assist-chip:hover {
 /* A thing the assistant pressed ({do:"click"}): outlined a moment, so the
    owner sees what it was (lib/assistantHost FLASH_MS). */
 .assist-flash {
-  outline: 2px solid var(--accent) !important;
+  outline: 2px solid var(--ring) !important;
   outline-offset: 2px;
   transition: outline-color 300ms ease-out;
 }
@@ -8546,7 +8547,7 @@ a.conn-docs {
   color: var(--text);
 }
 .pl-hit:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--ring);
   outline-offset: 2px;
 }
 .pl-discs {
@@ -8888,7 +8889,7 @@ a.conn-docs {
 }
 
 .mf-winctl-app .mf-wb:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--ring);
   outline-offset: -2px;
 }
 
@@ -9106,6 +9107,38 @@ body:has(#topbar) {
   font-size: var(--fs-micro);
   font-weight: 700;
   line-height: 16px;
+}
+
+/* .tb-item, the quiet-icon tier (the mic, the popped-out count, a behavior's
+   quiet buttons): no fill and a transparent edge until hovered, then the
+   raised fill and the border. Without it these draw as the browser's grey
+   button, a blank square on a coloured bar by day (T-120). :where() keeps it
+   at zero specificity, so a sheet that styles its own (#notif-btn, .ask-mic)
+   still wins. */
+:where(.tb-item) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: var(--button-h-sm);
+  height: var(--button-h-sm);
+  padding: 0 var(--s1);
+  border: 1px solid transparent;
+  border-radius: var(--r6);
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  cursor: pointer;
+}
+
+:where(.tb-item):hover {
+  background: var(--panel-2);
+  border-color: var(--border);
+  color: var(--text);
+}
+
+:where(.tb-item):focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
 }
 
 #topbar .tb-icon {
@@ -9462,12 +9495,12 @@ body:has(#topbar):has(.mf-lower-bar) {
   background: color-mix(in srgb, var(--bg), var(--text) 4%);
 }
 .fr-agent:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--ring);
   outline-offset: 2px;
 }
 .fr-agent.is-on {
   border-color: var(--accent);
-  box-shadow: 0 0 0 1px var(--accent);
+  box-shadow: 0 0 0 1px var(--ring);
 }
 
 .fr-agent-name {
@@ -9818,7 +9851,7 @@ body:has(#topbar):has(.mf-lower-bar) {
 }
 #sidebar .device-group.is-drop.is-over {
   background: var(--sel);
-  box-shadow: inset 0 0 0 1.5px var(--accent);
+  box-shadow: inset 0 0 0 1.5px var(--ring);
 }
 #sidebar .device-group.is-drop.is-cant {
   opacity: 0.5;
@@ -10410,7 +10443,7 @@ body:has(#topbar):has(.mf-lower-bar) {
 }
 
 .fl-icon-btn:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--ring);
   outline-offset: 1px;
 }
 
@@ -10491,7 +10524,7 @@ body:has(#topbar):has(.mf-lower-bar) {
 
 .fl-palette-item:focus-visible {
   border-color: var(--accent);
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--ring);
   outline-offset: 1px;
 }
 
@@ -10795,7 +10828,7 @@ body:has(#topbar):has(.mf-lower-bar) {
 }
 
 .vf-who-opt:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--ring);
   outline-offset: 1px;
 }
 
@@ -12098,7 +12131,7 @@ body:has(#topbar):has(.mf-lower-bar) {
 @keyframes cm-sec-flash {
   0%,
   30% {
-    box-shadow: 0 0 0 2px var(--accent);
+    box-shadow: 0 0 0 2px var(--ring);
   }
   100% {
     box-shadow: 0 0 0 2px transparent;
@@ -12108,7 +12141,7 @@ body:has(#topbar):has(.mf-lower-bar) {
 @media (prefers-reduced-motion: reduce) {
   .cm-sec.cm-sec-flash {
     animation: none;
-    box-shadow: 0 0 0 2px var(--accent);
+    box-shadow: 0 0 0 2px var(--ring);
   }
 }
 
@@ -12303,7 +12336,7 @@ body:has(#topbar):has(.mf-lower-bar) {
 }
 
 .sky-new-close:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--ring);
   outline-offset: 1px;
 }
 
@@ -13578,7 +13611,7 @@ body:has(#topbar):has(.mf-lower-bar) {
 }
 
 .fl-more-sum:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--ring);
   outline-offset: 2px;
   border-radius: var(--radius-control);
 }
@@ -14476,25 +14509,18 @@ body:has(#topbar):has(.mf-lower-bar) {
   color: var(--muted);
   user-select: none;
 }
-/* A light shell tint: the program, its flags, strings, operators. */
+/* The command's pieces in one ink, told apart by weight and tone, never by
+   colour: the program semibold, flags and operators muted, the rest the
+   terminal's text. Green, amber and red mean a state and the accent has its
+   four places (SPEC §4.3; T-120), so none of them tints code. */
 .dc-command .sh-cmd {
-  color: var(--accent);
   font-weight: var(--fw-semibold);
 }
-.dc-command .sh-flag {
-  color: var(--tone-waiting);
-}
-.dc-command .sh-str {
-  color: var(--tone-working-text);
-}
-.dc-command .sh-op {
-  color: var(--tone-attention-text);
+.dc-command :is(.sh-flag, .sh-op) {
+  color: var(--muted);
 }
 .dc-command .sh-var {
-  color: color-mix(in srgb, var(--accent) 55%, var(--red));
-}
-.dc-command .sh-path {
-  color: var(--text);
+  font-style: italic;
 }
 
 .dc-question {
@@ -14555,7 +14581,7 @@ body:has(#topbar):has(.mf-lower-bar) {
   border-color: var(--dc-accent);
 }
 .dc-chip:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--ring);
   outline-offset: 1px;
 }
 .dc-chip-yes {
@@ -15716,7 +15742,7 @@ p.dc-muted {
 .dc-q-btn:focus-visible,
 .dc-quiet:focus-visible,
 .dc-later:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--ring);
   outline-offset: 2px;
 }
 .dc-btn:disabled {
@@ -15879,7 +15905,7 @@ p.dc-muted {
   font: inherit;
 }
 .dc-note textarea:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--ring);
   outline-offset: 1px;
 }
 .dc-note-row {
@@ -16303,7 +16329,7 @@ p.dc-muted {
 }
 .dc-card[data-size="full"]:focus-visible,
 .dcc:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--ring);
   outline-offset: 2px;
 }
 .dc-card[data-size="full"]:focus:not(:focus-visible) {
@@ -16635,7 +16661,7 @@ p.dc-muted {
   background: var(--hover);
 }
 .dcr-file:focus-visible {
-  outline: 2px solid var(--focus, var(--accent));
+  outline: 2px solid var(--focus, var(--ring));
   outline-offset: 1px;
 }
 .dcr-path {
@@ -16977,7 +17003,7 @@ p.dc-muted {
 .sky-lane-toggle:focus-visible,
 .sky-lane-more:focus-visible,
 .sky-lane-rail-icon:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--ring);
   outline-offset: 1px;
 }
 
@@ -17166,7 +17192,7 @@ p.dc-muted {
 }
 
 .sky-lane-chips .sky-lane-flyway-btn:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--ring);
   outline-offset: 1px;
 }
 
@@ -17475,7 +17501,7 @@ p.dc-muted {
 }
 
 .sky .sky-intake > .sky-lane:where(:has(> .sky-lane-head:hover)) {
-  outline-color: color-mix(in srgb, var(--accent) 50%, transparent);
+  outline-color: color-mix(in srgb, var(--ring) 50%, transparent);
 }
 
 .sky .sky-intake.is-dragging > .sky-lane {
@@ -18006,7 +18032,7 @@ body:has(.mf-bottom-bar) #incoming-page.inc-page {
   cursor: pointer;
 }
 .rl-name:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--ring);
   outline-offset: 2px;
   border-radius: var(--r4);
 }
@@ -18523,7 +18549,7 @@ body:has(.mf-bottom-bar) #incoming-page.inc-page {
 }
 
 .sky-shelf-fold:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--ring);
   outline-offset: 1px;
 }
 
@@ -18627,7 +18653,7 @@ body:has(.mf-bottom-bar) #incoming-page.inc-page {
 }
 
 .sky-stop-chip:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--ring);
   outline-offset: 1px;
 }
 
@@ -19293,27 +19319,27 @@ body:has(.mf-bottom-bar) #incoming-page.inc-page {
 /* Selection, the Sky's multi-selection, a wire's possible drop. */
 .sky-node.is-selected .sky-tile,
 .sky-node:focus-visible .sky-tile {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--ring);
   outline-offset: 3px;
 }
 
 /* In a multi-selection (Ctrl/⌘ / Shift+click, the marquee): the accent
    ring, an accent edge and a faint wash — plainly picked, at any zoom. */
 .sky-node.is-highlighted .sky-tile {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--ring);
   outline-offset: 3px;
   border-color: var(--accent);
   background-image: linear-gradient(rgba(var(--accent-rgb), 0.14), rgba(var(--accent-rgb), 0.14));
 }
 
 .sky-node.is-target .sky-tile {
-  outline: 2px dashed color-mix(in srgb, var(--accent) 75%, transparent);
+  outline: 2px dashed color-mix(in srgb, var(--ring) 75%, transparent);
   outline-offset: 4px;
 }
 
 .sky-node.is-over .sky-tile,
 .sky-node.sky-aim-over .sky-tile {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--ring);
   outline-offset: 4px;
   box-shadow: 0 0 0 6px color-mix(in srgb, var(--accent) 22%, transparent);
 }
@@ -19610,7 +19636,7 @@ body:has(.mf-bottom-bar) #incoming-page.inc-page {
 }
 
 .sky-loop-pill:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--ring);
   outline-offset: 2px;
 }
 
@@ -19673,9 +19699,11 @@ body:has(.mf-bottom-bar) #incoming-page.inc-page {
   align-items: center;
   gap: 5px;
 }
+/* Ready is a state word: the text colour on the chip's neutral edge, never
+   the accent (SPEC §4.3: the accent has four places; T-120). */
 .sky-head-chip.tone-ready {
-  border-color: color-mix(in srgb, var(--accent) 60%, transparent);
-  color: var(--fl-ink-accent, var(--accent));
+  border-color: var(--border);
+  color: var(--text);
 }
 .sky-ready-run {
   box-sizing: border-box;
@@ -19696,7 +19724,7 @@ body:has(.mf-bottom-bar) #incoming-page.inc-page {
   background: color-mix(in srgb, var(--tone-working) 14%, var(--panel));
 }
 .sky-ready-run:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--ring);
   outline-offset: 1px;
 }
 .sky-ready-run:disabled {
@@ -19726,7 +19754,7 @@ body:has(.mf-bottom-bar) #incoming-page.inc-page {
   text-decoration: underline;
 }
 .sky-start-on:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--ring);
   outline-offset: 1px;
   border-radius: var(--radius-sm);
 }
@@ -20020,7 +20048,7 @@ body:has(.mf-bottom-bar) #incoming-page.inc-page {
 
 .sky-chain.is-wiring .sky-node.is-target.is-over::after {
   background: color-mix(in srgb, var(--accent) 8%, transparent);
-  outline: 1.5px dashed color-mix(in srgb, var(--accent) 55%, transparent);
+  outline: 1.5px dashed color-mix(in srgb, var(--ring) 55%, transparent);
 }
 
 .sky-node.is-agent-target .sky-tile::after {
@@ -20650,7 +20678,7 @@ body:has(.mf-bottom-bar) #incoming-page.inc-page {
 }
 
 .stop-dialog-settings > summary:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--ring);
   outline-offset: 2px;
   border-radius: var(--radius-sm);
 }
@@ -20844,7 +20872,7 @@ body:has(.mf-bottom-bar) #incoming-page.inc-page {
 }
 
 .skl-size:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--ring);
   outline-offset: 1px;
 }
 
@@ -21018,7 +21046,7 @@ body:has(.mf-bottom-bar) #incoming-page.inc-page {
 .skl-box-resize:focus-visible,
 .skl-resize:focus-visible {
   opacity: 1;
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--ring);
   outline-offset: 1px;
 }
 
@@ -21098,7 +21126,7 @@ body:has(.mf-bottom-bar) #incoming-page.inc-page {
 }
 
 .skl-card-fold:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--ring);
   outline-offset: 1px;
 }
 
@@ -21622,12 +21650,12 @@ body:has(.mf-bottom-bar) #incoming-page.inc-page {
 /* Hover the bar (the line's handle): the hover ring, 1px at half the accent.
    Zero weight, so the selection ring always wins over it. */
 .skl:where(:has(> .skl-bar:hover)) {
-  outline-color: color-mix(in srgb, var(--accent) 50%, transparent);
+  outline-color: color-mix(in srgb, var(--ring) 50%, transparent);
 }
 
 /* Keyboard focus: the hover ring in the selection's colour. */
 .skl:focus-visible {
-  outline-color: var(--accent);
+  outline-color: var(--ring);
 }
 
 /* In the hand: raised. */
@@ -21699,7 +21727,7 @@ body:has(.mf-bottom-bar) #incoming-page.inc-page {
 .skl-chainline.is-selected > .skl-bar.skl-label,
 .skl-chainline:focus-visible > .skl-bar.skl-label {
   border-color: var(--accent);
-  outline-color: var(--accent);
+  outline-color: var(--ring);
 }
 
 .skl-chainline > .skl-bar.skl-label .skl-name {
@@ -21731,7 +21759,7 @@ body:has(.mf-bottom-bar) #incoming-page.inc-page {
 .skl-chainline.is-merge-target .sky-head,
 .skl-chainline.is-drop .sky-head,
 .skl-chainline.is-session-over .sky-socket {
-  outline: calc(2px / var(--sky-z, 1)) solid var(--accent);
+  outline: calc(2px / var(--sky-z, 1)) solid var(--ring);
   outline-offset: calc(3px / var(--sky-z, 1));
   border-radius: var(--radius-lg);
 }
@@ -21841,8 +21869,9 @@ body:has(.mf-bottom-bar) #incoming-page.inc-page {
 
 /* Round 21 (JUDGE-R21-1 #5): the box is NEUTRAL — theme surfaces, the same
    in every session — so its border can say the route's STATE (below,
-   `[data-frame]`, SkyLine.tsx `frameState`). The session's identity colour
-   is only the dot by its name (`.skl-id-dot`). */
+   `[data-frame]`, SkyLine.tsx `frameState`). The bar carries no identity
+   colour either: SPEC §4.3 keeps colour to status icons and route dots, so
+   the name alone says whose route it is (T-120). */
 .skl-frame-box {
   position: absolute;
   right: 0;
@@ -21887,15 +21916,6 @@ body:has(.mf-bottom-bar) #incoming-page.inc-page {
   max-width: 21em;
   font-size: clamp(12.5px, calc(12px / var(--sky-z, 1)), 24px);
   line-height: 1.15;
-}
-
-/* The session's identity colour: a 6px dot (screen-sized) before its name. */
-.skl-frame-bar .skl-id-dot {
-  flex: none;
-  width: clamp(6px, calc(6px / var(--sky-z, 1)), 12px);
-  height: clamp(6px, calc(6px / var(--sky-z, 1)), 12px);
-  border-radius: 50%;
-  background: var(--sky-chain-color, var(--accent));
 }
 
 /* A ready route's ▶ Run on the bar (round 21, JUDGE-R21-2 #8): ReadyHead's
@@ -21995,11 +22015,11 @@ body:has(.mf-bottom-bar) #incoming-page.inc-page {
    an accent ring OUTSIDE the box, so the state's border still shows. */
 .skl-chainline.skl-frame.is-focused > .skl-frame-box,
 .skl-chainline.skl-frame:focus-visible > .skl-frame-box {
-  outline: calc(2px / var(--sky-z, 1)) solid color-mix(in srgb, var(--accent) 70%, transparent);
+  outline: calc(2px / var(--sky-z, 1)) solid color-mix(in srgb, var(--ring) 70%, transparent);
   outline-offset: calc(3px / var(--sky-z, 1));
 }
 .skl-chainline.skl-frame.is-selected > .skl-frame-box {
-  outline: calc(2px / var(--sky-z, 1)) solid var(--accent);
+  outline: calc(2px / var(--sky-z, 1)) solid var(--ring);
   outline-offset: calc(3px / var(--sky-z, 1));
 }
 .skl.skl-chainline.skl-frame.is-merge-target {
@@ -22072,7 +22092,7 @@ body:has(.mf-bottom-bar) #incoming-page.inc-page {
   text-underline-offset: 2px;
 }
 .skl-frame-bar button.linklike.skl-uncommitted-act:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--ring);
   outline-offset: 1px;
 }
 .skl-frame-bar button.linklike.skl-uncommitted-act:disabled {
@@ -22332,7 +22352,7 @@ body.view-switch #sky-view {
 .view-ghost.is-focused {
   border-color: var(--accent);
   box-shadow:
-    0 0 0 1px var(--accent),
+    0 0 0 1px var(--ring),
     0 10px 30px rgba(var(--accent-rgb), 0.3);
 }
 
@@ -22434,7 +22454,7 @@ body.view-switch #sky-view {
 }
 
 .sky-toolbar .sky-modes .fl-pick:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--ring);
   outline-offset: 0;
 }
 
@@ -22473,7 +22493,7 @@ body.view-switch #sky-view {
 }
 
 .sky-toolbar .fl-btn.sky-tool-on:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--ring);
   outline-offset: 1px;
 }
 
@@ -22516,7 +22536,7 @@ body.view-switch #sky-view {
 
 /* Inside the group's clip: the ring sits within the key. */
 .sky-toolbar .sky-zoom-btn:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--ring);
   outline-offset: -2px;
 }
 
@@ -22585,7 +22605,7 @@ body.view-switch #sky-view {
 }
 
 .sky-flypick .fl-chip:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--ring);
   outline-offset: 1px;
 }
 
@@ -22678,7 +22698,7 @@ body.view-switch #sky-view {
 
 .sky-line.is-flash {
   box-shadow:
-    0 0 0 2px var(--accent),
+    0 0 0 2px var(--ring),
     0 0 26px rgba(var(--accent-rgb), 0.45);
 }
 
@@ -22972,14 +22992,14 @@ body.view-switch #sky-view {
 .sky-line-slot.is-flash .skl,
 .sky-line-slot.is-flash .sky-line {
   box-shadow:
-    0 0 0 2px var(--accent),
+    0 0 0 2px var(--ring),
     0 0 26px rgba(var(--accent-rgb), 0.45);
 }
 
 .sky-line.is-drop-target {
   border-color: var(--accent);
   box-shadow:
-    0 0 0 2px var(--accent),
+    0 0 0 2px var(--ring),
     0 12px 32px rgba(var(--accent-rgb), 0.3);
 }
 
@@ -23071,7 +23091,7 @@ body.view-switch #sky-view {
 }
 
 .sky-drawer-tab:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--ring);
   outline-offset: -2px;
 }
 
@@ -23285,7 +23305,7 @@ details.fl-group-waiting > summary {
 }
 
 .sky-intake.is-selected > .sky-lane {
-  outline: 2px dashed var(--accent);
+  outline: 2px dashed var(--ring);
   outline-offset: 5px;
 }
 
@@ -23430,6 +23450,55 @@ details.fl-group-waiting > summary {
 
 .sky-empty.sky-empty-plain .sky-empty-new {
   pointer-events: auto;
+}
+
+/* --- Colour only where it means something (SPEC §4.3; T-120) -------------
+   The Canvas (#sky-view: the map, its band and its drawer) has no leading
+   card, so no Yes on it is filled: each one is the outlined Yes, "a purple
+   outline with purple text" (SPEC "Every Yes is the purple one"), and one
+   session's strip never outshouts the next. The words are --accent-text
+   (4.5:1 on every surface), the outline the ring (3:1); scripts/qa/contrast.py
+   measures both. */
+#sky-view .btn.btn-primary {
+  border-color: var(--ring);
+  background: transparent;
+  color: var(--accent-text);
+}
+
+#sky-view .btn.btn-primary:hover:not(:disabled) {
+  filter: none;
+  background: var(--hover);
+}
+
+/* A state chip on the Canvas: its words in the text colour on a neutral
+   chip, the state's colour only in a small dot before them (no coloured
+   state words). */
+#sky-view .mf-chip:is(.mf-tone-attention, .mf-tone-failed, .mf-tone-working, .mf-tone-quiet) {
+  background: var(--panel-2);
+  color: var(--text);
+  box-shadow: inset 0 0 0 1px var(--hair);
+}
+
+#sky-view .mf-chip:is(.mf-tone-attention, .mf-tone-failed, .mf-tone-working, .mf-tone-quiet)::before {
+  content: "";
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  margin-right: 5px;
+  border-radius: 50%;
+  background: var(--mf-tone);
+  vertical-align: 1px;
+}
+
+/* A state chip on a frame's bar keeps its whole words beside the where-line
+   (the where gives way first), and when it alone is wider than the room it
+   ends in an ellipsis, its words in full in its tooltip (skyChip.ts), instead
+   of being cut mid-word at the bar's edge ("Waiting for a free a"). Never
+   flex-shrink: any shrink at all, even a fraction of a pixel, draws the
+   ellipsis. */
+#sky-view .skl-chainline.skl-frame > .skl-bar.skl-frame-bar .skl-state-chip {
+  flex: none;
+  max-width: 100%;
 }
 /* The empty main window's loop as three cards (SPEC §3.1, T-053):
    Comes in › Flies a route › Stops at Needs you, each with its button,
@@ -24545,7 +24614,7 @@ details.fl-group-waiting > summary {
 }
 @keyframes peer-fresh {
   from {
-    box-shadow: 0 0 0 3px var(--accent);
+    box-shadow: 0 0 0 3px var(--ring);
   }
   to {
     box-shadow: 0 0 0 0 transparent;
@@ -24554,7 +24623,7 @@ details.fl-group-waiting > summary {
 @media (prefers-reduced-motion: reduce) {
   .peer-card-fresh {
     animation: none;
-    box-shadow: 0 0 0 2px var(--accent);
+    box-shadow: 0 0 0 2px var(--ring);
   }
 }
 /* The conversation (Talk, and the shared-session viewer). */
@@ -26287,7 +26356,7 @@ span.acct-grip {
 
 /* The candidate the sidebar's "Add to my devices…" pointed at. */
 .devices-list li.devices-focus {
-  outline: 1px solid color-mix(in srgb, var(--accent) 60%, transparent);
+  outline: 1px solid color-mix(in srgb, var(--ring) 60%, transparent);
   border-radius: var(--radius);
 }
 
@@ -26666,7 +26735,7 @@ span.acct-grip {
 }
 
 .kb-keys:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--ring);
   outline-offset: 1px;
 }
 
@@ -26836,7 +26905,7 @@ span.acct-grip {
 }
 
 .ask-opt:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--ring);
   outline-offset: 1px;
 }
 
@@ -27227,7 +27296,7 @@ span.acct-grip {
   cursor: default;
   border-color: var(--accent);
   box-shadow:
-    0 0 0 2px var(--accent),
+    0 0 0 2px var(--ring),
     var(--shadow-float);
 }
 
@@ -27859,12 +27928,12 @@ span.acct-grip {
   background: color-mix(in srgb, var(--bg), var(--text) 4%);
 }
 .fr-repo:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--ring);
   outline-offset: 2px;
 }
 .fr-repo.is-on {
   border-color: var(--accent);
-  box-shadow: 0 0 0 1px var(--accent);
+  box-shadow: 0 0 0 1px var(--ring);
 }
 
 .fr-repo-name {
@@ -28004,7 +28073,7 @@ span.acct-grip {
   background: var(--hover);
 }
 .fr-part:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--ring);
   outline-offset: 1px;
 }
 .fr-part[aria-expanded="true"] {
@@ -28310,7 +28379,7 @@ span.acct-grip {
 @keyframes wm-pulse {
   0%,
   35% {
-    box-shadow: 0 0 0 2px var(--accent);
+    box-shadow: 0 0 0 2px var(--ring);
   }
 
   100% {
@@ -28321,7 +28390,7 @@ span.acct-grip {
 @media (prefers-reduced-motion: reduce) {
   .wm-pulse {
     animation: none;
-    box-shadow: 0 0 0 2px var(--accent);
+    box-shadow: 0 0 0 2px var(--ring);
   }
 }
 /* While you were away (AwayStrip.tsx; SPEC §6.4.1). Neutral: no colour but
@@ -28380,7 +28449,7 @@ span.acct-grip {
 }
 .mf-away-n.is-on {
   border-color: var(--accent);
-  box-shadow: inset 0 0 0 1px var(--accent);
+  box-shadow: inset 0 0 0 1px var(--ring);
 }
 /* ✕ in the top right corner at every width (the tooltip's host draws no box). */
 .mf-away .mf-away-x {
@@ -29519,7 +29588,7 @@ td.rpt-proj .rpt-ic {
 }
 
 .rv-row:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--ring);
   outline-offset: 1px;
 }
 
@@ -29994,7 +30063,7 @@ td.rpt-proj .rpt-ic {
 }
 
 .cd-row:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--ring);
   outline-offset: 1px;
 }
 
@@ -30181,7 +30250,7 @@ td.rpt-proj .rpt-ic {
 /* The session picked on the rail while Decisions shows (lib/decisionsPick). */
 .tidy-row.is-picked {
   border-color: var(--accent);
-  box-shadow: 0 0 0 1px var(--accent);
+  box-shadow: 0 0 0 1px var(--ring);
 }
 
 /* Centred on the title's line (24px, the Open button's height). */
@@ -30225,7 +30294,7 @@ td.rpt-proj .rpt-ic {
     center / 11px 11px no-repeat;
 }
 .tidy-check:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--ring);
   outline-offset: 1px;
 }
 
@@ -30364,7 +30433,7 @@ td.rpt-proj .rpt-ic {
 }
 
 #hub-panel.hub-drop {
-  outline: 2px dashed var(--accent);
+  outline: 2px dashed var(--ring);
   outline-offset: -6px;
 }
 
@@ -30418,7 +30487,7 @@ td.rpt-proj .rpt-ic {
 
 .hub-ref:focus-visible,
 .hub-menu button:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--ring);
   outline-offset: 1px;
 }
 
@@ -30787,7 +30856,7 @@ td.rpt-proj .rpt-ic {
 
 .hub-send-row.on {
   background: var(--panel-2);
-  outline: 1px solid var(--accent);
+  outline: 1px solid var(--ring);
 }
 
 .hub-send-title {
@@ -30897,7 +30966,7 @@ td.rpt-proj .rpt-ic {
 
 .hub-pick li[aria-selected="true"] {
   background: var(--panel-2);
-  outline: 1px solid var(--accent);
+  outline: 1px solid var(--ring);
 }
 
 .hub-pick .hub-pick-ref {
@@ -30965,7 +31034,7 @@ td.rpt-proj .rpt-ic {
    terminal). */
 .hub-drop-target,
 [data-hub-drop] {
-  outline: 2px dashed var(--accent) !important;
+  outline: 2px dashed var(--ring) !important;
   outline-offset: -2px;
 }
 
@@ -31066,7 +31135,7 @@ td.rpt-proj .rpt-ic {
 .hub-thumb-btn:focus-visible,
 .hub-name-btn:focus-visible,
 .hub-att-x:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--ring);
   outline-offset: 1px;
 }
 
@@ -31078,7 +31147,7 @@ td.rpt-proj .rpt-ic {
 @keyframes hub-flash {
   0%,
   60% {
-    box-shadow: 0 0 0 3px var(--accent);
+    box-shadow: 0 0 0 3px var(--ring);
   }
   100% {
     box-shadow: 0 0 0 0 transparent;
@@ -32572,6 +32641,11 @@ body.popout-window {
      (scripts/qa/contrast.py). */
   --ring: color-mix(in srgb, var(--accent) 70%, var(--text));
   --focus-ring: 0 0 0 2px var(--ring);
+  /* The accent as words: an outlined Yes ("every other Yes is a purple
+     outline with purple text", SPEC §4.3). The accent leans toward the text
+     until it reads at 4.5:1 for every accent on every window surface: 40% by
+     night, 65% by day (scripts/qa/contrast.py). */
+  --accent-text: color-mix(in srgb, var(--accent) 40%, var(--text));
 
   /* --- Type ---------------------------------------------------------------
        --fs-micro 11  bar pills, group labels, ages, chips, kbd hints
@@ -32756,6 +32830,7 @@ body.popout-window {
   /* A float is the white panel itself, lifted by its shadow. */
   --float: var(--panel);
   --ring: color-mix(in srgb, var(--accent) 95%, var(--text));
+  --accent-text: color-mix(in srgb, var(--accent) 65%, var(--text));
   /* The selection tint by day: 12%, not 16%. At 16% the light amber
      (#a87410) fell to 2.9:1 on a selected row in every set; at 12% the
      selected row still reads, and amber holds 3:1 (scripts/qa/contrast.py). */
@@ -33083,6 +33158,38 @@ body:has(#topbar) {
   line-height: 16px;
 }
 
+/* .tb-item, the quiet-icon tier (the mic, the popped-out count, a behavior's
+   quiet buttons): no fill and a transparent edge until hovered, then the
+   raised fill and the border. Without it these draw as the browser's grey
+   button, a blank square on a coloured bar by day (T-120). :where() keeps it
+   at zero specificity, so a sheet that styles its own (#notif-btn, .ask-mic)
+   still wins. */
+:where(.tb-item) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: var(--button-h-sm);
+  height: var(--button-h-sm);
+  padding: 0 var(--s1);
+  border: 1px solid transparent;
+  border-radius: var(--r6);
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  cursor: pointer;
+}
+
+:where(.tb-item):hover {
+  background: var(--panel-2);
+  border-color: var(--border);
+  color: var(--text);
+}
+
+:where(.tb-item):focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+
 #topbar .tb-icon {
   position: relative;
   width: var(--button-h-sm);
@@ -33297,7 +33404,9 @@ body.sidebar-resizing * {
 }
 
 #new-btn:hover {
-  filter: brightness(1.1);
+  /* Darkens, never brightens: brightening sinks the white words on a light
+     accent (styles/system.css .btn-primary; scripts/qa/contrast.py). */
+  filter: brightness(0.97);
 }
 
 /* The session-list section: a fixed anchor in the movable-section order that
@@ -33438,7 +33547,7 @@ body:has(.modal:not(.hidden)) .sidebar-resizer {
 }
 
 #sidebar .recent-link:focus-visible {
-  outline: 1px solid var(--accent);
+  outline: 1px solid var(--ring);
   outline-offset: 2px;
   border-radius: var(--radius-sm);
 }
@@ -33532,7 +33641,7 @@ body.narrow .sidebar-resizer {
 }
 
 .device-group .dev-toggle:focus-visible {
-  outline: 1px dashed var(--accent);
+  outline: 1px dashed var(--ring);
   outline-offset: 2px;
 }
 
@@ -33605,7 +33714,7 @@ body.narrow .sidebar-resizer {
 }
 
 #rail-tools-toggle:focus-visible {
-  outline: 1px dashed var(--accent);
+  outline: 1px dashed var(--ring);
   outline-offset: -2px;
 }
 
@@ -33731,7 +33840,7 @@ body.narrow .sidebar-resizer {
 }
 
 #sidebar .device-group .dev-needs-btn:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--ring);
   outline-offset: 1px;
 }
 
@@ -33757,7 +33866,7 @@ body.narrow .sidebar-resizer {
 }
 
 #sidebar .device-group .dev-more:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--ring);
   outline-offset: -1px;
 }
 
@@ -33848,7 +33957,7 @@ body.narrow .sidebar-resizer {
 }
 
 #sidebar .far-needs:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--ring);
   outline-offset: 1px;
 }
 
@@ -34719,7 +34828,7 @@ p.set-hint {
 
 /* The control a search landed on, outlined for a moment. */
 #settings-screens [data-search-hit] {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--ring);
   outline-offset: 4px;
   border-radius: var(--radius);
   transition: outline-color 0.3s;
@@ -34895,10 +35004,6 @@ p.set-hint {
   color: var(--accent-ink);
   font-weight: 600;
   font-family: inherit;
-}
-
-.btn-primary:hover {
-  filter: brightness(1.08);
 }
 
 /* Narrow numeric/time input (e.g. refresh interval, fresh-window time) —
@@ -35105,7 +35210,9 @@ p.set-hint {
 }
 
 .repo-add-row button:where(:not(.btn)):hover {
-  filter: brightness(1.08);
+  /* Darkens, never brightens: brightening sinks the white words on a light
+     accent (styles/system.css .btn-primary; scripts/qa/contrast.py). */
+  filter: brightness(0.97);
 }
 
 .repo-add-row button:where(:not(.btn)):active {
@@ -35256,7 +35363,9 @@ p.set-hint {
 }
 
 .pr-review-btn:hover:not(:disabled) {
-  filter: brightness(1.08);
+  /* Darkens, never brightens: brightening sinks the white words on a light
+     accent (styles/system.css .btn-primary; scripts/qa/contrast.py). */
+  filter: brightness(0.97);
 }
 
 .pr-review-btn:disabled {
@@ -36031,7 +36140,7 @@ p.set-hint {
 #pr-review-bar .dc-open:focus-visible,
 #git-issue-bar .dc-open:focus-visible,
 #verify-bar .dc-open:focus-visible {
-  outline: 1px solid var(--accent);
+  outline: 1px solid var(--ring);
   outline-offset: 2px;
   border-radius: var(--radius-sm);
 }
@@ -36756,7 +36865,7 @@ p.set-hint {
 }
 
 .inst .stagechip.chip-restart:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--ring);
   outline-offset: 1px;
 }
 
@@ -36775,7 +36884,7 @@ p.set-hint {
 }
 
 .inst button.stagechip.chip-uncommitted:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--ring);
   outline-offset: 1px;
 }
 
@@ -36794,7 +36903,7 @@ p.set-hint {
 }
 
 .inst .stagechip.chip-needs:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--ring);
   outline-offset: 1px;
 }
 
@@ -37009,7 +37118,7 @@ p.set-hint {
 }
 
 .inst:focus-visible {
-  outline: 1px dashed var(--accent);
+  outline: 1px dashed var(--ring);
 }
 
 /* Worker status line (replaces "↳ parent"): what the worker is doing, or
@@ -37046,7 +37155,7 @@ p.set-hint {
 }
 
 .inst .lineage.workers:focus-visible {
-  outline: 1px solid var(--accent);
+  outline: 1px solid var(--ring);
   outline-offset: 1px;
   border-radius: var(--radius-sm);
 }
@@ -37064,7 +37173,7 @@ p.set-hint {
 }
 
 .inst .lineage.opens-bell:focus-visible {
-  outline: 1px solid var(--accent);
+  outline: 1px solid var(--ring);
   outline-offset: 1px;
   border-radius: var(--radius-sm);
 }
@@ -37135,11 +37244,13 @@ p.set-hint {
 }
 
 .inst .stagechip.wrapchip:hover {
-  filter: brightness(1.15);
+  /* Darkens, never brightens: brightening sinks the white words on a light
+     accent (styles/system.css .btn-primary; scripts/qa/contrast.py). */
+  filter: brightness(0.97);
 }
 
 .inst .stagechip.wrapchip:focus-visible {
-  outline: 1px solid var(--accent);
+  outline: 1px solid var(--ring);
   outline-offset: 1px;
 }
 
@@ -37441,7 +37552,7 @@ p.set-hint {
 }
 
 .inst .fold-needs:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--ring);
   outline-offset: 1px;
 }
 
@@ -37480,7 +37591,7 @@ p.set-hint {
   filter: brightness(1.15);
 }
 .stagechip.peerchip:focus-visible {
-  outline: 1px solid var(--accent);
+  outline: 1px solid var(--ring);
 }
 
 /* :5173 — a port a process in the session listens on (PortChips,
@@ -37541,7 +37652,7 @@ p.set-hint {
   filter: brightness(1.15);
 }
 .stagechip.portchip:focus-visible {
-  outline: 1px solid var(--accent);
+  outline: 1px solid var(--ring);
 }
 
 /* ⧉ — the session is in a window of its own (lib/popout); click goes there. */
@@ -37563,7 +37674,7 @@ p.set-hint {
   filter: brightness(1.15);
 }
 .stagechip.popchip:focus-visible {
-  outline: 1px solid var(--accent);
+  outline: 1px solid var(--ring);
 }
 
 /* A job the agent backgrounded and left running past its turn
@@ -37627,7 +37738,7 @@ button.stagechip.bgchip:hover {
   filter: brightness(1.15);
 }
 button.stagechip.bgchip:focus-visible {
-  outline: 1px solid var(--accent);
+  outline: 1px solid var(--ring);
 }
 button.stagechip.bgchip.bg-stuck:focus-visible {
   outline-color: var(--red);
@@ -38183,11 +38294,16 @@ button.stagechip.bgchip.bg-stuck:focus-visible {
   padding: 0;
   font: inherit;
   font-size: var(--fs-sm);
-  color: var(--accent, inherit);
+  /* The text colour with a faint underline: a link, not an accent (SPEC
+     §4.3 keeps the accent to four places; T-120). */
+  color: var(--text);
+  text-decoration: underline;
+  text-decoration-color: var(--border);
+  text-underline-offset: 2px;
   cursor: pointer;
   white-space: nowrap;
 }
-.inst .row-l2 .row-l2-link:hover { text-decoration: underline; }
+.inst .row-l2 .row-l2-link:hover { text-decoration-color: currentColor; }
 .inst .row-l2 .row-l2-link:focus-visible { outline: none; box-shadow: var(--focus-ring); border-radius: var(--r4); }
 .inst .row-l2 .row-l2-link .chip-act { font: inherit; }
 
@@ -38353,7 +38469,7 @@ button.stagechip.bgchip.bg-stuck:focus-visible {
 }
 
 .pane-head button.tok.usage-trigger:focus-visible {
-  outline: 1px solid var(--accent);
+  outline: 1px solid var(--ring);
   outline-offset: 2px;
   border-radius: var(--radius-sm);
 }
@@ -38784,7 +38900,7 @@ button.stagechip.bgchip.bg-stuck:focus-visible {
 /* A file dragged over the tab: the whole console is the drop target, so mark
    the whole console. */
 .queue-console.file-hover {
-  outline: 2px dashed var(--accent);
+  outline: 2px dashed var(--ring);
   outline-offset: -8px;
   border-radius: var(--radius-lg);
 }
@@ -39367,7 +39483,7 @@ button.stagechip.bgchip.bg-stuck:focus-visible {
 @keyframes notif-flash {
   0%,
   35% {
-    box-shadow: 0 0 0 2px var(--accent);
+    box-shadow: 0 0 0 2px var(--ring);
   }
 
   100% {
@@ -39592,7 +39708,7 @@ button.stagechip.bgchip.bg-stuck:focus-visible {
 }
 
 .mic-pop .mic-seg-opt input:focus-visible + span {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--ring);
   outline-offset: -2px;
 }
 
@@ -39717,7 +39833,7 @@ button.stagechip.bgchip.bg-stuck:focus-visible {
 }
 
 .flock-answer button:where(:not(.btn)):focus-visible {
-  outline: 1px solid var(--accent);
+  outline: 1px solid var(--ring);
   outline-offset: 1px;
 }
 
@@ -40059,7 +40175,7 @@ button.stagechip.bgchip.bg-stuck:focus-visible {
 
 #offline-bar .ob-x:focus-visible,
 #offline-bar .ob-btn:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--ring);
   outline-offset: 1px;
 }
 
@@ -43393,7 +43509,7 @@ button.stagechip.bgchip.bg-stuck:focus-visible {
 }
 
 .ct-canvas:focus-visible {
-  box-shadow: inset 0 0 0 2px var(--accent);
+  box-shadow: inset 0 0 0 2px var(--ring);
 }
 
 .ct-canvas.dragging {
@@ -44848,7 +44964,7 @@ button.ct-chip:hover {
 }
 
 .stagechip.rzchip:focus-visible {
-  outline: 1px solid var(--accent);
+  outline: 1px solid var(--ring);
 }
 
 /* --- LIT PATHS: the bird index, a compact LEFT column (wide) / slim LEFT rail (small panes) --- */
@@ -44991,7 +45107,7 @@ button.ct-chip:hover {
 .ct-bix-more:focus-visible,
 .ct-bix-sub:focus-visible,
 .ct-rail-row:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--ring);
   outline-offset: 1px;
 }
 
@@ -45605,7 +45721,7 @@ button.ct-chip:hover {
 .ct-bix-risk-tog:focus-visible,
 .ct-bix-ranked button:focus-visible,
 .ct-rail-tile:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--ring);
   outline-offset: 1px;
 }
 
@@ -47928,7 +48044,7 @@ button.ct-chip:hover {
 }
 
 .pane-head.tile-head .tile-tab:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--ring);
   outline-offset: -2px;
 }
 
@@ -48617,7 +48733,7 @@ button.ct-chip:hover {
 }
 
 :is(#new-form, .tpl-editor) label.check input[type="checkbox"]:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--ring);
   outline-offset: 1px;
 }
 
@@ -48692,7 +48808,7 @@ button.ct-chip:hover {
 }
 
 :is(#new-form, .tpl-editor) label.check input[type="radio"]:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--ring);
   outline-offset: 1px;
 }
 
@@ -48862,7 +48978,7 @@ button.ct-chip:hover {
 }
 
 .nf-folders .nt-chip:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--ring);
   outline-offset: 1px;
 }
 
@@ -49108,7 +49224,7 @@ button.ct-chip:hover {
 }
 
 .rb-item:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--ring);
   /* Inset: the rows sit flush against #rb-list's scroll edge, and an outward
      ring gets clipped by the overflow. */
   outline-offset: -2px;
@@ -50487,7 +50603,7 @@ button.ct-chip:hover {
 }
 
 .nf-where .nf-where-chip:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--ring);
   outline-offset: 1px;
 }
 
@@ -50718,7 +50834,7 @@ button.ct-chip:hover {
 }
 
 .dlg-tab:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--ring);
   outline-offset: -2px;
 }
 
@@ -51917,14 +52033,14 @@ button.ct-chip:hover {
 
 .tpl-folder-wrap.tpl-flash {
   border-radius: var(--radius-md);
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--ring);
   outline-offset: 3px;
   animation: tpl-flash 1.6s ease-out 1;
 }
 
 @keyframes tpl-flash {
   0% { outline-color: transparent; }
-  25% { outline-color: var(--accent); }
+  25% { outline-color: var(--ring); }
 }
 
 /* "Use: 📦 repo" — one line of one-click folders under Folder. */
@@ -52056,7 +52172,7 @@ button.ct-chip:hover {
 }
 
 .tpl-sched-extras > summary.tpl-more:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--ring);
   outline-offset: 2px;
   border-radius: var(--radius-control);
 }
@@ -52323,7 +52439,7 @@ body.conn-lost #cs-errors {
 
 /* Cards take focus on open (Cancel first): show where it is. */
 #cs-errors .cs-error-act:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--ring);
   outline-offset: 1px;
 }
 }
@@ -52387,7 +52503,7 @@ body.conn-lost #cs-errors {
 
 #cs-toast .cs-toast-act:focus-visible,
 #cs-toast-held .cs-toast-act:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--ring);
   outline-offset: 2px;
 }
 
@@ -53857,7 +53973,7 @@ button.linklike {
 }
 
 .ik-groups .tk-bucket-toggle:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--ring);
   outline-offset: -2px;
 }
 
@@ -54611,7 +54727,7 @@ button.linklike {
 }
 
 #intake-panel .tk-advanced > summary:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--ring);
   outline-offset: 2px;
   border-radius: var(--radius-sm);
 }
@@ -54888,7 +55004,7 @@ button.linklike {
   margin: 3px 0;
 }
 .ik-detail-btn:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--ring);
   outline-offset: 1px;
 }
 
@@ -55939,7 +56055,7 @@ button.linklike {
 }
 
 .vf-plan-toggle:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--ring);
   outline-offset: 2px;
   border-radius: var(--radius);
 }
@@ -56981,7 +57097,7 @@ button.linklike {
 
 .vf-step-edit-text:focus,
 .vf-step-edit-expect:focus {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--ring);
   outline-offset: -1px;
 }
 
@@ -57029,7 +57145,7 @@ button.linklike {
 }
 
 .vf-rewrite-text:focus {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--ring);
   outline-offset: -1px;
 }
 
@@ -57126,7 +57242,7 @@ button.linklike {
 }
 
 .vf-step:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--ring);
   outline-offset: 1px;
 }
 
@@ -57380,7 +57496,7 @@ button.vchip:hover {
 }
 
 button.vchip:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--ring);
   outline-offset: 1px;
 }
 
@@ -57862,7 +57978,7 @@ span.pr-open-ref.ob-ref {
 }
 
 .cz-switch input:focus-visible + .cz-track {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--ring);
   outline-offset: 2px;
 }
 
@@ -59003,7 +59119,7 @@ body.no-ticketing .ik-panel[data-caps-need~="ticketing"]>.caps-gate[data-caps-ga
 
 .accent-swatch.active {
   border-color: var(--accent);
-  box-shadow: 0 0 0 1px var(--accent);
+  box-shadow: 0 0 0 1px var(--ring);
 }
 
 .accent-swatch .sw-dot {
@@ -59955,7 +60071,7 @@ button.infotip-btn:focus {
 button.infotip-btn:focus-visible {
   color: var(--accent);
   opacity: 1;
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--ring);
   outline-offset: 1px;
 }
 
@@ -60134,7 +60250,7 @@ button.infotip-btn.infotip-help.open {
 }
 
 .fpw:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--ring);
   outline-offset: -2px;
 }
 
@@ -60238,7 +60354,7 @@ button.infotip-btn.infotip-help.open {
 }
 
 .fpw-close:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--ring);
   outline-offset: 2px;
 }
 }
@@ -60452,7 +60568,7 @@ input.path-miss {
 }
 
 .todo-row:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--ring);
   outline-offset: 1px;
 }
 
@@ -60558,7 +60674,7 @@ input.path-miss {
 }
 
 .todo-choice.picked {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--ring);
   outline-offset: 1px;
 }
 
@@ -61564,7 +61680,7 @@ button.mf-chip:focus-visible {
   border-radius: var(--radius-lg);
 }
 .sky-object-behaviors:where(:has(.sky-bh-bar:hover)) {
-  outline-color: color-mix(in srgb, var(--accent) 50%, transparent);
+  outline-color: color-mix(in srgb, var(--ring) 50%, transparent);
 }
 .sky-object-behaviors.is-dragging > .sky-bh {
   box-shadow: var(--sky-shadow-raised);
@@ -61971,7 +62087,7 @@ button.mf-chip:focus-visible {
   border-radius: var(--radius-lg);
 }
 .sky-object-landing:where(:has(.sky-landing-bar:hover)) {
-  outline-color: color-mix(in srgb, var(--accent) 50%, transparent);
+  outline-color: color-mix(in srgb, var(--ring) 50%, transparent);
 }
 .sky-object-landing.is-dragging > .sky-landing {
   box-shadow: var(--sky-shadow-raised);
@@ -62220,12 +62336,12 @@ button.mf-chip:focus-visible {
 /* Hover the object's head (the handle it is dragged by): the hover ring.
    Zero weight, so the selection ring (SkySelection.css) wins over it. */
 .sky-object:where(:has(:is(.sky-block-head, .sky-note-head, .sky-lane-head):hover)) {
-  outline-color: color-mix(in srgb, var(--accent) 50%, transparent);
+  outline-color: color-mix(in srgb, var(--ring) 50%, transparent);
 }
 
 /* Keyboard focus inside it: the hover ring in the selection's colour. */
 .sky-object:where(:has(:focus-visible)) {
-  outline-color: var(--accent);
+  outline-color: var(--ring);
 }
 
 /* They glide only under Tidy, as the slots do (Sky.css). */
@@ -62387,7 +62503,7 @@ button.mf-chip:focus-visible {
    (SkyObjects.css .sky-object), in the selection's colour — one ring, not a
    second one drawn by the note. */
 .sky-object:has(> .sky-note:focus) {
-  outline-color: var(--accent);
+  outline-color: var(--ring);
 }
 
 .sky-note.is-attached {
@@ -62596,7 +62712,7 @@ button.mf-chip:focus-visible {
 
 .sky-palette-resize:focus-visible {
   opacity: 1;
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--ring);
   outline-offset: 1px;
 }
 /* Selecting on the Sky (SkySelection.tsx, lib/skySelect): the marquee, the
@@ -62636,7 +62752,7 @@ button.mf-chip:focus-visible {
 .fl-box.fl-box-selected,
 .sky-object.is-selected,
 .sky .sky-intake.is-selected > .sky-lane {
-  outline: calc(2px / var(--sky-z, 1)) solid var(--accent);
+  outline: calc(2px / var(--sky-z, 1)) solid var(--ring);
   outline-offset: calc(2px / var(--sky-z, 1));
 }
 
@@ -62733,7 +62849,7 @@ button.mf-chip:focus-visible {
 
 .skl.skl-grounded:focus-visible {
   border-color: var(--accent);
-  outline-color: var(--accent);
+  outline-color: var(--ring);
 }
 
 /* A Session chip over it: the head box lights up to take the drop. */
@@ -63006,7 +63122,7 @@ button.mf-chip:focus-visible {
 }
 
 .sky-minimap .sky-minimap-glyph:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--ring);
   outline-offset: 1px;
 }
 
@@ -63053,7 +63169,7 @@ button.mf-chip:focus-visible {
 }
 
 .sky-minimap-block:hover {
-  outline: 1px solid color-mix(in srgb, var(--accent) 50%, transparent);
+  outline: 1px solid color-mix(in srgb, var(--ring) 50%, transparent);
   outline-offset: 1px;
 }
 
@@ -63063,7 +63179,7 @@ button.mf-chip:focus-visible {
 }
 
 .sky-minimap-block.is-selected {
-  outline: 1px solid var(--accent);
+  outline: 1px solid var(--ring);
   outline-offset: 1px;
 }
 
@@ -63149,13 +63265,13 @@ body:has(.modal:not(.hidden), [role="dialog"], [role="menu"], [role="listbox"], 
 
 .sky-offscreen .sky-offscreen-chip:hover,
 .sky-offscreen .sky-offscreen-chip:focus-visible {
-  outline: 1px solid color-mix(in srgb, var(--accent) 50%, transparent);
+  outline: 1px solid color-mix(in srgb, var(--ring) 50%, transparent);
   outline-offset: 1px;
   box-shadow: 0 4px 14px rgba(0, 0, 0, 0.28);
 }
 
 .sky-offscreen .sky-offscreen-chip:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--ring);
   outline-offset: 2px;
 }
 
@@ -63304,7 +63420,7 @@ body:has(.modal:not(.hidden), [role="dialog"], [role="menu"], [role="listbox"], 
 }
 
 .sky-keys-filter:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--ring);
   outline-offset: 1px;
 }
 

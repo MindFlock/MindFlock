@@ -79,6 +79,16 @@ def test_the_state_colours_and_the_primary_button_are_measured(pairs):
         assert ("status icon", state) in roles
     assert ("primary button text", "--accent-ink") in roles
     assert ("primary button text, hovered", "--accent-ink") in roles
+    assert ("outlined Yes text", "--accent-text") in roles
+
+
+def test_the_terminal_green_yellow_and_red_are_the_state_words():
+    # termPalette.ts reads them from the tokens; the hex is the fallback.
+    assert qa.load().ansi["tokens"] == {
+        "green": "--done-text",
+        "yellow": "--attn-text",
+        "red": "--danger-text",
+    }
 
 
 def test_no_theme_has_a_failure_outside_the_open_list(pairs):
@@ -155,6 +165,16 @@ def test_the_top_box_words_on_a_coloured_bar_by_day_fail_without_the_window_text
         ("top-box", "secondary text"),
     }
     assert qa.main(["--look", "bluejay/light"]) == 0
+
+
+def test_an_outlined_yes_in_the_bare_accent_fails():
+    # The bare accent as words falls under 4.5:1 on dark pages.
+    tokens = qa.TOKENS_CSS.read_text().replace(
+        "--accent-text: color-mix(in srgb, var(--accent) 40%, var(--text));",
+        "--accent-text: var(--accent);",
+    )
+    new = qa.new_failures(qa.run(qa.load(tokens=tokens), [("dark", "")]))
+    assert any(p.role == "outlined Yes text" for p in new)
 
 
 def test_the_open_list_does_not_hide_a_new_pair_in_an_open_look():

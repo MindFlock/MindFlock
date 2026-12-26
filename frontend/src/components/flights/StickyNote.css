@@ -20,7 +20,7 @@
    (SkyObjects.css .sky-object), in the selection's colour — one ring, not a
    second one drawn by the note. */
 .sky-object:has(> .sky-note:focus) {
-  outline-color: var(--accent);
+  outline-color: var(--ring);
 }
 
 .sky-note.is-attached {

@@ -19,7 +19,7 @@
 }
 
 #hub-panel.hub-drop {
-  outline: 2px dashed var(--accent);
+  outline: 2px dashed var(--ring);
   outline-offset: -6px;
 }
 
@@ -73,7 +73,7 @@
 
 .hub-ref:focus-visible,
 .hub-menu button:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--ring);
   outline-offset: 1px;
 }
 
@@ -442,7 +442,7 @@
 
 .hub-send-row.on {
   background: var(--panel-2);
-  outline: 1px solid var(--accent);
+  outline: 1px solid var(--ring);
 }
 
 .hub-send-title {
@@ -552,7 +552,7 @@
 
 .hub-pick li[aria-selected="true"] {
   background: var(--panel-2);
-  outline: 1px solid var(--accent);
+  outline: 1px solid var(--ring);
 }
 
 .hub-pick .hub-pick-ref {
@@ -620,7 +620,7 @@
    terminal). */
 .hub-drop-target,
 [data-hub-drop] {
-  outline: 2px dashed var(--accent) !important;
+  outline: 2px dashed var(--ring) !important;
   outline-offset: -2px;
 }
 
@@ -721,7 +721,7 @@
 .hub-thumb-btn:focus-visible,
 .hub-name-btn:focus-visible,
 .hub-att-x:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--ring);
   outline-offset: 1px;
 }
 
@@ -733,7 +733,7 @@
 @keyframes hub-flash {
   0%,
   60% {
-    box-shadow: 0 0 0 3px var(--accent);
+    box-shadow: 0 0 0 3px var(--ring);
   }
   100% {
     box-shadow: 0 0 0 0 transparent;

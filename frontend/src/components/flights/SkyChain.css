@@ -526,27 +526,27 @@
 /* Selection, the Sky's multi-selection, a wire's possible drop. */
 .sky-node.is-selected .sky-tile,
 .sky-node:focus-visible .sky-tile {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--ring);
   outline-offset: 3px;
 }
 
 /* In a multi-selection (Ctrl/⌘ / Shift+click, the marquee): the accent
    ring, an accent edge and a faint wash — plainly picked, at any zoom. */
 .sky-node.is-highlighted .sky-tile {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--ring);
   outline-offset: 3px;
   border-color: var(--accent);
   background-image: linear-gradient(rgba(var(--accent-rgb), 0.14), rgba(var(--accent-rgb), 0.14));
 }
 
 .sky-node.is-target .sky-tile {
-  outline: 2px dashed color-mix(in srgb, var(--accent) 75%, transparent);
+  outline: 2px dashed color-mix(in srgb, var(--ring) 75%, transparent);
   outline-offset: 4px;
 }
 
 .sky-node.is-over .sky-tile,
 .sky-node.sky-aim-over .sky-tile {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--ring);
   outline-offset: 4px;
   box-shadow: 0 0 0 6px color-mix(in srgb, var(--accent) 22%, transparent);
 }
@@ -843,7 +843,7 @@
 }
 
 .sky-loop-pill:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--ring);
   outline-offset: 2px;
 }
 
@@ -906,9 +906,11 @@
   align-items: center;
   gap: 5px;
 }
+/* Ready is a state word: the text colour on the chip's neutral edge, never
+   the accent (SPEC §4.3: the accent has four places; T-120). */
 .sky-head-chip.tone-ready {
-  border-color: color-mix(in srgb, var(--accent) 60%, transparent);
-  color: var(--fl-ink-accent, var(--accent));
+  border-color: var(--border);
+  color: var(--text);
 }
 .sky-ready-run {
   box-sizing: border-box;
@@ -929,7 +931,7 @@
   background: color-mix(in srgb, var(--tone-working) 14%, var(--panel));
 }
 .sky-ready-run:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--ring);
   outline-offset: 1px;
 }
 .sky-ready-run:disabled {
@@ -959,7 +961,7 @@
   text-decoration: underline;
 }
 .sky-start-on:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--ring);
   outline-offset: 1px;
   border-radius: var(--radius-sm);
 }
@@ -1253,7 +1255,7 @@
 
 .sky-chain.is-wiring .sky-node.is-target.is-over::after {
   background: color-mix(in srgb, var(--accent) 8%, transparent);
-  outline: 1.5px dashed color-mix(in srgb, var(--accent) 55%, transparent);
+  outline: 1.5px dashed color-mix(in srgb, var(--ring) 55%, transparent);
 }
 
 .sky-node.is-agent-target .sky-tile::after {

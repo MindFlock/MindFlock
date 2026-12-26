@@ -47,10 +47,10 @@ const ruleOf = (sheet: string, sel: string): string => {
   return flat.slice(flat.indexOf("{", at) + 1, flat.indexOf("}", at)).trim();
 };
 
-const RING = "outline: calc(2px / var(--sky-z, 1)) solid var(--accent)";
+const RING = "outline: calc(2px / var(--sky-z, 1)) solid var(--ring)";
 const OFFSET = "outline-offset: calc(2px / var(--sky-z, 1))";
 const REST_RING = "outline: calc(1px / var(--sky-z, 1)) solid transparent";
-const HOVER = "outline-color: color-mix(in srgb, var(--accent) 50%, transparent)";
+const HOVER = "outline-color: color-mix(in srgb, var(--ring) 50%, transparent)";
 
 describe("one shadow scale", () => {
   it("--sky-shadow-rest and --sky-shadow-raised are defined once, on the sky and any canvas, softer in light", () => {
@@ -87,7 +87,7 @@ describe("one shadow scale", () => {
     expect(cssRule(lane, ".sky .sky-intake.is-dragging > .sky-lane")).toBe("box-shadow: var(--sky-shadow-raised);");
     expect(cssRule(palette, ".sky-palette-slot.is-dragging .sky-palette")).toBe("box-shadow: var(--sky-shadow-raised);");
     expect(cssRule(canvas, ".fl-lifted")).toContain("box-shadow: var(--sky-shadow-raised)");
-    expect(cssRule(canvas, ".fl-box.fl-lifted")).toContain("outline-color: var(--accent)");
+    expect(cssRule(canvas, ".fl-box.fl-lifted")).toContain("outline-color: var(--ring)");
   });
 });
 
@@ -131,13 +131,13 @@ describe("one ring", () => {
   });
 
   it(":focus-visible is the hover ring in the selection's colour (no second box-shadow ring)", () => {
-    expect(cssRule(canvas, ".fl-box:focus-visible")).toContain("outline-color: var(--accent)");
+    expect(cssRule(canvas, ".fl-box:focus-visible")).toContain("outline-color: var(--ring)");
     expect(cssRule(canvas, ".fl-box:focus-visible")).not.toContain("box-shadow");
-    expect(cssRule(line, ".skl:focus-visible")).toBe("outline-color: var(--accent);");
-    expect(cssRule(grounded, ".skl.skl-grounded:focus-visible")).toContain("outline-color: var(--accent)");
+    expect(cssRule(line, ".skl:focus-visible")).toBe("outline-color: var(--ring);");
+    expect(cssRule(grounded, ".skl.skl-grounded:focus-visible")).toContain("outline-color: var(--ring)");
     expect(cssRule(grounded, ".skl.skl-grounded:focus-visible")).not.toMatch(/outline: none|box-shadow/);
-    expect(cssRule(objects, ".sky-object:where(:has(:focus-visible))")).toBe("outline-color: var(--accent);");
-    expect(cssRule(note, ".sky-object:has(> .sky-note:focus)")).toBe("outline-color: var(--accent);");
+    expect(cssRule(objects, ".sky-object:where(:has(:focus-visible))")).toBe("outline-color: var(--ring);");
+    expect(cssRule(note, ".sky-object:has(> .sky-note:focus)")).toBe("outline-color: var(--ring);");
     expect(cssRule(line, ".skl.is-focused")).not.toContain("box-shadow");
   });
 });

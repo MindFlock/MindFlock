@@ -54,7 +54,7 @@
 
 #cs-toast .cs-toast-act:focus-visible,
 #cs-toast-held .cs-toast-act:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--ring);
   outline-offset: 2px;
 }
 

@@ -216,6 +216,6 @@ body.conn-lost #cs-errors {
 
 /* Cards take focus on open (Cancel first): show where it is. */
 #cs-errors .cs-error-act:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--ring);
   outline-offset: 1px;
 }
