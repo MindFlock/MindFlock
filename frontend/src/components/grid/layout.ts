@@ -55,7 +55,10 @@ function capTitles(all: string[], cap: number, mru: string[]): string[] {
   return all.filter((t) => chosen.has(t));
 }
 
-/** Auto with more than AUTO_MAX: the focused one, then the most urgent,
+/** Auto with more than AUTO_MAX: the focused one, then the window that is no
+ * session (`windows`: Database, a log, a verify run) a person opened or used
+ * last, as long as it is among the `cap` last used: opening one always shows
+ * it, however many sessions need you. Then the most urgent,
  * then (should those not fill it) the most recently used — kept in the
  * ORDER GIVEN, like capTitles. */
 export function autoTitles(
@@ -63,7 +66,8 @@ export function autoTitles(
   cap: number,
   focused: string | null | undefined,
   urgent: readonly string[],
-  mru: string[]
+  mru: string[],
+  windows: readonly string[] = []
 ): string[] {
   if (all.length <= cap) return all;
   const have = new Set(all);
@@ -72,6 +76,8 @@ export function autoTitles(
     if (pick.length < cap && have.has(t) && !pick.includes(t)) pick.push(t);
   };
   if (focused) add(focused);
+  const opened = mru.filter((t) => have.has(t)).slice(0, cap).find((t) => windows.includes(t));
+  if (opened) add(opened);
   urgent.forEach(add);
   mru.forEach(add);
   all.forEach(add);
@@ -80,10 +86,10 @@ export function autoTitles(
 }
 
 /** The capped titles of `all` for the opts' layout. */
-function capFor(all: string[], opts: VisibleOpts): string[] {
+function capFor(all: string[], opts: VisibleOpts, windows: readonly string[] = []): string[] {
   const cap = Math.min(viewCap(opts.viewMode), MAX_VISIBLE);
   if (opts.viewMode === "auto" && opts.urgent && opts.urgent.length)
-    return autoTitles(all, cap, opts.focused, opts.urgent, opts.mru);
+    return autoTitles(all, cap, opts.focused, opts.urgent, opts.mru, windows);
   return capTitles(all, cap, opts.mru);
 }
 
@@ -121,7 +127,7 @@ export function computeVisibleSlots(
     instances.map((i) => i.title).concat(specialKeys),
     opts.order
   ).filter((t) => !offGrid(opts)(t));
-  return capFor(all, opts);
+  return capFor(all, opts, specialKeys);
 }
 
 /** Balanced default: 2 windows -> one row of two; 4 -> 2x2; etc. */

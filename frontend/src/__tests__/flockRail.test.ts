@@ -380,11 +380,13 @@ describe("Sidebar: families stay together and numbering follows the rendered ord
     // numbering, not the fleet order (the default since T-182: fleetOrder.test).
     useUi.setState({ railSort: "manual", order: ["web", "api", "w1", "other", "w2"], filter: "", hidden: new Set() });
     // Workers fold by default (lib/familyFold): these tests look at an OPEN family.
-    useFamilyOpen.setState({ opened: new Set(["api"]) });
+    useFamilyOpen.setState({ opened: new Set(["api"]), folded: new Set() });
   });
 
-  it("folds a family by default: one parent row, its workers off the rail and its numbers", () => {
-    useFamilyOpen.setState({ opened: new Set() });
+  it("folds a family the person folded: one parent row, its workers off the rail and its numbers", () => {
+    // A team of four or fewer starts OPEN (SPEC §5.2.2, T-180); folding it is
+    // the person's choice, kept per team.
+    useFamilyOpen.setState({ opened: new Set(), folded: new Set(["api"]) });
     useUi.setState({ order: [] });
     const list = [
       inst("api", { activity: "working" }),
@@ -411,6 +413,13 @@ describe("Sidebar: families stay together and numbering follows the rendered ord
     expect(calm.map((x) => x.title)).toEqual(["api", "other"]);
     expect(calm[0].html).not.toContain("fold-needs");
     expect(calm[0].html).toContain("2 workers");
+    // With no choice made, a team of two is open: its workers are on the rail.
+    useFamilyOpen.setState({ opened: new Set(), folded: new Set() });
+    const open = renderRail(list.map((i) => (i.title === "w2" ? { ...i, activity: "working" } : i)));
+    expect(open.map((x) => x.title)).toEqual(["api", "w1", "w2", "other"]);
+    // …and five or more start folded.
+    const big = [inst("api", { activity: "working" }), ...[1, 2, 3, 4, 5].map((n) => inst("w" + n, { parent: "api", spawned: true, activity: "working" })), inst("other")];
+    expect(renderRail(big).map((x) => x.title)).toEqual(["api", "other"]);
   });
 
   it("numbers the same rows in the same sequence with and without a family", () => {
@@ -535,11 +544,11 @@ describe("Sidebar: families stay together and numbering follows the rendered ord
         remoteRow("w1", { parent, spawned: true }),
       ];
       // Another device's family folds the same way as this one's (pass-1 M6).
-      useFamilyOpen.setState({ opened: new Set() });
+      useFamilyOpen.setState({ opened: new Set(), folded: new Set(["wsl::orch"]) });
       const folded = renderRail(list, [dev]);
       expect(folded.filter((x) => x.title.startsWith("wsl::")).map((x) => x.title)).toEqual(["wsl::orch", "wsl::other"]);
       expect(folded.find((x) => x.title === "wsl::orch")!.html).toContain("1 worker");
-      useFamilyOpen.setState({ opened: new Set(["wsl::orch"]) });
+      useFamilyOpen.setState({ opened: new Set(["wsl::orch"]), folded: new Set() });
       const r = renderRail(list, [dev]);
       const remote = r.filter((x) => x.title.startsWith("wsl::"));
       expect(remote.map((x) => x.title)).toEqual(["wsl::orch", "wsl::w1", "wsl::other"]);

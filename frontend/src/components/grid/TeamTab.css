@@ -1,0 +1,185 @@
+/* The lead's Team tab and the close question (TeamTab.tsx, SPEC §5.2.2).
+   Tokens only: colour lives in the status icons, never in the rows. */
+
+.team-tab {
+  height: 100%;
+  overflow: auto;
+  box-sizing: border-box;
+  padding: var(--s3) var(--s4);
+  color: var(--text);
+  font-size: var(--fs-sm);
+  line-height: var(--lh);
+}
+
+.team-head {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--s2);
+  min-height: var(--button-h-sm);
+  margin-bottom: var(--s2);
+}
+
+.team-head-changes {
+  margin-top: var(--s4);
+}
+
+.team-grow {
+  flex: 1 1 auto;
+}
+
+.team-muted {
+  color: var(--muted);
+}
+
+.team-list,
+.team-changes {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.team-row {
+  display: grid;
+  grid-template-columns: auto minmax(6em, max-content) minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: var(--s2);
+  min-height: var(--row-h);
+  border-bottom: 1px solid var(--hair);
+}
+
+.team-name,
+.team-name-plain {
+  font: inherit;
+  font-weight: var(--fw-medium);
+  color: var(--text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 16em;
+  text-align: left;
+}
+
+.team-name {
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+  border-radius: var(--r4);
+}
+
+.team-name:hover {
+  text-decoration: underline;
+}
+
+.team-name:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+
+.team-line {
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--muted);
+}
+
+.team-files {
+  white-space: nowrap;
+}
+
+.team-row-left .team-line {
+  white-space: normal;
+}
+
+.team-change {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  min-height: var(--row-h);
+  border-bottom: 1px solid var(--hair);
+}
+
+.team-path {
+  font-family: var(--mono);
+  font-size: var(--fs-xs);
+  min-width: 0;
+  flex: 0 1 auto;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.team-fact {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s1);
+  white-space: nowrap;
+  font-weight: var(--fw-medium);
+}
+
+.team-count {
+  margin-left: auto;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.team-note {
+  margin: var(--s2) 0 0;
+}
+
+/* The close question: two buttons that say what they do, each with its
+   consequence under it. Neither is the dialog's verb, so Enter presses
+   neither. */
+.team-close-acts {
+  display: grid;
+  gap: var(--s2);
+}
+
+.team-close-btn {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  column-gap: var(--s2);
+  row-gap: 2px;
+  align-items: center;
+  width: 100%;
+  padding: var(--s2) var(--s3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  background: var(--panel);
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.team-close-btn:hover {
+  background: var(--hover);
+}
+
+.team-close-btn:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+
+.team-close-label {
+  font-weight: var(--fw-semibold);
+}
+
+.team-close-sub {
+  grid-column: 2;
+  color: var(--muted);
+  font-size: var(--fs-xs);
+}
+
+.team-close-risks {
+  margin: 0 0 var(--s2);
+  padding-left: var(--s4);
+  color: var(--muted);
+}
+
+.team-close-left {
+  margin: 0 0 var(--s2);
+  color: var(--muted);
+}

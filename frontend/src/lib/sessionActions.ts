@@ -554,11 +554,51 @@ export async function whileEnding<T>(
   }
 }
 
+/* --- Closing a lead (SPEC §5.2.2, T-180) ------------------------------------
+ * A lead with workers on this computer is one unit: its Close asks ONCE,
+ * "Close orchestrator, and its 3 workers?", with Close the lead only and
+ * Close the lead and its 3 workers (grid/TeamTab's TeamCloseAsk, mounted
+ * once per window, draws it from here). Workers are never orphaned without
+ * the person choosing it. */
+
+let teamAsk: string | null = null;
+const teamAskSubs = new Set<() => void>();
+
+/** The lead whose Close is being asked about, or null. */
+export function teamCloseAsk(): string | null {
+  return teamAsk;
+}
+
+export function subscribeTeamCloseAsk(fn: () => void): () => void {
+  teamAskSubs.add(fn);
+  return () => {
+    teamAskSubs.delete(fn);
+  };
+}
+
+/** Ask about closing `lead` and its workers (null: the question is gone). */
+export function setTeamCloseAsk(lead: string | null) {
+  teamAsk = lead;
+  for (const fn of teamAskSubs) fn();
+}
+
+/** This computer's workers of `title` that are open: what closing the lead
+ * asks about. A lead on another computer asks nothing here. */
+export function liveWorkersOf(title: string, list: readonly Instance[] = instances()): string[] {
+  if (!title || title.includes("::")) return [];
+  return list.filter((i) => i.parent === title && i.title !== title && !i.pending).map((i) => i.title);
+}
+
 /** Close: stop the agent and move the session to Recently closed (its
  * worktree is kept); reopen it from there. Not Pause, which leaves the
- * session in the sidebar. */
-export async function closeSession(title: string) {
+ * session in the sidebar. A lead with workers asks first (see above);
+ * `leadOnly` is that question's "Close the lead only". */
+export async function closeSession(title: string, opts?: { leadOnly?: boolean }) {
   if (!title) return;
+  if (!opts?.leadOnly && liveWorkersOf(title).length) {
+    setTeamCloseAsk(title);
+    return;
+  }
   await whileEnding(title, "closing", () => closeNow(title));
 }
 

@@ -10,7 +10,7 @@
  * Pure: the Sidebar hands in its entries, the Needs you titles and the
  * person's open/closed choices; numbering (railOrder) reads the result. */
 
-import { familyMarks, hideFoldedFamilies, isFamilyFolded, type FamilyMark, type FoldEntry } from "../../lib/familyFold";
+import { familyMarks, hideFoldedFamilies, isFamilyFolded, workerCounts, type FamilyMark, type FoldEntry } from "../../lib/familyFold";
 import type { StateTone } from "../../lib/stateWords";
 import type { RailSort } from "./order";
 
@@ -30,10 +30,14 @@ export function foldFamilies<E extends PinEntry>(
   list: E[],
   opened: ReadonlySet<string>,
   focused: string | null | undefined,
-  needs: ReadonlySet<string>
+  needs: ReadonlySet<string>,
+  /** The teams the person folded: given, a team of four or fewer starts
+   * open (lib/familyFold OPEN_UP_TO). */
+  folded?: ReadonlySet<string>
 ): E[] {
   const plain = list.map((e) => ({ key: e.key, inst: e.inst ? { title: e.inst.title, parent: e.inst.parent } : undefined, e }));
-  const kept = hideFoldedFamilies(plain, (p) => isFamilyFolded(p, opened), focused);
+  const counts = folded ? workerCounts(plain) : null;
+  const kept = hideFoldedFamilies(plain, (p) => isFamilyFolded(p, opened, counts ? counts.get(p) || 0 : undefined, folded), focused);
   const keep = new Set(kept.map((x) => x.key));
   // A worker that needs you stays on the rail under a folded parent.
   const out = list.filter((e) => keep.has(e.key) || (!!e.inst && needs.has(e.key)));
@@ -44,13 +48,14 @@ export function foldFamilies<E extends PinEntry>(
 export function familyMarksOf(
   list: readonly PinEntry[],
   opened: ReadonlySet<string>,
-  needs: ReadonlySet<string>
+  needs: ReadonlySet<string>,
+  folded?: ReadonlySet<string>
 ): Map<string, FamilyMark> {
   const plain: FoldEntry[] = list.map((e) => ({
     key: e.key,
     inst: e.inst ? { title: e.inst.title, parent: e.inst.parent } : undefined,
   }));
-  return familyMarks(plain, opened, needs);
+  return familyMarks(plain, opened, needs, folded);
 }
 
 /** Another device's families: each parent's workers on that device, in rail

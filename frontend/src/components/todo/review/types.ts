@@ -39,12 +39,16 @@ export interface ReviewCard {
     note?: string;
     shipping?: string | null;
     outcome?: string;
+    /** A Looks good that stopped half way (backend core.carry): the card is
+     * open again with only the rest on its button. */
+    half?: { far: string; done: string[]; rest: string[]; reason: string; at: number } | null;
   };
   check: { session: string; state: string } | null;
-  /** On an open card: how far a Looks good carries the work now and the
-   * effect line in words, computed by the server from the session's
-   * Fast-track (which a route's ship stop arms too). */
-  ship?: { far: string; effect: string };
+  /** On an open card: how far a Looks good carries the work now, the
+   * effect line and the button's words, computed by the server (backend
+   * core.carry: the card's chip, the project's rule, or, before a rule is
+   * set on an updated install, the session's own route). */
+  ship?: { far: string; effect: string; label?: string; rule?: string };
 }
 
 /** What a verdict POST sends (`dismiss` is the card's quiet way out). */

@@ -69,7 +69,7 @@ import { renameSession } from "../../lib/renameSession";
 import { useUi } from "../../state/store";
 import type { Instance } from "../../api/types";
 import { useFlightKinds, useFlights } from "../../state/queries";
-import { closeSession, commitSession, selectSession } from "../../lib/sessionActions";
+import { closeSession, liveWorkersOf, commitSession, selectSession } from "../../lib/sessionActions";
 import { reopenClosed, runningWord, sessionOpen } from "../../lib/skyClose";
 import { nodeById, nodeSession, removableBox, removalNeedsAsk, type ClickMods } from "../../lib/skySelect";
 import { pushUndo } from "../../lib/skyUndo";
@@ -742,7 +742,9 @@ export function SkyLine(p: SkyLineProps): JSX.Element {
   const [closing, setClosing] = useState("");
   const [closeBusy, setCloseBusy] = useState(false);
   const askClose = (t: string) => {
-    if (removalNeedsAsk({ kind: "session", row: p.rows.find((r) => r.title === t) })) setClosing(t);
+    // A lead with workers has the team's one question (closeSession asks it).
+    if (liveWorkersOf(t).length) void closeLine(t);
+    else if (removalNeedsAsk({ kind: "session", row: p.rows.find((r) => r.title === t) })) setClosing(t);
     else void closeLine(t);
   };
   const deleteBox: LineDelete = (node) => {

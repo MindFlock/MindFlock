@@ -87,8 +87,8 @@ describe("the Map pane tab", () => {
     expect(pane).toContain('const GIT_TABS: ReadonlySet<string> = new Set(["diff", "map"]);');
     expect(fnText(pane, "function paneTab(")).toContain("if (GIT_TABS.has(t) && !git)");
     // gitHere = caps.git and not a General session (which has no repo)
-    expect(pane).toContain("useState<Tab>(paneTab(savedTab, gitHere, threadShown))");
-    expect(pane).toContain("const t = paneTab(lastTab, gitHere, threadShown)");
+    expect(pane).toContain("useState<Tab>(paneTab(savedTab, gitHere, teamShown))");
+    expect(pane).toContain("const t = paneTab(lastTab, gitHere, teamShown)");
   });
 
   it("polls only while active", () => {

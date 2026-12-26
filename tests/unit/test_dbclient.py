@@ -120,7 +120,15 @@ def client(addon):
 def conn_id(client, db_path):
     r = client.post(
         BASE + "/connections",
-        json={"id": "demo", "name": "Demo", "engine": "sqlite", "file": str(db_path)},
+        # A writable connection, said out loud: a new one is read-only unless
+        # the request turns it off (1.0, SPEC §9.6).
+        json={
+            "id": "demo",
+            "name": "Demo",
+            "engine": "sqlite",
+            "file": str(db_path),
+            "read_only": False,
+        },
     )
     assert r.status_code == 200, r.text
     return "demo"
@@ -1351,8 +1359,12 @@ class TestServerIntegration:
         commands = {c["id"] for c in spec["commands"]}
         assert "dbclient.sql" in commands
         assert {"dbclient.explorer", "dbclient.new-query"} <= commands
+        # 1.0: the Explorer is also a pane beside the sessions ("browser",
+        # the door ⋯ More and Ctrl+Shift+D open; SPEC §9.6).
+        assert "dbclient.open" in commands
         assert {s["id"]: s["kind"] for s in spec["surfaces"]} == {
             "main": "dialog",
+            "browser": "pane",
             "query": "pane",
             "table": "pane",
         }

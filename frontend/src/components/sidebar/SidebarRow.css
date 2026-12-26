@@ -1432,6 +1432,29 @@ button.stagechip.bgchip.bg-stuck:focus-visible {
   box-shadow: var(--focus-ring);
 }
 
+/* A lead's team chips (TeamChips, SPEC §5.2.2): its workers by state, each
+   chip its own button. They never shrink, so a count is never cut to "1 fa";
+   the name gives way first. The flock button's height, so line 1 keeps it. */
+.inst .team-chips {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  margin-left: var(--s1);
+}
+
+.inst .team-chips .team-chip {
+  height: 18px;
+  padding: 0 var(--s1);
+  gap: 2px;
+  font-variant-numeric: tabular-nums;
+}
+
+.inst .team-chips .team-chip:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+
 /* The spacer, then the route dots at the right end. */
 .inst .row-end {
   flex: 1 0 auto;

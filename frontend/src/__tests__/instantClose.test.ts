@@ -384,7 +384,9 @@ describe("the bulk end", () => {
 
   it("the bar removes the rows at the click and chains Undo on the request", () => {
     expect(BULK).toContain("const before = beginEnd(list);");
-    expect(BULK).toContain('const request = endMany("close", list);');
+    // The bulk end is the default sender; closing a team passes its own.
+    expect(BULK).toContain('send: (list: string[]) => Promise<EndManyResult> = (list) => endMany("close", list),');
+    expect(BULK).toContain("const request = send(list);");
     // beginEnd comes before the request is awaited.
     expect(BULK.indexOf("beginEnd(list)")).toBeLessThan(BULK.indexOf("await request"));
     expect(BULK).toContain("request.then(() => reopenClosed(closed))");

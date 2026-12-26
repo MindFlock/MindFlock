@@ -102,6 +102,16 @@ describe("Auto with more than four: the focused one and the three most urgent (T
     expect(autoTitles(["a", "b", "c", "d", "e"], 4, "e", ["b"], ["d"])).toEqual(["a", "b", "d", "e"]);
     expect(autoTitles(["a", "b"], 4, "a", [], [])).toEqual(["a", "b"]);
   });
+
+  it("a window just opened (Database, a log) is on screen however many sessions need you", () => {
+    const db = "\u0000ext:dbclient";
+    const o = (mru: string[]) => opts({ viewMode: "auto", focused: "s9", urgent, mru });
+    expect(computeVisibleSlots(fifteen, [db], o([db, "s1", "s2"]))).toEqual(["s3", "s9", "s12", db]);
+    // One such window at most, and only while it is among the four last used.
+    expect(computeVisibleSlots(fifteen, [db, "\u0000log"], o([db, "\u0000log"]))).toHaveLength(4);
+    expect(computeVisibleSlots(fifteen, [db, "\u0000log"], o([db, "\u0000log"]))).not.toContain("\u0000log");
+    expect(computeVisibleSlots(fifteen, [db], o(["s1", "s2", "s4", "s5", db]))).toEqual(["s3", "s7", "s9", "s12"]);
+  });
 });
 
 describe("computeVisibleSlots", () => {

@@ -182,6 +182,17 @@ class Adapter:
     def clear_statement_timeout(self, conn: Any) -> None:
         """Undo :meth:`set_statement_timeout` (the connection is pooled)."""
 
+    def hold_read_only(self, conn: Any) -> None:
+        """Make a read-only profile's pooled connection read-only again, on
+        every checkout and before any statement runs. The last statement may
+        have lifted it for the session (``BEGIN READ WRITE``, ``SET
+        default_transaction_read_only = off``, ``SET SESSION TRANSACTION READ
+        WRITE``): a session setting outlives the call, so this ends any open
+        transaction and puts the session default back. One statement alone
+        cannot both lift it and write — the engine refuses a mode change once
+        the statement has started — so this closes the gap between calls.
+        No-op where the connection itself cannot write (SQLite, mode=ro)."""
+
     # --- transactions ------------------------------------------------------ #
     def begin(self, conn: Any) -> None:
         conn.cursor().execute("BEGIN")
@@ -612,6 +623,13 @@ class PostgresAdapter(Adapter):
     def clear_statement_timeout(self, conn: Any) -> None:
         conn.cursor().execute("RESET statement_timeout")
 
+    def hold_read_only(self, conn: Any) -> None:
+        cur = conn.cursor()
+        # Autocommit: ROLLBACK ends a transaction a statement opened (only a
+        # notice when there is none); the session default comes back on.
+        cur.execute("ROLLBACK")
+        cur.execute("SET SESSION CHARACTERISTICS AS TRANSACTION READ ONLY")
+
     def _type_name(self, type_code: Any) -> str:
         if type_code is None:
             return ""
@@ -822,6 +840,11 @@ class MysqlAdapter(Adapter):
                 return
             except Exception:  # noqa: BLE001
                 continue
+
+    def hold_read_only(self, conn: Any) -> None:
+        cur = conn.cursor()
+        cur.execute("ROLLBACK")
+        cur.execute("SET SESSION TRANSACTION READ ONLY")
 
     def _type_name(self, type_code: Any) -> str:
         if type_code is None:

@@ -243,7 +243,7 @@ describe("Customize and Help", () => {
   it("Customize names each bundled extension's bar, so two Usage rows can be told apart", () => {
     const picker = src("components/customize/SidebarBarsPicker.tsx");
     for (const k of ["ext:optimizer", "ext:workflow", "ext:dbclient"]) expect(picker, k).toContain('"' + k + '": {');
-    expect(picker).toContain("Usage Optimizer extension");
+    expect(picker).toContain("Usage report extension");
   });
 
   it("Help holds SPEC §5.7's rows and no tour: the welcome lives in Settings → General's Help", () => {

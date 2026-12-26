@@ -27885,11 +27885,15 @@ function tileMenuEntries(model, x) {
 			id: "team",
 			label: "Team · " + team.count + (team.count === 1 ? " worker" : " workers"),
 			icon: "flock",
-			submenu: [{
-				id: "team-open",
-				label: "Open the Team tab",
-				onSelect: team.open
-			}, ...workerRows.length ? [{ kind: "group" }, ...workerRows] : []]
+			submenu: [
+				{
+					id: "team-open",
+					label: "Open the Team tab",
+					onSelect: team.open
+				},
+				...team.items?.length ? [{ kind: "group" }, ...team.items] : [],
+				...workerRows.length ? [{ kind: "group" }, ...workerRows] : []
+			]
 		});
 	} else if (workerRows.length && take("workers")) push({
 		id: "workers",
@@ -30278,7 +30282,7 @@ function currentReport(row, act) {
 	if ((act === "working" || act === "clarify" || act === "limit") && Number(row.activity_since) > Number(r.ts)) return null;
 	return r;
 }
-function workerState(row, act) {
+function workerState$1(row, act) {
 	if (act === "clarify") return "ask";
 	const r = currentReport(row, act);
 	if (r) {
@@ -30298,7 +30302,7 @@ var since$1 = (ts, now) => relTime(ts, {
 function workerLine(row, opts) {
 	const act = opts.act ?? rawActivity(row);
 	const now = opts.now ?? Date.now() / 1e3;
-	const state = workerState(row, act);
+	const state = workerState$1(row, act);
 	const r = currentReport(row, act);
 	let text;
 	let cls;
@@ -30342,11 +30346,11 @@ function workerLine(row, opts) {
 		state
 	};
 }
-var plural$12 = (n, word) => n + " " + word + (n === 1 ? "" : "s");
+var plural$13 = (n, word) => n + " " + word + (n === 1 ? "" : "s");
 function rollup(children, nameOf, actOf = rawActivity, now = Date.now() / 1e3) {
 	const n = children.length;
 	if (!n) return null;
-	const states = children.map((c) => workerState(c, actOf(c)));
+	const states = children.map((c) => workerState$1(c, actOf(c)));
 	const count = (s) => states.filter((x) => x === s).length;
 	const ask = count("ask");
 	const failed = count("failed");
@@ -30372,7 +30376,7 @@ function rollup(children, nameOf, actOf = rawActivity, now = Date.now() / 1e3) {
 		open: firstIn("blocked")
 	});
 	if (ask) parts.push({
-		text: plural$12(n, "worker"),
+		text: plural$13(n, "worker"),
 		cls: ""
 	});
 	else if (reported === n) parts.push({
@@ -30396,7 +30400,7 @@ function rollup(children, nameOf, actOf = rawActivity, now = Date.now() / 1e3) {
 		cls: ""
 	});
 	else parts.push({
-		text: plural$12(n, "worker") + " · no reports",
+		text: plural$13(n, "worker") + " · no reports",
 		cls: ""
 	});
 	const lines = children.map((c) => nameOf(c.title) + " — " + workerLine(c, {
@@ -30422,7 +30426,7 @@ function parentChip(parent, children, nameOf, actOf = rawActivity, blocked = "")
 	if (!n || actOf(parent) !== "idle") return null;
 	if (parent.status && parent.status !== "running") return null;
 	const name = nameOf(parent.title);
-	const reported = children.filter((c) => isReported$1(workerState(c, actOf(c)))).length;
+	const reported = children.filter((c) => isReported$1(workerState$1(c, actOf(c)))).length;
 	if (reported === n && blocked) return {
 		kind: "blocked",
 		label: "wrap up",
@@ -30867,7 +30871,7 @@ function capTitles(all, cap, mru) {
 	const chosen = new Set(byMru.concat(rest).slice(0, cap));
 	return all.filter((t) => chosen.has(t));
 }
-function autoTitles(all, cap, focused, urgent, mru) {
+function autoTitles(all, cap, focused, urgent, mru, windows = []) {
 	if (all.length <= cap) return all;
 	const have = new Set(all);
 	const pick = [];
@@ -30875,15 +30879,17 @@ function autoTitles(all, cap, focused, urgent, mru) {
 		if (pick.length < cap && have.has(t) && !pick.includes(t)) pick.push(t);
 	};
 	if (focused) add(focused);
+	const opened = mru.filter((t) => have.has(t)).slice(0, cap).find((t) => windows.includes(t));
+	if (opened) add(opened);
 	urgent.forEach(add);
 	mru.forEach(add);
 	all.forEach(add);
 	const chosen = new Set(pick);
 	return all.filter((t) => chosen.has(t));
 }
-function capFor(all, opts) {
+function capFor(all, opts, windows = []) {
 	const cap = Math.min(viewCap(opts.viewMode), MAX_VISIBLE);
-	if (opts.viewMode === "auto" && opts.urgent && opts.urgent.length) return autoTitles(all, cap, opts.focused, opts.urgent, opts.mru);
+	if (opts.viewMode === "auto" && opts.urgent && opts.urgent.length) return autoTitles(all, cap, opts.focused, opts.urgent, opts.mru, windows);
 	return capTitles(all, cap, opts.mru);
 }
 function computeVisible(instances, opts) {
@@ -30894,7 +30900,7 @@ function computeVisible(instances, opts) {
 	return shown.filter((i) => chosen.has(i.title));
 }
 function computeVisibleSlots(instances, specialKeys, opts) {
-	return capFor(orderedKeys(instances.map((i) => i.title).concat(specialKeys), opts.order).filter((t) => !offGrid(opts)(t)), opts);
+	return capFor(orderedKeys(instances.map((i) => i.title).concat(specialKeys), opts.order).filter((t) => !offGrid(opts)(t)), opts, specialKeys);
 }
 function balancedRows(titles) {
 	const n = titles.length;
@@ -35415,6 +35421,7 @@ var sessionActions_exports = /* @__PURE__ */ __exportAll({
 	instances: () => instances$2,
 	keptRunningText: () => keptRunningText,
 	landPendingSession: () => landPendingSession,
+	liveWorkersOf: () => liveWorkersOf,
 	makePrSession: () => makePrSession,
 	mergeSession: () => mergeSession,
 	mergedText: () => mergedText,
@@ -35447,9 +35454,12 @@ var sessionActions_exports = /* @__PURE__ */ __exportAll({
 	selectSession: () => selectSession,
 	selectWindow: () => selectWindow,
 	sessionsWord: () => sessionsWord,
+	setTeamCloseAsk: () => setTeamCloseAsk,
 	showSetupLog: () => showSetupLog,
 	startPendingCreate: () => startPendingCreate,
 	submitMakePr: () => submitMakePr,
+	subscribeTeamCloseAsk: () => subscribeTeamCloseAsk,
+	teamCloseAsk: () => teamCloseAsk,
 	trackEnd: () => trackEnd,
 	undoLastClose: () => undoLastClose,
 	whileEnding: () => whileEnding
@@ -35728,8 +35738,31 @@ async function whileEnding(title, kind, work) {
 		useUi.getState().setEnding(title, null);
 	}
 }
-async function closeSession(title) {
+var teamAsk = null;
+var teamAskSubs = /* @__PURE__ */ new Set();
+function teamCloseAsk() {
+	return teamAsk;
+}
+function subscribeTeamCloseAsk(fn) {
+	teamAskSubs.add(fn);
+	return () => {
+		teamAskSubs.delete(fn);
+	};
+}
+function setTeamCloseAsk(lead) {
+	teamAsk = lead;
+	for (const fn of teamAskSubs) fn();
+}
+function liveWorkersOf(title, list = instances$2()) {
+	if (!title || title.includes("::")) return [];
+	return list.filter((i) => i.parent === title && i.title !== title && !i.pending).map((i) => i.title);
+}
+async function closeSession(title, opts) {
 	if (!title) return;
+	if (!opts?.leadOnly && liveWorkersOf(title).length) {
+		setTeamCloseAsk(title);
+		return;
+	}
 	await whileEnding(title, "closing", () => closeNow(title));
 }
 async function closeNow(title) {
@@ -36835,7 +36868,7 @@ function workerRows(children, members, actOf) {
 		};
 		return {
 			title: c.title,
-			state: workerState(merged, act),
+			state: workerState$1(merged, act),
 			activity: act,
 			activitySince: Number(merged.activity_since) || 0,
 			report: merged.last_report ?? null,
@@ -36858,16 +36891,16 @@ function forkPoint(rows) {
 	if (shas.size !== 1) return "";
 	return [...shas][0].slice(0, 7);
 }
-var plural$11 = (n, word) => n + " " + word + (n === 1 ? "" : "s");
+var plural$12 = (n, word) => n + " " + word + (n === 1 ? "" : "s");
 function headerSummary(rows, finished = 0) {
 	if (!rows.length) return finished ? [{
-		text: "All " + plural$11(finished, "worker") + " finished",
+		text: "All " + plural$12(finished, "worker") + " finished",
 		cls: "ok"
 	}] : [];
 	const n = (s) => rows.filter((r) => r.state === s).length;
 	const sha = forkPoint(rows);
 	const parts = [{
-		text: plural$11(rows.length, "worker") + (sha ? " forked from " : ""),
+		text: plural$12(rows.length, "worker") + (sha ? " forked from " : ""),
 		cls: ""
 	}];
 	if (sha) parts.push({
@@ -44804,7 +44837,7 @@ var num$10 = (v) => typeof v === "number" && Number.isFinite(v) ? v : null;
 function gb1(mb) {
 	return (Math.max(0, mb) / 1024).toFixed(1);
 }
-function plural$10(n, one, many) {
+function plural$11(n, one, many) {
 	return n + " " + (n === 1 ? one : many);
 }
 function reportWord(r) {
@@ -44909,7 +44942,7 @@ function sleptForMemory(input) {
 function queuedStarts(reading) {
 	return (reading?.gate?.queued || []).length;
 }
-function leadOf(input) {
+function leadOf$1(input) {
 	const short = shortNow(input.reading);
 	if (!short) return {
 		text: CALM_LEAD,
@@ -44918,7 +44951,7 @@ function leadOf(input) {
 	let what;
 	if (short === "memory") {
 		const n = sleptForMemory(input).length;
-		what = "Memory is tight." + (n ? " MindFlock put " + plural$10(n, "idle session", "idle sessions") + " to sleep." : "");
+		what = "Memory is tight." + (n ? " MindFlock put " + plural$11(n, "idle session", "idle sessions") + " to sleep." : "");
 	} else {
 		const q = queuedStarts(input.reading);
 		what = "CPU is busy." + (q ? " New starts wait (" + q + " queued)." : "");
@@ -44967,7 +45000,7 @@ function stepsOf(input) {
 			text: to ? "Sessions move to " + to.name : "Sessions move to another computer",
 			done: moved > 0 && !next,
 			now: false,
-			note: next ? next.title + " next" : moved ? plural$10(moved, "session", "sessions") + " moved" : "",
+			note: next ? next.title + " next" : moved ? plural$11(moved, "session", "sessions") + " moved" : "",
 			na: false
 		},
 		{
@@ -45565,7 +45598,7 @@ function useThisComputer() {
 	return {
 		meters: meters(reading, input.detail),
 		parts: memoryParts(reading, input.detail, input.selfMb),
-		lead: leadOf(input),
+		lead: leadOf$1(input),
 		steps: stepsOf(input),
 		biggest: biggestOf(input),
 		sleepIdle: idleAwake(input),
@@ -56623,7 +56656,7 @@ function pieceStatus(t, leadName, mode) {
 		};
 	}
 }
-function plural$9(n, one, many = one + "s") {
+function plural$10(n, one, many = one + "s") {
 	return n + " " + (n === 1 ? one : many);
 }
 function leadSubline(run, leadName) {
@@ -56635,16 +56668,16 @@ function leadSubline(run, leadName) {
 	if (run.state === "plan_ready") return [
 		{ text: leadName + " proposed " },
 		{
-			text: plural$9(n, "worker") + " with separate paths",
+			text: plural$10(n, "worker") + " with separate paths",
 			b: true
 		},
 		{ text: " — approve them and MindFlock starts them." }
 	];
 	const parts = split ? [{ text: "Split into " }, {
-		text: plural$9(n, "worker") + " with separate paths",
+		text: plural$10(n, "worker") + " with separate paths",
 		b: true
 	}] : [{
-		text: plural$9(n, "line") + ", one PR",
+		text: plural$10(n, "line") + ", one PR",
 		b: true
 	}];
 	const merged = tasks.filter((t) => t.state === "integrated").length;
@@ -56696,7 +56729,7 @@ function leadSubline(run, leadName) {
 	}
 	const conflicts = tasks.filter((t) => t.state === "integrating" && (t.reason === "conflict" || t.conflict)).length;
 	if (conflicts) parts.push({
-		text: " · " + plural$9(conflicts, "conflict") + " with " + leadName,
+		text: " · " + plural$10(conflicts, "conflict") + " with " + leadName,
 		cls: "needs"
 	});
 	const c = run.check;
@@ -56743,7 +56776,7 @@ function planRows(pieces) {
 	}));
 }
 function startWorkersLabel(n) {
-	return "Start " + plural$9(n, "worker");
+	return "Start " + plural$10(n, "worker");
 }
 function parsePaths(text) {
 	return String(text || "").split(/[\s,]+/).map((s) => s.trim()).filter(Boolean);
@@ -56769,14 +56802,14 @@ function releaseCard(run) {
 	const base = r.base || "the base branch";
 	const branch = r.branch || run.lead?.branch || "";
 	const files = Number(r.files) || 0;
-	const stat = files ? plural$9(files, "file") + " +" + (Number(r.add) || 0) + " −" + (Number(r.del) || 0) : "";
+	const stat = files ? plural$10(files, "file") + " +" + (Number(r.add) || 0) + " −" + (Number(r.del) || 0) : "";
 	const fixes = Number(r.conflict_fixes) || 0;
 	const split = !!run.split;
 	return {
 		title: r.title || run.name,
 		into: base + " ← " + (branch || "its branch"),
 		stat,
-		commits: (isSameFolder(run) ? "one per worker, committed by MindFlock with only its paths" : split ? "one per worker, kept as written" : "one per line, kept as written") + (fixes ? " + " + plural$9(fixes, "conflict fix", "conflict fixes") + " by the lead" : ""),
+		commits: (isSameFolder(run) ? "one per worker, committed by MindFlock with only its paths" : split ? "one per worker, kept as written" : "one per line, kept as written") + (fixes ? " + " + plural$10(fixes, "conflict fix", "conflict fixes") + " by the lead" : ""),
 		body: split ? "a section per worker: what changed, the tests it ran" : "a section per line: what changed, the tests it ran"
 	};
 }
@@ -58061,7 +58094,7 @@ var EXT_NOTES = {
 		}
 	},
 	"ext:optimizer": {
-		text: "Usage Optimizer extension — how much of each plan window you use, and what to do about it",
+		text: "Usage report extension — how much of each plan window you use, and what to do about it",
 		link: {
 			label: "Settings → Extensions",
 			dialog: "settings",
@@ -59477,6 +59510,116 @@ function runChordAction(id, title) {
 	sessionAction(id).run(title);
 }
 //#endregion
+//#region src/extensions/host/doors.ts
+var BUNDLED = {
+	dbclient: {
+		name: "Database",
+		line: "Browse, edit and query SQLite, PostgreSQL and MySQL",
+		icon: "terminal",
+		where: "a window beside your sessions",
+		keyId: "database"
+	},
+	optimizer: {
+		name: "Usage report",
+		line: "How much of your plan you really use, your pace, and advice",
+		icon: "memory",
+		where: "the top of Reports › Usage",
+		report: "usage"
+	},
+	workflow: {
+		name: "Workflow report",
+		line: "Where the time goes between starting work and a commit",
+		icon: "schedule",
+		where: "Reports › Work and Sent back",
+		report: "work"
+	},
+	todo: {
+		name: "Your list",
+		line: "Chores only you can do, and work that is ready to check",
+		icon: "check",
+		where: "a list in Needs you",
+		keyId: "todo",
+		notInMore: true
+	}
+};
+var DOOR_ORDER = [
+	"dbclient",
+	"optimizer",
+	"workflow",
+	"todo"
+];
+function inDoorOrder(list) {
+	const rank = (id) => {
+		const i = DOOR_ORDER.indexOf(id);
+		return i < 0 ? DOOR_ORDER.length : i;
+	};
+	return list.map((e, i) => ({
+		e,
+		i
+	})).sort((a, b) => rank(a.e.id) - rank(b.e.id) || a.i - b.i).map((x) => x.e);
+}
+function doorName(ext) {
+	return BUNDLED[ext.id]?.name || ext.label || ext.id;
+}
+function doorLine(ext) {
+	return BUNDLED[ext.id]?.line || "";
+}
+function doorIcon(ext) {
+	return BUNDLED[ext.id]?.icon || "agent";
+}
+function opensInReports(ext) {
+	return !!BUNDLED[ext.id]?.report;
+}
+function plural$9(n, one) {
+	return n + " " + one + (n === 1 ? "" : "s");
+}
+function addsText(ext) {
+	const spec = ext.extension;
+	const parts = [];
+	const b = BUNDLED[ext.id];
+	if (b) parts.push(b.where);
+	else {
+		if (spec.surfaces.some((s) => s.kind === "pane")) parts.push("a window beside your sessions");
+		else if (spec.surfaces.some((s) => s.kind === "dialog")) parts.push("a window");
+		if (spec.buttons.length) parts.push("a bar in Tools");
+	}
+	if (spec.commands.length) parts.push(plural$9(spec.commands.length, "command"));
+	return parts.join(" · ");
+}
+function firstCommand(ext) {
+	return ext.extension.buttons[0]?.command || ext.extension.commands[0]?.id;
+}
+function openDatabase(ext) {
+	if ((!ext || ext.extension.surfaces.some((s) => s.id === "browser" && s.kind === "pane")) && openExtPane("dbclient", "browser")) return;
+	runCommand("dbclient", "dbclient.explorer");
+}
+function openDoor(ext) {
+	if (!ext.enabled) return;
+	if (ext.id === "dbclient") return openDatabase(ext);
+	if (ext.id === "todo") return openTodo();
+	const report = BUNDLED[ext.id]?.report;
+	if (report) return openReports(report);
+	const cmd = firstCommand(ext);
+	if (cmd) runCommand(ext.id, cmd);
+}
+function hasDoor(ext) {
+	const b = BUNDLED[ext.id];
+	return ext.enabled && (b ? !b.notInMore : !!firstCommand(ext));
+}
+function doorMenuItems(list, key, open = openDoor) {
+	return inDoorOrder((list || []).filter(hasDoor)).map((ext) => {
+		const b = BUNDLED[ext.id];
+		return {
+			id: "ext-" + ext.id,
+			label: doorName(ext),
+			icon: doorIcon(ext),
+			detail: b?.report ? "Reports" : void 0,
+			shortcut: b?.keyId ? key(b.keyId) : void 0,
+			onSelect: () => open(ext)
+		};
+	});
+}
+//#endregion
 //#region src/lib/viewMode.ts
 var VIEW_WAS = {
 	sky: "the Overview",
@@ -60325,6 +60468,19 @@ var KEYMAP = [
 			"Settings"
 		],
 		run: () => openSettings()
+	},
+	{
+		key: "d",
+		mod: true,
+		shift: true,
+		id: "database",
+		help: [
+			"Navigation",
+			"Ctrl+Shift+D",
+			"Database, beside your sessions"
+		],
+		when: () => extensionEnabled("dbclient"),
+		run: () => openDatabase()
 	},
 	{
 		key: "l",
@@ -61638,10 +61794,22 @@ function parentMap(list) {
 	for (const e of list) if (e.inst && !e.inst.device && e.inst.parent) m.set(e.inst.title, e.inst.parent);
 	return m;
 }
-function isFamilyFolded(parent, opened) {
-	return !opened.has(parent);
+var OPEN_UP_TO = 4;
+function isFamilyFolded(parent, opened, workers, folded) {
+	if (opened.has(parent)) return false;
+	if (workers === void 0) return true;
+	if (folded?.has(parent)) return true;
+	return workers > OPEN_UP_TO;
 }
-function familyMarks(list, opened, needsYou) {
+function workerCounts(list) {
+	const out = /* @__PURE__ */ new Map();
+	for (const e of list) {
+		const p = e.inst?.parent;
+		if (e.inst && p && p !== e.inst.title) out.set(p, (out.get(p) || 0) + 1);
+	}
+	return out;
+}
+function familyMarks(list, opened, needsYou, foldedSet) {
 	const parentOf = parentMap(list);
 	const onRail = new Set(list.filter((e) => e.inst && !e.inst.device).map((e) => e.inst.title));
 	const out = /* @__PURE__ */ new Map();
@@ -61668,6 +61836,7 @@ function familyMarks(list, opened, needsYou) {
 			if (needsYou.has(t)) m.needs.push(t);
 		}
 	}
+	if (foldedSet) for (const [p, m] of out) m.folded = isFamilyFolded(p, opened, m.workers, foldedSet);
 	return out;
 }
 function workersText(n) {
@@ -61692,23 +61861,62 @@ function saveOpened(s) {
 		localStorage.setItem(FAMILY_OPEN_KEY, JSON.stringify([...s]));
 	} catch {}
 }
+var FAMILY_FOLDED_KEY = "mf_familyfolded";
+function loadSet(key) {
+	try {
+		const raw = typeof localStorage === "undefined" ? null : localStorage.getItem(key);
+		const v = raw ? JSON.parse(raw) : [];
+		return new Set(Array.isArray(v) ? v.filter((x) => typeof x === "string") : []);
+	} catch {
+		return /* @__PURE__ */ new Set();
+	}
+}
+function saveSet(key, s) {
+	if (isPopoutWindow()) return;
+	try {
+		localStorage.setItem(key, JSON.stringify([...s]));
+	} catch {}
+}
 var useFamilyOpen = create((set, get) => ({
 	opened: loadOpened(),
-	toggle: (parent) => {
-		const next = new Set(get().opened);
-		if (next.has(parent)) next.delete(parent);
-		else next.add(parent);
-		saveOpened(next);
-		set({ opened: next });
+	folded: loadSet(FAMILY_FOLDED_KEY),
+	toggle: (parent, workers) => {
+		const { opened, folded } = get();
+		const nowFolded = isFamilyFolded(parent, opened, workers, folded);
+		const o = new Set(opened);
+		const f = new Set(folded);
+		if (nowFolded) {
+			o.add(parent);
+			f.delete(parent);
+		} else {
+			o.delete(parent);
+			if (workers !== void 0) f.add(parent);
+		}
+		saveOpened(o);
+		saveSet(FAMILY_FOLDED_KEY, f);
+		set({
+			opened: o,
+			folded: f
+		});
 	},
 	rename: (from, to) => {
-		const cur = get().opened;
-		if (!cur.has(from)) return;
-		const next = new Set(cur);
-		next.delete(from);
-		next.add(to);
-		saveOpened(next);
-		set({ opened: next });
+		const { opened, folded } = get();
+		if (!opened.has(from) && !folded.has(from)) return;
+		const move = (cur) => {
+			if (!cur.has(from)) return cur;
+			const next = new Set(cur);
+			next.delete(from);
+			next.add(to);
+			return next;
+		};
+		const o = move(opened);
+		const f = move(folded);
+		saveOpened(o);
+		if (f !== folded) saveSet(FAMILY_FOLDED_KEY, f);
+		set({
+			opened: o,
+			folded: f
+		});
 	}
 }));
 //#endregion
@@ -63719,7 +63927,7 @@ function followOutcome(id, show, now = Date.now()) {
 	cap = setTimeout(stop, FOLLOW_MS);
 	return stop;
 }
-async function postVerdict(id, verdict, note) {
+async function postVerdict(id, verdict, note, seen) {
 	const state = verdict === "looks_good" ? "looks_good" : verdict === "send_back" ? "sent_back" : verdict === "reopen" ? "open" : "dismissed";
 	const at = Date.now() / 1e3;
 	const undo = patchCard(id, (c) => ({
@@ -63733,6 +63941,10 @@ async function postVerdict(id, verdict, note) {
 	try {
 		const json = { verdict };
 		if (note) json.note = note;
+		if (seen) {
+			json.far = seen.far;
+			if (seen.words) json.words = seen.words;
+		}
 		const r = await api(cardPath(id, "verdict"), {
 			method: "POST",
 			json,
@@ -66204,7 +66416,8 @@ function keysOf$1(c) {
 	return {
 		outward: !!c.yes.outward,
 		careful: !!c.yes.careful,
-		outwardOps: (c.extras || []).filter((x) => x.outward).map((x) => x.op)
+		outwardOps: (c.extras || []).filter((x) => x.outward).map((x) => x.op),
+		served: "id" in c ? c : void 0
 	};
 }
 function useServerCards() {
@@ -66377,7 +66590,50 @@ function shiftYes(face) {
 	return y && y.outward && !y.careful && !y.off ? y : null;
 }
 function cardFace(card, set = "friendly", server = null) {
-	return guardOutward(withExtras(buildFace(card, set), card), card, server);
+	return withServedReview(guardOutward(withExtras(buildFace(card, set), card), card, server), card, server);
+}
+function withServedReview(face, card, server) {
+	const sc = server?.served;
+	const rv = sc?.review;
+	if (card.kind !== "ready_to_check" || !sc || !rv || !sc.yes || !face.yes) return face;
+	const label = sc.yes.label;
+	const effect = sc.yes.effect;
+	face.yes = {
+		...face.yes,
+		label,
+		effect,
+		run: {
+			do: "op",
+			op: {
+				op: "verdict",
+				verdict: "looks_good",
+				far: rv.far,
+				words: {
+					label,
+					effect
+				}
+			}
+		},
+		outward: !!sc.yes.outward,
+		careful: !!sc.yes.careful
+	};
+	if (face.yes.outward || face.yes.careful) face.yes.key = "";
+	else face.yes.key = "Y";
+	if (rv.half) {
+		face.headline = sc.headline || face.headline;
+		if (sc.no) face.no = {
+			label: sc.no.label,
+			effect: sc.no.effect,
+			key: "N",
+			run: {
+				do: "op",
+				op: { op: "dismiss" }
+			}
+		};
+	}
+	face.review = rv;
+	face.servedId = sc.id;
+	return face;
 }
 function withExtras(face, card) {
 	if (canvasFits(card)) face.extras.push(CANVAS_BUTTON);
@@ -66629,7 +66885,7 @@ function buildFace(card, set) {
 			const step = card.prep.steps?.[0];
 			const failed = card.prep.checks?.find((c) => c.result === "fail");
 			if (failed) face.lookAt = {
-				text: failed.text + " Its own check of that failed.",
+				text: failed.text.replace(/[.\s]+$/, "") + " — its own check of this failed",
 				code: false
 			};
 			else if (step) face.lookAt = {
@@ -94927,6 +95183,10 @@ function moreEntries$1(s, a) {
 		icon: "popout",
 		submenu: s.windows
 	});
+	if (s.extensions?.length) out.push({
+		kind: "group",
+		label: "Extensions"
+	}, ...s.extensions);
 	if (out.length) out.push({ kind: "group" });
 	const row = (id, label, icon, keyId, run) => ({
 		id,
@@ -94948,10 +95208,12 @@ function MoreMenu$1({ light }) {
 	const aliases = useUi((s) => s.aliases);
 	const popped = poppedOutEntries(titles, views, (t) => aliases[t] || t);
 	const openDialogFor = useUi((s) => s.openDialogFor);
+	const { data: extensions } = useExtensions();
 	const entries = moreEntries$1({
 		update,
 		windows: poppedOutMenuEntries(popped).slice(1),
 		windowCount: popped.length,
+		extensions: doorMenuItems(extensions, (id) => barKey(id)),
 		light,
 		key: (id) => barKey(id)
 	}, {
@@ -99050,6 +99312,69 @@ function Since({ place }) {
 	});
 }
 //#endregion
+//#region src/components/sidebar/TeamChips.tsx
+var CHIP_ORDER = [
+	"offline",
+	"failed",
+	"asks",
+	"review",
+	"paused",
+	"working",
+	"waiting",
+	"idle",
+	"landed"
+];
+function chipStateOf(state) {
+	return state === "asleep" || state === "moving" ? "waiting" : state;
+}
+function workerState(w) {
+	return rowStatus(w, deriveSessionState(w)).state;
+}
+function teamChips(workers, stateOf) {
+	const by = /* @__PURE__ */ new Map();
+	for (const w of workers) {
+		const s = chipStateOf(stateOf(w));
+		by.set(s, [...by.get(s) || [], w.title]);
+	}
+	const known = CHIP_ORDER.filter((s) => by.has(s)).map((s) => ({
+		state: s,
+		titles: by.get(s)
+	}));
+	const rest = [...by.keys()].filter((s) => !CHIP_ORDER.includes(s)).map((s) => ({
+		state: s,
+		titles: by.get(s)
+	}));
+	return [...known, ...rest];
+}
+function chipTip(c, nameOf) {
+	return stateWord$1(c.state) + " · " + c.titles.map(nameOf).join(", ") + "\nClick to open " + nameOf(c.titles[0]);
+}
+function inTeamWords(leadName) {
+	return leadName ? "in " + leadName + "’s team" : "";
+}
+function TeamChips({ workers, nameOf, onOpen, stateOf = workerState }) {
+	const chips = teamChips(workers, stateOf);
+	if (!chips.length) return null;
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+		className: "team-chips",
+		role: "group",
+		"aria-label": "Its " + workers.length + (workers.length === 1 ? " worker" : " workers") + " by state",
+		onMouseDown: (e) => e.stopPropagation(),
+		onDoubleClick: (e) => e.stopPropagation(),
+		children: chips.map((c) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Chip, {
+			className: "team-chip",
+			lead: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+				name: STATES[c.state].icon,
+				size: 12,
+				label: stateWord$1(c.state)
+			}),
+			title: chipTip(c, nameOf),
+			onClick: (e) => onOpen(c.titles[0], e),
+			children: c.titles.length
+		}, c.state))
+	});
+}
+//#endregion
 //#region src/components/devices/MoveToMenu.tsx
 var BRING_BACK = actionWord("bring-back");
 var MOVE_TO = actionWord("move").replace(/\s*›$/, "");
@@ -100416,6 +100741,1753 @@ function withPrReviewItem(model, inst) {
 	};
 }
 //#endregion
+//#region src/components/sidebar/railPin.ts
+function foldFamilies(list, opened, focused, needs, folded) {
+	const plain = list.map((e) => ({
+		key: e.key,
+		inst: e.inst ? {
+			title: e.inst.title,
+			parent: e.inst.parent
+		} : void 0,
+		e
+	}));
+	const counts = folded ? workerCounts(plain) : null;
+	const kept = hideFoldedFamilies(plain, (p) => isFamilyFolded(p, opened, counts ? counts.get(p) || 0 : void 0, folded), focused);
+	const keep = new Set(kept.map((x) => x.key));
+	const out = list.filter((e) => keep.has(e.key) || !!e.inst && needs.has(e.key));
+	return out.length === list.length ? list : out;
+}
+function familyMarksOf(list, opened, needs, folded) {
+	return familyMarks(list.map((e) => ({
+		key: e.key,
+		inst: e.inst ? {
+			title: e.inst.title,
+			parent: e.inst.parent
+		} : void 0
+	})), opened, needs, folded);
+}
+function remoteKids(rows) {
+	const byDevice = /* @__PURE__ */ new Map();
+	for (const r of rows) {
+		if (!r.device) continue;
+		if (!byDevice.has(r.device)) byDevice.set(r.device, /* @__PURE__ */ new Set());
+		byDevice.get(r.device).add(r.title);
+	}
+	const out = /* @__PURE__ */ new Map();
+	for (const r of rows) {
+		const p = r.parent || "";
+		if (!r.device || !p || p === r.title || !byDevice.get(r.device)?.has(p)) continue;
+		if (!out.has(p)) out.set(p, []);
+		out.get(p).push(r);
+	}
+	return out;
+}
+function pinsFor(mode, needs, o) {
+	if (mode === "needs_you" || mode === "fleet" || o.sectionFolded) return needs;
+	const out = /* @__PURE__ */ new Set();
+	for (const k of needs) if (o.inFoldedGroup(k)) out.add(k);
+	return out;
+}
+function pinNeedsYou(list, needs) {
+	const byKey = new Map(list.map((e) => [e.key, e]));
+	const parentOf = (e) => {
+		const p = e.inst?.parent || "";
+		return p && p !== e.key && byKey.has(p) ? p : "";
+	};
+	const lift = /* @__PURE__ */ new Set();
+	for (const e of list) {
+		if (!e.inst || !needs.has(e.key)) continue;
+		lift.add(e.key);
+		const seen = /* @__PURE__ */ new Set([e.key]);
+		for (let p = parentOf(e); p && !seen.has(p); p = parentOf(byKey.get(p))) {
+			seen.add(p);
+			lift.add(p);
+		}
+	}
+	if (!lift.size) return {
+		pinned: [],
+		rest: list
+	};
+	for (let grew = true; grew;) {
+		grew = false;
+		for (const e of list) {
+			const p = parentOf(e);
+			if (e.inst && p && lift.has(p) && !lift.has(e.key)) {
+				lift.add(e.key);
+				grew = true;
+			}
+		}
+	}
+	const topOf = (e) => {
+		const seen = /* @__PURE__ */ new Set([e.key]);
+		let at = e;
+		for (let p = parentOf(at); p && lift.has(p) && !seen.has(p); p = parentOf(at)) {
+			seen.add(p);
+			at = byKey.get(p);
+		}
+		return at.key;
+	};
+	const kidsOf = /* @__PURE__ */ new Map();
+	const roots = [];
+	for (const e of list) {
+		if (!lift.has(e.key)) continue;
+		const top = topOf(e);
+		if (!roots.includes(top)) roots.push(top);
+		const p = parentOf(e);
+		if (p && lift.has(p) && e.key !== top) {
+			if (!kidsOf.has(p)) kidsOf.set(p, []);
+			kidsOf.get(p).push(e);
+		}
+	}
+	const pinned = [];
+	const walk = (key, seen) => {
+		if (seen.has(key)) return;
+		seen.add(key);
+		pinned.push(byKey.get(key));
+		for (const k of kidsOf.get(key) || []) walk(k.key, seen);
+	};
+	const seen = /* @__PURE__ */ new Set();
+	for (const r of roots) walk(r, seen);
+	return {
+		pinned,
+		rest: list.filter((e) => !seen.has(e.key))
+	};
+}
+var QUIET_FOLD_MIN_ROWS = 8;
+var QUIET_FOLD_MIN_QUIET = 3;
+function foldQuiet(list, opts) {
+	if ((opts.total ?? list.length) < QUIET_FOLD_MIN_ROWS) return {
+		list,
+		quiet: 0
+	};
+	const foldable = (e) => !!e.inst && !opts.needs.has(e.key) && e.key !== opts.focused && !e.inst.run && !e.inst.parent && !opts.parents.has(e.key) && (!opts.tone || opts.tone(e) === "quiet") && opts.isQuiet(e);
+	const quiet = list.filter(foldable);
+	if (quiet.length < QUIET_FOLD_MIN_QUIET) return {
+		list,
+		quiet: 0
+	};
+	if (opts.open) return {
+		list,
+		quiet: quiet.length
+	};
+	const gone = new Set(quiet.map((e) => e.key));
+	return {
+		list: list.filter((e) => !gone.has(e.key)),
+		quiet: quiet.length
+	};
+}
+function quietText(n, open) {
+	return open ? "Fold " + n + " quiet" : "+" + n + " quiet";
+}
+function deviceTitle(host, self) {
+	if (self) {
+		const h = String(host || "").trim();
+		return h ? "This computer (" + h + ")" : "This computer";
+	}
+	return String(host || "").trim() || "Another computer";
+}
+function deviceCounts$1(total, needs) {
+	return {
+		total: String(total),
+		needs: needs > 0 ? needs + (needs === 1 ? " needs you" : " need you") : ""
+	};
+}
+function farNeedsText(f) {
+	const n = f.titles.length;
+	return n + (n === 1 ? " needs you" : " need you") + " on " + f.label;
+}
+function farNeedsTip(f, nameOf) {
+	return f.titles.map(nameOf).join(", ") + " on " + f.label + " — out of sight in the list. Click to show.";
+}
+function farName(title, aliases) {
+	if (aliases[title]) return aliases[title];
+	const at = title.lastIndexOf("::");
+	return at >= 0 ? title.slice(at + 2) : title;
+}
+var QUIET_OPEN_KEY = "mf_quietopen";
+function loadQuietOpen() {
+	try {
+		const raw = typeof localStorage === "undefined" ? null : localStorage.getItem(QUIET_OPEN_KEY);
+		const v = raw ? JSON.parse(raw) : [];
+		return new Set(Array.isArray(v) ? v.filter((x) => typeof x === "string") : []);
+	} catch {
+		return /* @__PURE__ */ new Set();
+	}
+}
+function saveQuietOpen(s) {
+	try {
+		localStorage.setItem(QUIET_OPEN_KEY, JSON.stringify([...s]));
+	} catch {}
+}
+var RAIL_EMPTY_TEXT = "No sessions yet — New (Alt+N) starts one.";
+//#endregion
+//#region src/components/sidebar/DeviceGroups.tsx
+function dropMarks(targets) {
+	const out = /* @__PURE__ */ new Map();
+	for (const t of targets) out.set(t.key, t.why ? {
+		can: false,
+		info: t.why
+	} : {
+		can: true,
+		info: t.room || "can take it"
+	});
+	return out;
+}
+function draggedSession(dragging) {
+	if (!dragging || dragging.startsWith("\0") || isRemote({ title: dragging })) return "";
+	return dragging;
+}
+function useDropMarks(dragging, insts) {
+	const title = draggedSession(dragging);
+	const inst = title ? insts.find((i) => i.title === title) ?? null : null;
+	useMoveData(!!inst, inst);
+	if (!inst) return {
+		marks: /* @__PURE__ */ new Map(),
+		targets: []
+	};
+	const decision = queryClient.getQueryData(["placement-move-decide", inst.title]) ?? null;
+	const targets = moveTargets({
+		computers: cachedComputers(),
+		decision
+	});
+	return {
+		marks: dropMarks(targets),
+		targets
+	};
+}
+function dropTitles(title, selected) {
+	return (selected.has(title) ? [title, ...[...selected].filter((t) => t !== title)] : [title]).filter((t) => !isRemote({ title: t }) && !t.startsWith("\0"));
+}
+function useDropLine(mark, onDrop, key) {
+	const [over, setOver] = (0, import_react.useState)(false);
+	const depth = (0, import_react.useRef)(0);
+	if (!mark) {
+		depth.current = 0;
+		return {
+			className: "",
+			title: "",
+			handlers: {}
+		};
+	}
+	const ours = (ev) => mark.can && ev.dataTransfer.types.includes(ROW_MIME);
+	return {
+		className: " is-drop" + (mark.can ? "" : " is-cant") + (over ? " is-over" : ""),
+		title: mark.info,
+		handlers: {
+			onDragEnter: (ev) => {
+				if (!ours(ev)) return;
+				depth.current += 1;
+				if (!over) setOver(true);
+			},
+			onDragOver: (ev) => {
+				if (!mark.can) return;
+				if (!ev.dataTransfer.types.includes(ROW_MIME)) return;
+				ev.preventDefault();
+				ev.dataTransfer.dropEffect = "move";
+				if (!over) setOver(true);
+			},
+			onDragLeave: (ev) => {
+				if (!ours(ev)) return;
+				depth.current = Math.max(0, depth.current - 1);
+				if (depth.current === 0) setOver(false);
+			},
+			onDrop: (ev) => {
+				depth.current = 0;
+				setOver(false);
+				if (!mark.can || !ev.dataTransfer.types.includes(ROW_MIME)) return;
+				ev.preventDefault();
+				const title = ev.dataTransfer.getData(ROW_MIME);
+				if (title && key) (onDrop || dropOn(key))(title);
+			}
+		}
+	};
+}
+function dropOn(key) {
+	return (title) => {
+		const name = cachedComputers().find((c) => c.key === key)?.name || key;
+		const s = useUi.getState();
+		for (const t of dropTitles(title, s.bulkSelected)) requestMove(t, key, name);
+	};
+}
+function DropLines({ targets, marks, drawn }) {
+	const shown = targets.filter((t) => !drawn.has(t.key));
+	if (!shown.length) return null;
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_jsx_runtime.Fragment, { children: shown.map((t) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)(DropLine, {
+		target: t,
+		mark: marks.get(t.key)
+	}, t.key)) });
+}
+function DropLine({ target, mark }) {
+	const d = useDropLine(mark, void 0, target.key);
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("li", {
+		className: "device-group drop-line" + d.className,
+		"data-device": target.key,
+		"data-drop": target.key,
+		title: d.title,
+		"aria-label": target.name + ", " + mark.info,
+		...d.handlers,
+		children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+			className: "dev-toggle",
+			"aria-hidden": "true",
+			children: [
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+					className: "dev-caret",
+					children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+						name: "device",
+						size: 12
+					})
+				}),
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+					className: "dev-name",
+					children: target.name
+				}),
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+					className: "dev-dropinfo",
+					children: mark.info
+				})
+			]
+		})
+	});
+}
+function idleHere(insts) {
+	return insts.filter((i) => !isRemote(i)).filter((i) => deriveSessionState(i).state === "idle").map((i) => i.title);
+}
+function sessionsMenuEntries(idle, hasOthers) {
+	const none = idle.length ? void 0 : "none is idle";
+	const out = [];
+	if (hasOthers) out.push({
+		id: "move-idle",
+		label: MOVE_TO.replace(/^Move/, "Move idle sessions"),
+		icon: "k-move",
+		disabled: none,
+		submenu: none ? void 0 : moveManyEntries(idle)
+	});
+	out.push({
+		id: "sleep-idle",
+		label: "Sleep idle sessions",
+		icon: "moon",
+		disabled: none,
+		detail: idle.length ? String(idle.length) : void 0,
+		onSelect: () => idle.forEach((t) => void sleepSession(t))
+	});
+	return out;
+}
+function DeviceHeader(props) {
+	const [armed, setArmed] = (0, import_react.useState)(false);
+	const disconnect = async () => {
+		setArmed(false);
+		try {
+			await api(`/api/devices/${encodeURIComponent(props.devKey)}/disconnect`, { method: "POST" });
+			toast("Disconnected " + props.label);
+			refreshInstances();
+		} catch (err) {
+			toast("Disconnect failed: " + err.message);
+		}
+	};
+	const counts = deviceCounts$1(props.count ?? 0, props.needs || 0);
+	const own = props.menu ?? deviceMenuEntries({
+		note: props.note,
+		action: props.action,
+		canDisconnect: props.showForget,
+		onAction: () => openDevicesFor({ device: props.devKey }),
+		onDisconnect: () => setArmed(true)
+	});
+	const entries = props.sessionsMenu?.length ? [...props.sessionsMenu, ...own.length ? [{ kind: "group" }, ...own] : []] : own;
+	const dropProps = useDropLine(props.drop, void 0, props.devKey);
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("li", {
+		className: "device-group" + (props.peerOffline ? " peer-offline" : "") + (props.needs ? " has-needs" : "") + dropProps.className,
+		title: props.drop ? dropProps.title : props.title,
+		"data-device": props.devKey,
+		...dropProps.handlers,
+		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+			type: "button",
+			className: "dev-toggle",
+			"aria-expanded": !props.collapsed,
+			"aria-label": props.label + (props.count != null ? ", " + props.count + (props.count === 1 ? " session" : " sessions") : "") + (props.offline ? ", " + props.offline : ""),
+			onClick: props.onToggle,
+			children: [
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+					className: "dev-caret",
+					"aria-hidden": "true",
+					children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+						name: props.collapsed ? "chev-r" : "chev-d",
+						size: 12
+					})
+				}),
+				props.peer && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+					className: "dev-peer-dot" + (props.peerOffline ? " off" : ""),
+					"aria-hidden": "true"
+				}),
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+					className: "dev-name",
+					children: props.label
+				}),
+				props.peer && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+					className: "dev-peer",
+					title: `Shared by ${props.peer} over a peer link`,
+					"aria-hidden": "true",
+					children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+						name: "device",
+						size: 12
+					})
+				}),
+				props.drop ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+					className: "dev-dropinfo",
+					children: props.drop.info
+				}) : null,
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+					className: "dev-counts",
+					"aria-hidden": "true",
+					children: props.offline ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+						className: "dev-count off",
+						children: props.offline
+					}) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+						className: "dev-count",
+						children: counts.total
+					})
+				})
+			]
+		}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(GroupMenu, {
+			label: props.label,
+			entries,
+			head: props.note ? {
+				icon: "device",
+				title: props.label,
+				sub: props.note
+			} : void 0,
+			flagged: !!props.action,
+			title: props.note ? props.note + " — more" : void 0
+		})]
+	}), armed && props.showForget && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("li", {
+		className: "device-forget-confirm",
+		role: "group",
+		"aria-label": `Disconnect ${props.label}?`,
+		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+			className: "del-q",
+			children: [
+				"Disconnect ",
+				props.label,
+				"? This forgets its token — its sessions leave this list until you pair it again."
+			]
+		}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+			className: "del-acts",
+			children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+				type: "button",
+				className: "danger",
+				onClick: () => void disconnect(),
+				children: "Disconnect"
+			}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+				type: "button",
+				autoFocus: true,
+				onClick: () => setArmed(false),
+				children: "Cancel"
+			})]
+		})]
+	})] });
+}
+function MoveManyButton({ titles, disabled, onDone }) {
+	const m = useMenuTrigger();
+	useMoveData(m.open);
+	const mine = titles.filter((t) => !isRemote({ title: t }));
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+		type: "button",
+		...m.triggerProps,
+		title: mine.length ? "Move them to another of your computers. Each goes at its own next pause" : "They run on other computers: move them from there",
+		disabled: disabled || !mine.length,
+		children: [
+			MOVE_TO,
+			" ",
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+				name: "chev-d",
+				size: 12
+			})
+		]
+	}), m.open && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Menu, {
+		...m.menuProps,
+		label: moveManyHead(mine.length),
+		head: {
+			icon: "k-move",
+			title: moveManyHead(mine.length)
+		},
+		entries: moveManyEntries(mine, onDone)
+	})] });
+}
+//#endregion
+//#region src/components/sidebar/SelectionBar.tsx
+var useSelectionPanel = create((set) => ({
+	panel: null,
+	set: (panel) => set({ panel })
+}));
+var why = (title, one, many) => ({
+	title,
+	one,
+	many
+});
+var WORKING = ["is working", "are working"];
+var ASKING = ["is asking you", "are asking you"];
+var ASLEEP = ["is already asleep", "are already asleep"];
+var AWAKE = ["is not asleep", "are not asleep"];
+var PAUSED = ["is paused", "are paused"];
+var ELSEWHERE = ["is on another computer", "are on other computers"];
+var ON_SCREEN = ["is on screen here", "are on screen here"];
+var NOT_WORKING = ["is not working", "are not working"];
+var NOT_RUNNING = ["is not running", "are not running"];
+function judge(inst) {
+	const ctx = actionCtx(inst.title, { inst });
+	return {
+		title: inst.title,
+		state: rowStatus(inst, deriveSessionState(inst)).state,
+		local: !isRemote(inst) && !inst.title.includes("::"),
+		status: String(inst.status || ""),
+		canSleep: !!sessionAction("sleep").enabled(ctx),
+		canWake: !!sessionAction("wake").enabled(ctx),
+		canPause: !!sessionAction("pause").enabled(ctx),
+		sleepWhy: sleepWhy(inst.title)
+	};
+}
+function split(rows, skipOf) {
+	const out = {
+		apply: [],
+		skip: []
+	};
+	for (const r of rows) {
+		const s = skipOf(r);
+		if (s) out.skip.push(s);
+		else out.apply.push(r.title);
+	}
+	return out;
+}
+function sleepApplies(rows) {
+	return split(rows, (r) => {
+		if (r.state === "asleep") return why(r.title, ...ASLEEP);
+		if (r.state === "working") return why(r.title, ...WORKING);
+		if (r.state === "asks") return why(r.title, ...ASKING);
+		if (!r.local) return why(r.title, ...ELSEWHERE);
+		if (r.status === "paused") return why(r.title, ...PAUSED);
+		if (r.sleepWhy) return why(r.title, ...ON_SCREEN);
+		if (!r.canSleep) return why(r.title, ...NOT_RUNNING);
+		return null;
+	});
+}
+function wakeApplies(rows) {
+	return split(rows, (r) => {
+		if (r.state !== "asleep") return why(r.title, ...AWAKE);
+		if (!r.local) return why(r.title, ...ELSEWHERE);
+		if (!r.canWake) return why(r.title, ...PAUSED);
+		return null;
+	});
+}
+function pauseApplies(rows) {
+	return split(rows, (r) => {
+		if (r.state !== "working") return why(r.title, ...NOT_WORKING);
+		if (!r.canPause) return why(r.title, ...PAUSED);
+		return null;
+	});
+}
+function routeApplies(rows) {
+	return split(rows, (r) => r.local ? null : why(r.title, ...ELSEWHERE));
+}
+function skippedLine(skip, name = displayName) {
+	const by = /* @__PURE__ */ new Map();
+	for (const s of skip) by.set(s.one, [...by.get(s.one) || [], s]);
+	const parts = [];
+	for (const group of by.values()) {
+		const names = group.map((s) => name(s.title));
+		const list = names.length === 1 ? names[0] : names.slice(0, -1).join(", ") + " and " + names[names.length - 1];
+		parts.push(list + " " + (group.length === 1 ? group[0].one : group[0].many));
+	}
+	return parts.join(", ");
+}
+function noneLine(lead, skip) {
+	const by = /* @__PURE__ */ new Map();
+	for (const s of skip) by.set(s.one, [...by.get(s.one) || [], s]);
+	const parts = [...by.values()].map((g) => g.length + " " + (g.length === 1 ? g[0].one : g[0].many));
+	return parts.length ? lead + ": " + parts.join(", ") : lead;
+}
+function ofThem(k, n) {
+	return k === n ? n === 1 ? "it" : "all " + n : k + " of them";
+}
+function barTips(n, a, waitRun = false) {
+	const k = (x) => x.apply.length;
+	return {
+		message: n === 1 ? "Write once; it gets it" : "Write once; all " + n + " get it",
+		sleep: k(a.sleep) ? "Puts " + ofThem(k(a.sleep), n) + " to sleep (the ones that are not working). Each wakes on your next message" : noneLine(n === 1 ? "It can't sleep now" : "None of them can sleep now", a.sleep.skip),
+		wake: k(a.wake) ? "Wakes " + ofThem(k(a.wake), n) : noneLine(n === 1 ? "It is not asleep" : "None of them is asleep", a.wake.skip),
+		pause: k(a.pause) ? "Pauses " + ofThem(k(a.pause), n) + " at the end of " + (k(a.pause) === 1 ? "its" : "their") + " turn. Nothing is lost" : noneLine(n === 1 ? "It is not working" : "None of them is working", a.pause.skip),
+		route: k(a.route) ? (waitRun ? "Each waits at that route's first stop for you to press Run" : "Each starts that route at its first stop, at once") + (k(a.route) < n ? " (" + ofThem(k(a.route), n) + ")" : "") : noneLine("They run on other computers: put them on a route there", a.route.skip),
+		close: n === 1 ? "Closes this session. Its branch stays" : "Closes these " + n + " sessions. Their branches stay"
+	};
+}
+function receiptText(got, total, failed, later = []) {
+	const parts = [got + " of " + total + (total === 1 ? " session" : " sessions") + " got it"];
+	if (later.length) parts.push((later.length === 1 ? later[0] : later.slice(0, -1).join(", ") + " and " + later[later.length - 1]) + (later.length === 1 ? " gets it when it can take it" : " get it when they can take it"));
+	if (failed.length) parts.push(failed.map((f) => f.name + ": " + shortWhy(f.why)).join("; "));
+	return parts.join(" · ");
+}
+function shortWhy(msg, max = 80) {
+	const line = firstLine$3(msg) || "no reason given";
+	return line.length > max ? line.slice(0, max - 1).trimEnd() + "…" : line;
+}
+function doneLine(head, skip, name) {
+	return skip.length ? head + " · " + skippedLine(skip, name) : head;
+}
+function bulkEndText(verb, done, total, keptText) {
+	return `${verb} ${done === total ? String(total) : `${done} of ${total}`} ${total === 1 ? "session" : "sessions"}` + (keptText ? " · " + keptText : "");
+}
+function bulkFailText(failed) {
+	return failed.map((f) => f.name + " — " + shortWhy(f.why)).join("; ");
+}
+function closeRisks(rows, stateOf = (i) => rowStatus(i, deriveSessionState(i)).state) {
+	const out = [];
+	for (const i of rows) {
+		const st = stateOf(i);
+		const un = i.diff_stat?.uncommitted;
+		const files = Number(un?.files) || 0;
+		const parts = [];
+		if (st === "working") parts.push("is working: its turn stops");
+		else if (st === "asks") parts.push("is asking you something: the question goes unanswered");
+		if (files > 0) parts.push((parts.length ? "and has " : "has ") + files + (files === 1 ? " file" : " files") + " nobody committed (kept in its folder)");
+		if (parts.length) out.push(displayName(i.title) + " " + parts.join(" "));
+	}
+	return out;
+}
+function unpickedWorkers(picked, all) {
+	const set = new Set(picked);
+	return all.filter((i) => !i.pending && i.parent && set.has(i.parent) && !set.has(i.title)).map((i) => i.title);
+}
+var HIDDEN = ["is already hidden", "are already hidden"];
+var HAS_FOLDER = ["still has its folder", "still have their folders"];
+function hideApplies(rows, hidden) {
+	const apply = [];
+	const skip = [];
+	for (const r of rows) if (hidden.has(r.title)) skip.push(why(r.title, ...HIDDEN));
+	else apply.push(r.title);
+	return {
+		apply,
+		skip
+	};
+}
+function missingApplies(rows) {
+	const apply = [];
+	const skip = [];
+	for (const r of rows) if (r.workspace_missing) apply.push(r.title);
+	else skip.push(why(r.title, ...HAS_FOLDER));
+	return {
+		apply,
+		skip
+	};
+}
+function deleteRisks(rows) {
+	const out = [];
+	for (const i of rows) {
+		if (i.in_place) continue;
+		const files = Number(i.diff_stat?.uncommitted?.files) || 0;
+		const parts = [];
+		if (files > 0) parts.push("has " + files + (files === 1 ? " file" : " files") + " nobody committed");
+		if (i.stage === "committed") parts.push((parts.length ? "and " : "has ") + "commits that were never pushed: they go with its branch");
+		else if ((i.stage === "pushed" || i.stage === "pr") && !i.pr_merged) parts.push((parts.length ? "and " : "has ") + "work that is not merged yet (the pushed copy stays)");
+		if (parts.length) out.push(displayName(i.title) + " " + parts.join(" "));
+	}
+	return out;
+}
+function moreTips(n, a) {
+	const k = (x) => x.apply.length;
+	return {
+		hide: k(a.hide) ? doneLine("Hides " + (k(a.hide) === 1 ? "its pane" : "the panes of " + ofThem(k(a.hide), n)) + " from Terminals; " + (k(a.hide) === 1 ? "it keeps" : "they keep") + " running · Undo", a.hide.skip) : noneLine(n === 1 ? "It is hidden already" : "All of them are hidden already", a.hide.skip),
+		missing: k(a.missing) ? doneLine("Removes " + ofThem(k(a.missing), n) + " from the list: " + (k(a.missing) === 1 ? "its folder is" : "their folders are") + " gone (asks first)", a.missing.skip) : "",
+		delete: (n === 1 ? "Deletes it: its folder and branch go" : "Deletes all " + n + ": their folders and branches go") + ", uncommitted changes included (asks first)"
+	};
+}
+function moreEntries(n, a, run) {
+	const tips = moreTips(n, a);
+	const out = [{
+		id: "more.hide",
+		label: "Hide",
+		sub: tips.hide,
+		disabled: a.hide.apply.length ? void 0 : "hidden already",
+		onSelect: run.hide
+	}, { kind: "group" }];
+	if (a.missing.apply.length) out.push({
+		id: "more.cleanmissing",
+		label: "Delete missing…",
+		icon: "trash",
+		sub: tips.missing,
+		danger: true,
+		onSelect: run.missing
+	});
+	out.push({
+		id: "more.delete",
+		label: "Delete…",
+		icon: "trash",
+		sub: tips.delete,
+		danger: true,
+		onSelect: run.delete
+	});
+	return out;
+}
+var UNDO_MS$3 = 1e4;
+var pauseAtTurnEnd = /* @__PURE__ */ new Set();
+var pauseWatch = null;
+var working = (i) => rowStatus(i, deriveSessionState(i)).state === "working";
+function pauseWhenTurnEnds(titles) {
+	for (const t of titles) pauseAtTurnEnd.add(t);
+	const sweep = () => {
+		const rows = queryClient.getQueryData(["instances"]) || [];
+		for (const t of [...pauseAtTurnEnd]) {
+			const r = rows.find((i) => i.title === t);
+			if (!r) pauseAtTurnEnd.delete(t);
+			else if (!working(r)) {
+				pauseAtTurnEnd.delete(t);
+				pauseSession(t);
+			}
+		}
+		if (!pauseAtTurnEnd.size && pauseWatch) {
+			pauseWatch();
+			pauseWatch = null;
+		}
+	};
+	if (!pauseWatch) pauseWatch = queryClient.getQueryCache().subscribe((ev) => {
+		if (ev?.query?.queryKey?.[0] === "instances") sweep();
+	});
+	sweep();
+}
+async function sendOne(title, text) {
+	holdWorking(title);
+	try {
+		if ((await instApi(title, "/send", { json: {
+			text,
+			dialog_safe: true
+		} }))?.queued) {
+			releaseWorking(title);
+			return QUEUED;
+		}
+		noteSent(title, text);
+		return "";
+	} catch (err) {
+		releaseWorking(title);
+		return errMsg(err);
+	}
+}
+var QUEUED = "\0queued";
+async function messageMany(titles, text) {
+	const t = text.trim();
+	const got = [];
+	const later = [];
+	const failed = [];
+	if (!t || !titles.length) return {
+		got,
+		later,
+		failed
+	};
+	const answers = await Promise.all(titles.map((x) => sendOne(x, t).then((w) => ({
+		x,
+		w
+	}))));
+	for (const a of answers) if (!a.w) got.push(a.x);
+	else if (a.w === QUEUED) later.push(a.x);
+	else failed.push({
+		title: a.x,
+		why: a.w
+	});
+	toast(receiptText(got.length, titles.length, failed.map((f) => ({
+		name: displayName(f.title),
+		why: f.why
+	})), later.map(displayName)), {
+		title: got.length ? "Got it: " + got.map(displayName).join(", ") : void 0,
+		error: !got.length && !later.length,
+		duration: failed.length || later.length ? 8e3 : void 0
+	});
+	return {
+		got,
+		later,
+		failed
+	};
+}
+async function sleepMany(a, n) {
+	const k = (await Promise.all(a.apply.map((t) => sleepSession(t)))).filter(Boolean).length;
+	if (k || a.skip.length) toast(doneLine("Put " + ofThem(k, n) + " to sleep", a.skip));
+}
+async function wakeMany(a, n) {
+	const rows = queryClient.getQueryData(["instances"]) || [];
+	const failed = [];
+	let k = 0;
+	await Promise.all(a.apply.map(async (t) => {
+		const before = rows.find((r) => r.title === t)?.sleeping ?? null;
+		patchInstance(t, { sleeping: null });
+		try {
+			await instApi(t, "/wake", { method: "POST" });
+			forceActivity(t, "idle");
+			k += 1;
+		} catch (err) {
+			if (before) patchInstance(t, { sleeping: before });
+			failed.push({
+				name: displayName(t),
+				why: errMsg(err)
+			});
+		}
+	}));
+	refreshInstances();
+	const head = doneLine("Waking " + ofThem(k, n) + "…", a.skip);
+	toast(failed.length ? head + " · couldn't wake " + bulkFailText(failed) : head, { duration: failed.length ? 8e3 : void 0 });
+}
+function pauseMany(a, n) {
+	pauseWhenTurnEnds(a.apply);
+	const k = a.apply.length;
+	toast(doneLine((k === n && n > 1 ? "All " + n : String(k)) + " will pause at the end of " + (k === 1 ? "its" : "their") + " turn", a.skip));
+}
+function routeManyHead(name, started, waiting, n) {
+	if (!waiting) return "Started " + name + " on " + ofThem(started, n);
+	const k = started + waiting;
+	if (!started) return "Put " + ofThem(k, n) + " on " + name + ". " + (k === 1 ? "It waits" : "Each waits") + " for you to press Run";
+	return "Started " + name + " on " + ofThem(started, n) + " · " + waiting + (waiting === 1 ? " waits" : " wait") + " for you to press Run";
+}
+async function routeMany(a, n, planId, name) {
+	const undos = [];
+	const failed = [];
+	let waiting = 0;
+	await Promise.all(a.apply.map(async (t) => {
+		try {
+			const d = await api("/api/flights/switch", { json: {
+				title: t,
+				plan_id: planId
+			} });
+			if (d?.undo) undos.push(d.undo);
+			if (d?.flight?.state === "ready") waiting += 1;
+		} catch (err) {
+			failed.push({
+				name: displayName(t),
+				why: errMsg(err)
+			});
+		}
+	}));
+	refreshFlights();
+	refreshInstances();
+	const k = a.apply.length - failed.length;
+	let text = doneLine(planId === JUST_THE_AGENT ? ofThem(k, n).replace(/^./, (c) => c.toUpperCase()) + " on " + JUST_THE_AGENT_LABEL : routeManyHead(name, k - waiting, waiting, n), a.skip);
+	if (failed.length) text += " · couldn't start on " + bulkFailText(failed);
+	toast(text, {
+		duration: UNDO_MS$3,
+		error: !k,
+		action: undos.length ? {
+			label: "Undo",
+			ariaLabel: "Undo: put " + sessionsWord(undos.length) + " back on the route " + (undos.length === 1 ? "it was" : "they were") + " on",
+			onClick: () => void Promise.all(undos.map((u) => api("/api/flights/switch", { json: u }).catch(() => null))).then(() => {
+				refreshFlights();
+				refreshInstances();
+			})
+		} : void 0
+	});
+}
+async function closeMany(titles, send = (list) => endMany("close", list)) {
+	const list = titles.slice();
+	if (!list.length) return;
+	const before = beginEnd(list);
+	const request = send(list);
+	let closed = list.slice();
+	const closedToast = (text) => toast(text, {
+		action: {
+			label: "Undo",
+			onClick: () => void request.then(() => reopenClosed$1(closed)),
+			ariaLabel: "Undo closing " + sessionsWord(closed.length)
+		},
+		title: "Reopen them — click to Undo (Ctrl+Shift+T reopens one at a time)",
+		duration: UNDO_MS$3
+	});
+	const said = bulkEndText("Closed", list.length, list.length, null);
+	for (const t of list) rememberClosed(t);
+	closedToast(said);
+	useUi.getState().setBulk(list, false);
+	const res = await request;
+	const done = new Set(res.done);
+	closed = [...list.filter((t) => done.has(t)), ...res.done.filter((t) => !list.includes(t))];
+	const refused = before.filter((b) => !done.has(b.title));
+	for (const b of refused) forgetClosed(b.title);
+	const keptText = keptRunningText({ children: new Array(res.kept).fill("") });
+	if (refused.length || keptText) {
+		retractToast(said);
+		const text = bulkEndText("Closed", res.done.length, list.length, keptText);
+		if (res.done.length) closedToast(text);
+		else toast(text, { duration: keptText ? 5e3 : void 0 });
+	}
+	if (res.failed.length) errorPop("Close failed for " + sessionsWord(res.failed.length), bulkFailText(res.failed.map((f) => ({
+		name: displayName(f.title),
+		why: f.why
+	}))));
+	await Promise.all([endRefused(refused), endSettled(res.done)]);
+}
+function hideMany(a, n) {
+	const hid = a.apply.slice();
+	if (!hid.length) return;
+	const s = useUi.getState();
+	for (const t of hid) {
+		s.setHidden(t, true);
+		if (s.focused === t) s.setFocused(null);
+	}
+	s.setBulk(hid, false);
+	toast("Hid " + sessionsWord(hid.length), {
+		action: {
+			label: "Undo",
+			onClick: () => {
+				const st = useUi.getState();
+				for (const t of hid) st.setHidden(t, false);
+			},
+			ariaLabel: "Undo hiding " + sessionsWord(hid.length)
+		},
+		title: hid.length < n ? doneLine("Hid " + ofThem(hid.length, n), a.skip) : void 0,
+		duration: UNDO_MS$3
+	});
+}
+async function deleteMany(kind, titles) {
+	const list = titles.slice();
+	if (!list.length) return;
+	const before = beginEnd(list);
+	const request = endMany(kind, list);
+	const said = bulkEndText("Deleted", list.length, list.length, null);
+	toast(said);
+	useUi.getState().setBulk(list, false);
+	const res = await request;
+	const done = new Set(res.done);
+	const refused = before.filter((b) => !done.has(b.title));
+	const keptText = keptRunningText({ children: new Array(res.kept).fill("") });
+	if (refused.length || keptText) {
+		retractToast(said);
+		toast(bulkEndText("Deleted", res.done.length, list.length, keptText), { duration: keptText ? 5e3 : void 0 });
+	}
+	if (res.inUse.length) errorPop("Some folders are in use", folderInUseText(res.inUse));
+	const failed = res.failed.filter((f) => !/^Folder in use by /.test(f.why));
+	if (failed.length) errorPop("Delete failed for " + sessionsWord(failed.length), bulkFailText(failed.map((f) => ({
+		name: displayName(f.title),
+		why: f.why
+	}))));
+	await Promise.all([endRefused(refused), endSettled(res.done)]);
+}
+var KEEP_FOCUS$1 = { get current() {
+	if (typeof document === "undefined") return null;
+	const all = document.querySelectorAll(".ui-confirm .ui-dlg-cancel");
+	return all[all.length - 1] ?? null;
+} };
+function BarVerb({ label, tip, off, onPress, id, more, btnRef, ...rest }) {
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Tooltip, {
+		label: tip,
+		children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+			ref: btnRef,
+			type: "button",
+			id,
+			className: "mf-bar-btn mf-selbar-btn" + (off ? " is-off" : ""),
+			"aria-disabled": off || void 0,
+			"aria-description": off ? tip : void 0,
+			onClick: () => {
+				if (!off) onPress();
+			},
+			...rest,
+			children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+				className: "mf-bar-label",
+				children: label
+			}), more && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+				name: "chev-d",
+				size: 12
+			})]
+		})
+	});
+}
+function MessageLine({ titles, anchor, onClose }) {
+	const [text, setText] = (0, import_react.useState)("");
+	const [busy, setBusy] = (0, import_react.useState)(false);
+	const input = (0, import_react.useRef)(null);
+	(0, import_react.useEffect)(() => {
+		const t = setTimeout(() => input.current?.focus(), 0);
+		return () => clearTimeout(t);
+	}, []);
+	const n = titles.length;
+	const send = async () => {
+		if (!text.trim() || busy) return;
+		setBusy(true);
+		await messageMany(titles, text);
+		setBusy(false);
+		onClose();
+	};
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Popover, {
+		title: "Message " + sessionsWord(n),
+		anchor: { ref: anchor },
+		onClose,
+		width: 520,
+		className: "mf-selbar-msg",
+		children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+			className: "mf-selbar-msg-row",
+			children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Field, {
+				value: text,
+				onChange: setText,
+				inputRef: input,
+				label: "Message for the " + sessionsWord(n),
+				placeholder: "One message for " + titles.map(displayName).join(", "),
+				className: "mf-selbar-msg-field",
+				onKeyDown: (e) => {
+					if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
+						e.preventDefault();
+						send();
+					}
+				}
+			}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
+				variant: "primary",
+				size: "sm",
+				disabled: !text.trim() || busy,
+				onClick: () => void send(),
+				kbd: "↵",
+				children: "Send to " + n
+			})]
+		})
+	});
+}
+function RouteMenu({ a, n, anchor, onClose }) {
+	const { data: plans } = useFlightPlans(true);
+	const waitRun = useExperiment("wait-run");
+	const starred = starredRoutes(plans);
+	const entries = [
+		{
+			id: "route." + JUST_THE_AGENT,
+			label: "No route: " + JUST_THE_AGENT_LABEL.toLowerCase(),
+			icon: "stop-agent",
+			shortcut: "0",
+			onSelect: () => void routeMany(a, n, JUST_THE_AGENT, JUST_THE_AGENT_LABEL)
+		},
+		...starred.map((p, i) => ({
+			id: "route." + p.id,
+			label: p.name,
+			icon: "route",
+			shortcut: i < 9 ? String(i + 1) : void 0,
+			onSelect: () => void routeMany(a, n, p.id, p.name)
+		})),
+		{
+			kind: "group",
+			label: (waitRun ? "Each waits at the route's first stop for you to press Run" : "Each starts the route at its first stop now") + " · Undo for 10 s"
+		}
+	];
+	const head = "Put " + sessionsWord(a.apply.length) + " on a route";
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Menu, {
+		label: head,
+		head: {
+			icon: "route",
+			title: head
+		},
+		anchor: { ref: anchor },
+		entries,
+		onClose,
+		width: 300
+	});
+}
+function SelectionBar({ folded }) {
+	const { data: instances = [] } = useInstances();
+	const picked = useUi((s) => s.bulkSelected);
+	const rows = instances.filter((i) => !i.pending && picked.has(i.title));
+	const n = rows.length;
+	(0, import_react.useEffect)(() => {
+		if (!n && useSelectionPanel.getState().panel) useSelectionPanel.getState().set(null);
+	}, [n]);
+	if (!n) return null;
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(SelectionBarView, {
+		rows,
+		instances,
+		folded
+	});
+}
+function SelectionBarView({ rows, instances, folded }) {
+	const panel = useSelectionPanel((s) => s.panel);
+	const setPanel = useSelectionPanel((s) => s.set);
+	const msgBtn = (0, import_react.useRef)(null);
+	const route = useMenuTrigger();
+	const more = useMenuTrigger();
+	const hiddenSet = useUi((s) => s.hidden);
+	const [ask, setAsk] = (0, import_react.useState)(null);
+	const [withWorkers, setWithWorkers] = (0, import_react.useState)(false);
+	const n = rows.length;
+	const waitRun = useExperiment("wait-run");
+	const judged = rows.map(judge);
+	const a = {
+		sleep: sleepApplies(judged),
+		wake: wakeApplies(judged),
+		pause: pauseApplies(judged),
+		route: routeApplies(judged)
+	};
+	const tips = barTips(n, a, waitRun);
+	const m = {
+		hide: hideApplies(rows, hiddenSet),
+		missing: missingApplies(rows)
+	};
+	const missingTitles = m.missing.apply;
+	const titles = rows.map((i) => i.title);
+	const short = folded === "short";
+	const pressClose = () => {
+		const risks = closeRisks(rows);
+		const workers = unpickedWorkers(titles, instances);
+		if (!risks.length && !workers.length) {
+			closeMany(titles);
+			return;
+		}
+		setWithWorkers(false);
+		setAsk({
+			titles,
+			risks,
+			workers
+		});
+		setPanel("close");
+	};
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+		className: "mf-selbar",
+		role: "toolbar",
+		"aria-label": "Act on the " + sessionsWord(n) + " selected",
+		children: [
+			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+				className: "mf-selbar-count",
+				children: [n, " selected"]
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(BarVerb, {
+				id: "selbar-message",
+				label: actionWord("message"),
+				tip: tips.message,
+				btnRef: msgBtn,
+				"aria-haspopup": "dialog",
+				"aria-expanded": panel === "message",
+				onPress: () => setPanel(panel === "message" ? null : "message")
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(BarVerb, {
+				id: "selbar-sleep",
+				label: actionWord("sleep"),
+				tip: tips.sleep,
+				off: !a.sleep.apply.length,
+				onPress: () => void sleepMany(a.sleep, n)
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(BarVerb, {
+				id: "selbar-wake",
+				label: actionWord("wake"),
+				tip: tips.wake,
+				off: !a.wake.apply.length,
+				onPress: () => void wakeMany(a.wake, n)
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(BarVerb, {
+				id: "selbar-pause",
+				label: actionWord("pause"),
+				tip: tips.pause,
+				off: !a.pause.apply.length,
+				onPress: () => pauseMany(a.pause, n)
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+				className: "mf-selbar-move",
+				children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(MoveManyButton, {
+					titles,
+					onDone: () => useUi.getState().setBulkMode(false)
+				})
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(BarVerb, {
+				id: "selbar-route",
+				label: short ? "Route" : "Put on a route",
+				tip: tips.route,
+				off: !a.route.apply.length,
+				more: true,
+				btnRef: route.triggerProps.ref,
+				"aria-haspopup": "menu",
+				"aria-expanded": route.open,
+				onPress: route.triggerProps.onClick
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(BarVerb, {
+				id: "selbar-close",
+				label: "Close",
+				tip: tips.close,
+				onPress: pressClose
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Tooltip, {
+				label: "More for the " + sessionsWord(n) + ": Hide, Delete…",
+				children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+					ref: more.triggerProps.ref,
+					type: "button",
+					id: "selbar-more",
+					className: "mf-bar-btn mf-selbar-btn mf-selbar-more",
+					"aria-label": "More for the " + sessionsWord(n),
+					"aria-haspopup": "menu",
+					"aria-expanded": more.open,
+					onClick: more.triggerProps.onClick,
+					children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+						name: "more",
+						size: 16
+					})
+				})
+			}),
+			!short && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+				className: "mf-selbar-hint",
+				children: "Esc clears"
+			}),
+			panel === "message" && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(MessageLine, {
+				titles,
+				anchor: msgBtn,
+				onClose: () => setPanel(null)
+			}),
+			route.open && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(RouteMenu, {
+				a: a.route,
+				n,
+				anchor: route.triggerProps.ref,
+				onClose: route.close
+			}),
+			more.open && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Menu, {
+				label: "More for the " + sessionsWord(n),
+				anchor: { ref: more.triggerProps.ref },
+				entries: moreEntries(n, m, {
+					hide: () => hideMany(m.hide, n),
+					missing: () => setPanel("cleanmissing"),
+					delete: () => setPanel("delete")
+				}),
+				onClose: more.close,
+				width: 320
+			}),
+			panel === "delete" && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Confirm, {
+				title: "Delete " + sessionsWord(n) + "?",
+				body: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [deleteManyConfirmText(rows), deleteRisks(rows).length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("ul", {
+					className: "mf-selbar-risks",
+					children: deleteRisks(rows).map((r) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("li", { children: [r, "."] }, r))
+				})] }),
+				verb: "Delete " + sessionsWord(n),
+				destructive: true,
+				initialFocus: KEEP_FOCUS$1,
+				onCancel: () => setPanel(null),
+				onConfirm: () => {
+					setPanel(null);
+					deleteMany("delete", titles);
+				}
+			}),
+			panel === "cleanmissing" && missingTitles.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Confirm, {
+				title: "Delete " + sessionsWord(missingTitles.length) + " whose folder is gone?",
+				body: (missingTitles.length === 1 ? displayName(missingTitles[0]) + " is" : missingTitles.map(displayName).join(", ") + " are") + " removed from the list." + (m.missing.skip.length ? " " + skippedLine(m.missing.skip) + (m.missing.skip.length === 1 ? ", so it stays." : ", so they stay.") : ""),
+				verb: "Delete " + sessionsWord(missingTitles.length),
+				destructive: true,
+				initialFocus: KEEP_FOCUS$1,
+				onCancel: () => setPanel(null),
+				onConfirm: () => {
+					setPanel(null);
+					deleteMany("cleanmissing", missingTitles);
+				}
+			}),
+			panel === "close" && ask && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Confirm, {
+				title: "Close " + sessionsWord(ask.titles.length) + "?",
+				body: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [ask.risks.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("ul", {
+					className: "mf-selbar-risks",
+					children: ask.risks.map((r) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("li", { children: [r, "."] }, r))
+				}), (ask.titles.length === 1 ? "Its branch stays" : "Their branches stay") + " on disk. One Undo brings " + (ask.titles.length === 1 ? "it" : "them all") + " back."] }),
+				verb: "Close " + sessionsWord(ask.titles.length + (withWorkers ? ask.workers.length : 0)),
+				destructive: true,
+				onCancel: () => {
+					setAsk(null);
+					setPanel(null);
+				},
+				onConfirm: () => {
+					const go = withWorkers ? [...ask.titles, ...ask.workers] : ask.titles;
+					setAsk(null);
+					setPanel(null);
+					closeMany(go);
+				},
+				children: ask.workers.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
+					className: "mf-selbar-workers",
+					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
+						type: "checkbox",
+						checked: withWorkers,
+						onChange: (e) => setWithWorkers(e.target.checked)
+					}), " Also close " + (ask.workers.length === 1 ? "the 1 worker" : "their " + ask.workers.length + " workers") + " (otherwise " + (ask.workers.length === 1 ? "it keeps" : "they keep") + " running as sessions of their own)"]
+				})
+			})
+		]
+	});
+}
+registerBarItem({
+	id: "lower.selection",
+	bar: "lower",
+	zone: "middle",
+	order: 5,
+	label: "The selection bar",
+	view: ["terminals", "session"],
+	render: SelectionBar,
+	foldAs: {
+		step: FOLD.lowerMiddle,
+		to: "short"
+	}
+});
+//#endregion
+//#region src/components/grid/TeamTab.tsx
+function fetchTeam(lead, light = false) {
+	return instApi(lead, "/team" + (light ? "?light=1" : ""));
+}
+var workersWord = (n) => n + (n === 1 ? " worker" : " workers");
+function changedByWords(by, nameOf = displayName) {
+	if (by.length < 2) return "";
+	const names = by.map(nameOf);
+	return "changed by " + names.slice(0, -1).join(", ") + " and " + names[names.length - 1];
+}
+function leftLine(left, nameOf = displayName) {
+	return left.map((l) => nameOf(l.title) + " " + l.why).join(". ");
+}
+function closeAskWords(leadName, n) {
+	const them = workersWord(n);
+	return {
+		title: "Close " + leadName + ", and its " + them + "?",
+		only: {
+			label: "Close the lead only",
+			sub: "Its " + them + (n === 1 ? " keeps running as a session of its own" : " keep running as sessions of their own")
+		},
+		all: {
+			label: "Close the lead and its " + them,
+			sub: (n === 1 ? "Both close" : "All " + (n + 1) + " close") + ". One Undo brings them back"
+		}
+	};
+}
+function teamStatesLine(workers, stateOf = workerState) {
+	const chips = teamChips(workers, stateOf);
+	if (!chips.length) return "";
+	return chips.map((c) => c.titles.length + " " + stateWord$1(c.state).toLowerCase()).join(", ");
+}
+var useTeamPausing = create((set, get) => ({
+	pausing: /* @__PURE__ */ new Set(),
+	set: (_lead, titles, members) => {
+		const next = new Set(get().pausing);
+		for (const m of members) next.delete(m);
+		for (const t of titles) next.add(t);
+		set({ pausing: next });
+	}
+}));
+function rowsNow() {
+	return queryClient.getQueryData(["instances"]) || [];
+}
+function teamTitles(lead, list = rowsNow()) {
+	return [lead, ...liveWorkersOf(lead, list)];
+}
+var isGuest$1 = () => !!queryClient.getQueryData(["config"])?.guest;
+async function pauseTeam(lead) {
+	try {
+		const r = await instApi(lead, "/team/pause", { method: "POST" });
+		useTeamPausing.getState().set(lead, r.pausing || [], teamTitles(lead));
+		const n = (r.pausing || []).length;
+		const head = n ? (n === 1 ? displayName(r.pausing[0]) + " pauses" : n + " of the team pause") + " at the end of " + (n === 1 ? "its" : "their") + " turn. Nothing is lost" : "Nobody in the team is working: nothing to pause";
+		const left = leftLine(r.left || []);
+		toast(head + (left ? " · " + left : ""), { duration: left ? 8e3 : void 0 });
+		if (r.failed?.length) errorPop("Pause failed for " + workersWord(r.failed.length), r.failed.map((f) => displayName(f.title) + " — " + f.why).join("; "));
+	} catch (err) {
+		errorPop("Pause team failed", errMsg(err));
+	}
+	refreshInstances();
+}
+async function resumeTeam(lead) {
+	try {
+		const r = await instApi(lead, "/team/resume", { method: "POST" });
+		useTeamPausing.getState().set(lead, [], teamTitles(lead));
+		toast((r.resumed || []).length + (r.kept_going || []).length ? "The team goes on: " + [...r.resumed || [], ...r.kept_going || []].map(displayName).join(", ") : "Nobody in the team was paused");
+		if (r.failed?.length) errorPop("Resume failed for " + workersWord(r.failed.length), r.failed.map((f) => displayName(f.title) + " — " + f.why).join("; "));
+	} catch (err) {
+		errorPop("Resume team failed", errMsg(err));
+	}
+	refreshInstances();
+}
+function messageTeam(lead) {
+	const ui = useUi.getState();
+	ui.setBulkMode(false);
+	ui.setBulk(teamTitles(lead), true);
+	useSelectionPanel.getState().set("message");
+}
+function openTeamTab(lead) {
+	selectSession(lead, { open: true });
+	useUi.getState().setLastTab(lead, "thread");
+}
+async function closeTeam(lead) {
+	const titles = teamTitles(lead);
+	let left = [];
+	await closeMany(titles, async (list) => {
+		const out = {
+			done: [],
+			kept: 0,
+			inUse: [],
+			failed: []
+		};
+		try {
+			const r = await instApi(lead, "/team/close", { method: "POST" });
+			for (const e of r.ended || []) if (e?.title) out.done.push(e.title);
+			for (const [t, why] of Object.entries(r.failed || {})) out.failed.push({
+				title: t,
+				why: String(why)
+			});
+			left = r.left || [];
+			const said = /* @__PURE__ */ new Set([...out.done, ...out.failed.map((f) => f.title)]);
+			for (const t of list) if (!said.has(t)) out.failed.push({
+				title: t,
+				why: left.find((l) => l.title === t)?.why || "it was not closed"
+			});
+		} catch (err) {
+			const why = err instanceof ApiError ? errMsg(err) : String(err);
+			for (const t of list) out.failed.push({
+				title: t,
+				why
+			});
+		}
+		return out;
+	});
+	if (left.length) toast(leftLine(left), { duration: 8e3 });
+}
+function teamMenuEntries(lead, list, opts = {}) {
+	const members = list.filter((i) => i.title === lead || i.parent === lead && !i.pending);
+	const working = members.filter((i) => workerState(i) === "working" && !opts.pausing?.has(i.title));
+	const stopped = members.filter((i) => i.status === "paused" || opts.pausing?.has(i.title));
+	const open = opts.openTab || (() => openTeamTab(lead));
+	if (opts.guest) return [{
+		id: "team-open",
+		label: "The team’s result",
+		icon: "diff",
+		onSelect: open
+	}];
+	const out = [{
+		id: "team-pause",
+		label: "Pause team",
+		icon: "pause",
+		sub: "Each one working stops at the end of its turn. Nothing is lost",
+		disabled: working.length ? void 0 : "nobody is working",
+		onSelect: () => void pauseTeam(lead)
+	}];
+	if (stopped.length) out.push({
+		id: "team-resume",
+		label: "Resume team",
+		icon: "play",
+		sub: (stopped.length === 1 ? "1 is paused" : stopped.length + " are paused") + " or about to pause",
+		onSelect: () => void resumeTeam(lead)
+	});
+	out.push({
+		id: "team-message",
+		label: "Message the team…",
+		icon: "send",
+		onSelect: () => messageTeam(lead)
+	}, {
+		id: "team-result",
+		label: "The team’s result",
+		icon: "diff",
+		onSelect: open
+	}, { kind: "group" }, {
+		id: "team-close",
+		label: "Close the team…",
+		icon: "x",
+		danger: true,
+		onSelect: () => setTeamCloseAsk(lead)
+	});
+	return out;
+}
+function withTeamItem(model, inst) {
+	const lead = inst.title || "";
+	if (!lead || inst.pending || lead.includes("::")) return model;
+	const list = instances$2();
+	const n = liveWorkersOf(lead, list).length;
+	if (!n || !model.groups.length) return model;
+	const item = {
+		key: "team",
+		label: "Team · " + workersWord(n),
+		icon: "flock",
+		submenu: teamMenuEntries(lead, list, {
+			pausing: useTeamPausing.getState().pausing,
+			guest: isGuest$1()
+		}),
+		run: () => openTeamTab(lead)
+	};
+	const at = Math.max(0, model.groups.findIndex((g) => g.id === "session"));
+	return {
+		...model,
+		groups: model.groups.map((g, i) => i === at && g.id !== "danger" ? {
+			...g,
+			items: [...g.items, item]
+		} : g)
+	};
+}
+function TeamCloseAsk() {
+	const lead = (0, import_react.useSyncExternalStore)(subscribeTeamCloseAsk, teamCloseAsk, teamCloseAsk);
+	if (!lead) return null;
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(TeamCloseDialog, {
+		lead,
+		onDone: () => setTeamCloseAsk(null)
+	}, lead);
+}
+function TeamCloseDialog({ lead, onDone }) {
+	const { data: list = [] } = useInstances();
+	const workers = list.filter((i) => i.parent === lead && !i.pending);
+	const [left, setLeft] = (0, import_react.useState)([]);
+	(0, import_react.useEffect)(() => {
+		let live = true;
+		fetchTeam(lead, true).then((v) => live && setLeft(v.left || [])).catch(() => void 0);
+		return () => {
+			live = false;
+		};
+	}, [lead]);
+	const leftOut = new Set(left.map((l) => l.title));
+	const closing = workers.filter((w) => !leftOut.has(w.title));
+	const n = closing.length;
+	const w = closeAskWords(displayName(lead), n);
+	const states = teamStatesLine(workers);
+	const leadRow = list.find((i) => i.title === lead);
+	const risks = closeRisks([...leadRow ? [leadRow] : [], ...closing]);
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(Dialog, {
+		size: "M",
+		className: "team-close",
+		title: w.title,
+		purpose: (states ? "Its workers: " + states + ". " : "") + "Branches always stay, and Recently closed brings any of them back.",
+		onCancel: onDone,
+		children: [
+			risks.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("ul", {
+				className: "team-close-risks",
+				children: risks.map((r) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("li", { children: [r, "."] }, r))
+			}),
+			left.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
+				className: "team-close-left",
+				children: [leftLine(left), "."]
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+				className: "team-close-acts",
+				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+					type: "button",
+					className: "team-close-btn",
+					onClick: () => {
+						onDone();
+						closeSession(lead, { leadOnly: true });
+					},
+					children: [
+						/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+							name: "x",
+							size: 14
+						}),
+						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+							className: "team-close-label",
+							children: w.only.label
+						}),
+						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+							className: "team-close-sub",
+							children: w.only.sub
+						})
+					]
+				}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+					type: "button",
+					className: "team-close-btn",
+					onClick: () => {
+						onDone();
+						closeTeam(lead);
+					},
+					children: [
+						/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+							name: "flock",
+							size: 14
+						}),
+						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+							className: "team-close-label",
+							children: w.all.label
+						}),
+						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+							className: "team-close-sub",
+							children: w.all.sub
+						})
+					]
+				})]
+			})
+		]
+	});
+}
+var REPORT_MAX = 160;
+function reportLine(r) {
+	if (!r) return "";
+	const s = r.summary.replace(/\s+/g, " ").trim();
+	const head = "Reported " + r.status;
+	if (!s) return head;
+	return head + ": " + (s.length > REPORT_MAX ? s.slice(0, 159).trimEnd() + "…" : s);
+}
+function TeamTab({ title, active }) {
+	const { data: list = [] } = useInstances();
+	const { data: config } = useConfig();
+	const guest = !!config?.guest;
+	const oneList = useOneList();
+	const workers = list.filter((i) => i.parent === title && !i.pending);
+	const { data: view, isLoading, error } = useQuery({
+		queryKey: [
+			"team",
+			title,
+			workers.map((w) => [
+				w.title,
+				w.status,
+				w.activity,
+				w.diff_stat?.files ?? "",
+				w.last_report?.ts ?? ""
+			].join(":")).join("|")
+		],
+		queryFn: () => fetchTeam(title),
+		enabled: active,
+		staleTime: 3e3,
+		placeholderData: (prev) => prev
+	});
+	(0, import_react.useEffect)(() => {
+		if (view) useTeamPausing.getState().set(title, view.pausing || [], [title, ...view.workers.map((w) => w.title)]);
+	}, [view, title]);
+	const pausing = useTeamPausing((s) => s.pausing);
+	const byTitle = new Map((view?.workers || []).map((w) => [w.title, w]));
+	const cardOf = (t) => (oneList?.cards || []).find((c) => c.session?.title === t) || null;
+	const states = teamStatesLine(workers);
+	const working = [title, ...workers.map((w) => w.title)].some((t) => {
+		const row = list.find((i) => i.title === t);
+		return row && workerState(row) === "working" && !pausing.has(t);
+	});
+	const stopped = [title, ...workers.map((w) => w.title)].some((t) => pausing.has(t) || list.find((i) => i.title === t)?.status === "paused");
+	const changes = view?.changes || [];
+	const shared = changes.filter((c) => c.by.length > 1);
+	const filesIn = new Set(changes.flatMap((c) => c.by)).size;
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+		className: "team-tab",
+		role: "region",
+		"aria-label": "The team of " + displayName(title),
+		children: [
+			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+				className: "team-head",
+				children: [
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("b", { children: workersWord(workers.length) }),
+					states && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+						className: "team-muted",
+						children: states
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "team-grow" }),
+					!guest && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
+						stopped && !working ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
+							size: "sm",
+							icon: "play",
+							onClick: () => void resumeTeam(title),
+							title: "The paused ones start again",
+							children: "Resume team"
+						}) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
+							size: "sm",
+							icon: "pause",
+							disabled: !working,
+							onClick: () => void pauseTeam(title),
+							title: working ? "Each one working stops at the end of its turn. Nothing is lost" : "Nobody in the team is working",
+							children: "Pause team"
+						}),
+						/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
+							size: "sm",
+							onClick: () => messageTeam(title),
+							children: "Message the team…"
+						}),
+						/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
+							size: "sm",
+							onClick: () => setTeamCloseAsk(title),
+							title: "Close the lead, with or without its workers",
+							children: actionWord("close") + "…"
+						})
+					] })
+				]
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("ul", {
+				className: "team-list",
+				children: [workers.map((w) => {
+					const st = workerState(w);
+					const tw = byTitle.get(w.title);
+					const card = cardOf(w.title);
+					const files = tw?.files.length ?? 0;
+					const line = card ? card.headline : reportLine(tw?.report || null) || (w.last_prompt || w.task || "").split("\n")[0];
+					return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("li", {
+						className: "team-row",
+						children: [
+							/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+								name: STATES[chipStateOf(st)].icon,
+								size: 16,
+								label: stateWord$1(st)
+							}),
+							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+								type: "button",
+								className: "team-name",
+								onClick: () => selectSession(w.title, { open: true }),
+								title: "Open " + displayName(w.title),
+								children: displayName(w.title)
+							}),
+							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+								className: "team-line",
+								title: line,
+								children: line
+							}),
+							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+								className: "team-muted team-files",
+								children: tw ? files ? files + (files === 1 ? " file" : " files") : "no changes yet" : ""
+							}),
+							card ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
+								size: "sm",
+								onClick: () => openNeedsYouAt(w.title),
+								children: "Open its card"
+							}) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {})
+						]
+					}, w.title);
+				}), (view?.left || []).map((l) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("li", {
+					className: "team-row team-row-left",
+					children: [
+						/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+							name: "device",
+							size: 16
+						}),
+						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+							className: "team-name-plain",
+							children: displayName(l.title)
+						}),
+						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+							className: "team-line",
+							children: l.why
+						}),
+						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {}),
+						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {})
+					]
+				}, l.title))]
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+				className: "team-head team-head-changes",
+				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("b", { children: "The team’s changes" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+					className: "team-muted",
+					children: view ? changes.length + (changes.length === 1 ? " file" : " files") + (filesIn ? " across " + filesIn + (filesIn === 1 ? " session" : " sessions") : "") : isLoading ? "Reading their changes…" : ""
+				})]
+			}),
+			error ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+				className: "team-muted",
+				children: "Couldn’t read the team’s changes: " + errMsg(error)
+			}) : null,
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("ul", {
+				className: "team-changes",
+				children: changes.map((c) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("li", {
+					className: "team-change" + (c.by.length > 1 ? " is-shared" : ""),
+					children: [
+						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+							className: "team-path",
+							title: c.path,
+							children: c.path
+						}),
+						c.by.length > 1 ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+							className: "team-fact",
+							children: [
+								/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+									name: "merge",
+									size: 12
+								}),
+								" ",
+								changedByWords(c.by)
+							]
+						}) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+							className: "team-muted",
+							children: displayName(c.by[0])
+						}),
+						/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+							className: "team-muted team-count",
+							children: [
+								"+",
+								c.added,
+								" −",
+								c.removed
+							]
+						})
+					]
+				}, c.path))
+			}),
+			shared.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
+				className: "team-muted team-note",
+				children: [shared.length === 1 ? "1 file is changed by two of them." : shared.length + " files are changed by two of them.", " Whichever lands second has to be redone on top of the first."]
+			})
+		]
+	});
+}
+//#endregion
 //#region src/components/sidebar/verifyMenu.ts
 function canStartVerify(inst) {
 	if (!inst.title || inst.workspace_missing || inst.peer_share || inst.device || inst.pending) return false;
@@ -100465,7 +102537,7 @@ function withVerifyItem(model, inst) {
 	};
 }
 function sessionMenu(...args) {
-	return withPrReviewItem(withVerifyItem(sessionMenu$1(...args), args[0]), args[0]);
+	return withTeamItem(withPrReviewItem(withVerifyItem(sessionMenu$1(...args), args[0]), args[0]), args[0]);
 }
 //#endregion
 //#region src/components/presence/Presence.tsx
@@ -104951,7 +107023,7 @@ var SidebarRow = (0, import_react.memo)(function SidebarRow({ inst, idx, numbere
 	const lchip = isLead ? leadChip(leadRun) : null;
 	const lline = isLead ? leadLine(leadRun) : null;
 	const roll = kids.length && !pending && !isLead ? rollup(kids, nameOf, effectiveActivity) : null;
-	const folded = useFamilyOpen((s) => !s.opened.has(title));
+	const folded = useFamilyOpen((s) => isFamilyFolded(title, s.opened, kids.length, s.folded));
 	const foldNeeds = folded && fold ? fold.needs : [];
 	const foldBtn = kids.length && !pending ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
 		type: "button",
@@ -104959,7 +107031,7 @@ var SidebarRow = (0, import_react.memo)(function SidebarRow({ inst, idx, numbere
 		"aria-expanded": !folded,
 		title: folded ? `Show its ${workersText(kids.length)} in the sidebar` : `Fold its ${workersText(kids.length)} away — they keep running`,
 		onMouseDown: (e) => e.stopPropagation(),
-		onClick: (e) => act(() => useFamilyOpen.getState().toggle(title), e),
+		onClick: (e) => act(() => useFamilyOpen.getState().toggle(title, kids.length), e),
 		onDoubleClick: (e) => e.stopPropagation(),
 		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 			className: "fold-caret",
@@ -104987,7 +107059,7 @@ var SidebarRow = (0, import_react.memo)(function SidebarRow({ inst, idx, numbere
 			"aria-expanded": !folded,
 			"aria-label": (folded ? "Show its " : "Fold away its ") + workersText(kids.length),
 			onMouseDown: (e) => e.stopPropagation(),
-			onClick: (e) => act(() => useFamilyOpen.getState().toggle(title), e),
+			onClick: (e) => act(() => useFamilyOpen.getState().toggle(title, kids.length), e),
 			onDoubleClick: (e) => e.stopPropagation(),
 			children: [
 				/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
@@ -105535,6 +107607,11 @@ var SidebarRow = (0, import_react.memo)(function SidebarRow({ inst, idx, numbere
 					showWord && !editing && status.word && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 						className: "row-word",
 						children: status.word
+					}),
+					kids.length > 0 && !pending && !editing && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(TeamChips, {
+						workers: kids,
+						nameOf,
+						onOpen: (t, e) => act(() => selectSession(t), e)
 					}),
 					flockBtn,
 					/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
@@ -106620,1271 +108697,6 @@ function SidebarResizer() {
 		}
 	});
 }
-//#endregion
-//#region src/components/sidebar/railPin.ts
-function foldFamilies(list, opened, focused, needs) {
-	const kept = hideFoldedFamilies(list.map((e) => ({
-		key: e.key,
-		inst: e.inst ? {
-			title: e.inst.title,
-			parent: e.inst.parent
-		} : void 0,
-		e
-	})), (p) => isFamilyFolded(p, opened), focused);
-	const keep = new Set(kept.map((x) => x.key));
-	const out = list.filter((e) => keep.has(e.key) || !!e.inst && needs.has(e.key));
-	return out.length === list.length ? list : out;
-}
-function familyMarksOf(list, opened, needs) {
-	return familyMarks(list.map((e) => ({
-		key: e.key,
-		inst: e.inst ? {
-			title: e.inst.title,
-			parent: e.inst.parent
-		} : void 0
-	})), opened, needs);
-}
-function remoteKids(rows) {
-	const byDevice = /* @__PURE__ */ new Map();
-	for (const r of rows) {
-		if (!r.device) continue;
-		if (!byDevice.has(r.device)) byDevice.set(r.device, /* @__PURE__ */ new Set());
-		byDevice.get(r.device).add(r.title);
-	}
-	const out = /* @__PURE__ */ new Map();
-	for (const r of rows) {
-		const p = r.parent || "";
-		if (!r.device || !p || p === r.title || !byDevice.get(r.device)?.has(p)) continue;
-		if (!out.has(p)) out.set(p, []);
-		out.get(p).push(r);
-	}
-	return out;
-}
-function pinsFor(mode, needs, o) {
-	if (mode === "needs_you" || mode === "fleet" || o.sectionFolded) return needs;
-	const out = /* @__PURE__ */ new Set();
-	for (const k of needs) if (o.inFoldedGroup(k)) out.add(k);
-	return out;
-}
-function pinNeedsYou(list, needs) {
-	const byKey = new Map(list.map((e) => [e.key, e]));
-	const parentOf = (e) => {
-		const p = e.inst?.parent || "";
-		return p && p !== e.key && byKey.has(p) ? p : "";
-	};
-	const lift = /* @__PURE__ */ new Set();
-	for (const e of list) {
-		if (!e.inst || !needs.has(e.key)) continue;
-		lift.add(e.key);
-		const seen = /* @__PURE__ */ new Set([e.key]);
-		for (let p = parentOf(e); p && !seen.has(p); p = parentOf(byKey.get(p))) {
-			seen.add(p);
-			lift.add(p);
-		}
-	}
-	if (!lift.size) return {
-		pinned: [],
-		rest: list
-	};
-	for (let grew = true; grew;) {
-		grew = false;
-		for (const e of list) {
-			const p = parentOf(e);
-			if (e.inst && p && lift.has(p) && !lift.has(e.key)) {
-				lift.add(e.key);
-				grew = true;
-			}
-		}
-	}
-	const topOf = (e) => {
-		const seen = /* @__PURE__ */ new Set([e.key]);
-		let at = e;
-		for (let p = parentOf(at); p && lift.has(p) && !seen.has(p); p = parentOf(at)) {
-			seen.add(p);
-			at = byKey.get(p);
-		}
-		return at.key;
-	};
-	const kidsOf = /* @__PURE__ */ new Map();
-	const roots = [];
-	for (const e of list) {
-		if (!lift.has(e.key)) continue;
-		const top = topOf(e);
-		if (!roots.includes(top)) roots.push(top);
-		const p = parentOf(e);
-		if (p && lift.has(p) && e.key !== top) {
-			if (!kidsOf.has(p)) kidsOf.set(p, []);
-			kidsOf.get(p).push(e);
-		}
-	}
-	const pinned = [];
-	const walk = (key, seen) => {
-		if (seen.has(key)) return;
-		seen.add(key);
-		pinned.push(byKey.get(key));
-		for (const k of kidsOf.get(key) || []) walk(k.key, seen);
-	};
-	const seen = /* @__PURE__ */ new Set();
-	for (const r of roots) walk(r, seen);
-	return {
-		pinned,
-		rest: list.filter((e) => !seen.has(e.key))
-	};
-}
-var QUIET_FOLD_MIN_ROWS = 8;
-var QUIET_FOLD_MIN_QUIET = 3;
-function foldQuiet(list, opts) {
-	if ((opts.total ?? list.length) < QUIET_FOLD_MIN_ROWS) return {
-		list,
-		quiet: 0
-	};
-	const foldable = (e) => !!e.inst && !opts.needs.has(e.key) && e.key !== opts.focused && !e.inst.run && !e.inst.parent && !opts.parents.has(e.key) && (!opts.tone || opts.tone(e) === "quiet") && opts.isQuiet(e);
-	const quiet = list.filter(foldable);
-	if (quiet.length < QUIET_FOLD_MIN_QUIET) return {
-		list,
-		quiet: 0
-	};
-	if (opts.open) return {
-		list,
-		quiet: quiet.length
-	};
-	const gone = new Set(quiet.map((e) => e.key));
-	return {
-		list: list.filter((e) => !gone.has(e.key)),
-		quiet: quiet.length
-	};
-}
-function quietText(n, open) {
-	return open ? "Fold " + n + " quiet" : "+" + n + " quiet";
-}
-function deviceTitle(host, self) {
-	if (self) {
-		const h = String(host || "").trim();
-		return h ? "This computer (" + h + ")" : "This computer";
-	}
-	return String(host || "").trim() || "Another computer";
-}
-function deviceCounts$1(total, needs) {
-	return {
-		total: String(total),
-		needs: needs > 0 ? needs + (needs === 1 ? " needs you" : " need you") : ""
-	};
-}
-function farNeedsText(f) {
-	const n = f.titles.length;
-	return n + (n === 1 ? " needs you" : " need you") + " on " + f.label;
-}
-function farNeedsTip(f, nameOf) {
-	return f.titles.map(nameOf).join(", ") + " on " + f.label + " — out of sight in the list. Click to show.";
-}
-function farName(title, aliases) {
-	if (aliases[title]) return aliases[title];
-	const at = title.lastIndexOf("::");
-	return at >= 0 ? title.slice(at + 2) : title;
-}
-var QUIET_OPEN_KEY = "mf_quietopen";
-function loadQuietOpen() {
-	try {
-		const raw = typeof localStorage === "undefined" ? null : localStorage.getItem(QUIET_OPEN_KEY);
-		const v = raw ? JSON.parse(raw) : [];
-		return new Set(Array.isArray(v) ? v.filter((x) => typeof x === "string") : []);
-	} catch {
-		return /* @__PURE__ */ new Set();
-	}
-}
-function saveQuietOpen(s) {
-	try {
-		localStorage.setItem(QUIET_OPEN_KEY, JSON.stringify([...s]));
-	} catch {}
-}
-var RAIL_EMPTY_TEXT = "No sessions yet — New (Alt+N) starts one.";
-//#endregion
-//#region src/components/sidebar/DeviceGroups.tsx
-function dropMarks(targets) {
-	const out = /* @__PURE__ */ new Map();
-	for (const t of targets) out.set(t.key, t.why ? {
-		can: false,
-		info: t.why
-	} : {
-		can: true,
-		info: t.room || "can take it"
-	});
-	return out;
-}
-function draggedSession(dragging) {
-	if (!dragging || dragging.startsWith("\0") || isRemote({ title: dragging })) return "";
-	return dragging;
-}
-function useDropMarks(dragging, insts) {
-	const title = draggedSession(dragging);
-	const inst = title ? insts.find((i) => i.title === title) ?? null : null;
-	useMoveData(!!inst, inst);
-	if (!inst) return {
-		marks: /* @__PURE__ */ new Map(),
-		targets: []
-	};
-	const decision = queryClient.getQueryData(["placement-move-decide", inst.title]) ?? null;
-	const targets = moveTargets({
-		computers: cachedComputers(),
-		decision
-	});
-	return {
-		marks: dropMarks(targets),
-		targets
-	};
-}
-function dropTitles(title, selected) {
-	return (selected.has(title) ? [title, ...[...selected].filter((t) => t !== title)] : [title]).filter((t) => !isRemote({ title: t }) && !t.startsWith("\0"));
-}
-function useDropLine(mark, onDrop, key) {
-	const [over, setOver] = (0, import_react.useState)(false);
-	const depth = (0, import_react.useRef)(0);
-	if (!mark) {
-		depth.current = 0;
-		return {
-			className: "",
-			title: "",
-			handlers: {}
-		};
-	}
-	const ours = (ev) => mark.can && ev.dataTransfer.types.includes(ROW_MIME);
-	return {
-		className: " is-drop" + (mark.can ? "" : " is-cant") + (over ? " is-over" : ""),
-		title: mark.info,
-		handlers: {
-			onDragEnter: (ev) => {
-				if (!ours(ev)) return;
-				depth.current += 1;
-				if (!over) setOver(true);
-			},
-			onDragOver: (ev) => {
-				if (!mark.can) return;
-				if (!ev.dataTransfer.types.includes(ROW_MIME)) return;
-				ev.preventDefault();
-				ev.dataTransfer.dropEffect = "move";
-				if (!over) setOver(true);
-			},
-			onDragLeave: (ev) => {
-				if (!ours(ev)) return;
-				depth.current = Math.max(0, depth.current - 1);
-				if (depth.current === 0) setOver(false);
-			},
-			onDrop: (ev) => {
-				depth.current = 0;
-				setOver(false);
-				if (!mark.can || !ev.dataTransfer.types.includes(ROW_MIME)) return;
-				ev.preventDefault();
-				const title = ev.dataTransfer.getData(ROW_MIME);
-				if (title && key) (onDrop || dropOn(key))(title);
-			}
-		}
-	};
-}
-function dropOn(key) {
-	return (title) => {
-		const name = cachedComputers().find((c) => c.key === key)?.name || key;
-		const s = useUi.getState();
-		for (const t of dropTitles(title, s.bulkSelected)) requestMove(t, key, name);
-	};
-}
-function DropLines({ targets, marks, drawn }) {
-	const shown = targets.filter((t) => !drawn.has(t.key));
-	if (!shown.length) return null;
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_jsx_runtime.Fragment, { children: shown.map((t) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)(DropLine, {
-		target: t,
-		mark: marks.get(t.key)
-	}, t.key)) });
-}
-function DropLine({ target, mark }) {
-	const d = useDropLine(mark, void 0, target.key);
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("li", {
-		className: "device-group drop-line" + d.className,
-		"data-device": target.key,
-		"data-drop": target.key,
-		title: d.title,
-		"aria-label": target.name + ", " + mark.info,
-		...d.handlers,
-		children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
-			className: "dev-toggle",
-			"aria-hidden": "true",
-			children: [
-				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-					className: "dev-caret",
-					children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
-						name: "device",
-						size: 12
-					})
-				}),
-				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-					className: "dev-name",
-					children: target.name
-				}),
-				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-					className: "dev-dropinfo",
-					children: mark.info
-				})
-			]
-		})
-	});
-}
-function idleHere(insts) {
-	return insts.filter((i) => !isRemote(i)).filter((i) => deriveSessionState(i).state === "idle").map((i) => i.title);
-}
-function sessionsMenuEntries(idle, hasOthers) {
-	const none = idle.length ? void 0 : "none is idle";
-	const out = [];
-	if (hasOthers) out.push({
-		id: "move-idle",
-		label: MOVE_TO.replace(/^Move/, "Move idle sessions"),
-		icon: "k-move",
-		disabled: none,
-		submenu: none ? void 0 : moveManyEntries(idle)
-	});
-	out.push({
-		id: "sleep-idle",
-		label: "Sleep idle sessions",
-		icon: "moon",
-		disabled: none,
-		detail: idle.length ? String(idle.length) : void 0,
-		onSelect: () => idle.forEach((t) => void sleepSession(t))
-	});
-	return out;
-}
-function DeviceHeader(props) {
-	const [armed, setArmed] = (0, import_react.useState)(false);
-	const disconnect = async () => {
-		setArmed(false);
-		try {
-			await api(`/api/devices/${encodeURIComponent(props.devKey)}/disconnect`, { method: "POST" });
-			toast("Disconnected " + props.label);
-			refreshInstances();
-		} catch (err) {
-			toast("Disconnect failed: " + err.message);
-		}
-	};
-	const counts = deviceCounts$1(props.count ?? 0, props.needs || 0);
-	const own = props.menu ?? deviceMenuEntries({
-		note: props.note,
-		action: props.action,
-		canDisconnect: props.showForget,
-		onAction: () => openDevicesFor({ device: props.devKey }),
-		onDisconnect: () => setArmed(true)
-	});
-	const entries = props.sessionsMenu?.length ? [...props.sessionsMenu, ...own.length ? [{ kind: "group" }, ...own] : []] : own;
-	const dropProps = useDropLine(props.drop, void 0, props.devKey);
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("li", {
-		className: "device-group" + (props.peerOffline ? " peer-offline" : "") + (props.needs ? " has-needs" : "") + dropProps.className,
-		title: props.drop ? dropProps.title : props.title,
-		"data-device": props.devKey,
-		...dropProps.handlers,
-		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
-			type: "button",
-			className: "dev-toggle",
-			"aria-expanded": !props.collapsed,
-			"aria-label": props.label + (props.count != null ? ", " + props.count + (props.count === 1 ? " session" : " sessions") : "") + (props.offline ? ", " + props.offline : ""),
-			onClick: props.onToggle,
-			children: [
-				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-					className: "dev-caret",
-					"aria-hidden": "true",
-					children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
-						name: props.collapsed ? "chev-r" : "chev-d",
-						size: 12
-					})
-				}),
-				props.peer && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-					className: "dev-peer-dot" + (props.peerOffline ? " off" : ""),
-					"aria-hidden": "true"
-				}),
-				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-					className: "dev-name",
-					children: props.label
-				}),
-				props.peer && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-					className: "dev-peer",
-					title: `Shared by ${props.peer} over a peer link`,
-					"aria-hidden": "true",
-					children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
-						name: "device",
-						size: 12
-					})
-				}),
-				props.drop ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-					className: "dev-dropinfo",
-					children: props.drop.info
-				}) : null,
-				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-					className: "dev-counts",
-					"aria-hidden": "true",
-					children: props.offline ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-						className: "dev-count off",
-						children: props.offline
-					}) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-						className: "dev-count",
-						children: counts.total
-					})
-				})
-			]
-		}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(GroupMenu, {
-			label: props.label,
-			entries,
-			head: props.note ? {
-				icon: "device",
-				title: props.label,
-				sub: props.note
-			} : void 0,
-			flagged: !!props.action,
-			title: props.note ? props.note + " — more" : void 0
-		})]
-	}), armed && props.showForget && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("li", {
-		className: "device-forget-confirm",
-		role: "group",
-		"aria-label": `Disconnect ${props.label}?`,
-		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
-			className: "del-q",
-			children: [
-				"Disconnect ",
-				props.label,
-				"? This forgets its token — its sessions leave this list until you pair it again."
-			]
-		}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
-			className: "del-acts",
-			children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-				type: "button",
-				className: "danger",
-				onClick: () => void disconnect(),
-				children: "Disconnect"
-			}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-				type: "button",
-				autoFocus: true,
-				onClick: () => setArmed(false),
-				children: "Cancel"
-			})]
-		})]
-	})] });
-}
-function MoveManyButton({ titles, disabled, onDone }) {
-	const m = useMenuTrigger();
-	useMoveData(m.open);
-	const mine = titles.filter((t) => !isRemote({ title: t }));
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
-		type: "button",
-		...m.triggerProps,
-		title: mine.length ? "Move them to another of your computers. Each goes at its own next pause" : "They run on other computers: move them from there",
-		disabled: disabled || !mine.length,
-		children: [
-			MOVE_TO,
-			" ",
-			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
-				name: "chev-d",
-				size: 12
-			})
-		]
-	}), m.open && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Menu, {
-		...m.menuProps,
-		label: moveManyHead(mine.length),
-		head: {
-			icon: "k-move",
-			title: moveManyHead(mine.length)
-		},
-		entries: moveManyEntries(mine, onDone)
-	})] });
-}
-//#endregion
-//#region src/components/sidebar/SelectionBar.tsx
-var useSelectionPanel = create((set) => ({
-	panel: null,
-	set: (panel) => set({ panel })
-}));
-var why = (title, one, many) => ({
-	title,
-	one,
-	many
-});
-var WORKING = ["is working", "are working"];
-var ASKING = ["is asking you", "are asking you"];
-var ASLEEP = ["is already asleep", "are already asleep"];
-var AWAKE = ["is not asleep", "are not asleep"];
-var PAUSED = ["is paused", "are paused"];
-var ELSEWHERE = ["is on another computer", "are on other computers"];
-var ON_SCREEN = ["is on screen here", "are on screen here"];
-var NOT_WORKING = ["is not working", "are not working"];
-var NOT_RUNNING = ["is not running", "are not running"];
-function judge(inst) {
-	const ctx = actionCtx(inst.title, { inst });
-	return {
-		title: inst.title,
-		state: rowStatus(inst, deriveSessionState(inst)).state,
-		local: !isRemote(inst) && !inst.title.includes("::"),
-		status: String(inst.status || ""),
-		canSleep: !!sessionAction("sleep").enabled(ctx),
-		canWake: !!sessionAction("wake").enabled(ctx),
-		canPause: !!sessionAction("pause").enabled(ctx),
-		sleepWhy: sleepWhy(inst.title)
-	};
-}
-function split(rows, skipOf) {
-	const out = {
-		apply: [],
-		skip: []
-	};
-	for (const r of rows) {
-		const s = skipOf(r);
-		if (s) out.skip.push(s);
-		else out.apply.push(r.title);
-	}
-	return out;
-}
-function sleepApplies(rows) {
-	return split(rows, (r) => {
-		if (r.state === "asleep") return why(r.title, ...ASLEEP);
-		if (r.state === "working") return why(r.title, ...WORKING);
-		if (r.state === "asks") return why(r.title, ...ASKING);
-		if (!r.local) return why(r.title, ...ELSEWHERE);
-		if (r.status === "paused") return why(r.title, ...PAUSED);
-		if (r.sleepWhy) return why(r.title, ...ON_SCREEN);
-		if (!r.canSleep) return why(r.title, ...NOT_RUNNING);
-		return null;
-	});
-}
-function wakeApplies(rows) {
-	return split(rows, (r) => {
-		if (r.state !== "asleep") return why(r.title, ...AWAKE);
-		if (!r.local) return why(r.title, ...ELSEWHERE);
-		if (!r.canWake) return why(r.title, ...PAUSED);
-		return null;
-	});
-}
-function pauseApplies(rows) {
-	return split(rows, (r) => {
-		if (r.state !== "working") return why(r.title, ...NOT_WORKING);
-		if (!r.canPause) return why(r.title, ...PAUSED);
-		return null;
-	});
-}
-function routeApplies(rows) {
-	return split(rows, (r) => r.local ? null : why(r.title, ...ELSEWHERE));
-}
-function skippedLine(skip, name = displayName) {
-	const by = /* @__PURE__ */ new Map();
-	for (const s of skip) by.set(s.one, [...by.get(s.one) || [], s]);
-	const parts = [];
-	for (const group of by.values()) {
-		const names = group.map((s) => name(s.title));
-		const list = names.length === 1 ? names[0] : names.slice(0, -1).join(", ") + " and " + names[names.length - 1];
-		parts.push(list + " " + (group.length === 1 ? group[0].one : group[0].many));
-	}
-	return parts.join(", ");
-}
-function noneLine(lead, skip) {
-	const by = /* @__PURE__ */ new Map();
-	for (const s of skip) by.set(s.one, [...by.get(s.one) || [], s]);
-	const parts = [...by.values()].map((g) => g.length + " " + (g.length === 1 ? g[0].one : g[0].many));
-	return parts.length ? lead + ": " + parts.join(", ") : lead;
-}
-function ofThem(k, n) {
-	return k === n ? n === 1 ? "it" : "all " + n : k + " of them";
-}
-function barTips(n, a, waitRun = false) {
-	const k = (x) => x.apply.length;
-	return {
-		message: n === 1 ? "Write once; it gets it" : "Write once; all " + n + " get it",
-		sleep: k(a.sleep) ? "Puts " + ofThem(k(a.sleep), n) + " to sleep (the ones that are not working). Each wakes on your next message" : noneLine(n === 1 ? "It can't sleep now" : "None of them can sleep now", a.sleep.skip),
-		wake: k(a.wake) ? "Wakes " + ofThem(k(a.wake), n) : noneLine(n === 1 ? "It is not asleep" : "None of them is asleep", a.wake.skip),
-		pause: k(a.pause) ? "Pauses " + ofThem(k(a.pause), n) + " at the end of " + (k(a.pause) === 1 ? "its" : "their") + " turn. Nothing is lost" : noneLine(n === 1 ? "It is not working" : "None of them is working", a.pause.skip),
-		route: k(a.route) ? (waitRun ? "Each waits at that route's first stop for you to press Run" : "Each starts that route at its first stop, at once") + (k(a.route) < n ? " (" + ofThem(k(a.route), n) + ")" : "") : noneLine("They run on other computers: put them on a route there", a.route.skip),
-		close: n === 1 ? "Closes this session. Its branch stays" : "Closes these " + n + " sessions. Their branches stay"
-	};
-}
-function receiptText(got, total, failed, later = []) {
-	const parts = [got + " of " + total + (total === 1 ? " session" : " sessions") + " got it"];
-	if (later.length) parts.push((later.length === 1 ? later[0] : later.slice(0, -1).join(", ") + " and " + later[later.length - 1]) + (later.length === 1 ? " gets it when it can take it" : " get it when they can take it"));
-	if (failed.length) parts.push(failed.map((f) => f.name + ": " + shortWhy(f.why)).join("; "));
-	return parts.join(" · ");
-}
-function shortWhy(msg, max = 80) {
-	const line = firstLine$3(msg) || "no reason given";
-	return line.length > max ? line.slice(0, max - 1).trimEnd() + "…" : line;
-}
-function doneLine(head, skip, name) {
-	return skip.length ? head + " · " + skippedLine(skip, name) : head;
-}
-function bulkEndText(verb, done, total, keptText) {
-	return `${verb} ${done === total ? String(total) : `${done} of ${total}`} ${total === 1 ? "session" : "sessions"}` + (keptText ? " · " + keptText : "");
-}
-function bulkFailText(failed) {
-	return failed.map((f) => f.name + " — " + shortWhy(f.why)).join("; ");
-}
-function closeRisks(rows, stateOf = (i) => rowStatus(i, deriveSessionState(i)).state) {
-	const out = [];
-	for (const i of rows) {
-		const st = stateOf(i);
-		const un = i.diff_stat?.uncommitted;
-		const files = Number(un?.files) || 0;
-		const parts = [];
-		if (st === "working") parts.push("is working: its turn stops");
-		else if (st === "asks") parts.push("is asking you something: the question goes unanswered");
-		if (files > 0) parts.push((parts.length ? "and has " : "has ") + files + (files === 1 ? " file" : " files") + " nobody committed (kept in its folder)");
-		if (parts.length) out.push(displayName(i.title) + " " + parts.join(" "));
-	}
-	return out;
-}
-function unpickedWorkers(picked, all) {
-	const set = new Set(picked);
-	return all.filter((i) => !i.pending && i.parent && set.has(i.parent) && !set.has(i.title)).map((i) => i.title);
-}
-var HIDDEN = ["is already hidden", "are already hidden"];
-var HAS_FOLDER = ["still has its folder", "still have their folders"];
-function hideApplies(rows, hidden) {
-	const apply = [];
-	const skip = [];
-	for (const r of rows) if (hidden.has(r.title)) skip.push(why(r.title, ...HIDDEN));
-	else apply.push(r.title);
-	return {
-		apply,
-		skip
-	};
-}
-function missingApplies(rows) {
-	const apply = [];
-	const skip = [];
-	for (const r of rows) if (r.workspace_missing) apply.push(r.title);
-	else skip.push(why(r.title, ...HAS_FOLDER));
-	return {
-		apply,
-		skip
-	};
-}
-function deleteRisks(rows) {
-	const out = [];
-	for (const i of rows) {
-		if (i.in_place) continue;
-		const files = Number(i.diff_stat?.uncommitted?.files) || 0;
-		const parts = [];
-		if (files > 0) parts.push("has " + files + (files === 1 ? " file" : " files") + " nobody committed");
-		if (i.stage === "committed") parts.push((parts.length ? "and " : "has ") + "commits that were never pushed: they go with its branch");
-		else if ((i.stage === "pushed" || i.stage === "pr") && !i.pr_merged) parts.push((parts.length ? "and " : "has ") + "work that is not merged yet (the pushed copy stays)");
-		if (parts.length) out.push(displayName(i.title) + " " + parts.join(" "));
-	}
-	return out;
-}
-function moreTips(n, a) {
-	const k = (x) => x.apply.length;
-	return {
-		hide: k(a.hide) ? doneLine("Hides " + (k(a.hide) === 1 ? "its pane" : "the panes of " + ofThem(k(a.hide), n)) + " from Terminals; " + (k(a.hide) === 1 ? "it keeps" : "they keep") + " running · Undo", a.hide.skip) : noneLine(n === 1 ? "It is hidden already" : "All of them are hidden already", a.hide.skip),
-		missing: k(a.missing) ? doneLine("Removes " + ofThem(k(a.missing), n) + " from the list: " + (k(a.missing) === 1 ? "its folder is" : "their folders are") + " gone (asks first)", a.missing.skip) : "",
-		delete: (n === 1 ? "Deletes it: its folder and branch go" : "Deletes all " + n + ": their folders and branches go") + ", uncommitted changes included (asks first)"
-	};
-}
-function moreEntries(n, a, run) {
-	const tips = moreTips(n, a);
-	const out = [{
-		id: "more.hide",
-		label: "Hide",
-		sub: tips.hide,
-		disabled: a.hide.apply.length ? void 0 : "hidden already",
-		onSelect: run.hide
-	}, { kind: "group" }];
-	if (a.missing.apply.length) out.push({
-		id: "more.cleanmissing",
-		label: "Delete missing…",
-		icon: "trash",
-		sub: tips.missing,
-		danger: true,
-		onSelect: run.missing
-	});
-	out.push({
-		id: "more.delete",
-		label: "Delete…",
-		icon: "trash",
-		sub: tips.delete,
-		danger: true,
-		onSelect: run.delete
-	});
-	return out;
-}
-var UNDO_MS$3 = 1e4;
-var pauseAtTurnEnd = /* @__PURE__ */ new Set();
-var pauseWatch = null;
-var working = (i) => rowStatus(i, deriveSessionState(i)).state === "working";
-function pauseWhenTurnEnds(titles) {
-	for (const t of titles) pauseAtTurnEnd.add(t);
-	const sweep = () => {
-		const rows = queryClient.getQueryData(["instances"]) || [];
-		for (const t of [...pauseAtTurnEnd]) {
-			const r = rows.find((i) => i.title === t);
-			if (!r) pauseAtTurnEnd.delete(t);
-			else if (!working(r)) {
-				pauseAtTurnEnd.delete(t);
-				pauseSession(t);
-			}
-		}
-		if (!pauseAtTurnEnd.size && pauseWatch) {
-			pauseWatch();
-			pauseWatch = null;
-		}
-	};
-	if (!pauseWatch) pauseWatch = queryClient.getQueryCache().subscribe((ev) => {
-		if (ev?.query?.queryKey?.[0] === "instances") sweep();
-	});
-	sweep();
-}
-async function sendOne(title, text) {
-	holdWorking(title);
-	try {
-		if ((await instApi(title, "/send", { json: {
-			text,
-			dialog_safe: true
-		} }))?.queued) {
-			releaseWorking(title);
-			return QUEUED;
-		}
-		noteSent(title, text);
-		return "";
-	} catch (err) {
-		releaseWorking(title);
-		return errMsg(err);
-	}
-}
-var QUEUED = "\0queued";
-async function messageMany(titles, text) {
-	const t = text.trim();
-	const got = [];
-	const later = [];
-	const failed = [];
-	if (!t || !titles.length) return {
-		got,
-		later,
-		failed
-	};
-	const answers = await Promise.all(titles.map((x) => sendOne(x, t).then((w) => ({
-		x,
-		w
-	}))));
-	for (const a of answers) if (!a.w) got.push(a.x);
-	else if (a.w === QUEUED) later.push(a.x);
-	else failed.push({
-		title: a.x,
-		why: a.w
-	});
-	toast(receiptText(got.length, titles.length, failed.map((f) => ({
-		name: displayName(f.title),
-		why: f.why
-	})), later.map(displayName)), {
-		title: got.length ? "Got it: " + got.map(displayName).join(", ") : void 0,
-		error: !got.length && !later.length,
-		duration: failed.length || later.length ? 8e3 : void 0
-	});
-	return {
-		got,
-		later,
-		failed
-	};
-}
-async function sleepMany(a, n) {
-	const k = (await Promise.all(a.apply.map((t) => sleepSession(t)))).filter(Boolean).length;
-	if (k || a.skip.length) toast(doneLine("Put " + ofThem(k, n) + " to sleep", a.skip));
-}
-async function wakeMany(a, n) {
-	const rows = queryClient.getQueryData(["instances"]) || [];
-	const failed = [];
-	let k = 0;
-	await Promise.all(a.apply.map(async (t) => {
-		const before = rows.find((r) => r.title === t)?.sleeping ?? null;
-		patchInstance(t, { sleeping: null });
-		try {
-			await instApi(t, "/wake", { method: "POST" });
-			forceActivity(t, "idle");
-			k += 1;
-		} catch (err) {
-			if (before) patchInstance(t, { sleeping: before });
-			failed.push({
-				name: displayName(t),
-				why: errMsg(err)
-			});
-		}
-	}));
-	refreshInstances();
-	const head = doneLine("Waking " + ofThem(k, n) + "…", a.skip);
-	toast(failed.length ? head + " · couldn't wake " + bulkFailText(failed) : head, { duration: failed.length ? 8e3 : void 0 });
-}
-function pauseMany(a, n) {
-	pauseWhenTurnEnds(a.apply);
-	const k = a.apply.length;
-	toast(doneLine((k === n && n > 1 ? "All " + n : String(k)) + " will pause at the end of " + (k === 1 ? "its" : "their") + " turn", a.skip));
-}
-function routeManyHead(name, started, waiting, n) {
-	if (!waiting) return "Started " + name + " on " + ofThem(started, n);
-	const k = started + waiting;
-	if (!started) return "Put " + ofThem(k, n) + " on " + name + ". " + (k === 1 ? "It waits" : "Each waits") + " for you to press Run";
-	return "Started " + name + " on " + ofThem(started, n) + " · " + waiting + (waiting === 1 ? " waits" : " wait") + " for you to press Run";
-}
-async function routeMany(a, n, planId, name) {
-	const undos = [];
-	const failed = [];
-	let waiting = 0;
-	await Promise.all(a.apply.map(async (t) => {
-		try {
-			const d = await api("/api/flights/switch", { json: {
-				title: t,
-				plan_id: planId
-			} });
-			if (d?.undo) undos.push(d.undo);
-			if (d?.flight?.state === "ready") waiting += 1;
-		} catch (err) {
-			failed.push({
-				name: displayName(t),
-				why: errMsg(err)
-			});
-		}
-	}));
-	refreshFlights();
-	refreshInstances();
-	const k = a.apply.length - failed.length;
-	let text = doneLine(planId === JUST_THE_AGENT ? ofThem(k, n).replace(/^./, (c) => c.toUpperCase()) + " on " + JUST_THE_AGENT_LABEL : routeManyHead(name, k - waiting, waiting, n), a.skip);
-	if (failed.length) text += " · couldn't start on " + bulkFailText(failed);
-	toast(text, {
-		duration: UNDO_MS$3,
-		error: !k,
-		action: undos.length ? {
-			label: "Undo",
-			ariaLabel: "Undo: put " + sessionsWord(undos.length) + " back on the route " + (undos.length === 1 ? "it was" : "they were") + " on",
-			onClick: () => void Promise.all(undos.map((u) => api("/api/flights/switch", { json: u }).catch(() => null))).then(() => {
-				refreshFlights();
-				refreshInstances();
-			})
-		} : void 0
-	});
-}
-async function closeMany(titles) {
-	const list = titles.slice();
-	if (!list.length) return;
-	const before = beginEnd(list);
-	const request = endMany("close", list);
-	let closed = list.slice();
-	const closedToast = (text) => toast(text, {
-		action: {
-			label: "Undo",
-			onClick: () => void request.then(() => reopenClosed$1(closed)),
-			ariaLabel: "Undo closing " + sessionsWord(closed.length)
-		},
-		title: "Reopen them — click to Undo (Ctrl+Shift+T reopens one at a time)",
-		duration: UNDO_MS$3
-	});
-	const said = bulkEndText("Closed", list.length, list.length, null);
-	for (const t of list) rememberClosed(t);
-	closedToast(said);
-	useUi.getState().setBulk(list, false);
-	const res = await request;
-	const done = new Set(res.done);
-	closed = list.filter((t) => done.has(t));
-	const refused = before.filter((b) => !done.has(b.title));
-	for (const b of refused) forgetClosed(b.title);
-	const keptText = keptRunningText({ children: new Array(res.kept).fill("") });
-	if (refused.length || keptText) {
-		retractToast(said);
-		const text = bulkEndText("Closed", res.done.length, list.length, keptText);
-		if (res.done.length) closedToast(text);
-		else toast(text, { duration: keptText ? 5e3 : void 0 });
-	}
-	if (res.failed.length) errorPop("Close failed for " + sessionsWord(res.failed.length), bulkFailText(res.failed.map((f) => ({
-		name: displayName(f.title),
-		why: f.why
-	}))));
-	await Promise.all([endRefused(refused), endSettled(res.done)]);
-}
-function hideMany(a, n) {
-	const hid = a.apply.slice();
-	if (!hid.length) return;
-	const s = useUi.getState();
-	for (const t of hid) {
-		s.setHidden(t, true);
-		if (s.focused === t) s.setFocused(null);
-	}
-	s.setBulk(hid, false);
-	toast("Hid " + sessionsWord(hid.length), {
-		action: {
-			label: "Undo",
-			onClick: () => {
-				const st = useUi.getState();
-				for (const t of hid) st.setHidden(t, false);
-			},
-			ariaLabel: "Undo hiding " + sessionsWord(hid.length)
-		},
-		title: hid.length < n ? doneLine("Hid " + ofThem(hid.length, n), a.skip) : void 0,
-		duration: UNDO_MS$3
-	});
-}
-async function deleteMany(kind, titles) {
-	const list = titles.slice();
-	if (!list.length) return;
-	const before = beginEnd(list);
-	const request = endMany(kind, list);
-	const said = bulkEndText("Deleted", list.length, list.length, null);
-	toast(said);
-	useUi.getState().setBulk(list, false);
-	const res = await request;
-	const done = new Set(res.done);
-	const refused = before.filter((b) => !done.has(b.title));
-	const keptText = keptRunningText({ children: new Array(res.kept).fill("") });
-	if (refused.length || keptText) {
-		retractToast(said);
-		toast(bulkEndText("Deleted", res.done.length, list.length, keptText), { duration: keptText ? 5e3 : void 0 });
-	}
-	if (res.inUse.length) errorPop("Some folders are in use", folderInUseText(res.inUse));
-	const failed = res.failed.filter((f) => !/^Folder in use by /.test(f.why));
-	if (failed.length) errorPop("Delete failed for " + sessionsWord(failed.length), bulkFailText(failed.map((f) => ({
-		name: displayName(f.title),
-		why: f.why
-	}))));
-	await Promise.all([endRefused(refused), endSettled(res.done)]);
-}
-var KEEP_FOCUS$1 = { get current() {
-	if (typeof document === "undefined") return null;
-	const all = document.querySelectorAll(".ui-confirm .ui-dlg-cancel");
-	return all[all.length - 1] ?? null;
-} };
-function BarVerb({ label, tip, off, onPress, id, more, btnRef, ...rest }) {
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Tooltip, {
-		label: tip,
-		children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
-			ref: btnRef,
-			type: "button",
-			id,
-			className: "mf-bar-btn mf-selbar-btn" + (off ? " is-off" : ""),
-			"aria-disabled": off || void 0,
-			"aria-description": off ? tip : void 0,
-			onClick: () => {
-				if (!off) onPress();
-			},
-			...rest,
-			children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-				className: "mf-bar-label",
-				children: label
-			}), more && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
-				name: "chev-d",
-				size: 12
-			})]
-		})
-	});
-}
-function MessageLine({ titles, anchor, onClose }) {
-	const [text, setText] = (0, import_react.useState)("");
-	const [busy, setBusy] = (0, import_react.useState)(false);
-	const input = (0, import_react.useRef)(null);
-	(0, import_react.useEffect)(() => {
-		const t = setTimeout(() => input.current?.focus(), 0);
-		return () => clearTimeout(t);
-	}, []);
-	const n = titles.length;
-	const send = async () => {
-		if (!text.trim() || busy) return;
-		setBusy(true);
-		await messageMany(titles, text);
-		setBusy(false);
-		onClose();
-	};
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Popover, {
-		title: "Message " + sessionsWord(n),
-		anchor: { ref: anchor },
-		onClose,
-		width: 520,
-		className: "mf-selbar-msg",
-		children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-			className: "mf-selbar-msg-row",
-			children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Field, {
-				value: text,
-				onChange: setText,
-				inputRef: input,
-				label: "Message for the " + sessionsWord(n),
-				placeholder: "One message for " + titles.map(displayName).join(", "),
-				className: "mf-selbar-msg-field",
-				onKeyDown: (e) => {
-					if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
-						e.preventDefault();
-						send();
-					}
-				}
-			}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
-				variant: "primary",
-				size: "sm",
-				disabled: !text.trim() || busy,
-				onClick: () => void send(),
-				kbd: "↵",
-				children: "Send to " + n
-			})]
-		})
-	});
-}
-function RouteMenu({ a, n, anchor, onClose }) {
-	const { data: plans } = useFlightPlans(true);
-	const waitRun = useExperiment("wait-run");
-	const starred = starredRoutes(plans);
-	const entries = [
-		{
-			id: "route." + JUST_THE_AGENT,
-			label: "No route: " + JUST_THE_AGENT_LABEL.toLowerCase(),
-			icon: "stop-agent",
-			shortcut: "0",
-			onSelect: () => void routeMany(a, n, JUST_THE_AGENT, JUST_THE_AGENT_LABEL)
-		},
-		...starred.map((p, i) => ({
-			id: "route." + p.id,
-			label: p.name,
-			icon: "route",
-			shortcut: i < 9 ? String(i + 1) : void 0,
-			onSelect: () => void routeMany(a, n, p.id, p.name)
-		})),
-		{
-			kind: "group",
-			label: (waitRun ? "Each waits at the route's first stop for you to press Run" : "Each starts the route at its first stop now") + " · Undo for 10 s"
-		}
-	];
-	const head = "Put " + sessionsWord(a.apply.length) + " on a route";
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Menu, {
-		label: head,
-		head: {
-			icon: "route",
-			title: head
-		},
-		anchor: { ref: anchor },
-		entries,
-		onClose,
-		width: 300
-	});
-}
-function SelectionBar({ folded }) {
-	const { data: instances = [] } = useInstances();
-	const picked = useUi((s) => s.bulkSelected);
-	const rows = instances.filter((i) => !i.pending && picked.has(i.title));
-	const n = rows.length;
-	(0, import_react.useEffect)(() => {
-		if (!n && useSelectionPanel.getState().panel) useSelectionPanel.getState().set(null);
-	}, [n]);
-	if (!n) return null;
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(SelectionBarView, {
-		rows,
-		instances,
-		folded
-	});
-}
-function SelectionBarView({ rows, instances, folded }) {
-	const panel = useSelectionPanel((s) => s.panel);
-	const setPanel = useSelectionPanel((s) => s.set);
-	const msgBtn = (0, import_react.useRef)(null);
-	const route = useMenuTrigger();
-	const more = useMenuTrigger();
-	const hiddenSet = useUi((s) => s.hidden);
-	const [ask, setAsk] = (0, import_react.useState)(null);
-	const [withWorkers, setWithWorkers] = (0, import_react.useState)(false);
-	const n = rows.length;
-	const waitRun = useExperiment("wait-run");
-	const judged = rows.map(judge);
-	const a = {
-		sleep: sleepApplies(judged),
-		wake: wakeApplies(judged),
-		pause: pauseApplies(judged),
-		route: routeApplies(judged)
-	};
-	const tips = barTips(n, a, waitRun);
-	const m = {
-		hide: hideApplies(rows, hiddenSet),
-		missing: missingApplies(rows)
-	};
-	const missingTitles = m.missing.apply;
-	const titles = rows.map((i) => i.title);
-	const short = folded === "short";
-	const pressClose = () => {
-		const risks = closeRisks(rows);
-		const workers = unpickedWorkers(titles, instances);
-		if (!risks.length && !workers.length) {
-			closeMany(titles);
-			return;
-		}
-		setWithWorkers(false);
-		setAsk({
-			titles,
-			risks,
-			workers
-		});
-		setPanel("close");
-	};
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-		className: "mf-selbar",
-		role: "toolbar",
-		"aria-label": "Act on the " + sessionsWord(n) + " selected",
-		children: [
-			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
-				className: "mf-selbar-count",
-				children: [n, " selected"]
-			}),
-			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(BarVerb, {
-				id: "selbar-message",
-				label: actionWord("message"),
-				tip: tips.message,
-				btnRef: msgBtn,
-				"aria-haspopup": "dialog",
-				"aria-expanded": panel === "message",
-				onPress: () => setPanel(panel === "message" ? null : "message")
-			}),
-			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(BarVerb, {
-				id: "selbar-sleep",
-				label: actionWord("sleep"),
-				tip: tips.sleep,
-				off: !a.sleep.apply.length,
-				onPress: () => void sleepMany(a.sleep, n)
-			}),
-			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(BarVerb, {
-				id: "selbar-wake",
-				label: actionWord("wake"),
-				tip: tips.wake,
-				off: !a.wake.apply.length,
-				onPress: () => void wakeMany(a.wake, n)
-			}),
-			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(BarVerb, {
-				id: "selbar-pause",
-				label: actionWord("pause"),
-				tip: tips.pause,
-				off: !a.pause.apply.length,
-				onPress: () => pauseMany(a.pause, n)
-			}),
-			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-				className: "mf-selbar-move",
-				children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(MoveManyButton, {
-					titles,
-					onDone: () => useUi.getState().setBulkMode(false)
-				})
-			}),
-			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(BarVerb, {
-				id: "selbar-route",
-				label: short ? "Route" : "Put on a route",
-				tip: tips.route,
-				off: !a.route.apply.length,
-				more: true,
-				btnRef: route.triggerProps.ref,
-				"aria-haspopup": "menu",
-				"aria-expanded": route.open,
-				onPress: route.triggerProps.onClick
-			}),
-			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(BarVerb, {
-				id: "selbar-close",
-				label: "Close",
-				tip: tips.close,
-				onPress: pressClose
-			}),
-			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Tooltip, {
-				label: "More for the " + sessionsWord(n) + ": Hide, Delete…",
-				children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-					ref: more.triggerProps.ref,
-					type: "button",
-					id: "selbar-more",
-					className: "mf-bar-btn mf-selbar-btn mf-selbar-more",
-					"aria-label": "More for the " + sessionsWord(n),
-					"aria-haspopup": "menu",
-					"aria-expanded": more.open,
-					onClick: more.triggerProps.onClick,
-					children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
-						name: "more",
-						size: 16
-					})
-				})
-			}),
-			!short && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-				className: "mf-selbar-hint",
-				children: "Esc clears"
-			}),
-			panel === "message" && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(MessageLine, {
-				titles,
-				anchor: msgBtn,
-				onClose: () => setPanel(null)
-			}),
-			route.open && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(RouteMenu, {
-				a: a.route,
-				n,
-				anchor: route.triggerProps.ref,
-				onClose: route.close
-			}),
-			more.open && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Menu, {
-				label: "More for the " + sessionsWord(n),
-				anchor: { ref: more.triggerProps.ref },
-				entries: moreEntries(n, m, {
-					hide: () => hideMany(m.hide, n),
-					missing: () => setPanel("cleanmissing"),
-					delete: () => setPanel("delete")
-				}),
-				onClose: more.close,
-				width: 320
-			}),
-			panel === "delete" && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Confirm, {
-				title: "Delete " + sessionsWord(n) + "?",
-				body: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [deleteManyConfirmText(rows), deleteRisks(rows).length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("ul", {
-					className: "mf-selbar-risks",
-					children: deleteRisks(rows).map((r) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("li", { children: [r, "."] }, r))
-				})] }),
-				verb: "Delete " + sessionsWord(n),
-				destructive: true,
-				initialFocus: KEEP_FOCUS$1,
-				onCancel: () => setPanel(null),
-				onConfirm: () => {
-					setPanel(null);
-					deleteMany("delete", titles);
-				}
-			}),
-			panel === "cleanmissing" && missingTitles.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Confirm, {
-				title: "Delete " + sessionsWord(missingTitles.length) + " whose folder is gone?",
-				body: (missingTitles.length === 1 ? displayName(missingTitles[0]) + " is" : missingTitles.map(displayName).join(", ") + " are") + " removed from the list." + (m.missing.skip.length ? " " + skippedLine(m.missing.skip) + (m.missing.skip.length === 1 ? ", so it stays." : ", so they stay.") : ""),
-				verb: "Delete " + sessionsWord(missingTitles.length),
-				destructive: true,
-				initialFocus: KEEP_FOCUS$1,
-				onCancel: () => setPanel(null),
-				onConfirm: () => {
-					setPanel(null);
-					deleteMany("cleanmissing", missingTitles);
-				}
-			}),
-			panel === "close" && ask && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Confirm, {
-				title: "Close " + sessionsWord(ask.titles.length) + "?",
-				body: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [ask.risks.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("ul", {
-					className: "mf-selbar-risks",
-					children: ask.risks.map((r) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("li", { children: [r, "."] }, r))
-				}), (ask.titles.length === 1 ? "Its branch stays" : "Their branches stay") + " on disk. One Undo brings " + (ask.titles.length === 1 ? "it" : "them all") + " back."] }),
-				verb: "Close " + sessionsWord(ask.titles.length + (withWorkers ? ask.workers.length : 0)),
-				destructive: true,
-				onCancel: () => {
-					setAsk(null);
-					setPanel(null);
-				},
-				onConfirm: () => {
-					const go = withWorkers ? [...ask.titles, ...ask.workers] : ask.titles;
-					setAsk(null);
-					setPanel(null);
-					closeMany(go);
-				},
-				children: ask.workers.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
-					className: "mf-selbar-workers",
-					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
-						type: "checkbox",
-						checked: withWorkers,
-						onChange: (e) => setWithWorkers(e.target.checked)
-					}), " Also close " + (ask.workers.length === 1 ? "the 1 worker" : "their " + ask.workers.length + " workers") + " (otherwise " + (ask.workers.length === 1 ? "it keeps" : "they keep") + " running as sessions of their own)"]
-				})
-			})
-		]
-	});
-}
-registerBarItem({
-	id: "lower.selection",
-	bar: "lower",
-	zone: "middle",
-	order: 5,
-	label: "The selection bar",
-	view: ["terminals", "session"],
-	render: SelectionBar,
-	foldAs: {
-		step: FOLD.lowerMiddle,
-		to: "short"
-	}
-});
 //#endregion
 //#region src/components/sidebar/OfflineBar.tsx
 function sweepToast(r, offline) {
@@ -111431,13 +112243,15 @@ function Sidebar({ onOpenChat }) {
 	const pinSet = ui.railSort === "fleet" ? fleetPins : pinHeld.current;
 	const unquiet = (0, import_react.useMemo)(() => /* @__PURE__ */ new Set([...needsSet, ...pinSet]), [needsSet, pinSet]);
 	const opened = useFamilyOpen((s) => s.opened);
+	const foldedTeams = useFamilyOpen((s) => s.folded);
 	const marks = (0, import_react.useMemo)(() => familyMarksOf(allRows.map((i) => ({
 		key: i.title,
 		inst: i
-	})), opened, needsSet), [
+	})), opened, needsSet, foldedTeams), [
 		allRows,
 		opened,
-		needsSet
+		needsSet,
+		foldedTeams
 	]);
 	const remoteFamilies = (0, import_react.useMemo)(() => remoteKids(listed), [listed]);
 	const parentsOnRail = (0, import_react.useMemo)(() => /* @__PURE__ */ new Set([...families.keys(), ...remoteFamilies.keys()]), [families, remoteFamilies]);
@@ -111526,7 +112340,7 @@ function Sidebar({ onOpenChat }) {
 	const isQuietEntry = (e) => !!e.inst && railClassOf(e.inst, needsKind.get(e.key)) === CLASS_IDLE;
 	const toneOfEntry = (e) => e.inst ? chipOf(deriveSessionState(e.inst), e.inst).tone : "quiet";
 	const shapeSection = (dkey, full) => {
-		const folded = foldFamilies(full, opened, ui.focused, needsSet);
+		const folded = foldFamilies(full, opened, ui.focused, needsSet, foldedTeams);
 		const collapsed = grouped && ui.collapsedDevices.has(dkey);
 		const runOf = new Map(full.map((e) => [e.key, e.inst && !e.inst.device ? e.inst.run?.id || "" : ""]));
 		const { pinned, rest } = pinNeedsYou(folded, pinsFor(ui.railSort, pinSet, {
@@ -141333,7 +142147,17 @@ async function runDecision(card, op, ctx = {}) {
 				if (!card.review) return false;
 				{
 					const id = card.review;
-					const r = await postVerdict(id, op.verdict, op.verdict === "send_back" && text ? text : void 0);
+					const seen = op.verdict === "looks_good" && op.far !== void 0 ? {
+						far: op.far,
+						words: op.words
+					} : void 0;
+					let r;
+					try {
+						r = await postVerdict(id, op.verdict, op.verdict === "send_back" && text ? text : void 0, seen);
+					} catch (e) {
+						if (e?.status === 409) queryClient.invalidateQueries({ queryKey: ONE_LIST_KEY });
+						throw e;
+					}
 					const reversible = op.verdict === "looks_good" && !r?.shipping;
 					ctx.onDone?.({
 						line: r?.detail || void 0,
@@ -141652,6 +142476,301 @@ function ShipMessage({ card }) {
 	});
 }
 //#endregion
+//#region src/components/decisions/FarChip.tsx
+function farWords(review, far = review.far) {
+	const hit = (review.far_options || []).find((o) => o.id === far);
+	if (hit) return hit.label;
+	return FAR_FALLBACK[far] ?? far;
+}
+var FAR_FALLBACK = {
+	"": "mark it reviewed",
+	commit: "commit",
+	push: "commit, push",
+	pr: "commit, push, open PR",
+	merge: "commit, push, open PR, merge when green"
+};
+function ruleDoorLabel(review) {
+	return "Change " + (review.project_name ? review.project_name + "'s" : "the project's") + " rule…";
+}
+function farMenu(review, pick, openRule) {
+	const out = [{
+		kind: "group",
+		label: "For this card only"
+	}];
+	for (const o of review.far_options || []) out.push({
+		id: "far-" + (o.id || "reviewed"),
+		label: o.label,
+		checked: o.id === review.far,
+		onSelect: () => pick(o.id)
+	});
+	if (review.far_source === "card") out.push({
+		id: "far-rule",
+		label: "Back to the project's rule",
+		icon: "undo",
+		onSelect: () => pick(null)
+	});
+	if (openRule && review.project) out.push({ kind: "group" }, {
+		id: "far-setting",
+		label: ruleDoorLabel(review),
+		icon: "gear",
+		onSelect: openRule
+	});
+	return out;
+}
+function FarChip({ review, cardId, onError, compact }) {
+	const m = useMenuTrigger();
+	const [busy, setBusy] = (0, import_react.useState)(false);
+	const words = farWords(review);
+	const canPick = !!cardId && (review.far_options || []).length > 0;
+	const pick = (far) => {
+		if (busy || far === review.far) return;
+		setBusy(true);
+		api("/api/carry/cards/" + encodeURIComponent(cardId), {
+			method: "POST",
+			json: { far }
+		}).then(() => void queryClient.invalidateQueries({ queryKey: ONE_LIST_KEY }), (e) => onError?.(String(e?.message || "Couldn't change how far it goes"))).finally(() => setBusy(false));
+	};
+	const openRule = review.project ? () => showSettingsPlace("projects/" + review.project) : null;
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
+		className: "dc-far" + (compact ? " dc-far-compact" : ""),
+		"data-source": review.far_source || void 0,
+		children: [
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+				className: "dc-far-lead",
+				children: "How far it goes:"
+			}),
+			" ",
+			canPick ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+				type: "button",
+				...m.triggerProps,
+				className: chipClass({ outline: review.far_source === "card" }) + " dc-far-chip",
+				disabled: busy,
+				"aria-label": "How far it goes: " + words + ". Change it for this card",
+				title: "Change it for this card only",
+				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+					className: "ui-chip-label",
+					children: words
+				}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+					name: "chev-d",
+					size: 12
+				})]
+			}), m.open && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Menu, {
+				...m.menuProps,
+				label: "How far it goes",
+				entries: farMenu(review, pick, openRule)
+			})] }) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("b", {
+				className: "dc-far-words",
+				children: words
+			}),
+			review.far_rule && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+				className: "dc-far-rule",
+				children: [" · ", review.far_rule]
+			})
+		]
+	});
+}
+//#endregion
+//#region src/components/decisions/ReviewBlock.tsx
+var FILES_SHOWN = 6;
+var DIFF_LINES_MAX = 300;
+function checksHead(review) {
+	if (review.checks_head) return review.checks_head;
+	const cs = review.checks || [];
+	const ran = cs.filter((c) => c.passed === true || c.passed === false);
+	const failed = ran.filter((c) => c.passed === false).length;
+	const running = cs.filter((c) => c.running).length;
+	const parts = [];
+	if (failed) parts.push(failed + " of " + ran.length + " failed");
+	else if (ran.length) parts.push(ran.length === 1 ? "passed" : "all " + ran.length + " passed");
+	if (running) parts.push(running + " still running");
+	return parts.join(" · ");
+}
+function overlapCardKey(list, title) {
+	for (const c of list?.cards || []) {
+		const ov = c.overlap;
+		if (c.kind === "overlap" && c.id && (ov?.sessions || []).includes(title)) return "card:" + c.id;
+	}
+	return "";
+}
+function fileDiff(content, path) {
+	const seg = splitDiffByFile(content).find((s) => s.file === path);
+	return seg ? parseUnifiedDiff(seg.lines.join("\n")).slice(0, DIFF_LINES_MAX) : [];
+}
+function CheckLine({ c }) {
+	const state = c.passed === true ? "pass" : c.passed === false ? "fail" : c.running ? "running" : "unchecked";
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("li", {
+		className: "dcr-check",
+		"data-result": state,
+		children: [
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+				name: state === "pass" ? "check" : state === "fail" ? "st-failed" : state === "running" ? "st-working" : "dot",
+				size: 14,
+				label: state === "pass" ? "Passed" : state === "fail" ? "This check failed" : state === "running" ? "Still running" : "Not checked"
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+				className: "dcr-check-name",
+				children: c.name
+			}),
+			c.detail && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+				className: "dcr-check-detail",
+				children: c.detail
+			})
+		]
+	});
+}
+function ReviewBlock({ review, title, open, onOpen, overlapKey }) {
+	const orderKey = overlapKey ?? overlapCardKey(queryClient.getQueryData(ONE_LIST_KEY), title);
+	const files = review.files || [];
+	const [diff, setDiff] = (0, import_react.useState)(null);
+	(0, import_react.useEffect)(() => setDiff(null), [title]);
+	(0, import_react.useEffect)(() => {
+		if (!open || diff || !title) return;
+		let live = true;
+		api("/api/instances/" + encodeURIComponent(title) + "/diff").then((r) => live && setDiff({
+			text: String(r?.content || ""),
+			error: String(r?.error || "")
+		}), (e) => live && setDiff({
+			text: "",
+			error: String(e?.message || e)
+		}));
+		return () => {
+			live = false;
+		};
+	}, [
+		open,
+		diff,
+		title
+	]);
+	const lines = open && diff && !diff.error ? fileDiff(diff.text, open) : [];
+	const checks = review.checks || [];
+	const ov = review.overlap;
+	const others = (ov?.sessions || []).filter((t) => t !== title);
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("section", {
+		className: "dcr",
+		"aria-label": "The review",
+		children: [
+			files.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+				className: "dcr-part",
+				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+					className: "dcr-head",
+					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+						className: "dc-label",
+						children: "What changed"
+					}), review.diff && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+						className: "dcr-head-n",
+						children: [
+							review.diff.files,
+							" ",
+							review.diff.files === 1 ? "file" : "files",
+							" ",
+							/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+								className: "dc-add",
+								children: ["+", review.diff.added]
+							}),
+							" ",
+							/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+								className: "dc-del",
+								children: ["−", review.diff.removed]
+							})
+						]
+					})]
+				}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("ul", {
+					className: "dcr-files",
+					children: [files.slice(0, FILES_SHOWN).map((f, i) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("li", { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+						type: "button",
+						className: "dcr-file" + (open === f.path ? " is-open" : ""),
+						"aria-expanded": open === f.path,
+						title: (open === f.path ? "Close the diff of " : "Show the diff of ") + f.path + (i === 0 ? " (D)" : ""),
+						onClick: () => onOpen(open === f.path ? "" : f.path),
+						children: [
+							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("code", {
+								className: "dcr-path",
+								children: f.path
+							}),
+							/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+								className: "dc-add",
+								children: ["+", f.added]
+							}),
+							/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+								className: "dc-del",
+								children: ["−", f.removed]
+							}),
+							i === 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("kbd", {
+								className: "dcr-key",
+								children: "D"
+							})
+						]
+					}), open === f.path && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+						className: "dcr-diff",
+						"aria-label": "The diff of " + f.path,
+						children: !diff ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+							className: "dc-muted",
+							children: "Reading the diff…"
+						}) : diff.error ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
+							className: "dc-muted",
+							children: ["Couldn't read the diff: ", diff.error]
+						}) : lines.length ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("pre", {
+							className: "dc-diff dcr-diff-pre",
+							children: lines.map((l, j) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+								className: "dc-dl dc-dl-" + l.kind,
+								children: l.text || " "
+							}, j))
+						}) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+							className: "dc-muted",
+							children: "No changes in this file now."
+						})
+					})] }, f.path)), files.length > FILES_SHOWN && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("li", {
+						className: "dc-muted dcr-more",
+						children: [
+							"and ",
+							files.length - FILES_SHOWN,
+							" more"
+						]
+					})]
+				})]
+			}),
+			checks.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+				className: "dcr-part",
+				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+					className: "dcr-head",
+					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+						className: "dc-label",
+						children: "Checks"
+					}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+						className: "dcr-head-n",
+						"data-failed": checks.some((c) => c.passed === false) ? "true" : void 0,
+						children: checksHead(review)
+					})]
+				}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("ul", {
+					className: "dcr-checks",
+					children: checks.map((c, i) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)(CheckLine, { c }, i))
+				})]
+			}),
+			ov && others.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
+				className: "dcr-overlap",
+				children: [
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+						name: "merge",
+						size: 14
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { children: [
+						others.map((t) => windowName(t)).join(", "),
+						" changed ",
+						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("code", { children: ov.path }),
+						" too."
+					] }),
+					orderKey && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+						type: "button",
+						className: "linklike dcr-order",
+						onClick: () => openNeedsYouAt(orderKey),
+						children: "Decide the order"
+					})
+				]
+			})
+		]
+	});
+}
+//#endregion
 //#region src/components/decisions/DecisionCard.tsx
 var DIFF_PRESS = {
 	label: "Open the diff",
@@ -141673,6 +142792,12 @@ function cardAgent(card, instances) {
 	const want = card.device ? card.device + "::" + card.title : card.title;
 	const inst = instances.find((i) => i.title === want) || (card.device ? void 0 : instances.find((i) => i.title === card.title));
 	return inst?.provider || inst?.program || "";
+}
+function leadOf(card, instances) {
+	if (!card.title || !instances) return "";
+	const want = card.device ? card.device + "::" + card.title : card.title;
+	const parent = instances.find((i) => i.title === want)?.parent || "";
+	return parent && instances.some((i) => i.title === parent) ? parent : "";
 }
 function whoWords(card) {
 	if (card.todo) return "Your list";
@@ -141804,6 +142929,7 @@ function cardKeyAct(e, card, face, state = {}) {
 		case "details": return { act: "details" };
 		case "open": return state.canOpen ? { act: "open" } : null;
 		case "diff": {
+			if (face.review?.files?.length) return { act: "file" };
 			const diff = face.extras.find((b) => b.run.do === "diff");
 			return diff || card.hasDiff ? {
 				act: "press",
@@ -141827,7 +142953,7 @@ function cardKeyAct(e, card, face, state = {}) {
 		default: return null;
 	}
 }
-function useCardKeys(p, f, say) {
+function useCardKeys(p, f, say, file) {
 	return (e) => {
 		if (p.keys === false || e.defaultPrevented || isEditingTarget(e.target)) return;
 		const a = cardKeyAct(e, p.card, p.face, {
@@ -141842,6 +142968,7 @@ function useCardKeys(p, f, say) {
 		else if (a.act === "details") f.toggleDetails();
 		else if (a.act === "open") p.onOpen?.();
 		else if (a.act === "cancel") f.confirm(false);
+		else if (a.act === "file") file?.();
 	};
 }
 function CardNote({ card, f, compact }) {
@@ -141897,7 +143024,17 @@ function FullCard(p) {
 	const primary = p.primary !== false;
 	const f = useOwnForms(p);
 	const [said, setSaid] = (0, import_react.useState)("");
-	const onKey = useCardKeys(p, f, setSaid);
+	const [file, setFile] = (0, import_react.useState)("");
+	const firstFile = face.review?.files?.[0]?.path || "";
+	const toggleFirst = () => setFile((v) => v === firstFile ? "" : firstFile);
+	const onKey = useCardKeys(p, f, setSaid, toggleFirst);
+	(0, import_react.useEffect)(() => setFile(""), [card.key]);
+	const fileAt = (0, import_react.useRef)(p.openFile || 0);
+	(0, import_react.useEffect)(() => {
+		if ((p.openFile || 0) === fileAt.current) return;
+		fileAt.current = p.openFile || 0;
+		toggleFirst();
+	}, [p.openFile]);
 	const shakeAt = (0, import_react.useRef)(p.shake || 0);
 	const [shaking, setShaking] = (0, import_react.useState)(false);
 	const [fold, setFold] = (0, import_react.useState)("");
@@ -141912,15 +143049,16 @@ function FullCard(p) {
 	const presence = card.presence || "up";
 	const ago = agoWords$2(card.since, p.now ?? Date.now());
 	const agent = cardAgent(card, p.instances);
+	const lead = leadOf(card, p.instances);
 	const asked = (card.prep.question || "").trim();
 	const question = card.kind === "question" || card.kind === "permission" && asked && !/^(do you want to|would you like to) proceed\??$/i.test(asked) ? asked : "";
-	const folds = cardFolds(card);
+	const folds = face.review ? cardFolds(card).filter((x) => x.id !== "did" && x.id !== "files") : cardFolds(card);
 	const isOpen = (id) => f.details || fold === id;
 	const yesMore = yesMenu(card, face);
 	const moreItems = face.extras.filter((b) => !yesMore.includes(b));
 	const button = (b, yes) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
 		type: "button",
-		className: !yes ? btnClass("secondary") + " dc-btn dc-no" : isAnyway(b) ? btnClass("secondary") + " dc-btn dc-yes dc-approve dc-yes-anyway" : primary ? btnClass("primary") + " dc-btn dc-yes dc-approve" : btnClass("secondary") + " dc-btn dc-yes dc-approve dc-yes-outline",
+		className: !yes ? btnClass("secondary") + " dc-btn dc-no" : isAnyway(b) || b.careful ? btnClass("secondary") + " dc-btn dc-yes dc-approve dc-yes-anyway" : primary ? btnClass("primary") + " dc-btn dc-yes dc-approve" : btnClass("secondary") + " dc-btn dc-yes dc-approve dc-yes-outline",
 		disabled: !!b.off,
 		"aria-disabled": b.off ? true : void 0,
 		title: b.off || b.effect,
@@ -141979,6 +143117,10 @@ function FullCard(p) {
 						title: card.since ? (/* @__PURE__ */ new Date(card.since * 1e3)).toLocaleString() : "",
 						children: ["· ", ago]
 					}),
+					lead && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+						className: "dc-ago",
+						children: ["· ", inTeamWords(windowName(lead))]
+					}),
 					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "dc-sp" }),
 					/* @__PURE__ */ (0, import_jsx_runtime.jsx)(MoreButton, {
 						items: moreItems,
@@ -142035,6 +143177,12 @@ function FullCard(p) {
 						})]
 					})
 				]
+			}),
+			face.review && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ReviewBlock, {
+				review: face.review,
+				title: card.title,
+				open: file,
+				onOpen: setFile
 			}),
 			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
 				className: "dc-folds",
@@ -142140,6 +143288,11 @@ function FullCard(p) {
 					})
 				]
 			}),
+			face.review && face.yes && !f.steering && !f.confirming && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(FarChip, {
+				review: face.review,
+				cardId: face.servedId || "",
+				onError: setSaid
+			}),
 			face.alt && !f.steering && !f.confirming && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
 				className: "dc-alt",
 				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
@@ -142202,6 +143355,10 @@ function CompactCard(p) {
 						ago && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
 							className: "dc-ago",
 							children: ["· ", ago]
+						}),
+						leadOf(card, p.instances) && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+							className: "dc-ago",
+							children: ["· ", inTeamWords(windowName(leadOf(card, p.instances)))]
 						})
 					]
 				}),
@@ -142238,7 +143395,8 @@ function CompactCard(p) {
 					children: [
 						yes.label.replace(/…$/, ""),
 						" → ",
-						yes.effect
+						yes.effect,
+						face.review?.far_rule ? " · " + face.review.far_rule : ""
 					]
 				}),
 				f.steering ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(CardNote, {
@@ -142269,7 +143427,7 @@ function CompactCard(p) {
 						})]
 					}), yes && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 						type: "button",
-						className: isAnyway(yes) ? btnClass("secondary", "sm") + " dcc-yes dc-yes-anyway" : primary ? btnClass("primary", "sm") + " dcc-yes" : btnClass("secondary", "sm") + " dcc-yes dc-yes-outline",
+						className: isAnyway(yes) || yes.careful ? btnClass("secondary", "sm") + " dcc-yes dc-yes-anyway" : primary ? btnClass("primary", "sm") + " dcc-yes" : btnClass("secondary", "sm") + " dcc-yes dc-yes-outline",
 						disabled: !!yes.off,
 						title: yes.off || yes.label.replace(/…$/, "") + " → " + yes.effect + (yes.careful ? ". No key: click it" : yes.outward ? ". Plain Y is off: Shift+Y or click it" : ""),
 						"data-key": yes.key || void 0,
@@ -161019,7 +162177,8 @@ function SkyLine(p) {
 	const [closing, setClosing] = (0, import_react.useState)("");
 	const [closeBusy, setCloseBusy] = (0, import_react.useState)(false);
 	const askClose = (t) => {
-		if (removalNeedsAsk({
+		if (liveWorkersOf(t).length) closeLine(t);
+		else if (removalNeedsAsk({
 			kind: "session",
 			row: p.rows.find((r) => r.title === t)
 		})) setClosing(t);
@@ -161659,7 +162818,7 @@ function SkySelectionBar(p) {
 				ed: f?.edits_default
 			});
 		} else {
-			await closeSession(id);
+			await closeSession(id, { leadOnly: true });
 			if (!sessionOpen(id)) closed.push(id);
 		}
 		const n = gone.length + closed.length;
@@ -162757,6 +163916,8 @@ function PaneImpl({ inst, drag = NO_DRAG, dragging = false, embedded = false }) 
 	const { data: sysMem } = useMemory();
 	const threadSeen = useUi((s) => s.threadLastSeen[title] || 0);
 	const threadShown = leadsTeamRun(inst);
+	const teamLead = !threadShown && !inst.device && family.children.length > 0;
+	const teamShown = threadShown || teamLead;
 	const badge = threadBadge(family.children, threadSeen, effectiveActivity);
 	const notesUnsent = useUnsentNoteCount(title);
 	const flightNeeds = rowWaitsOnYou(inst.flight) || inst.flight?.state === "halted";
@@ -162790,7 +163951,7 @@ function PaneImpl({ inst, drag = NO_DRAG, dragging = false, embedded = false }) 
 	const loading = inst.status === "loading";
 	const paused = inst.status === "paused";
 	const savedTab = (inst.peer_share && lastTab === "shell" ? "agent" : lastTab) || "agent";
-	const [tab, setTab] = (0, import_react.useState)(paneTab(savedTab, gitHere, threadShown));
+	const [tab, setTab] = (0, import_react.useState)(paneTab(savedTab, gitHere, teamShown));
 	const [booted, setBooted] = (0, import_react.useState)(false);
 	const [wsState, setWsState] = (0, import_react.useState)("connecting");
 	const [shellStarted, setShellStarted] = (0, import_react.useState)(savedTab === "shell");
@@ -163042,7 +164203,7 @@ function PaneImpl({ inst, drag = NO_DRAG, dragging = false, embedded = false }) 
 	};
 	(0, import_react.useEffect)(() => {
 		if (!lastTab) return;
-		const t = paneTab(lastTab, gitHere, threadShown);
+		const t = paneTab(lastTab, gitHere, teamShown);
 		if (t === tab) return;
 		setHistPane(null);
 		setPaneFind(null);
@@ -163051,8 +164212,8 @@ function PaneImpl({ inst, drag = NO_DRAG, dragging = false, embedded = false }) 
 		setTimeout(() => peekTerm(title, t === "shell" ? "shell" : "agent")?.doFit(), 0);
 	}, [lastTab]);
 	(0, import_react.useEffect)(() => {
-		if (tab === "thread" && !threadShown) setTab("agent");
-	}, [tab, threadShown]);
+		if (tab === "thread" && !teamShown) setTab("agent");
+	}, [tab, teamShown]);
 	(0, import_react.useEffect)(() => {
 		if (tab === "thread") useUi.getState().setThreadLastSeen(title);
 	}, [
@@ -163294,7 +164455,7 @@ function PaneImpl({ inst, drag = NO_DRAG, dragging = false, embedded = false }) 
 		active: tab,
 		sharedFolder,
 		git: gitHere,
-		thread: threadShown,
+		thread: teamShown,
 		calm,
 		queueBusy,
 		mapArrived: !!arrived || codeTree && paneHeader === null,
@@ -163376,11 +164537,16 @@ function PaneImpl({ inst, drag = NO_DRAG, dragging = false, embedded = false }) 
 		} : null,
 		behind: inst.behind || 0,
 		workers: flockShown ? workersModes(inst, menuCtx) : [],
-		team: threadShown ? {
+		team: teamShown ? {
 			count: family.children.length,
-			open: () => showTab("thread")
+			open: () => showTab("thread"),
+			items: teamMenuEntries(title, instances$2(), {
+				pausing: useTeamPausing.getState().pausing,
+				guest: !!config?.guest,
+				openTab: () => showTab("thread")
+			})
 		} : null,
-		onClose: ask.onClose,
+		onClose: liveWorkersOf(title).length ? () => setTeamCloseAsk(title) : ask.onClose,
 		onConfirm: ask.onConfirm
 	});
 	const menuHead = {
@@ -163527,7 +164693,7 @@ function PaneImpl({ inst, drag = NO_DRAG, dragging = false, embedded = false }) 
 				size: 14
 			}),
 			className: "thread-tab",
-			tip: TEAM_RUN_LABEL + " — the team run this session leads: its plan and merge order to approve, its workers, what they reported; write to any of them as you" + chordTip("t") + (badge.needs ? ` · ${badge.needs} need${badge.needs === 1 ? "s" : ""} you` : "") + (badge.fresh ? ` · ${badge.fresh} new report${badge.fresh === 1 ? "" : "s"}` : ""),
+			tip: (teamLead ? "Team — its workers: each one's state, what it reported and its files; the team's changes in one list" : TEAM_RUN_LABEL + " — the team run this session leads: its plan and merge order to approve, its workers, what they reported; write to any of them as you") + chordTip("t") + (badge.needs ? ` · ${badge.needs} need${badge.needs === 1 ? "s" : ""} you` : "") + (badge.fresh ? ` · ${badge.fresh} new report${badge.fresh === 1 ? "" : "s"}` : ""),
 			badge: badge.count > 0 ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 				className: "queue-tab-badge thread-badge" + (badge.needs ? " needs" : ""),
 				children: badge.count > 99 ? "99+" : String(badge.count)
@@ -163788,6 +164954,13 @@ function PaneImpl({ inst, drag = NO_DRAG, dragging = false, embedded = false }) 
 					threadShown && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
 						className: "pane-thread" + (tab !== "thread" ? " hidden" : ""),
 						children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ThreadTab, {
+							title,
+							active: tab === "thread"
+						})
+					}),
+					teamLead && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+						className: "pane-thread" + (tab !== "thread" ? " hidden" : ""),
+						children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(TeamTab, {
 							title,
 							active: tab === "thread"
 						})
@@ -186449,10 +187622,8 @@ function MemoryRows() {
 }
 //#endregion
 //#region src/components/settings/screens/Extensions.tsx
-var OPEN_ROWS$1 = 6;
-function addsLine(ext) {
-	const n = ext.extension.commands.length;
-	return "Bar “" + (ext.extension.bar_label || ext.label) + "” · " + n + (n === 1 ? " command" : " commands");
+function addsLine(ext, on = ext.enabled) {
+	return on ? "Adds " + addsText(ext) : "Off. Its doors are hidden; nothing is deleted.";
 }
 function readDisabled(raw) {
 	return Array.isArray(raw) ? raw.map((x) => String(x)) : void 0;
@@ -186489,60 +187660,74 @@ function Extensions(_) {
 		const cur = disabled ?? (extensions || []).filter((e) => !e.enabled).map((e) => e.id);
 		const next = on ? cur.filter((id) => id !== ext.id) : cur.includes(ext.id) ? cur : [...cur, ext.id];
 		if (await s.saveGroup("extensions", { disabled: next })) {
-			if (!flashSaved(from)) toast((on ? "Enabled " : "Disabled ") + ext.label);
+			if (!flashSaved(from)) toast((on ? "Turned on " : "Turned off ") + doorName(ext));
 		}
 		refreshExtensions();
 	};
-	const row = (ext) => {
+	const card = (ext) => {
 		const on = disabled ? !disabled.includes(ext.id) : ext.enabled;
 		const err = extActivationError(ext.id);
 		const id = "ext-" + ext.id;
-		return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Row$1, {
-			id,
-			className: "ext-row-head",
-			label: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-				className: "prov-name",
-				children: ext.label
-			}), ext.origin === "user" ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(InfoTip, { children: "Disabling removes its bar, commands and windows here; its backend (routes, event subscriptions) stays loaded until MindFlock restarts." }) : null] }),
-			help: err ? "Failed to activate: " + err + ". Turn it off and on again after fixing it." : addsLine(ext),
-			chips: [ext.origin === "user" ? "Your own" : "Built-in"],
-			children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-				"data-extension": ext.id,
-				children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Switch, {
-					checked: on,
-					label: (on ? "Disable " : "Enable ") + ext.label,
-					onChange: (v) => void setEnabled(ext, v, document.getElementById(id))
-				})
+		const name = doorName(ext);
+		const own = ext.origin === "user";
+		return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Card, {
+			id: "ext-card-" + ext.id,
+			className: "ext-card",
+			title: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+					name: doorIcon(ext),
+					size: 16
+				}),
+				" ",
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+					className: "prov-name",
+					children: name
+				}),
+				own ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(InfoTip, { children: "Turning it off removes its bar, commands and windows here; its backend (routes, event subscriptions) stays loaded until MindFlock restarts." }) : null
+			] }),
+			sub: doorLine(ext) || void 0,
+			children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(Row$1, {
+				id,
+				className: "ext-row-head",
+				label: addsLine(ext, on),
+				help: err ? "Failed to start: " + err + ". Turn it off and on again after fixing it." : void 0,
+				chips: [own ? "Your own" : "Built-in"],
+				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
+					size: "sm",
+					disabled: !on,
+					onClick: () => openDoor({
+						...ext,
+						enabled: on
+					}),
+					children: opensInReports(ext) ? "Open in Reports" : "Open"
+				}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+					"data-extension": ext.id,
+					children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Switch, {
+						checked: on,
+						label: (on ? "Turn off " : "Turn on ") + name,
+						onChange: (v) => void setEnabled(ext, v, document.getElementById(id))
+					})
+				})]
 			})
 		}, ext.id);
 	};
-	const list = extensions || [];
+	const list = inDoorOrder(extensions || []);
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
-		/* @__PURE__ */ (0, import_jsx_runtime.jsxs)(Card, {
+		isLoading || isError || extensions && !extensions.length ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(Card, {
 			title: "Extensions",
-			sub: "Each adds a sidebar bar and commands in the top box",
 			id: "ext-list",
-			action: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
-				size: "sm",
-				variant: "quiet",
-				id: "ext-open-customize",
-				onClick: openCustomize,
-				children: "Arrange bars…"
-			}),
-			more: list.length > OPEN_ROWS$1 ? {
-				summary: list.slice(OPEN_ROWS$1, 9).map((e) => e.label).join(", "),
-				count: list.length - OPEN_ROWS$1,
-				children: list.slice(OPEN_ROWS$1).map(row)
-			} : void 0,
 			children: [
 				isLoading ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Row$1, { label: "Loading…" }) : null,
 				isError ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Row$1, { label: "Could not read the extension list from the server." }) : null,
 				extensions && !extensions.length ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Row$1, {
 					label: "No extensions installed yet.",
 					help: "Write your own: see below"
-				}) : null,
-				list.slice(0, OPEN_ROWS$1).map(row)
+				}) : null
 			]
+		}) : null,
+		/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+			id: "ext-cards",
+			children: list.map(card)
 		}),
 		failed.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Card, {
 			title: "Couldn't load",
@@ -186562,6 +187747,21 @@ function Extensions(_) {
 				help: f.error,
 				chips: ["Failed to load"]
 			}, f.id))
+		}),
+		/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Card, {
+			title: "Sidebar bars",
+			children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Row$1, {
+				id: "ext-bars",
+				label: "A bar for each extension",
+				help: "In the sidebar's Tools, when its bars are on",
+				children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
+					size: "sm",
+					variant: "quiet",
+					id: "ext-open-customize",
+					onClick: openCustomize,
+					children: "Arrange bars…"
+				})
+			})
 		}),
 		/* @__PURE__ */ (0, import_jsx_runtime.jsxs)(Card, {
 			title: "Write your own",
@@ -189017,6 +190217,103 @@ function placeScreen(p, sections) {
 	return sections.find((s) => s.id === p.section)?.parts?.[0]?.screen || "";
 }
 //#endregion
+//#region src/components/settings/project/LooksGoodCard.tsx
+var carryKey = (project) => ["carry", project];
+function optionWords(label) {
+	return label ? label[0].toUpperCase() + label.slice(1) : label;
+}
+function ruleValue(info, rule) {
+	if (!rule) return "";
+	if (rule.source === "before") return optionWords(info.before);
+	const words = optionWords(info.options.find((x) => x.id === rule.far)?.label || rule.far);
+	return rule.source === "default" ? words + " (default)" : words;
+}
+function ruleMenu(info, rule, pick) {
+	const out = info.options.map((o) => ({
+		id: "rule-" + (o.id || "reviewed"),
+		label: optionWords(o.label) + (o.id === info.default ? " (default)" : ""),
+		checked: rule?.source === "project" ? rule.far === o.id : false,
+		onSelect: () => pick(o.id)
+	}));
+	if (rule?.source === "project") out.push({ kind: "group" }, {
+		id: "rule-default",
+		label: "Back to the default",
+		icon: "undo",
+		onSelect: () => pick(null)
+	});
+	return out;
+}
+function LooksGoodCard({ project }) {
+	const q = useQuery({
+		queryKey: carryKey(project),
+		queryFn: () => api("/api/carry?project=" + encodeURIComponent(project)),
+		staleTime: 1e4
+	});
+	const m = useMenuTrigger();
+	const [busy, setBusy] = (0, import_react.useState)(false);
+	const info = q.data;
+	const rule = info?.project;
+	const pick = (far) => {
+		if (busy) return;
+		setBusy(true);
+		api("/api/carry/rules", {
+			method: "PUT",
+			json: {
+				project,
+				far
+			}
+		}).then(() => {
+			queryClient.invalidateQueries({ queryKey: carryKey(project) });
+			queryClient.invalidateQueries({ queryKey: ONE_LIST_KEY });
+		}, (e) => toast("Couldn't change it: " + (e?.message || "try again"), { error: true })).finally(() => setBusy(false));
+	};
+	const offers = (rule?.saved_before || []).filter((o) => !(rule?.source === "project" && o.far === rule.far));
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Card, {
+		title: "When you say it looks good",
+		id: "project-looks-good",
+		children: !info ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Row$1, { label: q.isError ? "Couldn't read this project's rule." : "Reading this project's rule…" }) : /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
+			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)(Row$1, {
+				id: "project-carry",
+				label: "Carry the work this far",
+				help: "One button on the check card does all of it. A pick on the card changes it for that card only.",
+				chips: rule?.source === "project" ? ["Project: " + (rule.name || project)] : void 0,
+				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
+					size: "sm",
+					variant: "secondary",
+					icon: "chev-d",
+					disabled: busy,
+					...m.triggerProps,
+					"aria-label": "Carry the work this far: " + ruleValue(info, rule),
+					children: ruleValue(info, rule)
+				}), m.open ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Menu, {
+					...m.menuProps,
+					label: "Carry the work this far",
+					entries: ruleMenu(info, rule, pick)
+				}) : null]
+			}),
+			offers.map((o) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Row$1, {
+				label: "In 0.24 you had " + o.what + " here go as far as: " + o.words,
+				help: "Kept as it was. Use it here too?",
+				children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
+					size: "sm",
+					variant: "quiet",
+					disabled: busy,
+					onClick: () => pick(o.far),
+					children: "Use it"
+				})
+			}, o.what + o.far)),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Row$1, {
+				label: "Ask first when a check failed",
+				help: "Always. The button then reads “Do it anyway: …” and has no key.",
+				children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+					className: "set-row-value",
+					children: "Always"
+				})
+			})
+		] })
+	});
+}
+//#endregion
 //#region src/components/settings/SectionRows.tsx
 var CARD_ROWS = 6;
 function settingsKey(def) {
@@ -189538,6 +190835,7 @@ function ProjectPage({ repo, go }) {
 				})
 			})]
 		}),
+		/* @__PURE__ */ (0, import_jsx_runtime.jsx)(LooksGoodCard, { project: repo }),
 		/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Card, {
 			title: "Different from your defaults",
 			sub: changed ? changed + (changed === 1 ? " setting" : " settings") : void 0,
@@ -200190,7 +201488,10 @@ function CheckCardView(p) {
 			setBusy("");
 		}
 	};
-	const verdict = (v, text) => run(v, () => postVerdict(card.id, v, text), (r) => {
+	const verdict = (v, text) => run(v, () => postVerdict(card.id, v, text, v === "looks_good" && card.ship ? {
+		far: card.ship.far,
+		words: { effect: card.ship.effect }
+	} : void 0), (r) => {
 		const key = "review:" + card.id;
 		logAnswer({
 			title: card.session || "",
@@ -201801,6 +203102,7 @@ function Deck({ frame, head, start, nonce, scope, windowed, mode, yourList, onPa
 	]);
 	const [keyLine, setKeyLine] = (0, import_react.useState)("");
 	(0, import_react.useEffect)(() => setKeyLine(""), [topKey]);
+	const [openFile, setOpenFile] = (0, import_react.useState)(0);
 	(0, import_react.useEffect)(() => {
 		const t = window.setInterval(() => setNow(Date.now()), 15e3);
 		return () => clearInterval(t);
@@ -202136,7 +203438,9 @@ function Deck({ frame, head, start, nonce, scope, windowed, mode, yourList, onPa
 				const again = face?.quiet.find((b) => b.key === "R");
 				return again ? press(again) : void 0;
 			}
-			case "diff": return openDiff(top);
+			case "diff":
+				if (face?.review?.files?.length) return void setOpenFile((n) => n + 1);
+				return openDiff(top);
 			case "back": {
 				const last = later[later.length - 1];
 				if (!last) return;
@@ -202323,6 +203627,7 @@ function Deck({ frame, head, start, nonce, scope, windowed, mode, yourList, onPa
 								exit: exit && exit.key === top.key ? exit.dir : null,
 								returned: returnedLine(returned, top, now),
 								shake,
+								openFile,
 								line: keyLine,
 								details,
 								onDetails: () => setDetails((v) => !v),
@@ -204353,7 +205658,7 @@ function OptimizerBody({ data, rangeLabel, only }) {
 			className: "rpt-h-row",
 			children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h3", {
 				className: "rpt-h",
-				children: "Usage Optimizer"
+				children: "Usage report"
 			}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 				className: "rpt-muted",
 				children: (one ? one.label + " · " : "") + "last " + rangeLabel + " · sampled every minute"
@@ -208480,6 +209785,7 @@ function App() {
 		/* @__PURE__ */ (0, import_jsx_runtime.jsx)(AskDialog, {}),
 		/* @__PURE__ */ (0, import_jsx_runtime.jsx)(CornerCard, {}),
 		/* @__PURE__ */ (0, import_jsx_runtime.jsx)(MemoryConfirm, {}),
+		/* @__PURE__ */ (0, import_jsx_runtime.jsx)(TeamCloseAsk, {}),
 		/* @__PURE__ */ (0, import_jsx_runtime.jsx)(ChatPanel, {}),
 		/* @__PURE__ */ (0, import_jsx_runtime.jsx)(HubPanel, {}),
 		/* @__PURE__ */ (0, import_jsx_runtime.jsx)(FeedbackDialog, {}),
@@ -208789,6 +210095,7 @@ function PopoutView({ title, name, inst, gone, macLights = false, shellButtons =
 			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(MoveToRepoDialog, {}),
 			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(CouldntDoDialog, {}),
 			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(MemoryConfirm, {}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(TeamCloseAsk, {}),
 			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(FolderPickerWindow, {}),
 			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(RouteStartMenu, {})
 		]
@@ -208912,6 +210219,7 @@ function ViewWindow({ view, ready = true, macLights = false, shellButtons = fals
 			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(MoveSessionDialog, {}),
 			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(CouldntDoDialog, {}),
 			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(MemoryConfirm, {}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(TeamCloseAsk, {}),
 			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(FolderPickerWindow, {}),
 			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(RouteStartMenu, {})
 		]

@@ -1242,7 +1242,7 @@ export function renderExplorer(shared, host) {
     } else {
       form = {
         isNew: true,
-        draft: { id: "", name: "", engine: "sqlite", host: "", port: "", user: "", password: "", database: "", file: "", read_only: false },
+        draft: { id: "", name: "", engine: "sqlite", host: "", port: "", user: "", password: "", database: "", file: "", read_only: true },
         error: "",
         ok: "",
         install: null,

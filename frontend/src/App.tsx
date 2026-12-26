@@ -47,6 +47,7 @@ import { MakePrDialog } from "./components/dialogs/MakePrDialog";
 import { AskDialog } from "./components/dialogs/AskDialog";
 import { CornerCard } from "./components/decisions/CornerCard";
 import { MemoryConfirm } from "./components/MemoryConfirm";
+import { TeamCloseAsk } from "./components/grid/TeamTab";
 import { ChatPanel } from "./components/chat/ChatPanel";
 import { RenameDialog } from "./components/dialogs/RenameDialog";
 import { MoveSessionDialog } from "./components/dialogs/MoveSessionDialog";
@@ -432,6 +433,7 @@ export default function App() {
       <CornerCard />
       {/* "Memory is low": a person's start asks first (lib/memoryConfirm). */}
       <MemoryConfirm />
+      <TeamCloseAsk />
       {/* The people on a session talking (lib/chat.ts): pops up by itself. */}
       <ChatPanel />
       {/* The Shared files drawer (its Send to session… is a step inside it; components/hub). */}
