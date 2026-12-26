@@ -826,6 +826,12 @@ class BaseProvider:
         folder and declares no carry would resume nothing."""
         return False
 
+    def device_carry(self):
+        """The module that carries this CLI's conversation to another of the
+        person's devices (its ``conversation_*`` functions, used by
+        ``core.session_handoff``), or None: a move continues from a summary."""
+        return None
+
     def carry_workdir(self, old: str, new: str) -> None:
         """Carry the CLI's per-DIRECTORY state from ``old`` to ``new`` after
         the engine moved a session's workspace there (``MoveWorkspace``), so

@@ -34,7 +34,9 @@ from __future__ import annotations
 import hashlib
 import os
 import shutil
+import stat
 import tempfile
+import time
 from typing import Any, Dict, Iterable, List, Optional, Tuple
 
 from backend.untrusted_text import fence, inline
@@ -512,10 +514,10 @@ def too_long(text: Any) -> str:
     )
 
 
-#: The agents whose conversation travels (docs/notes/spike-resume.md: A0
-#: for Claude; B0b for Codex, proven with the CLI against a stub, launched
-#: with ``-C <folder>`` and without the reasoning records).
-CARRIES = ("claude", "codex")
+# Which agents carry their conversation is the provider's to say
+# (``CodingProvider.device_carry``: the module with its ``conversation_*``
+# functions; docs/notes/spike-resume.md A0 for Claude, B0b for Codex). No
+# agent is named here.
 #: Biggest conversation a move carries (transcript, todos and file history
 #: together), in MB; ``MINDFLOCK_CONVERSATION_MAX_MB`` changes it. Above it
 #: the session moves with the summary brief.
@@ -533,7 +535,6 @@ _WHY = {
     "cpu": " to free processor time",
     "short": " because it was short of room",
 }
-_NOT_CARRIED: Dict[str, str] = {}
 
 
 def max_bytes() -> int:
@@ -563,17 +564,40 @@ def is_login_file(wire: str) -> bool:
 
 
 def _provider(agent: str):
-    """The provider module that carries ``agent``'s conversation (its
-    ``conversation_*`` functions), or None."""
-    if agent == "claude":
-        from backend.providers import claude as _claude
+    """The module that carries the conversation of the provider named
+    ``agent`` (its ``device_carry``), or None."""
+    from backend import providers
 
-        return _claude
-    if agent == "codex":
-        from backend.providers import codex as _codex
+    p = providers.get(str(agent or ""))
+    try:
+        return p.device_carry() if p is not None else None
+    except Exception:  # noqa: BLE001
+        return None
 
-        return _codex
-    return None
+
+def _carrier(program: str) -> Tuple[str, Any]:
+    """``(provider name, its carrying module or None)`` for a session's
+    ``Program``: None unless ``program`` really runs that provider's CLI."""
+    from backend import providers
+
+    try:
+        agent = providers.resolve(program or "").name
+    except Exception:  # noqa: BLE001
+        return "", None
+    prov = _provider(agent)
+    if prov is None or not _runs(prov, program):
+        return agent, None
+    return agent, prov
+
+
+def _carry_off(prov) -> str:
+    """The provider's reason it does not carry conversations yet (Codex
+    until owner experiment E3: ``codex.carry_off``), else ``""``."""
+    off = getattr(prov, "carry_off", None)
+    try:
+        return str(off() or "") if off is not None else ""
+    except Exception:  # noqa: BLE001 — unsure: it stays
+        return "its conversation can't move between devices"
 
 
 def _runs(prov, program: str) -> bool:
@@ -631,13 +655,14 @@ def collect_conversation(inst) -> Dict[str, Any]:
         "reason": "",
     }
     program = getattr(inst, "Program", "") or ""
-    agent = tb.provider_kind(program)
+    agent, prov = _carrier(program)
     out["agent"] = agent
-    prov = _provider(agent) if agent in CARRIES else None
-    if prov is None or not _runs(prov, program):
-        out["reason"] = _NOT_CARRIED.get(
-            agent, "this agent's conversation can't move between devices"
-        )
+    if prov is None:
+        out["reason"] = "this agent's conversation can't move between devices"
+        return out
+    off = _carry_off(prov)
+    if off:
+        out["reason"] = off
         return out
     if getattr(inst, "PeerShare", ""):
         out["reason"] = "a shared-folder session's conversation stays put"
@@ -772,6 +797,8 @@ async def send_conversation(dev: dict, inst, title: str, run) -> Dict[str, Any]:
         manifest = {
             "v": 1,
             "kind": "files",
+            # Kept 0600 in 0700 folders there from the first byte (inbox).
+            "private": True,
             "from_device": str(_remote.self_identity().get("key") or ""),
             "from_session": title,
             "note": "the conversation of %s, moving here with it" % title,
@@ -885,126 +912,452 @@ class _Refused(Exception):
     """The conversation can't be placed here (the copy uses the summary)."""
 
 
-def _inbox_record(transfer: str) -> Dict[str, Any]:
+def _inbox_record(transfer: str, sender: str, verified: bool = False) -> Dict[str, Any]:
     """The received transfer ``transfer`` — found BY ITS ID among this
-    device's inbox records, never by a path a request names."""
+    device's inbox records, never by a path a request names — and only one
+    the move's own sender sent: its inbox folder is the sender's
+    (``inbox.device_label``), and one that came over a verified link only
+    for a move whose create came over one too (the checks an abort's
+    ``inbox.discard`` makes)."""
     from backend.web.core import inbox as _inbox
 
     if not isinstance(transfer, str) or not transfer:
         raise _Refused("no transfer named")
+    label = _inbox.device_label(str(sender or ""))
+    if label == "unknown-device":
+        raise _Refused("the move named no sending device")
     root = os.path.realpath(_inbox.root())
     for rec in _inbox.list_transfers():
         if rec.get("id") != transfer or rec.get("kind") != "files":
             continue
+        if str(rec.get("from_device") or "") != label:
+            break
+        if rec.get("from_verified") and not verified:
+            break
         path = os.path.realpath(str(rec.get("path") or ""))
-        if not path.startswith(root + os.sep) or os.path.basename(path) != transfer:
+        if path != os.path.join(root, label, transfer):
             break
         return dict(rec, path=path)
     raise _Refused("the conversation's files are not in this device's inbox")
 
 
-def discard_inbox_copy(conv: Any) -> None:
+def discard_inbox_copy(conv: Any, sender: str, verified: bool = False) -> None:
     """The received copy of a conversation leaves the inbox (placed or not:
-    the original stays on the device it came from). Never raises."""
+    the original stays on the device it came from) — only one ``sender``
+    sent, compared as an abort's discard compares it (``inbox.discard``).
+    Never raises."""
     try:
         from backend.web.core import inbox as _inbox
 
-        rec = _inbox_record(str((conv or {}).get("transfer") or ""))
-        root = os.path.realpath(_inbox.root())
-        path = rec["path"]
-        if path.startswith(root + os.sep):
-            shutil.rmtree(path, ignore_errors=True)
-            try:
-                os.unlink(path + ".json")
-            except OSError:
-                pass
+        tid = str((conv or {}).get("transfer") or "")
+        if tid:
+            _inbox.discard(tid, str(sender or ""), verified=bool(verified))
     except Exception:  # noqa: BLE001
         pass
 
 
-def _make_dirs(root: str, parent: str, out: Dict[str, Any]) -> None:
-    """Every folder from ``root`` (the history folder: it may itself be a
-    link, a shared history) down to ``parent``, made 0700 when missing; a
-    link or a non-folder on the way is refused."""
-    if not os.path.isdir(root):
-        os.makedirs(root, mode=0o700, exist_ok=True)
+#: The undo plan of a placement in progress, beside the thread markers
+#: (``<session>.carry-plan``, JSON): saved BEFORE the first file is written
+#: or renamed, removed only once the placement is whole. Whatever stops a
+#: placement half-way (an error, a crash, a power cut), the next start
+#: (:func:`repair_placements`), the next abort (:func:`unplace_conversation`)
+#: or the next placement for that session undoes it from the plan. A rename
+#: moves it with the markers (``core.rename._move_named_files``).
+PLAN_SUFFIX = ".carry-plan"
+
+
+def _plan_path(name: str) -> str:
+    from backend.providers import thread_markers
+
+    return str(thread_markers.marker_dir() / (thread_markers._safe(name) + PLAN_SUFFIX))
+
+
+def _save_plan(name: str, plan: Dict[str, Any]) -> None:
+    """Write the plan, flushed to disk, before anything else changes. It
+    is written once and never rewritten, so a plan that can't be read was
+    cut off while it was written: nothing had changed yet. Raises
+    OSError."""
+    import json
+
+    from backend import osflags
+
+    path = _plan_path(name)
+    os.makedirs(os.path.dirname(path), mode=0o700, exist_ok=True)
+    flags = os.O_WRONLY | os.O_CREAT | os.O_TRUNC | getattr(os, "O_NOFOLLOW", 0)
+    fd = os.open(path, flags, 0o600)
+    with os.fdopen(fd, "w", encoding="utf-8") as f:
+        json.dump(plan, f)
+        f.flush()
+        os.fsync(f.fileno())
+    osflags.fsync_dir(os.path.dirname(path))
+
+
+def _read_plan(name: str) -> Optional[Dict[str, Any]]:
+    import json
+
+    try:
+        with open(_plan_path(name), encoding="utf-8") as f:
+            plan = json.load(f)
+    except (OSError, ValueError):
+        return None
+    return plan if isinstance(plan, dict) else None
+
+
+def _drop_plan(name: str) -> None:
+    """The placement is whole: its plan goes. Raises OSError (the caller
+    then undoes the placement rather than leave a plan that would undo it
+    later)."""
+    try:
+        os.unlink(_plan_path(name))
+    except FileNotFoundError:
+        pass
+
+
+def _is_file(path: str, sha: str) -> bool:
+    """Whether ``path`` is a plain file holding exactly the bytes ``sha``."""
+    try:
+        if os.path.islink(path) or not os.path.isfile(path):
+            return False
+        return _sha256(path)[0] == sha
+    except OSError:
+        return False
+
+
+def _same_file(a: str, b: str) -> bool:
+    """Whether ``a`` and ``b`` are one file (a hard link) or hold the same
+    bytes (the copy made where links are not offered)."""
+    try:
+        if os.path.samefile(a, b):
+            return True
+        return _sha256(a) == _sha256(b)
+    except OSError:
+        return False
+
+
+def _forget_resume(name: str, agent: str, sid: str) -> None:
+    """The copy ``name`` no longer resumes ``sid``: its moved record and a
+    thread marker that names it go."""
+    try:
+        from backend.providers import thread_markers
+
+        prov = _provider(agent)
+        if prov is not None:
+            prov.forget_moved_conversation(name)
+        if sid and thread_markers.read(name) == sid:
+            thread_markers.clear(name)
+    except Exception:  # noqa: BLE001
+        pass
+
+
+def _undo_plan(plan: Dict[str, Any]) -> None:
+    """Undo a placement from its plan, whatever step it stopped at. Per
+    file: a kept-aside old file comes back in ONE step (``os.replace``) over
+    the new one or into its empty place; a second name for an old file that
+    never left goes; a new file this placement wrote goes; its temp file
+    goes. A file that is neither (someone wrote there meanwhile) stays, and
+    so does the old copy beside it: nothing is lost. Never raises."""
+    for e in reversed([e for e in plan.get("files") or [] if isinstance(e, dict)]):
+        dst = str(e.get("dst") or "")
+        tmp = str(e.get("tmp") or "")
+        aside = str(e.get("aside") or "")
+        sha = str(e.get("sha") or "")
+        if not dst or not os.path.isabs(dst):
+            continue
+        try:
+            if aside and os.path.isfile(aside) and not os.path.islink(aside):
+                if not os.path.lexists(dst) or _is_file(dst, sha):
+                    os.replace(aside, dst)
+                elif _same_file(aside, dst):
+                    os.unlink(aside)
+            elif _is_file(dst, sha):
+                os.unlink(dst)
+        except OSError:
+            pass
+        if tmp and os.path.basename(tmp).startswith(".mf-incoming-"):
+            try:
+                os.unlink(tmp)
+            except OSError:
+                pass
+    for d in reversed([str(d) for d in plan.get("made") or [] if d]):
+        try:
+            os.rmdir(d)
+        except OSError:
+            pass
+    _forget_resume(
+        str(plan.get("name") or ""),
+        str(plan.get("agent") or ""),
+        str(plan.get("id") or ""),
+    )
+
+
+def repair_placement(name: str) -> bool:
+    """A placement for session ``name`` that stopped half-way is undone
+    from its plan, and the plan goes → whether there was one. Never
+    raises."""
+    if not name or not os.path.lexists(_plan_path(name)):
+        return False
+    plan = _read_plan(name)
+    if plan is not None:
+        _undo_plan(dict(plan, name=name))
+    # (unreadable: cut off while it was written, before anything changed)
+    try:
+        _drop_plan(name)
+    except OSError:
+        pass
+    return True
+
+
+def repair_placements() -> List[str]:
+    """At start: every placement whose process is gone (it stopped
+    half-way) is undone from its plan → the sessions repaired. A plan of a
+    process still running (this one, or another server on the same home)
+    is left to it. Never raises."""
+    from backend import osflags
+    from backend.providers import thread_markers
+
+    done: List[str] = []
+    try:
+        names = sorted(os.listdir(thread_markers.marker_dir()))
+    except OSError:
+        return done
+    for fname in names:
+        if not fname.endswith(PLAN_SUFFIX):
+            continue
+        name = fname[: -len(PLAN_SUFFIX)]
+        plan = _read_plan(name)
+        if plan is None:
+            # Cut off while written (nothing changed) — unless another
+            # server is writing it this very moment.
+            try:
+                age = time.time() - os.lstat(_plan_path(name)).st_mtime
+            except OSError:
+                continue
+            if age < 60:
+                continue
+        elif plan.get("pid") == os.getpid() or osflags.pid_alive(plan.get("pid")):
+            continue
+        if repair_placement(name):
+            done.append(name)
+    return done
+
+
+def _missing_dirs(root: str, parent: str) -> List[str]:
+    """The folders from ``root`` (the history folder: it may itself be a
+    link, a shared history) down to ``parent`` that are not there yet, top
+    first. A link or a non-folder on the way is refused, and so is a parent
+    outside the history folder."""
     rel = os.path.relpath(parent, root)
     cur = root
+    out: List[str] = []
     for part in [] if rel == "." else rel.split(os.sep):
         cur = os.path.join(cur, part)
-        if os.path.lexists(cur):
-            if os.path.islink(cur) or not os.path.isdir(cur):
-                raise _Refused("a folder on the way is a link or a file")
-        else:
-            os.mkdir(cur, 0o700)
-            out["made"].append(cur)
+        if out or not os.path.lexists(cur):
+            out.append(cur)
+        elif os.path.islink(cur) or not os.path.isdir(cur):
+            raise _Refused("a folder on the way is a link or a file")
     real_root = os.path.realpath(root)
     real_parent = os.path.realpath(parent)
     if real_parent != real_root and not real_parent.startswith(real_root + os.sep):
         raise _Refused("a file would leave the history folder")
+    return out
 
 
-def _place_one(root: str, dst: str, src: str, sha: str, out: Dict[str, Any]) -> None:
-    import secrets
-
-    _make_dirs(root, os.path.dirname(dst), out)
-    if os.path.lexists(dst):
-        if os.path.islink(dst) or not os.path.isfile(dst):
-            raise _Refused("a file there is a link")
-        if _sha256(dst)[0] == sha:
-            return  # already here, the same bytes: nothing to place
-        # Not overwritten: kept beside it (not a *.jsonl, so the CLI does not
-        # list it), the way profile_home.carry_transcript keeps both.
-        n = 1
-        while os.path.lexists("%s.kept-%d" % (dst, n)):
-            n += 1
-        aside = "%s.kept-%d" % (dst, n)
-        os.rename(dst, aside)
-        out["kept"].append([aside, dst])
-    tmp = os.path.join(os.path.dirname(dst), ".mf-incoming-" + secrets.token_hex(6))
-    flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0)
-    fd = os.open(tmp, flags | _O_BINARY, 0o600)
+def _cli_mode(dst: str) -> int:
+    """The permission bits the CLI gives its own files where ``dst`` goes:
+    the file already at ``dst``, else another plain file in that folder,
+    else 0600 — never an execute or set-id bit. (On Windows only the
+    read-only bit exists: the folder's access list decides who reads it.)"""
+    folder = os.path.dirname(dst)
+    names: List[str] = []
     try:
-        h = hashlib.sha256()
+        names = sorted(
+            n
+            for n in os.listdir(folder)
+            if not n.startswith(".mf-incoming-") and ".kept-" not in n
+        )
+    except OSError:
+        pass
+    for path in [dst] + [os.path.join(folder, n) for n in names[:50]]:
+        try:
+            st = os.lstat(path)
+        except OSError:
+            continue
+        if stat.S_ISREG(st.st_mode):
+            return (st.st_mode & 0o666) or 0o600
+    return 0o600
+
+
+def _stage(src: str, tmp: str, sha: str, mode: int) -> None:
+    """Write ``src``'s bytes to the new temp file ``tmp`` (``mode`` from its
+    first byte), flushed to disk, and check them. Raises."""
+    flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0)
+    fd = os.open(tmp, flags | _O_BINARY, mode)
+    h = hashlib.sha256()
+    with os.fdopen(fd, "wb") as w:
         sfd = os.open(src, os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | _O_BINARY)
-        with os.fdopen(sfd, "rb") as r, os.fdopen(fd, "wb") as w:
-            fd = -1
+        with os.fdopen(sfd, "rb") as r:
             for chunk in iter(lambda: r.read(1 << 20), b""):
                 h.update(chunk)
                 w.write(chunk)
-            w.flush()
-            os.fsync(w.fileno())
-        if h.hexdigest() != sha:
-            raise _Refused("a file's checksum did not match")
+        w.flush()
+        os.fsync(w.fileno())
+    if h.hexdigest() != sha:
+        raise _Refused("a file's checksum did not match")
+
+
+def _keep_aside(dst: str, aside: str) -> None:
+    """A second name, ``aside``, for the old file at ``dst``, which stays
+    where it is: a hard link, or a copy where links are not offered.
+    Raises."""
+    try:
+        os.link(dst, aside)
+        return
+    except FileExistsError:
+        raise _Refused("a kept copy's name was taken meanwhile") from None
+    except (OSError, AttributeError, NotImplementedError):
+        pass
+    mode = os.lstat(dst).st_mode & 0o666
+    flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0)
+    fd = os.open(aside, flags | _O_BINARY, mode or 0o600)
+    with os.fdopen(fd, "wb") as w:
+        sfd = os.open(dst, os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | _O_BINARY)
+        with os.fdopen(sfd, "rb") as r:
+            shutil.copyfileobj(r, w, 1 << 20)
+        w.flush()
+        os.fsync(w.fileno())
+
+
+def _put_new(tmp: str, dst: str) -> None:
+    """``tmp`` becomes ``dst``, where nothing is: never over a file that
+    appeared meanwhile. Raises."""
+    try:
+        os.link(tmp, dst)
+        return
+    except (OSError, AttributeError, NotImplementedError):
+        if os.path.lexists(dst):
+            raise _Refused("a file appeared there meanwhile") from None
+    os.rename(tmp, dst)
+
+
+def _place_all(name: str, agent: str, sid: str, files: List[tuple], out) -> None:
+    """Place every ``(is transcript, history folder, destination, received
+    file, sha256)``, all or nothing, in three steps:
+
+    1. the plan: each file's temp name and, where a different file is
+       already there, the ``<name>.kept-N`` it is kept as; the folders to
+       make. Saved to disk (:func:`_save_plan`) before anything is written.
+    2. each new file written as a temp file beside its destination and
+       checked against its SHA-256.
+    3. only then the renames, the transcript last: an old file first gets
+       its second name (``_keep_aside``: it stays at its place), then the
+       new one replaces it in one step (``os.replace``). At every moment
+       either the old file or the new one is at the destination.
+
+    A file of the same name with the same bytes is left as it is. Raises;
+    the caller undoes from the plan."""
+    import secrets
+
+    entries: List[Dict[str, Any]] = []
+    made: List[str] = []
+    taken: set = set()
+    for is_transcript, root, dst, src, sha in sorted(files, key=lambda p: p[0]):
+        for d in _missing_dirs(root, os.path.dirname(dst)):
+            if d not in made:
+                made.append(d)
+        aside = ""
+        if os.path.lexists(dst):
+            if os.path.islink(dst) or not os.path.isfile(dst):
+                raise _Refused("a file there is a link")
+            if _sha256(dst)[0] == sha:
+                continue  # already here, the same bytes: nothing to place
+            # Not overwritten: kept beside it (not a *.jsonl, so the CLI does
+            # not list it), the way profile_home.carry_transcript keeps both.
+            n = 1
+            while os.path.lexists("%s.kept-%d" % (dst, n)) or (
+                "%s.kept-%d" % (dst, n) in taken
+            ):
+                n += 1
+            aside = "%s.kept-%d" % (dst, n)
+            taken.add(aside)
+        tmp = os.path.join(os.path.dirname(dst), ".mf-incoming-" + secrets.token_hex(6))
+        entries.append({"dst": dst, "tmp": tmp, "aside": aside, "sha": sha, "src": src})
+    plan = {
+        "v": 1,
+        "name": name,
+        "agent": agent,
+        "id": sid,
+        "pid": os.getpid(),
+        "made": made,
+        "files": [{k: e[k] for k in ("dst", "tmp", "aside", "sha")} for e in entries],
+    }
+    _save_plan(name, plan)  # 1.
+    for _t, root, _d, _s, _h in files:
+        if not os.path.isdir(root):
+            os.makedirs(root, mode=0o700, exist_ok=True)
+    for d in made:
         try:
-            os.link(tmp, dst)  # never over a file that appeared meanwhile
-        except (OSError, AttributeError, NotImplementedError):
-            if os.path.lexists(dst):
-                raise _Refused("a file appeared there meanwhile") from None
-            os.rename(tmp, dst)
+            os.mkdir(d, 0o700)
+        except FileExistsError:
+            if os.path.islink(d) or not os.path.isdir(d):
+                raise _Refused("a folder on the way is a link or a file") from None
+    out["made"] = list(made)
+    for e in entries:  # 2.
+        _stage(e["src"], e["tmp"], e["sha"], _cli_mode(e["dst"]))
+    for e in entries:  # 3.
+        dst, tmp, aside = e["dst"], e["tmp"], e["aside"]
+        if aside and os.path.lexists(dst):
+            if os.path.islink(dst) or not os.path.isfile(dst):
+                raise _Refused("a file there is a link")
+            _keep_aside(dst, aside)
+            out["kept"].append([aside, dst])
+            if not _same_file(aside, dst):
+                raise _Refused("a file there changed meanwhile")
+            os.replace(tmp, dst)
+        else:
+            _put_new(tmp, dst)
+            try:
+                os.unlink(tmp)
+            except FileNotFoundError:
+                pass
         out["placed"].append(dst)
-    finally:
-        if fd >= 0:
-            os.close(fd)
-        try:
-            os.unlink(tmp)
-        except OSError:
-            pass
 
 
-def unplace_conversation(rec: Any) -> None:
+def unplace_conversation(rec: Any, title: str = "") -> None:
     """Undo a placement (the move rolled back): the files placed here go,
-    the copies kept aside come back, the folders made empty go, and the
-    copy's resume is forgotten. Never raises."""
+    the copies kept aside come back (each in one step, over the placed
+    one), the folders made empty go, and the copy's resume is forgotten. A
+    placement that stopped half-way is undone from its plan instead
+    (:func:`repair_placement`) — also one a crash cut off before its record
+    was kept (``rec`` None: found by the copy's ``title``). Never raises."""
+    name = str((rec or {}).get("name") or "") if isinstance(rec, dict) else ""
+    if not name and title:
+        from backend.session import tmux
+
+        name = tmux.to_mindflock_tmux_name(title)
+    if name and repair_placement(name):
+        return
     if not isinstance(rec, dict):
         return
-    for path in reversed(rec.get("placed") or []):
+    kept = {}
+    for pair in rec.get("kept") or []:
         try:
-            if os.path.isfile(path) and not os.path.islink(path):
+            aside, dst = pair
+            kept[str(dst)] = str(aside)
+        except (TypeError, ValueError):
+            continue
+    for path in reversed(rec.get("placed") or []):
+        aside = kept.pop(str(path), "")
+        try:
+            if aside and os.path.isfile(aside) and not os.path.islink(aside):
+                if not os.path.lexists(path) or (
+                    os.path.isfile(path) and not os.path.islink(path)
+                ):
+                    os.replace(aside, path)  # the old one back, in one step
+            elif os.path.isfile(path) and not os.path.islink(path):
                 os.unlink(path)
         except OSError:
             pass
-    for aside, dst in reversed(rec.get("kept") or []):
+    for dst, aside in kept.items():
         try:
             if not os.path.lexists(dst):
                 os.rename(aside, dst)
@@ -1015,33 +1368,40 @@ def unplace_conversation(rec: Any) -> None:
             os.rmdir(d)
         except OSError:
             pass
-    name = str(rec.get("name") or "")
     if name and rec.get("state") == "continued":
-        try:
-            from backend.providers import thread_markers
+        _forget_resume(name, str(rec.get("agent") or ""), str(rec.get("id") or ""))
 
-            prov = _provider(str(rec.get("agent") or "claude"))
+
+def release_moved(rec: Any) -> None:
+    """The copy's first launch is over (its handoff record goes): later
+    launches resume by the thread marker, like any session's. Never
+    raises."""
+    try:
+        if isinstance(rec, dict) and rec.get("name"):
+            prov = _provider(str(rec.get("agent") or ""))
             if prov is not None:
-                prov.forget_moved_conversation(name)
-            if thread_markers.read(name) == rec.get("id"):
-                thread_markers.clear(name)
-        except Exception:  # noqa: BLE001
-            pass
+                prov.forget_moved_conversation(str(rec["name"]))
+    except Exception:  # noqa: BLE001
+        pass
 
 
-def receive_conversation(inst, title: str, wt: str, conv: Any) -> Dict[str, Any]:
+def receive_conversation(
+    inst, title: str, wt: str, conv: Any, sender: str = "", verified: bool = False
+) -> Dict[str, Any]:
     """On the TARGET, once the move's work is verified in ``wt`` and before
     the copy's agent launches: place the conversation that came with it
     (``handoff.conversation``) under the account the copy runs as (the
     provider's ``conversation_dest``), and arrange the first launch to
-    resume that id.
+    resume that id. ``sender``/``verified``: the device that sent the move
+    (the link's word), whose inbox transfer alone is used.
 
     → the record kept with the move: ``{state: "continued"|"summary",
-    reason, agent, id, name, path, placed, kept, made, prompt}``. All or nothing:
-    on any doubt (a name that leaves the history folder, a checksum, a link,
-    a file the transfer does not hold) everything placed is undone and the
-    copy carries the summary. The inbox copy goes either way. Never
-    raises."""
+    reason, agent, id, name, path, placed, kept, made, prompt}``
+    ("continued" here means placed, not yet resumed: :func:`decide`). All
+    or nothing: on any doubt (a name that leaves the history folder, a
+    checksum, a link, a file the transfer does not hold) everything placed
+    is undone and the copy carries the summary. The inbox copy goes either
+    way. Never raises."""
     from backend.session import tmux
 
     out: Dict[str, Any] = {
@@ -1057,7 +1417,9 @@ def receive_conversation(inst, title: str, wt: str, conv: Any) -> Dict[str, Any]
         "prompt": "",
     }
     try:
-        _receive(inst, wt, conv, out)
+        if out["name"]:
+            repair_placement(out["name"])  # an earlier one that stopped half-way
+        _receive(inst, wt, conv, out, sender, verified)
     except Exception as err:  # noqa: BLE001 — every doubt is a summary
         unplace_conversation(out)
         out.update(
@@ -1071,11 +1433,11 @@ def receive_conversation(inst, title: str, wt: str, conv: Any) -> Dict[str, Any]
             ],
         )
     finally:
-        discard_inbox_copy(conv)
+        discard_inbox_copy(conv, sender, verified)
     return out
 
 
-def _receive(inst, wt: str, conv: Any, out: Dict[str, Any]) -> None:
+def _receive(inst, wt: str, conv: Any, out: Dict[str, Any], sender, verified) -> None:
     from backend.providers import carried
 
     if not isinstance(conv, dict):
@@ -1083,11 +1445,14 @@ def _receive(inst, wt: str, conv: Any, out: Dict[str, Any]) -> None:
     if conv.get("discard"):
         raise _Refused("its sender found it damaged")
     agent = str(conv.get("agent") or "")
-    prov = _provider(agent) if agent in CARRIES else None
+    prov = _provider(agent)
     if prov is None:
         raise _Refused("this device does not continue that agent's conversations")
+    off = _carry_off(prov)
+    if off:
+        raise _Refused(off)
     program = str(getattr(inst, "Program", "") or "")
-    if tb.provider_kind(program) != agent or not _runs(prov, program):
+    if _carrier(program) != (agent, prov):
         raise _Refused("the copy here runs another agent")
     out["agent"] = agent
     if getattr(inst, "Provisioned", False) or getattr(inst, "PeerShare", ""):
@@ -1096,6 +1461,8 @@ def _receive(inst, wt: str, conv: Any, out: Dict[str, Any]) -> None:
     if not prov.valid_conversation_id(sid):
         raise _Refused("not a conversation id")
     out["id"] = sid
+    if not out["name"]:
+        raise _Refused("no session here to continue it")
     prompt = conv.get("prompt")
     if not isinstance(prompt, str) or not prompt.startswith(CONTINUED):
         raise _Refused("the move did not say how to continue")
@@ -1117,7 +1484,7 @@ def _receive(inst, wt: str, conv: Any, out: Dict[str, Any]) -> None:
     refusal = _guard_refusal(cfg)
     if refusal:
         raise _Refused(refusal)
-    rec = _inbox_record(str(conv.get("transfer") or ""))
+    rec = _inbox_record(str(conv.get("transfer") or ""), sender, verified)
     have = {
         str(f.get("path")): f for f in rec.get("files") or [] if isinstance(f, dict)
     }
@@ -1164,11 +1531,8 @@ def _receive(inst, wt: str, conv: Any, out: Dict[str, Any]) -> None:
             raise _Refused(why)
     if total > max_bytes():
         raise _Refused("the conversation is over %s" % _human(max_bytes()))
-    # The transcript last: until it is there, nothing resumes.
-    for is_transcript, root, dst, src, sha in sorted(plan, key=lambda p: p[0]):
-        _place_one(root, dst, src, sha, out)
-        if is_transcript:
-            out["path"] = dst
+    _place_all(out["name"], agent, sid, plan, out)
+    out["path"] = next(dst for is_t, _r, dst, _s, _h in plan if is_t)
     from backend.providers import thread_markers
 
     name = out["name"]
@@ -1177,36 +1541,76 @@ def _receive(inst, wt: str, conv: Any, out: Dict[str, Any]) -> None:
         raise _Refused("its conversation could not be recorded for this session")
     prov.expect_moved_conversation(name, sid)
     out["state"] = "continued"
+    # The inbox copy goes while the plan still stands (a crash in between
+    # undoes the placement); the plan goes last: whole, nothing to undo.
+    discard_inbox_copy(conv, sender, verified)
+    _drop_plan(name)
 
 
-def resumed(rec: Any) -> bool:
-    """Whether the copy of a placement record ``rec`` ("continued") really
-    launched INTO that conversation: its launch here resumed the id (the
-    provider's ``moved_resumed``, on disk, so a restart in between is
-    fine). False when it has not launched yet, launched fresh, or its
-    thread left the conversation. Never raises."""
+# -- did it really continue? ------------------------------------------------- #
+#: Why a placed conversation still gets the summary: its launch here did not
+#: resume it (the launch command built was not a resume of it).
+NOT_RESUMED = "its first launch here did not resume the conversation"
+#: How long the target waits, from the moment the copy's agent launched,
+#: for the provider's runtime sign that the agent is IN the carried
+#: conversation (its ``moved_resume_seen``: for Claude Code, its own list of
+#: live sessions naming that id). Without it by then, the copy keeps the
+#: summary in its first line.
+RESUME_PROOF_WAIT_S = 45.0
+#: Why: the sign did not come in time.
+NOT_SEEN = (
+    "its agent here did not show within %d s that it had resumed the conversation"
+    % RESUME_PROOF_WAIT_S
+)
+#: Why: this agent gives no such sign (Codex shows nothing before its first
+#: turn).
+NO_SIGNAL = "this agent can't show it resumed the conversation before its first turn"
+#: What the sender's move says meanwhile.
+WAITING = (
+    "waiting up to %d s for its agent there to show it resumed the conversation"
+    % (RESUME_PROOF_WAIT_S)
+)
+
+
+def decide(rec: Any, waited: float) -> Tuple[str, str]:
+    """Whether the copy of placement record ``rec``, whose agent launched
+    ``waited`` seconds ago, continued the conversation → ``("continued",
+    "")`` once the provider's runtime sign names that conversation,
+    ``("summary", why)`` when it can't (nothing was placed, its launch was
+    not a resume of it, the agent gives no sign, or none came within
+    :data:`RESUME_PROOF_WAIT_S`), ``("", "")`` while it is undecided. A
+    decision recorded in ``rec["proof"]`` stands. Never raises."""
     try:
         if not isinstance(rec, dict) or rec.get("state") != "continued":
-            return False
+            return "summary", str((rec or {}).get("reason") or "")
+        if rec.get("proof") in ("continued", "summary"):
+            return str(rec["proof"]), str(rec.get("proof_reason") or "")
         prov = _provider(str(rec.get("agent") or ""))
-        check = getattr(prov, "moved_resumed", None)
         sid = str(rec.get("id") or "")
-        return bool(check and sid and check(str(rec.get("name") or "")) == sid)
-    except Exception:  # noqa: BLE001
-        return False
-
-
-#: Why a placed conversation still gets the summary: its launch here did not
-#: resume it.
-NOT_RESUMED = "its first launch here did not resume the conversation"
+        name = str(rec.get("name") or "")
+        built = getattr(prov, "moved_resumed", None)
+        if not (built and sid and built(name) == sid):
+            return "summary", NOT_RESUMED
+        seen = getattr(prov, "moved_resume_seen", None)
+        if seen is None:
+            return "summary", NO_SIGNAL
+        if seen(name, sid):
+            return "continued", ""
+        if waited >= RESUME_PROOF_WAIT_S:
+            return "summary", NOT_SEEN
+        return "", ""
+    except Exception:  # noqa: BLE001 — unsure: the summary
+        return "summary", NOT_SEEN
 
 
 def continued_text(rec: Any) -> str:
     """The queued line for a copy whose conversation continued here, or ""
-    (it keeps its summary brief): only once its launch resumed that
-    conversation (:func:`resumed`). The transcript's place is named, for the
-    case the CLI could not resume it and started fresh."""
-    if not resumed(rec):
+    (it keeps its summary brief): only once :func:`decide` found the proof
+    (recorded as ``rec["proof"]``). The transcript's place is named, in
+    case the agent lost it later."""
+    if not isinstance(rec, dict) or rec.get("proof") != "continued":
+        return ""
+    if rec.get("state") != "continued":
         return ""
     prompt = str(rec.get("prompt") or "")
     if not prompt.startswith(CONTINUED):

@@ -925,6 +925,12 @@ class ClaudeProvider(BaseProvider):
         # dir, where `--resume <id>` / `--continue` look.
         return True
 
+    def device_carry(self):
+        # This module's conversation_* functions (core.session_handoff).
+        import sys
+
+        return sys.modules[__name__]
+
     def carry_workdir(self, old: str, new: str) -> None:
         # Transcripts live per folder (projects/<slug of cwd>/<id>.jsonl).
         # Claude Code 2.1.357 finds `--resume <id>` under another folder's
@@ -1768,10 +1774,27 @@ def moved_conversation(session_name: str) -> str:
 
 
 def moved_resumed(session_name: str) -> str:
-    """The carried conversation's id once a launch resumed it, else ``""``."""
+    """The carried conversation's id once a launch command that resumes it
+    was built (:func:`carried.mark_launched`), else ``""``. Not proof that
+    the agent resumed it: :func:`moved_resume_seen` is."""
     from . import carried
 
     return carried.launched(session_name, _MOVED_SUFFIX)
+
+
+def moved_resume_seen(session_name: str, thread_id: str) -> bool:
+    """The runtime proof that the agent launched for a moved session is IN
+    the carried conversation: Claude Code's own list of its live sessions
+    (``claude agents --json``, :func:`_agents_state_map`) names that
+    conversation id. ``--resume <id>`` keeps the id (spike A0), and a resume
+    that finds no transcript exits ("No conversation found", spike A0), so a
+    live session with that id is the resumed one. ``session_name`` is not
+    used (the id is the key). False while it is not listed (not yet, not at
+    all, the list unavailable). Never raises."""
+    try:
+        return bool(thread_id) and thread_id in _agents_state_map()
+    except Exception:  # noqa: BLE001
+        return False
 
 
 def _claude_project_dirs(workdir: str):

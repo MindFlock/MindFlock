@@ -13,8 +13,12 @@ What is pinned:
 - the moved copy's launches are ``codex … -C <new folder> resume <id>``
   while its current thread is the carried one, and a normal launch is the
   generic one byte for byte;
-- a whole move through the real inbox: "Conversation continued.", the
-  source untouched, a rollback undoing the placement;
+- a whole move through the real inbox (with the E3 constant on): the
+  rollout placed and resumed, the source untouched, a rollback undoing the
+  placement — and the line kept "Continued from a summary", because Codex
+  gives no runtime sign before its first turn that it resumed;
+- with the E3 constant off (the default) nothing of the conversation is
+  sent;
 - a placement the target refuses (a prepared workspace, another agent) is
   "Continued from a summary".
 
@@ -166,6 +170,9 @@ def _codex_homes(monkeypatch, _scratch):  # noqa: F811
         X, "conversation_config_dir", lambda pid="": dirs.get(pid, dirs["src"])
     )
     monkeypatch.setenv("CODEX_HOME", dirs["src"])
+    # The carry is off until owner experiment E3; these tests pin the code
+    # behind it, so they turn it on (TestE3Off pins it off).
+    monkeypatch.setattr(X, "E3_CODEX_COPY_PROVEN", True)
     X._ROLLOUT_PATHS.clear()
     yield dirs
     X._ROLLOUT_PATHS.clear()
@@ -450,13 +457,21 @@ def _codex_carry(tmp_path, monkeypatch, dirs, target=None):
 
 
 class TestCarry:
-    def test_the_conversation_continues_there(self, tmp_path, monkeypatch, _scratch):
+    def test_the_rollout_is_placed_and_resumed_but_keeps_the_summary(
+        self, tmp_path, monkeypatch, _scratch
+    ):
+        """With E3 on: the rollout travels, is placed, and the copy's launch
+        resumes it — but Codex shows nothing before its first turn that
+        proves it resumed, so the move says "Continued from a summary" and
+        the copy's first line keeps the summary (lead's #584 item 6)."""
         c = _codex_carry(tmp_path, monkeypatch, _scratch)
         res = c.move(reason="moved by hand")
         assert res["state"] == "done", (res.get("code"), res.get("error"))
-        assert res["conversation"] == "continued"
-        assert res["conversation_label"] == "Conversation continued."
-        assert L.rows()[0]["conversation"] == "continued"
+        assert res["conversation"] == "summary"
+        assert res["conversation_label"] == "Continued from a summary"
+        assert res["conversation_reason"] == SH.NO_SIGNAL
+        assert L.rows()[0]["conversation"] == "summary"
+        assert SH.continued_text(c.placed) == ""
         # One file arrived: the rollout without its reasoning, in the same
         # date folder of the TARGET's CODEX_HOME.
         got = _tree(_scratch["dst"])
@@ -599,9 +614,54 @@ class TestCarry:
         there = SimpleNamespace(Title="build", Program="codex", ProfileId="dst")
         wt = str(tmp_path / "there-wt")
         os.makedirs(wt)
-        got = SH.receive_conversation(there, "build", wt, conv)
+        got = SH.receive_conversation(there, "build", wt, conv, "laptop")
         assert got["state"] == "summary"
         assert got["reason"] == X.REASONING_STAYS
         assert _tree(_scratch["dst"]) == {}
         assert X.moved_conversation(NAME) == "" and SH.continued_text(got) == ""
+        assert I.list_transfers() == []
+
+
+# --------------------------------------------------------------------------- #
+# Until owner experiment E3: nothing of a Codex conversation moves
+# --------------------------------------------------------------------------- #
+class TestE3Off:
+    def test_off_is_the_default(self):
+        import inspect
+
+        assert "\nE3_CODEX_COPY_PROVEN = False\n" in inspect.getsource(X)
+
+    def test_nothing_of_the_conversation_is_sent(self, tmp_path, monkeypatch, _scratch):
+        monkeypatch.setattr(X, "E3_CODEX_COPY_PROVEN", False)
+        c = _codex_carry(tmp_path, monkeypatch, _scratch)
+        res = c.move()
+        assert res["state"] == "done", (res.get("code"), res.get("error"))
+        assert res["conversation"] == "summary"
+        assert res["conversation_reason"] == X.CARRY_OFF
+        assert not any("conversation" in m["note"] for m in c.manifests)
+        sent = b"".join(json.dumps(m).encode() for m in c.manifests)
+        assert ROLLOUT_NAME.encode() not in sent and b"PELICAN" not in sent
+        assert "conversation" not in c.w.created[0]["handoff"]
+        assert c.w.created[0]["prompt"].startswith(
+            "Continued from a summary (%s)." % X.CARRY_OFF
+        )
+        assert _tree(_scratch["dst"]) == {}
+        c.source_untouched()
+
+    def test_the_receiver_places_none_either(self, tmp_path, monkeypatch, _scratch):
+        monkeypatch.setattr(X, "E3_CODEX_COPY_PROVEN", False)
+        rec = _land({WIRE: STRIPPED})
+        conv = {
+            "agent": "codex",
+            "id": CID,
+            "transfer": rec["id"],
+            "files": [{"path": WIRE, "size": len(STRIPPED), "sha256": _sha(STRIPPED)}],
+            "prompt": SH.continued_prompt("laptop", "rig"),
+        }
+        there = SimpleNamespace(Title="build", Program="codex", ProfileId="dst")
+        wt = str(tmp_path / "there-wt")
+        os.makedirs(wt)
+        got = SH.receive_conversation(there, "build", wt, conv, "laptop")
+        assert got["state"] == "summary" and got["reason"] == X.CARRY_OFF
+        assert _tree(_scratch["dst"]) == {}
         assert I.list_transfers() == []

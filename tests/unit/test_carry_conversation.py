@@ -346,6 +346,22 @@ class TestProvider:
 # --------------------------------------------------------------------------- #
 # The whole move: the sender, the device path, the target
 # --------------------------------------------------------------------------- #
+def _launch_there(there, placed) -> str:
+    """The copy's first launch command there, built by its provider (no
+    workdir: no hooks or trust record are written)."""
+    from backend import providers
+
+    prov = providers.resolve(there.Program)
+    return prov.build_launch_command(
+        LaunchContext(
+            program=there.Program,
+            workdir="",
+            prompt="",
+            session_name=placed.get("name") or NAME,
+        )
+    )
+
+
 class _Carry:
     """A move of "build" (claude, profile "src") to the rig, whose copy runs
     as profile "dst" in its own worktree: the transfer goes through the real
@@ -367,6 +383,12 @@ class _Carry:
         os.makedirs(self.there_wt)
         self.placed = None
         self.tamper = None
+        # The live sessions Claude Code lists there (its runtime sign that
+        # the copy's agent resumed the conversation): the one it resumed.
+        self.live = {SID}
+        monkeypatch.setattr(
+            C, "_agents_state_map", lambda: {s: "idle" for s in self.live}
+        )
         real_transfer = SF.transfer
 
         async def transfer(dev, manifest, sources):
@@ -394,11 +416,16 @@ class _Carry:
                     Title="build", Program="claude", ProfileId="dst"
                 )
                 self.placed = SH.receive_conversation(
-                    there, "build", self.there_wt, conv
+                    there, "build", self.there_wt, conv, "laptop"
                 )
-                got = dict(got, conversation=self.placed["state"])
-                if self.placed.get("reason"):
-                    got["conversation_reason"] = self.placed["reason"]
+                # Its agent launches there, and the target decides as
+                # placement_handoff.status_of does (the wait is over).
+                _launch_there(there, self.placed)
+                proof, why = SH.decide(self.placed, SH.RESUME_PROOF_WAIT_S)
+                self.placed.update(proof=proof, proof_reason=why)
+                got = dict(got, conversation=proof)
+                if why:
+                    got["conversation_reason"] = why
             return got
 
         monkeypatch.setattr(Hd, "_wait_verified", verified)
@@ -801,8 +828,17 @@ class TestReceiving:
             ),
         )
         monkeypatch.setattr(Hd, "_srv", lambda: srv)
+        # Claude Code's list of its live sessions there (the runtime sign):
+        # empty until a test puts the resumed conversation in it.
+        live = set()
+        monkeypatch.setattr(C, "_agents_state_map", lambda: {s: "idle" for s in live})
         return SimpleNamespace(
-            wt=wt, inst=inst, queue=queue, dst=_scratch["dst"], tree=Hd.tree_of(wt)
+            wt=wt,
+            inst=inst,
+            queue=queue,
+            dst=_scratch["dst"],
+            tree=Hd.tree_of(wt),
+            live=live,
         )
 
     def _arm(self, there, conv):
@@ -814,7 +850,12 @@ class TestReceiving:
             "conversation": conv,
         }
         err = Hd.arm_receive(
-            there.inst, "moved", handoff, in_place=True, repo_path=there.wt
+            there.inst,
+            "moved",
+            handoff,
+            in_place=True,
+            repo_path=there.wt,
+            sender="laptop",
         )
         assert err == ""
         Hd.note_brief("moved", "Continued from a summary. BRIEF")
@@ -834,6 +875,7 @@ class TestReceiving:
         # Its first launch resumes it…
         assert "--resume %s" % SID in _launch(name)
         there.inst.Started = lambda: True
+        there.live.add(SID)  # Claude Code lists the resumed conversation
         assert Hd.status_of(self.HID)["conversation"] == "continued"
         # … and the release: the parked brief becomes the continued line.
         Hd._received(self.HID, verified=True)
@@ -961,7 +1003,12 @@ class TestReceiving:
             "conversation": _conv(rec),
         }
         err = Hd.arm_receive(
-            there.inst, "moved", handoff, in_place=True, repo_path=there.wt
+            there.inst,
+            "moved",
+            handoff,
+            in_place=True,
+            repo_path=there.wt,
+            sender="laptop",
         )
         assert err  # refused: the work differs
         assert _tree(there.dst) == {} and I.list_transfers() == []
@@ -1008,6 +1055,7 @@ class TestReceiving:
         cmd = _launch_in_a_new_process(name)
         assert cmd.startswith("claude --resume %s ||" % SID), cmd
         there.inst.Started = lambda: True
+        there.live.add(SID)  # Claude Code lists the resumed conversation
         assert Hd.status_of(self.HID)["conversation"] == "continued"
         Hd._received(self.HID, verified=True)
         assert Hd.release(self.HID)["ok"]
@@ -1030,6 +1078,50 @@ class TestReceiving:
         assert Hd.release(self.HID)["ok"]
         assert there.queue["items"][0]["text"] == "Continued from a summary. BRIEF"
 
+    def test_no_runtime_sign_waits_then_keeps_the_summary(self, there):
+        """Lead's #584 item 6: a launch command that resumes it is not proof.
+        Launched, but Claude Code does not list the conversation among its
+        live sessions: the target says "pending" (the move shows it waits),
+        then after RESUME_PROOF_WAIT_S "summary", and the copy keeps its
+        summary brief even if the sign comes later."""
+        rec = _land(_bundle_files())
+        self._arm(there, _conv(rec))
+        name = tmux.to_mindflock_tmux_name("moved")
+        assert "--resume %s" % SID in _launch(name)  # the command was built
+        there.inst.Started = lambda: True
+        st = Hd.status_of(self.HID)
+        assert st["state"] == "pending" and st["conversation"] == "waiting"
+        assert st["waiting"] == SH.WAITING
+        # The wait runs out.
+        seen = Hd.received(self.HID)["launched_seen"]
+        Hd._received(self.HID, launched_seen=seen - SH.RESUME_PROOF_WAIT_S - 1)
+        st = Hd.status_of(self.HID)
+        assert st["state"] == "ok" and st["conversation"] == "summary"
+        assert st["conversation_reason"] == SH.NOT_SEEN
+        there.live.add(SID)  # too late: the decision stands
+        assert Hd.status_of(self.HID)["conversation"] == "summary"
+        Hd._received(self.HID, verified=True)
+        assert Hd.release(self.HID)["ok"]
+        assert there.queue["items"][0]["text"] == "Continued from a summary. BRIEF"
+
+    def test_another_conversation_alive_is_no_proof(self, there):
+        rec = _land(_bundle_files())
+        self._arm(there, _conv(rec))
+        _launch(tmux.to_mindflock_tmux_name("moved"))
+        there.inst.Started = lambda: True
+        there.live.add("99999999-2222-4333-8444-555555555555")
+        assert Hd.status_of(self.HID)["state"] == "pending"
+        there.live.add(SID)
+        st = Hd.status_of(self.HID)
+        assert st["state"] == "ok" and st["conversation"] == "continued"
+
+    def test_the_sign_is_claude_codes_own_list_of_live_sessions(self, monkeypatch):
+        monkeypatch.setattr(C, "_agents_state_map", lambda: {SID: "idle"})
+        assert C.moved_resume_seen(NAME, SID)
+        assert not C.moved_resume_seen(NAME, "")
+        monkeypatch.setattr(C, "_agents_state_map", lambda: {})
+        assert not C.moved_resume_seen(NAME, SID)
+
     def test_a_long_continued_line_is_kept_whole(self, there):
         """Lead's #580 item 8: the continued line carries what waited for an
         asleep session and takes the place of the brief that also carried
@@ -1043,6 +1135,7 @@ class TestReceiving:
         name = tmux.to_mindflock_tmux_name("moved")
         assert "--resume %s" % SID in _launch(name)
         there.inst.Started = lambda: True
+        there.live.add(SID)  # Claude Code lists the resumed conversation
         assert Hd.status_of(self.HID)["conversation"] == "continued"
         Hd._received(self.HID, verified=True)
         assert Hd.release(self.HID)["ok"]

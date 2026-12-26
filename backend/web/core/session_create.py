@@ -1177,6 +1177,7 @@ async def _create(
             in_place=bool(in_place),
             repo_path=plain_path,
             sender=str((_PLACED_FROM.get() or {}).get("device") or ""),
+            sender_verified=bool((_PLACED_FROM.get() or {}).get("verified")),
         )
         if herr:
             with srv.ENGINE.lock:
