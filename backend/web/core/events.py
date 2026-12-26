@@ -623,6 +623,10 @@ EVENT_NAMES = (
     # A move was proposed and waits for one confirmation (auto_move "ask"):
     # data: {"title", "device", "reason", "id"}.
     "placement.move_proposed",
+    # A move a person asked for (Move to ›, core.move_wait) failed and the
+    # session is still here: ``session`` is its title, data: {"title",
+    # "device", "label", "error"}. The toast says why, with Try again.
+    "placement.move_failed",
 )
 
 _HISTORY = 100  # envelopes kept for ?since= replay

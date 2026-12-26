@@ -84,6 +84,7 @@ import { allowPath } from "../lib/codemapApi";
 import { allowableBlock, baseName, redZoneEventFocus, type RedZoneEventData } from "../lib/mapEntry";
 import { errMsg } from "../lib/format";
 import { AUTO_CLOSED_EVENT, autoClosedToast, type AutoClosedData } from "../lib/autoClose";
+import { sayMoveFailed } from "./devices/MoveToMenu";
 
 function instances(): Instance[] {
   return queryClient.getQueryData<Instance[]>(["instances"]) || [];
@@ -838,6 +839,15 @@ function MainWindowToasts() {
               }
             : undefined,
         });
+      })
+    );
+    // A move the person asked for failed (core/move_wait): what went wrong,
+    // Try again, and that computer in Settings — once per failure.
+    unsubs.push(
+      ev.subscribe("placement.move_failed", (env) => {
+        if (isReplay(env)) return;
+        const d = (env.data || {}) as { title?: string; device?: string; label?: string; error?: string };
+        sayMoveFailed({ title: String(d.title || ""), device: String(d.device || ""), label: d.label, error: d.error });
       })
     );
     unsubs.push(

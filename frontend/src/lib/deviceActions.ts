@@ -22,7 +22,7 @@ import { openSettings } from "./openSettings";
 export const DEVICES_FOCUS_EVENT = "mf-devices-focus";
 
 export interface DevicesFocus {
-  /** A candidate's device key: highlight its row. */
+  /** A device's key (one of yours, or a candidate): scroll to its row. */
   device?: string;
   /** Prefill (and focus) the "Paste a code" box. */
   paste?: string;

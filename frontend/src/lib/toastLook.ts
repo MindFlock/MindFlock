@@ -20,6 +20,8 @@ export interface LookOpts extends ToastOpts {
   /** The muted line. Left out, a message "Bold — muted" is split at its
    * first spaced dash. */
   message?: string;
+  /** A link under the muted line (ui/Toast `link`). */
+  link?: { label: string; onClick(): void };
 }
 
 /** "api-auth: Question — “Which port?”" → bold "api-auth: Question", muted
@@ -57,6 +59,7 @@ export function toastInput(msg: string, o: LookOpts = {}): ToastInput {
     icon: o.icon ?? (err ? "st-failed" : "check"),
     ...parts,
     ...(action ? { action } : {}),
+    ...(o.link ? { link: { label: o.link.label, onRun: o.link.onClick } } : {}),
     duration: lookDuration(msg, o),
   };
 }

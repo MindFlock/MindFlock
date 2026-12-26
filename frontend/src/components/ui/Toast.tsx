@@ -8,7 +8,8 @@
  *    toast that only reports — Sent, Started, Saved — stays neutral).
  *  - One action at most ("Undo", "Open"). A toast with one shows a thin
  *    timer line along its foot: the time left to press it. Pointer or focus
- *    on the toast holds the timer.
+ *    on the toast holds the timer. A `link` is a quiet second way on, under
+ *    the words ("mac-mini in Settings").
  *  - At most 3 on screen. One more does not push an older one off (an Undo
  *    must stay pressable): it folds straight into the bell. The bell listens
  *    with `store.onFold`.
@@ -28,6 +29,7 @@ import { Icon, type IconName } from "../../icons";
 import { Button } from "./Button";
 import { ANSWER_BUTTONS, toastRoom } from "./toastRoom";
 import "./dialog.css";
+import "./toast.css";
 
 /** How many toasts show at once; the rest fold into the bell. */
 export const TOAST_MAX = 3;
@@ -51,6 +53,8 @@ export interface ToastItem {
   /** The muted line. */
   message?: string;
   action?: ToastAction;
+  /** A link under the muted line: where to look next. */
+  link?: ToastAction;
   /** Milliseconds on screen; defaults to TOAST_MS, or TOAST_ACTION_MS with an action. */
   duration?: number;
 }
@@ -216,6 +220,18 @@ export function Toast({ item, onDismiss }: { item: ToastItem; onDismiss(): void 
         <Icon name="x" size={12} />
       </button>
       {item.message ? <span className="ui-toast-msg">{item.message}</span> : null}
+      {item.link ? (
+        <button
+          type="button"
+          className="ui-toast-link linklike"
+          onClick={() => {
+            item.link!.onRun();
+            onDismiss();
+          }}
+        >
+          {item.link.label}
+        </button>
+      ) : null}
       {item.action ? (
         <span className="ui-toast-timer" aria-hidden="true" style={{ animationDuration: ms + "ms" }} />
       ) : null}

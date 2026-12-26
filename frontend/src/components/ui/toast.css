@@ -1,0 +1,23 @@
+/* ui/Toast's link: a quiet second way on, under the muted line ("mac-mini
+   in Settings"). The toast's own box and grid are in dialog.css. */
+.ui-toast-link {
+  grid-column: 2 / 4;
+  justify-self: start;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent-text);
+  font: inherit;
+  font-size: var(--fs-sm);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+.ui-toast-link:hover {
+  text-decoration-thickness: 2px;
+}
+.ui-toast-link:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+  border-radius: var(--r4);
+}

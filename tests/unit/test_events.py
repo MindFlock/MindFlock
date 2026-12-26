@@ -161,6 +161,7 @@ def test_event_names_vocabulary_is_complete():
         "placement.decision",
         "placement.moved",
         "placement.move_proposed",
+        "placement.move_failed",
         "device.join_requested",
         "device.joined",
         "device.removed",

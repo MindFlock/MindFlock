@@ -204,6 +204,12 @@ runs short › **Move them to** changes it (the same tick).
   keys) stay here. Settings › Your computers › **What
   moved, and why** has **Bring back** on each move. **Never move this one**,
   at the foot of the Move to menu, pins a session where it is.
+- **A move that fails** leaves the session where it was and says so twice: a
+  toast in words ("Couldn't move billing-export to mac-mini — It refused the
+  transfer. It's still here, untouched.") with **Try again** and a link to
+  that computer in Settings › Your computers, and the row's line, which wraps
+  rather than cutting the reason off (`placement.move_failed`,
+  `MoveToMenu` `sayMoveFailed`).
 - From a terminal, `mindflock send NAME COMPUTER` is the older way: it starts
   a new session there on the pushed branch, from committed work only
   ([devices.md](devices.md#moving-work-between-your-computers)).
