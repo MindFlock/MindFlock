@@ -229,9 +229,10 @@ describe("Row and Card", () => {
 describe("Picker and ChipPicker markup", () => {
   it("the field shows the value, opens a listbox", () => {
     const out = html(h(Picker, { label: "Agent", items: AGENTS_IN, value: "codex", onChange: noop }));
-    expect(out).toMatch(/^<button type="button" class="ui-picker" aria-haspopup="listbox" aria-expanded="false" aria-label="Agent: Codex">/);
-    // The value carries an id: in a row the field is named by the row's
-    // label and then this value (SPEC §15.1, the voice screen's test).
+    expect(out).toMatch(/^<button type="button" class="ui-picker" aria-haspopup="listbox" aria-expanded="false" aria-label="Codex, Agent">/);
+    // The value carries an id: in a row the field is named by this value
+    // and then the row's label, its name starting with the words on it
+    // (SPEC §15.1, label in name; the voice screen's test).
     expect(out).toMatch(/<span id="[^"]+" class="ui-picker-value">Codex<\/span>/);
     expect(html(h(Picker, { items: AGENTS_IN, value: null, onChange: noop, placeholder: "Choose an agent" }))).toMatch(
       /<span id="[^"]+" class="ui-picker-value is-empty">Choose an agent<\/span>/,

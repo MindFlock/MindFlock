@@ -378,8 +378,9 @@ describe("VoiceSectionView", () => {
     const html = render({}, BUILTIN);
     expect(html).toContain('id="voice-engines"');
     // The engine is a ui/Picker showing the choice, named by its row.
-    // Named by its row's label and then the value it shows (SPEC §15.1).
-    expect(html).toMatch(/data-field="stt_backend"[^>]*><button type="button" class="ui-picker"[^>]*aria-labelledby="[^" ]+-label ([^" ]+)"[^>]*><span id="\1" class="ui-picker-value">This computer \(built in\)<\/span>/);
+    // Named by the value it shows and then its row's label: the name starts
+    // with the words on it (SPEC §15.1, label in name).
+    expect(html).toMatch(/data-field="stt_backend"[^>]*><button type="button" class="ui-picker"[^>]*aria-labelledby="([^" ]+) [^" ]+-label"[^>]*><span id="\1" class="ui-picker-value">This computer \(built in\)<\/span>/);
     for (const f of ["stt_url", "stt_api_key", "stt_model", "tts_url", "tts_api_key", "tts_model"]) expect(field(html, f)).toBe(false);
     // The voice name is a select of the system's voices, default first,
     // named by its row (SettingField reads the row's label, SPEC §15.1).
@@ -780,7 +781,7 @@ describe("this computer's mic (the popover's prefs, in Settings too)", () => {
     expect(html).toMatch(/<div id="voice-replies-row" class="ui-row" data-ui-row="" data-setting="browser.mic_replies"><div class="ui-row-text"><div class="ui-row-head"><span id="([^"]+)-label" class="ui-row-label">Read replies aloud<\/span>/);
     // A ui/Picker named by its row, showing Off by default; its three choices
     // are REPLIES_CHOICES, the popover's own.
-    expect(html).toMatch(/<span id="voice-replies"><button type="button" class="ui-picker"[^>]*aria-labelledby="[^" ]+-label ([^" ]+)"[^>]*><span id="\1" class="ui-picker-value">Off<\/span>/);
+    expect(html).toMatch(/<span id="voice-replies"><button type="button" class="ui-picker"[^>]*aria-labelledby="([^" ]+) [^" ]+-label"[^>]*><span id="\1" class="ui-picker-value">Off<\/span>/);
     expect(voiceSrc).toMatch(/items=\{REPLIES_CHOICES\.map\(\(c\) => \(\{ id: c\.value, label: c\.label \}\)\)\}/);
     const { REPLIES_CHOICES } = await import("../lib/voiceDesktop");
     expect(REPLIES_CHOICES.map((c) => c.value)).toEqual(["off", "mine", "all"]);
