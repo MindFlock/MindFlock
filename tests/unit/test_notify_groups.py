@@ -34,6 +34,16 @@ def _isolate_store(isolate_settings_store):
     """Delegate to the shared settings-store isolation (tests/conftest.py)."""
 
 
+@pytest.fixture()
+def new_install():
+    """This test's home is a new install (tests start as an update: see
+    ``_carry_store`` in tests/conftest.py): the rules new in 1.0 read on."""
+    from backend.web.core import carry
+
+    carry.store_path().write_text('{"seed": "new", "seed_at": 1}\n')
+    notify._UPDATED_HOME.clear()
+
+
 def _config() -> dict:
     return client.get("/api/notify/config").json()
 
@@ -70,7 +80,7 @@ def test_every_rule_is_in_exactly_one_group():
     assert sorted(placed) == sorted(r["id"] for r in notify.NOTIFY_RULES)
 
 
-def test_config_carries_groups_group_ids_defaults_and_both_channels():
+def test_config_carries_groups_group_ids_defaults_and_both_channels(new_install):
     cfg = _config()
     assert cfg["groups"] == [
         {"id": g["id"], "label": g["label"]} for g in notify.NOTIFY_GROUPS
@@ -185,7 +195,7 @@ def test_a_default_off_rule_on_for_the_phone_only():
     assert "precommit_running@computer" in n.muted_rules
 
 
-def test_the_first_saved_choice_keeps_the_new_defaults_on():
+def test_the_first_saved_choice_keeps_the_new_defaults_on(new_install):
     """A fresh install has the once-opt-in rules (ready to check, finished,
     Verify steps couldn't be written) on only while nothing is saved: the
     first switch must not turn them off."""
