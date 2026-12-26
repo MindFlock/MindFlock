@@ -2873,13 +2873,32 @@ async def create_requested(
                     "kind": str(placed_by.get("kind") or "")[:16],
                 }
             )
+            # A start that carries its route arms it on the title first
+            # (core.placement_apply.receive_carried, T-111).
+            from backend.web.core import placement_apply as _placement_apply
+
             try:
+                carried, refused = await asyncio.to_thread(
+                    _placement_apply.receive_carried, payload, _PLACED_FROM.get()
+                )
+                if refused is not None:
+                    return refused
                 resp = await create_requested(payload, person=person)
+                resp = _placement_apply.finish_carried(carried, resp)
             finally:
                 _PLACED_FROM.set(None)
                 _PLACED_WHY.set(None)
             await _note_placed(resp, placed_link)
             return resp
+    if payload.get("route_start") is not None or isinstance(
+        payload.get("ticket"), dict
+    ):
+        # Only a start placed here by one of your computers carries these.
+        from backend.web.core import placement_apply as _placement_apply
+
+        _carried, refused = _placement_apply.receive_carried(payload, None)
+        if refused is not None:
+            return refused
     start_anyway = payload.pop("start_anyway", None) is True
     # A session handed over from another device (core.placement_handoff)
     # starts NOW or is refused, like a person's: never the queued spawn path,

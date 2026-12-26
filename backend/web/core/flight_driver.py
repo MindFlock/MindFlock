@@ -3846,7 +3846,26 @@ async def start(body: dict, absorbed: Optional[list] = None) -> dict:
         new_payload["from"] = {"user": "new", "schedule": "schedule"}.get(
             by, "incoming" if by == "intake" else "route"
         )
+        from backend.web.core import placement_apply as _placement_apply
+
+        if by in _placement_apply.CARRY_BY:
+            # An automatic route: when this computer has no room, its session
+            # may start on another of yours WITH the route, which then flies
+            # there and never here (core.placement_apply, T-111). A person's
+            # route (``user``) and an agent's stay here.
+            new_payload["route_start"] = _placement_apply.route_block(
+                plan,
+                by=by,
+                start_at=start_at,
+                subject=subject,
+                start_on=start_on,
+                seeded=first_agent and bool(prompt),
+                no_prompt=first_agent and not prompt,
+                note=carry_note,
+            )
         new_title = await _create_session(new_payload)
+        if _placement_apply.placed_out(new_title):
+            return _placed_elsewhere(plan, new_title, by=by, subject=subject)
         if adhoc and not plan_id and not subject.get("title"):
             plan = dict(plan, name="Route on %s" % new_title)
         flight = await asyncio.to_thread(
@@ -3880,6 +3899,28 @@ async def start(body: dict, absorbed: Optional[list] = None) -> dict:
     _emit("flight.changed", flight)
     wake()
     return flight
+
+
+def _placed_elsewhere(plan: dict, title: str, *, by: str, subject: dict) -> dict:
+    """What :func:`start` answers when the route's session started on
+    another computer with its route (``title`` is ``<device>::<name>``): no
+    flight here — that computer flies it — so ``id`` is "" and ``state``
+    ``placed``; ``session`` and ``device`` say where it went."""
+    device = title.partition("::")[0]
+    return {
+        "id": "",
+        "placed": True,
+        "state": "placed",
+        "session": title,
+        "device": device,
+        "plan_id": str(plan.get("id") or ""),
+        "plan_name": str(plan.get("name") or ""),
+        "steps": list(plan.get("steps") or []),
+        "subject": dict(subject or {}),
+        "by": by,
+        "reason": "this computer had no room, so its session and route went to %s"
+        % device,
+    }
 
 
 def _session_busy(title: str) -> str:

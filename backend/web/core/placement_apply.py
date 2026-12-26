@@ -158,6 +158,13 @@ async def forward(
         body["repo_path"] = path
     elif payload.get("general") or not payload.get("repo_path"):
         body["general"] = True
+    if isinstance(payload.get("route_start"), dict):
+        # The route travels with its start (T-111). ``plan`` names no saved
+        # route: a MindFlock that knows ``plan`` but not ``route_start``
+        # refuses the create (no such route) instead of starting the
+        # session without its route; one that knows it arms the route.
+        body["plan"] = ROUTE_CARRIED
+        body.pop("start_at", None)
     body["placed_by"] = {
         "from": _remote.self_identity().get("key", ""),
         "reason": decision.get("reason", "")[:300],
@@ -366,10 +373,10 @@ def launch_elsewhere(
 # --------------------------------------------------------------------------- #
 #: The automatic starts (session.started's ``from``) that may start on
 #: another device when this computer has no room for them now: an idea the
-#: picker started, a scheduled start, an Incoming start. A start an agent
-#: made (``agent``), a person's own (``new``) and a route's session
-#: (``route``) never are.
-OFFER_FROM = ("idea", "schedule", "incoming")
+#: picker started, a scheduled start, an Incoming start, and a route's own
+#: session when its route travels with it (``route_start``, T-111). A start
+#: an agent made (``agent``) and a person's own (``new``) never are.
+OFFER_FROM = ("idea", "schedule", "incoming", "route")
 #: After a create got no answer at all: how many times the device is asked
 #: whether the session exists there, and how long apart, before the start
 #: runs here instead.
@@ -381,10 +388,14 @@ LIST_TIMEOUT = 5.0
 
 def held_stays(payload: Dict[str, Any], kind: str) -> str:
     """Why an automatic create that would wait here is NOT offered to
-    another device ("" = it may be). A route's session stays because this
-    computer's driver flies it; a worker stays with its lead; a start aimed
-    at a computer (``place`` other than ``auto``, a ``device``) stays there."""
-    if kind == "flight":
+    another device ("" = it may be). A route's session stays unless its
+    route travels with it (``route_start``) and needs nothing only this
+    computer has (:func:`route_stays`); a worker stays with its lead; a
+    start aimed at a computer (``place`` other than ``auto``, a ``device``)
+    stays there; a ticket's start stays for what :func:`ticket_stays`
+    names."""
+    carried = payload.get("route_start")
+    if kind == "flight" and not isinstance(carried, dict):
         return "its route is flown on this computer"
     if payload.get("parent"):
         return "a worker stays with its lead"
@@ -395,7 +406,42 @@ def held_stays(payload: Dict[str, Any], kind: str) -> str:
         return "it starts here or not at all"
     if str(payload.get("from") or "") not in OFFER_FROM:
         return "only automatic starts go to another computer"
+    if str(payload.get("from") or "") == "route" and not isinstance(carried, dict):
+        return "its route is flown on this computer"
+    if isinstance(carried, dict):
+        plan = carried.get("plan") if isinstance(carried.get("plan"), dict) else {}
+        why = route_stays(plan.get("steps") or [], carried.get("subject"))
+        if why:
+            return why
+    if isinstance(payload.get("ticket"), dict):
+        why = ticket_stays(payload["ticket"])
+        if why:
+            return why
     return ""
+
+
+def _needs_of(payload: Dict[str, Any]) -> Tuple[str, ...]:
+    """What a receiving computer must say it can take for ``payload``
+    (its report's ``starts``): ``route`` for a start carrying its route,
+    ``ticket`` for a ticket's start."""
+    out = []
+    if isinstance(payload.get("route_start"), dict):
+        out.append("route")
+    if isinstance(payload.get("ticket"), dict):
+        out.append("ticket")
+    return tuple(out)
+
+
+def _takes_starts(device: str) -> Tuple[str, ...]:
+    """The ``starts`` a computer's last report lists (an older MindFlock
+    lists none). Reads the exchanged reports: no network."""
+    from backend.web.core import placement as _placement
+
+    for c in _placement.candidates():
+        if str(c.get("device") or "") == device and not c.get("here"):
+            got = (c.get("report") or {}).get("starts")
+            return tuple(str(x) for x in got) if isinstance(got, list) else ()
+    return ()
 
 
 def _alone() -> bool:
@@ -419,33 +465,63 @@ def would_wait() -> bool:
         return False
 
 
-def choose_held(payload: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+def choose_held(
+    payload: Dict[str, Any], why: Optional[List[str]] = None
+) -> Optional[Dict[str, Any]]:
     """The device for an automatic start that has no room here, or None
     (wait here). Held to the target rules (only a device switched on to take
     sessions, memory ok, room, not on battery, an account with room:
     ``placement.auto_target_refusal``) and to everything ``task_for`` keeps
     here. When the score still says this computer (it does not know the
     start would wait here), the best device that passes is taken: waiting
-    is never better than a device with room. Blocking, no network; None
-    with one computer (``advise`` answers None there)."""
+    is never better than a device with room. A start carrying its route or
+    a ticket goes only to a computer whose report says it can take one
+    (``starts``, core.placement_caps): an older MindFlock is skipped, and
+    ``why`` (when given) gets the sentence. Blocking, no network; None with
+    one computer (``advise`` answers None there)."""
     from backend.web.core import placement as _placement
 
     decision = _placement.advise(dict(payload, spawned=True, automatic_move=True))
     if not decision or decision.get("blocked"):
         return None
+    need = _needs_of(payload)
+    old: List[str] = []
+
+    def able(row: Dict[str, Any]) -> bool:
+        if not need:
+            return True
+        have = _takes_starts(str(row.get("device") or ""))
+        if all(n in have for n in need):
+            return True
+        old.append(str(row.get("label") or row.get("device") or ""))
+        return False
+
     if not decision.get("here"):
-        return decision
+        row = {"device": decision.get("device"), "label": decision.get("label")}
+        if able(row):
+            return decision
     rows = [
         r
         for r in decision.get("candidates") or []
-        if not r.get("here") and r.get("eligible")
+        if not r.get("here")
+        and r.get("eligible")
+        and r.get("device") != decision.get("device")
+        and able(r)
     ]
     if not rows:
+        if old and why is not None:
+            why.append(
+                "%s runs an older MindFlock that can't take %s yet"
+                % (
+                    " and ".join(dict.fromkeys(old)),
+                    "a start with its route" if "route" in need else "a ticket's start",
+                )
+            )
         return None
     best = sorted(rows, key=lambda r: (-(r.get("score") or 0), r.get("device") or ""))[
         0
     ]
-    why = (
+    words = (
         "this computer has no room for it now; %s can take sessions and has room"
         % best["label"]
     )
@@ -454,8 +530,8 @@ def choose_held(payload: Dict[str, Any]) -> Optional[Dict[str, Any]]:
         here=False,
         device=best["device"],
         label=best["label"],
-        why=why,
-        reason="Auto → %s: %s" % (best["label"], why),
+        why=words,
+        reason="Auto → %s: %s" % (best["label"], words),
     )
 
 
@@ -530,10 +606,11 @@ async def _free_name(dev: dict, title: str) -> Tuple[str, Optional[bool]]:
 
 async def place_held(payload: Dict[str, Any], *, kind: str) -> Optional[JSONResponse]:
     """An automatic create that would wait in this computer's launch gate
-    (Ideas, a scheduled start, an Incoming start; :func:`held_stays` says
-    which) starts on a device with room instead → that device's 202
-    (``title`` ``<device>::<name>``, ``device``, ``placement``,
-    ``placed: true``), or None: create or queue it here as before.
+    (Ideas, a scheduled start, an Incoming start, a route's own session
+    carrying its route; :func:`held_stays` says which) starts on a device
+    with room instead → that device's 202 (``title`` ``<device>::<name>``,
+    ``device``, ``placement``, ``placed: true``), or None: create or queue
+    it here as before.
 
     Never twice, never lost: a device that refuses (any answer but a 2xx)
     started nothing, so the start goes on here. The create carries a
@@ -545,24 +622,44 @@ async def place_held(payload: Dict[str, Any], *, kind: str) -> Optional[JSONResp
     whether it started this"): not started here, kept on disk, settled when
     the device answers (:func:`settle_once`) or a person says Start it here
     (:func:`start_here`). With one computer nothing is asked (no
-    network)."""
+    network).
+
+    ``route_start`` is taken out of ``payload`` here, whatever happens: a
+    create that goes on here never carries it (its caller arms the route
+    here itself), and only the copy sent to a device, or kept on disk for
+    a start settled here later (:func:`_run_here`), holds it."""
+    resp, _why = await place_held_why(payload, kind=kind)
+    return resp
+
+
+async def place_held_why(
+    payload: Dict[str, Any], *, kind: str
+) -> Tuple[Optional[JSONResponse], str]:
+    """:func:`place_held` → ``(response, why)``: ``why`` says in words why
+    a start that stays here stays ("" when nothing was asked: one
+    computer, room here, a start settled here)."""
     from backend.web.core import placement_log as _log
     from backend.web.core import send_session as _send
 
+    carried = payload.pop("route_start", None)
     if _STAY_HERE.get():
         # A start settled HERE (its device never saw it, or a person said
         # Start it here): never offered to a device again.
-        return None
+        return None, ""
+    full = dict(payload)
+    if isinstance(carried, dict):
+        full["route_start"] = carried
     title = str(payload.get("title") or "").strip()
-    stays = held_stays(payload, kind)
-    if (stays and kind != "flight") or _alone():
-        return None
+    stays = held_stays(full, kind)
+    told = kind in ("flight", "ticket") or isinstance(carried, dict)
+    if (stays and not told) or _alone():
+        return None, ""
     if not await asyncio.to_thread(would_wait):
-        return None
+        return None, ""
     if stays:
-        # A route's own session: decided here, with its reason, once it
-        # would wait (a route on another device needs that device's driver).
-        decision = await asyncio.to_thread(choose_held, payload)
+        # Decided here, with its reason, once it would wait: a route flown
+        # here, or a start that needs what only this computer has.
+        decision = await asyncio.to_thread(choose_held, full)
         if decision is not None:
             _log.record(
                 "place",
@@ -571,30 +668,39 @@ async def place_held(payload: Dict[str, Any], *, kind: str) -> Optional[JSONResp
                 "Auto → this computer: %s (it waits here for room)" % stays,
                 held=True,
             )
-        return None
-    decision = await asyncio.to_thread(choose_held, payload)
+        return None, stays
+    old: List[str] = []
+    decision = await asyncio.to_thread(choose_held, full, old)
     if decision is None:
-        return None
+        if old:
+            _log.record(
+                "place",
+                title,
+                "",
+                "Auto → this computer: %s (it waits here for room)" % old[0],
+                held=True,
+            )
+        return None, old[0] if old else ""
     dev = _device(decision["device"])
     if dev is None:
-        return None
-    body = dict(payload)
+        return None, "%s went offline" % decision.get("label")
+    body = dict(full)
     if not title:
         from backend.web.core.session_create import title_from_prompt
 
         title = title_from_prompt(str(payload.get("prompt") or "")) or "untitled"
     name, answered = await _free_name(dev, title)
     if answered is None:
+        why = "%s is not answering" % decision.get("label")
         _log.record(
             "place",
             title,
             "",
-            "Auto → this computer: %s is not answering (it waits here for room)"
-            % decision.get("label"),
+            "Auto → this computer: %s (it waits here for room)" % why,
             fell_back=True,
             held=True,
         )
-        return None
+        return None, why
     body["title"] = name
     try:
         got, val = await _send_once(
@@ -604,46 +710,40 @@ async def place_held(payload: Dict[str, Any], *, kind: str) -> Optional[JSONResp
             name=name,
             how="held",
             kind=kind,
-            here=payload,
+            here=full,
             before=[],  # _free_name: the device did not list this name
         )
-    except _send.Refusal as err:
-        _log.record(
-            "place",
-            title,
-            "",
-            "Auto → this computer: %s could not take it (%s); it waits here for "
-            "room" % (decision.get("label"), (err.message or err.code)[:200]),
-            fell_back=True,
-            held=True,
-        )
-        return None
     except Exception as err:  # noqa: BLE001 — never lose the start: here
+        msg = (
+            (err.message or err.code)
+            if isinstance(err, _send.Refusal)
+            else (str(err) or type(err).__name__)
+        )
+        why = "%s could not take it (%s)" % (decision.get("label"), msg[:200])
         _log.record(
             "place",
             title,
             "",
-            "Auto → this computer: %s could not take it (%s); it waits here for "
-            "room" % (decision.get("label"), (str(err) or type(err).__name__)[:200]),
+            "Auto → this computer: %s; it waits here for room" % why,
             fell_back=True,
             held=True,
         )
-        return None
+        return None, why
     if got == "there":
-        return _placed_answer(dev, val, decision, title, unanswered=True)
+        return _placed_answer(dev, val, decision, title, unanswered=True), ""
     if got == "unknown":
-        return _unknown_answer(dev, val, decision)
+        return _unknown_answer(dev, val, decision), ""
     if got == "here":
+        why = "%s %s" % (decision.get("label"), _NEVER_SAW)
         _log.record(
             "place",
             title,
             "",
-            "Auto → this computer: %s %s (it waits here for room)"
-            % (decision.get("label"), _NEVER_SAW),
+            "Auto → this computer: %s (it waits here for room)" % why,
             fell_back=True,
             held=True,
         )
-        return None
+        return None, why
     status, out = val
     out["placement"] = _summary(decision)
     out["placed"] = True
@@ -655,7 +755,7 @@ async def place_held(payload: Dict[str, Any], *, kind: str) -> Optional[JSONResp
         needs=_needs_line(decision),
         held=True,
     )
-    return JSONResponse(out, status_code=status)
+    return JSONResponse(out, status_code=status), ""
 
 
 def _placed_answer(
@@ -711,6 +811,525 @@ def placed_alive(title: str) -> Optional[bool]:
         )
     except Exception:  # noqa: BLE001
         return None
+
+
+# --------------------------------------------------------------------------- #
+# A start that carries its route and its ticket (T-111, SPEC §13.1 step 1)
+# --------------------------------------------------------------------------- #
+# A route's own session (core.flight_driver.start, a timer's or a trigger's
+# route) and an Incoming ticket's session (the ticket pipeline) may start on
+# another computer when this one has no room, as ideas do: the same
+# :func:`place_held`, the same rules, the same request id and settling.
+#
+# The create sent there carries the route as plain data (``route_start``:
+# the plan's stops and where the flight starts) and the ticket's few facts
+# (``ticket``: its source, id, name, link; never a credential: the prompt
+# was built here, from the ticket). The receiving computer arms the route on
+# the new session's title BEFORE it creates the session
+# (:func:`receive_carried`), inside the create's own receipt, so:
+#
+# * a repeat of the create (same request id) replays its answer and arms
+#   nothing again;
+# * a restart there after the route is armed but before the session exists
+#   leaves a receipt that answers "never seen": the sending computer cancels
+#   it, which cancels that route too (:func:`received_cancel`), and the
+#   start goes on here with its route armed here (:func:`_run_here`);
+# * a restart there after the session exists answers "started": it flies
+#   there, and this computer never arms it.
+#
+# The sending computer arms nothing until it knows the start stayed: exactly
+# one computer flies the route. An older MindFlock never gets one: it is
+# skipped (its report lists no ``starts``), and the create's ``plan`` names
+# no saved route, so one that knows ``plan`` but not ``route_start``
+# refuses it rather than start the session without its route.
+#: What a computer says it can receive with a forwarded start (its
+#: capability report's ``starts``, core.placement_caps).
+STARTS = ("route", "ticket")
+#: The ``plan`` a forwarded start with a route carries (see above).
+ROUTE_CARRIED = "carried:route"
+#: The shape of ``route_start``.
+CARRY_V = 1
+#: Who started a route whose session may start on another computer: a timer,
+#: Incoming, a push to main, red checks on main, a hook. A person's
+#: (``user``) and an agent's (``agent:…``) stay here.
+CARRY_BY = ("schedule", "intake", "main_push", "main_red", "hook")
+#: Stops that need this computer: what they would need there never leaves
+#: it (a tracker's sign-in, a secret header, a call to this computer).
+_LISTENING_KINDS = ("listen", "someone")
+
+
+def route_stays(steps: List[dict], subject: Optional[dict] = None) -> str:
+    """Why a route with ``steps`` must be flown on this computer ("" = it
+    may be flown on another): it needs something only this computer has,
+    and that is never sent (SPEC §13.1; a tracker's or an account's
+    credential never leaves). Pure."""
+    kind = str((subject or {}).get("kind") or "")
+    for st in steps or []:
+        if not isinstance(st, dict):
+            continue
+        k = str(st.get("kind") or "")
+        cfg = st.get("config") if isinstance(st.get("config"), dict) else {}
+        title = str(st.get("title") or k)
+        if k == "ticket" and kind in ("ticket", "issue"):
+            return (
+                "its route updates the ticket (%s), and only this computer "
+                "signs in to the tracker" % title
+            )
+        if k == "call" and str(cfg.get("headers") or "").strip():
+            return (
+                "its route's %s call sends headers that may hold a secret, and "
+                "those never leave this computer" % title
+            )
+        if k in _LISTENING_KINDS:
+            return "its route waits at %s for a call to this computer" % title
+    return ""
+
+
+def ticket_stays(ticket: Dict[str, Any]) -> str:
+    """Why a ticket's start must stay on this computer ("" = it may start
+    on another), from what the pipeline knows here: files attached to it
+    (downloaded here, after the start), a repository with no remote address,
+    its branch already holding work here, red zones set here for its
+    repository. Pure."""
+    n = ticket.get("attachments")
+    if isinstance(n, int) and n > 0:
+        return (
+            "its ticket has %d attached file%s, and they are downloaded only on "
+            "this computer" % (n, "" if n == 1 else "s")
+        )
+    if not str(ticket.get("repo_url") or "").strip():
+        return "its repository has no remote address, so only this computer has it"
+    if ticket.get("branch_here"):
+        return "its branch %s already has work on this computer" % (
+            ticket.get("branch") or "for it"
+        )
+    if ticket.get("follows"):
+        return "it follows up on %s, on this computer" % ticket["follows"]
+    if ticket.get("red_zones"):
+        return "its repository has red zones or Plan first set on this computer"
+    return ""
+
+
+def route_block(
+    plan: Dict[str, Any],
+    *,
+    by: str,
+    start_at: str = "",
+    subject: Optional[dict] = None,
+    start_on: str = "now",
+    seeded: bool = False,
+    no_prompt: bool = False,
+    note: str = "",
+    auto: bool = False,
+) -> Dict[str, Any]:
+    """``route_start``: the route a start carries to another computer, as
+    plain data — the plan's stops (and its name), where the flight starts,
+    who started it, what it is about. No credential, no path of this
+    computer (the session's folder is translated by :func:`forward`)."""
+    import copy
+
+    return {
+        "v": CARRY_V,
+        "plan": {
+            "id": str(plan.get("id") or ""),
+            "name": str(plan.get("name") or ""),
+            "steps": copy.deepcopy(list(plan.get("steps") or [])),
+        },
+        "start_at": str(start_at or ""),
+        "subject": dict(subject or {}),
+        "by": str(by or ""),
+        "start_on": str(start_on or "now"),
+        "seeded": bool(seeded),
+        "no_prompt": bool(no_prompt),
+        "note": str(note or "")[:1000],
+        "auto": bool(auto),
+    }
+
+
+def placed_out(title: str) -> bool:
+    """Whether a create answered with ``title`` started (or may have
+    started) on another computer: ``<device>::<name>``."""
+    from backend.web.core import remote as _remote
+
+    return bool(title) and _remote.is_remote_title(title)
+
+
+def _bad_carried(error: str, code: str = "bad_route", status: int = 400):
+    return JSONResponse(
+        {"error": error, "code": code, "field": "route_start"}, status_code=status
+    )
+
+
+def _carried_plan(block: Dict[str, Any]) -> Tuple[Optional[dict], str]:
+    """The plan inside ``block`` checked as a saved route is → ``(plan,
+    "")`` or ``(None, why)``. Its trigger is not carried: the start is."""
+    from backend.web.core import flights as _flights
+
+    raw = block.get("plan") if isinstance(block.get("plan"), dict) else None
+    if raw is None:
+        return None, "it carries no route"
+    try:
+        plan = _flights.normalize_plan(
+            {
+                "name": str(raw.get("name") or "") or "Carried route",
+                "steps": raw.get("steps"),
+                "trigger": {"kind": "manual"},
+            },
+            strict=True,
+        )
+    except _flights.PlanError as err:
+        return None, "its route can't be flown here (%s)" % (
+            getattr(err, "detail", "") or str(err)
+        )
+    plan["id"] = str(raw.get("id") or "")[:64]
+    return plan, ""
+
+
+def arm_carried(
+    title: str, block: Dict[str, Any], *, repo: str = "", check: bool = True
+) -> Tuple[Optional[dict], str, int]:
+    """Arm the route ``block`` carries on ``title`` BEFORE that session
+    exists (as Incoming arms its route: the session, when it is made, flies
+    it; one that never comes is cancelled by the driver's gone clock) →
+    ``(flight, "", 0)`` or ``(None, why, status)``. ``check``: the route's
+    own pre-checks against ``repo`` first (a stop this computer can't fly
+    refuses the start: nothing is armed). Blocking."""
+    from backend.web.core import flights as _flights
+
+    if not isinstance(block, dict) or block.get("v") != CARRY_V:
+        return None, "it carries a route in a shape this MindFlock can't read", 400
+    if not title:
+        return None, "a start with its route needs a session name", 400
+    plan, why = _carried_plan(block)
+    if plan is None:
+        return None, why, 400
+    start_at = str(block.get("start_at") or "")
+    try:
+        _flights.start_cursor(plan, start_at)
+    except _flights.FlightError as err:
+        return None, err.detail or err.error, 400
+    if check:
+        from backend.web.core import flight_driver as _driver
+
+        try:
+            problems = _driver._preflight_safe(
+                plan, repo=repo, session=None, attach=False, start_at=start_at
+            )
+        except _flights.FlightError as err:
+            return None, err.detail or err.error, 400
+        if problems:
+            return (
+                None,
+                "its route can't be flown here: %s"
+                % (problems[0].get("detail") or "a stop can't start"),
+                400,
+            )
+    held = _flights.for_session(title)
+    if held is not None:
+        # The sender steps past a name taken here (send_session._title_taken).
+        return (
+            None,
+            "a session named %s already exists (a route waits for it)" % title,
+            409,
+        )
+    by = str(block.get("by") or "")
+    if by not in CARRY_BY:
+        by = "hook"  # an automatic start, whatever an odd sender says
+    try:
+        flight = _flights.take_off(
+            plan,
+            session=title,
+            subject=(
+                block.get("subject") if isinstance(block.get("subject"), dict) else None
+            ),
+            by=by,
+            start_at=start_at,
+            seeded=bool(block.get("seeded")),
+            start_on=_flights.normalize_start_on(block.get("start_on")),
+            note=str(block.get("note") or ""),
+            auto=bool(block.get("auto")),
+        )
+    except _flights.FlightError as err:
+        return None, err.detail or err.error, int(err.status or 409)
+    if block.get("no_prompt") and flight.get("steps"):
+        first = flight["steps"][0]["id"]
+        after = _flights.mutate(
+            flight["id"],
+            lambda x: x["step_states"][first]["detail"].update(no_prompt=True),
+        )
+        flight = after or flight
+    return flight, "", 0
+
+
+def disarm_carried(flight_id: str, reason: str) -> None:
+    """Cancel a route armed for a start that did not happen (its create
+    was refused, or the computer that sent it cancelled it). One whose
+    session exists here is left alone: that session flies it. Never
+    raises."""
+    try:
+        from backend.web.core import flights as _flights
+
+        f = _flights.get(flight_id)
+        if f is None or f.get("state") in _flights.FINAL:
+            return
+        if _local_exists(str(f.get("session") or "")):
+            return
+        _flights.mutate(flight_id, lambda x: _flights.op_cancel(x, reason[:300]))
+    except Exception:  # noqa: BLE001
+        pass
+
+
+def receive_carried(
+    payload: Dict[str, Any], sender: Optional[dict]
+) -> Tuple[Optional[dict], Optional[JSONResponse]]:
+    """(receiver) A create another computer of yours placed here, carrying
+    its route (``route_start``) and its ticket (``ticket``): both are taken
+    out of ``payload``, the route armed on the title now →
+    ``(flight | None, refusal | None)``. A refusal (4xx) armed nothing and
+    starts nothing: the sender starts it at home. ``sender``: the link that
+    placed it (``{device, verified}``), None when the create did not come
+    from one of your computers — then a route is refused. Blocking."""
+    from backend.web.core import placement_log as _log
+    from backend.web.core import spawn_intent as _spawn_intent
+
+    block = payload.pop("route_start", None)
+    ticket = payload.pop("ticket", None)
+    marker = payload.get("plan") == ROUTE_CARRIED
+    if marker:
+        payload.pop("plan", None)
+        payload.pop("start_at", None)
+    if block is None and marker:
+        return None, _bad_carried("it says it carries a route, but none came")
+    if not sender and (block is not None or isinstance(ticket, dict)):
+        return None, _bad_carried(
+            "a route or a ticket travels with a start only from one of your "
+            "computers",
+            "not_placed",
+        )
+    if block is None:
+        return None, None
+    title = str(payload.get("title") or "").strip()
+    flight, why, status = arm_carried(
+        title, block, repo=str(payload.get("repo_path") or "")
+    )
+    if flight is None:
+        if status == 409:
+            return None, JSONResponse({"error": why}, status_code=409)
+        return None, _bad_carried(why)
+    _spawn_intent.place_note(flight=str(flight["id"]))
+    what = ""
+    if isinstance(ticket, dict) and ticket.get("id"):
+        what = " for ticket %s %s" % (ticket.get("source") or "", ticket.get("id"))
+    _log.record(
+        "place.received",
+        title,
+        str(sender.get("device") or "")[:63],
+        "Its route came with it%s: %s armed here" % (what, flight.get("plan_name")),
+    )
+    try:
+        from backend.web.core import flight_driver as _driver
+
+        _driver.wake()
+    except Exception:  # noqa: BLE001
+        pass
+    return flight, None
+
+
+def finish_carried(flight: Optional[dict], resp: JSONResponse) -> JSONResponse:
+    """(receiver) After the create of a start that carried its route: a
+    refusal (4xx: nothing was made) cancels the route armed for it; a
+    success says so in ``route`` (``{flight, carried: true}``). A 5xx
+    keeps it: the create may have made the session (the receipt then
+    answers by whether it exists, and a cancel takes the route away)."""
+    if flight is None:
+        return resp
+    code = int(getattr(resp, "status_code", 0) or 0)
+    if 400 <= code < 500:
+        disarm_carried(str(flight["id"]), "its session was not started here")
+        return resp
+    if not (200 <= code < 300):
+        return resp
+    try:
+        body = json.loads(bytes(resp.body).decode("utf-8"))
+    except Exception:  # noqa: BLE001
+        return resp
+    if not isinstance(body, dict):
+        return resp
+    body["route"] = {
+        "plan": flight.get("plan_id") or "",
+        "flight": flight["id"],
+        "carried": True,
+    }
+    return JSONResponse(body, status_code=code)
+
+
+# --------------------------------------------------------------------------- #
+# An Incoming ticket's start asks placement (the ticket pipeline, T-111)
+# --------------------------------------------------------------------------- #
+#: One ask per ticket at a time (a retry while the first still runs waits
+#: for it, then reads its record).
+_TICKET_LOCKS: Dict[str, asyncio.Lock] = {}
+
+
+def _ticket_record(title: str) -> Optional[dict]:
+    """The newest record of a ticket start sent from here under ``title``
+    that still counts (not spent: started back here, or its session there
+    closed). Blocking."""
+    with _U_LOCK:
+        data = _u_load()
+    best = None
+    for rid, rec in data.items():
+        if rec.get("kind") != "ticket" or rec.get("task") != title:
+            continue
+        if rec.get("told"):
+            # Spent: started back here, or its session there was closed.
+            continue
+        if best is None or float(rec.get("since") or 0) > float(best.get("since") or 0):
+            best = dict(rec, id=rid)
+    return best
+
+
+def _ticket_answer(rec: Dict[str, Any]) -> Optional[dict]:
+    """What the pipeline is told about an earlier ask's record, or None (no
+    earlier start counts: ask again). Blocking."""
+    from backend.web.core import remote as _remote
+
+    state = rec.get("state")
+    label = rec.get("label") or rec.get("device") or "that computer"
+    remote_title = _remote.join_title(
+        str(rec.get("device") or ""), str(rec.get("name") or "")
+    )
+    if _is_open(rec):
+        return {
+            "placed": False,
+            "unknown": True,
+            "title": remote_title,
+            "device": rec.get("device") or "",
+            "waiting": WAITING % label,
+            "reason": WAITING % label,
+        }
+    if state == "there":
+        if placed_alive(remote_title) is False:
+            # Its session there was closed: a new start of the ticket is a
+            # new start.
+            _unsettled_update(str(rec["id"]), told=True)
+            return None
+        # Told every time it is asked while that session may be there: an
+        # answer the pipeline lost must never become a second start.
+        return {
+            "placed": True,
+            "title": remote_title,
+            "device": rec.get("device") or "",
+            "remote_title": rec.get("name") or "",
+            "reason": "it started on %s (it had not answered at first)" % label,
+        }
+    if state == "here" and rec.get("returned"):
+        # Settled here (never started there, cancelled there): the
+        # pipeline starts it now; this record is spent.
+        _unsettled_update(str(rec["id"]), told=True)
+        return None
+    return None
+
+
+async def place_ticket(ask: Dict[str, Any]) -> Dict[str, Any]:
+    """``POST /api/placement/ticket-start`` (the ticket pipeline, on this
+    computer, before it waits for room): may this Incoming ticket's session
+    start on another computer? → ``{placed: true, title (<device>::<name>),
+    device, placement}`` (it started there: the pipeline starts nothing,
+    records the ticket as started and does the tracker's write-back itself,
+    once, here), ``{placed: false, unknown: true, waiting}`` (the other
+    computer has not said whether it started it: start nothing now, ask
+    again later), or ``{placed: false, reason}`` (start it here, as before;
+    ``reason`` says why in words when one was asked).
+
+    ``ask``: ``{title, prompt, repo_url, program, branch, attachments,
+    branch_here, red_zones, plan_id, subject, source, id, name, url}``. The
+    session there gets the prompt built here and the route the ticket's
+    plan resolves to; never a credential."""
+    from backend.web.core import flights as _flights
+    from backend.web.core import placement_store as _store
+
+    title = str(ask.get("title") or "").strip()
+    if not title:
+        return {"placed": False, "reason": "a ticket's start needs its name"}
+    lock = _TICKET_LOCKS.setdefault(title, asyncio.Lock())
+    async with lock:
+        rec = await asyncio.to_thread(_ticket_record, title)
+        if rec is not None:
+            told = await asyncio.to_thread(_ticket_answer, rec)
+            if told is not None:
+                return told
+        ticket = {
+            "source": str(ask.get("source") or "")[:80],
+            "id": str(ask.get("id") or "")[:80],
+            "name": str(ask.get("name") or "")[:300],
+            "url": str(ask.get("url") or "")[:1000],
+            "repo_url": str(ask.get("repo_url") or ""),
+            "branch": str(ask.get("branch") or "")[:300],
+            "attachments": int(ask.get("attachments") or 0),
+            "branch_here": bool(ask.get("branch_here")),
+            "red_zones": bool(ask.get("red_zones")),
+            "follows": str(ask.get("follows") or "")[:300],
+        }
+        payload: Dict[str, Any] = {
+            "title": title,
+            "prompt": str(ask.get("prompt") or ""),
+            "program": str(ask.get("program") or ""),
+            "from": "incoming",
+            "ticket": ticket,
+        }
+        key = _store.repo_key_for_url(ticket["repo_url"]) if ticket["repo_url"] else ""
+        if key:
+            payload["repo"] = key
+        plan_id = str(ask.get("plan_id") or "")
+        plan = _flights.get_plan(plan_id) if plan_id else None
+        if plan_id and plan is None:
+            return {"placed": False, "reason": "its route %s is not here" % plan_id}
+        if plan is not None:
+            payload["route_start"] = route_block(
+                plan,
+                by="intake",
+                subject=(
+                    ask.get("subject") if isinstance(ask.get("subject"), dict) else None
+                ),
+                seeded=True,
+                auto=True,
+            )
+        resp, why = await place_held_why(payload, kind="ticket")
+        if resp is None:
+            return {"placed": False, "reason": why}
+        try:
+            body = json.loads(bytes(resp.body).decode("utf-8"))
+        except Exception:  # noqa: BLE001
+            body = {}
+        if body.get("unknown"):
+            return dict(body, placed=False, reason=body.get("waiting") or "")
+        return dict(body, placed=True)
+
+
+def ticket_outcome(title: str) -> Optional[str]:
+    """For the ticket pipeline when its ask got no answer (this computer's
+    server did not answer in time): ``<device>::<name>`` when the ticket's
+    session started on another computer, None when that is not known yet
+    (or an ask is still running), "" when no ask of it was ever recorded
+    here. Reads the store directly (the pipeline is its own process).
+    Never raises (an unreadable store is None: start nothing)."""
+    from backend.web.core import remote as _remote
+
+    try:
+        rec = _ticket_record(title)
+    except Exception:  # noqa: BLE001
+        return None
+    if rec is None:
+        return ""
+    state = rec.get("state")
+    if state == "there":
+        return _remote.join_title(
+            str(rec.get("device") or ""), str(rec.get("name") or "")
+        )
+    if state == "here" and rec.get("returned"):
+        return ""
+    return None
 
 
 # --------------------------------------------------------------------------- #
@@ -1299,6 +1918,66 @@ async def _run_here(rec: Dict[str, Any], reason: str, *, cancel_owed: bool) -> d
         }
     payload = dict(rec.get("payload") or {})
     how = rec.get("how") or "held"
+    if rec.get("kind") == "ticket":
+        # A ticket's session is made by the ticket pipeline, never by this
+        # server: the start goes back to it (ticket_outcome / place_ticket
+        # say "start it here" from now on), once.
+        await asyncio.to_thread(
+            _unsettled_update,
+            rid,
+            started=True,
+            returned=True,
+            local_title="",
+            status=202,
+            error="",
+        )
+        _log.record(
+            "place",
+            str(rec.get("task") or ""),
+            "",
+            "Auto → this computer: %s; the ticket pipeline starts it here when "
+            "it picks the ticket up again" % reason,
+            fell_back=True,
+            held=True,
+        )
+        return {"status": 202, "body": {"returned": True}, "title": ""}
+    carried = payload.pop("route_start", None)
+    flight = None
+    if isinstance(carried, dict):
+        # Its route is armed here first, on the name it is created under,
+        # as the computer it was sent to would have (receive_carried).
+        title = str(payload.get("title") or "").strip()
+        if not title:
+            title = await asyncio.to_thread(
+                _sc.free_title,
+                _sc.title_from_prompt(str(payload.get("prompt") or "")) or "untitled",
+            )
+        payload["title"] = title
+        try:
+            flight, why, code = await asyncio.to_thread(
+                arm_carried, title, carried, check=False
+            )
+        except Exception as err:  # noqa: BLE001
+            flight, why, code = None, str(err) or type(err).__name__, 500
+        if flight is None:
+            error = "its route could not be armed here: %s" % why
+            await asyncio.to_thread(
+                _unsettled_update,
+                rid,
+                started=True,
+                local_title="",
+                status=int(code or 409),
+                error=error[:300],
+            )
+            _log.record(
+                "place",
+                str(rec.get("task") or ""),
+                "",
+                "Auto → this computer: %s (%s)" % (reason, error),
+                fell_back=True,
+                held=how == "held",
+            )
+            return {"status": int(code or 409), "body": {"error": error}, "title": ""}
     token = _STAY_HERE.set(True)
     try:
         if how == "create":
@@ -1313,6 +1992,10 @@ async def _run_here(rec: Dict[str, Any], reason: str, *, cancel_owed: bool) -> d
         status, body = 500, {"error": str(err) or type(err).__name__}
     finally:
         _STAY_HERE.reset(token)
+    if flight is not None and status >= 400:
+        await asyncio.to_thread(
+            disarm_carried, str(flight["id"]), "its session could not start here"
+        )
     local = str((body or {}).get("title") or "")
     await asyncio.to_thread(
         _unsettled_update,
@@ -1513,7 +2196,14 @@ async def start_here(rid: str) -> Tuple[int, dict]:
         _SENDING.discard(rid)
     if got["status"] >= 400:
         return got["status"], dict(got["body"], id=rid)
-    return 202, {"id": rid, "title": got["title"], "cancel_owed": True}
+    out = {"id": rid, "title": got["title"], "cancel_owed": True}
+    if (got.get("body") or {}).get("returned"):
+        out["returned"] = True
+        out["status"] = (
+            "The ticket pipeline starts it on this computer when it picks the "
+            "ticket up again"
+        )
+    return 202, out
 
 
 def rename_local(old: str, new: str) -> None:
@@ -1751,6 +2441,13 @@ def received_cancel(
         )
     except _spawn_intent.StoreUnreadable as err:
         return _not_known(rid, err)
+    if got.get("state") == "cancelled" and (rec or {}).get("flight"):
+        # The route it carried was armed here before its session: that
+        # session will never come, so the route never flies here.
+        disarm_carried(
+            str(rec["flight"]),
+            "the computer that sent it cancelled it before it started here",
+        )
     if got.get("state") == "cancelled" and was != "cancelled":
         from backend.web.core import placement_log as _log
 
