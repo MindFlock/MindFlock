@@ -359,6 +359,11 @@ describe("Never move this one, in Move to ›", () => {
     expect(items(moveManyEntries(["api-auth"]))[0]).toMatchObject({ label: "Nothing here to move", disabled: "you pinned it here" });
     queryClient.removeQueries({ queryKey: ["instances"] });
   });
+  it("several at once leave out one in a shared folder (the server refuses it)", () => {
+    queryClient.setQueryData(["instances"], [inst({ peer_share: true } as never)]);
+    expect(items(moveManyEntries(["api-auth"]))[0]).toMatchObject({ label: "Nothing here to move", disabled: "it is in a shared folder" });
+    queryClient.removeQueries({ queryKey: ["instances"] });
+  });
 });
 
 describe("Bring back and the receipt", () => {

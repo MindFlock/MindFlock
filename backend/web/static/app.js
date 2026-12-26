@@ -101416,14 +101416,17 @@ function moveToSubmenu(inst) {
 function moveManyEntries(titles, onDone) {
 	const all = rows();
 	const local = titles.filter((t) => !isRemote({ title: t }));
-	const mine = local.filter((t) => !isPinned(all.find((r) => r.title === t)));
+	const shared = local.filter((t) => all.find((r) => r.title === t)?.peer_share);
+	const mine = local.filter((t) => !shared.includes(t) && !isPinned(all.find((r) => r.title === t)));
 	const targets = moveTargets({ computers: cachedComputers() });
 	const out = [];
 	if (!mine.length) {
+		const one = local.length === 1;
+		const whyNone = !shared.length ? one ? "you pinned it here" : "you pinned them here" : shared.length < local.length ? "pinned here, or in a shared folder" : one ? "it is in a shared folder" : "they are in shared folders";
 		out.push(local.length ? {
 			id: "move-none",
 			label: "Nothing here to move",
-			disabled: local.length === 1 ? "you pinned it here" : "you pinned them here"
+			disabled: whyNone
 		} : {
 			id: "move-none",
 			label: "Nothing here to move",
