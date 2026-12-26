@@ -23,6 +23,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { toast } from "../../../lib/toast";
 import { useExperiment } from "../../../lib/experiments";
+import { Picker } from "../../ui/Picker";
 import {
   capsHeadline,
   credChips,
@@ -226,21 +227,31 @@ export function DevicesPlacement() {
           </div>
       </>
 
-      <label className="set-row" id="placement-auto-row">
+      <div className="set-row" id="placement-auto-row">
         <span className="set-label">Auto for new sessions</span>
-        <select value={cfg.auto} onChange={(e) => void save({ auto: e.target.value })}>
-          <option value="on">On — the New dialog, the phone and started work pick a computer</option>
-          <option value="off">Off — new sessions start where you start them</option>
-        </select>
-      </label>
-      <label className="set-row" id="placement-seat-row">
+        <Picker
+          label="Auto for new sessions"
+          value={cfg.auto}
+          onChange={(v) => void save({ auto: v })}
+          items={[
+            { id: "on", label: "On — the New dialog, the phone and started work pick a computer" },
+            { id: "off", label: "Off — new sessions start where you start them" },
+          ]}
+        />
+      </div>
+      <div className="set-row" id="placement-seat-row">
         <span className="set-label">You sit at this computer</span>
-        <select value={cfg.seat} onChange={(e) => void save({ seat: e.target.value })}>
-          <option value="auto">Work it out (this computer's own window was used lately)</option>
-          <option value="yes">Yes — keep heavy work off it when another computer can take it</option>
-          <option value="no">No</option>
-        </select>
-      </label>
+        <Picker
+          label="You sit at this computer"
+          value={cfg.seat}
+          onChange={(v) => void save({ seat: v })}
+          items={[
+            { id: "auto", label: "Work it out (this computer's own window was used lately)" },
+            { id: "yes", label: "Yes — keep heavy work off it when another computer can take it" },
+            { id: "no", label: "No" },
+          ]}
+        />
+      </div>
       <label className="set-row" id="placement-label-row">
         <span className="set-label">Name and tags</span>
         <span className="set-hint devices-when">
@@ -282,17 +293,18 @@ export function DevicesPlacement() {
               <tr key={key} data-repo={key}>
                 <td className="placement-rule-key">{key}</td>
                 <td>
-                  <select value={rule.pin} onChange={(e) => saveRule(key, { ...rule, pin: e.target.value })}>
-                    <option value="">Runs anywhere</option>
-                    <option value="here">Pinned here</option>
-                    {deviceKeys
-                      .filter((k) => k && k !== devs.self.device)
-                      .map((k) => (
-                        <option key={k} value={k}>
-                          Pinned to {k}
-                        </option>
-                      ))}
-                  </select>
+                  <Picker
+                    label={"Where " + key + " runs"}
+                    value={rule.pin}
+                    onChange={(v) => saveRule(key, { ...rule, pin: v })}
+                    items={[
+                      { id: "", label: "Runs anywhere" },
+                      { id: "here", label: "Pinned here" },
+                      ...deviceKeys
+                        .filter((k) => k && k !== devs.self.device)
+                        .map((k) => ({ id: k, label: "Pinned to " + k })),
+                    ]}
+                  />
                 </td>
                 <td>
                   <label>
@@ -337,16 +349,15 @@ export function DevicesPlacement() {
           </tbody>
         </table>
         <span className="placement-inline">
-          <select value={newKey} onChange={(e) => setNewKey(e.target.value)} id="placement-new-rule">
-            <option value="">Add a rule for…</option>
-            {repoChoices
-              .filter((k) => !(k in (cfg.repos || {})))
-              .map((k) => (
-                <option key={k} value={k}>
-                  {k}
-                </option>
-              ))}
-          </select>
+          <Picker
+            id="placement-new-rule"
+            label="Repo"
+            value={newKey}
+            onChange={setNewKey}
+            placeholder="Add a rule for…"
+            searchPlaceholder="Find a repo…"
+            items={repoChoices.filter((k) => !(k in (cfg.repos || {}))).map((k) => ({ id: k, label: k }))}
+          />
           <button
             type="button"
             className="btn btn-secondary"

@@ -31,11 +31,16 @@ describe("the row's Repo picker", () => {
 
   it("defaults to the routed repo and lists every repo of the source", () => {
     const out = html({ repos: ["vnext-frontend"], repo_url: FRONT, method: "label", choices: CHOICES });
-    expect(out).toContain('class="ik-item-repo"');
+    // A ui/Picker, unpicked: it shows (and is named by) the routed default.
+    expect(out).toMatch(/<button type="button" class="ui-picker ik-item-repo" aria-haspopup="listbox"/);
+    expect(out).toContain('aria-label="Default (vnext-frontend), Repo for sc-1"');
     expect(out).toContain('<span class="ik-item-pick-label">Repo</span>');
-    expect(out).toContain('<option value="" selected="">Default (vnext-frontend)</option>');
-    expect(out).toContain('<option value="' + BACK + '">vnext-backend</option>');
-    expect(out).toContain('<option value="' + FRONT + '">vnext-frontend</option>');
+    expect(out).toMatch(/class="ui-picker-value">Default \(vnext-frontend\)<\/span>/);
+    // Its items: the default first, then every repo of the source.
+    expect(KIT_RAW).toContain(
+      '{ id: "", label: routed.length ? "Default (" + routed.join(" + ") + ")" : "Default (agent picks)" },\n' +
+        "          ...choices.map((c) => ({ id: c.url, label: c.name })),"
+    );
   });
 
   it("says the agent picks when nothing on the ticket routes it yet", () => {
@@ -44,8 +49,9 @@ describe("the row's Repo picker", () => {
 
   it("shows a pick as picked", () => {
     const out = html({ repos: ["vnext-frontend"], method: "label", choices: CHOICES }, BACK);
-    expect(out).toContain('data-picked="' + BACK + '"');
-    expect(out).toContain('<option value="' + BACK + '" selected="">vnext-backend</option>');
+    expect(out).toContain('class="ui-picker ik-item-repo is-picked"');
+    expect(out).toMatch(/class="ui-picker-value">vnext-backend<\/span>/);
+    expect(out).toContain('aria-label="vnext-backend, Repo for sc-1"');
   });
 
   it("Start passes the pick, and only when there is one", () => {

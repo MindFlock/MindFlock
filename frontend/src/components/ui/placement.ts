@@ -15,6 +15,7 @@
 
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from "react";
 import { createPortal } from "react-dom";
+import { trackFloat } from "./focusBack";
 
 export type Side = "bottom" | "top" | "right" | "left";
 export type Align = "start" | "center" | "end";
@@ -293,7 +294,14 @@ export function useReturnFocus(inside: (el: Element) => boolean, prefer?: Anchor
   useIsoLayoutEffect(() => {
     if (!hasDom) return;
     before.current = document.activeElement as HTMLElement | null;
+    // A dialog opened from a row of this float finds its way back to the
+    // trigger through this (focusBack.ts), once the row has left the page.
+    const untrack = trackFloat<Element>({
+      inside: (el) => ref.current.inside(el),
+      opener: () => (ref.current.prefer && anchorElement(ref.current.prefer)) || before.current,
+    });
     return () => {
+      untrack();
       const active = document.activeElement;
       const lost = !active || active === document.body || ref.current.inside(active);
       if (!lost) return;

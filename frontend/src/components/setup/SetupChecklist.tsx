@@ -42,6 +42,7 @@ import { toast } from "../../lib/toast";
 import { agentName } from "../../lib/agentNames";
 import { CONNECTIONS_CHANGED_EVENT } from "../settings/screens/Connections";
 import { AgentCard } from "./AgentCard";
+import { Picker } from "../ui/Picker";
 import { requestApiKeyForm } from "./accountsIntent";
 import { DoctorList } from "./DoctorList";
 import { openConnectGitHub } from "../../lib/githubConnect";
@@ -111,25 +112,22 @@ export function AgentPicker({
     }
   };
   return (
-    <label className="setup-agent-pick" onClick={(e) => e.stopPropagation()}>
+    <div className="setup-agent-pick" onClick={(e) => e.stopPropagation()}>
       <span className="setup-agent-pick-label">Your agent</span>
-      <select
+      <Picker
         id="setup-agent-select"
+        label="Your agent"
         value={current}
         disabled={busy}
-        onChange={(e) => void pick(e.target.value)}
-      >
-        {!agents.some((a) => a.name === current) && current && (
-          <option value={current}>{agentName(current)}</option>
-        )}
-        {agents.map((a) => (
-          <option key={a.name} value={a.name}>
-            {a.label + (a.installed ? " — installed" : "")}
-          </option>
-        ))}
-      </select>
+        searchPlaceholder="Find an agent…"
+        onChange={(v) => void pick(v)}
+        items={[
+          ...(!agents.some((a) => a.name === current) && current ? [{ id: current, label: agentName(current) }] : []),
+          ...agents.map((a) => ({ id: a.name, label: a.label + (a.installed ? " — installed" : "") })),
+        ]}
+      />
       <span className="muted setup-hint">The coding agent your sessions run — pick the one you have an account for.</span>
-    </label>
+    </div>
   );
 }
 

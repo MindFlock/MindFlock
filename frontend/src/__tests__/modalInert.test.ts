@@ -91,7 +91,9 @@ describe("every dialog holds it", () => {
     expect(d).toContain('const unhold = holdInert(el.closest(".ui-dlg-layer") ?? el);');
     // Released on close, before focus goes back to the opener.
     expect(d).toMatch(/document\.removeEventListener\("focusin", onFocusIn\);\s*unhold\(\);/);
-    expect(d).toMatch(/if \(orphaned && from && from !== document\.body && from\.isConnected[^\n]*from\.focus\(/);
+    // Back to the opener, or the menu's trigger when a menu row opened it
+    // (focusBack.ts; focusBack.test.ts checks the walk).
+    expect(d).toMatch(/const back = orphaned \? focusBackTarget\(from, fromBehind\) : null;\s*if \(back\) back\.focus\(\{ preventScroll: true \}\);/);
     // A dialog that opened by itself (keepFocus) holds nothing.
     expect(d.indexOf("if (keepFocus) return;")).toBeLessThan(d.indexOf("holdInert("));
   });
@@ -100,7 +102,7 @@ describe("every dialog holds it", () => {
     const m = code("components/Modal.tsx");
     expect(m).toContain("const unhold = keepFocus ? () => {} : holdInert(node, TOP_BARS);");
     expect(m).toMatch(/pop\(\);\s*unhold\(\);/);
-    expect(m).toContain("prev.focus({ preventScroll: true });");
+    expect(m).toMatch(/const back = orphaned \? focusBackTarget\(first\?\.el, null\) \?\? focusBackTarget\(prev, first\?\.behind\) : null;\s*if \(back\) back\.focus\(\{ preventScroll: true \}\);/);
   });
 
   it("what sits above dialogs by design stays reachable: the folder window and the coach tour", () => {

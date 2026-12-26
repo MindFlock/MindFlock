@@ -240,7 +240,8 @@ describe("New-session dialog progressive disclosure", () => {
     const agent = normCode("components/dialogs/newSession/AgentAccount.tsx");
     // #new-program / #new-agent-manage (scope "new"; a template's editor is "tpl").
     expect(has(agent, 'scope = "new"')).toBe(true);
-    expect(has(agent, '<select id={scope + "-program"}')).toBe(true);
+    expect(has(agent, '<Picker id={scope + "-program"}')).toBe(true);
+    expect(has(agent, "...shown.map((p) => ({")).toBe(true);
     expect(has(agent, 'id={scope + "-agent-manage"}')).toBe(true);
     expect(agent).toContain('"coding"'); // Manage jumps to Coding CLI
     expect(normCode("components/dialogs/NewSessionDialog.tsx")).toContain('"/api/providers/manage"');

@@ -8,6 +8,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import PALETTE from "../components/palette/CommandPalette.tsx?raw";
+import { src } from "./sourceText";
 
 const api = vi.fn();
 const selectSession = vi.fn();
@@ -215,7 +216,9 @@ describe("schedule form", () => {
     const html = view({ ui: { ...TEMPLATES_UI_INIT, editing: "" }, form: { ...base, scheduled: true } });
     expect(html).toContain('id="tpl-scheduled"');
     expect(html).toContain('id="tpl-at"');
-    expect(html).toContain("Weekdays</option>");
+    // The days ui/Picker, showing the form's pick; Weekdays is one of its rows.
+    expect(html).toMatch(/<button id="tpl-days" type="button" class="ui-picker"[^>]*aria-label="Every day, Which days"/);
+    expect(src("components/dialogs/TemplateEditor.tsx")).toContain('{ id: "weekdays", label: "Weekdays" },');
   });
 });
 

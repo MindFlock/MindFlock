@@ -24,9 +24,10 @@ describe("Settings → Accounts", () => {
 });
 
 describe("the New dialog's account picker", () => {
-  it("is a select, with a way to manage accounts in Settings", () => {
+  it("is a Picker, with a way to manage accounts in Settings", () => {
     const picker = tagsWithId(AGENT_ACCOUNT, "new-account");
-    expect(picker.map((t) => t.name)).toEqual(["select"]);
+    expect(picker.map((t) => t.name)).toEqual(["Picker"]);
+    expect(attr(picker[0], "label")).toBe("Account");
     // The unset option must NAME the fallback; "App default" alone is not the
     // assertion to make (it predates the feature) — key on the picker's own
     // affordance instead.

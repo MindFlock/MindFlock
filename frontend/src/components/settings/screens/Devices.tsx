@@ -100,6 +100,7 @@ import type { MakeReachableResult } from "../useMakeReachable";
 import type { ScreenProps } from "../SettingsDialog";
 import { Button } from "../../ui/Button";
 import { Card } from "../../ui/Card";
+import { Picker } from "../../ui/Picker";
 import { Row } from "../../ui/Row";
 import { Switch } from "../../ui/Switch";
 import PersonCard from "./PersonCard";
@@ -1465,20 +1466,19 @@ function SettingsSyncRows(props: {
             </>
           ) : (
             <>
-              <select
+              <Picker
                 id="settings-sync-from"
-                className="ui-field"
                 value={from}
-                onChange={(e) => setFrom(e.target.value)}
+                onChange={setFrom}
                 title="Whose settings everyone starts with — pick your longest-used machine"
-              >
-                <option value="">Start from this computer's settings</option>
-                {sync.devices.map((d) => (
-                  <option key={d.key} value={d.key}>
-                    Start from {d.label}'s settings{d.syncing ? " (already syncing)" : ""}
-                  </option>
-                ))}
-              </select>
+                items={[
+                  { id: "", label: "Start from this computer's settings" },
+                  ...sync.devices.map((d) => ({
+                    id: d.key,
+                    label: `Start from ${d.label}'s settings${d.syncing ? " (already syncing)" : ""}`,
+                  })),
+                ]}
+              />
               <Button size="sm" id="settings-sync-on" disabled={!!busy} onClick={() => void setEnabled({ enabled: true, from })}>
                 Turn on
               </Button>
@@ -1577,18 +1577,13 @@ function SettingsSyncRows(props: {
               ) : null}
           {choices.length > 0 && (
             <Row label="Keep one different" help="Unpin it later to take the others' value again">
-              <select id="settings-sync-pin-pick" className="ui-field" value={pin} onChange={(e) => setPin(e.target.value)}>
-                <option value="">Choose a setting…</option>
-                {choices.map((g) => (
-                  <optgroup key={g.group} label={g.group}>
-                    {g.items.map((it) => (
-                      <option key={it.path} value={it.path}>
-                        {it.label}
-                      </option>
-                    ))}
-                  </optgroup>
-                ))}
-              </select>
+              <Picker
+                id="settings-sync-pin-pick"
+                value={pin}
+                onChange={setPin}
+                placeholder="Choose a setting…"
+                items={choices.flatMap((g) => g.items.map((it) => ({ id: it.path, label: it.label, detail: g.group })))}
+              />
               <Button
                 size="sm"
                 id="settings-sync-pin"

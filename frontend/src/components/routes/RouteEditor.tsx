@@ -53,6 +53,7 @@ import { useConfig, useFlightKinds, useFlightPlans, useInstances } from "../../s
 import { StopField, WhenField, choiceLabel, cleanLabel, fieldState, kindName } from "../flights/StopParts";
 import { StopCatalog } from "../flights/StopCatalog";
 import { Button } from "../ui/Button";
+import { Confirm } from "../ui/Confirm";
 import { Dialog } from "../ui/Dialog";
 import { Empty } from "../ui/Empty";
 import { Field } from "../ui/Field";
@@ -238,17 +239,32 @@ type StepPatch = Partial<FlightStep>;
 
 function StopRowMenu(p: { index: number; count: number; step: FlightStep; onMove(to: number): void; onDuplicate(): void; onHalt(): void; onRemove(): void }) {
   const m = useMenuTrigger();
+  const [asking, setAsking] = useState(false);
   const entries: MenuEntry[] = [
     { id: "up", label: "Move up", icon: "chev-u", disabled: p.index === 0 ? "already first" : undefined, onSelect: () => p.onMove(p.index - 1) },
     { id: "down", label: "Move down", icon: "chev-d", disabled: p.index === p.count - 1 ? "already last" : undefined, onSelect: () => p.onMove(p.index + 1) },
     { id: "dup", label: "Duplicate", icon: "copy", onSelect: p.onDuplicate },
     { id: "halt", label: "Pause before it", icon: "pause", checked: !!p.step.halt, onSelect: p.onHalt },
-    { id: "remove", label: "Remove", icon: "trash", danger: true, disabled: p.count <= 1 ? "a route needs one stop" : undefined, onSelect: p.onRemove },
+    // A danger row asks first (SPEC §4.7): the Confirm below removes.
+    { id: "remove", label: "Remove", icon: "trash", danger: true, disabled: p.count <= 1 ? "a route needs one stop" : undefined, onSelect: () => setAsking(true) },
   ];
   return (
     <>
       <Button variant="ghost" size="sm" icon="more" aria-label={"More for " + p.step.title} title="More" className="re-row-more" {...m.triggerProps} />
       {m.open && <Menu label={"Stop: " + p.step.title} entries={entries} {...m.menuProps} align="end" />}
+      {asking && (
+        <Confirm
+          title={"Remove the stop “" + p.step.title + "”?"}
+          body="The route keeps its other stops. Add it again from Add a stop."
+          verb="Remove stop"
+          destructive
+          onCancel={() => setAsking(false)}
+          onConfirm={() => {
+            setAsking(false);
+            p.onRemove();
+          }}
+        />
+      )}
     </>
   );
 }

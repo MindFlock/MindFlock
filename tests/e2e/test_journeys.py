@@ -170,7 +170,10 @@ def test_new_session(mf_server, page, open_app):
     name = dialog.locator("#new-title")
     expect(name).to_be_visible(timeout=10_000)
     name.fill(title)
-    expect(dialog.locator("#new-program")).to_have_value("claude")
+    # The Agent field is a ui/Picker (a button): its value is the words it shows.
+    expect(dialog.locator("#new-program .ui-picker-value")).to_have_text(
+        re.compile(r"^claude( \(not installed\))?$")
+    )
 
     create = dialog.locator("#new-form button[type='submit']")
     expect(create).to_contain_text("Start")  # round 5: one verb, Start

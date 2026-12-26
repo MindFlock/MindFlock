@@ -17,7 +17,7 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
-import { code } from "./sourceText";
+import { code, codeFilesWith, src } from "./sourceText";
 
 vi.mock("../api/client", () => ({ api: vi.fn(async () => ({})), apiRaw: vi.fn(async () => ({})) }));
 vi.mock("../lib/toast", () => ({ toast: vi.fn() }));
@@ -97,5 +97,43 @@ describe("menus are ui/Menu", () => {
     expect(src).toMatch(/<Menu\b/);
     expect(src).not.toMatch(/role="menu"/);
     expect(src).not.toMatch(/role="menuitem/);
+  });
+});
+
+/** The native selects the button sweep left (48 in 27 files) moved to
+ * ui/Picker. A native select stays only with its reason written here and
+ * beside it in the code; the phone page (/m) is not in src/. */
+const NATIVE_SELECT_KEPT: Record<string, string> = {};
+
+describe("no native select is left in the browser UI", () => {
+  it("every drop-down in src/ is a ui/Picker (or kept here with its reason)", () => {
+    const left = codeFilesWith("<select").filter((p) => /<select\b/.test(code(p)) && !(p in NATIVE_SELECT_KEPT));
+    expect(left).toEqual([]);
+  });
+  it.each(Object.entries(NATIVE_SELECT_KEPT))("%s says why it keeps a native select", (path, why) => {
+    expect(why.length).toBeGreaterThan(20);
+    expect(src(path)).toMatch(/native select kept:/i);
+  });
+});
+
+describe("a Picker carries what a native select said", () => {
+  it("its tooltip and an invalid value (the error under it is the words)", async () => {
+    const { Picker } = await import("../components/ui/Picker");
+    const html = renderToStaticMarkup(
+      createElement(Picker, { label: "Project", value: "a", onChange: () => {}, items: [{ id: "a", label: "acme" }], title: "Which project", invalid: true })
+    );
+    expect(html).toContain('title="Which project"');
+    expect(html).toContain('aria-invalid="true"');
+    const ok = renderToStaticMarkup(createElement(Picker, { label: "Project", value: "a", onChange: () => {}, items: [{ id: "a", label: "acme" }] }));
+    expect(ok).not.toContain("aria-invalid");
+    expect(code("components/intake/TicketsTab.tsx")).toMatch(/className=\{"tk-choice" \+ \(error \? " field-missing" : ""\)\}\s*invalid=\{!!error\}/);
+  });
+  it("a row's own tooltip, as an <option title> had: a saved prompt's text, an invite mode's hint", () => {
+    const picker = code("components/ui/Picker.tsx");
+    // Both kinds of row (a usable one and one under Not installed) carry it.
+    expect(picker.match(/title: e\.item\.title,/g)?.length).toBe(2);
+    expect(code("components/dialogs/newSession/PromptFold.tsx")).toMatch(/label: p\.name, detail: "Built-in", title: p\.prompt/);
+    expect(code("components/dialogs/newSession/PromptFold.tsx")).toMatch(/label: p\.name, detail: "Saved", title: p\.prompt/);
+    expect(code("components/settings/screens/peer/InviteSessions.tsx")).toMatch(/label: c\.label,\s*title: c\.hint,/);
   });
 });

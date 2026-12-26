@@ -15,6 +15,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import type { RedZone } from "../api/types";
+import { src } from "./sourceText";
 
 const errorPop = vi.fn();
 vi.mock("../lib/errorPop", () => ({
@@ -93,8 +94,14 @@ describe("the Zones dialog's shared section", () => {
 
   it("offers the worktree to read when several sessions could hold it", () => {
     const html = view({ sessions: ["sess-a", "sess-b"] });
-    expect(html).toContain("<select");
-    expect(html).toContain("Session sess-b");
+    // A ui/Picker showing the target, named by what it picks.
+    expect(html).toMatch(
+      /<button type="button" class="ui-picker rzd-shared-target"[^>]*aria-label="Session sess-a, Which session&#x27;s worktree to read and write the shared zones in"/
+    );
+    // Every session is a row, by its display name.
+    expect(src("components/dialogs/RedZonesDialog.tsx")).toContain("items={sessions.map((t) => ({ id: t, label: sessionName(t) }))}");
+    // One session: no picker, just where it reads.
+    expect(view({ sessions: ["sess-a"] })).not.toContain("ui-picker");
   });
 });
 

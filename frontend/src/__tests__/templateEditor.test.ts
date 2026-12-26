@@ -20,6 +20,7 @@ const { TEMPLATES_UI_INIT, formFromTemplate, templateBody } = await import(
 );
 const { ScheduledTabView } = await import("../components/work/ScheduledTab");
 const { TEMPLATE_BROWSE_INIT, templateFolderStep } = await import("../components/dialogs/TemplateEditor");
+const { AUTOPILOT_CHOICES } = await import("../lib/templates");
 
 const CSS = src("components/dialogs/NewSessionDialog.css");
 
@@ -89,18 +90,23 @@ describe("the template editor draws the New form's parts", () => {
     expect(html).toMatch(
       /<div class="nf-quick"><div class="tpl-folder-wrap" data-tour="schedule-folder"><div class="nf-folder"[^>]*><label for="tpl-repo[^"]*">Folder<\/label><span class="repo-path-row">/
     );
-    // One height for the input, Browse… and the select: one baseline.
+    // One height for the input, Browse… and the picker: one baseline.
     const row = CSS.slice(CSS.indexOf(".tpl-editor .nf-quick input,"));
-    expect(row.slice(0, row.indexOf("}"))).toContain(".tpl-editor .nf-quick select,");
+    expect(row.slice(0, row.indexOf("}"))).toContain(".tpl-editor .nf-quick .ui-picker,");
     expect(row.slice(0, row.indexOf("}"))).toContain("height: 40px;");
   });
 
   it("Agent is New's picker, with the template's own 'Your default agent'", () => {
     const html = editor();
-    expect(html).toContain('<select id="tpl-program"');
-    expect(html).toMatch(/<option value=""( selected="")?>Your default agent<\/option>/);
-    expect(html).toContain('<option value="codex">codex</option>');
+    // ui/Picker: the closed field shows the pick and is named by it and "Agent".
+    expect(html).toMatch(/<button id="tpl-program" type="button" class="ui-picker"[^>]*aria-label="Your default agent, Agent"/);
     expect(html).toContain('id="tpl-agent-manage"');
+    const codex = editor({ form: { ...formFromTemplate(null), program: "codex" } });
+    expect(codex).toMatch(/<button id="tpl-program" type="button" class="ui-picker"[^>]*aria-label="codex, Agent"/);
+    // The rows: the "" default row first, then the agents passed in.
+    expect(src("components/dialogs/newSession/AgentAccount.tsx")).toContain(
+      '...(defaultLabel !== undefined ? [{ id: "", label: defaultLabel }] : []),'
+    );
   });
 
   it("Task is New's box: two rows to start, growing with its text", () => {
@@ -131,9 +137,12 @@ describe("the template editor draws the New form's parts", () => {
     expect(html).toMatch(/<span class="rt-label" id="tpl-autopilot-label">Route<\/span>/);
     expect(html).toContain("When the agent stops. Applies to Run now and to scheduled runs.");
     expect(html).toContain('id="tpl-at"');
-    expect(html).toContain('<option value="pr" selected="">Open PR</option>');
-    expect(html).toContain('<option value="">Agent only</option>');
+    expect(html).toMatch(/<button id="tpl-autopilot" type="button" class="ui-picker"[^>]*aria-label="Open PR, Route"/);
+    expect(EDITOR).toContain("items={AUTOPILOT_CHOICES.map(([v, label]) => ({ id: v, label }))}");
+    expect(AUTOPILOT_CHOICES).toContainEqual(["", "Agent only"]);
+    expect(AUTOPILOT_CHOICES).toContainEqual(["pr", "Open PR"]);
     // never Merge when green: a template's runs are unattended
+    expect(AUTOPILOT_CHOICES.map(([v]) => v)).not.toContain("merge");
     expect(html).not.toContain('value="merge"');
     expect(html).not.toMatch(/When a run|Leave it for me|Commit \+ push|each Run now/);
     expect(cssRule(CSS, ".tpl-editor .rt-row")).toContain("grid-template-columns: 150px minmax(0, 1fr);");

@@ -11,6 +11,7 @@
 import { useLayoutEffect, useRef, type Dispatch, type SetStateAction } from "react";
 import { BUILTIN_PRESETS, findPreset, type Preset } from "../../../lib/presets";
 import { useUi } from "../../../state/store";
+import { Picker } from "../../ui/Picker";
 
 type Set<T> = Dispatch<SetStateAction<T>>;
 
@@ -62,7 +63,7 @@ export function TaskField({
   // carried over from page 1) up to TASK_MAX_PX, then scrolling.
   const ref = useRef<HTMLTextAreaElement | null>(null);
   // Where the caret was when the box last had it (null = never touched):
-  // picking a saved text moves focus to the select, so it's kept here.
+  // picking a saved text moves focus to the picker, so it's kept here.
   const caret = useRef<{ start: number; end: number } | null>(null);
   const noteCaret = () => {
     const ta = ref.current;
@@ -83,41 +84,28 @@ export function TaskField({
         </label>
         {setPresetValue && (
           <span className="preset-row">
-            <select
+            <Picker
               id="new-preset"
-              aria-label="Insert saved text"
+              label="Insert saved text"
               title="Put one of your saved prompts in the Task box, at the caret (you can edit it after)"
               value={presetValue}
-              onChange={(e) => {
-                const p = findPreset(e.target.value);
-                // A one-shot action: the select goes back to its prompt, so
+              placeholder="Insert saved text…"
+              searchPlaceholder="Find a saved text…"
+              onChange={(id) => {
+                const p = findPreset(id);
+                // A one-shot action: the picker goes back to its prompt, so
                 // the same text can be inserted twice.
                 setPresetValue("");
                 if (!p) return;
                 setPrompt((cur) => insertSaved(cur, p.prompt, caret.current));
                 caret.current = null;
               }}
-            >
-              <option value="">Insert saved text…</option>
-              {BUILTIN_PRESETS.length > 0 && (
-                <optgroup label="Built-in">
-                  {BUILTIN_PRESETS.map((p) => (
-                    <option key={"b:" + p.name} value={"b:" + p.name} title={p.prompt}>
-                      {p.name}
-                    </option>
-                  ))}
-                </optgroup>
-              )}
-              {savedPresets.length > 0 && (
-                <optgroup label="Saved">
-                  {savedPresets.map((p) => (
-                    <option key={"u:" + p.name} value={"u:" + p.name} title={p.prompt}>
-                      {p.name}
-                    </option>
-                  ))}
-                </optgroup>
-              )}
-            </select>
+              // The groups' names ride on each row as its detail.
+              items={[
+                ...BUILTIN_PRESETS.map((p) => ({ id: "b:" + p.name, label: p.name, detail: "Built-in", title: p.prompt })),
+                ...savedPresets.map((p) => ({ id: "u:" + p.name, label: p.name, detail: "Saved", title: p.prompt })),
+              ]}
+            />
             <button
               type="button"
               id="preset-manage"

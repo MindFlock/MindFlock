@@ -131,7 +131,7 @@ describe("no joint task", () => {
     expect(html).toContain("peer-joint-brief");
     expect(html).toContain('placeholder="your folder"');
     expect(html).toContain('placeholder="branch (optional)"');
-    expect(html).toContain('<option value="claude"');
+    expect(html).toMatch(/<button type="button" class="ui-picker"[^>]*aria-label="claude, Agent"/);
     for (const h of ["## What we&#x27;re building", "## Interfaces between the halves", "## Who owns what", "## Done means"])
       expect(html).toContain(h);
     // nothing to propose until there's a brief and a folder

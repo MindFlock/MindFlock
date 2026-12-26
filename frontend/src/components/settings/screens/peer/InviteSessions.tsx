@@ -38,6 +38,7 @@ import { useInstances } from "../../../../state/queries";
 import { displayName } from "../../../../state/store";
 import { InstallMissing, type InstallStep } from "../../../dialogs/InstallTerminal";
 import { Dialog } from "../../../ui/Dialog";
+import { Picker } from "../../../ui/Picker";
 import { errText } from "./useAct";
 
 export type MadeInvite = PeerInvite & { at: number };
@@ -314,23 +315,25 @@ export function InviteSessions(props: {
                       {s.branch && s.branch !== s.title ? <span className="set-hint"> · {s.branch}</span> : null}
                     </label>
                     {mode && (
-                      <select
-                        aria-label={`How ${displayName(s.title)} is shared`}
-                        data-mode-for={s.title}
-                        value={mode}
-                        onChange={(e) => setMode(s.title, e.target.value as PeerMode)}
-                      >
-                        {MODE_CHOICES.map((c) => (
-                          <option
-                            key={c.mode}
-                            value={c.mode}
-                            disabled={c.mode === "gated" && !gatedFree(picked, s.title, sandbox)}
-                            title={c.hint}
-                          >
-                            {c.label}
-                          </option>
-                        ))}
-                      </select>
+                      <span className="peer-guest-mode" data-mode-for={s.title}>
+                        <Picker
+                          label={`How ${displayName(s.title)} is shared`}
+                          value={mode}
+                          onChange={(v) => setMode(s.title, v as PeerMode)}
+                          title={MODE_CHOICES.find((c) => c.mode === mode)?.hint}
+                          items={MODE_CHOICES.map((c) => ({
+                            id: c.mode,
+                            label: c.label,
+                            title: c.hint,
+                            disabled:
+                              c.mode === "gated" && !gatedFree(picked, s.title, sandbox)
+                                ? sandbox
+                                  ? "A link carries one gated session"
+                                  : "Needs Linux or macOS (the sandbox)"
+                                : undefined,
+                          }))}
+                        />
+                      </span>
                     )}
                   </li>
                 );

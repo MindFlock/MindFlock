@@ -48,6 +48,7 @@ import { overMaxWords, useManyLines, useRoom } from "../work/ManyLines";
 import { BoxTools, SaveSetupRow, SavedSetupsChip, keepEntries, setupNameProblem } from "../work/SavedSetups";
 import { NewTicketPane } from "./NewTicketPane";
 import { Dialog, ModalFocus, trapTab } from "../ui/Dialog";
+import { Picker } from "../ui/Picker";
 import { hereSession } from "../bars/items/memory/MemoryPopover";
 import { memoryConfirmDeps, sleptLine, type Elsewhere } from "../../lib/memoryConfirm";
 import { accountFace, roomPickFor, shownProfile } from "../../lib/nextWithRoom";
@@ -2477,26 +2478,27 @@ export function NewSessionDialog() {
             <div id="new-device-row" className="rt-row rt-row-top">
               <span className="rt-label">Runs on</span>
               <div className="rt-ctl">
-                <select
+                <Picker
                   id="new-device"
+                  label="Runs on"
                   value={auto ? AUTO : device}
-                  onChange={(e) => {
-                    const v = e.target.value;
+                  onChange={(v) => {
                     setAutoPicked(v === AUTO);
                     if (v !== AUTO) setDevicePick(v);
                   }}
                   title="The computer the session lives on — its folders, its agents, its accounts"
-                >
-                  {autoActive && <option value={AUTO}>Auto</option>}
-                  <option value="">
-                    {devicesResp?.self?.host ? devicesResp.self.host + " (this computer)" : "This computer"}
-                  </option>
-                  {startable.map((d) => (
-                    <option key={d.device} value={d.device}>
-                      {deviceLabel(d, startable, devicesResp?.self?.host || "")}
-                    </option>
-                  ))}
-                </select>
+                  items={[
+                    ...(autoActive ? [{ id: AUTO, label: "Auto" }] : []),
+                    {
+                      id: "",
+                      label: devicesResp?.self?.host ? devicesResp.self.host + " (this computer)" : "This computer",
+                    },
+                    ...startable.map((d) => ({
+                      id: d.device,
+                      label: deviceLabel(d, startable, devicesResp?.self?.host || ""),
+                    })),
+                  ]}
+                />
                 {auto && (
                   <span
                     id="new-auto-line"

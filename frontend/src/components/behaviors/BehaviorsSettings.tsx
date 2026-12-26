@@ -15,6 +15,7 @@ import { askBehaviorsForBranch, fetchVerifyRepos, type VerifyRepo } from "../../
 import { queryClient, useTestPlans } from "../../state/queries";
 import { WatchedRepositories } from "./WatchedRepositories";
 import { AutomationSwitch } from "../intake/kit";
+import { Picker } from "../ui/Picker";
 import { AddRepoFlow } from "../intake/RepoSources";
 import { SettingsCtx, useSettings, useSettingsModel } from "../settings/useSettings";
 import "./BehaviorsCard.css";
@@ -129,19 +130,17 @@ function AnotherBranch({ onClose }: BehaviorsSettingsProps): JSX.Element {
     <details className="bh-set-section bh-set-fold" open={open} onToggle={(e) => setOpen((e.currentTarget as HTMLDetailsElement).open)}>
       <summary className="bh-set-head">Check another branch…</summary>
       <div className="bh-set-form">
-        <select id="bh-branch-repo" className="fl-input" aria-label="Repository" value={repo?.root || ""} disabled={!!busy || !repos?.length} onChange={(e) => setRoot(e.target.value)}>
-          {repos === null ? (
-            <option value="">Loading repositories…</option>
-          ) : !repos.length ? (
-            <option value="">No repositories yet</option>
-          ) : (
-            repos.map((r) => (
-              <option key={r.root} value={r.root} title={r.root}>
-                {r.name}
-              </option>
-            ))
-          )}
-        </select>
+        <Picker
+          id="bh-branch-repo"
+          label="Repository"
+          value={repo?.root || ""}
+          title={repo?.root}
+          disabled={!!busy || !repos?.length}
+          placeholder={repos === null ? "Loading repositories…" : "No repositories yet"}
+          searchPlaceholder="Find a repository…"
+          onChange={setRoot}
+          items={(repos || []).map((r) => ({ id: r.root, label: r.name, keywords: [r.root] }))}
+        />
         <input
           id="bh-branch-name"
           type="text"

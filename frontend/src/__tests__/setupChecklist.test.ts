@@ -408,8 +408,9 @@ describe("SetupChecklist", () => {
     setupData.current.steps[0].title = "Install GitHub Copilot";
     const html = render();
     expect(html).toContain("Your agent");
-    expect(html).toContain('id="setup-agent-select"');
-    expect(html).toMatch(/<option value="copilot" selected="">GitHub Copilot<\/option>/);
+    expect(html).toMatch(/<button id="setup-agent-select" type="button" class="ui-picker" aria-haspopup="listbox"/);
+    expect(html).toContain('aria-label="GitHub Copilot, Your agent"');
+    expect(html).toMatch(/class="ui-picker-value">GitHub Copilot<\/span>/);
     expect(html).toContain("Install GitHub Copilot");
     // Step ② waits on ① by the chosen agent's name, never Claude's.
     expect(html).toContain("Install GitHub Copilot first");
