@@ -76,6 +76,7 @@ class Rig:
         self.sender = kit.sender(self.script, switch=self.switch)
         self.keys = {pid: kit.pair(pid)[1] for pid in phones}
         self.cards: list = []
+        self.gaps: list = []  # the parts of the list that could not be read
         self.quiet = Quiet()
         self.mono = Mono()
         self.answer_only = set(answer_only)
@@ -85,7 +86,7 @@ class Rig:
     def new_channel(self):
         def cards():
             self.looked += 1
-            return list(self.cards)
+            return list(self.cards), list(self.gaps)
 
         return NA.AppChannel(
             self.sender,
@@ -375,6 +376,53 @@ def test_after_a_restart_nothing_is_pushed_twice_and_what_was_answered_is_cleare
     ]
 
 
+def test_an_incomplete_list_clears_nothing_and_forgets_nothing():
+    rig = Rig()
+    a, b = card(1), card(2, title="web")
+    rig.cards = [a, b]
+    rig.look()
+    rig.sent()
+    # The source of b can't be read: b is not in the list, nor known answered.
+    rig.cards, rig.gaps = [a], ["waiting"]
+    rig.mono.t += 60
+    rig.channel._wake_at = float("inf")
+    assert rig.look(settle=False) == 0
+    assert rig.sent() == []
+    assert pp.get("p1").cards == {a["id"]: CA.answer_id(a), b["id"]: CA.answer_id(b)}
+    assert rig.channel._wake_at <= rig.mono.t + NA.RECHECK_S  # read again soon
+    # A card that is there and asks something else is still cleared; a new
+    # one is still pushed, with no badge (the count is not known).
+    a2, c = card(1, headline="Allow rm?"), card(3, title="docs")
+    rig.cards = [a2, c]
+    rig.look()
+    got = sorted((p, m["kind"], m["card"]["id"], m.get("badge")) for p, m in rig.sent())
+    assert ("p1", "clear", CA.answer_id(a), None) in got
+    assert ("p1", "k-permission", CA.answer_id(c), None) in got
+    assert not any(cid == CA.answer_id(b) for _, _, cid, _ in got)
+    # Whole again, b still absent: now it is answered, and cleared.
+    rig.gaps = []
+    rig.look(settle=False)
+    got = [(p, m["kind"], m["card"]["id"]) for p, m in rig.sent()]
+    assert ("p1", "clear", CA.answer_id(b)) in got
+    assert ("p2", "clear", CA.answer_id(b)) in got
+
+
+def test_a_restart_before_the_rows_are_published_clears_nothing():
+    rig = Rig(phones=("p1",))
+    a = card(1)
+    rig.cards = [a]
+    rig.look()
+    rig.sent()
+    pp._CACHE.update({"path": None, "sig": None, "phones": {}})
+    rig.channel = rig.new_channel()
+    rig.cards, rig.gaps = [], ["sessions"]  # the first tick has not run
+    rig.look()
+    assert rig.sent() == [] and pp.get("p1").cards == {a["id"]: CA.answer_id(a)}
+    rig.cards, rig.gaps = [a], []  # it has: a is still asked
+    rig.look()
+    assert rig.sent() == []  # and was pushed already
+
+
 # --- quiet as ntfy is ---------------------------------------------------------------------------
 
 
@@ -551,3 +599,17 @@ def test_a_phone_no_longer_paired_is_sent_nothing():
     rig.cards = [card(1)]
     rig.look()
     assert rig.script.requests == []
+
+
+def test_a_card_settling_is_not_forgotten_while_the_list_is_incomplete():
+    rig = Rig(phones=("p1",))
+    c = card(1)
+    rig.cards = [c]
+    rig.look(settle=False)  # first seen now
+    rig.mono.t += 3
+    rig.cards, rig.gaps = [], ["waiting"]
+    rig.look(settle=False)
+    rig.mono.t += 3  # 6 s since it was first seen
+    rig.cards, rig.gaps = [c], []
+    rig.look(settle=False)
+    assert [m["card"]["id"] for _, m in rig.sent()] == [CA.answer_id(c)]

@@ -27,10 +27,15 @@ shown (when it was asked, its headline, what Yes and No do). A new question,
 or a Yes that now does something else, changes it, and the answer is 404
 ``gone``: nothing is done. The part before the dot is the card's own id (the
 Needs you deep link, ``#needs-you/<card id>``).
+
+``gone`` is said only when the card list is complete: a card absent from a
+list that could not read all its sources (``decisions.decisions``' gaps, a
+server just started) is answered 503 ``busy``, nothing done, try again.
 """
 
 from __future__ import annotations
 
+import asyncio
 import hashlib
 from typing import Dict, Optional, Tuple
 
@@ -185,6 +190,26 @@ NOT_PLAIN = (
 )
 
 
+BUSY = (
+    "This computer could not read all of its cards just now, so it can't tell "
+    "whether that one was answered. Nothing was done. Try again in a moment."
+)
+#: Seconds the phone waits before asking again after a 503 ``busy``.
+BUSY_RETRY = 5
+
+
+def _list_has_gaps() -> bool:
+    """Whether the card list, read now, lacks a part (``decisions``' gaps)."""
+    from backend.web.core import decisions as _decisions
+
+    gaps: list = []
+    try:
+        _decisions.decisions(gaps=gaps)
+    except Exception:  # noqa: BLE001 - a list that can't be built is not whole
+        return True
+    return bool(gaps)
+
+
 def _refusal(status: int, code: str, error: str) -> Tuple[int, dict]:
     return status, {"error": error, "code": code}
 
@@ -202,9 +227,11 @@ async def answer(
     ``note_required``, 403 ``answer_only``, a refused step's own status)."""
     from backend.web.routes import decisions as _routes
 
+    missed = [False]
+
     def pick(cards, _id):
         want = str(aid or "")
-        return next(
+        card = next(
             (
                 c
                 for c in cards
@@ -212,6 +239,8 @@ async def answer(
             ),
             None,
         )
+        missed[0] = card is None
+        return card
 
     def vet(card):
         if plain_op(card, said) is None:
@@ -231,6 +260,8 @@ async def answer(
         find=pick,
         vet=vet,
     )
+    if status == 404 and missed[0] and await asyncio.to_thread(_list_has_gaps):
+        return _refusal(503, "busy", BUSY)
     if status >= 400:
         return status, body
     outcome = str(body.get("outcome") or body.get("effect") or "")

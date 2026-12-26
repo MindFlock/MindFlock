@@ -219,10 +219,14 @@ def note_card(card: dict, *, answer_only: bool, computer: str) -> Dict[str, Any]
     return out
 
 
-def _live_cards() -> List[dict]:
+def _live_cards() -> Tuple[List[dict], List[str]]:
+    """The card list and its gaps (``decisions.decisions``): the sources
+    that could not be read; empty when the list is complete."""
     from backend.web.core import decisions as _decisions
 
-    return _decisions.decisions()
+    gaps: List[str] = []
+    cards = _decisions.decisions(gaps=gaps)
+    return cards, gaps
 
 
 def _badge(cards: List[dict]) -> Optional[int]:
@@ -293,7 +297,7 @@ class AppChannel:
         self,
         sender: Optional[push_sender.Sender] = None,
         *,
-        cards: Callable[[], List[dict]] = _live_cards,
+        cards: Callable[[], Any] = _live_cards,
         quiet: Any = _Quiet,
         computer: Callable[[], str] = _computer_name,
         answer_only: Callable[[str], bool] = _answer_only,
@@ -358,18 +362,27 @@ class AppChannel:
 
     # -- the look ----------------------------------------------------------------------
 
-    def look(self, cards: Optional[List[dict]] = None) -> int:
+    def look(self, cards: Optional[List[dict]] = None, gaps=()) -> int:
         """Bring every phone in line with the card list: push what settled,
         clear what left. Returns how many calls were handed over. Costs a
         store read when no phone has push keys, and nothing more while the
-        switch is off."""
+        switch is off.
+
+        ``gaps``: the parts of the list that could not be read (the
+        ``cards`` source may also answer ``(cards, gaps)``). While there are
+        any, a card absent from the list is not known to be answered: it is
+        not cleared and not forgotten, no badge goes, and the list is read
+        again soon. A card that is there, or asks something else now, is
+        pushed and cleared as ever."""
         from backend.web.core import card_answer as _ca
 
         phones = {p: r for p, r in push_pairs.all().items() if r.push}
         if not phones or not self.sender.is_on():
             return 0
         if cards is None:
-            cards = self._cards()
+            got = self._cards()
+            cards, gaps = got if isinstance(got, tuple) else (got, ())
+        whole = not gaps
         now, wall = self._mono(), self._clock()
         with self._lock:
             self._last_look = now
@@ -378,10 +391,11 @@ class AppChannel:
         ready: List[Tuple[str, str, dict]] = []  # (answer id, relay kind, card)
         waiting = False
         with self._lock:
-            for d in (self._first, self._held):
-                for k in [k for k in d if k not in aids]:
-                    del d[k]
-            self._dropped &= set(aids)
+            if whole:
+                for d in (self._first, self._held):
+                    for k in [k for k in d if k not in aids]:
+                        del d[k]
+                self._dropped &= set(aids)
             for aid, card in aids.items():
                 kind = _ca.relay_kind(card)
                 if kind is None:
@@ -408,7 +422,7 @@ class AppChannel:
                     continue
                 self._held.pop(aid, None)
                 ready.append((aid, kind, card))
-        badge = _badge(cards)
+        badge = _badge(cards) if whole else None
         computer = self._computer()
         n = 0
         for pid, rec in phones.items():
@@ -418,6 +432,8 @@ class AppChannel:
                 card = by_id.get(cid)
                 if card is not None and _ca.answer_id(card) == old:
                     continue
+                if card is None and not whole:
+                    continue  # maybe in the part that could not be read
                 job = functools.partial(self._clear, pid, token, cid, old, badge)
                 batch.append(((pid, cid, old), job))
             only = None
@@ -447,6 +463,8 @@ class AppChannel:
             n += self._hand(pid, batch)
         if waiting:
             self._arm(min(SETTLE_S, RECHECK_S))
+        elif not whole:
+            self._arm(RECHECK_S)  # the part that could not be read may answer
         return n
 
     def _take_loud(self, pid: str, now: float) -> bool:

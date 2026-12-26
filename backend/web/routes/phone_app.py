@@ -78,7 +78,10 @@ async def mobile_card_answer(request: Request) -> JSONResponse:
     status, out = await _card_answer.answer(
         request, aid.strip(), kind, said, body.get("note")
     )
-    return JSONResponse(out, status_code=status)
+    headers = None
+    if status == 503:
+        headers = {"Retry-After": str(_card_answer.BUSY_RETRY)}
+    return JSONResponse(out, status_code=status, headers=headers)
 
 
 @router.get("/api/mobile/summary")

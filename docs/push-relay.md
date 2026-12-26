@@ -129,7 +129,10 @@ events, so one card gives at most one notification per phone:
 - like ntfy, nothing about a session someone is looking at, and while a desktop window
   is in use the notification waits until it is idle (at most an hour);
 - when the card is answered anywhere, or asks something else, the phone gets a
-  background `clear` for it, also for cards answered while the computer was off;
+  background `clear` for it, also for cards answered while the computer was off; only
+  when the whole list could be read: while part of it can't be (just after a start,
+  a store that fails) nothing is cleared, and an answer to a card it lacks is told to
+  try again rather than that the card is gone;
 - twenty cards at once are twenty notifications but one sound: the others are marked
   quiet inside the sealed note.
 
@@ -142,6 +145,7 @@ as the notification's thread. Never more than the card shows.
 session (`POST /api/mobile/follow`), the computer starts one through the relay and
 sends an update when the session's state, as its sidebar row shows it, changes, at most
 one every 15 seconds; it ends it when the session closes or the app stops following.
+A renamed session is still followed, under its new name.
 At most 8 per phone.
 
 **What the relay can see of it**: for a card, its kind (such as `k-permission`), the

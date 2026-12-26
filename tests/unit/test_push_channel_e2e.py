@@ -55,9 +55,14 @@ class Mono:
 @pytest.fixture
 def board(monkeypatch):
     """The card list the server would build, and every step a card makes."""
-    state = {"cards": [], "seen": []}
+    state = {"cards": [], "seen": [], "gaps": []}
 
-    monkeypatch.setattr(D, "decisions", lambda session="": list(state["cards"]))
+    def cards(session="", *, gaps=None):
+        if gaps is not None:
+            gaps.extend(state["gaps"])
+        return list(state["cards"])
+
+    monkeypatch.setattr(D, "decisions", cards)
     monkeypatch.setattr(D, "button_words", lambda: "friendly")
     monkeypatch.setattr(D, "poke", lambda: None)
     monkeypatch.setattr(D, "dismiss", lambda cid, now=None: None)
@@ -251,7 +256,12 @@ def test_a_followed_session_through_the_route(relay, sender, clock, monkeypatch)
     rows = [_row("api", activity="working")]
     mono = Mono()
     follows = PF.Follows(
-        sender, rows=lambda: list(rows), computer=lambda: "c", monotonic=mono
+        sender,
+        rows=lambda: list(rows),
+        computer=lambda: "c",
+        monotonic=mono,
+        live=lambda: None,
+        resolve=lambda t: t,
     )
     old = PF.set_follows(follows)
     try:
@@ -313,7 +323,11 @@ def test_an_answer_only_phone_may_follow(relay, sender, clock):
     )
     assert r.status_code == 200, r.text
     follows = PF.Follows(
-        sender, rows=lambda: [_row("api", activity="working")], computer=lambda: "c"
+        sender,
+        rows=lambda: [_row("api", activity="working")],
+        computer=lambda: "c",
+        live=lambda: None,
+        resolve=lambda t: t,
     )
     old = PF.set_follows(follows)
     try:
@@ -328,3 +342,31 @@ def test_an_answer_only_phone_may_follow(relay, sender, clock):
         assert r.status_code == 403  # still answer-only elsewhere
     finally:
         PF.set_follows(old)
+
+
+def test_an_answer_to_a_card_the_list_may_lack_is_busy_not_gone(
+    relay, sender, clock, board
+):
+    perm = _one("permission")
+    board["cards"] = [perm]
+    a, _b = two_phones(relay, sender, clock)
+    mono = Mono()
+    look(channel(sender, mono), sender, mono)
+    ((_, k, c),) = notes(relay, DEVICE)
+    msg = a.open(k, c)
+    # Its source can't be read now: whether it was answered is not known.
+    board["cards"], board["gaps"] = [], ["waiting"]
+    r = answer(a, msg, "yes")
+    assert r.status_code == 503 and r.json()["code"] == "busy"
+    assert r.headers["retry-after"] == str(CA.BUSY_RETRY)
+    assert board["seen"] == []
+    # It answers again: the card is there, and the Yes goes.
+    board["cards"] = [perm]
+    assert answer(a, msg, "yes").status_code == 200
+    r = answer(a, msg, "yes")  # found, but just answered: gone, not busy
+    assert r.status_code == 404 and r.json()["code"] == "gone"
+    # Complete, and the card is not there: gone.
+    board["cards"], board["gaps"] = [], []
+    R._ANSWERED.clear()
+    r = answer(a, msg, "yes")
+    assert r.status_code == 404 and r.json()["code"] == "gone"
