@@ -324,6 +324,7 @@ export function InviteSessions(props: {
                           items={MODE_CHOICES.map((c) => ({
                             id: c.mode,
                             label: c.label,
+                            title: c.hint,
                             disabled:
                               c.mode === "gated" && !gatedFree(picked, s.title, sandbox)
                                 ? sandbox

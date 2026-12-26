@@ -128,4 +128,12 @@ describe("a Picker carries what a native select said", () => {
     expect(ok).not.toContain("aria-invalid");
     expect(code("components/intake/TicketsTab.tsx")).toMatch(/className=\{"tk-choice" \+ \(error \? " field-missing" : ""\)\}\s*invalid=\{!!error\}/);
   });
+  it("a row's own tooltip, as an <option title> had: a saved prompt's text, an invite mode's hint", () => {
+    const picker = code("components/ui/Picker.tsx");
+    // Both kinds of row (a usable one and one under Not installed) carry it.
+    expect(picker.match(/title: e\.item\.title,/g)?.length).toBe(2);
+    expect(code("components/dialogs/newSession/PromptFold.tsx")).toMatch(/label: p\.name, detail: "Built-in", title: p\.prompt/);
+    expect(code("components/dialogs/newSession/PromptFold.tsx")).toMatch(/label: p\.name, detail: "Saved", title: p\.prompt/);
+    expect(code("components/settings/screens/peer/InviteSessions.tsx")).toMatch(/label: c\.label,\s*title: c\.hint,/);
+  });
 });

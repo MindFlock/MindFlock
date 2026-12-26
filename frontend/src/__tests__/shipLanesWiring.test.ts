@@ -100,6 +100,16 @@ describe("the rail: railOrder stays the numbering authority", () => {
     expect(has(normCode("components/grid/DiffTab.css"), ".pane-head .stagechip { display: none; }")).toBe(true);
   });
 
+  it("the header's name and lane stay inside their button: the lane never runs into the badges", () => {
+    // The rail's name keeps 4em and wraps (#sidebar .device-group .dev-name);
+    // a toggle allowed below its content let "agent only" spill over the
+    // "memory" badge (seen: "agent onlymemory", the third pass's pictures).
+    const css = normCode("components/sidebar/RunGroup.css");
+    expect(has(css, ".run-group-head .dev-toggle { flex: 0 1 auto; min-width: min-content;")).toBe(true);
+    // …and the rail never scrolls sideways for it: the wait badge gives way.
+    expect(has(css, "opacity: 0.75; flex: 0 1 auto; min-width: 2.5em; overflow: hidden; text-overflow: ellipsis;")).toBe(true);
+  });
+
   it("every lane row leads with its lane", () => {
     expect(has(fn(ROW, "SidebarRow"), '<span className="sl-lead">{shipLead}</span>')).toBe(true);
     const body = fn("lib/agentMessages.ts", "shipLine");

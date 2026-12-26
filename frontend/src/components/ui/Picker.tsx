@@ -57,6 +57,9 @@ export type PickerItem = {
   detail?: string;
   /** Why it cannot be picked now; dims it and shows as its detail. */
   disabled?: string;
+  /** The row's tooltip (what an <option title> said): the whole of a long
+   * label the list cuts, or a hint about the choice. */
+  title?: string;
   /** More words the search matches ("yolo", the provider id). */
   keywords?: string[];
   /** The digit (0–9) that picks it. */
@@ -332,12 +335,14 @@ export function PickerList(props: PickerListProps) {
         row(i, itemContent(e.item, undefined, checked), (e.item.disabled ? " is-disabled" : "") + (checked ? " is-checked" : ""), {
           "aria-disabled": e.item.disabled ? true : undefined,
           "aria-label": [e.item.label, e.item.disabled ?? e.item.detail].filter(Boolean).join(", "),
+          title: e.item.title,
         }),
       );
     } else if (e.kind === "unusable") {
       body.push(
         row(i, itemContent(e.item, unusable?.detail), unusable?.onPick ? "" : " is-disabled", {
           "aria-label": [e.item.label, unusable?.label, unusable?.detail].filter(Boolean).join(", "),
+          title: e.item.title,
         }),
       );
     } else if (e.kind === "expand" && unusable) {

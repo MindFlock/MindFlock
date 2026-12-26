@@ -20,9 +20,12 @@
 }
 
 /* The fold toggle (caret, name, lane) is a real button; it sizes to its
-   content so .rg-sp, not the button, takes the slack before the badges. */
+   content so .rg-sp, not the button, takes the slack before the badges. It
+   never shrinks below that content: the name wraps in its 4em (Sidebar.css)
+   and the lane stays beside it, instead of spilling over the badges. */
 .run-group-head .dev-toggle {
   flex: 0 1 auto;
+  min-width: min-content;
   gap: 4px;
 }
 
@@ -73,6 +76,13 @@
 .run-group-head .dev-badge.rg-usage {
   background: transparent;
   opacity: 0.75;
+  /* The one badge that gives way ("memory" → "mem…", its why in the title):
+     with the lane and the ⋯ a 260px rail has no room for all of them, and
+     the rail must never scroll sideways. */
+  flex: 0 1 auto;
+  min-width: 2.5em;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .run-group-head .dev-badge.rg-shipped.ok {

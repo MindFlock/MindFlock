@@ -102,8 +102,8 @@ export function TaskField({
               }}
               // The groups' names ride on each row as its detail.
               items={[
-                ...BUILTIN_PRESETS.map((p) => ({ id: "b:" + p.name, label: p.name, detail: "Built-in" })),
-                ...savedPresets.map((p) => ({ id: "u:" + p.name, label: p.name, detail: "Saved" })),
+                ...BUILTIN_PRESETS.map((p) => ({ id: "b:" + p.name, label: p.name, detail: "Built-in", title: p.prompt })),
+                ...savedPresets.map((p) => ({ id: "u:" + p.name, label: p.name, detail: "Saved", title: p.prompt })),
               ]}
             />
             <button
