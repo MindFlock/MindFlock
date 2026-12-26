@@ -1743,8 +1743,8 @@ _PLACED: Dict[str, _Place] = {
         "agent words",
     ),
     "notifications.app_push": _p(
-        "notifications",
-        "Your phone",
+        "phone",
+        "Notifications to the app",
         "Notifications to the MindFlock app",
         "Alerts go to the iPhone app through the push relay. Off: nothing is sent to it",
         "iphone",
@@ -1752,8 +1752,8 @@ _PLACED: Dict[str, _Place] = {
         "app notifications",
     ),
     "notifications.app_push_relay": _p(
-        "notifications",
-        "Your phone",
+        "phone",
+        "Notifications to the app",
         "Push relay address",
         "The https relay for app alerts · Default: none, so nothing is sent",
         "relay",

@@ -1,0 +1,39 @@
+/* Settings › Your phone › Notifications to the app (PhonePush.tsx): the
+   test's result beside its button, and "What the push relay sees" inside
+   the card's More options. Rows are ui/Row. */
+
+.phone-push-result {
+  color: var(--muted);
+  font-size: var(--fs-sm);
+  max-width: calc(var(--s6) * 10);
+  text-align: right;
+}
+
+.phone-push-sees {
+  padding: var(--s3) var(--ui-row-pad-x);
+  border-top: 1px solid var(--hair);
+  color: var(--muted);
+  font-size: var(--fs-sm);
+  line-height: var(--lh);
+}
+
+.phone-push-sees p {
+  margin: 0;
+}
+
+.phone-push-sees .phone-push-sees-title {
+  margin-bottom: var(--s1);
+  color: var(--text);
+  font-weight: var(--fw-semibold);
+}
+
+/* Phone width: the field takes the row's width under its words. */
+@media (max-width: 640px) {
+  #phone-push-relay.ui-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .phone-push-result {
+    text-align: left;
+  }
+}
