@@ -241,11 +241,14 @@ class TestStartsWait:
         # The same busy stretch never holds a start again.
         for t in range(int(C.PAUSE_MAX), 7200, 300):
             assert gate.decide("auto", now=first + t)["why"] != "cpu"
-        # Once it reads not busy, a new busy stretch holds starts again.
+        # Once it has read not busy for NOT_BUSY_CLEAR, a new busy stretch
+        # holds starts again.
         C._force("ok")
         assert gate.decide("auto", now=9000.0)["why"] != "cpu"
-        C._force("busy", since=9010.0)
-        assert gate.decide("auto", now=9010.0 + C.STARTS_WAIT_AFTER)["why"] == "cpu"
+        assert gate.decide("auto", now=9000.0 + C.NOT_BUSY_CLEAR)["why"] != "cpu"
+        b = 9010.0 + C.NOT_BUSY_CLEAR
+        C._force("busy", since=b)
+        assert gate.decide("auto", now=b + C.STARTS_WAIT_AFTER)["why"] == "cpu"
 
     def test_after_the_10_minutes_spacing_and_memory_still_hold(self, gate_world):
         C._force("busy", since=0.0)
@@ -273,12 +276,15 @@ class TestStartsWait:
         tp._reset_for_tests()
         C._force("busy", since=2000.0)
         assert gate.decide("auto", now=2100.0)["why"] != "cpu"
-        # ...and a first reading that is not busy ends it.
+        # ...and only not busy for NOT_BUSY_CLEAR ends it (third read of
+        # #584: a first "ok" alone does not; see TestTheLimitAcrossARestart).
         tp._reset_for_tests()
         C._force("ok")
         gate.decide("auto", now=2200.0)
-        C._force("busy", since=2300.0)
-        assert gate.decide("auto", now=2300.0 + C.STARTS_WAIT_AFTER)["why"] == "cpu"
+        gate.decide("auto", now=2200.0 + C.NOT_BUSY_CLEAR)
+        b = 2300.0 + C.NOT_BUSY_CLEAR
+        C._force("busy", since=b)
+        assert gate.decide("auto", now=b + C.STARTS_WAIT_AFTER)["why"] == "cpu"
 
     def test_the_agent_facing_words(self):
         from backend.mcp import waiting
@@ -939,12 +945,15 @@ class TestCpuPauseMaximum:
         resumed = [e for e in got if e["event"] == tp.EVENT_RESUMED]
         assert len(resumed) == 1 and resumed[0]["data"]["reason"] == "cpu"
         assert resumed[0]["data"]["titles"] == ["s1"]
-        # Once it reads not busy, a new busy stretch may pause again.
+        # Once it has read not busy for NOT_BUSY_CLEAR, a new busy stretch
+        # may pause again.
         C._force("ok")
         assert tp.observe(9000.0) is False
-        C._force("busy", since=9010.0)
-        assert tp.observe(9010.0 + C.PAUSE_AFTER - 1) is False
-        assert tp.observe(9010.0 + C.PAUSE_AFTER) is True
+        assert tp.observe(9000.0 + C.NOT_BUSY_CLEAR) is False
+        b = 9010.0 + C.NOT_BUSY_CLEAR
+        C._force("busy", since=b)
+        assert tp.observe(b + C.PAUSE_AFTER - 1) is False
+        assert tp.observe(b + C.PAUSE_AFTER) is True
 
     def test_the_maximum_counts_across_a_restart(self):
         C._force("busy", since=0.0)
@@ -1078,3 +1087,121 @@ def test_the_documented_numbers_are_the_code_s():
     assert C.CANDIDATE_MIN_CORES == 0.5 and "half a core or more" in doc
     assert (C.OURS_MIN_CORES, C.OURS_MIN_SHARE) == (1.0, 0.25)
     assert "at least 1 core and at least a quarter" in doc
+
+
+# --------------------------------------------------------------------------- #
+# Third read of #584, finding 10: the 10-minute limit survives a restart.
+# An "unknown" reading changes nothing; only not busy for NOT_BUSY_CLEAR
+# without a break ends a stretch (a machine that measures the load reads
+# "ok" for its first minute after a restart however busy it is).
+# --------------------------------------------------------------------------- #
+FIRST_READINGS = ["unknown", "ok_then_busy", "busy", "load_machine"]
+
+
+def _restart_and_first_readings(first, t, monkeypatch, ask):
+    """A new process (turn_pause reads its file; cpu_level counts busy
+    anew), its first readings, then busy again → when busy began again."""
+    tp._reset_for_tests()
+    if first == "unknown":
+        C._force("unknown")
+        ask(t)
+        ask(t + 30)
+        t += 60
+    elif first == "ok_then_busy":
+        C._force("ok")
+        ask(t)
+        ask(t + 30)
+        t += 60
+    elif first == "load_machine":
+        # No forced level: cpu_level's own rule on a load-average machine,
+        # 16 jobs on 8 cores, which reads "ok" for its first LOAD_SUSTAIN s.
+        C._force(None)
+        C._reset_for_tests()
+        C.set_session_cpu_source(lambda: {"w1": 3.0})
+        monkeypatch.setattr(C, "_snapshot", lambda: {"load": [16.0], "cores": 8})
+        for k in range(0, int(C.LOAD_SUSTAIN), 10):
+            ask(t + k)
+        assert C.read(t + C.LOAD_SUSTAIN - 10)["level"] == "ok"
+        t += C.LOAD_SUSTAIN
+        ask(t)
+        assert C.read(t)["level"] == "busy"
+        return t
+    C._force("busy", since=t)  # busy, counted anew by cpu_level
+    return t
+
+
+class TestTheLimitAcrossARestart:
+    @pytest.fixture(autouse=True)
+    def _ours(self):
+        C.set_session_cpu_source(lambda: {"w1": 3.0})
+
+    @pytest.mark.parametrize("first", FIRST_READINGS)
+    def test_a_spent_starts_stretch_stays_spent(self, gate_world, first, monkeypatch):
+        C._force("busy", since=0.0)
+        hold = C.STARTS_WAIT_AFTER
+        assert gate.decide("auto", now=hold)["why"] == "cpu"
+        assert gate.decide("auto", now=hold + C.PAUSE_MAX)["why"] != "cpu"
+        assert tp.starts_status()["spent"] is True
+        t = _restart_and_first_readings(
+            first, 2000.0, monkeypatch, lambda n: gate.decide("auto", now=n)
+        )
+        for k in range(0, 1800, 30):
+            assert gate.decide("auto", now=t + k)["why"] != "cpu", k
+        assert tp.starts_status()["spent"] is True
+
+    @pytest.mark.parametrize("first", FIRST_READINGS)
+    def test_the_starts_clock_keeps_counting(self, gate_world, first, monkeypatch):
+        C._force("busy", since=0.0)
+        hold = C.STARTS_WAIT_AFTER  # the first start it held: the clock's start
+        assert gate.decide("auto", now=hold)["why"] == "cpu"
+        t = _restart_and_first_readings(
+            first, 300.0, monkeypatch, lambda n: gate.decide("auto", now=n)
+        )
+        assert gate.decide("auto", now=t + C.STARTS_WAIT_AFTER)["why"] == "cpu"
+        # Ends 10 minutes after the first hold, not after a new one.
+        assert gate.decide("auto", now=hold + C.PAUSE_MAX)["why"] != "cpu"
+        assert tp.starts_status()["spent"] is True
+
+    @pytest.mark.parametrize("first", FIRST_READINGS)
+    def test_a_spent_cpu_pause_stays_spent(self, first, monkeypatch):
+        C._force("busy", since=0.0)
+        start = C.PAUSE_AFTER
+        assert tp.observe(start) is True
+        assert tp.observe(start + C.PAUSE_MAX) is False  # spent
+        t = _restart_and_first_readings(first, 5000.0, monkeypatch, tp.observe)
+        if first != "load_machine":
+            # Long enough busy for the pause's own rule to want it again.
+            C._force("busy", since=t - C.PAUSE_AFTER - 1)
+        for k in range(0, 1800, 30):
+            assert tp.observe(t + C.PAUSE_AFTER + k) is False, k
+
+    @pytest.mark.parametrize("first", ["unknown", "ok_then_busy"])
+    def test_the_cpu_pause_clock_keeps_counting(self, first, monkeypatch):
+        C._force("busy", since=0.0)
+        start = C.PAUSE_AFTER
+        assert tp.observe(start) is True
+        t = _restart_and_first_readings(first, start + 60, monkeypatch, tp.observe)
+        # That first reading ended the pause (it is not busy); busy again,
+        # the pause is back and ends 10 minutes after it first began.
+        C._force("busy", since=t - C.PAUSE_AFTER - 1)
+        assert tp.observe(t) is True
+        assert tp.observe(start + C.PAUSE_MAX - 1) is True
+        assert tp.observe(start + C.PAUSE_MAX) is False
+
+    def test_not_busy_for_two_minutes_ends_the_stretch(self, gate_world):
+        C._force("busy", since=0.0)
+        hold = C.STARTS_WAIT_AFTER
+        gate.decide("auto", now=hold)
+        gate.decide("auto", now=hold + C.PAUSE_MAX)  # spent
+        tp._reset_for_tests()
+        C._force("ok")
+        gate.decide("auto", now=2000.0)
+        gate.decide("auto", now=2000.0 + C.NOT_BUSY_CLEAR - 5)
+        C._force("busy", since=2200.0)  # a dip: the same stretch
+        assert gate.decide("auto", now=2200.0 + C.STARTS_WAIT_AFTER)["why"] != "cpu"
+        C._force("ok")
+        gate.decide("auto", now=3000.0)
+        gate.decide("auto", now=3000.0 + C.NOT_BUSY_CLEAR)  # sustained
+        assert tp.starts_status()["spent"] is False
+        C._force("busy", since=3200.0)  # a new stretch
+        assert gate.decide("auto", now=3200.0 + C.STARTS_WAIT_AFTER)["why"] == "cpu"

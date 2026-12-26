@@ -26,7 +26,9 @@ person's own terminal) is not eased by pausing its turns, so it pauses
 nothing and says nothing. A CPU pause lasts at most
 :data:`cpu_level.PAUSE_MAX` s (10 min): by then every turn that was running
 has finished, so a CPU still busy is busy with other work; turns go on, and
-the CPU does not pause them again until it has read not busy. The two
+the CPU does not pause them again until it has read not busy for
+:data:`cpu_level.NOT_BUSY_CLEAR` s without a break (an ``unknown``
+reading changes nothing; see :func:`_cpu_limit`). The two
 causes engage and release on their own rules; the pause stands while either does. Its **cause** is ``memory``
 whenever memory holds it (memory wins), else ``cpu``: a waiting session
 shows "Waits for memory" or "Waits for CPU" (``why`` ``memory`` / ``cpu``).
@@ -60,7 +62,8 @@ longer shows (whatever held it stopped asking).
 **Automatic starts held for CPU** (ladder step 1) use the same 10-minute
 clock (:func:`cpu_starts_hold`, :func:`_cpu_limit`): from the first start
 the CPU held in a busy stretch, then starts go on (the launch gate's cap and
-spacing still pace them) until the CPU reads not busy.
+spacing still pace them) until the CPU has read not busy for
+:data:`cpu_level.NOT_BUSY_CLEAR` s.
 
 **On the event loop** :func:`engaged` (so :func:`hold`) never reads: it
 answers from the last reading and takes the next on a thread.
@@ -138,7 +141,7 @@ _ST: Dict[str, Any] = {
     #: When the CPU cause engaged (its PAUSE_MAX counts from here).
     "cpu_at": None,
     #: The busy stretch (cpu_level's ``since``) whose CPU pause ran out: no
-    #: CPU pause again until the CPU reads not busy.
+    #: CPU pause again until the CPU has read not busy long enough.
     "cpu_spent": None,
     #: The busy stretch ``cpu_at`` counts in (see :func:`_cpu_limit`).
     "cpu_stretch": None,
@@ -148,6 +151,11 @@ _ST: Dict[str, Any] = {
     "starts_at": None,
     "starts_spent": None,
     "starts_stretch": None,
+    #: Since when each clock has read not busy without a break (None: it
+    #: reads busy, or nothing yet): it is cleared once that lasts
+    #: :data:`cpu_level.NOT_BUSY_CLEAR` s.
+    "cpu_ok": None,
+    "starts_ok": None,
     "loaded": False,
 }
 #: A busy stretch read back from ``turn_pause.json``: the first busy reading
@@ -403,22 +411,57 @@ def _emit(event: str, **kw) -> None:
         _info("can't emit %s (%s)", event, err)
 
 
+def _cpu_not_busy_clear() -> float:
+    try:
+        from backend.web.core import cpu_level as _cpu
+
+        return float(_cpu.NOT_BUSY_CLEAR)
+    except Exception:  # noqa: BLE001
+        return 120.0
+
+
 def _cpu_limit(
-    key: str, wants: bool, busy: bool, since: Any, now: float
+    key: str, wants: bool, level: Any, since: Any, now: float
 ) -> Tuple[bool, float]:
     """One hold for CPU that lasts at most :data:`cpu_level.PAUSE_MAX` s in
-    one busy stretch (cpu_level's ``since``): ``key`` ``cpu`` is the turn
-    pause's, ``starts`` the launch gate's hold on automatic starts. ``wants``:
-    the caller's own rule says hold now. Once the hold has stood its
-    maximum, the stretch is spent: nothing is held for CPU again until the
-    CPU reads not busy (a new stretch). → ``(holds, stood)``: ``stood`` is
-    how long the hold had stood when it ran out at this reading, else 0.0.
-    Called under :data:`_LOCK`."""
+    one busy stretch: ``key`` ``cpu`` is the turn pause's, ``starts`` the
+    launch gate's hold on automatic starts. ``level`` is cpu_level's reading
+    (``busy`` / ``ok`` / ``unknown``; a bool reads as busy or ok), ``since``
+    when it turned busy. ``wants``: the caller's own rule says hold now. The
+    clock runs from the first hold in the stretch; once it has stood its
+    maximum, the stretch is spent: nothing is held for CPU again in it.
+
+    The stretch, its clock and its spent mark end only when the CPU has
+    read not busy for :data:`cpu_level.NOT_BUSY_CLEAR` s without a break.
+    An ``unknown`` reading changes nothing (and holds nothing). A shorter
+    not-busy spell (a dip, or the first minute after a restart on a machine
+    that measures the load over 60 s and reads ``ok`` until then) holds
+    nothing either, and the next busy reading carries on the same stretch
+    (cpu_level counts a new ``since`` then). → ``(holds, stood)``: ``stood``
+    is how long the hold had stood when it ran out at this reading, else
+    0.0. Called under :data:`_LOCK`."""
     at_k, spent_k, stretch_k = key + "_at", key + "_spent", key + "_stretch"
-    if not busy:
-        _ST[at_k] = _ST[spent_k] = _ST[stretch_k] = None
+    ok_k = key + "_ok"
+    if isinstance(level, bool):
+        level = "busy" if level else "ok"
+    if level == "unknown" or level is None:
         return False, 0.0
-    # Read back after a restart: this busy reading's stretch is the one.
+    if level != "busy":
+        if _ST.get(ok_k) is None:
+            _ST[ok_k] = now
+        if now - float(_ST[ok_k]) >= _cpu_not_busy_clear():
+            _ST[at_k] = _ST[spent_k] = _ST[stretch_k] = None
+            return False, 0.0
+        # Not long enough to end the stretch: the next busy reading's
+        # ``since`` is this stretch's.
+        if _ST[spent_k] is not None:
+            _ST[spent_k] = _RESTORED
+        if _ST[stretch_k] is not None:
+            _ST[stretch_k] = _RESTORED
+        return False, 0.0
+    _ST[ok_k] = None
+    # Read back after a restart (or after a short not-busy spell): this busy
+    # reading's stretch is the one.
     if _ST[spent_k] == _RESTORED:
         _ST[spent_k] = since
     if _ST[stretch_k] == _RESTORED:
@@ -429,8 +472,7 @@ def _cpu_limit(
     if _ST[at_k] is not None and _ST[stretch_k] != since:
         _ST[at_k] = None  # a new busy stretch: a clock of its own
     if not wants:
-        _ST[at_k] = _ST[stretch_k] = None
-        return False, 0.0
+        return False, 0.0  # the clock (if any) keeps counting in this stretch
     if _ST[at_k] is None:
         _ST[at_k] = now
         _ST[stretch_k] = since
@@ -494,7 +536,9 @@ def observe(now: Optional[float] = None, snap: Optional[dict] = None) -> bool:
             # A file from before cpu_at was kept: counted from the pause.
             _ST["cpu_at"] = _ST["engaged_at"]
             _ST["cpu_stretch"] = cpu_since
-        cpu_holds, stood = _cpu_limit("cpu", wants_cpu, cpu_busy, cpu_since, now)
+        cpu_holds, stood = _cpu_limit(
+            "cpu", wants_cpu, cpu.get("level") or "unknown", cpu_since, now
+        )
         ran_out = ""
         if stood and holding_cpu:
             ran_out = (
@@ -723,7 +767,11 @@ def status(now: Optional[float] = None) -> dict:
 # Automatic starts held for CPU (ladder step 1; the same 10 minutes)
 # --------------------------------------------------------------------------- #
 def cpu_starts_hold(
-    wants: bool, busy: bool, since: Any, now: Optional[float] = None
+    wants: bool,
+    busy: bool,
+    since: Any,
+    now: Optional[float] = None,
+    level: Optional[str] = None,
 ) -> bool:
     """Ladder step 1 for CPU (core.cpu_level.starts_wait): ``wants`` is its
     own rule (busy for :data:`cpu_level.STARTS_WAIT_AFTER`) → whether an
@@ -731,15 +779,24 @@ def cpu_starts_hold(
     pause (:func:`_cpu_limit`): at most :data:`cpu_level.PAUSE_MAX` s from
     the first start it held in this busy stretch, then starts go on (the
     launch gate's cap and spacing still pace them) and the CPU holds no
-    start again until it reads not busy. Kept in ``turn_pause.json``, so a
+    start again until it has read not busy for
+    :data:`cpu_level.NOT_BUSY_CLEAR` s. Kept in ``turn_pause.json``, so a
     restart neither resets the 10 minutes nor holds a spent stretch again.
-    A start held for memory never asks. Never raises (False when unsure)."""
+    ``level``: cpu_level's reading (``unknown`` changes nothing; default:
+    busy or ok from ``busy``). A start held for memory never asks. Never
+    raises (False when unsure)."""
     try:
         now = time.time() if now is None else float(now)
         with _LOCK:
             _load_locked()
             before = (_ST["starts_at"], _ST["starts_spent"])
-            holds, stood = _cpu_limit("starts", bool(wants), bool(busy), since, now)
+            holds, stood = _cpu_limit(
+                "starts",
+                bool(wants),
+                level if level else ("busy" if busy else "ok"),
+                since,
+                now,
+            )
             if (_ST["starts_at"], _ST["starts_spent"]) != before:
                 _write()
         if stood:
@@ -759,7 +816,7 @@ def starts_status(now: Optional[float] = None) -> dict:
     """For ``gate.cpu.starts``: ``{"since"`` (when the CPU began holding
     automatic starts in this busy stretch, else None), ``"waited_s"``,
     ``"max_s"``, ``"spent"`` (this stretch's 10 minutes ran out: starts no
-    longer wait for CPU until it reads not busy)``}``. A read."""
+    longer wait for CPU until it has read not busy long enough)``}``. A read."""
     try:
         now = time.time() if now is None else float(now)
         with _LOCK:
@@ -799,6 +856,8 @@ def _reset_for_tests() -> None:
             starts_at=None,
             starts_spent=None,
             starts_stretch=None,
+            cpu_ok=None,
+            starts_ok=None,
             loaded=False,
         )
         _ST.pop("restored", None)

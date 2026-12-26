@@ -114,11 +114,18 @@ STARTS_WAIT_AFTER = 30.0
 #: 3's last move: core.turn_pause.PAUSE_AFTER).
 PAUSE_AFTER = 300.0
 #: Step 4: a CPU pause lasts at most this long (s); then turns go on and the
-#: CPU does not pause them again until it has read not busy. Every turn
+#: CPU does not pause them again until it has read not busy for
+#: :data:`NOT_BUSY_CLEAR` s. Every turn
 #: running when it began has finished well within it, so a CPU still busy
 #: after it, with MindFlock starting nothing, is busy with work that is not
 #: MindFlock's.
 PAUSE_MAX = 600.0
+#: The 10-minute limit's stretch (and its spent mark) ends only once the CPU
+#: has read not busy for this long (s) without a break: a short dip is not
+#: the end of a busy stretch, and after a restart a machine that measures
+#: the load reads ``ok`` for its first :data:`LOAD_SUSTAIN` s however busy
+#: it is (core.turn_pause._cpu_limit). ``unknown`` never counts.
+NOT_BUSY_CLEAR = 2 * LOAD_SUSTAIN
 #: Step 3: a session is a CPU candidate only with a measured use of at
 #: least this many cores. An agent between turns (a CLI waiting on the
 #: network) uses a few hundredths of a core; anything compiling or testing
@@ -402,7 +409,12 @@ def starts_wait(now: Optional[float] = None) -> str:
         from backend.web.core import turn_pause as _tp
 
         if not _tp.cpu_starts_hold(
-            held >= STARTS_WAIT_AFTER, busy, r.get("since"), now
+            held >= STARTS_WAIT_AFTER,
+            busy,
+            r.get("since"),
+            now,
+            # An unknown reading changes nothing on the clock.
+            level="unknown" if r.get("level") in (None, "", "unknown") else None,
         ):
             return ""
         with _LOCK:
