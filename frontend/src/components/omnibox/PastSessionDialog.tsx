@@ -33,6 +33,7 @@ import { refreshInstances } from "../../state/queries";
 import { Dialog } from "../ui/Dialog";
 import { Picker } from "../ui/Picker";
 import "./PastSessionDialog.css";
+import { agentPickerItem } from "../ui/AgentLogo";
 
 interface ProviderStatus {
   name: string;
@@ -272,7 +273,7 @@ export function PastSessionDialog() {
               value={agent}
               onChange={setAgent}
               searchPlaceholder="Find an agent…"
-              items={[...new Set([agent, ...agents].filter(Boolean))].map((a) => ({ id: a, label: a }))}
+              items={[...new Set([agent, ...agents].filter(Boolean))].map((a) => agentPickerItem(a))}
             />
           </label>
         </div>

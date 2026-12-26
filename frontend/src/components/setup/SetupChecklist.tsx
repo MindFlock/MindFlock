@@ -52,6 +52,7 @@ import { STATUS_ICON, nextStepId, setupCount, orderedSteps, stepNumber } from ".
 import type { Instance, SetupStatus, SetupStep } from "../../api/types";
 import "./setup.css";
 import { Icon } from "../../icons";
+import { agentPickerItem } from "../ui/AgentLogo";
 
 /** The checklist's first line, in the chip's own count (setupCount): the
  * three required steps ("1 of 3 done · next: Sign in to your agent"), then
@@ -122,8 +123,8 @@ export function AgentPicker({
         searchPlaceholder="Find an agent…"
         onChange={(v) => void pick(v)}
         items={[
-          ...(!agents.some((a) => a.name === current) && current ? [{ id: current, label: agentName(current) }] : []),
-          ...agents.map((a) => ({ id: a.name, label: a.label + (a.installed ? " — installed" : "") })),
+          ...(!agents.some((a) => a.name === current) && current ? [agentPickerItem(current, agentName(current))] : []),
+          ...agents.map((a) => agentPickerItem(a.name, a.label + (a.installed ? " — installed" : ""))),
         ]}
       />
       <span className="muted setup-hint">The coding agent your sessions run — pick the one you have an account for.</span>

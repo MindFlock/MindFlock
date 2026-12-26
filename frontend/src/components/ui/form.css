@@ -323,7 +323,7 @@ button.ui-chip:disabled {
    whatever order the base sheet's :focus-visible loads in. */
 .ui-field .ui-field-input:focus-visible,
 .ui-picker-search input:focus-visible {
-  outline: none;
+  outline: none !important; /* base.css's ring is !important too */
 }
 .ui-field-input::placeholder {
   color: var(--muted);

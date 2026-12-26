@@ -63,6 +63,7 @@ import {
 import { sourceRepos } from "./repoList";
 import { RepoEnvironments } from "./RepoEnvironments";
 import { envsOf, type VerifyEnv } from "../../lib/verifyStop";
+import { agentPickerItem } from "../ui/AgentLogo";
 
 export const REPO_RE = /^[^\s/]+\/[^\s/]+$/;
 
@@ -375,7 +376,7 @@ export function RepoFields({
             onChange={(v) => save("agent", v)}
             items={[
               { id: "", label: defaults.agent ? `Inherit (${defaults.agent})` : "Inherit (app default)" },
-              ...agents.names.map((n) => ({ id: n, label: n })),
+              ...agents.names.map((n) => agentPickerItem(n)),
             ]}
           />
           <span className="set-hint">Works this repository's sessions.</span>

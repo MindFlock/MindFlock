@@ -11,6 +11,7 @@
 import { useEffect, useState } from "react";
 import { api } from "../../../api/client";
 import { Picker } from "../../ui/Picker";
+import { agentPickerItem } from "../../ui/AgentLogo";
 
 interface Choices {
   names: string[];
@@ -72,7 +73,7 @@ export function AgentPicker({
         value={value || ""}
         onChange={onChange}
         searchPlaceholder="Find an agent…"
-        items={[{ id: "", label: empty }, ...choices.names.map((n) => ({ id: n, label: n }))]}
+        items={[{ id: "", label: empty }, ...choices.names.map((n) => agentPickerItem(n))]}
       />
       <span className="set-hint">{hint}</span>
     </div>

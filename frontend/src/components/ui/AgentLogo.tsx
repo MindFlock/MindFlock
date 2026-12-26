@@ -162,3 +162,9 @@ export function AgentLogo({ agent, logo, name, size = 16, decorative, className 
     </span>
   );
 }
+
+/** An agent as a ui/Picker row, its logo in front: every list of agents
+ * looks the same (SPEC §4.6). `label` when the row says more than the id. */
+export function agentPickerItem(agent: string, label: string = agent) {
+  return { id: agent, label, logo: <AgentLogo agent={agent} size={16} decorative /> };
+}

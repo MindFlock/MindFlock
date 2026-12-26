@@ -156,6 +156,7 @@ import type {
   TicketingWorkflowState,
 } from "../../api/types";
 import { Icon } from "../../icons";
+import { agentPickerItem } from "../ui/AgentLogo";
 
 // The catalog and source shapes live in api/types, shared with the query cache
 // that holds them (state/queries) — the form below renders straight off the
@@ -2707,7 +2708,7 @@ function TicketSourceEditor({
                 onChange={(v) => onChange({ agent: v })}
                 items={[
                   { id: "", label: agents.fallback ? `App default (${agents.fallback})` : "App default" },
-                  ...agents.names.map((n) => ({ id: n, label: n })),
+                  ...agents.names.map((n) => agentPickerItem(n)),
                 ]}
               />
               <span className="set-hint">Works the tickets from this source.</span>

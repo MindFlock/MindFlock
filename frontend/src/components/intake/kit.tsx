@@ -62,6 +62,7 @@ import { Icon } from "../../icons";
 import { Menu, useMenuTrigger, type MenuEntry } from "../ui/Menu";
 import { Picker } from "../ui/Picker";
 import { ProgressLine } from "../routes/ProgressLine";
+import { agentPickerItem } from "../ui/AgentLogo";
 
 /** A workspace an earlier run of a work item left on THIS machine, as the
  * server found it (see backend/web/core/reopen.py). Present on a row only when
@@ -1556,7 +1557,7 @@ export function WorkItemRow({
                 onChange={setAgent}
                 items={[
                   { id: "", label: "Default (" + (configuredAgent || "app default") + ")" },
-                  ...agents.map((n) => ({ id: n, label: n })),
+                  ...agents.map((n) => agentPickerItem(n)),
                 ]}
               />
               </div>

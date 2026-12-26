@@ -7,6 +7,7 @@ import type { AuthProfile, AuthProfilesResponse } from "../../../api/types";
 import { openSettings } from "../../../lib/openSettings";
 import { Picker } from "../../ui/Picker";
 import { modelLabel, type InstalledMap, type Provider } from "../newSession";
+import { agentPickerItem } from "../../ui/AgentLogo";
 
 type Set<T> = Dispatch<SetStateAction<T>>;
 
@@ -142,16 +143,13 @@ export function AgentFields({
           searchPlaceholder="Find an agent…"
           items={[
             ...(defaultLabel !== undefined ? [{ id: "", label: defaultLabel }] : []),
-            ...(!providers.some((p) => p.name === program) && program ? [{ id: program, label: program }] : []),
-            ...shown.map((p) => ({
-              id: p.name,
-              label: p.name + (installed && installed[p.name] === false ? " (not installed)" : ""),
-            })),
+            ...(!providers.some((p) => p.name === program) && program ? [agentPickerItem(program)] : []),
+            ...shown.map((p) => agentPickerItem(p.name, p.name + (installed && installed[p.name] === false ? " (not installed)" : ""))),
           ]}
           // The folded ones stay pickable (Create then says to install it).
           unusable={
             folded.length
-              ? { label: "Not installed", items: folded.map((p) => ({ id: p.name, label: p.name })), onPick: (it) => setAgent(it.id) }
+              ? { label: "Not installed", items: folded.map((p) => agentPickerItem(p.name)), onPick: (it) => setAgent(it.id) }
               : undefined
           }
         />

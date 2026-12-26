@@ -17,7 +17,7 @@ describe("addon slots and the agent picker", () => {
     expect(AGENT).toMatch(/<Picker\s+id=\{scope \+ "-program"\}/);
     // Its rows are the `providers` prop (the New form fills it from
     // /api/providers), never a hardcoded list.
-    expect(AGENT).toContain("...shown.map((p) => ({");
+    expect(AGENT).toContain("...shown.map((p) => agentPickerItem(p.name");
     expect(AGENT).toContain("const shown = providers.filter((p) => !hidden(p));");
     expect(AGENT).toContain('scope = "new"');
   });

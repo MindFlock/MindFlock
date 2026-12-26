@@ -137,3 +137,14 @@ describe("a Picker carries what a native select said", () => {
     expect(code("components/settings/screens/peer/InviteSessions.tsx")).toMatch(/label: c\.label,\s*title: c\.hint,/);
   });
 });
+
+describe("every list of agents shows their logos", () => {
+  it("no agent picker builds plain rows of its own", () => {
+    const files = codeFilesWith('searchPlaceholder="Find an agent…"').filter((f) => !/formKit/.test(f));
+    expect(files.length).toBeGreaterThan(6);
+    for (const f of files) expect(code(f), f).toMatch(/agentPickerItem\(|agentItems\(/);
+  });
+  it("the search row draws no ring of its own over the shared one", () => {
+    expect(src("components/ui/form.css")).toMatch(/\.ui-picker-search input:focus-visible \{\s*outline: none !important;/);
+  });
+});

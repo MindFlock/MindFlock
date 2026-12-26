@@ -327,7 +327,7 @@ button.ui-chip:disabled {
 }
 .ui-field .ui-field-input:focus-visible,
 .ui-picker-search input:focus-visible {
-  outline: none;
+  outline: none !important; 
 }
 .ui-field-input::placeholder {
   color: var(--muted);
