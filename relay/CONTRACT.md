@@ -103,10 +103,11 @@ name what last changed in version 1.
     computer, on any difference from the value last acted on (§6.4,
     `PhoneClient.heard_switch`). Keep one phone uid in the Keychain and send it,
     as `phone_uid`, in every pair request; keep one pairing per computer
-    fingerprint: on a new pairing with that computer, call unregister once with
-    the old token, then delete the old pairing (keys, token, anything owed; never
-    registered again); on an answer `"signed_out": true`, delete it without the
-    call, which the computer made (§2.8, §2.9, `client.phone_paired`,
+    fingerprint: on a new pairing with that computer, once its signed hello
+    proves it is that computer, retire the old one (delete its keys, never register
+    it again, call unregister with its old token until `200`, then delete the
+    token); on an answer `"signed_out": true`, delete it and anything it owes without that call, which the
+    computer made (§2.8, §2.9, `client.phone_paired`,
     `PhoneClient.signed_out`); at a launch with no app-group state, delete every push key
     and pairing left in the Keychain but keep the id (§2.9,
     `e2e.phone_first_launch`).
@@ -148,8 +149,8 @@ name what last changed in version 1.
   proof covers a new `phone_uid` (not `phone_id`, which today's pair answer uses
   for the computer's record id), which every pair request carries, and a computer
   replaces an old pairing by it only in row 9 of §2.7; the phone keeps one pairing
-  per computer fingerprint and drops the old one on a new pairing or on
-  `"signed_out": true` (§2.2, §2.6.2, §2.8, §2.9); a refused pairing is HTTP
+  per computer fingerprint: it retires the old one on a new pairing whose signed
+  hello proves the computer, and drops it on `"signed_out": true` (§2.2, §2.6.2, §2.8, §2.9); a refused pairing is HTTP
   `403` `{"error": "pair_refused"}`, read by the phone before any field (§2.7);
   "needs proving" is set from pairing and switching on, cleared only by a `202`,
   never by the word, and the proving `clear` comes about once a day (every
@@ -397,16 +398,20 @@ The relay is never part of pairing and never sees an answer.
      `client.replace_pairing`, which acts only on `e2e.ComputerPairing.phone_uid`,
      set in row 9 alone).
    - **The phone** keeps one pairing per computer, known by the computer's
-     identity fingerprint. When it completes a new pairing (in any row that
-     pairs) with a computer whose fingerprint it already has a pairing for, it
-     **must** retire the old one: call `/v1/unregister` **once** with its old token,
-     then, whatever the answer or with none, delete its keys and token and any word
-     or unregister it still owes, and never register it again (reference:
-     `client.phone_paired`, `PhoneClient.retire`). Without that call, in every row
-     but 9, the computer could go on pushing notes this phone can no longer open.
-     In row 9 the computer sends the same call; the second one changes nothing. If
-     the phone's call fails, the old registration goes when the person signs the
-     old pairing out on the computer (§2.8), or 30 days after its last use.
+     identity fingerprint. It **must** retire the old one when it completes a new
+     pairing (in any row that pairs) with a computer whose fingerprint it already
+     has a pairing for, **and has proof that this is that computer**: it checked
+     the computer's signed hello (`GET /api/mobile/hello`) for the address it
+     paired with, and that address is in the hello's signed `https` list. A
+     fingerprint is public, so without that proof a made-up QR could make a phone
+     give up its real computer; then nothing is retired and both pairings stay.
+     To retire is to delete the old pairing's keys and any owed word at once,
+     never to register it again, and to call `/v1/unregister` with its old token
+     until the relay answers `200` (§4.2); the token is kept for that call alone
+     and then deleted. The registration does not lapse by itself: in every row
+     but 9 the computer may go on pushing to it. In row 9 the computer sends the
+     same call, and the second one changes nothing (reference:
+     `client.phone_paired`, `PhoneClient.retire`).
    - **The phone, at a launch that finds no app-group state** (a new install, or a
      reinstall: iOS keeps Keychain items and deletes the app group), deletes every
      push key pair and pairing left in the Keychain and starts with no pairing,
@@ -644,8 +649,8 @@ one internet address, with `Retry-After`), `408`, `503 busy` (with `Retry-After`
 pairing's sender token until then (reference: `PhoneClient.unregister`,
 `unregister_owed`, `launch`).
 
-While an unregister is owed, the phone does not register that pairing, with one
-exception, by why it unregistered:
+While an unregister is owed, the phone does not register that pairing, and why it unregistered
+decides what can change that:
 
 - **The computer's relay switch went off** (§6): when the computer reports the
   switch on again, that cancels the owed unregister, and the phone registers the
@@ -653,6 +658,11 @@ exception, by why it unregistered:
 - **The person removed the computer, or signed out:** final. The owed unregister is
   never cancelled, the pairing never registers again, and the phone sends it no
   word (reference: `PhoneClient.remove`).
+- **A new pairing with the same computer replaced it** (§2.9): final in the same
+  way; only its token is kept, for this call (reference: `PhoneClient.retire`).
+
+One case ends an owed unregister without a `200`: the computer answered
+`"signed_out": true` (§2.8). The phone then deletes the token and calls no more.
 
 The computer's one unregister when it signs a phone out (§2.8) is best effort.
 

@@ -420,14 +420,14 @@ async def test_f6_after_a_re_pair_the_next_launch_does_not_register_the_old_toke
     recorder, computer, api, old = await proven_row(app, clock, old_keys)
     api.reachable = False
     assert await old.register(DEVICE) == 200  # a word owed
-    old.unregister_owed = False
-    pairings = {}
-    assert await phone_paired(pairings, "f" * 32, old) is None
+    pairings = []
+    assert await phone_paired(pairings, "f" * 32, old, identity_proven=True) is None
     new = PhoneClient(BASE, new_keys[1], Recorder(app))
-    assert await phone_paired(pairings, "f" * 32, new) is old  # the same computer
-    assert old.dropped and old.keys is None
+    retired = await phone_paired(pairings, "f" * 32, new, identity_proven=True)
+    assert retired is old  # the same computer
+    assert old.dropped and old.keys is None and old.retired_token is None
     assert (old.owed_tell, old.unregister_owed) == (None, False)
-    # One last unregister with the old token: nothing more is pushed to it.
+    # Unregistered with the old token: nothing more is pushed to it.
     assert recorder.requests[-1][0].endswith("/v1/unregister")
     assert row(app, old_keys) is None
     before = len(recorder.requests)
@@ -438,29 +438,66 @@ async def test_f6_after_a_re_pair_the_next_launch_does_not_register_the_old_toke
     assert len(recorder.requests) == before
     assert api.told == [False]  # only the word from before the re-pair
     await new.launch(DEVICE)
-    assert pairings == {"f" * 32: new}
-    other = PhoneClient(BASE, pair()[1], Recorder(app))
-    assert await phone_paired(pairings, "e" * 32, other) is None  # another computer
+    assert row(app, new_keys) is not None
+    assert pairings == [("f" * 32, new)]
+    other = PhoneClient(BASE, pair()[1], Recorder(app))  # another computer
+    assert await phone_paired(pairings, "e" * 32, other, identity_proven=True) is None
+    assert not new.dropped and len(pairings) == 2
 
 
-@pytest.mark.parametrize("answer", ["none", 503])
-async def test_f6_a_failed_last_unregister_still_drops_the_old_pairing(answer):
+@pytest.mark.parametrize("answer", ["none", 429, 503])
+async def test_f6_a_replaced_pairing_owes_its_unregister_until_200(answer):
+    calls, answers = [], [answer, answer, 200]
+
+    async def post(url, headers, body):
+        calls.append((url, headers["authorization"]))
+        now = answers.pop(0)
+        if now == "none":
+            raise OSError("the relay cannot be reached")
+        return now, {}, b"{}"
+
+    keys = pair()[1]
+    old = PhoneClient(BASE, keys, post)
+    pairings = [("f" * 32, old)]
+    new = PhoneClient(BASE, pair()[1], post)
+    assert await phone_paired(pairings, "f" * 32, new, identity_proven=True) is old
+    assert old.dropped and old.keys is None and old.unregister_owed
+    assert pairings == [("f" * 32, old), ("f" * 32, new)]  # kept for the call
+    await old.launch(DEVICE)
+    assert old.unregister_owed and await old.register(DEVICE) == 0
+    await old.launch(DEVICE)  # 200
+    assert not old.unregister_owed and old.retired_token is None
+    await old.launch(DEVICE)
+    assert len(calls) == 3 and {url for url, _ in calls} == {BASE + "/v1/unregister"}
+    assert all(keys.sender_token in auth for _, auth in calls)
+
+
+async def test_f6_signed_out_ends_a_replaced_pairings_unregister():
+    async def post(url, headers, body):
+        return 503, {}, b"{}"
+
+    old = PhoneClient(BASE, pair()[1], post)
+    await old.retire()
+    assert old.unregister_owed
+    old.signed_out()
+    assert old.retired_token is None and not old.unregister_owed
+
+
+async def test_f6_a_fingerprint_without_its_proof_retires_nothing():
+    """A made-up QR can carry a real computer's fingerprint: it is public."""
     calls = []
 
     async def post(url, headers, body):
         calls.append(url)
-        if answer == "none":
-            raise OSError("the relay cannot be reached")
-        return answer, {}, b"{}"
+        return 200, {}, b"{}"
 
-    old = PhoneClient(BASE, pair()[1], post)
-    pairings = {"f" * 32: old}
-    new = PhoneClient(BASE, pair()[1], post)
-    assert await phone_paired(pairings, "f" * 32, new) is old
-    assert len(calls) == 1 and old.dropped and old.keys is None
-    assert not old.unregister_owed and pairings == {"f" * 32: new}
-    await old.launch(DEVICE)
-    assert len(calls) == 1  # asked once, never again
+    real = PhoneClient(BASE, pair()[1], post)
+    pairings = [("f" * 32, real)]
+    made_up = PhoneClient(BASE, pair()[1], post)
+    got = await phone_paired(pairings, "f" * 32, made_up, identity_proven=False)
+    assert got is None and calls == []
+    assert not real.dropped and real.keys is not None
+    assert pairings == [("f" * 32, real), ("f" * 32, made_up)]
 
 
 async def test_f6_signed_out_drops_the_pairing(apple, store, keys):

@@ -1042,12 +1042,16 @@ both pairings stay and the person signs the old one out in Settings › Your pho
 acts only on it). (3) The field is `phone_uid`, not `phone_id`: today's pair
 answer already has a `phone_id`, the computer's record id for the phone. The
 vectors are regenerated (`phone_uid_hex`, `labels.phone_uid`; the phone's proof and
-`pair_request_push_json` change with the label). (4) Before it drops the old pairing after a re-pair, the phone sends that pairing's
-unregister once (`PhoneClient.retire`); without it the computer could keep pushing
-notes the phone cannot open, which iOS may show as the relay's fixed text.
-Accepted: that call is not kept owed, so if it fails the old registration stays
-until the person signs it out on the computer or 30 days pass. Rejected: keeping it
-owed (the token would have to outlive the pairing it belongs to). `test_fourth_read.py::test_f6_*`.
+`pair_request_push_json` change with the label). (4) The phone retires
+the old pairing: its keys go at once, and its unregister is owed until the relay
+answers `200`, with the token kept for that alone (`PhoneClient.retire`). Sending it
+only once was tried first: outside row 9 the computer's own pushes keep the old
+registration in use, so after one lost call it never lapsed (the reader saw it alive
+after 60 days), and iOS may show the relay's fixed text for each note the phone
+cannot open. (5) It retires only when the computer's signed hello proves the
+identity for the address it paired with: a fingerprint is public, and a made-up QR
+naming a real computer's could otherwise make a phone give that computer up. Without
+the proof both pairings stay. `test_fourth_read.py::test_f6_*`.
 
 **D52. The push secret is the third segment of the pairing link's fragment.** Before:
 "in the fragment, or in a payload only the app reads", which two builders could place

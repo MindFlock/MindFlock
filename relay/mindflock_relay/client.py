@@ -45,7 +45,7 @@ import os
 import time
 from dataclasses import dataclass, field
 from enum import Enum
-from typing import Any, Awaitable, Callable, Dict, Mapping, Optional, Tuple
+from typing import Any, Awaitable, Callable, Dict, List, Mapping, Optional, Tuple
 
 from . import e2e
 
@@ -458,28 +458,46 @@ class PhoneClient:
     removed: bool = False
     #: The phone dropped this pairing (CONTRACT.md §2.8, §2.9): a newer one
     #: with the same computer replaced it, or the computer said this phone was
-    #: signed out. Its keys and token are deleted, nothing is owed, and it
-    #: makes no call again.
+    #: signed out. Its keys are deleted and it makes no call again, but for the
+    #: unregister of a replaced pairing (``retired_token``).
     dropped: bool = False
+    #: A replaced pairing's sender token, kept for its unregister alone and
+    #: deleted when the relay answers it 200.
+    retired_token: Optional[str] = field(default=None, repr=False)
 
     def drop(self) -> None:
         """Delete this pairing's keys and token and anything it still owed (a
         word, an unregister); it never registers or calls again."""
-        self.dropped, self.keys = True, None
+        self.dropped, self.keys, self.retired_token = True, None, None
         self.owed_tell, self.unregister_owed = None, False
 
     async def retire(self) -> None:
-        """A newer pairing with the same computer replaced this one: ask the
-        relay once to delete its registration, so nothing more is pushed to
-        it, then drop it whatever the answer. Not kept owed: a relay that
-        cannot be reached now forgets it 30 days after its last use. Never
-        raises for a failed call."""
+        """A newer pairing with the same computer replaced this one: its keys
+        are deleted now and it makes no other call, but it still owes the
+        relay an unregister, called again at every launch until it gets 200
+        (the computer may go on pushing to this registration, so it would not
+        lapse by itself). Then its token goes too. Never raises for a failed
+        call."""
+        if self.dropped:
+            return
+        token = self.keys.sender_token if self.keys else None
+        self.drop()
+        self.retired_token, self.unregister_owed = token, token is not None
+        await self._retired_unregister()
+
+    async def _retired_unregister(self) -> None:
+        if self.retired_token is None:
+            return
         try:
-            await self._call("/v1/unregister", {})
-        except Exception:
-            pass
-        finally:
-            self.drop()
+            status, _, _ = await self.post(
+                self.base_url.rstrip("/") + "/v1/unregister",
+                _headers(self.retired_token),
+                b"{}",
+            )
+        except Exception:  # the relay cannot be reached: at the next launch
+            return
+        if status == 200:
+            self.retired_token, self.unregister_owed = None, False
 
     def signed_out(self) -> None:
         """The computer answered this phone with ``"signed_out": true``: it
@@ -530,8 +548,9 @@ class PhoneClient:
         """What the phone does for this pairing at every launch: an owed
         unregister first, then a register unless the relay is off or the
         computer removed, then any word still owed. A dropped pairing does
-        nothing."""
+        nothing but the unregister a replaced one still owes."""
         if self.dropped:
+            await self._retired_unregister()
             return
         if self.unregister_owed:
             await self.unregister()
@@ -614,16 +633,28 @@ class PhoneClient:
 
 
 async def phone_paired(
-    pairings: Dict[str, PhoneClient], fingerprint: str, new: PhoneClient
+    pairings: List[Tuple[str, PhoneClient]],
+    fingerprint: str,
+    new: PhoneClient,
+    *,
+    identity_proven: bool,
 ) -> Optional[PhoneClient]:
     """The phone's side of a pairing that completed, in any row of CONTRACT.md
-    §2.7 that pairs (§2.9): one pairing per computer, keyed by the computer's
-    identity fingerprint. A pairing the phone already holds for that computer
-    is retired: one last unregister, then its keys, token and anything it owed
-    are deleted and it never registers again. Returns that pairing, or None."""
-    old = pairings.get(fingerprint)
-    pairings[fingerprint] = new
-    if old is None or old is new:
-        return None
-    await old.retire()
+    §2.7 that pairs (§2.9): one pairing per computer, known by the computer's
+    identity fingerprint. ``identity_proven``: the phone checked that
+    computer's signed hello for the address it paired with, and that address
+    is in the hello's signed list. Only then is a pairing the phone already
+    holds for that fingerprint retired (``PhoneClient.retire``): a fingerprint
+    is public, so a made-up code can name another computer's. Otherwise both
+    pairings stay. Returns the retired pairing, or None."""
+    old = None
+    if identity_proven:
+        for known, pairing in pairings:
+            if known == fingerprint and pairing is not new and not pairing.dropped:
+                old = pairing
+    pairings.append((fingerprint, new))
+    if old is not None:
+        await old.retire()
+    # A retired pairing stays listed only while its unregister is owed.
+    pairings[:] = [p for p in pairings if not p[1].dropped or p[1].unregister_owed]
     return old
