@@ -299,6 +299,24 @@ def test_429_drops_the_push_and_pauses_the_pairing_until_retry_after():
     assert len(script.requests) == 2
 
 
+@pytest.mark.parametrize("retry, back", [(90, 7200), (99999, 0)])
+def test_a_pause_ends_within_max_pause_whatever_the_wall_clock_does(retry, back):
+    """The pause is a wall-clock instant: the clock set back two hours (or a
+    Retry-After of a day) never makes it last past MAX_PAUSE."""
+    s, script, clock, _k = _one(
+        [(429, b'{"error":"rate_limited"}', {"Retry-After": str(retry)})]
+    )
+    pp.update("p1", lambda r: setattr(r, "unproven", False))
+    assert s.card_now("p1", "k-plan", {"id": "x"}) == ps.Result.RATE_LIMITED
+    clock.advance(-back)
+    clock.advance(min(retry, ps.MAX_PAUSE) - 1 if not back else 1)
+    assert s.card_now("p1", "k-plan", {"id": "y"}) == (
+        ps.Result.SENT if back else ps.Result.RATE_LIMITED
+    )
+    clock.advance(1)
+    assert s.card_now("p1", "k-plan", {"id": "z"}) == ps.Result.SENT
+
+
 def test_429_pauses_one_pairing_and_not_another():
     clock = kit.Clock()
     kit.pair("p1", now=clock())

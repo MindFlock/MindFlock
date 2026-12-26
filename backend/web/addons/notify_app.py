@@ -12,15 +12,26 @@ id with its answer id, core.card_answer ``answer_id``):
 
 1. **The rule that wins over the others**: a card that waits in the list and
    was never put on this phone while the switch was on is tried once. Only
-   a card that opened while the switch was off is never pushed (rule 2);
+   a card first listed while the switch was off is never pushed (rule 2);
    a card the person chose not to get (its notify rule is off for the app)
-   does not wait for the phone.
-2. **Backlog is decided by time**: the sender notes each off period for
-   each phone (push_pairs ``windows``: from when it was first seen off to
-   the latest moment it was known off). A card whose ``since`` falls in one
-   is backlog; any other, or one with no ``since``, is new: also one that
-   opened while on and was still waiting (settling, looked at, held) when
-   the switch went off and on again. A look follows switching on at once.
+   does not wait for the phone. A push no request left for (the switch went
+   off under it, the phone list could not be read) is not a try: a later
+   look tries it. A 429's pause and a 410's hold are the contract's drops.
+2. **Backlog is what was listed while off**, never a time (a card's
+   ``since`` is often when its agent went idle, not when it opened). While
+   off (the setting off, an address set, a phone with keys, this server
+   holding the lease) the channel keeps looking, sends nothing, and notes
+   on disk each card it lists for the first time (push_pairs ``backlog``).
+   A card listed while on is noted too (``seen``), so a card that waited
+   (settling, looked at, held) when the switch went off stays owed, also
+   across a restart or another server taking the lease. On again, the
+   backlog stays unpushed and everything else is new; a look follows
+   switching on at once. A card that leaves the list leaves its note. A
+   restart stamps a waiting card anew (a new ``since``, so a new answer
+   id): the same question (session, kind, headline, Yes and No) under an
+   id this process never listed takes the old note's place; asked again
+   while this process runs it is a new card. If nobody looked while it
+   was off (the server was down), the card counts as new.
 3. **Tried once per stay**: while a card stays in the list it is never sent
    to a phone twice, whatever the answer (written down before the call). A
    card cleared from the phone whose answer id comes back is sent again,
@@ -35,8 +46,12 @@ id with its answer id, core.card_answer ``answer_id``):
    card. A phone is full when :data:`push_pairs.MAX_CARDS` cards still in
    the list are on it.
 6. **Only the lease holder writes marks about the switch** (push_sender
-   ``reconcile``). Off means the setting says off; no address, or a
-   settings.json that can't be parsed, sends nothing and marks nothing.
+   ``reconcile``) or notes backlog. Off means the setting says off; no
+   address, or a settings.json that can't be parsed, sends nothing and
+   marks nothing, and a server with no address never takes or keeps the
+   lease, so it never silences one that has an address. A settings.json
+   that could not be read is read again at each recheck, not only after
+   the next save.
 7. A follow stopped by a server without the lease leaves its end on disk
    for the holder (core.phone_follow).
 8. **The sound of a burst** goes to a push that was accepted: the first
@@ -376,11 +391,10 @@ def _gap_kinds(name: str) -> Optional[frozenset]:
 
 def _left(r: push_pairs.PushPair, aid: str, wall: float) -> None:
     """``aid`` left the phone now (its clear is owed): noted for rule 3."""
-    times = [t for t in r.left.pop(aid, []) if wall - t < RETURN_WINDOW_S]
+    times = [t for t in r.left.pop(aid, []) if 0 <= wall - t < RETURN_WINDOW_S]
     r.left[aid] = (times + [wall])[-(RETURNS_PER_HOUR + 1) :]
-    for a in [a for a, t in r.left.items() if wall - t[-1] >= RETURN_WINDOW_S]:
-        if a not in r.cards.values() and a not in r.clears:
-            del r.left[a]
+    # Kept past the hour too (at most MAX_KEPT): a card back after it is
+    # still a return, sent quietly, never rung a second time.
     while len(r.left) > push_pairs.MAX_KEPT:
         r.left.pop(next(iter(r.left)))
 
@@ -396,6 +410,40 @@ def _trim(r: push_pairs.PushPair, wall: float) -> None:
         _left(r, aid, wall)
     while len(r.clears) > push_pairs.MAX_KEPT:
         r.clears.pop(next(iter(r.clears)))
+
+
+def _books(backlog, seen, listed, gone, known, off):
+    """Rule 2's two notes of one phone, new: ``(backlog, seen)``, answer id
+    -> question digest. ``listed``: the cards listed now (answer id ->
+    digest); ``gone``: surely gone from the list (rule 4); ``known``: the
+    answer ids this process listed before. A listed card in neither goes in
+    ``backlog`` while off, in ``seen`` while on. A card gone leaves them. The
+    same question under a new id takes the old id's place only when this
+    process never listed the old one (a restart stamped it anew, or another
+    server listed it): asked again here, it is a new card, and the old one's
+    note goes (a later restart then finds only the newest)."""
+    backlog, seen = dict(backlog), dict(seen)
+    for book in (seen, backlog):
+        for a in [a for a in book if a in gone]:
+            del book[a]  # it left the list
+        free = {d: a for a, d in book.items() if a not in listed and a not in known}
+        for a, d in listed.items():
+            if a in seen or a in backlog or d not in free:
+                continue
+            del book[free.pop(d)]  # the same question under a new id
+            book[a] = d
+    for a, d in listed.items():
+        if a in backlog or a in seen:
+            continue
+        for book in (seen, backlog):  # asked again here: the older one is over
+            for old in [o for o, x in book.items() if x == d and o in known]:
+                if old not in listed:
+                    del book[old]
+        (backlog if off else seen)[a] = d
+    for book in (seen, backlog):
+        while len(book) > push_pairs.MAX_KEPT:
+            book.pop(next(iter(book)))
+    return backlog, seen
 
 
 class AppChannel:
@@ -435,6 +483,8 @@ class AppChannel:
         #: the answer ids of the newest list (None: none read yet).
         self._current: Optional[Set[str]] = None
         #: answer id -> the first look it was missing from, in a row (rule 4).
+        #: answer ids this process listed that a phone's rule 2 notes still hold.
+        self._listed: Set[str] = set()
         self._absent: Dict[str, float] = {}
         #: answer id -> when it was answered from the phone (rule 4).
         self._answered: Dict[str, float] = {}
@@ -528,7 +578,9 @@ class AppChannel:
                 phones = {p: r for p, r in push_pairs.all().items() if r.push}
         except Exception as err:  # noqa: BLE001 - the look goes on
             push_sender._log("push channel: switch not noted (%s)", type(err).__name__)
-        if not self.sender.is_on():
+        on = self.sender.is_on()
+        noting = not on and self.sender.records()
+        if not (on or noting):
             return 0
         if cards is None:
             got = self._cards()
@@ -555,6 +607,8 @@ class AppChannel:
         # Rule 4: which cards on a phone (or owed a clear) are surely gone.
         on_phone = {a for r in phones.values() for a in r.cards.values()}
         owed = {a for r in phones.values() for a in r.clears}
+        # Rule 2's notes leave with the card too.
+        owed |= {a for r in phones.values() for a in list(r.backlog) + list(r.seen)}
         gone: Set[str] = set()
         with self._lock:
             for a in [a for a in self._absent if a in aids or a not in on_phone | owed]:
@@ -575,6 +629,20 @@ class AppChannel:
                     gone.add(a)
                 else:
                     wake.append(CLEAR_AFTER_S - (now - first))
+        listed = {a: question(c) for a, c in aids.items() if _ca.relay_kind(c)}
+        with self._lock:
+            known = set(self._listed)
+            booked = {
+                a for r in phones.values() for a in list(r.backlog) + list(r.seen)
+            }
+            self._listed = (self._listed | set(listed)) & (set(listed) | booked)
+        phones = self._note(phones, listed, gone, known, off=noting)
+        if noting:  # rule 2: off, nothing is sent; what is listed is noted
+            if not whole:
+                wake.append(RECHECK_S)
+            if wake:
+                self._arm(max(0.0, min(wake)))
+            return 0
         ready: List[Tuple[str, str, dict]] = []  # (answer id, relay kind, card)
         fit: Dict[str, Tuple[str, dict]] = {}  # may be pushed: (kind, card)
         with self._lock:
@@ -628,6 +696,27 @@ class AppChannel:
             self._arm(max(0.0, min(wake)))
         return n
 
+    def _note(self, phones, listed, gone, known, *, off: bool):
+        """Rule 2, per phone, on disk (only on a change): a card first listed
+        while off goes in ``backlog``; one listed while on in ``seen``, so a
+        restart or another holder never takes it for backlog; a card gone
+        from the list leaves them; the same question under a new id (a
+        restart's) keeps its place. Returns the phones as written."""
+        out = dict(phones)
+        for pid, rec in phones.items():
+            args = (listed, gone, known, off)
+            if _books(rec.backlog, rec.seen, *args) == (rec.backlog, rec.seen):
+                continue
+
+            def fn(r, args=args):
+                r.backlog, r.seen = _books(r.backlog, r.seen, *args)
+
+            if self._update(pid, fn):
+                got = push_pairs.get(pid)
+                if got is not None and got.push:
+                    out[pid] = got
+        return out
+
     def _plan(self, pid, rec, aids, ready, fit, gone, badge, computer, now, wall, here):
         """One phone's calls of this look, in order: the cards gone from the
         list leave the phone (and one that came back before its clear went
@@ -675,8 +764,8 @@ class AppChannel:
             cid = str(card.get("id") or "")
             if rec.cards.get(cid) == aid or aid in back:
                 continue  # on the phone in this stay (rule 3)
-            if rec.backlog(card.get("since")):
-                continue  # opened while the switch was off: backlog (rule 2)
+            if aid in rec.backlog:
+                continue  # first listed while the switch was off (rule 2)
             if full >= push_pairs.MAX_CARDS:
                 continue  # the phone is full: it waits (rule 1 still holds)
             with self._lock:
@@ -685,7 +774,9 @@ class AppChannel:
             digest = question(card)
             quiet = False
             if aid in rec.left:  # cleared from this phone and back (rule 3)
-                recent = [t for t in rec.left[aid] if wall - t < RETURN_WINDOW_S]
+                # A leave "in the future" (the wall clock was set back) holds
+                # nothing back: a return beats silence.
+                recent = [t for t in rec.left[aid] if 0 <= wall - t < RETURN_WINDOW_S]
                 if len(recent) > RETURNS_PER_HOUR:
                     again.append(recent[0] + RETURN_WINDOW_S - wall)
                     continue
@@ -794,6 +885,7 @@ class AppChannel:
         if self._asked(aid) is False:
             return
         claimed = [False]
+        before: Dict[str, Any] = {}
 
         def fn(r):
             if not (r.push and r.sender_token == token):
@@ -801,6 +893,13 @@ class AppChannel:
             if r.cards.get(cid) == aid:
                 return
             old = r.cards.get(cid)
+            before.update(
+                old=old,
+                ask=r.asks.get(cid),
+                cleared=r.clears.get(aid),
+                old_clear=r.clears.get(old) if old else None,
+                old_left=list(r.left.get(old, ())) if old else None,
+            )
             if old is not None:  # the card asks something else now
                 r.clears.setdefault(old, 0)
                 _left(r, old, wall)
@@ -819,9 +918,41 @@ class AppChannel:
         a = self.sender.card_now(
             pid, kind, note, badge=badge, thread=thread, quiet=quiet
         )
+        if push_sender.unsent(a):  # no request left: as if never tried (rule 1)
+            self._unclaim(pid, token, cid, aid, before)
+            return
         if not quiet and a.result is push_sender.Result.SENT:
             with self._lock:
                 self._loud_at[pid] = self._mono()
+
+    def _unclaim(self, pid, token, cid, aid, before) -> None:
+        """Undo :meth:`_push`'s record of a push no request left for, so a
+        later look tries it (rule 1)."""
+
+        def fn(r):
+            if not (r.push and r.sender_token == token) or r.cards.get(cid) != aid:
+                return
+            old = before.get("old")
+            if old is None:
+                del r.cards[cid]
+                r.asks.pop(cid, None)
+            else:
+                r.cards[cid] = old
+                if before.get("ask") is not None:
+                    r.asks[cid] = before["ask"]
+                if before.get("old_clear") is None:
+                    r.clears.pop(old, None)
+                else:
+                    r.clears[old] = before["old_clear"]
+                if before.get("old_left"):
+                    r.left[old] = before["old_left"]
+                else:
+                    r.left.pop(old, None)
+            if before.get("cleared") is not None:
+                r.clears[aid] = before["cleared"]
+
+        self._update(pid, fn)
+        self._arm(RECHECK_S)
 
     def _clear(self, pid, token, old, badge) -> None:
         """One try of a clear owed (at most :data:`CLEAR_TRIES`, spaced by
@@ -852,6 +983,17 @@ class AppChannel:
         if not self._update(pid, claim) or not tries[0]:
             return
         a = self.sender.card_now(pid, "clear", {"id": old}, badge=badge)
+        if push_sender.unsent(a) and a.result is not R.NO_PUSH:
+
+            def unclaim(r):
+                if r.clears.get(old) == tries[0]:
+                    r.clears[old] = tries[0] - 1  # no request left: no try spent
+
+            self._update(pid, unclaim)
+            with self._lock:
+                self._clear_at[(pid, old)] = self._mono() + RECHECK_S
+            self._arm(RECHECK_S)
+            return
         if a.result in (R.SENT, R.NO_PUSH, R.GONE, R.INVALID) or (
             tries[0] >= CLEAR_TRIES
         ):
@@ -902,7 +1044,7 @@ class AppChannel:
                     if asked or beat:
                         self._wake_at = float("inf")
                         self._last_look = now
-                if asked or (beat and self.sender.switch_now()):
+                if asked or (beat and self.sender.has_address()):
                     self.poke()
             except Exception:  # noqa: BLE001 - the timer never dies
                 pass
