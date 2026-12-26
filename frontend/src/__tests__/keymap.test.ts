@@ -14,6 +14,7 @@ import {
   resetAllOverrides,
   modalOpen,
   skyBoxFocused,
+  listenForTalk,
 } from "../lib/keymap";
 import { useUi } from "../state/store";
 
@@ -87,15 +88,21 @@ describe("effBindings", () => {
 });
 
 describe("the talk hotkey (push-to-talk)", () => {
-  it("defaults to Ctrl+T (Alt+Space as the browser alias), holdable, unguarded so it works from a terminal", () => {
+  it("defaults to Ctrl+T (Alt+Space as the browser alias), holdable, from a terminal too, while a mic listens", () => {
     const talk = byId("talk");
     expect(sameCombo(talk, { key: "t", mod: true })).toBe(true);
     expect(talk.holdable).toBe(true);
-    expect(talk.when).toBeUndefined();
     const alias = aliasFor("talk");
     expect(sameCombo(alias, { key: " ", alt: true })).toBe(true);
     expect(alias.holdable).toBe(true);
-    expect(alias.when).toBeUndefined();
+    // Its only guard is a mic to hear it (TopBarMic registers): with none
+    // on screen the key stays the terminal's (SPEC §12.2 T6). Never a
+    // focus guard: a terminal is where you talk from.
+    expect(talk.when!()).toBe(false);
+    const unlisten = listenForTalk();
+    expect(talk.when!()).toBe(true);
+    expect(alias.when!()).toBe(true);
+    unlisten();
     // The only holdable action today.
     expect(KEYMAP.filter((e) => e.holdable).map((e) => e.id || e.aliasOf)).toEqual(["talk", "talk"]);
   });

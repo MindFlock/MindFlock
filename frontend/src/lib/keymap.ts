@@ -100,6 +100,24 @@ function voiceAssistant() {
   window.dispatchEvent(new CustomEvent(VOICE_ASSISTANT_EVENT));
 }
 
+/** How many mics listen for the Talk key (components/TopBarMic registers
+ * itself while mounted). None, and Ctrl+T / Alt+Space are not ours: they go
+ * on to the terminal (readline's transpose-chars) or the field, rather than
+ * being swallowed with nobody to hear them. */
+let talkListeners = 0;
+export function listenForTalk(): () => void {
+  talkListeners++;
+  let done = false;
+  return () => {
+    if (done) return;
+    done = true;
+    talkListeners = Math.max(0, talkListeners - 1);
+  };
+}
+export function talkHeard(): boolean {
+  return talkListeners > 0;
+}
+
 function voiceTalk(phase: HoldPhase) {
   if (typeof window === "undefined") return;
   window.dispatchEvent(new CustomEvent(VOICE_TALK_EVENT, { detail: { phase } }));
@@ -819,6 +837,9 @@ export const KEYMAP: KeymapEntry[] = [
     id: "talk",
     holdable: true,
     help: ["Navigation", "Ctrl+T / Alt+Space", "Talk to the focused session — hold or press, per the mic's push-to-talk mode"],
+    // No mic on screen (the top box's mic switched off): the key is the
+    // terminal's, not a dead press (SPEC §12.2 T6).
+    when: () => talkHeard(),
     run: (_e, phase) => voiceTalk(phase || "down"),
   },
   {
@@ -829,6 +850,7 @@ export const KEYMAP: KeymapEntry[] = [
     alt: true,
     aliasOf: "talk",
     holdable: true,
+    when: () => talkHeard(),
     run: (_e, phase) => voiceTalk(phase || "down"),
   },
   {

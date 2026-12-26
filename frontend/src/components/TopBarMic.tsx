@@ -89,7 +89,7 @@ import {
   yesNo,
 } from "../lib/voiceAssistant";
 import { fetchDialog } from "../lib/flockActions";
-import { KEYMAP, VOICE_ASSISTANT_EVENT, overlayOpen, shortcutLabels } from "../lib/keymap";
+import { KEYMAP, VOICE_ASSISTANT_EVENT, listenForTalk, overlayOpen, shortcutLabels } from "../lib/keymap";
 import { placeUnder } from "../lib/menuPlace";
 import { askVoice, getMicState, publishMicState, registerAskMic, type AskVoice } from "../lib/askVoice";
 import {
@@ -1792,7 +1792,12 @@ export function TopBarMic() {
       }
     };
     window.addEventListener(TALK_EVENT, onTalk);
-    return () => window.removeEventListener(TALK_EVENT, onTalk);
+    // While it listens, the Talk key is the mic's (lib/keymap talkHeard).
+    const unlisten = listenForTalk();
+    return () => {
+      window.removeEventListener(TALK_EVENT, onTalk);
+      unlisten();
+    };
   }, []);
 
   useEffect(() => {
