@@ -5,17 +5,27 @@ computer beyond the paired-phone store in :mod:`backend.web.core.mobile_access`
 (SPEC §11.1, ``notes/iphone-spikes.md``):
 
 * **The pairing link** (:func:`pair_link`): the QR on Settings › Your phone
-  holds ``https://<host>/pair#<ticket>.<fingerprint>``. The ticket is the
-  store's one-time ticket (one phone, once, ten minutes) and rides in the
+  holds ``https://<host>/pair#<ticket>.<fingerprint>``, or
+  ``https://<host>/pair#<ticket>.<fingerprint>.<push secret>``. The ticket is
+  the store's one-time ticket (one phone, once, ten minutes) and rides in the
   fragment, so no server log, proxy or ``Referer`` ever carries it. The
   fingerprint is this computer's peer identity (``backend/peer/identity.py``,
   ``sha256(ed25519 pub)[:16]`` in hex), so the app can check it reached the
-  computer whose screen it scanned.
+  computer whose screen it scanned. The push secret (64 lowercase hex, 32
+  random bytes made with the ticket and kept with it in memory only,
+  :func:`backend.web.core.mobile_access.push_secret_for`) lets the app and
+  this computer check each other's push keys (``relay/CONTRACT.md`` §2.6).
+  It is added only when the person at this computer itself asked for the QR
+  (:func:`at_this_computer`), the link is https on this computer's own
+  tailnet name (:func:`own_https_url`, never the shared link or plain http)
+  and the fingerprint is there; otherwise the link has two parts (one with
+  no identity), as before. On doubt: no secret.
 * **``GET /pair``** (:func:`pair_page`): what the Camera app opens. A small
   page with no secret of its own: **Open in the MindFlock app** hands the
-  fragment to the app (``mindflock://pair?origin=…#<ticket>.<fp>``), **Use the
-  web page instead** spends the ticket for this browser. Nothing is spent until
-  one of them is chosen.
+  whole fragment to the app (``mindflock://pair?origin=…#<ticket>.<fp>[.<push
+  secret>]``), **Use the web page instead** spends the ticket for this
+  browser, sends only the ticket and clears the app link. Nothing is spent
+  until one of them is chosen.
 * **``POST /api/mobile/pair``** (:func:`pair`): ``{ticket, name, mode}``. The
   app (``mode: "app"``, the default) gets ``{phone_id, credential, cookie,
   computer, addresses, identity}`` in the body and keeps the credential in
@@ -293,10 +303,44 @@ def hello_message(host: str, nonce: str, https: tuple = ()) -> bytes:
 # --------------------------------------------------------------------------- #
 # The pairing link
 # --------------------------------------------------------------------------- #
-def pair_link(url: str, ticket: str) -> str:
+def own_https_url(url: str) -> bool:
+    """Whether ``url`` is https on this computer's own tailnet name, served
+    by this MindFlock: its origin is one of :func:`addresses`' https origins
+    (port 443 on this node's name proxies ``/`` to this server, the strict
+    :func:`serves_https_root`). Never the shared link (another computer may
+    answer it), a tunnel, another port or plain http. Blocking (it may run
+    ``tailscale``, cached a few seconds). Never raises (no is the answer on
+    doubt)."""
+    try:
+        parts = urlsplit(str(url or ""))
+        host = (parts.hostname or "").rstrip(".").lower()
+        if (
+            parts.scheme != "https"
+            or not host
+            or parts.username is not None
+            or parts.password is not None
+            or parts.port not in (None, HTTPS_PORT)
+        ):
+            return False
+        shared = _ma._shared_link.advertised_url()
+        if shared and (urlsplit(shared).hostname or "").rstrip(".").lower() == host:
+            return False
+        https, _plain = addresses()
+        return ("https://%s" % host) in {str(o).rstrip("/").lower() for o in https}
+    except Exception:  # noqa: BLE001
+        return False
+
+
+def pair_link(url: str, ticket: str, push_secret: Optional[bytes] = None) -> str:
     """``url`` (a phone URL, ``…/m``) as the pairing link for ``ticket``:
     ``<scheme>://<host>/pair#<ticket>.<fingerprint>`` (no ``.<fingerprint>``
-    when the identity can't be loaded). The ticket never goes in the query."""
+    when the identity can't be loaded). The ticket never goes in the query.
+
+    ``push_secret`` (the ticket's 32 bytes, given only when the person at
+    this computer asked, :func:`at_this_computer`) is added as a third part,
+    64 lowercase hex, only when the fingerprint is there and ``url`` is https
+    on this computer's own name (:func:`own_https_url`); otherwise it is
+    left out and the link is as it was."""
     parts = urlsplit(url)
     path = parts.path
     if path.endswith("/m"):
@@ -304,7 +348,85 @@ def pair_link(url: str, ticket: str) -> str:
     path = path.rstrip("/") + "/pair"
     fp = fingerprint_hex()
     frag = quote(str(ticket), safe="") + ("." + fp if fp else "")
+    if (
+        fp
+        and isinstance(push_secret, bytes)
+        and len(push_secret) == 32
+        and own_https_url(url)
+    ):
+        frag += "." + push_secret.hex()
     return urlunsplit((parts.scheme, parts.netloc, path, "", frag))
+
+
+#: Headers that mean something stands between the person and this server:
+#: ``tailscale serve`` (the phone's https, a shared link's Tailscale Service:
+#: ``X-Forwarded-*``, ``Tailscale-User-*``), a reverse proxy or CDN, another
+#: MindFlock relaying. Any one of them, and the request is not the person at
+#: this computer for :func:`at_this_computer`.
+_NOT_DIRECT_HEADERS = frozenset(
+    (
+        b"x-forwarded-for",
+        b"x-forwarded-host",
+        b"x-forwarded-proto",
+        b"x-forwarded-port",
+        b"x-forwarded-server",
+        b"x-forwarded-prefix",
+        b"forwarded",
+        b"x-real-ip",
+        b"via",
+        b"x-mindflock-remote",
+        b"cf-connecting-ip",
+        b"true-client-ip",
+        b"x-client-ip",
+        b"x-original-forwarded-for",
+    )
+)
+
+
+def at_this_computer(scope) -> bool:
+    """Whether a request is the person at this computer itself, asking from a
+    browser here with nothing in between: what a pairing link needs before it
+    may carry the push secret. All must hold:
+
+    * a browser's own fetch with no bearer and not relayed
+      (``server._phone_link_person``: no ``Authorization``, no
+      ``X-MindFlock-Remote``, ``Sec-Fetch-Site: same-origin|none``);
+    * straight from this machine (``auth._from_this_machine``: a loopback
+      transport peer, a ``Host`` naming loopback, no forwarding header, not
+      through the device tunnel), and the socket's peer and ASGI client are
+      both loopback;
+    * no header any proxy, ``tailscale serve`` (``Tailscale-*``), a shared
+      link or another MindFlock adds (:data:`_NOT_DIRECT_HEADERS`);
+    * an ``Origin``, when sent, naming loopback too.
+
+    A cookie with this computer's own token is not enough (a phone or a
+    browser elsewhere can hold it). Never raises (False on doubt)."""
+    try:
+        from backend.web import server as _server
+        from backend.web.core import tailnet_trust as _tailnet_trust
+
+        if scope.get("type") != "http":
+            return False
+        headers = scope.get("headers") or []
+        for k, _v in headers:
+            key = bytes(k).lower()
+            if key in _NOT_DIRECT_HEADERS or key.startswith(b"tailscale-"):
+                return False
+        if not _server._phone_link_person(scope):
+            return False
+        if not _auth._from_this_machine(scope):
+            return False
+        for peer in (scope.get("mf_peer"), scope.get("client")):
+            if not peer or not _tailnet_trust.is_loopback(str(peer[0])):
+                return False
+        origins = [v for k, v in headers if bytes(k).lower() == b"origin"]
+        for v in origins:
+            host = _auth._hostname(bytes(v).decode("latin-1"))
+            if not _auth._loopback_host(host):
+                return False
+        return True
+    except Exception:  # noqa: BLE001
+        return False
 
 
 def _computer_name() -> str:
@@ -907,13 +1029,23 @@ _PAIR_SCRIPT = """
   var h = location.hash.replace(/^#/, "");
   // The code leaves the address bar (and history) at once.
   try { history.replaceState(null, "", location.pathname); } catch (e) {}
-  var ok = /^[A-Za-z0-9_-]{16,128}(\\.[0-9a-f]{32})?$/.test(h);
+  // <ticket>[.<fingerprint: 32 hex>[.<push secret: 64 hex>]]
+  var ok = /^[A-Za-z0-9_-]{16,128}(\\.[0-9a-f]{32}(\\.[0-9a-f]{64})?)?$/.test(h);
   var ticket = ok ? h.split(".")[0] : "";
   var $ = function(id){ return document.getElementById(id); };
-  if (!ok) { $("choose").hidden = true; $("nocode").hidden = false; return; }
+  if (!ok) {
+    h = "";
+    $("choose").hidden = true; $("nocode").hidden = false; return;
+  }
+  // The whole fragment goes to the app and nowhere else.
   $("app").href = "%(scheme)s://pair?origin=" +
     encodeURIComponent(location.origin) + "#" + h;
+  h = "";
   $("web").addEventListener("click", function(){
+    // The web page needs only the ticket: the app link (and the push
+    // secret in it) leaves the page.
+    $("app").removeAttribute("href");
+    $("app").hidden = true;
     $("web").disabled = true;
     fetch("/api/mobile/pair", {
       method: "POST", credentials: "same-origin", cache: "no-store",

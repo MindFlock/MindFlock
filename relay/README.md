@@ -6,6 +6,9 @@ between every person's computer and Apple: the computer seals each notification 
 the phone, the relay forwards the sealed note, the phone opens it. The relay cannot
 read it (SPEC §11.1, OD-69).
 
+**Not deployed.** No host, domain, Apple key or registration exists yet;
+[OPERATIONS.md](OPERATIONS.md) lists the owner's steps.
+
 | File | What it is |
 |---|---|
 | [WHAT-THE-RELAY-SEES.md](WHAT-THE-RELAY-SEES.md) | the paragraph used word for word in the app and docs, and the test behind each sentence |
@@ -37,7 +40,7 @@ derived at pairing; the relay keeps only its SHA-256). Details: CONTRACT.md §4.
 | `POST /v1/send` | computer | `kind` (fixed list), `c` (sealed note) |
 | `POST /v1/activity/send` | computer | `event` (`start` with `c` + `a`; `update`/`end` with `c` + `activity_id`) |
 
-Contract version 2 (CONTRACT.md "Versions").
+Contract version 3 (CONTRACT.md "Versions").
 
 ## Run it locally (no Apple)
 
