@@ -930,6 +930,8 @@ class Sender:
 
     def test_now(self, phone_id: str) -> Answer:
         """The test notification for one phone, now (on its lane)."""
+        if not self.is_on():
+            return OFF
         from backend.web.core import mobile_pair as _mobile_pair
 
         try:
