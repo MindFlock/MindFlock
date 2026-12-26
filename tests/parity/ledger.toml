@@ -1181,7 +1181,7 @@ was = "\"N need you\" badge on a device header opening Decisions scoped to that 
 status = "works"
 way = "Sidebar › a computer's group label: its tooltip says \"N need you\"; while some do, its session count opens Needs you for that computer (1 click). Also Needs you › computer ▾ in the queue head"
 where = ["frontend/src/components/sidebar/DeviceGroups.tsx", "frontend/src/components/sidebar/Sidebar.tsx", "frontend/src/components/decisions/Queue.tsx"]
-walked = "code"
+walked = "desktop"
 spec = "§12.2 S19: Needs you device filter in the queue head; the count in the group label's tooltip"
 note = "No badge on the label (SPEC §5.2): the count itself is the door, its tooltip says how many need you"
 [[row.checks]]
@@ -4753,7 +4753,7 @@ was = "Ready to check: claims, proof, steps; Looks good, Send back…, Have an a
 status = "works"
 way = "Needs you › a card to check › Looks good / Send back (D diff); ⋯ › Have an agent review it (the card stays until the agent reports); also on a tile's card; phone /m › Ready to check › card › Have an agent check"
 where = ["frontend/src/lib/cardFace.ts", "frontend/src/components/decisions/kinds/extra.ts", "frontend/src/components/decisions/kinds/extraRun.ts", "frontend/src/lib/decisions.ts", "backend/web/static/mobile-review.js"]
-walked = "code"
+walked = "desktop"
 spec = "§6.1, §6.2 (Ready to review › ⋯ extras: Have an agent review it)"
 note = "Named as SPEC §6.2 and the server's card name it; 2 clicks (⋯, then the row) where 0.24 had 1"
 [[row.checks]]
