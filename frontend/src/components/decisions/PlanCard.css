@@ -52,7 +52,9 @@
 }
 .plan-li {
   display: grid;
-  grid-template-columns: 1.4em minmax(0, 1fr);
+  /* A marker as wide as it needs ("10."), never over the words. */
+  grid-template-columns: minmax(1.4em, max-content) minmax(0, 1fr);
+  column-gap: 0.3em;
 }
 .plan-mark {
   color: var(--muted);
