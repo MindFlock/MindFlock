@@ -7,14 +7,14 @@
  * Neither a header nor a queued task is a rail ROW: no number, no drag, no
  * drop target, never in the saved order or railOrder (lib/runs.ts says why).
  *
- * The ⋯ menu acts through the runs API at once — never a `window.prompt` /
- * `confirm` (Electron has neither): "Add tasks…" and "Cancel…" open inline
- * rows inside the menu. It is the group's one home: its queued tasks (Start
- * now / Take out of run), Pause, Cancel and, once it has finished, "Copy summary" —
- * what waits on you is the bell's. */
+ * The ⋯ menu is a ui/Menu (SPEC §4.7) and acts through the runs API at
+ * once — never a `window.prompt` / `confirm` (Electron has neither): "Add
+ * tasks…" opens a small ui/Dialog and "Cancel…" a ui/Confirm. It is the
+ * group's one home: its queued tasks (each a submenu: Start now / Take out
+ * of run), Pause, Cancel and, once it has finished, "Copy summary" — what
+ * waits on you is the bell's. */
 
-import { useEffect, useRef, useState } from "react";
-import { createPortal } from "react-dom";
+import { useRef, useState } from "react";
 import type { RunTask } from "../../api/types";
 import { api } from "../../api/client";
 import { refreshRuns, useOutbox, useRun } from "../../state/runs";
@@ -29,10 +29,15 @@ import { summaryFor, summaryText } from "../outbox/outbox";
 import { useMemory } from "../../state/queries";
 import { gateWhy, runWaitBadge } from "../../lib/waitWhy";
 import { Icon } from "../../icons";
+import { Menu, type MenuEntry } from "../ui/Menu";
+import { Dialog } from "../ui/Dialog";
+import { Confirm } from "../ui/Confirm";
 
 export function RunGroupHeader({ group, repoPath }: { group: RunGroup; repoPath?: string }) {
   const toggle = useUi((s) => s.toggleRunCollapsed);
-  const [menu, setMenu] = useState<DOMRect | null>(null);
+  // What is open from the ⋯: its menu, or what a row of it opened.
+  const [open, setOpen] = useState<"" | "menu" | "add" | "cancel">("");
+  const menu = open === "menu";
   const more = useRef<HTMLButtonElement | null>(null);
   // The run's `waiting_for_memory` is true whenever the launch gate holds
   // anything back — the agent limit and the spacing between starts too — so
@@ -96,44 +101,48 @@ export function RunGroupHeader({ group, repoPath }: { group: RunGroup; repoPath?
         aria-expanded={!!menu}
         onClick={(e) => {
           e.stopPropagation();
-          setMenu(menu ? null : more.current!.getBoundingClientRect());
+          setOpen(menu ? "" : "menu");
+        }}
+        onKeyDown={(e) => {
+          if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
+          e.preventDefault();
+          setOpen("menu");
         }}
       >
         <Icon name="more" size={14} />
       </button>
-      {menu &&
-        createPortal(
+      {/* The menu and what it opens are portalled, but React events still
+          bubble through here: a press inside must not fold the group. */}
+      <span className="rg-layers" onClick={(e) => e.stopPropagation()}>
+        {menu && (
           <RunGroupMenu
             group={group}
-            at={menu}
-            repoPath={repoPath}
-            onClose={(refocus) => {
-              setMenu(null);
-              // Esc hands the focus back to the ⋯ that opened the menu.
-              if (refocus) more.current?.focus();
-            }}
-          />,
-          document.body
+            anchor={more}
+            onPick={(m) => setOpen(m)}
+            // A row that opens the dialog sets it in the same press: keep it.
+            onClose={() => setOpen((o) => (o === "menu" ? "" : o))}
+          />
         )}
+        {open === "add" && <AddTasksDialog group={group} repoPath={repoPath} onDone={() => setOpen("")} />}
+        {open === "cancel" && <CancelRunConfirm group={group} onDone={() => setOpen("")} />}
+      </span>
     </li>
   );
 }
 
+/** The ⋯'s rows, as a ui/Menu: arrows, type-ahead, Esc, a press outside,
+ * and focus back on the ⋯ all come from there. */
 function RunGroupMenu({
   group,
-  at,
-  repoPath,
+  anchor,
+  onPick,
   onClose,
 }: {
   group: RunGroup;
-  at: DOMRect;
-  repoPath?: string;
-  onClose(refocus?: boolean): void;
+  anchor: { current: HTMLButtonElement | null };
+  onPick(mode: "add" | "cancel"): void;
+  onClose(): void;
 }) {
-  const ref = useRef<HTMLDivElement | null>(null);
-  const [mode, setMode] = useState<"" | "add" | "cancel">("");
-  const [lines, setLines] = useState("");
-  const [busy, setBusy] = useState(false);
   // A finished group's summary — the same cached query the bell keeps warm.
   // It holds only the last week's: an older group's comes from its own record.
   const { data: outbox } = useOutbox();
@@ -141,66 +150,97 @@ function RunGroupMenu({
   const { data: record, isFetched: recordRead } = useRun(group.done && !kept ? group.id : null);
   const summary = group.done ? summaryText(outbox, group.id, record) : "";
   const looking = group.done && !summary && !kept && !recordRead;
-  useEffect(() => {
-    const onDown = (e: MouseEvent) => {
-      if (!ref.current?.contains(e.target as Node)) onClose();
-    };
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
-        e.stopPropagation();
-        onClose(true);
-        return;
-      }
-      // ↑ / ↓ move between the items, like the top bar's ⋯ menu. Not while
-      // typing tasks: the arrows belong to the text box then.
-      if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
-      if (!ref.current || (document.activeElement as HTMLElement | null)?.tagName === "TEXTAREA") return;
-      const items = menuItems(ref.current);
-      if (!items.length) return;
-      e.preventDefault();
-      items[stepMenu(items.length, items.indexOf(document.activeElement as HTMLElement), e.key === "ArrowDown" ? 1 : -1)].focus();
-    };
-    document.addEventListener("mousedown", onDown);
-    document.addEventListener("keydown", onKey, true);
-    return () => {
-      document.removeEventListener("mousedown", onDown);
-      document.removeEventListener("keydown", onKey, true);
-    };
-  }, [onClose]);
-  // The keyboard lands in the menu: on its first item when it opens, and back
-  // on "Add tasks…" / "Cancel…" when their inline row is left with Back or
-  // Keep going. An inline row focuses its own field or safe answer.
-  const lastMode = useRef(mode);
-  useEffect(() => {
-    const prev = lastMode.current;
-    lastMode.current = mode;
-    const root = ref.current;
-    if (mode || !root) return;
-    const back =
-      prev === "cancel"
-        ? root.querySelector<HTMLElement>(".rg-danger-item")
-        : prev === "add"
-          ? root.querySelector<HTMLElement>(".rg-add-item")
-          : null;
-    (back || menuItems(root)[0] || root).focus();
-  }, [mode]);
+  return (
+    <Menu
+      label={"Actions for " + group.name}
+      anchor={{ ref: anchor }}
+      align="end"
+      head={{ title: group.name }}
+      onClose={onClose}
+      entries={runGroupEntries(group, { summary, looking, onPick })}
+    />
+  );
+}
+
+/** The ⋯'s rows for `group`: Pause or Resume, Add tasks…, each queued task
+ * (Start now / Take out of run), Copy summary once it has finished, and
+ * Cancel… last (red, opening a Confirm). */
+export function runGroupEntries(
+  group: RunGroup,
+  o: { summary: string; looking: boolean; onPick(mode: "add" | "cancel"): void },
+): MenuEntry[] {
   const id = group.id;
-  const go = async (fn: () => Promise<unknown>) => {
-    setBusy(true);
-    try {
-      await fn();
-    } finally {
-      setBusy(false);
-      onClose();
-    }
-  };
+  const out: MenuEntry[] = [];
+  if (!group.done) {
+    out.push(
+      group.paused
+        ? {
+            id: "resume",
+            label: "Resume",
+            icon: "play",
+            detail: "start and ship again",
+            onSelect: () => void runAct("Resume", runPath(id, "/resume"), {}, group.name + " resumed"),
+          }
+        : {
+            id: "pause",
+            label: "Pause",
+            icon: "pause",
+            detail: "agents keep working",
+            onSelect: () =>
+              void runAct("Pause", runPath(id, "/pause"), { reason: "user" }, group.name + " paused — agents keep working; nothing new starts or ships"),
+          },
+      { id: "add", label: "Add tasks…", icon: "plus", onSelect: () => o.onPick("add") },
+    );
+  }
+  if (group.queued.length > 0) {
+    out.push({ kind: "group", label: "Queued · " + group.queued.length });
+    for (const t of group.queued)
+      out.push({
+        id: "q-" + t.id,
+        label: queuedTitle(t),
+        submenu: [
+          {
+            id: "start-now",
+            label: "Start now",
+            sub: "Past the at-a-time limit, once",
+            onSelect: () => void runAct("Start now", taskPath(id, t.id, "start-now"), {}, "Starting " + queuedTitle(t)),
+          },
+          {
+            id: "skip",
+            label: "Take out of run",
+            sub: "It never starts",
+            onSelect: () => void runAct("Take out of run", taskPath(id, t.id, "skip"), {}, "Took " + queuedTitle(t) + " out of the team run"),
+          },
+        ],
+      });
+  }
+  if (group.done) {
+    out.push({
+      id: "copy-summary",
+      label: "Copy summary",
+      icon: "copy",
+      detail: o.summary ? "as Markdown" : undefined,
+      disabled: o.summary ? undefined : o.looking ? "Looking for this team run's summary…" : "MindFlock has no summary for this team run",
+      onSelect: async () => {
+        toast((await copyText(o.summary)) ? "Copied the summary as Markdown" : "Couldn't copy the summary");
+      },
+    });
+  }
+  if (!group.done) out.push({ id: "cancel", label: "Cancel…", danger: true, onSelect: () => o.onPick("cancel") });
+  return out;
+}
+
+/** "Add tasks…": one line per task, or ticket IDs, parsed the way the New
+ * dialog previews them (a ticket that can't be found is refused, not turned
+ * into a task). */
+function AddTasksDialog({ group, repoPath, onDone }: { group: RunGroup; repoPath?: string; onDone(): void }) {
+  const [lines, setLines] = useState("");
+  const [busy, setBusy] = useState(false);
   const addLines = async () => {
     const text = lines.trim();
     if (!text) return;
     setBusy(true);
     try {
-      // The same parse the New dialog previews with: ticket IDs resolve, a
-      // ticket that can't be found is refused rather than turned into a task.
       const pv = await api<{ items?: Array<Record<string, unknown>> }>("/api/runs/preview", {
         json: { text, repo_path: repoPath || "" },
       });
@@ -210,7 +250,7 @@ function RunGroupMenu({
         errorPop("Nothing to add", bad.map((i) => String(i.ref || i.id || "") + ": " + String(i.error)).join("\n") || "no tasks");
         return;
       }
-      await api(runPath(id, "/tasks"), {
+      await api(runPath(group.id, "/tasks"), {
         json: {
           items: items.map((i) =>
             i.kind === "ticket" ? { kind: "ticket", source: i.source, id: i.id } : { kind: "task", text: i.text }
@@ -219,7 +259,7 @@ function RunGroupMenu({
       });
       toast("Added " + items.length + (items.length === 1 ? " task" : " tasks") + " to " + group.name);
       if (bad.length) errorPop("Some tasks weren't added", bad.map((i) => String(i.ref || i.id || "") + ": " + String(i.error)).join("\n"));
-      onClose();
+      onDone();
     } catch (err) {
       errorPop("Add tasks failed", errMsg(err));
     } finally {
@@ -227,157 +267,56 @@ function RunGroupMenu({
       void refreshRuns();
     }
   };
-  const left = Math.max(8, Math.min(at.right - 260, window.innerWidth - 268));
   return (
-    <div
-      ref={ref}
-      className="rg-menu"
-      role="menu"
-      tabIndex={-1}
-      style={{ top: at.bottom + 4 + "px", left: left + "px" }}
-      onClick={(e) => e.stopPropagation()}
+    <Dialog
+      size="S"
+      title={"Add tasks to " + group.name}
+      purpose="One line per task, or ticket IDs. They start as slots free up."
+      onCancel={onDone}
+      dirty={!!lines.trim()}
+      verb={{ label: "Add", onRun: () => void addLines(), busy, disabled: !lines.trim(), title: lines.trim() ? undefined : "Type a task first" }}
     >
-      <div className="rg-menu-head">{group.name}</div>
-      {!group.done && (
-        <button
-          type="button"
-          role="menuitem"
-          disabled={busy}
-          onClick={() =>
-            go(() =>
-              group.paused
-                ? runAct("Resume", runPath(id, "/resume"), {}, group.name + " resumed")
-                : runAct("Pause", runPath(id, "/pause"), { reason: "user" }, group.name + " paused — agents keep working; nothing new starts or ships")
-            )
+      <textarea
+        className="rg-lines"
+        rows={4}
+        aria-label="Tasks, one per line"
+        placeholder="One line per task, or ticket IDs"
+        value={lines}
+        onChange={(e) => setLines(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) {
+            e.preventDefault();
+            void addLines();
           }
-        >
-          {group.paused ? "Resume" : "Pause"}
-          <span className="rg-hint">{group.paused ? "start and ship again" : "agents keep working"}</span>
-        </button>
-      )}
-      {!group.done &&
-        (mode === "add" ? (
-          <div className="rg-inline">
-            <textarea
-              className="rg-lines"
-              rows={3}
-              autoFocus
-              placeholder="One line per task, or ticket IDs"
-              value={lines}
-              onChange={(e) => setLines(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) {
-                  e.preventDefault();
-                  void addLines();
-                }
-              }}
-            />
-            <div className="rg-inline-acts">
-              <button type="button" className="rg-primary" disabled={busy || !lines.trim()} onClick={() => void addLines()}>
-                Add
-              </button>
-              <button type="button" onClick={() => setMode("")}>
-                Back
-              </button>
-            </div>
-          </div>
-        ) : (
-          <button type="button" role="menuitem" className="rg-add-item" disabled={busy} onClick={() => setMode("add")}>
-            Add tasks…
-          </button>
-        ))}
-      {group.queued.length > 0 && (
-        <>
-          <div className="rg-menu-sec">Queued · {group.queued.length}</div>
-          {group.queued.map((t) => (
-            <div className="rg-qline" key={t.id}>
-              <span className="rg-qtitle" title={queuedTitle(t)}>
-                {queuedTitle(t)}
-              </span>
-              <button
-                type="button"
-                role="menuitem"
-                disabled={busy}
-                title="Start it now, past the at-a-time limit (once)"
-                onClick={() => go(() => runAct("Start now", taskPath(id, t.id, "start-now"), {}, "Starting " + queuedTitle(t)))}
-              >
-                Start now
-              </button>
-              <button
-                type="button"
-                role="menuitem"
-                disabled={busy}
-                title="Take it out of the team run — it never starts"
-                onClick={() => go(() => runAct("Take out of run", taskPath(id, t.id, "skip"), {}, "Took " + queuedTitle(t) + " out of the team run"))}
-              >
-                Take out of run
-              </button>
-            </div>
-          ))}
-        </>
-      )}
-      {group.done && (
-        <button
-          type="button"
-          role="menuitem"
-          className="rg-copy-summary"
-          disabled={!summary}
-          title={
-            summary
-              ? "Copy what this team run did, as Markdown"
-              : looking
-                ? "Looking for this team run's summary…"
-                : "MindFlock has no summary for this team run"
-          }
-          onClick={async () => {
-            if (!summary) return;
-            toast((await copyText(summary)) ? "Copied the summary as Markdown" : "Couldn't copy the summary");
-            onClose();
-          }}
-        >
-          Copy summary
-          <span className="rg-hint">as Markdown</span>
-        </button>
-      )}
-      {!group.done &&
-        (mode === "cancel" ? (
-          <div className="rg-inline rg-confirm">
-            <span>Stop starting new work and stop shipping? Sessions and branches are kept.</span>
-            <div className="rg-inline-acts">
-              <button
-                type="button"
-                className="rg-danger"
-                disabled={busy}
-                onClick={() => go(() => cancelRun(id, group.name))}
-              >
-                Cancel team run
-              </button>
-              <button type="button" autoFocus onClick={() => setMode("")}>
-                Keep going
-              </button>
-            </div>
-          </div>
-        ) : (
-          <button type="button" role="menuitem" className="rg-danger-item" disabled={busy} onClick={() => setMode("cancel")}>
-            Cancel…
-          </button>
-        ))}
-    </div>
+        }}
+      />
+    </Dialog>
   );
 }
 
-/** The menu's items the arrow keys walk, in order; disabled ones skipped. */
-function menuItems(root: HTMLElement): HTMLElement[] {
-  return Array.from(root.querySelectorAll<HTMLElement>('[role="menuitem"]')).filter(
-    (el) => !(el as HTMLButtonElement).disabled
+/** "Cancel…": asks first, with what is kept. */
+function CancelRunConfirm({ group, onDone }: { group: RunGroup; onDone(): void }) {
+  const [busy, setBusy] = useState(false);
+  return (
+    <Confirm
+      title={"Cancel " + group.name + "?"}
+      body="Stop starting new work and stop shipping? Sessions and branches are kept."
+      verb="Cancel team run"
+      keepLabel="Keep going"
+      destructive
+      busy={busy}
+      onCancel={onDone}
+      onConfirm={async () => {
+        setBusy(true);
+        try {
+          await cancelRun(group.id, group.name);
+        } finally {
+          setBusy(false);
+          onDone();
+        }
+      }}
+    />
   );
-}
-
-/** The index ↑ / ↓ moves to among `count` items from `at` (-1: none focused
- * yet, so ↓ lands on the first and ↑ on the last), wrapping at both ends. */
-export function stepMenu(count: number, at: number, dir: 1 | -1): number {
-  if (at < 0) return dir === 1 ? 0 : count - 1;
-  return (at + dir + count) % count;
 }
 
 /** A task still waiting for a slot: dim, hollow dot, no number, no ✕ (Take out of run

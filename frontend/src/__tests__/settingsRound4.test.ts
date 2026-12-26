@@ -7,7 +7,7 @@
  *  - every save marks its control "✓ Saved" (savedCue.ts), number fields
  *    refuse -2 with a message instead of saving it as "no limit";
  *  - "Search settings…" at the top of the nav, on the palette's index;
- *  - a phone-width nav is one <select>, not a re-flowing wrap of tabs;
+ *  - a phone-width nav is one ui/Picker, not a re-flowing wrap of tabs;
  *  - Workspace answers "where do my worktrees live?" for every session;
  *  - People no longer points a GUI user at a repo docs path. */
 
@@ -32,6 +32,7 @@ const { numberFieldError } = await import("../components/settings/useSettings");
 const { flashSaved, noteTouched } = await import("../components/settings/savedCue");
 const { ntfyTestBlocked, testLine } = await import("../components/settings/screens/Notifications");
 const { SettingsSearch } = await import("../components/settings/SettingsSearch");
+const { settingsNavItems } = await import("../components/settings/SettingsNav");
 const { SettingsPage: SettingsDialog } = await import("../components/settings/SettingsPage");
 const { useUi } = await import("../state/store");
 const { QueryClient, QueryClientProvider } = await import("@tanstack/react-query");
@@ -170,7 +171,7 @@ describe("the nav", () => {
     Object.assign(useUi.getInitialState(), useUi.getState());
   });
 
-  it("opens with the search box and carries a select of the same sections", () => {
+  it("opens with the search box and carries a picker of the same sections", () => {
     useUi.setState({ openDialog: "settings", dialogTarget: null } as never);
     Object.assign(useUi.getInitialState(), useUi.getState());
     const html = renderToStaticMarkup(
@@ -178,14 +179,23 @@ describe("the nav", () => {
     );
     const nav = html.split('id="settings-nav"', 2)[1].split("</nav>", 1)[0];
     expect(nav.indexOf('id="settings-search"')).toBeLessThan(nav.indexOf("set-nav-item"));
-    const select = nav.split('id="settings-nav-select"', 2)[1].split("</select>", 1)[0];
-    const options = [...select.matchAll(/<option value="([^"]+)"/g)].map((m) => m[1]);
+    // The phone-width list is a ui/Picker (one kind of drop-down), never a
+    // native select; its items are the buttons' sections, in their order.
+    const picker = nav.split('id="settings-nav-select"', 2)[1].split("</span></button></span>", 1)[0];
+    expect(picker).toContain('class="ui-picker"');
+    expect(nav).not.toContain("<select");
     const buttons = [...nav.matchAll(/class="set-nav-item[^"]*" data-section="([^"]+)"/g)].map((m) => m[1]);
     expect(buttons.length).toBeGreaterThanOrEqual(19);
-    expect(options).toEqual(buttons);
+    // Both come from the same `sections`: the buttons by group, the picker
+    // through settingsNavItems, which keeps every section and its label.
+    expect(code("components/settings/SettingsNav.tsx")).toContain("items={settingsNavItems(sections)}");
+    expect(settingsNavItems([{ id: "a", label: "A" }, { id: "b", label: "B" }])).toEqual([
+      { id: "a", label: "A" },
+      { id: "b", label: "B" },
+    ]);
   });
 
-  it("is one select at phone width, so nothing re-flows with the active tab", () => {
+  it("is one picker at phone width, so nothing re-flows with the active tab", () => {
     const sheet = css("components/settings/screens/screens.css");
     // The block up to its closing brace at column 0.
     const narrow = sheet.split("@media (max-width: 600px)", 2)[1].split("\n}\n", 1)[0];

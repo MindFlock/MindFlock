@@ -346,7 +346,7 @@ describe("Settings → Voice → Voice words", () => {
 describe("the mic opens nothing by itself (SPEC §10.3: no Voice tour)", () => {
   it("keeps the hooks help places point at", () => {
     const mic = src("components/TopBarMic.tsx");
-    for (const hook of ['id="mic-btn"\n          data-tour="voice-mic"', 'id="mic-pill"', 'id="mic-wake-row"', 'id="mic-replies-row"'])
+    for (const hook of ['id="mic-btn"\n          data-tour="voice-mic"', 'id="mic-pill"', 'id="mic-pop"'])
       expect(mic).toContain(hook);
   });
 
@@ -357,7 +357,9 @@ describe("the mic opens nothing by itself (SPEC §10.3: no Voice tour)", () => {
     expect(mic).toContain("userStart(null);");
     expect(mic).toContain("const keyRef = useRef({ hold, start: userStart, finish });");
     expect(mic).toContain('const d = start(textField(document.activeElement), { hint: WAKE_HINT, idle: false });');
-    expect(mic).toContain('!el?.closest(".coach-card")');
+    // Its options are a ui/Menu: nothing of its own decides "outside".
+    expect(mic).toContain("<Menu");
+    expect(mic).not.toContain(".coach-card");
     for (const gone of ["openTourOnFirstUse", "replayTour", "TOURS", "MIC_POP_SCREEN", "mic-pop-help", "in-tour", "coachTour"]) expect(mic, gone).not.toContain(gone);
   });
 

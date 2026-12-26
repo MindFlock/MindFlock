@@ -348,7 +348,8 @@ def test_saved_prompts_own_pasting_into_running_sessions():
     assert "PRESETS_CHANGED" in bar
     assert 'case "prompts":' in _code("components/sidebar/SidebarBars.tsx")
     src = _code("components/dialogs/PromptsDialog.tsx")
-    assert "<select" in src and 'id="prompts-target"' in src
+    # The target is a ui/Picker (one kind of drop-down), never a native select.
+    assert "<Picker" in src and 'id="prompts-target"' in src and "<select" not in src
     assert 'useUi.getState().openDialog === "prompts"' in src
     lib = _src("lib/promptTargets.ts")
     assert "All running sessions (${running.length})" in lib

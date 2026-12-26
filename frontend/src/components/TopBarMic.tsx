@@ -67,7 +67,6 @@
  * the switch, a refused microphone or a server without recognition (409). */
 
 import { useEffect, useRef, useState } from "react";
-import { createPortal } from "react-dom";
 import { api, instApi } from "../api/client";
 import { displayName, useUi } from "../state/store";
 import { queryClient, refreshInstances, type EventEnvelope } from "../state/queries";
@@ -90,7 +89,6 @@ import {
 } from "../lib/voiceAssistant";
 import { fetchDialog } from "../lib/flockActions";
 import { KEYMAP, VOICE_ASSISTANT_EVENT, listenForTalk, overlayOpen, shortcutLabels } from "../lib/keymap";
-import { placeUnder } from "../lib/menuPlace";
 import { askVoice, getMicState, publishMicState, registerAskMic, type AskVoice } from "../lib/askVoice";
 import {
   Confirmer,
@@ -107,7 +105,6 @@ import {
   HeardTurns,
   HeardClock,
   LiveDictation,
-  REPLIES_CHOICES,
   ReplyTracker,
   SpeechQueue,
   TALK_EVENT,
@@ -196,10 +193,11 @@ import {
   chime,
   wakeLine,
   wakeStatus,
-  wakeSwitchLabel,
   type WakeStatus,
 } from "../lib/wakeWord";
 import { quoted, wakeName } from "../lib/voiceWords";
+import { Menu } from "./ui/Menu";
+import { micMenuEntries } from "../lib/micMenu";
 import { useVoiceWords } from "../lib/useVoiceWords";
 import { openNeedsYouAt } from "../lib/desktopNotify";
 
@@ -380,11 +378,6 @@ function refreshQuestion(title: string) {
     .catch(() => {});
 }
 
-/** The options' width (CSS .mic-pop), never wider than the window less 32 px. */
-const POP_W = 280;
-/** "Read replies aloud" in the options' few words (the full wording is the
- * choice's tooltip and Settings → Voice's). */
-const REPLIES_SHORT: Record<VoicePrefs["replies"], string> = { off: "Off", mine: "Mine", all: "Everything" };
 
 /** The engines, the server's pass and final times, the last wake's
  * latency and the typing gate's round trip, as one line — Settings → Voice (This computer's mic) shows it;
@@ -554,12 +547,9 @@ export function TopBarMic() {
    * MindFlock itself, never into a session (lib/voiceAssistant). */
   const [assistantOn, setAssistantOn] = useState(false);
   const assistantMode = useRef(false);
-  /** The window's size while the options are open (they re-fit to it). */
-  const [, setViewport] = useState("");
   const focusedName = useUi((s) => (s.focused ? s.aliases[s.focused] || s.focused : ""));
 
   const btnRef = useRef<HTMLButtonElement>(null);
-  const menuRef = useRef<HTMLDivElement>(null);
   // The ring follows the level (--mic-level, written by lib/voiceMic).
   useEffect(() => meterRef(btnRef.current), []);
   const rec = useRef<Recognizer | null>(null);
@@ -1805,33 +1795,6 @@ export function TopBarMic() {
     };
   }, []);
 
-  useEffect(() => {
-    if (!menuOpen) return;
-    const onDown = (e: MouseEvent) => {
-      const t = e.target as Node;
-      // The Voice tour's card is not "outside": Next / Back drive the options.
-      const el = t instanceof Element ? t : t.parentElement;
-      if (!menuRef.current?.contains(t) && !btnRef.current?.contains(t) && !el?.closest(".coach-card")) setMenuOpen(false);
-    };
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key !== "Escape") return;
-      e.stopPropagation();
-      e.preventDefault();
-      setMenuOpen(false);
-      btnRef.current?.focus();
-    };
-    const onResize = () => setViewport(window.innerWidth + "x" + window.innerHeight);
-    // Capture phase: a click on a terminal pane must close it too, and xterm
-    // keeps pointer events to itself once they reach it.
-    document.addEventListener("pointerdown", onDown, true);
-    document.addEventListener("keydown", onKey, true);
-    window.addEventListener("resize", onResize);
-    return () => {
-      document.removeEventListener("pointerdown", onDown, true);
-      document.removeEventListener("keydown", onKey, true);
-      window.removeEventListener("resize", onResize);
-    };
-  }, [menuOpen]);
 
   const who = focusedName || "a session";
   const assistKey = shortcutLabels("assistant")[0] || "";
@@ -1852,14 +1815,6 @@ export function TopBarMic() {
   const title = paused ? MIC_PAUSED_LINE : caption && !listening ? base + "\n" + caption : base;
   const pill = micPill({ listening, speaking, quiet, starting, warming, readying });
 
-  // Under the mic, all of it inside the window (8 px from every edge; it
-  // scrolls inside when the window is short).
-  const rect = menuOpen ? btnRef.current?.getBoundingClientRect() : undefined;
-  const popW = Math.min(POP_W, window.innerWidth - 32);
-  const place = rect ? placeUnder(rect, popW, window.innerWidth, window.innerHeight) : null;
-  const popStyle = place
-    ? { top: place.top + "px", left: place.left + "px", width: popW + "px", maxHeight: place.maxHeight + "px" }
-    : undefined;
 
   return (
     <>
@@ -1955,101 +1910,35 @@ export function TopBarMic() {
           {pill}
         </span>
       </span>
-      {menuOpen &&
-        createPortal(
-          <div
-            className="mic-pop"
-            id="mic-pop"
-            ref={menuRef}
-            style={popStyle}
-            role="menu"
-            aria-label="Voice options"
-          >
-            <div className="mic-pop-head">
-              <span className="mic-pop-title">
-                Voice
-              </span>
-              <button
-                type="button"
-                className="mic-pop-close"
-                id="mic-pop-close"
-                aria-label="Close"
-                title="Close (Esc)"
-                onClick={() => {
-                  setMenuOpen(false);
-                  btnRef.current?.focus();
-                }}
-              >
-                ×
-              </button>
-            </div>
-            {/* Controls only (the owner: keep it simple) — the explainers and
-                the diagnostics are in Settings → Voice and the docs. */}
-            <div className="mic-pop-row" id="mic-replies-row">
-              <span className="mic-pop-label" id="mic-replies-label">
-                Read replies aloud
-              </span>
-              <div className="mic-seg" role="radiogroup" aria-labelledby="mic-replies-label">
-                {REPLIES_CHOICES.map((c) => (
-                  <label className="mic-seg-opt" key={c.value} title={c.label}>
-                    <input
-                      type="radio"
-                      name="mic-replies"
-                      checked={prefs.replies === c.value}
-                      onChange={() => setPrefs({ ...prefs, replies: c.value })}
-                    />
-                    <span>{REPLIES_SHORT[c.value]}</span>
-                  </label>
-                ))}
-              </div>
-            </div>
-            <div className="mic-pop-row" id="mic-ptt-row">
-              <span className="mic-pop-label" id="mic-ptt-label">
-                Push to talk
-                {talkHotkey() && <span className="mic-pop-key"> {talkHotkey()}</span>}
-              </span>
-              <div className="mic-seg" role="radiogroup" aria-labelledby="mic-ptt-label">
-                <label className="mic-seg-opt" title="Click to start, click again to stop">
-                  <input type="radio" name="mic-ptt" checked={!hold} onChange={() => setPrefs({ ...prefs, ptt: "toggle" })} />
-                  <span>Click</span>
-                </label>
-                <label className="mic-seg-opt" title="Hold the mic (or the hotkey) while you speak">
-                  <input type="radio" name="mic-ptt" checked={hold} onChange={() => setPrefs({ ...prefs, ptt: "hold" })} />
-                  <span>Hold</span>
-                </label>
-              </div>
-            </div>
-            <label className="mic-pop-row mic-switch-row" id="mic-wake-row" title={(prefs.wake && wake.line) || ""}>
-              <span className="mic-pop-label">{wakeSwitchLabel(words)}</span>
-              <input type="checkbox" id="mic-wake" checked={!!prefs.wake} onChange={(e) => setWakePref(e.target.checked)} />
-            </label>
-            {/* The voice assistant: MindFlock itself, not a session. */}
-            <button
-              type="button"
-              className={"mic-commands-btn mic-assistant-btn" + (assistantOn ? " on" : "")}
-              id="mic-assistant"
-              role="menuitemcheckbox"
-              aria-checked={assistantOn}
-              title="Every phrase goes to MindFlock itself — open things, start sessions, change settings, ask anything — until “that's all”"
-              onClick={() => {
-                setMenuOpen(false);
-                toggleAssistant();
-              }}
-            >
-              {assistantOn ? "Stop talking to MindFlock" : "Talk to MindFlock"}
-              {assistKey && <span className="mic-pop-key"> {assistKey}</span>}
-            </button>
-            <button type="button" className="btn btn-ghost btn-sm mic-commands" id="mic-commands" title="What you can say by voice" onClick={openCommands}>
-              Voice commands…
-            </button>
-            {speaking && (
-              <button type="button" className="btn btn-secondary mic-stop-talking" id="mic-stop-talking" title="Stop talking (Esc)" onClick={hush}>
-                Stop talking
-              </button>
-            )}
-          </div>,
-          document.body
-        )}
+      {menuOpen && (
+        // The options are a ui/Menu (SPEC §4.7): rows, arrows, type-ahead,
+        // Esc and a press outside close it, and focus goes back where it
+        // was (the terminal, the text box). Controls only (the owner: keep
+        // it simple): the explainers are in Settings › Voice and the docs.
+        <Menu
+          id="mic-pop"
+          label="Voice options"
+          anchor={{ ref: btnRef }}
+          align="end"
+          head={{ icon: "mic", title: "Voice" }}
+          onClose={() => setMenuOpen(false)}
+          entries={micMenuEntries({
+            prefs,
+            hold,
+            words,
+            wakeLine: (prefs.wake && wake.line) || "",
+            talkKey: talkHotkey(),
+            assistantOn,
+            assistKey,
+            speaking,
+            setPrefs: (patch) => setPrefs({ ...prefsRef.current, ...patch }),
+            setWake: setWakePref,
+            toggleAssistant,
+            openCommands,
+            hush,
+          })}
+        />
+      )}
       {cheat && <VoiceCommands items={cheat} anchor={btnRef.current} onClose={() => setCheat(null)} />}
       <AssistantStrip
         anchor={btnRef.current}

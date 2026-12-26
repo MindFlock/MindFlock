@@ -28,6 +28,8 @@ import {
   type Speaker,
 } from "../lib/voiceDesktop";
 import { placeUnder } from "../lib/menuPlace";
+import { micMenuEntries } from "../lib/micMenu";
+import { voiceWords } from "../lib/voiceWords";
 import { LEVEL_ATTACK_MS, LEVEL_RELEASE_MS, STEP_OPACITY, levelStep, slowLevel } from "../lib/voiceMic";
 import { code, cssRule, src } from "./sourceText";
 
@@ -335,8 +337,8 @@ describe("the bar shows a state pill, never a transcript", () => {
     // Neither the words heard nor the line said ever reach the bar.
     expect(bar).not.toMatch(/\{caption\}|\{unsure\}|liveTail/);
     expect(MIC).toContain("const pill = micPill({ listening, speaking, quiet, starting, warming, readying });");
-    // One portal: the options. Nothing else floats over the page.
-    expect(MIC.split("createPortal(").length - 1).toBe(1);
+    // No portal of its own: the options are a ui/Menu. Nothing else floats over the page.
+    expect(MIC.split("createPortal(").length - 1).toBe(0);
     expect(src("components/TopBarMic.css")).not.toContain("#mic-caption");
   });
 
@@ -364,22 +366,42 @@ describe("the bar shows a state pill, never a transcript", () => {
     }
   });
 
-  it("the options are five rows at most: title, replies, push to talk, the wake switch, Stop talking", () => {
-    const pop = MIC.slice(MIC.indexOf('id="mic-pop"'), MIC.indexOf("document.body", MIC.indexOf('id="mic-pop"')));
-    const rows = [...pop.matchAll(/className="(mic-pop-head|mic-pop-row[^"]*|btn btn-secondary mic-stop-talking)"/g)].map((m) => m[1]);
-    expect(rows).toEqual(["mic-pop-head", "mic-pop-row", "mic-pop-row", "mic-pop-row mic-switch-row", "btn btn-secondary mic-stop-talking"]);
-    expect(pop).toMatch(/\{speaking && \(\s*<button type="button" className="btn btn-secondary mic-stop-talking"/);
-    // No hints, diagnostics, live words, level bar or fold.
-    for (const gone of ["mic-hint", "mic-diag", "mic-live", "mic-level", "<details", "mic-sub", "openSettings("])
-      expect(pop).not.toContain(gone);
-    expect(pop.split('className="mic-seg-opt"').length - 1).toBe(3); // Off / Mine / Everything
-    expect(MIC).toContain('const REPLIES_SHORT: Record<VoicePrefs["replies"], string> = { off: "Off", mine: "Mine", all: "Everything" };');
-    // Placed by placeUnder from the button's rect, its height capped, scrolling inside.
-    expect(MIC).toContain("placeUnder(rect, popW, window.innerWidth, window.innerHeight)");
-    expect(MIC).toContain("const popW = Math.min(POP_W, window.innerWidth - 32);");
-    const css = cssRule(src("components/TopBarMic.css"), ".mic-pop");
-    expect(css).toContain("overflow-y: auto;");
-    expect(css).toContain("max-width: min(360px, calc(100vw - 32px));");
+  it("the options are a ui/Menu: replies, push to talk, the wake switch, the assistant, commands, Stop talking", () => {
+    const base = {
+      prefs: { ptt: "toggle", replies: "mine", wake: false, confirm: false, sounds: true } as const,
+      hold: false,
+      words: voiceWords(),
+      wakeLine: "",
+      talkKey: "Alt+Space",
+      assistantOn: false,
+      assistKey: "Alt+M",
+      speaking: false,
+      setPrefs: vi.fn(),
+      setWake: vi.fn(),
+      toggleAssistant: vi.fn(),
+      openCommands: vi.fn(),
+      hush: vi.fn(),
+    };
+    const rows = (o = base) => micMenuEntries(o as never);
+    const items = (o = base) => rows(o).filter((e) => e.kind !== "group") as Array<{ id: string; label: string; checked?: boolean; keepOpen?: boolean; onSelect(): void }>;
+    // Off / Mine / Everything, then Click / Hold, each a checked group.
+    const groups = rows().filter((e) => e.kind === "group").map((e) => ("label" in e ? e.label : undefined));
+    expect(groups).toEqual(["Read replies aloud", "Push to talk · Alt+Space", undefined, undefined]);
+    expect(items().map((i) => i.id)).toEqual(["replies-off", "replies-mine", "replies-all", "ptt-toggle", "ptt-hold", "wake", "assistant", "commands"]);
+    expect(items().map((i) => i.label).slice(0, 3)).toEqual(["Off", "Mine", "Everything"]);
+    expect(items().filter((i) => i.checked).map((i) => i.id)).toEqual(["replies-mine", "ptt-toggle"]);
+    // The choices stay open when picked; the rest close the menu.
+    expect(items().filter((i) => i.keepOpen).map((i) => i.id)).toEqual(["replies-off", "replies-mine", "replies-all", "ptt-toggle", "ptt-hold", "wake"]);
+    items().find((i) => i.id === "replies-all")!.onSelect();
+    expect(base.setPrefs).toHaveBeenCalledWith({ replies: "all" });
+    items().find((i) => i.id === "wake")!.onSelect();
+    expect(base.setWake).toHaveBeenCalledWith(true);
+    // Stop talking only while a line plays.
+    expect(items({ ...base, speaking: true }).map((i) => i.id).pop()).toBe("stop-talking");
+    // No hints, diagnostics, live words, level bar or fold in it.
+    const mic = code("lib/micMenu.ts");
+    for (const gone of ["mic-hint", "mic-diag", "mic-live", "mic-level", "<details", "mic-sub", "openSettings("]) expect(mic).not.toContain(gone);
+    expect(code("components/TopBarMic.tsx")).not.toContain("placeUnder");
   });
 });
 

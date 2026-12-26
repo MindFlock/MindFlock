@@ -27,6 +27,7 @@ import { FinishSetupCount, FinishSetupRow } from "../setup/SetupChip";
 import { SETTINGS_GROUPS, type SettingsPlace, type SettingsSectionDef } from "./SettingsDialog";
 import { SettingsSearch } from "./SettingsSearch";
 import { SettingsCtx } from "./useSettings";
+import { Picker, type PickerItem } from "../ui/Picker";
 import { overridesWords, projectOverrides } from "./screens/Project";
 
 /** The words of the nav's first row. */
@@ -87,6 +88,11 @@ export interface SettingsNavProps {
   open: boolean;
 }
 
+/** The phone-width picker's items: every section, in the list's order. */
+export function settingsNavItems(sections: readonly { id: string; label: string }[]): PickerItem[] {
+  return sections.map((s) => ({ id: s.id, label: s.label }));
+}
+
 export function SettingsNav({ sections, place, go, onBack, onSearchPick, open }: SettingsNavProps) {
   const repos = useKnownRepos(open).data || [];
   const schema = useSettingsSchema(open).data;
@@ -106,21 +112,17 @@ export function SettingsNav({ sections, place, go, onBack, onSearchPick, open }:
         <FinishSetupCount open={open} />
       </div>
       <SettingsSearch onPick={onSearchPick} schema={schema} />
-      {/* Phone width: one select instead of the list (screens.css). */}
-      <select
-        id="settings-nav-select"
-        className="set-nav-select"
-        aria-label="Settings section"
-        value={at}
-        onChange={(e) => go(e.target.value)}
-      >
-        {!at ? <option value="">…</option> : null}
-        {sections.map((s) => (
-          <option key={s.id} value={s.id}>
-            {s.label}
-          </option>
-        ))}
-      </select>
+      {/* Phone width: one ui/Picker instead of the list (screens.css). */}
+      <span id="settings-nav-select" className="set-nav-select">
+        <Picker
+          label="Settings section"
+          value={at || null}
+          placeholder="Choose a section"
+          onChange={go}
+          items={settingsNavItems(sections)}
+          searchPlaceholder="Find a section…"
+        />
+      </span>
       <FinishSetupRow open={open} />
       <div className="set-nav-list" data-tour="settings-sections">
         {SETTINGS_GROUPS.map((g) => {

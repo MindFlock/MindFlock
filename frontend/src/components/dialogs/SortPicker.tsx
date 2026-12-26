@@ -7,6 +7,7 @@
  * sizes descend — so picking a key rarely needs the toggle at all. */
 
 import { useCallback, useState } from "react";
+import { Picker } from "../ui/Picker";
 import { loadSortPref, saveSortPref, type SortDir, type SortPref } from "../../lib/rowSort";
 
 export interface SortOption {
@@ -73,16 +74,17 @@ export function SortPicker({
   const dirLabel = pref.dir === "asc" ? active.asc : active.desc;
   return (
     <div className="dlg-sort">
-      <label className="muted" htmlFor={id}>
+      <span className="muted" aria-hidden="true">
         Sort
-      </label>
-      <select id={id} value={active.key} onChange={(e) => onKey(e.target.value)}>
-        {options.map((o) => (
-          <option key={o.key} value={o.key}>
-            {o.label}
-          </option>
-        ))}
-      </select>
+      </span>
+      <Picker
+        id={id}
+        label="Sort"
+        value={active.key}
+        onChange={onKey}
+        items={options.map((o) => ({ id: o.key, label: o.label }))}
+        searchPlaceholder="Find a sort…"
+      />
       <button
         type="button"
         className="dlg-sort-dir"

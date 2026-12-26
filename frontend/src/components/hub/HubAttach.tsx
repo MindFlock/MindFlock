@@ -13,6 +13,7 @@
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ClipboardEvent, type DragEvent, type KeyboardEvent, type ReactNode, type RefObject } from "react";
 import { createPortal } from "react-dom";
+import { Menu, useMenuTrigger, type MenuEntry } from "../ui/Menu";
 import { spliceAtCaret } from "../../lib/fileDropTextarea";
 import {
   HUB_MIME,
@@ -309,49 +310,31 @@ export function removeRef(text: string, ref: string): string {
   return text.replace(re, "").replace(/ {2,}/g, " ");
 }
 
-/** The paperclip: attach a shared file, or upload into Shared files. */
+/** The paperclip: attach a shared file, or upload into Shared files. Its
+ * list is a ui/Menu (SPEC §4.7): arrows, type-ahead, Esc and focus back on
+ * the paperclip come from there. */
 export function HubAttachButton(props: { onInsert(text: string): void; onUpload(files: File[]): Promise<void> }) {
-  const [open, setOpen] = useState(false);
-  const hub = useHub(open);
-  const wrap = useRef<HTMLDivElement>(null);
+  const m = useMenuTrigger();
+  const hub = useHub(m.open);
   const file = useRef<HTMLInputElement>(null);
   const items = (hub.data?.items || []).slice(0, 8);
-
-  useEffect(() => {
-    if (!open) return;
-    wrap.current?.querySelector<HTMLElement>("[data-first]")?.focus();
-    const onDown = (e: MouseEvent) => {
-      if (!wrap.current?.contains(e.target as Node)) setOpen(false);
-    };
-    document.addEventListener("mousedown", onDown);
-    return () => document.removeEventListener("mousedown", onDown);
-  }, [open]);
-
-  const onKey = (e: KeyboardEvent<HTMLDivElement>) => {
-    if (e.key === "Escape") {
-      e.preventDefault();
-      e.stopPropagation();
-      setOpen(false);
-      return;
-    }
-    if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
-    const rows = Array.from(wrap.current?.querySelectorAll<HTMLElement>(".hub-pick button") || []);
-    if (!rows.length) return;
-    e.preventDefault();
-    const at = rows.indexOf(document.activeElement as HTMLElement);
-    rows[(at + (e.key === "ArrowDown" ? 1 : -1) + rows.length) % rows.length].focus();
-  };
+  const entries: MenuEntry[] = [
+    { id: "upload", label: "Upload files to Shared files…", icon: "plus", onSelect: () => file.current?.click() },
+    ...(items.length ? [{ kind: "group" as const, label: "Recent in Shared files" }] : []),
+    ...items.map((it) => ({ id: it.id, label: it.name, detail: it.ref, onSelect: () => props.onInsert(it.ref) })),
+    ...(hub.data && !items.length ? [{ kind: "group" as const, label: "Nothing in Shared files yet" }] : []),
+    { kind: "group" as const },
+    { id: "open", label: "Open Shared files", icon: "shared", onSelect: () => useHubUi.getState().setOpen(true) },
+  ];
 
   return (
-    <div className="hub-attach" ref={wrap} onKeyDown={onKey}>
+    <div className="hub-attach">
       <button
         type="button"
         className="hub-attach-btn"
-        aria-haspopup="menu"
-        aria-expanded={open}
         aria-label="Attach from Shared files"
         title="Attach from Shared files — or paste a picture or file straight into the box"
-        onClick={() => setOpen((v) => !v)}
+        {...m.triggerProps}
       >
         <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
           <path d="M20.5 11.5l-8.2 8.2a5 5 0 0 1-7.1-7.1l8.6-8.6a3.4 3.4 0 0 1 4.8 4.8l-8.6 8.6a1.7 1.7 0 0 1-2.4-2.4l7.9-7.9" />
@@ -368,55 +351,10 @@ export function HubAttachButton(props: { onInsert(text: string): void; onUpload(
         onChange={(e) => {
           const fs = Array.from(e.target.files || []);
           e.target.value = "";
-          setOpen(false);
           void props.onUpload(fs);
         }}
       />
-      {open && (
-        <ul className="hub-pick" role="menu" aria-label="Attach from Shared files">
-          <li role="none">
-            <button type="button" role="menuitem" data-first="" onClick={() => file.current?.click()}>
-              Upload files to Shared files…
-            </button>
-          </li>
-          {items.length > 0 && (
-            <li className="hub-pick-head" role="presentation">
-              Recent in Shared files
-            </li>
-          )}
-          {items.map((it) => (
-            <li key={it.id} role="none">
-              <button
-                type="button"
-                role="menuitem"
-                onClick={() => {
-                  setOpen(false);
-                  props.onInsert(it.ref);
-                }}
-              >
-                <span className="hub-pick-ref">{it.ref}</span> <span className="hub-pick-name">{it.name}</span>
-              </button>
-            </li>
-          ))}
-          {hub.data && !items.length && (
-            <li className="hub-pick-head" role="presentation">
-              Nothing in Shared files yet
-            </li>
-          )}
-          <li role="none">
-            <button
-              type="button"
-              role="menuitem"
-              onClick={() => {
-                setOpen(false);
-                useHubUi.getState().setOpen(true);
-              }}
-            >
-              Open Shared files
-            </button>
-          </li>
-        </ul>
-      )}
+      {m.open && <Menu {...m.menuProps} label="Attach from Shared files" side="top" entries={entries} />}
     </div>
   );
 }
