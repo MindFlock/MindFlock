@@ -315,7 +315,7 @@ def test_no_allow_listed_read_hands_an_answer_only_phone_a_lasting_credential(
     settings_store.update_settings(
         notifications={
             "ntfy_topic": "mf-topic-SECRET",
-            "ntfy_server": "https://u:pw@n.example",
+            "ntfy_server": "https://u:pw@n.example",  # pragma: allowlist secret
         }
     )
     phone, _ = _answer_only_phone(_owner())
@@ -445,6 +445,7 @@ def test_an_answer_only_phone_may_decline_but_not_approve_setup_or_raise_a_budge
         card("b", "budget"),
         card("m", "branch_moved"),
         card("c", "pr_checks"),
+        card("t", "setup"),
     ]
     monkeypatch.setattr(core_decisions, "decisions", lambda: cards)
     sent = []
@@ -468,8 +469,9 @@ def test_an_answer_only_phone_may_decline_but_not_approve_setup_or_raise_a_budge
         r = phone.post("/api/decisions/%s/%s" % (cid, op), json={}, headers=BROWSER)
         assert r.status_code == 200, (cid, op, r.text)
     assert sent == ["/api/x/s", "/api/x/b", "/api/x/m", "/api/x/c"]
-    # The computer itself presses every op.
-    r = _owner().post("/api/decisions/s/yes", json={}, headers=BROWSER)
+    # The computer itself presses every op (on a card nobody answered yet:
+    # an answered one is held off for a moment, routes/decisions.py).
+    r = _owner().post("/api/decisions/t/yes", json={}, headers=BROWSER)
     assert r.status_code == 200
 
 
@@ -576,7 +578,7 @@ def test_the_phone_view_drops_the_ntfy_topic_from_settings_get_and_post(gate):
     settings_store.update_settings(
         notifications={
             "ntfy_topic": "mf-topic-SECRET",
-            "ntfy_server": "https://u:pw@n.example",
+            "ntfy_server": "https://u:pw@n.example",  # pragma: allowlist secret
         },
         ui={"accent": "teal"},
     )
@@ -1111,7 +1113,7 @@ def _set_ntfy(**kw):
     settings_store.update_settings(notifications=kw)
 
 
-SELF_HOSTED = "http://user:pw@ntfy.home.example"
+SELF_HOSTED = "http://user:pw@ntfy.home.example"  # pragma: allowlist secret
 
 
 def test_a_phones_ntfy_save_keeps_the_topic_and_server(gate):
