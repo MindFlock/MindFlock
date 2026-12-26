@@ -54,15 +54,8 @@
     "frontend/src/components/decisions/DecisionCard.tsx": {
       "state:Failed": 1
     },
-    "frontend/src/components/dialogs/AssistantAgentDialog.tsx": {
-      "not:Retry": 1
-    },
     "frontend/src/components/dialogs/ConnectGitHub.tsx": {
-      "not:Retry": 1,
       "not:waiting for you": 1
-    },
-    "frontend/src/components/dialogs/MakePrDialog.tsx": {
-      "not:Retry": 1
     },
     "frontend/src/components/dialogs/NewTicketPane.tsx": {
       "not:Retry": 2

@@ -40654,40 +40654,6 @@ function flashSaved(el) {
 	return true;
 }
 //#endregion
-//#region src/components/InlineConfirm.tsx
-function InlineConfirm(props) {
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-		className: "set-confirm",
-		role: "alertdialog",
-		"aria-label": props.title,
-		id: props.id,
-		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
-			className: "set-confirm-text",
-			children: [
-				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("strong", { children: props.title }),
-				" ",
-				props.body
-			]
-		}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-			className: "set-confirm-actions",
-			children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-				type: "button",
-				className: "btn btn-secondary btn-sm",
-				autoFocus: true,
-				disabled: props.busy,
-				onClick: props.onCancel,
-				children: props.cancelLabel ?? "Cancel"
-			}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-				type: "button",
-				className: props.kind === "primary" ? "btn btn-primary btn-sm set-confirm-yes" : "btn btn-danger btn-sm set-confirm-yes",
-				disabled: props.busy,
-				onClick: props.onConfirm,
-				children: props.confirmLabel
-			})]
-		})]
-	});
-}
-//#endregion
 //#region src/components/settings/useSettings.tsx
 function refreshSchema() {
 	queryClient.invalidateQueries({ queryKey: ["settings-schema"] });
@@ -47129,6 +47095,270 @@ function StopMenu(p) {
 	});
 }
 //#endregion
+//#region src/components/ui/Dialog.tsx
+var MODAL_OPEN_EVENT = "mf:modal-open";
+var TABBABLE = "a[href], button:not([disabled]), input:not([disabled]):not([type=\"hidden\"]), select:not([disabled]), textarea:not([disabled]), [contenteditable=\"true\"], [tabindex]:not([tabindex=\"-1\"])";
+var FIELD = "input:not([disabled]):not([type=\"hidden\"]), select:not([disabled]), textarea:not([disabled]), [contenteditable=\"true\"]";
+function trapTarget(count, index, back) {
+	if (count === 0) return -1;
+	if (back) return index <= 0 ? count - 1 : null;
+	return index < 0 || index >= count - 1 ? 0 : null;
+}
+function enterRunsVerb(el) {
+	if (!el || !el.tagName) return true;
+	if (el.isContentEditable) return false;
+	const tag = el.tagName.toUpperCase();
+	if (tag === "BUTTON" || tag === "A" || tag === "TEXTAREA" || tag === "SELECT" || tag === "SUMMARY") return false;
+	if (tag === "INPUT") {
+		const t = (el.type || "text").toLowerCase();
+		return ![
+			"button",
+			"submit",
+			"reset",
+			"checkbox",
+			"radio",
+			"file",
+			"image",
+			"color",
+			"range"
+		].includes(t);
+	}
+	return true;
+}
+var openModals = [];
+function inOtherModal(t, el) {
+	const layer = t instanceof Element ? t.closest(".ui-dlg-layer, .ui-sheet-layer, .modal") : null;
+	return !!layer && !layer.contains(el);
+}
+function useModalFocus(panel, initial, keepFocus = false) {
+	const opener = (0, import_react.useRef)(void 0);
+	if (opener.current === void 0) opener.current = typeof document === "undefined" ? null : document.activeElement;
+	(0, import_react.useEffect)(() => {
+		const el = panel.current;
+		if (!el || typeof document === "undefined") return;
+		if (typeof window !== "undefined") window.dispatchEvent(new CustomEvent(MODAL_OPEN_EVENT));
+		if (keepFocus) return;
+		const from = opener.current;
+		openModals.push(el);
+		const first = initial?.current ?? el.querySelector(FIELD) ?? el;
+		if (!el.contains(document.activeElement)) first.focus({ preventScroll: true });
+		const onFocusIn = (e) => {
+			if (openModals[openModals.length - 1] !== el) return;
+			if (inOtherModal(e.target, el)) return;
+			if (e.target instanceof Node && !el.contains(e.target)) el.focus({ preventScroll: true });
+		};
+		document.addEventListener("focusin", onFocusIn);
+		return () => {
+			document.removeEventListener("focusin", onFocusIn);
+			const at = openModals.lastIndexOf(el);
+			if (at >= 0) openModals.splice(at, 1);
+			const now = document.activeElement;
+			if ((!now || now === document.body || el.contains(now)) && from && from !== document.body && from.isConnected && typeof from.focus === "function") from.focus({ preventScroll: true });
+		};
+	}, []);
+}
+function trapTab(e, panel) {
+	const items = Array.from(panel.querySelectorAll(TABBABLE)).filter((n) => !n.closest("[inert]"));
+	const at = items.indexOf(document.activeElement);
+	const to = trapTarget(items.length, at, e.shiftKey);
+	if (to === null) return;
+	e.preventDefault();
+	(to < 0 ? panel : items[to]).focus();
+}
+function ModalPortal({ inline, children }) {
+	const body = typeof document === "undefined" ? null : document.body;
+	if (inline || !body || typeof body.nodeType !== "number") return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_jsx_runtime.Fragment, { children });
+	return (0, import_react_dom.createPortal)(children, body);
+}
+function verbLive(verb) {
+	return !!verb && !verb.disabled && !verb.busy;
+}
+function scrimCancels(o) {
+	return !o.dirty && !o.locked;
+}
+function dialogKeyAction(e, o) {
+	if (e.key === "Escape") return e.defaultPrevented ? "pass" : "cancel";
+	if (e.key !== "Enter") return "pass";
+	if (e.defaultPrevented || e.composing || e.alt || e.shift) return "keep";
+	if (!verbLive(o.verb) || o.verb.noEnter) return "keep";
+	return e.mod || enterRunsVerb(e.target ?? null) ? "run" : "keep";
+}
+var stopPress = (e) => e.stopPropagation();
+function DialogTitleRow({ title, purpose, titleId, purposeId, onClose, closeId, closeLabel = "Close", className }) {
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+		className: "ui-dlg-head" + (className ? " " + className : ""),
+		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+			className: "ui-dlg-titles",
+			children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h2", {
+				id: titleId,
+				className: "ui-dlg-title",
+				children: title
+			}), purpose ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+				id: purposeId,
+				className: "ui-dlg-purpose",
+				children: purpose
+			}) : null]
+		}), onClose ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+			type: "button",
+			id: closeId,
+			className: "ui-dlg-x",
+			"aria-label": closeLabel,
+			title: "Close · Esc",
+			onClick: onClose,
+			children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+				name: "x",
+				size: 16
+			})
+		}) : null]
+	});
+}
+function Dialog({ size = "M", title, purpose, children, onCancel, verb, cancelLabel = "Cancel", cancelId, noCancel, quiet, initialFocus, className, inline, id, panelId, role = "dialog", dirty, onEscape, keepFocus, panelProps, locked }) {
+	const panel = (0, import_react.useRef)(null);
+	const uid = (0, import_react.useId)();
+	const titleId = uid + "-title";
+	const purposeId = uid + "-purpose";
+	useModalFocus(panel, initialFocus, keepFocus);
+	verb?.label;
+	quiet?.label;
+	const live = verbLive(verb);
+	const run = () => {
+		if (live) verb.onRun();
+	};
+	const onKeyDown = (e) => {
+		if (e.key === "Tab") {
+			if (!panel.current) return;
+			e.stopPropagation();
+			trapTab(e, panel.current);
+			return;
+		}
+		const act = dialogKeyAction({
+			key: e.key,
+			defaultPrevented: e.defaultPrevented,
+			composing: e.nativeEvent.isComposing,
+			alt: e.altKey,
+			shift: e.shiftKey,
+			mod: e.ctrlKey || e.metaKey,
+			target: e.target
+		}, {
+			verb,
+			locked
+		});
+		if (act === "pass") return;
+		e.stopPropagation();
+		if (act === "keep") return;
+		e.preventDefault();
+		if (act === "run") verb.onRun();
+		else if (act === "cancel" && onEscape?.() !== true && !locked) onCancel();
+	};
+	const hasFooter = !!verb || !!quiet;
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ModalPortal, {
+		inline,
+		children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+			className: "ui-dlg-layer",
+			id,
+			onPointerDown: stopPress,
+			onMouseDown: stopPress,
+			onClick: stopPress,
+			onDoubleClick: stopPress,
+			onContextMenu: stopPress,
+			children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+				className: "ui-dlg-scrim",
+				onMouseDown: scrimCancels({
+					dirty,
+					locked
+				}) ? onCancel : void 0,
+				"aria-hidden": "true"
+			}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+				...panelProps,
+				ref: panel,
+				id: panelId,
+				className: "ui-dlg ui-dlg-" + size.toLowerCase() + (className ? " " + className : ""),
+				role,
+				"aria-modal": "true",
+				"aria-labelledby": titleId,
+				"aria-describedby": purpose ? purposeId : void 0,
+				tabIndex: -1,
+				onKeyDown,
+				children: [
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)(DialogTitleRow, {
+						titleId,
+						purposeId,
+						title,
+						purpose,
+						onClose: locked ? void 0 : onCancel
+					}),
+					children != null && children !== false ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+						className: "ui-dlg-body",
+						children
+					}) : null,
+					hasFooter ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+						className: "ui-dlg-foot",
+						children: [
+							quiet ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
+								variant: "ghost",
+								className: "ui-dlg-quiet",
+								onClick: quiet.onClick,
+								children: quiet.label
+							}) : null,
+							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "ui-dlg-spacer" }),
+							noCancel ? null : /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
+								id: cancelId,
+								variant: "secondary",
+								className: "ui-dlg-cancel",
+								onClick: onCancel,
+								children: cancelLabel
+							}),
+							verb ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(Button, {
+								id: verb.id,
+								title: verb.title,
+								variant: verb.danger ? "danger" : "primary",
+								className: "ui-dlg-verb",
+								disabled: verb.disabled || verb.busy,
+								"aria-busy": verb.busy || void 0,
+								"aria-keyshortcuts": verb.noEnter ? void 0 : "Enter",
+								onClick: run,
+								children: [verb.label, verb.noEnter ? null : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("kbd", {
+									className: "ui-dlg-kbd",
+									"aria-hidden": "true",
+									children: "Enter"
+								})]
+							}) : null
+						]
+					}) : null
+				]
+			})]
+		})
+	});
+}
+//#endregion
+//#region src/components/ui/Confirm.tsx
+var KEEP_IT = "Keep it";
+function Confirm({ title, body, verb, onConfirm, onCancel, destructive, keepLabel = KEEP_IT, children, initialFocus, inline, busy, disabled, id, panelId, role = "alertdialog", quiet }) {
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Dialog, {
+		size: "S",
+		className: "ui-confirm",
+		title,
+		purpose: body,
+		onCancel,
+		cancelLabel: keepLabel,
+		verb: {
+			label: verb,
+			onRun: onConfirm,
+			danger: destructive,
+			noEnter: destructive,
+			busy,
+			disabled
+		},
+		initialFocus,
+		inline,
+		id,
+		panelId,
+		role,
+		quiet,
+		children
+	});
+}
+//#endregion
 //#region src/components/behaviors/cardModel.ts
 function watchSessionOf(plan) {
 	return plan.run_session || latestRun(plan)?.session || "";
@@ -47352,7 +47582,7 @@ async function copyPaste(e, text, copy = copyText) {
 	e.preventDefault?.();
 	return await copy(text) ? "copied" : "failed";
 }
-var stop$4 = (e) => e.stopPropagation();
+var stop$5 = (e) => e.stopPropagation();
 function PasteBox({ text }) {
 	const [state, setState] = (0, import_react.useState)("");
 	(0, import_react.useEffect)(() => {
@@ -47365,10 +47595,10 @@ function PasteBox({ text }) {
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
 		className: "vc-paste",
 		"data-no-drag": true,
-		onMouseDown: stop$4,
-		onPointerDown: stop$4,
-		onClick: stop$4,
-		onDoubleClick: stop$4,
+		onMouseDown: stop$5,
+		onPointerDown: stop$5,
+		onClick: stop$5,
+		onDoubleClick: stop$5,
 		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("code", {
 			className: "vc-paste-text",
 			children: value
@@ -48099,18 +48329,19 @@ function BehaviorsCard({ plan, onClose, compact, flightStep, expanded, onFixInSe
 				})]
 			}) : null,
 			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(FailedSteps, { steps: s.failedSteps }),
-			confirmDelete ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(InlineConfirm, {
+			confirmDelete ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Confirm, {
 				title: "Delete these steps?",
 				body: "Their results go too" + (running ? ", and the Verify under way stops." : "."),
-				confirmLabel: "Delete",
-				cancelLabel: "Keep them",
+				verb: "Delete steps",
+				keepLabel: "Keep them",
 				busy: busy === "delete",
 				onConfirm: () => void withBusy("delete", async () => {
 					await removePlan(plan, { watchSession: watch });
 					setConfirmDelete(false);
 					onClose?.();
 				}),
-				onCancel: () => setConfirmDelete(false)
+				onCancel: () => setConfirmDelete(false),
+				destructive: true
 			}) : null,
 			steps.length ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("ol", {
 				className: "bh-rows sky-own-scroll",
@@ -48167,7 +48398,7 @@ function useNow(ms) {
 }
 //#endregion
 //#region src/components/OverflowMenu.tsx
-var stop$3 = (e) => e.stopPropagation();
+var stop$4 = (e) => e.stopPropagation();
 var GROUP_CLASS = /(^|\s)skl-mi-group(\s|$)/;
 function overflowEntries(items) {
 	const out = [];
@@ -48200,10 +48431,10 @@ function OverflowMenu({ label, items }) {
 		})
 	}), m.open && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 		style: { display: "contents" },
-		onClick: stop$3,
-		onMouseDown: stop$3,
-		onPointerDown: stop$3,
-		onDoubleClick: stop$3,
+		onClick: stop$4,
+		onMouseDown: stop$4,
+		onPointerDown: stop$4,
+		onDoubleClick: stop$4,
 		children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Menu, {
 			...m.menuProps,
 			label,
@@ -48211,6 +48442,26 @@ function OverflowMenu({ label, items }) {
 			entries: overflowEntries(items)
 		})
 	})] });
+}
+//#endregion
+//#region src/components/flights/DialogIsland.tsx
+var stop$3 = (e) => e.stopPropagation();
+function DialogIsland({ children }) {
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+		className: "sky-dialog-island",
+		style: { display: "contents" },
+		onPointerDown: stop$3,
+		onPointerUp: stop$3,
+		onMouseDown: stop$3,
+		onMouseUp: stop$3,
+		onClick: stop$3,
+		onDoubleClick: stop$3,
+		onContextMenu: stop$3,
+		onKeyDown: stop$3,
+		onKeyUp: stop$3,
+		onWheel: stop$3,
+		children
+	});
 }
 //#endregion
 //#region src/lib/stopRisk.ts
@@ -53382,37 +53633,24 @@ function FlywayCanvas(p) {
 					},
 					onClose: closeMenu
 				}),
-				rewind && rewindNode && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-					className: "fl-rewind",
-					style: {
-						left: rewind.x,
-						top: rewind.y
-					},
-					"data-no-drag": true,
-					onPointerDown: (e) => e.stopPropagation(),
-					onClick: (e) => e.stopPropagation(),
-					onKeyDown: (e) => {
-						if (e.key !== "Escape") return;
-						e.stopPropagation();
+				rewind && rewindNode && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(DialogIsland, { children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Confirm, {
+					title: "Rewind to “" + rewindNode.title + "”?",
+					body: "The worktree goes back to " + (rewindNode.receipt ? "where it was " + rewindNode.receipt : "this checkpoint") + " — work since then is lost unless it was committed somewhere else — and the route goes on from the stop after it.",
+					verb: "Rewind",
+					destructive: true,
+					busy: rewind.busy,
+					onConfirm: () => void doRewind(),
+					onCancel: () => {
+						const id = rewind.id;
 						setRewind(null);
-						boxRefs.current[rewind.id]?.focus();
+						setTimeout(() => boxRefs.current[id]?.focus(), 0);
 					},
-					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(InlineConfirm, {
-						title: "Rewind to “" + rewindNode.title + "”?",
-						body: "The worktree goes back to " + (rewindNode.receipt ? "where it was " + rewindNode.receipt : "this checkpoint") + " — work since then is lost unless it was committed somewhere else — and the route goes on from the stop after it.",
-						confirmLabel: "Rewind",
-						busy: rewind.busy,
-						onConfirm: () => void doRewind(),
-						onCancel: () => {
-							setRewind(null);
-							boxRefs.current[rewind.id]?.focus();
-						}
-					}), rewind.error && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+					children: rewind.error && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
 						className: "fl-rewind-error",
 						role: "alert",
 						children: rewind.error
-					})]
-				})
+					})
+				}) })
 			]
 		})
 	});
@@ -53902,26 +54140,24 @@ function useCancelAsk(flight) {
 	const [asking, setAsking] = (0, import_react.useState)(false);
 	const [busy, setBusy] = (0, import_react.useState)(false);
 	return {
-		node: asking && flight ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-			onClick: stop$1,
-			children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(InlineConfirm, {
-				title: "Stop this route?",
-				body: "It stops where it is. Its session, branch and work are kept.",
-				confirmLabel: "Stop the route",
-				cancelLabel: "Keep it running",
-				busy,
-				onCancel: () => setAsking(false),
-				onConfirm: async () => {
-					setBusy(true);
-					try {
-						await controlFlight(flight.id, "cancel");
-					} finally {
-						setBusy(false);
-						setAsking(false);
-					}
+		node: asking && flight ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(DialogIsland, { children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Confirm, {
+			title: flight.plan_name ? "Stop the route “" + flight.plan_name + "”?" : "Stop this route?",
+			body: "It stops where it is. Its session, branch and work are kept.",
+			verb: "Stop the route",
+			keepLabel: "Keep it running",
+			destructive: true,
+			busy,
+			onCancel: () => setAsking(false),
+			onConfirm: async () => {
+				setBusy(true);
+				try {
+					await controlFlight(flight.id, "cancel");
+				} finally {
+					setBusy(false);
+					setAsking(false);
 				}
-			})
-		}) : null,
+			}
+		}) }) : null,
 		ask: () => setAsking(true)
 	};
 }
@@ -54949,180 +55185,6 @@ function joinedSince(st, since) {
 }
 function joinable(candidates) {
 	return candidates.filter((c) => c.reachable && !c.member && (c.fleet_proto || 0) >= 1);
-}
-//#endregion
-//#region src/components/ui/Dialog.tsx
-var TABBABLE = "a[href], button:not([disabled]), input:not([disabled]):not([type=\"hidden\"]), select:not([disabled]), textarea:not([disabled]), [contenteditable=\"true\"], [tabindex]:not([tabindex=\"-1\"])";
-var FIELD = "input:not([disabled]):not([type=\"hidden\"]), select:not([disabled]), textarea:not([disabled]), [contenteditable=\"true\"]";
-function trapTarget(count, index, back) {
-	if (count === 0) return -1;
-	if (back) return index <= 0 ? count - 1 : null;
-	return index < 0 || index >= count - 1 ? 0 : null;
-}
-function enterRunsVerb(el) {
-	if (!el || !el.tagName) return true;
-	if (el.isContentEditable) return false;
-	const tag = el.tagName.toUpperCase();
-	if (tag === "BUTTON" || tag === "A" || tag === "TEXTAREA" || tag === "SELECT" || tag === "SUMMARY") return false;
-	if (tag === "INPUT") {
-		const t = (el.type || "text").toLowerCase();
-		return ![
-			"button",
-			"submit",
-			"reset",
-			"checkbox",
-			"radio",
-			"file",
-			"image",
-			"color",
-			"range"
-		].includes(t);
-	}
-	return true;
-}
-var openModals = [];
-function useModalFocus(panel, initial) {
-	(0, import_react.useEffect)(() => {
-		const el = panel.current;
-		if (!el || typeof document === "undefined") return;
-		const opener = document.activeElement;
-		openModals.push(el);
-		(initial?.current ?? el.querySelector(FIELD) ?? el).focus({ preventScroll: true });
-		const onFocusIn = (e) => {
-			if (openModals[openModals.length - 1] !== el) return;
-			if (e.target instanceof Node && !el.contains(e.target)) el.focus({ preventScroll: true });
-		};
-		document.addEventListener("focusin", onFocusIn);
-		return () => {
-			document.removeEventListener("focusin", onFocusIn);
-			const at = openModals.lastIndexOf(el);
-			if (at >= 0) openModals.splice(at, 1);
-			if (opener && opener.isConnected && typeof opener.focus === "function") opener.focus({ preventScroll: true });
-		};
-	}, []);
-}
-function trapTab(e, panel) {
-	const items = Array.from(panel.querySelectorAll(TABBABLE)).filter((n) => !n.closest("[inert]"));
-	const at = items.indexOf(document.activeElement);
-	const to = trapTarget(items.length, at, e.shiftKey);
-	if (to === null) return;
-	e.preventDefault();
-	(to < 0 ? panel : items[to]).focus();
-}
-function ModalPortal({ inline, children }) {
-	if (inline || typeof document === "undefined") return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_jsx_runtime.Fragment, { children });
-	return (0, import_react_dom.createPortal)(children, document.body);
-}
-function Dialog({ size = "M", title, purpose, children, onCancel, verb, cancelLabel = "Cancel", noCancel, quiet, initialFocus, className, inline }) {
-	const panel = (0, import_react.useRef)(null);
-	const uid = (0, import_react.useId)();
-	const titleId = uid + "-title";
-	const purposeId = uid + "-purpose";
-	useModalFocus(panel, initialFocus);
-	verb?.label;
-	quiet?.label;
-	const run = () => {
-		if (verb && !verb.disabled) verb.onRun();
-	};
-	const onKeyDown = (e) => {
-		if (e.key === "Escape") {
-			e.preventDefault();
-			e.stopPropagation();
-			onCancel();
-		} else if (e.key === "Enter") {
-			e.stopPropagation();
-			if (e.nativeEvent.isComposing || e.altKey || e.shiftKey) return;
-			const mod = e.ctrlKey || e.metaKey;
-			if (verb && !verb.disabled && !verb.noEnter && (mod || enterRunsVerb(e.target))) {
-				e.preventDefault();
-				verb.onRun();
-			}
-		} else if (e.key === "Tab" && panel.current) {
-			e.stopPropagation();
-			trapTab(e, panel.current);
-		}
-	};
-	const hasFooter = !!verb || !!quiet;
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ModalPortal, {
-		inline,
-		children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-			className: "ui-dlg-layer",
-			children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-				className: "ui-dlg-scrim",
-				onMouseDown: onCancel,
-				"aria-hidden": "true"
-			}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-				ref: panel,
-				className: "ui-dlg ui-dlg-" + size.toLowerCase() + (className ? " " + className : ""),
-				role: "dialog",
-				"aria-modal": "true",
-				"aria-labelledby": titleId,
-				"aria-describedby": purpose ? purposeId : void 0,
-				tabIndex: -1,
-				onKeyDown,
-				children: [
-					/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-						className: "ui-dlg-head",
-						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-							className: "ui-dlg-titles",
-							children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h2", {
-								id: titleId,
-								className: "ui-dlg-title",
-								children: title
-							}), purpose ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
-								id: purposeId,
-								className: "ui-dlg-purpose",
-								children: purpose
-							}) : null]
-						}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-							type: "button",
-							className: "ui-dlg-x",
-							"aria-label": "Close",
-							title: "Close · Esc",
-							onClick: onCancel,
-							children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
-								name: "x",
-								size: 16
-							})
-						})]
-					}),
-					children != null && children !== false ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-						className: "ui-dlg-body",
-						children
-					}) : null,
-					hasFooter ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-						className: "ui-dlg-foot",
-						children: [
-							quiet ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
-								variant: "ghost",
-								className: "ui-dlg-quiet",
-								onClick: quiet.onClick,
-								children: quiet.label
-							}) : null,
-							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "ui-dlg-spacer" }),
-							verb ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [noCancel ? null : /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
-								variant: "secondary",
-								className: "ui-dlg-cancel",
-								onClick: onCancel,
-								children: cancelLabel
-							}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(Button, {
-								variant: verb.danger ? "danger" : "primary",
-								className: "ui-dlg-verb",
-								disabled: verb.disabled,
-								"aria-keyshortcuts": verb.noEnter ? void 0 : "Enter",
-								onClick: run,
-								children: [verb.label, verb.noEnter ? null : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("kbd", {
-									className: "ui-dlg-kbd",
-									"aria-hidden": "true",
-									children: "Enter"
-								})]
-							})] }) : null
-						]
-					}) : null
-				]
-			})]
-		})
-	});
 }
 //#endregion
 //#region src/components/devices/AddComputer.tsx
@@ -60799,7 +60861,7 @@ function terminalFocused() {
 	const el = document.activeElement;
 	return !!(el && el.closest && el.closest(".xterm"));
 }
-var OVERLAY_SELECTOR = "[role=\"dialog\"], .modal, .dialog, .palette, [data-modal], .mf-menu";
+var OVERLAY_SELECTOR = "[role=\"dialog\"], [role=\"alertdialog\"], .modal, .dialog, .palette, [data-modal], .mf-menu";
 var POPOVER_IDS = [
 	"break-screen",
 	"prompts-menu",
@@ -63221,153 +63283,6 @@ function installViewDockTarget() {
 	};
 }
 //#endregion
-//#region src/components/Modal.tsx
-var stack$1 = [];
-var MODAL_OPEN_EVENT = "mf:modal-open";
-function backdropPress(onClose) {
-	return (e) => {
-		if (e.target === e.currentTarget) onClose();
-	};
-}
-function modalEscape(token, e, p) {
-	if (e.key !== "Escape" || e.defaultPrevented) return false;
-	let top = stack$1.length - 1;
-	while (top >= 0 && stack$1[top].passive?.()) top--;
-	if (stack$1[top] !== token) return false;
-	const spent = p.onEscape?.(e) === true;
-	if (!spent && p.closeOnEscape === false) return false;
-	e.preventDefault();
-	if (p.escapeCapture) e.stopPropagation();
-	if (!spent) p.onClose();
-	return true;
-}
-function pushModal(token) {
-	stack$1.push(token);
-	return () => {
-		const i = stack$1.lastIndexOf(token);
-		if (i >= 0) stack$1.splice(i, 1);
-	};
-}
-function Modal({ onClose, onEscape, closeOnBackdrop = true, closeOnEscape = true, escapeCapture = false, portal = false, keepFocus = false, className, children, ...rest }) {
-	const ref = (0, import_react.useRef)(null);
-	const props = (0, import_react.useRef)({
-		onClose,
-		onEscape,
-		closeOnEscape,
-		escapeCapture
-	});
-	props.current = {
-		onClose,
-		onEscape,
-		closeOnEscape,
-		escapeCapture
-	};
-	(0, import_react.useEffect)(() => {
-		const token = keepFocus ? { passive: () => !(ref.current && ref.current.contains(document.activeElement)) } : {};
-		const pop = pushModal(token);
-		window.dispatchEvent(new CustomEvent(MODAL_OPEN_EVENT));
-		const onKey = (e) => {
-			modalEscape(token, e, props.current);
-		};
-		window.addEventListener("keydown", onKey, escapeCapture);
-		const node = ref.current;
-		const prev = document.activeElement;
-		if (node && !keepFocus && !node.contains(prev)) node.focus({ preventScroll: true });
-		return () => {
-			window.removeEventListener("keydown", onKey, escapeCapture);
-			pop();
-			const now = document.activeElement;
-			if ((!now || now === document.body || (node ? node.contains(now) : false)) && prev && prev !== document.body && prev.isConnected) prev.focus({ preventScroll: true });
-		};
-	}, []);
-	const shell = /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-		...rest,
-		ref,
-		tabIndex: -1,
-		className: className ? "modal " + className : "modal",
-		onMouseDown: closeOnBackdrop ? backdropPress(onClose) : void 0,
-		children
-	});
-	return portal ? (0, import_react_dom.createPortal)(shell, document.body) : shell;
-}
-function DialogHead({ title, titleId, help, meta, actions, onClose, closeId, closeLabel, className, id }) {
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-		className: "ws-head dlg-head" + (className ? " " + className : ""),
-		id,
-		children: [
-			title != null && title !== "" && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("h2", {
-				id: titleId,
-				children: title
-			}),
-			help,
-			meta,
-			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-				className: "dlg-head-sp",
-				"aria-hidden": "true"
-			}),
-			actions,
-			onClose && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-				type: "button",
-				id: closeId,
-				className: "dlg-close",
-				title: "Close (Esc)",
-				"aria-label": closeLabel,
-				onClick: onClose,
-				children: "Close"
-			})
-		]
-	});
-}
-function tabKeyTarget$1(key, at, n) {
-	if (n <= 0) return -1;
-	if (key === "ArrowRight") return (at + 1) % n;
-	if (key === "ArrowLeft") return (at - 1 + n) % n;
-	if (key === "Home") return 0;
-	if (key === "End") return n - 1;
-	return -1;
-}
-function DialogTabs({ tabs, value, onChange, label, idPrefix, id }) {
-	const refs = (0, import_react.useRef)({});
-	const live = tabs.filter((t) => !t.disabled);
-	const onKey = (e, key) => {
-		const to = tabKeyTarget$1(e.key, live.findIndex((t) => t.key === key), live.length);
-		if (to < 0) return;
-		e.preventDefault();
-		onChange(live[to].key);
-		refs.current[live[to].key]?.focus();
-	};
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-		className: "dlg-tabs",
-		role: "tablist",
-		"aria-label": label,
-		id,
-		children: tabs.map((t) => {
-			const on = t.key === value;
-			return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
-				ref: (el) => {
-					refs.current[t.key] = el;
-				},
-				type: "button",
-				role: "tab",
-				id: t.id || idPrefix + "-tab-" + t.key,
-				"aria-selected": on,
-				"aria-controls": t.controls,
-				tabIndex: on ? 0 : -1,
-				disabled: t.disabled,
-				title: t.title,
-				className: "dlg-tab" + (on ? " active" : ""),
-				"data-tab": t.key,
-				onClick: () => onChange(t.key),
-				onKeyDown: (e) => onKey(e, t.key),
-				children: [t.label, !!t.count && t.count > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-					className: "dlg-tab-count" + (t.tone ? " tone-" + t.tone : "") + (t.tone === "attention" ? " " + NEED_YOU_COUNT_CLASS : ""),
-					children: t.count
-				})]
-			}, t.key);
-		})
-	});
-}
-//#endregion
 //#region src/extensions/ExtPaneBody.tsx
 function ExtSurfaceError({ label, error, onRetry }) {
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
@@ -63453,47 +63368,34 @@ function ExtensionDialog() {
 	}, [open, target]);
 	if (!open || !target) return null;
 	const view = extDialogView(target);
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Modal, {
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Dialog, {
+		size: "L",
 		id: "ext-dialog",
-		onClose: closeDialog,
+		panelId: "ext-dialog-panel",
+		title: view.title || view.label,
+		purpose: "From the " + view.label + " extension.",
+		onCancel: closeDialog,
 		children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-			id: "ext-dialog-panel",
-			children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-				className: "ws-head",
-				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h2", { children: view.title || view.label }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-					type: "button",
-					id: "ext-dialog-close",
-					className: "dlg-close",
-					"aria-label": "Close",
-					title: "Close",
-					onClick: closeDialog,
-					children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
-						name: "x",
-						size: 16
-					})
-				})]
-			}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-				id: "ext-dialog-body",
-				children: [
-					view.status === "loading" && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
-						className: "ext-surface-status muted",
-						children: [
-							"Loading ",
-							view.label,
-							"…"
-						]
-					}),
-					view.status === "error" && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ExtSurfaceError, {
-						label: view.label,
-						error: view.error,
-						onRetry: () => retryExtSurface(target, "dialog")
-					}),
-					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-						className: "ext-surface-mount",
-						ref: bodyRef
-					})
-				]
-			})]
+			id: "ext-dialog-body",
+			children: [
+				view.status === "loading" && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
+					className: "ext-surface-status muted",
+					children: [
+						"Loading ",
+						view.label,
+						"…"
+					]
+				}),
+				view.status === "error" && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ExtSurfaceError, {
+					label: view.label,
+					error: view.error,
+					onRetry: () => retryExtSurface(target, "dialog")
+				}),
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+					className: "ext-surface-mount",
+					ref: bodyRef
+				})
+			]
 		})
 	});
 }
@@ -69212,14 +69114,15 @@ function StopRouteButton({ id, busy, run, title = "Its session is closed — end
 		title,
 		onClick: () => setAsking(true),
 		children: "Stop the route"
-	}), asking && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(InlineConfirm, {
+	}), asking && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Confirm, {
 		title: "Stop this route?",
 		body: "It stops where it is. Its session, branch and work are kept.",
-		confirmLabel: "Stop the route",
-		cancelLabel: "Keep it running",
+		verb: "Stop the route",
+		keepLabel: "Keep it running",
 		busy,
 		onCancel: () => setAsking(false),
-		onConfirm: () => void run(() => flightAction("Stop the route", flightPath(id, "/cancel"), {}, "Route stopped")).finally(() => setAsking(false))
+		onConfirm: () => void run(() => flightAction("Stop the route", flightPath(id, "/cancel"), {}, "Route stopped")).finally(() => setAsking(false)),
+		destructive: true
 	})] });
 }
 function RouteMain({ w, row, shown, full, gone }) {
@@ -74949,96 +74852,81 @@ function SkyGuideBody({ start, onClose, portal }) {
 		setAt(next.id);
 		e.currentTarget.querySelector(`[data-section="${next.id}"]`)?.focus();
 	};
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Modal, {
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Dialog, {
+		size: "L",
 		id: "sky-guide",
-		className: "sky-guide-modal",
-		onClose,
-		portal,
-		role: "dialog",
-		"aria-modal": "true",
-		"aria-labelledby": "sky-guide-title",
+		panelId: "sky-guide-card",
+		className: "sky-guide-dlg",
+		inline: !portal,
+		title: "Learn the Overview",
+		purpose: "What each part is for and how to use it, one section at a time.",
+		onCancel: onClose,
 		children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-			className: "sky-guide",
-			children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("header", {
-				className: "sky-guide-head",
-				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h2", {
-					id: "sky-guide-title",
-					children: "Learn the Overview"
-				}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+			className: "sky-guide-body",
+			children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("nav", {
+				className: "sky-guide-nav",
+				"aria-label": "Sections",
+				onKeyDown: onNavKey,
+				children: SKY_GUIDE_SECTIONS.map((s, n) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
 					type: "button",
-					className: "fl-icon-btn sky-guide-x",
-					"aria-label": "Close the guide",
-					title: "Close (Esc)",
-					onClick: onClose,
-					children: "×"
-				})]
-			}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-				className: "sky-guide-body",
-				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("nav", {
-					className: "sky-guide-nav",
-					"aria-label": "Sections",
-					onKeyDown: onNavKey,
-					children: SKY_GUIDE_SECTIONS.map((s, n) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
-						type: "button",
-						"data-section": s.id,
-						className: "fl-stopmenu-item sky-guide-nav-item" + (s.id === at ? " on" : ""),
-						"aria-current": s.id === at ? "true" : void 0,
-						onClick: () => setAt(s.id),
-						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-							className: "sky-guide-n",
-							children: n + 1
-						}), s.title]
-					}, s.id))
-				}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("section", {
-					className: "sky-guide-page",
-					"aria-labelledby": "sky-guide-page-title",
-					"data-section": at,
-					children: [
-						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h3", {
-							id: "sky-guide-page-title",
-							children: title
-						}),
-						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-							className: "sky-guide-sketch",
-							children: SKETCHES[at]
-						}),
-						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-							className: "sky-guide-words",
-							children: WORDS[at]
-						}),
-						/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-							className: "sky-guide-foot",
-							children: [
-								/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-									type: "button",
-									className: "test-btn",
-									disabled: k === 0,
-									onClick: () => setAt(SKY_GUIDE_SECTIONS[k - 1].id),
-									children: "Back"
-								}),
-								/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
-									className: "muted",
-									children: [
-										k + 1,
-										" of ",
-										SKY_GUIDE_SECTIONS.length
-									]
-								}),
-								k < SKY_GUIDE_SECTIONS.length - 1 ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
-									type: "button",
-									className: "btn-primary",
-									onClick: () => setAt(SKY_GUIDE_SECTIONS[k + 1].id),
-									children: ["Next: ", SKY_GUIDE_SECTIONS[k + 1].title]
-								}) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-									type: "button",
-									className: "btn-primary",
-									onClick: onClose,
-									children: "Done"
-								})
-							]
-						})
-					]
-				})]
+					"data-section": s.id,
+					className: "fl-stopmenu-item sky-guide-nav-item" + (s.id === at ? " on" : ""),
+					"aria-current": s.id === at ? "true" : void 0,
+					onClick: () => setAt(s.id),
+					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+						className: "sky-guide-n",
+						children: n + 1
+					}), s.title]
+				}, s.id))
+			}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("section", {
+				className: "sky-guide-page",
+				"aria-labelledby": "sky-guide-page-title",
+				"data-section": at,
+				children: [
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h3", {
+						id: "sky-guide-page-title",
+						children: title
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+						className: "sky-guide-sketch",
+						children: SKETCHES[at]
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+						className: "sky-guide-words",
+						children: WORDS[at]
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+						className: "sky-guide-foot",
+						children: [
+							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+								type: "button",
+								className: "test-btn",
+								disabled: k === 0,
+								onClick: () => setAt(SKY_GUIDE_SECTIONS[k - 1].id),
+								children: "Back"
+							}),
+							/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+								className: "muted",
+								children: [
+									k + 1,
+									" of ",
+									SKY_GUIDE_SECTIONS.length
+								]
+							}),
+							k < SKY_GUIDE_SECTIONS.length - 1 ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+								type: "button",
+								className: "btn-primary",
+								onClick: () => setAt(SKY_GUIDE_SECTIONS[k + 1].id),
+								children: ["Next: ", SKY_GUIDE_SECTIONS[k + 1].title]
+							}) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+								type: "button",
+								className: "btn-primary",
+								onClick: onClose,
+								children: "Done"
+							})
+						]
+					})
+				]
 			})]
 		})
 	});
@@ -75592,79 +75480,50 @@ function WhatsNew() {
 	if (!shown || !shown.length) return null;
 	const { big, small } = splitEntries(shown);
 	const many = big.length > 1;
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Modal, {
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(Dialog, {
+		size: "M",
 		id: "whats-new",
-		portal: true,
-		role: "dialog",
-		"aria-modal": "true",
-		"aria-labelledby": "wn-title",
-		onClose: closeWhatsNew,
-		children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-			className: "wn-card",
+		title: whatsNewTitle(shown),
+		purpose: "The big changes in this release, and a way to try each one.",
+		onCancel: closeWhatsNew,
+		verb: {
+			label: "Got it",
+			onRun: closeWhatsNew
+		},
+		noCancel: true,
+		quiet: {
+			label: "Finding MindFlock useful? A star on GitHub helps.",
+			onClick: () => window.open(STAR_URL, "_blank", "noreferrer")
+		},
+		children: [(big.length ? big : small.slice(0, 1)).map((r) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("section", {
+			className: "wn-release",
 			children: [
-				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-					type: "button",
-					className: "wn-x",
-					"aria-label": "Close",
-					title: "Close",
-					onClick: closeWhatsNew,
-					children: "×"
+				many && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("h3", {
+					className: "wn-version",
+					children: r.version
 				}),
-				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h2", {
-					className: "wn-title",
-					id: "wn-title",
-					children: whatsNewTitle(shown)
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+					className: "wn-headline",
+					children: r.headline
 				}),
-				/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-					className: "wn-body",
-					children: [(big.length ? big : small.slice(0, 1)).map((r) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("section", {
-						className: "wn-release",
-						children: [
-							many && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("h3", {
-								className: "wn-version",
-								children: r.version
-							}),
-							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
-								className: "wn-headline",
-								children: r.headline
-							}),
-							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("ul", {
-								className: "wn-features",
-								children: r.features.map((f) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)(FeatureRow, { f }, f.title))
-							})
-						]
-					}, r.version)), big.length > 0 && small.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("details", {
-						className: "wn-also",
-						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("summary", { children: "Also in this release" }), small.map((r) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("section", {
-							className: "wn-release",
-							children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h4", {
-								className: "wn-version",
-								children: r.version
-							}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("ul", {
-								className: "wn-features",
-								children: r.features.map((f) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)(FeatureRow, { f }, f.title))
-							})]
-						}, r.version))]
-					})]
-				}),
-				/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-					className: "wn-actions",
-					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("a", {
-						className: "wn-star",
-						href: STAR_URL,
-						target: "_blank",
-						rel: "noreferrer",
-						children: "Finding MindFlock useful? A star on GitHub helps."
-					}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-						type: "button",
-						className: "btn btn-primary wn-got-it",
-						onClick: closeWhatsNew,
-						autoFocus: true,
-						children: "Got it"
-					})]
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("ul", {
+					className: "wn-features",
+					children: r.features.map((f) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)(FeatureRow, { f }, f.title))
 				})
 			]
-		})
+		}, r.version)), big.length > 0 && small.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("details", {
+			className: "wn-also",
+			children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("summary", { children: "Also in this release" }), small.map((r) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("section", {
+				className: "wn-release",
+				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h4", {
+					className: "wn-version",
+					children: r.version
+				}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("ul", {
+					className: "wn-features",
+					children: r.features.map((f) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)(FeatureRow, { f }, f.title))
+				})]
+			}, r.version))]
+		})]
 	});
 }
 //#endregion
@@ -90650,168 +90509,157 @@ function PastSessionDialog() {
 		}
 	};
 	const open = hit?.open;
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Modal, {
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(Dialog, {
+		size: "L",
 		id: "past-session",
-		portal: true,
-		onClose: closePastSession,
-		role: "dialog",
-		"aria-label": "Past session " + title,
-		children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-			className: "modal-content past-session",
-			children: [
-				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h2", {
-					className: "past-title",
-					children: title
-				}),
-				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
-					className: "past-meta muted",
-					children: [
-						hit?.repo || (src?.repo ? src.repo.split("/").filter(Boolean).pop() : ""),
-						hit?.branch || src?.branch,
-						hit?.provider || src?.provider,
-						hit ? ageText$1(hit.updated_at) : ""
-					].filter(Boolean).join(" · ")
-				}),
-				hit && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
-					className: "past-snippet",
-					children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Snippet$1, { hit })
-				}),
-				open && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-					className: "past-open",
-					children: [
-						open.kind === "select" && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-							className: "btn btn-primary btn-sm",
-							type: "button",
-							onClick: () => {
-								closePastSession();
-								selectSession(open.title);
-							},
-							children: "Open session"
-						}),
-						open.kind === "reopen" && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-							className: "btn btn-primary btn-sm",
-							type: "button",
-							disabled: busy || open.exists === false,
-							onClick: () => void reopen(open.closed_id),
-							children: "Reopen"
-						}),
-						open.kind === "resume" && open.command && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-							className: "btn btn-secondary btn-sm",
-							type: "button",
-							title: (open.folder ? "cd " + open.folder + " && " : "") + open.command,
-							onClick: () => void copyText((open.folder ? "cd " + JSON.stringify(open.folder) + " && " : "") + open.command).then((ok) => toast(ok ? "Resume command copied" : "Couldn't copy")),
-							children: "Copy resume command"
-						}),
-						open.kind === "reopen" && open.exists === false && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-							className: "muted",
-							children: " Its folder is gone; continue it in a new session instead."
-						})
-					]
-				}),
-				/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-					className: "past-handoff",
-					children: [
-						/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-							className: "past-handoff-head",
-							children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("strong", {
-								title: CONTINUE_TITLE,
-								children: CONTINUE_LABEL
-							}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-								className: "past-forms",
-								role: "radiogroup",
-								"aria-label": "Prompt length",
-								children: ["focused", "full"].map((f) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-									type: "button",
-									role: "radio",
-									"aria-checked": form === f,
-									className: "past-form-opt" + (form === f ? " active" : ""),
-									onClick: () => setForm(f),
-									children: f === "focused" ? "Short" : "Full"
-								}, f))
-							})]
-						}),
-						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
-							className: "muted past-help",
-							children: "The task, what was done, what is still open and the files it touched. The old conversation is quoted as history, not orders. Edit it before you send it if you like."
-						}),
-						error ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
-							className: "error",
-							children: error
-						}) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("textarea", {
-							className: "past-prompt",
-							"aria-label": "Prompt for the new session",
-							value: loading && !prompt ? "Writing the prompt…" : prompt,
-							readOnly: loading,
-							onChange: (e) => setPrompt(e.target.value),
-							spellCheck: false
-						}),
-						handoff && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
-							className: "muted past-count",
-							children: [
-								prompt.length.toLocaleString(),
-								" characters",
-								src && !src.folder_exists && src.repo ? " · its folder is gone: the new session gets a fresh worktree" : ""
-							]
-						}),
-						memoryAsk && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
-							className: "past-memory",
-							children: [
-								memoryAsk,
-								" ",
-								/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-									className: "btn btn-secondary btn-sm",
-									type: "button",
-									disabled: busy,
-									onClick: () => void start(true),
-									children: "Start anyway"
-								})
-							]
-						}),
-						/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-							className: "past-actions",
-							children: [
-								/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-									className: "btn btn-ghost",
-									type: "button",
-									disabled: !prompt || loading,
-									onClick: () => void copyText(prompt).then((ok) => toast(ok ? "Prompt copied" : "Couldn't copy")),
-									children: "Copy"
-								}),
-								/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-									className: "btn btn-secondary past-close",
-									type: "button",
-									onClick: closePastSession,
-									children: "Close"
-								}),
-								/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
-									className: "past-agent",
-									children: [
-										"in",
-										" ",
-										/* @__PURE__ */ (0, import_jsx_runtime.jsx)("select", {
-											value: agent,
-											onChange: (e) => setAgent(e.target.value),
-											"aria-label": "Agent for the new session",
-											children: [...new Set([agent, ...agents].filter(Boolean))].map((a) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
-												value: a,
-												children: a
-											}, a))
-										})
-									]
-								}),
-								/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-									type: "button",
-									className: "btn btn-primary",
-									disabled: !prompt || loading || busy || !src || !src.folder_exists && !src.repo,
-									onClick: () => void start(false),
-									children: "Start new session"
-								})
-							]
-						})
-					]
-				})
-			]
-		})
+		className: "past-session",
+		title,
+		purpose: "Go back to it, or continue it in a new session.",
+		onCancel: closePastSession,
+		dirty: !!handoff && prompt !== handoff.prompt,
+		verb: {
+			label: "Start new session",
+			onRun: () => void start(false),
+			disabled: !prompt || loading || !src || !src.folder_exists && !src.repo,
+			busy
+		},
+		children: [
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+				className: "past-meta muted",
+				children: [
+					hit?.repo || (src?.repo ? src.repo.split("/").filter(Boolean).pop() : ""),
+					hit?.branch || src?.branch,
+					hit?.provider || src?.provider,
+					hit ? ageText$1(hit.updated_at) : ""
+				].filter(Boolean).join(" · ")
+			}),
+			hit && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+				className: "past-snippet",
+				children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Snippet$1, { hit })
+			}),
+			open && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+				className: "past-open",
+				children: [
+					open.kind === "select" && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+						className: "btn btn-primary btn-sm",
+						type: "button",
+						onClick: () => {
+							closePastSession();
+							selectSession(open.title);
+						},
+						children: "Open session"
+					}),
+					open.kind === "reopen" && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+						className: "btn btn-primary btn-sm",
+						type: "button",
+						disabled: busy || open.exists === false,
+						onClick: () => void reopen(open.closed_id),
+						children: "Reopen"
+					}),
+					open.kind === "resume" && open.command && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+						className: "btn btn-secondary btn-sm",
+						type: "button",
+						title: (open.folder ? "cd " + open.folder + " && " : "") + open.command,
+						onClick: () => void copyText((open.folder ? "cd " + JSON.stringify(open.folder) + " && " : "") + open.command).then((ok) => toast(ok ? "Resume command copied" : "Couldn't copy")),
+						children: "Copy resume command"
+					}),
+					open.kind === "reopen" && open.exists === false && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+						className: "muted",
+						children: " Its folder is gone; continue it in a new session instead."
+					})
+				]
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+				className: "past-handoff",
+				children: [
+					/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+						className: "past-handoff-head",
+						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("strong", {
+							title: CONTINUE_TITLE,
+							children: CONTINUE_LABEL
+						}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+							className: "past-forms",
+							role: "radiogroup",
+							"aria-label": "Prompt length",
+							children: ["focused", "full"].map((f) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+								type: "button",
+								role: "radio",
+								"aria-checked": form === f,
+								className: "past-form-opt" + (form === f ? " active" : ""),
+								onClick: () => setForm(f),
+								children: f === "focused" ? "Short" : "Full"
+							}, f))
+						})]
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+						className: "muted past-help",
+						children: "The task, what was done, what is still open and the files it touched. The old conversation is quoted as history, not orders. Edit it before you send it if you like."
+					}),
+					error ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+						className: "error",
+						role: "alert",
+						children: error
+					}) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("textarea", {
+						className: "past-prompt",
+						"aria-label": "Prompt for the new session",
+						value: loading && !prompt ? "Writing the prompt…" : prompt,
+						readOnly: loading,
+						onChange: (e) => setPrompt(e.target.value),
+						spellCheck: false
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+						className: "past-actions",
+						children: [
+							handoff && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+								className: "muted past-count",
+								children: [
+									prompt.length.toLocaleString(),
+									" characters",
+									src && !src.folder_exists && src.repo ? " · its folder is gone: the new session gets a fresh worktree" : ""
+								]
+							}),
+							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+								className: "btn btn-ghost btn-sm past-copy",
+								type: "button",
+								disabled: !prompt || loading,
+								onClick: () => void copyText(prompt).then((ok) => toast(ok ? "Prompt copied" : "Couldn't copy")),
+								children: "Copy"
+							}),
+							/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
+								className: "past-agent",
+								children: [
+									"Start it in",
+									" ",
+									/* @__PURE__ */ (0, import_jsx_runtime.jsx)("select", {
+										value: agent,
+										onChange: (e) => setAgent(e.target.value),
+										"aria-label": "Agent for the new session",
+										children: [...new Set([agent, ...agents].filter(Boolean))].map((a) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
+											value: a,
+											children: a
+										}, a))
+									})
+								]
+							})
+						]
+					}),
+					memoryAsk && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
+						className: "past-memory",
+						children: [
+							memoryAsk,
+							" ",
+							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+								className: "btn btn-secondary btn-sm",
+								type: "button",
+								disabled: busy,
+								onClick: () => void start(true),
+								children: "Start anyway"
+							})
+						]
+					})
+				]
+			})
+		]
 	});
 }
 //#endregion
@@ -93699,6 +93547,22 @@ function describeConnectionTest(r) {
 }
 //#endregion
 //#region src/components/dialogs/AgentSignIn.tsx
+function useEscapeFirst(layerId, onEscape) {
+	const fn = (0, import_react.useRef)(onEscape);
+	fn.current = onEscape;
+	(0, import_react.useEffect)(() => {
+		const onKey = (e) => {
+			if (e.key !== "Escape" || e.defaultPrevented || e.isComposing) return;
+			const layer = document.getElementById(layerId);
+			if (!layer || !(e.target instanceof Node) || !layer.contains(e.target)) return;
+			e.preventDefault();
+			e.stopPropagation();
+			fn.current();
+		};
+		window.addEventListener("keydown", onKey, true);
+		return () => window.removeEventListener("keydown", onKey, true);
+	}, [layerId]);
+}
 function signInTarget(c) {
 	if (!c || c.id !== "agent-auth" || c.status !== "warn") return null;
 	if (!c.cmd || !c.provider) return null;
@@ -93842,46 +93706,41 @@ function SignInWindow({ provider, profile, onClose }) {
 		closeRef.current();
 	};
 	const status = same.length ? sameAccountText(same) : signedIn ? who ? "Signed in as " + who + ". You can close this window." : "Signed in. You can close this window." : state === "disconnected" ? "The terminal closed. If you didn't finish, close this and try again." : termStateText(state);
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Modal, {
+	useEscapeFirst("signin-dialog", () => void close());
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(Dialog, {
+		size: "L",
 		id: "signin-dialog",
-		role: "dialog",
-		"aria-modal": "true",
-		portal: true,
-		escapeCapture: true,
-		onClose: () => void close(),
-		children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-			className: "prov-login-panel",
-			children: [
-				/* @__PURE__ */ (0, import_jsx_runtime.jsx)(DialogHead, {
-					title: "Sign in to " + agentDisplayName(provider) + (profile ? " (" + profile + ")" : ""),
-					meta: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
-						className: signedIn && !same.length ? "signin-ok" : "muted",
-						id: "signin-status",
-						role: "status",
-						children: [signedIn && !same.length && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
-							name: "check",
-							size: 12
-						}), " "] }), status]
-					}),
-					actions: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-						type: "button",
-						id: "signin-close",
-						className: "dlg-close" + (signedIn ? " signin-done" : ""),
-						onClick: () => void close(),
-						children: signedIn ? "Done" : "Close"
-					})
-				}),
-				!signedIn && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("ol", {
-					className: "signin-steps muted",
-					id: "signin-steps",
-					children: signInSteps(provider).map((t) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("li", { children: t }, t))
-				}),
-				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-					className: "prov-login-term login-term-dark",
-					ref: hostRef
-				})
-			]
-		})
+		className: "prov-login-panel",
+		title: "Sign in to " + agentDisplayName(provider) + (profile ? " (" + profile + ")" : ""),
+		purpose: "The agent's own sign-in runs in the terminal below. Closing this window ends it.",
+		onCancel: () => void close(),
+		verb: {
+			id: "signin-close",
+			label: "Done",
+			onRun: () => void close(),
+			disabled: !signedIn,
+			title: signedIn ? void 0 : "Sign in through the terminal first"
+		},
+		children: [
+			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
+				className: signedIn && !same.length ? "signin-ok" : "muted",
+				id: "signin-status",
+				role: "status",
+				children: [signedIn && !same.length && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+					name: "check",
+					size: 12
+				}), " "] }), status]
+			}),
+			!signedIn && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("ol", {
+				className: "signin-steps muted",
+				id: "signin-steps",
+				children: signInSteps(provider).map((t) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("li", { children: t }, t))
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+				className: "prov-login-term login-term-dark",
+				ref: hostRef
+			})
+		]
 	});
 }
 function AgentSignIn({ provider, profile, label, onDone, className, dataTour, primary }) {
@@ -94940,64 +94799,51 @@ function InstallWindow({ steps, onClose, onDone, onSignIn }) {
 	const noTerm = terminalFailed(state, exit, run !== null, closedAt === null ? 0 : now - closedAt);
 	const agent = installedAgent(planned);
 	const status = exit === 0 ? installedMessage(planned) : exit !== null ? "Some steps failed — scroll up to see which" : noTerm ? run ? "The terminal closed." : "Couldn't open the terminal." : state === "streaming" ? installProgress(planned, secs) : termStateText(state);
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Modal, {
+	useEscapeFirst("install-dialog", () => void close());
+	const next = exit !== 0 ? void 0 : agent ? {
+		id: "install-signin",
+		label: "Sign in to " + agentName(agent),
+		onRun: () => onSignIn(agent)
+	} : {
+		id: "install-done",
+		label: "Done",
+		onRun: () => void close()
+	};
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(Dialog, {
+		size: "L",
 		id: "install-dialog",
-		role: "dialog",
-		"aria-modal": "true",
-		portal: true,
-		escapeCapture: true,
-		onClose: () => void close(),
-		children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-			className: "prov-login-panel",
-			children: [
-				/* @__PURE__ */ (0, import_jsx_runtime.jsx)(DialogHead, {
-					title: "Install missing tools",
-					meta: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
-						className: exit === 0 ? "signin-ok" : "muted",
-						id: "install-status",
-						role: "status",
-						children: [
-							exit === 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
-								name: "check",
-								size: 12
-							}),
-							exit !== null && exit !== 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
-								name: "st-failed",
-								size: 12
-							}), " "] }),
-							status
-						]
+		className: "prov-login-panel",
+		title: "Install missing tools",
+		purpose: "The installer runs in the terminal below. It keeps going if you close this window.",
+		onCancel: () => void close(),
+		verb: next,
+		noCancel: true,
+		children: [
+			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
+				className: exit === 0 ? "signin-ok" : "muted",
+				id: "install-status",
+				role: "status",
+				children: [
+					exit === 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+						name: "check",
+						size: 12
 					}),
-					onClose: () => void close(),
-					closeId: "install-close"
-				}),
-				exit === 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-					className: "install-next",
-					id: "install-next",
-					children: agent ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
-						type: "button",
-						className: "btn btn-primary",
-						id: "install-signin",
-						onClick: () => onSignIn(agent),
-						children: ["Sign in to ", agentName(agent)]
-					}) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-						type: "button",
-						className: "btn btn-primary",
-						id: "install-done",
-						onClick: () => void close(),
-						children: "Done"
-					})
-				}),
-				(slow || noTerm || exit !== null && exit !== 0) && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ManualFallback, {
-					cmds,
-					lead: noTerm ? "Run this in your own terminal instead:" : slow ? "Taking a while — it may be stuck on the network. It keeps trying; or run this in your own terminal:" : "Didn't finish. Run this in your own terminal instead:"
-				}),
-				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-					className: "prov-login-term login-term-dark",
-					ref: hostRef
-				})
-			]
-		})
+					exit !== null && exit !== 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+						name: "st-failed",
+						size: 12
+					}), " "] }),
+					status
+				]
+			}),
+			(slow || noTerm || exit !== null && exit !== 0) && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ManualFallback, {
+				cmds,
+				lead: noTerm ? "Run this in your own terminal instead:" : slow ? "Taking a while — it may be stuck on the network. It keeps trying; or run this in your own terminal:" : "Didn't finish. Run this in your own terminal instead:"
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+				className: "prov-login-term login-term-dark",
+				ref: hostRef
+			})
+		]
 	});
 }
 function useRunningInstall(active, onFinished) {
@@ -95396,63 +95242,48 @@ function GuestLinks() {
 					]
 				})]
 			}),
-			pickOpen && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Modal, {
+			pickOpen && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(Dialog, {
+				size: "M",
 				id: "peer-guests-pick",
-				role: "dialog",
-				"aria-modal": "true",
-				portal: true,
-				onClose: cancelPick,
-				children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("form", {
-					id: "peer-guests-pick-form",
-					onSubmit: (e) => {
-						e.preventDefault();
+				panelId: "peer-guests-pick-form",
+				title: "Which sessions?",
+				purpose: "The guest works in the sessions you tick, under the names you see here.",
+				onCancel: cancelPick,
+				cancelId: "peer-guests-cancel",
+				dirty: picked.size > 0,
+				verb: {
+					id: "peer-guests-create",
+					label: busy ? "Making…" : "Make a link",
+					onRun: () => {
 						if (picked.size > 0 && understood) create();
 					},
-					children: [
-						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h2", { children: "Which sessions?" }),
-						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
-							className: "set-hint",
-							children: "The guest works in the sessions you tick, under the names you see here. Workers aren't listed — they always come with the session that started them, whether they exist now or get spawned later. They pick their own name when they open the link; that's the pill you'll see them as."
+					disabled: busy || picked.size === 0 || !understood,
+					busy,
+					title: picked.size === 0 ? "Tick at least one session" : void 0
+				},
+				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+					className: "set-hint",
+					children: "Workers aren't listed — they always come with the session that started them, whether they exist now or get spawned later. They pick their own name when they open the link; that's the pill you'll see them as."
+				}), sessions.length === 0 ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+					className: "set-hint",
+					children: "Start a session first — a link opens sessions that exist."
+				}) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("ul", {
+					className: "peer-guest-pick",
+					children: sessions.map((s) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("li", { children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", { children: [
+						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
+							type: "checkbox",
+							checked: picked.has(s.title),
+							onChange: () => toggle(s.title),
+							"data-session": s.title
 						}),
-						sessions.length === 0 ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+						" ",
+						displayName(s.title),
+						s.branch && s.branch !== s.title ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
 							className: "set-hint",
-							children: "Start a session first — a link opens sessions that exist."
-						}) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("ul", {
-							className: "peer-guest-pick",
-							children: sessions.map((s) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("li", { children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", { children: [
-								/* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
-									type: "checkbox",
-									checked: picked.has(s.title),
-									onChange: () => toggle(s.title),
-									"data-session": s.title
-								}),
-								" ",
-								displayName(s.title),
-								s.branch && s.branch !== s.title ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
-									className: "set-hint",
-									children: [" · ", s.branch]
-								}) : null
-							] }) }, s.title))
-						}),
-						/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-							className: "modal-actions",
-							children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-								className: "btn btn-secondary",
-								type: "button",
-								id: "peer-guests-cancel",
-								onClick: cancelPick,
-								children: "Cancel"
-							}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-								type: "submit",
-								className: "btn-primary",
-								id: "peer-guests-create",
-								disabled: busy || picked.size === 0 || !understood,
-								title: picked.size === 0 ? "Tick at least one session" : void 0,
-								children: busy ? "Making…" : "Make a link"
-							})]
-						})
-					]
-				})
+							children: [" · ", s.branch]
+						}) : null
+					] }) }, s.title))
+				})]
 			}),
 			needsInstall && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 				className: "peer-needs",
@@ -95552,12 +95383,13 @@ function GuestLinks() {
 							onClick: () => setConfirmRevoke(l.id),
 							children: "Revoke…"
 						}),
-						confirmRevoke === l.id && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(InlineConfirm, {
+						confirmRevoke === l.id && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Confirm, {
 							id: "peer-guests-revoke-confirm",
-							title: "Revoke this guest link?",
-							body: "Whoever has it loses access.",
-							confirmLabel: busy ? "Revoking…" : "Revoke",
+							title: "Revoke the guest link for " + (l.name || l.label || "a guest not in yet") + "?",
+							body: "Whoever has it loses access. Your sessions stay as they are; make a new link to let them back in.",
+							verb: busy ? "Revoking…" : "Revoke link",
 							busy,
+							destructive: true,
 							onConfirm: () => void revoke(l.id),
 							onCancel: () => setConfirmRevoke(null)
 						})
@@ -96934,7 +96766,7 @@ function PanesMenu() {
 		})
 	})] });
 }
-function tabKeyTarget(key, at, n) {
+function tabKeyTarget$1(key, at, n) {
 	if (n <= 0) return null;
 	if (key === "ArrowRight") return (at + 1) % n;
 	if (key === "ArrowLeft") return (at - 1 + n) % n;
@@ -96986,7 +96818,7 @@ function LoopTabs({ ctx, folded }) {
 	const onKeyDown = (e) => {
 		const els = Array.from(ref.current?.querySelectorAll("[role=\"tab\"]") || []);
 		const at = els.indexOf(document.activeElement);
-		const to = tabKeyTarget(e.key, at < 0 ? 0 : at, els.length);
+		const to = tabKeyTarget$1(e.key, at < 0 ? 0 : at, els.length);
 		if (to === null) return;
 		e.preventDefault();
 		els[to].focus();
@@ -99643,27 +99475,6 @@ async function expectBackgroundJob(title, jobId, secs) {
 	return true;
 }
 //#endregion
-//#region src/components/ui/Confirm.tsx
-var KEEP_IT = "Keep it";
-function Confirm({ title, body, verb, onConfirm, onCancel, destructive, keepLabel = KEEP_IT, children, initialFocus, inline }) {
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Dialog, {
-		size: "S",
-		className: "ui-confirm",
-		title,
-		purpose: body,
-		onCancel,
-		cancelLabel: keepLabel,
-		verb: {
-			label: verb,
-			onRun: onConfirm,
-			danger: destructive
-		},
-		initialFocus,
-		inline,
-		children
-	});
-}
-//#endregion
 //#region src/components/sidebar/SessionMenu.tsx
 function endingLabel(kind) {
 	return kind === "closing" ? "Closing…" : "Deleting…";
@@ -102247,31 +102058,14 @@ function DeviceHeader(props) {
 			flagged: !!props.action,
 			title: props.note ? props.note + " — more" : void 0
 		})]
-	}), armed && props.showForget && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("li", {
-		className: "device-forget-confirm",
-		role: "group",
-		"aria-label": `Disconnect ${props.label}?`,
-		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
-			className: "del-q",
-			children: [
-				"Disconnect ",
-				props.label,
-				"? This forgets its token — its sessions leave this list until you pair it again."
-			]
-		}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
-			className: "del-acts",
-			children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-				type: "button",
-				className: "danger",
-				onClick: () => void disconnect(),
-				children: "Disconnect"
-			}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-				type: "button",
-				autoFocus: true,
-				onClick: () => setArmed(false),
-				children: "Cancel"
-			})]
-		})]
+	}), armed && props.showForget && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Confirm, {
+		id: "device-forget-confirm",
+		title: "Disconnect " + props.label + "?",
+		body: "This forgets its token: its sessions leave this list until you pair it again. Their work stays on that computer.",
+		verb: "Disconnect",
+		destructive: true,
+		onCancel: () => setArmed(false),
+		onConfirm: () => void disconnect()
 	})] });
 }
 function MoveManyButton({ titles, disabled, onDone }) {
@@ -109193,36 +108987,17 @@ var SidebarRow = (0, import_react.memo)(function SidebarRow({ inst, idx, numbere
 						nest,
 						part: "tail"
 					}),
-					closeArmed && !missing && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-						className: "close-confirm",
-						role: "group",
-						"aria-label": `Close ${shown}?`,
-						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
-							className: "del-q",
-							children: [
-								"Close session? Its ",
-								uncommitted,
-								" uncommitted change",
-								uncommitted === 1 ? "" : "s",
-								" stay in its folder — reopen it from Recently closed."
-							]
-						}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
-							className: "del-acts",
-							children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-								type: "button",
-								className: "danger",
-								onClick: (e) => act(() => {
-									setCloseArmed(false);
-									sessionAction("close").run(title);
-								}, e),
-								children: "Close session"
-							}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-								type: "button",
-								autoFocus: true,
-								onClick: (e) => act(() => setCloseArmed(false), e),
-								children: "Cancel"
-							})]
-						})]
+					closeArmed && !missing && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Confirm, {
+						id: "close-confirm",
+						title: "Close " + shown + "?",
+						body: "Its " + uncommitted + " uncommitted change" + (uncommitted === 1 ? "" : "s") + " stay in its folder, with the branch and its commits. Recently closed can reopen it.",
+						verb: "Close session",
+						destructive: true,
+						onCancel: () => setCloseArmed(false),
+						onConfirm: () => {
+							setCloseArmed(false);
+							sessionAction("close").run(title);
+						}
 					}),
 					askedWords !== void 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(AnswerStrip, {
 						title,
@@ -112472,24 +112247,14 @@ function SetupDialog() {
 	const open = useUi((s) => s.openDialog === "setup");
 	const closeDialog = useUi((s) => s.closeDialog);
 	if (!open) return null;
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Modal, {
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Dialog, {
+		size: "M",
 		id: "setup-dialog",
-		onClose: closeDialog,
-		children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-			id: "setup-panel-dlg",
-			role: "dialog",
-			"aria-modal": "true",
-			"aria-labelledby": "setup-title",
-			children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(DialogHead, {
-				title: "Setup",
-				titleId: "setup-title",
-				onClose: closeDialog,
-				closeId: "setup-close"
-			}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-				id: "setup-dialog-body",
-				children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(SetupChecklist$1, {})
-			})]
-		})
+		panelId: "setup-panel-dlg",
+		title: "Set up MindFlock",
+		purpose: "What your first session needs, then what you can connect later.",
+		onCancel: closeDialog,
+		children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(SetupChecklist$1, {})
 	});
 }
 //#endregion
@@ -143843,7 +143608,7 @@ function RouteShare({ canExport, compact = false }) {
 		]
 	})] });
 }
-var inner = (t) => !!t.closest?.("button, input, summary, .vf-menu, .set-confirm");
+var inner = (t) => !!t.closest?.("button, input, summary, .vf-menu");
 function StopCatalogBody({ kinds, plans, onAdd, place = false, shelf, onShelfToggle, compact = false, idPrefix = "sky-catalog", listClass = "", head, lead, autoFocus = false, onDrag, escRef, onEditPlan }) {
 	const [query, setQuery] = (0, import_react.useState)("");
 	const [active, setActive] = (0, import_react.useState)(0);
@@ -144024,14 +143789,7 @@ function StopCatalogBody({ kinds, plans, onAdd, place = false, shelf, onShelfTog
 					className: "sky-catalog-summary",
 					children: about
 				}),
-				asking && plan ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(InlineConfirm, {
-					title: "Delete “" + plan.name + "”?",
-					body: "It leaves the catalog and the shelf. Stops already on the Overview stay.",
-					confirmLabel: "Delete",
-					busy,
-					onConfirm: () => void remove(plan),
-					onCancel: () => setDeleting("")
-				}) : onAdd && !compact && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+				onAdd && !compact && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 					className: "sky-catalog-card-foot",
 					children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 						type: "button",
@@ -144063,6 +143821,7 @@ function StopCatalogBody({ kinds, plans, onAdd, place = false, shelf, onShelfTog
 		onKeyDown: onFilterKey
 	});
 	const what = place ? "puts it on the Overview" : "adds it to the focused route";
+	const doomed = deleting ? plans.find((p) => p.id === deleting) : void 0;
 	let i = -1;
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
 		head(filter),
@@ -144122,24 +143881,32 @@ function StopCatalogBody({ kinds, plans, onAdd, place = false, shelf, onShelfTog
 		takeoff && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(TakeoffDialog, {
 			plan: takeoff,
 			onClose: () => setTakeoff(null)
-		})
+		}),
+		doomed && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(DialogIsland, { children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Confirm, {
+			title: "Delete the saved route “" + doomed.name + "”?",
+			body: "It leaves the catalog and the shelf. Stops already on the Overview stay.",
+			verb: "Delete route",
+			destructive: true,
+			busy,
+			onConfirm: () => void remove(doomed),
+			onCancel: () => setDeleting("")
+		}) })
 	] });
 }
 function StopCatalog({ onClose, portal = true, ...body }) {
 	const [dragging, setDragging] = (0, import_react.useState)(false);
 	const esc = (0, import_react.useRef)(null);
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Modal, {
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(DialogIsland, { children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Dialog, {
+		size: "L",
 		id: "sky-catalog",
-		className: "sky-catalog-modal" + (dragging ? " is-dragging" : ""),
-		onClose,
+		className: "sky-catalog" + (dragging ? " is-dragging" : ""),
+		inline: !portal,
+		title: "All stops",
+		purpose: body.onAdd ? "Drag a stop to where it goes, or click it to add it." : "Drag a stop to where it goes.",
+		onCancel: onClose,
 		onEscape: () => esc.current?.() ?? false,
-		portal,
-		role: "dialog",
-		"aria-modal": "true",
-		"aria-labelledby": "sky-catalog-title",
 		children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-			className: "sky-catalog",
-			onKeyDown: (e) => e.key === "Escape" || e.stopPropagation(),
+			className: "sky-catalog-in",
 			children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(StopCatalogBody, {
 				...body,
 				autoFocus: true,
@@ -144148,27 +143915,13 @@ function StopCatalog({ onClose, portal = true, ...body }) {
 					setDragging(on);
 					if (!on && landed) onClose();
 				},
-				head: (filter) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+				head: (filter) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
 					className: "sky-catalog-head",
-					children: [
-						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h2", {
-							id: "sky-catalog-title",
-							children: "All stops"
-						}),
-						filter,
-						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-							type: "button",
-							className: "fl-icon-btn sky-catalog-close",
-							"aria-label": "Close",
-							title: "Close (Esc)",
-							onClick: onClose,
-							children: "×"
-						})
-					]
+					children: filter
 				})
 			})
 		})
-	});
+	}) });
 }
 function StepBoxes({ plan, kinds }) {
 	const { dots, more } = planDots(plan.steps, kinds);
@@ -153998,9 +153751,9 @@ function AutoStartSwitches({ gotoTab }) {
 				},
 				note: !m.ticketSources ? "Add a ticket source first — on the Tickets tab" : !pipeline ? "Give a ticket source its repo first — on the Tickets tab" : broken.length ? names + " can't connect — press Fix on the Tickets tab" + (ticketsChecked ? "; nothing starts from " + (one ? "it" : "them") + " until then" : "") : everyText(m.every.tickets)
 			}),
-			asking && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(InlineConfirm, {
+			asking && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Confirm, {
 				id: "tk-ingestion-confirm",
-				title: names + " can't connect.",
+				title: "Turn on auto-start while " + names + " can't connect?",
 				body: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
 					broken.map((b) => b.why).join(" "),
 					" Auto-start does nothing for",
@@ -154008,9 +153761,8 @@ function AutoStartSwitches({ gotoTab }) {
 					one ? "it" : "them",
 					" until then."
 				] }),
-				confirmLabel: "Turn on anyway",
-				kind: "primary",
-				cancelLabel: "Not now",
+				verb: "Turn on anyway",
+				keepLabel: "Not now",
 				onConfirm: () => {
 					setAsking(false);
 					toggleTickets(true);
@@ -156101,6 +155853,126 @@ function IntakeDialog({ target = null } = {}) {
 			]
 		})
 	});
+}
+//#endregion
+//#region src/components/ui/DialogTabs.tsx
+function tabKeyTarget(key, at, n) {
+	if (n <= 0) return -1;
+	if (key === "ArrowRight") return (at + 1) % n;
+	if (key === "ArrowLeft") return (at - 1 + n) % n;
+	if (key === "Home") return 0;
+	if (key === "End") return n - 1;
+	return -1;
+}
+function DialogTabs({ tabs, value, onChange, label, idPrefix, id }) {
+	const refs = (0, import_react.useRef)({});
+	const live = tabs.filter((t) => !t.disabled);
+	const onKey = (e, key) => {
+		const to = tabKeyTarget(e.key, live.findIndex((t) => t.key === key), live.length);
+		if (to < 0) return;
+		e.preventDefault();
+		onChange(live[to].key);
+		refs.current[live[to].key]?.focus();
+	};
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+		className: "dlg-tabs",
+		role: "tablist",
+		"aria-label": label,
+		id,
+		children: tabs.map((t) => {
+			const on = t.key === value;
+			return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+				ref: (el) => {
+					refs.current[t.key] = el;
+				},
+				type: "button",
+				role: "tab",
+				id: t.id || idPrefix + "-tab-" + t.key,
+				"aria-selected": on,
+				"aria-controls": t.controls,
+				tabIndex: on ? 0 : -1,
+				disabled: t.disabled,
+				title: t.title,
+				className: "dlg-tab" + (on ? " active" : ""),
+				"data-tab": t.key,
+				onClick: () => onChange(t.key),
+				onKeyDown: (e) => onKey(e, t.key),
+				children: [t.label, !!t.count && t.count > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+					className: "dlg-tab-count" + (t.tone ? " tone-" + t.tone : "") + (t.tone === "attention" ? " " + NEED_YOU_COUNT_CLASS : ""),
+					children: t.count
+				})]
+			}, t.key);
+		})
+	});
+}
+//#endregion
+//#region src/components/Modal.tsx
+var stack$1 = [];
+function backdropPress(onClose) {
+	return (e) => {
+		if (e.target === e.currentTarget) onClose();
+	};
+}
+function modalEscape(token, e, p) {
+	if (e.key !== "Escape" || e.defaultPrevented) return false;
+	let top = stack$1.length - 1;
+	while (top >= 0 && stack$1[top].passive?.()) top--;
+	if (stack$1[top] !== token) return false;
+	const spent = p.onEscape?.(e) === true;
+	if (!spent && p.closeOnEscape === false) return false;
+	e.preventDefault();
+	if (p.escapeCapture) e.stopPropagation();
+	if (!spent) p.onClose();
+	return true;
+}
+function pushModal(token) {
+	stack$1.push(token);
+	return () => {
+		const i = stack$1.lastIndexOf(token);
+		if (i >= 0) stack$1.splice(i, 1);
+	};
+}
+function Modal({ onClose, onEscape, closeOnBackdrop = true, closeOnEscape = true, escapeCapture = false, portal = false, keepFocus = false, className, children, ...rest }) {
+	const ref = (0, import_react.useRef)(null);
+	const props = (0, import_react.useRef)({
+		onClose,
+		onEscape,
+		closeOnEscape,
+		escapeCapture
+	});
+	props.current = {
+		onClose,
+		onEscape,
+		closeOnEscape,
+		escapeCapture
+	};
+	(0, import_react.useEffect)(() => {
+		const token = keepFocus ? { passive: () => !(ref.current && ref.current.contains(document.activeElement)) } : {};
+		const pop = pushModal(token);
+		window.dispatchEvent(new CustomEvent(MODAL_OPEN_EVENT));
+		const onKey = (e) => {
+			modalEscape(token, e, props.current);
+		};
+		window.addEventListener("keydown", onKey, escapeCapture);
+		const node = ref.current;
+		const prev = document.activeElement;
+		if (node && !keepFocus && !node.contains(prev)) node.focus({ preventScroll: true });
+		return () => {
+			window.removeEventListener("keydown", onKey, escapeCapture);
+			pop();
+			const now = document.activeElement;
+			if ((!now || now === document.body || (node ? node.contains(now) : false)) && prev && prev !== document.body && prev.isConnected) prev.focus({ preventScroll: true });
+		};
+	}, []);
+	const shell = /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+		...rest,
+		ref,
+		tabIndex: -1,
+		className: className ? "modal " + className : "modal",
+		onMouseDown: closeOnBackdrop ? backdropPress(onClose) : void 0,
+		children
+	});
+	return portal ? (0, import_react_dom.createPortal)(shell, document.body) : shell;
 }
 //#endregion
 //#region src/components/work/IncomingTab.tsx
@@ -160837,14 +160709,15 @@ function useSavedActions(changeShelf, opts = {}) {
 			x,
 			y
 		}),
-		confirm: deleting ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(InlineConfirm, {
-			title: "Delete “" + deleting.name + "”?",
+		confirm: deleting ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(DialogIsland, { children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Confirm, {
+			title: "Delete the saved route “" + deleting.name + "”?",
 			body: "It leaves the shelf. Stops already on the Overview stay.",
-			confirmLabel: "Delete",
+			verb: "Delete route",
+			destructive: true,
 			busy,
 			onConfirm: () => void remove(),
 			onCancel: () => setDeleting(null)
-		}) : null,
+		}) }) : null,
 		overlays: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
 			menu && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(SavedMenu, {
 				label: menu.plan.name,
@@ -160888,47 +160761,34 @@ function SaveRouteAsk({ initial, plans, busy, onSave, onCancel }) {
 		if (!c.ok) return setErr(c.error);
 		onSave(c.name);
 	};
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-		className: "skl-close-confirm skl-save-route",
-		"data-no-drag": true,
-		onPointerDown: (e) => e.stopPropagation(),
-		children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(InlineConfirm, {
-			title: "Save as a route",
-			body: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
-				ref: field,
-				className: "fl-input skl-save-name",
-				"aria-label": "The saved route's name",
-				"aria-invalid": !!err,
-				value: name,
-				maxLength: 140,
-				onChange: (e) => {
-					setName(e.target.value);
-					setErr("");
-				},
-				onKeyDown: (e) => {
-					e.stopPropagation();
-					if (e.key === "Enter") {
-						e.preventDefault();
-						go();
-					} else if (e.key === "Escape") {
-						e.preventDefault();
-						onCancel();
-					}
-				}
-			}), err ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
-				className: "error",
-				role: "alert",
-				children: [" ", err]
-			}) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-				className: "muted",
-				children: " It goes on the shelf; routes already running keep their own copy."
-			})] }),
-			confirmLabel: "Save",
-			busy,
-			onConfirm: go,
-			onCancel
-		})
-	});
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(DialogIsland, { children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(Dialog, {
+		size: "S",
+		className: "skl-save-route",
+		title: "Save as a route",
+		purpose: "It goes on the shelf; routes already running keep their own copy.",
+		onCancel,
+		dirty: name !== initial,
+		verb: {
+			label: "Save",
+			onRun: go,
+			busy
+		},
+		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
+			ref: field,
+			className: "skl-save-name",
+			"aria-label": "The saved route's name",
+			"aria-invalid": !!err,
+			value: name,
+			maxLength: 140,
+			onChange: (e) => {
+				setName(e.target.value);
+				setErr("");
+			}
+		}), err && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+			role: "alert",
+			children: err
+		})]
+	}) });
 }
 var NO_SAVED_ROUTES = "No saved routes yet — a route is the row of stops a piece of work goes through; build one on the Overview, then More › Save as a route.";
 function StopShelf({ onTack, onTackPlan, onSession, folded = false, onFold, onPlace, onFloat, onCatalog, onEditPlan }) {
@@ -161096,10 +160956,7 @@ function StopShelf({ onTack, onTackPlan, onSession, folded = false, onFold, onPl
 					]
 				})]
 			}),
-			acts.confirm && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-				className: "sky-stops-confirm",
-				children: acts.confirm
-			}),
+			acts.confirm,
 			acts.overlays,
 			catalog && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(StopCatalog, {
 				kinds: kinds || [],
@@ -162600,8 +162457,6 @@ function Countdown({ until }) {
 var BH_CARD_W = 380;
 var BH_CARD_MIN_H = 220;
 var BH_CARD_MAX_H = 560;
-var BH_ASK_W = 300;
-var BH_ASK_H = 170;
 var BH_CARD_CHROME_H = 132;
 var BH_ROW_H = 100;
 function behaviorsCardBox(plan) {
@@ -162681,14 +162536,11 @@ function useBehaviorsTile(title, row, opts = {}) {
 	const apply = (0, import_react.useCallback)((d) => withBehaviors(d, mark), [mark]);
 	const big = (0, import_react.useCallback)((d) => {
 		const stops = stopTileBoxes(d, opts.flight);
-		const host = mode && plan ? d.nodes.find((n) => !!n.behaviors) : void 0;
+		const host = mode === "card" && plan ? d.nodes.find((n) => !!n.behaviors) : void 0;
 		if (!host) return stops;
 		return {
 			...stops,
-			[host.id]: mode === "ask" ? {
-				w: BH_ASK_W,
-				h: BH_ASK_H
-			} : behaviorsCardBox(plan)
+			[host.id]: behaviorsCardBox(plan)
 		};
 	}, [
 		mode,
@@ -162717,31 +162569,13 @@ function useBehaviorsTile(title, row, opts = {}) {
 		};
 	};
 	const renderOpen = (n) => {
-		if (!mode || !plan || !n.behaviors) return null;
+		if (mode !== "card" || !plan || !n.behaviors) return null;
 		const esc = (e) => {
 			if (e.key !== "Escape") return;
 			e.preventDefault();
 			e.stopPropagation();
 			close();
 		};
-		if (mode === "ask") return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-			className: "sky-bh-open sky-bh-ask sky-own-scroll",
-			"data-no-drag": true,
-			"data-plan": plan.id,
-			onKeyDown: esc,
-			children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(InlineConfirm, {
-				title: "Delete these behaviors?",
-				body: "What “" + title + "” should do in real use, and every answer to it, go for good.",
-				confirmLabel: "Delete these behaviors",
-				cancelLabel: "Keep them",
-				busy,
-				onConfirm: () => {
-					setBusy(true);
-					removePlan(plan, { onGone: close }).finally(() => setBusy(false));
-				},
-				onCancel: close
-			})
-		});
 		return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
 			className: "sky-bh-open sky-own-scroll",
 			"data-no-drag": true,
@@ -162764,6 +162598,43 @@ function useBehaviorsTile(title, row, opts = {}) {
 		title: "They go for good, with every answer to them",
 		danger: true
 	}];
+	const menu = menuAt && plan && typeof document !== "undefined" ? (0, import_react_dom.createPortal)(/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+		className: "sky-chain-menu",
+		style: {
+			position: "fixed",
+			left: 0,
+			top: 0,
+			width: 0,
+			height: 0,
+			zIndex: 80,
+			["--sky-z"]: 1
+		},
+		children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(StopMenu, {
+			x: menuAt.x,
+			y: menuAt.y,
+			label: "Behaviors — what you can do",
+			items,
+			onPick: (key) => {
+				setMenuAt(null);
+				if (key === "open") setMode((m) => m === "card" ? null : "card");
+				else if (key === "delete") setMode("ask");
+			},
+			onClose: () => setMenuAt(null)
+		})
+	}), document.body) : null;
+	const ask = mode === "ask" && plan ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(DialogIsland, { children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Confirm, {
+		title: "Delete the behaviors of “" + title + "”?",
+		body: "What “" + title + "” should do in real use, and every answer to it, go for good.",
+		verb: "Delete behaviors",
+		keepLabel: "Keep them",
+		destructive: true,
+		busy,
+		onConfirm: () => {
+			setBusy(true);
+			removePlan(plan, { onGone: close }).finally(() => setBusy(false));
+		},
+		onCancel: close
+	}) }) : null;
 	return {
 		plan,
 		mark,
@@ -162772,30 +162643,7 @@ function useBehaviorsTile(title, row, opts = {}) {
 		onOpen,
 		onMenu,
 		renderOpen,
-		menu: menuAt && plan && typeof document !== "undefined" ? (0, import_react_dom.createPortal)(/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-			className: "sky-chain-menu",
-			style: {
-				position: "fixed",
-				left: 0,
-				top: 0,
-				width: 0,
-				height: 0,
-				zIndex: 80,
-				["--sky-z"]: 1
-			},
-			children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(StopMenu, {
-				x: menuAt.x,
-				y: menuAt.y,
-				label: "Behaviors — what you can do",
-				items,
-				onPick: (key) => {
-					setMenuAt(null);
-					if (key === "open") setMode((m) => m === "card" ? null : "card");
-					else if (key === "delete") setMode("ask");
-				},
-				onClose: () => setMenuAt(null)
-			})
-		}), document.body) : null,
+		menu: menu || ask ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [menu, ask] }) : null,
 		frameClass: behaviorsFrameClass(mark),
 		open: mode === "card"
 	};
@@ -163560,22 +163408,20 @@ var LOOP_PROMPT_HINT = "Empty = send the same prompt again";
 function StopDialog(p) {
 	return p.node.kind === "group" ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(GroupDialog, { ...p }) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)(StepDialog, { ...p });
 }
-function Shell({ p, title, children, onClose, onEscape }) {
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Modal, {
+function Shell({ p, title, purpose, children, onClose, onEscape, dirty, verb }) {
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(DialogIsland, { children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Dialog, {
+		size: "M",
 		id: "stop-dialog",
-		className: "stop-dialog-modal",
-		onClose: onClose || p.onClose,
+		className: "stop-dialog",
+		inline: p.portal === false,
+		title,
+		purpose,
+		onCancel: onClose || p.onClose,
 		onEscape,
-		portal: p.portal !== false,
-		role: "dialog",
-		"aria-modal": "true",
-		"aria-label": title,
-		children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-			className: "stop-dialog",
-			onKeyDown: (e) => e.key === "Escape" || e.stopPropagation(),
-			children
-		})
-	});
+		dirty,
+		verb,
+		children
+	}) });
 }
 var REMEDY_ORDER = [
 	"retry",
@@ -163656,7 +163502,7 @@ function StepDialog(p) {
 	};
 	const perch = (p.def?.actor || (n.step?.kind === "you" ? "you" : "robot")) === "you";
 	const kind = n.step?.kind || n.icon;
-	const title = (editable ? "Edit “" : "“") + (n.step?.title || n.title) + "”";
+	const title = (editable ? "Edit the stop “" : "The stop “") + (n.step?.title || n.title) + "”";
 	const state = STOP_STATE_WORD[n.state];
 	const acts = remedies(p);
 	const parked = acts.length > 0 && (n.state === "halted" || n.state === "perched" || n.state === "paused");
@@ -163705,6 +163551,12 @@ function StepDialog(p) {
 		else go();
 	};
 	const close = () => dirty ? setAsking(true) : p.onClose();
+	const submit = () => {
+		if (!editable || p.busy) return;
+		if (check) setRefused(check);
+		else if (dirty) save();
+		else p.onClose();
+	};
 	const remedyButtons = acts.map((a) => a.primary ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 		type: "button",
 		className: "btn-primary",
@@ -163811,139 +163663,115 @@ function StepDialog(p) {
 			})
 		})
 	] });
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Shell, {
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(Shell, {
 		p,
 		title,
 		onClose: close,
 		onEscape: () => asking ? (setAsking(false), true) : false,
-		children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("form", {
-			className: "stop-dialog-form",
-			onSubmit: (e) => {
-				e.preventDefault();
-				if (!editable || p.busy) return;
-				if (check) setRefused(check);
-				else if (dirty) save();
-				else p.onClose();
-			},
-			children: [
-				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h2", { children: editable ? "Edit stop" : "Stop" }),
-				/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-					className: "stop-dialog-kind" + (perch ? " stop-dialog-perch" : ""),
-					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-						className: "fl-box-icon",
-						children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(StopIcon, { kind: perch ? "perch" : kind })
-					}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
-						className: "stop-dialog-kind-words",
-						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("strong", { children: kindName(p.def, kind) }), p.def?.summary && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-							className: "muted",
-							children: p.def.summary
-						})]
-					})]
-				}),
-				(!editable || parked) && (state || p.note) && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
-					className: "stop-dialog-state",
-					role: "status",
-					children: [state && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("strong", {
-						className: "stop-dialog-chip fl-st-" + n.state,
-						children: state
-					}), p.note && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: p.note })]
-				}),
-				!!p.repeats?.length && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-					className: "stop-dialog-repeats",
-					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+		purpose: editable ? "Change what this stop does, then Save." : "Its settings can't change now.",
+		dirty,
+		verb: editable ? {
+			label: "Save",
+			onRun: submit,
+			busy: p.busy,
+			title: dirty ? "Save the changes" : "Keep it as it is"
+		} : void 0,
+		children: [
+			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+				className: "stop-dialog-kind" + (perch ? " stop-dialog-perch" : ""),
+				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+					className: "fl-box-icon",
+					children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(StopIcon, { kind: perch ? "perch" : kind })
+				}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+					className: "stop-dialog-kind-words",
+					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("strong", { children: kindName(p.def, kind) }), p.def?.summary && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 						className: "muted",
-						children: "Why it ran again"
-					}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("ul", {
-						className: "stop-dialog-asks",
-						children: p.repeats.map((t, i) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("li", { children: t }, i))
+						children: p.def.summary
 					})]
-				}),
-				parked && !!p.asks?.length && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("ul", {
+				})]
+			}),
+			(!editable || parked) && (state || p.note) && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
+				className: "stop-dialog-state",
+				role: "status",
+				children: [state && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("strong", {
+					className: "stop-dialog-chip fl-st-" + n.state,
+					children: state
+				}), p.note && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: p.note })]
+			}),
+			!!p.repeats?.length && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+				className: "stop-dialog-repeats",
+				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+					className: "muted",
+					children: "Why it ran again"
+				}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("ul", {
 					className: "stop-dialog-asks",
-					children: p.asks.map((t, i) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("li", { children: t }, i))
-				}),
-				parked && p.askBody,
-				parked && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-					className: "stop-dialog-remedies fl-chiprow",
-					children: remedyButtons
-				}),
-				lost && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
-					className: "fl-note stop-dialog-lost",
-					role: "alert",
-					children: SAVE_LOST
-				}),
-				problem && !inForm && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Problem, {
-					problem,
-					def: p.def
-				}),
-				parked ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("details", {
-					className: "stop-dialog-settings",
-					open: dirty || !!refused || inForm || lost || void 0,
-					children: [
-						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("summary", { children: "Its settings" }),
-						editable && p.saveHint && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
-							className: "fl-note muted stop-dialog-save-hint",
-							children: p.saveHint
-						}),
-						settings
-					]
-				}) : /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [editable && p.saveHint && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
-					className: "fl-note muted stop-dialog-save-hint",
-					children: p.saveHint
-				}), settings] }),
-				p.extra,
-				asking && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(InlineConfirm, {
-					title: "Discard your changes?",
-					body: "What you changed in this stop is not saved.",
-					confirmLabel: "Discard",
-					cancelLabel: "Keep editing",
-					onConfirm: p.onClose,
-					onCancel: () => setAsking(false)
-				}),
-				p.confirm,
-				/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-					className: "modal-actions stop-dialog-actions",
-					children: [
-						/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
-							className: "stop-dialog-side",
-							children: [p.onRemove && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-								type: "button",
-								className: "btn btn-ghost btn-broken",
-								disabled: p.busy,
-								onClick: p.onRemove,
-								children: "Remove"
-							}), editable && p.onDuplicate && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-								type: "button",
-								className: "test-btn",
-								disabled: p.busy,
-								onClick: p.onDuplicate,
-								children: "Duplicate"
-							})]
-						}),
-						!parked && remedyButtons,
-						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-							type: "button",
-							className: "test-btn",
-							onClick: close,
-							children: editable ? "Cancel" : "Close"
-						}),
-						editable && (parked ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-							type: "submit",
-							className: "test-btn",
-							disabled: p.busy,
-							title: dirty ? "Save the changes" : "Keep it as it is",
-							children: "Save"
-						}) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-							type: "submit",
-							className: "btn-primary",
-							disabled: p.busy,
-							title: dirty ? "Save the changes" : "Keep it as it is",
-							children: "Save"
-						}))
-					]
-				})
-			]
-		})
+					children: p.repeats.map((t, i) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("li", { children: t }, i))
+				})]
+			}),
+			parked && !!p.asks?.length && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("ul", {
+				className: "stop-dialog-asks",
+				children: p.asks.map((t, i) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("li", { children: t }, i))
+			}),
+			parked && p.askBody,
+			parked && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+				className: "stop-dialog-remedies fl-chiprow",
+				children: remedyButtons
+			}),
+			lost && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+				className: "fl-note stop-dialog-lost",
+				role: "alert",
+				children: SAVE_LOST
+			}),
+			problem && !inForm && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Problem, {
+				problem,
+				def: p.def
+			}),
+			parked ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("details", {
+				className: "stop-dialog-settings",
+				open: dirty || !!refused || inForm || lost || void 0,
+				children: [
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("summary", { children: "Its settings" }),
+					editable && p.saveHint && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+						className: "fl-note muted stop-dialog-save-hint",
+						children: p.saveHint
+					}),
+					settings
+				]
+			}) : /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [editable && p.saveHint && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+				className: "fl-note muted stop-dialog-save-hint",
+				children: p.saveHint
+			}), settings] }),
+			p.extra,
+			asking && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Confirm, {
+				title: "Discard your changes to “" + (n.step?.title || n.title) + "”?",
+				body: "What you changed in this stop is not saved.",
+				verb: "Discard changes",
+				destructive: true,
+				onConfirm: p.onClose,
+				onCancel: () => setAsking(false)
+			}),
+			p.confirm,
+			(p.onRemove || editable && p.onDuplicate || !parked && acts.length > 0) && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+				className: "stop-dialog-actions",
+				children: [
+					p.onRemove && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+						type: "button",
+						className: "btn btn-ghost btn-broken",
+						disabled: p.busy,
+						onClick: p.onRemove,
+						children: "Remove"
+					}),
+					editable && p.onDuplicate && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+						type: "button",
+						className: "test-btn",
+						disabled: p.busy,
+						onClick: p.onDuplicate,
+						children: "Duplicate"
+					}),
+					!parked && remedyButtons
+				]
+			})
+		]
 	});
 }
 function GroupDialog(p) {
@@ -163952,141 +163780,124 @@ function GroupDialog(p) {
 	const [name, setName] = (0, import_react.useState)(g?.name || n.title);
 	const next = name.trim();
 	const renamed = !!next && next !== (g?.name || n.title);
-	const title = "“" + n.title + "”";
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Shell, {
+	const title = (p.onRename ? "Edit the group “" : "The group “") + n.title + "”";
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(Shell, {
 		p,
 		title,
-		children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("form", {
-			className: "stop-dialog-form",
-			onSubmit: (e) => {
-				e.preventDefault();
-				if (p.onRename && renamed && !p.busy) p.onRename(next);
-			},
-			children: [
-				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h2", { children: p.onRename ? "Edit group" : "Group" }),
-				/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-					className: "stop-dialog-kind",
-					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-						className: "fl-box-icon",
-						children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(StopIcon, { kind: "group" })
-					}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
-						className: "stop-dialog-kind-words",
-						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("strong", { children: [
-							"A group of ",
-							g?.total || 0,
-							" stops"
-						] }), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
-							className: "muted",
-							children: ["the chain runs them one by one", g?.current ? " — " + g.done + " of " + g.total + " done" : ""]
-						})]
+		purpose: p.onRename ? "Rename it, or change the stops in it." : "The stops in it run one by one.",
+		dirty: renamed,
+		verb: p.onRename ? {
+			label: "Save",
+			onRun: () => void p.onRename(next),
+			disabled: !renamed,
+			busy: p.busy
+		} : void 0,
+		children: [
+			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+				className: "stop-dialog-kind",
+				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+					className: "fl-box-icon",
+					children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(StopIcon, { kind: "group" })
+				}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+					className: "stop-dialog-kind-words",
+					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("strong", { children: [
+						"A group of ",
+						g?.total || 0,
+						" stops"
+					] }), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+						className: "muted",
+						children: ["the chain runs them one by one", g?.current ? " — " + g.done + " of " + g.total + " done" : ""]
 					})]
-				}),
-				p.note && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
-					className: "stop-dialog-state",
-					role: "status",
-					children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: p.note })
-				}),
-				/* @__PURE__ */ (0, import_jsx_runtime.jsx)(FlField, {
-					label: "Name",
-					wide: false,
-					children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(TextField, {
-						label: "Group name",
-						value: name,
-						onChange: (t) => p.onRename && setName(t)
-					})
-				}),
-				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("ol", {
-					className: "stop-dialog-subs",
-					"aria-label": "The stops in " + n.title,
-					children: (g?.nodes || []).map((s) => {
-						const perch = ((s.step ? p.kindOf?.get(s.step.kind) : void 0)?.actor || (s.step?.kind === "you" ? "you" : "robot")) === "you";
-						return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("li", {
-							className: "stop-dialog-sub fl-st-" + s.state,
-							children: [
-								/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-									className: "fl-box-icon",
-									children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(StopIcon, {
-										kind: perch ? "perch" : s.icon,
-										size: 13
-									})
-								}),
-								/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-									className: "stop-dialog-sub-title",
-									children: s.title
-								}),
-								/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-									className: "stop-dialog-sub-state",
-									children: STOP_STATE_WORD[s.state] || ""
-								}),
-								p.onOpenSub && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-									type: "button",
-									className: "fl-icon-btn",
-									"aria-label": "Edit “" + s.title + "”",
-									title: s.editable ? "Edit this stop" : "Open this stop (read-only)",
-									onClick: () => p.onOpenSub(s),
-									children: "✎"
-								}),
-								p.onRemoveSub && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-									type: "button",
-									className: "fl-icon-btn stop-dialog-danger",
-									"aria-label": "Remove “" + s.title + "”",
-									title: "Remove this stop from the route",
-									disabled: p.busy,
-									onClick: () => p.onRemoveSub(s),
-									children: "🗑"
-								})
-							]
-						}, s.id);
-					})
-				}),
-				p.confirm,
-				/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-					className: "modal-actions stop-dialog-actions",
-					children: [
-						/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
-							className: "stop-dialog-side",
-							children: [
-								p.onRemove && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-									type: "button",
-									className: "btn btn-ghost btn-broken",
-									disabled: p.busy,
-									onClick: p.onRemove,
-									children: "Remove"
-								}),
-								p.onUngroup && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-									type: "button",
-									className: "test-btn",
-									disabled: p.busy,
-									title: "Its stops go back on the route one by one",
-									onClick: p.onUngroup,
-									children: "Ungroup"
-								}),
-								p.onSaveShelf && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-									type: "button",
-									className: "test-btn",
-									disabled: p.busy || !next,
-									title: "Keep these stops as a saved route under the name above, to drag onto any route",
-									onClick: () => void p.onSaveShelf(next),
-									children: "Save as a route"
-								})
-							]
-						}),
-						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-							type: "button",
-							className: "test-btn",
-							onClick: p.onClose,
-							children: p.onRename ? "Cancel" : "Close"
-						}),
-						p.onRename && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-							type: "submit",
-							className: "btn-primary",
-							disabled: !renamed || p.busy,
-							children: "Save"
-						})
-					]
+				})]
+			}),
+			p.note && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+				className: "stop-dialog-state",
+				role: "status",
+				children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: p.note })
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(FlField, {
+				label: "Name",
+				wide: false,
+				children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(TextField, {
+					label: "Group name",
+					value: name,
+					onChange: (t) => p.onRename && setName(t)
 				})
-			]
-		})
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("ol", {
+				className: "stop-dialog-subs",
+				"aria-label": "The stops in " + n.title,
+				children: (g?.nodes || []).map((s) => {
+					const perch = ((s.step ? p.kindOf?.get(s.step.kind) : void 0)?.actor || (s.step?.kind === "you" ? "you" : "robot")) === "you";
+					return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("li", {
+						className: "stop-dialog-sub fl-st-" + s.state,
+						children: [
+							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+								className: "fl-box-icon",
+								children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(StopIcon, {
+									kind: perch ? "perch" : s.icon,
+									size: 13
+								})
+							}),
+							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+								className: "stop-dialog-sub-title",
+								children: s.title
+							}),
+							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+								className: "stop-dialog-sub-state",
+								children: STOP_STATE_WORD[s.state] || ""
+							}),
+							p.onOpenSub && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+								type: "button",
+								className: "fl-icon-btn",
+								"aria-label": "Edit “" + s.title + "”",
+								title: s.editable ? "Edit this stop" : "Open this stop (read-only)",
+								onClick: () => p.onOpenSub(s),
+								children: "✎"
+							}),
+							p.onRemoveSub && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+								type: "button",
+								className: "fl-icon-btn stop-dialog-danger",
+								"aria-label": "Remove “" + s.title + "”",
+								title: "Remove this stop from the route",
+								disabled: p.busy,
+								onClick: () => p.onRemoveSub(s),
+								children: "🗑"
+							})
+						]
+					}, s.id);
+				})
+			}),
+			p.confirm,
+			(p.onRemove || p.onUngroup || p.onSaveShelf) && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+				className: "stop-dialog-actions",
+				children: [
+					p.onRemove && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+						type: "button",
+						className: "btn btn-ghost btn-broken",
+						disabled: p.busy,
+						onClick: p.onRemove,
+						children: "Remove"
+					}),
+					p.onUngroup && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+						type: "button",
+						className: "test-btn",
+						disabled: p.busy,
+						title: "Its stops go back on the route one by one",
+						onClick: p.onUngroup,
+						children: "Ungroup"
+					}),
+					p.onSaveShelf && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+						type: "button",
+						className: "test-btn",
+						disabled: p.busy || !next,
+						title: "Keep these stops as a saved route under the name above, to drag onto any route",
+						onClick: () => void p.onSaveShelf(next),
+						children: "Save as a route"
+					})
+				]
+			})
+		]
 	});
 }
 //#endregion
@@ -164180,15 +163991,16 @@ function removedToast(title, wasHere, next) {
 	if (!wasHere) return "Removed “" + title + "” from the route";
 	return "Removed “" + title + "” — the route is paused " + (next ? "before “" + next + "”" : "at the end");
 }
-function removeAskWords(kind, name) {
+function removeAskWords(kind, name, group = false) {
+	const what = group ? "group" : "stop";
 	return kind === "clear" ? {
 		title: "Clear the finished route?",
-		body: "Its record goes.",
-		confirm: "Clear"
+		body: "Its record goes. The session stays.",
+		confirm: "Clear route"
 	} : {
-		title: "Remove “" + name + "”?",
+		title: "Remove the " + what + " “" + name + "”?",
 		body: "The route is at it right now: it pauses before what follows. Undo puts it back.",
-		confirm: "Remove"
+		confirm: "Remove " + what
 	};
 }
 function shelfPlanFor(name, steps, planId, plans) {
@@ -164528,11 +164340,12 @@ function useSessionLine(title, src, opts) {
 		setRemoveAsk((a) => a?.inDialog ? null : a);
 	}, [dialogId]);
 	const askNode = (a) => {
-		const words = removeAskWords(a.kind, (a.n.kind === "group" ? a.n.group?.name : a.n.step?.title) || "this stop");
-		return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(InlineConfirm, {
+		const words = removeAskWords(a.kind, (a.n.kind === "group" ? a.n.group?.name : a.n.step?.title) || "this stop", a.n.kind === "group");
+		return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Confirm, {
 			title: words.title,
 			body: words.body,
-			confirmLabel: words.confirm,
+			verb: words.confirm,
+			destructive: true,
 			busy,
 			onConfirm: () => {
 				setRemoveAsk(null);
@@ -164543,11 +164356,7 @@ function useSessionLine(title, src, opts) {
 			onCancel: () => setRemoveAsk(null)
 		});
 	};
-	const removeAskNode = removeAsk && !removeAsk.inDialog ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-		className: "skl-close-confirm skl-remove-confirm",
-		"data-no-drag": true,
-		children: askNode(removeAsk)
-	}) : null;
+	const removeAskNode = removeAsk && !removeAsk.inDialog ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(DialogIsland, { children: askNode(removeAsk) }) : null;
 	const dialogAsk = removeAsk?.inDialog ? askNode(removeAsk) : null;
 	const joinDef = kindOf.get("join");
 	const splitAt = open?.step?.kind === "split" && open.index !== void 0 ? open.index : -1;
@@ -165773,21 +165582,18 @@ function SkyLine(p) {
 				onSave: (n) => void saveRoute(n),
 				onCancel: () => setSavingAs(null)
 			}),
-			closing && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-				className: "skl-close-confirm",
-				"data-no-drag": true,
-				children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(InlineConfirm, {
-					title: "Close “" + windowName(closing) + "”?",
-					body: "Its agent " + runningWord(p.rows.find((r) => r.title === closing)) + " right now: it stops, and the session moves to Recently closed (Ctrl+Z or Ctrl+Shift+T brings it back).",
-					confirmLabel: "Close session",
-					busy: closeBusy,
-					onConfirm: () => void closeNow(),
-					onCancel: () => {
-						setClosing("");
-						rootRef.current?.focus({ preventScroll: true });
-					}
-				})
-			}),
+			closing && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(DialogIsland, { children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Confirm, {
+				title: "Close “" + windowName(closing) + "”?",
+				body: "Its agent " + runningWord(p.rows.find((r) => r.title === closing)) + " right now: it stops, and the session moves to Recently closed (Ctrl+Z or Ctrl+Shift+T brings it back).",
+				verb: "Close session",
+				destructive: true,
+				busy: closeBusy,
+				onConfirm: () => void closeNow(),
+				onCancel: () => {
+					setClosing("");
+					setTimeout(() => rootRef.current?.focus({ preventScroll: true }), 0);
+				}
+			}) }),
 			row ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 				ref: wrapRef,
 				className: "skl-chain-wrap" + (ownCard ? " has-card" : ""),
@@ -166197,44 +166003,53 @@ function SkySelectionBar(p) {
 					})
 				]
 			}),
-			p.ask === "remove" && asks && !one && removable.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(InlineConfirm, {
-				title: "Remove " + plural$3(removable.length, "route") + "? " + names(runningLines) + (runningLines.length === 1 ? " " + runningWord(p.rowOf?.(runningLines[0])) : " are running") + ".",
-				body: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [sessions.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
-					className: "sky-selbar-says",
-					children: [
-						plural$3(sessions.length, "session"),
-						" ",
-						sessions.length === 1 ? "closes" : "close",
-						" (",
-						names(sessions),
-						"): ",
-						sessions.length === 1 ? "its agent stops and it moves" : "their agents stop and they move",
-						" to Recently closed."
-					]
-				}), groundedLines.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
-					className: "sky-selbar-says",
-					children: [
-						plural$3(groundedLines.length, "route"),
-						" with no session ",
-						groundedLines.length === 1 ? "leaves" : "leave",
-						" the Overview (",
-						names(groundedLines),
-						"). A saved route on the shelf stays."
-					]
-				})] }),
-				confirmLabel: "Remove",
+			p.ask === "remove" && asks && !one && removable.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(DialogIsland, { children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Confirm, {
+				title: removable.length === 1 ? "Remove the route “" + p.nameOf(removable[0]) + "”?" : "Remove " + plural$3(removable.length, "route") + "?",
+				body: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+						className: "sky-selbar-says",
+						children: names(runningLines) + (runningLines.length === 1 ? " " + runningWord(p.rowOf?.(runningLines[0])) : " are running") + " right now."
+					}),
+					sessions.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+						className: "sky-selbar-says",
+						children: [
+							plural$3(sessions.length, "session"),
+							" ",
+							sessions.length === 1 ? "closes" : "close",
+							" (",
+							names(sessions),
+							"): ",
+							sessions.length === 1 ? "its agent stops and it moves" : "their agents stop and they move",
+							" to Recently closed."
+						]
+					}),
+					groundedLines.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+						className: "sky-selbar-says",
+						children: [
+							plural$3(groundedLines.length, "route"),
+							" with no session ",
+							groundedLines.length === 1 ? "leaves" : "leave",
+							" the Overview (",
+							names(groundedLines),
+							"). A saved route on the shelf stays."
+						]
+					})
+				] }),
+				verb: removable.length === 1 ? "Remove route" : "Remove routes",
+				destructive: true,
 				busy,
 				onConfirm: () => void removeLines(),
 				onCancel: () => p.setAsk("")
-			}),
-			p.ask === "remove" && asks && one && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(InlineConfirm, {
-				title: "Remove " + plural$3(one.nodes.length, "stop") + "? The route is at “" + runningStop + "” right now.",
-				body: "They leave “" + p.nameOf(one.line) + "”, and the route pauses right before what follows. Ctrl+Z puts them back.",
-				confirmLabel: "Remove",
+			}) }),
+			p.ask === "remove" && asks && one && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(DialogIsland, { children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Confirm, {
+				title: "Remove " + plural$3(one.nodes.length, "stop") + " from “" + p.nameOf(one.line) + "”?",
+				body: "The route is at “" + runningStop + "” right now. They leave the route, and it pauses right before what follows. Ctrl+Z puts them back.",
+				verb: one.nodes.length === 1 ? "Remove stop" : "Remove stops",
+				destructive: true,
 				busy,
 				onConfirm: () => void removeStops(),
 				onCancel: () => p.setAsk("")
-			})
+			}) })
 		]
 	});
 }
@@ -173390,58 +173205,46 @@ function HowItWorks(p) {
 	const onClose = p.onClose ?? closeHowItWorks;
 	if (!open) return null;
 	const [first, ...rest] = VISION_BREATH;
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Modal, {
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(Dialog, {
+		size: "M",
 		id: "how-it-works",
-		role: "dialog",
-		"aria-modal": "true",
-		"aria-labelledby": "hiw-title",
-		onClose,
-		portal: p.portal !== false,
-		children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-			className: "hiw-card",
-			children: [
-				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h2", {
-					id: "hiw-title",
-					children: HOW_IT_WORKS_TITLE
-				}),
-				/* @__PURE__ */ (0, import_jsx_runtime.jsx)(VisionPicture, {}),
-				/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
-					className: "hiw-breath",
-					children: [
-						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("b", { children: first }),
-						" ",
-						rest.join(" ")
-					]
-				}),
-				/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("ul", {
-					className: "hiw-views",
-					children: [
-						/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("li", { children: [
-							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("b", { children: "Overview" }),
-							": ",
-							SKY_LINE.charAt(0).toLowerCase() + SKY_LINE.slice(1)
-						] }),
-						/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("li", { children: [
-							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("b", { children: "Terminals" }),
-							": ",
-							GRID_LINE.charAt(0).toLowerCase() + GRID_LINE.slice(1)
-						] }),
-						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("li", { children: VIEWS_LINE }),
-						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("li", { children: STOP_TEST })
-					]
-				}),
-				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-					className: "hiw-foot",
-					children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-						type: "button",
-						className: "btn-primary",
-						autoFocus: true,
-						onClick: onClose,
-						children: "Got it"
-					})
-				})
-			]
-		})
+		title: HOW_IT_WORKS_TITLE,
+		purpose: "What MindFlock does for you, and where you watch it.",
+		onCancel: onClose,
+		verb: {
+			label: "Got it",
+			onRun: onClose
+		},
+		noCancel: true,
+		inline: p.portal === false,
+		children: [
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(VisionPicture, {}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
+				className: "hiw-breath",
+				children: [
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("b", { children: first }),
+					" ",
+					rest.join(" ")
+				]
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("ul", {
+				className: "hiw-views",
+				children: [
+					/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("li", { children: [
+						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("b", { children: "Overview" }),
+						": ",
+						SKY_LINE.charAt(0).toLowerCase() + SKY_LINE.slice(1)
+					] }),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("li", { children: [
+						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("b", { children: "Terminals" }),
+						": ",
+						GRID_LINE.charAt(0).toLowerCase() + GRID_LINE.slice(1)
+					] }),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("li", { children: VIEWS_LINE }),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("li", { children: STOP_TEST })
+				]
+			})
+		]
 	});
 }
 //#endregion
@@ -176604,157 +176407,144 @@ function InviteSessions(props) {
 				]
 			})]
 		}),
-		pickOpen && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Modal, {
+		pickOpen && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(Dialog, {
+			size: "M",
 			id: "peer-invite-pick",
-			role: "dialog",
-			"aria-modal": "true",
-			portal: true,
-			onClose: cancelPick,
-			children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("form", {
-				id: "peer-invite-pick-form",
-				onSubmit: (e) => {
-					e.preventDefault();
-					create();
-				},
-				children: [
-					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h2", { children: "Which sessions?" }),
-					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
-						className: "set-hint",
-						children: "The sessions you tick are shared with them the moment they join — they appear on their rail at once, no second step for either of you. None ticked? The invite just connects you, and you share sessions later from their card."
-					}),
-					sessions.length === 0 ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-						className: "set-hint",
-						children: "No sessions yet — you can still make an invite that just connects."
-					}) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("ul", {
-						className: "peer-guest-pick",
-						"aria-label": "Sessions",
-						children: sessions.map((s) => {
-							const mode = picked.get(s.title);
-							return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("li", { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", { children: [
-								/* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
-									type: "checkbox",
-									checked: !!mode,
-									onChange: () => toggle(s.title),
-									"data-session": s.title
-								}),
-								" ",
-								displayName(s.title),
-								s.branch && s.branch !== s.title ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
-									className: "set-hint",
-									children: [" · ", s.branch]
-								}) : null
-							] }), mode && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("select", {
-								"aria-label": `How ${displayName(s.title)} is shared`,
-								"data-mode-for": s.title,
-								value: mode,
-								onChange: (e) => setMode(s.title, e.target.value),
-								children: MODE_CHOICES.map((c) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
-									value: c.mode,
-									disabled: c.mode === "gated" && !gatedFree(picked, s.title, sandbox),
-									title: c.hint,
-									children: c.label
-								}, c.mode))
-							})] }, s.title);
-						})
-					}),
-					!sandbox && picked.size > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-						className: "set-hint",
-						children: "Gated needs Linux or macOS (the sandbox) — here a session is shared in full."
-					}),
-					sandbox && picked.size > 1 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-						className: "set-hint",
-						children: "A link carries one gated session — share the others in full."
-					}),
-					/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("fieldset", {
-						className: "peer-share-modes",
-						id: "peer-invite-reach",
-						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("legend", {
-							className: "set-hint",
-							children: "Where are they?"
-						}), cloudflaredMissing ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
-							/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", { children: [
-								/* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
-									type: "radio",
-									name: "peer-invite-reach",
-									id: "peer-reach-direct",
-									checked: direct === true,
-									onChange: () => setDirect(true)
-								}),
-								" ",
-								"They're on my network or Tailscale"
-							] }),
-							/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", { children: [
-								/* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
-									type: "radio",
-									name: "peer-invite-reach",
-									id: "peer-reach-remote",
-									checked: direct === false,
-									onChange: () => {
-										setDirect(false);
-										props.onRemote();
-									}
-								}),
-								" ",
-								"They're somewhere else"
-							] }),
-							direct === false && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
-								className: "set-hint",
-								children: [
-									"To reach someone on another network this computer needs ",
-									/* @__PURE__ */ (0, import_jsx_runtime.jsx)("strong", { children: "cloudflared" }),
-									" (free, no account; MindFlock never downloads it for you). Install it, then make the invite."
-								]
-							}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(InstallMissing, {
-								steps: install,
-								onDone: () => props.reload()
-							})] })
-						] }) : st?.relay?.setting !== "off" ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", { children: [
+			panelId: "peer-invite-pick-form",
+			title: "Which sessions?",
+			purpose: "The sessions you tick are shared with them the moment they join.",
+			onCancel: cancelPick,
+			cancelId: "peer-invite-cancel",
+			dirty: picked.size > 0 || direct !== null,
+			verb: {
+				id: "peer-invite",
+				label: makeInviteLabel(picked.size, busy),
+				onRun: () => void create(),
+				disabled: busy || !understood || !reach,
+				busy,
+				title: !reach ? "Say where they are first" : void 0
+			},
+			children: [
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+					className: "set-hint",
+					children: "They appear on their rail at once, no second step for either of you. None ticked? The invite just connects you, and you share sessions later from their card."
+				}),
+				sessions.length === 0 ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+					className: "set-hint",
+					children: "No sessions yet — you can still make an invite that just connects."
+				}) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("ul", {
+					className: "peer-guest-pick",
+					"aria-label": "Sessions",
+					children: sessions.map((s) => {
+						const mode = picked.get(s.title);
+						return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("li", { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", { children: [
 							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
 								type: "checkbox",
-								id: "peer-invite-direct",
-								checked: !!direct,
-								onChange: (e) => setDirect(e.target.checked)
+								checked: !!mode,
+								onChange: () => toggle(s.title),
+								"data-session": s.title
 							}),
 							" ",
-							"Same network or Tailscale? Make a direct invite",
-							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-								className: "set-hint peer-share-mode-hint",
-								children: "Otherwise it goes through a relay, so they can be anywhere."
-							})
-						] }) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-							className: "set-hint",
-							children: "They need to be on your network or Tailscale (the relay is off)."
-						})]
-					}),
-					busy && stage && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-						className: "set-hint peer-stage",
-						id: "peer-invite-stage",
-						children: stage
-					}),
-					err && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
-						className: "error",
-						id: "peer-invite-error",
-						children: err
-					}),
-					/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-						className: "modal-actions",
-						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-							className: "btn btn-secondary",
-							type: "button",
-							id: "peer-invite-cancel",
-							onClick: cancelPick,
-							children: "Cancel"
-						}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-							type: "submit",
-							className: "btn-primary",
-							id: "peer-invite",
-							disabled: busy || !understood || !reach,
-							title: !reach ? "Say where they are first" : void 0,
-							children: makeInviteLabel(picked.size, busy)
-						})]
+							displayName(s.title),
+							s.branch && s.branch !== s.title ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+								className: "set-hint",
+								children: [" · ", s.branch]
+							}) : null
+						] }), mode && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("select", {
+							"aria-label": `How ${displayName(s.title)} is shared`,
+							"data-mode-for": s.title,
+							value: mode,
+							onChange: (e) => setMode(s.title, e.target.value),
+							children: MODE_CHOICES.map((c) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
+								value: c.mode,
+								disabled: c.mode === "gated" && !gatedFree(picked, s.title, sandbox),
+								title: c.hint,
+								children: c.label
+							}, c.mode))
+						})] }, s.title);
 					})
-				]
-			})
+				}),
+				!sandbox && picked.size > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+					className: "set-hint",
+					children: "Gated needs Linux or macOS (the sandbox) — here a session is shared in full."
+				}),
+				sandbox && picked.size > 1 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+					className: "set-hint",
+					children: "A link carries one gated session — share the others in full."
+				}),
+				/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("fieldset", {
+					className: "peer-share-modes",
+					id: "peer-invite-reach",
+					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("legend", {
+						className: "set-hint",
+						children: "Where are they?"
+					}), cloudflaredMissing ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
+						/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", { children: [
+							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
+								type: "radio",
+								name: "peer-invite-reach",
+								id: "peer-reach-direct",
+								checked: direct === true,
+								onChange: () => setDirect(true)
+							}),
+							" ",
+							"They're on my network or Tailscale"
+						] }),
+						/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", { children: [
+							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
+								type: "radio",
+								name: "peer-invite-reach",
+								id: "peer-reach-remote",
+								checked: direct === false,
+								onChange: () => {
+									setDirect(false);
+									props.onRemote();
+								}
+							}),
+							" ",
+							"They're somewhere else"
+						] }),
+						direct === false && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+							className: "set-hint",
+							children: [
+								"To reach someone on another network this computer needs ",
+								/* @__PURE__ */ (0, import_jsx_runtime.jsx)("strong", { children: "cloudflared" }),
+								" (free, no account; MindFlock never downloads it for you). Install it, then make the invite."
+							]
+						}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(InstallMissing, {
+							steps: install,
+							onDone: () => props.reload()
+						})] })
+					] }) : st?.relay?.setting !== "off" ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", { children: [
+						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
+							type: "checkbox",
+							id: "peer-invite-direct",
+							checked: !!direct,
+							onChange: (e) => setDirect(e.target.checked)
+						}),
+						" ",
+						"Same network or Tailscale? Make a direct invite",
+						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+							className: "set-hint peer-share-mode-hint",
+							children: "Otherwise it goes through a relay, so they can be anywhere."
+						})
+					] }) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+						className: "set-hint",
+						children: "They need to be on your network or Tailscale (the relay is off)."
+					})]
+				}),
+				busy && stage && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+					className: "set-hint peer-stage",
+					id: "peer-invite-stage",
+					children: stage
+				}),
+				err && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+					className: "error",
+					id: "peer-invite-error",
+					role: "alert",
+					children: err
+				})
+			]
 		}),
 		otherInvites.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("ul", {
 			className: "peer-invites",
@@ -176854,154 +176644,134 @@ function ShareSessionsDialog(props) {
 			setBusy("");
 		}
 	};
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Modal, {
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(Dialog, {
+		size: "M",
 		id: "peer-sessions-share",
-		role: "dialog",
-		"aria-modal": "true",
-		portal: true,
-		onClose,
-		children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("form", {
-			id: "peer-sessions-share-form",
-			onSubmit: (e) => {
-				e.preventDefault();
-				share();
-			},
-			children: [
-				/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("h2", { children: ["Share a session with ", link.peer_name] }),
-				/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
-					className: "set-hint",
-					children: [
-						"It shows on ",
-						link.peer_name,
-						"’s rail under your name; they open it and type into it. Withdraw it here whenever you like."
-					]
-				}),
-				sessions.length === 0 ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-					className: "set-hint",
-					children: "Start a session first — you share sessions that exist."
-				}) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("ul", {
-					className: "peer-guest-pick",
-					"aria-label": "Sessions",
-					children: sessions.map((s) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("li", { children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", { children: [
-						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
-							type: "radio",
-							name: "peer-share-session",
-							checked: title === s.title,
-							onChange: () => setTitle(s.title),
-							"data-session": s.title
-						}),
-						" ",
-						displayName(s.title),
-						s.branch && s.branch !== s.title ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
-							className: "set-hint",
-							children: [" · ", s.branch]
-						}) : null,
-						shared.has(s.title) ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-							className: "set-hint",
-							children: " · shared"
-						}) : null
-					] }) }, s.title))
-				}),
-				/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("fieldset", {
-					className: "peer-share-modes",
-					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("legend", {
+		panelId: "peer-sessions-share-form",
+		title: "Share a session with " + link.peer_name,
+		purpose: "It shows on " + link.peer_name + "’s rail under your name; they open it and type into it.",
+		onCancel: onClose,
+		cancelId: "peer-sessions-cancel",
+		cancelLabel: "Done",
+		dirty: !!title || understood,
+		verb: {
+			id: "peer-sessions-share-btn",
+			label: busy === "share" ? "Sharing…" : "Share",
+			onRun: () => void share(),
+			disabled: !ok,
+			busy: busy === "share",
+			title: !title ? "Pick a session" : mode === "full" && !understood ? "Tick “I understand” first" : void 0
+		},
+		children: [
+			sessions.length === 0 ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+				className: "set-hint",
+				children: "Start a session first — you share sessions that exist."
+			}) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("ul", {
+				className: "peer-guest-pick",
+				"aria-label": "Sessions",
+				children: sessions.map((s) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("li", { children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", { children: [
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
+						type: "radio",
+						name: "peer-share-session",
+						checked: title === s.title,
+						onChange: () => setTitle(s.title),
+						"data-session": s.title
+					}),
+					" ",
+					displayName(s.title),
+					s.branch && s.branch !== s.title ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
 						className: "set-hint",
-						children: "How"
-					}), MODE_CHOICES.map((c) => {
-						const off = c.mode === "gated" && !sandbox;
-						return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
-							className: off ? "muted" : void 0,
-							children: [
-								/* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
-									type: "radio",
-									name: "peer-share-mode",
-									value: c.mode,
-									checked: mode === c.mode,
-									disabled: off,
-									onChange: () => setMode(c.mode)
-								}),
-								" ",
-								c.label,
-								/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-									className: "set-hint peer-share-mode-hint",
-									children: off ? "Needs Linux or macOS (the sandbox)." : c.hint
-								})
-							]
-						}, c.mode);
-					})]
-				}),
-				mode === "gated" && link.shared && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+						children: [" · ", s.branch]
+					}) : null,
+					shared.has(s.title) ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+						className: "set-hint",
+						children: " · shared"
+					}) : null
+				] }) }, s.title))
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("fieldset", {
+				className: "peer-share-modes",
+				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("legend", {
 					className: "set-hint",
-					children: "This link already has a shared folder: a link carries one gated session, so withdraw it first — or share this one in full."
-				}),
-				mode === "full" && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-					className: "peer-danger peer-guest-warn",
-					id: "peer-sessions-warn",
-					role: "alert",
-					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("strong", { children: [
-						"This lets ",
-						link.peer_name,
-						" act on your computer."
-					] }), " In that session they type at your agent as you: they can read and change the files in its worktree, run commands, and spend your agent’s credits — exactly what a guest link gives. Only share a session with someone you would hand your keyboard to, and withdraw it when you’re done."]
-				}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
-					className: "peer-guest-ack",
-					children: [
-						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
-							type: "checkbox",
-							id: "peer-sessions-ack",
-							checked: understood,
-							onChange: (e) => setUnderstood(e.target.checked)
-						}),
-						" ",
-						"I understand this lets ",
-						link.peer_name,
-						" act on my machine"
-					]
-				})] }),
-				err && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
-					className: "error",
-					children: err
-				}),
-				/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-					className: "modal-actions",
-					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-						className: "btn btn-secondary",
-						type: "button",
-						id: "peer-sessions-cancel",
-						onClick: onClose,
-						children: "Close"
+					children: "How"
+				}), MODE_CHOICES.map((c) => {
+					const off = c.mode === "gated" && !sandbox;
+					return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
+						className: off ? "muted" : void 0,
+						children: [
+							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
+								type: "radio",
+								name: "peer-share-mode",
+								value: c.mode,
+								checked: mode === c.mode,
+								disabled: off,
+								onChange: () => setMode(c.mode)
+							}),
+							" ",
+							c.label,
+							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+								className: "set-hint peer-share-mode-hint",
+								children: off ? "Needs Linux or macOS (the sandbox)." : c.hint
+							})
+						]
+					}, c.mode);
+				})]
+			}),
+			mode === "gated" && link.shared && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+				className: "set-hint",
+				children: "This link already has a shared folder: a link carries one gated session, so withdraw it first — or share this one in full."
+			}),
+			mode === "full" && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+				className: "peer-danger peer-guest-warn",
+				id: "peer-sessions-warn",
+				role: "alert",
+				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("strong", { children: [
+					"This lets ",
+					link.peer_name,
+					" act on your computer."
+				] }), " In that session they type at your agent as you: they can read and change the files in its worktree, run commands, and spend your agent’s credits — exactly what a guest link gives. Only share a session with someone you would hand your keyboard to, and withdraw it when you’re done."]
+			}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
+				className: "check peer-guest-ack",
+				children: [
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
+						type: "checkbox",
+						id: "peer-sessions-ack",
+						checked: understood,
+						onChange: (e) => setUnderstood(e.target.checked)
+					}),
+					" ",
+					"I understand this lets ",
+					link.peer_name,
+					" act on my machine"
+				]
+			})] }),
+			err && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+				className: "error",
+				role: "alert",
+				children: err
+			}),
+			view.mine.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("h3", {
+				className: "peer-share-sub",
+				children: ["Shared with ", link.peer_name]
+			}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("ul", {
+				className: "peer-guest-links",
+				id: "peer-sessions-mine",
+				children: view.mine.map((m) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("li", {
+					className: "peer-row",
+					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+						className: "peer-grow",
+						children: mineLine(m)
 					}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-						type: "submit",
-						className: "btn-primary",
-						id: "peer-sessions-share-btn",
-						disabled: !ok,
-						title: !title ? "Pick a session" : mode === "full" && !understood ? "Tick “I understand” first" : void 0,
-						children: busy === "share" ? "Sharing…" : "Share"
+						type: "button",
+						className: "btn btn-ghost btn-sm btn-broken",
+						disabled: !!busy,
+						"data-withdraw": m.title,
+						onClick: () => void withdraw(m.title),
+						children: busy === "withdraw:" + m.title ? "Withdrawing…" : "Withdraw"
 					})]
-				}),
-				view.mine.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("h3", {
-					className: "peer-share-sub",
-					children: ["Shared with ", link.peer_name]
-				}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("ul", {
-					className: "peer-guest-links",
-					id: "peer-sessions-mine",
-					children: view.mine.map((m) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("li", {
-						className: "peer-row",
-						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-							className: "peer-grow",
-							children: mineLine(m)
-						}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-							type: "button",
-							className: "btn btn-ghost btn-sm btn-broken",
-							disabled: !!busy,
-							"data-withdraw": m.title,
-							onClick: () => void withdraw(m.title),
-							children: busy === "withdraw:" + m.title ? "Withdrawing…" : "Withdraw"
-						})]
-					}, m.title))
-				})] })
-			]
-		})
+				}, m.title))
+			})] })
+		]
 	});
 }
 function TheirSessions(props) {
@@ -178061,16 +177831,17 @@ function JointActive(props) {
 					children: "Cancel…"
 				})]
 			}),
-			confirm && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(InlineConfirm, {
+			confirm && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Confirm, {
 				title: "Cancel the joint task?",
 				body: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "Both sessions keep running — stop sharing separately." }),
-				confirmLabel: "Cancel the task",
+				verb: "Cancel the task",
 				busy: !!busy,
 				onCancel: () => setConfirm(false),
 				onConfirm: () => {
 					setConfirm(false);
 					act("cancel", () => api(jointPath(link.link_id, "/cancel"), { json: {} }), (r) => syncedText("Joint task cancelled", r, link.peer_name));
-				}
+				},
+				destructive: true
 			}),
 			err && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
 				className: "error",
@@ -178700,17 +178471,18 @@ function PeerLinkCard(props) {
 		]
 	}, "talk");
 	const mayDelete = confirm === "unshare" || confirm === "unlink" && !!link.shared;
-	const confirmView = confirm === "mismatch" ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(InlineConfirm, {
+	const confirmView = confirm === "mismatch" ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Confirm, {
 		title: `It doesn't match — remove the connection to ${link.peer_name}?`,
 		body: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "Someone may be between you. Remove it, then make a new invite and send it a different way (a call, another chat), and compare again." }),
-		confirmLabel: "Remove connection",
+		verb: "Remove connection",
 		busy: !!busy,
 		onCancel: () => setConfirm(""),
 		onConfirm: () => {
 			setConfirm("");
 			act("unlink", () => api(base, { method: "DELETE" }), "Connection removed — make a new invite to try again");
-		}
-	}) : confirm ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(InlineConfirm, {
+		},
+		destructive: true
+	}) : confirm ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Confirm, {
 		title: confirm === "unlink" ? `Remove the connection to ${link.peer_name}?` : "Stop sharing this folder?",
 		body: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
 			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: confirm === "unlink" ? unlinkText(link) : "Your shared session is closed, not deleted, unless you tick delete. Your own folder is untouched." }),
@@ -178724,7 +178496,7 @@ function PeerLinkCard(props) {
 				}), "Also delete the sandbox copy of the shared folder"]
 			})
 		] }),
-		confirmLabel: confirm === "unlink" ? "Remove connection" : "Stop sharing",
+		verb: confirm === "unlink" ? "Remove connection" : "Stop sharing",
 		busy: !!busy,
 		onCancel: () => setConfirm(""),
 		onConfirm: () => {
@@ -178733,7 +178505,8 @@ function PeerLinkCard(props) {
 			const unlinking = confirm === "unlink";
 			setConfirm("");
 			act(unlinking ? "unlink" : "unshare", () => api(path, { method: "DELETE" }), unlinking ? "Connection removed" : deleteFiles ? "Stopped sharing — the shared folder is deleted" : "Stopped sharing — the shared folder is kept");
-		}
+		},
+		destructive: true
 	}) : null;
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 		className: "peer-link-card" + (fresh ? " peer-card-fresh" : ""),
@@ -179345,15 +179118,16 @@ function PeopleCard({ on, onToggle, st, busy, error }) {
 				className: "error peer-toggle-error devices-card-note",
 				children: error
 			}),
-			asking && st && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(InlineConfirm, {
+			asking && st && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Confirm, {
 				title: disableConfirmText(st.links),
 				body: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "Shared folders and connections are kept. To pick up again, turn this on and press Reopen on a card." }),
-				confirmLabel: "Turn off",
+				verb: "Turn off",
 				onCancel: () => setAsking(false),
 				onConfirm: () => {
 					setAsking(false);
 					onToggle(false);
-				}
+				},
+				destructive: true
 			}),
 			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Row$1, {
 				id: "peer.display_name",
@@ -183393,13 +183167,14 @@ function HubCleanup() {
 					children: "Remove unpinned items"
 				})]
 			}),
-			asking && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(InlineConfirm, {
+			asking && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Confirm, {
 				title: "Remove " + unpinned + " unpinned " + (unpinned === 1 ? "item" : "items") + "?",
 				body: "Their references stop working in every session. Pinned items stay.",
-				confirmLabel: "Remove them",
+				verb: "Remove them",
 				busy,
 				onConfirm: () => void clear(),
-				onCancel: () => setAsking(false)
+				onCancel: () => setAsking(false),
+				destructive: true
 			})
 		]
 	});
@@ -183741,13 +183516,14 @@ function CleanupView(p) {
 							onStep: (step) => p.onDeleteStep?.(it, step),
 							onRemove: (anyway) => p.onRemoveUnchecked?.(it, anyway)
 						}),
-						p.asking?.id === it.id && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(InlineConfirm, {
+						p.asking?.id === it.id && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Confirm, {
 							id: "cleanup-confirm",
 							title: "Remove " + it.name + "?",
 							body: confirmText(it, p.rep?.kept_dir) + (atRiskLine(it) ? " " + atRiskLine(it) : ""),
-							confirmLabel: "Remove anyway",
+							verb: "Remove anyway",
 							onConfirm: () => p.onRemove(it, true),
-							onCancel: p.onCancel
+							onCancel: p.onCancel,
+							destructive: true
 						})
 					]
 				}, it.id))
@@ -183997,15 +183773,16 @@ function UncheckedLook(p) {
 					children: "Remove anyway…"
 				})
 			}),
-			ask && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(InlineConfirm, {
+			ask && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Confirm, {
 				id: "cleanup-unchecked-confirm",
 				title: ask.title,
 				body: ask.body,
-				confirmLabel: ask.confirmLabel,
-				cancelLabel: "Keep it",
+				verb: ask.confirmLabel,
+				keepLabel: "Keep it",
 				busy: p.busy,
 				onConfirm: () => p.step === 1 ? p.onStep(2) : p.onRemove(true),
-				onCancel: () => p.onStep(null)
+				onCancel: () => p.onStep(null),
+				destructive: true
 			})
 		]
 	});
@@ -184827,16 +184604,17 @@ function Security(p) {
 					})
 				})
 			}),
-			confirmOff && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(InlineConfirm, {
+			confirmOff && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Confirm, {
 				id: "auth-mode-confirm",
 				title: "Turn the access-token gate off?",
 				body: "Anyone who can reach this server's URL (e.g. on your tailnet/LAN) will be able to drive your agents and commit code with no sign-in. Only do this on a network you fully trust.",
-				confirmLabel: "Turn it off",
+				verb: "Turn it off",
 				onConfirm: () => {
 					setConfirmOff(false);
 					s.saveField("general", "auth_mode", "off");
 				},
-				onCancel: () => setConfirmOff(false)
+				onCancel: () => setConfirmOff(false),
+				destructive: true
 			}),
 			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 				id: "auth-token-row",
@@ -184897,14 +184675,15 @@ function Security(p) {
 							children: "Regenerate"
 						})
 					]
-				}), confirmRotate && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(InlineConfirm, {
+				}), confirmRotate && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Confirm, {
 					id: "auth-token-rotate-confirm",
 					title: "Regenerate the access token?",
 					body: "Every other signed-in browser and token-paired MindFlock stops working until it signs in with the new token, and your phone must scan the QR again. If this computer is one of your computers, their shared key is replaced too — they get the new one on their own (one that's offline, when it's back). This browser stays signed in.",
-					confirmLabel: rotating ? "Regenerating…" : "Regenerate",
+					verb: rotating ? "Regenerating…" : "Regenerate",
 					busy: rotating,
 					onConfirm: () => void rotate(),
-					onCancel: () => setConfirmRotate(false)
+					onCancel: () => setConfirmRotate(false),
+					destructive: true
 				})]
 			}),
 			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)(Row$1, {
@@ -185547,12 +185326,11 @@ function DevicesFarInvite({ active, disabled }) {
 					className: "set-hint",
 					children: gone || FAR_ADD_HINT
 				}),
-				ask && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(InlineConfirm, {
+				ask && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Confirm, {
 					id: "devices-far-turn-on",
 					title: FAR_TURN_ON_TITLE,
 					body: FAR_TURN_ON_BODY,
-					confirmLabel: busy ? "Turning it on…" : "Turn it on and make a code",
-					kind: "primary",
+					verb: busy ? "Turning it on…" : "Turn it on and make a code",
 					busy,
 					onConfirm: () => void make(true),
 					onCancel: () => setAsk(false)
@@ -185613,14 +185391,15 @@ function DevicesPairAlerts({ pairing, reload }) {
 				onClick: () => setAsk(true),
 				children: "Change key"
 			}),
-			ask && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(InlineConfirm, {
+			ask && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Confirm, {
 				id: "devices-pair-change-key-confirm",
 				title: "Change your computers' key now?",
 				body: "Every computer gets a new key and new access tokens, so whoever used the code is locked out. A phone signs in again with the QR in Your phone; a computer that's offline takes the new key when it's next seen.",
-				confirmLabel: busy === "key" ? "Changing…" : "Change key",
+				verb: busy === "key" ? "Changing…" : "Change key",
 				busy: busy === "key",
 				onConfirm: () => void changeKey(),
-				onCancel: () => setAsk(false)
+				onCancel: () => setAsk(false),
+				destructive: true
 			})
 		]
 	}), pending.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
@@ -186737,12 +186516,11 @@ function Devices(p) {
 		else loadAll();
 	};
 	const modePending = !!serveMode && tailscaleMode === local;
-	const reachConfirm = reachAsk && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(InlineConfirm, {
+	const reachConfirm = reachAsk && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Confirm, {
 		id: "devices-reach-confirm",
 		title: "Make this computer reachable?",
 		body: MAKE_REACHABLE_TEXT,
-		confirmLabel: reach.busy ? reach.restarting ? "Restarting…" : "Saving…" : "Make reachable",
-		kind: "primary",
+		verb: reach.busy ? reach.restarting ? "Restarting…" : "Saving…" : "Make reachable",
 		busy: reach.busy,
 		onConfirm: makeReachable,
 		onCancel: () => setReachAsk(false)
@@ -186795,18 +186573,19 @@ function Devices(p) {
 					r: readiness[m.key],
 					self: m.self
 				}),
-				confirm === m.key && (m.self ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(InlineConfirm, {
+				confirm === m.key && (m.self ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Confirm, {
 					id: "devices-leave-confirm",
 					title: "Leave your computers?",
 					body: "This computer stops sharing settings, sign-in and ticket claims with the others, and settings sync turns off here. Its own settings stay as they are.",
-					confirmLabel: busy === "leave" ? "Leaving…" : "Leave",
+					verb: busy === "leave" ? "Leaving…" : "Leave",
 					busy: busy === "leave",
 					onConfirm: () => void run("leave", async () => {
 						await api("/api/fleet/leave", { method: "POST" });
 						setConfirm(null);
 					}, "This computer left your computers"),
-					onCancel: () => setConfirm(null)
-				}) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)(InlineConfirm, {
+					onCancel: () => setConfirm(null),
+					destructive: true
+				}) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Confirm, {
 					id: "devices-remove-confirm",
 					title: "Remove " + (m.host || m.key) + "?",
 					body: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
@@ -186830,7 +186609,7 @@ function Devices(p) {
 							]
 						})
 					] }),
-					confirmLabel: busy === "remove:" + m.key ? "Removing…" : "Remove",
+					verb: busy === "remove:" + m.key ? "Removing…" : "Remove",
 					busy: busy === "remove:" + m.key,
 					onConfirm: () => {
 						const rotate = rotateTokens;
@@ -186840,7 +186619,8 @@ function Devices(p) {
 							toast(removedToast$1(m.host || m.key, r, rotate), { duration: 12e3 });
 						});
 					},
-					onCancel: () => setConfirm(null)
+					onCancel: () => setConfirm(null),
+					destructive: true
 				}))
 			]
 		}, m.key);
@@ -187222,12 +187002,11 @@ function Devices(p) {
 						children: "Match my other computers"
 					})]
 				}),
-				match && matchAsk && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(InlineConfirm, {
+				match && matchAsk && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Confirm, {
 					id: "devices-match-confirm",
 					title: match + "?",
 					body: (st.match?.reachable ? MAKE_REACHABLE_TEXT + " " : "") + (st.match?.shared_link ? "This computer also answers your phone link “" + st.match.shared_link + "”, so your phone reaches whichever of your computers is awake." : ""),
-					confirmLabel: reach.busy ? "Applying…" : "Match",
-					kind: "primary",
+					verb: reach.busy ? "Applying…" : "Match",
 					busy: reach.busy,
 					onConfirm: () => void (async () => {
 						try {
@@ -187360,15 +187139,14 @@ function Devices(p) {
 									"data-join-note": c.device,
 									children: (c.has_token ? "Ask to join or Enter code: " : "") + joinSettingsNote(name)
 								}),
-								!blocker && addFor === c.device && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(InlineConfirm, {
+								!blocker && addFor === c.device && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Confirm, {
 									id: "devices-add-confirm",
 									title: "Add " + name + " to your computers?",
 									body: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 										"data-add-note": c.device,
 										children: addPairedNote(name)
 									}),
-									confirmLabel: busy === "add:" + c.device ? "Adding…" : "Add",
-									kind: "primary",
+									verb: busy === "add:" + c.device ? "Adding…" : "Add",
 									busy: busy === "add:" + c.device,
 									onConfirm: () => void run("add:" + c.device, async () => {
 										const res = await api("/api/fleet/add-paired", { json: { device: c.device } });
@@ -187503,12 +187281,11 @@ function Devices(p) {
 								})
 							]
 						}),
-						farAsk && routeCode(pasted).kind === "anywhere" && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(InlineConfirm, {
+						farAsk && routeCode(pasted).kind === "anywhere" && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Confirm, {
 							id: "devices-far-confirm",
 							title: FAR_CONFIRM_TITLE,
 							body: farConfirmBody(farAsk.info, farReach),
-							confirmLabel: busy === "paste" ? "Joining…" : farConfirmLabel(farAsk.info),
-							kind: "primary",
+							verb: busy === "paste" ? "Joining…" : farConfirmLabel(farAsk.info),
 							busy: busy === "paste",
 							onConfirm: () => void joinFarConfirmed(),
 							onCancel: () => setFarAsk(null)
@@ -187707,17 +187484,18 @@ function SettingsSyncRows(props) {
 								onClick: () => replaces ? setUnpinFor(path) : void setPinned(path, false),
 								children: "Unpin"
 							}),
-							replaces && unpinFor === path && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(InlineConfirm, {
+							replaces && unpinFor === path && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Confirm, {
 								id: "settings-sync-unpin-confirm",
 								title: "Unpin " + syncLabel(path, sync) + "?",
 								body: replaces,
-								confirmLabel: busy === "pin:" + path ? "Unpinning…" : "Unpin",
+								verb: busy === "pin:" + path ? "Unpinning…" : "Unpin",
 								busy: busy === "pin:" + path,
 								onConfirm: () => {
 									setUnpinFor(null);
 									setPinned(path, false);
 								},
-								onCancel: () => setUnpinFor(null)
+								onCancel: () => setUnpinFor(null),
+								destructive: true
 							})
 						]
 					}, path);
@@ -194393,7 +194171,7 @@ function restorePreset(current, preset, at) {
 	list.splice(Math.max(0, Math.min(at, list.length)), 0, preset);
 	return list;
 }
-function PromptsPanel({ onUse } = {}) {
+function PromptsPanel({ onUse, onDirty } = {}) {
 	const closeDialog = useUi((s) => s.closeDialog);
 	const focused = useUi((s) => s.focused);
 	const railOrder = useUi((s) => s.railOrder);
@@ -194409,6 +194187,10 @@ function PromptsPanel({ onUse } = {}) {
 		setSaved(loadUserPresets());
 		setPop(null);
 	}, []);
+	const typed = name.trim() !== "" || text.trim() !== "";
+	(0, import_react.useEffect)(() => {
+		onDirty?.(typed);
+	}, [typed, onDirty]);
 	(0, import_react.useEffect)(() => {
 		const closePop = () => setPop(null);
 		const list = listRef.current;
@@ -194426,8 +194208,8 @@ function PromptsPanel({ onUse } = {}) {
 			e.preventDefault();
 			setPop(null);
 		};
-		document.addEventListener("keydown", onKey);
-		return () => document.removeEventListener("keydown", onKey);
+		document.addEventListener("keydown", onKey, true);
+		return () => document.removeEventListener("keydown", onKey, true);
 	}, [pop]);
 	const running = (0, import_react.useMemo)(() => runningTitles(instances, railOrder), [instances, railOrder]);
 	const options = (0, import_react.useMemo)(() => promptTargets(focused, running, (t) => aliases[t] || windowName(t)), [
@@ -194627,35 +194409,30 @@ function PromptsDialog() {
 	const open = useUi((s) => s.openDialog === "prompts");
 	const target = useUi((s) => s.dialogTarget);
 	const closeUi = useUi((s) => s.closeDialog);
+	const [dirty, setDirty] = (0, import_react.useState)(false);
 	const closeDialog = () => {
 		closeUi();
+		setDirty(false);
 		if (target === "new") {
 			newSessionResume.keep = true;
 			useUi.getState().openDialogFor("new-session");
 		}
 	};
 	if (!open) return null;
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Modal, {
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Dialog, {
+		size: "L",
 		id: "prompts-dialog",
-		role: "dialog",
-		"aria-modal": "true",
-		"aria-labelledby": "prompts-title",
-		onClose: closeDialog,
-		children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-			id: "prompts-dialog-panel",
-			children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(DialogHead, {
-				title: "Prompts",
-				titleId: "prompts-title",
-				help: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(HelpTip, {
-					id: "prompts-help",
-					children: "Saved text you send to a running session. To start a new session from a saved setup, use Schedule."
-				}),
-				onClose: closeDialog,
-				closeId: "prompts-close"
-			}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(PromptsPanel, { onUse: target === "new" ? (text) => {
+		panelId: "prompts-dialog-panel",
+		title: "Saved prompts",
+		purpose: "Saved text you send to a running session. To start a new session from a saved setup, use Schedule.",
+		onCancel: closeDialog,
+		dirty,
+		children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(PromptsPanel, {
+			onDirty: setDirty,
+			onUse: target === "new" ? (text) => {
 				newSessionResume.prompt = text;
 				closeDialog();
-			} : void 0 })]
+			} : void 0
 		})
 	});
 }
@@ -194768,103 +194545,80 @@ function CommitDialog() {
 		}
 		freshStage(title);
 	}
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Modal, {
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(Dialog, {
+		size: "M",
 		id: "commit-dialog",
-		onClose: dismiss,
-		children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("form", {
-			id: "commit-form",
-			onSubmit: (e) => {
-				e.preventDefault();
-				submitCommit();
-			},
-			children: [
-				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h2", { children: "Commit" }),
-				/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-					id: "commit-msg-field",
-					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-						className: "cm-head",
-						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
-							htmlFor: "commit-msg",
-							children: [
-								"Message",
-								" ",
-								/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-									className: "muted",
-									children: "(multiline — first line is the summary; Ctrl+Enter to commit)"
-								})
-							]
-						}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-							className: "btn btn-secondary btn-sm",
-							type: "button",
-							id: "commit-write",
-							onClick: () => void writeMessage(),
-							disabled: writing,
-							"aria-busy": writing || void 0,
-							title: "Read the diff and write the commit message, using this session's coding CLI. Replaces what's in the box.",
-							children: writing ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-								className: "btn-spin",
-								"aria-hidden": "true"
-							}), " Writing…"] }) : "✨ Write it"
-						})]
-					}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("textarea", {
-						id: "commit-msg",
-						ref: msgRef,
-						rows: 8,
-						autoComplete: "off",
-						spellCheck: false,
-						placeholder: "Short summary line\n\nOptional longer description…",
-						value: msg,
-						onChange: (e) => setMsg(e.target.value),
-						onKeyDown: (e) => {
-							if ((e.ctrlKey || e.metaKey) && e.key === "Enter") {
-								e.preventDefault();
-								submitCommit();
-							}
-						}
-					})]
-				}),
-				/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-					id: "commit-ft-row",
-					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-						className: "cm-ft-label",
-						children: "Then, by itself"
-					}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-						className: "cm-ft-ctl",
-						children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(FastTrackChoice, {
-							id: "commit-ft",
-							label: "Then, by itself",
-							value: lane,
-							onChange: setLane,
-							askFirst,
-							onAskFirst: setAskFirst,
-							lanes: AFTER_COMMIT,
-							laneTitle: { leave: "Just this commit — MindFlock goes no further" }
-						})
-					})]
-				}),
-				/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-					className: "modal-actions",
-					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-						className: "btn btn-secondary",
-						type: "button",
-						id: "commit-cancel",
-						onClick: dismiss,
-						children: "Cancel"
+		panelId: "commit-form",
+		title: "Commit",
+		purpose: "The first line is the summary. Ctrl+Enter commits from the message box.",
+		onCancel: dismiss,
+		cancelId: "commit-cancel",
+		initialFocus: msgRef,
+		verb: {
+			id: "commit-submit",
+			label: submitLabel,
+			onRun: () => void submitCommit(),
+			disabled: writing,
+			title: writing ? "Wait for the message being written" : void 0
+		},
+		children: [
+			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+				id: "commit-msg-field",
+				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+					className: "cm-head",
+					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("label", {
+						htmlFor: "commit-msg",
+						children: "Message"
 					}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-						className: "btn btn-primary",
-						type: "submit",
+						className: "btn btn-secondary btn-sm",
+						type: "button",
+						id: "commit-write",
+						onClick: () => void writeMessage(),
 						disabled: writing,
-						title: writing ? "Wait for the message being written" : void 0,
-						children: submitLabel
+						"aria-busy": writing || void 0,
+						title: "Read the diff and write the commit message, using this session's coding CLI. Replaces what's in the box.",
+						children: writing ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+							className: "btn-spin",
+							"aria-hidden": "true"
+						}), " Writing…"] }) : "✨ Write it"
 					})]
-				}),
-				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
-					id: "commit-error",
-					className: "error",
-					children: error
-				})
-			]
-		})
+				}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("textarea", {
+					id: "commit-msg",
+					ref: msgRef,
+					rows: 8,
+					autoComplete: "off",
+					spellCheck: false,
+					placeholder: "Short summary line\n\nOptional longer description…",
+					value: msg,
+					onChange: (e) => setMsg(e.target.value)
+				})]
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+				id: "commit-ft-row",
+				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+					className: "cm-ft-label",
+					children: "Then, by itself"
+				}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+					className: "cm-ft-ctl",
+					children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(FastTrackChoice, {
+						id: "commit-ft",
+						label: "Then, by itself",
+						value: lane,
+						onChange: setLane,
+						askFirst,
+						onAskFirst: setAskFirst,
+						lanes: AFTER_COMMIT,
+						laneTitle: { leave: "Just this commit — MindFlock goes no further" }
+					})
+				})]
+			}),
+			error ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+				id: "commit-error",
+				className: "error",
+				role: "alert",
+				children: error
+			}) : null
+		]
 	});
 }
 function rememberCommitMessage(title, text) {
@@ -195033,104 +194787,89 @@ function Viewer({ linkId, onClose }) {
 		}
 		setSending(false);
 	};
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Modal, {
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(Dialog, {
+		size: "L",
 		id: "peer-session-dialog",
-		onClose,
-		children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-			className: "psv-card",
-			role: "dialog",
-			"aria-label": name + "'s shared session",
-			children: [
-				/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-					className: "psv-head",
+		title: name + "’s shared session",
+		purpose: "Watch their screen, files and changes. What you type goes to them as a message.",
+		onCancel: onClose,
+		dirty: !!draft.trim(),
+		children: [
+			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+				className: "psv-tabbar",
+				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+					className: "psv-tabs",
+					role: "tablist",
 					children: [
-						/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
-							className: "psv-title",
-							children: [name, "’s shared session"]
-						}),
-						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-							className: "psv-state" + (link?.connected ? " on" : ""),
-							children: link?.connected ? "connected" : "offline"
-						}),
-						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-							className: "psv-tabs",
-							role: "tablist",
-							children: [
-								"session",
-								"files",
-								"changes"
-							].map((t) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-								type: "button",
-								role: "tab",
-								"aria-selected": !gated && tab === t,
-								disabled: gated,
-								title: gated ? viewerGateText(name) : void 0,
-								className: "psv-tab" + (!gated && tab === t ? " active" : ""),
-								onClick: () => setTab(t),
-								children: t === "session" ? "Session" : t === "files" ? "Files" : "Changes"
-							}, t))
-						}),
+						"session",
+						"files",
+						"changes"
+					].map((t) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+						type: "button",
+						role: "tab",
+						"aria-selected": !gated && tab === t,
+						disabled: gated,
+						title: gated ? viewerGateText(name) : void 0,
+						className: "psv-tab" + (!gated && tab === t ? " active" : ""),
+						onClick: () => setTab(t),
+						children: t === "session" ? "Session" : t === "files" ? "Files" : "Changes"
+					}, t))
+				}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+					className: "psv-state" + (link?.connected ? " on" : ""),
+					children: link?.connected ? "connected" : "offline"
+				})]
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+				className: "psv-body",
+				children: gated ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
+					className: "psv-msg psv-gate",
+					children: [
+						viewerGateText(name),
+						" ",
 						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 							type: "button",
-							className: "psv-close",
-							"aria-label": "Close",
-							onClick: onClose,
-							children: "×"
+							className: "linklike",
+							onClick: () => openSettings(PEER_SCREEN),
+							children: "Open People"
 						})
 					]
-				}),
-				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-					className: "psv-body",
-					children: gated ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
-						className: "psv-msg psv-gate",
-						children: [
-							viewerGateText(name),
-							" ",
-							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-								type: "button",
-								className: "linklike",
-								onClick: () => openSettings(PEER_SCREEN),
-								children: "Open People"
-							})
-						]
-					}) : /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
-						tab === "session" && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(SessionTab, {
-							base,
-							name
-						}),
-						tab === "files" && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(FilesTab, { base }),
-						tab === "changes" && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ChangesTab, { base })
-					] })
-				}),
-				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-					className: "psv-thread",
-					"aria-label": "Messages with " + name,
-					children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(MessageThread, {
-						linkId,
-						peerName: name,
-						connected: !!link?.connected,
-						refresh: sent
-					})
-				}),
-				/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("form", {
-					className: "psv-say",
-					onSubmit: (e) => {
-						e.preventDefault();
-						send();
-					},
-					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
-						placeholder: "Message " + name + " (their agent sees it too)",
-						value: draft,
-						onChange: (e) => setDraft(e.target.value)
-					}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-						className: "btn btn-primary btn-sm",
-						type: "submit",
-						disabled: !draft.trim() || sending,
-						children: sending ? "Sending…" : "Send"
-					})]
+				}) : /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
+					tab === "session" && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(SessionTab, {
+						base,
+						name
+					}),
+					tab === "files" && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(FilesTab, { base }),
+					tab === "changes" && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ChangesTab, { base })
+				] })
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+				className: "psv-thread",
+				"aria-label": "Messages with " + name,
+				children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(MessageThread, {
+					linkId,
+					peerName: name,
+					connected: !!link?.connected,
+					refresh: sent
 				})
-			]
-		})
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("form", {
+				className: "psv-say",
+				onSubmit: (e) => {
+					e.preventDefault();
+					send();
+				},
+				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
+					placeholder: "Message " + name + " (their agent sees it too)",
+					value: draft,
+					onChange: (e) => setDraft(e.target.value)
+				}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+					className: "btn btn-primary btn-sm",
+					type: "submit",
+					disabled: !draft.trim() || sending,
+					children: sending ? "Sending…" : "Send"
+				})]
+			})
+		]
 	});
 }
 function SessionTab({ base, name }) {
@@ -195232,10 +194971,13 @@ function FilesTab({ base }) {
 		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 			className: "psv-filelist",
 			children: [
-				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
-					placeholder: "Filter files",
-					value: filter,
-					onChange: (e) => setFilter(e.target.value)
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+					className: "psv-filter",
+					children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
+						placeholder: "Filter files",
+						value: filter,
+						onChange: (e) => setFilter(e.target.value)
+					})
 				}),
 				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("ul", { children: shown.slice(0, 2e3).map((f) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("li", { children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 					type: "button",
@@ -195459,156 +195201,144 @@ function MakePrDialog() {
 		} else if (e.key === "ArrowUp") {
 			e.preventDefault();
 			setActive((a) => Math.max(a - 1, 0));
-		} else if (e.key === "Enter") {
+		} else if (e.key === "Enter" && showList && filtered[active]) {
 			e.preventDefault();
-			if (showList && filtered[active]) choose(filtered[active]);
-			else submit();
+			choose(filtered[active]);
 		}
 	}
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Modal, {
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(Dialog, {
+		size: "S",
 		id: "make-pr-dialog",
-		onClose: closeDialog,
+		panelId: "make-pr-form",
+		title: "Open PR",
+		purpose: "Pick the branch this one merges into.",
+		onCancel: closeDialog,
+		cancelId: "make-pr-cancel",
+		initialFocus: inputRef,
 		onEscape: () => {
 			if (!showList) return false;
 			setShowList(false);
 			return true;
 		},
-		children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("form", {
-			id: "make-pr-form",
-			onSubmit: (e) => {
-				e.preventDefault();
-				submit();
-			},
-			children: [
-				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h2", { children: "Open PR" }),
-				/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", { children: [
-					"Merge",
-					" ",
-					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-						className: "muted",
-						children: info?.current ? `“${info.current}”` : "this branch"
-					}),
-					" ",
-					"into",
-					/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-						className: "mpr-combo",
-						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
-							type: "text",
-							id: "make-pr-base",
-							ref: inputRef,
-							autoComplete: "off",
-							spellCheck: false,
-							placeholder: loading ? "Loading branches…" : "Type a branch, or ↓ to pick…",
-							value,
-							onChange: (e) => {
-								setValue(e.target.value);
-								setShowList(true);
-							},
-							onBlur: () => setShowList(false),
-							onKeyDown: onInputKey
-						}), showList && filtered.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("ul", {
-							className: "mpr-list",
-							children: filtered.map((b, i) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("li", {
-								className: "mpr-opt" + (i === active ? " active" : "") + (info && b === info.current ? " disabled" : ""),
-								onMouseDown: (e) => {
-									e.preventDefault();
-									choose(b);
-								},
-								onMouseEnter: () => setActive(i),
-								children: [
-									b,
-									info && b === info.current && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-										className: "mpr-tag",
-										children: "current"
-									}),
-									info && b === info.default && b !== info.current && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-										className: "mpr-tag",
-										children: "default"
-									})
-								]
-							}, b))
-						})]
-					})
-				] }),
-				listFailed && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
-					className: "set-hint",
-					id: "make-pr-branches-failed",
-					role: "alert",
-					children: [
-						"Couldn't load the branch list. You can still type a branch name.",
-						" ",
-						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-							type: "button",
-							className: "linklike",
-							onClick: () => loadBranches(target),
-							children: "Retry"
-						})
-					]
+		verb: {
+			id: "make-pr-submit",
+			label: "Open PR",
+			onRun: submit,
+			disabled: !base || onBase
+		},
+		children: [
+			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", { children: [
+				"Merge",
+				" ",
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+					className: "muted",
+					children: info?.current ? `“${info.current}”` : "this branch"
 				}),
-				risk && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
-					className: "set-hint",
-					id: "make-pr-risk",
-					children: [
-						/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
-							name: "st-failed",
-							size: 12
-						}),
-						" Could break: ",
-						risk,
-						" —",
-						" ",
-						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-							type: "button",
-							className: "linklike",
-							onClick: () => {
-								closeDialog();
-								useUi.getState().openMap(target, { section: "risk" });
-							},
-							children: "See on map"
-						})
-					]
-				}),
-				info?.note && base === info.default && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
-					className: "set-hint",
-					id: "make-pr-base-note",
-					children: [info.note, "."]
-				}),
-				info?.error && !base && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
-					className: "set-hint",
-					id: "make-pr-base-error",
-					role: "alert",
-					children: info.error
-				}),
-				onBase ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
-					className: "error",
-					id: "make-pr-error",
-					children: "Can’t PR a branch into itself — pick a different target."
-				}) : /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
-					className: "set-hint",
-					id: "make-pr-hint",
-					children: [
-						"Remembered for ",
-						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("strong", { children: repo || "this repo" }),
-						" next time."
-					]
-				}),
+				" ",
+				"into",
 				/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-					className: "modal-actions",
-					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-						className: "btn btn-secondary",
-						type: "button",
-						id: "make-pr-cancel",
-						onClick: closeDialog,
-						children: "Cancel"
-					}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-						className: "btn btn-primary",
-						type: "submit",
-						disabled: !base || onBase,
-						children: "Open PR"
+					className: "mpr-combo",
+					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
+						type: "text",
+						id: "make-pr-base",
+						ref: inputRef,
+						autoComplete: "off",
+						spellCheck: false,
+						placeholder: loading ? "Loading branches…" : "Type a branch, or ↓ to pick…",
+						value,
+						onChange: (e) => {
+							setValue(e.target.value);
+							setShowList(true);
+						},
+						onBlur: () => setShowList(false),
+						onKeyDown: onInputKey
+					}), showList && filtered.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("ul", {
+						className: "mpr-list",
+						children: filtered.map((b, i) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("li", {
+							className: "mpr-opt" + (i === active ? " active" : "") + (info && b === info.current ? " disabled" : ""),
+							onMouseDown: (e) => {
+								e.preventDefault();
+								choose(b);
+							},
+							onMouseEnter: () => setActive(i),
+							children: [
+								b,
+								info && b === info.current && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+									className: "mpr-tag",
+									children: "current"
+								}),
+								info && b === info.default && b !== info.current && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+									className: "mpr-tag",
+									children: "default"
+								})
+							]
+						}, b))
 					})]
 				})
-			]
-		})
+			] }),
+			listFailed && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
+				className: "set-hint",
+				id: "make-pr-branches-failed",
+				role: "alert",
+				children: [
+					"Couldn't load the branch list. You can still type a branch name.",
+					" ",
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+						type: "button",
+						className: "linklike",
+						onClick: () => loadBranches(target),
+						children: "Read them again"
+					})
+				]
+			}),
+			risk && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
+				className: "set-hint",
+				id: "make-pr-risk",
+				children: [
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+						name: "st-failed",
+						size: 12
+					}),
+					" Could break: ",
+					risk,
+					" —",
+					" ",
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+						type: "button",
+						className: "linklike",
+						onClick: () => {
+							closeDialog();
+							useUi.getState().openMap(target, { section: "risk" });
+						},
+						children: "See on map"
+					})
+				]
+			}),
+			info?.note && base === info.default && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
+				className: "set-hint",
+				id: "make-pr-base-note",
+				children: [info.note, "."]
+			}),
+			info?.error && !base && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+				className: "set-hint",
+				id: "make-pr-base-error",
+				role: "alert",
+				children: info.error
+			}),
+			onBase ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+				className: "error",
+				id: "make-pr-error",
+				children: "Can’t PR a branch into itself — pick a different target."
+			}) : /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
+				className: "set-hint",
+				id: "make-pr-hint",
+				children: [
+					"Remembered for ",
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("strong", { children: repo || "this repo" }),
+					" next time."
+				]
+			})
+		]
 	});
 }
 //#endregion
@@ -195801,18 +195531,17 @@ function AskDialog() {
 			useUi.getState().closeDialog();
 		}
 	};
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Modal, {
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Dialog, {
+		size: "M",
 		id: "ask-dialog",
 		className: "ask-modal",
-		role: "dialog",
-		"aria-modal": "true",
-		"aria-labelledby": "ask-title",
-		escapeCapture: true,
+		title: windowName(current.title) + " is asking",
+		purpose: "Answer here, or put it off with Later: the bell keeps it.",
 		keepFocus: !armed,
-		"data-armed": armed ? "1" : "0",
-		closeOnBackdrop: false,
+		panelProps: { "data-armed": armed ? "1" : "0" },
+		dirty: true,
 		onEscape: () => askMic()?.cancel() === true,
-		onClose: () => laterRef.current?.(),
+		onCancel: () => laterRef.current?.(),
 		children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(AskPanel, {
 			item: current,
 			index: overStack ? 0 : Math.max(0, at),
@@ -196110,7 +195839,7 @@ function AskPanel({ item, index, count, onStep, onDone, laterRef, armed }) {
 		if (!armed) return;
 		const t = setTimeout(() => {
 			const el = cardRef.current;
-			if (el && !el.closest(".modal")?.contains(document.activeElement)) el.focus({ preventScroll: true });
+			if (el && !el.closest(".ui-dlg")?.contains(document.activeElement)) el.focus({ preventScroll: true });
 		}, 0);
 		return () => clearTimeout(t);
 	}, [armed]);
@@ -196155,11 +195884,6 @@ function AskPanel({ item, index, count, onStep, onDone, laterRef, armed }) {
 						className: "ask-slot",
 						title: "Row " + slot + " on the rail",
 						children: slot
-					}),
-					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h2", {
-						id: "ask-title",
-						title,
-						children: name
 					}),
 					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 						className: "ask-kind",
@@ -196360,7 +196084,7 @@ function AskPanel({ item, index, count, onStep, onDone, laterRef, armed }) {
 				children: ARM_HINT
 			}),
 			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-				className: "modal-actions",
+				className: "ask-foot ui-dlg-foot",
 				children: [
 					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 						className: "ask-keys",
@@ -196949,58 +196673,29 @@ function CornerCard() {
 	});
 }
 //#endregion
-//#region src/components/MemoryConfirm.tsx
-function MemoryConfirm() {
+//#region src/components/dialogs/MemoryLowDialog.tsx
+function MemoryLowDialog() {
 	const p = (0, import_react.useSyncExternalStore)(subscribeMemoryConfirm, currentMemoryConfirm, currentMemoryConfirm);
 	if (!p) return null;
 	const critical = p.body.level === "critical";
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Modal, {
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Confirm, {
 		id: "memory-confirm",
+		panelId: "memory-confirm-card",
 		role: "alertdialog",
-		"aria-labelledby": "memory-confirm-head",
-		onClose: () => p.resolve("cancel"),
-		children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-			className: "mc-card" + (critical ? " critical" : ""),
-			children: [
-				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h2", {
-					id: "memory-confirm-head",
-					children: critical ? "Memory is critically low" : "Memory is low"
-				}),
-				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
-					className: "mc-message",
-					children: p.body.message
-				}),
-				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
-					className: "mc-what",
-					children: critical ? "MindFlock won't start " + p.what + " unless you say so. Putting idle agents to sleep frees their memory and keeps their conversations." : "Agents that start by themselves are waiting until memory recovers. Putting idle agents to sleep frees their memory and keeps their conversations."
-				}),
-				/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-					className: "modal-actions",
-					children: [
-						p.canSleep && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-							type: "button",
-							id: "memory-confirm-sleep",
-							className: "btn btn-secondary mc-sleep",
-							onClick: () => p.resolve("sleep"),
-							children: "Put idle agents to sleep first"
-						}),
-						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-							type: "button",
-							id: "memory-confirm-cancel",
-							className: "btn btn-secondary",
-							onClick: () => p.resolve("cancel"),
-							children: "Cancel"
-						}),
-						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-							type: "button",
-							id: "memory-confirm-start",
-							className: critical ? "btn btn-danger" : "btn btn-primary",
-							onClick: () => p.resolve("start"),
-							children: "Start anyway"
-						})
-					]
-				})
-			]
+		title: (critical ? "Memory is critically low. Start " : "Memory is low. Start ") + p.what + "?",
+		body: p.body.message,
+		verb: "Start anyway",
+		destructive: critical,
+		keepLabel: "Don't start",
+		onConfirm: () => p.resolve("start"),
+		onCancel: () => p.resolve("cancel"),
+		quiet: p.canSleep ? {
+			label: "Put idle agents to sleep first",
+			onClick: () => p.resolve("sleep")
+		} : void 0,
+		children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+			className: "mc-what",
+			children: critical ? "MindFlock won't start " + p.what + " unless you say so. Putting idle agents to sleep frees their memory and keeps their conversations." : "Agents that start by themselves are waiting until memory recovers. Putting idle agents to sleep frees their memory and keeps their conversations."
 		})
 	});
 }
@@ -197220,54 +196915,39 @@ function RenameDialog() {
 		closeDialog();
 		renameSession(target, next);
 	};
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Modal, {
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(Dialog, {
+		size: "S",
 		id: "rename-dialog",
-		onClose: closeDialog,
-		children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("form", {
-			id: "rename-form",
-			onSubmit: (e) => {
-				e.preventDefault();
-				submit();
-			},
+		panelId: "rename-form",
+		title: "Rename the session",
+		purpose: "The name shows in the list and on its tile. The branch keeps its own name.",
+		onCancel: closeDialog,
+		dirty: value !== shown,
+		initialFocus: inputRef,
+		verb: {
+			label: "Rename",
+			onRun: submit,
+			disabled: !!taken || !next
+		},
+		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", { children: ["New name", /* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
+			type: "text",
+			id: "rename-input",
+			ref: inputRef,
+			maxLength: MAX_TITLE_LEN,
+			autoComplete: "off",
+			spellCheck: false,
+			"aria-invalid": !!taken,
+			value,
+			onChange: (e) => setValue(e.target.value)
+		})] }), taken && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
+			className: "rename-taken",
+			role: "alert",
 			children: [
-				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h2", { children: "Rename session" }),
-				/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", { children: ["New name", /* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
-					type: "text",
-					id: "rename-input",
-					ref: inputRef,
-					maxLength: MAX_TITLE_LEN,
-					autoComplete: "off",
-					spellCheck: false,
-					"aria-invalid": !!taken,
-					value,
-					onChange: (e) => setValue(e.target.value)
-				})] }),
-				taken && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
-					className: "rename-taken",
-					role: "alert",
-					children: [
-						"Another session is already named “",
-						next,
-						"”."
-					]
-				}),
-				/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-					className: "modal-actions",
-					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-						className: "btn btn-secondary",
-						type: "button",
-						id: "rename-cancel",
-						onClick: closeDialog,
-						children: "Cancel"
-					}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-						className: "btn btn-primary",
-						type: "submit",
-						disabled: !!taken || !next,
-						children: "Rename"
-					})]
-				})
+				"Another session is already named “",
+				next,
+				"”."
 			]
-		})
+		})]
 	});
 }
 //#endregion
@@ -197325,83 +197005,64 @@ function MoveForm({ title, folder, onClose }) {
 		if (r.ok) onClose();
 		else if (r.refusal === "working" && !force) setMidTurn(true);
 	};
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Modal, {
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(Dialog, {
+		size: "M",
 		id: "move-dialog",
-		onClose,
-		children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("form", {
-			id: "move-form",
-			onSubmit: (e) => {
-				e.preventDefault();
-				submit();
-			},
-			children: [
-				/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("h2", { children: [
-					"Move “",
-					name,
-					"” to a folder"
-				] }),
-				/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-					className: "move-now",
-					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-						className: "move-now-label",
-						children: "Now in"
-					}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("code", {
-						className: "move-now-path",
-						title: folder,
-						children: folder || "(folder unknown)"
-					})]
-				}),
-				/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", { children: ["New folder", /* @__PURE__ */ (0, import_jsx_runtime.jsx)(PathField, {
-					id: "move-dest",
-					value: dest,
-					onChange: (v) => {
-						setDest(v);
+		panelId: "move-form",
+		title: "Move “" + name + "” to a folder",
+		purpose: "MindFlock pauses the agent, moves the folder, and resumes it there. Linked worktrees are repaired.",
+		onCancel: onClose,
+		cancelId: "move-cancel",
+		dirty: dest !== moveDestSeed(folder) || force,
+		verb: {
+			id: "move-submit",
+			label: busy ? "Moving…" : "Move",
+			onRun: () => void submit(),
+			disabled: !!why,
+			busy,
+			title: why || void 0
+		},
+		children: [
+			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+				className: "move-now",
+				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+					className: "move-now-label",
+					children: "Now in"
+				}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("code", {
+					className: "move-now-path",
+					title: folder,
+					children: folder || "(folder unknown)"
+				})]
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", { children: ["New folder", /* @__PURE__ */ (0, import_jsx_runtime.jsx)(PathField, {
+				id: "move-dest",
+				value: dest,
+				onChange: (v) => {
+					setDest(v);
+					setMidTurn(false);
+				},
+				pickerTitle: "Pick where the folder goes",
+				placeholder: "/path/to/new-folder",
+				"aria-invalid": midTurn
+			})] }),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
+				className: "check move-force",
+				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
+					type: "checkbox",
+					id: "move-force",
+					checked: force,
+					onChange: (e) => {
+						setForce(e.target.checked);
 						setMidTurn(false);
-					},
-					pickerTitle: "Pick where the folder goes",
-					placeholder: "/path/to/new-folder",
-					"aria-invalid": midTurn
-				})] }),
-				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
-					className: "move-says",
-					children: "MindFlock pauses the agent, moves the folder, and resumes it there. Linked worktrees are repaired."
-				}),
-				/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
-					className: "move-force",
-					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
-						type: "checkbox",
-						id: "move-force",
-						checked: force,
-						onChange: (e) => {
-							setForce(e.target.checked);
-							setMidTurn(false);
-						}
-					}), "Even if it is mid-turn"]
-				}),
-				midTurn && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
-					className: "move-midturn",
-					role: "alert",
-					children: MOVE_MID_TURN
-				}),
-				/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-					className: "modal-actions",
-					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-						className: "btn btn-secondary",
-						type: "button",
-						id: "move-cancel",
-						onClick: onClose,
-						children: "Cancel"
-					}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-						className: "btn btn-primary",
-						type: "submit",
-						id: "move-submit",
-						disabled: !!why || busy,
-						title: why || void 0,
-						children: busy ? "Moving…" : "Move"
-					})]
-				})
-			]
-		})
+					}
+				}), "Even if it is mid-turn"]
+			}),
+			midTurn && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+				className: "move-midturn",
+				role: "alert",
+				children: MOVE_MID_TURN
+			})
+		]
 	});
 }
 //#endregion
@@ -197432,6 +197093,7 @@ function MoveRepoForm({ title, inst, onClose }) {
 	const [force, setForce] = (0, import_react.useState)(false);
 	const [midTurn, setMidTurn] = (0, import_react.useState)(false);
 	const [busy, setBusy] = (0, import_react.useState)(false);
+	const [typed, setTyped] = (0, import_react.useState)(false);
 	const task = inst?.task || "";
 	(0, import_react.useEffect)(() => {
 		let live = true;
@@ -197457,99 +197119,83 @@ function MoveRepoForm({ title, inst, onClose }) {
 		if (r.ok) onClose();
 		else if (r.refusal === "working" && !force) setMidTurn(true);
 	};
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Modal, {
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(Dialog, {
+		size: "M",
 		id: "move-repo-dialog",
-		onClose,
-		children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("form", {
-			id: "move-form",
-			className: "move-repo-form",
-			onSubmit: (e) => {
-				e.preventDefault();
-				submit();
-			},
-			children: [
-				/* @__PURE__ */ (0, import_jsx_runtime.jsx)(DialogHead, {
-					title: "Move “" + name + "” to a repo",
-					onClose,
-					closeId: "move-repo-close"
-				}),
-				/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-					className: "move-now",
-					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-						className: "move-now-label",
-						children: "Now in"
-					}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("code", {
-						className: "move-now-path",
-						title: inst?.path || "",
-						children: inst?.general ? "General (no repo)" : inst?.path || inst?.folder || "(folder unknown)"
+		panelId: "move-form",
+		className: "move-repo-form",
+		title: "Move “" + name + "” to a repo",
+		purpose: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+			id: "move-repo-says",
+			children: [moveRepoChatLine(inst?.provider || ""), inst?.general ? " Files it saved stay in its General folder for a few days." : ""]
+		}),
+		onCancel: onClose,
+		cancelId: "move-repo-cancel",
+		dirty: force || typed,
+		verb: {
+			id: "move-repo-submit",
+			label: busy ? "Moving…" : "Move",
+			onRun: () => void submit(),
+			disabled: !!why,
+			busy,
+			title: why || void 0
+		},
+		children: [
+			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+				className: "move-now",
+				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+					className: "move-now-label",
+					children: "Now in"
+				}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("code", {
+					className: "move-now-path",
+					title: inst?.path || "",
+					children: inst?.general ? "General (no repo)" : inst?.path || inst?.folder || "(folder unknown)"
+				})]
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", { children: ["Repository", /* @__PURE__ */ (0, import_jsx_runtime.jsx)(PathField, {
+				id: "move-repo-dest",
+				value: repo,
+				onChange: (v) => {
+					setRepo(v);
+					setTyped(true);
+					setMidTurn(false);
+				},
+				pickerTitle: "Pick the repository",
+				placeholder: "/path/to/repo",
+				"aria-invalid": midTurn
+			})] }),
+			repos.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+				className: "move-repo-chips",
+				id: "move-repo-chips",
+				children: repos.map((c) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+					type: "button",
+					className: "nt-chip" + (c.path === repo ? " active" : ""),
+					title: c.path,
+					onClick: () => setRepo(c.path),
+					children: [c.label, c.why && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+						className: "move-repo-why",
+						children: [" · ", c.why]
 					})]
-				}),
-				/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", { children: ["Repository", /* @__PURE__ */ (0, import_jsx_runtime.jsx)(PathField, {
-					id: "move-repo-dest",
-					value: repo,
-					onChange: (v) => {
-						setRepo(v);
+				}, c.path))
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
+				className: "check move-force",
+				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
+					type: "checkbox",
+					id: "move-repo-force",
+					checked: force,
+					onChange: (e) => {
+						setForce(e.target.checked);
 						setMidTurn(false);
-					},
-					pickerTitle: "Pick the repository",
-					placeholder: "/path/to/repo",
-					"aria-invalid": midTurn
-				})] }),
-				repos.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-					className: "move-repo-chips",
-					id: "move-repo-chips",
-					children: repos.map((c) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
-						type: "button",
-						className: "nt-chip" + (c.path === repo ? " active" : ""),
-						title: c.path,
-						onClick: () => setRepo(c.path),
-						children: [c.label, c.why && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
-							className: "move-repo-why",
-							children: [" · ", c.why]
-						})]
-					}, c.path))
-				}),
-				/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
-					className: "move-says",
-					id: "move-repo-says",
-					children: [moveRepoChatLine(inst?.provider || ""), inst?.general ? " Files it saved stay in its General folder for a few days." : ""]
-				}),
-				/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
-					className: "move-force",
-					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
-						type: "checkbox",
-						id: "move-repo-force",
-						checked: force,
-						onChange: (e) => {
-							setForce(e.target.checked);
-							setMidTurn(false);
-						}
-					}), "Even if it is mid-turn"]
-				}),
-				midTurn && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
-					className: "move-midturn",
-					role: "alert",
-					children: MOVE_MID_TURN
-				}),
-				/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-					className: "modal-actions",
-					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-						className: "btn btn-secondary",
-						type: "button",
-						id: "move-repo-cancel",
-						onClick: onClose,
-						children: "Cancel"
-					}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-						className: "btn btn-primary",
-						type: "submit",
-						id: "move-repo-submit",
-						disabled: !!why || busy,
-						title: why || void 0,
-						children: busy ? "Moving…" : "Move"
-					})]
-				})
-			]
-		})
+					}
+				}), "Even if it is mid-turn"]
+			}),
+			midTurn && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+				className: "move-midturn",
+				role: "alert",
+				children: MOVE_MID_TURN
+			})
+		]
 	});
 }
 //#endregion
@@ -197570,6 +197216,7 @@ function CouldntDoForm({ title }) {
 	const [error, setError] = (0, import_react.useState)("");
 	const wrongRef = (0, import_react.useRef)(null);
 	const typed = (0, import_react.useRef)(false);
+	const [touched, setTouched] = (0, import_react.useState)(false);
 	(0, import_react.useEffect)(() => {
 		let live = true;
 		draftFor(title).then((d) => {
@@ -197613,91 +197260,77 @@ function CouldntDoForm({ title }) {
 	};
 	const edit = (set) => (e) => {
 		typed.current = true;
+		setTouched(true);
 		set(e.target.value);
 	};
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Modal, {
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(Dialog, {
+		size: "M",
 		id: "couldnt-do-dialog",
-		onClose: close,
-		children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("form", {
-			id: "couldnt-do-form",
-			onSubmit: (e) => {
-				e.preventDefault();
-				submit();
-			},
-			children: [
-				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h2", { children: "Couldn’t do this" }),
-				/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
-					className: "cd-intro muted",
-					children: [displayName(title), " goes on the Couldn’t do list, to try again later with a clearer request, a way to check the work, or a newer model."]
-				}),
-				/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", { children: ["What was asked", /* @__PURE__ */ (0, import_jsx_runtime.jsx)("textarea", {
-					id: "couldnt-do-task",
-					rows: 3,
-					value: task,
-					placeholder: loading ? "Reading the session…" : "The task, in a sentence or two",
-					onChange: edit(setTask)
-				})] }),
-				/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", { children: ["What went wrong", /* @__PURE__ */ (0, import_jsx_runtime.jsx)("textarea", {
-					id: "couldnt-do-wrong",
-					ref: wrongRef,
-					rows: 5,
-					value: wrong,
-					placeholder: loading ? "Reading the session’s last reply…" : "What happened instead",
-					onChange: edit(setWrong)
-				})] }),
-				/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("fieldset", {
-					className: "cd-reasons",
-					children: [
-						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("legend", { children: "Why" }),
-						REASONS.map((r) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
-							className: "cd-reason",
-							children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
-								type: "radio",
-								name: "couldnt-do-reason",
-								value: r,
-								checked: reason === r,
-								onChange: () => setReason(r)
-							}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("b", { children: REASON_LABEL[r] }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-								className: "muted",
-								children: REASON_HINT[r]
-							})] })]
-						}, r)),
-						/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
-							className: "cd-reason",
-							children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
-								type: "radio",
-								name: "couldnt-do-reason",
-								value: "",
-								checked: reason === "",
-								onChange: () => setReason("")
-							}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("b", { children: "Not sure yet" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-								className: "muted",
-								children: "Sort it later, from the list."
-							})] })]
-						})
-					]
-				}),
-				error && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
-					className: "cd-error",
-					role: "alert",
-					children: error
-				}),
-				/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-					className: "modal-actions",
-					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-						className: "btn btn-secondary",
-						type: "button",
-						onClick: close,
-						children: "Cancel"
-					}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-						className: "btn btn-primary",
-						type: "submit",
-						disabled: busy || !task.trim(),
-						children: busy ? "Saving…" : "Add to the list"
-					})]
-				})
-			]
-		})
+		panelId: "couldnt-do-form",
+		title: "Couldn’t do this",
+		purpose: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [displayName(title), " goes on the Couldn’t do list, to try again later with a clearer request, a way to check the work, or a newer model."] }),
+		onCancel: close,
+		dirty: touched,
+		verb: {
+			label: busy ? "Saving…" : "Add to the list",
+			onRun: () => void submit(),
+			disabled: !task.trim(),
+			busy
+		},
+		children: [
+			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", { children: ["What was asked", /* @__PURE__ */ (0, import_jsx_runtime.jsx)("textarea", {
+				id: "couldnt-do-task",
+				rows: 3,
+				value: task,
+				placeholder: loading ? "Reading the session…" : "The task, in a sentence or two",
+				onChange: edit(setTask)
+			})] }),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", { children: ["What went wrong", /* @__PURE__ */ (0, import_jsx_runtime.jsx)("textarea", {
+				id: "couldnt-do-wrong",
+				ref: wrongRef,
+				rows: 5,
+				value: wrong,
+				placeholder: loading ? "Reading the session’s last reply…" : "What happened instead",
+				onChange: edit(setWrong)
+			})] }),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("fieldset", {
+				className: "cd-reasons",
+				children: [
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("legend", { children: "Why" }),
+					REASONS.map((r) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
+						className: "cd-reason",
+						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
+							type: "radio",
+							name: "couldnt-do-reason",
+							value: r,
+							checked: reason === r,
+							onChange: () => setReason(r)
+						}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("b", { children: REASON_LABEL[r] }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+							className: "muted",
+							children: REASON_HINT[r]
+						})] })]
+					}, r)),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
+						className: "cd-reason",
+						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
+							type: "radio",
+							name: "couldnt-do-reason",
+							value: "",
+							checked: reason === "",
+							onChange: () => setReason("")
+						}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("b", { children: "Not sure yet" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+							className: "muted",
+							children: "Sort it later, from the list."
+						})] })]
+					})
+				]
+			}),
+			error && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+				className: "cd-error",
+				role: "alert",
+				children: error
+			})
+		]
 	});
 }
 //#endregion
@@ -197728,60 +197361,44 @@ function GuestNameDialog() {
 			setBusy(false);
 		}
 	};
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Modal, {
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(Dialog, {
+		size: "S",
 		id: "guest-name-dialog",
-		role: "dialog",
-		"aria-modal": "true",
-		portal: true,
-		closeOnBackdrop: false,
-		closeOnEscape: false,
-		onClose: () => {},
-		children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("form", {
-			id: "guest-name-form",
-			onSubmit: (e) => {
-				e.preventDefault();
-				submit();
-			},
-			children: [
-				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h2", { children: "What should we call you?" }),
-				/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
-					className: "set-hint",
-					children: [
-						"You've been let into ",
-						guest.sessions.length === 1 ? "one session" : guest.sessions.length + " sessions",
-						". The owner sees your name on the session you're looking at."
-					]
-				}),
-				/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", { children: ["Your name", /* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
-					type: "text",
-					id: "guest-name-input",
-					ref: inputRef,
-					autoComplete: "off",
-					spellCheck: false,
-					maxLength: 40,
-					"aria-invalid": !!err,
-					value,
-					onChange: (e) => {
-						setValue(e.target.value);
-						setErr("");
-					}
-				})] }),
-				err && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
-					className: "rename-taken",
-					role: "alert",
-					children: err
-				}),
-				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-					className: "modal-actions",
-					children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-						className: "btn btn-primary",
-						type: "submit",
-						disabled: !next || busy,
-						children: busy ? "Joining…" : "Join"
-					})
-				})
-			]
-		})
+		panelId: "guest-name-form",
+		title: "What should we call you?",
+		purpose: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
+			"You've been let into ",
+			guest.sessions.length === 1 ? "one session" : guest.sessions.length + " sessions",
+			". The owner sees your name on the session you're looking at."
+		] }),
+		locked: true,
+		noCancel: true,
+		onCancel: () => {},
+		initialFocus: inputRef,
+		verb: {
+			label: busy ? "Joining…" : "Join",
+			onRun: () => void submit(),
+			disabled: !next,
+			busy
+		},
+		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", { children: ["Your name", /* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
+			type: "text",
+			id: "guest-name-input",
+			ref: inputRef,
+			autoComplete: "off",
+			spellCheck: false,
+			maxLength: 40,
+			"aria-invalid": !!err,
+			value,
+			onChange: (e) => {
+				setValue(e.target.value);
+				setErr("");
+			}
+		})] }), err && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+			className: "rename-taken",
+			role: "alert",
+			children: err
+		})]
 	});
 }
 //#endregion
@@ -198271,7 +197888,7 @@ function RecentDialog() {
 		if (!targets.length) {
 			setAsk({
 				text: "None of the selected rows has a directory this app may delete — an in-place session runs in your own repo, and the others are already gone or still in use by a running session.\n\nUse Forget to drop a closed session from this list.",
-				okLabel: "OK"
+				okLabel: "Got it"
 			});
 			return;
 		}
@@ -198290,7 +197907,7 @@ function RecentDialog() {
 		if (!targets.length) {
 			setAsk({
 				text: "None of the selected rows is a closed session — there is nothing to forget.\n\nUse Delete to remove a leftover directory from disk.",
-				okLabel: "OK"
+				okLabel: "Got it"
 			});
 			return;
 		}
@@ -198316,7 +197933,7 @@ function RecentDialog() {
 		if (!pre.candidates?.length) {
 			setAsk({
 				text: nothingMessage(pre),
-				okLabel: "OK"
+				okLabel: "Got it"
 			});
 			return;
 		}
@@ -198360,15 +197977,18 @@ function RecentDialog() {
 		refreshInstances();
 		refreshRecentlyClosed();
 	};
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Modal, {
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(Dialog, {
+		size: "L",
 		id: "recent-dialog",
-		onClose: closeDialog,
-		children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-			id: "recent-panel",
-			children: [
-				/* @__PURE__ */ (0, import_jsx_runtime.jsx)(DialogHead, {
-					title: "Recently closed",
-					meta: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+		panelId: "recent-panel",
+		title: "Recently closed",
+		purpose: "Closed sessions and what they left on disk. Reopen one to carry on, or delete it to get the space back.",
+		onCancel: closeDialog,
+		children: [
+			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+				className: "recent-bar",
+				children: [
+					/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
 						id: "recent-total",
 						className: "muted",
 						title: hidden?.protected_names?.length ? "Not listed (protected, the engine needs them): " + hidden.protected_names.join(", ") : "",
@@ -198380,8 +198000,8 @@ function RecentDialog() {
 							hiddenNote ? ` · ${hiddenNote} hidden` : ""
 						]
 					}),
-					actions: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
-						className: "btn btn-ghost btn-broken",
+					/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+						className: "btn btn-ghost btn-sm btn-broken",
 						type: "button",
 						id: "recent-prune",
 						"data-caps": "git",
@@ -198389,296 +198009,295 @@ function RecentDialog() {
 						disabled: busy,
 						onClick: pruneUnused,
 						children: ["Delete unused worktrees", staleCount ? ` (${staleCount})` : ""]
-					}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-						className: "btn btn-ghost",
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+						className: "btn btn-ghost btn-sm",
 						type: "button",
 						id: "recent-refresh",
 						onClick: () => load(),
 						children: "Refresh"
-					})] }),
-					onClose: closeDialog,
-					closeId: "recent-close"
-				}),
-				ask && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-					id: "recent-ask",
-					className: "dlg-bulk",
-					role: "alertdialog",
-					"aria-label": "Confirm",
-					style: { alignItems: "flex-start" },
-					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-						className: "recent-ask-text",
-						style: {
-							whiteSpace: "pre-wrap",
-							flex: 1,
-							minWidth: 0,
-							maxHeight: "32vh",
-							overflowY: "auto",
-							fontSize: 12
-						},
-						children: ask.text
-					}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-						className: "dlg-bulk-acts",
-						children: [
-							ask.alt && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-								type: "button",
-								className: "btn btn-secondary btn-sm",
-								disabled: busy,
-								onClick: () => {
-									const run = ask.alt.run;
-									setAsk(null);
-									run();
-								},
-								children: ask.alt.label
-							}),
-							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-								type: "button",
-								className: ask.run ? "btn btn-secondary btn-sm" : "btn btn-primary btn-sm",
-								autoFocus: true,
-								onClick: () => setAsk(null),
-								children: ask.run ? "Cancel" : ask.okLabel
-							}),
-							ask.run && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-								type: "button",
-								className: ask.danger ? "btn btn-danger btn-sm" : "btn btn-primary btn-sm",
-								disabled: busy,
-								onClick: () => {
-									const run = ask.run;
-									setAsk(null);
-									run();
-								},
-								children: ask.okLabel
-							})
-						]
-					})]
-				}, ask.seq),
-				/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-					className: "dlg-filter-row",
+					})
+				]
+			}),
+			ask && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+				id: "recent-ask",
+				className: "dlg-bulk",
+				role: "alertdialog",
+				"aria-label": "Confirm",
+				style: { alignItems: "flex-start" },
+				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+					className: "recent-ask-text",
+					style: {
+						whiteSpace: "pre-wrap",
+						flex: 1,
+						minWidth: 0,
+						maxHeight: "32vh",
+						overflowY: "auto",
+						fontSize: 12
+					},
+					children: ask.text
+				}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+					className: "dlg-bulk-acts",
 					children: [
-						/* @__PURE__ */ (0, import_jsx_runtime.jsx)(SelectAllCheck, {
-							state: sel.allState,
-							onChange: sel.setAllVisible,
-							label: "Select every row shown"
+						ask.alt && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+							type: "button",
+							className: "btn btn-secondary btn-sm",
+							disabled: busy,
+							onClick: () => {
+								const run = ask.alt.run;
+								setAsk(null);
+								run();
+							},
+							children: ask.alt.label
 						}),
-						/* @__PURE__ */ (0, import_jsx_runtime.jsx)(DialogFilter, {
-							id: "recent-filter",
-							value: query,
-							onChange: setQuery,
-							placeholder: "Filter by name, branch, folder, or path… (Ctrl+F)",
-							onEscape: closeDialog
+						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+							type: "button",
+							className: ask.run ? "btn btn-secondary btn-sm" : "btn btn-primary btn-sm",
+							autoFocus: true,
+							onClick: () => setAsk(null),
+							children: ask.run ? "Cancel" : ask.okLabel
 						}),
-						/* @__PURE__ */ (0, import_jsx_runtime.jsx)(SortPicker, {
-							id: "recent-sort",
-							options: SORTS,
-							pref: sort.pref,
-							onKey: sort.setKey,
-							onFlip: sort.flip
+						ask.run && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+							type: "button",
+							className: ask.danger ? "btn btn-danger btn-sm" : "btn btn-primary btn-sm",
+							disabled: busy,
+							onClick: () => {
+								const run = ask.run;
+								setAsk(null);
+								run();
+							},
+							children: ask.okLabel
 						})
 					]
-				}),
-				!!picked.length && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(BulkRowBar, {
-					count: picked.length,
-					hiddenCount: sel.hiddenCount,
-					noun: "row",
-					onClear: sel.clear,
-					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-						className: "btn btn-secondary btn-sm",
-						type: "button",
-						title: "Drop the selected closed sessions from this list (directories stay on disk)",
-						disabled: busy,
-						onClick: forgetSelected,
-						children: "Forget selected"
-					}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-						type: "button",
-						className: "btn btn-ghost btn-sm btn-broken",
-						title: "Permanently delete the selected directories",
-						disabled: busy,
-						onClick: deleteSelected,
-						children: "Delete from disk"
-					})]
-				}),
-				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-					id: "recent-list",
-					children: data === null ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
-						className: "muted",
-						children: "Loading…"
-					}) : !shown.length ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
-						className: "muted",
-						children: query && all.length ? `Nothing matches “${query}”.` : "No closed sessions, and nothing left on disk."
-					}) : shown.map((e) => {
-						const gone = !e.exists;
-						const a = aliasOf(e);
-						const days = e.stale ? staleDays(e) : null;
-						return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-							className: "recent-row" + (sel.has(e.id) ? " picked" : ""),
-							children: [
-								/* @__PURE__ */ (0, import_jsx_runtime.jsx)(RowCheck, {
-									checked: sel.has(e.id),
-									title: "Select (Shift-click to extend the range)",
-									onToggle: (shift) => sel.toggle(e.id, shift)
-								}),
-								/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-									className: "recent-info",
-									children: [
-										/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-											className: "recent-name",
-											title: [
-												a ? "Saved name: " + a : "",
-												e.branch ? "Branch: " + e.branch : "",
-												e.title ? "Session: " + e.title : "",
-												e.repo ? "Folder: " + e.repo : "",
-												e.path || ""
-											].filter(Boolean).join("\n"),
-											children: label(e)
-										}),
-										/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
-											className: "recent-sub",
-											children: [
-												a && e.branch && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-													className: "recent-slug muted",
-													children: e.branch
-												}),
-												e.title && (a || e.branch) && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-													className: "recent-slug muted",
-													children: e.title
-												}),
-												dirNote(e, a) && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-													className: "recent-slug muted",
-													children: dirNote(e, a)
-												}),
-												projectNote(e) && projectNote(e) !== dirNote(e, a) && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-													className: "recent-slug muted",
-													title: "Folder: " + e.repo,
-													children: projectNote(e)
-												}),
-												e.kind && e.kind !== "in-place" && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-													className: "ws-badge kind",
-													children: e.kind
-												}),
-												e.in_place && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-													className: "ws-badge kind",
-													children: "in-place"
-												}),
-												e.provisioned && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-													className: "ws-badge kind",
-													children: "provisioned"
-												}),
-												gone && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-													className: "ws-badge gone",
-													children: "worktree gone"
-												}),
-												e.active_session && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
-													className: "ws-badge active",
-													title: "A running session is still working in this directory",
-													children: ["in use: ", e.active_session]
-												}),
-												e.stale && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
-													className: "ws-badge stale",
-													title: "No session is using this and nothing has touched it for over a week — Delete unused worktrees would take it",
-													children: [
-														"unused ",
-														days,
-														"d"
-													]
-												}),
-												/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-													className: "recent-when muted",
-													title: whenTitle(e),
-													children: whenText(e)
-												}),
-												e.size_bytes != null && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-													className: "recent-size muted",
-													children: humanSize$1(e.size_bytes)
-												})
-											]
-										}),
-										reasonText(e) && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-											className: "recent-sub recent-reason muted",
-											children: reasonText(e)
-										})
-									]
-								}),
-								/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-									className: "recent-actions",
-									children: [
-										e.source === "closed" && isPeerShareRow(e) && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-											className: "btn btn-secondary btn-sm recent-reopen recent-reopen-peer",
-											title: "A shared folder reopens from its card in People",
-											onClick: () => openSettings(PEER_SCREEN),
-											children: "Reopen from People"
-										}),
-										e.source === "closed" && !isPeerShareRow(e) && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-											className: "btn btn-primary btn-sm recent-reopen",
-											disabled: gone || busy,
-											onClick: () => {
-												closeDialog();
-												reopenFromList({
-													id: e.id,
-													title: e.title || ""
-												});
-											},
-											children: "Reopen"
-										}),
-										e.source === "closed" && !isPeerShareRow(e) && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-											className: "btn btn-secondary btn-sm recent-handoff",
-											disabled: busy,
-											title: CONTINUE_TITLE,
-											onClick: () => openPastSession({
-												target: { closed_id: e.id },
-												title: label(e)
+				})]
+			}, ask.seq),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+				className: "dlg-filter-row",
+				children: [
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)(SelectAllCheck, {
+						state: sel.allState,
+						onChange: sel.setAllVisible,
+						label: "Select every row shown"
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)(DialogFilter, {
+						id: "recent-filter",
+						value: query,
+						onChange: setQuery,
+						placeholder: "Filter by name, branch, folder, or path… (Ctrl+F)",
+						onEscape: closeDialog
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)(SortPicker, {
+						id: "recent-sort",
+						options: SORTS,
+						pref: sort.pref,
+						onKey: sort.setKey,
+						onFlip: sort.flip
+					})
+				]
+			}),
+			!!picked.length && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(BulkRowBar, {
+				count: picked.length,
+				hiddenCount: sel.hiddenCount,
+				noun: "row",
+				onClear: sel.clear,
+				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+					className: "btn btn-secondary btn-sm",
+					type: "button",
+					title: "Drop the selected closed sessions from this list (directories stay on disk)",
+					disabled: busy,
+					onClick: forgetSelected,
+					children: "Forget selected"
+				}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+					type: "button",
+					className: "btn btn-ghost btn-sm btn-broken",
+					title: "Permanently delete the selected directories",
+					disabled: busy,
+					onClick: deleteSelected,
+					children: "Delete from disk"
+				})]
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+				id: "recent-list",
+				children: data === null ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+					className: "muted",
+					children: "Loading…"
+				}) : !shown.length ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+					className: "muted",
+					children: query && all.length ? `Nothing matches “${query}”.` : "No closed sessions, and nothing left on disk."
+				}) : shown.map((e) => {
+					const gone = !e.exists;
+					const a = aliasOf(e);
+					const days = e.stale ? staleDays(e) : null;
+					return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+						className: "recent-row" + (sel.has(e.id) ? " picked" : ""),
+						children: [
+							/* @__PURE__ */ (0, import_jsx_runtime.jsx)(RowCheck, {
+								checked: sel.has(e.id),
+								title: "Select (Shift-click to extend the range)",
+								onToggle: (shift) => sel.toggle(e.id, shift)
+							}),
+							/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+								className: "recent-info",
+								children: [
+									/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+										className: "recent-name",
+										title: [
+											a ? "Saved name: " + a : "",
+											e.branch ? "Branch: " + e.branch : "",
+											e.title ? "Session: " + e.title : "",
+											e.repo ? "Folder: " + e.repo : "",
+											e.path || ""
+										].filter(Boolean).join("\n"),
+										children: label(e)
+									}),
+									/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+										className: "recent-sub",
+										children: [
+											a && e.branch && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+												className: "recent-slug muted",
+												children: e.branch
 											}),
-											children: CONTINUE_LABEL + "…"
-										}),
-										deletable(e) && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-											className: "btn btn-ghost btn-sm btn-broken recent-wipe",
-											disabled: busy,
-											title: e.worktree ? "Permanently delete this worktree directory (its branch and commits stay in the repository it came from)" : "Permanently delete this directory",
-											onClick: () => setAsk({
-												text: `Permanently delete '${label(e)}'` + (e.size_bytes != null ? ` (${humanSize$1(e.size_bytes)})` : "") + "?\nThis cannot be undone.",
-												okLabel: "Delete",
-												danger: true,
-												run: async () => {
-													try {
-														await removeOne(e);
-													} catch (err) {
-														errorPop("Delete failed", err.message);
-														return;
-													}
-													load();
-													refreshInstances();
-													refreshRecentlyClosed();
-												}
+											e.title && (a || e.branch) && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+												className: "recent-slug muted",
+												children: e.title
 											}),
-											children: "Delete"
+											dirNote(e, a) && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+												className: "recent-slug muted",
+												children: dirNote(e, a)
+											}),
+											projectNote(e) && projectNote(e) !== dirNote(e, a) && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+												className: "recent-slug muted",
+												title: "Folder: " + e.repo,
+												children: projectNote(e)
+											}),
+											e.kind && e.kind !== "in-place" && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+												className: "ws-badge kind",
+												children: e.kind
+											}),
+											e.in_place && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+												className: "ws-badge kind",
+												children: "in-place"
+											}),
+											e.provisioned && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+												className: "ws-badge kind",
+												children: "provisioned"
+											}),
+											gone && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+												className: "ws-badge gone",
+												children: "worktree gone"
+											}),
+											e.active_session && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+												className: "ws-badge active",
+												title: "A running session is still working in this directory",
+												children: ["in use: ", e.active_session]
+											}),
+											e.stale && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+												className: "ws-badge stale",
+												title: "No session is using this and nothing has touched it for over a week — Delete unused worktrees would take it",
+												children: [
+													"unused ",
+													days,
+													"d"
+												]
+											}),
+											/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+												className: "recent-when muted",
+												title: whenTitle(e),
+												children: whenText(e)
+											}),
+											e.size_bytes != null && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+												className: "recent-size muted",
+												children: humanSize$1(e.size_bytes)
+											})
+										]
+									}),
+									reasonText(e) && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+										className: "recent-sub recent-reason muted",
+										children: reasonText(e)
+									})
+								]
+							}),
+							/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+								className: "recent-actions",
+								children: [
+									e.source === "closed" && isPeerShareRow(e) && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+										className: "btn btn-secondary btn-sm recent-reopen recent-reopen-peer",
+										title: "A shared folder reopens from its card in People",
+										onClick: () => openSettings(PEER_SCREEN),
+										children: "Reopen from People"
+									}),
+									e.source === "closed" && !isPeerShareRow(e) && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+										className: "btn btn-primary btn-sm recent-reopen",
+										disabled: gone || busy,
+										onClick: () => {
+											closeDialog();
+											reopenFromList({
+												id: e.id,
+												title: e.title || ""
+											});
+										},
+										children: "Reopen"
+									}),
+									e.source === "closed" && !isPeerShareRow(e) && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+										className: "btn btn-secondary btn-sm recent-handoff",
+										disabled: busy,
+										title: CONTINUE_TITLE,
+										onClick: () => openPastSession({
+											target: { closed_id: e.id },
+											title: label(e)
 										}),
-										e.source === "closed" && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-											className: "btn btn-ghost btn-sm recent-forget",
-											disabled: busy,
-											title: "Drop this closed session from the list (its directory stays on disk)",
-											onClick: async () => {
+										children: CONTINUE_LABEL + "…"
+									}),
+									deletable(e) && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+										className: "btn btn-ghost btn-sm btn-broken recent-wipe",
+										disabled: busy,
+										title: e.worktree ? "Permanently delete this worktree directory (its branch and commits stay in the repository it came from)" : "Permanently delete this directory",
+										onClick: () => setAsk({
+											text: `Permanently delete '${label(e)}'` + (e.size_bytes != null ? ` (${humanSize$1(e.size_bytes)})` : "") + "?\nThis cannot be undone.",
+											okLabel: "Delete",
+											danger: true,
+											run: async () => {
 												try {
-													await api(`/api/recently-closed/${encodeURIComponent(e.id)}/forget`, { json: { wipe: false } });
+													await removeOne(e);
 												} catch (err) {
-													errorPop("Forget failed", err.message);
+													errorPop("Delete failed", err.message);
 													return;
 												}
 												load();
+												refreshInstances();
 												refreshRecentlyClosed();
-											},
-											children: "Forget"
-										})
-									]
-								})
-							]
-						}, e.id);
-					})
-				}),
-				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
-					id: "recent-error",
-					className: "error",
-					children: error
+											}
+										}),
+										children: "Delete"
+									}),
+									e.source === "closed" && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+										className: "btn btn-ghost btn-sm recent-forget",
+										disabled: busy,
+										title: "Drop this closed session from the list (its directory stays on disk)",
+										onClick: async () => {
+											try {
+												await api(`/api/recently-closed/${encodeURIComponent(e.id)}/forget`, { json: { wipe: false } });
+											} catch (err) {
+												errorPop("Forget failed", err.message);
+												return;
+											}
+											load();
+											refreshRecentlyClosed();
+										},
+										children: "Forget"
+									})
+								]
+							})
+						]
+					}, e.id);
 				})
-			]
-		})
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+				id: "recent-error",
+				className: "error",
+				children: error
+			})
+		]
 	});
 }
 //#endregion
@@ -198708,98 +198327,89 @@ function FavoritesDialog() {
 			if (inst) refreshFavorites();
 		});
 	};
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Modal, {
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(Dialog, {
+		size: "M",
 		id: "favorites-dialog",
-		onClose: closeDialog,
-		children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-			id: "favorites-panel",
-			children: [
-				/* @__PURE__ */ (0, import_jsx_runtime.jsx)(DialogHead, {
-					title: "Favorites",
-					meta: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
-						className: "muted",
-						id: "favorites-total",
-						children: [
-							rows.length,
-							" session",
-							rows.length === 1 ? "" : "s"
-						]
-					}),
-					onClose: closeDialog,
-					closeId: "favorites-close"
-				}),
-				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
-					className: "set-hint",
-					style: { margin: 0 },
-					children: "Sessions you come back to. Star one from its More menu. A closed favorite reopens with the same folder, branch and conversation, and a favorite never closes by itself."
-				}),
-				isLoading && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
-					className: "muted",
-					children: "Loading…"
-				}),
-				error && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
-					className: "error",
-					children: error.message
-				}),
-				!isLoading && !error && !rows.length && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
-					className: "muted",
-					id: "favorites-empty",
-					children: "No favorites yet. Open a session's More menu and choose “Add to favorites”."
-				}),
-				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("ul", {
-					id: "favorites-list",
-					className: "favorites-list",
-					children: rows.map((r) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("li", {
-						className: "fav-row fav-" + r.state,
-						"data-title": r.title,
-						children: [
-							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-								className: "fav-star",
-								"aria-hidden": "true",
-								children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
-									name: "pin",
-									size: 14
-								})
-							}),
-							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-								className: "fav-name",
-								title: r.folder || r.title,
-								children: displayName(r.title)
-							}),
-							/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
-								className: "fav-state muted",
-								children: [favoriteStateText(r), r.branch ? " · " + r.branch : ""]
-							}),
-							/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
-								className: "fav-acts",
-								children: [
-									r.state === "open" && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-										type: "button",
-										className: "btn btn-primary btn-sm fav-open",
-										onClick: () => go(r.title),
-										children: "Open"
-									}),
-									r.state === "closed" && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-										type: "button",
-										className: "btn btn-primary btn-sm fav-reopen",
-										title: "Reopen it with the same folder, branch and conversation",
-										onClick: () => void reopen(r),
-										children: "Reopen"
-									}),
-									/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-										type: "button",
-										className: "btn btn-ghost btn-sm fav-unstar",
-										title: "Remove from Favorites (the session itself is not touched)",
-										onClick: () => void setFavorite(r.title, false),
-										children: "Unstar"
-									})
-								]
+		panelId: "favorites-panel",
+		title: "Favorites",
+		purpose: "Sessions you come back to. They never close by themselves, and a closed one reopens with the same folder, branch and conversation.",
+		onCancel: closeDialog,
+		children: [
+			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
+				className: "muted",
+				id: "favorites-total",
+				children: [
+					rows.length,
+					" session",
+					rows.length === 1 ? "" : "s"
+				]
+			}),
+			isLoading && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+				className: "muted",
+				children: "Loading…"
+			}),
+			error && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+				className: "error",
+				children: error.message
+			}),
+			!isLoading && !error && !rows.length && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+				className: "muted",
+				id: "favorites-empty",
+				children: "No favorites yet. Open a session's More menu and choose “Add to favorites”."
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("ul", {
+				id: "favorites-list",
+				className: "favorites-list",
+				children: rows.map((r) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("li", {
+					className: "fav-row fav-" + r.state,
+					"data-title": r.title,
+					children: [
+						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+							className: "fav-star",
+							"aria-hidden": "true",
+							children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+								name: "pin",
+								size: 14
 							})
-						]
-					}, r.title))
-				})
-			]
-		})
+						}),
+						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+							className: "fav-name",
+							title: r.folder || r.title,
+							children: displayName(r.title)
+						}),
+						/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+							className: "fav-state muted",
+							children: [favoriteStateText(r), r.branch ? " · " + r.branch : ""]
+						}),
+						/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+							className: "fav-acts",
+							children: [
+								r.state === "open" && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+									type: "button",
+									className: "btn btn-primary btn-sm fav-open",
+									onClick: () => go(r.title),
+									children: "Open"
+								}),
+								r.state === "closed" && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+									type: "button",
+									className: "btn btn-primary btn-sm fav-reopen",
+									title: "Reopen it with the same folder, branch and conversation",
+									onClick: () => void reopen(r),
+									children: "Reopen"
+								}),
+								/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+									type: "button",
+									className: "btn btn-ghost btn-sm fav-unstar",
+									title: "Remove from Favorites (the session itself is not touched)",
+									onClick: () => void setFavorite(r.title, false),
+									children: "Unstar"
+								})
+							]
+						})
+					]
+				}, r.title))
+			})
+		]
 	});
 }
 //#endregion
@@ -198878,50 +198488,45 @@ function GhSignInWindow({ onClose }) {
 		} catch {}
 		closeRef.current();
 	};
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Modal, {
+	useEscapeFirst("gh-signin-dialog", () => void close());
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(Dialog, {
+		size: "L",
 		id: "gh-signin-dialog",
-		role: "dialog",
-		"aria-modal": "true",
-		portal: true,
-		escapeCapture: true,
-		onClose: () => void close(),
-		children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-			className: "prov-login-panel",
-			children: [
-				/* @__PURE__ */ (0, import_jsx_runtime.jsx)(DialogHead, {
-					title: "Sign in to GitHub",
-					meta: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-						className: login !== null ? "signin-ok" : "muted",
-						id: "gh-signin-status",
-						role: "status",
-						children: login !== null ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
-							/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
-								name: "check",
-								size: 12
-							}),
-							" ",
-							"Connected" + (login ? " as @" + login : "") + ". You can close this window."
-						] }) : state === "streaming" ? "" : state
+		className: "prov-login-panel",
+		title: "Sign in to GitHub",
+		purpose: "The GitHub CLI's own sign-in runs in the terminal below. Closing this window ends it.",
+		onCancel: () => void close(),
+		verb: {
+			id: "gh-signin-close",
+			label: "Done",
+			onRun: () => void close(),
+			disabled: login === null,
+			title: login === null ? "Sign in through the terminal first" : void 0
+		},
+		children: [
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+				className: login !== null ? "signin-ok" : "muted",
+				id: "gh-signin-status",
+				role: "status",
+				children: login !== null ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+						name: "check",
+						size: 12
 					}),
-					actions: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-						type: "button",
-						id: "gh-signin-close",
-						className: "dlg-close" + (login !== null ? " signin-done" : ""),
-						onClick: () => void close(),
-						children: login !== null ? "Done" : "Close"
-					})
-				}),
-				login === null && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("ol", {
-					className: "gh-cli-steps muted",
-					id: "gh-cli-steps",
-					children: GH_CLI_STEPS.map((t) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("li", { children: t }, t))
-				}),
-				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-					className: "prov-login-term login-term-dark",
-					ref: hostRef
-				})
-			]
-		})
+					" ",
+					"Connected" + (login ? " as @" + login : "") + ". You can close this window."
+				] }) : state === "streaming" ? "" : state
+			}),
+			login === null && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("ol", {
+				className: "gh-cli-steps muted",
+				id: "gh-cli-steps",
+				children: GH_CLI_STEPS.map((t) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("li", { children: t }, t))
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+				className: "prov-login-term login-term-dark",
+				ref: hostRef
+			})
+		]
 	});
 }
 function ConnectGitHub({ onChange, onDone }) {
@@ -199004,7 +198609,7 @@ function ConnectGitHub({ onChange, onDone }) {
 						e.stopPropagation();
 						run("retry", load);
 					},
-					children: busy === "retry" ? "Retrying…" : "Retry"
+					children: busy === "retry" ? "Checking…" : "Check again"
 				})
 			]
 		}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
@@ -199516,25 +199121,13 @@ function ConnectGitHubDialog() {
 		return () => window.removeEventListener(OPEN_CONNECT_GITHUB_EVENT, on);
 	}, []);
 	if (!open) return null;
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Modal, {
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Dialog, {
+		size: "M",
 		id: "connect-github-dialog",
-		role: "dialog",
-		"aria-modal": "true",
-		portal: true,
-		escapeCapture: true,
-		onClose: () => setOpen(false),
-		children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-			className: "connect-github-panel",
-			children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(DialogHead, {
-				title: "Connect GitHub",
-				help: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(HelpTip, {
-					id: "connect-github-help",
-					children: "So agents can open and merge pull requests."
-				}),
-				onClose: () => setOpen(false),
-				closeId: "connect-github-close"
-			}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ConnectGitHub, { onDone: () => setOpen(false) })]
-		})
+		title: "Connect GitHub",
+		purpose: "So agents can open and merge pull requests.",
+		onCancel: () => setOpen(false),
+		children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ConnectGitHub, { onDone: () => setOpen(false) })
 	});
 }
 //#endregion
@@ -199690,110 +199283,91 @@ function TodoReminder() {
 	};
 	if (!due.length || Date.now() < hiddenUntil) return null;
 	const choices = snoozeChoices();
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Modal, {
+	const later = () => setHiddenUntil(Date.now() + CLOSE_HIDE_MS);
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Dialog, {
+		size: "M",
 		id: "todo-reminder",
-		role: "dialog",
-		"aria-label": "Reminder",
+		panelId: "todo-reminder-card",
+		className: "todo-reminder",
+		title: due.length === 1 ? "Reminder" : due.length + " reminders",
+		purpose: "Due now. Mark it done, snooze it, or stop reminding.",
 		keepFocus: true,
-		onClose: () => setHiddenUntil(Date.now() + CLOSE_HIDE_MS),
-		children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-			className: "todo-reminder",
-			children: [
-				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-					className: "tr-head",
-					children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("h2", { children: [
-						/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
-							name: "schedule",
-							size: 16
-						}),
-						" ",
-						due.length === 1 ? "Reminder" : due.length + " reminders"
-					] })
-				}),
-				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("ul", {
-					className: "tr-list",
-					children: due.map((t) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("li", {
-						className: "tr-item",
+		onCancel: later,
+		cancelLabel: "Later",
+		quiet: {
+			label: "Open your list",
+			onClick: () => {
+				later();
+				openTodo();
+			}
+		},
+		children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("ul", {
+			className: "tr-list",
+			children: due.map((t) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("li", {
+				className: "tr-item",
+				children: [
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+						className: "tr-text",
+						children: t.text
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+						className: "tr-when muted",
+						children: ["Due ", formatDue(t.due)]
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+						className: "tr-acts",
 						children: [
-							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-								className: "tr-text",
-								children: t.text
+							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+								type: "button",
+								className: "btn btn-primary btn-sm",
+								disabled: busy,
+								onClick: () => void act(t.id, "done"),
+								children: "Done"
 							}),
-							/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-								className: "tr-when muted",
-								children: ["Due ", formatDue(t.due)]
+							choices.map((c) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+								className: "btn btn-secondary btn-sm",
+								type: "button",
+								disabled: busy,
+								title: "Remind me again " + (c.label === "Tomorrow 9 AM" ? c.label.toLowerCase() : "in " + c.label),
+								onClick: () => void act(t.id, "snooze", { until: c.until }),
+								children: c.label
+							}, c.label)),
+							picking === t.id ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
+								type: "datetime-local",
+								autoFocus: true,
+								className: "tr-pick",
+								onKeyDown: (e) => {
+									if (e.key === "Enter" && e.currentTarget.value) {
+										e.preventDefault();
+										act(t.id, "snooze", { until: e.currentTarget.value });
+									} else if (e.key === "Escape") {
+										e.preventDefault();
+										setPicking(null);
+									}
+								},
+								onBlur: (e) => {
+									if (e.currentTarget.value) act(t.id, "snooze", { until: e.currentTarget.value });
+									else setPicking(null);
+								}
+							}) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+								className: "btn btn-secondary btn-sm",
+								type: "button",
+								disabled: busy,
+								onClick: () => setPicking(t.id),
+								children: "Pick a time…"
 							}),
-							/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-								className: "tr-acts",
-								children: [
-									/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-										type: "button",
-										className: "btn btn-primary btn-sm",
-										disabled: busy,
-										onClick: () => void act(t.id, "done"),
-										children: "Done"
-									}),
-									choices.map((c) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-										className: "btn btn-secondary btn-sm",
-										type: "button",
-										disabled: busy,
-										title: "Remind me again " + (c.label === "Tomorrow 9 AM" ? c.label.toLowerCase() : "in " + c.label),
-										onClick: () => void act(t.id, "snooze", { until: c.until }),
-										children: c.label
-									}, c.label)),
-									picking === t.id ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
-										type: "datetime-local",
-										autoFocus: true,
-										className: "tr-pick",
-										onKeyDown: (e) => {
-											if (e.key === "Enter" && e.currentTarget.value) act(t.id, "snooze", { until: e.currentTarget.value });
-											else if (e.key === "Escape") {
-												e.stopPropagation();
-												setPicking(null);
-											}
-										},
-										onBlur: (e) => {
-											if (e.currentTarget.value) act(t.id, "snooze", { until: e.currentTarget.value });
-											else setPicking(null);
-										}
-									}) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-										className: "btn btn-secondary btn-sm",
-										type: "button",
-										disabled: busy,
-										onClick: () => setPicking(t.id),
-										children: "Pick a time…"
-									}),
-									/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-										type: "button",
-										className: "btn btn-ghost btn-sm tr-dismiss",
-										disabled: busy,
-										title: "Stop reminding me (the todo stays on the list)",
-										onClick: () => void act(t.id, "dismiss"),
-										children: "Dismiss"
-									})
-								]
+							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+								type: "button",
+								className: "btn btn-ghost btn-sm tr-dismiss",
+								disabled: busy,
+								title: "Stop reminding me (the todo stays on the list)",
+								onClick: () => void act(t.id, "dismiss"),
+								children: "Dismiss"
 							})
 						]
-					}, t.id))
-				}),
-				/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-					className: "tr-foot",
-					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-						type: "button",
-						className: "btn btn-ghost tr-open",
-						onClick: () => {
-							setHiddenUntil(Date.now() + CLOSE_HIDE_MS);
-							openTodo();
-						},
-						children: "Open your list"
-					}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-						className: "btn btn-secondary",
-						type: "button",
-						onClick: () => setHiddenUntil(Date.now() + CLOSE_HIDE_MS),
-						children: "Later"
-					})]
-				})
-			]
+					})
+				]
+			}, t.id))
 		})
 	});
 }
@@ -199880,100 +199454,94 @@ function AssistantAgentDialog() {
 			setSaving(false);
 		}
 	};
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Modal, {
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(Dialog, {
+		size: "L",
 		id: "assistant-agent-dialog",
-		onClose: closeDialog,
-		closeOnBackdrop: !dirty,
-		children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-			id: "assistant-agent-panel",
-			children: [
-				/* @__PURE__ */ (0, import_jsx_runtime.jsx)(DialogHead, {
-					title: "Assistant instructions",
-					onClose: closeDialog,
-					closeId: "assistant-agent-close"
-				}),
-				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
-					className: "set-hint",
-					children: "Your own instructions for the personal assistant — added on top of its built-in behavior. MindFlock always keeps the assistant's core rules (how it answers, how it manages your To-do list), so nothing here can break those. Describe how it should behave, what it knows, tone, etc. Applies the next time it starts."
-				}),
-				/* @__PURE__ */ (0, import_jsx_runtime.jsx)(AgentPicker, {
-					label: "Agent",
-					value: agent,
-					choices: agentChoices,
-					onChange: async (v) => {
-						setAgent(v);
-						try {
-							await api("/api/settings", {
-								method: "PUT",
-								json: { coding_cli: { assistant_provider: v } }
-							});
-							setStatus("Agent saved — Save & restart to switch the running assistant.");
-						} catch (err) {
-							setStatus("Could not save agent: " + (err.message || ""));
-						}
-					},
-					hint: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
-						"Which agent runs the assistant. It doesn't have to be the one your sessions use. Takes effect the next time the assistant starts — ",
-						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("b", { children: "Save & restart" }),
-						"below does that now."
-					] })
-				}),
-				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("textarea", {
-					id: "assistant-agent-text",
-					ref: taRef,
-					rows: 16,
-					spellCheck: false,
-					placeholder: "e.g. Always answer concisely. Prefer bullet points. I work in Pacific time. Call me Ethan.",
-					value: text,
-					onChange: (e) => {
-						typed.current = true;
-						setText(e.target.value);
+		panelId: "assistant-agent-panel",
+		title: "Assistant instructions",
+		purpose: "Your own instructions for the personal assistant, added on top of its built-in behavior.",
+		onCancel: closeDialog,
+		cancelId: "assistant-agent-close",
+		dirty,
+		initialFocus: taRef,
+		verb: {
+			id: "assistant-agent-save",
+			label: saving ? "Saving…" : "Save",
+			onRun: () => void save(false),
+			disabled: !canSave,
+			busy: saving
+		},
+		children: [
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+				className: "set-hint",
+				children: "MindFlock always keeps the assistant's core rules (how it answers, how it manages your To-do list), so nothing here can break those. Describe how it should behave, what it knows, tone, etc. Applies the next time it starts."
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(AgentPicker, {
+				label: "Agent",
+				value: agent,
+				choices: agentChoices,
+				onChange: async (v) => {
+					setAgent(v);
+					try {
+						await api("/api/settings", {
+							method: "PUT",
+							json: { coding_cli: { assistant_provider: v } }
+						});
+						setStatus("Agent saved — Save & restart to switch the running assistant.");
+					} catch (err) {
+						setStatus("Could not save agent: " + (err.message || ""));
 					}
-				}),
-				load === "failed" && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
+				},
+				hint: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
+					"Which agent runs the assistant. It doesn't have to be the one your sessions use. Takes effect the next time the assistant starts — ",
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("b", { children: "Save & restart" }),
+					"below does that now."
+				] })
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("textarea", {
+				id: "assistant-agent-text",
+				ref: taRef,
+				rows: 16,
+				spellCheck: false,
+				placeholder: "e.g. Always answer concisely. Prefer bullet points. I work in Pacific time. Call me Ethan.",
+				value: text,
+				onChange: (e) => {
+					typed.current = true;
+					setText(e.target.value);
+				}
+			}),
+			load === "failed" && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
+				className: "set-hint",
+				id: "assistant-agent-load-failed",
+				role: "alert",
+				children: [
+					"Couldn't load the instructions. ",
+					loadError,
+					" ",
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+						type: "button",
+						className: "linklike",
+						onClick: () => void loadInstructions(),
+						children: "Read them again"
+					})
+				]
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+				className: "assistant-agent-acts",
+				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+					id: "assistant-agent-status",
 					className: "set-hint",
-					id: "assistant-agent-load-failed",
-					role: "alert",
-					children: [
-						"Couldn't load the instructions. ",
-						loadError,
-						" ",
-						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-							type: "button",
-							className: "linklike",
-							onClick: () => void loadInstructions(),
-							children: "Retry"
-						})
-					]
-				}),
-				/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-					className: "modal-actions",
-					children: [
-						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-							id: "assistant-agent-status",
-							className: "set-hint",
-							children: status
-						}),
-						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-							type: "button",
-							id: "assistant-agent-restart",
-							className: "test-btn",
-							disabled: !canSave,
-							onClick: () => void save(true),
-							children: "Save & restart"
-						}),
-						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-							className: "btn btn-primary",
-							type: "button",
-							id: "assistant-agent-save",
-							disabled: !canSave,
-							onClick: () => void save(false),
-							children: "Save"
-						})
-					]
-				})
-			]
-		})
+					children: status
+				}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+					type: "button",
+					id: "assistant-agent-restart",
+					className: "btn btn-secondary btn-sm",
+					disabled: !canSave,
+					onClick: () => void save(true),
+					children: "Save & restart"
+				})]
+			})
+		]
 	});
 }
 //#endregion
@@ -200018,11 +199586,10 @@ function RedZonesDialog() {
 	(0, import_react.useEffect)(() => {
 		if (open) load();
 	}, [open, load]);
-	const panelRef = (0, import_react.useRef)(null);
 	(0, import_react.useEffect)(() => {
 		if (!open) return;
 		const t = setTimeout(() => {
-			const panel = panelRef.current;
+			const panel = document.getElementById("red-zones-panel");
 			const ae = document.activeElement;
 			if (!panel || ae && ae !== panel && panel.contains(ae)) return;
 			(panel.querySelector(".rzd-add-pattern") || panel).focus({ preventScroll: true });
@@ -200050,72 +199617,65 @@ function RedZonesDialog() {
 	}, [repos, sessionRepos]);
 	if (!open) return null;
 	const zoneCount = rows.reduce((n, r) => n + r.zones.length, 0);
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Modal, {
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(Dialog, {
+		size: "L",
 		id: "red-zones-dialog",
-		onClose: closeDialog,
-		children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-			id: "red-zones-panel",
-			ref: panelRef,
-			tabIndex: -1,
-			role: "dialog",
-			"aria-modal": "true",
-			"aria-labelledby": "rzd-title",
-			children: [
-				/* @__PURE__ */ (0, import_jsx_runtime.jsx)(DialogHead, {
-					title: "Zones",
-					titleId: "rzd-title",
-					meta: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
-						className: "muted rzd-total",
-						children: [
-							zoneCount,
-							" zone",
-							zoneCount === 1 ? "" : "s",
-							" across ",
-							rows.filter((r) => r.zones.length).length,
-							" repo",
-							rows.filter((r) => r.zones.length).length === 1 ? "" : "s"
-						]
-					}),
-					actions: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-						className: "btn btn-ghost",
-						type: "button",
-						onClick: () => void load(),
-						disabled: loading,
-						children: loading ? "Loading…" : "Refresh"
-					}),
-					onClose: closeDialog
-				}),
-				/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
-					className: "rzd-intro muted",
+		panelId: "red-zones-panel",
+		title: "Zones",
+		purpose: "Keep-out zones for each repo: paths an agent may read but not change, in every session on it.",
+		onCancel: closeDialog,
+		children: [
+			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+				className: "rzd-bar",
+				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+					className: "muted rzd-total",
 					children: [
-						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("b", { children: "⛔ Keep out" }),
-						" — paths the agent may read but not change. These apply to every session on the repo: Claude Code is stopped before the edit; other agents are detected, flagged and blocked at push. ",
-						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("b", { children: "Only here" }),
-						" ",
-						"(scope a task to some paths), worktree-only zones and “allow here” are set from a session's ",
-						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("b", { children: "Map" }),
-						" tab."
+						zoneCount,
+						" zone",
+						zoneCount === 1 ? "" : "s",
+						" across ",
+						rows.filter((r) => r.zones.length).length,
+						" repo",
+						rows.filter((r) => r.zones.length).length === 1 ? "" : "s"
 					]
-				}),
-				error && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
-					className: "error",
-					children: error
-				}),
-				/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-					className: "rzd-list",
-					children: [!rows.length && !loading && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
-						className: "muted rzd-empty",
-						children: "No repos yet. Open a session on a git repo and it shows up here — or add a zone from its Map tab."
-					}), rows.map((r) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)(RepoCard, {
-						row: r,
-						onRepos: (next) => {
-							setRepos(next);
-							refreshInstances();
-						}
-					}, r.id))]
-				})
-			]
-		})
+				}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+					className: "btn btn-ghost btn-sm",
+					type: "button",
+					onClick: () => void load(),
+					disabled: loading,
+					children: loading ? "Loading…" : "Refresh"
+				})]
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
+				className: "rzd-intro muted",
+				children: [
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("b", { children: "⛔ Keep out" }),
+					" — paths the agent may read but not change. These apply to every session on the repo: Claude Code is stopped before the edit; other agents are detected, flagged and blocked at push. ",
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("b", { children: "Only here" }),
+					" ",
+					"(scope a task to some paths), worktree-only zones and “allow here” are set from a session's ",
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("b", { children: "Map" }),
+					" tab."
+				]
+			}),
+			error && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+				className: "error",
+				children: error
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+				className: "rzd-list",
+				children: [!rows.length && !loading && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+					className: "muted rzd-empty",
+					children: "No repos yet. Open a session on a git repo and it shows up here — or add a zone from its Map tab."
+				}), rows.map((r) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)(RepoCard, {
+					row: r,
+					onRepos: (next) => {
+						setRepos(next);
+						refreshInstances();
+					}
+				}, r.id))]
+			})
+		]
 	});
 }
 function removedZoneLine(z) {
@@ -210986,17 +210546,13 @@ function HubDrawer() {
 		children: [
 			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("header", {
 				className: "hub-head",
-				children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(DialogHead, {
+				children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(DialogTitleRow, {
 					title: "Shared files",
-					help: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(HelpTip, {
-						id: "hub-help",
-						label: "About Shared files",
-						children: [
-							"Files and text every session can use. Each item has a code like ",
-							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("code", { children: "file:k7m2" }),
-							" — put it in any prompt and the agent gets the file."
-						]
-					}),
+					purpose: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
+						"Files and text every session can use. Put an item's code, like ",
+						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("code", { children: "file:k7m2" }),
+						", in any prompt and the agent gets the file."
+					] }),
 					onClose: () => setOpen(false),
 					closeId: "hub-close",
 					closeLabel: "Close Shared files"
@@ -211247,125 +210803,109 @@ function HubDrawer() {
 					className: "hub-selbar",
 					role: "toolbar",
 					"aria-label": n + " selected",
-					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-						className: "hub-selbar-top",
-						children: [
-							/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("strong", { children: [n, " selected"] }),
-							hiddenSel > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
-								className: "muted",
-								title: "Ticked under another filter or search — the actions include them",
-								children: [
-									" ",
-									"· ",
-									hiddenSel,
-									" not shown by the filter"
-								]
-							}),
-							selRemote > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
-								className: "muted",
-								title: "Using them fetches them to this computer first; pin and remove them on the computer they live on",
-								children: [
-									" ",
-									"· ",
-									selRemote,
-									" on ",
-									selRemote === 1 ? "another computer" : "other computers"
-								]
-							}),
-							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-								type: "button",
-								className: "hub-link hub-selbar-clear",
-								onClick: clearSel,
-								title: "Clear the selection (Esc)",
-								children: "Clear"
-							})
-						]
-					}), removing ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-						className: "hub-selbar-confirm",
-						role: "alertdialog",
-						"aria-label": "Remove " + n + (n === 1 ? " item" : " items") + "?",
-						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", { children: [
-							"Remove ",
-							selLocal.length === 1 ? selLocal[0].name : selLocal.length + " items",
-							"?",
-							" ",
-							selLocal.length === 1 ? "Its code stops" : "Their codes stop",
-							" working in every session (Undo right after).",
-							selRemote > 0 && " The " + selRemote + " on other computers stay there."
-						] }), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-							className: "hub-confirm-actions",
-							children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-								type: "button",
-								className: "btn btn-secondary",
-								autoFocus: true,
-								onClick: () => setRemoving(false),
-								children: "Keep"
-							}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
-								type: "button",
-								className: "btn btn-danger",
-								onClick: () => {
-									const these = selLocal;
-									clearSel();
-									removeItems(these);
-								},
-								children: ["Remove ", selLocal.length === 1 ? "it" : selLocal.length]
-							})]
-						})]
-					}) : /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-						className: "hub-selbar-acts",
-						children: [
-							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-								type: "button",
-								className: "btn btn-primary",
-								onClick: () => useThen(selItems, (here) => useHubUi.getState().openSend(here)),
-								children: "Send to session…"
-							}),
-							here && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
-								type: "button",
-								className: "btn btn-secondary",
-								title: "Type " + (n === 1 ? "its code" : "their " + n + " codes") + " into " + displayName(here) + "'s prompt",
-								onClick: () => useThen(selItems, (these) => void putInPrompt(here, these, "", { focus: true })),
-								children: [
-									"Put in ",
-									displayName(here),
-									"'s prompt"
-								]
-							}),
-							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-								type: "button",
-								className: "btn btn-secondary",
-								onClick: () => void copyRefs(selItems),
-								children: n === 1 ? "Copy code" : "Copy codes"
-							}),
-							selRemote > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-								type: "button",
-								className: "btn btn-secondary",
-								title: "Fetch them from the computer they are on, into this computer's shared files",
-								onClick: () => void saveHere(selItems),
-								children: selRemote === n ? "Save to this computer" : "Save " + selRemote + " to this computer"
-							}),
-							toPin > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-								type: "button",
-								className: "btn btn-secondary",
-								title: toUnpin ? toUnpin + " already pinned — this pins the other " + toPin : "Keep them past the automatic clean-up",
-								onClick: () => void pinItems(selLocal.filter((i) => !i.pinned), true),
-								children: toUnpin ? "Pin " + toPin : "Pin"
-							}),
-							toUnpin > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-								type: "button",
-								className: "btn btn-secondary",
-								title: toPin ? toPin + " not pinned — this unpins the " + toUnpin + " that are" : "Let them go with the automatic clean-up",
-								onClick: () => void pinItems(selLocal.filter((i) => i.pinned), false),
-								children: toPin ? "Unpin " + toUnpin : "Unpin"
-							}),
-							selLocal.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-								type: "button",
-								className: "btn btn-ghost btn-broken",
-								onClick: () => setRemoving(true),
-								children: "Remove…"
-							})
-						]
-					})]
+					children: [
+						/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+							className: "hub-selbar-top",
+							children: [
+								/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("strong", { children: [n, " selected"] }),
+								hiddenSel > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+									className: "muted",
+									title: "Ticked under another filter or search — the actions include them",
+									children: [
+										" ",
+										"· ",
+										hiddenSel,
+										" not shown by the filter"
+									]
+								}),
+								selRemote > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+									className: "muted",
+									title: "Using them fetches them to this computer first; pin and remove them on the computer they live on",
+									children: [
+										" ",
+										"· ",
+										selRemote,
+										" on ",
+										selRemote === 1 ? "another computer" : "other computers"
+									]
+								}),
+								/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+									type: "button",
+									className: "hub-link hub-selbar-clear",
+									onClick: clearSel,
+									title: "Clear the selection (Esc)",
+									children: "Clear"
+								})
+							]
+						}),
+						removing && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Confirm, {
+							title: "Remove " + (selLocal.length === 1 ? "“" + selLocal[0].name + "”" : selLocal.length + " items") + "?",
+							body: (selLocal.length === 1 ? "Its code stops" : "Their codes stop") + " working in every session. Undo brings it back right after." + (selRemote > 0 ? " The " + selRemote + " on other computers stay there." : ""),
+							verb: selLocal.length === 1 ? "Remove it" : "Remove " + selLocal.length,
+							destructive: true,
+							onCancel: () => setRemoving(false),
+							onConfirm: () => {
+								const these = selLocal;
+								clearSel();
+								removeItems(these);
+							}
+						}),
+						/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+							className: "hub-selbar-acts",
+							children: [
+								/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+									type: "button",
+									className: "btn btn-primary",
+									onClick: () => useThen(selItems, (here) => useHubUi.getState().openSend(here)),
+									children: "Send to session…"
+								}),
+								here && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+									type: "button",
+									className: "btn btn-secondary",
+									title: "Type " + (n === 1 ? "its code" : "their " + n + " codes") + " into " + displayName(here) + "'s prompt",
+									onClick: () => useThen(selItems, (these) => void putInPrompt(here, these, "", { focus: true })),
+									children: [
+										"Put in ",
+										displayName(here),
+										"'s prompt"
+									]
+								}),
+								/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+									type: "button",
+									className: "btn btn-secondary",
+									onClick: () => void copyRefs(selItems),
+									children: n === 1 ? "Copy code" : "Copy codes"
+								}),
+								selRemote > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+									type: "button",
+									className: "btn btn-secondary",
+									title: "Fetch them from the computer they are on, into this computer's shared files",
+									onClick: () => void saveHere(selItems),
+									children: selRemote === n ? "Save to this computer" : "Save " + selRemote + " to this computer"
+								}),
+								toPin > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+									type: "button",
+									className: "btn btn-secondary",
+									title: toUnpin ? toUnpin + " already pinned — this pins the other " + toPin : "Keep them past the automatic clean-up",
+									onClick: () => void pinItems(selLocal.filter((i) => !i.pinned), true),
+									children: toUnpin ? "Pin " + toPin : "Pin"
+								}),
+								toUnpin > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+									type: "button",
+									className: "btn btn-secondary",
+									title: toPin ? toPin + " not pinned — this unpins the " + toUnpin + " that are" : "Let them go with the automatic clean-up",
+									onClick: () => void pinItems(selLocal.filter((i) => i.pinned), false),
+									children: toPin ? "Unpin " + toUnpin : "Unpin"
+								}),
+								selLocal.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+									type: "button",
+									className: "btn btn-ghost btn-broken",
+									onClick: () => setRemoving(true),
+									children: "Remove…"
+								})
+							]
+						})
+					]
 				}) : list && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("footer", {
 					className: "hub-foot",
 					children: [
@@ -211380,36 +210920,20 @@ function HubDrawer() {
 							]
 						}),
 						(dq.data?.devices.length || 0) > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(OfferSwitch, {}),
-						unpinned > 0 && (clearing ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
-							className: "hub-foot-confirm",
-							role: "alertdialog",
-							"aria-label": "Remove every unpinned item?",
-							children: [
-								"Remove ",
-								unpinned,
-								" unpinned?",
-								" ",
-								/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-									type: "button",
-									className: "hub-link",
-									onClick: () => void clearUnpinned(),
-									children: "Remove"
-								}),
-								" ",
-								/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-									type: "button",
-									className: "hub-link",
-									autoFocus: true,
-									onClick: () => setClearing(false),
-									children: "Keep"
-								})
-							]
-						}) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+						unpinned > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 							type: "button",
 							className: "hub-link",
 							onClick: () => setClearing(true),
 							children: "Remove unpinned items"
-						}))
+						}),
+						clearing && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Confirm, {
+							title: "Remove " + unpinned + " unpinned " + (unpinned === 1 ? "item" : "items") + "?",
+							body: "Pinned items stay. The codes of the removed ones stop working in every session.",
+							verb: "Remove unpinned",
+							destructive: true,
+							onCancel: () => setClearing(false),
+							onConfirm: () => void clearUnpinned()
+						})
 					]
 				})
 			] }),
@@ -211421,25 +210945,18 @@ function HubDrawer() {
 	});
 }
 function PictureViewer({ item, onClose }) {
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Modal, {
-		onClose,
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Dialog, {
+		size: "L",
 		className: "hub-viewer",
-		role: "dialog",
-		"aria-modal": "true",
-		"aria-label": item.name,
-		portal: true,
-		children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("figure", {
+		title: item.name,
+		purpose: "A picture in Shared files, shown large.",
+		onCancel: onClose,
+		children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("figure", {
 			className: "hub-viewer-card",
-			children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("img", {
+			children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("img", {
 				src: rawUrl(item),
 				alt: item.name
-			}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("figcaption", { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: item.name }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-				type: "button",
-				className: "btn btn-secondary",
-				autoFocus: true,
-				onClick: onClose,
-				children: "Close"
-			})] })]
+			})
 		})
 	});
 }
@@ -211941,6 +211458,7 @@ function Box({ want, onClose }) {
 	const [about, setAbout] = (0, import_react.useState)(true);
 	const [busy, setBusy] = (0, import_react.useState)(false);
 	const [err, setErr] = (0, import_react.useState)("");
+	const [edited, setEdited] = (0, import_react.useState)(false);
 	const touched = (0, import_react.useRef)(false);
 	const bodyRef = (0, import_react.useRef)(null);
 	const take = (d) => {
@@ -211949,6 +211467,7 @@ function Box({ want, onClose }) {
 		setTitle(d?.title || "");
 		setBody(d?.body || "");
 		touched.current = false;
+		setEdited(false);
 	};
 	(0, import_react.useEffect)(() => {
 		let live = true;
@@ -211957,7 +211476,6 @@ function Box({ want, onClose }) {
 			setInfo(got);
 			if (!touched.current) take(pickDraft(got.drafts || [], want));
 		}).catch((e) => live && setErr(errMsg(e)));
-		bodyRef.current?.focus();
 		return () => {
 			live = false;
 		};
@@ -212008,134 +211526,105 @@ function Box({ want, onClose }) {
 	};
 	const edit = (set) => (v) => {
 		touched.current = true;
+		setEdited(true);
 		set(v);
 	};
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Modal, {
-		onClose,
-		className: "feedback-modal",
-		role: "dialog",
-		"aria-modal": "true",
-		"aria-labelledby": "feedback-h",
-		children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-			className: "modal-card feedback-card",
-			children: [
-				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h3", {
-					id: "feedback-h",
-					children: "Tell us about MindFlock"
-				}),
-				draft && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
-					className: "feedback-from",
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(Dialog, {
+		size: "M",
+		id: "feedback-modal",
+		panelId: "feedback-card",
+		title: "Tell us about MindFlock",
+		purpose: "Report a problem or share an idea with the MindFlock developers.",
+		onCancel: onClose,
+		initialFocus: bodyRef,
+		dirty: edited,
+		quiet: others.length > 0 ? {
+			label: others.length === 1 ? "1 more draft" : others.length + " more drafts",
+			onClick: () => take(others[0])
+		} : void 0,
+		verb: {
+			label: busy ? "Sending…" : info && !info.signed_in ? "Open on GitHub" : "Send",
+			onRun: () => void send(),
+			disabled: !canSend,
+			busy,
+			noEnter: true,
+			title: "Ctrl+Enter"
+		},
+		children: [
+			draft && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+				className: "feedback-from",
+				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
 					role: "status",
 					children: [
 						draft.session ? displayName(draft.session) + "'s agent" : "An agent",
 						" drafted this for you. Read it, change anything, then send it.",
 						draft.removed > 0 && " " + draft.removed + (draft.removed === 1 ? " path or key was" : " paths or keys were") + " replaced."
 					]
-				}),
-				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-					className: "feedback-kinds",
-					role: "radiogroup",
-					"aria-label": "What kind of report",
-					children: Object.keys(KIND_LABEL$1).map((k) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
-						className: "feedback-kind" + (k === kind ? " on" : ""),
-						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
-							type: "radio",
-							name: "feedback-kind",
-							checked: k === kind,
-							onChange: () => edit(setKind)(k)
-						}), KIND_LABEL$1[k]]
-					}, k))
-				}),
-				/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
-					className: "feedback-label",
-					htmlFor: "feedback-title",
-					children: ["Title ", /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-						className: "muted",
-						children: "(optional)"
-					})]
-				}),
-				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
-					id: "feedback-title",
-					className: "feedback-input",
-					value: title,
-					maxLength: 200,
-					placeholder: "One line",
-					onChange: (e) => edit(setTitle)(e.target.value)
-				}),
-				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("label", {
-					className: "feedback-label",
-					htmlFor: "feedback-body",
-					children: kind === "bug" ? "What happened, and what did you expect?" : "What's on your mind?"
-				}),
-				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("textarea", {
-					id: "feedback-body",
-					ref: bodyRef,
-					className: "feedback-input feedback-body",
-					rows: 8,
-					maxLength: 2e4,
-					value: body,
-					onChange: (e) => edit(setBody)(e.target.value),
-					onKeyDown: (e) => {
-						if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) {
-							e.preventDefault();
-							send();
-						}
-					}
-				}),
-				info && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
-					className: "feedback-about",
+				}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+					type: "button",
+					className: "btn btn-ghost btn-sm btn-broken feedback-discard",
+					disabled: busy,
+					onClick: () => void discard(),
+					children: "Discard draft"
+				})]
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+				className: "feedback-kinds",
+				role: "radiogroup",
+				"aria-label": "What kind of report",
+				children: Object.keys(KIND_LABEL$1).map((k) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
+					className: "feedback-kind" + (k === kind ? " on" : ""),
 					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
-						type: "checkbox",
-						checked: about,
-						onChange: (e) => setAbout(e.target.checked)
-					}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { children: ["Add ", /* @__PURE__ */ (0, import_jsx_runtime.jsx)("code", { children: info.about })] })]
-				}),
-				/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
-					className: "feedback-where muted",
-					children: [destinationLine(info), " Don't include anything private: your code, company or project names, or keys."]
-				}),
-				err && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
-					className: "feedback-err",
-					role: "alert",
-					children: err
-				}),
-				/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-					className: "feedback-actions",
-					children: [
-						others.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-							type: "button",
-							className: "btn btn-ghost feedback-next",
-							disabled: busy,
-							onClick: () => take(others[0]),
-							children: others.length === 1 ? "1 more draft" : others.length + " more drafts"
-						}),
-						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "feedback-grow" }),
-						draft && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-							type: "button",
-							className: "btn btn-ghost feedback-discard",
-							disabled: busy,
-							onClick: () => void discard(),
-							children: "Discard draft"
-						}),
-						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-							type: "button",
-							className: "btn btn-secondary",
-							disabled: busy,
-							onClick: onClose,
-							children: "Cancel"
-						}),
-						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-							type: "button",
-							className: "btn btn-primary",
-							disabled: !canSend,
-							title: "Ctrl+Enter",
-							onClick: () => void send(),
-							children: busy ? "Sending…" : info && !info.signed_in ? "Open on GitHub" : "Send"
-						})
-					]
-				})
-			]
-		})
+						type: "radio",
+						name: "feedback-kind",
+						checked: k === kind,
+						onChange: () => edit(setKind)(k)
+					}), KIND_LABEL$1[k]]
+				}, k))
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { children: ["Title ", /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+				className: "muted",
+				children: "(optional)"
+			})] }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
+				id: "feedback-title",
+				value: title,
+				maxLength: 200,
+				placeholder: "One line",
+				onChange: (e) => edit(setTitle)(e.target.value)
+			})] }),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", { children: [kind === "bug" ? "What happened, and what did you expect?" : "What's on your mind?", /* @__PURE__ */ (0, import_jsx_runtime.jsx)("textarea", {
+				id: "feedback-body",
+				ref: bodyRef,
+				className: "feedback-body",
+				rows: 8,
+				maxLength: 2e4,
+				value: body,
+				onChange: (e) => edit(setBody)(e.target.value),
+				onKeyDown: (e) => {
+					if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) {
+						e.preventDefault();
+						send();
+					}
+				}
+			})] }),
+			info && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
+				className: "check feedback-about",
+				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
+					type: "checkbox",
+					checked: about,
+					onChange: (e) => setAbout(e.target.checked)
+				}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { children: ["Add ", /* @__PURE__ */ (0, import_jsx_runtime.jsx)("code", { children: info.about })] })]
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
+				className: "feedback-where muted",
+				children: [destinationLine(info), " Don't include anything private: your code, company or project names, or keys."]
+			}),
+			err && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+				className: "feedback-err",
+				role: "alert",
+				children: err
+			})
+		]
 	});
 }
 //#endregion
@@ -213612,7 +213101,7 @@ function App() {
 		/* @__PURE__ */ (0, import_jsx_runtime.jsx)(ExtensionDialog, {}),
 		/* @__PURE__ */ (0, import_jsx_runtime.jsx)(AskDialog, {}),
 		/* @__PURE__ */ (0, import_jsx_runtime.jsx)(CornerCard, {}),
-		/* @__PURE__ */ (0, import_jsx_runtime.jsx)(MemoryConfirm, {}),
+		/* @__PURE__ */ (0, import_jsx_runtime.jsx)(MemoryLowDialog, {}),
 		/* @__PURE__ */ (0, import_jsx_runtime.jsx)(TeamCloseAsk, {}),
 		/* @__PURE__ */ (0, import_jsx_runtime.jsx)(ChatPanel, {}),
 		/* @__PURE__ */ (0, import_jsx_runtime.jsx)(HubPanel, {}),
@@ -213922,7 +213411,7 @@ function PopoutView({ title, name, inst, gone, macLights = false, shellButtons =
 			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(MoveSessionDialog, {}),
 			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(MoveToRepoDialog, {}),
 			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(CouldntDoDialog, {}),
-			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(MemoryConfirm, {}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(MemoryLowDialog, {}),
 			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(TeamCloseAsk, {}),
 			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(FolderPickerWindow, {}),
 			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(RouteStartMenu, {})
@@ -214046,7 +213535,7 @@ function ViewWindow({ view, ready = true, macLights = false, shellButtons = fals
 			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(MakePrDialog, {}),
 			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(MoveSessionDialog, {}),
 			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(CouldntDoDialog, {}),
-			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(MemoryConfirm, {}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(MemoryLowDialog, {}),
 			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(TeamCloseAsk, {}),
 			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(FolderPickerWindow, {}),
 			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(RouteStartMenu, {})

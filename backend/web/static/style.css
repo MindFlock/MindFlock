@@ -1490,6 +1490,467 @@ body:has(.mf-bottom-bar) #machine-notices {
   font-weight: var(--fw-regular);
   color: var(--muted);
 }
+/* ui/Dialog, ui/Confirm, ui/Toast, ui/Sheet (SPEC §4.7). Tokens only: every
+   size, colour and radius comes from styles/tokens.css. Floats rise 4 px over
+   120 ms (SPEC §4.4); prefers-reduced-motion drops every movement.
+
+   Stacking: the dialog and sheet layers (800) draw over every older .modal
+   (60–70) and under the folder picker window (900) a dialog can open, and the
+   toasts (1000) draw over all of them. */
+
+/* ---- Dialog ------------------------------------------------------------ */
+
+/* The dialog body's 20 px (SPEC §4.7) and the toast's 10 px, built from
+   the 4 px grid. */
+.ui-dlg-layer,
+.ui-toasts {
+  --dlg-pad: calc(var(--s4) + var(--s1));
+  --toast-pad: calc(var(--s2) + var(--s1) / 2);
+}
+
+.ui-dlg-layer,
+.ui-sheet-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 800;
+}
+
+.ui-dlg-layer {
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding: 12vh var(--s4) var(--s4);
+  box-sizing: border-box;
+}
+
+.ui-dlg-scrim {
+  position: absolute;
+  inset: 0;
+  background: var(--scrim);
+  backdrop-filter: blur(var(--scrim-blur));
+  animation: ui-dlg-fade 120ms ease-out;
+}
+
+.ui-dlg {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  max-width: 100%;
+  max-height: calc(100vh - 12vh - var(--s6));
+  background: var(--dialog);
+  color: var(--text);
+  border: 1px solid var(--hair);
+  border-radius: var(--r12);
+  box-shadow: var(--shadow-float);
+  font-size: var(--fs-md);
+  line-height: var(--lh);
+  animation: ui-rise 120ms ease-out;
+  outline: none;
+}
+
+.ui-dlg-s {
+  width: 400px;
+}
+.ui-dlg-m {
+  width: 560px;
+}
+.ui-dlg-l {
+  width: 800px;
+}
+
+.ui-dlg-head {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--s3);
+  padding: var(--s4) var(--s4) var(--s3) var(--dlg-pad);
+}
+
+.ui-dlg-titles {
+  flex: 1;
+  min-width: 0;
+}
+
+.ui-dlg-title {
+  margin: 0;
+  font-size: var(--fs-lg);
+  font-weight: var(--fw-semibold);
+  line-height: var(--lh);
+  text-wrap: pretty;
+}
+
+.ui-dlg-purpose {
+  margin: calc(var(--s1) / 2) 0 0;
+  color: var(--muted);
+  font-size: var(--fs-sm);
+  text-wrap: pretty;
+}
+
+/* The × — the one close (SPEC §4.5), an icon button the size of a small
+   button. */
+.ui-dlg-x,
+.ui-toast-x {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  width: var(--button-h-sm);
+  height: var(--button-h-sm);
+  padding: 0;
+  border: 0;
+  border-radius: var(--r6);
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+}
+.ui-dlg-x:hover,
+.ui-toast-x:hover {
+  background: var(--hover);
+  color: var(--text);
+}
+.ui-dlg-x:active,
+.ui-toast-x:active {
+  background: var(--press);
+}
+.ui-dlg-x:focus-visible,
+.ui-toast-x:focus-visible,
+.ui-sheet-grab:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+
+.ui-dlg-body {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: var(--s1) var(--dlg-pad) var(--dlg-pad);
+}
+
+.ui-dlg-foot {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  padding: var(--s3) var(--s4);
+  border-top: 1px solid var(--hair);
+}
+
+/* A head with no body: the footer's hairline sits under the purpose line. */
+.ui-dlg-head + .ui-dlg-foot {
+  margin-top: var(--s1);
+}
+
+.ui-dlg-spacer {
+  flex: 1;
+}
+
+.ui-dlg-quiet {
+  color: var(--muted);
+}
+
+/* The verb's Enter hint: a key cap in the button's own ink. */
+.ui-dlg-kbd {
+  display: inline-block;
+  margin-left: var(--s1);
+  padding: 0 var(--s1);
+  border: 1px solid color-mix(in srgb, currentColor 35%, transparent);
+  border-radius: var(--r4);
+  font: inherit;
+  font-size: var(--fs-micro);
+  font-weight: var(--fw-medium);
+  line-height: 16px;
+  opacity: 0.8;
+}
+
+/* No keyboard, no key hint. */
+@media (hover: none) and (pointer: coarse) {
+  .ui-dlg-kbd {
+    display: none;
+  }
+}
+
+/* Full screen on a narrow window, whatever the size. */
+@media (max-width: 600px) {
+  .ui-dlg-layer {
+    padding: 0;
+  }
+  .ui-dlg,
+  .ui-dlg-s,
+  .ui-dlg-m,
+  .ui-dlg-l {
+    width: 100%;
+    height: 100%;
+    max-height: none;
+    border: 0;
+    border-radius: 0;
+  }
+}
+
+/* ---- Plain controls in a dialog body (T-025) -----------------------------
+   Every dialog moved onto this frame keeps its own fields; these give the
+   plain ones (a label over an input, a text area, a select, an error line)
+   one look in every dialog, so no dialog draws its own card or field again.
+   :where() keeps them weak: a dialog's own rule for its own control wins. */
+
+.ui-dlg-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s3);
+}
+.ui-dlg-body > :where(p, h3, ul, ol) {
+  margin: 0;
+}
+.ui-dlg-body > :where(label:not(.check)) {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s1);
+  font-size: var(--fs-sm);
+  color: var(--muted);
+}
+.ui-dlg-body
+  :where(
+    input:not([type]),
+    input[type="text"],
+    input[type="search"],
+    input[type="url"],
+    input[type="number"],
+    input[type="password"],
+    input[type="email"],
+    input[type="datetime-local"],
+    textarea,
+    select
+  ):where(:not(.ui-field-input)) {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: var(--field-h);
+  padding: var(--s1) calc(var(--s2) + var(--s1) / 2);
+  border: 1px solid var(--hair);
+  border-radius: var(--r6);
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+  font-size: var(--fs-md);
+}
+.light .ui-dlg-body :where(input, textarea, select):where(:not(.ui-field-input, [type="checkbox"], [type="radio"])) {
+  background: var(--panel);
+}
+.ui-dlg-body :where(input, textarea, select):where(:not(.ui-field-input)):focus-visible {
+  outline: none;
+  border-color: transparent;
+  box-shadow: var(--focus-ring);
+}
+.ui-dlg-body :where(input, textarea, select)[aria-invalid="true"] {
+  border-color: var(--danger);
+}
+.ui-dlg-body :where([role="alert"]) {
+  margin: 0;
+  font-size: var(--fs-sm);
+  color: var(--danger);
+  overflow-wrap: anywhere;
+}
+.ui-dlg-body :where(label.check) {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s2);
+  font-size: var(--fs-sm);
+  color: var(--text);
+  cursor: pointer;
+}
+
+/* ---- Toast ------------------------------------------------------------- */
+
+.ui-toasts {
+  position: fixed;
+  right: var(--s3);
+  bottom: calc(var(--lower-bar-h) + var(--s3));
+  z-index: 1000;
+  display: flex;
+  flex-direction: column;
+  gap: var(--s2);
+  pointer-events: none;
+}
+
+.ui-toast {
+  position: relative;
+  overflow: hidden;
+  box-sizing: border-box;
+  width: 340px;
+  max-width: calc(100vw - var(--s5));
+  display: grid;
+  grid-template-columns: 16px minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: var(--s1) 10px;
+  padding: var(--toast-pad) var(--s2) var(--toast-pad) var(--s3);
+  background: var(--float);
+  color: var(--text);
+  border: 1px solid var(--hair);
+  border-radius: var(--r10);
+  box-shadow: var(--shadow-float);
+  font-size: var(--fs-md);
+  line-height: var(--lh);
+  pointer-events: auto;
+  animation: ui-rise 120ms ease-out;
+}
+
+/* Neutral unless the glyph is a state's own (Icon.css gives st-* their
+   colour with an mf-icon-<tone> class, which this must not override). */
+.ui-toast-icon:not([class*="mf-icon-"]) {
+  color: var(--muted);
+}
+
+.ui-toast-title {
+  font-weight: var(--fw-semibold);
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ui-toast-msg {
+  grid-column: 2 / 4;
+  color: var(--muted);
+  font-size: var(--fs-sm);
+}
+
+/* The time left to press the action: a hairline along the foot that runs
+   out. Held while the pointer or focus is on the toast. */
+.ui-toast-timer {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 2px;
+  background: var(--muted);
+  opacity: 0.5;
+  transform-origin: left center;
+  animation-name: ui-toast-run;
+  animation-timing-function: linear;
+  animation-fill-mode: forwards;
+}
+.ui-toast:hover .ui-toast-timer,
+.ui-toast:focus-within .ui-toast-timer {
+  animation-play-state: paused;
+}
+
+@keyframes ui-toast-run {
+  from {
+    transform: scaleX(1);
+  }
+  to {
+    transform: scaleX(0);
+  }
+}
+
+@media (max-width: 600px) {
+  .ui-toasts {
+    left: var(--s3);
+    align-items: stretch;
+  }
+  .ui-toast {
+    width: auto;
+    max-width: none;
+  }
+}
+
+/* ---- Sheet (the phone) --------------------------------------------------- */
+
+.ui-sheet {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  display: flex;
+  flex-direction: column;
+  max-height: 85vh;
+  box-sizing: border-box;
+  --sheet-safe: env(safe-area-inset-bottom, 0px);
+  padding: 0 var(--s3) calc(var(--s4) + var(--sheet-safe));
+  background: var(--dialog);
+  color: var(--text);
+  border-radius: var(--radius-xl) var(--radius-xl) 0 0;
+  box-shadow: var(--shadow-float);
+  font-size: var(--fs-md);
+  line-height: var(--lh);
+  outline: none;
+  animation: ui-sheet-up 180ms ease-out;
+  transition: transform 180ms ease-out;
+}
+.ui-sheet.is-dragging {
+  transition: none;
+}
+
+.ui-sheet-top {
+  flex: none;
+  touch-action: none;
+  cursor: grab;
+}
+
+/* The grab handle: a full-width strip, so the thumb finds it. */
+.ui-sheet-grab {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 20px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--r6);
+  background: transparent;
+  cursor: inherit;
+}
+
+.ui-sheet-bar {
+  width: 36px;
+  height: 4px;
+  border-radius: var(--radius-pill);
+  background: var(--press);
+}
+
+.ui-sheet-title {
+  margin: 0;
+  padding: var(--s1) var(--s2) var(--s2);
+  font-size: var(--fs-lg);
+  font-weight: var(--fw-semibold);
+}
+
+.ui-sheet-body {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+
+/* ---- Motion ------------------------------------------------------------ */
+
+@keyframes ui-rise {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+}
+
+@keyframes ui-dlg-fade {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes ui-sheet-up {
+  from {
+    transform: translateY(100%);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ui-dlg,
+  .ui-dlg-scrim,
+  .ui-toast,
+  .ui-sheet {
+    animation: none;
+    transition: none;
+  }
+  /* No running line either: the toast still waits its time. */
+  .ui-toast-timer {
+    display: none;
+  }
+}
 /* The Behaviors card (docs/behaviors.md §2) — opened in place on the Sky (a
    tile's slot, a Verify stop, a board row) and in a plain panel. On the
    zoomed canvas its type grows a little when zoomed out, as a session
@@ -4753,31 +5214,9 @@ button.linklike.fl-owed-note[aria-expanded="true"] {
   transition: left 0.5s cubic-bezier(0.2, 0.7, 0.2, 1), top 0.5s cubic-bezier(0.2, 0.7, 0.2, 1);
 }
 
-/* "Rewind to here" asks on the stage, at the menu's spot: the app's inline
-   confirm row (never window.confirm), the server's refusal under it.
-   Screen-sized at any zoom, like the menu. */
-.fl-rewind {
-  position: absolute;
-  z-index: 30;
-  width: 300px;
-  max-width: 80vw;
-  padding: 8px 10px;
-  border-radius: var(--radius-lg);
-  border: 1px solid var(--border);
-  background: var(--panel);
-  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35);
-  transform: scale(calc(1 / var(--sky-z, 1)));
-  transform-origin: 0 0;
-  cursor: auto;
-  user-select: text;
-}
-
-.fl-rewind .set-confirm {
-  margin: 0;
-}
-
+/* "Rewind to here" asks in a ui/Confirm (never window.confirm); the
+   server's refusal shows in its body. */
 .fl-rewind-error {
-  margin: 6px 0 0;
   font-size: 12px;
   color: var(--fl-ink-red);
 }
@@ -4958,396 +5397,6 @@ button.mf-agents-row:focus-visible {
   margin-left: auto;
   color: var(--muted);
   white-space: nowrap;
-}
-/* ui/Dialog, ui/Confirm, ui/Toast, ui/Sheet (SPEC §4.7). Tokens only: every
-   size, colour and radius comes from styles/tokens.css. Floats rise 4 px over
-   120 ms (SPEC §4.4); prefers-reduced-motion drops every movement.
-
-   Stacking: the dialog and sheet layers (800) draw over every older .modal
-   (60–70) and under the folder picker window (900) a dialog can open, and the
-   toasts (1000) draw over all of them. */
-
-/* ---- Dialog ------------------------------------------------------------ */
-
-/* The dialog body's 20 px (SPEC §4.7) and the toast's 10 px, built from
-   the 4 px grid. */
-.ui-dlg-layer,
-.ui-toasts {
-  --dlg-pad: calc(var(--s4) + var(--s1));
-  --toast-pad: calc(var(--s2) + var(--s1) / 2);
-}
-
-.ui-dlg-layer,
-.ui-sheet-layer {
-  position: fixed;
-  inset: 0;
-  z-index: 800;
-}
-
-.ui-dlg-layer {
-  display: flex;
-  align-items: flex-start;
-  justify-content: center;
-  padding: 12vh var(--s4) var(--s4);
-  box-sizing: border-box;
-}
-
-.ui-dlg-scrim {
-  position: absolute;
-  inset: 0;
-  background: var(--scrim);
-  backdrop-filter: blur(var(--scrim-blur));
-  animation: ui-dlg-fade 120ms ease-out;
-}
-
-.ui-dlg {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  box-sizing: border-box;
-  max-width: 100%;
-  max-height: calc(100vh - 12vh - var(--s6));
-  background: var(--dialog);
-  color: var(--text);
-  border: 1px solid var(--hair);
-  border-radius: var(--r12);
-  box-shadow: var(--shadow-float);
-  font-size: var(--fs-md);
-  line-height: var(--lh);
-  animation: ui-rise 120ms ease-out;
-  outline: none;
-}
-
-.ui-dlg-s {
-  width: 400px;
-}
-.ui-dlg-m {
-  width: 560px;
-}
-.ui-dlg-l {
-  width: 800px;
-}
-
-.ui-dlg-head {
-  display: flex;
-  align-items: flex-start;
-  gap: var(--s3);
-  padding: var(--s4) var(--s4) var(--s3) var(--dlg-pad);
-}
-
-.ui-dlg-titles {
-  flex: 1;
-  min-width: 0;
-}
-
-.ui-dlg-title {
-  margin: 0;
-  font-size: var(--fs-lg);
-  font-weight: var(--fw-semibold);
-  line-height: var(--lh);
-  text-wrap: pretty;
-}
-
-.ui-dlg-purpose {
-  margin: calc(var(--s1) / 2) 0 0;
-  color: var(--muted);
-  font-size: var(--fs-sm);
-  text-wrap: pretty;
-}
-
-/* The × — the one close (SPEC §4.5), an icon button the size of a small
-   button. */
-.ui-dlg-x,
-.ui-toast-x {
-  flex: none;
-  display: inline-grid;
-  place-items: center;
-  width: var(--button-h-sm);
-  height: var(--button-h-sm);
-  padding: 0;
-  border: 0;
-  border-radius: var(--r6);
-  background: transparent;
-  color: var(--muted);
-  cursor: pointer;
-}
-.ui-dlg-x:hover,
-.ui-toast-x:hover {
-  background: var(--hover);
-  color: var(--text);
-}
-.ui-dlg-x:active,
-.ui-toast-x:active {
-  background: var(--press);
-}
-.ui-dlg-x:focus-visible,
-.ui-toast-x:focus-visible,
-.ui-sheet-grab:focus-visible {
-  outline: none;
-  box-shadow: var(--focus-ring);
-}
-
-.ui-dlg-body {
-  flex: 1;
-  min-height: 0;
-  overflow: auto;
-  padding: var(--s1) var(--dlg-pad) var(--dlg-pad);
-}
-
-.ui-dlg-foot {
-  display: flex;
-  align-items: center;
-  gap: var(--s2);
-  padding: var(--s3) var(--s4);
-  border-top: 1px solid var(--hair);
-}
-
-/* A head with no body: the footer's hairline sits under the purpose line. */
-.ui-dlg-head + .ui-dlg-foot {
-  margin-top: var(--s1);
-}
-
-.ui-dlg-spacer {
-  flex: 1;
-}
-
-.ui-dlg-quiet {
-  color: var(--muted);
-}
-
-/* The verb's Enter hint: a key cap in the button's own ink. */
-.ui-dlg-kbd {
-  display: inline-block;
-  margin-left: var(--s1);
-  padding: 0 var(--s1);
-  border: 1px solid color-mix(in srgb, currentColor 35%, transparent);
-  border-radius: var(--r4);
-  font: inherit;
-  font-size: var(--fs-micro);
-  font-weight: var(--fw-medium);
-  line-height: 16px;
-  opacity: 0.8;
-}
-
-/* No keyboard, no key hint. */
-@media (hover: none) and (pointer: coarse) {
-  .ui-dlg-kbd {
-    display: none;
-  }
-}
-
-/* Full screen on a narrow window, whatever the size. */
-@media (max-width: 600px) {
-  .ui-dlg-layer {
-    padding: 0;
-  }
-  .ui-dlg,
-  .ui-dlg-s,
-  .ui-dlg-m,
-  .ui-dlg-l {
-    width: 100%;
-    height: 100%;
-    max-height: none;
-    border: 0;
-    border-radius: 0;
-  }
-}
-
-/* ---- Toast ------------------------------------------------------------- */
-
-.ui-toasts {
-  position: fixed;
-  right: var(--s3);
-  bottom: calc(var(--lower-bar-h) + var(--s3));
-  z-index: 1000;
-  display: flex;
-  flex-direction: column;
-  gap: var(--s2);
-  pointer-events: none;
-}
-
-.ui-toast {
-  position: relative;
-  overflow: hidden;
-  box-sizing: border-box;
-  width: 340px;
-  max-width: calc(100vw - var(--s5));
-  display: grid;
-  grid-template-columns: 16px minmax(0, 1fr) auto auto;
-  align-items: center;
-  gap: var(--s1) 10px;
-  padding: var(--toast-pad) var(--s2) var(--toast-pad) var(--s3);
-  background: var(--float);
-  color: var(--text);
-  border: 1px solid var(--hair);
-  border-radius: var(--r10);
-  box-shadow: var(--shadow-float);
-  font-size: var(--fs-md);
-  line-height: var(--lh);
-  pointer-events: auto;
-  animation: ui-rise 120ms ease-out;
-}
-
-/* Neutral unless the glyph is a state's own (Icon.css gives st-* their
-   colour with an mf-icon-<tone> class, which this must not override). */
-.ui-toast-icon:not([class*="mf-icon-"]) {
-  color: var(--muted);
-}
-
-.ui-toast-title {
-  font-weight: var(--fw-semibold);
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.ui-toast-msg {
-  grid-column: 2 / 4;
-  color: var(--muted);
-  font-size: var(--fs-sm);
-}
-
-/* The time left to press the action: a hairline along the foot that runs
-   out. Held while the pointer or focus is on the toast. */
-.ui-toast-timer {
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  height: 2px;
-  background: var(--muted);
-  opacity: 0.5;
-  transform-origin: left center;
-  animation-name: ui-toast-run;
-  animation-timing-function: linear;
-  animation-fill-mode: forwards;
-}
-.ui-toast:hover .ui-toast-timer,
-.ui-toast:focus-within .ui-toast-timer {
-  animation-play-state: paused;
-}
-
-@keyframes ui-toast-run {
-  from {
-    transform: scaleX(1);
-  }
-  to {
-    transform: scaleX(0);
-  }
-}
-
-@media (max-width: 600px) {
-  .ui-toasts {
-    left: var(--s3);
-    align-items: stretch;
-  }
-  .ui-toast {
-    width: auto;
-    max-width: none;
-  }
-}
-
-/* ---- Sheet (the phone) --------------------------------------------------- */
-
-.ui-sheet {
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  display: flex;
-  flex-direction: column;
-  max-height: 85vh;
-  box-sizing: border-box;
-  --sheet-safe: env(safe-area-inset-bottom, 0px);
-  padding: 0 var(--s3) calc(var(--s4) + var(--sheet-safe));
-  background: var(--dialog);
-  color: var(--text);
-  border-radius: var(--radius-xl) var(--radius-xl) 0 0;
-  box-shadow: var(--shadow-float);
-  font-size: var(--fs-md);
-  line-height: var(--lh);
-  outline: none;
-  animation: ui-sheet-up 180ms ease-out;
-  transition: transform 180ms ease-out;
-}
-.ui-sheet.is-dragging {
-  transition: none;
-}
-
-.ui-sheet-top {
-  flex: none;
-  touch-action: none;
-  cursor: grab;
-}
-
-/* The grab handle: a full-width strip, so the thumb finds it. */
-.ui-sheet-grab {
-  display: grid;
-  place-items: center;
-  width: 100%;
-  height: 20px;
-  padding: 0;
-  border: 0;
-  border-radius: var(--r6);
-  background: transparent;
-  cursor: inherit;
-}
-
-.ui-sheet-bar {
-  width: 36px;
-  height: 4px;
-  border-radius: var(--radius-pill);
-  background: var(--press);
-}
-
-.ui-sheet-title {
-  margin: 0;
-  padding: var(--s1) var(--s2) var(--s2);
-  font-size: var(--fs-lg);
-  font-weight: var(--fw-semibold);
-}
-
-.ui-sheet-body {
-  flex: 1;
-  min-height: 0;
-  overflow: auto;
-  overscroll-behavior: contain;
-}
-
-/* ---- Motion ------------------------------------------------------------ */
-
-@keyframes ui-rise {
-  from {
-    opacity: 0;
-    transform: translateY(4px);
-  }
-}
-
-@keyframes ui-dlg-fade {
-  from {
-    opacity: 0;
-  }
-}
-
-@keyframes ui-sheet-up {
-  from {
-    transform: translateY(100%);
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .ui-dlg,
-  .ui-dlg-scrim,
-  .ui-toast,
-  .ui-sheet {
-    animation: none;
-    transition: none;
-  }
-  /* No running line either: the toast still waits its time. */
-  .ui-toast-timer {
-    display: none;
-  }
 }
 /* Add a computer (components/devices/AddComputer.tsx, SPEC §13.1.2).
    Tokens only, inside ui/Dialog's frame. Colour only in the joined check
@@ -6392,41 +6441,20 @@ button.assist-chip:hover {
     transition: none;
   }
 }
-/* The Sky guide (SkyGuide.tsx): a wide card, the section list on the left,
+/* The Sky guide (SkyGuide.tsx): a wide dialog, the section list on the left,
    the section on the right scrolling on its own. The sketches draw in
    currentColor and the theme tokens, so both themes work. */
 
-.sky-guide {
-  background: var(--panel);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
-  width: 880px;
-  max-width: 96vw;
+/* The frame is ui/Dialog's (L); the guide fills it edge to edge, a fixed
+   height so paging through sections doesn't make it jump. */
+.sky-guide-dlg {
   height: 600px;
-  max-height: 90vh;
-  display: flex;
-  flex-direction: column;
+}
+
+.sky-guide-dlg > .ui-dlg-body {
+  padding: 0;
+  border-top: 1px solid var(--border);
   overflow: hidden;
-}
-
-.sky-guide-head {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 14px 18px;
-  border-bottom: 1px solid var(--border);
-}
-
-.sky-guide-head h2 {
-  margin: 0;
-  margin-right: auto;
-  font-size: 16px;
-}
-
-/* Close: the quiet tier (.fl-icon-btn), a bigger glyph. */
-.sky-guide-head .sky-guide-x {
-  font-size: 20px;
-  line-height: 1;
 }
 
 .sky-guide-body {
@@ -6751,6 +6779,13 @@ button.assist-chip:hover {
   background: color-mix(in srgb, var(--accent) 14%, transparent);
 }
 
+/* Full screen on a narrow window, like every dialog. */
+@media (max-width: 600px) {
+  .sky-guide-dlg {
+    height: 100%;
+  }
+}
+
 @media (max-width: 640px) {
   .sky-guide-body {
     grid-template-columns: 1fr;
@@ -6768,82 +6803,13 @@ button.assist-chip:hover {
     white-space: nowrap;
   }
 }
-/* What's new (components/whatsNew/WhatsNew.tsx): one card on the shared .modal
-   backdrop. Theme tokens only, so light and dark both follow the theme; a
-   phone-narrow window (480px) gets the full width less a 16px gutter. */
+/* What's new (components/whatsNew/WhatsNew.tsx): ui/Dialog draws the card,
+   the head, the × and the footer (the star link, Got it); the releases keep
+   their own look inside the body. Theme tokens only, so light and dark both
+   follow the theme. */
 
-#whats-new {
-  z-index: 150;
-}
-
-.wn-card {
-  position: relative;
-  width: min(540px, calc(100vw - 32px));
-  box-sizing: border-box;
-  max-height: calc(100vh - 48px);
-  display: flex;
-  flex-direction: column;
-  background: var(--panel);
-  color: var(--text);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
-  padding: 22px 22px 16px;
-  box-shadow: 0 18px 50px rgba(0, 0, 0, 0.45);
-  animation: wn-in 180ms ease-out;
-}
-
-@keyframes wn-in {
-  from {
-    opacity: 0;
-    transform: translateY(8px) scale(0.98);
-  }
-  to {
-    opacity: 1;
-    transform: none;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .wn-card {
-    animation: none;
-  }
-}
-
-.wn-x {
-  position: absolute;
-  top: 10px;
-  right: 12px;
-  width: 28px;
-  height: 28px;
-  border: 0;
-  border-radius: var(--radius);
-  background: none;
-  color: var(--muted);
-  font-size: 20px;
-  line-height: 1;
-  cursor: pointer;
-}
-
-.wn-x:hover {
-  color: var(--text);
-  background: var(--panel-2);
-}
-
-.wn-title {
-  margin: 0 32px 4px 0;
-  font-size: 18px;
-  font-weight: 650;
-}
-
-/* The features scroll inside the card; the title and Got it stay put. */
-.wn-body {
-  overflow-y: auto;
-  min-height: 0;
-  margin: 0 -6px;
-  padding: 0 6px;
-}
-
-.wn-release + .wn-release {
+/* Inside "Also in this release" (the body's own gap spaces the rest). */
+.wn-also .wn-release + .wn-release {
   margin-top: 14px;
 }
 
@@ -6855,7 +6821,7 @@ button.assist-chip:hover {
 }
 
 .wn-headline {
-  margin: 4px 0 10px;
+  margin: 0 0 10px;
   font-size: 13px;
   color: var(--muted);
 }
@@ -6904,7 +6870,6 @@ button.assist-chip:hover {
 }
 
 .wn-also {
-  margin-top: 12px;
   border-top: 1px solid var(--border);
   padding-top: 8px;
 }
@@ -6915,32 +6880,8 @@ button.assist-chip:hover {
   color: var(--muted);
 }
 
-.wn-actions {
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 14px;
-  margin-top: 14px;
-}
-
-.wn-star {
-  margin-right: auto;
-  font-size: 12.5px;
-  color: var(--muted);
-  text-decoration: none;
-}
-
-.wn-star:hover,
-.wn-star:focus-visible {
-  color: var(--accent);
-  text-decoration: underline;
-}
-
 /* A phone: the "Show me" drops under its words rather than squeezing them. */
 @media (max-width: 480px) {
-  .wn-card {
-    padding: 18px 16px 14px;
-  }
   .wn-feature {
     flex-direction: column;
     gap: 6px;
@@ -7181,24 +7122,12 @@ button.assist-chip:hover {
   padding: var(--s1) var(--s2) 0;
 }
 /* "Past session" (PastSessionDialog.tsx): a search result or a Recently
-   closed row, its way back, and its hand-off prompt. A panel like
-   #recent-panel, drawn in a portal over whatever opened it. */
-.past-session {
-  background: var(--panel);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
-  padding: 18px;
-  width: 760px;
-  max-width: 92vw;
-  max-height: 86vh;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  overflow: auto;
-}
+   closed row, its way back, and its hand-off prompt. ui/Dialog draws the
+   card, the head and the footer (Cancel, Start new session); these are only
+   the parts it has of its own. */
 
-.past-session .past-title {
-  margin: 0;
+/* A session's title can be one long word. */
+.past-session .ui-dlg-title {
   overflow-wrap: anywhere;
 }
 
@@ -7210,7 +7139,6 @@ button.assist-chip:hover {
 }
 
 .past-session .past-snippet {
-  margin: 0;
   padding: 8px 10px;
   border-left: 3px solid var(--border);
   background: var(--bg);
@@ -7238,7 +7166,6 @@ button.assist-chip:hover {
   gap: 6px;
   border-top: 1px solid var(--border);
   padding-top: 10px;
-  margin-top: 4px;
 }
 
 .past-session .past-handoff-head {
@@ -7268,15 +7195,15 @@ button.assist-chip:hover {
 }
 
 .past-session .past-prompt {
-  width: 100%;
   min-height: 260px;
   resize: vertical;
   font-family: ui-monospace, Menlo, Consolas, monospace;
   font-size: 12px;
   line-height: 1.4;
-  box-sizing: border-box;
 }
 
+/* The count at the left; Copy, then the agent the new session starts in, at
+   the right (Start new session is the footer's verb). */
 .past-session .past-actions {
   display: flex;
   align-items: center;
@@ -7284,15 +7211,20 @@ button.assist-chip:hover {
   flex-wrap: wrap;
 }
 
+.past-session .past-copy {
+  margin-left: auto;
+}
+
 .past-session .past-agent {
   display: inline-flex;
   align-items: center;
   gap: 4px;
+  font-size: 12px;
+  color: var(--muted);
 }
 
-/* Copy stays left; Close, then the agent and Start, at the right. */
-.past-session .past-close {
-  margin-left: auto;
+.past-session .past-agent select {
+  width: auto;
 }
 
 .past-session .past-memory {
@@ -7984,12 +7916,6 @@ body:has(.dsp-dock) #root > main {
   color: #d7dae3 !important;
 }
 
-/* The window's title stays on one line ("Sign in to GitHub" wrapped). */
-#gh-signin-dialog .ws-head h2,
-#signin-dialog .ws-head h2 {
-  white-space: nowrap;
-}
-
 /* What the gh terminal will ask, in order, under the window's head. */
 .gh-cli-steps {
   margin: 6px 0 8px;
@@ -8056,11 +7982,6 @@ body:has(.dsp-dock) #root > main {
 .gh-identity .gh-step-title {
   display: block;
   margin-bottom: 4px;
-}
-
-/* The install window's next step after a success. */
-.install-next {
-  margin: 6px 0 8px;
 }
 
 /* The status read failed: the sentence and its Retry, the reason under it. */
@@ -8213,11 +8134,6 @@ a.conn-docs {
 .signin-ok {
   color: var(--green);
   font-weight: 600;
-}
-#signin-close.signin-done {
-  background: var(--accent);
-  border-color: var(--accent);
-  color: var(--accent-ink);
 }
 
 /* The agent card's one next action, when it is Install: the same button
@@ -11204,22 +11120,12 @@ body:has(#topbar):has(.mf-lower-bar) {
   word-break: break-all;
 }
 
-#install-dialog .install-manual {
-  padding: 0 14px;
-}
-
 /* Step ②: the default agent's card (the same card Settings shows). */
 .setup-checklist .agent-card {
   margin: 4px 0 6px;
 }
 .setup-checklist .agent-card .conn-row {
   background: var(--panel);
-}
-
-/* The Setup modal's Close sits top-right, like every other dialog's (it
-   followed the title because the head has no status line to push it). */
-#setup-panel-dlg .ws-head #setup-close {
-  margin-left: auto;
 }
 
 /* Step ①'s first paint before anything is known: the install row's shape,
@@ -13585,34 +13491,42 @@ body:has(#topbar):has(.mf-lower-bar) {
   font-style: italic;
 }
 /* All blocks (StopCatalog.tsx): the catalog's body — Blocks and Multi-step,
-   each a grid of cards — in the app's Modal (a dialog-sized card, not the
-   window: the board shows around it, so a drag out of it reads as the move),
+   each a grid of cards — in a ui/Dialog (L: dialog-sized, not the window:
+   the board shows around it, so a drag out of it reads as the move),
    and, `.compact`, as the floating palette's whole body (SkyPalette.css). */
 
+/* The frame is ui/Dialog's (L); a fixed height, so filtering doesn't make
+   it jump. Its body is the filter row, then the list scrolling on its own. */
 .sky-catalog {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  width: min(920px, 70vw);
   height: min(680px, 72vh);
-  max-width: calc(100vw - 16px);
-  max-height: calc(100vh - 16px);
-  box-sizing: border-box;
-  padding: 18px 22px 14px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
-  background: var(--panel);
   transition: opacity 0.12s;
 }
 
-/* A card is being dragged: the Modal lets the pointer through to the sky (its
-   backdrop would take the drop) and fades, so the lines under it show. */
-.modal.sky-catalog-modal.is-dragging {
-  background: transparent;
+.sky-catalog > .ui-dlg-body,
+.sky-catalog-in {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.sky-catalog-in {
+  flex: 1;
+}
+
+/* A card is being dragged: the dialog lets the pointer through to the sky
+   (its scrim would take the drop) and fades, so the lines under it show. */
+.ui-dlg-layer:has(> .sky-catalog.is-dragging) {
   pointer-events: none;
 }
 
-.sky-catalog-modal.is-dragging .sky-catalog {
+.ui-dlg-layer:has(> .sky-catalog.is-dragging) > .ui-dlg-scrim {
+  background: transparent;
+  backdrop-filter: none;
+}
+
+.sky-catalog.is-dragging {
   opacity: 0.35;
 }
 
@@ -13620,12 +13534,6 @@ body:has(#topbar):has(.mf-lower-bar) {
   display: flex;
   align-items: center;
   gap: 12px;
-}
-
-.sky-catalog-head h2 {
-  flex: none;
-  margin: 0;
-  font-size: 17px;
 }
 
 .sky-catalog-filter.fl-input.fl-input {
@@ -13897,11 +13805,6 @@ body:has(#topbar):has(.mf-lower-bar) {
   }
 }
 
-/* Delete's question, on the card itself. */
-.sky-catalog-card .set-confirm {
-  margin: 2px 0 0;
-}
-
 .sky-catalog-empty {
   margin: 4px 2px;
   font-size: 12.5px;
@@ -14000,19 +13903,10 @@ body:has(#topbar):has(.mf-lower-bar) {
   border-color: var(--accent);
 }
 
-/* A phone: the card fills the screen. */
-@media (max-width: 640px) {
+/* A narrow window: full screen, like every dialog. */
+@media (max-width: 600px) {
   .sky-catalog {
-    width: 100vw;
-    height: 100vh;
-    max-width: none;
-    max-height: none;
-    padding: 12px;
-    border-radius: 0;
-  }
-
-  .sky-catalog-head h2 {
-    display: none;
+    height: 100%;
   }
 }
 
@@ -18745,9 +18639,6 @@ body:has(.mf-bottom-bar) #incoming-page.inc-page {
   line-height: 1;
 }
 
-.sky-stops-confirm {
-  padding-top: 6px;
-}
 /* Round 18 — a chain in the Sky, n8n-style (SkyChain.tsx, lib/skyGraph):
  * free-floating icon tiles with the name and a muted summary UNDER them, a
  * square in-port on the left, a round out-port on the right, bézier wires,
@@ -20095,9 +19986,6 @@ body:has(.mf-bottom-bar) #incoming-page.inc-page {
   text-align: left;
   cursor: auto;
 }
-.sky-bh-open.sky-bh-ask {
-  padding: 10px 12px;
-}
 
 /* The frame carries the tone: a thin red top edge when a behavior failed
    (screen-thin at any zoom). */
@@ -20361,31 +20249,9 @@ body:has(.mf-bottom-bar) #incoming-page.inc-page {
 .skl-frame:has(> .skl-frame-bar .skl-state-chip) > .skl-chain-wrap > .sky-chain > .sky-head > .sky-head-extra > :is(.sky-head-chip, .sky-restart) {
   display: none;
 }
-/* A stop's dialog (StopDialog.tsx): the same card as #rename-form
-   (smallDialogs.css), wider for a stop's fields. The fields keep the
-   inspector's look (.fl-form, StopParts.css). */
-
-.stop-dialog {
-  background: var(--panel);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
-  padding: 22px;
-  width: 560px;
-  max-width: 94vw;
-  max-height: 88vh;
-  overflow: auto;
-}
-
-.stop-dialog-form {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-}
-
-.stop-dialog h2 {
-  margin: 0;
-  font-size: 16px;
-}
+/* A stop's dialog (StopDialog.tsx): its frame is ui/Dialog's (M); these
+   are its own parts. The fields keep the inspector's look (.fl-form,
+   StopParts.css). */
 
 .stop-dialog-kind {
   display: flex;
@@ -20493,16 +20359,14 @@ body:has(.mf-bottom-bar) #incoming-page.inc-page {
   border-color: var(--fl-ink-working, var(--green));
 }
 
+/* What else it can do — Remove, Duplicate / Ungroup / Save as a route, a
+   remedy — in a row at the body's foot; Cancel and Save are the dialog's
+   footer. */
 .stop-dialog-actions {
+  display: flex;
   flex-wrap: wrap;
   align-items: center;
-}
-
-/* Remove / Duplicate / Ungroup on the left; Cancel and Save on the right. */
-.stop-dialog-side {
-  display: flex;
   gap: 8px;
-  margin-right: auto;
 }
 
 .stop-dialog-danger {
@@ -20516,22 +20380,6 @@ body:has(.mf-bottom-bar) #incoming-page.inc-page {
   color: var(--fl-ink-red, var(--red));
   background: color-mix(in srgb, var(--red) 13%, transparent);
   border-color: color-mix(in srgb, var(--red) 40%, transparent);
-}
-
-.modal-actions button:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 1px;
-}
-
-.modal-actions button.btn-primary {
-  background: var(--accent);
-  border-color: var(--accent);
-  color: var(--accent-ink);
-}
-
-.modal-actions button:disabled {
-  opacity: 0.55;
-  cursor: default;
 }
 
 /* What a flying / flown stop did (round 12): the flight's history on it, a
@@ -21531,18 +21379,6 @@ body:has(.mf-bottom-bar) #incoming-page.inc-page {
   zoom: calc(1 / var(--sky-near));
 }
 
-/* Delete on the line or its session's box (round 12): the close question,
-   inline, under the bar (as a grounded line's Remove asks). */
-.skl-close-confirm {
-  padding: 0 0 8px;
-}
-
-/* "Save as a route…": the name field, a name's width (not the bar's). */
-.skl-save-route input {
-  width: 16em;
-  max-width: 100%;
-}
-
 /* The line takes the focus (a press on its bar) so Delete lands on it; the
    pointer's focus draws no ring, the keyboard's does. Round 17: only the
    colour, at the lowest weight, so a selected or hovered line pressed on
@@ -21895,8 +21731,7 @@ body:has(.mf-bottom-bar) #incoming-page.inc-page {
 
 .skl-frame > .skl-chain-wrap,
 .skl-frame > .skl-ruler,
-.skl-frame > .skl-cards,
-.skl-frame > .skl-close-confirm {
+.skl-frame > .skl-cards {
   position: relative;
   z-index: 1;
 }
@@ -23942,32 +23777,9 @@ details.fl-group-waiting > summary {
 
 /* --- How MindFlock works (Settings → Help) --------------------------------- */
 
-#how-it-works {
-  z-index: 200;
-}
-
-.hiw-card {
-  position: relative;
-  width: min(500px, calc(100vw - 32px));
-  box-sizing: border-box;
-  max-height: calc(100vh - 40px);
-  overflow-y: auto;
-  background: var(--panel);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
-  padding: 24px 24px 18px;
-  box-shadow: 0 18px 50px rgba(0, 0, 0, 0.5);
-  color: var(--text);
-}
-
-.hiw-card h2 {
-  margin: 0 0 14px;
-  font-size: 18px;
-  text-align: center;
-}
-
-.hiw-breath {
-  margin: 16px 0 0;
+/* ui/Dialog draws the card, the head and Got it; the picture and its lines
+   keep their own look inside the body. */
+#how-it-works .hiw-breath {
   font-size: 13.5px;
   line-height: 1.6;
   color: var(--muted);
@@ -23977,8 +23789,7 @@ details.fl-group-waiting > summary {
   color: var(--text);
 }
 
-.hiw-views {
-  margin: 14px 0 0;
+#how-it-works .hiw-views {
   padding: 0;
   list-style: none;
   display: grid;
@@ -23990,13 +23801,6 @@ details.fl-group-waiting > summary {
 
 .hiw-views b {
   color: var(--text);
-}
-
-.hiw-foot {
-  display: flex;
-  justify-content: flex-end;
-  gap: 8px;
-  padding-top: 18px;
 }
 
 /* --- The empty Sky and the empty Grid --------------------------------------- */
@@ -24921,59 +24725,16 @@ details.fl-group-waiting > summary {
 .peer-guests {
   margin-top: 18px;
 }
-/* The picker dialog (opened by ticking "I understand"): the same card as
-   #rename-form — a Modal is only the backdrop, its child is the card. */
-#peer-guests-pick-form {
-  background: var(--panel);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
-  padding: 22px;
-  width: 460px;
-  max-width: 92vw;
-  max-height: 85vh;
-  box-sizing: border-box;
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  color: var(--text);
-}
-#peer-guests-pick-form h2 {
-  margin: 0;
-  font-size: var(--dlg-title-size, 16px);
-}
-#peer-guests-pick-form > .set-hint {
-  margin: 0;
-  font-size: 12px;
-}
-#peer-guests-pick-form > label {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  font-size: 12px;
-  color: var(--muted);
-}
-#peer-guests-pick-form > label input {
-  background: var(--bg);
-  border: 1px solid var(--border);
-  color: var(--text);
-  border-radius: var(--radius);
-  padding: 9px 12px;
-  font-size: 13px;
-}
-#peer-guests-pick-form > label input:focus {
-  outline: none;
-  border-color: var(--accent);
-}
+/* The picker dialog (opened by ticking "I understand"): ui/Dialog draws the
+   card, the head and the footer; only its list is its own. */
 #peer-guests-pick-form .peer-guest-pick {
   max-height: 40vh;
+  margin: 0;
   font-size: 13px;
   color: var(--text);
 }
 #peer-guests-pick-form .peer-guest-pick li {
   padding: 4px 0;
-}
-#peer-guests-pick-form .modal-actions {
-  margin-top: 4px;
 }
 
 .peer-guest-pick {
@@ -25022,65 +24783,23 @@ details.fl-group-waiting > summary {
   margin: 8px 0;
 }
 
-/* Shared sessions (peer/ShareSessions.tsx): the same card as the guest
-   picker; one session (radio), how (gated / full), the full-join warning. */
-#peer-sessions-share-form {
-  background: var(--panel);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
-  padding: 22px;
-  width: 500px;
-  max-width: 92vw;
-  max-height: 85vh;
-  overflow: auto;
-  box-sizing: border-box;
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  color: var(--text);
-}
-#peer-sessions-share-form h2 {
-  margin: 0;
-  font-size: var(--dlg-title-size, 16px);
-}
-#peer-sessions-share-form > .set-hint {
-  margin: 0;
-  font-size: 12px;
-}
-#peer-sessions-share-form .peer-guest-pick {
-  max-height: 30vh;
-  font-size: 13px;
-}
-/* The invite picker (peer/InviteSessions.tsx): the same card as the guest
-   picker. */
-#peer-invite-pick-form {
-  background: var(--panel);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
-  padding: 22px;
-  width: 500px;
-  max-width: 92vw;
-  max-height: 85vh;
-  overflow: auto;
-  box-sizing: border-box;
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  color: var(--text);
-}
-#peer-invite-pick-form h2 {
-  margin: 0;
-  font-size: var(--dlg-title-size, 16px);
-}
-#peer-invite-pick-form > .set-hint {
-  margin: 0;
-  font-size: 12px;
-}
+/* Shared sessions (peer/ShareSessions.tsx) and the invite picker
+   (peer/InviteSessions.tsx): ui/Dialog draws the card, the head and the
+   footer. Shared sessions: one session (radio), how (gated / full), the
+   full-join warning. */
+#peer-sessions-share-form .peer-guest-pick,
 #peer-invite-pick-form .peer-guest-pick {
   max-height: 30vh;
+  margin: 0;
   font-size: 13px;
 }
+/* The warning keeps its own ink (the frame's alert line is red text). */
+#peer-sessions-share-form .peer-guest-warn {
+  margin: 0;
+  color: var(--text);
+}
 #peer-invite-pick-form .peer-guest-pick select {
+  width: auto;
   margin-left: 22px;
 }
 .peer-share-modes {
@@ -25121,7 +24840,6 @@ details.fl-group-waiting > summary {
    line, at the rows' inset. */
 .ui-card > .peer-actions,
 .ui-card > .error,
-.ui-card > .set-confirm,
 .ui-card-fold > .devices-card-note {
   margin: 0;
   padding: var(--ui-row-pad-y) var(--ui-row-pad-x);
@@ -25818,10 +25536,6 @@ span.acct-grip {
   overflow-wrap: anywhere;
 }
 
-.cleanup-item .set-confirm {
-  margin-top: 6px;
-}
-
 /* A look inside a folder that can't be checked (UncheckedLook). */
 .cleanup-look {
   margin: 6px 0 2px;
@@ -26248,11 +25962,6 @@ span.acct-grip {
   color: var(--text);
 }
 
-/* A kept-separate source's Unpin confirm: its own line under the row. */
-.devices-plain > li > .set-confirm {
-  flex-basis: 100%;
-}
-
 /* Devices that left on their own: plain lines, no warning box. */
 .devices-left {
   display: flex;
@@ -26610,7 +26319,6 @@ span.acct-grip {
 .ui-card > .devices-join,
 .ui-card > .devices-list,
 .ui-card > .devices-paste-row,
-.ui-card > .set-confirm,
 .ui-card-fold > #devices-far,
 .ui-card > .mobile-ts-details,
 .ui-card > .sl-snippet,
@@ -26798,39 +26506,30 @@ span.acct-grip {
 .kb-row .ui-kbd.kbd-desktop {
   opacity: 0.6;
 }
-/* The ask pop-up (AskDialog.tsx): a small card in the middle of the screen
-   — the plain centred `.modal`, never `.top-dialog` — gold-edged like every
-   "needs your answer" surface (the answer strip, the bell's Needs you). */
+/* The ask pop-up (AskDialog.tsx): ui/Dialog M draws the card, the head (the
+   session's name, one line, the ×) and the scrim; this is the card's own
+   content. Its footer row is the frame's (.ui-dlg-foot), drawn to the
+   panel's edges from inside the body. */
+.ask-modal .ui-dlg-body {
+  padding-bottom: 0;
+}
+
 .ask-card {
-  background: var(--panel);
-  border: 1px solid var(--border);
-  border-top: 3px solid var(--tone-attention);
-  border-radius: var(--radius-lg);
-  padding: 18px 22px 20px;
-  width: 520px;
-  max-width: 92vw;
-  max-height: 86vh;
-  overflow: auto;
   display: flex;
   flex-direction: column;
-  gap: 12px;
-  box-shadow: 0 18px 48px rgba(0, 0, 0, 0.35);
+  gap: var(--s3);
+  min-width: 0;
 }
 
 .ask-head {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--s2);
   min-width: 0;
 }
 
-.ask-head h2 {
-  margin: 0;
-  font-size: var(--dlg-title-size, 16px);
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+.ask-head:empty {
+  display: none;
 }
 
 /* The rail slot — the number on the row you'd look for. */
@@ -27057,22 +26756,18 @@ span.acct-grip {
   color: var(--muted);
 }
 
-.ask-card .modal-actions {
-  align-items: center;
+.ask-card > .ask-foot {
   flex-wrap: wrap;
+  margin: 0 calc(var(--dlg-pad) * -1);
 }
 
 /* The key hint takes the slack, pushing the buttons right. */
-.ask-card .modal-actions .ask-keys {
+.ask-card > .ask-foot .ask-keys {
   margin-right: auto;
 }
 
 @media (max-width: 480px) {
-  .ask-card {
-    padding: 14px 14px 16px;
-  }
-
-  .ask-card .modal-actions .ask-keys {
+  .ask-card > .ask-foot .ask-keys {
     flex-basis: 100%;
   }
 }
@@ -27406,46 +27101,6 @@ span.acct-grip {
 :root:has(.corner-card[data-place="bottom"]) .ui-toasts {
   bottom: calc(var(--lower-bar-h) + var(--s3) + var(--corner-card-h, 0px) + var(--s2));
 }
-/* The "Memory is low" confirm (components/MemoryConfirm.tsx). */
-#memory-confirm .mc-card {
-  width: 440px;
-  max-width: calc(100vw - 32px);
-  padding: 16px 18px 14px;
-  background: var(--panel);
-  color: var(--text);
-  border: 1px solid var(--border);
-  border-left: 3px solid var(--yellow, #d6a53c);
-  border-radius: var(--radius-lg);
-}
-
-#memory-confirm .mc-card.critical {
-  border-left-color: var(--red);
-}
-
-#memory-confirm h2 {
-  margin: 0 0 6px;
-  font-size: 15px;
-}
-
-#memory-confirm .mc-message {
-  margin: 0 0 6px;
-  line-height: 1.45;
-}
-
-#memory-confirm .mc-what {
-  margin: 0 0 12px;
-  color: var(--muted);
-  font-size: 12.5px;
-  line-height: 1.45;
-}
-
-#memory-confirm .modal-actions {
-  flex-wrap: wrap;
-}
-
-#memory-confirm .mc-sleep {
-  margin-right: auto;
-}
 /* The session chat's floating windows (ChatPanel.tsx). Above the grid and
    the sidebar, under the folder picker (900) and every notice/toast. */
 .chat-dock {
@@ -27664,110 +27319,39 @@ span.acct-grip {
     border-bottom: 0;
   }
 }
-/* Move to a folder… (MoveSessionDialog): the Rename card's shape, a little
-   wider for a path. */
-#move-form {
-  background: var(--panel);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
-  padding: 22px;
-  width: 520px;
-  max-width: 92vw;
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-}
-
-#move-form h2 {
-  margin: 0 0 4px;
-  font-size: var(--dlg-title-size, 16px);
-  overflow-wrap: anywhere;
-}
-
-#move-form > label {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  font-size: 12px;
-  color: var(--muted);
-}
+/* Move to a folder… (MoveSessionDialog) and Move to repo… (MoveToRepoDialog):
+   ui/Dialog draws the card, the head, the fields and the footer; these are
+   only the parts the two dialogs have of their own. */
 
 #move-form .move-now {
   display: flex;
   flex-direction: column;
-  gap: 4px;
-  font-size: 12px;
+  gap: var(--s1);
+  font-size: var(--fs-sm);
   color: var(--muted);
 }
 
 #move-form .move-now-path {
   color: var(--text);
-  font-size: 12px;
+  font-size: var(--fs-sm);
   overflow-wrap: anywhere;
 }
 
-#move-form #move-dest {
-  background: var(--bg);
-  border: 1px solid var(--border);
-  color: var(--text);
-  border-radius: var(--radius);
-  padding: 10px 12px;
-  font-size: 14px;
-}
-
-#move-form #move-dest:focus {
-  outline: none;
-  border-color: var(--accent);
-}
-
-#move-form #move-dest[aria-invalid="true"] {
-  border-color: var(--red);
-}
-
 #move-form .move-says {
-  margin: 0;
-  font-size: 12px;
+  font-size: var(--fs-sm);
   color: var(--muted);
 }
 
-#move-form > label.move-force {
-  flex-direction: row;
-  align-items: center;
-  gap: 8px;
-  color: var(--text);
-}
-
-#move-form .move-midturn {
-  margin: 0;
-  font-size: 12px;
-  color: var(--red);
-}
-
-/* Move to repo… (MoveToRepoDialog): the same card; its field and the guessed
-   repos under it. */
-#move-form #move-repo-dest {
-  background: var(--bg);
-  border: 1px solid var(--border);
-  color: var(--text);
-  border-radius: var(--radius);
-  padding: 10px 12px;
-  font-size: 14px;
-}
-
-#move-form #move-repo-dest:focus {
-  outline: none;
-  border-color: var(--accent);
-}
-
+/* Move to repo…: the guessed repos under its field. */
 #move-form .move-repo-chips {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px;
+  gap: var(--s1);
 }
 
 #move-form .move-repo-chips .nt-chip {
   cursor: pointer;
-  font-size: 12px;
+  font-size: var(--fs-sm);
   padding: var(--ctl-pad-xs);
   min-height: var(--ctl-h-xs);
   border-radius: var(--radius-pill);
@@ -27788,46 +27372,11 @@ span.acct-grip {
 #move-form .move-repo-why {
   color: var(--muted);
 }
-/* "Couldn't do this…" (CouldntDoDialog): the Move card's shape. */
-#couldnt-do-form {
-  background: var(--panel);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
-  padding: 22px;
-  width: 560px;
-  max-width: 92vw;
-  max-height: 90vh;
-  overflow: auto;
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-}
-
-#couldnt-do-form h2 {
-  margin: 0;
-  font-size: var(--dlg-title-size, 16px);
-}
-
-#couldnt-do-form .cd-intro {
-  margin: 0;
-  font-size: 12px;
-}
-
-#couldnt-do-form > label {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  font-size: 12px;
-  color: var(--muted);
-}
-
+/* "Couldn't do this…" (CouldntDoDialog): ui/Dialog draws the card, the head,
+   the fields and the footer; this is the list of reasons. */
 #couldnt-do-form textarea {
-  padding: 6px 8px;
   resize: vertical;
-  font: inherit;
-  font-size: 13px;
-  line-height: 1.45;
-  color: var(--text);
+  line-height: var(--lh);
 }
 
 #couldnt-do-form .cd-reasons {
@@ -27871,11 +27420,6 @@ span.acct-grip {
   font-size: 12px;
 }
 
-#couldnt-do-form .cd-error {
-  margin: 0;
-  color: var(--red);
-  font-size: 12px;
-}
 /* Connect GitHub's numbered token steps (components/dialogs/ConnectGitHub.tsx):
    1 make a token → 2 paste it → 3 Save & test, the answer under step 3. The
    dialog's card and the rest of its rows are styled in SetupDialog.css. */
@@ -27950,20 +27494,8 @@ span.acct-grip {
 .gh-token-fold > .gh-steps {
   margin-top: 10px;
 }
-/* The reminder dialog for timed todos (TodoReminder.tsx). */
-#todo-reminder .todo-reminder {
-  width: min(460px, calc(100vw - 32px));
-  background: var(--panel);
-  color: var(--text);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
-  padding: 16px 18px 12px;
-  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.35);
-}
-#todo-reminder .tr-head h2 {
-  margin: 0 0 10px;
-  font-size: var(--dlg-title-size, 16px);
-}
+/* The reminder dialog for timed todos (TodoReminder.tsx): ui/Dialog draws the
+   card, the head and the footer; this is the list of due todos. */
 #todo-reminder .tr-list {
   list-style: none;
   margin: 0;
@@ -28000,14 +27532,6 @@ span.acct-grip {
 #todo-reminder .tr-pick {
   font-size: 12px;
 }
-#todo-reminder .tr-foot {
-  display: flex;
-  justify-content: space-between;
-  margin-top: 10px;
-  padding-top: 10px;
-  border-top: 1px solid var(--border);
-}
-
 /* Join your flock (components/firstrun/JoinFlock.tsx, SPEC §10.1 "1 (join)").
    Inside the first-run card's frame (firstRun.css): the same stepper, top
    and footer classes. Tokens only; colour only in the agent's status icon. */
@@ -30653,8 +30177,16 @@ td.rpt-proj .rpt-ic {
   pointer-events: none;
 }
 
+/* The head is ui/Dialog's (DialogTitleRow). Outside a dialog layer it
+   needs the frame's inset, here the drawer's 14 px so the title lines up
+   with the rows under it. */
 .hub-head {
-  padding: 12px 14px 6px;
+  flex: none;
+  --dlg-pad: 14px;
+}
+
+.hub-head .ui-dlg-head {
+  padding-right: var(--s2);
 }
 
 #hub-panel code,
@@ -31513,39 +31045,18 @@ td.rpt-proj .rpt-ic {
   font-size: 12px;
 }
 
-/* The picture viewer. */
-.modal.hub-viewer {
-  z-index: 1100;
-  background: rgba(0, 0, 0, 0.7);
-}
-
+/* The picture viewer (a ui/Dialog L): the picture, as large as it fits. */
 .hub-viewer-card {
   margin: 0;
-  max-width: 92vw;
-  max-height: 88vh;
   display: flex;
-  flex-direction: column;
-  gap: 8px;
-  padding: 10px;
-  border-radius: var(--radius-lg);
-  background: var(--panel);
-  border: 1px solid var(--border);
+  justify-content: center;
 }
 
 .hub-viewer-card img {
-  max-width: calc(92vw - 20px);
-  max-height: calc(88vh - 70px);
+  max-width: 100%;
+  max-height: calc(100vh - 12vh - 160px);
   object-fit: contain;
   background: var(--bg);
-}
-
-.hub-viewer-card figcaption {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  font-size: 13px;
-  color: var(--text);
 }
 
 /* Send to session…: each session's state, the labels and help. */
@@ -31866,8 +31377,8 @@ td.rpt-proj .rpt-ic {
   padding-top: 8px;
 }
 
-#hub-panel.is-sending .hub-head {
-  padding-bottom: 2px;
+#hub-panel.is-sending .hub-head .ui-dlg-head {
+  padding-bottom: var(--s1);
 }
 
 
@@ -31932,33 +31443,29 @@ td.rpt-proj .rpt-ic {
   color: var(--muted);
   cursor: pointer;
 }
-/* The feedback box (components/feedback/FeedbackDialog.tsx). */
-.feedback-card {
-  width: min(560px, calc(100vw - 24px));
-  max-height: calc(100vh - 80px);
-  overflow-y: auto;
-  box-sizing: border-box;
-  padding: 16px 18px;
-  border-radius: var(--radius-lg);
-  border: 1px solid var(--border);
-  background: var(--panel);
-  color: var(--text);
+/* The feedback box (components/feedback/FeedbackDialog.tsx): ui/Dialog draws
+   the card, the head, the fields and the footer; these are only the parts
+   the box has of its own. */
+
+/* An agent's draft: whose it is, and Discard draft beside it. */
+#feedback-card .feedback-from {
   display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-.feedback-card h3 {
-  margin: 0 0 2px;
-  font-size: 15px;
-}
-
-.feedback-from {
-  margin: 0;
+  align-items: flex-start;
+  gap: var(--s2);
   padding: 7px 9px;
   border-radius: var(--radius-md);
   background: var(--panel-2);
   font-size: 12.5px;
+}
+
+#feedback-card .feedback-from p {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+}
+
+#feedback-card .feedback-from .feedback-discard {
+  flex: none;
 }
 
 .feedback-kinds {
@@ -31987,39 +31494,9 @@ td.rpt-proj .rpt-ic {
   margin: 0;
 }
 
-.feedback-label {
-  margin-top: 4px;
-  font-size: 12.5px;
-  font-weight: 600;
-}
-
-.feedback-label .muted {
-  font-weight: 400;
-}
-
-.feedback-input {
-  width: 100%;
-  box-sizing: border-box;
-  border-radius: var(--radius);
-  border: 1px solid var(--border);
-  background: var(--bg);
-  color: var(--text);
-  padding: 6px 8px;
-  font: inherit;
-  font-size: 13px;
-}
-
-.feedback-body {
+#feedback-card .feedback-body {
   min-height: 130px;
   resize: vertical;
-}
-
-.feedback-about {
-  display: flex;
-  align-items: baseline;
-  gap: 7px;
-  font-size: 12.5px;
-  cursor: pointer;
 }
 
 .feedback-about code {
@@ -32031,38 +31508,7 @@ td.rpt-proj .rpt-ic {
 }
 
 .feedback-where {
-  margin: 0;
   font-size: 12px;
-}
-
-.feedback-err {
-  margin: 0;
-  color: var(--red);
-  font-size: 13px;
-}
-
-.feedback-actions {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin-top: 4px;
-}
-
-.feedback-grow {
-  flex: 1;
-}
-
-/* The footer's buttons are the app's own (.btn tiers, styles/system.css):
-   Send primary, Cancel secondary, the rest quiet. They were bare <button>s
-   wearing the browser's look (owner, 2026-12-15). Discard is destructive but
-   small, so it is a quiet button in the broken tone, not a red slab beside
-   Send. */
-.feedback-actions .feedback-discard {
-  color: var(--red);
-}
-
-.feedback-actions .feedback-next {
-  color: var(--accent);
 }
 /* "Ask how something works" (components/helpAsk/AskHelp.tsx): a small card
    beside the sidebar's foot (left set in JS), bottom-anchored. Above the
@@ -33829,44 +33275,6 @@ body.narrow .sidebar-resizer {
 .device-group .dev-toggle:focus-visible {
   outline: 1px dashed var(--accent);
   outline-offset: 2px;
-}
-
-/* Disconnect asks first, on the row ✕'s calm strip, under the header. */
-.device-forget-confirm {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  list-style: none;
-  margin: 2px 8px 4px 22px;
-  padding: 6px 10px;
-  border-radius: var(--radius);
-  background: var(--panel-2);
-  border: 1px solid var(--border);
-  font-size: 12px;
-}
-
-.device-forget-confirm .del-q {
-  white-space: normal;
-  overflow-wrap: anywhere;
-}
-
-.device-forget-confirm .del-acts {
-  display: flex;
-  gap: 6px;
-}
-
-.device-forget-confirm .del-acts button {
-  padding: var(--ctl-pad-sm);
-  min-height: var(--ctl-h-sm);
-  border: 1px solid var(--border);
-  background: var(--panel);
-  color: var(--text);
-  border-radius: var(--radius-sm);
-  cursor: pointer;
-}
-
-.device-forget-confirm .del-acts button.danger {
-  border-color: var(--red);
 }
 
 /* A peer's group header: a dot (connected / offline) before "Erik ·
@@ -35766,17 +35174,15 @@ p.set-hint {
   gap: 8px;
 }
 
-/* Provider-login terminal modal. */
+/* The terminal windows (sign-in, installer): ui/Dialog's L card at a fixed
+   height, so the terminal below the steps has room. */
 .prov-login-panel {
-  display: flex;
-  flex-direction: column;
-  width: min(860px, 92vw);
   height: min(600px, 82vh);
-  background: var(--panel, var(--bg));
-  border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
-  padding: 14px 16px;
-  gap: 8px;
+}
+@media (max-width: 600px) {
+  .prov-login-panel {
+    height: 100%;
+  }
 }
 .prov-login-term {
   flex: 1;
@@ -35929,34 +35335,6 @@ p.set-hint {
   line-height: 1.45;
   white-space: pre-wrap;
   word-break: break-word;
-}
-
-/* InlineConfirm (useSettings.tsx): the "are you sure?" a guarded Settings
-   action draws under itself, because the desktop app has no native confirm.
-   A tinted box in the warning colour so it reads as a question the app is
-   asking, not as one more hint; the go-ahead is the red verb, Cancel stays the
-   plain button (and holds focus). */
-.set-confirm {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  padding: 10px 12px;
-  border: 1px solid color-mix(in srgb, var(--red) 45%, var(--border));
-  border-radius: var(--radius-md);
-  background: color-mix(in srgb, var(--red) 8%, transparent);
-}
-
-.set-confirm-text {
-  margin: 0;
-  font-size: 12.5px;
-  line-height: 1.45;
-  color: var(--text);
-}
-
-.set-confirm-actions {
-  display: flex;
-  gap: 8px;
-  flex-wrap: wrap;
 }
 
 /* Settings → Peer links: the two things people come here to do, side by side,
@@ -36157,11 +35535,6 @@ p.set-hint {
   font-family: var(--mono, monospace);
   font-size: var(--fs-sm);
   font-weight: normal;
-}
-
-/* A guest link's Revoke asks on its own line under the link. */
-.peer-guest-links .set-confirm {
-  margin-top: 6px;
 }
 
 /* Settings → Agent orchestration → Guard hooks (GuardHooks.tsx): one row
@@ -36896,7 +36269,8 @@ p.set-hint {
    it never reflows the list or shifts rows under the cursor. */
 .prompt-pop {
   position: fixed;
-  z-index: 60;
+  /* Over the dialog layer (800), under the folder picker (900). */
+  z-index: 850;
   max-height: 50vh;
   overflow-y: auto;
   padding: 10px 12px;
@@ -36923,22 +36297,8 @@ p.set-hint {
   padding-top: 12px;
 }
 
-.prompts-add input,
 .prompts-add textarea {
-  font-size: 13px;
-  padding: 8px 10px;
-  font-family: inherit;
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  background: var(--bg);
-  color: var(--text);
   resize: vertical;
-}
-
-.prompts-add input:focus,
-.prompts-add textarea:focus {
-  outline: none;
-  border-color: var(--accent);
 }
 
 .prompts-add .btn {
@@ -38153,44 +37513,6 @@ button.stagechip.bgchip.bg-stuck:focus-visible {
   color: var(--accent, inherit);
   text-decoration: underline;
   cursor: pointer;
-}
-
-/* The ✕ on a session with uncommitted changes asks first — the same calm strip
-   as Delete's, under the row. */
-.inst-tail .close-confirm {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  margin: 2px 8px 4px 28px;
-  padding: 6px 10px;
-  border-radius: var(--radius);
-  background: var(--panel-2);
-  border: 1px solid var(--border);
-  font-size: 12px;
-}
-
-.inst-tail .close-confirm .del-q {
-  white-space: normal;
-  overflow-wrap: anywhere;
-}
-
-.inst-tail .close-confirm .del-acts {
-  display: flex;
-  gap: 6px;
-}
-
-.inst-tail .close-confirm .del-acts button {
-  padding: var(--ctl-pad-sm);
-  min-height: var(--ctl-h-sm);
-  border: 1px solid var(--border);
-  background: var(--panel);
-  color: var(--text);
-  border-radius: var(--radius-sm);
-  cursor: pointer;
-}
-
-.inst-tail .close-confirm .del-acts button.danger {
-  border-color: var(--red);
 }
 
 /* A guest's pill (lib/guestFocus, presence/GuestPill): their name on the
@@ -51095,40 +50417,7 @@ button.ct-chip:hover {
   --dlg-screen-size: var(--fs-lg);
 }
 
-/* THE DIALOG FRAME's title row (DialogHead, Modal.tsx): title · ? · counts ·
-   spacer · primary action · Close, in that order in every dialog. Settings,
-   Intake, New, To-do and the Shared files drawer draw it; a sentence about
-   the dialog lives in its "?", never in this row, so nothing in it is ever
-   cut off. */
-.dlg-head {
-  flex: none;
-  display: flex;
-  align-items: center;
-  gap: var(--sp-4);
-  min-height: 30px;
-}
-
-.dlg-head > h2 {
-  flex: none;
-  margin: 0;
-  font-size: var(--dlg-title-size, 18px);
-  font-weight: var(--fw-semibold);
-  line-height: 1.25;
-  white-space: nowrap;
-}
-
-.dlg-head > .dlg-head-sp {
-  flex: 1 1 auto;
-  min-width: var(--sp-4);
-}
-
-.dlg-head > button,
-.dlg-head > .btn-primary {
-  flex: none;
-  white-space: nowrap;
-}
-
-/* The views under the title (DialogTabs): Intake's tabs, shared. */
+/* The views under the title (ui/DialogTabs): Your list's tabs. */
 .dlg-tabs {
   flex: none;
   display: flex;
@@ -51284,28 +50573,9 @@ button.ct-chip:hover {
 
 @layer components{
 /* Commit dialog (multiline message) */
-#commit-form {
-  background: var(--panel);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
-  padding: 22px;
-  width: 480px;
-  max-width: 92vw;
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-}
-
-#commit-form h2 {
-  margin: 0 0 4px;
-  font-size: var(--dlg-title-size, 16px);
-}
-
+/* Commit (CommitDialog): ui/Dialog draws the card, the head and the footer. */
 #commit-form label {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  font-size: 12px;
+  font-size: var(--fs-sm);
   color: var(--muted);
 }
 
@@ -51346,21 +50616,11 @@ button.ct-chip:hover {
 }
 
 #commit-form textarea {
-  background: var(--bg);
-  border: 1px solid var(--border);
-  color: var(--text);
-  border-radius: var(--radius);
-  padding: 10px 12px;
-  font-size: 13px;
   resize: vertical;
   min-height: 140px;
-  font-family: ui-monospace, "Cascadia Code", Menlo, Consolas, monospace;
+  font-family: var(--mono, ui-monospace, Menlo, Consolas, monospace);
+  font-size: var(--fs-sm);
   line-height: 1.5;
-}
-
-#commit-form textarea:focus {
-  outline: none;
-  border-color: var(--accent);
 }
 
 /* "Then fast-track to": the same segmented control and "Ask me before it
@@ -51407,96 +50667,7 @@ button.ct-chip:hover {
   cursor: not-allowed;
 }
 
-/* Rename dialog (single-line display name; same card style as #commit-form),
-   and the guest's "what should we call you?" (GuestNameDialog), one card. */
-#guest-name-form,
-#rename-form {
-  background: var(--panel);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
-  padding: 22px;
-  width: 420px;
-  max-width: 92vw;
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-}
-
-#guest-name-form h2,
-#rename-form h2 {
-  margin: 0 0 4px;
-  font-size: var(--dlg-title-size, 16px);
-}
-
-#guest-name-form > .set-hint {
-  margin: 0;
-  font-size: 12px;
-}
-
-#guest-name-form label,
-#rename-form label {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  font-size: 12px;
-  color: var(--muted);
-}
-
-#guest-name-form .rename-taken,
-#rename-form .rename-taken {
-  margin: 0;
-  font-size: 12px;
-  color: var(--red);
-  overflow-wrap: anywhere;
-}
-
-#guest-name-form input[aria-invalid="true"],
-#rename-form input[aria-invalid="true"] {
-  border-color: var(--red);
-}
-
-#guest-name-form input,
-#rename-form input {
-  background: var(--bg);
-  border: 1px solid var(--border);
-  color: var(--text);
-  border-radius: var(--radius);
-  padding: 10px 12px;
-  font-size: 14px;
-}
-
-#guest-name-form input:focus,
-#rename-form input:focus {
-  outline: none;
-  border-color: var(--accent);
-}
-
-/* Make-PR dialog (branch picker; same card style as #rename-form) */
-#make-pr-form {
-  background: var(--panel);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
-  padding: 22px;
-  width: 440px;
-  max-width: 92vw;
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-}
-
-#make-pr-form h2 {
-  margin: 0 0 4px;
-  font-size: var(--dlg-title-size, 16px);
-}
-
-#make-pr-form label {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  font-size: 12px;
-  color: var(--muted);
-}
-
+/* Make-PR dialog (ui/Dialog draws the frame): the branch combobox. */
 .mpr-combo {
   position: relative;
 }
@@ -51568,48 +50739,9 @@ button.ct-chip:hover {
   font-family: system-ui, sans-serif;
 }
 
-#make-pr-form .modal-actions button:disabled {
-  opacity: 0.4;
-  cursor: default;
-}
-
-/* Dialog header row — shared by every list dialog (Recently closed,
-   Intake, Verify, Prompts, Settings…). */
-.ws-head {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-
-.ws-head h2 {
-  margin: 0;
-  font-size: var(--dlg-title-size, 16px);
-}
-
-.ws-head button:where(:not(.btn)) {
-  border-radius: var(--radius);
-  padding: var(--ctl-pad);
-  min-height: var(--ctl-h);
-  font-size: 12px;
-  cursor: pointer;
-  border: 1px solid var(--border);
-  background: var(--panel-2);
-  color: var(--text);
-}
-
-.ws-head button:where(:not(.btn)):hover {
-  border-color: var(--accent);
-}
-
-/* Close sits at the far right of every dialog head, whatever else the head
-   carries; the tour's "?" sits beside the title. */
-.ws-head > .dlg-close {
-  margin-left: auto;
-}
-
 /* Ctrl+F filter row for the list dialogs (Recently closed / Workspaces on
-   disk). Its own row rather than a slot in .ws-head: the head already carries a
-   title, a count and three buttons, and at 580px there was nothing left for an
+   disk). Its own row rather than a slot in the head: the head already carries a
+   title and a line, and at 580px there was nothing left for an
    input you can actually read a branch name in. */
 .dlg-filter {
   display: flex;
@@ -51817,36 +50949,12 @@ button.ct-chip:hover {
   cursor: not-allowed;
 }
 
-/* Recently-closed panel — closed sessions AND what is left on disk. */
-#recent-panel {
-  background: var(--panel);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
-  padding: 18px;
-  width: 860px;
-  max-width: 92vw;
-  max-height: 80vh;
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-}
+/* Recently-closed panel — closed sessions AND what is left on disk. The card
+   is ui/Dialog's (L, #recent-panel). */
 
-/* Favorites (FavoritesDialog): the sessions you starred, open or closed. */
-#favorites-panel {
-  background: var(--panel);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
-  padding: 18px;
-  width: 620px;
-  max-width: 92vw;
-  max-height: 80vh;
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
-
-.ws-head #favorites-total {
-  flex: 1;
+/* Favorites (FavoritesDialog): the sessions you starred, open or closed.
+   The card is ui/Dialog's (M). */
+#favorites-total {
   font-size: 12px;
 }
 
@@ -51901,7 +51009,14 @@ button.ct-chip:hover {
   flex: none;
 }
 
-.ws-head #recent-total {
+/* How many rows (and their size), then the sweep and Refresh. */
+.recent-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+#recent-total {
   flex: 1;
   font-size: 12px;
 }
@@ -51991,27 +51106,17 @@ button.ct-chip:hover {
 /* 180 */
 
 @layer components{
-/* Red zones dialog (RedZonesDialog.tsx) — a modal like #recent-panel: one
-   card per repo, its zones as rows, an inline add row, and the per-repo
+
+/* Red zones dialog (RedZonesDialog.tsx) — ui/Dialog's L card (#red-zones-panel):
+   one card per repo, its zones as rows, an inline add row, and the per-repo
    Plan-first switch. The hatched swatch is .cm-zone-swatch from
    CodeMapTab.css, so a zone looks the same here as on the map. */
-#red-zones-panel {
-  background: var(--panel);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
-  padding: 18px;
-  width: 720px;
-  max-width: 92vw;
-  max-height: 82vh;
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
 
-/* Focused programmatically on open (so keys land in the dialog), never by
-   the user tabbing — no ring for that. */
-#red-zones-panel:focus {
-  outline: none;
+/* How many zones, then Refresh. */
+#red-zones-panel .rzd-bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
 }
 
 #red-zones-panel .rzd-total {
@@ -53095,33 +52200,14 @@ body.conn-lost #cs-errors {
 
 @layer components{
 /* --------------------------------------------------------------------------- *
- * A peer's shared session, watched from here (PeerSessionViewer): a large
- * card with Session / Files / Changes tabs and a message line at the bottom.
+ * A peer's shared session, watched from here (PeerSessionViewer): ui/Dialog
+ * (L) draws the card, the head and the ×; the body holds the Session / Files
+ * / Changes tabs at its top, their view, and the message line at the bottom.
  * --------------------------------------------------------------------------- */
-#peer-session-dialog .psv-card {
-  display: flex;
-  flex-direction: column;
-  width: min(1100px, calc(100vw - 32px));
-  height: min(86vh, 760px);
-  background: var(--panel);
-  color: var(--text);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
-  box-shadow: 0 12px 36px rgba(0, 0, 0, 0.5);
-  overflow: hidden;
-}
-
-#peer-session-dialog .psv-head {
+#peer-session-dialog .psv-tabbar {
   display: flex;
   align-items: center;
   gap: 10px;
-  padding: 10px 14px;
-  border-bottom: 1px solid var(--border);
-}
-
-#peer-session-dialog .psv-title {
-  font-weight: 700;
-  font-size: 13.5px;
 }
 
 #peer-session-dialog .psv-state {
@@ -53136,11 +52222,13 @@ body.conn-lost #cs-errors {
 #peer-session-dialog .psv-tabs {
   display: flex;
   gap: 4px;
+}
+
+#peer-session-dialog .psv-state {
   margin-left: auto;
 }
 
-#peer-session-dialog .psv-tab,
-#peer-session-dialog .psv-close {
+#peer-session-dialog .psv-tab {
   cursor: pointer;
   font-size: 12px;
   padding: var(--ctl-pad-sm);
@@ -53162,18 +52250,14 @@ body.conn-lost #cs-errors {
   opacity: 0.5;
 }
 
-#peer-session-dialog .psv-close {
-  font-size: 15px;
-  line-height: 1;
-  padding: var(--ctl-pad-sm);
-  min-height: var(--ctl-h-sm);
-}
-
+/* The view: a fixed height, so a tab switch doesn't make the card jump. */
 #peer-session-dialog .psv-body {
-  flex: 1;
-  min-height: 0;
+  flex: none;
+  height: min(52vh, 460px);
   overflow: auto;
   background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
 }
 
 #peer-session-dialog .psv-msg {
@@ -53210,8 +52294,8 @@ body.conn-lost #cs-errors {
   min-height: 0;
 }
 
-#peer-session-dialog .psv-filelist input {
-  margin: 8px;
+#peer-session-dialog .psv-filter {
+  padding: 8px;
 }
 
 #peer-session-dialog .psv-filelist ul {
@@ -53281,9 +52365,8 @@ body.conn-lost #cs-errors {
 
 #peer-session-dialog .psv-say {
   display: flex;
+  align-items: center;
   gap: 8px;
-  padding: 10px 14px;
-  border-top: 1px solid var(--border);
 }
 
 #peer-session-dialog .psv-say input {
@@ -53292,8 +52375,7 @@ body.conn-lost #cs-errors {
 
 /* The conversation, right above the send box: a reply shows where you look. */
 #peer-session-dialog .psv-thread {
-  padding: 6px 14px 0;
-  border-top: 1px solid var(--border);
+  min-width: 0;
 }
 #peer-session-dialog .psv-thread .peer-msg-log {
   max-height: 120px;
@@ -53668,23 +52750,6 @@ button.linklike {
   text-decoration: underline;
 }
 
-#setup-panel-dlg {
-  background: var(--panel);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
-  padding: 18px 22px;
-  width: 560px;
-  max-width: 92vw;
-  max-height: 82vh;
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-}
-
-#setup-dialog-body {
-  overflow-y: auto;
-}
-
 /* Doctor check list (setup panel + Settings → Doctor). */
 .doctor-list {
   list-style: none;
@@ -53778,20 +52843,11 @@ button.linklike {
   gap: 6px;
   margin: 0 0 8px;
 }
-#install-dialog .ws-head,
-#signin-dialog .ws-head {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-}
-#install-dialog .ws-head h2,
-#signin-dialog .ws-head h2 {
-  margin: 0;
-  font-size: var(--dlg-title-size, 16px);
-}
+/* The terminal windows' status line, over the terminal (InstallTerminal,
+   AgentSignIn, ConnectGitHub's gh window). */
 #install-status,
-#signin-status {
-  flex: 1;
+#signin-status,
+#gh-signin-status {
   font-size: 12px;
 }
 
@@ -53869,37 +52925,6 @@ button.linklike {
 
 .connect-github .setup-acct-row {
   flex-wrap: wrap;
-}
-
-/* The standalone Connect GitHub dialog (ConnectGitHubDialog): the same step
-   Setup shows, in its own card. */
-.connect-github-panel {
-  background: var(--bg, #1e1e1e);
-  color: inherit;
-  border: 1px solid var(--border, #333);
-  border-radius: var(--radius-md);
-  padding: 14px 16px;
-  width: min(640px, calc(100vw - 32px));
-  max-height: calc(100vh - 48px);
-  overflow: auto;
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
-
-.connect-github-panel .ws-head {
-  display: flex;
-  align-items: baseline;
-  gap: 10px;
-}
-
-.connect-github-panel .ws-head h2 {
-  margin: 0;
-  font-size: var(--dlg-title-size, 16px);
-}
-
-.connect-github-panel .ws-head button {
-  margin-left: auto;
 }
 
 .gh-device-unconfigured {
@@ -54341,53 +53366,24 @@ button.linklike {
   flex: none;
 }
 
-/* Assistant "agent file" editor (standing instructions / CLAUDE.md). */
-#assistant-agent-panel {
-  background: var(--panel);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
-  padding: 18px 20px;
-  width: min(760px, 94vw);
-  max-height: 88vh;
-  overflow-y: auto;
-  color: var(--text);
-  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.35);
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
-
-#assistant-agent-panel .ws-head h2 {
-  flex: 1;
-}
-
-#assistant-agent-panel .ws-head #assistant-agent-close {
-  margin-left: auto;
-}
-
+/* Assistant "agent file" editor (standing instructions / CLAUDE.md). The
+   card, its head and the plain field look are ui/Dialog's (L). */
 #assistant-agent-text {
-  width: 100%;
-  box-sizing: border-box;
   resize: vertical;
   min-height: 260px;
   font-family: ui-monospace, "SF Mono", Menlo, monospace;
   font-size: 12.5px;
   line-height: 1.5;
-  background: var(--bg);
-  color: var(--text);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-md);
-  padding: 10px 12px;
 }
 
-#assistant-agent-dialog .modal-actions {
+/* What the last save said, then Save & restart (Save is the verb). */
+.assistant-agent-acts {
   display: flex;
   align-items: center;
   gap: 10px;
-  justify-content: flex-end;
 }
 
-#assistant-agent-dialog #assistant-agent-status {
+#assistant-agent-status {
   margin-right: auto;
 }
 }
@@ -57740,12 +56736,7 @@ button.linklike {
    inside an `aria-modal` dialog, whose entire vocabulary was OK and Cancel.
    These are drawn by the app, so they can use the app's words and more than two
    of them, and they cannot be suppressed by a browser that has decided this
-   page shows too many dialogs. The two one-way doors (and the bulk delete) are
-   the app's shared InlineConfirm — `.set-confirm` in screens.css — given the
-   breathing room the rewrite box has. */
-#verify-body .set-confirm {
-  margin: 8px 0;
-}
+   page shows too many dialogs. */
 
 .vf-rewrite {
   margin: 8px 0;
@@ -58427,39 +57418,19 @@ span.pr-open-ref.ob-ref {
 
 @layer components{
 
-/* The Prompts dialog's frame, and the Customize pages (Sidebar · Tile head)
+/* The Prompts dialog's height, and the Customize pages (Sidebar · Tile head)
  * as Settings › Appearance › Layout draws them inside its cards
- * (settings/screens/Layout.tsx `.lay-editor`). The frame mirrors
- * #intake-panel (the same family as Verify): the shared `.ws-head` and
- * `.ik-subtitle` kit, and only the inner list scrolls. Imported right after
+ * (settings/screens/Layout.tsx `.lay-editor`). The Prompts card is ui/Dialog's
+ * L at a fixed height, so only the inner list scrolls. Imported right after
  * Outbox.css, so it can shape the panels inside it. */
 
 #prompts-dialog-panel {
-  width: 760px;
-  max-width: 94vw;
-  max-height: 86vh;
   height: min(620px, 86vh);
-  padding: 18px 22px 20px;
-  border-radius: var(--radius-lg);
-  background: var(--panel);
-  border: 1px solid var(--border);
-  color: var(--text);
-  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.35);
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  box-sizing: border-box;
 }
-
-#prompts-dialog-panel .ws-head {
-  display: flex;
-  align-items: baseline;
-  gap: 9px;
-}
-
-#prompts-dialog-panel .ws-head h2 {
-  margin: 0;
-  font-size: var(--dlg-title-size, 16px);
+@media (max-width: 600px) {
+  #prompts-dialog-panel {
+    height: 100%;
+  }
 }
 
 /* The Prompts dialog's first line (its target). */
@@ -60588,40 +59559,18 @@ body.no-ticketing .ik-panel[data-caps-need~="ticketing"]>.caps-gate[data-caps-ga
   flex: none;
 }
 
-/* The shared extension dialog: a FIXED-size centered card like #settings-panel
-   and #intake-panel — the body scrolls, the frame never resizes with what the
-   extension renders (an explorer tree that grows on expand must not walk the
-   dialog around the screen). Wider than both because a database explorer is a
-   tree beside a form. */
+/* The shared extension dialog: ui/Dialog's L card at a FIXED height, like
+   #settings-panel and #intake-panel — the body scrolls, the frame never
+   resizes with what the extension renders (an explorer tree that grows on
+   expand must not walk the dialog around the screen). */
 #ext-dialog-panel {
-  width: min(960px, 94vw);
   height: min(86vh, 720px);
-  padding: 18px 22px 20px;
-  border-radius: var(--radius-lg);
-  background: var(--panel);
-  border: 1px solid var(--border);
-  color: var(--text);
-  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.35);
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
 }
 
-#ext-dialog-panel .ws-head {
-  display: flex;
-  align-items: center;
-  gap: 9px;
-  flex: none;
-}
-
-#ext-dialog-panel .ws-head h2 {
-  margin: 0;
-  flex: 1;
-  min-width: 0;
-  font-size: 14.5px;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+@media (max-width: 600px) {
+  #ext-dialog-panel {
+    height: 100%;
+  }
 }
 
 #ext-dialog-body {
@@ -60714,9 +59663,7 @@ body.no-ticketing .ik-panel[data-caps-need~="ticketing"]>.caps-gate[data-caps-ga
 
    The icon rides the text it follows — inline, sized to the line, muted until
    you reach for it — so a row reads as one plain line with a quiet "there is
-   more" at its end, not as a row plus a widget. `button.infotip-btn` beats the
-   header rule that paints every button in a dialog head as a pill
-   (`.ws-head button`, smallDialogs.css) by coming later at equal specificity. */
+   more" at its end, not as a row plus a widget. */
 button.infotip-btn {
   display: inline-flex;
   align-items: center;
