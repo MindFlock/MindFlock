@@ -79,11 +79,12 @@ button {
   line-height: 1.2;
 }
 
-/* The focus ring is one of the accent's four places (SPEC §4.3). Anything
-   that draws its own ring (a .btn, a chip) still wins: this is the base
-   layer, under every component sheet. */
+/* The focus ring is one of the accent's four places (SPEC §4.3), drawn in
+   --ring: the accent, nudged toward the text so it holds 3:1 on every
+   surface (tokens.css). Anything that draws its own ring (a .btn, a chip)
+   still wins: this is the base layer, under every component sheet. */
 :focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--ring);
   outline-offset: 1px;
 }
 
