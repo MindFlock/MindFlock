@@ -36,8 +36,8 @@ def _run(body: str) -> dict:
 FAILURE = {
     "code": "signed_out",
     "text": "Couldn't start: Claude is logged out on ethans-mac-mini",
-    "fix": "Log in there, then press Retry",
-    "retry": "Retry starts the agent again with the same task",
+    "fix": "Log in there, then Run it again",
+    "retry": "Run it again starts the agent again with the same task",
     "step": "Draft the post",
     "at": 1765800000,
     "device": "ethans-mac-mini",
@@ -72,12 +72,12 @@ def test_a_failed_scheduled_route_says_why_and_the_fix_on_the_phone():
     )
     assert (
         out["detail"]
-        == "Couldn't start: Claude is logged out on ethans-mac-mini — Log in there, then press Retry"
+        == "Couldn't start: Claude is logged out on ethans-mac-mini — Log in there, then Run it again"
     )
     # Another device's route: Retry (saying what it does) and Skip — no agent
     # fix, which only that device can hand over.
     assert out["acts"] == [
-        ["route_retry", "Retry starts the agent again with the same task"],
+        ["route_retry", "Run it again starts the agent again with the same task"],
         ["route_skip", "leaves this stop and the route goes on"],
     ]
 

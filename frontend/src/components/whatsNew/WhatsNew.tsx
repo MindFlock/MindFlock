@@ -31,6 +31,7 @@ import {
   splitEntries,
   whatsNewTitle,
 } from "../../lib/whatsNew";
+import { planWhatMoved, seenFloor } from "../../lib/whatMoved";
 import { RELEASES, type WhatsNewFeature, type WhatsNewRelease } from "../../whatsNew/releases";
 import { Modal } from "../Modal";
 import { isKnownAction, runWhatsNewAction } from "./actions";
@@ -89,16 +90,30 @@ function useAutoWhatsNew() {
   }, [rawVersion, running]);
 
   useEffect(() => {
-    if (decided.current || !pulled || !running || !config) return;
+    if (decided.current || !pulled || rawVersion === undefined || !config) return;
     let live = true;
     void loadSeen().then((seen) => {
       if (!live || decided.current) return;
       useWhatsNew.setState({ seen });
+      // An update from 0.x: What moved takes What's new's turn (SPEC §5.7,
+      // §14.4; lib/whatMoved). It needs no release version: a source tree
+      // updated from 0.x is still an update.
+      const moved = planWhatMoved({ seen, onboarded, toursSeen: useUi.getState().toursSeen, release: !!running });
+      if (moved === "wait") return;
+      if (moved === "show") {
+        decided.current = true;
+        useWhatsNew.setState({ auto: "done", moved: "due" });
+        return;
+      }
+      if (!running) return;
       const plan = planWhatsNew({ releases: RELEASES, running, lastSeen: seen, onboarded });
       if (plan.markSeen) {
         decided.current = true;
-        saveSeen(plan.markSeen);
-        useWhatsNew.setState({ seen: plan.markSeen, auto: "done" });
+        // Never below 1.0.0: a 0.x seen version is how What moved knows an
+        // updater (lib/whatMoved seenFloor).
+        const mark = seenFloor(plan.markSeen, seen);
+        saveSeen(mark);
+        useWhatsNew.setState({ seen: mark, auto: "done" });
         return;
       }
       if (!plan.pop) {
@@ -116,7 +131,7 @@ function useAutoWhatsNew() {
     return () => {
       live = false;
     };
-  }, [pulled, running, config, onboarded]);
+  }, [pulled, running, rawVersion, config, onboarded]);
 
   // Its turn in the pop-up queue: an ask pop-up already open stays, and this
   // opens when it closes (lib/whatsNew popupTurn).

@@ -88,6 +88,7 @@ import { MidName } from "./MidName";
 import { useOneList } from "../../lib/oneList";
 import { overlapsOf, overlapWords } from "../decisions/kinds/extra";
 import { TaskLine } from "./TaskLine";
+import { Since, sinceAria, useRowPlace } from "./Since";
 import { needsText, useFamilyOpen, workersText, type FamilyMark } from "../../lib/familyFold";
 import { railChipWords } from "../../lib/railChip";
 import { closingLine, orphanLine, setKeepOpen } from "../../lib/autoClose";
@@ -407,6 +408,8 @@ export const SidebarRow = memo(function SidebarRow({
   const ending = useUi((s) => s.ending[inst.title]);
 
   const title = inst.title;
+  // Its place in the fleet order (./order): line 2's since when, and the aria label's.
+  const place = useRowPlace(title);
   const missing = !!inst.workspace_missing;
   const paused = inst.status === "paused";
   // A force-start the server has accepted but not yet turned into a session:
@@ -1108,7 +1111,7 @@ export const SidebarRow = memo(function SidebarRow({
         aria-current={isFocused ? "true" : undefined}
         // "api-auth, asks you: wants to run uv add redis, Claude Code" (SPEC
         // §5.2): the state word the row never prints.
-        aria-label={rowAria(shown, status, agent)}
+        aria-label={rowAria(shown, status, [sinceAria(place, Date.now()), agent].filter(Boolean).join(", "))}
         onFocus={card.onRowFocus}
         onBlur={card.onRowBlur}
         onKeyDown={(e) => {
@@ -1383,8 +1386,9 @@ export const SidebarRow = memo(function SidebarRow({
             </Tooltip>
           )}
           {/* Line 2, under the name: what the session needs from you while it
-              needs you (the card's short line), else its task. Never the
-              state word, an age or a running time. */}
+              needs you (the card's short line), else its task; at its right
+              end, since when (./Since) — never on a working row. Never the
+              state word or a running time. */}
           <div className="row-l2">
             {editing ? (
               renameTaken && (
@@ -1448,6 +1452,7 @@ export const SidebarRow = memo(function SidebarRow({
             ) : (
               <TaskLine inst={inst} />
             )}
+            {!editing && !moveLine && <Since place={place} />}
           </div>
           {/* The hover card (600 ms): the state with its remedy, what the
               other lines used to say, and the marks, in the order a person

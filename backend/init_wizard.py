@@ -28,12 +28,17 @@ blew up would throw a traceback across the boot banner). The swallow in
 deliberately keeps no fallback copy of it to rot out of sync.
 
 :func:`run` is the interactive wizard behind ``mindflock init`` (and
-``mindflock serve --setup``). It reuses the doctor's own fix loop
-(:func:`backend.cli._fix_checks`) limited to the ``run`` group — installing
-tmux and the agent, and signing the agent in, are doctor checks that already
-carry runnable commands — so nothing optional (Tailscale, GitHub, the MTU…)
-is ever offered on a first run, and a second copy of that confirm-run-re-probe
-dance can't drift from the first one.
+``mindflock serve --setup``): the app's first run in a terminal (SPEC §10.5).
+It asks the card's questions in the card's order and with its defaults —
+who does the work, how much it asks, which project, what it should do first
+— and ends by starting that session through the server, the same ``POST
+/api/instances`` the card's Start sends. Between the agent and the project
+it reuses the doctor's own fix loop (:func:`backend.cli._fix_checks`)
+limited to the ``run`` group — installing tmux and the agent, and signing
+the agent in, are doctor checks that already carry runnable commands — so
+nothing optional (Tailscale, GitHub, the MTU…) is ever offered on a first
+run, and a second copy of that confirm-run-re-probe dance can't drift from
+the first one.
 
 "First computer, or join one you already have?" (:mod:`backend.onboarding`)
 is asked BEFORE the agent sign-in, because joining brings the default agent,
@@ -53,6 +58,7 @@ from __future__ import annotations
 
 import os
 import sys
+import time
 from typing import TYPE_CHECKING, List, Optional, TextIO
 
 if TYPE_CHECKING:
@@ -172,6 +178,14 @@ def _candidate_repos(limit: int = _MAX_CANDIDATES) -> List[dict]:
         ]
     except Exception:  # noqa: BLE001 — no web extras, or a scan that hit a bad mount
         found = []
+    try:
+        # The app's order (GET /api/repos/recent): the git repos most
+        # recently changed first, then any plain folder.
+        from backend.web.core.project_pick import with_activity
+
+        found = with_activity(found)
+    except Exception:  # noqa: BLE001 — the picker's own order is fine too
+        pass
     return found[:limit] if found else _fallback_candidates(recent)
 
 
@@ -647,30 +661,474 @@ def print_steps(door: str = "install", stream: Optional[TextIO] = None) -> int:
 
 
 # --------------------------------------------------------------------------- #
+# The app's first run, asked in a terminal (SPEC §10.5: the same questions in
+# the same order — agent and how much it asks, project, first task — with the
+# same defaults, ending on a started session). The words are the card's
+# (frontend/src/lib/onboarding.ts, components/firstrun/Step*.tsx).
+# --------------------------------------------------------------------------- #
+WELCOME_TITLE = "Welcome to your flock"
+WELCOME_LINE = (
+    "MindFlock runs coding agents for you, several at once, each on its own branch."
+)
+AGENT_TITLE = "Who does the work?"
+AGENT_LEAD = "Pick the coding agent you have an account for. You can add more later."
+ASK_TITLE = "How much should it ask you?"
+ASKS_WORDS = "asks before it acts"
+NO_ASK_WORDS = "doesn't ask"
+ASKS_TIP = "It asks before running commands or editing outside its task."
+NO_ASK_TIP = (
+    "Faster, but it can change anything in the project. Only for code you trust."
+)
+PROJECT_TITLE = "Which project?"
+PROJECT_LEAD = (
+    "The agent works on its own branch, in its own copy. Your folder stays as it is."
+)
+TASK_TITLE = "What should it do first?"
+TASK_LEAD = "Say it the way you'd say it to a colleague."
+#: The safe first tasks, safest first (StepTask.tsx SAFE_CHIPS).
+SAFE_CHIPS = (
+    "Explain how this project fits together",
+    "Find and fix a failing test",
+    "Improve the README",
+)
+#: The agents shown before the rest, when they are not installed, and how
+#: many show (StepAgent.tsx FEATURED / TILE_COUNT).
+FEATURED = ("claude", "codex", "gemini", "opencode")
+TILE_COUNT = 4
+#: "Start an empty project"'s first name (StepProject.tsx).
+EMPTY_NAME = "my-project"
+#: The route a first session starts on: just the agent (RoutePicker
+#: JUST_THE_AGENT).
+JUST_THE_AGENT = "none"
+
+#: What the project question answers besides a folder.
+_EMPTY = ":empty:"
+_CLONE = ":clone:"
+
+
+def _agent_tiles() -> List[dict]:
+    """Every agent step 1 can offer, each with its state, in the app's order
+    (``[{name, label, state}]``; state ``signed-in`` | ``sign-in`` |
+    ``installed`` | ``missing``): the agents ``GET /api/setup`` lists, read
+    the same way (``setup_steps.agent_choices`` and ``provider_logins``).
+    Reads PATH and files only: never a login, never an install. ``[]`` when
+    they can't be read (no web extras): the question is then not asked."""
+    try:
+        from backend.web.core import setup_steps
+
+        agents = setup_steps.agent_choices()
+        logins = {l["name"]: l for l in setup_steps.provider_logins()}
+    except Exception:  # noqa: BLE001 — no picker: the default agent stays
+        return []
+    out = []
+    for a in agents:
+        login = logins.get(a["name"]) or {}
+        installed = bool(a.get("installed") or login.get("installed"))
+        if not installed:
+            state = "missing"
+        elif login.get("logged_in") is True:
+            state = "signed-in"
+        elif login.get("logged_in") is False:
+            state = "sign-in"
+        else:
+            state = "installed"
+        label = str(a.get("label") or "") or agent_name(a["name"])
+        out.append({"name": a["name"], "label": label, "state": state})
+    return out
+
+
+def _installed(tile: dict) -> bool:
+    return tile.get("state") in ("signed-in", "sign-in", "installed")
+
+
+def shown_tiles(tiles: List[dict]) -> List[dict]:
+    """The agents listed before "another agent": every installed one, then
+    the featured ones that are not, until there are :data:`TILE_COUNT`
+    (StepAgent.tsx ``shownTiles``)."""
+    out = [t for t in tiles if _installed(t)]
+    for name in FEATURED:
+        if len(out) >= TILE_COUNT:
+            break
+        t = next((x for x in tiles if x["name"] == name), None)
+        if t is not None and t not in out:
+            out.append(t)
+    for t in tiles:
+        if len(out) >= TILE_COUNT:
+            break
+        if t not in out:
+            out.append(t)
+    return out
+
+
+def default_pick(tiles: List[dict]) -> str:
+    """The prefilled agent: the first signed-in one, else the first installed,
+    else Claude Code, else the first there is (StepAgent.tsx ``defaultPick``)."""
+    for pred in (
+        lambda t: t["state"] == "signed-in",
+        _installed,
+        lambda t: t["name"] == "claude",
+        lambda t: True,
+    ):
+        hit = next((t for t in tiles if pred(t)), None)
+        if hit is not None:
+            return hit["name"]
+    return ""
+
+
+_STATE_WORDS = {
+    "signed-in": "Signed in",
+    "sign-in": "Installed · sign in",
+    "installed": "Installed",
+    "missing": "Not installed — we'll install it",
+}
+
+
+def _ask(prompt: str) -> Optional[str]:
+    """One answer, stripped; ``None`` when stdin ended (EOF, Ctrl-C)."""
+    try:
+        return input(prompt).strip()
+    except (EOFError, KeyboardInterrupt):
+        print()  # leave the shell prompt on a line of its own
+        return None
+
+
+def _heading(title: str, lead: str = "") -> None:
+    print()
+    print(title)
+    if lead:
+        print("  " + lead)
+    print()
+
+
+def _pick_agent(tiles: List[dict], assume_yes: bool = False) -> str:
+    """Question 1: which agent does the work → its provider name (``""`` when
+    there is nothing to pick from). Enter keeps the prefilled one; a number
+    picks from the list; a name picks any agent MindFlock can set up."""
+    if not tiles:
+        return ""
+    top = default_pick(tiles)
+    if assume_yes:
+        return top
+    shown = shown_tiles(tiles)
+    _heading(AGENT_TITLE, AGENT_LEAD)
+    width = max(len(t["label"]) for t in shown)
+    for n, t in enumerate(shown, 1):
+        mark = "  (picked)" if t["name"] == top else ""
+        print(
+            "  %d  %s  %s%s"
+            % (n, t["label"].ljust(width), _STATE_WORDS[t["state"]], mark)
+        )
+    rest = len(tiles) - len(shown)
+    if rest > 0:
+        print("     Another agent: type its name (%d more; ? lists them)" % rest)
+    top_n = next((n for n, t in enumerate(shown, 1) if t["name"] == top), 1)
+    prompt = "\n  Enter = %d, or type a number or a name: " % top_n
+    for _ in range(_MAX_REPO_PROMPTS):
+        answer = _ask(prompt)
+        if not answer:
+            return top
+        if answer == "?":
+            print("  " + ", ".join("%s (%s)" % (t["label"], t["name"]) for t in tiles))
+            continue
+        if answer.isdigit():
+            n = int(answer)
+            if 1 <= n <= len(shown):
+                return shown[n - 1]["name"]
+            print("  there is no %d in that list — pick 1-%d" % (n, len(shown)))
+            continue
+        key = answer.lower()
+        hit = next(
+            (t for t in tiles if key in (t["name"].lower(), t["label"].lower())),
+            None,
+        )
+        if hit is not None:
+            return hit["name"]
+        print("  MindFlock can't set up %s — type ? to see the agents it can" % answer)
+    return top
+
+
+def _pick_ask(assume_yes: bool = False, agent: str = "") -> bool:
+    """Question 2: how much it asks → True for "doesn't ask". Enter keeps
+    the safe answer, "asks before it acts" (the app's default). Not asked
+    for an agent with no way to skip its questions."""
+    if assume_yes or not _skip_flag(agent or _default_agent()):
+        return False
+    _heading(ASK_TITLE)
+    print("  1  %s  %s" % (ASKS_WORDS.ljust(len(ASKS_WORDS)), ASKS_TIP))
+    print("  2  %s  %s" % (NO_ASK_WORDS.ljust(len(ASKS_WORDS)), NO_ASK_TIP))
+    for _ in range(_MAX_REPO_PROMPTS):
+        answer = _ask("\n  Enter = 1, or 2: ")
+        if not answer or answer == "1":
+            return False
+        if answer == "2":
+            return True
+        print("  pick 1 or 2")
+    return False
+
+
+def _skip_flag(agent: str) -> List[str]:
+    """The agent's "doesn't ask" flag as launch arguments (the provider's
+    ``skip_perms_flag``, what the app's toggle sends); ``[]`` for none — the
+    question is then not asked, as the card offers no toggle."""
+    import shlex
+
+    try:
+        from backend import providers
+
+        prov = providers.resolve(agent)
+        cfg = getattr(prov, "cfg", None)
+        flag = str(getattr(cfg, "skip_perms_flag", "") or "")
+        if not flag and hasattr(prov, "launcher_spec"):
+            # A built-in agent (Claude Code) keeps its flag in its launcher.
+            flag = str(getattr(prov.launcher_spec(), "skip_perms_flag", "") or "")
+        return shlex.split(flag) if flag else []
+    except Exception:  # noqa: BLE001
+        return []
+
+
+def _new_project_parent(candidates: List[dict]) -> str:
+    """Where a new project goes: beside the most recent git repo, else
+    ``~/code`` (StepProject.tsx ``newProjectParent``)."""
+    for c in candidates:
+        if c.get("is_git") and c.get("path"):
+            return os.path.dirname(str(c["path"]).rstrip("/")) or "/"
+    return os.path.join(os.path.expanduser("~"), "code")
+
+
+def _git_available() -> bool:
+    try:
+        from backend.web.core import git_ops
+
+        return bool(git_ops.git_available())
+    except Exception:  # noqa: BLE001
+        import shutil
+
+        return bool(shutil.which("git"))
+
+
+def _pick_project(candidates: List[dict], assume_yes: bool = False) -> Optional[dict]:
+    """Question 3: which project → ``{"path", "kind": "folder" | "empty" |
+    "clone", "url"?}``, or ``None`` when no folder came of it. A clone runs
+    here, when a person typed its URL; an empty project is made at Start."""
+    answer = _pick_repo(candidates, assume_yes, offer_new=True)
+    if not answer:
+        return None
+    if answer.startswith(_CLONE):
+        url = answer[len(_CLONE) :]
+        try:
+            from backend.web.core import project_pick
+
+            name = project_pick.repo_name(url) or "project"
+            dest = os.path.join(_new_project_parent(candidates), name)
+            print("  Cloning %s into %s…" % (url, dest))
+            made = project_pick.clone(url, dest)
+        except Exception as err:  # noqa: BLE001 — git's own words, then stop
+            print("  The clone didn't work: %s" % err)
+            return None
+        return {"path": str(made.get("path") or dest), "kind": "folder"}
+    if answer == _EMPTY:
+        parent = _new_project_parent(candidates)
+        name = EMPTY_NAME
+        if not assume_yes:
+            typed = _ask("  Name it (Enter = %s): " % EMPTY_NAME)
+            name = (typed or "").strip() or EMPTY_NAME
+        path = os.path.join(parent, name)
+        if os.path.exists(path) and (not os.path.isdir(path) or os.listdir(path)):
+            print("  There's already a folder at %s — run mindflock init again" % path)
+            return None
+        return {"path": path, "kind": "empty"}
+    return {"path": answer, "kind": "folder"}
+
+
+def _pick_task(assume_yes: bool = False) -> str:
+    """Question 4: the first task → its words (``""``: none, so nothing
+    starts — the app's Start stays off until there is a task). A number
+    takes one of the safe first tasks."""
+    if assume_yes:
+        return ""
+    _heading(TASK_TITLE, TASK_LEAD)
+    for n, chip in enumerate(SAFE_CHIPS, 1):
+        print("  %d  %s" % (n, chip))
+    for _ in range(_MAX_REPO_PROMPTS):
+        answer = _ask("\n  Type the task, or a number: ")
+        if answer is None:
+            return ""
+        if answer.isdigit() and 1 <= int(answer) <= len(SAFE_CHIPS):
+            return SAFE_CHIPS[int(answer) - 1]
+        if answer:
+            return answer
+        print("  Start needs a task — type one, or pick a number")
+    return ""
+
+
+def _branch_of(task: str) -> str:
+    """The name the server gives a session from its task (``"health-endpoint"``)."""
+    try:
+        from backend.web.core import session_create
+
+        return str(session_create.title_from_prompt(task) or "")
+    except Exception:  # noqa: BLE001
+        return ""
+
+
+def start_body(agent: str, no_ask: bool, project: dict, task: str) -> dict:
+    """``POST /api/instances``'s body for the first session — the app's
+    (StepTask.tsx ``startBody``): the task, just the agent (no route), the
+    agent, the folder; an empty project is made (and git-initialised when
+    git is here); a folder without git runs in place; "doesn't ask" adds
+    the agent's flag. No title: the server names it from the task."""
+    body: dict = {"prompt": task, "plan": JUST_THE_AGENT}
+    if agent:
+        body["program"] = agent
+    body["repo_path"] = project["path"]
+    git = _git_available()
+    if project.get("kind") == "empty":
+        body["create_folder"] = True
+        if git:
+            body["init_repo"] = True
+    elif not git or not _is_git_worktree(project["path"]):
+        body["in_place"] = True
+    if no_ask:
+        flag = _skip_flag(agent)
+        if flag:
+            body["extra_launch_args"] = flag
+    return body
+
+
+def summary_line(agent: str, no_ask: bool, project: dict, task: str) -> str:
+    """The line above Start: "Claude Code · in acme-api · new branch
+    health-endpoint · asks before it acts" (StepTask.tsx's summary)."""
+    name = os.path.basename(str(project["path"]).rstrip("/")) or project["path"]
+    own = project.get("kind") == "empty" or (
+        _git_available() and _is_git_worktree(project["path"])
+    )
+    branch = _branch_of(task)
+    where = ("new branch " + branch).strip() if own else "in the folder itself"
+    return " · ".join(
+        [agent_name(agent), "in " + name, where, NO_ASK_WORDS if no_ask else ASKS_WORDS]
+    )
+
+
+def _api_error(err: Exception) -> str:
+    payload = getattr(err, "payload", None) or {}
+    if isinstance(payload, dict):
+        text = payload.get("detail") or payload.get("error")
+        if text:
+            return str(text)
+    return str(err) or type(err).__name__
+
+
+def _post_start(base: str, body: dict) -> dict:
+    """Create the session on the server at ``base`` and close the first run
+    (``POST /api/setup/first-run {done}``, as the card's Start does) →
+    the new row. Raises the client's error when the create is refused."""
+    from backend import client
+
+    created = client.post(base, "/api/instances", body) or {}
+    try:
+        client.post(base, "/api/setup/first-run", {"done": True})
+    except Exception:  # noqa: BLE001 — the session is what matters
+        pass
+    return created if isinstance(created, dict) else {}
+
+
+def _start_session(body: dict, serving: bool) -> str:
+    """Start the first session → its title (``""`` when it could not).
+
+    ``mindflock init`` finds the server, or starts it in the background
+    (``cli._ensure_server``), and creates the session through it — the
+    same ``POST /api/instances`` the app sends. ``mindflock serve --setup``
+    IS the server, not bound yet: the session is created from a background
+    thread once it answers, and its line follows the serve banner."""
+    from backend import cli, client
+
+    if serving:
+        import threading
+
+        def later() -> None:
+            deadline = time.monotonic() + _SERVE_WAIT_S
+            while time.monotonic() < deadline:
+                try:
+                    base = client.discover(None, None)
+                except Exception:  # noqa: BLE001 — not up yet
+                    time.sleep(1.0)
+                    continue
+                try:
+                    created = _post_start(base, body)
+                except Exception as err:  # noqa: BLE001
+                    print("The first session didn't start: %s" % _api_error(err))
+                    return
+                _landing(body, str(created.get("title") or ""), base)
+                return
+            print("The first session didn't start: the server didn't answer")
+
+        threading.Thread(target=later, name="init-first-session", daemon=True).start()
+        return "(starting)"
+    import argparse
+
+    try:
+        base = cli._ensure_server(argparse.Namespace(host=None, port=None))
+        created = _post_start(base, body)
+    except Exception as err:  # noqa: BLE001 — said, then the exit code is 1
+        print()
+        print("The first session didn't start: %s" % _api_error(err))
+        return ""
+    title = str(created.get("title") or "")
+    _landing(body, title, base)
+    return title or "(started)"
+
+
+#: How long ``serve --setup``'s first session waits for its own server.
+_SERVE_WAIT_S = 120.0
+
+
+def _landing(body: dict, title: str, base: str = DEFAULT_URL) -> None:
+    """The one welcome (SPEC §10.1's landing), in a terminal."""
+    agent = agent_name(str(body.get("program") or ""))
+    print()
+    print("Your first bird is flying")
+    print(
+        "  %s is working on %s. Keep working: Needs you tells you when it wants you."
+        % (agent, title or "your task")
+    )
+    if title:
+        print("  Watch it: mindflock attach %s · or open %s" % (title, base))
+    else:
+        print("  Open %s to watch it." % base)
+
+
+# --------------------------------------------------------------------------- #
 # Interactive wizard (`mindflock init`, `mindflock serve --setup`)
 # --------------------------------------------------------------------------- #
 def run(assume_yes: bool = False, *, serving: bool = False) -> int:
-    """Walk the user through the three steps; return a process exit code.
+    """Ask the app's first-run questions in a terminal and start the first
+    session; return a process exit code.
 
-    Step 1 and 2 reuse the doctor's own fix loop (:func:`backend.cli._fix_checks`)
-    limited to the ``run`` group — installing tmux and the agent, and signing
-    the agent in, are doctor checks carrying runnable commands — so nothing
-    optional (Tailscale, GitHub, the MTU…) is ever offered here. Step 3 picks
-    the project folder (remembered for next time). It ends on the three-steps
-    block and ONE next action; "You're set." only when all three are done.
+    The same questions in the same order as the app's card (SPEC §10.5):
+    **who does the work** (the first signed-in agent prefilled, else the
+    first installed, else Claude Code) and **how much it asks** ("asks
+    before it acts" prefilled), then the agent's install and sign-in — the
+    doctor's own fix loop (:func:`backend.cli._fix_checks`) limited to the
+    ``run`` group, so nothing optional (Tailscale, GitHub, the MTU…) is ever
+    offered — then **which project** (the most recently changed repo
+    prefilled; a path, a git URL to clone, or an empty project), and **what
+    it should do first** (typed, or one of the safe first tasks). With the
+    tools in and the agent signed in, it starts that session through the
+    server (started in the background when none runs) and ends on the one
+    welcome. Otherwise it ends on the three-steps block and ONE next action.
 
-    Exit code 0 when no required dependency fails, 1 otherwise, matching
-    ``mindflock doctor``: that makes ``mindflock init && mindflock serve`` stop
-    at the honest place.
+    Exit code 0 when no required dependency fails and the session (when one
+    was asked for) started, 1 otherwise, matching ``mindflock doctor``.
 
     ``assume_yes`` takes every default without asking, for scripts and tests.
-    It deliberately does *not* accept the fix offers: shelling out to package
-    installers nobody is watching is not a default anyone should take by
-    accident. A non-TTY stdin degrades to :func:`report`, explanation first.
+    It deliberately does *not* accept the fix offers (no installer runs
+    unwatched) and starts nothing: there is no default task, as the app's
+    Start stays off until there is one. A non-TTY stdin degrades to
+    :func:`report`, explanation first.
 
     ``serving`` says the calling process is the server (``mindflock serve
-    --setup``): the block and the next action are then left to the serve
-    banner printed the moment this call returns.
+    --setup``): the session starts once it answers, and the block and the
+    next action are left to the serve banner printed the moment this returns.
     """
     from backend import cli
 
@@ -686,7 +1144,8 @@ def run(assume_yes: bool = False, *, serving: bool = False) -> int:
         report(serving=serving)
         return 0
 
-    print("MindFlock setup — three steps to your first agent.")
+    print(WELCOME_TITLE)
+    print("  " + WELCOME_LINE)
     checks = _doctor_checks()
     if not checks:
         print("  (the check could not run — mindflock doctor has the details)")
@@ -698,6 +1157,28 @@ def run(assume_yes: bool = False, *, serving: bool = False) -> int:
     joining = _devices_step(plan).get("choice") == "join" and (
         _devices_step(plan).get("status") != "ok"
     )
+
+    # 1. Who does the work? (Joining brings the default agent along.)
+    agent = ""
+    if not joining:
+        agent = _pick_agent(_agent_tiles(), assume_yes)
+        current = ""
+        try:
+            from backend import doctor
+
+            current = doctor._default_provider_name()
+        except Exception:  # noqa: BLE001
+            current = ""
+        if agent and agent != current:
+            err = _choose_agent(agent)
+            if err:
+                print("  " + err)
+            else:
+                # The install and sign-in below follow the default agent.
+                checks = _doctor_checks() or checks
+    # 2. How much should it ask you?
+    no_ask = _pick_ask(assume_yes, agent)
+
     if not assume_yes:
         if joining:
             # Sign the agent in after joining: the join may change which
@@ -713,12 +1194,34 @@ def run(assume_yes: bool = False, *, serving: bool = False) -> int:
         else:
             checks = cli._fix_checks(checks, groups=("run",))
 
-    print()
-    repo = _pick_repo(_candidate_repos(), assume_yes)
+    # 3. Which project?
+    if assume_yes:
+        print()
+    else:
+        _heading(PROJECT_TITLE, PROJECT_LEAD)
+    candidates = _candidate_repos()
+    project = _pick_project(candidates, assume_yes)
+    repo = project["path"] if project and project["kind"] == "folder" else ""
     if repo:
         _remember_repo(repo)
 
     failed = [c for c in checks if c.status == "fail"]
+    # 4. What should it do first?
+    task = _pick_task(assume_yes) if project else ""
+    if task and project:
+        st = readiness(checks, project["path"] if project["kind"] == "folder" else "")
+        if st["tools"] and st["sign_in"] and not failed:
+            agent = agent or _default_agent()
+            body = start_body(agent, no_ask, project, task)
+            print()
+            print(summary_line(agent, no_ask, project, task))
+            title = _start_session(body, serving)
+            if title and project["kind"] == "empty":
+                _remember_repo(project["path"])
+            return 0 if title else 1
+        print()
+        print("Not started yet: %s comes first." % _first_gap(st))
+
     if not serving:
         st = readiness(checks, repo)
         print()
@@ -728,36 +1231,80 @@ def run(assume_yes: bool = False, *, serving: bool = False) -> int:
     return 1 if failed else 0
 
 
-def _pick_repo(candidates: List[dict], assume_yes: bool = False) -> str:
+def _first_gap(st: dict) -> str:
+    if not st["tools"]:
+        return "installing " + (_names(st["missing"]) or "the tools")
+    return "signing in to " + st["agent"]
+
+
+def _choose_agent(agent: str) -> str:
+    """Make ``agent`` the default, as the app's step 1 does
+    (``setup_steps.choose_agent``) → ``""``, else why not."""
+    try:
+        from backend.web.core import setup_steps
+
+        return setup_steps.choose_agent(agent)
+    except Exception as err:  # noqa: BLE001
+        return "couldn't save the agent: %s" % err
+
+
+def _default_agent() -> str:
+    try:
+        from backend import doctor
+
+        return str(doctor._default_provider_name() or "")
+    except Exception:  # noqa: BLE001
+        return ""
+
+
+def _pick_repo(
+    candidates: List[dict], assume_yes: bool = False, *, offer_new: bool = False
+) -> str:
     """Ask which folder MindFlock should work in; return an absolute path.
 
     A number picks from the printed list, anything else is read as a path, and an
-    empty answer keeps the top suggestion — which is the folder the last session
-    used, so the common case is one keystroke. Returns ``""`` only when there was
-    nothing to suggest and nobody answered with a path."""
+    empty answer keeps the top suggestion — the most recently changed repo, so
+    the common case is one keystroke. Returns ``""`` only when there was
+    nothing to suggest and nobody answered with a path.
+
+    ``offer_new`` (the first run's project question) also takes ``e`` for
+    *Start an empty project* (:data:`_EMPTY`) and a git URL for *Clone from a
+    URL…* (``_CLONE + url``); with nothing to suggest, Enter starts an
+    empty project, as the app leads with it then."""
     top = candidates[0]["path"] if candidates else ""
     if candidates:
-        print("Which project folder should MindFlock work in?")
-        print()
+        if not offer_new:
+            print("Which project folder should MindFlock work in?")
+            print()
         width = max(len(c["path"]) for c in candidates)
         for n, c in enumerate(candidates, 1):
             note = _git_note(c)
             if c.get("source") == "recent":
                 note += ", used most recently"
             print("  %d  %s  %s" % (n, c["path"].ljust(width), note))
-    else:
+    elif not offer_new:
         print("I could not find a folder to suggest.")
+    if offer_new:
+        if candidates:
+            print(
+                "     Or type a path, a git URL to clone, or e to start an empty project"
+            )
+        else:
+            print("  No projects found here. Start an empty project, or clone one.")
     if assume_yes:
         return top
+    if offer_new and not top:
+        top = _EMPTY
 
     # Leading newline in the prompt, like the doctor's fix loop: it spaces the
     # question off the list without leaving a stray blank line behind when
     # there is no question to ask.
-    prompt = (
-        "\n  Enter = 1, or type a number or a path: "
-        if candidates
-        else "\n  Type the path to your project folder: "
-    )
+    if candidates:
+        prompt = "\n  Enter = 1, or type a number or a path: "
+    elif offer_new:
+        prompt = "\n  Enter = an empty project, or type a path or a git URL: "
+    else:
+        prompt = "\n  Type the path to your project folder: "
     for _ in range(_MAX_REPO_PROMPTS):
         try:
             answer = input(prompt).strip()
@@ -766,6 +1313,10 @@ def _pick_repo(candidates: List[dict], assume_yes: bool = False) -> str:
             return top
         if not answer:
             return top
+        if offer_new and answer.lower() in ("e", "empty"):
+            return _EMPTY
+        if offer_new and _looks_like_url(answer):
+            return _CLONE + answer
         if answer.isdigit() and candidates:
             n = int(answer)
             if 1 <= n <= len(candidates):
@@ -782,3 +1333,12 @@ def _pick_repo(candidates: List[dict], assume_yes: bool = False) -> str:
             "  %s is not a folder yet — create it first, or pick from the list" % path
         )
     return top
+
+
+def _looks_like_url(text: str) -> bool:
+    try:
+        from backend.web.core import project_pick
+
+        return project_pick.valid_url(text)
+    except Exception:  # noqa: BLE001
+        return text.startswith(("https://", "http://", "ssh://", "git@"))

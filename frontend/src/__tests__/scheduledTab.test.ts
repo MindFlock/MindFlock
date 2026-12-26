@@ -209,6 +209,35 @@ describe("each row", () => {
     expect(labels).toEqual(["Edit schedule…", "Skip next", "Pause", "Edit…", "—", "Delete…"]);
   });
 
+  it("Run now ▾: Skip when usage is over 80% — off by default, a check when on (T-187)", () => {
+    const set: number[] = [];
+    const acts = { onSchedule() {}, onSkip() {}, onPause() {}, onUsageSkip: (n: number) => set.push(n), onEdit() {}, onDelete() {}, busy: false };
+    const info = { next_at: new Date(2026, 9, 15, 7, 30).getTime() / 1000 };
+    const item = (t: Parameters<typeof S.timerMenu>[0]) => S.timerMenu(t, info, acts, NOW).find((e) => e.kind !== "group" && e.id === "usage-skip");
+    const off = item(NIGHTLY);
+    expect(off && off.kind !== "group" && off.label).toBe("Skip when usage is over 80%");
+    expect(off && off.kind !== "group" && off.checked).toBe(false);
+    if (off && off.kind !== "group") off.onSelect?.();
+    const on = item({ ...NIGHTLY, schedule: { ...NIGHTLY.schedule, usage_skip: 90 } });
+    expect(on && on.kind !== "group" && on.label).toBe("Skip when usage is over 90%");
+    expect(on && on.kind !== "group" && on.checked).toBe(true);
+    if (on && on.kind !== "group") on.onSelect?.();
+    expect(set).toEqual([80, 0]);
+    const labels = S.timerMenu(NIGHTLY, info, acts, NOW).flatMap((e) => (e.kind === "group" ? ["—"] : [e.label]));
+    expect(labels).toEqual(["Edit schedule…", "Skip next", "Pause", "Skip when usage is over 80%", "Edit…", "—", "Delete…"]);
+  });
+
+  it("a run skipped over usage reads as a skip with its time, never a failure", () => {
+    const at = new Date(2026, 9, 14, 3, 0).getTime() / 1000;
+    const info = {
+      last_skip: "Work is at its limit",
+      last_skip_at: at,
+      health: { state: "skipped" as const, at, text: "Skipped: Work is at its limit", missed: 0 },
+      history: [{ at, trigger: "schedule" as const, skipped: "Work is at its limit", reason: "skipped_usage" }],
+    };
+    expect(S.lastResult(info, NOW)).toEqual({ tone: "muted", text: "Skipped today 03:00: Work is at its limit" });
+  });
+
   it("lastResult says how the last run went in a few words", () => {
     expect(S.lastResult({}, NOW)).toEqual({ tone: "muted", text: "Not run yet" });
     expect(S.lastResult({ last_error: "repo moved", last_status: "failed" }, NOW).tone).toBe("failed");

@@ -44,11 +44,34 @@ export function provLabel(name: string | null | undefined): string {
  * the clock (epoch seconds; default the real one). A future `ts` reads 0s. */
 export function relTime(ts: number, opts: { suffix?: string; now?: number } = {}): string {
   const suffix = opts.suffix ?? " ago";
-  const secs = Math.max(0, Math.floor((opts.now ?? Date.now() / 1000) - ts));
-  if (secs < 60) return secs + "s" + suffix;
-  if (secs < 3600) return Math.floor(secs / 60) + "m" + suffix;
-  if (secs < 86400) return Math.floor(secs / 3600) + "h" + suffix;
-  return Math.floor(secs / 86400) + "d" + suffix;
+  const [n, unit] = ladder((opts.now ?? Date.now() / 1000) - ts);
+  return n + unit + suffix;
+}
+
+/** The one step from seconds to s / m / h / d, rounded down. */
+function ladder(seconds: number): [number, "s" | "m" | "h" | "d"] {
+  const secs = Math.max(0, Math.floor(seconds));
+  if (secs < 60) return [secs, "s"];
+  if (secs < 3600) return [Math.floor(secs / 60), "m"];
+  if (secs < 86400) return [Math.floor(secs / 3600), "h"];
+  return [Math.floor(secs / 86400), "d"];
+}
+
+const known = (at: number | null | undefined): at is number => typeof at === "number" && Number.isFinite(at) && at > 0;
+
+/** How long something has waited, for a row: "now", "12 min", "1 h", "3 d";
+ * "" when not known. `since` in epoch seconds, `now` in ms. */
+export function sinceWords(since: number | null | undefined, now: number): string {
+  if (!known(since)) return "";
+  const [n, unit] = ladder(now / 1000 - since);
+  return unit === "s" ? "now" : n + { m: " min", h: " h", d: " d" }[unit];
+}
+
+/** The same for a screen reader: "12 minutes", "1 hour". */
+export function sinceSpoken(since: number | null | undefined, now: number): string {
+  if (!known(since)) return "";
+  const [n, unit] = ladder(now / 1000 - since);
+  return unit === "s" ? "less than a minute" : n + { m: " minute", h: " hour", d: " day" }[unit] + (n === 1 ? "" : "s");
 }
 
 /** Compact millisecond countdown ("2h 11m" / "~7m"), rounded to the nearest

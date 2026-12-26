@@ -58,7 +58,7 @@ export function finderRows(): (FinderRow & { state: HeadChip })[] {
   const { rows: manual } = orderedInstances(instances(), ui.order);
   const byTitle = new Map(manual.map((r) => [r.title, r]));
   const rows =
-    ui.railSort === "needs_you" ? inRailOrder([...byTitle.keys()], ui.railOrder).map((t) => byTitle.get(t)!) : manual;
+    ui.railSort !== "manual" ? inRailOrder([...byTitle.keys()], ui.railOrder).map((t) => byTitle.get(t)!) : manual;
   const self = queryClient.getQueryData<DevicesResponse>(["devices"])?.self?.host || "";
   return rows.map((inst) => {
     const ss = deriveSessionState(inst);
@@ -419,11 +419,11 @@ export function buildPaletteActions({ config, host, extensions }: PaletteSources
   // listed with the reason as its hint, never the Enter default, and
   // running it raises that reason as an error card.
   const { rows: manualRows } = orderedInstances(instances(), ui.order);
-  // Under the rail's "Needs you first" the Focus rows follow the rail as it is
-  // on screen (railOrder), not the drag order behind it.
+  // Under any order but the drag order the Focus rows follow the rail as it
+  // is on screen (railOrder), not the drag order behind it.
   const byTitle = new Map(manualRows.map((r) => [r.title, r]));
   const rows =
-    ui.railSort === "needs_you"
+    ui.railSort !== "manual"
       ? inRailOrder([...byTitle.keys()], ui.railOrder).map((t) => byTitle.get(t)!)
       : manualRows;
   const t = ui.focused;

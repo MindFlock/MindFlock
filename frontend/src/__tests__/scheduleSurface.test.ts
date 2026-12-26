@@ -62,13 +62,10 @@ function view(over: Partial<Parameters<typeof ScheduledTabView>[0]> = {}) {
 }
 
 describe("where Schedule opens from (T-019)", () => {
-  it("no upper-bar button (SPEC §5.1); until Incoming › Scheduled holds it, a ⋯ More row says how many scheduled runs failed", () => {
+  it("no upper-bar button and no ⋯ More row (SPEC §5.1, T-185): Incoming › Scheduled holds it", () => {
     expect(TOPBAR).not.toContain('id="schedule-btn"');
     expect(TOPBAR).not.toContain('id="flights-btn"');
-    expect(TOPBAR).toContain('...row("schedule", "Schedule", "schedule", "schedule", a.schedule),');
-    expect(TOPBAR).toContain('detail: failed > 0 ? failed + " failed" : undefined,');
-    expect(TOPBAR).toContain("schedFailing: failingSchedules(sched.templates, sched.status).length,");
-    expect(TOPBAR).toContain('schedule: () => openDialogFor("schedule"),');
+    expect(TOPBAR).not.toContain('row("schedule"');
   });
 
   it("opens on Alt+S (Incoming › Scheduled, SPEC §8.4.2), guarded like Alt+I / Alt+V, and nothing else takes Alt+S", () => {

@@ -118,6 +118,80 @@ within version 1.
 3. **Nothing is required.** Every call may be missing or `unsupported`;
    the page keeps a way to do the same thing without it.
 
+## The page's side
+
+`backend/web/static/mobile-bridge.js` (`window.MindFlockBridge`) is the only
+code on `/m` that touches `window.mfshell`. Every other file asks it, by cap:
+
+| Cap | Where the page uses it | Without it |
+|---|---|---|
+| `haptics` | a tap as a card's swipe crosses the line, success when a Yes lands, a warning when an answer fails (the stack and the session card) | `navigator.vibrate` where the browser has it; else nothing |
+| `scan` | Your computers › **Scan a code** (connect this iPhone to another computer) | the sheet says to scan the code on *Settings › Your phone* with the camera |
+| `computers` | Your computers › **Computers on this iPhone**; an answer-only phone's head chip | the page's own Your computers sheet (`mobile-computers.js`) |
+| `speech` | Dispatch's mic | the page's own speech recognition |
+| `shareIn` | shared text opens Dispatch with it in the box | the web manifest's `share_target` (`/m?text=…`) |
+| `follow` | a session's ⋯ › **Follow on the Lock Screen** | not offered; the page's own notifications stay |
+
+The install basics ride along: `mobile.webmanifest` (standalone, the icons,
+the share target) and, in Safari on an iPhone outside the app, a one-line
+**Open in the app** banner (`mindflock://computers`) that remembers *Not now*.
+
+## What the app tells the computer (notifications, T-157)
+
+Not part of `window.mfshell`: these are native calls the app makes with the
+phone's own sign-in (`Authorization: Bearer`), written down here so the
+computer's side can be checked against them. The pairing, the keys and the
+relay calls are `relay/CONTRACT.md` (push contract 3); this lists only what
+the contract leaves to the computer's own API.
+
+**The phone's word about push** (CONTRACT.md §2.7 and §4.1 say "through the
+computer's own API", T-153). The route is not named there yet; the app
+expects:
+
+| When | Call | Body |
+|---|---|---|
+| the relay registered this pairing (`200`) | `POST /api/mobile/push` | `{"registered": true, "proven": <the relay's proven>}` |
+| the phone will not take push for this pairing (row 2, 4 or a key beside `"push":"none"`) | `POST /api/mobile/push` | `{"push": "none"}` |
+
+A `200` means told; anything else is said again at the next launch.
+
+**The relay switch** (CONTRACT.md §6.4): every answer the computer gives a
+paired phone says whether the computer uses the relay. The app reads the
+`X-MindFlock-Relay` header (`on` / `off`), else a top-level JSON field
+`relay` (`"on"`, `"off"` or a boolean), and acts only when it differs from
+what it last heard: off unregisters (until `200`), on registers again.
+An answer saying neither changes nothing.
+
+**Signed out** (CONTRACT.md §2.8): a `401` whose JSON carries
+`"signed_out": true` drops that pairing on the phone, keys and all, with no
+call to the relay.
+
+**Answering from a notification**: the existing
+`POST /api/decisions/{card id}/{op}` with `{"note": "..."}` for a No. `op`
+is the card's own (`yes` / `no` by default). The app sends it only to an
+address the computer's signed hello lists, at most once per card, and shows
+the outcome on the notification:
+
+| The computer answers | The notification says |
+|---|---|
+| `200` | the answer's `outcome`, else "Sent to ethan-laptop: All good" |
+| no connection | "Couldn't reach ethan-laptop. Your answer was not sent." |
+| a timeout or a cut connection after sending | that it can't tell whether the answer arrived; it is not sent again |
+| `404` `gone` | the card was already answered or has gone; not sent |
+| `401` signed out | this iPhone was signed out; not sent |
+| other `4xx` | the computer's `error`, and that the answer was not sent |
+
+**The card in a sealed note** (CONTRACT.md §3, the `card` field of the
+message): the app reads `id` (required), `session.title`,
+`computer.name`, `headline`, `look_at.text`, `yes` and `no`
+(`{label, op, note_required}`), `outward` and `careful` (on the card or its
+`yes`) and `choice`; and from the message, `badge` and `thread`. A string
+may stand in for any `{text}`/`{title}`/`{name}` object. A card with three
+or more choices opens the app instead of offering buttons. Yes asks for
+Face ID (the phone's passcode) first on `k-permission`, `k-ship` and any
+`outward` or `careful` card. No is a text reply when the card's No needs a
+note. A note that does not open shows only "An agent needs you".
+
 ## Versioning
 
 `v` is the contract version. Within one version, calls and caps are only

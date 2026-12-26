@@ -131,9 +131,10 @@ describe("the groups", () => {
     expect(RL.laneWords({ autopilot: { ...run, state: "halted", reason: "pre-commit failed" } }, "commit")).toBe("Stopped: pre-commit failed");
   });
 
-  it("the count is the sessions on a route now (Needs you + Working), the tab's number", () => {
+  it("the count is the sessions on a route now (Needs you + Working); the tab carries Running by itself's own count", () => {
     expect(RL.runningCount(groups)).toBe(3);
-    expect(code("components/routes/RoutesPage.tsx")).toContain("runningCount(useRunning())");
+    // T-184: the tab's number is the rows on Running by itself still going.
+    expect(code("components/routes/RoutesPage.tsx")).toContain("const running = unattended ? liveCount(unattended.rows) : null;");
   });
 
   it("today starts at local midnight", () => {

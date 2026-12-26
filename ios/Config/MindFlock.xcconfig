@@ -18,9 +18,14 @@ MF_BUNDLE_ID = ai.mindflock.app
 MF_DISPLAY_NAME = MindFlock
 
 // The push relay (relay/CONTRACT.md §4: must be changeable, so a self-built
-// app can use its own relay). Not deployed yet; only T-157 calls it.
+// app can use its own relay). Not deployed yet; T-157 calls it.
 // ($() keeps xcconfig from reading the // as a comment.)
 MF_PUSH_RELAY_URL = https:/$()/push.mindflock.ai
+
+// Which Apple push service the app's address belongs to (aps-environment in
+// Config/MindFlock.entitlements; relay/CONTRACT.md §4.1 "env"). An App Store or
+// TestFlight export turns it into production by itself.
+MF_APS_ENVIRONMENT = development
 
 MARKETING_VERSION = 1.0
 CURRENT_PROJECT_VERSION = 1

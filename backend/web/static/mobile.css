@@ -4353,6 +4353,77 @@ html.v1 #home-note { margin: var(--s2) var(--s3) 0; border-color: var(--hair); }
 }
 .v1-go:active { filter: brightness(0.92); }
 
+/* While you were away (SPEC §6.4.1, T-183): above the block after an
+   absence, the desktop's four numbers, each a button that opens its filter.
+   Neutral: no colour, no fill. */
+.v1-away {
+  margin: 0 0 var(--s3);
+  padding: 10px 12px 12px;
+  border: 1px solid var(--hair);
+  border-radius: var(--r12);
+  background: var(--panel);
+}
+.v1-away-head { display: flex; align-items: center; gap: var(--s2); }
+.v1-away-t { flex: 1 1 auto; margin: 0; display: flex; align-items: baseline; gap: var(--s2); font-size: 15px; color: var(--text); }
+.v1-away-t b { font-weight: var(--fw-semibold); }
+.v1-away-when { color: var(--muted); font-size: 13px; }
+.v1-away-x {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  margin: -6px -6px -6px 0;
+  border: 0;
+  border-radius: var(--r8);
+  background: transparent;
+  color: var(--muted);
+  touch-action: manipulation;
+}
+.v1-away-nums { display: grid; grid-template-columns: 1fr 1fr; gap: var(--s2); margin-top: var(--s2); }
+.v1-away-n {
+  min-height: 44px;
+  padding: 6px 10px;
+  border: 1px solid var(--hair);
+  border-radius: var(--r8);
+  background: var(--bg);
+  color: var(--text);
+  font-size: 13px;
+  text-align: left;
+  touch-action: manipulation;
+}
+.v1-away-n b { font-size: 16px; font-weight: var(--fw-semibold); }
+.v1-away-n:active, .v1-away-x:active { background: color-mix(in srgb, var(--bg) 88%, var(--text)); }
+.v1-away-n:focus-visible, .v1-away-x:focus-visible, .v1-away-open:focus-visible { outline: none; box-shadow: var(--focus-ring); }
+.v1-away-lead { margin: 0 var(--s1) var(--s3); color: var(--muted); font-size: 14px; }
+.v1-away-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  column-gap: var(--s3);
+  row-gap: 2px;
+  align-items: center;
+  min-height: 56px;
+  margin: 0 0 var(--s2);
+  padding: 10px var(--s3);
+  border-radius: var(--r12);
+  background: var(--panel);
+}
+.v1-away-row .v1-name { grid-column: 1; }
+.v1-away-row .v1-line { grid-column: 1; grid-row: 2; }
+.v1-away-open {
+  grid-column: 2;
+  grid-row: 1 / span 2;
+  min-height: 36px;
+  padding: 0 14px;
+  border: 1px solid var(--hair);
+  border-radius: var(--r8);
+  background: var(--bg);
+  color: var(--text);
+  font-size: 14px;
+  touch-action: manipulation;
+}
+
 .v1-group { margin: 0 0 var(--s2); }
 .v1-group-head { margin: var(--s4) var(--s1) var(--s2); font-size: var(--fs-md); font-weight: var(--fw-medium); color: var(--muted); }
 

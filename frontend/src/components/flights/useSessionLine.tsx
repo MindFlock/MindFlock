@@ -46,7 +46,7 @@ import { useQuery } from "@tanstack/react-query";
 import type { Instance } from "../../api/types";
 import { toast } from "../../lib/toast";
 import { optimistic, optimisticDelete, stopToOpen, withSteps, withoutSteps } from "../../lib/flightOptimism";
-import { FIX_LEADS, isShown, newStep, planFromSteps, repeatLines, type Flight, type IntakeDefault, type IntakeSourceRef, type SubjectKind, type FlightPlan, type FlightStartOn, type FlightRow, type FlightStep, type StepKindDef, type StepRunState } from "../../lib/flights";
+import { FIX_LEADS, isShown, newStep, planFromSteps, repeatLines, type Flight, type IntakeDefault, type IntakeSourceRef, type SubjectKind, type FlightPlan, type FlightStartOn, type FlightRow, PICKED_STARTS_ON, type FlightStep, type StepKindDef, type StepRunState } from "../../lib/flights";
 import { LOOP_AGENT, atHaltPoint, drawnCanvas, findNode, firstStepOf, loopBackTo, loopChoices, loopSlotAfter, loopStepTo, reasonAfterTitle, receiptOf, sessionDiagram, type DiagramNode, type LoopChoice } from "../../lib/flightDiagram";
 import {
   dropGroup,
@@ -674,12 +674,13 @@ export function useSessionLine(title: string, src: LineSource, opts: SessionLine
 
   /** A saved route started on this line with no route on it: where an
    * earlier run of it here stopped part way, a menu says where it carries on
-   * (lib/routeStart); else it is built to wait for ▶ Run, as always.
+   * (lib/routeStart); else it starts at once — a person picked it (SPEC
+   * §7.2) — or waits for ▶ Run while "Picked routes wait for Run" is on.
    * `choose`: the route's stops to pick the one it starts at ("Start at…"). */
   const startOnLine = (plan: Pick<FlightPlan, "id" | "name"> & { steps?: FlightStep[] }, how: { choose?: boolean; el?: Element | null } = {}) =>
     startSavedRoute({ ...plan, steps: plan.steps || plans.find((p) => p.id === plan.id)?.steps || [] }, title, {
       ...how,
-      normal: () => takeOff({ plan_id: plan.id, title, start_on: NEW_ROUTE_STARTS_ON }),
+      normal: () => takeOff({ plan_id: plan.id, title, start_on: PICKED_STARTS_ON }),
     });
 
   const flyFlyway = async (plan: FlightPlan, how: { choose?: boolean; el?: Element | null } = {}) => {

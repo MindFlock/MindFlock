@@ -17002,6 +17002,94 @@ body:has(.mf-bottom-bar) #incoming-page.inc-page {
   min-width: 0;
   cursor: auto;
 }
+/* Routes › Running by itself (RunningByItself.tsx) — prefix rbi-, on top of
+ * RunningList's rl- rows. Tokens only (styles/tokens.css). Colour only in
+ * the status icons and in the one amber line that says a route will send
+ * work out by itself (SPEC §7.2). */
+
+.rbi-top {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--s3);
+}
+
+.rbi-off {
+  color: var(--text);
+}
+
+/* One line: logo · name · what (+ next) · state · the button. */
+.rbi-head {
+  display: grid;
+  grid-template-columns: 16px minmax(0, 160px) minmax(0, 1fr) 16px auto;
+  align-items: center;
+  gap: var(--s3);
+  min-height: 44px;
+  padding: 0 var(--s3);
+}
+
+.rbi-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 500;
+  color: var(--text);
+}
+
+.rbi-what {
+  display: flex;
+  align-items: baseline;
+  gap: var(--s2);
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+}
+.rbi-what > * {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.rbi-sub {
+  flex: none;
+  max-width: 40%;
+  color: var(--text);
+}
+.rbi-line {
+  color: var(--muted);
+  font-size: var(--fs-sm);
+}
+
+.rbi-next {
+  flex: none;
+  color: var(--muted);
+  font-size: var(--fs-sm);
+}
+/* The next stop sends work out without asking: amber, the one warm word. */
+.rbi-next.rbi-out {
+  color: var(--attn);
+}
+
+.rbi-act {
+  justify-self: end;
+}
+
+/* A stopped row stays on the page, quieter, with Start again. */
+.rbi-stopped .rbi-name,
+.rbi-stopped .rbi-sub {
+  color: var(--muted);
+}
+
+/* RunningList's row on this page: the button at the head's right end and
+ * the next line under it. */
+.rbi .rl-head > .rl-extra {
+  grid-column: 5;
+  justify-self: end;
+}
+.rbi-note {
+  padding: 0 var(--s3) var(--s2) calc(var(--s3) + 16px + var(--s3));
+  margin-top: calc(-1 * var(--s1));
+}
 /* The Routes page (RoutesPage.tsx) — prefix rp-. Tokens only (styles/tokens.css).
  *
  * The page is the body grid's second column, where #grid and #sky-view sit
@@ -27365,6 +27453,202 @@ span.acct-grip {
     padding: var(--s3) var(--s4);
   }
 }
+/* What moved (WhatMoved.tsx, SPEC §14.4): the rows of a ui/Dialog M, and the
+   one pulse its "Show me" puts on the places row 1 names. */
+
+.wm-rows {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: var(--s3);
+}
+
+.wm-row {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--s3);
+  font-size: var(--fs-md);
+  color: var(--text);
+}
+
+/* The icon's tile: neutral, like every icon that is not a state. */
+.wm-ic {
+  flex: none;
+  width: 28px;
+  height: 28px;
+  border-radius: var(--r8);
+  display: grid;
+  place-items: center;
+  background: var(--panel-2);
+  color: var(--text);
+}
+
+.wm-text {
+  padding-top: var(--s1);
+  line-height: 1.45;
+}
+
+/* Show me: one accent ring that fades, like the bell's flash. */
+.wm-pulse {
+  animation: wm-pulse 1.6s ease-out 1;
+}
+
+@keyframes wm-pulse {
+  0%,
+  35% {
+    box-shadow: 0 0 0 2px var(--accent);
+  }
+
+  100% {
+    box-shadow: 0 0 0 0 transparent;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .wm-pulse {
+    animation: none;
+    box-shadow: 0 0 0 2px var(--accent);
+  }
+}
+/* While you were away (AwayStrip.tsx; SPEC §6.4.1). Neutral: no colour but
+   the status icons; the lit filter wears the accent ring. */
+
+/* ---- the strip above the Needs you head ---------------------------------------- */
+.mf-away {
+  position: relative;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--s2) var(--s3);
+  margin: 0 0 var(--s4);
+  padding: var(--s3) 40px var(--s3) var(--s4);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--panel);
+  font-size: var(--fs-sm);
+  color: var(--text);
+}
+.dc-main-col > .mf-away,
+.dc-main-col > .mf-away-list {
+  max-width: 720px;
+  margin-left: auto;
+  margin-right: auto;
+}
+.mf-away-nums {
+  /* A line of its own: the four numbers side by side. */
+  flex: 1 1 100%;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s2);
+  min-width: 0;
+}
+.mf-away-t {
+  flex: none;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 var(--s2);
+  line-height: 1.3;
+}
+.mf-away-t > b {
+  font-weight: var(--fw-semibold);
+}
+.mf-away-when {
+  color: var(--muted);
+  font-size: var(--fs-xs);
+}
+.mf-away-n {
+  white-space: nowrap;
+}
+.mf-away-n > b {
+  font-size: var(--fs-sm);
+  font-weight: var(--fw-semibold);
+}
+.mf-away-n.is-on {
+  border-color: var(--accent);
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+/* ✕ in the top right corner at every width (the tooltip's host draws no box). */
+.mf-away .mf-away-x {
+  position: absolute;
+  top: var(--s3);
+  right: var(--s2);
+}
+
+/* ---- a filter's rows -------------------------------------------------------------- */
+.mf-away-list {
+  display: flex;
+  flex-direction: column;
+}
+.mf-away-lead {
+  margin: 0 0 var(--s3);
+  color: var(--muted);
+  font-size: var(--fs-sm);
+}
+.mf-away-row {
+  display: flex;
+  align-items: center;
+  gap: var(--s3);
+  min-height: 40px;
+  padding: var(--s2) var(--s3);
+  border-bottom: 1px solid var(--hair);
+  font-size: var(--fs-sm);
+}
+.mf-away-row:first-of-type {
+  border-top: 1px solid var(--hair);
+}
+.mf-away-mark {
+  display: inline-flex;
+  flex: none;
+}
+.mf-away-name {
+  flex: none;
+  max-width: 40%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: var(--fw-semibold);
+}
+.mf-away-ago {
+  flex: none;
+  color: var(--muted);
+  font-size: var(--fs-xs);
+}
+.mf-away-short {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--muted);
+}
+.mf-away-open {
+  flex: none;
+}
+
+/* ---- the line in the lower bar's middle on Terminals --------------------------------- */
+.mf-away-line {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 100%;
+  font-size: var(--fs-xs);
+  white-space: nowrap;
+  color: var(--text);
+}
+.mf-away-line > b {
+  font-weight: var(--fw-semibold);
+}
+.mf-away-line > .mf-away-when {
+  margin-right: 2px;
+}
+.mf-away-line .mf-away-n > b {
+  font-size: var(--fs-xs);
+}
+.mf-away-line .mf-away-x {
+  margin-left: 0;
+}
 /* Reports (components/reports; SPEC §5.8) — prefix rpt-. Tokens only
  * (styles/tokens.css): no colour of its own. Charts are greys mixed from
  * --text; the strongest grey is the current week or the picked item; amber
@@ -37226,6 +37510,17 @@ button.stagechip.bgchip.bg-stuck:focus-visible {
 
 .inst .row-l2 > .lineage.rename-taken {
   color: var(--danger);
+}
+
+/* Since when, at line 2's right end (./Since): 11 px, tabular, muted. It
+   never shrinks: the ask or task before it takes the ellipsis. */
+.inst .row-l2 > .row-since {
+  flex: none;
+  margin-left: auto;
+  padding-left: var(--s2);
+  font-size: var(--fs-micro);
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
 }
 
 /* --- Compact density (30 px, one line) ----------------------------------- */

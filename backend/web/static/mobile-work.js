@@ -376,6 +376,8 @@ var MindFlockWork = (function () {
   };
   function H() { return W && W.MindFlockHome; }
   function ST() { return W && W.MindFlockStack; }
+  // The iPhone app's haptics (mobile-bridge.js); nothing without them.
+  function buzz(kind) { var B = W && W.MindFlockBridge; if (B && typeof B.haptic === "function") B.haptic(kind); }
   function hook(name) { var f = S.hooks[name]; return typeof f === "function" ? f : function () {}; }
   function nameOf(title) { return hook("name")(title) || bare(title); }
   function el(tag, cls, text) {
@@ -666,7 +668,10 @@ var MindFlockWork = (function () {
     if (count > 1) head.appendChild(el("span", "wk-card-more", (count - 1) + " more after this"));
     card.appendChild(head);
     card.appendChild(el("p", "wk-hl", str(c.headline)));
-    if (c.look_at && c.look_at.text) card.appendChild(el("p", "wk-look", "Look at: " + str(c.look_at.text)));
+    // Not when it says nothing the headline does not (a failed stop's reason).
+    var st0 = ST();
+    var look = st0 && st0.lookAtText ? st0.lookAtText(c) : str(c.look_at && c.look_at.text);
+    if (look) card.appendChild(el("p", "wk-look", "Look at: " + look));
     var st = ST();
     var chk = st && st.checksLine ? st.checksLine(c.review) : null;
     if (chk) card.appendChild(el("p", "wk-look" + (chk.bad ? " wk-bad" : ""), chk.text));
@@ -777,6 +782,8 @@ var MindFlockWork = (function () {
       var st = ST();
       var word = st && st.word ? st.word(label) : label;
       if (res.status >= 200 && res.status < 300 && j.ok !== false) {
+        var yf = face(c);
+        buzz(yf.yes && yf.yes.op === op ? "success" : "tap");
         S.noteFor = "";
         if (j.open && str(j.open) !== S.title) { hook("open")(str(j.open)); return; }
         // The card leaves this page; what came of it stays as a line until
@@ -791,6 +798,7 @@ var MindFlockWork = (function () {
       if (res.status === 400 && j.code === "note_required") { S.noteFor = str(c.id); S.say = { id: c.id, text: str(j.error) }; paintSession(true); focusNote(); return; }
       if (res.status === 404 && j.code === "gone") { S.say = null; readDecisions(); return; }
       if (res.status === 403 && j.code === "answer_only") { S.answerOnly = true; S.noteFor = ""; }
+      buzz("warning");
       S.say = { id: c.id, text: res.status === 0 ? "Couldn\u2019t reach your computer. Nothing was sent." : (str(j.error) || "That did not go through.") };
       paintSession(true);
     });
@@ -1265,6 +1273,10 @@ var MindFlockWork = (function () {
   return {
     mount: mount, session: session, openNew: openNew, closeNew: closeNew, notices: notices, noticesSig: noticesSig,
     tick: tick,
+    // This phone's rights (T-154): null until known, then true when it may
+    // only answer; whenPhone(fn) calls fn(answerOnly) once they are known.
+    answerOnly: function () { return S.answerOnly; },
+    whenPhone: function (fn) { readPhone(function () { fn(!!S.answerOnly); }); },
     // the pure rules, for the tests
     lineOfFlight: lineOfFlight, lineOfRow: lineOfRow, stepWord: stepWord, sentence: sentence, stopActions: stopActions,
     stopGlyph: stopGlyph, foldTone: foldTone, moveNotices: moveNotices, moveOf: moveOf, sameComputer: sameComputer, switchNotices: switchNotices,

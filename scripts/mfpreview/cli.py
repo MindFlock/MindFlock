@@ -310,6 +310,7 @@ def cmd_shot(a) -> int:
             clicks=a.click or (),
             keep_popups=a.keep_popups,
             first_run=not scenarios.get(scenario).get("onboarded", True),
+            updating=bool(scenarios.get(scenario).get("updating")),
         )
     except PreviewError as err:
         print("preview: %s" % err, file=sys.stderr)

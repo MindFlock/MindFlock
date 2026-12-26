@@ -79,7 +79,8 @@ export const FEATURE_TIPS: readonly FeatureTip[] = [
     text: "This switches the session list to Needs you first: sessions waiting on you rise to the top.",
     anchor: "#rail-sort-toggle",
     tryLabel: "Switch order",
-    used: (w) => w.railSort === "needs_you",
+    // The fleet order (the default) already puts them first.
+    used: (w) => w.railSort !== "manual",
   },
   {
     id: "queue",

@@ -245,14 +245,16 @@ describe("the lower bar: the loop, then Terminals ▾, then the open view's cont
     expect(tabKeyTarget("a", 0, 4)).toBeNull();
   });
 
-  it("Terminals ▾ is Panes on screen: Auto · 1 · 2 · 4 · 9, the one on screen checked", () => {
+  it("Terminals ▾ is Panes on screen: Auto · up to 4 · 1 · 2 · 3 · 4 · 6 · small panes · 9 · small panes, the one on screen checked", () => {
     const choose = vi.fn();
-    const rows = paneEntries("4", choose);
-    expect(rows.map((r) => r.label)).toEqual(["Auto", "1", "2", "4", "9"]);
-    expect(rows.map((r) => r.checked)).toEqual([false, false, false, true, false]);
-    expect(rows[4].detail).toBe("small panes");
+    const rows = paneEntries("9", choose);
+    expect(rows.map((r) => r.label)).toEqual(["Auto", "1", "2", "3", "4", "6", "9"]);
+    expect(rows.map((r) => r.detail)).toEqual(["up to 4", undefined, undefined, undefined, undefined, "small panes", "small panes"]);
+    expect(rows.map((r) => r.checked)).toEqual([false, false, false, false, false, false, true]);
     rows[0].onSelect!();
     expect(choose).toHaveBeenCalledWith("auto");
+    rows[6].onSelect!();
+    expect(choose).toHaveBeenCalledWith("9");
   });
 
   it("is fixed under the upper bar; counts are neutral and the open tab's line is the only accent", () => {

@@ -21,11 +21,12 @@
  * The views moved to the lower bar (LowerBar.tsx); usage and memory to the
  * bottom bar (T-018); the theme toggle, Shared files, Prompts, Recently
  * closed, Favorites, an update that is ready and the windows of their own
- * into ⋯ More (`moreEntries`). Router is the top box's job (T-020) and keeps
- * Alt+P; Ideas keeps its palette row until Your list holds it. Schedule keeps
- * Alt+S and, until Incoming › Scheduled holds it (T-053), a row of ⋯ that
- * says how many scheduled runs failed (the old Schedule button was the only
- * place that said so). */
+ * into ⋯ More (`moreEntries`). The 0.x doors left the bar, ⋯ and the
+ * shortcut sheet (T-185, SPEC §8 "What moved"): the Router is the top box's
+ * job (T-020) and keeps Alt+P; Ideas are a section of Your list (Needs you ›
+ * Your list, Alt+T); Schedule is Incoming › Scheduled (the lower bar's loop,
+ * Alt+S), whose tab says how many runs failed. One-click Scheduled and Ideas
+ * come back only as Layout switches that start off (SPEC §12.0). */
 
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { useUi } from "../state/store";
@@ -55,8 +56,6 @@ import { Tooltip } from "./ui/Tooltip";
 import { usePopouts } from "../lib/popout";
 import { poppedOutEntries, poppedOutMenuEntries } from "./PoppedOutMenu";
 import { useHubUi } from "../lib/hub";
-import { useScheduleStatus } from "../lib/useScheduleStatus";
-import { failingSchedules } from "../lib/templates";
 import { IdeasItem, IDEAS_ITEM_ID, ScheduledItem, SCHEDULED_ITEM_ID, VersionItem, VERSION_ITEM_ID } from "./bars/items/optional/OptionalBarItems";
 import "./TopBar.css";
 
@@ -140,8 +139,6 @@ export function useUpdateReady(): string {
 export type MoreState = {
   /** A downloaded app update's version ("" when none). */
   update: string;
-  /** Scheduled templates whose last run failed. */
-  schedFailing?: number;
   /** The sessions and views in windows of their own, as ui/Menu entries
    * (empty when none: no row). */
   windows: MenuEntry[];
@@ -154,7 +151,6 @@ export type MoreState = {
 
 export type MoreActions = {
   restartToUpdate: () => void;
-  schedule?: () => void;
   sharedFiles: () => void;
   prompts: () => void;
   recent: () => void;
@@ -199,14 +195,6 @@ export function moreEntries(s: MoreState, a: MoreActions): MenuEntry[] {
     row("recent", "Recently closed", "restart", "reopen", a.recent),
     row("favorites", "Favorites", "pin", null, a.favorites)
   );
-  // Until Incoming › Scheduled holds it (T-053): Schedule, and what failed.
-  if (a.schedule) {
-    const failed = s.schedFailing || 0;
-    out.push({
-      ...row("schedule", "Schedule", "schedule", "schedule", a.schedule),
-      detail: failed > 0 ? failed + " failed" : undefined,
-    });
-  }
   out.push(
     { kind: "group" },
     row("theme", s.light ? "Dark theme" : "Light theme", "moon", "theme", a.theme)
@@ -223,11 +211,9 @@ function MoreMenu({ light }: { light: boolean }) {
   const aliases = useUi((s) => s.aliases);
   const popped = poppedOutEntries(titles, views, (t) => aliases[t] || t);
   const openDialogFor = useUi((s) => s.openDialogFor);
-  const sched = useScheduleStatus();
   const entries = moreEntries(
     {
       update,
-      schedFailing: failingSchedules(sched.templates, sched.status).length,
       // The submenu lists them without the menu's own group head.
       windows: poppedOutMenuEntries(popped).slice(1),
       windowCount: popped.length,
@@ -236,7 +222,6 @@ function MoreMenu({ light }: { light: boolean }) {
     },
     {
       restartToUpdate: () => void updateBridge()?.install?.(),
-      schedule: () => openDialogFor("schedule"),
       sharedFiles: () => useHubUi.getState().toggle(),
       prompts: () => openDialogFor("prompts"),
       recent: () => openDialogFor("recent"),

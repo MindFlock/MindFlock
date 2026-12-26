@@ -324,7 +324,7 @@ function stop(e: MouseEvent) {
   e.stopPropagation();
 }
 
-type RowProps = {
+export type RowProps = {
   item: RunItem;
   inst: Instance | undefined;
   open: boolean;
@@ -333,9 +333,14 @@ type RowProps = {
   primary: boolean;
   instances: readonly Instance[];
   plans: readonly FlightPlan[] | null | undefined;
+  /** Running by itself (RunningByItself, T-184): its End route button, at
+   * the row's right end (inside the actions while the row is open). */
+  extra?: ReactNode;
+  /** …and the line under the head: what happens next. */
+  note?: ReactNode;
 };
 
-function RunRow({ item, inst, open, onToggle, primary, instances, plans }: RowProps) {
+export function RunRow({ item, inst, open, onToggle, primary, instances, plans, extra, note }: RowProps) {
   const kinds = useFlightKinds().data;
   const wordSet = useCardWordSet();
   const served = useServerCards();
@@ -398,16 +403,23 @@ function RunRow({ item, inst, open, onToggle, primary, instances, plans }: RowPr
         {!open && item.group === "finished" && <span className="rl-when">{finishedWords(item.finished)}</span>}
         {!open && item.group === "working" && <Icon name="st-working" size={16} label="Working" />}
         {!open && item.group === "finished" && <Icon name="st-landed" size={16} label="Finished" />}
+        {!open && extra && (
+          <span className="rl-extra" onClick={stop}>
+            {extra}
+          </span>
+        )}
         {open && (
           <span className="rl-acts" onClick={stop}>
             {item.group === "finished" && <RunAgainButton flight={item.flight} />}
             <Button size="sm" variant="quiet" onClick={() => openIt(item.title)}>
               Open
             </Button>
+            {extra}
           </span>
         )}
         <Icon name={open ? "chev-u" : "chev-d"} size={12} className="rl-chev" />
       </div>
+      {note}
       {!open && item.group === "needs" && (
         <div className="rl-body">
           {item.card && (

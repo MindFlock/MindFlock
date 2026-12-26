@@ -15,7 +15,7 @@ const F = await import("../lib/flights");
 const T = await import("../lib/templates");
 const { formFromTemplate, templateBody } = await import("../components/dialogs/TemplatesDialog");
 const { ScheduleWhen } = await import("../components/dialogs/TemplateEditor");
-const { planWithSkip, planWithWhen } = await import("../components/dialogs/TemplatesDialog");
+const { planWithSkip, planWithWhen, planWithUsageSkip } = await import("../components/dialogs/TemplatesDialog");
 
 const NOW = new Date(2026, 9, 15, 9, 0);
 
@@ -97,5 +97,33 @@ describe("schedule check + spread", () => {
       runs_on: "",
     };
     expect(T.templateScheduleLine(CHECKED, status, NOW)).toContain("starting now");
+  });
+});
+
+describe("Skip when usage is over rides along every save (T-187)", () => {
+  it("a 0.24 schedule's form saves no usage_skip", () => {
+    expect(F.scheduleOfWhen(F.whenFormOf({ at: "03:00", days: "daily" }))).toEqual({ at: "03:00", days: "daily" });
+  });
+
+  it("the route editor's form keeps it", () => {
+    const w = F.whenFormOf({ at: "03:00", days: "daily", usage_skip: 80 });
+    expect(F.scheduleOfWhen({ ...w, at: "04:00" })).toEqual({ at: "04:00", days: "daily", usage_skip: 80 });
+  });
+
+  it("the setup editor's save keeps it", () => {
+    const f = formFromTemplate({ name: "nightly", repo_path: "/r", prompt: "p", schedule: { at: "03:00", days: "daily", usage_skip: 80 } });
+    const got = templateBody({ ...f, at: "04:00" }, null, [], "nightly", NOW);
+    expect("body" in got && got.body.schedule).toEqual({ at: "04:00", days: "daily", usage_skip: 80 });
+  });
+
+  it("the row's switch sets and clears it on a setup and on a route", () => {
+    const t = { name: "n", schedule: { at: "03:00", days: "daily" as const } };
+    expect(T.withScheduleFlags(t, { usage_skip: 80 }).schedule).toEqual({ at: "03:00", days: "daily", usage_skip: 80 });
+    expect(T.withScheduleFlags({ ...t, schedule: { ...t.schedule, usage_skip: 80 } }, { usage_skip: 0 }).schedule).toEqual({ at: "03:00", days: "daily" });
+    const plan = { id: "p", name: "Nightly", trigger: { kind: "schedule", schedule: { at: "09:00", days: "daily" }, paused: false }, steps: [] } as never;
+    const on = planWithUsageSkip(plan, 80);
+    expect(on.trigger.schedule).toEqual({ at: "09:00", days: "daily", usage_skip: 80 });
+    expect(planWithUsageSkip(on, 0).trigger.schedule).toEqual({ at: "09:00", days: "daily" });
+    expect(planWithWhen(on, { ...F.whenFormOf({ at: "09:00", days: "daily" }), at: "10:00" })!.trigger.schedule).toEqual({ at: "10:00", days: "daily", usage_skip: 80 });
   });
 });

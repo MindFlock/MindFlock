@@ -315,12 +315,13 @@ describe("inRailOrder — Ctrl+K N walks down the rail as shown", () => {
   });
 });
 
-describe("RailSortToggle — the filter row's order control", () => {
-  it("renders Manual from the store's initial state (no stored choice)", () => {
+describe("RailSortToggle — Sort ▾, the head's order control (T-182)", () => {
+  it("renders the fleet order from the store's initial state (no stored choice), as a menu button", () => {
     const html = renderToString(createElement(RailSortToggle));
     expect(html).toContain('id="rail-sort-toggle"');
-    expect(html).toContain('aria-pressed="false"');
-    expect(html).toContain("Order: Manual");
+    expect(html).toContain('aria-haspopup="menu"');
+    expect(html).toContain("Order: What waits on you first");
+    expect(html).not.toContain(" on\"");
     expect(html).toContain('data-icon="sort"');
   });
 });
@@ -335,10 +336,15 @@ describe("the wiring", () => {
     expect(has(SIDEBAR, "onPointerLeave={() => setOverList(false)}")).toBe(true);
     expect(has(SIDEBAR, "return railKeys.filter((k) => byKey.has(k)).map((k) => byKey.get(k)!);")).toBe(true);
   });
-  it("Manual is the default, kept beside the drag order in this browser", () => {
-    expect(has(STORE, 'railSort: normRailSort(load<string>("mf_rail_sort", "manual", false)),')).toBe(true);
+  it("the fleet order is the default; a saved 0.24 choice (manual, needs_you) stays itself, in this browser", () => {
+    expect(has(STORE, "railSort: loadRailSort(),")).toBe(true);
+    expect(has(STORE, 'const v = load<string | null>("mf_rail_sort", null, false);')).toBe(true);
+    expect(has(STORE, 'return v === "name" || v === "project" || v === "manual" || v === "needs_you" ? v : "fleet";')).toBe(true);
   });
-  it("Ctrl+K N walks the rail as shown under Needs you first", () => {
-    expect(has(NEEDS, 'return ui.railSort === "needs_you" ? inRailOrder(titles, ui.railOrder) : titles;')).toBe(true);
+  it("Needs you first still runs 0.24's step, frozen as it was", () => {
+    expect(has(SIDEBAR, 'mode: ui.railSort === "needs_you" ? "needs_you" : "manual",')).toBe(true);
+  });
+  it("Ctrl+K N walks the rail as shown under any order but the drag order", () => {
+    expect(has(NEEDS, 'return ui.railSort !== "manual" ? inRailOrder(titles, ui.railOrder) : titles;')).toBe(true);
   });
 });

@@ -233,3 +233,52 @@ def test_a_lane_route_arms_the_lane_through_its_own_route(api, monkeypatch, rout
     assert seen["title"] == "sess" and seen["plan_id"] == route
     assert out["flight"] is None and out["route"] == route and out["from"] == old["id"]
     assert F.get(old["id"])["state"] == "cancelled"
+
+
+# ---- Settings › Experimental "Picked routes wait for Run" (T-184) ---------------
+
+
+def _wait_run(monkeypatch, on: bool):
+    from backend.web.core import experimental
+
+    monkeypatch.setattr(
+        experimental, "is_on", lambda eid: on and eid == "wait-run", raising=True
+    )
+
+
+def test_a_picked_route_starts_at_once_while_wait_for_run_is_off(api, monkeypatch):
+    _wait_run(monkeypatch, False)
+    _ship, docs = _plans()
+    r = api.post("/api/flights/switch", json={"title": "sess", "plan_id": docs["id"]})
+    assert r.status_code == 202, r.text
+    f = r.json()["flight"]
+    assert f["state"] == "running" and f["start_on"] == "now"
+
+
+def test_a_picked_route_waits_for_run_while_the_switch_is_on(api, monkeypatch):
+    _wait_run(monkeypatch, True)
+    ship, docs = _plans()
+    old = _on_ship_it(ship)
+    r = api.post("/api/flights/switch", json={"title": "sess", "plan_id": docs["id"]})
+    assert r.status_code == 202, r.text
+    f = r.json()["flight"]
+    # Built and waiting on its session: nothing ran, Run takes it off.
+    assert f["state"] == "ready" and f["start_on"] == "run"
+    assert F.get(old["id"])["state"] == "cancelled"
+    took = api.post("/api/flights/%s/run" % f["id"], json={})
+    assert took.status_code in (200, 202), took.text
+    assert F.get(f["id"])["state"] == "running"
+
+
+def test_picked_is_the_servers_call_on_every_start(monkeypatch):
+    _wait_run(monkeypatch, False)
+    assert F.normalize_start_on("picked") == "now"
+    _wait_run(monkeypatch, True)
+    assert F.normalize_start_on("picked") == "run"
+    # Never stored: a flight's own start_on stays one of START_ON.
+    assert "picked" not in F.START_ON
+    # The other values are as they were.
+    assert F.normalize_start_on(None) == "now"
+    assert F.normalize_start_on("prompt") == "prompt"
+    with pytest.raises(F.FlightError):
+        F.normalize_start_on("later")

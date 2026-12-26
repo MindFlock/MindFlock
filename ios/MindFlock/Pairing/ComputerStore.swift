@@ -15,7 +15,7 @@ final class ComputerStore {
     private let defaults: UserDefaults
     private let currentKey: String
 
-    init(store: SecretStore, prefix: String = (Bundle.main.bundleIdentifier ?? "MindFlock"),
+    init(store: SecretStore, prefix: String = Shared.appID,
          defaults: UserDefaults = .standard) {
         self.store = store
         self.prefix = prefix
@@ -96,6 +96,20 @@ final class ComputerStore {
         try? store.delete(service: pushService, account: id)
         try? store.delete(service: computerService, account: id)
         if currentID == id { currentID = nil }
+    }
+
+    /// A launch that finds no app-group state (a new install, or a reinstall:
+    /// iOS keeps Keychain items and deletes the app group) deletes every
+    /// pairing and push key left in the Keychain, but keeps the phone uid
+    /// (relay/CONTRACT.md §2.9, `e2e.phone_first_launch`). No unregister is
+    /// sent for them: the computer replaces the old pairing at the next one.
+    func wipeForFirstLaunch() {
+        for service in [computerService, credentialService, pushService] {
+            for id in (try? store.accounts(service: service)) ?? [] {
+                try? store.delete(service: service, account: id)
+            }
+        }
+        currentID = nil
     }
 
     var currentID: String? {
