@@ -509,6 +509,38 @@ def claim_slots(
     return to_fire, new_runs
 
 
+def arm_saved(
+    rows: List[dict], path: Optional[str] = None, now: Optional[float] = None
+) -> None:
+    """A schedule was just saved by the person: it counts from this moment,
+    not from the loop's next pass. That pass comes up to :data:`TICK_SECONDS`
+    later (more across a restart), so a run due in between was before its own
+    arming and never started, with nothing said. Only arms, never fires; an
+    unchanged schedule is left alone. Never raises (the pass still arms)."""
+    try:
+        now = time.time() if now is None else now
+        with _writing(path):
+            data = read_json(path or runs_path(), {}, expect=dict)
+            got = data.get("runs")
+            runs = dict(got) if isinstance(got, dict) else {}
+            changed = False
+            for row in rows:
+                key = _key(row.get("name"))
+                sched = schedule_or_none(row.get("schedule"))
+                if not key or not sched:
+                    continue
+                sig = signature(sched)
+                rec = runs.get(key)
+                rec = dict(rec) if isinstance(rec, dict) else {}
+                if rec.get("sig") != sig:
+                    runs[key] = dict(rec, sig=sig, armed_at=now)
+                    changed = True
+            if changed:
+                _save_runs(runs, path)
+    except Exception:  # noqa: BLE001 — a save never fails over its arming
+        pass
+
+
 # --------------------------------------------------------------------------- #
 # The pure tick
 # --------------------------------------------------------------------------- #
@@ -644,13 +676,16 @@ async def fire(
     now: Optional[float] = None,
     create=None,
     taken: Optional[Callable[[str], bool]] = None,
+    note: str = "",
 ) -> Tuple[int, dict]:
     """Start a session from ``tpl`` and record it. ``(status, body)`` — the
     create's own answer (202 + the new row), or 409 ``{error, detail,
     reason}`` for a template that can't launch (no folder, its agent not
     installed), recorded as a FAILED run before any session is made — a
     scheduled fire with nobody watching must never read as a success.
-    ``trigger`` is ``"manual"`` or ``"schedule"``."""
+    ``trigger`` is ``"manual"`` or ``"schedule"``; ``note``, why it started
+    without knowing how the previous run went (:func:`run_hold`), goes in
+    its history entry."""
     from backend.web.addons import templates as _t
 
     now = time.time() if now is None else now
@@ -710,6 +745,9 @@ async def fire(
         entry = {"at": now, "trigger": trigger, "session": title}
         if armed:
             entry["autopilot"] = armed
+        if note:
+            entry["note"] = note
+        place_id = await asyncio.to_thread(_place_id, title)
         record_run(
             key,
             entry,
@@ -717,6 +755,7 @@ async def fire(
             last_session=title,
             last_trigger=trigger,
             last_error="",
+            **_placed_fields(place_id),
         )
         await asyncio.to_thread(
             _measure_start, "template", key, str(tpl.get("name") or ""), trigger, title
@@ -1072,7 +1111,9 @@ async def tick(now: Optional[float] = None, here: Optional[bool] = None) -> List
         for tpl, _slot in to_fire:
             key = _key(tpl.get("name"))
             prev = str((new_runs.get(key) or {}).get("last_session") or "")
-            busy = await asyncio.to_thread(busy_reason, prev)
+            busy, note = await asyncio.to_thread(
+                lambda: run_hold(new_runs.get(key), now, key=key)
+            )
             why = ""
             sched = schedule_or_none(tpl.get("schedule"))
             if not busy:
@@ -1107,7 +1148,7 @@ async def tick(now: Optional[float] = None, here: Optional[bool] = None) -> List
                     % (tpl.get("name") or "", busy),
                 )
                 continue
-            await fire(tpl, "schedule", now=now)
+            await fire(tpl, "schedule", now=now, note=note)
             fired.append(str(tpl.get("name") or ""))
     return fired
 
@@ -1187,11 +1228,55 @@ def _plan_folder(plan: dict) -> str:
     return str(sess.get("repo_path") or trig.get("repo") or "")
 
 
-def flight_busy_reason(rec: Optional[dict]) -> str:
+def flight_busy_reason(
+    rec: Optional[dict],
+    now: Optional[float] = None,
+    *,
+    key: str = "",
+    path: Optional[str] = None,
+) -> str:
     """Why a scheduled flight plan's last run keeps the next from taking off
     ("" = it doesn't): its flight is still in the air, or its session is
-    working / asking / at a limit (:func:`busy_reason`)."""
+    working / asking / at a limit (:func:`busy_reason`) — here, or on the
+    computer it was placed on (:func:`flight_hold`)."""
+    return flight_hold(rec, now, key=key, path=path)[0]
+
+
+def flight_hold(
+    rec: Optional[dict],
+    now: Optional[float] = None,
+    *,
+    key: str = "",
+    path: Optional[str] = None,
+) -> Tuple[str, str]:
+    """:func:`flight_busy_reason` with the note a run that goes ahead
+    without knowing carries in its history: ``(busy, note)``. ``key`` /
+    ``path`` name the run record, where a run placed elsewhere and seen busy
+    there is noted (:func:`_placed_hold`)."""
     rec = rec or {}
+    placed = _placed_hold(rec, now, key, path, route=True)
+    if placed is not None:
+        return placed
+    return _local_flight_busy(rec), ""
+
+
+def run_hold(
+    rec: Optional[dict],
+    now: Optional[float] = None,
+    *,
+    key: str = "",
+    path: Optional[str] = None,
+) -> Tuple[str, str]:
+    """A template's :func:`flight_hold`: its last session busy here
+    (:func:`busy_reason`) or on the computer it was placed on."""
+    rec = rec or {}
+    placed = _placed_hold(rec, now, key, path, route=False)
+    if placed is not None:
+        return placed
+    return busy_reason(str(rec.get("last_session") or "")), ""
+
+
+def _local_flight_busy(rec: dict) -> str:
     fid = str(rec.get("last_flight") or "")
     if fid:
         try:
@@ -1203,6 +1288,290 @@ def flight_busy_reason(rec: Optional[dict]) -> str:
         if f is not None and f.get("state") in FLIGHT_BUSY_STATES:
             return "the previous flight is still in the air"
     return busy_reason(str(rec.get("last_session") or ""))
+
+
+# --------------------------------------------------------------------------- #
+# A previous run that started on another computer (core.placement_apply)
+# --------------------------------------------------------------------------- #
+# When this computer had no room, a scheduled run's session (and a route's
+# route) may have started on another of the person's computers: its
+# ``last_session`` is ``<device>::<name>`` and no flight is kept here. It
+# holds the next run back exactly as a local one would, judged from what
+# this computer already knows — the placement record (was it started there,
+# or settled back here?) and the remote rows mirror's cached list of that
+# computer (``remote._DEVICES[key]["instances"]``: each row's ``activity``
+# and its ``flight`` field, the route's ``state`` there). No network call.
+#: How long a previous run on another computer that can't be read now (it
+#: is asleep, off the network, or its list can't be read) keeps the next
+#: run back, counted from when that run started or was last seen busy there
+#: (both in the run record, so a restart here counts on). Starting a second
+#: copy beside work that may still be running there is the worse mistake,
+#: so this covers a long route and a lid closed for an afternoon; but a
+#: computer that never comes back must not stop the schedule for good, so
+#: after it the next run starts and its history says why.
+PLACED_UNREAD_HOLD_S = 6 * 3600.0
+#: A session just placed may not be in that computer's list as read here
+#: yet (it is read every few seconds): missing this soon is not "gone".
+PLACED_LIST_LAG_S = 120.0
+#: Two computers' clocks may differ: a session there made up to this long
+#: before the run started here may still be the run's.
+_PLACED_CLOCK_SLACK_S = 600.0
+
+
+def _placed_hold(
+    rec: dict, now: Optional[float], key: str, path: Optional[str], route: bool
+) -> Optional[Tuple[str, str]]:
+    """``(busy, note)`` for a run whose last session was placed on another
+    computer, None for any other run (judged here as before). ``route``:
+    the route's state there counts too (a flight plan's run). Seen busy
+    there, the run record keeps when and which session (``placed_seen_at``,
+    ``placed_lineage``: its id through a rename there). Never raises."""
+    title = str(rec.get("last_session") or "")
+    try:
+        from backend.web.core import placement_apply as _pa
+        from backend.web.core import remote as _remote
+
+        if not title or not _pa.placed_out(title):
+            return None
+    except Exception:  # noqa: BLE001
+        return None
+    now = time.time() if now is None else now
+    device, _sep, name = title.partition(_remote.NS)
+    try:
+        prec = _pa.placed_record(title, str(rec.get("last_place_id") or ""))
+        store_ok = True
+    except Exception:  # noqa: BLE001 — unreadable store: can't be told
+        prec, store_ok = None, False
+    label = _placed_label(device, prec)
+    state = str((prec or {}).get("state") or "")
+    if state == "here":
+        # Settled back here: its session (and route) here decide.
+        if not prec.get("started"):
+            held = (
+                "the previous run has not started yet: MindFlock restarted "
+                "while starting it here"
+            )
+            return _placed_unread(
+                rec,
+                now,
+                held,
+                "the previous run was to start on this computer and never did",
+            )
+        if _num(prec.get("status")) >= 400:
+            return "", ""  # it could not start here: nothing runs
+        return _local_busy(str(prec.get("local_title") or ""), route), ""
+    if not _placed_linked(device):
+        return "", (
+            "%s is no longer one of your linked computers, so its previous run "
+            "there no longer holds this one back" % label
+        )
+    if not store_ok:
+        return _placed_unread(
+            rec,
+            now,
+            "where the previous run started can't be read on this computer",
+            "where the previous run started can't be read on this computer, and "
+            "it may still be running",
+        )
+    if state in ("sending", "unknown"):
+        return _placed_unread(
+            rec,
+            now,
+            "the previous run was sent to %s, which has not said yet whether "
+            "it started it" % label,
+            "%s never said whether it started the previous run, and it may be "
+            "running there" % label,
+        )
+    if state == "there":
+        name = str(prec.get("name") or name)
+    dev = _remote._DEVICES.get(device)
+    if dev is None or not _remote._connected(dev) or not dev.get("instances_ok"):
+        return _placed_unread(
+            rec,
+            now,
+            "%s can't be read right now, and the previous run there may still "
+            "be going" % label,
+            "%s could not be read, and the previous run may still be running "
+            "there" % label,
+        )
+    started = _num(rec.get("last_run_at"))
+    settled = _num((prec or {}).get("settled_at")) if state == "there" else 0
+    row, taken = _placed_row(
+        dev.get("instances"),
+        name,
+        str(rec.get("placed_lineage") or ""),
+        started,
+        settled,
+    )
+    if row is None:
+        if not taken and now - started < PLACED_LIST_LAG_S:
+            return (
+                "the previous run was just started on %s and is not in its list "
+                "yet" % label,
+                "",
+            )
+        return "", ""  # gone there (closed, or a different session now)
+    busy = ""
+    flight = row.get("flight") if isinstance(row.get("flight"), dict) else {}
+    if route and flight.get("state") in FLIGHT_BUSY_STATES:
+        busy = "the previous flight is still in the air on %s" % label
+    elif BUSY_ACTIVITIES.get(str(row.get("activity") or "")):
+        busy = "%s on %s" % (BUSY_ACTIVITIES[str(row["activity"])], label)
+    if busy and key:
+        _note_placed(
+            key,
+            path,
+            placed_seen_at=now,
+            placed_lineage=str(
+                row.get("lineage_id") or rec.get("placed_lineage") or ""
+            ),
+        )
+    return busy, ""
+
+
+def _local_busy(title: str, route: bool) -> str:
+    """A start settled back here, judged as a local run: its route (armed
+    here on its session) still in the air, or its session busy."""
+    if route and title:
+        try:
+            from backend.web.core import flights
+
+            f = flights.for_session(title)
+        except Exception:  # noqa: BLE001
+            f = None
+        if f is not None and f.get("state") in FLIGHT_BUSY_STATES:
+            return "the previous flight is still in the air"
+    return busy_reason(title)
+
+
+def _placed_row(
+    rows, name: str, lineage: str, started: float, settled: float
+) -> Tuple[Optional[dict], bool]:
+    """The run's session in that computer's list → ``(row, taken)``:
+    ``row`` None when it is not there; ``taken`` when its name is held by a
+    session that is not the run's. Once seen, the run's session is followed
+    by its lineage id (a rename there keeps it). Before that, by its name —
+    but not one made well before the run started, nor well after that
+    computer said it had started it (``settled``): a later session that took
+    the name of the run's closed one."""
+    from backend.web.core import remote as _remote
+
+    mine = [
+        r
+        for r in rows or []
+        if isinstance(r, dict)
+        and r.get("title")
+        and not r.get("device")
+        and not _remote.is_remote_title(str(r["title"]))
+    ]
+    if lineage:
+        for r in mine:
+            if r.get("lineage_id") == lineage:
+                return r, False
+        return None, any(r.get("title") == name for r in mine)
+    for r in mine:
+        if r.get("title") != name:
+            continue
+        try:
+            made = float(r["created_at"]) if r.get("created_at") is not None else None
+        except (TypeError, ValueError):
+            made = None
+        if made is not None and (
+            (started and made < started - _PLACED_CLOCK_SLACK_S)
+            or (settled and made > settled + _PLACED_CLOCK_SLACK_S)
+        ):
+            return None, True
+        return r, False
+    return None, False
+
+
+def _num(value) -> float:
+    """``value`` as a time, 0 when a damaged record holds something else."""
+    try:
+        return float(value or 0)
+    except (TypeError, ValueError):
+        return 0.0
+
+
+def _placed_unread(rec: dict, now: float, held: str, why: str) -> Tuple[str, str]:
+    """What can't be read now: held (``held``) for :data:`PLACED_UNREAD_HOLD_S`
+    from when the run started or was last seen busy there, then let go with
+    ``why`` in the note its history carries."""
+    since = max(_num(rec.get("last_run_at")), _num(rec.get("placed_seen_at")))
+    if now - since < PLACED_UNREAD_HOLD_S:
+        return held, ""
+    return "", (
+        "Started after waiting %s: %s" % (_span(now - since), why)
+        if since
+        else "Started without waiting: %s" % why
+    )
+
+
+def _span(seconds: float) -> str:
+    hours = int(seconds // 3600)
+    if hours >= 48:
+        return "%d days" % (hours // 24)
+    if hours >= 1:
+        return "%d hour%s" % (hours, "" if hours == 1 else "s")
+    return "%d minutes" % max(1, int(seconds // 60))
+
+
+def _placed_label(device: str, prec: Optional[dict]) -> str:
+    try:
+        from backend.web.core import remote as _remote
+
+        host = str((_remote._DEVICES.get(device) or {}).get("host") or "")
+    except Exception:  # noqa: BLE001
+        host = ""
+    return host or str((prec or {}).get("label") or "") or device or "that computer"
+
+
+def _placed_linked(device: str) -> bool:
+    """Whether ``device`` is still one of the person's linked computers
+    (paired by a token, or in this computer's group): one unlinked for good
+    never answers again. Unreadable: linked (the bound still applies)."""
+    try:
+        from backend.web.core import fleet as _fleet
+        from backend.web.core import remote as _remote
+
+        return bool(_remote.token_for(device)) or bool(_fleet.is_member(device))
+    except Exception:  # noqa: BLE001
+        return True
+
+
+def _note_placed(key: str, path: Optional[str], **fields) -> None:
+    """Merge ``fields`` into run record ``key`` (no history entry). Never
+    raises: what is not kept only shortens the wait."""
+    try:
+        with _writing(path):
+            data = read_json(path or runs_path(), {}, expect=dict)
+            runs = data.get("runs") if isinstance(data.get("runs"), dict) else {}
+            if not isinstance(runs.get(key), dict):
+                return
+            runs[key] = dict(runs[key], **fields)
+            _save_runs(runs, path)
+    except Exception:  # noqa: BLE001
+        pass
+
+
+def _placed_fields(place_id: str) -> dict:
+    """A new run's placement fields: its request id ("" = it runs here),
+    and nothing yet seen of it on another computer."""
+    return {"last_place_id": place_id, "placed_seen_at": 0.0, "placed_lineage": ""}
+
+
+def _place_id(title: str) -> str:
+    """The placement request id of a run that started on another computer
+    as ``title`` ("" for a local one): kept with the run, it finds the start
+    again when that computer answered under another name."""
+    try:
+        from backend.web.core import placement_apply as _pa
+
+        if not _pa.placed_out(title):
+            return ""
+        return str((_pa.placed_record(title) or {}).get("id") or "")
+    except Exception:  # noqa: BLE001
+        return ""
 
 
 async def _default_flight_start(body: dict) -> dict:
@@ -1223,6 +1592,7 @@ async def fire_flight(
     now: Optional[float] = None,
     start=None,
     subject: Optional[dict] = None,
+    note: str = "",
 ) -> Tuple[int, dict]:
     """Take off a flight of ``plan`` through the same call ``POST
     /api/flights/start`` makes (no title, no subject of an intake kind: the
@@ -1230,7 +1600,11 @@ async def fire_flight(
     trigger's own name: ``main_push`` / ``main_red`` / ``hook``), and record
     it. ``subject`` replaces the schedule's ``{kind: schedule, title: <plan
     name>}`` (a trigger says what moved). ``(status, {"flight"})`` or the
-    refusal's ``(status, {error, detail})``, recorded as a FAILED run."""
+    refusal's ``(status, {error, detail})``, recorded as a FAILED run.
+    ``note`` (:func:`flight_hold`) goes in the run's history entry. A run
+    whose session started on another computer (``flight.placed``) is
+    recorded with that session (``<device>::<name>``), no flight id, and its
+    placement request id (``last_place_id``)."""
     from backend.web.core import flights
 
     now = time.time() if now is None else now
@@ -1278,21 +1652,27 @@ async def fire_flight(
             % (plan.get("name") or "", msg),
         )
         return err.status, {"error": err.error, "detail": err.detail}
+    entry = {
+        "at": now,
+        "trigger": trigger,
+        "session": flight.get("session") or "",
+        "flight": flight.get("id") or "",
+    }
+    if note:
+        entry["note"] = note
+    place_id = await asyncio.to_thread(_place_id, str(flight.get("session") or ""))
     await asyncio.to_thread(
-        record_run,
-        key,
-        {
-            "at": now,
-            "trigger": trigger,
-            "session": flight.get("session") or "",
-            "flight": flight.get("id") or "",
-        },
-        path=path,
-        last_run_at=now,
-        last_session=flight.get("session") or "",
-        last_flight=flight.get("id") or "",
-        last_trigger=trigger,
-        last_error="",
+        lambda: record_run(
+            key,
+            entry,
+            path=path,
+            last_run_at=now,
+            last_session=flight.get("session") or "",
+            last_flight=flight.get("id") or "",
+            last_trigger=trigger,
+            last_error="",
+            **_placed_fields(place_id),
+        )
     )
     await asyncio.to_thread(
         _measure_start,
@@ -1346,7 +1726,9 @@ async def fire_or_skip(
     path = await asyncio.to_thread(flight_runs_path)
     runs = await asyncio.to_thread(load_runs, path)
     rec = runs.get(key) or {}
-    busy = await asyncio.to_thread(flight_busy_reason, rec)
+    busy, note = await asyncio.to_thread(
+        lambda: flight_hold(rec, now, key=key, path=path)
+    )
     if busy:
         prev = str(rec.get("last_session") or "")
         await asyncio.to_thread(
@@ -1365,7 +1747,9 @@ async def fire_or_skip(
             detail="Skipped a flight of “%s”: %s" % (plan.get("name") or "", busy),
         )
         return 409, {"error": "busy", "detail": busy}
-    return await fire_flight(plan, trigger, now=now, start=start, subject=subject)
+    return await fire_flight(
+        plan, trigger, now=now, start=start, subject=subject, note=note
+    )
 
 
 async def tick_flights(
@@ -1393,7 +1777,9 @@ async def tick_flights(
         for row, _slot in to_fire:
             key = _key(row["name"])
             rec = new_runs.get(key) or {}
-            busy = await asyncio.to_thread(flight_busy_reason, rec)
+            busy, note = await asyncio.to_thread(
+                lambda: flight_hold(rec, now, key=key, path=path)
+            )
             why = ""
             if not busy:
                 sess = row["plan"].get("session")
@@ -1428,7 +1814,7 @@ async def tick_flights(
                     % (row["plan"].get("name") or "", busy),
                 )
                 continue
-            await fire_flight(row["plan"], "schedule", now=now, start=start)
+            await fire_flight(row["plan"], "schedule", now=now, start=start, note=note)
             fired.append(row["name"])
     return fired
 

@@ -596,7 +596,11 @@ agent, for New to show before you start.
 
 A session waiting on its account's limit keeps the time it waits until on
 disk (`limit_holds.json`, titles and times only), so a server restart during
-the wait keeps "Waits · 3:40 pm" on its row. When the account resets, every
+the wait keeps "Waits · 3:40 pm" on its row. When that time is the limit's
+real reset (read from the pane or the usage meter, not the 10-minute guess),
+it is kept too, under `resets` in the same file: after a restart the account
+switch still marks the spent account cooling until then instead of for 5
+hours. When the account resets, every
 session waiting on it would carry on at the same moment; they go at most two
 per ten seconds across the whole fleet instead. A session continued on its
 limit screen is not continued there again for 5 minutes, across a restart too.

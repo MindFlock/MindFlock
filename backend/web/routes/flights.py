@@ -162,6 +162,9 @@ def flights_plan_save(request: Request, payload: Optional[dict] = None) -> JSONR
         )
     except _flights.FlightError as err:
         return _err(err)
+    from backend.web.core import template_schedule as _ts
+
+    _ts.arm_saved(_ts.flight_plan_rows([plan]), _ts.flight_runs_path())
     return JSONResponse({"plan": plan})
 
 

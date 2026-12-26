@@ -80,7 +80,23 @@ SLOW_LINK_MS = 300
 IPS = {LAPTOP: "127.0.0.1", MINI: "127.0.0.2"}
 
 
-def status_doc(me: str, peer: str) -> dict:
+#: A real device's connections come from its own tailnet address, which is how
+#: the other side knows it (core.remote_origin.caller). On loopback Linux
+#: would send them all from 127.0.0.1: use the device's own address instead.
+OWN_ADDRESS = """
+import socket
+_connect = socket.socket.connect
+def connect(self, address, _ip=%r, _port=%d):
+    if (self.family == socket.AF_INET and self.type & 0xF == socket.SOCK_STREAM
+            and address[0].startswith("127.") and address[1] == _port
+            and address[0] != _ip and self.getsockname()[1] == 0):
+        self.bind((_ip, 0))
+    return _connect(self, address)
+socket.socket.connect = connect
+"""
+
+
+def status_doc(me: str, *peers: str) -> dict:
     def node(name):
         return {
             "DNSName": "%s.pair.ts.net." % name,
@@ -93,23 +109,27 @@ def status_doc(me: str, peer: str) -> dict:
     return {
         "BackendState": "Running",
         "Self": node(me),
-        "Peer": {"nodekey:" + peer: node(peer)},
+        "Peer": {"nodekey:" + p: node(p) for p in peers},
     }
 
 
 class Device(Sandbox):
     """A preview sandbox playing one device: its address, its tailnet view,
-    remote control on, a checkout of the shared repository."""
+    remote control on, a checkout of the shared repository. ``peers``: the
+    other devices' names. ``listen``: the loopback address it serves on
+    (default: the one its tailnet entry names; scripts/placement_carried.py
+    puts a faulty network between the two)."""
 
-    def __init__(self, name: str, peer: str, bare: Path, **kw: Any) -> None:
+    def __init__(self, name: str, *peers: str, bare: Path, listen="", **kw) -> None:
         super().__init__(scenario="pair", **kw)
-        self.name, self.peer, self.bare = name, peer, bare
+        self.name, self.peers, self.bare = name, peers, bare
+        self.listen = listen or IPS[name]
         # This scratch device's access token (made up here, never a real one).
         self.token = secrets.token_urlsafe(24)
 
     @property
     def base_url(self) -> str:
-        return "http://%s:%d" % (IPS[self.name], self.port)
+        return "http://%s:%d" % (self.listen, self.port)
 
     @property
     def checkout(self) -> Path:
@@ -122,7 +142,7 @@ class Device(Sandbox):
         s["general"]["auth_token"] = self.token
         self.settings_path.write_text(json.dumps(s, indent=2))
         (self.scratch / "no-tailnet.json").write_text(
-            json.dumps(status_doc(self.name, self.peer))
+            json.dumps(status_doc(self.name, *self.peers))
         )
         gc = self.scratch / "gitconfig"
         gc.write_text(
@@ -156,10 +176,12 @@ class Device(Sandbox):
         # 127.0.0.2: run.py's double-launch guard looks at 127.0.0.1:<port>
         # (the laptop), so serve the app directly on this device's address.
         self._log = open(self.log_path, "w")  # noqa: SIM115
-        code = (
-            "import uvicorn\nfrom backend.web.server import app\n"
-            "uvicorn.run(app, host=%r, port=%d, log_level='warning')"
-            % (IPS[self.name], self.port)
+        code = OWN_ADDRESS % (
+            IPS[self.name],
+            self.port,
+        ) + "import uvicorn\nfrom backend.web.server import app\n" "uvicorn.run(app, host=%r, port=%d, log_level='warning', loop='asyncio')" % (
+            self.listen,
+            self.port,
         )
         self.proc = subprocess.Popen(
             [sys.executable, "-c", code],
@@ -628,6 +650,33 @@ class Run:
         return ok
 
 
+def seed_repo(shared: Path) -> Path:
+    """The one repository every device has a checkout of (a bare repo)."""
+    bare = shared / "demo.git"
+    seed = shared / "seed"
+    env = dict(os.environ, GIT_CONFIG_NOSYSTEM="1", GIT_CONFIG_GLOBAL=os.devnull)
+    for cmd in (
+        ["git", "init", "-q", "--bare", "-b", "main", str(bare)],
+        ["git", "init", "-q", "-b", "main", str(seed)],
+    ):
+        subprocess.run(cmd, check=True, env=env)
+    (seed / "README.md").write_text("# demo\n")
+    (seed / "app.py").write_text("print('hello')\n")
+    g = [
+        "git",
+        "-C",
+        str(seed),
+        "-c",
+        "user.name=seed",
+        "-c",
+        "user.email=seed@example.invalid",
+    ]
+    subprocess.run(g + ["add", "-A"], check=True, env=env)
+    subprocess.run(g + ["commit", "-q", "-m", "seed"], check=True, env=env)
+    subprocess.run(g + ["push", "-q", str(bare), "main"], check=True, env=env)
+    return bare
+
+
 def main(argv: Optional[List[str]] = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument(
@@ -651,34 +700,13 @@ def main(argv: Optional[List[str]] = None) -> int:
     if shared.exists():
         subprocess.run(["rm", "-rf", str(shared)], check=True)
     shared.mkdir()
-    bare = shared / "demo.git"
-    seed = shared / "seed"
-    env = dict(os.environ, GIT_CONFIG_NOSYSTEM="1", GIT_CONFIG_GLOBAL=os.devnull)
-    for cmd in (
-        ["git", "init", "-q", "--bare", "-b", "main", str(bare)],
-        ["git", "init", "-q", "-b", "main", str(seed)],
-    ):
-        subprocess.run(cmd, check=True, env=env)
-    (seed / "README.md").write_text("# demo\n")
-    (seed / "app.py").write_text("print('hello')\n")
-    g = [
-        "git",
-        "-C",
-        str(seed),
-        "-c",
-        "user.name=seed",
-        "-c",
-        "user.email=seed@example.invalid",
-    ]
-    subprocess.run(g + ["add", "-A"], check=True, env=env)
-    subprocess.run(g + ["commit", "-q", "-m", "seed"], check=True, env=env)
-    subprocess.run(g + ["push", "-q", str(bare), "main"], check=True, env=env)
+    bare = seed_repo(shared)
 
     laptop = Device(
-        LAPTOP, MINI, bare, run_dir=run_dir / "laptop", scratch_parent=str(shared)
+        LAPTOP, MINI, bare=bare, run_dir=run_dir / "laptop", scratch_parent=str(shared)
     )
     mini = Device(
-        MINI, LAPTOP, bare, run_dir=run_dir / "mini", scratch_parent=str(shared)
+        MINI, LAPTOP, bare=bare, run_dir=run_dir / "mini", scratch_parent=str(shared)
     )
     r = Run()
     try:

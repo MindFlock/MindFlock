@@ -468,6 +468,12 @@ _POOL_CAUSE = {
 }
 
 
+def _signed_in_elsewhere(agent: str) -> bool:
+    """Whether ``agent`` is signed in here some way its pool can't hold (an
+    API key, a cloud's login): what :func:`probe_agents` reports of it."""
+    return any(r["name"] == agent and r["signed_in"] is True for r in probe_agents())
+
+
 def probe_pools() -> Dict[str, Any]:
     """Per agent with an account pool here: could an AUTOMATIC session start
     on one of its accounts now (``room``), and if not, why — what another
@@ -492,6 +498,11 @@ def probe_pools() -> Dict[str, Any]:
         causes = sorted(
             {_POOL_CAUSE.get(c, c) for c in (got.get("skipped") or {}).values()}
         )
+        if not causes and _signed_in_elsewhere(agent):
+            # No account in the pool, yet the agent is signed in: with an API
+            # key, a cloud's login, a helper. No quota to read, so not known.
+            out[agent] = {"room": None, "why": ""}
+            continue
         if not causes:
             why = "no account is signed in"
         elif len(causes) == 1:
@@ -767,11 +778,18 @@ def collect(*, fresh: bool = False) -> Dict[str, Any]:
         "sessions": dyn.get("sessions") or {"total": 0, "by_repo": {}},
         "auto": store.get("auto") or "on",
         # What a start forwarded here may carry (core.placement_apply
-        # STARTS): its route, a ticket. An older MindFlock lists none, and
-        # is never sent one.
-        "starts": ["route", "ticket"],
+        # STARTS): its route, a ticket, a ticket's effort level and launch
+        # flags. An older MindFlock lists none (or fewer), and is never sent
+        # what it does not list.
+        "starts": _starts(),
         "at": now,
     }
+
+
+def _starts() -> list:
+    from backend.web.core.placement_apply import STARTS
+
+    return list(STARTS)
 
 
 def _reset_for_tests() -> None:
