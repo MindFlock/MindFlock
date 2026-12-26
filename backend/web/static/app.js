@@ -62457,7 +62457,11 @@ function parseList(body) {
 		groups: groupsOf(counts),
 		head: typeof b.head === "string" ? b.head : headOf(counts),
 		parts: typeof b.parts === "string" ? b.parts : partsOf(counts),
-		cards: b.cards.filter((c) => !!c && typeof c === "object" && typeof c.id === "string")
+		cards: b.cards.filter((c) => !!c && typeof c === "object" && typeof c.id === "string"),
+		...Array.isArray(b.overlaps) ? { overlaps: b.overlaps.filter((o) => !!o && typeof o.path === "string" && Array.isArray(o.sessions)).map((o) => ({
+			path: o.path,
+			sessions: o.sessions.map(String)
+		})) } : {}
 	};
 }
 function withEventCounts(list, data) {
@@ -62505,6 +62509,7 @@ function refsOf(card) {
 	for (const t of card.group?.titles || []) out.push("session:" + t);
 	if (card.todo?.id) out.push("todo:" + card.todo.id);
 	if (card.key.startsWith("unattended:")) out.push("unattended:" + card.key.slice(11).split("@")[0]);
+	if (card.key.startsWith("card:")) out.push(card.key);
 	return out;
 }
 function serverCardFor(card, cards) {
@@ -63587,7 +63592,8 @@ var EXTRA_KINDS = [
 	"budget",
 	"scope",
 	"branch_moved",
-	"pr_checks"
+	"pr_checks",
+	"overlap"
 ];
 var EXTRA_TROUBLE = ["branch_moved", "pr_checks"];
 function isExtraKind(kind) {
@@ -63598,21 +63604,32 @@ var EXTRA_FAMILY = {
 	budget: "halted",
 	scope: "permission",
 	branch_moved: "ship",
-	pr_checks: "halted"
+	pr_checks: "halted",
+	overlap: "check"
+};
+var EXTRA_TYPE_WORDS = {
+	setup: "Project setup",
+	budget: "Budget",
+	scope: "Outside its zone",
+	branch_moved: "Branch moved",
+	pr_checks: "PR checks",
+	overlap: "Same file"
 };
 var EXTRA_KIND_WORDS = {
 	setup: "A project's commands waiting for your approval",
 	budget: "A session stopped at its budget",
 	scope: "An edit outside its zone the guard stopped",
 	branch_moved: "A branch someone else pushed to",
-	pr_checks: "A pull request whose checks failed"
+	pr_checks: "A pull request whose checks failed",
+	overlap: "Two sessions that change the same file"
 };
 var EXTRA_TONE = {
 	setup: "attention",
 	budget: "attention",
 	scope: "attention",
 	branch_moved: "attention",
-	pr_checks: "failed"
+	pr_checks: "failed",
+	overlap: "attention"
 };
 function allowanceMb$1(text) {
 	const m = String(text || "").trim().toLowerCase().match(/^(\d+(?:\.\d+)?)\s*(gb|g|mb|m)?$/);
@@ -63828,6 +63845,92 @@ function prChecksCard(inst) {
 		}
 	};
 }
+var cardOp = (id, answer) => ({
+	op: "extra",
+	act: "card",
+	id,
+	answer
+});
+function overlapCards(server, dismissed) {
+	const out = [];
+	for (const raw of server || []) {
+		const c = raw;
+		if (c.kind !== "overlap" || !c.id || !c.yes || !c.no) continue;
+		const key = "card:" + c.id;
+		if (dismissed?.has(key)) continue;
+		const alt = c.alt ? [{
+			label: c.alt.label,
+			op: cardOp(c.id, c.alt.op),
+			why: c.alt.effect
+		}] : [];
+		out.push({
+			key,
+			kind: "overlap",
+			title: "",
+			device: "",
+			chip: {
+				label: EXTRA_TYPE_WORDS.overlap,
+				tone: "attention"
+			},
+			want: c.headline,
+			reason: c.look_at?.text || "",
+			prep: {},
+			approve: {
+				label: c.yes.label,
+				op: cardOp(c.id, c.yes.op),
+				why: c.yes.effect
+			},
+			reject: {
+				label: c.no.label,
+				op: cardOp(c.id, c.no.op),
+				why: c.no.effect
+			},
+			extras: alt,
+			steer: {
+				label: "",
+				op: null,
+				placeholder: ""
+			},
+			hasDiff: false,
+			since: Number(c.since) || 0,
+			where: {
+				repo: c.subject || "",
+				repoPath: "",
+				branch: "",
+				provider: ""
+			}
+		});
+	}
+	return out;
+}
+function overlapsOf(list) {
+	const out = /* @__PURE__ */ new Map();
+	const groups = list?.overlaps ? list.overlaps.map((o) => o.sessions) : (list?.cards || []).map((raw) => raw.kind === "overlap" ? raw.overlap?.sessions || [] : []);
+	for (const ts of groups) for (const t of ts) {
+		const have = out.get(t) || [];
+		out.set(t, [...have, ...ts.filter((x) => x !== t && !have.includes(x))]);
+	}
+	return out;
+}
+function overlapWords(others) {
+	return others.length ? others.join(", ") + " changed the same file" : "";
+}
+var SHIPPABLE = [
+	"ready_to_check",
+	"ready_for_pr",
+	"ship"
+];
+function withOverlap(card, face, others) {
+	const lead = SHIPPABLE.includes(card.kind) ? overlapWords(others) : "";
+	if (!lead || face.lookAt?.code) return face;
+	return {
+		...face,
+		lookAt: {
+			text: lead + (face.lookAt?.text ? " · " + face.lookAt.text : ""),
+			code: false
+		}
+	};
+}
 var BUILDERS = [
 	setupCard,
 	budgetCard,
@@ -63926,6 +64029,26 @@ function extraFace(card, face, more = []) {
 			};
 			face.yes = yes();
 			face.no = leave();
+			break;
+		case "overlap": {
+			if (card.reason) face.lookAt = {
+				text: card.reason,
+				code: false
+			};
+			face.yes = yes();
+			face.no = leave();
+			const alt = (card.extras || [])[0];
+			if (alt && alt.op) face.alt = {
+				label: alt.label,
+				effect: alt.why || "",
+				key: "",
+				run: {
+					do: "op",
+					op: alt.op
+				}
+			};
+			break;
+		}
 	}
 	face.extras.push(...more);
 	return face;
@@ -103680,6 +103803,9 @@ var SidebarRow = (0, import_react.memo)(function SidebarRow({ inst, idx, numbere
 	const statusTipText = disconnected ? status.tip + " · terminal reconnecting" : status.tip;
 	const agent = agentName(inst.provider || inst.program || "");
 	const moved = inst.moved || null;
+	const oneList = useOneList();
+	const overlapWith = (0, import_react.useMemo)(() => overlapsOf(oneList).get(inst.title) || [], [oneList, inst.title]);
+	const overlapTip = overlapWith.length ? overlapWords(overlapWith) + ". Whichever is merged second has to be redone on top of the first" : "";
 	const routeRow = inst.flight && inst.flight.id && Number(inst.flight.total) > 0 ? inst.flight : null;
 	const mapSeen = (0, import_react.useSyncExternalStore)(subscribeCodemapSeen, (0, import_react.useCallback)(() => codemapSeenAt(title), [title]));
 	const extra = railExtraChips(check, caps.git ? redZoneChip(inst.redzone, mapSeen) : null, {
@@ -104127,6 +104253,16 @@ var SidebarRow = (0, import_react.memo)(function SidebarRow({ inst, idx, numbere
 							name: "device",
 							size: 12,
 							label: moved.label || "Moved here from another computer"
+						})
+					}),
+					overlapTip && !editing && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+						className: "overlap-mark",
+						"data-overlap": true,
+						title: overlapTip,
+						children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+							name: "merge",
+							size: 12,
+							label: overlapTip
 						})
 					}),
 					showWord && !editing && status.word && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
@@ -138614,6 +138750,9 @@ async function runExtraOp(card, op, text) {
 		case "fix_pr_checks":
 			await fixChecks(title);
 			return true;
+		case "card":
+			await api("/api/decisions/" + encodeURIComponent(op.id) + "/" + encodeURIComponent(op.answer), { json: {} });
+			return true;
 		case "helper_budget": {
 			const mb = allowanceMb$1(text);
 			if (!mb) return false;
@@ -139002,7 +139141,8 @@ var KIND_GLYPH = {
 	budget: "k-paused",
 	scope: "k-permission",
 	branch_moved: "k-ship",
-	pr_checks: "k-failed"
+	pr_checks: "k-failed",
+	overlap: "merge"
 };
 var FAMILY_GLYPH = {
 	permission: "k-permission",
@@ -139229,6 +139369,7 @@ function whoWords(card) {
 	if (card.todo) return "Your list";
 	if (card.title) return windowName(card.title);
 	if (card.group) return card.group.titles.length + " agents";
+	if (card.kind === "overlap") return card.where?.repo || "This project";
 	return card.kind === "unattended" ? "No session" : "Team run";
 }
 function HeadMark({ card, agent }) {
@@ -139244,6 +139385,11 @@ function HeadMark({ card, agent }) {
 	});
 	if (card.kind === "unattended") return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
 		name: "schedule",
+		size: 16,
+		className: "dc-head-mark"
+	});
+	if (card.kind === "overlap") return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+		name: "merge",
 		size: 16,
 		className: "dc-head-mark"
 	});
@@ -139684,6 +139830,19 @@ function FullCard(p) {
 						yes: true
 					})
 				]
+			}),
+			face.alt && !f.steering && !f.confirming && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
+				className: "dc-alt",
+				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+					type: "button",
+					className: "linklike",
+					title: face.alt.effect,
+					onClick: () => f.press(face.alt),
+					children: ["Or: ", face.alt.label]
+				}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+					className: "dc-alt-effect",
+					children: face.alt.effect
+				})]
 			})
 		]
 	});
@@ -152736,6 +152895,8 @@ function usePaneDecision(inst, o) {
 		why: ""
 	});
 	const title = inst.title;
+	const oneList = useOneList();
+	const overlap = (0, import_react.useMemo)(() => overlapsOf(oneList).get(title), [oneList, title]);
 	const card = (0, import_react.useMemo)(() => {
 		if (!on) return null;
 		const all = instances || [];
@@ -152787,16 +152948,18 @@ function usePaneDecision(inst, o) {
 		focused,
 		alone: o.alone,
 		returned: why,
-		onPress
+		onPress,
+		overlap
 	});
 }
-function PaneDecisionCard({ card, instances, focused, alone, returned, onPress }) {
+function PaneDecisionCard({ card, instances, focused, alone, returned, onPress, overlap }) {
 	const set = useCardWordSet();
 	const served = useServerCards();
-	const face = (0, import_react.useMemo)(() => cardFace(card, set, serverKeysFor(card, served)), [
+	const face = (0, import_react.useMemo)(() => withOverlap(card, cardFace(card, set, serverKeysFor(card, served)), overlap || []), [
 		card,
 		set,
-		served
+		served,
+		overlap
 	]);
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
 		className: "pane-decision",
@@ -196972,6 +197135,7 @@ function useDeckSources(gone, dismissed) {
 		for (const [t] of sigs) out[t] = known[t] ? known[t].d : void 0;
 		return out;
 	}, [sigs, known]);
+	const server = useOneList()?.cards;
 	return {
 		cards: (0, import_react.useMemo)(() => decisionCards({
 			...base,
@@ -196980,13 +197144,14 @@ function useDeckSources(gone, dismissed) {
 			closed,
 			gone,
 			dismissed
-		}), [
+		}).concat(overlapCards(server, gone)), [
 			base,
 			shown,
 			reviews,
 			closed,
 			gone,
-			dismissed
+			dismissed,
+			server
 		]),
 		instances: instances || [],
 		dialogs: known,

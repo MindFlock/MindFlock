@@ -15539,6 +15539,20 @@ p.dc-muted {
   flex: none;
   font-weight: 400;
 }
+
+/* The other answer, one line under the two buttons: "Or: billing-export
+   goes first" and what it does (T-178, SPEC §6.1.1). */
+.dc-alt {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--sp-3, 6px);
+  margin: var(--sp-2, 4px) 0 0;
+  font-size: 12px;
+}
+.dc-alt-effect {
+  color: var(--muted);
+}
 /* The tile's route slot (grid/PaneRouteStrip.tsx; SPEC §5.4, §7.4): the
    route chip, the strip-size progress line and "Step 2 of 5". Tokens only;
    colour only in the segments (the route's dots). The slot's row itself is
@@ -36702,6 +36716,14 @@ button.stagechip.bgchip.bg-stuck:focus-visible {
   flex: none;
   display: inline-flex;
   color: var(--muted);
+}
+
+/* Another live session changed one of its files (T-178): the merge glyph,
+   amber as the Diff tab's "also changed by". */
+.inst .overlap-mark {
+  flex: none;
+  display: inline-flex;
+  color: var(--attn-text);
 }
 
 /* Appearance › Layout's optional row items (off by default, T-162): the
