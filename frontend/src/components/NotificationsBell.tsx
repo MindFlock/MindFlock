@@ -57,6 +57,8 @@ import { peerRowKey, peerSessionName, peerSessionNote, type PeerSessionEventData
 import { openSettings, type SettingsScreen } from "../lib/openSettings";
 import { jobPastExpectedRow } from "../lib/jobExpectation";
 import { longSpan, longUse } from "../lib/longCommandWords";
+import { leaveLongCommand, stopLongCommand } from "../lib/longCommands";
+import { fairShareOf, giveFullSpeed } from "../lib/fairShare";
 import { openBehaviors } from "../lib/behaviorsFocus";
 import { bellCount, bellOrder, notifClass } from "../lib/notifClass";
 import { Icon } from "../icons";
@@ -108,6 +110,9 @@ interface Notif {
   template?: boolean;
   /** The row's one button (lib/quietNews); null once pressed. */
   action?: QuietRow["action"] | null;
+  /** Several buttons (a long command: Stop it · Let it run · Full
+   * speed when slowed, SPEC §12.2 S39); null once one is pressed. */
+  actions?: NotifAction[] | null;
   /** It needs you (lib/notifClass): counted on the badge, listed first.
    * Otherwise news: listed after, dimmed, never counted. */
   need: boolean;
@@ -153,6 +158,28 @@ export interface NotifRow {
   decisions?: boolean;
   /** The row's one button (lib/quietNews: "Bring it back"); null once pressed. */
   action?: QuietRow["action"] | null;
+  actions?: NotifAction[] | null;
+}
+
+/** One of a row's buttons. */
+export interface NotifAction {
+  label: string;
+  title: string;
+  run(): unknown;
+}
+
+/** A long command's row buttons, the same three as the rail mark's menu and
+ * the bottom-right card (SPEC §12.2 S39): Stop it, Let it run (stop
+ * mentioning it), and Full speed while the session is slowed. */
+export function longCommandActions(title: string, pid: number, slowed: boolean): NotifAction[] {
+  if (!title || !pid) return [];
+  return [
+    { label: "Stop it", title: "Stop it and what it started. The agent is told why", run: () => stopLongCommand(title, pid) },
+    { label: "Let it run", title: "Let it run and stop mentioning it", run: () => leaveLongCommand(title, pid) },
+    ...(slowed
+      ? [{ label: "Full speed", title: "Stop slowing this session to make room for other work, for this run of its agent", run: () => giveFullSpeed(title) }]
+      : []),
+  ];
 }
 
 /** A Verify event's plan: its id (what the click opens — the session's
@@ -283,7 +310,10 @@ export function notifFromEvent(env: EventEnvelope): NotifRow | null {
     case "session.long_command": {
       const dd = d as { pid?: number; command?: string; elapsed_s?: number; cpu_pct?: number; io_mb_s?: number | null; blocked?: boolean };
       const cmd = String(dd.command || "a command").replace(/\s+/g, " ").trim();
+      const who = String(env.session || "");
+      const row = (queryClient.getQueryData<Instance[]>(["instances"]) || []).find((i) => i.title === who);
       return {
+        actions: longCommandActions(who, Number(dd.pid) || 0, !!fairShareOf(row)?.slowed),
         text: (cmd.length > 50 ? cmd.slice(0, 49).trimEnd() + "…" : cmd) + " has run " + longSpan(Number(dd.elapsed_s) || 0) + " at " + longUse({ cpu_pct: Number(dd.cpu_pct) || 0, io_mb_s: dd.io_mb_s ?? null, blocked: !!dd.blocked }),
         cls: "n-warn",
         dedupe: "long:" + String(env.session || "") + ":" + String(dd.pid || ""),
@@ -701,7 +731,7 @@ export function NotificationsBell() {
             <span className="notif-time">{relTime(n.ts)}</span>
           </span>
           <span className="notif-text">{n.text}</span>
-          {(n.approve && Date.now() / 1000 - n.ts < APPROVE_SHOWN_S) || n.update || n.whatsNew || n.action ? (
+          {(n.approve && Date.now() / 1000 - n.ts < APPROVE_SHOWN_S) || n.update || n.whatsNew || n.action || n.actions?.length ? (
             <span className="notif-acts">
               {n.approve && Date.now() / 1000 - n.ts < APPROVE_SHOWN_S && (
                 // Approve from the bell, after comparing the code on the
@@ -765,6 +795,24 @@ export function NotificationsBell() {
                   {n.action.label}
                 </button>
               )}
+              {n.actions?.map((a) => (
+                // Several buttons (a long command's three); one pressed,
+                // they all leave the row.
+                <button
+                  key={a.label}
+                  type="button"
+                  className={btnClass("secondary", "sm")}
+                  title={a.title}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    const list = n.actions;
+                    setNotifs((prev) => prev.map((x) => (x.actions === list ? { ...x, actions: null } : x)));
+                    void a.run();
+                  }}
+                >
+                  {a.label}
+                </button>
+              ))}
             </span>
           ) : null}
         </span>
