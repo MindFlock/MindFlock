@@ -132,6 +132,11 @@
      (scripts/qa/contrast.py). */
   --ring: color-mix(in srgb, var(--accent) 70%, var(--text));
   --focus-ring: 0 0 0 2px var(--ring);
+  /* The accent as words: an outlined Yes ("every other Yes is a purple
+     outline with purple text", SPEC §4.3). The accent leans toward the text
+     until it reads at 4.5:1 for every accent on every window surface: 40% by
+     night, 65% by day (scripts/qa/contrast.py). */
+  --accent-text: color-mix(in srgb, var(--accent) 40%, var(--text));
 
   /* --- Type ---------------------------------------------------------------
        --fs-micro 11  bar pills, group labels, ages, chips, kbd hints
@@ -316,6 +321,7 @@
   /* A float is the white panel itself, lifted by its shadow. */
   --float: var(--panel);
   --ring: color-mix(in srgb, var(--accent) 95%, var(--text));
+  --accent-text: color-mix(in srgb, var(--accent) 65%, var(--text));
   /* The selection tint by day: 12%, not 16%. At 16% the light amber
      (#a87410) fell to 2.9:1 on a selected row in every set; at 12% the
      selected row still reads, and amber holds 3:1 (scripts/qa/contrast.py). */

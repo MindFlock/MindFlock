@@ -906,9 +906,11 @@
   align-items: center;
   gap: 5px;
 }
+/* Ready is a state word: the text colour on the chip's neutral edge, never
+   the accent (SPEC §4.3: the accent has four places; T-120). */
 .sky-head-chip.tone-ready {
-  border-color: color-mix(in srgb, var(--accent) 60%, transparent);
-  color: var(--fl-ink-accent, var(--accent));
+  border-color: var(--border);
+  color: var(--text);
 }
 .sky-ready-run {
   box-sizing: border-box;

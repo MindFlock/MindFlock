@@ -1153,8 +1153,9 @@
 
 /* Round 21 (JUDGE-R21-1 #5): the box is NEUTRAL — theme surfaces, the same
    in every session — so its border can say the route's STATE (below,
-   `[data-frame]`, SkyLine.tsx `frameState`). The session's identity colour
-   is only the dot by its name (`.skl-id-dot`). */
+   `[data-frame]`, SkyLine.tsx `frameState`). The bar carries no identity
+   colour either: SPEC §4.3 keeps colour to status icons and route dots, so
+   the name alone says whose route it is (T-120). */
 .skl-frame-box {
   position: absolute;
   right: 0;
@@ -1199,15 +1200,6 @@
   max-width: 21em;
   font-size: clamp(12.5px, calc(12px / var(--sky-z, 1)), 24px);
   line-height: 1.15;
-}
-
-/* The session's identity colour: a 6px dot (screen-sized) before its name. */
-.skl-frame-bar .skl-id-dot {
-  flex: none;
-  width: clamp(6px, calc(6px / var(--sky-z, 1)), 12px);
-  height: clamp(6px, calc(6px / var(--sky-z, 1)), 12px);
-  border-radius: 50%;
-  background: var(--sky-chain-color, var(--accent));
 }
 
 /* A ready route's ▶ Run on the bar (round 21, JUDGE-R21-2 #8): ReadyHead's

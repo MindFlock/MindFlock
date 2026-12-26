@@ -109,9 +109,10 @@ describe("the rendered frame", () => {
     expect(render(rowOf({ status: "error" }))).toMatch(/data-frame="(broken|idle)"/);
   });
 
-  it("the identity colour is a dot before the name, nothing else", () => {
+  it("the bar carries no identity colour: the name stands alone (SPEC §4.3, T-120)", () => {
     const html = render(rowOf());
-    expect(html).toContain('<span class="skl-id-dot" aria-hidden="true"></span><span class="skl-name">me</span>');
+    expect(html).toContain('<span class="skl-name">me</span>');
+    expect(html).not.toContain("skl-id-dot");
   });
 
   it("a ready route's ▶ Run is on the bar, exactly once, before the ⋯", () => {
@@ -146,7 +147,6 @@ describe("SkyLine.css: neutral box, state border", () => {
     const bar = rule(".skl-chainline.skl-frame > .skl-bar.skl-frame-bar");
     expect(bar).toContain("var(--panel-2)");
     expect(bar).not.toContain("--sky-chain-color");
-    expect(rule(".skl-frame-bar .skl-id-dot")).toContain("var(--sky-chain-color");
   });
 
   it("every state's frame is the same neutral hairline (T-046, SPEC §4.3: no coloured card edges)", () => {

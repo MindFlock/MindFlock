@@ -945,8 +945,6 @@ export function SkyLine(p: SkyLineProps): JSX.Element {
           startRename();
         }}
       >
-        {/* Round 21: the session's identity colour, only as this dot. */}
-        <span className="skl-id-dot" aria-hidden="true" />
         {naming === null ? (
           <span className="skl-name">{name}</span>
         ) : (
