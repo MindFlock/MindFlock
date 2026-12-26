@@ -1720,7 +1720,7 @@
   }
   // What a route action that didn't land on another device says.
   function routeFailWords(inst, status, j) {
-    var dev = String(inst && (inst.device_label || inst.device) || "that device");
+    var dev = String(inst && (inst.device_label || inst.device) || "that computer");
     if (status === 502 || status === 504 || status === 0) return "Couldn't reach " + dev + ": it isn't answering. Try again when it's back";
     if (status === 404 && !(j && j.error)) return dev + " needs updating before it can be moved on from here — open the session there for now";
     return (j && (j.detail || j.error)) || "request failed (" + status + ")";
@@ -2011,7 +2011,7 @@
       card.setAttribute("data-approve", r.id);
       var who = r.host || r.device;
       var line = document.createElement("div");
-      line.textContent = who + " wants to join your devices";
+      line.textContent = who + " wants to join your computers";
       var code = document.createElement("div");
       code.className = "approve-code";
       code.textContent = r.code || "";
@@ -2054,7 +2054,7 @@
       .then(function (res) {
         return res.json().catch(function () { return {}; }).then(function (j) {
           setStatus(res.ok
-            ? (decision === "approve" ? (r.host || r.device) + " is joining your devices" : "Denied " + (r.host || r.device))
+            ? (decision === "approve" ? (r.host || r.device) + " is joining your computers" : "Denied " + (r.host || r.device))
             : (j && j.error) || "Couldn't answer (HTTP " + res.status + ")");
           setTimeout(function () { setStatus(""); }, 4000);
         });
@@ -2950,7 +2950,7 @@
   }
   hubAttachBtn.addEventListener("click", function () {
     if (!hubHere()) {
-      flashStatus("Shared files are on this computer — this session runs on another device");
+      flashStatus("Shared files are on this computer — this session runs on another computer");
       return;
     }
     hubFileEl.click();
@@ -3462,7 +3462,7 @@
   // device, or this one, shares it) — then the unique MagicDNS key. Mirrors
   // the desktop's deviceLabel.
   function deviceLabel(key) {
-    if (!key) return selfHost || "this device";
+    if (!key) return selfHost || "this computer";
     var d = null, clash = 0;
     for (var i = 0; i < newDevices.length; i++) {
       if (newDevices[i].device === key) d = newDevices[i];
@@ -3494,12 +3494,12 @@
     if (autoActive) {
       var auto = document.createElement("option");
       auto.value = AUTO;
-      auto.textContent = "Auto — the device that fits best";
+      auto.textContent = "Auto — the computer that fits best";
       newDeviceEl.appendChild(auto);
     }
     var here = document.createElement("option");
     here.value = "";
-    here.textContent = (selfHost || "This device") + " (this device)";
+    here.textContent = (selfHost || "This computer") + " (this computer)";
     newDeviceEl.appendChild(here);
     for (var i = 0; i < newDevices.length; i++) {
       var o = document.createElement("option");
@@ -4906,10 +4906,10 @@
     if (!m && !status) m = UNREACHABLE;
     if (m === UNREACHABLE) return m;
     if (/remote control is disabled/i.test(m) || /allow remote control is off/i.test(m))
-      return where + " doesn't take control from your other devices. Turn on Allow remote control there (Settings → Your devices → Advanced).";
+      return where + " doesn't take control from your other computers. Turn on Allow remote control there (Settings → Your computers → Advanced).";
     if (/did not accept the sender's credential|not_linked/i.test(m))
-      return where + " no longer knows this one. Pair them again in Settings → Your devices.";
-    if (/^device '[^']*' (is not connected|unreachable)/i.test(m))
+      return where + " no longer knows this one. Pair them again in Settings → Your computers.";
+    if (/^(?:device|computer) '[^']*' (is not connected|unreachable)/i.test(m))
       return where + " can't be reached right now. Is it on and online?";
     if (/^instance not found/i.test(m) || status === 404)
       return "It is no longer open" + (dev ? " on " + dev : "") + ".";
@@ -11649,7 +11649,7 @@
           voice.lastSay = { text: "", ts: 0 };
           voiceHeardNow(title, true);
           voiceCaption(
-            j && j.moving ? "Queued for " + name + " — it is moving to another device; it goes once that is done." :
+            j && j.moving ? "Queued for " + name + " — it is moving to another computer; it goes once that is done." :
             j && j.queued ? "Queued for " + name + " — it is on a prompt." : "Sent to " + name + ".");
           return;
         }
@@ -12735,7 +12735,7 @@
       if (r.status === 403) {
         if (!voice.sayAll.denied) {
           voice.sayAll.denied = true;
-          flashStatus("This device can't change whether every prompt asks for a Say line — Everything still reads what this phone sends");
+          flashStatus("This computer can't change whether every prompt asks for a Say line — Everything still reads what this phone sends");
         }
         return null;
       }

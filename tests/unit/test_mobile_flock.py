@@ -466,7 +466,7 @@ DEVICE_ROWS = [
 def test_home_splits_sessions_by_device_this_one_first():
     rows = json.dumps(DEVICE_ROWS[1:] + DEVICE_ROWS[:1])  # a remote row comes first
     assert run(f"F.devices({rows})") == [
-        {"key": "", "label": "This device", "total": 2, "needs": 1},
+        {"key": "", "label": "This computer", "total": 2, "needs": 1},
         {"key": "mac", "label": "mac-mini", "total": 2, "needs": 1},
         {"key": "rig", "label": "rig", "total": 1, "needs": 0},
     ]

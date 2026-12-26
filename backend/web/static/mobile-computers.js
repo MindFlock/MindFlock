@@ -213,7 +213,7 @@ var MindFlockComputers = (function () {
     if ((m = /^(.+) is not signed in there$/.exec(e))) return { why: agentWord(m[1]) + " isn't signed in there", note: "" };
     if ((m = /^(.+) is not installed there$/.exec(e))) return { why: agentWord(m[1]) + " isn't installed there", note: "" };
     if (e === "runs an older MindFlock") return { why: e, note: "" };
-    if (e === "is not one of your linked devices") return { why: "not one of your computers", note: "" };
+    if (e === "is not one of your linked computers" || e === "is not one of your linked devices") return { why: "not one of your computers", note: "" };
     if ((m = /^can't take it: (.+)$/.exec(e))) return { why: m[1], note: "" };
     return { why: e.replace(/^is /, ""), note: "" };
   }
