@@ -1028,6 +1028,8 @@ class Sender:
         rec = push_pairs.get(pid)
         if rec is None or not rec.push or rec.sender_token != token:
             return NO_PUSH
+        if pid not in (self._paired() or ()):
+            return NO_PUSH  # signed out; tick drops its keys
         now = self.clock()
         if _paused(rec, now):
             return Answer(Result.RATE_LIMITED, 0, "paused")
@@ -1042,7 +1044,7 @@ class Sender:
 
         def fn(r):
             if a.result in (Result.GONE, Result.NOT_REGISTERED):
-                after_send(r, a, now)
+                after_send(r, a, now, rec)
             if a.result is Result.RATE_LIMITED:
                 r.quiet_until = now + max(1, a.retry_after or DEFAULT_PAUSE)
 

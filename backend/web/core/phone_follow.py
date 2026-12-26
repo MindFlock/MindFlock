@@ -88,6 +88,8 @@ NO_START = (
     "the MindFlock app on it once.",
 )
 RELAY = (502, "relay", "The push relay could not start the Live Activity.")
+BUSY = (503, "busy", "This computer could not read its phone list just now. Try again.")
+BUSY_RETRY = 5
 
 
 def _cut(text: Any, limit: int) -> str:
@@ -226,7 +228,10 @@ class Follows:
         """``POST /api/mobile/follow`` → ``(status, body, retry_after)``."""
         pid = str(phone_id)
         title = str(session or "")
-        rec = push_pairs.get(pid)
+        try:
+            rec = push_pairs.read(pid)
+        except OSError:
+            return self._try_later()
         if not on:
             if rec is not None:
                 for aid, f in list(rec.follows.items()):
@@ -256,7 +261,10 @@ class Follows:
                 r.activities[aid] = 0
                 claimed[0] = True
 
-        push_pairs.update(pid, claim)
+        try:
+            push_pairs.update(pid, claim)
+        except OSError:
+            return self._try_later()
         if not claimed[0]:
             return self._refusal(TOO_MANY)
         attrs = {
@@ -296,6 +304,11 @@ class Follows:
         if a.result is push_sender.Result.NO_PUSH:
             return self._refusal(NO_PUSH)
         return self._refusal(RELAY)
+
+    @staticmethod
+    def _try_later() -> Tuple[int, Dict[str, Any], Optional[int]]:
+        status, body, _ = Follows._refusal(BUSY)
+        return status, body, BUSY_RETRY
 
     @staticmethod
     def _refusal(what) -> Tuple[int, Dict[str, Any], None]:
@@ -437,7 +450,12 @@ class Follows:
                 if r.sender_token == token and aid in r.follows:
                     r.follows[aid]["shown"] = digest
 
-            push_pairs.update(pid, fn)
+            try:
+                push_pairs.update(pid, fn)
+            except OSError as err:  # shown again later: one extra update at most
+                push_sender._log(
+                    "follow: phone %s state not saved (%s)", pid, type(err).__name__
+                )
         elif a.result in (R.NO_ACTIVITY, R.NO_LIVE_ACTIVITY, R.INVALID):
             self._forget(pid, aid)  # stop updating this Live Activity
 

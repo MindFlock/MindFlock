@@ -388,6 +388,15 @@ def get(phone_id: str) -> Optional[PushPair]:
         return None
 
 
+def read(phone_id: str) -> Optional[PushPair]:
+    """Like :func:`get`, but a store that is there and can't be read now
+    raises OSError instead of answering None: "no such phone" is then not
+    known."""
+    with _LOCK:
+        rec = _load(strict=True).get(str(phone_id))
+        return copy.deepcopy(rec) if rec is not None else None
+
+
 def all() -> Dict[str, PushPair]:  # noqa: A001 - the name the sender uses
     """Every record (copies), keyed by phone id; those without keys too
     (``push`` False). Never raises."""

@@ -521,3 +521,33 @@ def test_the_timer_looks_while_a_card_settles(monkeypatch):
     finally:
         rig.channel.stop()
     assert looks
+
+
+def test_a_store_that_cant_be_read_sends_nothing_and_forgets_nothing(monkeypatch):
+    rig = Rig(phones=("p1",))
+    c = card(1)
+    rig.cards = [c]
+    rig.look()
+    rig.sent()
+    rig.cards = []  # answered: a clear is owed
+
+    def boom(_p):
+        raise PermissionError("denied")
+
+    with monkeypatch.context() as m:
+        m.setattr(pp, "_read", boom)
+        pp._CACHE["sig"] = None
+        assert rig.look(settle=False) == 0
+        assert rig.script.requests == []
+    pp._CACHE["sig"] = None
+    assert pp.get("p1").cards == {c["id"]: CA.answer_id(c)}  # still owed
+    rig.look(settle=False)
+    assert [m["card"] for _, m in rig.sent()] == [{"id": CA.answer_id(c)}]
+
+
+def test_a_phone_no_longer_paired_is_sent_nothing():
+    rig = Rig(phones=("p1",))
+    rig.sender._paired = lambda: ()
+    rig.cards = [card(1)]
+    rig.look()
+    assert rig.script.requests == []

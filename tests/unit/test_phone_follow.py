@@ -45,7 +45,7 @@ class Mono:
 
 class Rig:
     def __init__(self, phones=("p1",)):
-        self.script = kit.Script()
+        self.script = kit.Script(path="/v1/activity/send")
         self.switch = kit.Switch()
         self.sender = kit.sender(self.script, switch=self.switch)
         self.keys = {pid: kit.pair(pid)[1] for pid in phones}
@@ -315,3 +315,59 @@ def test_while_off_nothing_is_sealed():
     rig.mono.t += 60
     rig.row("api", activity="idle")
     assert rig.look() == 0 and rig.script.requests == []
+
+
+def _unreadable(monkeypatch):
+    """The store is there but can't be read now (no free handle, a lost
+    permission): every read and change raises, nothing is cached."""
+
+    def boom(_p):
+        raise PermissionError("denied")
+
+    monkeypatch.setattr(pp, "_read", boom)
+    pp._CACHE["sig"] = None
+
+
+def test_a_store_that_cant_be_read_is_busy_never_no_push(monkeypatch):
+    rig = Rig()
+    _s, body, _r = rig.follows.follow("p1", "api", True)
+    aid = body["activity_id"]
+    rig.script.requests.clear()
+    with monkeypatch.context() as m:
+        _unreadable(m)
+        for on in (True, False):
+            assert rig.follows.follow("p1", "web" if on else "api", on) == (
+                503,
+                {"error": PF.BUSY[2], "code": "busy"},
+                PF.BUSY_RETRY,
+            )
+        assert rig.look() == 0
+    assert rig.script.requests == []
+    pp._CACHE["sig"] = None
+    rec = pp.get("p1")
+    assert list(rec.follows) == [aid] and rec.activities == {aid: 0}  # kept
+
+
+def test_a_phone_no_longer_paired_gets_no_live_activity():
+    rig = Rig()
+    rig.sender = kit.sender(rig.script, switch=rig.switch, paired=lambda: ())
+    rig.follows = rig.new()
+    status, body, _ = rig.follows.follow("p1", "api", True)
+    assert (status, body["code"]) == (409, "no_push")
+    assert rig.script.requests == [] and pp.get("p1").follows == {}
+
+
+def test_a_follow_that_cant_be_saved_is_busy_and_sends_nothing(monkeypatch):
+    rig = Rig()
+    assert pp.get("p1").push  # read now: the cache holds it
+
+    def boom(_p):
+        raise PermissionError("denied")
+
+    with monkeypatch.context() as m:
+        m.setattr(pp, "_read", boom)  # every change reads the file again
+        status, body, retry = rig.follows.follow("p1", "api", True)
+    assert (status, body["code"], retry) == (503, "busy", PF.BUSY_RETRY)
+    assert rig.script.requests == []
+    pp._CACHE["sig"] = None
+    assert pp.get("p1").follows == {}
