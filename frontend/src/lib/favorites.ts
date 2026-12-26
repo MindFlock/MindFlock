@@ -51,7 +51,7 @@ export async function setFavorite(title: string, on: boolean): Promise<boolean> 
 /** The menu item for a session: "Add to favorites" / "In favorites" (the
  * menu draws the pin, or the check while it is on). */
 export function favoriteMenuLabel(inst: Partial<Instance> | undefined): string {
-  return inst?.favorite ? "In favorites" : "Add to favorites";
+  return inst?.favorite ? "In Favorites" : "Add to Favorites";
 }
 
 /** What a favorite's row says beside its name. */
