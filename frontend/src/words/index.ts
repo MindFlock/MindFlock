@@ -117,3 +117,39 @@ export function actionWord(id: ActionId): string {
 export function actionConsequence(id: ActionId): string {
   return ACTIONS[id].consequence || "";
 }
+
+/** A view with an About this page card (SPEC §5.1, §10.3; T-181). */
+export type PageId = "terminals" | "incoming" | "routes" | "needs-you" | "your-list" | "reports";
+
+/** A route dot's colour (lib/routeLine StopTone). */
+export type PageTone = "done" | "working" | "attn" | "danger" | "skipped" | "future";
+
+export interface PageEntry {
+  id: PageId;
+  /** The view's name ("Needs you"). */
+  name: string;
+  /** What the page is for. */
+  for: string;
+  /** Its one rule that is not obvious. */
+  rule: string;
+  /** Where its numbers come from. */
+  numbers: string;
+  /** Its page under docs/ ("flights.md"). */
+  docs: string;
+  /** Terminals only: the row signs, the route dots and the usage line. */
+  legend?: {
+    signs: string;
+    dots: string;
+    tones: { tone: PageTone; word: string }[];
+    usage: string;
+  };
+}
+
+export const PAGE_IDS = (TABLE.pages as PageEntry[]).map((p) => p.id) as readonly PageId[];
+export const PAGES = byId(TABLE.pages as PageEntry[]) as Readonly<Record<PageId, PageEntry>>;
+
+/** The About this page words of a view: the card, the Help menu's row and
+ * docs/vocabulary.md read these same sentences. */
+export function pageWords(id: PageId): PageEntry {
+  return PAGES[id];
+}

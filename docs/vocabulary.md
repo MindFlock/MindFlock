@@ -306,6 +306,26 @@ on a state's word written out instead of looked up in the table:
 | running time | since |
 <!-- /words:banned -->
 
+## About this page (SPEC §10.3)
+
+Each view's **About this page** card (the lower bar's right end; Help ›
+About this page) says three things: what the page is for, its one rule, and
+where its numbers come from, then links to the docs page named here. The
+card, the Help menu and these docs read the same sentences from the words
+table. A card opens only when asked for and closes on Esc.
+
+<!-- words:pages (generated from frontend/src/words/words.json by scripts/check_words.py --write: edit the JSON, not this table) -->
+| Page | What it is for | Its one rule | Where its numbers come from | Docs |
+|---|---|---|---|---|
+| Terminals | Every session as a pane: the agent's own terminal, where you type to it as you would in a shell. | Keys typed into a focused pane go to the agent, so ? there is the agent's own help; Ctrl+/ opens MindFlock's shortcuts from anywhere. | Auto shows up to 4 panes: the session you are in and the ones that have waited on you longest. The sidebar lists every session; the rest keep running. | `web-ui.md` |
+| Terminals (legend) | Each row's sign is its state: every state above. Route dots, one per stop: done done · working working on it · attn needs you · danger failed · future still to come | — | The percentages at the bottom right: how much of each agent's 5-hour limit is used (the week's, on a plan with only a weekly limit). At most two agents, the one with the least room first; an amber dot at 80% or more. | — |
+| Incoming | Work that arrived: tickets, pull requests and issues from the sources you connected, and what runs on a timer (Scheduled). | Nothing here starts by itself unless you turn on Auto-start for its source, or a schedule on Scheduled starts it. | Arrived counts the new tickets, pull requests and issues; Scheduled counts what runs on a timer. A count hides at 0. | `ingestion-pipeline.md` |
+| Routes | A route is a list of stops a session goes through by itself: write the code, run the tests, open a pull request, and so on. | A stop that needs you holds the route and puts a card in Needs you; the route goes on once you answer. | The count on the tab is the sessions on a route now. Running by itself counts everything that works or starts without you, not only sessions. | `flights.md` |
+| Needs you | Everything that waits on you, in one list: questions, stopped sessions, work to check, and items from your own list. | Keys answer only the card in front of you. A Yes that sends work off this computer is never plain Y: Shift+Y on a clean card, or a click. | The count is every card in the list: the same number as the bell, the phone and the app's badge. | `web-ui.md` |
+| Your list | Your own to-dos, notes and ideas, kept beside what the agents ask of you. | Couldn't do and Left over live here too: what a session could not finish, and finished sessions you can tidy up. | The count beside Your list is the items still open. | `web-ui.md` |
+| Reports | How the work and each project are doing: Projects, Work, Sent back, Usage and Couldn't do. | Export, at the right of the tabs, saves the open tab as a CSV file. | Counted across your computers and kept for 180 days. | `web-ui.md` |
+<!-- /words:pages -->
+
 ### Bird words
 
 Bird words stay only where they are already loved and harmless: theme names,
