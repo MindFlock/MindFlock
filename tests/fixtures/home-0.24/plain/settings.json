@@ -1,0 +1,16 @@
+{
+  "general": {
+    "ingestion_autostart": false,
+    "last_repo_path": "/home0/repos/acme-web",
+    "onboarded": true
+  },
+  "person": {
+    "id": "00000000-0000-4000-8000-000000000024"
+  },
+  "ui": {
+    "cursor_autoadopt": false
+  },
+  "updates": {
+    "mode": "off"
+  }
+}
