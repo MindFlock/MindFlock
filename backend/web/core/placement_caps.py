@@ -468,6 +468,12 @@ _POOL_CAUSE = {
 }
 
 
+def _signed_in_elsewhere(agent: str) -> bool:
+    """Whether ``agent`` is signed in here some way its pool can't hold (an
+    API key, a cloud's login): what :func:`probe_agents` reports of it."""
+    return any(r["name"] == agent and r["signed_in"] is True for r in probe_agents())
+
+
 def probe_pools() -> Dict[str, Any]:
     """Per agent with an account pool here: could an AUTOMATIC session start
     on one of its accounts now (``room``), and if not, why — what another
@@ -492,6 +498,11 @@ def probe_pools() -> Dict[str, Any]:
         causes = sorted(
             {_POOL_CAUSE.get(c, c) for c in (got.get("skipped") or {}).values()}
         )
+        if not causes and _signed_in_elsewhere(agent):
+            # No account in the pool, yet the agent is signed in: with an API
+            # key, a cloud's login, a helper. No quota to read, so not known.
+            out[agent] = {"room": None, "why": ""}
+            continue
         if not causes:
             why = "no account is signed in"
         elif len(causes) == 1:
