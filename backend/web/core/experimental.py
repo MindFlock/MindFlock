@@ -18,9 +18,10 @@ Experimental.tsx) and reads the same switches (frontend/src/lib/
 experiments.ts). Two experiments are decided in the browser because only the
 browser has their record: the Code tree (``mf_codemap_seen``, its own
 ``mf_code_tree`` switch) and views in their own window (a window popped out
-at start-up). The rest are gated where they live; the server gates two:
-the shell hooks folder (core/events.run_shell_hooks) and your own
-extensions (web/addons.discover_extensions).
+at start-up). The rest are gated where they live; the server gates three:
+the shell hooks folder (core/events.run_shell_hooks), your own extensions
+(web/addons.discover_extensions) and picked routes waiting for Run
+(core/flights.picked_start_on).
 """
 
 from __future__ import annotations
