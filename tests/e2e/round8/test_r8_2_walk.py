@@ -61,6 +61,9 @@ COUNTER = r"""
 SPEC_SHIP_EACH = 2
 SPEC_BURST = 3
 
+#: Each ship's step, for the check after the walk.
+NEXT: list = []
+
 
 def _counts(page) -> dict:
     return page.evaluate(
@@ -184,6 +187,15 @@ def test_walk_three_finished_sessions_to_an_open_pr_and_a_burst_of_three(
                 "#decisions-view article.dc-card[data-size=full] .dc-session"
             )
             step["next_card"] = nxt.first.inner_text() if nxt.count() else ""
+            bands = {
+                (c.get("session") or {}).get("title"): c.get("band")
+                for c in fleet.decisions()["cards"]
+            }
+            step["next_band"] = bands.get(step["next_card"].strip())
+            step["to_check_left"] = sorted(
+                x for x, band in bands.items() if x and band == "to_check" and x != t
+            )
+            NEXT.append(step)
             step["toasts"] = _toasts(page)
             record["ship"].append(step)
         # ---------------------------------------------------------------- 2
@@ -302,3 +314,22 @@ def test_walk_three_finished_sessions_to_an_open_pr_and_a_burst_of_three(
         "the burst took %d actions plus typing; SPEC §8.7 says %d" % (acts, SPEC_BURST),
         b,
     )
+
+
+@pytest.mark.xfail(
+    strict=True,
+    reason="fault: after Yes on a card to check the next card is the oldest that waits "
+    "on you, not the next card to check (SPEC §6.3)",
+)
+def test_after_a_yes_the_next_card_is_the_next_of_the_same_group():
+    """SPEC §6.3: "After an answer the next card is the next one in the same
+    group, so a run of permissions is not interrupted by a review." Read from
+    the walk's three ships: each left other cards to check."""
+    steps = [st for st in NEXT if st.get("to_check_left")]
+    assert steps, "the walk recorded no ship"
+    wrong = [
+        (st["session"], st["next_card"], st["next_band"])
+        for st in steps
+        if st["next_band"] != "to_check"
+    ]
+    assert not wrong, wrong
