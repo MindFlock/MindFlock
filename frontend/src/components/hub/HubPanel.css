@@ -36,9 +36,16 @@
   pointer-events: none;
 }
 
-/* The head is ui/Dialog's (DialogTitleRow): it brings its own padding. */
+/* The head is ui/Dialog's (DialogTitleRow). Outside a dialog layer it
+   needs the frame's inset, here the drawer's 14 px so the title lines up
+   with the rows under it. */
 .hub-head {
   flex: none;
+  --dlg-pad: 14px;
+}
+
+.hub-head .ui-dlg-head {
+  padding-right: var(--s2);
 }
 
 #hub-panel code,
