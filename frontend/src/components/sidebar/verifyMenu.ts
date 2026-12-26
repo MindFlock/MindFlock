@@ -12,6 +12,7 @@ import { verifyOf } from "../../lib/sessionState";
 import { stopVerifying } from "../../lib/verifyActions";
 import { openVerifyForm } from "../behaviors/VerifyStartForm";
 import { withPrReviewItem } from "./prReviewMenu";
+import { withTeamItem } from "../grid/TeamTab";
 
 /** Whether a session can be asked to verify now. */
 export function canStartVerify(inst: Partial<Instance>): boolean {
@@ -73,5 +74,6 @@ export function withVerifyItem(model: SessionMenuModel, inst: Partial<Instance>)
  * in it (the pane header wraps its own call the same way, with withVerifyItem
  * and withPrReviewItem). */
 export function sessionMenu(...args: Parameters<typeof baseSessionMenu>): SessionMenuModel {
-  return withPrReviewItem(withVerifyItem(baseSessionMenu(...args), args[0]), args[0]);
+  // …and, on a lead, "Team · 3 workers ›" (grid/TeamTab, SPEC §5.2.2).
+  return withTeamItem(withPrReviewItem(withVerifyItem(baseSessionMenu(...args), args[0]), args[0]), args[0]);
 }

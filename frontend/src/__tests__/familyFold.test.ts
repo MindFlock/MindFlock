@@ -149,11 +149,11 @@ describe("the rail and the row use it", () => {
     const src = sidebarSrc as string;
     // Every device's section folds the same way (components/sidebar/railPin
     // wraps this module so a remote family folds too), before numbering.
-    const at = src.indexOf("const folded = foldFamilies(full, opened, ui.focused, needsSet);");
+    const at = src.indexOf("const folded = foldFamilies(full, opened, ui.focused, needsSet, foldedTeams);");
     expect(at).toBeGreaterThan(-1);
     expect(at).toBeLessThan(src.indexOf("const localSplit = splitRail(local.rest"));
     // The marks are computed over the UNFOLDED rows, from the bell's list.
-    expect(src).toMatch(/familyMarksOf\(allRows\.map\(.*\), opened, needsSet\)/);
+    expect(src).toMatch(/familyMarksOf\(allRows\.map\(.*\), opened, needsSet, foldedTeams\)/);
   });
 
   it("the row's toggle is a chevron with the worker count, and the mark opens the first worker", () => {
@@ -161,7 +161,8 @@ describe("the rail and the row use it", () => {
     expect(row).toContain('className="fold-kids"');
     expect(row).toContain('<Icon name={folded ? "chev-r" : "chev-d"} size={12} />');
     expect(row).toContain("{workersText(kids.length)}");
-    expect(row).toContain("useFamilyOpen.getState().toggle(title)");
+    // With the team's size: four or fewer start open (SPEC §5.2.2).
+    expect(row).toContain("useFamilyOpen.getState().toggle(title, kids.length)");
     // An attention StateChip (components/ui/StateChip), a button.
     expect(row).toContain('className={"fold-needs " + stateChipClass("attention", "sm")}');
     expect(row).toContain("selectSession(foldNeeds[0])");

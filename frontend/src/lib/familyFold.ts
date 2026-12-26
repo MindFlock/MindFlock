@@ -1,11 +1,13 @@
 /** Folding an orchestrator's workers away in the sidebar.
  *
- * Workers start FOLDED: a parent with workers shows one row — "3 workers",
- * a ▸ that opens them, and a needs-you mark with a count when any of them
- * needs you — and its workers (and theirs, …) leave the rail until you open
- * it. The rail remembers each parent you opened (`mf_familyopen`, this
- * browser's localStorage, like the rail's other folds), so a folded family is
- * simply one that is not in that set.
+ * A team of four workers or fewer starts OPEN; past four it starts FOLDED
+ * (SPEC §5.2.2): the parent shows one row — its team chips, "3 workers", a ▸
+ * that opens them, and a needs-you mark with a count when any of them needs
+ * you — and its workers (and theirs, …) leave the rail until you open it.
+ * The choice is kept per team: the rail remembers each parent you opened
+ * (`mf_familyopen`) and each you folded (`mf_familyfolded`), this browser's
+ * localStorage like the rail's other folds. A caller that passes no worker
+ * count gets the old rule (folded unless opened).
  *
  * The fold is applied to the rail entries BEFORE they are numbered and
  * published as railOrder, the way a folded run group or device is, so Alt+N /
@@ -61,10 +63,32 @@ function parentMap(list: readonly FoldEntry[]): Map<string, string> {
   return m;
 }
 
-/** THE fold rule: a parent's workers are folded unless the person opened
- * them. */
-export function isFamilyFolded(parent: string, opened: ReadonlySet<string>): boolean {
-  return !opened.has(parent);
+/** A team this size or smaller starts open on the rail (SPEC §5.2.2). */
+export const OPEN_UP_TO = 4;
+
+/** THE fold rule: the person's choice for this team when there is one
+ * (opened, or folded), else open at OPEN_UP_TO workers or fewer and folded
+ * past that. Without `workers` (an older caller): folded unless opened. */
+export function isFamilyFolded(
+  parent: string,
+  opened: ReadonlySet<string>,
+  workers?: number,
+  folded?: ReadonlySet<string>
+): boolean {
+  if (opened.has(parent)) return false;
+  if (workers === undefined) return true;
+  if (folded?.has(parent)) return true;
+  return workers > OPEN_UP_TO;
+}
+
+/** Each parent's direct worker count in `list` (this rail's rows). */
+export function workerCounts(list: readonly FoldEntry[]): Map<string, number> {
+  const out = new Map<string, number>();
+  for (const e of list) {
+    const p = e.inst?.parent;
+    if (e.inst && p && p !== e.inst.title) out.set(p, (out.get(p) || 0) + 1);
+  }
+  return out;
 }
 
 /** What a parent row says about its family. */
@@ -86,7 +110,10 @@ export interface FamilyMark {
 export function familyMarks(
   list: readonly FoldEntry[],
   opened: ReadonlySet<string>,
-  needsYou: ReadonlySet<string>
+  needsYou: ReadonlySet<string>,
+  /** The teams the person folded: given, the size rule applies (open at
+   * OPEN_UP_TO or fewer); left out, folded unless opened. */
+  foldedSet?: ReadonlySet<string>
 ): Map<string, FamilyMark> {
   const parentOf = parentMap(list);
   const onRail = new Set(list.filter((e) => e.inst && !e.inst.device).map((e) => e.inst!.title));
@@ -109,6 +136,7 @@ export function familyMarks(
       if (needsYou.has(t)) m.needs.push(t);
     }
   }
+  if (foldedSet) for (const [p, m] of out) m.folded = isFamilyFolded(p, opened, m.workers, foldedSet);
   return out;
 }
 
@@ -148,30 +176,74 @@ function saveOpened(s: ReadonlySet<string>) {
   }
 }
 
+/** localStorage key: the parents whose workers the person folded (a team of
+ * OPEN_UP_TO or fewer starts open; folding it is kept here). */
+export const FAMILY_FOLDED_KEY = "mf_familyfolded";
+
+function loadSet(key: string): Set<string> {
+  try {
+    const raw = typeof localStorage === "undefined" ? null : localStorage.getItem(key);
+    const v: unknown = raw ? JSON.parse(raw) : [];
+    return new Set(Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : []);
+  } catch {
+    return new Set();
+  }
+}
+
+function saveSet(key: string, s: ReadonlySet<string>) {
+  if (isPopoutWindow()) return;
+  try {
+    localStorage.setItem(key, JSON.stringify([...s]));
+  } catch {
+    /* storage unavailable */
+  }
+}
+
 interface FamilyOpenState {
   opened: Set<string>;
-  /** Open a folded family, or fold an open one. */
-  toggle(parent: string): void;
-  /** A renamed session keeps its family open (lib/renameSession). */
+  /** The teams the person folded (see FAMILY_FOLDED_KEY). */
+  folded: Set<string>;
+  /** Open a folded family, or fold an open one. With `workers` (its direct
+   * worker count) the size rule decides which it is now; without, the old
+   * rule (folded unless opened). */
+  toggle(parent: string, workers?: number): void;
+  /** A renamed session keeps its family's fold (lib/renameSession). */
   rename(from: string, to: string): void;
 }
 
 export const useFamilyOpen = create<FamilyOpenState>((set, get) => ({
   opened: loadOpened(),
-  toggle: (parent) => {
-    const next = new Set(get().opened);
-    if (next.has(parent)) next.delete(parent);
-    else next.add(parent);
-    saveOpened(next);
-    set({ opened: next });
+  folded: loadSet(FAMILY_FOLDED_KEY),
+  toggle: (parent, workers) => {
+    const { opened, folded } = get();
+    const nowFolded = isFamilyFolded(parent, opened, workers, folded);
+    const o = new Set(opened);
+    const f = new Set(folded);
+    if (nowFolded) {
+      o.add(parent);
+      f.delete(parent);
+    } else {
+      o.delete(parent);
+      if (workers !== undefined) f.add(parent);
+    }
+    saveOpened(o);
+    saveSet(FAMILY_FOLDED_KEY, f);
+    set({ opened: o, folded: f });
   },
   rename: (from, to) => {
-    const cur = get().opened;
-    if (!cur.has(from)) return;
-    const next = new Set(cur);
-    next.delete(from);
-    next.add(to);
-    saveOpened(next);
-    set({ opened: next });
+    const { opened, folded } = get();
+    if (!opened.has(from) && !folded.has(from)) return;
+    const move = (cur: Set<string>) => {
+      if (!cur.has(from)) return cur;
+      const next = new Set(cur);
+      next.delete(from);
+      next.add(to);
+      return next;
+    };
+    const o = move(opened);
+    const f = move(folded);
+    saveOpened(o);
+    if (f !== folded) saveSet(FAMILY_FOLDED_KEY, f);
+    set({ opened: o, folded: f });
   },
 }));

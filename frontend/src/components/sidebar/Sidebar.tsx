@@ -528,9 +528,12 @@ export function Sidebar({ onOpenChat }: Props) {
   // over the UNFOLDED rail, so a worker the fold hides is still counted on
   // its parent's row.
   const opened = useFamilyOpen((s) => s.opened);
+  // …and the teams of four or fewer start open (SPEC §5.2.2); the ones the
+  // person folded are remembered too.
+  const foldedTeams = useFamilyOpen((s) => s.folded);
   const marks = useMemo(
-    () => familyMarksOf(allRows.map((i) => ({ key: i.title, inst: i })), opened, needsSet),
-    [allRows, opened, needsSet]
+    () => familyMarksOf(allRows.map((i) => ({ key: i.title, inst: i })), opened, needsSet, foldedTeams),
+    [allRows, opened, needsSet, foldedTeams]
   );
   // Another device's families (childrenByParent counts this device's only).
   const remoteFamilies = useMemo(() => remoteKids(listed), [listed]);
@@ -664,7 +667,7 @@ export function Sidebar({ onOpenChat }: Props) {
   // Offline one is red and keeps its Restart in sight.
   const toneOfEntry = (e: Entry): StateTone => (e.inst ? chipOf(deriveSessionState(e.inst), e.inst).tone : "quiet");
   const shapeSection = (dkey: string, full: Entry[]) => {
-    const folded = foldFamilies(full, opened, ui.focused, needsSet);
+    const folded = foldFamilies(full, opened, ui.focused, needsSet, foldedTeams);
     const collapsed = grouped && ui.collapsedDevices.has(dkey);
     // Manual pins only what a fold would hide (railPin pinsFor); Needs you
     // first pins every row that needs you.

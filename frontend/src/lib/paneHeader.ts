@@ -426,7 +426,9 @@ export interface TileMenuExtras {
   behind?: number;
   /** Workers ▸ — the Workers… picker's modes; "Team · 3 workers ▸" on a lead. */
   workers?: Array<{ key: string; label: string; checked?: boolean; why: string; keys?: string; run(): unknown }>;
-  team?: { count: number; open(): void } | null;
+  /** "Team · 3 workers ›" on a lead: the Team tab, then `items` (Pause team ·
+   * Message the team… · The team's result · Close the team…, grid/TeamTab). */
+  team?: { count: number; open(): void; items?: MenuEntry[] } | null;
   /** Close session…: asks first (ui/Confirm). */
   onClose(): void;
   /** An item that asks before it acts (Delete…): the caller shows a Confirm. */
@@ -643,7 +645,11 @@ export function tileMenuEntries(model: SessionMenuModel, x: TileMenuExtras): Men
       id: "team",
       label: "Team \u00b7 " + team.count + (team.count === 1 ? " worker" : " workers"),
       icon: "flock",
-      submenu: [{ id: "team-open", label: "Open the Team tab", onSelect: team.open }, ...(workerRows.length ? [{ kind: "group" as const }, ...workerRows] : [])],
+      submenu: [
+        { id: "team-open", label: "Open the Team tab", onSelect: team.open },
+        ...(team.items?.length ? [{ kind: "group" as const }, ...team.items] : []),
+        ...(workerRows.length ? [{ kind: "group" as const }, ...workerRows] : []),
+      ],
     });
   } else if (workerRows.length && take("workers")) {
     push({ id: "workers", label: "Workers", icon: "flock", submenu: workerRows });

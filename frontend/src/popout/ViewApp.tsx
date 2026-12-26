@@ -43,6 +43,7 @@ import { MakePrDialog } from "../components/dialogs/MakePrDialog";
 import { MoveSessionDialog } from "../components/dialogs/MoveSessionDialog";
 import { CouldntDoDialog } from "../components/dialogs/CouldntDoDialog";
 import { MemoryConfirm } from "../components/MemoryConfirm";
+import { TeamCloseAsk } from "../components/grid/TeamTab";
 import { FolderPickerWindow } from "../components/FolderPickerWindow";
 import { RouteStartMenu } from "../components/flights/RouteStartMenu";
 import { PopoutBar, useForwardDialogs, useOwnTitle, useWindowChrome } from "./PopoutApp";
@@ -197,6 +198,7 @@ export function ViewWindow({
       <MoveSessionDialog />
       <CouldntDoDialog />
       <MemoryConfirm />
+      <TeamCloseAsk />
       <FolderPickerWindow />
       <RouteStartMenu />
     </div>

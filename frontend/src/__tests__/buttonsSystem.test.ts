@@ -187,6 +187,8 @@ const ALLOWED: Record<string, string> = {
   "qi-add-below": "icon +↓: adds a prompt below",
   "qi-del": "icon ✕: removes a queued prompt",
   "od-link": "a session name in the order diagram, a link",
+  "team-name": "a worker's name in a lead's Team tab, a link to it",
+  "team-close-btn": "closing a lead: a whole-row choice with what it does under it (the lead only / the lead and its workers)",
   "hist-find-btn": "icon ↑ / ↓: history find's previous / next",
   "cz-move-btn": "icon ↑ / ↓: moves a Customize row",
   "cz-preview-tab": "a tab in Customize's (inert) pane head preview",
