@@ -1085,13 +1085,17 @@ area = "Sidebar"
 was = "Memory wait bar in the sidebar (\"Start next anyway\")"
 status = "works"
 way = "Sidebar, under the head while sessions wait for memory › Start next anyway"
-where = ["frontend/src/components/sidebar/MemoryWaitBar.tsx", "frontend/src/components/sidebar/Sidebar.tsx"]
+where = ["frontend/src/components/sidebar/MemoryWaitBar.tsx", "frontend/src/components/sidebar/RailNotices.tsx", "frontend/src/components/sidebar/Sidebar.tsx"]
 walked = "code"
 note = "needs sessions waiting to start for memory"
 [[row.checks]]
 kind = "symbol"
 path = "frontend/src/components/sidebar/Sidebar.tsx"
-name = "MemoryWaitBar"
+name = "RailNotices"
+[[row.checks]]
+kind = "symbol"
+path = "frontend/src/components/sidebar/RailNotices.tsx"
+name = "useMemoryWaitBar"
 [[row.checks]]
 kind = "words"
 path = "frontend/src/components/sidebar/MemoryWaitBar.tsx"
@@ -1103,13 +1107,17 @@ area = "Sidebar"
 was = "\"N offline after a crash · Restart all\" in the sidebar"
 status = "works"
 way = "Sidebar banner under the head › Restart all"
-where = ["frontend/src/components/sidebar/OfflineBar.tsx", "frontend/src/components/sidebar/Sidebar.tsx"]
+where = ["frontend/src/components/sidebar/OfflineBar.tsx", "frontend/src/components/sidebar/RailNotices.tsx", "frontend/src/components/sidebar/Sidebar.tsx"]
 walked = "desktop"
 note = "needs sessions left offline by a crash"
 [[row.checks]]
 kind = "symbol"
 path = "frontend/src/components/sidebar/Sidebar.tsx"
-name = "OfflineBar"
+name = "RailNotices"
+[[row.checks]]
+kind = "symbol"
+path = "frontend/src/components/sidebar/RailNotices.tsx"
+name = "useOfflineBar"
 [[row.checks]]
 kind = "words"
 path = "frontend/src/components/sidebar/OfflineBar.tsx"
@@ -4122,14 +4130,14 @@ area = "Command palette and keyboard"
 was = "Desktop app: F11 full screen, zoom, reload, logs"
 status = "works"
 way = "Desktop app: F11 (⌃⌘F), Ctrl+= / Ctrl+- / Ctrl+0, Ctrl+Shift+R, Ctrl+Shift+L logs folder; listed in the shortcut sheet"
-where = ["electron/main.js", "frontend/src/components/palette/ShortcutsSheet.tsx"]
+where = ["electron/main.js", "electron/keys.js", "frontend/src/components/palette/ShortcutsSheet.tsx"]
 walked = "code"
 spec = "§12.2 K17"
 note = "Ctrl+Shift+L now also toggles the theme in the page (keymap \"theme\"), both fire in the desktop app"
 [[row.checks]]
 kind = "words"
-path = "electron/main.js"
-text = "input.key === 'F11'"
+path = "electron/keys.js"
+text = "key === 'F11'"
 [[row.checks]]
 kind = "symbol"
 path = "electron/main.js"
