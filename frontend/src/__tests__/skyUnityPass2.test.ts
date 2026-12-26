@@ -120,3 +120,16 @@ describe("m6: small text reads", () => {
     expect(cssRule(css("components/flights/SkyLine.css"), ".skl-purpose")).toMatch(/font-size: clamp\(12px, calc\(11\.5px \/ var\(--sky-z, ?1\)\), 21px\)/);
   });
 });
+
+describe("judge finding 4: a lane head is never cut", () => {
+  it("at a glance the bar's hidden chip, the room the drawn chip sits over, scales as the drawn chip does", () => {
+    const sheet = css("components/flights/SkyChain.css");
+    const at = sheet.indexOf(".skl-chainline.skl-frame[data-glance] > .skl-bar.skl-frame-bar > .skl-bar-mid > .skl-state-chip.mf-chip,");
+    expect(at).toBeGreaterThan(-1);
+    // The same rule as the drawn chip's (type, height, padding × --sky-g).
+    const rule = sheet.slice(at, sheet.indexOf("}", at));
+    expect(rule).toContain(".skl-glance-line .skl-state-chip.mf-chip {");
+    expect(rule).toContain("font-size: calc(var(--fs-xs) * var(--sky-g));");
+    expect(rule).toContain("padding: 0 calc(7px * var(--sky-g));");
+  });
+});
