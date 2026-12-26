@@ -454,8 +454,16 @@ def card(
                 {"key": str(len(rows) + 1), "label": label, "op": op, "effect": effect}
             )
         else:
+            # key: the agent's own number for it (the one its effect
+            # quotes), which `mindflock answer --pick` takes.
             extras.append(
-                {"label": label, "op": op, "effect": effect, "role": c["role"]}
+                {
+                    "label": label,
+                    "op": op,
+                    "effect": effect,
+                    "role": c["role"],
+                    "key": c["key"],
+                }
             )
     if (tell is not None and keep is None) or any(c["role"] == "typed" for c in items):
         # Typed words go into the prompt's own box, which only the session

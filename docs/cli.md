@@ -1025,7 +1025,27 @@ This pushes feat/csv-export and opens a PR into main. Go on? [y/N] y
   question; without a terminal to ask in, it is not sent unless `--yes`
   (exit 5).
 - `--pick N` answers a card that asks you to choose (its rows are listed
-  when you answer it yes or no).
+  when you answer it yes or no), or starts a plan another way, by the
+  agent's own number for that choice.
+- **`answer NAME` with no answer shows the card** and sends nothing: its
+  headline, the plan of a plan card (or the line saying MindFlock could not
+  read it), and each answer it takes as the command that sends it, with
+  what that sends:
+
+```
+$ mindflock answer rate-limit-plan
+rate-limit-plan: Wants to start on this plan: Per-key rate limiter
+
+  | # Per-key rate limiter
+  | 1. Add a token bucket
+  | 2. Test it
+
+Answers:
+  yes             Start, and ask before each edit — It starts on this plan and asks you before it changes each file. Answers “3. Yes, manually approve edits”
+  no --note TEXT  Keep planning… — It keeps planning and reads your note. Answers “4. No, keep planning”, then your note
+  --pick 1        Start fresh, and edit without asking — … Answers “1. Yes, clear context and auto-accept edits”
+  --pick 2        Start, and edit without asking — … Answers “2. Yes, auto-accept edits”
+```
 - `--far review|commit|push|pr|merge` says yes and carries the review's work
   that far (`review`: mark it reviewed, nothing ships). It is the card's
   "How far it goes" chip: it changes how far for this card only
