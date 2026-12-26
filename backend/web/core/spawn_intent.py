@@ -169,12 +169,24 @@ def _prune_receipts(now: float) -> None:
         del _RECEIPTS[min(_RECEIPTS, key=lambda k: _RECEIPTS[k]["at"])]
 
 
-def receipt_begin(scope: str, request_id: str, now: Optional[float] = None):
+def receipt_begin(
+    scope: str,
+    request_id: str,
+    now: Optional[float] = None,
+    meta: Optional[dict] = None,
+):
     """Claim ``request_id`` in ``scope`` (e.g. ``"spawn"``, ``"send:<to>"``)
     → ``None`` (yours: run it, then :func:`receipt_finish` or
     :func:`receipt_drop`), ``("done", status, body)`` (already ran: answer
-    with that), or ``("running", 0, None)`` (a copy is running now)."""
+    with that), or ``("running", 0, None)`` (a copy is running now).
+
+    A create another device placed here (scope ``spawn``, an id from
+    :func:`new_place_id`) is kept on disk, with ``meta`` (``title``, the
+    calling ``device``, ``verified``), and may also answer
+    ``("cancelled", 0, None)``: that device cancelled it, so it is refused."""
     now = _time.time() if now is None else float(now)
+    if _place_scoped(scope, request_id):
+        return _place_begin(request_id, now, meta)
     key = (str(scope), str(request_id))
     with _RECEIPTS_LOCK:
         _prune_receipts(now)
@@ -194,6 +206,9 @@ def receipt_finish(
     """Keep the answer of a claimed request. A failure (status >= 400) is
     dropped instead: it changed nothing, so a retry runs it again."""
     now = _time.time() if now is None else float(now)
+    if _place_scoped(scope, request_id):
+        _place_finish(request_id, status, body, now)
+        return
     key = (str(scope), str(request_id))
     with _RECEIPTS_LOCK:
         if int(status) >= 400:
@@ -208,12 +223,17 @@ def receipt_finish(
 
 
 def receipt_drop(scope: str, request_id: str) -> None:
+    if _place_scoped(scope, request_id):
+        _place_drop(request_id)
+        return
     with _RECEIPTS_LOCK:
         _RECEIPTS.pop((str(scope), str(request_id)), None)
 
 
 def receipt_get(scope: str, request_id: str) -> Optional[dict]:
     """``{"state", "status", "body", "at"}`` of a request, or None."""
+    if _place_scoped(scope, request_id):
+        return place_record(request_id)
     with _RECEIPTS_LOCK:
         rec = _RECEIPTS.get((str(scope), str(request_id)))
         return dict(rec) if rec else None
@@ -222,3 +242,230 @@ def receipt_get(scope: str, request_id: str) -> Optional[dict]:
 def _reset_receipts_for_tests() -> None:
     with _RECEIPTS_LOCK:
         _RECEIPTS.clear()
+
+
+# --------------------------------------------------------------------------- #
+# Placement requests: a create another device of yours forwarded here
+# --------------------------------------------------------------------------- #
+# A start that placement (core.placement_apply.place_held) sends to this
+# device carries a ``request_id`` made on the sending device:
+# ``place-<random>``. Its receipt is kept ON DISK here, not only in memory,
+# so the sending device can ask about it after it lost the answer, after
+# this server restarted, or days later when it was asleep: started (with
+# the title), in progress, or never seen. And it can cancel it: a create
+# with a cancelled id that arrives late is refused (:func:`receipt_begin`
+# answers ``("cancelled", 0, None)``).
+#
+# Kept for :data:`PLACE_KEEP_S`; the sending device trusts "never seen" only
+# for a request younger than that.
+import os as _os
+import uuid as _uuid
+
+PLACE_PREFIX = "place-"
+PLACE_KEEP_S = 30 * 86400.0
+PLACE_MAX = 500
+#: This server process. A "running" record left by another process (the
+#: server restarted while the create ran) is not running any more.
+_BOOT = _uuid.uuid4().hex
+_PLACE_LOCK = _threading.Lock()
+
+
+def new_place_id() -> str:
+    return PLACE_PREFIX + _uuid.uuid4().hex
+
+
+def is_place_id(request_id) -> bool:
+    return (
+        valid_request_id(request_id)
+        and request_id.startswith(PLACE_PREFIX)
+        and len(request_id) > len(PLACE_PREFIX)
+    )
+
+
+def place_path() -> str:
+    env = _os.environ.get("MINDFLOCK_PLACEMENT_REQUESTS_FILE", "").strip()
+    if env:
+        return env
+    from backend.config import config
+
+    return _os.path.join(config.GetConfigDir(), "placement_requests.json")
+
+
+def _place_load() -> dict:
+    import json as _json
+
+    try:
+        with open(place_path(), "r", encoding="utf-8") as f:
+            data = _json.load(f)
+    except (OSError, ValueError):
+        return {}
+    if not isinstance(data, dict):
+        return {}
+    return {k: v for k, v in data.items() if is_place_id(k) and isinstance(v, dict)}
+
+
+def _place_save(data: dict) -> None:
+    import json as _json
+
+    path = place_path()
+    _os.makedirs(_os.path.dirname(path) or ".", exist_ok=True)
+    tmp = "%s.%d.tmp" % (path, _os.getpid())
+    with open(tmp, "w", encoding="utf-8") as f:
+        _json.dump(data, f)
+    _os.replace(tmp, path)
+
+
+def _place_prune(data: dict, now: float) -> None:
+    for k in [
+        k for k, v in data.items() if now - float(v.get("at") or 0) > PLACE_KEEP_S
+    ]:
+        del data[k]
+    while len(data) > PLACE_MAX:
+        del data[min(data, key=lambda k: float(data[k].get("at") or 0))]
+
+
+def _place_scoped(scope: str, request_id) -> bool:
+    return str(scope) == "spawn" and is_place_id(request_id)
+
+
+def _place_begin(request_id: str, now: float, meta: Optional[dict]):
+    with _PLACE_LOCK:
+        data = _place_load()
+        _place_prune(data, now)
+        rec = data.get(request_id)
+        if rec is not None:
+            if rec.get("state") == "done":
+                return ("done", int(rec.get("status") or 202), rec.get("body"))
+            if rec.get("state") == "cancelled":
+                return ("cancelled", 0, None)
+            if rec.get("boot") == _BOOT and now - float(rec.get("at") or 0) < (
+                RECEIPT_STALE_S
+            ):
+                return ("running", 0, None)
+        m = meta or {}
+        data[request_id] = {
+            "at": now,
+            "state": "running",
+            "boot": _BOOT,
+            "title": str(m.get("title") or "")[:200],
+            "device": str(m.get("device") or "")[:80],
+            "verified": bool(m.get("verified")),
+        }
+        _place_save(data)
+        return None
+
+
+def _place_finish(request_id: str, status: int, body, now: float) -> None:
+    with _PLACE_LOCK:
+        data = _place_load()
+        rec = data.get(request_id)
+        if int(status) >= 400:
+            # A refusal started nothing: forget it (a retry may run).
+            if rec is not None and rec.get("state") == "running":
+                del data[request_id]
+                _place_save(data)
+            return
+        rec = dict(rec or {})
+        rec.update(
+            at=now,
+            state="done",
+            status=int(status),
+            body=body,
+            title=(
+                str((body or {}).get("title") or rec.get("title") or "")[:200]
+                if isinstance(body, dict)
+                else rec.get("title", "")
+            ),
+        )
+        data[request_id] = rec
+        _place_save(data)
+
+
+def _place_drop(request_id: str) -> None:
+    with _PLACE_LOCK:
+        data = _place_load()
+        rec = data.get(request_id)
+        if rec is not None and rec.get("state") == "running":
+            del data[request_id]
+            _place_save(data)
+
+
+def place_record(request_id: str) -> Optional[dict]:
+    """The record of a placement request here, or None (never seen). A
+    ``running`` record left by an earlier run of this server says
+    ``orphaned: true``: nothing is creating it any more."""
+    if not is_place_id(request_id):
+        return None
+    with _PLACE_LOCK:
+        rec = _place_load().get(request_id)
+    if rec is None:
+        return None
+    rec = dict(rec)
+    rec["orphaned"] = rec.get("state") == "running" and rec.get("boot") != _BOOT
+    return rec
+
+
+def place_cancel(
+    request_id: str, *, device: str = "", verified: bool = False, now=None
+) -> dict:
+    """Cancel a placement request here (the sending device found nothing
+    started). → the record after it: ``state`` ``cancelled`` (a create with
+    this id is refused from now on), ``done`` (it had started: nothing is
+    cancelled) or ``running`` (it is being created right now: ask again).
+    An orphaned ``running`` record (its create died with an earlier run of
+    this server) is cancelled: the caller checks first whether its session
+    exists here (:func:`place_mark_done`)."""
+    now = _time.time() if now is None else float(now)
+    with _PLACE_LOCK:
+        data = _place_load()
+        _place_prune(data, now)
+        rec = data.get(request_id)
+        if rec is not None and rec.get("state") in ("done", "cancelled"):
+            return dict(rec)
+        if (
+            rec is not None
+            and rec.get("state") == "running"
+            and rec.get("boot") == _BOOT
+            and now - float(rec.get("at") or 0) < RECEIPT_STALE_S
+        ):
+            return dict(rec)
+        new = {
+            "at": now,
+            "state": "cancelled",
+            "device": str(device or (rec or {}).get("device") or "")[:80],
+            "verified": bool(verified or (rec or {}).get("verified")),
+            "title": str((rec or {}).get("title") or "")[:200],
+        }
+        data[request_id] = new
+        _place_save(data)
+        return dict(new)
+
+
+def place_mark_done(request_id: str, title: str, now=None) -> dict:
+    """An orphaned record whose session does exist here: it started."""
+    now = _time.time() if now is None else float(now)
+    with _PLACE_LOCK:
+        data = _place_load()
+        rec = dict(data.get(request_id) or {})
+        rec.update(at=now, state="done", status=202, body={"title": title}, title=title)
+        data[request_id] = rec
+        _place_save(data)
+        return dict(rec)
+
+
+def place_rename(old: str, new: str) -> None:
+    """A session here was renamed: the request that created it answers its
+    new name (core.rename_stores)."""
+    with _PLACE_LOCK:
+        data = _place_load()
+        hit = False
+        for rec in data.values():
+            if rec.get("title") == old:
+                rec["title"] = new
+                hit = True
+            body = rec.get("body")
+            if isinstance(body, dict) and body.get("title") == old:
+                body["title"] = new
+                hit = True
+        if hit:
+            _place_save(data)
