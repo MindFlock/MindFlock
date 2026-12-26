@@ -3733,6 +3733,7 @@ changed.
 | GET | `/api/decisions` | `{cards: [Card], count, counts: {blocked, trouble, to_check, yours}, groups: [{id, band, heading, short, count}], head, parts, words}` — every card, by group (`blocked` · `trouble` · `to_check` · `yours`, SPEC §6.4's four groups in order), oldest first inside each. **One card per session at a time**: its most urgent, then its oldest; the next takes its place once that one is answered. `count` is the one count: every badge, the bell, the list, the page head, the OS badge, the phone and `mindflock status` print it (core/needs_you). `groups` are always the four, with the words table's heading and short word; `parts` is "5 waiting · 3 stopped · 3 to check · 1 from your list" (a zero group left out) and `head` "Needs you 12 · " + `parts`. Each card also carries `short` (its list row's few words) and `ref` (what it is about: `session:<title>`, `todo:<id>`, `unattended:<key>`, else `card:<id>`). `?session=<title>` lists only that session's card (`count` stays the whole list's). `?answers=1` adds `answers`: Your answers, newest first (`{id, at, card, ref, kind, session, subject, asked, said, outcome, note, op, source, undone}`). `words`: the button-word set the labels are in. 403 for a guest link |
 | POST | `/api/decisions/answers` | `{said, card?, ref?, kind?, session?, subject?, asked?, outcome?, note?}` → `{ok, answer}`: writes down an answer the web gave through another endpoint (a key to a prompt, a stop's Done), for Your answers; `{card, undone: true}` → `{ok}` marks the newest answer to `card` taken back. Kept in `answers.json` (500 answers, 30 days). An answer through `POST /api/decisions/{id}/{op}` is written down by the server itself. **400** without `said`; 403 for a guest link |
 | POST | `/api/decisions/{id}/{op}` | `{note?}` → `{ok: true, id, op, steps: [{path, status}], effect}`. Carries out one of the card's actions (`yes.op`, `no.op`, an extra's or a choice row's `op`) through the endpoint every other surface already uses for it, posted in-process with the caller's own credentials (so the auth gate, a guest's scope and "a person only" checks see the same caller). **404** `{code: "gone"}` when no current card has that `id` — answered elsewhere, or the ask changed, so an answer never lands on a newer question. **400** `{code: "unknown_op"}` for an op the card does not offer; **400** `{code: "note_required", error}` for a No that sends work back to an agent (`no.note_required`) without a note (empty or only spaces); `error` is a line for the person that says what to write and who reads it ("Say why: csv-export reads your note and fixes it"; an approval's "Say why it isn't needed: your note is kept with the to-do it closes"). A refused step answers with its own status and error plus `{ok: false, step, steps}`. An `open` op does nothing on the server: `{ok: true, id, op, open: <title>}`; nor does an extra that opens a view (`scheduled` · `your-list` · `map`): `{ok: true, id, op, view, session?}`. 403 for a guest link |
+| POST | `/api/overlap/order` | `{first, second}` → `{ok, order: {first, second, paths, base, at}}`: `first` goes first (the overlap card's Yes, or its "Or: … goes first"). Nothing is merged; when `first`'s PR is merged, `second` gets one message on its prompt queue: rebase on the base branch and redo its change of those files on top. `paths` are the files the two change now, as the server computed them for the card, never the caller's. **404** `{code: "gone"}` when the two no longer change a file in common; 403 for a guest link |
 
 Card:
 
@@ -3750,7 +3751,9 @@ Card:
                                  // budget ("Reached its budget": Raise for 1 hour, extras 4 h / 24 h / for good ·
                                  //   Leave it stopped) | scope ("Wants to edit outside its zone": Allow this file ·
                                  //   No…) | branch_moved ("The branch moved": Rebase and push · Not now…) |
-                                 // pr_checks ("PR #N's checks failed": Please fix it · Leave it)
+                                 // pr_checks ("PR #N's checks failed": Please fix it · Leave it) |
+                                 // overlap ("csv-export and billing-export both change <file>": csv-export
+                                 //   goes first · Leave both; session null, subject the project)
   "glyph": "k-review",           // the icon (SPEC §4.5)
   "band": "to_check",            // blocked | trouble | to_check | yours
   "session": {"title": "csv-export", "lineage_id": "9f1c…", "agent": "claude",  // lineage_id: the row's
@@ -3811,6 +3814,22 @@ Card:
   field (`decisions.fill_note`), never a path an agent chose.
 - `unreadable: true` on a permission card: the prompt's buttons could not be
   read; it is answered in the session (`open`).
+- **Two sessions, one file** (`overlap`, `core/overlap.py`, SPEC §6.1.1): one
+  card per project in `to_check` when two live sessions of it changed the
+  same file (each session's change against its fork point; lock files and
+  generated files everyone touches, `red_zones.DEFAULT_COMPANIONS` plus the
+  repo's derived outputs, never count). `session` is null and `subject` the
+  project; `overlap: {path, paths, sessions}` names the files and the
+  sessions, the one that changed the file first first. Yes ("csv-export
+  goes first") and `alt` (`{label, effect, op: "other_first"}`, drawn as
+  one "Or: … goes first" line under the two buttons, also an extra) post
+  `/api/overlap/order`: nothing is merged; when the first session's PR is
+  merged the second gets one message on its prompt queue to rebase and redo
+  its change on top. "Leave both" takes the two off the list (no note). The
+  card closes by itself when one lands or reverts the file. A `review`
+  card of a session in an overlap carries `review.overlap: {path, sessions}`
+  (the others) and its `look_at` starts "billing-export changed the same
+  file". Orders are kept in `overlap_orders.json` (14 days unsent).
 
 Event: `decisions.changed` (`session` `""`, `data: {count, counts, ids}`)
 whenever the list really changed — a card came or went, changed group or

@@ -176,6 +176,11 @@ ANSWER_ONLY_CARD_OPS = {
     "branch_moved": frozenset({"no", "open"}),
     # Fixed words to the agent, or off the list.
     "pr_checks": None,
+    # Two sessions, one file (core.overlap): either order only writes down
+    # who goes first, and later sends the second fixed words to rebase once
+    # the first is merged (no command runs, nothing is merged or pushed, the
+    # files named are the server's); Leave both takes it off the list.
+    "overlap": None,
     # MindFlock's own helper: restart it or leave it; Allow it and Keep
     # restarting it change its memory allowance, a setting.
     "memory": frozenset({"yes", "no"}),
