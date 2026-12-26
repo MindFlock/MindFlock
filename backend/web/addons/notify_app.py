@@ -215,6 +215,9 @@ GAP_GRACE_S = 600.0
 #: Rule 3: a card cleared from a phone comes back at most this often an hour.
 RETURNS_PER_HOUR = 3
 RETURN_WINDOW_S = 3600.0
+#: A card that left the phone this recently and is back with newer numbers
+#: (core.card_answer SAME_ASK) is being replaced, not asked anew.
+REPLACED_S = 60.0
 #: A clear is tried at most this many times; the waits between tries.
 CLEAR_TRIES = 3
 CLEAR_SPACING = (60.0, 300.0)
@@ -809,7 +812,7 @@ class AppChannel:
                     quiet = quiet or cid in rec.cards
                     quiet = quiet or any(
                         _ca.card_id_of(a) == cid
-                        and any(0 <= wall - t < RETURN_WINDOW_S for t in times)
+                        and any(0 <= wall - t < REPLACED_S for t in times)
                         for a, times in rec.left.items()
                     )
             job = functools.partial(

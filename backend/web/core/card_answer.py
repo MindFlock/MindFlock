@@ -138,10 +138,20 @@ SINCE_IS_ACTIVITY = frozenset({"branch_moved", "budget", "pr_checks"})
 #: move, and what Yes does stays in.
 WORDS_COUNT = frozenset({"budget", "memory", "memory_move"})
 
+
+def _words_count(card: dict) -> bool:
+    """The card's headline counts (:data:`WORDS_COUNT`). A Verify that waits
+    for you says how many steps are left, fewer with each one you tick; one
+    that failed says what failed, and that is news."""
+    kind = card.get("kind")
+    return kind in WORDS_COUNT or (kind == "verify" and card.get("band") == "to_check")
+
+
 #: Kinds where a new answer id under the same card id is the same ask with
-#: newer numbers (a budget's Yes names a new limit every half dollar): it
-#: replaces the one on the phone without a sound.
-SAME_ASK = SINCE_IS_ACTIVITY | WORDS_COUNT
+#: newer numbers (a budget's Yes names a new limit every half dollar; an
+#: account's reset reads "Dec 26 at 3:00 am" until midnight, then "3:00 am"):
+#: it replaces the one on the phone without a sound.
+SAME_ASK = SINCE_IS_ACTIVITY | WORDS_COUNT | {"account_switch"}
 
 
 def _shown(card: dict) -> str:
@@ -157,7 +167,7 @@ def _shown(card: dict) -> str:
         str(x)
         for x in (
             since,
-            "" if card.get("kind") in WORDS_COUNT else card.get("headline") or "",
+            "" if _words_count(card) else card.get("headline") or "",
             yes.get("op") or "",
             yes.get("effect") or "",
             bool(yes.get("outward")),

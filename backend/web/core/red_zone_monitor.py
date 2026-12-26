@@ -714,26 +714,35 @@ def _feed_pass(
     return out
 
 
+#: Tries at one file closer together than this are one request, asked when the
+#: first came: a blocked agent tries again and again, and each try is not a
+#: new question (its Needs you card, and the phone, go by that time).
+SCOPE_SAME_ASK_S = 3600.0
+
 #: Most scope requests one session keeps (newest win).
 SCOPE_REQUESTS_MAX = 20
 
 
 def _note_scope_request(ss: dict, deny: dict, ts: Any, now: float) -> None:
     """A green deny is a scope request ("the agent wanted this file"): kept
-    per path, newest time, until the path is no longer outside the green
+    per path, with the time of its first try (:data:`SCOPE_SAME_ASK_S`), until the path is no longer outside the green
     zone (:func:`_scope_requests`). Its Needs you card answers it (T-165)."""
     reqs = ss.setdefault("scope_reqs", {})
     path = str(deny.get("path"))
     # A NaN or an infinity from the feed would put "since": nan on the card,
     # and the decisions list could not be sent as JSON.
     ok = isinstance(ts, (int, float)) and not isinstance(ts, bool) and math.isfinite(ts)
+    at = float(ts) if ok else now
+    old = reqs.get(path) or {}
+    same = bool(old) and abs(at - old["last"]) < SCOPE_SAME_ASK_S
     reqs[path] = {
         "path": path,
-        "ts": float(ts) if ok else now,
+        "ts": min(old["ts"], at) if same else at,
+        "last": max(old["last"], at) if same else at,
         "reason": str(deny.get("reason") or ""),
     }
     if len(reqs) > SCOPE_REQUESTS_MAX:
-        for old in sorted(reqs, key=lambda p: reqs[p]["ts"])[:-SCOPE_REQUESTS_MAX]:
+        for old in sorted(reqs, key=lambda p: reqs[p]["last"])[:-SCOPE_REQUESTS_MAX]:
             reqs.pop(old, None)
 
 
@@ -751,7 +760,7 @@ def _scope_requests(ss: dict, doc: Any, ci: bool) -> List[dict]:
         v = _verdict(doc, path, ci)
         if not v or v.get("kind") != "green":
             reqs.pop(path, None)
-    return sorted(reqs.values(), key=lambda r: -r["ts"])
+    return sorted(reqs.values(), key=lambda r: -r["last"])
 
 
 def _emit_blocked(title: str, groups: List[dict], push: bool = False) -> None:

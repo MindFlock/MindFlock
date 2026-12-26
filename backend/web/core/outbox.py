@@ -428,7 +428,7 @@ def build(
                     "run": _run_ref(run, None),
                     "kind": "budget",
                     "reason": "%s hit $%.2f" % (run["name"], run["budget_usd"]),
-                    "since": float(run.get("updated_at") or 0.0),
+                    "since": _runs.asked_since(run),
                     "preview": None,
                     "actions": list(WAITING_ACTIONS["budget"]),
                 }
@@ -593,7 +593,7 @@ def _run_ask(run: dict, now: float = 0.0) -> Optional[dict]:
         "key": "run::%s::%s" % (run["id"], state),
         "title": lead,
         "run": _run_ref(run, None),
-        "since": float(run.get("updated_at") or 0.0),
+        "since": _runs.asked_since(run),
     }
     gone = _runs.lead_gone(run, now) if now else ""
     if gone:

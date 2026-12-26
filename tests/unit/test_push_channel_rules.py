@@ -821,6 +821,136 @@ def test_a_budget_whose_yes_names_a_new_limit_is_replaced_without_a_sound():
         assert [(m["card"]["id"], m.get("quiet")) for m in pushed] == [(new, True)]
 
 
+# The same fault at its source: each card built twice and more from its real
+# store, with only times, costs and counts moved on.
+
+
+def _rings(steps):
+    """Every push a phone gets while ``steps`` (functions giving the card
+    list) follow each other a minute apart."""
+    rig = Rig(phones=("p1",))
+    out = []
+    for step in steps:
+        rig.mono.t += 60
+        rig.cards = step()
+        assert rig.cards
+        rig.look()
+        out += [m for _, m in rig.sent()]
+    return out
+
+
+def test_a_team_run_at_its_budget_rings_once_while_its_workers_finish(
+    tmp_path, monkeypatch
+):
+    from backend.web.core import outbox, team_runs
+
+    monkeypatch.setattr(team_runs, "runs_dir", lambda: str(tmp_path / "runs"))
+    task = {"id": "t1", "title": "w1", "text": "x", "kind": "text"}
+    run = team_runs.create(
+        {
+            "name": "big run",
+            "budget_usd": 5.0,
+            "paused": True,
+            "pause_reason": "budget",
+            "tasks": [dict(task, state="working", cost_usd=5.01)],
+        },
+        now=1000.0,
+    )
+
+    def step(cost):
+        def cards():
+            with team_runs.edit(run["id"]) as r:
+                r["tasks"][0]["cost_usd"] = cost
+            got = outbox.build(
+                [], [team_runs.load(run["id"])], {}, now=2000.0, today_start=0.0
+            )
+            return D.build([], got["groups"]["waiting"], now=2000.0)
+
+        return cards
+
+    assert len(_rings([step(5.1 + i / 10) for i in range(5)])) == 1
+    # Raised, then at its budget again: a new question.
+    before = team_runs.load(run["id"])
+    with team_runs.edit(run["id"]) as r:
+        r["paused"] = False
+    with team_runs.edit(run["id"]) as r:
+        r["paused"] = True
+    after = team_runs.load(run["id"])
+    assert after["asked_at"] > before["asked_at"]
+
+
+def test_a_run_saved_before_the_ask_was_dated_keeps_its_time(tmp_path, monkeypatch):
+    from backend.web.core import team_runs
+
+    monkeypatch.setattr(team_runs, "runs_dir", lambda: str(tmp_path / "runs"))
+    run = team_runs.create({"name": "r", "paused": True}, now=1000.0)
+    path = tmp_path / "runs" / (run["id"] + ".json")
+    old = json.loads(path.read_text())
+    del old["ask_mark"], old["asked_at"]
+    path.write_text(json.dumps(dict(old, rev=4)))
+    shown = team_runs.asked_since(team_runs.load(run["id"]))
+    assert shown == 1000.0
+    team_runs.save(team_runs.load(run["id"]), now=9000.0)
+    assert team_runs.asked_since(team_runs.load(run["id"])) == shown
+
+
+def test_an_agent_that_tries_one_file_again_and_again_asks_once():
+    from backend.web.core import red_zone_monitor as rzm
+
+    ss: dict = {}
+
+    def step(at):
+        def cards():
+            deny = {"path": "src/db.py", "reason": "r"}
+            rzm._note_scope_request(ss, deny, at, at)
+            zone = {"mode": "green", "scope_requests": list(ss["scope_reqs"].values())}
+            return D.build([_row("api", redzone=zone)], [], now=at)
+
+        return cards
+
+    assert len(_rings([step(1000.0 + 600 * i) for i in range(12)])) == 1
+    # Hours after the last try it is asked anew.
+    again = 1000.0 + 600 * 11 + rzm.SCOPE_SAME_ASK_S
+    assert len(_rings([step(again)])) == 1
+    assert ss["scope_reqs"]["src/db.py"]["ts"] == again
+
+
+def test_a_verify_does_not_ring_as_its_steps_are_ticked():
+    def step(left, state="needs_you"):
+        steps = [{"id": "s%d" % i, "text": "try %d" % i} for i in range(left)]
+        v = {"plan": "pl", "state": state, "at": 900.0, "human_steps": steps}
+        v["detail"] = "%d steps need you" % left
+        return lambda: D.build([_row("api", verify=v)], [], now=1000.0)
+
+    assert len(_rings([step(4), step(3), step(2)])) == 1
+    # One that failed for another reason is news.
+    assert len(_rings([step(4, "failed"), step(3, "failed")])) > 1
+
+
+def test_an_account_reset_said_another_way_makes_no_second_sound():
+    a = card(1, kind="account_switch")
+    b = dict(a, no=dict(a["no"], effect="Waits until 3:00 am"))
+    got = _rings([lambda: [a], lambda: [b]])
+    assert [bool(m.get("quiet")) for m in got if m["kind"] != "clear"] == [False, True]
+
+
+def test_a_helper_over_again_after_a_restart_rings():
+    """Off the phone for a while, then asked again with a new time: a new
+    question, with its sound."""
+    rig = Rig(phones=("p1",))
+    a = card(1, kind="memory", since=1.0)
+    rig.cards = [a]
+    rig.look()
+    rig.cards = []
+    _gone(rig)
+    rig.sent()
+    rig.sender.clock.advance(1800)
+    rig.mono.t += 1800
+    rig.cards = [dict(a, since=1700.0)]
+    rig.look()
+    assert [bool(m.get("quiet")) for _, m in rig.sent()] == [False]
+
+
 def test_switched_on_while_the_list_is_read_loses_no_card():
     """A card in a list that was still being read when the switch went on is
     not from before it."""
