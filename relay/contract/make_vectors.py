@@ -40,11 +40,13 @@ def build() -> dict:
         "activity_nonce": "mindflock-push test vector: activity nonce",
         "push_secret": "mindflock-push test vector: QR push secret",  # pragma: allowlist secret
         "attributes_nonce": "mindflock-push test vector: attributes nonce",
+        "phone_id": "mindflock-push test vector: phone id",
     }
     c_priv = X25519PrivateKey.from_private_bytes(_seed(labels["computer"]))
     p_priv = X25519PrivateKey.from_private_bytes(_seed(labels["phone"]))
     c_pub, p_pub = e2e.public_bytes(c_priv), e2e.public_bytes(p_priv)
     secret = _seed(labels["push_secret"])
+    phone_id = _seed(labels["phone_id"])[: e2e.PHONE_ID_LEN]
     keys = e2e.derive(
         c_priv, p_pub, computer_public=c_pub, phone_public=p_pub, push_secret=secret
     )
@@ -134,11 +136,12 @@ def build() -> dict:
         "activity_attributes_nonce_hex": attrs_nonce.hex(),
         "activity_attributes_blob_base64": attrs_blob,
         "push_secret_hex": secret.hex(),
-        "phone_key_proof_hex": e2e.phone_key_proof(secret, p_pub).hex(),
+        "phone_id_hex": phone_id.hex(),
+        "phone_key_proof_hex": e2e.phone_key_proof(secret, p_pub, phone_id).hex(),
         "computer_key_proof_hex": e2e.computer_key_proof(secret, c_pub, p_pub).hex(),
         # The push fields of the pair request and response (CONTRACT.md §2.7).
         "pair_request_push_json": json.dumps(
-            e2e.pair_request_fields(secret, p_pub), separators=(",", ":")
+            e2e.pair_request_fields(secret, p_pub, phone_id), separators=(",", ":")
         ),
         "pair_response_push_json": json.dumps(
             e2e.pair_response_fields(secret, c_pub, p_pub), separators=(",", ":")

@@ -23,10 +23,11 @@ of a row in a page's unused space, where deleting that row later does not
 reach it (seen with thousands of rows and half deleted,
 ``test_hardening_read.py::test_h1_*``). So every write that removes or replaces
 a push address, a start or Live Activity address or a registration sets
-``dirty``, and ``vacuum`` rebuilds the file from the live rows only; the relay
-runs it at its next maintenance tick (app.py, at most a minute later, with
-requests held), the operator's ``purge`` and ``forget`` run it before they
-return. The rollback journal (``journal_mode = DELETE``, never WAL) holds old
+``dirty`` (and every file database starts ``dirty``, since a stop before the
+last VACUUM leaves nothing on disk to say so), and ``vacuum`` rebuilds the file
+from the live rows only; the relay runs it at a maintenance tick (app.py, with
+requests held, spaced by the last one's duration, D44), the operator's
+``purge`` and ``forget`` run it before they return. The rollback journal (``journal_mode = DELETE``, never WAL) holds old
 pages only while a write runs and is deleted when it commits, whereas a WAL
 file keeps every old page until a checkpoint, and a checkpoint cannot finish
 while another connection reads. The database file is created mode 0600, and
@@ -114,7 +115,9 @@ class Store:
         )
         self._lock = threading.Lock()
         #: A write removed or replaced stored data since the last ``vacuum``.
-        self.dirty = False
+        #: True at the start for a file: a stop or crash before the last
+        #: VACUUM leaves removed data in the file, and nothing on disk says so.
+        self.dirty = path != ":memory:"
         with self._lock:
             self._db.execute("PRAGMA secure_delete = ON")
             if path != ":memory:":
@@ -357,11 +360,14 @@ class Store:
     def gone_start_token(self, reg_key: bytes, token: str, env: str) -> None:
         """The sending registration's start address is dead in ``env``; no other
         row changes, nor this one if it has since moved to another environment."""
-        self._x(
-            "UPDATE registrations SET la_start_token = NULL"
-            " WHERE reg_key = ? AND la_start_token = ? AND env = ?",
-            (reg_key, token, env),
-        )
+        with self._lock:
+            self._removed(
+                self._db.execute(
+                    "UPDATE registrations SET la_start_token = NULL"
+                    " WHERE reg_key = ? AND la_start_token = ? AND env = ?",
+                    (reg_key, token, env),
+                )
+            )
 
     # --- activities ------------------------------------------------------------
 

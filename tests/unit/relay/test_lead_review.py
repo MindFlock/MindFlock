@@ -20,7 +20,7 @@ from mindflock_relay.__main__ import main
 from mindflock_relay.apns import ApnsResult
 from mindflock_relay.app import create_app
 from mindflock_relay.client import (
-    GONE_RETRY,
+    DAILY_TRY,
     HELD,
     Answer,
     ComputerClient,
@@ -108,7 +108,7 @@ async def test_r1_after_a_410_pushes_are_held_but_a_daily_clear_heals_a_lost_wor
     apple.answers[DEVICE] = ApnsResult(410, "Unregistered", int(clock() * 1000))
     assert await computer.send_card("k-review", {}) == Answer(Result.GONE, 410, "gone")
     asked = len(recorder.requests)
-    clock.advance(GONE_RETRY - 1)
+    clock.advance(DAILY_TRY - 1)
     assert await computer.send_card("k-review", {}) == HELD
     assert await computer.tick() is None  # not due yet
     assert len(recorder.requests) == asked  # held: no request at all
@@ -128,7 +128,7 @@ async def test_r1_after_a_410_pushes_are_held_but_a_daily_clear_heals_a_lost_wor
     assert phone.owed_tell is False and api.told == [False]
     assert await computer.send_card("k-review", {}) == HELD
 
-    clock.advance(GONE_RETRY - 3600)  # the day's clear finds the registration
+    clock.advance(DAILY_TRY - 3600)  # the day's clear finds the registration
     assert await computer.tick() == Result.SENT
     assert not computer.held() and not computer.unproven
     assert await computer.send_card("k-review", {}) == Result.SENT  # no hold
@@ -216,7 +216,7 @@ def _pairing():
 def test_r2_a_forged_key_refuses_the_pairing_not_only_push():
     secret, c_pub, p_pub = _pairing()
     forged = e2e.public_bytes(e2e.X25519PrivateKey.generate())
-    request = e2e.pair_request_fields(secret, p_pub)
+    request = e2e.pair_request_fields(secret, p_pub, bytes(16))
     request["push_public_key"] = forged.hex()  # swapped in transit
     with pytest.raises(e2e.E2EError) as caught:
         e2e.accept_pair_request(secret, request)
@@ -234,7 +234,7 @@ def test_r2_a_forged_key_refuses_the_pairing_not_only_push():
 
 def test_r2_an_old_version_only_means_no_push():
     secret, c_pub, p_pub = _pairing()
-    old_request = e2e.pair_request_fields(secret, p_pub)
+    old_request = e2e.pair_request_fields(secret, p_pub, bytes(16))
     del old_request["push_contract"]
     with pytest.raises(e2e.ContractMismatch):
         e2e.accept_pair_request(secret, old_request)
@@ -249,7 +249,7 @@ def test_r2_removing_the_field_in_transit_turns_refusal_into_no_push():
     is outside it, so whoever swaps a key and also removes ``push_contract``
     gets "pair without push" instead of "refuse the whole pairing"."""
     secret, c_pub, p_pub = _pairing()
-    request = e2e.pair_request_fields(secret, p_pub)
+    request = e2e.pair_request_fields(secret, p_pub, bytes(16))
     request["push_public_key"] = e2e.public_bytes(e2e.X25519PrivateKey.generate()).hex()
     del request["push_contract"]
     with pytest.raises(e2e.ContractMismatch):

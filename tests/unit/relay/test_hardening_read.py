@@ -24,7 +24,7 @@ from mindflock_relay.apns import BREAKER_SECONDS, TOKEN_RENEW_AFTER, ApnsPush
 from mindflock_relay.apns import ApnsResult, HttpApns
 from mindflock_relay.app import BUSY_RETRY_AFTER, create_app, maintenance_loop
 from mindflock_relay.client import (
-    GONE_RETRY,
+    DAILY_TRY,
     HELD,
     OFF,
     PROVE_RETRY,
@@ -377,7 +377,7 @@ async def test_h2_a_live_activity_202_proves_nothing_and_ends_no_hold(
     recorder, computer, api, phone = both_ends(app, clock, keys)
     assert await phone.register(DEVICE, la_start_token=START) == 200
     computer.unproven = True  # as after a 404 whose daily clear is pending
-    computer.tried_at, computer.retry_in = clock(), GONE_RETRY
+    computer.tried_at, computer.retry_in = clock(), DAILY_TRY
     aid = new_activity_id()
     assert await computer.activity("start", aid, {"x": 1}) == Result.SENT
     assert computer.unproven and computer.tried_at == clock()
@@ -389,7 +389,7 @@ async def test_h2_a_live_activity_202_proves_nothing_and_ends_no_hold(
 
 
 def _register_times():
-    day = GONE_RETRY
+    day = DAILY_TRY
     fixed = [0, 1, 59, 600, 3599, 3600, 6 * 3600, day - 1, day, day + 1]
     fixed += [day + 600, 2 * day - 1, 2 * day, 2 * day + 1, 3 * day - 7]
     rnd = random.Random(587)
@@ -419,7 +419,7 @@ async def test_h3_a_daily_clear_finds_any_row_registered_since_the_last_try(
 
     registered = t0 + offset
     launches = [registered, registered + 3600, registered + 20 * 3600]
-    tries = [t0 + k * GONE_RETRY for k in range(1, 6)]
+    tries = [t0 + k * DAILY_TRY for k in range(1, 6)]
     expiry = registered + Limits().unproven_ttl + 1  # first second it may go
     events = sorted(set(launches + tries + [expiry]))
     sent_at = []
@@ -438,11 +438,14 @@ async def test_h3_a_daily_clear_finds_any_row_registered_since_the_last_try(
     reg = row(app, keys)
     assert reg is not None and reg.used_at > 0
     proof = sent_at[-1]
-    assert proof - registered <= GONE_RETRY  # within the row's one day
-    assert all((t - t0) % GONE_RETRY == 0 for t in sent_at)  # exactly daily
+    assert proof - registered <= DAILY_TRY  # within the row's one day
+    assert all((t - t0) % DAILY_TRY == 0 for t in sent_at)  # exactly daily
 
 
 # --- h4: every case of the pair response ------------------------------------------
+
+
+PID = bytes(range(16))  # this phone's id (CONTRACT.md §2.9)
 
 
 def _qr():
@@ -450,8 +453,8 @@ def _qr():
 
 
 def test_h4_typed_code_has_no_push_fields_and_no_version_message():
-    private, request = e2e.phone_request(None)
-    assert private is None and request == {}
+    private, request = e2e.phone_request(None, PID)
+    assert private is None and request == {"phone_id": PID.hex()}  # no push field
     c = e2e.computer_pair(None, request)
     assert (c.outcome, c.answer, c.message, c.keys) == ("no_push", {}, None, None)
     p = e2e.phone_pair(None, None, c.answer)
@@ -463,7 +466,7 @@ def test_h4_typed_code_has_no_push_fields_and_no_version_message():
 
 def test_h4_a_computer_without_the_secret_answers_no_push_never_update():
     secret = _qr()
-    private, request = e2e.phone_request(secret)
+    private, request = e2e.phone_request(secret, PID)
     c = e2e.computer_pair(None, request)  # the QR screen closed meanwhile
     assert c.outcome == "no_push" and c.private is None
     assert c.answer == {"push_contract": 3, "push": "none"} and c.message is None
@@ -483,7 +486,7 @@ def test_h4_a_request_without_push_fields_gets_none_back():
 @pytest.mark.parametrize("theirs", [None, 2, 4, "3"])
 def test_h4_only_the_computer_sees_a_version_mismatch(theirs):
     secret = _qr()
-    private, request = e2e.phone_request(secret)
+    private, request = e2e.phone_request(secret, PID)
     if theirs is None:
         del request["push_contract"]  # a version 2 phone, or removed in transit
     else:
@@ -504,7 +507,7 @@ def test_h4_only_the_computer_sees_a_version_mismatch(theirs):
 @pytest.mark.parametrize("theirs", [None, 2, 4])
 def test_h4_only_the_phone_sees_a_version_mismatch_and_tells_the_computer(theirs):
     secret = _qr()
-    private, request = e2e.phone_request(secret)
+    private, request = e2e.phone_request(secret, PID)
     c = e2e.computer_pair(secret, request)
     assert c.outcome == "push" and c.keys is not None  # the computer made a key
     answer_ = dict(c.answer)
@@ -523,7 +526,7 @@ def test_h4_only_the_phone_sees_a_version_mismatch_and_tells_the_computer(theirs
 
 def test_h4_both_see_a_version_mismatch():
     secret = _qr()
-    private, _ = e2e.phone_request(secret)
+    private, _ = e2e.phone_request(secret, PID)
     # A computer of another version that saw this phone's 3 as foreign.
     p = e2e.phone_pair(secret, private, {"push_contract": 4, "push": "none"})
     assert (p.outcome, p.message, p.tell_computer) == (
@@ -535,19 +538,21 @@ def test_h4_both_see_a_version_mismatch():
 
 def test_h4_no_push_wins_over_a_key_beside_it():
     secret = _qr()
-    private, request = e2e.phone_request(secret)
+    private, request = e2e.phone_request(secret, PID)
     full = e2e.computer_pair(secret, request).answer
     p = e2e.phone_pair(secret, private, {**full, "push": "none"})
     assert (p.outcome, p.keys) == ("no_push", None)
+    assert p.tell_computer  # a key beside it: the computer may hold one
 
 
 def test_h4_a_bad_proof_at_the_computer_refuses_the_whole_pairing():
     secret = _qr()
-    private, request = e2e.phone_request(secret)
+    private, request = e2e.phone_request(secret, PID)
     c = e2e.computer_pair(_qr(), request)  # proof made with another secret
-    assert (c.outcome, c.answer, c.private, c.message) == (
+    assert (c.outcome, c.status, c.answer, c.private, c.message) == (
         "refuse",
-        {},
+        403,
+        {"error": "pair_refused"},
         None,
         e2e.MSG_REFUSED,
     )
@@ -559,7 +564,7 @@ def test_h4_a_bad_proof_at_the_computer_refuses_the_whole_pairing():
 )
 def test_h4_a_bad_or_partial_answer_at_the_phone_refuses_the_pairing(spoil):
     secret = _qr()
-    private, request = e2e.phone_request(secret)
+    private, request = e2e.phone_request(secret, PID)
     answer_ = dict(e2e.computer_pair(secret, request).answer)
     if spoil == "proof":
         answer_["push_key_proof"] = "00" * 32
@@ -577,7 +582,7 @@ def test_h4_a_bad_or_partial_answer_at_the_phone_refuses_the_pairing(spoil):
 
 def test_h4_a_good_pairing_gives_both_ends_the_same_keys():
     secret = _qr()
-    private, request = e2e.phone_request(secret)
+    private, request = e2e.phone_request(secret, PID)
     c = e2e.computer_pair(secret, request)
     p = e2e.phone_pair(secret, private, c.answer)
     assert c.outcome == p.outcome == "push" and p.message is None
@@ -750,7 +755,7 @@ async def test_h_minor_a_daily_try_with_no_answer_is_tried_once_later(
     flaky = Flaky(recorder, "network", n=1)
     _, computer, api, phone = both_ends(app, clock, keys, post=flaky)
     computer.gone = computer.unproven = True  # after a 410, a day ago
-    computer.tried_at, computer.retry_in = clock() - GONE_RETRY, GONE_RETRY
+    computer.tried_at, computer.retry_in = clock() - DAILY_TRY, DAILY_TRY
     with pytest.raises(ConnectionError):
         await computer.tick()
     assert flaky.calls == 1
@@ -782,6 +787,7 @@ async def test_h_minor_an_unregister_that_matches_nothing_writes_nothing(
 ):
     db, store, app = _file_app(tmp_path, apple, clock)
     store.upsert(b"k" * 32, "production", DEVICE, None, 1)
+    assert store.vacuum()  # the start's VACUUM (a file database starts dirty)
     before = open(db, "rb").read()
     r = await client(app).post("/v1/unregister", headers=auth(os.urandom(32).hex()))
     assert r.status_code == 200
