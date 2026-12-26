@@ -11690,6 +11690,50 @@ line. "2 of 7" is the card's place in the server's list, of its count.
 - **The push's No…** button opens `/m?s=<session>&no=1`: that session's card
   on the stack with its note sheet open.
 
+### The session page, "+" and Notices
+
+`backend/web/static/mobile-work.js` (SPEC §7.4, §11) adds three things to
+the 1.0 page; `?layout=classic` and `?layout=one` never load its look.
+
+- **The session page:** under the head (the agent's logo, the name, the
+  state icon, whose label carries the state's word) comes the session's
+  card, the first of its cards in `GET /api/decisions`, drawn like the
+  stack's (Look at, the checks line, the quiet answers, No and Yes with
+  their effect lines; a No that sends work back opens its note in place).
+  A failed stop's card brings its **Run it again** and **Skip this stop**.
+  Under the card is the **full route line**: one disc per stop, done green
+  with a check, the current stop in its state's colour with a halo, the
+  stops to come grey, a group as one stop, a loop as its mark, a halt as
+  ‖; the names under the discs, the status under the current one, and a
+  sentence above (**Ship it │ Step 3 of 4 · Verify — then it asks you**).
+  No bird. A tap on a stop opens its sheet: its name, state and reason,
+  and for a failed or current stop **Run it again** / **Skip this stop**
+  (`POST /api/instances/<title>/route/retry|skip`). The line is drawn from
+  `GET /api/flights/<id>`, or from the row's `flight` alone (the current
+  stop and the count) on a phone that may only answer or for a session on
+  another computer. Under the line, the Chat, Agent, Terminal and Diff tabs
+  are as before; the box under Chat says "Tell it something…".
+- **"+"** (the small + on Home's Dispatch bar) opens the box for new work:
+  one task, several (one line each), or `@name task` to send it to a
+  session. **Save as an idea** (`POST /api/ideas`; "Add as 3 ideas" for
+  several) keeps it in Your list's Ideas on the computer; **Start** opens New
+  session step by step with the task filled in; several lines start one
+  session each (`POST /api/router/send`, "Start anyway" when memory is
+  short); "This looks like api-auth's work. **Send it there instead**" when
+  `POST /api/work/destinations` is sure of a session.
+- **Notices**, the last group on Home: a session this computer moved
+  ("docs-search moved to mac-mini to free memory", from the row's `moved`
+  and `GET /api/placement/moves`) with **Bring back**
+  (`POST /api/placement/moves/<id>/undo`), and the account switches of the
+  last day, one line per batch ("4 sessions continued on Work · Personal
+  back 11:40 am", from `session.account_switched` on `/api/events`). A
+  notice stays for a day.
+
+A phone that may only answer gets no "+" (a tap says "This phone can only
+answer. Start new work on your computer."), no Bring back and no stop
+actions: everything `core/phone_gate.py` would refuse it. Its card answers
+are the stack's. `tests/unit/test_mobile_work.py` runs the rules under node.
+
 **Layouts.** ⋯ → *Classic layout* (Experimental, kept one release after 1.0)
 or `?layout=classic` gives the Flock layout's Home as 0.24 had it; from
 there ⋯ → *Standard layout* comes back and *One session at a time*
