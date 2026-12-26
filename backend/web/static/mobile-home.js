@@ -427,6 +427,17 @@ var MindFlockHome = (function () {
   }
   function view() { return H.view; }
 
+  // Quiet: idle, asleep, landed (SPEC §11). A session with a card (it stopped,
+  // or its work waits to be checked) is counted in the block above and gone
+  // through there: it is not quiet.
+  function quietRows(rows, body) {
+    var held = {};
+    ((body && body.cards) || []).forEach(function (c) {
+      if (c && c.session && c.session.title) held["t:" + c.session.title] = true;
+    });
+    return (rows || []).filter(function (r) { return r.group === "quiet" && !held["t:" + r.title]; });
+  }
+
   // ---- paint ---------------------------------------------------------------
   // m (mobile.js): {
   //   loaded: bool       the session list has come
@@ -445,7 +456,7 @@ var MindFlockHome = (function () {
     var rows = m.rows || [];
     var working = rows.filter(function (r) { return r.group === "working"; });
     var waiting = rows.filter(function (r) { return r.group === "waiting"; });
-    var quiet = rows.filter(function (r) { return r.group === "quiet"; });
+    var quiet = quietRows(rows, H.decisions);
     var routes = rows.filter(function (r) { return r.dots && r.dots.length; });
     paintHead(need, working.length, routes.length, m.incoming);
     var a = away();
@@ -697,7 +708,7 @@ var MindFlockHome = (function () {
   return {
     mount: mount, paint: paint, refresh: refresh, show: show, view: view, take: take, decisions: decisions,
     redraw: function () { H.sig = ""; if (H.model) paint(H.model, true); },
-    needsYouCount: needsYouCount, needsYouGroups: needsYouGroups, needsYouParts: needsYouParts,
+    needsYouCount: needsYouCount, needsYouGroups: needsYouGroups, needsYouParts: needsYouParts, quietRows: quietRows,
     away: away, awayCount: awayCount, awayRows: awayRows, openAway: openAway,
     icon: icon, agentLogo: agentLogo, el: el, GLYPHS: GLYPHS,
   };
