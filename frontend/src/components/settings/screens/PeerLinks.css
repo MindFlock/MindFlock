@@ -462,59 +462,16 @@
 .peer-guests {
   margin-top: 18px;
 }
-/* The picker dialog (opened by ticking "I understand"): the same card as
-   #rename-form — a Modal is only the backdrop, its child is the card. */
-#peer-guests-pick-form {
-  background: var(--panel);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
-  padding: 22px;
-  width: 460px;
-  max-width: 92vw;
-  max-height: 85vh;
-  box-sizing: border-box;
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  color: var(--text);
-}
-#peer-guests-pick-form h2 {
-  margin: 0;
-  font-size: var(--dlg-title-size, 16px);
-}
-#peer-guests-pick-form > .set-hint {
-  margin: 0;
-  font-size: 12px;
-}
-#peer-guests-pick-form > label {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  font-size: 12px;
-  color: var(--muted);
-}
-#peer-guests-pick-form > label input {
-  background: var(--bg);
-  border: 1px solid var(--border);
-  color: var(--text);
-  border-radius: var(--radius);
-  padding: 9px 12px;
-  font-size: 13px;
-}
-#peer-guests-pick-form > label input:focus {
-  outline: none;
-  border-color: var(--accent);
-}
+/* The picker dialog (opened by ticking "I understand"): ui/Dialog draws the
+   card, the head and the footer; only its list is its own. */
 #peer-guests-pick-form .peer-guest-pick {
   max-height: 40vh;
+  margin: 0;
   font-size: 13px;
   color: var(--text);
 }
 #peer-guests-pick-form .peer-guest-pick li {
   padding: 4px 0;
-}
-#peer-guests-pick-form .modal-actions {
-  margin-top: 4px;
 }
 
 .peer-guest-pick {
@@ -563,65 +520,23 @@
   margin: 8px 0;
 }
 
-/* Shared sessions (peer/ShareSessions.tsx): the same card as the guest
-   picker; one session (radio), how (gated / full), the full-join warning. */
-#peer-sessions-share-form {
-  background: var(--panel);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
-  padding: 22px;
-  width: 500px;
-  max-width: 92vw;
-  max-height: 85vh;
-  overflow: auto;
-  box-sizing: border-box;
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  color: var(--text);
-}
-#peer-sessions-share-form h2 {
-  margin: 0;
-  font-size: var(--dlg-title-size, 16px);
-}
-#peer-sessions-share-form > .set-hint {
-  margin: 0;
-  font-size: 12px;
-}
-#peer-sessions-share-form .peer-guest-pick {
-  max-height: 30vh;
-  font-size: 13px;
-}
-/* The invite picker (peer/InviteSessions.tsx): the same card as the guest
-   picker. */
-#peer-invite-pick-form {
-  background: var(--panel);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
-  padding: 22px;
-  width: 500px;
-  max-width: 92vw;
-  max-height: 85vh;
-  overflow: auto;
-  box-sizing: border-box;
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  color: var(--text);
-}
-#peer-invite-pick-form h2 {
-  margin: 0;
-  font-size: var(--dlg-title-size, 16px);
-}
-#peer-invite-pick-form > .set-hint {
-  margin: 0;
-  font-size: 12px;
-}
+/* Shared sessions (peer/ShareSessions.tsx) and the invite picker
+   (peer/InviteSessions.tsx): ui/Dialog draws the card, the head and the
+   footer. Shared sessions: one session (radio), how (gated / full), the
+   full-join warning. */
+#peer-sessions-share-form .peer-guest-pick,
 #peer-invite-pick-form .peer-guest-pick {
   max-height: 30vh;
+  margin: 0;
   font-size: 13px;
 }
+/* The warning keeps its own ink (the frame's alert line is red text). */
+#peer-sessions-share-form .peer-guest-warn {
+  margin: 0;
+  color: var(--text);
+}
 #peer-invite-pick-form .peer-guest-pick select {
+  width: auto;
   margin-left: 22px;
 }
 .peer-share-modes {
@@ -662,7 +577,6 @@
    line, at the rows' inset. */
 .ui-card > .peer-actions,
 .ui-card > .error,
-.ui-card > .set-confirm,
 .ui-card-fold > .devices-card-note {
   margin: 0;
   padding: var(--ui-row-pad-y) var(--ui-row-pad-x);

@@ -1,30 +1,26 @@
-/* The feedback box (components/feedback/FeedbackDialog.tsx). */
-.feedback-card {
-  width: min(560px, calc(100vw - 24px));
-  max-height: calc(100vh - 80px);
-  overflow-y: auto;
-  box-sizing: border-box;
-  padding: 16px 18px;
-  border-radius: var(--radius-lg);
-  border: 1px solid var(--border);
-  background: var(--panel);
-  color: var(--text);
+/* The feedback box (components/feedback/FeedbackDialog.tsx): ui/Dialog draws
+   the card, the head, the fields and the footer; these are only the parts
+   the box has of its own. */
+
+/* An agent's draft: whose it is, and Discard draft beside it. */
+#feedback-card .feedback-from {
   display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-.feedback-card h3 {
-  margin: 0 0 2px;
-  font-size: 15px;
-}
-
-.feedback-from {
-  margin: 0;
+  align-items: flex-start;
+  gap: var(--s2);
   padding: 7px 9px;
   border-radius: var(--radius-md);
   background: var(--panel-2);
   font-size: 12.5px;
+}
+
+#feedback-card .feedback-from p {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+}
+
+#feedback-card .feedback-from .feedback-discard {
+  flex: none;
 }
 
 .feedback-kinds {
@@ -53,39 +49,9 @@
   margin: 0;
 }
 
-.feedback-label {
-  margin-top: 4px;
-  font-size: 12.5px;
-  font-weight: 600;
-}
-
-.feedback-label .muted {
-  font-weight: 400;
-}
-
-.feedback-input {
-  width: 100%;
-  box-sizing: border-box;
-  border-radius: var(--radius);
-  border: 1px solid var(--border);
-  background: var(--bg);
-  color: var(--text);
-  padding: 6px 8px;
-  font: inherit;
-  font-size: 13px;
-}
-
-.feedback-body {
+#feedback-card .feedback-body {
   min-height: 130px;
   resize: vertical;
-}
-
-.feedback-about {
-  display: flex;
-  align-items: baseline;
-  gap: 7px;
-  font-size: 12.5px;
-  cursor: pointer;
 }
 
 .feedback-about code {
@@ -97,36 +63,5 @@
 }
 
 .feedback-where {
-  margin: 0;
   font-size: 12px;
-}
-
-.feedback-err {
-  margin: 0;
-  color: var(--red);
-  font-size: 13px;
-}
-
-.feedback-actions {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin-top: 4px;
-}
-
-.feedback-grow {
-  flex: 1;
-}
-
-/* The footer's buttons are the app's own (.btn tiers, styles/system.css):
-   Send primary, Cancel secondary, the rest quiet. They were bare <button>s
-   wearing the browser's look (owner, 2026-12-15). Discard is destructive but
-   small, so it is a quiet button in the broken tone, not a red slab beside
-   Send. */
-.feedback-actions .feedback-discard {
-  color: var(--red);
-}
-
-.feedback-actions .feedback-next {
-  color: var(--accent);
 }
