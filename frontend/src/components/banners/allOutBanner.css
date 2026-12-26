@@ -1,0 +1,52 @@
+/* The all-out banner (SPEC §13.2): neutral and calm. A hairline box on the
+   panel colour, the muted clock, quiet text; no blue, no amber fill. */
+.all-out-banner {
+  flex: none;
+  display: flex;
+  align-items: flex-start;
+  gap: var(--s2);
+  padding: var(--s2) var(--s3);
+  border: 1px solid var(--hair);
+  border-radius: var(--radius-md);
+  background: var(--panel);
+  color: var(--text);
+}
+.all-out-banner > .icon,
+.all-out-banner > svg {
+  flex: none;
+  margin-top: 2px;
+}
+.all-out-text {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--s1);
+}
+.all-out-line,
+.all-out-reason {
+  margin: 0;
+}
+.all-out-reason {
+  color: var(--muted);
+  font-size: var(--fs-xs);
+}
+.all-out-acts {
+  flex: none;
+  display: flex;
+  gap: var(--s1);
+}
+.all-out-choice {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s1);
+}
+.all-out-pick {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+}
+.all-out-said {
+  margin: 0;
+  color: var(--muted);
+}

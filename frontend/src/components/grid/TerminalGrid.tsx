@@ -3,6 +3,7 @@
  * with a live drop-preview slot. Terminals live in lib/terminals' registry,
  * so React unmount/remount just re-adopts the same xterm DOM. */
 
+import { AllOutBanner } from "../banners/AllOutBanner";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useConfig, useInstances } from "../../state/queries";
 import { useShallow } from "zustand/react/shallow";
@@ -296,6 +297,8 @@ export function TerminalGrid({ specialPanes }: { specialPanes: SpecialPaneDesc[]
         }
       }}
     >
+      {/* Every account of an agent at its limit: one calm line (T-119). */}
+      <AllOutBanner />
       {booting && (
         <div id="boot-loading">
           <Loading line="Restoring sessions…" />

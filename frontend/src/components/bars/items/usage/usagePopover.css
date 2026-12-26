@@ -98,6 +98,18 @@
   font-weight: var(--fw-medium);
 }
 
+/* Today: the switches that happened ("11:02 · 4 sessions continued on Work"). */
+.mf-usage-today {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s1);
+  border-top: 1px solid var(--hair);
+  padding-top: var(--s2);
+}
+.mf-usage-today-line {
+  font-variant-numeric: tabular-nums;
+}
+
 /* ---- the item in the bar ---------------------------------------------------- */
 
 .mf-usage-item .mf-bar-label {
@@ -116,4 +128,10 @@
   width: 1px;
   height: var(--s3);
   background: var(--hair);
+}
+
+/* The 10 s flash after an automatic switch: the same quiet text, the swap
+   glyph in place of the logo (no colour, SPEC §5.5). */
+.mf-usage-flash {
+  color: var(--text);
 }

@@ -102,10 +102,12 @@ describe("the usage item: each agent in use, the least room first", () => {
     expect(m.dot).toBe(true);
   });
 
-  it("a plan whose window has not started reads 0%", () => {
+  it("a plan with no reading reads as unknown, never 0% (T-119)", () => {
     const m = usageItemModel(answer([{ name: "claude", label: "Claude", mode: "windowed", window: null }]), { nowSec: NOW });
-    expect(m.agents.map((a) => agentItemText(a, NOW))).toEqual(["0%"]);
-    expect(m.title).toContain("starts with your next message");
+    expect(m.agents.map((a) => agentItemText(a, NOW))).toEqual(["–"]);
+    expect(m.agents[0].pct).toBeNull();
+    expect(m.title).toBe("Usage: Claude: no numbers yet");
+    expect(m.dot).toBe(false);
   });
 
   it("a weekly-only plan shows its week", () => {
@@ -185,7 +187,8 @@ describe("the Usage popover", () => {
     const accts = usagePopoverModel(u, NOW)[0].accounts;
     expect(accts.map((a) => [a.position, a.name, a.tag])).toEqual([
       ["1", "Personal", "out until " + clockAt(NOW + H)],
-      ["2", "Work", ""],
+      // Where a new session starts (the first one in order with room).
+      ["2", "Work", "next"],
       ["3", "Spare", "kept for you"],
       ["4", "Old", "needs sign-in"],
     ]);

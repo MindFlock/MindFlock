@@ -255,7 +255,7 @@ var MindFlockComputers = (function () {
   // The row's line 2 while a move is held, going or failed.
   function moveWords(line) {
     if (!line) return "";
-    if (line.stage === "waiting") return "To " + line.to + " at its next pause";
+    if (line.stage === "waiting") return line.why ? line.why + ". To " + line.to + " after that" : "To " + line.to + " at its next pause";
     if (line.stage === "moving") return "Moving to " + line.to + "\u2026";
     if (line.stage === "ask") return line.ask || "Moving to " + line.to + " needs your answer";
     if (line.stage === "failed") {
@@ -723,7 +723,10 @@ var MindFlockComputers = (function () {
     call("POST", "/api/instances/" + enc(l.title) + "/handoff", unchecked ? { device: l.device, unchecked_ok: true } : { device: l.device }).then(function (res) {
       var j = res.j || {};
       if (res.status >= 200 && res.status < 300 && j.state !== "refused") { settle(l, since); return; }
-      if (res.status === 409 && j.code === "not_at_turn_boundary") { l.stage = "waiting"; hook("changed")(); return; }
+      if (res.status === 409 && j.code === "not_at_turn_boundary") { l.stage = "waiting"; l.why = ""; hook("changed")(); return; }
+      // Mid-switch to another account (core.limit_switch): not a failure. It
+      // waits, says the server's sentence, and tries again at the next pause.
+      if (res.status === 409 && j.code === "switching") { l.stage = "waiting"; l.why = shortWhy(str(j.error)); hook("changed")(); return; }
       if (res.status === 409 && j.code === "unchecked" && j.ask) {
         l.stage = "ask";
         l.ask = str(j.error || j.message) || "Its changes could not be checked before the move.";

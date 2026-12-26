@@ -12,8 +12,9 @@
  *                                           as ("you@company.com · Team
  *                                           plan"), and copied logins
  *
- * Nothing here reads or shows a key or a token: the identity is the email
- * and plan the agent itself wrote in the account's folder. */
+ * Nothing here reads or shows a key, a token or an e-mail address: an
+ * account is the label the person gave it, its plan and whether it is
+ * signed in. */
 
 import { agentName } from "../../../../lib/agentNames";
 import {
@@ -40,7 +41,10 @@ export interface PoolConfig {
   reserve_default?: boolean;
   early_pct?: number;
   on_limit?: "switch" | "ask" | "wait" | string;
-  all_out?: string;
+  /** True when `on_limit` is the default, not the person's choice: a pool
+   * from before 1.0 waits until they choose; a new pool switches. */
+  on_limit_default?: boolean;
+  all_out?: "wait" | "offer" | string;
   left_out?: string[];
   share_history?: boolean;
   share_history_state?: string;
@@ -71,7 +75,7 @@ export interface AccountRow {
   name: string;
   /** The agent's own login (cannot be renamed or removed). */
   own: boolean;
-  /** "you@company.com · Team plan · Signed in". */
+  /** "Team plan · Signed in" (never the e-mail address). */
   sub: string;
   /** "kept for you", "out until 3:40 pm", "needs sign-in", "left out", or "". */
   tag: string;
@@ -163,10 +167,10 @@ export function accountTag(
   return "";
 }
 
-/** "you@company.com · Team plan · Signed in" (the parts that are known). */
+/** "Team plan · Signed in" (the parts that are known). The e-mail address
+ * the agent wrote is never shown: the person's own label names the account. */
 export function accountSub(meter: PoolAccount | undefined, login: AccountLoginInfo | undefined): string {
   const parts: string[] = [];
-  if (login?.identity?.email) parts.push(login.identity.email);
   if (login?.identity?.plan) parts.push(login.identity.plan);
   const out = signedOut(meter, login);
   const known = out || meter?.signed_in === true || login?.signed_in === true || !!login?.identity;
@@ -243,22 +247,48 @@ export function profilesInPoolOrder(profiles: readonly AuthProfile[], agent: str
 
 // ---- the rules inside a card -------------------------------------------------
 
-/** "When an account hits its limit". On this server a switch happens when a
- * new session starts (session_create.pool_start): a running session at its
- * limit waits for the reset whatever is picked, so the words say only that.
- * "Ask me" is shown only when it is the saved value: nothing asks yet. */
-export function onLimitOptions(saved: string): { value: string; label: string }[] {
-  const out = [
-    { value: "switch", label: "Switch" },
-    { value: "wait", label: "Wait for reset" },
-  ];
-  if (saved === "ask") out.splice(1, 0, { value: "ask", label: "Ask me" });
-  return out;
+/** "When an account hits its limit" (SPEC §9.4, §13.2): the server switches
+ * a session at its limit to the next account and its conversation goes
+ * along (core.limit_switch), asks first, or lets it wait. */
+export const ON_LIMIT_OPTIONS = [
+  { value: "switch", label: "Switch and continue" },
+  { value: "ask", label: "Ask me" },
+  { value: "wait", label: "Wait for reset" },
+] as const;
+
+export function onLimitOptions(): { value: string; label: string }[] {
+  return ON_LIMIT_OPTIONS.map((o) => ({ value: o.value, label: o.label }));
 }
 
-export function onLimitHelp(value: string): string {
-  if (value === "switch") return "New sessions start on the next account with room";
-  return "New sessions stay on their account until it resets";
+/** The row's help, true to what the server does with the value, and saying
+ * when it is the default rather than a choice (`on_limit_default`): a pool
+ * from before 1.0 keeps waiting until the person picks. */
+export function onLimitHelp(value: string, isDefault = false): string {
+  // One line under the row (about 60 characters fit).
+  if (isDefault) {
+    return value === "switch" ? "New pool's default: sessions continue on the next account" : "Not chosen yet: sessions wait for the reset, as before";
+  }
+  if (value === "switch") return "Sessions continue on the next account, same conversation";
+  if (value === "ask") return "A card asks: continue on the next account, or wait";
+  return "Sessions wait and carry on by themselves at the reset";
+}
+
+/** "When every account is out": wait, or offer the other agent. */
+export function allOutOptions(agent: string): { value: string; label: string }[] {
+  return [
+    { value: "wait", label: "Wait" },
+    { value: "offer", label: "Offer " + shortName(otherAgent(agent)) },
+  ];
+}
+
+export function allOutHelp(value: string, agent: string): string {
+  if (value === "offer") return "Offers to move the waiting ones to " + shortName(otherAgent(agent)) + "; never by itself";
+  return "Sessions wait and carry on by themselves at the first reset";
+}
+
+/** The agent an all-out pool offers: Codex for Claude, Claude for any other. */
+export function otherAgent(agent: string): string {
+  return agent === "claude" ? "codex" : "claude";
 }
 
 export const POLICY_OPTIONS = [

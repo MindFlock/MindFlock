@@ -65,8 +65,60 @@ export interface UsagePool {
 
 export type UsagePools = Record<string, UsagePool>;
 
+/** One batch of sessions switched off one account at its limit, as
+ * `GET /api/usage` serves the last day's (`switches`, core.limit_switch
+ * `recent`): newest first. Labels are the ones the person gave. */
+export interface SwitchBatch {
+  batch: string;
+  agent: string;
+  /** When the newest of them went over (epoch s). */
+  at: number;
+  from: string;
+  from_label: string;
+  to: string;
+  to_label: string;
+  /** When the spent account is back (epoch s), or null: not known. */
+  reset_at: number | null;
+  titles: string[];
+}
+
 /** The answer with its per-account part, when there is one. */
-export type UsageAnswer = UsageWindows & { pools?: UsagePools | null };
+export type UsageAnswer = UsageWindows & { pools?: UsagePools | null; switches?: SwitchBatch[] | null };
+
+/** The switches of an answer, sound ones only, newest first. */
+export function switchesOf(usage: UsageAnswer | null | undefined): SwitchBatch[] {
+  const list = usage?.switches;
+  if (!Array.isArray(list)) return [];
+  return list
+    .filter((b) => b && typeof b === "object" && typeof b.at === "number" && Number.isFinite(b.at) && Array.isArray(b.titles) && b.titles.length && typeof b.to_label === "string")
+    .slice()
+    .sort((a, b) => b.at - a.at);
+}
+
+/** A session row as far as the usage item reads it: which agent, which
+ * account (`profile_effective`: "" or "default" is the agent's own login). */
+export interface UsageRow {
+  title: string;
+  provider?: string;
+  program?: string;
+  profile_effective?: string;
+  status?: string;
+}
+
+/** The id of an agent's own login in its pool. */
+const OWN = "default";
+
+/** How many open sessions of `agent` run on each account, by account id. */
+export function inUseCounts(agent: string, rows: readonly UsageRow[] | null | undefined): Record<string, number> {
+  const out: Record<string, number> = {};
+  for (const r of rows || []) {
+    if ((r.provider || r.program || "") !== agent) continue;
+    if (r.status === "closed" || r.status === "deleted") continue;
+    const id = r.profile_effective || OWN;
+    out[id] = (out[id] || 0) + 1;
+  }
+  return out;
+}
 
 /** The pools of an answer, or null when it has none (it degrades to one
  * account per agent). Anything malformed reads as none. */
@@ -161,15 +213,19 @@ export interface UsageItemAgent {
   agent: string;
   /** The agent's short name ("Claude", "Codex"). */
   name: string;
-  /** Share of its 5-hour window used (the week's for a weekly-only plan). */
-  pct: number;
+  /** Share of its 5-hour window used (the week's for a weekly-only plan),
+   * or null: MindFlock has no reading, so it is not known (never 0%). */
+  pct: number | null;
   /** When that window starts over (epoch s), or null. */
   end: number | null;
   weekly: boolean;
   /** Every account of it is out: "all waiting · 3:40 pm". */
   allOut: boolean;
-  /** Its window has not started (no reading yet): 0%. */
-  fresh?: boolean;
+  /** The pool's account the share is of (the one most of its sessions run
+   * on, else the one a new session starts on), or "" with no pool. */
+  account: string;
+  /** How many open sessions run on that account. */
+  sessions: number;
 }
 
 /** The item: the agents it shows, its dot, and its tooltip. `agents` empty
@@ -215,18 +271,38 @@ function backAt(pool: UsagePool | undefined, own: { end: number | null } | null,
   return own?.end ?? null;
 }
 
-/** The agent the item reads for an agent with a pool: the account with the
- * most room (the one a new session would use), skipping the ones out. */
-function poolHeadline(pool: UsagePool, nowSec: number): { pct: number | null; end: number | null; weekly: boolean } | null {
-  let best: { pct: number | null; end: number | null; weekly: boolean } | null = null;
+/** An account is out right now: cooling, or its reading at 100%. */
+function isOut(a: PoolAccount, nowSec: number): boolean {
+  if (num(a.cooling_until) != null && (a.cooling_until as number) > nowSec) return true;
+  const h = headlineOf(a.reading);
+  return !!h && h.pct != null && h.pct >= 100;
+}
+
+function needsSignIn(a: PoolAccount): boolean {
+  return a.signed_in === false || a.unread === "signed_out" || a.unread === "no_token";
+}
+
+/** The account a new session of the pool starts on: the first one in order
+ * (left out, out and signed-out ones skipped; the kept one last, since work
+ * that starts by itself never uses it), or null when none can. An account
+ * with no reading counts as one with room (SPEC §13.2: unknown is eligible). */
+export function nextAccount(pool: UsagePool | null | undefined, nowSec: number): PoolAccount | null {
+  const live = (pool?.accounts || []).filter((a) => !a.left_out && !needsSignIn(a) && !isOut(a, nowSec));
+  const notKept = live.filter((a) => !a.kept && a.id !== pool?.reserve_id);
+  return notKept[0] || live[0] || null;
+}
+
+/** The pool's account in use: the one most of its open sessions run on (ties:
+ * the pool's order), else the one a new session starts on. */
+export function inUseAccount(pool: UsagePool, counts: Record<string, number>, nowSec: number): { account: PoolAccount; sessions: number } | null {
+  let best: PoolAccount | null = null;
   for (const a of pool.accounts || []) {
-    if (a.left_out) continue;
-    if (num(a.cooling_until) != null && (a.cooling_until as number) > nowSec) continue;
-    const h = headlineOf(a.reading);
-    if (!h || h.pct == null) continue;
-    if (!best || (best.pct as number) > h.pct) best = h;
+    if (a.left_out || !(counts[a.id] > 0)) continue;
+    if (!best || counts[a.id] > counts[best.id]) best = a;
   }
-  return best;
+  if (best) return { account: best, sessions: counts[best.id] };
+  const next = nextAccount(pool, nowSec);
+  return next ? { account: next, sessions: counts[next.id] || 0 } : null;
 }
 
 /** What the usage item draws (SPEC §5.5, OD-50): the windowed agents with
@@ -234,7 +310,7 @@ function poolHeadline(pool: UsagePool, nowSec: number): { pct: number | null; en
  * server's order), at most two. */
 export function usageItemModel(
   usage: UsageAnswer | null | undefined,
-  opts: { focusedAgent?: string | null; nowSec?: number; max?: number } = {},
+  opts: { focusedAgent?: string | null; nowSec?: number; max?: number; rows?: readonly UsageRow[] | null } = {},
 ): UsageItemModel {
   const nowSec = opts.nowSec ?? Date.now() / 1000;
   const provs: UsageProviderEntry[] = Array.isArray(usage?.providers) ? usage!.providers! : [];
@@ -244,25 +320,28 @@ export function usageItemModel(
     if (p.mode !== "windowed") return;
     const own = headlineOf(p.window);
     const pool = pools[p.name];
-    const head = (pool && poolHeadline(pool, nowSec)) || own;
     const allOut = allAccountsOut(pool, own, nowSec);
-    // A plan whose window has not started yet: nothing used, 0%.
-    const fresh = !head && !allOut;
+    // With a pool: the account in use and its own reading (none: unknown,
+    // never the agent's combined number). Without: the agent's own reading.
+    const use = pool ? inUseAccount(pool, inUseCounts(p.name, opts.rows), nowSec) : null;
+    const head = pool ? (use ? headlineOf(use.account.reading) : null) : own;
     found.push({
       agent: p.name,
       name: shortAgent(p.name, p.label),
-      pct: allOut ? 100 : head?.pct ?? 0,
+      pct: allOut ? 100 : head?.pct ?? null,
       end: allOut ? backAt(pool, own, nowSec) : head?.end ?? null,
       weekly: !!head?.weekly,
       allOut,
-      fresh,
+      account: allOut || !use ? "" : use.account.label || use.account.id,
+      sessions: use?.sessions || 0,
       order,
     });
   });
   const focused = opts.focusedAgent || "";
-  found.sort((a, b) => b.pct - a.pct || Number(b.agent === focused) - Number(a.agent === focused) || a.order - b.order);
+  const rank = (a: { pct: number | null }) => (a.pct == null ? -1 : a.pct);
+  found.sort((a, b) => rank(b) - rank(a) || Number(b.agent === focused) - Number(a.agent === focused) || a.order - b.order);
   const agents = found.slice(0, opts.max ?? USAGE_ITEM_MAX).map(({ order: _o, ...a }) => a);
-  const dot = agents.some((a) => a.pct >= USAGE_HOT);
+  const dot = agents.some((a) => a.pct != null && a.pct >= USAGE_HOT);
 
   let cost: UsageItemModel["cost"] = null;
   if (!agents.length) {
@@ -273,9 +352,10 @@ export function usageItemModel(
 
   const parts = found.map((a) => {
     if (a.allOut) return a.name + ": every account is waiting" + (a.end ? ", back at " + clockAt(a.end) : "");
-    if (a.fresh) return a.name + " 0%: its 5-hour window starts with your next message";
+    const on = a.account ? " on " + a.account + (a.sessions ? " (" + a.sessions + (a.sessions === 1 ? " session)" : " sessions)") : "") : "";
+    if (a.pct == null) return a.name + on + ": no numbers yet";
     const what = a.weekly ? "% of its week" : "% of its 5-hour window";
-    return a.name + " " + a.pct + what + (a.end ? ", starts over " + (a.weekly ? resetWord(a.end, nowSec) : "at " + clockAt(a.end)) : "");
+    return a.name + " " + a.pct + what + on + (a.end ? ", starts over " + (a.weekly ? resetWord(a.end, nowSec) : "at " + clockAt(a.end)) : "");
   });
   const title = parts.length
     ? "Usage: " + parts.join(" · ")
@@ -285,10 +365,57 @@ export function usageItemModel(
   return { agents, dot, title, cost };
 }
 
-/** An agent's words in the item: "42%", or "all waiting · 3:40 pm". */
+/** An agent's words in the item: "42%", "all waiting · 3:40 pm", or "–"
+ * when there is no reading (unknown is never shown as 0%). */
 export function agentItemText(a: UsageItemAgent, nowSec?: number): string {
   if (a.allOut) return "all waiting" + (a.end ? " · " + resetWord(a.end, nowSec) : "");
-  return a.pct + "%";
+  return a.pct == null ? "–" : a.pct + "%";
+}
+
+// ---- the switch flash and Today (SPEC §5.5, §13.2) -----------------------------
+
+/** How long the item shows `⇄ Work` after an automatic switch. */
+export const FLASH_MS = 10_000;
+
+/** The item's flash words: the account the sessions continued on. */
+export function flashWords(b: Pick<SwitchBatch, "to_label">): string {
+  return b.to_label;
+}
+
+/** "4 sessions continued on Work · Personal back 3:40 pm" — the flash's
+ * tooltip. The reset only when it is known. */
+export function flashTitle(b: Pick<SwitchBatch, "titles" | "to_label" | "from_label" | "reset_at">, nowSec: number = Date.now() / 1000): string {
+  const n = b.titles.length;
+  const head = (n === 1 ? b.titles[0] : n + " sessions") + " continued on " + b.to_label;
+  const back = b.reset_at != null && b.reset_at > nowSec && b.from_label ? " · " + b.from_label + " back " + resetWord(b.reset_at, nowSec) : "";
+  return head + back;
+}
+
+/** The batch still flashing at `nowMs`, if any: switched within FLASH_MS. */
+export function flashingBatch(list: readonly SwitchBatch[], nowMs: number): SwitchBatch | null {
+  const b = list[0];
+  if (!b) return null;
+  const age = nowMs - b.at * 1000;
+  return age >= -5000 && age < FLASH_MS ? b : null;
+}
+
+/** The Usage popover's Today: "11:02 · 4 sessions continued on Work", one
+ * line per batch switched today (the person's day), newest first. */
+export function todayLines(list: readonly SwitchBatch[], nowSec: number = Date.now() / 1000): string[] {
+  const today = new Date(nowSec * 1000).toDateString();
+  return list
+    .filter((b) => new Date(b.at * 1000).toDateString() === today)
+    .map((b) => {
+      const n = b.titles.length;
+      return clockAt(b.at) + " · " + (n === 1 ? b.titles[0] : n + " sessions") + " continued on " + b.to_label;
+    });
+}
+
+/** The newest switch that put `title` on the account it is on now, if any:
+ * the tile's chip says "Continued on Work at 11:02". */
+export function switchOf(list: readonly SwitchBatch[], title: string, onAccount: string): SwitchBatch | null {
+  for (const b of list) if (b.titles.includes(title)) return (onAccount || OWN) === (b.to || OWN) ? b : null;
+  return null;
 }
 
 // ---- the popover ------------------------------------------------------------------
@@ -352,20 +479,23 @@ const UNREAD_WORDS: Record<string, string> = {
   no_reading: "No numbers yet",
 };
 
-/** An account's tag (SPEC §5.5.1). "in use · 5" and "next" come with the
- * pool chooser's view (T-119); these three are read from the answer. */
-function accountTag(a: PoolAccount, nowSec: number): string {
-  if (a.signed_in === false || a.unread === "signed_out" || a.unread === "no_token") return "needs sign-in";
+/** An account's tag (SPEC §5.5.1), most pressing first: "needs sign-in",
+ * "out until 3:40 pm", "in use · 5" (open sessions on it), "next" (where a
+ * new session starts), "kept for you". */
+export function accountTag(a: PoolAccount, nowSec: number, inUse = 0, next = false): string {
+  if (needsSignIn(a)) return "needs sign-in";
   if (num(a.cooling_until) != null && (a.cooling_until as number) > nowSec) return "out until " + resetWord(a.cooling_until as number, nowSec);
   const h = headlineOf(a.reading);
   if (h && h.pct != null && h.pct >= 100) return "out until " + resetWord(h.end, nowSec);
+  if (inUse > 0) return "in use · " + inUse;
+  if (next) return "next";
   if (a.kept) return "kept for you";
   return "";
 }
 
 /** The popover's agents, in the server's order: each with its accounts (the
  * pool's, or its own reading as one), or its spend when it pays per use. */
-export function usagePopoverModel(usage: UsageAnswer | null | undefined, nowSec: number = Date.now() / 1000): UsageAgentView[] {
+export function usagePopoverModel(usage: UsageAnswer | null | undefined, nowSec: number = Date.now() / 1000, rows?: readonly UsageRow[] | null): UsageAgentView[] {
   const provs: UsageProviderEntry[] = Array.isArray(usage?.providers) ? usage!.providers! : [];
   const pools = poolsOf(usage) || {};
   return provs.map((p) => {
@@ -375,6 +505,8 @@ export function usagePopoverModel(usage: UsageAnswer | null | undefined, nowSec:
       return { agent: p.name, name, line: "pay per use" + (day != null ? " · ~" + fmtUsd(day) + " today" : ""), accounts: [] };
     }
     const pool = pools[p.name];
+    const counts = inUseCounts(p.name, rows);
+    const next = pool ? nextAccount(pool, nowSec) : null;
     const accounts: UsageAccountView[] = pool
       ? (pool.accounts || [])
           .filter((a) => !a.left_out)
@@ -384,7 +516,7 @@ export function usagePopoverModel(usage: UsageAnswer | null | undefined, nowSec:
               key: a.id,
               position: String(a.position || ""),
               name: a.label || a.id,
-              tag: accountTag(a, nowSec),
+              tag: accountTag(a, nowSec, counts[a.id] || 0, !!next && next.id === a.id && (pool.accounts || []).length > 1),
               bars,
               note: bars.length ? "" : UNREAD_WORDS[a.unread || ""] || UNREAD_WORDS.no_reading,
             };
