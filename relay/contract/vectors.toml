@@ -40,10 +40,10 @@ activity_attributes_padded_size = 256  # pragma: allowlist secret
 activity_attributes_nonce_hex = "0c91d870a420f945aee8ea76"  # pragma: allowlist secret
 activity_attributes_blob_base64 = "AQyR2HCkIPlFrujqdl2TfWu2i+svOi5UORKhBSeb2RLUJ1Gco4Sq6yHM1W/uqjIfxx1cYFRUDqvn7azA/xWQD/dN1lKyhPKFm4OUUosmiEHAsFEqZkP+Yfsd60OPOlIJzrsFz/9MXy4iRx+D8uw2Uf4mFbs5VbCngP0Ia6INbskb2dtKktrtBWql3NhE36l8pnWqCss7byR7A+eFR+qtUKCqOfLXxuw4ACG50S5V1tbOYF7rL0HS/1yIbXKrvsQr2qxtQuTgTJDBQdX2QqMcJVctLlfUbJh0u0lAgpjQPd062t9naoFdrPOow/+eOBlFmrb0Xblcxi0WM9Oq+008LkprXzak2qNFJjq8bc+8BwySgqKzJHW9p4ulbG9n"  # pragma: allowlist secret
 push_secret_hex = "8475fdc5150d575c54d3f971533bb73d682a0b85e43c3caff3aa6a2f4f79fa09"  # pragma: allowlist secret
-phone_id_hex = "e779d0be04afbe9fb893b4e2e834072a"  # pragma: allowlist secret
-phone_key_proof_hex = "2178022d8bd56dba66998cbe8a24a651750ba3641d97a20d688cb56b969fdc6d"  # pragma: allowlist secret
+phone_uid_hex = "2a821e6198b0f933676f206dbd7ddae9"  # pragma: allowlist secret
+phone_key_proof_hex = "a2c5276ba52b9c220609b721fdef2f732599c8ce8db1bf3f1fbc2d385ff1edd5"  # pragma: allowlist secret
 computer_key_proof_hex = "ee3dfca34cb2ad1cd1986ce8a5ad013865d27d28757c167231bbae29c021e1e1"  # pragma: allowlist secret
-pair_request_push_json = "{\"phone_id\":\"e779d0be04afbe9fb893b4e2e834072a\",\"push_public_key\":\"5fab7b8526f4ecdfadb4ffeb42161a7ffd8fe257177bb9f8750abb20275e7759\",\"push_key_proof\":\"2178022d8bd56dba66998cbe8a24a651750ba3641d97a20d688cb56b969fdc6d\",\"push_contract\":3}"  # pragma: allowlist secret
+pair_request_push_json = "{\"phone_uid\":\"2a821e6198b0f933676f206dbd7ddae9\",\"push_public_key\":\"5fab7b8526f4ecdfadb4ffeb42161a7ffd8fe257177bb9f8750abb20275e7759\",\"push_key_proof\":\"a2c5276ba52b9c220609b721fdef2f732599c8ce8db1bf3f1fbc2d385ff1edd5\",\"push_contract\":3}"  # pragma: allowlist secret
 pair_response_push_json = "{\"push_public_key\":\"6c1d986f6180067bf0e07a10b9094295cb20916054d6c36af5115fd587ba2f60\",\"push_key_proof\":\"ee3dfca34cb2ad1cd1986ce8a5ad013865d27d28757c167231bbae29c021e1e1\",\"push_contract\":3}"  # pragma: allowlist secret
 
 [labels]
@@ -53,4 +53,4 @@ nonce = "mindflock-push test vector: nonce"  # pragma: allowlist secret
 activity_nonce = "mindflock-push test vector: activity nonce"  # pragma: allowlist secret
 push_secret = "mindflock-push test vector: QR push secret"  # pragma: allowlist secret
 attributes_nonce = "mindflock-push test vector: attributes nonce"  # pragma: allowlist secret
-phone_id = "mindflock-push test vector: phone id"  # pragma: allowlist secret
+phone_uid = "mindflock-push test vector: phone uid"  # pragma: allowlist secret

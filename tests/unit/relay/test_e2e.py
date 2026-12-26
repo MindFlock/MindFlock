@@ -20,7 +20,7 @@ from .conftest import RELAY_DIR, Clock, pair
 S = bytes(range(32))
 
 
-PID = bytes(range(16))  # a phone id for these tests (CONTRACT.md §2.9)
+PID = bytes(range(16))  # a phone uid for these tests (CONTRACT.md §2.9)
 
 
 def test_both_ends_derive_the_same_keys_and_pairings_differ():
@@ -460,14 +460,14 @@ def test_vectors_recomputed_without_e2e():
     )
 
     mac = lambda data: hmac.new(secret, data, hashlib.sha256).hexdigest()  # noqa: E731
-    phone_id = seed(labels["phone_id"])[:16]
-    assert v["phone_id_hex"] == phone_id.hex()
-    phone_proof = mac(b"mindflock-push/v2|phone key|" + p_pub + phone_id)
+    phone_uid = seed(labels["phone_uid"])[:16]
+    assert v["phone_uid_hex"] == phone_uid.hex()
+    phone_proof = mac(b"mindflock-push/v2|phone key|" + p_pub + phone_uid)
     computer_proof = mac(b"mindflock-push/v2|computer key|" + c_pub + p_pub)
     assert v["phone_key_proof_hex"] == phone_proof
     assert v["computer_key_proof_hex"] == computer_proof
     assert json.loads(v["pair_request_push_json"]) == {
-        "phone_id": phone_id.hex(),
+        "phone_uid": phone_uid.hex(),
         "push_public_key": p_pub.hex(),
         "push_key_proof": phone_proof,
         "push_contract": 3,

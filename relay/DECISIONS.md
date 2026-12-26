@@ -1012,19 +1012,40 @@ items, deletes the app group) one builder might revive a removed pairing from th
 Keychain and another start clean, while the old pairing got a `clear` every day for
 ever. Now (CONTRACT.md §2.9): the phone makes one random 16-byte id, keeps it in the
 Keychain, and sends it only to the computer, in every pair request, inside the
-phone's key proof (HMAC input `label ‖ phone public key ‖ phone id`: fixed lengths,
+phone's key proof (HMAC input `label ‖ phone public key ‖ phone uid`: fixed lengths,
 no new primitive, so nobody on the way can change which pairing a new one
-replaces); a new pairing with an id the computer holds replaces the old one (the
-old unregister sent once with the old token, nothing when the switch is off; the
-old keys deleted; the old phone credential revoked; its tries end); a launch with
+replaces, since the computer replaces by uid only where the proof was checked);
+a pairing with push (row 9 of §2.7) with a uid the computer holds replaces the old
+one (the old unregister sent once with the old token, nothing when the switch is
+off; the old keys deleted; the old phone credential revoked; its tries end), and
+in every other row nothing is replaced or revoked; a launch with
 no app-group state deletes every push key and pairing left in the Keychain but
 keeps the id. The relay never sees the id: the paragraph shown to users is
-unchanged. `contract/vectors.toml` gains `phone_id_hex` and its label; the
+unchanged. `contract/vectors.toml` gains `phone_uid_hex` and its label; the
 phone's proof and the request JSON change. `test_fourth_read.py::test_f3_*`.
 Rejected: keeping the old unregister owed until `200` on the computer (the relay
 deletes an unused registration after 30 days anyway, and the old pairing's keys
 are deleted, so nothing uses it); the id outside the proof (anyone on the way could
 make a pairing replace another phone's).
+
+Amended in the last round before the push (the lead): (1) the phone keeps one
+pairing per computer, by the computer's identity fingerprint, and drops the old
+one (keys, token, any owed word or unregister; never registered again) when it
+completes a new pairing with that computer in any row, or when the computer
+answers `"signed_out": true` (CONTRACT.md §2.8, §2.9; `client.phone_paired`,
+`PhoneClient.drop`, `signed_out`). Before, a re-paired phone kept registering the
+old pairing's token at every launch. (2) The computer replaces by uid only in row
+9: in rows 1–8 the request's uid was never checked by a proof, so honouring it
+would let whoever carries the traffic make a pairing revoke another phone's; there
+both pairings stay and the person signs the old one out in Settings › Your phone
+(`e2e.ComputerPairing.phone_uid` is set in row 9 alone; `client.replace_pairing`
+acts only on it). (3) The field is `phone_uid`, not `phone_id`: today's pair
+answer already has a `phone_id`, the computer's record id for the phone. The
+vectors are regenerated (`phone_uid_hex`, `labels.phone_uid`; the phone's proof and
+`pair_request_push_json` change with the label). Accepted: after a re-pair in rows
+1–8 the old pairing's registration stays at the relay until the person signs it
+out or 30 days pass, and the computer may still push to it; the phone, holding no
+keys for it, cannot open those notes. `test_fourth_read.py::test_f6_*`.
 
 **D52. The push secret is the third segment of the pairing link's fragment.** Before:
 "in the fragment, or in a payload only the app reads", which two builders could place

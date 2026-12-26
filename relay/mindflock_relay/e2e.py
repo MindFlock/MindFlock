@@ -86,9 +86,9 @@ CLOCK_SKEW = 300
 #: The QR's push secret (CONTRACT.md §2.6), also part of the HKDF info.
 PUSH_SECRET_LEN = 32
 #: The phone's own random id (CONTRACT.md §2.9): 16 bytes, made once, kept in
-#: the Keychain, sent only to the computer in the pair request (``phone_id``,
+#: the Keychain, sent only to the computer in the pair request (``phone_uid``,
 #: 32 lowercase hex) and covered by the phone's key proof.
-PHONE_ID_LEN = 16
+PHONE_UID_LEN = 16
 
 
 class E2EError(ValueError):
@@ -207,15 +207,15 @@ def new_push_secret() -> bytes:
     return os.urandom(PUSH_SECRET_LEN)
 
 
-def new_phone_id() -> bytes:
+def new_phone_uid() -> bytes:
     """The phone's id: 16 random bytes, made once per phone (CONTRACT.md §2.9)."""
-    return os.urandom(PHONE_ID_LEN)
+    return os.urandom(PHONE_UID_LEN)
 
 
-def _id_ok(phone_id: bytes) -> bytes:
-    if not isinstance(phone_id, bytes) or len(phone_id) != PHONE_ID_LEN:
-        raise E2EError("the phone id is 16 bytes")
-    return phone_id
+def _id_ok(phone_uid: bytes) -> bytes:
+    if not isinstance(phone_uid, bytes) or len(phone_uid) != PHONE_UID_LEN:
+        raise E2EError("the phone uid is 16 bytes")
+    return phone_uid
 
 
 def _mac(secret: bytes, data: bytes) -> bytes:
@@ -224,11 +224,11 @@ def _mac(secret: bytes, data: bytes) -> bytes:
     return hmac.new(secret, data, hashlib.sha256).digest()
 
 
-def phone_key_proof(secret: bytes, phone_public: bytes, phone_id: bytes) -> bytes:
+def phone_key_proof(secret: bytes, phone_public: bytes, phone_uid: bytes) -> bytes:
     """Sent by the phone with its public key in the pair request; it covers
     the phone's id too, so nobody on the way can change which pairing a new
     one replaces (CONTRACT.md §2.9)."""
-    return _mac(secret, LABEL_PHONE_KEY + phone_public + _id_ok(phone_id))
+    return _mac(secret, LABEL_PHONE_KEY + phone_public + _id_ok(phone_uid))
 
 
 def computer_key_proof(
@@ -240,10 +240,10 @@ def computer_key_proof(
 
 
 def check_phone_key(
-    secret: bytes, phone_public: bytes, phone_id: bytes, proof: bytes
+    secret: bytes, phone_public: bytes, phone_uid: bytes, proof: bytes
 ) -> None:
     """The computer's check of the pair request. Refuse the pairing if it raises."""
-    expected = phone_key_proof(secret, phone_public, phone_id)
+    expected = phone_key_proof(secret, phone_public, phone_uid)
     if not hmac.compare_digest(expected, proof):
         raise E2EError("the phone's key does not match the QR")
 
@@ -287,21 +287,21 @@ def _key_hex(value: Any, what: str) -> bytes:
 
 
 def pair_request_fields(
-    secret: bytes, phone_public: bytes, phone_id: bytes
+    secret: bytes, phone_public: bytes, phone_uid: bytes
 ) -> Dict[str, Any]:
     """What the phone adds to the pair request (CONTRACT.md §2.2, §2.6, §2.7,
     §2.9)."""
     return {
-        "phone_id": _id_ok(phone_id).hex(),
+        "phone_uid": _id_ok(phone_uid).hex(),
         "push_public_key": phone_public.hex(),
-        "push_key_proof": phone_key_proof(secret, phone_public, phone_id).hex(),
+        "push_key_proof": phone_key_proof(secret, phone_public, phone_uid).hex(),
         CONTRACT_FIELD: VERSION,
     }
 
 
-def _phone_id_hex(value: Any) -> bytes:
+def _phone_uid_hex(value: Any) -> bytes:
     if not isinstance(value, str) or not re.fullmatch(r"[0-9a-f]{32}", value):
-        raise E2EError("phone_id is not 32 lowercase hex characters")
+        raise E2EError("phone_uid is not 32 lowercase hex characters")
     return bytes.fromhex(value)
 
 
@@ -332,7 +332,7 @@ def accept_pair_request(secret: bytes, fields: Dict[str, Any]) -> bytes:
     check_phone_key(
         secret,
         phone_public,
-        _phone_id_hex(fields.get("phone_id")),
+        _phone_uid_hex(fields.get("phone_uid")),
         _key_hex(fields.get("push_key_proof"), "push_key_proof"),
     )
     return phone_public
@@ -410,10 +410,12 @@ class ComputerPairing:
     #: The HTTP status of the pair response: 200, or ``PAIR_REFUSED_STATUS``
     #: with ``answer`` = ``PAIR_REFUSED`` for ``REFUSE``.
     status: int = 200
-    #: The phone's id from the request (CONTRACT.md §2.9), or None for a
-    #: request without one (a page without notifications). A new pairing with
-    #: the same id replaces the old one on the computer.
-    phone_id: Optional[bytes] = None
+    #: The phone's uid, only in row 9 (``PUSH``), where the phone's key proof
+    #: covering it was checked: a pairing with a uid the computer already holds
+    #: replaces the old one (CONTRACT.md §2.9, ``client.replace_pairing``).
+    #: None in every other row, whatever the request said: its uid was not
+    #: checked, so nothing is replaced or revoked and both pairings stay.
+    phone_uid: Optional[bytes] = None
 
 
 @dataclass(frozen=True)
@@ -434,17 +436,17 @@ class PhonePairing:
 
 
 def phone_request(
-    secret: Optional[bytes], phone_id: bytes
+    secret: Optional[bytes], phone_uid: bytes
 ) -> Tuple[Optional[X25519PrivateKey], Dict[str, Any]]:
     """The phone's fields for a pair request, and its new key pair.
 
-    The app always sends its ``phone_id`` (CONTRACT.md §2.9). A pairing by
+    The app always sends its ``phone_uid`` (CONTRACT.md §2.9). A pairing by
     typed code or link has no push secret: no key pair and no push field at
     all (§2.6.6)."""
     if secret is None:
-        return None, {"phone_id": _id_ok(phone_id).hex()}
+        return None, {"phone_uid": _id_ok(phone_uid).hex()}
     private = X25519PrivateKey.generate()
-    return private, pair_request_fields(secret, public_bytes(private), phone_id)
+    return private, pair_request_fields(secret, public_bytes(private), phone_uid)
 
 
 def computer_pair(secret: Optional[bytes], request: Dict[str, Any]) -> ComputerPairing:
@@ -462,26 +464,19 @@ def computer_pair(secret: Optional[bytes], request: Dict[str, Any]) -> ComputerP
        the whole pairing with ``PAIR_REFUSED_STATUS`` and ``PAIR_REFUSED``,
        no key, no session, no credential.
     5. Otherwise: make the key pair, derive, and answer with the key and proof.
-    The computer keeps the secret until the QR screen closes or its code
-    expires in every case (§2.6.1)."""
+    Only step 5 (the table's row 9) gives the phone's uid in the result:
+    the proof covered it (``ComputerPairing.phone_uid``). The computer keeps the secret
+    with its ticket until the ticket's time is up, in every case (§2.6.1)."""
     asked = any(name in request for name in PUSH_FIELDS)
     no_push = {CONTRACT_FIELD: VERSION, "push": NO_PUSH}
-    try:
-        phone_id = _phone_id_hex(request["phone_id"]) if "phone_id" in request else None
-    except E2EError:
-        phone_id = None  # checked by the proof when push is asked for
     if secret is None:
-        return ComputerPairing(
-            NO_PUSH_SET_UP, dict(no_push) if asked else {}, phone_id=phone_id
-        )
+        return ComputerPairing(NO_PUSH_SET_UP, dict(no_push) if asked else {})
     if not asked:
-        return ComputerPairing(NO_PUSH_SET_UP, phone_id=phone_id)
+        return ComputerPairing(NO_PUSH_SET_UP)
     try:
         phone_public = accept_pair_request(secret, request)
     except ContractMismatch:
-        return ComputerPairing(
-            NO_PUSH_SET_UP, dict(no_push), MSG_VERSION, phone_id=phone_id
-        )
+        return ComputerPairing(NO_PUSH_SET_UP, dict(no_push), MSG_VERSION)
     except E2EError:
         return ComputerPairing(
             REFUSE, dict(PAIR_REFUSED), MSG_REFUSED, status=PAIR_REFUSED_STATUS
@@ -500,7 +495,7 @@ def computer_pair(secret: Optional[bytes], request: Dict[str, Any]) -> ComputerP
         pair_response_fields(secret, computer_public, phone_public),
         private=private,
         keys=keys,
-        phone_id=phone_id,
+        phone_uid=_phone_uid_hex(request["phone_uid"]),  # checked by the proof
     )
 
 
@@ -564,10 +559,10 @@ def phone_first_launch(keychain: Dict[str, Any]) -> Dict[str, Any]:
     keeps its id (made now if there is none), so its next pairing with a
     computer replaces the old one there (CONTRACT.md §2.9). Returns what the
     Keychain holds afterwards."""
-    phone_id = keychain.get("phone_id")
-    if not isinstance(phone_id, bytes) or len(phone_id) != PHONE_ID_LEN:
-        phone_id = new_phone_id()
-    return {"phone_id": phone_id}
+    phone_uid = keychain.get("phone_uid")
+    if not isinstance(phone_uid, bytes) or len(phone_uid) != PHONE_UID_LEN:
+        phone_uid = new_phone_uid()
+    return {"phone_uid": phone_uid}
 
 
 # --- padding ------------------------------------------------------------------

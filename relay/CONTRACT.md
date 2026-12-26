@@ -19,7 +19,7 @@ document is what they must follow; the relay's side is built and tested.
 
 The version is the `v` inside every sealed message. The `v2` in the AAD and
 proof labels (`mindflock-push/v2|…`) names their layout, which last changed in
-version 2, except that the phone key proof's input gained the phone id in
+version 2, except that the phone key proof's input gained the phone uid in
 version 3 (its fourth amendment, §2.6.2) under the same label; the HKDF salt `mindflock-push/v1` and the blob's version byte `0x01`
 name what last changed in version 1.
 
@@ -61,11 +61,15 @@ name what last changed in version 1.
     every row tested in `test_hardening_read.py::test_h4_*`). A refused pairing
     is HTTP `403` `{"error": "pair_refused"}` with no session, credential or key
     created, and the phone reads the status before any push field (§2.7, row 7).
-    The phone sends its `phone_id` in every pair request, and the phone's key
-    proof covers it; the computer keeps one pairing per phone id, and a new
-    pairing with an id it holds replaces the old one: the old unregister sent
-    once, the old keys deleted, the old phone credential revoked (§2.9,
-    `client.replace_pairing`).
+    The phone sends its `phone_uid` in every pair request, and the phone's key
+    proof covers it; in row 9 alone, a new pairing with a uid the computer holds
+    replaces the old one: the old unregister sent once, the old keys deleted, the
+    old phone credential revoked; in every other row nothing is replaced (§2.9,
+    `client.replace_pairing`). Answer `"signed_out": true` to a phone calling
+    with a pairing the person signed out (§2.8). Only add the push secret's
+    segment when the person is at the computer, and treat a proxy or port
+    forward that rewrites `Host` to a loopback name with no forwarding header as
+    not proving that (§2.6.1).
   - **T-153 (computer)**: derive with the push secret at the end of the info; put
     `"v": 3` in every message. Keep, per pairing on disk, whether the relay's
     registration needs proving, when the next proving `clear` is due, and when
@@ -78,7 +82,7 @@ name what last changed in version 1.
     stop 30 days after the last `202` or word, until the next word (reference:
     `ComputerClient.phone_registered`, `switched_on`, `tick`). Put the switch's
     current value in every answer of your API to a phone (§6.4). Keep one
-    pairing per phone id (§2.9). Act on each answer as §4 says:
+    pairing per phone uid (§2.9). Act on each answer as §4 says:
     `410` holds that phone's pushes until the phone's word or a `202`; `502`
     drops only that push; `404 no_activity` stops updating that Live
     Activity (it does not mean the phone is not set up); `429` drops the push and
@@ -97,8 +101,12 @@ name what last changed in version 1.
     never after the person removed the computer (§4.2) (reference:
     `client.PhoneClient`). Act on the switch value in every answer from the
     computer, on any difference from the value last acted on (§6.4,
-    `PhoneClient.heard_switch`). Keep one phone id in the Keychain and send it in
-    every pair request; at a launch with no app-group state, delete every push key
+    `PhoneClient.heard_switch`). Keep one phone uid in the Keychain and send it,
+    as `phone_uid`, in every pair request; keep one pairing per computer
+    fingerprint, and drop the old one (keys, token, anything owed; never
+    registered again) on a new pairing with that computer or on an answer
+    `"signed_out": true` (§2.8, §2.9, `client.phone_paired`,
+    `PhoneClient.signed_out`); at a launch with no app-group state, delete every push key
     and pairing left in the Keychain but keep the id (§2.9,
     `e2e.phone_first_launch`).
 
@@ -136,8 +144,11 @@ name what last changed in version 1.
 
   Amended a fourth time, 2026-12-25, before anything was built on it, from the
   fourth read of the hardening (DECISIONS.md D44–D47 amended, D51): the phone's key
-  proof covers a new `phone_id`, which every pair request carries, and a computer
-  keeps one pairing per phone id (§2.2, §2.6.2, §2.9); a refused pairing is HTTP
+  proof covers a new `phone_uid` (not `phone_id`, which today's pair answer uses
+  for the computer's record id), which every pair request carries, and a computer
+  replaces an old pairing by it only in row 9 of §2.7; the phone keeps one pairing
+  per computer fingerprint and drops the old one on a new pairing or on
+  `"signed_out": true` (§2.2, §2.6.2, §2.8, §2.9); a refused pairing is HTTP
   `403` `{"error": "pair_refused"}`, read by the phone before any field (§2.7);
   "needs proving" is set from pairing and switching on, cleared only by a `202`,
   never by the word, and the proving `clear` comes about once a day (every
@@ -146,10 +157,10 @@ name what last changed in version 1.
   `clear` is the one thing kept while it is off (§6.3, §6.4); a no-push answer with
   a key beside it makes the phone tell the computer "no push" (§2.7).
   `contract/vectors.toml` is regenerated: changed `phone_key_proof_hex` and
-  `pair_request_push_json`; added `phone_id_hex` and `labels.phone_id`; nothing
+  `pair_request_push_json`; added `phone_uid_hex` and `labels.phone_uid`; nothing
   else changed. Still version 3: nothing has shipped and nothing was built on
   version 3 but this reference code; no request to the relay and no answer from it
-  changed, and the phone id goes only to the computer, so the relay is as before.
+  changed, and the phone uid goes only to the computer, so the relay is as before.
 - **2** (2026-12-24, after the second security read): pairing binds both public
   keys to a secret only the QR carries, and both checks are a **must** (§2.6); a
   Live Activity state is sealed for its activity (in the AAD), carries its event and
@@ -178,8 +189,10 @@ The relay is never part of pairing and never sees an answer.
    extension share, with `kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly`
    (`notes/iphone-spikes.md`: readable while locked, never leaves the device).
 2. The pair request (T-151, `POST /api/mobile/pair`) carries
-   `phone_id`: the phone's id, 32 lowercase hex characters (§2.9), in every pair
-   request the app sends, with or without push; and, with push,
+   `phone_uid`: the phone's own id, 32 lowercase hex characters (§2.9), in every
+   pair request the app sends, with or without push (named `phone_uid`, not
+   `phone_id`, because today's pair answer already has a `phone_id`: the
+   computer's record id for the phone); and, with push,
    `push_public_key`: the raw 32-byte public key as 64 lowercase hex characters, and
    `push_contract`: `3` (§2.7).
 3. The computer makes a new X25519 key pair for this phone when the pair request
@@ -223,6 +236,9 @@ The relay is never part of pairing and never sees an answer.
       - the fingerprint is there;
       - the person asking for the QR is at this computer itself, not reading its
         screens from another machine, through a relay or through a proxy.
+        Beware: a proxy or port forward on the computer that rewrites `Host` to
+        a loopback name and adds no forwarding header makes a request from
+        elsewhere look like the person at the computer.
 
       Otherwise, or on any doubt, the link has two segments (`<ticket>.<fingerprint>`)
       or one (`<ticket>`), and the phone pairs without push. The secret **must
@@ -249,11 +265,13 @@ The relay is never part of pairing and never sees an answer.
       (§2.5), or when the pairing fails.
    2. The pair request carries, beside `push_public_key`,
       `push_key_proof` = HMAC-SHA256(key = push secret,
-      `"mindflock-push/v2|phone key|"` ‖ phone public key ‖ phone id), as 64
-      lowercase hex. The phone id is its 16 raw bytes (§2.9); both parts have a
-      fixed length, so the concatenation reads one way. The proof covers the id
-      so nobody on the way can change which old pairing a new one replaces.
-   3. The computer **must** recompute it (with the request's `phone_id`, which
+      `"mindflock-push/v2|phone key|"` ‖ phone public key ‖ phone uid), as 64
+      lowercase hex. The phone uid is its 16 raw bytes (§2.9); both parts have a
+      fixed length, so the concatenation reads one way. The proof covers the uid,
+      and the computer replaces an old pairing by uid only when this proof was
+      checked (row 9 of §2.7, §2.9), so nobody on the way can make a pairing
+      replace another phone's.
+   3. The computer **must** recompute it (with the request's `phone_uid`, which
       must be 32 lowercase hex characters) and compare in constant time
       (`hmac.compare_digest`, CryptoKit `HMAC.isValidAuthenticationCode`); on a
       mismatch it refuses the whole pairing, not only push, and makes no key
@@ -352,27 +370,45 @@ The relay is never part of pairing and never sees an answer.
    `accept_pair_response` means refuse the whole pairing (§2.6.3, §2.6.5).
 8. Signing a phone out on the computer deletes that pairing's private key and
    tokens on the computer, and the computer sends `/v1/unregister` once (if the
-   switch is on).
+   switch is on). When that phone next calls the computer's API with the
+   signed-out pairing, the computer answers `"signed_out": true`, and the phone
+   **must** drop that pairing: delete its keys and token and any word or
+   unregister it still owes, and never register it again (reference:
+   `PhoneClient.signed_out`, `drop`).
 9. **Must: one pairing per phone on each computer.** The phone makes one
-   **phone id** the first time it needs one: 16 bytes from a secure random
+   **phone uid** the first time it needs one: 16 bytes from a secure random
    source, kept in the Keychain (the access group of §2.1,
    `kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly`), so it survives a
-   reinstall. It sends it, as `phone_id`, only to the computer, in every pair
+   reinstall. It sends it, as `phone_uid`, only to the computer, in every pair
    request (§2.2), inside the key proof's input (§2.6.2); never to the relay,
    never in a log.
-   - **The computer**, when a pairing succeeds with a `phone_id` it already holds
-     a pairing for, replaces the old pairing: it sends the old pairing's
-     `/v1/unregister` once, with the old sender token (nothing when the switch is
-     off; the relay deletes a registration nobody uses 30 days after its last use,
-     §4.1), then deletes the old pairing's private key, lock key and sender token,
-     revokes the old phone credential (T-151), and stops the old pairing's proving
-     tries (reference: `client.replace_pairing`). A typed-code pairing (row 1)
-     replaces the old pairing the same way.
+   - **The computer** replaces an old pairing by uid **only in row 9 of §2.7**,
+     where the phone's key proof covering the uid was checked: when such a
+     pairing succeeds with a `phone_uid` it already holds a pairing for, it sends
+     the old pairing's `/v1/unregister` once, with the old sender token (nothing
+     when the switch is off; the relay deletes a registration nobody uses 30 days
+     after its last use, §4.1), then deletes the old pairing's private key, lock
+     key and sender token, revokes the old phone credential (T-151), and stops
+     the old pairing's proving tries. **In every other row** (a typed code, no
+     push secret, no push fields, a version mismatch, a no-push answer) the uid
+     was not checked, so nothing is replaced or revoked: both pairings stay, and
+     the person signs the old one out in Settings › Your phone (§2.8) (reference:
+     `client.replace_pairing`, which acts only on `e2e.ComputerPairing.phone_uid`,
+     set in row 9 alone).
+   - **The phone** keeps one pairing per computer, known by the computer's
+     identity fingerprint. When it completes a new pairing (in any row that
+     pairs) with a computer whose fingerprint it already has a pairing for, it
+     **must** drop the old one: delete its keys and token and any word or
+     unregister it still owes, and never register it again (reference:
+     `client.phone_paired`, `PhoneClient.drop`). In row 9 the computer sends the
+     old pairing's unregister; in the other rows the old registration stays at
+     the relay until the person signs the old pairing out on the computer
+     (§2.8), or 30 days after its last use.
    - **The phone, at a launch that finds no app-group state** (a new install, or a
      reinstall: iOS keeps Keychain items and deletes the app group), deletes every
      push key pair and pairing left in the Keychain and starts with no pairing,
-     but keeps its phone id, so its next pairing with a computer replaces the old
-     one there (reference: `e2e.phone_first_launch`). It sends no unregister for
+     but keeps its phone uid, so its next pairing with push (row 9) replaces the
+     old one there (reference: `e2e.phone_first_launch`). It sends no unregister for
      what it deleted: the computer does, at the next pairing.
 
 ## 3. Sealed notes
