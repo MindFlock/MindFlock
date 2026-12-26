@@ -152,7 +152,7 @@ function whoWords(card: Card): string {
   if (card.title) return windowName(card.title);
   if (card.group) return card.group.titles.length + " agents";
   if (card.kind === "overlap") return card.where?.repo || "This project";
-  if (card.kind === "ask") return card.where?.repo || "MindFlock";
+  if (card.kind === "ask") return card.served?.subject || "MindFlock";
   return card.kind === "unattended" ? "No session" : "Team run";
 }
 
@@ -693,7 +693,7 @@ function CompactCard(p: DecisionCardProps) {
 
 /** The folds of a full card, in the contract's order: What it did (✓/✗
  * counts), Files (n · +/−), How to check, The plan, Details. Empty ones are
- * left out; Details is always there. */
+ * left out; Details is always there but on a served copy (kind "ask"). */
 function cardFolds(card: Card): Fold[] {
   const checks = card.prep.checks || [];
   const pass = checks.filter((c) => c.result === "pass").length;
@@ -784,7 +784,9 @@ function cardFolds(card: Card): Fold[] {
         </ol>
       ),
     });
-  folds.push({ id: "details", title: "Details", body: <CardDetails card={card} /> });
+  // A served card drawn from its copy has no details of its own: the fold
+  // would only say its two buttons again.
+  if (card.kind !== "ask") folds.push({ id: "details", title: "Details", body: <CardDetails card={card} /> });
   return folds;
 }
 

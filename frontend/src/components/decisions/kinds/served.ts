@@ -40,6 +40,8 @@ export interface Served {
   kind: string;
   glyph: string;
   band: string;
+  /** What it is about when no session is ("mac-mini"): the head's name. */
+  subject: string;
   outward: boolean;
   careful: boolean;
   /** Its No asks why first (`no.note_required`). */
@@ -78,6 +80,7 @@ export function servedCard(raw: ServerCard): DecisionCard {
     kind: c.kind,
     glyph: c.glyph || "",
     band: c.band,
+    subject: c.subject || "",
     outward: !!c.yes?.outward,
     careful: !!c.yes?.careful,
     noteRequired: !!c.no?.note_required,
@@ -99,7 +102,6 @@ export function servedCard(raw: ServerCard): DecisionCard {
     steer: { label: "", op: null, placeholder: "" },
     hasDiff: false,
     since: Number(c.since) || 0,
-    where: { repo: c.subject || "", repoPath: "", branch: "", provider: c.session?.agent || "" },
     served,
   };
 }

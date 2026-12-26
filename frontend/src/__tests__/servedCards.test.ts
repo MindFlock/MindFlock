@@ -26,6 +26,9 @@ const { ownCardFor, serverCardFor, countOf, parseList } = await import("../lib/o
 const { SERVER_KINDS } = await import("../lib/outwardKeys");
 const { cardFace } = await import("../lib/cardFace");
 const { listGroups } = await import("../components/decisions/GroupedList");
+const { DecisionCard: DecisionCardFace } = await import("../components/decisions/DecisionCard");
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import type { DecisionCard, DecisionKind } from "../lib/decisions";
 import type { ServerCard } from "../lib/oneList";
 
@@ -124,6 +127,17 @@ describe("the device_takes card on the desktop", () => {
     expect(card.served?.glyph).toBe("k-move");
     expect(face.headline).toBe("Can mac-mini take sessions when this computer runs short?");
     expect(face.lookAt?.text).toMatch(/one session at a time/);
+  });
+
+  it("is drawn as a real card: the computer's name and the move glyph in its head, its question once, no Details fold", () => {
+    const html = renderToStaticMarkup(createElement(DecisionCardFace, { card, face, instances: [], now: Date.now(), onPress: () => {}, onOpen: () => {} }));
+    expect(html).toMatch(/class="dc-session"[^>]*>mac-mini</);
+    expect(html).toMatch(/class="mf-icon dc-head-mark" data-icon="k-move"/);
+    const shown = html.replace(/aria-label="[^"]*"/g, "");
+    expect(shown.split("Can mac-mini take sessions when this computer runs short?").length - 1).toBe(1);
+    expect(html).toContain("Yes, it can");
+    expect(html).toContain("Not now");
+    expect(html).not.toContain(">Details<");
   });
 
   it("has the server's Yes and No, with Y and N, and no note", () => {
