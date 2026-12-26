@@ -125,7 +125,7 @@ def two_phones(relay, sender, clock):
 
 
 def test_a_permission_card_one_push_a_yes_like_the_desktops_and_a_clear(
-    relay, sender, clock, board
+    relay, sender, clock, board, monkeypatch
 ):
     perm = _one("permission")
     # What the desktop's own Yes does on this card.
@@ -138,6 +138,7 @@ def test_a_permission_card_one_push_a_yes_like_the_desktops_and_a_clear(
     a, b = two_phones(relay, sender, clock)
     mono = Mono()
     ch = channel(sender, mono)
+    monkeypatch.setattr(CA, "ON_ANSWERED", [ch.answered])  # what watch() hooks
     look(ch, sender, mono)
     opened = {}
     for phone, device in ((a, DEVICE), (b, DEVICE_2)):
@@ -158,7 +159,8 @@ def test_a_permission_card_one_push_a_yes_like_the_desktops_and_a_clear(
     r = answer(a, opened[DEVICE], "yes")
     assert r.status_code == 200, r.text
     assert board["seen"] == by_desk and by_desk  # the very same steps
-    # The card leaves the list: both phones get a clear for its id.
+    # The card leaves the list: both phones get a clear for its id, at the
+    # first look it is missing from (answered from the phone: rule 4).
     board["cards"] = []
     look(ch, sender, mono, settle_first=False)
     for phone, device in ((a, DEVICE), (b, DEVICE_2)):
@@ -230,7 +232,11 @@ def test_the_switch_off_in_the_middle(relay, sender, clock, board):
     assert len(relay.apple.sent) == 2
     settings_store.update_settings(notifications={"app_push": False})
     calls = len(relay.computer_calls)
-    board["cards"] = [review]  # perm answered at the desk; a review opens
+    board["cards"] = []  # perm answered at the desk
+    look(ch, sender, mono)  # the switch is seen off
+    clock.advance(30)
+    review = dict(review, since=clock() - 1)
+    board["cards"] = [review]  # a review opens while off
     mono.t += 60
     look(ch, sender, mono)
     assert len(relay.computer_calls) == calls  # off: nothing, not a DNS lookup
@@ -247,7 +253,8 @@ def test_the_switch_off_in_the_middle(relay, sender, clock, board):
         ("background", "clear", ""),  # switching on: the proof, at once (§6)
         ("background", "clear", CA.answer_id(perm)),
     ]
-    later = _one("question")  # new since the switch went on: it goes
+    # New since the switch went on (it opened after): it goes.
+    later = dict(_one("question"), since=sender.clock() + 1)
     board["cards"] = [review, later]
     mono.t += 60
     look(ch, sender, mono)

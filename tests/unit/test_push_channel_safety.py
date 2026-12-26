@@ -73,8 +73,7 @@ def test_the_same_question_under_new_ids_after_a_restart_replaces_it_quietly():
     after = _closed_cards(NOW - 10)  # the same agent, its time stamped anew
     assert after[0]["id"] != before[0]["id"]
     rig.cards = after
-    rig.channel.look()  # at once: no settle for a notification already shown
-    assert rig.sender.wait_idle()
+    rig.look()
     got = [(m["kind"], m["card"]["id"], m.get("quiet")) for _, m in rig.sent()]
     assert got == [
         ("clear", CA.answer_id(before[0]), None),
@@ -121,27 +120,46 @@ def test_a_card_is_recorded_before_its_call():
 def test_cards_there_while_off_stay_unpushed_after_a_restart():
     rig = Rig(phones=("p1",))
     rig.switch.on = False
+    old = card(1, since=rig.sender.clock() - 5)
     rig.sender.reconcile()  # the sender's timer marks the phones while off
-    assert pp.get("p1").backlog is True
-    rig.cards = [card(1)]
+    assert pp.get("p1").off_seen is True
+    off = pp.get("p1").off_at
+    rig.cards = [old]
     _restart(rig)
+    rig.sender = kit.sender(rig.script, switch=rig.switch)  # its memory gone too
+    rig.channel = rig.new_channel()
+    rig.sender.clock.advance(3600)
     rig.switch.on = True
     rig.look()
     assert rig.sent() == []
-    assert pp.get("p1").seen == {card(1)["id"]: CA.answer_id(card(1))}
+    # Never known on before: everything up to the latest known off, from disk.
+    assert pp.get("p1").windows == [[0.0, off]]
 
 
-def test_catching_up_waits_for_a_complete_list():
+def test_backlog_is_decided_by_time_even_while_a_source_fails():
+    rig = Rig(phones=("p1",))
+    rig.switch.on = False
+    old = card(1, since=rig.sender.clock() - 5)
+    rig.cards = [old]
+    rig.look()
+    rig.sender.clock.advance(30)
+    rig.switch.on = True
+    new = card(2, since=rig.sender.clock() + 20)  # opened 20 s after on
+    rig.cards, rig.gaps = [old, new], ["waiting"]
+    rig.look()
+    assert [m["card"]["id"] for _, m in rig.sent()] == [CA.answer_id(new)]
+
+
+def test_a_card_with_no_since_is_new():
     rig = Rig(phones=("p1",))
     rig.switch.on = False
     rig.look()
+    rig.sender.clock.advance(30)
     rig.switch.on = True
-    rig.cards, rig.gaps = [card(1)], ["waiting"]
+    c = dict(card(1), since=None)
+    rig.cards = [c]
     rig.look()
-    assert rig.sent() == [] and pp.get("p1").backlog is True
-    rig.cards, rig.gaps = [card(1), card(2)], []
-    rig.look()
-    assert rig.sent() == [] and pp.get("p1").backlog is False
+    assert [m["card"]["id"] for _, m in rig.sent()] == [CA.answer_id(c)]
 
 
 # --- the phone list can't be read ----------------------------------------------------------
@@ -156,7 +174,7 @@ def test_a_phone_list_unreadable_for_a_moment_loses_no_clear():
     rig.cards = []
     real = rig.sender._paired
     rig.sender._paired = lambda: None
-    rig.look(settle=False)
+    rig.look()
     assert rig.sent() == [] and pp.get("p1").clears == {CA.answer_id(c): 1}
     rig.sender._paired = real
     rig.mono.t += NA.CLEAR_SPACING[0]
@@ -228,7 +246,7 @@ def test_the_other_server_takes_over_when_the_holder_ends(monkeypatch):
 # --- S6: more cards than a phone is sent at once ------------------------------------------------
 
 
-def test_more_waiting_cards_than_a_phone_holds_settle():
+def test_more_waiting_cards_than_a_phone_holds_settle_and_wait_their_turn():
     rig = Rig(phones=("p1",))
     rig.cards = [card(i, title="s%d" % i) for i in range(pp.MAX_CARDS + 2)]
     rig.look()
@@ -237,8 +255,17 @@ def test_more_waiting_cards_than_a_phone_holds_settle():
         rig.mono.t += 60
         rig.look(settle=False)
     assert rig.sent() == []
-    rec = pp.get("p1")
-    assert len(rec.cards) == pp.MAX_CARDS and len(rec.seen) == 2
+    assert len(pp.get("p1").cards) == pp.MAX_CARDS
+    # Two are answered: the two that waited go (rule 1), once each.
+    rig.cards = rig.cards[2:]
+    rig.look()
+    got = sorted((m["kind"], m["card"]["id"]) for _, m in rig.sent())
+    waited = sorted(CA.answer_id(c) for c in rig.cards[-2:])
+    assert [a for k, a in got if k != "clear"] == waited
+    assert len([k for k, _ in got if k == "clear"]) == 2
+    rig.mono.t += 600
+    rig.look()
+    assert rig.sent() == []
 
 
 # --- S7: a shutdown ------------------------------------------------------------------------------
