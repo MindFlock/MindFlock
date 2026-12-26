@@ -10,6 +10,7 @@ import { describe, expect, it, vi } from "vitest";
 import FIRSTRUN_SRC from "../components/firstrun/FirstRun.tsx?raw";
 import GATE_SRC from "../components/firstrun/FirstRunGate.tsx?raw";
 import APP_SRC from "../App.tsx?raw";
+import LAZY_SRC from "../lazyPages.ts?raw";
 import CSS_SRC from "../components/firstrun/firstRun.css?raw";
 
 const posted: Array<{ path: string; json: unknown }> = [];
@@ -170,15 +171,18 @@ describe("where the person is, on the server", () => {
   });
 });
 
-describe("in the main bundle", () => {
-  // Not a lazy chunk: a second one beside the Canvas makes the bundler move
-  // every module they share with the app out of app.js into one more file.
-  it("App mounts the gate; only the gate imports the card, and not lazily", () => {
+describe("on first open, in the one lazy chunk", () => {
+  // The card loads with the other pages that load on first open (lazyPages.ts:
+  // one lazy entry, so the bundler keeps what they share with the app in
+  // app.js). An updater never sees the card, so it is never in app.js.
+  it("App mounts the gate; the gate loads the card lazily, through lazyPages", () => {
     expect(APP_SRC).toContain('import { FirstRunGate } from "./components/firstrun/FirstRunGate";');
     expect(APP_SRC).toContain("<FirstRunGate />");
     expect(APP_SRC).not.toMatch(/from "\.\/components\/firstrun\/FirstRun"/);
-    expect(GATE_SRC).toContain('import FirstRun from "./FirstRun";');
-    expect(GATE_SRC).not.toMatch(/import\("\.\/FirstRun"\)/);
+    expect(GATE_SRC).toContain('lazy(() => import("../../lazyPages").then((m) => ({ default: m.FirstRun })))');
+    expect(GATE_SRC).not.toMatch(/import FirstRun from/);
+    expect(GATE_SRC).toMatch(/<Suspense fallback=\{null\}>\s*<FirstRun /);
+    expect(LAZY_SRC).toContain('export { default as FirstRun } from "./components/firstrun/FirstRun";');
   });
 
   it("draws with tokens only: no colour literal, the accent only on Continue", () => {

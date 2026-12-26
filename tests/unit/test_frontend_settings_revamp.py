@@ -12,6 +12,7 @@ from pathlib import Path
 from starlette.testclient import TestClient
 
 from backend.web import server
+from tests._bundle import served_bundle
 
 FRONTEND_SRC = Path(__file__).resolve().parents[2] / "frontend" / "src"
 
@@ -21,7 +22,7 @@ client = TestClient(server.app)
 def test_bundle_calls_settings_routes_the_server_serves():
     """Contract: each path the Settings screens call is in the shipped bundle
     AND is a route the server serves — a rename on either side fails here."""
-    js = client.get("/app.js").text
+    js = served_bundle(client)
     paths = server.app.openapi()["paths"]
     for called, route in (
         ('"/api/connections', "/api/connections"),

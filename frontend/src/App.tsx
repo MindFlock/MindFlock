@@ -37,7 +37,7 @@ import { TopBox, toggleTopBox } from "./components/omnibox/TopBox";
 import { DispatchPanel } from "./components/dispatch/Dispatch";
 import { ShortcutsSheet } from "./components/palette/ShortcutsSheet";
 import { NewSessionDialog } from "./components/dialogs/NewSessionDialog";
-import { SettingsPage } from "./components/settings/SettingsPage";
+import { SettingsSlot } from "./components/settings/SettingsSlot";
 import { IncomingPage } from "./components/work/IncomingTab";
 import { CustomizeDialog } from "./components/customize/CustomizeDialog";
 import { PromptsDialog } from "./components/dialogs/PromptsDialog";
@@ -404,7 +404,7 @@ export default function App() {
       {/* Dialogs (each renders null unless open) */}
       <NewSessionDialog />
       {/* Settings: a page over the view, under the two top bars (SPEC §9.1). */}
-      <SettingsPage onOpenSysLogsPane={() => toggleSpecial("syslogs")} />
+      <SettingsSlot onOpenSysLogsPane={() => toggleSpecial("syslogs")} />
       <IncomingPage />
       {/* To-do: what waits on you (the top bar's item after Intake). */}
       <CustomizeDialog />

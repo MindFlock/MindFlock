@@ -1,8 +1,6 @@
 /** Whether the first-run card is on screen. The card (./FirstRun, with its
- * steps) is part of the main bundle, not a chunk of its own: it is small, and
- * a second lazy chunk beside the Canvas makes the bundler move every module
- * the two share with the app (about a megabyte) out of app.js into one more
- * file that every start then loads.
+ * steps) loads on first open, in the one chunk of pages that do
+ * (lazyPages.ts, which says why there is only one).
  *
  * The card replaces, on a first run, the Setup modal, the welcome card and
  * the coach tour over the checklist (SPEC §10.3): while it is due the Setup
@@ -17,11 +15,10 @@
  * on the Canvas on for the new install (decision 15): an updater never sees
  * this card, so they keep their own setting. */
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { api } from "../../api/client";
 import type { SetupStatus } from "../../api/types";
 import { takeFirstRunHandoff } from "../../lib/firstRunHandoff";
-import FirstRun from "./FirstRun";
 import { useJoinHold } from "./JoinFlock";
 import { firstRunDue, type FirstRunPlace, type FirstRunStep } from "../../lib/onboarding";
 import { firstPrefsPull } from "../../lib/prefsSync";
@@ -29,6 +26,10 @@ import { queryClient, useConfig, useDoctor, useInstances } from "../../state/que
 import { useUi } from "../../state/store";
 import { settleWhatsNewForNewcomer } from "../onboarding/WelcomeTour";
 import { SETUP_KEY, useSetup } from "../setup/useSetup";
+
+/** The card itself loads on first open, with the other pages that do
+ * (lazyPages.ts): an updater never sees it. */
+const FirstRun = lazy(() => import("../../lazyPages").then((m) => ({ default: m.FirstRun })));
 
 /** The Canvas's flock key (state/store `skyBirds`). */
 const SKY_FLOCK_KEY = "mf_sky_flock";
@@ -147,6 +148,8 @@ export function FirstRunGate() {
 
   if (!open || !status?.first_run || handoff.skipped) return null;
   return (
-    <FirstRun initialStep={Math.max(status.first_run.step, handoff.step ?? 1)} onStep={onStep} onClose={onClose} />
+    <Suspense fallback={null}>
+      <FirstRun initialStep={Math.max(status.first_run.step, handoff.step ?? 1)} onStep={onStep} onClose={onClose} />
+    </Suspense>
   );
 }

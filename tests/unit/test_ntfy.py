@@ -26,6 +26,7 @@ from backend.web import server
 from backend.web.addons import notify as notify_addon
 from backend.web.addons.base import AppContext
 from backend.web.core import events, mobile_access, ntfy
+from tests._bundle import served_bundle
 
 client = TestClient(server.app)
 
@@ -1017,7 +1018,7 @@ def test_push_metadata_is_not_exposed_to_the_client():
 def test_frontend_wires_the_ntfy_section():
     """Contract: the Settings ntfy section (pinned in
     frontend/src/__tests__/notifyWiring.test.ts) calls routes the server serves."""
-    js = client.get("/app.js").text
+    js = served_bundle(client)
     paths = server.app.openapi()["paths"]
     for called in ("/api/notify/ntfy", "/api/notify/ntfy/test"):
         assert '"%s"' % called in js, called

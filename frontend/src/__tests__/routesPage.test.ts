@@ -198,11 +198,13 @@ describe("the page", () => {
 
   it("the Canvas is today's Overview, fetched when its tab is first opened", () => {
     const page = code("components/routes/RoutesPage.tsx");
-    expect(page).toContain('lazy(() => import("../flights/SkyView").then((m) => ({ default: m.SkyView })))');
-    // Nothing imports SkyView up front, so its code is a chunk of its own.
+    expect(page).toContain('lazy(() => import("../../lazyPages").then((m) => ({ default: m.SkyView })))');
+    // Nothing but the lazy entry imports SkyView, so its code is in the chunk
+    // of pages that load on first open (lazyPages.ts).
+    expect(code("lazyPages.ts")).toContain('export { SkyView } from "./components/flights/SkyView";');
     const statics = codeFilesWith('from "../flights/SkyView"')
       .concat(codeFilesWith('from "./components/flights/SkyView"'), codeFilesWith('from "../components/flights/SkyView"'), codeFilesWith('from "./SkyView"'))
-      .filter((p) => !p.startsWith("__tests__/"));
+      .filter((p) => !p.startsWith("__tests__/") && p !== "lazyPages.ts");
     expect(statics).toEqual([]);
     expect(code("popout/ViewApp.tsx")).toContain("<CanvasView />");
     const canvas = renderToStaticMarkup(createElement(RP.RoutesPageView, { on: "canvas" }));

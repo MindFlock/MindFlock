@@ -286,7 +286,7 @@ export function CodeMapTab({ title, active }: { title: string; active: boolean }
   return <CodeMap title={title} active={active} />;
 }
 
-function CodeMap({ title, active }: { title: string; active: boolean }) {
+export function CodeMap({ title, active }: { title: string; active: boolean }) {
   const e0 = entryFor(title);
   const [snap, setSnap] = useState<CodeMapSnapshot | null>(e0.snap);
   const [live, setLive] = useState<CodeMapLive | null>(e0.live);

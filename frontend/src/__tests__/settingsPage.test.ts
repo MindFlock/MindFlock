@@ -239,10 +239,14 @@ describe("the page", () => {
     expect(css).toMatch(/body:has\(\.fr-layer\) #settings-page\.set-page \{[^}]*z-index: 795;/);
     // The view is not unmounted under it: App renders the page beside it.
     const app = src("App.tsx");
-    expect(app).toContain('<SettingsPage onOpenSysLogsPane={() => toggleSpecial("syslogs")} />');
+    expect(app).toContain('<SettingsSlot onOpenSysLogsPane={() => toggleSpecial("syslogs")} />');
     expect(app).toContain("<TerminalGrid specialPanes={specialPanes} />");
-    // No lazy chunk for it (the Canvas is the build's one).
-    expect(app).not.toMatch(/lazy\([^)]*SettingsPage/);
+    // Its code loads on first open, in the one chunk of such pages
+    // (lazyPages.ts); App never imports the page itself.
+    expect(app).not.toMatch(/from "\.\/components\/settings\/SettingsPage"/);
+    const slot = src("components/settings/SettingsSlot.tsx");
+    expect(slot).toContain('lazy(() => import("../../lazyPages").then((m) => ({ default: m.SettingsPage })))');
+    expect(slot).toMatch(/if \(!open && !ever\) return null;/);
   });
 
   it("over the first-run card it holds focus, so the card's Esc (skip setup) cannot fire beneath it", () => {

@@ -48,7 +48,7 @@ import { isHeldOffline } from "../../lib/heldOffline";
 import { QueueTab } from "./QueueTab";
 import { ThreadTab } from "./ThreadTab";
 import { TeamTab, teamMenuEntries, useTeamPausing } from "./TeamTab";
-import { CodeMapTab } from "./CodeMapTab";
+import { CodeMapTab } from "./CodeMapSlot";
 import { useCodeTree } from "../settings/experimental/CodeTree";
 import { SessionUsageChip } from "../usage/SessionUsageChip";
 import { useMe } from "../../lib/presence";

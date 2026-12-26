@@ -226,7 +226,7 @@ registerBarItem({
 
 /** Today's Overview, fetched the first time it is shown: its code is a chunk
  * of its own (SPEC §7.2; the network panel shows it arrive on the tab). */
-const LazySky = lazy(() => import("../flights/SkyView").then((m) => ({ default: m.SkyView })));
+const LazySky = lazy(() => import("../../lazyPages").then((m) => ({ default: m.SkyView })));
 
 /** The Canvas: the Overview as it was, prefs and all. Also the Canvas's own
  * window (popout/ViewApp). */
