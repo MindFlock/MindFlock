@@ -4358,6 +4358,19 @@ html.v1 #home-status {
 .v1-pill.v1-hot b { color: var(--attn-text); }
 .v1-pill.v1-on { color: var(--text); box-shadow: inset 0 0 0 1px var(--border); }
 .v1-pill:active { background: var(--press); }
+/* Phone targets are 44 px at least (SPEC §15.1). The view pills and the
+   sheets' buttons grow to it. The computer chip keeps its drawn 28 px and
+   takes a 44 px hit area: 12 px up, over the page's name, and 4 px down, so
+   it stops short of the pills under it. The computers sheet's close and
+   back buttons keep their 36 px and reach 4 px round them. Only on the 1.0
+   page (the classic one stays as it was); mobile-computers.js and
+   mobile-work.js inject their own sheets after this one, and html.v1 in
+   front outranks theirs. */
+html.v1 .v1-pill { min-height: 44px; }
+html.v1 .wk-qbtn { min-height: 44px; }
+html.v1 .mc-chip, html.v1 .mc-x, html.v1 .mc-back { position: relative; }
+html.v1 .mc-chip::before { content: ""; position: absolute; left: -1px; right: -1px; top: -13px; bottom: -5px; }
+html.v1 .mc-x::before, html.v1 .mc-back::before { content: ""; position: absolute; inset: -4px; }
 .v1-sep { display: inline-flex; color: var(--muted); }
 
 /* --- the list ------------------------------------------------------------- */
