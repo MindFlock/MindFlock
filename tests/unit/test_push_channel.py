@@ -324,6 +324,9 @@ def test_a_card_that_leaves_gets_a_clear_for_its_old_id_on_every_phone():
     rig.sent()
     rig.cards = []
     rig.look(settle=False)
+    assert rig.sent() == []  # missing from one look: not known gone (rule 4)
+    rig.mono.t += NA.CLEAR_AFTER_S
+    rig.look(settle=False)
     got = rig.sent()
     assert sorted((p, m["kind"], m["card"]) for p, m in got) == [
         ("p1", "clear", {"id": CA.answer_id(c)}),
@@ -345,13 +348,13 @@ def test_a_card_whose_question_changed_clears_the_old_id_and_pushes_the_new():
     rig.cards = [new]
     rig.channel.look()
     assert rig.sender.wait_idle()
-    first = rig.sent()
-    assert [(m["kind"], m["card"]) for _, m in first] == [
-        ("clear", {"id": CA.answer_id(old)})
-    ]
+    assert rig.sent() == []  # the new one settles; the old is missing once
     rig.mono.t += NA.SETTLE_S
     rig.look(settle=False)
-    assert [m["card"]["id"] for _, m in rig.sent()] == [CA.answer_id(new)]
+    assert [(m["kind"], m["card"]["id"]) for _, m in rig.sent()] == [
+        ("clear", CA.answer_id(old)),
+        ("k-permission", CA.answer_id(new)),
+    ]
 
 
 # --- a restart --------------------------------------------------------------------------------
@@ -378,30 +381,38 @@ def test_after_a_restart_nothing_is_pushed_twice_and_what_was_answered_is_cleare
 
 def test_an_incomplete_list_clears_nothing_and_forgets_nothing():
     rig = Rig()
-    a, b = card(1), card(2, title="web")
+    a, b = card(1), card(2, kind="review", title="web")
     rig.cards = [a, b]
     rig.look()
     rig.sent()
     # The source of b can't be read: b is not in the list, nor known answered.
-    rig.cards, rig.gaps = [a], ["waiting"]
+    rig.cards, rig.gaps = [a], ["reviews"]
     rig.mono.t += 60
     rig.channel._wake_at = float("inf")
-    assert rig.look(settle=False) == 0
+    assert rig.look() == 0
     assert rig.sent() == []
     assert pp.get("p1").cards == {a["id"]: CA.answer_id(a), b["id"]: CA.answer_id(b)}
     assert rig.channel._wake_at <= rig.mono.t + NA.RECHECK_S  # read again soon
-    # A card that is there and asks something else is still cleared; a new
-    # one is still pushed, with no badge (the count is not known).
+    # For its first minutes a gap holds back every clear, never a new card
+    # (it goes with no badge: the count is not known).
     a2, c = card(1, headline="Allow rm?"), card(3, title="docs")
     rig.cards = [a2, c]
     rig.look()
     got = sorted((p, m["kind"], m["card"]["id"], m.get("badge")) for p, m in rig.sent())
-    assert ("p1", "clear", CA.answer_id(a), None) in got
-    assert ("p1", "k-permission", CA.answer_id(c), None) in got
-    assert not any(cid == CA.answer_id(b) for _, _, cid, _ in got)
+    assert got == [
+        ("p1", "k-permission", CA.answer_id(a2), None),
+        ("p1", "k-permission", CA.answer_id(c), None),
+        ("p2", "k-permission", CA.answer_id(a2), None),
+        ("p2", "k-permission", CA.answer_id(c), None),
+    ]
+    # Then only the clears of the kinds that source makes: a's goes, b's not.
+    rig.mono.t += NA.GAP_GRACE_S
+    rig.look()
+    got = sorted((p, m["kind"], m["card"]["id"]) for p, m in rig.sent())
+    assert got == [("p1", "clear", CA.answer_id(a)), ("p2", "clear", CA.answer_id(a))]
     # Whole again, b still absent: now it is answered, and cleared.
     rig.gaps = []
-    rig.look(settle=False)
+    rig.look()
     got = [(p, m["kind"], m["card"]["id"]) for p, m in rig.sent()]
     assert ("p1", "clear", CA.answer_id(b)) in got
     assert ("p2", "clear", CA.answer_id(b)) in got
@@ -426,16 +437,20 @@ def test_a_restart_before_the_rows_are_published_clears_nothing():
 # --- quiet as ntfy is ---------------------------------------------------------------------------
 
 
-def test_a_card_about_a_session_you_are_looking_at_is_never_pushed():
+def test_a_card_about_a_session_you_are_looking_at_waits_while_you_look():
     rig = Rig(phones=("p1",))
     rig.cards = [card(1, title="api"), card(2, title="")]  # the second: no session
     rig.quiet.looking = {"api"}
     rig.look()
     assert [m["card"]["id"] for _, m in rig.sent()] == [CA.answer_id(card(2, title=""))]
-    rig.quiet.looking = set()
+    rig.mono.t += 600
+    rig.look()
+    assert rig.sent() == []
+    assert rig.channel._wake_at <= rig.mono.t + NA.HOLD_RECHECK_S
+    rig.quiet.looking = set()  # looked away, still not answered: it goes (rule 1)
     rig.mono.t += 60
     rig.look()
-    assert rig.sent() == []  # dropped, as ntfy drops it
+    assert [m["card"]["id"] for _, m in rig.sent()] == [CA.answer_id(card(1))]
 
 
 def test_a_desktop_in_use_holds_a_card_until_it_goes_idle_or_too_long():
@@ -450,15 +465,14 @@ def test_a_desktop_in_use_holds_a_card_until_it_goes_idle_or_too_long():
     rig.quiet.desktop = False
     rig.look(settle=False)
     assert [m["card"]["id"] for _, m in rig.sent()] == [CA.answer_id(card(1))]
-    # Held longer than the most notify holds: never.
+    # Held as long as notify holds at most: it goes then (rule 1).
     rig.cards.append(card(2))
     rig.quiet.desktop = True
     rig.look()
+    assert rig.sent() == []
     rig.mono.t += rig.quiet.max_hold + 1
     rig.look(settle=False)
-    rig.quiet.desktop = False
-    rig.look(settle=False)
-    assert rig.sent() == []
+    assert [m["card"]["id"] for _, m in rig.sent()] == [CA.answer_id(card(2))]
 
 
 # --- a burst ---------------------------------------------------------------------------------
@@ -484,26 +498,30 @@ def test_twenty_cards_at_once_are_twenty_notes_and_one_sound():
 
 def test_switch_off_nothing_is_sealed_and_on_again_only_new_cards_go():
     rig = Rig(phones=("p1",))
-    a = card(1)
+    t0 = rig.sender.clock()
+    a = card(1, since=t0)
     rig.cards = [a]
     rig.look()
     rig.sent()
     rig.switch.on = False
-    b = card(2)
+    rig.sender.clock.advance(60)
+    b = card(2, since=rig.sender.clock() - 1)
     rig.cards = [b]  # a answered, b opened, while off
     rig.look()
     assert rig.script.requests == [] and rig.looked == 2  # not even read
-    assert pp.get("p1").backlog is True
+    assert pp.get("p1").off_seen is True
+    rig.sender.clock.advance(60)
     rig.switch.on = True
     rig.look()
-    # a's notification is cleared; b, there while off, is never pushed (§6.3).
+    # a's notification is cleared; b, opened while off, is never pushed (§6.3).
     got = sorted((m["kind"], m["card"]["id"]) for _, m in rig.sent())
     assert got == [("clear", CA.answer_id(a))]
-    assert pp.get("p1").backlog is False
+    # Its off period: from the latest moment known on to the latest known off.
+    assert pp.get("p1").windows == [[t0, t0 + 60]]
     rig.mono.t += 600
     rig.look()
     assert rig.sent() == []
-    c = card(3)  # new since the switch went on: it goes
+    c = card(3, since=rig.sender.clock())  # opened after it went on: it goes
     rig.cards = [b, c]
     rig.look()
     assert [m["card"]["id"] for _, m in rig.sent()] == [CA.answer_id(c)]
@@ -609,7 +627,7 @@ def test_a_clear_answered_is_done_and_one_with_no_answer_goes_again_later():
     rig.sent()
     rig.cards = []
     rig.script.answers = [OSError("down")]
-    rig.look(settle=False)
+    rig.look()
     assert [m["card"] for _, m in rig.sent()] == [{"id": CA.answer_id(c)}]
     assert pp.get("p1").clears == {CA.answer_id(c): 1}  # still owed
     rig.look(settle=False)
@@ -671,7 +689,7 @@ def test_a_store_that_cant_be_read_sends_nothing_and_forgets_nothing(monkeypatch
         assert rig.script.requests == []
     pp._CACHE["sig"] = None
     assert pp.get("p1").cards == {c["id"]: CA.answer_id(c)}  # still owed
-    rig.look(settle=False)
+    rig.look()
     assert [m["card"] for _, m in rig.sent()] == [{"id": CA.answer_id(c)}]
 
 

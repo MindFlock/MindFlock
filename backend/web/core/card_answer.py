@@ -37,7 +37,7 @@ from __future__ import annotations
 
 import asyncio
 import hashlib
-from typing import Dict, Optional, Tuple
+from typing import Callable, Dict, List, Optional, Tuple
 
 from fastapi import Request
 
@@ -198,6 +198,12 @@ BUSY = (
 BUSY_RETRY = 5
 
 
+#: Called with the answer id of each card answered here (200), on the
+#: answering request's thread: must not block (addons/notify_app clears it
+#: from the phones at once).
+ON_ANSWERED: List[Callable[[str], None]] = []
+
+
 def _list_has_gaps() -> bool:
     """Whether the card list, read now, lacks a part (``decisions``' gaps)."""
     from backend.web.core import decisions as _decisions
@@ -264,5 +270,10 @@ async def answer(
         return _refusal(503, "busy", BUSY)
     if status >= 400:
         return status, body
+    for hook in list(ON_ANSWERED):
+        try:
+            hook(str(aid))
+        except Exception:  # noqa: BLE001 - an answer never fails on a hook
+            pass
     outcome = str(body.get("outcome") or body.get("effect") or "")
     return 200, {"ok": True, "outcome": outcome}

@@ -572,7 +572,8 @@ class Follows:
         its ``seq`` claimed), and its end is tried, at most
         :data:`END_TRIES` times, spaced (it is the call that leaves a wrong
         Lock Screen when lost). Returns 1 when its first try was handed
-        over."""
+        over. A server that does not send (no lease, or off) leaves the end
+        on disk for the one that does (its looks try every end owed)."""
 
         def fn(r):
             f = r.follows.get(aid)
@@ -591,13 +592,15 @@ class Follows:
             return 0
         rec = push_pairs.get(pid)
         f = (rec.follows.get(aid) if rec is not None else None) or {}
-        if "end" not in f:
+        if "end" not in f or not self.sender.is_on():
             return 0
         return self._end_try(pid, token, aid, f.get("session") or "")
 
     def _end_try(self, pid, token, aid, title) -> int:
         def job():
             try:
+                if not self.sender.is_on():
+                    return  # not this server's to send: the end stays owed
                 cur = push_pairs.get(pid)
                 wall = self.sender.clock()
                 if cur is not None and push_sender._paused(cur, wall):
