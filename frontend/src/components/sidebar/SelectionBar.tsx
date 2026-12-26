@@ -1,7 +1,7 @@
 /** The selection bar (SPEC §5.2.1, OD-86, OD-94): whatever you do to one
  * session from its row, to several at once.
  *
- *   3 selected · Message… · Sleep · Wake · Pause · Move to ▾ · Put on a route ▾ · Close · Esc clears
+ *   3 selected · Message… · Sleep · Wake · Pause · Move to ▾ · Put on a route ▾ · Close · ⋯ · Esc clears
  *
  * It sits in the middle of the lower bar (a registered bar item, on
  * Terminals and a session's page) and is drawn only while something is
@@ -34,6 +34,13 @@
  *                     a single Close asks about: an agent mid-turn or asking
  *                     you, changes nobody committed, a lead whose workers
  *                     are not selected (they keep running unless ticked).
+ *   ⋯                 the rest of what 0.24's bulk bar did, in the shared
+ *                     menu: Hide (their panes leave Terminals; Undo), then behind a hairline Delete
+ *                     missing… (only when a picked session's folder is gone)
+ *                     and Delete…. Delete asks with 0.24's own words
+ *                     (deleteManyConfirmText) plus each picked session's
+ *                     uncommitted or unmerged work; "Keep it" has the focus,
+ *                     and nothing in the menu has a key of its own.
  *
  * Not here, on purpose: Rename, Open in its own window, History, Account and
  * Git act on one session and stay in its menu; Push, pull request and Merge
@@ -56,8 +63,10 @@ import { isRemote } from "../../lib/playbooks";
 import { actionCtx, sessionAction } from "../../lib/sessionActionTable";
 import {
   beginEnd,
+  deleteManyConfirmText,
   endMany,
   endRefused,
+  folderInUseText,
   forgetClosed,
   keptRunningText,
   pauseSession,
@@ -88,7 +97,8 @@ import "./SelectionBar.css";
 
 /** The bar's open panel: the message line or the Close question. In a store
  * so the head's Esc (./SelectByState) answers it before it clears. */
-export const useSelectionPanel = create<{ panel: "message" | "close" | null; set(p: "message" | "close" | null): void }>(
+export type SelectionPanel = "message" | "close" | "delete" | "cleanmissing" | null;
+export const useSelectionPanel = create<{ panel: SelectionPanel; set(p: SelectionPanel): void }>(
   (set) => ({ panel: null, set: (panel) => set({ panel }) }),
 );
 
@@ -316,6 +326,88 @@ export function unpickedWorkers(picked: readonly string[], all: readonly Pick<In
   return all.filter((i) => !i.pending && i.parent && set.has(i.parent) && !set.has(i.title)).map((i) => i.title);
 }
 
+// ---- the ⋯ menu: Hide, Delete missing…, Delete… ------------------------------------
+
+const HIDDEN = ["is already hidden", "are already hidden"] as const;
+const HAS_FOLDER = ["still has its folder", "still have their folders"] as const;
+
+/** Hide (its pane leaves Terminals; it keeps running): every picked session
+ * not hidden already. Pure. */
+export function hideApplies(rows: readonly Pick<Instance, "title">[], hidden: ReadonlySet<string>): Applies {
+  const apply: string[] = [];
+  const skip: Skip[] = [];
+  for (const r of rows) {
+    if (hidden.has(r.title)) skip.push(why(r.title, ...HIDDEN));
+    else apply.push(r.title);
+  }
+  return { apply, skip };
+}
+
+/** Delete missing…: the picked sessions whose folder is gone. Pure. */
+export function missingApplies(rows: readonly Pick<Instance, "title" | "workspace_missing">[]): Applies {
+  const apply: string[] = [];
+  const skip: Skip[] = [];
+  for (const r of rows) {
+    if (r.workspace_missing) apply.push(r.title);
+    else skip.push(why(r.title, ...HAS_FOLDER));
+  }
+  return { apply, skip };
+}
+
+/** What a Delete of these loses that Close would keep, one line per
+ * session: changes nobody committed and commits that are not merged. A
+ * session working in place keeps its folder and branch, so it loses
+ * neither. Pure. */
+export function deleteRisks(rows: readonly Pick<Instance, "title" | "in_place" | "diff_stat" | "stage" | "pr_merged">[]): string[] {
+  const out: string[] = [];
+  for (const i of rows) {
+    if (i.in_place) continue;
+    const files = Number(i.diff_stat?.uncommitted?.files) || 0;
+    const parts: string[] = [];
+    if (files > 0) parts.push("has " + files + (files === 1 ? " file" : " files") + " nobody committed");
+    if (i.stage === "committed") parts.push((parts.length ? "and " : "has ") + "commits that were never pushed: they go with its branch");
+    else if ((i.stage === "pushed" || i.stage === "pr") && !i.pr_merged)
+      parts.push((parts.length ? "and " : "has ") + "work that is not merged yet (the pushed copy stays)");
+    if (parts.length) out.push(displayName(i.title) + " " + parts.join(" "));
+  }
+  return out;
+}
+
+/** The ⋯ menu's words, one per entry, by the bar's tooltip rule. Pure. */
+export function moreTips(n: number, a: { hide: Applies; missing: Applies }) {
+  const k = (x: Applies) => x.apply.length;
+  return {
+    hide: k(a.hide)
+      ? doneLine("Hides " + (k(a.hide) === 1 ? "its pane" : "the panes of " + ofThem(k(a.hide), n)) + " from Terminals; " + (k(a.hide) === 1 ? "it keeps" : "they keep") + " running · Undo", a.hide.skip)
+      : noneLine(n === 1 ? "It is hidden already" : "All of them are hidden already", a.hide.skip),
+    missing: k(a.missing)
+      ? doneLine("Removes " + ofThem(k(a.missing), n) + " from the list: " + (k(a.missing) === 1 ? "its folder is" : "their folders are") + " gone (asks first)", a.missing.skip)
+      : "",
+    delete:
+      (n === 1 ? "Deletes it: its folder and branch go" : "Deletes all " + n + ": their folders and branches go") +
+      ", uncommitted changes included (asks first)",
+  };
+}
+
+/** The ⋯ menu: Hide, then a hairline, then Delete missing… (only when a
+ * picked session's folder is gone) and Delete…. No entry has a key of its
+ * own, and the first focus is Hide, never a Delete. Pure. */
+export function moreEntries(
+  n: number,
+  a: { hide: Applies; missing: Applies },
+  run: { hide(): void; missing(): void; delete(): void },
+): MenuEntry[] {
+  const tips = moreTips(n, a);
+  const out: MenuEntry[] = [
+    { id: "more.hide", label: "Hide", sub: tips.hide, disabled: a.hide.apply.length ? undefined : "hidden already", onSelect: run.hide },
+    { kind: "group" },
+  ];
+  if (a.missing.apply.length)
+    out.push({ id: "more.cleanmissing", label: "Delete missing…", icon: "trash", sub: tips.missing, danger: true, onSelect: run.missing });
+  out.push({ id: "more.delete", label: "Delete…", icon: "trash", sub: tips.delete, danger: true, onSelect: run.delete });
+  return out;
+}
+
 // ---- doing it -----------------------------------------------------------------------
 
 const UNDO_MS = 10_000;
@@ -529,6 +621,69 @@ export async function closeMany(titles: readonly string[]) {
   await Promise.all([endRefused(refused), endSettled(res.done)]);
 }
 
+/** Hide the panes of every one it applies to from Terminals (the sessions
+ * keep running, their rows stay); one toast whose Undo shows them all
+ * again. */
+export function hideMany(a: Applies, n: number) {
+  const hid = a.apply.slice();
+  if (!hid.length) return;
+  const s = useUi.getState();
+  for (const t of hid) {
+    s.setHidden(t, true);
+    if (s.focused === t) s.setFocused(null);
+  }
+  s.setBulk(hid, false);
+  toast("Hid " + sessionsWord(hid.length), {
+    action: {
+      label: "Undo",
+      onClick: () => {
+        const st = useUi.getState();
+        for (const t of hid) st.setHidden(t, false);
+      },
+      ariaLabel: "Undo hiding " + sessionsWord(hid.length),
+    },
+    title: hid.length < n ? doneLine("Hid " + ofThem(hid.length, n), a.skip) : undefined,
+    duration: UNDO_MS,
+  });
+}
+
+/** Delete (or, for `cleanmissing`, drop the ones whose folder is gone):
+ * the rows go at the click and one request ends them all. No Undo: the
+ * question said so. A folder another session holds keeps its row and is
+ * named on a card. */
+export async function deleteMany(kind: "delete" | "cleanmissing", titles: readonly string[]) {
+  const list = titles.slice();
+  if (!list.length) return;
+  const before = beginEnd(list);
+  const request = endMany(kind, list);
+  const said = bulkEndText("Deleted", list.length, list.length, null);
+  toast(said);
+  useUi.getState().setBulk(list, false);
+  const res = await request;
+  const done = new Set(res.done);
+  const refused = before.filter((b) => !done.has(b.title));
+  const keptText = keptRunningText({ children: new Array(res.kept).fill("") });
+  if (refused.length || keptText) {
+    retractToast(said);
+    toast(bulkEndText("Deleted", res.done.length, list.length, keptText), { duration: keptText ? 5000 : undefined });
+  }
+  if (res.inUse.length) errorPop("Some folders are in use", folderInUseText(res.inUse));
+  const failed = res.failed.filter((f) => !/^Folder in use by /.test(f.why));
+  if (failed.length)
+    errorPop("Delete failed for " + sessionsWord(failed.length), bulkFailText(failed.map((f) => ({ name: displayName(f.title), why: f.why }))));
+  await Promise.all([endRefused(refused), endSettled(res.done)]);
+}
+
+/** The Delete question's "Keep it": its first focus, so an Enter after the
+ * menu's never deletes (the same as a row's Delete, ./SessionMenu). */
+const KEEP_FOCUS = {
+  get current() {
+    if (typeof document === "undefined") return null;
+    const all = document.querySelectorAll<HTMLElement>(".ui-confirm .ui-dlg-cancel");
+    return all[all.length - 1] ?? null;
+  },
+} as RefObject<HTMLElement | null>;
+
 // ---- the bar --------------------------------------------------------------------
 
 function BarVerb({ label, tip, off, onPress, id, more, btnRef, ...rest }: {
@@ -644,6 +799,8 @@ export function SelectionBarView({ rows, instances, folded }: { rows: Instance[]
   const setPanel = useSelectionPanel((s) => s.set);
   const msgBtn = useRef<HTMLButtonElement>(null);
   const route = useMenuTrigger<HTMLButtonElement>();
+  const more = useMenuTrigger<HTMLButtonElement>();
+  const hiddenSet = useUi((s) => s.hidden);
   const [ask, setAsk] = useState<{ titles: string[]; risks: string[]; workers: string[] } | null>(null);
   const [withWorkers, setWithWorkers] = useState(false);
   const n = rows.length;
@@ -651,6 +808,8 @@ export function SelectionBarView({ rows, instances, folded }: { rows: Instance[]
   const judged = rows.map(judge);
   const a = { sleep: sleepApplies(judged), wake: wakeApplies(judged), pause: pauseApplies(judged), route: routeApplies(judged) };
   const tips = barTips(n, a);
+  const m = { hide: hideApplies(rows, hiddenSet), missing: missingApplies(rows) };
+  const missingTitles = m.missing.apply;
   const titles = rows.map((i) => i.title);
   const short = folded === "short";
 
@@ -697,9 +856,80 @@ export function SelectionBarView({ rows, instances, folded }: { rows: Instance[]
         onPress={route.triggerProps.onClick}
       />
       <BarVerb id="selbar-close" label="Close" tip={tips.close} onPress={pressClose} />
+      {/* ⋯: Hide, Delete missing…, Delete… (moreEntries); never a key of its own. */}
+      <Tooltip label={"More for the " + sessionsWord(n) + ": Hide, Delete…"}>
+        <button
+          ref={more.triggerProps.ref}
+          type="button"
+          id="selbar-more"
+          className="mf-bar-btn mf-selbar-btn mf-selbar-more"
+          aria-label={"More for the " + sessionsWord(n)}
+          aria-haspopup="menu"
+          aria-expanded={more.open}
+          onClick={more.triggerProps.onClick}
+        >
+          <Icon name="more" size={16} />
+        </button>
+      </Tooltip>
       {!short && <span className="mf-selbar-hint">Esc clears</span>}
       {panel === "message" && <MessageLine titles={titles} anchor={msgBtn} onClose={() => setPanel(null)} />}
       {route.open && <RouteMenu a={a.route} n={n} anchor={route.triggerProps.ref} onClose={route.close} />}
+      {more.open && (
+        <Menu
+          label={"More for the " + sessionsWord(n)}
+          anchor={{ ref: more.triggerProps.ref }}
+          entries={moreEntries(n, m, {
+            hide: () => hideMany(m.hide, n),
+            missing: () => setPanel("cleanmissing"),
+            delete: () => setPanel("delete"),
+          })}
+          onClose={more.close}
+          width={320}
+        />
+      )}
+      {panel === "delete" && (
+        <Confirm
+          title={"Delete " + sessionsWord(n) + "?"}
+          body={
+            <>
+              {deleteManyConfirmText(rows)}
+              {deleteRisks(rows).length > 0 && (
+                <ul className="mf-selbar-risks">
+                  {deleteRisks(rows).map((r) => (
+                    <li key={r}>{r}.</li>
+                  ))}
+                </ul>
+              )}
+            </>
+          }
+          verb={"Delete " + sessionsWord(n)}
+          destructive
+          initialFocus={KEEP_FOCUS}
+          onCancel={() => setPanel(null)}
+          onConfirm={() => {
+            setPanel(null);
+            void deleteMany("delete", titles);
+          }}
+        />
+      )}
+      {panel === "cleanmissing" && missingTitles.length > 0 && (
+        <Confirm
+          title={"Delete " + sessionsWord(missingTitles.length) + " whose folder is gone?"}
+          body={
+            (missingTitles.length === 1 ? displayName(missingTitles[0]) + " is" : missingTitles.map(displayName).join(", ") + " are") +
+            " removed from the list." +
+            (m.missing.skip.length ? " " + skippedLine(m.missing.skip) + (m.missing.skip.length === 1 ? ", so it stays." : ", so they stay.") : "")
+          }
+          verb={"Delete " + sessionsWord(missingTitles.length)}
+          destructive
+          initialFocus={KEEP_FOCUS}
+          onCancel={() => setPanel(null)}
+          onConfirm={() => {
+            setPanel(null);
+            void deleteMany("cleanmissing", missingTitles);
+          }}
+        />
+      )}
       {panel === "close" && ask && (
         <Confirm
           title={"Close " + sessionsWord(ask.titles.length) + "?"}
