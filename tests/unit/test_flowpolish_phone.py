@@ -278,7 +278,7 @@ def test_route_actions_per_state():
     assert point["head"] == "Route “Ticket to PR” · Paused before Merge"
     assert point["detail"] == "It reached a halt point."
     assert _labels(you) == ["Done", "Skip"]
-    assert you["head"] == "Route “Ticket to PR” · Your turn: Try it on staging"
+    assert you["head"] == "Route “Ticket to PR” · Asks you: Try it on staging"
     # A Verify stop is answered by its Verify, never by Done (409).
     assert _labels(vstop) == ["Skip"]
     assert "Verify" in vstop["detail"]
