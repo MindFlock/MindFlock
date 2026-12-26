@@ -5,6 +5,8 @@
  * in the backend manifest (backend/web/addons/dbclient); this module only
  * registers the three surface renderers and the command handlers:
  *
+ *   dbclient.open            → the Explorer as a pane beside the sessions
+ *                              (surface "browser"; the 1.0 door, SPEC §9.6)
  *   dbclient.explorer        → the Explorer dialog (surface "main")
  *   dbclient.add-connection  → the same dialog opened on the new-connection form
  *   dbclient.sql             → reveal the newest open query pane, else open one
@@ -99,9 +101,11 @@ const extension = {
   activate(hostApi) {
     api = hostApi;
     api.ui.registerSurface("main", (host) => renderExplorer(shared, host));
+    api.ui.registerSurface("browser", (host) => renderExplorer(shared, host));
     api.ui.registerSurface("query", (host) => renderQueryPad(shared, host));
     api.ui.registerSurface("table", (host) => renderTableView(shared, host));
 
+    api.commands.register("dbclient.open", () => api.ui.openPane("browser"));
     api.commands.register("dbclient.explorer", () => shared.openExplorer());
     api.commands.register("dbclient.add-connection", () => shared.openExplorer("new"));
     api.commands.register("dbclient.sql", () => shared.focusOrOpenQuery());

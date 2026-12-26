@@ -1,8 +1,12 @@
 /** Settings › Extensions (SPEC §9.6, Addon API v3), on ui/Card + ui/Row: a
- * row per extension — built-in or discovered under ~/.mindflock/extensions —
- * with what it adds (its bar, its commands), a switch, and the last
- * activation error the runtime host recorded for it in place of the help.
- * Extensions that failed to load at startup get their own card.
+ * card per extension — the bundled four (Database, Usage report, Workflow
+ * report, Your list) first, then any discovered under ~/.mindflock/extensions
+ * — with its name and one line, what it adds ("a window beside your sessions
+ * · 5 commands"), Open (the same door as ⋯ More, extensions/host/doors) and
+ * its switch. The last activation error the runtime host recorded takes the
+ * help line's place. Extensions that failed to load at startup get their own
+ * card. An extension that is off says so, and its Open is dimmed: it has no
+ * door anywhere until it is on again.
  *
  * The switch writes `extensions.disabled` in settings.json and then refetches
  * the manifests; it does NOT talk to the host directly. App.tsx watches the
@@ -27,16 +31,14 @@ import { Button } from "../../ui/Button";
 import { Card } from "../../ui/Card";
 import { Row } from "../../ui/Row";
 import { Switch } from "../../ui/Switch";
+import { Icon } from "../../../icons";
+import { addsText, doorIcon, doorLine, doorName, inDoorOrder, openDoor, opensInReports } from "../../../extensions/host/doors";
 import { useExperiment } from "../../../lib/experiments";
 import { openSettings } from "../../../lib/openSettings";
 
-/** Rows a card shows before its More options (SPEC §9.1). */
-const OPEN_ROWS = 6;
-
-/** What an extension adds, in a few words: "Bar “Database” · 4 commands". */
-export function addsLine(ext: ExtensionInfo): string {
-  const n = ext.extension.commands.length;
-  return "Bar “" + (ext.extension.bar_label || ext.label) + "” · " + n + (n === 1 ? " command" : " commands");
+/** What an extension adds, in a few words, or what off means. */
+export function addsLine(ext: ExtensionInfo, on: boolean = ext.enabled): string {
+  return on ? "Adds " + addsText(ext) : "Off. Its doors are hidden; nothing is deleted.";
 }
 
 /** The stored disabled list, or undefined when the settings document has no
@@ -92,70 +94,72 @@ export function Extensions(_: ScreenProps) {
     // "Saved" by the switch, like every other Settings switch; the toast only
     // when the switch is gone from the screen.
     if (await s.saveGroup("extensions", { disabled: next })) {
-      if (!flashSaved(from)) toast((on ? "Enabled " : "Disabled ") + ext.label);
+      if (!flashSaved(from)) toast((on ? "Turned on " : "Turned off ") + doorName(ext));
     }
-    // The manifest's `enabled` flips server-side; refetching is what makes the
-    // sidebar bar, the palette and the host (via App.tsx) see it.
+    // The manifest's `enabled` flips server-side; refetching is what makes ⋯
+    // More, the sidebar bar, the top box and the host (via App.tsx) see it.
     void refreshExtensions();
   };
 
-  const row = (ext: ExtensionInfo) => {
+  // A card per extension: its name and one line, then one row — what it
+  // adds, Open, the switch.
+  const card = (ext: ExtensionInfo) => {
     const on = disabled ? !disabled.includes(ext.id) : ext.enabled;
     const err = extActivationError(ext.id);
     const id = "ext-" + ext.id;
+    const name = doorName(ext);
+    const own = ext.origin === "user";
     return (
-      <Row
+      <Card
         key={ext.id}
-        id={id}
-        className="ext-row-head"
-        label={
+        id={"ext-card-" + ext.id}
+        className="ext-card"
+        title={
           <>
-            <span className="prov-name">{ext.label}</span>
-            {ext.origin === "user" ? (
+            <Icon name={doorIcon(ext)} size={16} /> <span className="prov-name">{name}</span>
+            {own ? (
               <InfoTip>
-                Disabling removes its bar, commands and windows here; its backend (routes, event subscriptions) stays
-                loaded until MindFlock restarts.
+                Turning it off removes its bar, commands and windows here; its backend (routes, event subscriptions)
+                stays loaded until MindFlock restarts.
               </InfoTip>
             ) : null}
           </>
         }
-        help={err ? "Failed to activate: " + err + ". Turn it off and on again after fixing it." : addsLine(ext)}
-        chips={[ext.origin === "user" ? "Your own" : "Built-in"]}
+        sub={doorLine(ext) || undefined}
       >
-        <span data-extension={ext.id}>
-          <Switch
-            checked={on}
-            label={(on ? "Disable " : "Enable ") + ext.label}
-            onChange={(v) => void setEnabled(ext, v, document.getElementById(id))}
-          />
-        </span>
-      </Row>
+        <Row
+          id={id}
+          className="ext-row-head"
+          label={addsLine(ext, on)}
+          help={err ? "Failed to start: " + err + ". Turn it off and on again after fixing it." : undefined}
+          chips={[own ? "Your own" : "Built-in"]}
+        >
+          <Button size="sm" disabled={!on} onClick={() => openDoor({ ...ext, enabled: on })}>
+            {opensInReports(ext) ? "Open in Reports" : "Open"}
+          </Button>
+          <span data-extension={ext.id}>
+            <Switch
+              checked={on}
+              label={(on ? "Turn off " : "Turn on ") + name}
+              onChange={(v) => void setEnabled(ext, v, document.getElementById(id))}
+            />
+          </span>
+        </Row>
+      </Card>
     );
   };
-  const list = extensions || [];
+  const list = inDoorOrder(extensions || []);
 
   return (
     <>
-      <Card
-        title="Extensions"
-        sub="Each adds a sidebar bar and commands in the top box"
-        id="ext-list"
-        action={
-          <Button size="sm" variant="quiet" id="ext-open-customize" onClick={openCustomize}>
-            Arrange bars…
-          </Button>
-        }
-        more={
-          list.length > OPEN_ROWS
-            ? { summary: list.slice(OPEN_ROWS, OPEN_ROWS + 3).map((e) => e.label).join(", "), count: list.length - OPEN_ROWS, children: list.slice(OPEN_ROWS).map(row) }
-            : undefined
-        }
-      >
-        {isLoading ? <Row label="Loading…" /> : null}
-        {isError ? <Row label="Could not read the extension list from the server." /> : null}
-        {extensions && !extensions.length ? <Row label="No extensions installed yet." help="Write your own: see below" /> : null}
-        {list.slice(0, OPEN_ROWS).map(row)}
-      </Card>
+      {isLoading || isError || (extensions && !extensions.length) ? (
+        <Card title="Extensions" id="ext-list">
+          {isLoading ? <Row label="Loading…" /> : null}
+          {isError ? <Row label="Could not read the extension list from the server." /> : null}
+          {extensions && !extensions.length ? <Row label="No extensions installed yet." help="Write your own: see below" /> : null}
+        </Card>
+      ) : null}
+      <div id="ext-cards">{list.map(card)}</div>
 
       {failed.length > 0 && (
         <Card title="Couldn't load" sub="Found at startup, but they failed" id="ext-failed-list">
@@ -178,6 +182,16 @@ export function Extensions(_: ScreenProps) {
           ))}
         </Card>
       )}
+
+      {/* Bars are the fourth door, for people who keep the sidebar's Tools
+          bars on (off for new installs): one per enabled extension. */}
+      <Card title="Sidebar bars">
+        <Row id="ext-bars" label="A bar for each extension" help="In the sidebar's Tools, when its bars are on">
+          <Button size="sm" variant="quiet" id="ext-open-customize" onClick={openCustomize}>
+            Arrange bars…
+          </Button>
+        </Row>
+      </Card>
 
       {/* Authoring is for the few who write one: one row, the detail in its
           tip, rather than a paragraph of paths under the switches. */}

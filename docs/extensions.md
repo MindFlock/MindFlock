@@ -1111,6 +1111,10 @@ whose Back button runs the explorer command.
 
 **Surfaces.**
 
+- **`browser` — the Explorer as a pane** beside the sessions (single
+  instance; command `dbclient.open`, "Database: Open beside your sessions").
+  The door ⋯ More's Database row and Ctrl+Shift+D open (SPEC §9.6); the same
+  renderer as `main`.
 - **`main` — the Explorer dialog.** Left, the connection tree: connections →
   [databases → [schemas →]] then **"Tables (n)" / "Views (n)"** group nodes
   (expanded by default; the Views group only where views exist) whose tables
@@ -1223,9 +1227,17 @@ chokepoint behind the query pad, the table page, the row batch and export:
   connections; a handler error rolls back and drops the dead connection so
   the next call reconnects. Connect timeout 5 s. `on_shutdown` closes every
   pool.
-- **Read-only profiles** are enforced at connect, per engine: sqlite opens
-  `mode=ro`, PostgreSQL gets `default_transaction_read_only=on`, MySQL runs
-  `SET SESSION TRANSACTION READ ONLY`.
+- **Read-only profiles** are enforced by the database session, per engine:
+  sqlite opens `mode=ro`, PostgreSQL gets `default_transaction_read_only=on`,
+  MySQL runs `SET SESSION TRANSACTION READ ONLY`. A session setting outlives
+  one call, so every checkout of a read-only profile's pooled connection
+  re-asserts it first (`Adapter.hold_read_only`: `ROLLBACK`, then the session
+  default back to read-only) — a `BEGIN READ WRITE` or a `SET` in one query
+  cannot reach the next. A **new** connection is read-only unless the request
+  turns it off (1.0; it was off by default); a saved one keeps its own choice.
+  For a database that matters, a user with read grants only is still the
+  strongest guard: a stored procedure that already exists on the server can
+  change its own session.
 - **Guards on user SQL.** A quote/comment-aware scanner (the Python twin of
   the frontend's `sql.js` — the client's splitter is a convenience, never the
   guard) counts statements and rejects more than one server-side, and powers
