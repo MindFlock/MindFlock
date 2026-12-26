@@ -162,7 +162,16 @@ def uvicorn_spy(monkeypatch):
     monkeypatch.setattr(run, "_port_squatter", lambda host, port: "")
     monkeypatch.setenv("CS_WEB_MODE", "")
     monkeypatch.setenv("UVICORN_PORT", "")
-    return calls
+    before = set(threading.enumerate())
+    yield calls
+    # main() prints the steps from a daemon thread (run.py ``_preflight``),
+    # whose first PATH probe runs a login shell. One still running after its test
+    # calls the NEXT test's patched init_wizard.report, which then sees two
+    # reports. Wait for this test's own to end (this test's patches still
+    # hold here; teardown undoes them after).
+    for t in set(threading.enumerate()) - before:
+        if t.name.endswith("(_preflight)"):
+            t.join(timeout=30)
 
 
 @pytest.fixture()
