@@ -9635,20 +9635,15 @@ body:has(#topbar):has(.mf-lower-bar) {
   text-overflow: ellipsis;
 }
 
-/* "↩ Bring back" on a row (ComeBackLink): a quiet link, the row's colour. */
-.come-back-link {
-  border: 0;
-  background: none;
-  padding: 0;
+/* "Bring back" on a row (ComeBackLink): the system's quiet button, no taller
+ * than the row's second line. */
+.btn.come-back-link {
+  height: auto;
+  min-height: 0;
+  padding: 0 var(--s1);
   margin-right: var(--s2);
-  color: var(--accent);
-  font: inherit;
-  font-size: var(--fs-sm);
-  cursor: pointer;
   white-space: nowrap;
 }
-.come-back-link:hover { text-decoration: underline; }
-.come-back-link:focus-visible { outline: none; box-shadow: var(--focus-ring); border-radius: var(--r4); }
 /* The joint checklist on an active joint card (JointCheck.tsx). The verdict
    pill reuses Verify's `.vchip` (dialogs/VerifyDialog.css); everything here
    is layout only, coloured by meaning through the theme tokens. Every rule is

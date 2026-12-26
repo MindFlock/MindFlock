@@ -94546,7 +94546,7 @@ function helpEntries(s, a) {
 		},
 		{
 			id: "docs",
-			label: "Docs ↗",
+			label: "Docs",
 			icon: "external",
 			onSelect: a.docs
 		},
@@ -99739,13 +99739,20 @@ function ComeBackLink({ inst }) {
 	if (!remote || !offersComeBack(q.data, inst.title)) return null;
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
 		type: "button",
-		className: "come-back-link",
+		className: "btn btn-ghost btn-sm come-back-link",
 		title: "This computer has had room for 15 minutes. " + BRING_BACK + " " + inst.title + " here",
 		onClick: (e) => {
 			e.stopPropagation();
 			bringBack(inst);
 		},
-		children: ["↩ ", BRING_BACK]
+		children: [
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+				name: "undo",
+				size: 12
+			}),
+			" ",
+			BRING_BACK
+		]
 	});
 }
 //#endregion
@@ -207162,7 +207169,7 @@ function ReportProblemDialog({ onClose }) {
 		onRun: () => void saveToFile(),
 		disabled: busy || !what.trim()
 	} : {
-		label: busy ? "Opening…" : "Open on GitHub ↗",
+		label: busy ? "Opening…" : "Open on GitHub",
 		onRun: () => void openOnGitHub(),
 		disabled: !canOpen
 	};
