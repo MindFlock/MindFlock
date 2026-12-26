@@ -66,6 +66,8 @@ NEXT: list = []
 #: Each shipped session that came back into Needs you while its PR was on
 #: the way, for the check after the walk.
 BACK: dict = {}
+#: Each Yes a toast sat on when its card came up, for the check after.
+COVERED: list = []
 
 
 def _counts(page) -> dict:
@@ -174,6 +176,7 @@ def test_walk_three_finished_sessions_to_an_open_pr_and_a_burst_of_three(
                 record["notes"].append(
                     "%s: the Yes button was covered by %s" % (t, on_top)
                 )
+                COVERED.append((t, on_top))
             time.sleep(
                 0.6
             )  # the card takes no answer for 500 ms after it shows (askGuard.ts)
@@ -356,3 +359,10 @@ def test_one_answer_shows_one_toast():
         if t in x or x.startswith("Marked reviewed") or x.startswith("Looks great")
     ]
     assert len(about) <= 1, first["toasts"]
+
+
+def test_no_toast_covers_the_yes_during_the_walk():
+    """Walk item 4: on two of three ships the notifications nudge sat over
+    the card's Yes."""
+    assert NEXT, "the walk recorded no ship"
+    assert not COVERED, COVERED
