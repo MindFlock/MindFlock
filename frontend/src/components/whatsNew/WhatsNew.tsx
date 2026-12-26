@@ -18,6 +18,7 @@
  * (components/whatsNew/seen.ts: the synced prefs + this browser). A
  * feature's "Show me" closes the window the same way, then runs its action. */
 
+import { quietMoment } from "../../lib/quietMoment";
 import { useEffect, useRef, useState } from "react";
 import { useConfig, useDoctor } from "../../state/queries";
 import { useUi } from "../../state/store";
@@ -70,6 +71,8 @@ function useAutoWhatsNew() {
   const [pulled, setPulled] = useState(false);
   const [pending, setPending] = useState<WhatsNewRelease[] | null>(null);
   const decided = useRef(false);
+  // While it waits for the person to stop typing, look again every 2 s.
+  const [typingTick, setTypingTick] = useState(0);
 
   useEffect(() => {
     let live = true;
@@ -145,14 +148,22 @@ function useAutoWhatsNew() {
       whatsNew: "due",
       askOpen: dialog === "ask",
       askWaiting: false,
-      otherOpen: touring || deciding || (!!dialog && dialog !== "ask"),
+      // Never while the person types (lib/quietMoment; first-time judge,
+      // finding 7): it opens at the next pause instead.
+      otherOpen: touring || deciding || (!!dialog && dialog !== "ask") || !quietMoment(false),
       sinceLoadMs: 0,
     });
-    if (turn !== "whats-new") return;
+    if (turn !== "whats-new") {
+      if (!quietMoment(false)) {
+        const t = window.setTimeout(() => setTypingTick((n) => n + 1), 2000);
+        return () => window.clearTimeout(t);
+      }
+      return;
+    }
     st.open(pending);
     useWhatsNew.setState({ auto: "done" });
     setPending(null);
-  }, [pending, touring, deciding, dialog]);
+  }, [pending, touring, deciding, dialog, typingTick]);
 }
 
 function FeatureRow({ f }: { f: WhatsNewFeature }) {

@@ -15,6 +15,7 @@
  * Help › What's new, the logo and the palette reopen it for this person
  * (whatsNew/open.ts). */
 
+import { quietMoment } from "../../lib/quietMoment";
 import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "../../api/client";
@@ -129,6 +130,7 @@ function useMovedTurn() {
       deciding,
       listLoaded: !!list || tick >= LIST_WAIT_TICKS,
       questionUp: cornerCard.up(),
+      quiet: quietMoment(true),
     });
     if (free) useWhatsNew.setState({ moved: "shown" });
   }, [stage, whatsNewOpen, dialog, touring, deciding, list, tick]);

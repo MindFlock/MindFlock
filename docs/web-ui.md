@@ -6786,7 +6786,8 @@ the dialog, switching the view, picking the tab), whether tips are on or not.
 The rules:
 
 - At most one tip on screen, and at most one appearance every 4 hours.
-- Nothing in the first minute after the page loads, and nothing before you
+- Nothing in the first three minutes after the page loads (`lib/quietMoment`,
+  the rule What moved keeps too; What's new waits only for typing), and nothing before you
   have a session (the first run belongs to the welcome tour and Get set up).
 - Never over a dialog, a popover or a tour, never while a terminal or a text
   box had keys in the last 8 seconds, and never in a hidden tab, a pop-out
