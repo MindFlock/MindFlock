@@ -397,7 +397,7 @@ export function RouteActions({
           Carry on
         </button>
         {/* A skip alone leaves a paused route paused at the next stop: carry
-            on after it, as the Overview does (skipPausedStop). */}
+            on after it, as the Canvas does (skipPausedStop). */}
         {skip(there("skip_paused", () => skipPausedStop({ id, step: { id: stepId } }, full)), "Skip “" + (at || "this stop") + "” — the route goes on without it")}
         {open}
       </>

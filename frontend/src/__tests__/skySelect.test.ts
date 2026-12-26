@@ -219,7 +219,7 @@ describe("the bar", () => {
     expect(html).toMatch(/class="ui-dlg-title">Remove 2 routes\?<\/h2>/);
     expect(html).toContain('<span class="sky-selbar-says">line me is working right now.</span>');
     expect(html).toContain("1 session closes (line me): its agent stops and it moves to Recently closed.");
-    expect(html).toContain("1 route with no session leaves the Overview (line flight:f1)");
+    expect(html).toContain("1 route with no session leaves the Canvas (line flight:f1)");
     // Red, and Enter never removes; "Keep it" is the safe answer.
     expect(html).toMatch(/<button type="button" class="btn btn-danger ui-dlg-verb">Remove routes<\/button>/);
     expect(html).toContain('<button type="button" class="btn btn-secondary ui-dlg-cancel">Keep it</button>');
@@ -322,7 +322,7 @@ describe("the wiring", () => {
   });
 });
 
-describe("Delete on the Overview (round 12): deleteFor", () => {
+describe("Delete on the Canvas (round 12): deleteFor", () => {
   const stops = { lines: new Set<string>(), stops: new Map([["a", new Set(["stop:s1"])]]) };
   const box = (line: string, node: string) => ({ line, node });
 
@@ -349,7 +349,7 @@ describe("Delete on the Overview (round 12): deleteFor", () => {
     expect(deleteFor(NO_SELECTION, box("intake", ""), null)).toEqual({ kind: "swallow" });
   });
 
-  it("on the Overview's empty space: the focused line's selected box, else the keymap's Delete as before", () => {
+  it("on the Canvas's empty space: the focused line's selected box, else the keymap's Delete as before", () => {
     expect(deleteFor(NO_SELECTION, null, box("a", "stop:s3"))).toEqual({ kind: "box", line: "a", node: "stop:s3" });
     expect(deleteFor(NO_SELECTION, null, null)).toEqual({ kind: "keymap" });
     // The keyboard on a box wins over the line's selected one.

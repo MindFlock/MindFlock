@@ -169,7 +169,7 @@ export const SETTINGS_SEARCH: readonly SettingsSearchEntry[] = [
   {
     key: "connections",
     label: "Connections → Ticket tracker",
-    sub: "Tickets from Jira, Linear, Shortcut, Asana or GitHub Issues, via Incoming work",
+    sub: "Tickets from Jira, Linear, Shortcut, Asana or GitHub Issues, via Incoming",
     terms: ["ticket source", "add a ticket source", "add tickets", "ticket tracker", "tracker", "jira", "linear", "shortcut", "asana", "issues", "github issues", "backlog"],
     anchor: "#connections-core",
   },

@@ -574,7 +574,7 @@ export function RepoEditor({
   return (
     <div className="ik-editor-body" data-repo={repo} data-use={use}>
       {/* Verify's editor is about Verify: the PR-comment / issue ticks are
-          Incoming work's business (r5-verify m7). */}
+          Incoming's business (r5-verify m7). */}
       {use !== "verify" && <UseTicks repo={repo} fixed={use} value={uses} onChange={setUses} />}
       <RepoFields use={use} repo={repo} liveBranch={liveBranch} />
       <div className="ik-editor-foot">

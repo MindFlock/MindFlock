@@ -252,7 +252,7 @@ describe("5. saving and naming a route", () => {
   });
 
   it("the empty Overview's line says what a route is (the New session button rides it: SkyEmpty newSession)", () => {
-    expect(code("components/flights/SkyView.tsx")).toContain("No sessions in the Overview yet — a route is the stops a session's work goes through, from the agent to the PR.");
+    expect(code("components/flights/SkyView.tsx")).toContain("No sessions on the Canvas yet — a route is the stops a session's work goes through, from the agent to the PR.");
   });
 
   it("the shelf with no saved route says what a route is, in one sentence, and offers Start a route", () => {
