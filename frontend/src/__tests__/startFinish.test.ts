@@ -153,9 +153,10 @@ describe("accessible names and live regions", () => {
 
   it("Settings is a labelled page region and Setup a modal dialog to assistive tech", () => {
     // Settings is a page under the two top bars (SPEC §9.1): a region named
-    // by its title, not a modal that hides the bars from a screen reader.
+    // Settings (never a section's title, which can be another region's
+    // name), not a modal that hides the bars from a screen reader.
     expect(squash(code("components/settings/SettingsPage.tsx"))).toContain(
-      '<Modal id="settings-page" className="set-page" role="region" aria-labelledby="settings-title"'
+      '<Modal id="settings-page" className="set-page" role="region" aria-label="Settings"'
     );
     expect(code("components/settings/SettingsPage.tsx")).toContain('<h1 className="set-page-title" id="settings-title">');
     // Setup is a ui/Dialog (T-025): its panel is the modal dialog, named by

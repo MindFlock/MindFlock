@@ -176,7 +176,9 @@ export function IncomingPage() {
       id="incoming-page"
       className="inc-page"
       role="region"
-      aria-labelledby="incoming-title"
+      // Its own name: not the title row, which carries a count ("Incoming
+      // 1 on a timer"), and never the same as Settings' region.
+      aria-label="Incoming"
       closeOnBackdrop={false}
       // An embedded editor with unsaved work takes Escape first.
       onEscape={() => (tab === "scheduled" ? embeddedGuard.current?.escape() === true : false)}
