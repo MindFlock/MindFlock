@@ -12,6 +12,10 @@
        no data-surface / data-accent), "os" for a browser MindFlock already
        used (it followed the OS colour scheme before 1.0 and keeps doing so). -->
   <script>try{var _t=localStorage.getItem('cs_theme');if(!_t){_t=localStorage.getItem('cs_theme_default');if(!_t){_t='dark';for(var _i=0;_i<localStorage.length;_i++)if(/^(cs|mf)_/.test(localStorage.key(_i)||''))_t='os';localStorage.setItem('cs_theme_default',_t);}}if(_t==='light'||(_t==='os'&&window.matchMedia&&window.matchMedia('(prefers-color-scheme: light)').matches))document.documentElement.classList.add('light');var _a=localStorage.getItem('cs_accent');if(_a)document.documentElement.setAttribute('data-accent',_a);var _s=localStorage.getItem('cs_surface');if(_s)document.documentElement.setAttribute('data-surface',_s);}catch(e){}</script>
+  <!-- Reduce motion before first paint (src/lib/motion.ts): the app's own
+       switch (mf_reduce_motion) or the system setting sets .reduce-motion,
+       and one rule in styles/base.css stills everything under it. -->
+  <script>try{if(localStorage.getItem('mf_reduce_motion')==='true'||(window.matchMedia&&window.matchMedia('(prefers-reduced-motion: reduce)').matches))document.documentElement.classList.add('reduce-motion');}catch(e){}</script>
   <!-- Theme palettes shared with the mobile page — a runtime link, not bundled. -->
   <link rel="stylesheet" href="/theme.css" />
   <script type="module" crossorigin src="/app.js"></script>

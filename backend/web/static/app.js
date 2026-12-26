@@ -40168,12 +40168,14 @@ function useFloatPosition(anchor, surface, opts) {
 		const box = anchorBox(anchorRef.current);
 		if (!el || !box) return;
 		const prev = el.style.maxHeight;
+		const scrolled = el.scrollTop;
 		el.style.maxHeight = "";
 		const size = {
 			width: el.offsetWidth,
 			height: el.offsetHeight
 		};
 		el.style.maxHeight = prev;
+		if (el.scrollTop !== scrolled) el.scrollTop = scrolled;
 		const next = place(box, size, {
 			width: window.innerWidth,
 			height: window.innerHeight
@@ -40185,13 +40187,19 @@ function useFloatPosition(anchor, surface, opts) {
 	}, [update, anchorKey]);
 	(0, import_react.useEffect)(() => {
 		if (!hasDom) return;
+		const onScroll = (e) => {
+			const t = e.target;
+			const el = surface.current;
+			if (el && t instanceof Node && el.contains(t)) return;
+			update();
+		};
 		window.addEventListener("resize", update);
-		window.addEventListener("scroll", update, true);
+		window.addEventListener("scroll", onScroll, true);
 		const ro = typeof ResizeObserver !== "undefined" && surface.current ? new ResizeObserver(() => update()) : null;
 		if (ro && surface.current) ro.observe(surface.current);
 		return () => {
 			window.removeEventListener("resize", update);
-			window.removeEventListener("scroll", update, true);
+			window.removeEventListener("scroll", onScroll, true);
 			ro?.disconnect();
 		};
 	}, [update]);
@@ -40621,7 +40629,8 @@ function Picker(props) {
 	};
 	const naming = controlNaming({ label: void 0 }, row);
 	const valueId = (0, import_react.useId)();
-	const labelledBy = naming["aria-labelledby"] ? naming["aria-labelledby"] + " " + valueId : void 0;
+	const shown = picked?.label ?? props.placeholder ?? "Choose…";
+	const labelledBy = naming["aria-labelledby"] ? valueId + " " + naming["aria-labelledby"] : void 0;
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
 		ref: field,
 		id: props.id,
@@ -40632,7 +40641,7 @@ function Picker(props) {
 		"aria-controls": open ? listId : void 0,
 		"aria-labelledby": labelledBy,
 		"aria-describedby": naming["aria-describedby"],
-		"aria-label": naming["aria-labelledby"] ? void 0 : [label, picked?.label].filter(Boolean).join(": ") || void 0,
+		"aria-label": naming["aria-labelledby"] ? void 0 : [shown, label].filter(Boolean).join(", ") || void 0,
 		disabled,
 		onClick: () => {
 			setSeed("");
@@ -40650,7 +40659,7 @@ function Picker(props) {
 			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 				id: valueId,
 				className: "ui-picker-value" + (picked ? "" : " is-empty"),
-				children: picked?.label ?? props.placeholder ?? "Choose…"
+				children: shown
 			}),
 			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
 				name: "chev-d",
@@ -42137,7 +42146,9 @@ function MenuSurface(props) {
 	});
 	const focusRow = (0, import_react.useCallback)((i) => {
 		setActive(i);
-		rowRefs.current[i]?.focus({ preventScroll: false });
+		const row = rowRefs.current[i];
+		row?.focus({ preventScroll: true });
+		row?.scrollIntoView?.({ block: "nearest" });
 	}, []);
 	const placed = placement !== null;
 	const focused = (0, import_react.useRef)(false);
@@ -53662,6 +53673,68 @@ function OwedNote({ note, groups, place = "below", align = "start" }) {
 	});
 }
 //#endregion
+//#region src/lib/motion.ts
+var REDUCE_MOTION_CLASS = "reduce-motion";
+var QUERY = "(prefers-reduced-motion: reduce)";
+function systemReduces() {
+	try {
+		return typeof window !== "undefined" && typeof window.matchMedia === "function" && window.matchMedia(QUERY).matches;
+	} catch {
+		return false;
+	}
+}
+function motionReduced() {
+	if (typeof document !== "undefined" && document.documentElement?.classList?.contains(REDUCE_MOTION_CLASS)) return true;
+	return systemReduces();
+}
+function applyReduceMotion(on) {
+	if (typeof document === "undefined") return;
+	document.documentElement.classList.toggle(REDUCE_MOTION_CLASS, on || systemReduces());
+}
+function watchMotion(cb) {
+	if (typeof document === "undefined") return () => {};
+	const fire = () => cb(motionReduced());
+	const mo = typeof MutationObserver === "function" ? new MutationObserver(fire) : null;
+	mo?.observe(document.documentElement, {
+		attributes: true,
+		attributeFilter: ["class"]
+	});
+	let mq = null;
+	try {
+		mq = typeof window.matchMedia === "function" ? window.matchMedia(QUERY) : null;
+	} catch {
+		mq = null;
+	}
+	mq?.addEventListener?.("change", fire);
+	return () => {
+		mo?.disconnect();
+		mq?.removeEventListener?.("change", fire);
+	};
+}
+function installReduceMotion(get, subscribe) {
+	let last = get();
+	applyReduceMotion(last);
+	const offStore = subscribe(() => {
+		const on = get();
+		if (on !== last) {
+			last = on;
+			applyReduceMotion(on);
+		}
+	});
+	let mq = null;
+	try {
+		mq = typeof window.matchMedia === "function" ? window.matchMedia(QUERY) : null;
+	} catch {
+		mq = null;
+	}
+	const onSystem = () => applyReduceMotion(get());
+	mq?.addEventListener?.("change", onSystem);
+	return () => {
+		offStore();
+		mq?.removeEventListener?.("change", onSystem);
+	};
+}
+//#endregion
 //#region src/components/flights/Bird.tsx
 var SPRITE_W$1 = 216;
 var SPRITE_H$1 = 160;
@@ -53691,7 +53764,7 @@ function spriteMask(size, position) {
 	};
 }
 function prefersReducedMotion$1() {
-	return typeof window !== "undefined" && typeof window.matchMedia === "function" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+	return motionReduced();
 }
 function Bird({ size = 16, className = "" }) {
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("svg", {
@@ -61203,11 +61276,7 @@ function newSession() {
 var FLIP_MS = 250;
 var MAX_GHOSTS = 12;
 function reducedMotion$3() {
-	try {
-		return typeof window !== "undefined" && !!window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
-	} catch {
-		return false;
-	}
+	return motionReduced();
 }
 var boxOf = (r) => ({
 	x: r.left,
@@ -93523,12 +93592,7 @@ function whollyShown(el) {
 	return fitsX && fitsY;
 }
 function reducedMotion$2() {
-	if (useUi.getState().reduceMotion) return true;
-	try {
-		return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-	} catch {
-		return false;
-	}
+	return useUi.getState().reduceMotion || motionReduced();
 }
 function revealTarget(scope, selector) {
 	if (!selector || typeof window === "undefined") return null;
@@ -95808,7 +95872,7 @@ function GuestLinks() {
 		className: "peer-guests",
 		id: "peer-guests",
 		children: [
-			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h4", {
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h3", {
 				className: "set-subtitle",
 				children: "Let someone into a few of your sessions"
 			}),
@@ -113346,11 +113410,7 @@ function outOfView(row, view) {
 	return row.top < view.top - .5 || row.bottom > view.bottom + .5;
 }
 function reducedMotion$1() {
-	try {
-		return typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
-	} catch {
-		return false;
-	}
+	return motionReduced();
 }
 function railRowEl(key) {
 	if (typeof document === "undefined") return null;
@@ -115731,10 +115791,13 @@ function DiffTabImpl({ title, active, stamp = "" }) {
 	});
 	const modeButtons = /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
 		className: "diff-modes",
+		role: "group",
+		"aria-label": "Which changes",
 		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 			"data-db": "fork",
 			type: "button",
 			className: "diff-mode-opt" + (base === "fork" ? " active" : ""),
+			"aria-pressed": base === "fork",
 			title: "Everything this session changed vs its base branch (committed + uncommitted) — same total as the header badge",
 			onClick: () => {
 				setDiffBase("fork");
@@ -115745,6 +115808,7 @@ function DiffTabImpl({ title, active, stamp = "" }) {
 			"data-db": "head",
 			type: "button",
 			className: "diff-mode-opt" + (base === "head" ? " active" : ""),
+			"aria-pressed": base === "head",
 			title: "Working-tree changes since the last commit",
 			onClick: () => {
 				setDiffBase("head");
@@ -115754,10 +115818,13 @@ function DiffTabImpl({ title, active, stamp = "" }) {
 		})]
 	}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
 		className: "diff-modes",
+		role: "group",
+		"aria-label": "Layout",
 		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 			"data-dm": "split",
 			type: "button",
 			className: "diff-mode-opt" + (mode === "split" ? " active" : ""),
+			"aria-pressed": mode === "split",
 			title: "Old and new side by side",
 			onClick: () => pickMode("split"),
 			children: "Split"
@@ -115765,6 +115832,7 @@ function DiffTabImpl({ title, active, stamp = "" }) {
 			"data-dm": "unified",
 			type: "button",
 			className: "diff-mode-opt" + (mode === "unified" ? " active" : ""),
+			"aria-pressed": mode === "unified",
 			title: "Old and new in one column",
 			onClick: () => pickMode("unified"),
 			children: "Unified"
@@ -124992,7 +125060,7 @@ function startFlock(canvas, opts = {}) {
 	let transit = null;
 	let hatchFrom = null;
 	let hatchEnd = 0;
-	const reduced = typeof window.matchMedia === "function" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+	const reduced = motionReduced();
 	function pickTarget(b) {
 		b.tx = Math.random() * W;
 		b.ty = Math.random() * H;
@@ -136793,11 +136861,7 @@ function CodeMap({ title, active }) {
 	});
 }
 function prefersReducedMotion() {
-	try {
-		return !!window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-	} catch {
-		return false;
-	}
+	return motionReduced();
 }
 var EMPTY_CHANGED = [];
 var EMPTY_ZONES = [];
@@ -139232,6 +139296,7 @@ function pathFieldRequest(opts) {
 function browseNames(dir, hidden = true) {
 	return api("/api/browse?path=" + encodeURIComponent(dir) + (hidden ? "&hidden=1" : "")).then((r) => (r.entries || []).map((e) => e.name));
 }
+var PATH_FIELD_WAY_OUT = "Tab completes the folder. Shift+Tab leaves; Esc first if folders show.";
 function remoteCompletionTitle(device) {
 	return `Tab completes folders on this computer only — on ${device}, type the path in full or use Browse…`;
 }
@@ -139242,6 +139307,7 @@ function usePathCompletion({ value, onChange, device = "", list = browseNames, r
 	const [row, setRow] = (0, import_react.useState)(null);
 	const [hint, setHint] = (0, import_react.useState)("");
 	const [missed, setMissed] = (0, import_react.useState)(false);
+	const wayOutId = "path-way-out-" + (0, import_react.useId)().replace(/[^A-Za-z0-9_-]/g, "");
 	const complete = async (text) => {
 		const r = await tabComplete(text, list, listing);
 		if (latest.current !== text) return;
@@ -139321,22 +139387,31 @@ function usePathCompletion({ value, onChange, device = "", list = browseNames, r
 		onBlur: () => setRow(null),
 		inputProps: {
 			title: device ? remoteCompletionTitle(device) : void 0,
+			"aria-describedby": device ? void 0 : wayOutId,
 			"aria-controls": row ? rowId : void 0,
 			className: missed ? "path-miss" : void 0,
 			onAnimationEnd: () => setMissed(false)
 		},
-		aids: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [row && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(PathCandidates, {
-			id: rowId,
-			prefix: row.prefix,
-			matches: row.matches,
-			sel: row.sel,
-			onPick: (m) => take(row.prefix, m)
-		}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-			className: "path-field-live",
-			role: "status",
-			"aria-live": "polite",
-			children: hint
-		})] })
+		aids: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
+			row && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(PathCandidates, {
+				id: rowId,
+				prefix: row.prefix,
+				matches: row.matches,
+				sel: row.sel,
+				onPick: (m) => take(row.prefix, m)
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+				className: "path-field-live",
+				role: "status",
+				"aria-live": "polite",
+				children: hint
+			}),
+			!device && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+				id: wayOutId,
+				hidden: true,
+				children: PATH_FIELD_WAY_OUT
+			})
+		] })
 	};
 }
 function PathCandidates({ id, prefix, matches, sel, onPick }) {
@@ -139398,6 +139473,7 @@ function PathField({ value, onChange, onPicked, device = "", pickerTitle, browse
 				title: comp.inputProps.title,
 				...input,
 				"aria-controls": comp.inputProps["aria-controls"] ?? input["aria-controls"],
+				"aria-describedby": [input["aria-describedby"], comp.inputProps["aria-describedby"]].filter(Boolean).join(" ") || void 0,
 				className: comp.inputProps.className,
 				onAnimationEnd: comp.inputProps.onAnimationEnd,
 				value,
@@ -142061,6 +142137,7 @@ function FolderField({ scope = "new", placeholder = "/home/me/projects/foo — o
 					role: "combobox",
 					"aria-expanded": !!searchHits,
 					"aria-controls": comp.inputProps["aria-controls"] ?? ids.list,
+					"aria-describedby": comp.inputProps["aria-describedby"],
 					"aria-autocomplete": "list",
 					"aria-activedescendant": selIndex >= 0 ? ids.hit + selIndex : void 0,
 					onChange: (e) => {
@@ -156674,7 +156751,7 @@ function IncomingPage() {
 		id: "incoming-page",
 		className: "inc-page",
 		role: "region",
-		"aria-labelledby": "incoming-title",
+		"aria-label": "Incoming",
 		closeOnBackdrop: false,
 		onEscape: () => tab === "scheduled" ? embeddedGuard.current?.escape() === true : false,
 		onClose: close,
@@ -158552,10 +158629,13 @@ function RoutesPageView({ on, counts }) {
 				on,
 				counts
 			})
-		}), on === "canvas" ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(CanvasView, {}) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("main", {
+		}), on === "canvas" ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(CanvasView, {}) : /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("main", {
 			className: "rp-body",
 			"aria-label": "Routes",
-			children: on === "running" ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(RunningTab, {}) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)(SavedTab, {})
+			children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h1", {
+				className: "mf-sr-only",
+				children: "Routes"
+			}), on === "running" ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(RunningTab, {}) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)(SavedTab, {})]
 		})]
 	});
 }
@@ -160096,7 +160176,7 @@ function ScheduledTabView(p) {
 				id: "schedule-list",
 				ref: listRef,
 				children: [
-					/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("h3", {
+					/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("h2", {
 						className: "scd-head",
 						id: "schedule-scheduled",
 						children: [
@@ -160167,7 +160247,7 @@ function ScheduledTabView(p) {
 							})
 						]
 					}),
-					bareStarred.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("h3", {
+					bareStarred.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("h2", {
 						className: "scd-head",
 						id: "schedule-routes",
 						children: [
@@ -160183,7 +160263,7 @@ function ScheduledTabView(p) {
 						]
 					}), bareStarred.map(routeRow)] }),
 					bareSetups.length + untimedPlans.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
-						/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("h3", {
+						/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("h2", {
 							className: "scd-head",
 							id: "schedule-saved",
 							children: [
@@ -162265,6 +162345,13 @@ var MINI_WORD = {
 	skipped: "skipped",
 	pending: "to come"
 };
+function ChainItem({ children }) {
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+		role: "listitem",
+		className: "sky-chain-item",
+		children
+	});
+}
 function MiniChain({ stops }) {
 	const shown = stops.length > 9 ? stops.slice(0, MINI_MAX) : stops;
 	const more = stops.length - shown.length;
@@ -162863,14 +162950,13 @@ function SkyChain(p) {
 				"data-port": "in",
 				"data-node": firstStop.id,
 				"data-socket": "",
-				role: "img",
-				"aria-label": "Wire a session's out port here to run it",
+				"aria-hidden": "true",
 				title: "Wire a session's out port here to run it"
 			}),
 			p.run && firstStop && (() => {
 				const at = inPortOf(firstStop);
 				const r = p.run;
-				return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+				return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ChainItem, { children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 					type: "button",
 					className: "sky-run fl-icon-btn" + (r.running ? " is-running" : "") + (r.starting ? " is-starting" : ""),
 					style: {
@@ -162892,9 +162978,9 @@ function SkyChain(p) {
 						name: r.running ? "stop" : "play",
 						size: 12
 					})
-				});
+				}) });
 			})(),
-			g.plus && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+			g.plus && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ChainItem, { children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 				type: "button",
 				className: "sky-plus fl-icon-btn",
 				style: {
@@ -162949,7 +163035,7 @@ function SkyChain(p) {
 						strokeLinecap: "round"
 					})
 				})
-			}),
+			}) }),
 			g.wires.map((w) => {
 				if (w.kind !== "loop" || !w.loop) return null;
 				const m = w.loop;
@@ -162967,7 +163053,7 @@ function SkyChain(p) {
 					left: w.mid.x,
 					top: w.mid.y
 				};
-				return v ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+				return v ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ChainItem, { children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
 					role: "button",
 					tabIndex: 0,
 					className: cls,
@@ -163007,7 +163093,7 @@ function SkyChain(p) {
 						name: "stop-loop",
 						size: 12
 					}), " "] }), text]
-				}, "pill:" + w.id) : /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+				}) }, "pill:" + w.id) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ChainItem, { children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
 					className: cls,
 					style,
 					title,
@@ -163017,9 +163103,9 @@ function SkyChain(p) {
 						name: "stop-loop",
 						size: 12
 					}), " "] }), text]
-				}, "pill:" + w.id);
+				}) }, "pill:" + w.id);
 			}),
-			g.wires.map((w) => w.label ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+			g.wires.map((w) => w.label ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ChainItem, { children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 				className: "sky-ret-label sky-ret-label-" + w.kind + (w.ret ? " sky-ret-" + w.ret.shown : w.loop ? " sky-loop-" + w.loop.state : ""),
 				style: {
 					left: w.label.at.x,
@@ -163031,15 +163117,15 @@ function SkyChain(p) {
 				"aria-label": w.label.title,
 				role: "img",
 				children: w.label.text
-			}, "label:" + w.id) : null),
-			birdOn && p.bird && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(BirdMarker, {
+			}) }, "label:" + w.id) : null),
+			birdOn && p.bird && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ChainItem, { children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(BirdMarker, {
 				tone: p.bird.tone,
 				x: birdOn.x + birdOn.w / 2,
 				y: birdOn.y,
 				size: BIRD_W,
 				label: "The route is at “" + (birdOn.id === HEAD_ID ? head.title : birdOn.node.title) + "”",
 				className: "sky-chain-bird"
-			})
+			}) })
 		]
 	});
 }
@@ -169607,6 +169693,10 @@ function TerminalGrid({ specialPanes }) {
 			}
 		},
 		children: [
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h1", {
+				className: "mf-sr-only",
+				children: "Terminals"
+			}),
 			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(AllOutBanner, {}),
 			booting && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
 				id: "boot-loading",
@@ -178320,7 +178410,7 @@ function JointStart(props) {
 			} }), "Proposed to " + link.peer_name).then((ok) => ok && setOpen(false));
 		},
 		children: [
-			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("h4", {
+			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("h3", {
 				className: "set-subtitle",
 				children: ["Start a joint task with ", link.peer_name]
 			}),
@@ -178916,7 +179006,7 @@ function PeerLinkCard(props) {
 		className: "peer-group peer-group-trust",
 		"aria-label": "Trust",
 		children: [
-			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h5", {
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h4", {
 				className: "peer-group-title",
 				children: "Trust"
 			}),
@@ -179013,7 +179103,7 @@ function PeerLinkCard(props) {
 		className: "peer-group peer-group-share",
 		"aria-label": "Share",
 		children: [
-			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h5", {
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h4", {
 				className: "peer-group-title",
 				children: "Share"
 			}),
@@ -179256,7 +179346,7 @@ function PeerLinkCard(props) {
 		className: "peer-group peer-group-talk",
 		"aria-label": "Talk",
 		children: [
-			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h5", {
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h4", {
 				className: "peer-group-title",
 				children: "Talk"
 			}),
@@ -179618,7 +179708,7 @@ function PeerLinks(_) {
 					className: "peer-action",
 					"data-tour": "people-invite",
 					children: [
-						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h4", {
+						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h3", {
 							className: "set-subtitle",
 							children: "Invite someone"
 						}),
@@ -179664,7 +179754,7 @@ function PeerLinks(_) {
 					className: "peer-action",
 					"data-tour": "people-join",
 					children: [
-						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h4", {
+						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h3", {
 							className: "set-subtitle",
 							children: "Join someone"
 						}),
@@ -179765,7 +179855,7 @@ function PeerLinks(_) {
 			})]
 		}),
 		st && st.links.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
-			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h4", {
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h3", {
 				className: "set-subtitle",
 				children: "People you work with"
 			}),
@@ -194950,7 +195040,7 @@ function SettingsPage({ onOpenSysLogsPane }) {
 				id: "settings-page",
 				className: "set-page",
 				role: "region",
-				"aria-labelledby": "settings-title",
+				"aria-label": "Settings",
 				closeOnBackdrop: false,
 				onClose: closeDialog,
 				children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
@@ -197538,7 +197628,10 @@ function CornerCard() {
 			}),
 			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 				className: "corner-foot",
-				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: armed ? armedFoot(card) : CORNER_FOOT }), more && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+					title: armed ? armedFoot(card) : CORNER_FOOT,
+					children: armed ? armedFoot(card) : CORNER_FOOT
+				}), more && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 					type: "button",
 					className: btnClass("quiet", "sm") + " corner-more",
 					onClick: () => useUi.getState().openDecisions({}),
@@ -202530,7 +202623,7 @@ function cardKey(e) {
 }
 var HEIGHT_EASE_MS = 250;
 function reducedMotion() {
-	return typeof window !== "undefined" && !!window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+	return motionReduced();
 }
 function FirstRun({ initialStep, onStep, onClose, inline }) {
 	const [step, setStep] = (0, import_react.useState)(() => clampStep(initialStep));
@@ -206241,7 +206334,7 @@ function CouldntDoView({ onLeave, target = "", nonce = 0 }) {
 			children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("section", {
 				className: "todo-group cd-group",
 				children: [
-					/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("h3", {
+					/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("h2", {
 						className: "todo-group-head mf-section-label",
 						children: ["Couldn’t do", /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 							className: "todo-count",
@@ -206965,7 +207058,7 @@ function TodoBoard({ parts, listTab = "todo", target, nonce, leave, list: given,
 					className: "todo-group todo-blocking",
 					id: "todo-group-blocking",
 					"aria-labelledby": "todo-group-blocking-h",
-					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("h3", {
+					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("h2", {
 						className: "todo-group-head mf-section-label",
 						id: "todo-group-blocking-h",
 						children: ["Needs you", /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
@@ -206988,7 +207081,7 @@ function TodoBoard({ parts, listTab = "todo", target, nonce, leave, list: given,
 					className: "todo-group",
 					id: "todo-group-ready",
 					"aria-labelledby": "todo-group-ready-h",
-					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("h3", {
+					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("h2", {
 						className: "todo-group-head mf-section-label",
 						id: "todo-group-ready-h",
 						children: ["Ready to check", /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
@@ -208967,7 +209060,7 @@ function ProjectsBody({ data, open }) {
 		}),
 		/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 			className: "rpt-h-row",
-			children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h3", {
+			children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h2", {
 				className: "rpt-h",
 				children: "Merged, by week"
 			}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
@@ -209314,7 +209407,7 @@ function WorkBody({ data, rangeLabel, view, setView, hidden, onHide, onCount, qs
 	const items = data.items || [];
 	if (!items.length) return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("section", {
 		className: "rpt-card",
-		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h3", {
+		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h2", {
 			className: "rpt-h",
 			children: "Nothing recorded yet"
 		}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
@@ -209358,7 +209451,7 @@ function WorkBody({ data, rangeLabel, view, setView, hidden, onHide, onCount, qs
 				]
 			}, k.label))
 		}),
-		/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h3", {
+		/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h2", {
 			className: "rpt-h",
 			children: "Where time to commit goes"
 		}),
@@ -209425,7 +209518,7 @@ function WorkBody({ data, rangeLabel, view, setView, hidden, onHide, onCount, qs
 				})
 			]
 		}),
-		data.advice && data.advice.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h3", {
+		data.advice && data.advice.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h2", {
 			className: "rpt-h",
 			children: "Bottlenecks — what to change"
 		}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("ol", {
@@ -209449,7 +209542,7 @@ function WorkBody({ data, rangeLabel, view, setView, hidden, onHide, onCount, qs
 		})] }),
 		/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 			className: "rpt-h-row",
-			children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h3", {
+			children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h2", {
 				className: "rpt-h",
 				children: "Phases"
 			}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Segment, {
@@ -209473,7 +209566,7 @@ function WorkBody({ data, rangeLabel, view, setView, hidden, onHide, onCount, qs
 			})
 		}),
 		/* @__PURE__ */ (0, import_jsx_runtime.jsx)(TrendCard, { data }),
-		/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h3", {
+		/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h2", {
 			className: "rpt-h",
 			children: "Units of work (" + items.length + ")"
 		}),
@@ -209557,7 +209650,7 @@ function TrendCard({ data }) {
 	const vals = trend.map((w) => w.median_to_commit);
 	if (trend.length < 2 || !vals.some((v) => v !== null && v !== void 0)) return null;
 	const max = Math.max(...vals.filter((v) => v !== null && v !== void 0), 1);
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h3", {
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h2", {
 		className: "rpt-h",
 		children: "Median time to commit, by week"
 	}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("section", {
@@ -209768,7 +209861,7 @@ function SentBackBody({ sb }) {
 				children: SB_ADVICE
 			})]
 		}),
-		(sb.repos || []).length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h3", {
+		(sb.repos || []).length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h2", {
 			className: "rpt-h",
 			children: "Most sent back"
 		}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("section", {
@@ -209800,7 +209893,7 @@ function SentBackBody({ sb }) {
 				]
 			}, r.repo))
 		})] }),
-		(sb.notes || []).length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h3", {
+		(sb.notes || []).length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h2", {
 			className: "rpt-h",
 			children: "In your words, when you sent work back"
 		}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("section", {
@@ -209970,7 +210063,7 @@ function UsageTab() {
 				rangeLabel,
 				only: chosen?.agent || ""
 			}),
-			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h3", {
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h2", {
 				className: "rpt-h",
 				children: "Usage history"
 			}),
@@ -209978,7 +210071,7 @@ function UsageTab() {
 				className: "rpt-card",
 				children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(UsageHistoryBody, { usage })
 			}),
-			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h3", {
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h2", {
 				className: "rpt-h",
 				children: "What scheduled runs cost"
 			}),
@@ -210020,7 +210113,7 @@ function OptimizerBody({ data, rangeLabel, only }) {
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
 		/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 			className: "rpt-h-row",
-			children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h3", {
+			children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h2", {
 				className: "rpt-h",
 				children: "Usage report"
 			}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
@@ -210146,7 +210239,7 @@ function ProviderSections({ p, data, rangeLabel, titled = false }) {
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
 		titled && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 			className: "rpt-h-row rpt-prov-head",
-			children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("h3", {
+			children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("h2", {
 				className: "rpt-h",
 				children: [
 					/* @__PURE__ */ (0, import_jsx_runtime.jsx)(AgentLogo, {
@@ -210175,7 +210268,7 @@ function ProviderSections({ p, data, rangeLabel, titled = false }) {
 		!titled && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Tips, { items: p.advice || [] }),
 		p.mode === "windowed" && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 			className: "rpt-h-row",
-			children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h3", {
+			children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h2", {
 				className: "rpt-h",
 				children: pre + "Window fill"
 			}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
@@ -210197,7 +210290,7 @@ function ProviderSections({ p, data, rangeLabel, titled = false }) {
 				children: "One bar per plan window, at its reset time; height is how much of it was used. The strong bars ran mostly while you were here, the light ones on their own. The outlined bar is the live window."
 			})]
 		})] }),
-		/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h3", {
+		/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h2", {
 			className: "rpt-h",
 			children: pre + "Uptime"
 		}),
@@ -210243,7 +210336,7 @@ function ProviderSections({ p, data, rangeLabel, titled = false }) {
 				})
 			]
 		}),
-		/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h3", {
+		/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h2", {
 			className: "rpt-h",
 			children: pre + "Time split"
 		}),
@@ -210251,7 +210344,7 @@ function ProviderSections({ p, data, rangeLabel, titled = false }) {
 			className: "rpt-card rpt-flush",
 			children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(SplitTable, { split: p.split || {} })
 		}),
-		p.tokens && p.tokens.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h3", {
+		p.tokens && p.tokens.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h2", {
 			className: "rpt-h",
 			children: pre + "Tokens per " + (data.bucket_s >= 3600 ? Math.round(data.bucket_s / 3600) + "h" : Math.round(data.bucket_s / 60) + "m")
 		}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("section", {
@@ -214538,6 +214631,7 @@ publishWindowName();
 installGlobalDropGuards();
 applyStoredAppearance();
 installDensity();
+installReduceMotion(() => useUi.getState().reduceMotion, useUi.subscribe);
 installRepaintTriggers(window, document);
 var popout = isPopoutWindow();
 if (popout) installPopoutWindow();
@@ -214555,4 +214649,4 @@ if (!popout) requestAnimationFrame(() => {
 if (!popout) requestAnimationFrame(() => installPrefsSync());
 if (!popout) requestAnimationFrame(() => installJoinLink());
 //#endregion
-export { nodeById as $, QueryClientContext as $a, tackOnNew as $i, BLOCK_H as $n, intakeFrame as $r, lastRunWords as $t, SkyChain as A, planForSession as Aa, fetchVerifyRepos as Ai, needsYouTitles as An, SKY_DRAWER_KEY as Ar, StopPalette as At, popUndo as B, experimentOn as Ba, patchStopGroup as Bi, startSavedRoute as Bn, clampZoom as Br, editedPlanOf as Bt, runWireIntent as C, moveRefusal as Ca, withLiveFlights as Ci, sharePeerSession as Cn, PALETTE_H as Cr, useClickOrDouble as Ct, useSkyWiring as D, behaviorSummary as Da, flightChip as Di, overlayOpen as Dn, PLACE_GAP as Dr, onShelf as Dt, useNodeMoves as E, windowName as Ea, BehaviorsCard as Ei, onSessionRenamed as En, PALETTE_W as Er, catalogMatch as Et, SaveRouteAsk as F, findPlan as Fa, dropGroup as Fi, HINGE$1 as Fn, ZOOM_MIN as Fr, addedToRouteText as Ft, SKY_TOOLS as G, STOP_MIME as Ga, setIntakeDefault as Gi, findNode as Gn, fillWidth as Gr, groundedIdOf as Gt, undoAction as H, instApi as Ha, savePlan as Hi, birdPerch as Hn, closeSkyWindows as Hr, editorTitle as Ht, StopShelf as I, openBehaviors as Ia, dropStop as Ii, SPRITE_H$1 as In, assignSpots as Ir, buildingRoute as It, deleteFor as J, newStep as Ja, stepDone as Ji, loopStepTo as Jn, fitRoute as Jr, handoffLinks as Jt, addSelection as K, canFixStep as Ka, startFlightOn as Ki, firstStepOf as Kn, firstFit as Kr, groundedKey as Kt, sessionDragData as L, useBehaviorsFocus as La, getIntakeDefault as Li, SPRITE_W$1 as Ln, boundsOf as Lr, chainRunFor as Lt, TileIcon as M, useOutbox as Ma, attachGrounded as Mi, liveBoxParts as Mn, SKY_MARGIN as Mr, ChipRow as Mt, pillAimer as N, effectiveViewMode as Na, controlFlight as Ni, useCancelAsk as Nn, SKY_MODES$1 as Nr, TextField as Nt, useTourHooks as O, nextNeedingYou as Oa, headChip as Oi, reducedMotion$3 as On, QUICK_ADD_SIZE as Or, savedChainLabel as Ot, useChainMenu as P, useUi as Pa, deleteFlight as Pi, Bird as Pn, ZOOM_MAX as Pr, ROUTE_EDITS_KEY as Pt, mergeTargetAt as Q, useQuery as Qa, tackOn as Qi, flightAsk as Qn, inSky as Qr, isRemoveKey as Qt, useShelfPick as R, deriveSessionState as Ra, moveStop as Ri, StopIcon as Rn, catalogFrame as Rr, defaultChanged as Rt, HEAD as S, moveErrorText as Sa, toPlane as Si, fetchPeerSessions as Sn, NOTE_W as Sr, TakeoffDialog as St, useChainRegistry as T, selectSession as Ta, OverflowMenu as Ti, viewTearProps as Tn, PALETTE_MIN as Tr, tinted as Tt, MARQUEE_MIN as U, toast as Ua, saveStop as Ui, collapseGroups as Un, easeOut as Ur, groundedDiagram as Ut, pushUndo as V, api as Va, renameFlight as Vi, atHaltPoint as Vn, clearRightColumn as Vr, editorLabel as Vt, NO_SELECTION as W, PICKED_STARTS_ON as Wa, setHalt as Wi, drawnCanvas as Wn, estimateLine as Wr, groundedFlights as Wt, isStopNode as X, errMsg as Xa, stepRetry as Xi, askOffers as Xn, groundedLanding as Xr, isFreeRun as Xt, gestureFor as Y, toneClass as Ya, stepFix as Yi, sessionDiagram as Yn, fitSelection as Yr, isDefaultEditor as Yt, loadSkyTool as Z, relTime as Za, stepSkip as Zi, askRetries as Zn, grownOver as Zr, isGroundedKey as Zt, withSteps as _, useInstances as _a, skyDrawerOpen as _i, OVERVIEW_EMPTY_ACTION as _n, LINES_LEFT as _r, useWaiting as _t, moveSelectedStops as a, Menu as aa, lodFor as ai, savedWords$1 as an, INTAKE_KEY as ar, screenToPlane as at, SkyWires as b, useTestPlans as ba, spotNear as bi, MODE_CHOICES as bn, NOTE_MAX as br, WorkGroup as bt, legibleFit as c, useSettings as ca, objectFrame as ci, BIRD_LANE as cn, INTAKE_MIN_H as cr, selectionEmpty as ct, orderedPlans as d, queryClient as da, pickThisSession as di, chainGraph as dn, INTAKE_W as dr, undoAt as dt, tackOnParallel as ea, intakeSize as ei, perchWhy as en, require_jsx_runtime as eo, BLOCK_W as er, planeToScreen as et, shelfPlanFor as f, useDevices as fa, pinnedPositions as fi, openConnectGitHub as fn, LANDING_H as fr, openRoutes as ft, stopToOpen as g, useGithubConnected as ga, screenBoxCovers as gi, SkyGuideButton as gn, LANDING_W as gr, openDefaultEditor as gt, optimisticDelete as h, useFlights as ha, sameCamera as hi, SkyGuide as hn, LANDING_MIN as hr, IntakeLane as ht, SkySelectionBar as i, useNow as ia, loadSkyLayout as ii, savedStopOrder as in, GROUNDED_HIDDEN_LINE as ir, saveSkyTool as it, stopTileBoxes as j, planName as ja, DEFAULT_SESSION as ji, useNeedsYou as jn, SKY_GAP as jr, kindName as jt, groupByDevice as k, orphanPlans as ka, askBehaviorsForBranch as ki, registerSkyHost as kn, ROUTE_FIT_MIN as kr, toggleShelf as kt, NEW_ROUTE_STARTS_ON as l, useSettingsModel as la, paletteFrame as li, NODE_H as ln, INTAKE_MIN_W as lr, stopSelection as lt, optimistic as m, useFlightPlans as ma, rightColumn as mi, StateChip$1 as mn, LANDING_MAX as mr, RepoEditor as mt, SkyDrawer as n, tackOnSteps as na, lineLayout as ni, readRouteEdits as nn, require_react as no, FLYWAY_MIME as nr, rectFrom as nt, SkyLine as o, useMenuTrigger as oa, menuSpot as oi, sourcePlanId as on, INTAKE_MAX_H as or, select as ot, StopDialog as p, useFlightKinds as pa, renameSkyLine as pi, TOUR_REVEAL as pn, LANDING_KEY as pr, AddRepoFlow as pt, clickSelect as q, isShown$1 as qa, startGrounded as qi, loopSlotAfter as qn, fitCamera as qr, groundedShown as qt, VisionPicture as r, ungroupStops as ra, linePerched as ri, runChip as rn, __toESM as ro, FULL_DETAIL_LODS as rr, removableBox as rt, atGlance as s, SettingsCtx as sa, nearLines as si, triggerHeadFor as sn, INTAKE_MAX_W as sr, selectLines as st, DrawerBandTab as t, tackOnPlan as ta, lerpCamera as ti, planToSave as tn, require_react_dom as to, CAM_EASE_MS as tr, pruneSelection as tt, inspectorDef as u, Icon as ua, patchSkyLine as ui, PITCH_X as un, INTAKE_OPEN_W as ur, toggleLine as ut, withoutSteps as v, usePeerLinks as va, skyIsNarrow as vi, OVERVIEW_EMPTY_DETAIL as vn, NEW_SESSION_MIME as vr, AutomationSwitch as vt, useChainEntry as w, popOutView as wa, zoomAt as wi, shareableSessions as wn, PALETTE_MAX as wr, NewSessionBlock as wt, handoffWires as x, useUsage as xa, tidySkyLayout as xi, canShare as xn, NOTE_MIN as xr, StopCatalogBody as xt, ChainPanels as y, useSettingsDoc as ya, skyLineTitles as yi, OVERVIEW_EMPTY_LEAD as yn, NOTE_H as yr, HeadAction as yt, popRedo as z, viewPopoutSupported as za, patchStop as zi, prefersReducedMotion$1 as zn, centerOn as zr, defaultStepFor as zt };
+export { nodeById as $, useQuery as $a, tackOn as $i, flightAsk as $n, inSky as $r, lastRunWords as $t, SkyChain as A, orphanPlans as Aa, askBehaviorsForBranch as Ai, needsYouTitles as An, ROUTE_FIT_MIN as Ar, StopPalette as At, popUndo as B, viewPopoutSupported as Ba, patchStop as Bi, watchMotion as Bn, centerOn as Br, editedPlanOf as Bt, runWireIntent as C, moveErrorText as Ca, toPlane as Ci, sharePeerSession as Cn, NOTE_W as Cr, useClickOrDouble as Ct, useSkyWiring as D, windowName as Da, BehaviorsCard as Di, overlayOpen as Dn, PALETTE_W as Dr, onShelf as Dt, useNodeMoves as E, selectSession as Ea, OverflowMenu as Ei, onSessionRenamed as En, PALETTE_MIN as Er, catalogMatch as Et, SaveRouteAsk as F, useUi as Fa, deleteFlight as Fi, HINGE$1 as Fn, ZOOM_MAX as Fr, addedToRouteText as Ft, SKY_TOOLS as G, PICKED_STARTS_ON as Ga, setHalt as Gi, drawnCanvas as Gn, estimateLine as Gr, groundedIdOf as Gt, undoAction as H, api as Ha, renameFlight as Hi, atHaltPoint as Hn, clearRightColumn as Hr, editorTitle as Ht, StopShelf as I, findPlan as Ia, dropGroup as Ii, SPRITE_H$1 as In, ZOOM_MIN as Ir, buildingRoute as It, deleteFor as J, isShown$1 as Ja, startGrounded as Ji, loopSlotAfter as Jn, fitCamera as Jr, handoffLinks as Jt, addSelection as K, STOP_MIME as Ka, setIntakeDefault as Ki, findNode as Kn, fillWidth as Kr, groundedKey as Kt, sessionDragData as L, openBehaviors as La, dropStop as Li, SPRITE_W$1 as Ln, assignSpots as Lr, chainRunFor as Lt, TileIcon as M, planName as Ma, DEFAULT_SESSION as Mi, liveBoxParts as Mn, SKY_GAP as Mr, ChipRow as Mt, pillAimer as N, useOutbox as Na, attachGrounded as Ni, useCancelAsk as Nn, SKY_MARGIN as Nr, TextField as Nt, useTourHooks as O, behaviorSummary as Oa, flightChip as Oi, reducedMotion$3 as On, PLACE_GAP as Or, savedChainLabel as Ot, useChainMenu as P, effectiveViewMode as Pa, controlFlight as Pi, Bird as Pn, SKY_MODES$1 as Pr, ROUTE_EDITS_KEY as Pt, mergeTargetAt as Q, relTime as Qa, stepSkip as Qi, askRetries as Qn, grownOver as Qr, isRemoveKey as Qt, useShelfPick as R, useBehaviorsFocus as Ra, getIntakeDefault as Ri, StopIcon as Rn, boundsOf as Rr, defaultChanged as Rt, HEAD as S, useUsage as Sa, tidySkyLayout as Si, fetchPeerSessions as Sn, NOTE_MIN as Sr, TakeoffDialog as St, useChainRegistry as T, popOutView as Ta, zoomAt as Ti, viewTearProps as Tn, PALETTE_MAX as Tr, tinted as Tt, MARQUEE_MIN as U, instApi as Ua, savePlan as Ui, birdPerch as Un, closeSkyWindows as Ur, groundedDiagram as Ut, pushUndo as V, experimentOn as Va, patchStopGroup as Vi, startSavedRoute as Vn, clampZoom as Vr, editorLabel as Vt, NO_SELECTION as W, toast as Wa, saveStop as Wi, collapseGroups as Wn, easeOut as Wr, groundedFlights as Wt, isStopNode as X, toneClass as Xa, stepFix as Xi, sessionDiagram as Xn, fitSelection as Xr, isFreeRun as Xt, gestureFor as Y, newStep as Ya, stepDone as Yi, loopStepTo as Yn, fitRoute as Yr, isDefaultEditor as Yt, loadSkyTool as Z, errMsg as Za, stepRetry as Zi, askOffers as Zn, groundedLanding as Zr, isGroundedKey as Zt, withSteps as _, useGithubConnected as _a, screenBoxCovers as _i, OVERVIEW_EMPTY_ACTION as _n, LANDING_W as _r, useWaiting as _t, moveSelectedStops as a, useNow as aa, loadSkyLayout as ai, savedWords$1 as an, GROUNDED_HIDDEN_LINE as ar, screenToPlane as at, SkyWires as b, useSettingsDoc as ba, skyLineTitles as bi, MODE_CHOICES as bn, NOTE_H as br, WorkGroup as bt, legibleFit as c, SettingsCtx as ca, nearLines as ci, BIRD_LANE as cn, INTAKE_MAX_W as cr, selectionEmpty as ct, orderedPlans as d, Icon as da, patchSkyLine as di, chainGraph as dn, INTAKE_OPEN_W as dr, undoAt as dt, tackOnNew as ea, intakeFrame as ei, perchWhy as en, QueryClientContext as eo, BLOCK_H as er, planeToScreen as et, shelfPlanFor as f, queryClient as fa, pickThisSession as fi, openConnectGitHub as fn, INTAKE_W as fr, openRoutes as ft, stopToOpen as g, useFlights as ga, sameCamera as gi, SkyGuideButton as gn, LANDING_MIN as gr, openDefaultEditor as gt, optimisticDelete as h, useFlightPlans as ha, rightColumn as hi, SkyGuide as hn, LANDING_MAX as hr, IntakeLane as ht, SkySelectionBar as i, ungroupStops as ia, linePerched as ii, savedStopOrder as in, __toESM as io, FULL_DETAIL_LODS as ir, saveSkyTool as it, stopTileBoxes as j, planForSession as ja, fetchVerifyRepos as ji, useNeedsYou as jn, SKY_DRAWER_KEY as jr, kindName as jt, groupByDevice as k, nextNeedingYou as ka, headChip as ki, registerSkyHost as kn, QUICK_ADD_SIZE as kr, toggleShelf as kt, NEW_ROUTE_STARTS_ON as l, useSettings as la, objectFrame as li, NODE_H as ln, INTAKE_MIN_H as lr, stopSelection as lt, optimistic as m, useFlightKinds as ma, renameSkyLine as mi, StateChip$1 as mn, LANDING_KEY as mr, RepoEditor as mt, SkyDrawer as n, tackOnPlan as na, lerpCamera as ni, readRouteEdits as nn, require_react_dom as no, CAM_EASE_MS as nr, rectFrom as nt, SkyLine as o, Menu as oa, lodFor as oi, sourcePlanId as on, INTAKE_KEY as or, select as ot, StopDialog as p, useDevices as pa, pinnedPositions as pi, TOUR_REVEAL as pn, LANDING_H as pr, AddRepoFlow as pt, clickSelect as q, canFixStep as qa, startFlightOn as qi, firstStepOf as qn, firstFit as qr, groundedShown as qt, VisionPicture as r, tackOnSteps as ra, lineLayout as ri, runChip as rn, require_react as ro, FLYWAY_MIME as rr, removableBox as rt, atGlance as s, useMenuTrigger as sa, menuSpot as si, triggerHeadFor as sn, INTAKE_MAX_H as sr, selectLines as st, DrawerBandTab as t, tackOnParallel as ta, intakeSize as ti, planToSave as tn, require_jsx_runtime as to, BLOCK_W as tr, pruneSelection as tt, inspectorDef as u, useSettingsModel as ua, paletteFrame as ui, PITCH_X as un, INTAKE_MIN_W as ur, toggleLine as ut, withoutSteps as v, useInstances as va, skyDrawerOpen as vi, OVERVIEW_EMPTY_DETAIL as vn, LINES_LEFT as vr, AutomationSwitch as vt, useChainEntry as w, moveRefusal as wa, withLiveFlights as wi, shareableSessions as wn, PALETTE_H as wr, NewSessionBlock as wt, handoffWires as x, useTestPlans as xa, spotNear as xi, canShare as xn, NOTE_MAX as xr, StopCatalogBody as xt, ChainPanels as y, usePeerLinks as ya, skyIsNarrow as yi, OVERVIEW_EMPTY_LEAD as yn, NEW_SESSION_MIME as yr, HeadAction as yt, popRedo as z, deriveSessionState as za, moveStop as zi, prefersReducedMotion$1 as zn, catalogFrame as zr, defaultStepFor as zt };

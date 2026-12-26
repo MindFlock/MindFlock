@@ -223,10 +223,6 @@
     transition: none;
   }
 }
-.reduce-motion .ui-switch,
-.reduce-motion .ui-switch-knob {
-  transition: none;
-}
 
 /* --- Chip: 22 px, radius 4, no box border --------------------------------- */
 .ui-chip {
@@ -779,15 +775,15 @@ button.ui-chip:disabled {
     animation: none;
   }
 }
-.reduce-motion .mf-float {
-  animation: none;
-}
 
 /* --- Menu ----------------------------------------------------------------- */
 .mf-menu {
   padding: var(--s1);
   min-width: 220px;
   max-width: 340px;
+  /* Never taller than the window (placement.ts caps it tighter beside its
+     anchor); the rest scrolls, the active row kept in view (Menu.tsx). */
+  max-height: calc(100vh - 2 * var(--s2));
   overflow-y: auto;
   overscroll-behavior: contain;
 }
@@ -1378,6 +1374,21 @@ button.ui-chip:disabled {
   }
   to {
     transform: scaleX(0);
+  }
+}
+
+/* A narrow window (1280 px at 200 % zoom): a narrower toast, its message
+   two lines at most, so the work under the corner stays readable. */
+@media (max-width: 720px) {
+  .ui-toast {
+    width: 260px;
+  }
+  .ui-toast-msg {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    overflow: hidden;
   }
 }
 
@@ -11536,7 +11547,9 @@ body:has(#topbar):has(.mf-lower-bar) {
   font-size: var(--fs-sm);
   font-weight: var(--fw-regular);
   white-space: nowrap;
-  overflow: hidden;
+  /* Cut sideways only, so its 28 px hit area (styles/base.css) shows. */
+  overflow-x: clip;
+  overflow-y: visible;
   cursor: pointer;
 }
 #setup-chip .fs-chip-words {
@@ -13082,6 +13095,13 @@ body:has(#topbar):has(.mf-lower-bar) {
 }
 .re-row-more {
   margin-right: var(--s2);
+}
+/* The ⋯ meets the row's own button on its left and has its 8 px margin on
+   the right: its 28 px hit area reaches right, never over the row. The
+   pseudo-element is placed from inside the 1 px border. */
+.re-row .re-row-more::before {
+  left: -1px;
+  right: -5px;
 }
 
 /* `+` between rows: a thin gap that shows its button on hover or focus. */
@@ -16511,9 +16531,25 @@ p.dc-muted {
 .dcc-acts .btn {
   max-width: 260px;
   min-width: 0;
-  overflow: hidden;
+  /* Cut sideways only: the 28 px hit area (styles/base.css) reaches above
+     and below the 24 px button. */
+  overflow-x: clip;
+  overflow-y: visible;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+/* The card's ⋯ sits 0 to 2 px above its answers, and the card ends 7 px
+   below them: the ⋯ reaches 4 px up and the answers 4 px down, neither
+   towards the other, so their 28 px hit areas never overlap (SPEC §15.1).
+   A pseudo-element is placed from inside the 1 px border, hence the odd
+   numbers. */
+.dcc .btn.dc-more-btn::before {
+  top: -5px;
+  bottom: -1px;
+}
+.dcc-acts .btn::before {
+  top: -1px;
+  bottom: -5px;
 }
 .dcc-acts .btn.dc-yes-outline {
   border-color: var(--border);
@@ -18912,6 +18948,12 @@ body:has(.mf-bottom-bar) #incoming-page.inc-page {
   overflow: visible;
   font-size: 12.5px;
   color: var(--text);
+}
+
+/* An item of the chain's list beside the tiles (SkyChain.tsx ChainItem):
+ * no box of its own, so what it holds is placed against the chain. */
+.sky-chain-item {
+  display: contents;
 }
 
 .light .sky-chain {
@@ -27461,6 +27503,45 @@ span.acct-grip {
 :root:has(.corner-card[data-place="bottom"]) .ui-toasts {
   bottom: calc(var(--lower-bar-h) + var(--s3) + var(--corner-card-h, 0px) + var(--s2));
 }
+
+/* A narrow window (1280 px at 200 % zoom is 640 px): the card and the toasts
+ * above it leave the work readable. Narrower, a two-line headline, one line
+ * of help (its whole sentence in the tooltip), never taller than the room
+ * between the bars; what does not fit scrolls inside the card. */
+@media (max-width: 720px) {
+  .corner-card {
+    width: 280px;
+    /* One column no wider than the card: the foot's one-line help would
+       otherwise widen it to its full sentence and push the answers off. */
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--s1);
+    padding: var(--s2) var(--s2) var(--s1);
+    max-height: calc(100vh - var(--upper-bar-h) - var(--lower-bar-h) - 2 * var(--s3));
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+  .corner-headline {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    overflow: hidden;
+  }
+  .corner-foot {
+    gap: var(--s2);
+    padding-top: var(--s1);
+  }
+  .corner-foot > span:first-child {
+    flex: 1 1 auto;
+    min-width: 0;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .corner-foot > .btn {
+    flex: none;
+  }
+}
 /* The session chat's floating windows (ChatPanel.tsx). Above the grid and
    the sidebar, under the folder picker (900) and every notice/toast. */
 .chat-dock {
@@ -33118,6 +33199,107 @@ body {
     animation: none;
   }
 }
+
+/* Targets: 28 px at least on the desktop (SPEC §15.1), without changing what
+   is drawn. A control drawn smaller (the 24 px small button, an 18 px row
+   control, a chip) gets an empty ::before that reaches out to 28 px around
+   its centre, never in: `min(0px, …)` leaves a control of 28 px or more as it
+   is. No two hit areas overlap: where neighbours leave less room, the
+   control's own sheet sets --hit (or --hit-x, --hit-y) to what there is, or
+   moves the ::before's edges (placed from inside any border), never under
+   24 px; docs/qa/1.0-a11y.md lists them. Position is set at zero
+   specificity, so a control placed absolutely keeps its own; each control
+   is its own stacking context, so the ::before lies under the control's own
+   content (a field, a label) and over everything outside it. */
+:where(
+    .btn-sm,
+    .ui-chip,
+    .ui-seg-opt,
+    .ui-switch,
+    .infotip-btn,
+    .ui-toast-x,
+    .mf-bar-btn,
+    .tb-item,
+    .tb-brand,
+    .tb-box,
+    .lb-chev,
+    .pane-more,
+    .tile-tab,
+    .acct-chip,
+    .row-status,
+    .row-flock,
+    .row-l2-link,
+    .kill,
+    .row-kebab,
+    .dev-counts,
+    .dev-more,
+    .ob-x,
+    .ob-btn,
+    .setup-chip,
+    .dc-fold,
+    .dc-session,
+    .re-more-toggle,
+    .dc-later
+  ) {
+  position: relative;
+  isolation: isolate;
+}
+:where(
+    .btn-sm,
+    .ui-chip,
+    .ui-seg-opt,
+    .ui-switch,
+    .infotip-btn,
+    .ui-toast-x,
+    .mf-bar-btn,
+    .tb-item,
+    .tb-brand,
+    .tb-box,
+    .lb-chev,
+    .pane-more,
+    .tile-tab,
+    .acct-chip,
+    .row-status,
+    .row-flock,
+    .row-l2-link,
+    .kill,
+    .row-kebab,
+    .dev-counts,
+    .dev-more,
+    .ob-x,
+    .ob-btn,
+    .setup-chip,
+    .dc-fold,
+    .dc-session,
+    .re-more-toggle,
+    .dc-later
+  )::before {
+  content: "";
+  position: absolute;
+  /* Under the control's own content (a field, a label), over the rest. */
+  z-index: -1;
+  top: min(0px, calc((100% - var(--hit-y, var(--hit, 28px))) / 2));
+  bottom: min(0px, calc((100% - var(--hit-y, var(--hit, 28px))) / 2));
+  left: min(0px, calc((100% - var(--hit-x, var(--hit, 28px))) / 2));
+  right: min(0px, calc((100% - var(--hit-x, var(--hit, 28px))) / 2));
+}
+
+/* Reduce motion (SPEC §15.1), one rule for the app's own switch and the
+   system setting: either sets .reduce-motion on <html> (index.html before
+   first paint, lib/motion.ts after), and nothing moves under it. Animations
+   and transitions jump to their end (they still end, so code waiting on
+   animationend or transitionend goes on); scrolls jump. */
+html.reduce-motion,
+html.reduce-motion *,
+html.reduce-motion *::before,
+html.reduce-motion *::after {
+  animation-duration: 0.01ms !important;
+  animation-delay: 0s !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.01ms !important;
+  transition-delay: 0s !important;
+  scroll-behavior: auto !important;
+}
 }
 
 @layer components{
@@ -33926,6 +34108,11 @@ body.narrow .sidebar-resizer {
   flex: 0 0 auto;
   display: inline-flex;
   align-items: center;
+  /* A 28 px wide target (SPEC §15.1) with nothing drawn wider: the numbers
+     keep their place at its right end, the name gives up the room. */
+  box-sizing: border-box;
+  min-width: 28px;
+  justify-content: flex-end;
   gap: 4px;
   font-size: 10.5px;
   color: var(--muted);
@@ -38377,7 +38564,33 @@ button.stagechip.bgchip.bg-stuck:focus-visible {
   line-height: 18px;
   color: var(--muted);
   white-space: nowrap;
-  overflow: hidden;
+  /* Cut sideways only: a Restart or Wake link's 28 px hit area
+     (styles/base.css) reaches above and below the 18 px line. */
+  overflow-x: clip;
+  overflow-y: visible;
+}
+
+/* A row with workers: the status icon sits 2 px above the fold button, so
+   the icon reaches up and the button down (SPEC §15.1, no two hit areas
+   overlap). The icon has 6 px above it in the row: 25 px. */
+.inst:has(.row-flock) .row-status::before {
+  top: -6px;
+  bottom: -1px;
+}
+/* A row's second line ends 4 px above the next row: its links reach 6 px up
+   and 4 px down, not 5 and 5 into the next row. */
+.inst .row-l2-link::before {
+  top: -6px;
+  bottom: -4px;
+}
+.inst .row-flock::before {
+  top: -1px;
+  bottom: -9px;
+}
+/* The row's menu and close buttons sit 2 px apart: 26 px wide each. */
+.inst .row-kebab,
+.inst .kill {
+  --hit-x: 26px;
 }
 
 .inst .row-l2:empty {
@@ -41193,11 +41406,14 @@ button.stagechip.bgchip.bg-stuck:focus-visible {
   transform: rotate(90deg);
 }
 
-/* The ❯ is 13px square: a 24px hit area around it, layout unchanged. */
+/* The ❯ is 14 px square: a 28 px hit area round it (SPEC §15.1), layout
+   unchanged. It sits 4 px below the top of its line, under a route strip's
+   chip, so it reaches 4 px up and 10 px down, into the terminal's padding
+   above its screen. */
 .prompt-pin .prompt-pin-mark::after {
   content: "";
   position: absolute;
-  inset: -6px;
+  inset: -4px -7px -10px;
 }
 
 /* "Task:" — what the pinned line is. */
@@ -48132,7 +48348,9 @@ button.ct-chip:hover {
   align-self: stretch;
   align-items: stretch;
   flex: none;
-  gap: 0;
+  /* Room for each 22 px icon tab's 28 px hit area (styles/base.css), so no
+     two overlap (SPEC §15.1). */
+  gap: 6px;
 }
 
 .pane-head.tile-head .tile-tab-wrap {
@@ -48374,7 +48592,10 @@ button.ct-chip:hover {
   align-items: center;
   gap: var(--s2);
   margin-left: auto;
-  overflow: hidden;
+  /* Cut sideways only: the route chip's 28 px hit area (styles/base.css)
+     reaches above and below its 22 px. */
+  overflow-x: clip;
+  overflow-y: visible;
   font-size: var(--fs-micro);
   color: var(--muted);
 }
@@ -48397,7 +48618,16 @@ button.ct-chip:hover {
   font-size: var(--fs-micro);
   color: var(--muted);
   min-width: 0;
-  overflow: hidden;
+  /* Cut sideways only, so the route chip's hit area shows above it. */
+  overflow-x: clip;
+  overflow-y: visible;
+}
+/* The strip's chip is 22 px between the card above and the pinned prompt
+   below, which starts at its foot: it reaches 3 px up, into the card's
+   empty foot, and not down (25 px; docs/qa/1.0-a11y.md). */
+.tile-route-strip .prs-chip::before {
+  top: -3px;
+  bottom: 0;
 }
 
 /* "Yes → what it does" shows only on the focused tile; the Yes button's
