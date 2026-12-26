@@ -179,7 +179,10 @@ describe("the server decides, not the label (T-179)", () => {
 describe("finding the server's card for a card of the web's own", () => {
   it("the same session and a kind it can be", () => {
     const c = card({ kind: "ready_to_check" });
-    expect(serverKeysFor(c, [served({ kind: "review", yes: { label: "", effect: "", op: "yes", outward: true } })])).toEqual(keys(true));
+    const sc = served({ kind: "review", yes: { label: "", effect: "", op: "yes", outward: true } });
+    // The served card itself rides along: a card to check takes its words
+    // and how far its Yes goes from it (T-177).
+    expect(serverKeysFor(c, [sc])).toEqual({ ...keys(true), served: sc });
   });
   it("never another kind's card for the same session", () => {
     const c = card({ kind: "ready_to_check" });

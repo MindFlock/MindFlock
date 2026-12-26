@@ -124,14 +124,18 @@ FOLLOW_S = 24 * 3600.0
 class ReviewError(Exception):
     """A refused action: HTTP ``status``, a stable ``code``, a sentence."""
 
-    def __init__(self, status: int, code: str, message: str) -> None:
+    def __init__(self, status: int, code: str, message: str, **extra) -> None:
         super().__init__(message)
         self.status = status
         self.code = code
         self.message = message
+        #: More for the caller (a changed carry's new ``far`` and ``words``).
+        self.extra = extra
 
     def body(self) -> dict:
-        return {"error": self.message, "code": self.code}
+        out = {"error": self.message, "code": self.code}
+        out.update(self.extra)
+        return out
 
 
 def _server():
@@ -771,6 +775,9 @@ def _public(card: dict) -> dict:
     out["verdict"] = {k: verdict.get(k) for k in ("state", "at", "note")}
     out["verdict"]["shipping"] = verdict.get("shipping") or None
     out["verdict"]["outcome"] = verdict.get("outcome") or ""
+    # A carry that stopped half way (core.carry): what was done, what is left.
+    half = verdict.get("half")
+    out["verdict"]["half"] = dict(half) if isinstance(half, dict) else None
     out["ahead"] = int(out["ahead"] or 0)
     out["finished_at"] = _num(out["finished_at"])
     out["closed"] = out["closed"] or None
@@ -1020,19 +1027,21 @@ def _on_branch(card: dict) -> str:
 
 
 def ship_block(card: dict, live: bool) -> dict:
-    """``{far, effect}``: how far a Looks good carries this card's work now
-    (the session's Fast-track rung — the record a route's ship stop arms
-    too — or ``""``), and the effect line under the button in words. The
-    same sentence ``GET /api/decisions`` puts under the review Yes."""
+    """``{far, effect, label, rule}``: how far a Looks good carries this
+    card's work now and the words its button says — core.carry's reach,
+    read through ``core.decisions.review_now``, so the To-do card, the
+    Needs you card and the press say and do one thing."""
     from backend.web.core import decisions as _decisions
 
-    title = str(card.get("session") or "")
-    far = _autopilot_depth(title) if live else ""
+    try:
+        r = _decisions.review_now(dict(card, live=live))
+    except Exception:  # noqa: BLE001 — never a card without its words
+        return {"far": "", "effect": NOTHING_SHIPS, "label": "", "rule": ""}
     return {
-        "far": far,
-        "effect": _decisions._lane_effect(
-            far, str(card.get("base") or ""), str(card.get("branch") or "")
-        ),
+        "far": r["far"],
+        "effect": r["effect"],
+        "label": r["label"],
+        "rule": r["rule"],
     }
 
 
@@ -1170,10 +1179,32 @@ async def _reopen(cid: str, card: dict) -> dict:
     return {"card": _public(out), "shipping": None, "detail": "Back on your list."}
 
 
-async def set_verdict(cid: str, verdict, note=None) -> dict:
+#: One press at a time per card: a second press waits, then finds it done.
+_PRESS_LOCKS: Dict[str, asyncio.Lock] = {}
+
+
+def _press_lock(cid: str) -> asyncio.Lock:
+    lock = _PRESS_LOCKS.get(cid)
+    if lock is None:
+        if len(_PRESS_LOCKS) > 512:
+            for k in [k for k, v in _PRESS_LOCKS.items() if not v.locked()]:
+                del _PRESS_LOCKS[k]
+        lock = _PRESS_LOCKS[cid] = asyncio.Lock()
+    return lock
+
+
+async def set_verdict(cid: str, verdict, note=None, far=None, words=None) -> dict:
     """Looks good / Send back / Dismiss → ``{card, shipping, detail}``;
     ``reopen`` takes a Dismiss or a Looks good that shipped nothing back
-    (:func:`_reopen`)."""
+    (:func:`_reopen`).
+
+    A Looks good carries the work as far as core.carry says now, and only
+    if that is what the person saw: ``far`` (and ``words``, ``{label,
+    effect}``) are what the pressed button showed. When how far it goes
+    changed since, nothing is done (409 ``changed``, with the new words); a
+    press that does not say how far is refused when the work would leave
+    this computer (409 ``say_far``). Pressed twice, it is done once: the
+    second press finds the verdict in and answers ``already``."""
     state = VERDICT_ACTIONS.get(str(verdict or ""))
     if state is None:
         raise ValueError(
@@ -1182,25 +1213,63 @@ async def set_verdict(cid: str, verdict, note=None) -> dict:
     if note is not None and not isinstance(note, str):
         raise ValueError("note must be a string")
     note = _clip(note, MAX_NOTE)
+    if state == "looks_good":
+        async with _press_lock(cid):
+            return await _looks_good(cid, far, words, note)
     card = await asyncio.to_thread(_stored, cid)
     if state == "open":
         return await _reopen(cid, card)
+    return await _decide(cid, card, state, note, "")
+
+
+async def _looks_good(cid: str, far, words, note: str = "") -> dict:
+    """The Yes (see :func:`set_verdict`), under the card's press lock."""
+    from backend.web.core import carry as _carry
+    from backend.web.core import decisions as _decisions
+
+    card = await asyncio.to_thread(_stored, cid)
+    if not _is_open(card):
+        verdict = card.get("verdict") or {}
+        return {
+            "card": _public(card),
+            "shipping": verdict.get("shipping") or None,
+            "detail": verdict.get("outcome") or "Already answered.",
+            "already": True,
+        }
     title = str(card.get("session") or "")
     live = title in _server().ENGINE.instances
+    now = await asyncio.to_thread(_decisions.review_now, dict(_public(card), live=live))
+    try:
+        _carry.check_seen(now, far, words)
+    except _carry.CarryError as err:
+        raise ReviewError(err.status, err.code, err.message, **err.extra)
+    depth = str(now.get("far") or "")
     shipping = ""
-    detail = ""
+    if depth:
+        ok, err = await _carry.ship(title, depth)
+        if not ok:
+            raise ReviewError(
+                409,
+                "ship_failed",
+                "Nothing was sent: couldn't %s (%s)" % (_carry.FAR_WORDS[depth], err),
+            )
+        shipping = depth
+        detail = _on_its_way(depth, card)
+        if now.get("half"):
+            detail = "Doing the rest: %s" % _carry.rest_words(now["half"]["rest"])
+    else:
+        detail = NOTHING_SHIPS
+    return await _decide(cid, card, "looks_good", note, shipping, detail)
+
+
+async def _decide(
+    cid: str, card: dict, state: str, note: str, shipping: str, detail: str = ""
+) -> dict:
+    """Record a verdict (and do what Send back does)."""
+    title = str(card.get("session") or "")
+    live = title in _server().ENGINE.instances
     if state == "looks_good":
-        depth = _autopilot_depth(title) if live else ""
-        if depth:
-            ok, err = await _ship(title, depth)
-            if not ok:
-                raise ReviewError(
-                    409, "ship_failed", "Couldn't carry it on (%s): %s" % (depth, err)
-                )
-            shipping = depth
-            detail = _on_its_way(depth, card)
-        else:
-            detail = NOTHING_SHIPS
+        pass  # carried (or not) by _looks_good already
     elif state == "sent_back":
         if not live:
             raise ReviewError(
@@ -1236,6 +1305,18 @@ async def set_verdict(cid: str, verdict, note=None) -> dict:
             # A PR that was open already is "open into", not "opened into".
             "pr_before": str((stored.get("pr") or {}).get("url") or ""),
         }
+        prev = (
+            stored.get("_carried") if isinstance(stored.get("_carried"), dict) else {}
+        )
+        if prev.get("pr_before") is not None and shipping:
+            # Doing the rest of a carry: the PR it opened is its own.
+            stored["verdict"]["pr_before"] = prev["pr_before"]
+        if shipping:
+            stored["_carried"] = {
+                "far": shipping,
+                "at": now,
+                "pr_before": stored["verdict"]["pr_before"],
+            }
         stored["updated_at"] = now
         return ("verdict", cid, "changed")
 
@@ -1480,7 +1561,21 @@ def on_autopilot(title: str, data: dict) -> None:
         return
     box = {"final": False, "line": ""}
 
+    halted = str(data.get("state") or "") == "halted"
+    rec: dict = {}
+    if halted:
+        # What really happened before it stopped (the event leaves out the
+        # commit count): the whole record.
+        try:
+            from backend.web.core import autopilot as _autopilot
+
+            rec = _autopilot.get(title) or {}
+        except Exception:  # noqa: BLE001
+            rec = {}
+
     def fn(data_: dict, now: float):
+        from backend.web.core import carry as _carry
+
         hit = ""
         for cid, card in data_["cards"].items():
             verdict = card.get("verdict") or {}
@@ -1493,6 +1588,34 @@ def on_autopilot(title: str, data: dict) -> None:
             ):
                 continue
             line, final = outcome_line(card, data)
+            if halted:
+                # Half done: say which steps happened, and put the card back
+                # with the rest on its one button (core.carry).
+                far = str(verdict.get("shipping") or "")
+                done = _carry.steps_done(
+                    dict(rec, **{k: v for k, v in data.items() if v}),
+                    str(verdict.get("pr_before") or ""),
+                )
+                rest = _carry.rest_of(far, done)
+                reason = _one_line(data.get("reason") or rec.get("reason"), 200)
+                line = _carry.half_line(done, rest, reason)
+                if rest:
+                    card["verdict"] = dict(
+                        _blank_verdict(),
+                        half={
+                            "far": far,
+                            "done": done,
+                            "rest": rest,
+                            "reason": reason,
+                            "at": now,
+                        },
+                        outcome=line,
+                        outcome_final=True,
+                    )
+                    card["updated_at"] = now
+                    box["line"], box["final"] = line, True
+                    hit = cid
+                    continue
             if not line or (line == verdict.get("outcome") and not final):
                 continue
             verdict["outcome"] = line
@@ -1708,9 +1831,18 @@ def register(router) -> None:
         if not isinstance(body, dict):
             return _err(
                 400,
-                'send {"verdict": "looks_good"|"send_back"|"dismiss"|"reopen", "note"?}',
+                'send {"verdict": "looks_good"|"send_back"|"dismiss"|"reopen", '
+                '"note"?, "far"?, "words"?}',
             )
-        return await _guard(set_verdict(cid, body.get("verdict"), body.get("note")))
+        return await _guard(
+            set_verdict(
+                cid,
+                body.get("verdict"),
+                body.get("note"),
+                far=body.get("far"),
+                words=body.get("words"),
+            )
+        )
 
     @router.post("/review/{cid}/check")
     async def post_check(cid: str) -> JSONResponse:

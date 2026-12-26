@@ -201,13 +201,17 @@ var MindFlockStack = (function () {
   function checksLine(review) {
     var all = review && Array.isArray(review.checks) ? review.checks : [];
     var ran = all.filter(function (c) { return c && (c.passed === true || c.passed === false); });
-    if (!ran.length) return null;
+    // A check still running is never hidden (T-177): "1 still running".
+    var running = all.filter(function (c) { return c && c.running && c.passed !== true && c.passed !== false; }).length;
+    var wait = running ? " \u00b7 " + running + " still running" : "";
+    if (!ran.length) return running ? { text: running === 1 ? "Its check is still running" : running + " checks still running", bad: false, running: true } : null;
     var bad = ran.filter(function (c) { return c.passed === false; });
     if (bad.length) {
       var what = lowerFirst(bad[0].name);
       var lead = ran.length === 1 ? "Its check failed" : bad.length + " of " + ran.length + " checks failed";
-      return { text: what ? lead + ": " + what : lead, bad: true };
+      return { text: (what ? lead + ": " + what : lead) + wait, bad: true };
     }
+    if (running) return { text: ran.length + " passed" + wait, bad: false, running: true };
     return { text: ran.length === 1 ? "Its check passed" : "All " + ran.length + " checks passed", bad: false };
   }
   // "billing-export also changed export_csv.py", or "".
@@ -216,6 +220,29 @@ var MindFlockStack = (function () {
     if (!ov || !ov.path || !Array.isArray(ov.sessions) || !ov.sessions.length) return "";
     var file = str(ov.path).split("/").pop();
     return ov.sessions.map(str).join(", ") + " also changed " + file;
+  }
+  // The five ends in words (backend core.carry FAR_WORDS), for a card served
+  // without its options.
+  var FAR_WORDS = {
+    "": "mark it reviewed", commit: "commit", push: "commit, push",
+    pr: "commit, push, open PR", merge: "commit, push, open PR, merge when green",
+  };
+  // A card to check: how far its one button carries the work, the server's
+  // words (backend core.carry) — { words, rule, pick } (pick: the chip may
+  // be changed here: never on a phone that may only answer), or null.
+  function farLine(card, answerOnly) {
+    var rv = card && card.kind === "review" ? card.review : null;
+    if (!rv || typeof rv.far !== "string" || !card.yes) return null;
+    var opts = Array.isArray(rv.far_options) ? rv.far_options : [];
+    var hit = opts.filter(function (o) { return o && o.id === rv.far; })[0];
+    return { words: hit ? str(hit.label) : (has(FAR_WORDS, rv.far) ? FAR_WORDS[rv.far] : rv.far), rule: str(rv.far_rule), pick: !answerOnly && opts.length > 0 };
+  }
+  // What a Looks good press sends with it: how far its button said, and
+  // its words. The server does exactly that or nothing (409 "changed").
+  function seenBody(card, op) {
+    var rv = card && card.kind === "review" ? card.review : null;
+    if (!rv || typeof rv.far !== "string" || !card.yes || str(card.yes.op) !== str(op)) return {};
+    return { far: rv.far, words: { label: str(card.yes.label), effect: str(card.yes.effect) } };
   }
   // What goes along with a send-back by itself (addons/todo/review.py adds
   // the failed checks to the note): the chips under "Also sent:".
@@ -574,6 +601,24 @@ var MindFlockStack = (function () {
       }
       card.appendChild(rv);
     }
+    var fl = farLine(c, S.answerOnly);
+    if (fl) {
+      var far = el("p", "v1s-far");
+      far.appendChild(document.createTextNode("How far it goes: "));
+      if (fl.pick) {
+        var chip = el("button", "v1s-far-chip", fl.words);
+        chip.type = "button";
+        chip.disabled = !!S.busy;
+        chip.setAttribute("aria-label", "How far it goes: " + fl.words + ". Change it for this card");
+        chip.appendChild(icon("chev-d", 12));
+        chip.addEventListener("click", function () { farSheet(c); });
+        far.appendChild(chip);
+      } else {
+        far.appendChild(el("b", "", fl.words));
+      }
+      if (fl.rule) far.appendChild(el("span", "v1s-far-rule", " \u00b7 " + fl.rule));
+      card.appendChild(far);
+    }
     var folds = Array.isArray(c.folds) ? c.folds : [];
     if (folds.length) {
       var row = el("div", "v1s-folds");
@@ -737,7 +782,9 @@ var MindFlockStack = (function () {
     S.busy = c.id;
     S.say = null;
     paint(true);
-    var init = { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(note ? { note: note } : {}) };
+    var body = seenBody(c, op);
+    if (note) body.note = note;
+    var init = { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) };
     fetch("/api/decisions/" + encodeURIComponent(str(c.id)) + "/" + encodeURIComponent(op), init)
       .then(function (r) { return r.json().catch(function () { return {}; }).then(function (j) { return { status: r.status, j: j || {} }; }); })
       .catch(function () { return { status: 0, j: {} }; })
@@ -771,6 +818,9 @@ var MindFlockStack = (function () {
         S.say = { id: c.id, text: res.status === 0 ? "Couldn't reach your computer. Nothing was sent." : (why || "That did not go through.") };
         if (S.sheet && S.sheet.id === c.id) sheetError(S.say.text);
         paint(true);
+        // How far it goes changed since the card was drawn: nothing was
+        // sent; the card is read again so its button says the new words.
+        if (res.status === 409 && (j.code === "changed" || j.code === "say_far")) read();
       });
   }
   // An outward Yes after a swipe: the button is lit and named; a tap sends.
@@ -891,6 +941,53 @@ var MindFlockStack = (function () {
     try { ta.focus({ preventScroll: true }); } catch (e) { ta.focus(); }
   }
 
+  // How far it goes, for this card only: the five ends (POST
+  // /api/carry/cards/<id>); the project's rule is set on the computer.
+  function farSheet(c) {
+    var rv = c && c.review;
+    if (!rv || S.answerOnly) return;
+    var sh = openSheet(c.id, "more", "How far it goes");
+    sh.appendChild(el("b", "v1s-sh-title", "How far it goes, for this card only"));
+    (rv.far_options || []).forEach(function (o) {
+      var b = el("button", "v1s-sh-row-btn" + (o.id === rv.far ? " v1s-on" : ""), str(o.label));
+      b.type = "button";
+      if (o.id === rv.far) b.setAttribute("aria-current", "true");
+      b.addEventListener("click", function () { pickFar(c, o.id); });
+      sh.appendChild(b);
+    });
+    if (rv.project_name) sh.appendChild(el("p", "v1s-computer", "To change " + str(rv.project_name) + "\u2019s rule, use Settings on your computer."));
+    sh.appendChild(el("p", "v1s-err"));
+    var row = el("div", "v1s-sh-row");
+    var cancel = el("button", "v1s-sh-btn", "Cancel");
+    cancel.type = "button";
+    cancel.addEventListener("click", function () { closeSheet(); });
+    row.appendChild(el("span", "v1s-grow"));
+    row.appendChild(cancel);
+    sh.appendChild(row);
+  }
+  function pickFar(c, far) {
+    if (S.busy) return;
+    if (far === c.review.far) { closeSheet(); return; }
+    S.busy = c.id;
+    var init = { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ far: far }) };
+    fetch("/api/carry/cards/" + encodeURIComponent(str(c.id)), init)
+      .then(function (r) { return r.json().catch(function () { return {}; }).then(function (j) { return { status: r.status, j: j || {} }; }); })
+      .catch(function () { return { status: 0, j: {} }; })
+      .then(function (res) {
+        S.busy = "";
+        var j = res.j;
+        if (res.status >= 200 && res.status < 300 && j.card) {
+          // The card with its new words, in place: the button says them now.
+          S.body = Object.assign({}, S.body, { cards: cards().map(function (x) { return x.id === c.id ? j.card : x; }) });
+          S.id = j.card.id;
+          closeSheet(true);
+          paint(true);
+          return;
+        }
+        sheetError(res.status === 0 ? "Couldn't reach your computer. Nothing changed." : (str(j.error) || "That did not go through."));
+      });
+  }
+
   // ⋯: the card's other answers (what this phone may press), and Open session.
   function extrasSheet(c) {
     var f = face(c, S.answerOnly);
@@ -1005,7 +1102,7 @@ var MindFlockStack = (function () {
     mount: mount, open: open, close: close,
     isOpen: function () { return S.isOpen; },
     // the pure rules, for the tests
-    face: face, swipe: swipe, act: act, hint: hint, checksLine: checksLine, overlapLine: overlapLine,
+    face: face, swipe: swipe, act: act, hint: hint, checksLine: checksLine, overlapLine: overlapLine, farLine: farLine, seenBody: seenBody,
     alsoSent: alsoSent, noteAsk: noteAsk, nextAfter: nextAfter, counter: counter, sameSession: sameSession,
     parseDiff: parseDiff, safeUrl: safeUrl, opAllowed: opAllowed, word: word, lookAtText: lookAtText, linkCard: linkCard,
     ANSWER_ONLY_OPS: ANSWER_ONLY_OPS, NOTE_ASKS: NOTE_ASKS, NOTE_ASK: NOTE_ASK, SWIPE_PX: SWIPE_PX,
