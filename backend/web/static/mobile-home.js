@@ -479,7 +479,10 @@ var MindFlockHome = (function () {
     var yl = yourList();
     if (yl) list.appendChild(yl);
     group(list, "Working" /*w:state.working*/, working);
-    group(list, "Waiting to start", waiting);
+    // With them, the starts waiting to hear from another computer whether it
+    // began them (mobile-work.js): each opens to its Start it here.
+    var N0 = work();
+    group(list, "Waiting to start", waiting, N0 && typeof N0.starts === "function" ? N0.starts() : null);
     group(list, "Quiet", quiet);
     // T-092: Notices (a session that moved to another computer, sessions that
     // continued on another account), mobile-work.js's group.
@@ -490,7 +493,8 @@ var MindFlockHome = (function () {
   function work() { return typeof window !== "undefined" ? window.MindFlockWork : null; }
   function noticesSig() {
     var N = work();
-    return N && typeof N.noticesSig === "function" ? N.noticesSig() : "";
+    return (N && typeof N.noticesSig === "function" ? N.noticesSig() : "") +
+      (N && typeof N.startsSig === "function" ? N.startsSig() : "");
   }
 
   function paintHead(need, working, routes, incoming) {
@@ -586,12 +590,14 @@ var MindFlockHome = (function () {
     hook("listInto")(box);
   }
 
-  function group(list, head, rows) {
-    if (!rows.length) return;
+  function group(list, head, rows, more) {
+    more = more || [];
+    if (!rows.length && !more.length) return;
     var sec = el("section", "v1-group");
     var h = el("h2", "v1-group-head", head);
     sec.appendChild(h);
     rows.forEach(function (r) { sec.appendChild(row(r)); });
+    more.forEach(function (n) { sec.appendChild(n); });
     list.appendChild(sec);
   }
 

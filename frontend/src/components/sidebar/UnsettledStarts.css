@@ -1,0 +1,16 @@
+/* A start another computer never confirmed (UnsettledStarts.tsx): a row like
+   every other, with nothing to select or open, so the pointer says the
+   click opens its card. Its card is the row card of SidebarRow.css. */
+
+.inst.unsettled-start .inst-row {
+  cursor: pointer;
+}
+
+/* The task in the card: at most three lines. */
+.inst .row-card .unsettled-task {
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}

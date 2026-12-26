@@ -41,6 +41,7 @@ var MindFlockWork = (function () {
   var DECISIONS_MS = 5000;   // the session's card, while its page is open
   var FLIGHT_MS = 15000;     // the route's stops, at least this often
   var MOVES_MS = 20000;      // the moves list, for Home's notices
+  var STARTS_MS = 30000;     // the starts waiting to hear from another computer
   var NOTICE_S = 24 * 3600;  // a notice stays a day
   var DEST_MS = 400;         // the "+" box asks where a task could go
 
@@ -242,6 +243,25 @@ var MindFlockWork = (function () {
   var MOVED_WHY = { memory: " to free memory", cpu: " to free CPU", short: " to free memory and CPU", you: "" };
   // The last part of a namespaced title "mac-mini::docs-search".
   function bare(title) { title = str(title); var k = title.indexOf("::"); return k >= 0 ? title.slice(k + 2) : title; }
+
+  // Starts waiting to hear from another computer (GET /api/placement/unsettled):
+  // a start sent to a computer that never answered whether it began it. The
+  // same words as the computer's sidebar (frontend UnsettledStarts.tsx):
+  // the server's own sentence, and what Start it here does, both ways.
+  function startRows(items) {
+    return (Array.isArray(items) ? items : []).filter(function (it) { return it && it.id; }).map(function (it) {
+      var who = str(it.label).trim() || str(it.device).trim() || "the other computer";
+      var name = str(it.name).trim() || bare(it.title) || str(it.task).trim() || "This start";
+      var line = str(it.sentence).trim() || "Waiting to hear from " + who + " whether it started this";
+      var both = it.state === "here"
+        ? "Start it here tries it on this computer again."
+        : "Start it here starts it on this computer now, and " + who + " is told to cancel it. If " + who +
+          " had already started it, it runs on both computers: close the one you don\u2019t need.";
+      var task = str(it.task).trim();
+      return { id: str(it.id), name: name, computer: who, line: line, both: both, task: task === name ? "" : task,
+        here: (it.actions || []).indexOf("here") >= 0 };
+    });
+  }
   function deviceOf(row) { var t = str(row && row.title); return str(row && row.device) || (t.indexOf("::") > 0 ? t.slice(0, t.indexOf("::")) : ""); }
   // One computer under two of its names ("ethans-mac-mini.local" and the
   // tailnet's "ethans-mac-mini"): the first label, in any case. here: the
@@ -371,6 +391,7 @@ var MindFlockWork = (function () {
     flight: null, flightId: "", flightSig: "", flightAt: 0, flightBusy: false, flightOk: true,
     busy: "", say: null, noteFor: "", sheet: null,
     moves: null, movesAt: 0, movesBusy: false, movesOk: true, notes: {}, noteBusy: {},
+    starts: null, startsAt: 0, startsBusy: false, startsOk: true, startOpen: "", startBusy: {}, startErr: {},
     frames: [], sock: null, sockBackoff: 2000, noticeSig: "",
     nw: null, dest: null, destSeq: 0, destTimer: null, nwBusy: false,
   };
@@ -529,6 +550,8 @@ var MindFlockWork = (function () {
     // The moves list only for a phone that may do more than answer (the gate
     // refuses it the read, and its Bring back).
     if (!S.title && S.answerOnly === false && S.movesOk && !S.movesBusy && (force || now - S.movesAt > MOVES_MS)) readMoves();
+    // Likewise the starts waiting to hear from another computer, and their Start it here.
+    if (!S.title && S.answerOnly === false && S.startsOk && !S.startsBusy && (force || now - S.startsAt > STARTS_MS)) readStarts();
   }
   function readDecisions() {
     S.decBusy = true;
@@ -987,8 +1010,84 @@ var MindFlockWork = (function () {
       readMoves();
     });
   }
+  // ---- Home's starts waiting to hear from another computer -------------------------
+  function readStarts() {
+    S.startsBusy = true;
+    call("GET", "/api/placement/unsettled").then(function (res) {
+      S.startsBusy = false;
+      S.startsAt = Date.now();
+      if (res.status === 401 || res.status === 403) { S.startsOk = false; S.starts = null; changed(); return; }
+      if (res.status !== 200 || !Array.isArray(res.j.items)) return;
+      S.starts = res.j.items;
+      changed();
+    });
+  }
+  function startList() { return S.startsOk && S.answerOnly === false ? startRows(S.starts) : []; }
+  function startsSig() {
+    return JSON.stringify([startList(), S.startOpen, S.startBusy, S.startErr]);
+  }
+  // mobile-home.js asks, as it paints Home: one row per start, for its
+  // Waiting to start group. A tap opens what Start it here does under it.
+  function starts() {
+    return startList().map(function (r) {
+      var box = el("div", "wk-start");
+      box.setAttribute("data-unsettled", r.id);
+      var open = S.startOpen === r.id;
+      var b = el("div", "v1-row wk-start-row");
+      b.setAttribute("role", "button");
+      b.setAttribute("tabindex", "0");
+      b.setAttribute("aria-expanded", open ? "true" : "false");
+      b.setAttribute("aria-label", r.name + ": " + r.line);
+      var st = el("span", "v1-st");
+      st.appendChild(icon("st-waiting", 18));
+      b.appendChild(st);
+      b.appendChild(el("span", "v1-name", r.name));
+      b.appendChild(el("span", "v1-dots"));
+      b.appendChild(el("span", "v1-line", r.line));
+      var flip = function () { S.startOpen = open ? "" : r.id; changed(); };
+      b.addEventListener("click", flip);
+      b.addEventListener("keydown", function (e) {
+        if (e.key === "Enter" || e.key === " ") { e.preventDefault(); flip(); }
+      });
+      box.appendChild(b);
+      if (open) {
+        var more = el("div", "wk-start-more");
+        if (r.task) more.appendChild(el("p", "wk-start-task", r.task));
+        more.appendChild(el("p", "wk-start-both", r.both));
+        if (S.startErr[r.id]) more.appendChild(el("p", "wk-notice-err", S.startErr[r.id]));
+        if (r.here) {
+          var go = button("wk-qbtn", S.startBusy[r.id] ? "Starting\u2026" : "Start it here", function () { startHere(r); });
+          go.disabled = !!S.startBusy[r.id];
+          more.appendChild(go);
+        }
+        box.appendChild(more);
+      }
+      return box;
+    });
+  }
+  // Start it here: the server starts it on this computer and tells the other
+  // to cancel; the new session comes in with the next session list.
+  function startHere(r) {
+    if (S.startBusy[r.id]) return;
+    S.startBusy[r.id] = true;
+    delete S.startErr[r.id];
+    changed();
+    call("POST", "/api/placement/unsettled/" + enc(r.id) + "/here", {}).then(function (res) {
+      delete S.startBusy[r.id];
+      if (res.status >= 200 && res.status < 300) {
+        S.starts = (S.starts || []).filter(function (it) { return str(it.id) !== r.id; });
+        if (S.startOpen === r.id) S.startOpen = "";
+      } else {
+        var why = str(res.j.error);
+        S.startErr[r.id] = res.status === 0 ? "Couldn\u2019t reach your computer. Nothing started." :
+          "Couldn\u2019t start it here: " + (why || "your computer said no");
+      }
+      changed();
+      readStarts();
+    });
+  }
   function changed() {
-    var sig = noticesSig();
+    var sig = noticesSig() + startsSig();
     if (sig === S.noticeSig) return;
     S.noticeSig = sig;
     var h = H();
@@ -1269,10 +1368,16 @@ var MindFlockWork = (function () {
     "@media (max-height: 700px) { html.v1 #app.flock[data-screen=\"session\"]:not(.full) > #wk-session:not([hidden]) { max-height: 56vh; } .wk-card { padding: var(--s2) var(--s3); gap: 6px; margin-bottom: var(--s2); } .wk-btn { min-height: 44px; } .wk-btn:not(.wk-out) .wk-eff { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; } .wk-look { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; } .wk-line-head { margin-bottom: var(--s1); } }",
     ".wk-notice { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: var(--s2) var(--s3); padding: var(--s2) var(--s2); border-radius: var(--r8); color: var(--muted); }",
     ".wk-notice-body { display: grid; gap: 2px; min-width: 0; } .wk-notice-text { font-size: var(--fs-md); color: var(--text); overflow-wrap: anywhere; } .wk-notice-err { font-size: var(--fs-sm); color: var(--danger-text); }",
+    // A start waiting to hear from another computer: its row, and under it
+    // when tapped, what Start it here does and the button.
+    ".wk-start { margin: 0 0 var(--s2); } .wk-start > .wk-start-row { margin: 0; } .wk-start-row[aria-expanded=\"true\"] { border-bottom-left-radius: 0; border-bottom-right-radius: 0; } .wk-start-row[aria-expanded=\"true\"] .v1-line { white-space: normal; }",
+    ".wk-start-more { display: grid; justify-items: start; gap: var(--s2); padding: 0 var(--s3) var(--s3) calc(18px + 2 * var(--s3)); border-radius: 0 0 var(--r12) var(--r12); background: var(--panel); }",
+    ".wk-start-more p { margin: 0; font-size: var(--fs-sm); color: var(--muted); overflow-wrap: anywhere; } .wk-start-more .wk-start-task { color: var(--text); }",
   ].join("\n");
 
   return {
     mount: mount, session: session, openNew: openNew, closeNew: closeNew, notices: notices, noticesSig: noticesSig,
+    starts: starts, startsSig: startsSig,
     tick: tick,
     // This phone's rights (T-154): null until known, then true when it may
     // only answer; whenPhone(fn) calls fn(answerOnly) once they are known.
@@ -1281,7 +1386,7 @@ var MindFlockWork = (function () {
     // the pure rules, for the tests
     lineOfFlight: lineOfFlight, lineOfRow: lineOfRow, stepWord: stepWord, sentence: sentence, stopActions: stopActions,
     stopGlyph: stopGlyph, foldTone: foldTone, moveNotices: moveNotices, moveOf: moveOf, sameComputer: sameComputer, switchNotices: switchNotices,
-    clock: clock, taskLines: taskLines, addressed: addressed, plan: plan, STOP_GLYPHS: STOP_GLYPHS,
+    clock: clock, taskLines: taskLines, addressed: addressed, plan: plan, startRows: startRows, STOP_GLYPHS: STOP_GLYPHS,
   };
 })();
 

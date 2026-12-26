@@ -412,6 +412,8 @@ def test_what_an_answer_only_phone_is_refused_the_page_does_not_offer():
         ("POST", "/api/work/destinations"),
         ("GET", "/api/placement/moves"),
         ("POST", "/api/placement/moves/m1/undo"),
+        ("GET", "/api/placement/unsettled"),
+        ("POST", "/api/placement/unsettled/p1/here"),
         ("GET", "/api/flights/f1"),
         ("POST", "/api/instances/flaky-ci/route/retry"),
     ):
@@ -495,3 +497,70 @@ def test_the_words_are_the_tables():
         "Save as an idea",
     ):
         assert word in src, word
+
+
+# ---- starts waiting to hear from another computer (GET /api/placement/unsettled)
+
+
+@needs_node
+def test_a_waiting_start_says_who_is_awaited_and_what_start_it_here_does():
+    rows = run(
+        "W.startRows(%s)"
+        % json.dumps(
+            [
+                {
+                    "id": "p1",
+                    "device": "mac-mini-7f3a",
+                    "label": "mac-mini",
+                    "name": "fix-login",
+                    "task": "Fix the login loop",
+                    "state": "unknown",
+                    "sentence": "Waiting to hear from mac-mini whether it started this",
+                    "actions": ["here"],
+                },
+                # Tried here already: the line falls back, the button retries.
+                {
+                    "id": "p2",
+                    "device": "work-pc-21c0",
+                    "state": "here",
+                    "actions": ["here"],
+                },
+                {"name": "no id"},
+            ]
+        )
+    )
+    assert [r["id"] for r in rows] == ["p1", "p2"]
+    a, b = rows
+    assert a["name"] == "fix-login" and a["task"] == "Fix the login loop" and a["here"]
+    assert a["line"] == "Waiting to hear from mac-mini whether it started this"
+    assert a["both"] == (
+        "Start it here starts it on this computer now, and mac-mini is told to "
+        "cancel it. If mac-mini had already started it, it runs on both computers: "
+        "close the one you don\u2019t need."
+    )
+    assert b["line"] == "Waiting to hear from work-pc-21c0 whether it started this"
+    assert b["both"] == "Start it here tries it on this computer again."
+    # The words on screen say computer, never device.
+    assert "device" not in json.dumps(
+        [{k: v for k, v in r.items() if k != "id"} for r in rows]
+    ).replace("work-pc", "")
+
+
+def test_home_draws_the_waiting_starts_in_waiting_to_start():
+    home = HOME.read_text()
+    paint = home[
+        home.index("  function paint(m, force) {") : home.index("  function paintHead(")
+    ]
+    assert (
+        'group(list, "Waiting to start", waiting, N0 && typeof N0.starts === "function" ? N0.starts() : null);'
+        in paint
+    )
+    # Home repaints when they change.
+    assert "N.startsSig()" in home
+    work = WORK.read_text()
+    tick = work[
+        work.index("  function tick(force) {") : work.index("  function readDecisions(")
+    ]
+    # Read only by a phone that may do more than answer (the gate refuses the rest).
+    assert "S.answerOnly === false && S.startsOk" in tick
+    assert '"/api/placement/unsettled/" + enc(r.id) + "/here"' in work
