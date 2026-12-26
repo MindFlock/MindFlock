@@ -463,7 +463,26 @@ def test_provider_login_uses_the_staged_command(tmp_path, monkeypatch):
 # --------------------------------------------------------------------------- #
 # limit swap
 # --------------------------------------------------------------------------- #
-def test_limit_swap_mode_defaults_off_and_validates():
+def test_limit_swap_mode_reads_the_pool_default_and_validates(tmp_path):
+    # Unset reads what pools with no on_limit of their own do
+    # (auth_profiles.pool): with no pool yet, "auto" (a new pool switches)...
+    assert ph.limit_swap_mode() == "auto"
+    # ...and over an updater's pool of two, which waits, "off", never "auto".
+    S.settings_path().parent.mkdir(parents=True, exist_ok=True)
+    S.settings_path().write_text(
+        json.dumps(
+            {
+                "auth_profiles": {
+                    "profiles": [
+                        dict(id=n, kind="account", config_dir=str(tmp_path / n))
+                        for n in ("a", "b")
+                    ]
+                }
+            }
+        )
+    )
+    S.invalidate()
+    assert ap.pool("claude")["on_limit"] == "wait"
     assert ph.limit_swap_mode() == "off"
     ph.set_limit_swap_mode("ask")
     assert ph.limit_swap_mode() == "ask"
@@ -572,7 +591,7 @@ def test_accounts_api_reports_and_saves(tmp_path, _home, monkeypatch):
     assert set(r["profiles"]) == {"work"}
     w = r["profiles"]["work"]
     assert w["copied_login_with"] == ["your own login (~/.claude)"]
-    assert w["share_history"] is True and r["limit_swap"] == "off"
+    assert w["share_history"] is True and r["limit_swap"] == "auto"
     states = {e["name"]: e["state"] for e in w["entries"]}
     assert states["skills"] == "pending" and states["projects"] == "pending"
     assert "rt-real" not in json.dumps(r)

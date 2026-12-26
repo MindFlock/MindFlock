@@ -728,6 +728,8 @@ from backend.web.core.queue_driver import (
     _drain_prompt_queues,
     _human_at_keys,
     gate_full_reason as _queue_gate_full_reason,
+    wait_why as _queue_wait_why,
+    wait_since as _queue_wait_since,
     _idle_settled,
     _limited_titles,
     _live_limit_reset,
@@ -870,6 +872,24 @@ async def lifespan(app: FastAPI):
         await asyncio.to_thread(pathenv.ensure_enriched)
     except Exception:  # noqa: BLE001 — PATH repair must never block startup
         pass
+    # A $CLAUDE_CONFIG_DIR / $CODEX_HOME naming an account's folder (a server
+    # started inside a session on that account) leaves this environment
+    # before anything is launched, so own-login sessions run in the own home
+    # (profile_home.settle_inherited_homes). Not under pytest.
+    if not _restart._under_pytest():
+        try:
+            from backend.providers import profile_home as _ph
+
+            for var, path in _ph.settle_inherited_homes().items():
+                if log.WarningLog is not None:
+                    log.WarningLog.Printf(
+                        "%s=%s names an account's folder: own-login sessions "
+                        "use the CLI's default home; history is not shared",
+                        var,
+                        path,
+                    )
+        except Exception:  # noqa: BLE001 — never block startup
+            pass
     # Give the event bus the server loop so user shell hooks (B3) can be
     # spawned fire-and-forget even when emit() happens on a worker thread.
     _events.BUS.set_loop(asyncio.get_running_loop())
@@ -1238,6 +1258,12 @@ async def lifespan(app: FastAPI):
 
     if _marker_sweep.enabled():
         _register_task(_marker_sweep.run_loop(sys.modules[__name__]))
+    # Shared conversation history that waits for a session to let go of an
+    # account (core.history_sweep): retried every minute. Off under pytest.
+    from backend.web.core import history_sweep as _history_sweep
+
+    if _history_sweep.enabled():
+        _register_task(_history_sweep.run_loop(sys.modules[__name__]))
     # Leftover worktrees (core.worktree_gc_driver): per cleanup.mode, collect
     # the provably safe ones (auto) or say once that there is space to
     # reclaim (ask, the default). Rare, on the ticks' pool; off under pytest.
@@ -2391,6 +2417,10 @@ def _queue_summary(title: str, queues: dict) -> dict:
     waiting = _queue_gate_full_reason(title)
     if waiting:
         out["waiting"] = waiting
+        # "memory" while pausing new turns holds it (core.turn_pause).
+        if _queue_wait_why(title):
+            out["waits"] = _queue_wait_why(title)
+            out["waits_since"] = _queue_wait_since(title)
     # The newest send MindFlock could not confirm (core.send_outcome).
     out.update(_send_outcome.row_fields(title))
     return out
@@ -9292,11 +9322,14 @@ _SEND_WAKING = "It was asleep — waking it now; send again in a few seconds"
 _HUB_NOHUB = contextvars.ContextVar("hub_nohub", default=False)
 
 
-def _say_kw(say: bool) -> dict:
+def _say_kw(say: bool, person: bool = False) -> dict:
     """``enqueue``'s ``say`` keyword, passed only when true: a queued text
     asks for a spoken reply only when its ``/send`` did. (And ``nohub`` when
-    :data:`_HUB_NOHUB` says the sender may not use the hub.)"""
+    :data:`_HUB_NOHUB` says the sender may not use the hub; ``person`` for a
+    person's own ``/send``, which pausing new turns never holds.)"""
     kw = {"say": True} if say else {}
+    if person:
+        kw["person"] = True
     if _HUB_NOHUB.get():
         kw["nohub"] = True
     return kw
@@ -9343,7 +9376,15 @@ def _deliver_to_sleeper(
     if not submit or _prompt_queue.get_state(title)["loop"]:
         return False, err if waiting else _SEND_WAKING
     try:
-        _prompt_queue.enqueue(title, text, index=0 if boot else None, **_say_kw(say))
+        _prompt_queue.enqueue(
+            title,
+            text,
+            index=0 if boot else None,
+            # A person's text goes first, but after a line that carries the
+            # conversation on (a summary, a first task prompt).
+            behind_carries=bool(boot),
+            **_say_kw(say, person=boot and not auto),
+        )
     except ValueError as qerr:
         return False, str(qerr)
     _emit_queue_changed(title)
@@ -9411,7 +9452,7 @@ def _deliver_to_agent(
         if not submit or not str(text or "").strip():
             return False, HELD_REFUSED
         try:
-            _prompt_queue.enqueue(title, text, **_say_kw(say))
+            _prompt_queue.enqueue(title, text, **_say_kw(say, person=boot and not auto))
         except ValueError as err:
             return False, str(err)
         _emit_queue_changed(title)
@@ -9439,7 +9480,7 @@ def _deliver_to_agent(
                 if not submit:
                     return False, _SEND_IN_DIALOG
                 try:
-                    _prompt_queue.enqueue(title, text, **_say_kw(say))
+                    _prompt_queue.enqueue(title, text, **_say_kw(say, person=not auto))
                 except ValueError as err:
                     return False, str(err)
                 _emit_queue_changed(title)
@@ -10143,6 +10184,11 @@ def _queue_state_json(title: str) -> dict:
         # Why the queue can't relaunch its agent ("" = nothing holds it): the
         # launch gate's own queue is full (core.queue_driver).
         "waiting": _queue_gate_full_reason(title),
+        # "memory" while pausing new turns holds it (core.turn_pause), else "".
+        "waits": _queue_wait_why(title),
+        # When it began waiting (epoch, kept across a restart), else null:
+        # the screen counts "· 12 min" on by itself.
+        "waits_since": _queue_wait_since(title),
         # {"via", "at", "text"} of the newest send that was never seen in the
         # input box (core.send_outcome), or null.
         "unconfirmed": _send_outcome.row_fields(title).get("unconfirmed"),
@@ -11824,6 +11870,11 @@ async def set_instance_profile(title: str, payload: dict) -> JSONResponse:
     first swap to an identity has nothing to restore and starts fresh
     (``resumed`` in the response says which). The worktree, shell pane and diff
     state are untouched.
+
+    ``"keep_thread": true`` keeps the current conversation instead (the
+    switch at a usage limit, core.limit_switch: the next account can read
+    it); ``"fresh_thread": true`` starts a new one, and restarts the agent
+    even when the account is unchanged.
     """
     moving = _moving_refusal(title)  # moving between devices: wait for it
     if moving is not None:
@@ -11836,6 +11887,13 @@ async def set_instance_profile(title: str, payload: dict) -> JSONResponse:
     perr = _profile_id_error(profile_id)
     if perr:
         return JSONResponse({"error": perr}, status_code=400)
+    keep_thread = payload.get("keep_thread") is True
+    fresh_thread = payload.get("fresh_thread") is True
+    if keep_thread and fresh_thread:
+        return JSONResponse(
+            {"error": "keep_thread and fresh_thread can't both be set"},
+            status_code=400,
+        )
     prev_profile_id = getattr(inst, "ProfileId", "") or ""
     prev_profile_model = getattr(inst, "ProfileModel", "") or ""
     # The model override rides along only when the caller sends the key — a
@@ -11862,11 +11920,35 @@ async def set_instance_profile(title: str, payload: dict) -> JSONResponse:
     # lists the ACTIVE identity as a clickable row like every other, so the
     # cheapest possible misclick would otherwise hard-kill a working agent and
     # spend its resume position to arrive back where it started.
-    if profile_id == prev_profile_id and profile_model == prev_profile_model:
+    if (
+        profile_id == prev_profile_id
+        and profile_model == prev_profile_model
+        and not fresh_thread
+    ):
         return JSONResponse(
             {"ok": True, "profile_id": profile_id, "note": "", "unchanged": True}
         )
 
+    # Chosen by anything but the limit switch itself: a person's pin from now
+    # on, even when it names the account the pool picked (core.limit_switch).
+    # Written before anything changes, or nothing changes: an unrecorded
+    # choice could be switched away without asking.
+    from backend.web.core import limit_switch as _limit_switch
+
+    if not await asyncio.to_thread(
+        _limit_switch.note_person_pin,
+        title,
+        None,
+        _limit_switch.PERSON_PIN_WAIT_S,
+    ):
+        return JSONResponse(
+            {
+                "error": "MindFlock couldn't record this choice just now. "
+                "Try again in a moment.",
+                "code": "busy",
+            },
+            status_code=503,
+        )
     inst.ProfileId = profile_id
     inst.ProfileModel = profile_model
     await asyncio.to_thread(ENGINE.save)
@@ -11886,6 +11968,8 @@ async def set_instance_profile(title: str, payload: dict) -> JSONResponse:
             tmux.to_mindflock_tmux_name(title),
             _ap.effective_profile_id(prev_profile_id),
             _ap.effective_profile_id(profile_id),
+            keep_thread=keep_thread,
+            fresh=fresh_thread,
         )
     except Exception:  # noqa: BLE001 — markers are enrichment only
         pass
@@ -13629,6 +13713,10 @@ app.include_router(_unattended_routes.router)
 from backend.web.routes import decisions as _decisions_routes  # noqa: E402
 
 app.include_router(_decisions_routes.router)
+# The Ask-me answer for a switch at a usage limit (core.limit_switch).
+from backend.web.routes import limit_switch as _limit_switch_routes  # noqa: E402
+
+app.include_router(_limit_switch_routes.router)
 # --- Guard hooks the person configures (owner-only): routes/user_guards.py ---
 from backend.web.core import user_guards as _user_guards  # noqa: E402
 from backend.web.routes import user_guards as _user_guards_routes  # noqa: E402

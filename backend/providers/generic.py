@@ -137,6 +137,12 @@ class GenericProvider(BaseProvider):
                         cfg.resume_id_flag.format(id=shlex.quote(tid)),
                     )
                     return "%s || %s" % (by_id, unless_killed(last))
+            if ctx.session_name and thread_markers.starts_fresh(ctx.session_name):
+                # The window was told to start a NEW conversation (a switch
+                # to another account from a summary): the bulk flag would
+                # open the folder's newest one instead (with the pool's
+                # history shared, the other account's own).
+                return fresh
             if cfg.resume_flag:
                 resume_cmd = "%s %s" % (base, cfg.resume_flag)
                 if cfg.resume_fallback:

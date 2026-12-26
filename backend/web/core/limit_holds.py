@@ -50,6 +50,8 @@ __all__ = [
     "restore",
     "may_start",
     "started",
+    "pace_room",
+    "note_paced",
     "owed",
     "rename_session",
     "store_path",
@@ -216,9 +218,20 @@ def owed(title: str, now: Optional[float] = None) -> bool:
         return True
 
 
-def _pace_room(now: float) -> bool:
-    _PACE[:] = [t for t in _PACE if 0 <= now - t < PACE_S]
-    return len(_PACE) < PACE_N
+def pace_room(now: float) -> bool:
+    """Whether one more paced start fits now. One count for the whole fleet:
+    a turn after a reset and a switch to another account
+    (core.limit_switch) both take from it."""
+    with _LOCK:
+        _PACE[:] = [t for t in _PACE if 0 <= now - t < PACE_S]
+        return len(_PACE) < PACE_N
+
+
+def note_paced(now: float) -> None:
+    """Count a start that is not a turn on a limit screen (an account
+    switch) in the shared pace."""
+    with _LOCK:
+        _PACE.append(now)
 
 
 def may_start(title: str, now: Optional[float] = None, after_limit=False) -> bool:
@@ -237,7 +250,7 @@ def may_start(title: str, now: Optional[float] = None, after_limit=False) -> boo
             last = _TURNS.get(title)
             if last is not None and 0 <= now - last < REPEAT_S:
                 return False
-        return _pace_room(now)
+        return pace_room(now)
 
 
 def started(title: str, now: Optional[float] = None, after_limit=False) -> None:

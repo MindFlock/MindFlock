@@ -81,6 +81,63 @@ FAILURE_KINDS = {
     "account_on_hold": "billing",
 }
 
+#: What a failed turn's own words say about its cause, for a turn whose kind
+#: is ``error`` (:func:`failure_cause`), tested in this order:
+#:
+#: 1. ``transient`` (:data:`TRANSIENT_PATTERNS`): the service was overloaded
+#:    or the network failed; the same turn may work a moment later. First,
+#:    so a passing fault that quotes a code ("503 upstream: 403") is never
+#:    taken for a refusal.
+#: 2. ``refused`` (:data:`REFUSED_PATTERNS`): the vendor refused the
+#:    conversation itself, which takes words about the organization or the
+#:    conversation (the vendor docs: "continuing a conversation from another
+#:    organization can cause a 403 error"; docs/notes/spike-resume.md B0). A
+#:    bare 403 or ``permission_error`` is not enough ("400 messages.403:
+#:    image too large" is neither): it names no cause, so the continue is
+#:    typed once more before anything else happens.
+#: 3. ``transient`` again for the weak words (:data:`TRANSIENT_SOFT`): a
+#:    refusal may well say "try again".
+REFUSED_PATTERNS = (
+    r"another organi[sz]ation",
+    r"organi[sz]ation.{0,60}(?:conversation|does not match|mismatch)",
+    r"conversation.{0,60}organi[sz]ation",
+    r"(?:\b403\b|permission[_ ]error|\bforbidden\b).{0,80}"
+    r"(?:organi[sz]ation|conversation)",
+    r"(?:organi[sz]ation|conversation).{0,80}"
+    r"(?:\b403\b|permission[_ ]error|\bforbidden\b)",
+)
+TRANSIENT_ERRORS = ("server_error",)
+TRANSIENT_PATTERNS = (
+    r"overloaded",
+    r"\b5(?:00|02|03|04|29)\b",
+    r"timed? ?out",
+    r"network",
+    r"connection (?:error|reset|refused|closed)",
+    r"econnreset|etimedout|enotfound|socket hang up",
+)
+TRANSIENT_SOFT = (r"try again",)
+
+
+def failure_cause(error: str, text: str = "") -> str:
+    """``refused`` | ``transient`` | "" for a failed turn of kind ``error``
+    (its ``StopFailure.error`` and its own words: details and last message).
+    "" for every other kind, and when nothing says which (a bare 403
+    included)."""
+    import re
+
+    err = str(error or "")
+    if FAILURE_KINDS.get(err, "error") != "error":
+        return ""
+    words = ("%s %s" % (err, text or "")).lower()
+    if err in TRANSIENT_ERRORS or any(re.search(p, words) for p in TRANSIENT_PATTERNS):
+        return "transient"
+    if any(re.search(p, words) for p in REFUSED_PATTERNS):
+        return "refused"
+    if any(re.search(p, words) for p in TRANSIENT_SOFT):
+        return "transient"
+    return ""
+
+
 #: A failure older than this is history, whatever the marker says.
 FAILURE_MAX_AGE = 6 * 3600.0
 #: How old a statusline drop may be and still describe the account.
@@ -288,10 +345,10 @@ def _hidden_statusline(workdir: str) -> Optional[dict]:
     the local file: the project's ``.claude/settings.json``, else the user's
     ``settings.json``. Read for its ``padding`` / ``refreshInterval`` only
     (the command itself is resolved at fire time). Never raises."""
+    from . import profile_home
+
     cands = [os.path.join(workdir, ".claude", "settings.json")]
-    cfg = os.environ.get("CLAUDE_CONFIG_DIR") or os.path.join(
-        os.path.expanduser("~"), ".claude"
-    )
+    cfg = profile_home.own_home("claude")
     cands.append(os.path.join(cfg, "settings.json"))
     for path in cands:
         try:
@@ -477,7 +534,12 @@ def turn_failure(
 
         {"kind": "limit" | "auth" | "billing" | "error",
          "error": "<StopFailure.error>", "ts": epoch,
-         "message": str, "details": str, "profile": str}
+         "message": str, "details": str, "profile": str,
+         "cause": "refused" | "transient" | ""}
+
+    ``cause`` (:func:`failure_cause`) says, for kind ``error``, whether the
+    turn's own words show the vendor refused the conversation or a passing
+    fault (overloaded, the network).
 
     Current means: the failure is younger than :data:`FAILURE_MAX_AGE`, not
     older than ``since`` (the tmux incarnation's start), and the activity
@@ -503,13 +565,16 @@ def turn_failure(
         if marker.get("state") != "idle" or mts is None or int(mts) > int(ts):
             return None
         err = str(doc.get("error") or "unknown")
+        message = str(doc.get("message") or "")
+        details = str(doc.get("details") or "")
         return {
             "kind": FAILURE_KINDS.get(err, "error"),
             "error": err,
             "ts": ts,
-            "message": str(doc.get("message") or ""),
-            "details": str(doc.get("details") or ""),
+            "message": message,
+            "details": details,
             "profile": str(doc.get("profile") or ""),
+            "cause": failure_cause(err, details + " " + message),
         }
     except Exception:  # noqa: BLE001 — a signal never breaks a poll
         return None
@@ -572,9 +637,10 @@ def normalize_rate_limits(rl, now: Optional[float] = None) -> Optional[dict]:
 
 
 def _default_config_dir() -> str:
-    return os.environ.get("CLAUDE_CONFIG_DIR") or os.path.join(
-        os.path.expanduser("~"), ".claude"
-    )
+    """The own login's config dir (``profile_home.own_home``)."""
+    from . import profile_home
+
+    return profile_home.own_home("claude")
 
 
 def _same_dir(a: str, b: str) -> bool:
@@ -593,8 +659,8 @@ def statusline_usage(
     """The newest statusline reading for one Claude account, or None.
 
     ``profile_id`` "" is the ambient login (sessions on no auth profile);
-    those drops must also name ``config_dir`` (default: this process's
-    ``$CLAUDE_CONFIG_DIR`` or ``~/.claude``) so a session started under some
+    those drops must also name ``config_dir`` (default: the own login's,
+    ``profile_home.own_home``) so a session started under some
     other config dir by hand is not taken for the server's account. A named
     profile matches on its id alone. The reading carries ``fetched_at`` (when
     Claude reported it) and ``source: "statusline"``. Never raises."""

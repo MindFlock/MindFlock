@@ -480,6 +480,15 @@ FastAPI app `backend.web.server:app`. Key pieces:
   `.json` markers are ignored by every reader after 6 hours anyway, but a
   reply is read with no age limit, which is why a session in the state keeps
   its files however old. `MINDFLOCK_MARKER_SWEEP=0` turns it off.
+- **Shared-history retry** (`web/core/history_sweep.py`) — an account's
+  history that waits to join (or leave) its pool's shared folder because a
+  session, the Assistant or a sign-in window holds the account (an entry
+  reading `busy`) is tried again on the ticks' pool every 60 seconds,
+  through `profile_home.ensure`, which moves nothing while a holder is
+  live. With nothing waiting a pass reads the account list and one small
+  state file per account, and asks tmux nothing. `MINDFLOCK_HISTORY_SWEEP=0`
+  turns it off. See accounts.md "Accounts in a pool share conversation
+  history".
 - **Heavy-job slots** (`backend/slot.py`, `mindflock slot -- CMD`) — the
   other half: a server-less, flock-based semaphore that repos put in front of
   heavy commands (test suites in commit hooks), so jobs from many sessions

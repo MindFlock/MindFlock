@@ -1802,6 +1802,50 @@ def test_importing_a_phones_export_never_stores_the_mask(gate, flights_home):
     assert new["steps"][1]["config"]["headers"] == ""
 
 
+#: Review of #584 item 11: the routes that switch a session's account, carry
+#: a conversation, or place sessions on devices, by path (every route the app
+#: serves under them is found, so a new one is covered too).
+ACCOUNT_AND_PLACEMENT_ROUTES = {
+    "switch": (r"/api/limit-switch/", r"/api/instances/\{[^}]+\}/profile$"),
+    "carry": (
+        r"/api/session-handoff",
+        r"/api/transfers",
+        r"/api/origin-inbox",
+        r"/api/instances/\{[^}]+\}/handoff",
+    ),
+    "placement": (r"/api/placement/",),
+}
+
+
+def test_an_answer_only_phone_reaches_no_switch_carry_or_placement_route(gate):
+    """An answer-only phone answers cards (``/api/decisions``, allow-listed);
+    it never reaches the account switch, the conversation carry or placement
+    directly, on any method."""
+    found = {k: set() for k in ACCOUNT_AND_PLACEMENT_ROUTES}
+    for method, template in _app_routes():
+        for family, patterns in ACCOUNT_AND_PLACEMENT_ROUTES.items():
+            if any(re.match(p, template) for p in patterns):
+                found[family].add((method, template))
+    assert all(found.values()), found  # each family is really served
+    assert ("POST", "/api/limit-switch/{batch_id}/{op}") in found["switch"]
+    phone, j = _answer_only_phone(_owner())
+    for family, routes in found.items():
+        for method, template in sorted(routes):
+            path = re.sub(r"\{[^}]+\}", "a1", template)
+            scope = _ws(path) if method == "WS" else _http(method, path)
+            assert pg.phone_verdict(scope, True) == pg.ANSWER_ONLY_REFUSAL, (
+                family,
+                method,
+                template,
+            )
+            if method in ("HEAD", "WS"):
+                continue
+            for c, h in ((phone, BROWSER), (TestClient(app), _bearer(j["credential"]))):
+                r = c.request(method, path, json={}, headers=h)
+                assert r.status_code == 403, (method, path, r.text)
+                assert r.json()["error"] == pg.ANSWER_ONLY_REFUSAL
+
+
 def _real_cards(monkeypatch, rows, waiting=()):
     """The cards the server really builds for ``rows`` (no stubbed step)."""
     from backend.web.core import decisions as core_decisions

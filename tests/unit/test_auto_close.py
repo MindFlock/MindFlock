@@ -1310,3 +1310,11 @@ def test_on_route_reads_the_parents_flight(monkeypatch):
 
     monkeypatch.setattr(flights, "for_session", boom)
     assert ac._on_route("p") is False
+
+
+def test_two_saves_in_one_clock_tick_are_both_seen(monkeypatch):
+    monkeypatch.setattr(ac, "_signature", lambda p: (p, 1, 1, 1))
+    ac._save({"pr_watch": {"a": {"n": 1}}})
+    assert "a" in ac._load()["pr_watch"]
+    ac._save({"pr_watch": {"b": {"n": 1}}})
+    assert "b" in ac._load()["pr_watch"]

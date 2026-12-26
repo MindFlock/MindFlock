@@ -343,7 +343,7 @@ def run_to_repo(engine, title: str, repo: str, env: Optional[dict] = None) -> di
     )
     if err is None and not carried and handoff and not seeds:
         try:
-            srv._prompt_queue.enqueue(title, handoff)
+            srv._prompt_queue.enqueue(title, handoff, carries=True)
             srv._prompt_queue.set_flags(title, enabled=True, held=False)
         except Exception as qerr:  # noqa: BLE001
             if log.ErrorLog is not None:

@@ -491,6 +491,22 @@ async def _autopilot_step(title: str) -> None:
             or rec
         )
 
+    # Ladder step 4 (core.turn_pause): while memory stays critical the run's
+    # next action (commit, push, PR, merge) waits, and a wait on the agent's
+    # held queue says why. The step clock stops as for a usage limit.
+    from backend.web.core import turn_pause as _turn_pause
+
+    # Off the loop: the ask may take a reading (memory, CPU, every
+    # session's process tree).
+    if action not in ("wait", "done", "stop") and await asyncio.to_thread(
+        _turn_pause.hold, title, "autopilot", now
+    ):
+        action, detail = "wait", {"reason": _pause_wait(_turn_pause.cause())}
+    elif action == "wait" and _turn_pause.waiting(title, now) is not None:
+        why = (_turn_pause.waiting(title, now) or {}).get("why") or ""
+        detail = {**detail, "reason": _pause_wait(why)}
+    if action == "wait" and detail.get("reason") in (_MEMORY_WAIT, _CPU_WAIT):
+        snap = {**snap, "limited": True}
     if action == "wait":
         await asyncio.to_thread(_autopilot_wait, title, rec, snap, detail, now)
         return
@@ -540,6 +556,16 @@ async def _autopilot_step(title: str) -> None:
     if now - float(rec.get("acted_at") or 0.0) < _AUTOPILOT_ACTION_COOLDOWN:
         return
     await _autopilot_act(title, wt, rec, snap, action, detail)
+
+
+#: An autopilot run's note while ladder step 4 holds it (core.turn_pause).
+_MEMORY_WAIT = "Waits for memory: new turns wait until memory eases"
+#: The same while the CPU holds it (core.cpu_level, T-146).
+_CPU_WAIT = "Waits for CPU: new turns wait until the CPU eases"
+
+
+def _pause_wait(why: str) -> str:
+    return _CPU_WAIT if why == "cpu" else _MEMORY_WAIT
 
 
 def _check_trust_says(action: str, detail: dict, snap: dict):

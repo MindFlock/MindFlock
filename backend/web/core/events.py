@@ -179,6 +179,16 @@ EVENT_NAMES = (
     # profile id). Emitted by the hot-swap route, which restarts the agent, so
     # a hook can re-key whatever it tracks per identity.
     "session.profile_changed",
+    # A session at its account's usage limit was switched to the pool's next
+    # account and continues (core.limit_switch, SPEC §13.2): ``old``/``new``
+    # are the account ids ("default" = the CLI's own login), data: {"from",
+    # "from_label", "to", "to_label", "line" — the terminal's flash line
+    # "⟳ Continued on Work (Personal hit its limit)", "how": "resume" | "summary",
+    # "reason" (why a summary took the conversation's place, else ""),
+    # "batch" — one id per group switched off one account together (one bell
+    # entry per batch; no toast), "reset_at"}. Once per switch, never repeated
+    # by a restart.
+    "session.account_switched",
     # Inter-agent mailbox (core.mailbox): a message was left for this session
     # (data: {"id", "from" — the sending session's title, "" for the CLI or an
     # external client, "kind": "message"|"result", "text" — its first 200
@@ -530,6 +540,14 @@ EVENT_NAMES = (
     # "ok" | "low" | "critical"; while low or critical, agent spawns, team-run
     # starts and the revive sweep hold back (data: {"message", "memory"}).
     "system.memory_changed",
+    # The ladder's CPU level (core.cpu_level, T-146) turned busy or stopped
+    # being busy; ``session`` is "". ``old``/``new`` are "ok" | "busy" |
+    # "unknown" (unknown counts as ok: it never acts). While busy, automatic
+    # starts wait ("Waits for CPU") after 30 s; while MindFlock's own sessions
+    # are a meaningful part of the load, step 3 may propose moving the
+    # session using the most CPU (half a core or more) after 3 min, and new
+    # turns pause after 5 min, for at most 10 (data: {"level", "why", "cpu"}).
+    "system.cpu_changed",
     # Sessions stayed HELD OFFLINE after the server restarted (core.held:
     # their agents died with it, and general.revive_on_start is off, so none
     # comes back until a person presses Start). Once per boot, after the
@@ -548,12 +566,25 @@ EVENT_NAMES = (
     # eased again; ONE per episode, after the fact, instead of a notice per
     # step. ``session`` is "", ``new`` the episode id (data: {"id",
     # "started", "ended", "peak", "slept": [title], "moved": [{"title",
-    # "device", "label", "id", "line"}], "held": [title], "failed":
-    # [{"title", "device", "label", "why"}], "detail", "bell", "lines",
-    # "undo"} — ``detail`` is "Memory was tight: moved search-index to
-    # mac-mini and put 2 idle sessions to sleep"; ``bell`` false when
+    # "device", "label", "id", "line"}], "held": [title], "paused": [title],
+    # "failed": [{"title", "device", "label", "why"}], "detail", "bell",
+    # "lines", "undo"} — ``detail`` is "Memory was tight: moved search-index
+    # to mac-mini and put 2 idle sessions to sleep"; ``bell`` false when
     # nothing was done). One bell entry, no toast.
     "system.memory_eased",
+    # Ladder step 4 (core.turn_pause): a session's next automatic turn waits
+    # because memory stays critical, or the CPU stays busy with load
+    # MindFlock's own sessions are a meaningful part of; ONCE per session per
+    # pause. ``session`` is the session (data: {"reason": "memory" | "cpu"
+    # (memory when both hold), "titles": [title], "what":
+    # "queue"|"mail"|"resume"|"route"|"autopilot"}). Counted by the memory
+    # episode; no notice of its own.
+    "system.turns_paused",
+    # The pause ended (memory no longer reads critical and the CPU no longer
+    # holds it: not busy, or its CPU pause ran its 10 min): everything that
+    # waited goes on by itself. ``session`` is "" (data: {"reason":
+    # "memory" | "cpu", "titles": [title], "since"}).
+    "system.turns_resumed",
     # MindFlock restarted one of its own helpers (a shared MCP server) that
     # held far more memory than its kind needs with nothing running
     # (core.self_watch): said once, after the fact. ``session`` is "",

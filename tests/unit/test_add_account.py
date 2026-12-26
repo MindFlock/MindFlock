@@ -214,10 +214,15 @@ def test_the_accounts_route_never_returns_a_token(_home, monkeypatch):
 # --------------------------------------------------------------------------- #
 # the busy check sees a sign-in
 # --------------------------------------------------------------------------- #
-def test_an_open_sign_in_makes_its_account_busy(monkeypatch):
+def test_an_open_sign_in_keeps_its_new_account(_home, monkeypatch):
+    """Any open sign-in window stops the delete. The history merge asks the
+    finer check (test_share_history.py: a window left on its shell holds
+    nothing)."""
+    _prof, d, _ = _made_account(_home)
     monkeypatch.setattr(ph, "_signin_source", lambda pid: pid == "work")
-    assert ph._probe_busy("work") == "a sign-in for it is open"
-    assert ph._probe_busy("other") == ""
+    res = ph.discard_new_account("work")
+    assert res == {"discarded": False, "reason": "a sign-in for it is open"}
+    assert d.exists()
 
 
 def test_the_sign_in_check_asks_the_login_terminal(_home, monkeypatch):

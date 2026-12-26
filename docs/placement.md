@@ -97,7 +97,7 @@ dynamic parts for 20 s. It reports:
 | Field | What | From |
 |---|---|---|
 | `cpu`, `ram_mb` | cores, total memory | os |
-| `headroom` | CPU level, use percentage (`util_pct`) and free cores, memory level, available and free memory (`available_mb`, `free_mb`), room for N sessions, heavy sessions | fair-share's `headroom()`, else the CPU and memory gauges (`placement_headroom.py`) |
+| `headroom` | CPU level, use percentage (`util_pct`) and free cores, the ladder's CPU level (`cpu.ladder`: ok, busy or unknown; see "CPU: the same ladder"), memory level, available and free memory (`available_mb`, `free_mb`), room for N sessions, heavy sessions | fair-share's `headroom()`, else the CPU and memory gauges (`placement_headroom.py`); `cpu.ladder` from `core/cpu_level.py` |
 | `gpu` | present, **on**, kind, VRAM | `nvidia-smi` (also WSL's `/usr/lib/wsl/lib`), Metal on a Mac. "Driver present but no GPU answering" counts as **switched off** |
 | `power` | battery, on battery, percent | sysfs, pmset, or Win32_Battery from WSL |
 | `seat` | whether you are sitting at it | its own window polled the server in the last 10 min, or the setting |
@@ -274,8 +274,41 @@ How the grant is checked:
    nothing a person or agent wrote is cut or left behind by a move. So a
    move is refused before anything is sent (409 `too_much_waiting`) when
    more than 50 unread messages wait for it, or its queued prompts and
-   unread messages come to more than 100,000 characters together (the
-   brief becomes one prompt; that is the house cap on a generated prompt).
+   unread messages come to more than 100,000 characters together, or to
+   more than 100,000 bytes (multi-byte text counts more), measured as the
+   text that travels for its state ("asleep" or "waiting for memory").
+   The brief becomes one prompt, held to 100,000 bytes, the house cap on a
+   generated prompt (`session_handoff.FIRST_PROMPT_MAX_BYTES`). After the
+   snapshot and **before anything is sent**, the whole first prompt (the
+   brief, what was restored, what waited, the conversation's summary, and
+   the continued line that may take its place there) is built from what is
+   read then and measured in bytes (`placement_handoff.first_prompts`,
+   `first_prompt_refusal`). Two parts are known only once sent, so the
+   measure allows for their longest: why a conversation did not travel
+   (cut to 300 characters) and, the bundle way only, the two file lists
+   the bundle and the device produce (left out as secrets, executable bit
+   removed; about 20 KB together). Too long is refused there (409
+   `too_much_waiting`, "its first prompt would be … bytes"), with nothing
+   sent to the other device: no patch, no branch, no conversation, no
+   create.
+   A session refused this way is remembered for an hour, or until what
+   waits for it changes: meanwhile an automatic move (offload, wake it
+   there) does not pick it (`checks(auto=True)` refuses it and
+   `stays` says "too much waiting for it to carry"). A move by hand
+   measures again each time.
+   The prompt is measured again, exactly, right before the create, and the
+   receiver holds to the same limit and refuses, never cuts: a create over
+   it is answered 413 `{code: "too_long"}` before anything is made, and a
+   continued line over it is not used (the copy keeps its whole brief).
+   Either refusal comes after the transfers went: the move rolls back and
+   asks the device (the abort, with `{transfers: [id]}`) to drop what it
+   sent for this move. The device removes from its inbox the patch, the
+   bundle and the conversation files this device sent, unless a session
+   there works in one; nothing was made there, so nothing else is left.
+   A branch pushed to its remote the git way stays pushed. A device on an
+   older MindFlock keeps the transfers in its inbox (Files received),
+   where its inbox clean-up removes them later; the move's `cleanup`
+   says so. Nothing is taken off the original on any refusal.
    A queue or inbox that can't be read refuses it the same way. Woken
    here, it reads them; or shorten its queue and move it then. Once
    the move is done the carried ones are taken off the original (queue
@@ -288,11 +321,15 @@ How the grant is checked:
    person wakes it.
 
    While it moves, its queued start keeps its place in the launch gate:
-   the gate does not try a start whose session is being moved out (its
-   input is held), and a start refused because a move began between its
-   admission and its launch goes back to the head of the queue instead of
-   being dropped. A move that is done cancels it; one that rolls back finds
-   it still waiting, and it starts here once, when memory allows.
+   the gate does not try a start whose session's input is held (a move
+   out, or a copy still being received), and a start refused because a
+   move began between its admission and its launch goes back to the head
+   of the queue instead of being dropped. The gate uses one test for both,
+   the input hold: a held start is skipped, so it never blocks the starts
+   behind it, and a refused start whose hold has already ended goes back
+   behind the others rather than at the head. A move that is done cancels
+   it; one that rolls back finds it still waiting, and it starts here
+   once, when memory allows.
 
    **What can't be checked is never assumed.** When the fence can't be read,
    or the agent's CLI can't read its prompt box (or the read fails), the
@@ -544,13 +581,214 @@ close this copy or resume its queue. A copy whose create failed after the hold
 began, or that was replaced by another session of that name, has its record
 dropped on the next read.
 
-The conversation does not travel. Transcripts are agent-private and logins
-never move. The agent there gets a **brief**: the task, the last reply, what
-changed, and which files were left here.
-
 "Move it back" (Undo) is the same protocol in the other direction. The
 target accepts it over the link only to send the session back to the device
 that placed it there.
+
+### The conversation
+
+A moved Claude Code session **carries its conversation** there, and its
+copy is told "Conversation continued." only once the agent there shows it
+really resumed it (below). A Codex session continues from a summary until
+owner experiment E3 has been run. Which agents carry is each provider's to
+say (`CodingProvider.device_carry`: the module with its `conversation_*`
+functions, `backend/providers/claude.py` and `backend/providers/codex.py`);
+`core/session_handoff.py` names no agent. Proven offline in
+`docs/notes/spike-resume.md` (A0 for Claude, B0b for Codex).
+
+- **What travels.** The session's current conversation (its thread marker's
+  id): the transcript `projects/<slug>/<id>.jsonl`, its todos
+  `todos/<id>-*.json` and its rewind history `file-history/<id>/…`, read from
+  the config dir the session's account launches with. They are copied to a
+  temp folder (what was there at that moment), hashed, and sent with
+  `send_files.transfer` over the device link, SHA-256 per file; the
+  receiver's finish checks each one. Never a login: `.credentials.json`,
+  `.claude.json`, `auth.json` and anything `send_files.classify` refuses are
+  left out by name in any folder, and checked once more right before the
+  send. Nothing of it goes into a log line. The transfer is marked
+  private: the receiving inbox keeps its files 0600 in 0700 folders from
+  the first byte written and never opens them up (ordinary received files
+  are still 0644 in 0755 folders). On Windows neither mode means anything:
+  the inbox inherits the access list of the user's profile folder.
+- **Codex: not yet.** A copy of a Codex conversation without its hidden
+  reasoning has not been tried with a real account (E3), so a Codex move
+  sends nothing of the conversation and continues from a summary: "a Codex
+  conversation is not moved to another device yet: a copy without its
+  hidden reasoning has not been tried with a real account". A target
+  refuses one too. The code that carries it stays, behind one constant,
+  `codex.E3_CODEX_COPY_PROVEN` (off; its tests turn it on). With it on:
+  the one rollout `sessions/YYYY/MM/DD/rollout-<stamp>-<id>.jsonl`
+  of the session's `CODEX_HOME` travels, **without its `reasoning`
+  records** (`codex.carried_bytes`): Codex resends the earlier turns'
+  encrypted reasoning, and another organization refuses it
+  (`invalid_encrypted_content`). Which account the other device signs in to
+  can't be told from here, so the copy never carries them: the visible
+  conversation, tool calls and results continue, the hidden reasoning of
+  earlier turns does not. Only that one record shape is removed (a
+  `response_item` whose `payload.type` is `reasoning`). If anything in the
+  copy still holds `encrypted_content` or an item of type `reasoning`, at
+  any depth, after that (a `compaction` item, a `compacted` record whose
+  history holds reasoning: what a compacted conversation writes), or a line
+  that might hold one can't be read, the conversation stays here and the
+  move continues from a summary: "its Codex history holds hidden reasoning
+  that can't be removed safely (a compacted conversation)…". The target
+  checks the same rule again before it places anything. The SHA-256
+  checks are of the bytes that travel; the "changed while it moved" check
+  below is of the original. It is placed in the same date folder of the
+  target account's `CODEX_HOME`, and the copy launches `codex -C <its
+  folder> resume <id>` (without `-C`, Codex stops on a "Working directory"
+  question that defaults to the old device's folder) for as long as its
+  thread is that conversation. The folder is the launch's own, so a session
+  whose folder changed after it arrived resumes where it is now; a relaunch
+  that names no folder passes the pane's (`"$PWD"`). The note that says so,
+  `<session>.codex-moved` beside the thread markers, holds only the id: a
+  restart keeps it, and a rename moves it with the markers.
+- **Size.** At most 64 MB together (`MINDFLOCK_CONVERSATION_MAX_MB`) and
+  2,000 files. Above that the session moves with the summary.
+- **On the target**, once the work matched and before the copy's agent
+  launches, the files are looked up in the inbox **by transfer id**, and
+  only a transfer the move's own sender sent is used or removed (compared
+  as an abort's discard compares it: the sender's inbox folder, and a
+  transfer over a verified link only for a move that came over one). They
+  are hashed again, and placed under the config dir of the account the copy runs as:
+  the transcript at the **target worktree's** slug (the CLI tells the agent
+  its new folder by itself). Names come from another device, so anything
+  that is not one of those shapes in full (`..`, an absolute path, another
+  conversation's files, a login file, a trailing newline) is refused, and
+  so is a name some of the person's computers can't hold: a Windows device
+  name (`CON`, `PRN`, `AUX`, `NUL`, `COM1`-`COM9`, `LPT1`-`LPT9`, with or
+  without an extension, any case), a trailing dot or space, a control
+  character, or two names that differ only by case. A link on the way
+  below a history folder is refused too (the history folder itself may be
+  a link: a shared history). A file of the same name already there is never
+  overwritten: an identical one is left as it is, a different one is kept
+  beside it as `<name>.kept-N`. Placing goes in three steps: (1) the undo
+  plan (each file's temp name, its `.kept-N` name, the folders to make) is
+  written to `<session>.carry-plan` beside the thread markers and flushed
+  to disk; (2) every file is written as a temp file beside its place and
+  checked against its SHA-256; (3) only then the renames, the transcript
+  last: an old file first gets its `.kept-N` name as a second name (a hard
+  link, or a copy where links are not offered) and stays where it is, then
+  the new file replaces it in one step. At every moment either the old
+  file or the new one is in place. Once all is placed, the plan is no
+  longer one to undo at start (below). Any
+  doubt undoes it from the plan at once; a crash leaves the plan, and the
+  next start (a plan whose process is gone), the next abort or the next
+  placement for that session undoes it: the old files back, nothing else
+  left. A placed file gets the permissions the CLI gives its own files
+  there (the file it replaces, else another file in that folder, else
+  0600). The inbox copy is removed either way. When it is whole, the plan
+  becomes the record of the placement (`<session>.carry-placed`, the move's
+  id in it) in one rename: what an abort of that move undoes. When the
+  sender releases the copy, the record is marked kept and is never undone.
+  The record stays until the next placement for that session replaces it,
+  so a late undo of an older move (one that waited for the lock) never
+  touches the files of a newer one. An undo from the move's own record
+  (no record on disk) removes or replaces a file only while it still has
+  the bytes that move wrote. Placing and undoing one session's conversation
+  take one lock (`<session>.carry-lock`, `flock`): never at the same time,
+  across threads and across two servers on one home; the kernel frees the
+  lock of a process that died. An abort first marks the move aborted
+  (`<session>.carry-abort`), then waits for the lock (up to 60 s, then it
+  finishes in the background; the orphan sweep never waits). A placement
+  reads that mark under the lock before its first change to a file that
+  was already there, and stops. After an undo, the person's old file is
+  back under its own name; if the copy's agent wrote to the placed file
+  meanwhile, that file is kept as a new `.kept-N` first. The plan keeps
+  the start time of the process that wrote it, so a pid that another
+  process took since does not keep a crashed plan from being repaired at
+  start. Then the session's thread
+  marker names the id, and its first launch there is `claude --resume
+  <id>` (Codex: `codex -C <folder> resume <id>`). Which id that launch
+  resumes is kept on disk (`<session>.claude-moved` / `.codex-moved`
+  beside the thread markers), so a restart of the target between the
+  placement and the first launch still resumes it.
+- **What the copy is told.** The sender writes both lines; the target
+  queues the one that applies. "Conversation continued. You were moved from
+  ethan-laptop to mac-mini to free memory. Your files and branch are
+  unchanged. Continue." (plus the files left behind as secrets and what
+  waited for an asleep session), with the transcript's place named in case
+  the agent lost it later. That line is queued only on **proof that the
+  agent there resumed it**: building a resume command is not proof. The
+  proof is the provider's runtime sign (`moved_resume_seen`): for Claude
+  Code, its own list of live sessions (`claude agents --json`, the same
+  probe as the activity signal) names the carried conversation's id —
+  `--resume <id>` keeps the id, and a resume that finds no transcript
+  exits. Claude Code lists only the sessions of its own config dir, so the
+  list is asked with the `CLAUDE_CONFIG_DIR` the copy's agent was launched
+  with: the account its tmux session's launch record names, else the copy's
+  stored account; the person's own login is asked as before. Each config
+  dir's answer is cached apart. The target waits for it up to 45 s
+  (`session_handoff.RESUME_PROOF_WAIT_S`) after the copy's agent launched,
+  and never past 165 s after the copy was armed here (the sender's 180 s,
+  `VERIFY_TIMEOUT`, less `PROOF_MARGIN_S`, 15 s): a slow start here ends in
+  the summary, not in a rollback of a good copy;
+  meanwhile it answers the sender "pending" and the move shows "waiting up
+  to 45 s for its agent there to show it resumed the conversation".
+  Without the sign by then, or for an agent that gives none (Codex shows
+  nothing before its first turn), or when its launch was not a resume of
+  it, the copy keeps the summary brief and the sender records "summary"
+  with the reason. The copy then has the summary, and the real
+  conversation too if it did resume. The decision, once made, stands. Otherwise
+  the brief starts "Continued from a
+  summary (why)." and carries, after the move's brief, the conversation's
+  focused summary (`session_handoff.for_session`). The move's result says
+  which: `conversation` (`continued` / `summary`), `conversation_label`,
+  and `conversation_reason`; `move.done` in the log too.
+- **Falls back to the summary** when: the agent's provider does not carry
+  (every one but Claude Code, and Codex until E3), no conversation is
+  recorded, its transcript (rollout) is not
+  found, it is too big, the send fails or a checksum differs, a name is
+  refused, a Codex rollout still holds hidden reasoning after the strip,
+  the copy there runs another agent or a provisioned launcher, the
+  transfer is not the sender's, or its launch there was not proven to
+  resume it.
+  An older target ignores the conversation and queues the summary.
+- **Nothing lost.** The original transcript is only read: it stays as it
+  was. Right before the close here (step 8) every file sent must still be
+  exactly what was sent, or the move stays here ("its conversation changed
+  while it moved"). A rollback (the target's abort, or a copy closed as an
+  orphan) first closes the copy's agent, and only once that agent has
+  really stopped removes what was placed there, puts a kept-aside copy back (in
+  one step, over the placed one), and clears the copy's thread marker. If
+  the close fails, nothing is undone: the copy keeps running, held, on its
+  conversation, its record keeps what undoes it (a later abort, the orphan
+  settle at the next start), and the sender's rollback says "<device> could
+  not close the copy of <session> there: it keeps running there, held —
+  close it there"; the original here is unchanged and takes input again.
+  A close answers before the agent's tmux session is killed (the teardown
+  runs after the answer), so the abort waits up to 15 s, off the event
+  loop, until tmux answers that the session is gone. That wait and the
+  lock wait (5 s) fit inside the sender's 30 s wait for the answer. If the
+  agent is still stopping, or its stop failed, nothing is undone yet. The
+  sender is told "<device> was still stopping the copy of <session> there:
+  its conversation is put back once it has stopped". The undo then runs in
+  the background as soon as the agent is gone (it gives up after a day).
+  The orphan sweep follows the same rule.
+- **What was proven, and what was not.** Spike T-008
+  (`docs/notes/spike-resume.md`) ran the real CLIs on ONE machine, with
+  scratch config dirs standing in for the second device and accounts, and
+  a stub model API in place of the real one. Proven there: Claude Code
+  resumes a transcript placed under another folder's slug (A0); Codex
+  resumes a rollout copied to another `CODEX_HOME` with `-C <new folder>`,
+  and a copy without its `reasoning` records resumes with the whole
+  visible conversation and resends no encrypted reasoning (B0b). Not
+  proven: any of it on a real second machine (owner experiment E2); a
+  target signed in to a different Claude account (E1; the vendor warns
+  that can answer 403); a real OpenAI account accepting the Codex copy
+  without its reasoning (E3); compacted Codex conversations (the spike's
+  rollouts had none; the shapes refused above come from reading Codex's
+  source, not from a rollout); and whether the trust question Codex asks
+  for the old device's folder is answered like the usual one.
+- **The same step, one answer.** The account switch (`limit_switch`,
+  docs/accounts.md) never continues a Codex conversation on another
+  account, because the copy without reasoning is unproven with real
+  accounts (E3). A move to another device holds to the same rule: until
+  E3 is run, a moved Codex session continues from a summary.
+
+Logins never move. Without its conversation, the agent there gets a
+**brief**: the task, the last reply, what changed, and which files were left
+here, then the summary.
 
 ### What never moves by itself
 
@@ -568,6 +806,7 @@ refusal is a 409 with one of these codes:
 | `in_flight` | at a running stop | refused |
 | `pinned` | you pinned it | refused |
 | `moving` / `recovering` | it is being moved / a move is still being resolved | refused |
+| `switching` | its account is being switched | refused (asked once more right before the session is held) |
 | `watched` | it's the one you're looking at | allowed |
 | `in_place` | works in your own folder | asked: "Move it anyway?" (`ask: true`) |
 | `moved_recently` | moved here in the last hour | allowed |
@@ -586,9 +825,11 @@ or failing a rule is refused, and nothing is sent.
 
 ### Overload: automatic moves
 
-fair-share calls `placement.offer_offload(candidates)` when the CPU has read
-overloaded for 180 s despite demotion. Candidates are heavy, slowed,
-background sessions at a turn boundary. Placement then:
+Two ways in. Step 3 of the ladder (below) proposes a move when memory runs
+short or the CPU stays busy. fair-share, where it runs, also calls
+`placement.offer_offload(candidates)` when the CPU has read overloaded for
+180 s despite demotion; its candidates are heavy, slowed, background
+sessions at a turn boundary. Either way, placement then:
 
 - skips any session someone has open, any recently considered one (30 min
   cooldown), any with no better device, and any that never moves by itself
@@ -613,8 +854,11 @@ sends the session anywhere by hand.
 
 A proposal does not stand forever. It goes (logged as `move.expired`)
 once it is older than the 30 min cooldown, once its session is no longer
-here, and, for a proposal made because memory was short, once that memory
-episode ends (memory reads fine again). This holds across a restart too:
+here (known only from a session list that was read from disk and, since
+the server started, has held a session: an empty list at boot, or one
+whose `state.json` couldn't be read, drops nothing but the old ones), and,
+for a proposal made because memory was short or the CPU busy,
+once that episode ends (this computer reads fine again). This holds across a restart too:
 the written-down proposals are checked the same way when read. **on**
 moves only sessions
 of an agent whose prompt box MindFlock can read (Claude Code, aider, goose;
@@ -622,10 +866,16 @@ the line under that setting names them); a proposal for any other agent
 asks "Couldn't check … Move anyway?" when you press Move it.
 
 A small watch of placement's own (`placement_offload.tick`, every 30 s)
-covers the rest. **CPU:** only when fair-share is not running (it runs on
-Linux with its setting on, and then offers CPU moves itself), so a session is
-never offered twice. **Memory**, on every OS (fair-share never moves for
-memory): this is step 3 of the ladder. It acts when the agents' own machine
+covers the rest, memory first. **CPU**, on every OS: the ladder's CPU level
+has read busy for 3 min and MindFlock's own sessions are a meaningful part
+of the load (see "CPU: the same ladder"); the candidates are the same as
+memory's, plus fair-share's heavy sessions where it runs, each measured at
+half a core or more, ranked by the CPU each one used. A session fair-share
+already offered is not offered again within the 30 min cooldown, so it is
+never offered twice. Once you say no to a CPU proposal, no other is made
+for CPU until the episode ends. **Memory**,
+on every OS (fair-share never moves for memory): this is step 3 of the
+ladder. It acts when the agents' own machine
 has read *low* for 2 min and putting idle sessions to sleep cannot free what
 it takes to get back over the low line, or at once when it reads *critical*;
 the biggest movable session goes first. Candidates are idle sessions nobody
@@ -716,6 +966,176 @@ ticket's; the card is in `GET /api/decisions` already.
 
 The placement default for moving stays **ask** (`auto_move`).
 
+### Pause new turns
+
+Step 4 of the ladder (SPEC §13.1), `core/turn_pause.py`. When memory stays
+critically short and moving a session did not end it, working sessions
+finish the turn they are in and then **wait**: MindFlock starts no next turn
+by itself. A person typing into a session is never held.
+
+- **When.** The agents' own machine (the guest inside WSL, as for step 3)
+  has read *critical* without a break for 2 minutes, counted from the later
+  of when it turned critical and when step 3 last started a move. Never at
+  *low*, and never for a level on the Windows host's side alone. **For
+  CPU:** the CPU has read *busy* without a break for 5 minutes, step 3
+  last started a move at least 2 minutes ago, and MindFlock's own sessions
+  are a meaningful part of the load (at least 1 core and a quarter of the
+  cores in use; see "CPU: the same ladder"). Load MindFlock did not make,
+  such as a build in your own terminal, pauses nothing and says nothing:
+  pausing MindFlock's turns would not ease it. A CPU pause lasts at most
+  10 minutes; then turns go on, and the CPU does not pause them again until
+  it has read not busy for 2 minutes without a break. Every turn that was running when the pause began
+  has finished by then, so a CPU still busy is busy with other work. The
+  two causes engage and end on their own rules; the pause stands while
+  either holds, and its cause is memory whenever memory holds it.
+- **What waits**, each asking right before it would start a turn:
+  - the prompt queue: a session whose turn is over keeps its queued prompts
+    where they are; an asleep or closed agent is not relaunched to take one;
+  - messages from other agents (the mailbox lane and `delivery: "now"`),
+    which include autopilot's fix notes;
+  - the "continue" after a usage limit resets;
+  - a route's next step (an agent turn, a command, a reviewer or checker it
+    would start): its stop says "Waits for memory: …" (`detail.waits:
+    "memory"` once the stop has started). Stops that start no work (a
+    timer, a person, a note) go on;
+  - autopilot's next action (commit, push, PR, merge); its step clock stops
+    meanwhile, as for a usage limit.
+- **What never waits:** whatever a person sends. `/send` types into the
+  agent as always, and a `/send` that had to be queued (the agent was
+  asleep, in a dialog or held) is marked `person` in the queue and goes in
+  at the next idle even while the rest of the queue waits: while turns are
+  paused the drain sends the **first `person` item, past the automatic
+  ones ahead of it**, one per settled turn; those keep their order and go
+  after the release, once each. Outside a pause the queue's order is
+  unchanged. Two things still go before it: the items ahead of it that
+  **carry the conversation on** are sent first, in their order (the queue
+  item's `carries` flag, set where the item is made: the account switch's
+  parked line with its summary, a revived or faulted turn's "continue", a
+  moved session's first line, a new session's first task prompt; never read
+  from the text), so the person's text never lands in a conversation that
+  has not been carried on. An item stored before the flag existed counts as
+  not carrying. A `/send` to a sleeping agent, which puts the person's text
+  first in the queue, puts it after the items at the front that carry the
+  conversation on;
+  and whatever holds the whole queue holds it too (a worker order's park, a
+  switch whose continue line is not typed yet, a move between devices, an
+  orchestrator waiting on its workers, a person at the keys). **Send now** on
+  any queued prompt sends it.
+- **A session at its usage limit as well.** It keeps waiting at its limit
+  (the row's countdown). No account switch starts or goes on while turns are
+  paused: a switch relaunches the agent and types a continue line, which is
+  a new turn. Once memory eases the switch is considered again, on the next
+  pass. (A switch already relaunched whose continue line waits past 10
+  minutes gives the line up, as it always does after 10 minutes: the
+  session then sits on the new account, and its queue goes on.)
+- **What you see.** A session that waits shows "Waits for memory" (or
+  "Waits for CPU"), and from the first minute on how long it has waited:
+  "Waits for memory · 12 min", "Waits for CPU · 1 h 5 min". A memory pause
+  has no time limit, so the wait says how long it has lasted instead. The
+  row's `queue.waiting` carries those words, `queue.waits` the cause
+  ("memory" or "cpu") and `queue.waits_since` when the session began to
+  wait (epoch seconds), so a screen can count on by itself. The minutes are
+  worked out each time the row is served: there is one
+  `session.queue_changed` when it starts waiting and one when it stops,
+  never one a minute. A route's stop says "Waits for CPU: …" with
+  `detail.waits: "cpu"`. `GET /api/system/memory` → `gate.turns` (and `GET
+  /api/launch-gate` → `turns`) has `{paused, since, critical_since, level,
+  cpu, cause, causes, label, reason, waiting, waits_since}`: `reason` is the
+  label with how long the pause has stood, `since` its raw start,
+  `waits_since` `{title: epoch}`. The screen for it is another ticket's.
+- **When it ends.** A memory pause at the first reading that is not
+  critical; a CPU pause at the first reading that is not busy, or after
+  its 10 minutes. Everything
+  that waited goes on by itself, in order: the queue sends one prompt per
+  settled turn as always, a message is typed once (it was never claimed
+  while it waited), a route's stop starts once (its start is decided again
+  each pass), and nothing waits on a person. One `system.turns_resumed`
+  goes on the bus; the log says `pause new turns: …` once each way.
+- **The episode.** Each session's first wait in a pause is one
+  `system.turns_paused`; the memory episode counts them ("paused new turns
+  in 2 sessions").
+- **Restarts.** `turn_pause.json` under the MindFlock home keeps when the
+  standing pause began, when each waiting session began to wait (so "· 12
+  min" reads the same after a restart, and the session is not announced
+  again) and the CPU clocks (a CPU pause's 10 minutes, and whether this
+  busy stretch already spent them; the same for starts, below). A first
+  reading of *unknown* changes neither clock, and only *not busy* for 2
+  minutes without a break ends a spent stretch (a machine that measures the
+  load reads *ok* for its first minute after a restart however busy it is).
+  A server
+  that starts while it stands and still reads critical (or busy, for CPU)
+  keeps the pause at once, so no queue drains into a critical machine
+  during a new 2-minute count; any other first reading ends it.
+  The queues, mailboxes, routes and autopilot records are the stores they
+  always were, so a restart loses nothing, and what waited is sent once.
+- **Not yet:** a setting to turn step 4 off (SPEC's "4 Pause new turns
+  [on]"; it is always on).
+
+### CPU: the same ladder
+
+A computer that is busy on CPU is eased by the same ladder as one short on
+memory (SPEC §13.1, OWNER-DECISIONS 63: "this computer runs short"). There
+is no second ladder and no second setting: the same switch ("When this
+computer stays overloaded", `auto_move`, default **ask**), the same target
+rules, the same episode. `core/cpu_level.py` gives each device a CPU level,
+**ok**, **busy** or **unknown**, read from the gauge's own raw readings
+(`backend/cpu_pressure.py`), published next to the memory level
+(`GET /api/system/memory` → `gate.cpu`; the capability report's
+`headroom.cpu.ladder`) and announced on each change
+(`system.cpu_changed`).
+
+**Busy**, and what clears it:
+
+| Where | Busy when | Clears when |
+|---|---|---|
+| Linux with PSI (`/proc/pressure/cpu`), WSL included (the guest's own) | `some avg60` ≥ 40 % (already a one-minute average: a 15 s build burst moves it ~20 points) | `some avg60` < 25 % |
+| Linux without PSI, macOS | the one-minute load average above the core count without a break for 60 s | the load at or under 0.8 × the cores |
+| Native Windows (no load average, no PSI) | never: the level is **unknown** | — |
+
+With PSI the load is not used (on Linux it also counts tasks blocked on
+I/O). **Unknown behaves as ok** everywhere (also `MINDFLOCK_CPU_GUARD=0`).
+
+**How long busy must last before each step.** A laptop compiling or running
+tests is busy for minutes on purpose, and MindFlock's own workers add load,
+so each step waits longer than the one before, and every step lets go at
+the first reading that is not busy:
+
+| Step | For CPU |
+|---|---|
+| 1 New starts wait | busy for 30 s: automatic starts queue in the launch gate with `why: "cpu"`, "Waits for CPU" (`label` on the queued record), and try another device first as any queued start does. Checked right after memory, so a start short of both waits for memory. A person's own start never waits. At most 10 min (`PAUSE_MAX`) from the first start it held in a busy stretch: then starts go on and the CPU holds none again until it has read not busy for 2 min without a break (`NOT_BUSY_CLEAR`; *unknown* changes nothing). The launch gate's cap, budget and spacing still pace them, so the release does not launch everything at once, and a start held for memory waits as before. The clock is the turn pause's own (`turn_pause.cpu_starts_hold`, kept in `turn_pause.json` across a restart; `gate.cpu.starts`: `{since, waited_s, max_s, spent}`) |
+| 2 Idle sessions sleep | **never for CPU**: an idle session uses no CPU, and sleeping it frees memory, not CPU. The shield sheds only on memory, and the sleep sweep's shorter wait is for low memory only |
+| 3 Move a session | busy for 3 min (`placement_offload.SUSTAIN`) **and** MindFlock's sessions are a meaningful part of the load (below): one proposal (or one move, when moving is on) for the movable session that used the most CPU, measured over its whole process tree since the last look (`cpu_level.sample`; fair-share's rate where it has one). A session is a candidate only when measured at half a core or more (`CANDIDATE_MIN_CORES`); one not measured never is. Once you say no to a CPU proposal, no other is made for CPU until the episode ends. The never-move rules and the target rules hold as for memory, so a person with one device, or no device that takes sessions, never gets a proposal |
+| 4 Pause new turns | busy for 5 min, 2 min after step 3 last started a move, **and** MindFlock's sessions are a meaningful part of the load; at most 10 min (`PAUSE_MAX`), then not again until the CPU has read not busy for 2 min: see "Pause new turns". A person typing is never held |
+
+**MindFlock's share of the load** (`cpu_level.ours`, in `gate.cpu.ours`).
+A laptop runs builds and test suites on purpose, and a full-core build keeps
+the CPU busy for many minutes. Moving or pausing MindFlock's sessions cannot
+ease load MindFlock did not make, so steps 3 and 4 act for CPU only while
+MindFlock's sessions together use **at least 1 core and at least a quarter
+of the cores in use** (`OURS_MIN_CORES`, `OURS_MIN_SHARE`; the cores in use
+are the machine's use percentage times its cores, or all its cores when the
+use can't be read). Under a quarter, stopping every one of MindFlock's
+sessions still leaves three quarters of the load. Nothing measured means
+nothing acts.
+
+When memory and CPU are both short, memory's step goes first in each look
+(step 3 proposes for memory before CPU; a start waits for memory; a pause
+says "Waits for memory"), and the episode names both. The thresholds are
+constants in `cpu_level.py` (`PSI_BUSY`, `PSI_CLEAR`, `LOAD_SUSTAIN`,
+`STARTS_WAIT_AFTER`, `PAUSE_AFTER`, `PAUSE_MAX`, `CANDIDATE_MIN_CORES`,
+`OURS_MIN_CORES`, `OURS_MIN_SHARE`) and `placement_offload.SUSTAIN`; none
+is a setting yet. A restart counts busy again from its first reading (only a
+standing pause and the two 10-minute clocks are kept, in `turn_pause.json`).
+
+**Nothing on the event loop waits for a reading.** Reading the levels can
+wait on `/proc`, a file or every session's process tree. A caller on the
+server's event loop gets the last reading at once and the next one is taken
+on a thread (`core.loop_guard`): `turn_pause.engaged`/`hold`,
+`cpu_level.read` and `cpu_level.sample`. The loop's own callers (a route's
+pass, autopilot's step, accepting or dismissing a proposal, a ticket's
+start, the ticket pipeline's memory wait) ask through `asyncio.to_thread`,
+so they still get a fresh reading.
+
 ### One notice per memory episode
 
 A computer that runs short takes several steps in a row: idle sessions go
@@ -724,23 +1144,34 @@ Each step has its own event, but the person gets ONE quiet notice per
 **episode** (`core/memory_episode.py`), from the moment memory turns tight
 until it eases:
 
-- **When.** An episode opens when memory reads *low* or *critical* (the
-  memory watch, through `memory_shield.tick`, every 10 s, and
-  `system.memory_changed`), or when a memory step happens with none open.
-  It ends once memory has read *ok* for a minute, so a reading that flaps
-  ok → low → ok in that minute stays one episode.
+- **When.** An episode opens when memory reads *low* or *critical*, or the
+  CPU reads *busy* (the memory watch, through `memory_shield.tick`, every
+  10 s, feeds both; and `system.memory_changed`), or when a ladder step
+  happens with none open. It ends once memory and CPU have both read *ok*
+  for a minute (an unknown CPU counts as ok), so a reading that flaps ok →
+  low → ok in that minute stays one episode.
+- **Its cause.** The episode carries what was short: `causes` (memory
+  first) and `cause` (memory when memory was short at all, else cpu). The
+  sentence says which: "Memory was tight: …", "CPU was busy: kept 1 new
+  start waiting", "Memory was tight and CPU was busy: …"; a move for CPU's
+  pane line says "to ease the CPU". A CPU-only episode never puts a session
+  to sleep. The Ask-me card and the episode's end cover a CPU proposal the
+  same way. When memory eases while the CPU stays busy, the proposals made
+  to free memory go once memory has read fine for a minute; the episode,
+  and any CPU proposal, stay.
 - **What counts**, read off the event bus: sessions put to sleep for memory
   (`system.sessions_slept`, `reason: memory`); moves that were automatic,
   were for memory or were this episode's proposal accepted
   (`placement.moved`); such moves that did not happen (`placement.decision`
   `move.rolled_back` / `move.refused` / `move.failed`; a later success for
   the same session takes it off); starts the launch gate held for memory
-  while the episode was open.
+  while the episode was open; sessions whose next turn waited because new
+  turns were paused (`system.turns_paused`, step 4).
 - **At the end**, one `system.memory_eased` event with what happened and one
   sentence for the bell (no toast): "Memory was tight: moved search-index to
   mac-mini and put 2 idle sessions to sleep". The parts come in that order:
-  moved, put to sleep, kept waiting ("kept 1 new start waiting"), couldn't
-  move. More than three names become a count ("moved 4 sessions to
+  moved, put to sleep, kept waiting ("kept 1 new start waiting"), paused
+  ("paused new turns in 2 sessions"), couldn't move. More than three names become a count ("moved 4 sessions to
   mac-mini"). An episode where nothing was done says "Memory was tight and
   eased by itself" with `bell: false` (no entry). The event also carries the
   pane line of each moved session ("Moved to mac-mini to free memory on
@@ -775,7 +1206,8 @@ until it eases:
     `dismissed`;
   - on the receiving side: `move.expired`, `move.cancelled`,
     `move.abort_refused`, `move.orphan_closed`, `move.orphan_unsure`,
-    `move.record_dropped`;
+    `move.record_dropped`, `move.discarded` (a move that made nothing here:
+    the transfers it sent left the inbox);
   - `offload.skipped`.
 
   The log is shown in Settings → Your devices → Placement. When fair-share is
@@ -846,9 +1278,9 @@ Left, honestly:
 - **A start whose device stops answering mid-create** and never answers
   the follow-up list is started here. If it did start there, there are two
   until you close one; the decision log says that device went quiet.
-- **The conversation** doesn't move. The agent continues from a brief. Copying
-  Claude's transcript (a jsonl file) so `--resume` works there is possible
-  but is an owner decision.
+- **The conversation** moves for Claude Code (see "The conversation"
+  above); Codex waits for owner experiment E3. The other agents continue
+  from a summary.
 - **Rules don't sync** between devices. Each device's report carries its
   own, but a device's choices follow only its own rules. Set a "stays" or a
   pin on the device where the work starts.
@@ -917,9 +1349,9 @@ runs it (Linux, needs tmux and git; `MINDFLOCK_SKIP_E2E=1` skips).
 | `GET /api/placement/repo-key?path=` | a folder's repo key |
 | `GET /api/placement/log?limit=&session=&kind=` | the decision log, newest first |
 | `POST /api/instances/{title}/handoff` | `{device or "auto", reason?, note?, wait?, unchecked_ok?}` → 202 move started (200 with `wait`); 409 `{code: "unchecked", ask: true}` when a fence or the prompt box couldn't be read (send again with `unchecked_ok: true` to move anyway) |
-| `GET /api/placement/handoff/{move id}` | (receiver) `pending` / `ok` (the tree matched and the agent launched, brief held) / `failed`; this device or the sending device only |
+| `GET /api/placement/handoff/{move id}` | (receiver) `pending` / `ok` (the tree matched and the agent launched, brief held) / `failed`; with `conversation` (`continued` / `summary`, and `conversation_reason`) when a conversation came with it; while the launched agent has not yet shown it resumed the conversation, `pending` with `conversation: "waiting"` and `waiting` (the sentence to show), for at most 45 s; this device or the sending device only |
 | `POST /api/placement/handoff/{move id}/release` | (receiver) the sender closed its copy: the hold ends, the brief unparks and the agent starts on it; the record is dropped. Also accepted for a verified copy whose hold expired |
-| `POST /api/placement/handoff/{move id}/abort` | (receiver) the sender rolled back: closes the copy made for this move (only a session with the copy's creation time), returns `{ok, title, queued:[texts]}` (the brief left out by its tag); `{ok, gone}` for an unknown id (the sender closes nothing then); with no session here, the orphan check; 409 `close_failed` when the close failed (the record as it was); 409 `{code: "in_use", title, why}` when a person took the copy over after its hold ended (nothing closed); the sending device only |
+| `POST /api/placement/handoff/{move id}/abort` | (receiver) the sender rolled back: closes the copy made for this move (only a session with the copy's creation time), returns `{ok, title, queued:[texts]}` (the brief left out by its tag); `{ok, gone}` for an unknown id (the sender closes nothing then); with body `{transfers: [id]}` and an unknown id, the inbox transfers named that the calling device itself sent (and no session here works in) are removed: `{ok, gone, discarded: [id]}`; with no session here, the orphan check; 409 `close_failed` when the close failed (the record as it was), or with `closing: true` when the copy's agent had not stopped within 15 s (its conversation is undone once it has); 409 `{code: "in_use", title, why}` when a person took the copy over after its hold ended (nothing closed); the sending device only |
 | `POST /api/instances/{title}/handoff/cancel` | (receiver) Cancel move: the person at this device only (403 otherwise); parks the brief, frees the input, a To-do; the sender sees `cancelled` |
 | `GET /api/placement/moves`, `POST …/moves/{id}/undo` | moves; Move it back (`{unchecked_ok?}`; 409 `{code: "unchecked", ask: true}` asks first) |
 | `GET /api/placement/proposals`, `POST …/{id}/accept`, `…/dismiss` | overload proposals (accept takes `{unchecked_ok?}`; 409 `{code: "unchecked", ask: true}` keeps the proposal and asks; 409 `{code: "target_refused"}` drops it: the device it named fails the target rules now) |
@@ -928,4 +1360,7 @@ runs it (Linux, needs tmux and git; `MINDFLOCK_SKIP_E2E=1` skips).
 
 Events: `placement.decision` (every log row), `placement.moved`,
 `placement.move_proposed`, `placement.takes_asked`, `placement.takes_answered`;
-`system.memory_eased` once per memory episode (core.memory_episode).
+`system.memory_eased` once per easing episode, memory or CPU
+(core.memory_episode); `system.cpu_changed` when the ladder's CPU level
+turns busy or stops being busy (core.cpu_level);
+`system.turns_paused` / `system.turns_resumed` for step 4 (core.turn_pause).

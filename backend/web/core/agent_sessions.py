@@ -357,7 +357,7 @@ def _queue_seed(title: str, seed: str) -> bool:
 
         st = prompt_queue.get_state(title)
         if not any(it.get("text") == seed for it in st["items"]):
-            prompt_queue.enqueue(title, seed, index=0)
+            prompt_queue.enqueue(title, seed, index=0, carries=True)
         if not st["items"] or st["enabled"]:
             prompt_queue.set_flags(title, enabled=True)
         _start_guard.clear_seed(title)
