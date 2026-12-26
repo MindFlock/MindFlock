@@ -1597,6 +1597,18 @@ session list with the second computer answering. Never against your real
 `~/.mindflock` or ports 8765/9000. `tests/integration/test_placement_two_devices.py`
 runs it (Linux, needs tmux and git; `MINDFLOCK_SKIP_E2E=1` skips).
 
+`scripts/placement_carried.py --run-dir <scratch> --part routes|tickets|three`
+does the same for automatic starts that travel with their route or ticket.
+The mac-mini is reached through a small relay that can lose an answer, lose
+a request or cut it off, and "no room here" is the launch gate's own cap.
+*routes*: a schedule's and a hook's route start there and fly there only, the
+next run waits for the last one there, and after a lost answer, a lost
+request or a restart of either computer there is one start, on one computer.
+*tickets*: the ticket pipeline's own runner, through the same faults.
+*three*: two computers send the same-named start, ticket and move to the
+third at one moment, and each gets its own work back. The parts can run side
+by side. `tests/integration/test_placement_carried_devices.py` runs them.
+
 ## API
 
 | Route | What |

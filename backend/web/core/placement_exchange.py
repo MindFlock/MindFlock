@@ -234,6 +234,9 @@ def sanitize(raw: Any) -> Dict[str, Any]:
         },
         "tools": _strs(r.get("tools"), 30, 20),
         "rules": {"stays": _strs(rules.get("stays"), 200, 200), "hints": hints},
+        # What a start sent there may carry (core.placement_apply STARTS). An
+        # older MindFlock sends none: it is skipped for a route or a ticket.
+        "starts": _strs(r.get("starts"), 20, 20),
         "sessions": {"total": _i(sess.get("total")) or 0, "by_repo": by_repo},
         "auto": "off" if r.get("auto") == "off" else "on",
         "at": float(_i(r.get("at")) or 0),

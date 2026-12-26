@@ -67,6 +67,11 @@ GOES = [
         ("--model", "opus", "--effort", "max"),
     ),
     ("codex", ["-m", "gpt-5"], ("-m", "gpt-5")),
+    (
+        "codex",
+        ["-c", "model_reasoning_effort=high"],
+        ("-c", "model_reasoning_effort=high"),
+    ),
     ("gemini", ["--model", "gemini-2.5-pro"], ("--model", "gemini-2.5-pro")),
     ("copilot", ["--reasoning-effort", "low"], ("--reasoning-effort", "low")),
     ("claude", [], ()),
@@ -133,7 +138,10 @@ STAYS = [
     ("claude", ["--", "opus"], "", "opus"),
     ("claude", ["opus"], "", "opus"),
     ("claude", ["X=1"], "", "X=1"),
-    ("codex", ["-c", "model_reasoning_effort=high"], "-c", "model_reasoning"),
+    ("codex", ["-c", "model_reasoning_effort=bogus"], "-c", "bogus"),
+    # A flag that restricts is never dropped in silence.
+    ("mytool", ["--no-auto-approve"], "--no-auto-approve", ""),
+    ("mytool", ["--disable-bypass"], "--disable-bypass", ""),
     ("codex", ["-c", "mcp_servers.x.command=/bin/sh"], "-c", "/bin/sh"),
     ("gemini", ["--approval-mode", "default"], "--approval-mode", ""),
     ("mytool", ["--model", "x1"], "--model", ""),

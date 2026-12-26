@@ -1319,8 +1319,13 @@ def _placed_hold(
                 "the previous run has not started yet: MindFlock restarted "
                 "while starting it here"
             )
-            return _placed_unread(rec, now, label, held)
-        if int(prec.get("status") or 0) >= 400:
+            return _placed_unread(
+                rec,
+                now,
+                held,
+                "the previous run was to start on this computer and never did",
+            )
+        if _num(prec.get("status")) >= 400:
             return "", ""  # it could not start here: nothing runs
         return _local_busy(str(prec.get("local_title") or ""), route), ""
     if not _placed_linked(device):
@@ -1332,16 +1337,18 @@ def _placed_hold(
         return _placed_unread(
             rec,
             now,
-            label,
             "where the previous run started can't be read on this computer",
+            "where the previous run started can't be read on this computer, and "
+            "it may still be running",
         )
     if state in ("sending", "unknown"):
         return _placed_unread(
             rec,
             now,
-            label,
             "the previous run was sent to %s, which has not said yet whether "
             "it started it" % label,
+            "%s never said whether it started the previous run, and it may be "
+            "running there" % label,
         )
     if state == "there":
         name = str(prec.get("name") or name)
@@ -1350,12 +1357,13 @@ def _placed_hold(
         return _placed_unread(
             rec,
             now,
-            label,
             "%s can't be read right now, and the previous run there may still "
             "be going" % label,
+            "%s could not be read, and the previous run may still be running "
+            "there" % label,
         )
-    started = float(rec.get("last_run_at") or 0)
-    settled = float((prec or {}).get("settled_at") or 0) if state == "there" else 0
+    started = _num(rec.get("last_run_at"))
+    settled = _num((prec or {}).get("settled_at")) if state == "there" else 0
     row, taken = _placed_row(
         dev.get("instances"),
         name,
@@ -1445,19 +1453,25 @@ def _placed_row(
     return None, False
 
 
-def _placed_unread(rec: dict, now: float, label: str, held: str) -> Tuple[str, str]:
+def _num(value) -> float:
+    """``value`` as a time, 0 when a damaged record holds something else."""
+    try:
+        return float(value or 0)
+    except (TypeError, ValueError):
+        return 0.0
+
+
+def _placed_unread(rec: dict, now: float, held: str, why: str) -> Tuple[str, str]:
     """What can't be read now: held (``held``) for :data:`PLACED_UNREAD_HOLD_S`
     from when the run started or was last seen busy there, then let go with
-    the note its history carries."""
-    since = max(
-        float(rec.get("last_run_at") or 0), float(rec.get("placed_seen_at") or 0)
-    )
+    ``why`` in the note its history carries."""
+    since = max(_num(rec.get("last_run_at")), _num(rec.get("placed_seen_at")))
     if now - since < PLACED_UNREAD_HOLD_S:
         return held, ""
     return "", (
-        "Started without hearing from %s: its previous run there was last known "
-        "to be going %s ago, and it may still be running there"
-        % (label, _span(now - since))
+        "Started after waiting %s: %s" % (_span(now - since), why)
+        if since
+        else "Started without waiting: %s" % why
     )
 
 

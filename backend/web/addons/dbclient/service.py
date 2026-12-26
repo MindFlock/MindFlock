@@ -281,8 +281,9 @@ def classify_statement(sql: str, dialect: str = "standard") -> Tuple[str, bool]:
 # checkout (Adapter.hold_read_only). That holds for one statement, but not
 # for a statement that runs others with their own transactions: a stored
 # procedure (CALL) can ``SET SESSION TRANSACTION READ WRITE`` and then write
-# or commit. So those, and the few that act outside a transaction, are
-# refused before the text reaches the server. The check reads the text the
+# or commit. And some act outside a transaction altogether (SHUTDOWN, KILL,
+# GRANT). So only statements whose first word reads are let through
+# (:data:`_MY_FIRST_WORDS`), before the text reaches the server. The check reads the text the
 # way the server does: comments skipped (``--`` only before a space, as
 # MySQL has it), ``/*! … */`` read as the code it is, quotes kept whole, each
 # statement's first word. It refuses what it cannot read with certainty.
@@ -305,9 +306,8 @@ _MY_REFUSE_BLOCK = (
     "not run here."
 )
 _MY_REFUSE_SET = (
-    RO_PREFIX + ", so a SET that turns read-only off, changes the server for "
-    "everyone (GLOBAL, PERSIST) or runs another statement (SET STATEMENT … "
-    "FOR) is not run here."
+    RO_PREFIX + ", so a statement that turns read-only off, changes how "
+    "transactions end, or changes the server for everyone is not run here."
 )
 _MY_REFUSE_LOAD = (
     RO_PREFIX + ", and LOAD writes rows into a table, so it is not run here."
@@ -319,6 +319,10 @@ _MY_REFUSE_OUTFILE = (
 _MY_REFUSE_LOCK = (
     RO_PREFIX + ", and LOCK holds locks that other people's writes wait on, "
     "so it is not run here."
+)
+_MY_REFUSE_OTHER = (
+    RO_PREFIX + ", so only statements that read run here, and %s is not one of "
+    "them. Use a connection that is not read-only to run it."
 )
 _MY_REFUSE_SEVERAL = (
     RO_PREFIX + ", so only one statement runs at a time here, counting any "
@@ -338,7 +342,36 @@ _MY_SET_WORDS = {
     "PERSIST_ONLY",
     "TRANSACTION_READ_ONLY",
     "TX_READ_ONLY",
+    # A chained transaction keeps the mode of the one before it.
+    "COMPLETION_TYPE",
 }
+#: The first words that may run: reading, and the session's own state.
+#: Everything else (SHUTDOWN, KILL, GRANT, FLUSH, RESET, OPTIMIZE, a write)
+#: is refused here, whatever the server would do with it.
+_MY_FIRST_WORDS = {
+    "SELECT",
+    "WITH",
+    "TABLE",
+    "VALUES",
+    "SHOW",
+    "EXPLAIN",
+    "DESCRIBE",
+    "DESC",
+    "ANALYZE",
+    "CHECKSUM",
+    "HELP",
+    "USE",
+    "SET",
+    "DO",
+    "HANDLER",
+    "BEGIN",
+    "START",
+    "COMMIT",
+    "ROLLBACK",
+    "SAVEPOINT",
+    "RELEASE",
+}
+_MY_ANALYZE_TABLE = {"TABLE", "TABLES", "LOCAL", "NO_WRITE_TO_BINLOG"}
 
 
 class _Unreadable(Exception):
@@ -457,8 +490,22 @@ def _mysql_statement_refusal(tokens: List[Tuple[str, str]]) -> str:
         return _MY_REFUSE_LOAD
     if first == "LOCK":
         return _MY_REFUSE_LOCK
+    if first not in _MY_FIRST_WORDS:
+        return _MY_REFUSE_OTHER % first[:40]
+    if first == "START" and words[:1] != ["TRANSACTION"]:
+        return _MY_REFUSE_OTHER % "START %s" % (words[0][:40] if words else "")
+    if first == "ANALYZE" and _MY_ANALYZE_TABLE.intersection(words[:2]):
+        return _MY_REFUSE_OTHER % "ANALYZE TABLE"
+    if first == "START":
+        if any(
+            a == ("word", "READ") and b == ("word", "WRITE")
+            for a, b in zip(rest, rest[1:])
+        ):
+            return _MY_REFUSE_SET
     if first == "SET":
-        if words[:1] == ["STATEMENT"] or _MY_SET_WORDS.intersection(words):
+        if words[:1] and words[0] in ("STATEMENT", "PASSWORD", "DEFAULT"):
+            return _MY_REFUSE_SET
+        if _MY_SET_WORDS.intersection(words):
             return _MY_REFUSE_SET
         for a, b in zip(rest, rest[1:]):
             if a == ("word", "READ") and b == ("word", "WRITE"):
@@ -478,14 +525,19 @@ def mysql_read_only_refusal(sql: str) -> str:
     that finds an unclosed quote is one the server rejects in that mode too;
     the default reading must be clean."""
     for bs_single, bs_double in ((True, True), (False, False), (True, False)):
+        default = (bs_single, bs_double) == (True, True)
         try:
             stmts = _mysql_statements(sql, bs_single, bs_double)
         except _Unreadable:
-            if (bs_single, bs_double) == (True, True):
+            if default:
                 return _MY_REFUSE_UNREADABLE
             continue
         if len(stmts) > 1:
-            return _MY_REFUSE_SEVERAL
+            if default:
+                return _MY_REFUSE_SEVERAL
+            # 'it\\'s; don\\'t' is one string by default and two statements
+            # with backslash escapes off, where the server refuses two itself.
+            continue
         for tokens in stmts:
             why = _mysql_statement_refusal(tokens)
             if why:

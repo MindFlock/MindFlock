@@ -329,6 +329,20 @@ class TestPoolProbe:
         )
         assert C.probe_pools()["claude"] == want
 
+    def test_every_part_of_a_report_reaches_the_other_computer(self, monkeypatch):
+        """What this computer reports and the cleaning of a received report
+        name the same parts. ``starts`` was dropped there: every computer
+        read as an older MindFlock, and no route or ticket ever travelled."""
+        from backend.web.core import placement_apply as A
+
+        _here(monkeypatch)
+        sent = C.collect(fresh=True)
+        got = X.sanitize(json.loads(json.dumps(sent)))
+        assert set(sent) <= set(got)
+        assert got["starts"] == list(A.STARTS)
+        assert X.sanitize({})["starts"] == []
+        assert X.sanitize({"starts": "route"})["starts"] == []
+
     def test_the_report_carries_it_and_the_exchange_keeps_it(self, monkeypatch):
         _here(
             monkeypatch,

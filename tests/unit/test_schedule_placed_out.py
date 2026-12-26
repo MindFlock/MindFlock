@@ -299,8 +299,47 @@ def test_unreachable_holds_within_the_bound_then_goes_ahead_and_says_why():
     assert _tick(_at(29, 16), _local_start(calls)) == [p["id"]]
     entry = _rec(p)["history"][0]
     assert entry["session"] == "hourly-2"
-    assert "without hearing from Mac mini" in entry["note"]
-    assert "may still be running there" in entry["note"]
+    assert entry["note"] == (
+        "Started after waiting 7 hours: Mac mini could not be read, and the "
+        "previous run may still be running there"
+    )
+
+
+def test_after_the_bound_the_note_says_what_was_not_known():
+    p, calls = _placed_run(state="unknown")
+    assert _tick(_at(29, 16), _local_start(calls)) == [p["id"]]
+    assert _rec(p)["history"][0]["note"] == (
+        "Started after waiting 7 hours: Mac mini never said whether it started "
+        "the previous run, and it may be running there"
+    )
+
+
+def test_after_the_bound_a_start_that_came_back_here_is_not_blamed_on_the_other():
+    p, calls = _placed_run(state="unknown")
+    A._unsettled_update("pl_1", state="here", started=False)
+    assert _tick(_at(29, 10), _placed_start(calls)) == []
+    assert _tick(_at(29, 16), _local_start(calls)) == [p["id"]]
+    assert _rec(p)["history"][0]["note"] == (
+        "Started after waiting 7 hours: the previous run was to start on this "
+        "computer and never did"
+    )
+
+
+@pytest.mark.parametrize("bad", ["abc", [1], {}])
+def test_a_damaged_run_record_never_raises(bad):
+    """tick claims every due slot first: a raise here lost the others."""
+    _placed_run(state="unknown")
+    title = LABEL and "mini::hourly-1"
+    for rec in (
+        {"last_session": title, "last_run_at": bad, "placed_seen_at": bad},
+        {"last_session": title, "last_place_id": "pl_1", "last_run_at": bad},
+    ):
+        for state in ("unknown", "there", "here"):
+            A._unsettled_update(
+                "pl_1", state=state, started=True, status=bad, settled_at=bad
+            )
+            busy, note = ts.flight_hold(rec, _at(29, 10))
+            assert isinstance(busy, str) and isinstance(note, str)
 
 
 def test_its_list_unreadable_is_the_same_as_unreachable():

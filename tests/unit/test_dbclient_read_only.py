@@ -188,7 +188,10 @@ class TestHeldOnEveryCheckout:
     def test_mysql_ends_any_open_transaction_and_resets_the_session(self):
         c = _Conn()
         adapters_mod.MysqlAdapter().hold_read_only(c)
-        assert c.sql == ["ROLLBACK", "SET SESSION TRANSACTION READ ONLY"]
+        assert c.sql == [
+            "ROLLBACK AND NO CHAIN NO RELEASE",
+            "SET SESSION TRANSACTION READ ONLY",
+        ]
 
     def test_sqlite_needs_nothing(self):
         c = _Conn()
@@ -360,6 +363,31 @@ REFUSED_OTHERS = [
     "SET PERSIST_ONLY max_connections = 1",
     "SET @@global.read_only = 0",
     "SET @@persist.max_connections = 1",
+    # A chained transaction keeps the last one's mode past the next hold.
+    "SET completion_type = 1",
+    "SET @@session.completion_type = 'CHAIN'",
+    "START TRANSACTION READ WRITE",
+    "START TRANSACTION WITH CONSISTENT SNAPSHOT, READ WRITE",
+    # Outside any transaction, or not reading at all.
+    "SHUTDOWN",
+    "RESTART",
+    "KILL 5",
+    "RESET MASTER",
+    "PURGE BINARY LOGS BEFORE NOW()",
+    "FLUSH TABLES WITH READ LOCK",
+    "START REPLICA",
+    "STOP REPLICA",
+    "SET PASSWORD = 'x'",
+    "SET DEFAULT ROLE ALL TO u",
+    "GRANT ALL ON *.* TO u",
+    "INSTALL PLUGIN x SONAME 'y'",
+    "BINLOG 'x'",
+    "OPTIMIZE TABLE t",
+    "REPAIR TABLE t",
+    "ANALYZE TABLE t",
+    "ANALYZE LOCAL TABLE t",
+    "DROP TABLE t",
+    "INSERT INTO t VALUES (1)",
 ]
 
 ALLOWED = [
@@ -382,6 +410,16 @@ ALLOWED = [
     "SET @x = 'read write'",
     "SET SESSION sql_mode = 'ANSI'",
     "DO SLEEP(0)",
+    # One statement each: an escaped quote with a ; after it.
+    "SELECT 'it\\'s; don\\'t'",
+    "SELECT * FROM t WHERE a='it\\'s; ok' AND b='don\\'t'",
+    'SELECT "say \\"hi; there\\" now"',
+    "WITH x AS (SELECT 1) SELECT * FROM x",
+    "START TRANSACTION READ ONLY",
+    "BEGIN",
+    "COMMIT",
+    "ANALYZE SELECT * FROM t",
+    "SET NAMES utf8mb4",
 ]
 
 

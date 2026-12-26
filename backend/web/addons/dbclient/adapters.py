@@ -843,7 +843,8 @@ class MysqlAdapter(Adapter):
 
     def hold_read_only(self, conn: Any) -> None:
         cur = conn.cursor()
-        cur.execute("ROLLBACK")
+        # NO CHAIN: a chained transaction would keep the last one's mode.
+        cur.execute("ROLLBACK AND NO CHAIN NO RELEASE")
         cur.execute("SET SESSION TRANSACTION READ ONLY")
 
     def _type_name(self, type_code: Any) -> str:

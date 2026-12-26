@@ -65,6 +65,10 @@ _PERMISSIONISH = re.compile(
     re.I,
 )
 
+#: ... unless the name turns one off (``--no-auto-approve``): a flag that
+#: restricts is never dropped in silence; it keeps the ticket here.
+_RESTRICTS = re.compile(r"^--?(no|disable|deny|without)-", re.I)
+
 #: Stands in for a model name when reading a provider's model template.
 _MARK = "MINDFLOCKMODELMARK"
 
@@ -253,7 +257,10 @@ def _check(agent: str, argv) -> Tuple[Tuple[str, ...], str]:
             continue
         if tok in rules.models or tok in rules.efforts:
             value = tokens[i + 1] if i + 1 < len(tokens) else None
-            why = _value_problem(value)
+            # One of the provider's own levels is known whole (codex's is
+            # ``model_reasoning_effort=high``); any other value must look plain.
+            known = value in rules.efforts.get(tok, ())
+            why = "" if known else _value_problem(value)
             if why:
                 return (), "its launch flag %s %s" % (tok, why)
             if tok in rules.efforts and value not in rules.efforts[tok]:
@@ -263,7 +270,11 @@ def _check(agent: str, argv) -> Tuple[Tuple[str, ...], str]:
             out += [tok, str(value)]
             i += 2
             continue
-        if _FLAG_NAME.match(tok) and _PERMISSIONISH.search(tok):
+        if (
+            _FLAG_NAME.match(tok)
+            and _PERMISSIONISH.search(tok)
+            and not _RESTRICTS.match(tok)
+        ):
             i += 1  # named like a permission bypass: never carried
             continue
         return (), _unknown(tok)

@@ -191,11 +191,11 @@ class Wire:
 def cap(dev: Device, n: int) -> None:
     """``general.max_live_agents``: 1 = no room once one session runs, 0 = no
     cap. Returns once the server goes by it (it re-reads every 30 s)."""
-    s = json.loads(dev.settings_path.read_text())
-    s.setdefault("general", {})["max_live_agents"] = n
-    tmp = dev.settings_path.with_suffix(".tmp")
-    tmp.write_text(json.dumps(s, indent=2))
-    os.replace(tmp, dev.settings_path)
+    st, body = dev.api(
+        "POST", "/api/settings", {"general": {"max_live_agents": n}}, timeout=60
+    )
+    if st != 200:
+        raise RuntimeError("the cap was refused: %s %s" % (st, body))
     wait(
         "%s to go by a cap of %d" % (dev.name, n),
         lambda: (dev.api("GET", "/api/launch-gate")[1] or {}).get("cap") == n,
@@ -543,7 +543,7 @@ def part_routes(w: World, r: Run) -> None:
     )
     cap(mini, 0)
 
-    # R12. room here again: what waited here starts, with its route ----------
+    # R11. room here again: what waited here starts, with its route ----------
     cap(laptop, 0)
     for name in ("Lost request", "Other full"):
         slug = name.lower().replace(" ", "-")
@@ -554,7 +554,7 @@ def part_routes(w: World, r: Run) -> None:
             pass
         e = once_there(w, laptop, name)
         r.step(
-            "R12. room again: “%s” runs here once, with its route" % name,
+            "R11. room again: “%s” runs here once, with its route" % name,
             counts(e, laptop) == [1, 0, 1, 0],
             **e,
         )
