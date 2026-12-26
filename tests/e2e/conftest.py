@@ -30,6 +30,11 @@ VIEWPORT = {"width": 1280, "height": 800}
 
 
 def _chrome_binary():
+    # An explicit binary first (the preview's shots read the same variable):
+    # on a Mac, Chrome lives in /Applications and is on no PATH.
+    own = os.environ.get("MINDFLOCK_CHROME", "")
+    if own and os.access(own, os.X_OK):
+        return own
     for name in (
         "google-chrome",
         "google-chrome-stable",
