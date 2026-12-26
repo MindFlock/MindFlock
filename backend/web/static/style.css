@@ -6061,9 +6061,6 @@ button.assist-chip:hover {
   font-size: 12px;
   color: var(--muted);
 }
-.past-session .past-agent select {
-  width: auto;
-}
 .past-session .past-memory {
   margin: 0;
   font-size: 12px;
@@ -9421,7 +9418,7 @@ body:has(#topbar):has(.mf-lower-bar) {
 .setup-checklist .setup-agent-pick-label {
   font-weight: 600;
 }
-.setup-checklist .setup-agent-pick select {
+.setup-checklist .setup-agent-pick .ui-picker {
   max-width: 100%;
 }
 .setup-checklist .setup-agent-pick .setup-hint {
@@ -31983,18 +31980,10 @@ button.stagechip.bgchip.bg-stuck:focus-visible {
   font-weight: 600;
   cursor: default;
 }
-.cm-add select {
-  background: transparent;
-  border: 1px solid var(--border);
-  color: var(--text);
-  cursor: pointer;
-  font-size: 11px;
-  font-family: inherit;
-  padding: var(--ctl-pad-sm);
-  min-height: var(--ctl-h-sm);
-  border-radius: var(--radius);
-  line-height: 1.4;
-  white-space: nowrap;
+.ui-picker.cm-add-scope {
+  --ui-field-h: var(--ctl-h-sm);
+  --ui-body: 11px;
+  min-width: 0;
 }
 .btn.cm-btn {
   font-size: 11px;
@@ -32260,8 +32249,7 @@ button.stagechip.bgchip.bg-stuck:focus-visible {
   font-size: 12px;
   min-width: 0;
 }
-.cm-add input[type="text"]:focus,
-.cm-add select:focus {
+.cm-add input[type="text"]:focus {
   outline: none;
   border-color: var(--accent);
 }
@@ -32272,10 +32260,6 @@ button.stagechip.bgchip.bg-stuck:focus-visible {
 .cm-add-name {
   flex: 1 1 110px;
   max-width: 180px;
-}
-.cm-add select {
-  padding: 3px 6px;
-  background: var(--panel);
 }
 .cm-add-scope-note {
   font-size: 11px;
@@ -34857,12 +34841,10 @@ button.ct-chip:hover {
 .pane-find-near input {
   width: 140px;
 }
-.pane-find-near select {
-  font-size: 11px;
-  color: var(--text);
-  background: var(--bg);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
+.ui-picker.pane-find-within {
+  --ui-field-h: var(--ctl-h-sm);
+  --ui-body: 11px;
+  min-width: 0;
 }
 .pane-find-count {
   max-width: 180px;
@@ -36413,12 +36395,6 @@ button.ct-chip:hover {
 .nt-source {
   flex: 1;
   min-width: 0;
-  border-radius: var(--radius);
-  border: 1px solid var(--border);
-  background: var(--panel-2);
-  color: var(--text);
-  padding: 6px 9px;
-  font-size: 13px;
 }
 .nt-filed {
   display: flex;
@@ -36507,7 +36483,7 @@ button.ct-chip:hover {
   flex: 0 0 158px;
   min-width: 0;
 }
-.nf-quick .nf-agent select {
+.nf-quick .nf-agent .ui-picker {
   width: 100%;
 }
 .nf-agent-head {
@@ -37284,33 +37260,6 @@ button.ct-chip:hover {
 .rt-row-top > .rt-label {
   padding-top: 6px;
 }
-#new-form select#new-device {
-  appearance: none;
-  -webkit-appearance: none;
-  min-height: var(--ctl-h);
-  padding: 0 30px 0 10px;
-  font-size: 13px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  color: var(--text);
-  background-color: var(--panel-2);
-  background-image:
-    linear-gradient(45deg, transparent 50%, var(--muted) 50%),
-    linear-gradient(135deg, var(--muted) 50%, transparent 50%);
-  background-position:
-    calc(100% - 15px) 50%,
-    calc(100% - 10px) 50%;
-  background-size: 5px 5px, 5px 5px;
-  background-repeat: no-repeat;
-  cursor: pointer;
-}
-#new-form select#new-device:hover {
-  border-color: color-mix(in srgb, var(--accent) 45%, var(--border));
-}
-#new-form select#new-device:focus {
-  outline: none;
-  border-color: var(--accent);
-}
 #new-device-row > .rt-label {
   padding-top: 0;
   align-self: center;
@@ -37405,9 +37354,7 @@ button.ct-chip:hover {
   padding: 6px 9px;
   font-size: 13px;
 }
-#new-form select.rt-repo {
-  padding: 5px 8px;
-  font-size: 12.5px;
+#new-form .rt-repo {
   max-width: 220px;
 }
 .rt-sum {
@@ -37561,7 +37508,7 @@ button.ct-chip:hover {
   padding: 16px 18px 14px;
 }
 .tpl-editor .nf-quick input,
-.tpl-editor .nf-quick select,
+.tpl-editor .nf-quick .ui-picker,
 .tpl-editor .nf-quick .repo-browse {
   box-sizing: border-box;
   height: 40px;
@@ -37593,7 +37540,7 @@ button.ct-chip:hover {
   flex-direction: column;
   gap: 8px;
 }
-.tpl-provision select {
+.tpl-provision .ui-picker {
   max-width: 340px;
 }
 .tpl-editor .rt-ctl.tpl-schedule {
@@ -37688,9 +37635,6 @@ button.ct-chip:hover {
 .nf-base-branch {
   margin-top: 8px;
 }
-.nf-base-branch select {
-  max-width: 100%;
-}
 .nf-advanced > summary .nf-fold-sum {
   font-weight: 400;
   color: var(--muted);
@@ -37714,11 +37658,8 @@ button.ct-chip:hover {
   align-items: center;
   gap: 8px;
 }
-.nf-task-head select {
-  width: auto;
+.nf-task-head .ui-picker {
   max-width: 230px;
-  padding: 3px 6px;
-  font-size: 12px;
 }
 .nf-works-in > .rt-label {
   padding-top: 1px;
@@ -37847,12 +37788,6 @@ button.ct-chip:hover {
 }
 :is(#new-form, .tpl-editor) .nf-task-head label {
   display: block;
-  font-size: 12px;
-}
-:is(#new-form, .tpl-editor) .nf-task-head select {
-  width: auto;
-  max-width: 230px;
-  padding: 3px 6px;
   font-size: 12px;
 }
 .tpl-needs {
@@ -40583,15 +40518,8 @@ button.linklike {
   align-self: flex-end;
 }
 .ik-item-start .ik-item-agent {
-  font-size: 11px;
-  padding: 2px 6px;
-  border-radius: var(--radius);
-  border: 1px solid var(--border);
-  background: var(--bg);
-  color: var(--muted);
   flex: 1 1 auto;
   min-width: 120px;
-  font-family: inherit;
 }
 .ik-item-start .ik-item-picks {
   display: flex;
@@ -40626,60 +40554,25 @@ button.linklike {
   text-decoration: underline;
 }
 .ik-item-start .ik-item-depth {
-  font-size: 11px;
-  padding: 2px 6px;
-  border-radius: var(--radius);
-  border: 1px solid var(--border);
-  background: var(--bg);
-  color: var(--muted);
   min-width: 104px;
-  font-family: inherit;
   flex: 1 1 auto;
 }
 .ik-item-start .ik-item-effort {
-  font-size: 11px;
-  padding: 2px 6px;
-  border-radius: var(--radius);
-  border: 1px solid var(--border);
-  background: var(--bg);
-  color: var(--muted);
-  font-family: inherit;
   flex: 1 1 100%;
   min-width: 104px;
 }
 .ik-item-start .ik-item-repo {
-  font-size: 11px;
-  padding: 2px 6px;
-  border-radius: var(--radius);
-  border: 1px solid var(--border);
-  background: var(--bg);
-  color: var(--muted);
-  font-family: inherit;
   flex: 1 1 100%;
   min-width: 104px;
-}
-.ik-item-start .ik-item-repo:hover:not(:disabled),
-.ik-item-start .ik-item-repo[data-picked] {
-  color: var(--text);
-  border-color: var(--accent);
 }
 .ik-item-start .ik-item-effort:disabled {
   opacity: 0.55;
   cursor: not-allowed;
 }
-.ik-item-start .ik-item-depth:hover:not(:disabled),
-.ik-item-start .ik-item-depth[data-picked],
-.ik-item-start .ik-item-effort:hover:not(:disabled),
-.ik-item-start .ik-item-effort[data-picked] {
-  color: var(--text);
-  border-color: var(--accent);
-}
-.ik-item-start .ik-item-agent:hover:not(:disabled) {
-  color: var(--text);
-  border-color: var(--accent);
-}
-.ik-item-start .ik-item-agent[data-picked] {
-  color: var(--text);
+.ik-item-start .ik-item-repo.is-picked,
+.ik-item-start .ik-item-agent.is-picked,
+.ik-item-start .ik-item-depth.is-picked,
+.ik-item-start .ik-item-effort.is-picked {
   border-color: var(--accent);
 }
 .pr-open-toolbar .dlg-filter {
@@ -40798,8 +40691,7 @@ button.linklike {
   color: var(--muted);
   white-space: nowrap;
 }
-.ik-merge .ik-merge-filter,
-.ik-merge .ik-merge-target {
+.ik-merge .ik-merge-filter {
   font-size: 11px;
   padding: 3px 6px;
   border-radius: var(--radius);
@@ -40814,6 +40706,7 @@ button.linklike {
 }
 .ik-merge .ik-merge-target {
   flex: 1 1 220px;
+  min-width: 0;
 }
 .ik-merge-note {
   margin: 0;
@@ -41331,7 +41224,7 @@ button.linklike {
 .ik-grid-3 {
   grid-template-columns: repeat(3, minmax(0, 1fr));
 }
-.ik-grid > .set-row > select,
+.ik-grid > .set-row > .ui-picker,
 .ik-grid > .set-row > input:not(.num-sm) {
   width: 100%;
   min-width: 0;
@@ -43775,15 +43668,12 @@ details.sl-fix[open]>*:not(summary) {
   flex: none;
   color: var(--muted);
 }
-.syslogs-source {
+.ui-picker.syslogs-source {
+  --ui-field-h: var(--ctl-h-sm);
+  --ui-body: 11px;
   margin-left: 8px;
+  min-width: 0;
   max-width: 170px;
-  font-size: 11px;
-  padding: 2px 6px;
-  background: var(--panel-2);
-  color: var(--text);
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
 }
 .syslogs-view {
   position: absolute;
@@ -44005,6 +43895,7 @@ body.no-ticketing .ik-panel[data-caps-need~="ticketing"]>.caps-gate[data-caps-ga
 }
 .run-group-head .dev-toggle {
   flex: 0 1 auto;
+  min-width: min-content;
   gap: 4px;
 }
 .run-group-head .rg-lane {
@@ -44045,6 +43936,10 @@ body.no-ticketing .ik-panel[data-caps-need~="ticketing"]>.caps-gate[data-caps-ga
 .run-group-head .dev-badge.rg-usage {
   background: transparent;
   opacity: 0.75;
+  flex: 0 1 auto;
+  min-width: 2.5em;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .run-group-head .dev-badge.rg-shipped.ok {
   color: var(--green);
@@ -44055,11 +43950,11 @@ body.no-ticketing .ik-panel[data-caps-need~="ticketing"]>.caps-gate[data-caps-ga
   background: color-mix(in srgb, var(--red) 14%, transparent);
 }
 .run-group-head .rg-more {
-  display: none;
+  display: inline-block;
+  width: 0; padding: 0; overflow: hidden;
   flex: none;
   background: none;
   border: 0;
-  padding: 0 4px;
   color: var(--muted);
   font-size: 13px;
   line-height: 1;
@@ -44068,7 +43963,8 @@ body.no-ticketing .ik-panel[data-caps-need~="ticketing"]>.caps-gate[data-caps-ga
 .run-group-head:hover .rg-more,
 .run-group-head:focus-within .rg-more,
 .run-group-head .rg-more:focus-visible {
-  display: inline-block;
+  width: auto;
+  padding: 0 4px;
 }
 .run-group-head .rg-more:hover {
   color: var(--text);
@@ -48008,6 +47904,7 @@ body:has(.modal:not(.hidden), [role="dialog"], [role="menu"], [role="listbox"], 
   flex: 1 1 240px;
 }
 .peer-labelled select,
+.peer-labelled .ui-picker,
 .peer-labelled input {
   width: 100%;
   box-sizing: border-box;
@@ -48146,7 +48043,8 @@ body:has(.modal:not(.hidden), [role="dialog"], [role="menu"], [role="listbox"], 
   font-family: inherit;
 }
 .peer-row > input,
-.peer-row > select {
+.peer-row > select,
+.peer-row > .ui-picker {
   flex: 0 1 170px;
   min-width: 0;
 }
@@ -48443,8 +48341,7 @@ body:has(.modal:not(.hidden), [role="dialog"], [role="menu"], [role="listbox"], 
   margin: 0;
   color: var(--text);
 }
-#peer-invite-pick-form .peer-guest-pick select {
-  width: auto;
+#peer-invite-pick-form .peer-guest-pick .peer-guest-mode {
   margin-left: 22px;
 }
 .peer-share-modes {
@@ -49480,12 +49377,7 @@ span.acct-grip {
 .devices-paste-row .devices-join-note {
   flex-basis: 100%;
 }
-.set-row .devices-actions select {
-  padding: 3px 8px;
-  font-size: 12px;
-  border-radius: var(--radius);
-}
-.set-row .devices-actions:has(> select) {
+.set-row .devices-actions:has(> .ui-picker) {
   align-items: stretch;
 }
 .devices-bootstrap {

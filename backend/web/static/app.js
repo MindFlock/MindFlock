@@ -35688,6 +35688,10 @@ function folderInUseText(titles) {
 	const names = titles.map((t) => displayName(t));
 	return "Folder in use by " + (names.length ? names.join(", ") : "another session") + ". Close those first.";
 }
+function refusedDelete(name, res) {
+	const inUse = res && typeof res === "object" ? res.inUse : void 0;
+	return Array.isArray(inUse) && inUse.length ? ["Can't delete " + name, folderInUseText(inUse)] : null;
+}
 function keptRunningText(result) {
 	const n = result?.children?.length || 0;
 	if (!n) return null;
@@ -35900,7 +35904,8 @@ async function deleteSession(title, confirmed = false) {
 			primary: true,
 			danger: true,
 			run: () => void deleteSession(title, true).then((r) => {
-				if (r && r !== "done") errorPop("Can't delete " + displayName(title), folderInUseText(r.inUse));
+				const refused = refusedDelete(displayName(title), r);
+				if (refused) errorPop(...refused);
 			})
 		}]);
 		return null;
@@ -39832,6 +39837,39 @@ function Kbd({ children, keys, label, className }) {
 	});
 }
 //#endregion
+//#region src/components/ui/focusBack.ts
+var openFloats = /* @__PURE__ */ new Set();
+function trackFloat(float) {
+	const f = float;
+	openFloats.add(f);
+	return () => {
+		openFloats.delete(f);
+	};
+}
+function openerBehind(el) {
+	let cur = el;
+	let found = null;
+	for (let hops = 0; cur && hops < 8; hops++) {
+		let next = null;
+		for (const f of openFloats) if (f.inside(cur)) {
+			next = f.opener();
+			break;
+		}
+		if (!next || next === cur) break;
+		found = next;
+		cur = next;
+	}
+	return found;
+}
+function usable(el) {
+	return !!el && el.isConnected && el.tagName !== "BODY" && typeof el.focus === "function";
+}
+function focusBackTarget(opener, behind) {
+	if (opener && usable(opener)) return opener;
+	if (behind && usable(behind)) return behind;
+	return null;
+}
+//#endregion
 //#region src/components/ui/placement.ts
 var OPPOSITE = {
 	bottom: "top",
@@ -40043,7 +40081,12 @@ function useReturnFocus(inside, prefer) {
 	useIsoLayoutEffect(() => {
 		if (!hasDom) return;
 		before.current = document.activeElement;
+		const untrack = trackFloat({
+			inside: (el) => ref.current.inside(el),
+			opener: () => ref.current.prefer && anchorElement(ref.current.prefer) || before.current
+		});
 		return () => {
+			untrack();
 			const active = document.activeElement;
 			if (!(!active || active === document.body || ref.current.inside(active))) return;
 			const back = ref.current.prefer && anchorElement(ref.current.prefer) || before.current;
@@ -40284,13 +40327,17 @@ function PickerList(props) {
 			const checked = e.item.id === value;
 			body.push(row(i, itemContent(e.item, void 0, checked), (e.item.disabled ? " is-disabled" : "") + (checked ? " is-checked" : ""), {
 				"aria-disabled": e.item.disabled ? true : void 0,
-				"aria-label": [e.item.label, e.item.disabled ?? e.item.detail].filter(Boolean).join(", ")
+				"aria-label": [e.item.label, e.item.disabled ?? e.item.detail].filter(Boolean).join(", "),
+				title: e.item.title
 			}));
-		} else if (e.kind === "unusable") body.push(row(i, itemContent(e.item, unusable?.detail), unusable?.onPick ? "" : " is-disabled", { "aria-label": [
-			e.item.label,
-			unusable?.label,
-			unusable?.detail
-		].filter(Boolean).join(", ") }));
+		} else if (e.kind === "unusable") body.push(row(i, itemContent(e.item, unusable?.detail), unusable?.onPick ? "" : " is-disabled", {
+			"aria-label": [
+				e.item.label,
+				unusable?.label,
+				unusable?.detail
+			].filter(Boolean).join(", "),
+			title: e.item.title
+		}));
 		else if (e.kind === "expand" && unusable) body.push(row(i, /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
 			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 				className: "mf-mrow-ic",
@@ -40425,6 +40472,8 @@ function Picker(props) {
 		"aria-describedby": naming["aria-describedby"],
 		"aria-label": naming["aria-labelledby"] ? void 0 : [shown, label].filter(Boolean).join(", ") || void 0,
 		disabled,
+		title: props.title,
+		"aria-invalid": props.invalid ? true : void 0,
 		onClick: () => {
 			setSeed("");
 			setOpen(!open);
@@ -42481,13 +42530,18 @@ function inOtherModal(t, el) {
 }
 function useModalFocus(panel, initial, keepFocus = false) {
 	const opener = (0, import_react.useRef)(void 0);
-	if (opener.current === void 0) opener.current = typeof document === "undefined" ? null : document.activeElement;
+	const behind = (0, import_react.useRef)(null);
+	if (opener.current === void 0) {
+		opener.current = typeof document === "undefined" ? null : document.activeElement;
+		behind.current = openerBehind(opener.current);
+	}
 	(0, import_react.useEffect)(() => {
 		const el = panel.current;
 		if (!el || typeof document === "undefined") return;
 		if (typeof window !== "undefined") window.dispatchEvent(new CustomEvent(MODAL_OPEN_EVENT));
 		if (keepFocus) return;
 		const from = opener.current;
+		const fromBehind = behind.current;
 		openModals.push(el);
 		const unhold = holdInert(el.closest(".ui-dlg-layer") ?? el);
 		const first = initial?.current ?? el.querySelector(FIELD) ?? el;
@@ -42504,7 +42558,8 @@ function useModalFocus(panel, initial, keepFocus = false) {
 			const at = openModals.lastIndexOf(el);
 			if (at >= 0) openModals.splice(at, 1);
 			const now = document.activeElement;
-			if ((!now || now === document.body || el.contains(now)) && from && from !== document.body && from.isConnected && typeof from.focus === "function") from.focus({ preventScroll: true });
+			const back = !now || now === document.body || el.contains(now) ? focusBackTarget(from, fromBehind) : null;
+			if (back) back.focus({ preventScroll: true });
 		};
 	}, []);
 }
@@ -91258,14 +91313,15 @@ function PastSessionDialog() {
 								children: [
 									"Start it in",
 									" ",
-									/* @__PURE__ */ (0, import_jsx_runtime.jsx)("select", {
+									/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Picker, {
+										label: "Agent for the new session",
 										value: agent,
-										onChange: (e) => setAgent(e.target.value),
-										"aria-label": "Agent for the new session",
-										children: [...new Set([agent, ...agents].filter(Boolean))].map((a) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
-											value: a,
-											children: a
-										}, a))
+										onChange: setAgent,
+										searchPlaceholder: "Find an agent…",
+										items: [...new Set([agent, ...agents].filter(Boolean))].map((a) => ({
+											id: a,
+											label: a
+										}))
 									})
 								]
 							})
@@ -102130,17 +102186,17 @@ function VerifyStartForm({ title, repo, onClose }) {
 					}
 				}
 			}),
-			choices.length ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
+			choices.length ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 				className: "pv-form-where",
-				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "Where" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("select", {
-					className: "fl-input",
+				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "Where" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Picker, {
+					label: "Where",
 					value: where,
 					disabled: busy,
-					onChange: (e) => setWhere(e.target.value),
-					children: choices.map((c) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
-						value: c.value,
-						children: c.label
-					}, c.value))
+					onChange: setWhere,
+					items: choices.map((c) => ({
+						id: c.value,
+						label: c.label
+					}))
 				})]
 			}) : null,
 			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
@@ -112332,7 +112388,7 @@ function AgentPicker$1({ status, onPicked }) {
 			setBusy(false);
 		}
 	};
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 		className: "setup-agent-pick",
 		onClick: (e) => e.stopPropagation(),
 		children: [
@@ -112340,18 +112396,20 @@ function AgentPicker$1({ status, onPicked }) {
 				className: "setup-agent-pick-label",
 				children: "Your agent"
 			}),
-			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("select", {
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Picker, {
 				id: "setup-agent-select",
+				label: "Your agent",
 				value: current,
 				disabled: busy,
-				onChange: (e) => void pick(e.target.value),
-				children: [!agents.some((a) => a.name === current) && current && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
-					value: current,
-					children: agentName(current)
-				}), agents.map((a) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
-					value: a.name,
-					children: a.label + (a.installed ? " — installed" : "")
-				}, a.name))]
+				searchPlaceholder: "Find an agent…",
+				onChange: (v) => void pick(v),
+				items: [...!agents.some((a) => a.name === current) && current ? [{
+					id: current,
+					label: agentName(current)
+				}] : [], ...agents.map((a) => ({
+					id: a.name,
+					label: a.label + (a.installed ? " — installed" : "")
+				}))]
 			}),
 			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 				className: "muted setup-hint",
@@ -117127,14 +117185,15 @@ function PaneFindBar({ title, pane, mode, initialQuery, onClose }) {
 					}
 				}),
 				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "within" }),
-				/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("select", {
-					"aria-label": "Lines apart",
-					value: within,
-					onChange: (e) => setWithin(Number(e.target.value)),
-					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
-						value: 0,
-						children: "same line"
-					}), [
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Picker, {
+					className: "pane-find-within",
+					label: "Lines apart",
+					value: String(within),
+					onChange: (v) => setWithin(Number(v)),
+					items: [{
+						id: "0",
+						label: "same line"
+					}, ...[
 						1,
 						2,
 						3,
@@ -117142,14 +117201,10 @@ function PaneFindBar({ title, pane, mode, initialQuery, onClose }) {
 						10,
 						20,
 						50
-					].map((n) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("option", {
-						value: n,
-						children: [
-							n,
-							" line",
-							n > 1 ? "s" : ""
-						]
-					}, n))]
+					].map((n) => ({
+						id: String(n),
+						label: `${n} line${n > 1 ? "s" : ""}`
+					}))]
 				})
 			]
 		}) : null]
@@ -120197,7 +120252,10 @@ function PaneMoreMenu({ build, head, name, closeBody, onCloseSession, btnRef }) 
 				onConfirm: () => {
 					const run = asking.run;
 					setAsking(null);
-					run();
+					Promise.resolve(run()).then((res) => {
+						const refused = refusedDelete(name, res);
+						if (refused) errorPop(...refused);
+					});
 				}
 			})
 		]
@@ -122956,17 +123014,18 @@ function ProvisionCheck({ id, rowId, checked, onChange, stacked }) {
 	});
 }
 function StrategyPicker({ id, value, onChange }) {
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", { children: ["Workspace strategy", /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("select", {
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", { children: ["Workspace strategy", /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Picker, {
 		id,
+		label: "Workspace strategy",
 		value,
-		onChange: (e) => onChange(e.target.value),
-		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
-			value: "worktree",
-			children: "shared base clone (worktree) — fast, default"
-		}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
-			value: "clone",
-			children: "full clone — standalone"
-		})]
+		onChange,
+		items: [{
+			id: "worktree",
+			label: "shared base clone (worktree) — fast, default"
+		}, {
+			id: "clone",
+			label: "full clone — standalone"
+		}]
 	})] });
 }
 function InitRepoCheck({ id, checked, onChange, stacked }) {
@@ -123227,14 +123286,16 @@ function GitOptions({ provision, setProvision, setInPlace, provisionOn, offerPro
 						className: "muted",
 						children: "— the worktree is cut from it and diffed against it"
 					}),
-					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("select", {
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Picker, {
 						id: "new-base-branch",
+						label: "Base branch",
 						disabled: true,
 						value: "",
-						children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
-							value: "",
-							children: "Loading branches…"
-						})
+						onChange: () => {},
+						items: [{
+							id: "",
+							label: "Loading branches…"
+						}]
 					})
 				]
 			}),
@@ -123247,29 +123308,27 @@ function GitOptions({ provision, setProvision, setInPlace, provisionOn, offerPro
 						className: "muted",
 						children: "— the worktree is cut from it and diffed against it"
 					}),
-					/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("select", {
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Picker, {
 						id: "new-base-branch",
+						label: "Base branch",
 						value: baseBranch,
-						onChange: (e) => setBaseBranch(e.target.value),
-						children: [
-							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
-								value: "",
-								children: (branches.current || branches.default || "the checked-out branch") + (branches.current ? " (checked out)" : "")
-							}),
-							branches.branches.some((b) => !b.remote && !b.current) && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("optgroup", {
-								label: "Local",
-								children: branches.branches.filter((b) => !b.remote && !b.current).map((b) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
-									value: b.name,
-									children: b.name
-								}, b.name))
-							}),
-							branches.branches.some((b) => b.remote) && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("optgroup", {
-								label: "Remote",
-								children: branches.branches.filter((b) => b.remote).map((b) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
-									value: b.name,
-									children: b.name
-								}, b.name))
-							})
+						onChange: setBaseBranch,
+						searchPlaceholder: "Find a branch…",
+						items: [
+							{
+								id: "",
+								label: (branches.current || branches.default || "the checked-out branch") + (branches.current ? " (checked out)" : "")
+							},
+							...branches.branches.filter((b) => !b.remote && !b.current).map((b) => ({
+								id: b.name,
+								label: b.name,
+								detail: "Local"
+							})),
+							...branches.branches.filter((b) => b.remote).map((b) => ({
+								id: b.name,
+								label: b.name,
+								detail: "Remote"
+							}))
 						]
 					}),
 					branches.truncated && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
@@ -123325,7 +123384,6 @@ function GitOptions({ provision, setProvision, setInPlace, provisionOn, offerPro
 }
 //#endregion
 //#region src/components/dialogs/newSession/AgentAccount.tsx
-var MORE_AGENTS = "\0more-agents";
 function accountSetter(ctx) {
 	const { authProfiles, program, profileModels, canonAgent, setAgent, setProfileId, setProfileModel, setProfileModels } = ctx;
 	const setAccount = (id, agentNow) => {
@@ -123352,10 +123410,9 @@ function accountSetter(ctx) {
 	return setAccount;
 }
 function AgentFields({ scope = "new", defaultLabel, program, providers, installed = null, setAgent, device, authProfiles, profileId, pendingProfile, setAccount, closeDialog, foldMissing = false }) {
-	const [showAll, setShowAll] = (0, import_react.useState)(false);
-	const hidden = (p) => foldMissing && !showAll && !!installed && installed[p.name] === false && p.name !== program;
+	const hidden = (p) => foldMissing && !!installed && installed[p.name] === false && p.name !== program;
 	const shown = providers.filter((p) => !hidden(p));
-	const folded = providers.length - shown.length;
+	const folded = providers.filter(hidden);
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 		className: "nf-agent",
 		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
@@ -123374,39 +123431,35 @@ function AgentFields({ scope = "new", defaultLabel, program, providers, installe
 				},
 				children: "Manage"
 			})]
-		}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("select", {
+		}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Picker, {
 			id: scope + "-program",
+			label: "Agent",
 			title: defaultLabel ? "The agent each session from this template runs" : "The agent this session runs",
 			value: program,
-			onChange: (e) => {
-				if (e.target.value === MORE_AGENTS) {
-					setShowAll(true);
-					return;
-				}
-				setAgent(e.target.value);
-			},
-			children: [
-				defaultLabel !== void 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
-					value: "",
-					children: defaultLabel
-				}),
-				!providers.some((p) => p.name === program) && program && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
-					value: program,
-					children: program
-				}),
-				shown.map((p) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("option", {
-					value: p.name,
-					children: [p.name, installed && installed[p.name] === false ? " (not installed)" : ""]
-				}, p.name)),
-				folded > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("option", {
-					value: MORE_AGENTS,
-					children: [
-						"More agents… (",
-						folded,
-						" not installed)"
-					]
-				})
-			]
+			onChange: setAgent,
+			searchPlaceholder: "Find an agent…",
+			items: [
+				...defaultLabel !== void 0 ? [{
+					id: "",
+					label: defaultLabel
+				}] : [],
+				...!providers.some((p) => p.name === program) && program ? [{
+					id: program,
+					label: program
+				}] : [],
+				...shown.map((p) => ({
+					id: p.name,
+					label: p.name + (installed && installed[p.name] === false ? " (not installed)" : "")
+				}))
+			],
+			unusable: folded.length ? {
+				label: "Not installed",
+				items: folded.map((p) => ({
+					id: p.name,
+					label: p.name
+				})),
+				onPick: (it) => setAgent(it.id)
+			} : void 0
 		})]
 	}), !device && setAccount && (authProfiles?.profiles || []).length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 		className: "nf-agent",
@@ -123426,27 +123479,28 @@ function AgentFields({ scope = "new", defaultLabel, program, providers, installe
 				},
 				children: "Manage"
 			})]
-		}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("select", {
+		}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Picker, {
 			id: "new-account",
+			label: "Account",
 			title: "Which identity this session's CLI runs as",
-			value: profileId,
-			onChange: (e) => {
+			value: profileId ?? "",
+			onChange: (id) => {
 				if (pendingProfile) pendingProfile.current = null;
-				setAccount(e.target.value);
+				setAccount(id);
 			},
-			children: [
-				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
-					value: "",
-					children: authProfiles?.default_profile ? `App default (${authProfiles.default_profile})` : "App default (CLI's own login)"
-				}),
-				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
-					value: "default",
-					children: "CLI's own login"
-				}),
-				(authProfiles?.profiles || []).map((p) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
-					value: p.id,
-					children: p.label || p.id
-				}, p.id))
+			items: [
+				{
+					id: "",
+					label: authProfiles?.default_profile ? `App default (${authProfiles.default_profile})` : "App default (CLI's own login)"
+				},
+				{
+					id: "default",
+					label: "CLI's own login"
+				},
+				...(authProfiles?.profiles || []).map((p) => ({
+					id: p.id,
+					label: p.label || p.id
+				}))
 			]
 		})]
 	})] });
@@ -123469,24 +123523,25 @@ function ModelRow({ selectedProfile, profileId, profileModel, setProfileModel, p
 				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 					className: "nf-agent-head",
 					children: "Model"
-				}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("select", {
+				}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Picker, {
 					id: "new-model",
+					label: "Model",
 					title: "The model this session starts on. Default sends nothing: the agent uses whatever it normally uses.",
 					value: profileModel,
-					onChange: (e) => setProfileModel(e.target.value),
-					children: [
-						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
-							value: "",
-							children: accountPin ? `Default (${accountPin})` : "Default (agent's own)"
-						}),
-						profileModel && !agentModels.includes(profileModel) && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("option", {
-							value: profileModel,
-							children: [profileModel, " (custom)"]
-						}),
-						agentModels.map((m) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
-							value: m,
-							children: modelLabel$1(m)
-						}, m))
+					onChange: setProfileModel,
+					items: [
+						{
+							id: "",
+							label: accountPin ? `Default (${accountPin})` : "Default (agent's own)"
+						},
+						...profileModel && !agentModels.includes(profileModel) ? [{
+							id: profileModel,
+							label: `${profileModel} (custom)`
+						}] : [],
+						...agentModels.map((m) => ({
+							id: m,
+							label: modelLabel$1(m)
+						}))
 					]
 				})]
 			})
@@ -123499,24 +123554,25 @@ function ModelRow({ selectedProfile, profileId, profileModel, setProfileModel, p
 				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 					className: "nf-agent-head",
 					children: "Model"
-				}), (profileModels[profileId] || []).length ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("select", {
+				}), (profileModels[profileId] || []).length ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Picker, {
 					id: "new-account-model",
+					label: "Model",
 					title: "Model this session runs on (through the selected account)",
 					value: profileModel,
-					onChange: (e) => setProfileModel(e.target.value),
-					children: [
-						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
-							value: "",
-							children: selectedProfile.model ? `Account default (${selectedProfile.model})` : "Account default"
-						}),
-						profileModel && !(profileModels[profileId] || []).includes(profileModel) && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("option", {
-							value: profileModel,
-							children: [profileModel, " (custom)"]
-						}),
-						(profileModels[profileId] || []).map((m) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
-							value: m,
-							children: m
-						}, m))
+					onChange: setProfileModel,
+					items: [
+						{
+							id: "",
+							label: selectedProfile.model ? `Account default (${selectedProfile.model})` : "Account default"
+						},
+						...profileModel && !(profileModels[profileId] || []).includes(profileModel) ? [{
+							id: profileModel,
+							label: `${profileModel} (custom)`
+						}] : [],
+						...(profileModels[profileId] || []).map((m) => ({
+							id: m,
+							label: m
+						}))
 					]
 				}) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
 					id: "new-account-model",
@@ -125587,40 +125643,31 @@ function TaskField({ scope = "new", hint = "what the agent starts on; blank star
 				})]
 			}), setPresetValue && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
 				className: "preset-row",
-				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("select", {
+				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Picker, {
 					id: "new-preset",
-					"aria-label": "Insert saved text",
+					label: "Insert saved text",
 					title: "Put one of your saved prompts in the Task box, at the caret (you can edit it after)",
 					value: presetValue,
-					onChange: (e) => {
-						const p = findPreset(e.target.value);
+					placeholder: "Insert saved text…",
+					searchPlaceholder: "Find a saved text…",
+					onChange: (id) => {
+						const p = findPreset(id);
 						setPresetValue("");
 						if (!p) return;
 						setPrompt((cur) => insertSaved(cur, p.prompt, caret.current));
 						caret.current = null;
 					},
-					children: [
-						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
-							value: "",
-							children: "Insert saved text…"
-						}),
-						BUILTIN_PRESETS.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("optgroup", {
-							label: "Built-in",
-							children: BUILTIN_PRESETS.map((p) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
-								value: "b:" + p.name,
-								title: p.prompt,
-								children: p.name
-							}, "b:" + p.name))
-						}),
-						savedPresets.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("optgroup", {
-							label: "Saved",
-							children: savedPresets.map((p) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
-								value: "u:" + p.name,
-								title: p.prompt,
-								children: p.name
-							}, "u:" + p.name))
-						})
-					]
+					items: [...BUILTIN_PRESETS.map((p) => ({
+						id: "b:" + p.name,
+						label: p.name,
+						detail: "Built-in",
+						title: p.prompt
+					})), ...savedPresets.map((p) => ({
+						id: "u:" + p.name,
+						label: p.name,
+						detail: "Saved",
+						title: p.prompt
+					}))]
 				}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 					type: "button",
 					id: "preset-manage",
@@ -125828,28 +125875,28 @@ function ScheduleWhen({ form, onForm, tz, cronPreview, runs, focusTime, extras =
 		/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 			className: "tpl-schedule-when",
 			children: [
-				/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("select", {
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Picker, {
 					id: "tpl-days",
-					"aria-label": "Which days",
+					label: "Which days",
 					value: form.days,
-					onChange: (e) => onForm(daysPatch(form, e.target.value)),
-					children: [
-						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
-							value: "daily",
-							children: "Every day"
-						}),
-						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
-							value: "weekdays",
-							children: "Weekdays"
-						}),
-						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
-							value: "once",
-							children: "Once"
-						}),
-						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
-							value: "cron",
-							children: "Custom (cron)"
-						})
+					onChange: (id) => onForm(daysPatch(form, id)),
+					items: [
+						{
+							id: "daily",
+							label: "Every day"
+						},
+						{
+							id: "weekdays",
+							label: "Weekdays"
+						},
+						{
+							id: "once",
+							label: "Once"
+						},
+						{
+							id: "cron",
+							label: "Custom (cron)"
+						}
 					]
 				}),
 				form.days === "once" && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
@@ -126314,21 +126361,21 @@ function TemplateEditor(p) {
 									className: "muted tpl-autopilot-hint",
 									children: "When the agent stops. Applies to Run now and to scheduled runs."
 								}),
-								/* @__PURE__ */ (0, import_jsx_runtime.jsx)("select", {
+								/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Picker, {
 									id: "tpl-autopilot",
-									"aria-labelledby": "tpl-autopilot-label",
+									label: "Route",
 									value: form.autopilot,
-									onChange: (e) => {
-										const autopilot = e.target.value;
+									onChange: (id) => {
+										const autopilot = id;
 										onForm(autopilot && form.mode === "in_place" ? {
 											autopilot,
 											mode: "worktree"
 										} : { autopilot });
 									},
-									children: AUTOPILOT_CHOICES.map(([v, label]) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
-										value: v,
-										children: label
-									}, v || "leave"))
+									items: AUTOPILOT_CHOICES.map(([v, label]) => ({
+										id: v,
+										label
+									}))
 								}),
 								needsGitHub && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
 									className: "tpl-gh-needed error",
@@ -126496,23 +126543,25 @@ function useAgentChoices() {
 }
 function AgentPicker({ label, hint, value, choices, fallbackLabel, onChange }) {
 	const empty = fallbackLabel || (choices.fallback ? `App default (${choices.fallback})` : "App default");
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 		className: "set-row",
 		children: [
 			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 				className: "set-label",
 				children: label
 			}),
-			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("select", {
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Picker, {
+				label,
 				value: value || "",
-				onChange: (e) => onChange(e.target.value),
-				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
-					value: "",
-					children: empty
-				}), choices.names.map((n) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
-					value: n,
-					children: n
-				}, n))]
+				onChange,
+				searchPlaceholder: "Find an agent…",
+				items: [{
+					id: "",
+					label: empty
+				}, ...choices.names.map((n) => ({
+					id: n,
+					label: n
+				}))]
 			}),
 			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 				className: "set-hint",
@@ -128215,6 +128264,7 @@ function duplicateOf(p, plans) {
 }
 function StopRowMenu(p) {
 	const m = useMenuTrigger();
+	const [asking, setAsking] = (0, import_react.useState)(false);
 	const entries = [
 		{
 			id: "up",
@@ -128249,23 +128299,37 @@ function StopRowMenu(p) {
 			icon: "trash",
 			danger: true,
 			disabled: p.count <= 1 ? "a route needs one stop" : void 0,
-			onSelect: p.onRemove
+			onSelect: () => setAsking(true)
 		}
 	];
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
-		variant: "ghost",
-		size: "sm",
-		icon: "more",
-		"aria-label": "More for " + p.step.title,
-		title: "More",
-		className: "re-row-more",
-		...m.triggerProps
-	}), m.open && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Menu, {
-		label: "Stop: " + p.step.title,
-		entries,
-		...m.menuProps,
-		align: "end"
-	})] });
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
+		/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
+			variant: "ghost",
+			size: "sm",
+			icon: "more",
+			"aria-label": "More for " + p.step.title,
+			title: "More",
+			className: "re-row-more",
+			...m.triggerProps
+		}),
+		m.open && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Menu, {
+			label: "Stop: " + p.step.title,
+			entries,
+			...m.menuProps,
+			align: "end"
+		}),
+		asking && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Confirm, {
+			title: "Remove the stop “" + p.step.title + "”?",
+			body: "The route keeps its other stops. Add it again from Add a stop.",
+			verb: "Remove stop",
+			destructive: true,
+			onCancel: () => setAsking(false),
+			onConfirm: () => {
+				setAsking(false);
+				p.onRemove();
+			}
+		})
+	] });
 }
 function StopSettings({ step, def, steps, onChange }) {
 	const [more, setMore] = (0, import_react.useState)(false);
@@ -132652,26 +132716,26 @@ function RepoPick({ route, value, reference, disabled, onChange }) {
 	const choices = route?.choices || [];
 	if (choices.length < 2) return null;
 	const routed = route?.method === "pending" ? [] : (route?.repos || []).filter(Boolean);
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 		className: "ik-item-pick ik-item-pick-repo",
 		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 			className: "ik-item-pick-label",
 			children: "Repo"
-		}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("select", {
-			className: "ik-item-repo",
+		}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Picker, {
+			className: "ik-item-repo" + (value ? " is-picked" : ""),
+			label: "Repo for " + reference,
 			value,
-			"data-picked": value || void 0,
 			disabled,
 			title: "Which repo to start this one in — just this start",
-			"aria-label": "Repo for " + reference,
-			onChange: (e) => onChange(e.target.value),
-			children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
-				value: "",
-				children: routed.length ? "Default (" + routed.join(" + ") + ")" : "Default (agent picks)"
-			}), choices.map((c) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
-				value: c.url,
-				children: c.name
-			}, c.url))]
+			searchPlaceholder: "Find a repo…",
+			onChange,
+			items: [{
+				id: "",
+				label: routed.length ? "Default (" + routed.join(" + ") + ")" : "Default (agent picks)"
+			}, ...choices.map((c) => ({
+				id: c.url,
+				label: c.name
+			}))]
 		})]
 	});
 }
@@ -132909,77 +132973,75 @@ function WorkItemRow({ reference, url, title, meta, tooltip, hasSession, session
 								disabled: state !== "idle",
 								onChange: setRepo
 							}),
-							agents && agents.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
+							agents && agents.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 								className: "ik-item-pick",
 								children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 									className: "ik-item-pick-label",
 									children: "Agent"
-								}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("select", {
-									className: "ik-item-agent",
+								}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Picker, {
+									className: "ik-item-agent" + (agent ? " is-picked" : ""),
+									label: "Coding CLI for " + reference,
 									value: agent,
-									"data-picked": agent || void 0,
 									disabled: state !== "idle",
 									title: "Coding CLI to run this one on — just this start, not the whole queue" + (configuredAgent ? " (default: " + configuredAgent + ")" : ""),
-									"aria-label": "Coding CLI for " + reference,
-									onChange: (e) => setAgent(e.target.value),
-									children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
-										value: "",
-										children: "Default (" + (configuredAgent || "app default") + ")"
-									}), agents.map((n) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
-										value: n,
-										children: n
-									}, n))]
+									searchPlaceholder: "Find an agent…",
+									onChange: setAgent,
+									items: [{
+										id: "",
+										label: "Default (" + (configuredAgent || "app default") + ")"
+									}, ...agents.map((n) => ({
+										id: n,
+										label: n
+									}))]
 								})]
 							}),
-							/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
+							/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 								className: "ik-item-pick",
 								children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 									className: "ik-item-pick-label",
 									children: "Just this one"
-								}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("select", {
-									className: "ik-item-depth",
+								}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Picker, {
+									className: "ik-item-depth" + (depth ? " is-picked" : ""),
+									label: "How far " + reference + " goes",
 									value: depth,
-									"data-picked": depth || void 0,
 									disabled: state !== "idle",
 									title: "How far this one goes — just this start, not the whole queue (default: " + defaultDepth + ")",
-									"aria-label": "How far " + reference + " goes",
-									onChange: (e) => setDepth(e.target.value),
-									children: [
-										/* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
-											value: "",
-											children: "Default (" + defaultDepth + ")"
-										}),
-										!defaultIsOff && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
-											value: "off",
-											children: LANE_LABEL.leave
-										}),
-										SESSION_DEPTHS.map((d) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
-											value: d,
-											children: LANE_LABEL[d]
-										}, d))
+									onChange: setDepth,
+									items: [
+										{
+											id: "",
+											label: "Default (" + defaultDepth + ")"
+										},
+										...!defaultIsOff ? [{
+											id: "off",
+											label: LANE_LABEL.leave
+										}] : [],
+										...SESSION_DEPTHS.map((d) => ({
+											id: d,
+											label: LANE_LABEL[d]
+										}))
 									]
 								})]
 							}),
-							/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
+							/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 								className: "ik-item-pick",
 								children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 									className: "ik-item-pick-label",
 									children: "Effort"
-								}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("select", {
-									className: "ik-item-effort",
+								}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Picker, {
+									className: "ik-item-effort" + (effortUsable && effort ? " is-picked" : ""),
+									label: "How hard to think about " + reference,
 									value: effortUsable ? effort : "",
-									"data-picked": effortUsable && effort || void 0,
 									disabled: state !== "idle" || !effortUsable,
 									title: effortTitle(effortProvider, effortCap),
-									"aria-label": "How hard to think about " + reference,
-									onChange: (e) => setEffort(e.target.value),
-									children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
-										value: "",
-										children: !effortUsable ? "No effort (" + (effortProvider || "this CLI") + ")" : effortDefault ? "Default (" + effortDefault + ")" : "Default effort"
-									}), effortUsable && EFFORTS.map((e) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
-										value: e,
-										children: effortOptionLabel(e, effortCap)
-									}, e))]
+									onChange: setEffort,
+									items: [{
+										id: "",
+										label: !effortUsable ? "No effort (" + (effortProvider || "this CLI") + ")" : effortDefault ? "Default (" + effortDefault + ")" : "Default effort"
+									}, ...effortUsable ? EFFORTS.map((e) => ({
+										id: e,
+										label: effortOptionLabel(e, effortCap)
+									})) : []]
 								})]
 							}),
 							where && !canPickRepo ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
@@ -134362,22 +134424,23 @@ function MergeDrawer({ row, all, hasSession, onDone, onClose }) {
 							setArmed(false);
 						}
 					}),
-					/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("select", {
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Picker, {
 						className: "ik-merge-target",
+						label: "Ticket to combine " + row.slug + " into",
 						value: effective,
 						disabled: busy,
-						"aria-label": "Ticket to combine " + row.slug + " into",
-						onChange: (e) => {
-							setTarget(e.target.value);
+						placeholder: candidates.length ? "Pick the ticket to keep…" : query ? "No other ticket here matches that" : "No other ticket on this source",
+						searchPlaceholder: "Find a ticket…",
+						onChange: (v) => {
+							setTarget(v);
 							setArmed(false);
 						},
-						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
-							value: "",
-							children: candidates.length ? "Pick the ticket to keep…" : query ? "No other ticket here matches that" : "No other ticket on this source"
-						}), candidates.map((c) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
-							value: String(c.id),
-							children: c.slug + " — " + (c.name || "untitled") + (c.bucket ? "  ·  " + c.bucket : "")
-						}, c.id))]
+						items: candidates.map((c) => ({
+							id: String(c.id),
+							label: c.slug + " — " + (c.name || "untitled"),
+							detail: c.bucket || void 0,
+							keywords: c.bucket ? [c.bucket] : void 0
+						}))
 					})
 				]
 			}),
@@ -135081,24 +135144,26 @@ function RepoFields({ use, repo, liveBranch }) {
 		children: [
 			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 				className: "ik-grid ik-grid-2",
-				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
+				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 					className: "set-row",
 					children: [
 						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 							className: "set-label",
 							children: "Agent"
 						}),
-						/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("select", {
-							"data-repo-field": "agent",
+						/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Picker, {
+							className: "repo-agent",
+							label: "Agent",
 							value: agent,
-							onChange: (e) => save("agent", e.target.value),
-							children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
-								value: "",
-								children: defaults.agent ? `Inherit (${defaults.agent})` : "Inherit (app default)"
-							}), agents.names.map((n) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
-								value: n,
-								children: n
-							}, n))]
+							searchPlaceholder: "Find an agent…",
+							onChange: (v) => save("agent", v),
+							items: [{
+								id: "",
+								label: defaults.agent ? `Inherit (${defaults.agent})` : "Inherit (app default)"
+							}, ...agents.names.map((n) => ({
+								id: n,
+								label: n
+							}))]
 						}),
 						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 							className: "set-hint",
@@ -135137,30 +135202,31 @@ function RepoFields({ use, repo, liveBranch }) {
 						hint: "Only PRs into this branch auto-start.",
 						onSave: save
 					}),
-					use === "pr" && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
+					use === "pr" && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 						className: "set-row",
 						children: [
 							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 								className: "set-label",
 								children: "When changes are requested"
 							}),
-							/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("select", {
-								"data-repo-field": "changes_requested",
+							/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Picker, {
+								className: "repo-changes-requested",
+								label: "When changes are requested",
 								value: o.changes_requested || "",
-								onChange: (e) => save("changes_requested", e.target.value),
-								children: [
-									/* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
-										value: "",
-										children: "Triage and handle"
-									}),
-									/* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
-										value: "ask",
-										children: "Triage, then ask me"
-									}),
-									/* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
-										value: "off",
-										children: "Leave it to me"
-									})
+								onChange: (v) => save("changes_requested", v),
+								items: [
+									{
+										id: "",
+										label: "Triage and handle"
+									},
+									{
+										id: "ask",
+										label: "Triage, then ask me"
+									},
+									{
+										id: "off",
+										label: "Leave it to me"
+									}
 								]
 							}),
 							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
@@ -136391,31 +136457,26 @@ function StatePicker({ field, source, states, loadStates, onChange }) {
 					onClick: addTyped,
 					children: "Add"
 				})]
-			}) : /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("select", {
+			}) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Picker, {
 				className: "tk-state",
-				"data-tk-field": field.key,
+				label: "Add an auto-start " + noun,
 				value: "",
-				"aria-label": "Add an auto-start " + noun,
-				onFocus: loadStates,
-				onChange: (e) => {
-					const v = e.target.value;
+				placeholder: "+ Add " + noun + "…",
+				searchPlaceholder: "Find a " + noun + "…",
+				onOpenChange: (open) => {
+					if (open) loadStates();
+				},
+				onChange: (v) => {
 					if (v === ANY_STATE) onChange({ needs_filter: "" });
 					else if (v) commit([...selected, v]);
 				},
-				children: [
-					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
-						value: "",
-						children: "+ Add " + noun + "…"
-					}),
-					remaining.map((st) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
-						value: String(st.id),
-						children: st.name || String(st.id)
-					}, String(st.id))),
-					safe && !selected.length && !hasLabels && source.assignee_scope !== "anyone" ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
-						value: ANY_STATE,
-						children: "Any " + noun + " — start every ticket assigned to me"
-					}) : null
-				]
+				items: [...remaining.map((st) => ({
+					id: String(st.id),
+					label: st.name || String(st.id)
+				})), ...safe && !selected.length && !hasLabels && source.assignee_scope !== "anyone" ? [{
+					id: ANY_STATE,
+					label: "Any " + noun + " — start every ticket assigned to me"
+				}] : []]
 			}),
 			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 				className: "set-hint",
@@ -136428,32 +136489,36 @@ var ANY_STATE = "__any_state__";
 function StartStatePicker({ field, source, states, loadStates, onChange }) {
 	const current = (source[field.key] || "").trim();
 	const known = states.some((st) => String(st.id) === current);
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 		className: "set-row",
 		children: [
 			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 				className: "set-label",
 				children: field.label
 			}),
-			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("select", {
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Picker, {
 				className: "tk-state-one",
-				"data-tk-field": field.key,
+				label: field.label,
 				value: current,
-				onFocus: loadStates,
-				onChange: (e) => onChange({ [field.key]: e.target.value }),
-				children: [
-					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
-						value: "",
-						children: "Leave it where it is"
-					}),
-					current && !known ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("option", {
-						value: current,
-						children: [current, " (saved)"]
-					}) : null,
-					states.map((st) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
-						value: String(st.id),
-						children: st.name || String(st.id)
-					}, String(st.id)))
+				searchPlaceholder: "Find a state…",
+				onOpenChange: (open) => {
+					if (open) loadStates();
+				},
+				onChange: (v) => onChange({ [field.key]: v }),
+				items: [
+					{
+						id: "",
+						label: "Leave it where it is"
+					},
+					...current && !known ? [{
+						id: current,
+						label: current,
+						detail: "saved"
+					}] : [],
+					...states.map((st) => ({
+						id: String(st.id),
+						label: st.name || String(st.id)
+					}))
 				]
 			}),
 			field.hint ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
@@ -136467,20 +136532,20 @@ function ChoicePicker({ field, source, error, onChange }) {
 	const value = source[field.key] || "";
 	const option = (field.options || []).find((o) => o.value === value);
 	const hint = option && option.hint !== void 0 ? option.hint : field.hint;
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 		className: "set-row",
 		children: [
 			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(FieldLabel, { field }),
-			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("select", {
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Picker, {
 				className: "tk-choice" + (error ? " field-missing" : ""),
-				"data-tk-field": field.key,
-				"aria-invalid": error ? true : void 0,
+				invalid: !!error,
+				label: field.label,
 				value,
-				onChange: (e) => onChange({ [field.key]: e.target.value }),
-				children: (field.options || []).map((o) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
-					value: o.value,
-					children: o.label
-				}, o.value))
+				onChange: (v) => onChange({ [field.key]: v }),
+				items: (field.options || []).map((o) => ({
+					id: o.value,
+					label: o.label
+				}))
 			}),
 			error ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 				className: "ik-field-error",
@@ -137272,25 +137337,26 @@ function TicketSourceEditor({ section, source, catalog, agents, fieldErrors, sav
 				}),
 				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
 					className: "ik-grid ik-grid-2",
-					children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
+					children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 						className: "set-row",
 						children: [
 							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 								className: "set-label",
 								children: "Agent"
 							}),
-							/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("select", {
+							/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Picker, {
 								className: "tk-agent",
-								"data-tk-field": "agent",
+								label: "Agent",
 								value: source.agent || "",
-								onChange: (e) => onChange({ agent: e.target.value }),
-								children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
-									value: "",
-									children: agents.fallback ? `App default (${agents.fallback})` : "App default"
-								}), agents.names.map((n) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
-									value: n,
-									children: n
-								}, n))]
+								searchPlaceholder: "Find an agent…",
+								onChange: (v) => onChange({ agent: v }),
+								items: [{
+									id: "",
+									label: agents.fallback ? `App default (${agents.fallback})` : "App default"
+								}, ...agents.names.map((n) => ({
+									id: n,
+									label: n
+								}))]
 							}),
 							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 								className: "set-hint",
@@ -137347,27 +137413,27 @@ function TicketSourceEditor({ section, source, catalog, agents, fieldErrors, sav
 									})
 								]
 							}),
-							/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
+							/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 								className: "set-row",
 								children: [
 									/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 										className: "set-label",
 										children: "Thinking effort"
 									}),
-									/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("select", {
+									/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Picker, {
 										className: "tk-effort",
-										"data-tk-field": "effort",
+										label: "Thinking effort",
 										value: effortUsable ? source.effort || "" : "",
 										disabled: !effortUsable,
 										title: effortTitle(effortProvider, effortCap),
-										onChange: (e) => onChange({ effort: e.target.value }),
-										children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
-											value: "",
-											children: effortUsable ? "Agent's default" : "No effort setting (" + (effortProvider || "this agent") + ")"
-										}), effortUsable && EFFORTS.map((e) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
-											value: e,
-											children: effortOptionLabel(e, effortCap)
-										}, e))]
+										onChange: (v) => onChange({ effort: v }),
+										items: [{
+											id: "",
+											label: effortUsable ? "Agent's default" : "No effort setting (" + (effortProvider || "this agent") + ")"
+										}, ...effortUsable ? EFFORTS.map((e) => ({
+											id: e,
+											label: effortOptionLabel(e, effortCap)
+										})) : []]
 									}),
 									/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 										className: "set-hint",
@@ -137430,25 +137496,23 @@ function CatalogInput({ field: f, source, saved = true, error, onChange, onDirty
 		if (v !== (source[f.key] || "")) onChange({ [f.key]: v });
 	}, () => onDirty?.(true));
 	const choices = f.key === "project" && f.auto ? workspaceChoices(source) : [];
-	if (choices.length) return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
+	if (choices.length) return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 		className: "set-row",
 		children: [
 			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(FieldLabel, { field: f }),
-			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("select", {
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Picker, {
 				className: "tk-choice",
-				"data-tk-field": f.key,
-				"data-tk-workspaces": choices.length,
+				label: f.label,
 				value: "",
-				onChange: (e) => {
-					if (e.target.value) onChange({ [f.key]: e.target.value });
+				placeholder: "Pick a workspace…",
+				searchPlaceholder: "Find a workspace…",
+				onChange: (v) => {
+					if (v) onChange({ [f.key]: v });
 				},
-				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
-					value: "",
-					children: "Pick a workspace…"
-				}), choices.map((w) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
-					value: w.gid,
-					children: w.name
-				}, w.gid))]
+				items: choices.map((w) => ({
+					id: w.gid,
+					label: w.name
+				}))
 			}),
 			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(FieldNote, {
 				field: f,
@@ -139376,20 +139440,19 @@ function NewTicketPane({ onClose, brief: firstBrief = "" } = {}) {
 					className: "nt-label",
 					htmlFor: "nt-source",
 					children: "File on"
-				}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("select", {
+				}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Picker, {
 					id: "nt-source",
 					className: "nt-source",
+					label: "File on",
 					value: source,
 					disabled: filing || !sources,
-					onChange: (e) => setSource(e.target.value),
-					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
-						value: "",
-						children: sources ? usable.length ? "Choose a source…" : "No source can accept a ticket" : "Loading…"
-					}), (sources || []).map((s) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("option", {
-						value: s.key,
-						disabled: !s.can_create,
-						children: [s.label, s.can_create ? "" : " — unavailable"]
-					}, s.key))]
+					onChange: setSource,
+					placeholder: sources ? usable.length ? "Choose a source…" : "No source can accept a ticket" : "Loading…",
+					items: (sources || []).map((s) => ({
+						id: s.key,
+						label: s.label,
+						disabled: s.can_create ? void 0 : s.blocker || "unavailable"
+					}))
 				})]
 			}),
 			chosen && !chosen.can_create && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
@@ -139840,6 +139903,14 @@ function Modal({ onClose, onEscape, closeOnBackdrop = true, closeOnEscape = true
 		closeOnEscape,
 		escapeCapture
 	};
+	const opened = (0, import_react.useRef)(null);
+	if (opened.current === null) {
+		const el = typeof document === "undefined" ? null : document.activeElement;
+		opened.current = {
+			el,
+			behind: openerBehind(el)
+		};
+	}
 	(0, import_react.useEffect)(() => {
 		const token = keepFocus ? { passive: () => !(ref.current && ref.current.contains(document.activeElement)) } : {};
 		const pop = pushModal(token);
@@ -139857,7 +139928,10 @@ function Modal({ onClose, onEscape, closeOnBackdrop = true, closeOnEscape = true
 			pop();
 			unhold();
 			const now = document.activeElement;
-			if ((!now || now === document.body || (node ? node.contains(now) : false)) && prev && prev !== document.body && prev.isConnected) prev.focus({ preventScroll: true });
+			const orphaned = !now || now === document.body || (node ? node.contains(now) : false);
+			const first = opened.current;
+			const back = orphaned ? focusBackTarget(first?.el, null) ?? focusBackTarget(prev, first?.behind) : null;
+			if (back) back.focus({ preventScroll: true });
 		};
 	}, []);
 	const shell = /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
@@ -152287,7 +152361,7 @@ function SpecialPane({ desc, drag }) {
 	const headDrag = {
 		draggable: true,
 		onDragStart: (ev) => {
-			if (ev.target.closest("select, input, textarea")) {
+			if (ev.target.closest("select, input, textarea, .ui-picker")) {
 				ev.preventDefault();
 				return;
 			}
@@ -152596,19 +152670,22 @@ function SysLogsBody({ headDrag }) {
 				className: "title",
 				children: "System logs"
 			}),
-			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("select", {
-				className: "syslogs-source",
-				title: "Which log to view",
-				value: selected,
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 				onClick: (e) => e.stopPropagation(),
-				onChange: (e) => {
-					setText("Loading…");
-					setSelected(e.target.value);
-				},
-				children: sources.map((s) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
-					value: s.name,
-					children: s.label
-				}, s.name))
+				children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Picker, {
+					className: "syslogs-source",
+					label: "Log",
+					title: "Which log to view",
+					value: selected,
+					onChange: (v) => {
+						setText("Loading…");
+						setSelected(v);
+					},
+					items: sources.map((s) => ({
+						id: s.name,
+						label: s.label
+					}))
+				})
 			}),
 			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 				className: "state",
@@ -154792,26 +154869,27 @@ function DescribeSection({ batch, describe, setDescribe, describing, describeRef
 				split: false,
 				repoPicker: runMode && draft.items.some((i) => i.kind === "task") ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 					className: "rt-repo-pick",
-					children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("select", {
+					children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Picker, {
 						id: "new-run-repo",
 						className: "rt-repo",
+						label: "Tasks start in",
 						value: runBrowse ? BROWSE_VALUE : repoPath,
 						title: repoPath + " — each gets its own worktree there",
-						onChange: (e) => {
-							if (e.target.value === BROWSE_VALUE) {
+						onChange: (v) => {
+							if (v === BROWSE_VALUE) {
 								setRunBrowse(true);
 								return;
 							}
 							setRunBrowse(false);
 							folderDo({
 								t: "user-set",
-								path: e.target.value
+								path: v
 							});
 						},
-						children: runRepoOptions(repoPath, suggestions, leafName).map((o) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
-							value: o.value,
-							children: o.label
-						}, o.value))
+						items: runRepoOptions(repoPath, suggestions, leafName).map((o) => ({
+							id: o.value,
+							label: o.label
+						}))
 					})
 				}) : null,
 				splitBox: null
@@ -156610,28 +156688,28 @@ function NewSessionDialog() {
 								children: "Runs on"
 							}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 								className: "rt-ctl",
-								children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("select", {
+								children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Picker, {
 									id: "new-device",
+									label: "Runs on",
 									value: auto ? AUTO : device,
-									onChange: (e) => {
-										const v = e.target.value;
+									onChange: (v) => {
 										setAutoPicked(v === AUTO);
 										if (v !== AUTO) setDevicePick(v);
 									},
 									title: "The computer the session lives on — its folders, its agents, its accounts",
-									children: [
-										autoActive && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
-											value: AUTO,
-											children: "Auto"
-										}),
-										/* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
-											value: "",
-											children: devicesResp?.self?.host ? devicesResp.self.host + " (this computer)" : "This computer"
-										}),
-										startable.map((d) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
-											value: d.device,
-											children: deviceLabel(d, startable, devicesResp?.self?.host || "")
-										}, d.device))
+									items: [
+										...autoActive ? [{
+											id: AUTO,
+											label: "Auto"
+										}] : [],
+										{
+											id: "",
+											label: devicesResp?.self?.host ? devicesResp.self.host + " (this computer)" : "This computer"
+										},
+										...startable.map((d) => ({
+											id: d.device,
+											label: deviceLabel(d, startable, devicesResp?.self?.host || "")
+										}))
 									]
 								}), auto && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 									id: "new-auto-line",
@@ -163587,15 +163665,15 @@ function SharedZonesView({ zones, error, target, sessions, sessionName, busy, on
 			children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 				className: "rzd-shared-title",
 				children: "Shared with the repo (committed)"
-			}), sessions.length > 1 ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("select", {
+			}), sessions.length > 1 ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Picker, {
 				className: "rzd-shared-target",
-				"aria-label": "Which session's worktree to read and write the shared zones in",
+				label: "Which session's worktree to read and write the shared zones in",
 				value: target,
-				onChange: (e) => onTarget(e.target.value),
-				children: sessions.map((t) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
-					value: t,
-					children: sessionName(t)
-				}, t))
+				onChange: onTarget,
+				items: sessions.map((t) => ({
+					id: t,
+					label: sessionName(t)
+				}))
 			}) : target ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
 				className: "muted rzd-shared-where",
 				children: [

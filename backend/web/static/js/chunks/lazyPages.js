@@ -259,24 +259,20 @@ function AnotherBranch({ onClose }) {
 		}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 			className: "bh-set-form",
 			children: [
-				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("select", {
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Picker, {
 					id: "bh-branch-repo",
-					className: "fl-input",
-					"aria-label": "Repository",
+					label: "Repository",
 					value: repo?.root || "",
+					title: repo?.root,
 					disabled: !!busy || !repos?.length,
-					onChange: (e) => setRoot(e.target.value),
-					children: repos === null ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
-						value: "",
-						children: "Loading repositories…"
-					}) : !repos.length ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
-						value: "",
-						children: "No repositories yet"
-					}) : repos.map((r) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
-						value: r.root,
-						title: r.root,
-						children: r.name
-					}, r.root))
+					placeholder: repos === null ? "Loading repositories…" : "No repositories yet",
+					searchPlaceholder: "Find a repository…",
+					onChange: setRoot,
+					items: (repos || []).map((r) => ({
+						id: r.root,
+						label: r.name,
+						keywords: [r.root]
+					}))
 				}),
 				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
 					id: "bh-branch-name",
@@ -11493,17 +11489,21 @@ function InviteSessions(props) {
 								className: "set-hint",
 								children: [" · ", s.branch]
 							}) : null
-						] }), mode && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("select", {
-							"aria-label": `How ${displayName(s.title)} is shared`,
+						] }), mode && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+							className: "peer-guest-mode",
 							"data-mode-for": s.title,
-							value: mode,
-							onChange: (e) => setMode(s.title, e.target.value),
-							children: MODE_CHOICES.map((c) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
-								value: c.mode,
-								disabled: c.mode === "gated" && !gatedFree(picked, s.title, sandbox),
-								title: c.hint,
-								children: c.label
-							}, c.mode))
+							children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Picker, {
+								label: `How ${displayName(s.title)} is shared`,
+								value: mode,
+								onChange: (v) => setMode(s.title, v),
+								title: MODE_CHOICES.find((c) => c.mode === mode)?.hint,
+								items: MODE_CHOICES.map((c) => ({
+									id: c.mode,
+									label: c.label,
+									title: c.hint,
+									disabled: c.mode === "gated" && !gatedFree(picked, s.title, sandbox) ? sandbox ? "A link carries one gated session" : "Needs Linux or macOS (the sandbox)" : void 0
+								}))
+							})
 						})] }, s.title);
 					})
 				}),
@@ -12027,19 +12027,18 @@ function JoinedCard(props) {
 //#region src/components/settings/screens/peer/AgentSelect.tsx
 function AgentSelect(props) {
 	const { agents, value, onChange, className } = props;
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("select", {
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Picker, {
 		className,
+		label: "Agent",
 		value: value || agents[0] || "",
-		onChange: (e) => onChange(e.target.value),
+		onChange,
 		disabled: !agents.length,
-		"aria-label": "Agent",
-		children: agents.length ? agents.map((a) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
-			value: a,
-			children: a
-		}, a)) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
-			value: "",
-			children: "no agent can run here"
-		})
+		placeholder: "no agent can run here",
+		searchPlaceholder: "Find an agent…",
+		items: agents.map((a) => ({
+			id: a,
+			label: a
+		}))
 	});
 }
 //#endregion
@@ -14945,6 +14944,13 @@ function PolicyRow({ policy }) {
 	});
 }
 //#endregion
+//#region src/components/settings/screens/accountWords.ts
+function accountInUseTitle(label, serverMsg) {
+	const m = /still in use by (.*?) — /.exec(serverMsg || "");
+	const who = m ? m[1].replace(/'([^']*)'/g, "$1").trim() : "";
+	return label + " is still used by " + (who || "some sessions");
+}
+//#endregion
 //#region src/components/settings/screens/accounts/AddAccount.tsx
 var ADD_ACCOUNT_AGENTS = ["claude", "codex"];
 var STEPS = [
@@ -16641,7 +16647,7 @@ function Accounts(_) {
 		queryClient.invalidateQueries({ queryKey: LOGINS_KEY });
 		refreshUsage();
 	};
-	const save = async (next, nextDefault, force, from) => {
+	const save = async (next, nextDefault, force, from, said = "Accounts saved") => {
 		setError("");
 		try {
 			const body = { profiles: next };
@@ -16652,14 +16658,14 @@ function Accounts(_) {
 				method: "PUT"
 			});
 			reloadAll();
-			if (!(from && flashSaved(from))) toast("Accounts saved");
+			if (!(from && flashSaved(from))) toast(said);
 		} catch (err) {
 			const msg = err.message || "";
 			const gone = profiles.find((p) => !next.some((n) => n.id === p.id));
 			if (/still in use by/.test(msg) && gone) {
 				setRemoving({
 					profile: gone,
-					force: msg.replace(/, or resend with force.*$/, "")
+					force: accountInUseTitle(gone.label || gone.id, msg)
 				});
 				return;
 			}
@@ -16811,7 +16817,7 @@ function Accounts(_) {
 				onConfirm: () => {
 					const r = removing;
 					setRemoving(null);
-					save(profiles.filter((x) => x.id !== r.profile.id), defaultId === r.profile.id ? "" : void 0, !!r.force);
+					save(profiles.filter((x) => x.id !== r.profile.id), defaultId === r.profile.id ? "" : void 0, !!r.force, null, "Removed " + (r.profile.label || r.profile.id));
 				}
 			})
 		]
@@ -20047,7 +20053,7 @@ function TailnetTrustRows() {
 function RemoteControlRow() {
 	const s = useSettings();
 	const remote = String(s.get("general", "remote_control") ?? "");
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 		className: "set-row",
 		id: "remote-control-row",
 		title: "Whether MindFlock computers you paired by access token may list and drive this computer's sessions. Your computers always can.",
@@ -20060,18 +20066,21 @@ function RemoteControlRow() {
 				className: "set-hint devices-when",
 				children: "Still useful for a MindFlock too old to join your computers, or one you don't own: with this on, a MindFlock that holds this computer's access token (Settings → Security) shows its sessions in its sidebar and drives them."
 			}),
-			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("select", {
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 				"data-group": "general",
 				"data-field": "remote_control",
-				value: remote,
-				onChange: (e) => s.saveField("general", "remote_control", e.target.value),
-				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
-					value: "",
-					children: "Off (default) — only your computers can control this one"
-				}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
-					value: "on",
-					children: "On — computers paired by token can control it too"
-				})]
+				children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Picker, {
+					label: "Allow remote control",
+					value: remote,
+					onChange: (v) => s.saveField("general", "remote_control", v),
+					items: [{
+						id: "",
+						label: "Off (default) — only your computers can control this one"
+					}, {
+						id: "on",
+						label: "On — computers paired by token can control it too"
+					}]
+				})
 			}),
 			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 				className: "set-hint",
@@ -20131,15 +20140,16 @@ function PairByToken({ focusDevice }) {
 			rows.length ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 				className: "devices-actions",
 				children: [
-					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("select", {
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Picker, {
 						id: "pair-by-token-device",
+						label: "Computer",
 						value: chosen,
 						disabled: busy,
-						onChange: (e) => setDevice(e.target.value),
-						children: rows.map((d) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
-							value: d.device,
-							children: d.host || d.device
-						}, d.device))
+						onChange: setDevice,
+						items: rows.map((d) => ({
+							id: d.device,
+							label: d.host || d.device
+						}))
 					}),
 					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
 						type: "password",
@@ -20569,46 +20579,48 @@ function DevicesPlacement() {
 					children: busy ? "Asking…" : "Ask the computers again"
 				})
 			})] }),
-			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
+			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 				className: "set-row",
 				id: "placement-auto-row",
 				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 					className: "set-label",
 					children: "Auto for new sessions"
-				}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("select", {
+				}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Picker, {
+					label: "Auto for new sessions",
 					value: cfg.auto,
-					onChange: (e) => void save({ auto: e.target.value }),
-					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
-						value: "on",
-						children: "On — the New dialog, the phone and started work pick a computer"
-					}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
-						value: "off",
-						children: "Off — new sessions start where you start them"
-					})]
+					onChange: (v) => void save({ auto: v }),
+					items: [{
+						id: "on",
+						label: "On — the New dialog, the phone and started work pick a computer"
+					}, {
+						id: "off",
+						label: "Off — new sessions start where you start them"
+					}]
 				})]
 			}),
-			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
+			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 				className: "set-row",
 				id: "placement-seat-row",
 				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 					className: "set-label",
 					children: "You sit at this computer"
-				}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("select", {
+				}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Picker, {
+					label: "You sit at this computer",
 					value: cfg.seat,
-					onChange: (e) => void save({ seat: e.target.value }),
-					children: [
-						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
-							value: "auto",
-							children: "Work it out (this computer's own window was used lately)"
-						}),
-						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
-							value: "yes",
-							children: "Yes — keep heavy work off it when another computer can take it"
-						}),
-						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
-							value: "no",
-							children: "No"
-						})
+					onChange: (v) => void save({ seat: v }),
+					items: [
+						{
+							id: "auto",
+							label: "Work it out (this computer's own window was used lately)"
+						},
+						{
+							id: "yes",
+							label: "Yes — keep heavy work off it when another computer can take it"
+						},
+						{
+							id: "no",
+							label: "No"
+						}
 					]
 				})]
 			}),
@@ -20663,25 +20675,26 @@ function DevicesPlacement() {
 									className: "placement-rule-key",
 									children: key
 								}),
-								/* @__PURE__ */ (0, import_jsx_runtime.jsx)("td", { children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("select", {
+								/* @__PURE__ */ (0, import_jsx_runtime.jsx)("td", { children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Picker, {
+									label: "Where " + key + " runs",
 									value: rule.pin,
-									onChange: (e) => saveRule(key, {
+									onChange: (v) => saveRule(key, {
 										...rule,
-										pin: e.target.value
+										pin: v
 									}),
-									children: [
-										/* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
-											value: "",
-											children: "Runs anywhere"
-										}),
-										/* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
-											value: "here",
-											children: "Pinned here"
-										}),
-										deviceKeys.filter((k) => k && k !== devs.self.device).map((k) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("option", {
-											value: k,
-											children: ["Pinned to ", k]
-										}, k))
+									items: [
+										{
+											id: "",
+											label: "Runs anywhere"
+										},
+										{
+											id: "here",
+											label: "Pinned here"
+										},
+										...deviceKeys.filter((k) => k && k !== devs.self.device).map((k) => ({
+											id: k,
+											label: "Pinned to " + k
+										}))
 									]
 								}) }),
 								/* @__PURE__ */ (0, import_jsx_runtime.jsx)("td", { children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", { children: [
@@ -20736,17 +20749,17 @@ function DevicesPlacement() {
 					}),
 					/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
 						className: "placement-inline",
-						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("select", {
-							value: newKey,
-							onChange: (e) => setNewKey(e.target.value),
+						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Picker, {
 							id: "placement-new-rule",
-							children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
-								value: "",
-								children: "Add a rule for…"
-							}), repoChoices.filter((k) => !(k in (cfg.repos || {}))).map((k) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
-								value: k,
-								children: k
-							}, k))]
+							label: "Repo",
+							value: newKey,
+							onChange: setNewKey,
+							placeholder: "Add a rule for…",
+							searchPlaceholder: "Find a repo…",
+							items: repoChoices.filter((k) => !(k in (cfg.repos || {}))).map((k) => ({
+								id: k,
+								label: k
+							}))
 						}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 							type: "button",
 							className: "btn btn-secondary",
@@ -22393,24 +22406,18 @@ function SettingsSyncRows(props) {
 					disabled: !!busy,
 					onClick: () => void setEnabled({ enabled: false }),
 					children: "Turn off"
-				})] }) : /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("select", {
+				})] }) : /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Picker, {
 					id: "settings-sync-from",
-					className: "ui-field",
 					value: from,
-					onChange: (e) => setFrom(e.target.value),
+					onChange: setFrom,
 					title: "Whose settings everyone starts with — pick your longest-used machine",
-					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
-						value: "",
-						children: "Start from this computer's settings"
-					}), sync.devices.map((d) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("option", {
-						value: d.key,
-						children: [
-							"Start from ",
-							d.label,
-							"'s settings",
-							d.syncing ? " (already syncing)" : ""
-						]
-					}, d.key))]
+					items: [{
+						id: "",
+						label: "Start from this computer's settings"
+					}, ...sync.devices.map((d) => ({
+						id: d.key,
+						label: `Start from ${d.label}'s settings${d.syncing ? " (already syncing)" : ""}`
+					}))]
 				}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
 					size: "sm",
 					id: "settings-sync-on",
@@ -22500,21 +22507,16 @@ function SettingsSyncRows(props) {
 			}) : null, choices.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(Row, {
 				label: "Keep one different",
 				help: "Unpin it later to take the others' value again",
-				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("select", {
+				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Picker, {
 					id: "settings-sync-pin-pick",
-					className: "ui-field",
 					value: pin,
-					onChange: (e) => setPin(e.target.value),
-					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
-						value: "",
-						children: "Choose a setting…"
-					}), choices.map((g) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("optgroup", {
-						label: g.group,
-						children: g.items.map((it) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
-							value: it.path,
-							children: it.label
-						}, it.path))
-					}, g.group))]
+					onChange: setPin,
+					placeholder: "Choose a setting…",
+					items: choices.flatMap((g) => g.items.map((it) => ({
+						id: it.path,
+						label: it.label,
+						detail: g.group
+					})))
 				}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
 					size: "sm",
 					id: "settings-sync-pin",
@@ -38381,21 +38383,21 @@ function AddZoneRow(p) {
 				className: "cm-add-scope-note",
 				title: "Only here scopes a task, so it is set per worktree — and every session in the worktree shares it.",
 				children: p.sessionsHere <= 1 ? "This worktree (1 session)" : `This worktree — applies to all ${p.sessionsHere} sessions in it`
-			}) : /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("select", {
+			}) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Picker, {
 				className: "cm-add-scope",
-				"aria-label": "Scope",
+				label: "Scope",
 				value: add.scope,
-				onChange: (ev) => setAdd({
+				onChange: (v) => setAdd({
 					...add,
-					scope: ev.target.value
+					scope: v
 				}),
-				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("option", {
-					value: "repo",
-					children: ["Whole repo", p.repoLabel ? ` (${p.repoLabel})` : ""]
-				}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
-					value: "worktree",
-					children: "This worktree"
-				})]
+				items: [{
+					id: "repo",
+					label: `Whole repo${p.repoLabel ? ` (${p.repoLabel})` : ""}`
+				}, {
+					id: "worktree",
+					label: "This worktree"
+				}]
 			}),
 			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
 				className: "cm-add-tell" + (p.clarify ? " disabled" : ""),
