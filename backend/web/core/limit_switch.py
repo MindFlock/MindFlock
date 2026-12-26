@@ -718,9 +718,13 @@ def _launched_on(title: str) -> Optional[str]:
 def _on_account(inst, title: str, profile_id: str) -> bool:
     """Whether ``title`` is on account ``profile_id``: its stored pin names
     it (the profile route saves a person's choice there first) and the
-    launch record on its tmux session, when there is one, agrees."""
+    launch record on its tmux session, when there is one, agrees. A session
+    with no pin of its own follows the app's default, which may have changed
+    since it started: what it was launched on counts there."""
     from backend.providers import auth_profiles as ap
 
+    if not (getattr(inst, "ProfileId", "") or ""):
+        return _launch_account(inst, title) == profile_id
     try:
         pin = ap.effective_profile_id(getattr(inst, "ProfileId", "") or "")
     except Exception:  # noqa: BLE001

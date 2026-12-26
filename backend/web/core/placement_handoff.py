@@ -2543,6 +2543,20 @@ async def _wait_verified(
     }
 
 
+def _requeue(keep_into: str, body: dict) -> None:
+    """The prompts a person queued on a copy that was closed (``queued`` in
+    the device's answer to the abort; it leaves out this move's brief) go
+    into ``keep_into``'s queue here. Never raises."""
+    if not keep_into:
+        return
+    for text in body.get("queued") or []:
+        if isinstance(text, str) and text.strip():
+            try:
+                _srv()._prompt_queue.enqueue(keep_into, text)
+            except Exception:  # noqa: BLE001
+                pass
+
+
 async def _rollback_remote(
     dev: dict,
     name: str,
@@ -2567,14 +2581,7 @@ async def _rollback_remote(
         )
         if st == 200 and isinstance(body, dict) and not body.get("gone"):
             name = name or str(body.get("title") or "")
-            if keep_into:
-                # The device leaves out this move's brief (tagged by id).
-                for text in body.get("queued") or []:
-                    if isinstance(text, str) and text.strip():
-                        try:
-                            _srv()._prompt_queue.enqueue(keep_into, text)
-                        except Exception:  # noqa: BLE001
-                            pass
+            _requeue(keep_into, body)
             return ""  # the device closed the copy it made for this move
         if st == 409 and isinstance(body, dict) and body.get("code") == "close_failed":
             # The device could not close its copy: it keeps running there,
@@ -2584,6 +2591,7 @@ async def _rollback_remote(
             if body.get("closing"):
                 # Closed, but its agent was still stopping when it answered:
                 # its conversation is put back there once it has stopped.
+                _requeue(keep_into, body)
                 return (
                     "%s was still stopping the copy of %s there: its "
                     "conversation is put back once it has stopped; %s here is "

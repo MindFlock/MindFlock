@@ -797,7 +797,11 @@ class TestAnAbortWaitsForTheAgent:
         monkeypatch.setattr(
             Hd, "received", lambda hid: {"title": title, "conversation": rec}
         )
-        monkeypatch.setattr(Hd, "abort", lambda hid: {"ok": True, "title": title})
+        monkeypatch.setattr(
+            Hd,
+            "abort",
+            lambda hid: {"ok": True, "title": title, "queued": ["typed there"]},
+        )
         monkeypatch.setattr(Hd, "is_copy", lambda h, i: True)
         real = Hd.finish_abort
 
@@ -849,6 +853,7 @@ class TestAnAbortWaitsForTheAgent:
         body = json.loads(resp.body)
         assert resp.status_code == 409 and body["code"] == "close_failed"
         assert body["closing"] is True
+        assert body["queued"] == ["typed there"]  # the close cleared its queue
         # Nothing undone: the placement and its record stay.
         assert log == [] and _file_sha(d["transcript"]) == _sha(TRANSCRIPT)
         assert SH._read_json(SH._named_path(name, SH.PLACED_SUFFIX))["key"] == "K1"

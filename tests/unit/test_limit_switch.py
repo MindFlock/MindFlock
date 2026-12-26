@@ -2030,6 +2030,21 @@ def test_a_yes_is_dropped_when_the_session_left_the_account_it_was_for(srv):
     assert "a" not in (ls._batches().get(bid) or {}).get("titles", {})
 
 
+def test_a_yes_counts_for_a_session_that_follows_a_default_that_changed(
+    srv, monkeypatch
+):
+    """A session with no account of its own runs on what it was launched on
+    (Personal). The app's default has changed since: the Yes for Personal is
+    still carried out, once."""
+    inst, bid = _yes_then_paused(srv)
+    inst.ProfileId = ""
+    real = ap.effective_profile_id
+    monkeypatch.setattr(ap, "effective_profile_id", lambda pid="": real(pid or "spare"))
+    srv.launched[tmux.to_mindflock_tmux_name("a")] = "personal"
+    ls.tick(srv, NOW + 60)
+    assert [(t, b["profile_id"]) for t, b in srv.calls] == [("a", "work")]
+
+
 def test_back_on_its_old_account_a_summary_switch_says_nothing(srv, monkeypatch):
     """Item 4: a switch by summary went to Work; the person goes back to
     Personal before the line is typed. No "Continued on Work…" line is

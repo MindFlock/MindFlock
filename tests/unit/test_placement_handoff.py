@@ -510,15 +510,29 @@ class TestMove:
 
         async def post_json(dev, path, body, timeout=0):
             waits.append(timeout)
-            return 409, {"ok": False, "code": "close_failed", "closing": True}
+            return 409, {
+                "ok": False,
+                "code": "close_failed",
+                "closing": True,
+                "queued": ["also run the linter", "", 7],
+            }
 
         monkeypatch.setattr(R, "post_json", post_json)
+        back = []
+        monkeypatch.setattr(
+            Hd._srv()._prompt_queue,
+            "enqueue",
+            lambda title, text, **kw: back.append((title, text)),
+            raising=False,
+        )
         res = w.move()
         assert res["state"] == "rolled_back", res
         said = json_dumps(res)
         assert "still stopping the copy of build there" in said, said
         assert "put back once it has stopped" in said
         assert waits == [Hd.ABORT_ASK_S] and w.closed_here == []
+        # What a person queued on the copy comes back to the original.
+        assert back == [("build", "also run the linter")]
 
     def test_a_switch_under_way_refuses_the_move(self, tmp_path, monkeypatch):
         """Third read of #584, finding 9: while the session's account is

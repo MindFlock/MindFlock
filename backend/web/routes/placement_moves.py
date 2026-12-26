@@ -413,6 +413,9 @@ async def post_abort(hid: str, request: Request) -> JSONResponse:
                     "code": "close_failed",
                     "closing": True,
                     "title": title,
+                    # The close cleared the copy's queue: what a person
+                    # queued on it goes back now, as in a finished abort.
+                    "queued": res.get("queued") or [],
                     "error": "the copy of %s here was closed, but its agent has "
                     "not stopped yet: its conversation is put back once it has" % title,
                 },
