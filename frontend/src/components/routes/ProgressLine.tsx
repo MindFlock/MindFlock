@@ -331,7 +331,7 @@ export function StopPopover(props: ProgressLineProps & { stop: RouteStop; at: { 
       {onRunAgainFrom && stop.stepId && (
         <div className="pl-pop-acts">
           <Button size="sm" icon="restart" onClick={act(onRunAgainFrom)}>
-            Run again from here
+            Run it again from here
           </Button>
         </div>
       )}

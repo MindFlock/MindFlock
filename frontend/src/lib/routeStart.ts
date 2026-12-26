@@ -123,7 +123,7 @@ export function againStop(f: AgainFields): FlightStep | null {
  * for a route that finished (it starts over). */
 export function flyAgainLabel(f: AgainFields): string {
   const s = againStop(f);
-  return s ? "Run again from " + s.title : "Run again";
+  return s ? "Run it again from " + s.title : "Run it again";
 }
 
 /** Fly again's tooltip: what will happen. Its session alive: a new run of

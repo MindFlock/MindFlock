@@ -27,7 +27,7 @@ itself"): everything that works or starts without the person.
   route / Pause / Stop / Close on one row; a row on another computer is
   relayed to it.
 * ``POST /api/unattended/running/{id}/start`` → ``{"row"}``: Start again
-  (and the 10 s Undo of End route).
+  (and the 10 s Undo of a route's Stop).
 * ``POST /api/unattended/running/stop-all`` → ``{"parts", "line",
   "failed"}``: every row here and on each fleet member; every working agent
   pauses at the end of its turn.

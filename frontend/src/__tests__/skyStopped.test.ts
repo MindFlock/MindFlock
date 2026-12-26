@@ -80,7 +80,7 @@ describe("a route whose session was closed says so", () => {
   it("in the words under its stop, not only a tooltip", () => {
     const html = withClient(createElement(YouStepActions, { flight: flight(), gone: true }));
     expect(html).toContain(GONE_LINE);
-    expect(html).toContain("Stop the route");
+    expect(html).toContain(">Stop<");
     expect(withClient(createElement(YouStepActions, { flight: flight() }))).not.toContain(GONE_LINE);
   });
 });
@@ -101,7 +101,7 @@ describe("a stopped stop's dialog says it once, and plainly", () => {
 
 describe("an ended route offers Run again", () => {
   it("in the vocabulary's word everywhere it is said", () => {
-    expect(RS.flyAgainLabel(flight({ state: "done", cursor: 3 }))).toBe("Run again");
+    expect(RS.flyAgainLabel(flight({ state: "done", cursor: 3 }))).toBe("Run it again");
     expect(API.againText("same", "Push", "sc-1")).toBe("Running again from Push");
     for (const f of ["lib/routeStart.ts", "components/flights/FlightStrip.tsx", "components/flights/useChainMenu.tsx", "components/flights/RouteStartMenu.tsx", "lib/flightsApi.ts"]) {
       const strings = code(f).match(/"[^"\n]*"/g) || [];

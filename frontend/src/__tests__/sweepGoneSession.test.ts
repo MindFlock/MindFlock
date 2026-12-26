@@ -3,7 +3,7 @@
  * Skip / Done and "Let the agent fix it" — Retry and the fix fail again on a
  * session that is gone, and the name flew the sky to a session that no
  * longer exists — so nothing there ended the route. It now says the session
- * is closed, drops the fix, and offers Stop the route (the server's cancel
+ * is closed, drops the fix, and offers Stop (the server's cancel
  * takes any unfinished route). */
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -50,13 +50,13 @@ describe("a parked route whose session is gone can be ended from its Needs-you r
     const html = row([{ title: "sc-12" }]);
     expect(html).toContain(">Run it again<");
     expect(html).toContain("Ask agent to fix");
-    expect(html).not.toContain("Stop the route");
+    expect(html).not.toMatch(/>Stop</);
     expect(html).toMatch(/<button[^>]*class="sky-perch-name"/);
   });
 
-  it("session closed: Stop the route, no fix, and the name is not a dead link", () => {
+  it("session closed: Stop, no fix, and the name is not a dead link", () => {
     const html = row([{ title: "other" }]);
-    expect(html).toContain(">Stop the route<");
+    expect(html).toContain(">Stop<");
     expect(html).not.toContain("Ask agent to fix");
     expect(html).not.toMatch(/<button[^>]*class="sky-perch-name"/);
     expect(html).toContain("is closed");
@@ -65,7 +65,7 @@ describe("a parked route whose session is gone can be ended from its Needs-you r
   it("rows still loading: not taken for gone", () => {
     const c = new QueryClient({ defaultOptions: { queries: { retry: false, enabled: false } } });
     const html = renderToStaticMarkup(createElement(QueryClientProvider, { client: c }, createElement(PerchRow, { flight: HALTED, onFocus: () => {} })));
-    expect(html).not.toContain("Stop the route");
+    expect(html).not.toMatch(/>Stop</);
   });
 });
 

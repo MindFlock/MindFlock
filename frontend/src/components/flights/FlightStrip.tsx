@@ -249,12 +249,12 @@ export { canFixStep };
  * person paused it. A Verify stop parked on you answers its verify instead
  * (`VerifyStopActions`). `inTile` (a stop on the Sky): its text is the
  * tile's own line under its name, not a paragraph here. */
-/** A route parked on you whose session was closed under it: Run again
- * reopens that session (an ended route), else Skip or Stop the route. */
-export const GONE_LINE = "Its session is closed, so no agent can fix this: Run again reopens it, or Skip this stop, or Stop the route to end it.";
+/** A route parked on you whose session was closed under it: Run it again
+ * reopens that session (an ended route), else Skip this stop or Stop. */
+export const GONE_LINE = "Its session is closed, so no agent can fix this: Run it again reopens it, Skip this stop goes on, or Stop ends the route.";
 /** The same, on a route that has not ended (waiting on you, paused): Run
- * again is not there for it yet. */
-export const GONE_LINE_LIVE = "Its session is closed, so no agent can fix this: Skip this stop, or Stop the route to end it.";
+ * it again is not there for it yet. */
+export const GONE_LINE_LIVE = "Its session is closed, so no agent can fix this: Skip this stop goes on, or Stop ends the route.";
 
 export function YouStepActions({
   flight,
@@ -325,7 +325,7 @@ export function YouStepActions({
           ))}
           {unread && (
             <button type="button" className="btn btn-secondary btn-sm fl-btn" disabled={busy} title="End this route here — its session stays" onClick={cancel.ask}>
-              Stop the route
+              Stop
             </button>
           )}
         </div>
@@ -349,7 +349,7 @@ export function YouStepActions({
     <div className={"fl-you" + (compact ? " fl-you-compact" : "") + (inTile ? " fl-you-tile" : "")} onClick={stop} data-no-drag>
       {!compact && !inTile && text && (!halted || handed) && <p className="fl-you-text">{text}</p>}
       {/* Said, not only in a tooltip: with its session closed there is no
-          agent to fix it, and Stop the route is the way out. */}
+          agent to fix it, and Stop is the way out. */}
       {gone && !inTile && <p className="fl-you-text muted">{flight.state === "halted" ? GONE_LINE : GONE_LINE_LIVE}</p>}
       {!halted && items.length > 0 && (
         <ul className="fl-you-items">
@@ -431,7 +431,7 @@ function RemedyButton({
     case "again":
       return (
         <button type="button" className={(primary ? "btn btn-primary btn-sm" : "btn btn-secondary btn-sm") + " fl-btn fl-fly-again"} disabled={busy} title={flyAgainTitle(flight, true)} onClick={() => void run(() => flyAgain(flight.id))}>
-          Run again
+          Run it again
         </button>
       );
     case "retry":
@@ -471,7 +471,7 @@ function RemedyButton({
     case "stop":
       return (
         <button type="button" className={(primary ? "btn btn-primary btn-sm" : "btn btn-secondary btn-sm") + " fl-btn"} disabled={busy} title="Its session is closed — end this route" onClick={onStop}>
-          Stop the route
+          Stop
         </button>
       );
   }
@@ -502,7 +502,7 @@ export function FlightMenu({
 }
 
 /** A route's own items in a ⋯ (the pane strip's FlightMenu, a Sky line's ⋯):
- * a live route's Pause / Carry on and Stop the route (`onCancelAsk` asks
+ * a live route's Pause / Carry on and Stop (`onCancelAsk` asks
  * first), an ended one's Fly again. */
 export function routeMenuItems(flight: Flight, onCancelAsk: () => void, gone = false): MenuItem[] {
   const items: MenuItem[] = [];
@@ -512,7 +512,7 @@ export function routeMenuItems(flight: Flight, onCancelAsk: () => void, gone = f
         ? { key: "resume", label: "Carry on", title: "Go on from the current stop", onSelect: () => void controlFlight(flight.id, "resume") }
         : { key: "pause", label: "Pause", title: "Pause the route at its current stop — Carry on picks it up again", onSelect: () => void controlFlight(flight.id, "pause") }
     );
-    items.push({ key: "cancel", label: "Stop the route", danger: true, title: "End this route — its session is kept", onSelect: onCancelAsk });
+    items.push({ key: "cancel", label: "Stop", danger: true, title: "End this route — its session is kept", onSelect: onCancelAsk });
   }
   items.push(...flyAgainItems(flight, gone));
   return items;
@@ -524,7 +524,7 @@ export function flyAgainItems(flight: Flight, gone = false): MenuItem[] {
   if (!canFlyAgain(flight)) return [];
   return [
     { key: "again", label: flyAgainLabel(flight), title: flyAgainTitle(flight, gone), onSelect: () => void flyAgain(flight.id) },
-    { key: "again-pick", label: "Run again from another stop…", title: "Pick the stop it runs again from", onSelect: () => pickAgainStop(flight) },
+    { key: "again-pick", label: "Run it again from another stop…", title: "Pick the stop it runs again from", onSelect: () => pickAgainStop(flight) },
   ];
 }
 
@@ -578,7 +578,7 @@ export function stopMenuItems(flight: Flight, n: DiagramNode, onCancelAsk: () =>
         ? { key: "resume", label: "Carry on", title: "Go on from here", onSelect: () => void controlFlight(flight.id, "resume") }
         : { key: "pause", label: "Pause", title: "Pause the route at this stop — Carry on picks it up again", onSelect: () => void controlFlight(flight.id, "pause") }
     );
-  items.push({ key: "cancel", label: "Stop the route", danger: true, title: "End this route — its session is kept", onSelect: onCancelAsk });
+  items.push({ key: "cancel", label: "Stop", danger: true, title: "End this route — its session is kept", onSelect: onCancelAsk });
   return items;
 }
 
@@ -593,7 +593,7 @@ export function useCancelAsk(flight: Flight | null) {
         <Confirm
           title={flight.plan_name ? "Stop the route “" + flight.plan_name + "”?" : "Stop this route?"}
           body="It stops where it is. Its session, branch and work are kept."
-          verb="Stop the route"
+          verb="Stop"
           keepLabel="Keep it running"
           destructive
           busy={busy}

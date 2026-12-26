@@ -5262,7 +5262,7 @@ id = "R18"
 area = "Routes: the Overview canvas, stops, saved routes"
 was = "Run again from here, run an ended route again"
 status = "works"
-way = "Lower bar › Routes › Canvas (Alt+R, #routes/canvas) › an ended route's stop ⋯ › Run again from here; Routes › Running › route row › Run it again"
+way = "Lower bar › Routes › Canvas (Alt+R, #routes/canvas) › an ended route's stop ⋯ › Run it again from here; Routes › Running › route row › Run it again"
 where = ["frontend/src/components/flights/useChainMenu.tsx", "frontend/src/components/flights/RouteStartMenu.tsx", "frontend/src/components/routes/RouteActions.tsx"]
 walked = "code"
 spec = "§12.2 (R18)"
@@ -5270,7 +5270,7 @@ note = "needs a route that ended"
 [[row.checks]]
 kind = "words"
 path = "frontend/src/components/flights/useChainMenu.tsx"
-text = "Run again from here"
+text = "Run it again from here"
 [[row.checks]]
 kind = "symbol"
 path = "frontend/src/App.tsx"

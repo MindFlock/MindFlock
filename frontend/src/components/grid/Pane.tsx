@@ -1059,9 +1059,9 @@ function PaneImpl({
             onResume: () => void controlFlight(routeRow.id, "resume"),
             onStop: () =>
               ask.onConfirm({
-                label: "Stop the route…",
+                label: "Stop…",
                 title: "Stop \u201c" + routeRow.plan_name + "\u201d on " + displayName + "?",
-                verb: "Stop the route",
+                verb: "Stop",
                 question: "The session and its work stay as they are; only the route stops driving it.",
                 run: () => controlFlight(routeRow.id, "cancel"),
               }),

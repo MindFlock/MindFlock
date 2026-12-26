@@ -196,11 +196,11 @@ describe("7. a closed session's route: Run again leads", () => {
   it("the drawer's row: Run again primary, no Retry on a stop that needs the session", () => {
     const f = flight({ state: "halted", cursor: 1, step_states: { s1: rec("done"), s2: rec("failed") }, reason: "CI checks failed: 2 red" });
     const html = withClient(createElement(YouStepActions, { flight: f, gone: true }));
-    expect(html).toMatch(/class="btn btn-primary btn-sm fl-btn fl-fly-again"[^>]*>Run again</);
+    expect(html).toMatch(/class="btn btn-primary btn-sm fl-btn fl-fly-again"[^>]*>Run it again</);
     expect(html).not.toContain(">Retry<");
-    expect(html).toContain(">Stop the route<");
+    expect(html).toContain(">Stop<");
     expect(html).toContain(GONE_LINE);
-    expect(GONE_LINE).toContain("Run again reopens it");
+    expect(GONE_LINE).toContain("Run it again reopens it");
   });
 });
 

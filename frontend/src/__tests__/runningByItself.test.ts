@@ -47,8 +47,8 @@ type Row = import("../components/routes/RunningByItself").UnattendedRow;
 
 const base = { title: "", agent: "", device: "", device_name: "", state: "running" as const, what: "", next: "", sends_out: false, can_start: true };
 const ROWS: Row[] = [
-  { ...base, id: "route:api-auth", group: "route", name: "Ship it", title: "api-auth", agent: "claude", what: "Step 2 of 4 · Run the tests", next: "then push, by itself", sends_out: true, stop: "End route", flight: "f-api-auth" },
-  { ...base, id: "mac-mini::route:search-index", group: "route", name: "Ship it", title: "search-index", agent: "codex", device: "mac-mini", device_name: "mac-mini", what: "Step 1 of 4 · Agent works", next: "then run the tests", stop: "End route" },
+  { ...base, id: "route:api-auth", group: "route", name: "Ship it", title: "api-auth", agent: "claude", what: "Step 2 of 4 · Run the tests", next: "then push, by itself", sends_out: true, stop: "Stop", flight: "f-api-auth" },
+  { ...base, id: "mac-mini::route:search-index", group: "route", name: "Ship it", title: "search-index", agent: "codex", device: "mac-mini", device_name: "mac-mini", what: "Step 1 of 4 · Agent works", next: "then run the tests", stop: "Stop" },
   { ...base, id: "agent:worker-1", group: "working", name: "worker-1", title: "worker-1", agent: "claude", what: "Working, no route: it stops by itself when the agent is done", task: "Rename the flags", stop: "Pause" },
   { ...base, id: "template:nightly deps", group: "starts", name: "Nightly deps", what: "Every day at 03:00 · starts a new session", cost: "about 3% of a 5-hour window per run", stop: "Stop" },
   { ...base, id: "intake", group: "starts", name: "New tickets", what: "Each new ticket in Incoming starts a session", stop: "Stop" },
@@ -106,10 +106,10 @@ describe("the page", () => {
     expect(at("Starts by itself")).toBeLessThan(at("Helpers still running"));
   });
 
-  it("a live route row is RunningList's, with End route and the amber next line", () => {
+  it("a live route row is RunningList's, with Stop and the amber next line", () => {
     const row = page.slice(page.indexOf('data-session="api-auth"'));
     expect(row).toContain("rl-row");
-    expect(row).toContain("End route");
+    expect(row).toMatch(/>Stop<\/button>/);
     expect(row).toContain('class="rbi-next rbi-out">then push, by itself');
   });
 

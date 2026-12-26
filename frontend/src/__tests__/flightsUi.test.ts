@@ -204,7 +204,7 @@ describe("a flight's card", () => {
     const pending = html.slice(html.indexOf('data-node="stop:s4"'));
     expect(pending).toContain('aria-label="Actions for Merge"');
     expect(pending).toContain(">Jump here</button>");
-    expect(html).toContain(">Stop the route</button>");
+    expect(html).toContain(">Stop</button>");
   });
 
   it("a halted flight offers Run it again, not Done", () => {
