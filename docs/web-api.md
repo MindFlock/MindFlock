@@ -4888,8 +4888,13 @@ The capability report, scoring, Auto and live handoff are covered in
   answers `route: {plan, flight, carried: true}`; this computer stores no
   route, and `POST /api/flights/start` answers `{id: "", placed: true,
   state: "placed", session: "<computer>::<name>", device, reason}`. The
-  ticket pipeline asks `POST /api/placement/ticket-start` before it waits
-  for room ([placement.md](placement.md#a-start-that-carries-its-route)).
+  ticket pipeline asks `POST /api/placement/ticket-start` (with `program`
+  and `effort`) before it waits for room
+  ([placement.md](placement.md#a-start-that-carries-its-route)). A ticket's
+  effort rung and allow-listed launch flags ride as `carried_launch: {v,
+  effort, flags}` with a bare `program`, only to a computer whose report
+  lists `launch` in `starts`; the receiver re-checks them and refuses with
+  400 `{code: "bad_launch", field: "carried_launch"}`.
 - `/api/placement/*` holds the reports, the decisions, the settings, the log
   and the moves, and which devices may receive an automatic move
   (`GET /api/placement/takes`, `POST /api/placement/takes/{device}`).

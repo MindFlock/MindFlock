@@ -145,8 +145,10 @@ _QUEUE_STATE: Dict[str, dict] = (
 _LIMIT_STATE: Dict[str, float] = _limit_holds.HOLDS  # title -> epoch it holds until
 #: title -> the hold's end when it came from a REAL reset time (the pane's or
 #: the meter's), not the fallback: what the account switch marks the spent
-#: account cooling until. Valid only while it equals the title's hold.
-_LIMIT_RESET: Dict[str, float] = {}
+#: account cooling until. Valid only while it equals the title's hold; kept
+#: with the holds across a restart and dropped with its hold
+#: (core.limit_holds). Set it before the hold: one save writes both.
+_LIMIT_RESET: Dict[str, float] = _limit_holds.RESETS
 _LIMIT_FALLBACK = 600.0  # no reset time parsed -> retry after 10 min
 _LIMIT_EXHAUSTED_PCT = 99.0  # live-meter %-used at/above which a window counts as spent
 
@@ -327,6 +329,7 @@ def _refresh_limit_state(inst, title: str, name: str) -> float:
         if prev:
             live = srv._live_limit_reset(provider, now, inst)
             if live and live > now:
+                _LIMIT_RESET[title] = live  # the meter's time is a real reset
                 _LIMIT_STATE[title] = live
                 return live
             _LIMIT_STATE.pop(title, None)
@@ -373,8 +376,8 @@ def _refresh_limit_state(inst, title: str, name: str) -> float:
     # unavailable (None) — leaves the queue free to send, exactly as before.
     live = srv._live_limit_reset(provider, now, inst)
     if live and live > now:
-        _LIMIT_STATE[title] = live
         _LIMIT_RESET[title] = live
+        _LIMIT_STATE[title] = live
         return live
     _LIMIT_STATE.pop(title, None)
     return 0.0

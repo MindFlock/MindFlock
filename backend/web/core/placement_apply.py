@@ -417,18 +417,26 @@ def held_stays(payload: Dict[str, Any], kind: str) -> str:
         why = ticket_stays(payload["ticket"])
         if why:
             return why
+    # Its effort level or launch flags can't travel (place_ticket decided,
+    # core.placement_flags): never forwarded, as every ``_`` key.
+    why = str(payload.get("_launch_stays") or "")
+    if why:
+        return why
     return ""
 
 
 def _needs_of(payload: Dict[str, Any]) -> Tuple[str, ...]:
     """What a receiving computer must say it can take for ``payload``
     (its report's ``starts``): ``route`` for a start carrying its route,
-    ``ticket`` for a ticket's start."""
+    ``ticket`` for a ticket's start, ``launch`` for one carrying its effort
+    level and launch flags (``carried_launch``)."""
     out = []
     if isinstance(payload.get("route_start"), dict):
         out.append("route")
     if isinstance(payload.get("ticket"), dict):
         out.append("ticket")
+    if isinstance(payload.get("carried_launch"), dict):
+        out.append("launch")
     return tuple(out)
 
 
@@ -486,6 +494,7 @@ def choose_held(
         return None
     need = _needs_of(payload)
     old: List[str] = []
+    lacks: List[str] = []
 
     def able(row: Dict[str, Any]) -> bool:
         if not need:
@@ -494,6 +503,7 @@ def choose_held(
         if all(n in have for n in need):
             return True
         old.append(str(row.get("label") or row.get("device") or ""))
+        lacks.extend(n for n in need if n not in have)
         return False
 
     if not decision.get("here"):
@@ -510,12 +520,15 @@ def choose_held(
     ]
     if not rows:
         if old and why is not None:
+            if "route" in lacks:
+                what = "a start with its route"
+            elif "ticket" in lacks:
+                what = "a ticket's start"
+            else:
+                what = "a ticket's effort level and launch flags"
             why.append(
                 "%s runs an older MindFlock that can't take %s yet"
-                % (
-                    " and ".join(dict.fromkeys(old)),
-                    "a start with its route" if "route" in need else "a ticket's start",
-                )
+                % (" and ".join(dict.fromkeys(old)), what)
             )
         return None
     best = sorted(rows, key=lambda r: (-(r.get("score") or 0), r.get("device") or ""))[
@@ -813,6 +826,29 @@ def placed_alive(title: str) -> Optional[bool]:
         return None
 
 
+def placed_record(title: str, rid: str = "") -> Optional[dict]:
+    """The start record behind a placed ``<device>::<name>`` (with ``id``):
+    by its request id ``rid`` when known — a start settled there under
+    another name keeps its id, not its name — else the newest start under
+    that title (an older one of the same name may still be kept). None when
+    none is kept (it started there over a week ago, or was never placed).
+    Raises spawn_intent.StoreUnreadable when the file can't be read."""
+    from backend.web.core import remote as _remote
+
+    rec = _unsettled_get(rid) if rid else None
+    if rec is not None:
+        return rec
+    key, _sep, name = title.partition(_remote.NS)
+    with _U_LOCK:
+        data = _u_load()
+    hits = [
+        dict(r, id=i)
+        for i, r in data.items()
+        if r.get("device") == key and r.get("name") == name
+    ]
+    return max(hits, key=lambda r: float(r.get("since") or 0)) if hits else None
+
+
 # --------------------------------------------------------------------------- #
 # A start that carries its route and its ticket (T-111, SPEC §13.1 step 1)
 # --------------------------------------------------------------------------- #
@@ -843,8 +879,11 @@ def placed_alive(title: str) -> Optional[bool]:
 # no saved route, so one that knows ``plan`` but not ``route_start``
 # refuses it rather than start the session without its route.
 #: What a computer says it can receive with a forwarded start (its
-#: capability report's ``starts``, core.placement_caps).
-STARTS = ("route", "ticket")
+#: capability report's ``starts``, core.placement_caps): its route, a
+#: ticket, a ticket's effort level and launch flags (``carried_launch``).
+STARTS = ("route", "ticket", "launch")
+#: The shape of ``carried_launch``: ``{v, effort, flags}``.
+LAUNCH_V = 1
 #: The ``plan`` a forwarded start with a route carries (see above).
 ROUTE_CARRIED = "carried:route"
 #: The shape of ``route_start``.
@@ -1094,18 +1133,27 @@ def receive_carried(
 
     block = payload.pop("route_start", None)
     ticket = payload.pop("ticket", None)
+    launch = payload.pop("carried_launch", None)
     marker = payload.get("plan") == ROUTE_CARRIED
     if marker:
         payload.pop("plan", None)
         payload.pop("start_at", None)
     if block is None and marker:
         return None, _bad_carried("it says it carries a route, but none came")
-    if not sender and (block is not None or isinstance(ticket, dict)):
+    if not sender and (
+        block is not None or isinstance(ticket, dict) or launch is not None
+    ):
         return None, _bad_carried(
             "a route or a ticket travels with a start only from one of your "
             "computers",
             "not_placed",
         )
+    if launch is not None or isinstance(ticket, dict):
+        # Checked again here, with this computer's own provider data, before
+        # anything is armed: the sender is not trusted with the allow-list.
+        refused = apply_launch(payload, launch)
+        if refused is not None:
+            return None, refused
     if block is None:
         return None, None
     title = str(payload.get("title") or "").strip()
@@ -1133,6 +1181,116 @@ def receive_carried(
     except Exception:  # noqa: BLE001
         pass
     return flight, None
+
+
+def _bad_launch(error: str) -> JSONResponse:
+    return JSONResponse(
+        {"error": error, "code": "bad_launch", "field": "carried_launch"},
+        status_code=400,
+    )
+
+
+def _receiver_program() -> str:
+    """This computer's own default agent (as a create with no ``program``
+    runs it). Never raises."""
+    try:
+        from backend.web import server as _server
+
+        return str(_server.ENGINE.default_program() or "")
+    except Exception:  # noqa: BLE001
+        try:
+            from backend.config.program import resolve_default_program
+
+            return resolve_default_program()
+        except Exception:  # noqa: BLE001
+            return ""
+
+
+def launch_for(program: str, effort: Any) -> Tuple[str, Optional[dict], str]:
+    """(sender) A ticket's agent command and effort rung → ``(program to
+    send, carried_launch or None, reason it stays)``. The program goes bare;
+    the flags in it go through the allow-list (core.placement_flags) and the
+    rung as the rung, translated where the session runs, once. None when
+    there is neither: the start is what an older MindFlock already takes.
+    Pure."""
+    from backend.providers import effort as _effort
+    from backend.web.core import placement_flags as _flags
+
+    exe, argv, why = _flags.split_agent(program)
+    if why:
+        return program, None, why
+    flags, why = _flags.check(exe, argv)
+    if why:
+        return program, None, why
+    if effort not in (None, "") and not isinstance(effort, str):
+        return program, None, "its effort level is not one MindFlock knows"
+    try:
+        rung = _effort.validate(effort or "")
+    except ValueError:
+        return program, None, "its effort level is not one MindFlock knows"
+    if not rung and not flags:
+        return exe, None, ""
+    return exe, {"v": LAUNCH_V, "effort": rung, "flags": list(flags)}, ""
+
+
+def apply_launch(payload: Dict[str, Any], launch: Any) -> Optional[JSONResponse]:
+    """(receiver) A placed ticket's start, or one carrying ``carried_launch``:
+    its agent command and carried flags are checked with this computer's own
+    provider data (core.placement_flags) and its rung validated → a 400
+    refusal (nothing is made; the sender starts it at home), or None with
+    ``payload`` ready for the create: the program bare, the flags that may
+    travel and this CLI's own translation of the rung in
+    ``extra_launch_args`` (after this computer's default launch flags), the
+    prompt decorated for the rung here, once. Permission-lowering flags are
+    left out: this computer's own default decides. Blocking, no network."""
+    from backend.providers import effort as _effort
+    from backend.web.core import placement_flags as _flags
+
+    if launch is not None and (
+        not isinstance(launch, dict) or launch.get("v") != LAUNCH_V
+    ):
+        return _bad_launch(
+            "it carries an effort level and launch flags in a shape this "
+            "MindFlock can't read"
+        )
+    for key in ("launch_args", "extra_launch_args"):
+        if key in payload:
+            return _bad_launch(
+                "a ticket's launch flags travel only in carried_launch, where "
+                "they are checked"
+            )
+    launch = launch or {}
+    exe, argv, why = _flags.split_agent(str(payload.get("program") or ""))
+    if why:
+        return _bad_launch(why)
+    flags = launch.get("flags", [])
+    effort = launch.get("effort", "")
+    if not isinstance(flags, list) or not all(isinstance(f, str) for f in flags):
+        return _bad_launch("its launch flags can't be read")
+    if effort is None:
+        effort = ""
+    if not isinstance(effort, str):
+        return _bad_launch("its effort level is not one this MindFlock knows")
+    try:
+        rung = _effort.validate(effort)
+    except ValueError:
+        return _bad_launch("its effort level is not one this MindFlock knows")
+    if not argv and not flags and not rung:
+        return None  # nothing to apply: the create is as it came
+    if not exe:
+        exe = _receiver_program()
+    allowed, why = _flags.check(exe, argv + flags)
+    if why:
+        return _bad_launch(why)
+    extra = list(allowed) + list(_effort.launch_args(exe, rung))
+    payload["program"] = exe
+    if rung:
+        payload["prompt"] = _effort.decorate_prompt(
+            str(payload.get("prompt") or ""), exe, rung
+        )
+    if extra:
+        payload["extra_launch_args"] = extra
+    return None
 
 
 def finish_carried(flight: Optional[dict], resp: JSONResponse) -> JSONResponse:
@@ -1242,10 +1400,12 @@ async def place_ticket(ask: Dict[str, Any]) -> Dict[str, Any]:
     again later), or ``{placed: false, reason}`` (start it here, as before;
     ``reason`` says why in words when one was asked).
 
-    ``ask``: ``{title, prompt, repo_url, program, branch, attachments,
-    branch_here, red_zones, plan_id, subject, source, id, name, url}``. The
-    session there gets the prompt built here and the route the ticket's
-    plan resolves to; never a credential."""
+    ``ask``: ``{title, prompt, repo_url, program, effort, branch,
+    attachments, branch_here, red_zones, plan_id, subject, source, id, name,
+    url}``. The session there gets the prompt built here (undecorated), the
+    route the ticket's plan resolves to, and its effort rung and checked
+    launch flags (``carried_launch``, :func:`launch_for`); never a
+    credential."""
     from backend.web.core import flights as _flights
     from backend.web.core import placement_store as _store
 
@@ -1295,6 +1455,15 @@ async def place_ticket(ask: Dict[str, Any]) -> Dict[str, Any]:
                 seeded=True,
                 auto=True,
             )
+        # Its effort level and the flags in its agent command travel through
+        # the allow-list, or it stays here and says why (held_stays).
+        program, launch, stays = launch_for(payload["program"], ask.get("effort"))
+        if stays:
+            payload["_launch_stays"] = stays
+        else:
+            payload["program"] = program
+            if launch is not None:
+                payload["carried_launch"] = launch
         resp, why = await place_held_why(payload, kind="ticket")
         if resp is None:
             return {"placed": False, "reason": why}

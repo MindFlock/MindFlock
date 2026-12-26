@@ -310,6 +310,39 @@ class TestPoolProbe:
         )
         assert C.probe_pools()["claude"] == {"room": None, "why": ""}
 
+    @pytest.mark.parametrize(
+        "signed_in, want",
+        [
+            (True, {"room": None, "why": ""}),
+            (False, {"room": False, "why": "no account is signed in"}),
+            (None, {"room": False, "why": "no account is signed in"}),
+        ],
+    )
+    def test_signed_in_with_no_account_in_the_pool(self, monkeypatch, signed_in, want):
+        """An API key or a cloud's login is no pool account, but the agent
+        IS signed in: not "no account is signed in"."""
+        self._chooser(monkeypatch, {"profile_id": None, "skipped": {}, "reason": "One"})
+        monkeypatch.setattr(
+            C,
+            "probe_agents",
+            lambda: [{"name": "claude", "installed": True, "signed_in": signed_in}],
+        )
+        assert C.probe_pools()["claude"] == want
+
+    def test_every_part_of_a_report_reaches_the_other_computer(self, monkeypatch):
+        """What this computer reports and the cleaning of a received report
+        name the same parts. ``starts`` was dropped there: every computer
+        read as an older MindFlock, and no route or ticket ever travelled."""
+        from backend.web.core import placement_apply as A
+
+        _here(monkeypatch)
+        sent = C.collect(fresh=True)
+        got = X.sanitize(json.loads(json.dumps(sent)))
+        assert set(sent) <= set(got)
+        assert got["starts"] == list(A.STARTS)
+        assert X.sanitize({})["starts"] == []
+        assert X.sanitize({"starts": "route"})["starts"] == []
+
     def test_the_report_carries_it_and_the_exchange_keeps_it(self, monkeypatch):
         _here(
             monkeypatch,

@@ -275,6 +275,277 @@ def classify_statement(sql: str, dialect: str = "standard") -> Tuple[str, bool]:
 
 
 # --------------------------------------------------------------------------- #
+# MySQL / MariaDB read-only: what the session setting cannot hold
+# --------------------------------------------------------------------------- #
+# A read-only MySQL profile runs ``SET SESSION TRANSACTION READ ONLY`` on every
+# checkout (Adapter.hold_read_only). That holds for one statement, but not
+# for a statement that runs others with their own transactions: a stored
+# procedure (CALL) can ``SET SESSION TRANSACTION READ WRITE`` and then write
+# or commit. And some act outside a transaction altogether (SHUTDOWN, KILL,
+# GRANT). So only statements whose first word reads are let through
+# (:data:`_MY_FIRST_WORDS`), before the text reaches the server. The check reads the text the
+# way the server does: comments skipped (``--`` only before a space, as
+# MySQL has it), ``/*! … */`` read as the code it is, quotes kept whole, each
+# statement's first word. It refuses what it cannot read with certainty.
+# pymysql sends one statement per call (CLIENT.MULTI_STATEMENTS is never
+# set), so a second statement the check missed is refused by the server too.
+
+RO_PREFIX = "This connection is read-only"
+
+_MY_REFUSE_CALL = (
+    RO_PREFIX + ", and a stored procedure can turn read-only off for itself, "
+    "so CALL is not run here. Use a connection that is not read-only to run it."
+)
+_MY_REFUSE_PREPARED = (
+    RO_PREFIX + ", and %s runs SQL from a string that cannot be checked first, "
+    "so it is not run here."
+)
+_MY_REFUSE_BLOCK = (
+    RO_PREFIX + ", and a block of statements (BEGIN NOT ATOMIC, IF, LOOP, "
+    "WHILE, REPEAT or a label) runs each with its own transaction, so it is "
+    "not run here."
+)
+_MY_REFUSE_SET = (
+    RO_PREFIX + ", so a statement that turns read-only off, changes how "
+    "transactions end, or changes the server for everyone is not run here."
+)
+_MY_REFUSE_LOAD = (
+    RO_PREFIX + ", and LOAD writes rows into a table, so it is not run here."
+)
+_MY_REFUSE_OUTFILE = (
+    RO_PREFIX + ", and INTO OUTFILE or INTO DUMPFILE writes a file on the "
+    "database server, so it is not run here."
+)
+_MY_REFUSE_LOCK = (
+    RO_PREFIX + ", and LOCK holds locks that other people's writes wait on, "
+    "so it is not run here."
+)
+_MY_REFUSE_OTHER = (
+    RO_PREFIX + ", so only statements that read run here, and %s is not one of "
+    "them. Use a connection that is not read-only to run it."
+)
+_MY_REFUSE_SEVERAL = (
+    RO_PREFIX + ", so only one statement runs at a time here, counting any "
+    "inside /*! … */ comments. Run them one by one."
+)
+_MY_REFUSE_UNREADABLE = (
+    RO_PREFIX + ", and this text could not be read with certainty (an unclosed "
+    "quote or comment, or a /*!12345 … */ or /*M! … */ comment that only some "
+    "servers run), so it is not run here."
+)
+
+_MY_SPACE = " \t\n\r\f\v"
+_MY_BLOCK_WORDS = {"IF", "LOOP", "WHILE", "REPEAT", "CASE"}
+_MY_SET_WORDS = {
+    "GLOBAL",
+    "PERSIST",
+    "PERSIST_ONLY",
+    "TRANSACTION_READ_ONLY",
+    "TX_READ_ONLY",
+    # A chained transaction keeps the mode of the one before it.
+    "COMPLETION_TYPE",
+}
+#: The first words that may run: reading, and the session's own state.
+#: Everything else (SHUTDOWN, KILL, GRANT, FLUSH, RESET, OPTIMIZE, a write)
+#: is refused here, whatever the server would do with it.
+_MY_FIRST_WORDS = {
+    "SELECT",
+    "WITH",
+    "TABLE",
+    "VALUES",
+    "SHOW",
+    "EXPLAIN",
+    "DESCRIBE",
+    "DESC",
+    "ANALYZE",
+    "CHECKSUM",
+    "HELP",
+    "USE",
+    "SET",
+    "DO",
+    "HANDLER",
+    "BEGIN",
+    "START",
+    "COMMIT",
+    "ROLLBACK",
+    "SAVEPOINT",
+    "RELEASE",
+}
+_MY_ANALYZE_TABLE = {"TABLE", "TABLES", "LOCAL", "NO_WRITE_TO_BINLOG"}
+
+
+class _Unreadable(Exception):
+    pass
+
+
+def _my_word_char(c: str) -> bool:
+    # MySQL names take letters, digits, _ and $, and any non-ASCII character.
+    return c.isascii() and (c.isalnum() or c in "_$") or not c.isascii()
+
+
+def _mysql_statements(
+    sql: str, bs_single: bool, bs_double: bool
+) -> List[List[Tuple[str, str]]]:
+    """The statements of ``sql`` as the server would split them, each a list
+    of ``(kind, text)`` tokens: ``word`` (upper-cased; a `quoted` name is a
+    word), ``str`` or ``punct``. ``bs_*``: whether a backslash escapes in
+    '…' and "…" (NO_BACKSLASH_ESCAPES and ANSI_QUOTES change it). Raises
+    :class:`_Unreadable` on an unclosed quote or comment, a versioned or
+    MariaDB-only executable comment, or a comment inside an executable one."""
+    src = sql or ""
+    n = len(src)
+    out: List[List[Tuple[str, str]]] = []
+    cur: List[Tuple[str, str]] = []
+    in_exec = False
+    i = 0
+    while i < n:
+        c = src[i]
+        nxt = src[i + 1] if i + 1 < n else ""
+        if c in _MY_SPACE:
+            i += 1
+        elif c == "#" or (
+            c == "-" and nxt == "-" and (i + 2 >= n or ord(src[i + 2]) <= 32)
+        ):
+            if in_exec:
+                raise _Unreadable("a line comment inside /*! */")
+            end = src.find("\n", i)
+            i = n if end < 0 else end + 1
+        elif c == "/" and nxt == "*":
+            if in_exec:
+                raise _Unreadable("a comment inside /*! */")
+            if src.startswith("/*!", i):
+                if i + 3 < n and src[i + 3].isdigit():
+                    raise _Unreadable("a versioned /*! comment")
+                in_exec = True
+                i += 3
+            elif src.startswith("/*M!", i):
+                raise _Unreadable("a MariaDB-only comment")
+            else:
+                end = src.find("*/", i + 2)
+                if end < 0:
+                    raise _Unreadable("an unclosed comment")
+                i = end + 2
+        elif in_exec and c == "*" and nxt == "/":
+            in_exec = False
+            i += 2
+        elif c in ("'", '"', "`"):
+            bs = bs_single if c == "'" else bs_double if c == '"' else False
+            j = i + 1
+            while True:
+                if j >= n:
+                    raise _Unreadable("an unclosed quote")
+                if bs and src[j] == "\\":
+                    j += 2
+                elif src[j] == c:
+                    if j + 1 < n and src[j + 1] == c:
+                        j += 2
+                    else:
+                        break
+                else:
+                    j += 1
+            body = src[i + 1 : j]
+            cur.append(("word", body.upper()) if c == "`" else ("str", body))
+            i = j + 1
+        elif _my_word_char(c):
+            j = i
+            while j < n and _my_word_char(src[j]):
+                j += 1
+            cur.append(("word", src[i:j].upper()))
+            i = j
+        elif c == ";":
+            if cur:
+                out.append(cur)
+            cur = []
+            i += 1
+        else:
+            cur.append(("punct", c))
+            i += 1
+    if in_exec:
+        raise _Unreadable("an unclosed /*! comment")
+    if cur:
+        out.append(cur)
+    return out
+
+
+def _mysql_statement_refusal(tokens: List[Tuple[str, str]]) -> str:
+    """Why one statement may not run on a read-only MySQL profile ("" = it
+    may). The first word decides; parentheses before it are skipped."""
+    k = 0
+    while k < len(tokens) and tokens[k] == ("punct", "("):
+        k += 1
+    if k >= len(tokens) or tokens[k][0] != "word":
+        return _MY_REFUSE_UNREADABLE  # no statement starts this way
+    first = tokens[k][1]
+    rest = tokens[k + 1 :]
+    words = [t for kind, t in rest if kind == "word"]
+    if rest and rest[0] == ("punct", ":"):
+        return _MY_REFUSE_BLOCK  # a label: "lbl: LOOP …"
+    if first == "CALL":
+        return _MY_REFUSE_CALL
+    if first in ("PREPARE", "EXECUTE"):
+        return _MY_REFUSE_PREPARED % first
+    if first in _MY_BLOCK_WORDS or (first == "BEGIN" and words[:1] == ["NOT"]):
+        return _MY_REFUSE_BLOCK
+    if first == "LOAD":
+        return _MY_REFUSE_LOAD
+    if first == "LOCK":
+        return _MY_REFUSE_LOCK
+    if first not in _MY_FIRST_WORDS:
+        return _MY_REFUSE_OTHER % first[:40]
+    if first == "START" and words[:1] != ["TRANSACTION"]:
+        return _MY_REFUSE_OTHER % "START %s" % (words[0][:40] if words else "")
+    if first == "ANALYZE" and _MY_ANALYZE_TABLE.intersection(words[:2]):
+        return _MY_REFUSE_OTHER % "ANALYZE TABLE"
+    if first == "START":
+        if any(
+            a == ("word", "READ") and b == ("word", "WRITE")
+            for a, b in zip(rest, rest[1:])
+        ):
+            return _MY_REFUSE_SET
+    if first == "SET":
+        if words[:1] and words[0] in ("STATEMENT", "PASSWORD", "DEFAULT"):
+            return _MY_REFUSE_SET
+        if _MY_SET_WORDS.intersection(words):
+            return _MY_REFUSE_SET
+        for a, b in zip(rest, rest[1:]):
+            if a == ("word", "READ") and b == ("word", "WRITE"):
+                return _MY_REFUSE_SET
+    for a, b in zip(rest, rest[1:]):
+        if a == ("word", "INTO") and b in (("word", "OUTFILE"), ("word", "DUMPFILE")):
+            return _MY_REFUSE_OUTFILE
+    return ""
+
+
+def mysql_read_only_refusal(sql: str) -> str:
+    """Why ``sql`` may not run on a read-only MySQL/MariaDB profile, as one
+    plain sentence; "" when it may. Read three ways (backslash escapes on;
+    off, as under NO_BACKSLASH_ESCAPES; off in "…" only, as under
+    ANSI_QUOTES), since a pooled session may have changed its sql_mode: a
+    refusal under any reading refuses. A reading with backslash escapes off
+    that finds an unclosed quote is one the server rejects in that mode too;
+    the default reading must be clean."""
+    for bs_single, bs_double in ((True, True), (False, False), (True, False)):
+        default = (bs_single, bs_double) == (True, True)
+        try:
+            stmts = _mysql_statements(sql, bs_single, bs_double)
+        except _Unreadable:
+            if default:
+                return _MY_REFUSE_UNREADABLE
+            continue
+        if len(stmts) > 1:
+            if default:
+                return _MY_REFUSE_SEVERAL
+            # 'it\\'s; don\\'t' is one string by default and two statements
+            # with backslash escapes off, where the server refuses two itself.
+            continue
+        for tokens in stmts:
+            why = _mysql_statement_refusal(tokens)
+            if why:
+                return why
+    return ""
+
+
+# --------------------------------------------------------------------------- #
 # Value codec
 # --------------------------------------------------------------------------- #
 
@@ -654,6 +925,11 @@ class DbClientService:
         request (RequestError) raises."""
         adapter = get_adapter(str(profile.get("engine") or ""))
         database, schema = _scope(adapter, database, schema)
+        if profile.get("read_only") and adapter.engine == "mysql":
+            # Before anything is sent (see mysql_read_only_refusal).
+            why = mysql_read_only_refusal(str(sql or ""))
+            if why:
+                return {"ok": False, "error": why}
         stmts = split_statements(str(sql or ""), adapter.sql_dialect)
         if not stmts:
             return {"ok": False, "error": "nothing to run — the statement is empty"}

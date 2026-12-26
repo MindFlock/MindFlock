@@ -1237,7 +1237,10 @@ chokepoint behind the query pad, the table page, the row batch and export:
   turns it off (1.0; it was off by default); a saved one keeps its own choice.
   For a database that matters, a user with read grants only is still the
   strongest guard: a stored procedure that already exists on the server can
-  change its own session.
+  change its own session. So a read-only **MySQL** connection refuses `CALL`
+  before it is sent, and with it the other statements that run SQL of their
+  own or act outside the transaction (`PREPARE`/`EXECUTE`, blocks, `LOAD`,
+  `LOCK`, `INTO OUTFILE`, a `SET` that lifts read-only).
 - **Guards on user SQL.** A quote/comment-aware scanner (the Python twin of
   the frontend's `sql.js` — the client's splitter is a convenience, never the
   guard) counts statements and rejects more than one server-side, and powers
