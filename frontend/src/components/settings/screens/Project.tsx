@@ -22,7 +22,7 @@
  * "Project: <name>"), else your default's, said as such. The nav's "N
  * overrides" is {@link projectOverrides}' count. */
 
-import { useEffect, useState, type ReactNode } from "react";
+import { useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import type { RepoBaseRow } from "../../../lib/repoBranches";
 import { normalizeRepo, usedLine, usedNote } from "../../../lib/repoBranches";
 import { useFlightPlans } from "../../../state/queries";
@@ -31,7 +31,8 @@ import { Button } from "../../ui/Button";
 import { Card } from "../../ui/Card";
 import { Field } from "../../ui/Field";
 import { Picker } from "../../ui/Picker";
-import { Row } from "../../ui/Row";
+import { Row, RowExtrasContext, type RowExtras } from "../../ui/Row";
+import { CHANGED_CHIP } from "../kit/ScopeChip";
 import { Segment } from "../../ui/Segment";
 import { repoName, useKnownRepos } from "../SettingsNav";
 import { useSettings } from "../useSettings";
@@ -425,6 +426,19 @@ export function ProjectScreen({ repo }: { repo: string }) {
   const get: Get = (g, f) => s.get(g, f);
   const save: Save = (g, f, v) => s.saveField(g, f, v);
   const row = (repos.data || []).find((r) => r.repo === repo);
+  // A per-project map is "changed" as soon as any repo has an entry: on
+  // this page the Project chip says whose a value is, so no "changed".
+  const outer = useContext(RowExtrasContext);
+  const extras = useMemo<RowExtras | null>(
+    () =>
+      outer
+        ? (key, own) => {
+            const e = outer(key, own);
+            return e ? { ...e, chips: e.chips.filter((c) => c !== CHANGED_CHIP) } : null;
+          }
+        : null,
+    [outer],
+  );
   const cards: Record<(typeof PROJECT_CARDS)[number], ReactNode> = {
     // T-177 ("When you say it looks good": carry the work this far, ask
     // first when a check failed) is not in this build: its card goes here.
@@ -436,5 +450,11 @@ export function ProjectScreen({ repo }: { repo: string }) {
     verify: <VerifyCard key="verify" repo={repo} get={get} />,
     worktree: <WorktreeCard key="worktree" repo={repo} get={get} save={save} />,
   };
-  return <div className="set-project" data-project={repo}>{PROJECT_CARDS.map((c) => cards[c])}</div>;
+  return (
+    <RowExtrasContext.Provider value={extras}>
+      <div className="set-project" data-project={repo}>
+        {PROJECT_CARDS.map((c) => cards[c])}
+      </div>
+    </RowExtrasContext.Provider>
+  );
 }

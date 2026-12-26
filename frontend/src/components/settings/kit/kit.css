@@ -1,0 +1,29 @@
+/* A settings row's ⋯ (kit/ScopeChip KeyMenu): quiet until the row is
+   pointed at or holds focus, so a page of rows is not a column of dots;
+   always there on a touch screen, and on the keyboard path either way. */
+.set-row-more {
+  display: inline-flex;
+  opacity: 0;
+  transition: opacity 120ms ease;
+}
+.ui-row:hover .set-row-more,
+.ui-row:focus-within .set-row-more,
+.set-row-more:has([aria-expanded="true"]) {
+  opacity: 1;
+}
+@media (hover: none) {
+  .set-row-more {
+    opacity: 1;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .set-row-more {
+    transition: none;
+  }
+}
+/* Changed from default: a row's value against its default. */
+.set-changed-was {
+  color: var(--muted);
+  font-size: var(--fs-sm);
+  white-space: nowrap;
+}

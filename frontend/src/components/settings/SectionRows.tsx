@@ -21,6 +21,7 @@ import { Card } from "../ui/Card";
 import { Row } from "../ui/Row";
 import { SettingChoiceRow, SettingNumberRow, SettingSwitchRow, SettingTextRow } from "./rows";
 import { useSettingsSchema } from "./SettingsNav";
+import { ENV_CHIP } from "./kit/ScopeChip";
 
 /** Rows a card shows before its More options (SPEC §9.1). */
 export const CARD_ROWS = 6;
@@ -85,8 +86,8 @@ export function sectionCards(schema: SettingsSchema, section: string, max = CARD
   return cards;
 }
 
-/** The chip of a row an environment variable sets. */
-export const ENV_CHIP = "Set by environment";
+/** The chip of a row an environment variable sets (kit/ScopeChip's). */
+export { ENV_CHIP };
 
 /** The help of a row an environment variable sets: which one, and how to
  * change it here again. */

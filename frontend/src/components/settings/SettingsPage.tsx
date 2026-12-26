@@ -30,14 +30,11 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, type RefObject } from "react";
 import { DEFAULT_SETTINGS_SCREEN, showSettingsPlace } from "../../lib/openSettings";
 import { lastSettingsScreen, rememberSettingsScreen } from "../../lib/settingsLastScreen";
-import { changedSettings, scopeChip, whereLine } from "../../lib/settingsSchema";
+import { changedSettings } from "../../lib/settingsSchema";
 import { useUi } from "../../state/store";
 import { Modal } from "../Modal";
 import { LEGACY_SCREEN_TABS } from "../intake/IntakeDialog";
-import { Button } from "../ui/Button";
 import { useModalFocus } from "../ui/Dialog";
-import { Card } from "../ui/Card";
-import { Row } from "../ui/Row";
 import { Icon } from "../../icons";
 import {
   liveSections,
@@ -56,6 +53,9 @@ import { repoName, SettingsNav, useSettingsSchema } from "./SettingsNav";
 import { noteTouched } from "./savedCue";
 import { SettingsCtx, useSettingsModel } from "./useSettings";
 import { ProjectScreen } from "./screens/Project";
+import { ChangedScreen, changedTitle } from "./screens/Changed";
+import { rowExtras } from "./kit/ScopeChip";
+import { RowExtrasContext } from "../ui/Row";
 
 /** Where the page lands for `target`: the place it names, else where you
  * last were, else the default screen. Pure, for the test. */
@@ -110,6 +110,9 @@ export function SettingsPage({ onOpenSysLogsPane }: { onOpenSysLogsPane?: () => 
   const closeDialog = useUi((s) => s.closeDialog);
   const openDialogFor = useUi((s) => s.openDialogFor);
   const model = useSettingsModel(open);
+  // Every row with a registry key: its chips and ⋯ Copy key (kit/ScopeChip).
+  const schemaForRows = useSettingsSchema(open).data;
+  const extras = useMemo(() => (schemaForRows ? rowExtras(schemaForRows) : null), [schemaForRows]);
   // Site traffic only in a --mindflock-dev shell: hidden from nav, deep links
   // and fallbacks alike otherwise.
   const sections = useMemo(() => liveSections(), []);
@@ -182,7 +185,7 @@ export function SettingsPage({ onOpenSysLogsPane }: { onOpenSysLogsPane?: () => 
   );
 
   let body: React.ReactNode;
-  if (place.kind === "changed") body = <ChangedList go={go} sections={sections} />;
+  if (place.kind === "changed") body = <ChangedPage sections={sections} />;
   else if (place.kind === "project") body = <ProjectPage repo={place.repo} />;
   else if (section && drill) {
     const def = screenDef(drill.screen);
@@ -243,6 +246,7 @@ export function SettingsPage({ onOpenSysLogsPane }: { onOpenSysLogsPane?: () => 
 
   return (
     <SettingsCtx.Provider value={model}>
+      <RowExtrasContext.Provider value={extras}>
         <Modal
           id="settings-page"
           className="set-page"
@@ -295,6 +299,7 @@ export function SettingsPage({ onOpenSysLogsPane }: { onOpenSysLogsPane?: () => 
           </div>
           </div>
         </Modal>
+      </RowExtrasContext.Provider>
     </SettingsCtx.Provider>
   );
 }
@@ -314,52 +319,34 @@ function ProjectPage({ repo }: { repo: string }) {
   );
 }
 
-/** Changed from default: every setting not at its default, with where it
- * is kept; each opens its section. */
-function ChangedList({ go, sections }: { go(to: string): void; sections: readonly SettingsSectionDef[] }) {
+/** Changed from default (screens/Changed.tsx): its head counts the rows
+ * below, the same number as the nav. */
+function ChangedPage({ sections }: { sections: readonly SettingsSectionDef[] }) {
   const q = useSettingsSchema(true);
   const schema = q.data;
-  const list = schema ? changedSettings(schema) : [];
+  const n = schema ? changedSettings(schema).length : null;
   return (
     <>
       <PageHead
         crumb="Settings"
-        title="Changed from default"
+        title={changedTitle(n)}
         lede={
-          schema
-            ? list.length === 1
-              ? "1 setting is not at its default."
-              : list.length + " settings are not at their default."
-            : "Settings that are not at their default."
+          n === null
+            ? "Settings that are not at their default."
+            : n === 1
+              ? "1 setting is not at its default. Reset puts it back, with Undo."
+              : n + " settings are not at their default. Reset puts one back, with Undo."
         }
       />
       {q.isError ? (
         <p className="set-hint" role="alert">
           Couldn't read the list.{" "}
           <button type="button" className="linklike" onClick={() => void q.refetch()}>
-            Retry
+            Try again
           </button>
         </p>
       ) : schema ? (
-        <Card title="Settings">
-          {list.length ? (
-            list.map((d) => {
-              const home = sections.some((s) => s.id === d.section);
-              const chip = scopeChip(schema, d, true);
-              return (
-                <Row key={d.id} id={"changed-" + d.id} label={d.label} help={whereLine(schema, d)} chips={chip ? [chip] : undefined}>
-                  {home ? (
-                    <Button size="sm" variant="quiet" onClick={() => go(d.section)}>
-                      Open
-                    </Button>
-                  ) : null}
-                </Row>
-              );
-            })
-          ) : (
-            <Row label="Everything is at its default." />
-          )}
-        </Card>
+        <ChangedScreen schema={schema} sections={sections} />
       ) : (
         <p className="set-hint" role="status">
           Reading settings…

@@ -13,6 +13,10 @@
  * aria-labelledby and aria-describedby when they are given no label of
  * their own, so a row never needs to repeat its words for a screen reader.
  *
+ * Inside Settings, a row whose `id` (or `setting`) is a registry key also
+ * gets the page's chips for it and a ⋯ with Copy key (RowExtrasContext,
+ * settings/kit/ScopeChip), with nothing to do on the row's part.
+ *
  * `id` makes the row a deep-link target: a link to `#<id>`, Settings
  * search and Changed from default land on it with `revealRow` (ui/Card),
  * which opens its card's More options fold, scrolls to it, tints it for 3 s
@@ -34,6 +38,15 @@ const RowContext = createContext<RowLabels | null>(null);
 export function useRowLabels(): RowLabels | null {
   return useContext(RowContext);
 }
+
+/** What a surrounding page adds to a row with a registry key: chips after
+ * the row's own, and a ⋯ after its control. Null for a key it does not know.
+ * `own` is the row's own chips. */
+export type RowExtras = (key: string, own?: (string | ReactNode)[]) => { chips: string[]; menu?: ReactNode } | null;
+
+/** Provided by Settings (settings/kit/ScopeChip `rowExtras`); absent
+ * anywhere else, where a Row is exactly what it is given. */
+export const RowExtrasContext = createContext<RowExtras | null>(null);
 
 /** The help line with its default: "Frees memory · Default: 60 min". */
 export function rowHelpText(help?: string, dflt?: string | number): string {
@@ -62,6 +75,10 @@ export function Row({ label, help, default: dflt, chips, id, setting, children, 
   const labelId = auto + "-label";
   const helpText = rowHelpText(help, dflt);
   const helpId = helpText ? auto + "-help" : undefined;
+  const extrasFor = useContext(RowExtrasContext);
+  const extras = extrasFor ? extrasFor(setting || id || "", chips) : null;
+  const allChips = extras?.chips.length ? [...(chips || []), ...extras.chips] : chips;
+  const ctl = children !== undefined && children !== null;
   return (
     <div id={id} className={"ui-row" + (className ? " " + className : "")} data-ui-row="" data-setting={setting && setting !== id ? setting : undefined}>
       <div className="ui-row-text">
@@ -69,8 +86,8 @@ export function Row({ label, help, default: dflt, chips, id, setting, children, 
           <span id={labelId} className="ui-row-label">
             {label}
           </span>
-          {chips?.length
-            ? chips.map((c, i) =>
+          {allChips?.length
+            ? allChips.map((c, i) =>
                 typeof c === "string" ? (
                   <Chip key={i} outline>
                     {c}
@@ -89,9 +106,10 @@ export function Row({ label, help, default: dflt, chips, id, setting, children, 
           </p>
         ) : null}
       </div>
-      {children !== undefined && children !== null ? (
+      {ctl || extras?.menu ? (
         <div className="ui-row-ctl">
-          <RowContext.Provider value={{ labelId, helpId }}>{children}</RowContext.Provider>
+          {ctl ? <RowContext.Provider value={{ labelId, helpId }}>{children}</RowContext.Provider> : null}
+          {extras?.menu}
         </div>
       ) : null}
     </div>

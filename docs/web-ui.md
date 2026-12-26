@@ -9718,6 +9718,30 @@ value, else the value in words and a button to where it is changed. The
 row kit (`components/settings/rows.tsx`) saves on change and marks the row
 **✓ Saved**.
 
+**Chips, ⋯ and Changed from default** (T-063). A row's chips say where its
+value lives (**This computer**, **This browser**, **All devices** — on a
+section's page only when it differs from the section's own norm, on every
+row of search results and Changed from default), **Project: X** on a
+project's page, **changed** when it is not at its default, and **Set by
+environment** (then the row shows that value, locked). Every row whose id
+is a registry key gets them, and a **⋯** with **Copy key** (the key only,
+never a value), from `components/settings/kit/ScopeChip.tsx` through
+`RowExtrasContext` (`ui/Row`), with nothing on the screen's part. **Changed
+from default · N** (`screens/Changed.tsx`) lists exactly the settings the
+nav counts, by section, each with *Now* and *Default*: **Open** lands on the
+row, **Reset** writes exactly the default through the entry's own store
+(`lib/settingsWrite.ts`: settings.json, a notification rule, ideas.json,
+router.json, this browser) and offers **Undo**; a section with two or more
+has **Reset all**, one Undo for all of it. A secret is listed as set and
+never reset from there; a value an environment variable sets is listed,
+locked.
+
+**One page per project** (T-068). Settings › Projects › a repo shows what
+that repo sets apart from your defaults: Branches, Default route (New
+preselects it for a session in that repo), Agent, Incoming, Verify and
+Worktree setup (`screens/Project.tsx`); the nav says **N overrides** beside
+it.
+
 Labels follow the shared glossary; keys never change: **Agents** is key
 `coding` (was "Agent CLI"), **Installed agents** is `providers` (was "Custom
 agents", before that "Agent providers"), **Editor** is `ide` (was "IDE"),
