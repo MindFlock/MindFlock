@@ -228,7 +228,7 @@ def test_offline_is_not_needs_you_through_the_real_classifier():
             "verb": "Restart",
         }
     assert (
-        by["ask"]["w"]["chip"] == "Asks permission"
+        by["ask"]["w"]["chip"] == "Asks you"
         and by["ask"]["w"]["verb"] == "Answer"
     )
 
@@ -251,16 +251,16 @@ def test_the_words_table():
     cases = {
         "permission": (
             {"needs": "asking", "dialog": True},
-            ["Asks permission", "attention", "Answer"],
+            ["Asks you", "attention", "Answer"],
         ),
-        "question": ({"needs": "asking"}, ["Question", "attention", "Answer"]),
+        "question": ({"needs": "asking"}, ["Asks you", "attention", "Answer"]),
         "your step": (
             {"needs": "wait_for_me", "reason": "flight_you"},
-            ["Your turn", "attention", "Done"],
+            ["Asks you", "attention", "Done"],
         ),
         "verify stop": (
             {"needs": "wait_for_me", "verifyStop": True},
-            ["Your turn", "attention", "Open"],
+            ["Asks you", "attention", "Open"],
         ),
         "paused": (
             {"needs": "wait_for_me", "reason": "flight_paused"},
@@ -268,7 +268,7 @@ def test_the_words_table():
         ),
         "halted": (
             {"needs": "halted", "reason": "flight_halted"},
-            ["Step failed", "failed", "Run it again"],
+            ["Failed", "failed", "Run it again"],
         ),
         "offline": ({"offline": True}, ["Agent closed", "failed", "Restart"]),
     }

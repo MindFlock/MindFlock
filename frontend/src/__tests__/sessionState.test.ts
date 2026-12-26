@@ -28,7 +28,7 @@ describe("deriveSessionState — the table", () => {
     ["starting (pending)", inst({ pending: true }), "starting", "muted", "Starting", false],
     ["starting (setup running)", inst({ setup: { state: "running" } as Instance["setup"] }), "starting", "muted", "Starting", false],
     ["working", inst({ activity: "working" }), "working", "working", "Working", false],
-    ["needs you — question", inst({ activity: "clarify" }), "needs_you", "attention", "Question", true],
+    ["needs you — question", inst({ activity: "clarify" }), "needs_you", "attention", "Asks you", true],
     ["needs you — pre-commit", inst({ activity: "idle", stage: "interrupt" }), "needs_you", "attention", "Pre-commit failed", true],
     [
       "needs you — checks",
@@ -39,7 +39,7 @@ describe("deriveSessionState — the table", () => {
       true,
     ],
     ["needs you — setup", inst({ setup: { state: "failed" } as Instance["setup"] }), "needs_you", "attention", "Setup failed", true],
-    ["idle", inst({ activity: "idle", stage: "agent" }), "idle", "neutral", "Awaiting task", false],
+    ["idle", inst({ activity: "idle", stage: "agent" }), "idle", "neutral", "Idle", false],
     ["limit", inst({ activity: "limit" }), "limit", "waiting", "Waiting on limit", false],
     ["offline", inst({ activity: "offline" }), "offline", "broken", "Agent closed", true],
   ] as const)("%s", (_name, row, state, tone, label, inBell) => {
@@ -128,13 +128,13 @@ describe("idle on uncommitted changes", () => {
   it("says what it is after 20 minutes idle — calm, out of the bell", () => {
     const fresh = at(UNCOMMITTED_IDLE_S - 60);
     expect(fresh.uncommitted).toBeUndefined();
-    expect(fresh.label).toBe("Awaiting task");
+    expect(fresh.label).toBe("Idle");
     const left = at(UNCOMMITTED_IDLE_S + 60);
     expect(left.state).toBe("idle");
     expect(left.reason).toBeUndefined();
     expect(left.inBell).toBe(false);
     expect(left.tone).toBe("neutral");
-    expect(left.label).toBe("Awaiting task");
+    expect(left.label).toBe("Idle");
     expect(notifyRuleFor(left)).toBe("");
     expect(left.uncommitted).toEqual({ files: 2, additions: 12, deletions: 3, idleS: UNCOMMITTED_IDLE_S + 60 });
     expect(idleUncommittedText(left.uncommitted!)).toBe("2 files uncommitted · idle 21m");

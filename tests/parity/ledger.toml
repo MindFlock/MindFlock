@@ -4751,7 +4751,7 @@ id = "Q15"
 area = "Needs you (Decisions) and your lists"
 was = "Ready to check: claims, proof, steps; Looks good, Send back…, Have an agent check all, Open diff"
 status = "works"
-way = "Needs you › a card to check › Looks good / Send back (D diff); ⋯ › Have an agent review it (the card stays until the agent reports); also on a tile's card; phone /m › Ready to check › card › Have an agent check"
+way = "Needs you › a card to check › Looks good / Send back (D diff); ⋯ › Have an agent review it (the card stays until the agent reports); also on a tile's card; phone /m › To check › card › Have an agent check"
 where = ["frontend/src/lib/cardFace.ts", "frontend/src/components/decisions/kinds/extra.ts", "frontend/src/components/decisions/kinds/extraRun.ts", "frontend/src/lib/decisions.ts", "backend/web/static/mobile-review.js"]
 walked = "desktop"
 spec = "§6.1, §6.2 (Ready to review › ⋯ extras: Have an agent review it)"
@@ -8853,7 +8853,7 @@ id = "PH3"
 area = "Phone page (`/m`)"
 was = "Phone: Ready to check"
 status = "works"
-way = "/m Home › Needs you block (\"to check\" group) › Go through them; Ready to check list in the summary line"
+way = "/m Home › Needs you block (\"to check\" group) › Go through them; To check list in the summary line"
 where = ["backend/web/static/mobile-review.js", "backend/web/static/mobile-stack.js", "backend/web/static/mobile.js"]
 walked = "phone"
 spec = "§11 The stack"
@@ -8865,7 +8865,7 @@ name = "MindFlockHomeReview"
 [[row.checks]]
 kind = "words"
 path = "backend/web/static/mobile-review.js"
-text = "Ready to check"
+text = "To check"
 
 [[row]]
 id = "PH4"

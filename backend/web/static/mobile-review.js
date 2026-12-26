@@ -403,7 +403,7 @@ var MindFlockHomeReview = (function () {
     if (state.hooks && state.hooks.changed) state.hooks.changed();
     if (state.undo) host.appendChild(undoLine());
     if (!list.length) return;
-    var head = el("h2", "fl-head", "Ready to check");
+    var head = el("h2", "fl-head", "To check" /*w:group.check*/);
     head.appendChild(el("span", "fl-count", String(list.length)));
     host.appendChild(head);
     var shown = state.more ? list : list.slice(0, MAX_SHOWN);

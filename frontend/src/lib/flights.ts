@@ -419,7 +419,7 @@ export function perchLabel(title: string | null | undefined): string {
 export function perchedOnYou(stepTitle: string | null | undefined): string {
   const t = String(stepTitle || "")
     .trim()
-    .replace(/^(you|perch|wait for me|your step|your turn|needs you):\s*/i, "");
+    .replace(/^(you|perch|wait for me|your step|your turn|asks you|needs you):\s*/i, "");
   return STATE_WORDS.your_step.label + (t ? ": " + t : "");
 }
 

@@ -17,7 +17,7 @@ describe("M8: the agent tile names the step it is on", () => {
   it("the current agent stop's title; a stop that is not the agent's never repeats on the agent", () => {
     expect(agentStep(row({ activity: "working" }), [stop("Plan it", "done"), stop("Write the fix", "current"), stop("Push", "pending", "ship")])).toBe("Write the fix");
     // The flight sits on a human/ship stop: the tile says what the agent does, not that stop's name.
-    expect(agentStep(row({ activity: "idle" }), [stop("Write it", "done"), stop("Push", "current", "ship")])).toBe("Awaiting task");
+    expect(agentStep(row({ activity: "idle" }), [stop("Write it", "done"), stop("Push", "current", "ship")])).toBe("Idle");
   });
 
   it("a fix loop says so", () => {
@@ -27,12 +27,12 @@ describe("M8: the agent tile names the step it is on", () => {
   it("no flight: what the agent is doing, in words — never the CLI's name", () => {
     // Judge pass 2 M3: the table's words (lib/stateWords), one vocabulary.
     expect(agentStep(row({ activity: "working" }))).toBe("Working");
-    expect(agentStep(row({ activity: "clarify" }), null, "Question")).toBe("Question");
-    expect(agentStep(row({ activity: "clarify" }), null, "Asks permission")).toBe("Asks permission");
+    expect(agentStep(row({ activity: "clarify" }), null, "Asks you")).toBe("Asks you");
+    expect(agentStep(row({ activity: "clarify" }), null, "Asks you")).toBe("Asks you");
     expect(agentStep(row({ activity: "limit" }))).toBe("At its usage limit");
     expect(agentStep(row({ activity: "offline" }))).toBe("Agent closed");
     expect(agentStep(row({ sleeping: { since: 1, reason: "idle" } as Instance["sleeping"] }))).toBe("Asleep");
-    expect(agentStep(row({ activity: "idle" }))).toBe("Awaiting task");
+    expect(agentStep(row({ activity: "idle" }))).toBe("Idle");
     for (const a of ["working", "idle", "clarify", "limit", "offline"]) expect(agentStep(row({ activity: a }))).not.toMatch(/Claude|Codex|Agent(?! closed$)/); // the table's own "Agent closed" is no CLI name
   });
 
