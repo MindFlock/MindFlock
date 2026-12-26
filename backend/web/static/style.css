@@ -5128,6 +5128,18 @@ button.mf-agents-row:focus-visible {
   font-weight: var(--fw-medium);
 }
 
+/* Today: the switches that happened ("11:02 · 4 sessions continued on Work"). */
+.mf-usage-today {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s1);
+  border-top: 1px solid var(--hair);
+  padding-top: var(--s2);
+}
+.mf-usage-today-line {
+  font-variant-numeric: tabular-nums;
+}
+
 /* ---- the item in the bar ---------------------------------------------------- */
 
 .mf-usage-item .mf-bar-label {
@@ -5146,6 +5158,12 @@ button.mf-agents-row:focus-visible {
   width: 1px;
   height: var(--s3);
   background: var(--hair);
+}
+
+/* The 10 s flash after an automatic switch: the same quiet text, the swap
+   glyph in place of the logo (no colour, SPEC §5.5). */
+.mf-usage-flash {
+  color: var(--text);
 }
 /* The "drop to pop out" edge (grid/TearOffEdge.tsx): a strip down the
    window's right edge, only while a session or a view is being dragged and
@@ -7802,357 +7820,6 @@ body:has(.dsp-dock) #root > main {
 .tbx-acts .tbx-muted {
   font-size: var(--fs-micro);
 }
-/* The window buttons – □ ✕ (WindowControls.tsx; SPEC §5.1.1): Windows and
-   Linux only, at the right end of the upper bar and of a pop-out's bar. */
-
-.mf-winctl-app {
-  flex: none;
-  display: flex;
-  align-self: stretch;
-  height: 100%;
-  /* The bar's group ends at the gear, 10 px before the buttons (its own
-     4 px gap plus this). */
-  margin-left: 6px;
-  -webkit-app-region: no-drag;
-}
-
-.mf-winctl-app .mf-wb {
-  width: 46px;
-  height: 100%;
-  display: grid;
-  place-items: center;
-  padding: 0;
-  border: 0;
-  border-radius: 0;
-  background: none;
-  /* The glyph is --text at 80%; the hover fill is not faded with it. */
-  color: color-mix(in srgb, var(--text) 80%, transparent);
-  cursor: default;
-  -webkit-app-region: no-drag;
-}
-
-.mf-winctl-app .mf-wb:hover {
-  background: var(--hover);
-  color: var(--text);
-}
-
-.mf-winctl-app .mf-wb:active {
-  background: var(--press);
-}
-
-.mf-winctl-app .mf-wb:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: -2px;
-}
-
-/* The system's own close red, not a state colour (SPEC §4.3, §5.1.1). */
-.mf-winctl-app .mf-wb-close:hover,
-.mf-winctl-app .mf-wb-close:active {
-  background: #c42b1c;
-  color: #fff;
-}
-
-.mf-wb-glyph {
-  display: block;
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 1;
-  shape-rendering: crispEdges;
-  pointer-events: none;
-}
-
-/* The shell's fallback set (electron/main.js FALLBACK_FRAME_JS) is for pages
-   that bring no buttons of their own; an older shell lays it over every
-   page. Once the app draws its own, that set never shows. */
-body:has(.mf-winctl-app) #mf-winctl {
-  display: none !important;
-}
-
-/* The first-run card's layer covers the whole window, the upper bar with it
-   (firstRun.css .fr-layer, z 790). A window with no frame must still close,
-   minimize and move then: the buttons lift above the layer at the same
-   place, and the top 38 px of the layer drags the window. */
-body:has(.fr-layer) .mf-winctl-app {
-  position: fixed;
-  top: 0;
-  right: 0;
-  height: 38px;
-  z-index: 800;
-}
-
-.fr-layer::before {
-  content: "";
-  position: absolute;
-  top: 0;
-  left: 0;
-  right: 0;
-  height: 38px;
-  -webkit-app-region: drag;
-}
-/* The top bar's popped-out count (PoppedOutMenu.tsx): what is in windows of its own; its list is a ui/Menu. */
-.tb-popped {
-  position: relative;
-  display: inline-flex;
-}
-
-.tb-popped-glyph {
-  font-size: 14px;
-  line-height: 1;
-  margin-right: 4px;
-}
-
-/* Its count is not a call to act: an outline in the bar's muted ink (To-do's
-   quiet count), never the red fill of what needs you. */
-#topbar .tb-popped .tb-count {
-  background: transparent;
-  color: var(--muted);
-  box-shadow: inset 0 0 0 1px currentColor;
-}
-/* The upper bar (TopBar.tsx; SPEC §5.1, §5.1.1): 38 px on --panel, the
-   window's title bar in the desktop app.
-
-     [mac 76 px] logo MindFlock │ sidebar │ + New ░drag░ [ top box ] ░drag░ bell ⋯ ? ⚙ [– □ ✕]
-
-   Three grid columns: the two side groups share the free space equally
-   (1fr each), so the top box sits on the window's centre, and each keeps
-   its full width (minmax(max-content, …)), so a narrow window shrinks the
-   box (down to 180 px) and never the buttons. Each side ends (or starts)
-   with a drag gutter of at least 16 px. */
-
-/* Defensively neutralize the LEGACY Electron title-strip injection. Older app
-   builds inject `#grid { margin-top:32px !important; height:calc(100vh-32px) }`
-   which, now that #grid lives below a real top bar, pushes it off the bottom of
-   the window (content cut off). The current shell no longer injects it, but a
-   running Electron process keeps the old main.js until it's fully quit — a
-   window reload won't drop it. Higher specificity + !important wins. */
-body #grid {
-  margin-top: 0 !important;
-  height: auto !important;
-  align-self: auto !important;
-}
-
-/* What sits under the bars keeps their strip: the upper bar alone, or the
-   upper and the lower bar together (LowerBar.css). Dialogs, the drawer and
-   the panels that hang from the top read --topbar-h. */
-body:has(#topbar) {
-  --topbar-h: var(--upper-bar-h);
-}
-
-/* Kept OUT of the body grid on purpose: collapsing the sidebar (Ctrl+B) must
-   not re-lay-out the bar, or Electron leaves its -webkit-app-region drag map
-   stale and the window buttons stop responding until the next toggle. */
-#topbar {
-  position: fixed;
-  top: 0;
-  left: 0;
-  right: 0;
-  z-index: 60;
-  height: var(--upper-bar-h);
-  box-sizing: border-box;
-  display: grid;
-  grid-template-columns: minmax(max-content, 1fr) minmax(180px, 540px) minmax(max-content, 1fr);
-  align-items: center;
-  /* --panel / --hair / --text are REBOUND for this region in
-     styles/regions.css, so the bar carries a theme set's own hue. */
-  background: var(--panel);
-  border-bottom: 1px solid var(--hair);
-  color: var(--text);
-  font-family: var(--sans);
-  font-size: var(--fs-md);
-  /* Native window drag in the Electron shell; ignored in a browser. Every
-     control opts back out below. */
-  -webkit-app-region: drag;
-  user-select: none;
-}
-
-#topbar button,
-#topbar input,
-#topbar [role="button"],
-#topbar .tb-box-slot {
-  -webkit-app-region: no-drag;
-}
-
-/* ---- the side groups --------------------------------------------------------- */
-
-#topbar .tb-side {
-  display: flex;
-  align-items: center;
-  gap: var(--s1);
-  min-width: max-content;
-  height: 100%;
-}
-
-#topbar .tb-side-l {
-  padding-left: var(--s3);
-}
-
-#topbar .tb-side-r {
-  justify-content: flex-end;
-  /* Browser and macOS: 8 px to the edge. Windows/Linux: the window buttons
-     close the group, the gear 10 px before them (WindowControls.css). */
-  padding-right: var(--s2);
-}
-
-#topbar .tb-side-r:has(> .mf-winctl-app) {
-  padding-right: 0;
-}
-
-/* The drag region: the free space beside the box, never under 16 px. */
-#topbar .tb-drag {
-  flex: 1 1 16px;
-  min-width: 16px;
-  align-self: stretch;
-}
-
-/* macOS: the first 76 px are the traffic lights' (x 13, y 13). Keyed on
-   data-mac-lights, not data-mac: full screen hides the lights and the slot
-   closes. A browser tab on a Mac gets neither attribute. */
-#topbar[data-mac-lights] .tb-side-l {
-  padding-left: 76px;
-}
-
-/* ---- the items ---------------------------------------------------------------- */
-
-/* Logo + wordmark: one button (What's new in 1.0). The flock mark is the
-   PNG as a pure-alpha mask painted in the bar's text colour, so it follows
-   light/dark and every theme set. */
-#topbar .tb-brand {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--s2);
-  height: var(--button-h-sm);
-  padding: 0 var(--s1);
-  border: 0;
-  border-radius: var(--r4);
-  background: none;
-  color: var(--text);
-  font: inherit;
-  font-weight: 600;
-  cursor: pointer;
-}
-
-#topbar .tb-brand:hover {
-  background: var(--hover);
-}
-
-#topbar .tb-brand:focus-visible {
-  outline: none;
-  box-shadow: var(--focus-ring);
-}
-
-#topbar #brand-logo {
-  width: 18px;
-  height: 18px;
-  flex: 0 0 auto;
-  background-color: var(--text);
-  -webkit-mask: url(/logo.png) center / contain no-repeat;
-  mask: url(/logo.png) center / contain no-repeat;
-  pointer-events: none;
-}
-
-/* DEV builds only: the one red the bar may wear (SPEC §5.1 row 1). */
-#topbar .tb-dev {
-  padding: 0 var(--s1);
-  border-radius: var(--r4);
-  background: var(--danger);
-  color: var(--bg);
-  font-size: var(--fs-micro);
-  font-weight: 700;
-  line-height: 16px;
-}
-
-#topbar .tb-icon {
-  position: relative;
-  width: var(--button-h-sm);
-  padding: 0;
-  justify-content: center;
-}
-
-/* The hairline before + New, 12 px of air after it. */
-#topbar .tb-hair {
-  flex: none;
-  width: 1px;
-  height: 18px;
-  margin: 0 var(--s2) 0 var(--s1);
-  background: var(--hair);
-}
-
-/* + New is the bar's one accent (SPEC §4.3): the primary button as ui
-   draws it. */
-#topbar .tb-new {
-  flex: none;
-  gap: var(--s1);
-}
-
-/* An unread / update-ready mark: a dot in --text, never a colour. */
-#topbar .tb-dot {
-  position: absolute;
-  top: 5px;
-  right: 5px;
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: var(--text);
-  pointer-events: none;
-}
-
-/* ---- the top box's slot (T-020 fills it) -------------------------------------- */
-
-#topbar .tb-box-slot {
-  display: flex;
-  align-items: center;
-  gap: var(--s1);
-  min-width: 0;
-  width: 100%;
-}
-
-#topbar .tb-box {
-  flex: 1 1 auto;
-  min-width: 0;
-  display: inline-flex;
-  align-items: center;
-  gap: var(--s2);
-  height: 26px;
-  padding: 0 var(--s2);
-  border: 1px solid var(--hair);
-  border-radius: var(--r6);
-  background: var(--bg);
-  color: var(--muted);
-  font: inherit;
-  text-align: left;
-  cursor: text;
-}
-
-#topbar .tb-box:hover {
-  border-color: var(--border);
-}
-
-#topbar .tb-box:focus-visible {
-  outline: none;
-  box-shadow: var(--focus-ring);
-}
-
-#topbar .tb-box-words {
-  flex: 1 1 auto;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-/* A narrow box drops its key hint first (SPEC §5.1 fold order). */
-@media (max-width: 1100px) {
-  #topbar .tb-box .ui-kbd {
-    display: none;
-  }
-}
-
-/* A phone-narrow window: the wordmark steps aside (the logo stays). */
-@media (max-width: 700px) {
-  #topbar .tb-word {
-    display: none;
-  }
-}
 /* Connect GitHub (ConnectGitHub.tsx) and the login terminals it shares a look
    with: the GitHub CLI sign-in, an agent's sign-in (AgentSignIn.tsx) and the
    installer (InstallTerminal.tsx) — all import this sheet. */
@@ -8571,6 +8238,854 @@ a.conn-docs {
 }
 .logs-first-start .logs-view {
   margin: var(--s2) var(--ui-row-pad-x) var(--ui-row-pad-x);
+}
+/* ProgressLine (SPEC §7.4): one route line in three sizes.
+ *
+ * Colour lives only in the dots, segments and stop circles (SPEC §4.3):
+ * done --done · the current stop in its state colour (--attn needs you,
+ * --danger failed, --text while it works) · to come --border · skipped
+ * --muted. Every stop is SOLID: no hollow, outlined or bold dot anywhere,
+ * and no bird. The fixed sizes below are the spec's own numbers. */
+
+.pl {
+  --pl-dot: 5px; /* dots: 5 px circles … */
+  --pl-dot-gap: 3px; /* … 3 px apart */
+  --pl-seg-w: 16px; /* strip: one segment per stop … */
+  --pl-seg-h: 6px; /* … 6 px tall */
+  --pl-seg-gap: 2px;
+  --pl-pitch: 96px; /* full: a stop every 96 px (SPEC §7.2) */
+  --pl-disc: 28px; /* full: 28 px stop circles */
+  --pl-halo: 4px; /* the current stop's soft ring */
+  --pl-rail-h: 2px;
+  --pl-col: 800px; /* the content column: a full line never runs wider */
+  min-width: 0;
+}
+
+/* The tones, as one variable each stop reads. */
+.pl-t-done {
+  --pl-c: var(--done);
+  --pl-ink: var(--done-ink);
+}
+.pl-t-working {
+  --pl-c: var(--text);
+  --pl-ink: var(--bg);
+}
+.pl-t-attn {
+  --pl-c: var(--attn);
+  --pl-ink: var(--attn-ink);
+}
+.pl-t-danger {
+  --pl-c: var(--danger);
+  --pl-ink: var(--danger-ink);
+}
+.pl-t-skipped {
+  --pl-c: var(--muted);
+  --pl-ink: var(--bg);
+}
+.pl-t-future {
+  --pl-c: var(--border);
+  --pl-ink: var(--muted);
+}
+
+/* Above the line, never below: the card, or a failed stop's actions. */
+.pl-card {
+  margin-bottom: var(--s2);
+}
+
+/* --- dots ---------------------------------------------------------------- */
+.pl-dots {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--pl-dot-gap);
+  flex: none;
+}
+.pl-dot {
+  display: inline-block;
+  width: var(--pl-dot);
+  height: var(--pl-dot);
+  border-radius: 50%;
+  background: var(--pl-c);
+  flex: none;
+}
+.pl-more {
+  font-size: var(--fs-micro);
+  color: var(--muted);
+  line-height: 1;
+}
+
+/* --- strip --------------------------------------------------------------- */
+.pl-strip-row {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  height: var(--route-strip-h);
+  min-width: 0;
+  font-size: var(--fs-sm);
+}
+.pl-segs {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--pl-seg-gap);
+  flex: none;
+}
+.pl-seg {
+  display: inline-block;
+  width: var(--pl-seg-w);
+  height: var(--pl-seg-h);
+  border-radius: calc(var(--r4) / 2);
+  background: var(--pl-c);
+}
+.pl-chip {
+  flex: none;
+  font-weight: var(--fw-medium);
+  color: var(--text);
+  white-space: nowrap;
+}
+.pl-words {
+  min-width: 0;
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* --- full ---------------------------------------------------------------- */
+.pl-full {
+  /* A scroll box has no width of its own: fill the column, up to 800 px. */
+  width: 100%;
+  max-width: var(--pl-col);
+  position: relative;
+}
+.pl-head {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  min-width: 0;
+  font-size: var(--fs-sm);
+  margin-bottom: var(--s3);
+}
+.pl-head .pl-words {
+  color: var(--text);
+}
+.pl-sep {
+  width: 1px;
+  height: var(--s3);
+  background: var(--hair);
+  flex: none;
+}
+.pl-next {
+  color: var(--muted);
+}
+.pl-scroll {
+  overflow-x: auto;
+  overflow-y: hidden;
+  /* Room for the current stop's ring above the circles. */
+  padding-top: var(--pl-halo);
+  scrollbar-width: thin;
+}
+.pl-track {
+  position: relative;
+  display: flex;
+  align-items: flex-start;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+/* The line: from the first stop's centre to the last one's, so it is
+ * (stops − 1) × 96 px long and every line starts at the same left edge. */
+.pl-rail {
+  position: absolute;
+  left: calc(var(--pl-pitch) / 2);
+  top: calc(var(--pl-disc) / 2 - var(--pl-rail-h) / 2);
+  height: var(--pl-rail-h);
+}
+.pl-link {
+  position: absolute;
+  top: 0;
+  width: var(--pl-pitch);
+  height: 100%;
+  background: var(--border);
+}
+.pl-link-done {
+  background: var(--done);
+}
+.pl-stop {
+  flex: 0 0 var(--pl-pitch);
+  width: var(--pl-pitch);
+  position: relative;
+  z-index: 1;
+}
+.pl-hit {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--s1);
+  width: 100%;
+  padding: 0 0 var(--s1);
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  border-radius: var(--r6);
+}
+.pl-hit:hover .pl-name {
+  color: var(--text);
+}
+.pl-hit:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.pl-discs {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--s1);
+}
+.pl-disc {
+  width: var(--pl-disc);
+  height: var(--pl-disc);
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: var(--pl-c);
+  color: var(--pl-ink);
+}
+.pl-disc.pl-cur {
+  box-shadow: 0 0 0 var(--pl-halo) color-mix(in srgb, var(--pl-c) 25%, transparent);
+}
+.pl-badge {
+  position: absolute;
+  top: calc(var(--s1) * -1);
+  min-width: var(--s3);
+  padding: 0 var(--s1);
+  border-radius: var(--r4);
+  background: var(--panel-2);
+  color: var(--muted);
+  font-size: var(--fs-micro);
+  line-height: 1.3;
+  white-space: nowrap;
+  text-align: center;
+  box-shadow: 0 0 0 1px var(--hair);
+}
+.pl-badge-halt {
+  left: calc(var(--s2) * -1);
+}
+.pl-badge-count,
+.pl-badge-loop {
+  left: calc(var(--pl-disc) - var(--s1));
+}
+.pl-name {
+  max-width: calc(var(--pl-pitch) - var(--s2));
+  font-size: var(--fs-micro);
+  color: var(--muted);
+  text-align: center;
+  line-height: 1.3;
+  overflow: hidden;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow-wrap: anywhere;
+}
+.pl-stop.pl-cur .pl-name {
+  color: var(--text);
+  font-weight: var(--fw-medium);
+}
+.pl-stop.pl-t-skipped .pl-name {
+  text-decoration: line-through;
+}
+.pl-status {
+  max-width: calc(var(--pl-pitch) - var(--s2));
+  font-size: var(--fs-micro);
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.pl-canvas {
+  margin-top: var(--s2);
+  font-size: var(--fs-sm);
+}
+
+/* --- the stop popover (local until ui/Popover, T-005) --------------------- */
+.pl-pop {
+  position: fixed;
+  z-index: 60;
+  width: 280px;
+  box-sizing: border-box;
+  padding: var(--s3);
+  display: grid;
+  gap: var(--s2);
+  background: var(--float);
+  color: var(--text);
+  border-radius: var(--r10);
+  box-shadow: var(--shadow-float);
+  font-size: var(--fs-sm);
+  outline: none;
+}
+.pl-pop-head {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  min-width: 0;
+}
+.pl-pop-head b {
+  font-weight: var(--fw-semibold);
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pl-pop-word {
+  margin-left: auto;
+  color: var(--muted);
+  white-space: nowrap;
+}
+.pl-pop-line {
+  margin: 0;
+  color: var(--muted);
+}
+.pl-pop-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: var(--s1);
+}
+.pl-pop-list li {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+}
+.pl-pop-out {
+  margin: 0;
+  padding: var(--s2);
+  border-radius: var(--r6);
+  background: var(--bg);
+  color: var(--text);
+  font: var(--fs-sm) / var(--lh-mono) ui-monospace, monospace;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-height: 120px;
+  overflow: auto;
+}
+.pl-pop-acts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s2);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pl-scroll {
+    scroll-behavior: auto;
+  }
+}
+/* Help (SPEC §5.7, §10.3): the About this page card's body and Report a
+   problem's dialog. Tokens only: colour lives in the status icons and the
+   route dots alone (SPEC §4.3). */
+
+/* --- About this page ------------------------------------------------------ */
+.about-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s2);
+  font-size: var(--fs-sm);
+  color: var(--text);
+}
+.about-line {
+  margin: 0;
+  line-height: 1.45;
+}
+.about-numbers {
+  color: var(--muted);
+}
+.about-legend {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s1);
+  padding-top: var(--s2);
+  border-top: 1px solid var(--hair);
+}
+.about-legend-head {
+  margin: var(--s1) 0 0;
+  color: var(--muted);
+  font-size: var(--fs-xs);
+}
+.about-signs,
+.about-dots {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--s1) var(--s3);
+}
+.about-signs li,
+.about-dots li {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  min-width: 0;
+}
+.about-dots .pl-dot {
+  --pl-dot: 6px;
+}
+.about-usage {
+  margin: var(--s1) 0 0;
+  color: var(--muted);
+  font-size: var(--fs-xs);
+  line-height: 1.45;
+}
+
+/* --- Report a problem ----------------------------------------------------- */
+.report-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s3);
+  font-size: var(--fs-sm);
+}
+.report-label {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s1);
+}
+.report-what {
+  width: 100%;
+  min-height: 88px;
+  resize: vertical;
+  box-sizing: border-box;
+  padding: var(--s2);
+  border: 1px solid var(--hair);
+  border-radius: var(--r6);
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+}
+.report-boxes {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s2);
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.report-box {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--s2);
+}
+.report-box input {
+  margin: 2px 0 0;
+}
+.report-box-sub {
+  display: block;
+  color: var(--muted);
+  font-size: var(--fs-xs);
+}
+.report-box.is-disabled {
+  color: var(--muted);
+}
+.report-shot {
+  max-width: 160px;
+  max-height: 100px;
+  border: 1px solid var(--hair);
+  border-radius: var(--r4);
+}
+.report-preview-head {
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--fs-xs);
+}
+.report-preview {
+  margin: 0;
+  max-height: 180px;
+  overflow: auto;
+  padding: var(--s2);
+  border: 1px solid var(--hair);
+  border-radius: var(--r6);
+  font-family: var(--mono, ui-monospace, monospace);
+  font-size: var(--fs-xs);
+  line-height: var(--lh-mono);
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+.report-note {
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--fs-xs);
+}
+.report-done {
+  margin: 0;
+  font-size: var(--fs-sm);
+}
+.report-done code {
+  font-size: var(--fs-xs);
+}
+
+/* T-181: at 1024 px and narrower the button is its icon alone, even when the
+ * bar has room (the fold drops it sooner when room runs out). The card still
+ * opens; the words stay in the tooltip and the accessible name. */
+@media (max-width: 1024px) {
+  #about-page-btn {
+    width: var(--button-h-sm);
+    padding: 0;
+    justify-content: center;
+  }
+  #about-page-btn .mf-bar-label {
+    display: none;
+  }
+}
+/* The window buttons – □ ✕ (WindowControls.tsx; SPEC §5.1.1): Windows and
+   Linux only, at the right end of the upper bar and of a pop-out's bar. */
+
+.mf-winctl-app {
+  flex: none;
+  display: flex;
+  align-self: stretch;
+  height: 100%;
+  /* The bar's group ends at the gear, 10 px before the buttons (its own
+     4 px gap plus this). */
+  margin-left: 6px;
+  -webkit-app-region: no-drag;
+}
+
+.mf-winctl-app .mf-wb {
+  width: 46px;
+  height: 100%;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  /* The glyph is --text at 80%; the hover fill is not faded with it. */
+  color: color-mix(in srgb, var(--text) 80%, transparent);
+  cursor: default;
+  -webkit-app-region: no-drag;
+}
+
+.mf-winctl-app .mf-wb:hover {
+  background: var(--hover);
+  color: var(--text);
+}
+
+.mf-winctl-app .mf-wb:active {
+  background: var(--press);
+}
+
+.mf-winctl-app .mf-wb:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+/* The system's own close red, not a state colour (SPEC §4.3, §5.1.1). */
+.mf-winctl-app .mf-wb-close:hover,
+.mf-winctl-app .mf-wb-close:active {
+  background: #c42b1c;
+  color: #fff;
+}
+
+.mf-wb-glyph {
+  display: block;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1;
+  shape-rendering: crispEdges;
+  pointer-events: none;
+}
+
+/* The shell's fallback set (electron/main.js FALLBACK_FRAME_JS) is for pages
+   that bring no buttons of their own; an older shell lays it over every
+   page. Once the app draws its own, that set never shows. */
+body:has(.mf-winctl-app) #mf-winctl {
+  display: none !important;
+}
+
+/* The first-run card's layer covers the whole window, the upper bar with it
+   (firstRun.css .fr-layer, z 790). A window with no frame must still close,
+   minimize and move then: the buttons lift above the layer at the same
+   place, and the top 38 px of the layer drags the window. */
+body:has(.fr-layer) .mf-winctl-app {
+  position: fixed;
+  top: 0;
+  right: 0;
+  height: 38px;
+  z-index: 800;
+}
+
+.fr-layer::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 38px;
+  -webkit-app-region: drag;
+}
+/* The top bar's popped-out count (PoppedOutMenu.tsx): what is in windows of its own; its list is a ui/Menu. */
+.tb-popped {
+  position: relative;
+  display: inline-flex;
+}
+
+.tb-popped-glyph {
+  font-size: 14px;
+  line-height: 1;
+  margin-right: 4px;
+}
+
+/* Its count is not a call to act: an outline in the bar's muted ink (To-do's
+   quiet count), never the red fill of what needs you. */
+#topbar .tb-popped .tb-count {
+  background: transparent;
+  color: var(--muted);
+  box-shadow: inset 0 0 0 1px currentColor;
+}
+/* The upper bar (TopBar.tsx; SPEC §5.1, §5.1.1): 38 px on --panel, the
+   window's title bar in the desktop app.
+
+     [mac 76 px] logo MindFlock │ sidebar │ + New ░drag░ [ top box ] ░drag░ bell ⋯ ? ⚙ [– □ ✕]
+
+   Three grid columns: the two side groups share the free space equally
+   (1fr each), so the top box sits on the window's centre, and each keeps
+   its full width (minmax(max-content, …)), so a narrow window shrinks the
+   box (down to 180 px) and never the buttons. Each side ends (or starts)
+   with a drag gutter of at least 16 px. */
+
+/* Defensively neutralize the LEGACY Electron title-strip injection. Older app
+   builds inject `#grid { margin-top:32px !important; height:calc(100vh-32px) }`
+   which, now that #grid lives below a real top bar, pushes it off the bottom of
+   the window (content cut off). The current shell no longer injects it, but a
+   running Electron process keeps the old main.js until it's fully quit — a
+   window reload won't drop it. Higher specificity + !important wins. */
+body #grid {
+  margin-top: 0 !important;
+  height: auto !important;
+  align-self: auto !important;
+}
+
+/* What sits under the bars keeps their strip: the upper bar alone, or the
+   upper and the lower bar together (LowerBar.css). Dialogs, the drawer and
+   the panels that hang from the top read --topbar-h. */
+body:has(#topbar) {
+  --topbar-h: var(--upper-bar-h);
+}
+
+/* Kept OUT of the body grid on purpose: collapsing the sidebar (Ctrl+B) must
+   not re-lay-out the bar, or Electron leaves its -webkit-app-region drag map
+   stale and the window buttons stop responding until the next toggle. */
+#topbar {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 60;
+  height: var(--upper-bar-h);
+  box-sizing: border-box;
+  display: grid;
+  grid-template-columns: minmax(max-content, 1fr) minmax(180px, 540px) minmax(max-content, 1fr);
+  align-items: center;
+  /* --panel / --hair / --text are REBOUND for this region in
+     styles/regions.css, so the bar carries a theme set's own hue. */
+  background: var(--panel);
+  border-bottom: 1px solid var(--hair);
+  color: var(--text);
+  font-family: var(--sans);
+  font-size: var(--fs-md);
+  /* Native window drag in the Electron shell; ignored in a browser. Every
+     control opts back out below. */
+  -webkit-app-region: drag;
+  user-select: none;
+}
+
+#topbar button,
+#topbar input,
+#topbar [role="button"],
+#topbar .tb-box-slot {
+  -webkit-app-region: no-drag;
+}
+
+/* ---- the side groups --------------------------------------------------------- */
+
+#topbar .tb-side {
+  display: flex;
+  align-items: center;
+  gap: var(--s1);
+  min-width: max-content;
+  height: 100%;
+}
+
+#topbar .tb-side-l {
+  padding-left: var(--s3);
+}
+
+#topbar .tb-side-r {
+  justify-content: flex-end;
+  /* Browser and macOS: 8 px to the edge. Windows/Linux: the window buttons
+     close the group, the gear 10 px before them (WindowControls.css). */
+  padding-right: var(--s2);
+}
+
+#topbar .tb-side-r:has(> .mf-winctl-app) {
+  padding-right: 0;
+}
+
+/* The drag region: the free space beside the box, never under 16 px. */
+#topbar .tb-drag {
+  flex: 1 1 16px;
+  min-width: 16px;
+  align-self: stretch;
+}
+
+/* macOS: the first 76 px are the traffic lights' (x 13, y 13). Keyed on
+   data-mac-lights, not data-mac: full screen hides the lights and the slot
+   closes. A browser tab on a Mac gets neither attribute. */
+#topbar[data-mac-lights] .tb-side-l {
+  padding-left: 76px;
+}
+
+/* ---- the items ---------------------------------------------------------------- */
+
+/* Logo + wordmark: one button (What's new in 1.0). The flock mark is the
+   PNG as a pure-alpha mask painted in the bar's text colour, so it follows
+   light/dark and every theme set. */
+#topbar .tb-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s2);
+  height: var(--button-h-sm);
+  padding: 0 var(--s1);
+  border: 0;
+  border-radius: var(--r4);
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+#topbar .tb-brand:hover {
+  background: var(--hover);
+}
+
+#topbar .tb-brand:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+
+#topbar #brand-logo {
+  width: 18px;
+  height: 18px;
+  flex: 0 0 auto;
+  background-color: var(--text);
+  -webkit-mask: url(/logo.png) center / contain no-repeat;
+  mask: url(/logo.png) center / contain no-repeat;
+  pointer-events: none;
+}
+
+/* DEV builds only: the one red the bar may wear (SPEC §5.1 row 1). */
+#topbar .tb-dev {
+  padding: 0 var(--s1);
+  border-radius: var(--r4);
+  background: var(--danger);
+  color: var(--bg);
+  font-size: var(--fs-micro);
+  font-weight: 700;
+  line-height: 16px;
+}
+
+#topbar .tb-icon {
+  position: relative;
+  width: var(--button-h-sm);
+  padding: 0;
+  justify-content: center;
+}
+
+/* The hairline before + New, 12 px of air after it. */
+#topbar .tb-hair {
+  flex: none;
+  width: 1px;
+  height: 18px;
+  margin: 0 var(--s2) 0 var(--s1);
+  background: var(--hair);
+}
+
+/* + New is the bar's one accent (SPEC §4.3): the primary button as ui
+   draws it. */
+#topbar .tb-new {
+  flex: none;
+  gap: var(--s1);
+}
+
+/* An unread / update-ready mark: a dot in --text, never a colour. */
+#topbar .tb-dot {
+  position: absolute;
+  top: 5px;
+  right: 5px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--text);
+  pointer-events: none;
+}
+
+/* ---- the top box's slot (T-020 fills it) -------------------------------------- */
+
+#topbar .tb-box-slot {
+  display: flex;
+  align-items: center;
+  gap: var(--s1);
+  min-width: 0;
+  width: 100%;
+}
+
+#topbar .tb-box {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s2);
+  height: 26px;
+  padding: 0 var(--s2);
+  border: 1px solid var(--hair);
+  border-radius: var(--r6);
+  background: var(--bg);
+  color: var(--muted);
+  font: inherit;
+  text-align: left;
+  cursor: text;
+}
+
+#topbar .tb-box:hover {
+  border-color: var(--border);
+}
+
+#topbar .tb-box:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+
+#topbar .tb-box-words {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* A narrow box drops its key hint first (SPEC §5.1 fold order). */
+@media (max-width: 1100px) {
+  #topbar .tb-box .ui-kbd {
+    display: none;
+  }
+}
+
+/* A phone-narrow window: the wordmark steps aside (the logo stays). */
+@media (max-width: 700px) {
+  #topbar .tb-word {
+    display: none;
+  }
 }
 /* The lower bar (LowerBar.tsx; SPEC §5.1): 34 px on --bg, a hairline under
    it, fixed under the upper bar. The bar itself (height, colours, zones) is
@@ -9108,6 +9623,32 @@ body:has(#topbar):has(.mf-lower-bar) {
   flex: none;
   white-space: pre;
 }
+/* The pane's one line after a move (DeviceChip.tsx MovedLine): muted, one
+   line under the status line, cut with an ellipsis (its tooltip has it all). */
+.pane-moved-line {
+  flex: none;
+  padding: var(--s1) var(--s3);
+  font-size: var(--fs-sm);
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* "↩ Bring back" on a row (ComeBackLink): a quiet link, the row's colour. */
+.come-back-link {
+  border: 0;
+  background: none;
+  padding: 0;
+  margin-right: var(--s2);
+  color: var(--accent);
+  font: inherit;
+  font-size: var(--fs-sm);
+  cursor: pointer;
+  white-space: nowrap;
+}
+.come-back-link:hover { text-decoration: underline; }
+.come-back-link:focus-visible { outline: none; box-shadow: var(--focus-ring); border-radius: var(--r4); }
 /* The joint checklist on an active joint card (JointCheck.tsx). The verdict
    pill reuses Verify's `.vchip` (dialogs/VerifyDialog.css); everything here
    is layout only, coloured by meaning through the theme tokens. Every rule is
@@ -9822,348 +10363,6 @@ body:has(#topbar):has(.mf-lower-bar) {
 .pl-pop-only-label {
   font-size: var(--fs-sm);
   color: var(--muted);
-}
-/* ProgressLine (SPEC §7.4): one route line in three sizes.
- *
- * Colour lives only in the dots, segments and stop circles (SPEC §4.3):
- * done --done · the current stop in its state colour (--attn needs you,
- * --danger failed, --text while it works) · to come --border · skipped
- * --muted. Every stop is SOLID: no hollow, outlined or bold dot anywhere,
- * and no bird. The fixed sizes below are the spec's own numbers. */
-
-.pl {
-  --pl-dot: 5px; /* dots: 5 px circles … */
-  --pl-dot-gap: 3px; /* … 3 px apart */
-  --pl-seg-w: 16px; /* strip: one segment per stop … */
-  --pl-seg-h: 6px; /* … 6 px tall */
-  --pl-seg-gap: 2px;
-  --pl-pitch: 96px; /* full: a stop every 96 px (SPEC §7.2) */
-  --pl-disc: 28px; /* full: 28 px stop circles */
-  --pl-halo: 4px; /* the current stop's soft ring */
-  --pl-rail-h: 2px;
-  --pl-col: 800px; /* the content column: a full line never runs wider */
-  min-width: 0;
-}
-
-/* The tones, as one variable each stop reads. */
-.pl-t-done {
-  --pl-c: var(--done);
-  --pl-ink: var(--done-ink);
-}
-.pl-t-working {
-  --pl-c: var(--text);
-  --pl-ink: var(--bg);
-}
-.pl-t-attn {
-  --pl-c: var(--attn);
-  --pl-ink: var(--attn-ink);
-}
-.pl-t-danger {
-  --pl-c: var(--danger);
-  --pl-ink: var(--danger-ink);
-}
-.pl-t-skipped {
-  --pl-c: var(--muted);
-  --pl-ink: var(--bg);
-}
-.pl-t-future {
-  --pl-c: var(--border);
-  --pl-ink: var(--muted);
-}
-
-/* Above the line, never below: the card, or a failed stop's actions. */
-.pl-card {
-  margin-bottom: var(--s2);
-}
-
-/* --- dots ---------------------------------------------------------------- */
-.pl-dots {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--pl-dot-gap);
-  flex: none;
-}
-.pl-dot {
-  display: inline-block;
-  width: var(--pl-dot);
-  height: var(--pl-dot);
-  border-radius: 50%;
-  background: var(--pl-c);
-  flex: none;
-}
-.pl-more {
-  font-size: var(--fs-micro);
-  color: var(--muted);
-  line-height: 1;
-}
-
-/* --- strip --------------------------------------------------------------- */
-.pl-strip-row {
-  display: flex;
-  align-items: center;
-  gap: var(--s2);
-  height: var(--route-strip-h);
-  min-width: 0;
-  font-size: var(--fs-sm);
-}
-.pl-segs {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--pl-seg-gap);
-  flex: none;
-}
-.pl-seg {
-  display: inline-block;
-  width: var(--pl-seg-w);
-  height: var(--pl-seg-h);
-  border-radius: calc(var(--r4) / 2);
-  background: var(--pl-c);
-}
-.pl-chip {
-  flex: none;
-  font-weight: var(--fw-medium);
-  color: var(--text);
-  white-space: nowrap;
-}
-.pl-words {
-  min-width: 0;
-  color: var(--muted);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-/* --- full ---------------------------------------------------------------- */
-.pl-full {
-  /* A scroll box has no width of its own: fill the column, up to 800 px. */
-  width: 100%;
-  max-width: var(--pl-col);
-  position: relative;
-}
-.pl-head {
-  display: flex;
-  align-items: center;
-  gap: var(--s2);
-  min-width: 0;
-  font-size: var(--fs-sm);
-  margin-bottom: var(--s3);
-}
-.pl-head .pl-words {
-  color: var(--text);
-}
-.pl-sep {
-  width: 1px;
-  height: var(--s3);
-  background: var(--hair);
-  flex: none;
-}
-.pl-next {
-  color: var(--muted);
-}
-.pl-scroll {
-  overflow-x: auto;
-  overflow-y: hidden;
-  /* Room for the current stop's ring above the circles. */
-  padding-top: var(--pl-halo);
-  scrollbar-width: thin;
-}
-.pl-track {
-  position: relative;
-  display: flex;
-  align-items: flex-start;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-/* The line: from the first stop's centre to the last one's, so it is
- * (stops − 1) × 96 px long and every line starts at the same left edge. */
-.pl-rail {
-  position: absolute;
-  left: calc(var(--pl-pitch) / 2);
-  top: calc(var(--pl-disc) / 2 - var(--pl-rail-h) / 2);
-  height: var(--pl-rail-h);
-}
-.pl-link {
-  position: absolute;
-  top: 0;
-  width: var(--pl-pitch);
-  height: 100%;
-  background: var(--border);
-}
-.pl-link-done {
-  background: var(--done);
-}
-.pl-stop {
-  flex: 0 0 var(--pl-pitch);
-  width: var(--pl-pitch);
-  position: relative;
-  z-index: 1;
-}
-.pl-hit {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: var(--s1);
-  width: 100%;
-  padding: 0 0 var(--s1);
-  border: 0;
-  background: none;
-  color: inherit;
-  font: inherit;
-  cursor: pointer;
-  border-radius: var(--r6);
-}
-.pl-hit:hover .pl-name {
-  color: var(--text);
-}
-.pl-hit:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
-}
-.pl-discs {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: var(--s1);
-}
-.pl-disc {
-  width: var(--pl-disc);
-  height: var(--pl-disc);
-  border-radius: 50%;
-  display: grid;
-  place-items: center;
-  background: var(--pl-c);
-  color: var(--pl-ink);
-}
-.pl-disc.pl-cur {
-  box-shadow: 0 0 0 var(--pl-halo) color-mix(in srgb, var(--pl-c) 25%, transparent);
-}
-.pl-badge {
-  position: absolute;
-  top: calc(var(--s1) * -1);
-  min-width: var(--s3);
-  padding: 0 var(--s1);
-  border-radius: var(--r4);
-  background: var(--panel-2);
-  color: var(--muted);
-  font-size: var(--fs-micro);
-  line-height: 1.3;
-  white-space: nowrap;
-  text-align: center;
-  box-shadow: 0 0 0 1px var(--hair);
-}
-.pl-badge-halt {
-  left: calc(var(--s2) * -1);
-}
-.pl-badge-count,
-.pl-badge-loop {
-  left: calc(var(--pl-disc) - var(--s1));
-}
-.pl-name {
-  max-width: calc(var(--pl-pitch) - var(--s2));
-  font-size: var(--fs-micro);
-  color: var(--muted);
-  text-align: center;
-  line-height: 1.3;
-  overflow: hidden;
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
-  overflow-wrap: anywhere;
-}
-.pl-stop.pl-cur .pl-name {
-  color: var(--text);
-  font-weight: var(--fw-medium);
-}
-.pl-stop.pl-t-skipped .pl-name {
-  text-decoration: line-through;
-}
-.pl-status {
-  max-width: calc(var(--pl-pitch) - var(--s2));
-  font-size: var(--fs-micro);
-  color: var(--muted);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.pl-canvas {
-  margin-top: var(--s2);
-  font-size: var(--fs-sm);
-}
-
-/* --- the stop popover (local until ui/Popover, T-005) --------------------- */
-.pl-pop {
-  position: fixed;
-  z-index: 60;
-  width: 280px;
-  box-sizing: border-box;
-  padding: var(--s3);
-  display: grid;
-  gap: var(--s2);
-  background: var(--float);
-  color: var(--text);
-  border-radius: var(--r10);
-  box-shadow: var(--shadow-float);
-  font-size: var(--fs-sm);
-  outline: none;
-}
-.pl-pop-head {
-  display: flex;
-  align-items: center;
-  gap: var(--s2);
-  min-width: 0;
-}
-.pl-pop-head b {
-  font-weight: var(--fw-semibold);
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.pl-pop-word {
-  margin-left: auto;
-  color: var(--muted);
-  white-space: nowrap;
-}
-.pl-pop-line {
-  margin: 0;
-  color: var(--muted);
-}
-.pl-pop-list {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-  display: grid;
-  gap: var(--s1);
-}
-.pl-pop-list li {
-  display: flex;
-  align-items: center;
-  gap: var(--s2);
-}
-.pl-pop-out {
-  margin: 0;
-  padding: var(--s2);
-  border-radius: var(--r6);
-  background: var(--bg);
-  color: var(--text);
-  font: var(--fs-sm) / var(--lh-mono) ui-monospace, monospace;
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-  max-height: 120px;
-  overflow: auto;
-}
-.pl-pop-acts {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--s2);
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .pl-scroll {
-    scroll-behavior: auto;
-  }
 }
 /* While a session row is dragged (DeviceGroups.tsx): every computer is a
    drop line with its free memory, or the reason it can't take the session
@@ -11088,6 +11287,58 @@ body:has(#topbar):has(.mf-lower-bar) {
     display: none;
   }
 }
+/* The all-out banner (SPEC §13.2): neutral and calm. A hairline box on the
+   panel colour, the muted clock, quiet text; no blue, no amber fill. */
+.all-out-banner {
+  flex: none;
+  display: flex;
+  align-items: flex-start;
+  gap: var(--s2);
+  padding: var(--s2) var(--s3);
+  border: 1px solid var(--hair);
+  border-radius: var(--radius-md);
+  background: var(--panel);
+  color: var(--text);
+}
+.all-out-banner > .icon,
+.all-out-banner > svg {
+  flex: none;
+  margin-top: 2px;
+}
+.all-out-text {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--s1);
+}
+.all-out-line,
+.all-out-reason {
+  margin: 0;
+}
+.all-out-reason {
+  color: var(--muted);
+  font-size: var(--fs-xs);
+}
+.all-out-acts {
+  flex: none;
+  display: flex;
+  gap: var(--s1);
+}
+.all-out-choice {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s1);
+}
+.all-out-pick {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+}
+.all-out-said {
+  margin: 0;
+  color: var(--muted);
+}
 /* A changed file's facts in its Diff header (DiffFacts.tsx): UI font, small,
    after the file's own buttons. "also changed by" is the one amber fact
    (SPEC §5.4: the attention ink, with the merge icon); "N files import it"
@@ -11532,17 +11783,6 @@ body:has(#topbar):has(.mf-lower-bar) {
   .cm-guard.g-breach .cm-guard-dot {
     display: none;
   }
-}
-/* The pane's one line after a move (DeviceChip.tsx MovedLine): muted, one
-   line under the status line, cut with an ellipsis (its tooltip has it all). */
-.pane-moved-line {
-  flex: none;
-  padding: var(--s1) var(--s3);
-  font-size: var(--fs-sm);
-  color: var(--muted);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
 }
 /* The strip's shape (flights/Flights.css .fl-strip): the pane's arriving
    row (grid/Pane PaneArrivingStrip) and the Verify start form
@@ -17058,6 +17298,17 @@ body:has(.mf-bottom-bar) #incoming-page.inc-page {
 .rbi-line {
   color: var(--muted);
   font-size: var(--fs-sm);
+}
+
+/* What a run costs (a "Starts by itself" row, when runs were measured):
+ * after the when, a dot before it, never coloured. */
+.rbi-cost {
+  flex: none;
+  color: var(--muted);
+  font-size: var(--fs-sm);
+}
+.rbi-cost::before {
+  content: "· ";
 }
 
 .rbi-next {
@@ -22741,6 +22992,16 @@ details.fl-group-waiting > summary {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+/* Where, preset to a computer with room while this one is short (OD-64):
+   the chip says why; its click starts here anyway. */
+.nw-chip.nw-chip-short {
+  max-width: none;
+  border-color: var(--gold);
+}
+.nw-chip-why {
+  color: var(--muted);
+  white-space: nowrap;
+}
 .nw-route {
   display: grid;
   gap: var(--s2);
@@ -24989,6 +25250,32 @@ span.acct-grip {
 .cleanup-ledger-inside th {
   color: var(--muted);
 }
+/* Settings › Your computers › When this computer runs short (MemoryLow.tsx):
+   numbered steps, and the rows under step 3 indented on a rule (round 4:
+   flush, they read as peers of the steps). Tokens only. */
+.ladder-step-label { display: inline-flex; align-items: center; gap: var(--s2); }
+.ladder-badge {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  min-width: var(--s4);
+  height: var(--s4);
+  padding: 0 var(--s1);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-pill);
+  color: var(--muted);
+  font-size: var(--fs-micro);
+  font-weight: var(--fw-semibold);
+  line-height: 1;
+}
+.ladder-subs { margin-left: calc(var(--ui-row-pad-x) + var(--s2)); border-left: 1px solid var(--hair); }
+.ladder-subs .ladder-sub { padding-left: var(--s4); }
+.ladder-fixed { color: var(--muted); font-size: var(--fs-sm); white-space: nowrap; }
+.ladder-kinds { margin: 0; padding-left: var(--s4); display: grid; gap: var(--s1); font-size: var(--fs-sm); color: var(--text); line-height: var(--lh); }
+.ladder-note { margin: var(--s2) 0 0; font-size: var(--fs-sm); color: var(--muted); }
+.ladder-log { margin: 0; padding: 0; list-style: none; display: grid; gap: var(--s2); font-size: var(--fs-sm); line-height: var(--lh); }
+.ladder-log li { display: flex; align-items: baseline; gap: var(--s2); justify-content: space-between; }
+.ladder-ask .ui-row-ctl { gap: var(--s2); }
 /* Settings → Your devices ("Your devices"). Rows are a dot + name/status stack +
    buttons pinned right, the same shape as the sidebar's device rows, so a
    computer reads the same wherever it is listed. */
@@ -32549,8 +32836,8 @@ body:has(.modal:not(.hidden)) .sidebar-resizer {
   display: none;
 }
 
-/* Tools row: session count on the left, ⚙ Customize, and ? Help on the
-   right (status-bar-style help affordance; HelpMenu.tsx). */
+/* Tools row: Recently closed, Favorites and the setup chip on the left,
+   ⚙ Customize on the right (Help is the upper bar's ?, SPEC §5.7). */
 #sidebar-footer .foot-row.foot-tools {
   justify-content: space-between;
 }
@@ -32602,44 +32889,6 @@ body:has(.modal:not(.hidden)) .sidebar-resizer {
 
 #sidebar-footer .foot-link:hover {
   color: var(--text);
-}
-
-/* ? Help (HelpMenu.tsx). The "?" sits in a small ring so it reads as the
-   help glyph, not punctuation. An agent's drafted report waiting to be read
-   is a calm accent dot at its corner — never the red of something failing. */
-#sidebar-footer #help-btn {
-  position: relative;
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-}
-
-#sidebar-footer #help-btn[aria-expanded="true"] {
-  color: var(--text);
-}
-
-#sidebar-footer #help-btn .help-q {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 12px;
-  height: 12px;
-  border: 1px solid currentColor;
-  border-radius: 50%;
-  font-size: 8.5px;
-  font-weight: 700;
-}
-
-#sidebar-footer #help-btn .help-draft-dot {
-  position: absolute;
-  top: -3px;
-  left: 8px;
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: var(--accent);
-  box-shadow: 0 0 0 1.5px var(--panel);
-  pointer-events: none;
 }
 
 /* "Recently closed (n)" — under the session list, only while there is
@@ -39533,7 +39782,7 @@ button.stagechip.bgchip.bg-stuck:focus-visible {
 }
 
 .shortcuts-card {
-  width: 760px;
+  width: 1040px;
   max-width: 100%;
   max-height: 80vh;
   overflow-y: auto;
@@ -39576,7 +39825,7 @@ button.stagechip.bgchip.bg-stuck:focus-visible {
 .shortcuts-body {
   padding: 12px 16px;
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
   gap: 18px 32px;
   align-items: start;
 }
@@ -39680,6 +39929,15 @@ button.stagechip.bgchip.bg-stuck:focus-visible {
 .shortcuts-edit {
   margin-left: auto;
   margin-right: 10px;
+}
+
+/* The card column's one note (a Yes that sends work out of this computer). */
+.shortcuts-note {
+  grid-column: 1 / -1;
+  margin: 6px 0 0;
+  font-size: var(--fs-xs);
+  color: var(--muted);
+  line-height: 1.4;
 }
 }
 

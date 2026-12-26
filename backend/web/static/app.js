@@ -24336,7 +24336,7 @@ function firstLine$3(text) {
 	return "";
 }
 var words_default = {
-	about: "The one table of words for states and actions (SPEC §17). The web reads it directly; scripts/check_words.py --write copies it into backend/words.py, the phone files' stamped words and docs/vocabulary.md. Edit this file, then run that script (npm run build runs it).",
+	about: "The one table of words for states and actions (SPEC §17), and the About this page texts of each view (SPEC §10.3). The web reads it directly; scripts/check_words.py --write copies it into backend/words.py, the phone files' stamped words and docs/vocabulary.md. Edit this file, then run that script (npm run build runs it).",
 	states: [
 		{
 			"id": "working",
@@ -24693,6 +24693,50 @@ var words_default = {
 			"say": "Add a computer"
 		},
 		{
+			"not": "your devices",
+			"say": "your computers"
+		},
+		{
+			"not": "add a device",
+			"say": "Add a computer"
+		},
+		{
+			"not": "another device",
+			"say": "another computer"
+		},
+		{
+			"not": "your other devices",
+			"say": "your other computers"
+		},
+		{
+			"not": "my devices",
+			"say": "my computers"
+		},
+		{
+			"not": "My devices",
+			"say": "My computers"
+		},
+		{
+			"not": "every device",
+			"say": "every computer"
+		},
+		{
+			"not": "each device",
+			"say": "each computer"
+		},
+		{
+			"not": "device name",
+			"say": "computer name"
+		},
+		{
+			"not": "Devices & people",
+			"say": "Computers & people"
+		},
+		{
+			"not": "DEVICE",
+			"say": "COMPUTER"
+		},
+		{
 			"not": "low on memory",
 			"say": "Memory: tight"
 		},
@@ -24844,12 +24888,89 @@ var words_default = {
 			"not": "running time",
 			"say": "since"
 		}
+	],
+	pages: [
+		{
+			"id": "terminals",
+			"name": "Terminals",
+			"docs": "web-ui.md",
+			"for": "Every session as a pane: the agent's own terminal, where you type to it as you would in a shell.",
+			"rule": "Keys typed into a focused pane go to the agent, so ? there is the agent's own help; Ctrl+/ opens MindFlock's shortcuts from anywhere.",
+			"numbers": "Auto shows up to 4 panes: the session you are in and the ones that have waited on you longest. The sidebar lists every session; the rest keep running.",
+			"legend": {
+				"signs": "Each row's sign is its state:",
+				"dots": "Route dots, one per stop:",
+				"tones": [
+					{
+						"tone": "done",
+						"word": "done"
+					},
+					{
+						"tone": "working",
+						"word": "working on it"
+					},
+					{
+						"tone": "attn",
+						"word": "needs you"
+					},
+					{
+						"tone": "danger",
+						"word": "failed"
+					},
+					{
+						"tone": "future",
+						"word": "still to come"
+					}
+				],
+				"usage": "The percentages at the bottom right: how much of each agent's 5-hour limit is used (the week's, on a plan with only a weekly limit). At most two agents, the one with the least room first; an amber dot at 80% or more."
+			}
+		},
+		{
+			"id": "incoming",
+			"name": "Incoming",
+			"docs": "ingestion-pipeline.md",
+			"for": "Work that arrived: tickets, pull requests and issues from the sources you connected, and what runs on a timer (Scheduled).",
+			"rule": "Nothing here starts by itself unless you turn on Auto-start for its source, or a schedule on Scheduled starts it.",
+			"numbers": "Arrived counts the new tickets, pull requests and issues; Scheduled counts what runs on a timer. A count hides at 0."
+		},
+		{
+			"id": "routes",
+			"name": "Routes",
+			"docs": "flights.md",
+			"for": "A route is a list of stops a session goes through by itself: write the code, run the tests, open a pull request, and so on.",
+			"rule": "A stop that needs you holds the route and puts a card in Needs you; the route goes on once you answer.",
+			"numbers": "The count on the tab is the sessions on a route now. Running by itself counts everything that works or starts without you, not only sessions."
+		},
+		{
+			"id": "needs-you",
+			"name": "Needs you",
+			"docs": "web-ui.md",
+			"for": "Everything that waits on you, in one list: questions, stopped sessions, work to check, and items from your own list.",
+			"rule": "Keys answer only the card in front of you. A Yes that sends work off this computer is never plain Y: Shift+Y on a clean card, or a click.",
+			"numbers": "The count is every card in the list: the same number as the bell, the phone and the app's badge."
+		},
+		{
+			"id": "your-list",
+			"name": "Your list",
+			"docs": "web-ui.md",
+			"for": "Your own to-dos, notes and ideas, kept beside what the agents ask of you.",
+			"rule": "Couldn't do and Left over live here too: what a session could not finish, and finished sessions you can tidy up.",
+			"numbers": "The count beside Your list is the items still open."
+		},
+		{
+			"id": "reports",
+			"name": "Reports",
+			"docs": "web-ui.md",
+			"for": "How the work and each project are doing: Projects, Work, Sent back, Usage and Couldn't do.",
+			"rule": "Export, at the right of the tabs, saves the open tab as a CSV file.",
+			"numbers": "Counted across your computers and kept for 180 days."
+		}
 	]
 };
 //#endregion
 //#region src/words/index.ts
 var byId = (rows) => Object.fromEntries(rows.map((r) => [r.id, r]));
-words_default.states.map((s) => s.id);
+var STATE_IDS = words_default.states.map((s) => s.id);
 words_default.actions.map((a) => a.id);
 var GROUP_IDS = words_default.groups.map((g) => g.id);
 var STATES = byId(words_default.states);
@@ -24861,6 +24982,11 @@ function stateWord$1(id) {
 }
 function actionWord(id) {
 	return ACTIONS[id].word;
+}
+var PAGE_IDS = words_default.pages.map((p) => p.id);
+var PAGES = byId(words_default.pages);
+function pageWords(id) {
+	return PAGES[id];
 }
 //#endregion
 //#region src/lib/stateWords.ts
@@ -26540,7 +26666,7 @@ function noteRefused(fields, resOrErr = null) {
 	for (const f of fresh) told.add(f);
 	const what = fresh.map((f) => FIELD_WORDS[f] || f).join(" and ");
 	const why = refusalReason(resOrErr);
-	onRefused(fresh, "Your " + what + " are kept in this browser only — this device didn't save them" + (why ? ": " + why : "."));
+	onRefused(fresh, "Your " + what + " are kept in this browser only — this computer didn't save them" + (why ? ": " + why : "."));
 }
 function setPrefSender(fn) {
 	const prev = sender$1;
@@ -28971,8 +29097,8 @@ var FEATURE_TIPS = [
 	{
 		id: "shortcuts",
 		feature: "Keyboard shortcuts",
-		text: "Help → Keyboard shortcuts lists every key, and lets you change them.",
-		anchor: "#help-btn",
+		text: "Help → Keyboard shortcuts (Ctrl+/) lists every key; Change shortcuts… is in Settings › Keyboard.",
+		anchor: "#tb-help-btn",
 		keys: "sheet",
 		tryLabel: "Show shortcuts",
 		used: (w) => w.openDialog === "shortcuts"
@@ -29996,7 +30122,16 @@ function memoryConfirmOf(e) {
 		free: b.free,
 		total: b.total,
 		warming: b.warming,
-		live: b.live
+		live: b.live,
+		elsewhere: elsewhereOf(b.elsewhere)
+	};
+}
+function elsewhereOf(v) {
+	const e = v;
+	if (!e || typeof e !== "object" || typeof e.device !== "string" || !e.device) return void 0;
+	return {
+		device: e.device,
+		label: typeof e.label === "string" && e.label ? e.label : e.device
 	};
 }
 var pending$4 = null;
@@ -30111,7 +30246,7 @@ function lineageMark(parent, spawned, nameOf, origin) {
 		const agent = origin.by === "agent";
 		return {
 			text: origin.label,
-			title: (agent ? "Started by the agent in “" + origin.session + "” on " + origin.device_name + " (another of your devices) — the session name is as that device reported it. It reports back there and closes itself once it is done." : "Started by you from " + origin.device_name + " (another of your devices).") + (origin.verified ? "" : "\nThe device was not identified by its tailnet address: it only said so."),
+			title: (agent ? "Started by the agent in “" + origin.session + "” on " + origin.device_name + " (another of your computers) — the session name is as that computer reported it. It reports back there and closes itself once it is done." : "Started by you from " + origin.device_name + " (another of your computers).") + (origin.verified ? "" : "\nThe computer was not identified by its tailnet address: it only said so."),
 			spawned: agent
 		};
 	}
@@ -31168,7 +31303,7 @@ function fallbackCopy(text) {
 		return false;
 	}
 }
-var GLYPHS = new Map(Array.from("<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"0\" height=\"0\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.6\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\">\n<!-- MindFlock 1.0 icon set. Original, drawn for MindFlock, Apache-2.0 (ICONS.md has one row per glyph).\n     One style: a 24-unit grid, 1.6 stroke at every size, round caps and joins, currentColor;\n     no fills except small dots, the paused bars and the bird. icons/Icon.tsx draws them. -->\n<!-- Views -->\n<symbol id=\"v-terminals\" viewBox=\"0 0 24 24\"><rect x=\"3.5\" y=\"3.5\" width=\"7\" height=\"7\" rx=\"1.5\"/><rect x=\"13.5\" y=\"3.5\" width=\"7\" height=\"7\" rx=\"1.5\"/><rect x=\"3.5\" y=\"13.5\" width=\"7\" height=\"7\" rx=\"1.5\"/><rect x=\"13.5\" y=\"13.5\" width=\"7\" height=\"7\" rx=\"1.5\"/></symbol>\n<symbol id=\"route\" viewBox=\"0 0 24 24\"><circle cx=\"4.5\" cy=\"12\" r=\"2\"/><circle cx=\"12\" cy=\"12\" r=\"2\"/><circle cx=\"19.5\" cy=\"12\" r=\"2\"/><path d=\"M6.5 12h3.5M14 12h3.5\"/></symbol>\n<symbol id=\"sidebar\" viewBox=\"0 0 24 24\"><rect x=\"3\" y=\"4.5\" width=\"18\" height=\"15\" rx=\"2.5\"/><path d=\"M9.5 4.5v15\"/></symbol>\n<symbol id=\"popout\" viewBox=\"0 0 24 24\"><rect x=\"3\" y=\"4.5\" width=\"18\" height=\"15\" rx=\"2.5\"/><path d=\"M3 8.5h18M10 16.5l5-5M11.5 11.5H15V15\"/></symbol>\n<symbol id=\"bird\" viewBox=\"0 0 24 24\"><path fill=\"currentColor\" stroke=\"none\" d=\"M12 5.2c.9 0 1.6.7 1.6 1.6v.9c2.3-1.5 5.1-2.2 8.6-2-2.7 1.4-5 3.2-6.8 5.4l-1.5 1.8.8 5.9-2.7-2.9-2.7 2.9.8-5.9-1.5-1.8C6.8 8.9 4.5 7.1 1.8 5.7c3.5-.2 6.3.5 8.6 2v-.9c0-.9.7-1.6 1.6-1.6z\"/></symbol>\n<!-- States: shape and colour; the word goes in the tooltip and aria -->\n<symbol id=\"st-working\" viewBox=\"0 0 24 24\"><circle cx=\"12\" cy=\"12\" r=\"3\" fill=\"currentColor\" stroke=\"none\"/><circle class=\"i-turn\" cx=\"12\" cy=\"12\" r=\"8\" stroke-dasharray=\"2.6 3.68\"/></symbol>\n<symbol id=\"st-asks\" viewBox=\"0 0 24 24\"><path d=\"M6.5 4.5h11a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H11l-4.5 3.5v-3.5a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2z\"/><path d=\"M12 7.6v3.6\"/><circle cx=\"12\" cy=\"13.8\" r=\"1\" fill=\"currentColor\" stroke=\"none\"/></symbol>\n<symbol id=\"st-review\" viewBox=\"0 0 24 24\"><path d=\"M2.5 12s3.5-6.5 9.5-6.5 9.5 6.5 9.5 6.5-3.5 6.5-9.5 6.5S2.5 12 2.5 12z\"/><circle cx=\"12\" cy=\"12\" r=\"2.6\"/></symbol>\n<symbol id=\"st-paused\" viewBox=\"0 0 24 24\"><rect x=\"7\" y=\"6\" width=\"3.6\" height=\"12\" rx=\"1.2\" fill=\"currentColor\" stroke=\"none\"/><rect x=\"13.4\" y=\"6\" width=\"3.6\" height=\"12\" rx=\"1.2\" fill=\"currentColor\" stroke=\"none\"/></symbol>\n<symbol id=\"st-failed\" viewBox=\"0 0 24 24\"><path d=\"M12 3.8l8.8 15.4H3.2z\"/><path d=\"M12 9.6v4\"/><circle cx=\"12\" cy=\"16.4\" r=\"1\" fill=\"currentColor\" stroke=\"none\"/></symbol>\n<symbol id=\"st-offline\" viewBox=\"0 0 24 24\"><circle cx=\"12\" cy=\"12\" r=\"8\" stroke-dasharray=\"4.6 3.78\"/><path d=\"M6.6 17.4L17.4 6.6\"/></symbol>\n<symbol id=\"st-waiting\" viewBox=\"0 0 24 24\"><circle cx=\"12\" cy=\"12\" r=\"8.5\"/><path d=\"M12 7.5V12l3 2\"/></symbol>\n<symbol id=\"st-idle\" viewBox=\"0 0 24 24\"><circle cx=\"12\" cy=\"12\" r=\"7.5\"/></symbol>\n<symbol id=\"st-landed\" viewBox=\"0 0 24 24\"><path d=\"M6.5 11l3.5 3.5L17.5 7M4 19h16\"/></symbol>\n<!-- Git and shipping -->\n<symbol id=\"branch\" viewBox=\"0 0 24 24\"><circle cx=\"6.5\" cy=\"5.5\" r=\"2\"/><circle cx=\"6.5\" cy=\"18.5\" r=\"2\"/><circle cx=\"17.5\" cy=\"7.5\" r=\"2\"/><path d=\"M6.5 7.5v9M17.5 9.5c0 4-5 3.5-9.6 7.6\"/></symbol>\n<symbol id=\"commit\" viewBox=\"0 0 24 24\"><circle cx=\"12\" cy=\"12\" r=\"3.5\"/><path d=\"M3 12h5.5M15.5 12H21\"/></symbol>\n<symbol id=\"push\" viewBox=\"0 0 24 24\"><path d=\"M12 15V4.5M7.5 9L12 4.5 16.5 9M5 19.5h14\"/></symbol>\n<symbol id=\"pr\" viewBox=\"0 0 24 24\"><circle cx=\"6.5\" cy=\"5.5\" r=\"2\"/><circle cx=\"6.5\" cy=\"18.5\" r=\"2\"/><circle cx=\"17.5\" cy=\"18.5\" r=\"2\"/><path d=\"M6.5 7.5v9M17.5 16.5v-7A2.5 2.5 0 0 0 15 7h-4M12.5 4.5L10 7l2.5 2.5\"/></symbol>\n<symbol id=\"merge\" viewBox=\"0 0 24 24\"><circle cx=\"6.5\" cy=\"5.5\" r=\"2\"/><circle cx=\"6.5\" cy=\"18.5\" r=\"2\"/><circle cx=\"17.5\" cy=\"13\" r=\"2\"/><path d=\"M6.5 7.5v9M6.5 8c0 3.5 4 5 9 5\"/></symbol>\n<symbol id=\"ci\" viewBox=\"0 0 24 24\"><circle cx=\"12\" cy=\"12\" r=\"8.5\"/><path d=\"M8.3 12.3l2.5 2.5 4.9-5.3\"/></symbol>\n<symbol id=\"diff\" viewBox=\"0 0 24 24\"><rect x=\"4.5\" y=\"3.5\" width=\"15\" height=\"17\" rx=\"2.5\"/><path d=\"M12 7v6M9 10h6M9 16.5h6\"/></symbol>\n<!-- Places -->\n<symbol id=\"plus\" viewBox=\"0 0 24 24\"><path d=\"M12 5v14M5 12h14\"/></symbol>\n<symbol id=\"incoming\" viewBox=\"0 0 24 24\"><path d=\"M3.5 13.5l2.5-8h12l2.5 8v5a1.5 1.5 0 0 1-1.5 1.5H5a1.5 1.5 0 0 1-1.5-1.5z\"/><path d=\"M3.5 13.5H9l1 2h4l1-2h5.5\"/></symbol>\n<symbol id=\"send\" viewBox=\"0 0 24 24\"><path d=\"M4.5 11.8L19.5 4.5l-5.2 15-3.1-6.4zM11.2 13.1l8.3-8.6\"/></symbol>\n<symbol id=\"idea\" viewBox=\"0 0 24 24\"><path d=\"M9 18h6M10 21h4M12 3a6 6 0 0 0-3.6 10.8c.7.6 1.1 1.4 1.1 2.2h5c0-.8.4-1.6 1.1-2.2A6 6 0 0 0 12 3z\"/></symbol>\n<symbol id=\"schedule\" viewBox=\"0 0 24 24\"><rect x=\"3.5\" y=\"5\" width=\"17\" height=\"15.5\" rx=\"2\"/><path d=\"M3.5 9.5h17M8 3v4M16 3v4M12 12.5v3l2 1.2\"/></symbol>\n<symbol id=\"shared\" viewBox=\"0 0 24 24\"><path d=\"M3.5 7.5a2 2 0 0 1 2-2h4l2 2h7a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z\"/><circle cx=\"9.5\" cy=\"13.5\" r=\"1.6\"/><circle cx=\"15\" cy=\"13.5\" r=\"1.6\"/><path d=\"M11.1 13.5h2.3\"/></symbol>\n<symbol id=\"gear\" viewBox=\"0 0 24 24\"><path d=\"M18.5 9.3l.3.9 2.3.2v3.2l-2.3.2-.3.9-.4.8 1.4 1.8-2.2 2.2-1.8-1.4-.8.4-.9.3-.2 2.3h-3.2l-.2-2.3-.9-.3-.8-.4-1.8 1.4-2.2-2.2 1.4-1.8-.4-.8-.3-.9-2.3-.2v-3.2l2.3-.2.3-.9.4-.8-1.4-1.8 2.2-2.2 1.8 1.4.8-.4.9-.3.2-2.3h3.2l.2 2.3.9.3.8.4 1.8-1.4 2.2 2.2-1.4 1.8z\"/><circle cx=\"12\" cy=\"12\" r=\"3\"/></symbol>\n<symbol id=\"help\" viewBox=\"0 0 24 24\"><circle cx=\"12\" cy=\"12\" r=\"8.5\"/><path d=\"M9.6 9.5a2.5 2.5 0 1 1 3.4 2.3c-.6.3-1 .8-1 1.5v.6\"/><circle cx=\"12\" cy=\"17\" r=\"1\" fill=\"currentColor\" stroke=\"none\"/></symbol>\n<symbol id=\"bell\" viewBox=\"0 0 24 24\"><path d=\"M18 9.5a6 6 0 0 0-12 0c0 6.5-2.5 8-2.5 8h17s-2.5-1.5-2.5-8M10 20.5a2.2 2.2 0 0 0 4 0\"/></symbol>\n<symbol id=\"mic\" viewBox=\"0 0 24 24\"><rect x=\"9\" y=\"3.5\" width=\"6\" height=\"11\" rx=\"3\"/><path d=\"M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3\"/></symbol>\n<symbol id=\"folder\" viewBox=\"0 0 24 24\"><path d=\"M3.5 7A1.5 1.5 0 0 1 5 5.5h4l2 2h8A1.5 1.5 0 0 1 20.5 9v8.5A1.5 1.5 0 0 1 19 19H5a1.5 1.5 0 0 1-1.5-1.5z\"/></symbol>\n<!-- Actions -->\n<symbol id=\"agent\" viewBox=\"0 0 24 24\"><path d=\"M12 4l2.1 5.9L20 12l-5.9 2.1L12 20l-2.1-5.9L4 12l5.9-2.1z\"/></symbol>\n<symbol id=\"terminal\" viewBox=\"0 0 24 24\"><rect x=\"3\" y=\"4.5\" width=\"18\" height=\"15\" rx=\"2.5\"/><path d=\"M7 9.5l3 2.5-3 2.5M12.5 15H17\"/></symbol>\n<symbol id=\"search\" viewBox=\"0 0 24 24\"><circle cx=\"11\" cy=\"11\" r=\"6.5\"/><path d=\"M16 16l4.5 4.5\"/></symbol>\n<symbol id=\"restart\" viewBox=\"0 0 24 24\"><path d=\"M4.5 12a7.5 7.5 0 1 0 2.2-5.3M4.5 4v4.5H9\"/></symbol>\n<symbol id=\"play\" viewBox=\"0 0 24 24\"><path d=\"M8 5.5v13l10-6.5z\"/></symbol>\n<symbol id=\"pause\" viewBox=\"0 0 24 24\"><path d=\"M9 6v12M15 6v12\"/></symbol>\n<symbol id=\"stop\" viewBox=\"0 0 24 24\"><rect x=\"6\" y=\"6\" width=\"12\" height=\"12\" rx=\"2\"/></symbol>\n<symbol id=\"copy\" viewBox=\"0 0 24 24\"><rect x=\"8.5\" y=\"8.5\" width=\"12\" height=\"12\" rx=\"2\"/><path d=\"M15.5 8.5v-3a2 2 0 0 0-2-2h-8a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h3\"/></symbol>\n<symbol id=\"edit\" viewBox=\"0 0 24 24\"><path d=\"M14.5 5.5l4 4L8 20H4v-4zM12.5 7.5l4 4\"/></symbol>\n<symbol id=\"trash\" viewBox=\"0 0 24 24\"><path d=\"M4.5 6.5h15M9.5 6.5v-2h5v2M6.5 6.5l1 13h9l1-13M10.5 10.5v5.5M13.5 10.5v5.5\"/></symbol>\n<symbol id=\"more\" viewBox=\"0 0 24 24\"><circle cx=\"5\" cy=\"12\" r=\"1.5\" fill=\"currentColor\" stroke=\"none\"/><circle cx=\"12\" cy=\"12\" r=\"1.5\" fill=\"currentColor\" stroke=\"none\"/><circle cx=\"19\" cy=\"12\" r=\"1.5\" fill=\"currentColor\" stroke=\"none\"/></symbol>\n<symbol id=\"x\" viewBox=\"0 0 24 24\"><path d=\"M6.5 6.5l11 11M17.5 6.5l-11 11\"/></symbol>\n<symbol id=\"chev-l\" viewBox=\"0 0 24 24\"><path d=\"M14.5 6l-6 6 6 6\"/></symbol>\n<symbol id=\"chev-r\" viewBox=\"0 0 24 24\"><path d=\"M9.5 6l6 6-6 6\"/></symbol>\n<symbol id=\"chev-u\" viewBox=\"0 0 24 24\"><path d=\"M6 14.5l6-6 6 6\"/></symbol>\n<symbol id=\"chev-d\" viewBox=\"0 0 24 24\"><path d=\"M6 9.5l6 6 6-6\"/></symbol>\n<symbol id=\"check\" viewBox=\"0 0 24 24\"><path d=\"M5 12.5l4.5 4.5L19 7.5\"/></symbol>\n<symbol id=\"external\" viewBox=\"0 0 24 24\"><path d=\"M14 4.5h5.5V10M19.5 4.5L11 13M17 14v4a1.5 1.5 0 0 1-1.5 1.5H6A1.5 1.5 0 0 1 4.5 18V8.5A1.5 1.5 0 0 1 6 7h4\"/></symbol>\n<symbol id=\"pin\" viewBox=\"0 0 24 24\"><path d=\"M9 3.5h6M10 3.5V9l-3.5 4h11L14 9V3.5M12 13v7.5\"/></symbol>\n<symbol id=\"star\" viewBox=\"0 0 24 24\"><path d=\"M12 3.8l2.5 5.2 5.6.7-4.1 3.9 1 5.6-5-2.7-5 2.7 1-5.6-4.1-3.9 5.6-.7z\"/></symbol>\n<symbol id=\"filter\" viewBox=\"0 0 24 24\"><path d=\"M4 5.5h16l-6.2 7.3v5.7l-3.6 2v-7.7z\"/></symbol>\n<symbol id=\"sort\" viewBox=\"0 0 24 24\"><path d=\"M8 4.5v15M4.5 16L8 19.5l3.5-3.5M16 19.5v-15M12.5 8L16 4.5 19.5 8\"/></symbol>\n<symbol id=\"keyboard\" viewBox=\"0 0 24 24\"><rect x=\"2.5\" y=\"6\" width=\"19\" height=\"12\" rx=\"2\"/><path d=\"M6.5 10h.01M10 10h.01M13.5 10h.01M17 10h.01M7.5 14h9\"/></symbol>\n<symbol id=\"undo\" viewBox=\"0 0 24 24\"><path d=\"M9 7l-4.5 4.5L9 16M4.5 11.5H15a4.5 4.5 0 0 1 0 9h-2\"/></symbol>\n<symbol id=\"grip\" viewBox=\"0 0 24 24\"><circle cx=\"9\" cy=\"7.5\" r=\"1.2\" fill=\"currentColor\" stroke=\"none\"/><circle cx=\"15\" cy=\"7.5\" r=\"1.2\" fill=\"currentColor\" stroke=\"none\"/><circle cx=\"9\" cy=\"12\" r=\"1.2\" fill=\"currentColor\" stroke=\"none\"/><circle cx=\"15\" cy=\"12\" r=\"1.2\" fill=\"currentColor\" stroke=\"none\"/><circle cx=\"9\" cy=\"16.5\" r=\"1.2\" fill=\"currentColor\" stroke=\"none\"/><circle cx=\"15\" cy=\"16.5\" r=\"1.2\" fill=\"currentColor\" stroke=\"none\"/></symbol>\n<symbol id=\"dot\" viewBox=\"0 0 24 24\"><circle cx=\"12\" cy=\"12\" r=\"3.2\" fill=\"currentColor\" stroke=\"none\"/></symbol>\n<!-- Bar pills and popovers -->\n<symbol id=\"device\" viewBox=\"0 0 24 24\"><rect x=\"4.5\" y=\"5\" width=\"15\" height=\"10\" rx=\"1.5\"/><path d=\"M2.5 18.5h19\"/></symbol>\n<symbol id=\"phone\" viewBox=\"0 0 24 24\"><rect x=\"7\" y=\"2.5\" width=\"10\" height=\"19\" rx=\"2.5\"/><path d=\"M11 18.5h2\"/></symbol>\n<symbol id=\"queue\" viewBox=\"0 0 24 24\"><path d=\"M4 6.5h16M4 12h16M4 17.5h9M17 15.5l3 2-3 2\"/></symbol>\n<symbol id=\"port\" viewBox=\"0 0 24 24\"><rect x=\"5.5\" y=\"7.5\" width=\"13\" height=\"5.5\" rx=\"1.5\"/><path d=\"M8 3.5v4M16 3.5v4M8.5 13v1.5a3.5 3.5 0 0 0 7 0V13M12 18v3\"/></symbol>\n<symbol id=\"memory\" viewBox=\"0 0 24 24\"><path d=\"M4 16a8 8 0 0 1 16 0M12 16l3.5-4.5M3 19.5h18\"/><circle cx=\"12\" cy=\"16\" r=\"1.2\" fill=\"currentColor\" stroke=\"none\"/></symbol>\n<symbol id=\"cpu\" viewBox=\"0 0 24 24\"><path d=\"M2.5 12.5h4l2.5-6 4 12 2.8-8 1.7 2h4\"/></symbol>\n<symbol id=\"update\" viewBox=\"0 0 24 24\"><path d=\"M12 3.5v11M7.5 10l4.5 4.5 4.5-4.5M4.5 15.5v3a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2v-3\"/></symbol>\n<symbol id=\"account\" viewBox=\"0 0 24 24\"><circle cx=\"12\" cy=\"8.5\" r=\"3.5\"/><path d=\"M5 20c.8-3.7 3.6-5.5 7-5.5s6.2 1.8 7 5.5\"/></symbol>\n<symbol id=\"flock\" viewBox=\"0 0 24 24\"><path d=\"M2.5 13.5c1.7-1 3.2-.6 4.4 1 1.2-1.6 2.7-2 4.4-1M12.5 6.5c1.5-.9 2.8-.5 3.8.9 1-1.4 2.3-1.8 3.8-.9M13.5 17c1.2-.7 2.3-.4 3.1.7.8-1.1 1.9-1.4 3.1-.7\"/></symbol>\n<symbol id=\"cloud\" viewBox=\"0 0 24 24\"><path d=\"M7 18.5a4 4 0 0 1-.6-7.95A5.5 5.5 0 0 1 17 9.2a4.65 4.65 0 0 1 .5 9.3z\"/></symbol>\n<symbol id=\"moon\" viewBox=\"0 0 24 24\"><path d=\"M19.5 14.5A8 8 0 0 1 9.5 4.5a8 8 0 1 0 10 10z\"/></symbol>\n<!-- Decisions: the No that returns work, and the kind glyphs -->\n<symbol id=\"send-back\" viewBox=\"0 0 24 24\"><path d=\"M10 6l-5.5 5.5L10 17M5 11.5h9a5.5 5.5 0 0 1 5.5 5.5v1\"/></symbol>\n<symbol id=\"k-permission\" viewBox=\"0 0 24 24\"><path d=\"M12 3l7 3v5.5c0 4.2-3 7.6-7 9.5-4-1.9-7-5.3-7-9.5V6z\"/><circle cx=\"12\" cy=\"10.5\" r=\"1.6\"/><path d=\"M12 12.1v3.4\"/></symbol>\n<symbol id=\"k-review\" viewBox=\"0 0 24 24\"><path d=\"M2.5 12s3.5-6.5 9.5-6.5 9.5 6.5 9.5 6.5-3.5 6.5-9.5 6.5S2.5 12 2.5 12z\"/><circle cx=\"12\" cy=\"12\" r=\"2.6\"/></symbol>\n<symbol id=\"k-stop\" viewBox=\"0 0 24 24\"><path d=\"M8 13V6.5a1.3 1.3 0 0 1 2.6 0V12M10.6 11V5a1.3 1.3 0 0 1 2.6 0v6M13.2 11V6a1.3 1.3 0 0 1 2.6 0v6.5M15.8 9.5a1.3 1.3 0 0 1 2.6 0V14c0 4-2.7 6.5-6.2 6.5-2.6 0-4.3-1.3-5.6-3.4L4.5 14c-.7-1.1.6-2.4 1.7-1.6L8 14\"/></symbol>\n<symbol id=\"k-failed\" viewBox=\"0 0 24 24\"><path d=\"M8.3 3h7.4L21 8.3v7.4L15.7 21H8.3L3 15.7V8.3z\"/><path d=\"M12 7.5V13\"/><circle cx=\"12\" cy=\"16.2\" r=\"1\" fill=\"currentColor\" stroke=\"none\"/></symbol>\n<symbol id=\"k-paused\" viewBox=\"0 0 24 24\"><rect x=\"7\" y=\"6\" width=\"3.6\" height=\"12\" rx=\"1.2\"/><rect x=\"13.4\" y=\"6\" width=\"3.6\" height=\"12\" rx=\"1.2\"/></symbol>\n<symbol id=\"k-plan\" viewBox=\"0 0 24 24\"><path d=\"M3.5 6.5L9 4l6 2.5L20.5 4v13.5L15 20l-6-2.5-5.5 2.5zM9 4v13.5M15 6.5V20\"/></symbol>\n<symbol id=\"k-question\" viewBox=\"0 0 24 24\"><path d=\"M4 5.5h16v10H10l-4.5 4v-4H4z\"/><path d=\"M10 9a2 2 0 1 1 3 1.7c-.7.4-1 .8-1 1.5\"/><circle cx=\"12\" cy=\"13.9\" r=\".9\" fill=\"currentColor\" stroke=\"none\"/></symbol>\n<symbol id=\"k-followup\" viewBox=\"0 0 24 24\"><circle cx=\"10.5\" cy=\"10.5\" r=\"6.5\"/><path d=\"M15.2 15.2l5.3 5.3M8 9.3h5M8 11.8h3.5\"/></symbol>\n<symbol id=\"k-ship\" viewBox=\"0 0 24 24\"><circle cx=\"6.5\" cy=\"5.5\" r=\"2\"/><circle cx=\"6.5\" cy=\"18.5\" r=\"2\"/><circle cx=\"17.5\" cy=\"18.5\" r=\"2\"/><path d=\"M6.5 7.5v9M17.5 16.5v-7A2.5 2.5 0 0 0 15 7h-4M12.5 4.5L10 7l2.5 2.5\"/></symbol>\n<symbol id=\"k-account\" viewBox=\"0 0 24 24\"><circle cx=\"9\" cy=\"8.5\" r=\"3\"/><circle cx=\"16.5\" cy=\"9.5\" r=\"2.5\"/><path d=\"M3.5 19c.5-3.3 2.7-5 5.5-5s5 1.7 5.5 5M16 14c2.6 0 4.2 1.5 4.6 4.5\"/></symbol>\n<symbol id=\"k-move\" viewBox=\"0 0 24 24\"><rect x=\"3\" y=\"5\" width=\"11\" height=\"8\" rx=\"1.5\"/><path d=\"M6 17h5M15 15h6M18.5 12.5L21 15l-2.5 2.5\"/></symbol>\n<!-- Route stops: the route editor's stop kinds, redrawn at 1.6 on this grid -->\n<symbol id=\"stop-agent\" viewBox=\"0 0 24 24\"><path d=\"M12 4l2.1 5.9L20 12l-5.9 2.1L12 20l-2.1-5.9L4 12l5.9-2.1z\"/></symbol>\n<symbol id=\"stop-task\" viewBox=\"0 0 24 24\"><rect x=\"5\" y=\"5\" width=\"14\" height=\"16\" rx=\"2\"/><path d=\"M9 5V3.5h6V5M8.5 10.5h7M8.5 14.5h5\"/></symbol>\n<symbol id=\"stop-session\" viewBox=\"0 0 24 24\"><rect x=\"3\" y=\"4\" width=\"18\" height=\"16\" rx=\"2.5\"/><path d=\"M7 10l3 3-3 3M12 16h4\"/></symbol>\n<symbol id=\"stop-ship\" viewBox=\"0 0 24 24\"><path d=\"M12 16V4M7 9l5-5 5 5M4 15v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3\"/></symbol>\n<symbol id=\"stop-verify\" viewBox=\"0 0 24 24\"><rect x=\"3.5\" y=\"3.5\" width=\"17\" height=\"17\" rx=\"3\"/><path d=\"M8 12.5l3 3L16.5 9\"/></symbol>\n<symbol id=\"stop-wait\" viewBox=\"0 0 24 24\"><circle cx=\"12\" cy=\"12\" r=\"8.5\"/><path d=\"M12 7.5V12l3 2\"/></symbol>\n<symbol id=\"stop-reviews\" viewBox=\"0 0 24 24\"><path d=\"M20 14a2 2 0 0 1-2 2H8l-4 4V6a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2zM8 9h8M8 12.5h5\"/></symbol>\n<symbol id=\"stop-checks\" viewBox=\"0 0 24 24\"><path d=\"M12 3l7.5 3v5.5c0 4.4-3.2 8.2-7.5 9.5-4.3-1.3-7.5-5.1-7.5-9.5V6zM8.5 12l2.5 2.5 4.5-4.5\"/></symbol>\n<symbol id=\"stop-command\" viewBox=\"0 0 24 24\"><path d=\"M4 17l6-6-6-6M12 19h8\"/></symbol>\n<symbol id=\"stop-ticket\" viewBox=\"0 0 24 24\"><path d=\"M3 8a2 2 0 0 1 0 4 2 2 0 0 1 0 4v2h18v-2a2 2 0 0 1 0-4 2 2 0 0 1 0-4V6H3z\"/><path d=\"M14 6v12\" stroke-dasharray=\"2 2\"/></symbol>\n<symbol id=\"stop-notify\" viewBox=\"0 0 24 24\"><path d=\"M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9M13.7 21a2 2 0 0 1-3.4 0\"/></symbol>\n<symbol id=\"stop-add\" viewBox=\"0 0 24 24\"><path d=\"M12 5v14M5 12h14\"/></symbol>\n<symbol id=\"stop-flown\" viewBox=\"0 0 24 24\"><path d=\"M2.5 12.5l4 4L14 8M10 15.5l1 1L21.5 6\"/></symbol>\n<symbol id=\"stop-split\" viewBox=\"0 0 24 24\"><path d=\"M4 12h5M9 12c3 0 4-6 8-6h3M9 12c3 0 4 6 8 6h3\"/></symbol>\n<symbol id=\"stop-join\" viewBox=\"0 0 24 24\"><path d=\"M4 6h3c4 0 5 6 8 6M4 18h3c4 0 5-6 8-6M15 12h5\"/></symbol>\n<symbol id=\"stop-test\" viewBox=\"0 0 24 24\"><path d=\"M9.5 3h5M10 3v6.2L5 18.5A1.8 1.8 0 0 0 6.6 21h10.8a1.8 1.8 0 0 0 1.6-2.5L14 9.2V3M7.5 15.5h9\"/></symbol>\n<symbol id=\"stop-sync\" viewBox=\"0 0 24 24\"><path d=\"M4 6h4c3 0 4 6 8 6h4M4 18h4c3 0 4-6 8-6M17 9l3 3-3 3\"/></symbol>\n<symbol id=\"stop-checkpoint\" viewBox=\"0 0 24 24\"><path d=\"M6 21V3.5M6 4.5h11.5l-2.5 4 2.5 4H6\"/></symbol>\n<symbol id=\"stop-land\" viewBox=\"0 0 24 24\"><path d=\"M3.5 9.5l3-1 4 3.5 6.5-2.3a1.6 1.6 0 0 1 1.1 3L8 16.5l-3.5-1M4 20h16\"/></symbol>\n<symbol id=\"stop-budget\" viewBox=\"0 0 24 24\"><circle cx=\"12\" cy=\"12\" r=\"8.5\"/><path d=\"M14.5 9.3c-.5-.9-1.4-1.3-2.5-1.3-1.6 0-2.6.8-2.6 1.9 0 2.6 5.3 1.3 5.3 4 0 1.2-1.1 2.1-2.7 2.1-1.3 0-2.3-.5-2.8-1.5M12 6v12\"/></symbol>\n<symbol id=\"stop-review\" viewBox=\"0 0 24 24\"><path d=\"M2.5 12s3.5-6.5 9.5-6.5 9.5 6.5 9.5 6.5-3.5 6.5-9.5 6.5S2.5 12 2.5 12z\"/><circle cx=\"12\" cy=\"12\" r=\"2.8\"/></symbol>\n<symbol id=\"stop-judge\" viewBox=\"0 0 24 24\"><path d=\"M12 4v16M8 20h8M5 7h14M2.5 13L5 7l2.5 6a2.5 2.5 0 0 1-5 0zM16.5 13L19 7l2.5 6a2.5 2.5 0 0 1-5 0z\"/></symbol>\n<symbol id=\"stop-call\" viewBox=\"0 0 24 24\"><path d=\"M7 8V4.5M11 8V4.5M4.5 8h9v3a4.5 4.5 0 0 1-9 0zM9 15.5V20M15 12h5.5M18 9.5l2.5 2.5-2.5 2.5\"/></symbol>\n<symbol id=\"stop-listen\" viewBox=\"0 0 24 24\"><circle cx=\"12\" cy=\"9.5\" r=\"1.6\"/><path d=\"M12 11v10M8.5 6a5 5 0 0 0 0 7M15.5 6a5 5 0 0 1 0 7M5.5 3.5a9 9 0 0 0 0 12M18.5 3.5a9 9 0 0 1 0 12\"/></symbol>\n<symbol id=\"stop-someone\" viewBox=\"0 0 24 24\"><circle cx=\"12\" cy=\"8\" r=\"3.6\"/><path d=\"M4.5 20.5c.8-4 3.9-6 7.5-6s6.7 2 7.5 6\"/></symbol>\n<symbol id=\"stop-preview\" viewBox=\"0 0 24 24\"><rect x=\"3\" y=\"4\" width=\"18\" height=\"12\" rx=\"2\"/><circle cx=\"12\" cy=\"10\" r=\"3.6\"/><path d=\"M9 20h6M12 16v4M8.4 10h7.2M12 6.4c1.6 1.8 1.6 5.4 0 7.2M12 6.4c-1.6 1.8-1.6 5.4 0 7.2\"/></symbol>\n<symbol id=\"stop-loop\" viewBox=\"0 0 24 24\"><path d=\"M19.5 12a7.5 7.5 0 1 1-2.2-5.3M18.5 3v4.2h-4.2\"/></symbol>\n<symbol id=\"stop-screenshot\" viewBox=\"0 0 24 24\"><path d=\"M4 8.5h3l1.6-2.5h6.8L17 8.5h3a1.5 1.5 0 0 1 1.5 1.5v8a1.5 1.5 0 0 1-1.5 1.5H4A1.5 1.5 0 0 1 2.5 18v-8A1.5 1.5 0 0 1 4 8.5z\"/><circle cx=\"12\" cy=\"13.5\" r=\"3.2\"/></symbol>\n<symbol id=\"stop-you\" viewBox=\"0 0 24 24\"><path d=\"M8 13V6.5a1.3 1.3 0 0 1 2.6 0V12M10.6 11V5a1.3 1.3 0 0 1 2.6 0v6M13.2 11V6a1.3 1.3 0 0 1 2.6 0v6.5M15.8 9.5a1.3 1.3 0 0 1 2.6 0V14c0 4-2.7 6.5-6.2 6.5-2.6 0-4.3-1.3-5.6-3.4L4.5 14c-.7-1.1.6-2.4 1.7-1.6L8 14\"/></symbol>\n<symbol id=\"stop-other\" viewBox=\"0 0 24 24\"><circle cx=\"12\" cy=\"12\" r=\"6\"/></symbol>\n</svg>\n".matchAll(/<symbol id="([^"]+)" viewBox="0 0 24 24">([\s\S]*?)<\/symbol>/g), (m) => [m[1], m[2]]));
+var GLYPHS = new Map(Array.from("<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"0\" height=\"0\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.6\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\">\n<!-- MindFlock 1.0 icon set. Original, drawn for MindFlock, Apache-2.0 (ICONS.md has one row per glyph).\n     One style: a 24-unit grid, 1.6 stroke at every size, round caps and joins, currentColor;\n     no fills except small dots, the paused bars and the bird. icons/Icon.tsx draws them. -->\n<!-- Views -->\n<symbol id=\"v-terminals\" viewBox=\"0 0 24 24\"><rect x=\"3.5\" y=\"3.5\" width=\"7\" height=\"7\" rx=\"1.5\"/><rect x=\"13.5\" y=\"3.5\" width=\"7\" height=\"7\" rx=\"1.5\"/><rect x=\"3.5\" y=\"13.5\" width=\"7\" height=\"7\" rx=\"1.5\"/><rect x=\"13.5\" y=\"13.5\" width=\"7\" height=\"7\" rx=\"1.5\"/></symbol>\n<symbol id=\"route\" viewBox=\"0 0 24 24\"><circle cx=\"4.5\" cy=\"12\" r=\"2\"/><circle cx=\"12\" cy=\"12\" r=\"2\"/><circle cx=\"19.5\" cy=\"12\" r=\"2\"/><path d=\"M6.5 12h3.5M14 12h3.5\"/></symbol>\n<symbol id=\"sidebar\" viewBox=\"0 0 24 24\"><rect x=\"3\" y=\"4.5\" width=\"18\" height=\"15\" rx=\"2.5\"/><path d=\"M9.5 4.5v15\"/></symbol>\n<symbol id=\"popout\" viewBox=\"0 0 24 24\"><rect x=\"3\" y=\"4.5\" width=\"18\" height=\"15\" rx=\"2.5\"/><path d=\"M3 8.5h18M10 16.5l5-5M11.5 11.5H15V15\"/></symbol>\n<symbol id=\"bird\" viewBox=\"0 0 24 24\"><path fill=\"currentColor\" stroke=\"none\" d=\"M12 5.2c.9 0 1.6.7 1.6 1.6v.9c2.3-1.5 5.1-2.2 8.6-2-2.7 1.4-5 3.2-6.8 5.4l-1.5 1.8.8 5.9-2.7-2.9-2.7 2.9.8-5.9-1.5-1.8C6.8 8.9 4.5 7.1 1.8 5.7c3.5-.2 6.3.5 8.6 2v-.9c0-.9.7-1.6 1.6-1.6z\"/></symbol>\n<!-- States: shape and colour; the word goes in the tooltip and aria -->\n<symbol id=\"st-working\" viewBox=\"0 0 24 24\"><circle cx=\"12\" cy=\"12\" r=\"3\" fill=\"currentColor\" stroke=\"none\"/><circle class=\"i-turn\" cx=\"12\" cy=\"12\" r=\"8\" stroke-dasharray=\"2.6 3.68\"/></symbol>\n<symbol id=\"st-asks\" viewBox=\"0 0 24 24\"><path d=\"M6.5 4.5h11a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H11l-4.5 3.5v-3.5a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2z\"/><path d=\"M12 7.6v3.6\"/><circle cx=\"12\" cy=\"13.8\" r=\"1\" fill=\"currentColor\" stroke=\"none\"/></symbol>\n<symbol id=\"st-review\" viewBox=\"0 0 24 24\"><path d=\"M2.5 12s3.5-6.5 9.5-6.5 9.5 6.5 9.5 6.5-3.5 6.5-9.5 6.5S2.5 12 2.5 12z\"/><circle cx=\"12\" cy=\"12\" r=\"2.6\"/></symbol>\n<symbol id=\"st-paused\" viewBox=\"0 0 24 24\"><rect x=\"7\" y=\"6\" width=\"3.6\" height=\"12\" rx=\"1.2\" fill=\"currentColor\" stroke=\"none\"/><rect x=\"13.4\" y=\"6\" width=\"3.6\" height=\"12\" rx=\"1.2\" fill=\"currentColor\" stroke=\"none\"/></symbol>\n<symbol id=\"st-failed\" viewBox=\"0 0 24 24\"><path d=\"M12 3.8l8.8 15.4H3.2z\"/><path d=\"M12 9.6v4\"/><circle cx=\"12\" cy=\"16.4\" r=\"1\" fill=\"currentColor\" stroke=\"none\"/></symbol>\n<symbol id=\"st-offline\" viewBox=\"0 0 24 24\"><circle cx=\"12\" cy=\"12\" r=\"8\" stroke-dasharray=\"4.6 3.78\"/><path d=\"M6.6 17.4L17.4 6.6\"/></symbol>\n<symbol id=\"st-waiting\" viewBox=\"0 0 24 24\"><circle cx=\"12\" cy=\"12\" r=\"8.5\"/><path d=\"M12 7.5V12l3 2\"/></symbol>\n<symbol id=\"st-idle\" viewBox=\"0 0 24 24\"><circle cx=\"12\" cy=\"12\" r=\"7.5\"/></symbol>\n<symbol id=\"st-landed\" viewBox=\"0 0 24 24\"><path d=\"M6.5 11l3.5 3.5L17.5 7M4 19h16\"/></symbol>\n<!-- Git and shipping -->\n<symbol id=\"branch\" viewBox=\"0 0 24 24\"><circle cx=\"6.5\" cy=\"5.5\" r=\"2\"/><circle cx=\"6.5\" cy=\"18.5\" r=\"2\"/><circle cx=\"17.5\" cy=\"7.5\" r=\"2\"/><path d=\"M6.5 7.5v9M17.5 9.5c0 4-5 3.5-9.6 7.6\"/></symbol>\n<symbol id=\"commit\" viewBox=\"0 0 24 24\"><circle cx=\"12\" cy=\"12\" r=\"3.5\"/><path d=\"M3 12h5.5M15.5 12H21\"/></symbol>\n<symbol id=\"push\" viewBox=\"0 0 24 24\"><path d=\"M12 15V4.5M7.5 9L12 4.5 16.5 9M5 19.5h14\"/></symbol>\n<symbol id=\"pr\" viewBox=\"0 0 24 24\"><circle cx=\"6.5\" cy=\"5.5\" r=\"2\"/><circle cx=\"6.5\" cy=\"18.5\" r=\"2\"/><circle cx=\"17.5\" cy=\"18.5\" r=\"2\"/><path d=\"M6.5 7.5v9M17.5 16.5v-7A2.5 2.5 0 0 0 15 7h-4M12.5 4.5L10 7l2.5 2.5\"/></symbol>\n<symbol id=\"merge\" viewBox=\"0 0 24 24\"><circle cx=\"6.5\" cy=\"5.5\" r=\"2\"/><circle cx=\"6.5\" cy=\"18.5\" r=\"2\"/><circle cx=\"17.5\" cy=\"13\" r=\"2\"/><path d=\"M6.5 7.5v9M6.5 8c0 3.5 4 5 9 5\"/></symbol>\n<symbol id=\"ci\" viewBox=\"0 0 24 24\"><circle cx=\"12\" cy=\"12\" r=\"8.5\"/><path d=\"M8.3 12.3l2.5 2.5 4.9-5.3\"/></symbol>\n<symbol id=\"diff\" viewBox=\"0 0 24 24\"><rect x=\"4.5\" y=\"3.5\" width=\"15\" height=\"17\" rx=\"2.5\"/><path d=\"M12 7v6M9 10h6M9 16.5h6\"/></symbol>\n<!-- Places -->\n<symbol id=\"plus\" viewBox=\"0 0 24 24\"><path d=\"M12 5v14M5 12h14\"/></symbol>\n<symbol id=\"incoming\" viewBox=\"0 0 24 24\"><path d=\"M3.5 13.5l2.5-8h12l2.5 8v5a1.5 1.5 0 0 1-1.5 1.5H5a1.5 1.5 0 0 1-1.5-1.5z\"/><path d=\"M3.5 13.5H9l1 2h4l1-2h5.5\"/></symbol>\n<symbol id=\"send\" viewBox=\"0 0 24 24\"><path d=\"M4.5 11.8L19.5 4.5l-5.2 15-3.1-6.4zM11.2 13.1l8.3-8.6\"/></symbol>\n<symbol id=\"idea\" viewBox=\"0 0 24 24\"><path d=\"M9 18h6M10 21h4M12 3a6 6 0 0 0-3.6 10.8c.7.6 1.1 1.4 1.1 2.2h5c0-.8.4-1.6 1.1-2.2A6 6 0 0 0 12 3z\"/></symbol>\n<symbol id=\"schedule\" viewBox=\"0 0 24 24\"><rect x=\"3.5\" y=\"5\" width=\"17\" height=\"15.5\" rx=\"2\"/><path d=\"M3.5 9.5h17M8 3v4M16 3v4M12 12.5v3l2 1.2\"/></symbol>\n<symbol id=\"shared\" viewBox=\"0 0 24 24\"><path d=\"M3.5 7.5a2 2 0 0 1 2-2h4l2 2h7a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z\"/><circle cx=\"9.5\" cy=\"13.5\" r=\"1.6\"/><circle cx=\"15\" cy=\"13.5\" r=\"1.6\"/><path d=\"M11.1 13.5h2.3\"/></symbol>\n<symbol id=\"gear\" viewBox=\"0 0 24 24\"><path d=\"M18.5 9.3l.3.9 2.3.2v3.2l-2.3.2-.3.9-.4.8 1.4 1.8-2.2 2.2-1.8-1.4-.8.4-.9.3-.2 2.3h-3.2l-.2-2.3-.9-.3-.8-.4-1.8 1.4-2.2-2.2 1.4-1.8-.4-.8-.3-.9-2.3-.2v-3.2l2.3-.2.3-.9.4-.8-1.4-1.8 2.2-2.2 1.8 1.4.8-.4.9-.3.2-2.3h3.2l.2 2.3.9.3.8.4 1.8-1.4 2.2 2.2-1.4 1.8z\"/><circle cx=\"12\" cy=\"12\" r=\"3\"/></symbol>\n<symbol id=\"help\" viewBox=\"0 0 24 24\"><circle cx=\"12\" cy=\"12\" r=\"8.5\"/><path d=\"M9.6 9.5a2.5 2.5 0 1 1 3.4 2.3c-.6.3-1 .8-1 1.5v.6\"/><circle cx=\"12\" cy=\"17\" r=\"1\" fill=\"currentColor\" stroke=\"none\"/></symbol>\n<symbol id=\"bell\" viewBox=\"0 0 24 24\"><path d=\"M18 9.5a6 6 0 0 0-12 0c0 6.5-2.5 8-2.5 8h17s-2.5-1.5-2.5-8M10 20.5a2.2 2.2 0 0 0 4 0\"/></symbol>\n<symbol id=\"mic\" viewBox=\"0 0 24 24\"><rect x=\"9\" y=\"3.5\" width=\"6\" height=\"11\" rx=\"3\"/><path d=\"M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3\"/></symbol>\n<symbol id=\"folder\" viewBox=\"0 0 24 24\"><path d=\"M3.5 7A1.5 1.5 0 0 1 5 5.5h4l2 2h8A1.5 1.5 0 0 1 20.5 9v8.5A1.5 1.5 0 0 1 19 19H5a1.5 1.5 0 0 1-1.5-1.5z\"/></symbol>\n<!-- Actions -->\n<symbol id=\"agent\" viewBox=\"0 0 24 24\"><path d=\"M12 4l2.1 5.9L20 12l-5.9 2.1L12 20l-2.1-5.9L4 12l5.9-2.1z\"/></symbol>\n<symbol id=\"terminal\" viewBox=\"0 0 24 24\"><rect x=\"3\" y=\"4.5\" width=\"18\" height=\"15\" rx=\"2.5\"/><path d=\"M7 9.5l3 2.5-3 2.5M12.5 15H17\"/></symbol>\n<symbol id=\"search\" viewBox=\"0 0 24 24\"><circle cx=\"11\" cy=\"11\" r=\"6.5\"/><path d=\"M16 16l4.5 4.5\"/></symbol>\n<symbol id=\"restart\" viewBox=\"0 0 24 24\"><path d=\"M4.5 12a7.5 7.5 0 1 0 2.2-5.3M4.5 4v4.5H9\"/></symbol>\n<symbol id=\"play\" viewBox=\"0 0 24 24\"><path d=\"M8 5.5v13l10-6.5z\"/></symbol>\n<symbol id=\"pause\" viewBox=\"0 0 24 24\"><path d=\"M9 6v12M15 6v12\"/></symbol>\n<symbol id=\"stop\" viewBox=\"0 0 24 24\"><rect x=\"6\" y=\"6\" width=\"12\" height=\"12\" rx=\"2\"/></symbol>\n<symbol id=\"copy\" viewBox=\"0 0 24 24\"><rect x=\"8.5\" y=\"8.5\" width=\"12\" height=\"12\" rx=\"2\"/><path d=\"M15.5 8.5v-3a2 2 0 0 0-2-2h-8a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h3\"/></symbol>\n<symbol id=\"edit\" viewBox=\"0 0 24 24\"><path d=\"M14.5 5.5l4 4L8 20H4v-4zM12.5 7.5l4 4\"/></symbol>\n<symbol id=\"trash\" viewBox=\"0 0 24 24\"><path d=\"M4.5 6.5h15M9.5 6.5v-2h5v2M6.5 6.5l1 13h9l1-13M10.5 10.5v5.5M13.5 10.5v5.5\"/></symbol>\n<symbol id=\"more\" viewBox=\"0 0 24 24\"><circle cx=\"5\" cy=\"12\" r=\"1.5\" fill=\"currentColor\" stroke=\"none\"/><circle cx=\"12\" cy=\"12\" r=\"1.5\" fill=\"currentColor\" stroke=\"none\"/><circle cx=\"19\" cy=\"12\" r=\"1.5\" fill=\"currentColor\" stroke=\"none\"/></symbol>\n<symbol id=\"x\" viewBox=\"0 0 24 24\"><path d=\"M6.5 6.5l11 11M17.5 6.5l-11 11\"/></symbol>\n<symbol id=\"chev-l\" viewBox=\"0 0 24 24\"><path d=\"M14.5 6l-6 6 6 6\"/></symbol>\n<symbol id=\"chev-r\" viewBox=\"0 0 24 24\"><path d=\"M9.5 6l6 6-6 6\"/></symbol>\n<symbol id=\"chev-u\" viewBox=\"0 0 24 24\"><path d=\"M6 14.5l6-6 6 6\"/></symbol>\n<symbol id=\"chev-d\" viewBox=\"0 0 24 24\"><path d=\"M6 9.5l6 6 6-6\"/></symbol>\n<symbol id=\"check\" viewBox=\"0 0 24 24\"><path d=\"M5 12.5l4.5 4.5L19 7.5\"/></symbol>\n<symbol id=\"external\" viewBox=\"0 0 24 24\"><path d=\"M14 4.5h5.5V10M19.5 4.5L11 13M17 14v4a1.5 1.5 0 0 1-1.5 1.5H6A1.5 1.5 0 0 1 4.5 18V8.5A1.5 1.5 0 0 1 6 7h4\"/></symbol>\n<symbol id=\"pin\" viewBox=\"0 0 24 24\"><path d=\"M9 3.5h6M10 3.5V9l-3.5 4h11L14 9V3.5M12 13v7.5\"/></symbol>\n<symbol id=\"star\" viewBox=\"0 0 24 24\"><path d=\"M12 3.8l2.5 5.2 5.6.7-4.1 3.9 1 5.6-5-2.7-5 2.7 1-5.6-4.1-3.9 5.6-.7z\"/></symbol>\n<symbol id=\"filter\" viewBox=\"0 0 24 24\"><path d=\"M4 5.5h16l-6.2 7.3v5.7l-3.6 2v-7.7z\"/></symbol>\n<symbol id=\"sort\" viewBox=\"0 0 24 24\"><path d=\"M8 4.5v15M4.5 16L8 19.5l3.5-3.5M16 19.5v-15M12.5 8L16 4.5 19.5 8\"/></symbol>\n<symbol id=\"keyboard\" viewBox=\"0 0 24 24\"><rect x=\"2.5\" y=\"6\" width=\"19\" height=\"12\" rx=\"2\"/><path d=\"M6.5 10h.01M10 10h.01M13.5 10h.01M17 10h.01M7.5 14h9\"/></symbol>\n<symbol id=\"undo\" viewBox=\"0 0 24 24\"><path d=\"M9 7l-4.5 4.5L9 16M4.5 11.5H15a4.5 4.5 0 0 1 0 9h-2\"/></symbol>\n<symbol id=\"grip\" viewBox=\"0 0 24 24\"><circle cx=\"9\" cy=\"7.5\" r=\"1.2\" fill=\"currentColor\" stroke=\"none\"/><circle cx=\"15\" cy=\"7.5\" r=\"1.2\" fill=\"currentColor\" stroke=\"none\"/><circle cx=\"9\" cy=\"12\" r=\"1.2\" fill=\"currentColor\" stroke=\"none\"/><circle cx=\"15\" cy=\"12\" r=\"1.2\" fill=\"currentColor\" stroke=\"none\"/><circle cx=\"9\" cy=\"16.5\" r=\"1.2\" fill=\"currentColor\" stroke=\"none\"/><circle cx=\"15\" cy=\"16.5\" r=\"1.2\" fill=\"currentColor\" stroke=\"none\"/></symbol>\n<symbol id=\"dot\" viewBox=\"0 0 24 24\"><circle cx=\"12\" cy=\"12\" r=\"3.2\" fill=\"currentColor\" stroke=\"none\"/></symbol>\n<!-- Bar pills and popovers -->\n<symbol id=\"device\" viewBox=\"0 0 24 24\"><rect x=\"4.5\" y=\"5\" width=\"15\" height=\"10\" rx=\"1.5\"/><path d=\"M2.5 18.5h19\"/></symbol>\n<symbol id=\"phone\" viewBox=\"0 0 24 24\"><rect x=\"7\" y=\"2.5\" width=\"10\" height=\"19\" rx=\"2.5\"/><path d=\"M11 18.5h2\"/></symbol>\n<symbol id=\"queue\" viewBox=\"0 0 24 24\"><path d=\"M4 6.5h16M4 12h16M4 17.5h9M17 15.5l3 2-3 2\"/></symbol>\n<symbol id=\"port\" viewBox=\"0 0 24 24\"><rect x=\"5.5\" y=\"7.5\" width=\"13\" height=\"5.5\" rx=\"1.5\"/><path d=\"M8 3.5v4M16 3.5v4M8.5 13v1.5a3.5 3.5 0 0 0 7 0V13M12 18v3\"/></symbol>\n<symbol id=\"memory\" viewBox=\"0 0 24 24\"><path d=\"M4 16a8 8 0 0 1 16 0M12 16l3.5-4.5M3 19.5h18\"/><circle cx=\"12\" cy=\"16\" r=\"1.2\" fill=\"currentColor\" stroke=\"none\"/></symbol>\n<symbol id=\"cpu\" viewBox=\"0 0 24 24\"><path d=\"M2.5 12.5h4l2.5-6 4 12 2.8-8 1.7 2h4\"/></symbol>\n<symbol id=\"update\" viewBox=\"0 0 24 24\"><path d=\"M12 3.5v11M7.5 10l4.5 4.5 4.5-4.5M4.5 15.5v3a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2v-3\"/></symbol>\n<symbol id=\"account\" viewBox=\"0 0 24 24\"><circle cx=\"12\" cy=\"8.5\" r=\"3.5\"/><path d=\"M5 20c.8-3.7 3.6-5.5 7-5.5s6.2 1.8 7 5.5\"/></symbol>\n<symbol id=\"flock\" viewBox=\"0 0 24 24\"><path d=\"M2.5 13.5c1.7-1 3.2-.6 4.4 1 1.2-1.6 2.7-2 4.4-1M12.5 6.5c1.5-.9 2.8-.5 3.8.9 1-1.4 2.3-1.8 3.8-.9M13.5 17c1.2-.7 2.3-.4 3.1.7.8-1.1 1.9-1.4 3.1-.7\"/></symbol>\n<symbol id=\"cloud\" viewBox=\"0 0 24 24\"><path d=\"M7 18.5a4 4 0 0 1-.6-7.95A5.5 5.5 0 0 1 17 9.2a4.65 4.65 0 0 1 .5 9.3z\"/></symbol>\n<symbol id=\"moon\" viewBox=\"0 0 24 24\"><path d=\"M19.5 14.5A8 8 0 0 1 9.5 4.5a8 8 0 1 0 10 10z\"/></symbol>\n<symbol id=\"swap\" viewBox=\"0 0 24 24\"><path d=\"M4.5 8.5h14.5M15.5 5l3.5 3.5-3.5 3.5M19.5 15.5H5M8.5 12L5 15.5 8.5 19\"/></symbol>\n<!-- Decisions: the No that returns work, and the kind glyphs -->\n<symbol id=\"send-back\" viewBox=\"0 0 24 24\"><path d=\"M10 6l-5.5 5.5L10 17M5 11.5h9a5.5 5.5 0 0 1 5.5 5.5v1\"/></symbol>\n<symbol id=\"k-permission\" viewBox=\"0 0 24 24\"><path d=\"M12 3l7 3v5.5c0 4.2-3 7.6-7 9.5-4-1.9-7-5.3-7-9.5V6z\"/><circle cx=\"12\" cy=\"10.5\" r=\"1.6\"/><path d=\"M12 12.1v3.4\"/></symbol>\n<symbol id=\"k-review\" viewBox=\"0 0 24 24\"><path d=\"M2.5 12s3.5-6.5 9.5-6.5 9.5 6.5 9.5 6.5-3.5 6.5-9.5 6.5S2.5 12 2.5 12z\"/><circle cx=\"12\" cy=\"12\" r=\"2.6\"/></symbol>\n<symbol id=\"k-stop\" viewBox=\"0 0 24 24\"><path d=\"M8 13V6.5a1.3 1.3 0 0 1 2.6 0V12M10.6 11V5a1.3 1.3 0 0 1 2.6 0v6M13.2 11V6a1.3 1.3 0 0 1 2.6 0v6.5M15.8 9.5a1.3 1.3 0 0 1 2.6 0V14c0 4-2.7 6.5-6.2 6.5-2.6 0-4.3-1.3-5.6-3.4L4.5 14c-.7-1.1.6-2.4 1.7-1.6L8 14\"/></symbol>\n<symbol id=\"k-failed\" viewBox=\"0 0 24 24\"><path d=\"M8.3 3h7.4L21 8.3v7.4L15.7 21H8.3L3 15.7V8.3z\"/><path d=\"M12 7.5V13\"/><circle cx=\"12\" cy=\"16.2\" r=\"1\" fill=\"currentColor\" stroke=\"none\"/></symbol>\n<symbol id=\"k-paused\" viewBox=\"0 0 24 24\"><rect x=\"7\" y=\"6\" width=\"3.6\" height=\"12\" rx=\"1.2\"/><rect x=\"13.4\" y=\"6\" width=\"3.6\" height=\"12\" rx=\"1.2\"/></symbol>\n<symbol id=\"k-plan\" viewBox=\"0 0 24 24\"><path d=\"M3.5 6.5L9 4l6 2.5L20.5 4v13.5L15 20l-6-2.5-5.5 2.5zM9 4v13.5M15 6.5V20\"/></symbol>\n<symbol id=\"k-question\" viewBox=\"0 0 24 24\"><path d=\"M4 5.5h16v10H10l-4.5 4v-4H4z\"/><path d=\"M10 9a2 2 0 1 1 3 1.7c-.7.4-1 .8-1 1.5\"/><circle cx=\"12\" cy=\"13.9\" r=\".9\" fill=\"currentColor\" stroke=\"none\"/></symbol>\n<symbol id=\"k-followup\" viewBox=\"0 0 24 24\"><circle cx=\"10.5\" cy=\"10.5\" r=\"6.5\"/><path d=\"M15.2 15.2l5.3 5.3M8 9.3h5M8 11.8h3.5\"/></symbol>\n<symbol id=\"k-ship\" viewBox=\"0 0 24 24\"><circle cx=\"6.5\" cy=\"5.5\" r=\"2\"/><circle cx=\"6.5\" cy=\"18.5\" r=\"2\"/><circle cx=\"17.5\" cy=\"18.5\" r=\"2\"/><path d=\"M6.5 7.5v9M17.5 16.5v-7A2.5 2.5 0 0 0 15 7h-4M12.5 4.5L10 7l2.5 2.5\"/></symbol>\n<symbol id=\"k-account\" viewBox=\"0 0 24 24\"><circle cx=\"9\" cy=\"8.5\" r=\"3\"/><circle cx=\"16.5\" cy=\"9.5\" r=\"2.5\"/><path d=\"M3.5 19c.5-3.3 2.7-5 5.5-5s5 1.7 5.5 5M16 14c2.6 0 4.2 1.5 4.6 4.5\"/></symbol>\n<symbol id=\"k-move\" viewBox=\"0 0 24 24\"><rect x=\"3\" y=\"5\" width=\"11\" height=\"8\" rx=\"1.5\"/><path d=\"M6 17h5M15 15h6M18.5 12.5L21 15l-2.5 2.5\"/></symbol>\n<!-- Route stops: the route editor's stop kinds, redrawn at 1.6 on this grid -->\n<symbol id=\"stop-agent\" viewBox=\"0 0 24 24\"><path d=\"M12 4l2.1 5.9L20 12l-5.9 2.1L12 20l-2.1-5.9L4 12l5.9-2.1z\"/></symbol>\n<symbol id=\"stop-task\" viewBox=\"0 0 24 24\"><rect x=\"5\" y=\"5\" width=\"14\" height=\"16\" rx=\"2\"/><path d=\"M9 5V3.5h6V5M8.5 10.5h7M8.5 14.5h5\"/></symbol>\n<symbol id=\"stop-session\" viewBox=\"0 0 24 24\"><rect x=\"3\" y=\"4\" width=\"18\" height=\"16\" rx=\"2.5\"/><path d=\"M7 10l3 3-3 3M12 16h4\"/></symbol>\n<symbol id=\"stop-ship\" viewBox=\"0 0 24 24\"><path d=\"M12 16V4M7 9l5-5 5 5M4 15v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3\"/></symbol>\n<symbol id=\"stop-verify\" viewBox=\"0 0 24 24\"><rect x=\"3.5\" y=\"3.5\" width=\"17\" height=\"17\" rx=\"3\"/><path d=\"M8 12.5l3 3L16.5 9\"/></symbol>\n<symbol id=\"stop-wait\" viewBox=\"0 0 24 24\"><circle cx=\"12\" cy=\"12\" r=\"8.5\"/><path d=\"M12 7.5V12l3 2\"/></symbol>\n<symbol id=\"stop-reviews\" viewBox=\"0 0 24 24\"><path d=\"M20 14a2 2 0 0 1-2 2H8l-4 4V6a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2zM8 9h8M8 12.5h5\"/></symbol>\n<symbol id=\"stop-checks\" viewBox=\"0 0 24 24\"><path d=\"M12 3l7.5 3v5.5c0 4.4-3.2 8.2-7.5 9.5-4.3-1.3-7.5-5.1-7.5-9.5V6zM8.5 12l2.5 2.5 4.5-4.5\"/></symbol>\n<symbol id=\"stop-command\" viewBox=\"0 0 24 24\"><path d=\"M4 17l6-6-6-6M12 19h8\"/></symbol>\n<symbol id=\"stop-ticket\" viewBox=\"0 0 24 24\"><path d=\"M3 8a2 2 0 0 1 0 4 2 2 0 0 1 0 4v2h18v-2a2 2 0 0 1 0-4 2 2 0 0 1 0-4V6H3z\"/><path d=\"M14 6v12\" stroke-dasharray=\"2 2\"/></symbol>\n<symbol id=\"stop-notify\" viewBox=\"0 0 24 24\"><path d=\"M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9M13.7 21a2 2 0 0 1-3.4 0\"/></symbol>\n<symbol id=\"stop-add\" viewBox=\"0 0 24 24\"><path d=\"M12 5v14M5 12h14\"/></symbol>\n<symbol id=\"stop-flown\" viewBox=\"0 0 24 24\"><path d=\"M2.5 12.5l4 4L14 8M10 15.5l1 1L21.5 6\"/></symbol>\n<symbol id=\"stop-split\" viewBox=\"0 0 24 24\"><path d=\"M4 12h5M9 12c3 0 4-6 8-6h3M9 12c3 0 4 6 8 6h3\"/></symbol>\n<symbol id=\"stop-join\" viewBox=\"0 0 24 24\"><path d=\"M4 6h3c4 0 5 6 8 6M4 18h3c4 0 5-6 8-6M15 12h5\"/></symbol>\n<symbol id=\"stop-test\" viewBox=\"0 0 24 24\"><path d=\"M9.5 3h5M10 3v6.2L5 18.5A1.8 1.8 0 0 0 6.6 21h10.8a1.8 1.8 0 0 0 1.6-2.5L14 9.2V3M7.5 15.5h9\"/></symbol>\n<symbol id=\"stop-sync\" viewBox=\"0 0 24 24\"><path d=\"M4 6h4c3 0 4 6 8 6h4M4 18h4c3 0 4-6 8-6M17 9l3 3-3 3\"/></symbol>\n<symbol id=\"stop-checkpoint\" viewBox=\"0 0 24 24\"><path d=\"M6 21V3.5M6 4.5h11.5l-2.5 4 2.5 4H6\"/></symbol>\n<symbol id=\"stop-land\" viewBox=\"0 0 24 24\"><path d=\"M3.5 9.5l3-1 4 3.5 6.5-2.3a1.6 1.6 0 0 1 1.1 3L8 16.5l-3.5-1M4 20h16\"/></symbol>\n<symbol id=\"stop-budget\" viewBox=\"0 0 24 24\"><circle cx=\"12\" cy=\"12\" r=\"8.5\"/><path d=\"M14.5 9.3c-.5-.9-1.4-1.3-2.5-1.3-1.6 0-2.6.8-2.6 1.9 0 2.6 5.3 1.3 5.3 4 0 1.2-1.1 2.1-2.7 2.1-1.3 0-2.3-.5-2.8-1.5M12 6v12\"/></symbol>\n<symbol id=\"stop-review\" viewBox=\"0 0 24 24\"><path d=\"M2.5 12s3.5-6.5 9.5-6.5 9.5 6.5 9.5 6.5-3.5 6.5-9.5 6.5S2.5 12 2.5 12z\"/><circle cx=\"12\" cy=\"12\" r=\"2.8\"/></symbol>\n<symbol id=\"stop-judge\" viewBox=\"0 0 24 24\"><path d=\"M12 4v16M8 20h8M5 7h14M2.5 13L5 7l2.5 6a2.5 2.5 0 0 1-5 0zM16.5 13L19 7l2.5 6a2.5 2.5 0 0 1-5 0z\"/></symbol>\n<symbol id=\"stop-call\" viewBox=\"0 0 24 24\"><path d=\"M7 8V4.5M11 8V4.5M4.5 8h9v3a4.5 4.5 0 0 1-9 0zM9 15.5V20M15 12h5.5M18 9.5l2.5 2.5-2.5 2.5\"/></symbol>\n<symbol id=\"stop-listen\" viewBox=\"0 0 24 24\"><circle cx=\"12\" cy=\"9.5\" r=\"1.6\"/><path d=\"M12 11v10M8.5 6a5 5 0 0 0 0 7M15.5 6a5 5 0 0 1 0 7M5.5 3.5a9 9 0 0 0 0 12M18.5 3.5a9 9 0 0 1 0 12\"/></symbol>\n<symbol id=\"stop-someone\" viewBox=\"0 0 24 24\"><circle cx=\"12\" cy=\"8\" r=\"3.6\"/><path d=\"M4.5 20.5c.8-4 3.9-6 7.5-6s6.7 2 7.5 6\"/></symbol>\n<symbol id=\"stop-preview\" viewBox=\"0 0 24 24\"><rect x=\"3\" y=\"4\" width=\"18\" height=\"12\" rx=\"2\"/><circle cx=\"12\" cy=\"10\" r=\"3.6\"/><path d=\"M9 20h6M12 16v4M8.4 10h7.2M12 6.4c1.6 1.8 1.6 5.4 0 7.2M12 6.4c-1.6 1.8-1.6 5.4 0 7.2\"/></symbol>\n<symbol id=\"stop-loop\" viewBox=\"0 0 24 24\"><path d=\"M19.5 12a7.5 7.5 0 1 1-2.2-5.3M18.5 3v4.2h-4.2\"/></symbol>\n<symbol id=\"stop-screenshot\" viewBox=\"0 0 24 24\"><path d=\"M4 8.5h3l1.6-2.5h6.8L17 8.5h3a1.5 1.5 0 0 1 1.5 1.5v8a1.5 1.5 0 0 1-1.5 1.5H4A1.5 1.5 0 0 1 2.5 18v-8A1.5 1.5 0 0 1 4 8.5z\"/><circle cx=\"12\" cy=\"13.5\" r=\"3.2\"/></symbol>\n<symbol id=\"stop-you\" viewBox=\"0 0 24 24\"><path d=\"M8 13V6.5a1.3 1.3 0 0 1 2.6 0V12M10.6 11V5a1.3 1.3 0 0 1 2.6 0v6M13.2 11V6a1.3 1.3 0 0 1 2.6 0v6.5M15.8 9.5a1.3 1.3 0 0 1 2.6 0V14c0 4-2.7 6.5-6.2 6.5-2.6 0-4.3-1.3-5.6-3.4L4.5 14c-.7-1.1.6-2.4 1.7-1.6L8 14\"/></symbol>\n<symbol id=\"stop-other\" viewBox=\"0 0 24 24\"><circle cx=\"12\" cy=\"12\" r=\"6\"/></symbol>\n</svg>\n".matchAll(/<symbol id="([^"]+)" viewBox="0 0 24 24">([\s\S]*?)<\/symbol>/g), (m) => [m[1], m[2]]));
 function glyphMarkup(name) {
 	return GLYPHS.get(name) ?? "";
 }
@@ -31399,7 +31534,7 @@ var LEAD_ASKS = {
 	lead_gone: "its lead is gone — nothing can merge or ship",
 	stray: "changes no worker owns in the lead's folder — commit or discard them yourself"
 };
-var num$15 = (v) => Number(v) || 0;
+var num$16 = (v) => Number(v) || 0;
 var str$6 = (v) => v == null ? "" : String(v);
 function runNote(event, data, info = {}) {
 	const d = data || {};
@@ -31441,8 +31576,8 @@ function runNote(event, data, info = {}) {
 			};
 		}
 		case "run.finished": {
-			const shipped = num$15(d.shipped);
-			const failed = num$15(d.failed);
+			const shipped = num$16(d.shipped);
+			const failed = num$16(d.failed);
 			const lane = info.lane?.(run) || "";
 			const word = lane === "pr" || lane === "merge" ? shipped === 1 ? " PR" : " PRs" : " " + laneDoneWord(lane);
 			const what = str$6(d.outcome) || shipped + word;
@@ -33116,7 +33251,7 @@ async function saveHere(items) {
 	const rem = items.filter((i) => i.remote);
 	if (!rem.length) return;
 	const got = await bringHere(rem);
-	if (got.length) say$1(got.length === 1 ? "Saved " + got[0].name + " on this device as " + got[0].ref : batchLine(got.length, rem.length, "Saved") + " on this device");
+	if (got.length) say$1(got.length === 1 ? "Saved " + got[0].name + " on this computer as " + got[0].ref : batchLine(got.length, rem.length, "Saved") + " on this computer");
 }
 var bridged$6 = false;
 function bridgeHubEvents() {
@@ -33241,7 +33376,7 @@ function whoLabel$1(it) {
 	if (it.origin) return "from " + (it.origin.name || it.origin.device);
 	if (it.by === "session" && it.remote) return "session " + (it.by_name || "?");
 	if (it.by === "session") return "session " + displayName(it.by_name || "?");
-	if (it.by === "device") return "device " + (it.by_name || "?");
+	if (it.by === "device") return "computer " + (it.by_name || "?");
 	if (it.by === "phone") return "your phone";
 	return "you";
 }
@@ -33369,7 +33504,7 @@ async function rebuildHub() {
 	try {
 		const r = await api("/api/hub/rebuild", { method: "POST" });
 		refreshHub();
-		say$1("Rebuilt the list: " + r.items + (r.items === 1 ? " item" : " items") + " — nothing was lost" + (r.read_again ? ". " + r.read_again + " read again " + (r.read_again === 1 ? "is" : "are") + " kept on this device only — More → Show on my other devices to share one again" : ""));
+		say$1("Rebuilt the list: " + r.items + (r.items === 1 ? " item" : " items") + " — nothing was lost" + (r.read_again ? ". " + r.read_again + " read again " + (r.read_again === 1 ? "is" : "are") + " kept on this computer only — More → Show on my other computers to share one again" : ""));
 	} catch (err) {
 		say$1("Couldn't rebuild the list: " + errMsg(err), { error: true });
 	}
@@ -33932,7 +34067,7 @@ var NOT_YET = 4404;
 var NOT_READY = 4409;
 var PAUSED_CLOSE = 4423;
 var HELD_CLOSE = 4424;
-var RETRY_MS$1 = [
+var RETRY_MS = [
 	700,
 	1500,
 	3e3
@@ -33941,8 +34076,8 @@ var RETRY_MAX_MS = 3e3;
 var RETRY_LIMIT = 100;
 function retryAfter(code, attempts, reconnect) {
 	if (!reconnect || attempts >= RETRY_LIMIT || code === PAUSED_CLOSE || code === HELD_CLOSE) return null;
-	if (code === NOT_YET || code === NOT_READY) return RETRY_MS$1[attempts] ?? RETRY_MAX_MS;
-	if (code === 1006 || code === 1001 || attempts === 0) return RETRY_MS$1[attempts] ?? RETRY_MAX_MS;
+	if (code === NOT_YET || code === NOT_READY) return RETRY_MS[attempts] ?? RETRY_MAX_MS;
+	if (code === 1006 || code === 1001 || attempts === 0) return RETRY_MS[attempts] ?? RETRY_MAX_MS;
 	return null;
 }
 function isStarting(code) {
@@ -36041,7 +36176,7 @@ var MOVE_REFUSALS = {
 	working: "The agent is mid-turn — tick the box to move anyway.",
 	exists: "Something is already at that path — pick a folder that doesn't exist yet.",
 	in_flight: "Its route is running — pause it first, or tick the box to move anyway.",
-	remote: "That session lives on another device — move it from there.",
+	remote: "That session lives on another computer — move it from there.",
 	bad_dest: "Give a full path to a new folder outside the session's own.",
 	unknown_session: "MindFlock couldn't find that session — it may have just been removed."
 };
@@ -36390,7 +36525,7 @@ async function resumeSession(title) {
 var obj$5 = (v) => v && typeof v === "object" ? v : {};
 var str$5 = (v) => typeof v === "string" ? v : "";
 var strs$1 = (v) => Array.isArray(v) ? v.filter((x) => typeof x === "string") : [];
-var num$14 = (v) => typeof v === "number" && Number.isFinite(v) ? v : null;
+var num$15 = (v) => typeof v === "number" && Number.isFinite(v) ? v : null;
 function normFence(v) {
 	if (!v || typeof v !== "object") return null;
 	const o = obj$5(v);
@@ -36418,8 +36553,8 @@ function normCard(v) {
 		after: strs$1(o.after),
 		why,
 		fence: normFence(o.fence),
-		released_at: num$14(o.released_at),
-		ended_at: num$14(o.ended_at),
+		released_at: num$15(o.released_at),
+		ended_at: num$15(o.ended_at),
 		planned: o.planned === true
 	};
 }
@@ -36430,15 +36565,15 @@ function normOrder(v) {
 		const so = obj$5(s);
 		const workers = (Array.isArray(so.workers) ? so.workers : []).map(normCard).filter((c) => !!c);
 		return {
-			n: num$14(so.n) ?? i + 1,
+			n: num$15(so.n) ?? i + 1,
 			workers
 		};
 	}).filter((s) => s.workers.length > 0);
 	if (!steps.length) return null;
 	return {
 		mode: str$5(o.mode) || "parallel",
-		max_parallel: num$14(o.max_parallel) ?? 0,
-		cap: num$14(o.cap) ?? 0,
+		max_parallel: num$15(o.max_parallel) ?? 0,
+		cap: num$15(o.cap) ?? 0,
 		steps
 	};
 }
@@ -36555,7 +36690,7 @@ function runStages(run) {
 //#region src/lib/thread.ts
 var obj$4 = (v) => v && typeof v === "object" && !Array.isArray(v) ? v : {};
 var str$4 = (v, d = "") => typeof v === "string" ? v : v == null ? d : String(v);
-var num$13 = (v) => {
+var num$14 = (v) => {
 	const n = Number(v);
 	return Number.isFinite(n) ? n : 0;
 };
@@ -36570,7 +36705,7 @@ function normReport(v) {
 		id: str$4(o.id),
 		status: str$4(o.status),
 		summary: str$4(o.summary),
-		ts: num$13(o.ts)
+		ts: num$14(o.ts)
 	};
 }
 function normDiffStat(v) {
@@ -36586,10 +36721,10 @@ function normMember(v) {
 		role: str$4(o.role, "child"),
 		status: str$4(o.status),
 		activity: str$4(o.activity, "idle"),
-		activity_since: num$13(o.activity_since),
+		activity_since: num$14(o.activity_since),
 		branch: str$4(o.branch),
 		diff_stat: normDiffStat(o.diff_stat),
-		created_at: num$13(o.created_at),
+		created_at: num$14(o.created_at),
 		last_report: normReport(o.last_report),
 		base_sha: strOrNull$1(o.base_sha)
 	};
@@ -36601,8 +36736,8 @@ function normFinished(v) {
 	return {
 		title,
 		branch: str$4(o.branch),
-		created_at: num$13(o.created_at),
-		ended_at: num$13(o.ended_at),
+		created_at: num$14(o.created_at),
+		ended_at: num$14(o.ended_at),
 		how: str$4(o.how, "deleted"),
 		stage: str$4(o.stage),
 		pr_url: str$4(o.pr_url),
@@ -36618,7 +36753,7 @@ function normItem(v) {
 	return {
 		type,
 		id,
-		ts: num$13(o.ts),
+		ts: num$14(o.ts),
 		from: str$4(o.from),
 		to: str$4(o.to),
 		text: str$4(o.text),
@@ -37251,7 +37386,7 @@ function sameDialogShape(a, b) {
 	});
 }
 var NOTHING_PRESSED = " Nothing was pressed.";
-var short = (text, max = 60) => {
+var short$1 = (text, max = 60) => {
 	const t = text.replace(/\s+/g, " ").trim();
 	return t.length > max ? t.slice(0, max - 1).trimEnd() + "…" : t;
 };
@@ -37259,8 +37394,8 @@ function whatChanged(was, now) {
 	if (!now) return "That prompt is no longer on screen: it was answered somewhere else, or the agent moved on." + NOTHING_PRESSED;
 	const wasCmd = squash$2(was.command);
 	const nowCmd = squash$2(now.command);
-	if (nowCmd && nowCmd !== wasCmd) return "It now asks about another command: " + short(now.command || "") + (wasCmd ? " (you answered " + short(was.command || "", 40) + ")." : ".") + NOTHING_PRESSED;
-	if (squash$2(now.question) !== squash$2(was.question) && now.question) return "It now asks something else: “" + short(now.question) + "” Nothing was pressed.";
+	if (nowCmd && nowCmd !== wasCmd) return "It now asks about another command: " + short$1(now.command || "") + (wasCmd ? " (you answered " + short$1(was.command || "", 40) + ")." : ".") + NOTHING_PRESSED;
+	if (squash$2(now.question) !== squash$2(was.question) && now.question) return "It now asks something else: “" + short$1(now.question) + "” Nothing was pressed.";
 	if (sameDialogShape({
 		...was,
 		seq: void 0
@@ -39111,7 +39246,8 @@ var ICON_FAMILIES = {
 		"account",
 		"flock",
 		"cloud",
-		"moon"
+		"moon",
+		"swap"
 	],
 	Decisions: [
 		"send-back",
@@ -41371,7 +41507,7 @@ function memoryTip(m) {
 //#endregion
 //#region src/components/usage/memoryModel.ts
 var MIB = 1048576;
-var num$12 = (v) => {
+var num$13 = (v) => {
 	const n = typeof v === "number" ? v : NaN;
 	return Number.isFinite(n) ? n : null;
 };
@@ -41380,17 +41516,17 @@ function asLevel(v) {
 }
 function machineFromDetail(sys) {
 	const s = sys || {};
-	const total = num$12(s.total_mb);
-	const avail = num$12(s.available_mb);
+	const total = num$13(s.total_mb);
+	const avail = num$13(s.available_mb);
 	const out = {
 		totalMb: total && total > 0 ? total : null,
 		usedMb: total && total > 0 && avail != null ? Math.max(0, total - avail) : null,
-		swapTotalMb: num$12(s.swap_total_mb),
-		swapUsedMb: num$12(s.swap_used_mb),
+		swapTotalMb: num$13(s.swap_total_mb),
+		swapUsedMb: num$13(s.swap_used_mb),
 		level: asLevel(s.level)
 	};
-	const hTotal = num$12(s.host_total_mb);
-	const hAvail = num$12(s.host_available_mb);
+	const hTotal = num$13(s.host_total_mb);
+	const hAvail = num$13(s.host_available_mb);
 	if (hTotal && hTotal > 0 && hAvail != null) {
 		out.hostTotalMb = hTotal;
 		out.hostUsedMb = Math.max(0, hTotal - hAvail);
@@ -41407,10 +41543,10 @@ function machineFromReading(r) {
 		swapUsedMb: null,
 		level: "unknown"
 	};
-	const total = num$12(r.total);
-	const avail = num$12(r.available);
-	const swapTotal = num$12(r.swap_total);
-	const swapFree = num$12(r.swap_free);
+	const total = num$13(r.total);
+	const avail = num$13(r.available);
+	const swapTotal = num$13(r.swap_total);
+	const swapFree = num$13(r.swap_free);
 	const totalMb = total && total > 0 ? Math.floor(total / MIB) : null;
 	return {
 		totalMb,
@@ -43163,12 +43299,16 @@ var SETTINGS_SEARCH = [
 	},
 	{
 		key: "devices",
-		label: "Your devices",
+		label: "Your computers",
 		sub: "Pair your other computers and share settings between them",
 		terms: [
 			"devices",
 			"device",
+			"your devices",
+			"this device",
+			"add a device",
 			"computer",
+			"computers",
 			"pair",
 			"pairing",
 			"sync",
@@ -43180,20 +43320,22 @@ var SETTINGS_SEARCH = [
 	},
 	{
 		key: "devices",
-		label: "Your devices → Which computer auto-starts work",
-		sub: "The one device that handles PR review comments and new issues",
+		label: "Your computers → Which computer auto-starts work",
+		sub: "The one computer that handles PR review comments and new issues",
 		terms: [
 			"which computer auto-starts work",
 			"pr review and issue handling",
 			"run here",
 			"automation device",
+			"automation computer",
+			"your devices",
 			"runs on"
 		],
 		anchor: "#devices-run-here"
 	},
 	{
 		key: "devices",
-		label: "Your devices → You",
+		label: "Your computers → You",
 		sub: "Your name, and who MindFlock's commits are authored as",
 		terms: [
 			"name",
@@ -43455,7 +43597,7 @@ var SETTINGS_SEARCH = [
 	{
 		key: "connections",
 		label: "Health → More connections",
-		sub: "Devices and people, agent orchestration, databases, phone push, extensions",
+		sub: "Computers and people, agent orchestration, databases, phone push, extensions",
 		terms: [
 			"mcp",
 			"database",
@@ -43464,6 +43606,7 @@ var SETTINGS_SEARCH = [
 			"phone push",
 			"orchestration",
 			"devices",
+			"computers",
 			"system"
 		],
 		anchor: "#connections-advanced"
@@ -43630,6 +43773,7 @@ var SETTINGS_SEARCH = [
 				"fit score",
 				"scores",
 				"device report",
+				"computer report",
 				"why here",
 				"where it ran"
 			]
@@ -44284,10 +44428,10 @@ function uncheckedAsk(err) {
 }
 function autoLine$1(d, pending = false) {
 	if (pending && !d) return "Auto — choosing…";
-	if (!d) return "Auto — picks the best device when you press Create";
+	if (!d) return "Auto — picks the best computer when you press Create";
 	const r = (d.reason || "").trim();
 	if (r) return r;
-	return d.here ? "Auto → this device" : `Auto → ${d.label || d.device}`;
+	return d.here ? "Auto → this computer" : `Auto → ${d.label || d.device}`;
 }
 function placedToast(p) {
 	if (!p) return "";
@@ -44296,13 +44440,13 @@ function placedToast(p) {
 	return p.reason.replace(/^Auto → /, "Started on ");
 }
 function movedToast(d) {
-	const where = d.label || d.device || "another device";
+	const where = d.label || d.device || "another computer";
 	const why = (d.reason || "").replace(/^Auto → [^:]*: ?/, "").trim();
 	const head = "Moved " + (d.title || "the session") + " to " + where + (d.auto ? " (this computer was overloaded)" : "");
 	return why && why !== "moved by hand" ? head + " — " + why : head;
 }
 function proposalToast(d) {
-	const where = d.label || d.device || "another device";
+	const where = d.label || d.device || "another computer";
 	const why = (d.reason || "").replace(/^Auto → [^:]*: ?/, "").trim();
 	return "This computer is overloaded. Move " + (d.title || "a session") + " to " + where + "?" + (why ? " " + why : "");
 }
@@ -44310,7 +44454,7 @@ function lineGb(mb) {
 	const gb = mb / 1024;
 	return gb < 9.95 ? gb.toFixed(1) : String(Math.round(gb));
 }
-function num$11(v) {
+function num$12(v) {
 	return typeof v === "number" && Number.isFinite(v) ? v : null;
 }
 function capsHeadline(r) {
@@ -44319,10 +44463,10 @@ function capsHeadline(r) {
 	if (r.cpu?.cores) bits.push(`${r.cpu.cores} cores`);
 	const cpu = r.headroom?.cpu;
 	const lvl = cpu?.level;
-	const util = num$11(cpu?.util_pct);
+	const util = num$12(cpu?.util_pct);
 	const mem = r.headroom?.memory;
-	const avail = num$11(mem?.available_mb);
-	const ram = num$11(r.ram_mb);
+	const avail = num$12(mem?.available_mb);
+	const ram = num$12(r.ram_mb);
 	const full = ram != null && ram > 0 && avail != null;
 	if (ram && !full) bits.push(`${Math.round(ram / 1024)} GB`);
 	if (util != null) {
@@ -44333,7 +44477,7 @@ function capsHeadline(r) {
 		const short = mem?.level === "low" || mem?.level === "critical" ? ` (memory ${mem.level})` : "";
 		bits.push(`${lineGb(Math.min(avail, ram))} of ${lineGb(ram)} GB free${short}`);
 	} else {
-		const free = num$11(mem?.free_mb);
+		const free = num$12(mem?.free_mb);
 		if (free != null) bits.push(`${Math.round(free / 1024)} GB free`);
 	}
 	return bits.join(" · ");
@@ -44404,7 +44548,7 @@ var placementApi = {
 	cancelArrival: (title) => api(`/api/instances/${encodeURIComponent(title)}/handoff/cancel`, { method: "POST" }),
 	movableAgents: () => api("/api/placement/movable-agents"),
 	repoKey: (path) => api(`/api/placement/repo-key?path=${encodeURIComponent(path)}`),
-	handoff: (title, device, uncheckedOk = false) => api(`/api/instances/${encodeURIComponent(title)}/handoff`, { json: uncheckedOk ? {
+	handoff: (title, device, uncheckedOk = false) => api(`/api/instances/${encodeURIComponent(title)}/move-to`, { json: uncheckedOk ? {
 		device,
 		unchecked_ok: true
 	} : { device } })
@@ -44433,7 +44577,7 @@ async function moveWithAsk(run, done, failed) {
 function arrivingLine(inst) {
 	const h = inst?.handoff;
 	if (!h || !h.receiving) return null;
-	const from = h.from || "another device";
+	const from = h.from || "another computer";
 	if (h.closing) return {
 		text: "arriving from " + from,
 		closing: true,
@@ -44448,22 +44592,12 @@ function arrivingLine(inst) {
 async function cancelArrival(title) {
 	try {
 		const r = await placementApi.cancelArrival(title);
-		toast("Move cancelled: " + title + "'s brief waits here, parked. The original may still be running on " + (r.from || "the other device") + " — check there.");
+		toast("Move cancelled: " + title + "'s brief waits here, parked. The original may still be running on " + (r.from || "the other computer") + " — check there.");
 	} catch (e) {
 		const b = e instanceof ApiError && e.status === 409 ? e.body : null;
 		if (b?.code === "closing" && b.error) toast(b.error, { error: true });
 		else toast("Couldn't cancel the move: " + errMsg(e), { error: true });
 	}
-}
-function movableLine(m, label = (n) => n) {
-	if (!m) return null;
-	const mine = (m.by_itself || []).map(label);
-	const hand = (m.by_hand || []).map(label);
-	const list = (xs) => xs.length <= 1 ? xs.join("") : xs.slice(0, -1).join(", ") + " and " + xs[xs.length - 1];
-	return {
-		text: (mine.length ? "Sessions of " + list(mine) + " can move by themselves. " : "") + (hand.length ? (mine.length ? "Every other agent" : "Every agent") + " moves only by hand: MindFlock can't read its prompt box, so a move asks you first (Move anyway)." : ""),
-		title: hand.length ? "Only by hand: " + list(hand) : ""
-	};
 }
 //#endregion
 //#region src/lib/devices.ts
@@ -44515,7 +44649,7 @@ function devicesItemView(resp) {
 		title: "Your computers: " + name + " (this one). " + which + "."
 	};
 }
-function num$10(v) {
+function num$11(v) {
 	return typeof v === "number" && Number.isFinite(v) ? v : null;
 }
 function memoryWords(usedMb, totalMb) {
@@ -44533,11 +44667,11 @@ function reportNumbers(r) {
 		memory: null,
 		cpu: null
 	};
-	const ram = num$10(r.ram_mb);
-	const avail = num$10(r.headroom?.memory?.available_mb);
+	const ram = num$11(r.ram_mb);
+	const avail = num$11(r.headroom?.memory?.available_mb);
 	return {
 		memory: memoryWords(ram != null && ram > 0 && avail != null ? Math.max(0, ram - Math.min(avail, ram)) : null, ram),
-		cpu: cpuWords(num$10(r.headroom?.cpu?.util_pct), r.headroom?.cpu?.level)
+		cpu: cpuWords(num$11(r.headroom?.cpu?.util_pct), r.headroom?.cpu?.level)
 	};
 }
 function takesOf(r) {
@@ -44559,7 +44693,7 @@ function thisComputerRow(resp, reading, placement) {
 		here: true,
 		connected: true,
 		memory: memoryWords(m.usedMb, m.totalMb) ?? rep.memory,
-		cpu: cpuWords(num$10(reading?.cpu?.util), reading?.cpu?.level) ?? rep.cpu,
+		cpu: cpuWords(num$11(reading?.cpu?.util), reading?.cpu?.level) ?? rep.cpu,
 		note: "",
 		...takesOf(placement?.self)
 	};
@@ -44666,7 +44800,7 @@ var FOOTER_THIS = "When this computer runs short…";
 var FOOTER_OTHER = "Your computers in Settings";
 var BIGGEST_MAX = 4;
 var PASSING = /* @__PURE__ */ new Set(["it is mid-turn"]);
-var num$9 = (v) => typeof v === "number" && Number.isFinite(v) ? v : null;
+var num$10 = (v) => typeof v === "number" && Number.isFinite(v) ? v : null;
 function gb1(mb) {
 	return (Math.max(0, mb) / 1024).toFixed(1);
 }
@@ -44688,7 +44822,7 @@ function otherComputers(placement, targets, devices) {
 		const p = peers.get(key);
 		const d = linked?.find((x) => x.device === key);
 		const fresh = p && p.ok && !p.stale && p.report ? p.report : null;
-		const avail = num$9(fresh?.headroom?.memory?.available_mb);
+		const avail = num$10(fresh?.headroom?.memory?.available_mb);
 		const connected = d ? !!d.connected : !!p && p.ok && !p.stale && !p.offline_since;
 		return {
 			key,
@@ -44722,7 +44856,7 @@ function meters(reading, detail) {
 	const short = shortNow(reading);
 	const m = detail?.system ? machineFromDetail(detail.system) : machineFromReading(reading);
 	const memPct = m.totalMb && m.usedMb != null ? Math.round(m.usedMb / m.totalMb * 100) : null;
-	const util = num$9(reading?.cpu?.util);
+	const util = num$10(reading?.cpu?.util);
 	return [{
 		label: "Memory",
 		pct: memPct,
@@ -44743,8 +44877,8 @@ function memoryParts(reading, detail, selfMb) {
 	if (!detail?.sessions) return "";
 	const m = detail.system ? machineFromDetail(detail.system) : machineFromReading(reading);
 	if (m.usedMb == null) return "";
-	const sessions = detail.sessions.reduce((s, r) => s + (num$9(r.mb) || 0), 0);
-	const own = num$9(selfMb) ?? (detail.others || []).filter((o) => o.server).reduce((s, o) => s + (num$9(o.mb) || 0), 0);
+	const sessions = detail.sessions.reduce((s, r) => s + (num$10(r.mb) || 0), 0);
+	const own = num$10(selfMb) ?? (detail.others || []).filter((o) => o.server).reduce((s, o) => s + (num$10(o.mb) || 0), 0);
 	const rest = Math.max(0, m.usedMb - sessions - own);
 	return "Sessions " + gb1(sessions) + " GB · MindFlock " + gb1(own) + " GB · everything else " + gb1(rest) + " GB";
 }
@@ -44853,7 +44987,7 @@ function cpuByTitle(reading) {
 	const out = /* @__PURE__ */ new Map();
 	for (const c of reading?.long_commands || []) {
 		if (!c?.title) continue;
-		out.set(c.title, (out.get(c.title) || 0) + (num$9(c.cpu_pct) || 0));
+		out.set(c.title, (out.get(c.title) || 0) + (num$10(c.cpu_pct) || 0));
 	}
 	return out;
 }
@@ -44861,7 +44995,7 @@ function biggestOf(input) {
 	const short = shortNow(input.reading);
 	if (!short) return [];
 	const byCpu = short === "cpu";
-	const mb = new Map((input.detail?.sessions || []).map((r) => [r.title, num$9(r.mb) || 0]));
+	const mb = new Map((input.detail?.sessions || []).map((r) => [r.title, num$10(r.mb) || 0]));
 	const cpu = cpuByTitle(input.reading);
 	const awake = input.sessions.filter((s) => s.state !== "asleep");
 	let rows;
@@ -44920,10 +45054,10 @@ function otherStatus(c) {
 }
 function reportMeters(c) {
 	const r = c.report;
-	const ram = num$9(r?.ram_mb);
-	const avail = num$9(r?.headroom?.memory?.available_mb);
+	const ram = num$10(r?.ram_mb);
+	const avail = num$10(r?.headroom?.memory?.available_mb);
 	const used = ram && avail != null ? Math.max(0, ram - Math.min(avail, ram)) : null;
-	const util = num$9(r?.headroom?.cpu?.util_pct);
+	const util = num$10(r?.headroom?.cpu?.util_pct);
 	return [{
 		label: "Memory",
 		pct: ram && used != null ? Math.round(used / ram * 100) : null,
@@ -44958,7 +45092,7 @@ function OtherDevicesSection({ open }) {
 	if (!peers.length) return null;
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
 		className: "usage-pop-head mem-pop-sec",
-		children: "Your other devices"
+		children: "Your other computers"
 	}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("ul", {
 		className: "mem-pop-list mem-devices-list",
 		id: "mem-other-devices",
@@ -45798,9 +45932,9 @@ function watchSessionPorts(title) {
 }
 //#endregion
 //#region src/lib/flightsApi.ts
-var enc$1 = encodeURIComponent;
-var flightPath = (id, rest = "") => "/api/flights/" + enc$1(id) + rest;
-var stepPath = (id, step, verb) => flightPath(id, "/steps/" + enc$1(step) + "/" + verb);
+var enc$2 = encodeURIComponent;
+var flightPath = (id, rest = "") => "/api/flights/" + enc$2(id) + rest;
+var stepPath = (id, step, verb) => flightPath(id, "/steps/" + enc$2(step) + "/" + verb);
 async function fetchFlights(all = false) {
 	return (await api("/api/flights" + (all ? "?all=1" : "")))?.flights || [];
 }
@@ -45855,7 +45989,7 @@ async function stepDone(flightId, stepId, note = "") {
 	}
 }
 function stepFix(flightId, stepId) {
-	return flightAction("Let the agent fix it", flightPath(flightId, "/steps/" + enc$1(stepId) + "/op/fix"), {}, "Handed to the agent — the stop runs again after its fix");
+	return flightAction("Let the agent fix it", flightPath(flightId, "/steps/" + enc$2(stepId) + "/op/fix"), {}, "Handed to the agent — the stop runs again after its fix");
 }
 function stepSkip(flightId, stepId) {
 	return flightAction("Skip", stepPath(flightId, stepId, "skip"));
@@ -45890,7 +46024,7 @@ async function setStartOn(flightId, startOn) {
 }
 async function setHalt(flightId, stepId, halt) {
 	try {
-		await api(flightPath(flightId, "/steps/" + enc$1(stepId)), {
+		await api(flightPath(flightId, "/steps/" + enc$2(stepId)), {
 			method: "PATCH",
 			json: { halt }
 		});
@@ -46064,11 +46198,11 @@ async function savePlanResult(plan) {
 	}
 }
 async function deletePlan(id) {
-	await api("/api/flights/plans/" + enc$1(id), { method: "DELETE" });
+	await api("/api/flights/plans/" + enc$2(id), { method: "DELETE" });
 	refreshFlights();
 }
 async function resetPlan(id) {
-	const d = await api("/api/flights/plans/" + enc$1(id) + "/reset", { method: "POST" });
+	const d = await api("/api/flights/plans/" + enc$2(id) + "/reset", { method: "POST" });
 	refreshFlights();
 	return d.plan;
 }
@@ -46119,7 +46253,7 @@ function tackOnParallel(flightId, step, withSid, at) {
 }
 async function patchParallel(flightId, stepId, body) {
 	try {
-		await api(flightPath(flightId, "/steps/" + enc$1(stepId)), {
+		await api(flightPath(flightId, "/steps/" + enc$2(stepId)), {
 			method: "PATCH",
 			json: body
 		});
@@ -46158,7 +46292,7 @@ function isSaveResult(v) {
 }
 async function saveStop(flightId, stepId, patch) {
 	try {
-		await api(flightPath(flightId, "/steps/" + enc$1(stepId)), {
+		await api(flightPath(flightId, "/steps/" + enc$2(stepId)), {
 			method: "PATCH",
 			json: patch
 		});
@@ -46171,7 +46305,7 @@ async function saveStop(flightId, stepId, patch) {
 }
 async function patchStop(flightId, stepId, patch) {
 	try {
-		await api(flightPath(flightId, "/steps/" + enc$1(stepId)), {
+		await api(flightPath(flightId, "/steps/" + enc$2(stepId)), {
 			method: "PATCH",
 			json: patch
 		});
@@ -46185,7 +46319,7 @@ async function patchStop(flightId, stepId, patch) {
 }
 async function dropStop(flightId, stepId) {
 	try {
-		await api(flightPath(flightId, "/steps/" + enc$1(stepId)), { method: "DELETE" });
+		await api(flightPath(flightId, "/steps/" + enc$2(stepId)), { method: "DELETE" });
 		return true;
 	} catch (err) {
 		errorPop("Removing the stop failed", errMsg(err));
@@ -46196,7 +46330,7 @@ async function dropStop(flightId, stepId) {
 	}
 }
 function moveStop(flightId, stepId, at) {
-	return flightAction("Moving the stop", flightPath(flightId, "/steps/" + enc$1(stepId) + "/move"), { at });
+	return flightAction("Moving the stop", flightPath(flightId, "/steps/" + enc$2(stepId) + "/move"), { at });
 }
 function tackOnPlan(flightId, planId, at) {
 	return flightAction("Adding the stop", flightPath(flightId, "/steps"), {
@@ -46224,11 +46358,11 @@ function ungroupStops(flightId, groupId) {
 	return flightAction("Ungrouping", flightPath(flightId, "/ungroup"), { group: groupId });
 }
 function patchStopGroup(flightId, stepId, group) {
-	return flightAction("Saving the stop", flightPath(flightId, "/steps/" + enc$1(stepId)), { group });
+	return flightAction("Saving the stop", flightPath(flightId, "/steps/" + enc$2(stepId)), { group });
 }
 async function dropGroup(flightId, stepId) {
 	try {
-		await api(flightPath(flightId, "/steps/" + enc$1(stepId) + "?group=1"), { method: "DELETE" });
+		await api(flightPath(flightId, "/steps/" + enc$2(stepId) + "?group=1"), { method: "DELETE" });
 		return true;
 	} catch (err) {
 		errorPop("Removing the stop failed", errMsg(err));
@@ -46304,7 +46438,7 @@ async function saveStopPositions(flightId, positions) {
 }
 async function splitOffChain(flightId, stepId, pos) {
 	try {
-		return (await api(flightPath(flightId, "/steps/" + enc$1(stepId) + "/split_off"), { json: pos ? { pos } : {} }))?.chain || null;
+		return (await api(flightPath(flightId, "/steps/" + enc$2(stepId) + "/split_off"), { json: pos ? { pos } : {} }))?.chain || null;
 	} catch (err) {
 		errorPop("Splitting the route failed", errMsg(err));
 		return null;
@@ -49340,7 +49474,7 @@ var clip$7 = (s, n = 34) => {
 	const t = s.replace(/\s+/g, " ").trim();
 	return t.length > n ? t.slice(0, n - 1).trimEnd() + "…" : t;
 };
-var num$8 = (v, d) => {
+var num$9 = (v, d) => {
 	const n = Number(v);
 	return Number.isFinite(n) && v !== "" && v !== null && v !== void 0 ? n : d;
 };
@@ -49370,11 +49504,11 @@ function stopSummary(step) {
 		}
 		case "wait": {
 			const until = String(c.until ?? "").trim();
-			const secs = num$8(c.seconds, 0) > 0 ? num$8(c.seconds, 0) : num$8(c.minutes, 10) * 60;
+			const secs = num$9(c.seconds, 0) > 0 ? num$9(c.seconds, 0) : num$9(c.minutes, 10) * 60;
 			return until ? "until " + until : durationWord$1(secs);
 		}
-		case "reviews": return num$8(c.quiet_minutes, 10) + " min quiet";
-		case "checks": return "up to " + num$8(c.timeout_minutes, 60) + " min";
+		case "reviews": return num$9(c.quiet_minutes, 10) + " min quiet";
+		case "checks": return "up to " + num$9(c.timeout_minutes, 60) + " min";
 		case "command": {
 			const cmd = String(c.command ?? "").trim();
 			return cmd ? clip$7(cmd, 30) : "no command yet";
@@ -49389,13 +49523,13 @@ function stopSummary(step) {
 		}
 		case "split": {
 			const lines = (Array.isArray(c.prompts) ? c.prompts.map(String) : String(c.prompts ?? "").split("\n")).filter((l) => l.trim()).length;
-			const n = lines > 1 ? lines : Math.max(1, num$8(c.count, 1));
+			const n = lines > 1 ? lines : Math.max(1, num$9(c.count, 1));
 			return n + (n === 1 ? " worker" : " workers") + " in parallel";
 		}
 		case "loop": {
-			const times = Math.max(0, num$8(c.times, 3));
+			const times = Math.max(0, num$9(c.times, 3));
 			const until = String(c.until ?? "").trim();
-			const every = num$8(c.every_seconds, 0) > 0 ? num$8(c.every_seconds, 0) : Math.max(0, num$8(c.every_minutes, 0)) * 60;
+			const every = num$9(c.every_seconds, 0) > 0 ? num$9(c.every_seconds, 0) : Math.max(0, num$9(c.every_minutes, 0)) * 60;
 			const parts = [times > 0 ? times + (times === 1 ? " run" : " runs") : until ? "" : "until stopped"];
 			if (until) parts.push("until " + clip$7(until, 22));
 			if (every) parts.push("every " + durationWord$1(every));
@@ -49418,8 +49552,8 @@ function durationWord$1(seconds) {
 	return Math.floor(n / 3600) + " h " + Math.floor(n % 3600 / 60) + " min";
 }
 function loopMark(step, rec) {
-	const times = Math.max(0, Math.floor(num$8(step.config?.times, 3)));
-	const runs = Math.max(0, Math.floor(num$8(rec?.detail?.runs, 0)));
+	const times = Math.max(0, Math.floor(num$9(step.config?.times, 3)));
+	const runs = Math.max(0, Math.floor(num$9(rec?.detail?.runs, 0)));
 	const st = rec?.state;
 	return {
 		runs,
@@ -49578,8 +49712,8 @@ function loopIdlePill(m, via) {
 }
 function loopPace(via) {
 	const c = via?.step?.config || {};
-	let secs = Math.floor(num$8(c.every_seconds, 0));
-	if (secs <= 0) secs = Math.floor(num$8(c.every_minutes, 0)) * 60;
+	let secs = Math.floor(num$9(c.every_seconds, 0));
+	if (secs <= 0) secs = Math.floor(num$9(c.every_minutes, 0)) * 60;
 	return secs > 0 ? " · every " + durationWord$1(secs) : "";
 }
 function loopCaption(m, via) {
@@ -49592,15 +49726,15 @@ function loopCaption(m, via) {
 function fixOf(detail) {
 	const f = detail?.fix;
 	if (!f || typeof f !== "object") return void 0;
-	const round = Math.max(1, Math.floor(num$8(f.round, 1)));
-	const of = f.of === null || f.of === void 0 ? null : Math.max(0, Math.floor(num$8(f.of, 0))) || null;
+	const round = Math.max(1, Math.floor(num$9(f.round, 1)));
+	const of = f.of === null || f.of === void 0 ? null : Math.max(0, Math.floor(num$9(f.of, 0))) || null;
 	return {
 		active: !!f.active,
 		round,
-		rounds: Math.max(round, Math.floor(num$8(f.rounds, round))),
+		rounds: Math.max(round, Math.floor(num$9(f.rounds, round))),
 		of,
 		reason: String(f.reason ?? ""),
-		since: num$8(f.since, 0),
+		since: num$9(f.since, 0),
 		to: String(f.to ?? "") || LOOP_AGENT,
 		...f.kind ? { kind: String(f.kind) } : {},
 		...f.outcome === "fixed" || f.outcome === "halted" ? { outcome: f.outcome } : {}
@@ -54442,7 +54576,7 @@ function DevicesPopover({ anchor, onThisComputer, onClose }) {
 	});
 	const rows = computerRows(resp, reading, placement.isError ? null : placement.data);
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Popover, {
-		title: "Devices",
+		title: "Computers",
 		anchor: { el: anchor },
 		side: "top",
 		align: "end",
@@ -54496,7 +54630,7 @@ function DevicesPopoverBody({ rows }) {
 				}) : null,
 				r.takes !== null && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 					className: "mf-devices-takes",
-					title: (r.takesWhy ? r.takesWhy + ". " : "") + "Changed in Settings › Your devices.",
+					title: (r.takesWhy ? r.takesWhy + ". " : "") + "Changed in Settings › Your computers.",
 					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: TAKES_LABEL }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Switch, {
 						checked: r.takes,
 						onChange: () => {},
@@ -54655,6 +54789,22 @@ function scheduledJobRows(list) {
 //#region src/components/bars/items/usage/usageItemModel.ts
 var USAGE_HOT = 80;
 var USAGE_ITEM_MAX = 2;
+function switchesOf(usage) {
+	const list = usage?.switches;
+	if (!Array.isArray(list)) return [];
+	return list.filter((b) => b && typeof b === "object" && typeof b.at === "number" && Number.isFinite(b.at) && Array.isArray(b.titles) && b.titles.length && typeof b.to_label === "string").slice().sort((a, b) => b.at - a.at);
+}
+var OWN$1 = "default";
+function inUseCounts(agent, rows) {
+	const out = {};
+	for (const r of rows || []) {
+		if ((r.provider || r.program || "") !== agent) continue;
+		if (r.status === "closed" || r.status === "deleted") continue;
+		const id = r.profile_effective || OWN$1;
+		out[id] = (out[id] || 0) + 1;
+	}
+	return out;
+}
 function poolsOf(usage) {
 	const p = usage?.pools;
 	if (!p || typeof p !== "object" || Array.isArray(p)) return null;
@@ -54662,33 +54812,33 @@ function poolsOf(usage) {
 	for (const [k, v] of Object.entries(p)) if (v && typeof v === "object" && Array.isArray(v.accounts) && v.accounts.length) out[k] = v;
 	return Object.keys(out).length ? out : null;
 }
-var num$7 = (v) => typeof v === "number" && Number.isFinite(v) ? v : null;
+var num$8 = (v) => typeof v === "number" && Number.isFinite(v) ? v : null;
 function pctOf(m) {
-	const v = num$7(m?.percent_used);
+	const v = num$8(m?.percent_used);
 	return v == null ? null : Math.max(0, Math.round(v));
 }
 function fiveHourOf(w) {
 	if (!w) return null;
-	if (w.session && (num$7(w.session.percent_used) != null || num$7(w.session.end) != null)) return {
+	if (w.session && (num$8(w.session.percent_used) != null || num$8(w.session.end) != null)) return {
 		pct: pctOf(w.session),
-		end: num$7(w.session.end)
+		end: num$8(w.session.end)
 	};
 	if (w.window_kind === "weekly") return null;
-	if (num$7(w.percent_used) == null && num$7(w.end) == null) return null;
+	if (num$8(w.percent_used) == null && num$8(w.end) == null) return null;
 	return {
 		pct: pctOf(w),
-		end: num$7(w.end)
+		end: num$8(w.end)
 	};
 }
 function weekOf(w) {
 	if (!w) return null;
-	if (w.weekly && (num$7(w.weekly.percent_used) != null || num$7(w.weekly.end) != null)) return {
+	if (w.weekly && (num$8(w.weekly.percent_used) != null || num$8(w.weekly.end) != null)) return {
 		pct: pctOf(w.weekly),
-		end: num$7(w.weekly.end)
+		end: num$8(w.weekly.end)
 	};
-	if (w.window_kind === "weekly" && (num$7(w.percent_used) != null || num$7(w.end) != null)) return {
+	if (w.window_kind === "weekly" && (num$8(w.percent_used) != null || num$8(w.end) != null)) return {
 		pct: pctOf(w),
-		end: num$7(w.end)
+		end: num$8(w.end)
 	};
 	return null;
 }
@@ -54730,7 +54880,7 @@ function shortAgent(agent, label) {
 function allAccountsOut(pool, own, nowSec) {
 	const accts = (pool?.accounts || []).filter((a) => !a.left_out);
 	if (accts.length) return accts.every((a) => {
-		if (num$7(a.cooling_until) != null && a.cooling_until > nowSec) return true;
+		if (num$8(a.cooling_until) != null && a.cooling_until > nowSec) return true;
 		const h = headlineOf(a.reading);
 		return !!h && h.pct != null && h.pct >= 100;
 	});
@@ -54740,23 +54890,40 @@ function backAt(pool, own, nowSec) {
 	const ends = [];
 	for (const a of pool?.accounts || []) {
 		if (a.left_out) continue;
-		if (num$7(a.cooling_until) != null && a.cooling_until > nowSec) ends.push(a.cooling_until);
+		if (num$8(a.cooling_until) != null && a.cooling_until > nowSec) ends.push(a.cooling_until);
 		const h = headlineOf(a.reading);
 		if (h?.end != null) ends.push(h.end);
 	}
 	if (ends.length) return Math.min(...ends);
 	return own?.end ?? null;
 }
-function poolHeadline(pool, nowSec) {
+function isOut(a, nowSec) {
+	if (num$8(a.cooling_until) != null && a.cooling_until > nowSec) return true;
+	const h = headlineOf(a.reading);
+	return !!h && h.pct != null && h.pct >= 100;
+}
+function needsSignIn$1(a) {
+	return a.signed_in === false || a.unread === "signed_out" || a.unread === "no_token";
+}
+function nextAccount(pool, nowSec) {
+	const live = (pool?.accounts || []).filter((a) => !a.left_out && !needsSignIn$1(a) && !isOut(a, nowSec));
+	return live.filter((a) => !a.kept && a.id !== pool?.reserve_id)[0] || live[0] || null;
+}
+function inUseAccount(pool, counts, nowSec) {
 	let best = null;
 	for (const a of pool.accounts || []) {
-		if (a.left_out) continue;
-		if (num$7(a.cooling_until) != null && a.cooling_until > nowSec) continue;
-		const h = headlineOf(a.reading);
-		if (!h || h.pct == null) continue;
-		if (!best || best.pct > h.pct) best = h;
+		if (a.left_out || !(counts[a.id] > 0)) continue;
+		if (!best || counts[a.id] > counts[best.id]) best = a;
 	}
-	return best;
+	if (best) return {
+		account: best,
+		sessions: counts[best.id]
+	};
+	const next = nextAccount(pool, nowSec);
+	return next ? {
+		account: next,
+		sessions: counts[next.id] || 0
+	} : null;
 }
 function usageItemModel(usage, opts = {}) {
 	const nowSec = opts.nowSec ?? Date.now() / 1e3;
@@ -54767,24 +54934,26 @@ function usageItemModel(usage, opts = {}) {
 		if (p.mode !== "windowed") return;
 		const own = headlineOf(p.window);
 		const pool = pools[p.name];
-		const head = pool && poolHeadline(pool, nowSec) || own;
 		const allOut = allAccountsOut(pool, own, nowSec);
-		const fresh = !head && !allOut;
+		const use = pool ? inUseAccount(pool, inUseCounts(p.name, opts.rows), nowSec) : null;
+		const head = pool ? use ? headlineOf(use.account.reading) : null : own;
 		found.push({
 			agent: p.name,
 			name: shortAgent(p.name, p.label),
-			pct: allOut ? 100 : head?.pct ?? 0,
+			pct: allOut ? 100 : head?.pct ?? null,
 			end: allOut ? backAt(pool, own, nowSec) : head?.end ?? null,
 			weekly: !!head?.weekly,
 			allOut,
-			fresh,
+			account: allOut || !use ? "" : use.account.label || use.account.id,
+			sessions: use?.sessions || 0,
 			order
 		});
 	});
 	const focused = opts.focusedAgent || "";
-	found.sort((a, b) => b.pct - a.pct || Number(b.agent === focused) - Number(a.agent === focused) || a.order - b.order);
+	const rank = (a) => a.pct == null ? -1 : a.pct;
+	found.sort((a, b) => rank(b) - rank(a) || Number(b.agent === focused) - Number(a.agent === focused) || a.order - b.order);
 	const agents = found.slice(0, opts.max ?? USAGE_ITEM_MAX).map(({ order: _o, ...a }) => a);
-	const dot = agents.some((a) => a.pct >= USAGE_HOT);
+	const dot = agents.some((a) => a.pct != null && a.pct >= USAGE_HOT);
 	let cost = null;
 	if (!agents.length) {
 		const d = provs.find((p) => p.name === usage?.default) || provs[0];
@@ -54796,9 +54965,10 @@ function usageItemModel(usage, opts = {}) {
 	}
 	const parts = found.map((a) => {
 		if (a.allOut) return a.name + ": every account is waiting" + (a.end ? ", back at " + clockAt(a.end) : "");
-		if (a.fresh) return a.name + " 0%: its 5-hour window starts with your next message";
+		const on = a.account ? " on " + a.account + (a.sessions ? " (" + a.sessions + (a.sessions === 1 ? " session)" : " sessions)") : "") : "";
+		if (a.pct == null) return a.name + on + ": no numbers yet";
 		const what = a.weekly ? "% of its week" : "% of its 5-hour window";
-		return a.name + " " + a.pct + what + (a.end ? ", starts over " + (a.weekly ? resetWord(a.end, nowSec) : "at " + clockAt(a.end)) : "");
+		return a.name + " " + a.pct + what + on + (a.end ? ", starts over " + (a.weekly ? resetWord(a.end, nowSec) : "at " + clockAt(a.end)) : "");
 	});
 	return {
 		agents,
@@ -54809,7 +54979,32 @@ function usageItemModel(usage, opts = {}) {
 }
 function agentItemText(a, nowSec) {
 	if (a.allOut) return "all waiting" + (a.end ? " · " + resetWord(a.end, nowSec) : "");
-	return a.pct + "%";
+	return a.pct == null ? "–" : a.pct + "%";
+}
+var FLASH_MS$2 = 1e4;
+function flashWords(b) {
+	return b.to_label;
+}
+function flashTitle(b, nowSec = Date.now() / 1e3) {
+	const n = b.titles.length;
+	return (n === 1 ? b.titles[0] : n + " sessions") + " continued on " + b.to_label + (b.reset_at != null && b.reset_at > nowSec && b.from_label ? " · " + b.from_label + " back " + resetWord(b.reset_at, nowSec) : "");
+}
+function flashingBatch(list, nowMs) {
+	const b = list[0];
+	if (!b) return null;
+	const age = nowMs - b.at * 1e3;
+	return age >= -5e3 && age < FLASH_MS$2 ? b : null;
+}
+function todayLines(list, nowSec = Date.now() / 1e3) {
+	const today = (/* @__PURE__ */ new Date(nowSec * 1e3)).toDateString();
+	return list.filter((b) => (/* @__PURE__ */ new Date(b.at * 1e3)).toDateString() === today).map((b) => {
+		const n = b.titles.length;
+		return clockAt(b.at) + " · " + (n === 1 ? b.titles[0] : n + " sessions") + " continued on " + b.to_label;
+	});
+}
+function switchOf(list, title, onAccount) {
+	for (const b of list) if (b.titles.includes(title)) return (onAccount || OWN$1) === (b.to || OWN$1) ? b : null;
+	return null;
 }
 function bar(label, m, nowSec) {
 	if (!m || m.pct == null && m.end == null) return {
@@ -54843,15 +55038,17 @@ var UNREAD_WORDS = {
 	unreadable: "Can't read it right now",
 	no_reading: "No numbers yet"
 };
-function accountTag$1(a, nowSec) {
-	if (a.signed_in === false || a.unread === "signed_out" || a.unread === "no_token") return "needs sign-in";
-	if (num$7(a.cooling_until) != null && a.cooling_until > nowSec) return "out until " + resetWord(a.cooling_until, nowSec);
+function accountTag$1(a, nowSec, inUse = 0, next = false) {
+	if (needsSignIn$1(a)) return "needs sign-in";
+	if (num$8(a.cooling_until) != null && a.cooling_until > nowSec) return "out until " + resetWord(a.cooling_until, nowSec);
 	const h = headlineOf(a.reading);
 	if (h && h.pct != null && h.pct >= 100) return "out until " + resetWord(h.end, nowSec);
+	if (inUse > 0) return "in use · " + inUse;
+	if (next) return "next";
 	if (a.kept) return "kept for you";
 	return "";
 }
-function usagePopoverModel(usage, nowSec = Date.now() / 1e3) {
+function usagePopoverModel(usage, nowSec = Date.now() / 1e3, rows) {
 	const provs = Array.isArray(usage?.providers) ? usage.providers : [];
 	const pools = poolsOf(usage) || {};
 	return provs.map((p) => {
@@ -54866,13 +55063,15 @@ function usagePopoverModel(usage, nowSec = Date.now() / 1e3) {
 			};
 		}
 		const pool = pools[p.name];
+		const counts = inUseCounts(p.name, rows);
+		const next = pool ? nextAccount(pool, nowSec) : null;
 		const accounts = pool ? (pool.accounts || []).filter((a) => !a.left_out).map((a) => {
 			const bars = a.reading ? barsOf(a.reading, nowSec) : [];
 			return {
 				key: a.id,
 				position: String(a.position || ""),
 				name: a.label || a.id,
-				tag: accountTag$1(a, nowSec),
+				tag: accountTag$1(a, nowSec, counts[a.id] || 0, !!next && next.id === a.id && (pool.accounts || []).length > 1),
 				bars,
 				note: bars.length ? "" : UNREAD_WORDS[a.unread || ""] || UNREAD_WORDS.no_reading
 			};
@@ -54894,16 +55093,16 @@ function usagePopoverModel(usage, nowSec = Date.now() / 1e3) {
 }
 function usageUpdatedAt(usage) {
 	const stamps = [];
-	for (const pool of Object.values(poolsOf(usage) || {})) if (num$7(pool.updated_at) != null) stamps.push(pool.updated_at);
-	for (const p of usage?.providers || []) if (num$7(p.window?.fetched_at) != null) stamps.push(p.window.fetched_at);
+	for (const pool of Object.values(poolsOf(usage) || {})) if (num$8(pool.updated_at) != null) stamps.push(pool.updated_at);
+	for (const p of usage?.providers || []) if (num$8(p.window?.fetched_at) != null) stamps.push(p.window.fetched_at);
 	return stamps.length ? Math.max(...stamps) : null;
 }
 function ideasLine(s) {
 	if (!s || !s.settings?.auto) return "";
 	const waiting = (s.ideas || []).filter((i) => i.status === "waiting").length;
 	if (!waiting) return "";
-	const limit = num$7(s.settings.session_limit);
-	const now = num$7(s.usage?.five_hour);
+	const limit = num$8(s.settings.session_limit);
+	const now = num$8(s.usage?.five_hour);
 	const rule = limit != null ? "Ideas start when Claude is under " + Math.round(limit) + "%" + (now != null ? " (now " + Math.round(now) + "%)" : "") : "Ideas start when there is room";
 	const tail = s.ready ? "1 will start soon." : waiting + (waiting === 1 ? " is waiting." : " are waiting.");
 	return rule + ": " + tail;
@@ -54979,6 +55178,7 @@ function asUsageWindows(data) {
 }
 var USAGE_NOTE = "What the sessions open now have used so far. Each reply re-reads the whole conversation, so \"Re-read from cache\" is much bigger than what was typed. Cost is an estimate at today's API prices.";
 var USAGE_NOTE_PLAN = "Your plan has a fixed price, so these dollars are not a bill: they are what the same use would cost at API prices. The % is how much of your plan's limit is used; at 100% the agent stops until the limit starts over (with extra usage on, it keeps going and you pay for it). \"Estimate\" means it is worked out from your budget in Settings, not read from your plan's own meter.";
+var USAGE_NOTE_ACCOUNTS = "Split by account from the day you added accounts; earlier days count only in the total.";
 var USAGE_LABEL = {
 	planCost: "Cost at API prices",
 	cost: "Estimated cost",
@@ -55183,64 +55383,78 @@ function UsageMeter({ bar }) {
 		]
 	});
 }
-function UsagePopoverBody({ agents, ideas }) {
+function UsagePopoverBody({ agents, ideas, today = [] }) {
 	if (!agents.length) return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
 		className: "mf-usage-empty",
 		children: "No agent has reported usage yet. It shows here after a session's first turn."
 	});
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 		className: "mf-usage-pop",
-		children: [agents.map((a) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("section", {
-			className: "mf-usage-agent",
-			"aria-label": a.name,
-			children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-				className: "mf-usage-agent-head",
-				children: [
-					/* @__PURE__ */ (0, import_jsx_runtime.jsx)(AgentLogo, {
-						agent: a.agent,
-						size: 22,
-						decorative: true
-					}),
-					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-						className: "mf-usage-agent-name",
-						children: a.name
-					}),
-					a.line && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-						className: "mf-usage-agent-line",
-						children: a.line
-					})
-				]
-			}), a.accounts.map((acct) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-				className: "mf-usage-acct",
-				children: [
-					(acct.name || acct.tag) && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-						className: "mf-usage-acct-head",
-						children: [
-							acct.position && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-								className: "mf-usage-acct-pos",
-								children: acct.position
-							}),
-							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-								className: "mf-usage-acct-name",
-								children: acct.name
-							}),
-							acct.tag && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-								className: "mf-usage-acct-tag",
-								children: acct.tag
-							})
-						]
-					}),
-					acct.bars.map((b) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)(UsageMeter, { bar: b }, b.label)),
-					acct.note && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-						className: "mf-usage-acct-note",
-						children: acct.note
-					})
-				]
-			}, acct.key))]
-		}, a.agent)), ideas && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-			className: "mf-usage-ideas",
-			children: ideas
-		})]
+		children: [
+			agents.map((a) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("section", {
+				className: "mf-usage-agent",
+				"aria-label": a.name,
+				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+					className: "mf-usage-agent-head",
+					children: [
+						/* @__PURE__ */ (0, import_jsx_runtime.jsx)(AgentLogo, {
+							agent: a.agent,
+							size: 22,
+							decorative: true
+						}),
+						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+							className: "mf-usage-agent-name",
+							children: a.name
+						}),
+						a.line && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+							className: "mf-usage-agent-line",
+							children: a.line
+						})
+					]
+				}), a.accounts.map((acct) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+					className: "mf-usage-acct",
+					children: [
+						(acct.name || acct.tag) && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+							className: "mf-usage-acct-head",
+							children: [
+								acct.position && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+									className: "mf-usage-acct-pos",
+									children: acct.position
+								}),
+								/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+									className: "mf-usage-acct-name",
+									children: acct.name
+								}),
+								acct.tag && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+									className: "mf-usage-acct-tag",
+									children: acct.tag
+								})
+							]
+						}),
+						acct.bars.map((b) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)(UsageMeter, { bar: b }, b.label)),
+						acct.note && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+							className: "mf-usage-acct-note",
+							children: acct.note
+						})
+					]
+				}, acct.key))]
+			}, a.agent)),
+			today.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("section", {
+				className: "mf-usage-today",
+				"aria-label": "Today",
+				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+					className: "mf-usage-sec",
+					children: "Today"
+				}), today.map((line) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+					className: "mf-usage-today-line",
+					children: line
+				}, line))]
+			}),
+			ideas && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+				className: "mf-usage-ideas",
+				children: ideas
+			})
+		]
 	});
 }
 function UsageHistoryBody({ usage }) {
@@ -55250,6 +55464,10 @@ function UsageHistoryBody({ usage }) {
 		return [label, t ? "~" + fmtUsd(t.cost || 0) + " · " + fmtTokens((t.in || 0) + (t.out || 0)) + " tokens" : "nothing yet"];
 	});
 	const byAgent = usageProviders(usage).map((p) => [shortAgent(p.name, p.label), "~" + fmtUsd(p.periods?.day?.cost || 0)]);
+	const byAccount = usageProviders(usage).flatMap((p) => (p.accounts?.length || 0) > 1 ? (p.accounts || []).map((a) => {
+		const t = a.periods?.day;
+		return [shortAgent(p.name, p.label) + " · " + (a.label || a.id), t ? "~" + fmtUsd(t.cost || 0) : "nothing yet"];
+	}) : []);
 	const note = yearEstimateNote("year", usage?.year_estimated_before);
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 		className: "mf-usage-pop",
@@ -55259,6 +55477,14 @@ function UsageHistoryBody({ usage }) {
 				className: "mf-usage-sec",
 				children: "Last 24 hours by agent"
 			}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(UsagePopTable, { rows: byAgent })] }),
+			byAccount.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+					className: "mf-usage-sec",
+					children: "Last 24 hours by account"
+				}),
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)(UsagePopTable, { rows: byAccount }),
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)(UsagePopNote, { text: USAGE_NOTE_ACCOUNTS })
+			] }),
 			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(UsagePopNote, { text: plan ? USAGE_NOTE_PLAN : USAGE_NOTE }),
 			note && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(UsagePopNote, { text: note })
 		]
@@ -55287,6 +55513,7 @@ function ScheduledCostBody() {
 function useUsagePopoverFrame({ close }) {
 	const [view, setView] = (0, import_react.useState)("main");
 	const plain = useUsage().data;
+	const rows = useInstances().data;
 	const fresh = useQuery(usageRefreshQuery());
 	const ideasQ = useQuery({
 		queryKey: ["ideas", "usage-line"],
@@ -55297,7 +55524,8 @@ function useUsagePopoverFrame({ close }) {
 	const now = useNow(3e4) / 1e3;
 	const usage = (fresh.data && Array.isArray(fresh.data.providers) ? fresh.data : null) ?? plain ?? null;
 	const at = usageUpdatedAt(usage) ?? (fresh.dataUpdatedAt ? fresh.dataUpdatedAt / 1e3 : null);
-	const agents = usagePopoverModel(usage, now);
+	const agents = usagePopoverModel(usage, now, rows);
+	const today = todayLines(switchesOf(usage ?? plain), now);
 	const status = fresh.isFetching ? "updating…" : updatedWords(at, now);
 	if (view !== "main") return {
 		title: view === "history" ? "Usage history" : "What scheduled runs cost",
@@ -55347,9 +55575,102 @@ function useUsagePopoverFrame({ close }) {
 		],
 		children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(UsagePopoverBody, {
 			agents,
-			ideas: ideasLine(ideasQ.data)
+			ideas: ideasLine(ideasQ.data),
+			today
 		})
 	};
+}
+//#endregion
+//#region src/components/bars/items/usage/UsagePill.tsx
+function mergeSwitchEvent(prev, env, nowMs) {
+	const d = env.data || {};
+	const str = (v) => typeof v === "string" ? v : "";
+	const batch = str(d.batch) || "live:" + str(d.to);
+	const reset = typeof d.reset_at === "number" && Number.isFinite(d.reset_at) && d.reset_at > 0 ? d.reset_at : null;
+	if (prev && prev.batch === batch && nowMs - prev.at * 1e3 < FLASH_MS$2) {
+		const titles = prev.titles.includes(env.session) ? prev.titles : [...prev.titles, env.session].sort();
+		return {
+			...prev,
+			titles,
+			at: nowMs / 1e3,
+			reset_at: prev.reset_at ?? reset
+		};
+	}
+	return {
+		batch,
+		agent: "",
+		at: nowMs / 1e3,
+		from: str(d.from),
+		from_label: str(d.from_label),
+		to: str(d.to),
+		to_label: str(d.to_label) || str(d.to),
+		reset_at: reset,
+		titles: env.session ? [env.session] : []
+	};
+}
+function useSwitchFlash(usage) {
+	const [live, setLive] = (0, import_react.useState)(null);
+	const [, setTick] = (0, import_react.useState)(0);
+	(0, import_react.useEffect)(() => {
+		const ev = window.mindflock?.events;
+		if (!ev) return;
+		return ev.subscribe("session.account_switched", (env) => {
+			if (typeof ev.isReplay === "function" && ev.isReplay(env)) return;
+			setLive((prev) => mergeSwitchEvent(prev, env, Date.now()));
+			queryClient.invalidateQueries({ queryKey: ["usage"] });
+		});
+	}, []);
+	const now = Date.now();
+	const server = switchesOf(usage);
+	let b = flashingBatch(live ? [live] : [], now);
+	const fromServer = flashingBatch(server, now);
+	if (fromServer && (!b || fromServer.batch === b.batch || fromServer.at > b.at)) b = b && fromServer.batch === b.batch ? {
+		...fromServer,
+		titles: [.../* @__PURE__ */ new Set([...fromServer.titles, ...b.titles])].sort()
+	} : fromServer;
+	const endsIn = b ? Math.max(0, b.at * 1e3 + FLASH_MS$2 - now) : 0;
+	(0, import_react.useEffect)(() => {
+		if (!endsIn) return;
+		const t = setTimeout(() => setTick((n) => n + 1), endsIn + 50);
+		return () => clearTimeout(t);
+	}, [endsIn, b?.batch]);
+	return b;
+}
+function UsagePill({ m, flash, nowSec }) {
+	if (flash) return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+		className: "mf-usage-one mf-usage-flash",
+		"data-flash": "switch",
+		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+			name: "swap",
+			size: 12
+		}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: flashWords(flash) })]
+	});
+	if (m.agents.length) return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_jsx_runtime.Fragment, { children: m.agents.map((a, i) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_react.Fragment, { children: [i > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+		className: "mf-usage-sep",
+		"aria-hidden": "true"
+	}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+		className: "mf-usage-one",
+		"data-agent": a.agent,
+		"data-unknown": a.pct == null && !a.allOut ? "true" : void 0,
+		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(AgentLogo, {
+			agent: a.agent,
+			size: 12,
+			decorative: true
+		}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: agentItemText(a, nowSec) })]
+	})] }, a.agent)) });
+	if (!m.cost) return null;
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+		className: "mf-usage-one",
+		"data-agent": m.cost.agent,
+		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(AgentLogo, {
+			agent: m.cost.agent,
+			size: 12,
+			decorative: true
+		}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: m.cost.text })]
+	});
+}
+function pillTitle(m, flash, nowSec) {
+	return flash ? flashTitle(flash, nowSec) : m.title;
 }
 //#endregion
 //#region src/components/bars/items/usage/UsageItem.tsx
@@ -55360,35 +55681,22 @@ function UsageItem({ folded }) {
 	const rows = useInstances().data;
 	const inst = focused ? rows?.find((r) => r.title === focused) : void 0;
 	const now = useNow(6e4) / 1e3;
+	const flash = useSwitchFlash(usage);
 	const m = usageItemModel(usage, {
 		focusedAgent: inst ? inst.provider || inst.program : null,
 		nowSec: now,
-		max: folded === "short" ? 1 : void 0
+		max: folded === "short" ? 1 : void 0,
+		rows
 	});
-	if (!m.agents.length && !m.cost) return null;
+	if (!m.agents.length && !m.cost && !flash) return null;
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(BarButton, {
-		label: m.title,
-		dot: m.dot ? "attn" : void 0,
+		label: pillTitle(m, flash, now),
+		dot: m.dot && !flash ? "attn" : void 0,
 		className: "mf-usage-item",
-		children: m.agents.length ? m.agents.map((a, i) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_react.Fragment, { children: [i > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-			className: "mf-usage-sep",
-			"aria-hidden": "true"
-		}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
-			className: "mf-usage-one",
-			"data-agent": a.agent,
-			children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(AgentLogo, {
-				agent: a.agent,
-				size: 12,
-				decorative: true
-			}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: agentItemText(a, now) })]
-		})] }, a.agent)) : m.cost && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
-			className: "mf-usage-one",
-			"data-agent": m.cost.agent,
-			children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(AgentLogo, {
-				agent: m.cost.agent,
-				size: 12,
-				decorative: true
-			}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: m.cost.text })]
+		children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(UsagePill, {
+			m,
+			flash,
+			nowSec: now
 		})
 	});
 }
@@ -56997,7 +57305,7 @@ var CLASS_DONE = 1;
 var CLASS_WORKING = 2;
 var CLASS_IDLE = 3;
 var CLASS_RESTING = 4;
-var SETTLE_MS$2 = 3e3;
+var SETTLE_MS$1 = 3e3;
 var LEAVE_GRACE_MS = 3e4;
 var NEW_GRACE_MS = 12e4;
 function railClassOf(inst, needsKind) {
@@ -57093,7 +57401,7 @@ function railSortStep(prev, input) {
 	let due = fresh ? null : prev.due;
 	if (!keys.some((k) => want.get(k) !== applied.get(k))) due = null;
 	else {
-		if (due === null) due = now + SETTLE_MS$2;
+		if (due === null) due = now + SETTLE_MS$1;
 		if (now >= due && !frozen) {
 			for (const k of keys) applied.set(k, want.get(k));
 			due = null;
@@ -57413,20 +57721,20 @@ var BLOCKING_KINDS = COUNTED_KINDS;
 function blockingRows(rows) {
 	return rows.filter((r) => BLOCKING_KINDS.includes(r.kind));
 }
-function num$6(v) {
+function num$7(v) {
 	return typeof v === "number" && Number.isFinite(v) && v > 0 ? Math.floor(v) : typeof v === "number" ? 0 : null;
 }
 function todoTally(blocked, resp) {
 	const r = resp && typeof resp === "object" ? resp : {};
 	const b = Math.max(0, Math.floor(Number(blocked) || 0));
-	const mine = num$6(r.needs_you) ?? 0;
-	const all = num$6(r.open) ?? num$6(r.count) ?? 0;
-	const handled = Math.min(all, num$6(r.waiting) ?? 0);
+	const mine = num$7(r.needs_you) ?? 0;
+	const all = num$7(r.open) ?? num$7(r.count) ?? 0;
+	const handled = Math.min(all, num$7(r.waiting) ?? 0);
 	return {
 		needYou: b,
 		blocked: b,
 		mine,
-		toCheck: num$6(r.ready) ?? 0,
+		toCheck: num$7(r.ready) ?? 0,
 		open: all - handled,
 		handled
 	};
@@ -58377,7 +58685,7 @@ function apply$1(dim, name) {
 		if (name) localStorage.setItem(dim.lsKey, name);
 		else localStorage.removeItem(dim.lsKey);
 	} catch {}
-	api("/api/settings", { json: { ui: { [dim.field]: name } } }).catch((e) => toast("Couldn't save the " + dim.field + " for your other devices — " + (e?.message || "the server refused it"), { duration: 8e3 }));
+	api("/api/settings", { json: { ui: { [dim.field]: name } } }).catch((e) => toast("Couldn't save the " + dim.field + " for your other computers — " + (e?.message || "the server refused it"), { duration: 8e3 }));
 	rethemeAll();
 }
 var BIRDS_IN_VIEW = 10;
@@ -59361,7 +59669,7 @@ function finderManyDevices(rows) {
 }
 function finderSub(row, many = false) {
 	return [
-		row.here ? many ? "This device" : "" : row.device,
+		row.here ? many ? "This computer" : "" : row.device,
 		row.branch,
 		row.task
 	].filter(Boolean).join(" · ");
@@ -59379,6 +59687,37 @@ function openSessionFinder() {
 	}
 	usePaletteScope.setState({ scope: "sessions" });
 	if (!open) ui.openDialogFor("palette");
+}
+//#endregion
+//#region src/components/help/helpUi.ts
+var useHelpUi = create((set, get) => ({
+	menuAsk: 0,
+	report: false,
+	about: null,
+	toggleMenu: () => set({ menuAsk: get().menuAsk + 1 }),
+	openReport: () => set({ report: true }),
+	closeReport: () => set({ report: false }),
+	openAbout: (page) => set({ about: page }),
+	closeAbout: () => set({ about: null })
+}));
+function toggleHelpMenu() {
+	if (typeof document !== "undefined" && !document.getElementById("tb-help-btn")) {
+		useUi.getState().openDialogFor("shortcuts");
+		return;
+	}
+	useHelpUi.getState().toggleMenu();
+}
+function openReportProblem() {
+	useHelpUi.getState().openReport();
+}
+var DOCS_ROOT = "https://github.com/MindFlock/MindFlock/tree/main/docs";
+var DOCS_FILE = "https://github.com/MindFlock/MindFlock/blob/main/docs/";
+function docsUrl(file) {
+	return file ? DOCS_FILE + file : DOCS_ROOT;
+}
+function openInBrowser(url) {
+	if (typeof window === "undefined") return;
+	window.open(url, "_blank", "noopener,noreferrer");
 }
 //#endregion
 //#region src/lib/keymap.ts
@@ -59939,7 +60278,7 @@ var KEYMAP = [
 		help: [
 			"Navigation",
 			"/",
-			"The top box, to find a session — by name, branch, task or device"
+			"The top box, to find a session — by name, branch, task or computer"
 		],
 		when: () => {
 			if (isEditingTarget(document.activeElement)) return false;
@@ -59949,16 +60288,32 @@ var KEYMAP = [
 		run: () => openSessionFinder()
 	},
 	{
-		key: "?",
-		shift: "any",
+		key: "/",
+		mod: true,
 		id: "sheet",
 		help: [
 			"Navigation",
-			"?",
-			"This shortcut sheet"
+			"Ctrl+/ / ?",
+			"This shortcut sheet (? only when no terminal or text field has the keyboard)"
 		],
-		when: () => !isEditingTarget(document.activeElement) && !skyOwnsSheet(),
 		run: () => _host?.toggleShortcuts()
+	},
+	{
+		key: "?",
+		shift: "any",
+		aliasOf: "sheet",
+		when: () => !typingTarget(document.activeElement) && !terminalFocused() && !skyOwnsSheet(),
+		run: () => _host?.toggleShortcuts()
+	},
+	{
+		key: "F1",
+		id: "help",
+		help: [
+			"Navigation",
+			"F1",
+			"Help: shortcuts, the docs, what's new, report a problem, about this page"
+		],
+		run: () => toggleHelpMenu()
 	},
 	{
 		key: ",",
@@ -62078,7 +62433,7 @@ function rowFailure(inst) {
 	return f && f.text ? f : null;
 }
 function routeActionError(err, device) {
-	const where = device || "that device";
+	const where = device || "that computer";
 	if (err instanceof ApiError) {
 		const body = err.body && typeof err.body === "object" ? err.body : {};
 		if (err.status === 0 || err.status === 502 || err.status === 504) return "Couldn't reach " + where + ": it isn't answering. Try again when it's back";
@@ -62193,7 +62548,7 @@ var askArm = {
 //#endregion
 //#region src/lib/ask.ts
 var EVENT_ASK_GRACE_MS = 8e3;
-var num$5 = (v) => typeof v === "number" && Number.isFinite(v) ? v : Number(v) || 0;
+var num$6 = (v) => typeof v === "number" && Number.isFinite(v) ? v : Number(v) || 0;
 var strOrNull = (v) => typeof v === "string" && v.trim() ? v.trim() : null;
 function normAsking(v) {
 	if (!v || typeof v !== "object") return null;
@@ -62203,7 +62558,7 @@ function normAsking(v) {
 	return {
 		kind,
 		text: strOrNull(o.text),
-		ts: num$5(o.ts),
+		ts: num$6(o.ts),
 		dialog_id: strOrNull(o.dialog_id),
 		parsed: o.parsed === true,
 		source: strOrNull(o.source),
@@ -62219,7 +62574,7 @@ function askingOf(inst, activity = effectiveActivity(inst)) {
 		return {
 			kind: "dialog",
 			text: null,
-			ts: num$5(inst.activity_since),
+			ts: num$6(inst.activity_since),
 			dialog_id: null,
 			parsed: false,
 			source: null
@@ -62258,7 +62613,7 @@ function askQueue(instances, waiting, events, opts = {}) {
 	};
 	for (const w of waiting || []) {
 		if (w.kind !== "question" || !w.title || out.has(w.title) || movedOn(w.title)) continue;
-		const ts = num$5(w.since);
+		const ts = num$6(w.since);
 		out.set(w.title, {
 			title: w.title,
 			kind: "question",
@@ -63485,7 +63840,7 @@ function inScope(title, scope, byTitle) {
 }
 function scopeWords(scope) {
 	if (!scope) return "";
-	const dev = scope.device === void 0 ? "" : scope.device || "this device";
+	const dev = scope.device === void 0 ? "" : scope.device || "this computer";
 	if (scope.repo && dev) return "Only " + scope.repo + " on " + dev;
 	if (scope.repo) return "Only " + scope.repo;
 	return dev ? "Only " + dev : "";
@@ -64536,7 +64891,7 @@ function unattendedCard(w, inst) {
 			op: null,
 			why: "Open the session it left to see what happened",
 			opens: true
-		} : off("Run it now", "Nothing to run again from here — its start is on " + (u?.device || "the device it ran on")),
+		} : off("Run it now", "Nothing to run again from here — its start is on " + (u?.device || "the computer it ran on")),
 		reject: dismiss ? {
 			label: "Dismiss",
 			op: {
@@ -65396,7 +65751,7 @@ function withPresence(card, presence, where) {
 		return out;
 	}
 	if (presence === "away") {
-		const dev = deviceOfTitle(card.title) || "another device";
+		const dev = deviceOfTitle(card.title) || "another computer";
 		const why = dev + " isn't answering — open it on " + dev;
 		const offIfNeeded = (a) => needsSession(a.op) ? off(a.label, why) : a;
 		out.approve = offIfNeeded(card.approve);
@@ -68108,19 +68463,19 @@ function MovedHint({ id, onOpen, className }) {
 }
 //#endregion
 //#region src/lib/devicesAnywhere.ts
-var ANYWHERE_LABEL = "Reach my devices from anywhere (no Tailscale needed)";
-var ANYWHERE_HINT = "Your computers find each other through a private, encrypted tunnel and your own GitHub (a private repo holds their addresses, encrypted with your devices' key). Nothing to install or sign up for. Tailscale, when it's there, is still used first. New — off by default.";
+var ANYWHERE_LABEL = "Reach my computers from anywhere (no Tailscale needed)";
+var ANYWHERE_HINT = "Your computers find each other through a private, encrypted tunnel and your own GitHub (a private repo holds their addresses, encrypted with your computers' key). Nothing to install or sign up for. Tailscale, when it's there, is still used first. New — off by default.";
 var FAR_ADD_LABEL = "It isn't on my network";
 var FAR_ADD_HINT = "For a computer without Tailscale, anywhere: a long one-time code it pastes. Works through this computer's private tunnel.";
-var FAR_TURN_ON_TITLE = "Turn on “Reach my devices from anywhere” here?";
-var FAR_TURN_ON_BODY = "The new computer reaches this one through a private, encrypted tunnel (Cloudflare carries it but can't read it). It stays on afterwards so your devices keep finding each other — turn it off any time under the switch above.";
-var FAR_REACHABLE_LABEL = "Let my devices reach this computer from anywhere";
-var FAR_REACHABLE_HINT = "Turns on “Reach my devices from anywhere” on this computer — needed unless both computers use Tailscale. Leave it ticked unless you know you don't want it.";
+var FAR_TURN_ON_TITLE = "Turn on “Reach my computers from anywhere” here?";
+var FAR_TURN_ON_BODY = "The new computer reaches this one through a private, encrypted tunnel (Cloudflare carries it but can't read it). It stays on afterwards so your computers keep finding each other — turn it off any time under the switch above.";
+var FAR_REACHABLE_LABEL = "Let my computers reach this computer from anywhere";
+var FAR_REACHABLE_HINT = "Turns on “Reach my computers from anywhere” on this computer — needed unless both computers use Tailscale. Leave it ticked unless you know you don't want it.";
 var FAR_CONFIRM_TITLE = "Only join if this code came from your own computer.";
 function farConfirmBody(c, reach) {
 	const parts = [c.text, c.safety_text];
 	if (c.leave_text) parts.push(c.leave_text);
-	if (reach) parts.push("It also turns on remote control and “Reach my devices from anywhere” here.");
+	if (reach) parts.push("It also turns on remote control and “Reach my computers from anywhere” here.");
 	return parts.filter(Boolean).join(" ");
 }
 function farConfirmLabel(c) {
@@ -68143,7 +68498,7 @@ function anywhereLine(st) {
 	if (!st) return "";
 	if (!st.on) return "Off";
 	const n = st.via_tunnel?.length || 0;
-	if (st.state === "on" && n > 0) return `${st.text} · ${n === 1 ? "1 device" : `${n} devices`} reached this way`;
+	if (st.state === "on" && n > 0) return `${st.text} · ${n === 1 ? "1 computer" : `${n} computers`} reached this way`;
 	return st.text;
 }
 function anywhereWarn(st) {
@@ -68176,7 +68531,7 @@ function liveInvite(st, nowSec = Date.now() / 1e3) {
 	return live.length ? live.reduce((a, b) => b.expires_at > a.expires_at ? b : a) : null;
 }
 function memberStatus(m, selfVersion, selfCommit = "") {
-	if (m.self) return "this device";
+	if (m.self) return "this computer";
 	if (m.error) return m.error;
 	if (!m.reachable) return m.reason || (m.last_seen ? "offline · last seen " + relTime(m.last_seen) : "offline");
 	if (!m.same_fleet) return "hasn't picked up the change yet";
@@ -68225,7 +68580,7 @@ function updateAllLine(members, latest) {
 	if (!behind.length) return "";
 	const updatable = behind.filter((m) => !memberUpdateBlocker(m));
 	const n = behind.length;
-	let line = "MindFlock v" + latest + " is out — " + n + " of your devices " + (n === 1 ? "is" : "are") + " behind.";
+	let line = "MindFlock v" + latest + " is out — " + n + " of your computers " + (n === 1 ? "is" : "are") + " behind.";
 	if (updatable.length < n) line += " " + (n - updatable.length) + " can't be updated from here (see " + (n - updatable.length === 1 ? "its row" : "their rows") + ").";
 	return line;
 }
@@ -68240,17 +68595,17 @@ var ROLLOUT_STEP_WORDS = {
 	not_started: "not started"
 };
 function rolloutRowText(r) {
-	const name = (r.host || r.key) + (r.self ? " (this device)" : "");
+	const name = (r.host || r.key) + (r.self ? " (this computer)" : "");
 	const word = ROLLOUT_STEP_WORDS[r.step] || r.step;
 	return name + ": " + word + (r.detail ? " — " + r.detail : "");
 }
 function rolloutLine(u) {
 	if (!u || u.state === "idle") return "";
 	const v = "v" + (u.version || u.tag.replace(/^v/i, ""));
-	if (u.state === "running") return "Updating your devices to " + v + ", one at a time…";
-	if (u.state === "halted") return "Stopped updating your devices: " + (u.error || "a device failed") + ".";
+	if (u.state === "running") return "Updating your computers to " + v + ", one at a time…";
+	if (u.state === "halted") return "Stopped updating your computers: " + (u.error || "a computer failed") + ".";
 	const skipped = (u.members || []).filter((r) => r.step === "skipped").length;
-	return "Your devices are on " + v + (skipped ? " — " + skipped + " skipped (see below)." : ".");
+	return "Your computers are on " + v + (skipped ? " — " + skipped + " skipped (see below)." : ".");
 }
 function updateToastWanted(data, desktop) {
 	if (!desktop) return true;
@@ -68263,11 +68618,11 @@ function updateNote(data) {
 	if (!latest) return null;
 	const behind = Array.isArray(d.behind) ? d.behind : [];
 	const count = Number(d.count) || behind.length + (d.here ? 1 : 0);
-	const text = String(d.detail || "") || "MindFlock v" + latest + " is out" + (behind.length ? " — " + count + " of your devices are behind" : "");
+	const text = String(d.detail || "") || "MindFlock v" + latest + " is out" + (behind.length ? " — " + count + " of your computers are behind" : "");
 	if (behind.length) return {
 		text,
 		screen: "devices",
-		toast: text + " — Update them in Settings → Your devices"
+		toast: text + " — Update them in Settings → Your computers"
 	};
 	return {
 		text,
@@ -68283,7 +68638,7 @@ function candidateBlocker(c) {
 function candidateNote(c) {
 	const bits = [];
 	if (c.version) bits.push(c.version);
-	if (c.in_fleet && !c.same_fleet) bits.push("already one of another set of devices");
+	if (c.in_fleet && !c.same_fleet) bits.push("already one of another set of computers");
 	if (c.has_token) bits.push("paired");
 	return bits.join(" · ");
 }
@@ -68338,10 +68693,10 @@ function pinChoices(sync) {
 function sentence(s) {
 	return s ? s[0].toUpperCase() + s.slice(1) : s;
 }
-var SYNC_PAUSED_NOTE = "Settings sync paused on this device — its settings look reset, so nothing was sent. Choose what to keep in Settings → Your devices.";
+var SYNC_PAUSED_NOTE = "Settings sync paused on this computer — its settings look reset, so nothing was sent. Choose what to keep in Settings → Your computers.";
 function deviceEventNote(event, data) {
 	const d = data || {};
-	const host = String(d.host || d.device || "A device");
+	const host = String(d.host || d.device || "A computer");
 	const code = String(d.code || "");
 	switch (event) {
 		case "device.join_requested": {
@@ -68349,7 +68704,7 @@ function deviceEventNote(event, data) {
 			return {
 				text: String(d.detail || "") || host + " wants to join" + (code ? " · code " + code : ""),
 				cls: "n-warn",
-				toast: host + " wants to join your devices" + (via ? " (asked " + via + ")" : "") + (code ? " — code " + code : "")
+				toast: host + " wants to join your computers" + (via ? " (asked " + via + ")" : "") + (code ? " — code " + code : "")
 			};
 		}
 		case "device.joined": {
@@ -68357,24 +68712,24 @@ function deviceEventNote(event, data) {
 			if (d.via) {
 				const via = String(d.via);
 				return {
-					text: /^joined /.test(detail) ? "This device " + detail : /^added /.test(detail) ? "This device was " + detail : detail || "This device joined " + via + "'s devices",
+					text: /^joined /.test(detail) ? "This computer " + detail : /^added /.test(detail) ? "This computer was " + detail : detail || "This computer joined " + via + "'s computers",
 					cls: "n-done",
 					toast: ""
 				};
 			}
 			return {
-				text: detail || host + " joined your devices",
+				text: detail || host + " joined your computers",
 				cls: "n-done",
-				toast: host + " joined your devices"
+				toast: host + " joined your computers"
 			};
 		}
 		case "device.removed": return {
-			text: sentence(String(d.detail || "")) || host + " is no longer one of your devices",
+			text: sentence(String(d.detail || "")) || host + " is no longer one of your computers",
 			cls: "n-info",
 			toast: ""
 		};
 		case "device.pair_unfinished": {
-			const text = String(d.detail || "") || "A pairing code was used but the join didn't finish. If that wasn't you, change your devices' key now.";
+			const text = String(d.detail || "") || "A pairing code was used but the join didn't finish. If that wasn't you, change your computers' key now.";
 			return {
 				text,
 				cls: "n-warn",
@@ -68425,15 +68780,15 @@ function pasteJoinBody(text, candidates, openFor) {
 }
 function admitToast(name, ok, syncError) {
 	const err = typeof syncError === "string" ? syncError.trim() : "";
-	return err ? name + " is one of your devices, but settings sync didn't start here: " + err : ok;
+	return err ? name + " is one of your computers, but settings sync didn't start here: " + err : ok;
 }
 function tailnetAdvice(host) {
-	return "If " + (host || "it") + " was lost or stolen, also remove it from your tailnet in the Tailscale admin console — that cuts it off everywhere at once, even from devices that are offline now.";
+	return "If " + (host || "it") + " was lost or stolen, also remove it from your tailnet in the Tailscale admin console — that cuts it off everywhere at once, even from computers that are offline now.";
 }
 function removeConfirmText(host) {
-	return host + " stops getting settings sync, sign-in and ticket claims from your other devices: every device still with you gets a new device key (one that's offline right now gets it when it's back). Its own sessions and settings stay on it. " + tailnetAdvice(host);
+	return host + " stops getting settings sync, sign-in and ticket claims from your other computers: every computer still with you gets a new key (one that's offline right now gets it when it's back). Its own sessions and settings stay on it. " + tailnetAdvice(host);
 }
-var ROTATE_TOKENS_LABEL = "Also replace every device's access token (do this if it was lost or stolen — your phone will need to scan the QR again)";
+var ROTATE_TOKENS_LABEL = "Also replace every computer's access token (do this if it was lost or stolen — your phone will need to scan the QR again)";
 function removedToast$1(host, r, rotateAsked) {
 	const bits = ["Removed " + host];
 	const missed = r?.missed || [];
@@ -68474,13 +68829,13 @@ function isLeave(r) {
 }
 function removalLines(st, nowSec = Date.now() / 1e3) {
 	const me = st?.self?.key || "";
-	const hostOf = (key, fallback) => key === me ? "this device" : st?.members?.find((m) => m.key === key)?.host || st?.removed?.find((r) => r.key === key)?.host || fallback || key;
+	const hostOf = (key, fallback) => key === me ? "this computer" : st?.members?.find((m) => m.key === key)?.host || st?.removed?.find((r) => r.key === key)?.host || fallback || key;
 	return (st?.removed || []).filter((r) => r && r.key && r.removed_by && r.removed_by !== me && !isLeave(r)).map((r) => ({
 		r,
 		at: Number(r.removed_at ?? r.at ?? 0)
 	})).filter(({ at }) => Number.isFinite(at) && at > 0 && nowSec - at < REMOVED_SHOWN_S).sort((a, b) => b.at - a.at).map(({ r, at }) => {
 		const by = hostOf(r.removed_by, r.removed_by_host);
-		const what = r.key === me ? "this device" : r.host || r.key;
+		const what = r.key === me ? "this computer" : r.host || r.key;
 		const when = clockTime(at, nowSec);
 		return {
 			key: r.key,
@@ -68497,25 +68852,25 @@ function leftLines(st, nowSec = Date.now() / 1e3) {
 		const when = clockTime(at, nowSec);
 		return {
 			key: r.key,
-			text: (r.host || r.key) + " left your devices" + (when.includes(",") ? " on " : " at ") + when
+			text: (r.host || r.key) + " left your computers" + (when.includes(",") ? " on " : " at ") + when
 		};
 	});
 }
 function readmittedLines(st) {
 	const me = st?.self?.key || "";
-	const hostOf = (key, fallback) => key === me ? "this device" : st?.members?.find((m) => m.key === key)?.host || fallback || key;
+	const hostOf = (key, fallback) => key === me ? "this computer" : st?.members?.find((m) => m.key === key)?.host || fallback || key;
 	return (st?.readmitted_elsewhere || []).filter((r) => r && r.key).map((r) => {
 		const host = r.host || r.key;
-		const by = r.by ? hostOf(r.by, r.by_host) : "another of your devices";
+		const by = r.by ? hostOf(r.by, r.by_host) : "another of your computers";
 		return {
 			key: r.key,
 			host,
-			text: host + " was added back on " + by + ", but it's still removed on this device — it gets no settings sync, sign-in or ticket claims from here until you allow it."
+			text: host + " was added back on " + by + ", but it's still removed on this computer — it gets no settings sync, sign-in or ticket claims from here until you allow it."
 		};
 	});
 }
 function keyConflicts(members) {
-	return (members || []).filter((m) => !m.self && (m.key_conflict === true || /different key for your devices/i.test(m.error || "")));
+	return (members || []).filter((m) => !m.self && (m.key_conflict === true || /different key for your (devices|computers)/i.test(m.error || "")));
 }
 function rotatedToast(r) {
 	const rekeyed = r?.rekeyed || r?.fleet?.rekeyed || [];
@@ -68523,8 +68878,8 @@ function rotatedToast(r) {
 	const rotated = r?.rotated || r?.fleet?.rotated;
 	const failed = r?.rotate_failed || r?.fleet?.rotate_failed || [];
 	const bits = ["Access token regenerated — scan the QR again on your phone; other browsers sign in again"];
-	if (rekeyed.length) bits.push("new device key sent to " + rekeyed.join(", "));
-	if (missed.length) bits.push(missed.join(", ") + (missed.length > 1 ? " get" : " gets") + " the new device key when back online");
+	if (rekeyed.length) bits.push("new key sent to " + rekeyed.join(", "));
+	if (missed.length) bits.push(missed.join(", ") + (missed.length > 1 ? " get" : " gets") + " the new key when back online");
 	if (rotated) {
 		if (rotated.length) bits.push("access token replaced on " + rotated.join(", "));
 		const byHand = [...failed, ...missed.filter((k) => !failed.includes(k))];
@@ -68536,11 +68891,11 @@ function rotatedToast(r) {
 var SYNC_RESUME = {
 	theirs: {
 		keep: "theirs",
-		label: "Use my other devices' settings"
+		label: "Use my other computers' settings"
 	},
 	mine: {
 		keep: "mine",
-		label: "Keep this device's"
+		label: "Keep this computer's"
 	}
 };
 function automationLine(members) {
@@ -68553,13 +68908,13 @@ function automationLine(members) {
 	if (here) return {
 		runner,
 		here,
-		text: "This device runs PR review and issue handling for all your devices. To move them, choose Run here in Settings → Your devices on the device that should run them.",
+		text: "This computer runs PR review and issue handling for all your computers. To move them, choose Run here in Settings → Your computers on the computer that should run them.",
 		canMove: false
 	};
 	if (runner) return {
 		runner,
 		here,
-		text: (runner.host || runner.key) + " runs PR review and issue handling for all your devices — your repos and ticket sources are shared, but only one device reviews PRs and picks up issues.",
+		text: (runner.host || runner.key) + " runs PR review and issue handling for all your computers — your repos and ticket sources are shared, but only one computer reviews PRs and picks up issues.",
 		canMove: true
 	};
 	return {
@@ -68574,7 +68929,7 @@ function automationHint(members) {
 	if (known.length < 2) return "";
 	const on = known.filter((m) => m.automation);
 	if (on.length === 1) return "";
-	if (!on.length) return "None of your devices runs PR review and issue handling — choose Run here on the one that should.";
+	if (!on.length) return "None of your computers runs PR review and issue handling — choose Run here on the one that should.";
 	return on.map((m) => m.host || m.key).join(" and ") + " all run PR review and issue handling, so the same PRs get reviewed more than once — choose Run here on the one that should keep it.";
 }
 function unpinReplaces(path, sync) {
@@ -68583,7 +68938,7 @@ function unpinReplaces(path, sync) {
 	const id = path.slice(hash + 1);
 	const from = sync?.joined_from || "";
 	const leader = sync?.separate?.[path] || (from ? sync?.devices?.find((d) => d.key === from)?.label || from : "");
-	return "This replaces this device's “" + id + "” (and its token) with " + (leader ? leader + "'s" : "the one your other devices have under that id") + ". To keep both, give one of them a different id in Settings → Tickets instead.";
+	return "This replaces this computer's “" + id + "” (and its token) with " + (leader ? leader + "'s" : "the one your other computers have under that id") + ". To keep both, give one of them a different id in Settings → Tickets instead.";
 }
 function routeCode(text) {
 	const t = (text || "").trim().slice(0, 4096);
@@ -68631,19 +68986,19 @@ function thisDeviceLine(st) {
 	const name = st.self.host || st.self.key;
 	const port = st.self.port || 8765;
 	const where = st.self.ip ? st.self.ip + ":" + port : "port " + port;
-	if (st.self_reachable === false) return name + " only listens on this computer (127.0.0.1) — your other devices and your phone can't reach it.";
+	if (st.self_reachable === false) return name + " only listens on this computer (127.0.0.1) — your other computers and your phone can't reach it.";
 	const gate = " · access gate " + (st.gate_on ? "on" : "off");
 	const why = BIND_ALL_WHY[st.bind || ""];
 	if (why) return name + " listens on every interface (port " + port + ", " + why + ") — your LAN can reach it too, not only your tailnet" + gate;
 	return name + " listens on your tailnet (" + where + ")" + gate;
 }
-var MAKE_REACHABLE_TEXT = "MindFlock restarts listening on your tailnet (Tailscale mode) with the access gate on — your other devices and your phone can reach it, nothing else can without the access token. This browser stays signed in.";
+var MAKE_REACHABLE_TEXT = "MindFlock restarts listening on your tailnet (Tailscale mode) with the access gate on — your other computers and your phone can reach it, nothing else can without the access token. This browser stays signed in.";
 function matchText(match) {
 	if (!match) return "";
 	const bits = [];
 	if (match.reachable) bits.push("reachable on Tailscale");
 	if (match.shared_link) bits.push("phone link “" + match.shared_link + "”");
-	return bits.length ? "Match your other devices: " + bits.join(" + ") : "";
+	return bits.length ? "Match your other computers: " + bits.join(" + ") : "";
 }
 function phoneLinkLine(pl) {
 	if (!pl || !pl.name) return null;
@@ -68652,7 +69007,7 @@ function phoneLinkLine(pl) {
 	const off = pl.hosts.filter((h) => h.state === "off").map((h) => (h.host || h.key) + " not hosting");
 	const unknown = pl.hosts.filter((h) => h.state === "unknown").map((h) => (h.host || h.key) + " ?");
 	const parts = [
-		hosting.length ? "hosted by " + hosting.join(", ") : "no device hosts it yet",
+		hosting.length ? "hosted by " + hosting.join(", ") : "no computer hosts it yet",
 		...waiting,
 		...off,
 		...unknown
@@ -68670,7 +69025,7 @@ function admitLine(a) {
 	}
 	if (a.state !== "unreachable_joiner") return "";
 	const h = a.host || a.device;
-	return "Joined, but " + h + " isn't reachable from here" + (a.reason ? " — " + a.reason : "") + ". On " + h + ": Settings → Your devices → Make reachable.";
+	return "Joined, but " + h + " isn't reachable from here" + (a.reason ? " — " + a.reason : "") + ". On " + h + ": Settings → Your computers → Make reachable.";
 }
 function joinedToast(j) {
 	const host = j.host || j.device;
@@ -68679,11 +69034,11 @@ function joinedToast(j) {
 		offerReach: false
 	};
 	if (j.self_reachable === false) return {
-		text: "Joined " + host + " — but your other devices can't reach this one yet. Click to make it reachable.",
+		text: "Joined " + host + " — but your other computers can't reach this one yet. Click to make it reachable.",
 		offerReach: true
 	};
 	return {
-		text: "Joined " + host + " — your settings now follow your other devices",
+		text: "Joined " + host + " — your settings now follow your other computers",
 		offerReach: false
 	};
 }
@@ -68694,19 +69049,19 @@ function requestNote(r) {
 }
 function sidebarDeviceNote(d, sessions) {
 	if (!d.reachable) return {
-		note: "MindFlock not reachable on that device",
+		note: "MindFlock not reachable on that computer",
 		action: null
 	};
 	if (!d.member && (d.fleet_proto || 0) >= 1) return {
-		note: "Not one of your devices yet" + (!d.remote_control ? " — joining turns remote control on" : ""),
+		note: "Not one of your computers yet" + (!d.remote_control ? " — joining turns remote control on" : ""),
 		action: "add"
 	};
 	if (!d.remote_control) return {
-		note: "remote control is off on that device",
+		note: "remote control is off on that computer",
 		action: null
 	};
 	if (d.needs_token) return {
-		note: "needs that device's access token",
+		note: "needs that computer's access token",
 		action: "connect"
 	};
 	if (d.error) return {
@@ -68730,7 +69085,7 @@ function approvableRequest(event, data) {
 		id,
 		via: String(data.via || ""),
 		code: String(data.code || ""),
-		host: String(data.host || data.device || "A device")
+		host: String(data.host || data.device || "A computer")
 	};
 }
 //#endregion
@@ -69250,7 +69605,7 @@ var RELEASES = [
 			},
 			{
 				title: "Your Mac's memory and CPU",
-				body: "A Mac now measures its memory and CPU use, so its gauges show real numbers. The Mem popover and Settings, Your devices list your other devices with cores, CPU and free memory, without opening one of their sessions."
+				body: "A Mac now measures its memory and CPU use, so its gauges show real numbers. The Mem popover and Settings, Your computers list your other computers with cores, CPU and free memory, without opening one of their sessions."
 			}
 		]
 	},
@@ -69265,8 +69620,8 @@ var RELEASES = [
 				body: "A scheduled or automatic run that doesn't succeed, or an agent that turns out to be signed out, now tells you: in the bell, in Needs you and on your phone. An agent that can't start for a reason outside its task tries again by itself, and its row has a Try again button."
 			},
 			{
-				title: "Routes on your other devices",
-				body: "A route waiting on another of your devices can be moved on from this one: Retry, Skip and the other answers on its card work from here."
+				title: "Routes on your other computers",
+				body: "A route waiting on another of your computers can be moved on from this one: Retry, Skip and the other answers on its card work from here."
 			},
 			{
 				title: "MindFlock watches its own memory",
@@ -69282,11 +69637,11 @@ var RELEASES = [
 		version: "0.20.0",
 		date: "2026-12-15",
 		big: true,
-		headline: "Sessions on your other devices, and a calmer window",
+		headline: "Sessions on your other computers, and a calmer window",
 		features: [
 			{
-				title: "Your other devices",
-				body: "With more than one device linked, New has a Runs on choice, and a session can move to another device with its branch and its task. A move that is under way says so on the row and can be cancelled until the copy there has started."
+				title: "Your other computers",
+				body: "With more than one computer linked, New has a Runs on choice, and a session can move to another computer with its branch and its task. A move that is under way says so on the row and can be cancelled until the copy there has started."
 			},
 			{
 				title: "One door for what needs you",
@@ -69510,7 +69865,7 @@ var RELEASES = [
 		version: "0.14.38",
 		date: "2026-11-30",
 		big: false,
-		headline: "Pick the model, make a folder from your phone, and reach your other devices.",
+		headline: "Pick the model, make a folder from your phone, and reach your other computers.",
 		features: [
 			{
 				title: "Choose a model when you start a session",
@@ -69521,12 +69876,12 @@ var RELEASES = [
 				body: "Starting a session on your phone, the folder list now has New folder…: type a name, pick where it goes, and the session starts in it with a fresh git repo."
 			},
 			{
-				title: "Workers on every prompt, on any of your devices",
-				body: "Turn Workers on every prompt on or off for a session running on another of your devices, from the same picker, menu and Alt+Shift+G as your own."
+				title: "Workers on every prompt, on any of your computers",
+				body: "Turn Workers on every prompt on or off for a session running on another of your computers, from the same picker, menu and Alt+Shift+G as your own."
 			},
 			{
-				title: "That device's memory and usage",
-				body: "Click a session on another of your devices and the sidebar's Memory and Usage rows show that device's numbers, named for it. Click one of yours to get this machine's back."
+				title: "That computer's memory and usage",
+				body: "Click a session on another of your computers and the sidebar's Memory and Usage rows show that computer's numbers, named for it. Click one of yours to get this machine's back."
 			}
 		]
 	},
@@ -69944,7 +70299,7 @@ async function approveJoinRequest(r) {
 			via: r.via || "",
 			code: r.code || ""
 		} });
-		toast((r.host || "The device") + " is joining your devices" + (res?.sync_error ? " — but settings sync didn't start here: " + res.sync_error : ""), { duration: 6e3 });
+		toast((r.host || "The computer") + " is joining your computers" + (res?.sync_error ? " — but settings sync didn't start here: " + res.sync_error : ""), { duration: 6e3 });
 		return true;
 	} catch (e) {
 		toast(e instanceof Error ? e.message : String(e), { duration: 6e3 });
@@ -70860,7 +71215,7 @@ function NotificationsBell() {
 			setOpen(false);
 		}
 	};
-	const rowName = (n) => n.device && !n.session ? "Devices" : n.peer && !n.session ? "People" : n.settings && !n.session ? "Updates" : n.template && !n.session ? "Schedule" : n.run && !n.session ? runLookups.name(n.run) || "Team run" : n.verify ? verifyNotifTitle(n, n.name || windowName(n.session)) : (slotNumber(n.session) ? "[" + slotNumber(n.session) + "] " : "") + (n.session ? windowName(n.session) : n.name || "—");
+	const rowName = (n) => n.device && !n.session ? "Computers" : n.peer && !n.session ? "People" : n.settings && !n.session ? "Updates" : n.template && !n.session ? "Schedule" : n.run && !n.session ? runLookups.name(n.run) || "Team run" : n.verify ? verifyNotifTitle(n, n.name || windowName(n.session)) : (slotNumber(n.session) ? "[" + slotNumber(n.session) + "] " : "") + (n.session ? windowName(n.session) : n.name || "—");
 	const openRow = (n) => {
 		if (n.lead) {
 			setOpen(false);
@@ -72208,7 +72563,7 @@ function pushFailedNote(session, data) {
 var BIRD_TITLE = "Your first bird is flying";
 var GOT_IT = "Got it";
 var SHOW_ME_AROUND = "Show me around (1 min)";
-var ONLY_TOUR = "This is the only tour. Every page has “About this page” at its bottom right.";
+var ONLY_TOUR = "This is the only tour. Every page has “About this page” at the right end of the lower bar.";
 var SHOW_WELCOME_AGAIN = "Show the welcome again";
 function landingLine(agent, title) {
 	return `${agent} is working on ${title}. Keep working: Needs you tells you when it wants you.`;
@@ -72942,7 +73297,7 @@ var SKETCHES = {
 		]
 	}),
 	saved: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(Sketch, {
-		label: "Three places: this browser for the layout, every device for saved routes, this machine for running routes",
+		label: "Three places: this browser for the layout, every computer for saved routes, this machine for running routes",
 		children: [
 			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("rect", {
 				className: "sg-pane",
@@ -73296,8 +73651,8 @@ var WORDS = {
 		/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", { children: "Drag the lane by its head like a route; Tidy puts it back." })
 	] }),
 	saved: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
-		/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("b", { children: "The layout" }), " — where each route sits, its sizes, the Incoming work lane's spot, the tool — is kept per device, in this browser."] }),
-		/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("b", { children: "Saved routes" }), " live on the server and are synced across your devices, like templates."] }),
+		/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("b", { children: "The layout" }), " — where each route sits, its sizes, the Incoming work lane's spot, the tool — is kept per computer, in this browser."] }),
+		/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("b", { children: "Saved routes" }), " live on the server and are synced across your computers, like templates."] }),
 		/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("b", { children: "Running routes" }), " — the stops a session is running and where the bird is — stay on the machine that runs them, never synced."] })
 	] })
 };
@@ -73508,7 +73863,7 @@ function tileStatus(inst, ss, opts = {}) {
 		tip: ss.hint || "",
 		body: "moving"
 	});
-	if (inst.handoff?.receiving) return make("st-waiting", "Moving here from " + (clean(inst.handoff.from) || "another device") + "…", {
+	if (inst.handoff?.receiving) return make("st-waiting", "Moving here from " + (clean(inst.handoff.from) || "another computer") + "…", {
 		word: "Moving",
 		body: "moving"
 	});
@@ -74864,7 +75219,7 @@ function buildPaletteActions({ config, host, extensions }) {
 	acts.push({
 		label: "Find a session…",
 		hint: "/",
-		keywords: "search filter switch jump go to session name branch task device",
+		keywords: "search filter switch jump go to session name branch task computer device",
 		keepOpen: true,
 		run: () => usePaletteScope.setState({ scope: "sessions" })
 	});
@@ -75067,8 +75422,9 @@ function buildPaletteActions({ config, host, extensions }) {
 		run: () => openFeedback()
 	});
 	acts.push({
-		label: "Your devices",
+		label: "Your computers",
 		hint: "add a computer you own, or join one; settings sync",
+		keywords: "your devices device devices this device add a device computers",
 		run: () => openSettings("devices")
 	});
 	acts.push({
@@ -79361,7 +79717,7 @@ async function submitDraft(title, name, say) {
 	}
 }
 var SPOKE_LEAD_MS = 2e3;
-var movingStopLine = (name, words) => name + " is moving to another device — " + (words ? "“" + words + "” not typed" : "nothing typed") + "; say it again once the move is done";
+var movingStopLine = (name, words) => name + " is moving to another computer — " + (words ? "“" + words + "” not typed" : "nothing typed") + "; say it again once the move is done";
 var dialogStopLine = (name, words) => name + " asked something — " + (words ? "“" + words + "” not typed" : "nothing more typed") + "; the words before it stay";
 var LiveDictation = class {
 	target;
@@ -80155,7 +80511,7 @@ var ROUTE_KINDS = /* @__PURE__ */ new Set([
 	"commands",
 	"assistant"
 ]);
-var PENDING_MS$1 = 3e4;
+var PENDING_MS$2 = 3e4;
 var PendingChoice = class {
 	now;
 	held = null;
@@ -80163,7 +80519,7 @@ var PendingChoice = class {
 		this.now = now;
 	}
 	take() {
-		if (this.held && this.now() - this.held.at > PENDING_MS$1) this.held = null;
+		if (this.held && this.now() - this.held.at > PENDING_MS$2) this.held = null;
 		return this.held ? this.held.data : null;
 	}
 	keep(r) {
@@ -82799,7 +83155,7 @@ var select$1 = (key, label, options, get, set) => ({
 	value: get,
 	set
 });
-var num$4 = (key, label, min, max, get, set) => ({
+var num$5 = (key, label, min, max, get, set) => ({
 	key,
 	label,
 	type: "number",
@@ -82830,9 +83186,9 @@ function assistantPrefs() {
 		select$1("theme", "Light or dark", ["dark", "light"], () => isLightNow() ? "light" : "dark", (v) => setTheme(v === "light")),
 		bool("reduce_motion", "Reduce motion", () => ui().reduceMotion, (on) => ui().setReduceMotion(on)),
 		bool("break_reminder", "Take a break (reminders)", () => ui().breakReminder, (on) => ui().setBreakReminder(on)),
-		num$4("break_every", "Minutes between break reminders", 5, 240, () => ui().breakEveryMin, (n) => ui().setBreakEveryMin(n)),
+		num$5("break_every", "Minutes between break reminders", 5, 240, () => ui().breakEveryMin, (n) => ui().setBreakEveryMin(n)),
 		bool("idle_flock", "Idle flock", () => ui().idleFlock, (on) => ui().setIdleFlock(on)),
-		num$4("idle_after", "Minutes idle before the flock appears", 1, 120, () => ui().idleFlockAfterMin, (n) => ui().setIdleFlockAfterMin(n)),
+		num$5("idle_after", "Minutes idle before the flock appears", 1, 120, () => ui().idleFlockAfterMin, (n) => ui().setIdleFlockAfterMin(n)),
 		bool("hints", "Getting-started hints", () => ui().hintsEnabled, (on) => ui().setHintsEnabled(on)),
 		select$1("read_replies", "Read replies aloud (off, mine, all = everything)", [
 			"off",
@@ -83004,7 +83360,7 @@ var ASSISTANT_SETTINGS_SCREENS = {
 	cleanup: "Disk cleanup",
 	security: "Access & security",
 	appearance: "Appearance",
-	devices: "Your devices",
+	devices: "Your computers",
 	devicesync: "Settings sync",
 	devicereach: "Reach from anywhere",
 	devicessh: "Add over SSH",
@@ -83880,13 +84236,13 @@ function desktopNoteFor(event, data, env) {
 			const host = String(d.host || d.device || "A computer");
 			const via = d.via ? " (asked " + String(d.via_host || d.via) + ")" : "";
 			return {
-				title: host + " wants to join your devices",
+				title: host + " wants to join your computers",
 				body: (d.code ? "Code " + String(d.code) + " — check it shows the same, then Approve" : "Approve it in MindFlock") + via,
 				target: "devices"
 			};
 		}
 		case "device.pair_unfinished": return {
-			title: "Check your devices",
+			title: "Check your computers",
 			body: clip$4(String(d.detail || "A pairing code was used but the join didn't finish")),
 			target: "devices"
 		};
@@ -83928,7 +84284,7 @@ function desktopNoteFor(event, data, env) {
 			const behind = Array.isArray(d.behind) ? d.behind.length : 0;
 			return {
 				title: "MindFlock " + (v ? v + " " : "") + "is available",
-				body: String(d.detail || "") || (behind ? "Update your devices in Settings → Your devices" : "Open MindFlock to update"),
+				body: String(d.detail || "") || (behind ? "Update your computers in Settings → Your computers" : "Open MindFlock to update"),
 				target: behind ? "devices" : "update",
 				version: v
 			};
@@ -85972,7 +86328,7 @@ function ApprovalRow({ req }) {
 //#endregion
 //#region src/lib/lookingPresence.ts
 var PRESENCE_EVERY_MS = 2e4;
-var SETTLE_MS$1 = 1500;
+var SETTLE_MS = 1500;
 function presenceReport(s) {
 	return {
 		client: s.client,
@@ -86032,7 +86388,7 @@ function installPresenceReporter() {
 	};
 	const soon = () => {
 		if (settle) clearTimeout(settle);
-		settle = setTimeout(() => report(false), SETTLE_MS$1);
+		settle = setTimeout(() => report(false), SETTLE_MS);
 	};
 	const onInput = () => {
 		const wasIdle = Date.now() - lastInput > 6e4;
@@ -86463,17 +86819,17 @@ function cleanupNoticeText(d) {
 //#endregion
 //#region src/lib/codemapApi.ts
 var arr = (v) => Array.isArray(v) ? v : [];
-var num$3 = (v, d = 0) => typeof v === "number" && isFinite(v) ? v : d;
+var num$4 = (v, d = 0) => typeof v === "number" && isFinite(v) ? v : d;
 var str = (v, d = "") => typeof v === "string" ? v : v == null ? d : String(v);
 var obj = (v) => v && typeof v === "object" && !Array.isArray(v) ? v : {};
-var enc = encodeURIComponent;
+var enc$1 = encodeURIComponent;
 function normSym(v) {
 	const o = obj(v);
 	return {
 		name: str(o.name),
 		kind: str(o.kind, "function"),
-		line: num$3(o.line),
-		end: num$3(o.end),
+		line: num$4(o.line),
+		end: num$4(o.end),
 		public: o.public !== false,
 		sig: str(o.sig),
 		parent: o.parent == null ? null : str(o.parent),
@@ -86486,7 +86842,7 @@ function normEntry(v) {
 		kind: str(o.kind, "http"),
 		method: str(o.method, "ANY"),
 		route: str(o.route),
-		line: num$3(o.line),
+		line: num$4(o.line),
 		handler: str(o.handler),
 		path: o.path == null ? void 0 : str(o.path),
 		changed: o.changed === true ? true : void 0
@@ -86503,7 +86859,7 @@ function normFileView(v) {
 	return {
 		path: str(o.path),
 		lang: str(o.lang),
-		loc: num$3(o.loc),
+		loc: num$4(o.loc),
 		symbols: arr(o.symbols).map(normSym),
 		imports: {
 			internal: arr(imp.internal).map(normDep).filter((d) => d.path),
@@ -86511,7 +86867,7 @@ function normFileView(v) {
 		},
 		entry: arr(o.entry).map(normEntry),
 		used_by: arr(o.used_by).map(normDep).filter((d) => d.path),
-		changed_lines: arr(o.changed_lines).filter((h) => Array.isArray(h) && h.length >= 2).map((h) => [num$3(h[0]), num$3(h[1])]),
+		changed_lines: arr(o.changed_lines).filter((h) => Array.isArray(h) && h.length >= 2).map((h) => [num$4(h[0]), num$4(h[1])]),
 		changed_symbols: arr(o.changed_symbols).map((x) => str(x)),
 		zones: {
 			red: !!z.red,
@@ -86522,22 +86878,22 @@ function normFileView(v) {
 	};
 }
 async function fetchFileView(title, path) {
-	return normFileView(await instApi(title, "/code-map/file?path=" + enc(path)));
+	return normFileView(await instApi(title, "/code-map/file?path=" + enc$1(path)));
 }
 async function searchCode(title, q) {
-	return arr(obj(await instApi(title, "/code-map/search?q=" + enc(q))).items).map((v) => {
+	return arr(obj(await instApi(title, "/code-map/search?q=" + enc$1(q))).items).map((v) => {
 		const o = obj(v);
 		return {
 			path: str(o.path),
 			name: str(o.name),
 			kind: str(o.kind, "file"),
-			line: num$3(o.line),
-			score: num$3(o.score)
+			line: num$4(o.line),
+			score: num$4(o.score)
 		};
 	});
 }
 function fetchSnapshot(title, fp) {
-	return instApi(title, "/code-map" + (fp ? "?fp=" + enc(fp) : ""));
+	return instApi(title, "/code-map" + (fp ? "?fp=" + enc$1(fp) : ""));
 }
 function fetchLive(title, since) {
 	return instApi(title, "/code-map/live?since=" + since);
@@ -86561,10 +86917,10 @@ function previewZone(title, pattern, kind) {
 	} });
 }
 function removeZone(title, id) {
-	return instApi(title, "/red-zones/" + enc(id), { method: "DELETE" });
+	return instApi(title, "/red-zones/" + enc$1(id), { method: "DELETE" });
 }
 function waiveZone(title, id, waived) {
-	return instApi(title, "/red-zones/" + enc(id) + "/waive", { json: { waived } });
+	return instApi(title, "/red-zones/" + enc$1(id) + "/waive", { json: { waived } });
 }
 function allowPath(title, path) {
 	return instApi(title, "/red-zones/allow", { json: { path } });
@@ -86583,7 +86939,7 @@ function normCompanions(v) {
 	};
 }
 async function fetchCompanions(repoId) {
-	return normCompanions(await api("/api/red-zones/companions?repo_id=" + enc(repoId)));
+	return normCompanions(await api("/api/red-zones/companions?repo_id=" + enc$1(repoId)));
 }
 async function saveCompanions(repoId, companions, label = "") {
 	return normCompanions(await api("/api/red-zones/companions", {
@@ -86707,7 +87063,7 @@ function closingLine(inst, now = Date.now()) {
 	const mins = Math.max(0, Math.ceil((ac.closes_at * 1e3 - now) / 6e4));
 	return {
 		text: mins <= 0 ? "closes now" : "closes in " + mins + " min",
-		title: "Done and idle: started by an agent on " + (inst.origin.device_name || "another device") + ", it closes by itself (its folder is kept; its last reply stays in Recently closed). Keep leaves it open."
+		title: "Done and idle: started by an agent on " + (inst.origin.device_name || "another computer") + ", it closes by itself (its folder is kept; its last reply stays in Recently closed). Keep leaves it open."
 	};
 }
 async function setKeepOpen(title, keep) {
@@ -87441,6 +87797,54 @@ function buildSheet() {
 	]);
 	return order.map((g) => [g, rows[g]]);
 }
+var SHEET_COLUMNS = [
+	"Anywhere",
+	"A card in Needs you",
+	"A session"
+];
+function cardRows(help = DECK_KEYS_HELP) {
+	const text = help.replace(/^Keys:\s*/, "");
+	const cut = text.indexOf(". ");
+	const list = cut < 0 ? text.replace(/\.$/, "") : text.slice(0, cut);
+	const note = cut < 0 ? "" : text.slice(cut + 2).trim();
+	return {
+		rows: list.split(" · ").map((part) => {
+			const p = part.trim();
+			const sp = p.indexOf(" ");
+			const key = sp < 0 ? p : p.slice(0, sp);
+			const desc = sp < 0 ? "" : p.slice(sp + 1);
+			return [
+				key,
+				desc.charAt(0).toUpperCase() + desc.slice(1),
+				null
+			];
+		}),
+		note
+	};
+}
+function sheetColumns(sheet, help = DECK_KEYS_HELP) {
+	const by = Object.fromEntries(sheet);
+	const card = cardRows(help);
+	return [
+		{
+			title: SHEET_COLUMNS[0],
+			rows: [
+				...by["Navigation"] || [],
+				...by["View"] || [],
+				...by["Dialogs"] || []
+			]
+		},
+		{
+			title: SHEET_COLUMNS[1],
+			rows: card.rows,
+			note: card.note
+		},
+		{
+			title: SHEET_COLUMNS[2],
+			rows: by["Focused session"] || []
+		}
+	];
+}
 function ShortcutsSheet() {
 	const open = useUi((s) => s.openDialog === "shortcuts");
 	const closeDialog = useUi((s) => s.closeDialog);
@@ -87461,7 +87865,7 @@ function ShortcutsSheet() {
 		window.addEventListener("keydown", onKey, true);
 		return () => window.removeEventListener("keydown", onKey, true);
 	}, [open, closeDialog]);
-	const sheet = (0, import_react.useMemo)(() => open ? buildSheet() : [], [open, keymapVersion()]);
+	const sheet = (0, import_react.useMemo)(() => open ? sheetColumns(buildSheet()) : [], [open, keymapVersion()]);
 	const inBrowser = !inShell();
 	if (!open) return null;
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
@@ -87488,7 +87892,7 @@ function ShortcutsSheet() {
 								closeDialog();
 								openSettings("keyboard");
 							},
-							children: "Edit in Settings"
+							children: "Change shortcuts…"
 						}),
 						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 							className: "btn btn-ghost btn-sm shortcuts-tour",
@@ -87526,33 +87930,40 @@ function ShortcutsSheet() {
 				}),
 				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
 					className: "shortcuts-body",
-					children: sheet.map(([group, rows]) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+					children: sheet.map(({ title: group, rows, note }) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 						className: "shortcuts-group",
-						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h4", { children: group }), rows.map((r, ri) => ({
-							r,
-							ri,
-							b: browserOrder(r[0], r[1], inBrowser)
-						})).sort((x, y) => Number(x.b.desktopOnly) - Number(y.b.desktopOnly) || x.ri - y.ri).map(({ r: [keysLabel, desc, rowMeta], ri, b }) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-							"data-keys": keysLabel,
-							className: "shortcut-row" + (rowMeta?.custom ? " customized" : "") + (b.desktopOnly ? " desktop-only" : ""),
-							children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-								className: "shortcut-keys",
-								children: b.combos.map(({ combo, desktop }, ci) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { children: [ci > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-									className: "kbd-sep",
-									children: "/"
-								}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("kbd", {
-									className: desktop ? "kbd-desktop" : void 0,
-									title: desktop ? "Desktop app only — in a browser tab your browser keeps this key" : void 0,
-									children: shownKey(combo)
-								})] }, ci))
-							}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
-								className: "shortcut-desc",
-								children: [desc, b.desktopOnly && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-									className: "kbd-desktop-tag",
-									children: "desktop app"
+						children: [
+							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h4", { children: group }),
+							rows.map((r, ri) => ({
+								r,
+								ri,
+								b: browserOrder(r[0], r[1], inBrowser)
+							})).sort((x, y) => Number(x.b.desktopOnly) - Number(y.b.desktopOnly) || x.ri - y.ri).map(({ r: [keysLabel, desc, rowMeta], ri, b }) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+								"data-keys": keysLabel,
+								className: "shortcut-row" + (rowMeta?.custom ? " customized" : "") + (b.desktopOnly ? " desktop-only" : ""),
+								children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+									className: "shortcut-keys",
+									children: b.combos.map(({ combo, desktop }, ci) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { children: [ci > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+										className: "kbd-sep",
+										children: "/"
+									}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("kbd", {
+										className: desktop ? "kbd-desktop" : void 0,
+										title: desktop ? "Desktop app only — in a browser tab your browser keeps this key" : void 0,
+										children: shownKey(combo)
+									})] }, ci))
+								}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+									className: "shortcut-desc",
+									children: [desc, b.desktopOnly && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+										className: "kbd-desktop-tag",
+										children: "desktop app"
+									})]
 								})]
-							})]
-						}, ri))]
+							}, ri)),
+							note && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+								className: "shortcuts-note",
+								children: note
+							})
+						]
 					}, group))
 				})
 			]
@@ -87653,7 +88064,7 @@ function searchRows(q, res, busy) {
 	if (!st.enabled) return [{
 		kind: "enable",
 		label: "Search past sessions for “" + query + "”",
-		sub: "Off. Turn on to index the conversations of your sessions on this device (it keeps a copy of their text in a local file).",
+		sub: "Off. Turn on to index the conversations of your sessions on this computer (it keeps a copy of their text in a local file).",
 		hint: "turn on here",
 		keepOpen: true
 	}];
@@ -90459,8 +90870,8 @@ function TopBox({ host }) {
 		if (code.kind) commandRows.push({
 			key: "code",
 			kind: "command",
-			label: code.kind === "anywhere" ? "Join your devices with this code" : "Join with " + (code.kind === "peer" ? "invite " : "code ") + code.code,
-			hint: code.kind === "peer" ? "another person · People" : "your devices",
+			label: code.kind === "anywhere" ? "Join your computers with this code" : "Join with " + (code.kind === "peer" ? "invite " : "code ") + code.code,
+			hint: code.kind === "peer" ? "another person · People" : "your computers",
 			run: () => void routePastedCode(q)
 		});
 		ranked.filter((a) => !(lead && lead.kind === "lead" && lead.label === a.label)).slice(0, COMMANDS_MAX).forEach((a, i) => commandRows.push(fromAction(a, "command", i)));
@@ -90608,7 +91019,7 @@ function TopBox({ host }) {
 		}
 	};
 	const footState = (batch || sentOn) && !text ? "sent" : many ? "many" : "list";
-	const placeholder = guest ? TOP_BOX_PLACEHOLDER_GUEST : scope === "sessions" ? "Find a session — name, branch, task or device…" : TOP_BOX_PLACEHOLDER;
+	const placeholder = guest ? TOP_BOX_PLACEHOLDER_GUEST : scope === "sessions" ? "Find a session — name, branch, task or computer…" : TOP_BOX_PLACEHOLDER;
 	const optId = (r) => "palette-opt-" + rows.indexOf(r);
 	const drawRow = (r) => {
 		const on = r === active;
@@ -91553,590 +91964,6 @@ function FeatureTips() {
 	}), document.body);
 }
 //#endregion
-//#region src/components/sidebar/HelpMenu.tsx
-function helpMenuItem(r) {
-	const key = r.aside && !r.aside.draft && r.key === "shortcuts";
-	return {
-		id: r.key,
-		label: r.label,
-		icon: r.icon,
-		shortcut: key ? r.aside.text : void 0,
-		detail: r.aside && !key ? r.aside.text : void 0,
-		onSelect: r.run
-	};
-}
-function HelpMenu({ variant = "foot" } = {}) {
-	const guest = !!useConfig().data?.guest;
-	const drafts = useFeedbackDrafts(!guest);
-	const m = useMenuTrigger();
-	const [, setKeysVer] = (0, import_react.useState)(keymapVersion());
-	(0, import_react.useEffect)(() => subscribeKeymap(() => setKeysVer(keymapVersion())), []);
-	const sheetKeys = usableShortcuts("sheet", !inShell());
-	const version = engineVersion(useDoctor().data?.version);
-	const draftLine = drafts === 1 ? "An agent drafted a report for you to read" : drafts + " reports drafted by an agent wait for you to read";
-	const rows = [
-		!guest && {
-			key: "ask",
-			label: "Ask how something works…",
-			icon: "help",
-			title: "Ask a question about MindFlock: an answer from its docs, and where to find it",
-			run: () => openAskHelp()
-		},
-		!guest && {
-			key: "feedback",
-			label: "Send feedback…",
-			icon: "send",
-			title: drafts > 0 ? draftLine : "Tell us about a problem or an idea",
-			aside: drafts > 0 ? {
-				text: drafts === 1 ? "1 draft" : drafts + " drafts",
-				draft: true,
-				title: draftLine
-			} : void 0,
-			run: () => openFeedback()
-		},
-		{
-			key: "shortcuts",
-			label: "Keyboard shortcuts",
-			icon: "keyboard",
-			title: "Every keyboard shortcut" + (sheetKeys.length ? " (" + sheetKeys.join(" / ") + ")" : ""),
-			aside: sheetKeys.length ? { text: sheetKeys[0] } : void 0,
-			run: () => useUi.getState().openDialogFor("shortcuts")
-		},
-		{
-			key: "tours",
-			label: "The welcome and how it works",
-			icon: "play",
-			title: "Show the welcome again, or see how MindFlock works in one picture",
-			run: () => {
-				openSettings("general");
-				revealInSettings("#general-tours");
-			}
-		},
-		{
-			key: "whats-new",
-			label: "What's new",
-			icon: "update",
-			title: version ? "MindFlock v" + version + " — this release's new features" : "This release's new features",
-			aside: version ? {
-				text: "v" + version,
-				title: "The MindFlock version you are running"
-			} : void 0,
-			run: () => openWhatsNew()
-		}
-	].filter((r) => !!r);
-	if (variant === "bar") return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Tooltip, {
-		label: "Help",
-		kbd: usableShortcuts("help", !inShell())[0],
-		children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
-			...m.triggerProps,
-			id: "tb-help-btn",
-			type: "button",
-			className: btnClass("ghost", "sm") + " tb-icon",
-			"aria-label": drafts > 0 ? "Help, " + draftLine.toLowerCase() : "Help",
-			children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
-				name: "help",
-				size: 16
-			}), drafts > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-				className: "tb-dot",
-				"aria-hidden": "true"
-			})]
-		})
-	}), m.open && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Menu, {
-		...m.menuProps,
-		id: "help-menu",
-		label: "Help",
-		side: "bottom",
-		align: "end",
-		entries: rows.map(helpMenuItem)
-	})] });
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
-		...m.triggerProps,
-		id: "help-btn",
-		type: "button",
-		className: "foot-link" + (drafts > 0 ? " has-draft" : ""),
-		title: "Help — ask how something works, send feedback, keyboard shortcuts, what's new" + (drafts > 0 ? "\n" + draftLine : ""),
-		"aria-label": drafts > 0 ? "Help, " + draftLine.toLowerCase() : "Help",
-		children: [
-			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-				className: "help-q",
-				"aria-hidden": "true",
-				children: "?"
-			}),
-			" ",
-			"Help",
-			drafts > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-				className: "help-draft-dot",
-				"aria-hidden": "true"
-			})
-		]
-	}), m.open && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Menu, {
-		...m.menuProps,
-		id: "help-menu",
-		label: "Help",
-		side: "top",
-		align: "end",
-		entries: rows.map(helpMenuItem)
-	})] });
-}
-//#endregion
-//#region src/components/WindowControls.tsx
-function winctl() {
-	if (typeof window === "undefined") return void 0;
-	return window.winctl;
-}
-function useMaximized(on) {
-	const [max, setMax] = (0, import_react.useState)(false);
-	(0, import_react.useEffect)(() => {
-		if (!on) return;
-		const w = winctl();
-		let live = true;
-		Promise.resolve(w?.isMaximized?.()).then((m) => {
-			if (live && typeof m === "boolean") setMax(m);
-		}).catch(() => {});
-		const off = w?.onMaximizedChanged?.((m) => {
-			if (live) setMax(!!m);
-		});
-		return () => {
-			live = false;
-			if (typeof off === "function") off();
-		};
-	}, [on]);
-	return max;
-}
-function Glyph$1({ name }) {
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("svg", {
-		className: "mf-wb-glyph",
-		viewBox: "0 0 10 10",
-		width: "10",
-		height: "10",
-		"aria-hidden": "true",
-		children: [
-			name === "min" && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("path", { d: "M0 5.5h10" }),
-			name === "max" && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("rect", {
-				x: ".5",
-				y: ".5",
-				width: "9",
-				height: "9"
-			}),
-			name === "restore" && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("path", { d: "M2.5 2.5V.5h7v7h-2" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("rect", {
-				x: ".5",
-				y: "2.5",
-				width: "7",
-				height: "7"
-			})] }),
-			name === "close" && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("path", { d: "M.5.5l9 9M9.5.5l-9 9" })
-		]
-	});
-}
-function WindowControls({ show }) {
-	const [drawn] = (0, import_react.useState)(() => show ?? drawsWindowButtons());
-	const max = useMaximized(drawn);
-	if (!drawn) return null;
-	const press = (fn) => () => {
-		try {
-			winctl()?.[fn]?.();
-		} catch {}
-	};
-	const maxLabel = max ? "Restore" : "Maximize";
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-		className: "mf-winctl-app",
-		role: "group",
-		"aria-label": "Window",
-		children: [
-			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Tooltip, {
-				label: "Minimize",
-				children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-					type: "button",
-					className: "mf-wb mf-wb-min",
-					"aria-label": "Minimize",
-					onClick: press("minimize"),
-					children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Glyph$1, { name: "min" })
-				})
-			}),
-			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Tooltip, {
-				label: maxLabel,
-				children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-					type: "button",
-					className: "mf-wb mf-wb-max",
-					"aria-label": maxLabel,
-					onClick: press("toggleMaximize"),
-					children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Glyph$1, { name: max ? "restore" : "max" })
-				})
-			}),
-			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Tooltip, {
-				label: "Close",
-				children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-					type: "button",
-					className: "mf-wb mf-wb-close",
-					"aria-label": "Close",
-					onClick: press("close"),
-					children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Glyph$1, { name: "close" })
-				})
-			})
-		]
-	});
-}
-//#endregion
-//#region src/components/PoppedOutMenu.tsx
-function poppedOutEntries(titles, views, nameOf) {
-	const out = [];
-	for (const v of POP_VIEWS) {
-		if (!views.has(v)) continue;
-		out.push({
-			key: "v:" + v,
-			name: VIEW_LABEL[v],
-			kind: "view",
-			show: () => void focusViewPopout(v),
-			back: () => dockView(v)
-		});
-	}
-	const sessions = [...titles].map((t) => ({
-		t,
-		name: nameOf(t)
-	})).sort((a, b) => a.name.localeCompare(b.name));
-	for (const { t, name } of sessions) out.push({
-		key: "s:" + t,
-		name,
-		kind: "session",
-		show: () => void focusPopout(t),
-		back: () => dockSession(t)
-	});
-	return out;
-}
-function poppedOutMenuEntries(entries) {
-	const out = [{
-		kind: "group",
-		label: "In windows of their own"
-	}];
-	for (const e of entries) out.push({
-		id: e.key,
-		label: e.name,
-		icon: e.kind === "view" ? "v-terminals" : "popout",
-		submenu: [{
-			id: "show",
-			label: "Show its window",
-			onSelect: e.show
-		}, {
-			id: "back",
-			label: e.kind === "view" ? "Show it here" : "Back to Terminals",
-			onSelect: e.back
-		}]
-	});
-	if (entries.length > 1) {
-		out.push({ kind: "group" });
-		out.push({
-			id: "all",
-			label: "Bring all back",
-			icon: "undo",
-			onSelect: () => entries.forEach((e) => e.back())
-		});
-	}
-	return out;
-}
-//#endregion
-//#region src/components/TopBar.tsx
-registerBarItem({
-	id: "upper.mic",
-	bar: "upper",
-	zone: "center",
-	order: 20,
-	label: "Mic",
-	optional: true,
-	render: TopBarMic
-});
-registerBarItem({
-	id: "upper.help",
-	bar: "upper",
-	zone: "right",
-	order: 30,
-	label: "Help",
-	optional: true,
-	render: () => /* @__PURE__ */ (0, import_jsx_runtime.jsx)(HelpMenu, { variant: "bar" })
-});
-function barKey(id, inBrowser = !inShell()) {
-	return usableShortcuts(id, inBrowser)[0];
-}
-function useKeymapVersion$1() {
-	return (0, import_react.useSyncExternalStore)(subscribeKeymap, keymapVersion, keymapVersion);
-}
-function updateBridge() {
-	if (typeof window === "undefined") return null;
-	return window.mfupdate ?? null;
-}
-var UPDATE_POLL_MS = 6e4;
-function useUpdateReady() {
-	const [ready, setReady] = (0, import_react.useState)("");
-	(0, import_react.useEffect)(() => {
-		const b = updateBridge();
-		if (!b?.state) return;
-		let live = true;
-		const ask = () => void b.state().then((s) => {
-			if (!live) return;
-			const app = s?.app;
-			setReady(app?.state === "ready" ? String(app.version || "").replace(/^v/i, "") || "new" : "");
-		}).catch(() => {});
-		ask();
-		const t = setInterval(ask, UPDATE_POLL_MS);
-		return () => {
-			live = false;
-			clearInterval(t);
-		};
-	}, []);
-	return ready;
-}
-function moreEntries$1(s, a) {
-	const out = [];
-	if (s.update) out.push({
-		id: "update",
-		label: "Update ready · Restart to update",
-		icon: "update",
-		detail: s.update === "new" ? void 0 : "v" + s.update,
-		onSelect: a.restartToUpdate
-	});
-	if (s.windowCount > 0) out.push({
-		id: "windows",
-		label: s.windowCount + (s.windowCount === 1 ? " in its own window" : " in their own windows"),
-		icon: "popout",
-		submenu: s.windows
-	});
-	if (out.length) out.push({ kind: "group" });
-	const row = (id, label, icon, keyId, run) => ({
-		id,
-		label,
-		icon,
-		shortcut: keyId ? s.key(keyId) : void 0,
-		onSelect: run
-	});
-	out.push(row("shared", "Shared files", "shared", "hub", a.sharedFiles), row("prompts", "Prompts", "send", null, a.prompts), row("recent", "Recently closed", "restart", "reopen", a.recent), row("favorites", "Favorites", "pin", null, a.favorites));
-	out.push({ kind: "group" }, row("theme", s.light ? "Dark theme" : "Light theme", "moon", "theme", a.theme));
-	return out;
-}
-function MoreMenu$1({ light }) {
-	useKeymapVersion$1();
-	const m = useMenuTrigger();
-	const update = useUpdateReady();
-	const titles = usePopouts((s) => s.titles);
-	const views = usePopouts((s) => s.views);
-	const aliases = useUi((s) => s.aliases);
-	const popped = poppedOutEntries(titles, views, (t) => aliases[t] || t);
-	const openDialogFor = useUi((s) => s.openDialogFor);
-	const entries = moreEntries$1({
-		update,
-		windows: poppedOutMenuEntries(popped).slice(1),
-		windowCount: popped.length,
-		light,
-		key: (id) => barKey(id)
-	}, {
-		restartToUpdate: () => void updateBridge()?.install?.(),
-		sharedFiles: () => useHubUi.getState().toggle(),
-		prompts: () => openDialogFor("prompts"),
-		recent: () => openDialogFor("recent"),
-		favorites: () => openDialogFor("favorites"),
-		theme: () => setTheme(!light)
-	});
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Tooltip, {
-		label: update ? "More · an update is ready" : "More",
-		children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
-			...m.triggerProps,
-			id: "more-btn",
-			type: "button",
-			className: btnClass("ghost", "sm") + " tb-icon",
-			"aria-label": update ? "More, an update is ready" : "More",
-			children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
-				name: "more",
-				size: 16
-			}), update && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-				className: "tb-dot",
-				"aria-hidden": "true"
-			})]
-		})
-	}), m.open && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Menu, {
-		...m.menuProps,
-		id: "more-menu",
-		label: "More",
-		side: "bottom",
-		align: "end",
-		entries
-	})] });
-}
-function TopBoxSlot({ showMic }) {
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(TopBoxField, { after: showMic ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(TopBarMic, {}) : void 0 });
-}
-function TopBar() {
-	const sidebarHidden = useUi((s) => s.sidebarHidden);
-	const toggleSidebar = useUi((s) => s.toggleSidebar);
-	const light = useUi((s) => s.themeLight);
-	const showMic = useBarItemShown("upper.mic");
-	const showHelp = useBarItemShown("upper.help");
-	const showVersion = useBarItemShown(VERSION_ITEM_ID);
-	const showScheduled = useBarItemShown(SCHEDULED_ITEM_ID);
-	const showIdeas = useBarItemShown(IDEAS_ITEM_ID);
-	const barMenu = useBarMenu("upper");
-	useKeymapVersion$1();
-	useTestPlans();
-	const [mac] = (0, import_react.useState)(hasNativeWindowControls);
-	const [fullScreen, setFullScreen] = (0, import_react.useState)(false);
-	const dev = !!(typeof window !== "undefined" && window.mfshell?.dev);
-	(0, import_react.useEffect)(() => {
-		const onTheme = () => {
-			rethemeAll();
-			redrawFavicon();
-		};
-		document.addEventListener(THEME_CHANGED, onTheme);
-		return () => document.removeEventListener(THEME_CHANGED, onTheme);
-	}, []);
-	(0, import_react.useEffect)(() => {
-		if (!mac) return;
-		let live = true;
-		isFullScreen().then((f) => {
-			if (live) setFullScreen(f);
-		});
-		const off = onFullScreenChanged(setFullScreen);
-		return () => {
-			live = false;
-			off();
-		};
-	}, [mac]);
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("header", {
-		id: "topbar",
-		className: "mf-upper-bar",
-		role: "toolbar",
-		"aria-label": "The upper bar",
-		"data-mac": mac ? "" : void 0,
-		"data-mac-lights": mac && !fullScreen ? "" : void 0,
-		...barMenu.targetProps,
-		children: [
-			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-				className: "tb-side tb-side-l",
-				children: [
-					/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Tooltip, {
-						label: "What's new in 1.0",
-						children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
-							type: "button",
-							id: "brand-logo-btn",
-							className: "tb-brand",
-							onClick: openWhatsNew,
-							children: [
-								/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-									id: "brand-logo",
-									"aria-hidden": "true"
-								}),
-								/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-									className: "tb-word",
-									children: "MindFlock"
-								}),
-								dev && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-									className: "tb-dev",
-									children: "DEV"
-								}),
-								showVersion && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(VersionItem, {})
-							]
-						})
-					}),
-					/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Tooltip, {
-						label: "Sidebar",
-						kbd: barKey("sidebar"),
-						children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-							id: "sidebar-toggle",
-							type: "button",
-							className: btnClass("ghost", "sm") + " tb-icon",
-							"aria-label": sidebarHidden ? "Show the sidebar" : "Hide the sidebar",
-							"aria-pressed": !sidebarHidden,
-							onClick: () => toggleSidebar(),
-							children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
-								name: "sidebar",
-								size: 16
-							})
-						})
-					}),
-					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-						className: "tb-hair",
-						"aria-hidden": "true"
-					}),
-					/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Tooltip, {
-						label: "New session",
-						kbd: barKey("new"),
-						children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
-							id: "new-btn",
-							type: "button",
-							className: btnClass("primary", "sm") + " tb-new",
-							onClick: () => newSession(),
-							children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
-								name: "plus",
-								size: 14
-							}), "New"]
-						})
-					}),
-					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-						className: "tb-drag",
-						"aria-hidden": "true"
-					})
-				]
-			}),
-			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(TopBoxSlot, { showMic }),
-			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-				className: "tb-side tb-side-r",
-				children: [
-					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-						className: "tb-drag",
-						"aria-hidden": "true"
-					}),
-					showScheduled && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ScheduledItem, {}),
-					showIdeas && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(IdeasItem, {}),
-					/* @__PURE__ */ (0, import_jsx_runtime.jsx)(NotificationsBell, {}),
-					/* @__PURE__ */ (0, import_jsx_runtime.jsx)(MoreMenu$1, { light }),
-					showHelp && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(HelpMenu, { variant: "bar" }),
-					/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Tooltip, {
-						label: "Settings",
-						kbd: barKey("settings"),
-						children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-							id: "settings-btn",
-							type: "button",
-							className: btnClass("ghost", "sm") + " tb-icon",
-							"aria-label": "Open Settings",
-							onClick: () => openSettings(),
-							children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
-								name: "gear",
-								size: 16
-							})
-						})
-					}),
-					/* @__PURE__ */ (0, import_jsx_runtime.jsx)(WindowControls, {})
-				]
-			}),
-			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(FeatureTips, {}),
-			barMenu.menu
-		]
-	});
-}
-//#endregion
-//#region src/components/todo/useTodoBadge.ts
-var TODO_BADGE_PATH = "/api/todo/badge";
-var KEY$3 = [
-	"ext-badge",
-	TODO_EXT_ID,
-	TODO_BADGE_PATH
-];
-function todoBadgeRefreshOn(eventName) {
-	return badgeRefreshOn(TODO_EXT_ID, eventName) || eventName === "todo.review";
-}
-function useTodoBadge() {
-	const q = useQuery({
-		queryKey: KEY$3,
-		queryFn: () => api(TODO_BADGE_PATH),
-		refetchInterval: BADGE_POLL_MS,
-		retry: false
-	});
-	(0, import_react.useEffect)(() => {
-		const ev = window.mindflock?.events;
-		if (!ev) return;
-		return ev.subscribe("*", (env) => {
-			if (todoBadgeRefreshOn(env?.event)) queryClient.invalidateQueries({ queryKey: KEY$3 });
-		});
-	}, []);
-	return q.isError ? null : q.data ?? null;
-}
-//#endregion
 //#region src/lib/guestFocus.ts
 var focus = {};
 var following = null;
@@ -92245,7 +92072,7 @@ function useGuestFocus() {
 }
 //#endregion
 //#region src/lib/gateOn.ts
-var GATE_ON_NOTE = "Access gate on. Your other devices sign in with your devices' key, so they keep working; a phone signs in again by scanning the QR in Settings → Your phone.";
+var GATE_ON_NOTE = "Access gate on. Your other computers sign in with your computers' key, so they keep working; a phone signs in again by scanning the QR in Settings → Your phone.";
 async function turnGateOn(call = api) {
 	const t = await call("/api/settings/auth-token");
 	if (t?.token) await call("/api/auth", { json: { token: t.token } });
@@ -92816,7 +92643,7 @@ var KIND_LABELS = {
 	agent: "Agents",
 	github: "GitHub",
 	tracker: "Ticket trackers",
-	devices: "Devices and people",
+	devices: "Computers and people",
 	mcp: "Agent orchestration",
 	database: "Databases",
 	notifications: "Notifications",
@@ -94085,7 +93912,7 @@ function GuestLinks() {
 								type: "button",
 								className: "test-btn",
 								id: "peer-guests-local-reach",
-								title: "MindFlock only listens on this computer, so an on-your-network link wouldn't open for anyone else. Make it reachable in Your devices first.",
+								title: "MindFlock only listens on this computer, so an on-your-network link wouldn't open for anyone else. Make it reachable in Your computers first.",
 								onClick: () => openSettings("devices"),
 								children: "On-your-network link: Make reachable first"
 							}),
@@ -94180,13 +94007,13 @@ function deviceMenuEntries(o) {
 	const out = [];
 	if (o.action) out.push({
 		id: "connect",
-		label: o.action === "add" ? "Add to my devices…" : "Connect…",
+		label: o.action === "add" ? "Add to my computers…" : "Connect…",
 		icon: o.action === "add" ? "plus" : "device",
 		onSelect: o.onAction
 	});
 	else if (o.note) out.push({
 		id: "devices",
-		label: "Your devices…",
+		label: "Your computers…",
 		icon: "device",
 		onSelect: o.onAction
 	});
@@ -94508,6 +94335,834 @@ function BottomBar() {
 		ctx,
 		className: "mf-bottom-bar"
 	});
+}
+//#endregion
+//#region src/components/help/AboutPage.tsx
+var ABOUT_ITEM_ID = "lower.about";
+var ABOUT_LABEL = "About this page";
+function pageOf$1(view, needsYouPage) {
+	if (view === "needs-you") return needsYouPage === "yours" ? "your-list" : "needs-you";
+	if (view === "terminals" || view === "incoming" || view === "routes" || view === "reports") return view;
+	return null;
+}
+function parseAboutHash(hash) {
+	const m = /^#([a-z-]+)\/about$/.exec(hash || "");
+	return m && PAGE_IDS.includes(m[1]) ? m[1] : null;
+}
+function aboutHash(page) {
+	return "#" + page + "/about";
+}
+function goTo$1(page) {
+	const ui = useUi.getState();
+	if (page === "incoming") return ui.openDialogFor("intake");
+	if (ui.openDialog === "intake") ui.closeDialog();
+	if (page === "terminals") setView("grid");
+	else if (page === "routes") openRoutesView();
+	else if (page === "reports") openReports();
+	else if (page === "needs-you") ui.openDecisions({ target: "" });
+	else if (page === "your-list") ui.openDecisions({ tab: "todo" });
+}
+function followedALink(nav) {
+	return !!nav && nav.type === "navigate";
+}
+function aboutFromAddress(hash, fromLink) {
+	const p = parseAboutHash(hash);
+	if (!p) return {
+		open: null,
+		replace: null,
+		back: ""
+	};
+	const back = "#" + (p === "your-list" ? "needs-you" : p);
+	return fromLink ? {
+		open: p,
+		replace: null,
+		back
+	} : {
+		open: null,
+		replace: back,
+		back
+	};
+}
+function replaceHash$1(hash) {
+	try {
+		if (window.location.hash !== hash) window.history.replaceState(window.history.state, "", window.location.pathname + window.location.search + hash);
+	} catch {}
+}
+function TerminalsLegend() {
+	const leg = pageWords("terminals").legend;
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+		className: "about-legend",
+		children: [
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+				className: "about-legend-head",
+				children: leg.signs
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("ul", {
+				className: "about-signs",
+				children: STATE_IDS.map((id) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("li", { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+					name: STATES[id].icon,
+					size: 14
+				}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: STATES[id].word })] }, id))
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+				className: "about-legend-head",
+				children: leg.dots
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("ul", {
+				className: "about-dots",
+				children: leg.tones.map((t) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("li", { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("i", {
+					className: "pl-dot pl-t-" + t.tone,
+					"aria-hidden": "true"
+				}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: t.word })] }, t.tone))
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+				className: "about-usage",
+				children: leg.usage
+			})
+		]
+	});
+}
+function AboutBody({ page }) {
+	const w = pageWords(page);
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+		className: "about-body",
+		"data-page": page,
+		children: [
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+				className: "about-line",
+				children: w.for
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+				className: "about-line",
+				children: w.rule
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+				className: "about-line about-numbers",
+				children: w.numbers
+			}),
+			w.legend && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(TerminalsLegend, {})
+		]
+	});
+}
+function AboutItem({ ctx, folded }) {
+	const needsYouPage = useNeedsYouPage();
+	const page = pageOf$1(ctx.view, needsYouPage);
+	const open = useHelpUi((s) => s.about);
+	const ref = (0, import_react.useRef)(null);
+	const before = (0, import_react.useRef)("");
+	(0, import_react.useEffect)(() => {
+		const take = (fromLink) => {
+			const step = aboutFromAddress(window.location.hash, fromLink);
+			if (step.replace) replaceHash$1(step.replace);
+			if (!step.open) return;
+			before.current = step.back;
+			goTo$1(step.open);
+			useHelpUi.getState().openAbout(step.open);
+		};
+		take(followedALink(performance.getEntriesByType?.("navigation")?.[0] ?? void 0));
+		const onHash = () => take(true);
+		window.addEventListener("hashchange", onHash);
+		return () => window.removeEventListener("hashchange", onHash);
+	}, []);
+	(0, import_react.useEffect)(() => {
+		if (!open) return;
+		if (!parseAboutHash(window.location.hash)) before.current = window.location.hash;
+		replaceHash$1(aboutHash(open));
+		return () => replaceHash$1(before.current);
+	}, [open]);
+	(0, import_react.useEffect)(() => {
+		if (open && page && open !== page) useHelpUi.getState().closeAbout();
+	}, [page]);
+	if (!page) return null;
+	const iconOnly = folded === "icon";
+	const words = pageWords(page);
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Tooltip, {
+		label: ABOUT_LABEL + ": " + words.name,
+		side: "bottom",
+		children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+			ref,
+			type: "button",
+			id: "about-page-btn",
+			"data-tour": "about-this-page",
+			className: "mf-bar-btn" + (iconOnly ? " mf-bar-icononly" : "") + (open ? " is-active" : ""),
+			"aria-label": ABOUT_LABEL,
+			"aria-haspopup": "dialog",
+			"aria-expanded": !!open,
+			"data-bar-item": ABOUT_ITEM_ID,
+			onClick: () => open ? useHelpUi.getState().closeAbout() : useHelpUi.getState().openAbout(page),
+			children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+				name: "help",
+				size: 14
+			}), !iconOnly && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+				className: "mf-bar-label",
+				children: ABOUT_LABEL
+			})]
+		})
+	}), open && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Popover, {
+		id: "about-page-card",
+		className: "about-card",
+		title: pageWords(open).name,
+		anchor: { ref },
+		side: "bottom",
+		align: "end",
+		width: open === "terminals" ? 360 : 320,
+		onClose: () => useHelpUi.getState().closeAbout(),
+		footer: [{
+			id: "about-docs",
+			label: "Read more in the docs",
+			icon: "external",
+			onSelect: () => openInBrowser(docsUrl(pageWords(open).docs))
+		}],
+		children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(AboutBody, { page: open })
+	})] });
+}
+registerBarItem({
+	id: ABOUT_ITEM_ID,
+	bar: "lower",
+	zone: "right",
+	order: 100,
+	label: ABOUT_LABEL,
+	optional: true,
+	render: AboutItem,
+	foldAs: {
+		step: FOLD.aboutWords,
+		to: "icon"
+	}
+});
+//#endregion
+//#region src/components/help/HelpMenu.tsx
+function whatsNewLabel(version) {
+	const m = /^(\d+)\.(\d+)/.exec(version || "");
+	return m ? "What's new in " + m[1] + "." + m[2] : "What's new";
+}
+function helpEntries(s, a) {
+	const out = [
+		{
+			id: "shortcuts",
+			label: "Keyboard shortcuts",
+			icon: "keyboard",
+			shortcut: s.sheetKey,
+			onSelect: a.shortcuts
+		},
+		{
+			id: "docs",
+			label: "Docs ↗",
+			icon: "external",
+			onSelect: a.docs
+		},
+		{
+			id: "whats-new",
+			label: whatsNewLabel(s.version),
+			icon: "update",
+			onSelect: a.whatsNew
+		}
+	];
+	if (!s.guest) out.push({
+		id: "report",
+		label: "Report a problem…",
+		icon: "send",
+		onSelect: a.report
+	});
+	if (s.page) {
+		const page = s.page;
+		out.push({
+			id: "about",
+			label: "About this page",
+			icon: "help",
+			detail: pageWords(page).name,
+			onSelect: () => a.about(page)
+		});
+	}
+	if (!s.guest && s.drafts > 0) out.push({
+		id: "drafts",
+		label: s.drafts === 1 ? "A report an agent drafted" : s.drafts + " reports agents drafted",
+		icon: "edit",
+		detail: s.drafts === 1 ? "1 draft" : s.drafts + " drafts",
+		onSelect: a.drafts
+	});
+	out.push({ kind: "group" });
+	const name = "MindFlock" + (s.version ? " " + s.version : "");
+	const u = s.update;
+	if (u.kind === "ready") out.push({
+		id: "version",
+		label: "Update ready · Restart",
+		icon: "update",
+		detail: "v" + u.version,
+		onSelect: a.restart
+	});
+	else if (u.kind === "available") out.push({
+		id: "version",
+		label: name,
+		icon: "update",
+		detail: u.version + " is out",
+		onSelect: a.updates
+	});
+	else if (u.kind === "current") out.push({
+		id: "version",
+		label: name,
+		icon: "check",
+		disabled: "Up to date"
+	});
+	else out.push({
+		id: "version",
+		label: name,
+		icon: "update",
+		detail: "Updates",
+		onSelect: a.updates
+	});
+	return out;
+}
+function updateBridge$1() {
+	if (typeof window === "undefined") return null;
+	return window.mfupdate ?? null;
+}
+function useUpdateLine(open) {
+	const [line, setLine] = (0, import_react.useState)({ kind: "unknown" });
+	(0, import_react.useEffect)(() => {
+		if (!open) return;
+		let live = true;
+		const shell = updateBridge$1();
+		const fromServer = () => api("/api/update/check").then((c) => {
+			if (!live) return;
+			if (c?.available && c.latest) setLine({
+				kind: "available",
+				version: String(c.latest).replace(/^v/i, "")
+			});
+			else if (c?.checked) setLine({ kind: "current" });
+		}).catch(() => {});
+		if (shell?.state) shell.state().then((s) => {
+			if (!live) return;
+			if (s?.app?.state === "ready") setLine({
+				kind: "ready",
+				version: String(s.app.version || "").replace(/^v/i, "") || "new"
+			});
+			else fromServer();
+		}).catch(() => void fromServer());
+		else fromServer();
+		return () => {
+			live = false;
+		};
+	}, [open]);
+	return line;
+}
+function HelpMenu() {
+	const guest = !!useConfig().data?.guest;
+	const drafts = useFeedbackDrafts(!guest);
+	const m = useMenuTrigger();
+	(0, import_react.useSyncExternalStore)(subscribeKeymap, keymapVersion, keymapVersion);
+	const version = engineVersion(useDoctor().data?.version);
+	const update = useUpdateLine(m.open);
+	const view = useUi((s) => s.view);
+	const incoming = useUi((s) => s.openDialog === "intake");
+	const needsYouPage = useNeedsYouPage();
+	const page = pageOf$1(incoming ? "incoming" : barViewOf(view), needsYouPage);
+	const menuAsk = useHelpUi((s) => s.menuAsk);
+	(0, import_react.useEffect)(() => {
+		if (menuAsk) m.triggerProps.onClick();
+	}, [menuAsk]);
+	const helpKey = usableShortcuts("help", !inShell())[0];
+	const entries = helpEntries({
+		version,
+		update,
+		sheetKey: usableShortcuts("sheet", !inShell())[0],
+		page,
+		drafts,
+		guest
+	}, {
+		shortcuts: () => useUi.getState().openDialogFor("shortcuts"),
+		docs: () => openInBrowser(docsUrl()),
+		whatsNew: () => openWhatsNew(),
+		report: () => openReportProblem(),
+		about: (p) => useHelpUi.getState().openAbout(p),
+		drafts: () => openFeedback(),
+		restart: () => void updateBridge$1()?.install?.(),
+		updates: () => openSettings("advanced")
+	});
+	const draftLine = drafts === 1 ? "an agent drafted a report for you to read" : drafts + " reports drafted by agents wait for you to read";
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Tooltip, {
+		label: "Help",
+		kbd: helpKey,
+		children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+			...m.triggerProps,
+			id: "tb-help-btn",
+			type: "button",
+			className: btnClass("ghost", "sm") + " tb-icon",
+			"aria-label": drafts > 0 ? "Help, " + draftLine : "Help",
+			children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+				name: "help",
+				size: 16
+			}), drafts > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+				className: "tb-dot",
+				"aria-hidden": "true"
+			})]
+		})
+	}), m.open && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Menu, {
+		...m.menuProps,
+		id: "help-menu",
+		label: "Help",
+		side: "bottom",
+		align: "end",
+		width: 280,
+		entries
+	})] });
+}
+//#endregion
+//#region src/components/WindowControls.tsx
+function winctl() {
+	if (typeof window === "undefined") return void 0;
+	return window.winctl;
+}
+function useMaximized(on) {
+	const [max, setMax] = (0, import_react.useState)(false);
+	(0, import_react.useEffect)(() => {
+		if (!on) return;
+		const w = winctl();
+		let live = true;
+		Promise.resolve(w?.isMaximized?.()).then((m) => {
+			if (live && typeof m === "boolean") setMax(m);
+		}).catch(() => {});
+		const off = w?.onMaximizedChanged?.((m) => {
+			if (live) setMax(!!m);
+		});
+		return () => {
+			live = false;
+			if (typeof off === "function") off();
+		};
+	}, [on]);
+	return max;
+}
+function Glyph$1({ name }) {
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("svg", {
+		className: "mf-wb-glyph",
+		viewBox: "0 0 10 10",
+		width: "10",
+		height: "10",
+		"aria-hidden": "true",
+		children: [
+			name === "min" && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("path", { d: "M0 5.5h10" }),
+			name === "max" && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("rect", {
+				x: ".5",
+				y: ".5",
+				width: "9",
+				height: "9"
+			}),
+			name === "restore" && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("path", { d: "M2.5 2.5V.5h7v7h-2" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("rect", {
+				x: ".5",
+				y: "2.5",
+				width: "7",
+				height: "7"
+			})] }),
+			name === "close" && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("path", { d: "M.5.5l9 9M9.5.5l-9 9" })
+		]
+	});
+}
+function WindowControls({ show }) {
+	const [drawn] = (0, import_react.useState)(() => show ?? drawsWindowButtons());
+	const max = useMaximized(drawn);
+	if (!drawn) return null;
+	const press = (fn) => () => {
+		try {
+			winctl()?.[fn]?.();
+		} catch {}
+	};
+	const maxLabel = max ? "Restore" : "Maximize";
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+		className: "mf-winctl-app",
+		role: "group",
+		"aria-label": "Window",
+		children: [
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Tooltip, {
+				label: "Minimize",
+				children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+					type: "button",
+					className: "mf-wb mf-wb-min",
+					"aria-label": "Minimize",
+					onClick: press("minimize"),
+					children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Glyph$1, { name: "min" })
+				})
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Tooltip, {
+				label: maxLabel,
+				children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+					type: "button",
+					className: "mf-wb mf-wb-max",
+					"aria-label": maxLabel,
+					onClick: press("toggleMaximize"),
+					children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Glyph$1, { name: max ? "restore" : "max" })
+				})
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Tooltip, {
+				label: "Close",
+				children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+					type: "button",
+					className: "mf-wb mf-wb-close",
+					"aria-label": "Close",
+					onClick: press("close"),
+					children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Glyph$1, { name: "close" })
+				})
+			})
+		]
+	});
+}
+//#endregion
+//#region src/components/PoppedOutMenu.tsx
+function poppedOutEntries(titles, views, nameOf) {
+	const out = [];
+	for (const v of POP_VIEWS) {
+		if (!views.has(v)) continue;
+		out.push({
+			key: "v:" + v,
+			name: VIEW_LABEL[v],
+			kind: "view",
+			show: () => void focusViewPopout(v),
+			back: () => dockView(v)
+		});
+	}
+	const sessions = [...titles].map((t) => ({
+		t,
+		name: nameOf(t)
+	})).sort((a, b) => a.name.localeCompare(b.name));
+	for (const { t, name } of sessions) out.push({
+		key: "s:" + t,
+		name,
+		kind: "session",
+		show: () => void focusPopout(t),
+		back: () => dockSession(t)
+	});
+	return out;
+}
+function poppedOutMenuEntries(entries) {
+	const out = [{
+		kind: "group",
+		label: "In windows of their own"
+	}];
+	for (const e of entries) out.push({
+		id: e.key,
+		label: e.name,
+		icon: e.kind === "view" ? "v-terminals" : "popout",
+		submenu: [{
+			id: "show",
+			label: "Show its window",
+			onSelect: e.show
+		}, {
+			id: "back",
+			label: e.kind === "view" ? "Show it here" : "Back to Terminals",
+			onSelect: e.back
+		}]
+	});
+	if (entries.length > 1) {
+		out.push({ kind: "group" });
+		out.push({
+			id: "all",
+			label: "Bring all back",
+			icon: "undo",
+			onSelect: () => entries.forEach((e) => e.back())
+		});
+	}
+	return out;
+}
+//#endregion
+//#region src/components/TopBar.tsx
+registerBarItem({
+	id: "upper.mic",
+	bar: "upper",
+	zone: "center",
+	order: 20,
+	label: "Mic",
+	optional: true,
+	render: TopBarMic
+});
+registerBarItem({
+	id: "upper.help",
+	bar: "upper",
+	zone: "right",
+	order: 30,
+	label: "Help",
+	optional: true,
+	render: () => /* @__PURE__ */ (0, import_jsx_runtime.jsx)(HelpMenu, {})
+});
+function barKey(id, inBrowser = !inShell()) {
+	return usableShortcuts(id, inBrowser)[0];
+}
+function useKeymapVersion$1() {
+	return (0, import_react.useSyncExternalStore)(subscribeKeymap, keymapVersion, keymapVersion);
+}
+function updateBridge() {
+	if (typeof window === "undefined") return null;
+	return window.mfupdate ?? null;
+}
+var UPDATE_POLL_MS = 6e4;
+function useUpdateReady() {
+	const [ready, setReady] = (0, import_react.useState)("");
+	(0, import_react.useEffect)(() => {
+		const b = updateBridge();
+		if (!b?.state) return;
+		let live = true;
+		const ask = () => void b.state().then((s) => {
+			if (!live) return;
+			const app = s?.app;
+			setReady(app?.state === "ready" ? String(app.version || "").replace(/^v/i, "") || "new" : "");
+		}).catch(() => {});
+		ask();
+		const t = setInterval(ask, UPDATE_POLL_MS);
+		return () => {
+			live = false;
+			clearInterval(t);
+		};
+	}, []);
+	return ready;
+}
+function moreEntries$1(s, a) {
+	const out = [];
+	if (s.update) out.push({
+		id: "update",
+		label: "Update ready · Restart to update",
+		icon: "update",
+		detail: s.update === "new" ? void 0 : "v" + s.update,
+		onSelect: a.restartToUpdate
+	});
+	if (s.windowCount > 0) out.push({
+		id: "windows",
+		label: s.windowCount + (s.windowCount === 1 ? " in its own window" : " in their own windows"),
+		icon: "popout",
+		submenu: s.windows
+	});
+	if (out.length) out.push({ kind: "group" });
+	const row = (id, label, icon, keyId, run) => ({
+		id,
+		label,
+		icon,
+		shortcut: keyId ? s.key(keyId) : void 0,
+		onSelect: run
+	});
+	out.push(row("shared", "Shared files", "shared", "hub", a.sharedFiles), row("prompts", "Prompts", "send", null, a.prompts), row("recent", "Recently closed", "restart", "reopen", a.recent), row("favorites", "Favorites", "pin", null, a.favorites));
+	out.push({ kind: "group" }, row("theme", s.light ? "Dark theme" : "Light theme", "moon", "theme", a.theme));
+	return out;
+}
+function MoreMenu$1({ light }) {
+	useKeymapVersion$1();
+	const m = useMenuTrigger();
+	const update = useUpdateReady();
+	const titles = usePopouts((s) => s.titles);
+	const views = usePopouts((s) => s.views);
+	const aliases = useUi((s) => s.aliases);
+	const popped = poppedOutEntries(titles, views, (t) => aliases[t] || t);
+	const openDialogFor = useUi((s) => s.openDialogFor);
+	const entries = moreEntries$1({
+		update,
+		windows: poppedOutMenuEntries(popped).slice(1),
+		windowCount: popped.length,
+		light,
+		key: (id) => barKey(id)
+	}, {
+		restartToUpdate: () => void updateBridge()?.install?.(),
+		sharedFiles: () => useHubUi.getState().toggle(),
+		prompts: () => openDialogFor("prompts"),
+		recent: () => openDialogFor("recent"),
+		favorites: () => openDialogFor("favorites"),
+		theme: () => setTheme(!light)
+	});
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Tooltip, {
+		label: update ? "More · an update is ready" : "More",
+		children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+			...m.triggerProps,
+			id: "more-btn",
+			type: "button",
+			className: btnClass("ghost", "sm") + " tb-icon",
+			"aria-label": update ? "More, an update is ready" : "More",
+			children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+				name: "more",
+				size: 16
+			}), update && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+				className: "tb-dot",
+				"aria-hidden": "true"
+			})]
+		})
+	}), m.open && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Menu, {
+		...m.menuProps,
+		id: "more-menu",
+		label: "More",
+		side: "bottom",
+		align: "end",
+		entries
+	})] });
+}
+function TopBoxSlot({ showMic }) {
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(TopBoxField, { after: showMic ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(TopBarMic, {}) : void 0 });
+}
+function TopBar() {
+	const sidebarHidden = useUi((s) => s.sidebarHidden);
+	const toggleSidebar = useUi((s) => s.toggleSidebar);
+	const light = useUi((s) => s.themeLight);
+	const showMic = useBarItemShown("upper.mic");
+	const showHelp = useBarItemShown("upper.help");
+	const showVersion = useBarItemShown(VERSION_ITEM_ID);
+	const showScheduled = useBarItemShown(SCHEDULED_ITEM_ID);
+	const showIdeas = useBarItemShown(IDEAS_ITEM_ID);
+	const barMenu = useBarMenu("upper");
+	useKeymapVersion$1();
+	useTestPlans();
+	const [mac] = (0, import_react.useState)(hasNativeWindowControls);
+	const [fullScreen, setFullScreen] = (0, import_react.useState)(false);
+	const dev = !!(typeof window !== "undefined" && window.mfshell?.dev);
+	(0, import_react.useEffect)(() => {
+		const onTheme = () => {
+			rethemeAll();
+			redrawFavicon();
+		};
+		document.addEventListener(THEME_CHANGED, onTheme);
+		return () => document.removeEventListener(THEME_CHANGED, onTheme);
+	}, []);
+	(0, import_react.useEffect)(() => {
+		if (!mac) return;
+		let live = true;
+		isFullScreen().then((f) => {
+			if (live) setFullScreen(f);
+		});
+		const off = onFullScreenChanged(setFullScreen);
+		return () => {
+			live = false;
+			off();
+		};
+	}, [mac]);
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("header", {
+		id: "topbar",
+		className: "mf-upper-bar",
+		role: "toolbar",
+		"aria-label": "The upper bar",
+		"data-mac": mac ? "" : void 0,
+		"data-mac-lights": mac && !fullScreen ? "" : void 0,
+		...barMenu.targetProps,
+		children: [
+			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+				className: "tb-side tb-side-l",
+				children: [
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Tooltip, {
+						label: "What's new in 1.0",
+						children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+							type: "button",
+							id: "brand-logo-btn",
+							className: "tb-brand",
+							onClick: openWhatsNew,
+							children: [
+								/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+									id: "brand-logo",
+									"aria-hidden": "true"
+								}),
+								/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+									className: "tb-word",
+									children: "MindFlock"
+								}),
+								dev && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+									className: "tb-dev",
+									children: "DEV"
+								}),
+								showVersion && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(VersionItem, {})
+							]
+						})
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Tooltip, {
+						label: "Sidebar",
+						kbd: barKey("sidebar"),
+						children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+							id: "sidebar-toggle",
+							type: "button",
+							className: btnClass("ghost", "sm") + " tb-icon",
+							"aria-label": sidebarHidden ? "Show the sidebar" : "Hide the sidebar",
+							"aria-pressed": !sidebarHidden,
+							onClick: () => toggleSidebar(),
+							children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+								name: "sidebar",
+								size: 16
+							})
+						})
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+						className: "tb-hair",
+						"aria-hidden": "true"
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Tooltip, {
+						label: "New session",
+						kbd: barKey("new"),
+						children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+							id: "new-btn",
+							type: "button",
+							className: btnClass("primary", "sm") + " tb-new",
+							onClick: () => newSession(),
+							children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+								name: "plus",
+								size: 14
+							}), "New"]
+						})
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+						className: "tb-drag",
+						"aria-hidden": "true"
+					})
+				]
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(TopBoxSlot, { showMic }),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+				className: "tb-side tb-side-r",
+				children: [
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+						className: "tb-drag",
+						"aria-hidden": "true"
+					}),
+					showScheduled && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ScheduledItem, {}),
+					showIdeas && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(IdeasItem, {}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)(NotificationsBell, {}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)(MoreMenu$1, { light }),
+					showHelp && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(HelpMenu, {}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Tooltip, {
+						label: "Settings",
+						kbd: barKey("settings"),
+						children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+							id: "settings-btn",
+							type: "button",
+							className: btnClass("ghost", "sm") + " tb-icon",
+							"aria-label": "Open Settings",
+							onClick: () => openSettings(),
+							children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+								name: "gear",
+								size: 16
+							})
+						})
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)(WindowControls, {})
+				]
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(FeatureTips, {}),
+			barMenu.menu
+		]
+	});
+}
+//#endregion
+//#region src/components/todo/useTodoBadge.ts
+var TODO_BADGE_PATH = "/api/todo/badge";
+var KEY$3 = [
+	"ext-badge",
+	TODO_EXT_ID,
+	TODO_BADGE_PATH
+];
+function todoBadgeRefreshOn(eventName) {
+	return badgeRefreshOn(TODO_EXT_ID, eventName) || eventName === "todo.review";
+}
+function useTodoBadge() {
+	const q = useQuery({
+		queryKey: KEY$3,
+		queryFn: () => api(TODO_BADGE_PATH),
+		refetchInterval: BADGE_POLL_MS,
+		retry: false
+	});
+	(0, import_react.useEffect)(() => {
+		const ev = window.mindflock?.events;
+		if (!ev) return;
+		return ev.subscribe("*", (env) => {
+			if (todoBadgeRefreshOn(env?.event)) queryClient.invalidateQueries({ queryKey: KEY$3 });
+		});
+	}, []);
+	return q.isError ? null : q.data ?? null;
 }
 //#endregion
 //#region src/components/LowerBar.tsx
@@ -98146,7 +98801,7 @@ function bandUrgency(band) {
 	if (band === "to_check") return URGENCY.check;
 	return null;
 }
-var num$2 = (v) => {
+var num$3 = (v) => {
 	const n = typeof v === "number" ? v : Number(v);
 	return Number.isFinite(n) && n > 0 ? n : null;
 };
@@ -98159,13 +98814,13 @@ function placeOf(inst, card, listKnown) {
 	const fromCard = card ? bandUrgency(card.band) : null;
 	if (fromCard !== null) return {
 		rank: fromCard,
-		since: num$2(card.since) ?? num$2(inst.since) ?? num$2(inst.activity_since)
+		since: num$3(card.since) ?? num$3(inst.since) ?? num$3(inst.activity_since)
 	};
 	let rank = rowUrgency(inst);
 	if (listKnown && rank <= URGENCY.check) rank = URGENCY.idle;
 	return {
 		rank,
-		since: num$2(inst.since) ?? num$2(inst.activity_since)
+		since: num$3(inst.since) ?? num$3(inst.activity_since)
 	};
 }
 function cardsByRow(cards) {
@@ -98431,7 +99086,7 @@ function hardReason(excluded) {
 		why: "runs an older MindFlock",
 		note: ""
 	};
-	if (/^is not one of your linked devices$/.test(e)) return {
+	if (/^is not one of your linked (devices|computers)$/.test(e)) return {
 		why: "not one of your computers",
 		note: ""
 	};
@@ -98480,19 +99135,48 @@ var useMoves = create((set) => ({
 		return { lines };
 	})
 }));
+var PENDING_MS$1 = 15e3;
+function serverLine(inst) {
+	const w = inst?.move?.wait;
+	if (!w || !inst?.title) return null;
+	return {
+		title: inst.title,
+		device: w.device,
+		label: w.label || w.device,
+		stage: w.stage,
+		at: (w.at || 0) * 1e3,
+		error: w.error || void 0,
+		ask: w.ask || void 0,
+		server: true,
+		cancel: w.cancel !== false,
+		cancelWhy: w.cancel_why || void 0,
+		held: w.held || void 0
+	};
+}
+function lineFor(inst, local, now = Date.now()) {
+	if (local?.back) return local;
+	const srv = serverLine(inst);
+	if (srv) return srv;
+	if (!local) return null;
+	if (local.stage === "failed" || now - local.at < PENDING_MS$1) return local;
+	return null;
+}
+function isPinned(inst) {
+	return !!inst?.move?.pinned;
+}
 function moveLineWords(line) {
 	if (!line) return null;
 	const to = line.label || line.device;
 	if (line.stage === "waiting") return {
 		text: `To ${to} at its next pause`,
-		title: `Moves to ${to} at its next pause. It finishes its turn first so nothing is lost.`,
-		cancel: true,
+		title: `Moves to ${to} at its next pause. It finishes its turn first so nothing is lost.` + (line.held ? ` Waiting now: ${line.held}.` : ""),
+		cancel: line.cancel !== false,
 		anyway: false
 	};
 	if (line.stage === "moving") return {
 		text: `${stateWord$1("moving")} to ${to}…`,
-		title: `${stateWord$1("moving")} to ${to}. Its branch and uncommitted files go first and are checked there; if anything fails it stays where it was.`,
-		cancel: false,
+		title: `${stateWord$1("moving")} to ${to}. Its branch and uncommitted files go first and are checked there; if anything fails it stays where it was.` + (line.cancelWhy ? " " + line.cancelWhy : ""),
+		cancel: !!line.server && !line.back && line.cancel === true,
 		anyway: false
 	};
 	if (line.ask) return {
@@ -98510,101 +99194,66 @@ function moveLineWords(line) {
 		anyway: false
 	};
 }
-var BUSY = /* @__PURE__ */ new Set([
-	"working",
-	"needs_you",
-	"starting"
-]);
-function atPause(inst) {
-	if (!inst) return false;
-	return !BUSY.has(deriveSessionState(inst).state);
-}
 function rows() {
 	return queryClient.getQueryData(["instances"]) || [];
 }
 function refreshMoves() {
 	queryClient.invalidateQueries({ queryKey: ["placement-moves"] });
 }
-var RETRY_MS = 5e3;
-var tried = /* @__PURE__ */ new Map();
+function patchRow(title, move) {
+	if (move !== void 0) queryClient.setQueryData(["instances"], (old) => old ? old.map((r) => r.title === title ? {
+		...r,
+		move
+	} : r) : old);
+	refreshInstances();
+}
+function enc(title) {
+	return encodeURIComponent(title);
+}
 function requestMove(title, device, label) {
 	if (isRemote({ title })) return;
-	tried.delete(title);
-	useMoves.getState().put({
+	const line = {
 		title,
 		device,
 		label,
 		stage: "waiting",
 		at: Date.now()
+	};
+	useMoves.getState().put(line);
+	api(`/api/instances/${enc(title)}/move-to`, { json: {
+		device,
+		label
+	} }).then((r) => {
+		patchRow(title, r?.move);
+		if (useMoves.getState().lines[title]?.at === line.at) useMoves.getState().drop(title);
+	}, (e) => {
+		if (useMoves.getState().lines[title]?.at !== line.at) return;
+		const b = e instanceof ApiError ? e.body || {} : {};
+		useMoves.getState().put({
+			...line,
+			stage: "failed",
+			error: shortError(b.error || errMsg(e), title, label || device)
+		});
 	});
-	watch();
-	fire(title);
 }
 function cancelMove(title) {
-	const line = useMoves.getState().lines[title];
-	if (!line || line.stage === "moving") return;
-	tried.delete(title);
-	useMoves.getState().drop(title);
+	const local = useMoves.getState().lines[title];
+	if (local && !local.back) useMoves.getState().drop(title);
+	if (local?.back) return;
+	api(`/api/instances/${enc(title)}/move-to/cancel`, { method: "POST" }).then((r) => patchRow(title, r?.move), () => patchRow(title, void 0));
 }
 function moveAnyway(title) {
-	const line = useMoves.getState().lines[title];
-	if (!line || !line.ask) return;
-	if (line.back) {
+	const local = useMoves.getState().lines[title];
+	if (local?.back && local.ask) {
 		const inst = rows().find((r) => r.title === title);
 		if (inst) bringBack(inst, true);
 		return;
 	}
-	useMoves.getState().put({
-		...line,
-		stage: "moving",
-		ask: void 0,
-		error: void 0
-	});
-	run(line, true);
+	api(`/api/instances/${enc(title)}/move-to/anyway`, { method: "POST" }).then((r) => patchRow(title, r?.move), () => patchRow(title, void 0));
 }
-async function fire(title) {
-	const line = useMoves.getState().lines[title];
-	if (!line || line.stage !== "waiting") return;
-	const inst = rows().find((r) => r.title === title);
-	if (!inst) return;
-	if (!atPause(inst)) return;
-	const last = tried.get(title) || 0;
-	if (Date.now() - last < RETRY_MS) return;
-	tried.set(title, Date.now());
-	useMoves.getState().put({
-		...line,
-		stage: "moving"
-	});
-	await run(line, false);
-}
-async function run(line, uncheckedOk) {
-	const { title, device } = line;
-	const t0 = Date.now() / 1e3 - 30;
-	try {
-		const body = await placementApi.handoff(title, device, uncheckedOk);
-		if (body.state === "refused") throw new Error(body.error || body.code || "it was refused");
-		refreshMoves();
-		await settle(line, t0);
-	} catch (e) {
-		if (useMoves.getState().lines[title] !== void 0 && useMoves.getState().lines[title].at !== line.at) return;
-		const b = e instanceof ApiError ? e.body || {} : {};
-		if (b.code === "not_at_turn_boundary") {
-			useMoves.getState().put({
-				...line,
-				stage: "waiting"
-			});
-			return;
-		}
-		const ask = uncheckedAsk(e);
-		const inst = rows().find((x) => x.title === title);
-		useMoves.getState().put({
-			...line,
-			stage: "failed",
-			ask: ask || void 0,
-			error: ask ? void 0 : shortError(b.error || errMsg(e), title, line.label || device),
-			seen: inst ? String(inst.activity || "") : ""
-		});
-	}
+function setNeverMove(title, on) {
+	if (isRemote({ title })) return;
+	api(`/api/instances/${enc(title)}/never-move`, { json: { pinned: on } }).then((r) => patchRow(title, r?.move), () => patchRow(title, void 0));
 }
 function shortError(msg, title, where = "") {
 	let m = String(msg || "").trim();
@@ -98616,38 +99265,6 @@ function shortError(msg, title, where = "") {
 	m = m.replace(/^can't move now: /, "").replace(/ — (try again|move it|it stays here).*$/, "");
 	if (where && m.startsWith(where + " ")) m = "it " + m.slice(where.length + 1);
 	return m || "it could not be reached";
-}
-var SETTLE_MS = 2e3;
-var SETTLE_MAX = 6e5;
-async function settle(line, since) {
-	const end = Date.now() + SETTLE_MAX;
-	while (Date.now() < end) {
-		await new Promise((r) => setTimeout(r, SETTLE_MS));
-		const cur = useMoves.getState().lines[line.title];
-		if (!cur || cur.at !== line.at) return;
-		let list = [];
-		try {
-			list = (await api("/api/placement/moves")).moves || [];
-		} catch {
-			continue;
-		}
-		queryClient.setQueryData(["placement-moves"], { moves: list });
-		const rec = list.find((m) => m.title === line.title && (m.started || 0) >= since);
-		if (!rec || rec.state === "running") continue;
-		if (rec.state === "done") {
-			useMoves.getState().drop(line.title);
-			refreshInstances();
-			return;
-		}
-		const inst = rows().find((x) => x.title === line.title);
-		useMoves.getState().put({
-			...line,
-			stage: "failed",
-			error: shortError(rec.error || "", line.title, line.label || line.device),
-			seen: inst ? String(inst.activity || "") : ""
-		});
-		return;
-	}
 }
 function moveOf(inst, moves) {
 	if (!inst || !isRemote(inst)) return null;
@@ -98684,6 +99301,7 @@ async function bringBack(inst, uncheckedOk = false) {
 			stage: "failed",
 			error: "this computer has no record of moving it there"
 		});
+		watch();
 		return;
 	}
 	try {
@@ -98701,6 +99319,7 @@ async function bringBack(inst, uncheckedOk = false) {
 			error: ask ? void 0 : shortError(b.error || errMsg(e), inst.title),
 			seen: String(inst.activity || "")
 		});
+		watch();
 	}
 }
 var unwatch = null;
@@ -98708,7 +99327,7 @@ function watch() {
 	if (unwatch) return;
 	const tick = () => {
 		const lines = useMoves.getState().lines;
-		const titles = Object.keys(lines);
+		const titles = Object.keys(lines).filter((t) => lines[t].back && lines[t].stage === "failed");
 		if (!titles.length) {
 			unwatch?.();
 			unwatch = null;
@@ -98719,25 +99338,15 @@ function watch() {
 		for (const t of titles) {
 			const line = lines[t];
 			const inst = all.find((r) => r.title === t);
-			if (!inst) {
-				if (line.stage !== "moving") useMoves.getState().drop(t);
-				continue;
-			}
-			if (line.stage === "waiting") fire(t);
-			else if (line.stage === "failed" && !line.ask && line.seen !== void 0 && String(inst.activity || "") !== line.seen) useMoves.getState().drop(t);
+			if (!inst || !line.ask && line.seen !== void 0 && String(inst.activity || "") !== line.seen) useMoves.getState().drop(t);
 		}
 	};
-	const off = queryClient.getQueryCache().subscribe((ev) => {
+	unwatch = queryClient.getQueryCache().subscribe((ev) => {
 		if (ev.type === "updated" && ev.query.queryKey[0] === "instances") tick();
 	});
-	const timer = setInterval(tick, RETRY_MS);
-	unwatch = () => {
-		off();
-		clearInterval(timer);
-	};
 }
-function useMoveLine(title) {
-	return useMoves((s) => s.lines[title] ?? null);
+function useMoveLine(inst) {
+	return lineFor(inst, useMoves((s) => inst?.title ? s.lines[inst.title] ?? null : null));
 }
 function movedLine$1(rec, where, branch) {
 	if (!rec) return "";
@@ -98811,7 +99420,7 @@ function cachedTargets(inst) {
 		on: inst.device || void 0
 	});
 }
-function addComputer() {
+function addComputer$1() {
 	return {
 		id: "add-computer",
 		label: "Add a computer…",
@@ -98819,27 +99428,38 @@ function addComputer() {
 		onSelect: () => openSettings("devices")
 	};
 }
-function targetRow(t, pick, current) {
+function targetRow(t, pick, current, pinned) {
 	return {
 		id: "move-to:" + t.key,
 		label: t.name,
 		icon: "device",
 		checked: current ? true : void 0,
-		detail: current ? "at its next pause" : t.room || void 0,
-		sub: t.note || void 0,
-		disabled: t.why || void 0,
+		detail: current ? current === "moving" ? stateWord$1("moving").toLowerCase() + " now" : "at its next pause" : t.room || void 0,
+		sub: pinned ? void 0 : t.note || void 0,
+		disabled: pinned ? "unpin it first" : t.why || void 0,
 		onSelect: () => pick(t)
 	};
 }
+var STAYS_HERE = "Stays on this computer · you pinned it";
+var NEVER_MOVE = "Never move this one";
 function moveToEntries(o) {
 	const out = [];
 	const remote = isRemote(o.inst);
-	if (o.line && o.line.stage === "waiting") {
-		out.push({
+	const pinned = isPinned(o.inst);
+	const line = o.line && !o.line.back ? o.line : null;
+	const live = line && (line.stage === "waiting" || line.stage === "moving") ? line : null;
+	if (live) {
+		if (moveLineWords(live)?.cancel) out.push({
 			id: "move-cancel",
 			label: "Cancel the move",
 			icon: "x",
 			onSelect: o.onCancel
+		});
+		else if (live.stage === "moving") out.push({
+			id: "move-cancel",
+			label: "Cancel the move",
+			icon: "x",
+			disabled: live.cancelWhy ? "too late: it is closing here" : "it is under way"
 		});
 		out.push({ kind: "group" });
 	}
@@ -98857,48 +99477,74 @@ function moveToEntries(o) {
 			disabled: "move it from " + where
 		});
 		out.push({ kind: "group" });
-		out.push(addComputer());
+		out.push(addComputer$1());
 		return out;
 	}
-	const note = staysHereNote(o.inst);
-	if (note) out.push({
+	if (pinned) out.push({
 		kind: "group",
-		label: note,
+		label: STAYS_HERE,
 		wrap: true
 	});
+	else {
+		const note = staysHereNote(o.inst);
+		if (note) out.push({
+			kind: "group",
+			label: note,
+			wrap: true
+		});
+	}
 	if (!o.targets.length) out.push({
 		id: "move-none",
 		label: "No other computer yet",
 		icon: "device",
 		disabled: "add one first"
 	});
-	for (const t of o.targets) out.push(targetRow(t, o.onMove, o.line?.stage === "waiting" && o.line.device === t.key));
+	for (const t of o.targets) out.push(targetRow(t, o.onMove, live && live.device === t.key ? live.stage : false, pinned));
 	out.push({ kind: "group" });
-	out.push(addComputer());
+	if (o.onPin) {
+		const pin = o.onPin;
+		out.push({
+			id: "never-move",
+			label: NEVER_MOVE,
+			icon: "pin",
+			checked: pinned,
+			onSelect: () => pin(!pinned)
+		});
+		out.push({ kind: "group" });
+	}
+	out.push(addComputer$1());
 	return out;
 }
 function moveToSubmenu(inst) {
 	const devices = queryClient.getQueryData(["devices"]);
 	const moves = (queryClient.getQueryData(["placement-moves"]) || {}).moves;
 	const title = inst.title || "";
-	const line = useMoves.getState().lines[title] ?? null;
+	const row = rows().find((r) => r.title === title) || inst;
+	const line = lineFor(row, useMoves.getState().lines[title] ?? null);
 	return moveToEntries({
-		inst,
-		targets: cachedTargets(inst),
+		inst: row,
+		targets: cachedTargets(row),
 		line,
 		here: selfName(devices),
-		canBringBack: !!moveOf(inst, moves),
+		canBringBack: !!moveOf(row, moves),
 		onMove: (t) => requestMove(title, t.key, t.name),
 		onCancel: () => cancelMove(title),
-		onBringBack: () => void bringBack(inst)
+		onBringBack: () => void bringBack(row),
+		onPin: (on) => setNeverMove(title, on)
 	});
 }
 function moveManyEntries(titles, onDone) {
-	const mine = titles.filter((t) => !isRemote({ title: t }));
+	const all = rows();
+	const local = titles.filter((t) => !isRemote({ title: t }));
+	const mine = local.filter((t) => !isPinned(all.find((r) => r.title === t)));
 	const targets = moveTargets({ computers: cachedComputers() });
 	const out = [];
 	if (!mine.length) {
-		out.push({
+		out.push(local.length ? {
+			id: "move-none",
+			label: "Nothing here to move",
+			disabled: local.length === 1 ? "you pinned it here" : "you pinned them here"
+		} : {
 			id: "move-none",
 			label: "Nothing here to move",
 			disabled: "they run on other computers"
@@ -98919,7 +99565,7 @@ function moveManyEntries(titles, onDone) {
 		id: "move-many:" + t.key
 	});
 	out.push({ kind: "group" });
-	out.push(addComputer());
+	out.push(addComputer$1());
 	return out;
 }
 function moveManyHead(n) {
@@ -98969,6 +99615,137 @@ function MoveRowLine({ line }) {
 				})]
 			})
 		]
+	});
+}
+//#endregion
+//#region src/lib/comeBack.ts
+var COME_BACK_KEY = ["placement-come-back"];
+function useComeBack(enabled = true) {
+	return useQuery({
+		queryKey: COME_BACK_KEY,
+		queryFn: () => api("/api/placement/come-back"),
+		enabled,
+		staleTime: 3e4,
+		refetchInterval: enabled ? 6e4 : false,
+		retry: false
+	});
+}
+function offersComeBack(state, title) {
+	return !!state && state.mode === "ask" && state.ok && state.moves.some((m) => m.namespaced === title);
+}
+//#endregion
+//#region src/components/grid/DeviceChip.tsx
+function deviceChipEntries(o) {
+	const out = [];
+	if (!o.moving && !isRemote(o.inst) && isPinned(o.inst)) out.push({
+		kind: "group",
+		label: STAYS_HERE
+	});
+	if (o.moving) {
+		out.push({
+			kind: "group",
+			label: o.moving.text
+		});
+		if (o.moving.cancel) out.push({
+			id: "move-cancel",
+			label: "Cancel the move",
+			icon: "x",
+			onSelect: o.onCancel
+		});
+	}
+	if (isRemote(o.inst)) {
+		const where = o.inst.device_label || o.inst.device || "the other computer";
+		out.push({
+			id: "bring-back",
+			label: BRING_BACK + " to " + o.here,
+			icon: "undo",
+			disabled: o.canBringBack ? void 0 : "move it from " + where,
+			onSelect: o.onBringBack
+		});
+		return out;
+	}
+	if (o.moveTo) {
+		if (out.length) out.push({ kind: "group" });
+		out.push({
+			id: "move-to",
+			label: MOVE_TO,
+			icon: "k-move",
+			submenu: o.moveTo
+		});
+	}
+	return out;
+}
+function DeviceChip({ inst, device }) {
+	const slot = (0, import_react.useRef)(null);
+	const [open, setOpen] = (0, import_react.useState)(false);
+	const line = useMoveLine(inst);
+	const remote = isRemote(inst);
+	useMoveData(open, inst);
+	const moves = useMoveRecords(open && remote);
+	const here = selfName(useDevices().data);
+	const pinned = !remote && isPinned(inst);
+	if (!remote && !line && !pinned) return null;
+	const words = moveLineWords(line);
+	const label = line && !line.back && line.stage !== "failed" ? "to " + (line.label || line.device) : remote ? device : here || device;
+	const rec = moveOf(inst, moves);
+	const entries = deviceChipEntries({
+		inst,
+		here,
+		moving: words && line?.stage !== "failed" ? {
+			text: words.text,
+			cancel: words.cancel
+		} : null,
+		canBringBack: !!rec,
+		onCancel: () => cancelMove(inst.title),
+		onBringBack: () => void bringBack(inst),
+		moveTo: remote ? void 0 : moveToSubmenu(inst)
+	});
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+		className: "tile-chip-slot",
+		ref: slot,
+		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Chip, {
+			icon: line && !line.back ? "k-move" : pinned ? "pin" : "device",
+			title: words ? words.title : pinned ? "Stays on this computer: you pinned it (Never move this one)" : "Runs on " + device + (rec ? " · you moved it. Click to bring it back" : ""),
+			className: "tile-chip tile-device",
+			onClick: (e) => {
+				e.stopPropagation();
+				setOpen((v) => !v);
+			},
+			children: label
+		}), open && entries.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Menu, {
+			label: "Where " + inst.title + " runs",
+			anchor: { ref: slot },
+			entries,
+			onClose: () => setOpen(false)
+		})]
+	});
+}
+function MovedLine({ inst }) {
+	const remote = isRemote(inst);
+	const moves = useMoveRecords(remote);
+	const rec = remote ? moveOf(inst, moves) : null;
+	if (!rec) return null;
+	const text = movedLine$1(rec, inst.device_label || inst.device || rec.device || "the other computer", inst.branch);
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+		className: "pane-moved-line",
+		role: "note",
+		title: rec.conversation_reason ? "The conversation: " + rec.conversation_reason : text,
+		children: text
+	});
+}
+function ComeBackLink({ inst }) {
+	const remote = isRemote(inst);
+	const q = useComeBack(remote);
+	if (!remote || !offersComeBack(q.data, inst.title)) return null;
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+		type: "button",
+		className: "come-back-link",
+		title: "This computer has had room for 15 minutes. " + BRING_BACK + " " + inst.title + " here",
+		onClick: (e) => {
+			e.stopPropagation();
+			bringBack(inst);
+		},
+		children: ["↩ ", BRING_BACK]
 	});
 }
 //#endregion
@@ -104252,7 +105029,7 @@ var SidebarRow = (0, import_react.memo)(function SidebarRow({ inst, idx, numbere
 	const orphan = orphanLine(inst);
 	const closing = closingLine(inst);
 	const arriving = arrivingLine(inst);
-	const moveLine = useMoveLine(title);
+	const moveLine = useMoveLine(inst);
 	useMoveData(!!menuAt, inst);
 	const lineageLine = !ship && !lline && !wline && !!lineage && !nested;
 	const otherChip = !ss.waiting ? lchip || pchip : null;
@@ -104802,60 +105579,64 @@ var SidebarRow = (0, import_react.memo)(function SidebarRow({ inst, idx, numbere
 					}),
 					/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 						className: "row-l2",
-						children: [editing ? renameTaken && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-							className: "lineage rename-taken",
-							id: "rename-taken-" + idx,
-							role: "alert",
-							children: renameTakenText(renameTaken)
-						}) : moveLine ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(MoveRowLine, { line: moveLine }) : closing || arriving ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [!editing && closing && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
-							className: "lineage closing-line",
-							title: closing.title,
-							children: [
-								closing.text,
-								" · ",
-								/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-									type: "button",
-									className: "closing-keep",
-									title: "Keep it open: it won't close by itself",
-									onMouseDown: (e) => e.stopPropagation(),
-									onDoubleClick: (e) => e.stopPropagation(),
-									onClick: (e) => {
-										e.stopPropagation();
-										setKeepOpen(title, true);
-									},
-									children: "Keep"
-								})
-							]
-						}), !editing && arriving && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
-							className: "lineage closing-line arriving-line",
-							title: arriving.title,
-							children: [
-								arriving.text,
-								" · ",
-								arriving.closing ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-									className: "arriving-closing",
-									children: "closing…"
-								}) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-									type: "button",
-									className: "closing-keep",
-									title: "Cancel this move: keep its brief here, parked, and type into it now",
-									onMouseDown: (e) => e.stopPropagation(),
-									onDoubleClick: (e) => e.stopPropagation(),
-									onClick: (e) => {
-										e.stopPropagation();
-										cancelArrival(title);
-									},
-									children: "Cancel move"
-								})
-							]
-						})] }) : ending ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-							className: "lineage task-line",
-							role: "status",
-							children: endingLabel(ending)
-						}) : status.line ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-							className: "lineage row-ask",
-							children: status.line
-						}) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)(TaskLine, { inst }), !editing && !moveLine && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Since, { place })]
+						children: [
+							editing ? renameTaken && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+								className: "lineage rename-taken",
+								id: "rename-taken-" + idx,
+								role: "alert",
+								children: renameTakenText(renameTaken)
+							}) : moveLine ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(MoveRowLine, { line: moveLine }) : closing || arriving ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [!editing && closing && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+								className: "lineage closing-line",
+								title: closing.title,
+								children: [
+									closing.text,
+									" · ",
+									/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+										type: "button",
+										className: "closing-keep",
+										title: "Keep it open: it won't close by itself",
+										onMouseDown: (e) => e.stopPropagation(),
+										onDoubleClick: (e) => e.stopPropagation(),
+										onClick: (e) => {
+											e.stopPropagation();
+											setKeepOpen(title, true);
+										},
+										children: "Keep"
+									})
+								]
+							}), !editing && arriving && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+								className: "lineage closing-line arriving-line",
+								title: arriving.title,
+								children: [
+									arriving.text,
+									" · ",
+									arriving.closing ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+										className: "arriving-closing",
+										children: "closing…"
+									}) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+										type: "button",
+										className: "closing-keep",
+										title: "Cancel this move: keep its brief here, parked, and type into it now",
+										onMouseDown: (e) => e.stopPropagation(),
+										onDoubleClick: (e) => e.stopPropagation(),
+										onClick: (e) => {
+											e.stopPropagation();
+											cancelArrival(title);
+										},
+										children: "Cancel move"
+									})
+								]
+							})] }) : ending ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+								className: "lineage task-line",
+								role: "status",
+								children: endingLabel(ending)
+							}) : status.line ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+								className: "lineage row-ask",
+								children: status.line
+							}) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)(TaskLine, { inst }),
+							!editing && !moveLine && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ComeBackLink, { inst }),
+							!editing && !moveLine && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Since, { place })
+						]
 					}),
 					/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 						className: "row-card",
@@ -105972,9 +106753,9 @@ function quietText(n, open) {
 function deviceTitle(host, self) {
 	if (self) {
 		const h = String(host || "").trim();
-		return h ? "This device (" + h + ")" : "This device";
+		return h ? "This computer (" + h + ")" : "This computer";
 	}
-	return String(host || "").trim() || "Another device";
+	return String(host || "").trim() || "Another computer";
 }
 function deviceCounts$1(total, needs) {
 	return {
@@ -106397,14 +107178,14 @@ function noneLine(lead, skip) {
 function ofThem(k, n) {
 	return k === n ? n === 1 ? "it" : "all " + n : k + " of them";
 }
-function barTips(n, a) {
+function barTips(n, a, waitRun = false) {
 	const k = (x) => x.apply.length;
 	return {
 		message: n === 1 ? "Write once; it gets it" : "Write once; all " + n + " get it",
 		sleep: k(a.sleep) ? "Puts " + ofThem(k(a.sleep), n) + " to sleep (the ones that are not working). Each wakes on your next message" : noneLine(n === 1 ? "It can't sleep now" : "None of them can sleep now", a.sleep.skip),
 		wake: k(a.wake) ? "Wakes " + ofThem(k(a.wake), n) : noneLine(n === 1 ? "It is not asleep" : "None of them is asleep", a.wake.skip),
 		pause: k(a.pause) ? "Pauses " + ofThem(k(a.pause), n) + " at the end of " + (k(a.pause) === 1 ? "its" : "their") + " turn. Nothing is lost" : noneLine(n === 1 ? "It is not working" : "None of them is working", a.pause.skip),
-		route: k(a.route) ? "Each starts that route at its first stop, at once" + (k(a.route) < n ? " (" + ofThem(k(a.route), n) + ")" : "") : noneLine("They run on other computers: put them on a route there", a.route.skip),
+		route: k(a.route) ? (waitRun ? "Each waits at that route's first stop for you to press Run" : "Each starts that route at its first stop, at once") + (k(a.route) < n ? " (" + ofThem(k(a.route), n) + ")" : "") : noneLine("They run on other computers: put them on a route there", a.route.skip),
 		close: n === 1 ? "Closes this session. Its branch stays" : "Closes these " + n + " sessions. Their branches stay"
 	};
 }
@@ -106625,9 +107406,16 @@ function pauseMany(a, n) {
 	const k = a.apply.length;
 	toast(doneLine((k === n && n > 1 ? "All " + n : String(k)) + " will pause at the end of " + (k === 1 ? "its" : "their") + " turn", a.skip));
 }
+function routeManyHead(name, started, waiting, n) {
+	if (!waiting) return "Started " + name + " on " + ofThem(started, n);
+	const k = started + waiting;
+	if (!started) return "Put " + ofThem(k, n) + " on " + name + ". " + (k === 1 ? "It waits" : "Each waits") + " for you to press Run";
+	return "Started " + name + " on " + ofThem(started, n) + " · " + waiting + (waiting === 1 ? " waits" : " wait") + " for you to press Run";
+}
 async function routeMany(a, n, planId, name) {
 	const undos = [];
 	const failed = [];
+	let waiting = 0;
 	await Promise.all(a.apply.map(async (t) => {
 		try {
 			const d = await api("/api/flights/switch", { json: {
@@ -106635,6 +107423,7 @@ async function routeMany(a, n, planId, name) {
 				plan_id: planId
 			} });
 			if (d?.undo) undos.push(d.undo);
+			if (d?.flight?.state === "ready") waiting += 1;
 		} catch (err) {
 			failed.push({
 				name: displayName(t),
@@ -106645,7 +107434,7 @@ async function routeMany(a, n, planId, name) {
 	refreshFlights();
 	refreshInstances();
 	const k = a.apply.length - failed.length;
-	let text = doneLine(planId === JUST_THE_AGENT ? ofThem(k, n).replace(/^./, (c) => c.toUpperCase()) + " on " + JUST_THE_AGENT_LABEL : "Started " + name + " on " + ofThem(k, n), a.skip);
+	let text = doneLine(planId === JUST_THE_AGENT ? ofThem(k, n).replace(/^./, (c) => c.toUpperCase()) + " on " + JUST_THE_AGENT_LABEL : routeManyHead(name, k - waiting, waiting, n), a.skip);
 	if (failed.length) text += " · couldn't start on " + bulkFailText(failed);
 	toast(text, {
 		duration: UNDO_MS$3,
@@ -106822,6 +107611,7 @@ function MessageLine({ titles, anchor, onClose }) {
 }
 function RouteMenu({ a, n, anchor, onClose }) {
 	const { data: plans } = useFlightPlans(true);
+	const waitRun = useExperiment("wait-run");
 	const starred = starredRoutes(plans);
 	const entries = [
 		{
@@ -106840,7 +107630,7 @@ function RouteMenu({ a, n, anchor, onClose }) {
 		})),
 		{
 			kind: "group",
-			label: "Each starts the route at its first stop now · Undo for 10 s"
+			label: (waitRun ? "Each waits at the route's first stop for you to press Run" : "Each starts the route at its first stop now") + " · Undo for 10 s"
 		}
 	];
 	const head = "Put " + sessionsWord(a.apply.length) + " on a route";
@@ -106881,6 +107671,7 @@ function SelectionBarView({ rows, instances, folded }) {
 	const [ask, setAsk] = (0, import_react.useState)(null);
 	const [withWorkers, setWithWorkers] = (0, import_react.useState)(false);
 	const n = rows.length;
+	const waitRun = useExperiment("wait-run");
 	const judged = rows.map(judge);
 	const a = {
 		sleep: sleepApplies(judged),
@@ -106888,7 +107679,7 @@ function SelectionBarView({ rows, instances, folded }) {
 		pause: pauseApplies(judged),
 		route: routeApplies(judged)
 	};
-	const tips = barTips(n, a);
+	const tips = barTips(n, a, waitRun);
 	const m = {
 		hide: hideApplies(rows, hiddenSet),
 		missing: missingApplies(rows)
@@ -108127,8 +108918,7 @@ function SidebarFooter({ closedCount, favCount, setupChip, children }) {
 					children: setupChip
 				}) : null,
 				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "foot-spacer" }),
-				/* @__PURE__ */ (0, import_jsx_runtime.jsx)(FooterCustomize, {}),
-				/* @__PURE__ */ (0, import_jsx_runtime.jsx)(HelpMenu, {})
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)(FooterCustomize, {})
 			]
 		})]
 	});
@@ -108177,7 +108967,7 @@ function RailFindButton({ className }) {
 		id: "rail-find",
 		type: "button",
 		className,
-		title: "Find a session by name, branch, task or device" + (key ? " (" + keys.join(" / ") + ")" : ""),
+		title: "Find a session by name, branch, task or computer" + (key ? " (" + keys.join(" / ") + ")" : ""),
 		"aria-label": "Find a session",
 		"aria-keyshortcuts": key || void 0,
 		onClick: () => openSessionFinder(),
@@ -109333,7 +110123,7 @@ function SkipRow({ step }) {
 		children: step.skipped ? "Show again" : "Skip"
 	});
 }
-function Step({ step, next, children, fold, keepBody = false }) {
+function Step$1({ step, next, children, fold, keepBody = false }) {
 	const isNext = step.id === next;
 	const body = step.status === "todo" || keepBody && step.status === "done";
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("section", {
@@ -109458,7 +110248,7 @@ function SetupChecklist$1() {
 							]
 						})]
 					}),
-					/* @__PURE__ */ (0, import_jsx_runtime.jsxs)(Step, {
+					/* @__PURE__ */ (0, import_jsx_runtime.jsxs)(Step$1, {
 						step: tools,
 						next,
 						keepBody: installOpen,
@@ -109507,7 +110297,7 @@ function SetupChecklist$1() {
 							})
 						]
 					}),
-					/* @__PURE__ */ (0, import_jsx_runtime.jsxs)(Step, {
+					/* @__PURE__ */ (0, import_jsx_runtime.jsxs)(Step$1, {
 						step: agent,
 						next,
 						children: [!status && error ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
@@ -109563,7 +110353,7 @@ function SetupChecklist$1() {
 							]
 						})]
 					}),
-					/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Step, {
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Step$1, {
 						step: repo,
 						next,
 						children: repoStarted || shown ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
@@ -109611,7 +110401,7 @@ function SetupChecklist$1() {
 							children: "optional"
 						})]
 					}),
-					/* @__PURE__ */ (0, import_jsx_runtime.jsxs)(Step, {
+					/* @__PURE__ */ (0, import_jsx_runtime.jsxs)(Step$1, {
 						step: github,
 						next,
 						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
@@ -109628,7 +110418,7 @@ function SetupChecklist$1() {
 							}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(SkipRow, { step: github })]
 						})]
 					}),
-					/* @__PURE__ */ (0, import_jsx_runtime.jsxs)(Step, {
+					/* @__PURE__ */ (0, import_jsx_runtime.jsxs)(Step$1, {
 						step: tracker,
 						next,
 						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
@@ -110953,7 +111743,7 @@ function Sidebar({ onOpenChat }) {
 								count: localRows.length,
 								needs: localNeeds,
 								collapsed: local.collapsed,
-								title: "This device" + (devices?.self?.host ? " — " + devices.self.host : ""),
+								title: "This computer" + (devices?.self?.host ? " — " + devices.self.host : ""),
 								showForget: false,
 								sessionsMenu: sessionsMenuEntries(idleHere(localRows), remoteDevs.length > 0),
 								onToggle: () => ui.toggleDeviceCollapsed("__self")
@@ -110977,7 +111767,7 @@ function Sidebar({ onOpenChat }) {
 										offline,
 										needs: needsCount(devRows.map((i) => i.title), needsSet),
 										collapsed: sec.collapsed,
-										title: dev.host + (dev.os ? "  ·  " + dev.os : "") + (dev.ip ? "  ·  " + dev.ip : "") + (d.member ? "  ·  One of your devices — remove it in Settings → Your devices" : ""),
+										title: dev.host + (dev.os ? "  ·  " + dev.os : "") + (dev.ip ? "  ·  " + dev.ip : "") + (d.member ? "  ·  One of your computers — remove it in Settings → Your computers" : ""),
 										showForget: canDisconnect(dev),
 										note,
 										action,
@@ -111103,6 +111893,218 @@ function Sidebar({ onOpenChat }) {
 				})]
 			})
 		]
+	});
+}
+//#endregion
+//#region src/components/banners/allOutModel.ts
+var num$2 = (v) => typeof v === "number" && Number.isFinite(v) ? v : null;
+function standing(a, nowSec) {
+	const signIn = a.signed_in === false || a.unread === "signed_out" || a.unread === "no_token";
+	const cool = num$2(a.cooling_until);
+	if (cool != null && cool > nowSec) return {
+		out: true,
+		back: cool,
+		signIn
+	};
+	const five = fiveHourOf(a.reading);
+	if (five && five.pct != null && five.pct >= 100) return {
+		out: true,
+		back: five.end,
+		signIn
+	};
+	const week = weekOf(a.reading);
+	if (week && week.pct != null && week.pct >= 100) return {
+		out: true,
+		back: week.end,
+		signIn
+	};
+	return {
+		out: false,
+		back: null,
+		signIn
+	};
+}
+function namesList(names) {
+	if (names.length <= 1) return names.join("");
+	return names.slice(0, -1).join(", ") + " and " + names[names.length - 1];
+}
+function short(agent) {
+	return agentName(agent).replace(/\s+Code$/, "");
+}
+function waitingAtLimit(agent, rows, nowSec) {
+	return (rows || []).filter((r) => (r.provider || r.program || "") === agent && r.status !== "closed").filter((r) => r.activity === "limit" || (num$2(r.queue?.limited_until) ?? 0) > nowSec).map((r) => r.title).sort();
+}
+function hasRoom(usage, agent, nowSec) {
+	const prov = (usage?.providers || []).find((p) => p.name === agent);
+	if (!prov) return false;
+	const pool = usage?.pools?.[agent];
+	if (pool && Array.isArray(pool.accounts) && pool.accounts.length) return pool.accounts.some((a) => {
+		if (a.left_out) return false;
+		const s = standing(a, nowSec);
+		if (s.out || s.signIn) return false;
+		const five = fiveHourOf(a.reading);
+		return !!five && five.pct != null && five.pct < 100;
+	});
+	if (prov.mode !== "windowed") return true;
+	const five = fiveHourOf(prov.window);
+	return !!five && five.pct != null && five.pct < 100;
+}
+function offerWords(titles, to) {
+	return "Move " + (titles.length <= 2 ? namesList(titles) : titles.length + " sessions") + " to " + short(to) + "…";
+}
+function allOutViews(usage, rows, configs, nowSec = Date.now() / 1e3) {
+	const out = [];
+	const pools = usage?.pools || {};
+	for (const [agent, pool] of Object.entries(pools)) {
+		const all = pool?.accounts || [];
+		const live = all.filter((a) => !a.left_out);
+		if (!live.length) continue;
+		const st = live.map((a) => ({
+			a,
+			...standing(a, nowSec)
+		}));
+		if (!st.every((s) => s.out || s.signIn) || !st.some((s) => s.out)) continue;
+		const name = short(agent);
+		const labels = live.map((a) => a.label || a.id);
+		const first = st.filter((s) => s.out && s.back != null && s.back > nowSec).sort((x, y) => x.back - y.back)[0] || null;
+		const backAt = first ? first.back : null;
+		const waiting = waitingAtLimit(agent, rows, nowSec);
+		const head = live.length === 1 ? "Your " + name + " account " + labels[0] + " is at its limit." : "Every " + name + " account is at its limit: " + namesList(labels) + ".";
+		const soon = backAt != null && backAt - nowSec < 86400;
+		const whenClause = backAt == null ? "" : soon ? " at " + clockAt(backAt) : " on " + resetWord(backAt, nowSec);
+		const who = first ? first.a.label || first.a.id : "";
+		const whose = backAt != null && live.length > 1 && who ? ", when " + who + " resets" : "";
+		const line = waiting.length ? (waiting.length === 1 ? waiting[0] + " waits and carries on by itself" : waiting.length + " sessions wait and carry on by themselves") + (whenClause ? whenClause + whose : live.length > 1 ? " when one resets" : " when it resets") + "." : "New " + name + " sessions wait " + (backAt == null ? "for the reset" : "until " + (soon ? clockAt(backAt) : resetWord(backAt, nowSec))) + whose + ".";
+		const reasons = [];
+		if (all.length === 1) reasons.push("Only one " + name + " account here, so there's nothing to switch to. Add one in Accounts & limits.");
+		else if (all.length > live.length && live.length === 1) reasons.push("Your other accounts are left out of rotation.");
+		for (const s of st) if (s.signIn) reasons.push((s.a.label || s.a.id) + " needs signing in again.");
+		const to = agent === "claude" ? "codex" : "claude";
+		const offered = (configs?.[agent]?.all_out || "") === "offer" && waiting.length > 0 && hasRoom(usage, to, nowSec);
+		out.push({
+			agent,
+			head,
+			line,
+			reasons,
+			waiting,
+			backAt,
+			offer: offered ? offerWords(waiting, to) : "",
+			offerTo: offered ? to : ""
+		});
+	}
+	return out.sort((x, y) => x.agent === "claude" ? -1 : y.agent === "claude" ? 1 : 0);
+}
+//#endregion
+//#region src/components/banners/AllOutBanner.tsx
+var POOLS_KEY$1 = ["auth-pools"];
+async function moveToAgent(title, to) {
+	const h = await fetchHandoff({ title }, "focused");
+	await instApi(title, "/pause", { method: "POST" });
+	await api("/api/instances", { json: handoffCreateBody(h.source, to, h.prompt) });
+}
+function AllOutBanner() {
+	const usage = useUsage().data;
+	const rows = useInstances().data;
+	const pools = useQuery({
+		queryKey: POOLS_KEY$1,
+		queryFn: () => api("/api/settings/auth-profiles/pools"),
+		staleTime: 6e4,
+		retry: false
+	});
+	const now = useNow(6e4) / 1e3;
+	const views = allOutViews(usage, rows, pools.data?.pools, now);
+	const [choosing, setChoosing] = (0, import_react.useState)(null);
+	if (!views.length) return null;
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [views.map((v) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("section", {
+		className: "all-out-banner",
+		"data-agent": v.agent,
+		role: "status",
+		"aria-label": v.head,
+		children: [
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+				name: "st-waiting",
+				size: 16
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+				className: "all-out-text",
+				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
+					className: "all-out-line",
+					children: [
+						v.head,
+						" ",
+						v.line
+					]
+				}), v.reasons.map((r) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+					className: "all-out-reason",
+					children: r
+				}, r))]
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+				className: "all-out-acts",
+				children: [v.offer && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
+					size: "sm",
+					onClick: () => setChoosing(v),
+					children: v.offer
+				}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
+					size: "sm",
+					variant: "quiet",
+					onClick: () => openSettings("accounts"),
+					children: "Details"
+				})]
+			})
+		]
+	}, v.agent)), choosing && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(MoveChoice, {
+		view: choosing,
+		onClose: () => setChoosing(null)
+	})] });
+}
+function MoveChoice({ view, onClose }) {
+	const to = agentName(view.offerTo).replace(/\s+Code$/, "");
+	const [picked, setPicked] = (0, import_react.useState)(() => new Set(view.waiting));
+	const [busy, setBusy] = (0, import_react.useState)(false);
+	const [said, setSaid] = (0, import_react.useState)("");
+	const run = async () => {
+		setBusy(true);
+		setSaid("");
+		const failed = [];
+		for (const t of view.waiting.filter((x) => picked.has(x))) try {
+			await moveToAgent(t, view.offerTo);
+		} catch (e) {
+			failed.push(t + ": " + errMsg(e));
+		}
+		setBusy(false);
+		refreshInstances();
+		if (failed.length) setSaid("Not moved: " + failed.join(" · "));
+		else onClose();
+	};
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Dialog, {
+		title: "Move sessions to " + to,
+		purpose: "Each starts again on " + to + " in its own folder, from a summary of its conversation. The waiting session is paused; Resume brings it back.",
+		onCancel: onClose,
+		verb: {
+			label: "Move to " + to,
+			onRun: () => void run(),
+			disabled: busy || picked.size === 0
+		},
+		children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+			className: "all-out-choice",
+			children: [view.waiting.map((t) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
+				className: "all-out-pick",
+				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
+					type: "checkbox",
+					checked: picked.has(t),
+					onChange: (e) => setPicked((s) => {
+						const n = new Set(s);
+						if (e.target.checked) n.add(t);
+						else n.delete(t);
+						return n;
+					})
+				}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: t })]
+			}, t)), said && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+				className: "all-out-said",
+				children: said
+			})]
+		})
 	});
 }
 //#endregion
@@ -133714,8 +134716,11 @@ function AccountChip({ inst }) {
 	const [open, setOpen] = (0, import_react.useState)(false);
 	const [busy, setBusy] = (0, import_react.useState)(false);
 	const [models, setModels] = (0, import_react.useState)(null);
+	const [said, setSaid] = (0, import_react.useState)("");
 	const { data } = useAuthProfiles();
 	const profiles = data?.profiles || [];
+	const usage = useUsage().data;
+	const switched = switchOf(switchesOf(usage), inst.title, inst.profile_effective || "");
 	const effective = inst.profile_effective || "";
 	const label = inst.profile_label || "default";
 	const effectiveProfile = profiles.find((p) => p.id === effective);
@@ -133747,19 +134752,22 @@ function AccountChip({ inst }) {
 		effectiveProfile?.kind
 	]);
 	if (!profiles.length) return null;
-	const swap = async (profileId, profileModel) => {
+	const swap = async (profileId, profileModel, keepThread = false) => {
 		setBusy(true);
 		setOpen(false);
+		setSaid("");
 		try {
 			const body = { profile_id: profileId };
 			if (profileModel !== void 0) body.profile_model = profileModel;
+			if (keepThread) body.keep_thread = true;
 			const r = await instApi(inst.title, "/profile", { json: body });
 			if (r?.unchanged) return;
 			const thread = profileModel !== void 0 ? "" : r?.resumed ? " — resuming its conversation" : " — starting a fresh conversation";
 			toast(r?.note || (profileModel !== void 0 ? "Now running " + (profileModel || "the account's default model") : "Now running as " + swapLabel(profileId, profiles) + thread));
 			refreshInstances();
 		} catch (err) {
-			toast("Swap failed: " + err.message);
+			setSaid(chipRefusal(err));
+			setOpen(true);
 		} finally {
 			setBusy(false);
 			setModels(null);
@@ -133791,25 +134799,48 @@ function AccountChip({ inst }) {
 			onSelect: () => void swap(inst.profile_id || "", m)
 		}))
 	];
-	const entries = [...rows.map((row) => ({
-		id: row.id || "__inherit",
-		label: row.label,
-		checked: row.current,
-		onSelect: () => void swap(row.id)
-	})), ...modelCapable ? [{
-		kind: "group",
-		label: "Model"
+	const nowSec = Date.now() / 1e3;
+	const backAt = switched?.reset_at ?? null;
+	const backReady = !!switched && (backAt == null || backAt <= nowSec);
+	const moveBack = switched && switched.from && profiles.some((p) => p.id === switched.from) ? [{
+		id: "move-back",
+		label: "Move back to " + switched.from_label,
+		icon: "swap",
+		disabled: backReady || backAt == null ? void 0 : "at " + resetWord(backAt, nowSec),
+		onSelect: () => void swap(switched.from, void 0, true)
 	}, {
-		id: "model",
-		label: pinned || effectiveProfile?.model || "Account default",
-		icon: "agent",
-		submenu: modelEntries
-	}] : []];
+		kind: "group",
+		label: ""
+	}] : [];
+	const sub = switched ? "Continued on " + switched.to_label + " at " + clockAt(switched.at) + (backAt != null && backAt > nowSec ? " · " + switched.from_label + " back " + resetWord(backAt, nowSec) : "") : "Restarts the agent; files, diff and terminal stay";
+	const entries = [
+		...said ? [{
+			kind: "group",
+			label: said,
+			wrap: true
+		}] : [],
+		...moveBack,
+		...rows.map((row) => ({
+			id: row.id || "__inherit",
+			label: row.label,
+			checked: row.current,
+			onSelect: () => void swap(row.id)
+		})),
+		...modelCapable ? [{
+			kind: "group",
+			label: "Model"
+		}, {
+			id: "model",
+			label: pinned || effectiveProfile?.model || "Account default",
+			icon: "agent",
+			submenu: modelEntries
+		}] : []
+	];
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
 		type: "button",
 		ref: chipRef,
 		className: "tok usage-trigger acct-chip",
-		title: "Account this agent runs as — click to swap",
+		title: switched ? sub : "Account this agent runs as — click to swap",
 		"aria-haspopup": "menu",
 		"aria-expanded": open,
 		onClick: (ev) => {
@@ -133832,106 +134863,20 @@ function AccountChip({ inst }) {
 		head: {
 			icon: "account",
 			title: "Run this session as",
-			sub: "Restarts the agent; files, diff and terminal stay"
+			sub
 		},
 		entries,
-		onClose: () => setOpen(false)
+		onClose: () => {
+			setOpen(false);
+			setSaid("");
+		}
 	})] });
 }
-//#endregion
-//#region src/components/grid/DeviceChip.tsx
-function deviceChipEntries(o) {
-	const out = [];
-	if (o.moving) {
-		out.push({
-			kind: "group",
-			label: o.moving.text
-		});
-		if (o.moving.cancel) out.push({
-			id: "move-cancel",
-			label: "Cancel the move",
-			icon: "x",
-			onSelect: o.onCancel
-		});
-	}
-	if (isRemote(o.inst)) {
-		const where = o.inst.device_label || o.inst.device || "the other computer";
-		out.push({
-			id: "bring-back",
-			label: BRING_BACK + " to " + o.here,
-			icon: "undo",
-			disabled: o.canBringBack ? void 0 : "move it from " + where,
-			onSelect: o.onBringBack
-		});
-		return out;
-	}
-	if (o.moveTo) {
-		if (out.length) out.push({ kind: "group" });
-		out.push({
-			id: "move-to",
-			label: MOVE_TO,
-			icon: "k-move",
-			submenu: o.moveTo
-		});
-	}
-	return out;
-}
-function DeviceChip({ inst, device }) {
-	const slot = (0, import_react.useRef)(null);
-	const [open, setOpen] = (0, import_react.useState)(false);
-	const line = useMoveLine(inst.title);
-	const remote = isRemote(inst);
-	useMoveData(open, inst);
-	const moves = useMoveRecords(open && remote);
-	const here = selfName(useDevices().data);
-	if (!remote && !line) return null;
-	const words = moveLineWords(line);
-	const label = line && !line.back && line.stage !== "failed" ? "to " + (line.label || line.device) : device;
-	const rec = moveOf(inst, moves);
-	const entries = deviceChipEntries({
-		inst,
-		here,
-		moving: words && line?.stage !== "failed" ? {
-			text: words.text,
-			cancel: words.cancel
-		} : null,
-		canBringBack: !!rec,
-		onCancel: () => cancelMove(inst.title),
-		onBringBack: () => void bringBack(inst),
-		moveTo: remote ? void 0 : moveToSubmenu(inst)
-	});
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
-		className: "tile-chip-slot",
-		ref: slot,
-		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Chip, {
-			icon: line && !line.back ? "k-move" : "device",
-			title: words ? words.title : "Runs on " + device + (rec ? " · you moved it. Click to bring it back" : ""),
-			className: "tile-chip tile-device",
-			onClick: (e) => {
-				e.stopPropagation();
-				setOpen((v) => !v);
-			},
-			children: label
-		}), open && entries.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Menu, {
-			label: "Where " + inst.title + " runs",
-			anchor: { ref: slot },
-			entries,
-			onClose: () => setOpen(false)
-		})]
-	});
-}
-function MovedLine({ inst }) {
-	const remote = isRemote(inst);
-	const moves = useMoveRecords(remote);
-	const rec = remote ? moveOf(inst, moves) : null;
-	if (!rec) return null;
-	const text = movedLine$1(rec, inst.device_label || inst.device || rec.device || "the other computer", inst.branch);
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-		className: "pane-moved-line",
-		role: "note",
-		title: rec.conversation_reason ? "The conversation: " + rec.conversation_reason : text,
-		children: text
-	});
+function chipRefusal(err) {
+	const body = err instanceof ApiError ? err.body : null;
+	const said = typeof body?.error === "string" ? body.error.trim() : "";
+	if (said && (body?.code === "busy" || body?.code === "switching" || body?.moving === true)) return said;
+	return "Couldn't switch: " + errMsg(err);
 }
 //#endregion
 //#region src/components/grid/PaneHead.tsx
@@ -135037,7 +135982,7 @@ function modelLabel$1(model) {
 function agentMissingReason(agent, installed) {
 	if (!installed || !agent) return "";
 	if (installed[agent] !== false) return "";
-	return agentName(agent) + " isn't installed on this device. Install it in one click from Setup (step ①; a custom agent: Settings → Custom agents), or pick another agent.";
+	return agentName(agent) + " isn't installed on this computer. Install it in one click from Setup (step ①; a custom agent: Settings → Custom agents), or pick another agent.";
 }
 function agentSignedOutLine(agent) {
 	return agentName(agent) + " isn't signed in yet — a session would stop at its sign-in screen.";
@@ -141454,7 +142399,7 @@ function PresenceBanner({ card }) {
 		]
 	});
 	if (presence === "away") {
-		const dev = card.device || "the other device";
+		const dev = card.device || "the other computer";
 		return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
 			className: "dc-banner",
 			"data-presence": "away",
@@ -142322,7 +143267,7 @@ function runState(opts) {
 	return "on";
 }
 function runsOnText(device) {
-	return "Runs on " + (device || "another of your devices");
+	return "Runs on " + (device || "another of your computers");
 }
 function byGroup(items) {
 	const out = [];
@@ -148637,7 +149582,7 @@ function useAutoStartModel(github) {
 			ticketSources: sources,
 			github: gh
 		}),
-		runsOn: st?.automation_here === false ? st?.automation_device || "another of your devices" : ""
+		runsOn: st?.automation_here === false ? st?.automation_device || "another of your computers" : ""
 	};
 }
 async function flipTickets(on) {
@@ -149872,11 +150817,11 @@ function stalledText(s, many) {
 	const they = many ? "They" : "It";
 	const any = many ? "any of them" : "it";
 	if (s.broken) return s.broken;
-	if (s.state === "elsewhere") return runsOnText(s.runsOn) + " — " + (s.runsOn || "that device") + " starts " + (many ? "these" : "this one") + " on its own; this computer doesn't (to move them here, choose Run here in Settings → Your devices). You can still start " + any + " here, with Start.";
+	if (s.state === "elsewhere") return runsOnText(s.runsOn) + " — " + (s.runsOn || "that computer") + " starts " + (many ? "these" : "this one") + " on its own; this computer doesn't (to move them here, choose Run here in Settings → Your computers). You can still start " + any + " here, with Start.";
 	if (s.state === "unset") return "Not set up — auto-start isn't available for " + s.label + " here yet. You can still start " + any + " with Start.";
 	return they + " won't start on " + (many ? "their" : "its") + " own: " + s.switchName + " is off (above). You can still start " + any + " here, with Start.";
 }
-var DEVICES_LINK = "Settings → Your devices";
+var DEVICES_LINK = "Settings → Your computers";
 function splitAtLink(text, link) {
 	const at = text.indexOf(link);
 	return at < 0 ? null : [text.slice(0, at), text.slice(at + link.length)];
@@ -152483,6 +153428,10 @@ function PlainRow({ row }) {
 							className: "rbi-line",
 							children: line
 						}),
+						row.group === "starts" && row.cost ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+							className: "rbi-cost",
+							children: row.cost
+						}) : null,
 						!stopped && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(NextLine, { row })
 					]
 				}),
@@ -154429,7 +155378,7 @@ function ScheduledTabView(p) {
 			}),
 			askTpl && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Confirm, {
 				title: "Delete “" + askTpl.name + "”?",
-				body: (hasSchedule(askTpl) ? "It stops starting on its timer. " : "") + "Sessions it started stay." + (p.otherDevices ? " This also removes it from your other linked devices." : ""),
+				body: (hasSchedule(askTpl) ? "It stops starting on its timer. " : "") + "Sessions it started stay." + (p.otherDevices ? " This also removes it from your other linked computers." : ""),
 				verb: busy ? "Deleting…" : "Delete",
 				destructive: true,
 				initialFocus: KEEP_FOCUS,
@@ -160374,7 +161323,7 @@ function SkyLine(p) {
 					}),
 					deviceTag && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
 						className: "skl-device",
-						title: "Runs on " + deviceTag.label + ", another of your devices",
+						title: "Runs on " + deviceTag.label + ", another of your computers",
 						"data-device": deviceTag.key,
 						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 							className: "skl-device-icon",
@@ -163177,7 +164126,7 @@ function PaneArrivingStrip({ inst }) {
 	const [busy, setBusy] = (0, import_react.useState)(false);
 	const a = arrivingLine(inst);
 	if (!a) return null;
-	const from = inst.handoff?.from || "the other device";
+	const from = inst.handoff?.from || "the other computer";
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
 		className: "pv-strip is-verifying pane-arriving",
 		role: "group",
@@ -163868,6 +164817,7 @@ function TerminalGrid({ specialPanes }) {
 			}
 		},
 		children: [
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(AllOutBanner, {}),
 			booting && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
 				id: "boot-loading",
 				children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Loading, { line: "Restoring sessions…" })
@@ -164161,18 +165111,26 @@ var OUT_RANK = [
 	"pr",
 	"merge"
 ];
-function startNote(id, plans) {
+function waitsForYou(s) {
+	const cfg = s.config || {};
+	if (s.halt) return true;
+	if (s.kind === "you") return true;
+	if (s.kind === "verify") return String(cfg.who || "both") !== "agent";
+	return s.kind === "ship" && cfg.ask_first === true;
+}
+function startNote(id, plans, o = {}) {
 	const r = String(id || "").trim();
 	if (!r || r === JUST_THE_AGENT) return "";
 	const plan = (plans ?? []).find((p) => p.id === r);
 	if (!plan) return "";
+	if (plan.lane && o.askFirst) return "";
+	const steps = plan.steps || [];
 	let most = -1;
-	if (plan.lane) most = OUT_RANK.indexOf(plan.lane);
-	for (const s of plan.steps || []) {
-		if (s.kind !== "ship" || s.halt) continue;
-		const cfg = s.config || {};
-		if (cfg.ask_first === true) continue;
-		most = Math.max(most, OUT_RANK.indexOf(String(cfg.lane || "")));
+	if (!steps.length && plan.lane) most = OUT_RANK.indexOf(plan.lane);
+	for (const s of steps) {
+		if (waitsForYou(s)) break;
+		if (s.kind !== "ship") continue;
+		most = Math.max(most, OUT_RANK.indexOf(String(s.config?.lane || "push")));
 	}
 	return most < 0 ? "" : `${plan.name} will ${OUT_WORDS[OUT_RANK[most]]} by itself`;
 }
@@ -164307,6 +165265,8 @@ function ChipMenu({ id, label, icon, lead, title, menuLabel, entries }) {
 		width: 300
 	})] });
 }
+var SHORT_HERE = "memory tight here";
+var SHORT_HERE_TITLE = "Click to start it on this computer anyway";
 function NewWorkWindow(p) {
 	const [sched, setSched] = (0, import_react.useState)(p.scheduleFirst ? DEFAULT_SCHEDULE : null);
 	const split = useMenuTrigger();
@@ -164475,7 +165435,20 @@ function NewWorkWindow(p) {
 								menuLabel: "Project folder",
 								entries: p.folder.entries
 							}),
-							p.computer && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ChipMenu, {
+							p.computer?.short ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(Button, {
+								id: "new-computer-chip",
+								className: "nw-chip nw-chip-short",
+								icon: "device",
+								title: SHORT_HERE_TITLE,
+								onClick: p.computer.short.onHere,
+								children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+									className: "nw-chip-label",
+									children: p.computer.label
+								}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+									className: "nw-chip-why",
+									children: ["· ", p.computer.short.why]
+								})]
+							}) : p.computer && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ChipMenu, {
 								id: "new-computer-chip",
 								label: p.computer.label,
 								icon: "device",
@@ -165728,6 +166701,13 @@ function claimTry(title, body) {
 }
 //#endregion
 //#region src/lib/newSessionSubmit.ts
+var ShortHere = class extends Error {
+	there;
+	constructor(there) {
+		super("Memory: tight here");
+		this.there = there;
+	}
+};
 function newSessionSubmit(ctx) {
 	const { title, repoPath, general = false, prompt, program, planFirst, planOk, launchArgs, profileId, profileModel, strategy, inPlace, initRepo, provision, baseBranch, baseIsRemote, continueOn, activeTemplate, maxPieces, splitLimit, runMode, splitOn, laneNeedsWorktree, newFolderBlocked, provisionBlocked, draft, laneAtPress, deviceRef, autoRef, failedReopen, submitArmAt, setError, setPlanError, setPromptOpen, setPage, planFolderDo, closeDialog } = ctx;
 	const startRun = async () => {
@@ -165798,10 +166778,20 @@ function newSessionSubmit(ctx) {
 		const guess = startPendingCreate(pendingTitleFor(body), target);
 		closeDialog();
 		try {
-			const made = await withMemoryConfirm("a new agent", (anyway) => deviceApi(target)("/api/instances", { json: anyway ? {
-				...body,
-				start_anyway: true
-			} : body }));
+			const anywayNow = !target && !!ctx.startAnywayRef?.current;
+			if (ctx.startAnywayRef) ctx.startAnywayRef.current = false;
+			const made = await withMemoryConfirm("a new agent", async (anyway) => {
+				try {
+					return await deviceApi(target)("/api/instances", { json: anyway || anywayNow ? {
+						...body,
+						start_anyway: true
+					} : body });
+				} catch (e) {
+					const there = !target && !anyway ? memoryConfirmOf(e)?.elsewhere : void 0;
+					if (there && ctx.onShort?.(there)) throw new ShortHere(there);
+					throw e;
+				}
+			});
 			const inst = {
 				...made,
 				title: deviceTitle$1(target, made.title)
@@ -165831,6 +166821,16 @@ function newSessionSubmit(ctx) {
 			return true;
 		} catch (err) {
 			if (guess) failPendingSession(guess);
+			if (err instanceof ShortHere) {
+				setError("");
+				const ui = useUi.getState();
+				if (ui.openDialog !== "new-session") {
+					failedReopen.current = true;
+					setPage(1);
+					ui.openDialogFor("new-session");
+				}
+				return false;
+			}
 			failCreate(err instanceof ApiError ? startRefusal(err.body, err.message, routeName) : err.message);
 			const ui = useUi.getState();
 			if (ui.openDialog !== "new-session") {
@@ -166603,7 +167603,7 @@ function TemplatesStrip({ templates, activeTemplate, onPick, onRun, onSchedule, 
 		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 			className: "nt-head",
 			children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
-				title: "Your templates — one list on every device",
+				title: "Your templates — one list on every computer",
 				children: [
 					"Templates",
 					" ",
@@ -166875,6 +167875,9 @@ function NewSessionDialog() {
 	const [autoPicked, setAutoPicked] = (0, import_react.useState)(true);
 	const [decision, setDecision] = (0, import_react.useState)(null);
 	const [deciding, setDeciding] = (0, import_react.useState)(false);
+	const [shortThere, setShortThere] = (0, import_react.useState)(null);
+	const shortReopen = (0, import_react.useRef)(false);
+	const startAnyway = (0, import_react.useRef)(false);
 	const placementDetails = useExperiment("placement");
 	const device = batch || autoActive && autoPicked || !startable.some((d) => d.device === devicePick) ? "" : devicePick;
 	const auto = !batch && autoActive && autoPicked;
@@ -167104,6 +168107,15 @@ function NewSessionDialog() {
 			loadCleanup.current = null;
 			return;
 		}
+		if (failedReopen.current && shortReopen.current) {
+			failedReopen.current = false;
+			shortReopen.current = false;
+			newSessionResume.keep = false;
+			openedPage.current = 1;
+			openedFocus.current = "describe";
+			refreshAgentState();
+			return;
+		}
 		if (failedReopen.current) {
 			failedReopen.current = false;
 			newSessionResume.keep = false;
@@ -167113,6 +168125,8 @@ function NewSessionDialog() {
 			refreshAgentState();
 			return;
 		}
+		setShortThere(null);
+		startAnyway.current = false;
 		prefillBatch.current = useUi.getState().newPrefillBatch;
 		const prefill = useUi.getState().takeNewPrefill();
 		const form = useUi.getState().takeNewPrefillForm();
@@ -167238,7 +168252,7 @@ function NewSessionDialog() {
 	const { data: config } = useConfig();
 	const mcpOk = (0, import_react.useMemo)(() => device ? {
 		ok: false,
-		reason: "Splitting into workers only starts sessions on this device"
+		reason: "Splitting into workers only starts sessions on this computer"
 	} : teamRunCaps(config?.caps).split ? splitGate(config?.caps, canonAgent(program)) : {
 		ok: false,
 		reason: SERVER_NO_SPLIT
@@ -167651,6 +168665,15 @@ function NewSessionDialog() {
 		setPromptOpen,
 		setPage,
 		planFolderDo,
+		startAnywayRef: startAnyway,
+		onShort: (there) => {
+			if (!startable.some((d) => d.device === there.device)) return false;
+			shortReopen.current = true;
+			setAutoPicked(false);
+			setDevicePick(there.device);
+			setShortThere(there);
+			return true;
+		},
 		closeDialog: () => {
 			draftSpent.current = true;
 			closeDialog();
@@ -168096,8 +169119,20 @@ function NewSessionDialog() {
 			setSetupBusy(false);
 		}
 	};
+	const short = shortThere && !auto && device === shortThere.device ? shortThere : null;
+	const startHereAnyway = () => {
+		setShortThere(null);
+		startAnyway.current = true;
+		if (describe.trim()) startAfterSleep.current = true;
+		setAutoPicked(false);
+		setDevicePick("");
+	};
 	const computerChip = startable.length > 0 || autoActive ? {
-		label: auto ? "Auto" : device ? deviceLabel(startable.find((d) => d.device === device), startable, devicesResp?.self?.host || "") : "this computer",
+		short: short ? {
+			why: SHORT_HERE,
+			onHere: startHereAnyway
+		} : void 0,
+		label: auto ? "Auto" : device ? (short ? "on " : "") + deviceLabel(startable.find((d) => d.device === device), startable, devicesResp?.self?.host || "") : "this computer",
 		title: auto ? autoLine$1(decision, deciding) : "The computer the session lives on: its folders, its agents, its accounts",
 		entries: [
 			...autoActive ? [{
@@ -168325,7 +169360,7 @@ function NewSessionDialog() {
 				kinds: kinds.data,
 				routeWhy,
 				routeWhose: routeWhose(defaultRoute, plans.data),
-				startNote: startNote(route, plans.data),
+				startNote: startNote(route, plans.data, { askFirst: draft.askFirst }),
 				recent,
 				onRecent: (r) => {
 					setDescribe(r.isNew || !r.target ? r.text : sendInsteadText(r.target, r.text));
@@ -168367,7 +169402,7 @@ function NewSessionDialog() {
 									setAutoPicked(v === AUTO);
 									if (v !== AUTO) setDevicePick(v);
 								},
-								title: "The device the session lives on — its folders, its agents, its accounts",
+								title: "The computer the session lives on — its folders, its agents, its accounts",
 								children: [
 									autoActive && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
 										value: AUTO,
@@ -168375,7 +169410,7 @@ function NewSessionDialog() {
 									}),
 									/* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
 										value: "",
-										children: devicesResp?.self?.host ? devicesResp.self.host + " (this device)" : "This device"
+										children: devicesResp?.self?.host ? devicesResp.self.host + " (this computer)" : "This computer"
 									}),
 									startable.map((d) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
 										value: d.device,
@@ -168824,7 +169859,7 @@ function usedNote(row) {
 var SCOPE_WORDS = {
 	computer: "This computer",
 	browser: "This browser",
-	synced: "All devices"
+	synced: "All computers"
 };
 var FOLD_WORDS = "More options";
 var SEARCH_LIMIT = 50;
@@ -169755,7 +170790,7 @@ function WslOptions() {
 				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("code", { children: "networkingMode=mirrored" }),
 				" in ",
 				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("code", { children: ".wslconfig" }),
-				") can let the Windows node's address reach MindFlock, with one device instead of two. Tailscale itself recommends installing only on Windows, but MindFlock hasn't been tested that way: other devices may not reach it, and joining Your devices checks the caller's tailnet address."
+				") can let the Windows node's address reach MindFlock, with one device instead of two. Tailscale itself recommends installing only on Windows, but MindFlock hasn't been tested that way: other devices may not reach it, and joining Your computers checks the caller's tailnet address."
 			]
 		})]
 	});
@@ -171925,7 +172960,7 @@ function PronounceBlock({ model, view }) {
 			className: "set-hint",
 			id: "voice-pronounce-hint",
 			children: [
-				"Respell the words the voice gets wrong — \"live\" as \"lyve\", \"SQL\" as \"sequel\". They apply to everything read aloud, on every device, before the built-in rules; captions keep the real spelling. Whole words, any capitalisation.",
+				"Respell the words the voice gets wrong — \"live\" as \"lyve\", \"SQL\" as \"sequel\". They apply to everything read aloud, on every computer, before the built-in rules; captions keep the real spelling. Whole words, any capitalisation.",
 				locked ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 					id: "voice-pronounce-locked",
 					children: " Only the owner of this computer can change them."
@@ -176313,7 +177348,6 @@ function accountTag(id, pool, meter, login, nowSec) {
 }
 function accountSub(meter, login) {
 	const parts = [];
-	if (login?.identity?.email) parts.push(login.identity.email);
 	if (login?.identity?.plan) parts.push(login.identity.plan);
 	const out = signedOut(meter, login);
 	if (out || meter?.signed_in === true || login?.signed_in === true || !!login?.identity) parts.push(out ? "Not signed in" : "Signed in");
@@ -176373,23 +177407,47 @@ function profilesInPoolOrder(profiles, agent, order) {
 	let i = 0;
 	return profiles.map((p) => mine(p) ? sorted[i++] : p);
 }
-function onLimitOptions(saved) {
-	const out = [{
+var ON_LIMIT_OPTIONS = [
+	{
 		value: "switch",
-		label: "Switch"
-	}, {
-		value: "wait",
-		label: "Wait for reset"
-	}];
-	if (saved === "ask") out.splice(1, 0, {
+		label: "Switch and continue"
+	},
+	{
 		value: "ask",
 		label: "Ask me"
-	});
-	return out;
+	},
+	{
+		value: "wait",
+		label: "Wait for reset"
+	}
+];
+function onLimitOptions() {
+	return ON_LIMIT_OPTIONS.map((o) => ({
+		value: o.value,
+		label: o.label
+	}));
 }
-function onLimitHelp(value) {
-	if (value === "switch") return "New sessions start on the next account with room";
-	return "New sessions stay on their account until it resets";
+function onLimitHelp(value, isDefault = false) {
+	if (isDefault) return value === "switch" ? "New pool's default: sessions continue on the next account" : "Not chosen yet: sessions wait for the reset, as before";
+	if (value === "switch") return "Sessions continue on the next account, same conversation";
+	if (value === "ask") return "A card asks: continue on the next account, or wait";
+	return "Sessions wait and carry on by themselves at the reset";
+}
+function allOutOptions(agent) {
+	return [{
+		value: "wait",
+		label: "Wait"
+	}, {
+		value: "offer",
+		label: "Offer " + shortName(otherAgent(agent))
+	}];
+}
+function allOutHelp(value, agent) {
+	if (value === "offer") return "Offers to move the waiting ones to " + shortName(otherAgent(agent)) + "; never by itself";
+	return "Sessions wait and carry on by themselves at the first reset";
+}
+function otherAgent(agent) {
+	return agent === "claude" ? "codex" : "claude";
 }
 var POLICY_OPTIONS = [{
 	value: "in_order",
@@ -177052,7 +178110,9 @@ function PoolCard({ view, pool, savePool, onAction, onAdd }) {
 		move(a.id, to, listRef.current);
 		setTimeout(() => document.querySelector(`#acct-${agent}-${CSS.escape(a.id)} .acct-grip`)?.focus(), 400);
 	};
-	const onLimit = pool.on_limit || "switch";
+	const onLimit = pool.on_limit || "wait";
+	const onLimitDefault = !!pool.on_limit_default;
+	const allOut = pool.all_out === "offer" ? "offer" : "wait";
 	const policy = pool.policy || "in_order";
 	const early = pool.early_pct ?? 90;
 	const accounts = /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
@@ -177113,7 +178173,7 @@ function PoolCard({ view, pool, savePool, onAction, onAdd }) {
 					}),
 					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 						className: "ui-card-more-sum",
-						children: "With two, new work starts on the other one when one hits its limit."
+						children: "With two, MindFlock keeps working when one hits its limit."
 					})
 				]
 			})
@@ -177142,10 +178202,10 @@ function PoolCard({ view, pool, savePool, onAction, onAdd }) {
 			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Row$1, {
 				id: "acct-" + agent + "-on-limit",
 				label: "When an account hits its limit",
-				help: onLimitHelp(onLimit),
+				help: onLimitHelp(onLimit, onLimitDefault),
 				children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Segment, {
 					value: onLimit,
-					options: onLimitOptions(onLimit),
+					options: onLimitOptions(),
 					onChange: (v) => savePool(agent, { on_limit: v }, document.getElementById("acct-" + agent + "-on-limit"))
 				})
 			}),
@@ -177176,6 +178236,16 @@ function PoolCard({ view, pool, savePool, onAction, onAdd }) {
 					value: reserve,
 					items: reserveItems(view),
 					onChange: (id) => savePool(agent, { reserve_id: id }, document.getElementById("acct-" + agent + "-reserve"))
+				})
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Row$1, {
+				id: "acct-" + agent + "-all-out",
+				label: "When every account is out",
+				help: allOutHelp(allOut, agent),
+				children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Segment, {
+					value: allOut,
+					options: allOutOptions(agent),
+					onChange: (v) => savePool(agent, { all_out: v }, document.getElementById("acct-" + agent + "-all-out"))
 				})
 			}),
 			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
@@ -180057,7 +181127,7 @@ function Providers({ gotoScreen }) {
 //#region src/components/settings/screens/Security.tsx
 var PRIVACY_LINE = "No usage data is collected. MindFlock goes online to check for updates and to talk to the services you connect.";
 function serveWords(mode) {
-	return String(mode || "").toLowerCase() === "tailscale" ? "Your devices, over Tailscale" : "Only this computer";
+	return String(mode || "").toLowerCase() === "tailscale" ? "Your computers, over Tailscale" : "Only this computer";
 }
 var AUTH_TOKEN_MASK = "••••••••••••••••";
 var authTokenCache = null;
@@ -180148,7 +181218,7 @@ function Security(p) {
 				"data-control": "access-token",
 				className: "set-token-row",
 				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)(Row$1, {
-					label: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: ["This device's token", /* @__PURE__ */ (0, import_jsx_runtime.jsx)(InfoTip, { children: "Enter it at the browser sign-in page when the token gate is on. Another MindFlock can use it to control this one (Your computers › Pair by pasted token). After Regenerate, every signed-in browser and token-paired device must sign in with the new token, your phone must scan the QR again, and your devices move to a new shared key." })] }),
+					label: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: ["This computer's token", /* @__PURE__ */ (0, import_jsx_runtime.jsx)(InfoTip, { children: "Enter it at the browser sign-in page when the token gate is on. Another MindFlock can use it to control this one (Your computers › Pair by pasted token). After Regenerate, every signed-in browser and token-paired computer must sign in with the new token, your phone must scan the QR again, and your computers move to a new shared key." })] }),
 					help: "Regenerate it if it may have leaked",
 					children: [
 						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("code", {
@@ -180205,7 +181275,7 @@ function Security(p) {
 				}), confirmRotate && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(InlineConfirm, {
 					id: "auth-token-rotate-confirm",
 					title: "Regenerate the access token?",
-					body: "Every other signed-in browser and token-paired MindFlock stops working until it signs in with the new token, and your phone must scan the QR again. If this computer is one of your devices, their shared device key is replaced too — they get the new one on their own (one that's offline, when it's back). This browser stays signed in.",
+					body: "Every other signed-in browser and token-paired MindFlock stops working until it signs in with the new token, and your phone must scan the QR again. If this computer is one of your computers, their shared key is replaced too — they get the new one on their own (one that's offline, when it's back). This browser stays signed in.",
 					confirmLabel: rotating ? "Regenerating…" : "Regenerate",
 					busy: rotating,
 					onConfirm: () => void rotate(),
@@ -180380,7 +181450,7 @@ function PersonCardView({ person, draft, busy, error, onChange, onSave, onCopyId
 			}),
 			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
 				className: "set-hint",
-				children: "One person across all of your devices — sessions, claims and MindFlock's own commits are stamped with it. It identifies you; it never signs anything in."
+				children: "One person across all of your computers — sessions, claims and MindFlock's own commits are stamped with it. It identifies you; it never signs anything in."
 			}),
 			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
 				className: "set-row",
@@ -180484,7 +181554,7 @@ function PersonCard() {
 			const p = await api("/api/person", { json: patch });
 			setPerson(p);
 			setDraft(draftOf(p));
-			toast("Saved — your other devices pick it up shortly");
+			toast("Saved — your other computers pick it up shortly");
 		} catch (e) {
 			setError(e.message || "Couldn't save");
 		} finally {
@@ -180538,7 +181608,7 @@ function TailnetTrustRows() {
 			}),
 			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 				className: "set-hint devices-when",
-				children: "Still useful for a phone or laptop that doesn't run MindFlock: signed in to Tailscale as a ticked account, its browser opens this device without the access token."
+				children: "Still useful for a phone or laptop that doesn't run MindFlock: signed in to Tailscale as a ticked account, its browser opens this computer without the access token."
 			}),
 			info === null ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 				className: "muted",
@@ -180546,7 +181616,7 @@ function TailnetTrustRows() {
 			}) : !info.available && !choices.length ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 				className: "muted",
 				id: "tailnet-trust-unavailable",
-				children: "Tailscale isn't running on this device."
+				children: "Tailscale isn't running on this computer."
 			}) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
 				className: "tailnet-trust-logins",
 				children: choices.map((login) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
@@ -180561,7 +181631,7 @@ function TailnetTrustRows() {
 						login,
 						login === info.self_login ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 							className: "muted",
-							children: " (this device's owner)"
+							children: " (this computer's owner)"
 						}) : null
 					]
 				}, login))
@@ -180569,7 +181639,7 @@ function TailnetTrustRows() {
 			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
 				className: "set-hint",
 				id: "tailnet-trust-hint",
-				children: ["Tagged devices and devices shared in from other accounts still need the token.", info && !info.shared_link_supported ? " On this OS that only covers this device's own address — requests through the shared phone link still ask for the token." : ""]
+				children: ["Tagged devices and devices shared in from other accounts still need the token.", info && !info.shared_link_supported ? " On this OS that only covers this computer's own address — requests through the shared phone link still ask for the token." : ""]
 			})
 		]
 	});
@@ -180580,7 +181650,7 @@ function RemoteControlRow() {
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
 		className: "set-row",
 		id: "remote-control-row",
-		title: "Whether MindFlock devices you paired by access token may list and drive this device's sessions. Your devices always can.",
+		title: "Whether MindFlock computers you paired by access token may list and drive this computer's sessions. Your computers always can.",
 		children: [
 			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 				className: "set-label",
@@ -180588,7 +181658,7 @@ function RemoteControlRow() {
 			}),
 			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 				className: "set-hint devices-when",
-				children: "Still useful for a MindFlock too old to join your devices, or one you don't own: with this on, a MindFlock that holds this device's access token (Settings → Security) shows its sessions in its sidebar and drives them."
+				children: "Still useful for a MindFlock too old to join your computers, or one you don't own: with this on, a MindFlock that holds this computer's access token (Settings → Security) shows its sessions in its sidebar and drives them."
 			}),
 			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("select", {
 				"data-group": "general",
@@ -180597,16 +181667,16 @@ function RemoteControlRow() {
 				onChange: (e) => s.saveField("general", "remote_control", e.target.value),
 				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
 					value: "",
-					children: "Off (default) — only your devices can control this one"
+					children: "Off (default) — only your computers can control this one"
 				}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
 					value: "on",
-					children: "On — devices paired by token can control it too"
+					children: "On — computers paired by token can control it too"
 				})]
 			}),
 			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 				className: "set-hint",
 				id: "remote-control-hint",
-				children: "To cut off one of your own devices, remove it from the roster above instead."
+				children: "To cut off one of your own computers, remove it from the roster above instead."
 			})
 		]
 	});
@@ -180794,7 +181864,7 @@ function DevicesFarInvite({ active, disabled }) {
 			children: [
 				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 					className: "set-hint",
-					children: "On the new computer: open MindFlock → Settings → Your devices, paste this code into “Paste a code”, then Join."
+					children: "On the new computer: open MindFlock → Settings → Your computers, paste this code into “Paste a code”, then Join."
 				}),
 				/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 					className: "devices-command devices-far-code-row",
@@ -180823,7 +181893,7 @@ function DevicesFarInvite({ active, disabled }) {
 				/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
 					className: "set-hint",
 					id: "devices-far-countdown",
-					children: [farInviteLine(inv, now), " · Anyone with this code can join your devices — send it only to yourself."]
+					children: [farInviteLine(inv, now), " · Anyone with this code can join your computers — send it only to yourself."]
 				}),
 				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 					type: "button",
@@ -180891,7 +181961,7 @@ function DevicesPairAlerts({ pairing, reload }) {
 		const out = r || {};
 		const n = out.rekeyed?.length || 0;
 		const missed = out.missed?.length || 0;
-		return "Key changed" + (n ? " on " + n + (n === 1 ? " other device" : " other devices") : "") + (missed ? " — " + missed + " offline take it when they're next seen" : "");
+		return "Key changed" + (n ? " on " + n + (n === 1 ? " other computer" : " other computers") : "") + (missed ? " — " + missed + " offline take it when they're next seen" : "");
 	});
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [alerts.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 		className: "devices-warn",
@@ -180920,8 +181990,8 @@ function DevicesPairAlerts({ pairing, reload }) {
 			}),
 			ask && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(InlineConfirm, {
 				id: "devices-pair-change-key-confirm",
-				title: "Change your devices' key now?",
-				body: "Every device gets a new key and new access tokens, so whoever used the code is locked out. A phone signs in again with the QR in Your phone; a device that's offline takes the new key when it's next seen.",
+				title: "Change your computers' key now?",
+				body: "Every computer gets a new key and new access tokens, so whoever used the code is locked out. A phone signs in again with the QR in Your phone; a computer that's offline takes the new key when it's next seen.",
 				confirmLabel: busy === "key" ? "Changing…" : "Change key",
 				busy: busy === "key",
 				onConfirm: () => void changeKey(),
@@ -180934,7 +182004,7 @@ function DevicesPairAlerts({ pairing, reload }) {
 		role: "status",
 		children: pending.map((p) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
 			"data-pending": p.device,
-			children: (p.host || p.device) + " is pairing now — not one of your devices until it confirms."
+			children: (p.host || p.device) + " is pairing now — not one of your computers until it confirms."
 		}, p.device))
 	})] });
 }
@@ -180960,7 +182030,7 @@ function DeviceCard({ name, report, self, note, warn, headline }) {
 			children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "devices-dot" + (warn ? "" : " on") }), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
 				className: "devices-name",
 				children: [
-					/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("strong", { children: [r?.label || name, self ? " (this device)" : ""] }),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("strong", { children: [r?.label || name, self ? " (this computer)" : ""] }),
 					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 						className: "devices-note devices-load",
 						children: headline ?? capsHeadline(r)
@@ -181025,36 +182095,23 @@ function DevicesPlacement() {
 	const placementDetails = useExperiment("placement");
 	const [devs, setDevs] = (0, import_react.useState)(null);
 	const [cfg, setCfg] = (0, import_react.useState)(null);
-	const [log, setLog] = (0, import_react.useState)([]);
-	const [props, setProps] = (0, import_react.useState)([]);
 	const [newKey, setNewKey] = (0, import_react.useState)("");
 	const [tagsText, setTagsText] = (0, import_react.useState)("");
 	const [busy, setBusy] = (0, import_react.useState)(false);
-	const [movable, setMovable] = (0, import_react.useState)(null);
-	(0, import_react.useEffect)(() => {
-		placementApi.movableAgents().then(setMovable, () => setMovable(null));
-	}, []);
-	const movableNote = movableLine(movable, agentName);
 	const load = (0, import_react.useCallback)(async () => {
 		try {
-			const [d, c, l, p] = await Promise.all([
-				placementApi.devices(),
-				placementApi.settings(),
-				placementApi.log(15).catch(() => ({ rows: [] })),
-				placementApi.proposals().catch(() => ({ proposals: [] }))
-			]);
+			const [d, c] = await Promise.all([placementApi.devices(), placementApi.settings()]);
 			setDevs(d);
 			setCfg(c);
 			setTagsText((c.tags || []).join(", "));
-			setLog(l.rows || []);
-			setProps(p.proposals || []);
 		} catch {}
 	}, []);
 	(0, import_react.useEffect)(() => {
+		if (!placementDetails) return;
 		load();
 		const t = setInterval(() => void load(), 15e3);
 		return () => clearInterval(t);
-	}, [load]);
+	}, [load, placementDetails]);
 	const save = async (patch) => {
 		try {
 			setCfg(await placementApi.saveSettings(patch));
@@ -181071,7 +182128,7 @@ function DevicesPlacement() {
 			setBusy(false);
 		}
 	};
-	if (!devs || !cfg) return null;
+	if (!placementDetails || !devs || !cfg) return null;
 	const deviceKeys = [devs.self.device, ...devs.peers.map((p) => p.device)];
 	const repoChoices = [.../* @__PURE__ */ new Set([...(devs.self.repos || []).map((r) => r.key), ...devs.peers.flatMap((p) => (p.report?.repos || []).map((r) => r.key))])].sort();
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("section", {
@@ -181080,13 +182137,13 @@ function DevicesPlacement() {
 		children: [
 			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h3", {
 				className: "set-section-title",
-				children: "Placement — where new work runs"
+				children: "Placement details — where new work runs"
 			}),
 			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
 				className: "set-hint set-block-hint",
-				children: devs.active ? "Auto is on: a new session goes to the device that fits it best — the repo is there, the credentials and GPU it needs, the most free CPU and memory, and not the computer you are using when another can take heavy work. The New dialog says where and why." : devs.peers.length ? "Auto waits for another device to answer." : "Auto starts working once a second device is connected."
+				children: devs.active ? "Auto is on: a new session goes to the computer that fits it best — the repo is there, the credentials and GPU it needs, the most free CPU and memory, and not the computer you are using when another can take heavy work. The New dialog says where and why." : devs.peers.length ? "Auto waits for another computer to answer." : "Auto starts working once a second computer is connected."
 			}),
-			placementDetails && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("ul", {
+			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("ul", {
 				className: "devices-list placement-cards",
 				id: "placement-cards",
 				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(DeviceCard, {
@@ -181108,46 +182165,9 @@ function DevicesPlacement() {
 					id: "placement-refresh",
 					disabled: busy,
 					onClick: () => void refresh(),
-					children: busy ? "Asking…" : "Ask the devices again"
+					children: busy ? "Asking…" : "Ask the computers again"
 				})
 			})] }),
-			props.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-				className: "placement-proposals",
-				id: "placement-proposals",
-				children: props.map((p) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-					className: "set-row placement-proposal",
-					children: [
-						/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
-							className: "set-label",
-							children: [
-								"Move ",
-								p.title,
-								" to ",
-								p.label || p.device,
-								"?"
-							]
-						}),
-						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-							className: "set-hint",
-							children: p.reason
-						}),
-						/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-							className: "devices-actions",
-							children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-								type: "button",
-								className: "test-btn",
-								onClick: () => void moveWithAsk((ok) => placementApi.accept(p.id, ok), "Moving " + p.title + "…", "Couldn't move it: ").then(load),
-								children: "Move it"
-							}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-								type: "button",
-								className: "test-btn",
-								onClick: () => void placementApi.dismiss(p.id).then(load),
-								children: "Keep it here"
-							})]
-						})
-					]
-				}, p.id))
-			}),
 			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
 				className: "set-row",
 				id: "placement-auto-row",
@@ -181159,7 +182179,7 @@ function DevicesPlacement() {
 					onChange: (e) => void save({ auto: e.target.value }),
 					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
 						value: "on",
-						children: "On — the New dialog, the phone and started work pick a device"
+						children: "On — the New dialog, the phone and started work pick a computer"
 					}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
 						value: "off",
 						children: "Off — new sessions start where you start them"
@@ -181168,48 +182188,10 @@ function DevicesPlacement() {
 			}),
 			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
 				className: "set-row",
-				id: "placement-move-row",
-				children: [
-					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-						className: "set-label",
-						children: "When this computer stays overloaded"
-					}),
-					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-						className: "set-hint devices-when",
-						children: "A background session nobody has open, between turns, can move to another device: its branch, its uncommitted files and a brief go across; logins never do. You can always move it back."
-					}),
-					/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("select", {
-						value: cfg.auto_move,
-						onChange: (e) => void save({ auto_move: e.target.value }),
-						children: [
-							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
-								value: "ask",
-								children: "Ask me first (one click)"
-							}),
-							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
-								value: "on",
-								children: "Move it, then tell me (with Move it back)"
-							}),
-							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
-								value: "off",
-								children: "Never move running sessions"
-							})
-						]
-					}),
-					movableNote && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-						className: "set-hint",
-						id: "placement-movable",
-						title: movableNote.title,
-						children: movableNote.text
-					})
-				]
-			}),
-			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
-				className: "set-row",
 				id: "placement-seat-row",
 				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 					className: "set-label",
-					children: "You sit at this device"
+					children: "You sit at this computer"
 				}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("select", {
 					value: cfg.seat,
 					onChange: (e) => void save({ seat: e.target.value }),
@@ -181220,7 +182202,7 @@ function DevicesPlacement() {
 						}),
 						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
 							value: "yes",
-							children: "Yes — keep heavy work off it when another device can take it"
+							children: "Yes — keep heavy work off it when another computer can take it"
 						}),
 						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
 							value: "no",
@@ -181239,7 +182221,7 @@ function DevicesPlacement() {
 					}),
 					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 						className: "set-hint devices-when",
-						children: "Tags name what this device can reach, like vpn:corp — a repo can then ask for it."
+						children: "Tags name what this computer can reach, like vpn:corp — a repo can then ask for it."
 					}),
 					/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
 						className: "placement-inline",
@@ -181269,7 +182251,7 @@ function DevicesPlacement() {
 					}),
 					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 						className: "set-hint devices-when",
-						children: "Pin a repo to a device, keep its data on this one, or say what its work needs."
+						children: "Pin a repo to a computer, keep its data on this one, or say what its work needs."
 					}),
 					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("table", {
 						className: "placement-rule-table",
@@ -181379,35 +182361,349 @@ function DevicesPlacement() {
 						})]
 					})
 				]
+			})
+		]
+	});
+}
+//#endregion
+//#region src/components/settings/screens/MemoryLow.tsx
+var CARD_TITLE = "When this computer runs short";
+var CARD_SUB = "Memory or CPU. MindFlock eases it by itself, gentlest first.";
+var NEEDS_SECOND = "Needs a second computer of yours with MindFlock";
+var MOVE_MODES = [
+	{
+		value: "on",
+		label: "Automatically"
+	},
+	{
+		value: "ask",
+		label: "Ask me"
+	},
+	{
+		value: "off",
+		label: "Never"
+	}
+];
+var COME_BACK_MODES = [
+	{
+		value: "auto",
+		label: "Automatically"
+	},
+	{
+		value: "ask",
+		label: "Ask me"
+	},
+	{
+		value: "never",
+		label: "Never"
+	}
+];
+var NEVER_MOVED = [
+	"In the middle of a turn, or with its own question open",
+	"Works in your own folder, not a worktree of its own",
+	"Serves a port, like a dev server",
+	"The one you're looking at, or typed into in the last 2 minutes",
+	"Pinned (Never move this one), in a team run, fenced, shared with a peer, or at a running stop",
+	"Could travel only as a bundle (no remote, or no copy there)",
+	"Its agent isn't signed in on the other computer, or its uncommitted work is over 50 MB",
+	"Moved in the last hour"
+];
+function moveMode(v) {
+	return v === "on" || v === "off" ? v : "ask";
+}
+function sleepOn(minutes, agentMemory) {
+	const m = minutes === void 0 || minutes === null || minutes === "" ? 5 : Number(minutes);
+	const shed = agentMemory && typeof agentMemory === "object" ? agentMemory.shed_idle : void 0;
+	return m > 0 && storedOn(shed, true);
+}
+function sleepPatch(on, minutes, agentMemory) {
+	const am = agentMemory && typeof agentMemory === "object" ? { ...agentMemory } : {};
+	am.shed_idle = on;
+	const m = Number(minutes);
+	return {
+		memory_sleep_minutes: on ? Number.isFinite(m) && m > 0 ? m : 5 : 0,
+		agent_memory: am
+	};
+}
+function takersLine(computers) {
+	const names = computers.filter((c) => c.takes).map((c) => c.name);
+	if (!names.length) return "No other computer takes sessions yet";
+	return names.length <= 2 ? names.join(" and ") : names.slice(0, 2).join(", ") + " and " + (names.length - 2) + " more";
+}
+function takersEntries(computers, onToggle) {
+	return computers.map((c) => ({
+		id: "takes:" + c.key,
+		label: c.name,
+		icon: "device",
+		checked: !!c.takes,
+		detail: c.connected ? c.free || void 0 : "not connected",
+		keepOpen: true,
+		onSelect: () => onToggle(c.key, !c.takes)
+	}));
+}
+function addComputer() {
+	const btn = typeof document !== "undefined" ? document.getElementById("devices-invite-new") : null;
+	(typeof document !== "undefined" ? document.getElementById("devices-roster") : null)?.scrollIntoView?.({
+		block: "center",
+		behavior: "smooth"
+	});
+	if (btn instanceof HTMLButtonElement && !btn.disabled) btn.click();
+}
+function Step({ n, label }) {
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+		className: "ladder-step-label",
+		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+			className: "ladder-badge",
+			"aria-hidden": "true",
+			children: n
+		}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: label })]
+	});
+}
+function MemoryLow() {
+	const s = useSettings();
+	const placementQ = useQuery({
+		queryKey: ["placement-devices", "move-to"],
+		queryFn: () => placementApi.devices(),
+		staleTime: 15e3,
+		retry: false
+	});
+	const takesQ = useQuery({
+		queryKey: ["placement-takes"],
+		queryFn: () => api("/api/placement/takes"),
+		staleTime: 3e4,
+		retry: false
+	});
+	const cfgQ = useQuery({
+		queryKey: ["placement-settings"],
+		queryFn: () => placementApi.settings(),
+		staleTime: 15e3,
+		retry: false
+	});
+	const propsQ = useQuery({
+		queryKey: ["placement-proposals"],
+		queryFn: () => placementApi.proposals().catch(() => ({ proposals: [] })),
+		refetchInterval: 15e3,
+		retry: false
+	});
+	const back = useComeBack();
+	const devices = useDevices().data ?? null;
+	const computers = otherComputers(placementQ.data ?? null, takesQ.data?.targets ?? null, devices);
+	const alone = computers.length === 0;
+	const [choose, setChoose] = (0, import_react.useState)(false);
+	const [which, setWhich] = (0, import_react.useState)(false);
+	const [logOpen, setLogOpen] = (0, import_react.useState)(false);
+	const chooseAt = (0, import_react.useRef)(null);
+	const whichAt = (0, import_react.useRef)(null);
+	const logAt = (0, import_react.useRef)(null);
+	const logQ = useQuery({
+		queryKey: ["placement-log", 15],
+		queryFn: () => placementApi.log(15),
+		enabled: logOpen,
+		retry: false
+	});
+	const minutes = s.get("general", "memory_sleep_minutes");
+	const agentMemory = s.get("general", "agent_memory");
+	const mode = moveMode(cfgQ.data?.auto_move);
+	const saveCfg = async (patch) => {
+		const got = await placementApi.saveSettings(patch);
+		queryClient.setQueryData(["placement-settings"], got);
+		queryClient.invalidateQueries({ queryKey: ["placement-takes"] });
+		queryClient.invalidateQueries({ queryKey: ["placement-devices"] });
+	};
+	const setTakes = (key, on) => void saveCfg({ targets: { [key]: { takes: on } } });
+	const setComeBack = async (m) => {
+		const got = await api("/api/placement/come-back", {
+			method: "PUT",
+			json: { mode: m }
+		});
+		queryClient.setQueryData(COME_BACK_KEY, got);
+	};
+	const proposals = propsQ.data?.proposals || [];
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(Card, {
+		id: "memory-low",
+		className: "ladder-card",
+		title: CARD_TITLE,
+		sub: CARD_SUB,
+		children: [
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Row$1, {
+				id: "memory-low-starts",
+				label: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Step, {
+					n: 1,
+					label: "New starts wait"
+				}),
+				help: "Or start on a computer with room",
+				children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+					className: "ladder-fixed",
+					children: "Always on"
+				})
 			}),
-			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-				className: "set-row placement-log",
-				id: "placement-log",
-				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-					className: "set-label",
-					children: "Where sessions ran, and why"
-				}), log.length === 0 ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-					className: "set-hint",
-					children: "No decisions yet."
-				}) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("ul", {
-					className: "placement-log-list",
-					children: log.map((r, i) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("li", {
-						"data-kind": r.kind,
-						children: [
-							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-								className: "muted",
-								children: ago(r.at)
-							}),
-							" ",
-							logLine$1(r),
-							r.kind === "move.done" && typeof r.id === "string" && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-								type: "button",
-								className: "test-btn placement-undo",
-								onClick: () => void moveWithAsk((ok) => placementApi.undo(String(r.id), ok), "Moving it back…", "Couldn't move it back: ").then(load),
-								children: "Move it back"
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Row$1, {
+				id: "memory-low-sleep",
+				label: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Step, {
+					n: 2,
+					label: "Put idle sessions to sleep"
+				}),
+				help: "They wake on your next message. Frees memory, not CPU",
+				children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Switch, {
+					checked: sleepOn(minutes, agentMemory),
+					onChange: (on) => void s.saveGroups({ general: sleepPatch(on, minutes, agentMemory) })
+				})
+			}),
+			alone ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Row$1, {
+				id: "memory-low-move",
+				label: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Step, {
+					n: 3,
+					label: "Move sessions to another computer"
+				}),
+				help: NEEDS_SECOND,
+				children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
+					size: "sm",
+					variant: "secondary",
+					id: "memory-low-add",
+					onClick: addComputer,
+					children: "Add a computer…"
+				})
+			}) : /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Row$1, {
+				id: "memory-low-move",
+				label: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Step, {
+					n: 3,
+					label: "Move sessions to another computer"
+				}),
+				help: "At their next pause, one at a time. Branch and changes come along",
+				children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Segment, {
+					label: "Move sessions to another computer",
+					value: mode,
+					options: [...MOVE_MODES],
+					onChange: (v) => void saveCfg({ auto_move: v })
+				})
+			}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+				className: "ladder-subs",
+				role: "group",
+				"aria-label": "Step 3",
+				children: [
+					/* @__PURE__ */ (0, import_jsx_runtime.jsxs)(Row$1, {
+						id: "memory-low-targets",
+						className: "ladder-sub",
+						label: "Move them to",
+						help: takersLine(computers),
+						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+							ref: chooseAt,
+							children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
+								size: "sm",
+								variant: "quiet",
+								id: "memory-low-choose",
+								onClick: () => setChoose((v) => !v),
+								children: "Choose ›"
 							})
-						]
-					}, i))
+						}), choose && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Menu, {
+							label: "Computers that take sessions",
+							anchor: { ref: chooseAt },
+							entries: takersEntries(computers, setTakes),
+							onClose: () => setChoose(false)
+						})]
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsxs)(Row$1, {
+						id: "memory-low-never",
+						className: "ladder-sub",
+						label: "Never moved",
+						help: "Sessions you pinned, and 8 kinds like one serving a port",
+						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+							ref: whichAt,
+							children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
+								size: "sm",
+								variant: "quiet",
+								id: "memory-low-which",
+								onClick: () => setWhich((v) => !v),
+								children: "See which ›"
+							})
+						}), which && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(Popover, {
+							title: "Never moved by themselves",
+							anchor: { ref: whichAt },
+							onClose: () => setWhich(false),
+							id: "memory-low-which-pop",
+							children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("ul", {
+								className: "ladder-kinds",
+								children: NEVER_MOVED.map((k) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("li", { children: k }, k))
+							}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+								className: "ladder-note",
+								children: "You can still move any of them yourself, with Move to."
+							})]
+						})]
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Row$1, {
+						id: "memory-low-back",
+						className: "ladder-sub",
+						label: "Coming back",
+						help: "When this computer has room again",
+						children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Segment, {
+							label: "Coming back",
+							value: back.data?.mode || "ask",
+							options: [...COME_BACK_MODES],
+							onChange: (v) => void setComeBack(v)
+						})
+					})
+				]
+			})] }),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Row$1, {
+				id: "memory-low-pause",
+				label: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Step, {
+					n: 4,
+					label: "Pause new turns"
+				}),
+				help: "Working sessions finish their turn first. Typing is never blocked",
+				children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+					className: "ladder-fixed",
+					children: "Always on"
+				})
+			}),
+			proposals.map((p) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(Row$1, {
+				className: "ladder-ask",
+				label: "Move " + p.title + " to " + (p.label || p.device) + "?",
+				help: p.reason,
+				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
+					size: "sm",
+					onClick: () => void moveWithAsk((ok) => placementApi.accept(p.id, ok), stateWord$1("moving") + " " + p.title + "…", "Couldn't move it: ").then(() => propsQ.refetch()),
+					children: "Move it"
+				}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
+					size: "sm",
+					variant: "quiet",
+					onClick: () => void placementApi.dismiss(p.id).then(() => propsQ.refetch()),
+					children: "Don't move it"
+				})]
+			}, p.id)),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)(Row$1, {
+				id: "memory-low-log",
+				label: "What moved, and why",
+				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+					ref: logAt,
+					children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
+						size: "sm",
+						variant: "quiet",
+						id: "memory-low-log-btn",
+						onClick: () => setLogOpen((v) => !v),
+						children: "See ›"
+					})
+				}), logOpen && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Popover, {
+					title: "What moved, and why",
+					anchor: { ref: logAt },
+					onClose: () => setLogOpen(false),
+					width: 420,
+					id: "memory-low-log-pop",
+					children: (logQ.data?.rows || []).length === 0 ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+						className: "ladder-note",
+						children: logQ.isLoading ? "Reading…" : "Nothing has moved yet."
+					}) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("ul", {
+						className: "ladder-log",
+						children: (logQ.data?.rows || []).map((r, i) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("li", {
+							"data-kind": r.kind,
+							children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: logLine$1(r) }), r.kind === "move.done" && typeof r.id === "string" && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
+								size: "sm",
+								variant: "quiet",
+								onClick: () => void moveWithAsk((ok) => placementApi.undo(String(r.id), ok), "Bringing it back…", "Couldn't bring it back: ").then(() => logQ.refetch()),
+								children: "Bring back"
+							})]
+						}, i))
+					})
 				})]
 			})
 		]
@@ -181474,7 +182770,7 @@ function NewComputerLine({ code }) {
 						rel: "noopener noreferrer",
 						children: "download it"
 					}),
-					", then Settings → Your devices → Paste a code: ",
+					", then Settings → Your computers → Paste a code: ",
 					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("code", { children: b.desktop.paste }),
 					". If setting up takes longer than the code lives, the new computer asks this one to approve instead."
 				]
@@ -181785,7 +183081,7 @@ function Devices(p) {
 			setPasted("");
 		});
 	};
-	const runHere = () => run("run-here", () => api("/api/settings", { json: { github: { automation_device: st.self.key } } }), "PR review and issue handling run on this device now");
+	const runHere = () => run("run-here", () => api("/api/settings", { json: { github: { automation_device: st.self.key } } }), "PR review and issue handling run on this computer now");
 	const auto = st.in_fleet ? automationLine(st.members) : null;
 	const local = st.self_reachable === false;
 	const here = thisDeviceLine(st);
@@ -181822,7 +183118,7 @@ function Devices(p) {
 	const modePending = !!serveMode && tailscaleMode === local;
 	const reachConfirm = reachAsk && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(InlineConfirm, {
 		id: "devices-reach-confirm",
-		title: "Make this device reachable?",
+		title: "Make this computer reachable?",
 		body: MAKE_REACHABLE_TEXT,
 		confirmLabel: reach.busy ? reach.restarting ? "Restarting…" : "Saving…" : "Make reachable",
 		kind: "primary",
@@ -181880,14 +183176,14 @@ function Devices(p) {
 				}),
 				confirm === m.key && (m.self ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(InlineConfirm, {
 					id: "devices-leave-confirm",
-					title: "Leave your devices?",
-					body: "This device stops sharing settings, sign-in and ticket claims with the others, and settings sync turns off here. Its own settings stay as they are.",
+					title: "Leave your computers?",
+					body: "This computer stops sharing settings, sign-in and ticket claims with the others, and settings sync turns off here. Its own settings stay as they are.",
 					confirmLabel: busy === "leave" ? "Leaving…" : "Leave",
 					busy: busy === "leave",
 					onConfirm: () => void run("leave", async () => {
 						await api("/api/fleet/leave", { method: "POST" });
 						setConfirm(null);
-					}, "This device left your devices"),
+					}, "This computer left your computers"),
 					onCancel: () => setConfirm(null)
 				}) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)(InlineConfirm, {
 					id: "devices-remove-confirm",
@@ -181909,7 +183205,7 @@ function Devices(p) {
 							children: [
 								"Without it, any access token ",
 								m.host || m.key,
-								" already holds keeps working on your other devices."
+								" already holds keeps working on your other computers."
 							]
 						})
 					] }),
@@ -181968,7 +183264,7 @@ function Devices(p) {
 			className: "devices-warn",
 			id: "devices-gate-warning",
 			role: "alert",
-			children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", { children: "This device's access gate is off and it's reachable on your tailnet — anyone there can control it, and through it your other devices. With the gate on, your other devices keep working (they use your devices' key); a phone signs in again with the QR in Your phone." }), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+			children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", { children: "This computer's access gate is off and it's reachable on your tailnet — anyone there can control it, and through it your other computers. With the gate on, your other computers keep working (they use your computers' key); a phone signs in again with the QR in Your phone." }), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 				className: "devices-actions",
 				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 					type: "button",
@@ -181989,7 +183285,7 @@ function Devices(p) {
 			className: "devices-warn",
 			id: "devices-stale-key",
 			role: "alert",
-			children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", { children: conflicts.length ? "This device and " + conflicts.map((m) => m.host || m.key).join(" and ") + " hold different keys for your devices — they were set up apart. Rejoin this one from " + (conflicts.length > 1 ? "one of them" : "it") + " to make them one group again." : "This device was removed or its device key changed while it was offline. Ask to rejoin." }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+			children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", { children: conflicts.length ? "This computer and " + conflicts.map((m) => m.host || m.key).join(" and ") + " hold different keys for your computers — they were set up apart. Rejoin this one from " + (conflicts.length > 1 ? "one of them" : "it") + " to make them one group again." : "This computer was removed or its key changed while it was offline. Ask to rejoin." }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
 				className: "devices-actions",
 				children: (conflicts.length ? conflicts : others).filter((m) => m.reachable).map((m) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
 					type: "button",
@@ -182013,12 +183309,12 @@ function Devices(p) {
 				conflicts.map((m) => m.host || m.key).join(" and "),
 				" ",
 				conflicts.length > 1 ? "have" : "has",
-				" a different key for your devices — the two halves were set up apart. Rejoin one from the other: on",
+				" a different key for your computers — the two halves were set up apart. Rejoin one from the other: on",
 				" ",
 				conflicts.length > 1 ? "each of them" : conflicts[0].host || conflicts[0].key,
 				", use \"Ask ",
 				selfHost,
-				" to rejoin\" in Settings → Your devices."
+				" to rejoin\" in Settings → Your computers."
 			] })
 		}),
 		removals.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
@@ -182030,7 +183326,7 @@ function Devices(p) {
 				children: r.text
 			}, r.key)), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
 				className: "devices-note",
-				children: "Your devices all hold the same key, so any of them can remove another. If you didn't make this removal, someone else may be using that device — taking it off your tailnet (Tailscale admin console) cuts it off everywhere at once."
+				children: "Your computers all hold the same key, so any of them can remove another. If you didn't make this removal, someone else may be using that computer — taking it off your tailnet (Tailscale admin console) cuts it off everywhere at once."
 			})]
 		}),
 		readmitted.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
@@ -182045,7 +183341,7 @@ function Devices(p) {
 					className: "test-btn",
 					"data-allow": r.key,
 					disabled: !!busy,
-					onClick: () => void run("allow:" + r.key, () => api("/api/fleet/members/" + encodeURIComponent(r.key) + "/allow", { method: "POST" }), r.host + " is one of your devices here again"),
+					onClick: () => void run("allow:" + r.key, () => api("/api/fleet/members/" + encodeURIComponent(r.key) + "/allow", { method: "POST" }), r.host + " is one of your computers here again"),
 					children: busy === "allow:" + r.key ? "Allowing…" : "Allow it here"
 				})]
 			}, r.key))
@@ -182181,7 +183477,7 @@ function Devices(p) {
 								/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
 									className: "devices-name",
 									children: [
-										/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("strong", { children: r.host || r.device }), " wants to join your devices"] }),
+										/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("strong", { children: r.host || r.device }), " wants to join your computers"] }),
 										/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 											className: "devices-pin",
 											"aria-label": "code " + r.code,
@@ -182203,7 +183499,7 @@ function Devices(p) {
 											via: r.via || "",
 											code: r.code
 										} });
-										toast(admitToast(r.host || r.device, (r.host || r.device) + " is joining your devices", res?.sync_error), res?.sync_error ? { duration: 8e3 } : void 0);
+										toast(admitToast(r.host || r.device, (r.host || r.device) + " is joining your computers", res?.sync_error), res?.sync_error ? { duration: 8e3 } : void 0);
 									}),
 									children: "Approve"
 								}),
@@ -182294,7 +183590,7 @@ function Devices(p) {
 								"Still to do here for the phone link:",
 								" ",
 								matchLeft.map((m) => m.title + (m.reason ? " (" + m.reason + ")" : "")).join("; "),
-								" — see One link for all devices, below."
+								" — see One link for all computers, below."
 							]
 						})]
 					}), !matchAsk && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
@@ -182303,13 +183599,13 @@ function Devices(p) {
 						id: "devices-match-btn",
 						disabled: reach.busy,
 						onClick: () => setMatchAsk(true),
-						children: "Match my other devices"
+						children: "Match my other computers"
 					})]
 				}),
 				match && matchAsk && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(InlineConfirm, {
 					id: "devices-match-confirm",
 					title: match + "?",
-					body: (st.match?.reachable ? MAKE_REACHABLE_TEXT + " " : "") + (st.match?.shared_link ? "This device also answers your phone link “" + st.match.shared_link + "”, so your phone reaches whichever of your devices is awake." : ""),
+					body: (st.match?.reachable ? MAKE_REACHABLE_TEXT + " " : "") + (st.match?.shared_link ? "This computer also answers your phone link “" + st.match.shared_link + "”, so your phone reaches whichever of your computers is awake." : ""),
 					confirmLabel: reach.busy ? "Applying…" : "Match",
 					kind: "primary",
 					busy: reach.busy,
@@ -182344,7 +183640,7 @@ function Devices(p) {
 						className: "test-btn",
 						id: "devices-phone-host-here",
 						disabled: !!busy,
-						onClick: () => void run("host-here", () => api("/api/settings", { json: { general: { shared_link: st.phone_link?.name || "" } } }), "This device answers your phone link too — One link for all devices, below, shows what's left").then(() => setLinkRev((n) => n + 1)),
+						onClick: () => void run("host-here", () => api("/api/settings", { json: { general: { shared_link: st.phone_link?.name || "" } } }), "This computer answers your phone link too — One link for all computers, below, shows what's left").then(() => setLinkRev((n) => n + 1)),
 						children: "Host here"
 					})]
 				})
@@ -182433,7 +183729,7 @@ function Devices(p) {
 													"data-add-paired": c.device,
 													disabled: !!busy || addFor === c.device,
 													onClick: () => setAddFor(c.device),
-													children: "Add to my devices"
+													children: "Add to my computers"
 												})
 											]
 										})
@@ -182446,7 +183742,7 @@ function Devices(p) {
 								}),
 								!blocker && addFor === c.device && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(InlineConfirm, {
 									id: "devices-add-confirm",
-									title: "Add " + name + " to your devices?",
+									title: "Add " + name + " to your computers?",
 									body: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 										"data-add-note": c.device,
 										children: addPairedNote(name)
@@ -182457,7 +183753,7 @@ function Devices(p) {
 									onConfirm: () => void run("add:" + c.device, async () => {
 										const res = await api("/api/fleet/add-paired", { json: { device: c.device } });
 										setAddFor(null);
-										toast(admitToast(name, name + " is one of your devices now", res?.sync_error), res?.sync_error ? { duration: 8e3 } : void 0);
+										toast(admitToast(name, name + " is one of your computers now", res?.sync_error), res?.sync_error ? { duration: 8e3 } : void 0);
 									}),
 									onCancel: () => setAddFor(null)
 								}),
@@ -182493,7 +183789,7 @@ function Devices(p) {
 											children: [
 												"The code ",
 												name,
-												" shows under Settings → Your devices → Add a device."
+												" shows under Settings → Your computers → Add a computer."
 											]
 										})
 									]
@@ -182566,7 +183862,7 @@ function Devices(p) {
 						pasted.trim() && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 							className: "set-hint devices-join-note",
 							id: "devices-paste-note",
-							children: routeCode(pasted).kind === "peer" ? "That's an invite from another person — Join links you to them (People), not to your devices." : routeCode(pasted).kind === "anywhere" ? "A code from one of your computers that isn't on this network: this one joins through its private tunnel. " + joinSettingsNote("") : joinSettingsNote("")
+							children: routeCode(pasted).kind === "peer" ? "That's an invite from another person — Join links you to them (People), not to your computers." : routeCode(pasted).kind === "anywhere" ? "A code from one of your computers that isn't on this network: this one joins through its private tunnel. " + joinSettingsNote("") : joinSettingsNote("")
 						}),
 						routeCode(pasted).kind === "anywhere" && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
 							className: "devices-far-reach",
@@ -182601,10 +183897,10 @@ function Devices(p) {
 				})
 			]
 		}),
-		/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+		/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 			id: "devices-runs-short",
 			"data-slot": "runs-short",
-			children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(DevicesPlacement, {})
+			children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(MemoryLow, {}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(DevicesPlacement, {})]
 		}),
 		/* @__PURE__ */ (0, import_jsx_runtime.jsx)(DevicesAdvanced, { focusDevice }),
 		/* @__PURE__ */ (0, import_jsx_runtime.jsx)(PersonCard, {})
@@ -182657,7 +183953,7 @@ function SettingsSyncRows(props) {
 			role: "alert",
 			children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", { children: [
 				sync.paused,
-				". Most of this device's settings went back to their defaults at once — a reset or replaced settings.json, usually — so nothing was sent to your other devices, and nothing comes in from them until you choose. \"",
+				". Most of this computer's settings went back to their defaults at once — a reset or replaced settings.json, usually — so nothing was sent to your other computers, and nothing comes in from them until you choose. \"",
 				SYNC_RESUME.theirs.label,
 				"\" also replaces anything changed here since."
 			] }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
@@ -182674,7 +183970,7 @@ function SettingsSyncRows(props) {
 							refreshConfig();
 						}
 						return r;
-					}, k === "theirs" ? "Settings sync resumed — this device took your other devices' settings" : "Settings sync resumed — this device's settings now go to the others"),
+					}, k === "theirs" ? "Settings sync resumed — this computer took your other computers' settings" : "Settings sync resumed — this computer's settings now go to the others"),
 					children: SYNC_RESUME[k].label
 				}, k))
 			})]
@@ -183077,7 +184373,7 @@ function SharedLink({ shared, qrSvg, onChanged, onData }) {
 		/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h3", {
 			className: "set-section-title",
 			id: "devices-shared-link",
-			children: "One link for all devices"
+			children: "One link for all computers"
 		}),
 		/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
 			className: "set-hint",
@@ -183085,7 +184381,7 @@ function SharedLink({ shared, qrSvg, onChanged, onData }) {
 		}),
 		/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 			className: "set-row set-switch-row",
-			title: "Advertise this device as a host of the shared Tailscale Service",
+			title: "Advertise this computer as a host of the shared Tailscale Service",
 			children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 				className: "set-label",
 				children: "Shared link"
@@ -183117,7 +184413,7 @@ function SharedLink({ shared, qrSvg, onChanged, onData }) {
 				}),
 				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 					className: "set-hint",
-					children: "Use the same name on every device."
+					children: "Use the same name on every computer."
 				})
 			]
 		}),
@@ -183139,9 +184435,9 @@ function SharedLink({ shared, qrSvg, onChanged, onData }) {
 			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
 				className: "set-hint",
 				children: [
-					others.length ? "Also on this link: " + others.map((d) => d.host + (d.reachable ? "" : " (offline)")).join(", ") + "." : "No other device on this link yet. Turn it on, with the same name, on each machine.",
+					others.length ? "Also on this link: " + others.map((d) => d.host + (d.reachable ? "" : " (offline)")).join(", ") + "." : "No other computer on this link yet. Turn it on, with the same name, on each machine.",
 					" ",
-					"Signing in once covers your devices and devices paired under Allow remote control (Advanced, below): the QR carries their keys too."
+					"Signing in once covers your computers and computers paired under Allow remote control (Advanced, below): the QR carries their keys too."
 				]
 			})
 		] })
@@ -183636,7 +184932,7 @@ function DevicesSsh({ active }) {
 			!st.ssh && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
 				className: "devices-note warn",
 				role: "alert",
-				children: "ssh isn't installed on this computer — install OpenSSH's client to add a device this way."
+				children: "ssh isn't installed on this computer — install OpenSSH's client to add a computer this way."
 			}),
 			open && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 				className: "devices-ssh-form",
@@ -187213,7 +188509,7 @@ var SCREENS = [
 	},
 	{
 		key: "devices",
-		label: "Your devices",
+		label: "Your computers",
 		lede: "Your other computers: pair them, reach them, share settings.",
 		el: (p) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Devices, { ...p })
 	},
@@ -187347,7 +188643,7 @@ var SETTINGS_GROUPS = [
 	},
 	{
 		id: "devices",
-		label: "Devices & people"
+		label: "Computers & people"
 	},
 	{
 		id: "mindflock",
@@ -187371,7 +188667,7 @@ var SECTIONS = [
 		group: "you",
 		label: "Appearance",
 		icon: "moon",
-		lede: "How MindFlock looks, on all your devices.",
+		lede: "How MindFlock looks, on all your computers.",
 		parts: [{
 			screen: "appearance",
 			bare: true
@@ -190740,7 +192036,9 @@ function CornerCard() {
 				n.delete(card.id);
 				return n;
 			});
-			toast("Not sent: " + errMsg(e));
+			const body = e instanceof ApiError ? e.body : null;
+			if (body?.code === "busy" && typeof body.error === "string" && body.error) setLine(body.error);
+			else toast("Not sent: " + errMsg(e));
 		} finally {
 			setBusy(false);
 		}
@@ -204243,7 +205541,7 @@ var FILTERS = [
 	},
 	{
 		key: "devices",
-		label: "Other devices"
+		label: "Other computers"
 	}
 ];
 function filterItems(items, f, find) {
@@ -204719,7 +206017,7 @@ function HubDrawer() {
 				}),
 				notes.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("ul", {
 					className: "hub-devnotes",
-					"aria-label": "Your other devices",
+					"aria-label": "Your other computers",
 					children: notes.map((d) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("li", {
 						className: "hub-devnote is-" + d.state,
 						children: d.note
@@ -204826,13 +206124,13 @@ function HubDrawer() {
 							}),
 							selRemote > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
 								className: "muted",
-								title: "Using them fetches them to this device first; pin and remove them on the device they live on",
+								title: "Using them fetches them to this computer first; pin and remove them on the computer they live on",
 								children: [
 									" ",
 									"· ",
 									selRemote,
 									" on ",
-									selRemote === 1 ? "another device" : "other devices"
+									selRemote === 1 ? "another computer" : "other computers"
 								]
 							}),
 							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
@@ -204854,7 +206152,7 @@ function HubDrawer() {
 							" ",
 							selLocal.length === 1 ? "Its code stops" : "Their codes stop",
 							" working in every session (Undo right after).",
-							selRemote > 0 && " The " + selRemote + " on other devices stay there."
+							selRemote > 0 && " The " + selRemote + " on other computers stay there."
 						] }), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 							className: "hub-confirm-actions",
 							children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
@@ -204903,9 +206201,9 @@ function HubDrawer() {
 							selRemote > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 								type: "button",
 								className: "btn btn-secondary",
-								title: "Fetch them from the device they are on, into this device's shared files",
+								title: "Fetch them from the computer they are on, into this computer's shared files",
 								onClick: () => void saveHere(selItems),
-								children: selRemote === n ? "Save to this device" : "Save " + selRemote + " to this device"
+								children: selRemote === n ? "Save to this computer" : "Save " + selRemote + " to this computer"
 							}),
 							toPin > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 								type: "button",
@@ -205073,7 +206371,7 @@ function OfferSwitch() {
 	const [busy, setBusy] = (0, import_react.useState)(false);
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
 		className: "hub-offer",
-		title: "Your other devices list this device's shared files and fetch one when it is used. Items you mark “Keep on this device only” never show there.",
+		title: "Your other computers list this computer's shared files and fetch one when it is used. Items you mark “Keep on this computer only” never show there.",
 		children: [
 			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
 				type: "checkbox",
@@ -205085,7 +206383,7 @@ function OfferSwitch() {
 					try {
 						const r = await api("/api/settings", { json: { hub: { offer_to_devices: want } } });
 						if (r?.settings) putSettingsDoc(r.settings);
-						say$1(want ? "Your other devices can see this device's shared files" : "This device's shared files are no longer shown on your other devices");
+						say$1(want ? "Your other computers can see this computer's shared files" : "This computer's shared files are no longer shown on your other computers");
 					} catch (err) {
 						say$1("Couldn't change that: " + errMsg(err), { error: true });
 					} finally {
@@ -205094,7 +206392,7 @@ function OfferSwitch() {
 				}
 			}),
 			" ",
-			"Show these on my other devices"
+			"Show these on my other computers"
 		]
 	});
 }
@@ -205194,8 +206492,8 @@ function HubCard(props) {
 		rem ? item.by === "you" ? "" : whoLabel$1(item) : whoLabel$1(item),
 		relTime(item.added),
 		rem?.secret ? "looks like a secret" : "",
-		rem?.tooBig ? "too big for this device" : "",
-		item.local_only ? "kept on this device" : ""
+		rem?.tooBig ? "too big for this computer" : "",
+		item.local_only ? "kept on this computer" : ""
 	].filter(Boolean).join(" · ");
 	const use = (fn) => () => {
 		setMenu(false);
@@ -205268,7 +206566,7 @@ function HubCard(props) {
 							}),
 							rem && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
 								className: "hub-on",
-								title: "On " + rem.deviceName + " — using it brings it to this device",
+								title: "On " + rem.deviceName + " — using it brings it to this computer",
 								children: ["on ", rem.deviceName]
 							}),
 							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
@@ -205354,7 +206652,7 @@ function HubCard(props) {
 																type: "button",
 																role: "menuitem",
 																onClick: act(() => void saveHere([item])),
-																children: "Save to this device"
+																children: "Save to this computer"
 															}),
 															textual && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 																type: "button",
@@ -205428,9 +206726,9 @@ function HubCard(props) {
 															!item.origin && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 																type: "button",
 																role: "menuitem",
-																title: "Whether your other devices list it (and can fetch it)",
+																title: "Whether your other computers list it (and can fetch it)",
 																onClick: act(() => void updateItem(item, { local_only: !item.local_only })),
-																children: item.local_only ? "Show on my other devices" : "Keep on this device only"
+																children: item.local_only ? "Show on my other computers" : "Keep on this computer only"
 															}),
 															/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 																type: "button",
@@ -205696,6 +206994,276 @@ function Box({ want, onClose }) {
 							children: busy ? "Sending…" : info && !info.signed_in ? "Open on GitHub" : "Send"
 						})
 					]
+				})
+			]
+		})
+	});
+}
+//#endregion
+//#region src/components/help/ReportProblem.tsx
+function captureBridge() {
+	if (typeof window === "undefined") return null;
+	const w = window.winctl;
+	return typeof w?.capture === "function" ? w.capture : null;
+}
+function offlineNow() {
+	return typeof navigator !== "undefined" && navigator.onLine === false;
+}
+function doneLines(d) {
+	const out = d.via === "github" ? ["GitHub opened in your browser with the report filled in. Nothing is filed until you press Create there."] : ["Saved the report to " + d.path + "."];
+	if (d.shot) out.push((d.via === "github" ? "Drag the screenshot into the issue: " : "The screenshot is beside it: ") + d.shot);
+	return out;
+}
+var nextFrame = () => new Promise((r) => requestAnimationFrame(() => r()));
+function ReportProblem() {
+	return useHelpUi((s) => s.report) ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ReportProblemDialog, { onClose: () => useHelpUi.getState().closeReport() }) : null;
+}
+function ReportProblemDialog({ onClose }) {
+	const [what, setWhat] = (0, import_react.useState)("");
+	const [withLog, setWithLog] = (0, import_react.useState)(true);
+	const [withVersions, setWithVersions] = (0, import_react.useState)(true);
+	const [withShot, setWithShot] = (0, import_react.useState)(false);
+	const [shot, setShot] = (0, import_react.useState)("");
+	const [capturing, setCapturing] = (0, import_react.useState)(false);
+	const [info, setInfo] = (0, import_react.useState)(null);
+	const [preview, setPreview] = (0, import_react.useState)(null);
+	const [stale, setStale] = (0, import_react.useState)(false);
+	const [busy, setBusy] = (0, import_react.useState)(false);
+	const [err, setErr] = (0, import_react.useState)("");
+	const [done, setDone] = (0, import_react.useState)(null);
+	const [offline, setOffline] = (0, import_react.useState)(offlineNow());
+	const whatRef = (0, import_react.useRef)(null);
+	const capture = inShell() ? captureBridge() : null;
+	(0, import_react.useEffect)(() => {
+		let live = true;
+		api("/api/help/report").then((r) => live && setInfo(r)).catch((e) => live && setErr(String(e?.message || e)));
+		const on = () => setOffline(offlineNow());
+		window.addEventListener("online", on);
+		window.addEventListener("offline", on);
+		return () => {
+			live = false;
+			window.removeEventListener("online", on);
+			window.removeEventListener("offline", on);
+		};
+	}, []);
+	(0, import_react.useEffect)(() => {
+		if (!what.trim()) {
+			setPreview(null);
+			setStale(false);
+			return;
+		}
+		setStale(true);
+		let live = true;
+		const t = setTimeout(() => {
+			api("/api/help/report/compose", { json: {
+				what,
+				log: withLog,
+				versions: withVersions,
+				screenshot: withShot && !!shot
+			} }).then((r) => {
+				if (!live) return;
+				setPreview(r);
+				setStale(false);
+				setErr("");
+			}).catch((e) => live && setErr(String(e?.message || e)));
+		}, 350);
+		return () => {
+			live = false;
+			clearTimeout(t);
+		};
+	}, [
+		what,
+		withLog,
+		withVersions,
+		withShot,
+		shot
+	]);
+	const takeShot = async (on) => {
+		setWithShot(on);
+		if (!on || !capture) return setShot("");
+		setCapturing(true);
+		await nextFrame();
+		await nextFrame();
+		let png = "";
+		try {
+			png = await capture();
+		} catch {
+			png = "";
+		}
+		setCapturing(false);
+		setShot(png);
+		if (!png) {
+			setWithShot(false);
+			setErr("The window couldn't be captured.");
+		}
+	};
+	const openOnGitHub = async () => {
+		if (!preview || stale) return;
+		setBusy(true);
+		setErr("");
+		try {
+			let shotPath = "";
+			if (withShot && shot && preview.screenshot_name) shotPath = (await api("/api/help/report/screenshot", { json: {
+				png: shot,
+				name: preview.screenshot_name
+			} })).path;
+			openInBrowser(preview.url);
+			setDone({
+				via: "github",
+				shot: shotPath
+			});
+		} catch (e) {
+			setErr(String(e?.message || e));
+		} finally {
+			setBusy(false);
+		}
+	};
+	const saveToFile = async () => {
+		if (!what.trim()) return;
+		setBusy(true);
+		setErr("");
+		try {
+			const r = await api("/api/help/report/save", { json: {
+				what,
+				log: withLog,
+				versions: withVersions,
+				screenshot: withShot && shot ? shot : ""
+			} });
+			setDone({
+				via: "file",
+				path: r.path,
+				shot: r.screenshot
+			});
+		} catch (e) {
+			setErr(String(e?.message || e));
+		} finally {
+			setBusy(false);
+		}
+	};
+	if (capturing) return null;
+	if (done) return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Dialog, {
+		size: "M",
+		title: "Report a problem",
+		onCancel: onClose,
+		noCancel: true,
+		verb: {
+			label: "Done",
+			onRun: onClose
+		},
+		children: doneLines(done).map((l) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+			className: "report-done",
+			role: "status",
+			children: l
+		}, l))
+	});
+	const canOpen = !!preview && !stale && !busy && !!what.trim();
+	const verb = offline ? {
+		label: busy ? "Saving…" : "Save to a file",
+		onRun: () => void saveToFile(),
+		disabled: busy || !what.trim()
+	} : {
+		label: busy ? "Opening…" : "Open on GitHub ↗",
+		onRun: () => void openOnGitHub(),
+		disabled: !canOpen
+	};
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Dialog, {
+		size: "M",
+		title: "Report a problem",
+		purpose: offline ? "There is no network, so the report is saved to a file on this computer." : "It opens a new issue on GitHub, filled in. Nothing is sent until you press Create there.",
+		onCancel: onClose,
+		verb,
+		quiet: offline ? void 0 : {
+			label: "Save to a file instead",
+			onClick: () => void saveToFile()
+		},
+		initialFocus: whatRef,
+		className: "report-dialog",
+		children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+			className: "report-form",
+			id: "report-problem",
+			children: [
+				/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
+					className: "report-label",
+					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "What happened?" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("textarea", {
+						ref: whatRef,
+						id: "report-what",
+						className: "report-what",
+						rows: 4,
+						maxLength: 4e3,
+						required: true,
+						value: what,
+						placeholder: "What you did, what you expected, and what happened instead",
+						onChange: (e) => setWhat(e.target.value)
+					})]
+				}),
+				/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("fieldset", {
+					className: "report-boxes",
+					children: [
+						/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
+							className: "report-box",
+							children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
+								type: "checkbox",
+								id: "report-log",
+								checked: withLog,
+								onChange: (e) => setWithLog(e.target.checked)
+							}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { children: ["Attach the last 200 lines of the log", /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+								className: "report-box-sub",
+								children: [
+									"Tokens, keys, passwords, e-mail addresses, your home folder and your sessions' names are removed first",
+									info && info.log.removed > 0 ? " (" + info.log.removed + " removed)" : "",
+									"."
+								]
+							})] })]
+						}),
+						/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
+							className: "report-box",
+							children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
+								type: "checkbox",
+								id: "report-versions",
+								checked: withVersions,
+								onChange: (e) => setWithVersions(e.target.checked)
+							}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { children: ["Attach versions", /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+								className: "report-box-sub",
+								children: info ? info.versions.join(" · ") : "MindFlock, the system and your agents"
+							})] })]
+						}),
+						/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
+							className: "report-box" + (capture ? "" : " is-disabled"),
+							children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
+								type: "checkbox",
+								id: "report-shot",
+								checked: withShot,
+								disabled: !capture || busy,
+								onChange: (e) => void takeShot(e.target.checked)
+							}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { children: [
+								"Attach a screenshot of this window",
+								/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+									className: "report-box-sub",
+									children: capture ? "Saved to a file for you to drag into the issue. It shows what is on screen, terminals included: look at it first." : "Only in the desktop app."
+								}),
+								shot && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("img", {
+									className: "report-shot",
+									src: shot,
+									alt: "The screenshot that would be attached"
+								})
+							] })]
+						})
+					]
+				}),
+				/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
+					className: "report-preview-head",
+					children: ["What will be on the page", preview && preview.log_lines_in_link < preview.log_lines ? " (the oldest log lines are left out to fit a link; a saved file has them all)" : ""]
+				}),
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("pre", {
+					className: "report-preview",
+					id: "report-preview",
+					"aria-live": "polite",
+					children: preview ? "# " + preview.title + "\n\n" + preview.body : "Say what happened to see the report."
+				}),
+				err && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+					className: "report-note",
+					role: "alert",
+					children: err
 				})
 			]
 		})
@@ -206025,7 +207593,7 @@ var UI_PLACES = [
 	{
 		id: "sidebar.filter",
 		label: "Find a session (sidebar)",
-		caption: "Press / (or Find a session above the list) and type part of a session's name, branch, task or device.",
+		caption: "Press / (or Find a session above the list) and type part of a session's name, branch, task or computer.",
 		keywords: [
 			"filter",
 			"search sessions",
@@ -206062,24 +207630,27 @@ var UI_PLACES = [
 		how: "Click a tab in the lower bar, under the top bar; Terminals ▾ sets how many panes are on screen. Ctrl+Y steps through the views."
 	},
 	{
-		id: "sidebar.help",
-		label: "? Help (sidebar foot)",
-		caption: "Send feedback, every keyboard shortcut, what's new, and this question box.",
+		id: "upper.help",
+		label: "? Help (upper bar)",
+		caption: "Every keyboard shortcut, the docs, what's new, Report a problem…, and About this page.",
 		keywords: [
 			"help",
+			"report a problem",
+			"report a bug",
 			"feedback",
 			"send feedback",
-			"report a bug",
 			"bug",
 			"problem",
-			"idea",
+			"docs",
 			"what's new",
 			"release notes",
-			"shortcuts"
+			"shortcuts",
+			"about this page",
+			"f1"
 		],
-		target: "#help-btn",
-		reach: { kind: "sidebar" },
-		how: "Show the sidebar (Ctrl+B); ? Help is at its bottom right."
+		target: "#tb-help-btn",
+		reach: { kind: "none" },
+		how: "The ? at the upper bar's right, between ⋯ and the gear, or F1."
 	},
 	{
 		id: "sidebar.customize",
@@ -206905,6 +208476,7 @@ function App() {
 		/* @__PURE__ */ (0, import_jsx_runtime.jsx)(ChatPanel, {}),
 		/* @__PURE__ */ (0, import_jsx_runtime.jsx)(HubPanel, {}),
 		/* @__PURE__ */ (0, import_jsx_runtime.jsx)(FeedbackDialog, {}),
+		/* @__PURE__ */ (0, import_jsx_runtime.jsx)(ReportProblem, {}),
 		/* @__PURE__ */ (0, import_jsx_runtime.jsx)(AskHelp, {}),
 		/* @__PURE__ */ (0, import_jsx_runtime.jsx)(TopBox, { host }),
 		/* @__PURE__ */ (0, import_jsx_runtime.jsx)(DispatchPanel, {}),
