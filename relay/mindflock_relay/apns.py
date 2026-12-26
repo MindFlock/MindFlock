@@ -149,27 +149,36 @@ def provider_token(
 
 
 class TokenCache:
+    """The provider token, renewed by its age on ``monotonic`` (DECISIONS.md
+    D50): a wall clock stepped back would keep a token past Apple's hour, and
+    one stepped forward would renew it too often. Only the token's ``iat``,
+    which Apple reads, is wall-clock time."""
+
     def __init__(
         self,
         key: ec.EllipticCurvePrivateKey,
         key_id: str,
         team_id: str,
         clock: Callable[[], float],
+        monotonic: Callable[[], float] = time.monotonic,
     ) -> None:
         self._key, self._kid, self._team, self._clock = key, key_id, team_id, clock
+        self._monotonic = monotonic
         self._token: Optional[str] = None
-        self._issued = 0
+        self._issued = 0.0  # on ``monotonic``
 
     def get(self) -> str:
-        now = int(self._clock())
-        if self._token is None or now - self._issued >= TOKEN_RENEW_AFTER:
-            self._token = provider_token(self._key, self._kid, self._team, now)
-            self._issued = now
+        age = self._monotonic() - self._issued
+        if self._token is None or age >= TOKEN_RENEW_AFTER:
+            self._token = provider_token(
+                self._key, self._kid, self._team, int(self._clock())
+            )
+            self._issued = self._monotonic()
         return self._token
 
     def renew_if_allowed(self) -> bool:
         """After ExpiredProviderToken: renew, unless that would break the 20-minute rule."""
-        if int(self._clock()) - self._issued < TOKEN_MIN_AGE:
+        if self._monotonic() - self._issued < TOKEN_MIN_AGE:
             return False
         self._token = None
         return True
@@ -186,11 +195,14 @@ class HttpApns:
         key_id: str,
         team_id: str,
         clock: Callable[[], float] = time.time,
+        monotonic: Callable[[], float] = time.monotonic,
     ) -> None:
+        """``clock`` is the wall clock, for the token's ``iat`` only;
+        ``monotonic`` runs the 403 breaker and the token's age (D50)."""
         self._http = http
-        self._clock = clock
-        self._tokens = TokenCache(key, key_id, team_id, clock)
-        #: Per environment: when its 403 breaker closes again.
+        self._monotonic = monotonic
+        self._tokens = TokenCache(key, key_id, team_id, clock, monotonic)
+        #: Per environment: when its 403 breaker closes again (``monotonic``).
         self._held_until: Dict[str, float] = {}
 
     @classmethod
@@ -213,7 +225,7 @@ class HttpApns:
         return await self._http.post(url, headers=headers, content=push.payload)
 
     async def send(self, push: ApnsPush) -> ApnsResult:
-        if self._clock() < self._held_until.get(push.env, 0.0):
+        if self._monotonic() < self._held_until.get(push.env, float("-inf")):
             return ApnsResult(status=0, reason="held")  # breaker open: not sent
         try:
             resp = await self._post(push)
@@ -227,7 +239,7 @@ class HttpApns:
         except Exception as exc:  # network: the sender sees 502, Apple saw nothing
             return ApnsResult(status=0, reason=f"network:{type(exc).__name__}")
         if result.status == 403:
-            self._held_until[push.env] = self._clock() + BREAKER_SECONDS
+            self._held_until[push.env] = self._monotonic() + BREAKER_SECONDS
         return result
 
     async def aclose(self) -> None:

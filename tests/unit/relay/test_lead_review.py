@@ -78,11 +78,11 @@ class Computer:
     def __init__(self, client: ComputerClient) -> None:
         self.client, self.reachable, self.told = client, True, []
 
-    async def tell(self, fresh: bool) -> bool:
+    async def tell(self, proven: bool) -> bool:
         if not self.reachable:
             raise ConnectionError("the computer cannot be reached")
-        self.told.append(fresh)
-        await self.client.phone_registered(fresh)
+        self.told.append(proven)
+        await self.client.phone_registered(proven)
         return True
 
 
@@ -94,54 +94,58 @@ def both_ends(app, clock, keys):
     return recorder, computer, api, phone
 
 
-async def test_r1_after_a_410_pushes_are_held_but_one_a_day_heals_a_lost_word(
+async def test_r1_after_a_410_pushes_are_held_but_a_daily_clear_heals_a_lost_word(
     app, apple, clock, keys
 ):
     """The phone registers again but its word to the computer is lost: the
-    computer's one push a day gets through and ends the hold by itself."""
+    computer's timer sends a clear a day after the 410, and every day after,
+    and the one that finds the new registration ends the hold by itself."""
     recorder, computer, api, phone = both_ends(app, clock, keys)
     assert await phone.register(DEVICE) == 200
-    assert api.told == [True] and len(apple.sent) == 1  # the proving clear
+    assert api.told == [False] and len(apple.sent) == 1  # the proving clear
+    assert not computer.unproven
 
     apple.answers[DEVICE] = ApnsResult(410, "Unregistered", int(clock() * 1000))
     assert await computer.send_card("k-review", {}) == Answer(Result.GONE, 410, "gone")
     asked = len(recorder.requests)
     clock.advance(GONE_RETRY - 1)
     assert await computer.send_card("k-review", {}) == HELD
+    assert await computer.tick() is None  # not due yet
     assert len(recorder.requests) == asked  # held: no request at all
 
-    clock.advance(1)  # a day: one try, and the relay has no registration
-    assert await computer.send_card("k-review", {}) == Result.NOT_REGISTERED
+    clock.advance(1)  # a day: the timer's clear, and no registration yet
+    assert await computer.send_card("k-review", {}) == HELD  # cards never try
+    assert await computer.tick() == Result.NOT_REGISTERED
     assert len(recorder.requests) == asked + 1
-    assert await computer.send_card("k-review", {}) == HELD  # another day
-    assert len(recorder.requests) == asked + 1
+    assert await computer.tick() is None and computer.held()  # another day
 
     # The phone registers again (Apple took the address back), but the
     # computer cannot be reached: the word stays owed.
     del apple.answers[DEVICE]
     api.reachable = False
+    clock.advance(3600)
     assert await phone.register(DEVICE) == 200
-    assert phone.owed_tell is False and api.told == [True]
+    assert phone.owed_tell is False and api.told == [False]
     assert await computer.send_card("k-review", {}) == HELD
 
-    clock.advance(GONE_RETRY)  # the day's try finds the registration
-    assert await computer.send_card("k-review", {}) == Result.SENT
-    assert computer.gone_at is None
+    clock.advance(GONE_RETRY - 3600)  # the day's clear finds the registration
+    assert await computer.tick() == Result.SENT
+    assert not computer.held() and not computer.unproven
     assert await computer.send_card("k-review", {}) == Result.SENT  # no hold
 
     api.reachable = True  # next contact: the owed word arrives, once
     await phone.contact_computer()
-    assert phone.owed_tell is None and api.told == [True, False]
+    assert phone.owed_tell is None and api.told == [False, False]
     await phone.contact_computer()
-    assert api.told == [True, False]
+    assert api.told == [False, False]
 
 
 async def test_r1_the_phones_word_ends_the_hold_at_once_and_proves_the_new_row(
     app, apple, clock, keys, relay
 ):
     """After a 410 the phone registers (a new address, or the same one: the
-    relay deleted the row either way) and tells the computer: sending goes on
-    now, and the computer sends one clear so the new row is proven."""
+    relay deleted the row either way) and tells the computer that the answer
+    said not proven: sending goes on now, and the computer's clear proves it."""
     recorder, computer, api, phone = both_ends(app, clock, keys)
     assert await phone.register(DEVICE) == 200
     apple.answers[DEVICE] = ApnsResult(410, "Unregistered", int(clock() * 1000))
@@ -150,32 +154,31 @@ async def test_r1_the_phones_word_ends_the_hold_at_once_and_proves_the_new_row(
 
     clock.advance(60)
     del apple.answers[DEVICE]
-    assert await phone.register(DEVICE) == 200  # same address: not "fresh"
-    assert api.told == [True, False] and phone.owed_tell is None
+    assert await phone.register(DEVICE) == 200
+    assert api.told == [False, False] and phone.owed_tell is None
     assert not computer.held()
     assert apple.sent[-1].push_type == "background"  # the computer's clear
     reg = relay.store.get(e2e.token_hash(keys[1].sender_token))
     assert reg.used_at > 0  # proven, so not deleted a day from now
     assert await computer.send_card("k-review", {}) == Result.SENT
 
-    # A word with nothing to prove sends nothing.
+    # A word that says proven sends nothing.
     sent = len(apple.sent)
     assert await phone.register(DEVICE) == 200
-    assert api.told[-1] is False and len(apple.sent) == sent
+    assert api.told[-1] is True and len(apple.sent) == sent
 
 
-async def test_r1_a_new_push_address_is_fresh_and_owed_words_add_up(
-    app, apple, clock, keys
-):
+async def test_r1_an_owed_word_is_the_latest_answer(app, apple, clock, keys):
     recorder, computer, api, phone = both_ends(app, clock, keys)
     api.reachable = False
     assert await phone.register(DEVICE) == 200
-    assert phone.owed_tell is True
-    assert await phone.register(DEVICE) == 200  # not fresh, but one is owed
-    assert phone.owed_tell is True
-    api.reachable = True
+    assert phone.owed_tell is False
     assert await phone.register(DEVICE_2) == 200
-    assert api.told == [True] and phone.owed_tell is None
+    assert phone.owed_tell is False
+    api.reachable = True
+    await phone.contact_computer()
+    assert api.told == [False] and phone.owed_tell is None
+    assert not computer.unproven  # the clear proved it
 
 
 async def test_r1_a_clock_step_back_never_holds_longer(apple, store, clock, keys):
@@ -188,7 +191,7 @@ async def test_r1_a_clock_step_back_never_holds_longer(apple, store, clock, keys
     assert await computer.send_card("k-review", {}) == Result.GONE
     clock.advance(-3600)  # the computer's clock steps back an hour
     asked = len(recorder.requests)
-    assert await computer.send_card("k-review", {}) == Result.NOT_REGISTERED
+    assert await computer.tick() == Result.NOT_REGISTERED  # due at once
     assert len(recorder.requests) == asked + 1
 
 
@@ -198,13 +201,6 @@ async def test_r1_unregister_is_never_held(app, apple, clock, keys):
     apple.answers[DEVICE] = ApnsResult(410, "Unregistered", int(clock() * 1000))
     assert await computer.send_card("k-review", {}) == Result.GONE
     assert await computer.unregister() == Result.SENT
-
-
-def test_r1_the_contract_makes_the_word_a_must_and_the_daily_try_the_rule():
-    text = (RELAY_DIR / "CONTRACT.md").read_text()
-    assert "**the phone must tell that computer**" in text
-    assert "one push a day" in text
-    assert "**should**, after\na register answered `200`" not in text
 
 
 # --- r2: a forged key and an old version are told apart ---------------------------
@@ -385,8 +381,9 @@ async def test_r4_an_old_push_address_replaced_by_a_new_one_is_gone_too(
 def test_r4_a_reader_cannot_keep_a_deleted_address(tmp_path, apple, clock):
     """With WAL a checkpoint cannot finish while another connection reads, so
     the deleted row stayed in the -wal file. With the rollback journal the
-    delete waits for the reader (SQLite's busy timeout), and then nothing of
-    the row is left anywhere."""
+    delete waits for the reader (the relay's short busy timeout, D48), and
+    then nothing of the row is left anywhere. A reader that holds on longer
+    makes the delete fail instead (``test_hardening_read.py::test_h6_*``)."""
     db = str(tmp_path / "relay.db")
     store = Store(db)
     device = token()
@@ -397,11 +394,12 @@ def test_r4_a_reader_cannot_keep_a_deleted_address(tmp_path, apple, clock):
     done = threading.Event()
     worker = threading.Thread(target=lambda: (store.delete(b"k" * 32), done.set()))
     worker.start()
-    time.sleep(0.3)
+    time.sleep(0.05)  # inside the busy timeout
     reader.execute("COMMIT")
     worker.join(5)
     assert done.is_set()
     reader.close()
+    store.vacuum()  # what the relay's next tick does (D37)
     for name in os.listdir(tmp_path):
         assert device.encode() not in (tmp_path / name).read_bytes(), name
     store.close()
@@ -424,15 +422,28 @@ def test_r4_freed_pages_inside_the_database_are_zeroed(tmp_path):
 
 
 def test_r4_a_database_left_in_wal_mode_is_turned_back(tmp_path):
-    db = str(tmp_path / "relay.db")
-    old = sqlite3.connect(db)
+    """A database a WAL build left behind, with its -wal file still on disk
+    (as after a crash): the store folds the WAL in, leaves WAL mode, and the
+    -wal file is gone. Before this test was fixed, ``close()`` had already
+    removed the -wal file, so its last assertion could not fail."""
+    db = tmp_path / "relay.db"
+    old = sqlite3.connect(db, isolation_level=None)
     assert old.execute("PRAGMA journal_mode = WAL").fetchone() == ("wal",)
+    old.execute("PRAGMA wal_autocheckpoint = 0")  # keep the row in the WAL
     old.execute("CREATE TABLE t (x)")
-    old.close()
-    store = Store(db)
+    old.execute("INSERT INTO t VALUES ('only in the wal')")
+    saved = {n: (tmp_path / n).read_bytes() for n in ("relay.db", "relay.db-wal")}
+    old.close()  # checkpoints and removes the -wal file
+    for name, data in saved.items():  # put back the files a crash leaves
+        (tmp_path / name).write_bytes(data)
+    assert (tmp_path / "relay.db-wal").exists()
+    assert b"only in the wal" not in (tmp_path / "relay.db").read_bytes()
+
+    store = Store(str(db))
     assert store._x("PRAGMA journal_mode").fetchone() == ("delete",)
+    assert store._x("SELECT x FROM t").fetchall() == [("only in the wal",)]
     store.close()
-    assert not os.path.exists(db + "-wal")
+    assert not os.path.exists(str(db) + "-wal")
 
 
 # --- r5: the database files are the relay's own ------------------------------------
@@ -480,12 +491,59 @@ def test_r5_main_sets_a_private_umask_first(tmp_path, monkeypatch):
 # --- r6: the documented proxy writes no log -----------------------------------------
 
 
+def _caddy_blocks(text):
+    """The Caddyfile as nested blocks: a list of (words, children), where
+    ``children`` is None for a line with no block. Enough of Caddy's syntax for
+    the documented file (no quotes, snippets or imports)."""
+    tokens = re.findall(r"[{}]|[^\s{}]+|\n", text)
+    pos = 0
+
+    def block():
+        nonlocal pos
+        out, words = [], []
+        while pos < len(tokens):
+            tok = tokens[pos]
+            pos += 1
+            if tok == "{":
+                out.append((words, block()))
+                words = []
+            elif tok == "}":
+                break
+            elif tok == "\n":
+                if words:
+                    out.append((words, None))
+                words = []
+            else:
+                words.append(tok)
+        if words:
+            out.append((words, None))
+        return out
+
+    return block()
+
+
 def test_r6_the_documented_caddyfile_discards_caddys_own_log():
+    """Static: reads the Caddyfile OPERATIONS.md shows, block by block (Caddy
+    is not run here). The global options block, and only it, configures the
+    log named ``default`` with ``output discard`` and nothing else; no site
+    block has a ``log`` directive, which would start an access log."""
     ops = (RELAY_DIR / "OPERATIONS.md").read_text()
     caddyfile = re.search(r"`/etc/caddy/Caddyfile`:\n\n\s*```\n(.*?)```", ops, re.S)
     assert caddyfile, "OPERATIONS.md shows the Caddyfile"
-    body = " ".join(caddyfile.group(1).split())
-    assert "log default { output discard }" in body
+    blocks = _caddy_blocks(caddyfile.group(1))
+    (global_words, global_opts), *sites = blocks
+    assert global_words == [], "the file starts with the global options block"
+    logs = [(w, c) for w, c in global_opts if w and w[0] == "log"]
+    assert logs == [(["log", "default"], [(["output", "discard"], None)])]
+    assert sites and all(words and children for words, children in sites)
+
+    def directives(children):
+        for words, inner in children or []:
+            yield words[0]
+            yield from directives(inner)
+
+    for words, children in sites:
+        assert "log" not in set(directives(children)), words
     assert "Caddy then keeps no access log." not in ops
 
 

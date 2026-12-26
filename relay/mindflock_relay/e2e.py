@@ -323,6 +323,172 @@ def accept_pair_response(
     return computer_public
 
 
+# --- pairing: every case of CONTRACT.md §2.7's table ---------------------------
+
+#: The ``push`` value of a pair response that sets up no push on purpose: the
+#: computer holds no push secret for this code, or saw another contract
+#: version. It carries ``push_contract`` too and no key or proof. The phone
+#: reads it as "pair without push", never as a forged pairing.
+NO_PUSH = "none"
+PUSH_FIELDS = ("push_public_key", "push_key_proof", CONTRACT_FIELD, "push")
+
+#: What each end tells the person (CONTRACT.md §2.7). T-151 and T-155 word them
+#: in the app's voice; the meaning must stay.
+MSG_VERSION = (
+    "This phone and this computer use different versions of MindFlock's "
+    "notification code. Update the older one, then pair again to get "
+    "notifications."
+)
+MSG_NOT_SET_UP = (
+    "Notifications were not set up for this computer. Pair again from the QR "
+    "code on the computer to get them."
+)
+MSG_REFUSED = (
+    "Pairing refused: the keys did not match the QR code, so someone may be "
+    "changing the connection. Nothing was paired. Try again from the QR code."
+)
+MSG_REFUSED_PHONE = MSG_REFUSED + " If the computer lists this phone, remove it there."
+
+PUSH, NO_PUSH_SET_UP, REFUSE = "push", "no_push", "refuse"
+
+
+@dataclass(frozen=True)
+class ComputerPairing:
+    """The computer's decision on one pair request (``computer_pair``).
+
+    ``outcome`` is ``PUSH``, ``NO_PUSH_SET_UP`` (the pairing goes ahead
+    without notifications) or ``REFUSE`` (refuse the whole pairing).
+    ``answer`` holds the push fields to put in the pair response (empty for
+    none at all). ``private`` and ``keys`` exist only for ``PUSH``: the
+    computer makes no push key in any other case. ``message``: what to tell
+    the person on the computer, or None."""
+
+    outcome: str
+    answer: Dict[str, Any] = field(default_factory=dict)
+    message: Optional[str] = None
+    private: Optional[X25519PrivateKey] = field(default=None, repr=False)
+    keys: Optional[PushKeys] = field(default=None, repr=False)
+
+
+@dataclass(frozen=True)
+class PhonePairing:
+    """The phone's decision on one pair response (``phone_pair``).
+
+    ``keys`` exist only for ``PUSH``; in every other case the phone deletes
+    the key pair it made for this pairing. In every case it deletes the push
+    secret now. ``tell_computer``: the computer made a push key that the
+    phone will not use, so the phone **must** tell it "no push" through the
+    computer's own API (CONTRACT.md §2.7), keeping that owed until the
+    computer has it."""
+
+    outcome: str
+    message: Optional[str] = None
+    keys: Optional[PushKeys] = field(default=None, repr=False)
+    tell_computer: bool = False
+
+
+def phone_request(
+    secret: Optional[bytes],
+) -> Tuple[Optional[X25519PrivateKey], Dict[str, Any]]:
+    """The phone's push fields for a pair request, and its new key pair.
+
+    A pairing by typed code or link has no push secret: no key pair and no
+    push field at all (CONTRACT.md §2.6.6)."""
+    if secret is None:
+        return None, {}
+    private = X25519PrivateKey.generate()
+    return private, pair_request_fields(secret, public_bytes(private))
+
+
+def computer_pair(secret: Optional[bytes], request: Dict[str, Any]) -> ComputerPairing:
+    """The computer's side of every row of CONTRACT.md §2.7's table, in order.
+
+    1. No push secret for this code (typed code; or the QR screen closed or
+       its code expired): no key. A request with no push field gets an answer
+       with no push field; one with push fields gets the ``NO_PUSH`` answer,
+       so the phone, which scanned a QR, says "pair again" and never "update".
+    2. A request with no push field at all (a page or app without
+       notifications): no key, no push field in the answer, no message.
+    3. ``push_contract`` missing or not 3: no key, the ``NO_PUSH`` answer, and
+       the version message.
+    4. The phone's key or proof malformed or not matching the QR: refuse the
+       whole pairing, no key.
+    5. Otherwise: make the key pair, derive, and answer with the key and proof.
+    The computer keeps the secret until the QR screen closes or its code
+    expires in every case (§2.6.1)."""
+    asked = any(name in request for name in PUSH_FIELDS)
+    no_push = {CONTRACT_FIELD: VERSION, "push": NO_PUSH}
+    if secret is None:
+        return ComputerPairing(NO_PUSH_SET_UP, dict(no_push) if asked else {})
+    if not asked:
+        return ComputerPairing(NO_PUSH_SET_UP)
+    try:
+        phone_public = accept_pair_request(secret, request)
+    except ContractMismatch:
+        return ComputerPairing(NO_PUSH_SET_UP, dict(no_push), MSG_VERSION)
+    except E2EError:
+        return ComputerPairing(REFUSE, message=MSG_REFUSED)
+    private = X25519PrivateKey.generate()
+    computer_public = public_bytes(private)
+    keys = derive(
+        private,
+        phone_public,
+        computer_public=computer_public,
+        phone_public=phone_public,
+        push_secret=secret,
+    )
+    return ComputerPairing(
+        PUSH,
+        pair_response_fields(secret, computer_public, phone_public),
+        private=private,
+        keys=keys,
+    )
+
+
+def phone_pair(
+    secret: Optional[bytes],
+    private: Optional[X25519PrivateKey],
+    response: Dict[str, Any],
+) -> PhonePairing:
+    """The phone's side of every row of CONTRACT.md §2.7's table, in order.
+
+    1. No push secret (typed code): every push field in the response is
+       ignored; no push and no message.
+    2. ``push_contract`` missing or not 3: no push, the version message; and
+       if the response carries a push key, the computer made one, so tell it
+       "no push" (``tell_computer``).
+    3. ``push`` is ``NO_PUSH``: no push, "pair again" (the computer did not
+       get this phone's version or holds no secret for the code), nothing to
+       tell the computer, which made no key. It wins over any key beside it.
+    4. The computer's key or proof missing, malformed or not matching the
+       QR: refuse the whole pairing (the computer may list the phone).
+    5. Otherwise: derive the pairing's keys.
+    In every case the phone deletes the push secret now, and in every case
+    but 5 the key pair it made."""
+    if secret is None or private is None:
+        return PhonePairing(NO_PUSH_SET_UP)
+    phone_public = public_bytes(private)
+    try:
+        check_contract(response.get(CONTRACT_FIELD))
+    except ContractMismatch:
+        made_key = "push_public_key" in response and response.get("push") != NO_PUSH
+        return PhonePairing(NO_PUSH_SET_UP, MSG_VERSION, tell_computer=made_key)
+    if response.get("push") == NO_PUSH:
+        return PhonePairing(NO_PUSH_SET_UP, MSG_NOT_SET_UP)
+    try:
+        computer_public = accept_pair_response(secret, phone_public, response)
+    except E2EError:
+        return PhonePairing(REFUSE, MSG_REFUSED_PHONE)
+    keys = derive(
+        private,
+        computer_public,
+        computer_public=computer_public,
+        phone_public=phone_public,
+        push_secret=secret,
+    )
+    return PhonePairing(PUSH, keys=keys)
+
+
 # --- padding ------------------------------------------------------------------
 
 

@@ -247,8 +247,17 @@ All from the environment. The relay refuses to start if an Apple setting is miss
     running); if it repeats, retention is not happening, find out why.
   - `apple=network` or `status=502` on more than 5 % of sends in 10 minutes: Apple or
     the host's network; check Apple's System Status page.
-  - any `status=503` (`full`): the registration cap was reached; look for abuse before
-    raising `max_registrations`.
+  - `event=register … status=503` while other calls are answered normally: the
+    registration cap was reached (`full`); look for abuse before raising
+    `max_registrations`.
+  - `status=503` on calls of every kind: another process holds the database (an
+    `sqlite3` shell, a backup tool, a long operator command), and the relay answers
+    `503 busy` after waiting 0.2 s (DECISIONS.md D48). Close whatever has
+    `relay.db` open. A push Apple already accepted is still answered `202`.
+  - an `event=vacuum error=…` line: the minute's VACUUM could not run (most often
+    another process held the database); it is tried at the next tick, and deleted
+    rows stay in the file's unused space until one finishes (§7). If it repeats,
+    find what holds the file.
   - any `status=500`: a bug; the line names only the exception type.
   - `status=499`: a caller hung up before its body arrived; nothing was answered.
     Normal now and then (a phone losing signal); many of them, like many `408`, point
@@ -268,7 +277,11 @@ All from the environment. The relay refuses to start if an Apple setting is miss
 - **The hourly clean-up** runs in a worker thread in batches of 500 rows; a call that
   needs the database waits for at most one batch (20–110 ms on the build laptop, longer
   only while the disk is slow to `fsync`, which a call's own write waits for anyway;
-  DECISIONS.md D33) instead of failing.
+  DECISIONS.md D33) instead of failing. **The VACUUM** that follows it, and that runs
+  at the minute's tick after any deletion, holds calls the same way for its own time:
+  17–20 ms at 5 000 registrations, 0.15–0.18 s at 50 000, 1.9–3.8 s at 500 000, the
+  most allowed (DECISIONS.md D44). So no call waits longer than one batch or one
+  VACUUM.
 - **Disk**: the database is small (well under 1 GB for 500 000 phones); alert at 80 %.
 - Log retention: 14 days, enforced by the relay (one file per UTC day under
   `MFR_LOG_DIR`, older files deleted when a day's first line is written and by the
@@ -284,14 +297,25 @@ All from the environment. The relay refuses to start if an Apple setting is miss
 | A registration (push addresses, test-build flag, check value, times) | until 30 days with no register and no notification; one that Apple never accepted a notification for, a day after its push address was registered | deleted by the hourly clean-up (`purge`) |
 | A Live Activity's push address | until it ends, or 24 h after its last update | deleted |
 | A push address Apple calls dead | until Apple says so on the next send | deleted at once (410: every registration with it in that environment; 400: the registration that sent) |
+| What a deletion leaves in the database file's unused space | until the next VACUUM finishes: at most 60 seconds plus the VACUUM's own time after the deletion, while nothing else holds the file | the relay's maintenance tick VACUUMs whenever anything was deleted (DECISIONS.md D44); `purge` and `forget` VACUUM before they return |
 | A caller's internet address | never stored; a scrambled form of its network in memory until an hour after its last call, or a day after a phone last started a new registration from it (swept every minute) | dropped from memory |
 | Log lines (route, kind, status, time) | 14 days | the relay deletes the day files |
 | Backups | **none**: phones register again at every launch, and a backup would keep deleted phones' data | — |
 
-SQLite runs with `secure_delete` and its rollback journal, not WAL, so a deleted row
-is overwritten in the database file and left in no other file (DECISIONS.md D37); the
-files are readable by the relay's user only (mode 0600). Take no backups or disk
-snapshots of `/srv/relay-data` either: a snapshot keeps what was deleted after it.
+SQLite runs with `secure_delete` and its rollback journal, not WAL, and the relay
+VACUUMs the file within a minute of any deletion, since `secure_delete` alone can
+leave an old copy of a row in a page's unused space (DECISIONS.md D37, D44); no other
+file keeps a deleted row. The files are readable by the relay's user only (mode
+0600).
+
+**Nothing needs backing up.** A lost database costs each phone one register at its
+next launch (and its computer one proving `clear`), nothing more. So take no backups
+or disk snapshots of `/srv/relay-data`: a copy keeps what was deleted after it. Do
+not open `relay.db` with another tool while the relay runs: an `sqlite3` shell or a
+backup tool can hold SQLite's lock, and every call that needs the database is then
+answered `503 busy` (§6). To look at it, use `python -m mindflock_relay stats`, which
+holds the lock only for a moment. If you must copy the file (moving hosts), stop the
+relay first and delete the copy once it is in place.
 
 ## 8. Deleting one phone's data
 
@@ -302,7 +326,11 @@ snapshots of `/srv/relay-data` either: a snapshot keeps what was deleted after i
 - **By the operator**, when a person asks and cannot use the app: ask for the **push
   id** the app shows in Settings › About (CONTRACT.md §4.7), then
   `docker exec relay python -m mindflock_relay forget --push-id <id>`. It prints how
-  many pairings were removed. Each paired computer has its own push id.
+  many pairings were removed, then VACUUMs the file so nothing of them stays in its
+  unused space (DECISIONS.md D44); calls to the relay wait, or get `503 busy`, for
+  the VACUUM's time. Each paired computer has its own push id. If it says the
+  database could not be compacted, run
+  `docker exec relay python -m mindflock_relay vacuum` until it succeeds.
 - **Everything**: stop the relay and delete `/srv/relay-data/relay.db*`. Phones register
   again on their next launch.
 

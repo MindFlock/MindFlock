@@ -14,11 +14,20 @@ each call, before anything touches the network. When it says off,
 ``ComputerClient`` returns ``Result.OFF`` and makes no request at all, not even
 an unregister, and keeps nothing to send later.
 
-After a ``410`` (CONTRACT.md §4.1) the computer holds that phone's pushes,
-except one a day, until the phone tells it that it registered again
-(``PhoneClient.tell`` → ``ComputerClient.phone_registered``) or one of those
-daily pushes is delivered. The phone tells after every register answered
-``200``, and again at its next contact with the computer if that failed.
+Proving a registration (CONTRACT.md §4.1): the relay deletes a registration
+a day after it started unless Apple accepts a notification for it. The
+register answer says whether it is ``proven``; the phone passes that on to
+the computer after every register answered ``200`` (``PhoneClient.tell`` →
+``ComputerClient.phone_registered``), and again at its next contact if the
+computer could not be reached. The computer keeps ``unproven`` on disk until
+a ``/v1/send`` is answered ``202`` and sends a ``clear`` to prove it: at once
+when told, again ``PROVE_RETRY`` after a try that failed, and once a day, on
+a timer (``tick``), after a ``404 not_registered`` or ``410``. A ``410`` also
+holds every other push to that phone until the phone's word or a ``202``.
+
+The phone's unregister (CONTRACT.md §4.2, §6): owed until ``200``. Switching
+the relay on again cancels one owed for switching it off; removing the
+computer is final, and its unregister is never cancelled.
 """
 
 from __future__ import annotations
@@ -39,8 +48,14 @@ Post = Callable[
 #: Lifetimes the computer puts inside each message (the phone enforces them).
 NOTIFY_TTL = 86400
 ACTIVITY_TTL = 8 * 3600
-#: After a 410, one push is tried per this many seconds (CONTRACT.md §4.1).
+#: After a 404 not_registered or 410, the computer tries one proving clear
+#: per this many seconds, on a timer (CONTRACT.md §4.1). Equal to the relay's
+#: life of an unproven registration, so every registration made since the
+#: last try is still there at the next.
 GONE_RETRY = 86400
+#: A proving clear that got no answer, or 502, 503, 408 or 429, is tried
+#: again after this many seconds (or ``Retry-After``, if longer).
+PROVE_RETRY = 600
 
 
 class Result(Enum):
@@ -54,14 +69,16 @@ class Result(Enum):
     NO_ACTIVITY = "no_activity"
     #: 409 no_start_address / too_many_activities: do not start one by push.
     NO_LIVE_ACTIVITY = "no_live_activity"
-    #: 410 gone: hold this phone's pushes, one a day, until it registers
-    #: again. Also the answer for a push held that way (status 0: not sent).
+    #: 410 gone: hold this phone's pushes until the phone's word or a 202
+    #: (a daily clear tries). Also the answer for a push held that way
+    #: (status 0: not sent).
     GONE = "gone"
     #: 429: drop this push; send nothing to this pairing before ``retry_after``.
     RATE_LIMITED = "rate_limited"
     #: 408: the body was too slow; drop this call.
     TIMEOUT = "timeout"
-    #: 503: the relay is at its limit of requests at once; drop this push.
+    #: 503: the relay is at its limit of requests at once, its database is
+    #: busy, or it is full; drop this push.
     BUSY = "busy"
     #: 400, 401, 413: a mistake in the caller's code; never retry it.
     INVALID = "invalid"
@@ -77,7 +94,7 @@ class Answer:
     status: int = 0
     #: The relay's error code ("" for none): always from its fixed list.
     code: str = ""
-    #: Seconds from ``Retry-After``, if the relay sent it (429).
+    #: Seconds from ``Retry-After``, if the relay sent it (429, 503 busy).
     retry_after: Optional[int] = None
 
     def __eq__(self, other: object) -> bool:
@@ -136,7 +153,7 @@ def answer(status: int, headers: Mapping[str, str], body: bytes) -> Answer:
         result = Result.INVALID
     else:
         result = Result.FAILED
-    retry = _retry_after(headers) if status == 429 else None
+    retry = _retry_after(headers) if status in (429, 503) else None
     return Answer(result, status, code, retry)
 
 
@@ -155,27 +172,69 @@ class ComputerClient:
     #: Per activity id, the last ``seq`` sent. T-153 keeps this with the
     #: activity id on disk, so it survives a restart (CONTRACT.md §3.3).
     seqs: Dict[str, int] = field(default_factory=dict)
-    #: When this phone's last push was answered 410, or last tried while held
-    #: (wall-clock seconds); None while it is not held. T-153 keeps it with
-    #: the pairing on disk, so a restart neither forgets nor restarts the day.
-    gone_at: Optional[float] = None
-    #: The last push to this phone was answered 404 not_registered or 410:
-    #: the relay holds no registration, so the phone's next one is new and
-    #: unproven. Kept on disk with ``gone_at``.
-    missing: bool = False
+    #: The last 410 holds this phone's pushes: nothing but the proving clear
+    #: goes until the phone's word or a ``/v1/send`` answered 202.
+    gone: bool = False
+    #: The relay may hold, or soon hold, a registration for this pairing that
+    #: no notification has proven, which it deletes a day after it started:
+    #: set by the phone's word ``proven: false`` and by a 404 not_registered
+    #: or 410; cleared only by a ``/v1/send`` answered 202.
+    unproven: bool = False
+    #: When the next proving clear is due: ``retry_in`` seconds after
+    #: ``tried_at`` (wall clock); None while none is pending. A clock that
+    #: steps back before ``tried_at`` makes it due at once rather than late.
+    tried_at: Optional[float] = None
+    retry_in: float = 0.0
     clock: Callable[[], float] = time.time
 
+    # ``gone``, ``unproven``, ``tried_at`` and ``retry_in`` are storage: T-153
+    # keeps them with the pairing on disk, so a restart neither forgets a
+    # proof that is owed nor restarts a day.
+
     def held(self) -> bool:
-        """True while pushes to this phone wait for its next register: less
-        than ``GONE_RETRY`` since the last 410 or held try. A clock that steps
-        back before ``gone_at`` lets the next push go rather than wait longer."""
-        if self.gone_at is None:
+        """True while this phone's pushes are held after a 410."""
+        return self.gone
+
+    def due(self) -> bool:
+        """True when a proving clear should go now (``tick``)."""
+        if not self.unproven:
             return False
+        if self.tried_at is None:  # owed but never scheduled: go now
+            return True
         now = self.clock()
-        return self.gone_at <= now < self.gone_at + GONE_RETRY
+        return not (self.tried_at <= now < self.tried_at + self.retry_in)
+
+    def _schedule(self, seconds: float) -> None:
+        self.tried_at, self.retry_in = self.clock(), seconds
+
+    def _after_send(self, result: Answer) -> None:
+        """What one ``/v1/send`` answer means for proving and the hold. A
+        Live Activity's answer means nothing here: it reaches another push
+        address and proves nothing (CONTRACT.md §4.4)."""
+        r = result.result
+        if r is Result.SENT:
+            self.gone = self.unproven = False
+            self.tried_at = None
+        elif r in (Result.GONE, Result.NOT_REGISTERED):
+            # The relay holds no registration: the phone's next one is new and
+            # unproven, and the phone's word about it may be lost, so a clear
+            # is tried a day from now, and every day after (GONE_RETRY).
+            self.unproven = True
+            self.gone = self.gone or r is Result.GONE
+            self._schedule(GONE_RETRY)
+        elif self.unproven:
+            if r is Result.INVALID:  # a bug in this code: not retried soon
+                self._schedule(GONE_RETRY)
+            else:  # 502, 503, 408, 429, other: the proof is still owed
+                self._schedule(max(PROVE_RETRY, result.retry_after or 0))
 
     async def _call(
-        self, path: str, body: Dict[str, Any], *, holds: bool = True
+        self,
+        path: str,
+        body: Dict[str, Any],
+        *,
+        holds: bool = True,
+        notify: bool = False,
     ) -> Answer:
         if not self.is_on():  # read now, every call; never cached
             return OFF
@@ -187,36 +246,43 @@ class ComputerClient:
             json.dumps(body, separators=(",", ":")).encode(),
         )
         result = answer(status, headers, raw)
-        if holds:
-            if result.result in (Result.GONE, Result.NOT_REGISTERED):
-                self.missing = True
-            elif result.result is Result.SENT:
-                self.missing = False
-            if result.result is Result.SENT:
-                self.gone_at = None  # delivered: the phone is registered
-            elif result.result is Result.GONE or self.gone_at is not None:
-                # A 410, or the day's one try did not get through (most often
-                # 404: the phone has not registered again yet): another day.
-                self.gone_at = self.clock()
+        if notify:
+            self._after_send(result)
         return result
 
+    async def _prove(self, now: Optional[float]) -> Answer:
+        # Scheduled before the call: one that gets no answer (a network
+        # error) is tried again in PROVE_RETRY, the switch being off too, and
+        # a second caller meanwhile finds nothing due.
+        self._schedule(PROVE_RETRY)
+        return await self.send_card("clear", {"id": ""}, now=now, prove=True)
+
     async def phone_registered(
-        self, fresh: bool, *, now: Optional[float] = None
+        self, proven: bool, *, now: Optional[float] = None
     ) -> Optional[Answer]:
         """The phone said, through the computer's own API (T-153), that a
-        register for this pairing was answered 200 (CONTRACT.md §4.1).
+        register for this pairing was answered 200, and whether that answer
+        said ``proven`` (CONTRACT.md §4.1).
 
-        Ends any hold after a 410. Sends one ``clear`` note, so that the
-        registration is proven before the relay deletes it a day after it
-        started, when it is new to the relay: ``fresh`` (the phone's first
-        register for this pairing, or one with a new push address or
-        environment), or this computer's last push was answered 404
-        not_registered or 410 (the relay had no registration, so this one is
-        new even on the same address)."""
-        self.gone_at = None
-        if fresh or self.missing:
-            return await self.send_clear("", now=now)
-        return None
+        Ends any hold after a 410. When not proven, sends one ``clear`` now,
+        so that the registration is proven before the relay deletes it a day
+        after it started; ``unproven`` stays on disk until a ``/v1/send`` is
+        answered 202, and ``tick`` tries again after a failure."""
+        self.gone = False
+        if proven:
+            self.unproven, self.tried_at = False, None
+            return None
+        self.unproven = True
+        return await self._prove(now)
+
+    async def tick(self, *, now: Optional[float] = None) -> Optional[Answer]:
+        """T-153 calls this for each pairing at least once a minute (or on a
+        timer set for the due time). Sends the proving clear when one is due:
+        ``GONE_RETRY`` after a 404 not_registered or 410, then every day;
+        ``PROVE_RETRY`` (or ``Retry-After``) after a try that failed."""
+        if not self.due():
+            return None
+        return await self._prove(now)
 
     async def send_card(
         self,
@@ -226,8 +292,10 @@ class ComputerClient:
         badge: Optional[int] = None,
         thread: Optional[str] = None,
         now: Optional[float] = None,
+        prove: bool = False,
     ) -> Answer:
-        """One notification. Everything readable goes inside the sealed blob."""
+        """One notification. Everything readable goes inside the sealed blob.
+        ``prove``: the proving clear, which goes through a hold."""
         if not self.is_on():
             return OFF
         body: Dict[str, Any] = {"kind": kind, "card": card}
@@ -237,7 +305,9 @@ class ComputerClient:
             body["thread"] = thread
         message = e2e.new_message(body, ttl=NOTIFY_TTL, now=now)
         blob = e2e.seal(self.keys, e2e.aad_notify(kind), message, e2e.NOTIFY_SIZES)
-        return await self._call("/v1/send", {"kind": kind, "c": blob})
+        return await self._call(
+            "/v1/send", {"kind": kind, "c": blob}, holds=not prove, notify=True
+        )
 
     async def send_clear(self, card_id: str, *, now: Optional[float] = None) -> Answer:
         """A card was answered elsewhere: a background push whose sealed card
@@ -302,31 +372,37 @@ def new_activity_id() -> str:
 class PhoneClient:
     """The phone's side, for tests and as the reference for the Swift app.
 
-    One per pairing. ``registered_as``, ``owed_tell`` and ``unregister_owed``
-    are storage, not process memory: on a phone they live in the app group
-    with the pairing, so a relaunch keeps what is still owed."""
+    One per pairing. ``owed_tell``, ``unregister_owed``, ``off`` and
+    ``removed`` are storage, not process memory: on a phone they live in the
+    app group with the pairing, so a relaunch keeps what is still owed."""
 
     base_url: str
     keys: e2e.PushKeys
     post: Post
     #: Tells this pairing's computer, through its own API (T-153), that a
-    #: register was answered 200: ``tell(fresh)`` returns True once the
-    #: computer has it (``ComputerClient.phone_registered``).
+    #: register was answered 200 and whether it said ``proven``:
+    #: ``tell(proven)`` returns True once the computer has it
+    #: (``ComputerClient.phone_registered``).
     tell: Optional[Callable[[bool], Awaitable[bool]]] = None
-    #: The (env, push address) of the last register answered 200.
-    registered_as: Optional[Tuple[str, str]] = None
-    #: A tell the computer has not had yet: None, or its ``fresh``.
+    #: A word the computer has not had yet: None, or its ``proven`` (the
+    #: latest register's answer: it says what the relay holds now).
     owed_tell: Optional[bool] = None
-    #: Set when the phone starts to unregister this pairing; cleared by 200.
+    #: Set when the phone starts to unregister this pairing; cleared by 200,
+    #: and by switching the relay on again unless the computer was removed.
     unregister_owed: bool = False
+    #: The computer said its relay switch is off (CONTRACT.md §6).
+    off: bool = False
+    #: The person removed this computer: final, its unregister is never
+    #: cancelled and the pairing never registers again.
+    removed: bool = False
 
-    async def _call(self, path: str, body: Dict[str, Any]) -> int:
-        status, _, _ = await self.post(
+    async def _call(self, path: str, body: Dict[str, Any]) -> Tuple[int, bytes]:
+        status, _, raw = await self.post(
             self.base_url.rstrip("/") + path,
             _headers(self.keys.sender_token),
             json.dumps(body, separators=(",", ":")).encode(),
         )
-        return status
+        return status, raw
 
     async def register(
         self,
@@ -335,22 +411,68 @@ class PhoneClient:
         la_start_token: Optional[str] = None,
     ) -> int:
         """Register this pairing's push addresses (CONTRACT.md §4.1). After
-        a 200 the phone must tell the computer (``contact_computer``)."""
+        a 200 the phone must tell the computer (``contact_computer``) whether
+        the answer said ``proven``. Never while an unregister is owed or the
+        relay is off or the computer removed: returns 0 and sends nothing."""
+        if self.removed or self.off or self.unregister_owed:
+            return 0
         body: Dict[str, Any] = {"env": env, "device_token": device_token}
         if la_start_token:
             body["la_start_token"] = la_start_token
-        status = await self._call("/v1/register", body)
+        status, raw = await self._call("/v1/register", body)
         if status == 200:
-            fresh = self.registered_as != (env, device_token)
-            self.registered_as = (env, device_token)
-            self.owed_tell = fresh or bool(self.owed_tell)
+            try:
+                proven = json.loads(raw).get("proven") is True
+            except (ValueError, AttributeError):
+                proven = False  # an answer without it: prove it to be safe
+            self.owed_tell = proven
             await self.contact_computer()
         return status
+
+    async def launch(
+        self,
+        device_token: str,
+        env: str = "production",
+        la_start_token: Optional[str] = None,
+    ) -> None:
+        """What the phone does for this pairing at every launch: an owed
+        unregister first, then a register unless the relay is off or the
+        computer removed, then any word still owed."""
+        if self.unregister_owed:
+            await self.unregister()
+        if not (self.removed or self.off):
+            await self.register(device_token, env, la_start_token)
+        await self.contact_computer()
+
+    async def relay_off(self) -> int:
+        """The computer said its relay switch is off (CONTRACT.md §6.4)."""
+        self.off = True
+        return await self.unregister()
+
+    async def relay_on(
+        self,
+        device_token: str,
+        env: str = "production",
+        la_start_token: Optional[str] = None,
+    ) -> int:
+        """The computer said its relay switch is on again: this cancels an
+        unregister still owed for switching it off, then registers. Never
+        for a removed computer (returns 0)."""
+        if self.removed:
+            return 0
+        self.off, self.unregister_owed = False, False
+        return await self.register(device_token, env, la_start_token)
+
+    async def remove(self) -> int:
+        """The person removed this computer (or signed out): final."""
+        self.removed = True
+        self.owed_tell = None
+        return await self.unregister()
 
     async def contact_computer(self) -> None:
         """Call after every register and at every contact with this pairing's
         computer: hands over a tell that is still owed (CONTRACT.md §4.1)."""
-        if self.owed_tell is None or self.tell is None:
+        if self.owed_tell is None or self.tell is None or self.removed:
             return
         try:
             told = await self.tell(self.owed_tell)
@@ -360,9 +482,10 @@ class PhoneClient:
             self.owed_tell = None
 
     async def activity_token(self, activity_id: str, token: str) -> int:
-        return await self._call(
+        status, _ = await self._call(
             "/v1/activity/token", {"activity_id": activity_id, "token": token}
         )
+        return status
 
     async def unregister(self) -> int:
         """Delete this pairing's data at the relay (CONTRACT.md §4.2). The
@@ -370,7 +493,7 @@ class PhoneClient:
         ``Retry-After`` or at its next launch at the latest, until it gets
         200; ``unregister_owed`` says one is still owed."""
         self.unregister_owed = True
-        status = await self._call("/v1/unregister", {})
+        status, _ = await self._call("/v1/unregister", {})
         if status == 200:
             self.unregister_owed = False
         return status
