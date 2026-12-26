@@ -96,7 +96,10 @@ def test_the_project_has_the_app_and_its_tests():
     # T-158: widgets and the Live Activity; the share sheet.
     assert ("Widgets", "com.apple.product-type.app-extension") in targets
     assert ("Share", "com.apple.product-type.app-extension") in targets
-    assert list(objs.values()).count("PBXNativeTarget") == 5
+    # T-159: the reviewer's path through the demo, from a fresh install, and
+    # the App Store screenshots (ios/scripts/app_store_shots.sh).
+    assert ("MindFlockUITests", "com.apple.product-type.bundle.ui-testing") in targets
+    assert list(objs.values()).count("PBXNativeTarget") == 6
     assert "objectVersion = 77;" in text  # folder-synchronised groups
 
 
@@ -110,6 +113,7 @@ def test_the_synchronised_folders_and_config_files_exist():
         "Glance",
         "MindFlock",
         "MindFlockTests",
+        "MindFlockUITests",
         "NotificationService",
         "ShareExtension",
         "Shared",
