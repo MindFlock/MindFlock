@@ -6,6 +6,7 @@
 import { describe, expect, it } from "vitest";
 import { CORNER_KEEP_CLEAR, CORNER_MAX, CORNER_ORDER, TOP_ROOM, cornerFoot, cornerPlan, type CornerWant } from "../lib/cornerStack";
 import STACK_CSS from "../components/corner/CornerStack.css?raw";
+import STACK from "../components/corner/CornerStack.tsx?raw";
 import APP from "../App.tsx?raw";
 import TOAST from "../components/ui/Toast.tsx?raw";
 
@@ -73,5 +74,15 @@ describe("one stack in the app", () => {
     expect(TOAST).toContain("const held = useRef({ pointer: false, focus: false, wait: !onScreen });");
     expect(TOAST).toContain('hold("wait", !onScreen);');
     expect(TOAST).toContain("if (!held.current.wait) start();");
+  });
+});
+
+describe("the stack keeps up with a card that changes", () => {
+  it("is placed at once when a card is replaced, and on every frame while one moves", () => {
+    // tests/e2e/round8 test_the_nudge_never_covers_a_cards_yes_or_no_on_needs_you
+    // is the behaviour: J brought a taller card under a standing toast.
+    expect(STACK).toContain("if (now) flushSync(place);");
+    expect(STACK).toContain("flushSync(place);\n      if (performance.now() < movingUntil) soon();");
+    expect(STACK).toContain('document.addEventListener("animationstart", moves, true);');
   });
 });

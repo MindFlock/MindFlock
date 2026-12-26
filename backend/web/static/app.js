@@ -67983,6 +67983,7 @@ function useCornerShown() {
 }
 var useBeforePaint$2 = typeof window === "undefined" ? import_react.useEffect : import_react.useLayoutEffect;
 var LOOK_MS$1 = 250;
+var MOVING_MS = 500;
 function px(v) {
 	const n = parseFloat(v);
 	return Number.isFinite(n) ? n : 0;
@@ -67996,8 +67997,8 @@ function CornerStack({ slots }) {
 		const host = ref.current;
 		if (!host || typeof window === "undefined") return;
 		let frame = 0;
+		let movingUntil = 0;
 		const place = () => {
-			frame = 0;
 			const wants = Array.from(host.querySelectorAll(":scope > [data-slot]")).map((el) => {
 				const panel = el.firstElementChild;
 				const h = panel && panel.childElementCount + (panel.textContent || "").trim().length > 0 ? el.offsetHeight : 0;
@@ -68025,13 +68026,28 @@ function CornerStack({ slots }) {
 			}
 			setBottom(plan.shown.length ? plan.bottom : null);
 		};
+		const onFrame = () => {
+			frame = 0;
+			(0, import_react_dom.flushSync)(place);
+			if (performance.now() < movingUntil) soon();
+		};
 		const soon = () => {
-			if (!frame) frame = requestAnimationFrame(place);
+			if (!frame) frame = requestAnimationFrame(onFrame);
+		};
+		const moves = (ev) => {
+			if (ev.target instanceof Node && host.contains(ev.target)) return;
+			movingUntil = performance.now() + MOVING_MS;
+			soon();
 		};
 		place();
-		const seen = new MutationObserver(soon);
+		const about = (n) => n instanceof Element && (n.matches(CORNER_KEEP_CLEAR) || !!n.querySelector(CORNER_KEEP_CLEAR));
+		const seen = new MutationObserver((records) => {
+			if (shownKey.current !== "" && records.some((m) => host.contains(m.target) || m.target instanceof Element && m.target.matches(CORNER_KEEP_CLEAR) || [...m.addedNodes].some(about))) (0, import_react_dom.flushSync)(place);
+			soon();
+		});
 		seen.observe(document.body, {
 			childList: true,
+			characterData: true,
 			subtree: true,
 			attributes: true,
 			attributeFilter: [
@@ -68045,12 +68061,16 @@ function CornerStack({ slots }) {
 		const iv = window.setInterval(soon, LOOK_MS$1);
 		window.addEventListener("resize", soon);
 		window.addEventListener("scroll", soon, true);
+		document.addEventListener("animationstart", moves, true);
+		document.addEventListener("transitionrun", moves, true);
 		return () => {
 			if (frame) cancelAnimationFrame(frame);
 			seen.disconnect();
 			window.clearInterval(iv);
 			window.removeEventListener("resize", soon);
 			window.removeEventListener("scroll", soon, true);
+			document.removeEventListener("animationstart", moves, true);
+			document.removeEventListener("transitionrun", moves, true);
 		};
 	}, []);
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {

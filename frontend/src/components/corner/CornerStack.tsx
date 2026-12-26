@@ -8,9 +8,11 @@
  * here sees that it drew something, the plan says whether it may show, and
  * one that may not waits: out of the column, unseen, and a toast's timer
  * held (`useCornerShown`). Placed again before each paint when anything on
- * the page changes, and every 250 ms while a panel wants room. */
+ * the page changes, on every frame while something moves (a card sliding in
+ * is measured where it is, not where it ends), and every 250 ms. */
 
 import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { flushSync } from "react-dom";
 import { CORNER_KEEP_CLEAR, CORNER_ORDER, cornerPlan, type CornerSlotId, type CornerWant } from "../../lib/cornerStack";
 import "./CornerStack.css";
 
@@ -25,6 +27,10 @@ const useBeforePaint = typeof window === "undefined" ? useEffect : useLayoutEffe
 /** How often the stack looks again while a panel wants room (a scroll or a
  * transition no DOM change shows). */
 const LOOK_MS = 250;
+
+/** How long after an animation or a transition starts the stack looks on
+ * every frame: longer than any the app draws a card with. */
+const MOVING_MS = 500;
 
 function px(v: string): number {
   const n = parseFloat(v);
@@ -41,8 +47,8 @@ export function CornerStack({ slots }: { slots: Partial<Record<CornerSlotId, Rea
     const host = ref.current;
     if (!host || typeof window === "undefined") return;
     let frame = 0;
+    let movingUntil = 0;
     const place = () => {
-      frame = 0;
       const els = Array.from(host.querySelectorAll<HTMLElement>(":scope > [data-slot]"));
       const wants: CornerWant[] = els.map((el) => {
         const panel = el.firstElementChild as HTMLElement | null;
@@ -71,22 +77,49 @@ export function CornerStack({ slots }: { slots: Partial<Record<CornerSlotId, Rea
       }
       setBottom(plan.shown.length ? plan.bottom : null);
     };
+    // Drawn in the same frame it was measured in: left to React, the move
+    // came a paint later, over a card that had just grown.
+    const onFrame = () => {
+      frame = 0;
+      flushSync(place);
+      if (performance.now() < movingUntil) soon();
+    };
     const soon = () => {
-      if (!frame) frame = requestAnimationFrame(place);
+      if (!frame) frame = requestAnimationFrame(onFrame);
+    };
+    const moves = (ev: Event) => {
+      // Not the stack's own (a toast's timer line).
+      if (ev.target instanceof Node && host.contains(ev.target)) return;
+      movingUntil = performance.now() + MOVING_MS;
+      soon();
     };
     place();
-    const seen = new MutationObserver(soon);
+    // A card or a panel of the stack came, went or changed: placed at once
+    // (one card replaces another under a standing toast on J). Anything else
+    // (a terminal's lines) waits for the frame.
+    const about = (n: Node): boolean => n instanceof Element && (n.matches(CORNER_KEEP_CLEAR) || !!n.querySelector(CORNER_KEEP_CLEAR));
+    const seen = new MutationObserver((records) => {
+      const now =
+        shownKey.current !== "" &&
+        records.some((m) => host.contains(m.target) || (m.target instanceof Element && m.target.matches(CORNER_KEEP_CLEAR)) || [...m.addedNodes].some(about));
+      if (now) flushSync(place);
+      soon();
+    });
     // Not "style": the stack's own move must not wake it again.
-    seen.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ["class", "hidden", "data-size", "data-place", "data-open"] });
+    seen.observe(document.body, { childList: true, characterData: true, subtree: true, attributes: true, attributeFilter: ["class", "hidden", "data-size", "data-place", "data-open"] });
     const iv = window.setInterval(soon, LOOK_MS);
     window.addEventListener("resize", soon);
     window.addEventListener("scroll", soon, true);
+    document.addEventListener("animationstart", moves, true);
+    document.addEventListener("transitionrun", moves, true);
     return () => {
       if (frame) cancelAnimationFrame(frame);
       seen.disconnect();
       window.clearInterval(iv);
       window.removeEventListener("resize", soon);
       window.removeEventListener("scroll", soon, true);
+      document.removeEventListener("animationstart", moves, true);
+      document.removeEventListener("transitionrun", moves, true);
     };
   }, []);
 

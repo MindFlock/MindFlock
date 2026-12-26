@@ -159,15 +159,21 @@ def test_walk_three_finished_sessions_to_an_open_pr_and_a_burst_of_three(
             if shown:
                 step["opened_by"] = "already on screen: the card after the last answer"
             else:
-                icon = page.locator("li.inst[data-title='%s'] button.row-status" % t)
-                if not icon.is_visible():
+                # On Needs you its list takes the sidebar's place: the row is
+                # picked there; from any other view, by the sidebar's icon.
+                queue = page.locator("#dc-queue")
+                if queue.is_visible():
+                    row = queue.locator("button.dc-q-btn", has_text=t).first
+                    step["opened_by"] = "its row in the Needs you list"
+                else:
+                    row = page.locator("li.inst[data-title='%s'] button.row-status" % t)
+                    step["opened_by"] = "the row's status icon"
+                if not row.is_visible():
                     record["notes"].append(
-                        "%s: its row was below the fold; scrolled the sidebar to find it"
-                        % t
+                        "%s: its row was below the fold; scrolled to find it" % t
                     )
-                    icon.scroll_into_view_if_needed()
-                icon.click()
-                step["opened_by"] = "the row's status icon"
+                    row.scroll_into_view_if_needed()
+                row.click()
             expect(card.locator(".dc-session")).to_contain_text(t, timeout=10_000)
             yes = card.locator("button.dc-yes")
             expect(yes).to_contain_text("Looks great: commit, push, open PR")
