@@ -458,7 +458,8 @@ def fake_tickets() -> Dict[str, Any]:
         "buckets": ["Todo", "In Progress", "Backlog"],
         "bucket_meta": {},
         "done_buckets": [],
-        "ingest_states": {"acme": "Todo"},
+        # Each source's ingest states, a list (core/ticket_start.py).
+        "ingest_states": {"acme": ["Todo"]},
         "tickets": tickets,
         "errors": [],
         "stale": False,
@@ -478,6 +479,14 @@ def fake_answer(method: str, path: str) -> Optional[Dict[str, Any]]:
     if bare == "/api/settings/ticketing/sources":
         return {"sources": [dict(FAKE_SOURCE)]}
     return None
+
+
+def fake_config(real: Dict[str, Any]) -> Dict[str, Any]:
+    """``--fake-tickets``: the server's /api/config with ticketing connected,
+    so the app shows Incoming for the stand-in source (the rest as it was)."""
+    seen = dict(real)
+    seen["caps"] = dict(real.get("caps") or {}, ticketing=True)
+    return seen
 
 
 class Crawl:
@@ -530,6 +539,12 @@ class Crawl:
                 return r.abort()
             path = url[len(self.base) :]
             if getattr(self.a, "fake_tickets", False):
+                bare = path.split("?")[0]
+                if r.request.method == "GET" and bare == "/api/config":
+                    real = r.fetch()
+                    return r.fulfill(
+                        response=real, body=json.dumps(fake_config(real.json()))
+                    )
                 fake = fake_answer(r.request.method, path)
                 if fake is not None:
                     return r.fulfill(
@@ -1185,7 +1200,12 @@ class Crawl:
             if DESTRUCTIVE.search(spec["name"] or ""):
                 later.append((view, path, spec))
                 continue
-            if getattr(self.a, "destructive_only", False) and not is_opener(spec):
+            if (
+                getattr(self.a, "destructive_only", False)
+                and not is_opener(spec)
+                # On the phone page a session opens from its row (its name).
+                and not (view.get("phone") and "‹s›" in kind[2])
+            ):
                 # Only what leads to more controls is pressed in this mode.
                 continue
             rec = self.press(page, view, path, spec)

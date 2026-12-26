@@ -274,12 +274,27 @@ def test_fake_tickets_answer_only_the_two_reads_in_the_browser():
     assert listing["sources"] == ["acme"]
     assert {t["bucket"] for t in listing["tickets"]} <= set(listing["buckets"])
     assert len(listing["tickets"]) == 5
+    # A list per source, as core/ticket_start.py answers: a bare string broke
+    # the page (Incoming's listNames got "Todo").
+    assert listing["ingest_states"] == {"acme": ["Todo"]}
     sources = qa.fake_answer("GET", "/api/settings/ticketing/sources")
     assert sources["sources"][0]["id"] == "acme"
     # Writes and everything else go to the server as usual.
     assert qa.fake_answer("POST", "/api/tickets/start") is None
     assert qa.fake_answer("GET", "/api/tickets/claims") is None
     assert qa.fake_answer("GET", "/api/instances") is None
+
+
+def test_fake_tickets_turn_incoming_on_in_the_real_config():
+    """The app hides Incoming unless /api/config's caps say ticketing is
+    connected: the stand-in source must say so too, keeping the rest."""
+    real = {"caps": {"ticketing": False, "tmux": True}, "version": "1.0"}
+    seen = qa.fake_config(real)
+    assert seen["caps"] == {"ticketing": True, "tmux": True}
+    assert seen["version"] == "1.0"
+    assert real["caps"]["ticketing"] is False  # the server's answer untouched
+    src = _SCRIPT.read_text()
+    assert 'bare == "/api/config"' in src and "r.fetch()" in src
 
 
 def test_a_resumed_run_keeps_to_max_views():
