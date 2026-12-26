@@ -33118,12 +33118,12 @@ async function saveHere(items) {
 	const got = await bringHere(rem);
 	if (got.length) say$1(got.length === 1 ? "Saved " + got[0].name + " on this device as " + got[0].ref : batchLine(got.length, rem.length, "Saved") + " on this device");
 }
-var bridged$5 = false;
+var bridged$6 = false;
 function bridgeHubEvents() {
-	if (bridged$5) return;
+	if (bridged$6) return;
 	const ev = typeof window !== "undefined" ? window.mindflock?.events : void 0;
 	if (!ev) return;
-	bridged$5 = true;
+	bridged$6 = true;
 	ev.subscribe("hub.changed", () => refreshHub());
 }
 var _n = 0;
@@ -38991,11 +38991,11 @@ function adoptDensity(d) {
 function getDensity() {
 	return current$5;
 }
-var installed$4 = false;
+var installed$5 = false;
 function installDensity() {
 	applyDensity(current$5);
-	if (installed$4) return;
-	installed$4 = true;
+	if (installed$5) return;
+	installed$5 = true;
 	queryClient.getQueryCache().subscribe((ev) => {
 		if (ev.type !== "updated" || ev.query.queryKey[0] !== "settings" || ev.query.queryKey.length !== 1) return;
 		const doc = ev.query.state.data;
@@ -60512,10 +60512,10 @@ var settleFirstPull = () => {};
 var firstPrefsPull = new Promise((r) => {
 	settleFirstPull = r;
 });
-var installed$3 = false;
+var installed$4 = false;
 function installPrefsSync() {
-	if (installed$3) return;
-	installed$3 = true;
+	if (installed$4) return;
+	installed$4 = true;
 	setRefusedListener((_fields, message) => toast(message, { duration: 1e4 }));
 	pullPrefs();
 	if (typeof window !== "undefined" && typeof window.addEventListener === "function") {
@@ -61056,10 +61056,10 @@ function adoptStorageChange(key, raw) {
 	}
 }
 var neverSend = () => new Promise(() => {});
-var installed$2 = false;
+var installed$3 = false;
 function installPopoutWindow() {
-	if (installed$2 || typeof window === "undefined") return;
-	installed$2 = true;
+	if (installed$3 || typeof window === "undefined") return;
+	installed$3 = true;
 	document.body.classList.add("popout-window");
 	setPrefSender(neverSend);
 	setPrefBeacon(neverSend);
@@ -61517,7 +61517,7 @@ async function renameSession(title, name, opts = {}) {
 }
 //#endregion
 //#region src/lib/aliasSync.ts
-var installed$1 = false;
+var installed$2 = false;
 function adopt(aliases) {
 	try {
 		localStorage.setItem("mf_aliases", JSON.stringify(aliases));
@@ -61529,8 +61529,8 @@ async function pullAliases() {
 	if (r?.aliases) adopt(r.aliases);
 }
 function installAliasSync(guest) {
-	if (installed$1) return;
-	installed$1 = true;
+	if (installed$2) return;
+	installed$2 = true;
 	if (guest) pullAliases().catch(() => {});
 	else {
 		const aliases = useUi.getState().aliases;
@@ -62614,11 +62614,11 @@ async function fetchList$2() {
 		return null;
 	}
 }
-var bridged$4 = false;
-function bridgeEvents() {
+var bridged$5 = false;
+function bridgeEvents$1() {
 	const ev = typeof window === "undefined" ? void 0 : window.mindflock?.events;
-	if (bridged$4 || !ev) return;
-	bridged$4 = true;
+	if (bridged$5 || !ev) return;
+	bridged$5 = true;
 	ev.subscribe("decisions.changed", (env) => {
 		const cur = queryClient.getQueryData(ONE_LIST_KEY);
 		if (cur) queryClient.setQueryData(ONE_LIST_KEY, withEventCounts(cur, env.data));
@@ -62626,7 +62626,7 @@ function bridgeEvents() {
 	});
 }
 function useOneList() {
-	(0, import_react.useEffect)(bridgeEvents, []);
+	(0, import_react.useEffect)(bridgeEvents$1, []);
 	return useQuery({
 		queryKey: ONE_LIST_KEY,
 		queryFn: fetchList$2,
@@ -63285,11 +63285,11 @@ async function fetchCards() {
 function refreshReviewCards() {
 	return queryClient.invalidateQueries({ queryKey: REVIEW_KEY });
 }
-var bridged$3 = false;
+var bridged$4 = false;
 function bridgeReviewEvents() {
 	const ev = window.mindflock?.events;
-	if (bridged$3 || !ev) return;
-	bridged$3 = true;
+	if (bridged$4 || !ev) return;
+	bridged$4 = true;
 	ev.subscribe("todo.review", () => void refreshReviewCards());
 	ev.onStatus?.((s) => {
 		if (s === "connected") refreshReviewCards();
@@ -69936,9 +69936,9 @@ function peerRowTitle(title, rows) {
 function post(title, body) {
 	api("/api/instances/" + encodeURIComponent(title) + "/focus", { json: body }).catch(() => {});
 }
-var installed = null;
+var installed$1 = null;
 function installPeerFocus(rows) {
-	if (installed) return installed;
+	if (installed$1) return installed$1;
 	let current = "";
 	let timer = null;
 	const sync = (focused) => {
@@ -69960,9 +69960,9 @@ function installPeerFocus(rows) {
 		if (timer) clearInterval(timer);
 		if (current) post(current, { left: true });
 		current = "";
-		installed = null;
+		installed$1 = null;
 	};
-	installed = stop;
+	installed$1 = stop;
 	return stop;
 }
 function peerWho(i) {
@@ -73991,12 +73991,12 @@ function pickDraft(drafts, want) {
 	}
 	return drafts[0] || null;
 }
-var bridged$2 = false;
+var bridged$3 = false;
 function bridgeFeedbackEvents() {
-	if (bridged$2) return;
+	if (bridged$3) return;
 	const ev = typeof window !== "undefined" ? window.mindflock?.events : void 0;
 	if (!ev) return;
-	bridged$2 = true;
+	bridged$3 = true;
 	ev.subscribe("feedback.draft", (env) => {
 		const d = env.data || {};
 		if (useFeedbackUi.getState().open) return;
@@ -92026,7 +92026,7 @@ function useTodoBadge() {
 var focus = {};
 var following = null;
 var listeners$7 = /* @__PURE__ */ new Set();
-var bridged$1 = false;
+var bridged$2 = false;
 function notify$1() {
 	for (const l of listeners$7) l();
 }
@@ -92092,8 +92092,8 @@ function applyFocusEvent(env, opts = {}) {
 }
 function installGuestFocusEvents() {
 	const ev = window.mindflock?.events;
-	if (bridged$1 || !ev) return;
-	bridged$1 = true;
+	if (bridged$2 || !ev) return;
+	bridged$2 = true;
 	ev.subscribe("guest.focus_changed", (env) => {
 		if (typeof ev.isReplay === "function" && ev.isReplay(env)) {
 			if (isPeerFocus(String(env.data?.link || ""))) applyFocusEvent(env, { replay: true });
@@ -99734,7 +99734,7 @@ var state = EMPTY_CHAT;
 var msgs = {};
 var me = null;
 var isGuest = false;
-var bridged = false;
+var bridged$1 = false;
 var loading = /* @__PURE__ */ new Map();
 var listeners$5 = /* @__PURE__ */ new Set();
 function notify() {
@@ -99841,9 +99841,9 @@ function applyJoinEvent(env) {
 function installChatEvents(guest) {
 	isGuest = guest;
 	const ev = window.mindflock?.events;
-	if (bridged) return true;
+	if (bridged$1) return true;
 	if (!ev) return false;
-	bridged = true;
+	bridged$1 = true;
 	const live = (env) => !(typeof ev.isReplay === "function" && ev.isReplay(env));
 	ev.subscribe("session.chat", (env) => {
 		if (live(env)) applyChatEvent(env);
@@ -193331,7 +193331,7 @@ function ConnectGitHubDialog() {
 }
 //#endregion
 //#region src/lib/todoTime.ts
-var DAYS = [
+var DAYS$1 = [
 	"sunday",
 	"monday",
 	"tuesday",
@@ -193393,7 +193393,7 @@ function formatDue(due, now = /* @__PURE__ */ new Date()) {
 	if (days === 0) lead = "Today";
 	else if (days === 1) lead = "Tomorrow";
 	else if (days === -1) lead = "Yesterday";
-	else if (days > 1 && days < 7) lead = DAYS[d.getDay()].slice(0, 1).toUpperCase() + DAYS[d.getDay()].slice(1, 3);
+	else if (days > 1 && days < 7) lead = DAYS$1[d.getDay()].slice(0, 1).toUpperCase() + DAYS$1[d.getDay()].slice(1, 3);
 	else {
 		lead = d.toLocaleString("en-US", {
 			month: "short",
@@ -196317,6 +196317,420 @@ function FolderPickerWindow() {
 	return (0, import_react_dom.createPortal)(win, document.body);
 }
 //#endregion
+//#region src/components/decisions/AwayStrip.tsx
+var AWAY_FILTERS = [
+	"finished",
+	"stopped",
+	"need",
+	"running"
+];
+var rowsOf = (v) => {
+	const rows = v && typeof v === "object" ? v.rows : null;
+	return Array.isArray(rows) ? rows.filter((r) => !!r && typeof r === "object").map((r) => ({
+		card: String(r.card || ""),
+		session: String(r.session || ""),
+		subject: String(r.subject || r.session || ""),
+		short: String(r.short || ""),
+		glyph: String(r.glyph || ""),
+		at: Number(r.at) || 0
+	})) : [];
+};
+function parseAway(body) {
+	if (!body || typeof body !== "object") return null;
+	const b = body;
+	if (b.away !== true || !b.id) return null;
+	const need = b.need && typeof b.need === "object" ? b.need : {};
+	return {
+		id: String(b.id),
+		start: Number(b.start) || 0,
+		end: Number(b.end) || 0,
+		back: !!b.back,
+		finished: rowsOf(b.finished),
+		stopped: rowsOf(b.stopped),
+		need: {
+			count: Number(need.count) || 0,
+			oldest: typeof need.oldest === "number" ? need.oldest : null
+		},
+		running: rowsOf(b.running)
+	};
+}
+function awayRows(a, f) {
+	return f === "finished" ? a.finished : f === "stopped" ? a.stopped : f === "running" ? a.running : [];
+}
+function awayCount(a, f, need) {
+	return f === "need" ? typeof need === "number" ? need : a.need.count : awayRows(a, f).length;
+}
+function spanWords(seconds) {
+	const m = Math.max(0, Math.floor(seconds / 60));
+	if (m < 60) return m + " min";
+	const h = Math.floor(m / 60);
+	if (h < 24) return h + " h" + (m % 60 ? " " + m % 60 + " min" : "");
+	return Math.floor(h / 24) + " d" + (h % 24 ? " " + h % 24 + " h" : "");
+}
+var DAYS = [
+	"Sunday",
+	"Monday",
+	"Tuesday",
+	"Wednesday",
+	"Thursday",
+	"Friday",
+	"Saturday"
+];
+function sinceClock(ts, nowSec = Date.now() / 1e3) {
+	const d = /* @__PURE__ */ new Date(ts * 1e3);
+	const n = /* @__PURE__ */ new Date(nowSec * 1e3);
+	const hm = (d.getHours() % 12 || 12) + ":" + String(d.getMinutes()).padStart(2, "0") + (d.getHours() < 12 ? " am" : " pm");
+	const day = (x) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
+	const days = Math.round((day(n) - day(d)) / 864e5);
+	if (days <= 0) return hm;
+	if (days === 1) return hm + " yesterday";
+	if (days < 7) return hm + " " + DAYS[d.getDay()];
+	return hm + ", " + [
+		"Jan",
+		"Feb",
+		"Mar",
+		"Apr",
+		"May",
+		"Jun",
+		"Jul",
+		"Aug",
+		"Sep",
+		"Oct",
+		"Nov",
+		"Dec"
+	][d.getMonth()] + " " + d.getDate();
+}
+function awayWhen(a, nowSec = Date.now() / 1e3) {
+	return spanWords(a.end - a.start) + ", since " + sinceClock(a.start, nowSec);
+}
+function filterWords(f, a, nowMs = Date.now()) {
+	if (f === "finished") return "finished";
+	if (f === "stopped") return "stopped or failed";
+	if (f === "running") return "still running";
+	const oldest = sinceWords(a.need.oldest, nowMs);
+	return "need you" + (oldest && oldest !== "now" ? " · oldest " + oldest : "");
+}
+function listLead(f, n) {
+	if (f === "running") return n ? (n === 1 ? "This one is still working." : "These " + n + " are still working.") + " Nothing to answer." : "Nothing is working now.";
+	if (f === "finished") return n ? "What finished while you were away." : "Nothing finished while you were away.";
+	if (f === "stopped") return n ? "What stopped or failed while you were away." : "Nothing stopped or failed while you were away.";
+	return "";
+}
+var AWAY_HASH = "#needs-you/away";
+function awayHash(f) {
+	return f === "need" ? AWAY_HASH : AWAY_HASH + "/" + f;
+}
+function parseAwayHash(hash) {
+	const m = /^#needs-you\/away(?:\/([a-z]+))?$/.exec(hash || "");
+	if (!m) return null;
+	const f = m[1] === "failed" ? "stopped" : m[1] || "need";
+	return AWAY_FILTERS.includes(f) ? f : "need";
+}
+var filter = null;
+var filterListeners = /* @__PURE__ */ new Set();
+function awayFilter() {
+	return filter;
+}
+function setAwayFilter(f) {
+	if (f === filter) return;
+	filter = f;
+	filterListeners.forEach((l) => l());
+}
+function subscribeAwayFilter(l) {
+	filterListeners.add(l);
+	return () => filterListeners.delete(l);
+}
+function useAwayFilter() {
+	return (0, import_react.useSyncExternalStore)(subscribeAwayFilter, awayFilter, awayFilter);
+}
+function awayViewHash() {
+	return filter ? awayHash(filter) : null;
+}
+var PUT_AWAY_KEY = "mf.away.putAway";
+var putAway = (() => {
+	try {
+		return typeof localStorage !== "undefined" && localStorage.getItem(PUT_AWAY_KEY) || "";
+	} catch {
+		return "";
+	}
+})();
+var putAwayListeners = /* @__PURE__ */ new Set();
+function putAwayNow(id) {
+	if (!id || putAway === id) return;
+	putAway = id;
+	try {
+		localStorage.setItem(PUT_AWAY_KEY, id);
+	} catch {}
+	putAwayListeners.forEach((l) => l());
+}
+var subscribePutAway = (l) => {
+	putAwayListeners.add(l);
+	return () => putAwayListeners.delete(l);
+};
+var putAwaySnap = () => putAway;
+function openAway(f) {
+	setAwayFilter(f);
+	const ui = useUi.getState();
+	if (ui.view !== "decisions") ui.openDecisions({ target: "" });
+	replaceHash(awayHash(f));
+}
+function replaceHash(hash) {
+	try {
+		if (typeof window !== "undefined" && window.location.hash !== hash) window.history.replaceState(null, "", window.location.pathname + window.location.search + hash);
+	} catch {}
+}
+var shownOnNeedsYou = "";
+function watchLeaving() {
+	if (typeof window === "undefined") return;
+	useUi.subscribe((s, prev) => {
+		if (prev.view === "decisions" && s.view !== "decisions") {
+			if (shownOnNeedsYou) putAwayNow(shownOnNeedsYou);
+			shownOnNeedsYou = "";
+			setAwayFilter(null);
+		}
+	});
+}
+watchLeaving();
+var AWAY_KEY = ["away"];
+var bridged = false;
+function bridgeEvents() {
+	const ev = typeof window === "undefined" ? void 0 : window.mindflock?.events;
+	if (bridged || !ev) return;
+	bridged = true;
+	ev.subscribe("decisions.changed", () => void queryClient.invalidateQueries({ queryKey: AWAY_KEY }));
+}
+function useAway() {
+	(0, import_react.useEffect)(bridgeEvents, []);
+	const q = useQuery({
+		queryKey: AWAY_KEY,
+		queryFn: async () => {
+			try {
+				return parseAway(await api("/api/away"));
+			} catch {
+				return null;
+			}
+		},
+		staleTime: 1e4,
+		refetchInterval: 6e4
+	});
+	const gone = (0, import_react.useSyncExternalStore)(subscribePutAway, putAwaySnap, putAwaySnap);
+	const a = q.data || null;
+	return a && a.id !== gone ? a : null;
+}
+var HERE_EVERY_MS = 6e4;
+var lastHere = 0;
+function isPersonInput(ev, nowMs, last) {
+	return ev.isTrusted === true && nowMs - last >= HERE_EVERY_MS;
+}
+function onInput(ev) {
+	const now = Date.now();
+	if (!isPersonInput(ev, now, lastHere)) return;
+	lastHere = now;
+	api("/api/away/here", { method: "POST" }).then((r) => {
+		if (r && r.ended) queryClient.invalidateQueries({ queryKey: AWAY_KEY });
+	}).catch(() => {});
+}
+var installed = false;
+function installAwayInput(doc = typeof document === "undefined" ? void 0 : document) {
+	if (installed || !doc) return;
+	installed = true;
+	for (const t of [
+		"keydown",
+		"pointerdown",
+		"wheel",
+		"touchstart"
+	]) doc.addEventListener(t, onInput, {
+		capture: true,
+		passive: true
+	});
+}
+installAwayInput();
+function NumberButton({ f, a, need, on, line }) {
+	const n = awayCount(a, f, need);
+	const words = filterWords(f, a);
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+		type: "button",
+		className: btnClass("secondary", line ? "sm" : "md") + " mf-away-n" + (on ? " is-on" : ""),
+		"data-away": f,
+		id: (line ? "away-line-" : "away-") + f,
+		"aria-pressed": line ? void 0 : on,
+		title: line ? "Open Needs you on these" : "Show only these",
+		onClick: () => openAway(f),
+		children: [
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("b", { children: n }),
+			" ",
+			words
+		]
+	});
+}
+function AwayStrip() {
+	const a = useAway();
+	const f = useAwayFilter();
+	const one = useOneCount();
+	(0, import_react.useEffect)(() => {
+		if (a) shownOnNeedsYou = a.id;
+	}, [a]);
+	if (!a) return null;
+	const need = one ? one.count : null;
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("section", {
+		className: "mf-away",
+		id: "away-strip",
+		"aria-label": "While you were away",
+		children: [
+			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+				className: "mf-away-t",
+				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("b", { children: "While you were away" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+					className: "mf-away-when",
+					children: awayWhen(a)
+				})]
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+				className: "mf-away-nums",
+				children: AWAY_FILTERS.map((k) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)(NumberButton, {
+					f: k,
+					a,
+					need,
+					on: (f || "need") === k
+				}, k))
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Tooltip, {
+				label: "Hide this until you have been away again",
+				children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
+					variant: "quiet",
+					size: "sm",
+					icon: "x",
+					id: "away-x",
+					className: "mf-away-x",
+					"aria-label": "Hide",
+					onClick: () => {
+						putAwayNow(a.id);
+						setAwayFilter(null);
+						replaceHash("#needs-you");
+					}
+				})
+			})
+		]
+	});
+}
+function AwayList({ filter: f }) {
+	const a = useAway();
+	const { data: instances } = useInstances();
+	if (!a || f === "need") return null;
+	const rows = awayRows(a, f);
+	const agentOf = (t) => {
+		const inst = (instances || []).find((i) => i.title === t);
+		return inst?.provider || inst?.program || "";
+	};
+	const open = (r) => {
+		if (r.card) {
+			setAwayFilter(null);
+			replaceHash("#needs-you");
+			useUi.getState().openDecisions({ target: r.session });
+		} else openSession(r.session);
+	};
+	const now = Date.now();
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+		className: "mf-away-list",
+		id: "away-list",
+		"data-filter": f,
+		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+			className: "mf-away-lead",
+			children: listLead(f, rows.length)
+		}), rows.map((r) => {
+			const agent = r.session ? agentOf(r.session) : "";
+			const ago = r.at ? sinceWords(r.at, now) : "";
+			return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+				className: "mf-away-row",
+				"data-card": r.card || void 0,
+				"data-session": r.session,
+				children: [
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+						className: "mf-away-mark",
+						children: agent ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(AgentLogo, {
+							agent,
+							size: 16,
+							decorative: true
+						}) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+							name: isIconName(r.glyph) ? r.glyph : "st-idle",
+							size: 16
+						})
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+						className: "mf-away-name",
+						children: r.session ? windowName(r.session) : r.subject
+					}),
+					ago && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+						className: "mf-away-ago",
+						children: ago
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+						className: "mf-away-short",
+						children: r.short
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
+						size: "sm",
+						className: "mf-away-open",
+						onClick: () => open(r),
+						children: "Open"
+					})
+				]
+			}, (r.card || "s:") + r.session);
+		})]
+	});
+}
+function AwayLine(_) {
+	const a = useAway();
+	const one = useOneCount();
+	const selecting = useUi((s) => s.bulkSelected.size > 0);
+	if (!a || selecting) return null;
+	const need = one ? one.count : null;
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+		className: "mf-away-line",
+		id: "away-line",
+		role: "group",
+		"aria-label": "While you were away",
+		children: [
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("b", { children: "While you were away" }),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+				className: "mf-away-when",
+				children: spanWords(a.end - a.start)
+			}),
+			AWAY_FILTERS.map((k) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)(NumberButton, {
+				f: k,
+				a,
+				need,
+				on: false,
+				line: true
+			}, k)),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Tooltip, {
+				label: "Hide this until you have been away again",
+				children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
+					variant: "quiet",
+					size: "sm",
+					icon: "x",
+					id: "away-line-x",
+					className: "mf-away-x",
+					"aria-label": "Hide",
+					onClick: () => putAwayNow(a.id)
+				})
+			})
+		]
+	});
+}
+registerBarItem({
+	id: "lower.terminals.away",
+	bar: "lower",
+	zone: "middle",
+	order: 30,
+	label: "While you were away",
+	view: "terminals",
+	render: AwayLine,
+	foldAs: {
+		step: FOLD.lowerMiddle,
+		to: "hide"
+	}
+});
+//#endregion
 //#region src/lib/surfaceHash.ts
 var BY_HASH = {
 	new: "new-session",
@@ -196380,7 +196794,7 @@ function needsYouHash(focus = "") {
 	return NEEDS_YOU_HASH + (focus ? "/" + encodeURIComponent(focus) : "");
 }
 function viewHash(s) {
-	if (s.view === "decisions") return NEEDS_YOU_HASH;
+	if (s.view === "decisions") return awayViewHash() || NEEDS_YOU_HASH;
 	if (s.view === "routes") return routesViewHash();
 	if (s.view === "reports") return reportsViewHash();
 	if (s.view !== "sky") return TERMINALS_HASH;
@@ -196422,6 +196836,12 @@ function parseViewHash(hash) {
 		focus: "",
 		page: "your-list"
 	};
+	const away = parseAwayHash(hash);
+	if (away) return {
+		view: "decisions",
+		focus: "",
+		away
+	};
 	const d = /^#(?:needs-you|decisions)(?:\/(.*))?$/.exec(hash || "");
 	if (d) try {
 		return {
@@ -196449,6 +196869,7 @@ function parseViewHash(hash) {
 }
 function landedViewHash(v, now) {
 	if (v.view === "decisions" && v.page === "your-list") return YOUR_LIST_HASH;
+	if (v.view === "decisions" && v.away) return awayHash(v.away);
 	return v.view === "decisions" && v.focus ? needsYouHash(v.focus) : now;
 }
 function showView(v) {
@@ -196456,8 +196877,13 @@ function showView(v) {
 	else if (v.view === "routes") openRoutes(v.tab, { id: v.id || "" });
 	else if (v.view === "reports") openReports(v.at.tab, { project: v.at.project || "" });
 	else if (v.view === "decisions" && v.page === "your-list") useUi.getState().openDecisions({ tab: "todo" });
-	else if (v.view === "decisions") useUi.getState().openDecisions(v.focus ? { target: v.focus } : {});
-	else useUi.getState().showSky(v.focus);
+	else if (v.view === "decisions" && v.away) {
+		setAwayFilter(v.away);
+		useUi.getState().openDecisions({ target: "" });
+	} else if (v.view === "decisions") {
+		setAwayFilter(null);
+		useUi.getState().openDecisions(v.focus ? { target: v.focus } : {});
+	} else useUi.getState().showSky(v.focus);
 }
 function parseBehaviorsLink(hash) {
 	return /^#(?:behaviors|verify)(?:\/|$)/.test(hash || "") ? parseBehaviorsHash(hash) : null;
@@ -196546,6 +196972,12 @@ function installSurfaceHash(win = window) {
 		const v = viewHash(s);
 		if (v !== loc.hash) replace(v);
 	});
+	const unsubAway = subscribeAwayFilter(() => {
+		const s = useUi.getState();
+		if (s.view !== "decisions" || hashFor(s.openDialog, s.dialogTarget) || pendingClose || stepping) return;
+		const v = viewHash(s);
+		if (v !== loc.hash) replace(v);
+	});
 	const onPop = () => {
 		const ui = useUi.getState();
 		if (stepping) {
@@ -196595,6 +197027,7 @@ function installSurfaceHash(win = window) {
 		unsub();
 		unsubTab();
 		unsubReports();
+		unsubAway();
 		win.removeEventListener("popstate", onPop);
 	};
 }
@@ -200425,6 +200858,11 @@ function DecisionsView({ windowed = false }) {
 	const scope = useUi((s) => s.deckScope);
 	const list = useScopedWaiting(scope);
 	const all = useWaiting$1();
+	const awayF = useAwayFilter();
+	const away = useAway();
+	const headCount = useOneCount();
+	const oneList = useOneList();
+	const answeredHere = useAnsweredCards();
 	const couldnt = useCouldntDo().data;
 	const leftovers = useLeftovers().data;
 	const doorAt = (d) => doorStart({
@@ -200647,7 +201085,7 @@ function DecisionsView({ windowed = false }) {
 			children: "Show all"
 		})]
 	});
-	const stackHead = (h) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("header", {
+	const stackHead = (h) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [!windowed && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(AwayStrip, {}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("header", {
 		className: "dc-head",
 		id: "dc-head",
 		children: [
@@ -200709,7 +201147,7 @@ function DecisionsView({ windowed = false }) {
 				}, k.key))]
 			})
 		]
-	});
+	})] });
 	const pageHead = /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("header", {
 		className: "dc-head",
 		id: "dc-head",
@@ -200777,6 +201215,40 @@ function DecisionsView({ windowed = false }) {
 		}),
 		tab === "todo" && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(IdeasSection, {})
 	] }));
+	if (!windowed && away && awayF && awayF !== "need") {
+		const n = headCount ? headCount.count : 0;
+		const column = !narrow && oneList && headCount ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(GroupedList, {
+			list: oneList,
+			count: headCount,
+			current: [],
+			decided: [],
+			answered: answeredHere,
+			now: Date.now(),
+			onPick: (sc) => {
+				setAwayFilter(null);
+				useUi.getState().openDecisions({ target: sc.session?.title || "" });
+			},
+			yourList,
+			onYourList: () => setTab("todo"),
+			onAnswers: () => setTab("history")
+		}) : null;
+		return frame(/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+			className: "dc-split" + (column ? "" : " no-queue"),
+			"data-mode": mode,
+			children: [column, /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+				className: "dc-main-col",
+				children: [stackHead({
+					pill: n > 0 ? {
+						n,
+						tone: "need",
+						label: needYouWords(n)
+					} : null,
+					parts: headCount ? headCount.parts : "",
+					face: null
+				}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(AwayList, { filter: awayF })]
+			})]
+		}));
+	}
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Deck, {
 		frame,
 		head: stackHead,
