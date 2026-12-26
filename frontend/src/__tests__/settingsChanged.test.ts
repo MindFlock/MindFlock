@@ -187,6 +187,24 @@ describe("the chips", () => {
   });
 });
 
+describe("a kit row with an id of its own", () => {
+  it("still carries its registry key, so it gets its chips, its ⋯ and search lands on it", async () => {
+    const { SettingSwitchRow } = await import("../components/settings/rows");
+    const s = schema({ "general.keep_awake": { changed: true } });
+    const html = render(
+      createElement(
+        RowExtrasContext.Provider,
+        { value: rowExtras(s) },
+        createElement(SettingSwitchRow, { id: "health-keep-awake", group: "general", field: "keep_awake", label: "Keep awake" }),
+      ),
+    );
+    expect(html).toContain('id="health-keep-awake"');
+    expect(html).toContain('data-setting="general.keep_awake"');
+    expect(html).toContain('data-key-menu="general.keep_awake"');
+    expect(html).toContain(">changed<");
+  });
+});
+
 describe("Copy key", () => {
   it("copies the key and nothing else, a secret's too", async () => {
     await copyKey("notifications.ntfy_token");

@@ -7,6 +7,10 @@
  *   <SettingNumberRow id="general.long_command_minutes" group="general" field="long_command_minutes" unit="min" default={10} … />
  *   <SettingChoiceRow id="cleanup.mode" group="cleanup" field="mode" options=[…] … />
  *
+ * A row with an id of the screen's own still carries its registry id
+ * (`setting`, from `group.field`), so search lands on it and it gets its
+ * chips and ⋯ Copy key.
+ *
  * A row's `id` is the registry id (`group.field`), so search, Changed from
  * default and a `#<id>` link land on it (ui/Card revealRow). */
 
@@ -61,7 +65,7 @@ export function SettingSwitchRow({
   const s = useSettings();
   const on = storedOn(s.get(group, field), dflt);
   return (
-    <Row id={row.id ?? group + "." + field} {...row}>
+    <Row id={row.id ?? group + "." + field} {...row} setting={row.setting ?? group + "." + field}>
       {extra}
       <Switch checked={on} onChange={(v) => void s.saveField(group, field, v)} />
     </Row>
@@ -96,7 +100,7 @@ export function SettingNumberRow({
   };
   const id = row.id ?? group + "." + field;
   return (
-    <Row {...row} id={id} help={err || row.help} default={err ? undefined : dflt}>
+    <Row {...row} id={id} setting={row.setting ?? group + "." + field} help={err || row.help} default={err ? undefined : dflt}>
       <Field
         className="set-num"
         type="number"
@@ -131,7 +135,7 @@ export function SettingTextRow({ group, field, placeholder, wide, ...row }: Comm
   const [v, setV] = useState(shown);
   useEffect(() => setV(shown), [shown]);
   return (
-    <Row {...row} id={row.id ?? group + "." + field}>
+    <Row {...row} id={row.id ?? group + "." + field} setting={row.setting ?? group + "." + field}>
       <Field
         className={wide ? "set-text set-text-wide" : "set-text"}
         value={v}
@@ -167,7 +171,7 @@ export function SettingChoiceRow({ group, field, options, dflt = "", ...row }: C
   const raw = s.get(group, field);
   const value = raw == null || raw === "" ? dflt : String(raw);
   return (
-    <Row {...row} id={row.id ?? group + "." + field}>
+    <Row {...row} id={row.id ?? group + "." + field} setting={row.setting ?? group + "." + field}>
       <ChoiceControl value={value} options={options} onChange={(v) => void s.saveField(group, field, v)} />
     </Row>
   );

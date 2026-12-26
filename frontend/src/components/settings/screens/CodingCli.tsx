@@ -575,6 +575,7 @@ export function AgentFlagsField({ provider, skip = "" }: { provider: string; ski
   return (
     <Row
       id={id}
+      setting="coding_cli.default_launch_args"
       className="set-agent-flags"
       label="Extra flags"
       help={

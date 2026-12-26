@@ -124,6 +124,9 @@ export async function saveRules(path: string, body: { enabled: boolean; channel?
   }
 }
 
+/** A rule's registry id: `notifications.rule.<rule id>`, its row's id. */
+const RULE_ROW = "notifications.rule.";
+
 export function Notifications({ gotoScreen }: ScreenProps) {
   const [state, setState] = useState(notifState());
   // The rule switches come from the shared notify-config query (state/runs.ts)
@@ -168,12 +171,17 @@ export function Notifications({ gotoScreen }: ScreenProps) {
     document.getElementById("settings-screens")?.scrollTo?.({ top: 0 });
   };
   const back = () => open("");
-  // Search lands on a row of Your phone by opening it first (lib/
-  // settingsSearch DRILL_EVENT): its rows are drawn only in the drill-in.
+  // Search lands on a row of a drill-in by opening it first (lib/
+  // settingsSearch DRILL_EVENT): Your phone's rows, and a rule's row (in
+  // the group that holds it), are drawn only there.
+  const groupsRef = useRef<typeof groups>(null);
+  groupsRef.current = groups;
   useEffect(() => {
     const onDrill = (e: Event) => {
-      const to = (e as CustomEvent<{ drill?: string }>).detail?.drill;
-      if (to === "phone") setDrill((d) => (d === to ? d : to));
+      const { drill: to, row } = (e as CustomEvent<{ drill?: string; row?: string }>).detail || {};
+      const rule = row?.startsWith(RULE_ROW) ? row.slice(RULE_ROW.length) : "";
+      const target = to === "phone" ? to : rule ? groupsRef.current?.find((g) => g.rules.some((r) => r.id === rule))?.id : undefined;
+      if (target) setDrill((d) => (d === target ? d : target));
     };
     document.addEventListener(DRILL_EVENT, onDrill);
     return () => document.removeEventListener(DRILL_EVENT, onDrill);
@@ -241,7 +249,7 @@ export function Notifications({ gotoScreen }: ScreenProps) {
         <Row id="notif-bell" label="The bell" help="Lists everything, always">
           <span className="notif-always">Always on</span>
         </Row>
-        <Row id="notif-browser-row" label="This computer" help={status} chips={["This browser"]}>
+        <Row id="notif-browser-row" setting="browser.desktop_alerts" label="This computer" help={status} chips={["This browser"]}>
           <Switch id="notif-browser-toggle" checked={state === "on"} disabled={!usable} onChange={(on) => void turnComputer(on)} />
         </Row>
         <Row
@@ -415,7 +423,7 @@ function RuleRow({ rule, whyOff }: { rule: RuleLike; whyOff(ch: Channel): string
   // Never the server's body: that is the notification's own template text
   // ("{detail}"), not a description (notifyCopy.ts).
   const { label, desc } = ruleCopy(rule);
-  const rowId = "notifications.rule." + rule.id;
+  const rowId = RULE_ROW + rule.id;
   const help = rule.id === "needs_input" ? [desc, NEEDS_INPUT_EXTRA].filter(Boolean).join(" ") : desc;
   return (
     <Row id={rowId} className="notif-mx-row" label={label} help={help} default={ruleDefault(rule)} chips={ruleChanged(rule) ? ["changed"] : undefined}>

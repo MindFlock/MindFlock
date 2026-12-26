@@ -519,7 +519,7 @@ describe("the layout is Settings' cards and rows (T-061 kit, T-069)", () => {
 
   it("the switches are ui/Switch, named by their rows", () => {
     expect(render({}, BUILTIN)).toMatch(
-      /<div id="voice-approve-row" class="ui-row" data-ui-row=""><div class="ui-row-text"><div class="ui-row-head"><span id="([^"]+)-label" class="ui-row-label">Approve dialogs by voice<\/span>[\s\S]*?<button id="voice-approve" type="button" role="switch" aria-checked="true" class="ui-switch" aria-labelledby="\1-label"/
+      /<div id="voice-approve-row" class="ui-row" data-ui-row="" data-setting="voice.approve_dialogs"><div class="ui-row-text"><div class="ui-row-head"><span id="([^"]+)-label" class="ui-row-label">Approve dialogs by voice<\/span>[\s\S]*?<button id="voice-approve" type="button" role="switch" aria-checked="true" class="ui-switch" aria-labelledby="\1-label"/
     );
   });
 
@@ -775,7 +775,7 @@ describe("this computer's mic (the popover's prefs, in Settings too)", () => {
     const html = render({}, BUILTIN);
     expect(html).toMatch(/<section id="voice-mic" class="ui-card-wrap"[^>]*><header class="ui-card-head"><h3 id="[^"]+" class="ui-card-title">This computer&#x27;s mic /);
     expect(html.indexOf('id="voice-mic"')).toBeLessThan(html.indexOf('id="voice-approve-card"'));
-    expect(html).toMatch(/<div id="voice-replies-row" class="ui-row" data-ui-row=""><div class="ui-row-text"><div class="ui-row-head"><span id="([^"]+)-label" class="ui-row-label">Read replies aloud<\/span>/);
+    expect(html).toMatch(/<div id="voice-replies-row" class="ui-row" data-ui-row="" data-setting="browser.mic_replies"><div class="ui-row-text"><div class="ui-row-head"><span id="([^"]+)-label" class="ui-row-label">Read replies aloud<\/span>/);
     // A ui/Picker named by its row, showing Off by default; its three choices
     // are REPLIES_CHOICES, the popover's own.
     expect(html).toMatch(/<span id="voice-replies"><button type="button" class="ui-picker"[^>]*aria-labelledby="[^"]+-label"[^>]*><span class="ui-picker-value">Off<\/span>/);

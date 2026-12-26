@@ -37,8 +37,9 @@ import { fetchSettingsSchema, SCHEMA_KEY, scopeChip, whereLine, withBrowserValue
 const TRIES = 50;
 const GAP_MS = 40;
 
-/** A screen's own drill-in opens on this event (`detail.drill`): a row
- * whose card sits in one is drawn only once it is open. */
+/** A screen's own drill-in opens on this event (`detail.drill`, or
+ * `detail.row` for the one that holds that row): a row whose card sits in
+ * one is drawn only once it is open. */
 export const DRILL_EVENT = "mf-settings-drill";
 
 /** Registry cards drawn inside a drill-in, `section|card` → the drill. */
@@ -75,8 +76,10 @@ export function drillOf(section: string, card?: string): string {
   return card ? CARD_DRILLS[section + "|" + card] || "" : "";
 }
 
-function openDrill(drill: string): void {
-  if (drill) document.dispatchEvent(new CustomEvent(DRILL_EVENT, { detail: { drill } }));
+/** Ask the screen to open the drill-in `drill`, or the one that holds row
+ * `row` (a notification rule's group, known only to its screen). */
+function openDrill(drill: string, row?: string): void {
+  if (drill || row) document.dispatchEvent(new CustomEvent(DRILL_EVENT, { detail: { drill: drill || undefined, row } }));
 }
 
 /** Open Settings on `section` and land on its row `id` (in the drill-in
@@ -84,7 +87,8 @@ function openDrill(drill: string): void {
 export function openSettingRow(section: SettingsScreen, id: string, opts: { focus?: boolean; card?: string } = {}): void {
   openSettings(openTarget(section) as SettingsScreen);
   const drill = drillOf(section, opts.card);
-  landOnRow(id, { focus: opts.focus, prepare: drill ? () => openDrill(drill) : undefined });
+  // A row not on the section's page may be in a drill-in its screen knows.
+  landOnRow(id, { focus: opts.focus, prepare: () => openDrill(drill, id) });
 }
 
 // --------------------------------------------------------------------------- //

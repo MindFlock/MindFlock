@@ -55,7 +55,9 @@ describe("the two lines of the ticket", () => {
     expect(notif).toMatch(/<Row id="ntfy-topic-row" setting="notifications\.ntfy_topic"[^>]*>\s*<Field\s+id="ntfy-topic"/);
     // The drill-in opens on search's event.
     expect(notif).toMatch(/document\.addEventListener\(DRILL_EVENT, onDrill\)/);
-    expect(notif).toContain('if (to === "phone") setDrill');
+    expect(notif).toContain('const target = to === "phone" ? to : rule ?');
+    // A rule's row opens the group that holds it.
+    expect(notif).toContain("groupsRef.current?.find((g) => g.rules.some((r) => r.id === rule))?.id");
   });
 });
 

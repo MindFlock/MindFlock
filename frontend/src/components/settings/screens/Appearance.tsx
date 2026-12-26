@@ -337,7 +337,7 @@ export function Appearance(_: ScreenProps) {
 function DensityRow() {
   const d = useDensity();
   return (
-    <Row id="appearance-density" label="Row height" help="Compact fits more rows on small screens" default={DENSITY_LABELS.comfortable}>
+    <Row id="appearance-density" setting="ui.density" label="Row height" help="Compact fits more rows on small screens" default={DENSITY_LABELS.comfortable}>
       <Segment
         value={d}
         onChange={(v) => {
@@ -608,6 +608,7 @@ function ScrollSpeedRow() {
   return (
     <Row
       id="scroll-speed-row"
+      setting="ui.scroll_speed"
       label="Scroll speed on desktop"
       help="How far the mouse wheel scrolls a terminal; below 1 a notch is damped"
       default="1 line"

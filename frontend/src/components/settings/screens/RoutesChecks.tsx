@@ -44,7 +44,7 @@ export function DefaultRouteRow({ id = "repository.default_route" }: { id?: stri
   const items = [{ id: "", label: JUST_THE_AGENT }, ...(plans || []).map((p) => ({ id: p.id, label: p.name || p.id }))];
   if (value && !match && plans) items.push({ id: value, label: value + " (no longer saved)" });
   return (
-    <Row id={id} label="Default route for new sessions" help="The route New picks for you; a project's page can pick its own" default={JUST_THE_AGENT}>
+    <Row setting="repository.default_route" id={id} label="Default route for new sessions" help="The route New picks for you; a project's page can pick its own" default={JUST_THE_AGENT}>
       <span data-group="repository" data-field="default_route">
         <Picker
           value={value}
