@@ -22,13 +22,18 @@ from pathlib import Path
 
 import pytest
 
-pytestmark = pytest.mark.skipif(
-    sys.platform != "linux"
-    or os.environ.get("MINDFLOCK_SKIP_E2E") == "1"
-    or not shutil.which("tmux")
-    or not shutil.which("git"),
-    reason="needs Linux loopback aliases, tmux and git (MINDFLOCK_SKIP_E2E=1 skips)",
-)
+pytestmark = [
+    pytest.mark.skipif(
+        sys.platform != "linux"
+        or os.environ.get("MINDFLOCK_SKIP_E2E") == "1"
+        or not shutil.which("tmux")
+        or not shutil.which("git"),
+        reason="needs Linux loopback aliases, tmux and git "
+        "(MINDFLOCK_SKIP_E2E=1 skips)",
+    ),
+    # Up to ~4 min a part: CI's own limit is 5 min a test.
+    pytest.mark.timeout(900),
+]
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -66,7 +71,7 @@ def test_starts_between_real_computers(tmp_path, part, steps):
             env=env,
             capture_output=True,
             text=True,
-            timeout=1500,
+            timeout=840,
         )
     finally:
         shutil.rmtree(run, ignore_errors=True)

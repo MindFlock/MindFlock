@@ -509,6 +509,38 @@ def claim_slots(
     return to_fire, new_runs
 
 
+def arm_saved(
+    rows: List[dict], path: Optional[str] = None, now: Optional[float] = None
+) -> None:
+    """A schedule was just saved by the person: it counts from this moment,
+    not from the loop's next pass. That pass comes up to :data:`TICK_SECONDS`
+    later (more across a restart), so a run due in between was before its own
+    arming and never started, with nothing said. Only arms, never fires; an
+    unchanged schedule is left alone. Never raises (the pass still arms)."""
+    try:
+        now = time.time() if now is None else now
+        with _writing(path):
+            data = read_json(path or runs_path(), {}, expect=dict)
+            got = data.get("runs")
+            runs = dict(got) if isinstance(got, dict) else {}
+            changed = False
+            for row in rows:
+                key = _key(row.get("name"))
+                sched = schedule_or_none(row.get("schedule"))
+                if not key or not sched:
+                    continue
+                sig = signature(sched)
+                rec = runs.get(key)
+                rec = dict(rec) if isinstance(rec, dict) else {}
+                if rec.get("sig") != sig:
+                    runs[key] = dict(rec, sig=sig, armed_at=now)
+                    changed = True
+            if changed:
+                _save_runs(runs, path)
+    except Exception:  # noqa: BLE001 — a save never fails over its arming
+        pass
+
+
 # --------------------------------------------------------------------------- #
 # The pure tick
 # --------------------------------------------------------------------------- #

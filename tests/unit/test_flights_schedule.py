@@ -270,3 +270,38 @@ def test_pause_on_a_plan_card_is_the_triggers_paused():
     (row,) = [x for x in ts.flight_plan_rows(F.list_plans()) if x["name"] == p["id"]]
     st = ts.status_for([row], now=_at(28, 8), runs={})["runs"][p["id"]]
     assert st.get("paused") is True and st["next_at"] is None
+
+
+def test_a_run_due_before_the_next_pass_still_starts(monkeypatch):
+    """Saved at 08:59:50 for 09:00, with the loop's next pass at 09:00:10:
+    the schedule counts from the save, so the run starts. It counted from
+    that pass, and the run was dropped with nothing said."""
+    body = {
+        "name": "Once",
+        "trigger": {"kind": "schedule", "schedule": {"once": "2026-10-28T09:00"}},
+        "session": {"repo_path": "/repo"},
+        "steps": [{"kind": "agent", "config": {"prompt": "Tidy"}}],
+    }
+    with monkeypatch.context() as m:
+        m.setattr(ts.time, "time", lambda: _at(28, 9) - 10)
+        r = client.post("/api/flights/plans", json=body)
+    assert r.status_code == 200, r.text
+    pid = r.json()["plan"]["id"]
+    calls: list = []
+    start = _starter(calls, session="once-1")
+    assert _tick(_at(28, 9) + 10, start=start) == [pid]
+    assert _tick(_at(28, 9) + 40, start=start) == []
+
+
+def test_saving_after_the_minute_does_not_run_it_and_saving_again_keeps_the_arming(
+    monkeypatch,
+):
+    p = _scheduled()
+    body = dict(F.get_plan(p["id"]))
+    for when in (_at(28, 9, 5), _at(28, 9, 6)):
+        with monkeypatch.context() as m:
+            m.setattr(ts.time, "time", lambda: when)
+            assert client.post("/api/flights/plans", json=body).status_code == 200
+    rec = ts.load_runs(ts.flight_runs_path())[p["id"].lower()]
+    assert rec["armed_at"] == _at(28, 9, 5)  # the same schedule: left alone
+    assert _tick(_at(28, 9, 7), start=_starter([])) == []

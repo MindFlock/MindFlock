@@ -484,6 +484,7 @@ class TemplatesAddon(Addon):
             if refusal is not None:
                 return JSONResponse(refusal, status_code=409)
             saved = save_template(body)
+            _schedule.arm_saved([saved])
             return JSONResponse({"template": saved, "templates": list_templates()})
 
         @router.delete("/{name}")

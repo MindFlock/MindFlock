@@ -951,3 +951,17 @@ def test_once_route_round_trip_and_preview(ny_tz, stores, fake_create, monkeypat
         "/api/templates/cron-preview", params={"expr": "2026-10-28T08:00"}
     ).json()
     assert pv == {"ok": False, "error": ts.ONCE_PAST}
+
+
+def test_a_template_due_before_the_next_pass_still_runs(
+    ny_tz, stores, fake_create, monkeypatch
+):
+    """Armed by the save, not by the loop's next pass (which came after the
+    due minute, and the run was dropped with nothing said)."""
+    due = at(2026, 10, 14, 21)
+    with monkeypatch.context() as m:
+        m.setattr(ts.time, "time", lambda: due - 10)
+        assert client.post("/api/templates", json=tpl()).status_code == 200
+    monkeypatch.setattr(ts, "_FIRE_LOCK", None)
+    assert asyncio.run(ts.tick(now=due + 10, here=True)) == ["nightly"]
+    assert len(fake_create) == 1
