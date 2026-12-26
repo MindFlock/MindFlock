@@ -1188,6 +1188,10 @@ async def refresh_device(key: str) -> Optional[dict]:
         return dict(dev)
     if aiohttp is not None and (dev.get("ip") or dev.get("dns")):
         peer = {"ip": dev.get("ip", ""), "dns": dev.get("dns", "")}
+        # A preview's fake device answers only on its loopback URL, as its
+        # discovery found it (MindFlockPreviewURL; never on a real tailnet).
+        if _PREVIEW_URL.match(str(dev.get("base_url") or "")):
+            peer["base_url"] = dev["base_url"]
         hit = await _probe_peer(peer)
         _apply_probe(dev, hit, time.time(), grace=False)
         if not hit and peer.get("probe"):

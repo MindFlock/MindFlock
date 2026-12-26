@@ -2271,6 +2271,9 @@ def _idle_join() -> dict:
         "via": "",
         # A plain line about what is left to do (devices_pair).
         "note": "",
+        # What the other computer said came along (join_flock.clean_along;
+        # None from an older one or before a join).
+        "along": None,
     }
 
 
@@ -2360,6 +2363,12 @@ async def join_with_code(device: str, code: str) -> dict:
         status, body = 0, {"error": str(err) or ""}
     if status == 200 and isinstance(body, dict):
         await _finish_join(dev, body, runs)
+        # What came along, for "You're in." (T-145; counts and an agent
+        # name — :mod:`backend.web.core.join_flock`).
+        if _JOIN.get("state") == "joined":
+            from backend.web.core import join_flock
+
+            _set_join(along=join_flock.clean_along(body.get("along")))
     else:
         _set_join(state="error", error=_err_text(status, body, dev))
     return join_status()

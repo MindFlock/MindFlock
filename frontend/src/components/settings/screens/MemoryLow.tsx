@@ -28,6 +28,7 @@
  *   ① and ④ have no switch: they are how the ladder works. */
 
 import { useRef, useState } from "react";
+import { openAddComputer } from "../../devices/AddComputer";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "../../../api/client";
 import { Button } from "../../ui/Button";
@@ -156,18 +157,9 @@ export function takersEntries(
   }));
 }
 
-/** Add a computer…: the roster's own Add a computer, on this same page. */
+/** Add a computer…: the one dialog with one code (devices/AddComputer). */
 function addComputer() {
-  const btn =
-    typeof document !== "undefined"
-      ? document.getElementById("devices-invite-new")
-      : null;
-  const card =
-    typeof document !== "undefined"
-      ? document.getElementById("devices-roster")
-      : null;
-  card?.scrollIntoView?.({ block: "center", behavior: "smooth" });
-  if (btn instanceof HTMLButtonElement && !btn.disabled) btn.click();
+  openAddComputer();
 }
 
 function Step({ n, label }: { n: number; label: string }) {

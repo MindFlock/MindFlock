@@ -10405,7 +10405,21 @@ labels above the inputs.
   pair.*: name, git author name and email for MindFlock's own commits, the
   person id with Copy — `GET/POST /api/person`, see [people.md](people.md))
   comes LAST, after **Add a computer** and Settings sync — you come here to add a
-  computer, not to fill in a form. It opens with **Tailscale on this computer** (`GET
+  computer, not to fill in a form. **Add a computer** (here, the bottom bar's
+  devices item, Move to's last row, Finish setting up and When this computer
+  runs short) opens one dialog (`devices/AddComputer.tsx`, T-145): an
+  8-character code good for 10 minutes and once, `mindflock join CODE`, and
+  the install line for a computer without MindFlock. When the other computer
+  joins, the same dialog says *<name> joined.* and asks the one question —
+  *Can it take sessions when this computer runs short of memory or CPU?* —
+  whose default is **Not now** (×, Esc and Not now say no; Enter never says
+  yes); **Yes, it can** puts it under When this computer runs short → *Move
+  them to*. Closed before anyone joined, it cancels the code. On the new
+  computer, the first run's **Join your flock…** (left of Continue on step
+  1, or *MindFlock is already on <name>. Join it* when exactly one is found)
+  takes the code alone: a wrong or expired code says so under the field and
+  keeps it; a person's invite is refused there before anything is sent. Then
+  *You're in.* says what came along and asks only for the agent sign-in. It opens with **Tailscale on this computer** (`GET
   /api/tailscale/health`; the same list the doctor's tailscale row reads):
   signed in as whom (a tagged device shows its tag), the tailnet, this
   computer's name and IP, then each problem with its fix, worst first. Signed

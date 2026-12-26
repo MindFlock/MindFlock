@@ -1528,6 +1528,9 @@ export interface FleetJoin {
   via?: string;
   /** What is left to do after joining, in plain words ("" when nothing). */
   note?: string;
+  /** Joined with a code: what came along from the other computer (counts
+   * and its agent's name; backend core/join_flock). Null otherwise. */
+  along?: { projects: number; routes: number; agent: string } | null;
 }
 
 /** A MindFlock on the tailnet that is not one of your devices (yet). */

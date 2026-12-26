@@ -49,6 +49,7 @@ from fastapi.responses import JSONResponse
 from backend.web.core import auth as web_auth
 from backend.web.core import fleet
 from backend.web.core import fleet_update
+from backend.web.core import join_flock
 
 from .base import Addon, AppContext
 
@@ -84,6 +85,14 @@ def _client_ip(request: Request) -> str:
     peer = request.scope.get("mf_peer") or request.scope.get("client") or ("", 0)
     return str(peer[0] or "")
 
+
+#: A pasted code that is someone's peer invite, or not a code at all
+#: (Join your flock, ``POST /api/fleet/join``).
+PEER_NOT_COMPUTER = (
+    "That's an invite from another person. It links you to them (People), "
+    "not to your computers."
+)
+NOT_A_CODE = "That isn't a code from your computers. They look like 4F7K-92QD."
 
 _NOT_TAILNET = {"error": "join from one of your computers on the tailnet"}
 #: The caller came through a local ``tailscale serve`` proxy this machine
@@ -283,10 +292,43 @@ class FleetAddon(Addon):
             if body.get("text"):
                 parsed_dev, code = fleet.parse_join_string(str(body["text"])[:512])
                 device = parsed_dev or device
-            if not device:
-                return _bad("choose the computer to join")
             if not code:
                 return _bad("enter the code shown on the other computer")
+            # Sorted before anything is sent: another person's invite is never
+            # an own-computer code, and a code of the wrong shape would only
+            # spend one of the other computer's guesses (T-145).
+            kind = fleet.classify_code(code)["kind"]
+            if kind == "peer":
+                return JSONResponse(
+                    {"error": PEER_NOT_COMPUTER, "code": "peer"}, status_code=400
+                )
+            if kind != "device":
+                return JSONResponse(
+                    {"error": NOT_A_CODE, "code": "shape"}, status_code=400
+                )
+            if not device:
+                # Join your flock asks for the code alone: it goes to the one
+                # MindFlock of yours this computer can join, never to each in
+                # turn (T-145). Several: the person picks.
+                device, choices = join_flock.pick_inviter(
+                    fleet.status(privileged=True).get("candidates") or []
+                )
+                if not device:
+                    return JSONResponse(
+                        {
+                            "error": (
+                                "which computer made the code?"
+                                if choices
+                                else "no other MindFlock of yours answers right now"
+                            ),
+                            "code": "choose" if choices else "none",
+                            "choices": [
+                                {"device": c.get("device"), "host": c.get("host")}
+                                for c in choices
+                            ],
+                        },
+                        status_code=400,
+                    )
             try:
                 return _join_response(await fleet.join_with_code(device, code))
             except ValueError as err:
@@ -444,6 +486,9 @@ class FleetAddon(Addon):
             # Before answering: the joiner's very next call is a settings pull
             # from here, relayed (see fleet.after_admit).
             await fleet.after_admit(body.get("runs_automation") is True, device)
+            # What the new computer's "You're in." line counts (T-145):
+            # numbers and an agent name, never a path or a credential.
+            out["along"] = await asyncio.to_thread(join_flock.along_here)
             return JSONResponse(out)
 
         @router.post("/fleet/requests")

@@ -4478,6 +4478,12 @@ def _report_join(st: dict) -> int:
         if err:
             # The join stands; only turning settings sync on failed.
             print("! settings sync: %s" % err, file=sys.stderr)
+        # A join with a code: what came along and the one thing left (T-145).
+        from backend.cli_join import youre_in_lines
+
+        more = youre_in_lines(st)
+        if more:
+            print(more)
         return 0
     if state == "denied":
         print("%s said no" % host, file=sys.stderr)
@@ -4902,14 +4908,11 @@ def _cmd_join(args: argparse.Namespace) -> int:
     if not device:
         base = client.discover(args.host, args.port)
         st = _fleet_status(base)
-        joinable = [
-            c
-            for c in st.get("candidates") or []
-            if isinstance(c, dict)
-            and c.get("reachable")
-            and not c.get("member")
-            and int(c.get("fleet_proto") or 0) >= 1
-        ]
+        from backend.web.core.join_flock import joinable as _joinable
+
+        # The same rule as Join your flock on the page (one computer: that
+        # one; several: name it — the code is never tried on each).
+        joinable = _joinable(st.get("candidates") or [])
         if len(joinable) != 1:
             raise client.ClientError(
                 "which computer showed that code? run: mindflock devices join "

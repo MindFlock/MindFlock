@@ -44,6 +44,9 @@ export interface DialogVerb {
   /** Destroys something: drawn red (a destructive Confirm's verb). */
   danger?: boolean;
   disabled?: boolean;
+  /** A yes Enter must never give for the person (a question whose default
+   * is no, Add a computer's): no Enter hint, and Enter doesn't run it. */
+  noEnter?: boolean;
 }
 
 /** The quiet link at the footer's left. */
@@ -214,7 +217,7 @@ export function Dialog({
       e.stopPropagation();
       if (e.nativeEvent.isComposing || e.altKey || e.shiftKey) return;
       const mod = e.ctrlKey || e.metaKey;
-      if (verb && !verb.disabled && (mod || enterRunsVerb(e.target as HTMLElement))) {
+      if (verb && !verb.disabled && !verb.noEnter && (mod || enterRunsVerb(e.target as HTMLElement))) {
         e.preventDefault();
         verb.onRun();
       }
@@ -274,13 +277,15 @@ export function Dialog({
                     variant={verb.danger ? "danger" : "primary"}
                     className="ui-dlg-verb"
                     disabled={verb.disabled}
-                    aria-keyshortcuts="Enter"
+                    aria-keyshortcuts={verb.noEnter ? undefined : "Enter"}
                     onClick={run}
                   >
                     {verb.label}
-                    <kbd className="ui-dlg-kbd" aria-hidden="true">
-                      Enter
-                    </kbd>
+                    {verb.noEnter ? null : (
+                      <kbd className="ui-dlg-kbd" aria-hidden="true">
+                        Enter
+                      </kbd>
+                    )}
                   </Button>
                 </>
               ) : null}
