@@ -26,6 +26,13 @@
   ``open`` ops do nothing on the server: ``{ok, open: title}``; nor do the
   extras that open a view (Incoming › Scheduled, Your list, a session's
   Map): ``{ok, view, session?}``.
+  One answer at a time (:func:`carry_out`): while an op on the card is
+  under way, or for :data:`ANSWERED_HOLD_S` after a Yes, a No or a choice
+  went through on that question, another answer to it is 404 ``gone``, so
+  the phone's answer and the computer's, or a double press, act once. A
+  card that has left the list since (and came back: Undo) answers at once. The
+  phone's ``POST /api/mobile/cards/answer`` (routes/phone_app.py) runs
+  through :func:`carry_out` too.
 
 A guest link gets 403; so does a note from a paired phone that may only
 answer (``code: "answer_only"``), and an op such a phone may not make on
@@ -40,7 +47,9 @@ from __future__ import annotations
 
 import asyncio
 import json
-from typing import List, Optional, Tuple
+import threading
+import time
+from typing import Callable, Dict, List, Optional, Tuple, Union
 from urllib.parse import unquote
 
 from fastapi import APIRouter, Request
@@ -97,6 +106,7 @@ async def decisions_list(request: Request) -> JSONResponse:
         return refused
     session = str(request.query_params.get("session") or "")
     cards = await asyncio.to_thread(_decisions.decisions)
+    _caught_up(cards)
     out = dict(_decisions.summary(cards), words=_decisions.button_words())
     if session:
         cards = [
@@ -246,51 +256,123 @@ async def _approve_body(request: Request, call: dict) -> Tuple[str, dict]:
     return path, {"what": what, "seen": seen}
 
 
-@router.post("/api/decisions/{card_id}/{op}")
-async def decisions_op(card_id: str, op: str, request: Request) -> JSONResponse:
-    refused = _refuse_guest(request)
-    if refused is not None:
-        return refused
-    try:
-        payload = await request.json()
-    except Exception:  # noqa: BLE001 — an empty body is fine
-        payload = {}
-    if not isinstance(payload, dict):
-        payload = {}
+#: How long an answer that went through keeps a second answer to the same card
+#: (the same question: :func:`core.card_answer.answer_id`) off, while the list
+#: still shows it (it is rebuilt from the sessions' state, a few seconds
+#: behind): the phone's answer and the desktop's, or a double tap, act once.
+ANSWERED_HOLD_S = 20.0
+#: Card ids an op is being carried out on now, and the questions answered in
+#: the last :data:`ANSWERED_HOLD_S` (answer id → when). Checked and set with
+#: no ``await`` between (one event loop), under a lock for any other thread.
+_BUSY: set = set()
+_ANSWERED: Dict[str, float] = {}
+_GUARD = threading.Lock()
+
+
+def _gone() -> Tuple[int, dict]:
+    return 404, {
+        "error": "That card is no longer waiting: it was answered, or what it asked changed",
+        "code": "gone",
+    }
+
+
+def _decides(card: dict, op: str) -> bool:
+    """``op`` decides ``card``: its Yes, its No or one of its choice rows (an
+    extra such as "Have an agent review it" leaves the question open)."""
+    ops = {(card.get("yes") or {}).get("op"), (card.get("no") or {}).get("op")}
+    ops |= {x.get("op") for x in ((card.get("choice") or {}).get("options") or [])}
+    ops.discard(None)
+    return op in ops
+
+
+def _caught_up(cards: List[dict]) -> None:
+    """``cards`` was read just now: an answered question that is not in it has
+    left the list, so its hold ends. If it comes back (the person pressed
+    Undo), it can be answered again at once."""
+    from backend.web.core import card_answer as _card_answer
+
+    with _GUARD:
+        if _ANSWERED:
+            shown = {_card_answer.answer_id(c) for c in cards}
+            for k in [k for k in _ANSWERED if k not in shown]:
+                _ANSWERED.pop(k, None)
+
+
+def _take(card: dict, op: str) -> Optional[str]:
+    """Claim ``card`` for ``op``: the key to give back to :func:`_release`, or
+    None when another answer to it is under way or just went through."""
+    from backend.web.core import card_answer as _card_answer
+
+    now = time.monotonic()
+    cid = str(card.get("id") or "")
+    with _GUARD:
+        for k, at in list(_ANSWERED.items()):
+            if now - at > ANSWERED_HOLD_S:
+                _ANSWERED.pop(k, None)
+        if cid in _BUSY or _card_answer.answer_id(card) in _ANSWERED:
+            return None
+        _BUSY.add(cid)
+    return cid
+
+
+def _release(card: dict, op: str, done: bool) -> None:
+    from backend.web.core import card_answer as _card_answer
+
+    with _GUARD:
+        _BUSY.discard(str(card.get("id") or ""))
+        if done and _decides(card, op):
+            _ANSWERED[_card_answer.answer_id(card)] = time.monotonic()
+
+
+async def carry_out(
+    request: Request,
+    card_id: str,
+    op: Union[str, Callable[[dict], str]],
+    payload: dict,
+    *,
+    find: Optional[Callable[[List[dict], str], Optional[dict]]] = None,
+    vet: Optional[Callable[[dict], Optional[Tuple[int, dict]]]] = None,
+) -> Tuple[int, dict]:
+    """``POST /api/decisions/{id}/{op}``'s body, the one place a card's op is
+    carried out (the phone's ``POST /api/mobile/cards/answer`` comes here
+    too, through core.card_answer): ``(status, JSON body)``.
+
+    ``find(cards, card_id)`` picks the card (default: by its id); ``vet(card)``
+    may refuse it before anything is done; ``op`` may be worked out from the
+    card. One answer to a card at a time, and none to a question answered in
+    the last :data:`ANSWERED_HOLD_S` (404 ``gone``)."""
+    if _guests.scope_guest(request) is not None:
+        return 403, {"error": "not for a guest link", "code": "guest"}
     note = payload.get("note", "")
     if note is None:
         note = ""
     if not isinstance(note, str):
-        return JSONResponse({"error": "note must be a string"}, status_code=400)
+        return 400, {"error": "note must be a string"}
     note = note.strip()[:NOTE_MAX]
     if note and _answer_only_phone(request):
-        return JSONResponse(
-            {"error": _phone_gate.ANSWER_ONLY_REFUSAL, "code": "answer_only"},
-            status_code=403,
-        )
+        return 403, {"error": _phone_gate.ANSWER_ONLY_REFUSAL, "code": "answer_only"}
     cards = await asyncio.to_thread(_decisions.decisions)
-    card = _decisions.find(cards, card_id)
+    _caught_up(cards)
+    card = (find or _decisions.find)(cards, card_id)
     if card is None:
-        return JSONResponse(
-            {
-                "error": "That card is no longer waiting: it was answered, or what it asked changed",
-                "code": "gone",
-            },
-            status_code=404,
-        )
+        return _gone()
+    if vet is not None:
+        refused = vet(card)
+        if refused is not None:
+            return refused
+    if callable(op):
+        op = op(card)
+    card_id = str(card.get("id") or card_id)
     calls = _decisions.acts(card, op)
     if calls is None:
-        return JSONResponse(
-            {"error": "this card has no %r action" % op, "code": "unknown_op"},
-            status_code=400,
-        )
+        return 400, {"error": "this card has no %r action" % op, "code": "unknown_op"}
     if _answer_only_phone(request) and not _phone_gate.answer_only_card_op(
         str(card.get("kind") or ""), op
     ):
-        return JSONResponse(
-            {"error": _phone_gate.ANSWER_ONLY_CARD_REFUSAL, "code": "answer_only"},
-            status_code=403,
-        )
+        return 403, {
+            "error": _phone_gate.ANSWER_ONLY_CARD_REFUSAL,
+            "code": "answer_only",
+        }
     # The note rule (SPEC §6.3): the one place a No without a note is
     # refused; MindFlock's own asks never carry ``note_required``.
     no = card.get("no") or {}
@@ -300,14 +382,32 @@ async def decisions_op(card_id: str, op: str, request: Request) -> JSONResponse:
             # note so the agent knows it was turned down without a reason.
             note = declined_note(request)
     if op == no.get("op") and no.get("note_required") and not note:
-        return JSONResponse(
-            {"error": _decisions.note_refusal(card), "code": "note_required"},
-            status_code=400,
-        )
+        return 400, {"error": _decisions.note_refusal(card), "code": "note_required"}
     effect = ""
     for btn in [card.get("yes"), card.get("no")]:
         if btn and btn.get("op") == op:
             effect = str(btn.get("effect") or "")
+    taken = _take(card, op)
+    if taken is None:
+        return _gone()
+    done = False
+    try:
+        status, out = await _run(request, card, card_id, op, calls, note, effect)
+        done = status < 400 and "steps" in out
+    finally:
+        _release(card, op, done)
+    return status, out
+
+
+async def _run(
+    request: Request,
+    card: dict,
+    card_id: str,
+    op: str,
+    calls: List[dict],
+    note: str,
+    effect: str,
+) -> Tuple[int, dict]:
     steps = []
     # What really came of it, in the step's own words ("On its way: …"),
     # for a reader that prints the outcome after the effect (`mindflock
@@ -319,14 +419,12 @@ async def decisions_op(card_id: str, op: str, request: Request) -> JSONResponse:
         if call.get("if_note") and not note:
             continue
         if method == "OPEN":
-            return JSONResponse(
-                {"ok": True, "id": card_id, "op": op, "open": call["path"]}
-            )
+            return 200, {"ok": True, "id": card_id, "op": op, "open": call["path"]}
         if method == "VIEW":
             out = {"ok": True, "id": card_id, "op": op, "view": call["path"]}
             if (call.get("json") or {}).get("session"):
                 out["session"] = call["json"]["session"]
-            return JSONResponse(out)
+            return 200, out
         if method == "LOCAL":
             if call["path"] == "dismiss":
                 await asyncio.to_thread(_decisions.dismiss, card_id)
@@ -342,7 +440,7 @@ async def decisions_op(card_id: str, op: str, request: Request) -> JSONResponse:
             out = dict(answer) if isinstance(answer, dict) else {}
             out.setdefault("error", "refused")
             out.update(ok=False, id=card_id, op=op, step=path, steps=steps)
-            return JSONResponse(out, status_code=status)
+            return status, out
         if isinstance(answer, dict) and isinstance(answer.get("detail"), str):
             outcome = answer["detail"].strip()[:400] or outcome
     _decisions.poke()
@@ -352,16 +450,26 @@ async def decisions_op(card_id: str, op: str, request: Request) -> JSONResponse:
             card, op, note=note, outcome=effect, source=_source(request)
         )
     )
-    return JSONResponse(
-        {
-            "ok": True,
-            "id": card_id,
-            "op": op,
-            "steps": steps,
-            "effect": effect,
-            "outcome": outcome,
-        }
-    )
+    return 200, {
+        "ok": True,
+        "id": card_id,
+        "op": op,
+        "steps": steps,
+        "effect": effect,
+        "outcome": outcome,
+    }
+
+
+@router.post("/api/decisions/{card_id}/{op}")
+async def decisions_op(card_id: str, op: str, request: Request) -> JSONResponse:
+    try:
+        payload = await request.json()
+    except Exception:  # noqa: BLE001 — an empty body is fine
+        payload = {}
+    if not isinstance(payload, dict):
+        payload = {}
+    status, body = await carry_out(request, card_id, op, payload)
+    return JSONResponse(body, status_code=status)
 
 
 # The list is rebuilt on every event, never polled (off under pytest: a test

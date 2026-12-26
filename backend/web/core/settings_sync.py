@@ -311,7 +311,9 @@ LOCAL: Dict[str, Tuple[str, ...]] = {
         # Memory limits sized to THIS machine's RAM (providers.agent_limits).
         "agent_memory",
     ),
-    "notifications": ("ntfy_click_url",),
+    # The iPhone app's push relay: THIS computer's switch and address
+    # (core.push_sender); each computer sends its own pushes.
+    "notifications": ("ntfy_click_url", "app_push", "app_push_relay"),
     # Which speech backends THIS machine runs or is keyed for.
     "voice": (
         "stt",

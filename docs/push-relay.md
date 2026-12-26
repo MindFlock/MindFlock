@@ -53,11 +53,69 @@ shows the newest.
 ## Turning it off
 
 OD-69 asks for the relay on by default, with a plain off switch on the computer.
-**Not built yet:** the switch is T-153's and the phone's side T-157's, and the
-paragraph above leaves it out until both ship. Off will mean the computer sends the
-relay nothing at all, keeps nothing to send later but that background note, and the
-phone asks the relay to delete its push addresses; notifications then come only while the app is open.
+The computer's side is built (T-153); the phone's side is T-157's, and the paragraph
+above leaves the switch out until both ship.
+
+The switch is the setting `notifications.app_push` (on by default). The relay's
+address is `notifications.app_push_relay`, **empty by default**: no relay is hosted
+yet, so MindFlock ships no address and invents none, and with none it never calls
+anything. `MINDFLOCK_PUSH_RELAY` sets the address for tests and for people who run
+their own relay. Both are this computer's own and are never synced to your other
+devices. An address must start with `https://` (plain `http://` only for this
+computer itself, such as `http://127.0.0.1:8080`) and may not carry a user name,
+password, query or fragment; any other is refused with one sentence and treated as
+no address.
+
+The switch counts as on only while the setting is on **and** an address is set. Every
+answer the computer gives a paired iPhone app carries it as `X-MindFlock-Push: on` or
+`off`, read at that moment. Off means, from the moment the setting is saved: no
+request of any kind to the relay, not even a DNS lookup of its name, and nothing kept
+to send later but the background note that proves a phone's registration, which goes
+when the switch is on again. Switching on makes every paired phone need that proof at
+once. The phone, on hearing `off`, asks the relay to delete its push addresses;
+notifications then come only while the app is open.
 [relay/CONTRACT.md](../relay/CONTRACT.md) §6 defines exactly what the switch must do.
+
+## The computer's sender
+
+`backend/web/core/push_sender.py` sends to every paired phone that set up push, as
+[relay/CONTRACT.md](../relay/CONTRACT.md) §4 says, and agrees state for state with
+the reference client `relay/mindflock_relay/client.py` (a test drives both on the
+same random answers).
+
+- **What it keeps, per phone, on disk** (`phone_push.json`, beside `phones.json`):
+  whether the relay's registration still needs proving, when the next proving note
+  is due, when the phone was last heard from, whether its pushes are held after a
+  `410`, the pause a `429` asked for, and when the last notification was accepted.
+  A restart neither forgets a proof that is owed nor starts its day again.
+- **The proving note** goes at once after pairing, switching on, or the phone's word
+  that its registration is not proven; 10 minutes after a try that failed (or the
+  relay's `Retry-After`, if longer); 23 hours after a `404` or `410`; and stops after
+  30 quiet days until the phone's next word. A timer checks every minute, so it goes
+  at most a minute late (the contract allows five).
+- **Each answer**: `202` proves the registration and ends a hold; `410` holds that
+  phone's pushes until its word or a `202`; `404` shows "Your phone is not set up for
+  notifications" on its row; `429` drops the push and pauses that phone until
+  `Retry-After`; `408`, `502`, `503`, `500` and no answer drop the push; `400`, `401`
+  and `413` are faults in MindFlock and are never retried. Nothing is queued for later
+  and nothing dropped is sent again.
+- **How it calls**: off the server's event loop, on at most 4 worker threads, one call
+  at a time per phone (a slow phone never holds up another), 5-second timeouts, and
+  redirects are never followed (a redirect would carry the phone's relay token
+  somewhere else). It deliberately ignores proxy settings (`HTTPS_PROXY` and the
+  like): a proxy that inspects TLS would see that token, and "off sends nothing" can
+  only be checked with no other party in the way. The ntfy channel's client also
+  ignores them.
+- **Nothing readable leaks**: no key, token, the phone's own id (`phone_uid`), push
+  address or card text in a log line, an error, an event or the status.
+- **Signing a phone out** sends the relay one request to delete that phone's
+  registration, with its old token, while the switch is on; it never holds up the
+  sign-out.
+
+Settings reads `GET /api/mobile/push` (each phone's state in one plain sentence) and
+can send one harmless test notification to a phone with `POST /api/mobile/push/test`
+([web-api.md](web-api.md)). The cards that are pushed and Live Activities come with
+the second half of T-153.
 
 ## Running your own
 

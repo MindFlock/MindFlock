@@ -182,14 +182,16 @@ def _up_detached(a) -> int:
 def _cmdline(pid: int) -> list:
     """``pid``'s argv as bytes, or [] when it cannot be read. ``/proc`` where
     there is one (Linux); elsewhere (macOS has none) ``ps``, whose one line
-    is split on spaces — enough to find the two words looked for."""
+    is split on spaces — enough to find the two words looked for. ``-ww``:
+    without it ps cuts the line at ``$COLUMNS`` (a deep folder's python path
+    alone is longer), and a live preview read as "not a preview"."""
     try:
         return Path("/proc/%d/cmdline" % pid).read_bytes().split(b"\0")
     except OSError:
         pass
     try:
         out = subprocess.run(
-            ["ps", "-o", "command=", "-p", str(pid)],
+            ["ps", "-ww", "-o", "command=", "-p", str(pid)],
             capture_output=True,
             timeout=10,
         )

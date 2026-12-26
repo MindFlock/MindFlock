@@ -29,17 +29,19 @@ import {
   prefetchIntakePanels,
   useEpicsQuery,
   usePanelQuery,
+  useTicketingCatalog,
   useTicketingSources,
 } from "../../state/queries";
 import { SettingsCtx, useSettingsModel } from "../settings/useSettings";
 import { noteTouched } from "../settings/savedCue";
 import { countInBuckets, loadMineOnly, loadShownBuckets, visibleBuckets } from "./buckets";
-import { TicketsTab } from "./TicketsTab";
+import { TicketsTab, sourceDisplayName } from "./TicketsTab";
 import { EpicsTab } from "./EpicsTab";
 import { epicsToStart } from "./epics";
 import { PullRequestsTab } from "./PullRequestsTab";
 import { IssuesTab } from "./IssuesTab";
 import { QueueTab } from "./QueueTab";
+import { NextUp } from "./RowExtras";
 import { collectQueued } from "./queue";
 import { kindsText, useIntakeSwitches } from "./switches";
 import type { RepoUse } from "./repoUses";
@@ -276,6 +278,14 @@ export function IntakeDialog({ target = null }: { target?: string | null } = {})
   const onWizard = useCallback((open: boolean) => setWizards((n) => Math.max(0, n + (open ? 1 : -1))), []);
   const model = useSettingsModel(open);
   const savedSources = useTicketingSources(open).data || [];
+  // Next up names a ticket's source as the Auto-start list does, and says
+  // whether they start by themselves now (the same switches).
+  const autoOn = useIntakeSwitches(savedSources.length).onKinds.length > 0;
+  const catalog = useTicketingCatalog(open).data || [];
+  const sourceName = (id: string) => {
+    const src = savedSources.find((x) => x.id === id);
+    return src ? sourceDisplayName(src, catalog) : id;
+  };
   // The Tickets tab's unsaved "+ Add source" draft, kept while another kind
   // shows; it goes with the page (its unmount drops this ref).
   const draftStash = useRef<DraftStash | null>(null);
@@ -399,6 +409,7 @@ export function IntakeDialog({ target = null }: { target?: string | null } = {})
             }
           />
           <AutoStartLine ticketSources={savedSources.length} gotoTab={switchTab} />
+          <NextUp onAll={() => setAutoStart(true)} sourceName={sourceName} autoOn={autoOn} />
           <div className="inc-seg" id="intake-tabs">
             <Segment
               label="Kinds of incoming work"

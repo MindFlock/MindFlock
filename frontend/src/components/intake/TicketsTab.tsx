@@ -33,6 +33,7 @@ import {
 } from "../../state/queries";
 import { toast } from "../../lib/toast";
 import { errorPop } from "../../lib/errorPop";
+import { StartPicked, TrackerLink, askClaim, asked, moreEntry } from "./RowExtras";
 import { useUi } from "../../state/store";
 import { openSettings } from "../../lib/openSettings";
 import { startTogetherText } from "../../lib/runStart";
@@ -2065,18 +2066,21 @@ function AssignedTickets({
           <span>
             {pickedNow.length} ticket{pickedNow.length === 1 ? "" : "s"} ·{" "}
           </span>
-          <button
-            type="button"
-            id="tk-start-together"
-            className="btn btn-primary btn-sm ik-pick-go"
-            onClick={() => {
+          {/* Start 3: each through its row's Start, one click (T-166);
+              Start together… under the ▾ opens New with them as a batch. */}
+          <StartPicked
+            picked={pickedNow}
+            claimedBy={claimedBy}
+            onTogether={() => {
               const text = startTogetherText(pickedNow);
               setPicked(new Map());
               useUi.getState().openNewWith(text);
             }}
-          >
-            Start together…
-          </button>
+            onDone={() => {
+              setPicked(new Map());
+              setTimeout(relistTickets, 5000);
+            }}
+          />
           <button type="button" className="linklike" onClick={() => setPicked(new Map())}>
             Clear
           </button>
@@ -2168,12 +2172,17 @@ function AssignedTicketRow({
       housekeeping={
         // Tracker housekeeping, not intake: at the bottom of the row's Options
         // under "On the tracker", never beside Start.
-        canMerge ? (
-          <MergeButton
-            reference={t.slug}
-            open={merging}
-            onToggle={() => setMerging((v) => !v)}
-          />
+        canMerge || t.url ? (
+          <>
+            <TrackerLink url={t.url} where={t.source_label || t.source} />
+            {canMerge ? (
+              <MergeButton
+                reference={t.slug}
+                open={merging}
+                onToggle={() => setMerging((v) => !v)}
+              />
+            ) : null}
+          </>
         ) : null
       }
       onDrawerClose={() => setMerging(false)}
@@ -2195,8 +2204,8 @@ function AssignedTicketRow({
       }
       actionLabel="Start"
       failPrefix="Start failed"
-      startMenu={(start) =>
-        ticketStartEntries({
+      startMenu={(start, more) => [
+        ...ticketStartEntries({
           plans,
           kinds,
           sourceRoute: sourceRoute?.id || "",
@@ -2205,8 +2214,10 @@ function AssignedTicketRow({
           onIdea: () =>
             void saveTicketAsIdea({ key: rowSkipKey, slug: t.slug, name: t.name, url: t.url }),
           onSkip: () => skipWithUndo(rowSkipKey, t.slug),
-        })
-      }
+        }),
+        // Repo, agent and effort for this start only (I8).
+        moreEntry(more.openOptions),
+      ]}
       workspace={t.workspace}
       onReopen={async () => {
         const title = await reopenIntakeItem({
@@ -2240,33 +2251,18 @@ function AssignedTicketRow({
         try {
           r = await start(false);
         } catch (err) {
-          // The tracker says a teammate is on it: the same card the row's
-          // failure raises (same title + text, so it is drawn once), with the
-          // owner's Override on it.
-          if (claimedBy(err))
-            errorPop("Start failed — " + t.slug, (err as Error).message, [
-              {
-                label: "Override",
-                primary: true,
-                title: "Start it here anyway — the ticket stays assigned to them",
-                run: () =>
-                  void start(true).then(
-                    (ok) => {
-                      refreshInstances();
-                      setTimeout(onStarted, 5000);
-                      toast("Session " + (ok?.title || t.slug) + " — starting, see the sidebar");
-                    },
-                    (e) => errorPop("Start failed — " + t.slug, (e as Error).message || "error")
-                  ),
-              },
-            ]);
+          // The tracker says a teammate is on it: "Maya is on this", asked
+          // once, with Start anyway (the owner's override).
+          const claim = claimedBy(err);
+          if (claim) {
+            askClaim(t, claim, () => start(true), () => setTimeout(onStarted, 5000));
+            throw asked(err);
+          }
           // Never the tracker's raw JSON ("Shortcut API returned 401 …
           // {"message":"Unauthorized"}"): one sentence saying what to fix.
-          if (!claimedBy(err))
-            throw new Error(
-              friendlyStartError(t.source_label || t.source, (err as Error).message || "")
-            );
-          throw err;
+          throw new Error(
+            friendlyStartError(t.source_label || t.source, (err as Error).message || "")
+          );
         }
         // The server already has a provisioning row for it: pull it now
         // instead of leaving the sidebar blank until the next poll.

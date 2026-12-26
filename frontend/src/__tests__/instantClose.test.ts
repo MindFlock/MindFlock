@@ -15,10 +15,12 @@
 /// <reference types="vite/client" />
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Instance } from "../api/types";
-import BULK from "../components/sidebar/BulkBar.tsx?raw";
+import BAR from "../components/sidebar/SelectionBar.tsx?raw";
 import KEYMAP from "../lib/keymap.ts?raw";
 import TABLE from "../lib/sessionActionTable.ts?raw";
 import MOBILE from "../../../backend/web/static/mobile.js?raw";
+/** The selection bar's Close (closeMany), alone. */
+const BULK = BAR.slice(BAR.indexOf("export async function closeMany("), BAR.indexOf("// ---- the bar ----"));
 
 const toast = vi.fn();
 const retractToast = vi.fn();
@@ -381,15 +383,16 @@ describe("the bulk end", () => {
   });
 
   it("the bar removes the rows at the click and chains Undo on the request", () => {
-    expect(BULK).toContain("const before = beginEnd(titles);");
-    expect(BULK).toContain("const request = endMany(kind, titles);");
+    expect(BULK).toContain("const before = beginEnd(list);");
+    expect(BULK).toContain('const request = endMany("close", list);');
     // beginEnd comes before the request is awaited.
-    expect(BULK.indexOf("beginEnd(titles)")).toBeLessThan(BULK.indexOf("await request"));
+    expect(BULK.indexOf("beginEnd(list)")).toBeLessThan(BULK.indexOf("await request"));
     expect(BULK).toContain("request.then(() => reopenClosed(closed))");
     // …and the rows the server refused come back.
     expect(BULK).toContain("endRefused(refused)");
     // One request, not one per session.
-    expect(BULK).not.toContain("titles.map(async");
+    expect(BULK.length).toBeGreaterThan(500);
+    expect(BULK).not.toContain(".map(async");
     expect(BULK).not.toContain("instApi");
   });
 });

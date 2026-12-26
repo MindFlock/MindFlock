@@ -1450,6 +1450,35 @@ def prepare_0_24(sb: Sandbox) -> None:
     write_settings(sb, SETTINGS_0_24)
 
 
+def prepare_move_record(sb: Sandbox) -> None:
+    """The finished move that put docs-search on mac-mini (v1-fleet): this
+    computer's record of it (``placement_moves.json``, core.placement_moves),
+    so Bring back has a move to undo, as after a real move."""
+    now = time.time()
+    mid = "pv0docsmove1"
+    (sb.mf_home / "placement_moves.json").write_text(
+        json.dumps(
+            {
+                "version": 2,
+                "done": {
+                    mid: {
+                        "id": mid,
+                        "title": "docs-search",
+                        "device": "mac-mini",
+                        "auto": True,
+                        "reason": "memory: this computer ran short",
+                        "started": now - 19 * 60,
+                        "state": "done",
+                        "remote_title": "docs-search",
+                        "namespaced": "mac-mini::docs-search",
+                        "finished": now - 18 * 60,
+                    }
+                },
+            }
+        )
+    )
+
+
 def _prepare(*fns: Callable[[Sandbox], None]) -> Callable[[Sandbox], None]:
     def prepare(sb: Sandbox) -> None:
         for fn in fns:
@@ -1957,7 +1986,9 @@ V1_SCENARIOS: Dict[str, Dict[str, Any]] = {
         "routes": ["lead-running", "halted", "waiting", "failed"],
         "reports": ["release-notes"],
         "gh_prs": True,
-        "prepare": _prepare(prepare_accounts, prepare_device_links),
+        "prepare": _prepare(
+            prepare_accounts, prepare_device_links, prepare_move_record
+        ),
         "after": [
             switch_account("orchestrator", "work"),
             put_asleep("api-docs", "idle"),

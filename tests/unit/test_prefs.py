@@ -192,6 +192,11 @@ def test_moving_the_automation_reconciles_the_pipeline(client, monkeypatch):
 
     from backend.web.core import events, fleet, remote, settings_hooks
 
+    # A change an earlier test posted may still wait out its debounce here.
+    if settings_hooks._pipeline_timer is not None:
+        settings_hooks._pipeline_timer.cancel()
+    monkeypatch.setattr(settings_hooks, "_pipeline_timer", None)
+    monkeypatch.setattr(settings_hooks, "_pending_changes", set())
     monkeypatch.setattr(settings_hooks, "PIPELINE_DEBOUNCE", 0.05)
     monkeypatch.setattr(fleet, "in_fleet", lambda: True)
     monkeypatch.setattr(
