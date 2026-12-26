@@ -53,6 +53,8 @@ import { DecisionIcon } from "./DecisionIcons";
 import { alsoSentOf, NoteForm } from "./NoteForm";
 import { yesMenu } from "./kinds/extra";
 import { ShipMessage } from "./kinds/ShipMessage";
+import { FarChip } from "./FarChip";
+import { ReviewBlock } from "./ReviewBlock";
 import "./Decisions.css";
 import "./DecisionCard.css";
 
@@ -81,6 +83,9 @@ export interface DecisionCardProps {
   returned?: string;
   /** Bumped to shake the card once (a key that can't act). */
   shake?: number;
+  /** Bumped when D was pressed for this card (the stack's own keys): a card
+   * to check opens its first file's diff in the card; the view stays. */
+  openFile?: number;
   /** A line the parent says on the card (why a key did nothing). */
   line?: string;
   /** Every fold open (E). Left out: the card keeps it. */
@@ -237,6 +242,8 @@ export type CardKeyAct =
   | { act: "details" }
   | { act: "open" }
   | { act: "cancel" }
+  /** D on a card to check: its first file's diff, in the card. */
+  | { act: "file" }
   | { act: "none" };
 export function cardKeyAct(
   e: { key: string; ctrlKey?: boolean; metaKey?: boolean; altKey?: boolean; shiftKey?: boolean; repeat?: boolean },
@@ -267,6 +274,7 @@ export function cardKeyAct(
     case "open":
       return state.canOpen ? { act: "open" } : null;
     case "diff": {
+      if (face.review?.files?.length) return { act: "file" };
       const diff = face.extras.find((b) => b.run.do === "diff");
       return diff || card.hasDiff ? { act: "press", button: diff || DIFF_PRESS } : null;
     }
@@ -285,7 +293,7 @@ export function cardKeyAct(
 }
 
 /** The answer keys of a focused card (see the header). */
-function useCardKeys(p: DecisionCardProps, f: ReturnType<typeof useOwnForms>, say: (line: string) => void) {
+function useCardKeys(p: DecisionCardProps, f: ReturnType<typeof useOwnForms>, say: (line: string) => void, file?: () => void) {
   return (e: ReactKeyboardEvent<HTMLElement>) => {
     if (p.keys === false || e.defaultPrevented || isEditingTarget(e.target as Element)) return;
     const a = cardKeyAct(e, p.card, p.face, { confirming: !!f.confirming, canOpen: !!p.onOpen });
@@ -297,6 +305,7 @@ function useCardKeys(p: DecisionCardProps, f: ReturnType<typeof useOwnForms>, sa
     else if (a.act === "details") f.toggleDetails();
     else if (a.act === "open") p.onOpen?.();
     else if (a.act === "cancel") f.confirm(false);
+    else if (a.act === "file") file?.();
   };
 }
 
@@ -350,7 +359,18 @@ function FullCard(p: DecisionCardProps) {
   const primary = p.primary !== false;
   const f = useOwnForms(p);
   const [said, setSaid] = useState("");
-  const onKey = useCardKeys(p, f, setSaid);
+  // The file whose diff is open in the review block ("" = none).
+  const [file, setFile] = useState("");
+  const firstFile = face.review?.files?.[0]?.path || "";
+  const toggleFirst = () => setFile((v) => (v === firstFile ? "" : firstFile));
+  const onKey = useCardKeys(p, f, setSaid, toggleFirst);
+  useEffect(() => setFile(""), [card.key]);
+  const fileAt = useRef(p.openFile || 0);
+  useEffect(() => {
+    if ((p.openFile || 0) === fileAt.current) return;
+    fileAt.current = p.openFile || 0;
+    toggleFirst();
+  }, [p.openFile]); // eslint-disable-line react-hooks/exhaustive-deps
   const shakeAt = useRef(p.shake || 0);
   const [shaking, setShaking] = useState(false);
   const [fold, setFold] = useState("");
@@ -371,7 +391,9 @@ function FullCard(p: DecisionCardProps) {
   const asked = (card.prep.question || "").trim();
   const question =
     card.kind === "question" || (card.kind === "permission" && asked && !/^(do you want to|would you like to) proceed\??$/i.test(asked)) ? asked : "";
-  const folds = cardFolds(card);
+  // A card to check says what changed and its checks in its review block:
+  // not again in a fold.
+  const folds = face.review ? cardFolds(card).filter((x) => x.id !== "did" && x.id !== "files") : cardFolds(card);
   const isOpen = (id: string) => f.details || fold === id;
   // A budget's Yes ▾ (its other raises): beside the Yes, not in ⋯ too.
   const yesMore = yesMenu(card, face);
@@ -383,7 +405,7 @@ function FullCard(p: DecisionCardProps) {
       className={
         !yes
           ? btnClass("secondary") + " dc-btn dc-no"
-          : isAnyway(b)
+          : isAnyway(b) || b.careful
             ? btnClass("secondary") + " dc-btn dc-yes dc-approve dc-yes-anyway"
             : primary
               ? btnClass("primary") + " dc-btn dc-yes dc-approve"
@@ -462,6 +484,8 @@ function FullCard(p: DecisionCardProps) {
         </div>
       )}
 
+      {face.review && <ReviewBlock review={face.review} title={card.title} open={file} onOpen={setFile} />}
+
       <div className="dc-folds" role="group" aria-label="More about it">
         {folds.map((x) => (
           <button key={x.id} type="button" className={"dc-fold" + (isOpen(x.id) ? " is-open" : "")} aria-expanded={isOpen(x.id)} onClick={() => setFold((v) => (v === x.id ? "" : x.id))}>
@@ -526,6 +550,7 @@ function FullCard(p: DecisionCardProps) {
           {face.yes && yesMore.length > 0 && <MoreButton items={yesMore} onPress={f.press} who={whoWords(card)} yes />}
         </div>
       )}
+      {face.review && face.yes && !f.steering && !f.confirming && <FarChip review={face.review} cardId={face.servedId || ""} onError={setSaid} />}
       {face.alt && !f.steering && !f.confirming && (
         <p className="dc-alt">
           <button type="button" className="linklike" title={face.alt.effect} onClick={() => f.press(face.alt!)}>
@@ -596,6 +621,7 @@ function CompactCard(p: DecisionCardProps) {
         {yes && !face.rows.length && (
           <span className="dcc-eff" aria-hidden="true">
             {yes.label.replace(/…$/, "")} → {yes.effect}
+            {face.review?.far_rule ? " · " + face.review.far_rule : ""}
           </span>
         )}
         {f.steering ? (
@@ -620,7 +646,7 @@ function CompactCard(p: DecisionCardProps) {
                   <button
                     type="button"
                     className={
-                      isAnyway(yes)
+                      isAnyway(yes) || yes.careful
                         ? btnClass("secondary", "sm") + " dcc-yes dc-yes-anyway"
                         : primary
                           ? btnClass("primary", "sm") + " dcc-yes"

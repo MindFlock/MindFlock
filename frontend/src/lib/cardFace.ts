@@ -41,6 +41,7 @@ import { UNREAD_DONE, UNREAD_FIX, UNREAD_RETRY } from "./stopAsks";
 import { buttonWords, reviewYes, EXTRA_WORDS, ONE_WORDING, type Pair, type WordKind, type WordSet } from "./buttonWords";
 import { CANVAS_BUTTON, canvasFits, EXTRA_TONE, extraFace, extraOpButton, noteFills } from "../components/decisions/kinds/extra";
 import { CAREFUL_LINE, OUTWARD_LINE, type ServerKeys } from "./outwardKeys";
+import type { ServerReview } from "./oneList";
 
 // --- The words -------------------------------------------------------------------
 
@@ -163,6 +164,12 @@ export interface CardFace {
   alt?: FaceButton | null;
   /** Amber: it waits on you. Red: something failed. Green: finished work. */
   tone: FaceTone;
+  /** A card to check, as the server served it (SPEC §6.1.1): what changed,
+   * the checks, the overlap and how far its Yes goes (components/decisions
+   * ReviewBlock, FarChip). Null: no served card (an older server). */
+  review?: ServerReview | null;
+  /** The served card's id (the chip's `POST /api/carry/cards/<id>`). */
+  servedId?: string;
 }
 
 /** How many answers a choice card shows as rows before "More…". */
@@ -325,7 +332,37 @@ export function shiftYes(face: Pick<CardFace, "yes">): FaceButton | null {
 /** The face of `card` in word set `set`. `server`: the server's key flags
  * for it (lib/outwardKeys `serverKeysFor`). Pure. */
 export function cardFace(card: DecisionCard, set: WordSet = "friendly", server: ServerKeys | null = null): CardFace {
-  return guardOutward(withExtras(buildFace(card, set), card), card, server);
+  return withServedReview(guardOutward(withExtras(buildFace(card, set), card), card, server), card, server);
+}
+
+/** A card to check that the server served: its Yes says the server's words
+ * and its press sends them back with how far they said (backend core.carry
+ * check_seen), so the press never goes further than the button read; the
+ * review block and the chip read the same card. A run that stopped half
+ * way gets the server's headline and its "Leave it here". */
+function withServedReview(face: CardFace, card: DecisionCard, server: ServerKeys | null): CardFace {
+  const sc = server?.served;
+  const rv = sc?.review;
+  if (card.kind !== "ready_to_check" || !sc || !rv || !sc.yes || !face.yes) return face;
+  const label = sc.yes.label;
+  const effect = sc.yes.effect;
+  face.yes = {
+    ...face.yes,
+    label,
+    effect,
+    run: { do: "op", op: { op: "verdict", verdict: "looks_good", far: rv.far, words: { label, effect } } },
+    outward: !!sc.yes.outward,
+    careful: !!sc.yes.careful,
+  };
+  if (face.yes.outward || face.yes.careful) face.yes.key = "";
+  else face.yes.key = "Y";
+  if (rv.half) {
+    face.headline = sc.headline || face.headline;
+    if (sc.no) face.no = { label: sc.no.label, effect: sc.no.effect, key: "N", run: { do: "op", op: { op: "dismiss" } } };
+  }
+  face.review = rv;
+  face.servedId = sc.id;
+  return face;
 }
 
 /** What every face gets on top of its kind's (T-165): "Show on the canvas"

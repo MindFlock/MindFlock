@@ -139,7 +139,15 @@ export type DecisionOp =
   /** A route stop. */
   | { op: "flight"; verb: "done" | "skip" | "retry" | "resume" | "skip_paused" | "cancel" | "fix" }
   /** A Ready to check card's verdict (the typed words ride as the note). */
-  | { op: "verdict"; verdict: "looks_good" | "send_back" }
+  | {
+      op: "verdict";
+      verdict: "looks_good" | "send_back";
+      /** A Looks good from the server's card (backend core.carry): how far
+       * its button said it goes and its words. The server does exactly that,
+       * or nothing and says what changed (409 `changed`). */
+      far?: string;
+      words?: { label: string; effect: string };
+    }
   /** Pushed, ready for a PR: open the PR dialog (a further choice). */
   | { op: "make_pr" }
   /** The session isn't up: bring it back the way its own button would

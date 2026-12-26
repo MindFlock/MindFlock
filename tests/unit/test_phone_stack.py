@@ -700,3 +700,97 @@ def test_both_phone_cards_use_the_look_at_rule():
     )
     work = (STACK.parent / "mobile-work.js").read_text()
     assert "st0.lookAtText(c)" in work
+
+
+# --------------------------------------------------------------------------- #
+# T-177: the check card's one button, on the phone
+# --------------------------------------------------------------------------- #
+_OPTIONS = [
+    {"id": "", "label": "mark it reviewed"},
+    {"id": "commit", "label": "commit"},
+    {"id": "push", "label": "commit, push"},
+    {"id": "pr", "label": "commit, push, open PR"},
+    {"id": "merge", "label": "commit, push, open PR, merge when green"},
+]
+
+
+def _check_card(far="pr", options=_OPTIONS):
+    return _card(
+        kind="review",
+        band="to_check",
+        outward=far in ("push", "pr", "merge"),
+        yes={
+            "label": "Looks good: commit, push, open PR",
+            "effect": "Pushes feat/x and opens a PR into main",
+            "op": "yes",
+            "outward": True,
+        },
+        review={
+            "checks": [{"name": "Its tests", "passed": True}],
+            "far": far,
+            "far_rule": "acme-api's rule",
+            "far_options": options,
+        },
+    )
+
+
+def test_the_phone_says_how_far_the_check_card_goes_in_the_servers_words():
+    card = json.dumps(_check_card())
+    got = stack(
+        f"[S.farLine({card}, false), S.farLine({card}, true), S.farLine({json.dumps(_card())}, false),"
+        f" S.farLine({json.dumps(_check_card(options=[]))}, false)]"
+    )
+    assert got == [
+        {"words": "commit, push, open PR", "rule": "acme-api's rule", "pick": True},
+        # A phone that may only answer reads it, and can't change it.
+        {"words": "commit, push, open PR", "rule": "acme-api's rule", "pick": False},
+        None,
+        # A card whose ends can't change (closed session, the rest of a run).
+        {"words": "commit, push, open PR", "rule": "acme-api's rule", "pick": False},
+    ]
+
+
+def test_the_phones_yes_sends_how_far_it_said_and_its_words():
+    card = json.dumps(_check_card())
+    got = stack(
+        f"[S.seenBody({card}, 'yes'), S.seenBody({card}, 'no'), S.seenBody({json.dumps(_card())}, 'yes')]"
+    )
+    assert got == [
+        {
+            "far": "pr",
+            "words": {
+                "label": "Looks good: commit, push, open PR",
+                "effect": "Pushes feat/x and opens a PR into main",
+            },
+        },
+        {},
+        {},
+    ]
+
+
+def test_the_phone_says_a_running_check_and_reads_the_card_again_after_a_changed_reach():
+    got = stack(
+        "[S.checksLine({checks: [{name: 'a', passed: true}, {name: \"An agent's review\", passed: null, running: true}]}),"
+        ' S.checksLine({checks: [{name: "An agent\'s review", passed: null, running: true}]})]'
+    )
+    assert got == [
+        {"text": "1 passed \u00b7 1 still running", "bad": False, "running": True},
+        {"text": "Its check is still running", "bad": False, "running": True},
+    ]
+    src = STACK.read_text()
+    assert (
+        'if (res.status === 409 && (j.code === "changed" || j.code === "say_far")) read();'
+        in src
+    )
+    # The chip changes this card only, never the project's rule.
+    assert '"/api/carry/cards/"' in src and "/api/carry/rules" not in src
+
+
+def test_the_phones_words_for_each_end_are_the_servers():
+    from backend.web.core import carry
+
+    got = stack(
+        "['', 'commit', 'push', 'pr', 'merge'].map(function (f) {"
+        " return S.farLine({kind: 'review', yes: {op: 'yes'}, review: {far: f, far_options: []}}, false).words; })"
+    )
+    assert got == [carry.FAR_WORDS[f] for f in ("", "commit", "push", "pr", "merge")]

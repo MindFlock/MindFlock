@@ -38,6 +38,8 @@ const ALLOWED: Record<string, string> = {
   "dc-session": "the deck card's session name, a link to it",
   "dc-row": "a choice card's answer: a whole row with its key, the first one filled",
   "dc-fold": "a decision card's fold title: opens that fold",
+  "dcr-file": "a check card's changed file, a whole row: opens its diff in the card",
+  "dc-far-chip": "the check card's How far it goes chip: opens its five ends",
   "dc-q-btn": "a row of the Needs you queue: shows that card",
   "cd-row": "a Couldn't do row: the whole row picks it",
   "rv-row": "a Ready to check row: the whole row picks it",

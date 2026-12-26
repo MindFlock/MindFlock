@@ -4634,6 +4634,17 @@ html.v1 .v1s-qbtn {
 }
 html.v1 .v1s-qbtn:active { background: var(--press); }
 html.v1 .v1s-computer { margin: 0; font-size: 13px; line-height: 1.4; color: var(--muted); }
+/* A card to check: how far its one button goes, and the chip that changes it
+   for this card only (T-177). */
+html.v1 .v1s-far { margin: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 4px; font-size: 13px; line-height: 1.4; color: var(--muted); }
+html.v1 .v1s-far b { color: var(--text); font-weight: var(--fw-semibold); }
+html.v1 .v1s-far-chip {
+  display: inline-flex; align-items: center; gap: 4px;
+  min-height: 32px; padding: 0 10px;
+  border: 1px solid var(--border); border-radius: var(--r6); background: var(--panel-2);
+  color: var(--text); font: inherit; font-weight: var(--fw-semibold);
+}
+html.v1 .v1s-sh-row-btn.v1s-on { font-weight: var(--fw-semibold); color: var(--accent-text, var(--text)); }
 html.v1 .v1s-hint { margin: 0; font-size: 11.5px; line-height: 1.4; color: var(--muted); text-align: center; }
 html.v1 .v1s-say { margin: 0; font-size: 13px; line-height: 1.4; color: var(--text); text-align: center; }
 html.v1 .v1s-stamp {
