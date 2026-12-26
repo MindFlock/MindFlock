@@ -746,21 +746,54 @@ def test_k_the_corner_card_takes_no_key_until_you_go_to_it(fleet, surface):
     on screen shows in the corner without focus; Y and N go to your pane, not
     to the card; it never shows over Needs you or at 390 px."""
     page = surface("desk", "")
-    _one_calm_pane(page)
+    pane = _one_calm_pane(page)
     corner = page.locator("aside.corner-card")
     expect(corner).to_be_visible(timeout=15_000)
-    expect(corner).to_have_attribute("data-armed", "false")
-    expect(corner.locator(".corner-foot")).to_contain_text(
-        "Your typing stays where it was"
-    )
-    assert not page.evaluate(
-        "() => !!document.activeElement.closest('aside.corner-card')"
-    )
-    n = fleet.decisions()["count"]
-    page.keyboard.type("yn")
-    time.sleep(1.0)
-    assert fleet.decisions()["count"] == n, "Y or N answered a card nobody went to"
-    expect(corner).to_have_attribute("data-armed", "false")
+    # Put every corner card away (Later), so the next one comes up while
+    # the keyboard is in the pane: a new ask, worker-api's.
+    for _ in range(8):
+        if not corner.count():
+            break
+        corner.locator("button.corner-later").click()
+        time.sleep(0.3)
+    expect(corner).to_have_count(0)
+    pane.locator(".xterm, .term, [class*=terminal]").first.click()
+    roles = json.loads(fleet.roles_path.read_text())
+    calm = dict(roles.get("worker-api") or {})
+    roles["worker-api"] = {
+        **calm,
+        "screen": "ask",
+        "ask": {"tool": "Bash command", "command": "rm -rf tmp/cache"},
+    }
+    fleet.set_roles(roles)
+    try:
+        # The new ask, or a card put away earlier whose question changed:
+        # either way it came up while the keyboard was in the pane.
+        expect(corner).to_be_visible(timeout=20_000)
+        expect(corner).to_have_attribute("data-armed", "false")
+        expect(corner.locator(".corner-foot")).to_contain_text(
+            "Your typing stays where it was"
+        )
+        time.sleep(0.6)  # past the card's guard: a key now would answer it
+        assert not page.evaluate(
+            "() => !!document.activeElement.closest('aside.corner-card')"
+        ), "the corner card took the keyboard when it came up"
+        n = fleet.decisions()["count"]
+        page.keyboard.type("yn")
+        time.sleep(1.0)
+        assert fleet.decisions()["count"] == n, "Y or N answered a card nobody went to"
+        expect(corner).to_have_attribute("data-armed", "false")
+    finally:
+        roles["worker-api"] = calm
+        fleet.set_roles(roles)
+        wait_for(
+            lambda: not any(
+                (c.get("session") or {}).get("title") == "worker-api"
+                for c in fleet.decisions()["cards"]
+            ),
+            30,
+            what="worker-api's ask to go",
+        )
     expect(
         page.locator(".modal, .ui-dlg, [role=dialog][aria-modal=true]")
     ).to_have_count(0)
@@ -784,12 +817,14 @@ def test_k_alt_a_with_no_corner_card_puts_no_yes_under_the_keyboard(fleet, surfa
     it must not move the keyboard onto a Yes button in a pop-up."""
     page = surface("desk", "")
     expect(page.locator("section.pane").first).to_be_visible(timeout=15_000)
-    # The test before chose 1 pane, and the choice is kept: back to Auto,
-    # which puts every ask of this fleet on screen.
+    # The test before chose 1 pane, and the choice is kept: 6 panes put every
+    # ask of this fleet on screen (Auto's 4 may show the lead, not its worker).
     page.locator("#panes-btn").click()
-    page.locator("[role^=menuitem]:has-text('Auto')").first.click()
+    page.locator("[role^=menuitem]").filter(
+        has_text=re.compile(r"^\s*6\b")
+    ).first.click()
     expect(page.locator("section.pane:not(.missing-pane)")).to_have_count(
-        4, timeout=10_000
+        6, timeout=10_000
     )
     time.sleep(0.6)
     if page.locator("aside.corner-card").count():
