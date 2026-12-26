@@ -58,7 +58,7 @@ beforeEach(() => {
   toast.mockReset();
   api.mockReset();
   instApi.mockReset();
-  useUi.setState({ bulkSelected: new Set(), bulkAnchor: null, bulkMode: false, railOrder: [] });
+  useUi.setState({ bulkSelected: new Set(), bulkAnchor: null, bulkMode: false, railOrder: [], hidden: new Set() });
   queryClient.setQueryData(["instances"], []);
 });
 
@@ -278,6 +278,121 @@ describe("Close for several", () => {
   });
 });
 
+// ---- ⋯ › Hide, Delete missing…, Delete… ----------------------------------------
+
+describe("⋯ for several: Hide, Delete missing…, Delete…", () => {
+  const ap = (apply: string[], skip: Array<[string, string, string]> = []) => ({ apply, skip: skip.map(([title, one, many]) => ({ title, one, many })) });
+  const noop = { hide: () => {}, missing: () => {}, delete: () => {} };
+
+  it("lists Hide first, a hairline, Delete missing… only when a folder is gone, then Delete…; no entry has a key", () => {
+    const withMissing = SB.moreEntries(3, { hide: ap(["a", "b", "c"]), missing: ap(["b"], [["a", "x", "y"]]) }, noop);
+    expect(withMissing.map((e) => ("label" in e ? e.label : "—"))).toEqual(["Hide", "—", "Delete missing…", "Delete…"]);
+    const without = SB.moreEntries(3, { hide: ap(["a", "b", "c"]), missing: ap([]) }, noop);
+    expect(without.map((e) => ("label" in e ? e.label : "—"))).toEqual(["Hide", "—", "Delete…"]);
+    for (const e of withMissing) if (e.kind !== "group") expect(e.shortcut).toBeUndefined();
+    // Hide is the menu's first focus (its default), never a Delete; both deletes are red.
+    const items = withMissing.filter((e) => "label" in e) as Array<{ label: string; danger?: boolean }>;
+    expect(items[0].label).toBe("Hide");
+    expect(items[0].danger).toBeFalsy();
+    expect(items.filter((i) => i.danger).map((i) => i.label)).toEqual(["Delete missing…", "Delete…"]);
+  });
+
+  it("each entry says how many it applies to and which it skips, and why", () => {
+    const hide = SB.hideApplies([row("a"), row("b"), row("c")], new Set(["c"]));
+    const missing = SB.missingApplies([row("a", { workspace_missing: true }), row("b"), row("c")]);
+    const tips = SB.moreTips(3, { hide, missing });
+    expect(tips.hide).toBe("Hides the panes of 2 of them from Terminals; they keep running · Undo · c is already hidden");
+    expect(SB.moreTips(1, { hide: SB.hideApplies([row("a")], new Set()), missing: SB.missingApplies([row("a")]) }).hide).toBe(
+      "Hides its pane from Terminals; it keeps running · Undo",
+    );
+    expect(tips.missing).toBe("Removes 1 of them from the list: its folder is gone (asks first) · b and c still have their folders");
+    expect(tips.delete).toBe("Deletes all 3: their folders and branches go, uncommitted changes included (asks first)");
+    const allHidden = SB.hideApplies([row("a"), row("b")], new Set(["a", "b"]));
+    expect(SB.moreTips(2, { hide: allHidden, missing: SB.missingApplies([row("a"), row("b")]) }).hide).toBe(
+      "All of them are hidden already: 2 are already hidden",
+    );
+    const entries = SB.moreEntries(2, { hide: allHidden, missing: ap([]) }, noop);
+    expect((entries[0] as { disabled?: string }).disabled).toBe("hidden already");
+  });
+
+  it("Hide hides the ones it applies to, with one Undo that shows them all again", () => {
+    useUi.setState({ hidden: new Set(["c"]), bulkSelected: new Set(["a", "b", "c"]), bulkMode: true });
+    SB.hideMany(SB.hideApplies([row("a"), row("b"), row("c")], useUi.getState().hidden), 3);
+    expect([...useUi.getState().hidden].sort()).toEqual(["a", "b", "c"]);
+    expect(useUi.getState().bulkSelected.has("a")).toBe(false);
+    const [msg, opts] = toast.mock.calls[0];
+    expect(msg).toBe("Hid 2 sessions");
+    expect(opts.action.label).toBe("Undo");
+    expect(opts.title).toBe("Hid 2 of them · c is already hidden");
+    opts.action.onClick();
+    expect([...useUi.getState().hidden]).toEqual(["c"]);
+  });
+
+  it("Delete: the rows go at the click, one request that wipes and scrubs, and no Undo", async () => {
+    queryClient.setQueryData(["instances"], [row("d1"), row("d2"), row("keep")]);
+    useUi.setState({ bulkSelected: new Set(["d1", "d2"]), bulkMode: true });
+    let answer!: (v: unknown) => void;
+    api.mockImplementation((path: string) => (path === "/api/instances/end" ? new Promise((r) => (answer = r)) : Promise.resolve([])));
+    const done = SB.deleteMany("delete", ["d1", "d2"]);
+    expect((queryClient.getQueryData<Instance[]>(["instances"]) || []).map((i) => i.title)).toEqual(["keep"]);
+    const calls = api.mock.calls.filter((c) => c[0] === "/api/instances/end");
+    expect(calls).toHaveLength(1);
+    expect(calls[0][1].json).toEqual({ titles: ["d1", "d2"], wipe: true, scrub: true });
+    expect(toast.mock.calls[0][0]).toBe("Deleted 2 sessions");
+    expect(toast.mock.calls[0][1]?.action).toBeUndefined();
+    answer({ ok: true, ended: ["d1", "d2"].map((t) => ({ title: t, wiped: true, children: [] })), in_use: {}, failed: {} });
+    await done;
+  });
+
+  it("Delete missing… drops only the ones whose folder is gone, keeping branches (no scrub)", async () => {
+    queryClient.setQueryData(["instances"], [row("gone", { workspace_missing: true }), row("here")]);
+    api.mockImplementation((path: string) =>
+      path === "/api/instances/end" ? Promise.resolve({ ok: true, ended: [{ title: "gone", wiped: true, children: [] }], in_use: {}, failed: {} }) : Promise.resolve([]),
+    );
+    await SB.deleteMany("cleanmissing", SB.missingApplies([row("gone", { workspace_missing: true }), row("here")]).apply);
+    const calls = api.mock.calls.filter((c) => c[0] === "/api/instances/end");
+    expect(calls[0][1].json).toEqual({ titles: ["gone"], wipe: true, scrub: false });
+  });
+
+  it("Delete's question names uncommitted and unmerged work; in place loses neither", () => {
+    const rows = [
+      row("dirty", { diff_stat: { files: 1, additions: 1, deletions: 0, uncommitted: { files: 2, additions: 1, deletions: 0 } } } as Partial<Instance>),
+      row("local", { stage: "committed" } as Partial<Instance>),
+      row("open", { stage: "pr", pr_merged: false } as Partial<Instance>),
+      row("landed", { stage: "pushed", pr_merged: true } as Partial<Instance>),
+      row("here", { in_place: true, stage: "committed" } as Partial<Instance>),
+      row("both", { stage: "committed", diff_stat: { files: 1, additions: 1, deletions: 0, uncommitted: { files: 1, additions: 1, deletions: 0 } } } as Partial<Instance>),
+    ];
+    expect(SB.deleteRisks(rows)).toEqual([
+      "dirty has 2 files nobody committed",
+      "local has commits that were never pushed: they go with its branch",
+      "open has work that is not merged yet (the pushed copy stays)",
+      "both has 1 file nobody committed and commits that were never pushed: they go with its branch",
+    ]);
+  });
+
+  it("asks with 0.24's words, Keep it focused; Delete never gets a key and is never the default", () => {
+    const src = code("components/sidebar/SelectionBar.tsx");
+    const q = src.slice(src.indexOf('{panel === "delete" && ('));
+    const ask = q.slice(0, q.indexOf("</>"));
+    expect(ask).toContain('title={"Delete " + sessionsWord(n) + "?"}');
+    expect(ask).toContain("{deleteManyConfirmText(rows)}");
+    expect(ask).toContain("deleteRisks(rows)");
+    const conf = q.slice(0, q.indexOf("/>\n      )}"));
+    expect(conf).toContain("destructive");
+    expect(conf).toContain("initialFocus={KEEP_FOCUS}");
+    const missing = src.slice(src.indexOf('{panel === "cleanmissing" &&'));
+    expect(missing.slice(0, missing.indexOf("/>\n      )}"))).toContain("initialFocus={KEEP_FOCUS}");
+    expect(src).toContain('document.querySelectorAll<HTMLElement>(".ui-confirm .ui-dlg-cancel")');
+    // Only the menu or its question start a Delete: no key handler, no shortcut.
+    expect(src).not.toMatch(/addEventListener\("keydown"/);
+    expect(src).not.toMatch(/label: "Delete…"[^}]*shortcut/);
+    // The menu opens on its first entry (Hide): no initialFocus of its own.
+    const menu = src.slice(src.indexOf("{more.open && ("));
+    expect(menu.slice(0, menu.indexOf("/>"))).not.toContain("initialFocus");
+  });
+});
+
 // ---- the bar itself ----------------------------------------------------------
 
 describe("the bar", () => {
@@ -303,11 +418,16 @@ describe("the bar", () => {
       createElement(QueryClientProvider, { client: queryClient }, createElement(SB.SelectionBarView, { rows, instances: rows, folded: null })),
     );
     expect(html).toContain("3 selected");
-    const order = ["Message…", "Sleep", "Wake", "Pause", "Move to", "Put on a route", "Close", "Esc clears"].map((w) => html.indexOf(w));
+    const order = ["Message…", "Sleep", "Wake", "Pause", "Move to", "Put on a route", 'id="selbar-close"', 'id="selbar-more"', "Esc clears"].map((w) => html.indexOf(w));
     for (const at of order) expect(at).toBeGreaterThan(-1);
     expect([...order].sort((x, y) => x - y)).toEqual(order);
     // Wake applies to none: greyed (still showing why).
     expect(html).toMatch(/id="selbar-wake"[^>]*aria-disabled="true"/);
+    // ⋯ after Close: the shared menu, not buttons; no Delete on the bar itself.
+    expect(html).toMatch(/id="selbar-more"[^>]*aria-haspopup="menu"/);
+    expect(html).not.toContain('<span class="mf-bar-label">Delete');
+    expect(html).not.toContain('<span class="mf-bar-label">Hide');
+    expect(html).toContain("More for the 3 sessions: Hide, Delete…");
   });
 
   it("lives in the lower bar's middle on Terminals and a session's page", () => {

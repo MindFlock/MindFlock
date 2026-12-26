@@ -123,6 +123,14 @@ describe("the selection bar", () => {
     expect(has(HEAD, "if (useUi.getState().openDialog) return;")).toBe(true);
   });
 
+  it("asks before Delete missing", () => {
+    // The ⋯ menu only opens the question; the question runs it.
+    expect(has(BAR, 'missing: () => setPanel("cleanmissing"),')).toBe(true);
+    expect(BAR).not.toContain('missing: () => void deleteMany("cleanmissing"');
+    expect(BAR).toContain(" whose folder is gone?");
+    expect(has(BAR, 'void deleteMany("cleanmissing", missingTitles);')).toBe(true);
+  });
+
   it("asks Delete with the row's wording: uncommitted work goes, in-place keeps its folder", () => {
     expect(deleteManyConfirmText([{ branch: "me/x" }])).toBe(deleteConfirmText({ branch: "me/x" }));
     expect(deleteManyConfirmText([{}, {}])).toBe(
@@ -133,6 +141,9 @@ describe("the selection bar", () => {
       "Removes these sessions. Their folders and branches stay as they are; Close keeps them to reopen."
     );
     expect(BAR).not.toContain("session(s)");
+    // The bar's Delete question says exactly these words for the picked rows.
+    expect(has(BAR, "{deleteManyConfirmText(rows)}")).toBe(true);
+    expect(BAR).not.toContain("Removes their worktrees and branches.`");
   });
 
   it("names each failure with its reason, shortened", () => {

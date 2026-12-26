@@ -214,8 +214,10 @@ describe("#33 undo and confirm wording", () => {
     expect(opts.onClick).toBeUndefined();
     opts.action.onClick();
     expect(useUi.getState().hidden.has("h")).toBe(false);
-    // Hide is one session's (the selection bar has no Hide: SPEC §5.2.1).
-    expect(code("components/sidebar/SelectionBar.tsx")).not.toContain("click to undo");
+    // The selection bar's ⋯ › Hide for several: the same real Undo button.
+    const bar = code("components/sidebar/SelectionBar.tsx");
+    expect(bar).toContain('toast("Hid " + sessionsWord(hid.length), {');
+    expect(bar).not.toContain("click to undo");
   });
 
   it("a deleted saved prompt can be undone, back where it was", () => {
