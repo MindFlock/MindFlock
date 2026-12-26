@@ -39,6 +39,14 @@ const SOURCES = import.meta.glob(["../components/**/*.tsx", "../App.tsx"], {
 }) as Record<string, string>;
 const ALL_SRC = Object.values(SOURCES);
 
+type FS = { readFileSync(p: string, enc: string): string };
+const fs = (await import(/* @vite-ignore */ "node:" + "fs")) as FS;
+const REGISTRY_ROWS = new Set<string>(
+  JSON.parse(fs.readFileSync(new URL("../../../docs/schemas/settings.registry.json", import.meta.url).pathname, "utf8"))
+    .settings.filter((d: { file_only: boolean }) => !d.file_only)
+    .map((d: { id: string }) => d.id),
+);
+
 const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 /** Whether a component renders this hook: an id or class as a string token,
@@ -63,6 +71,9 @@ function hookExists(h: { kind: "id" | "class" | "attr"; name: string; value?: st
   }
   if (h.kind === "class") return ALL_SRC.some((s) => new RegExp(`["'\\s]${esc(h.name)}["'\\s]`).test(s));
   const v = h.value ?? "";
+  // A registry row's id is its key, dotted ([id="engine.enabled"]), drawn by
+  // RegistryCard from the registry: it exists when the registry places it.
+  if (h.name === "id" && v.includes(".")) return REGISTRY_ROWS.has(v);
   return ALL_SRC.some(
     (s) => s.includes(`${h.name}="${v}"`) || (s.includes(`${h.name}=`) && new RegExp(`["']${esc(v)}["']`).test(s))
   );
@@ -252,8 +263,9 @@ describe("the pop-up", () => {
     expect(APP_SRC).toContain("<AskHelp />");
   });
 
-  it("is a palette command, not for a guest; the Help menu keeps SPEC §5.7's rows only", () => {
-    expect(HELP_MENU_SRC).not.toContain("Ask how something works…");
+  it("is a palette command and ? Help's first row (SPEC §12.2 S52), never for a guest", () => {
+    expect(HELP_MENU_SRC).toContain('...(s.guest ? [] : [{ id: "ask", label: "Ask how something works…", icon: "help" as const, onSelect: a.ask }]),');
+    expect(HELP_MENU_SRC).toContain("ask: () => openAskHelp(),");
     expect(PALETTE_SRC).toMatch(/if \(!config\?\.guest\)\s*acts\.push\(\{\s*label: "Ask how something works…"/);
   });
 });

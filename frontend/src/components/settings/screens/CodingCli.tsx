@@ -50,7 +50,7 @@ import { Card } from "../../ui/Card";
 import { Field } from "../../ui/Field";
 import { Row } from "../../ui/Row";
 import { SettingNumberRow, SwitchRow } from "../rows";
-import { openIntakeAt } from "./SetInIntake";
+import { openSettingRow } from "../../../lib/settingsSearch";
 import "./agents.css";
 
 /** The flags field's example, per agent: a harmless flag that agent really
@@ -473,8 +473,8 @@ function HowSessionsStart({ gotoScreen }: { gotoScreen(name: string): void }) {
               label="Ticket sessions at once"
               help="Auto-started ticket sessions have a limit of their own"
             >
-              <Button size="sm" variant="quiet" data-open-intake="autostart" onClick={() => openIntakeAt("autostart", "#ik-max-sessions-row")}>
-                Edit in Incoming ›
+              <Button size="sm" variant="quiet" data-goto-screen="new-work" onClick={() => openSettingRow("new-work", "engine.max_sessions")}>
+                Ticket sessions ›
               </Button>
             </Row>
             <Row id="coding-workers-limits" label="Workers' limits" help="Sessions an agent starts have their own limits">
@@ -575,6 +575,7 @@ export function AgentFlagsField({ provider, skip = "" }: { provider: string; ski
   return (
     <Row
       id={id}
+      setting="coding_cli.default_launch_args"
       className="set-agent-flags"
       label="Extra flags"
       help={

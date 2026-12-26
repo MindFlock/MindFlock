@@ -539,6 +539,7 @@ export function VoiceSectionView({
       </Card>
       <Card id="voice-approve-card" title="Approve by voice">
         <Row
+          setting="voice.approve_dialogs"
           id="voice-approve-row"
           label="Approve dialogs by voice"
           help="A spoken yes or no answers a permission dialog after it is read aloud"
@@ -647,7 +648,7 @@ export function MicPrefs() {
         ),
       }}
     >
-      <Row id="voice-replies-row" label="Read replies aloud" help="Off by default here. A question read out opens the mic">
+      <Row id="voice-replies-row" setting="browser.mic_replies" label="Read replies aloud" help="Off by default here. A question read out opens the mic">
         <span id="voice-replies">
           <Picker
             value={prefs.replies}
@@ -1174,7 +1175,7 @@ function LiveWordsRow({ model, view }: { model: SettingsModel; view: VoiceView |
   if (!line) return null;
   if (accurateOff(view, model.get("voice", "stt_final"))) {
     return (
-      <Row id="voice-accurate-off" label={line} help={ACCURATE_OFF_LINE}>
+      <Row id="voice-accurate-off" setting="voice.stt_final" label={line} help={ACCURATE_OFF_LINE}>
         <Button size="sm" id="voice-accurate-on-btn" disabled={view?.configure_allowed === false} onClick={() => void model.saveField("voice", "stt_final", "")}>
           {ACCURATE_ON_LABEL}
         </Button>
@@ -1316,7 +1317,7 @@ function AssistantCard({ model, view }: { model: SettingsModel; view: VoiceView 
   };
   return (
     <Card id="voice-assistant" title="Assistant" sub="Start a phrase with “MindFlock, …” to switch views, open things or change a setting">
-      <Row id="voice-assistant-talk-row" label="How much it talks" help={TALK_CHOICES.find((c) => c.value === talk)?.hint}>
+      <Row id="voice-assistant-talk-row" setting="voice.assistant_talk" label="How much it talks" help={TALK_CHOICES.find((c) => c.value === talk)?.hint}>
         <span id="voice-assistant-talk" data-group="voice" data-field="assistant_talk">
           <Segment
             value={talk}

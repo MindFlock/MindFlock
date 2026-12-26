@@ -95,6 +95,7 @@ function WorkersRows() {
   return (
     <>
       <Row
+        setting="general.workers_decide"
         id="orch-workers-decide"
         className="workers-decide-row"
         label={
@@ -170,6 +171,7 @@ function AutoCloseRows() {
   return (
     <>
       <Row
+        setting="general.auto_close_children"
         id="orch-auto-close"
         label={
           <>
@@ -276,6 +278,7 @@ function AgentMcpRows() {
       : "Claude and Codex";
   return (
     <Row
+      setting="general.agent_mcp"
       id="orch-allow-workers"
       className="agent-mcp-row"
       chips={envOff ? ["Set by environment"] : undefined}
@@ -311,6 +314,7 @@ function AgentMcpScopeRow() {
   const value = typeof raw === "string" ? raw : "";
   return (
     <Row
+      setting="general.agent_mcp_scope"
       id="orch-agent-mcp-scope"
       label={
         <>

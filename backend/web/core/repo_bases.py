@@ -2,7 +2,7 @@
 
 ``GET /api/repos/bases`` answers, per repository MindFlock knows about (the
 ones live sessions work in, the configured ``repository.url``, and any with a
-``repository.repo_branches`` row), the base branch new sessions fork from and
+``repository.repo_branches`` or ``repo_routes`` row), the base branch new sessions fork from and
 the branch Open PR targets — each with WHY, from :mod:`backend.repo_base`:
 ``"main · the repository's default"``, ``"staging · your setting"``, and the
 note when a flat setting was passed over because that repository lacks it.
@@ -64,7 +64,11 @@ def _known(engine, settings) -> Dict[str, str]:
     url = str(getattr(settings.repository, "url", "") or "").strip()
     if url:
         out.setdefault(repo_slug_for(url) or url, url)
-    for slug in (settings.repository.repo_branches or {}).keys():
+    # A project with a page of its own (branches or a default route set
+    # there) stays in the list even when no session works in it today.
+    own = list((settings.repository.repo_branches or {}).keys())
+    own += list((getattr(settings.repository, "repo_routes", None) or {}).keys())
+    for slug in own:
         if len(out) >= MAX_REPOS:
             break
         if not any(k.lower() == str(slug).lower() for k in out):

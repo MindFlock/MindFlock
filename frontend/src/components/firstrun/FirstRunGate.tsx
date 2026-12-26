@@ -22,6 +22,7 @@ import { api } from "../../api/client";
 import type { SetupStatus } from "../../api/types";
 import { takeFirstRunHandoff } from "../../lib/firstRunHandoff";
 import FirstRun from "./FirstRun";
+import { useJoinHold } from "./JoinFlock";
 import { firstRunDue, type FirstRunPlace, type FirstRunStep } from "../../lib/onboarding";
 import { firstPrefsPull } from "../../lib/prefsSync";
 import { queryClient, useConfig, useDoctor, useInstances } from "../../state/queries";
@@ -103,7 +104,10 @@ export function FirstRunGate() {
     guest: !!config?.guest,
   });
   const [closed, setClosed] = useState<FirstRunExit | null>(null);
-  const open = due === true && closed === null;
+  // Join your flock holds the card while it is on screen: joining brings the
+  // other computer's sessions, which would end the first run mid-join.
+  const holding = useJoinHold();
+  const open = (due === true || holding) && closed === null;
   // The desktop app's own step 1 ran before this page existed (T-081): open
   // on its step, or not at all after its Skip setup.
   const [handoff] = useState(() => takeFirstRunHandoff());

@@ -117,6 +117,7 @@ import type { FlightRow } from "../../lib/flights";
 import { agentName } from "../../lib/agentNames";
 import { rowAria, rowStatus } from "./rowStatus";
 import { useRowCard } from "./RowCard";
+import { rowLinks, type RowLinkId } from "./rowLinks";
 import { useRowItem } from "../../lib/experiments";
 
 /** While Alt is held the rows show their 1–9 index (SPEC §5.2: off the
@@ -1102,6 +1103,65 @@ export const SidebarRow = memo(function SidebarRow({
     ss.uncommitted
   );
 
+  // Line 2's links (./rowLinks, SPEC §12.2 S36): the chip's action where
+  // the eye already is; the hover card keeps the chip.
+  const l2Links = rowLinks({
+    ending: !!ending,
+    waiting: !!ss.waiting,
+    lead: !!lchip,
+    parentChip: pchip ? { kind: pchip.kind, label: pchip.label } : null,
+    agentBlocked: !!noAgent,
+    startFailed: !!ss.startFailed,
+    held: !!ss.held,
+    restartable: ss.state === "offline" && !!ss.restartable,
+    restartLabel: ss.restartLabel,
+    sleeping: !!inst.sleeping,
+    uncommitted: !!ss.uncommitted,
+    paused,
+    pending,
+    missing,
+    remote: !!inst.device,
+  });
+  const runL2 = (id: RowLinkId, e: MouseEvent) =>
+    act(() => {
+      if (id === "start-anyway") return void startWaiting(title);
+      if (id === "stop-waiting") return void cancelWaiting(title, !!wait?.creates);
+      if (id === "wrap-up") return void pasteWrapup(title);
+      if (id === "start-failed") return openAtKebab(e.detail === 0);
+      if (id === "restart") return void (ss.held ? startSession(title) : reviveSession(title));
+      if (id === "wake") return void wakeSession(title);
+      if (id === "commit") return commitSession(title);
+      if (id === "carry-on") return void carryOn(title);
+    }, e);
+  const l2LinkEls =
+    l2Links.length || (noAgent && !ending && !(ss.waiting && !inst.device) && !lchip && !pchip) ? (
+      <span className="row-l2-links">
+        {noAgent && !l2Links.length ? (
+          <>
+            <span aria-hidden="true">{"\u00b7"}</span>
+            <AgentBlockedChip block={noAgent} title={title} className="row-l2-link" hint={ss.hint} />
+          </>
+        ) : (
+          l2Links.map((l) => (
+            <span key={l.id} className="row-l2-link-wrap">
+              <span aria-hidden="true">{"\u00b7"}</span>
+              <button
+                type="button"
+                className="row-l2-link"
+                data-link={l.id}
+                title={l.title}
+                onMouseDown={(e) => e.stopPropagation()}
+                onDoubleClick={(e) => e.stopPropagation()}
+                onClick={(e) => void runL2(l.id, e)}
+              >
+                {l.label}
+              </button>
+            </span>
+          ))
+        )}
+      </span>
+    ) : null;
+
   return (
     <>
       <li
@@ -1460,6 +1520,7 @@ export const SidebarRow = memo(function SidebarRow({
             ) : (
               <TaskLine inst={inst} />
             )}
+            {!editing && !moveLine && !closing && !arriving && l2LinkEls}
             {!editing && !moveLine && <ComeBackLink inst={inst} />}
             {!editing && !moveLine && <Since place={place} />}
           </div>

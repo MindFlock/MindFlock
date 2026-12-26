@@ -4959,6 +4959,539 @@ button.mf-agents-row:focus-visible {
   color: var(--muted);
   white-space: nowrap;
 }
+/* ui/Dialog, ui/Confirm, ui/Toast, ui/Sheet (SPEC §4.7). Tokens only: every
+   size, colour and radius comes from styles/tokens.css. Floats rise 4 px over
+   120 ms (SPEC §4.4); prefers-reduced-motion drops every movement.
+
+   Stacking: the dialog and sheet layers (800) draw over every older .modal
+   (60–70) and under the folder picker window (900) a dialog can open, and the
+   toasts (1000) draw over all of them. */
+
+/* ---- Dialog ------------------------------------------------------------ */
+
+/* The dialog body's 20 px (SPEC §4.7) and the toast's 10 px, built from
+   the 4 px grid. */
+.ui-dlg-layer,
+.ui-toasts {
+  --dlg-pad: calc(var(--s4) + var(--s1));
+  --toast-pad: calc(var(--s2) + var(--s1) / 2);
+}
+
+.ui-dlg-layer,
+.ui-sheet-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 800;
+}
+
+.ui-dlg-layer {
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding: 12vh var(--s4) var(--s4);
+  box-sizing: border-box;
+}
+
+.ui-dlg-scrim {
+  position: absolute;
+  inset: 0;
+  background: var(--scrim);
+  backdrop-filter: blur(var(--scrim-blur));
+  animation: ui-dlg-fade 120ms ease-out;
+}
+
+.ui-dlg {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  max-width: 100%;
+  max-height: calc(100vh - 12vh - var(--s6));
+  background: var(--dialog);
+  color: var(--text);
+  border: 1px solid var(--hair);
+  border-radius: var(--r12);
+  box-shadow: var(--shadow-float);
+  font-size: var(--fs-md);
+  line-height: var(--lh);
+  animation: ui-rise 120ms ease-out;
+  outline: none;
+}
+
+.ui-dlg-s {
+  width: 400px;
+}
+.ui-dlg-m {
+  width: 560px;
+}
+.ui-dlg-l {
+  width: 800px;
+}
+
+.ui-dlg-head {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--s3);
+  padding: var(--s4) var(--s4) var(--s3) var(--dlg-pad);
+}
+
+.ui-dlg-titles {
+  flex: 1;
+  min-width: 0;
+}
+
+.ui-dlg-title {
+  margin: 0;
+  font-size: var(--fs-lg);
+  font-weight: var(--fw-semibold);
+  line-height: var(--lh);
+  text-wrap: pretty;
+}
+
+.ui-dlg-purpose {
+  margin: calc(var(--s1) / 2) 0 0;
+  color: var(--muted);
+  font-size: var(--fs-sm);
+  text-wrap: pretty;
+}
+
+/* The × — the one close (SPEC §4.5), an icon button the size of a small
+   button. */
+.ui-dlg-x,
+.ui-toast-x {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  width: var(--button-h-sm);
+  height: var(--button-h-sm);
+  padding: 0;
+  border: 0;
+  border-radius: var(--r6);
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+}
+.ui-dlg-x:hover,
+.ui-toast-x:hover {
+  background: var(--hover);
+  color: var(--text);
+}
+.ui-dlg-x:active,
+.ui-toast-x:active {
+  background: var(--press);
+}
+.ui-dlg-x:focus-visible,
+.ui-toast-x:focus-visible,
+.ui-sheet-grab:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+
+.ui-dlg-body {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: var(--s1) var(--dlg-pad) var(--dlg-pad);
+}
+
+.ui-dlg-foot {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  padding: var(--s3) var(--s4);
+  border-top: 1px solid var(--hair);
+}
+
+/* A head with no body: the footer's hairline sits under the purpose line. */
+.ui-dlg-head + .ui-dlg-foot {
+  margin-top: var(--s1);
+}
+
+.ui-dlg-spacer {
+  flex: 1;
+}
+
+.ui-dlg-quiet {
+  color: var(--muted);
+}
+
+/* The verb's Enter hint: a key cap in the button's own ink. */
+.ui-dlg-kbd {
+  display: inline-block;
+  margin-left: var(--s1);
+  padding: 0 var(--s1);
+  border: 1px solid color-mix(in srgb, currentColor 35%, transparent);
+  border-radius: var(--r4);
+  font: inherit;
+  font-size: var(--fs-micro);
+  font-weight: var(--fw-medium);
+  line-height: 16px;
+  opacity: 0.8;
+}
+
+/* No keyboard, no key hint. */
+@media (hover: none) and (pointer: coarse) {
+  .ui-dlg-kbd {
+    display: none;
+  }
+}
+
+/* Full screen on a narrow window, whatever the size. */
+@media (max-width: 600px) {
+  .ui-dlg-layer {
+    padding: 0;
+  }
+  .ui-dlg,
+  .ui-dlg-s,
+  .ui-dlg-m,
+  .ui-dlg-l {
+    width: 100%;
+    height: 100%;
+    max-height: none;
+    border: 0;
+    border-radius: 0;
+  }
+}
+
+/* ---- Toast ------------------------------------------------------------- */
+
+.ui-toasts {
+  position: fixed;
+  right: var(--s3);
+  bottom: calc(var(--lower-bar-h) + var(--s3));
+  z-index: 1000;
+  display: flex;
+  flex-direction: column;
+  gap: var(--s2);
+  pointer-events: none;
+}
+
+.ui-toast {
+  position: relative;
+  overflow: hidden;
+  box-sizing: border-box;
+  width: 340px;
+  max-width: calc(100vw - var(--s5));
+  display: grid;
+  grid-template-columns: 16px minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: var(--s1) 10px;
+  padding: var(--toast-pad) var(--s2) var(--toast-pad) var(--s3);
+  background: var(--float);
+  color: var(--text);
+  border: 1px solid var(--hair);
+  border-radius: var(--r10);
+  box-shadow: var(--shadow-float);
+  font-size: var(--fs-md);
+  line-height: var(--lh);
+  pointer-events: auto;
+  animation: ui-rise 120ms ease-out;
+}
+
+/* Neutral unless the glyph is a state's own (Icon.css gives st-* their
+   colour with an mf-icon-<tone> class, which this must not override). */
+.ui-toast-icon:not([class*="mf-icon-"]) {
+  color: var(--muted);
+}
+
+.ui-toast-title {
+  font-weight: var(--fw-semibold);
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ui-toast-msg {
+  grid-column: 2 / 4;
+  color: var(--muted);
+  font-size: var(--fs-sm);
+}
+
+/* The time left to press the action: a hairline along the foot that runs
+   out. Held while the pointer or focus is on the toast. */
+.ui-toast-timer {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 2px;
+  background: var(--muted);
+  opacity: 0.5;
+  transform-origin: left center;
+  animation-name: ui-toast-run;
+  animation-timing-function: linear;
+  animation-fill-mode: forwards;
+}
+.ui-toast:hover .ui-toast-timer,
+.ui-toast:focus-within .ui-toast-timer {
+  animation-play-state: paused;
+}
+
+@keyframes ui-toast-run {
+  from {
+    transform: scaleX(1);
+  }
+  to {
+    transform: scaleX(0);
+  }
+}
+
+@media (max-width: 600px) {
+  .ui-toasts {
+    left: var(--s3);
+    align-items: stretch;
+  }
+  .ui-toast {
+    width: auto;
+    max-width: none;
+  }
+}
+
+/* ---- Sheet (the phone) --------------------------------------------------- */
+
+.ui-sheet {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  display: flex;
+  flex-direction: column;
+  max-height: 85vh;
+  box-sizing: border-box;
+  --sheet-safe: env(safe-area-inset-bottom, 0px);
+  padding: 0 var(--s3) calc(var(--s4) + var(--sheet-safe));
+  background: var(--dialog);
+  color: var(--text);
+  border-radius: var(--radius-xl) var(--radius-xl) 0 0;
+  box-shadow: var(--shadow-float);
+  font-size: var(--fs-md);
+  line-height: var(--lh);
+  outline: none;
+  animation: ui-sheet-up 180ms ease-out;
+  transition: transform 180ms ease-out;
+}
+.ui-sheet.is-dragging {
+  transition: none;
+}
+
+.ui-sheet-top {
+  flex: none;
+  touch-action: none;
+  cursor: grab;
+}
+
+/* The grab handle: a full-width strip, so the thumb finds it. */
+.ui-sheet-grab {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 20px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--r6);
+  background: transparent;
+  cursor: inherit;
+}
+
+.ui-sheet-bar {
+  width: 36px;
+  height: 4px;
+  border-radius: var(--radius-pill);
+  background: var(--press);
+}
+
+.ui-sheet-title {
+  margin: 0;
+  padding: var(--s1) var(--s2) var(--s2);
+  font-size: var(--fs-lg);
+  font-weight: var(--fw-semibold);
+}
+
+.ui-sheet-body {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+
+/* ---- Motion ------------------------------------------------------------ */
+
+@keyframes ui-rise {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+}
+
+@keyframes ui-dlg-fade {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes ui-sheet-up {
+  from {
+    transform: translateY(100%);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ui-dlg,
+  .ui-dlg-scrim,
+  .ui-toast,
+  .ui-sheet {
+    animation: none;
+    transition: none;
+  }
+  /* No running line either: the toast still waits its time. */
+  .ui-toast-timer {
+    display: none;
+  }
+}
+/* Add a computer (components/devices/AddComputer.tsx, SPEC §13.1.2).
+   Tokens only, inside ui/Dialog's frame. Colour only in the joined check
+   (a status icon). */
+
+.addc-body {
+  display: grid;
+  gap: var(--s3);
+  min-width: 0;
+}
+
+.addc-body > * {
+  min-width: 0;
+}
+
+.addc-p,
+.addc-qline,
+.addc-muted,
+.addc-wait {
+  margin: 0;
+}
+
+.addc-p {
+  line-height: 1.55;
+}
+
+.addc-muted {
+  color: var(--muted);
+  font-size: var(--fs-sm);
+}
+
+.addc-cmd {
+  font-family: var(--mono);
+  font-size: var(--fs-sm);
+  padding: 1px var(--s1);
+  border-radius: var(--r4);
+  background: var(--hover);
+  white-space: nowrap;
+}
+
+/* The code, in a box of its own: big enough to read across a desk. */
+.addc-box {
+  display: flex;
+  align-items: center;
+  gap: var(--s3);
+  padding: var(--s3) var(--s4);
+  border-radius: var(--r10);
+  border: 1px solid var(--hair);
+  background: var(--bg);
+}
+
+.addc-col {
+  display: grid;
+  align-items: start;
+  gap: var(--s2);
+}
+
+.addc-grow {
+  flex: 1;
+  min-width: 0;
+}
+
+.addc-code {
+  font-family: var(--mono);
+  font-size: 28px;
+  font-weight: var(--fw-medium);
+  letter-spacing: 0.06em;
+  line-height: 1.15;
+}
+
+.addc-what {
+  display: grid;
+  gap: var(--s1);
+  color: var(--muted);
+  font-size: var(--fs-sm);
+}
+
+.addc-what strong {
+  color: var(--text);
+  font-weight: var(--fw-medium);
+}
+
+.addc-row {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+}
+
+.addc-line {
+  display: block;
+  margin: 0;
+  padding: var(--s2) var(--s3);
+  border-radius: var(--r6);
+  background: var(--term-bg);
+  color: var(--term-fg);
+  font-family: var(--mono);
+  font-size: var(--fs-xs);
+  line-height: 1.6;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.addc-wait {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  color: var(--muted);
+  font-size: var(--fs-sm);
+}
+
+/* The footer links (Add over SSH…, Your phone…): quiet, at the foot. */
+.addc-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s1);
+  padding-top: var(--s2);
+  border-top: 1px solid var(--hair);
+}
+
+.addc-links .addc-muted {
+  margin-left: var(--s1);
+}
+
+/* The one question. */
+.addc-q {
+  align-items: flex-start;
+}
+
+.addc-qline {
+  font-size: var(--fs-md);
+  font-weight: var(--fw-medium);
+  line-height: 1.4;
+}
+
+.addc-ok {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  color: var(--ok);
+  background: color-mix(in srgb, var(--ok) 20%, transparent);
+}
 /* The bottom bar's devices item and its Devices popover (DevicesItem.tsx;
  * SPEC §5.5). Quiet text; the only colour is the red st-offline icon of a
  * computer that is not connected. */
@@ -6411,396 +6944,6 @@ button.assist-chip:hover {
   .wn-feature {
     flex-direction: column;
     gap: 6px;
-  }
-}
-/* ui/Dialog, ui/Confirm, ui/Toast, ui/Sheet (SPEC §4.7). Tokens only: every
-   size, colour and radius comes from styles/tokens.css. Floats rise 4 px over
-   120 ms (SPEC §4.4); prefers-reduced-motion drops every movement.
-
-   Stacking: the dialog and sheet layers (800) draw over every older .modal
-   (60–70) and under the folder picker window (900) a dialog can open, and the
-   toasts (1000) draw over all of them. */
-
-/* ---- Dialog ------------------------------------------------------------ */
-
-/* The dialog body's 20 px (SPEC §4.7) and the toast's 10 px, built from
-   the 4 px grid. */
-.ui-dlg-layer,
-.ui-toasts {
-  --dlg-pad: calc(var(--s4) + var(--s1));
-  --toast-pad: calc(var(--s2) + var(--s1) / 2);
-}
-
-.ui-dlg-layer,
-.ui-sheet-layer {
-  position: fixed;
-  inset: 0;
-  z-index: 800;
-}
-
-.ui-dlg-layer {
-  display: flex;
-  align-items: flex-start;
-  justify-content: center;
-  padding: 12vh var(--s4) var(--s4);
-  box-sizing: border-box;
-}
-
-.ui-dlg-scrim {
-  position: absolute;
-  inset: 0;
-  background: var(--scrim);
-  backdrop-filter: blur(var(--scrim-blur));
-  animation: ui-dlg-fade 120ms ease-out;
-}
-
-.ui-dlg {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  box-sizing: border-box;
-  max-width: 100%;
-  max-height: calc(100vh - 12vh - var(--s6));
-  background: var(--dialog);
-  color: var(--text);
-  border: 1px solid var(--hair);
-  border-radius: var(--r12);
-  box-shadow: var(--shadow-float);
-  font-size: var(--fs-md);
-  line-height: var(--lh);
-  animation: ui-rise 120ms ease-out;
-  outline: none;
-}
-
-.ui-dlg-s {
-  width: 400px;
-}
-.ui-dlg-m {
-  width: 560px;
-}
-.ui-dlg-l {
-  width: 800px;
-}
-
-.ui-dlg-head {
-  display: flex;
-  align-items: flex-start;
-  gap: var(--s3);
-  padding: var(--s4) var(--s4) var(--s3) var(--dlg-pad);
-}
-
-.ui-dlg-titles {
-  flex: 1;
-  min-width: 0;
-}
-
-.ui-dlg-title {
-  margin: 0;
-  font-size: var(--fs-lg);
-  font-weight: var(--fw-semibold);
-  line-height: var(--lh);
-  text-wrap: pretty;
-}
-
-.ui-dlg-purpose {
-  margin: calc(var(--s1) / 2) 0 0;
-  color: var(--muted);
-  font-size: var(--fs-sm);
-  text-wrap: pretty;
-}
-
-/* The × — the one close (SPEC §4.5), an icon button the size of a small
-   button. */
-.ui-dlg-x,
-.ui-toast-x {
-  flex: none;
-  display: inline-grid;
-  place-items: center;
-  width: var(--button-h-sm);
-  height: var(--button-h-sm);
-  padding: 0;
-  border: 0;
-  border-radius: var(--r6);
-  background: transparent;
-  color: var(--muted);
-  cursor: pointer;
-}
-.ui-dlg-x:hover,
-.ui-toast-x:hover {
-  background: var(--hover);
-  color: var(--text);
-}
-.ui-dlg-x:active,
-.ui-toast-x:active {
-  background: var(--press);
-}
-.ui-dlg-x:focus-visible,
-.ui-toast-x:focus-visible,
-.ui-sheet-grab:focus-visible {
-  outline: none;
-  box-shadow: var(--focus-ring);
-}
-
-.ui-dlg-body {
-  flex: 1;
-  min-height: 0;
-  overflow: auto;
-  padding: var(--s1) var(--dlg-pad) var(--dlg-pad);
-}
-
-.ui-dlg-foot {
-  display: flex;
-  align-items: center;
-  gap: var(--s2);
-  padding: var(--s3) var(--s4);
-  border-top: 1px solid var(--hair);
-}
-
-/* A head with no body: the footer's hairline sits under the purpose line. */
-.ui-dlg-head + .ui-dlg-foot {
-  margin-top: var(--s1);
-}
-
-.ui-dlg-spacer {
-  flex: 1;
-}
-
-.ui-dlg-quiet {
-  color: var(--muted);
-}
-
-/* The verb's Enter hint: a key cap in the button's own ink. */
-.ui-dlg-kbd {
-  display: inline-block;
-  margin-left: var(--s1);
-  padding: 0 var(--s1);
-  border: 1px solid color-mix(in srgb, currentColor 35%, transparent);
-  border-radius: var(--r4);
-  font: inherit;
-  font-size: var(--fs-micro);
-  font-weight: var(--fw-medium);
-  line-height: 16px;
-  opacity: 0.8;
-}
-
-/* No keyboard, no key hint. */
-@media (hover: none) and (pointer: coarse) {
-  .ui-dlg-kbd {
-    display: none;
-  }
-}
-
-/* Full screen on a narrow window, whatever the size. */
-@media (max-width: 600px) {
-  .ui-dlg-layer {
-    padding: 0;
-  }
-  .ui-dlg,
-  .ui-dlg-s,
-  .ui-dlg-m,
-  .ui-dlg-l {
-    width: 100%;
-    height: 100%;
-    max-height: none;
-    border: 0;
-    border-radius: 0;
-  }
-}
-
-/* ---- Toast ------------------------------------------------------------- */
-
-.ui-toasts {
-  position: fixed;
-  right: var(--s3);
-  bottom: calc(var(--lower-bar-h) + var(--s3));
-  z-index: 1000;
-  display: flex;
-  flex-direction: column;
-  gap: var(--s2);
-  pointer-events: none;
-}
-
-.ui-toast {
-  position: relative;
-  overflow: hidden;
-  box-sizing: border-box;
-  width: 340px;
-  max-width: calc(100vw - var(--s5));
-  display: grid;
-  grid-template-columns: 16px minmax(0, 1fr) auto auto;
-  align-items: center;
-  gap: var(--s1) 10px;
-  padding: var(--toast-pad) var(--s2) var(--toast-pad) var(--s3);
-  background: var(--float);
-  color: var(--text);
-  border: 1px solid var(--hair);
-  border-radius: var(--r10);
-  box-shadow: var(--shadow-float);
-  font-size: var(--fs-md);
-  line-height: var(--lh);
-  pointer-events: auto;
-  animation: ui-rise 120ms ease-out;
-}
-
-/* Neutral unless the glyph is a state's own (Icon.css gives st-* their
-   colour with an mf-icon-<tone> class, which this must not override). */
-.ui-toast-icon:not([class*="mf-icon-"]) {
-  color: var(--muted);
-}
-
-.ui-toast-title {
-  font-weight: var(--fw-semibold);
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.ui-toast-msg {
-  grid-column: 2 / 4;
-  color: var(--muted);
-  font-size: var(--fs-sm);
-}
-
-/* The time left to press the action: a hairline along the foot that runs
-   out. Held while the pointer or focus is on the toast. */
-.ui-toast-timer {
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  height: 2px;
-  background: var(--muted);
-  opacity: 0.5;
-  transform-origin: left center;
-  animation-name: ui-toast-run;
-  animation-timing-function: linear;
-  animation-fill-mode: forwards;
-}
-.ui-toast:hover .ui-toast-timer,
-.ui-toast:focus-within .ui-toast-timer {
-  animation-play-state: paused;
-}
-
-@keyframes ui-toast-run {
-  from {
-    transform: scaleX(1);
-  }
-  to {
-    transform: scaleX(0);
-  }
-}
-
-@media (max-width: 600px) {
-  .ui-toasts {
-    left: var(--s3);
-    align-items: stretch;
-  }
-  .ui-toast {
-    width: auto;
-    max-width: none;
-  }
-}
-
-/* ---- Sheet (the phone) --------------------------------------------------- */
-
-.ui-sheet {
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  display: flex;
-  flex-direction: column;
-  max-height: 85vh;
-  box-sizing: border-box;
-  --sheet-safe: env(safe-area-inset-bottom, 0px);
-  padding: 0 var(--s3) calc(var(--s4) + var(--sheet-safe));
-  background: var(--dialog);
-  color: var(--text);
-  border-radius: var(--radius-xl) var(--radius-xl) 0 0;
-  box-shadow: var(--shadow-float);
-  font-size: var(--fs-md);
-  line-height: var(--lh);
-  outline: none;
-  animation: ui-sheet-up 180ms ease-out;
-  transition: transform 180ms ease-out;
-}
-.ui-sheet.is-dragging {
-  transition: none;
-}
-
-.ui-sheet-top {
-  flex: none;
-  touch-action: none;
-  cursor: grab;
-}
-
-/* The grab handle: a full-width strip, so the thumb finds it. */
-.ui-sheet-grab {
-  display: grid;
-  place-items: center;
-  width: 100%;
-  height: 20px;
-  padding: 0;
-  border: 0;
-  border-radius: var(--r6);
-  background: transparent;
-  cursor: inherit;
-}
-
-.ui-sheet-bar {
-  width: 36px;
-  height: 4px;
-  border-radius: var(--radius-pill);
-  background: var(--press);
-}
-
-.ui-sheet-title {
-  margin: 0;
-  padding: var(--s1) var(--s2) var(--s2);
-  font-size: var(--fs-lg);
-  font-weight: var(--fw-semibold);
-}
-
-.ui-sheet-body {
-  flex: 1;
-  min-height: 0;
-  overflow: auto;
-  overscroll-behavior: contain;
-}
-
-/* ---- Motion ------------------------------------------------------------ */
-
-@keyframes ui-rise {
-  from {
-    opacity: 0;
-    transform: translateY(4px);
-  }
-}
-
-@keyframes ui-dlg-fade {
-  from {
-    opacity: 0;
-  }
-}
-
-@keyframes ui-sheet-up {
-  from {
-    transform: translateY(100%);
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .ui-dlg,
-  .ui-dlg-scrim,
-  .ui-toast,
-  .ui-sheet {
-    animation: none;
-    transition: none;
-  }
-  /* No running line either: the toast still waits its time. */
-  .ui-toast-timer {
-    display: none;
   }
 }
 /* The session pane's "waiting for your approval" card (SetupApproval.tsx). */
@@ -11963,6 +12106,323 @@ body:has(#topbar):has(.mf-lower-bar) {
   .cm-guard.g-breach .cm-guard-dot {
     display: none;
   }
+}
+/* New: several lines are several sessions (ManyLines.tsx, SPEC §8.4.1).
+   Tokens only; no colour (the rows are words, the switch is ui/Segment). */
+.ml-block {
+  display: grid;
+  gap: var(--s1);
+  padding: var(--s2) var(--s3);
+  border: 1px solid var(--hair);
+  border-radius: var(--r8);
+  font-size: var(--fs-sm);
+}
+.ml-head {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  flex-wrap: wrap;
+  font-size: var(--fs-xs);
+}
+.ml-seg {
+  font-size: var(--fs-xs);
+}
+.ml-note {
+  flex: 1 1 0;
+  min-width: 0;
+  text-align: right;
+  color: var(--muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ml-rows {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 2px;
+  max-height: 180px;
+  overflow: auto;
+}
+.ml-row {
+  display: grid;
+  grid-template-columns: 18px minmax(0, 1fr) minmax(0, 1.3fr);
+  gap: var(--s2);
+  align-items: center;
+  padding: 2px 0;
+  font-size: var(--fs-xs);
+}
+.ml-n {
+  color: var(--muted);
+  text-align: right;
+}
+.ml-name {
+  font-family: var(--mono);
+  color: var(--text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ml-task {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ml-more {
+  color: var(--muted);
+}
+.ml-wait {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  margin: var(--s1) 0 0;
+  color: var(--muted);
+  font-size: var(--fs-xs);
+}
+.ml-wait .mf-icon {
+  flex: none;
+}
+.ml-wait.ml-over .mf-icon {
+  color: var(--bad);
+}
+/* The Sky's new-session block (NewSessionBlock.tsx): a block on the sky at
+ * the spot the owner double-clicked (or dropped the Session chip) — a card with
+ * a bar like a line's (the bird, its name; drag it to move the block), a
+ * dashed accent edge while it hasn't flown yet. Its fields are Flights' form
+ * controls (.fl-form), so they wear the New dialog's look. */
+
+.sky-new.fl-form {
+  position: absolute;
+  z-index: 20;
+  box-sizing: border-box;
+  width: 380px;
+  max-width: calc(100vw - 24px);
+  grid-template-columns: 1fr;
+  gap: 10px;
+  padding: 0 14px 12px;
+  background: var(--panel);
+  color: var(--text);
+  border: 1px dashed color-mix(in srgb, var(--accent) 55%, var(--border));
+  border-radius: var(--radius-lg);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.28);
+}
+
+/* Its session is being made: the session's own line shows in its place. */
+.sky-new.fl-form[hidden] {
+  display: none;
+}
+
+.light .sky-new.fl-form {
+  box-shadow: 0 6px 20px rgba(20, 30, 60, 0.14);
+}
+
+/* The bar: the line's bar, the handle the block is dragged by. */
+.sky-new-head {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  height: 34px;
+  margin: 0 -14px 2px;
+  padding: 0 6px 0 12px;
+  border-bottom: 1px solid var(--border);
+  border-radius: var(--radius-lg) var(--radius-lg) 0 0;
+  background: color-mix(in srgb, var(--accent) 7%, var(--panel));
+  font-size: 12.5px;
+  user-select: none;
+}
+
+.sky-new-head.is-movable {
+  cursor: move;
+  touch-action: none;
+}
+
+.sky-new-head > .fl-bird {
+  flex: none;
+  color: var(--accent);
+}
+
+.sky-new-name {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-weight: 700;
+}
+
+.sky-new-close {
+  flex: none;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: var(--fl-btn-radius, var(--radius));
+  background: transparent;
+  color: var(--fl-ink-muted, var(--muted));
+  font-family: inherit;
+  font-size: 16px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+/* The quiet-icon tier (.fl-icon-btn). */
+.sky-new-close:hover {
+  background: var(--panel-2);
+  border-color: var(--border);
+  color: var(--text);
+}
+
+.sky-new-close:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.sky-new-path {
+  display: flex;
+  gap: 6px;
+  min-width: 0;
+}
+
+.sky-new-path input {
+  flex: 1 1 auto;
+  min-width: 0;
+  box-sizing: border-box;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  color: var(--text);
+  border-radius: var(--radius);
+  padding: 7px 9px;
+  font-size: 12.5px;
+  font-family: var(--mono, ui-monospace, SFMono-Regular, Menlo, monospace);
+  outline: none;
+}
+
+.sky-new-path input:focus {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px rgba(var(--accent-rgb), 0.18);
+}
+
+.sky-new-repos {
+  margin-bottom: 2px;
+}
+
+.sky-new-error {
+  margin: 0;
+  font-size: 12px;
+}
+
+.sky-new-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+/* Round 12: the two folds under the rows — More options (the rest of the
+ * New dialog) and From a session (fork a worker from a live session). Their
+ * heads are the quiet-icon tier (.fl-icon-btn); folded, More options says
+ * what it holds in one muted line. */
+.sky-new-folds {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin: 0 -6px -4px;
+}
+
+.sky-new-fold {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-weight: 600;
+}
+
+.sky-new-fold[aria-expanded="true"],
+.sky-new-fold.is-on {
+  color: var(--text);
+}
+
+.sky-new-caret {
+  width: 9px;
+  font-size: 10px;
+}
+
+.sky-new-summary {
+  margin: 0;
+  overflow: hidden;
+  color: var(--fl-ink-muted, var(--muted));
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sky-new-more-body {
+  display: grid;
+  gap: 10px;
+  max-height: 320px;
+  overflow-y: auto;
+  padding: 2px 2px 2px 0;
+}
+
+.sky-new-input {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  color: var(--text);
+  border-radius: var(--radius);
+  padding: 6px 9px;
+  font-size: 12.5px;
+  font-family: inherit;
+  outline: none;
+}
+
+.sky-new-args {
+  font-family: var(--mono, ui-monospace, SFMono-Regular, Menlo, monospace);
+}
+
+.sky-new-input:focus {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px rgba(var(--accent-rgb), 0.18);
+}
+
+.sky-new-note {
+  margin: 0;
+  color: var(--fl-ink-muted, var(--muted));
+  font-size: 12.5px;
+}
+
+/* From a session: the picker scrolls past a handful of rows. */
+.sky-new-parents {
+  display: grid;
+  gap: 6px;
+}
+
+.sky-new-parent-list {
+  max-height: 150px;
+  overflow-y: auto;
+}
+
+/* A fork's Repository row: whose repository, and Clear. */
+.sky-new-forked {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.sky-new-forked-text {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-width: 0;
+  font-size: 13px;
+}
+
+.sky-new-forked-repo {
+  overflow: hidden;
+  color: var(--fl-ink-muted, var(--muted));
+  font-family: var(--mono, ui-monospace, SFMono-Regular, Menlo, monospace);
+  font-size: 11.5px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 /* The strip's shape (flights/Flights.css .fl-strip): the pane's arriving
    row (grid/Pane PaneArrivingStrip) and the Verify start form
@@ -23131,85 +23591,6 @@ details.fl-group-waiting > summary {
     animation: ui-loading-glide 1.6s ease-in-out infinite alternate;
   }
 }
-/* New: several lines are several sessions (ManyLines.tsx, SPEC §8.4.1).
-   Tokens only; no colour (the rows are words, the switch is ui/Segment). */
-.ml-block {
-  display: grid;
-  gap: var(--s1);
-  padding: var(--s2) var(--s3);
-  border: 1px solid var(--hair);
-  border-radius: var(--r8);
-  font-size: var(--fs-sm);
-}
-.ml-head {
-  display: flex;
-  align-items: center;
-  gap: var(--s2);
-  flex-wrap: wrap;
-  font-size: var(--fs-xs);
-}
-.ml-seg {
-  font-size: var(--fs-xs);
-}
-.ml-note {
-  flex: 1 1 0;
-  min-width: 0;
-  text-align: right;
-  color: var(--muted);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.ml-rows {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: grid;
-  gap: 2px;
-  max-height: 180px;
-  overflow: auto;
-}
-.ml-row {
-  display: grid;
-  grid-template-columns: 18px minmax(0, 1fr) minmax(0, 1.3fr);
-  gap: var(--s2);
-  align-items: center;
-  padding: 2px 0;
-  font-size: var(--fs-xs);
-}
-.ml-n {
-  color: var(--muted);
-  text-align: right;
-}
-.ml-name {
-  font-family: var(--mono);
-  color: var(--text);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.ml-task {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.ml-more {
-  color: var(--muted);
-}
-.ml-wait {
-  display: flex;
-  align-items: center;
-  gap: var(--s2);
-  margin: var(--s1) 0 0;
-  color: var(--muted);
-  font-size: var(--fs-xs);
-}
-.ml-wait .mf-icon {
-  flex: none;
-}
-.ml-wait.ml-over .mf-icon {
-  color: var(--bad);
-}
 /* New's one screen (NewWorkWindow.tsx, SPEC §8.4.1): ui/Dialog M at 660 px,
    inside New's own frame (#new-form). Tokens only; the one colour is the
    amber line that says what Start sends out by itself (--warn). */
@@ -26328,6 +26709,35 @@ span.acct-grip {
   color: inherit;
   border-radius: var(--r4);
 }
+/* A settings row's ⋯ (kit/ScopeChip KeyMenu): quiet until the row is
+   pointed at or holds focus, so a page of rows is not a column of dots;
+   always there on a touch screen, and on the keyboard path either way. */
+.set-row-more {
+  display: inline-flex;
+  opacity: 0;
+  transition: opacity 120ms ease;
+}
+.ui-row:hover .set-row-more,
+.ui-row:focus-within .set-row-more,
+.set-row-more:has([aria-expanded="true"]) {
+  opacity: 1;
+}
+@media (hover: none) {
+  .set-row-more {
+    opacity: 1;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .set-row-more {
+    transition: none;
+  }
+}
+/* Changed from default: a row's value against its default. */
+.set-changed-was {
+  color: var(--muted);
+  font-size: var(--fs-sm);
+  white-space: nowrap;
+}
 /* Settings › Keyboard (Keyboard.tsx): a row's keys are a button you click to
    record new ones; + and ↺ sit after it. Tokens only. */
 .kb-keys {
@@ -27598,6 +28008,72 @@ span.acct-grip {
   border-top: 1px solid var(--border);
 }
 
+/* Join your flock (components/firstrun/JoinFlock.tsx, SPEC §10.1 "1 (join)").
+   Inside the first-run card's frame (firstRun.css): the same stepper, top
+   and footer classes. Tokens only; colour only in the agent's status icon. */
+
+/* The join replaces the card's three children with its own: it lays them
+   out the same way (a column). */
+.fr-join {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.fr-join-body {
+  justify-items: start;
+}
+
+/* The code: ui/Field, wider type in monospace so a code read aloud is easy
+   to check. */
+.fr-join-field {
+  width: 100%;
+  max-width: 280px;
+}
+
+.fr-join-field input {
+  font-family: var(--mono);
+  font-size: var(--fs-lg);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.fr-join-line {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--fs-sm);
+  line-height: 1.45;
+}
+
+.fr-join-line.is-bad {
+  color: var(--text);
+}
+
+.fr-join-choose {
+  display: grid;
+  gap: var(--s1);
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.fr-join-choice {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  font-size: var(--fs-md);
+}
+
+.fr-join-agent {
+  grid-template-columns: minmax(0, 160px);
+}
+
+.fr-join-found {
+  margin: 0;
+}
 /* First run, step 2's body (components/firstrun/StepProject.tsx, SPEC §10.1).
    Tokens only. The picked repo carries the selection (the accent edge, as
    step 1's chosen tile does); Continue, in the card's footer, stays the
@@ -38106,6 +38582,34 @@ button.stagechip.bgchip.bg-stuck:focus-visible {
   color: var(--danger);
 }
 
+/* Line 2's links (./rowLinks, S36): "· Start anyway · Stop waiting", the
+   chip's action as a quiet link after the words. They never shrink: the ask
+   or task before them takes the ellipsis. */
+.inst .row-l2 > .row-l2-links {
+  flex: none;
+  display: inline-flex;
+  align-items: baseline;
+  gap: 4px;
+}
+.inst .row-l2-link-wrap {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 4px;
+}
+.inst .row-l2 .row-l2-link {
+  background: none;
+  border: 0;
+  padding: 0;
+  font: inherit;
+  font-size: var(--fs-sm);
+  color: var(--accent, inherit);
+  cursor: pointer;
+  white-space: nowrap;
+}
+.inst .row-l2 .row-l2-link:hover { text-decoration: underline; }
+.inst .row-l2 .row-l2-link:focus-visible { outline: none; box-shadow: var(--focus-ring); border-radius: var(--r4); }
+.inst .row-l2 .row-l2-link .chip-act { font: inherit; }
+
 /* Since when, at line 2's right end (./Since): 11 px, tabular, muted. It
    never shrinks: the ask or task before it takes the ellipsis. */
 .inst .row-l2 > .row-since {
@@ -41761,32 +42265,6 @@ button.stagechip.bgchip.bg-stuck:focus-visible {
 
 .pane.verify-pane .pane-term {
   cursor: default;
-}
-
-/* The one drive control (components/presence): "Driving" / "Watching — take
-   control", shown only once someone else is on the session. A button, not a
-   .stagechip — DiffTab.css hides those in a pane header. */
-.pane-head .drive-ctl {
-  flex: none;
-  font: inherit;
-  font-size: 11px;
-  padding: 1px 8px;
-  border-radius: var(--radius-lg);
-  border: 1px solid var(--border);
-  background: transparent;
-  color: var(--muted);
-  cursor: pointer;
-  white-space: nowrap;
-}
-
-.pane-head .drive-ctl.driving {
-  color: var(--accent);
-  border-color: var(--accent);
-}
-
-.pane-head .drive-ctl.watching {
-  color: var(--text);
-  background: rgba(var(--accent-rgb), 0.15);
 }
 
 /* "<name> is driving — take control to type" (lib/wsTerm.ts showTermNotice):
@@ -47973,6 +48451,33 @@ button.ct-chip:hover {
   background: var(--hover);
   color: var(--text);
 }
+
+/* "Watching ▾ · Take control" on a shared session (TileMenuExtras
+   WatchingChip): the chip opens who is on it; Take control is one click. */
+.pane-head.tile-head .tile-watching {
+  align-items: center;
+  gap: var(--s1);
+}
+.pane-head.tile-head .tile-watching .ui-chip-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+.pane-head.tile-head .tile-watching-sep {
+  color: var(--muted);
+}
+.pane-head.tile-head .tile-take-control {
+  border: 0;
+  background: none;
+  padding: 0;
+  font: inherit;
+  font-size: var(--fs-sm);
+  color: var(--text);
+  white-space: nowrap;
+  cursor: pointer;
+}
+.pane-head.tile-head .tile-take-control:hover { text-decoration: underline; }
+.pane-head.tile-head .tile-take-control:focus-visible { outline: none; box-shadow: var(--focus-ring); border-radius: var(--r4); }
 }
 
 /* 167 — the tile
@@ -62866,244 +63371,6 @@ button.mf-chip:focus-visible {
   opacity: 1;
   outline: 2px solid var(--accent);
   outline-offset: 1px;
-}
-/* The Sky's new-session block (NewSessionBlock.tsx): a block on the sky at
- * the spot the owner double-clicked (or dropped the Session chip) — a card with
- * a bar like a line's (the bird, its name; drag it to move the block), a
- * dashed accent edge while it hasn't flown yet. Its fields are Flights' form
- * controls (.fl-form), so they wear the New dialog's look. */
-
-.sky-new.fl-form {
-  position: absolute;
-  z-index: 20;
-  box-sizing: border-box;
-  width: 380px;
-  max-width: calc(100vw - 24px);
-  grid-template-columns: 1fr;
-  gap: 10px;
-  padding: 0 14px 12px;
-  background: var(--panel);
-  color: var(--text);
-  border: 1px dashed color-mix(in srgb, var(--accent) 55%, var(--border));
-  border-radius: var(--radius-lg);
-  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.28);
-}
-
-/* Its session is being made: the session's own line shows in its place. */
-.sky-new.fl-form[hidden] {
-  display: none;
-}
-
-.light .sky-new.fl-form {
-  box-shadow: 0 6px 20px rgba(20, 30, 60, 0.14);
-}
-
-/* The bar: the line's bar, the handle the block is dragged by. */
-.sky-new-head {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  height: 34px;
-  margin: 0 -14px 2px;
-  padding: 0 6px 0 12px;
-  border-bottom: 1px solid var(--border);
-  border-radius: var(--radius-lg) var(--radius-lg) 0 0;
-  background: color-mix(in srgb, var(--accent) 7%, var(--panel));
-  font-size: 12.5px;
-  user-select: none;
-}
-
-.sky-new-head.is-movable {
-  cursor: move;
-  touch-action: none;
-}
-
-.sky-new-head > .fl-bird {
-  flex: none;
-  color: var(--accent);
-}
-
-.sky-new-name {
-  flex: 1 1 auto;
-  min-width: 0;
-  font-weight: 700;
-}
-
-.sky-new-close {
-  flex: none;
-  width: 24px;
-  height: 24px;
-  padding: 0;
-  border: 1px solid transparent;
-  border-radius: var(--fl-btn-radius, var(--radius));
-  background: transparent;
-  color: var(--fl-ink-muted, var(--muted));
-  font-family: inherit;
-  font-size: 16px;
-  line-height: 1;
-  cursor: pointer;
-}
-
-/* The quiet-icon tier (.fl-icon-btn). */
-.sky-new-close:hover {
-  background: var(--panel-2);
-  border-color: var(--border);
-  color: var(--text);
-}
-
-.sky-new-close:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 1px;
-}
-
-.sky-new-path {
-  display: flex;
-  gap: 6px;
-  min-width: 0;
-}
-
-.sky-new-path input {
-  flex: 1 1 auto;
-  min-width: 0;
-  box-sizing: border-box;
-  background: var(--bg);
-  border: 1px solid var(--border);
-  color: var(--text);
-  border-radius: var(--radius);
-  padding: 7px 9px;
-  font-size: 12.5px;
-  font-family: var(--mono, ui-monospace, SFMono-Regular, Menlo, monospace);
-  outline: none;
-}
-
-.sky-new-path input:focus {
-  border-color: var(--accent);
-  box-shadow: 0 0 0 3px rgba(var(--accent-rgb), 0.18);
-}
-
-.sky-new-repos {
-  margin-bottom: 2px;
-}
-
-.sky-new-error {
-  margin: 0;
-  font-size: 12px;
-}
-
-.sky-new-actions {
-  display: flex;
-  justify-content: flex-end;
-  gap: 8px;
-}
-
-/* Round 12: the two folds under the rows — More options (the rest of the
- * New dialog) and From a session (fork a worker from a live session). Their
- * heads are the quiet-icon tier (.fl-icon-btn); folded, More options says
- * what it holds in one muted line. */
-.sky-new-folds {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px;
-  margin: 0 -6px -4px;
-}
-
-.sky-new-fold {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  font-weight: 600;
-}
-
-.sky-new-fold[aria-expanded="true"],
-.sky-new-fold.is-on {
-  color: var(--text);
-}
-
-.sky-new-caret {
-  width: 9px;
-  font-size: 10px;
-}
-
-.sky-new-summary {
-  margin: 0;
-  overflow: hidden;
-  color: var(--fl-ink-muted, var(--muted));
-  font-size: 12px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.sky-new-more-body {
-  display: grid;
-  gap: 10px;
-  max-height: 320px;
-  overflow-y: auto;
-  padding: 2px 2px 2px 0;
-}
-
-.sky-new-input {
-  box-sizing: border-box;
-  width: 100%;
-  min-width: 0;
-  background: var(--bg);
-  border: 1px solid var(--border);
-  color: var(--text);
-  border-radius: var(--radius);
-  padding: 6px 9px;
-  font-size: 12.5px;
-  font-family: inherit;
-  outline: none;
-}
-
-.sky-new-args {
-  font-family: var(--mono, ui-monospace, SFMono-Regular, Menlo, monospace);
-}
-
-.sky-new-input:focus {
-  border-color: var(--accent);
-  box-shadow: 0 0 0 3px rgba(var(--accent-rgb), 0.18);
-}
-
-.sky-new-note {
-  margin: 0;
-  color: var(--fl-ink-muted, var(--muted));
-  font-size: 12.5px;
-}
-
-/* From a session: the picker scrolls past a handful of rows. */
-.sky-new-parents {
-  display: grid;
-  gap: 6px;
-}
-
-.sky-new-parent-list {
-  max-height: 150px;
-  overflow-y: auto;
-}
-
-/* A fork's Repository row: whose repository, and Clear. */
-.sky-new-forked {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-width: 0;
-}
-
-.sky-new-forked-text {
-  display: flex;
-  flex: 1 1 auto;
-  flex-direction: column;
-  min-width: 0;
-  font-size: 13px;
-}
-
-.sky-new-forked-repo {
-  overflow: hidden;
-  color: var(--fl-ink-muted, var(--muted));
-  font-family: var(--mono, ui-monospace, SFMono-Regular, Menlo, monospace);
-  font-size: 11.5px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 /* Selecting on the Sky (SkySelection.tsx, lib/skySelect): the marquee, the
    selected lines and stop boxes, and the selection bar. Everything the

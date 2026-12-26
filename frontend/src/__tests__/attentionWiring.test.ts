@@ -138,9 +138,9 @@ describe("O2/O3: chips, menu actions, gate override", () => {
     // The two actions live in the session menu's model (row ⋯ and pane ⋯).
     const menu = normCode("lib/sessionMenu.ts");
     expect(has(menu, 'instApi(title, "/setup/rerun", { method: "POST" })')).toBe(true);
-    expect(menu).toContain('label: "Re-run worktree setup"');
+    expect(menu).toContain('label: "Run the setup again"');
     expect(has(menu, 'instApi(title, "/check", { method: "POST" })')).toBe(true);
-    expect(menu).toContain('label: "Run the check command"');
+    expect(menu).toContain('label: "Run the check"');
     const toasts = normCode("components/EventToasts.tsx");
     expect(has(toasts, 'ev.subscribe("session.setup_finished"')).toBe(true);
     expect(has(toasts, 'ev.subscribe("session.check_finished"')).toBe(true);

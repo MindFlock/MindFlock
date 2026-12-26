@@ -1,8 +1,8 @@
 /** Settings › Projects & git (SPEC §9.3), on ui/Card + ui/Row:
  *
  *   Folders   where every session's copy of the repo lives (the one answer
- *             to "where do my worktrees live?"), the ticket sessions' folder,
- *             how ticket sessions copy the repo (set in Incoming)
+ *             to "where do my worktrees live?"), the ticket sessions' folder
+ *             (how they copy the repo is New work › Ticket sessions')
  *   Branches  default base · PR base · live branch, then each project's own
  *             (RepoBranches)
  *   Commits   your name and email for commits · retryable pre-commit hooks
@@ -10,7 +10,8 @@
  * The Editor card is Ide.tsx, below this one in the section. The route rows
  * that lived here (default route for batches, Tell the agent when shipping
  * halts, PR review route) belong to Routes & checks (the registry's
- * `routes` section): they are defined here and drawn there (ROUTE_ROWS).
+ * `routes` section): they are defined here and drawn there (ROUTE_ROWS,
+ * RoutesChecks.tsx).
  *
  * The paths come from GET /api/settings/workspace-paths: absolute, for every
  * kind of session — the ones you start (always <config dir>/worktrees) and
@@ -31,7 +32,6 @@ import type { ScreenProps } from "../SettingsDialog";
 import { InfoTip } from "../../InfoTip";
 import { PathField } from "../../PathField";
 import { RepoBranches } from "./RepoBranches";
-import { openIntakeAt } from "./SetInIntake";
 import { useFlightPlans } from "../../../state/queries";
 import type { ReactNode } from "react";
 import { Button } from "../../ui/Button";
@@ -157,11 +157,6 @@ function WorktreeHome() {
             <span id="workspace-dir-check" hidden />
           )}
         </Row>
-        <Row id="workspace-copy-mode" label="How ticket sessions copy the repo" help="Worktree or full clone, with the rest of ticket setup">
-          <Button size="sm" variant="quiet" data-open-intake="autostart" onClick={() => openIntakeAt("autostart", "#ik-copy-mode")}>
-            Set in Incoming ›
-          </Button>
-        </Row>
       </Card>
     </div>
   );
@@ -271,6 +266,7 @@ export function FastTrackRow() {
   return (
     <SettingChoiceRow
       id="workspace-goes-as-far"
+      setting="repository.fasttrack_depth"
       group="repository"
       field="fasttrack_depth"
       options={FAST_TRACK_OPTIONS}
@@ -306,6 +302,7 @@ export function FailureNotesRow() {
   return (
     <SettingSwitchRow
       id="workspace-failure-notes"
+      setting="repository.fasttrack_failure_notes"
       group="repository"
       field="fasttrack_failure_notes"
       dflt={true}
@@ -341,6 +338,7 @@ export function PrReviewRoute() {
   return (
     <Row
       id="workspace-pr-review-route"
+      setting="flights.pr_review_plan"
       label="PR review route"
       help={plans === null ? "This server has no saved routes yet" : "The saved route Run PR review runs on an open PR"}
     >

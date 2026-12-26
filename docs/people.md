@@ -337,8 +337,9 @@ notifications is kept per (title, person, computer) underneath; a viewer is
 `typing` for 5 s after their last input. Every change emits
 `session.presence_changed` (data: the row fields). The rail draws up to three
 initials dots per session (the driver's ringed; tooltip "Alice (laptop) ·
-driving") and the pane header one control — **Driving** (click to let go) or
-**Watching — take control** — both only once someone besides you is on the
+driving") and the tile head one chip — **Driving ▾** or **Watching ▾ · Take
+control** (Take control is one click; the chip's menu lets go, follows a
+guest and opens the chat) — both only once someone besides you is on the
 session. Another person's name doesn't travel between servers yet: they show
 as their computer.
 

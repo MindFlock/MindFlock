@@ -1,0 +1,66 @@
+/* Join your flock (components/firstrun/JoinFlock.tsx, SPEC §10.1 "1 (join)").
+   Inside the first-run card's frame (firstRun.css): the same stepper, top
+   and footer classes. Tokens only; colour only in the agent's status icon. */
+
+/* The join replaces the card's three children with its own: it lays them
+   out the same way (a column). */
+.fr-join {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.fr-join-body {
+  justify-items: start;
+}
+
+/* The code: ui/Field, wider type in monospace so a code read aloud is easy
+   to check. */
+.fr-join-field {
+  width: 100%;
+  max-width: 280px;
+}
+
+.fr-join-field input {
+  font-family: var(--mono);
+  font-size: var(--fs-lg);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.fr-join-line {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--fs-sm);
+  line-height: 1.45;
+}
+
+.fr-join-line.is-bad {
+  color: var(--text);
+}
+
+.fr-join-choose {
+  display: grid;
+  gap: var(--s1);
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.fr-join-choice {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  font-size: var(--fs-md);
+}
+
+.fr-join-agent {
+  grid-template-columns: minmax(0, 160px);
+}
+
+.fr-join-found {
+  margin: 0;
+}

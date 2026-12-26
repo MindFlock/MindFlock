@@ -78,6 +78,9 @@ ICONS = (
     "push",
     "send-back",
     "x",
+    # Dispatch's paperclip (mobile-dispatch.js, T-168): the desktop's
+    # "Attach from Shared files" glyph.
+    "shared",
     # The session page's full route line (mobile-work.js, T-092): a stop's
     # glyph by its kind (frontend/src/icons/names.ts "Route stops").
     "stop-add",

@@ -189,6 +189,10 @@ export function PaneHeaderPicker() {
       <ul className="cz-list" aria-label="Pane header buttons">
         {rows(r.buttons, "buttons")}
       </ul>
+      <h3 className="cz-heading">Lines</h3>
+      <ul className="cz-list" aria-label="Lines above the terminal">
+        {rows(r.lines, "lines")}
+      </ul>
       <p className="cz-foot">More is always last: it holds everything switched off here.</p>
     </div>
   );

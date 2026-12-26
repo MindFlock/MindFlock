@@ -24,7 +24,7 @@ export function prReviewMenuItem(inst: Partial<Instance>): MenuItem | null {
   const title = inst.title as string;
   return {
     key: "pr-review",
-    label: "Run PR review",
+    label: "Have an agent review the PR",
     note: "your team's review route on its PR",
     title:
       "Runs the PR review route chosen in Settings → Workspace on this session's PR — right after its current stop when it is already on a route",

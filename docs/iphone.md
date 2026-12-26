@@ -229,8 +229,9 @@ so the widget matches the page within one push.
 On a session's page, ⋯ › **Follow on the Lock Screen** shows it on the Lock
 Screen and in the Dynamic Island: its step ("Step 3 of 5 · Run the tests"),
 the dots of its route, and, when it needs you, its question. One session at a
-time: following another replaces it. Swipe it away on the Lock Screen to
-stop; the computer stops too.
+time: following another replaces it. To stop, the followed session's ⋯ has
+**Stop following on the Lock Screen**, or swipe it away on the Lock Screen;
+the computer stops too.
 It needs iOS 17.2 or later, Live Activities allowed for MindFlock (Settings ›
 MindFlock), and notifications set up with that computer; otherwise the page
 doesn't offer it.

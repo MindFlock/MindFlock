@@ -219,13 +219,16 @@ describe("the page", () => {
     for (const s of sections) expect(nav).toContain('data-section="' + s.id + '"');
   });
 
-  it("a section whose controls live on a surface opens with a door to it", () => {
-    // The door leads the section; its registry rows follow (SectionRows).
+  it("New work and Routes & checks are screens of their own, each with its door (T-071)", () => {
     // Keyboard is no door since T-070: the editor itself is its screen.
     expect(render("keyboard")).not.toContain('id="door-keyboard"');
     expect(SECTIONS.find((x) => x.id === "keyboard")).toMatchObject({ parts: [{ screen: "keyboard", bare: true }] });
-    expect(render("new-work")).toMatch(/id="door-incoming"[\s\S]*data-door="incoming"[^>]*>Edit in Incoming</);
+    expect(SECTIONS.find((x) => x.id === "new-work")).toMatchObject({ parts: [{ screen: "newwork", bare: true }] });
+    expect(SECTIONS.find((x) => x.id === "routes")).toMatchObject({ parts: [{ screen: "routeschecks", bare: true }] });
+    expect(render("new-work")).toMatch(/class="set-screen active" data-screen="newwork"/);
+    // Routes & checks draws its door before the registry is read.
     expect(render("routes")).toMatch(/id="door-routes"[\s\S]*data-door="routes"[^>]*>Open Routes</);
+    expect(SECTIONS.some((x) => "door" in x)).toBe(false);
   });
 
   it("is a page under the two top bars, over the view, and over the first-run card", () => {

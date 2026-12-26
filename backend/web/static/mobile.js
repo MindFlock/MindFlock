@@ -866,6 +866,18 @@
   // `title` is captured at the tap and carried through every retry: a "Push
   // anyway" answered after the picker moved must push the session it was
   // asked about, not whichever one is on screen by then.
+  // Push sends the work off this computer: like Merge, it asks once first
+  // (T-168: "Merge and Push keep their confirming tap"). The question's
+  // second tap is the push; a red zone or failing checks still ask theirs.
+  function confirmPush(title) {
+    title = title || current;
+    if (!title || gitBusy) return;
+    askSheet(
+      "Push this branch?",
+      nameOf(title) + "'s branch goes to its remote, off this computer.",
+      "Push",
+      function () { doPush(false, title); });
+  }
   function doPush(force, title, overrideRz) {
     title = title || current;
     if (!title || gitBusy) return;
@@ -4367,6 +4379,18 @@
     return " · " + (n === 1 ? "1 worker session kept running" : n + " worker sessions kept running");
   }
 
+  // The key bar's editor on ⋯: "Edit keys…" on the 1.0 page (SPEC §12.2
+  // PH8), 0.24's "Keys" on the classic one.
+  function KEYS_ROW_WORD() {
+    return typeof flock !== "undefined" && flock.v1 ? "Edit keys…" : "Keys";
+  }
+  // A small heading between a sheet's groups ("This phone", "Experimental").
+  function flockSubHead(text) {
+    var sub = document.createElement("div");
+    sub.className = "act-sub";
+    sub.textContent = text;
+    return sub;
+  }
   function actRow(label, hint, run, extraCls) {
     var b = document.createElement("button");
     b.type = "button";
@@ -4564,11 +4588,21 @@
         // On the Lock Screen: only the iPhone app can (mobile-bridge.js cap
         // "follow"); the page's own notifications stay either way.
         var BR = typeof window !== "undefined" ? window.MindFlockBridge : null;
-        if (BR && BR.can("follow") && typeof flock !== "undefined" && flock.v1 && v1MayAct())
-          actListEl.appendChild(actRow("Follow on the Lock Screen", "its route step on the Lock Screen until it stops", function () {
-            closeActSheet();
-            BR.follow(title).then(function (r) { if (!r.ok && r.error !== "cancelled") flockNote("The Lock Screen did not take it."); });
-          }));
+        if (BR && BR.can("follow") && typeof flock !== "undefined" && flock.v1 && v1MayAct()) {
+          // One session at a time (docs/ios-bridge.md "follow"). The app has
+          // no call that says which one it follows, so the page keeps the one
+          // it asked for (BR.followed): that session's sheet offers to stop.
+          if (BR.followed() === title)
+            actListEl.appendChild(actRow("Stop following on the Lock Screen", "its route step leaves the Lock Screen", function () {
+              closeActSheet();
+              BR.unfollow().then(function (r) { if (!r.ok && r.error !== "cancelled") flockNote("The Lock Screen did not take it."); });
+            }));
+          else
+            actListEl.appendChild(actRow("Follow on the Lock Screen", "its route step on the Lock Screen until it stops", function () {
+              closeActSheet();
+              BR.follow(title).then(function (r) { if (!r.ok && r.error !== "cancelled") flockNote("The Lock Screen did not take it."); });
+            }));
+        }
         actListEl.appendChild(actRow(typeof flock !== "undefined" && flock.on ? "Close session" : "Close", "stops the agent and moves it to Recently closed",
           function () { closeSession(title); }));
         // A peer (sandboxed shared-folder) session is unshared, never deleted —
@@ -4593,7 +4627,7 @@
         function () { closeActSheet(); openHubSheet(); }));
     actListEl.appendChild(actRow("Recently closed", "reopen a session you closed",
       function () { closeActSheet(); openRecentSheet(); }));
-    if (typeof KEYS !== "undefined" && KEYS) actListEl.appendChild(actRow("Keys", "the key bar on this phone: order, hide, add your own",
+    if (typeof KEYS !== "undefined" && KEYS) actListEl.appendChild(actRow(KEYS_ROW_WORD(), "the key bar on this phone: order, hide, add your own",
       function () { closeActSheet(); KEYS.openEditor(); }));
     actListEl.appendChild(actRow("Paired phones", "each phone's sign-in: rename it, or sign one out",
       function () { closeActSheet(); openPhonesSheet(); }));
@@ -4603,6 +4637,7 @@
     // (typeof: tests run this function alone, without the FLOCK section.)
     if (typeof flock !== "undefined") {
       if (flock.on && title && current === title) actListEl.appendChild(flockSizeRow());
+      if (flock.v1) actListEl.appendChild(flockSubHead("Experimental"));
       actListEl.appendChild(flockLayoutRow());
     }
   }
@@ -5354,7 +5389,7 @@
       if (b.disabled || gitBusy || !current) return;
       switch (b.dataset.act) {
         case "commit": openCommitSheet(); break;
-        case "push": doPush(false, current); break;
+        case "push": confirmPush(current); break;
         case "pr": doMakePr(current); break;
         case "merge": doMerge(false, current); break;
       }
@@ -5623,8 +5658,11 @@
         }));
         acts2.appendChild(phonesBtn("Keep", "", function () { phones.confirming = ""; phonesRender(); }));
       } else {
-        acts2.appendChild(phonesBtn("Rename", "", function () { phones.editing = p.id; phones.confirming = ""; phonesRender(); }));
-        acts2.appendChild(phonesBtn("Sign out", "", function () { phones.confirming = p.id; phones.editing = ""; phonesRender(); }));
+        // A phone that may only answer may sign itself out, nothing more
+        // (the gate refuses a rename; the revoke route takes only its own id).
+        var ro = typeof flock !== "undefined" && flock.v1 && !v1MayAct();
+        if (!ro) acts2.appendChild(phonesBtn("Rename", "", function () { phones.editing = p.id; phones.confirming = ""; phonesRender(); }));
+        if (!ro || p.this) acts2.appendChild(phonesBtn("Sign out", "", function () { phones.confirming = p.id; phones.editing = ""; phonesRender(); }));
       }
       row.appendChild(acts2);
       phonesList.appendChild(row);
@@ -15983,8 +16021,25 @@
     return FL && FL.layoutOf ? FL.layoutOf(q, stored) : "one";
   }
   function flockWanted() { return flockMode() !== "one"; }
+  // The 1.0 page's session tabs (OD-76): their order, words and titles.
+  var V1_TABS = {
+    order: ["agent", "chat", "shell", "diff"],
+    words: { agent: "Terminal", chat: "Reader", shell: "Shell", diff: "Diff" },
+    titles: {
+      agent: "Terminal: the agent's own terminal, live",
+      chat: "Reader: the conversation set as text, easier to read on a phone",
+      shell: "Shell: a shell in the session's folder",
+      diff: "Diff: what changed, as on the desktop's Diff tab",
+    },
+  };
+  // The tab a session opens on. 0.24's page opened on Chat unless the person
+  // chose the terminal first; the 1.0 page opens on Terminal unless the
+  // person chose the Reader first (OD-76).
   function flockPref() {
-    try { return localStorage.getItem(FLOCK_VIEW_STORE) === "agent" ? "agent" : "chat"; } catch (e) { return "chat"; }
+    var v = null;
+    try { v = localStorage.getItem(FLOCK_VIEW_STORE); } catch (e) {}
+    if (flock.v1) return v === "chat" ? "chat" : "agent";
+    return v === "agent" ? "agent" : "chat";
   }
   function flockList() {
     return instances.map(function (inst) {
@@ -16149,6 +16204,8 @@
   // agent behind Chat and Diff, so coming back is instant.
   function flockTab(v) {
     if (!flock.on) { if (v !== "chat") switchTab(v); return; }
+    // A phone that may only answer has no Shell (the gate refuses its socket).
+    if (v === "shell" && flock.v1 && !v1MayAct()) return;
     var next = FL.nav(flock.state, { type: "tab", view: v }, flockList());
     if (next === flock.state && flock.state.view !== v) return;   // refused (a peer's Shell / Diff)
     flock.state = next;
@@ -16400,7 +16457,7 @@
     var dead = flockDeadNote(inst);
     // "Tap Restart to send": the button's own word, said as what to do.
     var want = dead ? (window.innerWidth < 376 ? "" : "Tap ") + (inst.held_offline ? "Start" : "Restart") + (window.innerWidth < 376 ? " first" : " to send")
-      : flock.v1 ? "Tell it something…" : window.innerWidth < 376 ? "Message" : "Message " + rowName(inst) + "…";
+      : flock.v1 ? (window.innerWidth < 340 ? "Tell it…" : "Tell it something…") : window.innerWidth < 376 ? "Message" : "Message " + rowName(inst) + "…";
     if (composeEl.placeholder !== want) composeEl.placeholder = want;
     appEl.classList.toggle("fl-dead", !!dead);
     var tw = document.getElementById("term-wrap");
@@ -16416,7 +16473,7 @@
     if (gitBusy || !title) return;
     switch (act) {
       case "commit": openCommitSheet(); break;
-      case "push": doPush(false, title); break;
+      case "push": confirmPush(title); break;
       case "pr": doMakePr(title); break;
       case "merge": doMerge(false, title); break;
     }
@@ -16455,13 +16512,14 @@
     row.className = "new-row act-row fl-size-row";
     var l = document.createElement("span");
     l.className = "act-label";
-    l.textContent = "Chat text";
+    l.textContent = flock.v1 ? "Reader text" : "Chat text";
     row.appendChild(l);
     var val = document.createElement("span");
     val.className = "act-hint";
     val.textContent = reader.size + " px";
     row.appendChild(val);
-    [["A−", -1, "Smaller chat text"], ["A+", 1, "Larger chat text"]].forEach(function (d) {
+    var what = flock.v1 ? "Reader" : "chat";
+    [["A−", -1, "Smaller " + what + " text"], ["A+", 1, "Larger " + what + " text"]].forEach(function (d) {
       var b = document.createElement("button");
       b.type = "button";
       b.className = "fl-size-btn";
@@ -16475,15 +16533,26 @@
   // ⋯ → the page's layout. From the 1.0 Home: Classic layout (0.24's Home,
   // Experimental for one release). From the classic pages: back to the
   // standard one. 0.24's one-session page stays one row away on 0.24's Home.
-  function flockLayoutGo(mode) {
-    try { localStorage.setItem(FLOCK_LAYOUT_STORE, FL && FL.layoutStored ? FL.layoutStored(mode) : mode); } catch (e) {}
+  function flockLayoutGo(mode, tries) {
+    tries = tries || 0;
+    // The sheet closed by the same tap (Home ⋯ closes after the row's own
+    // handler) gives its history entry back a moment later; a reload started
+    // before that pop is cancelled by it (the layout was stored, the page
+    // stayed as it was): a tick for the sheet to close, then wait for the
+    // pop, as flockLeaveTo does.
+    if (!tries) {
+      try { localStorage.setItem(FLOCK_LAYOUT_STORE, FL && FL.layoutStored ? FL.layoutStored(mode) : mode); } catch (e) {}
+      setTimeout(function () { flockLayoutGo(mode, 1); }, 0);
+      return;
+    }
+    if (sheetBackPending() && tries < 25) { setTimeout(function () { flockLayoutGo(mode, tries + 1); }, 80); return; }
     var u = new URL(location.href);
     u.searchParams.delete("layout");
     location.replace(u.toString());
   }
   function flockLayoutRow() {
     if (flock.on && flock.v1)
-      return actRow("Classic layout", "Experimental: the 0.24 phone page, kept for one release",
+      return actRow("Classic layout", "the 0.24 phone page, kept for one release",
         function () { flockLayoutGo("flock"); });
     return actRow("Standard layout", "what needs you first, then every session",
       function () { flockLayoutGo("v1"); });
@@ -17261,6 +17330,7 @@
     var f = FL.fold(rows, {});
     var seen = flockSeenMap();
     var others = flockOther.rows;
+    if (flockEls.todo && flockEls.digestBody && flockEls.todo.parentNode !== flockEls.digestBody) flockEls.digestBody.appendChild(flockEls.todo);
     if (flockEls.digest) { box.appendChild(flockEls.digest); flockDigestPaint(); }
     // An agent that closed is in the server's count (Stopped or failing),
     // so it is here too, with its Restart; 0.24's Home listed it lower down.
@@ -17818,6 +17888,21 @@
   function v1MayAct() {
     return !!(window.MindFlockWork && window.MindFlockWork.answerOnly && window.MindFlockWork.answerOnly() === false);
   }
+  // Your list on the phone (T-168, SPEC §12.2 PH4): Home's "list" view holds
+  // the To-do group (mobile-todo.js), moved out of the summary line's body.
+  function v1ListInto(box) {
+    var T = window.MindFlockHomeTodo;
+    if (!flockEls.todo || !T) { box.appendChild(Object.assign(document.createElement("p"), { className: "v1-empty", textContent: "Nothing for you to do right now." })); return; }
+    box.appendChild(flockEls.todo);
+    T.render();
+    T.refresh();
+    if (flockEls.todo.classList.contains("hidden"))
+      box.appendChild(Object.assign(document.createElement("p"), { className: "v1-empty", textContent: "Nothing for you to do right now." }));
+  }
+  function v1OpenList() {
+    if (flock.state.screen !== "home") flockBack();
+    if (window.MindFlockHome) window.MindFlockHome.show("list");
+  }
   // Home's ⋯: the page-wide things that used to hide in the Sessions sheet.
   function flockMenu() {
     var sheet = flockEls.menu;
@@ -17837,17 +17922,16 @@
     // that may do more than answer (the gate refuses the rest to one that
     // may only answer, the desktop page included). Then the phone's own.
     var mayAct = !flock.v1 || v1MayAct();
+    // Your list is the phone's own (Home's "Your list · 9", T-168): every
+    // phone reads it (GET /api/todo); only one that may type ticks it.
+    if (flock.v1 && window.MindFlockHomeTodo) row("Your list", "what the agents left for you to do", function () { v1OpenList(); });
     if (flock.v1 && mayAct) {
-      row("Your list", "chores for you, then Ideas with Start on each", function () { flockLeaveTo("/#your-list"); });
       row("Recently closed", "reopen a session you closed", openRecentSheet);
       row("Extensions", "the database and the other add-ons", function () { flockLeaveTo("/#settings/extensions"); });
       row("Reports", "projects, work, usage", function () { flockLeaveTo("/#reports"); });
       row("Settings", "on your computer's page", function () { flockLeaveTo("/#settings"); });
-      var sep = document.createElement("div");
-      sep.className = "act-sub";
-      sep.textContent = "This phone";
-      listEl.appendChild(sep);
     }
+    if (flock.v1) listEl.appendChild(flockSubHead("This phone"));
     if (mayAct) row("New session", "say what you want done; it picks the folder", openNewSheet);
     if (mayAct) row("Shared files", "files and pictures every session can use", openHubSheet);
     if (!flock.v1) row("Recently closed", "reopen a session you closed", openRecentSheet);
@@ -17856,12 +17940,28 @@
     if (mayAct) row("Decisions", "everything waiting on you, one card at a time: swipe to approve, reject or steer", function () {
       flockLeaveTo("/#decisions");
     });
-    row("Voice", "talk to your sessions, and its settings", voiceSheetOpen);
-    if (typeof KEYS !== "undefined" && KEYS) row("Keys", "the key bar on this phone: order, hide, add your own", function () { KEYS.openEditor(); });
-    row("Paired phones", "each phone's sign-in: rename it, or sign one out", openPhonesSheet);
-    row("Open a session's terminal first", flockPref() === "agent" ? "on: sessions open on Agent" : "off: sessions open on Chat", function () {
-      try { localStorage.setItem(FLOCK_VIEW_STORE, flockPref() === "agent" ? "chat" : "agent"); } catch (e) {}
-    });
+    // A phone that may only answer has no box to talk into and no key bar
+    // (core/phone_gate.py refuses voice and saving keys to it): no row.
+    if (mayAct) row("Voice", "talk to your sessions, and its settings", voiceSheetOpen);
+    if (mayAct && typeof KEYS !== "undefined" && KEYS) row(KEYS_ROW_WORD(), "the key bar on this phone: order, hide, add your own", function () { KEYS.openEditor(); });
+    row("Paired phones", flock.v1 && !v1MayAct() ? "each phone's sign-in; this one can sign itself out"
+      : "each phone's sign-in: rename it, or sign one out", openPhonesSheet);
+    if (flock.v1) {
+      // OD-76: sessions open on Terminal; the Reader first is the choice.
+      row("Open sessions on the Reader", flockPref() === "chat" ? "on: sessions open on Reader" : "off: sessions open on Terminal", function () {
+        try { localStorage.setItem(FLOCK_VIEW_STORE, flockPref() === "chat" ? "agent" : "chat"); } catch (e) {}
+      });
+    } else {
+      row("Open a session's terminal first", flockPref() === "agent" ? "on: sessions open on Agent" : "off: sessions open on Chat", function () {
+        try { localStorage.setItem(FLOCK_VIEW_STORE, flockPref() === "agent" ? "chat" : "agent"); } catch (e) {}
+      });
+    }
+    // Page notifications live with the page-wide things now.
+    var notify = document.getElementById("ask-notify-row");
+    if (notify) listEl.appendChild(notify);
+    askNotifyRender();
+    // The classic layout is kept for one release, under Experimental (SPEC §11).
+    if (flock.v1) listEl.appendChild(flockSubHead("Experimental"));
     var lay = flockLayoutRow();
     lay.addEventListener("click", function () { closeSheet(sheet); });
     listEl.appendChild(lay);
@@ -17870,10 +17970,6 @@
       one.addEventListener("click", function () { closeSheet(sheet); });
       listEl.appendChild(one);
     }
-    // Page notifications live with the page-wide things now.
-    var notify = document.getElementById("ask-notify-row");
-    if (notify) listEl.appendChild(notify);
-    askNotifyRender();
     openSheet(sheet);
   }
 
@@ -18014,6 +18110,20 @@
       shell: "Terminal: a shell in the session's worktree",
       diff: "Diff: what changed, as on the desktop's Diff tab",
     };
+    // The 1.0 page (OD-76, T-168): the real terminal is the first tab and
+    // the one a session opens on; the conversation set as text is the second
+    // tab, Reader (the phone's only re-rendered view); the shell is the
+    // desktop tile's Shell; then Diff.
+    if (flock.v1) {
+      TAB_TITLES = V1_TABS.titles;
+      var tabsEl = document.getElementById("tabs");
+      V1_TABS.order.forEach(function (id) {
+        var b = tabsEl && tabsEl.querySelector('.tab[data-tab="' + id + '"]');
+        if (!b) return;
+        b.textContent = V1_TABS.words[id];
+        tabsEl.appendChild(b);
+      });
+    }
     Array.prototype.forEach.call(document.querySelectorAll("#tabs .tab[data-tab]"), function (b) {
       var t = TAB_TITLES[b.getAttribute("data-tab")];
       if (t) b.title = t;
@@ -18097,6 +18207,13 @@
         // The list changed: the summary line's count, and each row's "Ready
         // to check" chip (flockHome redraws only if a row changed).
         changed: function () { flockDigestPaint(); flockHome(); },
+        // A phone that may only answer reads the list, ticks nothing (T-168).
+        readOnly: function () { return flock.v1 && !v1MayAct(); },
+      });
+      if (flock.v1) v1AnswerOnly(function (ro) {
+        window.MindFlockHomeTodo.render();
+        // No Shell on a phone that may only answer (its socket is refused).
+        if (ro && flock.state.screen === "session" && flock.state.view === "shell") flockTab("agent");
       });
     }
     if (flock.v1) {
@@ -18115,6 +18232,9 @@
         pick: function (t) { if (window.MindFlockSelect) window.MindFlockSelect.pick(t); },
         pickSig: function () { return window.MindFlockSelect ? window.MindFlockSelect.pickSig() : ""; },
         needs: flockNeedsInto,
+        // Your list · 9 (T-168): its open items, and the list itself.
+        listCount: function () { var T = window.MindFlockHomeTodo; return T && T.counts ? T.counts().open : 0; },
+        listInto: v1ListInto,
         empty: flockEmpty,
         // Incoming has no list on the phone yet: the computer's page has it.
         incoming: function () { flockLeaveTo("/#incoming"); },

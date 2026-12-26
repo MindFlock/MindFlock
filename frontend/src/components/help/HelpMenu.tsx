@@ -2,13 +2,17 @@
  * and the gear ("Help · F1"); the sidebar foot has no `?` and ⋯ More has no
  * Help row: one Help, one place. A ui/Menu, 280 px, under the button:
  *
+ *   Ask how something works…      the docs' answer and where it is
+ *                                 (lib/helpAsk; SPEC §12.2 S52, as in 0.24)
  *   Keyboard shortcuts   Ctrl /   the shortcut sheet (palette/ShortcutsSheet)
  *   Docs ↗                        the docs, in the browser
  *   What's new in 1.0             What's new (What moved for someone who
  *                                 updated from 0.x: whatsNew/open.ts)
- *   Report a problem…             ./ReportProblem
+ *   Report a problem…             ./ReportProblem; while agents' drafts wait
+ *                                 it says "2 drafts from your agents" and
+ *                                 opens them, with Send (feedback/
+ *                                 FeedbackDialog; S53)
  *   About this page   Routes      the open view's card (./AboutPage)
- *   [N reports an agent drafted]  only while one waits (lib/feedback)
  *   ─────────
  *   MindFlock 1.0.0   ✓ Up to date   (or Update ready · Restart)
  *
@@ -26,6 +30,7 @@ import { useUi } from "../../state/store";
 import { useConfig, useDoctor } from "../../state/queries";
 import { api } from "../../api/client";
 import { openFeedback, useFeedbackDrafts } from "../../lib/feedback";
+import { openAskHelp } from "../../lib/helpAsk";
 import { openWhatsNew } from "../whatsNew/open";
 import { openSettings } from "../../lib/openSettings";
 import { keymapVersion, subscribeKeymap } from "../../lib/keymap";
@@ -62,6 +67,7 @@ export interface HelpState {
 }
 
 export interface HelpActions {
+  ask(): void;
   shortcuts(): void;
   docs(): void;
   whatsNew(): void;
@@ -78,26 +84,29 @@ export function whatsNewLabel(version: string): string {
   return m ? "What's new in " + m[1] + "." + m[2] : "What's new";
 }
 
+/** "2 drafts from your agents": the reports the report_issue tool drafted. */
+export function draftsLine(n: number): string {
+  return n === 1 ? "1 draft from your agents" : n + " drafts from your agents";
+}
+
 /** The menu's rows, in order (SPEC §5.7). Pure, for the test. */
 export function helpEntries(s: HelpState, a: HelpActions): MenuEntry[] {
   const out: MenuEntry[] = [
+    ...(s.guest ? [] : [{ id: "ask", label: "Ask how something works…", icon: "help" as const, onSelect: a.ask }]),
     { id: "shortcuts", label: "Keyboard shortcuts", icon: "keyboard", shortcut: s.sheetKey, onSelect: a.shortcuts },
     { id: "docs", label: "Docs", icon: "external", onSelect: a.docs },
     { id: "whats-new", label: whatsNewLabel(s.version), icon: "update", onSelect: a.whatsNew },
   ];
-  if (!s.guest) out.push({ id: "report", label: "Report a problem…", icon: "send", onSelect: a.report });
+  // While agents' drafts wait, Report a problem… opens them (with Send).
+  if (!s.guest)
+    out.push(
+      s.drafts > 0
+        ? { id: "report", label: "Report a problem…", icon: "send", sub: draftsLine(s.drafts), onSelect: a.drafts }
+        : { id: "report", label: "Report a problem…", icon: "send", onSelect: a.report },
+    );
   if (s.page) {
     const page = s.page;
     out.push({ id: "about", label: "About this page", icon: "help", detail: pageWords(page).name, onSelect: () => a.about(page) });
-  }
-  if (!s.guest && s.drafts > 0) {
-    out.push({
-      id: "drafts",
-      label: s.drafts === 1 ? "A report an agent drafted" : s.drafts + " reports agents drafted",
-      icon: "edit",
-      detail: s.drafts === 1 ? "1 draft" : s.drafts + " drafts",
-      onSelect: a.drafts,
-    });
   }
   out.push({ kind: "group" });
   const name = "MindFlock" + (s.version ? " " + s.version : "");
@@ -182,6 +191,7 @@ export function HelpMenu() {
       shortcuts: () => useUi.getState().openDialogFor("shortcuts"),
       docs: () => openInBrowser(docsUrl()),
       whatsNew: () => openWhatsNew(),
+      ask: () => openAskHelp(),
       report: () => openReportProblem(),
       about: (p) => useHelpUi.getState().openAbout(p),
       drafts: () => openFeedback(),

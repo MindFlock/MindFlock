@@ -1,0 +1,143 @@
+/* Add a computer (components/devices/AddComputer.tsx, SPEC §13.1.2).
+   Tokens only, inside ui/Dialog's frame. Colour only in the joined check
+   (a status icon). */
+
+.addc-body {
+  display: grid;
+  gap: var(--s3);
+  min-width: 0;
+}
+
+.addc-body > * {
+  min-width: 0;
+}
+
+.addc-p,
+.addc-qline,
+.addc-muted,
+.addc-wait {
+  margin: 0;
+}
+
+.addc-p {
+  line-height: 1.55;
+}
+
+.addc-muted {
+  color: var(--muted);
+  font-size: var(--fs-sm);
+}
+
+.addc-cmd {
+  font-family: var(--mono);
+  font-size: var(--fs-sm);
+  padding: 1px var(--s1);
+  border-radius: var(--r4);
+  background: var(--hover);
+  white-space: nowrap;
+}
+
+/* The code, in a box of its own: big enough to read across a desk. */
+.addc-box {
+  display: flex;
+  align-items: center;
+  gap: var(--s3);
+  padding: var(--s3) var(--s4);
+  border-radius: var(--r10);
+  border: 1px solid var(--hair);
+  background: var(--bg);
+}
+
+.addc-col {
+  display: grid;
+  align-items: start;
+  gap: var(--s2);
+}
+
+.addc-grow {
+  flex: 1;
+  min-width: 0;
+}
+
+.addc-code {
+  font-family: var(--mono);
+  font-size: 28px;
+  font-weight: var(--fw-medium);
+  letter-spacing: 0.06em;
+  line-height: 1.15;
+}
+
+.addc-what {
+  display: grid;
+  gap: var(--s1);
+  color: var(--muted);
+  font-size: var(--fs-sm);
+}
+
+.addc-what strong {
+  color: var(--text);
+  font-weight: var(--fw-medium);
+}
+
+.addc-row {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+}
+
+.addc-line {
+  display: block;
+  margin: 0;
+  padding: var(--s2) var(--s3);
+  border-radius: var(--r6);
+  background: var(--term-bg);
+  color: var(--term-fg);
+  font-family: var(--mono);
+  font-size: var(--fs-xs);
+  line-height: 1.6;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.addc-wait {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  color: var(--muted);
+  font-size: var(--fs-sm);
+}
+
+/* The footer links (Add over SSH…, Your phone…): quiet, at the foot. */
+.addc-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s1);
+  padding-top: var(--s2);
+  border-top: 1px solid var(--hair);
+}
+
+.addc-links .addc-muted {
+  margin-left: var(--s1);
+}
+
+/* The one question. */
+.addc-q {
+  align-items: flex-start;
+}
+
+.addc-qline {
+  font-size: var(--fs-md);
+  font-weight: var(--fw-medium);
+  line-height: 1.4;
+}
+
+.addc-ok {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  color: var(--ok);
+  background: color-mix(in srgb, var(--ok) 20%, transparent);
+}

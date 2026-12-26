@@ -1308,32 +1308,6 @@
   cursor: default;
 }
 
-/* The one drive control (components/presence): "Driving" / "Watching — take
-   control", shown only once someone else is on the session. A button, not a
-   .stagechip — DiffTab.css hides those in a pane header. */
-.pane-head .drive-ctl {
-  flex: none;
-  font: inherit;
-  font-size: 11px;
-  padding: 1px 8px;
-  border-radius: var(--radius-lg);
-  border: 1px solid var(--border);
-  background: transparent;
-  color: var(--muted);
-  cursor: pointer;
-  white-space: nowrap;
-}
-
-.pane-head .drive-ctl.driving {
-  color: var(--accent);
-  border-color: var(--accent);
-}
-
-.pane-head .drive-ctl.watching {
-  color: var(--text);
-  background: rgba(var(--accent-rgb), 0.15);
-}
-
 /* "<name> is driving — take control to type" (lib/wsTerm.ts showTermNotice):
    one line over the bottom of a terminal a watcher tried to type into. */
 .term-notice {

@@ -9,11 +9,10 @@
  * people type for it, synonyms included; matching is plain substring/prefix,
  * no fuzz, so "parallel" never matches by scattered letters.
  *
- * Ticket settings that moved to Intake (the ticket-session limit, worktree vs
- * clone, Open IDE when a ticket starts, Ticket sessions in MindFlock) keep
- * their entries under their old words: each lands on the "Set in Intake ›"
- * row that stands where the control was (screens/SetInIntake.tsx), one click
- * from the real control.
+ * Ticket settings (the ticket-session limit, worktree vs clone, Open IDE
+ * when a ticket starts, Ticket sessions in MindFlock) keep their entries
+ * under their old words: each lands on its control, in Settings › New work
+ * or Editor (the "Set in Intake ›" pointers retired with T-071).
  *
  * Pure apart from `run`: the palette merges `settingsActions(query)` into
  * its own results. An empty query offers nothing (the palette's empty view
@@ -203,7 +202,7 @@ export const SETTINGS_SEARCH: readonly SettingsSearchEntry[] = [
   {
     key: "coding",
     label: "Agents → Sessions running at once",
-    sub: "How many agents run together; the ticket-session limit is set in Incoming work",
+    sub: "How many agents run together; the ticket-session limit has its own row",
     terms: ["parallel", "concurrency", "concurrent", "at once", "simultaneous", "max sessions", "max ticket sessions", "ticket sessions at once", "how many", "session limit", "limit", "queue", "max live agents"],
     anchor: "#coding-sessions-at-once",
   },
@@ -300,11 +299,11 @@ export const SETTINGS_SEARCH: readonly SettingsSearchEntry[] = [
     anchor: "#workspace-paths",
   },
   {
-    key: "workspace",
-    label: "Projects & git → Worktree or clone",
-    sub: "How ticket sessions copy the repo — set in Incoming work",
+    key: "newwork",
+    label: "Tickets, ideas and schedule → Worktree or clone",
+    sub: "How ticket sessions copy the repo",
     terms: ["worktree mode", "clone", "full clone", "copy the repo", "how ticket sessions copy the repo", "ticket sessions"],
-    anchor: "#workspace-copy-mode",
+    anchor: '[id="engine.mode"]',
   },
   {
     key: "routes",
@@ -329,7 +328,7 @@ export const SETTINGS_SEARCH: readonly SettingsSearchEntry[] = [
   {
     key: "ide",
     label: "Editor → Open IDE when a ticket starts",
-    sub: "Open each new ticket session in your editor — set in Incoming work",
+    sub: "Open each new ticket session in your editor",
     terms: ["open ide when a ticket starts", "open ide", "ide on ticket", "open editor on ticket", "ticket ide"],
     anchor: "#ide-ticket-row",
   },
@@ -545,7 +544,7 @@ export const SETTINGS_SEARCH: readonly SettingsSearchEntry[] = [
     label: "New work → Ticket sessions",
     sub: "Tickets as MindFlock sessions, how many at once, and how they copy the repo",
     terms: ["ticket sessions in mindflock", "ticket sessions", "tmux", "terminal tab", "engine enabled", "bare tmux"],
-    anchor: '[data-door="incoming"]',
+    anchor: '[id="engine.enabled"]',
   },
   {
     key: "experimental",

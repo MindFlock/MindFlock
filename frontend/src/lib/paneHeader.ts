@@ -42,6 +42,10 @@ import type { MenuEntry, MenuItem as UiMenuItem } from "../components/ui/Menu";
 import type { MenuItem as SessionItem, SessionMenuModel } from "./sessionMenu";
 import { AGENT_NAMES } from "./agentNames";
 
+/** The session-menu keys the tile gathers under ⋯ › Verify ▸, in its order
+ * (grid/TileMenuExtras withTileVerify makes them). */
+export const VERIFY_KEYS = ["verify", "verify-stop", "verify-steps", "checklist", "verify-watch"] as const;
+
 export type PaneTabId = "agent" | "shell" | "diff" | "queue" | "map" | "flight" | "thread";
 
 /** Each header tab's glyph of the icon set (SPEC §4.5), drawn where the head
@@ -57,11 +61,13 @@ export const TAB_ICON: Record<PaneTabId, IconName> = {
   thread: "send",
 };
 export type PaneButtonId = "copy" | "history" | "next" | "cost" | "diffstat" | "memory" | "hide";
-export type PaneItemId = PaneTabId | PaneButtonId;
+/** Lines under the head, above the terminal (SPEC §12.2 P15). */
+export type PaneLineId = "prompt";
+export type PaneItemId = PaneTabId | PaneButtonId | PaneLineId;
 
 export interface PaneItemDef {
   id: PaneItemId;
-  kind: "tab" | "button";
+  kind: "tab" | "button" | "line";
   label: string;
   /** One line for Customize: what it is / when it shows. */
   note: string;
@@ -110,7 +116,21 @@ export const PANE_BUTTONS: PaneItemDef[] = [
   { id: "hide", kind: "button", label: "Hide −", note: "Hide the window — the session keeps running", on: false },
 ];
 
-export const PANE_ITEMS: PaneItemDef[] = [...PANE_TABS, ...PANE_BUTTONS];
+/** The pinned prompt line (SPEC §12.2 P15): your last prompt stays above the
+ * terminal, one line, its ❯ drops the whole prompt over it; scrolled back,
+ * it follows the prompt of the part you are reading. On by default, as in
+ * 0.24; off, it still shows while you are scrolled back. */
+export const PANE_LINES: PaneItemDef[] = [
+  {
+    id: "prompt",
+    kind: "line",
+    label: "Your last prompt",
+    note: "A line above the terminal with the last thing you asked it; its ❯ shows all of it. Off, it still shows while you scroll back",
+    on: true,
+  },
+];
+
+export const PANE_ITEMS: PaneItemDef[] = [...PANE_TABS, ...PANE_BUTTONS, ...PANE_LINES];
 const BY_ID = new Map(PANE_ITEMS.map((d) => [d.id, d]));
 
 export function paneItemDef(id: PaneItemId): PaneItemDef {
@@ -159,6 +179,7 @@ function orderedKind(defs: PaneItemDef[], saved: string[]): PaneItemId[] {
 export interface ResolvedHeader {
   tabs: PaneItemId[];
   buttons: PaneItemId[];
+  lines: PaneItemId[];
   /** Switched on (Agent always). */
   shown: Set<PaneItemId>;
 }
@@ -173,13 +194,24 @@ export function resolvePaneHeader(pref: PaneHeaderPref | null): ResolvedHeader {
     const on = d.locked || (mentioned.has(d.id) ? !hidden.has(d.id) : d.on);
     if (on) shown.add(d.id);
   }
-  return { tabs: orderedKind(PANE_TABS, order), buttons: orderedKind(PANE_BUTTONS, order), shown };
+  return { tabs: orderedKind(PANE_TABS, order), buttons: orderedKind(PANE_BUTTONS, order), lines: orderedKind(PANE_LINES, order), shown };
 }
 
 /** Back to a stored value from a resolved one. */
 function toPref(r: ResolvedHeader): PaneHeaderPref {
-  const order = [...r.tabs, ...r.buttons];
+  const order = [...r.tabs, ...r.buttons, ...r.lines];
   return { order, hidden: order.filter((id) => !r.shown.has(id)) };
+}
+
+/** The resolved list an item is ordered in. */
+function kindList(r: ResolvedHeader, id: PaneItemId): PaneItemId[] {
+  const k = paneItemDef(id).kind;
+  return k === "tab" ? r.tabs : k === "line" ? r.lines : r.buttons;
+}
+
+/** Whether the pinned prompt line shows at live (P15). */
+export function promptLineShown(pref: PaneHeaderPref | null): boolean {
+  return resolvePaneHeader(pref).shown.has("prompt");
 }
 
 /** Switch one item on/off (Agent stays on). */
@@ -195,7 +227,7 @@ export function togglePaneItem(pref: PaneHeaderPref | null, id: PaneItemId): Pan
 /** Move one item up (-1) or down (+1) among its own kind. */
 export function movePaneItem(pref: PaneHeaderPref | null, id: PaneItemId, dir: -1 | 1): PaneHeaderPref {
   const r = resolvePaneHeader(pref);
-  const list = paneItemDef(id).kind === "tab" ? r.tabs : r.buttons;
+  const list = kindList(r, id);
   const i = list.indexOf(id);
   const j = i + dir;
   if (i >= 0 && j >= 0 && j < list.length) [list[i], list[j]] = [list[j], list[i]];
@@ -206,7 +238,7 @@ export function movePaneItem(pref: PaneHeaderPref | null, id: PaneItemId, dir: -
  * null = the end. */
 export function placePaneItem(pref: PaneHeaderPref | null, id: PaneItemId, before: PaneItemId | null): PaneHeaderPref {
   const r = resolvePaneHeader(pref);
-  const list = paneItemDef(id).kind === "tab" ? r.tabs : r.buttons;
+  const list = kindList(r, id);
   if (before && paneItemDef(before).kind !== paneItemDef(id).kind) return toPref(r);
   const from = list.indexOf(id);
   if (from < 0 || id === before) return toPref(r);
@@ -419,6 +451,9 @@ export interface TileMenuExtras {
   accounts?: Array<{ id: string; label: string; current: boolean }>;
   onAccount?: (id: string) => void;
   onAccountSettings?: () => void;
+  /** Account ▸'s Model rows on a session that runs on a key (P5): the
+   * pinned model ("" = the account's default) and the key's catalog. */
+  models?: { current: string; choices: string[]; pick(model: string): void } | null;
   /** Back to idle (lib/stage resetStep), when it applies. */
   reset?: { title?: string; run(): void } | null;
   /** Commits on the remote branch this session doesn't have (Push offers to
@@ -429,6 +464,9 @@ export interface TileMenuExtras {
   /** "Team · 3 workers ›" on a lead: the Team tab, then `items` (Pause team ·
    * Message the team… · The team's result · Close the team…, grid/TeamTab). */
   team?: { count: number; open(): void; items?: MenuEntry[] } | null;
+  /** Workers ▸ "Start a worker from here…" (grid/TileMenuExtras
+   * openStartWorker, SPEC §12.2 W14); absent where none can be forked. */
+  onStartWorker?: (() => void) | null;
   /** Close session…: asks first (ui/Confirm). */
   onClose(): void;
   /** An item that asks before it acts (Delete…): the caller shows a Confirm. */
@@ -450,7 +488,10 @@ const PLACED = new Set([
   "moveToRepo",
   "moveToDevice",
   "keep-open",
+  "favorite",
   "hide",
+  "setup-log",
+  "rerun-setup",
   "workers",
   "thread",
   "close",
@@ -473,6 +514,8 @@ const ICON_OF: Record<string, IconName> = {
   "copy-history": "copy",
   "keep-open": "pin",
   favorite: "pin",
+  "bring-home": "undo",
+  "verify-watch": "external",
   commit: "commit",
   push: "push",
   pr: "pr",
@@ -516,10 +559,18 @@ function row(item: SessionItem, x: Pick<TileMenuExtras, "onConfirm">, label?: st
  *   Resume / Wake (only when it is paused or asleep)
  *   Rename… · Open in its own window
  *   Route ▸ (Switch route… · Pause the route · Stop the route… · Edit "…"…)
- *   Git ▸ (Commit… · Push · Open pull request… · Merge · …)
+ *   Git ▸ (Commit… · Push · Open pull request… · Merge · Run the check ·
+ *          Have an agent review the PR · …)
+ *   Verify ▸ (Verify / Verify again / Stop verifying · Verify steps… ·
+ *          Open the agent verifying), between Git and History (SPEC §12.2 M6);
+ *          a session never verified has just Verify, a row with no ›
+ *   Bring work home… (a peer's shared folder only, M10)
  *   ─ History · Copy history · Cost · Memory
- *   ─ Account ▸ · Move to ▸ · Keep open · Hide · Reset
- *   ─ Team · 3 workers ▸ on a lead, else Workers ▸ · More ▸ (everything else)
+ *   ─ Account ▸ · Move to ▸ (computers · A folder… · Another project…) ·
+ *     Keep open · Add to Favorites · Hide · Reset
+ *   ─ Team · 3 workers ▸ on a lead, else Workers ▸ (… · Start a worker from
+ *     here…) · Project setup ▸ (Setup log · Run the setup again, M31) ·
+ *     More ▸ (everything else)
  *   ─ Close session…  (red, behind a hairline)
  *
  * "Keep on screen" in the spec is the existing Keep open switch (SPEC M18).
@@ -570,7 +621,10 @@ export function tileMenuEntries(model: SessionMenuModel, x: TileMenuExtras): Men
     push({ id: "route", label: "Route", icon: "route", submenu: [{ id: "route-put", label: "Put on a route…", onSelect: x.onPutOnRoute }] });
   }
 
-  const ship = model.groups.find((g) => g.id === "ship")?.items || [];
+  const shipAll = model.groups.find((g) => g.id === "ship")?.items || [];
+  // Verify ▸ and Bring work home… are rows of their own, not Git's.
+  const own = new Set<string>([...VERIFY_KEYS, "bring-home"]);
+  const ship = shipAll.filter((it) => !own.has(it.key));
   if (ship.length) {
     push({
       id: "git",
@@ -583,7 +637,30 @@ export function tileMenuEntries(model: SessionMenuModel, x: TileMenuExtras): Men
       }),
     });
   }
+  // Git's rows are placed; Verify's and Bring work home are taken below.
   for (const it of ship) all.delete(it.key);
+  const verify = VERIFY_KEYS.map((k) => take(k)).filter((it): it is SessionItem => !!it);
+  for (const it of verify) all.delete(it.key);
+  const stepsLabel = (it: SessionItem) => (it.key === "checklist" || it.key === "verify-steps" ? "Verify steps…" : undefined);
+  if (verify.length === 1) {
+    // One row (a session never verified: just Verify) needs no ›.
+    push({ ...row(verify[0], x, stepsLabel(verify[0])), icon: "k-review" });
+  } else if (verify.length) {
+    const steps = verify.find((it) => it.key === "verify-steps" || it.key === "checklist");
+    const verdict = steps?.note && steps.note.length <= DETAIL_MAX ? steps.note : undefined;
+    push({
+      id: "verify",
+      label: "Verify",
+      icon: "k-review",
+      detail: verdict,
+      submenu: verify.map((it) => row(it, x, stepsLabel(it))),
+    });
+  }
+  const home = take("bring-home");
+  if (home) {
+    all.delete("bring-home");
+    push(row(home, x, undefined, ""));
+  }
 
   group();
   const hist = take("history");
@@ -595,6 +672,14 @@ export function tileMenuEntries(model: SessionMenuModel, x: TileMenuExtras): Men
 
   group();
   const accounts = x.accounts || [];
+  const models = x.models;
+  const modelRows: MenuEntry[] = models
+    ? [
+        { kind: "group", label: "Model" },
+        { id: "model-default", label: "Account default", checked: !models.current, onSelect: () => models.pick("") },
+        ...models.choices.map((m) => ({ id: "model-" + m, label: m, checked: m === models.current, onSelect: () => models.pick(m) })),
+      ]
+    : [];
   if (accounts.length && x.onAccount) {
     const pick = x.onAccount;
     push({
@@ -604,6 +689,7 @@ export function tileMenuEntries(model: SessionMenuModel, x: TileMenuExtras): Men
       detail: accounts.find((a) => a.current)?.label,
       submenu: [
         ...accounts.map((a) => ({ id: "acct-" + (a.id || "inherit"), label: a.label, checked: a.current, onSelect: () => pick(a.id) })),
+        ...modelRows,
         ...(x.onAccountSettings ? [{ kind: "group" as const }, { id: "acct-settings", label: "Accounts & limits…", onSelect: x.onAccountSettings }] : []),
       ],
     });
@@ -617,11 +703,14 @@ export function tileMenuEntries(model: SessionMenuModel, x: TileMenuExtras): Men
   const folders = (["move", "moveToRepo"] as const)
     .map((k) => take(k))
     .filter((it): it is SessionItem => !!it)
-    .map((it) => row(it, x, { move: "A folder…", moveToRepo: "Another repo…" }[it.key]));
+    .map((it) => row(it, x, { move: "A folder…", moveToRepo: "Another project…" }[it.key]));
   const moves: MenuEntry[] = [...computers, ...(computers.length && folders.length ? [{ kind: "group" as const }] : []), ...folders];
   if (moves.length) push({ id: "move-to", label: "Move to", icon: "k-move", submenu: moves });
   const keep = take("keep-open");
   if (keep) push(row(keep, x, undefined, ""));
+  // Add to Favorites (M19): a switch; on, it reads "In Favorites" with a check.
+  const fav = take("favorite");
+  if (fav) push(row(fav, x, undefined, ""));
   const hide = take("hide");
   if (hide) push(row(hide, x, hide.label.replace(/ window$/, ""), ""));
   if (x.reset) {
@@ -639,6 +728,9 @@ export function tileMenuEntries(model: SessionMenuModel, x: TileMenuExtras): Men
     disabled: m.why || undefined,
     onSelect: m.why ? undefined : () => void m.run(),
   }));
+  const startWorker: MenuEntry[] = x.onStartWorker
+    ? [{ kind: "group" }, { id: "workers-start", label: "Start a worker from here…", icon: "plus", onSelect: x.onStartWorker }]
+    : [];
   if (x.team) {
     const team = x.team;
     push({
@@ -649,11 +741,17 @@ export function tileMenuEntries(model: SessionMenuModel, x: TileMenuExtras): Men
         { id: "team-open", label: "Open the Team tab", onSelect: team.open },
         ...(team.items?.length ? [{ kind: "group" as const }, ...team.items] : []),
         ...(workerRows.length ? [{ kind: "group" as const }, ...workerRows] : []),
+        ...startWorker,
       ],
     });
-  } else if (workerRows.length && take("workers")) {
-    push({ id: "workers", label: "Workers", icon: "flock", submenu: workerRows });
+  } else if ((workerRows.length || startWorker.length) && take("workers")) {
+    push({ id: "workers", label: "Workers", icon: "flock", submenu: workerRows.length ? [...workerRows, ...startWorker] : startWorker.slice(1) });
   }
+
+  // Project setup ▸ (M31): what preparing its copy of the project did, and
+  // doing it again after a failure.
+  const setup = ["setup-log", "rerun-setup"].map((k) => take(k)).filter((it): it is SessionItem => !!it);
+  if (setup.length) push({ id: "project-setup", label: "Project setup", icon: "gear", submenu: setup.map((it) => row(it, x)) });
 
   // Everything the tile does not place by name: More ▸.
   const rest: UiMenuItem[] = [];

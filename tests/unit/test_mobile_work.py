@@ -386,7 +386,11 @@ def test_mobile_js_mounts_it_on_the_1_0_page_only_and_classic_keeps_its_plus():
         in src
     )
     assert "W.session(inst, row);" in src and "workSync();" in src
-    assert 'flock.v1 ? "Tell it something…"' in src
+    # Short at a large text size, where the long one is cut mid-word.
+    assert (
+        'flock.v1 ? (window.innerWidth < 340 ? "Tell it…" : "Tell it something…")'
+        in src
+    )
 
 
 def test_home_ends_with_the_notices_group():

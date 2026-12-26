@@ -283,7 +283,7 @@ describe("the focused session's items", () => {
     expect(branchTitle("feat/x", pr)).toContain("PR #318: checks passed");
   });
 
-  it("the branch menu: copy, editor, GitHub, the PR, its checks, its link", () => {
+  it("the branch menu: copy, editor, GitHub, the PR, its checks, Watch the PR, its link", () => {
     const rows = branchMenu(inst({ pr_url: "https://github.com/o/r/pull/318" }));
     const items = rows.filter((r): r is Extract<typeof r, { label: string }> => "label" in r && !!r.label && r.kind !== "group");
     expect(items.map((r) => r.label)).toEqual([
@@ -292,6 +292,7 @@ describe("the focused session's items", () => {
       "Open on GitHub",
       "Open the PR",
       "View checks",
+      "Watch the PR",
       "Copy link",
     ]);
     expect(items.every((r) => !r.disabled)).toBe(true);

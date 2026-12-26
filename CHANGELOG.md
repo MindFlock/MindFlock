@@ -7,7 +7,28 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **The phone keeps everything its 0.24 page did** (and so does the iPhone
+  app, which shows the same page). Home shows **Your list · 9** under the
+  Needs you block, and the list opens on the phone. A session opens on its
+  **Terminal**; the conversation set as text is the second tab, **Reader**,
+  and Home's ⋯ › *Open sessions on the Reader* makes it the first. The
+  shell tab is called **Shell**, as on the desktop. The ⋯ sheets say **Edit
+  keys…**, **Reader text**, and put Classic layout under **Experimental**.
+  **Push now asks once** before it pushes, as Merge does. Dispatch has a
+  **paperclip**: a photo or file goes into Shared files and the agent gets
+  its path. In the iPhone app, a session you follow has **Stop following on
+  the Lock Screen** in its ⋯.
+
 ### Fixed
+
+- **A phone that may only answer gets no button its computer would refuse.**
+  Your list reads without ticks, ⋯ More drops Voice and Edit keys…, Paired
+  phones offers only signing itself out, and there is no Shell tab (its
+  connection was refused, so it said "reconnecting…" forever).
+- **The phone's ⋯ › Classic layout now switches at once.** It saved the
+  choice, but the page stayed as it was until the next reload.
 
 - **A setting you just saved can't go back to its old value.** A save that
   landed while another part of MindFlock was reading the settings file could

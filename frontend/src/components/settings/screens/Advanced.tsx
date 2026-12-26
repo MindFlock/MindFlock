@@ -412,7 +412,7 @@ function UpdatesBlock() {
         more={output.length ? { summary: "Installer output", children: <pre className="upd-log">{output.join("\n")}</pre> } : undefined}
       >
         {mode && (
-          <Row id="upd-mode-row" label="Install updates" help={UPDATE_MODES.find((m) => m.value === mode)?.hint}>
+          <Row id="upd-mode-row" setting="updates.mode" label="Install updates" help={UPDATE_MODES.find((m) => m.value === mode)?.hint}>
             <span id="upd-mode-label">
               <Segment
                 value={mode}
