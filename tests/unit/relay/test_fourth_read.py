@@ -268,6 +268,9 @@ async def test_f4_a_due_clear_is_kept_while_off_and_sent_when_on(apple, store, k
 
 async def test_f5_a_restart_vacuums_what_the_last_run_left(tmp_path, apple):
     store, db, rows = _many_rows(tmp_path, 4)
+    # What secure_delete misses depends on SQLite's version and page layout
+    # (CI's left nothing here), so leave the deleted rows in the file for sure.
+    store._db.execute("PRAGMA secure_delete = OFF")
     for key, _dev, _start, old, _acts in rows:
         if old:
             store.delete(key)
