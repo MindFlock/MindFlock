@@ -282,8 +282,10 @@ var MindFlockHome = (function () {
         take(body);
       });
     }
-    if (!H.awayBusy && (force || now - H.awayAt > AWAY_MS)) readAway();
-    if (!H.usageBusy && (force || now - H.usageAt > USAGE_MS)) {
+    // Away and usage on their minute clocks, never while the page is hidden.
+    var shown = !(typeof document !== "undefined" && document.hidden);
+    if (!H.awayBusy && (force || (shown && now - H.awayAt > AWAY_MS))) readAway();
+    if (!H.usageBusy && (force || (shown && now - H.usageAt > USAGE_MS))) {
       H.usageBusy = true;
       // An answer-only phone may not read usage (core/phone_gate.py): the
       // line then says how many work, and nothing about usage.
