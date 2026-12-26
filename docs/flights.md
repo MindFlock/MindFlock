@@ -173,6 +173,14 @@ needs something only this computer has, like your tracker's sign-in. The
 session shows under that computer's name in the sidebar, and you answer its
 stops here as usual.
 
+A scheduled run that started on another computer holds back the next run
+just as one here would: while its session there is working, asking or at a
+limit, or its route there is still going, the next run is skipped, and the
+history names that computer. If that computer can't be read (asleep, off the
+network), the next run waits up to 6 hours from when the last one started or
+was last seen busy, then starts, and its history says it started without
+hearing back. A computer you unlinked never holds a schedule back.
+
 A session moves to another computer only between turns, and not while its
 route is at a running stop. To move one by hand, pause its route first
 (Tile ⋯ › Route › **Pause the route**), then use Tile ⋯ › **Move to ›**.
