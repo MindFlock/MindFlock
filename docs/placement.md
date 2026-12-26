@@ -189,7 +189,14 @@ run twice, once there and once here, on the same repository. So:
    gate as the create (a device credential, remote control on or a fleet
    member; never a guest link). A receiver that restarted while it was
    creating it answers by whether that session exists there.
-2. **No answer.** The device is asked about the id 3 times, 5 s apart.
+2. **No answer.** No answer at all, a 5xx, a 2xx that is not JSON or names
+   no session, or 409 "still being handled" all count as no answer: none of
+   them proves what happened (a create can make the session and then fail).
+   Only a 4xx is a refusal (the device made nothing). The receiving device
+   keeps the receipt of a create that raised or answered 5xx and answers by
+   whether its session exists. No 5xx of the create path is given only
+   before anything is made, so none is read as a refusal.
+   The device is asked about the id 3 times, 5 s apart.
    `started` = placed there. Not started is final only after every probe,
    and only with a confirmed cancel: then the start goes on here.
 3. **Unknown.** Anything else (silent, still creating, a cancel not
@@ -1340,10 +1347,17 @@ Left, honestly:
   days is not settled by "never seen" (the device has forgotten the id by
   then): only by started there, or by you.
 - **Sending a session by hand** (`send_session`, ⋯ › Send to, `send_files`
-  with a start) has the old shape: a create that gets no answer is
-  reported as "stopped answering before the session started there", which
-  may not be true, and sending again starts a second one under a stepped
-  name (`name-2`). It carries no request id yet.
+  with a start) carries a request id too. A lost answer is settled by it:
+  started there = the send succeeded, with that title; never seen after
+  every probe and a confirmed cancel = "stopped answering before the
+  session started there … send again" (true then); anything else = "it may
+  have started there. Look on <device> first", and sending the same session
+  to the same device again reuses the id while it is unsettled, so the
+  device replays the first answer instead of making a second session
+  (`GET /api/placement/unsettled` lists it, with no Start it here: the
+  session is here already). An older device without the request route gets
+  the same "may have started there" sentence. A live move
+  (`placement_handoff`) keeps its own handling.
 - **The conversation** moves for Claude Code (see "The conversation"
   above); Codex waits for owner experiment E3. The other agents continue
   from a summary.
