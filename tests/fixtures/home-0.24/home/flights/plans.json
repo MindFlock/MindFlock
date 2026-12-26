@@ -1,0 +1,263 @@
+{
+  "plans": [
+    {
+      "builtin": false,
+      "description": "",
+      "id": "p_973d9d",
+      "name": "Docs review",
+      "session": {
+        "in_place": false,
+        "model": "",
+        "program": "",
+        "repo_path": ""
+      },
+      "steps": [
+        {
+          "config": {
+            "items": [
+              "Install",
+              "Run",
+              "Deploy"
+            ],
+            "notify": true,
+            "text": "Read docs/getting-started.md"
+          },
+          "id": "s1",
+          "kind": "you",
+          "on_fail": "halt",
+          "title": "Look over the new guide"
+        },
+        {
+          "config": {
+            "command": "true",
+            "timeout_minutes": 30
+          },
+          "id": "s2",
+          "kind": "command",
+          "on_fail": "halt",
+          "title": "Build the docs"
+        }
+      ],
+      "trigger": {
+        "kind": "manual",
+        "paused": false,
+        "quiet_minutes": 60,
+        "repo": "",
+        "schedule": null,
+        "token": ""
+      },
+      "updated": 1798267756.248363
+    },
+    {
+      "builtin": false,
+      "description": "",
+      "id": "p_b1c2c0",
+      "name": "Ship password reset",
+      "session": {
+        "in_place": false,
+        "model": "",
+        "program": "",
+        "repo_path": ""
+      },
+      "steps": [
+        {
+          "config": {
+            "command": "true",
+            "timeout_minutes": 30
+          },
+          "id": "s1",
+          "kind": "command",
+          "on_fail": "halt",
+          "title": "Run the tests"
+        },
+        {
+          "config": {
+            "minutes": 60,
+            "seconds": 3600,
+            "until": ""
+          },
+          "id": "s2",
+          "kind": "wait",
+          "on_fail": "halt",
+          "title": "Let CI settle"
+        },
+        {
+          "config": {
+            "items": [],
+            "notify": true,
+            "text": "Look over the PR"
+          },
+          "id": "s3",
+          "kind": "you",
+          "on_fail": "halt",
+          "title": "Check the PR"
+        }
+      ],
+      "trigger": {
+        "kind": "manual",
+        "paused": false,
+        "quiet_minutes": 60,
+        "repo": "",
+        "schedule": null,
+        "token": ""
+      },
+      "updated": 1798267756.257426
+    },
+    {
+      "builtin": false,
+      "description": "",
+      "id": "p_b81a08",
+      "name": "Reindex and push",
+      "session": {
+        "in_place": false,
+        "model": "",
+        "program": "",
+        "repo_path": ""
+      },
+      "steps": [
+        {
+          "config": {
+            "command": "true",
+            "timeout_minutes": 30
+          },
+          "id": "s1",
+          "kind": "command",
+          "on_fail": "halt",
+          "title": "Rebuild the index"
+        },
+        {
+          "config": {
+            "ask_first": false,
+            "lane": "push",
+            "message": ""
+          },
+          "halt": true,
+          "id": "s2",
+          "kind": "ship",
+          "on_fail": "halt",
+          "title": "Push"
+        }
+      ],
+      "trigger": {
+        "kind": "manual",
+        "paused": false,
+        "quiet_minutes": 60,
+        "repo": "",
+        "schedule": null,
+        "token": ""
+      },
+      "updated": 1798267756.265835
+    },
+    {
+      "builtin": false,
+      "description": "",
+      "id": "p_e0449a",
+      "name": "Weekly cleanup",
+      "session": {
+        "in_place": false,
+        "model": "",
+        "program": "claude",
+        "repo_path": "/home0/repos/acme-api"
+      },
+      "steps": [
+        {
+          "config": {
+            "fresh": false,
+            "join": true,
+            "model": "",
+            "program": "",
+            "prompt": "Tidy up"
+          },
+          "id": "s1",
+          "kind": "agent",
+          "on_fail": "halt",
+          "title": "Do the work"
+        }
+      ],
+      "trigger": {
+        "kind": "schedule",
+        "paused": false,
+        "quiet_minutes": 60,
+        "repo": "",
+        "schedule": {
+          "at": "09:00",
+          "days": "weekdays"
+        },
+        "token": ""
+      },
+      "updated": 1798267757.142165
+    },
+    {
+      "builtin": false,
+      "description": "",
+      "id": "p_87b946",
+      "name": "Deploy on alert",
+      "session": {
+        "in_place": false,
+        "model": "",
+        "program": "claude",
+        "repo_path": "/home0/repos/acme-api"
+      },
+      "steps": [
+        {
+          "config": {
+            "fresh": false,
+            "join": true,
+            "model": "",
+            "program": "",
+            "prompt": "Tidy up"
+          },
+          "id": "s1",
+          "kind": "agent",
+          "on_fail": "halt",
+          "title": "Do the work"
+        }
+      ],
+      "trigger": {
+        "kind": "hook",
+        "paused": false,
+        "quiet_minutes": 30,
+        "repo": "",
+        "schedule": null,
+        "token": "c1bada340965ea9f553874e300a6eaf0"
+      },
+      "updated": 1798267757.144765
+    },
+    {
+      "builtin": false,
+      "description": "",
+      "id": "p_afd01e",
+      "name": "Fix red main",
+      "session": {
+        "in_place": false,
+        "model": "",
+        "program": "",
+        "repo_path": "/home0/repos/acme-api"
+      },
+      "steps": [
+        {
+          "config": {
+            "fresh": false,
+            "join": true,
+            "model": "",
+            "program": "",
+            "prompt": "Tidy up"
+          },
+          "id": "s1",
+          "kind": "agent",
+          "on_fail": "halt",
+          "title": "Do the work"
+        }
+      ],
+      "trigger": {
+        "kind": "main_red",
+        "paused": false,
+        "quiet_minutes": 60,
+        "repo": "/home0/repos/acme-api",
+        "schedule": null,
+        "token": ""
+      },
+      "updated": 1798267757.1500428
+    }
+  ]
+}

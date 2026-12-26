@@ -6269,7 +6269,8 @@ every card change: `new: "ready"` when a card opened or reopened, else
 `"changed"`; `data: {reason, id, session, open, detail?}`; `reason: "outcome"` adds `outcome` (the line) and `final` (the ship finished or stopped). The
 `todo_review_ready` notify rule ("Work ready to check") pushes the `ready`
 ones: **on** for a new install (SPEC §6.6), while an install that saved any
-rule choice before 1.0 keeps it off unless it was turned on (`was_opt_in`).
+rule choice before 1.0 keeps it off unless it was turned on (`was_opt_in`), and so
+does a home used before 1.0 with no choice saved (`off_for_updaters`, SPEC §14.3).
 
 ### Follow-ups
 

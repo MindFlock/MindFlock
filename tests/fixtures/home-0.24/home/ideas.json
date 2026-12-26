@@ -1,0 +1,52 @@
+{
+  "ideas": [
+    {
+      "created": 1798267941.709504,
+      "ended_at": 0.0,
+      "id": "idea_b7dc3c3d",
+      "note": "",
+      "order": 0,
+      "repo": "/home0/repos/acme-api",
+      "session": "",
+      "source": "person",
+      "started_at": 0.0,
+      "status": "waiting",
+      "text": "Add dark mode to settings",
+      "tried_at": 0.0
+    },
+    {
+      "created": 1798267941.709504,
+      "ended_at": 0.0,
+      "id": "idea_ace08971",
+      "note": "",
+      "order": 1,
+      "repo": "/home0/repos/acme-api",
+      "session": "",
+      "source": "person",
+      "started_at": 0.0,
+      "status": "waiting",
+      "text": "Cache the avatar images",
+      "tried_at": 0.0
+    },
+    {
+      "created": 1798267941.709504,
+      "ended_at": 0.0,
+      "id": "idea_036e0780",
+      "note": "",
+      "order": 2,
+      "repo": "/home0/repos/acme-api",
+      "session": "",
+      "source": "person",
+      "started_at": 0.0,
+      "status": "waiting",
+      "text": "Speed up the test suite",
+      "tried_at": 0.0
+    }
+  ],
+  "settings": {
+    "auto": true,
+    "max_running": 1,
+    "session_limit": 60,
+    "weekly_limit": 80
+  }
+}

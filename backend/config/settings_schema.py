@@ -2908,6 +2908,16 @@ def _rule_value(d: SettingDef, s: settings_store.Settings) -> bool:
     return _rule_enabled(rule, set(n.muted_rules), set(n.enabled_rules))
 
 
+def _rule_default_here(d: SettingDef) -> bool:
+    """A rule's default on this home (a rule new in 1.0 is off for an
+    updater: ``notify.rule_default_here``)."""
+    from backend.web.addons.notify import rule_default_here
+
+    rid = d.id[len(_RULE_PREFIX) :]
+    rule = next((r for r in _rules() if r["id"] == rid), None)
+    return bool(d.default) if rule is None else rule_default_here(rule)
+
+
 def current_value(d: SettingDef, s: Optional[settings_store.Settings] = None) -> Any:
     """The value as stored (``None`` for a browser entry: the server never
     sees it). A secret is never returned: it reads ``•••set`` or ``""``."""
@@ -2976,7 +2986,7 @@ def is_changed(
         return None
     s = s if s is not None else settings_store.load_settings()
     if d.id.startswith(_RULE_PREFIX):
-        return _rule_value(d, s) != bool(d.default)
+        return _rule_value(d, s) != _rule_default_here(d)
     group, _, fld = d.id.partition(".")
     raw = getattr(s._groups()[group], fld)
     if _unset(raw):

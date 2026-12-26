@@ -31,7 +31,7 @@ from __future__ import annotations
 import asyncio
 import threading
 import time
-from typing import List, Optional
+from typing import Dict, List, Optional
 
 from fastapi import APIRouter, Depends, Request
 from fastapi.responses import JSONResponse
@@ -664,7 +664,9 @@ NOTIFY_RULES: List[dict] = [
         # default for a new install (SPEC §6.6, OD-21): finished work is what
         # a session is left running FOR. It was opt-in until 1.0, so anyone
         # who has saved a rule choice keeps what they had — see
-        # ``was_opt_in`` in :func:`_rule_enabled`.
+        # ``was_opt_in`` in :func:`_rule_enabled` — and a home used before
+        # 1.0 keeps it off even with no choice saved (``off_for_updaters``,
+        # SPEC §14.3: unchanged for updaters).
         "id": "todo_review_ready",
         "label": "Work ready to check",
         "description": "A session finished work that hasn't shipped; it waits in Needs you → To check.",
@@ -675,6 +677,7 @@ NOTIFY_RULES: List[dict] = [
         "body": "{detail}",
         "default_enabled": True,
         "was_opt_in": True,
+        "off_for_updaters": True,
         "priority": 3,
         "tags": ["mag"],
     },
@@ -947,7 +950,14 @@ def _channel_key(rule_id: str, channel: str) -> str:
 
 #: Rule fields the client never needs: opt-in/opt-out semantics (it gets the
 #: resolved ``enabled``) and the ntfy-only presentation hints.
-_INTERNAL_RULE_FIELDS = ("default_enabled", "was_opt_in", "priority", "tags", "ntfy")
+_INTERNAL_RULE_FIELDS = (
+    "default_enabled",
+    "was_opt_in",
+    "off_for_updaters",
+    "priority",
+    "tags",
+    "ntfy",
+)
 
 #: At most one push per (session, RULE) per this many seconds — the key is the
 #: rule id, not the event name, because three rules ride
@@ -986,15 +996,58 @@ def _rule_enabled(rule: dict, muted: set, opted_in: set) -> bool:
     applies only to someone who never saved a rule choice (both lists empty):
     for anyone else, absence from ``enabled_rules`` was their answer — "off" —
     and a new default must not flip it. Its toggle keeps both lists in step
-    (see ``set_rule``)."""
+    (see ``set_rule``).
+
+    ``off_for_updaters`` marks a rule whose new default came WITH 1.0: on a
+    MindFlock home used before 1.0 (:func:`_home_updated`) it stays off even
+    when both lists are empty, because nothing saved was the 0.x person's
+    "off" too (SPEC §14.3). The older ``was_opt_in`` flips shipped in 0.x, so
+    their empty-lists reading is what 0.24 already did."""
     rid = rule["id"]
     if rule.get("default_enabled", True):
         if rid in muted:
             return False
         if rule.get("was_opt_in") and (muted or opted_in) and rid not in opted_in:
             return False
+        if (
+            rule.get("off_for_updaters")
+            and rid not in opted_in
+            and not (muted or opted_in)
+            and _home_updated()
+        ):
+            return False
         return True
     return rid in opted_in
+
+
+def rule_default_here(rule: dict) -> bool:
+    """What ``rule`` reads with nothing saved on THIS home: its default, or
+    off for an ``off_for_updaters`` rule on a home used before 1.0. What
+    "changed from default" compares against (``settings_schema.is_changed``),
+    so an updater is never told they changed a rule they never touched."""
+    if not rule.get("default_enabled", True):
+        return False
+    return not (rule.get("off_for_updaters") and _home_updated())
+
+
+#: :func:`_home_updated`'s answer per carry store path (decided once per home).
+_UPDATED_HOME: Dict[str, bool] = {}
+
+
+def _home_updated() -> bool:
+    """Whether this MindFlock home was used before 1.0: the once-per-home
+    reading ``core.carry`` records (``carry.json`` ``seed``: ``"before"`` for
+    an update, ``"new"`` for a new install; unknown reads as an update, the
+    side where nothing starts notifying by itself). Never raises."""
+    try:
+        from backend.web.core import carry as _carry
+
+        key = str(_carry.store_path() or "")
+        if key not in _UPDATED_HOME:
+            _UPDATED_HOME[key] = _carry.seed() != "new"
+        return _UPDATED_HOME[key]
+    except Exception:  # noqa: BLE001
+        return True
 
 
 def _rule_on(rule: dict, channel: Optional[str], muted: set, opted_in: set) -> bool:

@@ -1,0 +1,312 @@
+{
+  "aliases": {
+    "aliases": {
+      "search-index": "Search reindex"
+    }
+  },
+  "ideas": [
+    [
+      "Add dark mode to settings",
+      "waiting"
+    ],
+    [
+      "Cache the avatar images",
+      "waiting"
+    ],
+    [
+      "Speed up the test suite",
+      "waiting"
+    ]
+  ],
+  "ideas_settings": {
+    "auto": true,
+    "max_running": 1,
+    "session_limit": 60,
+    "weekly_limit": 80
+  },
+  "limit_swap": "ask",
+  "notify_enabled": {
+    "budget_exceeded": true,
+    "cleanup_available": true,
+    "device_join": true,
+    "device_pair_unfinished": true,
+    "flight_finished": true,
+    "flight_needs_you": true,
+    "followup_needs_you": false,
+    "helper_restarted": true,
+    "long_command": true,
+    "needs_input": true,
+    "pr_approved": true,
+    "pr_changes_requested": true,
+    "pr_closed": true,
+    "precommit_failed": true,
+    "precommit_running": false,
+    "red_zone_blocked": false,
+    "red_zone_breached": true,
+    "red_zone_tampered": true,
+    "run_finished": true,
+    "run_needs_you": true,
+    "run_task_shipped": false,
+    "session_idle": false,
+    "session_offline": true,
+    "sessions_held": true,
+    "sessions_slept": true,
+    "template_run_failed": true,
+    "template_run_skipped": false,
+    "todo_answered": true,
+    "todo_approval_wanted": true,
+    "todo_checked": true,
+    "todo_due": true,
+    "todo_review_ready": false,
+    "unattended_failed": true,
+    "usage_limit": true,
+    "usage_restored": true,
+    "verify_needs_you": true,
+    "verify_plan_due": true,
+    "verify_plan_failed": false,
+    "verify_plan_ready": false,
+    "verify_run_failed": true,
+    "verify_run_finished": false,
+    "verify_run_gave_up": false
+  },
+  "placement": {
+    "auto": "off",
+    "auto_move": "off",
+    "label": "studio-mac",
+    "repos": {},
+    "seat": "yes",
+    "tags": [
+      "fast-disk"
+    ]
+  },
+  "plain_notify_enabled": {
+    "budget_exceeded": true,
+    "cleanup_available": true,
+    "device_join": true,
+    "device_pair_unfinished": true,
+    "flight_finished": true,
+    "flight_needs_you": true,
+    "followup_needs_you": true,
+    "helper_restarted": true,
+    "long_command": true,
+    "needs_input": true,
+    "pr_approved": true,
+    "pr_changes_requested": false,
+    "pr_closed": true,
+    "precommit_failed": true,
+    "precommit_running": false,
+    "red_zone_blocked": false,
+    "red_zone_breached": true,
+    "red_zone_tampered": true,
+    "run_finished": true,
+    "run_needs_you": true,
+    "run_task_shipped": false,
+    "session_idle": true,
+    "session_offline": true,
+    "sessions_held": true,
+    "sessions_slept": true,
+    "template_run_failed": true,
+    "template_run_skipped": false,
+    "todo_answered": true,
+    "todo_approval_wanted": true,
+    "todo_checked": true,
+    "todo_due": true,
+    "todo_review_ready": false,
+    "unattended_failed": true,
+    "usage_limit": true,
+    "usage_restored": true,
+    "verify_needs_you": true,
+    "verify_plan_due": true,
+    "verify_plan_failed": true,
+    "verify_plan_ready": false,
+    "verify_run_failed": true,
+    "verify_run_finished": false,
+    "verify_run_gave_up": false
+  },
+  "plans": {
+    "p_87b946": {
+      "name": "Deploy on alert",
+      "trigger": {
+        "kind": "hook",
+        "paused": false,
+        "quiet_minutes": 30,
+        "repo": "",
+        "schedule": null,
+        "token": "c1bada340965ea9f553874e300a6eaf0"
+      }
+    },
+    "p_973d9d": {
+      "name": "Docs review",
+      "trigger": {
+        "kind": "manual",
+        "paused": false,
+        "quiet_minutes": 60,
+        "repo": "",
+        "schedule": null,
+        "token": ""
+      }
+    },
+    "p_afd01e": {
+      "name": "Fix red main",
+      "trigger": {
+        "kind": "main_red",
+        "paused": false,
+        "quiet_minutes": 60,
+        "repo": "/home0/repos/acme-api",
+        "schedule": null,
+        "token": ""
+      }
+    },
+    "p_b1c2c0": {
+      "name": "Ship password reset",
+      "trigger": {
+        "kind": "manual",
+        "paused": false,
+        "quiet_minutes": 60,
+        "repo": "",
+        "schedule": null,
+        "token": ""
+      }
+    },
+    "p_b81a08": {
+      "name": "Reindex and push",
+      "trigger": {
+        "kind": "manual",
+        "paused": false,
+        "quiet_minutes": 60,
+        "repo": "",
+        "schedule": null,
+        "token": ""
+      }
+    },
+    "p_e0449a": {
+      "name": "Weekly cleanup",
+      "trigger": {
+        "kind": "schedule",
+        "paused": false,
+        "quiet_minutes": 60,
+        "repo": "",
+        "schedule": {
+          "at": "09:00",
+          "days": "weekdays"
+        },
+        "token": ""
+      }
+    }
+  },
+  "prefs": {
+    "bar_order": [
+      "hub",
+      "usage",
+      "ingestion",
+      "sessions",
+      "prompts"
+    ],
+    "break_every": 50,
+    "break_on": true,
+    "diff_base": "",
+    "diff_mode": "split",
+    "hidden_bars": [
+      "memory",
+      "assistant",
+      "ext:todo"
+    ],
+    "hints": false,
+    "idle_after": null,
+    "idle_flock": false,
+    "keymap": {
+      "chords": {
+        "p": "u"
+      },
+      "keys": {
+        "decisions": [
+          {
+            "alt": true,
+            "key": "d"
+          }
+        ],
+        "new": [
+          {
+            "alt": true,
+            "key": "n"
+          },
+          {
+            "alt": true,
+            "key": "b"
+          }
+        ],
+        "palette": [
+          {
+            "key": "e",
+            "mod": true
+          }
+        ],
+        "schedule": [
+          {
+            "alt": true,
+            "key": "s",
+            "shift": true
+          }
+        ]
+      }
+    },
+    "map_tour": null,
+    "pane_header": {
+      "hidden": [
+        "ports"
+      ],
+      "order": [
+        "branch",
+        "ports",
+        "usage"
+      ]
+    },
+    "prompt_presets": [
+      {
+        "name": "Review",
+        "prompt": "Review the diff for bugs and say what you'd change."
+      },
+      {
+        "name": "Tests",
+        "prompt": "Write the missing tests for what you just changed."
+      }
+    ],
+    "reduce_motion": true,
+    "settings_advanced": true,
+    "theme": "light",
+    "tours_seen": [
+      "welcome",
+      "map"
+    ],
+    "welcome_tour": null,
+    "whats_new_seen": "0.24.0"
+  },
+  "recently_closed": [
+    [
+      "theme-toggle",
+      "someone/theme-toggle"
+    ]
+  ],
+  "review_notes": [
+    [
+      "docs/getting-started.md",
+      "Say which Node version"
+    ]
+  ],
+  "sky_notes": [
+    "Ship password reset before Friday"
+  ],
+  "templates": {
+    "Nightly test sweep": {
+      "at": "21:00",
+      "days": "weekdays"
+    },
+    "Review": null,
+    "Tests": null,
+    "Triage helper": null,
+    "Update dependencies": {
+      "cron": "0 7 * * 1",
+      "spread": true
+    }
+  }
+}
