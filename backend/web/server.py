@@ -3683,7 +3683,8 @@ def get_mobile(request: Request) -> JSONResponse:
         # asked (?setup=1): Settings and the restart poll also read this route.
         if mine and info.get("qr_svg") and request.query_params.get("setup") == "1":
             _setup_steps.mark("phone")
-        return JSONResponse(info)
+        # The link can carry the code and the push secret: no disk cache.
+        return JSONResponse(info, headers={"Cache-Control": "no-store"})
     except Exception:  # noqa: BLE001 — never 500 the settings screen
         return JSONResponse(
             {"urls": [], "qr_svg": None, "token": "", "note": "unavailable"}
@@ -18988,7 +18989,10 @@ def mobile_ticket(request: Request) -> JSONResponse:
             },
             status_code=409,
         )
-    return JSONResponse(dict(link, ttl_s=_mobile_access.TICKET_TTL_S))
+    return JSONResponse(
+        dict(link, ttl_s=_mobile_access.TICKET_TTL_S),
+        headers={"Cache-Control": "no-store"},
+    )
 
 
 def _phone_old_link(request: Request) -> bool:

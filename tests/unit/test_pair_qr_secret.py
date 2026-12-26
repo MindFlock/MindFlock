@@ -208,6 +208,16 @@ def test_the_settings_screen_qr_carries_it_too_and_only_in_the_link_and_svg(
     assert j["qr_target"] and _secret_of(j["qr_target"]) is None
 
 
+def test_an_answer_with_the_link_is_never_cached(gate):
+    here = _here()
+    for resp in (
+        here.post("/api/mobile/ticket", headers=BROWSER),
+        here.get("/api/mobile", headers=BROWSER),
+    ):
+        assert resp.status_code == 200
+        assert resp.headers["cache-control"] == "no-store"
+
+
 def test_a_cookie_with_the_own_token_from_elsewhere_is_not_enough(gate):
     c = TestClient(app)  # the test client: not loopback
     c.cookies.set("mf_auth", OWNER)
