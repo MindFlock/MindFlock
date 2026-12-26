@@ -142,3 +142,99 @@ def test_a_word_during_a_call_still_owes_its_proof():
     assert rec.unproven and ps.due(rec, clock())
     kit.sender(kit.Script(), clock=clock).prove_now("p1")
     assert not pp.get("p1").unproven
+
+
+# --- the second review ------------------------------------------------------------------
+
+
+def test_a_store_that_cant_be_looked_at_is_not_an_empty_one(monkeypatch):
+    kit.pair("p1")
+    kit.pair("p2")
+    real = os.stat
+
+    def stat(p, *a, **k):
+        if str(p) == pp.path():
+            raise OSError(5, "Input/output error")
+        return real(p, *a, **k)
+
+    with monkeypatch.context() as m:
+        m.setattr(os, "stat", stat)
+        pp._CACHE["sig"] = None
+        assert pp.get("p1") is None and pp.all() == {}  # not known, not kept
+        with pytest.raises(OSError):
+            pp.read("p1")
+        with pytest.raises(OSError):
+            kit.pair("p3")  # a new pairing never replaces what can't be read
+    pp._CACHE["sig"] = None
+    assert sorted(pp.all()) == ["p1", "p2"]
+
+
+def test_a_missing_phone_list_sends_nothing_and_deletes_nothing():
+    clock, post = kit.Clock(), kit.Script()
+    kit.pair("p1", now=clock())
+    clock.advance(ps.ORPHAN_AFTER + 1)
+    assert not os.path.exists(os.environ["MINDFLOCK_PHONES_FILE"])
+    assert ma.paired_ids() is None
+    s = kit.sender(post, clock=clock, paired=ma.paired_ids)
+    s.tick()
+    s.send_card("k-stop", {"id": "a", "headline": "h"})
+    assert s.wait_idle() and not post.requests and pp.get("p1").push
+
+
+def test_the_phone_list_unknown_is_a_failed_try_never_no_keys():
+    kit.pair("p1")
+    s = kit.sender(kit.Script(), paired=lambda: None)
+    a = s.card_now("p1", "clear", {"id": "x"})
+    assert a == ps.Result.FAILED and a.code == "paired_unknown"
+
+
+def test_a_server_without_the_lease_makes_no_call_and_claims_no_proof(monkeypatch):
+    monkeypatch.setattr(ps, "LEASE_RETRY", 0.0)
+    clock = kit.Clock()
+    kit.pair("p1", now=clock())
+    holder, other = ps.Lease(), ps.Lease()
+    a_post, b_post = kit.Script(), kit.Script()
+    a = kit.sender(a_post, clock=clock, lease=holder.held)
+    b = kit.sender(b_post, clock=clock, lease=other.held)
+    try:
+        assert a.is_on() and not b.is_on() and b.switch_now()
+        before = pp.get("p1")
+        assert b.tick() == 0 and b.prove_now("p1") is None
+        assert b.card_now("p1", "k-stop", {"id": "a"}) == ps.Result.OFF
+        after = pp.get("p1")
+        assert (after.tried_at, after.unproven) == (before.tried_at, True)
+        assert b.status()["elsewhere"] == ps.ELSEWHERE
+        assert a.status()["elsewhere"] == ""
+        assert a.tick() == 1 and a.wait_idle() and len(a_post.requests) == 1
+        assert b_post.requests == []
+        holder.release()  # the holder's process ended: the other takes over
+        assert b.is_on() and not a.is_on()
+    finally:
+        holder.release()
+        other.release()
+
+
+def test_nothing_takes_the_lease_while_off_or_with_no_address():
+    lease = ps.Lease()
+    calls = []
+    s = kit.sender(
+        kit.Script(),
+        switch=kit.Switch(address=""),
+        lease=lambda: calls.append(1) or lease.held(),
+    )
+    s.tick()
+    s.send_card("k-stop", {"id": "a"})
+    assert s.status()["elsewhere"] == "" and calls == []
+    assert not os.path.exists(lease.path())
+
+
+def test_off_marks_every_phone_with_keys_backlog():
+    kit.pair("p1")
+    sw = kit.Switch(on=False)
+    s = kit.sender(kit.Script(), switch=sw)
+    s.reconcile()
+    assert pp.get("p1").backlog is True and pp.get("p1").off_seen is True
+    sw.on = True
+    s.reconcile()
+    rec = pp.get("p1")
+    assert rec.off_seen is False and rec.backlog is True  # the channel clears it
