@@ -131,16 +131,21 @@ def test_verify_is_not_on_the_top_bar():
 
 def test_schedule_is_found_without_the_command_prompt():
     """The owner couldn't find templates ("only through the command prompt").
-    The upper bar lost its Schedule button in 1.0 (SPEC §5.1); ⋯ More has a
-    Schedule row that says how many scheduled runs failed, and Alt+S opens
-    Incoming › Scheduled (SPEC §8.4.2, T-053), which holds the same schedule
-    (its own tab since T-055: the Schedule window retired into it)."""
+    The upper bar lost its Schedule button in 1.0 (SPEC §5.1) and ⋯ More its
+    Schedule row (T-185, SPEC §8 "What moved"): Schedule is Incoming ›
+    Scheduled, a tab of the lower bar's Incoming page that says how many
+    runs failed, and Alt+S opens it (SPEC §8.4.2, T-053; its own tab since
+    T-055: the Schedule window retired into it). One click from the upper
+    bar comes back only as a Layout switch that starts off (SPEC §12.0)."""
     src = _code("components/TopBar.tsx")
-    assert 'schedule: () => openDialogFor("schedule"),' in src
-    assert '...row("schedule", "Schedule", "schedule", "schedule", a.schedule),' in src
+    assert 'openDialogFor("schedule")' not in src
+    assert 'row("schedule"' not in src
+    assert "{showScheduled && <ScheduledItem />}" in src
     assert 'run: () => useUi.getState().openDialogFor("intake", "scheduled"),' in _code(
         "lib/keymap.ts"
     )
+    tabs = _code("components/work/IncomingTab.tsx")
+    assert '{t.key === "scheduled" && <ScheduledFailedMark />}' in tabs
     page = _code("components/work/IncomingTab.tsx")
     assert "<ScheduledTab target={target} />" in page
     assert "TemplatesDialog" not in page
