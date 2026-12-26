@@ -1,14 +1,16 @@
 # Your first session, in about ten minutes
 
-One agent, one change, from install to a commit you made. You need a git
-repository you can push to and an account for one agent CLI (Claude Code is
-the default). The desktop app does the same steps with buttons; this page
-uses the terminal so every step has an exact command and an exact thing to
-look for.
+This page takes one agent and one change from install to a commit you made.
+You need a git repository you can push to and an account for one agent CLI
+(Claude Code is the default). The desktop app does the same steps with
+buttons. This page uses the terminal, so every step has an exact command and
+an exact thing to look for.
 
-Prefer the app? Download it from the [README](../README.md), click **Set up
-MindFlock**, sign in to your agent, pick a folder, and continue at
-[step 4](#4-start-a-session).
+Prefer the app? Download it from the [README](../README.md) and click **Set up
+MindFlock**. A short first-run card then asks four things: which agent does
+the work, how much it asks you, which project, and what it should do first.
+Its **Start** starts your first session. Then continue at
+[step 4](#4-watch-it).
 
 ## 1. Install (about two minutes)
 
@@ -34,116 +36,149 @@ MindFlock is installed. Three steps to your first agent:
   ✓ 3. Pick a project folder  /home/me/code/webapp
 ```
 
-(Your ticks will differ. Nothing is wrong yet; step 2 fixes the ✗ rows.)
+(Your ticks will differ. Nothing is wrong yet: the next step fixes the ✗
+rows.)
 
-## 2. Set up the tools, the sign-in and the folder (about three minutes)
+## 2. Answer four questions (about three minutes)
 
 ```bash
 cd ~/code/your-repo        # the repository you want the agent to work in
 mindflock init
 ```
 
-`init` offers to install whatever is missing (git, tmux, your agent) in one
-go, runs your agent's own sign-in, and remembers this folder.
+`init` asks the same four questions as the app's first-run card:
 
-**What you should see:** the same three steps, now all ✓, under **You're
-set.** If something still shows ✗, `mindflock doctor` says what and
+1. **Who does the work?** Pick the agent you have an account for.
+2. **How much should it ask you?** **asks before it acts** is the default.
+   **doesn't ask** is faster, but the agent can then change anything in the
+   project. Pick it only for code you trust.
+3. **Which project?** The folder you are in is offered first. You can also
+   type a path or a git URL to clone.
+4. **What should it do first?** Type a task the way you would say it to a
+   colleague, or pick one of the safe first tasks it lists ("Improve the
+   README", for example).
+
+Between questions 2 and 3, `init` offers to install anything missing (git,
+tmux, your agent) and runs your agent's own sign-in.
+
+**What you should see:** "Welcome to your flock" at the top. At the end, a
+line saying which agent is working on which session, and a `mindflock attach
+…` command to watch it. `init` starts MindFlock in the background if it isn't
+running yet.
+
+If something still shows ✗, `mindflock doctor` says what and
 `mindflock doctor --fix` installs it.
 
-## 3. Start MindFlock
+## 3. Open MindFlock
+
+If `init` started your session, MindFlock is already running: open
+http://127.0.0.1:8765 in your browser. Otherwise start it:
 
 ```bash
 mindflock serve
 ```
 
 **What you should see:** a boxed line *Open http://127.0.0.1:8765 in your
-browser*. It listens on this computer only (`127.0.0.1`). Leave it running
-and open that address; the browser shows MindFlock's setup checklist the
-first time.
+browser*. MindFlock listens on this computer only (`127.0.0.1`). Open that
+address.
 
-## 4. Start a session
+Your session is in the sidebar on the left, and its tile shows the agent's
+live terminal. The agent works on its own branch, in its own copy of the
+project (a git worktree). Your own checkout is not touched.
 
-In the browser click **+ New**, keep the folder, pick your agent, type a small
-task, and start it. Or, from a second terminal in the same folder:
+Want a second session? Click **+ New** (Alt+N), type a task and press Enter.
+From a terminal in the same folder:
 
 ```bash
 mindflock new . -p "add a short Usage section to the README"
 ```
 
-**What you should see:** `new` waits up to about 15 seconds and prints
-`ready (status: …)`. In the browser the session appears in the sidebar and
-its pane shows the agent's live terminal, working on its own branch in a new
-git worktree. Your own checkout is not touched.
-
-## 5. Watch it
+## 4. Watch it
 
 ```bash
 mindflock ls
 ```
 
-**What you should see:** one row with the columns `NAME STATE SINCE NEEDS`,
-then a line that counts what needs you. `STATE` moves between `working` and
-`idle` as the agent works, and says `asks` when it waits on your answer
-(`NEEDS` then says what it asks).
+**What you should see:** one row per session with the columns `NAME STATE
+SINCE NEEDS`, then a line that counts what needs you. `STATE` moves between
+`working` and `idle` as the agent works. It says `asks` when the agent waits
+for your answer, and `NEEDS` then says what it asks.
+
+In the app, the line under the tile's head says what the agent is doing, in
+one sentence. When it waits for you, the session also shows in **Needs you**
+in the lower bar (Alt+J), as a card with two buttons. Each button says what
+it will do. **Y** presses the main one and **N** the other one.
 
 To be inside the agent's terminal from your own shell:
 
 ```bash
-mindflock attach <title>   # any unambiguous prefix of the title works
+mindflock attach <name>   # any unambiguous start of the name works
 ```
 
-Detach with tmux's `Ctrl-b d`; the agent keeps running. (On native Windows
+Detach with tmux's `Ctrl-b d`. The agent keeps running. (On native Windows
 there is no tmux: watch it in the app.)
 
-If the agent asks you something, the session's chip says **Question** and the
-🔔 bell lists it under **Needs you**. Answer in its terminal.
+## 5. Read the diff
 
-## 6. Read the diff
-
-When the agent is idle, open the session's **Diff** tab. Read the change the
-way you would read a colleague's pull request.
+When the agent is idle, open the tile's **Diff** tab. Read the change the way
+you would read a colleague's pull request.
 
 Want something different? Type into the agent's terminal, or send a message
-it receives when idle:
+that it receives when idle:
 
 ```bash
-mindflock msg <title> "keep the section under ten lines"
+mindflock msg <name> "keep the section under ten lines"
 ```
 
-## 7. Commit (and, if you like, push and open a PR)
+From a terminal, `mindflock diff <name>` prints the same change.
 
-The pane shows one next-step button at a time:
+## 6. Commit (and, if you like, push and open a PR)
+
+In the tile, open ⋯ › **Git**:
 
 1. **Commit…** asks for a message and runs `git commit` in the session's
-   Terminal tab, so you see your pre-commit hooks run.
+   terminal, so you see your pre-commit hooks run.
 2. **Push** runs plain `git push` over the remote your repo already has (SSH
    or HTTPS).
-3. **Open PR** uses `gh` when it is signed in, else a GitHub token, else opens
-   a prefilled compare page in your browser.
+3. **Open pull request…** uses `gh` when it is signed in, else a GitHub token,
+   else it opens a prefilled page in your browser.
 
-**What you should see:** the stage chip moves *Agent → Committed → Pushed → PR
-open*. Nothing is pushed or opened until you press the button.
+The keys are Ctrl+K C, Ctrl+K P and Ctrl+K R.
 
-## 8. Clean up
+If the agent reported its work as done, Needs you shows a card that says
+**Review it**. Its main button says how far it will carry the work, for
+example **Looks great: commit, push, open PR**, and it does exactly that.
+You click it: Y never presses a button that sends work out of your computer.
+**Not quite…** sends the work back with your note.
+
+**What you should see:** nothing is committed, pushed or opened until you
+click. The session's state goes to **Landed** once its pull request is
+merged.
+
+## 7. Clean up
 
 ```bash
-mindflock close <title> --yes    # stop the agent; keep the worktree and branch (Recently closed)
-mindflock delete <title>         # or: delete the worktree AND the branch (asks y/N; unpushed work is lost)
+mindflock close <name> --yes    # stop the agent; keep the worktree and branch (Recently closed)
+mindflock delete <name>         # or: delete the worktree AND the branch (asks y/N; unpushed work is lost)
 ```
 
-**What you should see:** `closed session <title> (worktree and branch kept;
+**What you should see:** `closed session <name> (worktree and branch kept;
 see Recently closed)`, or the delete question first.
 
 ## Next
 
-- **Let your tracker start sessions:** in the app, **Incoming work (formerly Intake) → Tickets**
-  (Alt+I) → **+ Add ticketing source**, then switch on **Automated ingestion**.
-  Tickets assigned to you arrive within about 20 seconds as sessions like
-  this one ([usage.md](reference/usage.md#next-let-your-tracker-start-sessions)).
+- **Let your tracker start sessions:** in the app, **Incoming** (Alt+I) ›
+  **Tickets** › **Add a source**. Pick Jira, Linear, Shortcut, Asana or a
+  GitHub repository. Then open **Auto-start…** and switch on Tickets. Tickets
+  assigned to you then arrive as sessions like this one
+  ([usage.md](reference/usage.md#next-let-your-tracker-start-sessions)).
+- **Let the work go further by itself:** put a session on a **route**, for
+  example commit, push, open a PR, wait for the checks
+  ([flights.md](flights.md)).
 - **Your phone:** `mindflock serve tailscale` prints a QR code for the phone
   page at `/m` on your tailnet ([web-ui.md](web-ui.md#mobile-ui-m)).
-- **More at once:** start a second session beside the first; each has its own
-  worktree. Then try a route that carries the work further by itself
-  ([flights.md](flights.md)).
+- **More at once:** start a second session beside the first. Each has its own
+  worktree.
+- **Updating from 0.24?** Read [Moving to 1.0](moving-to-1.0.md).
 - **Something wrong?** `mindflock doctor`, then
   [TROUBLESHOOTING.md](../TROUBLESHOOTING.md).
