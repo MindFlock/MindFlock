@@ -1,0 +1,67 @@
+{
+  "_about": "A settings.json saved by MindFlock 0.24.0 (its notifications group), and what each of its 42 rules did under 0.24.0's own _rule_enabled (git show v0.24.0:backend/web/addons/notify.py). One switch per rule then, for the browser and the phone alike. tests/unit/test_notify_groups.py checks 1.0 gives every rule the same effect on both channels.",
+  "settings": {
+    "notifications": {
+      "muted_rules": [
+        "pr_closed",
+        "usage_restored",
+        "sessions_slept",
+        "red_zone_tampered",
+        "quiet_while_viewing"
+      ],
+      "enabled_rules": [
+        "precommit_running",
+        "session_idle",
+        "verify_plan_ready",
+        "red_zone_blocked"
+      ],
+      "ntfy_enabled": true,
+      "ntfy_topic": "mf-fixture-topic-7c1e9a2b44d0",
+      "ntfy_agent_words": false
+    }
+  },
+  "effect_0_24": {
+    "session_offline": true,
+    "needs_input": true,
+    "pr_closed": false,
+    "pr_approved": true,
+    "pr_changes_requested": false,
+    "budget_exceeded": true,
+    "usage_limit": true,
+    "usage_restored": false,
+    "session_idle": true,
+    "run_needs_you": true,
+    "run_finished": true,
+    "run_task_shipped": false,
+    "precommit_running": true,
+    "precommit_failed": true,
+    "verify_plan_ready": true,
+    "verify_plan_failed": false,
+    "verify_plan_due": true,
+    "verify_run_failed": true,
+    "verify_needs_you": true,
+    "verify_run_finished": false,
+    "verify_run_gave_up": false,
+    "long_command": true,
+    "red_zone_blocked": true,
+    "red_zone_breached": true,
+    "red_zone_tampered": false,
+    "device_join": true,
+    "device_pair_unfinished": true,
+    "flight_needs_you": true,
+    "todo_due": true,
+    "todo_answered": true,
+    "todo_checked": true,
+    "todo_approval_wanted": true,
+    "todo_review_ready": false,
+    "followup_needs_you": true,
+    "flight_finished": true,
+    "sessions_held": true,
+    "sessions_slept": false,
+    "helper_restarted": true,
+    "cleanup_available": true,
+    "template_run_failed": true,
+    "unattended_failed": true,
+    "template_run_skipped": false
+  }
+}

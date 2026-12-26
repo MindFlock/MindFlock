@@ -18,8 +18,8 @@ const SCREEN = dropComments(src("components/settings/screens/Notifications.tsx")
 describe("agentWordsHint", () => {
   it("names what travels and where, on any server", () => {
     expect(agentWordsHint(false)).toBe(AGENT_WORDS_HINT);
-    expect(AGENT_WORDS_HINT).toContain("spoken summary of a finished turn");
-    expect(AGENT_WORDS_HINT).toContain("question of a dialog");
+    expect(AGENT_WORDS_HINT).toContain("finished turn's spoken summary");
+    expect(AGENT_WORDS_HINT).toContain("a dialog's question");
     expect(AGENT_WORDS_HINT).toContain("your ntfy server");
   });
 
@@ -36,14 +36,15 @@ describe("agentWordsHint", () => {
   });
 });
 
-describe("the switch in the ntfy fold", () => {
+describe("the switch in the Your phone drill-in", () => {
   it("is a switch with the label, the hint for the configured server, and the iPhone line", () => {
     expect(SCREEN).toContain('id="ntfy-agent-words"');
-    expect(SCREEN).toContain("{AGENT_WORDS_LABEL}");
+    expect(SCREEN).toContain("label={AGENT_WORDS_LABEL}");
     expect(SCREEN).toContain("agentWordsHint(!!view.public_server)");
     expect(SCREEN).toContain('id="ntfy-announce-tip"');
     expect(SCREEN).toContain("{ANNOUNCE_TIP}");
-    expect(AGENT_WORDS_LABEL).toBe("Include the agent's words in pushes");
+    // SPEC §9.3 names it so; the drill-in is the phone's, so "in pushes" goes.
+    expect(AGENT_WORDS_LABEL).toBe("Include the agent's words");
   });
 
   it("sits after the click URL field and saves through the ntfy view", () => {
@@ -54,7 +55,7 @@ describe("the switch in the ntfy fold", () => {
     expect(words).toBeGreaterThan(click);
     expect(test).toBeGreaterThan(words);
     // The same `save` the other ntfy fields use (POST /api/notify/ntfy).
-    expect(SCREEN).toContain("save({ agent_words: e.target.checked }");
+    expect(SCREEN).toContain("save({ agent_words: want }");
     // On by default: an older server that sends no flag reads as on.
     expect(SCREEN).toContain("checked={view.agent_words !== false}");
   });

@@ -21,6 +21,9 @@ export interface PlacementCandidate {
   excluded: string;
   score: number | null;
   factors?: Array<[number, string]>;
+  /** Another computer's switches, on a decide answer (backend placement.decide). */
+  takes?: boolean;
+  always_on?: boolean;
 }
 
 export interface PlacementDecision {

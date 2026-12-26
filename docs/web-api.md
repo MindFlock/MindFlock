@@ -1103,6 +1103,141 @@ error?, corrects?, wrong?, repo?}`: `how` is `name`, `model`, `words`,
 
 Every route answers **403** `{code: "guest"}` to a guest link.
 
+### Dispatch
+
+One message, many thoughts: Dispatch splits what was written and sends each
+piece where it belongs (SPEC §8.3; `prompt_router.split` and its batches in
+`backend/web/core/prompt_router.py`, routes in
+`backend/web/routes/dispatch.py`). The top box and the docked panel (T-140)
+call it.
+
+**Splitting and placing.** One one-shot model call (the router's path: the
+provider's cheapest model, 15 s limit) splits the text and places each piece,
+answering strict JSON `{pieces: [{text, place, confidence, why, others,
+when}]}`. Then, per piece: a session the piece names always wins (the
+router's `addressed()`, then a distinct name such as `flaky-ci` anywhere in
+it), then the model's place. A place that is no session or offered ticket
+goes to the cues and the words. When the model is off (`model: "words"`),
+fails, times out, answers something else, or drops more than 40% of the
+message's words, the deterministic fallback runs instead: one piece per
+line or sentence, then names, then the cues ("eventually / someday / maybe" →
+idea; "every Friday", "each weekday at 8", "on Mondays" → schedule), checked
+before word overlap. Word overlap sends a piece only when a session's name
+stands in it ("the csv export" ↔ `csv-export`), or when it shares at least two
+words with one session's task. A project's name ("acme-api") never picks a
+session. A one-word match is held.
+
+The fallback keeps together what belongs together: a fenced block (three
+backticks), indented lines, lines that read as code, a command, a log or a
+stack trace, a list after a line ending in ":", and a line that carries the
+one before on ("because …", "which …") stay with the thought before them,
+newlines kept. When unsure, lines stay together: one long prompt is better
+than ten wrong ones. Plain lines that each read as a thought still split.
+
+**At most 12 pieces** (`PIECES_MAX`) per message, model or fallback: past that
+the first 11 go as usual and the 12th is **held** with the rest of the message
+as its text ("Dispatch sends 11 thoughts at a time; the rest waits here as one
+piece."), for the person to place or send again. Nothing is dropped.
+
+**A place** is one of:
+
+| `kind` | Fields | Goes through |
+|---|---|---|
+| `session` | `title`, `also?: [titles]` (several named) | `POST /api/instances/{title}/send` with `dialog_safe` (queued when the agent is busy or a dialog is up) |
+| `new` | `title` (made from the task), `repo_path?`, `repo_name?` | the `POST /api/router/send` new-session path (`POST /api/instances`, `guess_place` without a folder) |
+| `idea` | — | `core.idea_backlog.add` (Your list) |
+| `schedule` | `when` ("Fridays at 9:00"), `schedule` (`{cron}` or `{at, days}`), `prompt`, `repo_path`, `repo_why?` | a template with a timer, saved with `POST /api/templates`' checks (`may_configure` first) |
+| `ticket` | `source`, `id`, `title` | `POST /api/tickets/start` |
+
+A schedule's folder is the guessed project for its task, else the folder of
+the session its words point at, else the folder most open sessions use (then
+`repo_why` says so). With no folder at all the piece is held.
+
+**A piece:** `{id: "p1", quote, text, to: place | null, confidence: "high" |
+"low", why, how: "name" | "model" | "cue" | "words" | "moved" | "picked",
+choices: [≤ 2 places], state, goes_at, seconds_left?, result?, error?,
+memory_confirm?, reached?, kept_by?, undo_error?, stopping?, undo: {can,
+words}}`.
+`quote` is the thought as split; `text` is what goes (addressing words taken
+off). `to: null` is **held**: `choices` holds its two best places, the first
+the likeliest. `state` is one of:
+
+| state | meaning |
+|---|---|
+| `waiting` | its grace runs (`goes_at`, `seconds_left`); Undo stops it before it reaches anyone |
+| `held` | waits for a pick; nothing sent |
+| `sending` / `undoing` | claimed by one caller (so nothing goes twice) |
+| `sent` | it reached its place; for a session, typed in (`result.typed`) |
+| `queued` | in the session's queue, not typed yet (`result.queued: {title: queue item id}`) |
+| `failed` | it never went (`error`; `memory_confirm: true` when the computer is short of memory) |
+| `stopping` | Undo was pressed while the session it started was still starting: it is removed when it appears (or its queued start is called back), then the piece turns `undone`. Undo is not claimed before then |
+| `undone` | taken back (`reached: true` when it had landed and was removed) |
+
+`result` says what it left: `{typed, queued}` for a session, `{session,
+lineage_id?, since}` for a new session or a ticket's, `{idea}` (its id),
+`{template}` (its name). `lineage_id` (added in the T-139 follow-up) is the
+created session's own id. `since` is when the start was asked. Undo
+matches on them, never on the title alone (see below).
+
+**What Undo can do** (`undo.words` says it, in the trail's words):
+
+| Where it went | Undo |
+|---|---|
+| anything, inside the grace | it never reaches anyone |
+| a session's queue, not typed yet | taken out of the queue |
+| **a prompt typed into an agent** | **cannot be taken back**: the agent has read it. 409 `{cannot_undo: true}`; the UI offers "Send a correction…" |
+| a new session, a ticket's session | stopped and removed with its branch (`DELETE /api/instances/{title}`). Anything it already pushed or opened stays, and a ticket keeps the state it moved to in its tracker. **Still starting or queued**: a start still waiting in the launch queue is called back. One in flight makes the piece `stopping`, and the session is removed as soon as it appears. |
+| an idea | taken off Your list (not once it started a session) |
+| a schedule | the template removed; a run it already started keeps going |
+
+If a queued prompt was typed in before Undo reached it, the answer is 409 and
+the piece turns `sent` with the session under `result.typed`.
+
+**Stopping a session that is still starting.** Undo, or a move away, of a
+new-session or ticket piece whose session is not there yet (or is too new to
+remove) does not answer `undone`. It remembers a stop in `router.json`
+under `stops`, so a restart keeps it. The piece says so: `state: "stopping"`
+(Undo) or, after a move, a `stopping: {place, session, words}` field (added
+in the T-139 follow-up) beside its new place. A sweeper retries the stop
+whenever a session is made, and with a backoff up to 15 s between passes.
+It only removes the session this piece made: the one with the create's
+`lineage_id`. For a start that named no id, it is the one with the title
+made after `since`, whose id is then pinned. A session that took the same
+title is never touched. When the session has been gone for good (removed,
+never started, or its queued start called back), the stop ends and the piece
+turns `undone`, or loses `stopping` after a move. After 30 minutes of
+refusals the stop gives up: the piece turns back to `sent` with
+`undo_error` ("… could not be stopped: …").
+
+**A batch:** `{id, at, text, person, head, pieces}`. `head` reads "6 thoughts
+· 5 sent · 1 needs you" (a waiting piece counts as sent). The last 50 batches
+live in `router.json` under `batches`, beside the send history. Dispatch's
+settings live under `dispatch`. A piece left `waiting` or `sending` by a
+process that stopped (a restart) comes back **held**, its place as its one
+choice: never sent blind, never twice. Sends to a session or a new session
+also add a line to the router history (`how: "dispatch"`: Recently sent).
+
+| Method | Path | Returns |
+|---|---|---|
+| POST | `/api/dispatch` | Body `{text, tickets?: [{source, id, title}]}` → `{batch}`. `tickets`: the Incoming items a piece may start (≤ 50; the caller already has them). With a grace of 0 the pieces have gone when it answers; otherwise they wait, one timer per batch sending its due pieces in the order written. 400 for an empty text or bad `tickets`. More than 12 thoughts are not refused: the rest is held as one piece (above) |
+| GET | `/api/dispatch` | `{batches: [batch, …] (oldest first), settings}` |
+| GET | `/api/dispatch/{batch}` | `{batch}`; 404 for an unknown id |
+| POST | `/api/dispatch/{batch}/{piece}/undo` | → `{batch, piece}`. 409 `{error, cannot_undo: true}` when it cannot be taken back (see above), or for a held, failed, stopping or undone piece. A piece whose session is still starting answers 200 with `state: "stopping"` |
+| POST | `/api/dispatch/{batch}/{piece}/move` | Body `{to?: place, start_anyway?}` → `{batch, piece}`. The old place loses it as Undo would; a typed prompt stays, and `kept_by: {place, words}` says "api-auth keeps it: it was already typed in.". The new place gets it after a fresh grace. `to` needs only `kind` plus `title` (session), `source`+`id` (ticket) or `when` (schedule, e.g. "every Friday at 9"); `repo_path` optional. No `to`: the same place again ("Send it again" after Undo; with `start_anyway` after a low-memory refusal). 400 for an unknown session or a schedule with no time; 409 while it is `sending` or `undoing` |
+| POST | `/api/dispatch/{batch}/{piece}/pick` | Body `{choice: 0 \| 1}` or `{to}` → `{batch, piece}`: a held piece given one of its places. 409 for a piece that is not held |
+| GET | `/api/dispatch/settings` | `{grace_s: 5, start_new: true, ask_if_working: false, model: "auto" \| "words"}` |
+| POST | `/api/dispatch/settings` | Any of those → all of them. `grace_s` is 0–60 (0: send at once). `start_new` off holds every new piece; `ask_if_working` on holds a piece for a working session. 400 for a bad value |
+| DELETE | `/api/dispatch` | `{batches}`: the history emptied, except batches with a piece still going |
+
+**Reach.** A dispatch never reaches further than the person who typed it:
+every route answers **403** `{code: "guest"}` to a guest link, and **403** to
+an answer-only phone, both at the gate (`core/phone_gate.py`: deny by
+default; none of these paths is on its list) and in the route. A typing phone
+may dispatch. Each piece goes through a door that checks the caller again
+(`/send`'s keyboard owner, the session start's gate, the template save's
+`may_configure`), and undo / move / pick answer **403** to anyone but the
+person who sent the message (`auth.request_person`).
+
 ### Work box
 
 The work box (`frontend/src/components/work/WorkBox.tsx`, SPEC §8.2) offers
@@ -3595,7 +3730,8 @@ changed.
 
 | Method | Path | Behavior |
 |---|---|---|
-| GET | `/api/decisions` | `{cards: [Card], count, counts: {blocked, trouble, to_check, yours}, words}` — every card, by group (`blocked` · `trouble` · `to_check` · `yours`, SPEC §6.4's four groups in order), oldest first inside each. **One card per session at a time**: its most urgent, then its oldest; the next takes its place once that one is answered. `count` is the one count. `?session=<title>` lists only that session's card (`count` stays the whole list's). `words`: the button-word set the labels are in. 403 for a guest link |
+| GET | `/api/decisions` | `{cards: [Card], count, counts: {blocked, trouble, to_check, yours}, groups: [{id, band, heading, short, count}], head, parts, words}` — every card, by group (`blocked` · `trouble` · `to_check` · `yours`, SPEC §6.4's four groups in order), oldest first inside each. **One card per session at a time**: its most urgent, then its oldest; the next takes its place once that one is answered. `count` is the one count: every badge, the bell, the list, the page head, the OS badge, the phone and `mindflock status` print it (core/needs_you). `groups` are always the four, with the words table's heading and short word; `parts` is "5 waiting · 3 stopped · 3 to check · 1 from your list" (a zero group left out) and `head` "Needs you 12 · " + `parts`. Each card also carries `short` (its list row's few words) and `ref` (what it is about: `session:<title>`, `todo:<id>`, `unattended:<key>`, else `card:<id>`). `?session=<title>` lists only that session's card (`count` stays the whole list's). `?answers=1` adds `answers`: Your answers, newest first (`{id, at, card, ref, kind, session, subject, asked, said, outcome, note, op, source, undone}`). `words`: the button-word set the labels are in. 403 for a guest link |
+| POST | `/api/decisions/answers` | `{said, card?, ref?, kind?, session?, subject?, asked?, outcome?, note?}` → `{ok, answer}`: writes down an answer the web gave through another endpoint (a key to a prompt, a stop's Done), for Your answers; `{card, undone: true}` → `{ok}` marks the newest answer to `card` taken back. Kept in `answers.json` (500 answers, 30 days). An answer through `POST /api/decisions/{id}/{op}` is written down by the server itself. **400** without `said`; 403 for a guest link |
 | POST | `/api/decisions/{id}/{op}` | `{note?}` → `{ok: true, id, op, steps: [{path, status}], effect}`. Carries out one of the card's actions (`yes.op`, `no.op`, an extra's or a choice row's `op`) through the endpoint every other surface already uses for it, posted in-process with the caller's own credentials (so the auth gate, a guest's scope and "a person only" checks see the same caller). **404** `{code: "gone"}` when no current card has that `id` — answered elsewhere, or the ask changed, so an answer never lands on a newer question. **400** `{code: "unknown_op"}` for an op the card does not offer; **400** `{code: "note_required", error}` for a No that sends work back to an agent (`no.note_required`) without a note (empty or only spaces); `error` is a line for the person that says what to write and who reads it ("Say why: csv-export reads your note and fixes it"; an approval's "Say why it isn't needed: your note is kept with the to-do it closes"). A refused step answers with its own status and error plus `{ok: false, step, steps}`. An `open` op does nothing on the server: `{ok: true, id, op, open: <title>}`; nor does an extra that opens a view (`scheduled` · `your-list` · `map`): `{ok: true, id, op, view, session?}`. 403 for a guest link |
 
 Card:
@@ -5573,8 +5709,9 @@ the generic extension path (see [docs/extensions.md](extensions.md)):
 
 | Method | Path | Returns |
 |---|---|---|
-| GET | `/api/notify/config` | `{rules: [{id, label, event, old, new, title, body, enabled}], policies: [{id, label, description, enabled}]}` — the event → notification rules, applied client-side by `static/addons/notify.js` and server-side by the ntfy channel |
-| POST | `/api/notify/rules/{rule_id}` | Enable/disable one rule (for **both** channels) |
+| GET | `/api/notify/config` | `{rules: [{id, label, description, event, old, new, title, body, enabled, phone, group, default_on}], groups: [{id, label}], policies: [{id, label, description, enabled}]}` — the event → notification rules, applied client-side by `static/addons/notify.js` and server-side by the ntfy channel. `enabled` is the rule's switch for **This computer** (the OS notification, the toast, the tab badge), `phone` its switch for the ntfy push; `group` is one of the 8 `groups` Settings › Notifications shows (`sessions`, `routes`, `prs`, `needs`, `verify`, `usage`, `safety`, `computer`); `default_on` is what a new install starts with |
+| POST | `/api/notify/rules/{rule_id}` | `{enabled, channel?}`: one rule on/off for `channel` (`"computer"` or `"phone"`), or for **both** without one. Owner only. `{rules: [...]}`; 404 unknown rule, 400 unknown channel |
+| POST | `/api/notify/groups/{group_id}` | `{enabled, channel?}`: every rule of one group on/off for one channel (both without one), in one save — the Settings matrix's switch. Owner only. `{rules: [...]}`; 404 unknown group, 400 unknown channel |
 | POST | `/api/notify/presence` | One app window's presence: `{client, kind: "desktop"\|"browser"\|"phone", visible, focused, session, idle_s}`, or `{client, gone: true}`. In memory; a report counts for 45 s. `{ok: true}`; 400 without `client` |
 | GET | `/api/notify/presence` | What the push checks see: `{desktop_active, viewing: [titles]}` |
 | POST | `/api/notify/policies/{policy_id}` | `{enabled}` for a phone delivery switch (`quiet_while_viewing`, `push_only_when_away`; both default on, off = id in `notifications.muted_rules`). Owner only. `{policies: [...]}` |

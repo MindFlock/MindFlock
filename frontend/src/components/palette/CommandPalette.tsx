@@ -82,7 +82,6 @@ export function finderRows(): (FinderRow & { state: HeadChip })[] {
 const PALETTE_ACTIONS: SessionActionId[] = [
   "rename",
   "move",
-  "moveToDevice",
   "message",
   "queue",
   "askWorkers",

@@ -13588,6 +13588,10 @@ app.include_router(_job_usage_routes.router)
 from backend.web.routes import router as _router_routes  # noqa: E402
 
 app.include_router(_router_routes.router)
+# --- Dispatch (one message, each thought placed): routes/dispatch.py -------
+from backend.web.routes import dispatch as _dispatch_routes  # noqa: E402
+
+app.include_router(_dispatch_routes.router)
 # --- The work box's four destinations: routes/work.py -----------------------
 from backend.web.routes import work as _work_routes  # noqa: E402
 

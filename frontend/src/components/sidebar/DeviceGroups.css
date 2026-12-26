@@ -1,0 +1,46 @@
+/* While a session row is dragged (DeviceGroups.tsx): every computer is a
+   drop line with its free memory, or the reason it can't take the session
+   (greyed; a drop there does nothing). The pointer over one that can: the
+   selection tint and an accent ring. */
+#sidebar .device-group.is-drop {
+  margin: var(--s1) 0 0;
+  border-radius: var(--r6);
+  box-shadow: inset 0 0 0 1px var(--border);
+}
+#sidebar .device-group.is-drop.is-over {
+  background: var(--sel);
+  box-shadow: inset 0 0 0 1.5px var(--accent);
+}
+#sidebar .device-group.is-drop.is-cant {
+  opacity: 0.5;
+  box-shadow: inset 0 0 0 1px var(--hair);
+}
+#sidebar .device-group.is-drop.is-cant .dev-name {
+  color: var(--muted);
+}
+#sidebar .device-group .dev-dropinfo {
+  margin-left: auto;
+  min-width: 0;
+  color: var(--muted);
+  font-weight: var(--fw-regular);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+#sidebar .device-group.is-drop.is-over .dev-dropinfo {
+  color: var(--text);
+}
+/* A drop line's counts give way to its info. */
+#sidebar .device-group.is-drop .dev-counts {
+  display: none;
+}
+#sidebar .device-group.drop-line .dev-toggle {
+  display: flex;
+  align-items: center;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+/* A drop line is only a place to drop: its ⋯ steps aside while it shows. */
+#sidebar .device-group.is-drop .dev-more {
+  display: none;
+}

@@ -130,6 +130,8 @@ function toEntry(it: SessionItem, run: (it: SessionItem) => void): MenuItem {
     shortcut: it.keys,
     disabled: it.disabled ? shortReason(it.note || it.title || "") : undefined,
     danger: it.danger,
+    // Move to ›: the computers (devices/MoveToMenu), one level in.
+    submenu: it.submenu && !it.disabled ? it.submenu : undefined,
     onSelect: () => run(it),
   };
 }
@@ -161,11 +163,12 @@ export function sessionMenuEntries(props: SessionMenuProps): MenuEntry[] {
  * surface (the pane header's ⋯ popover). More unfolds in place; the list
  * scrolls inside the host's placed height (SessionMenu.css .sm-list). */
 export function SessionMenu(props: SessionMenuProps) {
-  const [moreOpen, setMoreOpen] = useState(false);
+  // The one submenu unfolded in place (More, or Move to), by id.
+  const [openSub, setOpenSub] = useState<string | null>(null);
   const entries = sessionMenuEntries(props);
   const click = (it: MenuItem) => (e: MouseEvent) => {
     e.stopPropagation();
-    if (it.submenu) setMoreOpen((v) => !v);
+    if (it.submenu) setOpenSub((v) => (v === (it.id ?? it.label) ? null : it.id ?? it.label));
     else if (!it.disabled) it.onSelect?.();
   };
   const row = (it: MenuItem) => (
@@ -176,7 +179,7 @@ export function SessionMenu(props: SessionMenuProps) {
       data-menu={it.id}
       className={menuRowClass(it)}
       aria-disabled={it.disabled ? true : undefined}
-      aria-expanded={it.submenu ? moreOpen : undefined}
+      aria-expanded={it.submenu ? openSub === (it.id ?? it.label) : undefined}
       onClick={click(it)}
     >
       <MenuRowContent item={it.submenu ? { ...it, submenu: undefined } : it} chevron={!!it.submenu} />
@@ -209,7 +212,8 @@ export function SessionMenu(props: SessionMenuProps) {
     }
     any = true;
     body.push(row(e));
-    if (e.submenu && moreOpen) for (const s of e.submenu) if (s.kind !== "group") body.push(row(s));
+    if (e.submenu && openSub === (e.id ?? e.label))
+      for (const s of e.submenu) if (s.kind !== "group") body.push(row(s));
   }
   // Close and Delete… pinned at the foot while the rest scrolls, so the two
   // ends are never below the fold of a short window.

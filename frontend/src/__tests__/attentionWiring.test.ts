@@ -61,7 +61,10 @@ describe("O1: needs-attention, surfaced via the notification bell", () => {
     // starts from the rail's attention items, for its one line to To-do.
     expect(has(bell, "const needs = useNeedsYou();")).toBe(true);
     expect(has(bell, "blockingRows(needs)")).toBe(true);
-    expect(has(bell, "{waitingLine(attn.length)}")).toBe(true);
+    // Its number is THE count, the server's (lib/oneList, T-173), the rows'
+    // own only from a server without it.
+    expect(has(bell, "const needN = oneCount ? oneCount.count : attn.length;")).toBe(true);
+    expect(has(bell, "{waitingLine(needN)}")).toBe(true);
     expect(has(normCode("lib/needsYou.ts"), "attentionItems(instances as Instance[])")).toBe(true);
     // The badge NUMBER is the unread rows that need you only (lib/notifClass).
     expect(has(bell, '{needCount > 99 ? "99+" : String(needCount)}')).toBe(true);

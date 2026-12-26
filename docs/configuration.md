@@ -1796,7 +1796,7 @@ Settable from the UI settings dialog (⚙) and persisted server-side:
   `MINDFLOCK_AGENT_GOVERNOR=0` stops the server moving jobs and narrowing
   them. No Settings screen shows it yet.
 - **Phone delivery switches** (`quiet_while_viewing`,
-  `push_only_when_away`; Settings → Notifications → Phone alerts) — saved in
+  `push_only_when_away`; Settings → Notifications → More options) — saved in
   the same `notifications.muted_rules` list as default-on rules: on unless
   their id is there. With both on (the default), the phone push stays quiet
   about a session you are looking at and while you are active at the desktop
@@ -1823,7 +1823,13 @@ Settable from the UI settings dialog (⚙) and persisted server-side:
   Default-on rules
   are opt-*out* (their id lands in `muted_rules`), noisier ones are opt-*in*
   (`enabled_rules`), so a rule added in a later release starts in the state its
-  author intended. One list governs every delivery channel. The ids are stable
+  author intended. A rule's own on/off governs both delivery channels, as it
+  did in 0.24; since 1.0 a rule that is on can be off for one channel only,
+  saved as `"<rule id>@computer"` or `"<rule id>@phone"` in `muted_rules`
+  (Settings → Notifications → What sends one: a switch per group and
+  channel, and per rule in each group). A 0.24 file has no such entry, so
+  it means exactly what it meant; an older MindFlock ignores the entries and
+  sends to both. The ids are stable
   across releases even when a rule's *meaning* is tightened — `session_idle` is
   now labelled **"A session finishes its work and stays idle"** and fires on
   `session.turn_ended` (MindFlock watched the agent work — corroborated by the

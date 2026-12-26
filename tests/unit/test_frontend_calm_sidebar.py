@@ -290,7 +290,9 @@ def test_the_view_buttons_and_footer_icons_are_back():
     for glyph in ('icon: "st-asks",', 'icon: "v-terminals",', 'icon: "route",'):
         assert glyph in lower
     # The Needs you count reads the one list (lib/needsYou, round 21).
-    assert "todoTally(needsYouCount(useNeedsYou()), useTodoBadge())" in lower
+    # THE server's count (lib/oneList, T-173), else lib/needsYou's rows.
+    assert "todoTally(oneCount ? oneCount.count : ownNeeds, useTodoBadge())" in lower
+    assert "const ownNeeds = needsYouCount(useNeedsYou());" in lower
     assert "vm-sky" not in side
     assert 'id="view-mode-select"' not in side
     # The shortcut sheet is a row of the foot's ? Help menu (HelpMenu.tsx),

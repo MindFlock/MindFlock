@@ -80,10 +80,6 @@
     "frontend/src/components/dialogs/MakePrDialog.tsx": {
       "not:Retry": 1
     },
-    "frontend/src/components/dialogs/MoveDeviceDialog.tsx": {
-      "not:Your devices": 1,
-      "state:Moving": 1
-    },
     "frontend/src/components/dialogs/NewSessionDialog.tsx": {
       "not:This device": 1,
       "not:this device": 2
@@ -95,8 +91,7 @@
       "not:the Map": 1
     },
     "frontend/src/components/dialogs/TemplatesDialog.tsx": {
-      "not:Retry": 1,
-      "state:Paused": 2
+      "state:Paused": 1
     },
     "frontend/src/components/dialogs/newSession.ts": {
       "not:this device": 1
@@ -325,8 +320,7 @@
       "not:Retry": 1
     },
     "frontend/src/components/settings/screens/Providers.tsx": {
-      "not:Retry": 1,
-      "not:This device": 1
+      "not:Retry": 1
     },
     "frontend/src/components/settings/screens/Security.tsx": {
       "not:This device": 1,

@@ -1,136 +1,161 @@
-/* Settings → Notifications: the ntfy (phone push) section.
-   The QR card itself is the shared .qr-card from mobileLogs.css. */
+/* Settings › Notifications (T-065): the matrix of groups × This computer /
+   Phone inside a ui/Card, its drill-ins, and Your phone. Rows are ui/Row;
+   this sheet only lays the two channel columns out and draws a partly-on
+   switch. The QR card itself is the shared .qr-card from mobileLogs.css. */
 
-/* Label + field + trailing button on one line (Topic […] [Generate]), so the
-   generate/test affordance sits with the field it acts on instead of below it. */
-.ntfy-field-row {
+.notif-always {
+  color: var(--muted);
+  font-size: var(--fs-sm);
+}
+
+/* The two channel columns: the same width in the head and in every row,
+   so a column of switches lines up under its name. */
+.notif-mx-head,
+.notif-mx-row {
+  --notif-col: calc(var(--s6) * 3);
+}
+
+.notif-mx-head {
   display: grid;
-  grid-template-columns: 140px 1fr auto;
+  grid-template-columns: minmax(0, 1fr) var(--notif-col) var(--notif-col);
   align-items: center;
-  gap: 6px 16px;
-  margin: 0;
+  column-gap: var(--s4);
+  min-height: calc(var(--s6) + var(--s1));
+  padding: var(--s1) var(--ui-row-pad-x);
+  color: var(--muted);
+  font-size: var(--fs-sm);
 }
 
-.ntfy-field-row .set-label {
-  min-width: 0;
+.notif-mx-col {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: calc(var(--s1) / 2);
 }
 
-.ntfy-field-row input {
-  min-width: 0; /* let the input shrink inside the grid track instead of overflowing */
-  width: 100%;
+.notif-mx-col.is-off > span {
+  opacity: 0.55;
 }
 
-/* The hint under a field spans the whole row, aligned under the input. */
-.ntfy-field-row .set-hint {
-  grid-column: 2 / -1;
-  margin: 0;
+.notif-mx-setup.btn {
+  min-height: 0;
+  padding: 0;
+  font-size: var(--fs-sm);
+}
+
+.notif-mx-row .ui-row-ctl {
+  display: grid;
+  grid-template-columns: var(--notif-col) var(--notif-col);
+  column-gap: var(--s4);
+}
+
+.notif-mx-cell {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s2);
+}
+
+/* "2 of 6" beside a partly-on switch. */
+.notif-mx-part {
+  color: var(--muted);
+  font-size: var(--fs-micro);
+  white-space: nowrap;
+}
+
+/* A partly-on switch: the knob halfway, the track between off and on. It
+   reads "off" to a screen reader with "2 of 6 on" in its name; pressing it
+   turns the whole group on. */
+.ui-switch.notif-mixed {
+  background: var(--muted);
+}
+
+.ui-switch.notif-mixed .ui-switch-knob {
+  transform: translateX(calc(var(--s3) / 2));
+  background: var(--bg);
+}
+
+/* The group's name opens its events: a plain button that reads as the
+   row's label, with a chevron. */
+.notif-mx-open {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s1);
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.notif-mx-open:hover {
+  text-decoration: underline;
+}
+
+.notif-mx-open:focus-visible {
+  outline: none;
+  border-radius: var(--r6);
+  box-shadow: var(--focus-ring);
+}
+
+.notif-mx-count {
+  color: var(--muted);
+  font-weight: var(--fw-regular);
+}
+
+.notif-mx-open .mf-icon {
+  color: var(--muted);
+}
+
+/* A drill-in: the way back, then its card. */
+.notif-drill {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--s3);
+}
+
+.notif-back.btn {
+  align-self: flex-start;
+}
+
+/* Your phone: a field and its button side by side in the row's control. */
+#notif-phone .ui-row-ctl {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s2);
 }
 
 /* "Anyone who knows your topic can read these" — a real caveat of the public
    server, so it gets a callout rather than another grey hint nobody reads. */
 .ntfy-warning {
-  border: 1px solid var(--gold);
-  border-radius: var(--radius-lg);
-  background: var(--panel-2);
-  padding: 12px 16px;
+  border: 1px solid var(--hair);
+  border-radius: var(--r12);
+  background: var(--panel);
+  padding: var(--s3) var(--s4);
   margin: 0;
-  font-size: 12.5px;
-  line-height: 1.5;
+  font-size: var(--fs-sm);
+  line-height: var(--lh);
 }
 
-/* Test button + its verdict on one line. */
-.ntfy-test-row {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  flex-wrap: wrap;
-  margin: 0;
-}
-
-.ntfy-verdict-ok {
-  color: var(--green);
-}
-
-.ntfy-verdict-bad {
-  color: var(--red);
-}
-
-/* Phone width: the label goes above its field instead of eating a 140px
-   column, and a field with no trailing button takes the whole row. */
-@media (max-width: 600px) {
-  .ntfy-field-row {
-    grid-template-columns: minmax(0, 1fr) auto;
-  }
-
-  .ntfy-field-row .set-label,
-  .ntfy-field-row .set-hint,
-  .ntfy-field-row > input:not(:has(+ button)) {
-    grid-column: 1 / -1;
-  }
-}
-
-/* "Where alerts go": the three channels side by side as one card, so it is
-   plain at a glance which of them is on — and why a switch below can seem
-   to do nothing (every channel but the bell is off). */
-.notif-channels {
-  display: flex;
-  flex-direction: column;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
-  padding: 0 14px;
-}
-
-.notif-channel {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  padding: 12px 0;
-}
-
-.notif-channel + .notif-channel {
-  border-top: 1px solid var(--border);
-}
-
-/* Nested labels sit in a two-line block: no switch-row nudge. */
-.notif-channel.set-switch-row > .notif-rule-text .set-label {
-  top: 0;
-}
-
-.notif-channel > .test-btn {
-  flex: none;
-}
-
-.notif-only-bell {
-  color: var(--text);
-}
-
-/* One heading per event group (Needs you / Pull requests / Usage & cost),
-   the same small uppercase as Connections' group titles. */
-.notif-group {
-  display: flex;
-  flex-direction: column;
-}
-
-.notif-group + .notif-group {
-  margin-top: 16px;
-}
-
-.notif-group-title {
-  margin: 4px 0 4px;
-  font-size: 11.5px;
-  font-weight: 600;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-  color: var(--muted);
-}
-
-#notif-more-events {
-  margin-top: 16px;
-}
-
+/* Phone width: the columns narrow, and a row's control goes under its
+   words so the label keeps the width. */
 @media (max-width: 640px) {
-  .notif-channels {
-    padding: 0 10px;
+  .notif-mx-head,
+  .notif-mx-row {
+    --notif-col: calc(var(--s6) * 2 + var(--s3));
+  }
+
+  .notif-mx-head {
+    column-gap: var(--s2);
+  }
+
+  .notif-mx-row .ui-row-ctl {
+    column-gap: var(--s2);
+  }
+
+  #notif-phone .ui-row {
+    grid-template-columns: minmax(0, 1fr);
   }
 }

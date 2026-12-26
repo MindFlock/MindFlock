@@ -1,0 +1,152 @@
+/* Settings › Agents and Agent teams (CodingCli.tsx, Providers.tsx,
+   AgentOrchestration.tsx, GuardHooks.tsx, SharedMcpServers.tsx; SPEC §9.3).
+   Layout only, on the 1.0 tokens. The agent tiles are the first run's
+   (.fr-agent, firstrun/stepAgent.css) at the Settings size, 22 px; colour
+   lives only in their status icons, the default carries the accent edge. */
+
+/* ---- Default agent: the tiles -------------------------------------------- */
+
+.set-agents-tiles-wrap {
+  display: grid;
+  gap: var(--s2);
+  padding: var(--s3);
+}
+
+.set-agents-tiles .fr-agent {
+  gap: var(--s1);
+  padding: var(--s2) var(--s3);
+}
+
+.set-agents-tiles .fr-agent-name {
+  font-size: var(--fs-md);
+}
+
+.set-agents-tiles.fr-agents-all {
+  max-height: none;
+  overflow: visible;
+}
+
+.set-agents-more {
+  justify-self: start;
+}
+
+.set-agents-note {
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--fs-sm);
+}
+
+.set-agent-name {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s2);
+  min-width: 0;
+}
+
+/* ---- Installed agents: a row per agent, its own settings under it -------- */
+
+.set-agent-state {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s1);
+  color: var(--muted);
+  font-size: var(--fs-sm);
+  white-space: nowrap;
+}
+
+.set-agent-body {
+  background: var(--hover);
+}
+.set-agent-body > * + *,
+.set-agents-list > * + * {
+  border-top: 1px solid var(--hair);
+}
+
+.set-agent-card {
+  padding: var(--ui-row-pad-y) var(--ui-row-pad-x);
+}
+
+.set-agent-flag {
+  color: var(--muted);
+  font-size: var(--fs-sm);
+}
+
+.set-agents-add {
+  padding: var(--s1) var(--s2);
+}
+
+.prov-form-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: var(--s2);
+  padding: var(--ui-row-pad-y) var(--ui-row-pad-x);
+}
+.prov-form-actions > .error {
+  margin: 0 auto 0 0;
+}
+.prov-form-actions > .error:empty {
+  display: none;
+}
+
+/* ---- Rows that hold more than one control (Agent teams) ------------------ */
+
+.set-agents-sub .set-hint,
+.set-agents-wr-status {
+  margin: 0;
+  padding: 0 var(--ui-row-pad-x) var(--ui-row-pad-y);
+  color: var(--muted);
+  font-size: var(--fs-sm);
+}
+.set-agents-wr-status:empty {
+  display: none;
+}
+
+.set-agents-textarea-row {
+  grid-template-columns: minmax(0, 1fr);
+}
+.set-agents-textarea-row textarea {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: calc(var(--s6) * 4);
+  padding: var(--s2);
+  border: 1px solid var(--hair);
+  border-radius: var(--r6);
+  background: var(--panel-2);
+  color: var(--text);
+  font: inherit;
+  font-size: var(--fs-sm);
+  line-height: var(--lh);
+  resize: vertical;
+}
+.set-agents-textarea-row textarea:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+
+.guard-fields {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--s2);
+  padding: var(--ui-row-pad-y) var(--ui-row-pad-x);
+}
+.guard-fields .guard-command {
+  flex: 1 1 calc(var(--s6) * 8);
+}
+
+.set-agents-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  padding: var(--s1) var(--s2);
+}
+.set-agents-actions .guard-save {
+  margin-left: auto;
+}
+
+.guard-recent-list {
+  margin: 0;
+  padding-left: calc(var(--ui-row-pad-x) + var(--s4));
+}

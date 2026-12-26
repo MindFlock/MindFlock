@@ -33,17 +33,18 @@ describe("Workspace and Agents say it without git jargon", () => {
     expect(code("components/settings/SettingsDialog.tsx")).toContain('lede: "Folders, branches and shipping."');
   });
 
-  it("the other-agents disclosure under a connected agent is an offer, not 'Not installed'", () => {
+  it("an agent that isn't installed is an offer on its tile, not 'Not installed'", () => {
     const cc = code("components/settings/screens/CodingCli.tsx");
-    expect(cc).toContain('"Other agents you can install"');
+    expect(cc).toContain('tile.state === "missing" ? { text: "Install…", icon: undefined }');
     expect(cc).not.toContain("Not installed — how to install");
   });
 });
 
 describe("Notifications: one control per row", () => {
-  it("the always-on bell is a locked switch, not a static green On", () => {
+  it("the always-on bell says so as text (SPEC §9.3), never a static green On", () => {
     const n = code("components/settings/screens/Notifications.tsx");
-    expect(n).toMatch(/<label className="ca-switch" title="Always on">\s*<input type="checkbox" id="notif-bell" checked disabled/);
+    expect(n).toMatch(/<Row id="notif-bell" label="The bell" help="Lists everything, always">\s*<span className="notif-always">Always on<\/span>/);
+    expect(css("components/settings/screens/notifications.css")).toMatch(/\.notif-always \{[^}]*color: var\(--muted\)/);
     expect(n).not.toContain("notif-channel-state");
     expect(css("components/settings/screens/notifications.css")).not.toContain(".notif-channel-state");
     // A locked switch looks locked.

@@ -324,7 +324,8 @@ describe("agent sign-in", () => {
 
   it("Agent providers signs in through the shared window", () => {
     const providers = src("components/settings/screens/Providers.tsx");
-    expect(providers).toContain("Agent providers");
+    // The screen merged into Settings › Agents › Installed agents (T-066).
+    expect(providers).toContain('title="Installed agents"');
     const rows = src("lib/providerRows.ts");
     expect(rows).toContain("install_hint");
     expect(rows).toContain("not installed");

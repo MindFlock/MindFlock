@@ -30,7 +30,7 @@ vi.stubGlobal("localStorage", {
 const { AdvancedFold } = await import("../components/settings/settingsMode");
 const { numberFieldError } = await import("../components/settings/useSettings");
 const { flashSaved, noteTouched } = await import("../components/settings/savedCue");
-const { ntfyTestBlocked } = await import("../components/settings/screens/Notifications");
+const { ntfyTestBlocked, testLine } = await import("../components/settings/screens/Notifications");
 const { SettingsSearch } = await import("../components/settings/SettingsSearch");
 const { SettingsPage: SettingsDialog } = await import("../components/settings/SettingsPage");
 const { useUi } = await import("../state/store");
@@ -126,7 +126,7 @@ describe("phone alerts (ntfy)", () => {
   const n = () => src("components/settings/screens/Notifications.tsx");
   it("Set up generates AND saves a topic when none is saved", () => {
     expect(n()).toContain("setSetupTick((n) => n + 1);");
-    expect(n()).toContain("<Ntfy onChange={(v) => setPhoneOn(!!v.enabled)} setup={setupTick} />");
+    expect(n()).toContain("<Ntfy onChange={notePhone} setup={setupTick} />");
     expect(n()).toContain("if (view.topic || !view.suggested_topic) return;");
     expect(n()).toContain('void save({ topic: view.suggested_topic }, document.getElementById("ntfy-topic"));');
   });
@@ -140,7 +140,12 @@ describe("phone alerts (ntfy)", () => {
   it("Send a test says why it waits", () => {
     expect(ntfyTestBlocked("", false)).toBe("Needs a topic first: press Generate.");
     expect(ntfyTestBlocked("mindflock-abc", false)).toBe("");
-    expect(n()).toContain('id="ntfy-test-why"');
+    // Why it waits is the row's own help line, not a second line beside it.
+    expect(n()).toContain('<Row id="ntfy-test-row" label="Send a test" help={testLine(testBlocked, verdict, last)}>');
+    expect(testLine("Needs a topic first: press Generate.", null, {})).toBe("Needs a topic first: press Generate.");
+    expect(testLine("", { ok: true, text: "Sent — check your phone." }, { ts: 1, ok: false })).toBe("Sent — check your phone.");
+    expect(testLine("", null, { ts: 1, ok: false, error: "401" })).toBe("Last push failed: 401");
+    expect(testLine("", null, {})).toBe("One push to the topic above");
   });
 });
 

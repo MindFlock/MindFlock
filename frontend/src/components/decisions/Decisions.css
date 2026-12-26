@@ -2109,6 +2109,11 @@ p.dc-muted {
   justify-content: flex-start;
   padding-top: var(--s6);
 }
+/* The server lists cards this view draws none of its own for (T-173). */
+.dc-pick-line {
+  margin: 0;
+  color: var(--muted);
+}
 .dc-empty {
   display: flex;
   flex-direction: column;

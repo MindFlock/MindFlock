@@ -33,8 +33,8 @@ import {
   type PaneTabId,
 } from "../../lib/paneHeader";
 import { Tooltip } from "../ui/Tooltip";
-import { Chip } from "../ui/Chip";
 import { AccountChip } from "./AccountChip";
+import { DeviceChip } from "./DeviceChip";
 import { DriveButton } from "../presence/Presence";
 
 /** One tab of the head, as the pane describes it. */
@@ -184,8 +184,8 @@ export function PaneHead(p: PaneHeadProps) {
 }
 
 /** The chips that show only when something is not the default (SPEC §5.4):
- * the device it runs on when that is not this computer (T-110 gives it its
- * menu: Bring back / Keep it there), the account when it was switched
+ * the device it runs on when that is not this computer, or where it is
+ * moving (grid/DeviceChip: Bring back · Move to ›), the account when it was switched
  * (T-119's `@Work ▾`), and the keyboard's driver once someone else is here.
  * A session on this computer, on its usual account, alone, shows none. */
 export function PaneChips({ inst, me, device }: { inst: Instance; me: string; device: string }) {
@@ -193,13 +193,9 @@ export function PaneChips({ inst, me, device }: { inst: Instance; me: string; de
   const switched = accountSwitched(inst.profile_id, data?.default_profile);
   return (
     <>
-      {device ? (
-        <span className="tile-chip-slot">
-          <Chip icon="device" title={"Runs on " + device} className="tile-chip tile-device">
-            {device}
-          </Chip>
-        </span>
-      ) : null}
+      {/* Where it runs, when that is not this computer, or where it is
+          moving: `mac-mini ▾` (Bring back · Move to ›, grid/DeviceChip). */}
+      <DeviceChip inst={inst} device={device} />
       {switched ? <AccountChip inst={inst} /> : null}
       {/* The keyboard is one person's at a time (lib/presence): "Driving" /
           "Watching — take control", only once someone else is here. */}

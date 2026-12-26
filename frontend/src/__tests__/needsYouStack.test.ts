@@ -168,7 +168,9 @@ describe("one count: the stack's head and the lower bar's tab", () => {
     expect(hub.stackPillNow()).toBeNull();
     hub.setStackPill(undefined);
     expect(hub.stackPillNow()).toBeUndefined();
-    expect(code("components/LowerBar.tsx")).toContain("const shown = live === undefined ? pill : live;");
+    // The server's one count (lib/oneList, T-173), when there is one, is the
+    // number either way.
+    expect(code("components/LowerBar.tsx")).toContain("const shown = live === undefined || oneCount ? pill : live;");
   });
 });
 

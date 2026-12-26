@@ -822,6 +822,11 @@ old-server  closed
 3 need you: 1 waiting · 1 stopped · 1 to check
 ```
 
+`mindflock status` prints that last line alone, for a shell prompt
+(`--json`: `{count, counts, groups}`). The number is the server's
+(`GET /api/decisions` `count`), the same one every badge, the bell, the list
+and the phone show.
+
 `STATE` is the session's state in the one table of words
 (`frontend/src/words/words.json`, [vocabulary.md](vocabulary.md#states-what-a-session-is-doing)):
 `working`, `asks`, `paused`, `review`, `failed`, `closed`, `waits`, `idle`,

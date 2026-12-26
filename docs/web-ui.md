@@ -3780,11 +3780,20 @@ lasted — **finished — idle 25s**, **finished — idle 2m** — because the d
 the part that makes the claim trustworthy. `working`/`offline` flips remain
 chip colours and are still filtered out.
 
-**One rule list, two delivery channels.** Settings → Notifications is split that
-way on purpose: *What you're alerted about* (needs-input, PR approved, PR
-merged/closed, budget exceeded, pre-commit failed, ran out of usage / usage came
-back — plus the noisy opt-ins, among them "changes requested") governs **both**
-channels, and each channel decides only where an alert lands.
+**One rule list, two delivery channels, a switch for each.** Settings →
+Notifications has two cards. *Where alerts go*: the bell (always on, as
+text), This computer (the browser's or the desktop app's notifications), Your
+phone › (the ntfy drill-in: topic, server, token, tapping opens, the agent's
+words, Send a test) and the ask card. *What sends one*: "The bell always
+lists everything", then a matrix of the 8 groups (Sessions 6 · Routes 2 ·
+Pull requests 3 · Needs you 6 · Verify 7 · Usage & money 3 · Safety 5 · This
+computer 10 = the 42 rules) × **This computer / Phone**. A group whose rules
+are partly on shows "2 of 6"; its switch then turns them all on. A channel
+that is off is greyed with its own *Set up…*. Each group opens to its events,
+each with the same two switches and its default. A 0.24 rule choice keeps
+its effect on both channels (`docs/configuration.md` "Notification rules").
+Its *More options*: count a question at the end of a reply, quiet while
+you're looking, phone only when away.
 
 **"Your PR was approved" comes from the reviews, not from the merge button.**
 The verdict is read off the pull request's own review list (the latest review
@@ -3948,7 +3957,7 @@ last input (`frontend/src/lib/lookingPresence.ts` → `POST
 
 - **Quiet while you're looking** — no push about a session someone has open,
   focused and in use (input in the last 3 minutes) on any device.
-- **Phone only when you're away from the desktop** — while a desktop window is
+- **Phone only when away** (from the desktop) — while a desktop window is
   in use, the desktop tells you itself. A question is held, not dropped: it
   reaches the phone once the desktop goes idle (or the window loses focus),
   unless it was answered meanwhile.
@@ -3959,8 +3968,8 @@ last input (`frontend/src/lib/lookingPresence.ts` → `POST
   (ntfy `PUT /<topic>/<id>/clear`) once the session leaves `clarify` or works
   again, wherever it was answered.
 
-The first two are switches under Settings → Notifications → Phone alerts →
-*When the phone stays quiet*, both on by default. A report older than 45 s
+The first two are switches under Settings → Notifications → What sends one
+→ More options, both on by default. A report older than 45 s
 counts for nothing, and a restart forgets them all: when MindFlock can't
 tell, it notifies. The desktop app's own OS notifications and the browser
 addon already stayed quiet while their window had focus; that is unchanged.
@@ -4107,8 +4116,8 @@ past the layout's panes, one in a window of its own, the Overview and a
 window in the background all still get it; the bell row and the desktop
 notification are unchanged.
 
-**The switch.** Settings → Notifications → *Pop up a session's permission and
-choice prompts in the middle of the screen* (`notifications.ask_popup`, on by
+**The switch.** Settings → Notifications → Where alerts go → *Show a card
+when asked* (`notifications.ask_popup`, on by
 default, saved through the notification settings view). Off, asks stay in the
 bell, the rail and the toasts (a Reply still opens the card). Under it, *Count
 a question asked in plain words at the end of a reply*
@@ -7792,8 +7801,9 @@ something that didn't succeed (backend `core/unattended.py`, docs/flights.md
 is logged out on ethans-mac-mini — Log in there, then press Retry*, its click
 opens Decisions on it), a bell row, the OS notification (the desktop app's
 while its window isn't focused, the browser's otherwise) and your phone's
-push — all under one switch, Settings → Notifications → Schedule → *A
-scheduled or automatic run didn't succeed* (on by default).
+push — all under one rule, Settings → Notifications → This computer → *A
+scheduled or automatic run didn't succeed* (on by default; a switch for this
+computer and one for the phone).
 
 In Decisions its route's card leads with the reason as its headline, and
 draws the facts instead of the agent's quote (`FailureFacts`): **What
@@ -11572,7 +11582,45 @@ stay for [Ask how something works](#ask-how-something-works).
 
 ## Mobile UI (`/m`)
 
-### The Flock layout (the default)
+### The 1.0 Home (the default)
+
+`/m` opens on the 1.0 Home (SPEC §11), drawn by
+`backend/web/static/mobile-home.js` from the same session rows as the Flock
+layout below; the session screen, the sheets and ⋯ are the Flock layout's.
+
+- **The head:** the logo in the text colour, *MindFlock*, ⋯, then the loop as
+  three pills, **Incoming › 4 on routes › 8 need you** (the need-you number
+  amber while above 0), and the status line **6 working · Claude 42%** (the
+  5-hour share of the agent with the least room, read as the desktop's usage
+  item reads `GET /api/usage`). Each pill opens its list: *need you* the
+  Needs you list (0.24's cards with their answers, until the stack), *on
+  routes* the sessions on a route with their stop, *Incoming* the computer's
+  Incoming page.
+- **The Needs you block:** the count (`GET /api/decisions` `count`, read in
+  one place, `needsYouCount`), its groups ("5 waiting · 3 stopped · 3 to
+  check · 1 from your list"), the first card ("First: docs-refresh: …") and
+  **Go through them**.
+- **Working**, **Waiting to start**, **Quiet**: rows like the desktop
+  sidebar's, the status icon on the left, the name, the route dots on the
+  right, line 2 the task. A row shows no state word and no running time: the
+  word is the icon's label, and a long press opens the session's ⋯, whose
+  head says it.
+
+The 1.0 tokens and the icons it draws are the desktop's own
+(`frontend/src/styles/tokens.css`, `frontend/src/icons/sprite.svg`), stamped
+into `mobile.css` and `mobile-home.js` by `scripts/phone_shared.py`
+(`tests/unit/test_phone_shell.py` fails when a stamp is stale); the fonts and
+the agent logos are the shared files under `/fonts/` and `/agents/`. The 1.0
+look is scoped to `html.v1`, so the classic layouts keep 0.24's.
+
+**Layouts.** ⋯ → *Classic layout* (Experimental, kept one release after 1.0)
+or `?layout=classic` gives the Flock layout's Home as 0.24 had it; from
+there ⋯ → *Standard layout* comes back and *One session at a time*
+(`?layout=one`) gives the classic page below. The ⋯ choice is remembered
+(localStorage `mf_m_layout`: `classic-home`, `classic`, or the default); a
+link's `?layout=` applies to that visit only (`mobile-flock.js layoutOf`).
+
+### The Flock layout (0.24's Home: `?layout=classic`)
 
 `/m` opens to **Home**, a list of every session, not to one terminal. One
 session's screen is a tap away, and back (the ‹ button, the phone's back, or a
@@ -11881,11 +11929,11 @@ Needs-you card beside the next ones; headings, the summary line and **Show N
 more** span both. The Diff tab is monospace. On screens 760 px and wider, Home,
 the sheets and Chat sit in one centred column.
 
-**Classic layout.** `?layout=classic`, or ⋯ → *Classic layout*, gives the page
-described below, element for element: one session on screen and the others
-behind its name. The ⋯ choice is remembered (localStorage `mf_m_layout`). A link's
-`?layout=` applies to that visit only. `?layout=flock`, or ⋯ → *Flock
-layout*, comes back.
+**One session at a time.** `?layout=one`, or ⋯ → *One session at a time*
+on the Flock layout's Home, gives the page described below, element for
+element: one session on screen and the others behind its name (0.24 called
+it the classic layout and stored it as `classic`, which still opens it). ⋯ →
+*Standard layout* comes back.
 
 ### The classic layout and the parts both layouts share
 

@@ -89,6 +89,7 @@ import { needsText, useFamilyOpen, workersText, type FamilyMark } from "../../li
 import { railChipWords } from "../../lib/railChip";
 import { closingLine, orphanLine, setKeepOpen } from "../../lib/autoClose";
 import { arrivingLine, cancelArrival } from "../../lib/placement";
+import { MoveRowLine, useMoveData, useMoveLine } from "../devices/MoveToMenu";
 import { openWalkingSession } from "../../lib/verifyActions";
 // lib/sessionMenu's model, with Verify in it.
 import { sessionMenu } from "./verifyMenu";
@@ -627,6 +628,11 @@ export const SidebarRow = memo(function SidebarRow({
   // Moved here from another device and held for its sender: "arriving from
   // mac-mini · Cancel move" (lib/placement arrivingLine).
   const arriving = arrivingLine(inst);
+  // A move of yours (devices/MoveToMenu): "To mac-mini at its next pause ·
+  // Cancel", then "Moving to mac-mini…", or why it couldn't. The menu's
+  // computers are read while it is open.
+  const moveLine = useMoveLine(title);
+  useMoveData(!!menuAt, inst);
   // A worker drawn right under its family needs no "↳ parent" line: the
   // connector says it (the name's tooltip still does).
   const lineageLine = !ship && !lline && !wline && !!lineage && !nested;
@@ -1373,6 +1379,8 @@ export const SidebarRow = memo(function SidebarRow({
                   {renameTakenText(renameTaken)}
                 </span>
               )
+            ) : moveLine ? (
+              <MoveRowLine line={moveLine} />
             ) : closing || arriving ? (
               <>
 {!editing && closing && (

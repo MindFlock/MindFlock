@@ -143,11 +143,12 @@ describe("the top bar's one count", () => {
     expect(todo).toBeGreaterThan(routes);
     expect(todo).toBeLessThan(bar.indexOf('id: "view-terminals-btn",'));
     expect(has(bar, '"needs-you": () => openWaiting(),')).toBe(true);
-    expect(has(bar, "const tally = todoTally(needsYouCount(useNeedsYou()), useTodoBadge());")).toBe(true);
-    expect(has(bar, "const pill = placePill(tally);")).toBe(true);
+    // THE server's count (lib/oneList, T-173), else lib/needsYou's rows.
+    expect(has(bar, "const tally = todoTally(oneCount ? oneCount.count : ownNeeds, useTodoBadge());")).toBe(true);
+    expect(has(bar, ": placePill(tally);")).toBe(true);
     // Its name says what the number counts ("Needs you, 6 need you").
     // While the stack is open the number is its own (T-034), the same rule.
-    expect(has(bar, "const shown = live === undefined ? pill : live;")).toBe(true);
+    expect(has(bar, "const shown = live === undefined || oneCount ? pill : live;")).toBe(true);
     expect(has(bar, "needsWords: shown?.label,")).toBe(true);
     expect(has(bar, 't.count > 0 ? t.label + ", " + (t.countWords || t.count) : iconOnly ? t.label : undefined')).toBe(true);
     expect(hub.NEEDS_YOU_DOOR).toBe("Needs you");
@@ -338,7 +339,7 @@ describe("the bell is a feed", () => {
     expect(bell).not.toContain("<AnswerStrip");
     expect(bell).not.toContain("<WaitingRow");
     expect(bell).toContain('className={"notif-badge unread" + (needCount === 0 ? " hidden" : "")}');
-    expect(bell).toContain("{waitingLine(attn.length)}");
+    expect(bell).toContain("{waitingLine(needN)}");
     expect(hub.waitingLine(3)).toBe("3 need you → Decisions");
     expect(hub.waitingLine(1)).toBe("1 needs you → Decisions");
   });

@@ -616,14 +616,3 @@ describe("each count on a lead's row opens its own worker", () => {
     expect(rule.slice(0, 200)).toContain("overflow: visible;");
   });
 });
-
-describe("Move to device… has a card", () => {
-  it("its form is styled as one (the text was drawn straight over the page)", async () => {
-    const { SOURCES } = await import("./sourceText");
-    const tsx = SOURCES["components/dialogs/MoveDeviceDialog.tsx"];
-    expect(tsx).toContain('id="move-device-form"');
-    expect(tsx).toContain('import "./MoveDeviceDialog.css";');
-    const css = SOURCES["components/dialogs/MoveDeviceDialog.css"];
-    expect(css).toMatch(/#move-device-form \{\s+background: var\(--panel\);/);
-  });
-});

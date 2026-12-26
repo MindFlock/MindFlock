@@ -330,14 +330,14 @@ describe("no Outbox: the bell and the group header", () => {
   });
 });
 
-describe("notifications: suppressed at the emitter, gated in the bell", () => {
-  it("the bell phrases run events behind the rule switches and dedupes", () => {
+describe("notifications: suppressed at the emitter, all listed in the bell", () => {
+  it("the bell phrases run events whatever the rule switches say, and dedupes", () => {
     const bell = fn("components/NotificationsBell.tsx", "notifFromEvent");
     expectAll(bell, ['case "run.needs_you":', 'case "run.task_shipped":', 'case "run.finished":']);
     expect(bell, "run.changed is a refetch, never a row").not.toContain("run.changed");
     const comp = fn("components/NotificationsBell.tsx", "NotificationsBell");
+    expect(comp, "the bell lists everything").not.toContain("ruleOn(");
     expectAll(comp, [
-      "if (n.rule && !ruleOn(n.rule)) return;",
       "if (n.dedupe && prev.some((x) => x.dedupe === n.dedupe)) return prev;",
     ]);
     expect(has(fn("lib/runs.ts", "runNote"), 'if (reason === "prompt") return null;')).toBe(true);

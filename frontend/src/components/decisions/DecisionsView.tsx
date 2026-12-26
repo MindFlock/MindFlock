@@ -29,7 +29,9 @@
 
 import { ReportsLink } from "../reports/HowItsDoing";
 import { IdeasSection } from "../work/IdeasTab";
-import { AnswerHistory } from "./AnswerHistory";
+import { YourAnswers } from "./History";
+import { GroupedList } from "./GroupedList";
+import { groupOfBand, nextInGroup, noteAnswered, ownCardFor, refsOf, serverCardFor, serverOrder, unnoteAnswered, useAnsweredCards, useOneCount, useOneList, type ServerCard } from "../../lib/oneList";
 import { logAnswer, markUndone } from "../../lib/answerLog";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import type { Dialog } from "../../api/types";
@@ -83,9 +85,9 @@ import { HelpTip } from "../InfoTip";
 import { AddDoor, focusAddBox, ListView, useListTabs, type TodoView } from "../todo/TodoDialog";
 import { deckMode, subscribeDeckMode, type DeckMode } from "../../lib/deckMode";
 import { inScope, scopeWords, startIndex, useScopedWaiting, useWaiting, type WaitScope } from "../../lib/waiting";
-import { pinTodoAsPane, setNeedsYouPage, setStackPill, stackPill, todoTally, YOUR_LIST } from "../../lib/todoHub";
+import { needYouWords, pinTodoAsPane, setNeedsYouPage, setStackPill, stackPill, todoTally, YOUR_LIST } from "../../lib/todoHub";
 import { useTodoBadge } from "../todo/useTodoBadge";
-import { deviceCounts, groupCounts, groupOf, partsWords, Queue, stackOrder, type Decided } from "./Queue";
+import { DeviceFilter, deviceCounts, groupCounts, groupOf, partsWords, Queue, stackOrder, type Decided, type Group } from "./Queue";
 import { DECISIONS_PICK_HELP, decisionsPick, doorStart, setDecisionsPicker, type PickSources } from "../../lib/decisionsPick";
 import { useCouldntDo } from "../../lib/couldntDo";
 import { useLeftovers } from "../tidy/useLeftovers";
@@ -290,11 +292,23 @@ function Deck({
   // The view's scope (a rail device header's count): its cards only. In THE
   // order (Queue `stackOrder`): waiting on you, stopped or failing, to
   // check, from your list — the oldest first in each [OD-8].
+  // With the server's one list (lib/oneList, T-173) its order and groups
+  // rule: each card takes the place and group of the server's card for the
+  // same thing, so the list column, the deck and the counts agree.
+  const oneList = useOneList();
+  const oneCount = useOneCount();
   const cards = useMemo(() => {
-    if (!scope) return stackOrder(allCards);
     const byTitle = new Map(instances.map((i) => [i.title, i]));
-    return stackOrder(allCards.filter((c) => inScope(c.title, scope, byTitle)));
-  }, [allCards, scope, instances]);
+    const scoped = scope ? allCards.filter((c) => inScope(c.title, scope, byTitle)) : allCards;
+    return oneList ? serverOrder(scoped, oneList.cards, groupOf).map((x) => x.card) : stackOrder(scoped);
+  }, [allCards, scope, instances, oneList]);
+  /** A card's group: the server's for the same thing, else its own. */
+  const groupFor = useCallback(
+    (c: DecisionCard): Group => (oneList ? groupOfBand(serverCardFor(c, oneList.cards)?.band || "") : null) || groupOf(c),
+    [oneList]
+  );
+  const groupForRef = useRef(groupFor);
+  groupForRef.current = groupFor;
   // Where a door opened it: that session's (or row's) card on top, the rest
   // in THE order after it. The card may turn up a moment later (its prompt
   // being read): it is looked for while the door is fresh.
@@ -371,6 +385,8 @@ function Deck({
   const undoStack = useRef<Array<{ kind: "later"; key: string } | { kind: "decided"; key: string; undo: () => Promise<void> }>>([]);
 
   const doneSet = useMemo(() => new Set([...done.keys(), ...dismissed]), [done, dismissed]);
+  const doneSetRef = useRef(doneSet);
+  doneSetRef.current = doneSet;
   // The start card stays on top through a key change (lib/decisions
   // followStartKey): before this, a door to a session asking permission
   // showed its card for a moment, then the deck's first card once the
@@ -547,6 +563,7 @@ function Deck({
         // Refused: back in the deck now, saying why — and with the words
         // that were typed for it, so they are not typed twice.
         state.failed = true;
+        unnoteAnswered(refsOf(card), card.key);
         const n = sentNote.current;
         if (n && n.title === card.title && text.trim()) {
           noteBack.current = n;
@@ -630,6 +647,9 @@ function Deck({
       // The request goes out first, in this very tick (a tab closing right
       // after the click still delivers it: the answer routes are keepalive).
       // The card's flight is only what the eye sees.
+      // Off every Needs you number now (lib/oneList): noted at the press, while
+      // the server still lists this card and not yet the session's next one.
+      if (!keep) noteAnswered(refsOf(card), card.key);
       const { state } = send(card, op, text, revive, line, word);
       toast(line);
       flyOff(card, dir || (cmd === "approve" ? "right" : cmd === "reject" ? "left" : "up"), () => {
@@ -638,10 +658,19 @@ function Deck({
         // Words that do not settle the card (Please fix it on a failed
         // stop: it stays stopped until it runs again): to the back, kept.
         if (keep) return setLater((l) => [...l.filter((k) => k !== card.key), card.key]);
+        // The next card is the next one in the same group (SPEC §6.3): a run
+        // of permissions is not broken by a review.
+        const order = cardsRef.current;
+        const nxt = nextInGroup(order, card.key, groupForRef.current, (k) => doneSetRef.current.has(k));
+        if (nxt) {
+          const c = order.find((x) => x.key === nxt);
+          startCard.current = { key: nxt, title: c?.title || "" };
+          setStartKey(nxt);
+        }
         setDone((m) => new Map(m).set(card.key, Date.now()));
         setDecided((l) => [
           ...l.filter((x) => x.key !== card.key),
-          { key: card.key, family: FAMILY_OF[card.kind], title: card.title, words: word, want: card.want, group: groupOf(card), since: card.since },
+          { key: card.key, family: FAMILY_OF[card.kind], title: card.title, words: word, want: card.want, group: groupForRef.current(card), since: card.since },
         ]);
       });
     },
@@ -663,7 +692,7 @@ function Deck({
         if (!card) return;
         setDecided((l) => [
           ...l.filter((x) => x.key !== card.key),
-          { key: card.key, family: FAMILY_OF[card.kind], title: card.title, words: "Answered", want: card.want, group: groupOf(card), since: card.since },
+          { key: card.key, family: FAMILY_OF[card.kind], title: card.title, words: "Answered", want: card.want, group: groupForRef.current(card), since: card.since },
         ]);
       }),
     []
@@ -888,12 +917,18 @@ function Deck({
   const tally = useMemo(() => stackTally(deck), [deck]);
   const pill = stackPill(tally);
   const allLive = useMemo(() => allCards.filter((c) => !doneSet.has(c.key)), [allCards, doneSet]);
-  const allPill = stackPill(stackTally(allLive));
+  // The server's one count, when it has one (lib/oneList): THE number on
+  // the head, the tab, the bell and the phone alike.
+  const onePill = oneCount ? (oneCount.count > 0 ? { n: oneCount.count, tone: "need" as const, label: needYouWords(oneCount.count) } : null) : undefined;
+  const allPill = onePill !== undefined ? onePill : stackPill(stackTally(allLive));
   useEffect(() => {
     setStackPill(allPill);
   }, [allPill?.n, allPill?.tone]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => () => setStackPill(undefined), []);
-  const parts = useMemo(() => partsWords(groupCounts(deck)), [deck]);
+  const ownParts = useMemo(() => partsWords(groupCounts(deck)), [deck]);
+  const parts = oneCount ? oneCount.parts : ownParts;
+  // The page head's number: the server's one count when there is one.
+  const headPill = onePill !== undefined ? onePill : pill;
   // The queue: every card that waits, in THE order (not the deck's: Not now
   // moves the highlight, never the rows), the decided ones struck among them.
   const queued = useMemo(() => cards.filter((c) => !doneSet.has(c.key)), [cards, doneSet]);
@@ -908,8 +943,43 @@ function Deck({
     [decided, deck]
   );
   const list = mode === "list";
+  // A server card the view draws no card of its own for: its session, else
+  // the page it belongs to.
+  const openServerCard = (c: ServerCard) => {
+    const t = c.session?.title || "";
+    if (t) {
+      openSession(t);
+      if (!windowed) setView("grid");
+    } else if (c.band === "yours") onPage("todo");
+    else toast(c.headline);
+  };
+  const answeredHere = useAnsweredCards();
+  const serverRows = oneList ? oneList.cards.length : 0;
   // A narrow window has no queue column: the strip is its table of contents.
-  const queue = !narrow && (top || decided.length > 0) && (
+  const queue =
+    !narrow &&
+    (top || decided.length > 0 || serverRows > 0) &&
+    (oneList && oneCount ? (
+      <GroupedList
+        list={oneList}
+        count={oneCount}
+        current={top ? refsOf(top) : []}
+        decided={decided}
+        answered={answeredHere}
+        now={now}
+        full={list}
+        onPick={(sc) => {
+          const c = ownCardFor(sc, queued);
+          if (!c) return openServerCard(sc);
+          setLater((l) => l.filter((k) => k !== c.key));
+          hold(c);
+        }}
+        yourList={yourList}
+        onYourList={() => onPage("todo")}
+        onAnswers={() => onPage("history")}
+        filter={<DeviceFilter devices={devices} device={scope?.device} onDevice={(d) => useUi.getState().setDeckScope(d === undefined ? null : { device: d })} />}
+      />
+    ) : (
     <Queue
       cards={queued}
       current={top?.key || ""}
@@ -927,12 +997,12 @@ function Deck({
       device={scope?.device}
       onDevice={(d) => useUi.getState().setDeckScope(d === undefined ? null : { device: d })}
     />
-  );
+    ));
   return frame(
     <div className={"dc-split" + (list ? " is-list" : "") + (queue ? "" : " no-queue")} data-mode={mode}>
       {queue}
       <div className="dc-main-col">
-        {head({ pill, parts, face: top ? face || cardFace(top, wordSet) : null })}
+        {head({ pill: headPill, parts, face: top ? face || cardFace(top, wordSet) : null })}
         {narrow && strip.length > 1 && <ProgressStrip items={strip} current={top?.key || ""} />}
         {top ? (
         <div className="dc-stage">
@@ -997,7 +1067,15 @@ function Deck({
         ) : (
           <div className="dc-stage dc-stage-empty">
             <RevivingLines items={reviving} />
-            <EmptyDeck onYourList={() => onPage("todo")} />
+            {/* The server lists cards this view draws none of its own for:
+                each opens from its row on the left. */}
+            {oneCount && oneCount.count > 0 ? (
+              <p className="dc-pick-line" id="dc-pick-line">
+                Pick one on the left to open it.
+              </p>
+            ) : (
+              <EmptyDeck onYourList={() => onPage("todo")} />
+            )}
           </div>
         )}
       </div>
@@ -1356,8 +1434,8 @@ export function DecisionsView({ windowed = false }: { windowed?: boolean }) {
   if (tab !== WAITING_TAB)
     return frame(
       <>
-        {/* History starts with what you answered (lib/answerLog). */}
-        {tab === "history" && <AnswerHistory nameOf={windowName} onOpen={(t) => openSession(t)} />}
+        {/* Your answers: the server's record (components/decisions/History). */}
+        {tab === "history" && <YourAnswers nameOf={windowName} onOpen={(t) => openSession(t)} />}
         <ListView view={tab} leave={leave} target={shownOn?.tab === tab ? shownOn.title : ""} nonce={nonce} />
         {/* History's foot: how much you sent back, in Reports (SPEC §5.8). */}
         {tab === "history" && <ReportsLink tab="sent-back" words="How often you sent work back, week by week:" label="Reports › Sent back" />}

@@ -161,6 +161,20 @@
 .mf-mrow.is-disabled {
   opacity: 0.45;
 }
+/* A row with a second line (`sub`): it grows to hold it; the line is muted
+   and wraps. */
+.mf-mrow.has-sub {
+  height: auto;
+  min-height: var(--menu-item-h);
+  padding-top: var(--s1);
+  padding-bottom: var(--s1);
+}
+.mf-mrow-sub2 {
+  display: block;
+  font-size: var(--fs-micro);
+  color: var(--muted);
+  white-space: normal;
+}
 .mf-mrow.is-disabled:hover,
 .mf-mrow.is-disabled.is-active {
   background: var(--hover);
@@ -178,6 +192,10 @@
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+/* A group label that is a sentence (a note before the rows): it wraps. */
+.mf-mlabel.is-note {
+  white-space: normal;
 }
 .mf-msep {
   height: 1px;

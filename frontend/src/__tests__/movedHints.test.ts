@@ -81,6 +81,6 @@ describe("movedHintLive", () => {
     expect(MOVED_SRC).toContain("saveMovedSeen(next)");
     expect(MOVED_SRC).toContain("onOpen()");
     // The bell shows it only while nothing waits (its own line points to To-do then).
-    expect(BELL_SRC).toMatch(/attn\.length === 0 &&[\s\S]{0,200}<MovedHint id="bell-needs-you"[^>]*onOpen=\{\(\) => toTodo\(\)\}/);
+    expect(BELL_SRC).toMatch(/needN === 0 &&[\s\S]{0,200}<MovedHint id="bell-needs-you"[^>]*onOpen=\{\(\) => toTodo\(\)\}/);
   });
 });
