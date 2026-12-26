@@ -33,6 +33,7 @@ import {
   useMoveLine,
   useMoveRecords,
 } from "../devices/MoveToMenu";
+import { offersComeBack, useComeBack } from "../../lib/comeBack";
 import "./DeviceChip.css";
 
 /** The chip menu's rows. Pure over its inputs (the vitest pins it). */
@@ -133,5 +134,28 @@ export function MovedLine({ inst }: { inst: Instance }) {
     <div className="pane-moved-line" role="note" title={rec.conversation_reason ? "The conversation: " + rec.conversation_reason : text}>
       {text}
     </div>
+  );
+}
+
+/** "↩ Bring back" on a row the ladder moved off this computer (SPEC §13.1
+ * Coming back = Ask me), once this computer has been fine for 15 minutes.
+ * A quiet link: the person decides; Automatically brings it back by itself
+ * and Never offers nothing here (the chip's menu still has Bring back). */
+export function ComeBackLink({ inst }: { inst: Instance }) {
+  const remote = isRemote(inst);
+  const q = useComeBack(remote);
+  if (!remote || !offersComeBack(q.data, inst.title)) return null;
+  return (
+    <button
+      type="button"
+      className="come-back-link"
+      title={"This computer has had room for 15 minutes. " + BRING_BACK + " " + inst.title + " here"}
+      onClick={(e) => {
+        e.stopPropagation();
+        void bringBack(inst);
+      }}
+    >
+      ↩ {BRING_BACK}
+    </button>
   );
 }

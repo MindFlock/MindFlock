@@ -9,3 +9,18 @@
   overflow: hidden;
   text-overflow: ellipsis;
 }
+
+/* "↩ Bring back" on a row (ComeBackLink): a quiet link, the row's colour. */
+.come-back-link {
+  border: 0;
+  background: none;
+  padding: 0;
+  margin-right: var(--s2);
+  color: var(--accent);
+  font: inherit;
+  font-size: var(--fs-sm);
+  cursor: pointer;
+  white-space: nowrap;
+}
+.come-back-link:hover { text-decoration: underline; }
+.come-back-link:focus-visible { outline: none; box-shadow: var(--focus-ring); border-radius: var(--r4); }

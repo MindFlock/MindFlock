@@ -51,6 +51,7 @@ import {
   type OtherComputer,
   type Targets,
 } from "../../bars/items/memory/thisComputerModel";
+import { COME_BACK_KEY, useComeBack, type ComeBack, type ComeBackState } from "../../../lib/comeBack";
 import "./memoryLow.css";
 
 export const CARD_TITLE = "When this computer runs short";
@@ -60,7 +61,6 @@ export const CARD_SUB =
 export const NEEDS_SECOND = "Needs a second computer of yours with MindFlock";
 
 export type MoveMode = "on" | "ask" | "off";
-export type ComeBack = "auto" | "ask" | "never";
 
 /** Step 3's three answers, in the spec's order. */
 export const MOVE_MODES: ReadonlyArray<{ value: MoveMode; label: string }> = [
@@ -153,32 +153,6 @@ export function takersEntries(
     keepOpen: true,
     onSelect: () => onToggle(c.key, !c.takes),
   }));
-}
-
-interface ComeBackState {
-  mode: ComeBack;
-  ok: boolean;
-  ok_for: number | null;
-  moves: Array<{
-    id: string;
-    title: string;
-    namespaced: string;
-    device: string;
-  }>;
-}
-
-export const COME_BACK_KEY = ["placement-come-back"];
-
-/** Coming back's state (shared with the rows' "↩ Bring back"). */
-export function useComeBack(enabled = true) {
-  return useQuery({
-    queryKey: COME_BACK_KEY,
-    queryFn: () => api<ComeBackState>("/api/placement/come-back"),
-    enabled,
-    staleTime: 30_000,
-    refetchInterval: enabled ? 60_000 : false,
-    retry: false,
-  });
 }
 
 /** Add a computer…: the roster's own Add a computer, on this same page. */
