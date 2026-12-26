@@ -46722,6 +46722,8 @@ button.mf-chip:focus-visible {
   min-width: 240px;
   min-height: 200px;
   max-width: none;
+  border-radius: var(--radius-lg);
+  box-shadow: var(--sky-shadow-rest);
   animation: none;
   transition: box-shadow 120ms ease;
 }

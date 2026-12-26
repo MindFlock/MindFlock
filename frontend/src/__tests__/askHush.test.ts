@@ -334,7 +334,10 @@ describe('"stop talking"', () => {
     expect(esc).toContain("overlayOpen()");
     expect(esc).toContain("hush();");
     expect(esc).toContain('document.addEventListener("keydown", onKey, true)');
-    expect(MIC).toMatch(/\{speaking && \(\s*<button type="button" className="btn btn-secondary mic-stop-talking" id="mic-stop-talking"[^>]*onClick=\{hush\}>\s*Stop talking/);
+    // Among the mic's options (lib/micMenu.ts), only while a line plays.
+    expect(code("lib/micMenu.ts")).toMatch(/if \(o\.speaking\) out\.push\(\{[^}]*label: "Stop talking"[^}]*onSelect: o\.hush \}\)/);
+    const opts = MIC.slice(MIC.indexOf("entries={micMenuEntries({"));
+    expect(opts.slice(0, opts.indexOf("})}"))).toMatch(/speaking,[\s\S]*hush,/);
   });
 });
 

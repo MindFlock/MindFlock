@@ -12,6 +12,9 @@
   min-width: 240px;
   min-height: 200px;
   max-width: none;
+  /* The Canvas's own radius and shadow, as every other object on it. */
+  border-radius: var(--radius-lg);
+  box-shadow: var(--sky-shadow-rest);
   animation: none;
   transition: box-shadow 120ms ease;
 }

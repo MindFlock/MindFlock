@@ -70,13 +70,13 @@ describe("one shadow scale", () => {
     expect(cssRule(objects, ".sky-block")).toContain("box-shadow: var(--sky-shadow-rest)");
     expect(cssRule(note, ".sky-note")).toContain("box-shadow: var(--sky-shadow-rest)");
     expect(cssRule(note, ".dark .sky-note")).toContain("box-shadow: var(--sky-shadow-rest)");
-    expect(cssRule(palette, ".sky-palette")).toContain("box-shadow: var(--sky-shadow-rest)");
+    expect(cssRule(palette, ".sky-palette.mf-float")).toContain("box-shadow: var(--sky-shadow-rest)");
     for (const [sheet, sel] of [
       [line, ".skl"],
       [canvas, ".fl-box"],
       [objects, ".sky-block"],
       [note, ".sky-note"],
-      [palette, ".sky-palette"],
+      [palette, ".sky-palette.mf-float"],
     ] as const)
       expect(cssRule(sheet, sel), sel).not.toMatch(/box-shadow:[^;]*rgba\(/);
   });
@@ -153,7 +153,7 @@ describe("radii: lines --radius-lg, boxes --radius-md, chips --radius-pill", () 
     expect(cssRule(objects, ".sky-object")).toContain("border-radius: var(--radius-md)");
     expect(cssRule(note, ".sky-note")).toContain("border-radius: var(--radius-md)");
     expect(cssRule(lane, ".sky-lane-block")).toContain("border-radius: var(--radius-md)");
-    expect(cssRule(palette, ".sky-palette")).toContain("border-radius: var(--radius-lg)");
+    expect(cssRule(palette, ".sky-palette.mf-float")).toContain("border-radius: var(--radius-lg)");
     expect(cssRule(shelf, ".sky-stop-chip")).toContain("border-radius: var(--radius-pill)");
     expect(cssRule(canvas, ".fl-box-chip")).toContain("border-radius: var(--radius-pill)");
   });
