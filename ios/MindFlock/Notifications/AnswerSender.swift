@@ -4,9 +4,14 @@ import Foundation
 struct NotificationAnswer: Equatable {
     /// The app's id for the computer (`userInfo["mf"]["pairing"]`).
     let pairing: String
+    /// The answer id from the note (`<card id>.<8 hex>`), sent back as it
+    /// came: it names this one asking of the card, so an old Yes can never
+    /// answer a newer question.
     let card: String
-    /// The card's op for the button (`yes`, `no`, or the card's own).
-    let op: String
+    /// The card kind from the note (`k-…`).
+    let kind: String
+    /// `yes` or `no`: which of the card's two answers was pressed.
+    let answer: String
     /// The words on the button, for the outcome line.
     let label: String
     /// The reply typed on the notification (No that carries a note); nil
@@ -16,25 +21,39 @@ struct NotificationAnswer: Equatable {
     /// pairing can no longer be read).
     var computerName: String
 
-    /// From a notification's `userInfo["mf"]` and the button pressed.
+    /// From a notification's `userInfo["mf"]` and the button pressed. nil
+    /// unless the note offered that button.
     init?(info: [String: String], yes: Bool, reply: String?) {
-        guard let pairing = info["pairing"], let card = info["card"],
+        guard let pairing = info["pairing"], let card = info["card"], !card.isEmpty,
+              let kind = info["kind"], !kind.isEmpty,
               let op = yes ? info["yes"] : info["no"] else { return nil }
         self.pairing = pairing
         self.card = card
-        self.op = op
+        self.kind = kind
+        answer = yes ? "yes" : "no"
         label = (yes ? info["yesLabel"] : info["noLabel"]) ?? op
         note = yes ? nil : reply
         computerName = info["computer"] ?? "your computer"
     }
 
-    init(pairing: String, card: String, op: String, label: String, note: String? = nil, computerName: String) {
+    init(pairing: String, card: String, kind: String, yes: Bool, label: String, note: String? = nil,
+         computerName: String) {
         self.pairing = pairing
         self.card = card
-        self.op = op
+        self.kind = kind
+        answer = yes ? "yes" : "no"
         self.label = label
         self.note = note
         self.computerName = computerName
+    }
+
+    /// The card's own id, for a link into the app: the answer id up to its
+    /// last dot (docs/ios-bridge.md "Answering from a notification").
+    var cardID: String { Self.cardID(fromAnswerID: card) }
+
+    static func cardID(fromAnswerID id: String) -> String {
+        guard let dot = id.lastIndex(of: "."), dot > id.startIndex else { return id }
+        return String(id[..<dot])
     }
 }
 
@@ -73,6 +92,24 @@ enum AnswerOutcome: Equatable {
     static func noSignIn(_ name: String) -> String {
         "This iPhone couldn't read its sign-in for \(name). Unlock it once, then answer in MindFlock. Your answer was not sent."
     }
+    static func noteRequired(_ name: String) -> String {
+        "\(name) needs a note with this answer. Answer it in MindFlock. Your answer was not sent."
+    }
+    static func notPlain(_ name: String) -> String {
+        "This question on \(name) needs more than a button. Open it in MindFlock. Your answer was not sent."
+    }
+    static func answerOnly(_ name: String) -> String {
+        "This iPhone may only answer on \(name), so it can't send a note. Your answer was not sent."
+    }
+    static func notAPhone(_ name: String) -> String {
+        "\(name) didn't take this answer as one from this iPhone. Scan its code again. Your answer was not sent."
+    }
+    static func changedKind(_ name: String) -> String {
+        "The question changed on \(name). Open MindFlock to see it. Your answer was not sent."
+    }
+    static func olderComputer(_ name: String) -> String {
+        "\(name) can't take answers from a notification yet: update MindFlock on it. Your answer was not sent."
+    }
     static func refused(_ name: String, _ why: String?) -> String {
         let reason = why.map { ": \($0.hasSuffix(".") ? String($0.dropLast()) : $0)" } ?? ""
         return "\(name) didn't take this answer\(reason). Your answer was not sent."
@@ -80,10 +117,14 @@ enum AnswerOutcome: Equatable {
 }
 
 /// Sends an answer from a notification straight to the computer that sent the
-/// card (`POST /api/decisions/{id}/{op}` with `{note?}` and the phone's own
-/// sign-in as `Bearer`; notes/iphone-spikes.md spike 2), never through the
-/// relay (relay/CONTRACT.md §5). The sign-in goes only to an https address
-/// the computer's identity has just signed in a hello.
+/// card, never through the relay (relay/CONTRACT.md §5):
+/// `POST /api/mobile/cards/answer {"id", "kind", "answer": "yes" | "no",
+/// "note"?}` with the phone's own sign-in as `Bearer`. `id` is the answer id
+/// from the note, unchanged, so the computer refuses (404 `gone`) an answer
+/// to a question that has since changed: an old Yes never approves a newer
+/// question. There is no other route and no fallback to one. The sign-in goes
+/// only to an https address the computer's identity has just signed in a
+/// hello.
 ///
 /// **Once:** each card's answer is written down in the app group before it
 /// goes, so a second press, or iOS handing the same action over again, sends
@@ -151,35 +192,58 @@ final class AnswerSender {
         }
         guard let secrets = store.secrets(for: c.id) else { return .notSent(AnswerOutcome.noSignIn(c.name)) }
         guard let origin = await provenOrigin(c) else { return .notSent(AnswerOutcome.couldNotReach(c.name)) }
-        let id = a.card.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed.subtracting(["/"])) ?? ""
-        let op = a.op.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed.subtracting(["/"])) ?? ""
-        guard let url = origin.url(path: "/api/decisions/\(id)/\(op)") else {
-            return .notSent(AnswerOutcome.couldNotReach(c.name))
-        }
-        var body: [String: Any] = [:]
-        if let note = a.note { body["note"] = note }
+        guard let url = origin.url(path: Self.path) else { return .notSent(AnswerOutcome.couldNotReach(c.name)) }
         let answer: PairClient.Answer
         do {
-            answer = try await client.call("POST", url, json: body, bearer: secrets.credential,
+            answer = try await client.call("POST", url, json: Self.body(a), bearer: secrets.credential,
                                            timeout: answerTimeout, sayNoReply: true)
         } catch PairClient.Failure.noReply {
             return .unknown(AnswerOutcome.noWordBack(c.name))
         } catch {
             return .notSent(AnswerOutcome.couldNotReach(c.name))
         }
-        if (200..<300).contains(answer.status), answer.json?["ok"] as? Bool == true {
+        return Self.outcome(answer, a, name: c.name)
+    }
+
+    /// The one route an answer from a notification goes to.
+    static let path = "/api/mobile/cards/answer"
+
+    static func body(_ a: NotificationAnswer) -> [String: Any] {
+        var body: [String: Any] = ["id": a.card, "kind": a.kind, "answer": a.answer]
+        if let note = a.note { body["note"] = note }
+        return body
+    }
+
+    /// What one answer from the computer means (docs/ios-bridge.md
+    /// "Answering from a notification").
+    static func outcome(_ answer: PairClient.Answer, _ a: NotificationAnswer, name: String) -> AnswerOutcome {
+        let code = (answer.json?["code"] as? String) ?? answer.error
+        if answer.status == 200, answer.json?["ok"] as? Bool == true {
             let detail = (answer.json?["outcome"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-            return .sent(detail.isEmpty ? AnswerOutcome.sentLine(c.name, a) : detail)
+            return .sent(detail.isEmpty ? AnswerOutcome.sentLine(name, a) : detail)
         }
-        if answer.signedOut { return .notSent(AnswerOutcome.signedOut(c.name)) }
-        if answer.status == 404, answer.json?["code"] as? String == "gone" {
-            return .notSent(AnswerOutcome.gone(c.name))
+        if answer.signedOut { return .notSent(AnswerOutcome.signedOut(name)) }
+        switch (answer.status, code) {
+        case (400, "note_required"): return .notSent(AnswerOutcome.noteRequired(name))
+        case (400, "not_plain"): return .notSent(AnswerOutcome.notPlain(name))
+        case (403, "answer_only"): return .notSent(AnswerOutcome.answerOnly(name))
+        case (403, "not_a_phone"): return .notSent(AnswerOutcome.notAPhone(name))
+        case (404, "gone"): return .notSent(AnswerOutcome.gone(name))
+        case (409, "kind"): return .notSent(AnswerOutcome.changedKind(name))
+        case (404, nil), (405, _):
+            // No such route: a computer older than this one. Never another route.
+            return .notSent(AnswerOutcome.olderComputer(name))
+        default: break
         }
         if (200..<300).contains(answer.status) {
             // A 2xx that does not say ok: it may or may not have been done.
-            return .unknown(AnswerOutcome.noWordBack(c.name))
+            return .unknown(AnswerOutcome.noWordBack(name))
         }
-        return .notSent(AnswerOutcome.refused(c.name, answer.error))
+        if (500..<600).contains(answer.status) {
+            // A fault on the computer after it read the answer may have done it.
+            return .unknown(AnswerOutcome.noWordBack(name))
+        }
+        return .notSent(AnswerOutcome.refused(name, answer.error))
     }
 
     /// The first usable address whose computer signs a hello listing it

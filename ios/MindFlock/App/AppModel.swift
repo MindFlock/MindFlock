@@ -276,7 +276,7 @@ struct Message: Identifiable, Equatable {
             computers = store.all()
             select(outcome.computer.id)
             let newID = outcome.computer.id
-            if outcome.tellNoPush { relay.owesNoPush(newID) }
+            if let why = outcome.noPushReason { relay.owesNoPush(newID, reason: why) }
             Task { [relay] in
                 await relay.register(newID)
                 await relay.contactComputer(newID)

@@ -3,13 +3,14 @@ import UserNotifications
 import XCTest
 @testable import MindFlock
 
-/// A computer taking answers (`POST /api/decisions/{id}/{op}`, routes/decisions.py)
-/// behind a hello signed by its identity.
+/// A computer taking answers from a notification
+/// (`POST /api/mobile/cards/answer`, docs/ios-bridge.md) behind a hello signed
+/// by its identity.
 final class FakeDecisions: HTTPTransport {
     let identity = Curve25519.Signing.PrivateKey()
     let origin = Origin("https://ethan-laptop.tail1234.ts.net")!
     var answerStatus = 200
-    var answerJSON: [String: Any] = ["ok": true, "id": "c_1", "op": "yes", "steps": [], "effect": "", "outcome": ""]
+    var answerJSON: [String: Any] = ["ok": true, "outcome": ""]
     var answerFails: URLError?
     var helloFails: URLError?
     private(set) var answers: [(URLRequest, [String: Any])] = []
@@ -57,23 +58,24 @@ final class AnswerSenderTests: XCTestCase {
 
     override func tearDown() { try? FileManager.default.removeItem(at: folder) }
 
-    let info = ["pairing": "p-laptop", "card": "c_1", "kind": "k-stop", "computer": "ethan-laptop",
+    let info = ["pairing": "p-laptop", "card": "c_1.0a1b2c3d", "kind": "k-stop", "computer": "ethan-laptop",
                 "yes": "yes", "yesLabel": "All good", "no": "no", "noLabel": "Not quite…", "session": "docs-refresh"]
 
     func yes() -> NotificationAnswer { NotificationAnswer(info: info, yes: true, reply: nil)! }
     func no(_ text: String) -> NotificationAnswer { NotificationAnswer(info: info, yes: false, reply: text)! }
 
-    /// 'All good' from the notification: one POST to the card's yes, with the
-    /// phone's own sign-in, to the address the computer just signed.
-    func testYesGoesToTheCardsYesOnce() async throws {
+    /// 'All good' from the notification: one POST to the answer route with
+    /// the answer id as the note gave it, with the phone's own sign-in, to the
+    /// address the computer just signed.
+    func testYesGoesToTheAnswerRouteOnce() async throws {
         let out = await sender.answer(yes())
         XCTAssertEqual(out, .sent("Sent to ethan-laptop: All good"))
         XCTAssertEqual(net.answers.count, 1)
         let (req, body) = try XCTUnwrap(net.answers.first)
-        XCTAssertEqual(req.url?.absoluteString, "https://ethan-laptop.tail1234.ts.net/api/decisions/c_1/yes")
+        XCTAssertEqual(req.url?.absoluteString, "https://ethan-laptop.tail1234.ts.net/api/mobile/cards/answer")
         XCTAssertEqual(req.httpMethod, "POST")
         XCTAssertEqual(req.value(forHTTPHeaderField: "Authorization"), "Bearer mfp_cred")
-        XCTAssertTrue(body.isEmpty)
+        XCTAssertEqual(body as NSDictionary, ["id": "c_1.0a1b2c3d", "kind": "k-stop", "answer": "yes"] as NSDictionary)
         // Pressed again (or iOS hands the action over again): nothing is sent.
         let again = await sender.answer(yes())
         XCTAssertEqual(again, .already("Sent to ethan-laptop: All good"))
@@ -81,14 +83,40 @@ final class AnswerSenderTests: XCTestCase {
         XCTAssertEqual(net.answers.count, 1)
     }
 
-    /// 'Not quite…' sends the typed note.
+    /// 'Not quite…' sends `answer: "no"` and the typed note.
     func testNoSendsTheTypedNote() async throws {
         net.answerJSON["outcome"] = "Sent back to docs-refresh"
         let out = await sender.answer(no("Keep the old heading"))
         XCTAssertEqual(out, .sent("Sent back to docs-refresh"))
         let (req, body) = try XCTUnwrap(net.answers.first)
-        XCTAssertEqual(req.url?.path, "/api/decisions/c_1/no")
-        XCTAssertEqual(body["note"] as? String, "Keep the old heading")
+        XCTAssertEqual(req.url?.path, "/api/mobile/cards/answer")
+        XCTAssertEqual(body as NSDictionary, ["id": "c_1.0a1b2c3d", "kind": "k-stop", "answer": "no",
+                                              "note": "Keep the old heading"] as NSDictionary)
+    }
+
+    /// The card's own op words never reach the route: only yes or no.
+    func testACustomOpStillSendsYesOrNo() async throws {
+        var custom = info
+        custom["yes"] = "ship"
+        _ = await sender.answer(NotificationAnswer(info: custom, yes: true, reply: nil)!)
+        XCTAssertEqual(net.answers.first?.1["answer"] as? String, "yes")
+    }
+
+    /// No kind, or no such button on the note: nothing to send.
+    func testAnAnswerNeedsItsKindAndItsButton() {
+        var noKind = info
+        noKind["kind"] = nil
+        XCTAssertNil(NotificationAnswer(info: noKind, yes: true, reply: nil))
+        var noYes = info
+        noYes["yes"] = nil
+        XCTAssertNil(NotificationAnswer(info: noYes, yes: true, reply: nil))
+    }
+
+    /// A link into the app uses the card id: the answer id before its last dot.
+    func testTheCardIDIsThePartBeforeTheDot() {
+        XCTAssertEqual(yes().cardID, "c_1")
+        XCTAssertEqual(NotificationAnswer.cardID(fromAnswerID: "d.x.0a1b2c3d"), "d.x")
+        XCTAssertEqual(NotificationAnswer.cardID(fromAnswerID: "plain"), "plain")
     }
 
     func testAnEmptyNoteIsNotSent() async {
@@ -125,16 +153,63 @@ final class AnswerSenderTests: XCTestCase {
         XCTAssertEqual(net.answers.count, 1)
     }
 
+    /// Every refusal the route names says why, and that nothing was sent; the
+    /// answer may then be given again (in the app).
     func testTheComputersRefusalsAreNotSent() async {
-        net.answerStatus = 404; net.answerJSON = ["error": "gone", "code": "gone"]
-        do { let got = await sender.answer(yes()); XCTAssertEqual(got, .notSent(AnswerOutcome.gone("ethan-laptop"))) }
-        net.answerStatus = 400; net.answerJSON = ["error": "A No needs a note."]
-        do {
+        let cases: [(Int, [String: Any], String)] = [
+            (404, ["error": "This question was already answered or has changed", "code": "gone"],
+             AnswerOutcome.gone("ethan-laptop")),
+            (400, ["error": "A No needs a note", "code": "note_required"], AnswerOutcome.noteRequired("ethan-laptop")),
+            (400, ["error": "Open the card", "code": "not_plain"], AnswerOutcome.notPlain("ethan-laptop")),
+            (403, ["error": "This phone may only answer", "code": "answer_only"], AnswerOutcome.answerOnly("ethan-laptop")),
+            (403, ["error": "Not a phone", "code": "not_a_phone"], AnswerOutcome.notAPhone("ethan-laptop")),
+            (409, ["error": "The card is of another kind", "code": "kind"], AnswerOutcome.changedKind("ethan-laptop")),
+            (400, ["error": "Bad request", "code": "bad_request"],
+             "ethan-laptop didn't take this answer: Bad request. Your answer was not sent."),
+            (401, ["error": "This iPhone was signed out", "signed_out": true], AnswerOutcome.signedOut("ethan-laptop")),
+            (404, ["detail": "Not Found"], AnswerOutcome.olderComputer("ethan-laptop")),
+            (405, ["detail": "Method Not Allowed"], AnswerOutcome.olderComputer("ethan-laptop")),
+        ]
+        for (status, json, line) in cases {
+            net.answerStatus = status
+            net.answerJSON = json
             let got = await sender.answer(yes())
-            XCTAssertEqual(got, .notSent("ethan-laptop didn't take this answer: A No needs a note. Your answer was not sent."))
+            XCTAssertEqual(got, .notSent(line), "\(status) \(json)")
         }
-        net.answerStatus = 401; net.answerJSON = ["error": "This iPhone was signed out", "signed_out": true]
-        do { let got = await sender.answer(yes()); XCTAssertEqual(got, .notSent(AnswerOutcome.signedOut("ethan-laptop"))) }
+        XCTAssertEqual(net.answers.count, cases.count, "each tried once, as it was not sent")
+    }
+
+    /// An old computer without the route is told to update: the app never
+    /// tries `/api/decisions` or any other route instead.
+    func testThereIsNoFallbackRoute() async {
+        net.answerStatus = 404
+        net.answerJSON = ["detail": "Not Found"]
+        _ = await sender.answer(yes())
+        _ = await sender.answer(no("again"))
+        XCTAssertEqual(Set(net.answers.map { $0.0.url!.path }), ["/api/mobile/cards/answer"])
+    }
+
+    /// A fault on the computer may come after it acted: never shown as sent,
+    /// never sent again.
+    func testAServerFaultIsUnknown() async {
+        net.answerStatus = 500
+        net.answerJSON = ["error": "internal"]
+        let out = await sender.answer(yes())
+        XCTAssertEqual(out, .unknown(AnswerOutcome.noWordBack("ethan-laptop")))
+        let again = await sender.answer(yes())
+        XCTAssertEqual(again, .already(AnswerOutcome.noWordBack("ethan-laptop")))
+        XCTAssertEqual(net.answers.count, 1)
+    }
+
+    /// A newer asking of the same card has a new answer id: an answer kept
+    /// for the old one does not stop it, and the old one stays answered.
+    func testANewerQuestionIsItsOwnAnswer() async {
+        _ = await sender.answer(yes())
+        var newer = info
+        newer["card"] = "c_1.ffee0011"
+        let out = await sender.answer(NotificationAnswer(info: newer, yes: true, reply: nil)!)
+        XCTAssertTrue(out.wasSent)
+        XCTAssertEqual(net.answers.map { $0.1["id"] as? String }, ["c_1.0a1b2c3d", "c_1.ffee0011"])
     }
 
     /// A Keychain that can't be read yet (before the first unlock after a

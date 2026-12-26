@@ -145,41 +145,60 @@ relay calls are `relay/CONTRACT.md` (push contract 3); this lists only what
 the contract leaves to the computer's own API.
 
 **The phone's word about push** (CONTRACT.md §2.7 and §4.1 say "through the
-computer's own API", T-153). The route is not named there yet; the app
-expects:
+computer's own API", T-153):
 
-| When | Call | Body |
+| When | Call | Answer |
 |---|---|---|
-| the relay registered this pairing (`200`) | `POST /api/mobile/push` | `{"registered": true, "proven": <the relay's proven>}` |
-| the phone will not take push for this pairing (row 2, 4 or a key beside `"push":"none"`) | `POST /api/mobile/push` | `{"push": "none"}` |
+| after each relay register answered `200` | `POST /api/mobile/push/registered` `{"proven": <the relay's proven>}` | `200` `{"ok": true}`; `409` code `no_push`: this pairing has no push on that computer, so the app stops telling it |
+| the phone will not take push for this pairing | `POST /api/mobile/push/none` `{"reason": "version" \| "no_key"}` | `200` `{"ok": true}` |
 
-A `200` means told; anything else is said again at the next launch.
+`reason` is `version` when the computer answered another push contract
+version (or none) with a key, and `no_key` when it answered
+`{"push_contract": 3, "push": "none"}` with a key beside it. A `200` means
+told; anything else (no answer, another status) is said again at the next
+launch, and a newer register's `proven` replaces an older word still owed.
 
 **The relay switch** (CONTRACT.md §6.4): every answer the computer gives a
-paired phone says whether the computer uses the relay. The app reads the
-`X-MindFlock-Relay` header (`on` / `off`), else a top-level JSON field
-`relay` (`"on"`, `"off"` or a boolean), and acts only when it differs from
-what it last heard: off unregisters (until `200`), on registers again.
-An answer saying neither changes nothing.
+paired phone carries the header `X-MindFlock-Push: on | off`. There is no
+JSON field for it. The app acts only when the header differs from what it
+last acted on: `off` unregisters (until `200`), `on` registers again. A
+missing header means "not known", never off: it changes nothing.
 
 **Signed out** (CONTRACT.md §2.8): a `401` whose JSON carries
 `"signed_out": true` drops that pairing on the phone, keys and all, with no
 call to the relay.
 
-**Answering from a notification**: the existing
-`POST /api/decisions/{card id}/{op}` with `{"note": "..."}` for a No. `op`
-is the card's own (`yes` / `no` by default). The app sends it only to an
-address the computer's signed hello lists, at most once per card, and shows
-the outcome on the notification:
+**Answering from a notification**: `POST /api/mobile/cards/answer` with
+
+```json
+{"id": "<answer id>", "kind": "k-…", "answer": "yes" | "no", "note": "…"}
+```
+
+`id` is the answer id the sealed note's card carries,
+`<card id>.<8 hex>`, sent back unchanged: it names this one asking of the
+card, so a Yes pressed on an old notification can never approve a newer
+question (the computer answers `404` `gone` and does nothing). `note` goes
+only with a No typed on the notification. A link into the app (tapping the
+notification, a widget) uses the card id, the part before the last dot. The
+app sends it only to an address the computer's signed hello lists, at most
+once per answer id, and never to any other route: an older computer
+without this route is told to update, not answered another way. The
+notification then says:
 
 | The computer answers | The notification says |
 |---|---|
-| `200` | the answer's `outcome`, else "Sent to ethan-laptop: All good" |
+| `200` `{"ok": true, "outcome"}` | the `outcome`, else "Sent to ethan-laptop: All good" |
 | no connection | "Couldn't reach ethan-laptop. Your answer was not sent." |
-| a timeout or a cut connection after sending | that it can't tell whether the answer arrived; it is not sent again |
-| `404` `gone` | the card was already answered or has gone; not sent |
+| a timeout or a cut connection after sending, a `5xx` | that it can't tell whether the answer arrived; it is not sent again |
+| `400` `note_required` | the computer needs a note: answer it in the app |
+| `400` `not_plain` | the question needs more than a button: open it in the app |
+| `400` `bad_request` | the computer's `error`, and that the answer was not sent |
+| `403` `answer_only` | this iPhone may only answer, so it can't send a note |
+| `403` `not_a_phone` | the computer didn't take the sign-in as this phone's: scan its code again |
+| `404` `gone` | answered already, or the question changed: nothing was done |
+| `409` `kind` | the question changed: open the app to see it |
 | `401` signed out | this iPhone was signed out; not sent |
-| other `4xx` | the computer's `error`, and that the answer was not sent |
+| `404` without a code, `405` | the computer's MindFlock is older: update it |
 
 **The card in a sealed note** (CONTRACT.md §3, the `card` field of the
 message): the app reads `id` (required), `session.title`,

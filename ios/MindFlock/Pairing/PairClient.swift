@@ -59,18 +59,19 @@ struct PairClient {
 
         /// The computer's relay switch as this answer reports it
         /// (relay/CONTRACT.md §6.4: every answer of the computer's API to a
-        /// paired phone carries it): the `X-MindFlock-Relay` header, else a
-        /// top-level `relay` field, `"on"` or `"off"` (or a boolean). nil when
-        /// the answer says nothing (a computer older than the contract).
+        /// paired phone carries it): the `X-MindFlock-Push` header, `on` or
+        /// `off`. No JSON field counts. nil when the header is missing or says
+        /// anything else: not known, which is never "off".
         var relaySwitch: Bool? {
-            let v: Any? = headers["x-mindflock-relay"] ?? json?["relay"]
-            if let b = v as? Bool { return b }
-            switch (v as? String)?.lowercased() {
+            switch headers[Self.pushHeader]?.trimmingCharacters(in: .whitespaces).lowercased() {
             case "on": return true
             case "off": return false
             default: return nil
             }
         }
+
+        /// The header that carries the relay switch, lowercased.
+        static let pushHeader = "x-mindflock-push"
 
         /// The computer signed this pairing out (§2.8).
         var signedOut: Bool { (json?["signed_out"] as? Bool) == true }

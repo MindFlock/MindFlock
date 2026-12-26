@@ -11,6 +11,9 @@ struct RelayPairingState: Codable, Equatable {
     var owedTell: Bool?
     /// The phone owes the computer "no push" for this pairing (§2.7, row 5).
     var owedNoPush = false
+    /// Why, as the word carries it (`version` or `no_key`); nil reads as
+    /// `version` (a book written before the reason was kept).
+    var noPushReason: NoPushReason?
     /// An unregister is owed until the relay answers 200.
     var unregisterOwed = false
     /// Not before this time (the relay's `Retry-After`).
@@ -35,12 +38,23 @@ struct RelayBook: Codable, Equatable {
     var deviceToken: String?
 }
 
-/// What the phone tells a computer through the computer's own API (T-153).
+/// Why the phone will not take push for a pairing (§2.7), as the word to the
+/// computer says it.
+enum NoPushReason: String, Codable, Equatable {
+    /// The computer answered another push contract version, or none.
+    case version
+    /// `{"push_contract": 3, "push": "none"}` with a key beside it: the phone
+    /// holds no key it could use with the one the computer made.
+    case noKey = "no_key"
+}
+
+/// What the phone tells a computer through the computer's own API (T-153;
+/// docs/ios-bridge.md "What the app tells the computer").
 enum ComputerWord: Equatable {
     /// After every register answered 200 (§4.1).
     case registered(proven: Bool)
     /// The phone will not use the push key the computer made (§2.7, row 5).
-    case noPush
+    case noPush(NoPushReason)
 }
 
 /// What came of telling a computer something.
@@ -49,6 +63,9 @@ enum WordResult: Equatable {
     case notTold
     /// The computer answered `"signed_out": true` (§2.8).
     case signedOut
+    /// 409 `no_push`: this pairing has no push on the computer, so there is
+    /// nothing to tell it about the relay; stop telling.
+    case noPushHere
 }
 
 /// The phone's side of the relay (relay/CONTRACT.md §4, §5, §6.4). One for
@@ -265,8 +282,8 @@ final class PhoneRelay {
         let s = state(id)
         guard !s.finished, let tell else { return }
         if s.owedNoPush {
-            switch await tell(id, .noPush) {
-            case .told: change(id) { $0.owedNoPush = false }
+            switch await tell(id, .noPush(s.noPushReason ?? .version)) {
+            case .told, .noPushHere: change(id) { $0.owedNoPush = false; $0.noPushReason = nil }
             case .signedOut: signedOut(id); return
             case .notTold: break
             }
@@ -276,6 +293,10 @@ final class PhoneRelay {
             case .told:
                 // A later register may have replaced the word meanwhile.
                 change(id) { if $0.owedTell == proven { $0.owedTell = nil } }
+            case .noPushHere:
+                // The computer keeps no push for this pairing: nothing it
+                // could do with the word, so stop telling it.
+                change(id) { $0.owedTell = nil }
             case .signedOut: signedOut(id)
             case .notTold: break
             }
@@ -283,7 +304,9 @@ final class PhoneRelay {
     }
 
     /// A pairing that set up no push owes the computer "no push" (§2.7).
-    func owesNoPush(_ id: String) { change(id) { $0.owedNoPush = true } }
+    func owesNoPush(_ id: String, reason: NoPushReason) {
+        change(id) { $0.owedNoPush = true; $0.noPushReason = reason }
+    }
 
     /// Every answer from a computer carries its relay switch (§6.4); act on
     /// any difference from the value last acted on, and on nothing else.
@@ -316,6 +339,7 @@ final class PhoneRelay {
             mark(&s)
             s.owedTell = nil
             s.owedNoPush = false
+            s.noPushReason = nil
             s.unregisterOwed = hadToken != nil
             s.unregisterNotBefore = nil
         }
