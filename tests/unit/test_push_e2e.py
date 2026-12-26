@@ -371,3 +371,27 @@ def test_every_row_gets_the_reference_computers_decision():
 def test_token_hash_is_sha256_of_the_raw_token():
     tok = "ab" * 32
     assert pe.token_hash(tok) == hashlib.sha256(H(tok)).digest() == ref.token_hash(tok)
+
+
+def test_the_own_all_zero_check_holds_even_if_the_library_did_not():
+    """``cryptography`` refuses an all-zero X25519 result itself today; this
+    copy checks again, so a library that returned zeros could not slip one
+    through."""
+    real = X25519PrivateKey.generate()
+
+    class ZeroExchange:
+        def public_key(self):
+            return real.public_key()
+
+        def exchange(self, _peer):
+            return bytes(32)
+
+    peer = pe.public_bytes(X25519PrivateKey.generate())
+    with pytest.raises(pe.E2EError):
+        pe.derive(
+            ZeroExchange(),
+            peer,
+            computer_public=pe.public_bytes(real),
+            phone_public=peer,
+            push_secret=b"s" * 32,
+        )
