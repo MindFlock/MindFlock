@@ -1032,6 +1032,467 @@ button.ui-chip:disabled {
   color: var(--muted);
   white-space: nowrap;
 }
+/* ui/Dialog, ui/Confirm, ui/Toast, ui/Sheet (SPEC §4.7). Tokens only: every
+   size, colour and radius comes from styles/tokens.css. Floats rise 4 px over
+   120 ms (SPEC §4.4); prefers-reduced-motion drops every movement.
+
+   Stacking: the dialog and sheet layers (800) draw over every older .modal
+   (60–70) and under the folder picker window (900) a dialog can open, and the
+   toasts (1000) draw over all of them. */
+
+/* ---- Dialog ------------------------------------------------------------ */
+
+/* The dialog body's 20 px (SPEC §4.7) and the toast's 10 px, built from
+   the 4 px grid. */
+.ui-dlg-layer,
+.ui-toasts {
+  --dlg-pad: calc(var(--s4) + var(--s1));
+  --toast-pad: calc(var(--s2) + var(--s1) / 2);
+}
+
+.ui-dlg-layer,
+.ui-sheet-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 800;
+}
+
+.ui-dlg-layer {
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding: 12vh var(--s4) var(--s4);
+  box-sizing: border-box;
+}
+
+.ui-dlg-scrim {
+  position: absolute;
+  inset: 0;
+  background: var(--scrim);
+  backdrop-filter: blur(var(--scrim-blur));
+  animation: ui-dlg-fade 120ms ease-out;
+}
+
+.ui-dlg {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  max-width: 100%;
+  max-height: calc(100vh - 12vh - var(--s6));
+  background: var(--dialog);
+  color: var(--text);
+  border: 1px solid var(--hair);
+  border-radius: var(--r12);
+  box-shadow: var(--shadow-float);
+  font-size: var(--fs-md);
+  line-height: var(--lh);
+  animation: ui-rise 120ms ease-out;
+  outline: none;
+}
+
+.ui-dlg-s {
+  width: 400px;
+}
+.ui-dlg-m {
+  width: 560px;
+}
+.ui-dlg-l {
+  width: 800px;
+}
+
+.ui-dlg-head {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--s3);
+  padding: var(--s4) var(--s4) var(--s3) var(--dlg-pad);
+}
+
+.ui-dlg-titles {
+  flex: 1;
+  min-width: 0;
+}
+
+.ui-dlg-title {
+  margin: 0;
+  font-size: var(--fs-lg);
+  font-weight: var(--fw-semibold);
+  line-height: var(--lh);
+  text-wrap: pretty;
+}
+
+.ui-dlg-purpose {
+  margin: calc(var(--s1) / 2) 0 0;
+  color: var(--muted);
+  font-size: var(--fs-sm);
+  text-wrap: pretty;
+}
+
+/* The × — the one close (SPEC §4.5), an icon button the size of a small
+   button. */
+.ui-dlg-x,
+.ui-toast-x {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  width: var(--button-h-sm);
+  height: var(--button-h-sm);
+  padding: 0;
+  border: 0;
+  border-radius: var(--r6);
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+}
+.ui-dlg-x:hover,
+.ui-toast-x:hover {
+  background: var(--hover);
+  color: var(--text);
+}
+.ui-dlg-x:active,
+.ui-toast-x:active {
+  background: var(--press);
+}
+.ui-dlg-x:focus-visible,
+.ui-toast-x:focus-visible,
+.ui-sheet-grab:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+
+.ui-dlg-body {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: var(--s1) var(--dlg-pad) var(--dlg-pad);
+}
+
+.ui-dlg-foot {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  padding: var(--s3) var(--s4);
+  border-top: 1px solid var(--hair);
+}
+
+/* A head with no body: the footer's hairline sits under the purpose line. */
+.ui-dlg-head + .ui-dlg-foot {
+  margin-top: var(--s1);
+}
+
+.ui-dlg-spacer {
+  flex: 1;
+}
+
+.ui-dlg-quiet {
+  color: var(--muted);
+}
+
+/* The verb's Enter hint: a key cap in the button's own ink. */
+.ui-dlg-kbd {
+  display: inline-block;
+  margin-left: var(--s1);
+  padding: 0 var(--s1);
+  border: 1px solid color-mix(in srgb, currentColor 35%, transparent);
+  border-radius: var(--r4);
+  font: inherit;
+  font-size: var(--fs-micro);
+  font-weight: var(--fw-medium);
+  line-height: 16px;
+  opacity: 0.8;
+}
+
+/* No keyboard, no key hint. */
+@media (hover: none) and (pointer: coarse) {
+  .ui-dlg-kbd {
+    display: none;
+  }
+}
+
+/* Full screen on a narrow window, whatever the size. */
+@media (max-width: 600px) {
+  .ui-dlg-layer {
+    padding: 0;
+  }
+  .ui-dlg,
+  .ui-dlg-s,
+  .ui-dlg-m,
+  .ui-dlg-l {
+    width: 100%;
+    height: 100%;
+    max-height: none;
+    border: 0;
+    border-radius: 0;
+  }
+}
+
+/* ---- Plain controls in a dialog body (T-025) -----------------------------
+   Every dialog moved onto this frame keeps its own fields; these give the
+   plain ones (a label over an input, a text area, a select, an error line)
+   one look in every dialog, so no dialog draws its own card or field again.
+   :where() keeps them weak: a dialog's own rule for its own control wins. */
+
+.ui-dlg-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s3);
+}
+.ui-dlg-body > :where(p, h3, ul, ol) {
+  margin: 0;
+}
+.ui-dlg-body > :where(label:not(.check)) {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s1);
+  font-size: var(--fs-sm);
+  color: var(--muted);
+}
+.ui-dlg-body
+  :where(
+    input:not([type]),
+    input[type="text"],
+    input[type="search"],
+    input[type="url"],
+    input[type="number"],
+    input[type="password"],
+    input[type="email"],
+    input[type="datetime-local"],
+    textarea,
+    select
+  ):where(:not(.ui-field-input)) {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: var(--field-h);
+  padding: var(--s1) calc(var(--s2) + var(--s1) / 2);
+  border: 1px solid var(--hair);
+  border-radius: var(--r6);
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+  font-size: var(--fs-md);
+}
+.light .ui-dlg-body :where(input, textarea, select):where(:not(.ui-field-input, [type="checkbox"], [type="radio"])) {
+  background: var(--panel);
+}
+.ui-dlg-body :where(input, textarea, select):where(:not(.ui-field-input)):focus-visible {
+  outline: none;
+  border-color: transparent;
+  box-shadow: var(--focus-ring);
+}
+.ui-dlg-body :where(input, textarea, select)[aria-invalid="true"] {
+  border-color: var(--danger);
+}
+.ui-dlg-body :where([role="alert"]) {
+  margin: 0;
+  font-size: var(--fs-sm);
+  color: var(--danger);
+  overflow-wrap: anywhere;
+}
+.ui-dlg-body :where(label.check) {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s2);
+  font-size: var(--fs-sm);
+  color: var(--text);
+  cursor: pointer;
+}
+
+/* ---- Toast ------------------------------------------------------------- */
+
+.ui-toasts {
+  position: fixed;
+  right: var(--s3);
+  bottom: calc(var(--lower-bar-h) + var(--s3));
+  z-index: 1000;
+  display: flex;
+  flex-direction: column;
+  gap: var(--s2);
+  pointer-events: none;
+}
+
+.ui-toast {
+  position: relative;
+  overflow: hidden;
+  box-sizing: border-box;
+  width: 340px;
+  max-width: calc(100vw - var(--s5));
+  display: grid;
+  grid-template-columns: 16px minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: var(--s1) 10px;
+  padding: var(--toast-pad) var(--s2) var(--toast-pad) var(--s3);
+  background: var(--float);
+  color: var(--text);
+  border: 1px solid var(--hair);
+  border-radius: var(--r10);
+  box-shadow: var(--shadow-float);
+  font-size: var(--fs-md);
+  line-height: var(--lh);
+  pointer-events: auto;
+  animation: ui-rise 120ms ease-out;
+}
+
+/* Neutral unless the glyph is a state's own (Icon.css gives st-* their
+   colour with an mf-icon-<tone> class, which this must not override). */
+.ui-toast-icon:not([class*="mf-icon-"]) {
+  color: var(--muted);
+}
+
+.ui-toast-title {
+  font-weight: var(--fw-semibold);
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ui-toast-msg {
+  grid-column: 2 / 4;
+  color: var(--muted);
+  font-size: var(--fs-sm);
+}
+
+/* The time left to press the action: a hairline along the foot that runs
+   out. Held while the pointer or focus is on the toast. */
+.ui-toast-timer {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 2px;
+  background: var(--muted);
+  opacity: 0.5;
+  transform-origin: left center;
+  animation-name: ui-toast-run;
+  animation-timing-function: linear;
+  animation-fill-mode: forwards;
+}
+.ui-toast:hover .ui-toast-timer,
+.ui-toast:focus-within .ui-toast-timer {
+  animation-play-state: paused;
+}
+
+@keyframes ui-toast-run {
+  from {
+    transform: scaleX(1);
+  }
+  to {
+    transform: scaleX(0);
+  }
+}
+
+@media (max-width: 600px) {
+  .ui-toasts {
+    left: var(--s3);
+    align-items: stretch;
+  }
+  .ui-toast {
+    width: auto;
+    max-width: none;
+  }
+}
+
+/* ---- Sheet (the phone) --------------------------------------------------- */
+
+.ui-sheet {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  display: flex;
+  flex-direction: column;
+  max-height: 85vh;
+  box-sizing: border-box;
+  --sheet-safe: env(safe-area-inset-bottom, 0px);
+  padding: 0 var(--s3) calc(var(--s4) + var(--sheet-safe));
+  background: var(--dialog);
+  color: var(--text);
+  border-radius: var(--radius-xl) var(--radius-xl) 0 0;
+  box-shadow: var(--shadow-float);
+  font-size: var(--fs-md);
+  line-height: var(--lh);
+  outline: none;
+  animation: ui-sheet-up 180ms ease-out;
+  transition: transform 180ms ease-out;
+}
+.ui-sheet.is-dragging {
+  transition: none;
+}
+
+.ui-sheet-top {
+  flex: none;
+  touch-action: none;
+  cursor: grab;
+}
+
+/* The grab handle: a full-width strip, so the thumb finds it. */
+.ui-sheet-grab {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 20px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--r6);
+  background: transparent;
+  cursor: inherit;
+}
+
+.ui-sheet-bar {
+  width: 36px;
+  height: 4px;
+  border-radius: var(--radius-pill);
+  background: var(--press);
+}
+
+.ui-sheet-title {
+  margin: 0;
+  padding: var(--s1) var(--s2) var(--s2);
+  font-size: var(--fs-lg);
+  font-weight: var(--fw-semibold);
+}
+
+.ui-sheet-body {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+
+/* ---- Motion ------------------------------------------------------------ */
+
+@keyframes ui-rise {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+}
+
+@keyframes ui-dlg-fade {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes ui-sheet-up {
+  from {
+    transform: translateY(100%);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ui-dlg,
+  .ui-dlg-scrim,
+  .ui-toast,
+  .ui-sheet {
+    animation: none;
+    transition: none;
+  }
+  /* No running line either: the toast still waits its time. */
+  .ui-toast-timer {
+    display: none;
+  }
+}
 /* The three bars (SPEC §5.1, §5.5; components/bars/BarItem.tsx).
  *
  *   the upper bar   38 px, --panel (the window's title bar)
@@ -1108,6 +1569,20 @@ button.ui-chip:disabled {
 }
 .mf-bar-zone:empty {
   display: none;
+}
+
+/* The bottom bar folded all the way and still too narrow (a 320 px window,
+   a big zoom): its items give way, each keeping a share of the room, instead
+   of drawing over each other or off the window's edge (SPEC §15.1 "Zoom").
+   The two top bars never do: their view tabs and buttons do not fold. */
+.mf-bar--bottom[data-fold-all] .mf-bar-zone {
+  flex: 0 1 auto;
+  overflow: hidden;
+}
+.mf-bar--bottom[data-fold-all] .mf-bar-btn {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
 }
 
 /* ---- items ------------------------------------------------------------------ */
@@ -1680,467 +2155,6 @@ body:has(.mf-bottom-bar) #machine-notices {
   white-space: normal;
   font-weight: var(--fw-regular);
   color: var(--muted);
-}
-/* ui/Dialog, ui/Confirm, ui/Toast, ui/Sheet (SPEC §4.7). Tokens only: every
-   size, colour and radius comes from styles/tokens.css. Floats rise 4 px over
-   120 ms (SPEC §4.4); prefers-reduced-motion drops every movement.
-
-   Stacking: the dialog and sheet layers (800) draw over every older .modal
-   (60–70) and under the folder picker window (900) a dialog can open, and the
-   toasts (1000) draw over all of them. */
-
-/* ---- Dialog ------------------------------------------------------------ */
-
-/* The dialog body's 20 px (SPEC §4.7) and the toast's 10 px, built from
-   the 4 px grid. */
-.ui-dlg-layer,
-.ui-toasts {
-  --dlg-pad: calc(var(--s4) + var(--s1));
-  --toast-pad: calc(var(--s2) + var(--s1) / 2);
-}
-
-.ui-dlg-layer,
-.ui-sheet-layer {
-  position: fixed;
-  inset: 0;
-  z-index: 800;
-}
-
-.ui-dlg-layer {
-  display: flex;
-  align-items: flex-start;
-  justify-content: center;
-  padding: 12vh var(--s4) var(--s4);
-  box-sizing: border-box;
-}
-
-.ui-dlg-scrim {
-  position: absolute;
-  inset: 0;
-  background: var(--scrim);
-  backdrop-filter: blur(var(--scrim-blur));
-  animation: ui-dlg-fade 120ms ease-out;
-}
-
-.ui-dlg {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  box-sizing: border-box;
-  max-width: 100%;
-  max-height: calc(100vh - 12vh - var(--s6));
-  background: var(--dialog);
-  color: var(--text);
-  border: 1px solid var(--hair);
-  border-radius: var(--r12);
-  box-shadow: var(--shadow-float);
-  font-size: var(--fs-md);
-  line-height: var(--lh);
-  animation: ui-rise 120ms ease-out;
-  outline: none;
-}
-
-.ui-dlg-s {
-  width: 400px;
-}
-.ui-dlg-m {
-  width: 560px;
-}
-.ui-dlg-l {
-  width: 800px;
-}
-
-.ui-dlg-head {
-  display: flex;
-  align-items: flex-start;
-  gap: var(--s3);
-  padding: var(--s4) var(--s4) var(--s3) var(--dlg-pad);
-}
-
-.ui-dlg-titles {
-  flex: 1;
-  min-width: 0;
-}
-
-.ui-dlg-title {
-  margin: 0;
-  font-size: var(--fs-lg);
-  font-weight: var(--fw-semibold);
-  line-height: var(--lh);
-  text-wrap: pretty;
-}
-
-.ui-dlg-purpose {
-  margin: calc(var(--s1) / 2) 0 0;
-  color: var(--muted);
-  font-size: var(--fs-sm);
-  text-wrap: pretty;
-}
-
-/* The × — the one close (SPEC §4.5), an icon button the size of a small
-   button. */
-.ui-dlg-x,
-.ui-toast-x {
-  flex: none;
-  display: inline-grid;
-  place-items: center;
-  width: var(--button-h-sm);
-  height: var(--button-h-sm);
-  padding: 0;
-  border: 0;
-  border-radius: var(--r6);
-  background: transparent;
-  color: var(--muted);
-  cursor: pointer;
-}
-.ui-dlg-x:hover,
-.ui-toast-x:hover {
-  background: var(--hover);
-  color: var(--text);
-}
-.ui-dlg-x:active,
-.ui-toast-x:active {
-  background: var(--press);
-}
-.ui-dlg-x:focus-visible,
-.ui-toast-x:focus-visible,
-.ui-sheet-grab:focus-visible {
-  outline: none;
-  box-shadow: var(--focus-ring);
-}
-
-.ui-dlg-body {
-  flex: 1;
-  min-height: 0;
-  overflow: auto;
-  padding: var(--s1) var(--dlg-pad) var(--dlg-pad);
-}
-
-.ui-dlg-foot {
-  display: flex;
-  align-items: center;
-  gap: var(--s2);
-  padding: var(--s3) var(--s4);
-  border-top: 1px solid var(--hair);
-}
-
-/* A head with no body: the footer's hairline sits under the purpose line. */
-.ui-dlg-head + .ui-dlg-foot {
-  margin-top: var(--s1);
-}
-
-.ui-dlg-spacer {
-  flex: 1;
-}
-
-.ui-dlg-quiet {
-  color: var(--muted);
-}
-
-/* The verb's Enter hint: a key cap in the button's own ink. */
-.ui-dlg-kbd {
-  display: inline-block;
-  margin-left: var(--s1);
-  padding: 0 var(--s1);
-  border: 1px solid color-mix(in srgb, currentColor 35%, transparent);
-  border-radius: var(--r4);
-  font: inherit;
-  font-size: var(--fs-micro);
-  font-weight: var(--fw-medium);
-  line-height: 16px;
-  opacity: 0.8;
-}
-
-/* No keyboard, no key hint. */
-@media (hover: none) and (pointer: coarse) {
-  .ui-dlg-kbd {
-    display: none;
-  }
-}
-
-/* Full screen on a narrow window, whatever the size. */
-@media (max-width: 600px) {
-  .ui-dlg-layer {
-    padding: 0;
-  }
-  .ui-dlg,
-  .ui-dlg-s,
-  .ui-dlg-m,
-  .ui-dlg-l {
-    width: 100%;
-    height: 100%;
-    max-height: none;
-    border: 0;
-    border-radius: 0;
-  }
-}
-
-/* ---- Plain controls in a dialog body (T-025) -----------------------------
-   Every dialog moved onto this frame keeps its own fields; these give the
-   plain ones (a label over an input, a text area, a select, an error line)
-   one look in every dialog, so no dialog draws its own card or field again.
-   :where() keeps them weak: a dialog's own rule for its own control wins. */
-
-.ui-dlg-body {
-  display: flex;
-  flex-direction: column;
-  gap: var(--s3);
-}
-.ui-dlg-body > :where(p, h3, ul, ol) {
-  margin: 0;
-}
-.ui-dlg-body > :where(label:not(.check)) {
-  display: flex;
-  flex-direction: column;
-  gap: var(--s1);
-  font-size: var(--fs-sm);
-  color: var(--muted);
-}
-.ui-dlg-body
-  :where(
-    input:not([type]),
-    input[type="text"],
-    input[type="search"],
-    input[type="url"],
-    input[type="number"],
-    input[type="password"],
-    input[type="email"],
-    input[type="datetime-local"],
-    textarea,
-    select
-  ):where(:not(.ui-field-input)) {
-  box-sizing: border-box;
-  width: 100%;
-  min-height: var(--field-h);
-  padding: var(--s1) calc(var(--s2) + var(--s1) / 2);
-  border: 1px solid var(--hair);
-  border-radius: var(--r6);
-  background: var(--bg);
-  color: var(--text);
-  font: inherit;
-  font-size: var(--fs-md);
-}
-.light .ui-dlg-body :where(input, textarea, select):where(:not(.ui-field-input, [type="checkbox"], [type="radio"])) {
-  background: var(--panel);
-}
-.ui-dlg-body :where(input, textarea, select):where(:not(.ui-field-input)):focus-visible {
-  outline: none;
-  border-color: transparent;
-  box-shadow: var(--focus-ring);
-}
-.ui-dlg-body :where(input, textarea, select)[aria-invalid="true"] {
-  border-color: var(--danger);
-}
-.ui-dlg-body :where([role="alert"]) {
-  margin: 0;
-  font-size: var(--fs-sm);
-  color: var(--danger);
-  overflow-wrap: anywhere;
-}
-.ui-dlg-body :where(label.check) {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--s2);
-  font-size: var(--fs-sm);
-  color: var(--text);
-  cursor: pointer;
-}
-
-/* ---- Toast ------------------------------------------------------------- */
-
-.ui-toasts {
-  position: fixed;
-  right: var(--s3);
-  bottom: calc(var(--lower-bar-h) + var(--s3));
-  z-index: 1000;
-  display: flex;
-  flex-direction: column;
-  gap: var(--s2);
-  pointer-events: none;
-}
-
-.ui-toast {
-  position: relative;
-  overflow: hidden;
-  box-sizing: border-box;
-  width: 340px;
-  max-width: calc(100vw - var(--s5));
-  display: grid;
-  grid-template-columns: 16px minmax(0, 1fr) auto auto;
-  align-items: center;
-  gap: var(--s1) 10px;
-  padding: var(--toast-pad) var(--s2) var(--toast-pad) var(--s3);
-  background: var(--float);
-  color: var(--text);
-  border: 1px solid var(--hair);
-  border-radius: var(--r10);
-  box-shadow: var(--shadow-float);
-  font-size: var(--fs-md);
-  line-height: var(--lh);
-  pointer-events: auto;
-  animation: ui-rise 120ms ease-out;
-}
-
-/* Neutral unless the glyph is a state's own (Icon.css gives st-* their
-   colour with an mf-icon-<tone> class, which this must not override). */
-.ui-toast-icon:not([class*="mf-icon-"]) {
-  color: var(--muted);
-}
-
-.ui-toast-title {
-  font-weight: var(--fw-semibold);
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.ui-toast-msg {
-  grid-column: 2 / 4;
-  color: var(--muted);
-  font-size: var(--fs-sm);
-}
-
-/* The time left to press the action: a hairline along the foot that runs
-   out. Held while the pointer or focus is on the toast. */
-.ui-toast-timer {
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  height: 2px;
-  background: var(--muted);
-  opacity: 0.5;
-  transform-origin: left center;
-  animation-name: ui-toast-run;
-  animation-timing-function: linear;
-  animation-fill-mode: forwards;
-}
-.ui-toast:hover .ui-toast-timer,
-.ui-toast:focus-within .ui-toast-timer {
-  animation-play-state: paused;
-}
-
-@keyframes ui-toast-run {
-  from {
-    transform: scaleX(1);
-  }
-  to {
-    transform: scaleX(0);
-  }
-}
-
-@media (max-width: 600px) {
-  .ui-toasts {
-    left: var(--s3);
-    align-items: stretch;
-  }
-  .ui-toast {
-    width: auto;
-    max-width: none;
-  }
-}
-
-/* ---- Sheet (the phone) --------------------------------------------------- */
-
-.ui-sheet {
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  display: flex;
-  flex-direction: column;
-  max-height: 85vh;
-  box-sizing: border-box;
-  --sheet-safe: env(safe-area-inset-bottom, 0px);
-  padding: 0 var(--s3) calc(var(--s4) + var(--sheet-safe));
-  background: var(--dialog);
-  color: var(--text);
-  border-radius: var(--radius-xl) var(--radius-xl) 0 0;
-  box-shadow: var(--shadow-float);
-  font-size: var(--fs-md);
-  line-height: var(--lh);
-  outline: none;
-  animation: ui-sheet-up 180ms ease-out;
-  transition: transform 180ms ease-out;
-}
-.ui-sheet.is-dragging {
-  transition: none;
-}
-
-.ui-sheet-top {
-  flex: none;
-  touch-action: none;
-  cursor: grab;
-}
-
-/* The grab handle: a full-width strip, so the thumb finds it. */
-.ui-sheet-grab {
-  display: grid;
-  place-items: center;
-  width: 100%;
-  height: 20px;
-  padding: 0;
-  border: 0;
-  border-radius: var(--r6);
-  background: transparent;
-  cursor: inherit;
-}
-
-.ui-sheet-bar {
-  width: 36px;
-  height: 4px;
-  border-radius: var(--radius-pill);
-  background: var(--press);
-}
-
-.ui-sheet-title {
-  margin: 0;
-  padding: var(--s1) var(--s2) var(--s2);
-  font-size: var(--fs-lg);
-  font-weight: var(--fw-semibold);
-}
-
-.ui-sheet-body {
-  flex: 1;
-  min-height: 0;
-  overflow: auto;
-  overscroll-behavior: contain;
-}
-
-/* ---- Motion ------------------------------------------------------------ */
-
-@keyframes ui-rise {
-  from {
-    opacity: 0;
-    transform: translateY(4px);
-  }
-}
-
-@keyframes ui-dlg-fade {
-  from {
-    opacity: 0;
-  }
-}
-
-@keyframes ui-sheet-up {
-  from {
-    transform: translateY(100%);
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .ui-dlg,
-  .ui-dlg-scrim,
-  .ui-toast,
-  .ui-sheet {
-    animation: none;
-    transition: none;
-  }
-  /* No running line either: the toast still waits its time. */
-  .ui-toast-timer {
-    display: none;
-  }
 }
 /* The Behaviors card (docs/behaviors.md §2) — opened in place on the Sky (a
    tile's slot, a Verify stop, a board row) and in a plain panel. On the
@@ -13249,6 +13263,29 @@ body:has(#topbar):has(.mf-lower-bar) {
   }
   .rs-side > .rs-sec {
     flex: 1 1 200px;
+  }
+}
+
+/* Narrower still (a phone-width window, 200 % zoom): one column — the list,
+   then the editor, then the about column — and the page scrolls, so no
+   column is squeezed to a word a line (SPEC §15.1 "Zoom"). */
+@media (max-width: 720px) {
+  .re-saved,
+  .re-saved.rs-with-side {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: none;
+    height: auto;
+  }
+  .re-saved > .re-list,
+  .re-saved.rs-with-side > .re-list {
+    grid-row: auto;
+    max-height: 40vh;
+    border-right: 0;
+    border-bottom: 1px solid var(--hair);
+  }
+  .re-saved.rs-with-side > .rs-side {
+    grid-column: auto;
+    max-height: none;
   }
 }
 
@@ -32996,6 +33033,36 @@ button {
   outline-offset: 1px;
 }
 
+/* A text field shows the same 2px ring while it has the keyboard, whatever
+   its own sheet says: some forty field rules swapped the ring for a 1px
+   border tint (SPEC §15.1). Not a ui/Field's input (its frame draws the
+   ring, form.css) nor the terminal's hidden input (xterm's). */
+:where(input, textarea, select):not(.ui-field-input, .xterm-helper-textarea, [type="checkbox"], [type="radio"], [type="range"]):focus-visible {
+  outline: 2px solid var(--ring) !important;
+  outline-offset: -1px;
+}
+
+/* Words for a screen reader only (a live region, a name the eye gets from
+   the layout): in the page, read out, never drawn. */
+.mf-sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* A view's main area takes focus when a key opens the view or the control
+   that had focus goes away (lib/focusHome): its ring sits inside its edge,
+   where nothing clips it. */
+:is(main, [role="main"], .modal)[tabindex="-1"]:focus-visible {
+  outline-offset: -2px;
+}
+
 body {
   display: grid;
   /* --sidebar-w is written by App.tsx from the UI store (the sidebar's right
@@ -33417,6 +33484,11 @@ body.sidebar-resizing .sidebar-resizer {
   );
   outline: none;
 }
+/* The keyboard's ring as well as the stripe: ← → move it (SPEC §15.1). */
+.sidebar-resizer:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: -2px;
+}
 
 /* While dragging, the cursor must not flicker back to a text caret as the
    pointer crosses terminals, and nothing on the page should select. */
@@ -33691,7 +33763,7 @@ body.narrow .sidebar-resizer {
 }
 
 .device-group .dev-toggle:focus-visible {
-  outline: 1px dashed var(--ring);
+  outline: 2px solid var(--ring);
   outline-offset: 2px;
 }
 
@@ -37168,7 +37240,8 @@ p.set-hint {
 }
 
 .inst:focus-visible {
-  outline: 1px dashed var(--ring);
+  outline: 2px solid var(--ring);
+  outline-offset: -2px;
 }
 
 /* Worker status line (replaces "↳ parent"): what the worker is doing, or
@@ -38519,7 +38592,7 @@ button.stagechip.bgchip.bg-stuck:focus-visible {
 }
 
 .pane-head button.tok.usage-trigger:focus-visible {
-  outline: 1px solid var(--ring);
+  outline: 2px solid var(--ring);
   outline-offset: 2px;
   border-radius: var(--radius-sm);
 }
@@ -40301,6 +40374,11 @@ button.stagechip.bgchip.bg-stuck:focus-visible {
   color: var(--text);
   border-color: var(--accent);
   outline: none;
+}
+/* The keyboard's ring is the 2px one every control has (SPEC §15.1). */
+#rail-find:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 1px;
 }
 
 #rail-find .rail-find-glyph {
