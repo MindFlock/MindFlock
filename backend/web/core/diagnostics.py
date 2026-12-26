@@ -329,6 +329,17 @@ class ReportError(ValueError):
     """Bad input: the message is a sentence for the person."""
 
 
+def _whole_link(title: str, body: str) -> str:
+    """The issues/new link for ``body`` uncut, to measure it."""
+    import urllib.parse
+
+    q = {"title": title, "body": body, "labels": ",".join(_feedback._LABELS["bug"])}
+    return "https://github.com/%s/issues/new?%s" % (
+        _feedback.REPO,
+        urllib.parse.urlencode(q, quote_via=urllib.parse.quote),
+    )
+
+
 def _title(what: str) -> str:
     first = what.strip().splitlines()[0].strip() if what.strip() else ""
     return first[:80] + ("…" if len(first) > 80 else "")
@@ -372,18 +383,17 @@ def compose(
     vrows = (vers if vers is not None else versions()) if attach_versions else []
     shot = os.path.basename(screenshot_name or "")
     full = _body(w, vrows, "\n".join(lines), shot, 0)
-    # Cut the oldest lines (the newest say most) until the link fits.
+    # Cut the oldest lines (the newest say most) until the WHOLE link fits:
+    # issue_url would otherwise cut the newest lines off the end.
     keep = len(lines)
-    url = _feedback.issue_url(title, full, _feedback._LABELS["bug"])
-    while len(url) > _feedback.MAX_URL and keep > 0:
+
+    def body_of(k: int) -> str:
+        return _body(w, vrows, "\n".join(lines[len(lines) - k :]), shot, len(lines) - k)
+
+    while keep > 0 and len(_whole_link(title, body_of(keep))) > _feedback.MAX_URL:
         keep = max(0, keep - max(5, keep // 8))
-        body = _body(
-            w, vrows, "\n".join(lines[len(lines) - keep :]), shot, len(lines) - keep
-        )
-        url = _feedback.issue_url(title, body, _feedback._LABELS["bug"])
-    body = _body(
-        w, vrows, "\n".join(lines[len(lines) - keep :]), shot, len(lines) - keep
-    )
+    body = body_of(keep)
+    url = _feedback.issue_url(title, body, _feedback._LABELS["bug"])
     return {
         "title": title,
         "body": body,

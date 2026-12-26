@@ -4237,6 +4237,33 @@ device: a guest link and a request another MindFlock relayed get 403.
   title uses its first line. 400 when both are empty. Keys and tokens are
   replaced with `[removed]` before anything is sent.
 
+## Report a problem (`/api/help/report`)
+
+Help › Report a problem… (`backend/web/core/diagnostics.py`,
+`routes/help_report.py`; SPEC §5.7). Owner only, on this device, like
+Feedback. Nothing here sends anything off the machine: the app opens the
+pre-filled GitHub page in the browser (the person presses Create there), or
+the report is written to a file. Every text is cleaned on the server first:
+tokens and keys of every common shape, passwords, e-mail addresses (`<email>`),
+the home folder (`~`) and other users' folders, and the person's session
+names, branches and tasks (`<session>`). A log line is cut at 300 characters.
+
+- `GET /api/help/report` → `{log: {text, lines, removed}, versions, repo}`:
+  the last 200 lines of `mindflock.log`, cleaned, and the versions line
+  (`["MindFlock 1.0.0", "macOS 15.1", "Claude Code 2.1.3"]`: the default
+  agent and every agent a session runs, at most four).
+- `POST /api/help/report/compose` `{what, log?, versions?, screenshot?}` →
+  `{title, body, url, full, removed, log_lines, log_lines_in_link,
+  screenshot_name}`. `url` is the `issues/new` link; when the log does not
+  fit a link its OLDEST lines are left out and the body says how many.
+  `full` is the whole body. 400 when `what` is empty.
+- `POST /api/help/report/save` `{what, log?, versions?, screenshot?: base64
+  PNG}` → `{path, screenshot}`: the full report as
+  `~/Downloads/mindflock-report-<time>.md` (or `<mindflock home>/reports/`),
+  the screenshot beside it; paths written with `~`.
+- `POST /api/help/report/screenshot` `{png, name}` → `{path}`: the window's
+  picture under the name compose gave, to drag into the issue by hand.
+
 ## Help (`/api/help`)
 
 Ask how something works (`backend/web/core/help_ask.py`, `routes/help.py`):
