@@ -12234,6 +12234,11 @@
   function voiceParseAnswer(text, options) {
     var t = voiceNorm(text);
     var opts = options || [];
+    // A plan waiting for a go (core/plan_card.py): voice never picks a
+    // standing way to start (edit without asking, never ask); its yes is the
+    // careful one, and an "always" is that yes.
+    var planned = /\bplan(?:s|ning|ned)?\b|\bauto-?accept(?:ing)? edits\b|\bmanually approve edits\b/i;
+    if (opts.some(function (o) { return planned.test(o.label || ""); })) opts = opts.filter(function (o) { return o.kind !== "always"; });
     function byKind(k) { for (var i = 0; i < opts.length; i++) if (opts[i].kind === k) return opts[i]; return null; }
     var permission = opts.some(function (o) { return o.kind === "yes" || o.kind === "no" || o.kind === "always"; });
     if (permission) {
@@ -12251,6 +12256,12 @@
   }
   function voiceDialogChoices(d) {
     var opts = d.options || [];
+    if (d.plan) {
+      // A plan: what yes and no do, said once (voice_router.plan_choices).
+      var yes = opts.some(function (o) { return o.kind === "yes"; }), no = opts.some(function (o) { return o.kind === "no"; });
+      return yes && no ? "Say yes to start, asking before each edit, or no to keep planning."
+        : no ? "Say no to keep planning, or answer it on the screen." : "Answer it on the screen.";
+    }
     var kinds = {};
     opts.forEach(function (o) { kinds[o.kind] = true; });
     if (kinds.yes || kinds.no) return kinds.always ? "Say yes, no, or always." : "Say yes or no.";
@@ -12262,6 +12273,8 @@
     return names.join(". ") + ". Say " + list + ".";
   }
   function voiceDialogSpeech(d) {
+    // A plan waiting for a go: what it wants, never "permission".
+    if (d.plan) return "Wants to start on its plan" + (d.plan.title ? ": " + stripMarkdown(d.plan.title) : "") + ". " + voiceDialogChoices(d);
     var parts = [stripMarkdown(d.question || "a permission prompt")];
     if (d.command) parts.push("It wants to run: " + String(d.command).slice(0, 200) + ".");
     parts.push(voiceDialogChoices(d));

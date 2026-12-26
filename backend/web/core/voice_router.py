@@ -99,6 +99,7 @@ __all__ = [
     "commands_answer",
     "continue_new",
     "dialog_choices",
+    "plan_choices",
     "dialog_speech",
     "dialog_visible_at",
     "find_sessions",
@@ -2462,6 +2463,31 @@ def _interrupt(cmd: dict, session: str, rows, title: str) -> dict:
 
 
 # --- answering dialogs -----------------------------------------------------------
+#: An option of a plan prompt (core.plan_card ``is_plan_prompt``'s words).
+_PLAN_OPT_RE = re.compile(
+    r"\bplan(?:s|ning|ned)?\b|\bauto-?accept(?:ing)? edits\b|\bmanually approve edits\b",
+    re.I,
+)
+
+
+def plan_choices(dialog: dict) -> str:
+    """mobile.js ``voiceDialogChoices`` on a plan: what yes and no do, said
+    once ("Say yes to start, asking before each edit, or no to keep
+    planning.")."""
+    opts = [
+        o
+        for o in dialog.get("options") or ()
+        if isinstance(o, dict) and o.get("kind") != "always"
+    ]
+    yes = any(o.get("kind") == "yes" for o in opts)
+    no = any(o.get("kind") == "no" for o in opts)
+    if yes and no:
+        return "Say yes to start, asking before each edit, or no to keep planning."
+    if no:
+        return "Say no to keep planning, or answer it on the screen."
+    return "Answer it on the screen."
+
+
 def parse_answer(text, options) -> Optional[dict]:
     """mobile.js ``voiceParseAnswer``: the option ``text`` picks, or None.
 
@@ -2474,6 +2500,11 @@ def parse_answer(text, options) -> Optional[dict]:
     own key."""
     t = norm(text)
     opts = [o for o in options or () if isinstance(o, dict)]
+    if any(_PLAN_OPT_RE.search(str(o.get("label") or "")) for o in opts):
+        # A plan waiting for a go (core.plan_card): voice never picks a
+        # standing way to start (edit without asking, never ask); its yes is
+        # the careful one, and an "always" is that yes.
+        opts = [o for o in opts if o.get("kind") != "always"]
 
     def by_kind(k):
         return next((o for o in opts if o.get("kind") == k), None)
@@ -2716,6 +2747,8 @@ def _kind_word(opt: dict) -> str:
 
 def dialog_choices(dialog: dict) -> str:
     """mobile.js ``voiceDialogChoices``: how to answer, as said."""
+    if isinstance(dialog.get("plan"), dict):
+        return plan_choices(dialog)
     opts = [o for o in dialog.get("options") or () if isinstance(o, dict)]
     kinds = {o.get("kind") for o in opts}
     if "yes" in kinds or "no" in kinds:
@@ -2741,6 +2774,14 @@ def dialog_speech(name: str, dialog: dict) -> str:
     :func:`select_speech`."""
     if dialog.get("kind") == "select":
         return select_speech(name, dialog)
+    if isinstance(dialog.get("plan"), dict):
+        # A plan waiting for a go: what it wants, never "permission".
+        title = str(dialog["plan"].get("title") or "")
+        return "%s wants to start on its plan%s. %s" % (
+            name,
+            ": " + strip_markdown(title) if title else "",
+            plan_choices(dialog),
+        )
     parts = [
         "%s: %s"
         % (name, strip_markdown(dialog.get("question") or "") or "a permission prompt")
