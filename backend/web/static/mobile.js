@@ -18131,6 +18131,17 @@
             flockLeaveTo("/#" + (hash || "needs-you"));
           },
         });
+        // A link to one card (/m#card=<card id>: the iPhone app's notes,
+        // widgets and mindflock:// links). It only opens the card. The link
+        // has then done its job: a reload starts on Home.
+        var cardLink = function () {
+          var id = window.MindFlockStack.linkCard(location.hash);
+          if (!id) return;
+          try { history.replaceState(history.state, "", location.pathname + location.search); } catch (x) {}
+          window.MindFlockStack.open(id);
+        };
+        window.addEventListener("hashchange", cardLink);
+        cardLink();
       }
       // The session page's card and route line, "+", Home's notices
       // (mobile-work.js, T-092).

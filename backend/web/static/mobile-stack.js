@@ -98,6 +98,13 @@ var MindFlockStack = (function () {
     var lt = norm(t), hl = norm(card.headline);
     return lt && hl.indexOf(lt) >= 0 ? "" : t;
   }
+  // The card a link names: #card=<card id>. An answer id (`<card id>.<8 hex>`,
+  // what a push note carries) names its card. "" = no card in it.
+  function linkCard(hash) {
+    var m = /(?:^#|&)card=([^&]+)/.exec(str(hash)), id = "";
+    try { id = m ? decodeURIComponent(m[1]) : ""; } catch (e) { return ""; }
+    return id.length > 300 ? "" : id.replace(/\.[0-9a-f]{8}$/, "");
+  }
   // The iPhone app's haptics (mobile-bridge.js); nothing without them.
   function buzz(kind) {
     var B = W && W.MindFlockBridge;
@@ -1000,7 +1007,7 @@ var MindFlockStack = (function () {
     // the pure rules, for the tests
     face: face, swipe: swipe, act: act, hint: hint, checksLine: checksLine, overlapLine: overlapLine,
     alsoSent: alsoSent, noteAsk: noteAsk, nextAfter: nextAfter, counter: counter, sameSession: sameSession,
-    parseDiff: parseDiff, safeUrl: safeUrl, opAllowed: opAllowed, word: word, lookAtText: lookAtText,
+    parseDiff: parseDiff, safeUrl: safeUrl, opAllowed: opAllowed, word: word, lookAtText: lookAtText, linkCard: linkCard,
     ANSWER_ONLY_OPS: ANSWER_ONLY_OPS, NOTE_ASKS: NOTE_ASKS, NOTE_ASK: NOTE_ASK, SWIPE_PX: SWIPE_PX,
   };
 })();

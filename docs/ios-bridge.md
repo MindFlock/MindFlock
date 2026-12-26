@@ -166,7 +166,7 @@ ignored.
 |---|---|---|
 | `mindflock://session/<name>` | that session's page | `/m?s=<name>` |
 | `mindflock://needs-you` | Needs you | `/m` |
-| `mindflock://needs-you/<card id>` | Needs you, at that card. An answer id (`<card id>.<8 hex>`) is cut to the card id. | `/m#card=<card id>`: the page does not read this fragment yet, so it opens on Needs you |
+| `mindflock://needs-you/<card id>` | Needs you, at that card. An answer id (`<card id>.<8 hex>`) is cut to the card id. | `/m#card=<card id>`: the page opens its stack at that card, and says so when it was already answered. It never answers by itself |
 | `mindflock://dispatch?text=<words>` | the page, with the words in the Dispatch box (`shareIn`); at most 20 000 characters | `/m`, then `shareIn.take()` |
 | `mindflock://computers` | the Computers sheet | — |
 | `mindflock://pair#…` | the pairing sheet, which asks first (T-155) | — |
