@@ -1671,6 +1671,9 @@ const spokeBare = async (page, name, text) => (await said(page, text)) && !(awai
     await page6.click('.asking-opt[data-kind="no"]');
     await sleep(300);
     check("ask: No sends nothing at the tap, and offers to go without a reason", posts6("/answer").length === answersBefore6 && (await open6()) && (await txt6("asking-later")) === "Send No without a reason", await txt6("asking-later"));
+    // The row carries the dialog and lags the answer by a poll or two, as the
+    // real list does: the page must not take it for a new sighting.
+    state.rows[2].asking = { kind: "dialog", text: "Allow git push?", ts: q2.ts, dialog_id: "dx", parsed: true, source: "" };
     await page6.click("#asking-later");
     await waitShut6("sheet closed after the option");
     const a6 = posts6("/answer").slice(-1)[0];
