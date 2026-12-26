@@ -227,10 +227,7 @@ def test_offline_is_not_needs_you_through_the_real_classifier():
             "act": "restart",
             "verb": "Restart",
         }
-    assert (
-        by["ask"]["w"]["chip"] == "Asks you"
-        and by["ask"]["w"]["verb"] == "Answer"
-    )
+    assert by["ask"]["w"]["chip"] == "Asks you" and by["ask"]["w"]["verb"] == "Answer"
 
 
 @needs_node

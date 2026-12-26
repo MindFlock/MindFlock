@@ -66,6 +66,7 @@ describe("the gate", () => {
     expect(GATE_SRC).toContain('if (handoff.skipped) onClose("skipped");');
     expect(GATE_SRC).toContain("else if (handoff.step && handoff.step > stored) void saveFirstRun({ step: handoff.step });");
     expect(GATE_SRC).toContain("initialStep={Math.max(status.first_run.step, handoff.step ?? 1)}");
-    expect(GATE_SRC).toContain("if (!open || !status?.first_run || handoff.skipped) return null;");
+    expect(GATE_SRC).toContain('const showing = open && !!status?.first_run && !handoff.skipped;');
+    expect(GATE_SRC).toContain("if (!showing || !status?.first_run) return null;");
   });
 });
