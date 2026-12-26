@@ -29493,7 +29493,7 @@ var DECK_MODE_WORDS = {
 		title: "One card at a time, with its two answers (Y / N) — the session you were on first"
 	},
 	list: {
-		label: "List",
+		label: "All at once",
 		title: "Everything waiting on one screen, most urgent first: one button a row, the picked one whole on the right"
 	}
 };
@@ -44703,6 +44703,7 @@ function BarButton({ label, kbd, icon, children, mono, dot, onClick, menu, menuL
 			label,
 			kbd,
 			side: frame ? popoverSide(frame.spec.bar) : "bottom",
+			disabled: !!active || open,
 			children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
 				ref,
 				type: "button",
@@ -47465,7 +47466,8 @@ function moveLineWords(line) {
 		cancel: true,
 		anyway: true
 	};
-	const why = (line.error || "it could not be reached").replace(/\.$/, "");
+	const plain = (line.error || "").replace(/\s*\(?HTTP \d{3}\)?/g, "").replace(/\.$/, "").trim();
+	const why = plain ? shortError(plain, line.title || "", line.back ? line.from || "" : to) : "it could not be reached";
 	const text = line.back ? `Couldn't bring it back: ${why}. Still on ${line.from || "the other computer"}.` : `Couldn't move to ${to}: ${why}. Still here.`;
 	return {
 		text,
@@ -68846,6 +68848,19 @@ function ExtensionDialog() {
 	});
 }
 //#endregion
+//#region src/lib/sideColumn.ts
+function sideColumnWords(needsYou) {
+	return needsYou ? {
+		tip: "The list of what waits on you",
+		show: "Show the list of what waits on you",
+		hide: "Hide the list of what waits on you"
+	} : {
+		tip: "Sidebar",
+		show: "Show the sidebar",
+		hide: "Hide the sidebar"
+	};
+}
+//#endregion
 //#region src/lib/unattended.ts
 function failureFacts(f, now = Date.now() / 1e3) {
 	if (!f || !f.text) return [];
@@ -69401,7 +69416,7 @@ function serverCardFor(card, cards) {
 	return cards.find((c) => refs.has(c.ref)) || null;
 }
 function ownCardFor(server, cards) {
-	return cards.find((c) => refsOf(c).includes(server.ref)) || null;
+	return (server.id ? cards.find((c) => c.key === "card:" + server.id) : void 0) || cards.find((c) => refsOf(c).includes(server.ref)) || null;
 }
 function serverOrder(cards, server, ownGroup) {
 	const at = /* @__PURE__ */ new Map();
@@ -70753,7 +70768,8 @@ var EXTRA_KINDS = [
 	"scope",
 	"branch_moved",
 	"pr_checks",
-	"overlap"
+	"overlap",
+	"ask"
 ];
 var EXTRA_TROUBLE = ["branch_moved", "pr_checks"];
 function isExtraKind(kind) {
@@ -70765,7 +70781,8 @@ var EXTRA_FAMILY = {
 	scope: "permission",
 	branch_moved: "ship",
 	pr_checks: "halted",
-	overlap: "check"
+	overlap: "check",
+	ask: "question"
 };
 var EXTRA_TYPE_WORDS = {
 	setup: "Project setup",
@@ -70773,7 +70790,8 @@ var EXTRA_TYPE_WORDS = {
 	scope: "Outside its zone",
 	branch_moved: "Branch moved",
 	pr_checks: "PR checks",
-	overlap: "Same file"
+	overlap: "Same file",
+	ask: "MindFlock asks"
 };
 var EXTRA_KIND_WORDS = {
 	setup: "A project's commands waiting for your approval",
@@ -70781,7 +70799,8 @@ var EXTRA_KIND_WORDS = {
 	scope: "An edit outside its zone the guard stopped",
 	branch_moved: "A branch someone else pushed to",
 	pr_checks: "A pull request whose checks failed",
-	overlap: "Two sessions that change the same file"
+	overlap: "Two sessions that change the same file",
+	ask: "A question MindFlock itself asks you"
 };
 var EXTRA_TONE = {
 	setup: "attention",
@@ -70789,7 +70808,8 @@ var EXTRA_TONE = {
 	scope: "attention",
 	branch_moved: "attention",
 	pr_checks: "failed",
-	overlap: "attention"
+	overlap: "attention",
+	ask: "attention"
 };
 function allowanceMb(text) {
 	const m = String(text || "").trim().toLowerCase().match(/^(\d+(?:\.\d+)?)\s*(gb|g|mb|m)?$/);
@@ -71005,7 +71025,7 @@ function prChecksCard(inst) {
 		}
 	};
 }
-var cardOp = (id, answer) => ({
+var cardOp$1 = (id, answer) => ({
 	op: "extra",
 	act: "card",
 	id,
@@ -71020,7 +71040,7 @@ function overlapCards(server, dismissed) {
 		if (dismissed?.has(key)) continue;
 		const alt = c.alt ? [{
 			label: c.alt.label,
-			op: cardOp(c.id, c.alt.op),
+			op: cardOp$1(c.id, c.alt.op),
 			why: c.alt.effect
 		}] : [];
 		out.push({
@@ -71037,12 +71057,12 @@ function overlapCards(server, dismissed) {
 			prep: {},
 			approve: {
 				label: c.yes.label,
-				op: cardOp(c.id, c.yes.op),
+				op: cardOp$1(c.id, c.yes.op),
 				why: c.yes.effect
 			},
 			reject: {
 				label: c.no.label,
-				op: cardOp(c.id, c.no.op),
+				op: cardOp$1(c.id, c.no.op),
 				why: c.no.effect
 			},
 			extras: alt,
@@ -71208,6 +71228,52 @@ function extraFace(card, face, more = []) {
 				}
 			};
 			break;
+		}
+		case "ask": {
+			const s = card.served;
+			face.lookAt = card.reason ? {
+				text: card.reason,
+				code: false
+			} : null;
+			face.tone = s?.band === "trouble" ? "failed" : s?.band === "to_check" ? "done" : "attention";
+			face.yes = card.approve.op ? {
+				...yes(),
+				outward: !!s?.outward,
+				careful: !!s?.careful
+			} : null;
+			if (face.yes && (face.yes.outward || face.yes.careful)) face.yes.key = "";
+			face.no = card.reject.op ? s?.noteRequired ? {
+				...leave(),
+				note: {
+					ask: "Why? " + (card.title ? name + " reads this." : "Say it in a few words."),
+					send: card.reject.label.replace(/…$/, "") || "Send"
+				}
+			} : leave() : null;
+			face.rows = (s?.rows || []).map((r, i) => ({
+				key: String(i + 1),
+				label: r.label,
+				desc: "",
+				run: {
+					do: "op",
+					op: {
+						op: "extra",
+						act: "card",
+						id: s.id,
+						answer: r.op
+					}
+				}
+			}));
+			face.extras.push(...(card.extras || []).filter((x) => x.op).map((x) => ({
+				label: x.label,
+				effect: x.why || "",
+				key: "",
+				run: {
+					do: "op",
+					op: x.op
+				}
+			})));
+			face.extras.push(...more.filter((b) => b.run.do === "open"));
+			return face;
 		}
 	}
 	face.extras.push(...more);
@@ -99148,6 +99214,7 @@ function TopBoxSlot({ showMic }) {
 function TopBar() {
 	const sidebarHidden = useUi((s) => s.sidebarHidden);
 	const toggleSidebar = useUi((s) => s.toggleSidebar);
+	const sideWords = sideColumnWords(useUi((s) => s.view === "decisions" && !s.narrow));
 	const light = useUi((s) => s.themeLight);
 	const showMic = useBarItemShown("upper.mic");
 	const showHelp = useBarItemShown("upper.help");
@@ -99218,13 +99285,13 @@ function TopBar() {
 						})
 					}),
 					/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Tooltip, {
-						label: "Sidebar",
+						label: sideWords.tip,
 						kbd: barKey("sidebar"),
 						children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 							id: "sidebar-toggle",
 							type: "button",
 							className: btnClass("ghost", "sm") + " tb-icon",
-							"aria-label": sidebarHidden ? "Show the sidebar" : "Hide the sidebar",
+							"aria-label": sidebarHidden ? sideWords.show : sideWords.hide,
 							"aria-pressed": !sidebarHidden,
 							onClick: () => toggleSidebar(),
 							children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
@@ -99655,7 +99722,7 @@ registerBarItem({
 	bar: "lower",
 	zone: "middle",
 	order: 10,
-	label: "One at a time or List",
+	label: "One at a time or All at once",
 	view: "needs-you",
 	render: DeckModeItem,
 	foldAs: {
@@ -99909,7 +99976,8 @@ function memoryDetail(m, omitStall = false) {
 		if (used >= .25) bits.push("swap " + Math.round(used * 100) + "% used");
 	}
 	const stall = m.psi?.some_avg60 || 0;
-	if (stall >= 5 && !omitStall) bits.push("stalled on memory " + Math.round(stall) + "% of the last minute");
+	const said = (m.why || []).some((w) => typeof w === "string" && /stall/i.test(w));
+	if (stall >= 5 && !omitStall && !said) bits.push("stalled on memory " + Math.round(stall) + "% of the last minute");
 	return bits.join(" · ");
 }
 function memoryReason(m) {
@@ -103554,6 +103622,18 @@ function sessionMenu$1(inst, ctx, opts = {}) {
 	const moving = isMovingRow(inst);
 	const session = keep([
 		fromTable("rename"),
+		hasOtherDevice() && (remote ? !peer && {
+			key: "moveToDevice",
+			label: "Move to",
+			icon: "k-move",
+			title: "Bring it back to this computer",
+			submenu: moveToSubmenu(inst),
+			run: () => void 0
+		} : fromTable("moveToDevice", {
+			disabled: moving,
+			title: "Move it to another of your computers: its branch and uncommitted files go with it; logins never do",
+			submenu: moveToSubmenu(inst)
+		})),
 		!remote && !peer && !inst.general && !inst.pending && {
 			key: "move",
 			label: "Move to a folder…",
@@ -103567,18 +103647,6 @@ function sessionMenu$1(inst, ctx, opts = {}) {
 			note: moving ? "moving…" : actionNote("moveToRepo", ctx),
 			title: inst.general ? "Give it a repo: a new branch there, the conversation carried where the agent can resume it" : "A fresh worktree in another repo — for a session that started in the wrong one"
 		}),
-		hasOtherDevice() && (remote ? !peer && {
-			key: "moveToDevice",
-			label: "Move to",
-			icon: "k-move",
-			title: "Bring it back to this computer",
-			submenu: moveToSubmenu(inst),
-			run: () => void 0
-		} : fromTable("moveToDevice", {
-			disabled: moving,
-			title: "Move it to another of your computers: its branch and uncommitted files go with it; logins never do",
-			submenu: moveToSubmenu(inst)
-		})),
 		fromTable("popout", { title: "Opens it in a window of its own (or drag its header out of this window)" }),
 		fromTable("dock", { title: "Closes its own window; it comes back to its place in Terminals" }),
 		fromTable("showWindow", { title: "Brings its own window to the front" }),
@@ -130008,7 +130076,7 @@ async function runExtraOp(card, op, text) {
 			await fixChecks(title);
 			return true;
 		case "card":
-			await api("/api/decisions/" + encodeURIComponent(op.id) + "/" + encodeURIComponent(op.answer), { json: {} });
+			await api("/api/decisions/" + encodeURIComponent(op.id) + "/" + encodeURIComponent(op.answer), { json: text ? { note: text } : {} });
 			return true;
 		case "raise_run": return op.usd > 0 ? await raiseBudget(op.id, op.usd, op.name) : await runAction$1("Resume", runPath(op.id, "/resume"), {}, (op.name || "The team run") + " resumed");
 		case "agent_check":
@@ -130414,7 +130482,8 @@ var KIND_GLYPH$1 = {
 	scope: "k-permission",
 	branch_moved: "k-ship",
 	pr_checks: "k-failed",
-	overlap: "merge"
+	overlap: "merge",
+	ask: "k-question"
 };
 var FAMILY_GLYPH = {
 	permission: "k-permission",
@@ -130706,6 +130775,382 @@ function FarChip({ review, cardId, onError, compact }) {
 				children: [" · ", review.far_rule]
 			})
 		]
+	});
+}
+//#endregion
+//#region src/components/decisions/Queue.tsx
+var GROUPS = [
+	"waiting",
+	"stopped",
+	"check",
+	"yours"
+];
+var GROUP_WORDS = {
+	waiting: "Waiting on you",
+	stopped: "Stopped or failing",
+	check: "To check",
+	yours: "From your list"
+};
+var GROUP_SHORT = {
+	waiting: "waiting",
+	stopped: "stopped",
+	check: "to check",
+	yours: "from your list"
+};
+var QUEUE_HEAD = "Everything that waits on you";
+var STOPPED_KINDS = ["halted", "unattended"];
+function groupOf$1(card) {
+	if (card.todo) return "yours";
+	if (STOPPED_KINDS.includes(card.kind)) return "stopped";
+	const b = bandOf(card);
+	return b === "trouble" ? "stopped" : b === "check" ? "check" : "waiting";
+}
+function stackOrder(cards) {
+	return cards.map((c, i) => ({
+		c,
+		i,
+		g: GROUPS.indexOf(groupOf$1(c)),
+		s: c.since > 0 ? c.since : Infinity
+	})).sort((a, b) => a.g - b.g || a.s - b.s || a.i - b.i).map((x) => x.c);
+}
+function groupCounts(cards) {
+	const out = {
+		waiting: 0,
+		stopped: 0,
+		check: 0,
+		yours: 0
+	};
+	for (const c of cards) out[groupOf$1(c)]++;
+	return out;
+}
+function partsWords(n) {
+	return GROUPS.filter((g) => n[g] > 0).map((g) => n[g] + " " + GROUP_SHORT[g]).join(" · ");
+}
+function queueAge(since, nowMs) {
+	return agoWords$2(since, nowMs).replace(/ ago$/, "").replace(/^just now$/, "now");
+}
+function queueGroups(cards, decided) {
+	const live = new Set(cards.map((c) => c.key));
+	const out = [];
+	for (const g of GROUPS) {
+		const rows = cards.filter((c) => groupOf$1(c) === g).map((card) => ({
+			live: true,
+			card
+		}));
+		const waiting = rows.length;
+		for (const d of decided) {
+			if (d.group !== g || live.has(d.key)) continue;
+			const s = d.since > 0 ? d.since : Infinity;
+			const at = rows.findIndex((r) => {
+				const rs = r.live ? r.card.since : r.done.since;
+				return (rs > 0 ? rs : Infinity) > s;
+			});
+			const row = {
+				live: false,
+				done: d
+			};
+			if (at < 0) rows.push(row);
+			else rows.splice(at, 0, row);
+		}
+		if (rows.length) out.push({
+			group: g,
+			waiting,
+			rows
+		});
+	}
+	return out;
+}
+function deviceCounts(cards) {
+	const m = /* @__PURE__ */ new Map();
+	for (const c of cards) m.set(c.device || "", (m.get(c.device || "") || 0) + 1);
+	return [...m.entries()].map(([device, n]) => ({
+		device,
+		n
+	})).sort((a, b) => a.device === "" ? -1 : b.device === "" ? 1 : a.device.localeCompare(b.device));
+}
+function deviceWord(device) {
+	return device === void 0 ? "All computers" : device || "This computer";
+}
+function DeviceFilter({ devices, device, onDevice }) {
+	const m = useMenuTrigger();
+	if (devices.length < 2 && device === void 0) return null;
+	const total = devices.reduce((a, d) => a + d.n, 0);
+	const entries = [{
+		id: "all",
+		label: "All computers",
+		shortcut: String(total),
+		onSelect: () => onDevice(void 0)
+	}, ...devices.map((d) => ({
+		id: "d:" + d.device,
+		label: deviceWord(d.device),
+		shortcut: String(d.n),
+		onSelect: () => onDevice(d.device)
+	}))];
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+		type: "button",
+		...m.triggerProps,
+		className: btnClass("ghost", "sm") + " dc-queue-device",
+		id: "dc-queue-device",
+		title: "Show the cards of one computer",
+		children: [deviceWord(device), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+			name: "chev-d",
+			size: 12
+		})]
+	}), m.open && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Menu, {
+		...m.menuProps,
+		label: "Which computer",
+		entries
+	})] });
+}
+function Queue({ cards, current, decided, now, full = false, onPick, devices, device, onDevice }) {
+	const groups = queueGroups(cards, decided);
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("nav", {
+		className: "dc-queue-col" + (full ? " is-full" : ""),
+		id: "dc-queue-col",
+		"aria-label": QUEUE_HEAD,
+		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+			className: "dc-queue-head",
+			children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+				className: "dc-queue-head-words",
+				children: QUEUE_HEAD
+			}), devices && onDevice && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(DeviceFilter, {
+				devices,
+				device,
+				onDevice
+			})]
+		}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("ol", {
+			className: "dc-queue",
+			id: "dc-queue",
+			children: groups.map(({ group, waiting, rows }) => [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("li", {
+				className: "dc-q-band",
+				"data-band": group,
+				children: [GROUP_WORDS[group], waiting > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+					className: "dc-q-band-n",
+					children: [" ", waiting]
+				})]
+			}, "g:" + group), ...rows.map((r) => r.live ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("li", {
+				className: "dc-q" + (r.card.key === current ? " dc-q-now" : ""),
+				"data-tone": cardFace(r.card).tone,
+				children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+					type: "button",
+					className: "dc-q-btn",
+					"aria-current": r.card.key === current ? "true" : void 0,
+					title: cardName(r.card, windowName) + ": " + r.card.want,
+					onClick: () => onPick(r.card),
+					children: [
+						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+							className: "dc-q-mark",
+							"aria-hidden": "true",
+							children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(DecisionIcon, {
+								family: FAMILY_OF[r.card.kind],
+								size: 14
+							})
+						}),
+						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+							className: "dc-q-name",
+							children: cardName(r.card, windowName)
+						}),
+						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+							className: "dc-q-age",
+							children: queueAge(r.card.since, now)
+						}),
+						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+							className: "dc-q-words",
+							children: r.card.want
+						})
+					]
+				})
+			}, r.card.key) : /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("li", {
+				className: "dc-q dc-q-done",
+				"data-tone": "done",
+				children: [
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+						className: "dc-q-mark",
+						"aria-hidden": "true",
+						children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+							name: "check",
+							size: 14
+						})
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+						className: "dc-q-name",
+						children: r.done.title ? windowName(r.done.title) : "Done"
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "dc-q-age" }),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+						className: "dc-q-words",
+						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+							className: "sr-only",
+							children: "Answered: "
+						}), r.done.words || r.done.want || ""]
+					})
+				]
+			}, "done:" + r.done.key))])
+		})]
+	});
+}
+//#endregion
+//#region src/components/decisions/GroupedList.tsx
+function rowTone(band) {
+	return band === "trouble" ? "failed" : band === "to_check" ? "done" : "attention";
+}
+function rowGlyph(glyph) {
+	return ICON_NAMES.includes(glyph) ? glyph : "k-question";
+}
+function rowName(card, nameOf = (t) => t) {
+	const t = card.session?.title || "";
+	return t ? nameOf(t) : card.subject || "Your list";
+}
+function listGroups(list, count, decided, answered = /* @__PURE__ */ new Set()) {
+	const doneBySession = new Map(decided.filter((d) => d.title).map((d) => [d.title, d]));
+	const used = /* @__PURE__ */ new Set();
+	const out = [];
+	for (const g of count.groups) {
+		const rows = [];
+		for (const card of list.cards) {
+			if (groupOfBand(card.band) !== g.id) continue;
+			if (answered.has(card.ref) || answered.has(card.id)) {
+				const d = card.session?.title ? doneBySession.get(card.session.title) : void 0;
+				if (d) used.add(d);
+				rows.push({
+					live: false,
+					card,
+					done: d || {
+						key: card.id,
+						title: card.session?.title,
+						words: "",
+						want: card.short,
+						family: "question",
+						group: g.id,
+						since: card.since
+					}
+				});
+			} else rows.push({
+				live: true,
+				card
+			});
+		}
+		for (const d of decided) {
+			if (used.has(d) || d.group !== g.id) continue;
+			const s = d.since > 0 ? d.since : Infinity;
+			const at = rows.findIndex((r) => {
+				const rs = r.live ? r.card.since : r.done.since;
+				return (rs > 0 ? rs : Infinity) > s;
+			});
+			const row = {
+				live: false,
+				done: d
+			};
+			if (at < 0) rows.push(row);
+			else rows.splice(at, 0, row);
+		}
+		if (rows.length) out.push({
+			id: g.id,
+			heading: g.heading || GROUPS$1[g.id].word,
+			count: g.count,
+			rows
+		});
+	}
+	return out;
+}
+function rowWords(card, closed) {
+	return closed?.has(card.ref) ? "Closed · " + card.short : card.short;
+}
+function GroupedList({ list, count, current, decided, answered, now, full = false, onPick, filter, closed }) {
+	const groups = listGroups(list, count, decided, answered);
+	const cur = new Set(current);
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("nav", {
+		className: "dc-queue-col" + (full ? " is-full" : ""),
+		id: "dc-queue-col",
+		"aria-label": QUEUE_HEAD,
+		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+			className: "dc-queue-head",
+			children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+				className: "dc-queue-head-words",
+				children: [QUEUE_HEAD, /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+					className: "dc-q-band-n",
+					id: "dc-queue-count",
+					children: [" ", count.count]
+				})]
+			}), filter]
+		}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("ol", {
+			className: "dc-queue",
+			id: "dc-queue",
+			children: groups.map(({ id, heading, count: n, rows }) => [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("li", {
+				className: "dc-q-band",
+				"data-band": id,
+				children: [heading, n > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+					className: "dc-q-band-n",
+					children: [" ", n]
+				})]
+			}, "g:" + id), ...rows.map((r) => {
+				if (r.live) {
+					const c = r.card;
+					const now_ = cur.has(c.ref);
+					return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("li", {
+						className: "dc-q" + (now_ ? " dc-q-now" : ""),
+						"data-tone": rowTone(c.band),
+						"data-ref": c.ref,
+						children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+							type: "button",
+							className: "dc-q-btn",
+							"aria-current": now_ ? "true" : void 0,
+							title: rowName(c, windowName) + ": " + c.headline,
+							onClick: () => onPick(c),
+							children: [
+								/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+									className: "dc-q-mark",
+									"aria-hidden": "true",
+									children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+										name: rowGlyph(c.glyph),
+										size: 14
+									})
+								}),
+								/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+									className: "dc-q-name",
+									children: rowName(c, windowName)
+								}),
+								/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+									className: "dc-q-age",
+									children: queueAge(c.since, now)
+								}),
+								/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+									className: "dc-q-words",
+									children: rowWords(c, closed)
+								})
+							]
+						})
+					}, c.id);
+				}
+				const name = r.done.title ? windowName(r.done.title) : r.card ? rowName(r.card, windowName) : "Done";
+				return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("li", {
+					className: "dc-q dc-q-done",
+					"data-tone": "done",
+					children: [
+						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+							className: "dc-q-mark",
+							"aria-hidden": "true",
+							children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+								name: "check",
+								size: 14
+							})
+						}),
+						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+							className: "dc-q-name",
+							children: name
+						}),
+						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "dc-q-age" }),
+						/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+							className: "dc-q-words",
+							children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+								className: "sr-only",
+								children: "Answered: "
+							}), r.done.words || r.done.want || r.card?.short || ""]
+						})
+					]
+				}, "done:" + (r.card?.id || r.done.key));
+			})])
+		})]
 	});
 }
 //#endregion
@@ -131038,6 +131483,7 @@ function whoWords(card) {
 	if (card.title) return windowName(card.title);
 	if (card.group) return card.group.titles.length + " agents";
 	if (card.kind === "overlap") return card.where?.repo || "This project";
+	if (card.kind === "ask") return card.served?.subject || "MindFlock";
 	return card.kind === "unattended" ? "No session" : "Team run";
 }
 function HeadMark({ card, agent }) {
@@ -131058,6 +131504,11 @@ function HeadMark({ card, agent }) {
 	});
 	if (card.kind === "overlap") return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
 		name: "merge",
+		size: 16,
+		className: "dc-head-mark"
+	});
+	if (card.kind === "ask") return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+		name: rowGlyph(card.served?.glyph || ""),
 		size: 16,
 		className: "dc-head-mark"
 	});
@@ -131793,7 +132244,7 @@ function cardFolds(card) {
 			})] })] }, i))
 		})
 	});
-	folds.push({
+	if (card.kind !== "ask") folds.push({
 		id: "details",
 		title: "Details",
 		body: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(CardDetails, { card })
@@ -135841,18 +136292,18 @@ var USE_SENTENCE = {
 };
 var keepsRemovedBlocks = (use) => use === "verify";
 var lower = (s) => s.trim().toLowerCase();
-function groupOf$1(settings, group) {
+function groupOf(settings, group) {
 	const g = settings[group];
 	return g && typeof g === "object" && !Array.isArray(g) ? g : {};
 }
 function reposFor(settings, use) {
 	const { group, list } = USE_STORE[use];
-	const v = groupOf$1(settings, group)[list];
+	const v = groupOf(settings, group)[list];
 	return Array.isArray(v) ? v.map(String) : [];
 }
 function blocksFor(settings, use) {
 	const { group, map } = USE_STORE[use];
-	const v = groupOf$1(settings, group)[map];
+	const v = groupOf(settings, group)[map];
 	return v && typeof v === "object" && !Array.isArray(v) ? { ...v } : {};
 }
 function usesOf(settings, repo) {
@@ -135893,7 +136344,7 @@ function usesPatch(settings, repo, next) {
 		if (on) {
 			put(group, list, [...repos, slug]);
 			if (use === "pr") {
-				if (groupOf$1(settings, "github").enabled == null && !repos.length) put(group, "enabled", false);
+				if (groupOf(settings, "github").enabled == null && !repos.length) put(group, "enabled", false);
 			}
 		} else {
 			put(group, list, repos.filter((r) => lower(r) !== lower(slug)));
@@ -167736,428 +168187,99 @@ function YourAnswers({ nameOf, onOpen }) {
 		})]
 	});
 }
-//#endregion
-//#region src/components/decisions/Queue.tsx
-var GROUPS = [
-	"waiting",
-	"stopped",
-	"check",
-	"yours"
-];
-var GROUP_WORDS = {
-	waiting: "Waiting on you",
-	stopped: "Stopped or failing",
-	check: "To check",
-	yours: "From your list"
-};
-var GROUP_SHORT = {
-	waiting: "waiting",
-	stopped: "stopped",
-	check: "to check",
-	yours: "from your list"
-};
-var QUEUE_HEAD = "Everything that waits on you";
-var STOPPED_KINDS = ["halted", "unattended"];
-function groupOf(card) {
-	if (card.todo) return "yours";
-	if (STOPPED_KINDS.includes(card.kind)) return "stopped";
-	const b = bandOf(card);
-	return b === "trouble" ? "stopped" : b === "check" ? "check" : "waiting";
+new Set(Object.values(SERVER_KINDS).flat());
+var OWN_COPY = /* @__PURE__ */ new Set(["overlap"]);
+var cardOp = (id, answer) => ({
+	op: "extra",
+	act: "card",
+	id,
+	answer
+});
+function answerable(c) {
+	return !!(c.yes?.op || c.no?.op || c.choice?.options?.length);
 }
-function stackOrder(cards) {
-	return cards.map((c, i) => ({
-		c,
-		i,
-		g: GROUPS.indexOf(groupOf(c)),
-		s: c.since > 0 ? c.since : Infinity
-	})).sort((a, b) => a.g - b.g || a.s - b.s || a.i - b.i).map((x) => x.c);
-}
-function groupCounts(cards) {
-	const out = {
-		waiting: 0,
-		stopped: 0,
-		check: 0,
-		yours: 0
+function servedCard(raw) {
+	const c = raw;
+	const title = c.session?.title || "";
+	const served = {
+		id: c.id,
+		kind: c.kind,
+		glyph: c.glyph || "",
+		band: c.band,
+		subject: c.subject || "",
+		outward: !!c.yes?.outward,
+		careful: !!c.yes?.careful,
+		noteRequired: !!c.no?.note_required,
+		rows: (c.choice?.options || []).filter((o) => o && o.op).map((o) => ({
+			key: String(o.key || ""),
+			label: String(o.label || ""),
+			op: String(o.op)
+		}))
 	};
-	for (const c of cards) out[groupOf(c)]++;
-	return out;
+	const none = {
+		label: "",
+		op: null,
+		why: ""
+	};
+	return {
+		key: "card:" + c.id,
+		kind: "ask",
+		title,
+		device: c.session?.device || "",
+		chip: {
+			label: c.short || "",
+			tone: "attention"
+		},
+		want: c.headline || c.short || "",
+		reason: c.look_at?.text || "",
+		prep: {},
+		approve: c.yes?.op ? {
+			label: c.yes.label,
+			op: cardOp(c.id, c.yes.op),
+			why: c.yes.effect
+		} : none,
+		reject: c.no?.op ? {
+			label: c.no.label,
+			op: cardOp(c.id, c.no.op),
+			why: c.no.effect
+		} : none,
+		extras: (c.extras || []).filter((x) => x && x.op).map((x) => ({
+			label: x.label,
+			op: cardOp(c.id, x.op),
+			why: "",
+			key: x.key || ""
+		})),
+		steer: {
+			label: "",
+			op: null,
+			placeholder: ""
+		},
+		hasDiff: false,
+		since: Number(c.since) || 0,
+		served
+	};
 }
-function partsWords(n) {
-	return GROUPS.filter((g) => n[g] > 0).map((g) => n[g] + " " + GROUP_SHORT[g]).join(" · ");
+function drawsServed(web, s) {
+	if (web.key === "card:" + s.id) return true;
+	return refsOf(web).includes(s.ref) && (SERVER_KINDS[web.kind] || []).includes(s.kind);
 }
-function queueAge(since, nowMs) {
-	return agoWords$2(since, nowMs).replace(/ ago$/, "").replace(/^just now$/, "now");
+function neverCounted(card) {
+	return !(card.kind in SERVER_KINDS) && card.kind !== "ask" && !OWN_COPY.has(card.kind);
 }
-function queueGroups(cards, decided) {
-	const live = new Set(cards.map((c) => c.key));
-	const out = [];
-	for (const g of GROUPS) {
-		const rows = cards.filter((c) => groupOf(c) === g).map((card) => ({
-			live: true,
-			card
-		}));
-		const waiting = rows.length;
-		for (const d of decided) {
-			if (d.group !== g || live.has(d.key)) continue;
-			const s = d.since > 0 ? d.since : Infinity;
-			const at = rows.findIndex((r) => {
-				const rs = r.live ? r.card.since : r.done.since;
-				return (rs > 0 ? rs : Infinity) > s;
-			});
-			const row = {
-				live: false,
-				done: d
-			};
-			if (at < 0) rows.push(row);
-			else rows.splice(at, 0, row);
-		}
-		if (rows.length) out.push({
-			group: g,
-			waiting,
-			rows
-		});
+function reconcileDeck(web, served, dismissed) {
+	if (!served) return [...web];
+	web = web.filter((w) => !neverCounted(w));
+	const copies = [];
+	const replaced = /* @__PURE__ */ new Set();
+	for (const s of served) {
+		if (OWN_COPY.has(s.kind)) continue;
+		if (web.some((w) => drawsServed(w, s))) continue;
+		if (!answerable(s)) continue;
+		for (const w of web) if (refsOf(w).includes(s.ref)) replaced.add(w.key);
+		if (dismissed?.has("card:" + s.id)) continue;
+		copies.push(servedCard(s));
 	}
-	return out;
-}
-function deviceCounts(cards) {
-	const m = /* @__PURE__ */ new Map();
-	for (const c of cards) m.set(c.device || "", (m.get(c.device || "") || 0) + 1);
-	return [...m.entries()].map(([device, n]) => ({
-		device,
-		n
-	})).sort((a, b) => a.device === "" ? -1 : b.device === "" ? 1 : a.device.localeCompare(b.device));
-}
-function deviceWord(device) {
-	return device === void 0 ? "All computers" : device || "This computer";
-}
-function DeviceFilter({ devices, device, onDevice }) {
-	const m = useMenuTrigger();
-	if (devices.length < 2 && device === void 0) return null;
-	const total = devices.reduce((a, d) => a + d.n, 0);
-	const entries = [{
-		id: "all",
-		label: "All computers",
-		shortcut: String(total),
-		onSelect: () => onDevice(void 0)
-	}, ...devices.map((d) => ({
-		id: "d:" + d.device,
-		label: deviceWord(d.device),
-		shortcut: String(d.n),
-		onSelect: () => onDevice(d.device)
-	}))];
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
-		type: "button",
-		...m.triggerProps,
-		className: btnClass("ghost", "sm") + " dc-queue-device",
-		id: "dc-queue-device",
-		title: "Show the cards of one computer",
-		children: [deviceWord(device), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
-			name: "chev-d",
-			size: 12
-		})]
-	}), m.open && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Menu, {
-		...m.menuProps,
-		label: "Which computer",
-		entries
-	})] });
-}
-function Queue({ cards, current, decided, now, full = false, onPick, yourList, onYourList, onAnswers, devices, device, onDevice }) {
-	const groups = queueGroups(cards, decided);
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("nav", {
-		className: "dc-queue-col" + (full ? " is-full" : ""),
-		id: "dc-queue-col",
-		"aria-label": QUEUE_HEAD,
-		children: [
-			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-				className: "dc-queue-head",
-				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-					className: "dc-queue-head-words",
-					children: QUEUE_HEAD
-				}), devices && onDevice && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(DeviceFilter, {
-					devices,
-					device,
-					onDevice
-				})]
-			}),
-			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("ol", {
-				className: "dc-queue",
-				id: "dc-queue",
-				children: groups.map(({ group, waiting, rows }) => [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("li", {
-					className: "dc-q-band",
-					"data-band": group,
-					children: [GROUP_WORDS[group], waiting > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
-						className: "dc-q-band-n",
-						children: [" ", waiting]
-					})]
-				}, "g:" + group), ...rows.map((r) => r.live ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("li", {
-					className: "dc-q" + (r.card.key === current ? " dc-q-now" : ""),
-					"data-tone": cardFace(r.card).tone,
-					children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
-						type: "button",
-						className: "dc-q-btn",
-						"aria-current": r.card.key === current ? "true" : void 0,
-						title: cardName(r.card, windowName) + ": " + r.card.want,
-						onClick: () => onPick(r.card),
-						children: [
-							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-								className: "dc-q-mark",
-								"aria-hidden": "true",
-								children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(DecisionIcon, {
-									family: FAMILY_OF[r.card.kind],
-									size: 14
-								})
-							}),
-							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-								className: "dc-q-name",
-								children: cardName(r.card, windowName)
-							}),
-							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-								className: "dc-q-age",
-								children: queueAge(r.card.since, now)
-							}),
-							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-								className: "dc-q-words",
-								children: r.card.want
-							})
-						]
-					})
-				}, r.card.key) : /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("li", {
-					className: "dc-q dc-q-done",
-					"data-tone": "done",
-					children: [
-						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-							className: "dc-q-mark",
-							"aria-hidden": "true",
-							children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
-								name: "check",
-								size: 14
-							})
-						}),
-						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-							className: "dc-q-name",
-							children: r.done.title ? windowName(r.done.title) : "Done"
-						}),
-						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "dc-q-age" }),
-						/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
-							className: "dc-q-words",
-							children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-								className: "sr-only",
-								children: "Answered: "
-							}), r.done.words || r.done.want || ""]
-						})
-					]
-				}, "done:" + r.done.key))])
-			}),
-			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-				className: "dc-queue-foot",
-				id: "dc-queue-foot",
-				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
-					type: "button",
-					className: btnClass("ghost", "sm") + " dc-queue-link",
-					id: "dc-yourlist-link",
-					title: "Your own to-dos and notes",
-					onClick: onYourList,
-					children: ["Your list", yourList > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
-						className: "dc-q-band-n",
-						children: [" · ", yourList]
-					})]
-				}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-					type: "button",
-					className: btnClass("ghost", "sm") + " dc-queue-link",
-					id: "dc-answers-link",
-					title: "Every answer you gave: what you said, to which session, when",
-					onClick: onAnswers,
-					children: "Your answers"
-				})]
-			})
-		]
-	});
-}
-//#endregion
-//#region src/components/decisions/GroupedList.tsx
-function rowTone(band) {
-	return band === "trouble" ? "failed" : band === "to_check" ? "done" : "attention";
-}
-function rowGlyph(glyph) {
-	return ICON_NAMES.includes(glyph) ? glyph : "k-question";
-}
-function rowName(card, nameOf = (t) => t) {
-	const t = card.session?.title || "";
-	return t ? nameOf(t) : card.subject || "Your list";
-}
-function listGroups(list, count, decided, answered = /* @__PURE__ */ new Set()) {
-	const doneBySession = new Map(decided.filter((d) => d.title).map((d) => [d.title, d]));
-	const used = /* @__PURE__ */ new Set();
-	const out = [];
-	for (const g of count.groups) {
-		const rows = [];
-		for (const card of list.cards) {
-			if (groupOfBand(card.band) !== g.id) continue;
-			if (answered.has(card.ref) || answered.has(card.id)) {
-				const d = card.session?.title ? doneBySession.get(card.session.title) : void 0;
-				if (d) used.add(d);
-				rows.push({
-					live: false,
-					card,
-					done: d || {
-						key: card.id,
-						title: card.session?.title,
-						words: "",
-						want: card.short,
-						family: "question",
-						group: g.id,
-						since: card.since
-					}
-				});
-			} else rows.push({
-				live: true,
-				card
-			});
-		}
-		for (const d of decided) {
-			if (used.has(d) || d.group !== g.id) continue;
-			const s = d.since > 0 ? d.since : Infinity;
-			const at = rows.findIndex((r) => {
-				const rs = r.live ? r.card.since : r.done.since;
-				return (rs > 0 ? rs : Infinity) > s;
-			});
-			const row = {
-				live: false,
-				done: d
-			};
-			if (at < 0) rows.push(row);
-			else rows.splice(at, 0, row);
-		}
-		if (rows.length) out.push({
-			id: g.id,
-			heading: g.heading || GROUPS$1[g.id].word,
-			count: g.count,
-			rows
-		});
-	}
-	return out;
-}
-function GroupedList({ list, count, current, decided, answered, now, full = false, onPick, yourList, onYourList, onAnswers, filter }) {
-	const groups = listGroups(list, count, decided, answered);
-	const cur = new Set(current);
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("nav", {
-		className: "dc-queue-col" + (full ? " is-full" : ""),
-		id: "dc-queue-col",
-		"aria-label": QUEUE_HEAD,
-		children: [
-			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-				className: "dc-queue-head",
-				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
-					className: "dc-queue-head-words",
-					children: [QUEUE_HEAD, /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
-						className: "dc-q-band-n",
-						id: "dc-queue-count",
-						children: [" ", count.count]
-					})]
-				}), filter]
-			}),
-			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("ol", {
-				className: "dc-queue",
-				id: "dc-queue",
-				children: groups.map(({ id, heading, count: n, rows }) => [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("li", {
-					className: "dc-q-band",
-					"data-band": id,
-					children: [heading, n > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
-						className: "dc-q-band-n",
-						children: [" ", n]
-					})]
-				}, "g:" + id), ...rows.map((r) => {
-					if (r.live) {
-						const c = r.card;
-						const now_ = cur.has(c.ref);
-						return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("li", {
-							className: "dc-q" + (now_ ? " dc-q-now" : ""),
-							"data-tone": rowTone(c.band),
-							"data-ref": c.ref,
-							children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
-								type: "button",
-								className: "dc-q-btn",
-								"aria-current": now_ ? "true" : void 0,
-								title: rowName(c, windowName) + ": " + c.headline,
-								onClick: () => onPick(c),
-								children: [
-									/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-										className: "dc-q-mark",
-										"aria-hidden": "true",
-										children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
-											name: rowGlyph(c.glyph),
-											size: 14
-										})
-									}),
-									/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-										className: "dc-q-name",
-										children: rowName(c, windowName)
-									}),
-									/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-										className: "dc-q-age",
-										children: queueAge(c.since, now)
-									}),
-									/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-										className: "dc-q-words",
-										children: c.short
-									})
-								]
-							})
-						}, c.id);
-					}
-					const name = r.done.title ? windowName(r.done.title) : r.card ? rowName(r.card, windowName) : "Done";
-					return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("li", {
-						className: "dc-q dc-q-done",
-						"data-tone": "done",
-						children: [
-							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-								className: "dc-q-mark",
-								"aria-hidden": "true",
-								children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
-									name: "check",
-									size: 14
-								})
-							}),
-							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-								className: "dc-q-name",
-								children: name
-							}),
-							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "dc-q-age" }),
-							/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
-								className: "dc-q-words",
-								children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-									className: "sr-only",
-									children: "Answered: "
-								}), r.done.words || r.done.want || r.card?.short || ""]
-							})
-						]
-					}, "done:" + (r.card?.id || r.done.key));
-				})])
-			}),
-			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-				className: "dc-queue-foot",
-				id: "dc-queue-foot",
-				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
-					type: "button",
-					className: btnClass("ghost", "sm") + " dc-queue-link",
-					id: "dc-yourlist-link",
-					title: "Your own to-dos and notes",
-					onClick: onYourList,
-					children: ["Your list", yourList > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
-						className: "dc-q-band-n",
-						children: [" · ", yourList]
-					})]
-				}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-					type: "button",
-					className: btnClass("ghost", "sm") + " dc-queue-link",
-					id: "dc-answers-link",
-					title: "Every answer you gave: what you said, to which session, what came of it, when",
-					onClick: onAnswers,
-					children: "Your answers"
-				})]
-			})
-		]
-	});
+	return [...web.filter((w) => !replaced.has(w.key)), ...copies];
 }
 //#endregion
 //#region src/components/todo/todoWords.ts
@@ -170530,14 +170652,14 @@ function useDeckSources(gone, dismissed) {
 	}, [sigs, known]);
 	const server = useOneList()?.cards;
 	return {
-		cards: (0, import_react.useMemo)(() => decisionCards({
+		cards: (0, import_react.useMemo)(() => reconcileDeck(decisionCards({
 			...base,
 			dialogs: shown,
 			reviews,
 			closed,
 			gone,
 			dismissed
-		}).concat(overlapCards(server, gone)), [
+		}).concat(overlapCards(server, gone)), server, gone), [
 			base,
 			shown,
 			reviews,
@@ -170554,7 +170676,7 @@ function useDeckSources(gone, dismissed) {
 }
 var START_WINDOW_MS = 4e3;
 var PICK_SETTLE_MS = 1500;
-function Deck({ frame, head, start, nonce, scope, windowed, mode, yourList, onPage, onDeck }) {
+function Deck({ frame, head, start, nonce, scope, windowed, mode, onPage, onDeck }) {
 	const [gone, setGone] = (0, import_react.useState)(() => /* @__PURE__ */ new Set());
 	const [dismissed, setDismissed] = (0, import_react.useState)(loadDismissed);
 	const { cards: allCards, instances, dialogs, read, sigs } = useDeckSources(gone, (0, import_react.useMemo)(() => new Set(dismissed), [dismissed]));
@@ -170565,14 +170687,14 @@ function Deck({ frame, head, start, nonce, scope, windowed, mode, yourList, onPa
 	const cards = (0, import_react.useMemo)(() => {
 		const byTitle = new Map(instances.map((i) => [i.title, i]));
 		const scoped = scope ? allCards.filter((c) => inScope(c.title, scope, byTitle)) : allCards;
-		return oneList ? serverOrder(scoped, oneList.cards, groupOf).map((x) => x.card) : stackOrder(scoped);
+		return oneList ? serverOrder(scoped, oneList.cards, groupOf$1).map((x) => x.card) : stackOrder(scoped);
 	}, [
 		allCards,
 		scope,
 		instances,
 		oneList
 	]);
-	const groupFor = (0, import_react.useCallback)((c) => (oneList ? groupOfBand(serverCardFor(c, oneList.cards)?.band || "") : null) || groupOf(c), [oneList]);
+	const groupFor = (0, import_react.useCallback)((c) => (oneList ? groupOfBand(serverCardFor(c, oneList.cards)?.band || "") : null) || groupOf$1(c), [oneList]);
 	const groupForRef = (0, import_react.useRef)(groupFor);
 	groupForRef.current = groupFor;
 	const cardAt = (target) => {
@@ -170619,6 +170741,7 @@ function Deck({ frame, head, start, nonce, scope, windowed, mode, yourList, onPa
 	const [reviving, setReviving] = (0, import_react.useState)([]);
 	const [now, setNow] = (0, import_react.useState)(() => Date.now());
 	const narrow = useUi((s) => s.narrow);
+	const sidebarHidden = useUi((s) => s.sidebarHidden);
 	const [later, setLater] = (0, import_react.useState)([]);
 	const [done, setDone] = (0, import_react.useState)(/* @__PURE__ */ new Map());
 	const [exit, setExit] = (0, import_react.useState)(null);
@@ -171211,17 +171334,19 @@ function Deck({ frame, head, start, nonce, scope, windowed, mode, yourList, onPa
 		if (t) {
 			openSession(t);
 			if (!windowed) setView("grid");
-		} else if (c.band === "yours") onPage("todo");
+		} else if (c.ref.startsWith("todo:")) onPage("todo");
 		else toast(c.headline);
 	};
 	const answeredHere = useAnsweredCards();
 	const serverRows = oneList ? oneList.cards.length : 0;
-	const queue = !narrow && (top || decided.length > 0 || serverRows > 0) && (oneList && oneCount ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(GroupedList, {
+	const closedRefs = new Set(queued.filter((c) => c.presence === "closed").flatMap((c) => refsOf(c)));
+	const queue = !narrow && !sidebarHidden && (top || decided.length > 0 || serverRows > 0) && (oneList && oneCount ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(GroupedList, {
 		list: oneList,
 		count: oneCount,
 		current: top ? refsOf(top) : [],
 		decided,
 		answered: answeredHere,
+		closed: closedRefs,
 		now,
 		full: list,
 		onPick: (sc) => {
@@ -171230,9 +171355,6 @@ function Deck({ frame, head, start, nonce, scope, windowed, mode, yourList, onPa
 			setLater((l) => l.filter((k) => k !== c.key));
 			hold(c);
 		},
-		yourList,
-		onYourList: () => onPage("todo"),
-		onAnswers: () => onPage("history"),
 		filter: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(DeviceFilter, {
 			devices,
 			device: scope?.device,
@@ -171248,9 +171370,6 @@ function Deck({ frame, head, start, nonce, scope, windowed, mode, yourList, onPa
 			setLater((l) => l.filter((k) => k !== c.key));
 			hold(c);
 		},
-		yourList,
-		onYourList: () => onPage("todo"),
-		onAnswers: () => onPage("history"),
 		devices,
 		device: scope?.device,
 		onDevice: (d) => useUi.getState().setDeckScope(d === void 0 ? null : { device: d })
@@ -171394,7 +171513,34 @@ function keysLine(face) {
 function pageOf(tab) {
 	return tab === WAITING_TAB ? "stack" : tab === "history" ? "answers" : "yours";
 }
+function viewRing(last) {
+	const k = typeof last === "string" ? { key: last } : last;
+	return k.key === "Tab" || k.key === "Escape" || !!k.altKey && k.key.length === 1;
+}
+var ringInstalled = false;
+function installViewRing() {
+	if (ringInstalled || typeof window === "undefined") return;
+	ringInstalled = true;
+	let last = { key: "" };
+	const frame = () => document.getElementById("decisions-view");
+	window.addEventListener("keydown", (e) => {
+		last = {
+			key: e.key,
+			altKey: e.altKey
+		};
+		const f = frame();
+		if (f && document.activeElement === f && !viewRing(last)) f.removeAttribute("data-ring");
+	}, true);
+	window.addEventListener("pointerdown", () => void (last = { key: "pointer" }), true);
+	document.addEventListener("focusin", (e) => {
+		const f = frame();
+		if (!f || e.target !== f) return;
+		if (viewRing(last)) f.setAttribute("data-ring", "");
+		else f.removeAttribute("data-ring");
+	}, true);
+}
 function DecisionsView({ windowed = false }) {
+	(0, import_react.useEffect)(installViewRing, []);
 	const narrow = useUi((s) => s.narrow);
 	const [mode, setModeState] = (0, import_react.useState)(() => deckMode());
 	const deckStart = useUi((s) => s.deckStart);
@@ -171539,7 +171685,6 @@ function DecisionsView({ windowed = false }) {
 	}, [windowed]);
 	const leave = windowed ? () => {} : () => setView("grid");
 	const yourListTabs = useListTabs().filter((t) => t.key !== "history");
-	const yourList = todoTally(0, useTodoBadge()).open;
 	(0, import_react.useSyncExternalStore)(subscribeHost, hostVersion, hostVersion);
 	const extOn = extensionEnabled(TODO_EXT_ID);
 	const [keysOpen, setKeysOpen] = (0, import_react.useState)(keysOpenAtStart);
@@ -171610,7 +171755,7 @@ function DecisionsView({ windowed = false }) {
 	});
 	const help = /* @__PURE__ */ (0, import_jsx_runtime.jsx)(HelpTip, {
 		id: "dc-help",
-		children: "Everything that waits on you, in one list: agents stopped until you answer, things that stopped or failed, and finished work to check. Each card has two answers and says what each will do; a Yes that sends work out of this computer has no key: you click it. One at a time or List is in the bar above. " + DECK_KEYS_HELP + " Enter presses the filled button. Your list (with Couldn’t do and Left over) and Your answers are at the foot of the queue. " + DECISIONS_PICK_HELP
+		children: "Everything that waits on you, in one list: agents stopped until you answer, things that stopped or failed, and finished work to check. Each card has two answers and says what each will do; a Yes that sends work out of this computer has no key: you click it. One at a time or All at once is in the bar above. " + DECK_KEYS_HELP + " Enter presses the filled button. Your list (with Couldn’t do and Left over) and Your answers are in the bar above. " + DECISIONS_PICK_HELP
 	});
 	const scopeLine = scope && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 		className: "dc-scope",
@@ -171769,10 +171914,7 @@ function DecisionsView({ windowed = false }) {
 			onPick: (sc) => {
 				setAwayFilter(null);
 				useUi.getState().openDecisions({ target: sc.session?.title || "" });
-			},
-			yourList,
-			onYourList: () => setTab("todo"),
-			onAnswers: () => setTab("history")
+			}
 		}) : null;
 		return frame(/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 			className: "dc-split" + (column ? "" : " no-queue"),
@@ -171799,7 +171941,6 @@ function DecisionsView({ windowed = false }) {
 		scope,
 		windowed,
 		mode,
-		yourList,
 		onPage: (p) => setTab(p),
 		onDeck
 	});
@@ -177342,6 +177483,13 @@ function App() {
 	const popped = usePoppedViews();
 	const skyOut = popped.has("sky");
 	const deckOut = popped.has("todo");
+	const narrowWin = useUi((s) => s.narrow);
+	const needsYouRail = view === "decisions" && !deckOut && !narrowWin;
+	(0, import_react.useEffect)(() => {
+		document.body.classList.toggle("needs-you-rail", needsYouRail);
+		const t = setTimeout(() => window.dispatchEvent(new Event("resize")), 60);
+		return () => clearTimeout(t);
+	}, [needsYouRail]);
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
 		/* @__PURE__ */ (0, import_jsx_runtime.jsx)(CornerStack, { slots: {
 			connection: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ConnBanner, {}),

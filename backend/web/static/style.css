@@ -6487,7 +6487,7 @@ button.assist-chip:hover {
 .past-session .past-prompt {
   min-height: 260px;
   resize: vertical;
-  font-family: ui-monospace, Menlo, Consolas, monospace;
+  font-family: var(--mono);
   font-size: 12px;
   line-height: 1.4;
 }
@@ -7412,7 +7412,7 @@ body:has(.dsp-dock) #root > main {
   border-radius: var(--r6);
   background: var(--bg);
   color: var(--text);
-  font: var(--fs-sm) / var(--lh-mono) ui-monospace, monospace;
+  font: var(--fs-sm) / var(--lh-mono) var(--mono);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   max-height: 120px;
@@ -9924,7 +9924,7 @@ body:has(#topbar):has(.mf-lower-bar) {
   cursor: default;
 }
 .rn-jump {
-  font-family: ui-monospace, Menlo, Consolas, monospace;
+  font-family: var(--mono);
   font-size: 11.5px;
   text-align: left;
   overflow-wrap: anywhere;
@@ -9940,7 +9940,7 @@ body:has(#topbar):has(.mf-lower-bar) {
   background: var(--panel);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
-  font-family: ui-monospace, Menlo, Consolas, monospace;
+  font-family: var(--mono);
   max-height: 10em;
   overflow: auto;
 }
@@ -11822,6 +11822,22 @@ body:has(#topbar):has(.mf-lower-bar) {
   text-overflow: ellipsis;
   text-align: left;
 }
+body.needs-you-rail {
+  grid-template-columns: minmax(0, 1fr);
+}
+body.needs-you-rail #sidebar,
+body.needs-you-rail .sidebar-resizer {
+  display: none;
+}
+body.needs-you-rail #decisions-view {
+  padding-left: 0;
+}
+body.needs-you-rail #decisions-view[data-tab="waiting"] > .dc-split > .dc-queue-col:not(.is-full) {
+  border-right: 1px solid var(--hair);
+}
+#decisions-view:focus-visible:not([data-ring]) {
+  outline: none;
+}
 #decisions-view {
   container: decisions / inline-size;
   min-width: 0;
@@ -11886,6 +11902,9 @@ body:has(#topbar):has(.mf-lower-bar) {
   margin-top: auto;
   --dc-pull: 0;
 }
+#decisions-view {
+  --dc-peek: 10px;
+}
 .dc-ghost {
   --dc-tone: var(--border);
   position: absolute;
@@ -11913,12 +11932,16 @@ body:has(#topbar):has(.mf-lower-bar) {
 .dc-ghost[data-family] {
   --dc-tone: var(--dc-accent);
 }
+.dc-ghost-1,
+.dc-ghost-2 {
+  transform-origin: 50% 100%;
+}
 .dc-ghost-1 {
-  transform: translateY(calc(14px * (1 - var(--dc-pull)))) scale(calc(0.95 + 0.05 * var(--dc-pull)));
+  transform: translateY(calc(var(--dc-peek) / 2 * (1 - var(--dc-pull)))) scale(calc(0.97 + 0.03 * var(--dc-pull)), 1);
   opacity: calc(0.85 + 0.15 * var(--dc-pull));
 }
 .dc-ghost-2 {
-  transform: translateY(calc(28px - 14px * var(--dc-pull))) scale(calc(0.9 + 0.05 * var(--dc-pull)));
+  transform: translateY(calc(var(--dc-peek) - var(--dc-peek) / 2 * var(--dc-pull))) scale(calc(0.94 + 0.03 * var(--dc-pull)), 1);
   opacity: calc(0.5 + 0.35 * var(--dc-pull));
 }
 .dc-stack:last-child {
@@ -11932,7 +11955,7 @@ body:has(#topbar):has(.mf-lower-bar) {
   opacity: 1;
 }
 .dc-advancing .dc-ghost-2 {
-  transform: translateY(14px) scale(0.95);
+  transform: translateY(calc(var(--dc-peek) / 2)) scale(0.97, 1);
   opacity: 0.85;
 }
 .dc-card {
@@ -13460,7 +13483,7 @@ p.dc-muted {
 }
 .dc-under {
   display: flex;
-  margin-top: 10px;
+  margin-top: calc(var(--dc-peek, 10px) + 8px);
 }
 .dc-later {
   display: inline-flex;
@@ -14130,6 +14153,7 @@ p.dc-muted {
   outline-offset: 1px;
 }
 .dcr-path {
+  font-family: var(--mono);
   flex: 0 1 auto;
   min-width: 0;
   overflow: hidden;
@@ -19906,7 +19930,7 @@ details.fl-group-waiting > summary {
   margin: 0;
   padding: 8px 10px;
   border-radius: var(--radius);
-  font-family: ui-monospace, "Cascadia Code", Menlo, Consolas, monospace;
+  font-family: var(--mono);
   font-size: 12px;
   line-height: 1.4;
   white-space: pre-wrap;
@@ -26701,7 +26725,7 @@ p.set-hint {
 .peer-invite textarea {
   width: 100%;
   box-sizing: border-box;
-  font: 12px ui-monospace, Menlo, Consolas, monospace;
+  font: 12px var(--mono);
   resize: vertical;
 }
 .peer-action > .btn-secondary,
@@ -26776,7 +26800,7 @@ p.set-hint {
   padding: 6px 8px;
   border: 1px solid var(--border);
   border-radius: var(--radius);
-  font: 11px ui-monospace, Menlo, Consolas, monospace;
+  font: 11px var(--mono);
   white-space: pre;
 }
 .peer-addr {
@@ -28271,7 +28295,7 @@ button.stagechip.bgchip.bg-stuck:focus-visible {
   max-width: 300px;
 }
 .job-menu .job-menu-cmd {
-  font-family: ui-monospace, Menlo, Consolas, monospace;
+  font-family: var(--mono);
   font-size: 11px;
   color: var(--muted);
   padding: 0 10px 4px;
@@ -28904,7 +28928,7 @@ button.stagechip.bgchip.bg-stuck:focus-visible {
   color: var(--text);
   padding-left: 16px;
   white-space: nowrap;
-  font-family: ui-monospace, Menlo, Consolas, monospace;
+  font-family: var(--mono);
   font-variant-numeric: tabular-nums;
 }
 .usage-pop-tbl td.num.wrap {
@@ -29034,7 +29058,7 @@ button.stagechip.bgchip.bg-stuck:focus-visible {
 .mem-pop-sub {
   font-size: 10px;
   opacity: 0.8;
-  font-family: ui-monospace, Menlo, Consolas, monospace;
+  font-family: var(--mono);
 }
 .mem-pop-bar {
   height: 4px;
@@ -29052,7 +29076,7 @@ button.stagechip.bgchip.bg-stuck:focus-visible {
   text-align: right;
   color: var(--text);
   white-space: nowrap;
-  font-family: ui-monospace, Menlo, Consolas, monospace;
+  font-family: var(--mono);
   font-variant-numeric: tabular-nums;
 }
 .mem-spark {
@@ -29762,7 +29786,7 @@ button.stagechip.bgchip.bg-stuck:focus-visible {
   text-overflow: ellipsis;
 }
 .flock-answer .fa-q code {
-  font-family: ui-monospace, Menlo, Consolas, monospace;
+  font-family: var(--mono);
   font-size: 10.5px;
   background: color-mix(in srgb, var(--text) 8%, transparent);
   border-radius: var(--radius-sm);
@@ -29800,7 +29824,7 @@ button.stagechip.bgchip.bg-stuck:focus-visible {
 }
 .flock-answer button:where(:not(.btn)) .k {
   color: var(--muted);
-  font-family: ui-monospace, Menlo, Consolas, monospace;
+  font-family: var(--mono);
   font-size: 9.5px;
   margin-right: 4px;
 }
@@ -30350,7 +30374,7 @@ button.stagechip.bgchip.bg-stuck:focus-visible {
   font-size: 10px;
 }
 .shortcut-row kbd {
-  font-family: ui-monospace, Menlo, Consolas, monospace;
+  font-family: var(--mono);
   font-size: 11px;
   background: var(--panel-2);
   border: 1px solid var(--border);
@@ -30691,11 +30715,14 @@ button.stagechip.bgchip.bg-stuck:focus-visible {
   flex: none;
   color: var(--muted);
   font-size: 11px;
-  font-family: ui-monospace, Menlo, Consolas, monospace;
+  font-family: var(--mono);
   white-space: nowrap;
 }
 .pane-head .acct-chip + .tok {
   margin-left: 0;
+}
+.pane-head .usage-head {
+  font-family: var(--mono);
 }
 .pane-head .acct-chip .usage-head {
   display: inline-block;
@@ -31451,7 +31478,7 @@ button.stagechip.bgchip.bg-stuck:focus-visible {
 }
 .term-cover .term-cover-error {
   max-width: 420px;
-  font-family: ui-monospace, "Cascadia Code", Menlo, Consolas, monospace;
+  font-family: var(--mono);
   overflow-wrap: anywhere;
 }
 .pane-head .act.pane-more {
@@ -31787,7 +31814,7 @@ button.stagechip.bgchip.bg-stuck:focus-visible {
   inset: 0;
   margin: 0;
   overflow: auto;
-  font-family: ui-monospace, Menlo, Consolas, monospace;
+  font-family: var(--mono);
   font-size: 12px;
   line-height: 1.45;
   tab-size: 4;
@@ -31867,7 +31894,7 @@ button.stagechip.bgchip.bg-stuck:focus-visible {
   position: sticky;
   top: 0;
   z-index: 1;
-  font-family: ui-monospace, Menlo, Consolas, monospace;
+  font-family: var(--mono);
   font-size: 12px;
   font-weight: 600;
 }
@@ -32025,7 +32052,7 @@ button.stagechip.bgchip.bg-stuck:focus-visible {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  font-family: ui-monospace, Menlo, Consolas, monospace;
+  font-family: var(--mono);
 }
 .split-diff .sd-hunk {
   padding: 3px 12px;
@@ -32115,7 +32142,7 @@ button.stagechip.bgchip.bg-stuck:focus-visible {
   --cm-green-rgb: 81, 189, 115;
   --cm-red-rgb: 222, 97, 62;
   --cm-gold-rgb: 255, 215, 0;
-  --cm-mono: ui-monospace, Menlo, Consolas, monospace;
+  --cm-mono: var(--mono);
   height: 100%;
   display: flex;
   flex-direction: column;
@@ -33521,7 +33548,7 @@ button.ct-chip:hover {
   flex: 1 1 auto;
 }
 .cm-target {
-  font-family: ui-monospace, Menlo, Consolas, monospace;
+  font-family: var(--mono);
   font-size: 11px;
   min-width: 0;
   overflow: hidden;
@@ -33568,7 +33595,7 @@ button.ct-chip:hover {
 .cm-status {
   flex: none;
   width: 12px;
-  font-family: ui-monospace, Menlo, Consolas, monospace;
+  font-family: var(--mono);
   font-weight: 700;
   color: var(--accent);
 }
@@ -33706,7 +33733,7 @@ button.ct-chip:hover {
   margin: 6px 0 2px;
   font-size: 11px;
   color: var(--muted);
-  font-family: ui-monospace, Menlo, Consolas, monospace;
+  font-family: var(--mono);
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
@@ -35030,7 +35057,7 @@ button.ct-chip:hover {
   padding: 0 4px;
   line-height: 16px;
   font-size: 11px;
-  font-family: ui-monospace, "Cascadia Code", Menlo, Consolas, monospace;
+  font-family: var(--mono);
   color: var(--muted);
   background: transparent;
   border: 1px solid transparent;
@@ -35108,7 +35135,7 @@ button.ct-chip:hover {
 }
 .hist-scroll pre {
   margin: 0;
-  font-family: ui-monospace, "Cascadia Code", Menlo, Consolas, monospace;
+  font-family: var(--mono);
   font-size: 13px;
   line-height: 1.35;
   color: var(--term-fg, var(--text));
@@ -35326,7 +35353,7 @@ button.ct-chip:hover {
   font-weight: 600;
 }
 .thread-sub .th-sha {
-  font-family: ui-monospace, Menlo, Consolas, monospace;
+  font-family: var(--mono);
   font-size: 12px;
 }
 .thread-sub .th-needs {
@@ -35504,7 +35531,7 @@ button.ct-chip:hover {
 }
 .th-w-diff {
   flex: none;
-  font-family: ui-monospace, Menlo, Consolas, monospace;
+  font-family: var(--mono);
   font-size: 11px;
   color: var(--muted);
 }
@@ -35522,7 +35549,7 @@ button.ct-chip:hover {
   flex-wrap: wrap;
 }
 .thread-root code {
-  font-family: ui-monospace, Menlo, Consolas, monospace;
+  font-family: var(--mono);
   font-size: 0.88em;
   background: color-mix(in srgb, var(--text) 8%, transparent);
   border-radius: var(--radius-sm);
@@ -35795,7 +35822,7 @@ button.ct-chip:hover {
   font-weight: 600;
 }
 .thread-root .rb-mono {
-  font-family: ui-monospace, Menlo, Consolas, monospace;
+  font-family: var(--mono);
   font-size: 12px;
 }
 .thread-root .rb-stat {
@@ -37369,7 +37396,7 @@ button.ct-chip:hover {
   color: var(--text);
 }
 .rt-ref {
-  font: 12.5px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font: 12.5px var(--mono);
   color: var(--muted);
   white-space: nowrap;
 }
@@ -37380,7 +37407,7 @@ button.ct-chip:hover {
   white-space: nowrap;
 }
 .rt-where {
-  font: 12px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font: 12px var(--mono);
   color: var(--muted);
   white-space: nowrap;
 }
@@ -37813,7 +37840,7 @@ button.ct-chip:hover {
   overflow-wrap: anywhere;
 }
 #tpl-cron {
-  font-family: ui-monospace, Menlo, Consolas, monospace;
+  font-family: var(--mono);
   min-width: 14ch;
   flex: 1 1 14ch;
   max-width: 28ch;
@@ -37934,7 +37961,7 @@ button.ct-chip:hover {
   text-overflow: ellipsis;
 }
 .nf-branch-line code {
-  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-family: var(--mono);
   font-size: 11px;
   color: var(--text);
 }
@@ -38435,7 +38462,7 @@ button.ct-chip:hover {
   border-radius: var(--radius);
   padding: 10px 12px;
   font-size: 14px;
-  font-family: ui-monospace, "Cascadia Code", Menlo, Consolas, monospace;
+  font-family: var(--mono);
 }
 .mpr-combo input:focus {
   outline: none;
@@ -38466,7 +38493,7 @@ button.ct-chip:hover {
   font-size: 13px;
   color: var(--text);
   cursor: pointer;
-  font-family: ui-monospace, "Cascadia Code", Menlo, Consolas, monospace;
+  font-family: var(--mono);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -38734,7 +38761,7 @@ button.ct-chip:hover {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  font-family: ui-monospace, Menlo, Consolas, monospace;
+  font-family: var(--mono);
 }
 .recent-sub {
   display: flex;
@@ -38745,7 +38772,7 @@ button.ct-chip:hover {
 }
 .recent-slug {
   font-size: 11px;
-  font-family: ui-monospace, Menlo, Consolas, monospace;
+  font-family: var(--mono);
 }
 .recent-when,
 .recent-size {
@@ -38812,7 +38839,7 @@ button.ct-chip:hover {
 .rzd-repo-label {
   font-weight: 700;
   font-size: 13px;
-  font-family: ui-monospace, Menlo, Consolas, monospace;
+  font-family: var(--mono);
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -38861,7 +38888,7 @@ button.ct-chip:hover {
   flex-wrap: wrap;
 }
 .rzd-zone-pattern {
-  font-family: ui-monospace, Menlo, Consolas, monospace;
+  font-family: var(--mono);
   font-size: 12px;
   color: var(--red);
   font-weight: 600;
@@ -38911,7 +38938,7 @@ button.ct-chip:hover {
 }
 .rzd-add-pattern {
   flex: 2 1 220px;
-  font-family: ui-monospace, Menlo, Consolas, monospace;
+  font-family: var(--mono);
 }
 .rzd-add-name {
   flex: 1 1 120px;
@@ -38971,7 +38998,7 @@ button.ct-chip:hover {
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  font: 11px/1.4 ui-monospace, Menlo, Consolas, monospace;
+  font: 11px/1.4 var(--mono);
   padding: 1px 6px;
   border-radius: var(--radius-sm);
   border: 1px solid var(--border);
@@ -38982,7 +39009,7 @@ button.ct-chip:hover {
 }
 .rzd-comp-input {
   flex: 1 1 200px;
-  font-family: ui-monospace, Menlo, Consolas, monospace;
+  font-family: var(--mono);
 }
 .rzd-shared {
   margin-top: 10px;
@@ -40247,7 +40274,7 @@ button.linklike {
   font-size: 10px;
   color: var(--muted);
   white-space: nowrap;
-  font-family: ui-monospace, Menlo, Consolas, monospace;
+  font-family: var(--mono);
 }
 .ctxline .ctx-add {
   color: var(--green);
@@ -40381,7 +40408,7 @@ button.linklike {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-family: ui-monospace, Menlo, Consolas, monospace;
+  font-family: var(--mono);
 }
 .pane-head .actions .nextstep.nextstep-hint {
   background: var(--panel);
@@ -40515,7 +40542,7 @@ button.linklike {
 #assistant-agent-text {
   resize: vertical;
   min-height: 260px;
-  font-family: ui-monospace, "SF Mono", Menlo, monospace;
+  font-family: var(--mono);
   font-size: 12.5px;
   line-height: 1.5;
 }
@@ -42933,7 +42960,7 @@ button.linklike {
   font-size: 11px;
 }
 .vf-runwatch-title {
-  font-family: ui-monospace, Menlo, Consolas, monospace;
+  font-family: var(--mono);
   color: var(--text);
   min-width: 0;
   overflow: hidden;
@@ -42958,7 +42985,7 @@ button.linklike {
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);
   background: var(--bg);
-  font-family: ui-monospace, Menlo, Consolas, monospace;
+  font-family: var(--mono);
   font-size: 10px;
   text-align: center;
 }
@@ -43194,7 +43221,7 @@ button.vchip:focus-visible {
   padding: 0 3px;
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);
-  font-family: ui-monospace, Menlo, Consolas, monospace;
+  font-family: var(--mono);
   font-size: 10px;
   text-align: center;
 }
@@ -43861,7 +43888,7 @@ details.sl-fix[open]>*:not(summary) {
   background: none;
   text-align: left;
   color: var(--accent);
-  font: 11px/1.4 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font: 11px/1.4 var(--mono);
   word-break: break-all;
   cursor: pointer;
 }
@@ -43879,7 +43906,7 @@ details.sl-fix[open]>*:not(summary) {
   overflow: auto;
   white-space: pre-wrap;
   word-break: break-word;
-  font: 12px/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font: 12px/1.5 var(--mono);
 }
 .syslogs-pane .pane-head .state {
   display: inline;
@@ -43903,7 +43930,7 @@ details.sl-fix[open]>*:not(summary) {
   word-break: break-word;
   background: var(--bg);
   color: var(--text);
-  font: 12px/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font: 12px/1.5 var(--mono);
 }
 }
 @layer components{
@@ -48239,7 +48266,7 @@ body:has(.modal:not(.hidden), [role="dialog"], [role="menu"], [role="listbox"], 
 }
 .peer-joint-contract,
 .peer-contract-editor textarea {
-  font: 12px ui-monospace, Menlo, Consolas, monospace;
+  font: 12px var(--mono);
 }
 .peer-row {
   display: flex;
@@ -48344,11 +48371,11 @@ body:has(.modal:not(.hidden), [role="dialog"], [role="menu"], [role="listbox"], 
   padding: 6px 8px;
   border-radius: var(--radius-sm);
   background: var(--panel-2);
-  font: 11.5px ui-monospace, Menlo, Consolas, monospace;
+  font: 11.5px var(--mono);
   white-space: pre-wrap;
 }
 .peer-md code {
-  font: 11.5px ui-monospace, Menlo, Consolas, monospace;
+  font: 11.5px var(--mono);
 }
 .peer-joint-preview > summary {
   cursor: pointer;
@@ -48378,7 +48405,7 @@ body:has(.modal:not(.hidden), [role="dialog"], [role="menu"], [role="listbox"], 
   border: 1px solid var(--border);
   border-radius: var(--radius);
   background: var(--panel-2);
-  font: 11.5px/1.5 ui-monospace, Menlo, Consolas, monospace;
+  font: 11.5px/1.5 var(--mono);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
@@ -49907,6 +49934,11 @@ span.acct-grip {
   color: var(--muted);
   font-size: var(--fs-sm);
   white-space: nowrap;
+}
+.set-page .ui-row:not(.notif-mx-row) > .ui-row-ctl:not(:has(> .set-row-more, > .btn-icon:last-child, > .mf-tip-host:last-child > .btn-icon))::after {
+  content: "";
+  flex: none;
+  width: var(--button-h-sm);
 }
 .kb-keys {
   display: inline-flex;
