@@ -230,6 +230,7 @@ LOUD_EVERY = 30.0
 #: (``careful``) needs it on any kind.
 FACE_ID_KINDS = frozenset({"k-permission", "k-ship"})
 #: The longest headline, Look at line and session name a note carries.
+YES_MAX = 40
 HEADLINE_MAX = 300
 LOOK_MAX = 200
 NAME_MAX = 80
@@ -274,7 +275,7 @@ def note_card(card: dict, *, answer_only: bool, computer: str) -> Dict[str, Any]
     yes = card.get("yes") if isinstance(card.get("yes"), dict) else {}
     no = card.get("no") if isinstance(card.get("no"), dict) else {}
     if yes_op:
-        out["yes"] = _cut(yes.get("label") or "Yes", 40)
+        out["yes"] = _yes_label(card)
         out["outward"] = bool(yes.get("outward"))
         out["careful"] = bool(yes.get("careful"))
         out["face_id"] = bool(
@@ -286,6 +287,18 @@ def note_card(card: dict, *, answer_only: bool, computer: str) -> Dict[str, Any]
         # (routes/decisions.py), so it must not ask for one.
         out["no_note"] = bool(no.get("note_required")) and not answer_only
     return out
+
+
+def _yes_label(card: dict) -> str:
+    """The Yes button's words. A check card's say how far the work goes, last
+    step last ("Looks good: commit, push, open PR, merge when green"): too
+    long for the button, they are cut to the last step, never at it."""
+    yes = card.get("yes") or {}
+    label = " ".join(str(yes.get("label") or "Yes").split())
+    word, colon, steps = label.partition(": ")
+    if len(label) > YES_MAX and colon and card.get("kind") == "review":
+        label = "%s: %s" % (word, steps.rsplit(", ", 1)[-1])
+    return _cut(label, YES_MAX)
 
 
 def _live_cards() -> Tuple[List[dict], List[str]]:
@@ -585,6 +598,12 @@ class AppChannel:
         if cards is None:
             got = self._cards()
             cards, gaps = got if isinstance(got, tuple) else (got, ())
+            # Switched while the list was being read: as it is now, so a card
+            # that opened after switching on is not noted as from before it.
+            on = self.sender.is_on()
+            noting = not on and self.sender.records()
+            if not (on or noting):
+                return 0
         gaps = [str(g) for g in gaps or ()]
         whole = not gaps
         presence = self._clock()

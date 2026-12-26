@@ -20,10 +20,10 @@ hash of what the ask is (core.decisions ``_card_id``), and most kinds put the
 moment it was asked in that key, but some keep one id for the next question
 on the same thing (a route stop that parks on you again after a fix,
 ``stop:<flight>:<step>``; a route paused at the same halt point; a pushed
-branch that is ready for a PR again, ``pr:<title>@<branch>``; a branch that
-moved by the same number of commits). So the id a phone holds is
+branch that is ready for a PR again, ``pr:<title>@<branch>``). So the id a phone holds is
 :func:`answer_id`: the card's id, a dot, and 8 hex of what the person was
-shown (when it was asked, its headline, what Yes and No do). A new question,
+shown (when it was asked, but for :data:`SINCE_IS_ACTIVITY`; its headline;
+what Yes and No do). A new question,
 or a Yes that now does something else, changes it, and the answer is 404
 ``gone``: nothing is done. The part before the dot is the card's own id (the
 Needs you deep link, ``#needs-you/<card id>``).
@@ -123,12 +123,22 @@ def card_id_of(any_id: str) -> str:
     return str(any_id or "").split(".", 1)[0]
 
 
+#: Kinds that stay listed while the agent works and whose ``since`` is only the
+#: session's last start or stop: it changes twice a turn with nothing asked
+#: anew. What they are about is in the card's own id (the commit the checks ran
+#: on, the budget, how far the branch is behind), so their ``since`` is left
+#: out of :func:`answer_id`; with it, each turn would ring the phone again.
+SINCE_IS_ACTIVITY = frozenset({"branch_moved", "budget", "pr_checks"})
+
+
 def _shown(card: dict) -> str:
     yes = card.get("yes") if isinstance(card.get("yes"), dict) else {}
     no = card.get("no") if isinstance(card.get("no"), dict) else {}
     try:
         since = "%.3f" % float(card.get("since") or 0.0)
     except (TypeError, ValueError):
+        since = ""
+    if card.get("kind") in SINCE_IS_ACTIVITY:
         since = ""
     return "\x1f".join(
         str(x)

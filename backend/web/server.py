@@ -2600,6 +2600,7 @@ _SNAPSHOT_PROBE_KEYS = (
     "pr_merged",
     "failed_step",
     "failed_hook",
+    "failed_at",
     "merge_state",
     "tokens",
     "tokens_in",

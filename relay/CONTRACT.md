@@ -86,8 +86,9 @@ name what last changed in version 1.
     `410` holds that phone's pushes until the phone's word or a `202`; `502`
     drops only that push; `404 no_activity` stops updating that Live
     Activity (it does not mean the phone is not set up); `429` drops the push and
-    sends nothing more to that pairing until `Retry-After` passes; `408`, `503` drop
-    the push; `400`, `401`, `413` are bugs, never retried (reference:
+    sends nothing more to that pairing until `Retry-After` passes (a computer may
+    end that pause after an hour, so a wrong clock or answer never silences a phone
+    for long); `408`, `503` drop the push; `400`, `401`, `413` are bugs, never retried (reference:
     `client.Answer`). When the phone says "no push" for a pairing (§2.7), delete
     that pairing's push key, lock key and sender token.
   - **T-157 (phone, and T-155/T-158 where they open notes)**: derive with the push

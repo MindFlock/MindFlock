@@ -704,3 +704,78 @@ def test_a_card_back_before_its_clear_went_is_on_the_phone_again_with_no_call():
     assert rig.sent() == []
     rec = pp.get("p1")
     assert rec.clears == {} and rec.cards == {c["id"]: CA.answer_id(c)}
+
+
+# --- a turn of the agent is not a new question --------------------------------------
+
+
+_STAYS_LISTED = {
+    "budget": {"budget": {"locked": True, "cost": 12.0, "limit": 10.0}},
+    "branch_moved": {"branch": "me/api", "behind": 3},
+    "pr_checks": {"merge_state": {"checks": "failed", "number": 7, "head": "abc"}},
+    "checks": {"stage": "interrupt", "failed_step": "ruff", "failed_at": 1000.0},
+}
+
+
+@pytest.mark.parametrize("kind", sorted(_STAYS_LISTED))
+def test_a_card_that_stays_while_the_agent_works_rings_once(kind):
+    """These cards stay listed while the agent works. Its start and its stop
+    move ``activity_since``, not the question: one push, no clear, and an off
+    period with a turn in it takes nothing off the phone."""
+    rig = Rig(phones=("p1",))
+    now = rig.sender.clock()
+
+    def built(i):
+        row = _row(
+            "api",
+            activity="working" if i % 2 else "idle",
+            activity_since=now + i,
+            **_STAYS_LISTED[kind],
+        )
+        (c,) = [c for c in D.build([row], [], now=now) if c["kind"] == kind]
+        return c
+
+    first = built(0)
+    rig.cards = [first]
+    rig.look()
+    assert [m["kind"] for _, m in rig.sent()] == [CA.relay_kind(first)]
+    for i in range(1, 11):
+        rig.switch.on = i not in (5, 6)
+        rig.mono.t += 60
+        rig.cards = [built(i)]
+        rig.look()
+        assert CA.answer_id(rig.cards[0]) == CA.answer_id(first)
+    assert rig.sent() == []
+    assert list(pp.get("p1").cards.values()) == [CA.answer_id(first)]
+
+
+def test_switched_on_while_the_list_is_read_loses_no_card():
+    """A card in a list that was still being read when the switch went on is
+    not from before it."""
+    rig = Rig(phones=("p1",))
+    rig.switch.on = False
+    c = card(1)
+
+    def reading():
+        rig.switch.on = True
+        return [c], []
+
+    rig.channel._cards = reading
+    rig.look()
+    assert [m["card"]["id"] for _, m in rig.sent()] == [CA.answer_id(c)]
+
+
+def test_the_yes_button_never_loses_how_far_the_work_goes():
+    from backend.web.core import carry
+
+    for word in ("Looks good", "Looks great", "Ship it"):
+        for failed in (False, True):
+            for far, steps in carry.FAR_WORDS.items():
+                label = carry.label(far, word, failed)
+                c = dict(card(1, kind="review"), yes={"label": label, "op": "yes"})
+                shown = NA._yes_label(c)
+                assert len(shown) <= NA.YES_MAX and "…" not in shown, label
+                assert shown.endswith(steps.rsplit(", ", 1)[-1]), label
+    # Another card's own words are cut as before.
+    c = dict(card(1), yes={"label": "Run: " + "a, " * 30, "op": "yes"})
+    assert NA._yes_label(c).endswith("…")
