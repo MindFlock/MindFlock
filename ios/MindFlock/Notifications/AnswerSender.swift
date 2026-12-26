@@ -107,6 +107,11 @@ enum AnswerOutcome: Equatable {
     static func olderComputer(_ name: String) -> String {
         "\(name) can't take answers from a notification yet: update MindFlock on it. Your answer was not sent."
     }
+    /// 503 `busy`, also after the one try again: the computer could not read
+    /// all its cards, so it did nothing. Tapping the notification opens the card.
+    static func busy(_ name: String) -> String {
+        "\(name) couldn't check this question just now, so nothing was done. Tap to answer it in MindFlock."
+    }
     static func refused(_ name: String, _ why: String?) -> String {
         let reason = why.map { ": \($0.hasSuffix(".") ? String($0.dropLast()) : $0)" } ?? ""
         return "\(name) didn't take this answer\(reason). Your answer was not sent."
@@ -136,6 +141,14 @@ final class AnswerSender {
     /// time iOS gives an action (spike 2: plan for under 30 s).
     var helloTimeout: TimeInterval = 5
     var answerTimeout: TimeInterval = 15
+    /// All an answer may take, a try again after `busy` included: under the
+    /// time iOS gives an action (spike 2: about 30 s).
+    var budget: TimeInterval = 27
+    /// The shortest a try again may wait for its answer; with less time left
+    /// there is no try again.
+    var shortestTry: TimeInterval = 5
+    /// Waits before the try again (tests pass one that only records).
+    var sleep: (TimeInterval) async -> Void = { s in try? await Task.sleep(nanoseconds: UInt64(s * 1_000_000_000)) }
 
     struct Entry: Codable, Equatable {
         enum State: String, Codable { case sending, sent, unknown }
@@ -184,22 +197,59 @@ final class AnswerSender {
     }
 
     private func send(_ a: NotificationAnswer) async -> AnswerOutcome {
+        let started = clock()
         guard let c = store.all().first(where: { $0.id == a.pairing }) else {
             return .notSent(AnswerOutcome.couldNotReach(a.computerName))
         }
         guard let secrets = store.secrets(for: c.id) else { return .notSent(AnswerOutcome.noSignIn(c.name)) }
         guard let origin = await provenOrigin(c) else { return .notSent(AnswerOutcome.couldNotReach(c.name)) }
         guard let url = origin.url(path: Self.path) else { return .notSent(AnswerOutcome.couldNotReach(c.name)) }
-        let answer: PairClient.Answer
-        do {
-            answer = try await client.call("POST", url, json: Self.body(a), bearer: secrets.credential,
-                                           timeout: answerTimeout, sayNoReply: true)
-        } catch PairClient.Failure.noReply {
-            return .unknown(AnswerOutcome.noWordBack(c.name))
-        } catch {
-            return .notSent(AnswerOutcome.couldNotReach(c.name))
+        func post(_ timeout: TimeInterval) async -> Posted {
+            do {
+                return .answer(try await client.call("POST", url, json: Self.body(a), bearer: secrets.credential,
+                                                     timeout: timeout, sayNoReply: true))
+            } catch PairClient.Failure.noReply {
+                return .ended(.unknown(AnswerOutcome.noWordBack(c.name)))
+            } catch {
+                return .ended(.notSent(AnswerOutcome.couldNotReach(c.name)))
+            }
+        }
+        var answer: PairClient.Answer
+        switch await post(answerTimeout) {
+        case .answer(let got): answer = got
+        case .ended(let outcome): return outcome
+        }
+        // 503 `busy`: nothing was done. Once more after the computer's wait,
+        // when that wait and a try still fit in the time iOS gives.
+        if Self.isBusy(answer) {
+            let wait = Self.retryAfter(answer)
+            let left = budget - clock().timeIntervalSince(started) - wait
+            guard left >= shortestTry else { return .notSent(AnswerOutcome.busy(c.name)) }
+            await sleep(wait)
+            switch await post(min(answerTimeout, left)) {
+            case .answer(let got): answer = got
+            // The try again got no word back: it may have been done.
+            case .ended(let outcome): return outcome
+            }
         }
         return Self.outcome(answer, a, name: c.name)
+    }
+
+    /// One POST: the computer's answer, or what came of a call that got none.
+    private enum Posted {
+        case answer(PairClient.Answer)
+        case ended(AnswerOutcome)
+    }
+
+    static func isBusy(_ a: PairClient.Answer) -> Bool {
+        a.status == 503 && ((a.json?["code"] as? String) ?? a.error) == "busy"
+    }
+
+    /// The computer's `Retry-After` in seconds (5 when missing or unreadable,
+    /// as the computer sends it), never under 1.
+    static func retryAfter(_ a: PairClient.Answer) -> TimeInterval {
+        let s = a.headers["retry-after"].flatMap { Double($0.trimmingCharacters(in: .whitespaces)) } ?? 5
+        return max(1, s)
     }
 
     /// The one route an answer from a notification goes to.
@@ -227,6 +277,7 @@ final class AnswerSender {
         case (403, "not_a_phone"): return .notSent(AnswerOutcome.notAPhone(name))
         case (404, "gone"): return .notSent(AnswerOutcome.gone(name))
         case (409, "kind"): return .notSent(AnswerOutcome.changedKind(name))
+        case (503, "busy"): return .notSent(AnswerOutcome.busy(name))
         case (404, nil), (405, _):
             // No such route: a computer older than this one. Never another route.
             return .notSent(AnswerOutcome.olderComputer(name))

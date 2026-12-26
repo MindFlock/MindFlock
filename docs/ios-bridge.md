@@ -103,6 +103,18 @@ it.
 | `unreachable` | `follow`, `unfollow`: the computer could not be reached over a proven address; nothing changed |
 | `signed_out` | `follow`, `unfollow`: the computer signed this iPhone out (401 `signed_out`) |
 | `not_taken` | `follow`, `unfollow`: the computer answered, but not with a follow it took (another status, or no `activity_id`) |
+| `elsewhere` | `follow`: another MindFlock server on that computer sends the notifications (409 `elsewhere`) |
+| `no_push` | `follow`: this iPhone was paired without notifications (409 `no_push`) |
+| `push_off` | `follow`: the computer's switch for the app's notifications is off (409 `push_off`) |
+| `no_start_address` | `follow`: the relay has no Lock Screen start address of this iPhone yet (409 `no_start_address`) |
+| `rate_limited` | `follow`: 429 |
+| `relay` | `follow`: the relay could not be reached or refused the start (502 `relay`) |
+| `busy` | `follow`, `unfollow`: 503 `busy`, also after one try again after its `Retry-After` (at most 10 s); nothing changed |
+
+A refused `follow` or `unfollow` also carries `message`: one plain sentence
+for the person, naming the computer ("This iPhone already follows 8
+sessions on ethan-laptop. Stop following one first."), for the page to show
+as it is.
 | `refused` | (a rejection, not a reply) the message did not come from the main frame of the computer showing |
 
 ### Events
@@ -317,6 +329,7 @@ notification then says:
 | `200` `{"ok": true, "outcome"}` | the `outcome`, else "Sent to ethan-laptop: All good" |
 | no connection | "Couldn't reach ethan-laptop. Your answer was not sent." |
 | a timeout or a cut connection after sending, a `5xx` | that it can't tell whether the answer arrived; it is not sent again |
+| `503` `busy` | nothing was done: asked once more after its `Retry-After` (5 s when missing) when that wait and a try still fit in the time iOS gives an action (27 s in all); else, or busy again, "ethan-laptop couldn't check this question just now, so nothing was done. Tap to answer it in MindFlock." (a tap opens the card) |
 | `400` `note_required` | the computer needs a note: answer it in the app |
 | `400` `not_plain` | the question needs more than a button: open it in the app |
 | `400` `bad_request` | the computer's `error`, and that the answer was not sent |
@@ -333,7 +346,13 @@ message): the app reads `id` (required), `session.title`,
 (`{label, op, note_required}`), `outward` and `careful` (on the card or its
 `yes`) and `choice`; and from the message, `badge` and `thread`. A string
 may stand in for any `{text}`/`{title}`/`{name}` object. A card with three
-or more choices opens the app instead of offering buttons. Yes asks for
+or more choices opens the app instead of offering buttons. `quiet: true`
+in the message shows the card without a sound or vibration and removes a
+delivered notification of the same card from the same computer (its answer
+id or its card id). The test notification (`k-followup`, the card's `test:
+true` and an empty `id`) shows its headline with no buttons; a tap opens the
+app on that computer. An empty `id` on any other card shows only "An agent
+needs you". Yes asks for
 Face ID (the phone's passcode) first on `k-permission`, `k-ship` and any
 `outward` or `careful` card. No is a text reply when the card's No needs a
 note. A note that does not open shows only "An agent needs you".

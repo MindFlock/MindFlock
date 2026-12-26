@@ -27,8 +27,11 @@ final class NotificationService: UNNotificationServiceExtension {
         if NoteOpener.keepCount(opened) { WidgetCenter.shared.reloadAllTimelines() }
         Task {
             await NoteCategories.ensure(opened.content)
+            // A quiet note (§3.3) takes the place of the same card's
+            // notification, with no sound and so no vibration.
+            if opened.content.quiet { await NoteCategories.removeReplaced(by: opened.content) }
             let shown = UNMutableNotificationContent()
-            shown.sound = request.content.sound
+            shown.sound = opened.content.quiet ? nil : request.content.sound
             NoteCategories.apply(opened.content, to: shown)
             self.finish(shown)
         }
