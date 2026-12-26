@@ -109,7 +109,7 @@ async def test_member_routes_401_with_id_and_epoch(world):
             )
             assert r.status_code == 401
             assert r.json() == {
-                "error": "not one of this device's devices",
+                "error": "not one of your computers",
                 "id": fid,
                 "epoch": 1,
                 "kfp": fleet.key_fp(fleet.fleet_key()),
@@ -235,7 +235,7 @@ async def test_the_joiner_becomes_a_member_when_it_announces(world, events):
         for e in events
         if e["event"] == "device.joined" and e["data"].get("via") is None
     ]
-    assert joined == ["Rig joined your devices"]  # from laptop's merge
+    assert joined == ["Rig joined your computers"]  # from laptop's merge
     with world.on("laptop"):
         assert fleet.is_member("rig")
 
@@ -548,7 +548,7 @@ def test_auth_token_is_not_handed_to_a_fleet_key_caller(monkeypatch, tmp_path):
         "/api/settings/auth-token", headers={"Authorization": "Bearer " + key}
     )
     assert r.status_code == 200
-    assert r.json()["token"] is None and "devices' key" in r.json()["reason"]
+    assert r.json()["token"] is None and "computers' key" in r.json()["reason"]
     r = remote_ip.get(
         "/api/settings/auth-token",
         headers={"Authorization": "Bearer own-token-0123456789abcdef"},
@@ -586,7 +586,7 @@ def test_fleet_key_passes_the_remote_control_gate(monkeypatch, tmp_path):
     other = {"Authorization": "Bearer something-else", "X-MindFlock-Remote": "rig"}
     r = c.get("/api/instances", headers=other)
     assert r.status_code == 403
-    assert r.json()["error"] == "remote control is disabled on this device"
+    assert r.json()["error"] == "remote control is disabled on this computer"
     # … except on a member route, which answers for itself — the fleet-aware
     # 401, so a member on an OLD key learns this device's epoch (round 2 [5]).
     r = c.get("/api/fleet/roster", headers=other)
@@ -606,7 +606,7 @@ def test_disconnect_on_a_member_is_409(monkeypatch, tmp_path):
     r = c.post("/api/devices/rig/disconnect")
     assert r.status_code == 409
     assert r.json()["error"] == (
-        "Rig is one of your devices — remove it in Settings → Your devices"
+        "Rig is one of your computers — remove it in Settings → Your computers"
     )
     assert remote.token_for("rig") == "pasted-token-0123456789"
 
@@ -864,7 +864,7 @@ def test_a_relayed_own_token_on_a_member_route_obeys_the_toggle(monkeypatch, tmp
     }
     r = c.get("/api/settings/sync/export", headers=hdr)
     assert r.status_code == 403
-    assert r.json()["error"] == "remote control is disabled on this device"
+    assert r.json()["error"] == "remote control is disabled on this computer"
 
 
 def test_a_member_whose_gate_hides_its_epoch_is_tried_with_kept_keys(
@@ -924,7 +924,7 @@ async def test_two_removals_apart_are_a_key_conflict_one_side_rejoins(world):
             peer = fleet._PEERS[other]
             assert peer["conflict"] is True
             assert peer["error"] == (
-                "has a different key for your devices — rejoin one from the other"
+                "has a different key for your computers — rejoin one from the other"
             )
             assert fleet.peer_on_other_epoch(other)  # no fleet key sent to it
             assert fleet.prev_key(1)  # not pruned because of it

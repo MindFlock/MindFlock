@@ -397,7 +397,7 @@ def health(*, fresh: bool = False, now: Optional[_dt.datetime] = None) -> dict:
                     "wsl_windows_only",
                     "warn",
                     "Tailscale is on Windows, but MindFlock runs inside WSL, so "
-                    "your other devices can't reach it yet. Also run Tailscale "
+                    "your other computers can't reach it yet. Also run Tailscale "
                     "inside WSL (needs systemd on in /etc/wsl.conf); it shows up "
                     "as its own device next to the Windows one.",
                     fix=wsl_fix(),
@@ -499,7 +499,7 @@ def health(*, fresh: bool = False, now: Optional[_dt.datetime] = None) -> dict:
             _issue(
                 "sign_in",
                 "warn",
-                "Tailscale isn't signed in on this device."
+                "Tailscale isn't signed in on this computer."
                 + (" Open the sign-in link to finish." if out["auth_url"] else ""),
                 # Linux won't let a non-root user sign in until it is the
                 # operator; this one command does both.
@@ -521,7 +521,7 @@ def health(*, fresh: bool = False, now: Optional[_dt.datetime] = None) -> dict:
             _issue(
                 "stopped",
                 "warn",
-                "Tailscale is signed in but turned off on this device.",
+                "Tailscale is signed in but turned off on this computer.",
                 fix="tailscale up",
             )
         )
@@ -541,10 +541,10 @@ def health(*, fresh: bool = False, now: Optional[_dt.datetime] = None) -> dict:
             )
         )
         msg = (
-            "This device's Tailscale key %s; when it does, the device drops off "
-            "your tailnet (and Your devices, and the shared link). In the admin "
+            "This computer's Tailscale key %s; when it does, the computer drops off "
+            "your tailnet (and Your computers, and the shared link). In the admin "
             "console's Machines page open %s → ⋯ → Disable key expiry."
-            % (when, out["device"]["dns"] or out["device"]["name"] or "this device")
+            % (when, out["device"]["dns"] or out["device"]["name"] or "this computer")
         )
         if tags:
             # Tagging in the console after sign-in keeps the expiry; only a
@@ -571,7 +571,7 @@ def health(*, fresh: bool = False, now: Optional[_dt.datetime] = None) -> dict:
                 "magicdns_off",
                 "info",
                 "MagicDNS is off for your tailnet, so phone links use this "
-                "device's IP and the shared link can't work. Turn it on in the "
+                "computer's IP and the shared link can't work. Turn it on in the "
                 "admin console's DNS page.",
                 docs=ADMIN_DNS,
             )

@@ -645,7 +645,7 @@ def test_mobile_device_picker_lists_only_startable_devices():
         'newDeviceRow.classList.toggle("hidden", !newDevices.length && !autoActive);'
         in render
     )
-    assert '" (this device)"' in render
+    assert '" (this computer)"' in render
     # Hostnames come off the network: text, never markup.
     assert "o.textContent = deviceLabel(" in render
     # A pick that went offline falls back to this device.

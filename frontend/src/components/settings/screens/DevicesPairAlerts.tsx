@@ -46,7 +46,7 @@ export function DevicesPairAlerts({ pairing, reload }: { pairing?: FleetPairing;
         const missed = out.missed?.length || 0;
         return (
           "Key changed" +
-          (n ? " on " + n + (n === 1 ? " other device" : " other devices") : "") +
+          (n ? " on " + n + (n === 1 ? " other computer" : " other computers") : "") +
           (missed ? " — " + missed + " offline take it when they're next seen" : "")
         );
       }
@@ -88,8 +88,8 @@ export function DevicesPairAlerts({ pairing, reload }: { pairing?: FleetPairing;
           {ask && (
             <InlineConfirm
               id="devices-pair-change-key-confirm"
-              title="Change your devices' key now?"
-              body="Every device gets a new key and new access tokens, so whoever used the code is locked out. A phone signs in again with the QR in Your phone; a device that's offline takes the new key when it's next seen."
+              title="Change your computers' key now?"
+              body="Every computer gets a new key and new access tokens, so whoever used the code is locked out. A phone signs in again with the QR in Your phone; a computer that's offline takes the new key when it's next seen."
               confirmLabel={busy === "key" ? "Changing…" : "Change key"}
               busy={busy === "key"}
               onConfirm={() => void changeKey()}
@@ -102,7 +102,7 @@ export function DevicesPairAlerts({ pairing, reload }: { pairing?: FleetPairing;
         <div className="devices-note" id="devices-pair-pending" role="status">
           {pending.map((p) => (
             <p key={p.device} data-pending={p.device}>
-              {(p.host || p.device) + " is pairing now — not one of your devices until it confirms."}
+              {(p.host || p.device) + " is pairing now — not one of your computers until it confirms."}
             </p>
           ))}
         </div>

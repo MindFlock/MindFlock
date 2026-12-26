@@ -1272,7 +1272,7 @@ def check_tailscale() -> Check:
             "tailscale",
             "warn" if wanted else "info",
             (
-                "not found (needed for phone access and Your devices)"
+                "not found (needed for phone access and Your computers)"
                 if wanted
                 else "not found (optional — only needed for phone/tailnet access)"
             ),
@@ -1327,7 +1327,7 @@ def check_tailnet_mtu() -> Optional[Check]:
         label,
         "warn",
         "%s MTU %d over %s MTU %d leaves no room for Tailscale's headers, so "
-        "large responses to other devices are dropped. %s; other tailnet "
+        "large responses to other computers are dropped. %s; other tailnet "
         "traffic from this machine still stalls."
         % (p.tunnel_if, p.tunnel_mtu, p.underlay_if, p.underlay_mtu, ours),
         fix=(
@@ -1491,7 +1491,7 @@ def check_cloudflared() -> Check:
     cmd, pkg = _cloudflared_install()
     if anywhere and relay != "cloudflare":
         detail = (
-            "not found — Reach my devices from anywhere is on, but this "
+            "not found — Reach my computers from anywhere is on, but this "
             "computer can't open its private tunnel until it's installed"
         )
     elif relay == "cloudflare":
@@ -1543,7 +1543,7 @@ def check_devices_anywhere() -> Optional[Check]:
     from backend.peer.tunnel import find_cloudflared
     from backend.web.core import devices_anywhere as _anywhere
 
-    label = "Reach my devices from anywhere"
+    label = "Reach my computers from anywhere"
     have_cf = bool(find_cloudflared(os.environ.get("MINDFLOCK_CLOUDFLARED", "")))
     snap = _anywhere.last_status()
     fresh = bool(snap) and _time.time() - float(snap.get("at") or 0) < 120
@@ -1567,7 +1567,7 @@ def check_devices_anywhere() -> Optional[Check]:
         parts.append(
             "record %s" % ("published" if snap.get("published_at") else "not published")
         )
-        parts.append("%d other device(s) found" % int(snap.get("found") or 0))
+        parts.append("%d other computer(s) found" % int(snap.get("found") or 0))
     else:
         parts.append("the server isn't running (or hasn't reported yet)")
     detail = " · ".join(parts)

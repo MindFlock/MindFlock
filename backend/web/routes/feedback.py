@@ -43,7 +43,7 @@ def _refusal(request: Optional[Request]) -> Optional[JSONResponse]:
         )
     if _remote.from_remote(request):
         return JSONResponse(
-            {"error": "send feedback from the device you are on"}, status_code=403
+            {"error": "send feedback from the computer you are on"}, status_code=403
         )
     return None
 

@@ -257,7 +257,7 @@ This respects the existing guards and does not duplicate them:
   room for other work (nothing was stopped)"*. Its menu and the card offer
   **Give it full speed**.
 * **Settings → General → Cost, restarts, memory and sleep → This computer:** *"Make room for new
-  work when the CPU is busy"* (`general.fair_share`, per device, unset = on),
+  work when the CPU is busy"* (`general.fair_share`, per computer, unset = on),
   with the never-slowed sessions listed, each with *allow*.
 * **Every decision is logged** with a one-sentence reason:
   `logs/scheduler.jsonl`, `GET /api/scheduler/decisions`.
@@ -461,8 +461,8 @@ config holds, and the bearer token every session carries gets 403 there.
 That stops accidents and a prompt-injected tool call; agents run as the same
 user, so a determined local process could still read the token (see
 [mcp.md](mcp.md)). The
-`/api/self/*` routes are the owner's on this device: on no guest link's
-allow-list, not relayed by the device forwarder, and their changes refused
+`/api/self/*` routes are the owner's on this computer: on no guest link's
+allow-list, not relayed from another of your computers, and their changes refused
 when another MindFlock relays them; guests never get the restarted notice.
 Reads (`GET /api/self/memory`, `mindflock doctor`) only measure.
 
@@ -471,10 +471,10 @@ shared server that balloons and checks that the watch restarts it, and
 `tests/e2e/test_idle_size.py` fails when a sealed server's idle size passes
 three times the recorded 125 MB.
 
-## 4. The placement seam (with device placement)
+## 4. The placement seam (with placement across computers)
 
-Device placement (`backend/web/core/placement*.py`, its own branch) farms
-sessions out to the owner's other devices. The scheduler owns **one
+Placement across computers (`backend/web/core/placement*.py`, its own branch) farms
+sessions out to the owner's other computers. The scheduler owns **one
 machine** and placement owns the **choice of machine**. The contract:
 
 * **Headroom.** `fair_share.headroom()` and `GET /api/scheduler/headroom`
@@ -483,7 +483,7 @@ machine** and placement owns the **choice of machine**. The contract:
   (`level`, `free_mb`, `reserve_mb`, `available_mb`),
   `room_for` (the launch gate's measured room) and the `heavy` sessions
   `{title, cpu_pct, rss_mb, background, turn_idle, …}`. Placement embeds it
-  in each device's capability report.
+  in each computer's capability report.
 * **"Where?"** When an automatic start of a **new** session (`creates`)
   would *queue here* for lack of room, `launch_gate.gate_auto` asks
   `fair_share.ask_placement(task)`. That calls
@@ -503,10 +503,10 @@ machine** and placement owns the **choice of machine**. The contract:
   nobody is typing into are offered to `placement.offer_offload(candidates)`,
   at most once a minute. Pinned and full-speed sessions are never offered.
   **The scheduler never moves anything.** Placement decides and moves.
-* Placement (docs/placement.md) owns where work runs across devices:
+* Placement (docs/placement.md) owns where work runs across computers:
   gate_auto asks placement.where() before queueing an automatic start;
   offload candidates go to placement.offer_offload(), which proposes or
-  performs a live handoff to another device (turn boundary, branch+patch,
+  performs a live handoff to another computer (turn boundary, branch+patch,
   verified by tree hash, rollback on failure).
 * **One decision log.** `fair_share.log_decision(source, action, title,
   reason, **extra)` → `<config dir>/logs/scheduler.jsonl`. Placement logs

@@ -24,7 +24,7 @@ export const PRIVACY_LINE =
 
 /** Who may open MindFlock in a browser, in words, for a stored serve mode. */
 export function serveWords(mode: unknown): string {
-  return String(mode || "").toLowerCase() === "tailscale" ? "Your devices, over Tailscale" : "Only this computer";
+  return String(mode || "").toLowerCase() === "tailscale" ? "Your computers, over Tailscale" : "Only this computer";
 }
 
 const AUTH_TOKEN_MASK = "••••••••••••••••";
@@ -127,12 +127,12 @@ export function Security(p: ScreenProps) {
           <Row
             label={
               <>
-                This device's token
+                This computer's token
                 <InfoTip>
                   Enter it at the browser sign-in page when the token gate is on. Another MindFlock can use it to
                   control this one (Your computers › Pair by pasted token). After Regenerate, every signed-in browser
-                  and token-paired device must sign in with the new token, your phone must scan the QR again, and your
-                  devices move to a new shared key.
+                  and token-paired computer must sign in with the new token, your phone must scan the QR again, and your
+                  computers move to a new shared key.
                 </InfoTip>
               </>
             }
@@ -196,7 +196,7 @@ export function Security(p: ScreenProps) {
               body={
                 "Every other signed-in browser and token-paired MindFlock stops working until it " +
                 "signs in with the new token, and your phone must scan the QR again. If this " +
-                "computer is one of your devices, their shared device key is replaced too — they " +
+                "computer is one of your computers, their shared key is replaced too — they " +
                 "get the new one on their own (one that's offline, when it's back). This browser " +
                 "stays signed in."
               }

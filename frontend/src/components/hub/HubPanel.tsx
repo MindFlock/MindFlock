@@ -106,7 +106,7 @@ export const FILTERS: { key: HubFilter; label: string }[] = [
   { key: "text", label: "Text" },
   { key: "agents", label: "From agents" },
   // Shown only when another device has items (or one came from there).
-  { key: "devices", label: "Other devices" },
+  { key: "devices", label: "Other computers" },
 ];
 
 export function filterItems(items: HubItem[], f: HubFilter, find: string): HubItem[] {
@@ -604,7 +604,7 @@ function HubDrawer() {
           )}
 
           {notes.length > 0 && (
-            <ul className="hub-devnotes" aria-label="Your other devices">
+            <ul className="hub-devnotes" aria-label="Your other computers">
               {notes.map((d) => (
                 <li key={d.device} className={"hub-devnote is-" + d.state}>
                   {d.note}
@@ -681,9 +681,9 @@ function HubDrawer() {
                   </span>
                 )}
                 {selRemote > 0 && (
-                  <span className="muted" title="Using them fetches them to this device first; pin and remove them on the device they live on">
+                  <span className="muted" title="Using them fetches them to this computer first; pin and remove them on the computer they live on">
                     {" "}
-                    · {selRemote} on {selRemote === 1 ? "another device" : "other devices"}
+                    · {selRemote} on {selRemote === 1 ? "another computer" : "other computers"}
                   </span>
                 )}
                 <button type="button" className="hub-link hub-selbar-clear" onClick={clearSel} title="Clear the selection (Esc)">
@@ -695,7 +695,7 @@ function HubDrawer() {
                   <p>
                     Remove {selLocal.length === 1 ? selLocal[0].name : selLocal.length + " items"}?{" "}
                     {selLocal.length === 1 ? "Its code stops" : "Their codes stop"} working in every session (Undo right after).
-                    {selRemote > 0 && " The " + selRemote + " on other devices stay there."}
+                    {selRemote > 0 && " The " + selRemote + " on other computers stay there."}
                   </p>
                   <div className="hub-confirm-actions">
                     <button type="button" className="btn btn-secondary" autoFocus onClick={() => setRemoving(false)}>
@@ -740,10 +740,10 @@ function HubDrawer() {
                     <button
                       type="button"
                       className="btn btn-secondary"
-                      title="Fetch them from the device they are on, into this device's shared files"
+                      title="Fetch them from the computer they are on, into this computer's shared files"
                       onClick={() => void saveHere(selItems)}
                     >
-                      {selRemote === n ? "Save to this device" : "Save " + selRemote + " to this device"}
+                      {selRemote === n ? "Save to this computer" : "Save " + selRemote + " to this computer"}
                     </button>
                   )}
                   {toPin > 0 && (
@@ -879,7 +879,7 @@ function OfferSwitch() {
   const on = doc?.hub?.offer_to_devices !== false;
   const [busy, setBusy] = useState(false);
   return (
-    <label className="hub-offer" title="Your other devices list this device's shared files and fetch one when it is used. Items you mark “Keep on this device only” never show there.">
+    <label className="hub-offer" title="Your other computers list this computer's shared files and fetch one when it is used. Items you mark “Keep on this computer only” never show there.">
       <input
         type="checkbox"
         checked={on}
@@ -890,7 +890,7 @@ function OfferSwitch() {
           try {
             const r = await api<{ settings?: Record<string, unknown> }>("/api/settings", { json: { hub: { offer_to_devices: want } } });
             if (r?.settings) putSettingsDoc(r.settings as never);
-            say(want ? "Your other devices can see this device's shared files" : "This device's shared files are no longer shown on your other devices");
+            say(want ? "Your other computers can see this computer's shared files" : "This computer's shared files are no longer shown on your other computers");
           } catch (err) {
             say("Couldn't change that: " + errMsg(err), { error: true });
           } finally {
@@ -898,7 +898,7 @@ function OfferSwitch() {
           }
         }}
       />{" "}
-      Show these on my other devices
+      Show these on my other computers
     </label>
   );
 }
@@ -994,8 +994,8 @@ function HubCard(props: {
     rem ? (item.by === "you" ? "" : whoLabel(item)) : whoLabel(item),
     relTime(item.added),
     rem?.secret ? "looks like a secret" : "",
-    rem?.tooBig ? "too big for this device" : "",
-    item.local_only ? "kept on this device" : "",
+    rem?.tooBig ? "too big for this computer" : "",
+    item.local_only ? "kept on this computer" : "",
   ]
     .filter(Boolean)
     .join(" · ");
@@ -1076,7 +1076,7 @@ function HubCard(props: {
             </span>
           )}
           {rem && (
-            <span className="hub-on" title={"On " + rem.deviceName + " — using it brings it to this device"}>
+            <span className="hub-on" title={"On " + rem.deviceName + " — using it brings it to this computer"}>
               on {rem.deviceName}
             </span>
           )}
@@ -1145,7 +1145,7 @@ function HubCard(props: {
                   >
                   <div className="hub-menu">
                     <button type="button" role="menuitem" onClick={act(() => void saveHere([item]))}>
-                      Save to this device
+                      Save to this computer
                     </button>
                     {textual && (
                       <button type="button" role="menuitem" onClick={use((h) => void copyItemText(h))}>
@@ -1201,10 +1201,10 @@ function HubCard(props: {
                       <button
                         type="button"
                         role="menuitem"
-                        title="Whether your other devices list it (and can fetch it)"
+                        title="Whether your other computers list it (and can fetch it)"
                         onClick={act(() => void updateItem(item, { local_only: !item.local_only }))}
                       >
-                        {item.local_only ? "Show on my other devices" : "Keep on this device only"}
+                        {item.local_only ? "Show on my other computers" : "Keep on this computer only"}
                       </button>
                     )}
                     <button type="button" role="menuitem" className="danger" onClick={act(() => void removeItem(item))}>

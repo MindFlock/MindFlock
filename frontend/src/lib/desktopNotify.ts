@@ -122,14 +122,14 @@ export function desktopNoteFor(
       const host = String(d.host || d.device || "A computer");
       const via = d.via ? " (asked " + String(d.via_host || d.via) + ")" : "";
       return {
-        title: host + " wants to join your devices",
+        title: host + " wants to join your computers",
         body: (d.code ? "Code " + String(d.code) + " — check it shows the same, then Approve" : "Approve it in MindFlock") + via,
         target: "devices",
       };
     }
     case "device.pair_unfinished":
       return {
-        title: "Check your devices",
+        title: "Check your computers",
         body: clip(String(d.detail || "A pairing code was used but the join didn't finish")),
         target: "devices",
       };
@@ -178,7 +178,7 @@ export function desktopNoteFor(
       const behind = Array.isArray(d.behind) ? d.behind.length : 0;
       return {
         title: "MindFlock " + (v ? v + " " : "") + "is available",
-        body: String(d.detail || "") || (behind ? "Update your devices in Settings → Your devices" : "Open MindFlock to update"),
+        body: String(d.detail || "") || (behind ? "Update your computers in Settings → Your computers" : "Open MindFlock to update"),
         target: behind ? "devices" : "update",
         // The shell shows one notice per release (its own update toast
         // included), keyed by this.

@@ -595,7 +595,7 @@ def assess(facts: dict) -> dict:
     why = ""
     if not supported:
         why = (
-            "%s isn't supported: adding a device over SSH works for Linux and macOS "
+            "%s isn't supported: adding a computer over SSH works for Linux and macOS "
             "computers (a Windows computer: install MindFlock there yourself)"
             % (os_name or "That system")
         )
@@ -1500,7 +1500,7 @@ async def step_pair(rec: dict) -> dict:
         if "remote control is off" in why:
             cls = {
                 "state": "remote_control_off",
-                "text": "Remote control is off on %s. Turn it on THERE (Settings → Your devices "
+                "text": "Remote control is off on %s. Turn it on THERE (Settings → Your computers "
                 "→ Advanced → Allow remote control — you can open its MindFlock at %s from "
                 "this computer), then press Connect again."
                 % (rec["target"], _base(rec)),
@@ -1509,7 +1509,7 @@ async def step_pair(rec: dict) -> dict:
         elif "invalid token" in why:
             cls = {
                 "state": "pair_failed",
-                "text": "the device refused its own access token (it may have just been "
+                "text": "the computer refused its own access token (it may have just been "
                 "replaced) — press Connect again",
                 "fix": "",
             }

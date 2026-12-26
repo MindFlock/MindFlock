@@ -117,7 +117,7 @@ export const SCREENS = [
   // its own page from a row at its section's foot.
   { key: "voicewords", label: "Voice words", lede: "The words that send, stop and start over, and the wake word.", el: (p) => <VoiceWordsScreen {...p} /> },
   { key: "pronounce", label: "Say it as", lede: "Words the voice gets wrong, respelled the way they should sound.", el: (p) => <PronounceScreen {...p} /> },
-  { key: "devices", label: "Your devices", lede: "Your other computers: pair them, reach them, share settings.", el: (p) => <Devices {...p} /> },
+  { key: "devices", label: "Your computers", lede: "Your other computers: pair them, reach them, share settings.", el: (p) => <Devices {...p} /> },
   { key: "devicesync", label: "Settings sync", lede: "The same settings on every computer of yours.", el: (p) => <DevicesSync {...p} /> },
   { key: "devicereach", label: "Reach from anywhere", lede: "Tailscale, the private tunnel and one phone link for all your computers.", el: (p) => <DevicesReach {...p} /> },
   { key: "devicessh", label: "Add over SSH", lede: "Install MindFlock on a computer you can ssh into, and add it.", el: (p) => <DevicesSshScreen {...p} /> },
@@ -196,7 +196,7 @@ export const SETTINGS_GROUPS = [
   { id: "you", label: "You" },
   { id: "agents", label: "Agents" },
   { id: "work", label: "Work" },
-  { id: "devices", label: "Devices & people" },
+  { id: "devices", label: "Computers & people" },
   { id: "mindflock", label: "MindFlock" },
 ] as const;
 
@@ -234,7 +234,7 @@ export interface SettingsSectionDef {
  * registry's (docs/schemas/settings.registry.json). */
 export const SECTIONS = [
   { id: "general", group: "you", label: "General", icon: "gear", lede: "Help, sessions and start-up.", parts: [{ screen: "general", bare: true }] },
-  { id: "appearance", group: "you", label: "Appearance", icon: "moon", lede: "How MindFlock looks, on all your devices.", parts: [{ screen: "appearance", bare: true }] },
+  { id: "appearance", group: "you", label: "Appearance", icon: "moon", lede: "How MindFlock looks, on all your computers.", parts: [{ screen: "appearance", bare: true }] },
   { id: "notifications", group: "you", label: "Notifications", icon: "bell", lede: "Where alerts go and what sends one.", parts: [{ screen: "notifications" }] },
   {
     id: "voice",

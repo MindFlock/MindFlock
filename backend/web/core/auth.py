@@ -632,9 +632,9 @@ async def privileged(scope) -> bool:
 #: works: that computer itself, one of the owner's devices (they hold the
 #: devices' key), or the token from that computer's Settings → Security.
 CONFIGURE_REFUSED = (
-    "this changes how your devices run agents, so that device only takes it "
+    "this changes how your computers run agents, so that computer only takes it "
     "from you: make the change on that computer itself or from one of your "
-    "devices, or sign in with the access token shown there (Settings → "
+    "computers, or sign in with the access token shown there (Settings → "
     "Security)"
 )
 
@@ -1277,7 +1277,7 @@ class AuthMiddleware:
                     receive,
                     send,
                     status=403,
-                    message="remote control is disabled on this device",
+                    message="remote control is disabled on this computer",
                     ws_code=_WS_CLOSE_UNAUTHORIZED,
                 )
                 return

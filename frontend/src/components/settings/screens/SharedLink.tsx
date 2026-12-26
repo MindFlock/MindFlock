@@ -189,14 +189,14 @@ export function SharedLink({
   const others = shared.devices || [];
   return (
     <>
-      <h3 className="set-section-title" id="devices-shared-link">One link for all devices</h3>
+      <h3 className="set-section-title" id="devices-shared-link">One link for all computers</h3>
       <p className="set-hint">
         Turn this on with the same name on each of your machines. The phone then keeps one URL,
         and it opens on whichever machine is running, so it still works when this one is off.
       </p>
       <div
         className="set-row set-switch-row"
-        title="Advertise this device as a host of the shared Tailscale Service"
+        title="Advertise this computer as a host of the shared Tailscale Service"
       >
         <span className="set-label">Shared link</span>
         <label className="ca-switch">
@@ -220,7 +220,7 @@ export function SharedLink({
           onBlur={() => on && name && name !== shared.name && save(name)}
           onKeyDown={(e) => e.key === "Enter" && on && name && name !== shared.name && save(name)}
         />
-        <span className="set-hint">Use the same name on every device.</span>
+        <span className="set-hint">Use the same name on every computer.</span>
       </label>
       {error && <p className="error">{error}</p>}
       {on && (
@@ -232,8 +232,8 @@ export function SharedLink({
               ? "Also on this link: " +
                 others.map((d) => d.host + (d.reachable ? "" : " (offline)")).join(", ") +
                 "."
-              : "No other device on this link yet. Turn it on, with the same name, on each machine."}{" "}
-            Signing in once covers your devices and devices paired under
+              : "No other computer on this link yet. Turn it on, with the same name, on each machine."}{" "}
+            Signing in once covers your computers and computers paired under
             Allow remote control (Advanced, below): the QR carries their keys too.
           </p>
         </>

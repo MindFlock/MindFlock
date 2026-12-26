@@ -606,7 +606,7 @@ def test_people_routes_refuse_remote_control(
     if body is not None:
         kw["json"] = body
     r = client.request(method.upper(), "/api/peer/links/" + LID + path, **kw)
-    assert r.status_code == 403 and "this device" in r.json()["error"]
+    assert r.status_code == 403 and "this computer" in r.json()["error"]
     assert svc.shared_sessions.get(LID) == {}
 
 

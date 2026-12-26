@@ -138,7 +138,7 @@ export function useAutoStartModel(github: Record<string, unknown> | null | undef
     prsOn: prsOn(gh),
     issuesOn: issueRepos.length > 0 && gh.issues_enabled === true,
     every: pollSeconds({ ticketSources: sources as Array<Record<string, unknown>>, github: gh as Record<string, unknown> }),
-    runsOn: st?.automation_here === false ? st?.automation_device || "another of your devices" : "",
+    runsOn: st?.automation_here === false ? st?.automation_device || "another of your computers" : "",
   };
 }
 

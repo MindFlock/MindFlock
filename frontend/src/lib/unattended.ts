@@ -102,7 +102,7 @@ export type RouteVerb = "retry" | "skip" | "done" | "resume" | "skip_paused";
  *  - an older server there (a bare 404 without our `error` word): update it;
  *  - the server's own words otherwise ("That stop has moved on…"). */
 export function routeActionError(err: unknown, device: string): string {
-  const where = device || "that device";
+  const where = device || "that computer";
   if (err instanceof ApiError) {
     const body = (err.body && typeof err.body === "object" ? err.body : {}) as { error?: unknown; detail?: unknown };
     if (err.status === 0 || err.status === 502 || err.status === 504)

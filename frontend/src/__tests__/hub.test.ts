@@ -406,9 +406,9 @@ describe("your other devices' shared files", () => {
   it("using one fetches it first; pin and remove stay this device's; the switch is in the footer", () => {
     expect(PANEL).toContain("useThen(selItems, (here) => useHubUi.getState().openSend(here))");
     expect(PANEL).toContain("pinItems(selLocal.filter((i) => !i.pinned), true)");
-    expect(PANEL).toContain("Save to this device");
-    expect(PANEL).toContain("Keep on this device only");
-    expect(PANEL).toContain("Show these on my other devices");
+    expect(PANEL).toContain("Save to this computer");
+    expect(PANEL).toContain("Keep on this computer only");
+    expect(PANEL).toContain("Show these on my other computers");
     expect(LIBHUB).toContain('json: { action: "fetch", ids: rem.map((i) => i.id) }');
     expect(LIBHUB).toContain("Bring it anyway");
   });

@@ -239,8 +239,8 @@ describe("the approval card", () => {
     });
   });
   it("a 403 person_only says where to approve it", () => {
-    const body = { error: "Only you can approve this, from the MindFlock window: another device can't.", reason: "person_only" };
-    expect(W.approveResult(403, body).error).toBe("Approve this on the device the to-do lives on.");
+    const body = { error: "Only you can approve this, from the MindFlock window: another computer can't.", reason: "person_only" };
+    expect(W.approveResult(403, body).error).toBe("Approve this on the computer the to-do lives on.");
     expect(W.refusalLine(403, body)).toBe(W.PERSON_ONLY_LINE);
   });
   it("a 400 on a PR link says what one looks like", () => {

@@ -94,6 +94,36 @@ describe("the amber line beside Start: what the route sends out by itself", () =
     expect(startNote("p_asks", [asks])).toBe("");
     expect(startNote("p_halt", [halt])).toBe("");
   });
+
+  it("is true to what the route does: it counts only what goes out before the first stop that waits for you", () => {
+    // A Ship stop with no lane saved pushes (the server's default).
+    const bare = plan("p_bare", "Bare", [step("s1", "agent", "Agent"), step("s2", "ship", "Ship")]);
+    expect(startNote("p_bare", [bare])).toBe("Bare will push the branch by itself");
+    // The PR opens by itself; the merge waits for "Approve the merge".
+    const gated = plan("p_gated", "Fix to merge", [
+      step("s1", "agent", "Agent"),
+      step("s2", "ship", "Open PR", { lane: "pr" }),
+      step("s3", "you", "Approve the merge"),
+      step("s4", "ship", "Merge when green", { lane: "merge" }),
+    ]);
+    expect(startNote("p_gated", [gated])).toBe("Fix to merge will open a PR by itself");
+    // A Verify stop that is yours too waits; one the agent does alone does not.
+    const mine = plan("p_mine", "Checked", [step("s1", "agent", "Agent"), step("s2", "verify", "Verify", { who: "both" }), step("s3", "ship", "Push", { lane: "push" })]);
+    const agents = plan("p_agents", "Checked alone", [step("s1", "agent", "Agent"), step("s2", "verify", "Verify", { who: "agent" }), step("s3", "ship", "Push", { lane: "push" })]);
+    expect(startNote("p_mine", [mine])).toBe("");
+    expect(startNote("p_agents", [agents])).toBe("Checked alone will push the branch by itself");
+    // A halt point before a later stop: only what comes before it counts.
+    const late = plan("p_late", "Late halt", [step("s1", "ship", "Push", { lane: "push" }), { ...step("s2", "ship", "Open PR", { lane: "pr" }), halt: true }]);
+    expect(startNote("p_late", [late])).toBe("Late halt will push the branch by itself");
+  });
+
+  it("is quiet for a lane route while Ask me before it ships is ticked, and the dialog passes the tick", () => {
+    expect(startNote("builtin:lane-pr", ALL, { askFirst: true })).toBe("");
+    expect(startNote("builtin:lane-pr", ALL, { askFirst: false })).toBe("Open a PR will open a PR by itself");
+    // A saved route's stops decide for themselves: the tick re-arms lanes only.
+    expect(startNote("p_ship", ALL, { askFirst: true })).toBe("Ship it will open a PR by itself");
+    expect(DIALOG).toContain("startNote={startNote(route, plans.data, { askFirst: draft.askFirst })}");
+  });
 });
 
 describe("every saved route can be picked in New (the one start path takes `plan`)", () => {

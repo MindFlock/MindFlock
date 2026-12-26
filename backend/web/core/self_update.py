@@ -863,7 +863,7 @@ async def check_remote_ref(ref: str) -> Tuple[str, int]:
     if not is_release_tag(ref):
         return (
             "only a release tag (like v1.2.3) can be installed from another "
-            "device — %r isn't one" % ref[:80],
+            "computer — %r isn't one" % ref[:80],
             400,
         )
     current = installed_version()

@@ -837,7 +837,7 @@ async def _await_turn(title: str, ev) -> None:
                 raise RuntimeError("cancelled while waiting for memory")
             if last.get("error") == "placed":
                 # device placement started it on another device (core.fair_share)
-                raise RuntimeError("started on another device")
+                raise RuntimeError("started on another computer")
         await asyncio.sleep(_TURN_POLL_SECONDS)
 
 

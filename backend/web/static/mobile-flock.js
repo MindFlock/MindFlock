@@ -80,7 +80,7 @@ var MindFlockFlock = (function () {
       seen[r.title] = true;
       var key = r.device ? String(r.device) : "";
       if (!by[key]) {
-        by[key] = { key: key, label: key ? String(r.deviceLabel || key) : "This device", total: 0, needs: 0 };
+        by[key] = { key: key, label: key ? String(r.deviceLabel || key) : "This computer", total: 0, needs: 0 };
         order.push(key);
       }
       by[key].total += 1;
@@ -413,7 +413,7 @@ var MindFlockFlock = (function () {
     function section(r) {
       var k = devKey(r);
       if (!secs[k]) {
-        secs[k] = { key: k, label: k ? String(r.deviceLabel || k) : "This device", total: 0, needs: 0, open: !closed[k], entries: [] };
+        secs[k] = { key: k, label: k ? String(r.deviceLabel || k) : "This computer", total: 0, needs: 0, open: !closed[k], entries: [] };
         order.push(k);
       }
       return secs[k];

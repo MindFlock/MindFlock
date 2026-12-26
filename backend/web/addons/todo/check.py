@@ -217,7 +217,7 @@ def _origin_line(item: dict, why: str) -> str:
     if not session:
         return ""
     return {
-        "remote": "Added by session %s, on another device." % session,
+        "remote": "Added by session %s, on another computer." % session,
         "offline": "Added by session %s, whose agent isn't running." % session,
         "closed": "Added by session %s, which is closed." % session,
     }.get(why, "Added by session %s, which is gone." % session)

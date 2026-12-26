@@ -833,11 +833,11 @@ def _devices_connection() -> dict:
         detail = "no other computer paired yet"
     return _row(
         "devices",
-        "Your devices",
+        "Your computers",
         "devices",
         status,
         detail,
-        _action("Manage" if devs else "Add a device", "screen", "devices"),
+        _action("Manage" if devs else "Add a computer", "screen", "devices"),
         purpose="Your other computers, driven from here.",
         settings_screen="devices",
         devices=devs,
@@ -1235,7 +1235,7 @@ def _tailscale_connection() -> dict:
     """Tailscale: your other computers and your phone reach this one."""
     return _system_row(
         "tailscale",
-        "Tailscale — your devices & phone",
+        "Tailscale — your computers & phone",
         doctor.check_tailscale(),
         "Your other computers and your phone reach MindFlock here over your tailnet.",
         "tailscale not installed (optional)",

@@ -24,9 +24,9 @@ describe("Reach my devices from anywhere — the line under the switch", () => {
 
   it("says how many devices it reaches through the tunnel", () => {
     expect(anywhereLine({ ...base, via_tunnel: ["rig"] })).toBe(
-      "On · reachable through a private tunnel · 1 device reached this way"
+      "On · reachable through a private tunnel · 1 computer reached this way"
     );
-    expect(anywhereLine({ ...base, via_tunnel: ["a", "b"] })).toMatch(/2 devices reached this way$/);
+    expect(anywhereLine({ ...base, via_tunnel: ["a", "b"] })).toMatch(/2 computers reached this way$/);
   });
 
   it("warns on a failed tunnel or a GitHub permission problem, not while starting", () => {

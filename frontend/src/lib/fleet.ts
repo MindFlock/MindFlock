@@ -68,7 +68,7 @@ export function liveInvite(st: FleetStatus | null, nowSec = Date.now() / 1000) {
  * Two builds that both call themselves the same version (one installed from
  * `main`) differ by commit, when both report one. */
 export function memberStatus(m: FleetMember, selfVersion: string, selfCommit = ""): string {
-  if (m.self) return "this device";
+  if (m.self) return "this computer";
   if (m.error) return m.error;
   // What discovery found ("connection refused on :8765 — …", "asleep — …")
   // says more than "offline"; else when MindFlock last answered there.
@@ -136,7 +136,7 @@ export function updateAllLine(members: FleetMember[] | null | undefined, latest:
   if (!behind.length) return "";
   const updatable = behind.filter((m) => !memberUpdateBlocker(m));
   const n = behind.length;
-  let line = "MindFlock v" + latest + " is out — " + n + " of your devices " + (n === 1 ? "is" : "are") + " behind.";
+  let line = "MindFlock v" + latest + " is out — " + n + " of your computers " + (n === 1 ? "is" : "are") + " behind.";
   if (updatable.length < n)
     line += " " + (n - updatable.length) + " can't be updated from here (see " + (n - updatable.length === 1 ? "its row" : "their rows") + ").";
   return line;
@@ -155,7 +155,7 @@ const ROLLOUT_STEP_WORDS: Record<FleetRolloutRow["step"], string> = {
 
 /** One device's line in a rollout ("Mac mini: skipped — dev checkout …"). */
 export function rolloutRowText(r: FleetRolloutRow): string {
-  const name = (r.host || r.key) + (r.self ? " (this device)" : "");
+  const name = (r.host || r.key) + (r.self ? " (this computer)" : "");
   const word = ROLLOUT_STEP_WORDS[r.step] || r.step;
   return name + ": " + word + (r.detail ? " — " + r.detail : "");
 }
@@ -164,11 +164,11 @@ export function rolloutRowText(r: FleetRolloutRow): string {
 export function rolloutLine(u: FleetRollout | null | undefined): string {
   if (!u || u.state === "idle") return "";
   const v = "v" + (u.version || u.tag.replace(/^v/i, ""));
-  if (u.state === "running") return "Updating your devices to " + v + ", one at a time…";
-  if (u.state === "halted") return "Stopped updating your devices: " + (u.error || "a device failed") + ".";
+  if (u.state === "running") return "Updating your computers to " + v + ", one at a time…";
+  if (u.state === "halted") return "Stopped updating your computers: " + (u.error || "a computer failed") + ".";
   const skipped = (u.members || []).filter((r) => r.step === "skipped").length;
   return (
-    "Your devices are on " + v + (skipped ? " — " + skipped + " skipped (see below)." : ".")
+    "Your computers are on " + v + (skipped ? " — " + skipped + " skipped (see below)." : ".")
   );
 }
 
@@ -199,8 +199,8 @@ export function updateNote(data: Record<string, unknown> | null | undefined): {
   const count = Number(d.count) || behind.length + (d.here ? 1 : 0);
   const text =
     String(d.detail || "") ||
-    "MindFlock v" + latest + " is out" + (behind.length ? " — " + count + " of your devices are behind" : "");
-  if (behind.length) return { text, screen: "devices", toast: text + " — Update them in Settings → Your devices" };
+    "MindFlock v" + latest + " is out" + (behind.length ? " — " + count + " of your computers are behind" : "");
+  if (behind.length) return { text, screen: "devices", toast: text + " — Update them in Settings → Your computers" };
   return { text, screen: "advanced", toast: text + " — Update in Settings → Advanced" };
 }
 
@@ -216,7 +216,7 @@ export function candidateBlocker(c: FleetCandidate): string {
 export function candidateNote(c: FleetCandidate): string {
   const bits: string[] = [];
   if (c.version) bits.push(c.version);
-  if (c.in_fleet && !c.same_fleet) bits.push("already one of another set of devices");
+  if (c.in_fleet && !c.same_fleet) bits.push("already one of another set of computers");
   if (c.has_token) bits.push("paired");
   return bits.join(" · ");
 }
@@ -291,7 +291,7 @@ function sentence(s: string): string {
 
 /** The bell row and toast for settings.sync_paused. */
 export const SYNC_PAUSED_NOTE =
-  "Settings sync paused on this device — its settings look reset, so nothing was sent. Choose what to keep in Settings → Your devices.";
+  "Settings sync paused on this computer — its settings look reset, so nothing was sent. Choose what to keep in Settings → Your computers.";
 
 /** The device.* events (backend fleet.py) and settings.sync_paused as one line each — the bell's row
  * text and class, and the toast's wording for the two that toast. */
@@ -300,7 +300,7 @@ export function deviceEventNote(
   data: Record<string, unknown> | null | undefined
 ): { text: string; cls: string; toast: string } | null {
   const d = data || {};
-  const host = String(d.host || d.device || "A device");
+  const host = String(d.host || d.device || "A computer");
   const code = String(d.code || "");
   switch (event) {
     case "device.join_requested": {
@@ -310,7 +310,7 @@ export function deviceEventNote(
       return {
         text: String(d.detail || "") || host + " wants to join" + (code ? " · code " + code : ""),
         cls: "n-warn",
-        toast: host + " wants to join your devices" + (via ? " (asked " + via + ")" : "") + (code ? " — code " + code : ""),
+        toast: host + " wants to join your computers" + (via ? " (asked " + via + ")" : "") + (code ? " — code " + code : ""),
       };
     }
     case "device.joined": {
@@ -321,27 +321,27 @@ export function deviceEventNote(
       if (d.via) {
         const via = String(d.via);
         const text = /^joined /.test(detail)
-          ? "This device " + detail
+          ? "This computer " + detail
           : /^added /.test(detail)
-            ? "This device was " + detail
-            : detail || "This device joined " + via + "'s devices";
+            ? "This computer was " + detail
+            : detail || "This computer joined " + via + "'s computers";
         return { text, cls: "n-done", toast: "" };
       }
       return {
-        text: detail || host + " joined your devices",
+        text: detail || host + " joined your computers",
         cls: "n-done",
-        toast: host + " joined your devices",
+        toast: host + " joined your computers",
       };
     }
     case "device.removed":
-      return { text: sentence(String(d.detail || "")) || host + " is no longer one of your devices", cls: "n-info", toast: "" };
+      return { text: sentence(String(d.detail || "")) || host + " is no longer one of your computers", cls: "n-info", toast: "" };
     // A pairing code was used and the join didn't finish (or two computers
     // used one): the devices' key may be out. Loud — Your devices offers
     // Change key.
     case "device.pair_unfinished": {
       const text =
         String(d.detail || "") ||
-        "A pairing code was used but the join didn't finish. If that wasn't you, change your devices' key now.";
+        "A pairing code was used but the join didn't finish. If that wasn't you, change your computers' key now.";
       return { text, cls: "n-warn", toast: text };
     }
     // Emitted on the device that paused (its own scan saw most settings go
@@ -416,7 +416,7 @@ export function pasteJoinBody(
  * server may say settings sync couldn't start on this side (`sync_error`). */
 export function admitToast(name: string, ok: string, syncError: unknown): string {
   const err = typeof syncError === "string" ? syncError.trim() : "";
-  return err ? name + " is one of your devices, but settings sync didn't start here: " + err : ok;
+  return err ? name + " is one of your computers, but settings sync didn't start here: " + err : ok;
 }
 
 /** The one thing removal can't do: a single shared key can't tell a removed
@@ -429,7 +429,7 @@ export function tailnetAdvice(host: string): string {
     "If " +
     (host || "it") +
     " was lost or stolen, also remove it from your tailnet in the Tailscale admin console — " +
-    "that cuts it off everywhere at once, even from devices that are offline now."
+    "that cuts it off everywhere at once, even from computers that are offline now."
   );
 }
 
@@ -437,8 +437,8 @@ export function tailnetAdvice(host: string): string {
 export function removeConfirmText(host: string): string {
   return (
     host +
-    " stops getting settings sync, sign-in and ticket claims from your other devices: every " +
-    "device still with you gets a new device key (one that's offline right now gets it when " +
+    " stops getting settings sync, sign-in and ticket claims from your other computers: every " +
+    "computer still with you gets a new key (one that's offline right now gets it when " +
     "it's back). Its own sessions and settings stay on it. " +
     tailnetAdvice(host)
   );
@@ -447,7 +447,7 @@ export function removeConfirmText(host: string): string {
 /** The checkbox under Remove — on by default, because a device removed for
  * being lost or stolen still holds the access tokens it was given. */
 export const ROTATE_TOKENS_LABEL =
-  "Also replace every device's access token (do this if it was lost or stolen — your phone will need to scan the QR again)";
+  "Also replace every computer's access token (do this if it was lost or stolen — your phone will need to scan the QR again)";
 
 /** The toast after a removal, from POST …/remove's answer. A member that was
  * offline isn't lost: it is handed the new key (under the old one, which the
@@ -514,7 +514,7 @@ export function removalLines(
   const me = st?.self?.key || "";
   const hostOf = (key: string, fallback?: string) =>
     key === me
-      ? "this device"
+      ? "this computer"
       : st?.members?.find((m) => m.key === key)?.host ||
         st?.removed?.find((r) => r.key === key)?.host ||
         fallback ||
@@ -526,7 +526,7 @@ export function removalLines(
     .sort((a, b) => b.at - a.at)
     .map(({ r, at }) => {
       const by = hostOf(r.removed_by as string, r.removed_by_host);
-      const what = r.key === me ? "this device" : r.host || r.key;
+      const what = r.key === me ? "this computer" : r.host || r.key;
       const when = clockTime(at, nowSec);
       return {
         key: r.key,
@@ -560,7 +560,7 @@ export function leftLines(
       const when = clockTime(at, nowSec);
       return {
         key: r.key,
-        text: (r.host || r.key) + " left your devices" + (when.includes(",") ? " on " : " at ") + when,
+        text: (r.host || r.key) + " left your computers" + (when.includes(",") ? " on " : " at ") + when,
       };
     });
 }
@@ -573,12 +573,12 @@ export function readmittedLines(
 ): Array<{ key: string; host: string; text: string }> {
   const me = st?.self?.key || "";
   const hostOf = (key: string, fallback?: string) =>
-    key === me ? "this device" : st?.members?.find((m) => m.key === key)?.host || fallback || key;
+    key === me ? "this computer" : st?.members?.find((m) => m.key === key)?.host || fallback || key;
   return (st?.readmitted_elsewhere || [])
     .filter((r) => r && r.key)
     .map((r) => {
       const host = r.host || r.key;
-      const by = r.by ? hostOf(r.by, r.by_host) : "another of your devices";
+      const by = r.by ? hostOf(r.by, r.by_host) : "another of your computers";
       return {
         key: r.key,
         host,
@@ -586,7 +586,7 @@ export function readmittedLines(
           host +
           " was added back on " +
           by +
-          ", but it's still removed on this device — it gets no settings sync, sign-in or " +
+          ", but it's still removed on this computer — it gets no settings sync, sign-in or " +
           "ticket claims from here until you allow it.",
       };
     });
@@ -597,7 +597,7 @@ export function readmittedLines(
  * (`key_conflict`), or by the error it gives the member row. */
 export function keyConflicts(members: FleetMember[] | null | undefined): FleetMember[] {
   return (members || []).filter(
-    (m) => !m.self && (m.key_conflict === true || /different key for your devices/i.test(m.error || ""))
+    (m) => !m.self && (m.key_conflict === true || /different key for your (devices|computers)/i.test(m.error || ""))
   );
 }
 
@@ -621,9 +621,9 @@ export function rotatedToast(
   const rotated = r?.rotated || r?.fleet?.rotated;
   const failed = r?.rotate_failed || r?.fleet?.rotate_failed || [];
   const bits = ["Access token regenerated — scan the QR again on your phone; other browsers sign in again"];
-  if (rekeyed.length) bits.push("new device key sent to " + rekeyed.join(", "));
+  if (rekeyed.length) bits.push("new key sent to " + rekeyed.join(", "));
   if (missed.length)
-    bits.push(missed.join(", ") + (missed.length > 1 ? " get" : " gets") + " the new device key when back online");
+    bits.push(missed.join(", ") + (missed.length > 1 ? " get" : " gets") + " the new key when back online");
   // A server that also replaces each member's own access token (so the phone
   // is signed out everywhere) says where it did and where it couldn't; one
   // that was offline or refused keeps its old token until it's done there.
@@ -642,8 +642,8 @@ export function rotatedToast(
 
 /** The pause banner's two ways out, as POST /api/settings/sync/resume bodies. */
 export const SYNC_RESUME = {
-  theirs: { keep: "theirs", label: "Use my other devices' settings" },
-  mine: { keep: "mine", label: "Keep this device's" },
+  theirs: { keep: "theirs", label: "Use my other computers' settings" },
+  mine: { keep: "mine", label: "Keep this computer's" },
 } as const;
 
 /** Which of your devices runs PR review and issue handling — exactly one
@@ -667,8 +667,8 @@ export function automationLine(
       runner,
       here,
       text:
-        "This device runs PR review and issue handling for all your devices. To move them, choose " +
-        "Run here in Settings → Your devices on the device that should run them.",
+        "This computer runs PR review and issue handling for all your computers. To move them, choose " +
+        "Run here in Settings → Your computers on the computer that should run them.",
       canMove: false,
     };
   if (runner)
@@ -677,8 +677,8 @@ export function automationLine(
       here,
       text:
         (runner.host || runner.key) +
-        " runs PR review and issue handling for all your devices — your repos and ticket sources are " +
-        "shared, but only one device reviews PRs and picks up issues.",
+        " runs PR review and issue handling for all your computers — your repos and ticket sources are " +
+        "shared, but only one computer reviews PRs and picks up issues.",
       canMove: true,
     };
   return { runner: null, here: false, text: automationHint(members), canMove: true };
@@ -694,7 +694,7 @@ export function automationHint(members: FleetMember[]): string {
   const on = known.filter((m) => m.automation);
   if (on.length === 1) return "";
   if (!on.length)
-    return "None of your devices runs PR review and issue handling — choose Run here on the one that should.";
+    return "None of your computers runs PR review and issue handling — choose Run here on the one that should.";
   return (
     on.map((m) => m.host || m.key).join(" and ") +
     " all run PR review and issue handling, so the same PRs get reviewed more than once — choose Run here on the one that should keep it."
@@ -714,10 +714,10 @@ export function unpinReplaces(path: string, sync: SyncStatus | null | undefined)
   const leader =
     sync?.separate?.[path] || (from ? sync?.devices?.find((d) => d.key === from)?.label || from : "");
   return (
-    "This replaces this device's “" +
+    "This replaces this computer's “" +
     id +
     "” (and its token) with " +
-    (leader ? leader + "'s" : "the one your other devices have under that id") +
+    (leader ? leader + "'s" : "the one your other computers have under that id") +
     ". To keep both, give one of them a different id in Settings → Tickets instead."
   );
 }
@@ -771,7 +771,7 @@ export function thisDeviceLine(
   const port = st.self.port || 8765;
   const where = st.self.ip ? st.self.ip + ":" + port : "port " + port;
   if (st.self_reachable === false)
-    return name + " only listens on this computer (127.0.0.1) — your other devices and your phone can't reach it.";
+    return name + " only listens on this computer (127.0.0.1) — your other computers and your phone can't reach it.";
   const gate = " · access gate " + (st.gate_on ? "on" : "off");
   const why = BIND_ALL_WHY[st.bind || ""];
   if (why)
@@ -789,7 +789,7 @@ export function thisDeviceLine(
 
 /** The one confirm "Make reachable" asks: what it changes, said once. */
 export const MAKE_REACHABLE_TEXT =
-  "MindFlock restarts listening on your tailnet (Tailscale mode) with the access gate on — your other devices and your phone can reach it, nothing else can without the access token. This browser stays signed in.";
+  "MindFlock restarts listening on your tailnet (Tailscale mode) with the access gate on — your other computers and your phone can reach it, nothing else can without the access token. This browser stays signed in.";
 
 /** "Match my other devices": the one sentence its confirm shows, from the
  * server's `match` ({reachable, shared_link}); "" when nothing differs. */
@@ -798,7 +798,7 @@ export function matchText(match: FleetStatus["match"]): string {
   const bits: string[] = [];
   if (match.reachable) bits.push("reachable on Tailscale");
   if (match.shared_link) bits.push("phone link \u201c" + match.shared_link + "\u201d");
-  return bits.length ? "Match your other devices: " + bits.join(" + ") : "";
+  return bits.length ? "Match your other computers: " + bits.join(" + ") : "";
 }
 
 /** The phone-link host row: 'Phone link "mindflock": hosted by mac-mini,
@@ -810,7 +810,7 @@ export function phoneLinkLine(pl: FleetPhoneLink | null | undefined): { text: st
   const waiting = pl.hosts.filter((h) => h.state === "waiting").map((h) => (h.host || h.key) + " awaiting approval");
   const off = pl.hosts.filter((h) => h.state === "off").map((h) => (h.host || h.key) + " not hosting");
   const unknown = pl.hosts.filter((h) => h.state === "unknown").map((h) => (h.host || h.key) + " ?");
-  const parts = [hosting.length ? "hosted by " + hosting.join(", ") : "no device hosts it yet", ...waiting, ...off, ...unknown];
+  const parts = [hosting.length ? "hosted by " + hosting.join(", ") : "no computer hosts it yet", ...waiting, ...off, ...unknown];
   const self = pl.hosts.find((h) => h.self);
   return {
     text: "Phone link \u201c" + pl.name + "\u201d: " + parts.join(" \u00b7 "),
@@ -842,7 +842,7 @@ export function admitLine(a: FleetAdmit): string {
     (a.reason ? " — " + a.reason : "") +
     ". On " +
     h +
-    ": Settings \u2192 Your devices \u2192 Make reachable."
+    ": Settings \u2192 Your computers \u2192 Make reachable."
   );
 }
 
@@ -853,10 +853,10 @@ export function joinedToast(j: FleetJoin): { text: string; offerReach: boolean }
   if (j.note) return { text: "Joined " + host + ". " + j.note, offerReach: false };
   if (j.self_reachable === false)
     return {
-      text: "Joined " + host + " — but your other devices can't reach this one yet. Click to make it reachable.",
+      text: "Joined " + host + " — but your other computers can't reach this one yet. Click to make it reachable.",
       offerReach: true,
     };
-  return { text: "Joined " + host + " — your settings now follow your other devices", offerReach: false };
+  return { text: "Joined " + host + " — your settings now follow your other computers", offerReach: false };
 }
 
 /** A request row's second line: where it waits when that isn't here. */
@@ -875,15 +875,15 @@ export function sidebarDeviceNote(
   d: Pick<Device, "reachable" | "remote_control" | "needs_token" | "error" | "connected" | "member" | "fleet_proto">,
   sessions: number
 ): { note: string; action: "add" | "connect" | null } {
-  if (!d.reachable) return { note: "MindFlock not reachable on that device", action: null };
+  if (!d.reachable) return { note: "MindFlock not reachable on that computer", action: null };
   const canJoin = !d.member && (d.fleet_proto || 0) >= 1;
   if (canJoin)
     return {
-      note: "Not one of your devices yet" + (!d.remote_control ? " — joining turns remote control on" : ""),
+      note: "Not one of your computers yet" + (!d.remote_control ? " — joining turns remote control on" : ""),
       action: "add",
     };
-  if (!d.remote_control) return { note: "remote control is off on that device", action: null };
-  if (d.needs_token) return { note: "needs that device's access token", action: "connect" };
+  if (!d.remote_control) return { note: "remote control is off on that computer", action: null };
+  if (d.needs_token) return { note: "needs that computer's access token", action: "connect" };
   if (d.error) return { note: String(d.error), action: null };
   if (d.connected && sessions === 0) return { note: "no sessions", action: null };
   return { note: "", action: null };
@@ -903,6 +903,6 @@ export function approvableRequest(
     id,
     via: String(data.via || ""),
     code: String(data.code || ""),
-    host: String(data.host || data.device || "A device"),
+    host: String(data.host || data.device || "A computer"),
   };
 }

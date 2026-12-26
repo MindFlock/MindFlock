@@ -31,7 +31,7 @@ from fastapi.responses import JSONResponse
 
 from .base import Addon, AppContext
 
-_FORBIDDEN = {"error": "do this on the device itself (or a signed-in one)"}
+_FORBIDDEN = {"error": "do this on the computer itself (or a signed-in one)"}
 
 #: How long a doctor run is reused by the plan (Setup re-asks often).
 _CHECKS_TTL = 20.0
@@ -368,7 +368,7 @@ class OnboardingAddon(Addon):
                     return JSONResponse(fleet.unauthorized_body(), status_code=401)
                 except Exception:  # noqa: BLE001
                     return JSONResponse(
-                        {"error": "not one of this device's devices"}, status_code=401
+                        {"error": "not one of your computers"}, status_code=401
                     )
             return JSONResponse(await asyncio.to_thread(readiness.self_summary))
 

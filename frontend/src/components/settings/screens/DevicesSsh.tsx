@@ -93,7 +93,7 @@ export function DevicesSsh({ active }: { active: boolean }) {
       </div>
       {!st.ssh && (
         <p className="devices-note warn" role="alert">
-          ssh isn't installed on this computer — install OpenSSH's client to add a device this way.
+          ssh isn't installed on this computer — install OpenSSH's client to add a computer this way.
         </p>
       )}
       {open && (

@@ -100,7 +100,7 @@ build — do not defeat the check). It updates from git instead
   worktree under its files). Anything else keeps the
   refusal, with one sentence saying what to do ("…is at a commit that is not
   on main; switch it to main (git switch main) to get updates."). The same
-  rule lets **Update all my devices** update such a machine: a member that
+  rule lets **Update all my computers** update such a machine: a member that
   runs from a checkout (a `uv tool install -e <checkout>` counts — the code
   runs from the checkout) moves forward on its own branch, and one that
   can't says its own reason instead of "development checkout". From another

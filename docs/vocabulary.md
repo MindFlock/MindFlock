@@ -240,7 +240,11 @@ an amber dot when memory is tight or usage is at 80% or more.
 
 The lint (`scripts/check_words.py`, in CI) fails on these words in a UI string of
 the web, the phone or the CLI, matched as written (case and whole words), and
-on a state's word written out instead of looked up in the table:
+on a state's word written out instead of looked up in the table. An old word
+kept on purpose so a search still finds it (Settings search lists "your
+devices" so a person who types it lands on Your computers) is marked
+`/*w:old*/` after the string; the mark is refused outside
+`frontend/src/components/palette/`, so it never hides a word a person reads:
 
 <!-- words:banned (generated from frontend/src/words/words.json by scripts/check_words.py --write: edit the JSON, not this table) -->
 | Not | Say |
@@ -266,6 +270,17 @@ on a state's word written out instead of looked up in the table:
 | This device | This computer |
 | Your devices | Your computers |
 | Add a device | Add a computer |
+| your devices | your computers |
+| add a device | Add a computer |
+| another device | another computer |
+| your other devices | your other computers |
+| my devices | my computers |
+| My devices | My computers |
+| every device | every computer |
+| each device | each computer |
+| device name | computer name |
+| Devices & people | Computers & people |
+| DEVICE | COMPUTER |
 | low on memory | Memory: tight |
 | short on memory | Memory: tight |
 | under pressure | runs short |

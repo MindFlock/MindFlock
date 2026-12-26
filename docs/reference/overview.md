@@ -162,15 +162,15 @@ only picks up review comments on *your own* PRs.
   the branch's diff into a checklist of observable checks, holds it, and hands
   it back (top-bar **Verify**, Alt+V) once the work is really live — agent
   steps run themselves, human steps wait for you.
-- 💻 **Your devices + remote control** — Settings → Your devices joins the
+- 💻 **Your computers + remote control** — Settings → Your computers joins the
   computers you own (a 6-digit code, no tokens to paste); their sessions
-  appear as device groups in one sidebar, **New** gets a *Runs on* picker, a
+  appear as computer groups in one sidebar, **New** gets a *Runs on* picker, a
   phone signed in once reaches all of them, and PR review / issue handling
   run on exactly one of them.
 - 🔁 **Settings sync** — ticket sources, GitHub repos, notifications, budgets,
   keymap, prompt presets, theme, templates, red zones and your own agent CLIs
-  stay the same on every device; change one anywhere and the others follow
-  within seconds (Settings → Your devices → **Settings sync**).
+  stay the same on every computer; change one anywhere and the others follow
+  within seconds (Settings → Your computers → **Settings sync**).
 - 👥 **Peer links** — pair-code with another MindFlock user on any network
   (a Cloudflare quick tunnel when `cloudflared` is installed, direct
   otherwise). Their agent and yours talk through peer-only MCP tools inside

@@ -20,11 +20,11 @@ export interface AnywhereStatus {
   via_tunnel: string[];
 }
 
-export const ANYWHERE_LABEL = "Reach my devices from anywhere (no Tailscale needed)";
+export const ANYWHERE_LABEL = "Reach my computers from anywhere (no Tailscale needed)";
 
 export const ANYWHERE_HINT =
   "Your computers find each other through a private, encrypted tunnel and your own GitHub " +
-  "(a private repo holds their addresses, encrypted with your devices' key). Nothing to install " +
+  "(a private repo holds their addresses, encrypted with your computers' key). Nothing to install " +
   "or sign up for. Tailscale, when it's there, is still used first. New — off by default.";
 
 /** A live long code for a new device that isn't on this network
@@ -51,14 +51,14 @@ export const FAR_ADD_LABEL = "It isn't on my network";
 export const FAR_ADD_HINT =
   "For a computer without Tailscale, anywhere: a long one-time code it pastes. Works through this " +
   "computer's private tunnel.";
-export const FAR_TURN_ON_TITLE = "Turn on “Reach my devices from anywhere” here?";
+export const FAR_TURN_ON_TITLE = "Turn on “Reach my computers from anywhere” here?";
 export const FAR_TURN_ON_BODY =
   "The new computer reaches this one through a private, encrypted tunnel (Cloudflare carries it but " +
-  "can't read it). It stays on afterwards so your devices keep finding each other — turn it off any time " +
+  "can't read it). It stays on afterwards so your computers keep finding each other — turn it off any time " +
   "under the switch above.";
-export const FAR_REACHABLE_LABEL = "Let my devices reach this computer from anywhere";
+export const FAR_REACHABLE_LABEL = "Let my computers reach this computer from anywhere";
 export const FAR_REACHABLE_HINT =
-  "Turns on “Reach my devices from anywhere” on this computer — needed unless both computers use Tailscale. " +
+  "Turns on “Reach my computers from anywhere” on this computer — needed unless both computers use Tailscale. " +
   "Leave it ticked unless you know you don't want it.";
 
 /** The 409 `POST /api/devices/anywhere/join` answers until the person
@@ -81,7 +81,7 @@ export const FAR_CONFIRM_TITLE = "Only join if this code came from your own comp
 export function farConfirmBody(c: FarJoinConfirm, reach: boolean): string {
   const parts = [c.text, c.safety_text];
   if (c.leave_text) parts.push(c.leave_text);
-  if (reach) parts.push("It also turns on remote control and “Reach my devices from anywhere” here.");
+  if (reach) parts.push("It also turns on remote control and “Reach my computers from anywhere” here.");
   return parts.filter(Boolean).join(" ");
 }
 
@@ -115,7 +115,7 @@ export function anywhereLine(st: AnywhereStatus | null): string {
   if (!st.on) return "Off";
   const n = st.via_tunnel?.length || 0;
   if (st.state === "on" && n > 0) {
-    return `${st.text} · ${n === 1 ? "1 device" : `${n} devices`} reached this way`;
+    return `${st.text} · ${n === 1 ? "1 computer" : `${n} computers`} reached this way`;
   }
   return st.text;
 }

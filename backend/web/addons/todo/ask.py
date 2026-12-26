@@ -104,8 +104,8 @@ def check_target(title: str) -> Tuple[str, Optional[dict]]:
         raise AskError(
             409,
             "remote",
-            "%s runs on another device. Sessions there are read-only from "
-            "here, so ask on that device." % title,
+            "%s runs on another computer. Sessions there are read-only from "
+            "here, so ask on that computer." % title,
         )
     srv = _server()
     if title in srv.ENGINE.instances:

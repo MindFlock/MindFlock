@@ -60,7 +60,7 @@ export function SessionSearchSetting() {
           <InfoTip>
             Indexes what you typed and what the agent replied in Claude Code and Codex sessions on this
             computer, open or closed. Tool output and the agent&apos;s thinking are left out. The copy is a
-            local file{st?.path ? " (" + st.path + ")" : ""}, read only by MindFlock; other devices keep their
+            local file{st?.path ? " (" + st.path + ")" : ""}, read only by MindFlock; other computers keep their
             own switch.
           </InfoTip>
         </span>

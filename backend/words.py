@@ -385,6 +385,50 @@ _TABLE_JSON = r"""
       "say": "Add a computer"
     },
     {
+      "not": "your devices",
+      "say": "your computers"
+    },
+    {
+      "not": "add a device",
+      "say": "Add a computer"
+    },
+    {
+      "not": "another device",
+      "say": "another computer"
+    },
+    {
+      "not": "your other devices",
+      "say": "your other computers"
+    },
+    {
+      "not": "my devices",
+      "say": "my computers"
+    },
+    {
+      "not": "My devices",
+      "say": "My computers"
+    },
+    {
+      "not": "every device",
+      "say": "every computer"
+    },
+    {
+      "not": "each device",
+      "say": "each computer"
+    },
+    {
+      "not": "device name",
+      "say": "computer name"
+    },
+    {
+      "not": "Devices & people",
+      "say": "Computers & people"
+    },
+    {
+      "not": "DEVICE",
+      "say": "COMPUTER"
+    },
+    {
       "not": "low on memory",
       "say": "Memory: tight"
     },

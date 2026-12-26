@@ -211,7 +211,7 @@ class DoctorAddon(Addon):
 
             if not await _privileged(request):
                 return JSONResponse(
-                    {"error": "Sign in to Tailscale from this device itself."},
+                    {"error": "Sign in to Tailscale from this computer itself."},
                     status_code=403,
                 )
             out = await asyncio.to_thread(tailscale_cli.start_login)

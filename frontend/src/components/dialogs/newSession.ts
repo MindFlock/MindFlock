@@ -1106,7 +1106,7 @@ export function agentMissingReason(agent: string, installed: InstalledMap | null
   // carries an "Open Setup" button beside this sentence.
   return (
     agentName(agent) +
-    " isn't installed on this device. Install it in one click from Setup (step ①; a custom agent: Settings → Custom agents), or pick another agent."
+    " isn't installed on this computer. Install it in one click from Setup (step ①; a custom agent: Settings → Custom agents), or pick another agent."
   );
 }
 

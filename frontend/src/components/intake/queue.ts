@@ -220,7 +220,7 @@ export function runState(opts: {
 /** The `elsewhere` section's chip/sentence head: "Runs on laptop" — or, when
  * the server can't name the device, "Runs on another of your devices". */
 export function runsOnText(device: string | undefined): string {
-  return "Runs on " + (device || "another of your devices");
+  return "Runs on " + (device || "another of your computers");
 }
 
 /** Group a kind's rows by source/repo, preserving the queue order within each

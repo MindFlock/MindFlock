@@ -197,7 +197,7 @@ def test_every_peer_route_refuses_remote_control(
         else client.request("DELETE", path, **kw)
     )
     assert r.status_code == 403, (path, r.text)
-    assert "this device" in r.json()["error"]
+    assert "this computer" in r.json()["error"]
     assert svc.store.list() == before
     assert svc._invites is None or not svc._invites.book
 

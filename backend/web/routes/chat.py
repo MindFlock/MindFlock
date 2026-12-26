@@ -39,7 +39,7 @@ def _me(request: Request) -> dict:
 def _refusal(title: str) -> Optional[JSONResponse]:
     if "::" in title:
         return JSONResponse(
-            {"error": "that session's chat is on its own device"}, status_code=409
+            {"error": "that session's chat is on its own computer"}, status_code=409
         )
     if title not in _server().ENGINE.instances:
         return JSONResponse({"error": "no such session"}, status_code=404)

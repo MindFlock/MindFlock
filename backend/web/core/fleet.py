@@ -669,7 +669,7 @@ def _put_member(doc: dict, key: str, host: str, by: str, dns: str = "") -> None:
 
 def _validate_bundle(b) -> dict:
     if not isinstance(b, dict):
-        raise ValueError("not a device-group bundle")
+        raise ValueError("not a computer-group bundle")
     fid, key = b.get("id"), b.get("key")
     if not isinstance(fid, str) or not _ID_RE.match(fid):
         raise ValueError("bundle has no valid id")
@@ -739,18 +739,18 @@ def adopt_bundle(b: dict) -> List[str]:
         doc = _load()
         me = _self_key()
         if me in new["removed"] and not _live(new, me):
-            raise ValueError("this device was removed from that group")
+            raise ValueError("this computer was removed from that group")
         if doc["id"] and doc["id"] != new["id"]:
             live = [k for k in doc["members"] if _live(doc, k)]
             if any(k != me for k in live):
                 raise ValueError(
-                    "this device is already one of %d devices — leave that group first"
+                    "this computer is already one of %d computers — leave that group first"
                     % len(live)
                 )
         if doc["id"] == new["id"]:
             if new["epoch"] < doc["epoch"]:
                 raise OlderBundle(
-                    "that device has an older key for your devices than this one"
+                    "that computer has an older key for your computers than this one"
                 )
             dead = _dead_here(doc) - {me}
             exposed = sorted(k for k in dead if _live(new, k))
@@ -795,7 +795,7 @@ def restore(doc: dict) -> None:
 def add_member(key: str, host: str, by: str, dns: str = "") -> None:
     """Add (or re-add — a fresh ``added_at`` outranks an older tombstone)."""
     if not DEVICE_RE.match(key or ""):
-        raise ValueError("not a device name: %r" % key)
+        raise ValueError("not a computer name: %r" % key)
     with _LOCK:
         doc = _load()
         _put_member(doc, key, host, by, dns)
@@ -811,7 +811,7 @@ def add_new_member(key: str, host: str, by: str, dns: str = "") -> None:
     when ``key`` is a live member — checked and written under the lock, so a
     join that finished meanwhile under the same name is never overwritten."""
     if not DEVICE_RE.match(key or ""):
-        raise ValueError("not a device name: %r" % key)
+        raise ValueError("not a computer name: %r" % key)
     with _LOCK:
         doc = _load()
         if _live(doc, key):
@@ -854,7 +854,7 @@ def allow(key: str) -> dict:
         "device.joined",
         device=key,
         host=host,
-        detail="%s is one of your devices here again" % host,
+        detail="%s is one of your computers here again" % host,
     )
     return {"ok": True, "device": key, "host": host}
 
@@ -948,7 +948,7 @@ def merge_roster(remote: dict) -> bool:
             "device.joined",
             device=key,
             host=host,
-            detail="%s joined your devices" % host,
+            detail="%s joined your computers" % host,
         )
     return changed
 
@@ -959,7 +959,7 @@ def rekey() -> str:
     with _LOCK:
         doc = _load()
         if not doc["id"]:
-            raise ValueError("not in a device group")
+            raise ValueError("not in a group of computers")
         _keep_prev_key(doc, doc["epoch"], doc["key"])
         doc["key"] = secrets.token_urlsafe(32)
         doc["epoch"] += 1
@@ -1036,7 +1036,10 @@ def apply_rekey(body: dict) -> bool:
         return True
     for k, host in joined:
         _emit(
-            "device.joined", device=k, host=host, detail="%s joined your devices" % host
+            "device.joined",
+            device=k,
+            host=host,
+            detail="%s joined your computers" % host,
         )
     return True
 
@@ -1085,7 +1088,7 @@ def unauthorized_body() -> dict:
     and — same epoch, different ``kfp`` — "we hold different keys"."""
     doc = _load()
     return {
-        "error": "not one of this device's devices",
+        "error": "not one of your computers",
         "id": doc["id"],
         "epoch": doc["epoch"],
         "kfp": key_fp(doc["key"]),
@@ -1127,9 +1130,9 @@ def _removed_here(by: str = "") -> None:
         host=_self_host(),
         by=by,
         detail=(
-            "this device was removed from your devices by %s" % by
+            "this computer was removed from your computers by %s" % by
             if by and by != me
-            else "this device was removed from your devices"
+            else "this computer was removed from your computers"
         ),
     )
 
@@ -1328,13 +1331,13 @@ def probe_reason(
     if outcome == "refused":
         return (
             "connection refused on :%d — MindFlock isn't running there, or it's "
-            "local-only (Settings → Your devices → Make reachable, on %s)"
+            "local-only (Settings → Your computers → Make reachable, on %s)"
             % (port, host)
         )
     if outcome == "timeout":
         return (
             "timed out on :%d — your Tailscale policy may block tcp:%d between "
-            "your devices" % (port, port)
+            "your computers" % (port, port)
         )
     if outcome == "tls":
         return "its HTTPS front (tailscale serve) didn't complete a connection"
@@ -1425,7 +1428,7 @@ def redeem(code: str, device: str, host: str, ip: str = "", dns: str = "") -> di
     The joiner is NOT added to this device's roster here (see
     :func:`bundle_for`): it adds itself once it holds the key."""
     if not DEVICE_RE.match(device or ""):
-        raise ValueError("not a device name")
+        raise ValueError("not a computer name")
     want = normalize_code(code)[:_MAX_CODE]
     with _LOCK:
         now = _now()
@@ -1491,7 +1494,7 @@ def open_request(
     address isn't the one discovery knows for ``device``, ``ValueError`` when
     another address already has a request waiting under that name."""
     if not DEVICE_RE.match(device or ""):
-        raise ValueError("not a device name")
+        raise ValueError("not a computer name")
     if not isinstance(secret_hash, str) or not _HASH_RE.match(secret_hash):
         raise ValueError("secret_hash must be 64 hex characters")
     if not _claim_matches_peer(device, ip):
@@ -1726,7 +1729,7 @@ def hold_relayed(body: dict) -> int:
     frm = str(body.get("from") or "")
     me = _self_key()
     if not DEVICE_RE.match(frm) or frm == me or not is_member(frm):
-        raise ValueError("not one of this device's devices")
+        raise ValueError("not one of your computers")
     via_host = str(body.get("host") or frm)[:_MAX_HOST]
     raw = body.get("requests")
     if not isinstance(raw, list):
@@ -1913,9 +1916,9 @@ async def _target(key: str) -> dict:
     """The device record to join through, re-probed once when the cached one
     looks unusable (offline, or an older hello without ``fleet_proto``)."""
     if not DEVICE_RE.match(key or ""):
-        raise ValueError("not a device name: %r" % key)
+        raise ValueError("not a computer name: %r" % key)
     if key == _self_key():
-        raise ValueError("that is this device")
+        raise ValueError("that is this computer")
     dev = _device(key)
     if not dev or not dev.get("reachable") or int(dev.get("fleet_proto") or 0) < 1:
         dev = await _refresh(key) or dev
@@ -2313,7 +2316,7 @@ async def _preflight(dev: dict) -> bool:
         return False
     if dev["key"] not in others:
         raise ValueError(
-            "this device is already one of %d devices — leave your current "
+            "this computer is already one of %d computers — leave your current "
             "group first" % (len(others) + 1)
         )
     if str(dev.get("fleet") or "") != doc["id"]:
@@ -2332,7 +2335,7 @@ async def join_with_code(device: str, code: str) -> dict:
 
     want = normalize_code(code)
     if not want or len(want) > _MAX_CODE:
-        raise ValueError("enter the code shown on the other device")
+        raise ValueError("enter the code shown on the other computer")
     dev = await _target(device)
     if await _preflight(dev):
         _start_join(dev, state="joined")
@@ -2580,7 +2583,7 @@ async def after_adopt(dev: dict, exposed: List[str], runs: bool, note_fn=None) -
         device=_self_key(),
         host=_self_host(),
         via=dev["key"],
-        detail="joined %s's devices" % _label(dev),
+        detail="joined %s's computers" % _label(dev),
     )
 
 
@@ -2633,7 +2636,7 @@ async def add_paired(device: str) -> dict:
         "device.joined",
         device=device,
         host=_label(dev),
-        detail="%s joined your devices" % _label(dev),
+        detail="%s joined your computers" % _label(dev),
     )
     return {
         "ok": True,
@@ -2653,13 +2656,13 @@ async def adopt_from_peer(body: dict, presented_own_token: bool) -> dict:
     """The receiving side of :func:`add_paired`. Only this device's OWN
     access token authorizes it — never the fleet key, never tailnet trust."""
     if not presented_own_token:
-        raise PermissionError("needs this device's own access token")
+        raise PermissionError("needs this computer's own access token")
     if not isinstance(body, dict):
         raise ValueError("bad body")
     frm = body.get("from") if isinstance(body.get("from"), dict) else {}
     src = str(frm.get("key") or "")
     if not DEVICE_RE.match(src):
-        raise ValueError("bad 'from' device")
+        raise ValueError("bad 'from' computer")
     runs = runs_automation()  # before the group (and its settings) arrive
     exposed = adopt_bundle(body.get("bundle"))
     # ``src`` invited this device into its group: its person is ours now.
@@ -2701,7 +2704,7 @@ async def adopt_from_peer(body: dict, presented_own_token: bool) -> dict:
         device=_self_key(),
         host=_self_host(),
         via=src,
-        detail="added to your devices by %s" % host,
+        detail="added to your computers by %s" % host,
     )
     return {"ok": True, "runs_automation": runs}
 
@@ -2864,7 +2867,7 @@ async def remove(device: str, rotate_tokens: bool = True) -> dict:
         device=device,
         host=host,
         by=me,
-        detail="%s was removed from your devices. %s." % (host, TAILNET_ADVICE),
+        detail="%s was removed from your computers. %s." % (host, TAILNET_ADVICE),
     )
     return {
         "ok": True,
@@ -2914,7 +2917,7 @@ async def leave_fleet() -> dict:
         device=me,
         host=_self_host(),
         by=me,
-        detail="%s left your devices" % _self_host(),
+        detail="%s left your computers" % _self_host(),
     )
     return {"ok": True}
 
@@ -2996,11 +2999,11 @@ async def gossip_once() -> bool:
                     their = my_epoch
                 else:
                     _STALE[k] = True
-                    err = "doesn't accept this device's key"
+                    err = "doesn't accept this computer's key"
             elif same_id and their > my_epoch:
                 _STALE[k] = True
                 ahead = True
-                err = "has a newer key — this device missed a change"
+                err = "has a newer key — this computer missed a change"
             elif same_id and their < my_epoch:
                 _STALE.pop(k, None)
                 if await deliver_rekey(dev, their):
@@ -3014,13 +3017,15 @@ async def gossip_once() -> bool:
                     _STALE[k] = True
                 else:
                     _STALE.pop(k, None)
-                err = "has a different key for your devices — rejoin one from the other"
+                err = (
+                    "has a different key for your computers — rejoin one from the other"
+                )
             elif info.get("id"):
                 _STALE.pop(k, None)
                 err = "is in another group now"
             else:
                 _STALE[k] = True
-                err = "doesn't accept this device's key"
+                err = "doesn't accept this computer's key"
         else:
             _STALE.pop(k, None)
             err = _err_text(status, body, dev)

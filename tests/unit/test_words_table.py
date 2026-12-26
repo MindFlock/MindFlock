@@ -210,3 +210,85 @@ def test_a_broken_table_is_refused(tmp_path, capsys):
     path.write_text(json.dumps(table))
     assert _run(root) == 1
     assert "never says running" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize(
+    "text, word",
+    [
+        ('export const t = "Open Your devices";\n', "Your devices"),
+        ('export const t = "This device";\n', "This device"),
+        ('export const t = "Join your devices";\n', "your devices"),
+        ('export const t = "Runs on another device";\n', "another device"),
+        ('export const t = "Shown on your other devices";\n', "your other devices"),
+        ('export const t = "Add to my devices…";\n', "my devices"),
+        ('export const t = "one list on every device";\n', "every device"),
+        ('export const g = { label: "Devices & people" };\n', "Devices & people"),
+    ],
+)
+def test_a_persons_machine_is_a_computer(tmp_path, capsys, text, word):
+    """vocabulary.md: a machine that runs sessions is a computer."""
+    root = _tree(tmp_path)
+    (root / "frontend" / "src" / "components" / "Where.tsx").write_text(text)
+    assert _run(root) == 1
+    assert '"%s" is not a word of the table' % word in capsys.readouterr().err
+
+
+def test_the_cli_metavar_is_computer(tmp_path, capsys):
+    root = _tree(tmp_path)
+    (root / "backend" / "cli.py").write_text(
+        'p.add_argument("device", metavar="DEVICE")\n'
+    )
+    assert _run(root) == 1
+    assert '"DEVICE" is not a word of the table: say "COMPUTER"' in (
+        capsys.readouterr().err
+    )
+    (root / "backend" / "cli.py").write_text(
+        'p.add_argument("device", metavar="COMPUTER")\n'
+        'print("mindflock devices join COMPUTER CODE")\n'
+    )
+    assert _run(root) == 0, capsys.readouterr().err
+
+
+def test_an_old_word_stays_findable_in_search_and_nowhere_else(tmp_path, capsys):
+    """Settings search keeps "your devices" as a term (marked /*w:old*/); the
+    mark is refused anywhere a person reads the string."""
+    root = _tree(tmp_path)
+    palette = root / "frontend" / "src" / "components" / "palette"
+    palette.mkdir(parents=True)
+    search = palette / "settingsSearch.ts"
+    search.write_text('export const terms = ["computers", "your devices"];\n')
+    assert _run(root) == 1
+    assert "your devices" in capsys.readouterr().err
+    search.write_text('export const terms = ["computers", "your devices" /*w:old*/];\n')
+    assert _run(root) == 0, capsys.readouterr().err
+    label = root / "frontend" / "src" / "components" / "Label.tsx"
+    label.write_text('export const l = "Your devices" /*w:old*/;\n')
+    assert _run(root) == 1
+    err = capsys.readouterr().err
+    assert "frontend/src/components/Label.tsx:1" in err
+    assert "/*w:old*/ keeps an old word for search only" in err
+
+
+def test_the_tree_has_no_persons_device_left_in_the_new_rules():
+    """The repository itself: every new "device" phrase is gone from the UI,
+    the phone and the CLI, with no baseline allowance for it."""
+    base = json.loads(
+        (ROOT / "frontend" / "src" / "words" / "lint-baseline.json").read_text()
+    )["counts"]
+    new = {
+        "not:your devices",
+        "not:add a device",
+        "not:another device",
+        "not:your other devices",
+        "not:my devices",
+        "not:My devices",
+        "not:every device",
+        "not:each device",
+        "not:device name",
+        "not:Devices & people",
+        "not:DEVICE",
+        "not:Your devices",
+        "not:Add a device",
+    }
+    allowed = {(f, r) for f, rules in base.items() for r in rules if r in new}
+    assert allowed == set()

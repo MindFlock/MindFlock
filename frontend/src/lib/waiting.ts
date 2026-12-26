@@ -140,7 +140,7 @@ export function inScope(title: string, scope: WaitScope | null | undefined, byTi
 /** "Only mac-mini" / "Only api" / "Only api on mac-mini" ("" = no scope). */
 export function scopeWords(scope: WaitScope | null | undefined): string {
   if (!scope) return "";
-  const dev = scope.device === undefined ? "" : scope.device || "this device";
+  const dev = scope.device === undefined ? "" : scope.device || "this computer";
   if (scope.repo && dev) return "Only " + scope.repo + " on " + dev;
   if (scope.repo) return "Only " + scope.repo;
   return dev ? "Only " + dev : "";

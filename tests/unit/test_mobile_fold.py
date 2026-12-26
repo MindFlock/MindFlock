@@ -199,7 +199,7 @@ def test_this_device_comes_first_and_one_device_has_no_fold():
     rows = family(asking=False)
     remote_first = rows[5:] + rows[:5]
     f = fold(remote_first)
-    assert [s["label"] for s in f["sections"]] == ["This device", "ethans-mac-mini"]
+    assert [s["label"] for s in f["sections"]] == ["This computer", "ethans-mac-mini"]
     only_here = [r for r in rows if not r["device"]]
     g = fold(only_here, closed={"": True})
     assert g["multi"] is False

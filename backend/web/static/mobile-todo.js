@@ -212,7 +212,7 @@ var MindFlockHomeTodo = (function () {
       if (!w || w.state !== "waiting" || w.flagged_at || declined(t)) return "Approve now? An agent does this right away:";
       return "Approve now? An agent does this right away instead of " + eventWords(w, now) + ":";
     }
-    var PERSON_ONLY = "Approve this on the device the to-do lives on.";
+    var PERSON_ONLY = "Approve this on the computer the to-do lives on.";
     var NEEDS_APPROVAL = "This one waits for your approval.";
     // A refused check's words (waits.js NEEDS_APPROVAL_LINE), or "".
     function checkRefusal(status, body) {

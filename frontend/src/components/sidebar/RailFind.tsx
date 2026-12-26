@@ -82,7 +82,7 @@ export function RailFindButton({ className }: { className?: string }) {
       id="rail-find"
       type="button"
       className={className}
-      title={"Find a session by name, branch, task or device" + (key ? " (" + keys.join(" / ") + ")" : "")}
+      title={"Find a session by name, branch, task or computer" + (key ? " (" + keys.join(" / ") + ")" : "")}
       aria-label="Find a session"
       aria-keyshortcuts={key || undefined}
       onClick={() => openSessionFinder()}
@@ -102,7 +102,7 @@ export function RailFind() {
       <button
         id="rail-find"
         type="button"
-        title={"Find a session by name, branch, task or device" + (key ? " (" + keys.join(" / ") + ")" : "")}
+        title={"Find a session by name, branch, task or computer" + (key ? " (" + keys.join(" / ") + ")" : "")}
         aria-keyshortcuts={key || undefined}
         onClick={() => openSessionFinder()}
       >

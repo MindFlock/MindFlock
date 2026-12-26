@@ -107,7 +107,7 @@ export function hardReason(excluded: string | null | undefined): { why: string; 
   m = /^(\S+) is not installed there$/.exec(e);
   if (m) return { why: `${agentName(m[1])} isn't installed there`, note: "" };
   if (/^runs an older MindFlock/.test(e)) return { why: "runs an older MindFlock", note: "" };
-  if (/^is not one of your linked devices$/.test(e)) return { why: "not one of your computers", note: "" };
+  if (/^is not one of your linked (devices|computers)$/.test(e)) return { why: "not one of your computers", note: "" };
   m = /^can't take it: (.+)$/.exec(e);
   if (m) return { why: m[1], note: "" };
   return { why: e.replace(/^is /, ""), note: "" };

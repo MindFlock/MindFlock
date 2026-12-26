@@ -42,7 +42,7 @@ describe("grouping", () => {
       row({ id: "phone", kind: "devices" }),
     ]);
     expect(groups.map((g) => g.kind)).toEqual(["agent", "github", "devices"]);
-    expect(groups.map((g) => g.label)).toEqual(["Agents", "GitHub", "Devices and people"]);
+    expect(groups.map((g) => g.label)).toEqual(["Agents", "GitHub", "Computers and people"]);
     expect(groups[2].rows.map((r) => r.id)).toEqual(["devices", "phone"]);
   });
 

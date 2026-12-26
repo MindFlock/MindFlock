@@ -1101,7 +1101,7 @@ def _build_router():
     def _refused(title: str):
         if "::" in title:
             return JSONResponse(
-                {"error": "that session's checks are on its own device"},
+                {"error": "that session's checks are on its own computer"},
                 status_code=409,
             )
         if title not in _server().ENGINE.instances:

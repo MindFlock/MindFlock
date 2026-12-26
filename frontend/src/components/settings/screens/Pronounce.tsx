@@ -131,7 +131,7 @@ export function PronounceBlock({ model, view }: { model: SettingsModel; view: Vo
     <div id="voice-pronounce">
       <p className="set-hint" id="voice-pronounce-hint">
         Respell the words the voice gets wrong — "live" as "lyve", "SQL" as "sequel". They apply to everything
-        read aloud, on every device, before the built-in rules; captions keep the real spelling. Whole words, any
+        read aloud, on every computer, before the built-in rules; captions keep the real spelling. Whole words, any
         capitalisation.
         {locked ? <span id="voice-pronounce-locked"> Only the owner of this computer can change them.</span> : null}
         {kept !== null ? <span className="voice-pronounce-kept" role="status"> The server kept {kept} of them.</span> : null}

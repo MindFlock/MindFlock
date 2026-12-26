@@ -42,7 +42,7 @@ OTHER_ID = "fedcba9876543210"  # pragma: allowlist secret — a fleet id, not a 
 # --------------------------------------------------------------------------- #
 @pytest.fixture(autouse=True)
 def _clean(monkeypatch, tmp_path):
-    """Fresh fleet memory, no tailnet, auth off, one device ("laptop")."""
+    """Fresh fleet memory, no tailnet, auth off, one computer ("laptop")."""
     monkeypatch.delenv("CS_WEB_MODE", raising=False)
     monkeypatch.setenv("MINDFLOCK_AUTH", "0")
     monkeypatch.setattr(fleet, "_INVITES", [])
@@ -361,7 +361,9 @@ def test_adopt_bundle_replaces_a_fleet_of_one():
 def test_adopt_bundle_refuses_to_orphan_another_fleet():
     fleet.create()
     fleet.add_member("mini", "Mini", by="laptop")
-    with pytest.raises(ValueError, match="already one of 2 devices — leave that group"):
+    with pytest.raises(
+        ValueError, match="already one of 2 computers — leave that group"
+    ):
         fleet.adopt_bundle(_bundle())
     assert fleet.fleet_id() != "0123456789abcdef"
 
@@ -552,7 +554,7 @@ def test_redeem_is_single_use_and_hands_out_a_bundle_with_the_joiner(events):
     assert fleet.is_member("rig")
     assert [e["event"] for e in events] == ["device.joined"]
     assert events[0]["data"]["device"] == "rig"
-    assert events[0]["data"]["detail"] == "Rig joined your devices"
+    assert events[0]["data"]["detail"] == "Rig joined your computers"
 
 
 def test_redeem_forgives_case_dashes_and_lookalikes(monkeypatch):
@@ -837,7 +839,7 @@ class _World:
             self.use(prev)
 
     def rediscover(self):
-        """What each device's hello says about its fleet now."""
+        """What each computer's hello says about its fleet now."""
         for k in DEVICES:
             with self.on(k):
                 remote._DEVICES[k]["fleet"] = fleet.fleet_id()
@@ -1111,13 +1113,13 @@ async def test_admitting_keeps_a_sync_that_is_already_on(world):
 
 async def test_after_admit_reports_a_sync_error_and_never_raises(monkeypatch):
     async def boom(start_from="", *, seed=False):
-        raise LookupError("join your other devices first")
+        raise LookupError("join your other computers first")
 
     monkeypatch.setattr(settings_sync, "enable", boom)
     monkeypatch.setattr(
         remote, "remote_control_enabled", lambda: (_ for _ in ()).throw(OSError())
     )
-    assert await fleet.after_admit() == "join your other devices first"
+    assert await fleet.after_admit() == "join your other computers first"
 
 
 async def test_request_denied(world):
@@ -1347,7 +1349,7 @@ async def test_gossip_marks_a_stale_key(world):
         assert st["stale_key"] is True
         errs = {m["key"]: m["error"] for m in st["members"]}
         # The 401 named a NEWER epoch: this device is the one behind.
-        assert errs["laptop"] == "has a newer key — this device missed a change"
+        assert errs["laptop"] == "has a newer key — this computer missed a change"
 
 
 async def test_gossip_outside_a_fleet_does_nothing(world):
@@ -1396,7 +1398,7 @@ async def test_browser_routes_refuse_unprivileged_callers(world, method, path, b
     with world.on("rig"):
         fleet.create()
         status, out = await world.ui(method, path, body)
-    assert status == 403 and out == {"error": "open this on the device itself"}
+    assert status == 403 and out == {"error": "open this on the computer itself"}
 
 
 @pytest.mark.parametrize("method, path, body", _BROWSER_ROUTES)
@@ -1642,7 +1644,7 @@ def test_addon_is_registered():
 
     r = TestClient(server.app).get("/api/fleet/roster")
     assert r.status_code == 401 and r.json() == {
-        "error": "not one of this device's devices",
+        "error": "not one of your computers",
         "id": "",
         "epoch": 0,
         "kfp": "",

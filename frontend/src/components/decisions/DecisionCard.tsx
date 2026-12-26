@@ -764,7 +764,7 @@ function PresenceBanner({ card }: { card: Card }) {
     );
   }
   if (presence === "away") {
-    const dev = card.device || "the other device";
+    const dev = card.device || "the other computer";
     return (
       <p className="dc-banner" data-presence="away">
         <b>{dev} isn't answering.</b>{" "}

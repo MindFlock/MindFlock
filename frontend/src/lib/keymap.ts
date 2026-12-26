@@ -867,7 +867,7 @@ export const KEYMAP: KeymapEntry[] = [
     // inside a Map tab, where "/" is that map's find box (CodeMapTab).
     key: "/",
     id: "filter",
-    help: ["Navigation", "/", "The top box, to find a session — by name, branch, task or device"],
+    help: ["Navigation", "/", "The top box, to find a session — by name, branch, task or computer"],
     when: () => {
       if (isEditingTarget(document.activeElement)) return false;
       if ((document.activeElement as HTMLElement | null)?.closest?.(".cm-root")) return false;
