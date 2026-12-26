@@ -33049,7 +33049,7 @@ var __vitePreload = function preload(baseModule, deps, importerUrl) {
 };
 //#endregion
 //#region src/lib/hub.ts
-var UNDO_MS$2 = 1e4;
+var UNDO_MS$3 = 1e4;
 function useHub(enabled = true) {
 	(0, import_react.useEffect)(bridgeHubEvents, []);
 	return useQuery({
@@ -33620,7 +33620,7 @@ async function removeItem$1(it) {
 				}).catch((err) => say$1("Couldn't put it back: " + errMsg(err), { error: true }));
 			}
 		}],
-		ms: UNDO_MS$2
+		ms: UNDO_MS$3
 	});
 }
 async function batch(action, items, session) {
@@ -33683,7 +33683,7 @@ async function removeItems(items) {
 				}).catch((err) => say$1("Couldn't put them back: " + errMsg(err), { error: true }));
 			}
 		}],
-		ms: UNDO_MS$2
+		ms: UNDO_MS$3
 	});
 	return r;
 }
@@ -62415,7 +62415,9 @@ function openAskFromStack(title, card) {
 	});
 	openAsk(title);
 }
-GROUP_IDS.map((g) => GROUPS$2[g].band);
+//#endregion
+//#region src/lib/oneList.ts
+var BAND_ORDER = GROUP_IDS.map((g) => GROUPS$2[g].band);
 function groupOfBand(band) {
 	return GROUP_IDS.find((g) => GROUPS$2[g].band === band) || null;
 }
@@ -63022,7 +63024,7 @@ function answerSelect(title, keys, dialogId, text, seq) {
 		keepalive: true
 	});
 }
-function selectKey(d, e, typing) {
+function selectKey$1(d, e, typing) {
 	if (!d || !isSelect(d) || typing || e.ctrlKey || e.metaKey || e.altKey || !/^[1-9]$/.test(e.key)) return null;
 	const o = d.options.find((x) => x.key === e.key);
 	if (!o) return null;
@@ -91702,7 +91704,7 @@ function useUpdateReady() {
 	}, []);
 	return ready;
 }
-function moreEntries(s, a) {
+function moreEntries$1(s, a) {
 	const out = [];
 	if (s.update) out.push({
 		id: "update",
@@ -91746,7 +91748,7 @@ function MoreMenu$1({ light }) {
 	const popped = poppedOutEntries(titles, views, (t) => aliases[t] || t);
 	const openDialogFor = useUi((s) => s.openDialogFor);
 	const sched = useScheduleStatus();
-	const entries = moreEntries({
+	const entries = moreEntries$1({
 		update,
 		schedFailing: failingSchedules(sched.templates, sched.status).length,
 		windows: poppedOutMenuEntries(popped).slice(1),
@@ -97501,7 +97503,7 @@ function withEnding(model, kind) {
 }
 var DETAIL_MAX = 24;
 var REASON_MAX = 32;
-function shortReason$2(why) {
+function shortReason$1(why) {
 	const first = why.split(/[.;:—]\s/)[0].trim();
 	if (!first) return "not now";
 	if (first.length <= REASON_MAX) return first;
@@ -97558,7 +97560,7 @@ function toEntry$1(it, run) {
 		checked: it.checked,
 		detail: it.disabled ? void 0 : note,
 		shortcut: it.keys,
-		disabled: it.disabled ? shortReason$2(it.note || it.title || "") : void 0,
+		disabled: it.disabled ? shortReason$1(it.note || it.title || "") : void 0,
 		danger: it.danger,
 		submenu: it.submenu && !it.disabled ? it.submenu : void 0,
 		onSelect: () => run(it)
@@ -105820,226 +105822,790 @@ function MoveManyButton({ titles, disabled, onDone }) {
 	})] });
 }
 //#endregion
-//#region src/components/sidebar/BulkBar.tsx
-function bulkEscape(ask) {
-	return ask ? "cancel-ask" : "leave";
+//#region src/components/sidebar/SelectionBar.tsx
+var useSelectionPanel = create((set) => ({
+	panel: null,
+	set: (panel) => set({ panel })
+}));
+var why = (title, one, many) => ({
+	title,
+	one,
+	many
+});
+var WORKING = ["is working", "are working"];
+var ASKING = ["is asking you", "are asking you"];
+var ASLEEP = ["is already asleep", "are already asleep"];
+var AWAKE = ["is not asleep", "are not asleep"];
+var PAUSED = ["is paused", "are paused"];
+var ELSEWHERE = ["is on another computer", "are on other computers"];
+var ON_SCREEN = ["is on screen here", "are on screen here"];
+var NOT_WORKING = ["is not working", "are not working"];
+var NOT_RUNNING = ["is not running", "are not running"];
+function judge(inst) {
+	const ctx = actionCtx(inst.title, { inst });
+	return {
+		title: inst.title,
+		state: rowStatus(inst, deriveSessionState(inst)).state,
+		local: !isRemote(inst) && !inst.title.includes("::"),
+		status: String(inst.status || ""),
+		canSleep: !!sessionAction("sleep").enabled(ctx),
+		canWake: !!sessionAction("wake").enabled(ctx),
+		canPause: !!sessionAction("pause").enabled(ctx),
+		sleepWhy: sleepWhy(inst.title)
+	};
 }
-function shortReason$1(msg, max = 80) {
-	const line = firstLine$3(msg) || "error";
+function split(rows, skipOf) {
+	const out = {
+		apply: [],
+		skip: []
+	};
+	for (const r of rows) {
+		const s = skipOf(r);
+		if (s) out.skip.push(s);
+		else out.apply.push(r.title);
+	}
+	return out;
+}
+function sleepApplies(rows) {
+	return split(rows, (r) => {
+		if (r.state === "asleep") return why(r.title, ...ASLEEP);
+		if (r.state === "working") return why(r.title, ...WORKING);
+		if (r.state === "asks") return why(r.title, ...ASKING);
+		if (!r.local) return why(r.title, ...ELSEWHERE);
+		if (r.status === "paused") return why(r.title, ...PAUSED);
+		if (r.sleepWhy) return why(r.title, ...ON_SCREEN);
+		if (!r.canSleep) return why(r.title, ...NOT_RUNNING);
+		return null;
+	});
+}
+function wakeApplies(rows) {
+	return split(rows, (r) => {
+		if (r.state !== "asleep") return why(r.title, ...AWAKE);
+		if (!r.local) return why(r.title, ...ELSEWHERE);
+		if (!r.canWake) return why(r.title, ...PAUSED);
+		return null;
+	});
+}
+function pauseApplies(rows) {
+	return split(rows, (r) => {
+		if (r.state !== "working") return why(r.title, ...NOT_WORKING);
+		if (!r.canPause) return why(r.title, ...PAUSED);
+		return null;
+	});
+}
+function routeApplies(rows) {
+	return split(rows, (r) => r.local ? null : why(r.title, ...ELSEWHERE));
+}
+function skippedLine(skip, name = displayName) {
+	const by = /* @__PURE__ */ new Map();
+	for (const s of skip) by.set(s.one, [...by.get(s.one) || [], s]);
+	const parts = [];
+	for (const group of by.values()) {
+		const names = group.map((s) => name(s.title));
+		const list = names.length === 1 ? names[0] : names.slice(0, -1).join(", ") + " and " + names[names.length - 1];
+		parts.push(list + " " + (group.length === 1 ? group[0].one : group[0].many));
+	}
+	return parts.join(", ");
+}
+function noneLine(lead, skip) {
+	const by = /* @__PURE__ */ new Map();
+	for (const s of skip) by.set(s.one, [...by.get(s.one) || [], s]);
+	const parts = [...by.values()].map((g) => g.length + " " + (g.length === 1 ? g[0].one : g[0].many));
+	return parts.length ? lead + ": " + parts.join(", ") : lead;
+}
+function ofThem(k, n) {
+	return k === n ? n === 1 ? "it" : "all " + n : k + " of them";
+}
+function barTips(n, a) {
+	const k = (x) => x.apply.length;
+	return {
+		message: n === 1 ? "Write once; it gets it" : "Write once; all " + n + " get it",
+		sleep: k(a.sleep) ? "Puts " + ofThem(k(a.sleep), n) + " to sleep (the ones that are not working). Each wakes on your next message" : noneLine(n === 1 ? "It can't sleep now" : "None of them can sleep now", a.sleep.skip),
+		wake: k(a.wake) ? "Wakes " + ofThem(k(a.wake), n) : noneLine(n === 1 ? "It is not asleep" : "None of them is asleep", a.wake.skip),
+		pause: k(a.pause) ? "Pauses " + ofThem(k(a.pause), n) + " at the end of " + (k(a.pause) === 1 ? "its" : "their") + " turn. Nothing is lost" : noneLine(n === 1 ? "It is not working" : "None of them is working", a.pause.skip),
+		route: k(a.route) ? "Each starts that route at its first stop, at once" + (k(a.route) < n ? " (" + ofThem(k(a.route), n) + ")" : "") : noneLine("They run on other computers: put them on a route there", a.route.skip),
+		close: n === 1 ? "Closes this session. Its branch stays" : "Closes these " + n + " sessions. Their branches stay"
+	};
+}
+function receiptText(got, total, failed, later = []) {
+	const parts = [got + " of " + total + (total === 1 ? " session" : " sessions") + " got it"];
+	if (later.length) parts.push((later.length === 1 ? later[0] : later.slice(0, -1).join(", ") + " and " + later[later.length - 1]) + (later.length === 1 ? " gets it when it can take it" : " get it when they can take it"));
+	if (failed.length) parts.push(failed.map((f) => f.name + ": " + shortWhy(f.why)).join("; "));
+	return parts.join(" · ");
+}
+function shortWhy(msg, max = 80) {
+	const line = firstLine$3(msg) || "no reason given";
 	return line.length > max ? line.slice(0, max - 1).trimEnd() + "…" : line;
 }
-function bulkFailText(failed) {
-	return failed.map((f) => f.name + " — " + shortReason$1(f.why)).join("; ");
+function doneLine(head, skip, name) {
+	return skip.length ? head + " · " + skippedLine(skip, name) : head;
 }
 function bulkEndText(verb, done, total, keptText) {
 	return `${verb} ${done === total ? String(total) : `${done} of ${total}`} ${total === 1 ? "session" : "sessions"}` + (keptText ? " · " + keptText : "");
 }
-function BulkBar() {
-	const { data: instances = [] } = useInstances();
-	const bulkMode = useUi((s) => s.bulkMode);
-	const bulkSelected = useUi((s) => s.bulkSelected);
-	const [ask, setAsk] = (0, import_react.useState)(null);
+function bulkFailText(failed) {
+	return failed.map((f) => f.name + " — " + shortWhy(f.why)).join("; ");
+}
+function closeRisks(rows, stateOf = (i) => rowStatus(i, deriveSessionState(i)).state) {
+	const out = [];
+	for (const i of rows) {
+		const st = stateOf(i);
+		const un = i.diff_stat?.uncommitted;
+		const files = Number(un?.files) || 0;
+		const parts = [];
+		if (st === "working") parts.push("is working: its turn stops");
+		else if (st === "asks") parts.push("is asking you something: the question goes unanswered");
+		if (files > 0) parts.push((parts.length ? "and has " : "has ") + files + (files === 1 ? " file" : " files") + " nobody committed (kept in its folder)");
+		if (parts.length) out.push(displayName(i.title) + " " + parts.join(" "));
+	}
+	return out;
+}
+function unpickedWorkers(picked, all) {
+	const set = new Set(picked);
+	return all.filter((i) => !i.pending && i.parent && set.has(i.parent) && !set.has(i.title)).map((i) => i.title);
+}
+var HIDDEN = ["is already hidden", "are already hidden"];
+var HAS_FOLDER = ["still has its folder", "still have their folders"];
+function hideApplies(rows, hidden) {
+	const apply = [];
+	const skip = [];
+	for (const r of rows) if (hidden.has(r.title)) skip.push(why(r.title, ...HIDDEN));
+	else apply.push(r.title);
+	return {
+		apply,
+		skip
+	};
+}
+function missingApplies(rows) {
+	const apply = [];
+	const skip = [];
+	for (const r of rows) if (r.workspace_missing) apply.push(r.title);
+	else skip.push(why(r.title, ...HAS_FOLDER));
+	return {
+		apply,
+		skip
+	};
+}
+function deleteRisks(rows) {
+	const out = [];
+	for (const i of rows) {
+		if (i.in_place) continue;
+		const files = Number(i.diff_stat?.uncommitted?.files) || 0;
+		const parts = [];
+		if (files > 0) parts.push("has " + files + (files === 1 ? " file" : " files") + " nobody committed");
+		if (i.stage === "committed") parts.push((parts.length ? "and " : "has ") + "commits that were never pushed: they go with its branch");
+		else if ((i.stage === "pushed" || i.stage === "pr") && !i.pr_merged) parts.push((parts.length ? "and " : "has ") + "work that is not merged yet (the pushed copy stays)");
+		if (parts.length) out.push(displayName(i.title) + " " + parts.join(" "));
+	}
+	return out;
+}
+function moreTips(n, a) {
+	const k = (x) => x.apply.length;
+	return {
+		hide: k(a.hide) ? doneLine("Hides " + (k(a.hide) === 1 ? "its pane" : "the panes of " + ofThem(k(a.hide), n)) + " from Terminals; " + (k(a.hide) === 1 ? "it keeps" : "they keep") + " running · Undo", a.hide.skip) : noneLine(n === 1 ? "It is hidden already" : "All of them are hidden already", a.hide.skip),
+		missing: k(a.missing) ? doneLine("Removes " + ofThem(k(a.missing), n) + " from the list: " + (k(a.missing) === 1 ? "its folder is" : "their folders are") + " gone (asks first)", a.missing.skip) : "",
+		delete: (n === 1 ? "Deletes it: its folder and branch go" : "Deletes all " + n + ": their folders and branches go") + ", uncommitted changes included (asks first)"
+	};
+}
+function moreEntries(n, a, run) {
+	const tips = moreTips(n, a);
+	const out = [{
+		id: "more.hide",
+		label: "Hide",
+		sub: tips.hide,
+		disabled: a.hide.apply.length ? void 0 : "hidden already",
+		onSelect: run.hide
+	}, { kind: "group" }];
+	if (a.missing.apply.length) out.push({
+		id: "more.cleanmissing",
+		label: "Delete missing…",
+		icon: "trash",
+		sub: tips.missing,
+		danger: true,
+		onSelect: run.missing
+	});
+	out.push({
+		id: "more.delete",
+		label: "Delete…",
+		icon: "trash",
+		sub: tips.delete,
+		danger: true,
+		onSelect: run.delete
+	});
+	return out;
+}
+var UNDO_MS$2 = 1e4;
+var pauseAtTurnEnd = /* @__PURE__ */ new Set();
+var pauseWatch = null;
+var working = (i) => rowStatus(i, deriveSessionState(i)).state === "working";
+function pauseWhenTurnEnds(titles) {
+	for (const t of titles) pauseAtTurnEnd.add(t);
+	const sweep = () => {
+		const rows = queryClient.getQueryData(["instances"]) || [];
+		for (const t of [...pauseAtTurnEnd]) {
+			const r = rows.find((i) => i.title === t);
+			if (!r) pauseAtTurnEnd.delete(t);
+			else if (!working(r)) {
+				pauseAtTurnEnd.delete(t);
+				pauseSession(t);
+			}
+		}
+		if (!pauseAtTurnEnd.size && pauseWatch) {
+			pauseWatch();
+			pauseWatch = null;
+		}
+	};
+	if (!pauseWatch) pauseWatch = queryClient.getQueryCache().subscribe((ev) => {
+		if (ev?.query?.queryKey?.[0] === "instances") sweep();
+	});
+	sweep();
+}
+async function sendOne(title, text) {
+	holdWorking(title);
+	try {
+		if ((await instApi(title, "/send", { json: {
+			text,
+			dialog_safe: true
+		} }))?.queued) {
+			releaseWorking(title);
+			return QUEUED;
+		}
+		noteSent(title, text);
+		return "";
+	} catch (err) {
+		releaseWorking(title);
+		return errMsg(err);
+	}
+}
+var QUEUED = "\0queued";
+async function messageMany(titles, text) {
+	const t = text.trim();
+	const got = [];
+	const later = [];
+	const failed = [];
+	if (!t || !titles.length) return {
+		got,
+		later,
+		failed
+	};
+	const answers = await Promise.all(titles.map((x) => sendOne(x, t).then((w) => ({
+		x,
+		w
+	}))));
+	for (const a of answers) if (!a.w) got.push(a.x);
+	else if (a.w === QUEUED) later.push(a.x);
+	else failed.push({
+		title: a.x,
+		why: a.w
+	});
+	toast(receiptText(got.length, titles.length, failed.map((f) => ({
+		name: displayName(f.title),
+		why: f.why
+	})), later.map(displayName)), {
+		title: got.length ? "Got it: " + got.map(displayName).join(", ") : void 0,
+		error: !got.length && !later.length,
+		duration: failed.length || later.length ? 8e3 : void 0
+	});
+	return {
+		got,
+		later,
+		failed
+	};
+}
+async function sleepMany(a, n) {
+	const k = (await Promise.all(a.apply.map((t) => sleepSession(t)))).filter(Boolean).length;
+	if (k || a.skip.length) toast(doneLine("Put " + ofThem(k, n) + " to sleep", a.skip));
+}
+async function wakeMany(a, n) {
+	const rows = queryClient.getQueryData(["instances"]) || [];
+	const failed = [];
+	let k = 0;
+	await Promise.all(a.apply.map(async (t) => {
+		const before = rows.find((r) => r.title === t)?.sleeping ?? null;
+		patchInstance(t, { sleeping: null });
+		try {
+			await instApi(t, "/wake", { method: "POST" });
+			forceActivity(t, "idle");
+			k += 1;
+		} catch (err) {
+			if (before) patchInstance(t, { sleeping: before });
+			failed.push({
+				name: displayName(t),
+				why: errMsg(err)
+			});
+		}
+	}));
+	refreshInstances();
+	const head = doneLine("Waking " + ofThem(k, n) + "…", a.skip);
+	toast(failed.length ? head + " · couldn't wake " + bulkFailText(failed) : head, { duration: failed.length ? 8e3 : void 0 });
+}
+function pauseMany(a, n) {
+	pauseWhenTurnEnds(a.apply);
+	const k = a.apply.length;
+	toast(doneLine((k === n && n > 1 ? "All " + n : String(k)) + " will pause at the end of " + (k === 1 ? "its" : "their") + " turn", a.skip));
+}
+async function routeMany(a, n, planId, name) {
+	const undos = [];
+	const failed = [];
+	await Promise.all(a.apply.map(async (t) => {
+		try {
+			const d = await api("/api/flights/switch", { json: {
+				title: t,
+				plan_id: planId
+			} });
+			if (d?.undo) undos.push(d.undo);
+		} catch (err) {
+			failed.push({
+				name: displayName(t),
+				why: errMsg(err)
+			});
+		}
+	}));
+	refreshFlights();
+	refreshInstances();
+	const k = a.apply.length - failed.length;
+	let text = doneLine(planId === JUST_THE_AGENT ? ofThem(k, n).replace(/^./, (c) => c.toUpperCase()) + " on " + JUST_THE_AGENT_LABEL : "Started " + name + " on " + ofThem(k, n), a.skip);
+	if (failed.length) text += " · couldn't start on " + bulkFailText(failed);
+	toast(text, {
+		duration: UNDO_MS$2,
+		error: !k,
+		action: undos.length ? {
+			label: "Undo",
+			ariaLabel: "Undo: put " + sessionsWord(undos.length) + " back on the route " + (undos.length === 1 ? "it was" : "they were") + " on",
+			onClick: () => void Promise.all(undos.map((u) => api("/api/flights/switch", { json: u }).catch(() => null))).then(() => {
+				refreshFlights();
+				refreshInstances();
+			})
+		} : void 0
+	});
+}
+async function closeMany(titles) {
+	const list = titles.slice();
+	if (!list.length) return;
+	const before = beginEnd(list);
+	const request = endMany("close", list);
+	let closed = list.slice();
+	const closedToast = (text) => toast(text, {
+		action: {
+			label: "Undo",
+			onClick: () => void request.then(() => reopenClosed$1(closed)),
+			ariaLabel: "Undo closing " + sessionsWord(closed.length)
+		},
+		title: "Reopen them — click to Undo (Ctrl+Shift+T reopens one at a time)",
+		duration: UNDO_MS$2
+	});
+	const said = bulkEndText("Closed", list.length, list.length, null);
+	for (const t of list) rememberClosed(t);
+	closedToast(said);
+	useUi.getState().setBulk(list, false);
+	const res = await request;
+	const done = new Set(res.done);
+	closed = list.filter((t) => done.has(t));
+	const refused = before.filter((b) => !done.has(b.title));
+	for (const b of refused) forgetClosed(b.title);
+	const keptText = keptRunningText({ children: new Array(res.kept).fill("") });
+	if (refused.length || keptText) {
+		retractToast(said);
+		const text = bulkEndText("Closed", res.done.length, list.length, keptText);
+		if (res.done.length) closedToast(text);
+		else toast(text, { duration: keptText ? 5e3 : void 0 });
+	}
+	if (res.failed.length) errorPop("Close failed for " + sessionsWord(res.failed.length), bulkFailText(res.failed.map((f) => ({
+		name: displayName(f.title),
+		why: f.why
+	}))));
+	await Promise.all([endRefused(refused), endSettled(res.done)]);
+}
+function hideMany(a, n) {
+	const hid = a.apply.slice();
+	if (!hid.length) return;
+	const s = useUi.getState();
+	for (const t of hid) {
+		s.setHidden(t, true);
+		if (s.focused === t) s.setFocused(null);
+	}
+	s.setBulk(hid, false);
+	toast("Hid " + sessionsWord(hid.length), {
+		action: {
+			label: "Undo",
+			onClick: () => {
+				const st = useUi.getState();
+				for (const t of hid) st.setHidden(t, false);
+			},
+			ariaLabel: "Undo hiding " + sessionsWord(hid.length)
+		},
+		title: hid.length < n ? doneLine("Hid " + ofThem(hid.length, n), a.skip) : void 0,
+		duration: UNDO_MS$2
+	});
+}
+async function deleteMany(kind, titles) {
+	const list = titles.slice();
+	if (!list.length) return;
+	const before = beginEnd(list);
+	const request = endMany(kind, list);
+	const said = bulkEndText("Deleted", list.length, list.length, null);
+	toast(said);
+	useUi.getState().setBulk(list, false);
+	const res = await request;
+	const done = new Set(res.done);
+	const refused = before.filter((b) => !done.has(b.title));
+	const keptText = keptRunningText({ children: new Array(res.kept).fill("") });
+	if (refused.length || keptText) {
+		retractToast(said);
+		toast(bulkEndText("Deleted", res.done.length, list.length, keptText), { duration: keptText ? 5e3 : void 0 });
+	}
+	if (res.inUse.length) errorPop("Some folders are in use", folderInUseText(res.inUse));
+	const failed = res.failed.filter((f) => !/^Folder in use by /.test(f.why));
+	if (failed.length) errorPop("Delete failed for " + sessionsWord(failed.length), bulkFailText(failed.map((f) => ({
+		name: displayName(f.title),
+		why: f.why
+	}))));
+	await Promise.all([endRefused(refused), endSettled(res.done)]);
+}
+var KEEP_FOCUS$1 = { get current() {
+	if (typeof document === "undefined") return null;
+	const all = document.querySelectorAll(".ui-confirm .ui-dlg-cancel");
+	return all[all.length - 1] ?? null;
+} };
+function BarVerb({ label, tip, off, onPress, id, more, btnRef, ...rest }) {
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Tooltip, {
+		label: tip,
+		children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+			ref: btnRef,
+			type: "button",
+			id,
+			className: "mf-bar-btn mf-selbar-btn" + (off ? " is-off" : ""),
+			"aria-disabled": off || void 0,
+			"aria-description": off ? tip : void 0,
+			onClick: () => {
+				if (!off) onPress();
+			},
+			...rest,
+			children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+				className: "mf-bar-label",
+				children: label
+			}), more && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+				name: "chev-d",
+				size: 12
+			})]
+		})
+	});
+}
+function MessageLine({ titles, anchor, onClose }) {
+	const [text, setText] = (0, import_react.useState)("");
 	const [busy, setBusy] = (0, import_react.useState)(false);
-	const [held, setHeld] = (0, import_react.useState)([]);
+	const input = (0, import_react.useRef)(null);
 	(0, import_react.useEffect)(() => {
-		if (!bulkMode) return;
-		const onKey = (e) => {
-			if (e.key !== "Escape" || e.defaultPrevented || isEditingTarget(e.target)) return;
-			if (useUi.getState().openDialog) return;
-			e.preventDefault();
-			setAsk(null);
-			if (bulkEscape(ask) === "leave") useUi.getState().setBulkMode(false);
-		};
-		window.addEventListener("keydown", onKey);
-		return () => window.removeEventListener("keydown", onKey);
-	}, [bulkMode, ask]);
-	if (!bulkMode) return null;
-	const rows = instances.filter((i) => !i.pending);
-	const live = new Set(rows.map((i) => i.title));
-	const selected = rows.filter((i) => bulkSelected.has(i.title)).map((i) => i.title);
-	const n = selected.length;
-	const missingN = rows.filter((i) => selected.includes(i.title) && i.workspace_missing).length;
-	const anyMissing = missingN > 0;
-	const run = async (kind) => {
-		let titles = selected.slice();
-		if (kind === "cleanmissing") {
-			titles = titles.filter((t) => rows.some((i) => i.title === t && i.workspace_missing));
-			if (!titles.length) return;
-		}
-		const verb = kind === "close" ? "Closed" : "Deleted";
-		setAsk(null);
-		setHeld([]);
+		const t = setTimeout(() => input.current?.focus(), 0);
+		return () => clearTimeout(t);
+	}, []);
+	const n = titles.length;
+	const send = async () => {
+		if (!text.trim() || busy) return;
 		setBusy(true);
-		const before = beginEnd(titles);
-		const request = endMany(kind, titles);
-		let closed = titles.slice();
-		const closedToast = (text) => toast(text, {
-			action: {
-				label: "Undo",
-				onClick: () => void request.then(() => reopenClosed$1(closed)),
-				ariaLabel: "Undo closing " + sessionsWord(closed.length)
-			},
-			title: "Reopen them — click to Undo (Ctrl+Shift+T reopens one at a time)",
-			duration: 7e3
-		});
-		const said = bulkEndText(verb, titles.length, titles.length, null);
-		if (kind === "close") {
-			for (const t of titles) rememberClosed(t);
-			closedToast(said);
-		} else toast(said);
-		const res = await request;
+		await messageMany(titles, text);
 		setBusy(false);
-		const done = new Set(res.done);
-		closed = titles.filter((t) => done.has(t));
-		useUi.getState().setBulk(res.done, false);
-		setHeld(res.inUse);
-		const refused = before.filter((b) => !done.has(b.title));
-		if (kind === "close") for (const b of refused) forgetClosed(b.title);
-		const keptText = keptRunningText({ children: new Array(res.kept).fill("") });
-		if (refused.length || keptText) {
-			retractToast(said);
-			const text = bulkEndText(verb, res.done.length, titles.length, keptText);
-			if (kind === "close" && res.done.length) closedToast(text);
-			else toast(text, { duration: keptText ? 5e3 : void 0 });
-		}
-		const failed = res.failed.filter((f) => !/^Folder in use by /.test(f.why));
-		if (failed.length) errorPop((kind === "close" ? "Close" : "Delete") + " failed for " + sessionsWord(failed.length), bulkFailText(failed.map((f) => ({
-			name: displayName(f.title),
-			why: f.why
-		}))));
-		await Promise.all([endRefused(refused), endSettled(res.done)]);
+		onClose();
 	};
-	const hide = () => {
-		const hid = selected.slice();
-		const s = useUi.getState();
-		for (const t of hid) {
-			s.setHidden(t, true);
-			if (s.focused === t) s.setFocused(null);
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Popover, {
+		title: "Message " + sessionsWord(n),
+		anchor: { ref: anchor },
+		onClose,
+		width: 520,
+		className: "mf-selbar-msg",
+		children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+			className: "mf-selbar-msg-row",
+			children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Field, {
+				value: text,
+				onChange: setText,
+				inputRef: input,
+				label: "Message for the " + sessionsWord(n),
+				placeholder: "One message for " + titles.map(displayName).join(", "),
+				className: "mf-selbar-msg-field",
+				onKeyDown: (e) => {
+					if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
+						e.preventDefault();
+						send();
+					}
+				}
+			}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
+				variant: "primary",
+				size: "sm",
+				disabled: !text.trim() || busy,
+				onClick: () => void send(),
+				kbd: "↵",
+				children: "Send to " + n
+			})]
+		})
+	});
+}
+function RouteMenu({ a, n, anchor, onClose }) {
+	const { data: plans } = useFlightPlans(true);
+	const starred = starredRoutes(plans);
+	const entries = [
+		{
+			id: "route." + JUST_THE_AGENT,
+			label: "No route: " + JUST_THE_AGENT_LABEL.toLowerCase(),
+			icon: "stop-agent",
+			shortcut: "0",
+			onSelect: () => void routeMany(a, n, JUST_THE_AGENT, JUST_THE_AGENT_LABEL)
+		},
+		...starred.map((p, i) => ({
+			id: "route." + p.id,
+			label: p.name,
+			icon: "route",
+			shortcut: i < 9 ? String(i + 1) : void 0,
+			onSelect: () => void routeMany(a, n, p.id, p.name)
+		})),
+		{
+			kind: "group",
+			label: "Each starts the route at its first stop now · Undo for 10 s"
 		}
-		s.clearBulk();
-		toast("Hid " + sessionsWord(hid.length), {
-			action: {
-				label: "Undo",
-				onClick: () => {
-					const st = useUi.getState();
-					for (const t of hid) st.setHidden(t, false);
-				},
-				ariaLabel: "Undo hiding " + sessionsWord(hid.length)
-			},
-			duration: 5e3
+	];
+	const head = "Put " + sessionsWord(a.apply.length) + " on a route";
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Menu, {
+		label: head,
+		head: {
+			icon: "route",
+			title: head
+		},
+		anchor: { ref: anchor },
+		entries,
+		onClose,
+		width: 300
+	});
+}
+function SelectionBar({ folded }) {
+	const { data: instances = [] } = useInstances();
+	const picked = useUi((s) => s.bulkSelected);
+	const rows = instances.filter((i) => !i.pending && picked.has(i.title));
+	const n = rows.length;
+	(0, import_react.useEffect)(() => {
+		if (!n && useSelectionPanel.getState().panel) useSelectionPanel.getState().set(null);
+	}, [n]);
+	if (!n) return null;
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(SelectionBarView, {
+		rows,
+		instances,
+		folded
+	});
+}
+function SelectionBarView({ rows, instances, folded }) {
+	const panel = useSelectionPanel((s) => s.panel);
+	const setPanel = useSelectionPanel((s) => s.set);
+	const msgBtn = (0, import_react.useRef)(null);
+	const route = useMenuTrigger();
+	const more = useMenuTrigger();
+	const hiddenSet = useUi((s) => s.hidden);
+	const [ask, setAsk] = (0, import_react.useState)(null);
+	const [withWorkers, setWithWorkers] = (0, import_react.useState)(false);
+	const n = rows.length;
+	const judged = rows.map(judge);
+	const a = {
+		sleep: sleepApplies(judged),
+		wake: wakeApplies(judged),
+		pause: pauseApplies(judged),
+		route: routeApplies(judged)
+	};
+	const tips = barTips(n, a);
+	const m = {
+		hide: hideApplies(rows, hiddenSet),
+		missing: missingApplies(rows)
+	};
+	const missingTitles = m.missing.apply;
+	const titles = rows.map((i) => i.title);
+	const short = folded === "short";
+	const pressClose = () => {
+		const risks = closeRisks(rows);
+		const workers = unpickedWorkers(titles, instances);
+		if (!risks.length && !workers.length) {
+			closeMany(titles);
+			return;
+		}
+		setWithWorkers(false);
+		setAsk({
+			titles,
+			risks,
+			workers
 		});
+		setPanel("close");
 	};
-	const setAll = (on) => useUi.getState().setBulk([...live], on);
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-		id: "bulk-bar",
-		className: "bulk-open",
-		role: "group",
-		"aria-label": "Bulk session actions",
+		className: "mf-selbar",
+		role: "toolbar",
+		"aria-label": "Act on the " + sessionsWord(n) + " selected",
 		children: [
-			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-				className: "bulk-head",
-				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-					className: "bulk-count",
-					children: n ? `${n} selected` : "Click sessions to select them"
-				}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-					className: "bulk-acts",
-					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-						type: "button",
-						onClick: () => setAll(n !== rows.length),
-						disabled: !rows.length,
-						children: n === rows.length && n ? "None" : "All"
-					}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-						type: "button",
-						className: "bulk-done",
-						title: "Leave select mode (Esc)",
-						"aria-label": "Leave select mode",
-						onClick: () => useUi.getState().setBulkMode(false),
-						children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
-							name: "x",
-							size: 14
-						})
-					})]
-				})]
+			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+				className: "mf-selbar-count",
+				children: [n, " selected"]
 			}),
-			ask ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-				className: "bulk-ask",
-				role: "group",
-				"aria-label": ask === "close" ? "Close selected?" : "Delete selected?",
-				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-					className: "bulk-q",
-					children: ask === "close" ? `Close ${sessionsWord(n)}? ${n === 1 ? "Its worktree stays" : "Their worktrees stay"}. Reopen from Recently closed.` : ask === "cleanmissing" ? `Delete ${sessionsWord(missingN)} whose folder is gone? ${missingN === 1 ? "It is" : "They are"} removed from the list.` : `Delete ${sessionsWord(n)}? ` + deleteManyConfirmText(rows.filter((i) => selected.includes(i.title)))
-				}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
-					className: "bulk-acts",
-					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-						type: "button",
-						className: ask === "close" ? void 0 : "danger",
-						disabled: busy,
-						onClick: () => void run(ask),
-						children: ask === "close" ? "Close" : "Delete"
-					}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-						type: "button",
-						autoFocus: true,
-						onClick: () => setAsk(null),
-						children: "Cancel"
-					})]
-				})]
-			}) : /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-				className: "bulk-acts bulk-verbs",
-				children: [
-					/* @__PURE__ */ (0, import_jsx_runtime.jsx)(MoveManyButton, {
-						titles: selected,
-						disabled: !n || busy,
-						onDone: () => useUi.getState().clearBulk()
-					}),
-					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-						type: "button",
-						title: "Close selected sessions (keeps their worktrees)",
-						disabled: !n || busy,
-						onClick: () => setAsk("close"),
-						children: "Close"
-					}),
-					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-						type: "button",
-						title: "Hide selected windows",
-						disabled: !n || busy,
-						onClick: hide,
-						children: "Hide"
-					}),
-					anyMissing && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-						type: "button",
-						title: "Remove selected sessions whose workspace is gone (asks first)",
-						disabled: busy,
-						onClick: () => setAsk("cleanmissing"),
-						children: "Delete missing…"
-					}),
-					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-						type: "button",
-						className: "danger",
-						title: "Delete selected sessions — removes their worktrees and branches (asks first)",
-						disabled: !n || busy,
-						onClick: () => setAsk("delete"),
-						children: "Delete…"
-					})
-				]
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(BarVerb, {
+				id: "selbar-message",
+				label: actionWord("message"),
+				tip: tips.message,
+				btnRef: msgBtn,
+				"aria-haspopup": "dialog",
+				"aria-expanded": panel === "message",
+				onPress: () => setPanel(panel === "message" ? null : "message")
 			}),
-			held.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-				className: "bulk-held",
-				role: "status",
-				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: folderInUseText(held) }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(BarVerb, {
+				id: "selbar-sleep",
+				label: actionWord("sleep"),
+				tip: tips.sleep,
+				off: !a.sleep.apply.length,
+				onPress: () => void sleepMany(a.sleep, n)
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(BarVerb, {
+				id: "selbar-wake",
+				label: actionWord("wake"),
+				tip: tips.wake,
+				off: !a.wake.apply.length,
+				onPress: () => void wakeMany(a.wake, n)
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(BarVerb, {
+				id: "selbar-pause",
+				label: actionWord("pause"),
+				tip: tips.pause,
+				off: !a.pause.apply.length,
+				onPress: () => pauseMany(a.pause, n)
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+				className: "mf-selbar-move",
+				children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(MoveManyButton, {
+					titles,
+					onDone: () => useUi.getState().setBulkMode(false)
+				})
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(BarVerb, {
+				id: "selbar-route",
+				label: short ? "Route" : "Put on a route",
+				tip: tips.route,
+				off: !a.route.apply.length,
+				more: true,
+				btnRef: route.triggerProps.ref,
+				"aria-haspopup": "menu",
+				"aria-expanded": route.open,
+				onPress: route.triggerProps.onClick
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(BarVerb, {
+				id: "selbar-close",
+				label: "Close",
+				tip: tips.close,
+				onPress: pressClose
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Tooltip, {
+				label: "More for the " + sessionsWord(n) + ": Hide, Delete…",
+				children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+					ref: more.triggerProps.ref,
 					type: "button",
-					className: "bulk-held-x",
-					"aria-label": "Dismiss",
-					title: "Dismiss",
-					onClick: () => setHeld([]),
+					id: "selbar-more",
+					className: "mf-bar-btn mf-selbar-btn mf-selbar-more",
+					"aria-label": "More for the " + sessionsWord(n),
+					"aria-haspopup": "menu",
+					"aria-expanded": more.open,
+					onClick: more.triggerProps.onClick,
 					children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
-						name: "x",
-						size: 14
+						name: "more",
+						size: 16
 					})
-				})]
+				})
+			}),
+			!short && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+				className: "mf-selbar-hint",
+				children: "Esc clears"
+			}),
+			panel === "message" && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(MessageLine, {
+				titles,
+				anchor: msgBtn,
+				onClose: () => setPanel(null)
+			}),
+			route.open && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(RouteMenu, {
+				a: a.route,
+				n,
+				anchor: route.triggerProps.ref,
+				onClose: route.close
+			}),
+			more.open && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Menu, {
+				label: "More for the " + sessionsWord(n),
+				anchor: { ref: more.triggerProps.ref },
+				entries: moreEntries(n, m, {
+					hide: () => hideMany(m.hide, n),
+					missing: () => setPanel("cleanmissing"),
+					delete: () => setPanel("delete")
+				}),
+				onClose: more.close,
+				width: 320
+			}),
+			panel === "delete" && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Confirm, {
+				title: "Delete " + sessionsWord(n) + "?",
+				body: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [deleteManyConfirmText(rows), deleteRisks(rows).length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("ul", {
+					className: "mf-selbar-risks",
+					children: deleteRisks(rows).map((r) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("li", { children: [r, "."] }, r))
+				})] }),
+				verb: "Delete " + sessionsWord(n),
+				destructive: true,
+				initialFocus: KEEP_FOCUS$1,
+				onCancel: () => setPanel(null),
+				onConfirm: () => {
+					setPanel(null);
+					deleteMany("delete", titles);
+				}
+			}),
+			panel === "cleanmissing" && missingTitles.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Confirm, {
+				title: "Delete " + sessionsWord(missingTitles.length) + " whose folder is gone?",
+				body: (missingTitles.length === 1 ? displayName(missingTitles[0]) + " is" : missingTitles.map(displayName).join(", ") + " are") + " removed from the list." + (m.missing.skip.length ? " " + skippedLine(m.missing.skip) + (m.missing.skip.length === 1 ? ", so it stays." : ", so they stay.") : ""),
+				verb: "Delete " + sessionsWord(missingTitles.length),
+				destructive: true,
+				initialFocus: KEEP_FOCUS$1,
+				onCancel: () => setPanel(null),
+				onConfirm: () => {
+					setPanel(null);
+					deleteMany("cleanmissing", missingTitles);
+				}
+			}),
+			panel === "close" && ask && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Confirm, {
+				title: "Close " + sessionsWord(ask.titles.length) + "?",
+				body: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [ask.risks.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("ul", {
+					className: "mf-selbar-risks",
+					children: ask.risks.map((r) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("li", { children: [r, "."] }, r))
+				}), (ask.titles.length === 1 ? "Its branch stays" : "Their branches stay") + " on disk. One Undo brings " + (ask.titles.length === 1 ? "it" : "them all") + " back."] }),
+				verb: "Close " + sessionsWord(ask.titles.length + (withWorkers ? ask.workers.length : 0)),
+				destructive: true,
+				onCancel: () => {
+					setAsk(null);
+					setPanel(null);
+				},
+				onConfirm: () => {
+					const go = withWorkers ? [...ask.titles, ...ask.workers] : ask.titles;
+					setAsk(null);
+					setPanel(null);
+					closeMany(go);
+				},
+				children: ask.workers.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
+					className: "mf-selbar-workers",
+					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
+						type: "checkbox",
+						checked: withWorkers,
+						onChange: (e) => setWithWorkers(e.target.checked)
+					}), " Also close " + (ask.workers.length === 1 ? "the 1 worker" : "their " + ask.workers.length + " workers") + " (otherwise " + (ask.workers.length === 1 ? "it keeps" : "they keep") + " running as sessions of their own)"]
+				})
 			})
 		]
 	});
 }
+registerBarItem({
+	id: "lower.selection",
+	bar: "lower",
+	zone: "middle",
+	order: 5,
+	label: "The selection bar",
+	view: ["terminals", "session"],
+	render: SelectionBar,
+	foldAs: {
+		step: FOLD.lowerMiddle,
+		to: "short"
+	}
+});
 //#endregion
 //#region src/components/sidebar/OfflineBar.tsx
 function sweepToast(r, offline) {
@@ -106237,7 +106803,52 @@ function selectAllRows(list = null) {
 	});
 	return keys.length;
 }
+function selectKey(e) {
+	if (e.ctrlKey || e.metaKey || e.altKey) return null;
+	if (e.key === " " && !e.shiftKey) return "toggle";
+	if (e.shiftKey && e.key === "ArrowUp") return "up";
+	if (e.shiftKey && e.key === "ArrowDown") return "down";
+	return null;
+}
+function keyRow(list, target) {
+	const el = target;
+	if (!el || typeof el.matches !== "function" || !list.contains(el)) return null;
+	return el.matches(SELECTABLE_ROW) ? el : null;
+}
+function selectionRowKey(list, target, e) {
+	const k = selectKey(e);
+	if (!k) return false;
+	const row = keyRow(list, target);
+	if (!row) return false;
+	const title = row.getAttribute("data-title") || "";
+	if (!title) return false;
+	const ui = useUi.getState();
+	if (k === "toggle") {
+		ui.toggleBulk(title);
+		return true;
+	}
+	if (!ui.bulkSelected.has(title)) ui.toggleBulk(title);
+	else if (ui.bulkAnchor !== title) useUi.setState({ bulkAnchor: title });
+	const rows = Array.from(list.querySelectorAll("li.inst[tabindex]"));
+	const at = rows.indexOf(row);
+	const step = k === "up" ? -1 : 1;
+	let next;
+	for (let i = at + step; i >= 0 && i < rows.length; i += step) if (rows[i].matches(SELECTABLE_ROW)) {
+		next = rows[i];
+		break;
+	}
+	if (!next) return true;
+	const to = next.getAttribute("data-title") || "";
+	if (to) useUi.getState().pickRow(to, true);
+	next.focus();
+	return true;
+}
 function selectionKeyDown(e) {
+	if (!isEditingTarget(e.target) && selectionRowKey(e.currentTarget, e.target, e)) {
+		e.preventDefault();
+		e.stopPropagation();
+		return;
+	}
 	if (e.key !== "a" && e.key !== "A") return;
 	if (!(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey) return;
 	if (isEditingTarget(e.target)) return;
@@ -107081,6 +107692,200 @@ function RailFindButton({ className }) {
 	});
 }
 //#endregion
+//#region src/components/sidebar/SelectByState.tsx
+var STATE_GROUPS = [
+	{
+		id: "waiting",
+		label: "All waiting on you"
+	},
+	{
+		id: "stopped",
+		label: "All stopped or failing"
+	},
+	{
+		id: "finished",
+		label: "All finished"
+	},
+	{
+		id: "sleeping",
+		label: "All sleeping"
+	},
+	{
+		id: "working",
+		label: "All working"
+	},
+	{
+		id: "idle",
+		label: "All idle or not started"
+	}
+];
+var EVERY_SESSION = "Every session";
+function stateGroupOf(state, band, haveList) {
+	if (band === "blocked") return "waiting";
+	if (!haveList && (state === "asks" || state === "paused")) return "waiting";
+	if (band === "trouble" || state === "failed" || state === "offline") return "stopped";
+	if (state === "asleep") return "sleeping";
+	if (band === "to_check" || state === "review" || state === "landed") return "finished";
+	if (state === "working") return "working";
+	return "idle";
+}
+function bandsBySession(cards) {
+	const out = /* @__PURE__ */ new Map();
+	for (const c of cards) {
+		const t = c.session?.title;
+		if (!t) continue;
+		const had = out.get(t);
+		if (!had || BAND_ORDER.indexOf(c.band) < BAND_ORDER.indexOf(had)) out.set(t, c.band);
+	}
+	return out;
+}
+function groupSessions(sessions, bands, haveList, stateOf = (inst) => rowStatus(inst, deriveSessionState(inst)).state) {
+	const out = {
+		waiting: [],
+		stopped: [],
+		finished: [],
+		sleeping: [],
+		working: [],
+		idle: [],
+		all: []
+	};
+	for (const inst of sessions) {
+		if (inst.pending) continue;
+		out.all.push(inst.title);
+		out[stateGroupOf(stateOf(inst), bands.get(inst.title) ?? null, haveList)].push(inst.title);
+	}
+	return out;
+}
+function selectExactly(titles) {
+	useUi.setState({
+		bulkSelected: new Set(titles),
+		bulkMode: titles.length > 0 || useUi.getState().bulkMode,
+		bulkAnchor: titles.length ? titles[titles.length - 1] : null
+	});
+}
+function selectEntries(groups, pick) {
+	const out = [{
+		kind: "group",
+		label: "Select"
+	}];
+	for (const g of STATE_GROUPS) {
+		const titles = groups[g.id];
+		out.push({
+			id: "select." + g.id,
+			label: g.label,
+			detail: String(titles.length),
+			disabled: titles.length ? void 0 : "None now",
+			onSelect: () => pick(titles)
+		});
+	}
+	out.push({ kind: "group" });
+	out.push({
+		id: "select.all",
+		label: EVERY_SESSION,
+		detail: String(groups.all.length),
+		disabled: groups.all.length ? void 0 : "None now",
+		onSelect: () => pick(groups.all)
+	});
+	out.push({
+		kind: "group",
+		label: "Or Ctrl+click rows, Shift+click for a run"
+	});
+	return out;
+}
+function useStateGroups(sessions) {
+	const list = useOneList();
+	return (0, import_react.useMemo)(() => {
+		return groupSessions(sessions, bandsBySession(list?.cards || []), !!list);
+	}, [sessions, list]);
+}
+function SelectByState({ sessions }) {
+	const [open, setOpen] = (0, import_react.useState)(false);
+	const btn = (0, import_react.useRef)(null);
+	const groups = useStateGroups(sessions);
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Tooltip, {
+		label: "Select sessions by state",
+		children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+			ref: btn,
+			type: "button",
+			id: "rail-select",
+			className: btnClass("ghost", "sm") + " sb-head-btn sb-head-select",
+			"aria-label": "Select sessions by state",
+			"aria-haspopup": "menu",
+			"aria-expanded": open,
+			onClick: () => setOpen((o) => !o),
+			children: [
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+					name: "check",
+					size: 14,
+					className: "sb-head-select-icon"
+				}),
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+					className: "sb-head-select-label",
+					children: "Select"
+				}),
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+					name: "chev-d",
+					size: 12
+				})
+			]
+		})
+	}), open && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Menu, {
+		label: "Select sessions by state",
+		anchor: { ref: btn },
+		align: "end",
+		width: 260,
+		entries: selectEntries(groups, selectExactly),
+		onClose: () => setOpen(false)
+	})] });
+}
+function selectedWords(n) {
+	return n ? n + " selected" : "None selected";
+}
+function SelectionHead({ sessions }) {
+	const picked = useUi((s) => s.bulkSelected);
+	const live = (0, import_react.useMemo)(() => new Set(sessions.filter((i) => !i.pending).map((i) => i.title)), [sessions]);
+	let n = 0;
+	for (const t of picked) if (live.has(t)) n += 1;
+	const was = (0, import_react.useRef)(n);
+	(0, import_react.useEffect)(() => {
+		if (was.current > 0 && n === 0 && useUi.getState().bulkMode) useUi.getState().setBulkMode(false);
+		was.current = n;
+	}, [n]);
+	(0, import_react.useEffect)(() => {
+		const onKey = (e) => {
+			if (e.key !== "Escape" || e.defaultPrevented || isEditingTarget(e.target)) return;
+			if (useUi.getState().openDialog) return;
+			e.preventDefault();
+			if (useSelectionPanel.getState().panel) useSelectionPanel.getState().set(null);
+			else useUi.getState().setBulkMode(false);
+		};
+		window.addEventListener("keydown", onKey);
+		return () => window.removeEventListener("keydown", onKey);
+	}, []);
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+		className: "sb-head-title sb-head-picked",
+		"aria-live": "polite",
+		children: selectedWords(n)
+	}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+		className: "sb-head-acts",
+		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(SelectByState, { sessions }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Tooltip, {
+			label: "Clear the selection",
+			kbd: "Esc",
+			children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+				type: "button",
+				id: "rail-select-clear",
+				className: btnClass("ghost", "sm") + " sb-head-btn",
+				"aria-label": "Clear the selection",
+				onClick: () => useUi.getState().setBulkMode(false),
+				children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+					name: "x",
+					size: 14
+				})
+			})
+		})]
+	})] });
+}
+//#endregion
 //#region src/components/sidebar/SidebarHead.tsx
 var NO_FILTER = {
 	state: [],
@@ -107180,6 +107985,11 @@ function SidebarHead({ sessions, shown }) {
 	const btn = (0, import_react.useRef)(null);
 	const on = filterActive(filter);
 	const showFind = useUi((s) => s.showFilter);
+	if (useUi((s) => s.bulkMode)) return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+		id: "sidebar-head",
+		className: "sb-head is-picking",
+		children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(SelectionHead, { sessions })
+	});
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 		id: "sidebar-head",
 		className: "sb-head",
@@ -107195,6 +108005,7 @@ function SidebarHead({ sessions, shown }) {
 				className: "sb-head-acts",
 				children: [
 					showFind && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(RailFindButton, { className: btnClass("ghost", "sm") + " sb-head-btn" }),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)(SelectByState, { sessions }),
 					/* @__PURE__ */ (0, import_jsx_runtime.jsx)(RailSortToggle, {}),
 					/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Tooltip, {
 						label: on ? "Filter: some sessions are hidden" : "Filter by state, agent, computer or route",
@@ -109571,7 +110382,6 @@ function Sidebar({ onOpenChat }) {
 						sessions: allListed,
 						shown: listed.length
 					}),
-					/* @__PURE__ */ (0, import_jsx_runtime.jsx)(BulkBar, {}),
 					/* @__PURE__ */ (0, import_jsx_runtime.jsx)(MemoryWaitBar, {}),
 					/* @__PURE__ */ (0, import_jsx_runtime.jsx)(OfflineBar, {}),
 					config?.guest && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
@@ -187432,7 +188242,7 @@ function AskPanel({ item, index, count, onStep, onDone, laterRef, armed }) {
 			const typing = !!el && (el.tagName === "TEXTAREA" || el.tagName === "INPUT");
 			const live = keysLive(true, shownAt.current.at);
 			if (isSelect(d)) {
-				const k = selectKey(d, e, typing);
+				const k = selectKey$1(d, e, typing);
 				if (!k) return;
 				e.preventDefault();
 				e.stopPropagation();

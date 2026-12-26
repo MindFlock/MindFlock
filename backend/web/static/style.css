@@ -10211,6 +10211,135 @@ body:has(#topbar):has(.mf-lower-bar) {
 #sidebar .device-group.is-drop .dev-more {
   display: none;
 }
+/* The selection bar (SelectionBar.tsx; SPEC §5.2.1): in the middle of the
+   lower bar, one row of bar buttons. It takes the bar's own height, so
+   drawing it or taking it away moves nothing on the page. */
+
+.mf-selbar {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 2px;
+  height: 100%;
+  min-width: 0;
+}
+
+.mf-selbar-count {
+  flex: none;
+  margin-right: var(--s1);
+  padding: 0 var(--s1);
+  font-weight: 600;
+  white-space: nowrap;
+  color: var(--text);
+}
+
+/* A greyed verb: still focusable and still showing its tooltip (it says
+   why), but it does nothing. */
+.mf-selbar-btn.is-off {
+  color: var(--muted);
+  opacity: 0.55;
+  cursor: default;
+}
+.mf-selbar-btn.is-off:hover,
+.mf-selbar-btn.is-off:active {
+  background: transparent;
+}
+
+/* Move to ▾ is DeviceGroups' MoveManyButton: dressed as a bar button. */
+.mf-selbar-move > button {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: var(--s1);
+  height: var(--button-h-sm);
+  padding: 0 var(--s2);
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.mf-selbar-move > button:hover:not(:disabled) {
+  background: var(--hover);
+}
+.mf-selbar-move > button:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+.mf-selbar-move > button:disabled {
+  color: var(--muted);
+  opacity: 0.55;
+  cursor: default;
+}
+
+.mf-selbar-hint {
+  flex: none;
+  margin-left: var(--s2);
+  font-size: var(--fs-xs);
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+/* Message…: one line in the panel that hangs from the bar over the panes. */
+.mf-selbar-msg-row {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+}
+.mf-selbar-msg-field {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+/* Close's question: what it would lose, one line per session. */
+.mf-selbar-risks {
+  margin: 0 0 var(--s2);
+  padding-left: var(--s4);
+}
+.mf-selbar-risks li + li {
+  margin-top: 2px;
+}
+.mf-selbar-workers {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--s1);
+  font-size: var(--fs-sm);
+}
+
+/* Select ▾ in the sidebar head (SelectByState.tsx): words, so wider than
+   the head's square icon buttons. The head is a size container: below
+   300 px (the sidebar is 260 px by default and at its narrowest) Select is
+   its icon and chevron, with its name in the tooltip, so "Sessions 14" is
+   never cut. */
+#sidebar .sb-head {
+  container: sbhead / inline-size;
+}
+#sidebar .sb-head .sb-head-btn.sb-head-select {
+  width: auto;
+  gap: 2px;
+  padding: 0 var(--s1) 0 var(--s2);
+  font-size: var(--fs-sm);
+}
+#sidebar .sb-head-select-icon {
+  display: none;
+}
+#sidebar .sb-head-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+@container sbhead (max-width: 299px) {
+  #sidebar .sb-head .sb-head-btn.sb-head-select {
+    padding: 0 2px 0 var(--s1);
+  }
+  #sidebar .sb-head-select-label {
+    display: none;
+  }
+  #sidebar .sb-head-select-icon {
+    display: inline-block;
+  }
+}
 /* --------------------------------------------------------------------------- *
  * The first-run checklist (components/setup): three groups (Get started ·
  * Connect your work · Optional, later) as drawn on the empty grid's card and in
@@ -38699,81 +38828,8 @@ button.stagechip.bgchip.bg-stuck:focus-visible {
    and Thread hosts; the rail's per-depth indents in SidebarRow.css out-rank it */
 
 @layer components{
-/* --- Bulk session actions: batch bar --- */
-#bulk-bar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 6px;
-  padding: 6px 10px;
-  margin: 0 0 2px;
-  background: var(--panel-2);
-  border-top: 1px solid var(--border);
-  border-bottom: 1px solid var(--border);
-  font-size: 11px;
-}
-
-#bulk-bar.hidden {
-  display: none;
-}
-
-.bulk-count {
-  color: var(--muted);
-  white-space: nowrap;
-}
-
-.bulk-acts {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px;
-  justify-content: flex-end;
-}
-
-.bulk-acts button {
-  cursor: pointer;
-  font-size: 11px;
-  padding: var(--ctl-pad-sm);
-  min-height: var(--ctl-h-sm);
-  border-radius: var(--radius-sm);
-  border: 1px solid var(--border);
-  background: var(--panel);
-  color: var(--text);
-}
-
-.bulk-acts button:hover {
-  border-color: var(--accent);
-}
-
-.bulk-acts button.danger:hover {
-  border-color: var(--red);
-  color: var(--red);
-}
-
-/* Select mode: a strip pinned to the top of the list — the count, then the
-   verbs, then (when asked) an inline confirm strip. The picked sessions are
-   the rail rows themselves (.inst.bulk-picked, below). */
-#bulk-bar.bulk-open {
-  flex-direction: column;
-  align-items: stretch;
-  position: sticky;
-  top: 0;
-  z-index: 3;
-  border: 1px solid var(--accent);
-  border-radius: var(--radius);
-  margin: 0 6px 4px;
-}
-
-#bulk-bar .bulk-done {
-  border: none;
-  background: none;
-  color: var(--muted);
-}
-
-#bulk-bar .bulk-done:hover {
-  color: var(--text);
-}
-
-/* A picked rail row: tinted, with a ✓ where its slot number was. */
+/* --- Picked rows (select mode; the bar that acts on them is SelectionBar,
+   in the lower bar): tinted, with a check where the slot number was. --- */
 .inst.bulk-picked .inst-row {
   background: color-mix(in srgb, var(--accent) 16%, transparent);
 }
@@ -38781,71 +38837,6 @@ button.stagechip.bgchip.bg-stuck:focus-visible {
 .inst.bulk-picked .idx {
   color: var(--accent);
   font-weight: 600;
-}
-
-#bulk-bar .bulk-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 6px;
-}
-
-#bulk-bar .bulk-verbs {
-  justify-content: flex-start;
-}
-
-#bulk-bar .bulk-acts button:disabled {
-  opacity: 0.5;
-  cursor: default;
-}
-
-/* The question is neutral; only Delete's answer is red (via .danger). */
-#bulk-bar .bulk-ask {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  padding: 6px 8px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  background: var(--panel);
-}
-
-#bulk-bar .bulk-q {
-  white-space: normal;
-  overflow-wrap: anywhere;
-}
-
-#bulk-bar .bulk-acts button.danger {
-  border-color: var(--red);
-  color: var(--red);
-}
-
-#bulk-bar .bulk-held {
-  display: flex;
-  align-items: flex-start;
-  gap: 6px;
-  padding: 5px 8px;
-  border: 1px solid var(--border);
-  border-left: 3px solid var(--yellow, #d6a53c);
-  border-radius: var(--radius);
-  background: var(--panel);
-  white-space: normal;
-  overflow-wrap: anywhere;
-}
-
-#bulk-bar .bulk-held-x {
-  margin-left: auto;
-  flex: none;
-  border: none;
-  background: none;
-  color: var(--muted);
-  cursor: pointer;
-  font-size: 11px;
-  line-height: 1;
-}
-
-#bulk-bar .bulk-held-x:hover {
-  color: var(--text);
 }
 
 /* --- "3 offline · ▶ Restart all" (OfflineBar): one compact row --- */
