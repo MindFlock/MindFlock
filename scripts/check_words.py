@@ -15,7 +15,8 @@ words. The web imports it; everything else gets a copy from this script:
   ``<!-- /words:NAME -->``.
 
 And it lints the UI strings of the web (``frontend/src``, tests left out),
-the phone (``backend/web/static/mobile*.js``) and the CLI (``backend/cli.py``):
+the phone (``backend/web/static/mobile*.js``) and the CLI (``backend/cli.py``,
+``backend/cli_plain.py``):
 
 * a word of the table's ``banned`` list (SPEC §17.4, "Say this, not that"),
   matched as written (case and whole words), in a string or in JSX text;
@@ -281,9 +282,10 @@ def lint_files(root: Path) -> Iterator[Path]:
             continue
         yield path
     yield from sorted((root / "backend" / "web" / "static").glob("mobile*.js"))
-    cli = root / "backend" / "cli.py"
-    if cli.exists():
-        yield cli
+    for name in ("cli.py", "cli_plain.py"):
+        cli = root / "backend" / name
+        if cli.exists():
+            yield cli
 
 
 def _line_at(text: str, offset: int) -> int:
