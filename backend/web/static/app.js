@@ -82648,8 +82648,11 @@ function builtinCommands(w = voiceWords()) {
 		}
 	].filter((r) => r.say.replace(/[…\s]/g, ""));
 }
+function hasLocalSayLine(title, row) {
+	return !!title && !title.includes("::") && !row?.pending;
+}
 async function questionPending(title, activity) {
-	if (activity === "working") return false;
+	if (activity === "working" || !hasLocalSayLine(title)) return false;
 	try {
 		return !!(await instApi(title, "/voice"))?.has_question;
 	} catch {
@@ -86195,12 +86198,14 @@ var asksSaid = /* @__PURE__ */ new Map();
 var SAID_FRESH_MS = 6e4;
 var sayAllChecked = false;
 var asksRead = /* @__PURE__ */ new Set();
+function instRow(title) {
+	return (queryClient.getQueryData(["instances"]) || []).find((i) => i.title === title);
+}
 function taskHeadline(title) {
-	const inst = (queryClient.getQueryData(["instances"]) || []).find((i) => i.title === title);
-	return String(inst?.task_headline || "");
+	return String(instRow(title)?.task_headline || "");
 }
 function refreshQuestion(title) {
-	if (!title) return;
+	if (!hasLocalSayLine(title, instRow(title))) return;
 	instApi(title, "/voice").then((j) => {
 		if (j?.has_question && liveActivity(title) !== "working") questions.set(title, String(j.say || ""));
 		else questions.delete(title);
@@ -89541,7 +89546,7 @@ var SHORTCUT_EXTRAS = [
 	[
 		"View",
 		"Ctrl+Shift+R",
-		"Reload the desktop shell"
+		"Reload this window (desktop app)"
 	],
 	[
 		"View",
@@ -102676,8 +102681,13 @@ function DropLine({ target, mark }) {
 function idleHere(insts) {
 	return insts.filter((i) => !isRemote(i)).filter((i) => deriveSessionState(i).state === "idle").map((i) => i.title);
 }
-function sessionsMenuEntries(idle, hasOthers) {
+function sleepableHere(insts) {
+	const asleep = new Set(insts.filter((i) => i.sleeping).map((i) => i.title));
+	return idleHere(insts).filter((t) => !asleep.has(t));
+}
+function sessionsMenuEntries(idle, hasOthers, sleepable = idle) {
 	const none = idle.length ? void 0 : "none is idle";
+	const noneAwake = none ?? (sleepable.length ? void 0 : "they are asleep already");
 	const out = [];
 	if (hasOthers) out.push({
 		id: "move-idle",
@@ -102690,9 +102700,9 @@ function sessionsMenuEntries(idle, hasOthers) {
 		id: "sleep-idle",
 		label: "Sleep idle sessions",
 		icon: "moon",
-		disabled: none,
-		detail: idle.length ? String(idle.length) : void 0,
-		onSelect: () => idle.forEach((t) => void sleepSession(t))
+		disabled: noneAwake,
+		detail: sleepable.length ? String(sleepable.length) : void 0,
+		onSelect: () => sleepable.forEach((t) => void sleepSession(t))
 	});
 	return out;
 }
@@ -114114,7 +114124,7 @@ function Sidebar({ onOpenChat }) {
 								collapsed: local.collapsed,
 								title: "This computer" + (devices?.self?.host ? " — " + devices.self.host : ""),
 								showForget: false,
-								sessionsMenu: sessionsMenuEntries(idleHere(localRows), remoteDevs.length > 0),
+								sessionsMenu: sessionsMenuEntries(idleHere(localRows), remoteDevs.length > 0, sleepableHere(localRows)),
 								onToggle: () => ui.toggleDeviceCollapsed("__self")
 							}),
 							renderRail(local.pinned),
@@ -118057,6 +118067,7 @@ function QueueTab$1({ title, active }) {
 		}, 15e3);
 		return () => clearInterval(t);
 	}, [active, reload]);
+	const loopsExperiment = useExperiment("loops");
 	if (!state) return loadFailed ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 		className: "queue-loading muted",
 		role: "alert",
@@ -118078,7 +118089,7 @@ function QueueTab$1({ title, active }) {
 	const enabled = state.enabled !== false;
 	const loop = !!state.loop;
 	const loopInterval = Math.max(0, parseInt(String(state.loop_interval ?? 0), 10) || 0);
-	const loopsOn = useExperiment("loops") || loop;
+	const loopsOn = loopsExperiment || loop;
 	const lastSent = state.last_sent ? state.last_sent * 1e3 : 0;
 	const waitLimit = state.wait_for_limit !== false;
 	const limitMs = (state.limited_until ? state.limited_until * 1e3 : 0) - Date.now();
@@ -144794,6 +144805,12 @@ function sourceName(s, catalog) {
 }
 //#endregion
 //#region src/components/routes/RouteEditor.tsx
+var ROUTE_MAX_STOPS = 40;
+function stopsOverLimit(have, adding) {
+	if (have + adding <= ROUTE_MAX_STOPS) return "";
+	if (adding === 1 && have >= ROUTE_MAX_STOPS) return `A route has at most ${ROUTE_MAX_STOPS} stops.`;
+	return `A route has at most ${ROUTE_MAX_STOPS} stops: this one has ${have}, and that adds ${adding}.`;
+}
 function routeBody(p) {
 	const { starred: _s, order: _o, needs_you: _n, lane: _l, ...rest } = p;
 	delete rest.runs;
@@ -145256,6 +145273,12 @@ function RouteEditor({ plan, plans, kinds, onDuplicate, initialOpen }) {
 	const addFromCatalog = (drop) => {
 		const at = catalogAt ?? latest.current.steps.length;
 		setCatalogAt(null);
+		const adding = "kind" in drop ? 1 : plans.find((p) => p.id === drop.planId)?.steps.length ?? 0;
+		const over = stopsOverLimit(latest.current.steps.length, adding);
+		if (over) {
+			setError(over);
+			return;
+		}
 		if ("kind" in drop) {
 			const def = kinds?.find((k) => k.kind === drop.kind);
 			if (!def) return;
@@ -145305,14 +145328,17 @@ function RouteEditor({ plan, plans, kinds, onDuplicate, initialOpen }) {
 		kinds
 	]);
 	const steps = draft.steps;
+	const full = steps.length >= ROUTE_MAX_STOPS;
+	const fullWhy = `A route has at most ${ROUTE_MAX_STOPS} stops`;
 	const kindOf = (k) => kinds?.find((d) => d.kind === k);
 	const plus = (at) => fixed ? null : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
 		className: "re-plus" + (drag && drag.over === at ? " re-plus-drop" : ""),
 		children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 			type: "button",
 			className: "re-plus-btn",
+			disabled: full,
 			"aria-label": "Add a stop here",
-			title: "Add a stop here",
+			title: full ? fullWhy : "Add a stop here",
 			onClick: () => setCatalogAt(at),
 			children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
 				name: "plus",
@@ -145511,6 +145537,8 @@ function RouteEditor({ plan, plans, kinds, onDuplicate, initialOpen }) {
 				children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
 					variant: "quiet",
 					icon: "plus",
+					disabled: full,
+					title: full ? fullWhy : void 0,
 					onClick: () => setCatalogAt(steps.length),
 					children: "Add a stop"
 				})
@@ -198488,10 +198516,11 @@ function RowCheck({ checked, disabled, title, onToggle }) {
 		}
 	});
 }
-function SelectAllCheck({ state, onChange, label }) {
+function SelectAllCheck({ state, onChange, label, disabled }) {
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
 		className: "row-check row-check-all",
 		type: "checkbox",
+		disabled,
 		checked: state === "all",
 		ref: (el) => {
 			if (el) el.indeterminate = state === "some";
@@ -199046,7 +199075,8 @@ function RecentDialog() {
 					/* @__PURE__ */ (0, import_jsx_runtime.jsx)(SelectAllCheck, {
 						state: sel.allState,
 						onChange: sel.setAllVisible,
-						label: "Select every row shown"
+						label: "Select every row shown",
+						disabled: !shown.length
 					}),
 					/* @__PURE__ */ (0, import_jsx_runtime.jsx)(DialogFilter, {
 						id: "recent-filter",
