@@ -122,9 +122,10 @@ def test_the_harness_stands_in_for_what_flockhome_and_the_page_do():
     home = MOBILE[MOBILE.index("  function flockHome(force) {") :]
     home = home[: home.index("\n  }\n")]
     assert "flockSideReads();" in home
-    assert (
-        "workSync();" in MOBILE[MOBILE.index("  function flockHome(force) {") :][:20000]
-    )
+    # poll(): Home's reads, then the session page's (mobile-work.js tick).
+    poll = MOBILE[MOBILE.index("  function poll() {") :]
+    poll = poll[: poll.index("\n  }\n")]
+    assert "        flockHome();\n        workSync();" in poll
     paint = MOBILE[MOBILE.index("  function v1Paint(") :][:200]
     assert "H.refresh();" in paint
     assert re.search(
