@@ -63,6 +63,9 @@ SPEC_BURST = 3
 
 #: Each ship's step, for the check after the walk.
 NEXT: list = []
+#: Each shipped session that came back into Needs you while its PR was on
+#: the way, for the check after the walk.
+BACK: dict = {}
 
 
 def _counts(page) -> dict:
@@ -244,6 +247,7 @@ def test_walk_three_finished_sessions_to_an_open_pr_and_a_burst_of_three(
             time.sleep(0.4)
         record["toasts_while_shipping"] = seen
         record["came_back_as_a_card"] = back
+        BACK.update(back)
         for step in record["ship"]:
             t, branch = step["session"], step["branch"]
             proj = "acme-api" if t.startswith("csv") else "acme-web"
@@ -328,3 +332,11 @@ def test_after_a_yes_the_next_card_is_the_next_of_the_same_group():
         if st["next_band"] != "to_check"
     ]
     assert not wrong, wrong
+
+
+def test_a_shipped_session_does_not_come_back_while_its_pr_is_on_the_way():
+    """Walk item 3: between the push and the PR each shipped session came
+    back as "Ready for PR · Open the PR" and the count went up. It comes back
+    only if the PR fails or nothing will open one."""
+    assert NEXT, "the walk recorded no ship"
+    assert not BACK, BACK
