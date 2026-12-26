@@ -21,8 +21,10 @@
  *                      open it (without it both open the Needs you list,
  *                      hooks.needs); while it is open the pill is lit and a
  *                      second tap closes it.
- *   T-092 (session)    the session page; agentLogo() below is the logo with
- *                      its grey fallback, for the card and session heads.
+ *   T-092 (session)    mobile-work.js: the session page; agentLogo() below
+ *                      is the logo with its grey fallback, for the card and
+ *                      session heads. Home ends with its Notices group
+ *                      (MindFlockWork.notices, noticesSig in the paint sig).
  *   T-168 (parity)     ⋯ More is mobile.js flockMenu; hooks.menu opens it.
  *   T-173 (one count)  needsYouCount() is the one place the number is read;
  *                      the pill, the block and the back badge (mobile.js)
@@ -70,6 +72,36 @@ var MindFlockHome = (function () {
     "push": '<path d="M12 15V4.5M7.5 9L12 4.5 16.5 9M5 19.5h14"/>',
     "send-back": '<path d="M10 6l-5.5 5.5L10 17M5 11.5h9a5.5 5.5 0 0 1 5.5 5.5v1"/>',
     "x": '<path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/>',
+    "stop-add": '<path d="M12 5v14M5 12h14"/>',
+    "stop-agent": '<path d="M12 4l2.1 5.9L20 12l-5.9 2.1L12 20l-2.1-5.9L4 12l5.9-2.1z"/>',
+    "stop-budget": '<circle cx="12" cy="12" r="8.5"/><path d="M14.5 9.3c-.5-.9-1.4-1.3-2.5-1.3-1.6 0-2.6.8-2.6 1.9 0 2.6 5.3 1.3 5.3 4 0 1.2-1.1 2.1-2.7 2.1-1.3 0-2.3-.5-2.8-1.5M12 6v12"/>',
+    "stop-call": '<path d="M7 8V4.5M11 8V4.5M4.5 8h9v3a4.5 4.5 0 0 1-9 0zM9 15.5V20M15 12h5.5M18 9.5l2.5 2.5-2.5 2.5"/>',
+    "stop-checkpoint": '<path d="M6 21V3.5M6 4.5h11.5l-2.5 4 2.5 4H6"/>',
+    "stop-checks": '<path d="M12 3l7.5 3v5.5c0 4.4-3.2 8.2-7.5 9.5-4.3-1.3-7.5-5.1-7.5-9.5V6zM8.5 12l2.5 2.5 4.5-4.5"/>',
+    "stop-command": '<path d="M4 17l6-6-6-6M12 19h8"/>',
+    "stop-flown": '<path d="M2.5 12.5l4 4L14 8M10 15.5l1 1L21.5 6"/>',
+    "stop-join": '<path d="M4 6h3c4 0 5 6 8 6M4 18h3c4 0 5-6 8-6M15 12h5"/>',
+    "stop-judge": '<path d="M12 4v16M8 20h8M5 7h14M2.5 13L5 7l2.5 6a2.5 2.5 0 0 1-5 0zM16.5 13L19 7l2.5 6a2.5 2.5 0 0 1-5 0z"/>',
+    "stop-land": '<path d="M3.5 9.5l3-1 4 3.5 6.5-2.3a1.6 1.6 0 0 1 1.1 3L8 16.5l-3.5-1M4 20h16"/>',
+    "stop-listen": '<circle cx="12" cy="9.5" r="1.6"/><path d="M12 11v10M8.5 6a5 5 0 0 0 0 7M15.5 6a5 5 0 0 1 0 7M5.5 3.5a9 9 0 0 0 0 12M18.5 3.5a9 9 0 0 1 0 12"/>',
+    "stop-loop": '<path d="M19.5 12a7.5 7.5 0 1 1-2.2-5.3M18.5 3v4.2h-4.2"/>',
+    "stop-notify": '<path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9M13.7 21a2 2 0 0 1-3.4 0"/>',
+    "stop-other": '<circle cx="12" cy="12" r="6"/>',
+    "stop-preview": '<rect x="3" y="4" width="18" height="12" rx="2"/><circle cx="12" cy="10" r="3.6"/><path d="M9 20h6M12 16v4M8.4 10h7.2M12 6.4c1.6 1.8 1.6 5.4 0 7.2M12 6.4c-1.6 1.8-1.6 5.4 0 7.2"/>',
+    "stop-review": '<path d="M2.5 12s3.5-6.5 9.5-6.5 9.5 6.5 9.5 6.5-3.5 6.5-9.5 6.5S2.5 12 2.5 12z"/><circle cx="12" cy="12" r="2.8"/>',
+    "stop-reviews": '<path d="M20 14a2 2 0 0 1-2 2H8l-4 4V6a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2zM8 9h8M8 12.5h5"/>',
+    "stop-screenshot": '<path d="M4 8.5h3l1.6-2.5h6.8L17 8.5h3a1.5 1.5 0 0 1 1.5 1.5v8a1.5 1.5 0 0 1-1.5 1.5H4A1.5 1.5 0 0 1 2.5 18v-8A1.5 1.5 0 0 1 4 8.5z"/><circle cx="12" cy="13.5" r="3.2"/>',
+    "stop-session": '<rect x="3" y="4" width="18" height="16" rx="2.5"/><path d="M7 10l3 3-3 3M12 16h4"/>',
+    "stop-ship": '<path d="M12 16V4M7 9l5-5 5 5M4 15v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/>',
+    "stop-someone": '<circle cx="12" cy="8" r="3.6"/><path d="M4.5 20.5c.8-4 3.9-6 7.5-6s6.7 2 7.5 6"/>',
+    "stop-split": '<path d="M4 12h5M9 12c3 0 4-6 8-6h3M9 12c3 0 4 6 8 6h3"/>',
+    "stop-sync": '<path d="M4 6h4c3 0 4 6 8 6h4M4 18h4c3 0 4-6 8-6M17 9l3 3-3 3"/>',
+    "stop-task": '<rect x="5" y="5" width="14" height="16" rx="2"/><path d="M9 5V3.5h6V5M8.5 10.5h7M8.5 14.5h5"/>',
+    "stop-test": '<path d="M9.5 3h5M10 3v6.2L5 18.5A1.8 1.8 0 0 0 6.6 21h10.8a1.8 1.8 0 0 0 1.6-2.5L14 9.2V3M7.5 15.5h9"/>',
+    "stop-ticket": '<path d="M3 8a2 2 0 0 1 0 4 2 2 0 0 1 0 4v2h18v-2a2 2 0 0 1 0-4 2 2 0 0 1 0-4V6H3z"/><path d="M14 6v12" stroke-dasharray="2 2"/>',
+    "stop-verify": '<rect x="3.5" y="3.5" width="17" height="17" rx="3"/><path d="M8 12.5l3 3L16.5 9"/>',
+    "stop-wait": '<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>',
+    "stop-you": '<path d="M8 13V6.5a1.3 1.3 0 0 1 2.6 0V12M10.6 11V5a1.3 1.3 0 0 1 2.6 0v6M13.2 11V6a1.3 1.3 0 0 1 2.6 0v6.5M15.8 9.5a1.3 1.3 0 0 1 2.6 0V14c0 4-2.7 6.5-6.2 6.5-2.6 0-4.3-1.3-5.6-3.4L4.5 14c-.7-1.1.6-2.4 1.7-1.6L8 14"/>',
   };
   // sprite:end
 
@@ -258,7 +290,7 @@ var MindFlockHome = (function () {
     var quiet = rows.filter(function (r) { return r.group === "quiet"; });
     var routes = rows.filter(function (r) { return r.dots && r.dots.length; });
     paintHead(need, working.length, routes.length, m.incoming);
-    var sig = JSON.stringify([H.view, m.loaded, m.settling, need, needsYouParts(H.decisions), firstKey(H.decisions), rows, m.needsSig || ""]);
+    var sig = JSON.stringify([H.view, m.loaded, m.settling, need, needsYouParts(H.decisions), firstKey(H.decisions), rows, m.needsSig || "", noticesSig()]);
     if (sig === H.sig && !force) return;
     H.sig = sig;
     var list = H.els.list;
@@ -272,6 +304,16 @@ var MindFlockHome = (function () {
     group(list, "Working" /*w:state.working*/, working);
     group(list, "Waiting to start", waiting);
     group(list, "Quiet", quiet);
+    // T-092: Notices (a session that moved to another computer, sessions that
+    // continued on another account), mobile-work.js's group.
+    var N = work();
+    var notes = N && typeof N.notices === "function" ? N.notices() : null;
+    if (notes) list.appendChild(notes);
+  }
+  function work() { return typeof window !== "undefined" ? window.MindFlockWork : null; }
+  function noticesSig() {
+    var N = work();
+    return N && typeof N.noticesSig === "function" ? N.noticesSig() : "";
   }
 
   function paintHead(need, working, routes, incoming) {

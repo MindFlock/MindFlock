@@ -46,6 +46,7 @@ __all__ = [
     "note_started",
     "pool_account",
     "route_check",
+    "start_batch",
     "STARTED_FROM",
     "title_from_prompt",
 ]
@@ -434,13 +435,32 @@ def _cli_of(program: str) -> str:
     return prog.replace("\\", "/").rsplit("/", 1)[-1].lower()
 
 
-def pool_account(
+def _fresh_pct(ph, agent: str, profile_id: str, now: float) -> Optional[float]:
+    """``profile_id``'s 5-hour window, % used, from a reading under 30
+    minutes old (``profile_home._reading``; "" = the agent's own login), else
+    None: unknown."""
+    r = ph._reading(agent, profile_id)
+    if not isinstance(r, dict):
+        return None
+    try:
+        if now - float(r.get("fetched_at") or 0) >= ph._READING_FRESH_S:
+            return None
+    except (TypeError, ValueError):
+        return None
+    pct = r.get("percent_used")
+    return float(pct) if isinstance(pct, (int, float)) else None
+
+
+def next_with_room(
     program: str, *, automatic: bool = False, now: Optional[float] = None
 ) -> Optional[dict]:
     """The account a new session with no account picked starts on, from its
-    agent's pool (SPEC §13.2, "next with room") → None to stay on the
-    default account (today's behaviour), else ``{"profile_id", "label",
-    "from", "why"}``.
+    agent's pool (SPEC §13.2, "next with room") → None when the agent has no
+    pool of two or more accounts here (one account: nothing changes), else
+    ``{"profile_id", "label", "from", "why"}``. ``why`` is ``""`` when the
+    start stays on the default account (``profile_id`` is then that account,
+    ``"default"`` for the agent's own login); New shows it as "Next with room
+    (Personal)" and preselects the account it names.
 
     The default account stays unless it is cooling down after a limit
     (``why`` ``limit``), a reading under 30 minutes old has it at or past
@@ -448,8 +468,12 @@ def pool_account(
     start is ``automatic`` and it is the account kept for sessions you start
     (``kept``). Then the pool's own walk (``profile_home.limit_swap_target``:
     in order or spread evenly, skipping accounts left out, signed out, on
-    the same login, cooling or spent) picks the next one; with none it stays
-    on the default. A pool of one account is never read. Blocking; never
+    the same login, cooling or spent) picks the next one. One that is itself
+    past the early switch is walked past, to the next with room; when every
+    other one is past it too, the one with the most room is taken, and for
+    an early switch only when it has more room than the default. With none
+    the start stays on the default. A pool set to "Ask me" or "Wait" never
+    moves a start by itself. Blocking (reads files, never a login); never
     raises."""
     try:
         from backend.providers import auth_profiles as ap
@@ -457,44 +481,91 @@ def pool_account(
 
         name = _cli_of(program)
         pool = ap.pool(name)
-        if not pool or len(pool.get("order") or []) < 2:
-            return None
-        if ph.spec_for(name) is None:
-            return None
-        if pool.get("on_limit") != "switch":
-            # "Ask me" and "Wait": a start never changes account by itself.
+        order = list(pool.get("order") or []) if pool else []
+        if len(order) < 2 or ph.spec_for(name) is None:
             return None
         now = time.time() if now is None else float(now)
+        labels = pool.get("labels") or {}
         current = ap.effective_profile_id("") or ap.AMBIENT_ID
-        reading_id = "" if current == ap.AMBIENT_ID else current
+        here = str(labels.get(current) or current)
+        stay = {"profile_id": current, "label": here, "from": here, "why": ""}
+        if pool.get("on_limit") != "switch":
+            # "Ask me" and "Wait": a start never changes account by itself.
+            return stay
+        early = pool.get("early_pct", 90)
+
+        def reading_id(pid: str) -> str:
+            return "" if pid == ap.AMBIENT_ID else pid
+
+        cur_pct = None
         why = ""
         if automatic and current == pool.get("reserve_id"):
             why = "kept"
-        elif ph.cooling_until(name, reading_id, now) is not None:
+        elif ph.cooling_until(name, reading_id(current), now) is not None:
             why = "limit"
         else:
-            r = ph._reading(name, reading_id)
-            if isinstance(r, dict) and now - float(r.get("fetched_at") or 0) < (
-                ph._READING_FRESH_S
-            ):
-                pct = r.get("percent_used")
-                if isinstance(pct, (int, float)) and pct >= pool.get("early_pct", 90):
-                    why = "early" if pct < 100 else "limit"
+            cur_pct = _fresh_pct(ph, name, reading_id(current), now)
+            if cur_pct is not None and cur_pct >= early:
+                why = "early" if cur_pct < 100 else "limit"
         if not why:
-            return None
-        target = ph.limit_swap_target(program, "", now=now, automatic=automatic)
-        pid = target.get("profile_id")
-        if not pid:
-            return None
-        labels = pool.get("labels") or {}
-        return {
-            "profile_id": pid,
-            "label": str(target.get("label") or labels.get(pid) or pid),
-            "from": str(labels.get(current) or current),
-            "why": why,
-        }
+            return stay
+        # Walk the pool from the default: each step asks the chooser for the
+        # account after the last one it named, until one has room.
+        picks = []
+        seen = {current}
+        pin = ""
+        for _ in order:
+            target = ph.limit_swap_target(program, pin, now=now, automatic=automatic)
+            pid = target.get("profile_id")
+            if not pid or pid in seen:
+                break
+            seen.add(pid)
+            pct = _fresh_pct(ph, name, reading_id(pid), now)
+            picks.append((pid, str(target.get("label") or labels.get(pid) or pid), pct))
+            if pct is None or pct < early:
+                break
+            pin = pid
+        roomy = [p for p in picks if p[2] is None or p[2] < early]
+        if roomy:
+            pick = roomy[0]
+        elif picks:
+            pick = min(picks, key=lambda p: p[2])
+            if why == "early" and cur_pct is not None and pick[2] >= cur_pct:
+                return stay
+        else:
+            return stay
+        return {"profile_id": pick[0], "label": pick[1], "from": here, "why": why}
     except Exception:  # noqa: BLE001 — the default account is always a start
         return None
+
+
+def pool_account(
+    program: str, *, automatic: bool = False, now: Optional[float] = None
+) -> Optional[dict]:
+    """:func:`next_with_room` for the start itself → None to stay on the
+    default account (today's behaviour), else ``{"profile_id", "label",
+    "from", "why"}`` of the account it moves to. A pool of one account is
+    never read. Blocking; never raises."""
+    pick = next_with_room(program, automatic=automatic, now=now)
+    return pick if pick and pick.get("why") else None
+
+
+def next_with_room_all(now: Optional[float] = None) -> Dict[str, dict]:
+    """:func:`next_with_room` for a person's start of every agent with a
+    pool of two or more accounts, by agent name (what New preselects).
+    Never raises."""
+    out: Dict[str, dict] = {}
+    try:
+        from backend.providers import auth_profiles as ap
+
+        agents = sorted(getattr(ap, "POOL_AGENTS", ()) or ())
+    except Exception:  # noqa: BLE001
+        return out
+    for agent in agents:
+        pick = next_with_room(agent, now=now)
+        if pick is not None:
+            out[agent] = pick
+    return out
 
 
 def note_started(
@@ -2822,3 +2893,144 @@ async def create_requested(
     title = str(payload.get("title") or "")
     _launch_gate.note_start(title or "new-%d" % time.time_ns())
     return await create(payload, person=person)
+
+
+#: Most sessions one ``POST /api/instances/batch`` starts (the New box's
+#: lines; past this the person splits the list).
+BATCH_MAX = 20
+
+#: Keys a batch never takes from its body: each session's own (its title and
+#: task are made per line) or another path's (an agent's spawn, a team run's
+#: member, a device handoff).
+_BATCH_DROP = (
+    "title",
+    "prompt",
+    "spawned",
+    "parent",
+    "run_member",
+    "handoff",
+    "placed_by",
+)
+
+
+def batch_titles(tasks, repo_path: str = "") -> list:
+    """One free name per task, by :func:`title_from_prompt` (else the
+    folder's name, else ``untitled``), none of them a name a session or a
+    waiting create has, nor one an earlier task of the same batch took
+    ("fix-login", "fix-login-2")."""
+    taken = set(_waiting_names())
+    out = []
+    for task in tasks:
+        base = title_from_prompt(task) or title_from_place(repo_path) or "untitled"
+        name = free_title(base, waiting=taken)
+        taken.add(name)
+        out.append(name)
+    return out
+
+
+async def start_batch(
+    payload: dict, *, person: str = "", link: Optional[dict] = None
+) -> JSONResponse:
+    """``POST /api/instances/batch``: several sessions at once, one per task
+    (the New box's lines, SPEC §8.4.1), each through the one start path with
+    the same choices (agent, account, folder, computer, ``plan``…: every key
+    ``POST /api/instances`` takes, but ``title`` and ``prompt``).
+
+    ``{"tasks": ["…", "…"], ...create keys, "start_anyway"?}``:
+
+    * 2 to :data:`BATCH_MAX` non-empty tasks, else **400** (one task is
+      ``POST /api/instances``).
+    * The launch gate is asked ONCE, as for one person's start: while memory
+      is low the whole batch is **409** ``{"memory_confirm": true, ...,
+      "count": n}`` and nothing starts, until it is resent with
+      ``start_anyway``.
+    * The first task starts now, as a person's start does. Each other one
+      asks the gate as an automatic start (:func:`create_result` with
+      ``auto="new"``): it starts now while this computer has room, else it
+      waits its turn in the gate's queue (``queued: true``) and starts when
+      memory allows. ``GET /api/memory/capacity``'s ``room`` is how many fit
+      now (the New box says so before Start).
+    * Over the device link (``link``) every task goes through
+      :func:`create_requested` (the far computer's own gate decides).
+
+    **202** ``{"titles": [names in task order, the ones that start or wait],
+    "started": [{"title", "queued"?, "position"?}], "waiting": n, "failed":
+    [{"task", "error", "status"}], "count": n}``. A task that is refused
+    does not stop the others; when every one is refused the answer is the
+    first refusal's status with its ``error`` and the same lists."""
+    body = dict(payload or {})
+    raw = body.pop("tasks", None)
+    if not isinstance(raw, list):
+        return JSONResponse(
+            {"error": "tasks must be a list of what each session should do"},
+            status_code=400,
+        )
+    tasks = [str(t).strip() for t in raw if isinstance(t, str) and str(t).strip()]
+    if len(tasks) < 2:
+        return JSONResponse(
+            {
+                "error": "several sessions need two tasks or more; "
+                "start one with POST /api/instances"
+            },
+            status_code=400,
+        )
+    if len(tasks) > BATCH_MAX:
+        return JSONResponse(
+            {
+                "error": "%d sessions at once is the most; this asked for %d"
+                % (BATCH_MAX, len(tasks))
+            },
+            status_code=400,
+        )
+    for key in _BATCH_DROP:
+        body.pop(key, None)
+    start_anyway = body.pop("start_anyway", None) is True
+    body.setdefault("from", "new")
+    if link is None and not start_anyway:
+        verdict = await asyncio.to_thread(_launch_gate.decide, "person")
+        refusal = _launch_gate.person_refusal(verdict)
+        if refusal is not None:
+            refusal = dict(refusal, count=len(tasks))
+            return JSONResponse(refusal, status_code=409)
+    titles = await asyncio.to_thread(
+        batch_titles, tasks, str(body.get("repo_path") or "")
+    )
+    started: list = []
+    failed: list = []
+    for i, (task, title) in enumerate(zip(tasks, titles)):
+        one = dict(body, prompt=task, title=title)
+        if link is not None or i == 0:
+            # A person's start: the gate was asked above (or by the far
+            # computer), so it is not asked again per task.
+            one["start_anyway"] = True
+            resp = await create_requested(one, person=person, link=link)
+            status, rb = _json_result(resp)
+        else:
+            # Placement is the gate's own question here (place_held).
+            one.pop("place", None)
+            status, rb = await create_result(one, person=person, auto="new")
+        if status < 300:
+            got = {"title": str(rb.get("title") or title)}
+            if rb.get("queued"):
+                got["queued"] = True
+                got["position"] = rb.get("position")
+            started.append(got)
+        else:
+            failed.append(
+                {
+                    "task": task,
+                    "error": str(rb.get("detail") or rb.get("error") or status),
+                    "status": status,
+                }
+            )
+    out = {
+        "titles": [s["title"] for s in started],
+        "started": started,
+        "waiting": sum(1 for s in started if s.get("queued")),
+        "failed": failed,
+        "count": len(tasks),
+    }
+    if not started:
+        out["error"] = failed[0]["error"]
+        return JSONResponse(out, status_code=int(failed[0]["status"]))
+    return JSONResponse(out, status_code=202)

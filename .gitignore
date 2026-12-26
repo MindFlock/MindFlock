@@ -146,6 +146,14 @@ backend/web/static/voice-capture-worklet.js.map
 # chunks fetched on demand (Routes › Canvas: js/chunks/SkyView.js)
 backend/web/static/js/chunks/*.js.map
 
+# --- iPhone app (ios/) ---
+# Xcode's per-person state and build output; the project, scheme and sources
+# are committed.
+ios/**/xcuserdata/
+ios/**/*.xcuserstate
+ios/**/DerivedData/
+ios/**/*.xcresult
+
 # The push relay: never commit an Apple key or a relay database (relay/OPERATIONS.md)
 *.p8
 relay.db*

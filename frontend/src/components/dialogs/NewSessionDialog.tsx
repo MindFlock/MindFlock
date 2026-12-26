@@ -43,6 +43,13 @@ import {
 import { api } from "../../api/client";
 import { RoutePickerView } from "../routes/RoutePicker";
 import { NewWorkHead, NewWorkWindow, type RecentSent } from "../work/NewWorkWindow";
+import { overMaxWords, useManyLines, useRoom } from "../work/ManyLines";
+import { BoxTools, SaveSetupRow, SavedSetupsChip, keepEntries, setupNameProblem } from "../work/SavedSetups";
+import { NewTicketPane } from "./NewTicketPane";
+import { Dialog } from "../ui/Dialog";
+import { hereSession } from "../bars/items/memory/MemoryPopover";
+import { memoryConfirmDeps, sleptLine } from "../../lib/memoryConfirm";
+import { accountFace, roomPickFor, shownProfile } from "../../lib/nextWithRoom";
 import { scheduleName, scheduleWords, type ScheduleFields } from "../work/WorkBox";
 import { loadSent, recentFirst } from "../omnibox/placer";
 import type { MenuEntry } from "../ui/Menu";
@@ -110,7 +117,7 @@ import {
   clampSplit,
   summarySentence,
 } from "../../lib/runStart";
-import { newSessionSubmit, type AtPress } from "../../lib/newSessionSubmit";
+import { newSessionSubmit, type AtPress, type ManyStart } from "../../lib/newSessionSubmit";
 import {
   GENERAL_SAYS,
   GUESS_DEBOUNCE_MS,
@@ -1340,6 +1347,34 @@ export function NewSessionDialog() {
     };
   }, [open]);
 
+  // Several lines are several sessions (work/ManyLines, SPEC §8.4.1): the
+  // box's tasks and the switch, page 1 of one session only; this computer's
+  // room for them, read when the switch first shows; and the id that makes
+  // a second press of Start answer the first (a new id for new tasks).
+  const many = useManyLines(describe, !open || page !== 1 || batch);
+  const readRoom = useCallback(() => dapi<{ room?: number | null }>("/api/memory/capacity"), [dapi]);
+  const manyRoom = useRoom(open && many.shown, readRoom);
+  const manyRequest = useRef({ key: "", id: "" });
+  // What 0.24's New kept on its first screen (work/SavedSetups): Save this
+  // setup's name (null: closed), File it as a ticket's brief (null: closed),
+  // and the Where chip's "Start here after sleeping idle sessions", which
+  // starts once this computer is the one chosen.
+  const [setupName, setSetupName] = useState<string | null>(null);
+  const [setupBusy, setSetupBusy] = useState(false);
+  const [ticketBrief, setTicketBrief] = useState<string | null>(null);
+  const startAfterSleep = useRef(false);
+  const startNowRef = useRef<() => void>(() => {});
+  useEffect(() => {
+    if (!startAfterSleep.current || device || auto) return;
+    startAfterSleep.current = false;
+    startNowRef.current();
+  }, [device, auto]);
+  useEffect(() => {
+    if (open) return;
+    setSetupName(null);
+    setTicketBrief(null);
+  }, [open]);
+
   if (!open) return null;
 
   const folderPath = repoPath.trim();
@@ -1403,13 +1438,16 @@ export function NewSessionDialog() {
   const baseLabel = baseBranch || branches?.current || "";
   /** Why Create must not launch the agent in the field ("" = go ahead). */
   const agentMissing = device ? "" : agentMissingReason(canonAgent(program), installed);
+  // The account the server would start this agent on when none is picked
+  // ("Next with room (Work)", lib/nextWithRoom). Several lines send it.
+  const roomPick = device ? null : roomPickFor(authProfiles, canonAgent(program));
   /** The account this session will run as: the pick, or the app default it
    * inherits. Accounts are this device's; another device signs in with its
    * own, which this form knows nothing about. */
   const effectiveProfile = device
     ? undefined
     : (authProfiles?.profiles || []).find(
-        (p) => p.id === effectiveProfileId(profileId, authProfiles?.default_profile)
+        (p) => p.id === effectiveProfileId(shownProfile(profileId, roomPick), authProfiles?.default_profile)
       );
   /** The agent's Model picker (Fable, Opus…): [] = no picker. */
   const agentModels = agentModelChoices(providers, canonAgent(program), effectiveProfile?.kind || "");
@@ -1575,6 +1613,7 @@ export function NewSessionDialog() {
     planOk,
     launchArgs,
     profileId,
+    roomProfileId: roomPick?.profile_id || "",
     profileModel,
     strategy,
     inPlace,
@@ -1631,7 +1670,7 @@ export function NewSessionDialog() {
     folderDo({ t: "user-set", path: c.path });
   };
 
-  const submit = (over: { prompt?: string } = {}) => {
+  const submit = (over: { prompt?: string; many?: ManyStart } = {}) => {
     if (startBlocked) {
       setError(startBlocked);
       return;
@@ -1643,6 +1682,19 @@ export function NewSessionDialog() {
       return;
     }
     void submitRaw(over);
+  };
+  /** Several sessions from New's lines: the same checks as one start, then
+   * one POST /api/instances/batch (lib/newSessionSubmit postMany). */
+  const submitMany = async (m: ManyStart): Promise<boolean> => {
+    if (startBlocked) {
+      setError(startBlocked);
+      return false;
+    }
+    if (agentMissing && !runMode) {
+      setError("Can't start yet — pick an agent that's installed.");
+      return false;
+    }
+    return submitRaw({ many: m });
   };
 
   /** Save as template…: the whole form, under the typed name. */
@@ -1787,6 +1839,24 @@ export function NewSessionDialog() {
   const sendToAgent = sendTo ? (liveRows || []).find((r) => r.title === sendTo)?.program || boxMatch?.agent || "" : "";
   const badName = page === 1 && !batch && !sendTo ? unknownName(describe, liveTitles) : "";
   const hint = page === 1 && !batch ? matchHint(boxMatch, describe) : null;
+  /** Start makes several sessions: the switch shows and its first side is
+   * chosen (never for a box addressed to a running session). */
+  const manyOn = many.many && !sendTo && !badName;
+  const manyOver = manyOn ? overMaxWords(many.tasks.length) : "";
+  /** Each task's branch (or, outside a git folder, its name), numbered past
+   * the names already taken and past the ones before it, as the server
+   * names them. */
+  const manyNames = (() => {
+    if (!many.shown) return [];
+    const taken = new Set<string>(device ? [] : takenNames(liveRows || [], aliases));
+    const prefix = (folderCheck?.asked === folderPath && folderCheck?.branchPrefix) || "";
+    const git = isGit && !general;
+    return many.tasks.map((task) => {
+      const nm = plannedName({ prefix, title: "", prompt: task, taken, folder: general ? "" : folderPath });
+      taken.add(nm.title);
+      return git ? nm.branch : nm.title;
+    });
+  })();
 
   /** Start (Enter, Ctrl+Enter, the button): one session, through the one
    * start path, with the chips' agent, account, folder and computer and the
@@ -1806,8 +1876,23 @@ export function NewSessionDialog() {
     // Into the form too, so a refused create reopens on a form that holds it.
     setPrompt(text);
     carried.current = text;
+    if (manyOn) {
+      if (manyOver) {
+        setError(manyOver);
+        return;
+      }
+      // Several sessions, one per task, as the rows show them. The same
+      // tasks keep the same request id, so a second press starts nothing.
+      const key = JSON.stringify([device, many.tasks]);
+      if (manyRequest.current.key !== key)
+        manyRequest.current = { key, id: "new-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 10) };
+      setKeeping(true);
+      void submitMany({ tasks: many.tasks, requestId: manyRequest.current.id }).finally(() => setKeeping(false));
+      return;
+    }
     submit({ prompt: text });
   };
+  startNowRef.current = startNow;
   /** `@api-auth …`: typed into that session (queued if it is busy). */
   const sendToSession = async (target: string, words: string) => {
     if (!words) {
@@ -1836,8 +1921,10 @@ export function NewSessionDialog() {
     setKeeping(true);
     setError("");
     try {
-      await api("/api/ideas", { json: { text } });
-      toast("Saved as an idea in Your list");
+      // Several lines: one idea per line, as Start would start them.
+      const texts = manyOn ? many.tasks : [text];
+      for (const t of texts) await api("/api/ideas", { json: { text: t } });
+      toast(texts.length > 1 ? "Saved " + texts.length + " ideas in Your list" : "Saved as an idea in Your list");
       draftSpent.current = true;
       closeDialog();
     } catch (err) {
@@ -1852,29 +1939,37 @@ export function NewSessionDialog() {
   const keepScheduled = async (sched: ScheduleFields) => {
     const text = describe.trim();
     if (!text || keeping) return;
-    const name = scheduleName(text);
-    const body = {
-      ...templateFromForm(
-        {
-          name,
-          program: canonAgent(program),
-          repoPath: general ? "" : folderPath,
-          prompt: text,
-          inPlace: false,
-          provision: false,
-          strategy,
-          initRepo: false,
-          lane: draft.lane,
-          askFirst: draft.askFirst,
-        },
-        device ? templates : templatesNow()
-      ),
-      schedule: { at: sched.at, days: sched.days },
-    };
+    // Several lines: one timer per line, each under its own name (the server
+    // keeps templates by name, so two the same would be one).
+    const used = new Set<string>();
+    const bodies = (manyOn ? many.tasks : [text]).map((task) => {
+      let name = scheduleName(task);
+      for (let k = 2; used.has(name); k++) name = scheduleName(task) + " " + k;
+      used.add(name);
+      return {
+        ...templateFromForm(
+          {
+            name,
+            program: canonAgent(program),
+            repoPath: general ? "" : folderPath,
+            prompt: task,
+            inPlace: false,
+            provision: false,
+            strategy,
+            initRepo: false,
+            lane: draft.lane,
+            askFirst: draft.askFirst,
+          },
+          device ? templates : templatesNow()
+        ),
+        schedule: { at: sched.at, days: sched.days },
+      };
+    });
+    const name = bodies.length > 1 ? bodies.length + " tasks" : [...used][0];
     setKeeping(true);
     setError("");
     try {
-      await dapi("/api/templates", { json: body });
+      for (const body of bodies) await dapi("/api/templates", { json: body });
       toast(`Scheduled: ${name} · ${scheduleWords(sched)}`);
       draftSpent.current = true;
       closeDialog();
@@ -1901,16 +1996,17 @@ export function NewSessionDialog() {
     !device && (authProfiles?.profiles || []).length > 0
       ? (() => {
           const profs = authProfiles?.profiles || [];
-          const def = profs.find((p) => p.id === authProfiles?.default_profile);
-          const picked = profs.find((p) => p.id === profileId);
-          const label = "@" + (picked ? picked.label || picked.id : profileId === "default" ? "CLI's own login" : def ? def.label || def.id : "Next with room");
+          // "Next with room (Work)" when the server names one and the
+          // person picked none; else as it always read (lib/nextWithRoom).
+          const { label, title, nowOn } = accountFace(profs, authProfiles?.default_profile, profileId, roomPick);
+          const roomRow = (id: string) => (!profileId && roomPick?.profile_id === id ? "next with room" : undefined);
           const entries: MenuEntry[] = [
-            { id: "", label: "The next one with room", detail: def ? "now " + (def.label || def.id) : undefined, checked: !profileId, onSelect: () => setAccount("") },
-            { id: "default", label: "CLI's own login", checked: profileId === "default", onSelect: () => setAccount("default") },
+            { id: "", label: "The next one with room", detail: nowOn ? "now " + nowOn : undefined, checked: !profileId, onSelect: () => setAccount("") },
+            { id: "default", label: "CLI's own login", detail: roomRow("default"), checked: profileId === "default", onSelect: () => setAccount("default") },
             { kind: "group" },
-            ...profs.map((p) => ({ id: p.id, label: p.label || p.id, checked: profileId === p.id, onSelect: () => setAccount(p.id) })),
+            ...profs.map((p) => ({ id: p.id, label: p.label || p.id, detail: roomRow(p.id), checked: profileId === p.id, onSelect: () => setAccount(p.id) })),
           ];
-          return { label, entries, title: "Which account it runs on: the next one with room unless you pick one. Settings › Accounts & limits" };
+          return { label, entries, title };
         })()
       : null;
   const folderChip = {
@@ -1918,6 +2014,9 @@ export function NewSessionDialog() {
     label: general ? "General, no project" : leafName(folderPath) || "Pick a folder",
     title: general ? "No folder, no git: ask or do anything on this computer" : folderPath,
     entries: [
+      // "No project" first (0.24's General, ledger W4): no folder, no git.
+      { id: "general", label: "No project", detail: "no folder, no git", icon: "terminal" as const, checked: general, onSelect: () => pickPlace({ kind: "general", path: "", label: GENERAL_SAYS, why: "", guessed: false }) },
+      { kind: "group" as const },
       ...suggestions.slice(0, 8).map((f) => ({
         id: f.path,
         label: f.name || leafName(f.path),
@@ -1929,7 +2028,6 @@ export function NewSessionDialog() {
         ? [{ id: folderPath, label: leafName(folderPath), detail: homeRelative(folderPath, homePath), checked: true }]
         : []),
       { kind: "group" as const },
-      { id: "general", label: GENERAL_SAYS, icon: "terminal" as const, checked: general, onSelect: () => pickPlace({ kind: "general", path: "", label: GENERAL_SAYS, why: "", guessed: false }) },
       {
         id: "other",
         label: "Another folder…",
@@ -1940,6 +2038,83 @@ export function NewSessionDialog() {
         },
       },
     ] as MenuEntry[],
+  };
+  /** This computer's idle sessions (awake, waiting for a task): what "Start
+   * here after sleeping idle sessions" puts to sleep first (0.24's "Sleep
+   * idle agents first", ledger D5). */
+  const idleHere = (liveRows || []).filter((r) => !r.title.includes("::") && hereSession(r).state === "idle").map((r) => r.title);
+  const sleepThenStart = async () => {
+    // The server's own "idle and unwatched" (the memory question's "Put
+    // idle agents to sleep first"), then the start, here.
+    try {
+      toast(sleptLine(await memoryConfirmDeps.sleepIdle()));
+    } catch (err) {
+      setError("Couldn't put idle sessions to sleep: " + errMsg(err));
+      return;
+    }
+    if (!device && !auto) {
+      startNow();
+      return;
+    }
+    startAfterSleep.current = true;
+    setAutoPicked(false);
+    setDevicePick("");
+  };
+  /** Saved setups ▾: a template into New (its agent, folder, route), its
+   * task into the box. */
+  const pickSetup = (t: Template) => {
+    fillFromTemplate(t);
+    // Its folder is this start's folder (not a guess, and not No project);
+    // a setup without one keeps the folder New has.
+    if (t.repo_path) {
+      placePicked.current = true;
+      setGeneral(false);
+    }
+    if (t.prompt) setDescribe(t.prompt);
+    setError("");
+    window.setTimeout(() => describeRef.current?.focus(), 0);
+  };
+  const setupTemplates = device ? templates : templatesNow();
+  const setupProblem =
+    setupName === null
+      ? ""
+      : setupNameProblem(setupName, setupTemplates) || (!folderPath && !general && !describe.trim() ? "Pick a folder or write a task first." : "");
+  /** Start ▾ › Save this setup…: the chips, the folder, the task and the
+   * route's lane, kept as a template (the store Templates and 0.24 use). */
+  const saveSetup = async () => {
+    if (setupName === null || setupProblem || setupBusy) return;
+    const lane = laneOfRoute(route);
+    const body = templateFromForm(
+      {
+        name: setupName.trim(),
+        program: canonAgent(program),
+        repoPath: general ? "" : folderPath,
+        prompt: describe.trim(),
+        inPlace: inPlace && !laneNeedsWorktree,
+        provision: provisionOn,
+        strategy,
+        initRepo,
+        lane: lane || draft.lane,
+        askFirst: draft.askFirst,
+      },
+      setupTemplates
+    );
+    setSetupBusy(true);
+    try {
+      if (device) {
+        const d = await dapi<{ templates?: Template[] }>("/api/templates", { json: body });
+        setTemplates(d.templates || []);
+      } else {
+        setTemplates(await saveTemplate(body as unknown as Template));
+      }
+      setActiveTemplate(String(body.name));
+      setSetupName(null);
+      toast("Saved setup “" + body.name + "”: it is under Saved setups next time");
+    } catch (err) {
+      setError("Couldn't save the setup: " + errMsg(err));
+    } finally {
+      setSetupBusy(false);
+    }
   };
   const computerChip =
     startable.length > 0 || autoActive
@@ -1967,6 +2142,18 @@ export function NewSessionDialog() {
                 setDevicePick(d.device);
               },
             })),
+            ...(idleHere.length
+              ? [
+                  { kind: "group" as const },
+                  {
+                    id: "sleep-start",
+                    label: "Start here after sleeping idle sessions",
+                    icon: "moon" as const,
+                    disabled: describe.trim() ? undefined : "write the task first",
+                    onSelect: () => void sleepThenStart(),
+                  },
+                ]
+              : []),
           ] as MenuEntry[],
         }
       : null;
@@ -2117,6 +2304,7 @@ export function NewSessionDialog() {
         }}
       >
         {oneScreen ? (
+          <>
           <NewWorkWindow
             titleId="new-dialog-title"
             text={describe}
@@ -2131,6 +2319,24 @@ export function NewSessionDialog() {
             sendToAgent={sendToAgent}
             unknownName={badName}
             hint={hint}
+            many={sendTo || badName ? undefined : many}
+            manyNames={manyNames}
+            manyRoom={manyRoom}
+            setups={
+              <SavedSetupsChip
+                templates={setupTemplates}
+                active={activeTemplate}
+                onPick={pickSetup}
+                onManage={() => useUi.getState().openDialogFor("templates", templatesTarget({ fromNew: true, schedule: null }))}
+              />
+            }
+            boxTools={<BoxTools boxRef={describeRef} text={describe} setText={setDescribe} saved={savedPresets} onInserted={many.keepOne} />}
+            keepMore={keepEntries({ onSaveSetup: () => setSetupName(""), onFileTicket: () => setTicketBrief(describe.trim()), several: manyOn })}
+            below={
+              setupName !== null ? (
+                <SaveSetupRow name={setupName} setName={setSetupName} problem={setupProblem} busy={setupBusy} onSave={() => void saveSetup()} onCancel={() => setSetupName(null)} />
+              ) : null
+            }
             onSendInstead={(t) => {
               setDescribe(sendInsteadText(t, describe));
               describeRef.current?.focus();
@@ -2165,6 +2371,12 @@ export function NewSessionDialog() {
             onSchedule={(sc) => void keepScheduled(sc)}
             scheduleFirst={scheduleFirst}
           />
+          {ticketBrief !== null ? (
+            <Dialog size="M" title="File it as a ticket" purpose="Your words become the ticket's brief, written into the tracker you pick." onCancel={() => setTicketBrief(null)}>
+              <NewTicketPane brief={ticketBrief} onClose={() => setTicketBrief(null)} />
+            </Dialog>
+          ) : null}
+          </>
         ) : (
         <>
         <NewHead onClose={closeDialog} />

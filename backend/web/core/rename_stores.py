@@ -337,6 +337,15 @@ def _followups(old: str, new: str) -> None:
     m._transact(run)
 
 
+def _limit_holds(old: str, new: str) -> None:
+    """``limit_holds.json`` (core.limit_holds): a session owed a paced start
+    after its usage-limit hold, and its last paced turn. The hold itself
+    moves with the queue driver's ``_LIMIT_STATE`` (in memory, then saved)."""
+    from backend.web.core import limit_holds as m
+
+    m.rename_session(old, new)
+
+
 def _couldnt_do(old: str, new: str) -> None:
     """The "Couldn't do" list: an item's session and its tries name the
     session by its new title (core.couldnt_do)."""
@@ -564,6 +573,7 @@ _MEMORY_DICTS = (
     ("backend.web.server", "_HUMAN_INPUT_AT"),
     ("backend.web.core.queue_driver", "_QUEUE_STATE"),
     ("backend.web.core.queue_driver", "_LIMIT_STATE"),
+    ("backend.web.core.queue_driver", "_LIMIT_RESET"),
     ("backend.web.core.queue_driver", "_WORKER_HOLD"),
     ("backend.web.core.queue_driver", "_MAIL_STATE"),
     ("backend.web.core.flight_driver", "_TURN_ENDED"),
@@ -737,6 +747,7 @@ def install() -> None:
     register("follow-ups", _followups, files=("followups.json",))
     register("check cards", _review_cards, files=("review.json",))
     register("sent back", _rework, files=("rework.jsonl",))
+    register("limit holds", _limit_holds, files=("limit_holds.json",))
     register("couldn't do", _couldnt_do, files=("couldnt_do.json",))
     register("ideas", _ideas, files=("ideas.json",))
     register("job usage", _job_usage, files=("job_usage.json",))

@@ -51,6 +51,7 @@ from backend.web.core import agent_state as _agent_state
 from backend.web.core import events as _events
 from backend.web.core import held as _held
 from backend.web.core import launch_gate as _launch_gate
+from backend.web.core import limit_holds as _limit_holds
 from backend.web.core import limit_switch as _limit_switch
 from backend.web.core import mailbox as _mailbox
 from backend.web.core import user_guards as _user_guards
@@ -140,7 +141,8 @@ _QUEUE_STATE: Dict[str, dict] = (
 # screen, hold the queue until the limit resets instead of sending into a wall.
 # Bounded + self-correcting: a detected limit sets an expiry (the parsed reset
 # time, or a fallback), so it can NEVER stall the queue forever.
-_LIMIT_STATE: Dict[str, float] = {}  # title -> epoch the limit is known to hold until
+# Kept on disk across a restart, and its turns paced (core.limit_holds).
+_LIMIT_STATE: Dict[str, float] = _limit_holds.HOLDS  # title -> epoch it holds until
 #: title -> the hold's end when it came from a REAL reset time (the pane's or
 #: the meter's), not the fallback: what the account switch marks the spent
 #: account cooling until. Valid only while it equals the title's hold.
@@ -1183,9 +1185,14 @@ def _drain_one_queue(title: str) -> None:
         nxt = _next_to_send(title, now)
         if not nxt:
             return
+        # A reset frees many sessions at once: they carry on a few at a
+        # time (core.limit_holds), and once each across a restart.
+        if not _limit_holds.may_start(title, now, after_limit=True):
+            return
         srv._send_escape_to_agent(name)  # single Esc to leave the limit menu
         time.sleep(0.15)  # let the CLI redraw its prompt before we type
-        _send_queued_item(title, name, nxt, rec, now)
+        if _send_queued_item(title, name, nxt, rec, now):
+            _limit_holds.started(title, now, after_limit=True)
         return
     if activity == "offline":
         # Agent tmux is gone though the session is live — reboot (resume) it,
@@ -1323,7 +1330,11 @@ def _drain_one_queue(title: str) -> None:
     # person's own queued prompt goes past the automatic ones meanwhile.
     if _memory_waits(title, now):
         return
-    _send_queued_item(title, name, _next_to_send(title, now) or nxt, rec, now)
+    # The first send after a hold ended is paced (core.limit_holds).
+    if not _limit_holds.may_start(title, now):
+        return
+    if _send_queued_item(title, name, _next_to_send(title, now) or nxt, rec, now):
+        _limit_holds.started(title, now)
 
 
 def _ready_for_prompt(inst, name: str, rec: dict, now: float) -> bool:
@@ -1513,6 +1524,8 @@ def _watch_one_limited(title: str) -> None:
         # Memory stays critical (core.turn_pause): the "continue" is a new
         # turn — it waits, and "usage is back" is said once it goes in.
         return
+    if resume and not _limit_holds.may_start(title, now, after_limit=True):
+        return  # paced: a reset frees many sessions at once (core.limit_holds)
     if resume:
         srv._send_escape_to_agent(name)  # drop the lingering limit menu
         time.sleep(0.15)  # let the CLI redraw its prompt before we type
@@ -1526,6 +1539,7 @@ def _watch_one_limited(title: str) -> None:
             rec["armed"] = False
             rec["sent_at"] = now
             rec["sent_text"] = _LIMIT_RESUME_PROMPT
+            _limit_holds.started(title, now, after_limit=True)
             if log.ErrorLog is not None:
                 try:
                     log.ErrorLog.Printf(
@@ -1916,6 +1930,8 @@ def _drain_prompt_queues() -> None:
 
 async def _prompt_queue_drain_loop() -> None:
     """Drive the prompt-queue drain forever (started by the lifespan)."""
+    # The usage-limit holds saved before a restart (core.limit_holds).
+    await asyncio.to_thread(_limit_holds.restore)
     while True:
         try:
             await asyncio.to_thread(_drain_prompt_queues)

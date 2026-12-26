@@ -172,7 +172,12 @@ def test_usage_restored_is_announced_once_per_window(watch, monkeypatch):
         {t: {"activity": "limit"} for t in ("alpha", "beta", "gamma")},
     )
     server._watch_limited_sessions()
-    assert len(watch.sent) == 3  # every stuck session is resumed
+    # Every stuck session is resumed, at most two per ten seconds across the
+    # fleet (SPEC §13.2, core.limit_holds): two now, the third ten seconds on.
+    assert len(watch.sent) == 2
+    watch.now += 10
+    server._watch_limited_sessions()
+    assert len(watch.sent) == 3
     assert len(_restored(watch)) == 1  # but the news is announced once
     for t in ("beta", "gamma"):
         server._QUEUE_STATE.pop(t, None)

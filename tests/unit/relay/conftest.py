@@ -8,6 +8,7 @@ mock transport), and the relay app is called in memory.
 
 from __future__ import annotations
 
+import os
 import sys
 from pathlib import Path
 
@@ -37,6 +38,16 @@ DEVICE = "a1" * 32
 DEVICE_2 = "b2" * 32
 START = "c3" * 32
 ACTIVITY_TOKEN = "d4" * 32
+
+
+@pytest.fixture(autouse=True)
+def _umask_put_back():
+    """The relay's command makes its own process private (umask 077); in the
+    test process that must not reach the tests after it."""
+    before = os.umask(0o022)
+    os.umask(before)
+    yield
+    os.umask(before)
 
 
 class Clock:

@@ -374,7 +374,7 @@ describe("the row menu ends a session in exactly two ways", () => {
     expect(SESSION_ACTIONS.resume.label).toBe("Resume session");
   });
 
-  it("the bulk bar is reachable from the rail rows and asks inline with the same two verbs", () => {
+  it("the selection bar is reachable from the rail rows and asks before a Close that loses something", () => {
     // Picked in place — Ctrl/⌘/Shift-click or the row menu's Select — never a
     // footer button (it read as an afterthought down there).
     const side = read("components/sidebar/Sidebar.tsx");
@@ -384,12 +384,13 @@ describe("the row menu ends a session in exactly two ways", () => {
     expect(row).toContain("useUi.getState().pickRow(title, e.shiftKey)");
     expect(read("lib/sessionMenu.ts")).toContain('label: opts.picked ? "Unselect" : "Select"');
     expect(row).toContain("useUi.getState().pickRow(title, false);");
-    const bar = read("components/sidebar/BulkBar.tsx");
-    expect(bar).toContain("if (!bulkMode) return null;");
-    expect(bar).toMatch(/>\s*Close\s*<\/button>/);
-    expect(bar).toMatch(/>\s*Delete…\s*<\/button>/);
-    expect(bar).toContain("deleteManyConfirmText(");
-    expect(bar).toContain("Their worktrees stay");
+    const bar = read("components/sidebar/SelectionBar.tsx");
+    // Drawn only while something is selected (SPEC §5.2.1).
+    expect(bar).toContain("if (!n) return null;");
+    expect(bar).toContain('<BarVerb id="selbar-close" label="Close"');
+    // It asks (a ui/Confirm, never a native confirm) when closing loses something.
+    expect(bar).toContain("<Confirm");
+    expect(bar).toContain('" on disk. One Undo brings "');
     expect(strip(bar)).not.toMatch(/\bconfirm\(/);
     // The rail keeps its rows checkbox-free (frontend/src/__tests__/bulkBar.test.ts).
     expect(bar).not.toContain('className="bulk-cb"');

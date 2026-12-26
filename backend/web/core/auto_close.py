@@ -310,7 +310,7 @@ def _signature(p: str):
         st = os.stat(p)
     except OSError:
         return (p, None, None)
-    return (p, st.st_mtime_ns, st.st_size)
+    return (p, st.st_mtime_ns, st.st_size, st.st_ino)
 
 
 def _load() -> Dict[str, Dict[str, dict]]:
@@ -347,6 +347,9 @@ def _save(data: Mapping) -> None:
     atomic_write_json(
         store_path(), dict(data), indent=None, newline=False, ensure_ascii=True
     )
+    # Two saves in one clock tick can share a signature: read it afresh.
+    with _CACHE_LOCK:
+        _CACHE["sig"], _CACHE["data"] = None, None
 
 
 class _Txn:

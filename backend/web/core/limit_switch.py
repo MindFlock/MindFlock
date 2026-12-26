@@ -74,7 +74,8 @@ Acts ONLY when every one of these holds (:func:`_consider`):
   (``queue_driver._human_at_keys``);
 * it is a FRESH limit: the session has done a turn since its last switch
   (a stale limit marker after a relaunch is not a second limit);
-* at most :data:`PACE_N` switches start per :data:`PACE_S` seconds;
+* the fleet's shared pace has room (two starts per 10 seconds, counted with
+  the turns that follow a reset: core.limit_holds);
 * new turns are not paused (core.turn_pause: memory or CPU). Only NEW
   switches and Yes answers wait for a pause: a switch already under way goes
   on through it, its continue line (a new turn) waiting for the release with
@@ -153,10 +154,6 @@ __all__ = [
 EVENT = "session.account_switched"
 #: The decision card's kind (Ask me).
 CARD_KIND = "account_switch"
-#: Pacing (SPEC §13.2): at most this many switches start in PACE_S seconds,
-#: across the whole fleet.
-PACE_N = 2
-PACE_S = 10.0
 #: Sessions switched off one account within this long share one batch (one
 #: bell entry).
 BATCH_S = 120.0
@@ -239,7 +236,6 @@ class TryAgain(RuntimeError):
 
 
 #: Start times of recent switches (pacing).
-_PACE: List[float] = []
 #: (agent, from) -> (batch id, opened at): sessions switched together.
 _BATCH: Dict[Tuple[str, str], Tuple[str, float]] = {}
 #: title -> the sentence a waiting session shows (row ``queue.waiting``).
@@ -507,7 +503,6 @@ def _reset_for_tests() -> None:
         _DOC.clear()
         _LOADED[0] = False
         _SEEN[0] = None
-        _PACE.clear()
         _BATCH.clear()
         _WAITS.clear()
         _ACTED.clear()
@@ -924,9 +919,16 @@ def _local_and_free(srv, inst, title: str) -> bool:
 
 
 def _pace_ok(now: float) -> bool:
-    with _LOCK:
-        _PACE[:] = [t for t in _PACE if now - t < PACE_S]
-        return len(_PACE) < PACE_N
+    """Room in the pace shared with turns after a reset (core.limit_holds)."""
+    from backend.web.core import limit_holds
+
+    return limit_holds.pace_room(now)
+
+
+def _paced(now: float) -> None:
+    from backend.web.core import limit_holds
+
+    limit_holds.note_paced(now)
 
 
 def _batch_id(agent: str, from_id: str, now: float) -> str:
@@ -1284,8 +1286,7 @@ def _start(srv, inst, title: str, plan: dict, now: float, batch: str) -> bool:
             doc["switches"][title] = dict(rec)
     except _Busy:
         return False  # the next pass decides again
-    with _LOCK:
-        _PACE.append(now)
+    _paced(now)
     _relaunch(srv, inst, title, rec, now)
     return True
 
@@ -1857,8 +1858,7 @@ def _watch_refusal(srv, inst, title: str, rec: dict, now: float) -> None:
         stages=("done",),
     ):
         return
-    with _LOCK:
-        _PACE.append(now)
+    _paced(now)
     status, data = _route_switch(
         srv, title, {"profile_id": _pin_value(rec["to"]), "fresh_thread": True}
     )
