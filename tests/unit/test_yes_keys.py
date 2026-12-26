@@ -41,6 +41,7 @@ PINNED = {
     "setup": "plain",  # runs the project's setup commands here
     "scope": "plain",  # adds a file to the agent's zone
     "pr_checks": "plain",  # queues the Fix checks prompt
+    "overlap": "plain",  # writes down who goes first, merges nothing
     # Send work out of this computer: never plain Y.
     "ready_for_pr": "outward",  # opens the PR
     "branch_moved": "outward",  # rebases and pushes
@@ -71,10 +72,17 @@ def _built_kinds() -> set:
     """Every kind literal a builder passes to ``_card`` (directly, or as
     ``kind`` / ``cardkind`` first)."""
     kinds = set()
-    for name in ("decisions.py", "decisions_extra.py", "decision_kinds.py"):
+    for name in (
+        "decisions.py",
+        "decisions_extra.py",
+        "decision_kinds.py",
+        "overlap.py",
+    ):
         src = (CORE / name).read_text()
         kinds |= set(re.findall(r'_card\(\s*ctx,\s*"([a-z_]+)"', src))
-        kinds |= set(re.findall(r'^\s*(?:card)?kind = "([a-z_]+)"$', src, re.M))
+        kinds |= set(
+            re.findall(r'^\s*(?:(?:card)?kind|KIND) = "([a-z_]+)"$', src, re.M)
+        )
     return kinds
 
 
