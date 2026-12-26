@@ -4545,24 +4545,47 @@ the same.)
 ## Bulk session actions
 
 Select sessions right on the rail: **Ctrl/⌘-click** a row to pick it,
-**Shift-click** to pick the range from the last pick, or row menu → **Select**
-(also *Select sessions…* in the palette). Picked rows are tinted with a ✓ where
-their slot number was, and while select mode is on a plain click toggles a row
-instead of focusing it. A strip pinned to the top of the list counts the picks
-(**All** / **None**) and offers **Close** (keeps their worktrees), **Hide**,
-**Delete missing** (rows whose workspace vanished), or **Delete…** (removes
-their worktrees and branches). Close and Delete ask first on an inline strip
-(*Close 3 session(s)? Keeps their worktrees — reopen from Recently closed.* /
-*Delete 3 session(s)? Removes their worktrees and branches.*, with the verb and
-**Cancel**) — never a browser `confirm()`, which does nothing in the desktop
-app. Actions fan out over the per-session endpoints and tolerate individual
-failures: the toast counts what landed (*Closed 2/3 session(s)*, plus *N worker
-sessions kept running* when workers stayed up), failures are named on a
-bottom-right card. A bulk Close's toast carries an **Undo** that reopens every
-session it closed, and each one also goes on the `Ctrl+Shift+T` stack, as a
-single Close does; a bulk Hide's toast has the same **Undo** button, and a folder another live session holds is reported in the
-strip (*Folder in use by …. Close those first.*). **✕** or **Esc** leaves select
-mode and drops the picks.
+**Shift-click** to pick the range from the last pick, **Space** on a focused
+row to add or drop it, **Shift+↑/↓** to grow the pick, or the head's
+**Select ▾** to pick every session in a state (*All waiting on you*, *All
+stopped or failing*, *All finished*, *All sleeping*, *All working*, *All idle
+or not started*, *Every session*; each with its count). Picked rows are tinted
+with a ✓ where their slot number was, and the sidebar head says *N selected*
+with **Select ▾** and **✕**.
+
+While anything is selected, the **selection bar** sits in the middle of the
+lower bar (with nothing selected it is not in the DOM, and no pane moves
+either way): *N selected* · **Message…** · **Sleep** · **Wake** · **Pause** ·
+**Move to ▾** · **Put on a route ▾** · **Close** · **⋯**. Each button's
+tooltip says how many of the selection it applies to and names the ones it
+skips, and why; a button that applies to none is greyed with the reason.
+
+- **Message…** opens one line over the panes; Enter sends the same words to
+  every selected session (one `POST /api/instances/{title}/send` each — there
+  is no list send). The receipt counts: *3 of 3 sessions got it*, naming the
+  ones that get it later (queued) and the ones that could not take it.
+- **Pause** stops each working session at the end of its turn. The wait for
+  the turn to end is held by the browser tab that pressed it, not by the
+  server: reloading or closing that tab before the turn ends drops the pause
+  (the session simply keeps working).
+- **Put on a route ▾** starts each one on *Just the agent* or a starred route,
+  with one **Undo** for 10 s.
+- **Close** takes the rows out at the click and closes them with one request
+  (`POST /api/instances/end`); its toast's **Undo** reopens all of them, and
+  each also goes on the `Ctrl+Shift+T` stack. It asks first, once, when a
+  picked session is working, asking you something, has files nobody
+  committed, or is a lead whose workers are not picked (a box adds them).
+- **⋯** holds **Hide** (their panes leave Terminals while the sessions keep
+  running; toast with **Undo**), then behind a hairline
+  **Delete missing…** (only when a picked session's folder is gone) and
+  **Delete…** (removes their worktrees and branches). Both deletes ask with
+  the row's own wording and name each session's uncommitted or unmerged work;
+  **Keep it** has the focus, and neither has a key of its own.
+
+Questions are the shared `ui/Confirm`, never a browser `confirm()`. Failures
+are named on a bottom-right card, and a folder another live session holds is
+reported (*Folder in use by …. Close those first.*). **Esc** closes an open
+line or question first, then drops the picks; **✕** drops them at once.
 
 ## Signing in
 
