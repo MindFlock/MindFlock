@@ -7816,10 +7816,10 @@ The rule is one pure function, `lib/decisionsPick` `decisionsPick`;
 `selectSession` asks the view first (`pickInDecisions`, registered by
 `DecisionsView` while it is mounted).
 
-| Gesture | The session has something in Decisions | It has nothing (or it is already in front) |
+| Gesture | The session has something in Decisions | It has nothing |
 |---|---|---|
 | Click on its rail row, Enter on it, its Alt+N, Ctrl+Tab | its card on top of the deck (a card put Later comes back), or its row picked in the list and scrolled into view; on Couldn't do or Left over when that is where it is (the tab showing is looked at first, then Needs you) | Decisions makes way: the session opens in the workspace, focused |
-| A second click on the session in front (so a double-click) | opens it in the workspace | — |
+| A second click on the session in front (so a double-click) | nothing: the card stays in front and Y still answers it; **Open the session** (O) on the card opens it | — |
 | A rail chip, the answer strip's open, a toast's or a notification's open | as a click | as a click |
 | The palette's **Focus: …** and the session finder, a voice switch, **Open session**, a tab of it (Thread, Map, Diff) | open it in the workspace — a command that names a session goes to it | the same |
 

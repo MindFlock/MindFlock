@@ -1290,8 +1290,8 @@ export function DecisionsView({ windowed = false }: { windowed?: boolean }) {
   const deckLive = useRef<readonly string[] | null>(null);
   // A pick just made: until its card is on top (the deck finds it a render
   // later), the deck's old top is not reported — the rail would jump back,
-  // and a double-click's second click would show the card again instead of
-  // opening the session.
+  // and a double-click's second click would be read as a pick of another
+  // card instead of one that stays.
   const picking = useRef<{ title: string; at: number } | null>(null);
   const reportFront = useCallback((top: string) => {
     const p = picking.current;
@@ -1338,10 +1338,12 @@ export function DecisionsView({ windowed = false }: { windowed?: boolean }) {
     setDecisionsPicker((title) => {
       const out = decisionsPick(title, sources.current);
       if (out.kind === "open") return "open";
+      // In front already: the card stays where it is (O opens its session).
+      if (out.kind === "stay") return "shown";
       if (out.unscope) useUi.getState().setDeckScope(null);
       setTabState(out.tab);
       setShownOn(out.tab === WAITING_TAB ? null : { tab: out.tab, title: out.target });
-      // In front at once, so a second pick (a double-click's) opens it.
+      // In front at once, so a second pick (a double-click's) stays on it.
       sources.current = { ...sources.current, tab: out.tab, front: out.target };
       if (out.tab === WAITING_TAB) {
         picking.current = { title: out.target, at: Date.now() };

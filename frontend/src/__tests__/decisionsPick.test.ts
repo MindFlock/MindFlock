@@ -32,10 +32,10 @@ describe("what a pick does in Decisions", () => {
     expect(decisionsPick("", base)).toEqual({ kind: "open", why: "nothing" });
   });
 
-  it("the session already in front: a second pick (a double-click's) opens it", () => {
-    expect(decisionsPick("billing-export", base)).toEqual({ kind: "open", why: "front" });
+  it("the session already in front: a second pick does nothing, so the card (and its Y) stays", () => {
+    expect(decisionsPick("billing-export", base)).toEqual({ kind: "stay" });
     // In front on another tab too.
-    expect(decisionsPick("invoice-cleanup", { ...base, tab: "leftovers", front: "invoice-cleanup" }).kind).toBe("open");
+    expect(decisionsPick("invoice-cleanup", { ...base, tab: "leftovers", front: "invoice-cleanup" }).kind).toBe("stay");
   });
 
   it("an item on another tab: that tab, with the item picked", () => {
