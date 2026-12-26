@@ -43,6 +43,8 @@ import { errMsg } from "../lib/format";
 import { answerFresh, fetchDialog, sameKindOption, whatChanged } from "../lib/flockActions";
 import { pushedDialog } from "../lib/askPush";
 import { CARD_WORDS, PERMISSION_NO_DOES, cardWordSet, type WordSet } from "../lib/cardFace";
+import { defaultPlanChoice, planChoiceWords } from "../lib/planPrompt";
+import { isSessionGrant, isTrustPrompt, noQuits, quoteOption, trustWords } from "../lib/promptTruth";
 import { instances } from "../lib/sessionActions";
 import { askKindLabel, openAsk } from "../lib/ask";
 import { isSelect, selectStage } from "../lib/askSelect";
@@ -222,6 +224,13 @@ export function grantsPair(d?: Pick<Dialog, "question" | "command" | "options" |
   );
 }
 
+/** The plan's own reading of option `o` (core/plan_card.py), or null when
+ * `d` is no plan prompt. */
+function planChoiceOf(d: Partial<Pick<Dialog, "plan">> | null | undefined, o: DialogOption) {
+  const choices = d?.plan?.choices;
+  return Array.isArray(choices) ? choices.find((c) => c.key === o.key) || null : null;
+}
+
 /** A button's label. On a `grantsPair` prompt the buttons say what each
  * grants, each true to the CLI's own option: "Yes, once", "Yes, don't ask
  * again", and "No, say why…" when the CLI's no asks what to do instead
@@ -233,12 +242,19 @@ export function grantsPair(d?: Pick<Dialog, "question" | "command" | "options" |
 export function optionLabel(
   o: DialogOption,
   variant: AnswerVariant,
-  d?: Pick<Dialog, "question" | "command" | "options" | "kind"> | null
+  d?: (Pick<Dialog, "question" | "command" | "options" | "kind"> & Partial<Pick<Dialog, "plan">>) | null
 ): string {
+  // A plan waiting for a go: each answer by what it does, in every host
+  // (the plan card's words; "Always" would not say which way it starts).
+  const planned = planChoiceOf(d, o);
+  if (planned) return planChoiceWords(planned)[0];
   const grants = grantsPair(d);
   if (o.kind === "yes") return grants ? "Yes, once" : "Yes";
+  // One that lasts only this session says so ("Always" would not be true).
+  if (o.kind === "always" && isSessionGrant(o)) return variant === "thread" ? "Yes, for this session" : "This session";
   if (o.kind === "always")
     return (grants && DONT_ASK_AGAIN.test(o.label.replace(/’/g, "'"))) || variant === "thread" ? "Yes, don't ask again" : "Always";
+  if (o.kind === "no" && noQuits(o)) return "Quit";
   if (o.kind === "no") return grants && NO_SAY_WHY.test(o.label) ? "No, say why…" : "No…";
   const words = o.label.replace(/\s*\(esc\)\s*$/i, "").trim();
   const max = variant === "thread" ? 28 : 10;
@@ -250,8 +266,18 @@ export function optionLabel(
  * and the only filled one, in the card word table's words (lib/cardFace) —
  * and every other answer of the prompt in its ⋯ menu. Null for anything
  * else (a choice, a trust prompt): its own answers stay as numbered rows. */
-export function yesNoPair(d: Pick<Dialog, "options" | "kind" | "parsed">): { yes: DialogOption; no: DialogOption; rest: DialogOption[] } | null {
+export function yesNoPair(d: Pick<Dialog, "options" | "kind" | "parsed"> & Partial<Pick<Dialog, "plan">>): { yes: DialogOption; no: DialogOption; rest: DialogOption[] } | null {
   if (!d.parsed || d.kind === "select") return null;
+  if (d.plan && Array.isArray(d.plan.choices)) {
+    // A plan: Yes is its careful start and No is Keep planning (the plan
+    // card's pair); a plan that offers only standing starts keeps its rows.
+    const first = defaultPlanChoice(d.plan.choices);
+    const keep = d.plan.choices.find((c) => c.role === "keep");
+    const yes = first && d.options.find((o) => o.key === first.key);
+    const no = keep && d.options.find((o) => o.key === keep.key);
+    if (!yes || !no) return null;
+    return { yes, no, rest: d.options.filter((o) => o !== yes && o !== no) };
+  }
   const yes = d.options.find((o) => o.kind === "yes");
   const no = d.options.find((o) => o.kind === "no");
   if (!yes || !no) return null;
@@ -260,7 +286,22 @@ export function yesNoPair(d: Pick<Dialog, "options" | "kind" | "parsed">): { yes
 
 /** What the compact card's two buttons say and do, in the chosen word set.
  * The effect lines are the card's own (lib/cardFace), word for word. */
-export function pairWords(d: Pick<Dialog, "command">, set: WordSet = cardWordSet()): { yes: string; yesDoes: string; no: string; noDoes: string } {
+export function pairWords(d: Pick<Dialog, "command"> & Partial<Pick<Dialog, "plan" | "options" | "question">>, set: WordSet = cardWordSet()): { yes: string; yesDoes: string; no: string; noDoes: string } {
+  const pair = d.options ? yesNoPair({ parsed: true, options: d.options, plan: d.plan }) : null;
+  if (pair && !d.plan && isTrustPrompt(d.question || "", pair.yes)) {
+    // A folder-trust gate: its Yes lasts and its No may quit the agent.
+    const t = trustWords(pair.yes, pair.no);
+    // This pair presses the key alone: a No that stays takes no note here.
+    const no = t.quits ? t.no : ["Don't trust it", "It does not work here. " + quoteOption(pair.no)];
+    return { yes: t.yes[0], yesDoes: t.yes[1], no: no[0], noDoes: no[1] };
+  }
+  const py = pair && d.plan && planChoiceOf(d, pair.yes);
+  if (pair && py) {
+    const [yes, yesDoes] = planChoiceWords(py);
+    // This pair presses the key alone (no note rides with it): the agent
+    // keeps planning and reads what you type next.
+    return { yes, yesDoes, no: "Keep planning", noDoes: "It keeps planning and waits for what you type next. " + quoteOption(pair.no) };
+  }
   const [yes, no] = CARD_WORDS.permission[set];
   return {
     yes,

@@ -35,6 +35,17 @@ export function trustWords(yes: DialogOption, no: DialogOption): { yes: [string,
   return { yes: y, no: ["Don't trust it…", "It does not work here and reads your note. " + quoteOption(no)], quits: false };
 }
 
+/** A No that ends the agent ("No, exit", "Quit"). */
+export function noQuits(o: Pick<DialogOption, "label"> | null | undefined): boolean {
+  return QUITS.test(o?.label || "");
+}
+
+/** A standing approval that lasts only this session ("allow all edits
+ * during this session", "always allow in this conversation"). */
+export function isSessionGrant(o: Pick<DialogOption, "label"> | null | undefined): boolean {
+  return SESSION.test(o?.label || "");
+}
+
 /** A standing approval's button: how long it lasts, in its own words. */
 export function alwaysWords(o: DialogOption): [string, string] {
   return SESSION.test(o.label || "")

@@ -95,3 +95,51 @@ describe("every recorded prompt's desktop card", () => {
       }
     });
 });
+
+// The pane's strip and the ask sheet draw a prompt's own options
+// (components/AnswerStrip): the sheet's Yes/No pair and each option's short
+// label are held to the same promise.
+const { optionLabel, pairWords, yesNoPair } = await import("../components/AnswerStrip");
+
+function stripAgrees(label: string, o: DialogOption, d: Dialog): boolean {
+  const text = o.label.toLowerCase().replace(/’/g, "'");
+  const role = ROLE_OF.get(label.replace(/…$/, "…").replace("Start fresh", "Start"));
+  // A plan's buttons say how it starts, in the plan card's words, never a
+  // permission's "Yes" or "Always".
+  if (d.plan || role || label === "Keep planning") return d.plan?.choices.find((c) => c.key === o.key)?.role === (role || (label === "Keep planning" ? "keep" : "?"));
+  if (ONCE.has(label) || label === "Yes, once") return o.kind === "yes" && !isTrustPrompt(d.question, o) && !STANDING.some((h) => text.includes(h));
+  if (label === "Yes") return o.kind === "yes";
+  if (NO.has(label) || label === "No…" || label === "No, say why…") return o.kind === "no" && !QUITS.test(text);
+  if (label === "Always" || label === "Yes, don't ask again") return o.kind === "always" && !SESSION.test(text);
+  if (label === "This session" || label === "Yes, for this session") return o.kind === "always" && SESSION.test(text);
+  if (label === "Trust this folder") return o.kind === "yes";
+  if (label === "Quit") return o.kind === "no" && QUITS.test(text);
+  if (label === "Don't trust it") return o.kind === "no" && !QUITS.test(text);
+  // Its own words, cut to fit.
+  const own = o.label.replace(/\s*\(esc\)\s*$/i, "").trim();
+  return own === label || (label.endsWith("…") && own.startsWith(label.slice(0, -1)));
+}
+
+describe("every recorded prompt's own buttons (pane strip, ask sheet)", () => {
+  for (const [name, d] of Object.entries(ALL)) {
+    if (!d.parsed || d.kind === "select") continue;
+    it(name + ": each label and the sheet's pair say what they press", () => {
+      for (const v of ["rail", "bell", "thread"] as const)
+        for (const o of d.options) {
+          const label = optionLabel(o, v, d);
+          expect(stripAgrees(label, o, d), name + " (" + v + "): “" + label + "” presses “" + o.key + ". " + o.label + "” (" + o.kind + ")").toBe(true);
+        }
+      const pair = yesNoPair(d);
+      if (!pair) return;
+      for (const set of WORD_SETS) {
+        const w = pairWords(d, set);
+        expect(stripAgrees(w.yes, pair.yes, d), name + " (" + set + "): sheet Yes “" + w.yes + "” presses “" + pair.yes.label + "”").toBe(true);
+        expect(stripAgrees(w.no, pair.no, d), name + " (" + set + "): sheet No “" + w.no + "” presses “" + pair.no.label + "”").toBe(true);
+        for (const [b, eff] of [[pair.yes, w.yesDoes], [pair.no, w.noDoes]] as const) {
+          const quoted = /Answers “(.+)”/.exec(eff);
+          if (quoted) expect([b.label, b.key + ". " + b.label], name).toContain(quoted[1]);
+        }
+      }
+    });
+  }
+});
