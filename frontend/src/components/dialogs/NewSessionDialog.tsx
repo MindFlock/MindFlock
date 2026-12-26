@@ -2357,7 +2357,7 @@ export function NewSessionDialog() {
             kinds={kinds.data}
             routeWhy={routeWhy}
             routeWhose={routeWhose(defaultRoute, plans.data)}
-            startNote={startNote(route, plans.data)}
+            startNote={startNote(route, plans.data, { askFirst: draft.askFirst })}
             recent={recent}
             onRecent={(r) => {
               setDescribe(r.isNew || !r.target ? r.text : sendInsteadText(r.target, r.text));

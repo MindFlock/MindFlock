@@ -52,21 +52,44 @@ const OUT_WORDS: Record<ShipLane, string> = {
 };
 const OUT_RANK: ShipLane[] = ["push", "pr", "merge"];
 
-/** The amber line beside Start: what the chosen route sends out without
- * asking ("Ship it will open a PR by itself"); "" for Just the agent and for
- * a route whose every outward stop asks first. */
-export function startNote(id: string | null | undefined, plans: readonly FlightPlan[] | null | undefined): string {
+/** A stop that waits for a person before the route goes on: a halt point
+ * (it pauses before the stop), Wait for me, a Verify stop whose check is
+ * yours too (Who checks: "Agent, then me" or "my sign-off"; only "Agent
+ * only" goes on without you), and a Ship stop set to ask before the work
+ * leaves this computer. What comes after one is not "by itself". */
+function waitsForYou(s: { kind: string; halt?: boolean; config?: Record<string, unknown> }): boolean {
+  const cfg = s.config || {};
+  if (s.halt) return true;
+  if (s.kind === "you") return true;
+  if (s.kind === "verify") return String(cfg.who || "both") !== "agent";
+  return s.kind === "ship" && cfg.ask_first === true;
+}
+
+/** The amber line beside Start: how far the chosen route carries the work
+ * out of this computer before anybody is asked ("Ship it will open a PR by
+ * itself"), read from its stops in order the way the server runs them (a
+ * Ship stop with no lane pushes, backend flights.normalize_step), up to the
+ * first stop that waits for you. "" for Just the agent, for a route that
+ * asks before anything leaves, and for a lane route while "Ask me before it
+ * ships" is ticked (`askFirst`: New re-arms the lane with it). */
+export function startNote(
+  id: string | null | undefined,
+  plans: readonly FlightPlan[] | null | undefined,
+  o: { askFirst?: boolean } = {}
+): string {
   const r = String(id || "").trim();
   if (!r || r === JUST_THE_AGENT) return "";
   const plan = (plans ?? []).find((p) => p.id === r);
   if (!plan) return "";
+  if (plan.lane && o.askFirst) return "";
+  const steps = plan.steps || [];
   let most = -1;
-  if (plan.lane) most = OUT_RANK.indexOf(plan.lane as ShipLane);
-  for (const s of plan.steps || []) {
-    if (s.kind !== "ship" || s.halt) continue;
-    const cfg = s.config || {};
-    if (cfg.ask_first === true) continue;
-    most = Math.max(most, OUT_RANK.indexOf(String(cfg.lane || "") as ShipLane));
+  // A lane route an older server sent without its one stop: its lane.
+  if (!steps.length && plan.lane) most = OUT_RANK.indexOf(plan.lane as ShipLane);
+  for (const s of steps) {
+    if (waitsForYou(s)) break;
+    if (s.kind !== "ship") continue;
+    most = Math.max(most, OUT_RANK.indexOf(String(s.config?.lane || "push") as ShipLane));
   }
   return most < 0 ? "" : `${plan.name} will ${OUT_WORDS[OUT_RANK[most]]} by itself`;
 }
