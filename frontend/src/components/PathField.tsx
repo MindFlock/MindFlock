@@ -10,6 +10,7 @@
 
 import {
   useEffect,
+  useId,
   useRef,
   useState,
   type FocusEvent,
@@ -61,6 +62,11 @@ export function browseNames(dir: string, hidden = true): Promise<string[]> {
   );
 }
 
+/** A folder field's way out, said in its hint (its accessible description,
+ * read when the field takes focus): Tab completes there, so Tab alone may
+ * never leave it. At most 80 characters (docs/web-ui.md › Keys says it too). */
+export const PATH_FIELD_WAY_OUT = "Tab completes the folder. Shift+Tab leaves; Esc first if folders show.";
+
 /** What a field with Tab completion is told about another device. */
 export function remoteCompletionTitle(device: string): string {
   return `Tab completes folders on this computer only — on ${device}, type the path in full or use Browse…`;
@@ -97,6 +103,7 @@ export function usePathCompletion({
   const [row, setRow] = useState<{ prefix: string; matches: string[]; sel: number } | null>(null);
   const [hint, setHint] = useState("");
   const [missed, setMissed] = useState(false);
+  const wayOutId = "path-way-out-" + useId().replace(/[^A-Za-z0-9_-]/g, "");
 
   const complete = async (text: string) => {
     const r = await tabComplete(text, list, listing);
@@ -173,6 +180,9 @@ export function usePathCompletion({
     onBlur: () => setRow(null),
     inputProps: {
       title: device ? remoteCompletionTitle(device) : undefined,
+      // Its way out, read with the field (another computer's disk skips
+      // completion, so Tab leaves as usual there and its title says why).
+      "aria-describedby": device ? undefined : wayOutId,
       "aria-controls": row ? rowId : undefined,
       className: missed ? "path-miss" : undefined,
       onAnimationEnd: () => setMissed(false),
@@ -192,6 +202,11 @@ export function usePathCompletion({
         <span className="path-field-live" role="status" aria-live="polite">
           {hint}
         </span>
+        {!device && (
+          <span id={wayOutId} hidden>
+            {PATH_FIELD_WAY_OUT}
+          </span>
+        )}
       </>
     ),
   };
@@ -310,6 +325,7 @@ export function PathField({
         title={comp.inputProps.title}
         {...input}
         aria-controls={comp.inputProps["aria-controls"] ?? input["aria-controls"]}
+        aria-describedby={[input["aria-describedby"], comp.inputProps["aria-describedby"]].filter(Boolean).join(" ") || undefined}
         className={comp.inputProps.className}
         onAnimationEnd={comp.inputProps.onAnimationEnd}
         value={value}
