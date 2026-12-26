@@ -42,6 +42,48 @@
  *
  * Strings from a session, an agent or a branch only ever go in as text
  * (textContent, attributes), never as markup. */
+/* Change marks (backend/web/core/phone_marks.py). The page's 4 s read of
+ * GET /api/instances?marks=1 carries X-MindFlock-Marks, "fleet=1a2b3c4d,
+ * decisions=…,outbox=…,todo=…,review=…": a hash per part of what that
+ * part's read would answer now. A part is read again only when its mark
+ * moved since its last good read, or SAFETY_MS passed; a part the server
+ * gives no mark for (an older server, an addon off) keeps its own clock.
+ * Nothing is read while the page is hidden. mobile.js take()s the header
+ * after every answered poll; each reader asks due() before it reads and
+ * saw() after a good answer, with the mark it read under. */
+var MindFlockMarks = (function () {
+  "use strict";
+  var HEADER = "X-MindFlock-Marks";
+  var SAFETY_MS = 60000;
+  var M = { now: null, seen: {} };
+  function hidden() { return typeof document !== "undefined" && !!document.hidden; }
+  // An answered GET /api/instances (a fetch Response): its marks, or none.
+  function take(res) {
+    var h = res && res.headers && typeof res.headers.get === "function" ? res.headers.get(HEADER) : null;
+    if (!h) { M.now = null; return; }
+    var now = {};
+    String(h).split(",").forEach(function (kv) {
+      var i = kv.indexOf("=");
+      if (i > 0) now[kv.slice(0, i).trim()] = kv.slice(i + 1).trim();
+    });
+    M.now = now;
+  }
+  function on(part) { return !!(M.now && Object.prototype.hasOwnProperty.call(M.now, part)); }
+  function mark(part) { return on(part) ? M.now[part] : undefined; }
+  // Read `part` now? lastAt: its last read (ms); everyMs: its own clock,
+  // for a server without marks.
+  function due(part, lastAt, everyMs) {
+    if (hidden()) return false;
+    var age = Date.now() - (Number(lastAt) || 0);
+    if (!on(part)) return age > everyMs;
+    return M.now[part] !== M.seen[part] || age > SAFETY_MS;
+  }
+  function saw(part, m) { if (m !== undefined) M.seen[part] = m; }
+  return { HEADER: HEADER, SAFETY_MS: SAFETY_MS, take: take, on: on, mark: mark, due: due, saw: saw,
+           _reset: function () { M.now = null; M.seen = {}; } };
+})();
+if (typeof window !== "undefined") window.MindFlockMarks = MindFlockMarks;
+
 var MindFlockHome = (function () {
   "use strict";
 
@@ -227,12 +269,16 @@ var MindFlockHome = (function () {
   // The two reads the Home makes, each at its own pace; paint follows.
   function refresh(force) {
     var now = Date.now();
-    if (!H.decisionsBusy && (force || now - H.decisionsAt > DECISIONS_MS)) {
+    // The count and its groups: when their mark moved (MindFlockMarks), or
+    // every DECISIONS_MS from a server without marks.
+    if (!H.decisionsBusy && (force || MindFlockMarks.due("decisions", H.decisionsAt, DECISIONS_MS))) {
       H.decisionsBusy = true;
+      var under = MindFlockMarks.mark("decisions");
       read("/api/decisions", function (body) {
         H.decisionsBusy = false;
         H.decisionsAt = Date.now();
         if (!body) return;
+        MindFlockMarks.saw("decisions", under);
         take(body);
       });
     }
@@ -721,4 +767,4 @@ var MindFlockHome = (function () {
 })();
 
 if (typeof window !== "undefined") window.MindFlockHome = MindFlockHome;
-if (typeof module !== "undefined" && module.exports) module.exports = MindFlockHome;
+if (typeof module !== "undefined" && module.exports) { module.exports = MindFlockHome; module.exports.Marks = MindFlockMarks; }
