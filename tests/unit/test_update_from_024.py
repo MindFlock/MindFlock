@@ -246,3 +246,13 @@ def test_notes_rename_and_recently_closed_are_kept(home, monkeypatch):
     assert [[n["file"], n["text"]] for n in notes] == EXPECT["review_notes"]
     rc = json.loads((home / "recently_closed.json").read_text())
     assert [[e["title"], e["branch"]] for e in rc] == EXPECT["recently_closed"]
+
+
+def test_a_hidden_auto_switch_does_not_start_switching(monkeypatch):
+    """0.24's hidden option did nothing; after the update it asks."""
+    from backend.providers import auth_profiles as ap
+    from backend.providers import profile_home as ph
+
+    for saved, now in (("auto", "ask"), ("ask", "ask"), ("off", "wait"), ("", "")):
+        monkeypatch.setattr(ph, "_load_options", lambda v=saved: {"limit_swap": v})
+        assert ap._legacy_on_limit() == now

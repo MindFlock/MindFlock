@@ -1236,6 +1236,8 @@ export interface Config {
   home: string;
   ide_name: string;
   onboarded: boolean;
+  /** This MindFlock home was used before 1.0 (an update, not a new install). */
+  used_before_1_0?: boolean;
   auth_mode: string;
   auth_enabled: boolean;
   /** Set when this browser is signed in with a guest link: the owner's label

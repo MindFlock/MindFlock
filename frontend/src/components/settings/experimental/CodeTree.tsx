@@ -23,92 +23,17 @@ import { useSyncExternalStore } from "react";
 import { Row } from "../../ui/Row";
 import { Switch } from "../../ui/Switch";
 
-const KEY = "mf_code_tree";
-/** The record lib/codemapSeen keeps: `{title: epoch seconds}` per Map open. */
-const SEEN_KEY = "mf_codemap_seen";
-/** "Opened the Map in the last 30 days." */
-export const USED_WITHIN_S = 30 * 24 * 3600;
-
-/** on = turned on here; off = turned off here (or a new install);
- * used = on because this browser opened a Map in the last 30 days. */
-export type CodeTreeState = "on" | "off" | "used";
-
-let cache: CodeTreeState | null = null;
-const listeners = new Set<() => void>();
-
-/** Whether `seen` (the `mf_codemap_seen` record) holds a Map open within the
- * last 30 days of `nowS`. Pure. */
-export function usedRecently(seen: unknown, nowS: number): boolean {
-  if (!seen || typeof seen !== "object") return false;
-  const floor = nowS - USED_WITHIN_S;
-  return Object.values(seen as Record<string, unknown>).some((v) => typeof v === "number" && v >= floor);
-}
-
-function readSeen(): unknown {
-  try {
-    const raw = localStorage.getItem(SEEN_KEY);
-    return raw ? JSON.parse(raw) : null;
-  } catch {
-    return null;
-  }
-}
-
-function write(v: CodeTreeState): void {
-  try {
-    localStorage.setItem(KEY, v);
-  } catch {
-    /* private window / blocked storage: it holds for this page life */
-  }
-}
-
-/** The switch's state; the first read on this browser decides it from the
- * Map record and writes it down. */
-export function codeTreeState(nowS = Date.now() / 1000): CodeTreeState {
-  if (cache) return cache;
-  let v: string | null = null;
-  try {
-    v = localStorage.getItem(KEY);
-  } catch {
-    v = null;
-  }
-  if (v === "on" || v === "off" || v === "used") {
-    cache = v;
-    return v;
-  }
-  cache = usedRecently(readSeen(), nowS) ? "used" : "off";
-  write(cache);
-  return cache;
-}
-
-/** Whether the Code tree is on (the Map tab in the tile head). */
-export function codeTreeOn(): boolean {
-  return codeTreeState() !== "off";
-}
-
-export function setCodeTree(on: boolean): void {
-  cache = on ? "on" : "off";
-  write(cache);
-  for (const fn of listeners) fn();
-}
-
-export function subscribeCodeTree(fn: () => void): () => void {
-  listeners.add(fn);
-  const onStorage = (e: StorageEvent) => {
-    if (e.key !== KEY) return;
-    cache = null;
-    fn();
-  };
-  if (typeof window !== "undefined") window.addEventListener("storage", onStorage);
-  return () => {
-    listeners.delete(fn);
-    if (typeof window !== "undefined") window.removeEventListener("storage", onStorage);
-  };
-}
-
-/** Forget the cached state (tests, after they change localStorage). */
-export function resetCodeTreeForTests(): void {
-  cache = null;
-}
+import { codeTreeState, setCodeTree, subscribeCodeTree } from "../../../lib/codeTreeSwitch";
+export {
+  USED_WITHIN_S,
+  codeTreeOn,
+  codeTreeState,
+  resetCodeTreeForTests,
+  setCodeTree,
+  subscribeCodeTree,
+  usedRecently,
+  type CodeTreeState,
+} from "../../../lib/codeTreeSwitch";
 
 const read = () => codeTreeState();
 

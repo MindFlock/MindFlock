@@ -415,7 +415,16 @@ export function installSurfaceHash(win: Window = window): () => void {
     } else if (ui.openDialog && BY_DIALOG[ui.openDialog]) {
       // Back from a surface: close it, and keep the view you are in.
       pushed = false;
+      const view = parseViewHash(loc.hash);
       ui.closeDialog();
+      // … or a link typed over an open page (`#needs-you/<title>` while on
+      // Incoming): it names a session or another view, so go there.
+      if (view && loc.hash !== viewHash(useUi.getState())) {
+        showView(view);
+        const at = landedViewHash(view, viewHash(useUi.getState()));
+        if (at !== loc.hash) replace(at);
+        return;
+      }
       const v = viewHash(useUi.getState());
       if (v !== loc.hash) replace(v);
     } else {

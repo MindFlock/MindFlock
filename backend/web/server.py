@@ -5202,6 +5202,9 @@ def get_config(request: Request) -> JSONResponse:
             # First-run gate: the setup checklist auto-shows only until the user
             # has ever created a session (or finished setup). See _mark_onboarded.
             "onboarded": _is_onboarded(),
+            # An update from 0.x rather than a new install: the UI keeps what
+            # 0.24 showed someone who never chose (its sidebar bars).
+            "used_before_1_0": _used_before_1_0(),
             # Auth gate state so Settings can show the current effective mode.
             "auth_mode": _auth.effective_mode(),
             "auth_enabled": _auth.auth_enabled(),
@@ -5253,6 +5256,18 @@ def _flock_config() -> dict:
         "decide": _flock_mode.decides(),
         "every_prompt": _flock_mode.every_prompt_text(),
     }
+
+
+def _used_before_1_0() -> bool:
+    """This MindFlock home was used before 1.0: the once-per-home reading
+    ``core.carry`` records. Unknown reads as a new install here: it only
+    decides which sidebar bars show, and a new install starts without them."""
+    try:
+        from backend.web.core import carry as _carry
+
+        return _carry.seed() == "before"
+    except Exception:  # noqa: BLE001
+        return False
 
 
 def _is_onboarded() -> bool:

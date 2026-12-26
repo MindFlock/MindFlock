@@ -544,6 +544,9 @@ class Sandbox:
         settings = json.loads(json.dumps(BASE_SETTINGS))
         settings["general"]["onboarded"] = bool(self.onboarded)
         self.settings_path.write_text(json.dumps(settings, indent=2))
+        # A preview shows a new install, not an update from 0.x (core.carry
+        # would read the settings written above as earlier use).
+        (self.mf_home / "carry.json").write_text(json.dumps({"seed": "new"}))
         (self.scratch / "config.toml").write_text("")
         # Login evidence for the stub ``claude`` (what the cold-install CI
         # writes); a signed-out or agent-less scenario has none.

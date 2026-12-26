@@ -26283,6 +26283,17 @@ var FOLLOWS = {
 	hub: ["ext:todo", "assistant"]
 };
 var DEFAULT_VISIBLE_BARS = ["usage", "memory"];
+var BEFORE_1_0_BARS = [
+	"ingestion",
+	"assistant",
+	"hub"
+];
+var keepsOldBars = false;
+function setUpdaterBarDefaults(usedBefore) {
+	if (keepsOldBars === usedBefore) return false;
+	keepsOldBars = usedBefore;
+	return true;
+}
 var calmExtra = [];
 function setCalmBarDefaults(keys) {
 	const next = [...new Set(keys)].sort();
@@ -26300,7 +26311,7 @@ function setExtBarDefaults(keys) {
 var DEFAULT_HIDDEN_EXT_BARS = ["ext:todo"];
 var GAUGE_BARS = ["usage", "memory"];
 function defaultHiddenBars() {
-	const visible = new Set(DEFAULT_VISIBLE_BARS);
+	const visible = /* @__PURE__ */ new Set([...DEFAULT_VISIBLE_BARS, ...keepsOldBars ? BEFORE_1_0_BARS : []]);
 	const out = SIDEBAR_BARS.map((b) => b.key).filter((k) => !visible.has(k));
 	for (const k of DEFAULT_HIDDEN_EXT_BARS) if (!out.includes(k)) out.push(k);
 	for (const k of extDefaults) if (!out.includes(k)) out.push(k);
@@ -27283,6 +27294,72 @@ function closeThisPopout() {
 	window.close();
 }
 var SESSION_DRAG_MIME = "application/x-mf-session";
+//#endregion
+//#region src/lib/codeTreeSwitch.ts
+var KEY$6 = "mf_code_tree";
+var SEEN_KEY$1 = "mf_codemap_seen";
+var USED_WITHIN_S = 2592e3;
+var cache$4 = null;
+var listeners$20 = /* @__PURE__ */ new Set();
+function usedRecently(seen, nowS) {
+	if (!seen || typeof seen !== "object") return false;
+	const floor = nowS - USED_WITHIN_S;
+	return Object.values(seen).some((v) => typeof v === "number" && v >= floor);
+}
+function readSeen() {
+	try {
+		const raw = localStorage.getItem(SEEN_KEY$1);
+		return raw ? JSON.parse(raw) : null;
+	} catch {
+		return null;
+	}
+}
+function write(v) {
+	try {
+		localStorage.setItem(KEY$6, v);
+	} catch {}
+}
+function codeTreeState(nowS = Date.now() / 1e3) {
+	if (cache$4) return cache$4;
+	let v = null;
+	try {
+		v = localStorage.getItem(KEY$6);
+	} catch {
+		v = null;
+	}
+	if (v === "on" || v === "off" || v === "used") {
+		cache$4 = v;
+		return v;
+	}
+	cache$4 = usedRecently(readSeen(), nowS) ? "used" : "off";
+	write(cache$4);
+	return cache$4;
+}
+function codeTreeOn() {
+	return codeTreeState() !== "off";
+}
+function setCodeTree(on) {
+	cache$4 = on ? "on" : "off";
+	write(cache$4);
+	for (const fn of listeners$20) fn();
+}
+function subscribeCodeTree(fn) {
+	listeners$20.add(fn);
+	const onStorage = (e) => {
+		if (e.key !== KEY$6) return;
+		cache$4 = null;
+		fn();
+	};
+	if (typeof window !== "undefined") window.addEventListener("storage", onStorage);
+	return () => {
+		listeners$20.delete(fn);
+		if (typeof window !== "undefined") window.removeEventListener("storage", onStorage);
+	};
+}
+function openableTabs(saved, treeOn = codeTreeOn()) {
+	if (treeOn || !Object.values(saved).includes("map")) return saved;
+	return Object.fromEntries(Object.entries(saved).map(([t, tab]) => [t, tab === "map" ? "diff" : tab]));
+}
 //#endregion
 //#region src/lib/windowLink.ts
 var LINK_CHANNEL = "mf-window-link";
@@ -29539,7 +29616,7 @@ var useUi = create((set, get) => ({
 	coachTour: null,
 	toursSeen: loadToursSeen(),
 	themeLight: typeof document !== "undefined" && document.documentElement.classList.contains("light"),
-	lastTab: load$2("cs_lasttab", {}),
+	lastTab: openableTabs(load$2("cs_lasttab", {})),
 	openDialog: null,
 	dialogTarget: null,
 	prBaseByRepo: load$2("mf_prbase", {}),
@@ -30237,13 +30314,13 @@ function elsewhereOf(v) {
 	};
 }
 var pending$4 = null;
-var listeners$20 = /* @__PURE__ */ new Set();
+var listeners$19 = /* @__PURE__ */ new Set();
 function emit$4() {
-	for (const l of listeners$20) l();
+	for (const l of listeners$19) l();
 }
 function subscribeMemoryConfirm(fn) {
-	listeners$20.add(fn);
-	return () => listeners$20.delete(fn);
+	listeners$19.add(fn);
+	return () => listeners$19.delete(fn);
 }
 function currentMemoryConfirm() {
 	return pending$4;
@@ -33444,17 +33521,17 @@ function flashTarget(title) {
 		setTimeout(() => el.classList.remove("hub-flash"), 1800);
 	}
 }
-var SEEN_KEY$1 = "mf_hub_seen";
+var SEEN_KEY = "mf_hub_seen";
 function hubSeen() {
 	try {
-		return Number(localStorage.getItem(SEEN_KEY$1) || 0) || 0;
+		return Number(localStorage.getItem(SEEN_KEY) || 0) || 0;
 	} catch {
 		return 0;
 	}
 }
 function markHubSeen(now = Date.now() / 1e3) {
 	try {
-		localStorage.setItem(SEEN_KEY$1, String(now));
+		localStorage.setItem(SEEN_KEY, String(now));
 	} catch {}
 }
 function newCount(items, seen = hubSeen()) {
@@ -34112,7 +34189,7 @@ var TERM_FONT_SIZE_DEFAULT = 13;
 var TERM_FONT_SIZE_MIN = 9;
 var TERM_FONT_SIZE_MAX = 24;
 var TERM_FONT_FAMILY = "\"JetBrains Mono\", ui-monospace, \"Cascadia Code\", Menlo, Consolas, monospace";
-var KEY$6 = "cs_term_font_size";
+var KEY$5 = "cs_term_font_size";
 function clampTermFontSize(v) {
 	if (v === null || v === void 0 || v === "") return TERM_FONT_SIZE_DEFAULT;
 	const n = Math.round(Number(v));
@@ -34121,13 +34198,13 @@ function clampTermFontSize(v) {
 }
 function readStored$2() {
 	try {
-		return clampTermFontSize(localStorage.getItem(KEY$6));
+		return clampTermFontSize(localStorage.getItem(KEY$5));
 	} catch {
 		return TERM_FONT_SIZE_DEFAULT;
 	}
 }
 var size = readStored$2();
-var listeners$19 = /* @__PURE__ */ new Set();
+var listeners$18 = /* @__PURE__ */ new Set();
 function termFontSize() {
 	return size;
 }
@@ -34136,19 +34213,19 @@ function setTermFontSize(v) {
 	if (next === size) return size;
 	size = next;
 	try {
-		localStorage.setItem(KEY$6, String(next));
+		localStorage.setItem(KEY$5, String(next));
 	} catch {}
 	notify$3("size");
 	return size;
 }
 function onTermFontChange(cb) {
-	listeners$19.add(cb);
+	listeners$18.add(cb);
 	return () => {
-		listeners$19.delete(cb);
+		listeners$18.delete(cb);
 	};
 }
 function notify$3(why) {
-	for (const cb of [...listeners$19]) try {
+	for (const cb of [...listeners$18]) try {
 		cb(why);
 	} catch {}
 }
@@ -34160,7 +34237,7 @@ function restyleTerm(term, why = null) {
 	}
 }
 if (typeof window !== "undefined" && typeof window.addEventListener === "function") window.addEventListener("storage", (e) => {
-	if (e.key === KEY$6) setTermFontSize(e.newValue);
+	if (e.key === KEY$5) setTermFontSize(e.newValue);
 });
 if (typeof document !== "undefined" && document.fonts && typeof document.fonts.load === "function") document.fonts.load(`${size}px "JetBrains Mono"`).then((faces) => {
 	if (faces.length) notify$3("face");
@@ -39244,7 +39321,7 @@ function readStored$1() {
 	}
 }
 var current$5 = readStored$1();
-var listeners$18 = /* @__PURE__ */ new Set();
+var listeners$17 = /* @__PURE__ */ new Set();
 function adoptDensity(d) {
 	applyDensity(d);
 	if (d === current$5) return;
@@ -39252,7 +39329,7 @@ function adoptDensity(d) {
 	try {
 		storage$5()?.setItem(DENSITY_STORAGE_KEY, d);
 	} catch {}
-	for (const l of [...listeners$18]) l();
+	for (const l of [...listeners$17]) l();
 }
 function getDensity() {
 	return current$5;
@@ -39277,8 +39354,8 @@ function installDensity() {
 	}).catch(() => {});
 }
 function subscribeDensity(fn) {
-	listeners$18.add(fn);
-	return () => listeners$18.delete(fn);
+	listeners$17.add(fn);
+	return () => listeners$17.delete(fn);
 }
 function useDensity() {
 	return (0, import_react.useSyncExternalStore)(subscribeDensity, getDensity, getDensity);
@@ -40933,7 +41010,7 @@ function readStored() {
 	}
 }
 var current$4 = readStored();
-var listeners$17 = /* @__PURE__ */ new Set();
+var listeners$16 = /* @__PURE__ */ new Set();
 function samePref(a, b) {
 	const ak = Object.keys(a.items);
 	return ak.length === Object.keys(b.items).length && ak.every((k) => b.items[k] === a.items[k]);
@@ -40944,7 +41021,7 @@ function adoptBarsPref(pref) {
 	try {
 		storage$4()?.setItem(BARS_STORAGE_KEY, JSON.stringify(pref));
 	} catch {}
-	for (const l of [...listeners$17]) l();
+	for (const l of [...listeners$16]) l();
 }
 function getBarsPref() {
 	return current$4;
@@ -40969,8 +41046,8 @@ function wire() {
 }
 function subscribe$4(fn) {
 	wire();
-	listeners$17.add(fn);
-	return () => listeners$17.delete(fn);
+	listeners$16.add(fn);
+	return () => listeners$16.delete(fn);
 }
 function useBarsPref() {
 	return (0, import_react.useSyncExternalStore)(subscribe$4, getBarsPref, getBarsPref);
@@ -41079,12 +41156,12 @@ function validateBarItems(items) {
 	return problems;
 }
 var items = /* @__PURE__ */ new Map();
-var listeners$16 = /* @__PURE__ */ new Set();
+var listeners$15 = /* @__PURE__ */ new Set();
 var version$2 = 0;
 var snapshots = /* @__PURE__ */ new Map();
 function emit$3() {
 	version$2 += 1;
-	for (const l of [...listeners$16]) l();
+	for (const l of [...listeners$15]) l();
 }
 function registerBarItem(spec) {
 	const held = items.get(spec.id);
@@ -41117,8 +41194,8 @@ function barItems(bar) {
 	return list;
 }
 function subscribeBarItems(fn) {
-	listeners$16.add(fn);
-	return () => listeners$16.delete(fn);
+	listeners$15.add(fn);
+	return () => listeners$15.delete(fn);
 }
 function itemInContext(it, ctx) {
 	if (it.view !== void 0) {
@@ -41221,7 +41298,7 @@ function storage$3() {
 function cleanList(raw) {
 	return Array.isArray(raw) ? raw.filter((t) => t && typeof t.name === "string" && t.name.trim()).map((t) => ({ ...t })) : [];
 }
-var cache$4 = null;
+var cache$3 = null;
 var loading$1 = null;
 var runsStatus = {
 	runs: {},
@@ -41238,15 +41315,15 @@ function notify$2() {
 	if (typeof document !== "undefined") document.dispatchEvent(new Event(TEMPLATES_CHANGED));
 }
 function setTemplates(list, kv = storage$3()) {
-	cache$4 = cleanList(list);
+	cache$3 = cleanList(list);
 	try {
-		kv?.setItem(TEMPLATES_MIRROR_KEY, JSON.stringify(cache$4));
+		kv?.setItem(TEMPLATES_MIRROR_KEY, JSON.stringify(cache$3));
 	} catch {}
 	notify$2();
-	return cache$4;
+	return cache$3;
 }
 function templatesNow(kv = storage$3()) {
-	if (cache$4) return cache$4;
+	if (cache$3) return cache$3;
 	try {
 		return cleanList(JSON.parse(kv?.getItem(TEMPLATES_MIRROR_KEY) || "[]"));
 	} catch {
@@ -41254,10 +41331,10 @@ function templatesNow(kv = storage$3()) {
 	}
 }
 function templatesLoaded() {
-	return cache$4 !== null;
+	return cache$3 !== null;
 }
 function ensureTemplates(force = false) {
-	if (cache$4 && !force) return Promise.resolve(cache$4);
+	if (cache$3 && !force) return Promise.resolve(cache$3);
 	if (loading$1) return loading$1;
 	loading$1 = (async () => {
 		try {
@@ -55050,19 +55127,19 @@ function Dialog({ size = "M", title, purpose, children, onCancel, verb, cancelLa
 //#endregion
 //#region src/components/devices/AddComputer.tsx
 var isOpen = false;
-var listeners$15 = /* @__PURE__ */ new Set();
+var listeners$14 = /* @__PURE__ */ new Set();
 function setOpen(v) {
 	if (isOpen === v) return;
 	isOpen = v;
-	listeners$15.forEach((l) => l());
+	listeners$14.forEach((l) => l());
 }
 function openAddComputer() {
 	setOpen(true);
 }
 function useAddComputerOpen() {
 	return (0, import_react.useSyncExternalStore)((l) => {
-		listeners$15.add(l);
-		return () => listeners$15.delete(l);
+		listeners$14.add(l);
+		return () => listeners$14.delete(l);
 	}, () => isOpen, () => isOpen);
 }
 function AddComputerHost() {
@@ -56629,11 +56706,11 @@ var known = /* @__PURE__ */ new Map();
 var synced = false;
 var epochCounter = 0;
 var version$1 = 0;
-var listeners$14 = /* @__PURE__ */ new Set();
+var listeners$13 = /* @__PURE__ */ new Set();
 function subscribeHost(cb) {
-	listeners$14.add(cb);
+	listeners$13.add(cb);
 	return () => {
-		listeners$14.delete(cb);
+		listeners$13.delete(cb);
 	};
 }
 function hostVersion() {
@@ -56641,7 +56718,7 @@ function hostVersion() {
 }
 function bump() {
 	version$1++;
-	for (const cb of listeners$14) cb();
+	for (const cb of listeners$13) cb();
 }
 function buildTarget(extId, surfaceId, ref) {
 	return extId + ":" + surfaceId + (ref ? ":" + ref : "");
@@ -62407,20 +62484,20 @@ function installPopoutWindow() {
 }
 //#endregion
 //#region src/lib/codemapSeen.ts
-var KEY$5 = "mf_codemap_seen";
+var KEY$4 = "mf_codemap_seen";
 var MAX_TITLES = 200;
-var cache$3 = null;
-var listeners$13 = /* @__PURE__ */ new Set();
+var cache$2 = null;
+var listeners$12 = /* @__PURE__ */ new Set();
 function load$1() {
-	if (cache$3) return cache$3;
+	if (cache$2) return cache$2;
 	try {
-		const raw = localStorage.getItem(KEY$5);
+		const raw = localStorage.getItem(KEY$4);
 		const v = raw ? JSON.parse(raw) : null;
-		cache$3 = v && typeof v === "object" ? v : {};
+		cache$2 = v && typeof v === "object" ? v : {};
 	} catch {
-		cache$3 = {};
+		cache$2 = {};
 	}
-	return cache$3;
+	return cache$2;
 }
 function codemapSeenAt(title) {
 	return Number(load$1()[title]) || 0;
@@ -62441,11 +62518,11 @@ function markCodemapSeen(title, ts) {
 		keys.sort((a, b) => next[a] - next[b]);
 		for (const k of keys.slice(0, keys.length - MAX_TITLES)) delete next[k];
 	}
-	cache$3 = next;
+	cache$2 = next;
 	try {
-		localStorage.setItem(KEY$5, JSON.stringify(next));
+		localStorage.setItem(KEY$4, JSON.stringify(next));
 	} catch {}
-	listeners$13.forEach((l) => l());
+	listeners$12.forEach((l) => l());
 }
 function renameCodemapSeen(from, to) {
 	const cur = load$1();
@@ -62453,15 +62530,15 @@ function renameCodemapSeen(from, to) {
 	const next = { ...cur };
 	next[to] = Math.max(Number(next[from]) || 0, Number(next[to]) || 0);
 	delete next[from];
-	cache$3 = next;
+	cache$2 = next;
 	try {
-		localStorage.setItem(KEY$5, JSON.stringify(next));
+		localStorage.setItem(KEY$4, JSON.stringify(next));
 	} catch {}
-	listeners$13.forEach((l) => l());
+	listeners$12.forEach((l) => l());
 }
 function subscribeCodemapSeen(cb) {
-	listeners$13.add(cb);
-	return () => listeners$13.delete(cb);
+	listeners$12.add(cb);
+	return () => listeners$12.delete(cb);
 }
 function redZoneChip(rz, seenAt) {
 	if (!rz) return null;
@@ -62560,10 +62637,10 @@ function keepFocusAcrossRename(spot, to, budgetMs = 2e3) {
 }
 //#endregion
 //#region src/lib/skyNodePos.ts
-var KEY$4 = "mf_sky_node_pos";
+var KEY$3 = "mf_sky_node_pos";
 function read$2() {
 	try {
-		const raw = localStorage.getItem(KEY$4);
+		const raw = localStorage.getItem(KEY$3);
 		const v = raw ? JSON.parse(raw) : {};
 		return v && typeof v === "object" ? v : {};
 	} catch {
@@ -62580,7 +62657,7 @@ function renameNodePos(from, to) {
 		if (!(from in all)) return;
 		if (!(to in all)) all[to] = all[from];
 		delete all[from];
-		localStorage.setItem(KEY$4, JSON.stringify(all));
+		localStorage.setItem(KEY$3, JSON.stringify(all));
 	} catch {}
 }
 function saveNodePos(chain, spots) {
@@ -62588,7 +62665,7 @@ function saveNodePos(chain, spots) {
 		const all = read$2();
 		if (Object.keys(spots).length) all[chain] = spots;
 		else delete all[chain];
-		localStorage.setItem(KEY$4, JSON.stringify(all));
+		localStorage.setItem(KEY$3, JSON.stringify(all));
 	} catch {}
 }
 //#endregion
@@ -62744,10 +62821,10 @@ var useFamilyOpen = create((set, get) => ({
 //#endregion
 //#region src/lib/renameSession.ts
 var VERIFY = "\0verify:";
-var listeners$12 = /* @__PURE__ */ new Set();
+var listeners$11 = /* @__PURE__ */ new Set();
 function onSessionRenamed(fn) {
-	listeners$12.add(fn);
-	return () => listeners$12.delete(fn);
+	listeners$11.add(fn);
+	return () => listeners$11.delete(fn);
 }
 function renameMapKey(m, from, to, opts = {}) {
 	if (m.has(from)) {
@@ -62854,7 +62931,7 @@ function moveSessionTitle(from, to) {
 			parent: r.parent === from ? to : r.parent
 		} : r);
 	});
-	for (const fn of listeners$12) try {
+	for (const fn of listeners$11) try {
 		fn(from, to);
 	} catch {}
 }
@@ -64117,19 +64194,19 @@ function answeredWhen(at, now) {
 	][d.getDay()] + " " + hm;
 	return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0") + " " + hm;
 }
-var cache$2 = null;
+var cache$1 = null;
 var subs = /* @__PURE__ */ new Set();
 function load() {
-	if (cache$2) return cache$2;
+	if (cache$1) return cache$1;
 	try {
-		cache$2 = parseLog(typeof localStorage === "undefined" ? null : localStorage.getItem(STORE$1));
+		cache$1 = parseLog(typeof localStorage === "undefined" ? null : localStorage.getItem(STORE$1));
 	} catch {
-		cache$2 = [];
+		cache$1 = [];
 	}
-	return cache$2;
+	return cache$1;
 }
 function save(next) {
-	cache$2 = next;
+	cache$1 = next;
 	try {
 		localStorage.setItem(STORE$1, JSON.stringify(next));
 	} catch {}
@@ -70369,9 +70446,9 @@ var BACK_WAIT_MS = 18e4;
 var POLL_MS$9 = 2e3;
 var expected = null;
 var dropped = false;
-var listeners$11 = /* @__PURE__ */ new Set();
+var listeners$10 = /* @__PURE__ */ new Set();
 function emit$2() {
-	for (const l of listeners$11) l();
+	for (const l of listeners$10) l();
 }
 function expectUpdateRestart(version, since = Date.now()) {
 	const v = String(version || "").replace(/^v/i, "");
@@ -70394,8 +70471,8 @@ function updateRestartExpected(now = Date.now()) {
 	return expected && now - expected.since <= EXPECT_MAX_MS ? expected : null;
 }
 function subscribe$3(l) {
-	listeners$11.add(l);
-	return () => listeners$11.delete(l);
+	listeners$10.add(l);
+	return () => listeners$10.delete(l);
 }
 function useUpdateRestart() {
 	return (0, import_react.useSyncExternalStore)(subscribe$3, () => updateRestartExpected(), () => null);
@@ -78016,7 +78093,7 @@ function wordsFrom(raw, fallback) {
 var defaults = BUILTIN_VOICE_WORDS;
 var current$2 = BUILTIN_VOICE_WORDS;
 var version = 0;
-var listeners$10 = /* @__PURE__ */ new Set();
+var listeners$9 = /* @__PURE__ */ new Set();
 function voiceWords() {
 	return current$2;
 }
@@ -78030,11 +78107,11 @@ function setVoiceWords(words, wordsDefault) {
 	defaults = d;
 	current$2 = w;
 	version++;
-	for (const fn of [...listeners$10]) fn(w);
+	for (const fn of [...listeners$9]) fn(w);
 }
 function onVoiceWords(fn) {
-	listeners$10.add(fn);
-	return () => void listeners$10.delete(fn);
+	listeners$9.add(fn);
+	return () => void listeners$9.delete(fn);
 }
 function applyVoiceView(j) {
 	const v = j && typeof j === "object" ? j : {};
@@ -84950,7 +85027,7 @@ var micState = {
 	caption: "",
 	unsure: ""
 };
-var listeners$9 = /* @__PURE__ */ new Set();
+var listeners$8 = /* @__PURE__ */ new Set();
 function publishMicState(patch) {
 	const next = {
 		...micState,
@@ -84958,15 +85035,15 @@ function publishMicState(patch) {
 	};
 	if (next.listening === micState.listening && next.title === micState.title && next.caption === micState.caption && next.unsure === micState.unsure) return;
 	micState = next;
-	listeners$9.forEach((l) => l());
+	listeners$8.forEach((l) => l());
 }
 function getMicState() {
 	return micState;
 }
 function subscribeMicState(cb) {
-	listeners$9.add(cb);
+	listeners$8.add(cb);
 	return () => {
-		listeners$9.delete(cb);
+		listeners$8.delete(cb);
 	};
 }
 //#endregion
@@ -89298,9 +89375,9 @@ function searchRows(q, res, busy) {
 	}));
 }
 var current$1 = null;
-var listeners$8 = /* @__PURE__ */ new Set();
+var listeners$7 = /* @__PURE__ */ new Set();
 function emit$1() {
-	for (const l of listeners$8) l();
+	for (const l of listeners$7) l();
 }
 var CONTINUE_LABEL = "Continue in a new session";
 var CONTINUE_TITLE = "Start a new session that picks this one up: it begins with a prompt holding the task, what was done, what is still open and the files it changed (you can edit it first)";
@@ -89314,8 +89391,8 @@ function closePastSession() {
 }
 function usePastSession() {
 	return (0, import_react.useSyncExternalStore)((l) => {
-		listeners$8.add(l);
-		return () => listeners$8.delete(l);
+		listeners$7.add(l);
+		return () => listeners$7.delete(l);
 	}, () => current$1, () => null);
 }
 //#endregion
@@ -93481,10 +93558,10 @@ function FeatureTips() {
 //#region src/lib/guestFocus.ts
 var focus = {};
 var following = null;
-var listeners$7 = /* @__PURE__ */ new Set();
+var listeners$6 = /* @__PURE__ */ new Set();
 var bridged$2 = false;
 function notify$1() {
-	for (const l of listeners$7) l();
+	for (const l of listeners$6) l();
 }
 function guestName(label) {
 	return (label || "").trim() || "Guest";
@@ -93567,8 +93644,8 @@ function toggleFollow(link) {
 	return following === link;
 }
 function subscribe$2(l) {
-	listeners$7.add(l);
-	return () => listeners$7.delete(l);
+	listeners$6.add(l);
+	return () => listeners$6.delete(l);
 }
 var snap$2 = {
 	focus,
@@ -96669,7 +96746,7 @@ function TopBar() {
 //#endregion
 //#region src/components/todo/useTodoBadge.ts
 var TODO_BADGE_PATH = "/api/todo/badge";
-var KEY$3 = [
+var KEY$2 = [
 	"ext-badge",
 	TODO_EXT_ID,
 	TODO_BADGE_PATH
@@ -96679,7 +96756,7 @@ function todoBadgeRefreshOn(eventName) {
 }
 function useTodoBadge() {
 	const q = useQuery({
-		queryKey: KEY$3,
+		queryKey: KEY$2,
 		queryFn: () => api(TODO_BADGE_PATH),
 		refetchInterval: BADGE_POLL_MS,
 		retry: false
@@ -96688,7 +96765,7 @@ function useTodoBadge() {
 		const ev = window.mindflock?.events;
 		if (!ev) return;
 		return ev.subscribe("*", (env) => {
-			if (todoBadgeRefreshOn(env?.event)) queryClient.invalidateQueries({ queryKey: KEY$3 });
+			if (todoBadgeRefreshOn(env?.event)) queryClient.invalidateQueries({ queryKey: KEY$2 });
 		});
 	}, []);
 	return q.isError ? null : q.data ?? null;
@@ -101644,13 +101721,13 @@ function runPrReview(req) {
 	});
 }
 var unsupported = false;
-var listeners$6 = /* @__PURE__ */ new Set();
+var listeners$5 = /* @__PURE__ */ new Set();
 function prReviewSupported() {
 	return !unsupported;
 }
 function onPrReviewSupport(fn) {
-	listeners$6.add(fn);
-	return () => void listeners$6.delete(fn);
+	listeners$5.add(fn);
+	return () => void listeners$5.delete(fn);
 }
 function isMissingRoute(err) {
 	if (!(err instanceof ApiError) || err.status !== 404) return false;
@@ -101702,7 +101779,7 @@ async function startPrReview(req, opts = {}) {
 	} catch (err) {
 		if (isMissingRoute(err)) {
 			unsupported = true;
-			for (const fn of listeners$6) fn();
+			for (const fn of listeners$5) fn();
 		}
 		const where = req.session || "this PR";
 		const toSettings = err instanceof ApiError && err.status === 400 ? [{
@@ -103693,9 +103770,9 @@ var me = null;
 var isGuest = false;
 var bridged$1 = false;
 var loading = /* @__PURE__ */ new Map();
-var listeners$5 = /* @__PURE__ */ new Set();
+var listeners$4 = /* @__PURE__ */ new Set();
 function notify() {
-	for (const l of listeners$5) l();
+	for (const l of listeners$4) l();
 }
 function setState(next) {
 	if (next === state) return;
@@ -103814,8 +103891,8 @@ function pollChats() {
 	for (const w of state.windows) loadChat(w.title, true);
 }
 function subscribe$1(l) {
-	listeners$5.add(l);
-	return () => listeners$5.delete(l);
+	listeners$4.add(l);
+	return () => listeners$4.delete(l);
 }
 var snap$1 = {
 	state,
@@ -109596,14 +109673,14 @@ function actionsMode(narrow, selected) {
 }
 //#endregion
 //#region src/components/sidebar/railFit.ts
-var listeners$4 = /* @__PURE__ */ new Set();
+var listeners$3 = /* @__PURE__ */ new Set();
 var narrow = false;
 function isRailNarrow() {
 	return narrow;
 }
 function subscribeRailFit(cb) {
-	listeners$4.add(cb);
-	return () => listeners$4.delete(cb);
+	listeners$3.add(cb);
+	return () => listeners$3.delete(cb);
 }
 //#endregion
 //#region src/components/AssistantChip.tsx
@@ -113174,11 +113251,13 @@ function Sidebar({ onOpenChat }) {
 	(0, import_react.useEffect)(() => {
 		setCalmBarDefaults(calm ? [...CALM_HIDDEN_BARS, ...extKeys] : []);
 		setExtBarDefaults(extKeys);
+		setUpdaterBarDefaults(!!config?.used_before_1_0);
 		useUi.getState().applyDefaultBars();
 	}, [
 		calm,
 		extSig,
-		ui.barsExplicit
+		ui.barsExplicit,
+		config?.used_before_1_0
 	]);
 	const railFilter = useRailFilter((st) => st.filter);
 	const allListed = (0, import_react.useMemo)(() => instances.filter((i) => !isVerifySession(i) && !isQuiet(i)), [instances]);
@@ -114118,63 +114197,6 @@ function HubAddButton({ title, path }) {
 }
 //#endregion
 //#region src/components/settings/experimental/CodeTree.tsx
-var KEY$2 = "mf_code_tree";
-var SEEN_KEY = "mf_codemap_seen";
-var USED_WITHIN_S = 2592e3;
-var cache$1 = null;
-var listeners$3 = /* @__PURE__ */ new Set();
-function usedRecently(seen, nowS) {
-	if (!seen || typeof seen !== "object") return false;
-	const floor = nowS - USED_WITHIN_S;
-	return Object.values(seen).some((v) => typeof v === "number" && v >= floor);
-}
-function readSeen() {
-	try {
-		const raw = localStorage.getItem(SEEN_KEY);
-		return raw ? JSON.parse(raw) : null;
-	} catch {
-		return null;
-	}
-}
-function write(v) {
-	try {
-		localStorage.setItem(KEY$2, v);
-	} catch {}
-}
-function codeTreeState(nowS = Date.now() / 1e3) {
-	if (cache$1) return cache$1;
-	let v = null;
-	try {
-		v = localStorage.getItem(KEY$2);
-	} catch {
-		v = null;
-	}
-	if (v === "on" || v === "off" || v === "used") {
-		cache$1 = v;
-		return v;
-	}
-	cache$1 = usedRecently(readSeen(), nowS) ? "used" : "off";
-	write(cache$1);
-	return cache$1;
-}
-function setCodeTree(on) {
-	cache$1 = on ? "on" : "off";
-	write(cache$1);
-	for (const fn of listeners$3) fn();
-}
-function subscribeCodeTree(fn) {
-	listeners$3.add(fn);
-	const onStorage = (e) => {
-		if (e.key !== KEY$2) return;
-		cache$1 = null;
-		fn();
-	};
-	if (typeof window !== "undefined") window.addEventListener("storage", onStorage);
-	return () => {
-		listeners$3.delete(fn);
-		if (typeof window !== "undefined") window.removeEventListener("storage", onStorage);
-	};
-}
 var read$1 = () => codeTreeState();
 function useCodeTree() {
 	const s = (0, import_react.useSyncExternalStore)(subscribeCodeTree, read$1, read$1);
@@ -203685,7 +203707,14 @@ function installSurfaceHash(win = window) {
 			pushed = false;
 		} else if (ui.openDialog && BY_DIALOG[ui.openDialog]) {
 			pushed = false;
+			const view = parseViewHash(loc.hash);
 			ui.closeDialog();
+			if (view && loc.hash !== viewHash(useUi.getState())) {
+				showView(view);
+				const at = landedViewHash(view, viewHash(useUi.getState()));
+				if (at !== loc.hash) replace(at);
+				return;
+			}
 			const v = viewHash(useUi.getState());
 			if (v !== loc.hash) replace(v);
 		} else {

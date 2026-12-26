@@ -23,6 +23,7 @@ import {
   popoutMayWrite,
   popoutView,
 } from "../lib/popout";
+import { openableTabs } from "../lib/codeTreeSwitch";
 import { postLink } from "../lib/windowLink";
 import { asPaneHeaderPref, type PaneHeaderPref } from "../lib/paneHeader";
 import { toast } from "../lib/toast";
@@ -715,7 +716,7 @@ export const useUi = create<UiState>((set, get) => ({
   // index.html's pre-paint script has already decided (saved choice, else the
   // OS colour scheme), so the class is the answer.
   themeLight: typeof document !== "undefined" && document.documentElement.classList.contains("light"),
-  lastTab: load<Record<string, string>>("cs_lasttab", {}),
+  lastTab: openableTabs(load<Record<string, string>>("cs_lasttab", {})),
   openDialog: null,
   dialogTarget: null,
   prBaseByRepo: load<Record<string, string>>("mf_prbase", {}),

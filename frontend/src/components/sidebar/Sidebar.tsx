@@ -100,7 +100,7 @@ import { showSetupCard, showSetupChip } from "../setup/setupModel";
 import { useSetup } from "../setup/useSetup";
 import { useCalm } from "../../lib/useCalm";
 import { CALM_HIDDEN_BARS, calmHidesBar } from "../../lib/calm";
-import { setCalmBarDefaults, setExtBarDefaults } from "./barDefs";
+import { setCalmBarDefaults, setExtBarDefaults, setUpdaterBarDefaults } from "./barDefs";
 import { useRailFollow, type RailFold } from "./railFollow";
 
 interface Props {
@@ -272,9 +272,11 @@ export function Sidebar({ onOpenChat }: Props) {
     setCalmBarDefaults(calm ? [...CALM_HIDDEN_BARS, ...extKeys] : []);
     // Extension bars start off for a new install too (barDefs).
     setExtBarDefaults(extKeys);
+    // Someone who used 0.x keeps the bars it showed.
+    setUpdaterBarDefaults(!!config?.used_before_1_0);
     useUi.getState().applyDefaultBars();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [calm, extSig, ui.barsExplicit]);
+  }, [calm, extSig, ui.barsExplicit, config?.used_before_1_0]);
 
   // Sessions the rail is FOR: the user's work. A verify run is a real session
   // (it needs a worktree and an agent that can run commands) but it is not work
