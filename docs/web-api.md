@@ -672,7 +672,12 @@ through this create.
   window), or the start is automatic (a timer, a route, an agent, a queued
   start) and it is the account kept for sessions you start. Then the pool's
   own order picks the next eligible account (the same skips as a limit
-  switch); with none it stays on the default. The 202's `account` says which
+  switch), walking past one that is itself at or past the early switch to the
+  next with room; when every other account is past it, the one with the most
+  room, and for an early switch only when it has more room than the default.
+  With none it stays on the default. A pool set to Ask me or Wait never moves
+  a start. `GET /api/settings/auth-profiles` serves the same pick for a
+  person's start as `next_with_room`, so New can preselect it. The 202's `account` says which
   and why: `{profile_id, label, from, why: "limit"|"early"|"kept"}`. A named
   `profile_id` (including `"default"`, the CLI's own login) is never changed.
   A pool of one account is never read.
@@ -783,6 +788,35 @@ when the chosen account has no verified route for the
 chosen agent — the session will run on the CLI's
 own login, and the web UI warns about that at selection time while API and CLI
 callers would otherwise never hear it.
+
+### `POST /api/instances/batch` → **202**
+
+Several sessions at once, one per task: the New box's several lines (SPEC
+§8.4.1; `core.session_create.start_batch`). Body: every key `POST
+/api/instances` takes but `title` and `prompt` (the agent, account, folder,
+computer, `plan`, `place`…: the same for every session), plus `tasks` (2 to
+20 non-empty strings, each one session's prompt), `start_anyway?` and
+`request_id?`. Each session is named from its task by `title_from_prompt`,
+numbered past every name taken and past the earlier tasks of the same batch
+(`fix-login`, `fix-login-2`).
+
+- The launch gate is asked **once**, as for one person's start: while memory
+  is low the whole batch is **409** `{memory_confirm: true, …, count}` and
+  nothing starts, until it is resent with `start_anyway: true`.
+- The first task starts now, as a person's start. Each other one asks the
+  gate as an automatic start (`from: "new"`): it starts now while this
+  computer has room, else it **waits its turn** in the gate's queue and
+  starts when memory allows (its row says so meanwhile). `GET
+  /api/memory/capacity`'s `room` is how many fit now; New says how many
+  start now before Start.
+- `request_id`: pressing Start twice answers the first batch again
+  (`replayed: true`) and starts nothing (as `POST /api/instances`).
+
+→ `{titles: [names, in task order], started: [{title, queued?, position?}],
+waiting: n, failed: [{task, error, status}], count}`. A refused task does not
+stop the others; when every one is refused the answer carries the first
+refusal's status and `error`. **400** when `tasks` is not a list, has fewer
+than two tasks or more than 20.
 
 ### `GET /api/create_failures`
 
@@ -2011,6 +2045,15 @@ when no limit banner is on the pane** (covering a session that ran out mid-turn
 and rebooted to a fresh idle prompt), and a window that reads spent but carries
 no usable reset time holds on a bounded fallback rather than sending. A meter
 that reads open — or is unavailable — leaves the queue free to send.
+
+The holds are kept in `limit_holds.json` (`core.limit_holds`: titles and
+times only) and read back when the drain loop starts, so a restart during a
+hold keeps the row's `limited_until` ("Waits · 3:40 pm"). When a reset frees
+many sessions at once they carry on at most **two per ten seconds** across the
+fleet: the queued send or the "continue" typed on a limit screen, and the
+first send to a session whose hold just ended. A "continue" typed on a
+session's limit screen is not typed there again for 5 minutes, across a
+restart too.
 
 After MindFlock **itself** reboots a dead agent for a queued run, the drain
 holds for `_QUEUE_BOOT_GRACE` (20 s) whatever the activity probe says. A CLI
@@ -5590,7 +5633,7 @@ or the UI starts writing the literal mask into the store as a password.
 | POST | `/api/settings/test/ticketing` | Validate a ticketing source's connection with its provider's own `test_connection` → `{ok: true, message, member_id, name, states?, project?, project_name?, workspaces?}` or `{ok: false, error, message}` (always 200; branch on `ok`). `states` is the provider's live workflow-state list (Asana: its sections), fetched right after a pass so the card's pickers fill without a second call — a failed listing does not fail the test, the message says so. Asana with no workspace set: the token's workspaces are looked up, one fills `project` (+ `project_name`), several come back as `workspaces` for the form to offer. With the STORED token (none, or the mask, in the body) only for a caller `auth.may_configure` allows (403 otherwise): the body can name the `base_url`, and a stranger mustn't have this device send its saved token there. Inline credentials stay testable by anyone. **`record: true`** (owner only) stamps the verdict onto the stored source named by `id` as `last_test: {ok, at, message, member_id?, states?, workspaces?}`, fills a blank `member_id` (and a blank Asana `project` when there is one workspace), stamps for sync, and returns the masked source as `source` — this is what "connected" is derived from (see Connections below), and the Incoming work card sends it on every Test, by click or automatically after a save |
 | POST | `/api/settings/ticketing/states` | Live workflow-state list for a ticketing source (the stored token owner only, as Test above). The card's pickers open on `last_test.states` and call this on focus to refresh |
 | GET/PUT | `/api/settings/ticketing/sources` | The multi-source ticketing config (per-source provider/repo/state, and `depth` / `plan` — the flight plan id its tickets fly, `""` = the built-in cut at `depth`). PUT replaces the list and **validates every new or changed source against the provider catalog** (`backend.ticket_ingestion.providers.validate_source`): a required field left blank, a value of the wrong shape (`validate: url·email·key·gid`), or `assignee_scope: "anyone"` with no ingest state (no label either, on Shortcut) is a **400** `{error, errors: {<id>: {<field>: <message>}}}` and nothing is written. Fields the catalog marks `auto` (Shortcut's `member_id`, Asana's workspace) are required before the source counts as *connected*, not before it saves — Test fills them. A source identical to its stored copy is never re-validated, so one saved before a rule existed cannot block edits to its neighbours. Secrets: `api_token` absent, `""` or the mask keeps the stored token; an explicit **`null` clears it** (the card's Clear control). `last_test` in the body is ignored; the stored verdict is carried over while the provider and its catalog fields are unchanged and dropped otherwise, so a new token is untested until Test runs again |
-| GET/PUT | `/api/settings/auth-profiles` | The auth-profiles list (multiple Claude accounts / OpenRouter keys — see [accounts.md](accounts.md)) plus `default_profile` and the `kinds` catalog. Same masked round-trip as the ticketing sources: `api_key` reads back as `•••set`, and a PUT that sends `""`/the mask keeps the stored key (matched by `id` — so **renaming** an id counts as a new profile and must re-send the real key; a key-kind profile that would land keyless is a 400, not a silent no-auth store). PUT validates everything **before writing anything** (a 400 always means nothing changed): ids (slug, unique), kinds, and a body `default_profile` against the incoming list. `account`-kind profiles get their isolated config dir created (0700). GET reports an env-pinned default as `default_profile` with `default_profile_env` + `default_profile_locked: true` when `$MINDFLOCK_AUTH_PROFILE` is set in the server's environment (it wins over the stored value at launch, so reporting the stored one would have the screen name one identity while every session runs as another). GET also derives `resolved_config_dir`, `login_command` and `supported_agents` per profile for the Settings → Accounts cards and the New dialog's agent steering. Removing a profile that live sessions are **pinned** to is a **409** naming them (`{error, in_use: [title]}`) — they would fall back to the CLI's own login without being told; resend with `force: true` to proceed anyway. Sessions that merely *inherit* the app default never block a removal |
+| GET/PUT | `/api/settings/auth-profiles` | The auth-profiles list (multiple Claude accounts / OpenRouter keys — see [accounts.md](accounts.md)) plus `default_profile` and the `kinds` catalog. Same masked round-trip as the ticketing sources: `api_key` reads back as `•••set`, and a PUT that sends `""`/the mask keeps the stored key (matched by `id` — so **renaming** an id counts as a new profile and must re-send the real key; a key-kind profile that would land keyless is a 400, not a silent no-auth store). PUT validates everything **before writing anything** (a 400 always means nothing changed): ids (slug, unique), kinds, and a body `default_profile` against the incoming list. `account`-kind profiles get their isolated config dir created (0700). GET reports an env-pinned default as `default_profile` with `default_profile_env` + `default_profile_locked: true` when `$MINDFLOCK_AUTH_PROFILE` is set in the server's environment (it wins over the stored value at launch, so reporting the stored one would have the screen name one identity while every session runs as another). GET also derives `resolved_config_dir`, `login_command` and `supported_agents` per profile for the Settings → Accounts cards and the New dialog's agent steering, and `next_with_room: {agent: {profile_id, label, from, why}}` for each agent with a pool of two or more accounts: the account a person's new session with no account picked starts on (`why` `""` = it stays on the default account, else `limit`, `early` or `kept`), which New preselects ("Next with room (Work)"). Removing a profile that live sessions are **pinned** to is a **409** naming them (`{error, in_use: [title]}`) — they would fall back to the CLI's own login without being told; resend with `force: true` to proceed anyway. Sessions that merely *inherit* the app default never block a removal |
 | GET / PUT | `/api/settings/auth-profiles/pools`, `/api/settings/auth-profiles/pools/{agent}` | Account pools (see [accounts.md](accounts.md) "Account pools"). GET returns `{pools: {agent: {agent, order, labels, policy, reserve_id, reserve_default, early_pct, on_limit, on_limit_default, all_out, left_out, share_history, share_history_state, share_history_line}}}` with defaults filled in (`on_limit_default` true: `on_limit` is the default, `switch` for a new pool and `wait` for one from before 1.0, not a choice), for each agent with pools (`claude`, `codex`). `share_history_state` is `on`, `off` or `pending` (an account has history of its own and the person has not said yes; nothing of it moves); `share_history` is true only when `on`. PUT changes the fields sent for one agent and returns `{pool}` (`share_history` is saved per computer and applied to every account of the pool at once; `true` is the person's yes, so an account's own history moves in); a bad value or an unknown agent is a **400** `{error}` and nothing is saved; owner only, like the profiles list. `POST /api/settings` does not write `auth_profiles.pools` |
 | POST | `/api/settings/test/openrouter` | Validate an OpenRouter key (body `{api_key}` or `{profile_id}` for the stored one — owner only, `auth.may_configure`, 403 otherwise — optional `base_url`) → `{ok, label, usage, limit, models, error}` — the key's real spend from OpenRouter's `/key` plus the model list that turns the profile's model field into a picker. Always 200; branch on `ok` |
 | GET | `/api/providers/manage` | Custom coding-CLI providers (user TOMLs) for the Settings CRUD screen. Each entry carries `plan_supported` — whether the Map can show the CLI's plan and send it Go (the New Session "Plan first" box is offered only then) — and `models`, the New Session dialog's Model picker for that agent (`BaseProvider.model_choices`, as on `/api/providers`; `[]` = no picker) |

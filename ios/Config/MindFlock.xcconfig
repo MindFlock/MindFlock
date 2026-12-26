@@ -1,0 +1,37 @@
+// The MindFlock iPhone app's build settings: the ONE place for the bundle id,
+// the team and the push relay's address. The project file and Info.plist only
+// refer to these names (tests/unit/test_ios_project.py checks it).
+//
+// To build for a real iPhone (the owner's step, OD-72): put your Team ID (the
+// Membership page of developer.apple.com) in DEVELOPMENT_TEAM and an id under a
+// domain you control in MF_BUNDLE_ID. With DEVELOPMENT_TEAM empty the app
+// builds and runs in the iOS Simulator only.
+
+// Placeholder: the owner's Team ID. Empty = simulator builds only.
+DEVELOPMENT_TEAM =
+
+// Placeholder: the owner picks the real id before the identifiers are made.
+MF_BUNDLE_ID = ai.mindflock.app
+
+// The name under the icon. (The App Store listing needs another name: see
+// notes/iphone-spikes.md, "For the owner" item 1.)
+MF_DISPLAY_NAME = MindFlock
+
+// The push relay (relay/CONTRACT.md §4: must be changeable, so a self-built
+// app can use its own relay). Not deployed yet; only T-157 calls it.
+// ($() keeps xcconfig from reading the // as a comment.)
+MF_PUSH_RELAY_URL = https:/$()/push.mindflock.ai
+
+MARKETING_VERSION = 1.0
+CURRENT_PROJECT_VERSION = 1
+
+PRODUCT_BUNDLE_IDENTIFIER = $(MF_BUNDLE_ID)
+IPHONEOS_DEPLOYMENT_TARGET = 17.0
+TARGETED_DEVICE_FAMILY = 1
+SDKROOT = iphoneos
+SUPPORTED_PLATFORMS = iphoneos iphonesimulator
+SWIFT_VERSION = 5.0
+
+CODE_SIGN_STYLE = Automatic
+// The simulator runs an ad hoc signature, so no account is needed there.
+CODE_SIGN_IDENTITY[sdk=iphonesimulator*] = -

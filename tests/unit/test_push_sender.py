@@ -615,7 +615,7 @@ def test_a_switch_saved_in_this_process_marks_the_pairings():
     clock = kit.Clock()
     kit.pair("p1", now=clock())
     script = kit.Script()
-    s = ps.Sender(script, clock=clock)
+    s = ps.Sender(script, clock=clock, paired=kit.anyone)
     ps.set_sender(s)
     assert ps.switch_on() is True
     s.tick()
@@ -654,7 +654,9 @@ def test_status_lists_each_phone_with_one_plain_sentence(monkeypatch):
     _phone(monkeypatch)
     clock = kit.Clock()
     _, k = kit.pair("p1", now=clock())
-    s = ps.Sender(kit.Script([(410, b'{"error":"gone"}')]), clock=clock)
+    s = ps.Sender(
+        kit.Script([(410, b'{"error":"gone"}')]), clock=clock, paired=kit.anyone
+    )
     ps.set_sender(s)
     s.card_now("p1", "k-stop", {"id": "x", "headline": "CARD TEXT"})
     r = _client().get("/api/mobile/push", headers=BROWSER)
@@ -719,7 +721,7 @@ def test_the_test_route_sends_one_harmless_note_every_10_seconds(monkeypatch):
     _phone(monkeypatch)
     _, k = kit.pair("p1")
     script = kit.Script()
-    s = ps.Sender(script)
+    s = ps.Sender(script, paired=kit.anyone)
     ps.set_sender(s)
     c = _client()
     r = c.post("/api/mobile/push/test", json={"phone_id": "p1"}, headers=BROWSER)
@@ -745,8 +747,17 @@ def test_the_test_route_sends_one_harmless_note_every_10_seconds(monkeypatch):
 def test_the_test_route_says_why_it_cannot_send(monkeypatch):
     _phone(monkeypatch)
     kit.pair("p1")
-    script = kit.Script([(502, b'{"error":"apple"}')])
-    ps.set_sender(ps.Sender(script))
+    tests = []
+
+    def post(_url, _headers, body):
+        # Switching on also sends the proving clear, whenever its lane gets
+        # to it: only the test notification meets the refusal.
+        if json.loads(body)["kind"] == "clear":
+            return 202, {}, b"{}"
+        tests.append(body)
+        return 502, {}, b'{"error":"apple"}'
+
+    ps.set_sender(ps.Sender(post, paired=kit.anyone))
     c = _client()
     no_relay = c.post("/api/mobile/push/test", json={"phone_id": "p1"}, headers=BROWSER)
     assert no_relay.status_code == 409 and "relay" in no_relay.json()["error"]
@@ -762,7 +773,7 @@ def test_the_test_route_says_why_it_cannot_send(monkeypatch):
         "result": "failed",
         "problem": ps.PROBLEMS["apple"],
     }
-    assert script.requests and len(script.requests) == 1
+    assert len(tests) == 1
 
 
 # --- G. nothing secret leaks ------------------------------------------------------------------
@@ -952,7 +963,7 @@ def test_the_real_transport_follows_no_redirect_and_uses_no_proxy(monkeypatch):
         base = "http://127.0.0.1:%d" % server.server_port
         clock = kit.Clock()
         kit.pair("p1", now=clock())
-        s = ps.Sender(clock=clock, switch=lambda: (True, base))
+        s = ps.Sender(clock=clock, switch=lambda: (True, base), paired=kit.anyone)
         a = s.prove_now("p1")
         assert a == ps.Result.FAILED and a.status == 307
         assert [p for p, _ in _Relay.hits] == ["/v1/send"]  # straight there, once

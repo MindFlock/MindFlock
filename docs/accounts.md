@@ -453,7 +453,7 @@ and neither do the pools that name them.
 | `order` | Account ids, first to last. An account you add later joins at the end; a removed one drops out | the order the accounts were added, your own login first |
 | `policy` | `in_order` takes the next account down the list; `spread` takes the one with the most room | `in_order` |
 | `reserve_id` | The account **kept for sessions you start**: automatic work never uses it. `""` keeps none | the last account, in a pool of 3 or more; none in a pool of 2 |
-| `early_pct` | New sessions start on the next account once the current one reaches this % of its 5-hour window | `90` |
+| `early_pct` | New sessions start on the next account once the current one reaches this % of its 5-hour window (see "Which account a new session starts on") | `90` |
 | `on_limit` | When an account hits its limit: `switch` (switch and continue), `ask`, or `wait` for the reset (see "Switching at a limit") | `switch` for a new pool, `wait` for a pool you already had before this version (see "The default when an account hits its limit" below). What you set in the old machine-wide limit-swap option counts as your choice (`off` → `wait`, `ask` → `ask`, `auto` → `switch`) |
 | `all_out` | When every account is out: `wait`, or `offer` another agent | `wait` |
 | `left_out` | Accounts **left out of rotation** | none |
@@ -497,6 +497,37 @@ filled in. `PUT /api/settings/auth-profiles/pools/{agent}` changes the fields
 you send and keeps the rest; a value that is not allowed is a 400 with a
 sentence, and nothing is saved. The general settings save does not write
 pools.
+
+### Which account a new session starts on
+
+A session you start without picking an account starts on the **next with
+room** (`session_create.next_with_room`). The default account keeps it
+unless a reading under 30 minutes old has it at or past the pool's
+`early_pct` (90 %) of its 5-hour window, it is cooling down after a limit,
+or the start is automatic and it is the account kept for sessions you start.
+Then the pool walks on from it with the same skips as a limit switch (below),
+past any account that is itself at or past `early_pct`, to the first with
+room. When every other account is past it too, the one with the most room
+takes the start, and for an early switch only when it has more room than the
+default. So with Personal at 92 % and Work at 30 %, New preselects Work
+("Next with room (Work)"); with Work at 95 % it stays on Personal.
+
+- One account, or no pool: nothing changes.
+- A pool set to *Ask me* or *Wait* at a limit never moves a start by itself.
+- An account you pick by name (including your own login) is never changed,
+  and a running session is never moved early.
+
+`GET /api/settings/auth-profiles` serves the pick as `next_with_room` per
+agent, for New to show before you start.
+
+### When a limit resets
+
+A session waiting on its account's limit keeps the time it waits until on
+disk (`limit_holds.json`, titles and times only), so a server restart during
+the wait keeps "Waits · 3:40 pm" on its row. When the account resets, every
+session waiting on it would carry on at the same moment; they go at most two
+per ten seconds across the whole fleet instead. A session continued on its
+limit screen is not continued there again for 5 minutes, across a restart too.
 
 ### Which account a limited session continues on
 

@@ -33,6 +33,7 @@ def test_manifest_lists_migrated_addons():
         "connections",
         "templates",
         "notify",
+        "notify_app",
         "traffic",
         "fleet",
         "onboarding",
@@ -44,8 +45,9 @@ def test_manifest_lists_migrated_addons():
     # "connections" addon is API-only (its list renders inline in the Settings →
     # Connections screen), so it has no frontend descriptor; nor has "fleet"
     # (Settings → Your devices reads /api/fleet directly); nor has "followup"
-    # (the To-do window holds the follow-ups).
-    api_only = {"connections", "fleet", "onboarding", "followup"}
+    # (the To-do window holds the follow-ups), nor "notify_app" (its rows are in
+    # Settings).
+    api_only = {"connections", "fleet", "onboarding", "followup", "notify_app"}
     for a in data["addons"]:
         if a["id"] in api_only:
             assert a["frontend"] == [], a["id"]

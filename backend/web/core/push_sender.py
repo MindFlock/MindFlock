@@ -86,7 +86,18 @@ import urllib.parse
 from collections import deque
 from dataclasses import dataclass
 from enum import Enum
-from typing import Any, Callable, Deque, Dict, List, Mapping, Optional, Set, Tuple
+from typing import (
+    Any,
+    Callable,
+    Container,
+    Deque,
+    Dict,
+    List,
+    Mapping,
+    Optional,
+    Set,
+    Tuple,
+)
 
 from backend.web.core import push_e2e, push_pairs
 
@@ -113,6 +124,9 @@ STOP_AFTER = 30 * 86400
 MAX_CALLS = 4
 #: Pushes for one pairing waiting behind its call in flight; more are dropped.
 MAX_WAITING = 8
+#: Seconds a key record may lack its phone (a pairing being made) before its
+#: keys are dropped as a sign-out that did not finish.
+ORPHAN_AFTER = 600.0
 #: Seconds for connecting and for each read of one call.
 TIMEOUT_S = 5.0
 #: Bytes of an answer read at most (the relay's are tiny JSON).
@@ -382,9 +396,11 @@ class _Switch:
                 self._at = now
                 sig = _stat(str(settings_store.settings_path()))
                 if sig != self._sig:
-                    if s is self._obj:  # not reloaded here: another process wrote
-                        settings_store.invalidate()
-                        s = settings_store.load_settings()
+                    # The file is not the one these values came from. Read it,
+                    # whoever wrote it: a cache reloaded here meanwhile may
+                    # still be older than another process's "off".
+                    settings_store.invalidate()
+                    s = settings_store.load_settings()
                     self._sig = sig
             if s is not self._obj:
                 n = s.notifications
@@ -511,12 +527,22 @@ def switched_on(rec: push_pairs.PushPair, now: float) -> None:
     rec.unproven, rec.tried_at, rec.heard_at = True, None, now
 
 
-def after_send(rec: push_pairs.PushPair, a: Answer, now: float) -> None:
+def after_send(
+    rec: push_pairs.PushPair,
+    a: Answer,
+    now: float,
+    before: Optional[push_pairs.PushPair] = None,
+) -> None:
     """What one ``/v1/send`` answer means for proving and the hold
-    (``ComputerClient._after_send``)."""
+    (``ComputerClient._after_send``). ``before``: the record as the call began. A
+    proof that came to be owed since (the phone registered anew, the switch
+    went on) is still owed: this 202 was for the registration before it."""
     r = a.result
     if r is Result.SENT:
-        rec.gone = rec.unproven = False
+        rec.gone = False
+        if before is not None and rec.unproven and rec.heard_at != before.heard_at:
+            return
+        rec.unproven = False
         rec.tried_at, rec.heard_at = None, now
     elif r in (Result.GONE, Result.NOT_REGISTERED):
         rec.unproven = True
@@ -614,13 +640,20 @@ def _log(fmt: str, *args: Any) -> None:
 # --- the sender ----------------------------------------------------------------------------
 
 
+def _paired_ids() -> Optional[Container[str]]:
+    from backend.web.core import mobile_access
+
+    return mobile_access.paired_ids()
+
+
 class Sender:
     """Sends to every paired phone with push keys. See the module docs.
 
     ``post``: the transport (:func:`https_post` by default; tests wire the
     relay app in memory). ``clock``: the wall clock. ``switch``: what says
     ``(setting on, address)``; by default the settings (:data:`SWITCH`), read
-    fresh at every call."""
+    fresh at every call. ``paired``: the ids of the phones paired now, or
+    None when that can't be told (:func:`mobile_access.paired_ids`)."""
 
     def __init__(
         self,
@@ -629,8 +662,10 @@ class Sender:
         clock: Callable[[], float] = time.time,
         switch: Optional[Callable[[], Tuple[bool, str]]] = None,
         max_calls: int = MAX_CALLS,
+        paired: Optional[Callable[[], Optional[Container[str]]]] = None,
     ) -> None:
         self._post = post or https_post
+        self._paired = paired or _paired_ids
         self.clock = clock
         self._switch = switch
         self._max_calls = max_calls
@@ -774,6 +809,7 @@ class Sender:
         """Hand every due proving clear to its pairing's lane (the timer
         calls this; the switch's change and the phone's word too). Returns
         how many."""
+        self.forget_signed_out()
         self.reconcile()
         now = self.clock()
         n = 0
@@ -808,6 +844,25 @@ class Sender:
         """The switch changed in this process's sight: mark the pairings
         (and, when on, send what is due) on a worker."""
         self._submit("~switch", self.tick)
+
+    def forget_signed_out(self) -> None:
+        """Drop the keys of phones no longer paired: a sign-out writes the
+        phone list first, and may have failed or stopped before the keys.
+        Nothing when the list can't be read; a pairing just made is left."""
+        now = self.clock()
+        old = [
+            pid
+            for pid, rec in push_pairs.all().items()
+            if abs(now - rec.created) > ORPHAN_AFTER
+        ]
+        if not old:
+            return
+        paired = self._paired()
+        if paired is None:
+            return
+        for pid in old:
+            if pid not in paired:
+                push_pairs.delete(pid)  # and its one unregister
 
     def reconcile(self) -> int:
         """Bring the pairings in line with the switch (§6): while off, mark
@@ -885,7 +940,7 @@ class Sender:
             return OFF
         pid = str(phone_id)
         rec = push_pairs.get(pid)
-        if rec is None or not rec.push:
+        if rec is None or not rec.push or pid not in (self._paired() or ()):
             return NO_PUSH
         now = self.clock()
         if _paused(rec, now):  # 429: nothing to this pairing before Retry-After
@@ -913,7 +968,7 @@ class Sender:
         a = self._call("/v1/send", rec.sender_token, body)
         if a is OFF:
             return OFF
-        self._record(pid, rec.sender_token, a, prove=prove)
+        self._record(pid, rec.sender_token, a, prove=prove, before=rec)
         return a
 
     def prove_now(self, phone_id: str) -> Optional[Answer]:
@@ -1037,11 +1092,19 @@ class Sender:
         except OSError as err:
             _log("push sender: phone %s state not saved (%s)", pid, type(err).__name__)
 
-    def _record(self, pid: str, token: str, a: Answer, *, prove: bool) -> None:
+    def _record(
+        self,
+        pid: str,
+        token: str,
+        a: Answer,
+        *,
+        prove: bool,
+        before: push_pairs.PushPair,
+    ) -> None:
         now = self.clock()
 
         def fn(rec):
-            after_send(rec, a, now)
+            after_send(rec, a, now, before)
             if a.result is Result.SENT:
                 rec.last_ok_at, rec.quiet_until = now, None
             if a.result is Result.RATE_LIMITED:

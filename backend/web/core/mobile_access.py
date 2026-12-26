@@ -23,6 +23,7 @@ the routes reference them through the server namespace).
 
 from __future__ import annotations
 
+import json
 import os
 import subprocess
 import sys
@@ -1090,6 +1091,20 @@ def _public_phone(pid: str, rec: dict) -> dict:
         "kind": rec.get("kind", "browser"),
         "can_type": rec.get("can_type", True) is not False,
     }
+
+
+def paired_ids() -> Optional[set]:
+    """The ids of the phones paired now, from the file itself; None when it
+    can't be read (that says nothing about who is paired). For the push
+    sender: a phone that is not in it gets no card."""
+    try:
+        with open(_phones_path(), "rb") as f:
+            doc = json.loads(f.read().decode("utf-8"))
+    except FileNotFoundError:
+        return set()
+    except Exception:  # noqa: BLE001 - unreadable, damaged, or no path
+        return None
+    return set(_clean_phones(doc)) if isinstance(doc, dict) else None
 
 
 def list_phones() -> list:

@@ -84,7 +84,7 @@ def test_the_guard_sees_the_real_transport(net):
     """With the switch on, the real transport reaches the guard: so the
     tests below would see a request if the sender made one."""
     kit.pair("p1")
-    s = ps.Sender()
+    s = ps.Sender(paired=kit.anyone)
     a = s.prove_now("p1")
     assert a == ps.Result.FAILED and a.code == "network"
     assert net and net[0] in ("getaddrinfo", "create_connection", "connect")
@@ -94,7 +94,7 @@ def test_off_makes_no_request_of_any_kind(net, sealed):
     clock = kit.Clock()
     rec, _k = kit.pair("p1", now=clock())
     kit.pair("p2", now=clock())
-    s = ps.Sender(clock=clock)
+    s = ps.Sender(clock=clock, paired=kit.anyone)
     ps.set_sender(s)
     _off()  # saved: from this moment nothing starts
     assert s.send_card("k-permission", {"headline": "h"}) == 0
@@ -116,7 +116,7 @@ def test_off_is_read_at_every_call_not_cached(net):
     clock = kit.Clock()
     kit.pair("p1", now=clock())
     script = kit.Script()
-    s = ps.Sender(script, clock=clock)
+    s = ps.Sender(script, clock=clock, paired=kit.anyone)
     pp.update("p1", lambda r: setattr(r, "unproven", False))
     assert s.card_now("p1", "k-review", {}) == ps.Result.SENT
     _off()
@@ -131,7 +131,7 @@ def test_the_switch_goes_off_between_sealing_and_the_request(net):
     while a note is being sealed still stops the request."""
     clock = kit.Clock()
     kit.pair("p1", now=clock())
-    s = ps.Sender(clock=clock)
+    s = ps.Sender(clock=clock, paired=kit.anyone)
     real = pe.seal
 
     def seal_then_off(*a, **k):
@@ -153,7 +153,7 @@ def test_nothing_sent_while_off_is_delivered_later(net):
     kit.pair("p1", now=clock())
     pp.update("p1", lambda r: setattr(r, "unproven", False))
     script = kit.Script()
-    s = ps.Sender(script, clock=clock)
+    s = ps.Sender(script, clock=clock, paired=kit.anyone)
     ps.set_sender(s)
     _off()
     for _ in range(3):
@@ -176,7 +176,7 @@ def test_no_address_means_nothing_is_ever_called(net, sealed):
     assert ps.switch_on() is False and ps.relay_address() == ""
     clock = kit.Clock()
     kit.pair("p1", now=clock())
-    s = ps.Sender(clock=clock)
+    s = ps.Sender(clock=clock, paired=kit.anyone)
     ps.set_sender(s)
     assert s.send_card("k-review", {}) == 0
     assert s.prove_now("p1") == ps.Result.OFF

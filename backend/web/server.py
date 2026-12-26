@@ -6113,6 +6113,22 @@ async def create_instance(payload: dict, request: Request) -> JSONResponse:
     )
 
 
+@app.post("/api/instances/batch")
+async def create_instances_batch(payload: dict, request: Request) -> JSONResponse:
+    """Several sessions at once, one per task, each through the one start
+    path (:func:`core.session_create.start_batch`). ``request_id``: pressing
+    Start twice answers the first batch again (:func:`_once_per_request`)."""
+    return await _once_per_request(
+        "spawn-batch",
+        payload,
+        lambda: _session_create.start_batch(
+            payload,
+            person=_auth.request_person(request),
+            link=_remote_origin.link_of(request),
+        ),
+    )
+
+
 @app.get("/api/create_failures")
 def list_create_failures(title: str = "") -> JSONResponse:
     """Why recent background creates failed: ``{"failures": {title: {"error",

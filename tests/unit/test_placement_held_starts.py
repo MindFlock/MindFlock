@@ -293,7 +293,9 @@ class TestStaysHere:
 class TestNeverLostNeverTwice:
     def test_a_refusal_starts_nothing_there_and_it_goes_on_here(self, monkeypatch):
         w = World(monkeypatch)
-        w.post_answer = (500, {"error": "boom"})
+        # A 4xx: the device made nothing (a 5xx proves nothing and is settled
+        # by the request id: test_placement_held_once.TestUnsureAnswers).
+        w.post_answer = (400, {"error": "boom"})
         assert run(idea_payload()) is None
         assert len(w.posts) == 1
         row = L.rows()[-1]

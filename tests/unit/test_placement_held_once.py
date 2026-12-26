@@ -743,3 +743,83 @@ class TestEdges:
         assert item["actions"] == ["here"]
         settle()
         assert m.cancels == 1, "settled: the device is not asked again"
+
+
+# --------------------------------------------------------------------------- #
+# A 5xx, or an answer that is not JSON or has no title, proves nothing:
+# settled by the id like no answer at all. A 4xx stays a refusal.
+# --------------------------------------------------------------------------- #
+class TestUnsureAnswers:
+    def _answer(self, m, monkeypatch, fn):
+        real = m.post_json
+
+        async def post_json(dev, path, body, timeout=10.0, **kw):
+            if path == "/api/instances":
+                m.posts.append(dict(body))
+                return fn(body)
+            return await real(dev, path, body, timeout, **kw)
+
+        monkeypatch.setattr(R, "post_json", post_json)
+
+    def test_a_5xx_after_it_started_is_placed_there(self, monkeypatch):
+        m = Mini(monkeypatch)
+        m.listed_on_start = False
+
+        def crash(body):
+            b = dict(body)
+            rid = b.pop("request_id")
+            SI.receipt_begin("spawn", rid, meta={"title": b["title"]})
+            m.provisioning.append(b["title"])
+            SI.receipt_drop("spawn", rid)  # the exception after the create
+            return 500, None
+
+        self._answer(m, monkeypatch, crash)
+        status, body = run()
+        assert status == 202 and body["placed"] is True
+        assert m.here == [] and len(m.posts) == 1
+
+    def test_a_5xx_with_nothing_made_goes_on_here_after_a_cancel(self, monkeypatch):
+        m = Mini(monkeypatch)
+        self._answer(m, monkeypatch, lambda body: (503, {"error": "busy"}))
+        assert run() is None
+        assert m.cancels == 1 and m.status_calls == A.NO_ANSWER_PROBES
+
+    def test_a_2xx_without_a_title_is_settled_by_the_id(self, monkeypatch):
+        m = Mini(monkeypatch)
+        self._answer(m, monkeypatch, lambda body: (200, None))  # a proxy page
+        assert run() is None, "nothing was made there: it goes on here"
+        assert m.cancels == 1
+
+    def test_a_4xx_stays_a_refusal(self, monkeypatch):
+        m = Mini(monkeypatch)
+        self._answer(m, monkeypatch, lambda body: (400, {"error": "bad"}))
+        assert run() is None
+        assert m.status_calls == 0 and m.cancels == 0
+
+    def test_a_persons_auto_create_settles_a_5xx_too(self, monkeypatch):
+        m = Mini(monkeypatch, mode="ok")
+        m.listed_on_start = False
+
+        def crash(body):
+            b = dict(body)
+            rid = b.pop("request_id")
+            SI.receipt_begin("spawn", rid, meta={"title": b["title"]})
+            m.provisioning.append(b["title"])
+            SI.receipt_drop("spawn", rid)
+            return 502, None
+
+        self._answer(m, monkeypatch, crash)
+        monkeypatch.setattr(
+            P,
+            "advise",
+            lambda p: {
+                "device": "mini",
+                "label": "mac-mini",
+                "here": False,
+                "reason": "r",
+                "needs": {},
+                "candidates": [],
+            },
+        )
+        resp, _d = asyncio.run(A.place_create(dict(idea_payload(), place="auto")))
+        assert resp is not None and json.loads(resp.body)["placed"] is True

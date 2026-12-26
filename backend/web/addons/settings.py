@@ -1957,6 +1957,12 @@ class SettingsAddon(Addon):
                     view["default_profile_locked"] = True
             except Exception:  # noqa: BLE001 — enrichment only
                 pass
+            # The account a person's new session starts on, per agent with a
+            # pool of two or more accounts: New preselects it, "Next with
+            # room (Work)" (core.session_create.next_with_room).
+            from backend.web.core import session_create as _sc
+
+            view["next_with_room"] = _sc.next_with_room_all()
             return view
 
         @router.get("/settings/auth-profiles")

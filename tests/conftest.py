@@ -333,6 +333,14 @@ def _redirect_tempfiles(tmp_path, monkeypatch):
     from backend.web.core import start_guard as _start_guard
 
     _start_guard._reset_for_tests()
+    # Usage-limit holds kept across a restart (core.limit_holds): a server
+    # booted in a test reads and writes a per-test file, starting empty.
+    monkeypatch.setenv(
+        "MINDFLOCK_LIMIT_HOLDS_FILE", str(tmp_path / "mindflock" / "limit_holds.json")
+    )
+    from backend.web.core import limit_holds as _limit_holds
+
+    _limit_holds._reset_for_tests()
     # Paired phones (core.mobile_access): their hashed sign-ins and names —
     # a pairing test must never add a phone to the owner's real list.
     monkeypatch.setenv(

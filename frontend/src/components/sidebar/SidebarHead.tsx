@@ -1,6 +1,8 @@
 /** The sidebar's head (SPEC §5.2): "Sessions 13" · sort · filter, and the
  * finder's magnifier while Customize → Find a session is on ("/" opens it
- * either way); Select ▾ joins this row with the selection bar (T-174).
+ * either way); Select ▾ picks sessions by state (./SelectByState, T-174).
+ * While select mode is on the row reads "3 selected · Select ▾ · ✕"
+ * instead: the same row, so nothing under it moves.
  *
  * The filter narrows the list by state, agent, computer and route; each
  * dimension with nothing ticked lets every session through. It is kept for
@@ -18,6 +20,7 @@ import { Tooltip } from "../ui/Tooltip";
 import { RailFindButton, RailSortToggle } from "./RailFind";
 import { useUi } from "../../state/store";
 import { rowStatus } from "./rowStatus";
+import { SelectByState, SelectionHead } from "./SelectByState";
 
 export type FilterState = "needs" | "failing" | "working" | "resting";
 export type RailFilterDim = "state" | "agent" | "computer" | "route";
@@ -119,6 +122,13 @@ export function SidebarHead({ sessions, shown }: { sessions: readonly Instance[]
   const btn = useRef<HTMLButtonElement>(null);
   const on = filterActive(filter);
   const showFind = useUi((s) => s.showFilter);
+  const picking = useUi((s) => s.bulkMode);
+  if (picking)
+    return (
+      <div id="sidebar-head" className="sb-head is-picking">
+        <SelectionHead sessions={sessions} />
+      </div>
+    );
   return (
     <div id="sidebar-head" className="sb-head">
       <span className="sb-head-title">
@@ -126,6 +136,7 @@ export function SidebarHead({ sessions, shown }: { sessions: readonly Instance[]
       </span>
       <span className="sb-head-acts">
         {showFind && <RailFindButton className={btnClass("ghost", "sm") + " sb-head-btn"} />}
+        <SelectByState sessions={sessions} />
         <RailSortToggle />
         <Tooltip label={on ? "Filter: some sessions are hidden" : "Filter by state, agent, computer or route"}>
           <button

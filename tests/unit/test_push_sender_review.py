@@ -1,0 +1,144 @@
+"""What an independent read of the push sender found, each as a test."""
+
+from __future__ import annotations
+
+import builtins
+import json
+import os
+
+import pytest
+
+from backend.config import settings as S
+from backend.web.core import mobile_access as ma
+from backend.web.core import push_pairs as pp
+from backend.web.core import push_sender as ps
+from tests.unit import push_sender_kit as kit
+
+
+@pytest.fixture(autouse=True)
+def _own_files(tmp_path, monkeypatch):
+    monkeypatch.setenv("MINDFLOCK_PHONES_FILE", str(tmp_path / "phones.json"))
+    monkeypatch.setenv(
+        "MINDFLOCK_PHONE_PUSH_FILE", str(tmp_path / "p" / "phone_push.json")
+    )
+    monkeypatch.setenv("MINDFLOCK_SETTINGS_FILE", str(tmp_path / "settings.json"))
+    monkeypatch.delenv("MINDFLOCK_PUSH_RELAY", raising=False)
+    S.invalidate()
+    ps.SWITCH.forget()
+    yield
+    S.invalidate()
+    ps.SWITCH.forget()
+
+
+def _saved_by_another_process(tmp_path, on: bool, pad: int) -> None:
+    doc = {"notifications": {"app_push": on, "app_push_relay": kit.RELAY}}
+    (tmp_path / "settings.json").write_text(json.dumps({**doc, "pad": "x" * pad}))
+
+
+def test_off_saved_by_another_process_before_the_first_read(tmp_path):
+    _saved_by_another_process(tmp_path, True, 1)
+    S.load_settings()  # the server's cache, from its start
+    _saved_by_another_process(tmp_path, False, 2)
+    kit.pair("p1")
+    post = kit.Script()
+    s = ps.Sender(post, paired=kit.anyone)
+    assert s.send_card("k-stop", {"id": "a", "headline": "h"}) == 0
+    assert s.wait_idle() and not post.requests
+
+
+def test_off_saved_by_another_process_after_a_reload_here(tmp_path):
+    _saved_by_another_process(tmp_path, True, 1)
+    assert ps.SWITCH.read(fresh=True)[0]
+    S.invalidate()
+    S.load_settings()
+    _saved_by_another_process(tmp_path, False, 2)
+    assert not ps.SWITCH.read(fresh=True)[0]
+
+
+def _signed_out_with_a_full_disk(monkeypatch, clock):
+    _cred, phone = ma.add_ticket_phone("iPhone", kind="app")
+    kit.pair(phone["id"], now=clock())
+
+    def full(_phones):
+        raise OSError(28, "No space left")
+
+    with monkeypatch.context() as m:
+        m.setattr(pp, "_write", full)
+        assert ma.revoke_phone(phone["id"])
+    assert pp.get(phone["id"]).push  # the keys stayed behind
+    return phone["id"]
+
+
+def test_a_signed_out_phone_gets_no_card_and_its_keys_go(monkeypatch):
+    clock, post, ended = kit.Clock(), kit.Script(), []
+    monkeypatch.setattr(pp, "on_unregister", ended.append)
+    pid = _signed_out_with_a_full_disk(monkeypatch, clock)
+    s = kit.sender(post, clock=clock, paired=ma.paired_ids)
+    s.send_card("k-stop", {"id": "a", "headline": "h"})
+    assert s.wait_idle() and not post.requests
+    s.tick()  # too young: it could be a pairing being made
+    assert s.wait_idle() and pp.get(pid) is not None and not post.requests
+    clock.advance(ps.ORPHAN_AFTER + 1)
+    s.tick()
+    assert s.wait_idle() and pp.get(pid) is None
+    assert [r.phone_id for r in ended] == [pid]
+
+
+@pytest.mark.parametrize("content", ["{not json", "[]"])
+def test_an_unreadable_phone_list_sends_nothing_and_drops_nothing(content):
+    clock, post = kit.Clock(), kit.Script()
+    kit.pair("p1", now=clock())
+    clock.advance(ps.ORPHAN_AFTER + 1)
+    with open(os.environ["MINDFLOCK_PHONES_FILE"], "w") as f:
+        f.write(content)
+    s = kit.sender(post, clock=clock, paired=ma.paired_ids)
+    s.tick()
+    s.send_card("k-stop", {"id": "a", "headline": "h"})
+    assert s.wait_idle() and not post.requests and pp.get("p1").push
+
+
+def _one_failed_open(monkeypatch):
+    real, failed = builtins.open, []
+
+    def opener(p, *a, **k):
+        if str(p) == pp.path() and not failed:
+            failed.append(1)
+            raise OSError(24, "Too many open files")
+        return real(p, *a, **k)
+
+    monkeypatch.setattr(builtins, "open", opener)
+    return failed
+
+
+def test_one_failed_read_is_not_kept(monkeypatch):
+    kit.pair("p1")
+    pp._CACHE["sig"] = None
+    failed = _one_failed_open(monkeypatch)
+    assert pp.get("p1") is None and failed
+    assert pp.get("p1").push
+
+
+def test_a_failed_read_never_becomes_an_empty_store(monkeypatch):
+    kit.pair("p1")
+    failed = _one_failed_open(monkeypatch)
+    with pytest.raises(OSError):
+        kit.pair("p2")
+    assert failed and list(pp.all()) == ["p1"]
+
+
+def test_a_word_during_a_call_still_owes_its_proof():
+    clock = kit.Clock()
+    kit.pair("p1", now=clock())
+
+    def post(_url, _headers, _body):
+        clock.advance(1)
+        pp.registered("p1", False, now=clock())  # registered anew meanwhile
+        clock.advance(1)
+        return 202, {}, b"{}"
+
+    s = kit.sender(post, clock=clock)
+    s.card_now("p1", "k-stop", {"id": "a", "headline": "h"})
+    rec = pp.get("p1")
+    assert rec.unproven and ps.due(rec, clock())
+    kit.sender(kit.Script(), clock=clock).prove_now("p1")
+    assert not pp.get("p1").unproven

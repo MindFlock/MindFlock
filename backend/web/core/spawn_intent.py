@@ -22,6 +22,8 @@ intent              who        examples
 ``pipeline``        system     the ticket / PR ingestion pipeline
 ``agent``           system     an agent's ``spawn_session`` (MCP), a worker's turn
 ``queue``           system     a queued prompt relaunching or waking its agent
+``list``            system     the tasks after the first of New's several lines,
+                               waiting their turn (the first is ``person``)
 ==================  =========  ====================================================
 
 Only system intents are queued or refused by the memory gate. A refused
@@ -44,9 +46,10 @@ ROUTE = "route"
 PIPELINE = "pipeline"
 AGENT = "agent"
 QUEUE = "queue"
+LIST = "list"
 
 PERSON_INTENTS = frozenset({PERSON, COMMAND})
-SYSTEM_INTENTS = frozenset({RESTORE, SCHEDULE, ROUTE, PIPELINE, AGENT, QUEUE})
+SYSTEM_INTENTS = frozenset({RESTORE, SCHEDULE, ROUTE, PIPELINE, AGENT, QUEUE, LIST})
 INTENTS = PERSON_INTENTS | SYSTEM_INTENTS
 
 #: How each intent is said on a row, a log line or a refusal record.
@@ -59,6 +62,7 @@ LABELS = {
     PIPELINE: "the pipeline",
     AGENT: "an agent",
     QUEUE: "a queued prompt",
+    LIST: "the rest of your list",
 }
 
 #: The launch gate's existing ``kind`` strings → their intent.
@@ -70,6 +74,7 @@ _BY_KIND = {
     "worker turn": AGENT,
     "flight": ROUTE,
     "schedule": SCHEDULE,
+    "new": LIST,
 }
 
 #: Words in a gate ``source`` that name the intent when the kind does not.
@@ -338,10 +343,14 @@ def _place_begin(request_id: str, now: float, meta: Optional[dict]):
                 return ("done", int(rec.get("status") or 202), rec.get("body"))
             if rec.get("state") == "cancelled":
                 return ("cancelled", 0, None)
-            if rec.get("boot") == _BOOT and now - float(rec.get("at") or 0) < (
-                RECEIPT_STALE_S
-            ):
+            if not _place_orphaned(rec, now):
                 return ("running", 0, None)
+            if _exists_here(str(rec.get("title") or "")):
+                # An earlier try made it before it failed: never a second.
+                title = str(rec.get("title"))
+                rec.update(at=now, state="done", status=202, body={"title": title})
+                _place_save(data)
+                return ("done", 202, {"title": title})
         m = meta or {}
         data[request_id] = {
             "at": now,
@@ -356,6 +365,11 @@ def _place_begin(request_id: str, now: float, meta: Optional[dict]):
 
 
 def _place_finish(request_id: str, status: int, body, now: float) -> None:
+    if int(status) >= 500:
+        # A server error proves nothing (the create may have made the
+        # session before it failed): kept, answered by whether it exists.
+        _place_drop(request_id)
+        return
     with _PLACE_LOCK:
         data = _place_load()
         rec = data.get(request_id)
@@ -382,18 +396,40 @@ def _place_finish(request_id: str, status: int, body, now: float) -> None:
 
 
 def _place_drop(request_id: str) -> None:
+    """The create raised, or its answer could not be kept. It may have made
+    the session before that, so the record is not forgotten: it is marked
+    as no longer running (``boot`` of no process), and is then answered by
+    whether its session exists here (an orphan, :func:`place_record`)."""
     with _PLACE_LOCK:
         data = _place_load()
         rec = data.get(request_id)
         if rec is not None and rec.get("state") == "running":
-            del data[request_id]
+            rec["boot"] = "ended"
             _place_save(data)
+
+
+def _place_orphaned(rec: dict, now: float) -> bool:
+    """A ``running`` record nothing is creating any more: its process ended
+    (a restart, an exception) or it has run past :data:`RECEIPT_STALE_S`."""
+    return rec.get("state") == "running" and (
+        rec.get("boot") != _BOOT or now - float(rec.get("at") or 0) >= RECEIPT_STALE_S
+    )
+
+
+def _exists_here(title: str) -> bool:
+    try:
+        from backend.web.core import placement_apply as _apply
+
+        return bool(title) and _apply._local_exists(title)
+    except Exception:  # noqa: BLE001
+        return False
 
 
 def place_record(request_id: str) -> Optional[dict]:
     """The record of a placement request here, or None (never seen). A
-    ``running`` record left by an earlier run of this server says
-    ``orphaned: true``: nothing is creating it any more."""
+    ``running`` record nothing is creating any more (an earlier run of this
+    server, a create that raised or answered 5xx, one past
+    :data:`RECEIPT_STALE_S`) says ``orphaned: true``."""
     if not is_place_id(request_id):
         return None
     with _PLACE_LOCK:
@@ -401,7 +437,7 @@ def place_record(request_id: str) -> Optional[dict]:
     if rec is None:
         return None
     rec = dict(rec)
-    rec["orphaned"] = rec.get("state") == "running" and rec.get("boot") != _BOOT
+    rec["orphaned"] = _place_orphaned(rec, _time.time())
     return rec
 
 
@@ -422,13 +458,9 @@ def place_cancel(
         rec = data.get(request_id)
         if rec is not None and rec.get("state") in ("done", "cancelled"):
             return dict(rec)
-        if (
-            rec is not None
-            and rec.get("state") == "running"
-            and rec.get("boot") == _BOOT
-            and now - float(rec.get("at") or 0) < RECEIPT_STALE_S
-        ):
-            return dict(rec)
+        if rec is not None and rec.get("state") == "running":
+            if not _place_orphaned(rec, now):
+                return dict(rec)
         new = {
             "at": now,
             "state": "cancelled",

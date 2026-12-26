@@ -34,6 +34,7 @@
  * a single pixel. Read them as "work card" / "work item".
  */
 
+import { askedAlready } from "./RowExtras";
 import { createContext, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { api } from "../../api/client";
 import type { Instance } from "../../api/types";
@@ -1050,7 +1051,7 @@ export type StartChoice = { plan?: string; depth?: string };
  * ticket only", then whatever else the row offers (Save as an idea, Skip).
  * `start` starts the row with a choice, through the row's own Start (its
  * busy state, its toast, its error card). */
-export type StartMenu = (start: (choice: StartChoice) => void) => MenuEntry[];
+export type StartMenu = (start: (choice: StartChoice) => void, more: { openOptions(): void }) => MenuEntry[];
 
 /** Start ▾'s ▾: a ui/Menu on the row's split button. */
 function StartMenuButton({
@@ -1678,6 +1679,12 @@ export function WorkItemRow({
                 setStartedTitle(newTitle);
                 setState("started");
               } catch (err) {
+                // Already asked on its own card ("Maya is on this · Start
+                // anyway", intake/RowExtras): no failure card on top of it.
+                if (askedAlready(err)) {
+                  setState("idle");
+                  return;
+                }
                 errorPop(
                   failPrefix + " — " + reference,
                   (err as Error).message || "error"
@@ -1722,7 +1729,7 @@ export function WorkItemRow({
               <span className="ik-split" role="group" aria-label={"Start " + reference}>
                 {button}
                 <StartMenuButton
-                  entries={() => startMenu((c) => void run(c))}
+                  entries={() => startMenu((c) => void run(c), { openOptions: () => setOptsOpen(true) })}
                   reference={reference}
                   disabled={state === "starting"}
                   quiet={canReopen || willAutoStart}

@@ -923,7 +923,9 @@ async def send(
             program = str(getattr(inst, "Program", "") or "")
             if program:
                 body["program"] = program
-            started_title, resp = await _send_session._create(dev, title, body, after)
+            started_title, resp = await _send_session._create_once(
+                dev, title, body, after, how="files"
+            )
             await _remote.refresh_instances(dev["key"])
             if resp.get("queued"):
                 caveats.append(

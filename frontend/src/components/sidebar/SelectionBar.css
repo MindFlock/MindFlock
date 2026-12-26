@@ -1,0 +1,129 @@
+/* The selection bar (SelectionBar.tsx; SPEC §5.2.1): in the middle of the
+   lower bar, one row of bar buttons. It takes the bar's own height, so
+   drawing it or taking it away moves nothing on the page. */
+
+.mf-selbar {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 2px;
+  height: 100%;
+  min-width: 0;
+}
+
+.mf-selbar-count {
+  flex: none;
+  margin-right: var(--s1);
+  padding: 0 var(--s1);
+  font-weight: 600;
+  white-space: nowrap;
+  color: var(--text);
+}
+
+/* A greyed verb: still focusable and still showing its tooltip (it says
+   why), but it does nothing. */
+.mf-selbar-btn.is-off {
+  color: var(--muted);
+  opacity: 0.55;
+  cursor: default;
+}
+.mf-selbar-btn.is-off:hover,
+.mf-selbar-btn.is-off:active {
+  background: transparent;
+}
+
+/* Move to ▾ is DeviceGroups' MoveManyButton: dressed as a bar button. */
+.mf-selbar-move > button {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: var(--s1);
+  height: var(--button-h-sm);
+  padding: 0 var(--s2);
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.mf-selbar-move > button:hover:not(:disabled) {
+  background: var(--hover);
+}
+.mf-selbar-move > button:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+.mf-selbar-move > button:disabled {
+  color: var(--muted);
+  opacity: 0.55;
+  cursor: default;
+}
+
+.mf-selbar-hint {
+  flex: none;
+  margin-left: var(--s2);
+  font-size: var(--fs-xs);
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+/* Message…: one line in the panel that hangs from the bar over the panes. */
+.mf-selbar-msg-row {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+}
+.mf-selbar-msg-field {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+/* Close's question: what it would lose, one line per session. */
+.mf-selbar-risks {
+  margin: 0 0 var(--s2);
+  padding-left: var(--s4);
+}
+.mf-selbar-risks li + li {
+  margin-top: 2px;
+}
+.mf-selbar-workers {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--s1);
+  font-size: var(--fs-sm);
+}
+
+/* Select ▾ in the sidebar head (SelectByState.tsx): words, so wider than
+   the head's square icon buttons. The head is a size container: below
+   300 px (the sidebar is 260 px by default and at its narrowest) Select is
+   its icon and chevron, with its name in the tooltip, so "Sessions 14" is
+   never cut. */
+#sidebar .sb-head {
+  container: sbhead / inline-size;
+}
+#sidebar .sb-head .sb-head-btn.sb-head-select {
+  width: auto;
+  gap: 2px;
+  padding: 0 var(--s1) 0 var(--s2);
+  font-size: var(--fs-sm);
+}
+#sidebar .sb-head-select-icon {
+  display: none;
+}
+#sidebar .sb-head-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+@container sbhead (max-width: 299px) {
+  #sidebar .sb-head .sb-head-btn.sb-head-select {
+    padding: 0 2px 0 var(--s1);
+  }
+  #sidebar .sb-head-select-label {
+    display: none;
+  }
+  #sidebar .sb-head-select-icon {
+    display: inline-block;
+  }
+}
