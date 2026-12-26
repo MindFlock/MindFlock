@@ -2,7 +2,7 @@
 
 > Not to be confused with the **person** ([people.md](people.md)): an auth
 > profile is which agent-CLI login a session runs under; the person is who
-> all of your devices belong to, stamped on sessions, claims and MindFlock's
+> all of your computers belong to, stamped on sessions, claims and MindFlock's
 > own commits.
 
 Run different sessions as different identities — a personal Claude
@@ -10,6 +10,28 @@ subscription next to a work one, or an OpenRouter key with its own model —
 without logging any CLI out. An **auth profile** names one identity; every
 session runs under exactly one (or under none, which is each CLI's own
 ambient login — the pre-feature behaviour, and still the default).
+
+## In short
+
+- **Add a second account:** Settings › **Accounts & limits** › **Add a second
+  Claude account** (or Codex). It signs in once, in its own folder. Your own
+  login is not touched.
+- **Pick the account** for one session with New's account chip, or the tile's
+  ⋯ › **Account**.
+- **When an account hits its limit** (a row on each agent's card, from two
+  accounts up):
+  - **Wait for reset:** its sessions wait, and say when the account resets.
+  - **Ask me:** one card in Needs you asks whether to switch.
+  - **Switch and continue:** the session carries on, with the same
+    conversation, on the next account with room.
+
+  A new pool starts on **Switch and continue**. A pool you already had in
+  0.24 starts on **Wait for reset**, so nothing switches until you choose it.
+- **Keep one account for sessions I start:** work that starts by itself
+  never uses that account.
+
+Rotation is for one person or team that pays for several plans. Do not use
+it to share one plan between people.
 
 ## The three kinds
 
@@ -399,10 +421,10 @@ when the switch changes.
   the other account's is kept beside it as `<id>.jsonl.kept-1`. Where both
   accounts read one folder it copies nothing. The account chip never calls
   it (see "Which profile a session runs under").
-- **To another device**, a moved Claude session's transcript (with its
+- **To another computer**, a moved Claude session's transcript (with its
   todos and file history) is placed under the config dir of the account its
   copy runs as there, the same keep-both rule applying (docs/placement.md,
-  "The conversation"). If that device signs in to a different Claude
+  "The conversation"). If that computer signs in to a different Claude
   account, it is the unproven case below.
 - **Windows:** a symlink there needs Developer Mode or an elevated shell, so
   a history folder is linked with a directory junction instead, which needs
@@ -504,7 +526,7 @@ and neither do the pools that name them.
 | `policy` | `in_order` takes the next account down the list; `spread` takes the one with the most room | `in_order` |
 | `reserve_id` | The account **kept for sessions you start**: automatic work never uses it. `""` keeps none | the last account, in a pool of 3 or more; none in a pool of 2 |
 | `early_pct` | New sessions start on the next account once the current one reaches this % of its 5-hour window (see "Which account a new session starts on") | `90` |
-| `on_limit` | When an account hits its limit: `switch` (switch and continue), `ask`, or `wait` for the reset (see "Switching at a limit") | `switch` for a new pool, `wait` for a pool you already had before this version (see "The default when an account hits its limit" below). What you set in the old machine-wide limit-swap option counts as your choice (`off` → `wait`, `ask` → `ask`, `auto` → `switch`) |
+| `on_limit` | When an account hits its limit: `switch` (switch and continue), `ask`, or `wait` for the reset (see "Switching at a limit") | `switch` for a new pool, `wait` for a pool you already had before this version (see "The default when an account hits its limit" below). What you set in the old limit-swap option of 0.24 (kept per computer) counts as your choice (`off` → `wait`, `ask` → `ask`, `auto` → `ask`: in 0.24 `auto` did nothing, so the update does not start switching by itself) |
 | `all_out` | When every account is out: `wait`, or `offer` another agent | `wait` |
 | `left_out` | Accounts **left out of rotation** | none |
 | `share_history` | The accounts share conversation history on this computer (see above). Kept per computer in `profile_home.json`, not in `settings.json`. Reads `true` only while sharing is really on; `share_history_state` says `on`, `off` or `pending` (an account's own history waits for your yes). Setting it `true` is that yes | `true` |
@@ -515,7 +537,7 @@ Nobody gets automatic switching they did not choose. `on_limit` resolves in
 this order:
 
 1. your choice (`PUT …/pools/{agent}` with `on_limit`), never rewritten;
-2. the old machine-wide limit-swap option, if you ever set it (also a choice);
+2. the old limit-swap option of 0.24, if you ever set it (also a choice);
 3. the default stamped on the pool, `new_pool_on_limit` in `settings.json`
    (`auth_profiles.set_pool` keeps it, a restart reads it). Every save of the
    accounts list looks at each pool with neither a choice nor a stamp; your
@@ -854,7 +876,7 @@ not carry the agent's API key. The file is removed when the session closes, and
 a session with no credentials writes none at all.
 
 This is not secrecy from root, or from anyone who can already read
-`settings.json`. It closes the case that mattered: on a shared machine, another
+`settings.json`. It closes the case that mattered: on a shared computer, another
 local account could read a key straight out of the process table.
 
 ## How it reaches the launch (for the curious)
@@ -1022,7 +1044,7 @@ A Claude session stopped at its limit no longer holds every idea: it only
 puts its own account in the "out" group. A session on another agent, or one
 whose agent isn't known, still holds them. The readings are read from files;
 the rule never fetches one and never touches a login. Without a pool (no
-Claude account known here) it reads the machine's cached reading as before.
+Claude account known here) it reads this computer's cached reading as before.
 
 **Scheduled runs** record the account they ran on and measure that
 account's meter (docs/web-api.md "Job usage"). A run that switched accounts
@@ -1069,7 +1091,7 @@ login.
   workspace launcher best-effort; the env half of a swap never needs it.
 - **Local models win.** If Settings → Local model is configured for the CLI a
   session runs, the local overlay takes the model flag and the profile's routing
-  flags drop out. A session kept on this machine cannot be pulled off it by an
+  flags drop out. A session kept on this computer cannot be pulled off it by an
   account pin; the profile's identity env still applies.
 - Removing an account that sessions are pinned to is refused (409) until you
   swap them off it, or confirm — otherwise they would come back on the CLI's own

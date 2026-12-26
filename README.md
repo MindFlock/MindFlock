@@ -52,14 +52,20 @@ irm https://raw.githubusercontent.com/MindFlock/MindFlock/main/install.ps1 | iex
 New here? [Your first session](docs/first-session.md) takes ten minutes, with
 the exact commands and what you should see at each step.
 
+> **Status.** The newest release is 0.24. MindFlock 1.0, which this page and
+> the docs describe, is not released yet. Updating from 0.24? Read
+> [Moving to 1.0](docs/moving-to-1.0.md): what moved, what never turns on by
+> itself, and how to go back.
+
 <div align="center">
 
 ![MindFlock demo — the Overview: tickets from Jira, Linear and Shortcut in the Incoming work lane, then a newly assigned Jira issue starting its own session and route with nothing typed, beside five other ticket-born routes in different states](docs/demo.gif)
 
 <sub>A Jira issue assigned to you becomes its own session — git worktree, seeded
 agent and a route to merge — with nothing typed, next to five others that arrived
-the same way. A recording of the shipped app; the tickets, repo, diffs and terminal
-output are sample data.</sub>
+the same way. Recorded on 0.24, where the Canvas was called the Overview; a 1.0
+recording comes later. The tickets, repo, diffs and terminal output are sample
+data.</sub>
 
 </div>
 
@@ -67,8 +73,10 @@ output are sample data.</sub>
 
 **MindFlock runs AI agents for you, several at once, side by side.** Each
 **session** is one agent on one task, on its own branch (its own copy of the
-code). Its **route** is the steps the work goes through until it is merged. You come in where a person is needed: read the
-diff, say yes.
+code). Its **route** is the steps the work goes through until it is merged.
+You come in where a person is needed: everything that waits on you is in one
+list, **Needs you**, one card at a time, and every button says what it will
+do.
 
 ### 🎫 Your ticket queue becomes a PR queue
 
@@ -81,16 +89,22 @@ merged until you click it.
 
 ### 🖥️ A fleet you steer from the desktop, a browser, your phone or your voice
 
-The same sessions show up as live terminals in the **Terminals**, as routes on the
-**Overview** with everything that **needs you** on top, on the phone page at `/m`
-over your own tailnet, and answer when you talk to them.
-→ [Web UI](docs/web-ui.md#two-views-terminals-and-overview) · [phone](docs/web-ui.md#mobile-ui-m) · [voice](docs/voice-assistant.md)
+The same sessions show up as live terminals in **Terminals**, as routes on
+**Routes › Canvas**, as cards in **Needs you**, on the phone page at `/m` over
+your own tailnet, and answer when you talk to them. One box at the top,
+**Dispatch**, takes a task or several, or a message for a running session.
+An **iPhone app** shows the same phone page. It is not on the App Store yet,
+and its notifications (which you could answer from the Lock Screen) need a
+push relay that is not running yet.
+→ [Web UI](docs/web-ui.md) · [phone](docs/web-ui.md#mobile-ui-m) · [iPhone app](docs/iphone.md) · [voice](docs/voice-assistant.md)
 
 ### 🛤️ Routes: every piece of work has a way to merge
 
 A route is the row of stops work goes through — the agent, checks, **Verify**,
-a **Wait for me** stop, the PR — and **Goes as far as** sets how far it goes by
-itself, from *Agent only* to *Merge when green*.
+a **Wait for me** stop, the PR. Pick one when you start a session, or put a
+running session on one. The short ones go from *Just the agent* to *Merge when
+green*; **Routes › Running by itself** lists everything that runs without you,
+with a Stop on each.
 → [Routes](docs/flights.md) · [the words](docs/vocabulary.md)
 
 ### 🤝 Agents that work together
@@ -144,8 +158,14 @@ agent CLI still talks to its own vendor, unless you point it at a local model.
   or sign-in failure the moment a turn ends on one. [→](docs/providers.md#claudes-own-reports-stopfailure-and-the-statusline-feed)
 - **Notifications and phone push** — desktop popups and optional
   [ntfy](https://ntfy.sh) pushes deep-linked to the session. [→](docs/reference/usage.md#notifications--phone-push-ntfy)
-- **Your computers** — join your own computers with a 6-digit code; settings
-  follow you, and New gets a *Runs on* picker. [→](docs/devices.md)
+- **Your computers** — join your own computers with a code; settings follow
+  you, New picks which computer runs a session, and **Move to ›** moves one.
+  When this computer runs short of memory or CPU, MindFlock eases it by
+  itself, gentlest first: new starts wait, idle sessions sleep, and only if
+  you allow it, sessions move to another computer. [→](docs/devices.md) ·
+  [placement](docs/placement.md)
+- **Reports** — how the work and each project are doing: merges, work sent
+  back, usage, and what agents couldn't do. [→](docs/web-ui.md#reports)
 - **Peer links** — pair with another MindFlock user through a sandboxed
   shared folder. [→](docs/peer-link.md)
 - **Team runs** — several tickets or task lines at once, each carried as far
@@ -157,7 +177,9 @@ agent CLI still talks to its own vendor, unless you point it at a local model.
 - **Follow-ups** — a change plus the question to check about it later. [→](docs/followups.md)
 - **Several logins per CLI** — pick which account a session runs under; a
   second account shares your own skills, settings and MCP servers, never
-  your login. [→](docs/accounts.md#a-second-account-feels-like-the-first)
+  your login. When one account hits its limit, its sessions wait for the
+  reset, or carry on under another of your accounts if you choose that.
+  [→](docs/accounts.md#a-second-account-feels-like-the-first)
 - **The `mindflock` CLI** — `new`, `ls`, `attach`, `msg`, `close`, … drive
   the same sessions as the app. [→](docs/cli.md)
 - **Extensions** — shell hooks, an event WebSocket, Python addons, and
@@ -193,11 +215,12 @@ method: [results.md](docs/reference/results.md).
 - **Not an editor.** Keep yours — `mindflock open <title>` opens a session's
   folder in it. MindFlock is where you start, watch, review and ship the work.
 - **Not hands-off by default.** It never commits, pushes, opens or merges a PR
-  by itself unless you set **Goes as far as**, per session or per team run.
+  by itself unless you put the session on a route that does, or click a
+  button that says so.
 
 How it compares with cloud ticket-to-PR tools and other local orchestrators:
-[comparison.md](docs/reference/comparison.md). Moving over from Conductor
-or Claude Squad: [coming-from.md](docs/coming-from.md).
+[comparison.md](docs/reference/comparison.md). Moving over from another
+tool: [coming-from.md](docs/coming-from.md).
 
 ## Install, requirements, docs
 

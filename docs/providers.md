@@ -7,6 +7,14 @@ how to read its token usage. The engine's `Instance.Start` and the web server's
 terminal restarts both resolve a provider from the session's program string and
 drive it through this one interface, so launch behavior can't drift between them.
 
+**Keys new in 1.0.** A provider TOML from 0.24 still loads unchanged. 1.0 adds
+five optional keys: `[provider] label` and `logo`
+([Name and logo](#name-and-logo-label-logo)), and `[peer] seed_keep`,
+`seed_expiry` and `login_fix` ([Peer shared
+sessions](#peer-shared-sessions-sandbox_profile-peer_mcp_args)). No key was
+removed or renamed (compare `docs/schemas/provider.schema.json` with the one
+in `v0.24.0`).
+
 ## Resolution
 
 `providers.resolve(program)` returns the first registered provider whose
@@ -69,7 +77,7 @@ displayed/preselected one can differ — see [web-api.md](web-api.md).
 ## The default: `claude`
 
 **Which agent is the default.** `coding_cli.default_provider` when someone
-chose one (Settings → Agents, or the **Your agent** picker in Setup step ①,
+chose one (Settings → Agents, or the first-run card's **Who does the work?**,
 `POST /api/setup/agent`, which — unlike Settings — accepts an agent that is
 not installed yet as long as MindFlock can install it). Otherwise `claude` —
 unless `claude` is not installed and another agent is, in which case the
@@ -287,7 +295,7 @@ restarts the whole ticket in a fresh thread).
 
 ## Local models (`local_models.py`)
 
-Runs a session against a model served on this machine: no subscription, no API
+Runs a session against a model served on this computer: no subscription, no API
 key, and nothing typed or edited leaves the box. It is a **runtime overlay**, not
 a provider — a local model is a property of where the CLI points, not of which
 CLI it is — so the registry is untouched and user TOML providers keep working.
@@ -554,7 +562,7 @@ picks them up and the CLI never asks to edit the project's `.gitignore`.
 
 ### Name and logo (`label`, `logo`)
 
-`[provider] label` is the agent's name as people read it ("Codex", "Gemini
+*New in 1.0.* `[provider] label` is the agent's name as people read it ("Codex", "Gemini
 CLI"): one line, at most 40 characters. Without it the UI shows the
 provider's `name`, capitalised. `[provider] logo` names the vendor's own logo,
 a bare `.svg` or `.png` file name in `frontend/public/agents/` (served at
@@ -903,7 +911,7 @@ publishes each CLI's real rungs so the picker can disable the control, and
 `codex`'s `minimal` is deliberately off the ladder (the API refuses it while
 codex's default web_search tool is on).
 
-Requests come from the per-item **Effort** picker on the Incoming work (formerly Intake) work rows; the
+Requests come from the per-item **Effort** picker on the rows of Incoming › Arrived; the
 resolved flags become the session's launch args, so a relaunch or a
 reboot-resume keeps the effort.
 
@@ -1020,6 +1028,7 @@ they name and refuses the launch, with `login_fix`, when no login is left
 copied in"). `seed_expiry = ["auth.json", "expires"]` also refuses a kept
 access token with under 10 minutes left. Prefer an attach that keeps other MCP
 servers — the user's, or one planted in the shared folder — from loading.
+`seed_keep`, `seed_expiry` and `login_fix` are new in 1.0.
 
 ### Reading a dialog (`parse_dialog`)
 
@@ -1522,7 +1531,7 @@ records — `loggedInUsers` / `lastLoggedInUser` in `$COPILOT_HOME/config.json`
 (`CopilotProvider.auth_evidence`). Not the file's existence: Copilot writes
 `config.json` (`{"firstLaunchAt": …}`) on its very first run, signed in or
 not. Sign in runs `copilot login` in the in-app terminal (its browser flow
-with a loopback callback on this machine; a keychain-less Linux asks to
+with a loopback callback on this computer; a keychain-less Linux asks to
 store the token in plain text).
 
 Settings → **Custom agents** (key `providers`) shows one row per registered
@@ -1534,9 +1543,9 @@ CLI that declares no login step, *can't check* for one that keeps its token
 where MindFlock never looks), and ONE next action — **Install** → **Sign in**
 (the CLI's login in an in-app terminal) → **Test** — then where it runs from,
 and a **Binary path** field for EVERY provider — built-ins included — that
-writes this device's `coding_cli.binary_paths[name]` (cleared when emptied;
-`PUT /api/providers/{name}/binary-path`). That field is device-local and never
-synced (`settings_sync.LOCAL`): a path is about this machine, and it is how a
+writes this computer's `coding_cli.binary_paths[name]` (cleared when emptied;
+`PUT /api/providers/{name}/binary-path`). That field is kept per computer and never
+synced (`settings_sync.LOCAL`): a path is about this computer, and it is how a
 claude or codex off PATH gets fixed without an env var or a hand edit of
 settings.json (`MINDFLOCK_PROVIDER_BIN_<NAME>` still wins; the row says so).
 A custom TOML that failed to parse or validate is a red row naming the file
@@ -1600,7 +1609,7 @@ in to your agent* step, Connections, Agents, Custom agents) and the doctor row
 offer **Sign in**, which opens `WS /api/providers/{name}/login-terminal`
 (`web/core/provider_login.py` — tmux, or a plain PTY when tmux is missing) in
 a window; closing it calls `POST …/login-close` and re-runs whatever reported
-the missing login. Settings → Accounts has the same button per `account`
+the missing login. Settings → Accounts & limits has the same button per `account`
 profile, with `?profile=<id>` so the login lands in that account's own config
 dir (see [accounts.md](accounts.md)). This reverses an earlier decision to
 leave sign-in to each CLI's first session: sign-in was the last onboarding
@@ -1609,7 +1618,7 @@ every provider some setting points at — the Assistant's, the ticket pipeline's
 default and each ticket source's agent, PR review's and issue handling's, and
 the per-repo overrides — one `agent-auth-<name>` row each
 (`doctor.referenced_agents()`), so a codex-reviewed repo on a claude-default
-machine learns codex is logged out before its first dead review session.
+computer learns codex is logged out before its first dead review session.
 `doctor --fix` runs each row's login in turn, and for a bare program
 (`claude`) first says how to get back (`/exit`). The `[connect]` table's
 `auth_files`, `auth_env`, and `login_command` keys configure these for a
@@ -1643,8 +1652,8 @@ API: `price_per_token(model)`, `context_window(model)`, `estimate_cost(tok, mode
 
 Which agents get a tab in the overall usage panel: those whose provider opts in
 (`usage_panel_visible`: the bundled claude/codex/antigravity/aider, or a TOML's
-`[usage] visible = true`) **and** that this machine has: the default agent, a
-CLI that is installed, or one with usage on record. On a Codex-only machine
+`[usage] visible = true`) **and** that this computer has: the default agent, a
+CLI that is installed, or one with usage on record. On a Codex-only computer
 there is no zero "Claude" tab, which as a windowed plan would also have turned
 the whole panel's wording to plan mode.
 

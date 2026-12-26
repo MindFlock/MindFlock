@@ -2,26 +2,292 @@
 
 **MindFlock runs AI agents for you, several at once, side by side.** Each
 **session** is one agent on one task, on its own branch (its own copy of the
-code). Its **route** is the steps the work goes through until it is merged — the agent, its checks, your OK, the pull request (PR). The
-**Overview** shows every route at once, and what **needs you**.
+code). Its **route** is the steps the work goes through until it is merged:
+the agent, its checks, your OK, the pull request (PR). Everything that waits
+on you is in one list, **Needs you**.
 
-The main area has two views of the same sessions (Ctrl+Y switches):
+The first part of this page is a short tour of MindFlock 1.0 for a person
+using it. The rest is the [reference](#reference-how-each-screen-is-built):
+how each screen is built, for developers and tests. Updating from 0.24? Read
+[Moving to 1.0](moving-to-1.0.md) first. The words follow
+[vocabulary.md](vocabulary.md).
 
-- **Overview** — air traffic control for your agents: every piece of work in
-  flight, the route it's cleared to fly, and the ones that need you.
-- **Terminals** — inside the work: your sessions side by side, talk to the agents.
+## The window
 
-A third view, **Decisions** (Alt+J, the top bar's **Needs you**), is the one
-place for everything waiting on you — as cards, one at a time (approve,
-reject or steer each), or as a list — and your own list beside it (see
-[Decisions](#decisions-what-waits-on-you-in-one-place)).
+The window has three bars and a sidebar.
 
-A first launch says exactly this: the welcome card (the picture above plus a
-three-part sketch, session → route → Needs you), then three coach marks over
-the Get set up checklist. An empty Overview (formerly the Sky) and an empty Terminals (formerly the Grid) each say what the
-view is for, with **New session** (and, on the Overview, **Connect a source in
-Incoming work**); Settings → General → Help → **How MindFlock works** shows the
-picture again. As built: `docs/vision/firstrun.md`.
+- **The upper bar** is for doing things. From the left: the MindFlock logo
+  (it opens What's new), the sidebar button (Ctrl+B), **+ New** (Alt+N), the
+  **top box** in the middle (with the microphone at its end), the bell,
+  **⋯ More**, **Help** (?) and **Settings** (the gear, Ctrl+,).
+- **The lower bar** says where you are: **Incoming › Routes › Needs you**, then
+  **Terminals ▾** and **Reports**. The open view's own tabs sit in the middle
+  of this bar. **About this page**, at the right end, explains the screen you
+  are on.
+- **The bottom bar** says what is true right now. At the left: the branch,
+  route and ports of the session you are on. At the right: how many sessions
+  are working, your computers, and your usage. It has no colour except an
+  amber dot when memory is tight or usage is at 80% or more.
+- **The sidebar** lists your sessions, grouped by computer. Each row has a
+  status icon, the name and one line about what it is doing. Rest the pointer
+  on a row for a moment and a card opens with the rest: checks, ports, a
+  background job, and so on. Right-click a row for its menu. Ctrl+click or
+  Shift+click selects several; a bar with actions for all of them appears.
+  The foot of the sidebar has **Finish setting up**, ⚙ **Customize**,
+  **Favorites** and **Recently closed** (Ctrl+Shift+T reopens the last one).
+
+The status icon's tooltip is the state's word: **Working**, **Asks you**,
+**Paused**, **Review it**, **Failed**, **Agent closed**, **Waits**, **Idle**,
+**Asleep**, **Landed** or **Moving**.
+
+## Terminals and a session's tile
+
+**Terminals** shows your sessions side by side, each in a **tile** (also
+called a pane). Terminals ▾ in the lower bar sets how many are on screen:
+**Auto** shows up to 4 (the session you are in and the ones that have waited
+on you longest), or pick 1, 2, 3, 4, 6 or 9. The rest keep running, and the
+sidebar lists them all. Ctrl+Y cycles Terminals → Routes → Needs you.
+
+A tile has:
+
+- **Its head:** the name, the branch, and tabs: the agent's terminal, **Shell**,
+  **Diff**, and **Route** when it is on one. Its **⋯** menu holds **Route**,
+  **Git** (Commit…, Push, Open pull request…), **Verify**, **Account**,
+  **Move to**, **Workers**, **More** and **Close session…**.
+- **Its status line:** one sentence about what the agent is doing. When it
+  waits for you, the card is right there, with its two buttons. When it is on
+  a route, a short line shows the route and the stop it is at.
+- **The terminal itself:** the agent's own terminal. Type to the agent as
+  you would in a shell.
+
+## Needs you
+
+**Needs you** (Alt+J) is one list of everything that waits on you, in four
+groups: **Waiting on you**, **Stopped or failing**, **To check** and **From
+your list**. The lower bar's count is that list's count.
+
+- **One at a time** shows one card. **List** shows them all.
+- Every card has two buttons, and each says what it will do: "Sure, just this
+  once · Runs this one command". **Y** presses the main button and **N** the
+  other one. **J** is **Not now** and **K** goes back one card. **S** is
+  **Tell it something…**, and **Z** undoes your last answer while that is
+  still possible.
+- Y never presses a button that pushes, opens a PR or merges. Click that one.
+  On a card with no failed check, the button shows ⇧Y and Shift+Y presses it.
+- A card can show up in the corner of any view. **Alt+A** goes to it, so its
+  keys answer.
+- **Your answers** lists what you answered.
+
+The words on the buttons have three sets: **Plain** (the 0.24 words),
+**Friendly** (the default) and **Casual**. Pick one in Settings › General ›
+Card buttons. The line under each button stays plain in every set.
+
+## Starting work: New and the top box
+
+**+ New** (Alt+N) opens one box. Say what you want done and press Enter: it
+starts a session on its own branch.
+
+- Shift+Enter adds a line. **Several lines start several sessions**, one per
+  line.
+- **@name** at the front sends the text to a session that is already running.
+- The chips under the box pick the **agent**, the **account**, a **saved
+  setup**, the **project folder** and the **computer** (**Auto** picks one and
+  says why in its tooltip).
+- The **Route** row picks what happens after the agent is done. **Just the
+  agent** means nothing happens after it. See [Routes](flights.md).
+- **More options** opens the full form: the model, the name, the base branch,
+  launch flags, Plan first, workers.
+
+**The top box** in the middle of the upper bar (Ctrl+Space, Ctrl+P, `/` or
+Alt+P; ⌘K on a Mac) does two jobs. Type a session's name, a command or a
+setting's name to find it. Or type work for your agents and press Enter: it
+is split into pieces and each piece goes where it fits. Tab changes where it
+goes: to a running session, as new sessions, as an idea for later, or on a
+schedule. In the docs and in Settings this is called **Dispatch**.
+Ctrl+Shift+Space opens Dispatch as a panel at the side, with everything you
+have sent.
+
+## Incoming
+
+**Incoming** (Alt+I) is work that arrives by itself, and what starts on a
+timer. It has two tabs:
+
+- **Arrived:** **Tickets** (Jira, Linear, Shortcut, Asana), **Pull requests**,
+  **Issues** and **Epics**. **+ Add source** connects one. **Auto-start…**
+  sets what starts by itself. Each row has **Start ▾**, with a route for just
+  that one.
+- **Scheduled** (Alt+S): your schedules, with the next run, the last result
+  and what a run usually costs. Each row's **Run now ▾** has Pause, Edit and
+  Skip next.
+
+## Your list
+
+**Needs you › Your list** (Alt+T) holds chores for you, not for agents:
+
+- **Your list:** your to-dos, and the manual steps agents add. **Watching**
+  holds follow-ups: something you changed, and the question to check about it
+  later.
+- **Couldn't do:** what an agent said it could not do, and why.
+- **Left over:** finished sessions that are still open, so you can close the
+  safe ones.
+- **Ideas:** things you might want built some day. An idea waits until you
+  start it. **Start ideas by themselves when usage is low** is off unless you
+  turn it on.
+
+## Routes
+
+**Routes** (Alt+R) has three tabs:
+
+- **Saved:** your routes and the built-in ones, each as a list of stops you
+  can edit.
+- **Running by itself:** everything that works or starts without you, on all
+  your computers, with a **Stop** (or **End route**) on each and **Stop all**.
+- **Canvas:** every session drawn with its route.
+
+[flights.md](flights.md) is the guide: put a session on a route, answer a
+stop, run it again, save it, schedule it.
+
+## Reports
+
+**Reports** shows how the work and each project are doing, counted across
+your computers and kept for 180 days. Its tabs: **Projects**, **Work**,
+**Sent back**, **Usage** and **Couldn't do**. **Export** saves them.
+Checks, pull requests and merges come from GitHub when it is connected.
+
+## Settings
+
+Settings (Ctrl+,) is a page. **Search settings** (Ctrl+F) finds any setting by
+its name. **Changed from default** lists what you changed. The sections:
+
+| Group | Sections |
+|---|---|
+| You | General · Appearance · Notifications · Voice · Keyboard |
+| Agents | Agents · Accounts & limits · Agent teams |
+| Work | New work · Routes & checks · Projects & git · Disk cleanup |
+| Computers & people | Your computers · Your phone · People · Access & security |
+| MindFlock | Health · Updates · Extensions · Experimental |
+
+Each project you use gets its own page under the sections. A setting that is
+saved per browser, or for all your computers, says so in a small tag beside
+its name. Rarely needed rows sit under each card's **More options**.
+**Experimental** holds what is advanced, rarely needed or unfinished.
+
+From a terminal: `mindflock settings get|set|list|reset <id>`.
+
+## Your computers, and moving a session
+
+The bottom bar's computers item ("ethans-laptop +1") opens a list of your
+computers, each with its memory and CPU, and whether it **takes sessions
+when another runs short**. Below the list: **This computer**, **Add a
+computer…** and **Your phone…**. A computer takes sessions only after you say
+so: Needs you asks once for each computer you link, and Settings › Your
+computers › When this computer runs short › **Move them to** changes it.
+
+- **Add a computer:** it shows one code. On the other computer, run
+  `mindflock join CODE`. Settings › Your computers has the same, and more.
+- **Start on another computer:** New's computer chip. **Auto** picks the one
+  that fits and says why.
+- **Move a running session:** Tile ⋯ › **Move to ›** a computer, or drag its
+  row onto a computer in the sidebar. It goes at its next pause, between
+  turns: its row says "To mac-mini at its next pause · Cancel". Its branch and its
+  uncommitted changes travel with it; files that look like secrets (`.env`,
+  keys) stay here. Settings › Your computers › **What
+  moved, and why** has **Bring back** on each move. **Never move this one**,
+  at the foot of the Move to menu, pins a session where it is.
+- From a terminal, `mindflock send NAME COMPUTER` is the older way: it starts
+  a new session there on the pushed branch, from committed work only
+  ([devices.md](devices.md#moving-work-between-your-computers)).
+
+A session on a route moves only when its route is not at a running stop.
+Pause the route first (Tile ⋯ › Route › Pause the route).
+
+## When memory or CPU is tight
+
+When this computer runs short, the bottom bar shows **● Memory tight** or
+**● CPU busy**. Click it for **This computer**: what uses memory and CPU, and
+what MindFlock did about it. **Details** shows the last hour.
+
+MindFlock eases it by itself, gentlest first (Settings › Your computers ›
+**When this computer runs short**):
+
+1. **New starts wait.** Always on. A session that waits says so, with **Start
+   anyway**.
+2. **Put idle sessions to sleep.** A sleeping session wakes on your next
+   message.
+3. **Move sessions to another computer:** **Automatically**, **Ask me** or
+   **Never**. Only to a computer you switched on to take sessions. Sessions
+   you pinned never move by themselves.
+4. **Pause new turns.** Always on, the last step.
+
+**What moved, and why** lists every move. After it eases, the item says
+"Eased · 1 moved" for 10 minutes. The details are in
+[placement.md](placement.md).
+
+## The phone page and the iPhone app
+
+Open `/m` on your phone (Settings › Your phone shows a code to scan). Home
+shows how many sessions need you, with **Go through them**, then Working,
+Waiting to start and Quiet. The box at the bottom works like the top box. A
+session opens on its **Terminal**; **Reader** shows the conversation as text;
+**Shell** and **Diff** are there too. The phone's ⋯ › Experimental ›
+**Classic layout** brings back the 0.24 page.
+
+The **iPhone app** shows the same page, with a scanner, a sign-in of its own
+and Face ID. It is not on the App Store yet. Its notifications need a push
+relay that is not running yet. See [iphone.md](iphone.md).
+
+## Keys
+
+| Key | Does |
+|---|---|
+| Ctrl+Space, Ctrl+P, `/` (⌘K on a Mac) | The top box |
+| Alt+N | New |
+| Alt+J | Needs you |
+| Alt+R | Routes |
+| Alt+I | Incoming |
+| Alt+S | Incoming › Scheduled |
+| Alt+T | Your list |
+| Alt+A | The card in the corner |
+| Ctrl+Y | Cycle Terminals → Routes → Needs you |
+| Y / N / J / K / S / Z on a card | Yes · No · Not now · Back · Tell it something · Undo |
+| Ctrl+K then a letter | Commit (C), push (P), open a PR (R) and more |
+| Ctrl+Shift+L | Light or dark theme |
+| Ctrl+/ | Every shortcut; change them in Settings › Keyboard |
+
+## Reference: how each screen is built
+
+Everything from here on is the reference: how each screen behaves, with the
+files and API calls behind it.
+
+## Vocabulary
+
+Many sections below were written before 1.0 and use the names of their day.
+Read them with this key:
+
+| Older sections say | 1.0 says |
+|---|---|
+| the Overview, the Sky | Routes › Canvas |
+| Decisions, the deck | Needs you (One at a time) |
+| the Router, the command palette, the session finder | the top box (Dispatch) |
+| Intake, Incoming work | Incoming (Arrived · Scheduled) |
+| Schedule, templates | Incoming › Scheduled; saved setups in New |
+| To-do | Your list |
+| Goes as far as, Fast-track, Agent only | a route; Just the agent |
+| chain, flyway, plan | a saved route |
+| flight, line | a route |
+| perch | a Wait for me stop |
+| Retry | Run it again |
+| the top bar | the upper bar and the lower bar |
+| the status bar, gauges, pills | the bottom bar and its items |
+| device, machine | computer |
+| Asks permission, Question, Your turn | Asks you |
+| Step failed | Failed |
+| Ready to check | Review it |
+| Awaiting task | Idle |
+
+Internal names keep the old words: `/api/flights/*`, `/api/decisions`,
+`#flyways`, `/api/hooks/flyway/`, the `autopilot` and `lane` keys, and many
+file names.
 
 The frontend is a React + TypeScript app. Source lives in `frontend/` (Vite;
 `npm run dev` proxies to the FastAPI server, `npm run build` emits committed,
@@ -32,107 +298,14 @@ unminified `app.js` / `style.css` / `index.html` into
 `frontend/README.md` and `backend/web/static/README.md` for the layout
 and the contracts to preserve.
 
-## Vocabulary
-
-One word per thing, everywhere a person reads it — the web UI, the phone page,
-CLI output, MCP tool descriptions and these docs. **The binding list is
-[`docs/vocabulary.md`](vocabulary.md)**; the short form is below. API paths,
-JSON and settings keys, event names and MCP tool names keep their older names
-(`/api/instances`, `/api/flights/*`, `autopilot`, `lane`, `set_autopilot`).
-
-| Thing | Word |
-|---|---|
-| One agent working in one folder/branch (a worktree + an agent CLI) | **session** |
-| The coding CLI working in a session (Claude, Codex, …) | **agent** |
-| Assistant, log tail and extension rows on the rail | **window** |
-| The row of stops a piece of work goes through | **route** (the pane tab that shows it is **Route**; cancelling it is **Stop the route**) |
-| One box on a route, every kind | **stop** (a stop with stops inside is a **group**) |
-| A route kept on the shelf to reuse | **saved route** (what starts it: **Starts:** By hand / Ticket / Schedule / …) |
-| Start a route or a template now | **Run** / **Run now** |
-| A person holds the route where it is | **Pause** / **Paused** / **Carry on** |
-| A stop failed and the route waits for Retry / Skip / Ask agent to fix | **Step failed** |
-| A stop the route pauses before, set by a person | **halt point** (**Add halt point** / **Remove halt point**) |
-| How far a session's work goes by itself (Agent only / Commit / Push / Open PR / Merge when green) | **Goes as far as** |
-| The session's agent checking its own work, step by step | **Verify** (its **steps**; Verifying · Needs you · Verified · Verify failed · Verify blocked) |
-| Several sessions started together and shipped by MindFlock | **team run** |
-| The git steps | **Commit**, **Push**, **Open PR**, **Merge** (an existing PR's link is **View PR ↗**) |
-| Leaving a session | **Close** (keeps the worktree), **Delete** (removes it) |
-| Stopped until the person acts — the one thing every "need you" count counts (`lib/needsYou.ts`) | **Needs you**; its chip says why: **Asks permission** (a tool-approval prompt), **Question** (asked in words), **Your turn** (a route stop waiting on you), **Paused** (a route paused before a step), **Step failed** (red). **Agent closed** (red, remedy **Restart**) is not "needs you" |
-| The stop kind that waits for you | **Wait for me** |
-| The stop that waits for CI | **CI checks** |
-| Sessions a session starts | **workers** ("Let it split into up to N workers") |
-| Where work arrives by itself (tickets, PRs, issues) | **Incoming work** — each **source** says which route its items take |
-| Sessions and saved routes that start on a timer | **Schedule** |
-| The shared place for files and text every session can use | **Shared files** (first called the Hub) — what is in it is an **item**; `file:k7m2` is its **code** (an old `hub:k7m2` still works) |
-| The strip of work that landed | **Finished** / **Merged today** |
-
-Older sections below may still say *chain* (a route), *flyway* or *plan* (a
-saved route), *flight* (a route running on a session), *perch* (a Wait for me
-stop), *Fast-track* (Goes as far as) or *pieces* (workers); the UI copy no
-longer does.
-Internal names keep them: `/api/flights/*`, the `#flyways` deep link and the hook
-URL `/api/hooks/flyway/`.
-
 ## One need-you count
 
-Every number labelled "need you" — the top bar's **Needs you** badge, the bell's
-*N need you → Decisions* line, the Overview toggle, the rail's computer and group
-headers, Decisions' Needs you tab and its list's Needs you group, `Ctrl+K N`'s
-*2 of 6 that need you*, the phone's — is `lib/needsYou.ts`'s `needsYouCount`
-(through `lib/waiting`'s one list), so they are the same number, and every
-list of them is in the same order (`byUrgency`). Something
-counts when it is **stopped until you act**: a permission prompt (**Asks permission**) or a
-**Question**, an approval or a plan waiting for Go, a route stop waiting on
-you (**Your turn**), a route **Paused** before a step at its halt point, or a
-**Step failed** route. Each session — on this computer or another, a worker of an
-orchestrator alike — or sessionless route counts once. An **Agent closed** session
-does not: its chip is red and its remedy is **Restart**. Failing checks, a
-failed setup and work ready to check stay on their session's chip.
-
-The chip words and their tones are one table, the phone's too
-(`lib/stateWords.ts`; colours in `styles/tones.css`):
-
-| State | Chip | Tone |
-|---|---|---|
-| tool-approval prompt | Asks permission | attention (yellow) |
-| question in words | Question | attention |
-| route stop waiting on you | Your turn | attention |
-| route paused before a step | Paused | attention |
-| halted or failed | Step failed | failed (red) |
-| crashed or not running | Agent closed | failed |
-| working | Working | working (green) |
-| idle | Awaiting task | quiet |
-| finished, unreviewed | Ready to check | quiet |
-
-Each chip is one or two words. Five of them were chosen in the usability
-study's per-word follow-up (a simulated A/B, 20 personas, each word tried in
-the full set): **Step failed** (was Halted) and **Agent closed** (was
-Offline) were clear wins. **Asks permission** (was Permission) and
-**Awaiting task** (was Idle) scored best in every group. **Your turn** (was
-Your step) was within noise: non-programmers preferred it, programmers did not.
-The ask pop-up's own heading still says *Permission* (Plan approval ·
-Permission · Question).
-
-**Where Agent closed and Ready to check come from.** *Agent closed* is the row's
-`activity: "offline"` (or `held_offline`): the server reads it the moment the
-agent's process is known to have ended — the launch wrapper's exit marker,
-a pane the agent quit to leaving only a shell behind (the provisioned
-launcher's `bash -i`), or its tmux session gone with that exit marker on
-record — never *Idle* first. A crash during the server's run is held at
-once, even one no tick saw live, so an open pane can't relaunch it into a
-crash loop. The chip says **Agent closed** and nothing more; **Restart** is the
-button (on a pane left to a shell, Restart closes that shell and starts the
-agent again). *Ready to check* is an idle row whose `ready_to_check`
-(`{card, since}`, `backend/web/core/ready_to_check.py`) names an open check
-card — the cards Decisions' *Ready to check* lists and "N to check" counts. It
-replaces the git stage's old **Committed** chip: an idle committed branch
-without a card reads **Awaiting task**, with *Committed* in the tooltip.
-
-Every need-you count badge wears the attention fill (`.mf-count-need-you`),
-a halted route included: the count is one idea.
-Every need-you count badge wears the attention count fill
-(`.mf-count-need-you`, a bright amber in both themes), a halted route
-included: the count is one idea.
+Every number that says what needs you is the server's count
+(`GET /api/decisions`, backend `core/needs_you`), read through
+`lib/oneList.ts`: the lower bar's tab, the bell's first line, the Needs you
+head and its groups, the phone. An answer given in this window takes its card
+off the numbers at once, until the server's list catches up. The state words
+and their icons come from one table, `frontend/src/words/words.json`.
 
 ## Design system
 
@@ -223,7 +396,7 @@ sidebar hidden switches with `Ctrl+Y` or the palette), **Incoming work**
 [Decisions](#decisions-what-waits-on-you-in-one-place); your own list is in
 there too, as Decisions' **Your list** tab, and the tooltip says so —
 *Needs you — what is waiting on you, and your own list: …*), **Schedule**
-(`Alt+S`; see [Schedule](#schedule)) and **Settings** — and ends in a
+(`Alt+S`; see [Schedule](#incoming)) and **Settings** — and ends in a
 monochrome magnifier icon (`#palette-btn`, *Find a session*) that opens the
 same session finder as the rail's **Find a session** box and `/` — every
 command is still one `Ctrl+P` / `⌘P` away in the command palette (below); the
@@ -5135,7 +5308,7 @@ also moves to the form; a template with no task takes the sentence); the Name
 is left empty so the session is named from its task. **▶** starts a new
 session from it now (`POST /api/templates/{name}/run`, greyed with the reason
 when it has no folder) and New steps aside, keeping your draft; **⏰** opens
-[Schedule](#schedule) on that template's editor with its schedule on. A
+[Schedule](#incoming) on that template's editor with its schedule on. A
 scheduled template's ⏰ says its time on its face (*⏰ 07:30*, *⏰ paused*) and
 its tooltip is the same one schedule line the Schedule card shows (*Weekdays
 at 07:30 EDT · next tomorrow 07:30 — change or stop it*).
@@ -6988,7 +7161,7 @@ and the waiting items from that source (the Overview's Incoming work lane and it
 start on it unless their own chips say otherwise
 (`components/flights/PlanSelect.tsx`; hidden on a server without flights).
 
-**Scheduled saved routes** are listed on [Schedule](#schedule) under their own
+**Scheduled saved routes** are listed on [Schedule](#incoming) under their own
 heading, with **Run now** and **Edit** (opens it in the Overview).
 
 **The pane's Flight tab** (`SessionFlight.tsx`; header item `flight` in
@@ -11095,7 +11268,7 @@ labels above the inputs.
   computers). A template only ever *starts* a session — CLI, repo, workspace
   and an opening prompt; New's **Templates** strip lists them on both pages
   (▶ runs one, ⏰ schedules it) and its **Open Schedule…** (or the top bar's
-  **Schedule**, `Alt+S`) opens [Schedule](#schedule).
+  **Schedule**, `Alt+S`) opens [Schedule](#incoming).
   A template's **Run now** (its card, its ▶ in New, or the palette's **Run template: …**)
   starts a fresh session from it with the prompt already sent, and an
   optional schedule (every day / weekdays at a time, once on a date, or a

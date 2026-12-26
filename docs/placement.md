@@ -3,8 +3,40 @@
 You have more than one computer: a laptop you work on, a Mac mini that is
 usually idle, a rig with a GPU. Placement starts each new session on the
 computer that fits it best. It can also move a running session to another
-computer when this one is overloaded. Each pick comes with one sentence saying
+computer when this one runs short. Each pick comes with one sentence saying
 why. You can always override it, and every automatic move can be undone.
+
+## When this computer runs short: the short version
+
+When memory is tight or the CPU is busy, the bottom bar shows **● Memory
+tight** or **● CPU busy**. Click it to see what uses memory and CPU, and what
+MindFlock did about it. MindFlock eases it by itself, gentlest first. The
+steps are in Settings › Your computers › **When this computer runs short**:
+
+1. **New starts wait.** Always on. A waiting session says so and has **Start
+   anyway**.
+2. **Put idle sessions to sleep.** On unless you turn it off. A sleeping
+   session wakes on your next message.
+3. **Move sessions to another computer:** **Automatically**, **Ask me** or
+   **Never**. A session moves only to a computer you said may take sessions.
+   Needs you asks that once for each computer you link ("Can mac-mini take
+   sessions when this computer runs low on memory?"), and **Move them to ›
+   Choose** changes it. **Never moved** lists what never moves by itself,
+   such as sessions you pinned. **Coming back** says whether moved sessions
+   return when this computer has room again.
+4. **Pause new turns.** Always on, and the last step.
+
+**What moved, and why ›** lists every move, each with **Bring back**. After
+MindFlock eases things, the bottom bar says "Eased · 1 moved" for 10
+minutes.
+
+A route that starts by itself (a schedule, a ticket) may start on another
+computer while this one is short, and takes its route with it. A route you
+start yourself stays here
+([A start that carries its route](#a-start-that-carries-its-route)).
+
+The rest of this page is the design, for developers. It says "machine" in
+places where it means a computer.
 
 This page covers:
 

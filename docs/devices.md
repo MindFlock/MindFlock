@@ -1,6 +1,6 @@
 # Your computers, your phone, and people: where trust lives
 
-MindFlock has **two ways to trust another machine**, and each control is on
+MindFlock has **two ways to trust another computer**, and each control is on
 exactly one Settings screen (the **Computers & people** group). This page is
 the map; the API behind it is in [web-api.md](web-api.md) (Your computers,
 Remote devices, Peer links, Auth), the invite/join flow in
@@ -11,7 +11,7 @@ Remote devices, Peer links, Auth), the invite/join flow in
 | **Your computers** (`devices`) | Tailscale on this computer · **Make reachable** (the one Tailscale-mode switch; **Restart server to apply** when needed) · **Reach my computers from anywhere** (no Tailscale needed; `general.devices_anywhere`) · the roster · **Add a computer** (pair by code) / **Ask to join** → **Approve** · Paste a code · **Add over SSH** (a computer you can `ssh` into, [below](#add-a-computer-over-ssh)) · **Run here** (`github.automation_device`) · **Settings sync** · **One link for all computers** (the shared phone link + its setup checklist) · **Advanced**: Trusted Tailscale accounts, Allow remote control, Pair by pasted token | the access token |
 | **Your phone** (`mobile`) | the three steps in order (Tailscale on this computer — with the doctor's diagnosis when it's missing; Tailscale on the phone; scan) · **one** QR · the `/m` links · a pointer to Your computers → Make reachable when the server is local-only | the token, the Tailscale-mode switch, the shared-link setup |
 | **People** (`peer`) | **Invite someone** / **Join someone**, links, the shared folder, messages; Advanced: the peer-links switch, relay, listen address | anything about your own computers |
-| **Security** (`security`) | **Require access token** (auto / on / off) · this computer's token (Show / Copy / **Regenerate**) · "Trusting your own computers lives in Your computers" | trusted accounts, remote control, token pairing, settings sync |
+| **Access & security** (`security`) | **Require access token** (auto / on / off) · this computer's token (Show / Copy / **Regenerate**) · "Trusting your own computers lives in Your computers" | trusted accounts, remote control, token pairing, settings sync |
 
 ## The two ways
 
@@ -32,9 +32,37 @@ Remote devices, Peer links, Auth), the invite/join flow in
    ([devices-anywhere.md §7](devices-anywhere.md#7-adding-a-new-computer-without-tailscale)).
 2. **Other people → People.** A one-time invite (`mfp1:`/`mfp2:`), a
    safety number to compare, one shared folder per link, sandboxed. Nothing
-   on your machine beyond that folder is exposed.
+   on your computer beyond that folder is exposed.
+
+## Moving work between your computers
+
+Three ways, from the lightest:
+
+- **Start it there.** New's computer chip picks the computer a new session
+  runs on. **Auto** picks the one that fits and says why.
+- **Move a running session: Move to ›.** Tile ⋯ › **Move to ›** a computer,
+  or drag its sidebar row onto a computer. It goes at its next pause, between
+  turns, and its row says so ("To mac-mini at its next pause · Cancel"). The
+  branch, the uncommitted changes and, for Claude Code, the conversation go
+  with it; files that look like secrets (`.env`, keys) stay here. A session
+  whose route is at a running stop waits: pause the route first. **Bring
+  back** (Settings › Your computers › What moved, and why) undoes a move.
+  **Never move this one**, at the foot of the menu, pins a session. The
+  details: [placement.md](placement.md).
+- **Send its work: `mindflock send`.** This starts a *new* session on the
+  other computer, on the pushed branch, with a short brief. Only committed
+  work and the brief travel. [Below](#send-a-session-to-another-computer).
+
+When this computer runs short of memory or CPU, MindFlock can also move
+sessions by itself, but only to a computer you said may take them (Needs you
+asks once per computer), and only if Settings › Your computers › **When this
+computer runs short** › ③ is not **Never**. See
+[placement.md](placement.md).
 
 ## Advanced (Your computers → Advanced): when you'd still use the older routes
+
+This block shows only when Settings › Experimental › **Other ways to trust a
+computer** is on, or when one of these is already in use.
 
 - **Trusted Tailscale accounts** — a phone or laptop that doesn't run
   MindFlock at all: signed in to Tailscale as a ticked account, its browser
@@ -44,7 +72,7 @@ Remote devices, Peer links, Auth), the invite/join flow in
   you don't own: with it on, a MindFlock holding this computer's access token
   lists and drives its sessions. (`general.remote_control`; was on Security.)
 - **Pair by pasted token** — the other half: paste that computer's token
-  (Security there, or `mindflock token`) to see and drive its sessions. The
+  (Access & security there, or `mindflock token`) to see and drive its sessions. The
   sidebar's **Connect…** on such a computer lands here with it preselected.
   (`POST /api/devices/{device}/connect`; was the sidebar's Connect dialog and
   Security's *Pair a device you don't own*.)
@@ -129,7 +157,7 @@ uninstalls anything there.
   can already run programs on THIS computer can reach that port, and a
   local-only MindFlock there sees the connection as local (its access-token
   gate is off by default in local mode). On a computer other people log in
-  to, turn **Require access token** on in Settings → Security on the computer
+  to, turn **Require access token** on in Settings → Access & security on the computer
   you add.
 - **The forward is never orphaned.** It runs in its own process group with
   its pid and argv recorded in `ssh_devices.json`. Stopping this server
