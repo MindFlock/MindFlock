@@ -59,7 +59,12 @@ extension AppModel {
     /// Screen 2's buttons: then on to Needs you.
     func finishNotifications(turnOn: Bool) {
         Task {
-            if turnOn { await FirstLaunch.requestNotifications() }
+            if turnOn {
+                await FirstLaunch.requestNotifications()
+                // Allowed: ask Apple for the push address; the relay
+                // registers every pairing when it comes (T-157).
+                await NotificationHub.shared.registerIfAllowed()
+            }
             if let c = current { await open(c) }
         }
     }
