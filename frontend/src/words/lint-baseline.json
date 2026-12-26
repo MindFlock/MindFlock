@@ -341,9 +341,6 @@
       "state:Paused": 2,
       "state:Working": 1
     },
-    "frontend/src/lib/sessionMenu.ts": {
-      "not:the Overview": 2
-    },
     "frontend/src/lib/sessionState.ts": {
       "not:Awaiting task": 1,
       "not:Halted": 1,
