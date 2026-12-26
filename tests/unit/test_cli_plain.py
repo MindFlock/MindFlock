@@ -588,14 +588,56 @@ def test_an_outward_yes_with_no_terminal_needs_yes(monkeypatch, capsys, app, ste
     assert len(steps) == 1
 
 
-def test_far_says_yes_only_as_far_as_the_card_goes(monkeypatch, capsys, app, steps):
+def test_far_moves_this_cards_chip_then_presses_it(monkeypatch, capsys, app, steps):
+    """`--far` is the card's chip and then its one button (T-177): the same
+    two requests the app makes, and the server's words for the new end."""
+    from backend.web.core import carry
+
+    rows = [_row("csv-export")]
+
+    def decisions(session=""):
+        return D.build(
+            rows,
+            [],
+            now=NOW,
+            reviews=[_review()],
+            autopilot={"csv-export": {"depth": "pr", "base": "main"}},
+            carry=carry.snapshot([]),
+        )
+
+    monkeypatch.setattr(D, "decisions", decisions)
+    monkeypatch.setattr(D, "button_words", lambda: "friendly")
+    monkeypatch.setattr(D, "poke", lambda: None)
+    bridge = _Bridge(monkeypatch, app, rows)
+    (card,) = decisions()
+    assert cli.main(["answer", "csv-export", "yes", "--far", "commit", "--yes"]) == 0
+    assert [p for p, _ in bridge.posts] == [
+        "/api/carry/cards/%s" % card["id"],
+        "/api/decisions/%s/yes" % card["id"],
+    ]
+    assert bridge.posts[0][1] == {"far": "commit"}
+    sent = bridge.posts[1][1]
+    assert sent["far"] == "commit"
+    assert sent["words"] == {
+        "label": "Looks great: commit",
+        "effect": "Commits the work on feat/csv-export",
+    }
+    # …and the verdict got exactly that far, which the server checks.
+    (verdict,) = [b for _, p, b in steps if p.endswith("/verdict")]
+    assert verdict["far"] == "commit"
+    out = capsys.readouterr().out
+    assert "How far it goes: commit · this card only" in out
+
+
+def test_far_that_matches_presses_without_touching_the_chip(
+    monkeypatch, capsys, app, steps
+):
     rows, cards = _shipping_review()
     _serve(monkeypatch, cards)
     bridge = _Bridge(monkeypatch, app, rows)
-    assert cli.main(["answer", "csv-export", "yes", "--far", "commit", "--yes"]) == 3
-    assert "commit, push, open PR, not commit" in capsys.readouterr().err
-    assert bridge.posts == []
     assert cli.main(["answer", "csv-export", "yes", "--far", "pr", "--yes"]) == 0
+    assert [p for p, _ in bridge.posts] == ["/api/decisions/%s/yes" % cards[0]["id"]]
+    assert bridge.posts[0][1]["far"] == "pr"
 
 
 def test_a_question_that_changed_is_never_answered(monkeypatch, capsys, app, steps):

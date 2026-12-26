@@ -926,7 +926,7 @@ they apply), so a script can tell what happened:
 | 0 | done |
 | 1 | the server refused or failed (its reason is printed on stderr), or no server was found |
 | 2 | usage: a bad flag, an unknown or ambiguous name |
-| 3 | nothing to answer: no card waits on that session, or the card has no such answer (no Yes, no choice N, `--far` does not match) |
+| 3 | nothing to answer: no card waits on that session, or the card has no such answer (no Yes, no choice N, `--far` on a card whose chip can't change) |
 | 4 | the question changed since it was shown: nothing was answered |
 | 5 | not confirmed: you said no, or the Yes sends work off this computer and there was no terminal to ask in and no `--yes` |
 | 124 | `wait --timeout` ran out |
@@ -1026,11 +1026,18 @@ This pushes feat/csv-export and opens a PR into main. Go on? [y/N] y
   (exit 5).
 - `--pick N` answers a card that asks you to choose (its rows are listed
   when you answer it yes or no).
-- `--far review|commit|push|pr|merge` says yes only if the review's Yes
-  carries the work that far (`review`: mark it reviewed, nothing ships). How
-  far is the session's Fast-track, shown on the card; a card that says
-  otherwise is refused (exit 3) and nothing is sent. `answer` does not change
-  the Fast-track itself.
+- `--far review|commit|push|pr|merge` says yes and carries the review's work
+  that far (`review`: mark it reviewed, nothing ships). It is the card's
+  "How far it goes" chip: it changes how far for this card only
+  (`POST /api/carry/cards/{id}`), prints the card's new line, asks as above
+  when the work would leave this computer, then presses the one button. The
+  project's rule and other cards stay as they were. A card whose chip can't
+  change (its session is closed, or it is the rest of a run that stopped
+  half way) is refused (exit 3).
+- A review's Yes is sent with the `far` and the words `answer` printed. If
+  how far it goes changed in between (someone changed the project's rule or
+  the card's chip), the server does nothing and says what it would do now
+  (exit 4); answer again if that is right.
 - `--undo` takes back your last answer (to `NAME`, when named), while that is
   still possible: as in the app, only a review's Yes that shipped nothing
   can be (`POST /api/todo/review/{id}/verdict` `reopen`, then the answer is
