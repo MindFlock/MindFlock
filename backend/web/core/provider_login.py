@@ -68,7 +68,9 @@ def _login_command_for(name: str) -> Optional[str]:
         return None
 
 
-def ensure_login_session(name: str, profile_id: str = "") -> Tuple[str, Optional[str]]:
+def ensure_login_session(
+    name: str, profile_id: str = "", then_shell: bool = True
+) -> Tuple[str, Optional[str]]:
     """Ensure a tmux session running ``name``'s login command exists in HOME.
 
     Returns ``(session_name, error_or_None)``. An unknown provider (or one with
@@ -79,21 +81,42 @@ def ensure_login_session(name: str, profile_id: str = "") -> Tuple[str, Optional
     (e.g. ``CLAUDE_CONFIG_DIR`` pointed at the profile's account dir, created
     here if needed) so the credential lands in the profile's own store instead
     of the ambient login's.
+
+    ``then_shell=False``: the window ends with the command instead of
+    dropping into a shell (a sign-in driven from another computer,
+    :mod:`backend.web.core.remote_login`, must never leave one open).
     """
     session = login_session_name(name, profile_id)
+    cmd, err = login_command_line(name, profile_id)
+    if err is not None:
+        return session, err
+    if then_shell:
+        err = ensure_command_session(session, cmd)
+    else:
+        err = ensure_command_session(session, cmd, then_shell=False)
+    if err is None:
+        _note_login(session, profile_id)
+    return session, err
+
+
+def login_command_line(name: str, profile_id: str = "") -> Tuple[str, Optional[str]]:
+    """The shell line that runs ``name``'s login command, for ``profile_id``'s
+    account when given (its isolation env exported first, its folder made),
+    built here from the provider and the stored account — never from what a
+    client sent. ``(line, None)``, or ``("", error)``."""
     cmd = _login_command_for(name)
     if not cmd:
-        return session, "no login flow for provider '%s'" % name
+        return "", "no login flow for provider '%s'" % name
     if profile_id:
         try:
             from backend.providers import auth_profiles
 
             profile = auth_profiles.get_profile(profile_id)
             if profile is None:
-                return session, "unknown account '%s'" % profile_id
+                return "", "unknown account '%s'" % profile_id
             env = auth_profiles.login_env(profile)
             if not env:
-                return session, (
+                return "", (
                     "account '%s' has nothing to log into — only 'account'-kind "
                     "profiles carry their own CLI login" % profile_id
                 )
@@ -124,11 +147,8 @@ def ensure_login_session(name: str, profile_id: str = "") -> Tuple[str, Optional
                 # logged in.
                 cmd = "%s; %s" % (exports, cmd)
         except Exception as err:  # noqa: BLE001 — a profile quirk must not 500
-            return session, str(err)
-    err = ensure_command_session(session, cmd)
-    if err is None:
-        _note_login(session, profile_id)
-    return session, err
+            return "", str(err)
+    return cmd, None
 
 
 def _note_login(session: str, profile_id: str) -> None:
@@ -262,12 +282,15 @@ def live_logins() -> List[dict]:
     return out
 
 
-def ensure_command_session(session: str, cmd: str) -> Optional[str]:
+def ensure_command_session(
+    session: str, cmd: str, then_shell: bool = True
+) -> Optional[str]:
     """Run ``cmd`` (built server-side, never from a client) in a login-style
     terminal named ``session`` in HOME — tmux, or a plain PTY without it —
     reusing one already running. The agent sign-in above and Setup's GitHub
     sign-in (``gh auth login --web``) both open one. Returns an error or
-    ``None``."""
+    ``None``. ``then_shell=False``: no shell after the command — the window
+    (and its tmux session) ends when the command does."""
     home = os.path.expanduser("~")
     if not _have_tmux():
         return _ensure_direct(session, cmd, home)
@@ -290,6 +313,8 @@ def ensure_command_session(session: str, cmd: str) -> Optional[str]:
         "%s; echo; echo '[mindflock] login command finished — "
         "you can close this terminal'; exec ${SHELL:-/bin/sh}" % cmd
     )
+    if not then_shell:
+        wrapped = cmd
     try:
         created = mux.run(
             [
