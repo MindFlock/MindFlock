@@ -250,6 +250,16 @@ def test_a_release_waits_in_the_gate_when_memory_is_short(lazy):
     # The gate's drainer runs the launch later: the deferred first launch.
     assert lazy.gate["launch"]() is None
     assert lazy.launched == [(drv._tmux_of("w1"), repo)]
+    # Up now: the next pass stops saying it waits.
+    drv.tick()
+    assert "waits for memory" not in (drv.row_order("w1", "orch")["detail"] or "")
+
+
+def test_the_words_after_the_wait_stay():
+    wait = drv.WAITS_FOR_MEMORY
+    assert drv._after_wait(wait) == ""
+    assert drv._after_wait(wait + " — merged w1 first") == "merged w1 first"
+    assert drv._after_wait("merged w1 first") == "merged w1 first"
 
 
 def test_a_queued_turn_comes_back_after_a_restart(lazy):
