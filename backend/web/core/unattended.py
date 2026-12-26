@@ -2713,8 +2713,9 @@ def _soft(title: str) -> str:
 def step_sends_out(step: Optional[dict]) -> bool:
     """Running ``step`` sends work out of this computer WITHOUT asking: a Ship
     stop that pushes or further (no lane saved = push) and doesn't ask first,
-    or a Ticket stop."""
-    if not isinstance(step, dict):
+    or a Ticket stop. A halt point never does: the route pauses before it
+    and waits for Carry on."""
+    if not isinstance(step, dict) or step.get("halt"):
         return False
     kind = str(step.get("kind") or "")
     cfg = step.get("config") if isinstance(step.get("config"), dict) else {}
@@ -2795,6 +2796,7 @@ def _row(rid: str, group: str, name: str, **fields) -> dict:
         "what": "",
         "next": "",
         "sends_out": False,
+        "cost": "",
         "stop": STOP_WORD[group],
         "can_start": True,
     }
@@ -2854,12 +2856,93 @@ def _helper_index(flights: List[dict]) -> Dict[str, dict]:
     return out
 
 
+def _pct_words(pct: float) -> str:
+    """A share of a window as the web's ``fmtPct`` says it: "under 0.1%",
+    "2.4%", "12%"."""
+    if pct < 0.1:
+        return "under 0.1%"
+    if pct < 10:
+        return "%s%%" % ("%.1f" % pct).rstrip("0").rstrip(".")
+    return "%d%%" % round(pct)
+
+
+def _token_words(n: float) -> str:
+    """ "800", "41k", "1.2M" tokens."""
+    if n >= 1_000_000:
+        return "%sM" % ("%.1f" % (n / 1_000_000)).rstrip("0").rstrip(".")
+    if n >= 1000:
+        return "%dk" % round(n / 1000)
+    return "%d" % round(n)
+
+
+def run_cost(runs: Iterable[dict]) -> str:
+    """What one run of a job costs, from the runs the server measured
+    (``core.job_usage``: newest first) → "about 3% of a 5-hour window per
+    run", else for an agent with no window meter "about 41k tokens per run",
+    else "" (never measured: nothing is said, never a guess).
+
+    The percent averages only the runs whose share is the job's own: a run
+    ``shared`` with other sessions (no fleet total to take their work out
+    with) holds their work too, so it is left out of the percent."""
+    runs = [r for r in runs or [] if isinstance(r, dict)]
+    pcts = []
+    for r in runs:
+        if r.get("shared") or r.get("switched"):
+            continue
+        pct = r.get("session_pct")
+        if isinstance(pct, (int, float)) and not isinstance(pct, bool) and pct >= 0:
+            pcts.append(float(pct))
+    if pcts:
+        words = _pct_words(sum(pcts) / len(pcts))
+        about = "" if words.startswith("under") else "about "
+        return "%s%s of a 5-hour window per run" % (about, words)
+    toks = []
+    for r in runs:
+        total = (
+            (r.get("tokens") or {}).get("total")
+            if isinstance(r.get("tokens"), dict)
+            else None
+        )
+        if (
+            isinstance(total, (int, float))
+            and not isinstance(total, bool)
+            and total > 0
+        ):
+            toks.append(float(total))
+    if toks:
+        return "about %s tokens per run" % _token_words(sum(toks) / len(toks))
+    return ""
+
+
+def _job_runs() -> Dict[str, List[dict]]:
+    """``{job id: finished runs}`` from the job usage store (one read)."""
+    try:
+        from backend.web.core import job_usage
+
+        jobs = job_usage.load().get("jobs") or {}
+    except Exception:  # noqa: BLE001 — no store: no costs, the rows still show
+        return {}
+    return {
+        str(jid): list(rec.get("runs") or [])
+        for jid, rec in jobs.items()
+        if isinstance(rec, dict)
+    }
+
+
+def _cost_of(runs_by_job: Dict[str, List[dict]], kind: str, key: str) -> str:
+    from backend.web.core import job_usage
+
+    return run_cost(runs_by_job.get(job_usage.job_id(kind, key)) or [])
+
+
 def _start_rows(stops: Dict[str, dict], now: float) -> List[dict]:
     """Every schedule, every self-starting saved route, the ticket
     pipeline's Auto-start, Ideas (while its switch is on, or stopped here)."""
     from backend.web.core import template_schedule as ts
 
     rows: List[dict] = []
+    # What a run costs, only from runs the server measured (SPEC §7.2).
+    costs = _job_runs()
     try:
         from backend.web.addons import templates
 
@@ -2878,6 +2961,7 @@ def _start_rows(stops: Dict[str, dict], now: float) -> List[dict]:
                     name,
                     what=ts.describe(sched, now=now) + " · starts a new session",
                     state=STOPPED if sched.get("paused") else RUNNING,
+                    cost=_cost_of(costs, "template", ts._key(name)),
                 )
             )
     except (
@@ -2914,6 +2998,7 @@ def _start_rows(stops: Dict[str, dict], now: float) -> List[dict]:
                     what="%s · starts the route" % when,
                     state=STOPPED if trig.get("paused") else RUNNING,
                     plan=str(plan.get("id") or ""),
+                    cost=_cost_of(costs, "route", str(plan.get("id") or "")),
                 )
             )
     except Exception:  # noqa: BLE001

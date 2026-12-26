@@ -235,6 +235,111 @@ def test_route_next_words():
     )
     assert U.step_sends_out({"kind": "ship", "config": {}}) is True  # no lane = push
     assert U.step_sends_out({"kind": "ship", "config": {"lane": "commit"}}) is False
+    # A halt point pauses the route before the stop: never "by itself".
+    assert (
+        U.step_sends_out({"kind": "ship", "config": {"lane": "push"}, "halt": True})
+        is False
+    )
+    f["cursor"] = 0
+    f["steps"][1] = dict(f["steps"][1], kind="ship", config={"lane": "push"}, halt=True)
+    assert U.route_next(f) == ("then second opinion", False)
+
+
+def _measured(**kw):
+    rec = {
+        "duration_s": 600.0,
+        "tokens": {"total": 41000},
+        "session_pct": None,
+        "shared": False,
+    }
+    rec.update(kw)
+    return rec
+
+
+def test_run_cost_says_only_what_was_measured():
+    # Nothing measured: nothing said.
+    assert U.run_cost([]) == ""
+    assert U.run_cost([_measured(tokens={"total": 0})]) == ""
+    # The percent of the 5-hour window, averaged over the job's own runs.
+    assert (
+        U.run_cost([_measured(session_pct=2.0), _measured(session_pct=4.0)])
+        == "about 3% of a 5-hour window per run"
+    )
+    assert (
+        U.run_cost([_measured(session_pct=2.44)])
+        == "about 2.4% of a 5-hour window per run"
+    )
+    assert (
+        U.run_cost([_measured(session_pct=0.02)])
+        == "under 0.1% of a 5-hour window per run"
+    )
+    assert (
+        U.run_cost([_measured(session_pct=12.6)])
+        == "about 13% of a 5-hour window per run"
+    )
+    # A run that shared the limit with other sessions holds their work too:
+    # left out of the percent.
+    assert (
+        U.run_cost(
+            [_measured(session_pct=40.0, shared=True), _measured(session_pct=2.0)]
+        )
+        == "about 2% of a 5-hour window per run"
+    )
+    # Another agent (no window meter): its tokens.
+    assert U.run_cost([_measured()]) == "about 41k tokens per run"
+    assert (
+        U.run_cost([_measured(tokens={"total": 1_250_000})])
+        == "about 1.2M tokens per run"
+    )
+    # Only shared runs: no honest percent, so the tokens it really spent.
+    assert (
+        U.run_cost([_measured(session_pct=40.0, shared=True)])
+        == "about 41k tokens per run"
+    )
+
+
+def test_a_schedule_row_says_what_a_run_costs_and_nothing_when_unknown(
+    templates, switches, tmp_path, monkeypatch
+):
+    import json
+
+    from backend.web.core import job_usage
+
+    store = tmp_path / "job_usage.json"
+    monkeypatch.setenv("MINDFLOCK_JOB_USAGE_FILE", str(store))
+    sessions = _fleet(templates, switches)
+    audit = _plan_id("Nightly audit")
+    rows = {r["id"]: r for r in U.running_rows(NOW, sessions=sessions)}
+    # No run measured yet: no cost on any row, not a guess.
+    assert {r["cost"] for r in rows.values()} == {""}
+    store.write_text(
+        json.dumps(
+            {
+                "open": [],
+                "jobs": {
+                    job_usage.job_id("template", "Nightly deps"): {
+                        "kind": "template",
+                        "key": "nightly deps",
+                        "name": "Nightly deps",
+                        "runs": [_measured(session_pct=3.0)],
+                    },
+                    job_usage.job_id("route", audit): {
+                        "kind": "route",
+                        "key": audit,
+                        "name": "Nightly audit",
+                        "runs": [_measured(tokens={"total": 8000})],
+                    },
+                },
+            }
+        )
+    )
+    rows = {r["id"]: r for r in U.running_rows(NOW, sessions=sessions)}
+    assert rows["template:nightly deps"]["cost"] == (
+        "about 3% of a 5-hour window per run"
+    )
+    assert rows["plan:%s" % audit]["cost"] == "about 8k tokens per run"
+    # The ticket pipeline is not a job: nothing measured, nothing said.
+    assert rows["intake"]["cost"] == ""
 
 
 def test_stop_on_a_schedule_keeps_its_settings_and_start_again_turns_it_back_on(

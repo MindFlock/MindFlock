@@ -50,7 +50,7 @@ const ROWS: Row[] = [
   { ...base, id: "route:api-auth", group: "route", name: "Ship it", title: "api-auth", agent: "claude", what: "Step 2 of 4 · Run the tests", next: "then push, by itself", sends_out: true, stop: "End route", flight: "f-api-auth" },
   { ...base, id: "mac-mini::route:search-index", group: "route", name: "Ship it", title: "search-index", agent: "codex", device: "mac-mini", device_name: "mac-mini", what: "Step 1 of 4 · Agent works", next: "then run the tests", stop: "End route" },
   { ...base, id: "agent:worker-1", group: "working", name: "worker-1", title: "worker-1", agent: "claude", what: "Working, no route: it stops by itself when the agent is done", task: "Rename the flags", stop: "Pause" },
-  { ...base, id: "template:nightly deps", group: "starts", name: "Nightly deps", what: "Every day at 03:00 · starts a new session", stop: "Stop" },
+  { ...base, id: "template:nightly deps", group: "starts", name: "Nightly deps", what: "Every day at 03:00 · starts a new session", cost: "about 3% of a 5-hour window per run", stop: "Stop" },
   { ...base, id: "intake", group: "starts", name: "New tickets", what: "Each new ticket in Incoming starts a session", stop: "Stop" },
   { ...base, id: "plan:p1", group: "starts", name: "Nightly audit", state: "stopped", what: "Every day at 02:00 · starts the route", stop: "Stop" },
   { ...base, id: "helper:old-review", group: "helpers", name: "old-review", title: "old-review", agent: "claude", what: "A reviewer for old-work", why: "Its route finished 41 min ago; this reviewer never reported", can_start: false, stop: "Close" },
@@ -131,6 +131,18 @@ describe("the page", () => {
     expect(rowOf("plan:p1")).toContain('data-state="stopped"');
     expect(rowOf("helper:old-review")).toContain(">Close<");
     expect(rowOf("helper:old-review")).toContain("never reported");
+  });
+
+  it("a schedule says what a run costs, only when the server measured one", () => {
+    const rowOf = (id: string) => {
+      const at = page.indexOf('data-row="' + id + '"');
+      return page.slice(at, page.indexOf("</li>", at));
+    };
+    expect(rowOf("template:nightly deps")).toContain('class="rbi-cost">about 3% of a 5-hour window per run<');
+    // Nothing measured (cost "" or absent): no cost element at all.
+    expect(rowOf("plan:p1")).not.toContain("rbi-cost");
+    expect(rowOf("intake")).not.toContain("rbi-cost");
+    expect(page.match(/rbi-cost/g)?.length).toBe(1);
   });
 
   it("nothing running: an empty page with no Stop all", () => {
