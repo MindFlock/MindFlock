@@ -18,10 +18,10 @@ import type { InstallStep } from "../../api/types";
 import { toast } from "../../lib/toast";
 import { copyText } from "../../lib/clipboard";
 import { useWsTerm } from "../../lib/wsTerm";
-import { DialogHead, Modal } from "../Modal";
+import { Dialog, type DialogVerb } from "../ui/Dialog";
 import { notifyConnectionsChanged } from "../settings/screens/Connections";
 import { agentName } from "../../lib/agentNames";
-import { SignInWindow, termStateText } from "./AgentSignIn";
+import { SignInWindow, termStateText, useEscapeFirst } from "./AgentSignIn";
 import "./ConnectGitHub.css";
 import { Icon } from "../../icons";
 
@@ -265,55 +265,51 @@ function InstallWindow({
 
   // Escape is caught in the capture phase: it must close this window before
   // the terminal inside it (or Settings under it) sees the key.
+  useEscapeFirst("install-dialog", () => void close());
+
+  // Once it installed, the next step is the verb: sign in to the agent that
+  // landed, or Done. Until then only the × (the run never stops for it).
+  const next: DialogVerb | undefined =
+    exit !== 0
+      ? undefined
+      : agent
+        ? { id: "install-signin", label: "Sign in to " + agentName(agent), onRun: () => onSignIn(agent) }
+        : { id: "install-done", label: "Done", onRun: () => void close() };
+
   return (
-    <Modal
+    <Dialog
+      size="L"
       id="install-dialog"
-      role="dialog"
-      aria-modal="true"
-      portal
-      escapeCapture
-      onClose={() => void close()}
+      className="prov-login-panel"
+      title="Install missing tools"
+      purpose="The installer runs in the terminal below. It keeps going if you close this window."
+      onCancel={() => void close()}
+      verb={next}
+      noCancel
     >
-      <div className="prov-login-panel">
-        <DialogHead
-          title="Install missing tools"
-          meta={
-            <span className={exit === 0 ? "signin-ok" : "muted"} id="install-status" role="status">
-              {exit === 0 && <Icon name="check" size={12} />}
-              {exit !== null && exit !== 0 && <><Icon name="st-failed" size={12} />{" "}</>}{status}
-            </span>
+      <p className={exit === 0 ? "signin-ok" : "muted"} id="install-status" role="status">
+        {exit === 0 && <Icon name="check" size={12} />}
+        {exit !== null && exit !== 0 && (
+          <>
+            <Icon name="st-failed" size={12} />{" "}
+          </>
+        )}
+        {status}
+      </p>
+      {(slow || noTerm || (exit !== null && exit !== 0)) && (
+        <ManualFallback
+          cmds={cmds}
+          lead={
+            noTerm
+              ? "Run this in your own terminal instead:"
+              : slow
+                ? "Taking a while — it may be stuck on the network. It keeps trying; or run this in your own terminal:"
+                : "Didn't finish. Run this in your own terminal instead:"
           }
-          onClose={() => void close()}
-          closeId="install-close"
         />
-        {exit === 0 && (
-          <div className="install-next" id="install-next">
-            {agent ? (
-              <button type="button" className="btn btn-primary" id="install-signin" onClick={() => onSignIn(agent)}>
-                Sign in to {agentName(agent)}
-              </button>
-            ) : (
-              <button type="button" className="btn btn-primary" id="install-done" onClick={() => void close()}>
-                Done
-              </button>
-            )}
-          </div>
-        )}
-        {(slow || noTerm || (exit !== null && exit !== 0)) && (
-          <ManualFallback
-            cmds={cmds}
-            lead={
-              noTerm
-                ? "Run this in your own terminal instead:"
-                : slow
-                  ? "Taking a while — it may be stuck on the network. It keeps trying; or run this in your own terminal:"
-                  : "Didn't finish. Run this in your own terminal instead:"
-            }
-          />
-        )}
-        <div className="prov-login-term login-term-dark" ref={hostRef} />
-      </div>
-    </Modal>
+      )}
+      <div className="prov-login-term login-term-dark" ref={hostRef} />
+    </Dialog>
   );
 }
 

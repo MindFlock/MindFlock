@@ -13,8 +13,7 @@ import { useInstances } from "../../state/queries";
 import { useUi } from "../../state/store";
 import { toast } from "../../lib/toast";
 import { windowName } from "../../lib/windowName";
-import { DialogHead, Modal } from "../Modal";
-import { HelpTip } from "../InfoTip";
+import { Dialog } from "../ui/Dialog";
 import { newSessionResume } from "./newSession";
 import { ALL_RUNNING, promptTargets, resolveTarget, runningTitles } from "../../lib/promptTargets";
 import { pastePrompt as pasteInto } from "../../lib/promptPaste";
@@ -38,11 +37,15 @@ export function restorePreset(current: Preset[], preset: Preset, at: number): Pr
 
 export function PromptsPanel({
   onUse,
+  onDirty,
 }: {
   /** Opened from New's Task box: a click puts the prompt in that Task box
    * (through this) instead of pasting it into a running session — there is
    * no "Paste into" while you are making a new one. */
   onUse?: (prompt: string) => void;
+  /** Something is typed in the add form (the dialog then keeps it on a
+   * stray press on the scrim). */
+  onDirty?: (dirty: boolean) => void;
 } = {}) {
   const closeDialog = useUi((s) => s.closeDialog);
   const focused = useUi((s) => s.focused);
@@ -62,6 +65,11 @@ export function PromptsPanel({
     setPop(null);
   }, []);
 
+  const typed = name.trim() !== "" || text.trim() !== "";
+  useEffect(() => {
+    onDirty?.(typed);
+  }, [typed, onDirty]);
+
   // The fixed preview popover anchors to a point — dismiss on scroll/resize.
   useEffect(() => {
     const closePop = () => setPop(null);
@@ -74,9 +82,9 @@ export function PromptsPanel({
     };
   }, []);
 
-  // First Esc closes the preview, not the dialog: claim it (preventDefault),
-  // which the Modal shell's Esc handler (on window, so it runs after this one)
-  // reads as "handled".
+  // First Esc closes the preview, not the dialog: claim it (preventDefault)
+  // in the capture phase, before the dialog's own Esc (ui/Dialog, on its
+  // panel) sees the key and reads it as "handled".
   useEffect(() => {
     if (!pop) return;
     const onKey = (e: KeyboardEvent) => {
@@ -84,8 +92,8 @@ export function PromptsPanel({
       e.preventDefault();
       setPop(null);
     };
-    document.addEventListener("keydown", onKey);
-    return () => document.removeEventListener("keydown", onKey);
+    document.addEventListener("keydown", onKey, true);
+    return () => document.removeEventListener("keydown", onKey, true);
   }, [pop]);
 
   // The rail's name for each row (rename, else ticket/PR label, else title).
@@ -292,16 +300,19 @@ export function PromptsPanel({
   );
 }
 
-/** The modal shell: header, Close, Esc and backdrop. Opened by the Prompts
- * bar's "Manage", New's "Manage…" and the palette. */
+/** The dialog (ui/Dialog, L): its title, what it is for, the ×; Esc and a
+ * press on the scrim close it (not while a new prompt is typed). Opened by
+ * the Prompts bar's "Manage", New's "Manage…" and the palette. */
 export function PromptsDialog() {
   const open = useUi((s) => s.openDialog === "prompts");
   const target = useUi((s) => s.dialogTarget);
   const closeUi = useUi((s) => s.closeDialog);
+  const [dirty, setDirty] = useState(false);
   // Opened from New's Task box (Manage…): Close hands the person back to the
   // New dialog as they left it.
   const closeDialog = () => {
     closeUi();
+    setDirty(false);
     if (target === "new") {
       newSessionResume.keep = true;
       useUi.getState().openDialogFor("new-session");
@@ -310,39 +321,26 @@ export function PromptsDialog() {
 
   if (!open) return null;
   return (
-    <Modal
+    <Dialog
+      size="L"
       id="prompts-dialog"
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="prompts-title"
-      onClose={closeDialog}
+      panelId="prompts-dialog-panel"
+      title="Saved prompts"
+      purpose="Saved text you send to a running session. To start a new session from a saved setup, use Schedule."
+      onCancel={closeDialog}
+      dirty={dirty}
     >
-      <div id="prompts-dialog-panel">
-        {/* What Prompts is for is the "?", never a subtitle cut off at the
-            head's width (the dialog frame, Modal.tsx). */}
-        <DialogHead
-          title="Prompts"
-          titleId="prompts-title"
-          help={
-            <HelpTip id="prompts-help">
-              Saved text you send to a running session. To start a new session from a saved setup, use
-              Schedule.
-            </HelpTip>
-          }
-          onClose={closeDialog}
-          closeId="prompts-close"
-        />
-        <PromptsPanel
-          onUse={
-            target === "new"
-              ? (text) => {
-                  newSessionResume.prompt = text;
-                  closeDialog();
-                }
-              : undefined
-          }
-        />
-      </div>
-    </Modal>
+      <PromptsPanel
+        onDirty={setDirty}
+        onUse={
+          target === "new"
+            ? (text) => {
+                newSessionResume.prompt = text;
+                closeDialog();
+              }
+            : undefined
+        }
+      />
+    </Dialog>
   );
 }

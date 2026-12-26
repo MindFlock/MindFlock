@@ -135,7 +135,8 @@
    it never reflows the list or shifts rows under the cursor. */
 .prompt-pop {
   position: fixed;
-  z-index: 60;
+  /* Over the dialog layer (800), under the folder picker (900). */
+  z-index: 850;
   max-height: 50vh;
   overflow-y: auto;
   padding: 10px 12px;
@@ -162,22 +163,8 @@
   padding-top: 12px;
 }
 
-.prompts-add input,
 .prompts-add textarea {
-  font-size: 13px;
-  padding: 8px 10px;
-  font-family: inherit;
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  background: var(--bg);
-  color: var(--text);
   resize: vertical;
-}
-
-.prompts-add input:focus,
-.prompts-add textarea:focus {
-  outline: none;
-  border-color: var(--accent);
 }
 
 .prompts-add .btn {
