@@ -28624,6 +28624,10 @@ function askedInWords(inst) {
 	const a = inst.asking;
 	return !!a && typeof a === "object" && a.kind === "question";
 }
+function planAsked(inst) {
+	const d = inst.asking?.dialog;
+	return !!d && typeof d === "object" && !!d.plan;
+}
 function needsYou(reason, hint) {
 	return {
 		state: "needs_you",
@@ -28930,7 +28934,7 @@ function deriveSessionState(inst, extras) {
 	if (act === "clarify") {
 		const word = askWordKey(inst);
 		return {
-			...needsYou("question", word === "permission" ? "The agent asks permission — answer it in its pane or from To-do" : "The agent asked you a question — answer it in its pane or from To-do"),
+			...needsYou("question", word === "permission" && planAsked(inst) ? "The agent wants to start on its plan — answer it in its pane or from To-do" : word === "permission" ? "The agent asks permission — answer it in its pane or from To-do" : "The agent asked you a question — answer it in its pane or from To-do"),
 			label: STATE_WORDS[word].label
 		};
 	}
@@ -37434,7 +37438,49 @@ function normDialog(v) {
 	if (heading) d.heading = heading;
 	const source = str$3(o.source).trim();
 	if (source) d.source = source;
+	const plan = d.parsed && d.kind !== "select" ? normPlan(o.plan, d.options) : null;
+	if (plan) d.plan = plan;
 	return d;
+}
+var PLAN_ROLES = /* @__PURE__ */ new Set([
+	"manual",
+	"start",
+	"auto",
+	"bypass",
+	"keep",
+	"tell",
+	"typed"
+]);
+function normPlan(v, options) {
+	if (!v || typeof v !== "object" || Array.isArray(v)) return null;
+	const o = obj$3(v);
+	if (!Array.isArray(o.choices)) return null;
+	const keys = new Set(options.map((x) => x.key));
+	const choices = [];
+	for (const raw of o.choices) {
+		const c = obj$3(raw);
+		const key = str$3(c.key);
+		const role = str$3(c.role);
+		if (!keys.has(key) || !PLAN_ROLES.has(role)) return null;
+		choices.push({
+			key,
+			label: str$3(c.label),
+			role,
+			fresh: c.fresh === true
+		});
+	}
+	if (!choices.length) return null;
+	const text = str$3(o.text);
+	const plan = {
+		text,
+		title: str$3(o.title),
+		source: o.source === "agent" || o.source === "screen" ? o.source : null,
+		found: o.found === true && !!text.trim(),
+		cut: o.cut === true,
+		choices
+	};
+	if (typeof o.note === "string") plan.note = o.note;
+	return plan;
 }
 async function fetchDialog(title, signal) {
 	try {
@@ -70436,6 +70482,270 @@ function subscribeCardWords(fn) {
 	return () => void wordListeners.delete(fn);
 }
 //#endregion
+//#region src/lib/planPrompt.ts
+var PLAN_ROLE_WORDS = {
+	manual: ["Start, and ask before each edit", "It starts on this plan and asks you before it changes each file"],
+	start: ["Start on this plan", "It starts on this plan"],
+	auto: ["Start, and edit without asking", "It starts on this plan and changes files without asking you"],
+	bypass: ["Start, and never ask", "It starts on this plan and runs commands and changes files without asking you"],
+	keep: ["Keep planning…", "It keeps planning and reads your note"],
+	tell: ["Tell it what to change…", "It keeps planning with what you type"],
+	typed: ["Answer in your own words…", "Opens the session, where you type your answer"]
+};
+var PLAN_MISSING = "MindFlock could not read the plan. Open the session to read it before you answer.";
+var PLAN_CUT = "This is the start of the plan. Open the session to read all of it.";
+var PLAN_FROM_SCREEN = "Read from the agent's screen.";
+function planHeadline(plan) {
+	const t = (plan?.title || "").trim();
+	return "Wants to start on this plan" + (t ? ": " + t : "");
+}
+function planNote(plan) {
+	if (!plan || !plan.found) return PLAN_MISSING;
+	if (plan.cut) return PLAN_CUT;
+	return plan.source === "screen" ? PLAN_FROM_SCREEN : "";
+}
+function planChoiceWords(c) {
+	let [label, effect] = PLAN_ROLE_WORDS[c.role] || PLAN_ROLE_WORDS.start;
+	if (c.fresh && c.role !== "keep" && c.role !== "tell" && c.role !== "typed") {
+		label = label.replace("Start", "Start fresh");
+		effect += ". It forgets the planning talk and keeps only the plan";
+	}
+	const sent = (c.key + ". " + c.label).replace(/^[.\s]+|[.\s]+$/g, "");
+	return [label, effect + ". Answers “" + sent + "”"];
+}
+function defaultPlanChoice(choices) {
+	for (const role of ["manual", "start"]) {
+		const same = choices.filter((c) => c.role === role);
+		if (same.length) return same.find((c) => !c.fresh) || same[0];
+	}
+	return null;
+}
+function planStarts(choices) {
+	return choices.filter((c) => c.role !== "keep" && c.role !== "tell" && c.role !== "typed");
+}
+function isPlanDialog(d) {
+	return !!d && d.parsed && !!d.plan && Array.isArray(d.plan.choices);
+}
+function planBlocks(md) {
+	const lines = String(md || "").replace(/\r\n?/g, "\n").split("\n");
+	const out = [];
+	let para = [];
+	const flush = () => {
+		if (para.length) out.push({
+			kind: "p",
+			text: para.join(" ")
+		});
+		para = [];
+	};
+	for (let i = 0; i < lines.length; i++) {
+		const line = lines[i];
+		const fence = /^\s*(`{3,}|~{3,})\s*([\w+-]*)/.exec(line);
+		if (fence) {
+			flush();
+			const body = [];
+			for (i++; i < lines.length && !new RegExp("^\\s*" + fence[1][0] + "{3,}\\s*$").test(lines[i]); i++) body.push(lines[i]);
+			out.push({
+				kind: "code",
+				lang: fence[2] || "",
+				text: body.join("\n")
+			});
+			continue;
+		}
+		const h = /^\s{0,3}(#{1,6})\s+(.*?)\s*#*\s*$/.exec(line);
+		if (h) {
+			flush();
+			out.push({
+				kind: "h",
+				level: h[1].length,
+				text: h[2]
+			});
+			continue;
+		}
+		const li = /^(\s*)([-*+•]|\d+[.)])\s+(.*)$/.exec(line);
+		if (li) {
+			flush();
+			const ordered = /\d/.test(li[2]);
+			out.push({
+				kind: "li",
+				ordered,
+				mark: ordered ? li[2] : "•",
+				depth: Math.min(4, Math.floor(li[1].replace(/\t/g, "  ").length / 2)),
+				text: li[3]
+			});
+			continue;
+		}
+		if (!line.trim()) {
+			flush();
+			if (out.length && out[out.length - 1].kind !== "gap") out.push({ kind: "gap" });
+			continue;
+		}
+		const last = out[out.length - 1];
+		if (!para.length && last && last.kind === "li" && /^\s+\S/.test(line)) {
+			last.text += " " + line.trim();
+			continue;
+		}
+		para.push(line.trim());
+	}
+	flush();
+	while (out.length && out[out.length - 1].kind === "gap") out.pop();
+	return out;
+}
+function planSpans(text) {
+	const out = [];
+	const re = /`([^`]+)`|\*\*([^*]+)\*\*/g;
+	let at = 0;
+	let m;
+	while (m = re.exec(text)) {
+		if (m.index > at) out.push({
+			kind: "t",
+			text: text.slice(at, m.index)
+		});
+		out.push(m[1] !== void 0 ? {
+			kind: "code",
+			text: m[1]
+		} : {
+			kind: "b",
+			text: m[2]
+		});
+		at = m.index + m[0].length;
+	}
+	if (at < text.length) out.push({
+		kind: "t",
+		text: text.slice(at)
+	});
+	return out;
+}
+function planLineCount(text) {
+	return String(text || "").split("\n").length;
+}
+function planFirstLine(plan) {
+	if (!plan?.found) return "";
+	if (plan.title) return plan.title;
+	const first = planBlocks(plan.text).find((b) => b.kind !== "gap");
+	return first && "text" in first ? first.text.replace(/[`*]/g, "").slice(0, 160) : "";
+}
+function planPromptCard(base, d) {
+	const plan = d.plan;
+	const first = defaultPlanChoice(plan.choices);
+	const keep = plan.choices.find((c) => c.role === "keep") || null;
+	const starts = planStarts(plan.choices).filter((c) => !first || c.key !== first.key);
+	const [yesLabel, yesWhy] = first ? planChoiceWords(first) : ["Start on this plan", "Pick how it starts: each way is a button of its own"];
+	const [noLabel, noWhy] = keep ? planChoiceWords(keep) : PLAN_ROLE_WORDS.keep;
+	const { diff, steerOff, ...rest } = base;
+	return {
+		...rest,
+		kind: "plan_prompt",
+		chip: {
+			label: "Plan",
+			tone: "attention"
+		},
+		want: planHeadline(plan),
+		prep: {
+			question: d.question,
+			options: d.options,
+			agentPlan: plan,
+			diff
+		},
+		approve: {
+			label: yesLabel,
+			op: first ? {
+				op: "answer",
+				key: first.key
+			} : null,
+			why: yesWhy
+		},
+		reject: keep ? {
+			label: noLabel,
+			op: {
+				op: "answer_then_send",
+				key: keep.key
+			},
+			why: noWhy
+		} : {
+			label: noLabel,
+			op: null,
+			why: "This prompt has no way to keep planning from here. Open the session"
+		},
+		extras: starts.map((c) => {
+			const [label, why] = planChoiceWords(c);
+			return {
+				label,
+				op: {
+					op: "answer",
+					key: c.key
+				},
+				why
+			};
+		}),
+		steer: keep ? {
+			label: noLabel,
+			op: {
+				op: "answer_then_send",
+				key: keep.key
+			},
+			why: noWhy + ", then your note",
+			placeholder: "What should change in the plan?"
+		} : {
+			label: steerOff,
+			op: null,
+			why: "This prompt has no way to keep planning from here. Open the session",
+			placeholder: ""
+		}
+	};
+}
+function planFace(card, face, more) {
+	const plan = card.prep.agentPlan;
+	const choices = plan?.choices || [];
+	face.headline = planHeadline(plan);
+	const first = defaultPlanChoice(choices);
+	const keep = choices.find((c) => c.role === "keep");
+	if (first) {
+		const [label, effect] = planChoiceWords(first);
+		face.yes = {
+			label,
+			effect,
+			key: "Y",
+			run: { do: "approve" }
+		};
+	}
+	if (keep) {
+		const [label, effect] = planChoiceWords(keep);
+		face.no = more.noteNo(label, effect + ", then your note", "What should change? " + (card.title || "the agent") + " reads this and plans again.");
+	}
+	const buttons = planStarts(choices).filter((c) => !first || c.key !== first.key).map((c) => {
+		const [label, effect] = planChoiceWords(c);
+		return {
+			label,
+			effect,
+			key: "",
+			run: {
+				do: "pick",
+				key: c.key
+			}
+		};
+	});
+	if (first) face.extras.push(...buttons);
+	else {
+		face.rows = buttons.map((b, i) => ({
+			key: String(i + 1),
+			label: b.label,
+			desc: b.effect,
+			run: b.run
+		}));
+		if (face.no) face.extras.push(face.no);
+	}
+	if (choices.some((c) => c.role === "typed" || c.role === "tell" && !keep) && more.open) {
+		const [label, effect] = PLAN_ROLE_WORDS.typed;
+		face.extras.push({
+			...more.open,
+			label,
+			effect
+		});
+	}
+	face.extras.push(...more.after);
+	return face;
+}
+//#endregion
 //#region src/components/decisions/kinds/extra.ts
 var EXTRA_KINDS = [
 	"setup",
@@ -71189,6 +71499,12 @@ function dialogCard(inst, d, since) {
 			}
 		};
 	}
+	if (isPlanDialog(d)) return planPromptCard({
+		...base,
+		key,
+		diff: diffOf(inst),
+		steerOff: TELL
+	}, d);
 	const yes = d.options.find((o) => o.kind === "yes");
 	const no = d.options.find((o) => o.kind === "no");
 	return {
@@ -72148,6 +72464,7 @@ function presenceOf(title, inst, closed, gone) {
 	};
 }
 function promptWords(card, yes) {
+	if (card.kind === "plan_prompt") return yes ? "Yes, start on the plan you made, and ask me before each edit." : "No, keep planning. Wait for my note.";
 	const what = card.prep.command ? " (" + card.prep.command.split("\n")[0].slice(0, 160) + ")" : "";
 	return yes ? "Yes, go ahead with what you asked me about" + what + "." : "No, don't do what you asked me about" + what + ". Wait for my next instruction.";
 }
@@ -72203,8 +72520,8 @@ function withPresence(card, presence, where) {
 			why: verb + "s it. Your note goes in when it is ready",
 			placeholder: steerPlaceholder
 		};
-		if (card.kind === "permission" || card.kind === "choice") {
-			out.approve = card.kind === "permission" ? back(card.approve.label === "Approve" ? "Approve" : card.approve.label, promptWords(card, true)) : out.approve;
+		if (card.kind === "permission" || card.kind === "choice" || card.kind === "plan_prompt") {
+			out.approve = card.kind === "permission" || card.kind === "plan_prompt" ? back(card.approve.label === "Approve" ? "Approve" : card.approve.label, promptWords(card, true)) : out.approve;
 			out.reject = back(card.reject.label, card.kind === "choice" ? "Never mind that question. Carry on without it." : promptWords(card, false));
 			if (card.kind === "choice") out.approve = off("Approve", "Pick one of its options (1–9) — it gets your pick when it's back");
 		}
@@ -72366,6 +72683,7 @@ function questionChips(text) {
 }
 var FAMILY_OF = {
 	permission: "permission",
+	plan_prompt: "plan",
 	choice: "question",
 	question: "question",
 	ship: "ship",
@@ -72608,11 +72926,12 @@ function actionOf(card, cmd) {
 	return cmd === "approve" ? card.approve : cmd === "reject" ? card.reject : card.steer;
 }
 function pickOption(card, key) {
-	if (card.kind !== "permission" && card.kind !== "choice") return null;
+	if (card.kind !== "permission" && card.kind !== "choice" && card.kind !== "plan_prompt") return null;
 	return card.prep.options?.find((o) => o.key === key) || null;
 }
 var KIND_WORDS = {
 	permission: "A permission prompt",
+	plan_prompt: "A plan waiting for your go",
 	choice: "A question with choices",
 	question: "A question in words",
 	ship: "A ship you asked to see first",
@@ -72691,6 +73010,41 @@ var CAREFUL_LINE = "No key presses this Yes: a check failed or it is marked care
 var NO_KEY = "no key";
 var SHIFT_Y = "⇧Y";
 //#endregion
+//#region src/lib/promptTruth.ts
+var TRUST = /\btrust\b/i;
+var QUITS = /\b(exit|quit|close|leave)\b/i;
+var SESSION = /\b(?:this|the current) (?:session|conversation)\b/i;
+function quoteOption(o) {
+	if (!o) return "";
+	const label = String(o.label || "").replace(/\s+/g, " ").trim();
+	return "Answers “" + (/^\d+$/.test(o.key) ? o.key + ". " + label : label) + "”";
+}
+function isTrustPrompt(question, yes) {
+	return TRUST.test(question || "") || TRUST.test(yes?.label || "");
+}
+function trustWords(yes, no) {
+	const y = ["Trust this folder", "It works in this folder and won't ask about it again. " + quoteOption(yes)];
+	if (QUITS.test(no.label || "")) return {
+		yes: y,
+		no: ["Quit", "The agent quits. The session and its work stay. " + quoteOption(no)],
+		quits: true
+	};
+	return {
+		yes: y,
+		no: ["Don't trust it…", "It does not work here and reads your note. " + quoteOption(no)],
+		quits: false
+	};
+}
+function noQuits(o) {
+	return QUITS.test(o?.label || "");
+}
+function isSessionGrant(o) {
+	return SESSION.test(o?.label || "");
+}
+function alwaysWords(o) {
+	return SESSION.test(o.label || "") ? ["Allow for this session", "It won't ask for this again this session. " + quoteOption(o)] : ["Allow always", "It won't ask for this again. " + quoteOption(o)];
+}
+//#endregion
 //#region src/lib/cardFace.ts
 var PERMISSION_NO_DOES = "Answers No and tells it why";
 var DECK_KEYS_HELP = "Keys: Y yes · N no, with your why · 1–9 pick an answer on a question · S tell it something, without deciding · J not now · K back · E details · O open the session · D open the diff · R run a failed stop again · Z undo. A Yes that sends work out of this computer is never plain Y: Shift+Y presses it on a clean card, else click it.";
@@ -72718,6 +73072,7 @@ var DIFF = {
 };
 var TONE = {
 	permission: "attention",
+	plan_prompt: "attention",
 	choice: "attention",
 	question: "attention",
 	ship: "attention",
@@ -72992,6 +73347,11 @@ function buildFace(card, set) {
 		return face;
 	}
 	switch (card.kind) {
+		case "plan_prompt": return planFace(card, face, {
+			noteNo: (l, e, a) => noteNo(card, l, e, a),
+			after: [...diffIf, ...openIf],
+			open: openIf[0] || null
+		});
 		case "permission": {
 			const options = card.prep.options || [];
 			if (card.prep.command) face.lookAt = {
@@ -73024,11 +73384,27 @@ function buildFace(card, set) {
 				run: { do: "approve" }
 			};
 			face.no = noteNo(card, w("permission")[1], PERMISSION_NO_DOES, "Why not? " + name(card) + " reads this and carries on without it.");
+			const yesOpt = options.find((o) => o.key === yesKey);
+			const noOpt = options.find((o) => o.key === noKey);
+			if (yesOpt && noOpt && isTrustPrompt(card.prep.question || "", yesOpt)) {
+				const t = trustWords(yesOpt, noOpt);
+				face.yes = {
+					...face.yes,
+					label: t.yes[0],
+					effect: t.yes[1]
+				};
+				face.no = t.quits ? {
+					label: t.no[0],
+					effect: t.no[1],
+					key: "N",
+					run: { do: "reject" }
+				} : noteNo(card, t.no[0], t.no[1], "Why not? " + name(card) + " reads this.");
+			}
 			for (const o of options) {
 				if (o.key === yesKey || o.key === noKey) continue;
 				face.extras.push({
-					label: o.kind === "always" ? EXTRA_WORDS.allowAlways : clean$1(o.label),
-					effect: o.kind === "always" ? "It won't ask for this again" + (clean$1(o.label) ? ": " + clean$1(o.label) : "") : o.desc || "Answers with this",
+					label: o.kind === "always" ? alwaysWords(o)[0] : clean$1(o.label),
+					effect: o.kind === "always" ? alwaysWords(o)[1] : o.desc || "Answers with this",
 					key: "",
 					run: {
 						do: "pick",
@@ -73509,10 +73885,18 @@ function grantsPair(d) {
 	if (!d) return false;
 	return askKindLabel("dialog", d) === "Permission" && d.options.some((o) => o.kind === "yes") && d.options.some((o) => o.kind === "always" && DONT_ASK_AGAIN.test(o.label.replace(/’/g, "'")));
 }
+function planChoiceOf(d, o) {
+	const choices = d?.plan?.choices;
+	return Array.isArray(choices) ? choices.find((c) => c.key === o.key) || null : null;
+}
 function optionLabel(o, variant, d) {
+	const planned = planChoiceOf(d, o);
+	if (planned) return planChoiceWords(planned)[0];
 	const grants = grantsPair(d);
 	if (o.kind === "yes") return grants ? "Yes, once" : "Yes";
+	if (o.kind === "always" && isSessionGrant(o)) return variant === "thread" ? "Yes, for this session" : "This session";
 	if (o.kind === "always") return grants && DONT_ASK_AGAIN.test(o.label.replace(/’/g, "'")) || variant === "thread" ? "Yes, don't ask again" : "Always";
+	if (o.kind === "no" && noQuits(o)) return "Quit";
 	if (o.kind === "no") return grants && NO_SAY_WHY.test(o.label) ? "No, say why…" : "No…";
 	const words = o.label.replace(/\s*\(esc\)\s*$/i, "").trim();
 	const max = variant === "thread" ? 28 : 10;
@@ -73520,6 +73904,18 @@ function optionLabel(o, variant, d) {
 }
 function yesNoPair(d) {
 	if (!d.parsed || d.kind === "select") return null;
+	if (d.plan && Array.isArray(d.plan.choices)) {
+		const first = defaultPlanChoice(d.plan.choices);
+		const keep = d.plan.choices.find((c) => c.role === "keep");
+		const yes = first && d.options.find((o) => o.key === first.key);
+		const no = keep && d.options.find((o) => o.key === keep.key);
+		if (!yes || !no) return null;
+		return {
+			yes,
+			no,
+			rest: d.options.filter((o) => o !== yes && o !== no)
+		};
+	}
 	const yes = d.options.find((o) => o.kind === "yes");
 	const no = d.options.find((o) => o.kind === "no");
 	if (!yes || !no) return null;
@@ -73530,6 +73926,31 @@ function yesNoPair(d) {
 	};
 }
 function pairWords(d, set = cardWordSet()) {
+	const pair = d.options ? yesNoPair({
+		parsed: true,
+		options: d.options,
+		plan: d.plan
+	}) : null;
+	if (pair && !d.plan && isTrustPrompt(d.question || "", pair.yes)) {
+		const t = trustWords(pair.yes, pair.no);
+		const no = t.quits ? t.no : ["Don't trust it", "It does not work here. " + quoteOption(pair.no)];
+		return {
+			yes: t.yes[0],
+			yesDoes: t.yes[1],
+			no: no[0],
+			noDoes: no[1]
+		};
+	}
+	const py = pair && d.plan && planChoiceOf(d, pair.yes);
+	if (pair && py) {
+		const [yes, yesDoes] = planChoiceWords(py);
+		return {
+			yes,
+			yesDoes,
+			no: "Keep planning",
+			noDoes: "It keeps planning and waits for what you type next. " + quoteOption(pair.no)
+		};
+	}
 	const [yes, no] = BUTTON_WORDS.permission[set];
 	return {
 		yes,
@@ -87053,6 +87474,11 @@ function plain(text) {
 }
 function dialogChoices(d) {
 	const select = d.kind === "select";
+	if (d.plan) {
+		const yes = d.options.some((o) => o.kind === "yes");
+		const no = d.options.some((o) => o.kind === "no");
+		return yes && no ? "Say yes to start, asking before each edit, or no to keep planning." : no ? "Say no to keep planning, or answer it on the screen." : "Answer it on the screen.";
+	}
 	if (select && d.steps?.[d.step ?? -1]?.submit) return "Say submit, or cancel.";
 	const kinds = new Set(d.options.map((o) => o.kind));
 	if (!select && (kinds.has("yes") || kinds.has("no"))) return kinds.has("always") ? "Say yes, no, or always." : "Say yes or no.";
@@ -87063,6 +87489,10 @@ function dialogChoices(d) {
 	return opts.map((o, i) => ORD[i] + ": " + plain(o.label)).join(". ") + say;
 }
 function dialogSpeech(name, d) {
+	if (d.plan) {
+		const who = String(name || "").trim();
+		return (who ? who + " wants" : "Wants") + " to start on its plan" + (d.plan.title ? ": " + plain(d.plan.title) : "") + ". " + dialogChoices(d);
+	}
 	const parts = [spokenLine(name, plain(d.question) || "a permission prompt")];
 	if (d.command) parts.push("It wants to run: " + String(d.command).slice(0, 200) + ".");
 	parts.push(dialogChoices(d));
@@ -102374,6 +102804,13 @@ function askWords(inst) {
 	const d = a?.dialog;
 	const cmd = oneLine(d?.command);
 	if (askWordKey(inst) === "permission") {
+		if (d?.plan && typeof d.plan === "object") {
+			const title = oneLine(d.plan.title);
+			return {
+				detail: "wants to start on its plan",
+				line: "Wants to start on its plan" + (title ? ": " + title : "")
+			};
+		}
 		if (cmd) return {
 			detail: "wants to run " + cmd,
 			line: "Allow " + cmd + "?"
@@ -129956,6 +130393,7 @@ function FailureFacts({ failure, now }) {
 //#region src/components/decisions/DecisionIcons.tsx
 var KIND_GLYPH$1 = {
 	permission: "k-permission",
+	plan_prompt: "k-plan",
 	choice: "k-question",
 	question: "k-question",
 	ready_to_check: "k-review",
@@ -130472,6 +130910,101 @@ function ReviewBlock({ review, title, open, onOpen, overlapKey }) {
 	});
 }
 //#endregion
+//#region src/components/decisions/PlanCard.tsx
+var PLAN_FOLD_LINES = {
+	full: 14,
+	corner: 6
+};
+function spans(text) {
+	return planSpans(text).map((s, i) => s.kind === "code" ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("code", { children: s.text }, i) : s.kind === "b" ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("b", { children: s.text }, i) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: s.text }, i));
+}
+function blockEl(b, i) {
+	switch (b.kind) {
+		case "h": return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+			className: "plan-h plan-h" + Math.min(b.level, 3),
+			role: "heading",
+			"aria-level": Math.min(6, b.level + 2),
+			children: spans(b.text)
+		}, i);
+		case "li": return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+			className: "plan-li",
+			style: { paddingLeft: 4 + b.depth * 16 },
+			children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+				className: "plan-mark",
+				children: b.mark
+			}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: spans(b.text) })]
+		}, i);
+		case "code": return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("pre", {
+			className: "plan-code",
+			children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("code", { children: b.text })
+		}, i);
+		case "p": return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+			className: "plan-p",
+			children: spans(b.text)
+		}, i);
+		default: return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "plan-gap" }, i);
+	}
+}
+function PlanBlock({ plan, size = "full", onOpen }) {
+	const [all, setAll] = (0, import_react.useState)(false);
+	(0, import_react.useEffect)(() => setAll(false), [plan?.text]);
+	const note = planNote(plan);
+	if (!plan || !plan.found) return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+		className: "plan-block plan-missing",
+		"data-size": size,
+		role: "note",
+		children: [
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+				name: "k-plan",
+				size: 16,
+				className: "plan-icon"
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: note }),
+			onOpen && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+				type: "button",
+				className: btnClass("secondary", "sm"),
+				onClick: onOpen,
+				children: "Open the session"
+			})
+		]
+	});
+	const lines = planLineCount(plan.text);
+	const long = lines > PLAN_FOLD_LINES[size];
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("section", {
+		className: "plan-block",
+		"data-size": size,
+		"data-all": all ? "true" : void 0,
+		"aria-label": "The plan",
+		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+			className: "plan-body",
+			tabIndex: long && !all ? 0 : void 0,
+			children: planBlocks(plan.text).map(blockEl)
+		}), (long || note) && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+			className: "plan-foot",
+			children: [
+				note && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+					className: "plan-note",
+					children: note
+				}),
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "plan-sp" }),
+				note && plan.cut && onOpen && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+					type: "button",
+					className: btnClass("quiet", "sm"),
+					onClick: onOpen,
+					children: "Open the session"
+				}),
+				long && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+					type: "button",
+					className: btnClass("quiet", "sm") + " plan-all",
+					"aria-expanded": all,
+					onClick: () => setAll((v) => !v),
+					children: all ? "Show less" : "Show all " + lines + " lines"
+				})
+			]
+		})]
+	});
+}
+//#endregion
 //#region src/components/decisions/DecisionCard.tsx
 var DIFF_PRESS = {
 	label: "Open the diff",
@@ -130852,6 +131385,10 @@ function FullCard(p) {
 				className: "dc-reason",
 				children: card.group ? namesLine$1(card.group.titles.map((t) => windowName(t))) : card.reason
 			}),
+			card.kind === "plan_prompt" && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(PlanBlock, {
+				plan: card.prep.agentPlan,
+				onOpen: presence !== "gone" ? p.onOpen : void 0
+			}),
 			face.lookAt && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 				className: "dc-look" + (face.lookAt.code ? " dc-look-code" : ""),
 				children: [
@@ -131019,7 +131556,10 @@ function CompactCard(p) {
 	(0, import_react.useEffect)(() => setSaid(""), [card.key]);
 	const presence = card.presence || "up";
 	const who = whoWords(card);
-	const look = face.lookAt ? "Look at: " + face.lookAt.text : card.reason && card.reason !== face.headline ? card.reason : "";
+	const [planOpen, setPlanOpen] = (0, import_react.useState)(false);
+	(0, import_react.useEffect)(() => setPlanOpen(false), [card.key]);
+	const planLine = card.kind === "plan_prompt" ? planFirstLine(card.prep.agentPlan) : "";
+	const look = face.lookAt ? "Look at: " + face.lookAt.text : planLine ? "Plan: " + planLine : card.reason && card.reason !== face.headline ? card.reason : "";
 	const more = face.quiet.concat(face.extras);
 	const yes = face.yes;
 	const no = face.no;
@@ -131085,10 +131625,25 @@ function CompactCard(p) {
 						who
 					})
 				}),
-				look && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+				look && !(card.kind === "plan_prompt") && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 					className: "dcc-look",
 					title: look,
 					children: look
+				}),
+				card.kind === "plan_prompt" && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+					type: "button",
+					className: "dcc-look dcc-plan-toggle linklike",
+					"aria-expanded": planOpen,
+					title: look || "Read the plan",
+					onClick: () => setPlanOpen((v) => !v),
+					children: [
+						/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+							name: planOpen ? "chev-d" : "chev-r",
+							size: 12
+						}),
+						" ",
+						planOpen ? "Hide the plan" : look ? "Read the plan · " + planLine : "Read the plan"
+					]
 				}),
 				yes && !face.rows.length && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
 					className: "dcc-eff",
@@ -131136,6 +131691,14 @@ function CompactCard(p) {
 						onClick: () => f.press(yes),
 						children: yes.label
 					})] })
+				}),
+				planOpen && card.kind === "plan_prompt" && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+					className: "dcc-plan",
+					children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(PlanBlock, {
+						plan: card.prep.agentPlan,
+						size: "corner",
+						onOpen: presence !== "gone" ? p.onOpen : void 0
+					})
 				}),
 				(said || p.returned) && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 					className: "dcc-said",
@@ -160924,6 +161487,11 @@ function CornerCard() {
 				className: "corner-look",
 				children: ["Look at: ", look]
 			}),
+			card.kind === "plan" && card.plan && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(PlanBlock, {
+				plan: card.plan,
+				size: "corner",
+				onOpen: () => useUi.getState().openDecisions({ target: title })
+			}),
 			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
 				className: "corner-buttons",
 				children: !yes && !no ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
@@ -170224,7 +170792,7 @@ function Deck({ frame, head, start, nonce, scope, windowed, mode, yourList, onPa
 		}, 2e3);
 		return () => clearInterval(t);
 	}, [done.size]);
-	const topTitle = top && (top.kind === "permission" || top.kind === "choice") ? top.title : "";
+	const topTitle = top && (top.kind === "permission" || top.kind === "choice" || top.kind === "plan_prompt") ? top.title : "";
 	(0, import_react.useEffect)(() => {
 		if (!topTitle) return;
 		const sig = sigs.find(([t]) => t === topTitle)?.[1];
