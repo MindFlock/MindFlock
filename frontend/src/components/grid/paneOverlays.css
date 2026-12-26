@@ -331,7 +331,7 @@
   padding: 0 4px;
   line-height: 16px;
   font-size: 11px;
-  font-family: ui-monospace, "Cascadia Code", Menlo, Consolas, monospace;
+  font-family: var(--mono);
   color: var(--muted);
   background: transparent;
   border: 1px solid transparent;

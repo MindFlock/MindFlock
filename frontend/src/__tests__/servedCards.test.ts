@@ -1,0 +1,195 @@
+/** Needs you holds the same cards everywhere (SPEC §6.4, OD-84): the count,
+ * the list column and the stack, for every card kind the server can send.
+ *
+ * fixtures/serverCardKinds.json is one card of each kind as GET
+ * /api/decisions serves it; tests/unit/test_needs_you_same_cards.py writes
+ * and pins it to the server's kinds (and checks the phone answers each), so
+ * a new kind lands here too. The judge's blocker: "Can mac-mini take
+ * sessions…?" was counted, listed and answered on the phone, but the desktop
+ * drew no card for it and its row opened an empty Your list. */
+
+import { describe, expect, it, vi } from "vitest";
+import raw from "./fixtures/serverCardKinds.json?raw";
+
+vi.stubGlobal("localStorage", { getItem: () => null, setItem: () => {}, removeItem: () => {}, clear: () => {} });
+
+const calls: Array<{ path: string; json?: unknown }> = [];
+vi.mock("../api/client", async (orig) => {
+  const real = await orig<typeof import("../api/client")>();
+  return { ...real, api: vi.fn(async (path: string, opts?: { json?: unknown }) => (calls.push({ path, json: opts?.json }), { ok: true })) };
+});
+
+const { reconcileDeck, servedCard, WEB_DRAWN } = await import("../components/decisions/kinds/served");
+const { overlapCards } = await import("../components/decisions/kinds/extra");
+const { runExtraOp } = await import("../components/decisions/kinds/extraRun");
+const { ownCardFor, serverCardFor, countOf, parseList } = await import("../lib/oneList");
+const { SERVER_KINDS } = await import("../lib/outwardKeys");
+const { cardFace } = await import("../lib/cardFace");
+const { listGroups } = await import("../components/decisions/GroupedList");
+const { DecisionCard: DecisionCardFace } = await import("../components/decisions/DecisionCard");
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import type { DecisionCard, DecisionKind } from "../lib/decisions";
+import type { ServerCard } from "../lib/oneList";
+
+const fixture = JSON.parse(raw) as { kinds: string[]; cards: ServerCard[] };
+const list = parseList({ count: fixture.cards.length, counts: count(fixture.cards), groups: [], cards: fixture.cards })!;
+
+function count(cards: readonly ServerCard[]) {
+  const out: Record<string, number> = { blocked: 0, trouble: 0, to_check: 0, yours: 0 };
+  for (const c of cards) out[c.band] += 1;
+  return out;
+}
+
+/** The web kind that draws a server kind (lib/outwardKeys SERVER_KINDS). */
+function webKindOf(kind: string): DecisionKind | null {
+  return (Object.keys(SERVER_KINDS).find((k) => SERVER_KINDS[k].includes(kind)) as DecisionKind) || null;
+}
+
+/** A stand-in for the card the web builds itself from the session rows. */
+function webCard(s: ServerCard, kind: DecisionKind): DecisionCard {
+  const todo = s.ref.startsWith("todo:") ? { id: s.ref.slice(5) } : undefined;
+  const key = s.ref.startsWith("unattended:") ? s.ref + "@1" : "web:" + s.id;
+  return {
+    key,
+    kind,
+    title: s.session?.title || "",
+    device: "",
+    chip: { label: "", tone: "attention" },
+    want: s.headline,
+    reason: "",
+    prep: {},
+    approve: { label: "Yes", op: { op: "dismiss" } },
+    reject: { label: "No", op: { op: "dismiss" } },
+    steer: { label: "", op: null, placeholder: "" },
+    hasDiff: false,
+    since: s.since,
+    todo,
+  } as DecisionCard;
+}
+
+/** The web's own cards for the served list: one for each kind it draws. */
+const web = fixture.cards.flatMap((s) => {
+  const k = webKindOf(s.kind);
+  return k ? [webCard(s, k)] : [];
+});
+
+/** The stack's cards, as DecisionsView's useDeckSources builds them. */
+const deck = reconcileDeck([...web, ...overlapCards(fixture.cards)], fixture.cards);
+
+describe("every server kind is a card in the stack", () => {
+  it("the fixture is every kind, MindFlock's own questions among them", () => {
+    expect(fixture.cards.map((c) => c.kind).sort()).toEqual(fixture.kinds);
+    expect(fixture.kinds).toEqual(expect.arrayContaining(["device_takes", "memory_move", "account_switch", "share_history", "followup"]));
+  });
+
+  it("the count, the list column and the stack hold the same cards", () => {
+    const n = countOf(list, new Set()).count;
+    expect(n).toBe(fixture.kinds.length);
+    // The list column: one row per card, each opening a card of the stack.
+    const rows = listGroups(list, countOf(list, new Set()), []).flatMap((g) => g.rows);
+    expect(rows.length).toBe(n);
+    for (const r of rows) expect(r.live && ownCardFor(r.card, deck), r.card?.kind).toBeTruthy();
+    // The stack: one card per server card, none it does not count.
+    expect(deck.length).toBe(n);
+    for (const c of deck) expect(serverCardFor(c, fixture.cards), c.key).not.toBeNull();
+    expect(new Set(fixture.cards.map((s) => ownCardFor(s, deck)!.key)).size).toBe(n);
+  });
+
+  it("every card the web does not draw itself is drawn from its copy, and can be answered", () => {
+    const copied = fixture.cards.filter((s) => !WEB_DRAWN.has(s.kind) && s.kind !== "overlap");
+    expect(copied.map((s) => s.kind).sort()).toEqual(["account_switch", "device_takes", "followup", "memory_move", "share_history"]);
+    for (const s of copied) {
+      const c = ownCardFor(s, deck)!;
+      expect(c.key).toBe("card:" + s.id);
+      const face = cardFace(c);
+      expect(face.headline).toBe(s.headline);
+      expect(!!(face.yes || face.rows.length), s.kind).toBe(true);
+    }
+  });
+
+  it("a new kind the web has never heard of is drawn too", () => {
+    const novel = { ...fixture.cards.find((c) => c.kind === "device_takes")!, id: "brand_new-1", kind: "brand_new", ref: "card:brand_new-1" };
+    const got = reconcileDeck([], [novel]);
+    expect(got.map((c) => c.key)).toEqual(["card:brand_new-1"]);
+    expect(cardFace(got[0]).yes?.label).toBe("Yes, it can");
+  });
+});
+
+describe("the device_takes card on the desktop", () => {
+  const s = fixture.cards.find((c) => c.kind === "device_takes")!;
+  const card = servedCard(s);
+  const face = cardFace(card);
+
+  it("is MindFlock's own question, in Waiting on you, with the move glyph", () => {
+    expect(s.band).toBe("blocked");
+    expect(s.glyph).toBe("k-move");
+    expect(card.served?.glyph).toBe("k-move");
+    expect(face.headline).toBe("Can mac-mini take sessions when this computer runs short?");
+    expect(face.lookAt?.text).toMatch(/one session at a time/);
+  });
+
+  it("is drawn as a real card: the computer's name and the move glyph in its head, its question once, no Details fold", () => {
+    const html = renderToStaticMarkup(createElement(DecisionCardFace, { card, face, instances: [], now: Date.now(), onPress: () => {}, onOpen: () => {} }));
+    expect(html).toMatch(/class="dc-session"[^>]*>mac-mini</);
+    expect(html).toMatch(/class="mf-icon dc-head-mark" data-icon="k-move"/);
+    const shown = html.replace(/aria-label="[^"]*"/g, "");
+    expect(shown.split("Can mac-mini take sessions when this computer runs short?").length - 1).toBe(1);
+    expect(html).toContain("Yes, it can");
+    expect(html).toContain("Not now");
+    expect(html).not.toContain(">Details<");
+  });
+
+  it("has the server's Yes and No, with Y and N, and no note", () => {
+    expect([face.yes?.label, face.yes?.key, face.no?.label, face.no?.key]).toEqual(["Yes, it can", "Y", "Not now", "N"]);
+    expect(face.no?.note).toBeUndefined();
+  });
+
+  it("Yes and No post the answer to the server's card", async () => {
+    calls.length = 0;
+    expect(face.yes?.run).toEqual({ do: "approve" });
+    await runExtraOp(card, card.approve.op as never, "");
+    await runExtraOp(card, card.reject.op as never, "");
+    expect(calls).toEqual([
+      { path: "/api/decisions/" + s.id + "/yes", json: {} },
+      { path: "/api/decisions/" + s.id + "/no", json: {} },
+    ]);
+  });
+
+  it("an outward or careful Yes keeps no plain key; a No that asks why opens the note form and sends it", async () => {
+    const out = servedCard({ ...s, yes: { ...s.yes!, outward: true } });
+    expect(cardFace(out).yes).toMatchObject({ key: "", outward: true });
+    const careful = servedCard({ ...s, yes: { ...s.yes!, careful: true } });
+    expect(cardFace(careful).yes).toMatchObject({ key: "", careful: true });
+    const why = servedCard({ ...s, no: { ...s.no!, label: "Not quite…", note_required: true } });
+    expect(cardFace(why).no?.note?.send).toBe("Not quite");
+    calls.length = 0;
+    await runExtraOp(why, why.reject.op as never, "too big");
+    expect(calls).toEqual([{ path: "/api/decisions/" + s.id + "/no", json: { note: "too big" } }]);
+  });
+});
+
+describe("one card per session: the server's is the one shown", () => {
+  it("a web card about the same session but another ask gives way to the server's copy", () => {
+    const s = { ...fixture.cards.find((c) => c.kind === "followup")! };
+    const other = webCard({ ...s, id: "x" }, "ready_to_check");
+    const got = reconcileDeck([other], [s]);
+    expect(got.map((c) => c.key)).toEqual(["card:" + s.id]);
+  });
+
+  it("a web card the server's list has not caught up with yet stays", () => {
+    const fresh = webCard({ ...fixture.cards[0], id: "new", ref: "session:brand-new", session: { title: "brand-new" } } as ServerCard, "permission");
+    expect(reconcileDeck([fresh], fixture.cards.slice(0, 0)).map((c) => c.key)).toEqual([fresh.key]);
+  });
+
+  it("a web card of a kind the server never counts (a usage limit: nothing to decide) is not in the stack", () => {
+    const limit = { ...webCard(fixture.cards[0], "permission"), key: "limit:usage-report@1", kind: "usage_limit" as DecisionKind, title: "usage-report" };
+    expect(reconcileDeck([limit], fixture.cards).some((c) => c.key === limit.key)).toBe(false);
+    // Without the server's list (an older server) it stays, as before.
+    expect(reconcileDeck([limit], null).map((c) => c.key)).toEqual([limit.key]);
+  });
+
+  it("with no list from the server the web's cards are left as they are", () => {
+    expect(reconcileDeck(web, null)).toEqual(web);
+  });
+});

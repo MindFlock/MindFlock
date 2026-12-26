@@ -45,8 +45,11 @@ export function memoryDetail(m: MemoryReading, omitStall = false): string {
     const used = 1 - (m.swap_free || 0) / swapTotal;
     if (used >= 0.25) bits.push("swap " + Math.round(used * 100) + "% used");
   }
+  // The stall is said once: when the server's reason (memoryReason, the line
+  // under this one) already names it, it is left out here.
   const stall = m.psi?.some_avg60 || 0;
-  if (stall >= 5 && !omitStall) bits.push("stalled on memory " + Math.round(stall) + "% of the last minute");
+  const said = (m.why || []).some((w) => typeof w === "string" && /stall/i.test(w));
+  if (stall >= 5 && !omitStall && !said) bits.push("stalled on memory " + Math.round(stall) + "% of the last minute");
   return bits.join(" · ");
 }
 

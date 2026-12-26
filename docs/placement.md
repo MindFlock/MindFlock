@@ -1204,13 +1204,16 @@ about and whose switches you have not set in Settings. It writes the question
 down at once (`placement.json` `asked: {device key: {at, answer,
 answered_at, label}}`), so it is raised exactly once, across restarts, with
 one `placement.takes_asked` event and one `takes.asked` log line. It is a
-decision card (kind `device_takes`, group `yours`, about no session) with
+decision card (kind `device_takes`, group Waiting on you (`blocked`), glyph
+`k-move`, about no session) with
 **Yes, it can** and **Not now**. Each posts `POST /api/placement/takes/{device}
 {answer}`, which stores the answer and sets Can take sessions to it (Always
 on stays as it is). An answered question never comes back, even when the
 computer is unlinked and linked again. Setting the switches in Settings first
-closes an open question. The screen that shows the question is another
-ticket's; the card is in `GET /api/decisions` already.
+closes an open question. The desktop's Needs you draws it from the
+served copy (`components/decisions/kinds/served.ts`), as the phone does, so it
+is answered in the stack, in All at once, with Y and N, and from
+`#needs-you/<card id>`.
 
 The placement default for moving stays **ask** (`auto_move`).
 

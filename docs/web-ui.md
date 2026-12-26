@@ -66,7 +66,11 @@ A tile has:
 groups: **Waiting on you**, **Stopped or failing**, **To check** and **From
 your list**. The lower bar's count is that list's count.
 
-- **One at a time** shows one card. **List** shows them all.
+- **One at a time** shows one card. **All at once** shows them all.
+- The list of everything that waits on you is the one column on the left: it
+  takes the session sidebar's place while Needs you is open, and the sidebar
+  comes back as you had it when you leave. The sidebar button (and its key)
+  hides and shows that list here.
 - Every card has two buttons, and each says what it will do: "Sure, just this
   once · Runs this one command". **Y** presses the main button and **N** the
   other one. **J** is **Not now** and **K** goes back one card. **S** is
@@ -74,6 +78,11 @@ your list**. The lower bar's count is that list's count.
   still possible.
 - Y never presses a button that pushes, opens a PR or merges. Click that one.
   On a card with no failed check, the button shows ⇧Y and Shift+Y presses it.
+- MindFlock's own questions ("Can mac-mini take sessions when this computer
+  runs short?", "Move search-index to mac-mini?", "Continue on Work?") are
+  cards in **Waiting on you** like the rest, with the same two buttons and
+  keys as on the phone. Every card the count counts is a card you can answer
+  here.
 - A card can show up in the corner of any view. **Alt+A** goes to it, so its
   keys answer.
 - **Your answers** lists what you answered.
@@ -7782,18 +7791,18 @@ box already leads its list (the To-do extension draws it), so the head button
 stays where it is on every tab — one place to look — and on Your list it just
 focuses that box.
 
-**One at a time or List.** **One at a time** (the deck below) is the default,
+**One at a time or All at once.** **One at a time** (the deck below) is the default,
 for everyone. Only a press on the toggle is a choice, and only a choice is
 remembered (`mf_decisions_mode_pick`, `lib/deckMode`). v0.19.0 made List the
 default and wrote `mf_decisions_mode` at boot for everyone — a default, not a
 choice — and the same key on a toggle press, so the two could not be told
 apart: that key, and To-do's older `mf_todo_layout`, are dropped once when the
 app loads (`dropOldDeckMode`), which put everyone back on the deck once; a
-press on **List** from then on is kept. The first open shows a one-time note
+press on **All at once** from then on is kept. The first open shows a one-time note
 under the toggle (`#dc-mode-hint`, *One card at a time. To see everything on
-one screen, switch to List here.*; a new key, `mf_decisions_mode_hint2`, so
+one screen, switch to All at once here.*; a new key, `mf_decisions_mode_hint2`, so
 everyone v0.19.0 put on the List sees it once); ✕ or using the toggle closes
-it. **List** is the same items on one screen
+it. **All at once** is the same items on one screen
 ([Decisions' List and Your list](#decisions-list-and-your-list)).
 
 **Every control is the design system's** (`styles/system.css`): buttons are
@@ -8072,6 +8081,12 @@ action it can. Its presence (`presenceOf` in `lib/decisions.ts`) is one of:
 | closed | in **Recently closed** with its folder still there | "*name* was closed. Steer reopens it…" | the same route reopens it, then queues your words | as for down |
 | gone | deleted, or its folder is gone | "*name* is gone — it was deleted. Start a new session in *repo* with what it was doing, or dismiss this card." | **Start a new session with this** | **Start fresh** · **Dismiss** |
 | away | on another computer that isn't answering | "*computer* isn't answering — open it on *computer*", with a link | off | off |
+
+A closed session's card is kept on purpose: finished work that was not
+merged is still yours to look at, and its Yes still goes in (a check card's
+"mark it reviewed" needs nothing reopened). The card says *name was closed.*
+and its row in the queue says *Closed · Ready to review*
+(`GroupedList` `rowWords`), so the count never holds a card that hides why.
 
 `POST /api/instances/{title}/revive-send` (`{text?, start_anyway?}` →
 `{title, how, queued}`) brings a session back the way its own surface would:

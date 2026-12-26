@@ -67,7 +67,7 @@ export function markModeHintSeen(kv: Pick<Storage, "setItem"> | null = safeStora
 export function modeHintWords(mode: DeckMode): string {
   return mode === "list"
     ? "Everything waiting on you, in one list. For one card at a time, switch here."
-    : "One card at a time. To see everything on one screen, switch to List here.";
+    : "One card at a time. To see everything on one screen, switch to All at once here.";
 }
 
 /** A press on the toggle (Needs you's head, or the lower bar's middle):
@@ -105,7 +105,8 @@ export const DECK_MODE_WORDS: Readonly<Record<DeckMode, { label: string; title: 
     title: "One card at a time, with its two answers (Y / N) — the session you were on first",
   },
   list: {
-    label: "List",
+    // SPEC §6.4 and the approved round-8 picture: "One at a time · All at once".
+    label: "All at once",
     title: "Everything waiting on one screen, most urgent first: one button a row, the picked one whole on the right",
   },
 };

@@ -1118,3 +1118,22 @@ def test_classify():
     assert c(".git/config") == "never" and c("a/.claude/x.jsonl") == "never"
     assert c(".aider.chat.history.md") == "never" and c(".ssh/id_rsa") == "never"
     assert c("src/main.py") is None and c("docs/keys.md") is None
+
+
+# --------------------------------------------------------------------------- #
+# a computer's refusal, in words
+# --------------------------------------------------------------------------- #
+@pytest.mark.parametrize("status", [400, 418, 500, 501, 502, 503])
+def test_a_device_refusal_never_says_a_status_number(status):
+    """A failed move said "mac-mini refused the transfer (HTTP 501)": the
+    person reads words (what happened, what to do), never a status number;
+    the number stays in the body for the log (device_status)."""
+    from backend.web.core import send_files as _sf
+
+    r = _sf._device_error("mac-mini", status, None, "the transfer")
+    assert "HTTP" not in r.message and str(status) not in r.message, r.message
+    assert r.message.startswith("mac-mini"), r.message
+    assert r.extra.get("device_status") == status
+    if status == 501:
+        # A MindFlock there without the route: the same as 404 / 405.
+        assert r.code == "device_too_old" and "update it there" in r.message

@@ -153,7 +153,11 @@ GLYPHS = {
     "followup": "k-followup",
     "verify": "k-review",
     "memory": "k-move",
-    "share_history": "k-question",
+    # MindFlock's own questions built elsewhere (MINDFLOCK_ASKS).
+    "device_takes": "k-move",
+    "memory_move": "k-move",
+    "account_switch": "k-account",
+    "share_history": "k-account",
     # core.decision_kinds (T-165)
     "setup": "k-permission",
     "budget": "k-paused",
@@ -216,6 +220,19 @@ YES_KEYS = {
     "pr_checks": "plain",
     # It only writes down who goes first: nothing is merged, pushed or run.
     "overlap": "plain",
+}
+
+#: MindFlock's own questions that come in built (``build``'s ``cards_in``:
+#: core.placement, core.memory_episode, core.limit_switch,
+#: providers.profile_home) → their glyph (SPEC §6.2). They are "account or
+#: memory asks", so their group is Waiting on you (SPEC §6.4: nothing
+#: moves until you answer), never From your list, which is to-dos only.
+#: :func:`build` sets both, whatever the builder said.
+MINDFLOCK_ASKS = {
+    "device_takes": "k-move",
+    "memory_move": "k-move",
+    "account_switch": "k-account",
+    "share_history": "k-account",
 }
 
 #: The ids the note form puts into an act's JSON.
@@ -1810,7 +1827,8 @@ def build(
                 continue
     for c in cards_in or ():
         if isinstance(c, dict) and c.get("id") and c.get("band") in BANDS:
-            add(c)
+            ask = MINDFLOCK_ASKS.get(str(c.get("kind") or ""))
+            add(dict(c, band="blocked", glyph=ask) if ask else c)
     for r in rows:
         if r.get("device") or r.get("pending"):
             continue

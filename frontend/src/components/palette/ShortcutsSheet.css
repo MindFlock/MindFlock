@@ -99,7 +99,7 @@
 }
 
 .shortcut-row kbd {
-  font-family: ui-monospace, Menlo, Consolas, monospace;
+  font-family: var(--mono);
   font-size: 11px;
   background: var(--panel-2);
   border: 1px solid var(--border);

@@ -3859,7 +3859,10 @@ Card:
                                  // overlap ("csv-export and billing-export both change <file>": csv-export
                                  //   goes first · Leave both; session null, subject the project)
   "glyph": "k-review",           // the icon (SPEC §4.5)
-  "band": "to_check",            // blocked | trouble | to_check | yours
+  "band": "to_check",            // blocked | trouble | to_check | yours. MindFlock's own questions
+                                 // (device_takes, memory_move, account_switch, share_history) are
+                                 // always blocked (Waiting on you), with glyph k-move or k-account
+                                 // (decisions.MINDFLOCK_ASKS); yours is to-dos only
   "session": {"title": "csv-export", "lineage_id": "9f1c…", "agent": "claude",  // lineage_id: the row's
               "agent_logo": "/agents/claude.svg", "device": "", "lead": "…"?},  // null: about no session
   "subject": "csv-export",       // who the card is about, for a toast ("Your list", "“Nightly docs”")

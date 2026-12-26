@@ -29,6 +29,7 @@
  * Alt+S), whose tab says how many runs failed. One-click Scheduled and Ideas
  * come back only as Layout switches that start off (SPEC §12.0). */
 
+import { sideColumnWords } from "../lib/sideColumn";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { useUi } from "../state/store";
 import { useDoctor, useTestPlans } from "../state/queries";
@@ -272,6 +273,9 @@ function TopBoxSlot({ showMic }: { showMic: boolean }) {
 export function TopBar() {
   const sidebarHidden = useUi((s) => s.sidebarHidden);
   const toggleSidebar = useUi((s) => s.toggleSidebar);
+  // On Needs you the side column is its list (App's body.needs-you-rail):
+  // the button says so, and hides and shows that list.
+  const sideWords = sideColumnWords(useUi((s) => s.view === "decisions" && !s.narrow));
   // In the store: Settings → Appearance → Mode drives the same value
   // (lib/theme.ts), so ⋯'s theme row and the Mode buttons always agree.
   const light = useUi((s) => s.themeLight);
@@ -339,12 +343,12 @@ export function TopBar() {
             {showVersion && <VersionItem />}
           </button>
         </Tooltip>
-        <Tooltip label="Sidebar" kbd={barKey("sidebar")}>
+        <Tooltip label={sideWords.tip} kbd={barKey("sidebar")}>
           <button
             id="sidebar-toggle"
             type="button"
             className={btnClass("ghost", "sm") + " tb-icon"}
-            aria-label={sidebarHidden ? "Show the sidebar" : "Hide the sidebar"}
+            aria-label={sidebarHidden ? sideWords.show : sideWords.hide}
             aria-pressed={!sidebarHidden}
             onClick={() => toggleSidebar()}
           >

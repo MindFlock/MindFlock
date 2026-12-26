@@ -175,7 +175,7 @@
 }
 
 .rn-jump {
-  font-family: ui-monospace, Menlo, Consolas, monospace;
+  font-family: var(--mono);
   font-size: 11.5px;
   text-align: left;
   overflow-wrap: anywhere;
@@ -193,7 +193,7 @@
   background: var(--panel);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
-  font-family: ui-monospace, Menlo, Consolas, monospace;
+  font-family: var(--mono);
   max-height: 10em;
   overflow: auto;
 }

@@ -604,17 +604,27 @@ def _device_error(key: str, status: int, body, what: str, after: str = "") -> Re
             "%s refused %s: %s" % (key, what, msg),
             **extra,
         )
-    if status == 404 or status == 405:
+    # Words, never a status number: "mac-mini refused the transfer (HTTP
+    # 501)" told a person nothing they could act on. 501 is a MindFlock there
+    # without the route, the same as 404 / 405.
+    if status in (404, 405, 501):
         return Refusal(
             502,
             "device_too_old",
             "%s's MindFlock cannot receive files yet — update it there "
-            "(mindflock update), then send again" % key,
+            "(mindflock update), then try again" % key,
+            device_status=status,
         )
     return Refusal(
         502,
         "device_refused",
-        "%s refused %s (HTTP %d)" % (key, what, status),
+        (
+            "%s hit an error taking %s — its log there says why"
+            if status >= 500
+            else "%s refused %s"
+        )
+        % (key, what),
+        device_status=status,
     )
 
 

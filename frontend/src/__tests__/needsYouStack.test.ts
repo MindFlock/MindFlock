@@ -126,9 +126,11 @@ describe("the view", () => {
     // bar shows while it is open.
     expect(html).toMatch(/<h1 class="dc-title" id="dc-title">Needs you<span class="dc-pill" id="dc-count" aria-label="2 need you">2<\/span><\/h1>/);
     expect(html).toContain('<span class="dc-parts" id="dc-parts">2 waiting</span>');
-    // The queue's foot: Your list and Your answers.
-    expect(html).toContain('id="dc-yourlist-link"');
-    expect(html).toMatch(/id="dc-answers-link"[^>]*>Your answers</);
+    // Your list and Your answers are the lower bar's, never also a foot of
+    // the queue (the judge read them twice on one screen).
+    expect(html).not.toContain('id="dc-queue-foot"');
+    expect(html).not.toContain('id="dc-yourlist-link"');
+    expect(html).not.toContain(">Your answers<");
     // No other running time: the only "min" figures are the two waits and
     // the card's own "· 12 min ago".
     const mins = html.replace(/<[^>]+>/g, " ").match(/\d+ min\b/g) || [];

@@ -234,10 +234,11 @@ def test_picking_a_session_in_decisions_always_does_something(
     mf_server, page, open_app
 ):
     """The owner: "it is weird to click on sessions and for it to do
-    absolutely nothing in the decisions page". In Decisions the rail selects
-    the session whose card is on top; a session that needs nothing opens in
-    the workspace; Needs you comes back to the card you were on; a second
-    click on the session in front opens it (lib/decisionsPick)."""
+    absolutely nothing in the decisions page". Needs you has one side column
+    (SPEC §6 "One content column"): its queue is in the session rail's place,
+    so every row there is a card and a click brings it to the front. Leaving
+    Needs you (Alt+J) brings the rail back as it was, the card's session
+    selected, and a session that needs nothing opens with a click."""
     waiting, idle = "journey-pick-card", "journey-pick-none"
     _create_session(mf_server, waiting)
     _create_session(mf_server, idle)
@@ -246,26 +247,27 @@ def test_picking_a_session_in_decisions_always_does_something(
     expect(_badge(page)).to_have_text("1", timeout=SESSION_UP_TIMEOUT_MS)
 
     view = _open_deck(page)
-    card = _card(view, waiting)
-    expect(card).to_be_visible(timeout=10_000)
-    active = "li.inst.active[data-title='%s']"
-    # The rail agrees with the deck: the card's session is the selected row.
-    expect(page.locator(active % waiting)).to_be_visible(timeout=10_000)
+    expect(_card(view, waiting)).to_be_visible(timeout=10_000)
+    # One side column: the queue, where the rail was.
+    expect(page.locator("#sidebar")).to_be_hidden()
+    row = page.locator("#dc-queue-col li.dc-q[data-ref='session:%s']" % waiting)
+    expect(row).to_be_visible(timeout=10_000)
+    row.locator(".dc-q-btn").click()
+    expect(row.locator(".dc-q-btn")).to_have_attribute("aria-current", "true")
+    expect(_card(view, waiting)).to_be_visible()
 
-    # A session that needs nothing: Decisions makes way, the session in front.
-    _rail_row(page, idle).click(position={"x": 40, "y": 10})
+    # Leaving Needs you: the rail is back, the card's session the one selected.
+    page.keyboard.press("Alt+j")
     expect(page.locator("#decisions-view")).to_have_count(0, timeout=10_000)
-    expect(page.locator(active % idle)).to_be_visible()
+    expect(page.locator("#sidebar")).to_be_visible()
+    active = "li.inst.active[data-title='%s']"
+    # A session that needs nothing: a click puts it in front.
+    _rail_row(page, idle).click(position={"x": 40, "y": 10})
+    expect(page.locator(active % idle)).to_be_visible(timeout=10_000)
 
-    # Needs you: back where I was, on that card.
+    # Needs you again: back on that card.
     view = _open_deck(page)
     expect(_card(view, waiting)).to_be_visible(timeout=10_000)
-    expect(page.locator(active % waiting)).to_be_visible(timeout=10_000)
-
-    # The session in front, clicked again: it opens.
-    _rail_row(page, waiting).click(position={"x": 40, "y": 10})
-    expect(page.locator("#decisions-view")).to_have_count(0, timeout=10_000)
-    expect(page.locator(active % waiting)).to_be_visible()
 
 
 # --------------------------------------------------------------------------- #

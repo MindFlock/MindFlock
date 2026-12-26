@@ -70,7 +70,7 @@
 }
 
 .thread-sub .th-sha {
-  font-family: ui-monospace, Menlo, Consolas, monospace;
+  font-family: var(--mono);
   font-size: 12px;
 }
 
@@ -288,7 +288,7 @@
 
 .th-w-diff {
   flex: none;
-  font-family: ui-monospace, Menlo, Consolas, monospace;
+  font-family: var(--mono);
   font-size: 11px;
   color: var(--muted);
 }
@@ -310,7 +310,7 @@
 }
 
 .thread-root code {
-  font-family: ui-monospace, Menlo, Consolas, monospace;
+  font-family: var(--mono);
   font-size: 0.88em;
   background: color-mix(in srgb, var(--text) 8%, transparent);
   border-radius: var(--radius-sm);
@@ -645,7 +645,7 @@
 }
 
 .thread-root .rb-mono {
-  font-family: ui-monospace, Menlo, Consolas, monospace;
+  font-family: var(--mono);
   font-size: 12px;
 }
 

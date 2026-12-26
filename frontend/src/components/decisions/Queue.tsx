@@ -8,7 +8,6 @@
  *   a row   glyph · name · a few words · how long it has waited ("12 min",
  *           the one running time in the view [OD-47])
  *   decided struck through with ✓ where it was, until you leave the view
- *   foot    Your list · N and Your answers
  *
  * The order is fixed (`stackOrder`); Not now (J) and Back (K) move the
  * highlight along it, they never reorder it. Pure helpers first, for vitest
@@ -182,9 +181,6 @@ export interface QueueProps {
   full?: boolean;
   onPick(card: DecisionCard): void;
   /** Your list's open to-dos (the foot link's number). */
-  yourList: number;
-  onYourList(): void;
-  onAnswers(): void;
   /** The head's device filter: the computers every live card is on, the
    * one shown now (undefined = all) and how to pick one. */
   devices?: Array<{ device: string; n: number }>;
@@ -192,7 +188,7 @@ export interface QueueProps {
   onDevice?(d: string | undefined): void;
 }
 
-export function Queue({ cards, current, decided, now, full = false, onPick, yourList, onYourList, onAnswers, devices, device, onDevice }: QueueProps) {
+export function Queue({ cards, current, decided, now, full = false, onPick, devices, device, onDevice }: QueueProps) {
   const groups = queueGroups(cards, decided);
   return (
     <nav className={"dc-queue-col" + (full ? " is-full" : "")} id="dc-queue-col" aria-label={QUEUE_HEAD}>
@@ -240,14 +236,6 @@ export function Queue({ cards, current, decided, now, full = false, onPick, your
           ),
         ])}
       </ol>
-      <div className="dc-queue-foot" id="dc-queue-foot">
-        <button type="button" className={btnClass("ghost", "sm") + " dc-queue-link"} id="dc-yourlist-link" title="Your own to-dos and notes" onClick={onYourList}>
-          Your list{yourList > 0 && <span className="dc-q-band-n"> · {yourList}</span>}
-        </button>
-        <button type="button" className={btnClass("ghost", "sm") + " dc-queue-link"} id="dc-answers-link" title="Every answer you gave: what you said, to which session, when" onClick={onAnswers}>
-          Your answers
-        </button>
-      </div>
     </nav>
   );
 }

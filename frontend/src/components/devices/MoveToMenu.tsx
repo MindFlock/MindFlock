@@ -285,7 +285,10 @@ export function moveLineWords(line: MoveLine | undefined | null): {
       anyway: false,
     };
   if (line.ask) return { text: line.ask, title: line.ask, cancel: true, anyway: true };
-  const why = (line.error || "it could not be reached").replace(/\.$/, "");
+  // Words only (an older computer's reason can still carry "(HTTP 501)"),
+  // and the computer named once: "mac-mini refused the transfer" → "it …".
+  const plain = (line.error || "").replace(/\s*\(?HTTP \d{3}\)?/g, "").replace(/\.$/, "").trim();
+  const why = plain ? shortError(plain, line.title || "", line.back ? line.from || "" : to) : "it could not be reached";
   const text = line.back
     ? `Couldn't bring it back: ${why}. Still on ${line.from || "the other computer"}.`
     : `Couldn't move to ${to}: ${why}. Still here.`;

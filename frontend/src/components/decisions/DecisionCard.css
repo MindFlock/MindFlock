@@ -373,6 +373,8 @@
   outline-offset: 1px;
 }
 .dcr-path {
+  /* A file name is code: the app's code font (styles/base.css --mono). */
+  font-family: var(--mono);
   flex: 0 1 auto;
   min-width: 0;
   overflow: hidden;

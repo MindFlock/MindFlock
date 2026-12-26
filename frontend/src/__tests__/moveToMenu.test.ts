@@ -216,6 +216,12 @@ describe("the row's line 2 while it moves", () => {
       "Couldn't bring it back: no answer. Still on mac-mini."
     );
   });
+  it("a failure is said in words, never a status number, and names the computer once", () => {
+    const w = moveLineWords({ ...base, stage: "failed", error: "mac-mini refused the transfer (HTTP 501)" })!;
+    expect(w.text).toBe("Couldn't move to mac-mini: it refused the transfer. Still here.");
+    expect(w.title).not.toMatch(/HTTP|501/);
+    expect(moveLineWords({ ...base, stage: "failed", error: "HTTP 502" })!.text).toBe("Couldn't move to mac-mini: it could not be reached. Still here.");
+  });
   it("what the server couldn't check is asked on the line, with Move anyway and Cancel", () => {
     expect(moveLineWords({ ...base, stage: "failed", ask: "Couldn't check its prompt box. Move it anyway?" })).toMatchObject({
       anyway: true,

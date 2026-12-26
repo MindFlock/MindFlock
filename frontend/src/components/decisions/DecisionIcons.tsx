@@ -37,6 +37,9 @@ export const KIND_GLYPH: Readonly<Record<DecisionKind, IconName>> = {
   pr_checks: "k-failed",
   // T-178: two sessions change one file
   overlap: "merge",
+  // A served card drawn from its copy: its own glyph is the server's
+  // (DecisionCard's head, GroupedList's row); this is the fallback.
+  ask: "k-question",
 };
 
 /** The glyph of each card family (lib/decisions FAMILY_OF), for a surface

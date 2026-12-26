@@ -1,0 +1,144 @@
+/** Every card the server lists is a card in the stack (SPEC §6.4, OD-84).
+ *
+ * `GET /api/decisions` is THE list: its count is the number on the lower
+ * bar, the bell, the list head and the phone. The web builds most cards
+ * itself from the session rows (lib/decisions `decisionCards`), richer than
+ * the served copy (the prompt read live, the diff, the route). A server card
+ * the web draws no card of its own for — MindFlock's own questions ("Can
+ * mac-mini take sessions when this computer runs short?", "Let it move?",
+ * "Continue on Work?"), a follow-up that came back, and any kind added
+ * later — is drawn here from its served copy, the way the phone draws every
+ * card: its headline, its look-at line, its Yes and its No with the server's
+ * words, answered through `POST /api/decisions/{id}/{op}`.
+ *
+ *   reconcileDeck(web, served, dismissed)
+ *        the web's cards, less the ones the server has another card for,
+ *        plus a copy of each server card the web does not draw. The stack
+ *        then holds the server's cards: one card for each, answerable.
+ *
+ * Which server kinds the web draws itself is lib/outwardKeys `SERVER_KINDS`
+ * (a web kind → the server kinds it can be). A server kind named nowhere
+ * there is drawn from its copy, so a new kind is never counted but not drawn
+ * (src/__tests__/servedCards.test.ts walks every kind the server makes).
+ * Pure. */
+
+import type { DecisionCard, DecisionKind } from "../../../lib/decisions";
+import { refsOf, type ServerCard } from "../../../lib/oneList";
+import { SERVER_KINDS } from "../../../lib/outwardKeys";
+import type { ExtraOp } from "./extra";
+
+/** A choice as the server serves it (several answers instead of a Yes and a No). */
+export interface ServedChoice {
+  options: Array<{ key: string; label: string; op: string }>;
+  more?: boolean;
+}
+
+/** The facts of the served card a copy is drawn from: its look and its
+ * key rule are the server's, never guessed from the words. */
+export interface Served {
+  id: string;
+  kind: string;
+  glyph: string;
+  band: string;
+  /** What it is about when no session is ("mac-mini"): the head's name. */
+  subject: string;
+  outward: boolean;
+  careful: boolean;
+  /** Its No asks why first (`no.note_required`). */
+  noteRequired: boolean;
+  /** A choice's answers (then there is no Yes or No). */
+  rows: Array<{ key: string; label: string; op: string }>;
+}
+
+/** The server kinds the web draws a card of its own for. */
+export const WEB_DRAWN: ReadonlySet<string> = new Set(Object.values(SERVER_KINDS).flat());
+
+/** The server kinds drawn here from the served copy by a builder of their
+ * own (components/decisions/kinds/extra `overlapCards`). */
+export const OWN_COPY: ReadonlySet<string> = new Set(["overlap"]);
+
+/** Does the web draw this server kind itself? */
+export function webDraws(kind: string): boolean {
+  return WEB_DRAWN.has(kind) || OWN_COPY.has(kind);
+}
+
+const cardOp = (id: string, answer: string): ExtraOp => ({ op: "extra", act: "card", id, answer });
+
+/** Can the card be answered from its served copy: a Yes, a No, or a choice? */
+export function answerable(c: ServerCard & { choice?: ServedChoice | null }): boolean {
+  return !!(c.yes?.op || c.no?.op || c.choice?.options?.length);
+}
+
+/** The served card drawn as a card of the web's own: kind "ask", keyed
+ * "card:<id>" (lib/oneList `refsOf` gives the server's ref back, so the list
+ * column, the deck and the counts are one). */
+export function servedCard(raw: ServerCard): DecisionCard {
+  const c = raw as ServerCard & { choice?: ServedChoice | null };
+  const title = c.session?.title || "";
+  const served: Served = {
+    id: c.id,
+    kind: c.kind,
+    glyph: c.glyph || "",
+    band: c.band,
+    subject: c.subject || "",
+    outward: !!c.yes?.outward,
+    careful: !!c.yes?.careful,
+    noteRequired: !!c.no?.note_required,
+    rows: (c.choice?.options || []).filter((o) => o && o.op).map((o) => ({ key: String(o.key || ""), label: String(o.label || ""), op: String(o.op) })),
+  };
+  const none = { label: "", op: null, why: "" };
+  return {
+    key: "card:" + c.id,
+    kind: "ask" as DecisionKind,
+    title,
+    device: c.session?.device || "",
+    chip: { label: c.short || "", tone: "attention" },
+    want: c.headline || c.short || "",
+    reason: c.look_at?.text || "",
+    prep: {},
+    approve: c.yes?.op ? { label: c.yes.label, op: cardOp(c.id, c.yes.op), why: c.yes.effect } : none,
+    reject: c.no?.op ? { label: c.no.label, op: cardOp(c.id, c.no.op), why: c.no.effect } : none,
+    extras: (c.extras || []).filter((x) => x && x.op).map((x) => ({ label: x.label, op: cardOp(c.id, x.op), why: "", key: x.key || "" })),
+    steer: { label: "", op: null, placeholder: "" },
+    hasDiff: false,
+    since: Number(c.since) || 0,
+    served,
+  };
+}
+
+/** Is `web` the server's card `s`, drawn by the web: the same thing (a ref
+ * in common) and a kind it can be (lib/outwardKeys `SERVER_KINDS`)? */
+export function drawsServed(web: Pick<DecisionCard, "key" | "title" | "kind" | "todo" | "group">, s: Pick<ServerCard, "id" | "ref" | "kind">): boolean {
+  if (web.key === "card:" + s.id) return true;
+  return refsOf(web).includes(s.ref) && (SERVER_KINDS[web.kind] || []).includes(s.kind);
+}
+
+/** A web card of a kind the server never lists (a usage limit: "nothing to
+ * decide, it carries on by itself"): never counted, so never in the stack. */
+export function neverCounted(card: Pick<DecisionCard, "kind">): boolean {
+  return !(card.kind in SERVER_KINDS) && card.kind !== "ask" && !OWN_COPY.has(card.kind);
+}
+
+/** The stack's cards with the server's list in hand: every web card the
+ * server's list has (or that it does not know of yet: a card the next
+ * refetch brings), none it holds another card for (one card per session:
+ * the server's is the one counted), none of a kind it never counts, and a
+ * copy of every server card the web draws no card for. `dismissed`: card
+ * keys taken away here. Pure. */
+export function reconcileDeck(web: readonly DecisionCard[], served: readonly ServerCard[] | null | undefined, dismissed?: ReadonlySet<string> | null): DecisionCard[] {
+  if (!served) return [...web];
+  web = web.filter((w) => !neverCounted(w));
+  const copies: DecisionCard[] = [];
+  const replaced = new Set<string>();
+  for (const s of served) {
+    if (OWN_COPY.has(s.kind)) continue;
+    if (web.some((w) => drawsServed(w, s))) continue;
+    // A web card about the same thing but of another kind (the server's one
+    // card for that session is a different ask): the server's is shown.
+    if (!answerable(s)) continue;
+    for (const w of web) if (refsOf(w).includes(s.ref)) replaced.add(w.key);
+    if (dismissed?.has("card:" + s.id)) continue;
+    copies.push(servedCard(s));
+  }
+  return [...web.filter((w) => !replaced.has(w.key)), ...copies];
+}

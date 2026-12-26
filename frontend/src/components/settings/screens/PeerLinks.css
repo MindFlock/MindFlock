@@ -189,7 +189,7 @@
 }
 .peer-joint-contract,
 .peer-contract-editor textarea {
-  font: 12px ui-monospace, Menlo, Consolas, monospace;
+  font: 12px var(--mono);
 }
 /* A row of controls inside the joint block (Settings' .set-row stacks). */
 .peer-row {
@@ -300,11 +300,11 @@
   padding: 6px 8px;
   border-radius: var(--radius-sm);
   background: var(--panel-2);
-  font: 11.5px ui-monospace, Menlo, Consolas, monospace;
+  font: 11.5px var(--mono);
   white-space: pre-wrap;
 }
 .peer-md code {
-  font: 11.5px ui-monospace, Menlo, Consolas, monospace;
+  font: 11.5px var(--mono);
 }
 .peer-joint-preview > summary {
   cursor: pointer;
@@ -337,7 +337,7 @@
   border: 1px solid var(--border);
   border-radius: var(--radius);
   background: var(--panel-2);
-  font: 11.5px/1.5 ui-monospace, Menlo, Consolas, monospace;
+  font: 11.5px/1.5 var(--mono);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }

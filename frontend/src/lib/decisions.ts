@@ -80,6 +80,7 @@ import {
   type ExtraKind,
   type ExtraOp,
 } from "../components/decisions/kinds/extra";
+import type { Served } from "../components/decisions/kinds/served";
 
 // --- Types ----------------------------------------------------------------------
 
@@ -294,6 +295,9 @@ export interface DecisionCard {
   /** The item of lib/waiting's one list this card is (a Needs-you row's
    * key, "check:<id>", a ready row's key): what a door names to start here. */
   rowKey?: string;
+  /** A card drawn from the server's copy (kind "ask",
+   * components/decisions/kinds/served): the served card's facts. */
+  served?: Served;
 }
 
 /** Whether a card's session can take words now:

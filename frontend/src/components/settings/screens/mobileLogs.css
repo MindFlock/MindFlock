@@ -325,7 +325,7 @@ details.sl-fix[open]>*:not(summary) {
   background: none;
   text-align: left;
   color: var(--accent);
-  font: 11px/1.4 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font: 11px/1.4 var(--mono);
   word-break: break-all;
   cursor: pointer;
 }
@@ -345,7 +345,7 @@ details.sl-fix[open]>*:not(summary) {
   overflow: auto;
   white-space: pre-wrap;
   word-break: break-word;
-  font: 12px/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font: 12px/1.5 var(--mono);
 }
 
 /* System logs pane: a grid box tailing /api/logs (toggled by the 🗒 button). */
@@ -374,6 +374,6 @@ details.sl-fix[open]>*:not(summary) {
   word-break: break-word;
   background: var(--bg);
   color: var(--text);
-  font: 12px/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font: 12px/1.5 var(--mono);
 }
 

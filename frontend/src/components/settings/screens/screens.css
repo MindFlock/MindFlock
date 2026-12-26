@@ -1011,7 +1011,7 @@
 .peer-invite textarea {
   width: 100%;
   box-sizing: border-box;
-  font: 12px ui-monospace, Menlo, Consolas, monospace;
+  font: 12px var(--mono);
   resize: vertical;
 }
 .peer-action > .btn-secondary,
@@ -1087,7 +1087,7 @@
   padding: 6px 8px;
   border: 1px solid var(--border);
   border-radius: var(--radius);
-  font: 11px ui-monospace, Menlo, Consolas, monospace;
+  font: 11px var(--mono);
   white-space: pre;
 }
 .peer-addr {

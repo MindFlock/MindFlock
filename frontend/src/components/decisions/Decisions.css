@@ -1,6 +1,35 @@
 /* Decisions — the deck view (components/decisions/DecisionsView.tsx).
    Tokens only (styles/tokens.css, tones.css): both themes follow. */
 
+/* Needs you has ONE side column, 264 px (SPEC §5 "One content column", the
+   approved round-8 picture 21-check-card): its list takes the session
+   sidebar's place. App.tsx sets the class on a wide window while the view
+   shows; the sidebar's own state is untouched, so it comes back as it was. */
+body.needs-you-rail {
+  grid-template-columns: minmax(0, 1fr);
+}
+body.needs-you-rail #sidebar,
+body.needs-you-rail .sidebar-resizer {
+  display: none;
+}
+/* The list sits where the sidebar sat: from the window's left edge, the full
+   height, with the sidebar's hairline on its right. */
+body.needs-you-rail #decisions-view {
+  padding-left: 0;
+}
+body.needs-you-rail #decisions-view[data-tab="waiting"] > .dc-split > .dc-queue-col:not(.is-full) {
+  border-right: 1px solid var(--hair);
+}
+
+/* The view's frame takes focus when the card in front goes (J, an answer, a
+   click: lib/focusHome), and a key pressed then would light :focus-visible
+   round the whole view. The ring shows only when the keyboard itself brought
+   focus here (Tab, Esc, Alt+J: data-ring, DecisionsView `viewRing`); violet is the
+   accent, not a state, and the approved picture has no frame. */
+#decisions-view:focus-visible:not([data-ring]) {
+  outline: none;
+}
+
 #decisions-view {
   container: decisions / inline-size;
   min-width: 0;
@@ -82,6 +111,11 @@
   margin-top: auto;
   --dc-pull: 0;
 }
+/* How far the next cards' edges peek out under the card; the Not now line
+   keeps 8 px clear of the lowest one. */
+#decisions-view {
+  --dc-peek: 10px;
+}
 
 /* The next cards' edges, peeking out under the top card, each in its own
    state's colour; the top card's drag (--dc-pull) and exit lift them. */
@@ -113,12 +147,18 @@
 .dc-ghost[data-family] {
   --dc-tone: var(--dc-accent);
 }
+/* Scaled from the card's foot, so a tall card's edges peek out as far as a
+   short one's: --dc-peek at most, whatever the card's height. */
+.dc-ghost-1,
+.dc-ghost-2 {
+  transform-origin: 50% 100%;
+}
 .dc-ghost-1 {
-  transform: translateY(calc(14px * (1 - var(--dc-pull)))) scale(calc(0.95 + 0.05 * var(--dc-pull)));
+  transform: translateY(calc(var(--dc-peek) / 2 * (1 - var(--dc-pull)))) scale(calc(0.97 + 0.03 * var(--dc-pull)), 1);
   opacity: calc(0.85 + 0.15 * var(--dc-pull));
 }
 .dc-ghost-2 {
-  transform: translateY(calc(28px - 14px * var(--dc-pull))) scale(calc(0.9 + 0.05 * var(--dc-pull)));
+  transform: translateY(calc(var(--dc-peek) - var(--dc-peek) / 2 * var(--dc-pull))) scale(calc(0.94 + 0.03 * var(--dc-pull)), 1);
   opacity: calc(0.5 + 0.35 * var(--dc-pull));
 }
 .dc-stack:last-child {
@@ -133,7 +173,7 @@
   opacity: 1;
 }
 .dc-advancing .dc-ghost-2 {
-  transform: translateY(14px) scale(0.95);
+  transform: translateY(calc(var(--dc-peek) / 2)) scale(0.97, 1);
   opacity: 0.85;
 }
 
@@ -1791,7 +1831,7 @@ p.dc-muted {
 /* Under the card: Not now, and what comes next. */
 .dc-under {
   display: flex;
-  margin-top: 10px;
+  margin-top: calc(var(--dc-peek, 10px) + 8px);
 }
 .dc-later {
   display: inline-flex;

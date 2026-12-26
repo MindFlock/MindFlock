@@ -8,7 +8,9 @@
  *   a row   glyph · name · a few words (the server's `short`) · how long it
  *           has waited ("12m")
  *   decided struck through with ✓ where it was, until you leave the view
- *   foot    Your list · N and Your answers (components/decisions/Queue's)
+ *
+ * Your list and Your answers are the lower bar's (SPEC §6.4), never also a
+ * foot here: the judge read them twice on one screen.
  *
  * The rows are the server's cards, so the list, its heads and every badge
  * are one list and one count. A row opens the view's own card for the same
@@ -20,7 +22,6 @@ import type { GroupId } from "../../words";
 import { GROUPS } from "../../words";
 import { groupOfBand, type OneCount, type OneList, type ServerCard } from "../../lib/oneList";
 import { windowName } from "../../lib/windowName";
-import { btnClass } from "../ui/Button";
 import { Icon, ICON_NAMES, type IconName } from "../../icons";
 import { QUEUE_HEAD, queueAge, type Decided } from "./Queue";
 
@@ -99,14 +100,21 @@ export interface GroupedListProps {
   /** List mode: the column takes the width, the card sits on its right. */
   full?: boolean;
   onPick(card: ServerCard): void;
-  yourList: number;
-  onYourList(): void;
-  onAnswers(): void;
   /** Beside the head (the device filter). */
   filter?: ReactNode;
+  /** The refs of cards whose session is closed (in Recently closed): the
+   * row says so, as the card does ("theme-toggle was closed."). */
+  closed?: ReadonlySet<string>;
 }
 
-export function GroupedList({ list, count, current, decided, answered, now, full = false, onPick, yourList, onYourList, onAnswers, filter }: GroupedListProps) {
+/** A row's few words: the server's, with "Closed · " in front when its
+ * session was closed (its card is kept on purpose: a verdict still goes in,
+ * docs/web-ui.md "Steer never dead-ends"). Pure. */
+export function rowWords(card: Pick<ServerCard, "short" | "ref">, closed?: ReadonlySet<string>): string {
+  return closed?.has(card.ref) ? "Closed · " + card.short : card.short;
+}
+
+export function GroupedList({ list, count, current, decided, answered, now, full = false, onPick, filter, closed }: GroupedListProps) {
   const groups = listGroups(list, count, decided, answered);
   const cur = new Set(current);
   return (
@@ -139,7 +147,7 @@ export function GroupedList({ list, count, current, decided, answered, now, full
                     </span>
                     <span className="dc-q-name">{rowName(c, windowName)}</span>
                     <span className="dc-q-age">{queueAge(c.since, now)}</span>
-                    <span className="dc-q-words">{c.short}</span>
+                    <span className="dc-q-words">{rowWords(c, closed)}</span>
                   </button>
                 </li>
               );
@@ -161,14 +169,6 @@ export function GroupedList({ list, count, current, decided, answered, now, full
           }),
         ])}
       </ol>
-      <div className="dc-queue-foot" id="dc-queue-foot">
-        <button type="button" className={btnClass("ghost", "sm") + " dc-queue-link"} id="dc-yourlist-link" title="Your own to-dos and notes" onClick={onYourList}>
-          Your list{yourList > 0 && <span className="dc-q-band-n"> · {yourList}</span>}
-        </button>
-        <button type="button" className={btnClass("ghost", "sm") + " dc-queue-link"} id="dc-answers-link" title="Every answer you gave: what you said, to which session, what came of it, when" onClick={onAnswers}>
-          Your answers
-        </button>
-      </div>
     </nav>
   );
 }

@@ -384,6 +384,17 @@ export default function App() {
   const skyOut = popped.has("sky");
   // Decisions in a window of its own (its key is "todo"): the grid here.
   const deckOut = popped.has("todo");
+  // Needs you has one side column (SPEC §5 "One content column"): its list
+  // takes the session sidebar's place on a wide window. Only a body class:
+  // the store's sidebarHidden is not touched, so the sidebar comes back as
+  // the person had it on leaving (components/decisions/Decisions.css).
+  const narrowWin = useUi((s) => s.narrow);
+  const needsYouRail = view === "decisions" && !deckOut && !narrowWin;
+  useEffect(() => {
+    document.body.classList.toggle("needs-you-rail", needsYouRail);
+    const t = setTimeout(() => window.dispatchEvent(new Event("resize")), 60);
+    return () => clearTimeout(t);
+  }, [needsYouRail]);
 
   return (
     <>

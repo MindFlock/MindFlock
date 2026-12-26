@@ -1071,7 +1071,7 @@ button.stagechip.bgchip.bg-stuck:focus-visible {
   max-width: 300px;
 }
 .job-menu .job-menu-cmd {
-  font-family: ui-monospace, Menlo, Consolas, monospace;
+  font-family: var(--mono);
   font-size: 11px;
   color: var(--muted);
   padding: 0 10px 4px;
