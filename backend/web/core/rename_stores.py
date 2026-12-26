@@ -338,9 +338,9 @@ def _followups(old: str, new: str) -> None:
 
 
 def _limit_holds(old: str, new: str) -> None:
-    """``limit_holds.json`` (core.limit_holds): a session owed a paced start
-    after its usage-limit hold, and its last paced turn. The hold itself
-    moves with the queue driver's ``_LIMIT_STATE`` (in memory, then saved)."""
+    """``limit_holds.json`` (core.limit_holds): the session's usage-limit
+    hold (the queue driver's ``_LIMIT_STATE``) with its real reset time
+    (``_LIMIT_RESET``), a paced start it is owed and its last paced turn."""
     from backend.web.core import limit_holds as m
 
     m.rename_session(old, new)
@@ -580,8 +580,8 @@ _MEMORY_DICTS = (
     ("backend.web.server", "_TRUST_DISMISS_AT"),
     ("backend.web.server", "_HUMAN_INPUT_AT"),
     ("backend.web.core.queue_driver", "_QUEUE_STATE"),
-    ("backend.web.core.queue_driver", "_LIMIT_STATE"),
-    ("backend.web.core.queue_driver", "_LIMIT_RESET"),
+    # queue_driver's _LIMIT_STATE and _LIMIT_RESET move in "limit holds"
+    # (core.limit_holds.rename_session): together, once, saved once.
     ("backend.web.core.queue_driver", "_WORKER_HOLD"),
     ("backend.web.core.queue_driver", "_MAIL_STATE"),
     ("backend.web.core.flight_driver", "_TURN_ENDED"),
