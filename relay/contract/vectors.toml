@@ -6,34 +6,45 @@
 # must never be used outside tests.
 #
 #     cd relay && python contract/make_vectors.py      # rewrite vectors.toml
-# ``tests/unit/relay/test_e2e.py`` fails if the committed file differs.
+# ``tests/unit/relay/test_e2e.py`` fails if the committed file differs, and
+# recomputes every value without ``e2e.py`` (plain ``hmac``/``hashlib`` and the
+# ``cryptography`` primitives).
 
 about = "Test vectors for CONTRACT.md sections 2-3. Private keys and the push secret are SHA-256 of the labels; test use only."  # pragma: allowlist secret
-contract_version = 2  # pragma: allowlist secret
+contract_version = 3  # pragma: allowlist secret
 computer_private_hex = "7cc65c242f0322fd7eee40e7804597d02f2501602814c7ed3d2b0deca02bfaf5"  # pragma: allowlist secret
 computer_public_hex = "6c1d986f6180067bf0e07a10b9094295cb20916054d6c36af5115fd587ba2f60"  # pragma: allowlist secret
 phone_private_hex = "4d623ca3bddfd0413da998a2475bbbeddb7198eb0a03a0cae841e708ac8b1c57"  # pragma: allowlist secret
 phone_public_hex = "5fab7b8526f4ecdfadb4ffeb42161a7ffd8fe257177bb9f8750abb20275e7759"  # pragma: allowlist secret
 shared_secret_hex = "607bff11d8c2b6f45045bf5e8604d79bf52acb901d32278248b390fe3fc3ab30"  # pragma: allowlist secret
 hkdf_salt_ascii = "mindflock-push/v1"  # pragma: allowlist secret
-aead_key_hex = "d8994b8b94dcb2ee71b7c8ab78fccede997297113b8afc875da91daa17145053"  # pragma: allowlist secret
-sender_token_hex = "3ef35897306b86cf02f23069571cfb8284b514c8bb56e581bf679eac520425a7"  # pragma: allowlist secret
-sender_token_sha256_hex = "7d8282c13adc885ed2e81409b4d7921ff42e54859f6fc980f66f6affd9fce4bc"  # pragma: allowlist secret
+hkdf_info_aead_hex = "6332702061656164206b65796c1d986f6180067bf0e07a10b9094295cb20916054d6c36af5115fd587ba2f605fab7b8526f4ecdfadb4ffeb42161a7ffd8fe257177bb9f8750abb20275e77598475fdc5150d575c54d3f971533bb73d682a0b85e43c3caff3aa6a2f4f79fa09"  # pragma: allowlist secret
+aead_key_hex = "adad4e9d98856549a2d4723989a2baaaa776d44e686083688d2819d667bae19c"  # pragma: allowlist secret
+sender_token_hex = "5a6ef2dbfbe9d4f823695295cb71cfeb828e61493211a3685e9667b65bfb787a"  # pragma: allowlist secret
+sender_token_sha256_hex = "b01d5ffa11852b4b572c4da8d84297cc840d238e9d6a6960a0dbbb46a4b25a6b"  # pragma: allowlist secret
 kind = "k-permission"  # pragma: allowlist secret
 aad_ascii = "mindflock-push/v2|notify|k-permission"  # pragma: allowlist secret
-message_json = "{\"v\":2,\"mid\":\"00112233445566778899aabbccddeeff\",\"iat\":1767225600,\"exp\":1767312000,\"kind\":\"k-permission\",\"card\":{\"id\":\"c_example\",\"headline\":\"Example headline\"}}"  # pragma: allowlist secret
+message_json = "{\"v\":3,\"mid\":\"00112233445566778899aabbccddeeff\",\"iat\":1767225600,\"exp\":1767312000,\"kind\":\"k-permission\",\"card\":{\"id\":\"c_example\",\"headline\":\"Example headline\"}}"  # pragma: allowlist secret
 padded_size = 256  # pragma: allowlist secret
 nonce_hex = "d0309d69c2f9ee31ab8c6372"  # pragma: allowlist secret
-blob_base64 = "AdAwnWnC+e4xq4xjcu8yhtZwYKzBO1Pmt+e18xcHEU714l+hznDBkSECWFTcnCK742ZNuMmDSGuiTgE87GU+c8jTvmP0MbuFU9wWEJaazGtgCRFS4gCdPBJv5tUAtL30pTZruGp13oh5BaEIVTaru9Gw02Iop+XL9/BWHKEh0eFQp44D1U6+Ldufs3TcPWTxqBH2PyU8wSCURrCSziYM7kZX/kqgLGCn7PbtDuoVlqOVaNRszIr/AKwkK4yDTrXRivlyYYOvjtZixFfgOyWDJwzzAx7iMHslsCFmYSBc169xk8HZJSK37stg+bmkeMb0Bn9JG1ZgV8ztnIkTa5LPFuh0Lq0DEKl3Nn+uJWUWn0iHIGEFdDg1X8LzFMlT"  # pragma: allowlist secret
+blob_base64 = "AdAwnWnC+e4xq4xjchnTgfia6uH8m3LH5cNXoU2MIFXhKzLuQly1WcL/sVQ7le5c2hU6afvOV8J9W2fKlogGwooNTxU45qhSldOEZAJ8OYzAtex4aCTLbxGP0ZkUSolmJOCiCtvayF9Q0aoiQHV0fdgbsPZ6sjZ8wzhDoCyIxLohlf3g9Vjwl0Ug8TDgdt5Bwxgt1EctXnG7X+XUILr2kTzqq8CxlMdp+hT/F8gYiWh57pLfnuEt+n6KnDcJBk18PqGrgSb+c+X7E9WLPsYQFABbJ8sHwMJueUl+kmKg7pq3s/wEzHjJnHRzjg5HLdia3UMBpr9ixRKOBMvjlZcuHzvSj5zBMbd5zgGEpOSIUQ0fg6P1fltGkiWJDC1s"  # pragma: allowlist secret
 activity_id = "0123456789abcdef0123456789abcdef"  # pragma: allowlist secret
 activity_state_aad_ascii = "mindflock-push/v2|activity-state|0123456789abcdef0123456789abcdef"  # pragma: allowlist secret
-activity_state_json = "{\"v\":2,\"mid\":\"ffeeddccbbaa99887766554433221100\",\"iat\":1767225600,\"exp\":1767254400,\"aid\":\"0123456789abcdef0123456789abcdef\",\"event\":\"update\",\"seq\":1,\"state\":{\"step\":\"Example step\"}}"  # pragma: allowlist secret
+activity_state_json = "{\"v\":3,\"mid\":\"ffeeddccbbaa99887766554433221100\",\"iat\":1767225600,\"exp\":1767254400,\"aid\":\"0123456789abcdef0123456789abcdef\",\"event\":\"update\",\"seq\":1,\"state\":{\"step\":\"Example step\"}}"  # pragma: allowlist secret
 activity_state_padded_size = 256  # pragma: allowlist secret
 activity_nonce_hex = "6e1da7bec8e70b0e6694bc9c"  # pragma: allowlist secret
-activity_state_blob_base64 = "AW4dp77I5wsOZpS8nKoZ7whrCtDcFuA1Iwm0cwruWTXJnQDv7J9M43/Ku1+OjvIdH2I+F2QqKz61lNERC0iICaymiAumxGCvZnqHTA8UETrcnul9VHOd9A9AzkJINnOfhSC3SA4vowxgNfxIH95DPTjFamBJpda/T/gRMLBx2Dah8lG2Lo/8QfXv2tw6NAL5+NGWdlN805DEnqsdvM0Fw1OwbuAx25IuDnJ8zh1tJYEU8ryUiHIkSqTj48/TpVdMqoV/ZOiDg98d44k2I1+OAb9iKBLDGyL3i2UV476Q9CepfgyBTNmzwu8IHdj7GF7HL6ctsjosqN76aZk0y/l9h/EbPQd0mgcIhDO6GcfIpsCUxkE58ygwR/266VXb"  # pragma: allowlist secret
+activity_state_blob_base64 = "AW4dp77I5wsOZpS8nHIhHQR/prfnrfJJgNXEKeOx8WhBBZUCGtbEDUulTGT8hlJaWzDUlpqJ215ZcpDLvXd2JQ4DS412Lf/hNyv1SLbMWFIXe7jc2sjCDgguFjL6BBMULxBj6iP7i/5o/uymQ3cyFy6ykmbvhf2Q1M1mm6xF8im9OsKOMxup5nqAsDtLcQH5aAsr4SlBYvVTuolzCm6Qg5CVrsHB4KBxx0EirZZwx5TxilBxiFUxTsv/8WoQeoLHpFem/TmPvLgpChTUYSAcR6tvVIKgmGDxmIqqxBPhE22g/FXQVyIVQm8Tg4PEuuON5J+AGOqOPct/mKvrkCQUtddZkgGh5acHZh4ztjScR0HHPNDA7hVex280QHXl"  # pragma: allowlist secret
+activity_attributes_aad_ascii = "mindflock-push/v2|activity-attributes"  # pragma: allowlist secret
+activity_attributes_json = "{\"v\":3,\"mid\":\"0f1e2d3c4b5a69788796a5b4c3d2e1f0\",\"iat\":1767225600,\"exp\":1767254400,\"aid\":\"0123456789abcdef0123456789abcdef\",\"title\":\"Example session\"}"  # pragma: allowlist secret
+activity_attributes_padded_size = 256  # pragma: allowlist secret
+activity_attributes_nonce_hex = "0c91d870a420f945aee8ea76"  # pragma: allowlist secret
+activity_attributes_blob_base64 = "AQyR2HCkIPlFrujqdl2TfWu2i+svOi5UORKhBSeb2RLUJ1Gco4Sq6yHM1W/uqjIfxx1cYFRUDqvn7azA/xWQD/dN1lKyhPKFm4OUUosmiEHAsFEqZkP+Yfsd60OPOlIJzrsFz/9MXy4iRx+D8uw2Uf4mFbs5VbCngP0Ia6INbskb2dtKktrtBWql3NhE36l8pnWqCss7byR7A+eFR+qtUKCqOfLXxuw4ACG50S5V1tbOYF7rL0HS/1yIbXKrvsQr2qxtQuTgTJDBQdX2QqMcJVctLlfUbJh0u0lAgpjQPd062t9naoFdrPOow/+eOBlFmrb0Xblcxi0WM9Oq+008LkprXzak2qNFJjq8bc+8BwySgqKzJHW9p4ulbG9n"  # pragma: allowlist secret
 push_secret_hex = "8475fdc5150d575c54d3f971533bb73d682a0b85e43c3caff3aa6a2f4f79fa09"  # pragma: allowlist secret
-phone_key_proof_hex = "bec3024a816c7b0a656f9911317b91c415d6f2a7aa8698f519433c654b2a3bd2"  # pragma: allowlist secret
+phone_uid_hex = "2a821e6198b0f933676f206dbd7ddae9"  # pragma: allowlist secret
+phone_key_proof_hex = "a2c5276ba52b9c220609b721fdef2f732599c8ce8db1bf3f1fbc2d385ff1edd5"  # pragma: allowlist secret
 computer_key_proof_hex = "ee3dfca34cb2ad1cd1986ce8a5ad013865d27d28757c167231bbae29c021e1e1"  # pragma: allowlist secret
+pair_request_push_json = "{\"phone_uid\":\"2a821e6198b0f933676f206dbd7ddae9\",\"push_public_key\":\"5fab7b8526f4ecdfadb4ffeb42161a7ffd8fe257177bb9f8750abb20275e7759\",\"push_key_proof\":\"a2c5276ba52b9c220609b721fdef2f732599c8ce8db1bf3f1fbc2d385ff1edd5\",\"push_contract\":3}"  # pragma: allowlist secret
+pair_response_push_json = "{\"push_public_key\":\"6c1d986f6180067bf0e07a10b9094295cb20916054d6c36af5115fd587ba2f60\",\"push_key_proof\":\"ee3dfca34cb2ad1cd1986ce8a5ad013865d27d28757c167231bbae29c021e1e1\",\"push_contract\":3}"  # pragma: allowlist secret
 
 [labels]
 computer = "mindflock-push test vector: computer private key"  # pragma: allowlist secret
@@ -41,3 +52,5 @@ phone = "mindflock-push test vector: phone private key"  # pragma: allowlist sec
 nonce = "mindflock-push test vector: nonce"  # pragma: allowlist secret
 activity_nonce = "mindflock-push test vector: activity nonce"  # pragma: allowlist secret
 push_secret = "mindflock-push test vector: QR push secret"  # pragma: allowlist secret
+attributes_nonce = "mindflock-push test vector: attributes nonce"  # pragma: allowlist secret
+phone_uid = "mindflock-push test vector: phone uid"  # pragma: allowlist secret

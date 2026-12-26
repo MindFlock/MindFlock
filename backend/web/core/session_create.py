@@ -728,6 +728,10 @@ async def _create_started(
         body["route"] = await _start_route(title, route, _route_by(src, payload))
     if account is not None:
         body["account"] = account
+        # The pool's pick, not a person's: it may switch at a limit.
+        from backend.web.core import limit_switch as _limit_switch
+
+        _limit_switch.note_pool_pin(title, account["profile_id"])
     if not payload.get("quiet") and not payload.get("hidden_by"):
         note_started(
             title,
@@ -754,6 +758,9 @@ async def _create(
     create was refused)."""
     srv = _server()
     payload = payload or {}
+    refused = handoff_prompt_refusal(payload)
+    if refused is not None:
+        return refused
     await resolve_place(payload, peer_share)
     general = payload.get("general") is True and not peer_share
     if general:
@@ -1241,6 +1248,7 @@ async def _create(
             in_place=bool(in_place),
             repo_path=plain_path,
             sender=str((_PLACED_FROM.get() or {}).get("device") or ""),
+            sender_verified=bool((_PLACED_FROM.get() or {}).get("verified")),
         )
         if herr:
             with srv.ENGINE.lock:
@@ -1301,7 +1309,8 @@ async def _create(
             else:
                 inst.Prompt = ""
                 srv._prompt_queue.set_flags(title, held=True, enabled=False)
-                srv._prompt_queue.enqueue(title, prompt)
+                # The moved session's first line: it carries the conversation.
+                srv._prompt_queue.enqueue(title, prompt, carries=True)
                 _handoff.note_brief(title, prompt)
                 prompt_delivery = "held_for_handoff"
         except Exception as err:  # noqa: BLE001 — refuse rather than seed it
@@ -1338,7 +1347,8 @@ async def _create(
         # sent to a real agent by a request that answered 409.
         try:
             inst.Prompt = ""
-            srv._prompt_queue.enqueue(title, prompt)
+            # The first task prompt: what a later line builds on.
+            srv._prompt_queue.enqueue(title, prompt, carries=True)
             # held=False: a namesake's stale "held" must not park this one.
             srv._prompt_queue.set_flags(title, enabled=True, held=False)
             prompt_delivery = "queued"
@@ -1748,6 +1758,23 @@ def agent_cli_note(program: str, prompt: str) -> str:
     if name in ("", "generic") or name in (caps.get("providers") or ()):
         return ""
     return AGENT_CLI_NOTE
+
+
+def handoff_prompt_refusal(payload: dict) -> Optional[JSONResponse]:
+    """A moved session's create (``handoff``) whose brief is over the first
+    prompt limit (``session_handoff.FIRST_PROMPT_MAX_BYTES``, in bytes) →
+    413 ``{code: "too_long"}``, first, before anything is prepared; else
+    None. Never cut: the brief carries what waited for an asleep session
+    whole, and the sender takes that off the original once the move is
+    done. The sender measures the same text first and refuses the move."""
+    if payload.get("handoff") is None:
+        return None
+    from backend.web.core import session_handoff as _handoff_conv
+
+    why = _handoff_conv.too_long(payload.get("prompt"))
+    if not why:
+        return None
+    return JSONResponse({"error": "not taken: " + why, "code": "too_long"}, 413)
 
 
 def _check_shape(

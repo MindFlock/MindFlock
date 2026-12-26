@@ -581,7 +581,14 @@ def test_the_headroom_carries_cpu_use_and_memory_numbers():
             },
         }
     )
-    assert h["cpu"] == {"level": "busy", "free_cores": 2.0, "util_pct": 73.0}
+    # "ladder" is the CPU ladder's own level; a report without one (an older
+    # device) reads unknown, which the ladder treats as ok.
+    assert h["cpu"] == {
+        "level": "busy",
+        "free_cores": 2.0,
+        "util_pct": 73.0,
+        "ladder": "unknown",
+    }
     assert h["memory"]["available_mb"] == 9300.0
     assert h["memory"]["level"] == "low"
 

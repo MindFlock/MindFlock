@@ -36,8 +36,11 @@ TOKEN_RENEW_AFTER = 40 * 60
 TOKEN_MIN_AGE = 20 * 60
 
 #: After Apple answers 403 (the provider token or key is refused), send nothing
-#: to Apple for this long: every push would be refused the same way, and the
-#: operator's alert is the one ``apple=403`` line (OPERATIONS.md §6).
+#: to that environment's host for this long: every push there would be refused
+#: the same way, and the operator's alert is the one ``apple=403`` line
+#: (OPERATIONS.md §6). One breaker per environment: a key that works in
+#: production may be refused by the sandbox (APPLE.md, "Keys per environment"),
+#: and a development push must not stop production (DECISIONS.md D29).
 BREAKER_SECONDS = 60
 
 #: Reasons that mean "this push address is dead": stop using it.
@@ -146,27 +149,36 @@ def provider_token(
 
 
 class TokenCache:
+    """The provider token, renewed by its age on ``monotonic`` (DECISIONS.md
+    D50): a wall clock stepped back would keep a token past Apple's hour, and
+    one stepped forward would renew it too often. Only the token's ``iat``,
+    which Apple reads, is wall-clock time."""
+
     def __init__(
         self,
         key: ec.EllipticCurvePrivateKey,
         key_id: str,
         team_id: str,
         clock: Callable[[], float],
+        monotonic: Callable[[], float] = time.monotonic,
     ) -> None:
         self._key, self._kid, self._team, self._clock = key, key_id, team_id, clock
+        self._monotonic = monotonic
         self._token: Optional[str] = None
-        self._issued = 0
+        self._issued = 0.0  # on ``monotonic``
 
     def get(self) -> str:
-        now = int(self._clock())
-        if self._token is None or now - self._issued >= TOKEN_RENEW_AFTER:
-            self._token = provider_token(self._key, self._kid, self._team, now)
-            self._issued = now
+        age = self._monotonic() - self._issued
+        if self._token is None or age >= TOKEN_RENEW_AFTER:
+            self._token = provider_token(
+                self._key, self._kid, self._team, int(self._clock())
+            )
+            self._issued = self._monotonic()
         return self._token
 
     def renew_if_allowed(self) -> bool:
         """After ExpiredProviderToken: renew, unless that would break the 20-minute rule."""
-        if int(self._clock()) - self._issued < TOKEN_MIN_AGE:
+        if self._monotonic() - self._issued < TOKEN_MIN_AGE:
             return False
         self._token = None
         return True
@@ -183,11 +195,15 @@ class HttpApns:
         key_id: str,
         team_id: str,
         clock: Callable[[], float] = time.time,
+        monotonic: Callable[[], float] = time.monotonic,
     ) -> None:
+        """``clock`` is the wall clock, for the token's ``iat`` only;
+        ``monotonic`` runs the 403 breaker and the token's age (D50)."""
         self._http = http
-        self._clock = clock
-        self._tokens = TokenCache(key, key_id, team_id, clock)
-        self._held_until = 0.0
+        self._monotonic = monotonic
+        self._tokens = TokenCache(key, key_id, team_id, clock, monotonic)
+        #: Per environment: when its 403 breaker closes again (``monotonic``).
+        self._held_until: Dict[str, float] = {}
 
     @classmethod
     def production(cls, pem: bytes, key_id: str, team_id: str) -> "HttpApns":
@@ -209,7 +225,7 @@ class HttpApns:
         return await self._http.post(url, headers=headers, content=push.payload)
 
     async def send(self, push: ApnsPush) -> ApnsResult:
-        if self._clock() < self._held_until:
+        if self._monotonic() < self._held_until.get(push.env, float("-inf")):
             return ApnsResult(status=0, reason="held")  # breaker open: not sent
         try:
             resp = await self._post(push)
@@ -223,7 +239,7 @@ class HttpApns:
         except Exception as exc:  # network: the sender sees 502, Apple saw nothing
             return ApnsResult(status=0, reason=f"network:{type(exc).__name__}")
         if result.status == 403:
-            self._held_until = self._clock() + BREAKER_SECONDS
+            self._held_until[push.env] = self._monotonic() + BREAKER_SECONDS
         return result
 
     async def aclose(self) -> None:

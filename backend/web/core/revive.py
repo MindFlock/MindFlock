@@ -465,7 +465,7 @@ def queue_continue(srv, title: str) -> bool:
         known = (CONTINUE_PROMPT,) + _LEGACY_CONTINUE_PROMPTS
         if any(it.get("text") in known for it in st["items"]):
             return False
-        prompt_queue.enqueue(title, CONTINUE_PROMPT, index=0)
+        prompt_queue.enqueue(title, CONTINUE_PROMPT, index=0, carries=True)
     except Exception:  # noqa: BLE001
         return False
     try:

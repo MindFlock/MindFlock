@@ -247,7 +247,8 @@ async def post_dismiss(pid: str, request: Request) -> JSONResponse:
     refused = _refusal(request)
     if refused is not None:
         return refused
-    return JSONResponse({"ok": _offload.dismiss(pid)})
+    # Off the loop: it reads the CPU level (core.cpu_level) and writes files.
+    return JSONResponse({"ok": await asyncio.to_thread(_offload.dismiss, pid)})
 
 
 def _sender_refusal(request: Request, title: str) -> "JSONResponse | None":
@@ -283,7 +284,10 @@ def _sender_refusal(request: Request, title: str) -> "JSONResponse | None":
 
 @router.get("/api/placement/handoff/{hid}")
 async def get_received(hid: str, request: Request) -> JSONResponse:
-    r = _handoff.status_of(hid)
+    # Off the event loop: the proof that a carried conversation resumed asks
+    # the agent's CLI (session_handoff.decide; TTL-cached, but a probe can run
+    # for seconds).
+    r = await asyncio.to_thread(_handoff.status_of, hid)
     if r is None:
         return JSONResponse({"error": "no handoff %s here" % hid}, status_code=404)
     refused = _sender_refusal(request, str(r.get("title") or ""))
@@ -305,14 +309,47 @@ async def post_release(hid: str, request: Request) -> JSONResponse:
     return JSONResponse(res, status_code=200 if res.get("ok") else 409)
 
 
+async def _discard_for_sender(hid: str, request: Request) -> dict:
+    """The answer to an abort for a move that made nothing here: what that
+    device sent for it is dropped. Only over the device link (the caller's
+    own identity decides whose transfers), never for a guest link."""
+    from backend.web.core import guests as _guests
+    from backend.web.core import remote as _remote
+    from backend.web.core import remote_origin as _remote_origin
+
+    out: dict = {"ok": True, "gone": True}
+    try:
+        body = await request.json()
+    except Exception:  # noqa: BLE001 — no body: nothing named
+        body = None
+    sent = body.get("transfers") if isinstance(body, dict) else None
+    if not isinstance(sent, list) or not sent:
+        return out
+    if _guests.scope_guest(request) is not None or not _remote.from_remote(request):
+        out["discarded"] = []
+        return out
+    who = _remote_origin.caller(request)
+    out["discarded"] = await asyncio.to_thread(
+        _handoff.discard_sent,
+        hid,
+        sent,
+        str(who.get("device") or ""),
+        bool(who.get("verified")),
+    )
+    return out
+
+
 @router.post("/api/placement/handoff/{hid}/abort")
 async def post_abort(hid: str, request: Request) -> JSONResponse:
     """The sender rolled back (or restarted mid-move): the copy made here for
     this move closes, and what a person queued on it goes back in the
-    answer (``queued``) so the sender keeps it. Unknown id = already gone."""
+    answer (``queued``) so the sender keeps it. Unknown id = already gone;
+    then the inbox transfers the body names (``{transfers: [id]}``: what
+    the sender sent for this move before it stopped) leave the inbox when
+    that device sent them (``discarded``, core.placement_handoff.discard_sent)."""
     r = _handoff.received(hid)
     if r is None:
-        return JSONResponse({"ok": True, "gone": True})
+        return JSONResponse(await _discard_for_sender(hid, request))
     title = str(r.get("title") or "")
     refused = _sender_refusal(request, title)
     if refused is not None:
@@ -323,6 +360,10 @@ async def post_abort(hid: str, request: Request) -> JSONResponse:
         return JSONResponse(res, status_code=409)
     from backend.web import server as _srv
 
+    # The conversation placed for the copy is undone only AFTER its agent
+    # is closed (core.placement_handoff.finish_abort): read its record now,
+    # the close drops it.
+    conv = (_handoff.received(hid) or r).get("conversation")
     # Closed while held (abort re-took the hold of a copy whose hold had
     # ended, and looked again under it) — only the copy made for THIS move
     # (pinned by its creation time), never a later session of the same
@@ -340,16 +381,49 @@ async def post_abort(hid: str, request: Request) -> JSONResponse:
         except Exception:  # noqa: BLE001
             failed = True
         if failed:
+            # Nothing undone: the copy keeps running on its conversation,
+            # and its record keeps what undoes it (a later abort, the
+            # orphan settle at the next start).
             _handoff.abort_failed(hid)
             return JSONResponse(
                 {
                     "ok": False,
                     "code": "close_failed",
                     "title": title,
-                    "error": "the copy of %s here could not be closed" % title,
+                    "error": "the copy of %s here could not be closed: it keeps "
+                    "running, with its conversation" % title,
                 },
                 status_code=409,
             )
+        # The close answers once it is recorded; the agent's tmux session
+        # is killed later, on the teardown pool. The conversation is undone
+        # only once that agent has really stopped — waited for here, off
+        # the event loop, inside the sender's own wait for this answer.
+        if not await asyncio.to_thread(
+            _handoff.copy_stopped, title, _handoff.ABORT_STOP_WAIT_S
+        ):
+            # Still stopping, or its stop failed: nothing is undone now and
+            # the placement's record stays; the undo runs once the agent is
+            # really gone.
+            _handoff.abort_failed(hid)
+            _handoff.undo_when_stopped(hid, conv, title)
+            return JSONResponse(
+                {
+                    "ok": False,
+                    "code": "close_failed",
+                    "closing": True,
+                    "title": title,
+                    # The close cleared the copy's queue: what a person
+                    # queued on it goes back now, as in a finished abort.
+                    "queued": res.get("queued") or [],
+                    "error": "the copy of %s here was closed, but its agent has "
+                    "not stopped yet: its conversation is put back once it has" % title,
+                },
+                status_code=409,
+            )
+    await asyncio.to_thread(
+        _handoff.finish_abort, hid, conv, title, _handoff.ABORT_LOCK_WAIT_S
+    )
     _handoff.drop_received(hid)
     return JSONResponse(res)
 

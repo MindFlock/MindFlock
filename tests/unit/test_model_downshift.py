@@ -392,6 +392,10 @@ def test_a_second_switch_keeps_the_first_snapshot(tmp_path):
 
 def test_claudes_default_file_follows_its_config_dir(monkeypatch, tmp_path):
     monkeypatch.undo()
+    # undo() also dropped conftest's scratch settings file: without one the
+    # account list is the real store, which the home guard refuses (unsure),
+    # and an unsure folder is not taken for the own home.
+    monkeypatch.setenv("MINDFLOCK_SETTINGS_FILE", str(tmp_path / "settings.json"))
     monkeypatch.setenv("CLAUDE_CONFIG_DIR", str(tmp_path / "cfg"))
     assert ClaudeProvider().model_default_file() == str(
         tmp_path / "cfg" / "settings.json"

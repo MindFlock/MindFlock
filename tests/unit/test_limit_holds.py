@@ -261,3 +261,22 @@ def test_a_continue_is_not_typed_again_after_a_restart(fleet):
     server._watch_limited_sessions()
     # w0 and w1 were continued 30 s ago, before the restart: not again.
     assert [n for n, _ in fleet.sent] == ["w0", "w1", "w2", "w3"]
+
+
+def test_a_switch_and_a_turn_after_a_reset_share_one_pace():
+    """Account switches (core.limit_switch) take from the same two starts per
+    ten seconds as the turns that follow a reset."""
+    from backend.web.core import limit_holds as lh
+    from backend.web.core import limit_switch
+
+    lh._reset_for_tests()
+    try:
+        now = 1_800_000_000.0
+        limit_switch._paced(now)
+        assert lh.may_start("a", now, after_limit=True)
+        lh.started("a", now, after_limit=True)
+        assert not limit_switch._pace_ok(now + 1)
+        assert not lh.may_start("b", now + 1, after_limit=True)
+        assert limit_switch._pace_ok(now + lh.PACE_S)
+    finally:
+        lh._reset_for_tests()

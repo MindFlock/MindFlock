@@ -52,6 +52,16 @@ a row on one window). The Claude hooks therefore record an id only from an
 event that belongs to a turn, or when its transcript file exists
 (:func:`backend.providers.activity_markers.hook_command`).
 
+``<session>.thread-fresh`` says the window's next launch starts a NEW
+conversation even when it is a resume (a switch to another account that
+continues from a summary: ``switch_profile(fresh=True)``). Without it a
+resume with no current marker falls back to the CLI's bulk flag, and
+``codex resume --last`` opens the folder's newest conversation: with the
+pool's history shared, the other account's own one. It goes the moment the
+window records a thread of its own (:func:`record`) or is cleared
+(:func:`clear`); :func:`starts_fresh` reads it. Its suffix keeps it out of
+every ``*.thread`` glob.
+
 ``@`` cannot occur in a sanitized session name (the sanitizer keeps only
 ``[A-Za-z0-9_.-]``), so it is unambiguous as the separator.
 """
@@ -97,6 +107,29 @@ def _path(session_name: str) -> Path:
 def _prev_path(session_name: str) -> Path:
     """The id the current marker held before it last changed."""
     return marker_dir() / (_safe(session_name) + ".thread-prev")
+
+
+def _fresh_path(session_name: str) -> Path:
+    """The mark that the window's next launch starts a new conversation."""
+    return marker_dir() / (_safe(session_name) + ".thread-fresh")
+
+
+def starts_fresh(session_name: str) -> bool:
+    """Whether ``session_name``'s next launch must start a NEW conversation
+    even when it is a resume (no bulk ``--last`` / ``--continue``): set by
+    :func:`switch_profile` with ``fresh``, gone once a thread is recorded.
+    Never raises."""
+    try:
+        return bool(session_name) and _fresh_path(session_name).is_file()
+    except Exception:  # noqa: BLE001
+        return False
+
+
+def _drop_fresh(session_name: str) -> None:
+    try:
+        _fresh_path(session_name).unlink(missing_ok=True)
+    except Exception:  # noqa: BLE001
+        pass
 
 
 def _keep_previous(session_name: str, new_tid: str = "") -> None:
@@ -241,6 +274,7 @@ def record(session_name: str, thread_id: str, profile_id: str = "") -> None:
         if profile_id:
             _account_path(session_name, profile_id).write_text(tid, encoding="utf-8")
         _append_history(session_name, tid)
+        _drop_fresh(session_name)  # the new conversation is its own now
     except Exception:  # noqa: BLE001 — markers are enrichment only
         pass
 
@@ -259,20 +293,39 @@ def remembered(session_name: str, profile_id: str) -> str:
     return ""
 
 
-def switch_profile(session_name: str, old_profile_id: str, new_profile_id: str) -> str:
-    """Point the CURRENT marker at the thread ``new_profile_id`` last had here.
+def switch_profile(
+    session_name: str,
+    old_profile_id: str,
+    new_profile_id: str,
+    keep_thread: bool = False,
+    fresh: bool = False,
+) -> str:
+    """Point the CURRENT marker at the thread the incoming identity resumes.
 
     Called on an account swap, before the agent is relaunched. The outgoing
     identity's thread is filed under its own name first (the current marker may
-    have moved on since it was last recorded), then the incoming identity's
-    memory becomes current — or the marker is cleared when it has none, so the
-    relaunch starts a fresh conversation instead of asking the new account to
-    resume a thread that is not its own.
+    have moved on since it was last recorded). Then, by what the swap is for:
 
-    Returns the restored thread id, or ``""`` when the new identity starts
+    * by default (the account chip's swap) the incoming identity's memory
+      becomes current — or the marker is cleared when it has none, so the
+      relaunch starts a fresh conversation instead of asking the new account
+      to resume a thread that is not its own;
+    * ``keep_thread`` (a switch at a usage limit, SPEC §13.2): the current
+      thread STAYS current and is filed under the incoming identity too —
+      the conversation continues on the other account, whose history can
+      read it (the pool shares history, or the one transcript was carried
+      over: ``profile_home.carry_transcript``);
+    * ``fresh``: the marker is cleared and the window is marked to start
+      fresh (:func:`starts_fresh`), so the relaunch starts a new
+      conversation, never the folder's newest one (the switch continues
+      from a summary instead).
+
+    Returns the thread id the relaunch resumes, or ``""`` when it starts
     fresh. Never raises.
     """
-    if not session_name or old_profile_id == new_profile_id:
+    if not session_name:
+        return ""
+    if old_profile_id == new_profile_id and not fresh:
         return read(session_name)
     try:
         current = read(session_name)
@@ -280,6 +333,20 @@ def switch_profile(session_name: str, old_profile_id: str, new_profile_id: str) 
             old_acc = _account_path(session_name, old_profile_id)
             old_acc.parent.mkdir(parents=True, exist_ok=True)
             old_acc.write_text(current, encoding="utf-8")
+        if fresh:
+            _keep_previous(session_name, "")
+            _path(session_name).unlink(missing_ok=True)
+            # A resume relaunch with no marker would otherwise reach for the
+            # CLI's bulk flag (the folder's newest conversation).
+            marker_dir().mkdir(parents=True, exist_ok=True)
+            _fresh_path(session_name).write_text("1", encoding="utf-8")
+            return ""
+        if keep_thread:
+            if current:
+                _account_path(session_name, new_profile_id).write_text(
+                    current, encoding="utf-8"
+                )
+            return current
         restored = remembered(session_name, new_profile_id)
         _keep_previous(session_name, restored)
         if restored:
@@ -364,6 +431,7 @@ def clear(session_name: str, forget_accounts: bool = False) -> None:
         if not forget_accounts:
             _keep_previous(session_name)
         _path(session_name).unlink(missing_ok=True)
+        _drop_fresh(session_name)
         if forget_accounts:
             for f in marker_dir().glob(_safe(session_name) + "@*.thread"):
                 f.unlink(missing_ok=True)

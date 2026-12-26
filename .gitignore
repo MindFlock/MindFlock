@@ -153,3 +153,7 @@ ios/**/xcuserdata/
 ios/**/*.xcuserstate
 ios/**/DerivedData/
 ios/**/*.xcresult
+
+# The push relay: never commit an Apple key or a relay database (relay/OPERATIONS.md)
+*.p8
+relay.db*

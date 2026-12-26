@@ -160,9 +160,11 @@ def _token() -> Optional[str]:
     file) with the macOS Keychain as the fallback — see :func:`_keychain_doc`.
     None as well when the token expires within :data:`LOGIN_RENEW_MARGIN_S`.
     """
-    root = os.environ.get("CLAUDE_CONFIG_DIR") or os.path.join(
-        os.path.expanduser("~"), ".claude"
-    )
+    from . import profile_home
+
+    # The own login's home: an inherited variable that names an account's
+    # folder holds that account's token, not this login's.
+    root = profile_home.own_home("claude")
     doc, exists = _read_credentials(root)
     if doc is None:
         _creds_diag(

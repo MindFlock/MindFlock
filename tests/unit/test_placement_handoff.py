@@ -206,6 +206,12 @@ class TestTheWorkSurvives:
             Hd._patch_path("t1", "../../.ssh/id_ed25519")
 
 
+def json_dumps(obj) -> str:
+    import json
+
+    return json.dumps(obj, default=str)
+
+
 # --------------------------------------------------------------------------- #
 # The protocol, with the far side faked
 # --------------------------------------------------------------------------- #
@@ -290,6 +296,7 @@ class _World:
             ),
         )
         self.aborted = []
+        self.abort_bodies = []
         self.there_queue = []
         dev = {"key": "rig", "host": "ML-Rig-2023"}
         monkeypatch.setattr(SS, "resolve_device", lambda d: dev)
@@ -304,13 +311,19 @@ class _World:
         )
         monkeypatch.setattr(SF, "baseline_paths", lambda top: set())
 
+        self.transfers = []
+
         async def transfer(dev, manifest, sources):
+            self.transfers.append(manifest)
             self.patch = open(sources[0], "rb").read()
             return {"id": "t1"}
 
         monkeypatch.setattr(SF, "transfer", transfer)
 
-        async def ship(inst, title, dev, facts, run):
+        self.shipped = []
+
+        async def ship(inst, title, dev, facts, run, found=("", "")):
+            self.shipped.append(found)
             return "git", {"title": title, "base_ref": "origin/main"}
 
         monkeypatch.setattr(Hd, "_ship_branch", ship)
@@ -343,11 +356,11 @@ class _World:
 
         real_rollback = Hd._rollback_remote
 
-        async def rollback(dev, name, hid="", keep_into="", brief=""):
+        async def rollback(dev, name, hid="", keep_into="", transfers=None):
             self.rolled_back.append(name or "id:" + hid)
             if real:
                 return await real_rollback(
-                    dev, name, hid=hid, keep_into=keep_into, brief=brief
+                    dev, name, hid=hid, keep_into=keep_into, transfers=transfers
                 )
             return ""
 
@@ -368,6 +381,7 @@ class _World:
                 return 200, {"ok": True}
             if path.endswith("/abort"):
                 world.aborted.append(path)
+                world.abort_bodies.append(body)
                 return 200, {
                     "ok": True,
                     "title": "build",
@@ -450,6 +464,126 @@ class TestMove:
         assert w.rolled_back == ["build"]  # the half-made session there is closed
         assert w.closed_here == []  # and nothing here was touched
         assert "nothing lost" in L.rows()[0]["reason"]
+
+    def test_a_close_that_failed_there_leaves_the_original_usable(
+        self, tmp_path, monkeypatch
+    ):
+        """Third read of #584, finding 6, the sender's side: the device
+        answers the abort "close_failed" (its copy keeps running, held,
+        on its conversation). The move here rolls back with a sentence
+        that says so, and the original here is untouched and free."""
+        from backend.web.core import input_hold
+        from backend.web.core import remote as R
+
+        w = _World(tmp_path, monkeypatch, verify="rig stopped answering", real=True)
+        posted = []
+
+        async def post_json(dev, path, body, timeout=0):
+            posted.append(path)
+            return 409, {
+                "ok": False,
+                "code": "close_failed",
+                "title": "build",
+                "error": "the copy of build here could not be closed",
+            }
+
+        monkeypatch.setattr(R, "post_json", post_json)
+        res = w.move()
+        assert res["state"] == "rolled_back", res
+        assert posted == ["/api/placement/handoff/%s/abort" % res["id"]]
+        said = json_dumps(res)
+        assert "could not close the copy of build there" in said, said
+        assert w.closed_here == []  # the original here was never closed
+        assert "build" in w.srv.ENGINE.instances
+        assert input_hold.reason("build") == ""  # and takes input again
+        assert w.queue["build"]["enabled"] is True
+
+    def test_a_copy_still_stopping_there_is_said_so(self, tmp_path, monkeypatch):
+        """Fourth read of #584, item 1, the sender's side: the copy there
+        closed, but its agent had not stopped within the device's wait
+        (``closing``): its conversation is put back there later; the
+        original here is unchanged. Asked within its own time limit."""
+        from backend.web.core import remote as R
+
+        w = _World(tmp_path, monkeypatch, verify="rig stopped answering", real=True)
+        waits = []
+
+        async def post_json(dev, path, body, timeout=0):
+            waits.append(timeout)
+            return 409, {
+                "ok": False,
+                "code": "close_failed",
+                "closing": True,
+                "queued": ["also run the linter", "", 7],
+            }
+
+        monkeypatch.setattr(R, "post_json", post_json)
+        back = []
+        monkeypatch.setattr(
+            Hd._srv()._prompt_queue,
+            "enqueue",
+            lambda title, text, **kw: back.append((title, text)),
+            raising=False,
+        )
+        res = w.move()
+        assert res["state"] == "rolled_back", res
+        said = json_dumps(res)
+        assert "still stopping the copy of build there" in said, said
+        assert "put back once it has stopped" in said
+        assert waits == [Hd.ABORT_ASK_S] and w.closed_here == []
+        # What a person queued on the copy comes back to the original.
+        assert back == [("build", "also run the linter")]
+
+    def test_a_switch_under_way_refuses_the_move(self, tmp_path, monkeypatch):
+        """Third read of #584, finding 9: while the session's account is
+        being switched (limit_switch.in_flight), it is not moved, by hand
+        or by itself, and This computer says why."""
+        from backend.web.core import limit_switch as LS
+
+        w = _World(tmp_path, monkeypatch)
+        monkeypatch.setattr(LS, "in_flight", lambda title: title == "build")
+        with pytest.raises(Hd.Refusal) as got:
+            Hd.checks("build")
+        assert got.value.code == "switching"
+        assert "switching to another account" in got.value.message
+        assert Hd.stays("build") == "its account is being switched"
+        res = w.move()
+        assert res["state"] == "refused" and res["code"] == "switching"
+        monkeypatch.setattr(Hd, "_has_remote", lambda inst: True)
+        monkeypatch.setattr(Hd, "serving_ports", lambda title: [])
+
+        async def _has_repo(inst, title, dev, run):
+            return None
+
+        monkeypatch.setattr(Hd, "_refuse_bundle_only", _has_repo)
+        monkeypatch.setattr(Hd, "_refuse_target", lambda *a: None)
+        res = w.move(auto=True, reason="this machine is short of memory")
+        assert res["state"] == "refused" and res["code"] == "switching"
+        assert w.created == []
+
+    def test_a_switch_that_starts_during_the_checks_is_seen_last(
+        self, tmp_path, monkeypatch
+    ):
+        """The last look before the session is held: a switch that started
+        while the move's checks ran keeps it here, nothing is held or
+        sent."""
+        from backend.web.core import input_hold
+        from backend.web.core import limit_switch as LS
+        from backend.web.core import send_session as SS
+
+        w = _World(tmp_path, monkeypatch)
+        switching = {"on": False}
+        monkeypatch.setattr(LS, "in_flight", lambda title: switching["on"])
+        dev = SS.resolve_device("rig")
+
+        def resolve(d):
+            switching["on"] = True  # the switch starts meanwhile
+            return dev
+
+        monkeypatch.setattr(SS, "resolve_device", resolve)
+        res = w.move()
+        assert res["state"] == "refused" and res["code"] == "switching"
+        assert w.created == [] and input_hold.reason("build") == ""
 
     def test_typing_during_the_move_keeps_it_here(self, tmp_path, monkeypatch):
         w = _World(tmp_path, monkeypatch, change_during=True)
@@ -2153,6 +2287,7 @@ class TestFinalReview:
             "absent": None,
         }
         monkeypatch.setattr(Hd, "_tmux_identity", lambda n: ids[shell_is])
+        monkeypatch.setattr(Hd, "copy_stopped", lambda t, timeout=0: True)
         rec = {"title": "moved", "wt": "/w/moved", "armed_at": armed, "brief_ids": []}
         Hd._end_orphan("abc123def456", rec, kill=True)
         assert killed == (
@@ -2464,9 +2599,13 @@ class TestOffload:
         assert world.O.consider(fg, mode="on") == []
         assert world.moved == []
 
-    def test_own_watch_stands_down_when_fair_share_watches(self, world, monkeypatch):
-        """Fair share calls offer_offload itself: the overload watch here must
-        not act too, or a session could be proposed (or moved) twice."""
+    def test_cpu_watch_and_fair_share_never_offer_one_session_twice(
+        self, world, monkeypatch
+    ):
+        """Fair share calls offer_offload itself, and since T-146 the ladder's
+        CPU watch here acts on a busy CPU on every OS: whichever offers a
+        session first, the other never offers it again (the cooldown)."""
+        from backend.web.core import cpu_level as C
         from backend.web.core import placement_headroom as H
 
         hot = {
@@ -2478,14 +2617,17 @@ class TestOffload:
         # memory reads ok: this is the CPU watch alone
         monkeypatch.setattr(world.O, "_memory_snapshot", lambda: {"level": "ok"})
         monkeypatch.setattr(world.O, "_fair_share_handles_cpu", lambda: True)
-        for t in (0, world.O.SUSTAIN + 1, world.O.SUSTAIN * 3):
-            assert world.O.tick(now=1000.0 + t) == []
-        assert world.moved == [] and world.O.proposals() == []
-        # …and without fair share the same sustained overload proposes.
-        monkeypatch.setattr(world.O, "_fair_share_handles_cpu", lambda: False)
-        world.O.tick(now=5000.0)
-        made = world.O.tick(now=5000.0 + world.O.SUSTAIN + 1)
-        assert made and world.O.proposals()
+        C._reset_for_tests()
+        try:
+            assert world.P.offer_offload(self.CAND)  # fair share offered it
+            C._force("busy", since=1000.0)
+            for t in (0, world.O.SUSTAIN + 1, world.O.SUSTAIN * 3):
+                world.O.tick(now=1000.0 + t)
+            titles = [p["title"] for p in world.O.proposals()]
+            assert titles.count(self.CAND[0]["title"]) == 1
+            assert world.moved == []
+        finally:
+            C._reset_for_tests()
 
 
 class TestRoutes4:
@@ -2748,6 +2890,58 @@ class TestRoutes4:
         assert r.status_code == 409 and r.json()["code"] == "close_failed"
         assert calls == ["back"]
 
+    def test_the_conversation_is_undone_only_after_the_close(self, client, monkeypatch):
+        """Third read of #584, finding 6: the abort closes the copy's agent
+        FIRST and undoes its conversation's placement only once that close
+        succeeded; a close that failed undoes nothing (the copy keeps
+        running on it) and keeps the record that undoes it later."""
+        from fastapi.responses import JSONResponse
+
+        from backend.web import server
+
+        c, inst = client
+        calls = []
+        status = {"code": 200}
+        conv = {"name": "mindflock_moved", "state": "continued"}
+
+        async def end(title, wipe=False):
+            calls.append("close")
+            return JSONResponse({}, status_code=status["code"])
+
+        monkeypatch.setattr(server, "_end_session_response", end)
+        monkeypatch.setattr(
+            Hd, "received", lambda hid: {"title": "moved", "conversation": conv}
+        )
+        monkeypatch.setattr(Hd, "abort", lambda hid: {"ok": True, "title": "moved"})
+        monkeypatch.setattr(Hd, "is_copy", lambda hid, i: True)
+        monkeypatch.setattr(
+            Hd,
+            "finish_abort",
+            lambda hid, cv, title, *w: calls.append(("undo", hid, cv, title)) or True,
+        )
+        # Fourth read, item 1: the agent really stopped (tmux answered) before
+        # the undo; session_teardown's own wait is pinned in
+        # test_carry_conversation_abort.
+        monkeypatch.setattr(
+            Hd, "copy_stopped", lambda t, timeout=0: calls.append("stopped") or True
+        )
+        monkeypatch.setattr(Hd, "abort_failed", lambda hid: calls.append("back"))
+        monkeypatch.setattr(Hd, "drop_received", lambda hid: calls.append("drop"))
+        r = c.post("/api/placement/handoff/abc123def456/abort")
+        assert r.status_code == 200
+        assert calls == [
+            "close",
+            "stopped",
+            ("undo", "abc123def456", conv, "moved"),
+            "drop",
+        ]
+        calls.clear()
+        status["code"] = 500
+        r = c.post("/api/placement/handoff/abc123def456/abort")
+        assert r.status_code == 409 and r.json()["code"] == "close_failed"
+        assert "keeps running" in r.json()["error"]
+        assert calls == ["close", "back"]  # nothing undone, the record kept
+
     def test_undo_says_what_the_other_device_said(self, client, monkeypatch):
         """Review S5b: the toast reads ``error``."""
         c, _inst = client
@@ -2818,3 +3012,103 @@ class TestRoutes4:
 
 async def _aw(v):
     return v
+
+
+# --------------------------------------------------------------------------- #
+# A move that made nothing here: its sender's transfers leave the inbox
+# (second read #3)
+# --------------------------------------------------------------------------- #
+def _landed(root, device, tid, *, verified=False, kind="files"):
+    """One received transfer in a scratch inbox, as inbox._finish writes it."""
+    import json
+
+    dest = os.path.join(root, device, tid)
+    os.makedirs(dest)
+    with open(os.path.join(dest, "handoff.patch"), "w") as f:
+        f.write("diff")
+    rec = {
+        "id": tid,
+        "kind": kind,
+        "from_device": device,
+        "from_verified": verified,
+        "path": dest,
+    }
+    with open(dest + ".json", "w") as f:
+        json.dump(rec, f)
+    return dest
+
+
+class TestDiscardSent:
+    @pytest.fixture
+    def inbox(self, tmp_path, monkeypatch):
+        from backend.web.core import inbox as I
+
+        root = str(tmp_path / "inbox")
+        monkeypatch.setattr(I, "root", lambda: root)
+        return root
+
+    @pytest.fixture
+    def client(self, monkeypatch):
+        monkeypatch.delenv("CS_WEB_MODE", raising=False)
+        monkeypatch.setenv("MINDFLOCK_AUTH", "0")
+        from fastapi.testclient import TestClient
+
+        from backend.web import server
+
+        monkeypatch.setattr(server.ENGINE, "instances", {})
+        return TestClient(server.app)
+
+    def test_only_what_that_device_sent_is_dropped(self, inbox, client, monkeypatch):
+        from backend.web.core import remote, remote_origin
+
+        mine = _landed(inbox, "laptop", "20261224-101010-aaaaaaaa")
+        theirs = _landed(inbox, "intruder", "20261224-101010-bbbbbbbb")
+        sure = _landed(inbox, "laptop", "20261224-101010-cccccccc", verified=True)
+        monkeypatch.setattr(remote, "from_remote", lambda request: True)
+        monkeypatch.setattr(
+            remote_origin,
+            "caller",
+            lambda request: {"device": "laptop", "verified": False},
+        )
+        ids = [os.path.basename(p) for p in (mine, theirs, sure)]
+        r = client.post(
+            "/api/placement/handoff/abc123def456/abort", json={"transfers": ids}
+        )
+        assert r.status_code == 200, r.text
+        assert r.json() == {"ok": True, "gone": True, "discarded": [ids[0]]}
+        assert not os.path.exists(mine) and not os.path.exists(mine + ".json")
+        # Another device's, and a verified one for an unverified caller: kept.
+        assert os.path.isdir(theirs) and os.path.isdir(sure)
+
+    def test_this_devices_own_callers_drop_nothing(self, inbox, client, monkeypatch):
+        """Only the sending device asks (over the device link): a local
+        caller, a guest link, or no list drops nothing."""
+        mine = _landed(inbox, "laptop", "20261224-101010-aaaaaaaa")
+        tid = os.path.basename(mine)
+        r = client.post(
+            "/api/placement/handoff/abc123def456/abort", json={"transfers": [tid]}
+        )
+        assert r.json() == {"ok": True, "gone": True, "discarded": []}
+        r = client.post("/api/placement/handoff/abc123def456/abort")
+        assert r.json() == {"ok": True, "gone": True}
+        assert os.path.isdir(mine)
+
+    def test_nothing_goes_while_a_copy_exists_or_a_session_works_in_it(
+        self, inbox, monkeypatch
+    ):
+        mine = _landed(inbox, "laptop", "20261224-101010-aaaaaaaa")
+        tid = os.path.basename(mine)
+        work = SimpleNamespace(
+            Title="b", Path=os.path.join(mine, "repo"), GetWorktreePath=lambda: ""
+        )
+        srv = SimpleNamespace(ENGINE=SimpleNamespace(instances={"b": work}))
+        monkeypatch.setattr(Hd, "_srv", lambda: srv)
+        # A session's folder is inside it (a bundle's checkout): kept.
+        assert Hd.discard_sent("abc123def456", [tid], "laptop") == []
+        srv.ENGINE.instances = {}
+        # A copy was made for this move: its abort closes it instead.
+        monkeypatch.setattr(Hd, "received", lambda hid: {"title": "b"})
+        assert Hd.discard_sent("abc123def456", [tid], "laptop") == []
+        monkeypatch.setattr(Hd, "received", lambda hid: None)
+        assert Hd.discard_sent("abc123def456", [tid, "../x", 5], "laptop") == [tid]
+        assert not os.path.exists(mine)

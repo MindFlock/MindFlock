@@ -25,6 +25,7 @@ QUEUED_STATUS = {
     "warming": QUEUED_DEFAULT,
     "spacing": "queued: starting shortly (automatic starts are staggered)",
     "cap": "queued: waiting for a free agent slot",
+    "cpu": "queued: waiting for CPU (this computer's CPU is busy)",
     "restart": "queued: waiting to restart",
 }
 
@@ -32,7 +33,8 @@ QUEUED_STATUS = {
 #: How a queued result explains itself (spawn_session, spawn_ticket_session).
 QUEUED_HINT = (
     "MindFlock starts it on its own, one at a time, oldest first. `why` says "
-    "what it waits for: memory | warming (memory), cap (the live-agent cap), "
+    "what it waits for: memory | warming (memory), cpu (the CPU is busy), "
+    "cap (the live-agent cap), "
     "spacing (automatic starts are a few seconds apart), queue (behind "
     "others); `reason` in words."
 )

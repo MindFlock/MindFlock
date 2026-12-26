@@ -1,8 +1,9 @@
 """Run the relay, or one operator command (OPERATIONS.md).
 
     python -m mindflock_relay serve [--host 127.0.0.1] [--port 8080]
-    python -m mindflock_relay purge                 # retention, now
-    python -m mindflock_relay forget --push-id HEX  # delete one phone's pairing
+    python -m mindflock_relay purge                 # retention, now, then VACUUM
+    python -m mindflock_relay forget --push-id HEX  # delete one pairing, then VACUUM
+    python -m mindflock_relay vacuum                # compact the file now
     python -m mindflock_relay stats                 # counts only
 
 Settings come from the environment (config.py). ``serve`` speaks plain HTTP
@@ -89,6 +90,7 @@ def parser() -> argparse.ArgumentParser:
     f.add_argument(
         "--push-id", required=True, help="the push id the phone shows (16+ hex)"
     )
+    sub.add_parser("vacuum")
     sub.add_parser("stats")
     return p
 
@@ -108,8 +110,13 @@ def serve_options(cfg, args) -> dict:
 
 
 def main(argv=None) -> int:
+    # Everything the relay creates (the database, its journal, the log files)
+    # is for its own user only, whatever umask the host or image starts with.
+    os.umask(0o077)
+    import sqlite3
+
     from .config import from_env
-    from .store import Store
+    from .store import CLI_BUSY_TIMEOUT, Store
 
     args = parser().parse_args(argv)
 
@@ -122,7 +129,7 @@ def main(argv=None) -> int:
         return 0
 
     db = os.environ.get("MFR_DB", "relay.db")
-    store = Store(db)
+    store = Store(db, busy_timeout=CLI_BUSY_TIMEOUT)
     try:
         if args.cmd == "purge":
             from .config import Limits
@@ -134,6 +141,7 @@ def main(argv=None) -> int:
                     lim.registration_ttl,
                     lim.activity_ttl,
                     lim.unproven_ttl,
+                    batch=lim.purge_batch,  # holds the write lock one batch at a time
                 ),
                 "removed",
             )
@@ -145,6 +153,22 @@ def main(argv=None) -> int:
             print(store.delete_prefix(push_id), "removed")
         elif args.cmd == "stats":
             print("registrations", store.count())
+        elif args.cmd == "vacuum":
+            store.dirty = True
+        if store.dirty:
+            # Rebuild the file so nothing removed stays in its unused space
+            # (DECISIONS.md D37). It needs the relay idle for a moment; a
+            # running relay also VACUUMs at its next tick only for what it
+            # removed itself, so a failure here must be retried here.
+            try:
+                store.vacuum()
+            except sqlite3.OperationalError:
+                print(
+                    "the database could not be compacted while something else "
+                    "held it: run `python -m mindflock_relay vacuum`",
+                    file=sys.stderr,
+                )
+                return 1
     finally:
         store.close()
     return 0

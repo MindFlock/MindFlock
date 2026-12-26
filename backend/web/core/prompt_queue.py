@@ -84,7 +84,9 @@ def queue_path() -> str:
 # item instead of dropping it. An item's ``say: true`` (written only when
 # true) asks for a spoken reply when the drain delivers it — the /send
 # request's ``say``, kept until the prompt actually goes in; an item without
-# it (every entry from before the field existed) reads as false. Everything
+# it (every entry from before the field existed) reads as false. An item's
+# ``carries: true`` (also written only when true) marks a line that carries
+# the conversation on (see :func:`enqueue`'s ``carries``). Everything
 # defaults sanely when absent.
 def _load() -> dict:
     return read_json(queue_path(), {}, expect=dict)
@@ -132,6 +134,12 @@ def _normalize(entry) -> dict:
                     if it.get("nohub") is True:
                         # Typed by a guest: its hub references stay as typed.
                         item["nohub"] = True
+                    if it.get("person") is True:
+                        # A person's queued /send (core.turn_pause).
+                        item["person"] = True
+                    if it.get("carries") is True:
+                        # Carries the conversation on (see enqueue).
+                        item["carries"] = True
                     items.append(item)
             e["items"] = items[:_MAX_ITEMS]
         e["loop"] = bool(entry.get("loop", False))
@@ -182,11 +190,31 @@ def enqueue(
     index: Optional[int] = None,
     say: bool = False,
     nohub: bool = False,
+    person: bool = False,
+    carries: bool = False,
+    behind_carries: bool = False,
 ) -> dict:
     """Add a prompt to ``title``'s queue. Returns the new entry.
 
     ``say`` marks the item as wanting a spoken reply (``/send``'s ``say``):
     the drain arms it as it delivers the item, never earlier.
+
+    ``person`` marks a person's own ``/send`` that was queued (the agent was
+    asleep, in a dialog or held): ladder step 4 (core.turn_pause) never holds
+    it, since a person typing is never held.
+
+    ``carries`` marks a line the agent needs before anything else to have
+    the conversation it should have: the account switch's continue line, a
+    revived or faulted turn's continue line, a moved session's first line,
+    a new session's first task prompt. Set where the item is made, never
+    read from its text. While new turns are paused, such items ahead of a
+    person's item go before it (core.queue_driver._person_pick). An item
+    stored without the flag (one written before it existed) counts as not
+    carrying context.
+
+    ``behind_carries`` (with ``index``): the position is counted past the
+    items at the front that carry context, so a person's text put "first"
+    still lands after the line that carries the conversation on.
 
     Appends by default; with ``index`` the prompt is inserted at that 0-based
     position (clamped), which is how "add above/below this item" lands in the
@@ -206,10 +234,21 @@ def enqueue(
                 item["say"] = True
             if nohub:
                 item["nohub"] = True
+            if person:
+                item["person"] = True
+            if carries:
+                item["carries"] = True
             if index is None:
                 entry["items"].append(item)
             else:
                 pos = max(0, min(int(index), len(entry["items"])))
+                if behind_carries:
+                    lead = 0
+                    while lead < len(entry["items"]) and entry["items"][lead].get(
+                        "carries"
+                    ):
+                        lead += 1
+                    pos = max(pos, lead)
                 entry["items"].insert(pos, item)
             if not entry.get("held"):
                 entry["enabled"] = True

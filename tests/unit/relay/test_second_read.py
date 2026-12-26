@@ -41,6 +41,7 @@ def make_app(apple, store, clock, **cfg):
         apple,
         store=store,
         clock=clock,
+        monotonic=clock,
         maintain_every=None,
     )
 
@@ -119,7 +120,7 @@ async def test_m3_registrations_never_sent_to_expire_after_a_day(
     junk = PhoneClient(BASE, pair()[1], Recorder(app, "198.51.100.77"))
     await junk.register(DEVICE_2)
     await phone.register(DEVICE)
-    assert await computer.send_card("k-review", {}) is Result.SENT  # proves it
+    assert await computer.send_card("k-review", {}) == Result.SENT  # proves it
     clock.advance(lim.unproven_ttl - 3600)
     await junk.register(DEVICE_2)  # re-registering does not restart its day
     clock.advance(3601)
@@ -158,7 +159,7 @@ async def test_m3_only_a_notification_proves_a_registration(
     from mindflock_relay.client import new_activity_id
 
     await phone.register(DEVICE, la_start_token=START)
-    assert await computer.activity("start", new_activity_id(), {}, {}) is Result.SENT
+    assert await computer.activity("start", new_activity_id(), {}, {}) == Result.SENT
     clock.advance(relay.cfg.limits.unproven_ttl + 1)
     relay.maintain()
     assert store.count() == 0
@@ -219,7 +220,7 @@ async def test_m4_bad_device_token_deletes_only_the_sending_registration(
 ):
     _, victim, attacker, sender = await attacker_and_victim(apple, store, clock)
     apple.answers[("development", DEVICE)] = ApnsResult(400, "BadDeviceToken")
-    assert await sender.send_card("k-review", {}) is Result.GONE
+    assert await sender.send_card("k-review", {}) == Result.GONE
     assert store.get(e2e.token_hash(victim[0].sender_token)) is not None
     assert store.get(e2e.token_hash(attacker[0].sender_token)) is None
 
@@ -230,7 +231,7 @@ async def test_m4_unregistered_deletes_only_the_same_environment(apple, store, c
     apple.answers[("development", DEVICE)] = ApnsResult(
         410, "Unregistered", int(clock() * 1000)
     )
-    assert await sender.send_card("k-review", {}) is Result.GONE
+    assert await sender.send_card("k-review", {}) == Result.GONE
     assert store.get(e2e.token_hash(victim[0].sender_token)) is not None
 
 
@@ -253,8 +254,10 @@ async def test_m4_dead_live_activity_addresses_touch_only_the_sender(
     apple.answers[("development", START)] = ApnsResult(400, "BadDeviceToken")
     apple.answers[("development", ACTIVITY_TOKEN)] = ApnsResult(400, "BadDeviceToken")
     sender = ComputerClient(BASE, attacker[0], a_rec, lambda: True)
-    assert await sender.activity("start", new_activity_id(), {}, {}) is Result.GONE
-    assert await sender.activity("update", a_aid, {}) is Result.GONE
+    # The attacker's registration survives (only activity addresses died), so
+    # it is told 502 apple, not gone.
+    assert await sender.activity("start", new_activity_id(), {}, {}) == Result.FAILED
+    assert await sender.activity("update", a_aid, {}) == Result.FAILED
     v_key = e2e.token_hash(victim[0].sender_token)
     assert store.get(v_key).la_start_token == START
     assert store.get_activity(v_key, aid) == ACTIVITY_TOKEN
@@ -360,7 +363,7 @@ async def test_minor_the_maintenance_loop_survives_an_error(store, caplog):
     calls = []
 
     class Flaky:
-        def maintain(self):
+        async def maintain_async(self):  # the loop runs the purge in a thread
             calls.append(1)
             if len(calls) == 1:
                 raise RuntimeError("disk said no: secret-path-4471")
@@ -387,7 +390,11 @@ async def test_minor_rate_limit_tables_are_swept_every_minute(app, relay, clock)
     relay.limit(relay.per_source, relay.source_key("203.0.113.50"))
     clock.advance(relay.cfg.limits.forget_after + 1)
     calls = []
-    relay.maintain = lambda: calls.append("purge")  # the hourly part, not run here
+
+    async def hourly():  # the hourly part, not run here
+        calls.append("purge")
+
+    relay.maintain_async = hourly
     task = asyncio.create_task(maintenance_loop(relay, 3600, 0.01))
     await asyncio.sleep(0.05)
     task.cancel()
@@ -413,7 +420,8 @@ async def test_minor_apple_403_opens_a_short_breaker():
         ec.generate_private_key(ec.SECP256R1()),  # throwaway, this run only
         "KEYID12345",
         "TEAMID1234",
-        clock=clock,
+        clock=Clock(),
+        monotonic=clock,  # the breaker runs on the monotonic clock (D50)
     )
     push = ApnsPush("production", DEVICE, "alert", TOPIC, 10, 1, b"{}")
     assert (await client.send(push)).status == 403
@@ -440,7 +448,7 @@ def test_minor_the_apple_key_in_an_environment_variable_is_warned_about():
 
 async def test_minor_clear_carries_only_the_card_id(phone, computer, apple, keys):
     await phone.register(DEVICE)
-    assert await computer.send_clear("c_42") is Result.SENT
+    assert await computer.send_clear("c_42") == Result.SENT
     payload = json.loads(apple.sent[-1].payload)
     opened = e2e.PhoneInbox(keys[1]).open_notify("clear", payload["c"])
     assert opened["card"] == {"id": "c_42"}

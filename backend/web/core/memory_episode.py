@@ -11,9 +11,11 @@ says what happened once, at the end:
 
 * ``system.memory_eased`` (``session`` "", ``new`` the episode id), data::
 
-    {"id", "started", "ended", "peak": "low" | "critical",
+    {"id", "started", "ended", "peak": "low" | "critical" | "busy",
+     "cause": "memory" | "cpu", "causes": ["memory", "cpu"],
      "slept": [title], "moved": [{"title", "device", "label", "id", "line"}],
-     "held": [title], "failed": [{"title", "device", "label", "why"}],
+     "held": [title], "paused": [title],
+     "failed": [{"title", "device", "label", "why"}],
      "detail": "Memory was tight: moved search-index to mac-mini and put 2
                 idle sessions to sleep",
      "bell": bool, "lines": {title: pane line}, "undo": [{"title", "id"}]}
@@ -32,12 +34,22 @@ says what happened once, at the end:
   proposed: **Move it** accepts the proposal, **Don't move it** dismisses
   it (``POST /api/placement/proposals/{id}/accept|dismiss``).
 
-**When an episode starts and ends.** It opens when the level reads ``low``
-or ``critical`` (:func:`Episodes.observe`, fed by the memory watch through
-:func:`memory_shield.tick` every 10 s and by ``system.memory_changed``), or
-when a memory step happens with none open (the step proves it is tight). It
-ends once the level has read ``ok`` for :data:`EASE_SECONDS`: a level that
-flaps ok → low → ok inside that window is one episode, not three.
+**Memory or CPU: one episode, with its cause** (T-146, SPEC §13.1 "One
+idea, one name"). A computer runs short of memory or of CPU, and the same
+episode collects both: ``causes`` lists what was short during it (memory
+first), and ``cause`` is ``memory`` whenever memory was short (memory wins),
+else ``cpu``. The sentence says which: "Memory was tight: …", "CPU was busy:
+…", or "Memory was tight and CPU was busy: …". The CPU level comes from
+core.cpu_level (``busy``; ``unknown`` counts as ok). Steps 1, 3 and 4 count
+for CPU as for memory; step 2 (sleep) never happens for CPU.
+
+**When an episode starts and ends.** It opens when memory reads ``low`` or
+``critical``, or the CPU reads ``busy`` (:func:`Episodes.observe`, fed by
+the memory watch through :func:`memory_shield.tick` every 10 s, both
+levels, and by ``system.memory_changed``), or when a ladder step happens
+with none open (the step proves it is short). It ends once memory and CPU
+have both read ``ok`` for :data:`EASE_SECONDS`: a level that flaps ok → low
+→ ok inside that window is one episode, not three.
 
 **What counts** (read off the event bus, never by editing the emitters):
 
@@ -47,11 +59,16 @@ flaps ok → low → ok inside that window is one episode, not three.
 * couldn't move — ``placement.decision`` rows ``move.rolled_back`` /
   ``move.refused`` / ``move.failed`` for such a move (a later success for
   the same session takes it off the list);
-* held — a start the launch gate queued for memory (``why`` "memory") while
-  the episode was open (``system.memory_changed`` with ``cause``
-  "launch_gate" carries the queue);
+* held — a start the launch gate queued for memory or CPU (``why``
+  "memory" / "cpu") while the episode was open (``system.memory_changed``
+  with ``cause`` "launch_gate" carries the queue);
+* paused — a session whose next turn waited because ladder step 4 paused
+  new turns (``system.turns_paused`` with ``reason`` "memory" or "cpu",
+  core.turn_pause);
 * a proposal (``placement.move_proposed``) is remembered for the Ask-me
-  card and for counting its move.
+  card and for counting its move. One made to free memory goes once memory
+  has read fine for :data:`EASE_SECONDS` while the episode stays open for
+  the CPU alone (core.placement_offload.memory_eased); the CPU's stay.
 
 **Restarts.** The open episode and the last :data:`KEEP` closed ones are
 written to ``memory_episodes.json`` under the MindFlock home
@@ -101,6 +118,11 @@ KEEP = 20
 MAX_NAMES = 3
 #: The levels that are "tight" (docs/vocabulary.md: Memory fine / tight).
 TIGHT = ("low", "critical")
+#: Per cause, the levels that make this computer short (CPU fine / busy).
+SHORT = {"memory": TIGHT, "cpu": ("busy",)}
+#: Per cause, the levels that read fine (CPU ``unknown`` behaves as ok).
+FINE = {"memory": ("ok",), "cpu": ("ok", "unknown")}
+CAUSES = ("memory", "cpu")
 #: Placement log kinds that mean a move did not happen.
 _FAILED_KINDS = frozenset({"move.rolled_back", "move.refused", "move.failed"})
 
@@ -174,7 +196,7 @@ def _moves_phrase(verb: str, items: List[dict]) -> str:
 
 def _parts(ep: dict) -> List[str]:
     """What was done, in the order the sentence says it: moved, slept, held,
-    couldn't move."""
+    paused, couldn't move."""
     parts = []
     parts.append(_moves_phrase("moved", list(ep.get("moved") or [])))
     slept = len(ep.get("slept") or [])
@@ -183,6 +205,9 @@ def _parts(ep: dict) -> List[str]:
     held = len(ep.get("held") or [])
     if held:
         parts.append("kept %s waiting" % _sessions(held, "new start"))
+    paused = len(ep.get("paused") or [])
+    if paused:
+        parts.append("paused new turns in %s" % _sessions(paused))
     parts.append(_moves_phrase("couldn't move", list(ep.get("failed") or [])))
     return [p for p in parts if p]
 
@@ -191,22 +216,50 @@ def did_something(ep: dict) -> bool:
     return bool(_parts(ep))
 
 
+def causes_of(ep: Optional[dict]) -> List[str]:
+    """What was short in ``ep``, memory first (an episode from before CPU
+    joined the ladder names none: it was memory's)."""
+    got = (ep or {}).get("causes")
+    out = [c for c in CAUSES if isinstance(got, list) and c in got]
+    return out or ["memory"]
+
+
+def cause_of(ep: Optional[dict]) -> str:
+    """``memory`` when memory was short at all (memory wins), else ``cpu``."""
+    return causes_of(ep)[0]
+
+
+def _lead(ep: dict, past: bool) -> str:
+    """``Memory was tight`` · ``CPU was busy`` · ``Memory was tight and CPU
+    was busy`` (``is`` in the present)."""
+    verb = "was" if past else "is"
+    words = {"memory": "Memory %s tight" % verb, "cpu": "CPU %s busy" % verb}
+    return " and ".join(words[c] for c in causes_of(ep))
+
+
 def sentence(ep: dict) -> str:
     """The bell entry, past tense: ``Memory was tight: moved search-index to
-    mac-mini and put 2 idle sessions to sleep``. Nothing done: ``Memory was
-    tight and eased by itself``."""
+    mac-mini and put 2 idle sessions to sleep`` · ``CPU was busy: kept 1
+    new start waiting``. Nothing done: ``Memory was tight and eased by
+    itself`` (``CPU was busy and eased by itself``; both: ``… and both eased
+    by themselves``)."""
     parts = _parts(ep)
+    lead = _lead(ep, True)
     if not parts:
-        return "Memory was tight and eased by itself"
-    return "Memory was tight: " + _join(parts)
+        if len(causes_of(ep)) > 1:
+            return lead + ", and both eased by themselves"
+        return lead + " and eased by itself"
+    return lead + ": " + _join(parts)
 
 
 def present_sentence(ep: dict, proposal: Optional[dict] = None) -> str:
     """While it is still happening: ``Memory is tight: put 2 idle sessions
-    to sleep so far.`` (+ ``docs-refresh can move to mac-mini.`` when a move
-    waits on the person)."""
+    to sleep so far.`` · ``CPU is busy: kept 1 new start waiting so far.``
+    (+ ``docs-refresh can move to mac-mini.`` when a move waits on the
+    person)."""
     parts = _parts(ep)
-    out = "Memory is tight: %s so far." % _join(parts) if parts else "Memory is tight."
+    lead = _lead(ep, False)
+    out = "%s: %s so far." % (lead, _join(parts)) if parts else lead + "."
     if proposal:
         out += " %s can move to %s." % (
             proposal.get("title") or "A session",
@@ -219,9 +272,11 @@ def pane_line(move: dict, here: str = "") -> str:
     """The line a moved session's pane shows (SPEC §13.1 "The session
     itself"): ``Moved to mac-mini to free memory on ethan-laptop, with
     feat/redis-queue, 2 uncommitted files and the conversation.`` Only what
-    is known is said: ``Moved to mac-mini to free memory.``"""
+    is known is said: ``Moved to mac-mini to free memory.`` A move for CPU
+    (``cause`` "cpu") says ``to ease the CPU``."""
     label = str(move.get("label") or move.get("device") or "another computer")
-    out = "Moved to %s to free memory" % label
+    why = "ease the CPU" if move.get("cause") == "cpu" else "free memory"
+    out = "Moved to %s to %s" % (label, why)
     if here:
         out += " on %s" % here
     with_ = []
@@ -259,15 +314,22 @@ def _here_name() -> str:
 # --------------------------------------------------------------------------- #
 # The collector
 # --------------------------------------------------------------------------- #
-def _new_episode(now: float, level: str) -> dict:
+def _new_episode(now: float, level: str, cause: str = "memory") -> dict:
+    cause = cause if cause in CAUSES else "memory"
+    if cause == "memory":
+        peak = level if level in TIGHT else "low"
+    else:
+        peak = "busy"
     return {
         "id": uuid.uuid4().hex[:12],
         "started": now,
         "ended": None,
-        "peak": level if level in TIGHT else "low",
+        "peak": peak,
+        "causes": [cause],
         "slept": [],
         "moved": [],
         "held": [],
+        "paused": [],
         "failed": [],
         "proposed": {},
         "announced": False,
@@ -300,6 +362,13 @@ class Episodes:
         self.ease_seconds = float(ease_seconds)
         self.open: Optional[dict] = None
         self.ok_since: Optional[float] = None
+        #: cause -> whether its last reading was short (memory low/critical,
+        #: CPU busy); the episode eases only once none is.
+        self.short: Dict[str, bool] = {}
+        #: Memory has read fine since (while the episode stays open for the
+        #: CPU); its proposals go after :attr:`ease_seconds`.
+        self.mem_ok_since: Optional[float] = None
+        self.mem_eased = False
         self.closed: List[dict] = []
         self._loaded = False
 
@@ -337,6 +406,12 @@ class Episodes:
                     )
                 except (TypeError, ValueError):
                     self.ok_since = None
+                short = doc.get("short")
+                self.short = {
+                    c: bool(short.get(c))
+                    for c in CAUSES
+                    if isinstance(short, dict) and c in short
+                }
             self.closed = [
                 self._clean(e)
                 for e in (doc.get("closed") or [])
@@ -352,7 +427,8 @@ class Episodes:
         for k in ("id", "started", "ended", "peak", "announced"):
             if k in ep:
                 out[k] = ep[k]
-        for k in ("slept", "held"):
+        out["causes"] = causes_of(ep)
+        for k in ("slept", "held", "paused"):
             out[k] = [str(t) for t in (ep.get(k) or []) if t]
         for k in ("moved", "failed"):
             out[k] = [dict(m) for m in (ep.get(k) or []) if isinstance(m, dict)]
@@ -375,6 +451,7 @@ class Episodes:
             "version": 1,
             "open": self.open,
             "ok_since": self.ok_since,
+            "short": dict(self.short),
             "closed": self.closed[-KEEP:],
         }
         try:
@@ -387,28 +464,45 @@ class Episodes:
             _info("can't write %s (%s)", p, err)
 
     # -- the level ---------------------------------------------------------- #
-    def observe(self, level: str, now: Optional[float] = None) -> Optional[dict]:
-        """One memory reading (``ok`` / ``low`` / ``critical``; anything
-        else is ignored) → the episode it closed, if any."""
+    def observe(
+        self, level: str, now: Optional[float] = None, cause: str = "memory"
+    ) -> Optional[dict]:
+        """One reading of ``cause`` (memory: ``ok`` / ``low`` / ``critical``;
+        cpu: ``ok`` / ``busy`` / ``unknown``, unknown counting as ok;
+        anything else is ignored) → the episode it closed, if any. The
+        episode eases once no cause reads short."""
         now = time.time() if now is None else float(now)
         level = str(level or "")
+        cause = cause if cause in CAUSES else "memory"
         self.load()
         done = None
         ids: List[str] = []
+        mem_ids: Optional[List[str]] = None
         with self._lock:
-            if level in TIGHT:
-                changed = self.ok_since is not None
+            if cause == "memory" and level in SHORT[cause]:
+                self.mem_ok_since = None
+            if level in SHORT[cause]:
+                changed = self.ok_since is not None or not self.short.get(cause)
                 self.ok_since = None
+                self.short[cause] = True
                 if self.open is None:
-                    self.open = _new_episode(now, level)
+                    self.open = _new_episode(now, level, cause)
                     changed = True
-                elif level == "critical" and self.open.get("peak") != "critical":
-                    self.open["peak"] = "critical"
-                    changed = True
+                else:
+                    changed = self._add_cause(self.open, cause) or changed
+                    if level == "critical" and self.open.get("peak") != "critical":
+                        self.open["peak"] = "critical"
+                        changed = True
                 if changed:
                     self._save()
-            elif level == "ok" and self.open is not None:
-                if self.ok_since is None:
+            elif level in FINE[cause]:
+                was = self.short.pop(cause, None)
+                if self.open is None or any(self.short.values()):
+                    if was is not None:
+                        self._save()
+                    if cause == "memory" and self.open is not None:
+                        mem_ids = self._memory_eased_locked(now)
+                elif self.ok_since is None:
                     self.ok_since = now
                     self._save()
                 elif now - self.ok_since >= self.ease_seconds:
@@ -417,10 +511,59 @@ class Episodes:
                         for p in (self.open.get("proposed") or {}).values()
                     ]
                     done = self._close_locked(self.ok_since)
+                elif was is not None:
+                    self._save()
+        if mem_ids is not None:
+            self._memory_proposals_end(mem_ids, now)
         if done is not None:
             self._announce(done)
             self._proposals_end(ids, float(done.get("ended") or now))
         return done
+
+    def _memory_eased_locked(self, now: float) -> Optional[List[str]]:
+        """Memory reads fine while the episode stays open for the CPU: once
+        it has for :attr:`ease_seconds` (the same minute an episode needs to
+        ease, so a flap keeps the card), the proposals made to free memory
+        go → their ids (None: not yet, or already done for this stretch)."""
+        if "memory" not in causes_of(self.open):
+            return None
+        if self.mem_ok_since is None:
+            self.mem_ok_since = now
+            self.mem_eased = False
+            return None
+        if self.mem_eased or now - self.mem_ok_since < self.ease_seconds:
+            return None
+        self.mem_eased = True  # once per eased stretch
+        prop = self.open.get("proposed") or {}
+        ids = []
+        for t in [t for t, p in prop.items() if p.get("cause") == "memory"]:
+            ids.append(str(prop.pop(t).get("id") or ""))
+        self._save()
+        return ids
+
+    def _memory_proposals_end(self, ids: List[str], now: float) -> None:
+        """Memory eased while the CPU is still busy: the proposals made to
+        free memory no longer stand (placement_offload.memory_eased); the
+        CPU's stay. Never raises."""
+        try:
+            from backend.web.core import placement_offload as _off
+
+            _off.memory_eased(ids, now)
+        except Exception as err:  # noqa: BLE001
+            _info("can't drop the memory proposals (%s)", err)
+
+    @staticmethod
+    def _add_cause(ep: dict, cause: str) -> bool:
+        """Note ``cause`` on ``ep`` (memory first) → whether it was new. A
+        memory episode that the CPU joins keeps its memory peak; a CPU one
+        that memory joins takes memory's (``low`` until critical)."""
+        have = causes_of(ep) if ep.get("causes") else []
+        if cause in have:
+            return False
+        ep["causes"] = [c for c in CAUSES if c in have or c == cause]
+        if cause == "memory" and ep.get("peak") not in TIGHT:
+            ep["peak"] = "low"
+        return True
 
     def _proposals_end(self, ids: List[str], ended: float) -> None:
         """The episode closed: the move proposals made for it no longer
@@ -432,10 +575,12 @@ class Episodes:
         except Exception as err:  # noqa: BLE001
             _info("can't drop the episode's proposals (%s)", err)
 
-    def _ensure_open(self, now: float) -> dict:
+    def _ensure_open(self, now: float, cause: str = "memory") -> dict:
         if self.open is None:
-            self.open = _new_episode(now, "low")
-        # A step while easing: it is still tight, the ease clock restarts.
+            self.open = _new_episode(now, "low", cause)
+        else:
+            self._add_cause(self.open, cause)
+        # A step while easing: it is still short, the ease clock restarts.
         self.ok_since = None
         return self.open
 
@@ -443,6 +588,7 @@ class Episodes:
         ep = self.open or _new_episode(ended, "low")
         self.open = None
         self.ok_since = None
+        self.mem_ok_since = None
         ep["ended"] = ended
         ep["proposed"] = {}
         here = ""
@@ -480,9 +626,11 @@ class Episodes:
                 "started",
                 "ended",
                 "peak",
+                "causes",
                 "slept",
                 "moved",
                 "held",
+                "paused",
                 "failed",
                 "detail",
                 "lines",
@@ -490,6 +638,8 @@ class Episodes:
             )
         }
         data["bell"] = did_something(ep)
+        data["cause"] = cause_of(ep)
+        data["causes"] = causes_of(ep)
         _info("%s (%s)", ep.get("detail"), ep.get("id"))
         try:
             self._emit(EVENT, new=str(ep.get("id") or ""), data=data)
@@ -509,6 +659,7 @@ class Episodes:
         if name not in (
             "system.memory_changed",
             "system.sessions_slept",
+            "system.turns_paused",
             "placement.moved",
             "placement.move_proposed",
             "placement.decision",
@@ -535,28 +686,40 @@ class Episodes:
                     if t and t not in ep["slept"]:
                         ep["slept"].append(str(t))
                         changed = True
+            elif name == "system.turns_paused":
+                why = str(data.get("reason") or "")
+                if why not in CAUSES:
+                    return
+                ep = self._ensure_open(now, why)
+                for t in data.get("titles") or [env.get("session")]:
+                    if t and t not in ep["paused"]:
+                        ep["paused"].append(str(t))
+                        changed = True
             elif name == "placement.move_proposed":
                 title = str(data.get("title") or env.get("session") or "")
-                if not title or not self._for_memory(data, title):
+                why = self._cause_of(data, title) if title else ""
+                if not why:
                     return
-                ep = self._ensure_open(now)
+                ep = self._ensure_open(now, why)
                 ep["proposed"][title] = {
                     "id": str(data.get("id") or ""),
                     "title": title,
                     "device": str(data.get("device") or ""),
                     "label": str(data.get("label") or data.get("device") or ""),
+                    "cause": why,
                     "at": now,
                 }
                 changed = True
             elif name == "placement.moved":
                 title = str(data.get("title") or env.get("session") or "")
-                if not title or not self._for_memory(data, title):
+                why = self._cause_of(data, title) if title else ""
+                if not why:
                     return
-                ep = self._ensure_open(now)
+                ep = self._ensure_open(now, why)
                 ep["failed"] = [f for f in ep["failed"] if f.get("title") != title]
                 ep["proposed"].pop(title, None)
                 if not any(m.get("title") == title for m in ep["moved"]):
-                    ep["moved"].append(self._move_rec(data, title))
+                    ep["moved"].append(dict(self._move_rec(data, title), cause=why))
                 changed = True
             elif name == "placement.decision":
                 kind = str(data.get("kind") or "")
@@ -566,8 +729,8 @@ class Episodes:
                 if kind == "move.dismissed":
                     if self.open is not None and self.open["proposed"].pop(title, None):
                         changed = True
-                elif kind in _FAILED_KINDS and self._for_memory(data, title):
-                    ep = self._ensure_open(now)
+                elif kind in _FAILED_KINDS and self._cause_of(data, title):
+                    ep = self._ensure_open(now, self._cause_of(data, title))
                     label = str(
                         (ep["proposed"].get(title) or {}).get("label")
                         or data.get("label")
@@ -590,18 +753,27 @@ class Episodes:
             if changed:
                 self._save()
 
-    def _for_memory(self, data: dict, title: str) -> bool:
-        """Whether a move (proposed, made or failed) was the ladder's for
-        memory: automatic during an open episode, a reason that says
-        memory, or a proposal of this episode."""
+    def _cause_of(self, data: dict, title: str) -> str:
+        """Whether a move (proposed, made or failed) was the ladder's, and
+        for what → ``memory``, ``cpu`` or "": a reason that says memory (or
+        the CPU's busy: core.placement_offload.CPU_CAUSE), a proposal of
+        this episode (its cause), or automatic during an open episode (the
+        episode's cause)."""
         reason = str(data.get("reason") or "").lower()
+        # The CPU's cause leads its reason (placement_offload.CPU_CAUSE); the
+        # target's words after it may name memory.
+        if reason.startswith("this computer's cpu is busy"):
+            return "cpu"
         if "memory" in reason:
-            return True
+            return "memory"
+        if "cpu is busy" in reason:
+            return "cpu"
         if self.open is None:
-            return False
-        if title in self.open["proposed"]:
-            return True
-        return bool(data.get("auto"))
+            return ""
+        prop = self.open["proposed"].get(title)
+        if prop is not None:
+            return str(prop.get("cause") or cause_of(self.open))
+        return cause_of(self.open) if data.get("auto") else ""
 
     @staticmethod
     def _move_rec(data: dict, title: str) -> dict:
@@ -635,18 +807,20 @@ class Episodes:
 
     def _held(self, gate: dict, now: float) -> None:
         """The launch gate's queue changed: every start it holds for memory
-        while an episode is open is a held start."""
+        or CPU while an episode is open is a held start (a CPU hold notes
+        the CPU on the episode)."""
         self.load()
         with self._lock:
             if self.open is None:
                 return
             changed = False
             for it in gate.get("queued") or []:
-                if not isinstance(it, dict) or it.get("why") != "memory":
+                if not isinstance(it, dict) or it.get("why") not in CAUSES:
                     continue
                 t = str(it.get("title") or "")
                 if t and t not in self.open["held"]:
                     self.open["held"].append(t)
+                    self._add_cause(self.open, str(it["why"]))
                     changed = True
             if changed:
                 self._save()
@@ -665,7 +839,8 @@ class Episodes:
         for p in proposals or ():
             if not isinstance(p, dict) or not p.get("id"):
                 continue
-            if p["id"] in ours or "memory" in str(p.get("reason") or "").lower():
+            reason = str(p.get("reason") or "").lower()
+            if p["id"] in ours or "memory" in reason or "cpu is busy" in reason:
                 if best is None or float(p.get("at") or 0) > float(best.get("at") or 0):
                     best = p
         return best
@@ -683,9 +858,21 @@ class Episodes:
         if op is not None:
             out_open = {
                 k: op.get(k)
-                for k in ("id", "started", "peak", "slept", "moved", "held", "failed")
+                for k in (
+                    "id",
+                    "started",
+                    "peak",
+                    "causes",
+                    "slept",
+                    "moved",
+                    "held",
+                    "paused",
+                    "failed",
+                )
             }
             out_open["easing_since"] = ok_since
+            out_open["cause"] = cause_of(op)
+            out_open["causes"] = causes_of(op)
         return {
             "open": out_open,
             "sentence": present_sentence(op, prop) if op is not None else "",
@@ -697,9 +884,11 @@ class Episodes:
                         "started",
                         "ended",
                         "peak",
+                        "causes",
                         "slept",
                         "moved",
                         "held",
+                        "paused",
                         "failed",
                         "detail",
                         "lines",
@@ -783,6 +972,9 @@ class Episodes:
         with self._lock:
             self.open = None
             self.ok_since = None
+            self.short = {}
+            self.mem_ok_since = None
+            self.mem_eased = False
             self.closed = []
             self._loaded = False
 
@@ -810,11 +1002,14 @@ def ensure_watching() -> None:
     EPISODES.load()
 
 
-def observe(level: str, now: Optional[float] = None) -> Optional[dict]:
-    """The memory watch's reading (core.memory_shield.tick). Never raises."""
+def observe(
+    level: str, now: Optional[float] = None, cause: str = "memory"
+) -> Optional[dict]:
+    """The memory watch's reading of ``cause`` (core.memory_shield.tick:
+    memory's level, then the CPU's). Never raises."""
     try:
         ensure_watching()
-        return EPISODES.observe(level, now)
+        return EPISODES.observe(level, now, cause)
     except Exception as err:  # noqa: BLE001
         _info("observe failed (%s)", err)
         return None

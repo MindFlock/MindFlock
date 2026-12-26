@@ -63,15 +63,20 @@ class Recorder:
     async def __call__(self, url, headers, body):
         self.requests.append((url, dict(headers), body))
         resp = await self.http.post(url, headers=headers, content=body)
-        return resp.status_code, resp.content
+        return resp.status_code, resp.headers, resp.content
 
 
 def pair():
     """Both ends of one pairing: (computer keys, phone keys)."""
     c, p = X25519PrivateKey.generate(), X25519PrivateKey.generate()
     c_pub, p_pub = e2e.public_bytes(c), e2e.public_bytes(p)
-    ck = e2e.derive(c, p_pub, computer_public=c_pub, phone_public=p_pub)
-    pk = e2e.derive(p, c_pub, computer_public=c_pub, phone_public=p_pub)
+    secret = e2e.new_push_secret()  # the QR's, made for this run
+    ck = e2e.derive(
+        c, p_pub, computer_public=c_pub, phone_public=p_pub, push_secret=secret
+    )
+    pk = e2e.derive(
+        p, c_pub, computer_public=c_pub, phone_public=p_pub, push_secret=secret
+    )
     return ck, pk
 
 
@@ -98,7 +103,10 @@ def store():
 
 @pytest.fixture
 def app(cfg, apple, store, clock):
-    return create_app(cfg, apple, store=store, clock=clock, maintain_every=None)
+    # One fake clock drives both the wall clock and the rate limits' clock.
+    return create_app(
+        cfg, apple, store=store, clock=clock, monotonic=clock, maintain_every=None
+    )
 
 
 @pytest.fixture

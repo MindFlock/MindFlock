@@ -6,7 +6,9 @@ each is SHA-256 of a public label below, so anyone can rebuild them, and they
 must never be used outside tests.
 
     cd relay && python contract/make_vectors.py      # rewrite vectors.toml
-``tests/unit/relay/test_e2e.py`` fails if the committed file differs.
+``tests/unit/relay/test_e2e.py`` fails if the committed file differs, and
+recomputes every value without ``e2e.py`` (plain ``hmac``/``hashlib`` and the
+``cryptography`` primitives).
 """
 
 from __future__ import annotations
@@ -37,11 +39,17 @@ def build() -> dict:
         "nonce": "mindflock-push test vector: nonce",
         "activity_nonce": "mindflock-push test vector: activity nonce",
         "push_secret": "mindflock-push test vector: QR push secret",  # pragma: allowlist secret
+        "attributes_nonce": "mindflock-push test vector: attributes nonce",
+        "phone_uid": "mindflock-push test vector: phone uid",
     }
     c_priv = X25519PrivateKey.from_private_bytes(_seed(labels["computer"]))
     p_priv = X25519PrivateKey.from_private_bytes(_seed(labels["phone"]))
     c_pub, p_pub = e2e.public_bytes(c_priv), e2e.public_bytes(p_priv)
-    keys = e2e.derive(c_priv, p_pub, computer_public=c_pub, phone_public=p_pub)
+    secret = _seed(labels["push_secret"])
+    phone_uid = _seed(labels["phone_uid"])[: e2e.PHONE_UID_LEN]
+    keys = e2e.derive(
+        c_priv, p_pub, computer_public=c_pub, phone_public=p_pub, push_secret=secret
+    )
     kind = "k-permission"
     message = {
         "v": e2e.VERSION,
@@ -72,7 +80,22 @@ def build() -> dict:
         e2e.ACTIVITY_SIZES,
         nonce=la_nonce,
     )
-    secret = _seed(labels["push_secret"])
+    attributes = {
+        "v": e2e.VERSION,
+        "mid": "0f1e2d3c4b5a69788796a5b4c3d2e1f0",  # pragma: allowlist secret
+        "iat": 1767225600,
+        "exp": 1767254400,
+        "aid": aid,
+        "title": "Example session",
+    }
+    attrs_nonce = _seed(labels["attributes_nonce"])[: e2e.NONCE_LEN]
+    attrs_blob = e2e.seal(
+        keys,
+        e2e.AAD_ACTIVITY_ATTRIBUTES,
+        attributes,
+        e2e.ACTIVITY_SIZES,
+        nonce=attrs_nonce,
+    )
     return {
         "about": "Test vectors for CONTRACT.md sections 2-3. Private keys and the push secret are SHA-256 of the labels; test use only.",
         "contract_version": e2e.VERSION,
@@ -85,6 +108,7 @@ def build() -> dict:
             X25519PrivateKey.from_private_bytes(_seed(labels["phone"])).public_key()
         ).hex(),
         "hkdf_salt_ascii": e2e.SALT.decode(),
+        "hkdf_info_aead_hex": (e2e.LABEL_AEAD + c_pub + p_pub + secret).hex(),
         "aead_key_hex": keys.aead_key.hex(),
         "sender_token_hex": keys.sender_token,
         "sender_token_sha256_hex": e2e.token_hash(keys.sender_token).hex(),
@@ -102,9 +126,26 @@ def build() -> dict:
         "activity_state_padded_size": 256,
         "activity_nonce_hex": la_nonce.hex(),
         "activity_state_blob_base64": la_blob,
+        # A Live Activity's attributes (CONTRACT.md §3.2, §3.3): the second blob
+        # of a start push, the one the state's activity id comes from.
+        "activity_attributes_aad_ascii": e2e.AAD_ACTIVITY_ATTRIBUTES.decode(),
+        "activity_attributes_json": json.dumps(
+            attributes, separators=(",", ":"), ensure_ascii=False
+        ),
+        "activity_attributes_padded_size": 256,
+        "activity_attributes_nonce_hex": attrs_nonce.hex(),
+        "activity_attributes_blob_base64": attrs_blob,
         "push_secret_hex": secret.hex(),
-        "phone_key_proof_hex": e2e.phone_key_proof(secret, p_pub).hex(),
+        "phone_uid_hex": phone_uid.hex(),
+        "phone_key_proof_hex": e2e.phone_key_proof(secret, p_pub, phone_uid).hex(),
         "computer_key_proof_hex": e2e.computer_key_proof(secret, c_pub, p_pub).hex(),
+        # The push fields of the pair request and response (CONTRACT.md §2.7).
+        "pair_request_push_json": json.dumps(
+            e2e.pair_request_fields(secret, p_pub, phone_uid), separators=(",", ":")
+        ),
+        "pair_response_push_json": json.dumps(
+            e2e.pair_response_fields(secret, c_pub, p_pub), separators=(",", ":")
+        ),
     }
 
 
