@@ -242,17 +242,12 @@ def _signature(p: str):
 
 def _read(p: str) -> Dict[str, PushPair]:
     """Every record in the file at ``p``; ``{}`` when it is missing or
-    damaged (said in the log, without its content)."""
+    damaged (said in the log, without its content). Raises OSError when it is
+    there but can't be read now: that says nothing about what it holds."""
     try:
         with open(p, "rb") as f:
             raw = f.read()
     except FileNotFoundError:
-        return {}
-    except OSError as err:
-        _log(
-            "phone push store unreadable (%v); phones stay paired without push",
-            type(err).__name__,
-        )
         return {}
     try:
         doc = json.loads(raw.decode("utf-8"))
@@ -281,16 +276,26 @@ def _read(p: str) -> Dict[str, PushPair]:
     return out
 
 
-def _load() -> Dict[str, PushPair]:
+def _load(strict: bool = False) -> Dict[str, PushPair]:
     """The store as this process last saw it, re-read when the file
-    changed. Call under ``_LOCK``. ``{}`` when the path can't be resolved."""
+    changed. Call under ``_LOCK``. ``{}`` when the path can't be resolved, or
+    the file can't be read now: that is not kept, the next call reads again
+    (``strict``: raises the OSError instead)."""
     try:
         p = path()
     except Exception:  # noqa: BLE001
         return {}
     sig = _signature(p)
     if _CACHE["path"] != p or _CACHE["sig"] != sig or sig is None:
-        _CACHE.update(path=p, sig=sig, phones=_read(p) if sig is not None else {})
+        try:
+            phones = _read(p) if sig is not None else {}
+        except OSError as err:
+            _CACHE["sig"] = None
+            if strict:
+                raise
+            _log("phone push store can't be read now (%v)", type(err).__name__)
+            return {}
+        _CACHE.update(path=p, sig=sig, phones=phones)
     return _CACHE["phones"]  # type: ignore[return-value]
 
 
@@ -316,14 +321,11 @@ def _change(fn: Callable[[Dict[str, PushPair]], object]):
 
     p = path()
     with _LOCK, title_store.file_lock(p):
-        if os.path.exists(p):
-            # A file that is there but can't be read now (no free handle, a
-            # lost permission) is not an empty store: writing would drop
-            # every phone's keys. A damaged one reads, and is replaced.
-            with open(p, "rb"):
-                pass
         _CACHE["sig"] = None  # another process may have written: re-read now
-        before = _load()
+        # A file that is there but can't be read now (no free handle, a lost
+        # permission) is not an empty store: writing would drop every phone's
+        # keys. A damaged one reads, and is replaced.
+        before = _load(strict=True)
         phones = copy.deepcopy(before)
         out = fn(phones)
         if {k: v._doc() for k, v in phones.items()} != {

@@ -81,7 +81,20 @@ def pair(pid: str = "p1", now: Optional[float] = None):
     return rec, k
 
 
+class Anyone:
+    """Every phone id counts as paired: these tests pair by :func:`pair`,
+    which writes only the key store."""
+
+    def __contains__(self, _pid) -> bool:
+        return True
+
+
+def anyone() -> Anyone:
+    return Anyone()
+
+
 def sender(post, clock=None, switch=None, **kw) -> ps.Sender:
+    kw.setdefault("paired", anyone)
     return ps.Sender(post, clock=clock or Clock(), switch=switch or Switch(), **kw)
 
 
