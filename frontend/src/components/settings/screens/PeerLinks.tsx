@@ -331,7 +331,7 @@ export function PeerLinks(_: ScreenProps) {
                 if (e.key === "Enter" && code.trim() && !joinBusy) join();
               }}
             />
-            <button type="button" className="test-btn" id="peer-join" disabled={joinBusy || !code.trim()} onClick={join}>
+            <button type="button" className="btn btn-secondary" id="peer-join" disabled={joinBusy || !code.trim()} onClick={join}>
               {joinBusy ? "Joining…" : "Join"}
             </button>
           </div>
@@ -401,7 +401,7 @@ export function PeerLinks(_: ScreenProps) {
           {!st.enabled && (
             <div className="peer-row peer-off-note" id="peer-off-note">
               <span className="set-hint">Connections to people are off — nobody connects until you turn them on.</span>
-              <button type="button" className="test-btn" disabled={toggling} onClick={() => void toggle(true)}>
+              <button type="button" className="btn btn-secondary" disabled={toggling} onClick={() => void toggle(true)}>
                 {toggling ? "Turning on…" : "Turn on"}
               </button>
             </div>

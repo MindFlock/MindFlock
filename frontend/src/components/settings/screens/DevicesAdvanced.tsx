@@ -209,7 +209,7 @@ export function PairByToken({ focusDevice }: { focusDevice?: string }) {
             disabled={busy}
             onChange={(e) => setToken(e.target.value)}
           />
-          <button type="submit" className="test-btn" id="pair-by-token-connect" disabled={busy || !token.trim()}>
+          <button type="submit" className="btn btn-secondary" id="pair-by-token-connect" disabled={busy || !token.trim()}>
             {busy ? "Connecting…" : "Connect"}
           </button>
         </div>

@@ -69,7 +69,7 @@ export function NewComputerLine({ code }: { code: string }) {
         <code id="devices-bootstrap-line">{b.line}</code>
         <button
           type="button"
-          className="test-btn"
+          className="btn btn-secondary"
           id="devices-bootstrap-copy"
           onClick={() => copyText(b.line).then((ok) => toast(ok ? "Line copied" : "Copy failed"))}
         >

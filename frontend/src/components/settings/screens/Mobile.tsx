@@ -115,7 +115,7 @@ function CopyBox({ text }: { text: string }) {
       <pre>{text}</pre>
       <button
         type="button"
-        className="test-btn"
+        className="btn btn-secondary"
         onClick={() => copyText(text).then((ok) => toast(ok ? "Command copied" : "Copy failed"))}
       >
         Copy

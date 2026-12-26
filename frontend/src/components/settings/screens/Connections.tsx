@@ -422,7 +422,7 @@ function AgentInstall({ provider, fallback }: { provider: string; fallback: stri
   return (
     <div className="conn-fix">
       <code>{fallback}</code>
-      <button type="button" className="test-btn conn-copy" onClick={() => void copyCommand(fallback)}>
+      <button type="button" className="btn btn-secondary conn-copy" onClick={() => void copyCommand(fallback)}>
         Copy
       </button>
     </div>
@@ -498,7 +498,7 @@ export function ConnectionRowView({
         ) : fixCmd || (copyIsFix && a) ? (
           <div className="conn-fix">
             <code>{fixCmd || a!.target}</code>
-            <button type="button" className="test-btn conn-copy" onClick={() => void copyCommand(fixCmd || a!.target)}>
+            <button type="button" className="btn btn-secondary conn-copy" onClick={() => void copyCommand(fixCmd || a!.target)}>
               Copy
             </button>
           </div>
@@ -523,7 +523,7 @@ export function ConnectionRowView({
       </span>
       <div className="conn-actions">
         {showTest && (
-          <button type="button" className="test-btn conn-test" disabled={testing} onClick={onTest}>
+          <button type="button" className="btn btn-secondary conn-test" disabled={testing} onClick={onTest}>
             {testLabel}
           </button>
         )}
@@ -542,7 +542,7 @@ export function ConnectionRowView({
             type="button"
             // A button like Test beside it, never a link: one control type for
             // every action on this screen.
-            className={tourNext ? "btn btn-primary conn-configure" : "test-btn conn-configure"}
+            className={tourNext ? "btn btn-primary conn-configure" : "btn btn-secondary conn-configure"}
             data-tour={tourNext ? "setup-next" : githubOnButton ? "settings-github" : undefined}
             onClick={handler}
           >
@@ -550,7 +550,7 @@ export function ConnectionRowView({
           </button>
         )}
         {legacy && (
-          <button type="button" className="test-btn conn-configure" onClick={legacy}>
+          <button type="button" className="btn btn-secondary conn-configure" onClick={legacy}>
             Configure
           </button>
         )}

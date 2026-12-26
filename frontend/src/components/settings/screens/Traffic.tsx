@@ -1079,7 +1079,7 @@ export function Traffic(_: ScreenProps) {
               ) : null}
             </div>
             <span className="test-row">
-              <button type="button" className="test-btn" onClick={doRefresh} disabled={refreshing}>
+              <button type="button" className="btn btn-secondary" onClick={doRefresh} disabled={refreshing}>
                 {refreshing ? "Refreshing…" : "Refresh"}
               </button>
               <span className="set-hint">

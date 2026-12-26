@@ -125,7 +125,7 @@ export function JointStart(props: JointProps & { again?: boolean; formOpen?: boo
   if (!open)
     return (
       <div className="peer-joint-cta">
-        <button type="button" className="test-btn peer-joint-start" disabled={!!blocker} onClick={() => setOpen(true)}>
+        <button type="button" className="btn btn-secondary peer-joint-start" disabled={!!blocker} onClick={() => setOpen(true)}>
           {again ? "Start another joint task" : "Start a joint task"}
         </button>
         <span className="set-hint">{blocker || "Build one feature together: your half here, theirs in their repo, one shared contract."}</span>
@@ -185,10 +185,10 @@ export function JointStart(props: JointProps & { again?: boolean; formOpen?: boo
         <span className="set-hint">Both agents read it first; either side can change it later.</span>
       </label>
       <div className="peer-row">
-        <button type="submit" className="test-btn peer-joint-propose" disabled={!!busy || !ready}>
+        <button type="submit" className="btn btn-secondary peer-joint-propose" disabled={!!busy || !ready}>
           {busy === "propose" ? "Proposing…" : "Propose to " + link.peer_name}
         </button>
-        <button type="button" className="test-btn" disabled={!!busy} onClick={() => setOpen(false)}>
+        <button type="button" className="btn btn-secondary" disabled={!!busy} onClick={() => setOpen(false)}>
           Cancel
         </button>
       </div>
@@ -209,7 +209,7 @@ function JointWaiting(props: JointProps & { joint: PeerJoint }) {
       <div className="peer-row">
         <button
           type="button"
-          className="test-btn peer-joint-withdraw"
+          className="btn btn-secondary peer-joint-withdraw"
           disabled={!!busy}
           onClick={() => act("cancel", () => api(jointPath(link.link_id, "/cancel"), { json: { reason: "withdrawn" } }), (r) => syncedText("Proposal withdrawn", r as Synced, link.peer_name))}
         >
@@ -259,7 +259,7 @@ export function JointProposed(props: JointProps & { joint: PeerJoint; formOpen?:
           <div className="peer-row">
             <button
               type="button"
-              className="test-btn peer-joint-accept"
+              className="btn btn-secondary peer-joint-accept"
               disabled={!!busy || (sandbox && (!repo.trim() || !chosen)) || !link.connected}
               onClick={() =>
                 act(
@@ -274,19 +274,19 @@ export function JointProposed(props: JointProps & { joint: PeerJoint; formOpen?:
             >
               {busy === "accept" ? "Accepting…" : "Accept"}
             </button>
-            <button type="button" className="test-btn" disabled={!!busy} onClick={() => setAccepting(false)}>
+            <button type="button" className="btn btn-secondary" disabled={!!busy} onClick={() => setAccepting(false)}>
               Back
             </button>
           </div>
         </div>
       ) : (
         <div className="peer-row">
-          <button type="button" className="test-btn peer-joint-accept-with" disabled={!!busy || !link.connected} onClick={() => setAccepting(true)}>
+          <button type="button" className="btn btn-secondary peer-joint-accept-with" disabled={!!busy || !link.connected} onClick={() => setAccepting(true)}>
             Accept with…
           </button>
           <button
             type="button"
-            className="test-btn peer-joint-decline"
+            className="btn btn-secondary peer-joint-decline"
             disabled={!!busy}
             onClick={() => act("decline", () => api(jointPath(link.link_id, "/cancel"), { json: { reason: "declined" } }), (r) => syncedText("Declined", r as Synced, link.peer_name))}
           >
@@ -331,7 +331,7 @@ function JointActive(props: JointProps & { joint: PeerJoint; now?: number }) {
           {mine.error ? (
             <p className="error peer-half-error">Your half didn't start: {mine.error}</p>
           ) : mine.session_title ? (
-            <button type="button" className="test-btn peer-half-open" onClick={openSession}>
+            <button type="button" className="btn btn-secondary peer-half-open" onClick={openSession}>
               Open session
             </button>
           ) : mine.repo_path ? (
@@ -347,7 +347,7 @@ function JointActive(props: JointProps & { joint: PeerJoint; now?: number }) {
           </span>
           <button
             type="button"
-            className="test-btn peer-half-watch"
+            className="btn btn-secondary peer-half-watch"
             disabled={!watchable}
             title={!link.connected ? "They're offline" : watchable ? "Their screen, files and changes" : "Their half hasn't started yet"}
             onClick={() => useUi.getState().openDialogFor("peer-session", link.link_id)}
@@ -364,13 +364,13 @@ function JointActive(props: JointProps & { joint: PeerJoint; now?: number }) {
       <div className="peer-row peer-joint-end">
         <button
           type="button"
-          className="test-btn peer-joint-done"
+          className="btn btn-secondary peer-joint-done"
           disabled={!!busy}
           onClick={() => act("done", () => api(jointPath(link.link_id, "/cancel"), { json: { reason: "done" } }), (r) => syncedText("Joint task marked done", r as Synced, link.peer_name))}
         >
           {busy === "done" ? "Finishing…" : "Done"}
         </button>
-        <button type="button" className="test-btn peer-joint-cancel" disabled={!!busy} onClick={() => setConfirm(true)}>
+        <button type="button" className="btn btn-secondary peer-joint-cancel" disabled={!!busy} onClick={() => setConfirm(true)}>
           Cancel…
         </button>
       </div>

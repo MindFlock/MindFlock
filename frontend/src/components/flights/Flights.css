@@ -46,7 +46,7 @@
 /* Every worded button in components/flights wears one of the app's tiers
    (docs/flights.md "As built: round 11 style"): .btn-primary (the accent
    fill, settings/screens/screens.css) for the one action a surface is for,
-   .test-btn (panel-2 + the border, SetupDialog.css) beside it, and the
+   .btn-secondary (panel-2 + the border, styles/system.css) beside it, and the
    quiet-icon tier (.fl-icon-btn, StopParts.css) for glyphs. .fl-btn only
    adds what flights need on top: no wrap, and the ring the tiers lack. */
 .fl-btn {

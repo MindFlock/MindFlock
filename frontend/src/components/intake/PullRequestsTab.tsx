@@ -204,7 +204,7 @@ export function PullRequestsTab({ gotoTab, focus, adding, startAdd, endAdd }: Ta
         <div className="repo-empty ik-empty-add">
           <span>No repositories yet — add one you open PRs on.</span>
           {!showAdd ? (
-            <button type="button" className="test-btn" onClick={() => startAdd({ kind: "repo", uses: ["pr"] })}>
+            <button type="button" className="btn btn-secondary" onClick={() => startAdd({ kind: "repo", uses: ["pr"] })}>
               + Add a repository
             </button>
           ) : null}

@@ -101,7 +101,7 @@ function CopyRow({ text }: { text: string }) {
       <pre>{text}</pre>
       <button
         type="button"
-        className="test-btn"
+        className="btn btn-secondary"
         onClick={() => copyText(text).then((ok) => toast(ok ? "Command copied" : "Copy failed"))}
       >
         Copy
@@ -230,7 +230,7 @@ export function TailscaleCardView({
       )}
       {canSignIn(h) && (
         <div className="ts-signin">
-          <button type="button" className="test-btn" disabled={busy} onClick={onSignIn}>
+          <button type="button" className="btn btn-secondary" disabled={busy} onClick={onSignIn}>
             {busy
               ? "Starting…"
               : h.backend_state === "Stopped"

@@ -17,6 +17,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactElement, type RefObject } from "react";
 import { createPortal } from "react-dom";
 import { filterShortcuts, isMacLike, withPlatform } from "../../lib/skyShortcuts";
+import { Icon } from "../../icons";
 import "./SkyShortcuts.css";
 
 export interface ShortcutItem {
@@ -68,8 +69,8 @@ export function SkyShortcutsCard(p: SkyShortcutsCardProps): ReactElement {
         <span className="sky-keys-hint">
           <kbd>?</kbd> or <kbd>Esc</kbd> to close
         </span>
-        <button type="button" className="fl-icon-btn sky-keys-close" aria-label="Close" title="Close (Esc)" onClick={p.onClose}>
-          ×
+        <button type="button" className="ui-dlg-x sky-keys-close" aria-label="Close" title="Close · Esc" onClick={p.onClose}>
+          <Icon name="x" size={16} />
         </button>
       </div>
       <input

@@ -69,7 +69,7 @@ export function SkyEmpty({ blank, className, children, newSession = false }: { b
         <button type="button" className="btn-primary sky-empty-new" onClick={() => open("new-session")}>
           New session
         </button>
-        <button type="button" className="test-btn sky-empty-intake" onClick={() => open("intake", "tickets")}>
+        <button type="button" className="btn btn-secondary sky-empty-intake" onClick={() => open("intake", "tickets")}>
           {ADD_TICKET_SOURCE}
         </button>
       </div>

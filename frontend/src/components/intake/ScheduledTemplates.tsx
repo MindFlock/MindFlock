@@ -152,7 +152,7 @@ export function ScheduledTemplates() {
         <span className="ik-queue-kind">{scheduledLineText(n)}</span>
         <button
           type="button"
-          className="test-btn ik-queue-goto"
+          className="btn btn-secondary ik-queue-goto"
           onClick={() => useUi.getState().openDialogFor("schedule")}
           title="Schedule — templates and saved routes that start by themselves: run, pause, skip or change them there"
         >

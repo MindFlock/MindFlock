@@ -140,7 +140,7 @@ export function DeviceBlock({ device, dropped = "", onDone, target = false, targ
                 {busy ? "Moving…" : "Move"}
               </button>
             )}
-            <button type="button" className="test-btn" onClick={onDone}>
+            <button type="button" className="btn btn-secondary" onClick={onDone}>
               Cancel
             </button>
           </div>

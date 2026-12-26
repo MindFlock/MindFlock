@@ -106,7 +106,7 @@
   margin-bottom: 12px;
 }
 
-.setup-checklist .doctor-install .test-btn {
+.setup-checklist .doctor-install .btn-secondary {
   font-size: 13px;
   padding: var(--ctl-pad-lg);
   min-height: var(--ctl-h-lg);

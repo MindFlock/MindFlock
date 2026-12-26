@@ -200,7 +200,7 @@ export function SessionFlight({ inst, active = true }: { inst: Pick<Instance, "t
                 ))}
               </div>
               {(saved.more > 0 || allSaved) && (
-                <button type="button" className="test-btn fl-flyway-more" aria-expanded={allSaved} onClick={() => setAllSaved((v) => !v)}>
+                <button type="button" className="btn btn-secondary fl-flyway-more" aria-expanded={allSaved} onClick={() => setAllSaved((v) => !v)}>
                   {allSaved ? "Fewer" : "More… (" + saved.more + ")"}
                 </button>
               )}

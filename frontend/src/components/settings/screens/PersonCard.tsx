@@ -109,7 +109,7 @@ export function PersonCardView({
       <div className="set-row person-actions">
         <button
           type="button"
-          className="test-btn"
+          className="btn btn-secondary"
           id="person-save"
           disabled={busy || !dirty || !!problem}
           onClick={onSave}
@@ -120,7 +120,7 @@ export function PersonCardView({
       <p className="set-hint person-id">
         Person id <code>{person.id || "not made yet"}</code>{" "}
         {person.id && (
-          <button type="button" className="test-btn" id="person-copy-id" onClick={onCopyId}>
+          <button type="button" className="btn btn-secondary" id="person-copy-id" onClick={onCopyId}>
             Copy
           </button>
         )}

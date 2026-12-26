@@ -213,7 +213,7 @@ function SectionBlock({
         <StateChip state={s.broken || s.error ? "broken" : s.state} device={s.runsOn} />
         <button
           type="button"
-          className="test-btn ik-queue-goto"
+          className="btn btn-secondary ik-queue-goto"
           onClick={() => gotoTab(s.tab)}
           title={"Open the " + s.label + " tab"}
         >

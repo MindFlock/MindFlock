@@ -244,7 +244,7 @@ export function RouteShare({ canExport, compact = false }: { canExport: boolean;
               if (f) void run(() => importRouteFile(f));
             }}
           />
-          <button type="button" className="test-btn" disabled={busy} onClick={() => fileRef.current?.click()}>
+          <button type="button" className="btn btn-secondary" disabled={busy} onClick={() => fileRef.current?.click()}>
             Choose a file…
           </button>
           <input
@@ -264,7 +264,7 @@ export function RouteShare({ canExport, compact = false }: { canExport: boolean;
               else setLines([{ text: "A route link starts with https://", error: true }]);
             }}
           />
-          <button type="button" className="test-btn" disabled={busy || !link.trim()} onClick={() => (isRouteLink(link) ? void run(() => importRouteLink(link)) : setLines([{ text: "A route link starts with https://", error: true }]))}>
+          <button type="button" className="btn btn-secondary" disabled={busy || !link.trim()} onClick={() => (isRouteLink(link) ? void run(() => importRouteLink(link)) : setLines([{ text: "A route link starts with https://", error: true }]))}>
             {busy ? "Importing…" : "Import"}
           </button>
           {lines.length > 0 && (
@@ -497,7 +497,7 @@ export function StopCatalogBody({
         )}
         {onAdd && !compact && (
           <span className="sky-catalog-card-foot">
-            <button type="button" className="test-btn sky-catalog-add" tabIndex={-1} aria-label={"Add “" + c.name + "”"} onClick={() => add(c.drop)}>
+            <button type="button" className="btn btn-secondary sky-catalog-add" tabIndex={-1} aria-label={"Add “" + c.name + "”"} onClick={() => add(c.drop)}>
               Add
             </button>
           </span>

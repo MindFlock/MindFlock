@@ -56,7 +56,7 @@ function SafetyLine(props: { sas: string; verified: boolean; onMatch(): void }) 
         {props.verified ? " · checked with them." : " · read it to each other."}
       </span>
       {!props.verified && (
-        <button type="button" className="test-btn" id="peer-joined-match" onClick={props.onMatch}>
+        <button type="button" className="btn btn-secondary" id="peer-joined-match" onClick={props.onMatch}>
           It matches
         </button>
       )}
@@ -101,7 +101,7 @@ function Inviter(props: {
         {none && (
           <button
             type="button"
-            className="test-btn"
+            className="btn btn-secondary"
             id="peer-joined-share"
             disabled={!link || !verified}
             title={verified ? undefined : "Press It matches first — sharing waits for the safety number"}
@@ -110,7 +110,7 @@ function Inviter(props: {
             Share a session…
           </button>
         )}
-        <button type="button" className="test-btn" id="peer-joined-done" onClick={props.onDone}>
+        <button type="button" className="btn btn-secondary" id="peer-joined-done" onClick={props.onDone}>
           {verified ? "Done" : "Later"}
         </button>
       </div>
@@ -146,7 +146,7 @@ function Joiner(props: { joined: Joined; link: PeerLink | null; tick: number; on
               <span className="peer-grow">{t.name || t.title}</span>
               <button
                 type="button"
-                className="test-btn"
+                className="btn btn-secondary"
                 data-open={t.title}
                 title="Open it on your rail"
                 onClick={() => openTheirs(joined.link_id, joined.name, t.title)}
@@ -161,7 +161,7 @@ function Joiner(props: { joined: Joined; link: PeerLink | null; tick: number; on
       )}
       <SafetyLine sas={joined.sas} verified={verified} onMatch={props.onMatch} />
       <div className="set-row">
-        <button type="button" className="test-btn" id="peer-joined-done" onClick={props.onDone}>
+        <button type="button" className="btn btn-secondary" id="peer-joined-done" onClick={props.onDone}>
           Done
         </button>
       </div>

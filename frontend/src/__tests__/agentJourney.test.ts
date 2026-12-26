@@ -122,7 +122,7 @@ describe("one agent card: status + ONE next action", () => {
     const html = render(c);
     expect(html).toContain(">Test</button>");
     // A button like Test, not a link (m4: one button style on Connections).
-    expect(html).toContain('class="test-btn conn-configure">Change agent</button>');
+    expect(html).toContain('class="btn btn-secondary conn-configure">Change agent</button>');
     expect(html).not.toContain("linklike");
     expect(html).not.toContain(".claude.json<");
   });

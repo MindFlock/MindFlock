@@ -54,23 +54,6 @@
   text-overflow: ellipsis;
 }
 
-.fpw-close {
-  flex: none;
-  width: 28px;
-  height: 28px;
-  border-radius: var(--radius);
-  border: 1px solid transparent;
-  background: transparent;
-  color: var(--muted);
-  font-size: 14px;
-  cursor: pointer;
-}
-
-.fpw-close:hover {
-  color: var(--text);
-  border-color: var(--border);
-}
-
 .fpw-body {
   flex: 1;
   min-height: 0;
@@ -128,7 +111,3 @@
   flex: none;
 }
 
-.fpw-close:focus-visible {
-  outline: 2px solid var(--ring);
-  outline-offset: 2px;
-}

@@ -76,7 +76,7 @@
   background: var(--panel-2, rgba(127, 127, 127, 0.14));
 }
 
-.gh-push-fix .test-btn {
+.gh-push-fix .btn-secondary {
   flex: none;
   width: auto;
 }

@@ -96,7 +96,7 @@ function ManualFallback({ cmds, lead }: { cmds: string; lead: string }) {
       </pre>
       <button
         type="button"
-        className="test-btn"
+        className="btn btn-secondary"
         onClick={async () => {
           if (await copyText(cmds)) toast("Copied — paste it into a terminal");
         }}
@@ -407,7 +407,7 @@ export function InstallMissing({
     return (
       <div className="doctor-install" id="doctor-install">
         <span className="install-running">Installing… {fmtElapsed(runningFor)}</span>{" "}
-        <button type="button" className="test-btn" id="doctor-install-show" onClick={() => setOpen(true)}>
+        <button type="button" className="btn btn-secondary" id="doctor-install-show" onClick={() => setOpen(true)}>
           Show
         </button>
         {runningFor >= INSTALL_SLOW_S && (

@@ -1624,7 +1624,7 @@
   flex: 1 1 280px;
   min-width: 0;
 }
-.ik-repo-row > .test-btn {
+.ik-repo-row > .btn-secondary {
   flex: none;
 }
 .ik-repo-row > .test-result {

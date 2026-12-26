@@ -244,8 +244,8 @@ export function ShortcutsSheet() {
           >
             Welcome
           </button>
-          <button className="shortcuts-close" type="button" aria-label="Close" title="Close" onClick={closeDialog}>
-            <Icon name="x" size={14} />
+          <button className="ui-dlg-x shortcuts-close" type="button" aria-label="Close" title="Close · Esc" onClick={closeDialog}>
+            <Icon name="x" size={16} />
           </button>
         </div>
         {inBrowser && (

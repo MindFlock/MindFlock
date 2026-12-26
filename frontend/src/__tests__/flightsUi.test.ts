@@ -358,7 +358,7 @@ describe("the pane's Flight tab: the session diagram", () => {
       c.setQueryData(["flight-plans"], plans);
     });
     expect(html.match(/>Run these stops<\/button>/g)).toHaveLength(3);
-    expect(html).toMatch(/<button type="button" class="test-btn fl-flyway-more" aria-expanded="false">More… \(3\)<\/button>/);
+    expect(html).toMatch(/<button type="button" class="btn btn-secondary fl-flyway-more" aria-expanded="false">More… \(3\)<\/button>/);
   });
 });
 

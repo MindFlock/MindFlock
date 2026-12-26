@@ -1,7 +1,7 @@
 /* The bell's waiting rows (WaitingRow.tsx): Intake's kit, once more.
  *
  * Everything here extends the shared kit — `.ik-subtitle`, `.pr-open-item`,
- * `.pr-open-chip`, `.btn-primary`, `.test-btn` — and is imported after
+ * `.pr-open-chip`, `.btn-primary`, `.btn-secondary` — and is imported after
  * VerifyDialog.css so the few rules that reach into those shared classes win
  * the equal-specificity ties. What has no counterpart there lives under `ob-`
  * (a name kept from when these rows had a dialog of their own); the bell's own
@@ -41,7 +41,7 @@ span.pr-open-ref.ob-ref {
   align-items: flex-end;
 }
 
-.ob-item .ik-item-start .test-btn {
+.ob-item .ik-item-start .btn-secondary {
   white-space: nowrap;
 }
 

@@ -138,9 +138,9 @@ button.mf-chip:focus-visible {
   filter: brightness(0.97);
 }
 
-/* Secondary is the outline tier the app already had as `.test-btn`
-   (dialogs/SetupDialog.css): the raised panel, a border that darkens on
-   hover, regular weight. `.test-btn` is its older spelling, the same look. */
+/* Secondary is the outline tier: the raised panel, a border that darkens on
+   hover, regular weight. (Its older spelling, test-btn, is gone: every
+   button that wore it is `btn btn-secondary` now.) */
 .btn.btn-secondary {
   border-color: var(--border);
   background: var(--panel-2);

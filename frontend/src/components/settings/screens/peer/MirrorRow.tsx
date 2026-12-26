@@ -35,7 +35,7 @@ export function MirrorRow(props: {
           <span className="set-hint peer-mirror-status">{mirrorStatusText(m, link.peer_name, now)}</span>
           <button
             type="button"
-            className="test-btn peer-mirror-disable"
+            className="btn btn-secondary peer-mirror-disable"
             disabled={!!busy}
             onClick={() => act("mirror", () => api(base, { method: "DELETE" }), "Mirror off — the branch stays in your repo")}
           >
@@ -56,7 +56,7 @@ export function MirrorRow(props: {
           <input className="peer-mirror-branch" aria-label="Branch" value={branch} onChange={(e) => setBranch(e.target.value)} />
           <button
             type="button"
-            className="test-btn peer-mirror-enable"
+            className="btn btn-secondary peer-mirror-enable"
             disabled={!!busy || !verified || !repo.trim() || !branchOk}
             title={verified ? undefined : `Confirm the safety number with ${link.peer_name} first.`}
             onClick={() =>

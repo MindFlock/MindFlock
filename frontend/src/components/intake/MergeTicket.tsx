@@ -64,7 +64,7 @@ export function MergeButton({
   return (
     <button
       type="button"
-      className={"test-btn ik-merge-btn" + (open ? " on" : "")}
+      className={"btn btn-secondary ik-merge-btn" + (open ? " on" : "")}
       aria-expanded={open}
       title={
         "Fold " +
@@ -208,7 +208,7 @@ export function MergeDrawer({
         </p>
       ) : null}
       <div className="ik-merge-actions">
-        <button type="button" className="test-btn" disabled={busy} onClick={onClose}>
+        <button type="button" className="btn btn-secondary" disabled={busy} onClick={onClose}>
           Cancel
         </button>
         <button

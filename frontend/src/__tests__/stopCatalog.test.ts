@@ -282,7 +282,7 @@ describe("StopCatalog", () => {
     expect(html.match(/draggable="true"/g)).toHaveLength(9);
     expect(html).toContain('<div id="sky-catalog-row-0" role="option" aria-selected="true" class="sky-catalog-card active" data-kind="agent" draggable="true"');
     expect(html).toContain('id="sky-catalog-row-7" role="option" aria-selected="false" class="sky-catalog-card sky-catalog-plan" data-plan="builtin:ticket"');
-    expect(html).toContain('<button type="button" class="test-btn sky-catalog-add" tabindex="-1" aria-label="Add “Wait for me”">Add</button>');
+    expect(html).toContain('<button type="button" class="btn btn-secondary sky-catalog-add" tabindex="-1" aria-label="Add “Wait for me”">Add</button>');
     expect(html).toContain('aria-label="Add “Ticket to merge”"');
     expect(html.match(/sky-catalog-add/g)).toHaveLength(9);
   });
