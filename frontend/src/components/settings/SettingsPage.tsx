@@ -247,11 +247,14 @@ export function SettingsPage({ onOpenSysLogsPane }: { onOpenSysLogsPane?: () => 
   return (
     <SettingsCtx.Provider value={model}>
       <RowExtrasContext.Provider value={extras}>
+        {/* The region's name is its own, never a section's: a section's title
+            can be another page's name ("Incoming"), and two regions must not
+            share one (SPEC §15.1). The section is the h1 inside. */}
         <Modal
           id="settings-page"
           className="set-page"
           role="region"
-          aria-labelledby="settings-title"
+          aria-label="Settings"
           closeOnBackdrop={false}
           onClose={closeDialog}
         >

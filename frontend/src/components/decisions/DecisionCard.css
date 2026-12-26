@@ -166,9 +166,25 @@
 .dcc-acts .btn {
   max-width: 260px;
   min-width: 0;
-  overflow: hidden;
+  /* Cut sideways only: the 28 px hit area (styles/base.css) reaches above
+     and below the 24 px button. */
+  overflow-x: clip;
+  overflow-y: visible;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+/* The card's ⋯ sits 0 to 2 px above its answers, and the card ends 7 px
+   below them: the ⋯ reaches 4 px up and the answers 4 px down, neither
+   towards the other, so their 28 px hit areas never overlap (SPEC §15.1).
+   A pseudo-element is placed from inside the 1 px border, hence the odd
+   numbers. */
+.dcc .btn.dc-more-btn::before {
+  top: -5px;
+  bottom: -1px;
+}
+.dcc-acts .btn::before {
+  top: -1px;
+  bottom: -5px;
 }
 .dcc-acts .btn.dc-yes-outline {
   border-color: var(--border);

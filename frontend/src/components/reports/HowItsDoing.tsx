@@ -26,7 +26,7 @@ export function HowItsDoing({ project }: { project: string }) {
   return (
     <section className="rpt-card rpt-doing" aria-label="How it's doing">
       <div className="rpt-h-row">
-        <h3 className="rpt-h">How it's doing</h3>
+        <h2 className="rpt-h">How it's doing</h2>
         <button type="button" className="linklike rpt-inline-link" style={{ marginLeft: "auto" }} onClick={() => openReports("work", { project })}>
           Open in Reports ›
         </button>

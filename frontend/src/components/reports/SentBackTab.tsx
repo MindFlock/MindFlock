@@ -74,7 +74,7 @@ export function SentBackBody({ sb }: { sb: SentBack }) {
       )}
       {(sb.repos || []).length > 0 && (
         <>
-          <h3 className="rpt-h">Most sent back</h3>
+          <h2 className="rpt-h">Most sent back</h2>
           <section className="rpt-list">
             {sb.repos.map((r) => (
               <div key={r.repo} className="rpt-row rpt-sb-repo" title={r.repo}>
@@ -92,7 +92,7 @@ export function SentBackBody({ sb }: { sb: SentBack }) {
       )}
       {(sb.notes || []).length > 0 && (
         <>
-          <h3 className="rpt-h">In your words, when you sent work back</h3>
+          <h2 className="rpt-h">In your words, when you sent work back</h2>
           <section className="rpt-list">
             {sb.notes.map((n, i) => (
               <div key={i} className="rpt-row rpt-sb-note">

@@ -186,11 +186,15 @@ export function useFloatPosition(
     const box = anchorBox(anchorRef.current);
     if (!el || !box) return;
     // Measure at its natural size: a cap from an earlier placement would
-    // otherwise keep it short after the window grows.
+    // otherwise keep it short after the window grows. Lifting the cap for a
+    // moment drops a scrolled surface back to its top, so its scroll is put
+    // back after (a menu's End would otherwise land on a row off screen).
     const prev = el.style.maxHeight;
+    const scrolled = el.scrollTop;
     el.style.maxHeight = "";
     const size = { width: el.offsetWidth, height: el.offsetHeight };
     el.style.maxHeight = prev;
+    if (el.scrollTop !== scrolled) el.scrollTop = scrolled;
     const next = place(box, size, { width: window.innerWidth, height: window.innerHeight }, JSON.parse(optsKey));
     setPlacement((p) =>
       p && p.x === next.x && p.y === next.y && p.side === next.side && p.align === next.align && p.maxHeight === next.maxHeight ? p : next,
@@ -203,15 +207,23 @@ export function useFloatPosition(
 
   useEffect(() => {
     if (!hasDom) return;
+    // A scroll of the page or a pane moves the anchor; a scroll inside the
+    // surface itself (a long menu or list) moves nothing, so it is left alone.
+    const onScroll = (e: Event) => {
+      const t = e.target;
+      const el = surface.current;
+      if (el && t instanceof Node && el.contains(t)) return;
+      update();
+    };
     window.addEventListener("resize", update);
-    window.addEventListener("scroll", update, true);
+    window.addEventListener("scroll", onScroll, true);
     // Its own content growing (a popover that opens a view in place, a
     // reading that lands) places it again, so it never runs off the window.
     const ro = typeof ResizeObserver !== "undefined" && surface.current ? new ResizeObserver(() => update()) : null;
     if (ro && surface.current) ro.observe(surface.current);
     return () => {
       window.removeEventListener("resize", update);
-      window.removeEventListener("scroll", update, true);
+      window.removeEventListener("scroll", onScroll, true);
       ro?.disconnect();
     };
   }, [update]);

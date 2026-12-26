@@ -406,7 +406,8 @@ describe("the transition", () => {
 
   it("honours prefers-reduced-motion and fades the incoming view", () => {
     const vm = code("lib/viewMode.ts");
-    expect(vm).toContain('window.matchMedia?.("(prefers-reduced-motion: reduce)").matches');
+    // The app's own switch or the system setting (lib/motion.ts).
+    expect(vm).toContain("return motionReduced();");
     expect(vm).toContain("const from = calm ? new Map<string, Box>() : toSky ? paneRects() : _sky?.lineRects() || new Map<string, Box>();");
     const sheet = css("components/flights/Sky.css");
     expect(sheet).toMatch(/body\.view-switch #grid,\s*body\.view-switch #sky-view \{[^}]*animation: view-in/);

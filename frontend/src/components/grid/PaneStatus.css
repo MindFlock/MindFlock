@@ -61,7 +61,10 @@
   align-items: center;
   gap: var(--s2);
   margin-left: auto;
-  overflow: hidden;
+  /* Cut sideways only: the route chip's 28 px hit area (styles/base.css)
+     reaches above and below its 22 px. */
+  overflow-x: clip;
+  overflow-y: visible;
   font-size: var(--fs-micro);
   color: var(--muted);
 }
@@ -84,7 +87,16 @@
   font-size: var(--fs-micro);
   color: var(--muted);
   min-width: 0;
-  overflow: hidden;
+  /* Cut sideways only, so the route chip's hit area shows above it. */
+  overflow-x: clip;
+  overflow-y: visible;
+}
+/* The strip's chip is 22 px between the card above and the pinned prompt
+   below, which starts at its foot: it reaches 3 px up, into the card's
+   empty foot, and not down (25 px; docs/qa/1.0-a11y.md). */
+.tile-route-strip .prs-chip::before {
+  top: -3px;
+  bottom: 0;
 }
 
 /* "Yes → what it does" shows only on the focused tile; the Yes button's

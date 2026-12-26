@@ -58,12 +58,46 @@ const groundedGraph = (head: ChainHead = { kind: "none", title: "", sub: "", col
 const render = (graph: ChainGraph, over: Partial<SkyChainProps> = {}) => renderToStaticMarkup(createElement(SkyChain, { graph, zoom: 1, ...over }));
 const count = (html: string, needle: string) => html.split(needle).length - 1;
 
+/** The direct children of the chain's role=list element, as their opening
+ * tags (a small tag walker over the static markup: the vitest environment
+ * has no DOM). */
+function listChildren(html: string): string[] {
+  const start = html.search(/<[a-z]+ [^>]*role="list"/);
+  if (start < 0) return [];
+  const VOID = /^<(svg|path|img|br|input|hr|circle|rect|line|polyline|polygon|g|defs|use|stop|linearGradient)\b/;
+  const out: string[] = [];
+  let depth = 0;
+  const re = /<\/?[a-zA-Z][^>]*>/g;
+  re.lastIndex = start;
+  for (let m = re.exec(html); m; m = re.exec(html)) {
+    const tag = m[0];
+    const closing = tag.startsWith("</");
+    const selfClosing = tag.endsWith("/>");
+    if (closing) {
+      depth--;
+      if (depth === 0) break;
+      continue;
+    }
+    if (depth === 1) out.push(tag);
+    if (!selfClosing && !/^<(br|img|input|hr)\b/.test(tag)) depth++;
+    void VOID;
+  }
+  return out;
+}
+
 describe("SkyChain markup", () => {
   it("a list of tiles: the head, each stop with its name and summary under the tile", () => {
     const html = render(liveGraph());
     expect(html).toContain('role="list"');
     expect(html).toContain('data-chain="lead"');
-    expect(count(html, 'role="listitem"')).toBe(5); // head + s1 s2 s3 s5 (the Loop is its wire)
+    expect(count(html, 'role="listitem"')).toBe(5 + 2); // head + s1 s2 s3 s5 (the Loop is its wire), and two ChainItems:
+    expect(html).toMatch(/<div role="listitem" class="sky-chain-item"><span role="button" tabindex="0" class="sky-loop-pill /); // the Loop's pill
+    expect(html).toMatch(/<div role="listitem" class="sky-chain-item"><button type="button" class="sky-plus /); // the trailing +
+    // Every child of the list a reader meets is a listitem (SPEC §15.1);
+    // only the drawn wires are hidden from it.
+    const kids = listChildren(html);
+    expect(kids.length).toBeGreaterThan(5);
+    for (const k of kids) expect(k).toMatch(/role="listitem"|aria-hidden="true"/);
     expect(html).toContain('data-node="head"');
     expect(html).toMatch(/class="sky-node-title">Judge it</);
     expect(html).toContain('class="sky-node-sub">npm run shots<');

@@ -189,7 +189,8 @@ def test_settings_search_takes_focus_with_its_ring(kb):
 
 def test_settings_controls_have_names(kb):
     """The search points at its list only while there is one; a bare settings
-    select and two checkboxes have names; a picker says its value."""
+    select and two checkboxes have names; a picker says its value (first: the
+    words on it, then its row)."""
     page = kb("#settings/general", view="")
     page.wait_for_timeout(1000)
     search = page.locator("#settings-search")
@@ -203,8 +204,9 @@ def test_settings_controls_have_names(kb):
     expect(
         page.locator('select[data-field="assistant_voice"]')
     ).to_have_accessible_name("Its voice")
+    # Its value first, the words on it, then its row (label in name).
     picker = page.locator('[data-field="stt_backend"] button.ui-picker')
-    expect(picker).to_have_accessible_name(re.compile(r"^Recognition .+"))
+    expect(picker).to_have_accessible_name(re.compile(r"^.+ Recognition$"))
     page.goto(page.url.split("#")[0] + "#settings/projects-git")
     page.wait_for_timeout(1200)
     expect(page.locator("#cursor-auto")).to_have_accessible_name("IDE auto-adopt")

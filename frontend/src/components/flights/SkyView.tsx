@@ -306,6 +306,8 @@ import "./SkyObjects.css";
 import { Icon } from "../../icons";
 
 /** A line's chrome around its canvas: the title bar and the card's padding. */
+/** The Canvas's one h1 (SPEC §15.1), for a screen reader: no title is drawn. */
+const SKY_HEADING = "Canvas";
 const BAR_H = 34;
 const LINE_PAD = 10;
 const LINE_MIN_W = 280;
@@ -3139,6 +3141,7 @@ export function SkyView() {
   if (narrow)
     return (
       <main id="sky-view" className="sky sky-narrow" data-tour="flights-sky">
+        <h1 className="mf-sr-only">{SKY_HEADING}</h1>
         {toolbar}
         <SkyGuide />
         {pick}
@@ -3162,6 +3165,7 @@ export function SkyView() {
 
   return (
     <main id="sky-view" className="sky" data-tool={liveTool} data-still={motionOff ? "" : undefined} onDragOver={onSkyDragOver} onDrop={onSkyDrop}>
+      <h1 className="mf-sr-only">{SKY_HEADING}</h1>
       {toolbar}
       <SkyGuide />
       {pick}

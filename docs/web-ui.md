@@ -259,8 +259,9 @@ relay that is not running yet. See [iphone.md](iphone.md).
 agent. To leave, press a place key (Alt+J, Alt+R, Alt+I, Ctrl+,): focus
 lands in that view, and Tab goes on from there. Or press Ctrl+P (⌘K) for
 the top box, then Tab. In a folder field, Tab completes the path the way a
-shell does: Shift+Tab moves on (if a row of folder names is showing,
-Esc closes it first).
+shell does: Shift+Tab leaves it (if a row of folder names is showing,
+Esc closes it first). The field's hint says so: *Tab completes the folder.
+Shift+Tab leaves; Esc first if folders show.*
 
 ## Reference: how each screen is built
 

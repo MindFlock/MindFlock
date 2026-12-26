@@ -486,6 +486,11 @@ body.narrow .sidebar-resizer {
   flex: 0 0 auto;
   display: inline-flex;
   align-items: center;
+  /* A 28 px wide target (SPEC §15.1) with nothing drawn wider: the numbers
+     keep their place at its right end, the name gives up the room. */
+  box-sizing: border-box;
+  min-width: 28px;
+  justify-content: flex-end;
   gap: 4px;
   font-size: 10.5px;
   color: var(--muted);

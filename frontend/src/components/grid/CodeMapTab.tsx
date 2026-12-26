@@ -94,6 +94,7 @@ import { MapTour } from "./codemap/MapTour";
 import { MapGuideContext, type MapGuide } from "./codemap/mapGuide";
 import "./codemap/guidance.css";
 import { Icon } from "../../icons";
+import { motionReduced } from "../../lib/motion";
 
 // --- Module-level state (survives tab switches and pane remounts) ----------
 
@@ -1509,11 +1510,7 @@ function CodeMap({ title, active }: { title: string; active: boolean }) {
 }
 
 function prefersReducedMotion(): boolean {
-  try {
-    return !!window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-  } catch {
-    return false;
-  }
+  return motionReduced();
 }
 
 const EMPTY_CHANGED: CodeMapLive["changed"] = [];

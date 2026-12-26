@@ -17,6 +17,7 @@
  * {@link outOfView}) are pinned by tests (vitest runs in node: no DOM). */
 
 import { useEffect, useRef } from "react";
+import { motionReduced } from "../../lib/motion";
 
 /** How long the pulse class stays on a row (its CSS animation is ~1 s). */
 export const PULSE_MS = 1100;
@@ -54,11 +55,7 @@ export function outOfView(row: { top: number; bottom: number }, view: { top: num
 
 /** Reduced motion asked for (no smooth scroll, no animated pulse). */
 export function reducedMotion(): boolean {
-  try {
-    return typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
-  } catch {
-    return false;
-  }
+  return motionReduced();
 }
 
 /** The rail row for `key` — compared by attribute value, never a CSS

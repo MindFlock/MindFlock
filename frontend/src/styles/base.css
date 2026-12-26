@@ -173,3 +173,104 @@ body {
     animation: none;
   }
 }
+
+/* Targets: 28 px at least on the desktop (SPEC §15.1), without changing what
+   is drawn. A control drawn smaller (the 24 px small button, an 18 px row
+   control, a chip) gets an empty ::before that reaches out to 28 px around
+   its centre, never in: `min(0px, …)` leaves a control of 28 px or more as it
+   is. No two hit areas overlap: where neighbours leave less room, the
+   control's own sheet sets --hit (or --hit-x, --hit-y) to what there is, or
+   moves the ::before's edges (placed from inside any border), never under
+   24 px; docs/qa/1.0-a11y.md lists them. Position is set at zero
+   specificity, so a control placed absolutely keeps its own; each control
+   is its own stacking context, so the ::before lies under the control's own
+   content (a field, a label) and over everything outside it. */
+:where(
+    .btn-sm,
+    .ui-chip,
+    .ui-seg-opt,
+    .ui-switch,
+    .infotip-btn,
+    .ui-toast-x,
+    .mf-bar-btn,
+    .tb-item,
+    .tb-brand,
+    .tb-box,
+    .lb-chev,
+    .pane-more,
+    .tile-tab,
+    .acct-chip,
+    .row-status,
+    .row-flock,
+    .row-l2-link,
+    .kill,
+    .row-kebab,
+    .dev-counts,
+    .dev-more,
+    .ob-x,
+    .ob-btn,
+    .setup-chip,
+    .dc-fold,
+    .dc-session,
+    .re-more-toggle,
+    .dc-later
+  ) {
+  position: relative;
+  isolation: isolate;
+}
+:where(
+    .btn-sm,
+    .ui-chip,
+    .ui-seg-opt,
+    .ui-switch,
+    .infotip-btn,
+    .ui-toast-x,
+    .mf-bar-btn,
+    .tb-item,
+    .tb-brand,
+    .tb-box,
+    .lb-chev,
+    .pane-more,
+    .tile-tab,
+    .acct-chip,
+    .row-status,
+    .row-flock,
+    .row-l2-link,
+    .kill,
+    .row-kebab,
+    .dev-counts,
+    .dev-more,
+    .ob-x,
+    .ob-btn,
+    .setup-chip,
+    .dc-fold,
+    .dc-session,
+    .re-more-toggle,
+    .dc-later
+  )::before {
+  content: "";
+  position: absolute;
+  /* Under the control's own content (a field, a label), over the rest. */
+  z-index: -1;
+  top: min(0px, calc((100% - var(--hit-y, var(--hit, 28px))) / 2));
+  bottom: min(0px, calc((100% - var(--hit-y, var(--hit, 28px))) / 2));
+  left: min(0px, calc((100% - var(--hit-x, var(--hit, 28px))) / 2));
+  right: min(0px, calc((100% - var(--hit-x, var(--hit, 28px))) / 2));
+}
+
+/* Reduce motion (SPEC §15.1), one rule for the app's own switch and the
+   system setting: either sets .reduce-motion on <html> (index.html before
+   first paint, lib/motion.ts after), and nothing moves under it. Animations
+   and transitions jump to their end (they still end, so code waiting on
+   animationend or transitionend goes on); scrolls jump. */
+html.reduce-motion,
+html.reduce-motion *,
+html.reduce-motion *::before,
+html.reduce-motion *::after {
+  animation-duration: 0.01ms !important;
+  animation-delay: 0s !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.01ms !important;
+  transition-delay: 0s !important;
+  scroll-behavior: auto !important;
+}

@@ -112,9 +112,12 @@ def fleet():
 
 @pytest.fixture
 def kb(request, _browser, fleet):
-    """``kb(where="", view=None, w=1280, h=800, reduce=False, phone=False)``:
-    a fresh page at ``where`` (a hash; the phone opens ``/m``), once the boot
-    screen is gone. ``view`` seeds the main view the app opens on."""
+    """``kb(where="", view=None, w=1280, h=800, reduce=False, phone=False,
+    local=None, scale=1)``: a fresh page at ``where`` (a hash; the phone opens
+    ``/m``), once the boot screen is gone. ``view`` seeds the main view the
+    app opens on; ``local`` more of the browser's saved keys (the app's own
+    Reduce motion switch is ``mf_reduce_motion``); ``scale`` the device pixel
+    ratio (2 with a 640 x 400 window is 1280 x 800 at 200 % zoom)."""
     from playwright.sync_api import expect
 
     opened = []
@@ -126,6 +129,8 @@ def kb(request, _browser, fleet):
         h: int = 800,
         reduce: bool = False,
         phone: bool = False,
+        local: dict | None = None,
+        scale: float = 1,
     ):
         ctx = _browser.new_context(
             viewport={"width": w, "height": h},
@@ -133,8 +138,10 @@ def kb(request, _browser, fleet):
             has_touch=phone,
             color_scheme="dark",
             reduced_motion="reduce" if reduce else "no-preference",
+            device_scale_factor=scale,
         )
         kv = dict(_LOCAL)
+        kv.update(local or {})
         if view:
             kv["mf_view"] = view
         ctx.add_init_script(

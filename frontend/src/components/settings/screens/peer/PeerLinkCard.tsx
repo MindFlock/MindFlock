@@ -171,7 +171,7 @@ export function PeerLinkCard(props: {
 
   const trust = (
     <section className="peer-group peer-group-trust" aria-label="Trust" key="trust">
-      <h5 className="peer-group-title">Trust</h5>
+      <h4 className="peer-group-title">Trust</h4>
       {verified ? (
         <p className="set-hint" data-tour="people-safety">
           Safety number <code className="peer-sas">{link.sas}</code> <Icon name="check" size={12} /> checked with them.
@@ -228,7 +228,7 @@ export function PeerLinkCard(props: {
 
   const share = (
     <section className="peer-group peer-group-share" aria-label="Share" key="share">
-      <h5 className="peer-group-title">Share</h5>
+      <h4 className="peer-group-title">Share</h4>
       {link.shared ? (
         <>
           <div data-tour="people-share">
@@ -384,7 +384,7 @@ export function PeerLinkCard(props: {
 
   const talk = (
     <section className="peer-group peer-group-talk" aria-label="Talk" key="talk">
-      <h5 className="peer-group-title">Talk</h5>
+      <h4 className="peer-group-title">Talk</h4>
       <MessageThread linkId={link.link_id} peerName={link.peer_name} connected={link.connected} withSend refresh={tick} />
       <div className="peer-row">
         <button

@@ -74,7 +74,9 @@
   align-self: stretch;
   align-items: stretch;
   flex: none;
-  gap: 0;
+  /* Room for each 22 px icon tab's 28 px hit area (styles/base.css), so no
+     two overlap (SPEC §15.1). */
+  gap: 6px;
 }
 
 .pane-head.tile-head .tile-tab-wrap {

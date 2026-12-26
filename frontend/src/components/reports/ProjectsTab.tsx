@@ -63,7 +63,7 @@ export function ProjectsBody({ data, open }: { data: ProjectsAnswer; open(name: 
         </table>
       </section>
       <div className="rpt-h-row">
-        <h3 className="rpt-h">Merged, by week</h3>
+        <h2 className="rpt-h">Merged, by week</h2>
         <span className="rpt-muted">{"the last " + (data.weeks || 8) + " weeks"}</span>
       </div>
       <div className="rpt-weeks">

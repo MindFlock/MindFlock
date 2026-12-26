@@ -163,7 +163,10 @@ describe("the compact card", () => {
 describe("colour only in the status icons", () => {
   it("no coloured edge, band or tint on either size", () => {
     const sheet = css("components/decisions/DecisionCard.css");
-    expect(sheet).not.toMatch(/border-left|inset 3px|::before|tint/);
+    expect(sheet).not.toMatch(/border-left|inset 3px|tint/);
+    // A ::before here is only a hit area (styles/base.css): it moves its
+    // edges and paints nothing.
+    for (const m of sheet.matchAll(/::before\s*\{([^}]*)\}/g)) expect(m[1]).toMatch(/^\s*((top|bottom|left|right): [^;]+;\s*)+$/);
     expect(sheet).toMatch(/\.dcc \{[^}]*background: var\(--panel\);/);
   });
 
