@@ -50,6 +50,9 @@
   padding: var(--s1);
   min-width: 220px;
   max-width: 340px;
+  /* Never taller than the window (placement.ts caps it tighter beside its
+     anchor); the rest scrolls, the active row kept in view (Menu.tsx). */
+  max-height: calc(100vh - 2 * var(--s2));
   overflow-y: auto;
   overscroll-behavior: contain;
 }
