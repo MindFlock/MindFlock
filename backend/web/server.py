@@ -1949,6 +1949,28 @@ def _agent_activity_cached(inst, title: str) -> str:
     return _probe_cached("activity", inst, probe)
 
 
+#: How long a request for a session's text waits for its activity. A fresh probe
+#: can ask the agent's CLI, which takes up to 8 s on a loaded machine.
+_ACTIVITY_WAIT_S = 1.0
+
+
+async def _agent_activity_soon(inst, title: str) -> str:
+    """:func:`_agent_activity_cached`, waited for at most ``_ACTIVITY_WAIT_S``:
+    after that the last value known for this session (``""`` when there is
+    none), while the probe finishes in its thread and fills the memo."""
+    probe = asyncio.ensure_future(
+        asyncio.to_thread(_agent_activity_cached, inst, title)
+    )
+    done, _ = await asyncio.wait({probe}, timeout=_ACTIVITY_WAIT_S)
+    if done:
+        return probe.result()
+    # Nobody waits for it any more: read its error so none is logged as lost.
+    probe.add_done_callback(lambda f: f.cancelled() or f.exception())
+    with _PROBE_CACHE_LOCK:
+        hit = _PROBE_CACHE.get(("activity", title))
+    return hit[2] if hit and hit[1]() is inst else ""
+
+
 def _background_jobs(inst, title: str) -> Optional[list]:
     """The background jobs the session's CLI left running past its turn, as
     the activity probe last classified them (running / waiting / stuck), or
@@ -17768,7 +17790,7 @@ async def instance_output(
         # own Say: line, "digest" = made from the reply, "none" = nothing).
         sp = await asyncio.to_thread(_spoken.spoken_for, title, inst)
         try:
-            activity = await asyncio.to_thread(_agent_activity_cached, inst, title)
+            activity = await _agent_activity_soon(inst, title)
         except Exception:  # noqa: BLE001 — enrichment only
             activity = ""
         return JSONResponse(
@@ -17788,7 +17810,7 @@ async def instance_output(
         return JSONResponse({"error": oerr}, status_code=status)
     text, truncated = _agent_io.tail(text, limit_chars)
     try:
-        activity = await asyncio.to_thread(_agent_activity_cached, inst, title)
+        activity = await _agent_activity_soon(inst, title)
     except Exception:  # noqa: BLE001 — enrichment only
         activity = ""
     body = {
