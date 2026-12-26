@@ -20,9 +20,11 @@ Two things, one rule each, used by both :mod:`backend.providers.claude` and
   first launch keeps it; it lives in the thread-marker folder, so a rename
   moves it with the markers (``core.rename._move_named_files``). It counts
   only while the session's current thread marker names the same id: a
-  window that left the conversation drops it. The launch that resumes it
-  says so (:func:`mark_launched`), so the receiving side can tell a copy
-  that really continued from one that did not (:func:`launched`).
+  window that left the conversation drops it. Building a launch command
+  that resumes it is noted (:func:`mark_launched`, read by
+  :func:`launched`): a copy whose launch went fresh has no such note. The
+  note is not proof that the agent resumed: that is the provider's runtime
+  signal (``moved_resume_seen``, ``core.session_handoff.decide``).
 """
 
 from __future__ import annotations
@@ -132,7 +134,8 @@ def current(session_name: str, suffix: str) -> str:
 
 def mark_launched(session_name: str, suffix: str) -> None:
     """A launch command that resumes the carried conversation was built for
-    ``session_name``. Never raises."""
+    ``session_name`` (only that: whether the agent really resumed it is
+    the provider's runtime signal). Never raises."""
     try:
         doc = _read(session_name, suffix)
         if doc.get("id") and not doc.get("launched"):
@@ -143,7 +146,7 @@ def mark_launched(session_name: str, suffix: str) -> None:
 
 
 def launched(session_name: str, suffix: str) -> str:
-    """The carried conversation's id once a launch resumed it (and its
-    thread is still that conversation), else ``""``."""
+    """The carried conversation's id once a launch command resuming it was
+    built (and its thread is still that conversation), else ``""``."""
     tid = current(session_name, suffix)
     return tid if tid and _read(session_name, suffix).get("launched") else ""

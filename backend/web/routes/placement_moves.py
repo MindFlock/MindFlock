@@ -283,7 +283,10 @@ def _sender_refusal(request: Request, title: str) -> "JSONResponse | None":
 
 @router.get("/api/placement/handoff/{hid}")
 async def get_received(hid: str, request: Request) -> JSONResponse:
-    r = _handoff.status_of(hid)
+    # Off the event loop: the proof that a carried conversation resumed asks
+    # the agent's CLI (session_handoff.decide; TTL-cached, but a probe can run
+    # for seconds).
+    r = await asyncio.to_thread(_handoff.status_of, hid)
     if r is None:
         return JSONResponse({"error": "no handoff %s here" % hid}, status_code=404)
     refused = _sender_refusal(request, str(r.get("title") or ""))

@@ -282,6 +282,9 @@ def check_manifest(m, lim: dict) -> dict:
         "note": clean_text(note, NOTE_MAX),
         "to_session": to_session,
         "bundle": bundle,
+        # A conversation moving with its session (core.session_handoff):
+        # kept 0600 in 0700 folders, as written, never opened up at finish.
+        "private": kind == "files" and m.get("private") is True,
     }
 
 
@@ -627,6 +630,21 @@ def status(tid: str) -> dict:
         return {"id": tid, "received": _received(tid, st)}
 
 
+def _private_dirs(path: str) -> None:
+    """``os.makedirs`` with EVERY folder it makes 0700 (``makedirs`` gives
+    the mode to the last one only)."""
+    if os.path.isdir(path):
+        return
+    parent = os.path.dirname(path)
+    if parent and parent != path:
+        _private_dirs(parent)
+    try:
+        os.mkdir(path, 0o700)
+    except FileExistsError:
+        if not os.path.isdir(path):
+            raise
+
+
 def write_chunk(tid: str, index: int, offset: int, data: bytes) -> dict:
     """Append ``data`` to file ``index`` at ``offset`` (which must be what
     arrived so far) → ``{received}``."""
@@ -673,7 +691,7 @@ def write_chunk(tid: str, index: int, offset: int, data: bytes) -> dict:
                 "arriving — it was dropped; free space there and send again"
                 % _send_files.human(lim["inbox_bytes"]),
             )
-        os.makedirs(os.path.dirname(full), mode=0o700, exist_ok=True)
+        _private_dirs(os.path.dirname(full))
         _target(tid, f["path"])  # re-check after the folders exist
         flags = os.O_WRONLY | os.O_CREAT | os.O_APPEND | getattr(os, "O_NOFOLLOW", 0)
         fd = os.open(full, flags, 0o600)
@@ -761,7 +779,7 @@ def _verify(tid: str, st: dict) -> List[dict]:
     for f in st["files"]:
         full = _target(tid, f["path"])
         if f["size"] == 0 and not os.path.lexists(full):
-            os.makedirs(os.path.dirname(full), mode=0o700, exist_ok=True)
+            _private_dirs(os.path.dirname(full))
             fd = os.open(full, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
             os.close(fd)
         s = os.lstat(full) if os.path.lexists(full) else None
@@ -835,7 +853,11 @@ def _bundle_check(st: dict, lim: dict) -> Callable[[List[tuple], int], None]:
 def _finish(tid: str, st: dict, lim: dict) -> dict:
     data = _data_dir(tid)
     got = _verify(tid, st)
-    # Every file 0644, every folder 0755: no exec/setuid/setgid bit.
+    # Every file 0644, every folder 0755: no exec/setuid/setgid bit. A
+    # private transfer (a conversation) keeps the 0600 / 0700 it was written
+    # with from its first byte (write_chunk, begin); on Windows neither mode
+    # means anything: the inbox inherits the profile folder's access list.
+    private = bool(st.get("private"))
     exec_was = sorted(f["path"] for f in got if f.get("exec"))
     want = {os.path.join(data, *f["path"].split("/")) for f in got}
     for dirpath, dirnames, filenames in os.walk(data, followlinks=False):
@@ -843,9 +865,11 @@ def _finish(tid: str, st: dict, lim: dict) -> dict:
             full = os.path.join(dirpath, name)
             s = os.lstat(full)
             if stat.S_ISDIR(s.st_mode):
-                os.chmod(full, 0o755)
+                if not private:
+                    os.chmod(full, 0o755)
             elif stat.S_ISREG(s.st_mode) and full in want and s.st_nlink == 1:
-                os.chmod(full, 0o644)
+                if not private:
+                    os.chmod(full, 0o644)
             else:
                 raise Refusal(
                     409,
@@ -853,7 +877,8 @@ def _finish(tid: str, st: dict, lim: dict) -> dict:
                     "something other than the sent files appeared in the "
                     "transfer (%s) — dropped" % clean_line(name, 200),
                 )
-    os.chmod(data, 0o755)
+    if not private:
+        os.chmod(data, 0o755)
     with _LOCK:
         dev_dir = os.path.join(root(), st["from_device"])
         os.makedirs(dev_dir, mode=0o755, exist_ok=True)
@@ -885,6 +910,7 @@ def _finish(tid: str, st: dict, lim: dict) -> dict:
         "total_size": st["total_size"],
         "total_sha256": st["total_sha256"],
         "exec_stripped": exec_was,
+        **({"private": True} if private else {}),
     }
     if st["kind"] == "bundle":
         b = st["bundle"]
@@ -911,7 +937,12 @@ def _finish(tid: str, st: dict, lim: dict) -> dict:
             exec_stripped=res["exec_stripped"],
         )
     with _LOCK:
-        with open(dest + ".json", "w", encoding="utf-8") as f:
+        if private:
+            flags = os.O_WRONLY | os.O_CREAT | os.O_TRUNC | getattr(os, "O_NOFOLLOW", 0)
+            f = os.fdopen(os.open(dest + ".json", flags, 0o600), "w", encoding="utf-8")
+        else:
+            f = open(dest + ".json", "w", encoding="utf-8")
+        with f:
             json.dump(rec, f, indent=1)
         shutil.rmtree(_partial_dir(tid), ignore_errors=True)
         _COMMITTED.clear()  # the received bytes just grew

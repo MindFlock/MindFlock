@@ -17,6 +17,13 @@ from .generic import GenericProvider
 
 
 class CodexProvider(GenericProvider):
+    def device_carry(self):
+        # This module's conversation_* functions (core.session_handoff);
+        # carry_off() says whether they are used yet (E3).
+        import sys
+
+        return sys.modules[__name__]
+
     # --- launch ----------------------------------------------------------- #
     def build_launch_command(self, ctx):
         """The generic launch, except for a session MOVED here from another
@@ -287,6 +294,26 @@ REASONING_STAYS = (
 )
 
 
+#: Owner experiment E3 (docs/notes/spike-resume.md): a real OpenAI account
+#: accepts a Codex conversation copied WITHOUT its reasoning records. Until
+#: it has been run that copy is unproven everywhere, so a Codex move sends
+#: nothing of the conversation and continues from a summary. The carry code
+#: and its tests stay; the tests set this True.
+E3_CODEX_COPY_PROVEN = False
+#: Why a Codex conversation stays here while :data:`E3_CODEX_COPY_PROVEN`
+#: is off.
+CARRY_OFF = (
+    "a Codex conversation is not moved to another device yet: a copy without "
+    "its hidden reasoning has not been tried with a real account"
+)
+
+
+def carry_off() -> str:
+    """Why this device neither sends nor places a Codex conversation, or
+    ``""`` once :data:`E3_CODEX_COPY_PROVEN` is on."""
+    return "" if E3_CODEX_COPY_PROVEN else CARRY_OFF
+
+
 class ConversationStays(ValueError):
     """This conversation does not travel; ``carry_reason`` says why."""
 
@@ -545,7 +572,11 @@ def moved_conversation(session_name: str) -> str:
 
 
 def moved_resumed(session_name: str) -> str:
-    """The carried conversation's id once a launch resumed it, else ``""``."""
+    """The carried conversation's id once a launch command that resumes it
+    was built, else ``""``. Not proof that Codex resumed it, and Codex gives
+    none before its first turn (no start hook, nothing written to the
+    rollout until a turn): this module has no ``moved_resume_seen``, so a
+    moved Codex session keeps the summary in its first line."""
     from . import carried
 
     return carried.launched(session_name, _MOVED_SUFFIX)

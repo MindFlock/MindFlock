@@ -33,7 +33,9 @@ other device has proved it holds exactly the same work:
    :mod:`backend.web.core.session_handoff`): a Claude Code transcript, its
    todos and file history go through the same verified transfer, are placed
    under the copy's account at the new folder's slug, and the copy launches
-   with ``--resume <id>`` ("Conversation continued."). Otherwise its first
+   with ``--resume <id>``; its line says "Conversation continued." only
+   once the agent there shows it resumed it (session_handoff.decide).
+   Otherwise its first
    prompt is a handoff brief ("Continued from a summary"): what the session
    was for, its commits, its last reply, that its uncommitted work was
    restored, and a summary of the conversation. A login is never copied (a
@@ -414,6 +416,11 @@ def _load_received() -> None:
         )
     for title in held:
         _input_hold.hold(title, "being handed over from another of your devices")
+    # A conversation placement a crash stopped half-way is undone from its
+    # plan (session_handoff: the old file back, the new one gone).
+    from backend.web.core import session_handoff as _handoff_conv
+
+    _handoff_conv.repair_placements()
 
 
 def _save_received() -> None:
@@ -503,9 +510,9 @@ def _drop_received(hid: str) -> Optional[Dict[str, Any]]:
     if isinstance(conv, dict) and conv.get("name"):
         # Its first launch is over (or never comes): later launches resume by
         # the thread marker, like any session's.
-        from backend.providers import claude as _claude
+        from backend.web.core import session_handoff as _handoff_conv
 
-        _claude.forget_moved_conversation(str(conv["name"]))
+        _handoff_conv.release_moved(conv)
     return rec
 
 
@@ -1044,7 +1051,7 @@ def _end_orphan(hid: str, rec: Dict[str, Any], *, kill: bool = True) -> None:
     # T-103: the conversation placed for this copy goes with it.
     from backend.web.core import session_handoff as _handoff_conv
 
-    _handoff_conv.unplace_conversation(rec.get("conversation"))
+    _handoff_conv.unplace_conversation(rec.get("conversation"), title)
     _drop_received(hid)
     try:
         from backend.web.core import placement_log as _log
@@ -1090,16 +1097,21 @@ def receive_now(hid: str, wt: str, handoff: Dict[str, Any]) -> Dict[str, Any]:
         # launches (core.session_handoff) — or only its inbox copy dropped.
         from backend.web.core import session_handoff as _handoff_conv
 
+        with _LOCK:
+            inst = _RECEIVED_INST.get(hid)
+            mine = dict(_RECEIVED.get(hid) or {})
+        title = str(mine.get("title") or "")
+        sender = str(mine.get("from") or "")
+        sender_verified = bool(mine.get("from_verified"))
         if ok:
-            with _LOCK:
-                inst = _RECEIVED_INST.get(hid)
-                title = str((_RECEIVED.get(hid) or {}).get("title") or "")
             _received(
                 hid,
-                conversation=_handoff_conv.receive_conversation(inst, title, wt, conv),
+                conversation=_handoff_conv.receive_conversation(
+                    inst, title, wt, conv, sender, sender_verified
+                ),
             )
         else:
-            _handoff_conv.discard_inbox_copy(conv)
+            _handoff_conv.discard_inbox_copy(conv, sender, sender_verified)
     _received(
         hid,
         wt=wt,
@@ -1118,7 +1130,14 @@ def receive_now(hid: str, wt: str, handoff: Dict[str, Any]) -> Dict[str, Any]:
 
 
 def arm_receive(
-    inst, title: str, handoff: Any, *, in_place: bool, repo_path: str, sender: str = ""
+    inst,
+    title: str,
+    handoff: Any,
+    *,
+    in_place: bool,
+    repo_path: str,
+    sender: str = "",
+    sender_verified: bool = False,
 ) -> str:
     """Called by ``session_create`` for a create carrying ``handoff``, once
     the title is claimed: arm the patch for the worktree-ready moment (or
@@ -1149,6 +1168,7 @@ def arm_receive(
         error="",
         created=_created(inst),
         **({"from": sender[:63]} if sender else {}),
+        **({"from_verified": True} if sender and sender_verified else {}),
     )
     with _LOCK:
         _RECEIVED_INST[hid] = inst
@@ -1237,14 +1257,32 @@ def status_of(hid: str) -> Optional[Dict[str, Any]]:
         launched = _agent_launched(str(rec.get("title") or ""))
         out["state"] = "ok" if launched else "pending"
         if launched and out.get("conversation") == "continued":
-            # Placed, but did its launch here resume it? If not (a launch
-            # that went fresh), the sender records the summary and the copy
-            # keeps its summary brief (session_handoff.continued_text).
+            # Placed, but is its agent really IN that conversation? Only the
+            # provider's runtime sign says so (session_handoff.decide); until
+            # it comes, or RESUME_PROOF_WAIT_S passes, this stays pending.
+            # Without it the sender records the summary and the copy keeps
+            # its summary brief (session_handoff.continued_text).
             from backend.web.core import session_handoff as _handoff_conv
 
-            if not _handoff_conv.resumed(conv):
-                out["conversation"] = "summary"
-                out["conversation_reason"] = _handoff_conv.NOT_RESUMED
+            now = time.time()
+            since = float(rec.get("launched_seen") or 0)
+            if not since:
+                since = now
+                _received(hid, launched_seen=now)
+            proof, why = _handoff_conv.decide(conv, now - since)
+            if not proof:
+                out["state"] = "pending"
+                out["conversation"] = "waiting"
+                out["waiting"] = _handoff_conv.WAITING
+                out.pop("conversation_reason", None)
+            else:
+                if conv.get("proof") != proof:
+                    _received(
+                        hid, conversation=dict(conv, proof=proof, proof_reason=why)
+                    )
+                out["conversation"] = proof
+                if why:
+                    out["conversation_reason"] = why[:300]
     return out
 
 
@@ -1455,7 +1493,7 @@ def abort(hid: str) -> Dict[str, Any]:
     # T-103: the conversation placed for the copy goes with it.
     from backend.web.core import session_handoff as _handoff_conv
 
-    _handoff_conv.unplace_conversation(rec.get("conversation"))
+    _handoff_conv.unplace_conversation(rec.get("conversation"), title)
     brief = set(rec.get("brief_ids") or [])
     queued: List[str] = []
     try:
@@ -3476,6 +3514,10 @@ async def move(
 
         await run(_remote_origin.note_placed_out, dev["key"], name)
         # 6. proof.
+        if conv["ok"]:
+            # What the move shows while the target waits for its agent's
+            # sign that the conversation really resumed (status_of).
+            _set(title, step="started there as %s; %s" % (name, _handoff_conv.WAITING))
         got = await _wait_verified(dev, mid)
         if got.get("state") != "ok":
             raise Refusal(
