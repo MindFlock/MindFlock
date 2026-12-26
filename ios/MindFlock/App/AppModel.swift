@@ -56,6 +56,8 @@ struct Message: Identifiable, Equatable {
     let shell: WebShell
     let reach: ReachModel
     let lock: LockController
+    /// The phone's side of the push relay (T-157).
+    let relay: PhoneRelay
     /// Whether the app is in front (the watch sleeps otherwise).
     var sceneActive = true
     var locked: Bool { lock.locked }
@@ -64,15 +66,22 @@ struct Message: Identifiable, Equatable {
     var proven: Set<String> = []
     private var scanContinuation: CheckedContinuation<String?, Never>?
 
-    init(store: ComputerStore = ComputerStore(store: KeychainStore()),
+    init(store: ComputerStore = ComputerStore(store: Shared.keychain),
          client: PairClient = PairClient(transport: URLSessionTransport.shared),
-         reach: ReachModel? = nil, lock: LockController? = nil) {
+         reach: ReachModel? = nil, lock: LockController? = nil, relay: PhoneRelay? = nil) {
         self.store = store
         self.client = client
         self.shell = WebShell()
         self.reach = reach ?? ReachModel()
         self.lock = lock ?? LockController()
+        self.relay = relay ?? PhoneRelay(store: store.store, prefix: store.prefix)
         shell.host = self
+        self.relay.tell = { [weak self] id, word in await self?.tellComputer(id, word) ?? .notTold }
+        self.relay.onSignedOut = { [weak self] id in
+            Task { @MainActor in
+                if let c = self?.computers.first(where: { $0.id == id }) { self?.signedOutFromComputer(c) }
+            }
+        }
     }
 
     var current: Computer? { computers.first { $0.id == currentID } }
@@ -84,6 +93,8 @@ struct Message: Identifiable, Equatable {
     func start() {
         guard !started else { return }
         started = true
+        firstLaunchCheck()
+        attachNotifications()
         computers = store.all()
         currentID = store.currentID.flatMap { id in computers.contains { $0.id == id } ? id : nil }
             ?? computers.last?.id
@@ -104,6 +115,10 @@ struct Message: Identifiable, Equatable {
         }
         startWatch()
         simulatorArguments()
+        Task {
+            await relay.launch()
+            await NotificationHub.shared.registerIfAllowed()
+        }
     }
 
     /// Reads the paired computers again from the Keychain.
@@ -249,13 +264,23 @@ struct Message: Identifiable, Equatable {
         showingPaste = false
         linkToConfirm = nil
         screen = .pairing(host: link.origin.host)
-        let flow = PairingFlow(client: client, deviceName: UIDevice.current.name)
         do {
+            let uid: Data
+            do { uid = try PhoneUID.get(store: store.store, prefix: store.prefix) }
+            catch { link.pushSecret?.erase(); throw PairFailure.keychainLocked }
+            let flow = PairingFlow(client: client, deviceName: UIDevice.current.name, phoneUID: uid)
             let outcome = try await flow.run(link)
-            await replaceEarlierPairings(of: outcome.computer)
+            let proven = await provesIdentity(outcome.computer, at: link.origin)
             try store.save(outcome.computer, secrets: outcome.secrets)
+            if proven { await retireEarlierPairings(of: outcome.computer) }
             computers = store.all()
             select(outcome.computer.id)
+            let newID = outcome.computer.id
+            if outcome.tellNoPush { relay.owesNoPush(newID) }
+            Task { [relay] in
+                await relay.register(newID)
+                await relay.contactComputer(newID)
+            }
             Log.pairing.info("paired with \(outcome.computer.name, privacy: .private)")
             if let note = outcome.pushNote {
                 // Say once what is off, then carry on to Needs you by itself.
@@ -278,13 +303,32 @@ struct Message: Identifiable, Equatable {
         }
     }
 
-    /// One pairing per computer: a new scan of the same computer replaces the
-    /// old one, whose sign-in is handed back.
-    private func replaceEarlierPairings(of new: Computer) async {
-        for old in computers where Self.sameComputer(old, new) {
+    /// One pairing per computer (relay/CONTRACT.md §2.9): a new pairing with
+    /// a computer whose signed hello proved it is that computer retires every
+    /// older one: its keys go now, it never registers again, its sender token
+    /// is kept only to unregister until the relay answers 200, and its
+    /// sign-in is handed back. Without that proof nothing is retired: a
+    /// fingerprint is public, so a made-up code could name another computer.
+    private func retireEarlierPairings(of new: Computer) async {
+        for old in computers where old.id != new.id && Self.sameComputer(old, new) {
+            await relay.retire(old.id)
             await revoke(old)
             store.remove(id: old.id)
+            forgetProof(old.id)
+            reach.forget(old.id)
         }
+    }
+
+    /// Whether the computer just paired signed a hello for the address the
+    /// code was scanned at, listing that address among its own https ones.
+    func provesIdentity(_ c: Computer, at origin: Origin) async -> Bool {
+        guard let keyText = c.identityKey, let key = Data(base64Encoded: keyText) else { return false }
+        let nonce = HelloCheck.newNonce()
+        guard let a = try? await client.hello(origin: origin, nonce: nonce, timeout: Self.helloTimeout),
+              a.status == 200,
+              let signed = HelloCheck.verify(a.json, expectedHost: origin.hostHeader, nonce: nonce, identityKey: key)
+        else { return false }
+        return signed.contains(origin) || (origin.isLoopback && Computer.loopbackAllowed)
     }
 
     static func sameComputer(_ a: Computer, _ b: Computer) -> Bool {
@@ -454,6 +498,9 @@ struct Message: Identifiable, Equatable {
     @discardableResult
     func signOut(_ c: Computer) async -> String? {
         let reached = await revoke(c)
+        // Final: the relay registration is deleted (again until 200), and this
+        // pairing never registers again (relay/CONTRACT.md §4.2).
+        await relay.remove(c.id)
         forget(c.id)
         return reached ? nil
             : "Signed out on this iPhone. \(c.name) didn't answer, so sign this iPhone out there too, in Settings, Your phone."

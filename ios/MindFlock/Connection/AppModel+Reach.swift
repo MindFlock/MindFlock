@@ -174,6 +174,11 @@ extension AppModel {
         if a.status == 401 { webShellUnauthorized(); return }
         guard a.status == 200 else { return }
         let d = try? await client.call("GET", du, bearer: secrets.credential)
+        if d?.status == 200, let cards = d?.json?["cards"] as? [[String: Any]] {
+            // Notifications of cards that no longer wait go (§4.5).
+            let waiting = Set(cards.compactMap { $0["id"] as? String })
+            await NotificationHub.shared.prune(pairing: c.id, waiting: waiting)
+        }
         guard let snap = FlockSnapshot.from(instances: a.raw, decisions: d?.status == 200 ? d?.json : nil,
                                             computerID: c.id, computerName: c.name, at: Date())
         else { return }
@@ -273,6 +278,9 @@ extension AppModel {
     /// so it and everything kept for that computer are deleted now.
     func signedOutFromComputer(_ c: Computer) {
         let name = c.name
+        // The computer signed this pairing out and unregistered it itself:
+        // its keys, token and anything owed go, with no call (§2.8).
+        if relay.state(c.id) != RelayPairingState() || relay.token(c.id) != nil { relay.signedOut(c.id) }
         forget(c.id, moveOn: false)
         var buttons: [Message.Button] = [.init(label: "Scan a code", primary: true) { [weak self] in
             guard let self else { return }
