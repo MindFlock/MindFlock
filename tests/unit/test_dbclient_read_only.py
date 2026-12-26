@@ -227,3 +227,220 @@ class TestHeldOnEveryCheckout:
         with service.connection(rw):
             pass
         assert held == []
+
+
+# --------------------------------------------------------------------------- #
+# MySQL / MariaDB: a read-only profile refuses CALL (and the statements that
+# can escape read-only the same way) before anything reaches the server. No
+# MySQL server here: a fake connection records what would have been sent.
+# --------------------------------------------------------------------------- #
+class _MyCur:
+    description = None
+    rowcount = 0
+
+    def __init__(self, log):
+        self.log = log
+
+    def execute(self, sql, *a):
+        self.log.append(sql)
+
+    def close(self):
+        pass
+
+
+class _MyConn:
+    open = True
+
+    def __init__(self, log):
+        self.log = log
+
+    def cursor(self):
+        return _MyCur(self.log)
+
+    def rollback(self):
+        pass
+
+    def close(self):
+        pass
+
+
+class _Server:
+    """What reaches the (fake) server: every statement, every connect."""
+
+    def __init__(self):
+        self.sent: list = []
+        self.connects = 0
+
+
+def _fake_engine(monkeypatch, base):
+    server = _Server()
+
+    class Fake(base):
+        def connect(self, profile, database=None):
+            server.connects += 1
+            return _MyConn(server.sent)
+
+    monkeypatch.setattr(svc, "get_adapter", lambda engine: Fake())
+    return server
+
+
+def _profile(engine="mysql", read_only=True):
+    return {
+        "id": "%s-%s" % (engine, read_only),
+        "name": "Prod",
+        "engine": engine,
+        "host": "db",
+        "read_only": read_only,
+    }
+
+
+#: Ways to get a stored procedure (or a statement that lifts read-only) past
+#: a check that only looks at the first word of the text.
+REFUSED = [
+    "CALL p()",
+    "call p()",
+    "  \n\tCaLl p()",
+    "CALL/**/p()",
+    "/* note */ CALL p()",
+    "-- note\nCALL p()",
+    "--\tnote\nCALL p()",
+    "--\nCALL p()",
+    "# note\nCALL p()",
+    "/*!CALL p()*/",
+    "/*! CALL */ p()",
+    "/*!50000 CALL p() */",
+    "/*!50000 SELECT */ CALL p()",  # an old server skips the SELECT
+    "/*M! CALL p() */",
+    "/*M!100000 CALL p() */",
+    "(CALL p())",
+    "( ( CALL p() ) )",
+    "SELECT 1; CALL p()",
+    "SELECT 1 /*!; CALL p() */",
+    "SELECT 1;\n/*!CALL p()*/",
+    "SELECT 1 --x; CALL p()",  # '--x' is no comment to MySQL
+    "PREPARE s FROM 'CALL p()'",
+    "PREPARE s FROM @q",
+    "EXECUTE s",
+    "execute immediate 'CALL p()'",
+    "SET SESSION TRANSACTION READ WRITE; INSERT INTO t VALUES (1)",
+    "SET SESSION TRANSACTION READ WRITE /*!; INSERT INTO t VALUES (1) */",
+    "SET SESSION TRANSACTION READ WRITE",
+    "SET TRANSACTION ISOLATION LEVEL READ COMMITTED, READ WRITE",
+    "SET @@SESSION.transaction_read_only = 0",
+    "SET @@`transaction_read_only` = 0",
+    "set tx_read_only=0",
+    "SET STATEMENT max_statement_time=1 FOR CALL p()",
+    "BEGIN NOT ATOMIC CALL p(); END",
+    "lbl: LOOP CALL p(); END LOOP",
+    # Text that cannot be read with certainty is refused.
+    "SELECT 'unclosed",
+    "/* unclosed CALL p()",
+    "/*!CALL p()",
+    "/*! SELECT 1 # */\nCALL p() */",
+    "/*! SELECT 1 -- */\nCALL p() */",
+]
+
+#: The other statements that write or escape read-only there.
+REFUSED_OTHERS = [
+    "LOAD DATA INFILE '/x.csv' INTO TABLE t",
+    "load xml local infile '/x.xml' into table t",
+    "SELECT * FROM t INTO OUTFILE '/tmp/x'",
+    "SELECT * INTO DUMPFILE '/tmp/x' FROM t",
+    "TABLE t INTO OUTFILE '/tmp/x'",
+    "SELECT 1 INTO /* c */ OUTFILE '/tmp/x'",
+    # With NO_BACKSLASH_ESCAPES (a SET the session may already have run)
+    # the first quote ends at the backslash: the server writes the file.
+    "SELECT 'a\\' INTO OUTFILE '/tmp/x' -- '",
+    # With ANSI_QUOTES "…" is a name, with no backslash escape.
+    'SELECT "a\\" INTO OUTFILE \'/tmp/x\' -- "',
+    "LOCK TABLES t WRITE",
+    "LOCK INSTANCE FOR BACKUP",
+    "SET GLOBAL read_only = 0",
+    "SET PERSIST max_connections = 1",
+    "SET PERSIST_ONLY max_connections = 1",
+    "SET @@global.read_only = 0",
+    "SET @@persist.max_connections = 1",
+]
+
+ALLOWED = [
+    "SELECT 'call p()' AS note",
+    "SELECT `call` FROM t",
+    "SELECT 1 -- call p()",
+    "SELECT 1 /* CALL p() */",
+    "SELECT 1 # call p()",
+    "/* report */ SELECT * FROM calls WHERE called_at > NOW()",
+    "select callback, recall from t where caller = 'CALL'",
+    "(SELECT 1)",
+    "SELECT 'it\\'s'",
+    "SELECT 1;",
+    "SELECT 1 INTO @x",
+    "SELECT /*+ MAX_EXECUTION_TIME(1000) */ * FROM t",
+    "SELECT 'into outfile' FROM t",
+    "SHOW TABLES",
+    "EXPLAIN SELECT * FROM t",
+    "HANDLER t READ FIRST",
+    "SET @x = 'read write'",
+    "SET SESSION sql_mode = 'ANSI'",
+    "DO SLEEP(0)",
+]
+
+
+class TestMysqlReadOnlyRefusesCall:
+    @pytest.mark.parametrize("sql", REFUSED + REFUSED_OTHERS)
+    def test_refused_before_it_reaches_the_server(self, monkeypatch, sql):
+        server = _fake_engine(monkeypatch, adapters_mod.MysqlAdapter)
+        r = svc.DbClientService().run_sql(_profile(), sql)
+        assert r["ok"] is False, sql
+        assert r["error"].startswith("This connection is read-only"), r["error"]
+        assert server.connects == 0 and server.sent == []
+
+    def test_call_says_why_in_a_plain_sentence(self, monkeypatch):
+        _fake_engine(monkeypatch, adapters_mod.MysqlAdapter)
+        r = svc.DbClientService().run_sql(_profile(), "/*!50000 CALL */ p()")
+        assert r["ok"] is False
+        r = svc.DbClientService().run_sql(_profile(), "CALL refresh_totals()")
+        assert r["error"] == (
+            "This connection is read-only, and a stored procedure can turn "
+            "read-only off for itself, so CALL is not run here. Use a "
+            "connection that is not read-only to run it."
+        )
+
+    @pytest.mark.parametrize("sql", ALLOWED)
+    def test_reading_statements_still_run(self, monkeypatch, sql):
+        server = _fake_engine(monkeypatch, adapters_mod.MysqlAdapter)
+        r = svc.DbClientService().run_sql(_profile(), sql)
+        assert r["ok"] is True, r
+        assert sql.rstrip(";") in server.sent
+
+    def test_the_sql_export_is_refused_too(self, monkeypatch):
+        server = _fake_engine(monkeypatch, adapters_mod.MysqlAdapter)
+        r = svc.DbClientService().export_sql(
+            _profile(), "/*!CALL p()*/", None, None, "csv"
+        )
+        assert r["ok"] is False and "CALL" in r["error"]
+        assert server.sent == []
+
+    def test_a_writable_mysql_connection_still_runs_call(self, monkeypatch):
+        server = _fake_engine(monkeypatch, adapters_mod.MysqlAdapter)
+        r = svc.DbClientService().run_sql(_profile(read_only=False), "CALL p()")
+        assert r["ok"] is True
+        assert "CALL p()" in server.sent
+
+    def test_postgres_is_unchanged(self, monkeypatch):
+        # Postgres holds read-only for a procedure too (its CALL runs inside
+        # the read-only transaction): nothing new is refused there.
+        server = _fake_engine(monkeypatch, adapters_mod.PostgresAdapter)
+        for sql in ("CALL p()", "PREPARE s AS SELECT 1", "LOCK TABLE t"):
+            r = svc.DbClientService().run_sql(_profile("postgres"), sql)
+            assert r["ok"] is True, (sql, r)
+            assert sql in server.sent
+
+    def test_the_driver_sends_one_statement_per_call(self):
+        """pymysql enables several statements per call only when asked
+        (CLIENT.MULTI_STATEMENTS); the adapter never asks."""
+        import inspect
+
+        src = inspect.getsource(adapters_mod.MysqlAdapter.connect)
+        assert "MULTI_STATEMENTS" not in src
+        assert "client_flag=CLIENT.FOUND_ROWS," in src
+        assert "local_infile" not in src
